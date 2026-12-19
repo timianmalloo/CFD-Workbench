@@ -352,4 +352,108 @@ public static class StudioCopy
     public const string LayoutSlashSummary = "Show the prompt inline at the end of the stream, or docked at the bottom"; // COPY-1526
 
     public const string DockedSplitterName = "Resize the docked prompt. Double-click to fit it to its text."; // COPY-1527
+
+    // ---------------------------------------------------------------- Rulings 356 & 357 SEAM-WING-01: Studio /wing workflow
+
+    public const string WingSlashSummary =
+        "Compile a multi-section wing brief, strategize archetypes, run goal-seek, or promote a candidate"; // COPY-1570
+
+    public const string WingBriefSlashSummary =
+        "Compile an operating-envelope brief for multi-section wing design"; // COPY-1571
+
+    public const string WingStrategizeSlashSummary =
+        "Synthesize distinct multi-section wing archetypes from the active brief"; // COPY-1572
+
+    public const string WingGoalSeekSlashSummary =
+        "Run multi-fidelity Tier-2 Pareto screening across strategy archetypes"; // COPY-1573
+
+    public const string WingPromoteSlashSummary =
+        "Verify and load a wing candidate into the active design as one undo step"; // COPY-1574
+
+    public const string WingHelpSlashSummary =
+        "Show /wing subcommands and workflow steps"; // COPY-1575
+
+    public const string WingHelpText =
+        "Wing workflow commands:\n" +
+        "  /wing brief [flags or plain brief]  Compile an operating-envelope brief.\n" +
+        "  /wing strategize [--candidates 2..4] [--stations 3|4] [--seed <n>]  Synthesize multi-section archetypes.\n" +
+        "  /wing goal-seek [--budget <n>|--max-evals <n>]  Run Tier-2 local Pareto screening.\n" +
+        "  /wing promote <slug>  Verify candidate geometry and load it as one undo step."; // COPY-1576
+
+    public const string WingNoBriefYet =
+        "Compile a wing brief first with /wing brief before running /wing strategize."; // COPY-1577
+
+    public const string WingNoStrategyYet =
+        "Run /wing brief and /wing strategize before running /wing goal-seek."; // COPY-1578
+
+    public const string WingNoCandidatesYet =
+        "Run /wing goal-seek before promoting a candidate with /wing promote <slug>."; // COPY-1579
+
+    public static string WingCandidateNotFound(string slug, IReadOnlyList<string> available) =>
+        available.Count > 0
+            ? $"Candidate '{slug}' was not found in the active goal-seek results. Available slugs: {string.Join(", ", available)}."
+            : $"Candidate '{slug}' was not found in the active goal-seek results."; // COPY-1580
+
+    public const string WingBusyStrategizeHeader = "SYNTHESIZING MULTI-SECTION WING STRATEGY"; // COPY-1581
+
+    public const string WingBusyStrategizePhase =
+        "Evaluating local section envelopes and synthesizing wing archetypes\u2026"; // COPY-1582
+
+    public const string WingBusyGoalSeekHeader = "RUNNING MULTI-FIDELITY WING GOAL-SEEK"; // COPY-1583
+
+    public static string WingBusyGoalSeekPhase(int count, int maxEvals) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"Screening {count} archetype(s) up to {maxEvals} evaluation(s) each\u2026"); // COPY-1584
+
+    public static string WingCancelledReceipt(string step) =>
+        $"Cancelled /wing {step}. Active wing geometry is unchanged."; // COPY-1585
+
+    public const string WingTier2Disclosure =
+        "Disclosure: Tier-2 local lattice, strip, panel, and screening proxy estimates only \u2014 not a 3D CFD solution and never a structural sign-off."; // COPY-1586
+
+    public const string WingStrategyDisclosure =
+        "Offline deterministic Tier-1 archetype synthesis over local section envelopes; run /wing goal-seek for Tier-2 screening."; // COPY-1587
+
+    public const string WingPromoteChunkRefused =
+        "Promotion refused: candidate source chunks could not be decoded. Active wing is unchanged."; // COPY-1588
+
+    public const string WingPromoteDigestRefused =
+        "Promotion refused: candidate source digest mismatch detected. Active wing is unchanged."; // COPY-1589
+
+    public const string WingPromoteGeometryRefused =
+        "Promotion refused: candidate source failed geometry checks. Active wing is unchanged."; // COPY-1590
+
+    public const string WingPromoteSurfaceHashRefused =
+        "Promotion refused: candidate surface digest mismatch detected. Active wing is unchanged."; // COPY-1591
+
+    public const string WingPromoteNoController =
+        "No active workbench session is available for promotion."; // COPY-1592
+
+    public static string WingPromoteAlreadyActive(string slug) =>
+        $"Candidate '{slug}' matches the active wing geometry; no new revision was needed."; // COPY-1593
+
+    public static string WingPromoteSucceeded(string slug, int revOrdinal, string shortHash, bool canUndo) =>
+        canUndo
+            ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"Promoted '{slug}' as revision r{revOrdinal} ({shortHash}). Use /undo or Ctrl+Z to restore the prior wing in one step.")
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"Promoted '{slug}' as revision r{revOrdinal} ({shortHash})."); // COPY-1594
+
+    public static string WingBriefRefused(string reason) =>
+        $"Could not compile wing brief: {reason}"; // COPY-1595
+
+    public static string WingExecutionRefused(string step, string reason) =>
+        $"Could not complete /wing {step}: {reason}"; // COPY-1596
+
+    public const string WingGoalSeekNoFeasible =
+        "No candidate passed all Tier-2 screening guards within this budget; adjust brief targets or increase --budget."; // COPY-1597
+
+    public const string WingPromoteGenericRefused =
+        "Promotion refused: candidate could not be applied. Active wing is unchanged."; // COPY-1598
+
+    public static string WingPromoteNextHint(string slug) =>
+        $"Next step: run /wing promote {slug} to load this candidate into the active design."; // COPY-1599
 }

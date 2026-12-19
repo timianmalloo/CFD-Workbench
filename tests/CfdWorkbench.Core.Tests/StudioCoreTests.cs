@@ -123,6 +123,7 @@ internal static class StudioCoreTests
         Check("Studio_SlashExplain_TopicFocusSectionPlanformStiffnessEmptyDocAndCopyHygiene", TestSlashExplainTopicFocusAndCopyHygiene);
         Check("Studio_CreateWingBriefReset_GeometryEditContractExcludesUnsupportedOps_AndGuidedCompilerNormalizesSectionAndMovableEtas",
             TestCreateWingBriefResetAndGeometryEditSectionParity);
+        Check("Studio_SlashWing_ParseBriefStrategizeGoalSeekPromoteHelpAndRefusals", TestSlashWingParsingAndRefusals);
     }
 
     private static void TestFoilReq2RoundTrip()
@@ -1379,6 +1380,74 @@ internal static class StudioCoreTests
                 var off = StudioEditExecutor.ExecuteCommand(s, StudioSlashCommandParser.Parse("/explain section --offline").Command!);
                 Must(ai.Succeeded && off.Succeeded && ai.CommandKind == "explain" && off.CommandKind == "explain-offline",
                     "Explain.ForceOffline must perturb StudioCommandOutcome.CommandKind ('explain' vs 'explain-offline')");
+            },
+            ["Wing.Subcommand"] = () =>
+            {
+                var h = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing help").Command!;
+                var b = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing brief").Command!;
+                Must(h.Subcommand == "help" && b.Subcommand == "brief" && h.Subcommand != b.Subcommand,
+                    "Wing.Subcommand must distinguish subcommands");
+            },
+            ["Wing.Brief"] = () =>
+            {
+                var a = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing brief --discipline downwind --mass-kg 85 --speeds-kn 9.5,14,19.5").Command!;
+                var b = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing brief --discipline surf --mass-kg 90 --speeds-kn 8,12,16").Command!;
+                Must(a.Brief is not null && b.Brief is not null && a.Brief.Discipline != b.Brief.Discipline && a.Brief.MassKg != b.Brief.MassKg,
+                    "Wing.Brief must carry distinct brief overrides");
+            },
+            ["Wing.Candidates"] = () =>
+            {
+                var a = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing strategize --candidates 2").Command!;
+                var b = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing strategize --candidates 4").Command!;
+                Must(a.Candidates == 2 && b.Candidates == 4, "Wing.Candidates must perturb candidate count");
+            },
+            ["Wing.Stations"] = () =>
+            {
+                var a = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing strategize --stations 3").Command!;
+                var b = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing strategize --stations 4").Command!;
+                Must(a.Stations == 3 && b.Stations == 4, "Wing.Stations must perturb station count");
+            },
+            ["Wing.RngSeed"] = () =>
+            {
+                var a = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing goal-seek --seed 7").Command!;
+                var b = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing goal-seek --seed 42").Command!;
+                Must(a.RngSeed == 7 && b.RngSeed == 42, "Wing.RngSeed must perturb seed");
+            },
+            ["Wing.MaxEvals"] = () =>
+            {
+                var a = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing goal-seek --budget 3").Command!;
+                var b = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing goal-seek --max-evals 9").Command!;
+                Must(a.MaxEvals == 3 && b.MaxEvals == 9, "Wing.MaxEvals must perturb evaluation budget");
+            },
+            ["Wing.WallBudgetSeconds"] = () =>
+            {
+                var a = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing goal-seek --wall-budget-s 30").Command!;
+                var b = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing goal-seek --wall-budget-s 120").Command!;
+                Must(a.WallBudgetSeconds == 30 && b.WallBudgetSeconds == 120, "Wing.WallBudgetSeconds must perturb wall budget");
+            },
+            ["Wing.UnfreezeThickness"] = () =>
+            {
+                var a = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing goal-seek").Command!;
+                var b = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing goal-seek --unfreeze-thickness --max-deflection-pct 2.0").Command!;
+                Must(!a.UnfreezeThickness && b.UnfreezeThickness, "Wing.UnfreezeThickness must perturb thickness unlock");
+            },
+            ["Wing.MaxDeflectionPercentSpan"] = () =>
+            {
+                var a = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing goal-seek --unfreeze-thickness --max-deflection-pct 1.5").Command!;
+                var b = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing goal-seek --unfreeze-thickness --max-deflection-pct 2.5").Command!;
+                Must(a.MaxDeflectionPercentSpan == 1.5 && b.MaxDeflectionPercentSpan == 2.5, "Wing.MaxDeflectionPercentSpan must perturb deflection ceiling");
+            },
+            ["Wing.LaminateId"] = () =>
+            {
+                var a = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing goal-seek --laminate ud-sm-carbon-135").Command!;
+                var b = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing goal-seek --laminate ud-hm-carbon-175").Command!;
+                Must(a.LaminateId == "ud-sm-carbon-135" && b.LaminateId == "ud-hm-carbon-175", "Wing.LaminateId must perturb laminate selection");
+            },
+            ["Wing.PromoteSlug"] = () =>
+            {
+                var a = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing promote elliptical-gull-glide").Command!;
+                var b = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing promote bell-gull-endurance").Command!;
+                Must(a.PromoteSlug == "elliptical-gull-glide" && b.PromoteSlug == "bell-gull-endurance", "Wing.PromoteSlug must perturb candidate slug");
             }
         };
 
@@ -1628,6 +1697,110 @@ internal static class StudioCoreTests
         Equal(GeometryEditOpKind.SetChordDimension, mixedPreview.Operations[2].Kind);
         Equal(GeometryEditOpKind.SetTipCornerRadius, mixedPreview.Operations[3].Kind);
         Equal(GeometryEditOpKind.ChannelDelta, mixedPreview.Operations[4].Kind);
+    }
+
+    private static void TestSlashWingParsingAndRefusals()
+    {
+        // 1. /wing and /wing help
+        var bare = StudioSlashCommandParser.Parse("/wing");
+        Must(bare.IsValid && bare.Command is StudioSlashCommand.Wing { Subcommand: "help" },
+            $"Expected /wing to parse as help, got {bare.ErrorCode}: {bare.ErrorMessage}");
+        var help = StudioSlashCommandParser.Parse("/wing help");
+        Must(help.IsValid && help.Command is StudioSlashCommand.Wing { Subcommand: "help" },
+            $"Expected /wing help to parse as help, got {help.ErrorCode}: {help.ErrorMessage}");
+
+        // 2. /wing brief (empty default, structured flags, and natural-language prompt text)
+        var briefDefault = StudioSlashCommandParser.Parse("/wing brief");
+        Must(briefDefault.IsValid && briefDefault.Command is StudioSlashCommand.Wing { Subcommand: "brief", Brief: { Discipline: null, NaturalBriefText: null } },
+            $"Expected bare /wing brief to parse cleanly, got {briefDefault.ErrorCode}: {briefDefault.ErrorMessage}");
+
+        var briefFlags = StudioSlashCommandParser.Parse(
+            "/wing brief --discipline downwind --mass-kg 85 --kit-kg 12 --speeds-kn 9.5,14,19.5 --depth-m 0.45 --max-span-m 1.10 --area-cm2 1060 --fuselage-mm 640 --te-floor-mm 0.50 --taper 0.35");
+        Must(briefFlags.IsValid && briefFlags.Command is StudioSlashCommand.Wing { Subcommand: "brief", Brief: { } bf },
+            $"Expected structured /wing brief to parse, got {briefFlags.ErrorCode}: {briefFlags.ErrorMessage}");
+        var bfCmd = ((StudioSlashCommand.Wing)briefFlags.Command!).Brief!;
+        Equal("downwind", bfCmd.Discipline);
+        Equal(85.0, bfCmd.MassKg);
+        Equal(12.0, bfCmd.KitKg);
+        Equal(3, bfCmd.SpeedsKn!.Count);
+        Equal(9.5, bfCmd.SpeedsKn[0]);
+        Equal(19.5, bfCmd.SpeedsKn[2]);
+        Equal(0.45, bfCmd.DepthM);
+        Equal(1.10, bfCmd.MaxSpanM);
+        Must(Math.Abs((bfCmd.TargetAreaM2 ?? 0.0) - 0.106) < 1e-9, $"Expected area 0.106 m2, got {bfCmd.TargetAreaM2}");
+        Equal(640.0, bfCmd.FuselageMm);
+        Equal(0.50, bfCmd.TeFloorMm);
+        Equal(0.35, bfCmd.Taper);
+
+        var briefNatural = StudioSlashCommandParser.Parse("/wing brief 85kg downwind glide wing under 1050mm");
+        Must(briefNatural.IsValid && briefNatural.Command is StudioSlashCommand.Wing { Subcommand: "brief", Brief: { } bn } &&
+             bn.NaturalBriefText == "85kg downwind glide wing under 1050mm",
+            $"Expected plain natural-language /wing brief to retain text, got {briefNatural.ErrorCode}: {briefNatural.ErrorMessage}");
+
+        // 3. /wing strategize
+        var stratDefault = StudioSlashCommandParser.Parse("/wing strategize");
+        Must(stratDefault.IsValid && stratDefault.Command is StudioSlashCommand.Wing { Subcommand: "strategize" },
+            "Expected /wing strategize to parse.");
+        var stratOpts = StudioSlashCommandParser.Parse("/wing strategize --candidates 4 --stations 4 --seed 77");
+        Must(stratOpts.IsValid && stratOpts.Command is StudioSlashCommand.Wing so &&
+             so.Candidates == 4 && so.Stations == 4 && so.RngSeed == 77,
+            "Expected /wing strategize options to parse.");
+
+        // 4. /wing goal-seek (--budget and --max-evals)
+        var gsBudget = StudioSlashCommandParser.Parse("/wing goal-seek --budget 6 --seed 42");
+        Must(gsBudget.IsValid && gsBudget.Command is StudioSlashCommand.Wing gsb &&
+             gsb.Subcommand == "goal-seek" && gsb.MaxEvals == 6 && gsb.RngSeed == 42,
+            "Expected /wing goal-seek --budget 6 to map to MaxEvals=6.");
+        var gsMaxEvals = StudioSlashCommandParser.Parse("/wing goal-seek --max-evals 12 --wall-budget-s 90 --unfreeze-thickness --max-deflection-pct 2.0 --laminate ud-sm-carbon-135");
+        Must(gsMaxEvals.IsValid && gsMaxEvals.Command is StudioSlashCommand.Wing gsm &&
+             gsm.MaxEvals == 12 && gsm.WallBudgetSeconds == 90 && gsm.UnfreezeThickness &&
+             gsm.MaxDeflectionPercentSpan == 2.0 && gsm.LaminateId == "ud-sm-carbon-135",
+            "Expected /wing goal-seek --max-evals and stiffness options to parse.");
+
+        // 5. /wing promote <slug>
+        var promote = StudioSlashCommandParser.Parse("/wing promote Elliptical-Gull-Glide");
+        Must(promote.IsValid && promote.Command is StudioSlashCommand.Wing pr &&
+             pr.Subcommand == "promote" && pr.PromoteSlug == "elliptical-gull-glide",
+            "Expected /wing promote slug to normalize lowercase.");
+
+        // 6. Structured usage & range refusals (all copy-clean)
+        string[] badSyntax =
+        [
+            "/wing unknown-sub",
+            "/wing help extra",
+            "/wing promote",
+            "/wing promote slug-a slug-b",
+            "/wing brief --bogus 1",
+            "/wing brief --load-n 900 --mass-kg 85",
+            "/wing strategize --bogus 1",
+            "/wing goal-seek --bogus 1",
+            "/wing goal-seek --budget"
+        ];
+        foreach (string bad in badSyntax)
+        {
+            var r = StudioSlashCommandParser.Parse(bad);
+            Must(!r.IsValid && r.ErrorCode == StudioSlashCommandParser.SyntaxErrorCode,
+                $"Expected syntax refusal for '{bad}', got IsValid={r.IsValid} code={r.ErrorCode}");
+            AssertCopyClean(r.ErrorMessage ?? "", $"syntax refusal for {bad}");
+        }
+
+        string[] badRange =
+        [
+            "/wing promote ../escape",
+            "/wing promote bad_slug!",
+            "/wing strategize --candidates 9",
+            "/wing strategize --stations 5",
+            "/wing goal-seek --budget 0",
+            "/wing goal-seek --max-evals 999",
+            "/wing brief --speeds-kn 20,10"
+        ];
+        foreach (string bad in badRange)
+        {
+            var r = StudioSlashCommandParser.Parse(bad);
+            Must(!r.IsValid && r.ErrorCode == StudioSlashCommandParser.RangeErrorCode,
+                $"Expected range refusal for '{bad}', got IsValid={r.IsValid} code={r.ErrorCode}");
+            AssertCopyClean(r.ErrorMessage ?? "", $"range refusal for {bad}");
+        }
     }
 
     private static void AssertCopyClean(string text, string label)

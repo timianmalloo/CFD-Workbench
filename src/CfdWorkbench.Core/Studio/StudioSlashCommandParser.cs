@@ -3,11 +3,29 @@ using System.Text;
 using System.Text.RegularExpressions;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.Notebook;
+using CfdWorkbench.Core.WingDesign;
 
 namespace CfdWorkbench.Core.Studio;
 
 /// <summary>One point a designer states for <c>/solve</c>: its speed, and the fixed angle (<c>fixed_alpha</c>) or the load it holds (<c>hold_load</c>).</summary>
 public sealed record StudioSolvePointSpec(FoilReqQty Speed, string TrimKind, FoilReqQty Trim);
+
+/// <summary>Structured parameters parsed for <c>/wing brief</c> (Rulings 356 &amp; 357, ADR-0018).</summary>
+public sealed record StudioWingBriefArgs(
+    string? Discipline = null,
+    double? LoadN = null,
+    double? MassKg = null,
+    double? KitKg = null,
+    IReadOnlyList<double>? SpeedsKn = null,
+    double? DepthM = null,
+    double? MaxSpanM = null,
+    double? TargetAreaM2 = null,
+    double? FuselageMm = null,
+    double? TeFloorMm = null,
+    bool AllowThinTeOverride = false,
+    string? ThinTeOverrideReason = null,
+    double? Taper = null,
+    string? NaturalBriefText = null);
 
 /// <summary>Typed AST of one deterministic CFD Studio slash command (spec §A3, §A7, §B2).</summary>
 public abstract record StudioSlashCommand(string RawCommand)
@@ -75,6 +93,23 @@ public abstract record StudioSlashCommand(string RawCommand)
         bool ForceOffline = false) : StudioSlashCommand(RawCommand);
 
     public sealed record Revert(string RawCommand) : StudioSlashCommand(RawCommand);
+
+    /// <summary>
+    /// Multi-section wing strategy &amp; goal-seeking slash command (<c>/wing brief|strategize|goal-seek|promote|help</c>).
+    /// </summary>
+    public sealed record Wing(
+        string RawCommand,
+        string Subcommand,
+        StudioWingBriefArgs? Brief = null,
+        int? Candidates = null,
+        int? Stations = null,
+        int? RngSeed = null,
+        int? MaxEvals = null,
+        int? WallBudgetSeconds = null,
+        bool UnfreezeThickness = false,
+        double? MaxDeflectionPercentSpan = null,
+        string? LaminateId = null,
+        string? PromoteSlug = null) : StudioSlashCommand(RawCommand);
 }
 
 public sealed record StudioCommandParseResult(
@@ -234,6 +269,7 @@ public static class StudioSlashCommandParser
             "/compare" => ParseCompare(raw, tokens),
             "/explain" => ParseExplain(raw, tokens),
             "/undo" => ParseUndo(raw, tokens),
+            "/wing" => ParseWing(raw, tokens),
             _ => Fail(SyntaxErrorCode, $"Unknown slash command '{tokens[0]}'.")
         };
     }
@@ -625,6 +661,310 @@ public static class StudioSlashCommandParser
         return Ok(new StudioSlashCommand.Revert(raw));
     }
 
+    private static StudioCommandParseResult ParseWing(string raw, List<string> tokens)
+    {
+        if (tokens.Count == 1)
+            return Ok(new StudioSlashCommand.Wing(raw, "help"));
+
+        string sub = tokens[1].ToLowerInvariant();
+        if (sub is "help" or "--help" or "-h")
+        {
+            return tokens.Count == 2
+                ? Ok(new StudioSlashCommand.Wing(raw, "help"))
+                : Fail(SyntaxErrorCode, "Usage: /wing [help | brief | strategize | goal-seek | promote <slug>]");
+        }
+
+        return sub switch
+        {
+            "brief" => ParseWingBrief(raw, tokens),
+            "strategize" => ParseWingStrategize(raw, tokens),
+            "goal-seek" => ParseWingGoalSeek(raw, tokens),
+            "promote" => ParseWingPromote(raw, tokens),
+            _ => Fail(SyntaxErrorCode, $"Unknown /wing subcommand '{tokens[1]}'. Use /wing brief, /wing strategize, /wing goal-seek, /wing promote <slug>, or /wing help.")
+        };
+    }
+
+    private static StudioCommandParseResult ParseWingBrief(string raw, List<string> tokens)
+    {
+        string? discipline = null;
+        double? loadN = null, massKg = null, kitKg = null, depthM = null, maxSpanM = null, areaM2 = null, fuselageMm = null, teFloorMm = null, taper = null;
+        IReadOnlyList<double>? speedsKn = null;
+        bool allowThinTe = false;
+        string? thinTeReason = null;
+        var naturalWords = new List<string>();
+
+        for (int i = 2; i < tokens.Count; i++)
+        {
+            string tok = tokens[i];
+            if (!tok.StartsWith("--", StringComparison.Ordinal))
+            {
+                naturalWords.Add(tok);
+                continue;
+            }
+
+            string flag = tok.ToLowerInvariant();
+            if (i + 1 >= tokens.Count)
+                return Fail(SyntaxErrorCode, $"Missing value after '{tok}'.");
+            string val = tokens[++i];
+
+            switch (flag)
+            {
+                case "--discipline":
+                    if (string.IsNullOrWhiteSpace(val))
+                        return Fail(RangeErrorCode, "Discipline cannot be empty.");
+                    discipline = val.Trim();
+                    break;
+                case "--load-n":
+                    if (!TryParsePositiveDouble(val, out double ln) || ln > 50_000.0)
+                        return Fail(RangeErrorCode, $"Invalid load '{val}'. Expected a finite force in (0, 50000] N.");
+                    loadN = ln;
+                    break;
+                case "--mass-kg":
+                case "--rider-kg":
+                    if (!TryParsePositiveDouble(val, out double mk) || mk > 500.0)
+                        return Fail(RangeErrorCode, $"Invalid mass '{val}'. Expected a finite mass in (0, 500] kg.");
+                    massKg = mk;
+                    break;
+                case "--kit-kg":
+                    if (!TryParseNumberAndUnit(val, out double kk, out _, out _) || kk < 0.0 || kk > 500.0)
+                        return Fail(RangeErrorCode, $"Invalid kit mass '{val}'. Expected a finite mass in [0, 500] kg.");
+                    kitKg = kk;
+                    break;
+                case "--speeds-kn":
+                case "--speeds":
+                    if (ParseWingSpeeds(val) is not { } parsedSpeeds)
+                        return Fail(RangeErrorCode, $"Invalid speeds '{val}'. Provide strictly ascending speeds in knots such as 9.5,14,19.5.");
+                    speedsKn = parsedSpeeds;
+                    break;
+                case "--depth-m":
+                case "--depth":
+                    if (!TryParseLengthMeters(val, defaultMmWhenLarge: false, out double dm) || dm > 20.0)
+                        return Fail(RangeErrorCode, $"Invalid depth '{val}'. Expected a finite depth in (0, 20] m.");
+                    depthM = dm;
+                    break;
+                case "--max-span-m":
+                case "--max-span":
+                case "--span":
+                    if (!TryParseLengthMeters(val, defaultMmWhenLarge: flag != "--max-span-m", out double sm) ||
+                        sm < RecipeSeeder.MinSpanMeters || sm > RecipeSeeder.MaxSpanMeters)
+                        return Fail(RangeErrorCode, $"Invalid span '{val}'. Expected a finite span in [0.10, 5.00] m.");
+                    maxSpanM = sm;
+                    break;
+                case "--area-cm2":
+                    if (!TryParsePositiveDouble(val, out double acm2) || acm2 < 50.0 || acm2 > 20_000.0)
+                        return Fail(RangeErrorCode, $"Invalid area '{val}'. Expected a finite area in [50, 20000] cm2.");
+                    areaM2 = acm2 * 1e-4;
+                    break;
+                case "--area":
+                    if (!TryParseAreaSquareMeters(val, out double am2) || am2 < 0.005 || am2 > 2.0)
+                        return Fail(RangeErrorCode, $"Invalid area '{val}'. Expected a finite area in [50, 20000] cm2.");
+                    areaM2 = am2;
+                    break;
+                case "--fuselage-mm":
+                    if (!TryParsePositiveDouble(val, out double fm) || fm < 200.0 || fm > 2000.0)
+                        return Fail(RangeErrorCode, $"Invalid fuselage length '{val}'. Expected [200, 2000] mm.");
+                    fuselageMm = fm;
+                    break;
+                case "--te-floor-mm":
+                    if (!TryParsePositiveDouble(val, out double tf) || tf > 10.0)
+                        return Fail(RangeErrorCode, $"Invalid trailing-edge floor '{val}'. Expected (0, 10] mm.");
+                    teFloorMm = tf;
+                    break;
+                case "--allow-thin-te":
+                    if (string.IsNullOrWhiteSpace(val))
+                        return Fail(SyntaxErrorCode, "Option '--allow-thin-te' requires a non-empty reason.");
+                    allowThinTe = true;
+                    thinTeReason = val.Trim();
+                    break;
+                case "--taper":
+                    if (!TryParsePositiveDouble(val, out double tap) || tap < RecipeSeeder.MinTaper || tap > RecipeSeeder.MaxTaper)
+                        return Fail(RangeErrorCode, $"Invalid taper '{val}'. Expected [0.02, 1.00].");
+                    taper = tap;
+                    break;
+                default:
+                    return Fail(SyntaxErrorCode, $"Unknown /wing brief option '{tok}'.");
+            }
+        }
+
+        if (loadN.HasValue && massKg.HasValue)
+            return Fail(SyntaxErrorCode, "Specify either --load-n or --mass-kg, not both.");
+
+        string? naturalText = naturalWords.Count > 0 ? string.Join(" ", naturalWords) : null;
+        var briefArgs = new StudioWingBriefArgs(
+            Discipline: discipline,
+            LoadN: loadN,
+            MassKg: massKg,
+            KitKg: kitKg,
+            SpeedsKn: speedsKn,
+            DepthM: depthM,
+            MaxSpanM: maxSpanM,
+            TargetAreaM2: areaM2,
+            FuselageMm: fuselageMm,
+            TeFloorMm: teFloorMm,
+            AllowThinTeOverride: allowThinTe,
+            ThinTeOverrideReason: thinTeReason,
+            Taper: taper,
+            NaturalBriefText: naturalText);
+
+        return Ok(new StudioSlashCommand.Wing(raw, "brief", Brief: briefArgs));
+    }
+
+    private static StudioCommandParseResult ParseWingStrategize(string raw, List<string> tokens)
+    {
+        int? candidates = null, stations = null, seed = null;
+
+        for (int i = 2; i < tokens.Count; i++)
+        {
+            string tok = tokens[i];
+            if (!tok.StartsWith("--", StringComparison.Ordinal))
+                return Fail(SyntaxErrorCode, $"Unexpected argument '{tok}'. Usage: /wing strategize [--candidates 2..4] [--stations 3|4] [--seed <n>]");
+
+            string flag = tok.ToLowerInvariant();
+            if (i + 1 >= tokens.Count)
+                return Fail(SyntaxErrorCode, $"Missing value after '{tok}'.");
+            string val = tokens[++i];
+
+            switch (flag)
+            {
+                case "--candidates":
+                    if (!int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int c) || c is < 2 or > 4)
+                        return Fail(RangeErrorCode, "--candidates must be an integer between 2 and 4.");
+                    candidates = c;
+                    break;
+                case "--stations":
+                    if (!int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int st) || st is not (3 or 4))
+                        return Fail(RangeErrorCode, "--stations must be 3 or 4.");
+                    stations = st;
+                    break;
+                case "--seed":
+                    if (!int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int sd))
+                        return Fail(RangeErrorCode, "--seed must be an integer.");
+                    seed = sd;
+                    break;
+                default:
+                    return Fail(SyntaxErrorCode, $"Unknown /wing strategize option '{tok}'.");
+            }
+        }
+
+        return Ok(new StudioSlashCommand.Wing(raw, "strategize", Candidates: candidates, Stations: stations, RngSeed: seed));
+    }
+
+    private static StudioCommandParseResult ParseWingGoalSeek(string raw, List<string> tokens)
+    {
+        int? candidates = null, stations = null, seed = null, maxEvals = null, wallBudgetSeconds = null;
+        bool unfreezeThickness = false;
+        double? maxDeflectionPct = null;
+        string? laminateId = null;
+
+        for (int i = 2; i < tokens.Count; i++)
+        {
+            string tok = tokens[i];
+            if (!tok.StartsWith("--", StringComparison.Ordinal))
+                return Fail(SyntaxErrorCode, $"Unexpected argument '{tok}'. Usage: /wing goal-seek [--budget <n>|--max-evals <n>] [--wall-budget-s <sec>] [--seed <n>]");
+
+            string flag = tok.ToLowerInvariant();
+            if (flag == "--unfreeze-thickness")
+            {
+                unfreezeThickness = true;
+                continue;
+            }
+
+            if (i + 1 >= tokens.Count)
+                return Fail(SyntaxErrorCode, $"Missing value after '{tok}'.");
+            string val = tokens[++i];
+
+            switch (flag)
+            {
+                case "--budget":
+                case "--max-evals":
+                    if (!int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int ev) || ev is < 1 or > 500)
+                        return Fail(RangeErrorCode, $"{flag} must be an integer between 1 and 500.");
+                    maxEvals = ev;
+                    break;
+                case "--wall-budget-s":
+                    if (!int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int wb) || wb is < 1 or > 3600)
+                        return Fail(RangeErrorCode, "--wall-budget-s must be an integer between 1 and 3600.");
+                    wallBudgetSeconds = wb;
+                    break;
+                case "--seed":
+                    if (!int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int sd))
+                        return Fail(RangeErrorCode, "--seed must be an integer.");
+                    seed = sd;
+                    break;
+                case "--candidates":
+                    if (!int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int c) || c is < 2 or > 4)
+                        return Fail(RangeErrorCode, "--candidates must be an integer between 2 and 4.");
+                    candidates = c;
+                    break;
+                case "--stations":
+                    if (!int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int st) || st is not (3 or 4))
+                        return Fail(RangeErrorCode, "--stations must be 3 or 4.");
+                    stations = st;
+                    break;
+                case "--max-deflection-pct":
+                    if (!TryParsePositiveDouble(val, out double dp))
+                        return Fail(RangeErrorCode, "--max-deflection-pct must be a positive finite percentage.");
+                    maxDeflectionPct = dp;
+                    break;
+                case "--laminate":
+                    if (string.IsNullOrWhiteSpace(val))
+                        return Fail(RangeErrorCode, "--laminate cannot be empty.");
+                    laminateId = val.Trim();
+                    break;
+                default:
+                    return Fail(SyntaxErrorCode, $"Unknown /wing goal-seek option '{tok}'.");
+            }
+        }
+
+        return Ok(new StudioSlashCommand.Wing(
+            raw,
+            "goal-seek",
+            Candidates: candidates,
+            Stations: stations,
+            RngSeed: seed,
+            MaxEvals: maxEvals,
+            WallBudgetSeconds: wallBudgetSeconds,
+            UnfreezeThickness: unfreezeThickness,
+            MaxDeflectionPercentSpan: maxDeflectionPct,
+            LaminateId: laminateId));
+    }
+
+    private static StudioCommandParseResult ParseWingPromote(string raw, List<string> tokens)
+    {
+        if (tokens.Count != 3)
+            return Fail(SyntaxErrorCode, "Usage: /wing promote <slug>");
+
+        string slug = tokens[2].Trim().ToLowerInvariant();
+        if (!WingReportModels.IsValidSlug(slug))
+            return Fail(RangeErrorCode, $"Invalid candidate slug '{tokens[2]}'. Use lowercase letters, digits, and hyphens.");
+
+        return Ok(new StudioSlashCommand.Wing(raw, "promote", PromoteSlug: slug));
+    }
+
+    private static IReadOnlyList<double>? ParseWingSpeeds(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        if (SweepRange.Match(text) is { Success: true })
+        {
+            var range = ParseSweepSpeeds(text);
+            if (range is null || range.Any(v => v <= 0.0 || v > 100.0)) return null;
+            return range;
+        }
+
+        string[] parts = text.Split(',', StringSplitOptions.TrimEntries);
+        if (parts.Length is < 1 or > MaxSweepSpeeds) return null;
+        var speeds = new double[parts.Length];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (SweepSpeed.Match(parts[i]) is not { Success: true } m) return null;
+            double v = double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+            if (!double.IsFinite(v) || v <= 0.0 || v > 100.0) return null;
+            if (i > 0 && v <= speeds[i - 1]) return null;
+            speeds[i] = v;
+        }
+        return speeds;
+    }
+
     private static List<string> SplitTokens(string text)
     {
         var result = new List<string>();
@@ -746,6 +1086,11 @@ public static class StudioEditExecutor
                 RequestedSliceEta: flow.SliceEta, RequestedLens: flow.TableView ? "Table" : "Flow", RequestedFlowField: flow.Field),
             StudioSlashCommand.Compare cmp => ExecuteCompare(session, cmp),
             StudioSlashCommand.Explain explain => ExecuteExplain(session, explain),
+            StudioSlashCommand.Wing wing => new StudioCommandOutcome(
+                true,
+                false,
+                "wing-" + wing.Subcommand,
+                "Wing workflow commands run in CFD Studio (/wing brief, /wing strategize, /wing goal-seek, /wing promote <slug>)."),
             _ => new StudioCommandOutcome(false, false, "unknown", "Unsupported studio command.", RefusalCode: StudioSlashCommandParser.SyntaxErrorCode)
         };
     }

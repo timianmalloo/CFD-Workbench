@@ -1517,6 +1517,36 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-1525 | Use /layout inline or /layout docked. — proposed — t1-studio-ui, 2026-12-19 (`StudioCopy.LayoutUsage`) |
 | COPY-1526 | Show the prompt inline at the end of the stream, or docked at the bottom — proposed — t1-studio-ui, 2026-12-19 (the `/layout` palette line; `StudioCopy.LayoutSlashSummary`) |
 | COPY-1527 | Resize the docked prompt. Double-click to fit it to its text. — proposed — t1-studio-ui, 2026-12-19 (Ruling 359: the docked composer's row splitter; `StudioCopy.DockedSplitterName`) |
+| COPY-1570 | Compile a multi-section wing brief, strategize archetypes, run goal-seek, or promote a candidate — proposed — t3b-wing-studio-seam, 2026-12-19 (Rulings 356 & 357 SEAM-WING-01: `/wing` palette line; `StudioCopy.WingSlashSummary`) |
+| COPY-1571 | Compile an operating-envelope brief for multi-section wing design — proposed — t3b-wing-studio-seam, 2026-12-19 (`/wing brief` palette line; `StudioCopy.WingBriefSlashSummary`) |
+| COPY-1572 | Synthesize distinct multi-section wing archetypes from the active brief — proposed — t3b-wing-studio-seam, 2026-12-19 (`/wing strategize` palette line; `StudioCopy.WingStrategizeSlashSummary`) |
+| COPY-1573 | Run multi-fidelity Tier-2 Pareto screening across strategy archetypes — proposed — t3b-wing-studio-seam, 2026-12-19 (`/wing goal-seek` palette line; `StudioCopy.WingGoalSeekSlashSummary`) |
+| COPY-1574 | Verify and load a wing candidate into the active design as one undo step — proposed — t3b-wing-studio-seam, 2026-12-19 (`/wing promote` palette line; `StudioCopy.WingPromoteSlashSummary`) |
+| COPY-1575 | Show /wing subcommands and workflow steps — proposed — t3b-wing-studio-seam, 2026-12-19 (`/wing help` palette line; `StudioCopy.WingHelpSlashSummary`) |
+| COPY-1576 | Wing workflow commands: `/wing brief`, `/wing strategize`, `/wing goal-seek`, `/wing promote <slug>`. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingHelpText`) |
+| COPY-1577 | Compile a wing brief first with /wing brief before running /wing strategize. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingNoBriefYet`) |
+| COPY-1578 | Run /wing brief and /wing strategize before running /wing goal-seek. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingNoStrategyYet`) |
+| COPY-1579 | Run /wing goal-seek before promoting a candidate with /wing promote \<slug\>. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingNoCandidatesYet`) |
+| COPY-1580 | Candidate '\<slug\>' was not found in the active goal-seek results. Available slugs: \<list\>. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingCandidateNotFound`) |
+| COPY-1581 | SYNTHESIZING MULTI-SECTION WING STRATEGY — proposed — t3b-wing-studio-seam, 2026-12-19 (busy card header; `StudioCopy.WingBusyStrategizeHeader`) |
+| COPY-1582 | Evaluating local section envelopes and synthesizing wing archetypes… — proposed — t3b-wing-studio-seam, 2026-12-19 (busy card phase; `StudioCopy.WingBusyStrategizePhase`) |
+| COPY-1583 | RUNNING MULTI-FIDELITY WING GOAL-SEEK — proposed — t3b-wing-studio-seam, 2026-12-19 (busy card header; `StudioCopy.WingBusyGoalSeekHeader`) |
+| COPY-1584 | Screening \<n\> archetype(s) up to \<budget\> evaluation(s) each… — proposed — t3b-wing-studio-seam, 2026-12-19 (busy card phase; `StudioCopy.WingBusyGoalSeekPhase`) |
+| COPY-1585 | Cancelled /wing \<step\>. Active wing geometry is unchanged. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingCancelledReceipt`) |
+| COPY-1586 | Disclosure: Tier-2 local lattice, strip, panel, and screening proxy estimates only — not a 3D CFD solution and never a structural sign-off. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingTier2Disclosure`) |
+| COPY-1587 | Offline deterministic Tier-1 archetype synthesis over local section envelopes; run /wing goal-seek for Tier-2 screening. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingStrategyDisclosure`) |
+| COPY-1588 | Promotion refused: candidate source chunks could not be decoded. Active wing is unchanged. — proposed — t3b-wing-studio-seam, 2026-12-19 (ADR-0018 §2 promotion integrity gate; `StudioCopy.WingPromoteChunkRefused`) |
+| COPY-1589 | Promotion refused: candidate source digest mismatch detected. Active wing is unchanged. — proposed — t3b-wing-studio-seam, 2026-12-19 (ADR-0018 §2 promotion integrity gate; `StudioCopy.WingPromoteDigestRefused`) |
+| COPY-1590 | Promotion refused: candidate source failed geometry checks. Active wing is unchanged. — proposed — t3b-wing-studio-seam, 2026-12-19 (ADR-0018 §2 promotion integrity gate; `StudioCopy.WingPromoteGeometryRefused`) |
+| COPY-1591 | Promotion refused: candidate surface digest mismatch detected. Active wing is unchanged. — proposed — t3b-wing-studio-seam, 2026-12-19 (ADR-0018 §2 promotion integrity gate; `StudioCopy.WingPromoteSurfaceHashRefused`) |
+| COPY-1592 | No active workbench session is available for promotion. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingPromoteNoController`) |
+| COPY-1593 | Candidate '\<slug\>' matches the active wing geometry; no new revision was needed. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingPromoteAlreadyActive`) |
+| COPY-1594 | Promoted '\<slug\>' as revision r\<n\> (\<short-hash\>). Use /undo or Ctrl+Z to restore the prior wing in one step. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingPromoteSucceeded`) |
+| COPY-1595 | Could not compile wing brief: \<reason\> — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingBriefRefused`) |
+| COPY-1596 | Could not complete /wing \<step\>: \<reason\> — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingExecutionRefused`) |
+| COPY-1597 | No candidate passed all Tier-2 screening guards within this budget; adjust brief targets or increase --budget. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingGoalSeekNoFeasible`) |
+| COPY-1598 | Promotion refused: candidate could not be applied. Active wing is unchanged. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingPromoteGenericRefused`) |
+| COPY-1599 | Next step: run /wing promote \<slug\> to load this candidate into the active design. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingPromoteNextHint`) |
 
 <!-- COPY-440 to COPY-457 are the ids Ruling 160 reserved for the Windows save-picker dialogs (`docs/mockups/w2-save-picker.md`). W-2 B2 built S2 (440, 442, 445), S3 (441, 443, 445; Ruling 253), the fail-closed dialog (454, 457) and the silent default folder `%USERPROFILE%\CFD Workbench`; 444, 446 to 449 and 455 stay reserved for the Clear unfinished save flow (Ruling 253); 450 to 453 and 456 are the picker-status lines, which are not built. Ruling 253 W2-Q2 adds a Windows save-refusal sentence later, on the next free id after the A3 build; COPY-31W is known to be false on Windows until then. -->
 
