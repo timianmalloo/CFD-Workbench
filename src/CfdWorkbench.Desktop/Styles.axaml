@@ -253,6 +253,7 @@
     <x:Double x:Key="StudioPromptPaneMinWidth">300</x:Double>   <!-- Studio's prompt pane at its narrowest (Ruling 356 STU-SPLIT) -->
     <x:Double x:Key="StudioViewerPaneMinWidth">380</x:Double>   <!-- Studio's viewer pane at its narrowest (Ruling 356 STU-SPLIT) -->
     <x:Double x:Key="StudioSplitterWidth">6</x:Double>          <!-- the prompt/viewer splitter's hit width -->
+    <x:Double x:Key="StudioTranscriptMinHeight">120</x:Double>   <!-- the transcript above a docked composer at its shortest (Ruling 359) -->
     <Thickness x:Key="StudioDockedPromptRule">0,1,0,0</Thickness> <!-- the hairline above the docked composer (STU-STREAM) -->
     <x:Double x:Key="GuidedSectionPreviewHeight">120</x:Double>    <!-- the guided preview card's section overlay (H7) -->
     <x:Double x:Key="NavigatorListHeight">180</x:Double>
@@ -712,6 +713,9 @@
   <Style Selector="GridSplitter.studio-split"><Setter Property="Background" Value="{DynamicResource LineBrush}" /><Setter Property="Width" Value="{StaticResource StudioSplitterWidth}" /><Setter Property="MinWidth" Value="{StaticResource StudioSplitterWidth}" /><Setter Property="Focusable" Value="True" /></Style>
   <Style Selector="GridSplitter.studio-split:pointerover"><Setter Property="Background" Value="{DynamicResource FocusRingBrush}" /></Style>
   <Style Selector="GridSplitter.studio-split:focus-visible"><Setter Property="Background" Value="{DynamicResource FocusRingBrush}" /></Style>
+  <Style Selector="GridSplitter.studio-split-row"><Setter Property="Background" Value="{DynamicResource LineBrush}" /><Setter Property="Height" Value="{StaticResource StudioSplitterWidth}" /><Setter Property="MinHeight" Value="{StaticResource StudioSplitterWidth}" /><Setter Property="Focusable" Value="True" /></Style>
+  <Style Selector="GridSplitter.studio-split-row:pointerover"><Setter Property="Background" Value="{DynamicResource FocusRingBrush}" /></Style>
+  <Style Selector="GridSplitter.studio-split-row:focus-visible"><Setter Property="Background" Value="{DynamicResource FocusRingBrush}" /></Style>
   <Style Selector="SelectableTextBlock.studio-transcript"><Setter Property="TextWrapping" Value="Wrap" /></Style>
   <Style Selector="Button.cli-term-action"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="Transparent" /><Setter Property="BorderThickness" Value="{StaticResource NoInset}" /><Setter Property="MinHeight" Value="{StaticResource CompactTargetSize}" /><Setter Property="Padding" Value="{StaticResource ModeBarButtonPadding}" /><Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" /><Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
   <Style Selector="Button.cli-term-action:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource SurfaceSoftBrush}" /><Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" /><Setter Property="BorderBrush" Value="Transparent" /></Style>

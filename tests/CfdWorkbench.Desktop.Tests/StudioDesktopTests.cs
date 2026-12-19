@@ -70,6 +70,130 @@ public static class StudioDesktopTests
             CheckStuSplitResizablePanes);
         DesktopChecks.Check("StudioDesktop_StuStream_InlineDockedReparentsOneLosslessPrompt_UncappedInline_AppendOnlySelectableStream",
             CheckStuStreamPromptLayouts);
+        DesktopChecks.Check("StudioDesktop_StuStream_DockedRowSplitter_DockedOnly_ClampedResize_DoubleClickAutoReset",
+            CheckStuStreamDockedRowSplitter);
+        DesktopChecks.Check("StudioDesktop_StuSplit_ShellHostPersistsLayout_AcrossFreshHost_LazyStudioViewBeforeAndAfterLoad",
+            CheckStuSplitShellHostPersistence);
+    }
+
+    private static double TailGap(ScrollViewer scroller) =>
+        Math.Max(0.0, scroller.Extent.Height - scroller.Viewport.Height) - scroller.Offset.Y;
+
+    /// <summary>True when the input's first (or last) text row lies inside the stream's viewport, in the scrolled content's coordinates.</summary>
+    private static bool CaretRowVisible(TextBox input, ScrollViewer scroller, bool atEnd)
+    {
+        if (scroller.Content is not Visual content) return false;
+        var row = input.TranslatePoint(new Point(0, atEnd ? input.Bounds.Height - 4 : 4), content);
+        return row is { } p && p.Y >= scroller.Offset.Y - 1.0 && p.Y <= scroller.Offset.Y + scroller.Viewport.Height + 1.0;
+    }
+
+    private static void CheckStuStreamDockedRowSplitter()
+    {
+        using var controller = new WorkbenchController();
+        var studio = new StudioWorkspaceView { Width = 1280, Height = 800 };
+        var window = new Window { Content = studio, Width = 1280, Height = 800 };
+        studio.BindController(controller);
+        window.Show();
+        Settle();
+        try
+        {
+            var splitter = studio.FindControl<GridSplitter>("DockedPromptSplitter")
+                ?? throw new InvalidOperationException("STU-STREAM: DockedPromptSplitter missing.");
+            if (splitter.IsVisible)
+                throw new InvalidOperationException("STU-STREAM: the docked-row splitter is hidden in Inline.");
+            studio.SetPromptLayout(DisplayPreferences.PromptLayoutDocked);
+            studio.UpdateLayout();
+            if (!splitter.IsVisible || splitter.ResizeDirection != GridResizeDirection.Rows || !splitter.Focusable)
+                throw new InvalidOperationException("STU-STREAM: docked shows a focusable row splitter.");
+            if (studio.DockedComposerHeight is not null)
+                throw new InvalidOperationException("STU-STREAM: the docked composer starts at Auto height.");
+            double pane = studio.FindControl<Grid>("PromptPaneGrid")!.Bounds.Height;
+            studio.SetDockedComposerHeight(10_000);
+            studio.UpdateLayout();
+            double tallest = studio.DockedComposerHeight ?? double.NaN;
+            var transcript = studio.StreamScrollViewer;
+            if (!(tallest < pane) || transcript.Bounds.Height < 119.0)
+                throw new InvalidOperationException($"STU-STREAM: a tall composer keeps a readable transcript ({tallest:0} of {pane:0}, transcript {transcript.Bounds.Height:0}).");
+            studio.SetDockedComposerHeight(1);
+            studio.UpdateLayout();
+            if (!(studio.DockedComposerHeight >= 48.0))
+                throw new InvalidOperationException($"STU-STREAM: the composer keeps its minimum ({studio.DockedComposerHeight}).");
+            splitter.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, null!));
+            studio.UpdateLayout();
+            if (studio.DockedComposerHeight is not null || studio.CommandInput.MaxHeight > 0.45 * pane + 1.0)
+                throw new InvalidOperationException("STU-STREAM: a double-click returns the composer to Auto, up to 45% of the pane.");
+            studio.SetPromptLayout(DisplayPreferences.PromptLayoutInline);
+            studio.UpdateLayout();
+            if (splitter.IsVisible)
+                throw new InvalidOperationException("STU-STREAM: Inline hides the docked-row splitter again.");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void CheckStuSplitShellHostPersistence()
+    {
+        string root = Directory.CreateTempSubdirectory("studio-layout-").FullName;
+        PreferenceStore Prefs() => new(root, () => StoreSupport.Real());
+
+        using (var first = new WorkbenchController())
+        {
+            var host = new ShellHost(first, Prefs());
+            var window = new Window { Content = host, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                Wait(host.StudioLayoutLoaded);
+                var studio = host.StudioView;
+                studio.SetStudioSplitRatio(0.6);
+                studio.SetPromptLayout(DisplayPreferences.PromptLayoutDocked);
+                Wait(host.StudioLayoutSaved);
+            }
+            finally { window.Close(); }
+        }
+
+        var saved = Wait(Prefs().LoadStudioLayoutAsync(CancellationToken.None));
+        if (saved.SessionOnly) return;   // no private store on this machine: the layout is held for the session only (no file to read back)
+        if (saved.Outcome != "restored" || Math.Abs(saved.SplitRatio - 0.6) > 1e-9 || saved.PromptLayout != DisplayPreferences.PromptLayoutDocked)
+            throw new InvalidOperationException($"STU-SPLIT: ShellHost saves the layout ({saved.Outcome}, {saved.SplitRatio}, {saved.PromptLayout}).");
+
+        // A fresh host: StudioView made lazily after the read completes.
+        using (var second = new WorkbenchController())
+        {
+            var host = new ShellHost(second, Prefs());
+            var window = new Window { Content = host, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                Wait(host.StudioLayoutLoaded);
+                var studio = host.StudioView;
+                if (Math.Abs(studio.StudioSplitRatio - 0.6) > 1e-9 || studio.PromptLayout != DisplayPreferences.PromptLayoutDocked)
+                    throw new InvalidOperationException($"STU-SPLIT: a view made after the read applies it ({studio.StudioSplitRatio}, {studio.PromptLayout}).");
+                if (!host.StudioLayoutSaved.IsCompleted || host.StudioLayoutSavedCount != 0)
+                    throw new InvalidOperationException("STU-SPLIT: applying the startup layout never writes back.");
+            }
+            finally { window.Close(); }
+        }
+
+        // A fresh host: StudioView made before the read completes.
+        using (var third = new WorkbenchController())
+        {
+            var host = new ShellHost(third, Prefs());
+            var studio = host.StudioView;
+            var window = new Window { Content = host, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                Wait(host.StudioLayoutLoaded);
+                if (Math.Abs(studio.StudioSplitRatio - 0.6) > 1e-9 || studio.PromptLayout != DisplayPreferences.PromptLayoutDocked)
+                    throw new InvalidOperationException($"STU-SPLIT: a view made before the read gets it when it completes ({studio.StudioSplitRatio}, {studio.PromptLayout}).");
+                if (host.StudioLayoutSavedCount != 0)
+                    throw new InvalidOperationException("STU-SPLIT: the startup apply never writes back.");
+            }
+            finally { window.Close(); }
+        }
     }
 
     // ---------------------------------------------------------------- Ruling 356 STU-EVAL
@@ -209,9 +333,11 @@ public static class StudioDesktopTests
             studio.UpdateLayout();
             var chip = studio.FindControl<ToggleButton>("SidePaneToggleChip")!;
             chip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            WaitIdle(controller, studio);
             if (!studio.IsSidePaneCollapsed)
                 throw new InvalidOperationException("STU-SPLIT: the chip collapses the side pane.");
             chip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            WaitIdle(controller, studio);
             if (studio.IsSidePaneCollapsed)
                 throw new InvalidOperationException("STU-SPLIT: the chip opens the side pane again.");
 
@@ -254,7 +380,7 @@ public static class StudioDesktopTests
             var input = studio.CommandInput;
             var toggle = studio.FindControl<Button>("PromptLayoutToggleButton")!;
             toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Settle();
+            WaitIdle(controller, studio);
             if (studio.PromptLayout != DisplayPreferences.PromptLayoutDocked || !ReferenceEquals(prompt.Parent, dockedHost))
                 throw new InvalidOperationException("STU-STREAM: docked moves the one prompt into the docked host.");
             if (!ReferenceEquals(input, studio.CommandInput) || input.Text != draft || input.SelectionStart != 10 || input.SelectionEnd != 25)
@@ -283,6 +409,51 @@ public static class StudioDesktopTests
                 throw new InvalidOperationException($"STU-STREAM: the stream must append, not rebuild ({before} -> {stream.Children.Count}).");
             if (!stream.GetLogicalDescendants().OfType<SelectableTextBlock>().Any())
                 throw new InvalidOperationException("STU-STREAM: transcript text must be selectable.");
+
+            // Tail lock (Ruling 359): a stream read at its tail follows new entries; scrolled up, it keeps the reader's place.
+            var scroller = studio.StreamScrollViewer;
+            for (int i = 0; i < 40 && scroller.Extent.Height <= scroller.Viewport.Height + 200; i++)
+            {
+                Wait(studio.ExecuteCommandAsync(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"/slice 0.{10 + i % 80:00}")));
+                studio.UpdateLayout();
+            }
+            if (scroller.Extent.Height <= scroller.Viewport.Height + 200)
+                throw new InvalidOperationException("STU-STREAM: the stream must overflow its viewport for the tail-lock check.");
+            // A finite offset at the tail (ScrollToEnd stores an unbounded offset that follows the extent by itself).
+            scroller.Offset = new Vector(0, scroller.Extent.Height - scroller.Viewport.Height);
+            WaitForCondition(() => TailGap(scroller) <= 2.0, "the reader at the tail");
+            Wait(studio.ExecuteCommandAsync("/slice 0.41"));
+            WaitForCondition(() => { studio.UpdateLayout(); return TailGap(scroller) <= 2.0; }, "the tail lock following a new entry (laid out)");
+            scroller.Offset = new Vector(0, 0);
+            Settle();
+            Wait(studio.ExecuteCommandAsync("/slice 0.42"));
+            studio.UpdateLayout();
+            Settle();
+            if (scroller.Offset.Y > 1.0 || !studio.IsJumpTailVisible)
+                throw new InvalidOperationException($"STU-STREAM: scrolled up, the stream keeps its place (offset {scroller.Offset.Y:0.0}, jump {studio.IsJumpTailVisible}).");
+
+            // Inline caret tracking (Ruling 359): a 60-line draft grows the one input with no nested scrollbar, and the outer buffer
+            // follows the caret to the end and back to the start.
+            scroller.Offset = new Vector(0, 0);
+            Settle();
+            input.Focus();
+            string tall = string.Join("\n", Enumerable.Range(1, 60).Select(i => $"caret line {i}"));
+            input.Text = tall;
+            input.CaretIndex = tall.Length;
+            try { WaitForCondition(() => CaretRowVisible(input, scroller, atEnd: true), "the caret's last line in view"); }
+            catch (TimeoutException)
+            {
+                var at = input.TranslatePoint(new Point(0, input.Bounds.Height - 4), (Visual)scroller.Content!);
+                throw new InvalidOperationException($"STU-STREAM: the caret's last line is out of view (focused {input.IsFocused}, caret {input.CaretIndex}, " +
+                    $"input {input.Bounds.Height:0} px, row at {at?.Y:0}, offset {scroller.Offset.Y:0}, extent {scroller.Extent.Height:0}, viewport {scroller.Viewport.Height:0}, " +
+                    $"stack {inlineHost.Bounds.Height:0}/{inlineHost.DesiredSize.Height:0}, prompt {prompt.Bounds.Y:0}+{prompt.Bounds.Height:0}, input desired {input.DesiredSize.Height:0}).");
+            }
+            var inner = input.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+            if (inner is not null && inner.Extent.Height > inner.Viewport.Height + 1.0)
+                throw new InvalidOperationException($"STU-STREAM: inline input shows a nested scroll ({inner.Extent.Height:0} > {inner.Viewport.Height:0}).");
+            input.CaretIndex = 0;
+            WaitForCondition(() => CaretRowVisible(input, scroller, atEnd: false), "the caret's first line in view");
+            input.Text = "";
         }
         finally
         {

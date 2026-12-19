@@ -168,35 +168,7 @@ public partial class StudioWorkspaceView
         ProofSummaryText.Focusable = true;
     }
 
-    // ---------------------------------------------------------------- item 30
-
-    /// <summary>Receipts shown whole; every other receipt is one line (UX-STU-1).</summary>
-    private readonly HashSet<string> expandedReceipts = new(StringComparer.Ordinal);
-
-    /// <summary>Wraps a receipt so it is one line until clicked or opened with Enter or Space, and whole after.</summary>
-    private Border CollapsibleReceipt(StudioStreamEntry entry, TextBlock summary, TextBlock? hash, Panel content)
-    {
-        bool expanded = expandedReceipts.Contains(entry.EntryId);
-        summary.TextWrapping = expanded ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        summary.TextTrimming = expanded ? TextTrimming.None : TextTrimming.CharacterEllipsis;
-        if (hash is not null) hash.IsVisible = expanded;
-        var receipt = new Border { Child = content, Focusable = true, Cursor = new Cursor(StandardCursorType.Hand), Classes = { "studio-receipt" }, Tag = entry.EntryId };
-        AutomationProperties.SetName(receipt, StudioCopy.ReceiptName(entry.Summary, expanded));
-        if (!expanded) ToolTip.SetTip(receipt, entry.Summary);
-        void Toggle()
-        {
-            if (!expandedReceipts.Remove(entry.EntryId)) expandedReceipts.Add(entry.EntryId);
-            RerenderStreamEntry(entry);
-        }
-        receipt.PointerPressed += (_, e) => { Toggle(); e.Handled = true; };
-        receipt.KeyDown += (_, e) =>
-        {
-            if (e.Key is not (Key.Enter or Key.Space)) return;
-            Toggle();
-            e.Handled = true;
-        };
-        return receipt;
-    }
+    // ---------------------------------------------------------------- item 30 (receipts are shown whole since Ruling 359)
 
     /// <summary>
     /// UX-STU-3: opens an answered brief question again. The brief gets a new version with the question open, the question card comes

@@ -260,10 +260,6 @@ public static class StudioCopy
 
     public const string ReviseReceipt = "The question is open again: answer it to revise the brief. Results from before read out of date."; // COPY-1346
 
-    /// <summary>A receipt's accessible name: the receipt, and while it is one line, how to show it whole.</summary>
-    public static string ReceiptName(string summary, bool expanded) =>
-        expanded ? summary : summary + " Press Enter to show it whole."; // COPY-1348
-
     /// <summary>A shown plot's heading in the Table view.</summary>
     public static string PlottedHead(string title, string xTitle, string yTitle) => $"{title}: {xTitle} and {yTitle}"; // COPY-1350
 
@@ -354,4 +350,6 @@ public static class StudioCopy
     public const string LayoutUsage = "Use /layout inline or /layout docked."; // COPY-1525
 
     public const string LayoutSlashSummary = "Show the prompt inline at the end of the stream, or docked at the bottom"; // COPY-1526
+
+    public const string DockedSplitterName = "Resize the docked prompt. Double-click to fit it to its text."; // COPY-1527
 }

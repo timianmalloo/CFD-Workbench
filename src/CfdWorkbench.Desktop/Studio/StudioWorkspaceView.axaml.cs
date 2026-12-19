@@ -3590,6 +3590,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         SidePaneToggleChip.Click += (_, _) => ToggleSidePane();
         ViewerPane.SizeChanged += (_, e) => OnViewerWidthChanged(e.NewSize.Width);
         PromptPaneGrid.SizeChanged += (_, _) => ApplyDockedMaxHeight();
+        DockedPromptSplitter.DragCompleted += (_, _) => SetDockedComposerHeight(PromptPaneGrid.RowDefinitions[2].ActualHeight);
+        DockedPromptSplitter.DoubleTapped += (_, e) => { ResetDockedComposerHeight(); e.Handled = true; };
         PromptLayoutToggleButton.Click += (_, _) =>
             SetPromptLayout(promptLayout == DisplayPreferences.PromptLayoutInline ? DisplayPreferences.PromptLayoutDocked : DisplayPreferences.PromptLayoutInline);
         EvalRunNowButton.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync("/eval");
@@ -3642,18 +3644,19 @@ public sealed partial class StudioWorkspaceView : UserControl
             CliBufferStack.Children.Add(LiveTailPrompt);
         }
         DockedPromptHost.IsVisible = docked;
+        DockedPromptSplitter.IsVisible = docked;
         // The palette opens upward above the docked composer, and below the inline prompt.
         LiveTailPrompt.Children.Remove(SlashPalettePopup);
         LiveTailPrompt.Children.Insert(docked ? 0 : LiveTailPrompt.Children.Count, SlashPalettePopup);
         PromptLayoutToggleButton.Content = docked ? StudioCopy.PromptLayoutDockedLabel : StudioCopy.PromptLayoutInlineLabel;
-        ApplyDockedMaxHeight();
+        ApplyDockedRows();
         input.CaretIndex = caret;
         input.SelectionStart = start;
         input.SelectionEnd = end;
         if (hadFocus) Dispatcher.UIThread.Post(() => input.Focus());
     }
 
-    /// <summary>Inline: no cap, so no nested scrollbar. Docked: the composer grows to 45% of the pane.</summary>
+    /// <summary>Inline: no cap, so no nested scrollbar. Docked: the composer grows to 45% of the pane, or fills a height the designer set.</summary>
     private void ApplyDockedMaxHeight()
     {
         if (promptLayout == DisplayPreferences.PromptLayoutInline)
@@ -3661,8 +3664,49 @@ public sealed partial class StudioWorkspaceView : UserControl
             CommandInputBox.MaxHeight = double.PositiveInfinity;
             return;
         }
+        if (dockedComposerHeight is { } set)
+        {
+            var padding = DockedPromptHost.Padding;
+            CommandInputBox.MaxHeight = Math.Max(CommandInputBox.MinHeight, set - padding.Top - padding.Bottom);
+            return;
+        }
         double pane = PromptPaneGrid.Bounds.Height > 0 ? PromptPaneGrid.Bounds.Height : Bounds.Height;
         CommandInputBox.MaxHeight = Math.Max(CommandInputBox.MinHeight, DockedPromptMaxShare * pane);
+    }
+
+    // ---------------------------------------------------------------- Ruling 359: the docked composer's row splitter
+
+    private const double DockedComposerMinHeight = 48;
+    private double? dockedComposerHeight;
+
+    /// <summary>The docked composer's height set with its splitter; null is Auto (it grows with its text up to 45% of the pane).</summary>
+    public double? DockedComposerHeight => dockedComposerHeight;
+
+    /// <summary>Sets the docked composer's height, clamped so the composer and a readable transcript both keep their minimums.</summary>
+    public void SetDockedComposerHeight(double height)
+    {
+        double pane = PromptPaneGrid.Bounds.Height > 0 ? PromptPaneGrid.Bounds.Height : Bounds.Height;
+        double reserved = PromptPaneGrid.RowDefinitions[0].MinHeight + DockedPromptSplitter.Bounds.Height + TerminalStatusStrip.Bounds.Height;
+        double max = Math.Max(DockedComposerMinHeight, pane - reserved);
+        dockedComposerHeight = Math.Clamp(height, DockedComposerMinHeight, max);
+        ApplyDockedRows();
+    }
+
+    /// <summary>Returns the docked composer to Auto height.</summary>
+    public void ResetDockedComposerHeight()
+    {
+        dockedComposerHeight = null;
+        ApplyDockedRows();
+    }
+
+    private void ApplyDockedRows()
+    {
+        var rows = PromptPaneGrid.RowDefinitions;
+        rows[0].Height = new GridLength(1, GridUnitType.Star);
+        rows[2].Height = promptLayout == DisplayPreferences.PromptLayoutDocked && dockedComposerHeight is { } set
+            ? new GridLength(set, GridUnitType.Pixel)
+            : GridLength.Auto;
+        ApplyDockedMaxHeight();
     }
 
     private StudioCommandOutcome ExecuteLayoutCommand(string text)
@@ -3687,6 +3731,8 @@ public sealed partial class StudioWorkspaceView : UserControl
     internal void BringCaretIntoView()
     {
         if (promptLayout != DisplayPreferences.PromptLayoutInline || !CommandInputBox.IsFocused) return;
+        // The grown input must be measured before its caret row is placed (a queued job can run before the next layout pass).
+        CliScrollViewer.UpdateLayout();
         var box = CommandInputBox;
         string text = box.Text ?? "";
         int caret = Math.Clamp(box.CaretIndex, 0, text.Length);
@@ -3698,8 +3744,13 @@ public sealed partial class StudioWorkspaceView : UserControl
             if (i < caret) caretLine++;
         }
         double lineHeight = box.Bounds.Height / lines;
-        double top = caretLine * lineHeight;
-        box.BringIntoView(new Rect(0, top, Math.Max(1, box.Bounds.Width), Math.Max(1, lineHeight)));
+        // The input's own presenter would swallow a BringIntoView request: scroll the stream itself to the caret's row.
+        if (box.TranslatePoint(new Point(0, caretLine * lineHeight), CliBufferStack) is not { } row) return;
+        double view = CliScrollViewer.Viewport.Height, offset = CliScrollViewer.Offset.Y;
+        if (row.Y < offset) offset = row.Y;
+        else if (row.Y + lineHeight > offset + view) offset = row.Y + lineHeight - view;
+        else return;
+        CliScrollViewer.Offset = new Vector(CliScrollViewer.Offset.X, Math.Max(0.0, offset));
     }
 
     private void UpdatePromptChrome()
@@ -4196,14 +4247,6 @@ public sealed partial class StudioWorkspaceView : UserControl
             Dispatcher.UIThread.Post(CliScrollViewer.ScrollToEnd, DispatcherPriority.Background);
     }
 
-    /// <summary>Re-renders one entry in place (a receipt opened or closed), leaving every other block as it is.</summary>
-    private void RerenderStreamEntry(StudioStreamEntry entry)
-    {
-        int index = renderedEntries.IndexOf(entry);
-        if (index < 0 || index >= StreamItemsPanel.Children.Count) { RebuildStreamLog(); return; }
-        StreamItemsPanel.Children[index] = BuildStreamBlock(entry);
-    }
-
     private StackPanel BuildStreamBlock(StudioStreamEntry entry)
     {
         {
@@ -4232,20 +4275,26 @@ public sealed partial class StudioWorkspaceView : UserControl
             var receiptStack = new StackPanel();
             receiptStack.Bind(StackPanel.SpacingProperty, this.GetResourceObservable("StackGap1"));
 
-            var summaryText = new TextBlock { Text = "\u25B8 " + entry.Summary, Classes = { "pnl-note" } };
+            var summaryText = new SelectableTextBlock
+            {
+                Text = "\u25B8 " + entry.Summary,
+                Classes = { "pnl-note", "studio-transcript", "studio-receipt-summary" },
+                TextWrapping = TextWrapping.Wrap
+            };
             if (entry.Kind == "refusal")
                 summaryText.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("WarningBrush"));
             receiptStack.Children.Add(summaryText);
 
-            TextBlock? hashText = null;
             if (!string.IsNullOrWhiteSpace(entry.HashOrDelta))
             {
-                hashText = new TextBlock { Text = entry.HashOrDelta, Classes = { "caption" } };
+                var hashText = new SelectableTextBlock { Text = entry.HashOrDelta, Classes = { "caption", "studio-transcript" } };
                 hashText.Bind(TextBlock.FontFamilyProperty, this.GetResourceObservable("MonoFontFamily"));
                 receiptStack.Children.Add(hashText);
             }
 
-            var receipt = CollapsibleReceipt(entry, summaryText, hashText, receiptStack);
+            // Ruling 359: the receipt is shown whole and selectable; nothing over it takes the pointer.
+            var receipt = new Border { Child = receiptStack, Classes = { "studio-receipt" }, Tag = entry.EntryId };
+            AutomationProperties.SetName(receipt, entry.Summary);
             Grid.SetColumn(receipt, 0);
             receiptGrid.Children.Add(receipt);
             receiptGrid.Classes.Add("studio-receipt-row");

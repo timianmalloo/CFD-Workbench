@@ -106,7 +106,70 @@ public sealed class ShellHost : Grid
         else Children.Add(studioView);
         studioView.OnConfigureAssistant = () => _ = RunCommand("view.settings");
         studioView.BindController(Controller, Report, ToggleStudioMode);
+        if (studioLayoutLoadedValue is { } loaded) ApplyLoadedStudioLayout(studioView, loaded);
+        studioView.OnStudioLayoutChanged = OnStudioLayoutChanged;
         return studioView;
+    }
+
+    /// <summary>The startup read of Studio's split ratio and prompt layout (Ruling 356, 359); completes once the value is held and, when a view exists, applied.</summary>
+    public Task StudioLayoutLoaded { get; private set; } = Task.CompletedTask;
+
+    /// <summary>The latest Studio layout write; completed when there is none.</summary>
+    public Task StudioLayoutSaved { get; private set; } = Task.CompletedTask;
+
+    /// <summary>How many Studio layout writes this host started (a startup apply never writes back).</summary>
+    internal int StudioLayoutSavedCount { get; private set; }
+
+    private bool studioLayoutChosen;
+    private bool applyingLoadedStudioLayout;
+    private (double Ratio, string Layout)? studioLayoutLoadedValue;
+    private (double Ratio, string Layout) studioLayoutKept = (DisplayPreferences.DefaultStudioSplitRatio, DisplayPreferences.PromptLayoutInline);
+
+    /// <summary>A split or layout change in Studio is kept per user; an unchanged pair is not written again.</summary>
+    private void OnStudioLayoutChanged(double ratio, string layout)
+    {
+        if (applyingLoadedStudioLayout) return;
+        var now = (ratio, layout);
+        if (now == studioLayoutKept) return;
+        studioLayoutKept = now;
+        studioLayoutChosen = true;
+        if (Preferences is null) return;
+        StudioLayoutSavedCount++;
+        StudioLayoutSaved = SaveStudioLayoutAsync(Preferences, ratio, layout);
+    }
+
+    /// <summary>
+    /// Holds the persisted Studio layout and applies it to the view if one exists; a view made later applies it in
+    /// <see cref="EnsureStudioView"/>. No write back. A choice made before the read finishes wins. The shared display read is
+    /// recorded once, as <c>display.load</c>, by <see cref="LoadTextSizeAsync"/>.
+    /// </summary>
+    private async Task LoadStudioLayoutAsync(PreferenceStore preferences)
+    {
+        var load = await preferences.LoadStudioLayoutAsync(CancellationToken.None);
+        await OnUiThread(() =>
+        {
+            if (studioLayoutChosen) return;
+            studioLayoutLoadedValue = (load.SplitRatio, load.PromptLayout);
+            studioLayoutKept = (load.SplitRatio, load.PromptLayout);
+            if (studioView is not null) ApplyLoadedStudioLayout(studioView, (load.SplitRatio, load.PromptLayout));
+        });
+    }
+
+    private void ApplyLoadedStudioLayout(StudioWorkspaceView view, (double Ratio, string Layout) loaded)
+    {
+        if (studioLayoutChosen) return;
+        applyingLoadedStudioLayout = true;
+        try { view.ApplyStudioLayout(loaded.Ratio, loaded.Layout); }
+        finally { applyingLoadedStudioLayout = false; }
+    }
+
+    private async Task SaveStudioLayoutAsync(PreferenceStore preferences, double ratio, string layout)
+    {
+        long started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var save = await preferences.SaveStudioLayoutAsync(ratio, layout, CancellationToken.None);
+        ShellEvents.Record("display.save", save.Outcome, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+            Guid.NewGuid().ToString("N"), code: save.Code, trigger: "studio-layout", publicationKnown: save.PublicationKnown,
+            durabilityConfirmed: save.DurabilityConfirmed, retried: save.Retried);
     }
 
     private bool docksAutoCollapsed;
@@ -563,6 +626,7 @@ public sealed class ShellHost : Grid
         if (Preferences is not null) TextSizeLoaded = LoadTextSizeAsync(Preferences);
         if (Preferences is not null) UnitsLoaded = LoadUnitsAsync(Preferences);
         if (Preferences is not null) CombLoaded = LoadCombViewAsync(Preferences);
+        if (Preferences is not null) StudioLayoutLoaded = LoadStudioLayoutAsync(Preferences);
     }
 
     /// <summary>The startup read of the persisted plan comb view (Rulings 205-207); completes once the value is applied.</summary>

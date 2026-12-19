@@ -211,13 +211,21 @@
               Background="{DynamicResource CanvasBrush}"
               BorderBrush="{DynamicResource LineBrush}"
               BorderThickness="{StaticResource SolverSectionRuleRight}">
-        <Grid x:Name="PromptPaneGrid" RowDefinitions="*,Auto,Auto">
+        <Grid x:Name="PromptPaneGrid">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="*" MinHeight="{StaticResource StudioTranscriptMinHeight}" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <!-- The inset is the stack's margin, not the viewer's padding: a padded ScrollViewer arranged its content 2 x 16 px short, so
+               the end of a tall inline prompt could not be scrolled into view (Ruling 359 caret tracking). -->
           <ScrollViewer x:Name="CliScrollViewer"
                         Grid.Row="0"
-                        Padding="{StaticResource Space4}"
                         VerticalScrollBarVisibility="Auto"
                         HorizontalScrollBarVisibility="Disabled">
             <StackPanel x:Name="CliBufferStack"
+                        Margin="{StaticResource Space4}"
                         Spacing="{StaticResource StackGap3}">
               <!-- De-boxed Borderless Monospace Session Header -->
               <Border x:Name="EmptyWelcomeCard"
@@ -500,9 +508,19 @@
             </StackPanel>
           </ScrollViewer>
 
+          <!-- Ruling 359: the docked composer's row splitter (Docked only); double-click returns the composer to Auto height -->
+          <GridSplitter x:Name="DockedPromptSplitter"
+                        Grid.Row="1"
+                        IsVisible="False"
+                        Classes="studio-split-row"
+                        ResizeDirection="Rows"
+                        ResizeBehavior="PreviousAndNext"
+                        ToolTip.Tip="{x:Static studio:StudioCopy.DockedSplitterName}"
+                        AutomationProperties.Name="{x:Static studio:StudioCopy.DockedSplitterName}" />
+
           <!-- Ruling 356 STU-STREAM: the docked composer's host; the one LiveTailPrompt moves here in Docked layout -->
           <Border x:Name="DockedPromptHost"
-                  Grid.Row="1"
+                  Grid.Row="2"
                   IsVisible="False"
                   Padding="{StaticResource Space4}"
                   BorderBrush="{DynamicResource LineBrush}"
@@ -510,7 +528,7 @@
 
           <!-- Slim Hairline Terminal Status Strip -->
           <Border x:Name="TerminalStatusStrip"
-                  Grid.Row="2"
+                  Grid.Row="3"
                   Classes="cli-status-strip">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock x:Name="TerminalStatusText"
