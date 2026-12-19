@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-19T16:38:26Z",
+  "generated": "2026-12-19T17:19:35Z",
   "audit": [
     {
       "actor": null,
@@ -55137,6 +55137,38 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-19T16:22:13Z",
       "duration_seconds": 973.0
+    },
+    {
+      "id": "al-01MA7N1VSXDVFNTGY6YWE1EG6S",
+      "shortname": "join-t3b-wing-studio-seam",
+      "datetime": "2026-12-19T17:19:35Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of swarm-t3b-wing-studio-seam-1dc22c61 into main",
+      "summary": "Joined Wave 1b t3b-wing-studio-seam (01c62be0) after 5-lens Adversary PASS #57: deterministic Studio /wing slash commands (/wing brief, strategize, goal-seek, promote) across Inline and Docked layouts, off-UI execution with Tier-1/Tier-2 disclosures, hard ADR-0018 §2 DATA-E 4-gate promotion verification with 5-vector tamper refusal, and single-step Undo promotion (COPY-1570..1599). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Core/Studio/StudioSlashCommandParser.cs",
+        "src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.Wing.cs",
+        "tests/CfdWorkbench.Core.Tests/StudioCoreTests.cs",
+        "tests/CfdWorkbench.Desktop.Tests/StudioDesktopTests.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Land SEAM-WING-01 Studio multi-section 3D wing integration cleanly on main before Wave 2 WSL OpenFOAM validation.",
+      "done_when": "conductor-join.py passes full Release test + readiness + verify-gates ring and pushes green origin/main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-19T17:03:21Z",
+      "duration_seconds": 974.0
     }
   ],
   "changes": [
