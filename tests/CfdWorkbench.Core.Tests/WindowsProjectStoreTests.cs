@@ -259,6 +259,7 @@ internal static class WindowsProjectStoreTests
         // Fast ring, one local NTFS junction per operation. Always exercise the no-file-symlink fallback.
         Check("WindowsStore_JunctionLeaf_ReadRefusedBeforeData", () => JunctionLeaf(read: true));
         Check("WindowsStore_JunctionLeaf_SaveRefusedBeforePublication", () => JunctionLeaf(read: false));
+        Check("WindowsStore_InconclusiveReparseProbe_KeepsOriginalRefusal", InconclusiveReparseProbeFallback);
         Check("WindowsStore_CaseSensitiveDirectory_QueryReadsFlag", CaseSensitiveQuery);
         CaseSensitiveRefusal(); // registers its check only where the fixture can be made; otherwise a NOT ASSESSED line and no PASS
         // Repair cycle 2: OneDrive placeholders are disguised in a normal process (mode 1), so the walk must expose them.
@@ -794,6 +795,70 @@ internal static class WindowsProjectStoreTests
         Equal(0, Directory.GetFileSystemEntries(target).Length);
         Equal(true, (File.GetAttributes(link) & FileAttributes.ReparsePoint) != 0);
         Equal(2, Directory.GetFileSystemEntries(root).Length);
+    }
+
+    private static void InconclusiveReparseProbeFallback()
+    {
+        string root = NewRoot();
+        string folder = Path.Combine(root, "folder.cfdw");
+        string link = Path.Combine(root, "link.cfdw");
+        string regular = Path.Combine(root, "file.cfdw");
+        string denied = Path.Combine(root, "denied.cfdw");
+        Directory.CreateDirectory(folder);
+        Directory.CreateDirectory(denied);
+        File.WriteAllBytes(regular, [1]);
+        Equal(true, TestLinks.TryDirectoryLink(link, folder));
+
+        var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+        var denyRule = new FileSystemAccessRule(user, FileSystemRights.ReadAttributes, AccessControlType.Deny);
+        var deniedInfo = new DirectoryInfo(denied);
+        var acl = deniedInfo.GetAccessControl();
+        acl.AddAccessRule(denyRule);
+        deniedInfo.SetAccessControl(acl);
+        try
+        {
+            using var parent = WindowsNative.OpenFixtureDirectory(root);
+            Equal(true, WindowsNative.IsDirectoryReparsePoint(parent, "link.cfdw"));
+            Equal(false, WindowsNative.IsDirectoryReparsePoint(parent, "folder.cfdw"));
+            // Inconclusive probe paths: NativeFailure inside IsDirectoryReparsePoint must return false, never throw.
+            Equal(false, WindowsNative.IsDirectoryReparsePoint(parent, "missing.cfdw"));
+            Equal(false, WindowsNative.IsDirectoryReparsePoint(parent, "denied.cfdw"));
+            using (var fileHandle = WindowsNative.OpenReader(parent, "file.cfdw"))
+                Equal(false, WindowsNative.IsDirectoryReparsePoint(fileHandle, "link.cfdw"));
+
+            // OpenLeaf keeps the original STATUS_FILE_IS_A_DIRECTORY -> DOC-NOT-A-FILE refusal when the probe returns false,
+            // while refining any readable directory reparse point to DOC-UNSUPPORTED-PERSISTENCE ahead of DOC-NOT-A-FILE.
+            var parentType = typeof(WindowsProjectStore).GetNestedType("Parent", System.Reflection.BindingFlags.NonPublic)!;
+            var parentModeType = typeof(WindowsProjectStore).GetNestedType("ParentMode", System.Reflection.BindingFlags.NonPublic)!;
+            var openParent = parentType.GetMethod("Open", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+            var openLeaf = typeof(WindowsProjectStore).GetMethod("OpenLeaf", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+            var codeOf = typeof(WindowsProjectStore).GetMethod("CodeOf", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+            object openReadMode = Enum.Parse(parentModeType, "OpenRead");
+
+            foreach (bool attributesOnly in new[] { true, false })
+            {
+                using var folderParent = (IDisposable)openParent.Invoke(null, [folder, openReadMode, null])!;
+                Exception? folderInner = null;
+                try { openLeaf.Invoke(null, [folderParent, "folder.cfdw", attributesOnly, WindowsNative.ShareRead | WindowsNative.ShareDelete]); }
+                catch (System.Reflection.TargetInvocationException tie) { folderInner = tie.InnerException; }
+                Equal(true, folderInner is WindowsNative.NativeFailure);
+                Equal(unchecked((int)0xC00000BA), ((WindowsNative.NativeFailure)folderInner!).NtStatus);
+                Equal("DOC-NOT-A-FILE", (string)codeOf.Invoke(null, [folderInner])!);
+
+                using var linkParent = (IDisposable)openParent.Invoke(null, [link, openReadMode, null])!;
+                Exception? linkInner = null;
+                try { openLeaf.Invoke(null, [linkParent, "link.cfdw", attributesOnly, WindowsNative.ShareRead | WindowsNative.ShareDelete]); }
+                catch (System.Reflection.TargetInvocationException tie) { linkInner = tie.InnerException; }
+                Equal(true, linkInner is ContractError);
+                Equal("DOC-UNSUPPORTED-PERSISTENCE", ((ContractError)linkInner!).Code);
+            }
+        }
+        finally
+        {
+            var resetAcl = deniedInfo.GetAccessControl();
+            resetAcl.RemoveAccessRule(denyRule);
+            deniedInfo.SetAccessControl(resetAcl);
+        }
     }
 
     private static void ReparseAndHardLink()

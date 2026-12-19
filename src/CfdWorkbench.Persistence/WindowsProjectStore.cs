@@ -426,8 +426,10 @@ internal sealed class WindowsProjectStore(StoreHooks? hooks, Action<string, stri
         return bytes;
     }
 
-    // FILE_NON_DIRECTORY_FILE can reject a junction before the regular-file attribute checks run.
-    // A second observation can only refine the error code. It can never authorize another open or write.
+    // FILE_NON_DIRECTORY_FILE can reject any directory reparse point (junction, mount point, directory symlink, or cloud placeholder)
+    // with STATUS_FILE_IS_A_DIRECTORY before regular-file attribute checks run. When the metadata probe observes both
+    // AttributeDirectory and AttributeReparsePoint, DOC-UNSUPPORTED-PERSISTENCE takes precedence ahead of DOC-NOT-A-FILE; an
+    // inconclusive probe (NativeFailure -> false) keeps the original DOC-NOT-A-FILE refusal and never authorizes another open or write.
     private static SafeFileHandle OpenLeaf(Parent parent, string name, bool attributesOnly,
         uint share = WindowsNative.ShareRead | WindowsNative.ShareDelete)
     {

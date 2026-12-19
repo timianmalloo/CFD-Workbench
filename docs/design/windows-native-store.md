@@ -325,8 +325,18 @@ metadata rather than borrowing a path-only check.
 
 - *Sharing violation (Ruling 145 (3)).* Win32 32 and NTSTATUS `0xC0000043` from the class 65 replacement map to `DOC-CONFLICT`
   through `NativeFailure.ProductCode`, which stays null for every other value (Ruling 152 (4)). The adapter's own table for the rest
-  (winerror.h): 2, 3, 80, 183 `DOC-CONFLICT`; 39, 112 `DOC-DISK-FULL`; 1, 50, 123, 161, 206, 267, 4390 and NTSTATUS
-  `STATUS_FILE_IS_A_DIRECTORY` (`0xC00000BA`, which reaches Win32 as 5) `DOC-UNSUPPORTED-PERSISTENCE`; anything else `DOC-IO`.
+  (winerror.h): 2, 3, 80, 183 `DOC-CONFLICT`; 39, 112 `DOC-DISK-FULL`; 1, 50, 123, 161, 206, 267, 4390, 4395
+  `DOC-UNSUPPORTED-PERSISTENCE`; NTSTATUS `STATUS_FILE_IS_A_DIRECTORY` (`0xC00000BA`, which reaches Win32 as 5) maps to
+  `DOC-NOT-A-FILE` in `CodeOf`; anything else `DOC-IO`.
+- *Directory reparse-point precedence and inconclusive-probe fallback (`FR-139`, `OpenLeaf` / `IsDirectoryReparsePoint`).* When a leaf
+  open (`OpenAttributes` or `OpenReader` with `FILE_NON_DIRECTORY_FILE`) fails with `STATUS_FILE_IS_A_DIRECTORY`, `OpenLeaf` performs
+  one read-attributes metadata-only probe (`WindowsNative.IsDirectoryReparsePoint`, omitting the directory-only option and passing
+  `FILE_OPEN_NO_RECALL | FILE_OPEN_REPARSE_POINT` with no data access). If the probe observes **both** `FILE_ATTRIBUTE_DIRECTORY`
+  (`0x10`) and `FILE_ATTRIBUTE_REPARSE_POINT` (`0x400`), `DOC-UNSUPPORTED-PERSISTENCE` takes precedence ahead of `DOC-NOT-A-FILE` for
+  **every** directory reparse point — junction, mount point, directory symlink, or cloud placeholder — not only junctions. If the
+  entry is a plain directory, or if the diagnostic probe itself fails with `NativeFailure` (inconclusive classification),
+  `IsDirectoryReparsePoint` returns `false`, `OpenLeaf` keeps the original `STATUS_FILE_IS_A_DIRECTORY` refusal (`DOC-NOT-A-FILE`),
+  and the probe can never authorize another open or write.
 - *Held-reader replacement is measured, no longer Not assessed.* A reader that shares read and delete keeps the old image while a
   fresh open reads the new one (`WindowsNative_Replace_ShareReadDeleteReaderKeepsOldImage`, and through the store
   `WindowsStore_Overwrite_ShareReadDeleteReaderKeepsOldImage`); a read-only-share reader is refused with `DOC-CONFLICT`, the incumbent
