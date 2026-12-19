@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-19T16:19:40Z",
+  "generated": "2026-12-19T16:38:26Z",
   "audit": [
     {
       "actor": null,
@@ -55104,6 +55104,39 @@ window.AUDIT_DATA = {
       "tags": [],
       "tier": "T2",
       "tool": null
+    },
+    {
+      "id": "al-01MA7JPGF10F4EPQZ1R4ZKWCP6",
+      "shortname": "join-t2-fr160-mesher",
+      "datetime": "2026-12-19T16:38:26Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "Joined t2-fr160-mesher (5faec03f) after CFD-Lens PASS #23 and Owner Ruling 361 Option A: 1.00 um LE-corner mesher (checkMesh OK on example 68.33 deg/3.67 and tapered 69.92 deg/3.92), 14/14 checked mesh hashes invariant, h(X, alpha) operating-point sizing with 0 inversions across 62,660 grid points and 32/32 envelope corners pinned (Rulings 358, 361). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs",
+        "src/CfdWorkbench.Analysis/CfdRun/CfdCaseModels.cs",
+        "tests/CfdWorkbench.Core.Tests/StructuredWingMeshTests.cs",
+        "tests/CfdWorkbench.Analysis.Tests/MeshHashInvarianceTests.cs",
+        "docs/proof/fr160-envelope/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Land P0 FR-160 mesher + h(X, alpha) operating-point sizing on main with full Release + readiness ring proof ahead of Wave-2 WSL OpenFOAM validation.",
+      "done_when": "conductor-join.py passes full Release test + readiness + verify-gates ring and pushes green origin/main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-19T16:22:13Z",
+      "duration_seconds": 973.0
     }
   ],
   "changes": [
