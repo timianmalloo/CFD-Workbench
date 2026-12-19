@@ -205,7 +205,6 @@ public sealed class PreferenceStore(string root, Func<IProjectStore> storeFactor
     private double studioSplitWanted = DisplayPreferences.DefaultStudioSplitRatio;
     private string studioLayoutWanted = DisplayPreferences.PromptLayoutInline;
     private bool studioSet;
-    private DisplayPreferences.DisplayParse loaded = new(DisplayPreferences.DefaultTextSize, [], false);
 
     private string LayoutDir => Path.Combine(root, "layout");
     private string RecentDir => Path.Combine(root, "recent");
@@ -541,43 +540,51 @@ public sealed class PreferenceStore(string root, Func<IProjectStore> storeFactor
     /// Reads the Text size. Holds the store gate, so a save issued meanwhile waits and never races the hash. A file-system
     /// exception is a <c>failed</c>/<c>DOC-IO</c> outcome at 100 % and the file is not rewritten this session.
     /// </summary>
-    public async Task<TextSizeLoad> LoadTextSizeAsync(CancellationToken ct)
+    public async Task<TextSizeLoad> LoadTextSizeAsync(CancellationToken ct) => (await LoadDisplayAsync(ct).ConfigureAwait(false)).Text;
+
+    private static readonly DisplayPreferences.DisplayParse DefaultParse = new(DisplayPreferences.DefaultTextSize, [], false);
+
+    /// <summary>
+    /// One read of the display file under the store gate, returning the outcome and the parse together: every reader gets its own
+    /// values, never a field another concurrent reader reset (join ring, epoch 88). A path that read no sound file returns every default.
+    /// </summary>
+    private async Task<(TextSizeLoad Text, DisplayPreferences.DisplayParse Parse)> LoadDisplayAsync(CancellationToken ct)
     {
         await gate.WaitAsync(ct).ConfigureAwait(false);
-        try { return await LoadTextSizeCore(ct).ConfigureAwait(false); }
+        try { return await LoadDisplayCore(ct).ConfigureAwait(false); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             displayNeverWrite = true;
             displayBlock = "DOC-IO";
-            return new TextSizeLoad(DisplayPreferences.DefaultTextSize, "failed", ["DOC-IO"], true, true, null);
+            return (new TextSizeLoad(DisplayPreferences.DefaultTextSize, "failed", ["DOC-IO"], true, true, null), DefaultParse);
         }
         finally { gate.Release(); }
     }
 
-    private async Task<TextSizeLoad> LoadTextSizeCore(CancellationToken ct)
+    private async Task<(TextSizeLoad Text, DisplayPreferences.DisplayParse Parse)> LoadDisplayCore(CancellationToken ct)
     {
         const int fallback = DisplayPreferences.DefaultTextSize;
         if (UnsafeForLoad(root) || UnsafeForLoad(DisplayDir))
         {
             displaySession = true;
-            return new TextSizeLoad(fallback, "session-only", ["LAYOUT-SESSION-ONLY"], true, true, null);
+            return (new TextSizeLoad(fallback, "session-only", ["LAYOUT-SESSION-ONLY"], true, true, null), DefaultParse);
         }
         if (!File.Exists(DisplayPath))
         {
             displayHash = null;
-            return new TextSizeLoad(fallback, "absent", [], false, false, null);
+            return (new TextSizeLoad(fallback, "absent", [], false, false, null), DefaultParse);
         }
         var (read, error) = await Read(DisplayPath, ct).ConfigureAwait(false);
         if (SessionOnlyCode(error))
         {
             displaySession = true;
-            return new TextSizeLoad(fallback, "session-only", ["LAYOUT-SESSION-ONLY", error], true, true, null);
+            return (new TextSizeLoad(fallback, "session-only", ["LAYOUT-SESSION-ONLY", error], true, true, null), DefaultParse);
         }
         if (error is not null)
         {
             displayNeverWrite = true;
             displayBlock = error;
-            return new TextSizeLoad(fallback, "never-write", ["DISPLAY-SCHEMA", error], true, true, null);
+            return (new TextSizeLoad(fallback, "never-write", ["DISPLAY-SCHEMA", error], true, true, null), DefaultParse);
         }
         var parsed = DisplayPreferences.Parse(read!.Image);
         if (parsed.NeverWrite)
@@ -585,19 +592,17 @@ public sealed class PreferenceStore(string root, Func<IProjectStore> storeFactor
             displayNeverWrite = true;
             displayBlock = parsed.Codes[0];
             // A value fault keeps the sound members (Ruling 206 L4); a structure fault parses to every default.
-            lock (sync) loaded = parsed;
-            return new TextSizeLoad(parsed.TextSize, "never-write", parsed.Codes, true, true, read.DiskSha256);
+            return (new TextSizeLoad(parsed.TextSize, "never-write", parsed.Codes, true, true, read.DiskSha256), parsed);
         }
         displayHash = read.DiskSha256;
         lock (sync)
         {
-            loaded = parsed;
             if (!textSizeSet) textSizeWanted = parsed.TextSize;
             if (!unitsSet) unitsWanted = parsed.Units;
             if (!combSet) (combScaleWanted, combDensityWanted, combVisibleWanted) = (parsed.CombScale, parsed.CombDensity, parsed.CombVisible);
             if (!studioSet) (studioSplitWanted, studioLayoutWanted) = (parsed.StudioSplitRatio, parsed.StudioPromptLayout);
         }
-        return new TextSizeLoad(parsed.TextSize, "restored", [], false, false, read.DiskSha256);
+        return (new TextSizeLoad(parsed.TextSize, "restored", [], false, false, read.DiskSha256), parsed);
     }
 
     /// <summary>
@@ -749,13 +754,6 @@ public sealed class PreferenceStore(string root, Func<IProjectStore> storeFactor
         double clamped = DisplayPreferences.ClampStudioSplitRatio(splitRatio);
         lock (sync) { (studioSplitWanted, studioLayoutWanted, studioSet) = (clamped, promptLayout, true); }
         return await SaveDisplayAsync(ct).ConfigureAwait(false);
-    }
-
-    private async Task<(TextSizeLoad Text, DisplayPreferences.DisplayParse Parse)> LoadDisplayAsync(CancellationToken ct)
-    {
-        lock (sync) loaded = new DisplayPreferences.DisplayParse(DisplayPreferences.DefaultTextSize, [], false);
-        var text = await LoadTextSizeAsync(ct).ConfigureAwait(false);
-        lock (sync) return (text, loaded);
     }
 
     /// <summary>Makes the folder private (0700 on POSIX; the private DACL on Windows, new or already there). False on Windows when the

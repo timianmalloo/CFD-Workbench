@@ -951,6 +951,7 @@ internal static class PreferenceStoreTests
         Check("PrefStore_DisplayCodec_StudioLayout_RoundTrip_DefaultsOmitted_OutOfRangeThrows", StudioLayoutCodec);
         Check("PrefStore_DisplayCodec_StudioLayout_ValueFault_MemberDefaults_OthersKept_UnknownStillStructure", StudioLayoutValueFault);
         Check("PrefStore_StudioLayout_SaveClampsRatio_KeepsOtherMembers_Restores", () => OrSessionOnly(StudioLayoutSaveLoad));
+        Check("PrefStore_Display_ConcurrentLoaders_EachReadsThePersistedValues", () => OrSessionOnly(DisplayConcurrentLoaders));
         Check("PrefStore_Comb_UnsupportedStore_SessionOnly_NoFile_NoError", () =>
         {
             var unsupported = new CodeStore("DOC-UNSUPPORTED-PERSISTENCE");
@@ -1365,6 +1366,121 @@ internal static class PreferenceStoreTests
         string text = ViewText(root);
         Equal(false, text.Contains("studioSplitRatio") || text.Contains("studioPromptLayout"));
         Equal(true, text.Contains("\"textSize\": 150"));
+    }
+
+    /// <summary>
+    /// The four startup readers of one display file (Text size, units, comb, Studio layout) run at once, as ShellHost starts them:
+    /// every one reads the persisted values, never another reader's reset defaults (join ring, epoch 88).
+    /// </summary>
+    private static void DisplayConcurrentLoaders()
+    {
+        string root = LayoutFileTests.Root();
+        byte[] image = Encoding.UTF8.GetBytes("""{"format":"cfdw-display","version":1,"textSize":150,"units":"imperial","combDensity":64,"combVisible":true,"studioSplitRatio":0.55,"studioPromptLayout":"docked"}""");
+        DisplayFile(root, image);
+
+        // Any loader entering LoadDisplayAsync (including a cancelled caller that never acquires `gate`, or a fourth startup loader
+        // racing another loader's post-gate return under CPU co-load) must never clobber another in-flight loader's parsed values.
+        var fastResult = Task.FromResult(new ReadResult(image, "sha-concurrent-display"));
+        var fastStore = new PreferenceStore(root, () => new GatedReadStore(() => fastResult));
+        var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
+        using (var done = new CancellationTokenSource())
+        {
+            var preCanceled = new CancellationToken(canceled: true);
+            var churn = Task.Run(async () =>
+            {
+                while (!done.IsCancellationRequested)
+                {
+                    try { await fastStore.LoadStudioLayoutAsync(preCanceled).ConfigureAwait(false); }
+                    catch (OperationCanceledException) { }
+                }
+            });
+            try
+            {
+                Task.WaitAll(
+                    Task.Run(async () =>
+                    {
+                        for (int i = 0; i < 100; i++)
+                        {
+                            var t = await fastStore.LoadTextSizeAsync(CancellationToken.None);
+                            if (t.Percent != 150) failures.Add($"fast text {t.Percent} ({t.Outcome})");
+                        }
+                    }),
+                    Task.Run(async () =>
+                    {
+                        for (int i = 0; i < 100; i++)
+                        {
+                            var u = await fastStore.LoadUnitsAsync(CancellationToken.None);
+                            if (u.Units != DisplayPreferences.Imperial) failures.Add($"fast units {u.Units} ({u.Outcome})");
+                        }
+                    }),
+                    Task.Run(async () =>
+                    {
+                        for (int i = 0; i < 100; i++)
+                        {
+                            var c = await fastStore.LoadCombViewAsync(CancellationToken.None);
+                            if (c.Density != 64 || !c.Visible) failures.Add($"fast comb {c.Density}/{c.Visible} ({c.Outcome})");
+                        }
+                    }),
+                    Task.Run(async () =>
+                    {
+                        for (int i = 0; i < 100; i++)
+                        {
+                            var s = await fastStore.LoadStudioLayoutAsync(CancellationToken.None);
+                            if (s.SplitRatio != 0.55 || s.PromptLayout != DisplayPreferences.PromptLayoutDocked) failures.Add($"fast studio {s.SplitRatio}/{s.PromptLayout} ({s.Outcome})");
+                        }
+                    }));
+            }
+            finally
+            {
+                done.Cancel();
+                churn.Wait();
+            }
+        }
+
+        // Real ProjectStore stress across 100 concurrent 4-loader bursts (LoadTextSize, LoadUnits, LoadCombView, LoadStudioLayout).
+        var realStore = Prefs(root);
+        Task.WaitAll(
+            Task.Run(async () =>
+            {
+                for (int i = 0; i < 100; i++)
+                {
+                    var t = await realStore.LoadTextSizeAsync(CancellationToken.None);
+                    if (t.Percent != 150) failures.Add($"text {t.Percent} ({t.Outcome})");
+                }
+            }),
+            Task.Run(async () =>
+            {
+                for (int i = 0; i < 100; i++)
+                {
+                    var u = await realStore.LoadUnitsAsync(CancellationToken.None);
+                    if (u.Units != DisplayPreferences.Imperial) failures.Add($"units {u.Units} ({u.Outcome})");
+                }
+            }),
+            Task.Run(async () =>
+            {
+                for (int i = 0; i < 100; i++)
+                {
+                    var c = await realStore.LoadCombViewAsync(CancellationToken.None);
+                    if (c.Density != 64 || !c.Visible) failures.Add($"comb {c.Density}/{c.Visible} ({c.Outcome})");
+                }
+            }),
+            Task.Run(async () =>
+            {
+                for (int i = 0; i < 100; i++)
+                {
+                    var s = await realStore.LoadStudioLayoutAsync(CancellationToken.None);
+                    if (s.SplitRatio != 0.55 || s.PromptLayout != DisplayPreferences.PromptLayoutDocked) failures.Add($"studio {s.SplitRatio}/{s.PromptLayout} ({s.Outcome})");
+                }
+            }));
+        Equal(0, failures.Count);
+    }
+
+    private sealed class GatedReadStore(Func<Task<ReadResult>> onRead) : IProjectStore
+    {
+        public void Dispose() { }
+        public Task<ReadResult> ReadAsync(string path, CancellationToken cancellation = default) => onRead();
+        public Task<SaveResult> SaveAsync(string path, SaveRequest request, CancellationToken cancellation = default) =>
+            Task.FromResult(new SaveResult("DOC-IO", null, false, false));
     }
 
     private static void ViewParseValueClass()
