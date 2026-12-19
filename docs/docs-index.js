@@ -990,7 +990,7 @@ window.DOCS_INDEX = {
       "path": "docs/adr/0018-hybrid-multi-section-wing-strategy-and-goal-seeking.md",
       "title": "ADR-0018: Hybrid Multi-Section 3D Wing Strategy, Derived Section Capability Envelopes, and Immutable Goal-Seek Reports",
       "type": "adr",
-      "status": "proposed",
+      "status": "accepted",
       "owner": "@neon-foil-coord",
       "phase": "architecture — /define-architecture (Option C Hybrid; local Owner Carbon)",
       "reviewBy": "2027-06-17",
@@ -1043,7 +1043,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "43d3ddd598f494e46c1c5cf3c4b79eb959e20c037a64a915efc6008b55647025"
+      "sourceSha256": "fc316c7de3e12db7ee300c2887d4fab51ec175654408893c4fa21f9378f492f8"
     },
     {
       "id": "adr-application-project-contract",
@@ -12777,7 +12777,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f3098d0d3fee569cc66f8ca207adf6b5bda615467665cd5e48cb52c38c323156"
+      "sourceSha256": "10ac5f354ff5782ab303834a390174c3cabcb72982e3e89a8c315ef9a9fd2a45"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -15753,7 +15753,7 @@ window.DOCS_INDEX = {
       "path": "docs/coordination/next-round-2026-12-19.md",
       "title": "Coordination plan - Post-travel continuation (Studio agentic UI, ADR-0018 admission, repo controls, and P0 FR-160 warm-water envelope)",
       "type": "plan",
-      "status": "proposed",
+      "status": "accepted",
       "owner": "@carbon-nextround-owner-20261219",
       "phase": "",
       "reviewBy": "2027-03-19",
@@ -15804,7 +15804,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ad0db35804bbc42b350eb3b9c895b19927c6c0ab1686aa3893d54bc651a88449"
+      "sourceSha256": "28b665f68ff7d3eba9610cc75eb16ad2af19fcc4f931a4b323584a573701bcd9"
     },
     {
       "id": "coordination-next-waves-windows-guided-openfoam",
@@ -32082,6 +32082,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-tip-corner-fillet"
     },
     {
+      "id": "surface-adr-0018-hybrid-multi-section-wing-strategy-and-goal-seeking",
+      "path": "docs/adr/0018-hybrid-multi-section-wing-strategy-and-goal-seeking.html",
+      "title": "0018 Hybrid Multi Section Wing Strategy And Goal Seeking",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "adr-0018-hybrid-multi-section-wing-strategy-and-goal-seeking"
+    },
+    {
       "id": "surface-knowledge-hydrofoil-workbench-06b-public-domain-and-parametric-hydrofoil-catalog",
       "path": "docs/knowledge/hydrofoil-workbench/06b-public-domain-and-parametric-hydrofoil-catalog.html",
       "title": "06B Public Domain And Parametric Hydrofoil Catalog",
@@ -32838,5 +32846,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "08bbdb7315098032a2e44c34ec3aa55dc39949fbf3661d57eb3e717959f62235"
+  "graphSha256": "4643930659f32e4904d6a4b5db979f47e23ee619a0980f01d41ab4a5e2877887"
 };

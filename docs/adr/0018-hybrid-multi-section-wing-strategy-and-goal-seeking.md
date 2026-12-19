@@ -2,7 +2,7 @@
 id: adr-0018-hybrid-multi-section-wing-strategy-and-goal-seeking
 title: "ADR-0018: Hybrid Multi-Section 3D Wing Strategy, Derived Section Capability Envelopes, and Immutable Goal-Seek Reports"
 type: adr
-status: proposed
+status: accepted
 owner: "@neon-foil-coord"
 phase: architecture — /define-architecture (Option C Hybrid; local Owner Carbon)
 tags: [adr, hydrofoil, multi-section, optimization, ddd, persistence, foildsl, loa, catalog, cli]
@@ -28,7 +28,7 @@ summary: >-
 
 # ADR-0018: Hybrid Multi-Section 3D Wing Strategy, Derived Section Capability Envelopes, and Immutable Goal-Seek Reports
 
-- **Status:** Proposed (locally governed by `x64-gpu` Owner Carbon `D-W1`–`D-W6`; global ruling number reserved for `arm64` coordinator under `SEAM-WING-02`)
+- **Status:** Accepted (Ruling 357 on `main`; local `x64-gpu` decisions `D-W1`–`D-W6` adopted under `SEAM-WING-02`, subject to Ruling 355/357 four-lens admission audit of `origin/gpu/wing-goal-seeking-p1-p2`)
 - **Date:** 2026-12-17
 - **Deciders:** Local Owner (`Carbon`, `gemini-4-carbon-high`), Local Coordinator (`Neon`, `gemini-4-neon-high`), Data & Persistence Architect, Enterprise Architect, Security & Identity Architect, SRE, Hydrofoil Hydrodynamicist
 - **Context spec/architecture:** [`../specs/ai-multi-section-wing-goal-seeking.md`](../specs/ai-multi-section-wing-goal-seeking.md) · [`../architecture/ai-multi-section-wing-goal-seeking.md`](../architecture/ai-multi-section-wing-goal-seeking.md)
