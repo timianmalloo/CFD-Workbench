@@ -4,7 +4,7 @@ public enum CfdBackendKind { OpenFoamEsi, Su2 }
 
 public enum TurbulenceModelKind { SpalartAllmaras, KOmegaSst }
 
-public enum WallTreatmentKind { WallResolved, WallFunction }
+public enum WallTreatmentKind { WallResolved, WallFunction, SpaldingAllYPlus }
 
 public enum TransitionModeKind { FullyTurbulent }
 
@@ -213,7 +213,7 @@ public sealed record TypedCaseModel(
         var phys = EffectivePhysics;
         var manifest = new Dictionary<string, object?>
         {
-            ["emitterRevision"] = OpenFoamCaseEmitter.Revision,
+            ["emitterRevision"] = OpenFoamCaseEmitter.EffectiveRevision(WallTreatment),
             ["turbulenceModel"] = TurbulenceModel.ToString(),
             ["wallTreatment"] = WallTreatment.ToString(),
             ["turbulenceIntensity"] = TurbulenceIntensity,

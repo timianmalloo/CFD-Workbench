@@ -18,6 +18,8 @@ public static class Su2CaseEmitter
         var cap = model.CheckCapability(BackendCapability.Su2V850);
         if (!cap.Supported)
             throw new ContractError("CFD-UNSUPPORTED-PHYSICS", cap.Reason!);
+        if (model.WallTreatment == WallTreatmentKind.SpaldingAllYPlus)
+            throw new ContractError("CFD-UNSUPPORTED-BC", "SU2 cases do not emit OpenFOAM nutUSpaldingWallFunction boundary conditions.");
 
         var uInf = model.InflowVelocity();
         double mu = model.Water.Rho * model.Water.Nu;

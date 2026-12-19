@@ -6,7 +6,7 @@ namespace CfdWorkbench.Core.CfdRun;
 
 /// <summary>
 /// Pure deterministic OpenFOAM ESI v2512 case emitter (docs/design/cfd-run-pipeline.md §4.2, C2, M4).
-/// Strictly honors cases/tools/foam-dict-lint.py 24-entry TYPES_ALLOWED, LIBS_ALLOWED, runTimeModifiable false,
+/// Strictly honors cases/tools/foam-dict-lint.py 25-entry TYPES_ALLOWED, LIBS_ALLOWED, runTimeModifiable false,
 /// and cfdw-manifest.json. M1 allowSystemOperations 0 lives strictly in SolverLauncher HOME controlDict.
 /// </summary>
 public static class OpenFoamCaseEmitter
@@ -18,13 +18,19 @@ public static class OpenFoamCaseEmitter
     /// </summary>
     public const int Revision = 3;
 
+    public const int SpaldingRevision = 4;
+
+    public static int EffectiveRevision(WallTreatmentKind wallTreatment) =>
+        wallTreatment == WallTreatmentKind.SpaldingAllYPlus ? SpaldingRevision : Revision;
+
     public static readonly IReadOnlySet<string> TypesAllowed = new HashSet<string>(StringComparer.Ordinal)
     {
         "forceCoeffs", "solverInfo", "yPlus", "surfaces", "wallShearStress",
         "runTimeControl", "equationInitialResidual", "average",
         "patch", "wall", "empty", "symmetryPlane", "freestreamVelocity",
         "freestreamPressure", "noSlip", "zeroGradient", "inletOutlet", "fixedValue",
-        "calculated", "triSurfaceMesh", "box", "cellSet", "hePsiThermo", "symmetry"
+        "calculated", "triSurfaceMesh", "box", "cellSet", "hePsiThermo", "symmetry",
+        "nutUSpaldingWallFunction"
     };
 
     public static readonly IReadOnlySet<string> LibsAllowed = new HashSet<string>(StringComparer.Ordinal)
@@ -49,6 +55,12 @@ public static class OpenFoamCaseEmitter
         {
             throw new ContractError("CFD-UNSUPPORTED-BC",
                 "OpenFOAM Wave 10 cases emit wall-resolved BCs only (wall-function BC types are outside foam-dict-lint TYPES_ALLOWED).");
+        }
+        if (model.WallTreatment == WallTreatmentKind.SpaldingAllYPlus &&
+            model.TurbulenceModel != TurbulenceModelKind.SpalartAllmaras)
+        {
+            throw new ContractError("CFD-UNSUPPORTED-BC",
+                "OpenFOAM SpaldingAllYPlus wall treatment requires SpalartAllmaras turbulence (Ruling 358 §5).");
         }
 
         var uInf = model.InflowVelocity();
@@ -89,7 +101,7 @@ public static class OpenFoamCaseEmitter
             ["constant/turbulenceProperties"] = BuildTurbulenceProperties(rasModel),
             ["0/U"] = BuildVelocityField(uInf),
             ["0/p"] = BuildPressureField(),
-            ["0/nut"] = BuildNutField()
+            ["0/nut"] = BuildNutField(model.WallTreatment, includeTipCap: model.Section is null)
         };
 
         if (model.Section is not null)
@@ -684,15 +696,39 @@ public static class OpenFoamCaseEmitter
         "    symmetry\n    {\n        type            symmetryPlane;\n    }\n" +
         "}\n";
 
-    private static string BuildNutField() =>
-        Header("volScalarField", "nut") +
-        "dimensions      [0 2 -1 0 0 0 0];\n" +
-        "internalField   uniform 0;\n\n" +
-        "boundaryField\n{\n" +
-        "    farfield\n    {\n        type            calculated;\n        value           uniform 0;\n    }\n" +
-        "    wing\n    {\n        type            calculated;\n        value           uniform 0;\n    }\n" +
-        "    symmetry\n    {\n        type            symmetryPlane;\n    }\n" +
-        "}\n";
+    private const string SpaldingNutWallBody =
+        "        type            nutUSpaldingWallFunction;\n" +
+        "        maxIter         100;\n" +
+        "        tolerance       1e-07;\n" +
+        "        value           uniform 0;\n";
+
+    private static string BuildNutField(WallTreatmentKind wallTreatment = WallTreatmentKind.WallResolved, bool includeTipCap = false)
+    {
+        if (wallTreatment != WallTreatmentKind.SpaldingAllYPlus)
+        {
+            return
+                Header("volScalarField", "nut") +
+                "dimensions      [0 2 -1 0 0 0 0];\n" +
+                "internalField   uniform 0;\n\n" +
+                "boundaryField\n{\n" +
+                "    farfield\n    {\n        type            calculated;\n        value           uniform 0;\n    }\n" +
+                "    wing\n    {\n        type            calculated;\n        value           uniform 0;\n    }\n" +
+                "    symmetry\n    {\n        type            symmetryPlane;\n    }\n" +
+                "}\n";
+        }
+
+        string tipCapBlock = includeTipCap ? "    tipCap\n    {\n" + SpaldingNutWallBody + "    }\n" : "";
+        return
+            Header("volScalarField", "nut") +
+            "dimensions      [0 2 -1 0 0 0 0];\n" +
+            "internalField   uniform 0;\n\n" +
+            "boundaryField\n{\n" +
+            "    farfield\n    {\n        type            calculated;\n        value           uniform 0;\n    }\n" +
+            "    wing\n    {\n" + SpaldingNutWallBody + "    }\n" +
+            tipCapBlock +
+            "    symmetry\n    {\n        type            symmetryPlane;\n    }\n" +
+            "}\n";
+    }
 
     private static string BuildScalarTurbField(string name, string dims, double infVal, double wallValue) =>
         Header("volScalarField", name) +

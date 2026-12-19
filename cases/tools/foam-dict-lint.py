@@ -41,7 +41,9 @@ TYPES_ALLOWED = {"forceCoeffs", "solverInfo", "yPlus", "surfaces", "wallShearStr
                  "symmetryPlane", "freestreamVelocity", "freestreamPressure", "noSlip", "zeroGradient", "inletOutlet",
                  "fixedValue", "calculated", "triSurfaceMesh", "box", "cellSet", "hePsiThermo", "symmetry",
                  # FR-066: the solve's stop rule (runTimeControl with read-only residual and window-average conditions).
-                 "runTimeControl", "equationInitialResidual", "average"}
+                 "runTimeControl", "equationInitialResidual", "average",
+                 # Rulings 358 §5, 362 §1: Spalding continuous all-y+ wall law contingency (nutUSpaldingWallFunction).
+                 "nutUSpaldingWallFunction"}
 rtm_false = set()
 TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|/\*.*?\*/|//[^\n]*|#\{|#\}|#[A-Za-z_]*|[A-Za-z_][\w.:<>,|*+-]*|-?[\d.][\w.+-]*|\S', re.S)
 
