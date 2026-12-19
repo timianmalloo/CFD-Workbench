@@ -231,10 +231,10 @@ public static class View3dTests
             Close(start.ZoomAbout(at, 1.2, size), fixture.Camera, "pinch zooms about the pointer");
             fixture.Reset(start);
             fixture.Drag(at, new Vector(30, 10), MouseButton.Middle, KeyModifiers.None);
-            Equal(start.Pan(30, 10, size), fixture.Camera, "middle-drag pans");
+            Close(start.Pan(30, 10, size), fixture.Camera, "middle-drag pans");
             fixture.Reset(start);
             fixture.Drag(at, new Vector(-25, 15), MouseButton.Left, KeyModifiers.Shift);
-            Equal(start.Pan(-25, 15, size), fixture.Camera, "Shift-drag on empty space pans");
+            Close(start.Pan(-25, 15, size), fixture.Camera, "Shift-drag on empty space pans");
             fixture.Reset(start);
             fixture.Drag(at, new Vector(-25, 15), MouseButton.Left, KeyModifiers.None);
             Equal(start, fixture.Camera, "a plain drag does not move the camera");

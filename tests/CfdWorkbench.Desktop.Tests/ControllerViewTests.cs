@@ -1149,49 +1149,55 @@ public static class ControllerViewTests
                         return new Rect(origin, slot.Bounds.Size);
                     }).ToArray();
                     int Device(double dip) => (int)Math.Round(dip * scale);
+                    // A 1 DIP border is Round(1 * scale) device pixels (2 at 150 %, where a DIP is 1.5 px) and the 4 DIP gutter is Round(4 * scale)
+                    // (6): the layout rounds each to whole device pixels, so every probe is a device pixel, never a DIP offset (FR-137).
+                    int framePx = Device(1.0), gutterPx = Device(4.0);
                     bool Is((int X, int Y) at, (byte R, byte G, byte B) colour) => Distance(fixture.Rgb(at.X, at.Y), colour) <= 2;
-                    // Device pixels of one colour from a start, stepping one pixel; returned in DIPs.
-                    double Run(double x, double y, int dx, int dy, (byte R, byte G, byte B) colour)
+                    // Device pixels of one colour from a start device pixel, stepping one pixel.
+                    int Run(int x, int y, int dx, int dy, (byte R, byte G, byte B) colour)
                     {
                         int n = 0;
-                        while (Is((Device(x) + n * dx, Device(y) + n * dy), colour)) n++;
-                        return n / scale;
+                        while (Is((x + n * dx, y + n * dy), colour)) n++;
+                        return n;
                     }
-                    // The 1 px band just outside the slot is the line colour; the device pixel just inside it is not (a thicker frame would show).
+                    // The framePx device pixels just outside each slot edge are the line colour; the first device pixel inside it is not (a thicker frame would show).
                     foreach (var r in rects)
-                        foreach (var (edge, band, inside) in new[]
+                    {
+                        int x0 = Device(r.X), x1 = Device(r.Right), y0 = Device(r.Y), y1 = Device(r.Bottom), midX = Device(r.Center.X), midY = Device(r.Center.Y);
+                        foreach (var (edge, outside, inside) in new[]
                         {
-                            ("left", new Point(r.X - 1, r.Center.Y), new Point(r.X, r.Center.Y)), ("right", new Point(r.Right, r.Center.Y), new Point(r.Right - 1 / scale, r.Center.Y)),
-                            ("top", new Point(r.Center.X, r.Y - 1), new Point(r.Center.X, r.Y)), ("bottom", new Point(r.Center.X, r.Bottom), new Point(r.Center.X, r.Bottom - 1 / scale))
+                            ("left", (X: x0 - 1, Y: midY, DX: -1, DY: 0), (X: x0, Y: midY)), ("right", (X: x1, Y: midY, DX: 1, DY: 0), (X: x1 - 1, Y: midY)),
+                            ("top", (X: midX, Y: y0 - 1, DX: 0, DY: -1), (X: midX, Y: y0)), ("bottom", (X: midX, Y: y1, DX: 0, DY: 1), (X: midX, Y: y1 - 1))
                         })
                         {
-                            bool horizontal = edge is "left" or "right";
-                            for (int k = 0; k < (int)Math.Round(scale); k++)
-                                if (!Is((Device(band.X) + (horizontal ? k : 0), Device(band.Y) + (horizontal ? 0 : k)), line))
-                                    throw new Exception($"{where}: the view {r} has no 1 px line-colour frame on its {edge} edge");
-                            if (Is((Device(inside.X), Device(inside.Y)), line))
-                                throw new Exception($"{where}: the view {r} has a frame thicker than 1 px on its {edge} edge");
+                            for (int k = 0; k < framePx; k++)
+                                if (!Is((outside.X + k * outside.DX, outside.Y + k * outside.DY), line))
+                                    throw new Exception($"{where}: the view {r} has no {framePx} device px (1 DIP) line-colour frame on its {edge} edge (scale {scale})");
+                            if (Is(inside, line))
+                                throw new Exception($"{where}: the view {r} has a frame thicker than 1 DIP on its {edge} edge (scale {scale})");
                         }
+                    }
                     if (rects.Length == 1)
                     {
                         var host = area.PlanContent;
-                        Near(host.Bounds.Width, rects[0].Width + 2, 0, where + " one view fills the area, frame only (width)");
-                        Near(host.Bounds.Height, rects[0].Height + 2, 0, where + " one view fills the area, frame only (height)");
-                        Console.WriteLine($"  view-gutter {where}: no gutter; 1 px frame on all four edges, frame fills the area ({host.Bounds.Width} x {host.Bounds.Height})");
+                        Near(host.Bounds.Width, rects[0].Width + 2.0 * framePx / scale, 0.001, where + " one view fills the area, frame only (width)");
+                        Near(host.Bounds.Height, rects[0].Height + 2.0 * framePx / scale, 0.001, where + " one view fills the area, frame only (height)");
+                        Console.WriteLine($"  view-gutter {where}: no gutter; {framePx} device px (1 DIP) frame on all four edges, frame fills the area ({host.Bounds.Width} x {host.Bounds.Height})");
                         continue;
                     }
+                    // The canvas colour between the frames is exactly the gutter, and the next frame starts where it ends.
                     var (left, right) = (rects[0], rects[1]);
-                    double columns = Run(left.Right + 1, left.Center.Y, 1, 0, canvas);
-                    if (columns < 4 || Math.Abs(right.X - 1 - (left.Right + 1 + columns)) > 0.001)
-                        throw new Exception($"{where}: {columns} px of canvas colour between the side-by-side views, not a 4 px gutter ending at the next frame");
-                    double rows = 0;
+                    int columns = Run(Device(left.Right) + framePx, Device(left.Center.Y), 1, 0, canvas);
+                    if (columns != gutterPx || Device(right.X) - framePx != Device(left.Right) + framePx + columns)
+                        throw new Exception($"{where}: {columns} device px of canvas colour between the side-by-side views, not a {gutterPx} px (4 DIP) gutter ending at the next frame (scale {scale})");
+                    int rows = 0;
                     if (rects.Length == 4)
                     {
-                        rows = Run(left.Center.X, left.Bottom + 1, 0, 1, canvas);
-                        if (rows < 4 || Math.Abs(rects[2].Y - 1 - (left.Bottom + 1 + rows)) > 0.001)
-                            throw new Exception($"{where}: {rows} px of canvas colour between the upper and lower views, not a 4 px gutter");
+                        rows = Run(Device(left.Center.X), Device(left.Bottom) + framePx, 0, 1, canvas);
+                        if (rows != gutterPx || Device(rects[2].Y) - framePx != Device(left.Bottom) + framePx + rows)
+                            throw new Exception($"{where}: {rows} device px of canvas colour between the upper and lower views, not a {gutterPx} px (4 DIP) gutter (scale {scale})");
                     }
-                    Console.WriteLine($"  view-gutter {where}: scale {scale}, column gutter {columns} px" + (rows > 0 ? $", row gutter {rows} px" : "") + $", 1 px frame on every edge of {rects.Length} views");
+                    Console.WriteLine($"  view-gutter {where}: scale {scale}, column gutter {columns} device px" + (rows > 0 ? $", row gutter {rows} device px" : "") + $", {framePx} device px frame on every edge of {rects.Length} views");
                 }
         });
 

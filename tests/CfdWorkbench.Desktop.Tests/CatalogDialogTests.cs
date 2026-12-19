@@ -413,6 +413,9 @@ public static class CatalogDialogTests
             Require(AutomationProperties.GetItemStatus(input) is null && AutomationProperties.GetHelpText(input) is null &&
                 !input.Classes.Contains("invalid") && RingColor() != danger,
                 $"Retry kept the old error: status={AutomationProperties.GetItemStatus(input)}, class={string.Join(",", input.Classes)}, ring={RingColor()}");
+            // FR-137 (150 % / 200 %): the field is the same device-pixel box empty, typed, in error and cleared.
+            Console.WriteLine(FormattableString.Invariant($"MEASURE SaveDialog NameBox DIP={input.Bounds.Height:R} device={input.Bounds.Height * dialog.RenderScaling:R} scale={dialog.RenderScaling:R} (empty {before.Height:R})"));
+            Require(input.Bounds == before, $"Clearing the error moved the field: {before} -> {input.Bounds}");
             pending.SetResult();
             Wait(retry);
         }

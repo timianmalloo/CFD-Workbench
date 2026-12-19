@@ -581,8 +581,9 @@ public static class PropertiesCellsTests
             double factLine = Baseline(value, value.Padding.Top + value.TextLayout.Baseline);
             double factLabelLine = Baseline(factLabel, factLabel.Padding.Top + factLabel.TextLayout.Baseline);
             Console.WriteLine(FormattableString.Invariant($"MEASURE baselines input {input:0.##} unit {unitLine:0.##} label {labelLine:0.##}; fact {factLine:0.##} label {factLabelLine:0.##}"));
-            if (Math.Abs(input - unitLine) > 0.5 || Math.Abs(input - labelLine) > 0.5 || Math.Abs(factLine - factLabelLine) > 0.5)
-                throw new InvalidOperationException(FormattableString.Invariant($"input {input:0.##} unit {unitLine:0.##} label {labelLine:0.##}; fact {factLine:0.##}/{factLabelLine:0.##}"));
+            double tolerance = DevicePixelTolerance(window.RenderScaling);
+            if (Math.Abs(input - unitLine) > tolerance || Math.Abs(input - labelLine) > tolerance || Math.Abs(factLine - factLabelLine) > tolerance)
+                throw new InvalidOperationException(FormattableString.Invariant($"input {input:0.##} unit {unitLine:0.##} label {labelLine:0.##}; fact {factLine:0.##}/{factLabelLine:0.##}; tolerance {tolerance:0.###} at scale {window.RenderScaling:R}"));
         });
 
         Pane("PropertiesPane_Density_FocusedAndErrorFieldTextNotClipped", (controller, host, window) =>
@@ -717,10 +718,12 @@ public static class PropertiesCellsTests
                 var origin = control.TranslatePoint(new Point(0, 0), host.Properties)!.Value;
                 Console.WriteLine(FormattableString.Invariant($"ITEM6 name={control.Name ?? control.GetType().Name} BoundsDIP={control.Bounds} PropertiesOriginDIP={origin} WidthDIP={control.Bounds.Width:R} HeightDIP={control.Bounds.Height:R} PaddingDIP={(padding is { } p ? p.ToString() : "n/a")} DigitsEndXDIP={digitsEnd:R} PropertiesXDevice={origin.X * scale:R} PropertiesYDevice={origin.Y * scale:R} WidthDevice={control.Bounds.Width * scale:R} HeightDevice={control.Bounds.Height * scale:R} DigitsEndXDevice={digitsEnd * scale:R} RenderScaling={scale:R}"));
             }
-            // assume: DPI-A item 6 - at 150 % the rounding skew is predicted at 0.667 DIP (one device pixel) but 1.0 was measured, so
-            // this 0.5 tolerance stays; confirm with the PC scale probe (docs/proof/wri/investigation.md P4, P6). It fails there until then.
-            Console.WriteLine(FormattableString.Invariant($"MEASURE DC-3 input digits end {input:0.##}, fact digits end {facts:0.##}"));
-            if (Math.Abs(input - facts) > 0.5) throw new InvalidOperationException(FormattableString.Invariant($"input ends {input:0.##}, fact {facts:0.##}"));
+            // FR-137 (retires assume: DPI-A item 6): the fact cell splits its 5 DIP right inset as 2 DIP border + 3 DIP padding, as the input
+            // does, so both round alike (150 %: 3 px + 4 px = 7 px). Left was a single 5 DIP padding, 7.5 px, and a fact ended 1.0 DIP (1.5 px)
+            // left of the input (217.33 against 218.33; docs/proof/fr137-dpi150/README.md). What remains is the glyph advance, bound to one device pixel.
+            double tolerance = DevicePixelTolerance(scale);
+            Console.WriteLine(FormattableString.Invariant($"MEASURE DC-3 input digits end {input:0.##}, fact digits end {facts:0.##} ({input * scale:0.##} / {facts * scale:0.##} device px), tolerance {tolerance:0.###} at scale {scale:R}"));
+            if (Math.Abs(input - facts) > tolerance) throw new InvalidOperationException(FormattableString.Invariant($"input ends {input:0.##}, fact {facts:0.##}, tolerance {tolerance:0.###}"));
         });
 
         Pane("PropertiesPane_Density_ValuesUseTabularFigures", (controller, host, window) =>
@@ -1023,6 +1026,11 @@ public static class PropertiesCellsTests
         host.Properties.GetVisualDescendants().OfType<Border>().Where(row => row.Classes.Contains("prop-row") && row.IsEffectivelyVisible).ToList();
 
     private static TextPresenter Presenter(TextBox box) => box.GetVisualDescendants().OfType<TextPresenter>().Single();
+
+    // FR-137: under UseLayoutRounding a TextBox and a TextBlock each snap to whole device pixels on their own, so two texts that
+    // share one baseline or one right edge can differ by one device pixel at a fractional scale (1 / 1.5 = 0.667 DIP at 150 %).
+    // The bound is that one device pixel (+ 0.02 DIP of float noise), never more; at a whole scale the 0.5 DIP bound stands.
+    private static double DevicePixelTolerance(double scale) => scale % 1 == 0 ? 0.5 : Math.Max(0.5, 1.0 / scale + 0.02);
 
     private static string? Selected(ComboBox box) => (box.SelectedItem as ComboBoxItem)?.Content?.ToString();
 
