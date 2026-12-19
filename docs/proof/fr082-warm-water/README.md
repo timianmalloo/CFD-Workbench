@@ -112,38 +112,40 @@ in this water has passed its wall check. Read the result as a test of the limit,
 brief's, written before the runs: the mesh gate passes, including y+ p95 at most 1 and max at most 2, and the run is labelled
 Converged, at 2000 iterations and the default bands, with no rerun under a relaxed gate.
 
-Run by T5 from branch `w2/m1-fr082` at 86b9d343, the command line built Release once before the first solve with nothing solving:
-`CFDW_LEASE_DIR=... CFDW_LEASE_OWNER=t5-fr082 bash docs/proof/fr082-warm-water/run-thinner.sh <out> f1 f2`. Values are read from
+Run by T5: `f1` and `f2` from branch `w2/m1-fr082` at 86b9d343 (`CFDW_LEASE_OWNER=t5-fr082`), and `f3` from `2ac3a41c`
+(`CFDW_LEASE_OWNER=t5-cfd-validation`, Ruling 352), the command line built Release once before the first solve with nothing solving:
+`CFDW_LEASE_DIR=... CFDW_LEASE_OWNER=<owner> bash docs/proof/fr082-warm-water/run-thinner.sh <out> <cases>`. Values are read from
 each run record by `docs/proof/fr084-angles/summary.py`, and y+ by region by `docs/proof/fr077-speed-range/y-plus.py`.
 
-| | f1 (R1): example, 3 deg | f2 (R2): tapered, 3 deg | Limit |
-|---|---|---|---|
-| Run | 8444f0fa | fbf7c494 | |
-| Mesh gate | passed | passed | |
-| y+ p95, by wall area | 0.929 | 0.908 | 1 |
-| y+ max, by region | 1.826 at the tip's corner; rest of the cap 1.673, rest of the wing 1.394 | 1.885 at the tip's corner; rest of the cap 1.732, rest of the wing 1.277 | 2 |
-| Non-orthogonality, skewness | 68.95, 3.66 | 67.63, 3.90 | 70, 4 |
-| Cells | 6 277 509 | 6 745 794 | |
-| First layer, median height | 2.30 um | 2.30 um | |
-| Converged, residuals | largest initial residual ratio 3.36e-6 ("residuals <= 3.4e-06") | largest initial residual ratio 3.50e-6 ("residuals <= 3.5e-06") | |
-| Converged, force bands | half-band Cl 3.2e-5 (cap 1e-3), Cd 2.2e-6 (cap 2e-4); creep still to come Cl 5.0e-4, Cd 1.7e-5, under the caps | half-band Cl 2.8e-5 (cap 1e-3), Cd 1.4e-6 (cap 2e-4); creep still to come Cl 2.7e-4, Cd 1.0e-5, under the caps | |
-| Converged, stop | iteration 951, under the limit | iteration 1002, under the limit | 2000 |
-| Label | Converged: residuals <= 3.4e-06 · outputs complete · grid uncertainty not quantified (single mesh) | Converged: residuals <= 3.5e-06 · outputs complete · grid uncertainty not quantified (single mesh) | |
-| Cl, window mean | 0.193155 | 0.185913 | |
-| Cd, window mean | 0.0120105 | 0.0119313 | |
-| Pass rule | met | met | |
-| Time | 2 h 34 min, 06:20 to 08:54 PST on 2026-12-17, mesh and flow sample included (record: 2.25 h) | 3 h 14 min, 08:54 to 12:08 PST on 2026-12-17, mesh and flow sample included (record: 2.87 h) | |
-| Out folder (not committed) | `.tmp-cfd/fr082-runs/f1` | `.tmp-cfd/fr082-runs/f2` | |
+| | f1 (R1): example, 3 deg | f2 (R2): tapered, 3 deg | f3 (R3): example, 6 deg | Limit |
+|---|---|---|---|---|
+| Run | 8444f0fa | fbf7c494 | 4d4a65af | |
+| Mesh gate | passed | passed | passed | |
+| y+ p95, by wall area | 0.929 | 0.908 | 0.976 | 1 |
+| y+ max, by region | 1.826 at the tip's corner; rest of the cap 1.673, rest of the wing 1.394 | 1.885 at the tip's corner; rest of the cap 1.732, rest of the wing 1.277 | 1.873 at the tip's corner; rest of the cap 1.868, rest of the wing 1.749 | 2 |
+| Non-orthogonality, skewness | 68.95, 3.66 | 67.63, 3.90 | 68.95, 3.66 | 70, 4 |
+| Cells | 6 277 509 | 6 745 794 | 6 277 509 | |
+| First layer, median height | 2.30 um | 2.30 um | 2.30 um | |
+| Converged, residuals | largest initial residual ratio 3.36e-6 ("residuals <= 3.4e-06") | largest initial residual ratio 3.50e-6 ("residuals <= 3.5e-06") | largest initial residual ratio 1.71e-6 ("residuals <= 1.7e-06") | |
+| Converged, force bands | half-band Cl 3.2e-5 (cap 1e-3), Cd 2.2e-6 (cap 2e-4); creep still to come Cl 5.0e-4, Cd 1.7e-5, under the caps | half-band Cl 2.8e-5 (cap 1e-3), Cd 1.4e-6 (cap 2e-4); creep still to come Cl 2.7e-4, Cd 1.0e-5, under the caps | half-band Cl 3.0e-5 (cap 1e-3), Cd 4.2e-7 (cap 2e-4); creep still to come Cl 2.0e-4, Cd 4.5e-6, under the caps | |
+| Converged, stop | iteration 951, under the limit | iteration 1002, under the limit | iteration 1142, under the limit | 2000 |
+| Label | Converged: residuals <= 3.4e-06 · outputs complete · grid uncertainty not quantified (single mesh) | Converged: residuals <= 3.5e-06 · outputs complete · grid uncertainty not quantified (single mesh) | Converged: residuals <= 1.7e-06 · outputs complete · grid uncertainty not quantified (single mesh) | |
+| Cl, window mean | 0.193155 | 0.185913 | 0.431392 | |
+| Cd, window mean | 0.0120105 | 0.0119313 | 0.0194199 | |
+| Pass rule | met | met | met | |
+| Time | 2 h 34 min, 06:20 to 08:54 PST on 2026-12-17, mesh and flow sample included (record: 2.25 h) | 3 h 14 min, 08:54 to 12:08 PST on 2026-12-17, mesh and flow sample included (record: 2.87 h) | 3 h 04 min, 09:22 to 12:26 PST on 2026-12-19, mesh and flow sample included (record: 2.79 h) | |
+| Out folder (not committed) | `.tmp-cfd/fr082-runs/f1` | `.tmp-cfd/fr082-runs/f2` | `.tmp-cfd/fr082-runs/f3` | |
 
 **R1 against the 1.25 um cell.** Run def899b6, the same point on the 1.25 um cell, read p95 1.005 and max 1.884 and failed its gate.
 On 1.15 um, p95 falls to 0.929 (-7.6 %) and max to 1.826. Cl moves from 0.193132 to 0.193155 and Cd from 0.0119948 to 0.0120105,
 both under the run's own creep still to come; the Cd step between the cells is not measured as a grid effect (below).
 
-**R1 and R2 both pass the written rule.** R2's tightest margins are y+ max 1.885 against 2 (5.7 %) and skewness 3.90 against
-4 (2.4 %). No 1.25 um run of the tapered wing at this point exists, so R2 has no cell-to-cell comparison.
-
-R3 and R4 not run yet: deferred to the continuation plan `docs/coordination/continuation-2026-12-17.md` (laptop shut down for
-travel); the Ruling 342 limit does not move until they pass.
+**R1, R2 and R3 pass the written rule.** R2's tightest margins are y+ max 1.885 against 2 (5.7 %) and skewness 3.90 against
+4 (2.4 %). No 1.25 um run of the tapered wing at this point exists, so R2 has no cell-to-cell comparison. R3 (`4d4a65af`) reads
+y+ p95 0.976 (+0.4 % against Ruling 352's 0.972 prediction, 2.4 % under the 1.0 limit) and y+ max 1.873 (6.4 % under 2.0; corner on
+cap 1.873, corner on wing 1.427, rest of cap 1.868, rest of wing 1.749). The measured 3 deg to 6 deg angle factor on the 1.15 um
+example wing is 1.0506 on y+ p95 (0.9760 / 0.929) and 1.0257 on y+ max (1.8729 / 1.826), matching the 1.25 um factors (1.0516 and
+1.0253 from ee4eb867). Because R3 passed, R4 (`f4`) is released next per Ruling 352.
 
 **The one wing the survey lost (Ruling 349, 350 C (i)).** Of 32 random wings, one failed the mesh gate at 1.15 um: w04 (root 124.1,
 tip 73.2, sweep 66.8, dihedral -2.6, t/c 0.094), on non-orthogonality 70.56 in the core near the nose pole, 73 mm past the tip.
