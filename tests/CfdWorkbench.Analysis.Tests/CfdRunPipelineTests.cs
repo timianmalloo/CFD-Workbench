@@ -20,6 +20,7 @@ internal static class CfdRunPipelineTests
     {
         Check("OpenFoamEmitter_RealFoamDictLint_CleanExit0_HostileExit3", RealFoamDictLint_CleanAndHostile);
         Check("Pipeline_CancelEscalation_OrphanScan_And_ValidatedCheckpointResume", CancelEscalation_And_CheckpointResume);
+        Check("Pipeline_ResumeRefusesAlteredPolyMesh_And_OlderMeshGateEvaluatorVersion", ResumeRefusesAlteredPolyMesh_And_OlderGateVersion);
         Check("Pipeline_ExitZeroMissingOutputs_FailedNoOutputs", ExitZeroMissingOutputs_FailedNoOutputs);
         Check("Pipeline_SolveReachesItsTimeLimit_FailedNamingTheLimit", SolveTimedOut_NamesTheLimit);
         Check("Pipeline_MeshGateFail_StopsBeforeSolving", MeshGateFail_StopsBeforeSolving);
@@ -124,8 +125,11 @@ internal static class CfdRunPipelineTests
             // 3. Harvester-validated checkpoint Resume skips Meshing/MeshGate and goes Readiness -> Solving -> Completed!
             string caseDir = cancelSubstrate.LastCaseDirectory!;
             CfdRunFakes.WriteValidOpenFoamCheckpoint(caseDir, "500");
+            WriteSamplePolyMesh(caseDir);
             string manifestHash = CfdOutputHarvester.ComputeFileBlake3(Path.Combine(caseDir, "cfdw-manifest.json"));
-            var resumableRun = cancelOutcome.Run with { Checkpoint = new CfdCheckpointRecord("500", manifestHash, true) };
+            string polyMeshHash = CfdResumeGate.ComputePolyMeshHash(caseDir)!;
+            Equal(64, polyMeshHash.Length, "polyMesh hash must be a 64-hex BLAKE3 digest");
+            var resumableRun = cancelOutcome.Run with { Checkpoint = new CfdCheckpointRecord("500", manifestHash, true, polyMeshHash) };
 
             var resumeSubstrate = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
             var resumePipeline = new CfdCasePipelineService(session, resumeSubstrate);
@@ -217,6 +221,95 @@ internal static class CfdRunPipelineTests
         {
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
+    }
+
+    private static void ResumeRefusesAlteredPolyMesh_And_OlderGateVersion()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-fr122-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = OpenDefault();
+            var model = BuildSampleModel(session);
+
+            // Fresh run writes constant/polyMesh and a valid checkpoint with PolyMeshHash + EvaluatorVersion.
+            var freshSubstrate = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+            {
+                OnSolveOutputs = dir => WriteSamplePolyMesh(dir)
+            };
+            var freshOutcome = new CfdCasePipelineService(session, freshSubstrate)
+                .ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512, ct: CancellationToken.None).GetAwaiter().GetResult();
+            Equal(CfdRunState.Completed, freshOutcome.Run.CurrentState);
+            Equal(MeshGateEvaluator.CurrentEvaluatorVersion, freshOutcome.Run.MeshGate?.EvaluatorVersion ?? -1);
+            Equal(true, freshOutcome.Run.Checkpoint?.PolyMeshHash is { Length: 64 }, "fresh run checkpoint must record 64-hex polyMesh hash");
+            string caseDir = freshSubstrate.LastCaseDirectory!;
+            string originalHash = CfdResumeGate.ComputePolyMeshHash(caseDir)!;
+            Equal(freshOutcome.Run.Checkpoint!.PolyMeshHash, originalHash, "deterministic polyMesh hash matches disk");
+
+            var resumePipeline = new CfdCasePipelineService(session, new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true));
+
+            // 1. Altering a file in constant/polyMesh on disk MUST be refused on resume!
+            string pointsPath = Path.Combine(caseDir, "constant", "polyMesh", "points");
+            string originalPoints = File.ReadAllText(pointsPath, Encoding.UTF8);
+            File.WriteAllText(pointsPath, originalPoints + "\n// tampered\n", Encoding.UTF8);
+            AssertContractError(CfdResumeGate.PolyMeshMismatchCode, () =>
+                resumePipeline.ResumeFromCheckpointAsync(model, freshOutcome.Run, caseDir, CancellationToken.None).GetAwaiter().GetResult());
+            File.WriteAllText(pointsPath, originalPoints, Encoding.UTF8);
+
+            // 2. Adding an unexpected file under constant/polyMesh MUST be refused on resume!
+            string extraFile = Path.Combine(caseDir, "constant", "polyMesh", "extra");
+            File.WriteAllText(extraFile, "extra\n", Encoding.UTF8);
+            AssertContractError(CfdResumeGate.PolyMeshMismatchCode, () =>
+                resumePipeline.ResumeFromCheckpointAsync(model, freshOutcome.Run, caseDir, CancellationToken.None).GetAwaiter().GetResult());
+            File.Delete(extraFile);
+
+            // 3. Missing constant/polyMesh directory MUST be refused on resume!
+            string polyMeshDir = Path.Combine(caseDir, "constant", "polyMesh");
+            string backupDir = Path.Combine(caseDir, "constant", "polyMesh.bak");
+            Directory.Move(polyMeshDir, backupDir);
+            AssertContractError(CfdResumeGate.PolyMeshMismatchCode, () =>
+                resumePipeline.ResumeFromCheckpointAsync(model, freshOutcome.Run, caseDir, CancellationToken.None).GetAwaiter().GetResult());
+            Directory.Move(backupDir, polyMeshDir);
+
+            // 4. Legacy checkpoint without PolyMeshHash MUST be refused on resume!
+            var legacyCpRun = freshOutcome.Run with { Checkpoint = freshOutcome.Run.Checkpoint! with { PolyMeshHash = null } };
+            AssertContractError(CfdResumeGate.PolyMeshMismatchCode, () =>
+                resumePipeline.ResumeFromCheckpointAsync(model, legacyCpRun, caseDir, CancellationToken.None).GetAwaiter().GetResult());
+
+            // 5. Legacy/older MeshGateEvaluator version (0 or CurrentEvaluatorVersion - 1) or missing MeshGate MUST be refused!
+            var legacyGateRun = freshOutcome.Run with { MeshGate = freshOutcome.Run.MeshGate! with { EvaluatorVersion = 0 } };
+            AssertContractError(CfdResumeGate.GateVersionMismatchCode, () =>
+                resumePipeline.ResumeFromCheckpointAsync(model, legacyGateRun, caseDir, CancellationToken.None).GetAwaiter().GetResult());
+
+            var olderGateRun = freshOutcome.Run with { MeshGate = freshOutcome.Run.MeshGate! with { EvaluatorVersion = MeshGateEvaluator.CurrentEvaluatorVersion - 1 } };
+            AssertContractError(CfdResumeGate.GateVersionMismatchCode, () =>
+                resumePipeline.ResumeFromCheckpointAsync(model, olderGateRun, caseDir, CancellationToken.None).GetAwaiter().GetResult());
+
+            var missingGateRun = freshOutcome.Run with { MeshGate = null };
+            AssertContractError(CfdResumeGate.GateVersionMismatchCode, () =>
+                resumePipeline.ResumeFromCheckpointAsync(model, missingGateRun, caseDir, CancellationToken.None).GetAwaiter().GetResult());
+
+            AssertContractError(CfdResumeGate.GateVersionMismatchCode, () =>
+                CfdResumeGate.Rejudge(legacyGateRun.MeshGate!, new MeshGateOptions(WallTreatmentKind.WallResolved), 0.5, 1.2, "area-weighted"));
+
+            // 6. Unmodified matching checkpoint + current evaluator version resumes cleanly and carries both forward!
+            var okResumed = resumePipeline.ResumeFromCheckpointAsync(model, freshOutcome.Run, caseDir, CancellationToken.None).GetAwaiter().GetResult();
+            Equal(CfdRunState.Completed, okResumed.Run.CurrentState);
+            Equal(MeshGateEvaluator.CurrentEvaluatorVersion, okResumed.Run.MeshGate?.EvaluatorVersion ?? -1);
+            Equal(originalHash, okResumed.Run.Checkpoint?.PolyMeshHash);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static void WriteSamplePolyMesh(string caseDir)
+    {
+        string polyMeshDir = Path.Combine(caseDir, "constant", "polyMesh");
+        Directory.CreateDirectory(polyMeshDir);
+        File.WriteAllText(Path.Combine(polyMeshDir, "points"), "FoamFile { object points; }\n(\n(0 0 0)\n)\n", Encoding.UTF8);
+        File.WriteAllText(Path.Combine(polyMeshDir, "faces"), "FoamFile { object faces; }\n(\n4(0 1 2 3)\n)\n", Encoding.UTF8);
+        File.WriteAllText(Path.Combine(polyMeshDir, "boundary"), "FoamFile { object boundary; }\n(\nwing { type wall; }\n)\n", Encoding.UTF8);
     }
 
     private static void ExitZeroMissingOutputs_FailedNoOutputs()

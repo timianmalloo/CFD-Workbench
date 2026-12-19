@@ -184,20 +184,27 @@ internal static class SolverSetupVerb
             }
             else
             {
-                string? waitingForTerms = null;
+                StepDefinition? waitingForTerms = null;
                 result = await executor.RunAsync(sessionId, step =>
                 {
                     bool terms = !string.IsNullOrEmpty(step.TermsId);
                     if (terms && !acceptTerms)
                     {
-                        waitingForTerms = step.Title;
+                        waitingForTerms = step;
                         return false;
                     }
-                    service.RecordConsent(sessionId, route.Id, step.Id, step.TechnicalCommand, terms ? "COPY-782" : null, terms);
+                    IReadOnlySet<string>? cliShownTerms = terms && !string.IsNullOrWhiteSpace(RouteCatalogue.TermsTextFor(step.TermsId))
+                        ? new HashSet<string>(StringComparer.Ordinal) { step.TermsId! }
+                        : null;
+                    service.RecordConsent(sessionId, route.Id, step.Id, step.TechnicalCommand, terms ? "COPY-782" : null, terms, cliShownTerms);
                     return true;
                 }, progress, cancellation);
                 if (waitingForTerms is not null && !json)
-                    await output.WriteLineAsync($"'{waitingForTerms}' has a licence to accept: read it in the app, or run again with --accept-terms.");
+                {
+                    if (RouteCatalogue.TermsTextFor(waitingForTerms.TermsId) is { Length: > 0 } licenceText)
+                        await output.WriteLineAsync($"Licence ({waitingForTerms.TermsId}): {licenceText}");
+                    await output.WriteLineAsync($"'{waitingForTerms.Title}' has a licence to accept: read it above or in the app, then run again with --accept-terms.");
+                }
             }
 
             if (json)

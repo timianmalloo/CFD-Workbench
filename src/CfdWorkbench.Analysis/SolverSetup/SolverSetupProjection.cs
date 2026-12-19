@@ -12,6 +12,13 @@ public sealed record SolverSetupRailItem(
     string Meta,
     StepRailStatus Status);
 
+public sealed record SolverSetupLicenceItem(
+    string TermsId,
+    string StepId,
+    string StepTitle,
+    string LicenceText,
+    bool Shown);
+
 public sealed record SolverSetupStepCardViewModel(
     string StepId,
     int StepNumber,
@@ -28,7 +35,10 @@ public sealed record SolverSetupStepCardViewModel(
     string TechnicalCommand,
     string TechnicalPinSummary,
     string PrimaryButtonLabel,
-    bool CanStart);
+    bool CanStart,
+    string? TermsId = null,
+    IReadOnlyList<SolverSetupLicenceItem>? RequiredLicences = null,
+    bool AllRequiredLicencesShown = true);
 
 public sealed record SolverSetupRouteOption(
     string Id,
@@ -70,7 +80,8 @@ public static class SolverSetupProjection
         HostSurveyFact? survey,
         IReadOnlyList<SetupFactEnvelope> facts,
         string? sessionId = null,
-        bool hasApiKey = false)
+        bool hasApiKey = false,
+        IReadOnlySet<string>? shownTermsIds = null)
     {
         var state = StepSelector.DeriveSessionState(route, survey, facts, sessionId);
         var statusSummary = StepSelector.DeriveSolverStatus(route, survey, facts, sessionId);
@@ -79,7 +90,7 @@ public static class SolverSetupProjection
         var surveyLines = BuildSurveyLines(survey, route);
         var otherRoutes = BuildOtherRoutes(survey, route);
         var railItems = BuildRailItems(route, survey, facts, state, sessionId);
-        var currentCard = BuildCurrentCard(route, state, survey?.Arch);
+        var currentCard = BuildCurrentCard(route, state, survey?.Arch, shownTermsIds);
 
         IReadOnlyList<string> clickPath = [];
         if (state.CauseCode == "win.virtualization-off")
@@ -223,7 +234,35 @@ public static class SolverSetupProjection
         return items;
     }
 
-    private static SolverSetupStepCardViewModel? BuildCurrentCard(RouteDefinition? route, SetupSessionState state, SetupArch? arch)
+    /// <summary>
+    /// Evaluates every required licence across <paramref name="steps"/> against <paramref name="shownTermsIds"/> (FR-124):
+    /// a licence counts as shown only when its verbatim text is non-empty and its id is in <paramref name="shownTermsIds"/>.
+    /// </summary>
+    public static (IReadOnlyList<SolverSetupLicenceItem> Licences, bool AllShown) EvaluateRequiredLicences(
+        IEnumerable<StepDefinition> steps,
+        IReadOnlySet<string>? shownTermsIds)
+    {
+        ArgumentNullException.ThrowIfNull(steps);
+        var items = new List<SolverSetupLicenceItem>();
+        var seenIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var step in steps)
+        {
+            if (string.IsNullOrEmpty(step.TermsId)) continue;
+            if (!seenIds.Add(step.TermsId)) continue;
+            string? text = RouteCatalogue.TermsTextFor(step.TermsId);
+            bool hasText = !string.IsNullOrWhiteSpace(text);
+            bool shown = hasText && shownTermsIds is not null && shownTermsIds.Contains(step.TermsId);
+            items.Add(new SolverSetupLicenceItem(step.TermsId, step.Id, step.Title, text ?? "", shown));
+        }
+        bool allShown = items.All(l => l.Shown && !string.IsNullOrWhiteSpace(l.LicenceText));
+        return (items, allShown);
+    }
+
+    private static SolverSetupStepCardViewModel? BuildCurrentCard(
+        RouteDefinition? route,
+        SetupSessionState state,
+        SetupArch? arch,
+        IReadOnlySet<string>? shownTermsIds)
     {
         if (route is null || state.ActiveStepId is null) return null;
         int index = -1;
@@ -241,12 +280,10 @@ public static class SolverSetupProjection
             : $"{pin.FileName} · sha256 {pin.Sha256[..Math.Min(16, pin.Sha256.Length)]}…";
 
         bool needsTerms = !string.IsNullOrEmpty(step.TermsId);
-        string? termsText = step.TermsId switch
-        {
-            "GPL-3.0" => RouteCatalogue.Gpl3SummaryText,
-            "LGPL-2.1" => RouteCatalogue.Lgpl21SummaryText,
-            _ => null
-        };
+        string? termsText = RouteCatalogue.TermsTextFor(step.TermsId);
+        var (requiredLicences, allLicencesShown) = needsTerms
+            ? EvaluateRequiredLicences([step], shownTermsIds)
+            : ((IReadOnlyList<SolverSetupLicenceItem>)[], true);
 
         string buttonLabel = state.Screen switch
         {
@@ -257,7 +294,9 @@ public static class SolverSetupProjection
             _ => "Start this step"
         };
 
-        bool canStart = !state.HasOpenAttempt && state.AllowedNext.Contains(step.Id, StringComparer.Ordinal);
+        bool canStart = !state.HasOpenAttempt
+            && state.AllowedNext.Contains(step.Id, StringComparer.Ordinal)
+            && allLicencesShown;
         return new SolverSetupStepCardViewModel(
             StepId: step.Id,
             StepNumber: index + 1,
@@ -274,6 +313,9 @@ public static class SolverSetupProjection
             TechnicalCommand: step.TechnicalCommand,
             TechnicalPinSummary: pinSummary,
             PrimaryButtonLabel: buttonLabel,
-            CanStart: canStart);
+            CanStart: canStart,
+            TermsId: step.TermsId,
+            RequiredLicences: requiredLicences,
+            AllRequiredLicencesShown: allLicencesShown);
     }
 }

@@ -324,8 +324,19 @@ public sealed class CfdCasePipelineService
         // go on with the prior controlDict while the harvester judged with this model, so a resume is of the case that was solved only.
         if (!string.Equals(priorRun.CaseModelHash, model.ComputeCaseModelHash(), StringComparison.Ordinal))
             throw new ContractError("CFD-CHECKPOINT-INVALID", "The checkpoint was solved with other case settings; run the case again.");
-        // The mesh hash leaves out the iteration cap, the residual target, the half-band caps and the turbulence setup. The solver would
-        // go on with the prior controlDict while the harvester judged with this model, so a resume is of the case that was solved only.
+
+        // FR-122: verify prior MeshGateEvaluator version and constant/polyMesh on disk before resuming.
+        var prereq = await Task.Run(() => CfdResumeGate.VerifyResumePrerequisites(priorRun, caseDirectory, backend), CancellationToken.None);
+        if (!prereq.Valid)
+        {
+            session.RecordCfdEvent("cfd.resume", prereq.FailureCode!, 0, new CfdTelemetry
+            {
+                RunKey12 = runKey[..12],
+                CheckpointValidated = false,
+                Outcome = prereq.FailureCode
+            });
+            throw new ContractError(prereq.FailureCode!, prereq.FailureReason!);
+        }
 
         session.RecordCfdEvent("cfd.resume", "resumed", 0, new CfdTelemetry
         {
@@ -479,8 +490,11 @@ public sealed class CfdCasePipelineService
         }
 
         var cpCheck = await Task.Run(() => CfdOutputHarvester.ValidateCheckpoint(caseDirectory, manifestHash, capability.Backend), CancellationToken.None);
+        string? polyMeshHash = capability.Backend == CfdBackendKind.OpenFoamEsi
+            ? await Task.Run(() => CfdResumeGate.ComputePolyMeshHash(caseDirectory), CancellationToken.None)
+            : null;
         CfdCheckpointRecord? checkpoint = cpCheck.Valid && cpCheck.TimeDirectory is not null
-            ? new CfdCheckpointRecord(cpCheck.TimeDirectory, cpCheck.ManifestHash!, HarvesterValidated: true)
+            ? new CfdCheckpointRecord(cpCheck.TimeDirectory, cpCheck.ManifestHash!, HarvesterValidated: true, PolyMeshHash: polyMeshHash)
             : null;
 
         var terminalState = harvested.ResidualSummary.CriterionMet

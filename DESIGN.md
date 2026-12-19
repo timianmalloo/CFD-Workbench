@@ -1547,6 +1547,10 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-1597 | No candidate passed all Tier-2 screening guards within this budget; adjust brief targets or increase --budget. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingGoalSeekNoFeasible`) |
 | COPY-1598 | Promotion refused: candidate could not be applied. Active wing is unchanged. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingPromoteGenericRefused`) |
 | COPY-1599 | Next step: run /wing promote \<slug\> to load this candidate into the active design. — proposed — t3b-wing-studio-seam, 2026-12-19 (`StudioCopy.WingPromoteNextHint`) |
+| COPY-1630 | Show licence text — proposed — t9-resume-setup-sec, 2026-12-19 (FR-124, Security lens finding 3; `SolverSetupCopy.ShowLicenceHeader`) |
+| COPY-1631 | Show licence text ({0}) — proposed — t9-resume-setup-sec, 2026-12-19 (FR-124, Security lens finding 3; `SolverSetupCopy.ShowLicenceHeaderFormat`) |
+| COPY-1632 | Open and read each licence above before accepting. — proposed — t9-resume-setup-sec, 2026-12-19 (FR-124, Security lens finding 3; `SolverSetupCopy.ReadLicenceBeforeAcceptHint`) |
+| COPY-1633 | Licence text is unavailable, so this step cannot be accepted. — proposed — t9-resume-setup-sec, 2026-12-19 (FR-124, Security lens finding 3; `SolverSetupCopy.LicenceTextUnavailableHint`) |
 
 <!-- COPY-440 to COPY-457 are the ids Ruling 160 reserved for the Windows save-picker dialogs (`docs/mockups/w2-save-picker.md`). W-2 B2 built S2 (440, 442, 445), S3 (441, 443, 445; Ruling 253), the fail-closed dialog (454, 457) and the silent default folder `%USERPROFILE%\CFD Workbench`; 444, 446 to 449 and 455 stay reserved for the Clear unfinished save flow (Ruling 253); 450 to 453 and 456 are the picker-status lines, which are not built. Ruling 253 W2-Q2 adds a Windows save-refusal sentence later, on the next free id after the A3 build; COPY-31W is known to be false on Windows until then. -->
 

@@ -16,6 +16,7 @@ internal static class SolverSetupServiceTests
     {
         Check("SolverSetup_FactStore_AppendReadAndInterruptedRecovery", FactStoreAppendAndRecovery);
         Check("SolverSetup_Service_FlowProjectionAndLabelsLint", ServiceFlowAndProjection);
+        Check("SolverSetup_LicenceMustBeShown_BeforeProjectionCanStartOrConsentAccepted", LicenceMustBeShownBeforeAccept);
     }
 
     private static void FactStoreAppendAndRecovery()
@@ -120,6 +121,80 @@ internal static class SolverSetupServiceTests
         finally
         {
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    private static void LicenceMustBeShownBeforeAccept()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "cfdw-slv-fr124-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var t0 = DateTimeOffset.Parse("2026-12-19T12:00:00Z");
+            var survey = new HostSurveyFact("sv-fr124", t0, SetupOs.Windows, "Windows 11", 26100, SetupArch.X64,
+                200_000_000_000L, false, true, true, true, 2, [], [], "Lenovo", false, false, 40);
+            var service = new SolverSetupService(dir, new StubSurveyProbe(survey));
+            service.RunSurveyAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+            // Advance to the licensed step (of.install, GPL-3.0).
+            var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+            foreach (string id in new[] { "wsl.base.download", "wsl.base.import", "of.repo" })
+            {
+                service.RecordStepOutcome(new EnvironmentStepFact(
+                    "st-" + id, "sess-fr124", route.Id, route.Version, id, null,
+                    t0, t0.AddSeconds(1), StepOutcome.Succeeded, null, 0, false, 0, null, 1000));
+            }
+
+            // Projection without shown licences MUST keep CanStart false on a licensed step!
+            var unshownVm = service.Project(route.Id, "sess-fr124", hasApiKey: false);
+            Equal("of.install", unshownVm.CurrentCard?.StepId);
+            Equal(true, unshownVm.CurrentCard?.RequiresTermsAcceptance);
+            Equal("GPL-3.0", unshownVm.CurrentCard?.TermsId);
+            Equal(false, unshownVm.CurrentCard?.AllRequiredLicencesShown, "FR-124: AllRequiredLicencesShown must be false before shown");
+            Equal(false, unshownVm.CurrentCard?.CanStart, "FR-124: CanStart must be false before licence text is shown");
+            Equal(1, unshownVm.CurrentCard?.RequiredLicences?.Count ?? 0);
+            Equal(false, unshownVm.CurrentCard?.RequiredLicences?[0].Shown ?? true);
+
+            // Service guard MUST refuse recording terms consent when licence text was not shown (or only a different licence was shown)!
+            var ofInstall = route.Steps.Single(s => s.Id == "of.install");
+            AssertTermsRefused(() =>
+                service.RecordConsent("sess-fr124", route.Id, ofInstall.Id, ofInstall.TechnicalCommand, "COPY-1304", termsAccepted: true));
+            AssertTermsRefused(() =>
+                service.RecordConsent("sess-fr124", route.Id, ofInstall.Id, ofInstall.TechnicalCommand, "COPY-1304", termsAccepted: true,
+                    shownTermsIds: new HashSet<string>(StringComparer.Ordinal) { "LGPL-2.1" }));
+            AssertTermsRefused(() =>
+                service.RecordConsent("sess-fr124", route.Id, ofInstall.Id, ofInstall.TechnicalCommand, null, termsAccepted: false,
+                    shownTermsIds: new HashSet<string>(StringComparer.Ordinal) { "GPL-3.0" }));
+
+            // Multi-licence helper: all required licences must be shown (and have text) before AllShown becomes true.
+            var su2Download = RouteCatalogue.GetRoute(RouteCatalogue.WinSu2Id).Steps.Single(s => s.Id == "su2.download");
+            var unknownLicenceStep = ofInstall with { TermsId = "UNKNOWN-9.9" };
+            Equal(false, SolverSetupProjection.EvaluateRequiredLicences([ofInstall, su2Download], null).AllShown);
+            Equal(false, SolverSetupProjection.EvaluateRequiredLicences([ofInstall, su2Download], new HashSet<string>(StringComparer.Ordinal) { "GPL-3.0" }).AllShown);
+            Equal(true, SolverSetupProjection.EvaluateRequiredLicences([ofInstall, su2Download], new HashSet<string>(StringComparer.Ordinal) { "GPL-3.0", "LGPL-2.1" }).AllShown);
+            Equal(false, SolverSetupProjection.EvaluateRequiredLicences([unknownLicenceStep], new HashSet<string>(StringComparer.Ordinal) { "UNKNOWN-9.9" }).AllShown,
+                "licence with no registered text can never satisfy AllShown");
+
+            // Once GPL-3.0 has been shown, projection enables CanStart and service accepts RecordConsent!
+            var shown = new HashSet<string>(StringComparer.Ordinal) { "GPL-3.0" };
+            var shownVm = service.Project(route.Id, "sess-fr124", hasApiKey: false, shownTermsIds: shown);
+            Equal(true, shownVm.CurrentCard?.AllRequiredLicencesShown);
+            Equal(true, shownVm.CurrentCard?.CanStart);
+            var consent = service.RecordConsent("sess-fr124", route.Id, ofInstall.Id, ofInstall.TechnicalCommand, "COPY-1304", termsAccepted: true, shownTermsIds: shown);
+            Equal(true, consent.TermsAccepted);
+            Equal("COPY-1304", consent.TermsCopyId);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+
+        static void AssertTermsRefused(Action action)
+        {
+            string? caughtCode = null;
+            try { action(); }
+            catch (CfdWorkbench.Core.ContractError err) { caughtCode = err.Code; }
+            Equal(SolverSetupService.TermsNotShownCode, caughtCode,
+                "FR-124: RecordConsent must refuse with SETUP-TERMS-NOT-SHOWN when licence was not shown");
         }
     }
 
