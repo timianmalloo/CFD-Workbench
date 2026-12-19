@@ -15749,6 +15749,64 @@ window.DOCS_INDEX = {
       "sourceSha256": "5f215cb8df67d59b001da2d744c982503da9a339aa039f433c433dc631264e8b"
     },
     {
+      "id": "coordination-next-round-2026-12-19",
+      "path": "docs/coordination/next-round-2026-12-19.md",
+      "title": "Coordination plan - Post-travel continuation (Studio agentic UI, ADR-0018 admission, repo controls, and P0 FR-160 warm-water envelope)",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@carbon-nextround-owner-20261219",
+      "phase": "",
+      "reviewBy": "2027-03-19",
+      "reviewSuggested": [],
+      "summary": "Two-wave AGY Swarm coordination plan (Owner: Gemini 4 Carbon High; Coordinator: Gemini 4 Neon High) separating CPU-light parallel engineering/review tracks (Wave 1: Studio agentic UI upgrade, FR-160 1.00 um LE-corner mesher & operating-point cell sizing, ADR-0018 4-lens audit & PR #42 admission + SEAM-WING-01 Studio integration, and FR-138/FR-139/BUILD-ON-PROPOSED controls) from exclusive 16-rank WSL OpenFOAM solver validation runs (Wave 2: R3/R4 and FR-160 warm-water envelope matrix) so FR-073 never starves builds or Desktop dispatcher checks.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "parallelism",
+        "agy-swarm",
+        "studio",
+        "cfd",
+        "fr160",
+        "adr-0018"
+      ],
+      "links": [
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "implements"
+        },
+        {
+          "to": "spec-ai-multi-section-wing-goal-seeking",
+          "rel": "implements"
+        },
+        {
+          "to": "adr-0018-hybrid-multi-section-wing-strategy-and-goal-seeking",
+          "rel": "implements"
+        },
+        {
+          "to": "coordination-continuation-2026-12-17",
+          "rel": "refines"
+        },
+        {
+          "to": "coordination-cli-solver-e2e",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ad0db35804bbc42b350eb3b9c895b19927c6c0ab1686aa3893d54bc651a88449"
+    },
+    {
       "id": "coordination-next-waves-windows-guided-openfoam",
       "path": "docs/coordination/next-waves-windows-guided-openfoam.md",
       "title": "Coordination plan - next waves: Windows only (W0), guided assistant (W4), local OpenFOAM on NVIDIA (W6)",
@@ -32452,6 +32510,14 @@ window.DOCS_INDEX = {
       "description": "Open an interactive knowledge artifact."
     },
     {
+      "id": "surface-coordination-next-round-2026-12-19",
+      "path": "docs/coordination/next-round-2026-12-19.html",
+      "title": "Next Round 2026 12 19",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-next-round-2026-12-19"
+    },
+    {
       "id": "surface-notes-note-20261212-studio-stack-and-flow-decisions",
       "path": "docs/notes/note-20261212-studio-stack-and-flow-decisions.html",
       "title": "Note 20261212 Studio Stack And Flow Decisions",
@@ -32772,5 +32838,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "4f84f65a1603941e0e91485ef1004832c983342bb4452fc39134b554ea6e3583"
+  "graphSha256": "08bbdb7315098032a2e44c34ec3aa55dc39949fbf3661d57eb3e717959f62235"
 };

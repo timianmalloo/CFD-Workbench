@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-17T21:37:39Z",
+  "generated": "2026-12-19T13:37:34Z",
   "audit": [
     {
       "actor": null,
@@ -54709,6 +54709,207 @@ window.AUDIT_DATA = {
       "duration_source": "session-start-hook",
       "started_at": "2026-12-17T21:36:42Z",
       "duration_seconds": 57.0
+    },
+    {
+      "id": "al-01MA78313149ZV60T56DG3Z39R",
+      "shortname": "commit and push all then",
+      "datetime": "2026-12-19T13:33:02Z",
+      "session": "prompt-compile",
+      "prompt": "commit and push all then\n/prepare-for-coordination\nthen\n/execute-with-coordination\n- Carbon as owner\n- Neon as coordinator\n- You choose the right model for tasks\n/goal continue unattended, using the owner to resolve questions ... choose the default you would have recommended to me if you were raising to a human/goal",
+      "summary": "raw prompt logged for compilation",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MA7852JD60YQ1KXJ0XR6Y58E",
+      "shortname": "compile-commit and push all then",
+      "datetime": "2026-12-19T13:34:09Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "python3 docs/ai-forward-pack/scripts/audit-log.py start --session neon-nextround-coord-20261219 --skill <skill>\nGoal state\nGoal: Prepare, commit, push, and execute the next-round coordination plan unattended to completion with Carbon as Owner, Neon as Coordinator, and task-selected worker models\nDone when: Coordination plan prepared, committed, and pushed; Tracks executed and converged with Carbon as owner, Neon as coordinator, and task-appropriate worker models; Unattended goal completed with owner resolving decision requests using recommended defaults and verified main pushed\nNot in scope: Stopping for human input on questions the owner seat can rule using recommended defaults\nTier: T2\nFan-out cap: 4\nContext ceiling: 400000\nMain-line budget: 150\nTrace\n| clause | trace |\n|---|---|\n| done_when: Coordination plan prepared, committed, and pushed | phrase: commit and push all then /prepare-for-coordination |\n| done_when: Tracks executed and converged with Carbon as owner, Neon as coordinator, and task-appropriate worker models | phrase: /execute-with-coordination - Carbon as owner - Neon as coordinator - You choose the right model for tasks |\n| done_when: Unattended goal completed with owner resolving decision requests using recommended defaults and verified main pushed | phrase: continue unattended, using the owner to resolve questions ... choose the default you would have recommended to me if you were raising to a human |\n| not_in_scope: Stopping for human input on questions the owner seat can rule using recommended defaults | phrase: continue unattended, using the owner to resolve questions |\nReferences\n- /prepare-for-coordination: unresolved (not found)\n- /execute-with-coordination: unresolved (not found)\n- /goal: unresolved (not found)\n- human/goal: unresolved (not found)\nAssumptions\n- #1 belief: The scope to prepare and execute is the approved next-round plan (Studio Agentic UI upgrade, ADR-0018 / Draft PR #42 review & admission, FR-138/FR-139/BUILD-ON-PROPOSED controls, and P0 FR-160 warm-water envelope) · confirm: Confirmed by operator replies 1/2/3 in the immediately preceding turn locking in next_round_plan.md · breaks: A missing approved sub-track would remain unscheduled in the coordination plan · consequential: false\nDecision requests\n- none\nContract slot\nwidth_cap: 4 concurrent swarm workers (1 serial WSL solver lease)\ntransient_retry: At most 1 transient retry per tool/network hiccup; cap firing is a defect signal\nper_branch_exit: Red-first tests observed green, owned-path diff clean, check-docs.py and independent Adversary verifier PASS\njoin_rule: conductor-join.py in DAG dependency order on uncontended CPU (zero overlap with mpirun per FR-073)\ncontainment: Each author track isolated in its own share workspace; Coordinator diffs owned paths before conductor-join.py\ntermination: All tracks joined onto main, verify gates and tests green, planned-vs-actual recorded, origin/main pushed\ndeadline: 60m per code/review track; 240m per 3D OpenFOAM solver run\nfallback: Swap quota-limited model via swarm model, split over-budget slice, or escalate DR to owner-carbon\nRules: absolute paths only; a multi-line program is a file, then a run; a gate's exit status is never behind a pipe.\nProvenance\nraw id: al-01MA78313149ZV60T56DG3Z39R\nraw sha256: dacc6fcbbcf746b271a928df050c4cbf873ecb9eb570761211023e60e82d4c9f\ncompiler model: gemini-4-carbon-high\nengine seconds: 0.017\ntokens: not recorded\ngate: pass\ndispatchable: true\n",
+      "summary": "compiled al-01MA78313149ZV60T56DG3Z39R for claude-code v1: 4 clauses, 1 assumptions, 0 decision requests",
+      "kind": "compilation",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": {
+        "assumptions": [
+          {
+            "belief": "The scope to prepare and execute is the approved next-round plan (Studio Agentic UI upgrade, ADR-0018 / Draft PR #42 review & admission, FR-138/FR-139/BUILD-ON-PROPOSED controls, and P0 FR-160 warm-water envelope)",
+            "breaks": "A missing approved sub-track would remain unscheduled in the coordination plan",
+            "confirm": "Confirmed by operator replies 1/2/3 in the immediately preceding turn locking in next_round_plan.md",
+            "consequential": false,
+            "id": "#1"
+          }
+        ],
+        "clauses": [
+          {
+            "section": "done_when",
+            "text": "Coordination plan prepared, committed, and pushed",
+            "trace": {
+              "kind": "phrase",
+              "ref": "commit and push all then /prepare-for-coordination"
+            }
+          },
+          {
+            "section": "done_when",
+            "text": "Tracks executed and converged with Carbon as owner, Neon as coordinator, and task-appropriate worker models",
+            "trace": {
+              "kind": "phrase",
+              "ref": "/execute-with-coordination - Carbon as owner - Neon as coordinator - You choose the right model for tasks"
+            }
+          },
+          {
+            "section": "done_when",
+            "text": "Unattended goal completed with owner resolving decision requests using recommended defaults and verified main pushed",
+            "trace": {
+              "kind": "phrase",
+              "ref": "continue unattended, using the owner to resolve questions ... choose the default you would have recommended to me if you were raising to a human"
+            }
+          },
+          {
+            "section": "not_in_scope",
+            "text": "Stopping for human input on questions the owner seat can rule using recommended defaults",
+            "trace": {
+              "kind": "phrase",
+              "ref": "continue unattended, using the owner to resolve questions"
+            }
+          }
+        ],
+        "contract_slot": {
+          "containment": "Each author track isolated in its own share workspace; Coordinator diffs owned paths before conductor-join.py",
+          "deadline": "60m per code/review track; 240m per 3D OpenFOAM solver run",
+          "fallback": "Swap quota-limited model via swarm model, split over-budget slice, or escalate DR to owner-carbon",
+          "join_rule": "conductor-join.py in DAG dependency order on uncontended CPU (zero overlap with mpirun per FR-073)",
+          "per_branch_exit": "Red-first tests observed green, owned-path diff clean, check-docs.py and independent Adversary verifier PASS",
+          "termination": "All tracks joined onto main, verify gates and tests green, planned-vs-actual recorded, origin/main pushed",
+          "transient_retry": "At most 1 transient retry per tool/network hiccup; cap firing is a defect signal",
+          "width_cap": "4 concurrent swarm workers (1 serial WSL solver lease)"
+        },
+        "decision_requests": [],
+        "dispatchable": true,
+        "goal_state": {
+          "context_ceiling": 400000,
+          "done_when": [
+            "Coordination plan prepared, committed, and pushed",
+            "Tracks executed and converged with Carbon as owner, Neon as coordinator, and task-appropriate worker models",
+            "Unattended goal completed with owner resolving decision requests using recommended defaults and verified main pushed"
+          ],
+          "fan_out_cap": 4,
+          "goal": "Prepare, commit, push, and execute the next-round coordination plan unattended to completion with Carbon as Owner, Neon as Coordinator, and task-selected worker models",
+          "main_line_budget": 150,
+          "not_in_scope": [
+            "Stopping for human input on questions the owner seat can rule using recommended defaults"
+          ],
+          "tier": "T2"
+        },
+        "graph_neighbours": [],
+        "harness": "claude-code",
+        "mode": "compiled",
+        "provenance": {
+          "compile_tokens": null,
+          "compiler_model": "gemini-4-carbon-high",
+          "engine_seconds": 0.017,
+          "refusals": [],
+          "retries": 0
+        },
+        "raw_id": "al-01MA78313149ZV60T56DG3Z39R",
+        "raw_sha256": "dacc6fcbbcf746b271a928df050c4cbf873ecb9eb570761211023e60e82d4c9f",
+        "raw_text_normalised": false,
+        "references": [
+          {
+            "nearest": null,
+            "path": null,
+            "reason": "not found",
+            "sha256": null,
+            "status": "unresolved",
+            "token": "/prepare-for-coordination"
+          },
+          {
+            "nearest": null,
+            "path": null,
+            "reason": "not found",
+            "sha256": null,
+            "status": "unresolved",
+            "token": "/execute-with-coordination"
+          },
+          {
+            "nearest": null,
+            "path": null,
+            "reason": "not found",
+            "sha256": null,
+            "status": "unresolved",
+            "token": "/goal"
+          },
+          {
+            "nearest": null,
+            "path": null,
+            "reason": "not found",
+            "sha256": null,
+            "status": "unresolved",
+            "token": "human/goal"
+          }
+        ],
+        "schema": "compiled-prompt/1",
+        "template": "claude-code",
+        "template_version": 1
+      },
+      "mode": "compiled",
+      "dispatchable": true
+    },
+    {
+      "id": "al-01MA785FWDG4ANFAT8FC35ZGW1",
+      "shortname": "compile-nextround-20261219",
+      "datetime": "2026-12-19T13:34:23Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "commit and push all then /prepare-for-coordination then /execute-with-coordination - Carbon as owner - Neon as coordinator - You choose the right model for tasks /goal continue unattended, using the owner to resolve questions ... choose the default you would have recommended to me if you were raising to a human/goal",
+      "summary": "raw al-01MA78313149ZV60T56DG3Z39R -> compiled al-01MA7852JD60YQ1KXJ0XR6Y58E, claude-code v1, 4 clauses, 1 assumption, 0 DRs, dispatchable: true",
+      "kind": "skill",
+      "skill": "compile",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Compile unattended next-round coordination prompt",
+      "done_when": "Compiled prompt passes verify-compiled-prompt gate and is dispatchable",
+      "tier": "T0",
+      "fan_out": 0,
+      "started_at": "2026-12-19T13:34:18Z",
+      "duration_seconds": 5.0
+    },
+    {
+      "id": "al-01MA78BAN7WGANKN7XKHTVD5AM",
+      "shortname": "coordination-next-round-2026-12-19",
+      "datetime": "2026-12-19T13:37:34Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "commit and push all then /prepare-for-coordination then /execute-with-coordination - Carbon as owner - Neon as coordinator - You choose the right model for tasks /goal continue unattended, using the owner to resolve questions ... choose the default you would have recommended to me if you were raising to a human/goal",
+      "summary": "Two-wave AGY Swarm plan (Wave 1 CPU-light: t1-studio-ui Opus 5.5, t2-fr160-mesher Opus 5.5, t3-pr42-lenses Carbon, t4-controls-hygiene Hydrogen + Wave 1b t3b-wing-studio-seam Neon; Wave 2 16-rank WSL: t5-cfd-validation Sonnet 5.5 + t2b envelope unlock); leader epoch 83 reclaimed; 3 struck splits",
+      "kind": "skill",
+      "skill": "prepare-for-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/next-round-2026-12-19.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled_from": "al-01MA7852JD60YQ1KXJ0XR6Y58E",
+      "edit_distance": 0.0083,
+      "goal": "Prepare, commit, push, and execute the next-round coordination plan unattended to completion with Carbon as Owner, Neon as Coordinator, and task-selected worker models",
+      "done_when": "Coordination plan prepared, committed, and pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-19T13:34:18Z",
+      "duration_seconds": 196.0
     }
   ],
   "changes": [
