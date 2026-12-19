@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-19T13:37:34Z",
+  "generated": "2026-12-19T15:01:24Z",
   "audit": [
     {
       "actor": null,
@@ -54910,6 +54910,33 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-19T13:34:18Z",
       "duration_seconds": 196.0
+    },
+    {
+      "id": "al-01MA7D4TRAN4JDWF9P520TXPTE",
+      "shortname": "join-t4b-fr137-dpi150",
+      "datetime": "2026-12-19T15:01:24Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of swarm-t4b-fr137-dpi150-b01b1092 into main",
+      "summary": "Fixed all 6 FR-137 150% DPI Desktop and readiness checks (SaveSectionDialog LineHeight=19, PropertiesPane 2+3 right inset, View3d Close pan, device-pixel frame/gutter and 1500x870 probes) per Ruling 360; Adversary PASS (#36) recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Make full Release Desktop and readiness rings pass at 150% DPI on both ARM64 and x64",
+      "done_when": "conductor-join passes with full ring, readiness ring, verify gates, and push to origin/main",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-19T14:46:06Z",
+      "duration_seconds": 918.0
     }
   ],
   "changes": [
