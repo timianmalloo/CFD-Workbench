@@ -588,9 +588,10 @@ public static class AnalysisPanelTests
                     Equal(CfdWorkbench.Persistence.ViewArrangement.Four, host.ModelView.EffectiveLayout.Arrangement, "four views at " + what);
                     Equal(true, views.All(view => view.IsVisible), "all four views are shown at " + what);
                     Equal(AnalysisPanel.HeightFor(host.Bounds.Height), host.AnalysisPanel.Bounds.Height, "panel height at " + what);
+                    double chrome = 2 * Math.Round(1.0 * window.RenderScaling) / window.RenderScaling;
                     foreach (var frame in views)
-                        Equal(true, frame.Bounds.Width - 2 >= ModelArea.MinimumFourViewSize.Width && frame.Bounds.Height - 2 >= ModelArea.MinimumFourViewSize.Height,
-                            $"a view is {frame.Bounds.Width - 2} x {frame.Bounds.Height - 2} at {what}");
+                        Equal(true, frame.Bounds.Width - chrome >= ModelArea.MinimumFourViewSize.Width && frame.Bounds.Height - chrome >= ModelArea.MinimumFourViewSize.Height,
+                            $"a view is {frame.Bounds.Width - chrome} x {frame.Bounds.Height - chrome} at {what}");
                     var band = host.ModelView.FindControl<ConditionsBand>("AnalysisConditionsBand")!;
                     Console.WriteLine($"MEASURE four-views {what}: panel {host.AnalysisPanel.Bounds.Height}, band {band.Bounds.Height}, views " +
                         string.Join(" ", views.Select(view => $"{view.Bounds.Width - 2}x{view.Bounds.Height - 2}")));
@@ -609,10 +610,23 @@ public static class AnalysisPanelTests
                     // 860 to 870 for this window, and each client pixel is half a pixel of a view, so the expected height follows it.
                     // The width was measured before the activity rail (DESIGN.md §5 item 2, Ruling 277; W10-RAIL-UI 14af0062):
                     // the rail takes its width from the model area, half from each column of views.
+                    // FR-137: a 1 DIP border is Round(1 * scale) device pixels, so `border` DIP at this scale (1.333 at 150 %, 1 at a whole scale):
+                    // the frame chrome of a view is two of them, and the dock's own border above and below the model view takes (border - 1) from
+                    // each view. The reference is the 100 % one (613 x 275 at 1500 x 860, border = 1), so each border adds its rounding to it.
+                    double scale = window.RenderScaling, border = Math.Round(1.0 * scale) / scale;
+                    double frameChrome = 2 * border;
+                    Console.WriteLine(FormattableString.Invariant($"MEASURE area-geometry {what}: scale {scale:R}, border {border:R}, host {host.Bounds.Width:R}x{host.Bounds.Height:R}, rail {host.ActivityRail.Bounds.Width:R}, model view {host.ModelView.Bounds.Width:R}x{host.ModelView.Bounds.Height:R}, band {band.Bounds.Height:R}, plan content {host.ModelView.PlanContent.Bounds.Width:R}x{host.ModelView.PlanContent.Bounds.Height:R}, frames {views[0].Bounds.Width:R}x{views[0].Bounds.Height:R}"));
                     if (width == 1500)
+                    {
+                        // Width: the host's width past 1500 and the rail come off the columns, half each; the dock border and the frame take their rounding.
+                        double expectedWidth = 613 - host.ActivityRail.Bounds.Width / 2 + (host.Bounds.Width - 1500) / 2 - 3 * (border - 1);
+                        // Height: the same two terms, and one device pixel more (+ 0.02 DIP of float noise) for the conditions band, which rounds up on its own\n                        // (41.33 DIP at 150 %, checked to 41.5 above); the reference's own whole-DIP slop (1 DIP) stays.
+                        double expectedHeight = 275 + (host.Bounds.Height - 860) / 2 - 3 * (border - 1);
+                        double heightTolerance = scale % 1 == 0 ? 1 : 1 + 1.0 / scale + 0.02;
                         foreach (var frame in views)
-                            Equal(true, Math.Abs(frame.Bounds.Width - 2 - (613 - host.ActivityRail.Bounds.Width / 2)) <= 1 &&Math.Abs(frame.Bounds.Height - 2 - (275 + (host.Bounds.Height - 860) / 2)) <= 1,
-                                $"1500x870 geometry is unchanged: a view is {frame.Bounds.Width - 2} x {frame.Bounds.Height - 2} at {what}");
+                            Equal(true, Math.Abs(frame.Bounds.Width - frameChrome - expectedWidth) <= 1 && Math.Abs(frame.Bounds.Height - frameChrome - expectedHeight) <= heightTolerance,
+                                FormattableString.Invariant($"1500x870 geometry is unchanged: a view is {frame.Bounds.Width - frameChrome:R} x {frame.Bounds.Height - frameChrome:R} at {what}, expected {expectedWidth:R} x {expectedHeight:R} (tolerance 1 x {heightTolerance:R} at scale {scale:R})"));
+                    }
                 }
                 finally { window.Close(); Avalonia.Threading.Dispatcher.UIThread.RunJobs(); }
             }

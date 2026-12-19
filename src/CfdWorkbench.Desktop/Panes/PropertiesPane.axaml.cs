@@ -944,17 +944,22 @@ public partial class PropertiesPane : UserControl
                 label.Name = "TangentLabel";
                 break;
             default:
-                var text = new TextBlock { Name = ValueName(row.Key) };
+                // DC-3 / FR-137: a fact's digits end where an input's do. An input's 5 DIP right inset is a 2 DIP border plus 3 DIP
+                // padding, and the layout rounds those one at a time (150 %: 3 px + 4 px = 7 px). The style's single 5 DIP padding is
+                // 7.5 px on a TextBlock, so the digits ended a device pixel (0.667 DIP) further right. The same 2 + 3 split on a Border
+                // rounds the same way at every scale; the style's padding is cleared on the text (a local value beats the style).
+                var text = new TextBlock { Name = ValueName(row.Key), Padding = default };
                 text.Classes.Add("prop-value");
+                var digitInset = new Border { BorderThickness = new Thickness(0, 0, 2, 0), Padding = new Thickness(0, 0, 3, 0), Child = text };
                 var lockGlyph = new Path { Data = Avalonia.Media.Geometry.Parse(LockGlyph), IsVisible = false };
                 lockGlyph.Classes.Add("prop-lock");
-                var cell = new StackPanel { Children = { lockGlyph, text } };
+                var cell = new StackPanel { Children = { lockGlyph, digitInset } };
                 cell.Classes.Add("prop-value-cell");
                 view.Value = text;
                 view.Lock = lockGlyph;
                 value = cell;
                 // PG-20 / D2: a fact is not a Tab stop; its container speaks one line and its parts are Raw (B9).
-                foreach (var part in new Control[] { label, text, unit, description, lockGlyph, cell })
+                foreach (var part in new Control[] { label, text, unit, description, lockGlyph, digitInset, cell })
                     AutomationProperties.SetAccessibilityView(part, AccessibilityView.Raw);
                 AutomationProperties.SetAccessibilityView(root, AccessibilityView.Content);
                 AutomationProperties.SetControlTypeOverride(root, AutomationControlType.Text);

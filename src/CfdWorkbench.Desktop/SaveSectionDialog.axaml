@@ -18,7 +18,10 @@
         <TextBlock Classes="heading" Text="Save to My sections" />
         <TextBlock Text="Name" />
         <Border x:Name="NameRing" Classes="field-ring">
-          <TextBox x:Name="NameBox" AutomationProperties.Name="Section name" />
+          <!-- FR-137: a pinned LineHeight makes an empty field's line the same as a typed one's. Unpinned, the empty line was 19.33 DIP
+               and the typed one 18.67 at 150 % (the presenter's height follows the glyph run), so the box was 50 px empty and 49 px
+               once typed or in error. Pinned, it is 50 px (33.33 DIP) in every state at 150 %. -->
+          <TextBox x:Name="NameBox" LineHeight="19" AutomationProperties.Name="Section name" />
         </Border>
       </StackPanel>
       <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
