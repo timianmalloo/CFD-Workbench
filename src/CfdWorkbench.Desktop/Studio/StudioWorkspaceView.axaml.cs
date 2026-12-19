@@ -3645,15 +3645,33 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
         DockedPromptHost.IsVisible = docked;
         DockedPromptSplitter.IsVisible = docked;
-        // The palette opens upward above the docked composer, and below the inline prompt.
-        LiveTailPrompt.Children.Remove(SlashPalettePopup);
-        LiveTailPrompt.Children.Insert(docked ? 0 : LiveTailPrompt.Children.Count, SlashPalettePopup);
+        // Docked, the palette floats above the composer in the transcript row (an overlay, so the composer's height leaves it out);
+        // Inline, it sits under the prompt.
+        MoveSlashPalette(docked);
         PromptLayoutToggleButton.Content = docked ? StudioCopy.PromptLayoutDockedLabel : StudioCopy.PromptLayoutInlineLabel;
         ApplyDockedRows();
         input.CaretIndex = caret;
         input.SelectionStart = start;
         input.SelectionEnd = end;
         if (hadFocus) Dispatcher.UIThread.Post(() => input.Focus());
+    }
+
+    private void MoveSlashPalette(bool docked)
+    {
+        LiveTailPrompt.Children.Remove(SlashPalettePopup);
+        PromptPaneGrid.Children.Remove(SlashPalettePopup);
+        if (docked)
+        {
+            Grid.SetRow(SlashPalettePopup, 0);
+            SlashPalettePopup.VerticalAlignment = VerticalAlignment.Bottom;
+            SlashPalettePopup.Bind(Border.BackgroundProperty, this.GetResourceObservable("CanvasBrush"));
+            PromptPaneGrid.Children.Add(SlashPalettePopup);
+            return;
+        }
+        SlashPalettePopup.ClearValue(Grid.RowProperty);
+        SlashPalettePopup.ClearValue(VerticalAlignmentProperty);
+        SlashPalettePopup.ClearValue(Border.BackgroundProperty);
+        LiveTailPrompt.Children.Add(SlashPalettePopup);
     }
 
     /// <summary>Inline: no cap, so no nested scrollbar. Docked: the composer grows to 45% of the pane, or fills a height the designer set.</summary>
@@ -3666,8 +3684,12 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
         if (dockedComposerHeight is { } set)
         {
+            // The input fills what the composer's padding and the rail's padding and border leave.
             var padding = DockedPromptHost.Padding;
-            CommandInputBox.MaxHeight = Math.Max(CommandInputBox.MinHeight, set - padding.Top - padding.Bottom);
+            var rail = LiveTailRail.Padding;
+            var railBorder = LiveTailRail.BorderThickness;
+            double inner = set - padding.Top - padding.Bottom - rail.Top - rail.Bottom - railBorder.Top - railBorder.Bottom;
+            CommandInputBox.MaxHeight = Math.Max(CommandInputBox.MinHeight, inner);
             return;
         }
         double pane = PromptPaneGrid.Bounds.Height > 0 ? PromptPaneGrid.Bounds.Height : Bounds.Height;

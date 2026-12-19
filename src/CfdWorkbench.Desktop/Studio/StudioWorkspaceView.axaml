@@ -522,7 +522,7 @@
           <Border x:Name="DockedPromptHost"
                   Grid.Row="2"
                   IsVisible="False"
-                  Padding="{StaticResource Space4}"
+                  Padding="{StaticResource Space2}"
                   BorderBrush="{DynamicResource LineBrush}"
                   BorderThickness="{StaticResource StudioDockedPromptRule}" />
 

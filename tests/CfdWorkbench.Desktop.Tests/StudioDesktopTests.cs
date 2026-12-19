@@ -126,6 +126,33 @@ public static class StudioDesktopTests
             studio.UpdateLayout();
             if (splitter.IsVisible)
                 throw new InvalidOperationException("STU-STREAM: Inline hides the docked-row splitter again.");
+
+            // Docked, the / palette floats above the composer in the transcript row; the composer and its input stay whole (Ruling 359 review).
+            var grid = studio.FindControl<Grid>("PromptPaneGrid")!;
+            var host = studio.FindControl<Border>("DockedPromptHost")!;
+            var strip = studio.FindControl<Border>("TerminalStatusStrip")!;
+            var palette = studio.FindControl<Border>("SlashPalettePopup")!;
+            studio.SetPromptLayout(DisplayPreferences.PromptLayoutDocked);
+            studio.UpdateLayout();
+            studio.SetDockedComposerHeight(60);
+            studio.CommandInput.Focus();
+            studio.CommandInput.Text = "/";
+            studio.UpdateLayout();
+            double Top(Visual v) => v.TranslatePoint(new Point(0, 0), grid)!.Value.Y;
+            double Bottom(Visual v) => v.TranslatePoint(new Point(0, v.Bounds.Height), grid)!.Value.Y;
+            if (!studio.IsSlashPaletteOpen || !ReferenceEquals(palette.Parent, grid) || Grid.GetRow(palette) != 0)
+                throw new InvalidOperationException("STU-STREAM: docked, the open palette is an overlay in the transcript row.");
+            if (Bottom(palette) > Top(host) + 1.0)
+                throw new InvalidOperationException($"STU-STREAM: the palette opens above the composer (palette ends {Bottom(palette):0}, composer starts {Top(host):0}).");
+            var box = studio.CommandInput;
+            if (Top(box) < Top(host) - 1.0 || Bottom(box) > Bottom(host) + 1.0 || Bottom(host) > Top(strip) + 1.0)
+                throw new InvalidOperationException($"STU-STREAM: the input stays whole in the composer above the status strip (input {Top(box):0}-{Bottom(box):0}, composer {Top(host):0}-{Bottom(host):0}, strip {Top(strip):0}).");
+            if (studio.DockedComposerHeight != 60 || Math.Abs(grid.RowDefinitions[2].ActualHeight - 60) > 1.0)
+                throw new InvalidOperationException($"STU-STREAM: the composer's height leaves the palette out ({grid.RowDefinitions[2].ActualHeight:0}).");
+            studio.CommandInput.Text = "";
+            studio.SetPromptLayout(DisplayPreferences.PromptLayoutInline);
+            if (!ReferenceEquals(palette.Parent, studio.FindControl<StackPanel>("LiveTailPrompt")))
+                throw new InvalidOperationException("STU-STREAM: Inline returns the palette under the prompt.");
         }
         finally
         {
@@ -155,9 +182,8 @@ public static class StudioDesktopTests
         }
 
         var saved = Wait(Prefs().LoadStudioLayoutAsync(CancellationToken.None));
-        if (saved.SessionOnly) return;   // no private store on this machine: the layout is held for the session only (no file to read back)
-        if (saved.Outcome != "restored" || Math.Abs(saved.SplitRatio - 0.6) > 1e-9 || saved.PromptLayout != DisplayPreferences.PromptLayoutDocked)
-            throw new InvalidOperationException($"STU-SPLIT: ShellHost saves the layout ({saved.Outcome}, {saved.SplitRatio}, {saved.PromptLayout}).");
+        if (saved.SessionOnly || saved.Outcome != "restored" || Math.Abs(saved.SplitRatio - 0.6) > 1e-9 || saved.PromptLayout != DisplayPreferences.PromptLayoutDocked)
+            throw new InvalidOperationException($"STU-SPLIT: ShellHost saves the layout ({saved.Outcome}, session-only {saved.SessionOnly}, {string.Join(",", saved.Codes)}, {saved.SplitRatio}, {saved.PromptLayout}).");
 
         // A fresh host: StudioView made lazily after the read completes.
         using (var second = new WorkbenchController())
