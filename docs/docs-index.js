@@ -7774,7 +7774,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a1f84d399a5a761ca450aafa998f3433cf6eaa026f61c215946cd654f45ae415"
+      "sourceSha256": "74c2d10800790ae465cfa08b99bbfdce9646b86e5e466240a24fbcb0750fae08"
     },
     {
       "id": "domain-experts",
@@ -12777,7 +12777,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "10ac5f354ff5782ab303834a390174c3cabcb72982e3e89a8c315ef9a9fd2a45"
+      "sourceSha256": "00ece0e63c7b4c71cc8195914c907d988708ba47859399787da295555853af42"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -21091,6 +21091,37 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "bfa9a12bdc1896f993ec6fe048a3653d95df346122c7bddc15c9777314712a6b"
+    },
+    {
+      "id": "proof-fr137-dpi150",
+      "path": "docs/proof/fr137-dpi150/README.md",
+      "title": "FR-137 at 150 % DPI: six Desktop checks repaired (two product layout defects, four test oracles)",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t4b-fr137-dpi150",
+      "phase": "implementation",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "At RenderScaling 1.5 with UseLayoutRounding, six Desktop and readiness checks failed. The Save dialog name box changed by a device pixel and a fact's digits ended 1.0 DIP left of an input's: both are product defects, repaired in the product. The other four were whole-DIP arithmetic in the tests (camera pan equality, frame and gutter probes, baseline tolerance, the 1500x870 reference). Red-first and green numbers for each.",
+      "tags": [
+        "windows",
+        "dpi",
+        "layout-rounding",
+        "fr-137",
+        "desktop-tests"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-wri-investigation",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "adecafd535d26cde562e6a0579da99b2fad1ee1458c1279bc9818f2650d5d330"
     },
     {
       "id": "proof-fr160-envelope",
@@ -32622,6 +32653,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-cad-export-measure"
     },
     {
+      "id": "surface-proof-fr137-dpi150-readme",
+      "path": "docs/proof/fr137-dpi150/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-fr137-dpi150"
+    },
+    {
       "id": "surface-proof-notebook-schema-refusal-readme",
       "path": "docs/proof/notebook-schema-refusal/README.html",
       "title": "Readme",
@@ -32846,5 +32885,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "4643930659f32e4904d6a4b5db979f47e23ee619a0980f01d41ab4a5e2877887"
+  "graphSha256": "cbaddb20909a42b828d587ca362f3e8f05e1fe1a6acefe5e629199c800541925"
 };
