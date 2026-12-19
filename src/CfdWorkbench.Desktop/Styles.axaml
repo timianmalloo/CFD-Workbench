@@ -250,6 +250,10 @@
     <x:Double x:Key="GuidedPayloadMaxHeight">240</x:Double>   <!-- the guided consent card's payload box -->
     <x:Double x:Key="GuidedTipCardMaxWidth">300</x:Double>    <!-- the contextual tip card at its widest -->
     <x:Double x:Key="StudioSidePaneWidth">300</x:Double>      <!-- {spacing.studio-side-pane}: Studio's side pane of run curves and the pressure at the slice (Ruling 338) -->
+    <x:Double x:Key="StudioPromptPaneMinWidth">300</x:Double>   <!-- Studio's prompt pane at its narrowest (Ruling 356 STU-SPLIT) -->
+    <x:Double x:Key="StudioViewerPaneMinWidth">380</x:Double>   <!-- Studio's viewer pane at its narrowest (Ruling 356 STU-SPLIT) -->
+    <x:Double x:Key="StudioSplitterWidth">6</x:Double>          <!-- the prompt/viewer splitter's hit width -->
+    <Thickness x:Key="StudioDockedPromptRule">0,1,0,0</Thickness> <!-- the hairline above the docked composer (STU-STREAM) -->
     <x:Double x:Key="GuidedSectionPreviewHeight">120</x:Double>    <!-- the guided preview card's section overlay (H7) -->
     <x:Double x:Key="NavigatorListHeight">180</x:Double>
     <x:Double x:Key="CatalogListMinHeight">160</x:Double>
@@ -705,6 +709,10 @@
   <Style Selector="TextBlock.cli-prompt-prefix"><Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" /><Setter Property="VerticalAlignment" Value="Top" /></Style>
   <Style Selector="Border.cli-tail-rail.focused TextBlock.cli-prompt-prefix"><Setter Property="FontWeight" Value="Bold" /><Setter Property="TextDecorations" Value="Underline" /></Style>
   <Style Selector="Border.cli-status-strip"><Setter Property="Background" Value="{DynamicResource CanvasBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /><Setter Property="BorderThickness" Value="{StaticResource HairlineTop}" /><Setter Property="MinHeight" Value="{StaticResource ShellStatusbarHeight}" /><Setter Property="Padding" Value="{StaticResource ModeBarInset}" /></Style>
+  <Style Selector="GridSplitter.studio-split"><Setter Property="Background" Value="{DynamicResource LineBrush}" /><Setter Property="Width" Value="{StaticResource StudioSplitterWidth}" /><Setter Property="MinWidth" Value="{StaticResource StudioSplitterWidth}" /><Setter Property="Focusable" Value="True" /></Style>
+  <Style Selector="GridSplitter.studio-split:pointerover"><Setter Property="Background" Value="{DynamicResource FocusRingBrush}" /></Style>
+  <Style Selector="GridSplitter.studio-split:focus-visible"><Setter Property="Background" Value="{DynamicResource FocusRingBrush}" /></Style>
+  <Style Selector="SelectableTextBlock.studio-transcript"><Setter Property="TextWrapping" Value="Wrap" /></Style>
   <Style Selector="Button.cli-term-action"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="Transparent" /><Setter Property="BorderThickness" Value="{StaticResource NoInset}" /><Setter Property="MinHeight" Value="{StaticResource CompactTargetSize}" /><Setter Property="Padding" Value="{StaticResource ModeBarButtonPadding}" /><Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" /><Setter Property="FontFamily" Value="{StaticResource MonoFontFamily}" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
   <Style Selector="Button.cli-term-action:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource SurfaceSoftBrush}" /><Setter Property="Foreground" Value="{DynamicResource PrimaryBrush}" /><Setter Property="BorderBrush" Value="Transparent" /></Style>
   <Style Selector="Button.cli-term-action:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.cli-term-action.selected /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource SelectionBrush}" /><Setter Property="Foreground" Value="{DynamicResource OnSelectionBrush}" /><Setter Property="BorderBrush" Value="Transparent" /></Style>

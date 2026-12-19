@@ -948,6 +948,9 @@ internal static class PreferenceStoreTests
         Check("PrefStore_Comb_UnsupportedOrLinked_SessionOnly_NoThrow", ViewSessionOnly);
         Check("PrefStore_DisplayCodec_Serialize_OutOfSetComb_Throws", ViewSerializeOutOfSet);
         Check("PrefStore_DisplayCodec_ValueError_TextSizeUnitsBadOthersKept", ViewParseValueClass);
+        Check("PrefStore_DisplayCodec_StudioLayout_RoundTrip_DefaultsOmitted_OutOfRangeThrows", StudioLayoutCodec);
+        Check("PrefStore_DisplayCodec_StudioLayout_ValueFault_MemberDefaults_OthersKept_UnknownStillStructure", StudioLayoutValueFault);
+        Check("PrefStore_StudioLayout_SaveClampsRatio_KeepsOtherMembers_Restores", () => OrSessionOnly(StudioLayoutSaveLoad));
         Check("PrefStore_Comb_UnsupportedStore_SessionOnly_NoFile_NoError", () =>
         {
             var unsupported = new CodeStore("DOC-UNSUPPORTED-PERSISTENCE");
@@ -1285,6 +1288,83 @@ internal static class PreferenceStoreTests
         Equal(16, round.CombDensity);
         Equal(true, round.CombVisible);
         Equal(false, round.NeverWrite);
+    }
+
+    private static void StudioLayoutCodec()
+    {
+        string plain = Encoding.UTF8.GetString(DisplayPreferences.Serialize(100));
+        Equal(false, plain.Contains("studioSplitRatio") || plain.Contains("studioPromptLayout"));
+        var defaults = DisplayPreferences.Parse(DisplayPreferences.Serialize(100));
+        Equal(DisplayPreferences.DefaultStudioSplitRatio, defaults.StudioSplitRatio);
+        Equal(DisplayPreferences.PromptLayoutInline, defaults.StudioPromptLayout);
+        var round = DisplayPreferences.Parse(DisplayPreferences.Serialize(125, studioSplitRatio: 0.6, studioPromptLayout: DisplayPreferences.PromptLayoutDocked));
+        Equal(0.6, round.StudioSplitRatio);
+        Equal(DisplayPreferences.PromptLayoutDocked, round.StudioPromptLayout);
+        Equal(125, round.TextSize);
+        Equal(false, round.NeverWrite);
+        foreach (var bad in new Action[]
+        {
+            () => DisplayPreferences.Serialize(100, studioSplitRatio: 0.2),
+            () => DisplayPreferences.Serialize(100, studioSplitRatio: 0.8),
+            () => DisplayPreferences.Serialize(100, studioSplitRatio: double.NaN),
+            () => DisplayPreferences.Serialize(100, studioPromptLayout: "floating")
+        })
+        {
+            bool threw = false;
+            try { bad(); }
+            catch (ArgumentOutOfRangeException) { threw = true; }
+            Equal(true, threw);
+        }
+        Equal(0.25, DisplayPreferences.ClampStudioSplitRatio(0.1));
+        Equal(0.75, DisplayPreferences.ClampStudioSplitRatio(0.9));
+        Equal(DisplayPreferences.DefaultStudioSplitRatio, DisplayPreferences.ClampStudioSplitRatio(double.NaN));
+    }
+
+    private static void StudioLayoutValueFault()
+    {
+        var bad = DisplayPreferences.Parse("""{"format":"cfdw-display","version":1,"textSize":150,"combDensity":64,"studioSplitRatio":0.9,"studioPromptLayout":"docked"}"""u8);
+        Equal(150, bad.TextSize);
+        Equal(64, bad.CombDensity);
+        Equal(DisplayPreferences.DefaultStudioSplitRatio, bad.StudioSplitRatio);
+        Equal(DisplayPreferences.PromptLayoutDocked, bad.StudioPromptLayout);
+        Equal(true, bad.NeverWrite);
+        Equal("DISPLAY-SCHEMA", bad.Codes[0]);
+        var wrongType = DisplayPreferences.Parse("""{"format":"cfdw-display","version":1,"textSize":125,"studioSplitRatio":0.5,"studioPromptLayout":7}"""u8);
+        Equal(125, wrongType.TextSize);
+        Equal(0.5, wrongType.StudioSplitRatio);
+        Equal(DisplayPreferences.PromptLayoutInline, wrongType.StudioPromptLayout);
+        Equal("DISPLAY-SCHEMA", wrongType.Codes[0]);
+        // A repeated member and a missing textSize stay whole-file structure faults: every member reads its default.
+        var repeated = DisplayPreferences.Parse("""{"format":"cfdw-display","version":1,"textSize":150,"studioSplitRatio":0.5,"studioSplitRatio":0.6}"""u8);
+        Equal(100, repeated.TextSize);
+        Equal(DisplayPreferences.DefaultStudioSplitRatio, repeated.StudioSplitRatio);
+        Equal(true, repeated.NeverWrite);
+        var noText = DisplayPreferences.Parse("""{"format":"cfdw-display","version":1,"studioPromptLayout":"docked"}"""u8);
+        Equal(DisplayPreferences.PromptLayoutInline, noText.StudioPromptLayout);
+        Equal(true, noText.NeverWrite);
+    }
+
+    private static void StudioLayoutSaveLoad()
+    {
+        string root = LayoutFileTests.Root();
+        var absent = Wait(Prefs(root).LoadStudioLayoutAsync(CancellationToken.None));
+        Equal("absent", absent.Outcome);
+        Equal(DisplayPreferences.DefaultStudioSplitRatio, absent.SplitRatio);
+        Equal(DisplayPreferences.PromptLayoutInline, absent.PromptLayout);
+        var store = Prefs(root);
+        Wait(store.LoadStudioLayoutAsync(CancellationToken.None));
+        Equal("saved", Wait(store.SaveTextSizeAsync(150, CancellationToken.None)).Outcome);
+        Equal("saved", Wait(store.SaveStudioLayoutAsync(0.9, DisplayPreferences.PromptLayoutDocked, CancellationToken.None)).Outcome);
+        var again = Wait(Prefs(root).LoadStudioLayoutAsync(CancellationToken.None));
+        Equal("restored", again.Outcome);
+        Equal(0.75, again.SplitRatio);
+        Equal(DisplayPreferences.PromptLayoutDocked, again.PromptLayout);
+        Equal(150, Wait(Prefs(root).LoadTextSizeAsync(CancellationToken.None)).Percent);
+        Equal("rejected", Wait(store.SaveStudioLayoutAsync(0.5, "floating", CancellationToken.None)).Outcome);
+        Equal("saved", Wait(store.SaveStudioLayoutAsync(DisplayPreferences.DefaultStudioSplitRatio, DisplayPreferences.PromptLayoutInline, CancellationToken.None)).Outcome);
+        string text = ViewText(root);
+        Equal(false, text.Contains("studioSplitRatio") || text.Contains("studioPromptLayout"));
+        Equal(true, text.Contains("\"textSize\": 150"));
     }
 
     private static void ViewParseValueClass()

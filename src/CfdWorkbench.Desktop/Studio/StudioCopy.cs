@@ -284,4 +284,74 @@ public static class StudioCopy
 
     /// <summary>The speed curve's empty note: no sweep has drawn one yet.</summary>
     public const string SpeedCurveNone = "No speed curve yet. A sweep draws lift over drag by speed here: /solve sweep."; // COPY-1361
+
+    // ---------------------------------------------------------------- Ruling 356 STU-EVAL: the first-thing inline eval gate
+
+    /// <summary>The top status while a key is set and the model has not passed the guided evaluation.</summary>
+    public const string EvalRequiredStatus = "Eval required"; // COPY-1500
+
+    public const string EvalRequiredHeader = "EVALUATION REQUIRED BEFORE PLAIN-ENGLISH DESIGN"; // COPY-1501
+
+    /// <summary>Why the evaluation is needed: the model has no evaluation run yet.</summary>
+    public static string EvalRequiredUnevaluated(string model) =>
+        $"The assistant model {model} has not been evaluated yet. Run the evaluation once here to unlock plain-English design turns. Slash commands work now."; // COPY-1502
+
+    /// <summary>Why the evaluation is needed: the model passed only the older proposal suite.</summary>
+    public static string EvalRequiredOlderSuite(string model) =>
+        $"The assistant model {model} passed only the older proposal evaluation. Run the current evaluation here to unlock plain-English design turns. Slash commands work now."; // COPY-1503
+
+    /// <summary>Why the evaluation is needed: the model's last run did not pass.</summary>
+    public static string EvalRequiredFailed(string model) =>
+        $"The assistant model {model} did not pass its last evaluation run. Run it again here, or change the model in settings. Slash commands work now."; // COPY-1504
+
+    public const string EvalRunNow = "Run evals now"; // COPY-1505
+
+    public const string EvalOpenSettings = "Open settings"; // COPY-1506
+
+    public const string EvalContinueOffline = "Continue offline (slash commands)"; // COPY-1507
+
+    public const string EvalRunningHeader = "RUNNING EVALUATION"; // COPY-1508
+
+    /// <summary>The live case progress of an inline evaluation.</summary>
+    public static string EvalCaseProgress(string model, int completed, int total) =>
+        $"Evaluating {model}: case {completed} of {total}."; // COPY-1509
+
+    public static string EvalPassedReceipt(string model) =>
+        $"Evaluation passed for {model}. Plain-English design turns are unlocked."; // COPY-1510
+
+    public static string EvalNotPassedReceipt(string model) =>
+        $"Evaluation finished for {model} without a pass. Slash commands still work; settings list the cases that did not pass."; // COPY-1511
+
+    public const string EvalCancelledReceipt = "Evaluation cancelled. Slash commands still work."; // COPY-1512
+
+    public const string EvalNeedsKey = "Add an assistant key in settings before running the evaluation."; // COPY-1513
+
+    public const string EvalCancel = "Cancel evaluation"; // COPY-1514
+
+    public const string EvalContinueOfflineReceipt =
+        "Continuing offline. Slash commands work; plain-English turns stay locked until the evaluation passes."; // COPY-1515
+
+    public const string EvalSlashSummary = "Run the assistant evaluation here to unlock plain-English design turns"; // COPY-1516
+
+    // ---------------------------------------------------------------- Ruling 356 STU-SPLIT / STU-STREAM
+
+    public const string SplitterName = "Resize the prompt and viewer panes. Double-click to reset."; // COPY-1517
+
+    public const string WidePrompt = "Wide prompt"; // COPY-1518
+
+    public const string SidePaneHide = "Hide side pane"; // COPY-1519
+
+    public const string SidePaneShow = "Show side pane"; // COPY-1520
+
+    public const string PromptLayoutInlineLabel = "Inline"; // COPY-1521
+
+    public const string PromptLayoutDockedLabel = "Docked"; // COPY-1522
+
+    public const string PromptLayoutToggleName = "Switch the prompt between inline and docked"; // COPY-1523
+
+    public static string LayoutReceipt(string layout) => $"Prompt layout: {layout}."; // COPY-1524
+
+    public const string LayoutUsage = "Use /layout inline or /layout docked."; // COPY-1525
+
+    public const string LayoutSlashSummary = "Show the prompt inline at the end of the stream, or docked at the bottom"; // COPY-1526
 }

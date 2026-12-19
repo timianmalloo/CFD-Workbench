@@ -186,7 +186,7 @@ public partial class StudioWorkspaceView
         void Toggle()
         {
             if (!expandedReceipts.Remove(entry.EntryId)) expandedReceipts.Add(entry.EntryId);
-            RebuildStreamLog();
+            RerenderStreamEntry(entry);
         }
         receipt.PointerPressed += (_, e) => { Toggle(); e.Handled = true; };
         receipt.KeyDown += (_, e) =>

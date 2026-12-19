@@ -58,4 +58,41 @@ public partial class StudioWorkspaceView
         SidePaneSpeedCurveButton.IsChecked = chart == SidePaneChart.SpeedCurve;
         SidePanePressureButton.IsChecked = chart == SidePaneChart.Pressure;
     }
+
+    // ---------------------------------------------------------------- Ruling 356 STU-SPLIT: the side pane collapses so the viewport is never crushed
+
+    /// <summary>Below this viewer width the side pane collapses by itself (StudioViewerCollapseSideThreshold).</summary>
+    internal const double StudioViewerCollapseSideThreshold = 640;
+
+    private bool sidePaneUserHidden;
+    private bool sidePaneAutoHidden;
+
+    /// <summary>True while the side pane is hidden, by the designer or because the viewer is narrow.</summary>
+    public bool IsSidePaneCollapsed => !FlowSidePane.IsVisible;
+
+    /// <summary>The compact chip: hides the side pane, or shows it again (overriding the narrow-viewer collapse).</summary>
+    private void ToggleSidePane()
+    {
+        if (IsSidePaneCollapsed) { sidePaneUserHidden = false; sidePaneAutoHidden = false; }
+        else sidePaneUserHidden = true;
+        ApplySidePaneVisibility();
+    }
+
+    private void OnViewerWidthChanged(double width)
+    {
+        bool narrow = width > 0 && width < StudioViewerCollapseSideThreshold;
+        if (narrow == sidePaneAutoHidden) return;
+        sidePaneAutoHidden = narrow;
+        ApplySidePaneVisibility();
+    }
+
+    private void ApplySidePaneVisibility()
+    {
+        bool shown = !sidePaneUserHidden && !sidePaneAutoHidden;
+        FlowSidePane.IsVisible = shown;
+        SidePaneToggleChip.IsChecked = shown;
+        string label = shown ? StudioCopy.SidePaneHide : StudioCopy.SidePaneShow;
+        SidePaneToggleChip.Content = label;
+        Avalonia.Automation.AutomationProperties.SetName(SidePaneToggleChip, label);
+    }
 }

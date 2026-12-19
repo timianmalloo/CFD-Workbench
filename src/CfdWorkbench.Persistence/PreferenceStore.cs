@@ -18,11 +18,16 @@ public sealed record UnitsLoad(string Units, string Outcome, IReadOnlyList<strin
 
 public sealed record CombViewLoad(double? Scale, int Density, bool Visible, string Outcome, IReadOnlyList<string> Codes, bool NeverWrite, bool SessionOnly, string? DiskSha256);
 
+/// <summary>Studio's prompt/viewer split ratio and prompt layout ("inline" or "docked") as read from <c>cfdw-display</c>, with the load outcome.</summary>
+public sealed record StudioLayoutLoad(double SplitRatio, string PromptLayout, string Outcome, IReadOnlyList<string> Codes, bool NeverWrite, bool SessionOnly, string? DiskSha256);
+
 /// <summary>
 /// <c>cfdw-display</c> version 1 (DN-5): the view settings of one installation user. <c>textSize</c> is a whole percent in
 /// <see cref="TextSizes"/>. Optional members, each absent meaning its default: <c>units</c> ("metric" or "imperial"; Ruling 121),
 /// <c>combScale</c> (a gain in <see cref="CombScales"/>; absent is Auto), <c>combDensity</c> (in <see cref="CombDensities"/>;
-/// absent is 32) and <c>combVisible</c> (the plan Curvature comb on; absent is off) (Rulings 205-207). The ladders are owned
+/// absent is 32) and <c>combVisible</c> (the plan Curvature comb on; absent is off) (Rulings 205-207), <c>studioSplitRatio</c> (Studio's
+/// prompt-pane share in [0.25, 0.75]; absent is 0.38) and <c>studioPromptLayout</c> ("inline" or "docked"; absent is inline) (Ruling 356
+/// STU-SPLIT, STU-STREAM). The ladders are owned
 /// here; the rail comb derives from them.
 /// <para>
 /// Two classes of fault, both never-write (the file is kept byte for byte, Ruling 206). A <b>structure</b> fault affects the
@@ -46,9 +51,21 @@ public static class DisplayPreferences
     /// <summary>The rail comb's fixed gains, "30 px = N per metre" (the 1-2-5 ladder).</summary>
     public static readonly IReadOnlyList<double> CombScales = [0.5, 1, 2, 5, 10, 20, 50, 100, 200];
     public static readonly IReadOnlyList<int> CombDensities = [16, 32, 64, 128];
+    public const double DefaultStudioSplitRatio = 0.38;
+    public const double MinStudioSplitRatio = 0.25;
+    public const double MaxStudioSplitRatio = 0.75;
+    public const string PromptLayoutInline = "inline";
+    public const string PromptLayoutDocked = "docked";
+
+    /// <summary>The split ratio a save writes: clamped to [0.25, 0.75]; a non-finite ratio is the default.</summary>
+    public static double ClampStudioSplitRatio(double ratio) =>
+        double.IsFinite(ratio) ? Math.Clamp(ratio, MinStudioSplitRatio, MaxStudioSplitRatio) : DefaultStudioSplitRatio;
+
+    private static bool InStudioRange(double ratio) => double.IsFinite(ratio) && ratio >= MinStudioSplitRatio && ratio <= MaxStudioSplitRatio;
 
     public sealed record DisplayParse(int TextSize, IReadOnlyList<string> Codes, bool NeverWrite, string Units = Metric,
-        double? CombScale = null, int CombDensity = DefaultCombDensity, bool CombVisible = false);
+        double? CombScale = null, int CombDensity = DefaultCombDensity, bool CombVisible = false,
+        double StudioSplitRatio = DefaultStudioSplitRatio, string StudioPromptLayout = PromptLayoutInline);
 
     public static DisplayParse Parse(ReadOnlySpan<byte> bytes)
     {
@@ -63,7 +80,8 @@ public static class DisplayPreferences
             using var doc = JsonDocument.Parse(bytes.ToArray(), new JsonDocumentOptions { MaxDepth = 2 });
             var names = new HashSet<string>(StringComparer.Ordinal);
             foreach (var property in doc.RootElement.EnumerateObject())
-                if (property.Name is not ("format" or "version" or "textSize" or "units" or "combScale" or "combDensity" or "combVisible")
+                if (property.Name is not ("format" or "version" or "textSize" or "units" or "combScale" or "combDensity" or "combVisible"
+                        or "studioSplitRatio" or "studioPromptLayout")
                     || !names.Add(property.Name)) return Unreadable();
             if (!doc.RootElement.TryGetProperty("textSize", out var value)) return Unreadable();
             bool valueFault = false;
@@ -95,7 +113,20 @@ public static class DisplayPreferences
                 if (visibleValue.ValueKind is JsonValueKind.True or JsonValueKind.False) visible = visibleValue.GetBoolean();
                 else valueFault = true;
             }
-            return new DisplayParse(size, valueFault ? ["DISPLAY-SCHEMA"] : [], valueFault, units, scale, density, visible);
+            double split = DefaultStudioSplitRatio;
+            if (doc.RootElement.TryGetProperty("studioSplitRatio", out var splitValue))
+            {
+                if (splitValue.ValueKind == JsonValueKind.Number && splitValue.TryGetDouble(out double share) && InStudioRange(share)) split = share;
+                else valueFault = true;
+            }
+            string layout = PromptLayoutInline;
+            if (doc.RootElement.TryGetProperty("studioPromptLayout", out var layoutValue))
+            {
+                string? text = layoutValue.ValueKind == JsonValueKind.String ? layoutValue.GetString() : null;
+                if (text is PromptLayoutInline or PromptLayoutDocked) layout = text;
+                else valueFault = true;
+            }
+            return new DisplayParse(size, valueFault ? ["DISPLAY-SCHEMA"] : [], valueFault, units, scale, density, visible, split, layout);
         }
         catch (Exception)
         {
@@ -105,10 +136,14 @@ public static class DisplayPreferences
 
     /// <summary>
     /// The document for the given settings. Written only when not default: <c>units</c> when imperial, <c>combScale</c> unless Auto
-    /// (null), <c>combDensity</c> unless 32, <c>combVisible</c> only when true. An out-of-set value is a caller defect and throws.
+    /// (null), <c>combDensity</c> unless 32, <c>combVisible</c> only when true, <c>studioSplitRatio</c> unless 0.38, <c>studioPromptLayout</c>
+    /// unless inline. An out-of-set value is a caller defect and throws.
     /// </summary>
-    public static byte[] Serialize(int textSize, string units = Metric, double? combScale = null, int combDensity = DefaultCombDensity, bool combVisible = false)
+    public static byte[] Serialize(int textSize, string units = Metric, double? combScale = null, int combDensity = DefaultCombDensity, bool combVisible = false,
+        double studioSplitRatio = DefaultStudioSplitRatio, string studioPromptLayout = PromptLayoutInline)
     {
+        ArgumentOutOfRangeException.ThrowIfNotEqual(InStudioRange(studioSplitRatio), true, nameof(studioSplitRatio));
+        ArgumentOutOfRangeException.ThrowIfNotEqual(studioPromptLayout is PromptLayoutInline or PromptLayoutDocked, true, nameof(studioPromptLayout));
         ArgumentOutOfRangeException.ThrowIfNotEqual(units is Metric or Imperial, true, nameof(units));
         ArgumentOutOfRangeException.ThrowIfNotEqual(TextSizes.Contains(textSize), true, nameof(textSize));
         ArgumentOutOfRangeException.ThrowIfNotEqual(combScale is null || CombScales.Contains(combScale.Value), true, nameof(combScale));
@@ -124,6 +159,8 @@ public static class DisplayPreferences
             if (combScale is { } gain) writer.WriteNumber("combScale", gain);
             if (combDensity != DefaultCombDensity) writer.WriteNumber("combDensity", combDensity);
             if (combVisible) writer.WriteBoolean("combVisible", true);
+            if (studioSplitRatio != DefaultStudioSplitRatio) writer.WriteNumber("studioSplitRatio", studioSplitRatio);
+            if (studioPromptLayout != PromptLayoutInline) writer.WriteString("studioPromptLayout", studioPromptLayout);
             writer.WriteEndObject();
         }
         return buffer.WrittenSpan.ToArray();
@@ -165,6 +202,9 @@ public sealed class PreferenceStore(string root, Func<IProjectStore> storeFactor
     private int combDensityWanted = DisplayPreferences.DefaultCombDensity;
     private bool combVisibleWanted;
     private bool combSet;
+    private double studioSplitWanted = DisplayPreferences.DefaultStudioSplitRatio;
+    private string studioLayoutWanted = DisplayPreferences.PromptLayoutInline;
+    private bool studioSet;
     private DisplayPreferences.DisplayParse loaded = new(DisplayPreferences.DefaultTextSize, [], false);
 
     private string LayoutDir => Path.Combine(root, "layout");
@@ -555,6 +595,7 @@ public sealed class PreferenceStore(string root, Func<IProjectStore> storeFactor
             if (!textSizeSet) textSizeWanted = parsed.TextSize;
             if (!unitsSet) unitsWanted = parsed.Units;
             if (!combSet) (combScaleWanted, combDensityWanted, combVisibleWanted) = (parsed.CombScale, parsed.CombDensity, parsed.CombVisible);
+            if (!studioSet) (studioSplitWanted, studioLayoutWanted) = (parsed.StudioSplitRatio, parsed.StudioPromptLayout);
         }
         return new TextSizeLoad(parsed.TextSize, "restored", [], false, false, read.DiskSha256);
     }
@@ -625,6 +666,7 @@ public sealed class PreferenceStore(string root, Func<IProjectStore> storeFactor
             if (!textSizeSet) textSizeWanted = parsed.TextSize;
             if (!unitsSet) unitsWanted = parsed.Units;
             if (!combSet) (combScaleWanted, combDensityWanted, combVisibleWanted) = (parsed.CombScale, parsed.CombDensity, parsed.CombVisible);
+            if (!studioSet) (studioSplitWanted, studioLayoutWanted) = (parsed.StudioSplitRatio, parsed.StudioPromptLayout);
         }
         var retry = await Write(DisplayPath, DisplayImage(), read.DiskSha256, ct).ConfigureAwait(false);
         if (retry.Code == "OK")
@@ -639,7 +681,7 @@ public sealed class PreferenceStore(string root, Func<IProjectStore> storeFactor
 
     private byte[] DisplayImage()
     {
-        lock (sync) return DisplayPreferences.Serialize(textSizeWanted, unitsWanted, combScaleWanted, combDensityWanted, combVisibleWanted);
+        lock (sync) return DisplayPreferences.Serialize(textSizeWanted, unitsWanted, combScaleWanted, combDensityWanted, combVisibleWanted, studioSplitWanted, studioLayoutWanted);
     }
 
     /// <summary>
@@ -682,6 +724,30 @@ public sealed class PreferenceStore(string root, Func<IProjectStore> storeFactor
         if ((scale is { } gain && !DisplayPreferences.CombScales.Contains(gain)) || !DisplayPreferences.CombDensities.Contains(density))
             return new PrefSave("rejected", "DISPLAY-SCHEMA", false, false, false, null);
         lock (sync) { (combScaleWanted, combDensityWanted, combVisibleWanted, combSet) = (scale, density, visible, true); }
+        return await SaveDisplayAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Reads Studio's split ratio and prompt layout from the same <c>cfdw-display</c> file, with the outcomes of <see cref="LoadTextSizeAsync"/>.
+    /// An absent member, an absent file and an unreadable file read 0.38 and inline; a value fault defaults its own member only.
+    /// </summary>
+    public async Task<StudioLayoutLoad> LoadStudioLayoutAsync(CancellationToken ct)
+    {
+        var load = await LoadDisplayAsync(ct).ConfigureAwait(false);
+        var parse = load.Parse;
+        return new StudioLayoutLoad(parse.StudioSplitRatio, parse.StudioPromptLayout, load.Text.Outcome, load.Text.Codes, load.Text.NeverWrite, load.Text.SessionOnly, load.Text.DiskSha256);
+    }
+
+    /// <summary>
+    /// Writes Studio's split ratio (clamped to [0.25, 0.75]) and prompt layout beside the other display settings; members this session
+    /// never set keep what the file held. An unknown layout is <c>rejected</c>/<c>DISPLAY-SCHEMA</c>. Outcomes as <see cref="SaveTextSizeAsync"/>.
+    /// </summary>
+    public async Task<PrefSave> SaveStudioLayoutAsync(double splitRatio, string promptLayout, CancellationToken ct)
+    {
+        if (promptLayout is not (DisplayPreferences.PromptLayoutInline or DisplayPreferences.PromptLayoutDocked))
+            return new PrefSave("rejected", "DISPLAY-SCHEMA", false, false, false, null);
+        double clamped = DisplayPreferences.ClampStudioSplitRatio(splitRatio);
+        lock (sync) { (studioSplitWanted, studioLayoutWanted, studioSet) = (clamped, promptLayout, true); }
         return await SaveDisplayAsync(ct).ConfigureAwait(false);
     }
 

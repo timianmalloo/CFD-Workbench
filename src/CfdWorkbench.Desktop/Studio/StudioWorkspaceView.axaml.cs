@@ -20,7 +20,9 @@ using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Desktop.Assistant;
 using CfdWorkbench.Desktop.CfdRun;
+using CfdWorkbench.Persistence;
 using CfdWorkbench.Desktop.Shell;
 
 namespace CfdWorkbench.Desktop.Studio;
@@ -96,7 +98,9 @@ public sealed partial class StudioWorkspaceView : UserControl
         new("/explain", "/explain the foil section choice", "Explain active section, planform, twist, tip, stiffness, or hydro choices"),
         new("/verdict", "/verdict", "Open the 3-part assessment verdict and proposed actions"),
         new("/manual", "/manual", "Switch to the full Manual Workbench"),
-        new("/undo", "/undo", "Undo the previous geometry change")
+        new("/undo", "/undo", "Undo the previous geometry change"),
+        new("/eval", "/eval", StudioCopy.EvalSlashSummary),
+        new("/layout", "/layout docked", StudioCopy.LayoutSlashSummary)
     ];
 
     private const string DefaultFoilReq2Template =
@@ -211,10 +215,19 @@ public sealed partial class StudioWorkspaceView : UserControl
         activeFoilReq = DefaultFoilReq2.Value;
         SetUxState(StudioUxState.Empty);
         SetRightSurface(StudioRightSurface.Flow3D);
+        WireStudioLayout();
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        SubscribeHub();
+        RefreshEvalGate();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        UnsubscribeHub();
         CancelActiveStudioBusyOperation();
         busyHeartbeatTimer.Stop();
         StopLiveStream();
@@ -266,7 +279,9 @@ public sealed partial class StudioWorkspaceView : UserControl
         controller = targetController ?? throw new ArgumentNullException(nameof(targetController));
         if (reportStatus is not null) OnStatusReported = reportStatus;
         if (toggleManualWorkbench is not null) OnToggleManualWorkbench = toggleManualWorkbench;
+        if (VisualRoot is not null) SubscribeHub();
         SyncFromController();
+        RefreshEvalGate();
     }
 
     /// <summary>Synchronizes Studio state, receipts, proof gates, local evaluation, and persisted <c>Envelope.Studio</c> with the shared controller.</summary>
@@ -438,6 +453,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             StudioUxState.Offline => "Offline",
             _ => "Ready"
         };
+        if (IsEvalRequired() && state is not (StudioUxState.Running or StudioUxState.Error))
+            StatusIndicatorText.Text = StudioCopy.EvalRequiredStatus;
 
         if (state == StudioUxState.Grilling)
             RefreshStage1GrillCard();
@@ -798,6 +815,12 @@ public sealed partial class StudioWorkspaceView : UserControl
             OnCommandExecuted?.Invoke(outcome);
             return outcome;
         }
+
+        if (lowerVerb == "/eval")
+            return await RunInlineEvaluationAsync(text);
+
+        if (lowerVerb == "/layout")
+            return ExecuteLayoutCommand(text);
 
         if (lowerVerb == "/grill")
         {
@@ -3333,7 +3356,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (e.Handled) return;
         for (var v = e.Source as Visual; v is not null && !ReferenceEquals(v, CliScrollViewer); v = v.GetVisualParent())
         {
-            if (v is Button or ToggleButton or TextBox or Slider or ScrollBar)
+            if (v is Button or ToggleButton or TextBox or Slider or ScrollBar or SelectableTextBlock)
                 return;
         }
         CommandInputBox.Focus();
@@ -3351,6 +3374,332 @@ public sealed partial class StudioWorkspaceView : UserControl
         LiveTailPrompt.BringIntoView();
         JumpTailButton.IsVisible = false;
         CommandInputBox.Focus();
+    }
+
+    // ---------------------------------------------------------------- Ruling 356 STU-EVAL: the first-thing inline eval gate
+
+    private AssistantRuntimeHub? subscribedHub;
+    private CancellationTokenSource? inlineEvalCts;
+    private string? evalOfflineChosenForModel;
+    private bool evalCardShown;
+
+    /// <summary>True while the eval-required card is on screen.</summary>
+    public bool IsEvalRequiredCardVisible => EvalRequiredCard.IsVisible;
+
+    /// <summary>The eval-required card's reason line, naming the active model.</summary>
+    public string EvalRequiredDetail => EvalRequiredDetailText.Text ?? "";
+
+    /// <summary>True when the slash palette lists <paramref name="verb"/>.</summary>
+    public bool IsSlashCommandListed(string verb) => SlashCatalog.Any(i => string.Equals(i.Verb, verb, StringComparison.Ordinal));
+
+    /// <summary>A key is set and the active model has not passed the guided (v3) evaluation: natural-language turns are gated.</summary>
+    private bool IsEvalRequired() => controller is { } c && c.Assistant.HasApiKey && !c.Assistant.IsReadyForGuided;
+
+    private void SubscribeHub()
+    {
+        var hub = controller?.Assistant;
+        if (ReferenceEquals(hub, subscribedHub)) return;
+        UnsubscribeHub();
+        if (hub is null) return;
+        subscribedHub = hub;
+        hub.StateChanged += OnHubStateChanged;
+        hub.EvalProgressChanged += OnHubEvalProgressChanged;
+    }
+
+    private void UnsubscribeHub()
+    {
+        if (subscribedHub is null) return;
+        subscribedHub.StateChanged -= OnHubStateChanged;
+        subscribedHub.EvalProgressChanged -= OnHubEvalProgressChanged;
+        subscribedHub = null;
+    }
+
+    // The hub raises from the thread that changed it (an evaluation runs off the window's thread).
+    private void OnHubStateChanged() => Dispatcher.UIThread.Post(() =>
+    {
+        if (subscribedHub is null) return;
+        RefreshEvalGate();
+        SetUxState(UxState);
+    });
+
+    private void OnHubEvalProgressChanged(AssistantEvalProgress? progress) => Dispatcher.UIThread.Post(() =>
+    {
+        if (subscribedHub is null) return;
+        ShowEvalProgress(progress);
+    });
+
+    /// <summary>Shows the card (and focuses its primary action the first time it appears) whenever a key is set and the guided evaluation has not passed.</summary>
+    private void RefreshEvalGate()
+    {
+        bool required = IsEvalRequired();
+        bool running = controller?.Assistant.IsEvaluationRunning ?? false;
+        string model = controller?.Assistant.CurrentSettings.ModelId ?? "";
+        bool offlineChosen = required && string.Equals(evalOfflineChosenForModel, model, StringComparison.Ordinal);
+        bool show = required && (!offlineChosen || running);
+        if (show)
+            EvalRequiredDetailText.Text = SanitizeUserText(EvalRequiredReason(model));
+        EvalRunNowButton.IsVisible = !running;
+        EvalCancelButton.IsVisible = running;
+        EvalProgressBar.IsVisible = running;
+        EvalRequiredHeaderText.Text = running ? StudioCopy.EvalRunningHeader : StudioCopy.EvalRequiredHeader;
+        EvalRequiredCard.IsVisible = show;
+        if (show && !evalCardShown && !running)
+        {
+            evalCardShown = true;
+            EvalRequiredCard.BringIntoView();
+            EvalRunNowButton.Focus();
+        }
+        else if (!show && evalCardShown)
+        {
+            evalCardShown = false;
+            if (!required) CommandInputBox.Focus();
+        }
+        if (StatusIndicatorText.Text is { } shown && (required != (shown == StudioCopy.EvalRequiredStatus)) && UxState is not (StudioUxState.Running or StudioUxState.Error))
+            SetUxState(UxState);
+    }
+
+    private string EvalRequiredReason(string model)
+    {
+        var eligibility = controller!.Assistant.Eligibility;
+        if (eligibility.MatchingReceipt is null) return StudioCopy.EvalRequiredUnevaluated(model);
+        if (eligibility.ProposalsEnabled && eligibility.ReceiptKind == AssistantReceiptKind.V2) return StudioCopy.EvalRequiredOlderSuite(model);
+        return StudioCopy.EvalRequiredFailed(model);
+    }
+
+    private void ShowEvalProgress(AssistantEvalProgress? progress)
+    {
+        if (progress is null)
+        {
+            RefreshEvalGate();
+            return;
+        }
+        EvalProgressBar.IsVisible = true;
+        EvalProgressBar.Value = progress.TotalCases > 0 ? (double)progress.CompletedCases / progress.TotalCases : 0.0;
+        EvalRequiredDetailText.Text = StudioCopy.EvalCaseProgress(progress.ModelId, progress.CompletedCases, progress.TotalCases);
+    }
+
+    /// <summary><c>/eval</c> and <b>Run evals now</b>: the live evaluation inside Studio, with live case progress and Cancel on the card.</summary>
+    private async Task<StudioCommandOutcome> RunInlineEvaluationAsync(string commandText)
+    {
+        var sw = Stopwatch.StartNew();
+        if (controller is not { } c || !c.Assistant.HasApiKey)
+        {
+            var refused = new StudioCommandOutcome(false, false, "eval", StudioCopy.EvalNeedsKey);
+            AppendStreamEntry("refusal", commandText, refused.ReceiptLine, showConfigureAssistant: true);
+            OnCommandExecuted?.Invoke(refused);
+            return refused;
+        }
+        var hub = c.Assistant;
+        string model = hub.CurrentSettings.ModelId;
+        evalOfflineChosenForModel = null;
+        inlineEvalCts?.Cancel();
+        using var cts = new CancellationTokenSource();
+        inlineEvalCts = cts;
+        EvalRequiredCard.IsVisible = true;
+        EvalRunNowButton.IsVisible = false;
+        EvalCancelButton.IsVisible = true;
+        EvalProgressBar.IsVisible = true;
+        EvalProgressBar.Value = 0;
+        EvalRequiredHeaderText.Text = StudioCopy.EvalRunningHeader;
+        EvalRequiredDetailText.Text = StudioCopy.EvalCaseProgress(model, 0, 0);
+        EvalCancelButton.Focus();
+        AssistantEvalRunResult? result;
+        try { result = await hub.StartOrJoinEvaluationAsync(liveWire: true, targetModelId: null, cts.Token); }
+        finally { if (ReferenceEquals(inlineEvalCts, cts)) inlineEvalCts = null; }
+        evalCardShown = EvalRequiredCard.IsVisible;
+        RefreshEvalGate();
+        SetUxState(UxState);
+        bool passed = result is not null && hub.IsReadyForGuided;
+        string receipt = result is null ? StudioCopy.EvalCancelledReceipt
+            : passed ? StudioCopy.EvalPassedReceipt(model)
+            : StudioCopy.EvalNotPassedReceipt(model);
+        var outcome = new StudioCommandOutcome(passed, false, "eval", receipt);
+        AppendStreamEntry(passed ? "slash-command" : "refusal", commandText, receipt, showConfigureAssistant: !passed && result is not null);
+        PersistTurnToEnvelope("slash-command", commandText, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+        OnStatusReported?.Invoke(new StatusReport(receipt));
+        OnCommandExecuted?.Invoke(outcome);
+        if (passed) CommandInputBox.Focus();
+        return outcome;
+    }
+
+    private void ContinueOfflineFromEvalCard()
+    {
+        evalOfflineChosenForModel = controller?.Assistant.CurrentSettings.ModelId;
+        RefreshEvalGate();
+        AppendStreamEntry("slash-command", StudioCopy.EvalContinueOffline, StudioCopy.EvalContinueOfflineReceipt);
+        CommandInputBox.Focus();
+    }
+
+    // ---------------------------------------------------------------- Ruling 356 STU-SPLIT: resizable prompt and viewer panes
+
+    private const double WidePromptRatio = 0.60;
+    private double studioSplitRatio = DisplayPreferences.DefaultStudioSplitRatio;
+
+    /// <summary>Reports a split ratio or prompt layout change to persist in <c>cfdw-display</c> (<see cref="PreferenceStore.SaveStudioLayoutAsync"/>).</summary>
+    public Action<double, string>? OnStudioLayoutChanged { get; set; }
+
+    /// <summary>The prompt pane's share of the split, in [0.25, 0.75].</summary>
+    public double StudioSplitRatio => studioSplitRatio;
+
+    /// <summary>Applies a restored split ratio and prompt layout without reporting them back.</summary>
+    public void ApplyStudioLayout(double splitRatio, string layout)
+    {
+        ApplySplitRatio(DisplayPreferences.ClampStudioSplitRatio(splitRatio));
+        if (layout is DisplayPreferences.PromptLayoutInline or DisplayPreferences.PromptLayoutDocked)
+            ApplyPromptLayout(layout);
+    }
+
+    public void SetStudioSplitRatio(double ratio)
+    {
+        ApplySplitRatio(DisplayPreferences.ClampStudioSplitRatio(ratio));
+        ReportStudioLayout();
+    }
+
+    /// <summary>The wide-prompt quick toggle: 38% and 60%.</summary>
+    public void ToggleWidePrompt() =>
+        SetStudioSplitRatio(Math.Abs(studioSplitRatio - WidePromptRatio) < 1e-6 ? DisplayPreferences.DefaultStudioSplitRatio : WidePromptRatio);
+
+    public void ResetStudioSplit() => SetStudioSplitRatio(DisplayPreferences.DefaultStudioSplitRatio);
+
+    private void ApplySplitRatio(double ratio)
+    {
+        studioSplitRatio = ratio;
+        var columns = StudioSplitGrid.ColumnDefinitions;
+        columns[0].Width = new GridLength(ratio, GridUnitType.Star);
+        columns[2].Width = new GridLength(1.0 - ratio, GridUnitType.Star);
+        WidePromptButton.IsChecked = Math.Abs(ratio - WidePromptRatio) < 1e-6;
+    }
+
+    private void ReportStudioLayout() => OnStudioLayoutChanged?.Invoke(studioSplitRatio, promptLayout);
+
+    /// <summary>After a drag the columns hold pixel-derived stars: the ratio is read back from the laid-out widths.</summary>
+    private void OnSplitterDragCompleted()
+    {
+        var columns = StudioSplitGrid.ColumnDefinitions;
+        double prompt = columns[0].ActualWidth, viewer = columns[2].ActualWidth;
+        if (prompt + viewer <= 0) return;
+        SetStudioSplitRatio(prompt / (prompt + viewer));
+    }
+
+    private void WireStudioLayout()
+    {
+        PromptPaneSplitter.DragCompleted += (_, _) => OnSplitterDragCompleted();
+        PromptPaneSplitter.DoubleTapped += (_, e) => { ResetStudioSplit(); e.Handled = true; };
+        PromptPaneSplitter.KeyUp += (_, e) => { if (e.Key is Key.Left or Key.Right) OnSplitterDragCompleted(); };
+        WidePromptButton.Click += (_, _) => ToggleWidePrompt();
+        SidePaneToggleChip.Click += (_, _) => ToggleSidePane();
+        ViewerPane.SizeChanged += (_, e) => OnViewerWidthChanged(e.NewSize.Width);
+        PromptPaneGrid.SizeChanged += (_, _) => ApplyDockedMaxHeight();
+        PromptLayoutToggleButton.Click += (_, _) =>
+            SetPromptLayout(promptLayout == DisplayPreferences.PromptLayoutInline ? DisplayPreferences.PromptLayoutDocked : DisplayPreferences.PromptLayoutInline);
+        EvalRunNowButton.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync("/eval");
+        EvalCancelButton.Click += (_, _) =>
+        {
+            inlineEvalCts?.Cancel();
+            controller?.Assistant.CancelActiveEvaluation();
+        };
+        EvalOpenSettingsButton.Click += (_, _) => OnConfigureAssistant?.Invoke();
+        EvalContinueOfflineButton.Click += (_, _) => ContinueOfflineFromEvalCard();
+        CommandInputBox.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TextBox.CaretIndexProperty || e.Property == TextBox.TextProperty)
+                Dispatcher.UIThread.Post(BringCaretIntoView, DispatcherPriority.Background);
+        };
+        ApplyPromptLayout(DisplayPreferences.PromptLayoutInline);
+    }
+
+    // ---------------------------------------------------------------- Ruling 356 STU-STREAM: one prompt, Inline or Docked
+
+    private const double DockedPromptMaxShare = 0.45;
+    private string promptLayout = DisplayPreferences.PromptLayoutInline;
+
+    /// <summary>"inline" (the prompt is the stream's tail) or "docked" (pinned above the status strip).</summary>
+    public string PromptLayout => promptLayout;
+
+    public void SetPromptLayout(string layout)
+    {
+        if (layout is not (DisplayPreferences.PromptLayoutInline or DisplayPreferences.PromptLayoutDocked)) return;
+        ApplyPromptLayout(layout);
+        ReportStudioLayout();
+    }
+
+    /// <summary>Moves the one <c>LiveTailPrompt</c> between the hosts (DM7), keeping its text, caret, selection and focus.</summary>
+    private void ApplyPromptLayout(string layout)
+    {
+        promptLayout = layout;
+        bool docked = layout == DisplayPreferences.PromptLayoutDocked;
+        var input = CommandInputBox;
+        bool hadFocus = input.IsFocused;
+        int caret = input.CaretIndex, start = input.SelectionStart, end = input.SelectionEnd;
+        if (docked && !ReferenceEquals(LiveTailPrompt.Parent, DockedPromptHost))
+        {
+            CliBufferStack.Children.Remove(LiveTailPrompt);
+            DockedPromptHost.Child = LiveTailPrompt;
+        }
+        else if (!docked && !ReferenceEquals(LiveTailPrompt.Parent, CliBufferStack))
+        {
+            DockedPromptHost.Child = null;
+            CliBufferStack.Children.Add(LiveTailPrompt);
+        }
+        DockedPromptHost.IsVisible = docked;
+        // The palette opens upward above the docked composer, and below the inline prompt.
+        LiveTailPrompt.Children.Remove(SlashPalettePopup);
+        LiveTailPrompt.Children.Insert(docked ? 0 : LiveTailPrompt.Children.Count, SlashPalettePopup);
+        PromptLayoutToggleButton.Content = docked ? StudioCopy.PromptLayoutDockedLabel : StudioCopy.PromptLayoutInlineLabel;
+        ApplyDockedMaxHeight();
+        input.CaretIndex = caret;
+        input.SelectionStart = start;
+        input.SelectionEnd = end;
+        if (hadFocus) Dispatcher.UIThread.Post(() => input.Focus());
+    }
+
+    /// <summary>Inline: no cap, so no nested scrollbar. Docked: the composer grows to 45% of the pane.</summary>
+    private void ApplyDockedMaxHeight()
+    {
+        if (promptLayout == DisplayPreferences.PromptLayoutInline)
+        {
+            CommandInputBox.MaxHeight = double.PositiveInfinity;
+            return;
+        }
+        double pane = PromptPaneGrid.Bounds.Height > 0 ? PromptPaneGrid.Bounds.Height : Bounds.Height;
+        CommandInputBox.MaxHeight = Math.Max(CommandInputBox.MinHeight, DockedPromptMaxShare * pane);
+    }
+
+    private StudioCommandOutcome ExecuteLayoutCommand(string text)
+    {
+        string[] parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string? layout = parts.Length == 2 ? parts[1].ToLowerInvariant() : null;
+        if (layout is not (DisplayPreferences.PromptLayoutInline or DisplayPreferences.PromptLayoutDocked))
+        {
+            var refused = new StudioCommandOutcome(false, false, "layout", StudioCopy.LayoutUsage);
+            AppendStreamEntry("refusal", text, refused.ReceiptLine);
+            OnCommandExecuted?.Invoke(refused);
+            return refused;
+        }
+        SetPromptLayout(layout);
+        var outcome = new StudioCommandOutcome(true, false, "layout", StudioCopy.LayoutReceipt(layout));
+        AppendStreamEntry("slash-command", text, outcome.ReceiptLine);
+        OnCommandExecuted?.Invoke(outcome);
+        return outcome;
+    }
+
+    /// <summary>Inline: keeps the caret in view as the input grows, jumping to the live prompt when typing while scrolled up.</summary>
+    internal void BringCaretIntoView()
+    {
+        if (promptLayout != DisplayPreferences.PromptLayoutInline || !CommandInputBox.IsFocused) return;
+        var box = CommandInputBox;
+        string text = box.Text ?? "";
+        int caret = Math.Clamp(box.CaretIndex, 0, text.Length);
+        int lines = 1, caretLine = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (text[i] != '\n') continue;
+            lines++;
+            if (i < caret) caretLine++;
+        }
+        double lineHeight = box.Bounds.Height / lines;
+        double top = caretLine * lineHeight;
+        box.BringIntoView(new Rect(0, top, Math.Max(1, box.Bounds.Width), Math.Max(1, lineHeight)));
     }
 
     private void UpdatePromptChrome()
@@ -3821,10 +4170,42 @@ public sealed partial class StudioWorkspaceView : UserControl
         RebuildStreamLog();
     }
 
+    /// <summary>Entries rendered in <c>StreamItemsPanel</c>, in order: the stream appends (STU-STREAM) and rebuilds only when an earlier entry changed.</summary>
+    private readonly List<StudioStreamEntry> renderedEntries = [];
+
     private void RebuildStreamLog()
     {
-        StreamItemsPanel.Children.Clear();
-        foreach (var entry in streamEntries)
+        bool prefix = renderedEntries.Count <= streamEntries.Count && StreamItemsPanel.Children.Count == renderedEntries.Count;
+        for (int i = 0; prefix && i < renderedEntries.Count; i++)
+            prefix = ReferenceEquals(renderedEntries[i], streamEntries[i]);
+        if (!prefix)
+        {
+            StreamItemsPanel.Children.Clear();
+            renderedEntries.Clear();
+        }
+        // Tail lock: a stream read at its tail follows new entries; a designer who scrolled up keeps the place (Jump to active prompt shows).
+        double maxOffset = Math.Max(0.0, CliScrollViewer.Extent.Height - CliScrollViewer.Viewport.Height);
+        bool atTail = maxOffset - CliScrollViewer.Offset.Y <= 24.0;
+        bool appended = renderedEntries.Count < streamEntries.Count;
+        for (int i = renderedEntries.Count; i < streamEntries.Count; i++)
+        {
+            StreamItemsPanel.Children.Add(BuildStreamBlock(streamEntries[i]));
+            renderedEntries.Add(streamEntries[i]);
+        }
+        if (appended && atTail && IsVisible)
+            Dispatcher.UIThread.Post(CliScrollViewer.ScrollToEnd, DispatcherPriority.Background);
+    }
+
+    /// <summary>Re-renders one entry in place (a receipt opened or closed), leaving every other block as it is.</summary>
+    private void RerenderStreamEntry(StudioStreamEntry entry)
+    {
+        int index = renderedEntries.IndexOf(entry);
+        if (index < 0 || index >= StreamItemsPanel.Children.Count) { RebuildStreamLog(); return; }
+        StreamItemsPanel.Children[index] = BuildStreamBlock(entry);
+    }
+
+    private StackPanel BuildStreamBlock(StudioStreamEntry entry)
+    {
         {
             var block = new StackPanel();
             block.Bind(StackPanel.SpacingProperty, this.GetResourceObservable("StackGap1"));
@@ -3838,7 +4219,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             glyph.Bind(TextBlock.MarginProperty, this.GetResourceObservable("GlyphGap"));
             Grid.SetColumn(glyph, 0);
 
-            var cmdText = new TextBlock { Text = entry.CommandOrPrompt, Classes = { "pnl-head" }, TextWrapping = TextWrapping.Wrap };
+            var cmdText = new SelectableTextBlock { Text = entry.CommandOrPrompt, Classes = { "pnl-head", "studio-transcript" }, TextWrapping = TextWrapping.Wrap };
             cmdText.Bind(TextBlock.FontFamilyProperty, this.GetResourceObservable("MonoFontFamily"));
             Grid.SetColumn(cmdText, 1);
 
@@ -3916,7 +4297,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             receiptGrid.Children.Add(actionStack);
             block.Children.Add(receiptGrid);
 
-            StreamItemsPanel.Children.Add(block);
+            return block;
         }
     }
 
