@@ -12,15 +12,15 @@ namespace CfdWorkbench.Analysis.Studio;
 public static class StudioGateRules
 {
     /// <summary>
-    /// Each tension the brief's validator raises, the grill question whose skip keeps it as flagged, and its plain name. A tension with no
-    /// question has no flag the designer can give (Ruling 350 A b): the grill offers no stiffness question, so the stiffness tension is met
-    /// only by resolving it, and a skipped question of that name written into the brief some other way is not the designer's flag.
+    /// Each tension the brief's validator raises, the grill question whose designer-recorded skip keeps it as flagged, and its plain name.
+    /// A tension with no question (or without an explicit <c>@skipped</c> recorded on its grill question) has no flag the designer gave
+    /// (Ruling 350 A(b), FR-131), so P1 stays unmet until the designer answers or flags it in the grill or resolves the tension.
     /// </summary>
     public static readonly IReadOnlyDictionary<string, (string? QuestionId, string Name)> Tensions =
         new Dictionary<string, (string?, string)>(StringComparer.Ordinal)
         {
             [FoilReqValidator.PhysicsTensionCode] = (GrillTreeEngine.Q2PhysicsTensionId, "takeoff lift"),
-            [FoilReq2Validator.StiffnessTensionCode] = (null, "stiffness"),
+            [FoilReq2Validator.StiffnessTensionCode] = (GrillTreeEngine.StiffnessTensionId, "stiffness"),
         };
 
     /// <summary>
@@ -53,6 +53,9 @@ public static class StudioGateRules
     /// <summary>The kind of the turn that records a revised brief answer (UX-STU-3); the results before it are out of date.</summary>
     public const string RevisedAnswerTurnKind = "grill-revise";
 
+    /// <summary>The kind of the turn that records a revised simulation-setup answer (FR-132, Ruling 350 A(d)); downstream gates before it are out of date.</summary>
+    public const string RevisedSimAnswerTurnKind = "sim-revise";
+
     /// <summary>P2 as shown for the open revision: the rule on its certification and whether sizing ran for it, bound to its surface.</summary>
     public static StudioProofState WithP2(StudioProofState state, bool geometryCertified, bool sizingRan)
     {
@@ -68,18 +71,23 @@ public static class StudioGateRules
     }
 
     /// <summary>
-    /// UX-STU-3: a revised brief answer leaves the results before it out of date. Derived from the record: a met P3, P4 or P5 whose latest
-    /// fact is older than the latest <see cref="RevisedAnswerTurnKind"/> turn is shown out of date. Nothing is stored for it.
+    /// UX-STU-3 &amp; FR-132 (Ruling 350 A(d)): a revised brief or simulation-setup answer leaves the downstream gates before it out of date.
+    /// Derived from the record (DM7): a met P3, P4 or P5 whose latest fact is older than the latest <see cref="RevisedAnswerTurnKind"/> or
+    /// <see cref="RevisedSimAnswerTurnKind"/> turn is shown out of date. Nothing is stored for it.
     /// </summary>
     public static StudioProofState WithRevisedAnswers(StudioProofState state, StudioSessionRecord? record)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var revised = record?.Turns.LastOrDefault(t => t.Kind == RevisedAnswerTurnKind)?.UtcTimestamp;
-        if (revised is not { } at) return state;
+        var revisedTurn = record?.Turns.LastOrDefault(t => t.Kind is RevisedAnswerTurnKind or RevisedSimAnswerTurnKind);
+        if (revisedTurn is null) return state;
+        var at = revisedTurn.UtcTimestamp;
+        string summary = revisedTurn.Kind == RevisedSimAnswerTurnKind
+            ? StudioGateCopy.OutOfDateAfterSimRevision
+            : StudioGateCopy.OutOfDateAfterRevision;
         bool Before(string gateId) => record!.ProofFacts.LastOrDefault(f => f.GateId == gateId) is { } fact && fact.UtcTimestamp < at;
         var gates = state.Gates
             .Select(g => g.Status == StudioProofStatus.Met && g.GateId is StudioProofGateIds.P3 or StudioProofGateIds.P4 or StudioProofGateIds.P5 && Before(g.GateId)
-                ? g with { Status = StudioProofStatus.OutOfDate, Summary = StudioGateCopy.OutOfDateAfterRevision, IsStale = true }
+                ? g with { Status = StudioProofStatus.OutOfDate, Summary = summary, IsStale = true }
                 : g)
             .ToArray();
         return StudioProofLedger.Of(state.CurrentSurfaceHash, gates);
@@ -130,4 +138,6 @@ public static class StudioGateCopy
         $"The verdict quotes {string.Join(", ", numerals)}, which the table and the results do not show."; // COPY-1343
 
     public const string OutOfDateAfterRevision = "Out of date: a brief answer was revised after this result."; // COPY-1347
+
+    public const string OutOfDateAfterSimRevision = "Out of date: a simulation setup answer was revised after this result."; // COPY-1600
 }

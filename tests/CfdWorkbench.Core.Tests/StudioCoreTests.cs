@@ -124,6 +124,7 @@ internal static class StudioCoreTests
         Check("Studio_CreateWingBriefReset_GeometryEditContractExcludesUnsupportedOps_AndGuidedCompilerNormalizesSectionAndMovableEtas",
             TestCreateWingBriefResetAndGeometryEditSectionParity);
         Check("Studio_SlashWing_ParseBriefStrategizeGoalSeekPromoteHelpAndRefusals", TestSlashWingParsingAndRefusals);
+        Check("Studio_GrillTree_FR131_StiffnessTension_OfferedResolvedFlaggedAndReopened", TestGrillTreeStiffnessTension);
     }
 
     private static void TestFoilReq2RoundTrip()
@@ -1801,6 +1802,70 @@ internal static class StudioCoreTests
                 $"Expected range refusal for '{bad}', got IsValid={r.IsValid} code={r.ErrorCode}");
             AssertCopyClean(r.ErrorMessage ?? "", $"range refusal for {bad}");
         }
+    }
+
+    private static void TestGrillTreeStiffnessTension()
+    {
+        var thinDoc = FoilReq2Parser.Parse(ThinWovenFoilReq2).Document!;
+        // Add drop_speed so Q3 is satisfied and stiffness_tension is the immediate active question.
+        var readyForStiffness = thinDoc with
+        {
+            Objectives = [.. thinDoc.Objectives, new CfdWorkbench.Core.Notebook.FoilReqObjective("drop_speed", ">=", new CfdWorkbench.Core.Notebook.FoilReqQty(24.0, "kn"), null, false, new CfdWorkbench.Core.Notebook.FoilReqPriority("high"), new CfdWorkbench.Core.Notebook.FoilReqTag("@stated"))]
+        };
+
+        var state = CfdWorkbench.Core.Notebook.GrillTreeEngine.EvaluateState(
+            readyForStiffness, FoilReq2Validator.Validate(readyForStiffness), []);
+        Must(state.ActiveQuestion is { QuestionId: CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessTensionId },
+            $"Expected stiffness_tension active question, got '{state.ActiveQuestion?.QuestionId ?? "<null>"}'");
+        var q = state.ActiveQuestion!;
+        Equal(3, q.Options.Count);
+        AssertCopyClean(q.Category + " " + q.Prompt + " " + string.Join(" ", q.Options.Select(o => o.Label)), "stiffness grill question");
+
+        // Option 1: upgrade layup & root t/c clears STU-STIFFNESS-TENSION.
+        var upgraded = CfdWorkbench.Core.Notebook.GrillTreeEngine.ResolveQuestion(
+            readyForStiffness,
+            CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessTensionId,
+            CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessUpgradeLayupOptionId);
+        Must(!FoilReq2Validator.Validate(upgraded).Findings.Any(f => f.Code == FoilReq2Validator.StiffnessTensionCode),
+            "Upgrade option must resolve STU-STIFFNESS-TENSION");
+        Must(FoilReq2Parser.Parse(FoilReq2Serializer.Format(upgraded)).IsValid, "Upgraded brief must round-trip");
+
+        // Option 2: relax deflection target clears STU-STIFFNESS-TENSION.
+        var relaxed = CfdWorkbench.Core.Notebook.GrillTreeEngine.ResolveQuestion(
+            readyForStiffness,
+            CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessTensionId,
+            CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessRelaxTargetOptionId);
+        Must(!FoilReq2Validator.Validate(relaxed).Findings.Any(f => f.Code == FoilReq2Validator.StiffnessTensionCode),
+            "Relax option must resolve STU-STIFFNESS-TENSION");
+        Must(FoilReq2Parser.Parse(FoilReq2Serializer.Format(relaxed)).IsValid, "Relaxed brief must round-trip");
+
+        // Option 3: keep current layup and flag tension records @skipped on stiffness_tension.
+        var flagged = CfdWorkbench.Core.Notebook.GrillTreeEngine.ResolveQuestion(
+            readyForStiffness,
+            CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessTensionId,
+            CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessKeepFlaggedOptionId);
+        Must(FoilReq2Validator.Validate(flagged).Findings.Any(f => f.Code == FoilReq2Validator.StiffnessTensionCode),
+            "Flag option must keep original stiffness tension visible in validator");
+        Must(flagged.OpenQuestions.Any(oq => oq.Id == CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessTensionId && oq.State == "@skipped"),
+            "Flag option must record stiffness_tension @skipped");
+        Must(CfdWorkbench.Core.Notebook.GrillTreeEngine.NextQuestion(flagged, []) is null,
+            "Once flagged, stiffness_tension is no longer active until reopened");
+
+        // Reopen flips @skipped back to @open and re-offers stiffness_tension.
+        var reopened = CfdWorkbench.Core.Notebook.GrillTreeEngine.ReopenQuestion(
+            flagged, CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessTensionId);
+        Must(reopened.OpenQuestions.Any(oq => oq.Id == CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessTensionId && oq.State == "@open"),
+            "Reopen must set stiffness_tension back to @open");
+        Equal(CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessTensionId,
+            CfdWorkbench.Core.Notebook.GrillTreeEngine.NextQuestion(reopened, [])?.QuestionId);
+
+        // Coordinate firewall holds on custom answers to stiffness_tension.
+        Refuses(CfdWorkbench.Core.Notebook.FoilReqValidator.CoordForbiddenCode, () =>
+            CfdWorkbench.Core.Notebook.GrillTreeEngine.ResolveQuestion(
+                readyForStiffness,
+                CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessTensionId,
+                null,
+                "0.0 0.0, 0.25 0.04, 0.5 0.06, 0.75 0.03, 1.0 0.0"));
     }
 
     private static void AssertCopyClean(string text, string label)
