@@ -948,6 +948,10 @@ internal static class PreferenceStoreTests
         Check("PrefStore_Comb_UnsupportedOrLinked_SessionOnly_NoThrow", ViewSessionOnly);
         Check("PrefStore_DisplayCodec_Serialize_OutOfSetComb_Throws", ViewSerializeOutOfSet);
         Check("PrefStore_DisplayCodec_ValueError_TextSizeUnitsBadOthersKept", ViewParseValueClass);
+        Check("PrefStore_DisplayCodec_StudioLayout_RoundTrip_DefaultsOmitted_OutOfRangeThrows", StudioLayoutCodec);
+        Check("PrefStore_DisplayCodec_StudioLayout_ValueFault_MemberDefaults_OthersKept_UnknownStillStructure", StudioLayoutValueFault);
+        Check("PrefStore_StudioLayout_SaveClampsRatio_KeepsOtherMembers_Restores", () => OrSessionOnly(StudioLayoutSaveLoad));
+        Check("PrefStore_Display_ConcurrentLoaders_EachReadsThePersistedValues", () => OrSessionOnly(DisplayConcurrentLoaders));
         Check("PrefStore_Comb_UnsupportedStore_SessionOnly_NoFile_NoError", () =>
         {
             var unsupported = new CodeStore("DOC-UNSUPPORTED-PERSISTENCE");
@@ -1285,6 +1289,198 @@ internal static class PreferenceStoreTests
         Equal(16, round.CombDensity);
         Equal(true, round.CombVisible);
         Equal(false, round.NeverWrite);
+    }
+
+    private static void StudioLayoutCodec()
+    {
+        string plain = Encoding.UTF8.GetString(DisplayPreferences.Serialize(100));
+        Equal(false, plain.Contains("studioSplitRatio") || plain.Contains("studioPromptLayout"));
+        var defaults = DisplayPreferences.Parse(DisplayPreferences.Serialize(100));
+        Equal(DisplayPreferences.DefaultStudioSplitRatio, defaults.StudioSplitRatio);
+        Equal(DisplayPreferences.PromptLayoutInline, defaults.StudioPromptLayout);
+        var round = DisplayPreferences.Parse(DisplayPreferences.Serialize(125, studioSplitRatio: 0.6, studioPromptLayout: DisplayPreferences.PromptLayoutDocked));
+        Equal(0.6, round.StudioSplitRatio);
+        Equal(DisplayPreferences.PromptLayoutDocked, round.StudioPromptLayout);
+        Equal(125, round.TextSize);
+        Equal(false, round.NeverWrite);
+        foreach (var bad in new Action[]
+        {
+            () => DisplayPreferences.Serialize(100, studioSplitRatio: 0.2),
+            () => DisplayPreferences.Serialize(100, studioSplitRatio: 0.8),
+            () => DisplayPreferences.Serialize(100, studioSplitRatio: double.NaN),
+            () => DisplayPreferences.Serialize(100, studioPromptLayout: "floating")
+        })
+        {
+            bool threw = false;
+            try { bad(); }
+            catch (ArgumentOutOfRangeException) { threw = true; }
+            Equal(true, threw);
+        }
+        Equal(0.25, DisplayPreferences.ClampStudioSplitRatio(0.1));
+        Equal(0.75, DisplayPreferences.ClampStudioSplitRatio(0.9));
+        Equal(DisplayPreferences.DefaultStudioSplitRatio, DisplayPreferences.ClampStudioSplitRatio(double.NaN));
+    }
+
+    private static void StudioLayoutValueFault()
+    {
+        var bad = DisplayPreferences.Parse("""{"format":"cfdw-display","version":1,"textSize":150,"combDensity":64,"studioSplitRatio":0.9,"studioPromptLayout":"docked"}"""u8);
+        Equal(150, bad.TextSize);
+        Equal(64, bad.CombDensity);
+        Equal(DisplayPreferences.DefaultStudioSplitRatio, bad.StudioSplitRatio);
+        Equal(DisplayPreferences.PromptLayoutDocked, bad.StudioPromptLayout);
+        Equal(true, bad.NeverWrite);
+        Equal("DISPLAY-SCHEMA", bad.Codes[0]);
+        var wrongType = DisplayPreferences.Parse("""{"format":"cfdw-display","version":1,"textSize":125,"studioSplitRatio":0.5,"studioPromptLayout":7}"""u8);
+        Equal(125, wrongType.TextSize);
+        Equal(0.5, wrongType.StudioSplitRatio);
+        Equal(DisplayPreferences.PromptLayoutInline, wrongType.StudioPromptLayout);
+        Equal("DISPLAY-SCHEMA", wrongType.Codes[0]);
+        // A repeated member and a missing textSize stay whole-file structure faults: every member reads its default.
+        var repeated = DisplayPreferences.Parse("""{"format":"cfdw-display","version":1,"textSize":150,"studioSplitRatio":0.5,"studioSplitRatio":0.6}"""u8);
+        Equal(100, repeated.TextSize);
+        Equal(DisplayPreferences.DefaultStudioSplitRatio, repeated.StudioSplitRatio);
+        Equal(true, repeated.NeverWrite);
+        var noText = DisplayPreferences.Parse("""{"format":"cfdw-display","version":1,"studioPromptLayout":"docked"}"""u8);
+        Equal(DisplayPreferences.PromptLayoutInline, noText.StudioPromptLayout);
+        Equal(true, noText.NeverWrite);
+    }
+
+    private static void StudioLayoutSaveLoad()
+    {
+        string root = LayoutFileTests.Root();
+        var absent = Wait(Prefs(root).LoadStudioLayoutAsync(CancellationToken.None));
+        Equal("absent", absent.Outcome);
+        Equal(DisplayPreferences.DefaultStudioSplitRatio, absent.SplitRatio);
+        Equal(DisplayPreferences.PromptLayoutInline, absent.PromptLayout);
+        var store = Prefs(root);
+        Wait(store.LoadStudioLayoutAsync(CancellationToken.None));
+        Equal("saved", Wait(store.SaveTextSizeAsync(150, CancellationToken.None)).Outcome);
+        Equal("saved", Wait(store.SaveStudioLayoutAsync(0.9, DisplayPreferences.PromptLayoutDocked, CancellationToken.None)).Outcome);
+        var again = Wait(Prefs(root).LoadStudioLayoutAsync(CancellationToken.None));
+        Equal("restored", again.Outcome);
+        Equal(0.75, again.SplitRatio);
+        Equal(DisplayPreferences.PromptLayoutDocked, again.PromptLayout);
+        Equal(150, Wait(Prefs(root).LoadTextSizeAsync(CancellationToken.None)).Percent);
+        Equal("rejected", Wait(store.SaveStudioLayoutAsync(0.5, "floating", CancellationToken.None)).Outcome);
+        Equal("saved", Wait(store.SaveStudioLayoutAsync(DisplayPreferences.DefaultStudioSplitRatio, DisplayPreferences.PromptLayoutInline, CancellationToken.None)).Outcome);
+        string text = ViewText(root);
+        Equal(false, text.Contains("studioSplitRatio") || text.Contains("studioPromptLayout"));
+        Equal(true, text.Contains("\"textSize\": 150"));
+    }
+
+    /// <summary>
+    /// The four startup readers of one display file (Text size, units, comb, Studio layout) run at once, as ShellHost starts them:
+    /// every one reads the persisted values, never another reader's reset defaults (join ring, epoch 88).
+    /// </summary>
+    private static void DisplayConcurrentLoaders()
+    {
+        string root = LayoutFileTests.Root();
+        byte[] image = Encoding.UTF8.GetBytes("""{"format":"cfdw-display","version":1,"textSize":150,"units":"imperial","combDensity":64,"combVisible":true,"studioSplitRatio":0.55,"studioPromptLayout":"docked"}""");
+        DisplayFile(root, image);
+
+        // Any loader entering LoadDisplayAsync (including a cancelled caller that never acquires `gate`, or a fourth startup loader
+        // racing another loader's post-gate return under CPU co-load) must never clobber another in-flight loader's parsed values.
+        var fastResult = Task.FromResult(new ReadResult(image, "sha-concurrent-display"));
+        var fastStore = new PreferenceStore(root, () => new GatedReadStore(() => fastResult));
+        var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
+        using (var done = new CancellationTokenSource())
+        {
+            var preCanceled = new CancellationToken(canceled: true);
+            var churn = Task.Run(async () =>
+            {
+                while (!done.IsCancellationRequested)
+                {
+                    try { await fastStore.LoadStudioLayoutAsync(preCanceled).ConfigureAwait(false); }
+                    catch (OperationCanceledException) { }
+                }
+            });
+            try
+            {
+                Task.WaitAll(
+                    Task.Run(async () =>
+                    {
+                        for (int i = 0; i < 100; i++)
+                        {
+                            var t = await fastStore.LoadTextSizeAsync(CancellationToken.None);
+                            if (t.Percent != 150) failures.Add($"fast text {t.Percent} ({t.Outcome})");
+                        }
+                    }),
+                    Task.Run(async () =>
+                    {
+                        for (int i = 0; i < 100; i++)
+                        {
+                            var u = await fastStore.LoadUnitsAsync(CancellationToken.None);
+                            if (u.Units != DisplayPreferences.Imperial) failures.Add($"fast units {u.Units} ({u.Outcome})");
+                        }
+                    }),
+                    Task.Run(async () =>
+                    {
+                        for (int i = 0; i < 100; i++)
+                        {
+                            var c = await fastStore.LoadCombViewAsync(CancellationToken.None);
+                            if (c.Density != 64 || !c.Visible) failures.Add($"fast comb {c.Density}/{c.Visible} ({c.Outcome})");
+                        }
+                    }),
+                    Task.Run(async () =>
+                    {
+                        for (int i = 0; i < 100; i++)
+                        {
+                            var s = await fastStore.LoadStudioLayoutAsync(CancellationToken.None);
+                            if (s.SplitRatio != 0.55 || s.PromptLayout != DisplayPreferences.PromptLayoutDocked) failures.Add($"fast studio {s.SplitRatio}/{s.PromptLayout} ({s.Outcome})");
+                        }
+                    }));
+            }
+            finally
+            {
+                done.Cancel();
+                churn.Wait();
+            }
+        }
+
+        // Real ProjectStore stress across 100 concurrent 4-loader bursts (LoadTextSize, LoadUnits, LoadCombView, LoadStudioLayout).
+        var realStore = Prefs(root);
+        Task.WaitAll(
+            Task.Run(async () =>
+            {
+                for (int i = 0; i < 100; i++)
+                {
+                    var t = await realStore.LoadTextSizeAsync(CancellationToken.None);
+                    if (t.Percent != 150) failures.Add($"text {t.Percent} ({t.Outcome})");
+                }
+            }),
+            Task.Run(async () =>
+            {
+                for (int i = 0; i < 100; i++)
+                {
+                    var u = await realStore.LoadUnitsAsync(CancellationToken.None);
+                    if (u.Units != DisplayPreferences.Imperial) failures.Add($"units {u.Units} ({u.Outcome})");
+                }
+            }),
+            Task.Run(async () =>
+            {
+                for (int i = 0; i < 100; i++)
+                {
+                    var c = await realStore.LoadCombViewAsync(CancellationToken.None);
+                    if (c.Density != 64 || !c.Visible) failures.Add($"comb {c.Density}/{c.Visible} ({c.Outcome})");
+                }
+            }),
+            Task.Run(async () =>
+            {
+                for (int i = 0; i < 100; i++)
+                {
+                    var s = await realStore.LoadStudioLayoutAsync(CancellationToken.None);
+                    if (s.SplitRatio != 0.55 || s.PromptLayout != DisplayPreferences.PromptLayoutDocked) failures.Add($"studio {s.SplitRatio}/{s.PromptLayout} ({s.Outcome})");
+                }
+            }));
+        Equal(0, failures.Count);
+    }
+
+    private sealed class GatedReadStore(Func<Task<ReadResult>> onRead) : IProjectStore
+    {
+        public void Dispose() { }
+        public Task<ReadResult> ReadAsync(string path, CancellationToken cancellation = default) => onRead();
+        public Task<SaveResult> SaveAsync(string path, SaveRequest request, CancellationToken cancellation = default) =>
+            Task.FromResult(new SaveResult("DOC-IO", null, false, false));
     }
 
     private static void ViewParseValueClass()

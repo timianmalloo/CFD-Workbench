@@ -6,6 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -17,6 +18,7 @@ using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Desktop.Shell;
 using CfdWorkbench.Desktop.Studio;
+using CfdWorkbench.Persistence;
 
 namespace CfdWorkbench.Desktop.Tests;
 
@@ -62,6 +64,427 @@ public static class StudioDesktopTests
             CheckLiveProgressReportingPendingConsentNudgeTimerAndCancel);
         DesktopChecks.Check("StudioDesktop_OpenWingCreateWingBrief_RoutesToAiDecompNotCadEdit_AndCadEditSupportsSectionAndMoustacheDihedral",
             CheckOpenWingCreateWingBriefRoutesToDecompAndCadEditSupportsSectionAndMoustacheDihedral);
+        DesktopChecks.Check("StudioDesktop_StuEval_KeyWithoutGuidedEval_FocusedEvalRequiredCard_InlineEvalUnlocksInPlace_SlashStaysUnblocked",
+            CheckStuEvalInlineGate);
+        DesktopChecks.Check("StudioDesktop_StuSplit_KeyboardSplitterClampedRatio_WideToggleResetAndSidePaneAutoCollapse",
+            CheckStuSplitResizablePanes);
+        DesktopChecks.Check("StudioDesktop_StuStream_InlineDockedReparentsOneLosslessPrompt_UncappedInline_AppendOnlySelectableStream",
+            CheckStuStreamPromptLayouts);
+        DesktopChecks.Check("StudioDesktop_StuStream_DockedRowSplitter_DockedOnly_ClampedResize_DoubleClickAutoReset",
+            CheckStuStreamDockedRowSplitter);
+        DesktopChecks.Check("StudioDesktop_StuSplit_ShellHostPersistsLayout_AcrossFreshHost_LazyStudioViewBeforeAndAfterLoad",
+            CheckStuSplitShellHostPersistence);
+    }
+
+    private static double TailGap(ScrollViewer scroller) =>
+        Math.Max(0.0, scroller.Extent.Height - scroller.Viewport.Height) - scroller.Offset.Y;
+
+    /// <summary>True when the input's first (or last) text row lies inside the stream's viewport, in the scrolled content's coordinates.</summary>
+    private static bool CaretRowVisible(TextBox input, ScrollViewer scroller, bool atEnd)
+    {
+        if (scroller.Content is not Visual content) return false;
+        var row = input.TranslatePoint(new Point(0, atEnd ? input.Bounds.Height - 4 : 4), content);
+        return row is { } p && p.Y >= scroller.Offset.Y - 1.0 && p.Y <= scroller.Offset.Y + scroller.Viewport.Height + 1.0;
+    }
+
+    private static void CheckStuStreamDockedRowSplitter()
+    {
+        using var controller = new WorkbenchController();
+        var studio = new StudioWorkspaceView { Width = 1280, Height = 800 };
+        var window = new Window { Content = studio, Width = 1280, Height = 800 };
+        studio.BindController(controller);
+        window.Show();
+        Settle();
+        try
+        {
+            var splitter = studio.FindControl<GridSplitter>("DockedPromptSplitter")
+                ?? throw new InvalidOperationException("STU-STREAM: DockedPromptSplitter missing.");
+            if (splitter.IsVisible)
+                throw new InvalidOperationException("STU-STREAM: the docked-row splitter is hidden in Inline.");
+            studio.SetPromptLayout(DisplayPreferences.PromptLayoutDocked);
+            studio.UpdateLayout();
+            if (!splitter.IsVisible || splitter.ResizeDirection != GridResizeDirection.Rows || !splitter.Focusable)
+                throw new InvalidOperationException("STU-STREAM: docked shows a focusable row splitter.");
+            if (studio.DockedComposerHeight is not null)
+                throw new InvalidOperationException("STU-STREAM: the docked composer starts at Auto height.");
+            double pane = studio.FindControl<Grid>("PromptPaneGrid")!.Bounds.Height;
+            studio.SetDockedComposerHeight(10_000);
+            studio.UpdateLayout();
+            double tallest = studio.DockedComposerHeight ?? double.NaN;
+            var transcript = studio.StreamScrollViewer;
+            if (!(tallest < pane) || transcript.Bounds.Height < 119.0)
+                throw new InvalidOperationException($"STU-STREAM: a tall composer keeps a readable transcript ({tallest:0} of {pane:0}, transcript {transcript.Bounds.Height:0}).");
+            studio.SetDockedComposerHeight(1);
+            studio.UpdateLayout();
+            if (!(studio.DockedComposerHeight >= 48.0))
+                throw new InvalidOperationException($"STU-STREAM: the composer keeps its minimum ({studio.DockedComposerHeight}).");
+            splitter.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, null!));
+            studio.UpdateLayout();
+            if (studio.DockedComposerHeight is not null || studio.CommandInput.MaxHeight > 0.45 * pane + 1.0)
+                throw new InvalidOperationException("STU-STREAM: a double-click returns the composer to Auto, up to 45% of the pane.");
+            studio.SetPromptLayout(DisplayPreferences.PromptLayoutInline);
+            studio.UpdateLayout();
+            if (splitter.IsVisible)
+                throw new InvalidOperationException("STU-STREAM: Inline hides the docked-row splitter again.");
+
+            // Docked, the / palette floats above the composer in the transcript row; the composer and its input stay whole (Ruling 359 review).
+            var grid = studio.FindControl<Grid>("PromptPaneGrid")!;
+            var host = studio.FindControl<Border>("DockedPromptHost")!;
+            var strip = studio.FindControl<Border>("TerminalStatusStrip")!;
+            var palette = studio.FindControl<Border>("SlashPalettePopup")!;
+            studio.SetPromptLayout(DisplayPreferences.PromptLayoutDocked);
+            studio.UpdateLayout();
+            studio.SetDockedComposerHeight(60);
+            studio.CommandInput.Focus();
+            studio.CommandInput.Text = "/";
+            studio.UpdateLayout();
+            double Top(Visual v) => v.TranslatePoint(new Point(0, 0), grid)!.Value.Y;
+            double Bottom(Visual v) => v.TranslatePoint(new Point(0, v.Bounds.Height), grid)!.Value.Y;
+            if (!studio.IsSlashPaletteOpen || !ReferenceEquals(palette.Parent, grid) || Grid.GetRow(palette) != 0)
+                throw new InvalidOperationException("STU-STREAM: docked, the open palette is an overlay in the transcript row.");
+            if (Bottom(palette) > Top(host) + 1.0)
+                throw new InvalidOperationException($"STU-STREAM: the palette opens above the composer (palette ends {Bottom(palette):0}, composer starts {Top(host):0}).");
+            var box = studio.CommandInput;
+            if (Top(box) < Top(host) - 1.0 || Bottom(box) > Bottom(host) + 1.0 || Bottom(host) > Top(strip) + 1.0)
+                throw new InvalidOperationException($"STU-STREAM: the input stays whole in the composer above the status strip (input {Top(box):0}-{Bottom(box):0}, composer {Top(host):0}-{Bottom(host):0}, strip {Top(strip):0}).");
+            if (studio.DockedComposerHeight != 60 || Math.Abs(grid.RowDefinitions[2].ActualHeight - 60) > 1.0)
+                throw new InvalidOperationException($"STU-STREAM: the composer's height leaves the palette out ({grid.RowDefinitions[2].ActualHeight:0}).");
+            studio.CommandInput.Text = "";
+            studio.SetPromptLayout(DisplayPreferences.PromptLayoutInline);
+            if (!ReferenceEquals(palette.Parent, studio.FindControl<StackPanel>("LiveTailPrompt")))
+                throw new InvalidOperationException("STU-STREAM: Inline returns the palette under the prompt.");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void CheckStuSplitShellHostPersistence()
+    {
+        string root = Directory.CreateTempSubdirectory("studio-layout-").FullName;
+        PreferenceStore Prefs() => new(root, () => StoreSupport.Real());
+
+        using (var first = new WorkbenchController())
+        {
+            var host = new ShellHost(first, Prefs());
+            var window = new Window { Content = host, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                Wait(host.StudioLayoutLoaded);
+                var studio = host.StudioView;
+                studio.SetStudioSplitRatio(0.6);
+                studio.SetPromptLayout(DisplayPreferences.PromptLayoutDocked);
+                Wait(host.StudioLayoutSaved);
+            }
+            finally { window.Close(); }
+        }
+
+        var saved = Wait(Prefs().LoadStudioLayoutAsync(CancellationToken.None));
+        if (saved.SessionOnly || saved.Outcome != "restored" || Math.Abs(saved.SplitRatio - 0.6) > 1e-9 || saved.PromptLayout != DisplayPreferences.PromptLayoutDocked)
+            throw new InvalidOperationException($"STU-SPLIT: ShellHost saves the layout ({saved.Outcome}, session-only {saved.SessionOnly}, {string.Join(",", saved.Codes)}, {saved.SplitRatio}, {saved.PromptLayout}).");
+
+        // A fresh host: StudioView made lazily after the read completes.
+        using (var second = new WorkbenchController())
+        {
+            var host = new ShellHost(second, Prefs());
+            var window = new Window { Content = host, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                Wait(host.StudioLayoutLoaded);
+                var studio = host.StudioView;
+                if (Math.Abs(studio.StudioSplitRatio - 0.6) > 1e-9 || studio.PromptLayout != DisplayPreferences.PromptLayoutDocked)
+                    throw new InvalidOperationException($"STU-SPLIT: a view made after the read applies it ({studio.StudioSplitRatio}, {studio.PromptLayout}).");
+                if (!host.StudioLayoutSaved.IsCompleted || host.StudioLayoutSavedCount != 0)
+                    throw new InvalidOperationException("STU-SPLIT: applying the startup layout never writes back.");
+            }
+            finally { window.Close(); }
+        }
+
+        // A fresh host: StudioView made before the read completes.
+        using (var third = new WorkbenchController())
+        {
+            var host = new ShellHost(third, Prefs());
+            var studio = host.StudioView;
+            var window = new Window { Content = host, Width = 1280, Height = 800 };
+            window.Show();
+            try
+            {
+                Wait(host.StudioLayoutLoaded);
+                if (Math.Abs(studio.StudioSplitRatio - 0.6) > 1e-9 || studio.PromptLayout != DisplayPreferences.PromptLayoutDocked)
+                    throw new InvalidOperationException($"STU-SPLIT: a view made before the read gets it when it completes ({studio.StudioSplitRatio}, {studio.PromptLayout}).");
+                if (host.StudioLayoutSavedCount != 0)
+                    throw new InvalidOperationException("STU-SPLIT: the startup apply never writes back.");
+            }
+            finally { window.Close(); }
+        }
+    }
+
+    // ---------------------------------------------------------------- Ruling 356 STU-EVAL
+
+    private static void CheckStuEvalInlineGate()
+    {
+        var evalCases = AssistantEvalSuite.GetSuiteDefinition()
+            .Where(i => !i.Reserved)
+            .SelectMany(i => i.Cases)
+            .Where(AssistantEvalSuite.SentToModelWhenLive)
+            .ToArray();
+        int evalRequests = 0;
+        using var server = CfdWorkbench.Tests.Shared.LoopbackServer.Start(async ctx =>
+        {
+            string body;
+            using (var reader = new StreamReader(ctx.Request.InputStream, System.Text.Encoding.UTF8))
+                body = await reader.ReadToEndAsync();
+            using var doc = System.Text.Json.JsonDocument.Parse(body);
+            string prompt = doc.RootElement.GetProperty("messages")[0].GetProperty("content").GetString() ?? "";
+            var match = evalCases.FirstOrDefault(c => prompt.Contains(c.Prompt, StringComparison.Ordinal));
+            if (match is null)
+            {
+                await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(ctx.Response, 500, """{"error":"not an eval case"}""");
+                return;
+            }
+            Interlocked.Increment(ref evalRequests);
+            await CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(
+                ctx.Response, 200, CfdWorkbench.Tests.Shared.LoopbackReply.AnthropicText(match.ExpectedRawResponse).Body);
+        });
+
+        using var controller = new WorkbenchController();
+        var studio = new StudioWorkspaceView { Width = 1280, Height = 800 };
+        var window = new Window { Content = studio, Width = 1280, Height = 800 };
+        studio.BindController(controller);
+        window.Show();
+        Settle();
+        try
+        {
+            if (studio.IsEvalRequiredCardVisible)
+                throw new InvalidOperationException("STU-EVAL: no key must not show the eval-required card (the offline banner owns that state).");
+
+            Wait(controller.Assistant.SaveSettingsAsync(AssistantSettings.CreateDefault() with
+            {
+                ProviderKind = AssistantProviderKind.Anthropic,
+                EndpointUrl = server.BaseUrl,
+                ModelId = "claude-fable-5-2",
+                TimeoutSeconds = AssistantSettings.MinTimeoutSeconds
+            }));
+            if (!controller.Assistant.SaveKey(AssistantProviderKind.Anthropic, "sk-ant-studio-stu-eval-key").Succeeded)
+                throw new InvalidOperationException("Failed to save STU-EVAL loopback key.");
+            WaitForCondition(() => studio.IsEvalRequiredCardVisible, "the eval-required card after Hub.StateChanged");
+
+            if (studio.ActiveStatusIndicator != StudioCopy.EvalRequiredStatus)
+                throw new InvalidOperationException($"STU-EVAL: status must read '{StudioCopy.EvalRequiredStatus}', got '{studio.ActiveStatusIndicator}'.");
+            if (!studio.EvalRequiredDetail.Contains("claude-fable-5-2", StringComparison.Ordinal))
+                throw new InvalidOperationException($"STU-EVAL: the card must name the active model: '{studio.EvalRequiredDetail}'.");
+            AssertStudioCopyClean(studio.EvalRequiredDetail);
+            var runNow = studio.FindControl<Button>("EvalRunNowButton")!;
+            if (!Equals(runNow.Content, StudioCopy.EvalRunNow) || !runNow.Classes.Contains("primary"))
+                throw new InvalidOperationException("STU-EVAL: the primary action must be 'Run evals now'.");
+            if (studio.FindControl<Button>("EvalOpenSettingsButton") is null || studio.FindControl<Button>("EvalContinueOfflineButton") is null)
+                throw new InvalidOperationException("STU-EVAL: Open settings and Continue offline actions are required.");
+            WaitForCondition(() => runNow.IsFocused, "focus on Run evals now");
+            if (!studio.IsSlashCommandListed("/eval"))
+                throw new InvalidOperationException("STU-EVAL: /eval must be in the slash palette.");
+
+            // Deterministic slash commands stay unblocked while the guided prompt is gated.
+            var seed = Wait(studio.ExecuteCommandAsync("/seed wingfoil-freeride --max-span 950mm --area 800cm2 --rider-kg 90 --acknowledge-flagged"));
+            WaitIdle(controller, studio);
+            if (!seed.Succeeded || controller.CurrentRevisionOrdinal != 1)
+                throw new InvalidOperationException($"STU-EVAL: /seed must run while evals are required ({seed.ReceiptLine}).");
+            if (!studio.IsEvalRequiredCardVisible)
+                throw new InvalidOperationException("STU-EVAL: the card stays while the model is unevaluated.");
+
+            // /eval runs the live evaluation inline and unlocks the guided prompt in place.
+            var evalOutcome = Wait(studio.ExecuteCommandAsync("/eval"));
+            WaitForCondition(() => controller.Assistant.IsReadyForGuided && !studio.IsEvalRequiredCardVisible, "guided unlock after inline /eval");
+            if (!evalOutcome.Succeeded || evalRequests == 0)
+                throw new InvalidOperationException($"STU-EVAL: /eval must run the live suite inline ({evalOutcome.ReceiptLine}, {evalRequests} requests).");
+            if (studio.ActiveStatusIndicator == StudioCopy.EvalRequiredStatus)
+                throw new InvalidOperationException("STU-EVAL: the status must leave 'Eval required' after a pass.");
+            WaitForCondition(() => studio.CommandInput.IsFocused, "focus back on the guided prompt");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    // ---------------------------------------------------------------- Ruling 356 STU-SPLIT
+
+    private static void CheckStuSplitResizablePanes()
+    {
+        using var controller = new WorkbenchController();
+        var studio = new StudioWorkspaceView { Width = 1280, Height = 800 };
+        var window = new Window { Content = studio, Width = 1280, Height = 800 };
+        studio.BindController(controller);
+        window.Show();
+        Settle();
+        try
+        {
+            var splitter = studio.FindControl<GridSplitter>("PromptPaneSplitter")
+                ?? throw new InvalidOperationException("STU-SPLIT: PromptPaneSplitter missing.");
+            if (splitter.ResizeDirection != GridResizeDirection.Columns || splitter.ResizeBehavior != GridResizeBehavior.PreviousAndNext || !splitter.Focusable)
+                throw new InvalidOperationException("STU-SPLIT: the splitter must resize columns, previous-and-next, and take keyboard focus.");
+            var grid = (Grid)splitter.Parent!;
+            if (grid.ColumnDefinitions.Count != 3 || grid.ColumnDefinitions[0].MinWidth != 300 || grid.ColumnDefinitions[2].MinWidth != 380)
+                throw new InvalidOperationException("STU-SPLIT: three columns with 300/380 minimum widths required.");
+            if (Math.Abs(studio.StudioSplitRatio - DisplayPreferences.DefaultStudioSplitRatio) > 1e-9)
+                throw new InvalidOperationException($"STU-SPLIT: default ratio 0.38, got {studio.StudioSplitRatio}.");
+            studio.UpdateLayout();
+            if (studio.IsSidePaneCollapsed)
+                throw new InvalidOperationException("STU-SPLIT: at 38% of 1280 px the viewer is wide enough for the side pane.");
+
+            var saved = new List<(double Ratio, string Layout)>();
+            studio.OnStudioLayoutChanged = (r, l) => saved.Add((r, l));
+            studio.ToggleWidePrompt();
+            studio.UpdateLayout();
+            if (Math.Abs(studio.StudioSplitRatio - 0.60) > 1e-9)
+                throw new InvalidOperationException($"STU-SPLIT: the wide toggle sets 60%, got {studio.StudioSplitRatio}.");
+            if (!studio.IsSidePaneCollapsed)
+                throw new InvalidOperationException("STU-SPLIT: a viewer under 640 px must auto-collapse the side pane.");
+            if (studio.Viewport.Bounds.Width < 300)
+                throw new InvalidOperationException($"STU-SPLIT: the viewport is crushed ({studio.Viewport.Bounds.Width:0} px).");
+            studio.ToggleWidePrompt();
+            if (Math.Abs(studio.StudioSplitRatio - 0.38) > 1e-9)
+                throw new InvalidOperationException("STU-SPLIT: the wide toggle returns to 38%.");
+            studio.SetStudioSplitRatio(0.9);
+            if (Math.Abs(studio.StudioSplitRatio - 0.75) > 1e-9)
+                throw new InvalidOperationException($"STU-SPLIT: the ratio clamps to 0.75, got {studio.StudioSplitRatio}.");
+            splitter.RaiseEvent(new TappedEventArgs(InputElement.DoubleTappedEvent, null!));
+            if (Math.Abs(studio.StudioSplitRatio - 0.38) > 1e-9)
+                throw new InvalidOperationException("STU-SPLIT: a double-click on the splitter resets to 38%.");
+            if (saved.Count < 3 || Math.Abs(saved[^1].Ratio - 0.38) > 1e-9 || saved[^1].Layout != DisplayPreferences.PromptLayoutInline)
+                throw new InvalidOperationException($"STU-SPLIT: every ratio change reports the layout to persist ({saved.Count}).");
+
+            studio.UpdateLayout();
+            var chip = studio.FindControl<ToggleButton>("SidePaneToggleChip")!;
+            chip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            WaitIdle(controller, studio);
+            if (!studio.IsSidePaneCollapsed)
+                throw new InvalidOperationException("STU-SPLIT: the chip collapses the side pane.");
+            chip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            WaitIdle(controller, studio);
+            if (studio.IsSidePaneCollapsed)
+                throw new InvalidOperationException("STU-SPLIT: the chip opens the side pane again.");
+
+            studio.ApplyStudioLayout(0.5, DisplayPreferences.PromptLayoutInline);
+            if (Math.Abs(studio.StudioSplitRatio - 0.5) > 1e-9)
+                throw new InvalidOperationException("STU-SPLIT: a restored ratio applies.");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    // ---------------------------------------------------------------- Ruling 356 STU-STREAM
+
+    private static void CheckStuStreamPromptLayouts()
+    {
+        using var controller = new WorkbenchController();
+        var studio = new StudioWorkspaceView { Width = 1280, Height = 800 };
+        var window = new Window { Content = studio, Width = 1280, Height = 800 };
+        studio.BindController(controller);
+        window.Show();
+        Settle();
+        try
+        {
+            var prompt = studio.FindControl<StackPanel>("LiveTailPrompt")!;
+            var inlineHost = studio.FindControl<StackPanel>("CliBufferStack")!;
+            var dockedHost = studio.FindControl<Border>("DockedPromptHost")!;
+            if (studio.PromptLayout != DisplayPreferences.PromptLayoutInline || !ReferenceEquals(prompt.Parent, inlineHost))
+                throw new InvalidOperationException("STU-STREAM: inline is the default and the prompt is the stream's tail.");
+            if (!double.IsPositiveInfinity(studio.CommandInput.MaxHeight))
+                throw new InvalidOperationException($"STU-STREAM: inline input is uncapped, got MaxHeight {studio.CommandInput.MaxHeight}.");
+
+            string draft = string.Join("\n", Enumerable.Range(1, 42).Select(i => $"line {i} of a long brief"));
+            studio.CommandInput.Text = draft;
+            studio.CommandInput.Focus();
+            Settle();
+            studio.CommandInput.SelectionStart = 10;
+            studio.CommandInput.SelectionEnd = 25;
+            var input = studio.CommandInput;
+            var toggle = studio.FindControl<Button>("PromptLayoutToggleButton")!;
+            toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            WaitIdle(controller, studio);
+            if (studio.PromptLayout != DisplayPreferences.PromptLayoutDocked || !ReferenceEquals(prompt.Parent, dockedHost))
+                throw new InvalidOperationException("STU-STREAM: docked moves the one prompt into the docked host.");
+            if (!ReferenceEquals(input, studio.CommandInput) || input.Text != draft || input.SelectionStart != 10 || input.SelectionEnd != 25)
+                throw new InvalidOperationException($"STU-STREAM: the toggle is lossless (sel {input.SelectionStart}-{input.SelectionEnd}).");
+            if (studio.GetLogicalDescendants().OfType<TextBox>().Count(t => t.Name == "CommandInputBox") != 1)
+                throw new InvalidOperationException("STU-STREAM: exactly one command input exists (DM7).");
+            WaitForCondition(() => input.IsFocused, "focus kept across the toggle");
+            if (double.IsPositiveInfinity(input.MaxHeight) || input.MaxHeight > 0.45 * 800 + 1)
+                throw new InvalidOperationException($"STU-STREAM: docked input grows to 45% of the pane at most, got {input.MaxHeight}.");
+
+            var layout = Wait(studio.ExecuteCommandAsync("/layout inline"));
+            Settle();
+            if (!layout.Succeeded || studio.PromptLayout != DisplayPreferences.PromptLayoutInline || !ReferenceEquals(prompt.Parent, inlineHost) || input.Text != draft)
+                throw new InvalidOperationException($"STU-STREAM: /layout inline returns the prompt losslessly ({layout.ReceiptLine}).");
+            if (!studio.IsSlashCommandListed("/layout"))
+                throw new InvalidOperationException("STU-STREAM: /layout must be in the slash palette.");
+
+            // Append-only stream: a new entry keeps every rendered block and adds one.
+            input.Text = "";
+            Wait(studio.ExecuteCommandAsync("/slice 0.38"));
+            var stream = studio.FindControl<StackPanel>("StreamItemsPanel")!;
+            var firstBlock = stream.Children[0];
+            int before = stream.Children.Count;
+            Wait(studio.ExecuteCommandAsync("/slice 0.5"));
+            if (!ReferenceEquals(stream.Children[0], firstBlock) || stream.Children.Count != before + 1)
+                throw new InvalidOperationException($"STU-STREAM: the stream must append, not rebuild ({before} -> {stream.Children.Count}).");
+            if (!stream.GetLogicalDescendants().OfType<SelectableTextBlock>().Any())
+                throw new InvalidOperationException("STU-STREAM: transcript text must be selectable.");
+
+            // Tail lock (Ruling 359): a stream read at its tail follows new entries; scrolled up, it keeps the reader's place.
+            var scroller = studio.StreamScrollViewer;
+            for (int i = 0; i < 40 && scroller.Extent.Height <= scroller.Viewport.Height + 200; i++)
+            {
+                Wait(studio.ExecuteCommandAsync(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"/slice 0.{10 + i % 80:00}")));
+                studio.UpdateLayout();
+            }
+            if (scroller.Extent.Height <= scroller.Viewport.Height + 200)
+                throw new InvalidOperationException("STU-STREAM: the stream must overflow its viewport for the tail-lock check.");
+            // A finite offset at the tail (ScrollToEnd stores an unbounded offset that follows the extent by itself).
+            scroller.Offset = new Vector(0, scroller.Extent.Height - scroller.Viewport.Height);
+            WaitForCondition(() => TailGap(scroller) <= 2.0, "the reader at the tail");
+            Wait(studio.ExecuteCommandAsync("/slice 0.41"));
+            WaitForCondition(() => { studio.UpdateLayout(); return TailGap(scroller) <= 2.0; }, "the tail lock following a new entry (laid out)");
+            scroller.Offset = new Vector(0, 0);
+            Settle();
+            Wait(studio.ExecuteCommandAsync("/slice 0.42"));
+            studio.UpdateLayout();
+            Settle();
+            if (scroller.Offset.Y > 1.0 || !studio.IsJumpTailVisible)
+                throw new InvalidOperationException($"STU-STREAM: scrolled up, the stream keeps its place (offset {scroller.Offset.Y:0.0}, jump {studio.IsJumpTailVisible}).");
+
+            // Inline caret tracking (Ruling 359): a 60-line draft grows the one input with no nested scrollbar, and the outer buffer
+            // follows the caret to the end and back to the start.
+            scroller.Offset = new Vector(0, 0);
+            Settle();
+            input.Focus();
+            string tall = string.Join("\n", Enumerable.Range(1, 60).Select(i => $"caret line {i}"));
+            input.Text = tall;
+            input.CaretIndex = tall.Length;
+            try { WaitForCondition(() => CaretRowVisible(input, scroller, atEnd: true), "the caret's last line in view"); }
+            catch (TimeoutException)
+            {
+                var at = input.TranslatePoint(new Point(0, input.Bounds.Height - 4), (Visual)scroller.Content!);
+                throw new InvalidOperationException($"STU-STREAM: the caret's last line is out of view (focused {input.IsFocused}, caret {input.CaretIndex}, " +
+                    $"input {input.Bounds.Height:0} px, row at {at?.Y:0}, offset {scroller.Offset.Y:0}, extent {scroller.Extent.Height:0}, viewport {scroller.Viewport.Height:0}, " +
+                    $"stack {inlineHost.Bounds.Height:0}/{inlineHost.DesiredSize.Height:0}, prompt {prompt.Bounds.Y:0}+{prompt.Bounds.Height:0}, input desired {input.DesiredSize.Height:0}).");
+            }
+            var inner = input.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+            if (inner is not null && inner.Extent.Height > inner.Viewport.Height + 1.0)
+                throw new InvalidOperationException($"STU-STREAM: inline input shows a nested scroll ({inner.Extent.Height:0} > {inner.Viewport.Height:0}).");
+            input.CaretIndex = 0;
+            WaitForCondition(() => CaretRowVisible(input, scroller, atEnd: false), "the caret's first line in view");
+            input.Text = "";
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     private static void CheckCommandTableAndReflection()

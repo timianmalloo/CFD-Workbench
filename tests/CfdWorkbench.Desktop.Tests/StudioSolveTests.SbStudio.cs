@@ -124,17 +124,17 @@ internal static partial class StudioSolveTests
             "the lineage is in the indicator's tooltip: " + tip);
         Require(AutomationProperties.GetHelpText(proof) == tip, "and read by assistive technology");
 
-        // UX-STU-1: every receipt is one line, at most 36 px, until opened.
+        // Ruling 359 (supersedes UX-STU-1's one-line collapse): every receipt shows its whole summary, wrapped and selectable, with no
+        // hand-cursor toggle over it.
         var stream = studio.FindControl<StackPanel>("StreamItemsPanel")!;
         studio.UpdateLayout();
-        var receiptRows = stream.GetLogicalDescendants().OfType<Grid>().Where(g => g.Classes.Contains("studio-receipt-row")).ToArray();
-        Require(receiptRows.Length > 0 && receiptRows.All(g => g.Bounds.Height is > 0 and <= 36),
-            "receipts are one line: " + string.Join(", ", receiptRows.Select(g => g.Bounds.Height.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))));
-        var first = stream.GetLogicalDescendants().OfType<Border>().First(b => b.Classes.Contains("studio-receipt"));
-        string entryId = (string)first.Tag!;
-        first.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });   // settle-only: Enter toggles the receipt open in the handler, no commit
-        var opened = stream.GetLogicalDescendants().OfType<Border>().First(b => (string?)b.Tag == entryId);
-        Require(opened.GetLogicalDescendants().OfType<TextBlock>().First().TextWrapping == TextWrapping.Wrap, "Enter shows the receipt whole");
+        var summaries = stream.GetLogicalDescendants().OfType<SelectableTextBlock>().Where(t => t.Classes.Contains("studio-receipt-summary")).ToArray();
+        Require(summaries.Length == studio.StreamEntries.Count && summaries.Length > 0, $"one selectable summary per receipt ({summaries.Length} of {studio.StreamEntries.Count})");
+        Require(summaries.All(t => t.TextWrapping == TextWrapping.Wrap && t.TextTrimming == TextTrimming.None && t.Bounds.Height > 0),
+            "every receipt is wrapped whole, never trimmed");
+        Require(summaries.Select(t => t.Text).SequenceEqual(studio.StreamEntries.Select(e => "\u25B8 " + e.Summary)), "each summary is the receipt's full text");
+        var rowsWithToggle = stream.GetLogicalDescendants().OfType<Border>().Where(b => b.Classes.Contains("studio-receipt") && b.Cursor is not null).ToArray();
+        Require(rowsWithToggle.Length == 0, "no receipt row takes the pointer from text selection");
 
         // UX-STU-3: an answered question's row can be revised; the results before the revision read out of date.
         Require(Wait(studio.ExecuteCommandAsync("/grill")).Succeeded && studio.UxState == StudioUxState.Grilling && studio.Stage1OptionCount > 0,

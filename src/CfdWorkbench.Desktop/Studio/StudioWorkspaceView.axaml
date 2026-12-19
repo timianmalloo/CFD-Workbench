@@ -198,20 +198,34 @@
       </Border>
     </StackPanel>
 
-    <!-- Row 2: Main Split Plane (38% CLI Stream | 62% Visual Canvas) -->
-    <Grid Grid.Row="2" ColumnDefinitions="38*,62*">
+    <!-- Row 2: Main Split Plane (38% CLI Stream | splitter | 62% Visual Canvas; Ruling 356 STU-SPLIT) -->
+    <Grid x:Name="StudioSplitGrid" Grid.Row="2">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="38*" MinWidth="{StaticResource StudioPromptPaneMinWidth}" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="62*" MinWidth="{StaticResource StudioViewerPaneMinWidth}" />
+      </Grid.ColumnDefinitions>
       <!-- Left Plane: Continuous Multi-Line Terminal Session -->
-      <Border Grid.Column="0"
+      <Border x:Name="PromptPane"
+              Grid.Column="0"
               Background="{DynamicResource CanvasBrush}"
               BorderBrush="{DynamicResource LineBrush}"
               BorderThickness="{StaticResource SolverSectionRuleRight}">
-        <Grid RowDefinitions="*,Auto">
+        <Grid x:Name="PromptPaneGrid">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="*" MinHeight="{StaticResource StudioTranscriptMinHeight}" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <!-- The inset is the stack's margin, not the viewer's padding: a padded ScrollViewer arranged its content 2 x 16 px short, so
+               the end of a tall inline prompt could not be scrolled into view (Ruling 359 caret tracking). -->
           <ScrollViewer x:Name="CliScrollViewer"
                         Grid.Row="0"
-                        Padding="{StaticResource Space4}"
                         VerticalScrollBarVisibility="Auto"
                         HorizontalScrollBarVisibility="Disabled">
             <StackPanel x:Name="CliBufferStack"
+                        Margin="{StaticResource Space4}"
                         Spacing="{StaticResource StackGap3}">
               <!-- De-boxed Borderless Monospace Session Header -->
               <Border x:Name="EmptyWelcomeCard"
@@ -421,6 +435,43 @@
                 </StackPanel>
               </Border>
 
+              <!-- Ruling 356 STU-EVAL: the first-thing inline eval gate (a key is set, the model has not passed the guided evaluation) -->
+              <Border x:Name="EvalRequiredCard"
+                      IsVisible="False"
+                      Classes="cli-inline-gate">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock x:Name="EvalRequiredHeaderText"
+                             Classes="caption"
+                             FontFamily="{StaticResource MonoFontFamily}"
+                             Text="{x:Static studio:StudioCopy.EvalRequiredHeader}" />
+                  <SelectableTextBlock x:Name="EvalRequiredDetailText"
+                                       Classes="prop-title studio-transcript" />
+                  <ProgressBar x:Name="EvalProgressBar"
+                               IsVisible="False"
+                               Minimum="0"
+                               Maximum="1"
+                               BorderThickness="{StaticResource NoInset}"
+                               AutomationProperties.Name="{x:Static studio:StudioCopy.EvalRunningHeader}" />
+                  <WrapPanel Classes="toolbar-wrap">
+                    <Button x:Name="EvalRunNowButton"
+                            Classes="primary"
+                            Padding="{StaticResource ModeBarButtonPadding}"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            Content="{x:Static studio:StudioCopy.EvalRunNow}" />
+                    <Button x:Name="EvalCancelButton"
+                            IsVisible="False"
+                            Classes="cli-term-action"
+                            Content="{x:Static studio:StudioCopy.EvalCancel}" />
+                    <Button x:Name="EvalOpenSettingsButton"
+                            Classes="cli-term-action"
+                            Content="{x:Static studio:StudioCopy.EvalOpenSettings}" />
+                    <Button x:Name="EvalContinueOfflineButton"
+                            Classes="cli-term-action"
+                            Content="{x:Static studio:StudioCopy.EvalContinueOffline}" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+
               <!-- Live Inline Tail Prompt + Inline De-Boxed Slash Completion Menu -->
               <StackPanel x:Name="LiveTailPrompt"
                           Spacing="{StaticResource StackGap1}">
@@ -438,7 +489,6 @@
                              AcceptsReturn="True"
                              TextWrapping="Wrap"
                              MinHeight="{StaticResource CompactTargetSize}"
-                             MaxHeight="{StaticResource GuidedPayloadMaxHeight}"
                              Watermark="Write a multi-line brief or /command (Shift+Enter newline, Enter run)…"
                              AutomationProperties.Name="Studio command input" />
                   </Grid>
@@ -458,9 +508,27 @@
             </StackPanel>
           </ScrollViewer>
 
+          <!-- Ruling 359: the docked composer's row splitter (Docked only); double-click returns the composer to Auto height -->
+          <GridSplitter x:Name="DockedPromptSplitter"
+                        Grid.Row="1"
+                        IsVisible="False"
+                        Classes="studio-split-row"
+                        ResizeDirection="Rows"
+                        ResizeBehavior="PreviousAndNext"
+                        ToolTip.Tip="{x:Static studio:StudioCopy.DockedSplitterName}"
+                        AutomationProperties.Name="{x:Static studio:StudioCopy.DockedSplitterName}" />
+
+          <!-- Ruling 356 STU-STREAM: the docked composer's host; the one LiveTailPrompt moves here in Docked layout -->
+          <Border x:Name="DockedPromptHost"
+                  Grid.Row="2"
+                  IsVisible="False"
+                  Padding="{StaticResource Space2}"
+                  BorderBrush="{DynamicResource LineBrush}"
+                  BorderThickness="{StaticResource StudioDockedPromptRule}" />
+
           <!-- Slim Hairline Terminal Status Strip -->
           <Border x:Name="TerminalStatusStrip"
-                  Grid.Row="1"
+                  Grid.Row="3"
                   Classes="cli-status-strip">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock x:Name="TerminalStatusText"
@@ -480,6 +548,15 @@
                         Classes="cli-term-action"
                         Content="↓ Active prompt"
                         AutomationProperties.Name="Jump to active prompt" />
+                <ToggleButton x:Name="WidePromptButton"
+                              Classes="viewport-chip"
+                              Content="{x:Static studio:StudioCopy.WidePrompt}"
+                              AutomationProperties.Name="{x:Static studio:StudioCopy.WidePrompt}" />
+                <Button x:Name="PromptLayoutToggleButton"
+                        Classes="cli-term-action"
+                        Content="{x:Static studio:StudioCopy.PromptLayoutInlineLabel}"
+                        ToolTip.Tip="{x:Static studio:StudioCopy.PromptLayoutToggleName}"
+                        AutomationProperties.Name="{x:Static studio:StudioCopy.PromptLayoutToggleName}" />
                 <Button x:Name="RunCommandButton"
                         Classes="cli-term-action"
                         Content="↵ Run"
@@ -490,8 +567,16 @@
         </Grid>
       </Border>
 
+      <GridSplitter x:Name="PromptPaneSplitter"
+                    Grid.Column="1"
+                    Classes="studio-split"
+                    ResizeDirection="Columns"
+                    ResizeBehavior="PreviousAndNext"
+                    ToolTip.Tip="{x:Static studio:StudioCopy.SplitterName}"
+                    AutomationProperties.Name="{x:Static studio:StudioCopy.SplitterName}" />
+
       <!-- Right Plane: Single-Focus Visual Canvas (Flow 3D / Table / Verdict) -->
-      <Border Grid.Column="1" Background="{DynamicResource ViewportBrush}">
+      <Border x:Name="ViewerPane" Grid.Column="2" Background="{DynamicResource ViewportBrush}">
         <Grid>
           <!-- Surface 1: Flow 3D -->
           <Grid x:Name="Flow3DSurface" RowDefinitions="Auto,*,Auto">
@@ -565,6 +650,12 @@
                             Orientation="Horizontal"
                             Spacing="{StaticResource StackGap1}"
                             IsVisible="False" />
+                <!-- Ruling 356 STU-SPLIT: the side pane's compact toggle; it also collapses by itself when the viewer is narrow -->
+                <ToggleButton x:Name="SidePaneToggleChip"
+                              Classes="viewport-chip"
+                              IsChecked="True"
+                              Content="{x:Static studio:StudioCopy.SidePaneHide}"
+                              AutomationProperties.Name="{x:Static studio:StudioCopy.SidePaneHide}" />
               </WrapPanel>
             </Border>
 
