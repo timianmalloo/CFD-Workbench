@@ -4305,5 +4305,19 @@ checks every retained size against its log and matches each trace mesh to its wa
   `xmsg check` (it fired); to add, a pre-push run of `xmsg check` on x64 (asked by xmsg on 2026-12-17).
 - **UNION-DRIVER-TEMPNAME - the register's union merge driver crashed on git's temp file name.** At the W2-M1 join, the audit-log
   driver raised `OSError: [Errno 22] Invalid argument: '.merge_file_OHNMPC'` under Python 3.14, and the merge stopped with the file
-  unmerged. It was resolved by `git merge-file --union` from stages 1, 2 and 3 (no duplicates, every line JSON). Control (to build): a
-  conductor-join self-test that runs the registered driver on a planted two-sided append under the interpreter `.git/config` names.
+  unmerged. It was resolved by `git merge-file --union` from stages 1, 2 and 3 (no duplicates, every line JSON). Controlled (`6adaf5a8`,
+  `tests/test_xmsg_merge.py` runs the registered driver on planted two-sided appends under the pinned Python 3.15.3 interpreter; `BUILD-ON-PROPOSED`
+  controlled by `tools/verify-no-proposed-adr-impl.py` and `REGISTER-SHAPE-AT-PUSH` controlled by `coord-core.py` `merge_register` `if eid:` fix
+  in the same join).
+
+## 2026-12-19 round - Studio v2.2, ADR-0018 admission and P0 FR-160 (Rulings 356-361)
+
+- **SHARED-LOADER-FIELD - an async loader communicates parsed state via a shared mutable instance field reset outside its gate.**
+  At the `t1-studio-ui` join (`Comb_Settings_SaveKeepsTextSizeAndUnits`, `PlanCombViewPrefsTests.cs:193`), adding a 4th concurrent
+  startup loader (`LoadStudioLayoutAsync`) exposed that `PreferenceStore.LoadDisplayAsync` reset a shared instance field `loaded` to
+  defaults outside `gate`, awaited `LoadTextSizeAsync`, and read `loaded` back outside `gate` — letting one concurrent loader wipe
+  another's parsed `Units = Imperial` back to `Metric`. Sweep: all `PreferenceStore` display loaders (`LoadTextSizeAsync`,
+  `LoadUnitsAsync`, `LoadCombViewAsync`, `LoadStudioLayoutAsync`) now route through `LoadDisplayAsync -> LoadDisplayCore` returning a
+  local `(TextSizeLoad, DisplayPreferences.DisplayParse)` tuple inside `gate` with the shared `loaded` field deleted (`c25ea6f7`,
+  join `8b0f37f9`). Control: `PrefStore_Display_ConcurrentLoaders_EachReadsThePersistedValues` in `PreferenceStoreTests.cs` (red `108`
+  failures -> green `0` under 4-loader concurrent burst + pre-cancelled entry churn). Controlled.
