@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Decision Coord Register Idless Rows</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from decision-coord-register-idless-rows.md</div><h1>Decision note: guard <code>merge_register</code> id-collision tracking on non-empty <code>id</code></h1>
+<ul><li><strong>Status:</strong> Accepted repo-local deviation under <strong>Ruling 356 §3</strong> (<code>FR-139</code>, <code>docs/notes/rulings.md</code>)</li><li><strong>Date:</strong> 2026-12-19</li><li><strong>Modified pack file:</strong> <a href="../ai-forward-pack/scripts/coord-core.py">`docs/ai-forward-pack/scripts/coord-core.py`</a> (<code>merge_register</code>)</li></ul>
+<h2>Context</h2>
+<p>At join <code>a4572710</code> (<code>FR-139</code>), two <code>xmsg.jsonl</code> read-mark lines (<code>{&quot;read&quot;, &quot;by&quot;, &quot;at&quot;}</code>) returned with synthetic <code>id</code> and <code>renumbered_from: &quot;&quot;</code> fields, causing <code>tools/xmsg.py check</code> to fail because <code>xmsg.py</code> classifies any line carrying <code>&quot;id&quot;</code> as a message.</p>
+<p>In <code>coord-core.py</code> (<code>merge_register</code>), <code>eid = str(row.get(&quot;id&quot;, &quot;&quot;))</code> mapped every id-less row to <code>&quot;&quot;</code>, while <code>published = {str(r.get(&quot;id&quot;)) for r in (base or [])}</code> turned any base id-less row into <code>&quot;None&quot;</code>. As a result, the second distinct id-less row hit <code>eid in taken and eid not in published</code> and received a synthetic <code>id-*</code> and <code>renumbered_from: &quot;&quot;</code>.</p>
+<h2>Decision</h2>
+<p>Guard id-collision and renumber tracking in <code>merge_register</code> behind <code>if eid:</code> (and exclude empty/null ids from <code>published</code>), annotated inline with <code># repo-local deviation</code> so future <code>/updatepack</code> three-way merges preserve the fix. Id-less JSONL rows are deduplicated solely by <code>entry_fingerprint(row)</code> and never receive invented <code>id</code> or <code>renumbered_from</code> fields.</p>
+<h2>Verification &amp; Follow-ups</h2>
+<ol><li><code>tests/test_xmsg_merge.py</code> pins both the two-sided read-mark union merge (<code>xmsg check</code> exit <code>0</code>) and <code>UNION-DRIVER-TEMPNAME</code> (real <code>git merge</code> invoking the <code>.git/config</code> <code>merge.coord-register.driver</code> on <code>.merge_file_*</code> temp names under the configured interpreter).</li><li>Report this <code>merge_register</code> empty-id collision fix upstream to the AI-Forward Pack.</li></ol></main></body></html>
