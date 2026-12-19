@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-19T15:34:06Z",
+  "generated": "2026-12-19T16:18:58Z",
   "audit": [
     {
       "actor": null,
@@ -55041,6 +55041,38 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-19T15:17:56Z",
       "duration_seconds": 970.0
+    },
+    {
+      "id": "al-01MA7HJVMJ4DW8CTE6ZVC258MH",
+      "shortname": "join-t1-studio-ui",
+      "datetime": "2026-12-19T16:18:58Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of swarm-t1-studio-ui-45ba44be into main",
+      "summary": "Joined t1-studio-ui (c25ea6f7) after Adversary PASS #32 and #49: inline EvalRequiredCard + /eval, 38*/Auto/62* GridSplitter persisted in DisplayPreferences, lossless Inline/Docked stream toggle with wrapped SelectableTextBlock receipts, and elimination of PreferenceStore shared mutable loaded field race (Rulings 356, 359). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml",
+        "src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml.cs",
+        "src/CfdWorkbench.Persistence/PreferenceStore.cs",
+        "tests/CfdWorkbench.Desktop.Tests/StudioDesktopTests.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Land CFD Studio v2.2 UI/flow improvements (STU-EVAL, STU-SPLIT, STU-STREAM) and PreferenceStore concurrent-loader fix cleanly on main with full Release + readiness ring proof.",
+      "done_when": "conductor-join.py passes full Release test + readiness + verify-gates ring and pushes green origin/main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-19T16:03:00Z",
+      "duration_seconds": 958.0
     }
   ],
   "changes": [
