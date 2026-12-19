@@ -220,8 +220,19 @@ internal static class StructuredWingMeshTests
         Equal(1.25e-6, StructuredWingMesh.FirstLayerHeightFor(thinMax, 1.0), "at the thin cell's checked point");
         Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, StructuredWingMesh.FirstLayerHeightFor(thinMax * (1 + 1e-9), 1.0), "just above it");
         True(StructuredWingMesh.ThinnerFirstLayerHeightMeters < 1.25e-6, $"the thinner cell {StructuredWingMesh.ThinnerFirstLayerHeightMeters:R} is under the thin one");
-        foreach (var (knots, nu, water) in new[] { (25.0, SaltNu25, "25 C salt"), (25.0, FreshNu25, "25 C fresh"), (30.0, SaltNu20, "20 C salt") })
-            Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, At(knots, nu), $"{knots} knots in {water}");
+        Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, At(25, SaltNu25), "25 knots in 25 C salt");
+        // FR-160: above R1's point (25 knots, 25 C salt, x 1.001) the model sizes the cell; 25 knots in 25 C fresh water models p95 0.97 on
+        // 1.15 um and 30 knots in 20 C salt 0.99, so both take 1.00 um. At 3 degrees the two-argument rule is the three-argument one.
+        Equal(StructuredWingMesh.FinestFirstLayerHeightMeters, At(30, SaltNu20), "30 knots in 20 C salt");
+        Equal(StructuredWingMesh.FinestFirstLayerHeightMeters, At(25, FreshNu25), "25 knots in 25 C fresh");
+        foreach (double alpha in new[] { -6.0, 0, 3, 6 })
+            Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, StructuredWingMesh.FirstLayerHeightFor(25 * DisciplinePresets.KnotsToMps, SaltNu25, alpha), $"R1-R4's point at {alpha} degrees");
+        Equal(1.4e-6, StructuredWingMesh.FirstLayerHeightFor(25 * DisciplinePresets.KnotsToMps, SaltNu15, 6), "run e272b6f4's point (25 knots, 15 C, 6 degrees)");
+        Equal(1.25e-6, StructuredWingMesh.FirstLayerHeightFor(30 * DisciplinePresets.KnotsToMps, SaltNu15, 6), "the Ruling 343 point (30 knots, 15 C, 6 degrees)");
+        Equal(StructuredWingMesh.FinestFirstLayerHeightMeters, StructuredWingMesh.FirstLayerHeightFor(25 * DisciplinePresets.KnotsToMps, SaltNu25, 10), "R1's point at 10 degrees");
+        Equal(StructuredWingMesh.FirstLayerHeightFor(25 * DisciplinePresets.KnotsToMps, SaltNu25, -10), StructuredWingMesh.FirstLayerHeightFor(25 * DisciplinePresets.KnotsToMps, SaltNu25, 10), "-10 thins as +10");
+        // The anchor: R1's p95 on 1.15 um at its own point.
+        True(Math.Abs(StructuredWingMesh.ModelledP95(1.15e-6, 1.37239e7, 3) - 0.929) < 1e-12, "the model reads R1's 0.929 at R1");
     }
 
     /// <summary>
@@ -320,22 +331,27 @@ internal static class StructuredWingMeshTests
     // FR-082 option B, the lens's condition 4: (first cell, R, h1, beyond-tip quantum, cap corner fraction, far-step factor), from IEEE
     // doubles in the same operation order (.tmp-cfd/b-pins.py at the time), compared exactly; and j1 before its ceiling at R = 1, from
     // logarithms, within 1e-12 relative (x64 and ARM64 may differ in the last bits of a logarithm).
-    private static readonly (double Cell, double R, double H1, double Quantum, double Cap, double Far)[] DerivedPins =
+    // FR-160 adds the held h1 (the thinner cell's below 1.15 um, h1 itself at 1.15 um and above) and moves the 1.10 um cap corner fraction
+    // to the held h1's: docs/proof/fr160-envelope/derived-pins.py gives the rows at 1.15, 1.10 and 1.00 um.
+    private static readonly (double Cell, double R, double H1, double Quantum, double Cap, double Far, double Held)[] DerivedPins =
     [
-        (1.4e-06, 1.0, 2.8e-06, 2.8e-06, 0.6, 1.0),
-        (1.4e-06, 1.15, 2.434782608695652e-06, 2.434782608695652e-06, 0.6, 1.0),
-        (1.25e-06, 1.0, 2.5e-06, 2.5e-06, 0.6, 1.0),
-        (1.25e-06, 1.15, 2.173913043478261e-06, 2.173913043478261e-06, 0.6, 1.0),
-        (1.24e-06, 1.0, 2.48e-06, 2.5e-06, 0.5952, 0.9919999999999999),
-        (1.24e-06, 1.15, 2.156521739130435e-06, 2.173913043478261e-06, 0.5952, 0.9919999999999999),
-        (1.15e-06, 1.0, 2.3e-06, 2.5e-06, 0.5519999999999999, 0.9199999999999999),
-        (1.15e-06, 1.15, 2.0000000000000003e-06, 2.173913043478261e-06, 0.552, 0.9199999999999999),
-        (1.1e-06, 1.0, 2.2e-06, 2.5e-06, 0.528, 0.88),
-        (1.1e-06, 1.15, 1.9130434782608697e-06, 2.173913043478261e-06, 0.528, 0.88),
+        (1.4e-06, 1.0, 2.8e-06, 2.8e-06, 0.6, 1.0, 2.8e-06),
+        (1.4e-06, 1.15, 2.434782608695652e-06, 2.434782608695652e-06, 0.6, 1.0, 2.434782608695652e-06),
+        (1.25e-06, 1.0, 2.5e-06, 2.5e-06, 0.6, 1.0, 2.5e-06),
+        (1.25e-06, 1.15, 2.173913043478261e-06, 2.173913043478261e-06, 0.6, 1.0, 2.173913043478261e-06),
+        (1.24e-06, 1.0, 2.48e-06, 2.5e-06, 0.5952, 0.9919999999999999, 2.48e-06),
+        (1.24e-06, 1.15, 2.156521739130435e-06, 2.173913043478261e-06, 0.5952, 0.9919999999999999, 2.156521739130435e-06),
+        (1.15e-06, 1.0, 2.3e-06, 2.5e-06, 0.5519999999999999, 0.9199999999999999, 2.3e-06),
+        (1.15e-06, 1.15, 2.0000000000000003e-06, 2.173913043478261e-06, 0.552, 0.9199999999999999, 2.0000000000000003e-06),
+        (1.1e-06, 1.0, 2.2e-06, 2.5e-06, 0.5519999999999999, 0.88, 2.3e-06),
+        (1.1e-06, 1.15, 1.9130434782608697e-06, 2.173913043478261e-06, 0.552, 0.88, 2.0000000000000003e-06),
+        (1e-06, 1.0, 2e-06, 2.5e-06, 0.5519999999999999, 0.7999999999999999, 2.3e-06),
+        (1e-06, 1.15, 1.7391304347826088e-06, 2.173913043478261e-06, 0.552, 0.7999999999999999, 2.0000000000000003e-06),
     ];
 
     private static readonly (double Cell, double LayerCount)[] LayerCountPins =
-        [(1.4e-06, 39.7021740387399), (1.25e-06, 40.386879774078864), (1.24e-06, 40.43540829987484), (1.15e-06, 40.89065219240084), (1.1e-06, 41.15921947257113)];
+        [(1.4e-06, 39.7021740387399), (1.25e-06, 40.386879774078864), (1.24e-06, 40.43540829987484), (1.15e-06, 40.89065219240084), (1.1e-06, 41.15921947257113),
+         (1e-06, 41.73506156031285)];
 
     // FR-082's pole fix on synthetic inputs (r 72 mm, half-perimeter 0.25 m; 90 pairs with the pole at 86 against the thin cell's 80
     // and 76): the LE arc is 16 degrees exactly at 1.25 um and above, and widens below to keep the thin layout's fan arc. The reference
@@ -367,8 +383,11 @@ internal static class StructuredWingMeshTests
             var d = StructuredWingMesh.DerivedFor(p.Cell, o);
             string at = $"{R(p.Cell)} m at R {R(p.R)}";
             foreach (var (name, expected, actual) in new[] { ("h1", p.H1, d.H1), ("beyond-tip quantum", p.Quantum, d.BeyondTipQuantum),
-                ("cap corner fraction", p.Cap, d.CapCornerFraction), ("far-step factor", p.Far, d.FarStepFactor) })
+                ("cap corner fraction", p.Cap, d.CapCornerFraction), ("far-step factor", p.Far, d.FarStepFactor), ("held h1", p.Held, d.HeldH1) })
                 if (expected != actual) throw new InvalidOperationException($"{name} at {at}: expected {R(expected)}; actual {R(actual)}");
+            // FR-160: at 1.15 um and above the held h1 is h1 itself, so the tip region and the cap corner keep every node.
+            if (p.Cell >= StructuredWingMesh.ThinnerFirstLayerHeightMeters && d.HeldH1 != d.H1)
+                throw new InvalidOperationException($"identity at {at}: FR-160 moved the held h1 at or above 1.15 um");
             // Identity at 1.25 um and above: the values the mesher used before option B, not only the pinned numbers.
             if (p.Cell >= StructuredWingMesh.ThinFirstLayerHeightMeters
                 && (d.BeyondTipQuantum != 2.0 * p.Cell / o.Refinement || d.CapCornerFraction != o.TipCornerLayerFraction || d.FarStepFactor != 1.0))

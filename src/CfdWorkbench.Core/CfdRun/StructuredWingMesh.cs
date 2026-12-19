@@ -62,7 +62,8 @@ public static class StructuredWingMesh
     /// (FR-074: the mesh refines uniformly and passes the gate at every level). 4: the first cell thins further at the tip's
     /// leading-edge corner (FR-077, for 6 to 25 knots on one mesh; above that see FirstLayerHeightFor), and the lengths follow the wing's chords (Options.ForWing: a
     /// tapered wing failed the gate). FR-082's thinner first cell (FirstLayerHeightFor) is not a revision: the height is in the mesh hash,
-    /// and no node of an earlier height moves (the node pins in the Core harness). A change that moves a node of any height bumps it.
+    /// and no node of an earlier height moves (the node pins in the Core harness). FR-160's 1.00 um cell is not one either: its changes key
+    /// on a requested cell under 1.15 um (DerivedFor.HeldH1). A change that moves a node of any height bumps it.
     /// </summary>
     public const int Revision = 4;
 
@@ -76,10 +77,55 @@ public static class StructuredWingMesh
     /// knots in salt water at 25 C, read p95 1.005 on 1.25 um. Each height keeps the cases below its switch on their mesh, so no checked
     /// run's mesh moves (Ruling 347 item 9; docs/proof/fr082-warm-water/design-thinner-cell.md).
     /// </summary>
-    public static double FirstLayerHeightFor(double speed, double nu) =>
-        speed / nu <= StandardLayerMaxUnitReynolds ? Options.ReferenceFirstLayerHeightMeters
-        : speed / nu <= ThinLayerMaxUnitReynolds ? ThinFirstLayerHeightMeters
-        : ThinnerFirstLayerHeightMeters;
+    public static double FirstLayerHeightFor(double speed, double nu) => FirstLayerHeightFor(speed, nu, CheckedAngleDegrees);
+
+    /// <summary>
+    /// The first-cell centre for a speed, a water and an angle of attack (FR-160, Ruling 358 §3): the largest of 1.40, 1.25, 1.15 and
+    /// 1.00 um whose modelled y+ p95 is at most <see cref="FirstCellP95Target"/>, from <see cref="ModelledP95"/>. Inside the checked
+    /// range (|angle| up to 6 degrees, speed over viscosity up to R1's point and 0.1 %) it is the switches above instead, so no checked
+    /// run's mesh moves (Ruling 347 item 9): the model puts 30 knots at 15 C on 1.15 um (p95 0.959 on 1.25 um, against 0.954
+    /// measured and passed) and R3's 6 degrees on 1.00 um. Where no height meets the target it is the thinnest, and the gate decides.
+    /// The angle enters as its size, so -4 degrees thins as +4 does (FR-136).
+    /// </summary>
+    public static double FirstLayerHeightFor(double speed, double nu, double alphaDeg)
+    {
+        double x = speed / nu, size = Math.Abs(alphaDeg);
+        if (size <= CheckedMaxAngleDegrees && x <= ThinnerLayerMaxUnitReynolds)
+            return x <= StandardLayerMaxUnitReynolds ? Options.ReferenceFirstLayerHeightMeters
+                : x <= ThinLayerMaxUnitReynolds ? ThinFirstLayerHeightMeters
+                : ThinnerFirstLayerHeightMeters;
+        foreach (double h in Heights)
+            if (ModelledP95(h, x, size) <= FirstCellP95Target) return h;
+        return Heights[^1];
+    }
+
+    /// <summary>The first-cell heights the product meshes, largest first (FR-160 adds 1.00 um below FR-082's 1.15 um).</summary>
+    internal static readonly double[] Heights = [Options.ReferenceFirstLayerHeightMeters, ThinFirstLayerHeightMeters, ThinnerFirstLayerHeightMeters, FinestFirstLayerHeightMeters];
+
+    internal const double FinestFirstLayerHeightMeters = 1.00e-6;
+
+    /// <summary>The y+ p95 a first cell is sized for: the gate's limit is 1, and 0.95 leaves the model's error room (Ruling 358 §3).</summary>
+    internal const double FirstCellP95Target = 0.95;
+
+    /// <summary>The angle the two-argument rule sizes for: every checked run before FR-160 that used it was at 3 degrees or sized as one.</summary>
+    internal const double CheckedAngleDegrees = 3.0;
+
+    /// <summary>The largest angle size the switches were checked at with their speeds: R3 and R4 and run e272b6f4 at 6 degrees.</summary>
+    internal const double CheckedMaxAngleDegrees = 6.0;
+
+    /// <summary>Speed over viscosity (1/m) up to which the thinner cell's switch holds: R1's point (25 knots, 25 C salt) times 1.001.</summary>
+    internal const double ThinnerLayerMaxUnitReynolds = R1UnitReynolds * 1.001;
+
+    private const double R1UnitReynolds = 1.37239e7;
+
+    /// <summary>
+    /// The modelled y+ p95 on a first cell <paramref name="h"/> at speed over viscosity <paramref name="x"/> and angle size
+    /// <paramref name="angleSize"/> (degrees). Anchored on R1 (run 8444f0fa: 1.15 um, 1.37239e7 per metre, 3 degrees, p95 0.929), linear in
+    /// h, as X to the power 0.93 (FR-077's runs at 7 and 12.86 m/s), and 1.0516 per 3 degrees above 3 (Ruling 358 §3). Inferred: a model,
+    /// not a measurement; the gate measures every run's y+.
+    /// </summary>
+    internal static double ModelledP95(double h, double x, double angleSize) =>
+        0.929 * (h / ThinnerFirstLayerHeightMeters) * Math.Pow(x / R1UnitReynolds, 0.93) * Math.Pow(1.0516, Math.Max(0, angleSize - 3) / 3);
 
     /// <summary>
     /// Speed over viscosity (1/m) up to which the thin layer is used: the fastest point it was checked at, 30 knots in salt water at 15 C
@@ -430,6 +476,13 @@ public static class StructuredWingMesh
         // TipCornerLayerFraction x h1 (DerivedFor). Equal to CornerThinning at 1.25 um and above.
         double CapThinning(double corner, double fromTip) => 1 - (1 - derived.CapCornerFraction) * corner * (1 - SmoothStep(fromTip / o.TipCornerSpanMeters));
         double layerStack = h1 * (Math.Pow(o.LayerGrowth, j1) - 1) / (o.LayerGrowth - 1);
+        // The wall height a station starts from: h1, except that below 1.15 um the tip's own region, both sides of the tip plane, holds
+        // the thinner cell's h1 (DerivedFor.HeldH1) and eases back to h1 over TipEdgeLayerSpanMeters (FR-160). With the wing's 1.00 um
+        // there the first cap step at the LE corner read 70.62 degrees and the TE cap step's weight 0.0474; eased over the 0.5 mm corner
+        // span instead, the outer cells tilted 28.4 degrees. The product with the tip-edge ease never exceeds h1. At 1.15 um and above
+        // HeldH1 is h1 and h1 + 0 x s is h1 exactly.
+        double WallBase(int k) =>
+            h1 + (derived.HeldH1 - h1) * (1 - SmoothStep(Math.Abs(y[k] - y[kTip]) / o.TipEdgeLayerSpanMeters));
         for (int k = 0; k < S; k++)
         {
             cancellation.ThrowIfCancellationRequested();
@@ -441,7 +494,7 @@ public static class StructuredWingMesh
             // The station's wall layer: the first height eases down to the tip edge, and the growth rises (1.18 to 1.19) so the
             // layers still reach the same handover distance. Only nodes inside the stack move: letting the outer cells
             // follow the last layer slid them 7.5 mm over the 8 mm ease, and the pressure residual stalled there (run 47d0be24).
-            double hWall = h1 * (1 - (1 - o.TipEdgeLayerFraction) * (1 - SmoothStep(Math.Abs(y[k] - y[kTip]) / o.TipEdgeLayerSpanMeters)));
+            double hWall = WallBase(k) * (1 - (1 - o.TipEdgeLayerFraction) * (1 - SmoothStep(Math.Abs(y[k] - y[kTip]) / o.TipEdgeLayerSpanMeters)));
             double wallGrowth = hWall < h1 ? RatioFor(hWall, layerStack, j1Of(h1)) : o.LayerGrowth;
             // The morph runs with the distance past the tip, done MorphSpanMeters out, and the shape then holds: cells thin against
             // the step (aspect 300-500 out there) tilt by any difference in how their neighbours change between stations (a morph
@@ -607,7 +660,7 @@ public static class StructuredWingMesh
                     // thickening passes the half-thickness: a switch turned one line and not its neighbour (cap cells 71 degrees).
                     // The core thins with the wing at the corner: a first cell that changed along the wall on one side of it only put
                     // the two centres along the face from each other (75 degrees at a 1.15 refinement).
-                    double coreFirst = Math.Max(h1 * CornerThinning(Corner(tx[t], tz[t]), y[k] - y[kTip]), stepHeight);
+                    double coreFirst = Math.Max(WallBase(k) * CornerThinning(Corner(tx[t], tz[t]), y[k] - y[kTip]), stepHeight);
                     double fan = pair >= pole ? 1 : grownPair[pair];
                     var (anx, anz) = Turn((knx[t], knz[t]), Toward(tx[t], kz[t], stx[pair], stz[pair]), fan);
                     CoreLine(tx[t], kz[t], anx, anz, stx[pair], stz[pair], coreFirst, M, o.LayerGrowth, lineA);
@@ -1418,15 +1471,22 @@ public static class StructuredWingMesh
     /// no change; and the far beyond-tip step shortens by h / 1.25 um (<see cref="Derived.FarStepFactor"/>). The core's and the C-grid's
     /// first cells stay h1. At 1.25 um and above every value is the one the mesher used before, exactly: h1 / h1 is 1, and the rest are
     /// products, quotients, minimums and maximums of the same doubles. <see cref="Derived.LayerCountExact"/> (j1 before its ceiling) comes
-    /// from logarithms, so a pin compares it with a tolerance.</summary>
-    internal readonly record struct Derived(double H1, double BeyondTipQuantum, double CapCornerFraction, double FarStepFactor, double LayerCountExact);
+    /// from logarithms, so a pin compares it with a tolerance.
+    /// Below the thinner cell (1.15 um, FR-160) <see cref="Derived.HeldH1"/> is the thinner cell's h1, and two things take it: the cap's
+    /// corner compression (<see cref="Derived.CapCornerFraction"/>), and the wall height within TipEdgeLayerSpanMeters of the tip plane,
+    /// both sides (Build's WallBase), so the tip region is the 1.15 um mesh's. At 1.00 um without them the first cap step at the LE corner
+    /// read 70.65 degrees and the trailing-edge cap step's weight 0.0474. At 1.15 um and above HeldH1 is h1 itself and the fraction is
+    /// the one above, so nothing there moves.</summary>
+    internal readonly record struct Derived(double H1, double BeyondTipQuantum, double CapCornerFraction, double FarStepFactor, double LayerCountExact,
+        double HeldH1);
 
     internal static Derived DerivedFor(double firstLayerHeightMeters, Options o)
     {
         double h1 = 2.0 * firstLayerHeightMeters / o.Refinement;
         double quantum = Math.Max(h1, 2.0 * ThinFirstLayerHeightMeters / o.Refinement);
-        return new Derived(h1, quantum, o.TipCornerLayerFraction * (h1 / quantum), Math.Min(1, firstLayerHeightMeters / ThinFirstLayerHeightMeters),
-            Math.Log(o.LayerHandoverMeters / h1) / Math.Log(o.LayerGrowth));
+        double hHeld = firstLayerHeightMeters < ThinnerFirstLayerHeightMeters ? 2.0 * ThinnerFirstLayerHeightMeters / o.Refinement : h1;
+        return new Derived(h1, quantum, o.TipCornerLayerFraction * (hHeld / quantum), Math.Min(1, firstLayerHeightMeters / ThinFirstLayerHeightMeters),
+            Math.Log(o.LayerHandoverMeters / h1) / Math.Log(o.LayerGrowth), hHeld);
     }
 
     /// <summary>The first pair of the teardrop's pole: the pairs nearer the LE than the chord fraction <paramref name="reach"/> all run into it.</summary>

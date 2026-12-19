@@ -20,6 +20,37 @@ internal static class MeshHashInvarianceTests
         Check("MeshHash_CheckedWingCases_FirstCellAndHashUnchanged", CheckedCases);
         Check("MeshHash_FailedWarmRun_Def899b6_MovesToTheThinnerCell_Named", VoidedCase);
         Check("MeshHash_ThinCellSwitch_IsThe30KnotPointFromTheWaterTable", SwitchFromTable);
+        Check("FirstLayerHeight_EnvelopeCorners_SpeedWaterAngle_Pinned", EnvelopeCorners);
+    }
+
+    // FR-160 (Ruling 358 §3): the first cell the wing run sizes at each corner of the envelope, 8 to 25 kn, 18 to 24.5 C, salt and
+    // fresh, at -4, 3, 6 and 10 degrees. Read from the model (StructuredWingMesh.ModelledP95, R1-anchored) by hand before the code: at
+    // 8 kn every corner is far under 0.95 on 1.40 um; at 25 kn the checked range (|angle| up to 6, X up to R1's point) keeps the
+    // switches, and 10 degrees or a point above R1's takes the model's largest height under 0.95.
+    private static readonly (double Knots, double Celsius, bool Fresh, double AlphaDeg, double FirstCell)[] Corners =
+    [
+        .. from a in new[] { -4.0, 3, 6, 10 } from t in new[] { 18.0, 24.5 } from fresh in new[] { false, true } select (8.0, t, fresh, a, 1.4e-6),
+        (25, 18, false, -4, 1.25e-6), (25, 18, false, 3, 1.25e-6), (25, 18, false, 6, 1.25e-6), (25, 18, false, 10, 1.15e-6),
+        (25, 18, true, -4, 1.25e-6), (25, 18, true, 3, 1.25e-6), (25, 18, true, 6, 1.25e-6), (25, 18, true, 10, 1.15e-6),
+        (25, 24.5, false, -4, 1.15e-6), (25, 24.5, false, 3, 1.15e-6), (25, 24.5, false, 6, 1.15e-6), (25, 24.5, false, 10, 1.0e-6),
+        (25, 24.5, true, -4, 1.0e-6), (25, 24.5, true, 3, 1.0e-6), (25, 24.5, true, 6, 1.0e-6), (25, 24.5, true, 10, 1.0e-6),
+    ];
+
+    private static void EnvelopeCorners()
+    {
+        var wrong = new List<string>();
+        foreach (var c in Corners)
+        {
+            var water = WaterTable.At(c.Celsius, c.Fresh ? 0 : Salt);
+            double speed = c.Knots * DisciplinePresets.KnotsToMps;
+            double h = StructuredWingMesh.FirstLayerHeightFor(speed, water.Nu, c.AlphaDeg);
+            Console.WriteLine(FormattableString.Invariant($"FIRST-CELL {c.Knots} kn {c.Celsius} C {(c.Fresh ? "fresh" : "salt")} {c.AlphaDeg} deg: X {speed / water.Nu:0.00000e0}, {h * 1e6:0.00} um"));
+            if (h != c.FirstCell) wrong.Add(FormattableString.Invariant($"{c.Knots} kn {c.Celsius} C {(c.Fresh ? "fresh" : "salt")} {c.AlphaDeg} deg: {h:R} (pinned {c.FirstCell:R})"));
+        }
+        // The two-argument rule is the three-degree one, and the angle enters by its size (FR-136).
+        Equal(StructuredWingMesh.FirstLayerHeightFor(12.861111, 9.3713e-7, 3.0), StructuredWingMesh.FirstLayerHeightFor(12.861111, 9.3713e-7), "2-arg is 3 degrees");
+        Equal(StructuredWingMesh.FirstLayerHeightFor(13.5, 9.0e-7, 8.0), StructuredWingMesh.FirstLayerHeightFor(13.5, 9.0e-7, -8.0), "-8 thins as +8");
+        Equal(0, wrong.Count, "an envelope corner's first cell moved: " + string.Join(" | ", wrong));
     }
 
     /// <summary>

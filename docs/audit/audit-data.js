@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-19T13:37:34Z",
+  "generated": "2026-12-19T14:13:38Z",
   "audit": [
     {
       "actor": null,
@@ -54910,6 +54910,37 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-19T13:34:18Z",
       "duration_seconds": 196.0
+    },
+    {
+      "id": "al-01MA7ADC6774KD2EEC9RT7X0TV",
+      "shortname": "fr160-mesher-steps-3-4",
+      "datetime": "2026-12-19T14:13:38Z",
+      "session": "t2-fr160-mesher",
+      "prompt": "Ruling 358 Wave-1 track t2-fr160-mesher: FR-160 Steps 3 and 4 (1.00 um LE-corner mesher gate with hash invariance; h(X, alpha) first-cell sizing).",
+      "summary": "1.00 um passes checkMesh on both proof wings (example 68.33 deg / 3.671 / 908.5; tapered 69.92 / 3.920 / 917.8; Mesh OK). Survey 11/32 at 1.00 um (under the Ruling 358 sec 5 floor of 14): decision request posted, Spalding not self-activated. h(X, alpha) added with the checked range kept on the old switches; all 14 checked hashes unchanged; 32 envelope corners pinned.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/fr160-envelope/README.md",
+        "src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "FR-160 Steps 3 and 4 under red-first TDD: a 1.00 um mesh that passes the gate on example and tapered with every checked hash unchanged; FirstLayerHeightFor(speed, nu, alpha).",
+      "done_when": "checkMesh passes both wings at 1.00 um; 32-wing survey recorded; hashes and envelope corners pinned; Core, Analysis, store_subset and check-docs green.",
+      "tier": "T2",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": false,
+        "regression": false
+      },
+      "started_at": "2026-12-19T13:45:41Z",
+      "duration_seconds": 1677.0
     }
   ],
   "changes": [
