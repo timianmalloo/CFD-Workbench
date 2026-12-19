@@ -100,7 +100,13 @@ public sealed partial class StudioWorkspaceView : UserControl
         new("/manual", "/manual", "Switch to the full Manual Workbench"),
         new("/undo", "/undo", "Undo the previous geometry change"),
         new("/eval", "/eval", StudioCopy.EvalSlashSummary),
-        new("/layout", "/layout docked", StudioCopy.LayoutSlashSummary)
+        new("/layout", "/layout docked", StudioCopy.LayoutSlashSummary),
+        new("/wing", "/wing brief", StudioCopy.WingSlashSummary),
+        new("/wing brief", "/wing brief --discipline downwind --mass-kg 85 --speeds-kn 9.5,14,19.5", StudioCopy.WingBriefSlashSummary),
+        new("/wing strategize", "/wing strategize", StudioCopy.WingStrategizeSlashSummary),
+        new("/wing goal-seek", "/wing goal-seek --budget 6", StudioCopy.WingGoalSeekSlashSummary),
+        new("/wing promote", "/wing promote ", StudioCopy.WingPromoteSlashSummary),
+        new("/wing help", "/wing help", StudioCopy.WingHelpSlashSummary)
     ];
 
     private const string DefaultFoilReq2Template =
@@ -867,6 +873,9 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         if (parsed.Command is StudioSlashCommand.Explain explainCmd)
             return await ExecuteExplainSlashCommandAsync(explainCmd, text, sw);
+
+        if (parsed.Command is StudioSlashCommand.Wing wingCmd)
+            return await ExecuteWingSlashCommandAsync(wingCmd, text, sw);
 
         if (parsed.Command is StudioSlashCommand.Solve { Action: "confirm" })
             return await ConfirmSimReqSetupAsync();   // it writes its own receipt

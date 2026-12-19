@@ -16,6 +16,7 @@ using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Desktop.Shell;
 using CfdWorkbench.Desktop.Studio;
 using CfdWorkbench.Persistence;
@@ -74,6 +75,10 @@ public static class StudioDesktopTests
             CheckStuStreamDockedRowSplitter);
         DesktopChecks.Check("StudioDesktop_StuSplit_ShellHostPersistsLayout_AcrossFreshHost_LazyStudioViewBeforeAndAfterLoad",
             CheckStuSplitShellHostPersistence);
+        DesktopChecks.Check("StudioDesktop_WingSlashWorkflow_PaletteInlineDocked_BriefStrategizeGoalSeekPromoteAndSingleStepUndo",
+            CheckWingSlashWorkflowInlineDockedAndUndo);
+        DesktopChecks.Check("StudioDesktop_WingPromote_TamperAndCertificationRefusal_LeavesSessionUnchanged",
+            CheckWingPromoteTamperAndCertificationRefusal);
     }
 
     private static double TailGap(ScrollViewer scroller) =>
@@ -3457,6 +3462,261 @@ public static class StudioDesktopTests
             if (controller.CurrentRevisionOrdinal <= revBeforeEdit)
                 throw new InvalidOperationException(
                     $"Expected open-wing section + moustache dihedral CadEdit to commit a new revision, got r{controller.CurrentRevisionOrdinal} (last receipt: {studio.StreamEntries[^1].Summary}).");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void CheckWingSlashWorkflowInlineDockedAndUndo()
+    {
+        using var controller = new WorkbenchController();
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing);
+        var studio = new StudioWorkspaceView { Width = 1280, Height = 800 };
+        var window = new Window { Content = studio, Width = 1280, Height = 800 };
+        studio.BindController(controller);
+        window.Show();
+        Settle();
+        try
+        {
+            // 1. Slash palette lists /wing and /wing subcommands identically in Inline and Docked layouts.
+            if (!studio.IsSlashCommandListed("/wing") ||
+                !studio.IsSlashCommandListed("/wing brief") ||
+                !studio.IsSlashCommandListed("/wing strategize") ||
+                !studio.IsSlashCommandListed("/wing goal-seek") ||
+                !studio.IsSlashCommandListed("/wing promote"))
+            {
+                throw new InvalidOperationException("SEAM-WING-01: /wing and its subcommands must be registered in SlashCatalog.");
+            }
+
+            studio.CommandInput.Focus();
+            studio.CommandInput.Text = "/w";
+            studio.CommandInput.CaretIndex = 2;
+            studio.UpdateLayout();
+            if (!studio.IsSlashPaletteOpen)
+                throw new InvalidOperationException("SEAM-WING-01: typing '/w' in Inline layout must open SlashPalettePopup.");
+
+            studio.SetPromptLayout(DisplayPreferences.PromptLayoutDocked);
+            studio.UpdateLayout();
+            studio.CommandInput.Text = "/wing ";
+            studio.CommandInput.CaretIndex = 6;
+            studio.UpdateLayout();
+            var palette = studio.FindControl<Border>("SlashPalettePopup")!;
+            var promptGrid = studio.FindControl<Grid>("PromptPaneGrid")!;
+            if (!studio.IsSlashPaletteOpen || !ReferenceEquals(palette.Parent, promptGrid))
+                throw new InvalidOperationException("SEAM-WING-01: typing '/wing ' in Docked layout must open SlashPalettePopup above the composer.");
+            studio.CommandInput.Text = "";
+            studio.SetPromptLayout(DisplayPreferences.PromptLayoutInline);
+            studio.UpdateLayout();
+
+            // 2. Seed an initial wing so promotion proves 1-step Undo restoration back to this exact prior wing.
+            var seedOut = Wait(studio.ExecuteCommandAsync("/seed wingfoil-race"));
+            if (!seedOut.Succeeded || controller.Inspection is null)
+                throw new InvalidOperationException($"SEAM-WING-01: fixture /seed failed: {seedOut.ReceiptLine}");
+            string priorAcceptedId = controller.Inspection.Authored.Binding.AcceptedId
+                ?? throw new InvalidOperationException("Prior AcceptedId missing.");
+            string priorSurfaceHash = controller.Inspection.Authored.Binding.SurfaceHash
+                ?? throw new InvalidOperationException("Prior SurfaceHash missing.");
+            byte[] priorBytes = controller.ActiveSession.Snapshot().Source.ToArray();
+            int priorRev = controller.CurrentRevisionOrdinal;
+
+            // 3. Prerequisite refusals before brief / strategize / goal-seek leave session completely unchanged.
+            var stratBeforeBrief = Wait(studio.ExecuteCommandAsync("/wing strategize"));
+            if (stratBeforeBrief.Succeeded || stratBeforeBrief.RefusalCode != "WING-PREREQ-BRIEF")
+                throw new InvalidOperationException($"Expected /wing strategize before brief to refuse with WING-PREREQ-BRIEF, got {stratBeforeBrief.Succeeded}/{stratBeforeBrief.RefusalCode}");
+            var promoteBeforeGs = Wait(studio.ExecuteCommandAsync("/wing promote elliptical-gull-glide"));
+            if (promoteBeforeGs.Succeeded || promoteBeforeGs.RefusalCode != "WING-PREREQ-GOALSEEK")
+                throw new InvalidOperationException($"Expected /wing promote before goal-seek to refuse with WING-PREREQ-GOALSEEK, got {promoteBeforeGs.Succeeded}/{promoteBeforeGs.RefusalCode}");
+
+            // 4. /wing help and plain natural-language /wing brief compile cleanly.
+            var helpOut = Wait(studio.ExecuteCommandAsync("/wing help"));
+            if (!helpOut.Succeeded || !helpOut.ReceiptLine.Contains("/wing promote", StringComparison.Ordinal))
+                throw new InvalidOperationException($"Expected /wing help receipt, got: {helpOut.ReceiptLine}");
+
+            var nlBriefOut = Wait(studio.ExecuteCommandAsync("/wing brief 85kg downwind glide wing under 1050mm"));
+            if (!nlBriefOut.Succeeded || studio.ActiveWingBrief is null)
+                throw new InvalidOperationException($"Expected plain-text /wing brief to compile default/extracted brief, got: {nlBriefOut.ReceiptLine}");
+
+            var gsBeforeStrat = Wait(studio.ExecuteCommandAsync("/wing goal-seek"));
+            if (gsBeforeStrat.Succeeded || gsBeforeStrat.RefusalCode != "WING-PREREQ-STRATEGY")
+                throw new InvalidOperationException($"Expected /wing goal-seek before strategize to refuse with WING-PREREQ-STRATEGY, got {gsBeforeStrat.Succeeded}/{gsBeforeStrat.RefusalCode}");
+
+            // 5. Full deterministic pipeline: /wing brief -> /wing strategize -> /wing goal-seek -> /wing promote <slug>.
+            var stream = studio.FindControl<StackPanel>("StreamItemsPanel")!;
+            var firstStreamBlock = stream.Children[0];
+            int countBeforeBrief = stream.Children.Count;
+
+            var briefOut = Wait(studio.ExecuteCommandAsync(
+                "/wing brief --discipline downwind --load-n 1050 --speeds-kn 9.5,14,19.5 --depth-m 0.45 --max-span-m 1.10 --area-cm2 1060 --fuselage-mm 640"));
+            if (!briefOut.Succeeded || studio.ActiveWingBrief is not { } brief || brief.Discipline != "downwind")
+                throw new InvalidOperationException($"SEAM-WING-01: /wing brief failed: {briefOut.ReceiptLine}");
+            if (!ReferenceEquals(stream.Children[0], firstStreamBlock) || stream.Children.Count != countBeforeBrief + 1)
+                throw new InvalidOperationException("SEAM-WING-01: /wing brief must append to the selectable stream without rebuilding earlier blocks.");
+
+            var stratOut = Wait(studio.ExecuteCommandAsync("/wing strategize --candidates 2 --stations 3 --seed 42"));
+            if (!stratOut.Succeeded || studio.ActiveWingStrategy is not { } strategy || strategy.Candidates.Count != 2)
+                throw new InvalidOperationException($"SEAM-WING-01: /wing strategize failed: {stratOut.ReceiptLine}");
+            if (!stratOut.ReceiptLine.Contains(strategy.Candidates[0].CandidateSlug, StringComparison.Ordinal))
+                throw new InvalidOperationException("SEAM-WING-01: /wing strategize receipt must include candidate slugs.");
+
+            var gsOut = Wait(studio.ExecuteCommandAsync("/wing goal-seek --budget 2 --seed 42"));
+            if (!gsOut.Succeeded || studio.ActiveWingGoalSeek is not { } gsReport || gsReport.FeasibleCount < 1)
+                throw new InvalidOperationException($"SEAM-WING-01: /wing goal-seek failed or found 0 feasible candidates: {gsOut.ReceiptLine}");
+            var leader = gsReport.Candidates.First(c => c.Feasible);
+            if (!gsOut.ReceiptLine.Contains(leader.CandidateSlug, StringComparison.Ordinal) ||
+                !gsOut.ReceiptLine.Contains("not a 3D CFD solution", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException($"SEAM-WING-01: /wing goal-seek receipt must include leader slug and Tier-2 non-3D-CFD disclosure, got:\n{gsOut.ReceiptLine}");
+            }
+
+            // Verify unknown slug refusal leaves session untouched.
+            var unknownOut = Wait(studio.ExecuteCommandAsync("/wing promote unknown-wing-slug"));
+            if (unknownOut.Succeeded || unknownOut.RefusalCode != "WING-CANDIDATE-NOT-FOUND")
+                throw new InvalidOperationException($"Expected unknown slug refusal, got {unknownOut.Succeeded}/{unknownOut.RefusalCode}");
+            if (!string.Equals(controller.Inspection.Authored.Binding.AcceptedId, priorAcceptedId, StringComparison.Ordinal))
+                throw new InvalidOperationException("Unknown slug refusal must leave active session unchanged.");
+
+            // 6. Promote verified candidate into WorkbenchController / AuthoringSession as 1 single Undo step.
+            var promoteOut = Wait(studio.ExecuteCommandAsync($"/wing promote {leader.CandidateSlug}"));
+            if (!promoteOut.Succeeded || !promoteOut.MutatedGeometry)
+                throw new InvalidOperationException($"SEAM-WING-01: /wing promote failed: {promoteOut.ReceiptLine}");
+            if (!string.Equals(controller.Inspection.Authored.Binding.SurfaceHash, leader.SurfaceHash, StringComparison.Ordinal))
+                throw new InvalidOperationException($"Promoted SurfaceHash mismatch: expected {leader.SurfaceHash}, got {controller.Inspection.Authored.Binding.SurfaceHash}.");
+            if (controller.CurrentRevisionOrdinal != priorRev + 1 || !controller.CanUndo)
+                throw new InvalidOperationException($"Expected 1 new revision (r{priorRev + 1}) with CanUndo=true, got r{controller.CurrentRevisionOrdinal} CanUndo={controller.CanUndo}.");
+
+            var (expectedBytes, _) = WingReportModels.VerifyAndDecodeFoilDsl(leader.FoilDslBase64Chunks, leader.SourceBlake3, leader.SurfaceHash);
+            if (!controller.ActiveSession.Snapshot().Source.AsSpan().SequenceEqual(expectedBytes))
+                throw new InvalidOperationException("Promoted AuthoringSession bytes do not match decoded FoilDslBase64Chunks.");
+
+            // Single-step Undo restores prior wing completely!
+            controller.Undo();
+            studio.SyncFromController();
+            if (!string.Equals(controller.Inspection.Authored.Binding.AcceptedId, priorAcceptedId, StringComparison.Ordinal) ||
+                !string.Equals(controller.Inspection.Authored.Binding.SurfaceHash, priorSurfaceHash, StringComparison.Ordinal) ||
+                !controller.ActiveSession.Snapshot().Source.AsSpan().SequenceEqual(priorBytes))
+            {
+                throw new InvalidOperationException("SEAM-WING-01: 1-step Undo must restore the prior wing's exact AcceptedId, SurfaceHash, and FoilDSL bytes.");
+            }
+
+            // 7. Identical promotion in Docked layout + selectable stream check + copy hygiene across all rendered copy.
+            studio.SetPromptLayout(DisplayPreferences.PromptLayoutDocked);
+            studio.UpdateLayout();
+            var dockedPromote = Wait(studio.ExecuteCommandAsync($"/wing promote {leader.CandidateSlug}"));
+            if (!dockedPromote.Succeeded ||
+                !string.Equals(controller.Inspection.Authored.Binding.SurfaceHash, leader.SurfaceHash, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"SEAM-WING-01: /wing promote in Docked layout failed: {dockedPromote.ReceiptLine}");
+            }
+
+            var selectables = stream.GetLogicalDescendants().OfType<SelectableTextBlock>().Select(t => t.Text ?? "").ToArray();
+            if (!selectables.Any(t => t.Contains(leader.CandidateSlug, StringComparison.Ordinal)))
+                throw new InvalidOperationException("SEAM-WING-01: goal-seek / promote receipts must be rendered inside SelectableTextBlock.");
+
+            foreach (var entry in studio.StreamEntries)
+                AssertStudioCopyClean(entry.Summary);
+            foreach (string copy in studio.CollectRenderedCopy())
+                AssertStudioCopyClean(copy);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static void CheckWingPromoteTamperAndCertificationRefusal()
+    {
+        using var controller = new WorkbenchController();
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing);
+        var studio = new StudioWorkspaceView { Width = 1280, Height = 800 };
+        var window = new Window { Content = studio, Width = 1280, Height = 800 };
+        studio.BindController(controller);
+        window.Show();
+        Settle();
+        try
+        {
+            var seedOut = Wait(studio.ExecuteCommandAsync("/seed wingfoil-race"));
+            if (!seedOut.Succeeded || controller.Inspection is null)
+                throw new InvalidOperationException($"Fixture /seed failed: {seedOut.ReceiptLine}");
+            string baseAcceptedId = controller.Inspection.Authored.Binding.AcceptedId!;
+            string baseSurfaceHash = controller.Inspection.Authored.Binding.SurfaceHash!;
+            byte[] baseBytes = controller.ActiveSession.Snapshot().Source.ToArray();
+            int baseRev = controller.CurrentRevisionOrdinal;
+
+            var bOut = Wait(studio.ExecuteCommandAsync(
+                "/wing brief --discipline downwind --load-n 1050 --speeds-kn 9.5,14,19.5 --depth-m 0.45 --max-span-m 1.10 --area-cm2 1060"));
+            var sOut = Wait(studio.ExecuteCommandAsync("/wing strategize --candidates 2 --stations 3 --seed 42"));
+            var gOut = Wait(studio.ExecuteCommandAsync("/wing goal-seek --budget 1 --seed 42"));
+            if (!bOut.Succeeded || !sOut.Succeeded || !gOut.Succeeded || studio.ActiveWingGoalSeek is not { } cleanReport)
+                throw new InvalidOperationException($"Fixture wing pipeline failed: {bOut.ReceiptLine} | {sOut.ReceiptLine} | {gOut.ReceiptLine}");
+
+            var target = cleanReport.Candidates.First(c => c.Feasible);
+            string slug = target.CandidateSlug;
+
+            void AssertSessionUnchanged(string caseLabel)
+            {
+                if (!string.Equals(controller.Inspection!.Authored.Binding.AcceptedId, baseAcceptedId, StringComparison.Ordinal) ||
+                    !string.Equals(controller.Inspection.Authored.Binding.SurfaceHash, baseSurfaceHash, StringComparison.Ordinal) ||
+                    controller.CurrentRevisionOrdinal != baseRev ||
+                    !controller.ActiveSession.Snapshot().Source.AsSpan().SequenceEqual(baseBytes))
+                {
+                    throw new InvalidOperationException($"ADR-0018 DATA-E violation ({caseLabel}): refused promotion mutated WorkbenchController / AuthoringSession.");
+                }
+            }
+
+            // Vector A: Corrupted Base64 chunk -> refused cleanly.
+            var badChunkCand = target with { FoilDslBase64Chunks = ["%%%not-valid-base64%%%"] };
+            studio.ReplaceWingGoalSeekForTesting(cleanReport with { Candidates = [badChunkCand] });
+            var resChunk = Wait(studio.ExecuteCommandAsync($"/wing promote {slug}"));
+            if (resChunk.Succeeded || resChunk.RefusalCode != "WING-ARTIFACT-INVALID" || resChunk.ReceiptLine != StudioCopy.WingPromoteChunkRefused)
+                throw new InvalidOperationException($"Expected chunk tamper refusal, got Succeeded={resChunk.Succeeded} code={resChunk.RefusalCode} receipt={resChunk.ReceiptLine}");
+            AssertSessionUnchanged("bad-base64-chunk");
+
+            // Vector B: Mutated FoilDslBase64Chunks bytes (Blake3 mismatch) -> refused cleanly.
+            var (validBytes, _) = WingReportModels.VerifyAndDecodeFoilDsl(target.FoilDslBase64Chunks, target.SourceBlake3, target.SurfaceHash);
+            byte[] tamperedBytes = validBytes.ToArray();
+            tamperedBytes[^1] = tamperedBytes[^1] == (byte)'\n' ? (byte)' ' : (byte)'\n';
+            var mutatedChunkCand = target with { FoilDslBase64Chunks = WingReportModels.ChunkBytes(tamperedBytes) };
+            studio.ReplaceWingGoalSeekForTesting(cleanReport with { Candidates = [mutatedChunkCand] });
+            var resBlake = Wait(studio.ExecuteCommandAsync($"/wing promote {slug}"));
+            if (resBlake.Succeeded || resBlake.RefusalCode != "WING-ARTIFACT-TAMPERED" || resBlake.ReceiptLine != StudioCopy.WingPromoteDigestRefused)
+                throw new InvalidOperationException($"Expected SourceBlake3 mismatch refusal on mutated chunks, got Succeeded={resBlake.Succeeded} code={resBlake.RefusalCode} receipt={resBlake.ReceiptLine}");
+            AssertSessionUnchanged("mutated-chunk-blake3-mismatch");
+
+            // Vector C: Tampered SourceBlake3 digest -> refused cleanly.
+            string wrongBlake = new string('0', 64);
+            var badDigestCand = target with { SourceBlake3 = wrongBlake };
+            studio.ReplaceWingGoalSeekForTesting(cleanReport with { Candidates = [badDigestCand] });
+            var resDigest = Wait(studio.ExecuteCommandAsync($"/wing promote {slug}"));
+            if (resDigest.Succeeded || resDigest.RefusalCode != "WING-ARTIFACT-TAMPERED" || resDigest.ReceiptLine != StudioCopy.WingPromoteDigestRefused)
+                throw new InvalidOperationException($"Expected SourceBlake3 tamper refusal, got Succeeded={resDigest.Succeeded} code={resDigest.RefusalCode}");
+            AssertSessionUnchanged("tampered-source-blake3");
+
+            // Vector D: Tampered SurfaceHash (chunks and SourceBlake3 intact, SurfaceHash altered) -> refused cleanly.
+            string wrongSurface = new string('f', 64);
+            var badSurfaceCand = target with { SurfaceHash = wrongSurface };
+            studio.ReplaceWingGoalSeekForTesting(cleanReport with { Candidates = [badSurfaceCand] });
+            var resSurface = Wait(studio.ExecuteCommandAsync($"/wing promote {slug}"));
+            if (resSurface.Succeeded || resSurface.RefusalCode != "WING-ARTIFACT-TAMPERED" || resSurface.ReceiptLine != StudioCopy.WingPromoteSurfaceHashRefused)
+                throw new InvalidOperationException($"Expected SurfaceHash tamper refusal, got Succeeded={resSurface.Succeeded} code={resSurface.RefusalCode}");
+            AssertSessionUnchanged("tampered-surface-hash");
+
+            // Vector E: Matching SourceBlake3 over non-parseable / non-certified FoilDSL bytes -> caught by Parse / Geometry.Assess!
+            byte[] badDslBytes = System.Text.Encoding.UTF8.GetBytes("foildsl \"4.3\"\nfoil \"Broken\" { invalid }\n");
+            var nonCertCand = target with
+            {
+                FoilDslBase64Chunks = WingReportModels.ChunkBytes(badDslBytes),
+                SourceBlake3 = Identity.Blake3(badDslBytes)
+            };
+            studio.ReplaceWingGoalSeekForTesting(cleanReport with { Candidates = [nonCertCand] });
+            var resGeom = Wait(studio.ExecuteCommandAsync($"/wing promote {slug}"));
+            if (resGeom.Succeeded || resGeom.RefusalCode != "WING-ARTIFACT-INVALID" || resGeom.ReceiptLine != StudioCopy.WingPromoteGeometryRefused)
+                throw new InvalidOperationException($"Expected geometry/parse refusal, got Succeeded={resGeom.Succeeded} code={resGeom.RefusalCode} receipt={resGeom.ReceiptLine}");
+            AssertSessionUnchanged("non-certified-dsl");
+
+            foreach (var entry in studio.StreamEntries)
+                AssertStudioCopyClean(entry.Summary);
         }
         finally
         {
