@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-19T17:19:35Z",
+  "generated": "2026-12-19T21:55:46Z",
   "audit": [
     {
       "actor": null,
@@ -55169,6 +55169,21 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-19T17:03:21Z",
       "duration_seconds": 974.0
+    },
+    {
+      "id": "al-01MA84MKBWNB5R0XACWFT8FSGA",
+      "shortname": "yes - dispatch Wave-2 parallel authoring tracks (1: pre-stage t2b + FR-1…",
+      "datetime": "2026-12-19T21:51:58Z",
+      "session": "prompt-log",
+      "prompt": "yes - dispatch Wave-2 parallel authoring tracks (1: pre-stage t2b + FR-136; 2: Ruling 358/361 s5b Spalding contingency design + isolated spike; 3: Studio grill FR-131/132 + Resume/Setup security FR-122/124/125/126/128; 5: FR-083 adaptive mesher design + FR-100/103) alongside active WSL OpenFOAM queue and batch-join C# tracks under .tmp-cfd/JOIN-HOLD between solves",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
