@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-19T15:01:24Z",
+  "generated": "2026-12-19T15:17:24Z",
   "audit": [
     {
       "actor": null,
@@ -54937,6 +54937,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-19T14:46:06Z",
       "duration_seconds": 918.0
+    },
+    {
+      "id": "al-01MA7E24F63PXTZVRPCZ49T322",
+      "shortname": "join-t4-controls-hygiene",
+      "datetime": "2026-12-19T15:17:24Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of swarm-t4-controls-hygiene-c3593a10 into main",
+      "summary": "Closed FR-139 (coord-core.py id-less merge_register guard + test_xmsg_merge.py + UNION-DRIVER-TEMPNAME + WindowsProjectStore inconclusive-probe test & doc), BUILD-ON-PROPOSED (tools/verify-no-proposed-adr-impl.py), and FR-138 (docs/notes/rulings.html); Adversary PASS (#12) recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Land Wave-1 repository controls and hygiene fixes before PR #42 merge",
+      "done_when": "conductor-join passes with full ring, readiness ring, verify gates, and push to origin/main",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-19T15:01:55Z",
+      "duration_seconds": 929.0
     }
   ],
   "changes": [

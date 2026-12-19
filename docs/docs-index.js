@@ -1813,6 +1813,39 @@ window.DOCS_INDEX = {
       "sourceSha256": "c2197a2b1bb99b6e7914332e68972004b55fc6cf928b0f1812e79d7f588b222a"
     },
     {
+      "id": "decision-coord-register-idless-rows",
+      "path": "docs/notes/decision-coord-register-idless-rows.md",
+      "title": "Decision note - guard merge_register id-collision tracking on non-empty ids (repo-local deviation)",
+      "type": "decision-note",
+      "status": "accepted",
+      "owner": "@t4-controls-hygiene",
+      "phase": "coordination hygiene — Ruling 356 §3 FR-139 recorded deviation",
+      "reviewBy": "2027-06-19",
+      "reviewSuggested": [],
+      "summary": "Records the repo-local deviation in docs/ai-forward-pack/scripts/coord-core.py guarding merge_register id-collision tracking behind non-empty eid so id-less JSONL rows (such as xmsg.jsonl read marks) are deduplicated by fingerprint without gaining synthetic id or renumbered_from fields.",
+      "tags": [
+        "decision-note",
+        "coord-register",
+        "coord-core",
+        "xmsg",
+        "fr-139",
+        "updatepack",
+        "deviation"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "1bdd84d47b8f57c970d55b1210e8b18fed91a0e8b384be731aa637d0d724441f"
+    },
+    {
       "id": "decision-cross-machine-message-file",
       "path": "docs/notes/decision-cross-machine-message-file.md",
       "title": "The two laptops exchange messages through a committed register, tools/xmsg.py",
@@ -5761,7 +5794,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7d244da0e1e37f166fb611bc5388f696588c379dea6318d1d18efd2b5e7b904b"
+      "sourceSha256": "d31f47c4884dd449cf90ef4c66922a58c10f748cadcaea0c84e58a07b269db91"
     },
     {
       "id": "design-windows-runtime",
@@ -12777,7 +12810,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "00ece0e63c7b4c71cc8195914c907d988708ba47859399787da295555853af42"
+      "sourceSha256": "397ead9a6f2681a419b1af0036da098bfbf246168cbd3463632e28892e3f672e"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -32446,6 +32479,14 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-continuation-2026-12-17"
     },
     {
+      "id": "surface-notes-decision-coord-register-idless-rows",
+      "path": "docs/notes/decision-coord-register-idless-rows.html",
+      "title": "Decision Coord Register Idless Rows",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "decision-coord-register-idless-rows"
+    },
+    {
       "id": "surface-mockups-export",
       "path": "docs/mockups/export.html",
       "title": "Export Dialog",
@@ -32757,6 +32798,14 @@ window.DOCS_INDEX = {
       "artifactId": "spec-rounded-wing-tips"
     },
     {
+      "id": "surface-notes-rulings",
+      "path": "docs/notes/rulings.html",
+      "title": "Rulings",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "rulings"
+    },
+    {
       "id": "surface-mockups-section-force-vectors",
       "path": "docs/mockups/section-force-vectors.html",
       "title": "Section force vectors",
@@ -32885,5 +32934,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "cbaddb20909a42b828d587ca362f3e8f05e1fe1a6acefe5e629199c800541925"
+  "graphSha256": "ebf16d17f7cf3e39262dd3090efd2d5b927af50b1f19bca112a3f50d9dd82b23"
 };
