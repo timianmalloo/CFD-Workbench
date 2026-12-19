@@ -5622,6 +5622,54 @@ window.DOCS_INDEX = {
       "sourceSha256": "47e8f30c1db06dff263d110b72352c1f9616bfe56bcfcfae1c8725dca8d165a2"
     },
     {
+      "id": "design-spalding-wall-law-fallback",
+      "path": "docs/design/spalding-wall-law-fallback.md",
+      "title": "Design: Spalding All-y+ Wall-Law Contingency for Warm-Water 3D Wing Cases (Rulings 358 §5, 361 §2, 362 §1)",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@t7-spalding-contingency",
+      "phase": "design — Wave 2 contingency (Ruling 362 §1; dormant unless Ruling 358/361 §5(b) triggers and Owner rules)",
+      "reviewBy": "2027-03-19",
+      "reviewSuggested": [],
+      "summary": "Pre-built contingency design for Ruling 358 §5 and Ruling 361 §2: specifies the OpenFOAM ESI v2512 `nutUSpaldingWallFunction` + `SpalartAllmaras` wall treatment (`WallTreatmentKind.SpaldingAllYPlus`) on `wing` (and `tipCap` under split-patch topologies), exact-restart Newton-Raphson parameters (`maxIter 100; tolerance 1e-07`), `OpenFoamCaseEmitter` revision and case-hash invariance preserving every `WallResolved` run key, `foam-dict-lint.py` 25-entry `TYPES_ALLOWED` parity, `MeshGateEvaluator` viscous-sublayer wall-law thresholds (`y+ p95 <= 2.0`, `y+ max <= 3.5`, all geometric checks unchanged), `CfdResumeGate` parity, and the pre-registered paired `R1` (`8444f0fa`) acceptance protocol requiring `|ΔCd| / Cd_R1 < 6.8%` (`FR-086` order-1 uncertainty band) and explicit Owner ruling before any live threshold or refusal limit moves.",
+      "tags": [
+        "area-5",
+        "cfd-run",
+        "openfoam",
+        "spalart-allmaras",
+        "wall-function",
+        "spalding",
+        "y-plus",
+        "mesh-gate",
+        "fr-160",
+        "contingency"
+      ],
+      "links": [
+        {
+          "to": "proof-fr160-envelope",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr086-grid-study",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr082-warm-water",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-cfd-run-pipeline",
+          "rel": "refines"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "a8fd0a92cad313cb962b2c42abcc0a2c250009b2a8707f7191acda555212d9d9"
+    },
+    {
       "id": "design-tip-corner-fillet",
       "path": "docs/design/tip-corner-fillet.md",
       "title": "Design: Tip corner points + G2 corner radii (FoilDSL 4.3)",
@@ -32220,6 +32268,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-setup-seeding"
     },
     {
+      "id": "surface-design-spalding-wall-law-fallback",
+      "path": "docs/design/spalding-wall-law-fallback.html",
+      "title": "Spalding Wall Law Fallback",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-spalding-wall-law-fallback"
+    },
+    {
       "id": "surface-design-tip-corner-fillet",
       "path": "docs/design/tip-corner-fillet.html",
       "title": "Tip Corner Fillet",
@@ -33024,5 +33080,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "0cca9a6375e43ffb5f471e21575d247e3118f3cf6013c03db9e73bac66df2fc5"
+  "graphSha256": "6c46d17314f86d44f3e18054c10f576d8b67b335c5449530fedc618dfc945468"
 };
