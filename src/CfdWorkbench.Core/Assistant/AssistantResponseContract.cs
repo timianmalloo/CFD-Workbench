@@ -343,7 +343,7 @@ public static class AssistantResponseContracts
                 }
             }
         }
-        if (input.ProposalKind is AssistantProposalKind.SetupSeed or AssistantProposalKind.GeometryEdit or AssistantProposalKind.CandidateIntentDelta)
+        if (input.ProposalKind is AssistantProposalKind.SetupSeed or AssistantProposalKind.GeometryEdit or AssistantProposalKind.CandidateIntentDelta or AssistantProposalKind.WingStrategy)
             List("Admitted profile ids", AdmittedProfileIds(input.AdmittedMySectionIds));
         Line("Shared context (the only numerals you may quote, besides cited lines)", input.SharedContextText);
         AppendLines(sb, input.ExcerptLines);
@@ -687,7 +687,31 @@ public static class AssistantResponseContracts
                 ],
                 """{"kind":"candidate-intent-delta","spanMeters":0.93,"areaSquareMeters":0.0845,"taper":0.34,"rootThicknessRatio":0.118,"anhedralDeg":-5,"washoutDeg":-1.2,"sweepQuarterChordDeg":2,"rootProfileId":"cfdw-surf-118","tipProfileId":"cfdw-surf-105","provenance":[{"fieldName":"spanMeters","tag":"Stated","valueDisplay":"930 mm","reason":"User prompt"},{"fieldName":"rootProfileId","tag":"Inferred","valueDisplay":"cfdw-surf-118","reason":"Admitted section"}]}""")
             ],
-            ["Never send coordinates, points, control vertices, meshes, forces or lift/drag values."])
+            ["Never send coordinates, points, control vertices, meshes, forces or lift/drag values."]),
+
+            new AssistantResponseContract(AssistantProposalKind.WingStrategy,
+            [
+                new ContractVariant("wing-strategy",
+                [
+                    Req("kind", Const("wing-strategy"), "the proposal kind"),
+                    Req("archetypeTitle", Str(), "short plain-English title for this wing archetype"),
+                    Req("summary", Str(), "one or two plain sentences; numerals only from shared context"),
+                    Req("rootProfileId", Str(), "an admitted Gen catalog profile id"),
+                    Req("midProfileId", Str(), "an admitted Gen catalog profile id"),
+                    Req("tipProfileId", Str(), "an admitted Gen catalog profile id"),
+                    Req("planformOutline", Enum("Tapered", "Elliptical", "Bell"), "spanwise planform outline family"),
+                    Req("archFamily", Enum("Flat", "Anhedral", "Dihedral", "Gull"), "spanwise arch curve family"),
+                    Req("archAngleDeg", Num(), "-15 to 15 deg"),
+                    Req("sweepQuarterChordDeg", Num(), "-10 to 20 deg"),
+                    Req("washoutDeg", Num(), "-8 to 2 deg"),
+                    Req("citedRuleIds", Arr(Str()), "non-empty list of K3D-* rule IDs"),
+                    Provenance
+                ],
+                """{"kind":"wing-strategy","archetypeTitle":"Bell Gull Glide","summary":"Three-station downwind gull wing balancing root stiffness, cruise bucket, and tip bubble ramp.","rootProfileId":"cfdw-glide-root-115","midProfileId":"cfdw-dw-092","tipProfileId":"cfdw-tip-ramp-084","planformOutline":"Bell","archFamily":"Gull","archAngleDeg":-4.5,"sweepQuarterChordDeg":4.0,"washoutDeg":-1.8,"citedRuleIds":["K3D-SEC-01","K3D-ARCH-02","K3D-MFG-01"],"provenance":[{"fieldName":"rootProfileId","tag":"Inferred","valueDisplay":"cfdw-glide-root-115","reason":"Root spar zone section"}]}""")
+            ],
+            ["Never send coordinates, points, control vertices, meshes, forces or lift/drag values.",
+             "Select only active Gen catalog profile IDs; never select LINK or Vend sections.",
+             "Never claim cavitation-free, ventilation-safe, optimized, best, recommended, certified, validated or converged."])
         };
         return contracts.ToDictionary(c => c.Kind);
     }

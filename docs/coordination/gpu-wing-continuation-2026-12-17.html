@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gpu Wing Continuation 2026 12 17</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from gpu-wing-continuation-2026-12-17.md</div><h1>Continuation plan — <code>x64-gpu</code> Option C Multi-Section Wing Implementation (Travel Pause, 2026-12-17)</h1>
+<h2>State at the Travel Pause</h2>
+<table><thead><tr><th>Item</th><th>Branch / Ref</th><th>State</th><th>Next Owner</th></tr></thead><tbody><tr><td><strong>Solver-time selector (`PR #41`)</strong></td><td><code>main</code> (<code>50a7c2d0</code>)</td><td><strong>Merged into `main`</strong> under Ruling 354 <code>DR-1</code> (full ARM64 ring incl. Desktop green; carries <code>7dd18082</code> NTFS junction fix).</td><td>Closed</td></tr><tr><td><strong>Multi-section 3D wing proposal, spec, architecture, `ADR-0018` (proposed), coordination plan</strong></td><td><code>main</code> (<code>d4b16c99</code>)</td><td><strong>Merged into `main`</strong> under Ruling 354 <code>DR-2</code> (docs-only; <code>SURFACE_LIMIT = 250</code> recorded in <code>decision-surface-limit-250.md</code>).</td><td>Closed for docs; <code>ADR-0018</code> awaits global admission ruling</td></tr><tr><td><strong>Phase 1 + Phase 2 Option C Implementation (Core + Analysis + `cfd-workbench wing` CLI)</strong></td><td><code>gpu/wing-goal-seeking-p1-p2</code> (based on <code>origin/main</code> <code>79777bc4</code>, tested at <code>d5654369</code>)</td><td><strong>Implemented and locally verified (`Core 1259/0`, `Analysis 559/0`, `Cli 107/0`, `Python 64/0`, `10/10` verify gates, `check-docs.py`, `xmsg.py check`, live CLI `&lt;= 16 s`, Carbon `PASS WITH CHANGES` with Gate 4 counts synced); pushed to `origin` with Draft PR opened for next-session `arm64` admission.</strong> Zero edits to protected <code>arm64</code> Wave-2/Studio/<code>CfdRun</code>/<code>rulings.md</code> paths.</td><td><code>arm64</code> coordinator (next session after travel)</td></tr><tr><td><strong>Phase 3 Desktop Studio Part C Visual Panels (`SEAM-WING-01`)</strong></td><td>Deferred (<code>docs/proof/gpu-wing-goal-seeking/seams.md</code>)</td><td>Awaits <code>arm64</code> Wave-2 Studio completion; Core/Analysis <code>WingGoalSeekReport</code> DTOs and <code>FoilDslBase64Chunks</code> transport are ready for zero-rework binding.</td><td><code>arm64</code> Wave-2 Studio track</td></tr></tbody></table>
+<h2>Resume Steps (Next Session After Travel)</h2>
+<ol><li><strong>On `arm64` (Surface Ultra):</strong></li></ol>
+<ul><li>Complete the existing <code>docs/coordination/continuation-2026-12-17.md</code> queue as prioritized.</li><li>Read <code>docs/coordination/xmsg.jsonl</code> (<code>py -3.15 tools/xmsg.py unread --as arm64 --mark</code>).</li><li>Review Draft PR for <code>gpu/wing-goal-seeking-p1-p2</code> (covering <code>FR-145</code>–<code>FR-152</code>, <code>ADR-0018</code>, <code>docs/proof/gpu-wing-goal-seeking/receipt.md</code>, and <code>docs/proof/gpu-wing-goal-seeking/seams.md</code>):</li><li>Have <code>arm64</code>&#x27;s Owner rule on accepting <code>ADR-0018</code> (<code>status: proposed</code> → <code>accepted</code>) and admitting <code>gpu/wing-goal-seeking-p1-p2</code> (global ruling number in <code>docs/notes/rulings.md</code>).</li><li>Run full <code>bash tools/run-tests.sh</code> (including ARM64 Desktop) + <code>tools/check-docs.py</code>, then join via <code>conductor-join.py</code>.</li></ul>
+<ol><li><strong>On `x64-gpu` (this laptop, after `gpu/wing-goal-seeking-p1-p2` lands on `main`):</strong></li></ol>
+<ul><li>Run report-only <code>coord worktree cleanup</code> (then <code>--remove</code> only on clean merged worktrees: <code>gpu/wing-opt-core</code>, <code>gpu/wing-opt-analysis-cli</code>, <code>gpu/foil-design-optimization-proposal</code>, <code>gpu/solver-time</code>, <code>gpu/desktop-control</code>, etc.).</li><li>Begin Phase 3 (<code>SEAM-WING-01</code> Studio visual panels) or Phase 4 (Tier-3 3D RANS verification behind the unselected 3D solver adapter) once ruled by <code>arm64</code>.</li></ul></main></body></html>

@@ -27,6 +27,7 @@ public static class AssistantContractInventory
         [AssistantProposalKind.ResultsExplanation] = typeof(ResultsExplanationProposal),
         [AssistantProposalKind.RequirementDecomp] = typeof(RequirementDecompProposal),
         [AssistantProposalKind.CandidateIntentDelta] = typeof(CandidateIntentDelta),
+        [AssistantProposalKind.WingStrategy] = typeof(WingStrategyProposal),
     };
 
     // Fields whose member name is not the field name in PascalCase. "kind" is the discriminator the validator dispatches on.

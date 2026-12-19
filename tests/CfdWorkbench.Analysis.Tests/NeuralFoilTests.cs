@@ -36,7 +36,7 @@ internal static class NeuralFoilTests
         AnalysisChecks.Check("NeuralFoil_Confidence_Low_ComputedFlaggedNeverRefused", LowConfidenceAdvisory);
         AnalysisChecks.Check("NeuralFoil_Telemetry_EmittedOnNormalPath", Telemetry);
         AnalysisChecks.Check("NeuralFoil_InferenceCost", InferenceCost);
-        AnalysisChecks.Check("NeuralFoil_All77CatalogGenSections_ComputableAndFinite", AllCatalogGenSectionsComputable);
+        AnalysisChecks.Check("NeuralFoil_All80CatalogGenSections_ComputableAndFinite", AllCatalogGenSectionsComputable);
     }
 
     private static void Fidelity()
@@ -282,7 +282,7 @@ internal static class NeuralFoilTests
         byte[] foil = FoilSource.MaterializeIds(FoilSource.Parse(File.ReadAllBytes(
             Path.Combine("docs", "examples", "foildsl", "foil-basic.foil"))));
         var active = Catalog.Load().Where(e => e.Class == AdmissionClass.Gen && e.DisabledReason is null).ToArray();
-        if (active.Length != 77) throw new Exception($"Expected 77 active GEN catalog entries, got {active.Length}");
+        if (active.Length != 80) throw new Exception($"Expected 80 active GEN catalog entries, got {active.Length}");
         var source = new NeuralFoilPolarSource(_ => null);
         foreach (var entry in active)
         {
