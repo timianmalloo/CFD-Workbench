@@ -264,6 +264,19 @@ readiness_self_test() {
   READINESS_ROOT="$dir/docs"
   expect "a docs-only merge skips" 0 "READINESS-SKIPPED docs-only: docs/notes/a.md" readiness_main
   expect "a docs-only merge never starts the harness" 1 "" test -f "$dir/docs/$READINESS_EXE_DIR/started"
+  echo r > "$dir/docs/docs/notes/repair.md"; git -C "$dir/docs" add docs/notes/repair.md; git -C "$dir/docs" commit -qm "docs repair"
+  expect "a docs-only merge + docs repair skips" 0 "READINESS-SKIPPED docs-only:" readiness_main
+  expect "a docs-only merge + docs repair never starts the harness" 1 "" test -f "$dir/docs/$READINESS_EXE_DIR/started"
+  git -C "$dir/run" checkout -qb side; echo 'class B {}' > "$dir/run/src/B.cs"
+  git -C "$dir/run" add src/B.cs; git -C "$dir/run" commit -qm side; git -C "$dir/run" checkout -q -
+  git -C "$dir/run" merge -q --no-ff -m merge side
+  mkdir -p "$dir/run/docs/notes"; echo r > "$dir/run/docs/notes/r.md"; git -C "$dir/run" add docs/notes/r.md; git -C "$dir/run" commit -qm "docs repair"
+  touch -t 200001010000 "$dir/run/src/A.cs" "$dir/run/src/B.cs"
+  printf '%s\n' 'PASS A' 'SPLIT-PARTS x' > "$dir/run/$READINESS_EXE_DIR/out.txt"
+  rm -f "$dir/run/$READINESS_EXE_DIR/started"
+  READINESS_ROOT="$dir/run"
+  expect "a code merge + docs repair runs the ring" 0 "READINESS-WALL" readiness_main
+  expect "a code merge + docs repair starts the harness" 0 "--harness --readiness" cat "$dir/run/$READINESS_EXE_DIR/started"
   unset READINESS_ROOT
   READINESS_TIMEOUT_S="$saved_n"; READINESS_KNOWN_PIN="$saved_pin"
 
