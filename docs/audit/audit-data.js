@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-19T16:18:58Z",
+  "generated": "2026-12-19T16:19:40Z",
   "audit": [
     {
       "actor": null,
@@ -55016,42 +55016,33 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MA7F0PYHS7S6V6J6KS7KXV42",
-      "shortname": "join-pr42-wing-goal-seeking",
-      "datetime": "2026-12-19T15:34:06Z",
-      "session": "neon-nextround-coord-20261219",
-      "prompt": "the join of origin/gpu/wing-goal-seeking-p1-p2 into main",
-      "summary": "Admitted x64-gpu Option C Phases 1-2 (Core.WingDesign, 3 clean-room cfdw-cst/1 sections, 20-rule K3D rulebook, WingStrategy 4-file contract, Analysis.WingDesign multi-fidelity goal-seeker, and wing brief|strategize|goal-seek|explain CLI) under Ruling 357 after 4/4 Ruling 355 lens PASS (#8) recount_seconds=0 (docs_only=False).",
-      "kind": "skill",
-      "skill": "execute-with-coordination",
-      "tool": null,
       "actor": null,
       "artifacts": [],
-      "tags": [],
-      "outcome": "success",
       "compiled": false,
-      "goal": "Admit x64 multi-section 3D wing goal-seeking code onto main after ADR-0018 acceptance and 4-lens audit",
+      "datetime": "2026-12-19T15:34:06Z",
       "done_when": "conductor-join passes with full ARM64 Release ring, readiness ring, verify gates, and push to origin/main",
-      "tier": "T1",
+      "duration_seconds": 970.0,
       "fan_out": 0,
+      "goal": "Admit x64 multi-section 3D wing goal-seeking code onto main after ADR-0018 acceptance and 4-lens audit",
+      "id": "al-01MA7F0PYHS7S6V6J6KS7KXV42",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of origin/gpu/wing-goal-seeking-p1-p2 into main",
+      "session": "neon-nextround-coord-20261219",
+      "shortname": "join-pr42-wing-goal-seeking",
       "signals": {
-        "verification_path": true,
+        "acceptance_met": true,
         "verification_executed": true,
-        "acceptance_met": true
+        "verification_path": true
       },
+      "skill": "execute-with-coordination",
       "started_at": "2026-12-19T15:17:56Z",
-      "duration_seconds": 970.0
+      "summary": "Admitted x64-gpu Option C Phases 1-2 (Core.WingDesign, 3 clean-room cfdw-cst/1 sections, 20-rule K3D rulebook, WingStrategy 4-file contract, Analysis.WingDesign multi-fidelity goal-seeker, and wing brief|strategize|goal-seek|explain CLI) under Ruling 357 after 4/4 Ruling 355 lens PASS (#8) recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
     },
     {
-      "id": "al-01MA7HJVMJ4DW8CTE6ZVC258MH",
-      "shortname": "join-t1-studio-ui",
-      "datetime": "2026-12-19T16:18:58Z",
-      "session": "neon-nextround-coord-20261219",
-      "prompt": "the join of swarm-t1-studio-ui-45ba44be into main",
-      "summary": "Joined t1-studio-ui (c25ea6f7) after Adversary PASS #32 and #49: inline EvalRequiredCard + /eval, 38*/Auto/62* GridSplitter persisted in DisplayPreferences, lossless Inline/Docked stream toggle with wrapped SelectableTextBlock receipts, and elimination of PreferenceStore shared mutable loaded field race (Rulings 356, 359). recount_seconds=0 (docs_only=False).",
-      "kind": "skill",
-      "skill": "execute-with-coordination",
-      "tool": null,
       "actor": null,
       "artifacts": [
         "src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml",
@@ -55059,20 +55050,60 @@ window.AUDIT_DATA = {
         "src/CfdWorkbench.Persistence/PreferenceStore.cs",
         "tests/CfdWorkbench.Desktop.Tests/StudioDesktopTests.cs"
       ],
-      "tags": [],
-      "outcome": "success",
       "compiled": false,
-      "goal": "Land CFD Studio v2.2 UI/flow improvements (STU-EVAL, STU-SPLIT, STU-STREAM) and PreferenceStore concurrent-loader fix cleanly on main with full Release + readiness ring proof.",
+      "datetime": "2026-12-19T16:18:58Z",
       "done_when": "conductor-join.py passes full Release test + readiness + verify-gates ring and pushes green origin/main.",
-      "tier": "T1",
+      "duration_seconds": 958.0,
       "fan_out": 0,
+      "goal": "Land CFD Studio v2.2 UI/flow improvements (STU-EVAL, STU-SPLIT, STU-STREAM) and PreferenceStore concurrent-loader fix cleanly on main with full Release + readiness ring proof.",
+      "id": "al-01MA7HJVMJ4DW8CTE6ZVC258MH",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of swarm-t1-studio-ui-45ba44be into main",
+      "session": "neon-nextround-coord-20261219",
+      "shortname": "join-t1-studio-ui",
       "signals": {
-        "verification_path": true,
+        "acceptance_met": true,
         "verification_executed": true,
-        "acceptance_met": true
+        "verification_path": true
       },
+      "skill": "execute-with-coordination",
       "started_at": "2026-12-19T16:03:00Z",
-      "duration_seconds": 958.0
+      "summary": "Joined t1-studio-ui (c25ea6f7) after Adversary PASS #32 and #49: inline EvalRequiredCard + /eval, 38*/Auto/62* GridSplitter persisted in DisplayPreferences, lossless Inline/Docked stream toggle with wrapped SelectableTextBlock receipts, and elimination of PreferenceStore shared mutable loaded field race (Rulings 356, 359). recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/proof/fr160-envelope/README.md",
+        "src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-19T14:13:38Z",
+      "done_when": "checkMesh passes both wings at 1.00 um; 32-wing survey recorded; hashes and envelope corners pinned; Core, Analysis, store_subset and check-docs green.",
+      "duration_seconds": 1677.0,
+      "fan_out": 0,
+      "goal": "FR-160 Steps 3 and 4 under red-first TDD: a 1.00 um mesh that passes the gate on example and tapered with every checked hash unchanged; FirstLayerHeightFor(speed, nu, alpha).",
+      "id": "al-01MA7ADC6774KD2EEC9RT7X0TV",
+      "kind": "skill",
+      "outcome": "partial",
+      "prompt": "Ruling 358 Wave-1 track t2-fr160-mesher: FR-160 Steps 3 and 4 (1.00 um LE-corner mesher gate with hash invariance; h(X, alpha) first-cell sizing).",
+      "session": "t2-fr160-mesher",
+      "shortname": "fr160-mesher-steps-3-4",
+      "signals": {
+        "acceptance_met": false,
+        "regression": false,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "implement",
+      "started_at": "2026-12-19T13:45:41Z",
+      "summary": "1.00 um passes checkMesh on both proof wings (example 68.33 deg / 3.671 / 908.5; tapered 69.92 / 3.920 / 917.8; Mesh OK). Survey 11/32 at 1.00 um (under the Ruling 358 sec 5 floor of 14): decision request posted, Spalding not self-activated. h(X, alpha) added with the checked range kept on the old switches; all 14 checked hashes unchanged; 32 envelope corners pinned.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
     }
   ],
   "changes": [

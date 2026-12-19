@@ -21215,7 +21215,7 @@ window.DOCS_INDEX = {
       "phase": "plan",
       "reviewBy": "",
       "reviewSuggested": [],
-      "summary": "Arithmetic for FR-160 (P0): speed over viscosity at 25 kn over 18-24.5 C salt and fresh water from IttcWater.csv, against the Ruling 342 and 351 limits, and the first cell the worst point needs at 3, 6 and 10 deg by the p95 ~ h x X^0.93 model anchored on R1. The first-cell figures are Inferred.",
+      "summary": "Arithmetic for FR-160 (P0): speed over viscosity at 25 kn over 18-24.5 C salt and fresh water from IttcWater.csv, against the Ruling 342 and 351 limits, and the first cell the worst point needs at 3, 6 and 10 deg by the p95 ~ h x X^0.93 model anchored on R1. The first-cell figures are Inferred. Steps 3 and 4 (Ruling 358): a 1.00 um mesh that passes checkMesh on both proof wings, with no checked mesh hash moved; the 32-wing survey passes 11 of 32 at 1.00 um (under the floor of 14, a decision request); and h(X, alpha) sizing.",
       "tags": [
         "cfd",
         "proof",
@@ -21233,7 +21233,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c6e3234e5ae90ce2963d06803a6998214e871c9f64f67aa9d3d1399f7a5d047c"
+      "sourceSha256": "58fde42480da992db1c03d692bf2bf7d19a790c8086772cdf508548c86e59f56"
     },
     {
       "id": "proof-frz-red-first",
@@ -33024,5 +33024,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "16fff46646b9706fdfe3152f14aee27033717e5f8ce10066b9ac6400d5933b60"
+  "graphSha256": "5fedf9d94290c40224a15e2344bb329455a445e103004f28af4d0b029d046ed1"
 };

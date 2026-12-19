@@ -2,7 +2,7 @@
 id: proof-fr160-envelope
 title: "FR-160: the warm-water envelope - what speed over viscosity and first cell the 18-24.5 C base range needs"
 type: proof-pack
-summary: "Arithmetic for FR-160 (P0): speed over viscosity at 25 kn over 18-24.5 C salt and fresh water from IttcWater.csv, against the Ruling 342 and 351 limits, and the first cell the worst point needs at 3, 6 and 10 deg by the p95 ~ h x X^0.93 model anchored on R1. The first-cell figures are Inferred."
+summary: "Arithmetic for FR-160 (P0): speed over viscosity at 25 kn over 18-24.5 C salt and fresh water from IttcWater.csv, against the Ruling 342 and 351 limits, and the first cell the worst point needs at 3, 6 and 10 deg by the p95 ~ h x X^0.93 model anchored on R1. The first-cell figures are Inferred. Steps 3 and 4 (Ruling 358): a 1.00 um mesh that passes checkMesh on both proof wings, with no checked mesh hash moved; the 32-wing survey passes 11 of 32 at 1.00 um (under the floor of 14, a decision request); and h(X, alpha) sizing."
 status: active
 owner: "@timianmalloo"
 phase: plan
@@ -31,3 +31,91 @@ and nothing run.
 
 **Not claimed.** No run has measured any point above 6 deg on the thin cells, or any negative angle. The plan that turns this into
 measurements is the "P0: FR-160" section of `docs/coordination/continuation-2026-12-17.md`.
+
+## Steps 3 and 4 (Ruling 358, track t2-fr160-mesher, 2026-12-19): a 1.00 um mesh and h(X, alpha)
+
+**Result first.** Both proof wings pass every mesh limit at 1.00 um, in-process and in OpenFOAM's `checkMesh`. The 32-wing survey
+(seed 82) passes **11 of 32** at 1.00 um, against 20 / 17 / 16 at 1.40 / 1.25 / 1.15 um. That is under Ruling 358 §5's floor of
+14, so the Spalding fallback trigger is met. It is not self-activated: a decision request goes to the coordinator. Every checked
+case keeps its first cell and its mesh hash.
+
+### What changed in the mesher (only below 1.15 um)
+
+All three changes key on the requested height `< ThinnerFirstLayerHeightMeters` (1.15 um) through one derived value,
+`DerivedFor(...).HeldH1`: the thinner cell's h1 (2 x 1.15 um / R) below 1.15 um, and h1 itself at 1.15 um and above.
+- **The tip region holds the thinner cell's wall height.** `WallBase(k)` is h1 + (HeldH1 - h1) x (1 - SmoothStep(|y - y_tip| /
+  8 mm)). So within 8 mm of the tip plane, on both sides, the wall cells are the 1.15 um mesh's cells. They ease back to 1.00 um
+  inboard. Its product with the tip-edge ease never goes above h1.
+- **The cap's corner compression uses HeldH1** (`CapCornerFraction` = 0.6 x HeldH1 / hB). The corner's first cap cell is the 1.15
+  um mesh's cell.
+- **Identity at 1.15 um and above.** h1 + 0 x s is h1 exactly, and HeldH1 / hB is the old h1 / hB. The 10 node pins (1.40, 1.25 and
+  1.15 um, refined 1.15 and 1.3225) pass, and so do the derived-settings pins, with a new HeldH1 column and a 1.00 um row.
+- **Trade, Inferred.** Within 8 mm of the tip, and at the LE corner, the first cell is the 1.15 um mesh's, not 1.00 um. The y+ max
+  on those faces is about 1.15 / 1.00 of what a full 1.00 um mesh would give there. p95 is set by the whole wing, so it should not
+  move (Inferred: the 8 mm band is a small share of the span; no run measured it). Wave 2's runs measure y+.
+
+### The probe, mesh only: in-process measures (`OpenFoamQuality` with the gate's layer probe)
+
+| Wing, 1.00 um | Gate | Non-orthogonality max | Skewness max | Aspect max | Min weight | Wing faces with 10+ layers | Non-positive volumes |
+|---|---|---|---|---|---|---|---|
+| example, before the change | FAIL | 70.65 (first cap step at the LE corner) | 3.671 | 911.8 | 0.0474 (TE cap step) | 1.0000 (min 17) | 0 |
+| tapered, before the change | FAIL | 69.92 (core by the nose pole) | 3.920 | 917.8 | 0.0490 (TE cap step) | 1.0000 (min 18) | 0 |
+| example, as committed | PASS | 68.33 | 3.671 | 908.5 | 0.0533 | 1.0000 | 0 |
+| tapered, as committed | PASS | 69.92 (core by the nose pole) | 3.920 | 917.8 | 0.0554 | 1.0000 | 0 |
+
+Before the change the example also tripped the LE-corner tilt tripwire (33.6 degrees, limit 30). The bounded sweep, in order:
+1. The cap's corner compression alone fixed nothing at the corner (70.62).
+2. A beyond-tip ease over 0.5 mm fixed the weight but tilted the outer cells 28.4 degrees (the tripwire limit is 15).
+3. The 8 mm tip region, as committed, passes.
+4. Holding the far step and the core's first cell at the 1.15 um values changed no binding value on wings w01 to w09. It was reverted.
+
+### OpenFOAM checkMesh (WSL `cfdw-openfoam2512-arm64`)
+
+Run by `checkmesh.sh` on 2026-12-19, OpenFOAM v2512, on the code as committed. Both meshes report "Mesh OK" (0 failed checks):
+
+| Wing, 1.00 um | Cells | Non-orthogonality max (average) | Max skewness | Max aspect ratio | Min volume | Cell volumes, face pyramids |
+|---|---|---|---|---|---|---|
+| example | 7 687 622 | 68.3306 (7.495) | 3.67097 | 908.496 | 3.39e-16 m3 | OK, OK |
+| tapered | 8 344 445 | 69.9249 (9.219) | 3.92049 | 917.782 | 2.83e-16 m3 | OK, OK |
+
+checkMesh agrees with the in-process measures to the digits shown. The layer coverage is the gate's probe, which checkMesh does
+not measure: 1.0000 of the wing faces have 10+ layers on both wings.
+
+The case writer is a probe-only patch (`checkmesh-writer.patch`). The script applies it for one build and then reverts it.
+STORE-SUBSET keeps writing files and reading the environment out of `StructuredWingMeshTests.cs`.
+
+### The 32-wing survey at 1.00 um (seed 82, 347 s)
+
+**11 of 32 pass** (w01, w02, w03, w08, w15, w18, w19, w20, w28, w30, w31). At 1.15 um, 16 of 32 passed.
+- **Five wings fail at 1.00 um only:** w06 (72.25), w09 (71.09), w17 (70.53), w24 (70.72) and w32 (70.55). Each one is
+  non-orthogonality in the core by the nose pole, 84 to 111 mm past the tip. This is w04's failure at 1.15 um: place 2 of the
+  FR-082 design, the pole, not the corner.
+- **The 16 wings that fail at 1.15 um still fail.** w04 is at the pole (72.56). w05 and w16 fail on the TE cap weight (0.0481 and
+  0.0487). The rest fail on the outer-tilt tripwire and the pole or the LE-corner non-orthogonality (w23 and w27 read 74.8 and
+  74.7). None of them passes at 1.00 um.
+
+| First cell | Wings that pass every limit |
+|---|---|
+| 1.40 um | 20 of 32 |
+| 1.25 um | 17 of 32 |
+| 1.15 um | 16 of 32 |
+| 1.00 um | 11 of 32 |
+
+### h(X, alpha): `StructuredWingMesh.FirstLayerHeightFor(speed, nu, alphaDeg)`
+
+- The rule is the largest of 1.40, 1.25, 1.15 and 1.00 um whose modelled p95 is at most 0.95. The model is 0.929 x (h / 1.15 um) x
+  (X / 1.37239e7)^0.93 x 1.0516^(max(0, |alpha| - 3) / 3), anchored on R1. Inferred.
+- **Inside the checked range** (|alpha| up to 6 deg, and X up to R1's point x 1.001) the rule keeps the old switches. Without that,
+  the model would move checked cases: 30 kn at 15 C models 0.959 on 1.25 um (measured 0.954, and it passed), and R3 / R4 model
+  0.977 on 1.15 um.
+- The two-argument overload forwards to 3 deg. `CfdCaseModels.WingRun` passes `op.AlphaDeg`.
+- **The tests pin:**
+  - all 14 checked-case hashes (`MeshHash_CheckedWingCases_FirstCellAndHashUnchanged`);
+  - 32 envelope corners (`FirstLayerHeight_EnvelopeCorners_SpeedWaterAngle_Pinned`). At 25 kn the 24.5 C fresh corners and the
+    10 deg corners at 24.5 C take 1.00 um.
+  - The model reads 0.929 at R1, and -alpha thins as +alpha does.
+
+**Reproduce.** `bash docs/proof/fr160-envelope/run-gates.sh` runs the pins and the hashes. `bash docs/proof/fr160-envelope/checkmesh.sh`
+runs the probe and checkMesh. `py -3.15 docs/proof/fr160-envelope/derived-pins.py` prints the derived-settings rows. For the survey,
+run `CFDW_MESH_SURVEY=1.0 CFDW_MESH_SURVEY_SEED=82 CFD_TEST_ONLY=StructuredWingMesh_Survey` with the Core harness. The cases and
+the logs stay in `.tmp-cfd/`, out of git.

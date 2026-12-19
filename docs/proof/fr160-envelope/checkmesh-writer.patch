@@ -1,0 +1,37 @@
+diff --git a/tests/CfdWorkbench.Core.Tests/StructuredWingMeshTests.cs b/tests/CfdWorkbench.Core.Tests/StructuredWingMeshTests.cs
+index f356626f..764a2f2a 100644
+--- a/tests/CfdWorkbench.Core.Tests/StructuredWingMeshTests.cs
++++ b/tests/CfdWorkbench.Core.Tests/StructuredWingMeshTests.cs
+@@ -401,6 +401,23 @@ internal static class StructuredWingMeshTests
+         }
+     }
+ 
++    /// <summary>
++    /// FR-160: <c>CFDW_MESH_SURVEY_WRITE</c> names a folder where the probe (the named wings only, never the random ones) writes each mesh
++    /// as an OpenFOAM case with a minimal controlDict, for a real <c>checkMesh</c> in the WSL distro (docs/proof/fr160-envelope). The
++    /// folder stays out of git (.tmp-cfd).
++    /// </summary>
++    private static readonly string? MeshSurveyWriteDirectory = Environment.GetEnvironmentVariable("CFDW_MESH_SURVEY_WRITE");
++
++    private static void WriteCase(StructuredWingMeshData mesh, string caseDir)
++    {
++        string poly = Path.Combine(caseDir, "constant", "polyMesh"), system = Path.Combine(caseDir, "system");
++        Directory.CreateDirectory(poly);
++        Directory.CreateDirectory(system);
++        File.WriteAllText(Path.Combine(system, "controlDict"), "FoamFile { version 2.0; format ascii; class dictionary; object controlDict; }\n" +
++            "application simpleFoam; startFrom startTime; startTime 0; stopAt endTime; endTime 1; deltaT 1; writeControl timeStep; writeInterval 1;\n");
++        StructuredWingMesh.Write(mesh, file => new StreamWriter(Path.Combine(poly, file)));
++    }
++
+     private static void Survey(string cells, string? wings, string? seed)
+     {
+         double[] firstCells = [.. cells.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+@@ -438,6 +455,8 @@ internal static class StructuredWingMeshTests
+                 {
+                     var mesh = StructuredWingMesh.Build(source, firstCells[c], new DomainExtents());
+                     double build = clock.Elapsed.TotalSeconds;
++                    if (MeshSurveyWriteDirectory is { Length: > 0 } writeRoot && !name.StartsWith('w'))
++                        WriteCase(mesh, Path.Combine(writeRoot, FormattableString.Invariant($"{name}-{firstCells[c] * 1e6:0.00}um")));
+                     var (failed, q, wing, layers) = Limits(mesh, generatedWing: name != "example");
+                     if (failed.Count == 0) passed[c]++;
+                     Console.WriteLine(FormattableString.Invariant(
