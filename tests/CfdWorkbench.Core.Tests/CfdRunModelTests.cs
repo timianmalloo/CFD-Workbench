@@ -33,6 +33,8 @@ internal static class CfdRunModelTests
         Check("TypedCaseModel_NonFiniteOrLocaleComma_RefusedBeforeEmit", NonFiniteOrLocaleComma_RefusedBeforeEmit);
         Check("OpenFoamEmitter_DeterministicAndStrictTypesAllowed", OpenFoamEmitter_DeterministicAndStrictTypesAllowed);
         Check("Su2Emitter_FreeSurfaceOrCavitation_UnsupportedBeforeLeavingPending", Su2Emitter_CapabilityGateAndEmit);
+        Check("Su2Emitter_CauchyLiftDragStop_FromWindowAndCaps", Su2Emitter_CauchyLiftDragStop);
+        Check("DisciplinePreset_CRe_AdmittedPolarBounds", DisciplinePreset_CRe_AdmittedPolarBounds);
         Check("MeshGate_DrF31A_And_DrF23_ExactBoundaries", MeshGate_ExactBoundaries);
         Check("MeshGate_YPlusP95Basis_CarriedToTheRecord_AbsentWhenUnknown", MeshGate_YPlusP95Basis);
         Check("MeshGate_EvaluatorVersion_RecordedAndLegacyJsonReadsAsZero", MeshGate_EvaluatorVersion);
@@ -193,6 +195,58 @@ internal static class CfdRunModelTests
         Equal(true, f1["case.cfg"].Contains("HISTORY_OUTPUT=", StringComparison.Ordinal));
         Equal(true, f1["case.cfg"].Contains("CONV_FILENAME= history", StringComparison.Ordinal));
         Equal(false, f1["case.cfg"].Contains('#'));
+    }
+
+    /// <summary>
+    /// FR-067: the SU2 stop is the residual floor and a Cauchy rule on lift and drag. The window is the case model's
+    /// averaging window. The epsilon is the tightest force tolerance, the model's stop share of the smaller half-band cap.
+    /// Su2CaseEmitter has no revision field and CaseRevision_EmittedText_PinnedToItsRevision does not hash case.cfg (FR-076).
+    /// </summary>
+    private static void Su2Emitter_CauchyLiftDragStop()
+    {
+        var model = SampleCase(backend: CfdBackendKind.Su2);
+        string cfg = Su2CaseEmitter.EmitConfigFiles(model)["case.cfg"];
+        AssertCauchy(cfg, model);
+        Equal(false, cfg.Contains('#'));
+        Equal(false, cfg.Contains('\r'));
+        Refuses("CFD-UNSUPPORTED-BC", () => Su2CaseEmitter.EmitConfigFiles(model with { WallTreatment = WallTreatmentKind.SpaldingAllYPlus }));
+
+        var tighter = model with { AveragingWindowIterations = 80, ClHalfBandCap = 1e-5, CdHalfBandCap = 2e-4 };
+        string changed = Su2CaseEmitter.EmitConfigFiles(tighter)["case.cfg"];
+        AssertCauchy(changed, tighter);
+        Equal(false, changed.Contains($"CONV_CAUCHY_ELEMS= {model.AveragingWindowIterations.ToString(CultureInfo.InvariantCulture)}\n", StringComparison.Ordinal));
+        double loose = CauchyEps(model), tight = CauchyEps(tighter);
+        Equal(true, tight < loose);
+        Equal(false, changed.Contains($"CONV_CAUCHY_EPS= {loose.ToString("G17", CultureInfo.InvariantCulture)}\n", StringComparison.Ordinal));
+    }
+
+    private static void AssertCauchy(string cfg, TypedCaseModel model)
+    {
+        Equal(true, cfg.Contains("CONV_RESIDUAL_MINVAL= -8\n", StringComparison.Ordinal));
+        Equal(true, cfg.Contains("CONV_FIELD= (RMS_PRESSURE, LIFT, DRAG)\n", StringComparison.Ordinal));
+        Equal(true, cfg.Contains($"CONV_CAUCHY_ELEMS= {model.AveragingWindowIterations.ToString(CultureInfo.InvariantCulture)}\n", StringComparison.Ordinal));
+        Equal(true, cfg.Contains($"CONV_CAUCHY_EPS= {CauchyEps(model).ToString("G17", CultureInfo.InvariantCulture)}\n", StringComparison.Ordinal));
+    }
+
+    private static double CauchyEps(TypedCaseModel model) =>
+        OpenFoamCaseEmitter.StopToleranceShare * Math.Min(model.ClHalfBandCap, model.CdHalfBandCap);
+
+    /// <summary>FR-109: the c-re preset shows the admitted polar envelope, Re 5e4 to 1e6 (Ruling 334, Ruling 338 10a).</summary>
+    private static void DisciplinePreset_CRe_AdmittedPolarBounds()
+    {
+        Equal(50_000.0, DisciplinePresets.PolarMinReynolds);
+        Equal(1_000_000.0, DisciplinePresets.PolarMaxReynolds);
+        Equal(WingDesign.WingBriefCompiler.AdmittedReMin, DisciplinePresets.PolarMinReynolds);
+        Equal(WingDesign.WingBriefCompiler.AdmittedReMax, DisciplinePresets.PolarMaxReynolds);
+        foreach (var preset in DisciplinePresets.All)
+        {
+            var row = DisciplinePresets.DefaultConstraints(preset, preset.DefaultClassRulePresetId, preset.DefaultClassRuleVersion, preset.DefaultFrontWingLoadN)
+                .Single(r => r.Id == "c-re" && r.Kind == "polar-re-envelope");
+            Equal<double?>(50_000.0, row.BoundMin);
+            Equal<double?>(1_000_000.0, row.BoundMax);
+            Equal<double?>(DisciplinePresets.PolarMinReynolds, row.BoundMin);
+            Equal<double?>(DisciplinePresets.PolarMaxReynolds, row.BoundMax);
+        }
     }
 
     private static void MeshGate_ExactBoundaries()
