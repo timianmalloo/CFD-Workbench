@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace CfdWorkbench.Core;
@@ -79,9 +80,12 @@ public sealed class SourceParse
     }
 }
 
+[JsonSerializable(typeof(string))]
+internal partial class FoilTokenJsonContext : JsonSerializerContext;
+
 internal sealed record SourceToken(string Text, int Start, int End)
 {
-    internal string String => JsonSerializer.Deserialize<string>(Text) ?? "";
+    internal string String => JsonSerializer.Deserialize(Text, FoilTokenJsonContext.Default.String) ?? "";
 }
 internal readonly record struct TangentDraft(SourceToken Id, SourceToken Kind, SourceToken? Angle);
 internal readonly record struct TangentRow(string Id, string Kind, double? Angle)
