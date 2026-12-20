@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-20T02:26:37Z",
+  "generated": "2026-12-20T02:44:23Z",
   "audit": [
     {
       "actor": null,
@@ -55310,6 +55310,38 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-20T02:10:15Z",
       "duration_seconds": 982.0
+    },
+    {
+      "id": "al-01MA8NC1HMVB3K7H9KXCCAJVC0",
+      "shortname": "join-t9-resume-setup-sec",
+      "datetime": "2026-12-20T02:44:23Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "Joined t9-resume-setup-sec (b60d4115) after 5-lens Adversary PASS #79: FR-122 constant/polyMesh BLAKE3 digest and MeshGateEvaluator.CurrentEvaluatorVersion = 2 resume verification, and FR-124 collapsed-by-default TermsExpander shown-before-accept combined-consent gate across Core/Analysis/Desktop/Cli (COPY-1630..1633, Ruling 362). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Core/CfdRun/MeshGateEvaluator.cs",
+        "src/CfdWorkbench.Analysis/CfdRun/CfdResumeGate.cs",
+        "src/CfdWorkbench.Analysis/SolverSetup/SolverSetupService.cs",
+        "src/CfdWorkbench.Desktop/SolverSetup/SolverSetupView.axaml.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Land FR-122 checkpoint resume verification and FR-124 shown-before-accept consent gate cleanly on main before releasing JOIN-HOLD for Wave-2 FR-160 solves.",
+      "done_when": "conductor-join.py passes full Release test + readiness + verify-gates ring and pushes green origin/main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-20T02:27:56Z",
+      "duration_seconds": 987.0
     }
   ],
   "changes": [
