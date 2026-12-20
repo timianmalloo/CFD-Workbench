@@ -14,6 +14,7 @@ internal static class GuidedInventoryTests
     internal static void Run()
     {
         Check("GuidedInventory_EveryResponseFieldHasConsumerOrRefusal_PlantedUnreadFieldFails", Inventory);
+        Check("GuidedInventory_Fr054_EveryConsumedMemberHasADeclaredProductReader_MissingOneIsUnread", ProductReaders);
         Check("GuidedInventory_TierCfd_RefusedWithCodeNamingW6", TierCfd);
         Check("GuidedInventory_TierCfd_GuidedSectionCheckOnePointAccepted_OtherCfdRefused", TierCfdGuidedSectionCheck);
     }
@@ -55,7 +56,11 @@ internal static class GuidedInventoryTests
         Equal("ExperimentConfig/sweep.tier=cfd:AI-TIER-CFD-W6",
             string.Join(", ", map.Where(d => d.RefusalCode is not null).Select(d => d.Path + ":" + d.RefusalCode)));
         Equal("CaseDiffProposal.Changes", map.Single(d => d.Path == "CaseDiff/case-diff.changes").Consumer);
-        Equal("ExperimentConfigProposal.Objectives", map.Single(d => d.Path == "ExperimentConfig/optimize.objectives").Consumer);
+        Equal("ExperimentConfigProposal.Mode", map.Single(d => d.Path == "ExperimentConfig/optimize.mode").Consumer);
+        // FR-054: Objectives was listed here as consumed on the strength of its record property alone; no product method reads it.
+        var objectives = map.Single(d => d.Path == "ExperimentConfig/optimize.objectives");
+        Equal(null, objectives.Consumer);
+        Equal(true, objectives.KnownUnread is not null);
 
         // A planted field that no member reads is unread.
         var geometry = AssistantResponseContracts.For(AssistantProposalKind.GeometryEdit);
@@ -66,6 +71,33 @@ internal static class GuidedInventoryTests
         };
         var contracts = AssistantResponseContracts.All.Where(c => c.Kind != AssistantProposalKind.GeometryEdit).Append(planted).ToList();
         Equal("GeometryEdit/geometry-edit.plantedField", string.Join(", ", AssistantContractInventory.Unread(contracts)));
+    }
+
+    // FR-054: a record member is not enough; it counts as read only while a product reader is declared for it (the Desktop harness
+    // proves the declared reader calls it). A member whose reader entry is gone is unread; an entry that names no member is stale.
+    private static void ProductReaders()
+    {
+        var map = AssistantContractInventory.Map(AssistantResponseContracts.All);
+        var readers = AssistantContractInventory.ProductReaders;
+        var members = map.Where(d => d.Property is not null && d.RefusalCode is null).ToArray();
+        string Key(ContractFieldDisposition d) => d.Property!.DeclaringType!.Name + "." + d.Property.Name;
+        string[] withReader = members.Where(d => d.ProductReader is not null).Select(Key).Distinct().Order(StringComparer.Ordinal).ToArray();
+        string[] waived = members.Where(d => d.KnownUnread is not null).Select(Key).Distinct().Order(StringComparer.Ordinal).ToArray();
+        Equal(string.Join(", ", withReader), string.Join(", ", readers.Keys.Order(StringComparer.Ordinal)));   // no entry names a member the contracts lack
+        Equal(string.Join(", ", waived), string.Join(", ", AssistantContractInventory.KnownUnreadMembers.Keys.Order(StringComparer.Ordinal)));
+        Equal("", string.Join(", ", withReader.Intersect(waived)));
+        // The known-unread list is pinned: a new record member nothing reads must fail, not be added here to pass.
+        Equal("AnalysisExplanationProposal.Citations, CaseDiffProposal.CreatesNewDraftVersion, CaseDiffProposal.TargetExperimentId, "
+            + "ExperimentConfigProposal.IncludeAcavConstraint, ExperimentConfigProposal.Objectives, ResultsExplanationProposal.Citations, "
+            + "ResultsExplanationProposal.SampleRunId, ResultsExplanationProposal.SeparationCriterion, ResultsExplanationProposal.Text, "
+            + "RunFailureExplanationProposal.Citations, RunFailureExplanationProposal.Hypotheses, RunFailureExplanationProposal.Observations, "
+            + "RunFailureExplanationProposal.Text, WingStrategyProposal.Provenance", string.Join(", ", waived));
+        foreach (string reader in readers.Values)
+            Equal(true, reader.Split('.', 2) is [{ Length: > 0 }, { Length: > 0 }] && !reader.StartsWith("AssistantValidators.", StringComparison.Ordinal));
+
+        var without = readers.Where(r => r.Key != "CaseDiffProposal.Changes").ToDictionary(r => r.Key, r => r.Value);
+        Equal("CaseDiff/case-diff.changes", string.Join(", ", AssistantContractInventory.Unread(AssistantResponseContracts.All, without)));
+        Equal(null, AssistantContractInventory.Map(AssistantResponseContracts.All, without).Single(d => d.Path == "CaseDiff/case-diff.changes").ProductReader);
     }
 
     private static void TierCfd()

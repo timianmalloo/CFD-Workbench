@@ -27,6 +27,7 @@ internal static class StudioSolveCliTests
         failures += await RunOne("StudioSolveCli_DefaultedWaterAndDepth_SaidInTheOutput_NothingSaidWhenStated", CheckDefaultsSaidAsync);
         failures += await RunOne("CfdRunCli_Water_ChangesTheCaseHash_OutOfRangeRefusedByName", CheckCfdRunWaterAsync);
         failures += await RunOne("StudioSolveCli_OneRunner_NoSecondPipelineNoSecondBundleWriter", CheckOneRunner);
+        failures += await RunOne("StudioSolveCli_Fr129_EveryPrintedLine_PassesTheLab01ClaimLint", CheckLab01LintAsync);
         return failures;
     }
 
@@ -80,14 +81,14 @@ internal static class StudioSolveCliTests
         Require(!text.Contains("queued", StringComparison.OrdinalIgnoreCase), "the console no longer says the run is queued: " + text);
         Require(factory.CreateCalls == 1, $"one substrate was made ({factory.CreateCalls})");
         Require(text.Contains("Point 1 of 1: 15 kn at 3.0 deg", StringComparison.Ordinal), "the point is named: " + text);
-        Require(text.Contains("Solve ended: 1 of 1 point converged.", StringComparison.Ordinal), "the plan's end is said: " + text);
+        Require(text.Contains("Solve ended: 1 of 1 point passed the convergence check; each point's line says what was checked.", StringComparison.Ordinal), "the plan's end is said: " + text);
         var files = Bundles(root);
         Require(files.Length == 1, $"one flow bundle was written ({files.Length})");
         Require(Path.GetFileName(Path.GetDirectoryName(files[0])) == StudioFlowStore.FolderName && text.Contains(files[0], StringComparison.Ordinal),
             "the bundle is in the run's flow folder, and its path is printed: " + text);
         var flow = FlowArtifactExtractor.ReadBundle(files[0]);
         Require(Math.Abs(flow.Provenance.SpeedMps - 15 * CfdWorkbench.Core.DisciplinePresets.KnotsToMps) < 1e-9 && flow.Provenance.AlphaDeg == 3, "the bundle is of the stated point");
-        Require(text.Contains("Converged", StringComparison.Ordinal) || text.Contains("Not converged", StringComparison.Ordinal), "the outcome is printed: " + text);
+        Require(text.Contains("Converged", StringComparison.Ordinal) || text.Contains("Did not pass the convergence check", StringComparison.Ordinal), "the outcome is printed: " + text);
     }
 
     private static async Task CheckBatchAndMultiPointAsync()
@@ -105,6 +106,26 @@ internal static class StudioSolveCliTests
         var (exit2, text2) = await CommandAsync("/solve confirm");
         Require(exit2 == 2 && text2.Contains("STU-SIMREQ-INCOMPLETE", StringComparison.Ordinal) && factory2.CreateCalls == 0 && Bundles(root2).Length == 0,
             $"a confirm with no setup asks and runs nothing ({exit2}): {text2}");
+    }
+
+    /// <summary>FR-129 / FR-055: the console's own words (the plan's end, the point lines, a point that did not converge) pass the same LAB-01 claim lint as every other surface.</summary>
+    private static async Task CheckLab01LintAsync()
+    {
+        var (_, _) = await StubAsync();
+        var (exit, converged) = await CommandAsync("/solve --points 15kn@3deg,18kn@4deg --depth 45cm\n/solve confirm");
+        Require(exit == 0 && converged.Contains("Solve ended:", StringComparison.Ordinal), $"the plan's end is said ({exit}): {converged}");
+
+        string root = TestTemp.NewDirectory("studio-solve-cli-lint-");
+        StudioSolveConsole.SubstrateFactory = new StubFactory(new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: false), null);
+        var (_, failed) = await CommandAsync("/solve confirm --points 15kn@3deg --depth 45cm");
+        Require(failed.Contains("Solve ended:", StringComparison.Ordinal), "a point that did not finish still ends the plan with a line: " + failed);
+
+        foreach (string text in new[] { converged, failed })
+            foreach (string line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var lint = CfdWorkbench.Core.Assistant.Lab01CopyLint.CheckText(line);
+                Require(lint.Passed, $"LAB-01 failed ({string.Join(", ", lint.Violations.Select(v => v.Rule))}) on: {line}");
+            }
     }
 
     private static async Task CheckSpeedPolicyAsync()
