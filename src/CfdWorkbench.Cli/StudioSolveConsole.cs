@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.Studio;
@@ -9,11 +8,8 @@ using CfdWorkbench.Core.Studio;
 
 namespace CfdWorkbench.Cli;
 
-/// <summary>The answers only a command line states, as flags of <c>/solve</c>: the water (fresh, or salt when null), its temperature and the depth. Studio's window asks for them instead.</summary>
-internal sealed record ConsoleSolveOptions(bool? Fresh = null, double? WaterTempC = null, double? DepthMeters = null)
-{
-    public bool Stated => Fresh is not null || WaterTempC is not null || DepthMeters is not null;
-}
+/// <summary>Water and depth flags read by the shared parser. Null means the command left that answer unstated (FR-172).</summary>
+internal sealed record ConsoleSolveOptions(bool? Fresh = null, double? WaterTempC = null, double? DepthMeters = null);
 
 /// <summary>What one console <c>/solve</c> did: the receipt the command line prints, and what ended (null when nothing ran).</summary>
 internal sealed record StudioSolveStep(StudioCommandOutcome Outcome, object? Report, bool AllConverged, string? RetentionNote = null, string? Assumed = null);
@@ -29,60 +25,29 @@ internal sealed class StudioSolveConsole
 {
     private StudioSimReqDraft? draft;
 
-    /// <summary>What the setup in <see cref="draft"/> took for want of a flag, said again by each command that shows or runs it; null when nothing was assumed.</summary>
-    private string? assumed;
+    /// <summary>The flags supplied for the draft, before console defaults filled its missing answers.</summary>
+    private ConsoleSolveOptions draftOptions = new();
 
     /// <summary>Make the substrate factory a checks injects; null is the product's own, which stages under the product runs root.</summary>
     internal static ICfdRunSubstrateFactory? SubstrateFactory { get; set; }
 
-    private static readonly Regex DepthText = new(@"^(\d+(?:\.\d+)?)(mm|cm|m)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
     /// <summary>
-    /// Parses one command line as the shared parser does, after taking out the flags only the command line has (<c>--water salt|fresh</c>,
-    /// <c>--water-temp &lt;C&gt;</c>, <c>--depth &lt;length&gt;</c>), so Studio's parser and AST stay as they are and Studio's window refuses
-    /// these flags as unknown rather than ignoring them. The temperature's range is the setup validator's to refuse, by name, not restated here.
+    /// Parses one command line with the shared parser, which reads <c>--water salt|fresh</c>, <c>--water-temp &lt;C&gt;</c> and
+    /// <c>--depth &lt;length&gt;</c> for the window and the console alike (FR-172); <paramref name="options"/> carries what it read.
     /// </summary>
     public static StudioCommandParseResult Parse(string raw, out ConsoleSolveOptions options)
     {
         ArgumentNullException.ThrowIfNull(raw);
-        options = new ConsoleSolveOptions();
-        string[] tokens = raw.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        if (tokens.Length == 0 || !tokens[0].Equals("/solve", StringComparison.OrdinalIgnoreCase))
-            return StudioSlashCommandParser.Parse(raw);
-
-        var kept = new List<string>(tokens.Length);
-        (bool? fresh, double? celsius, double? meters) = (null, null, null);
-        for (int i = 0; i < tokens.Length; i++)
-        {
-            string flag = tokens[i].ToLowerInvariant();
-            if (flag is not ("--water" or "--water-temp" or "--depth")) { kept.Add(tokens[i]); continue; }
-            if (i + 1 >= tokens.Length) return Refused($"Missing value after '{tokens[i]}'.");
-            string value = tokens[++i];
-            switch (flag)
-            {
-                case "--water" when value.ToLowerInvariant() is "salt" or "fresh":
-                    fresh = value.Equals("fresh", StringComparison.OrdinalIgnoreCase);
-                    break;
-                case "--water":
-                    return Refused("--water must be salt or fresh."); // COPY-1150
-                case "--water-temp" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double c) && double.IsFinite(c):
-                    celsius = c;
-                    break;
-                case "--water-temp":
-                    return Refused("--water-temp takes a temperature in degrees Celsius, for example 15."); // COPY-1151
-                default:
-                    if (DepthText.Match(value) is not { Success: true } d) return Refused("--depth takes a depth below the surface, for example 45cm."); // COPY-1152
-                    double length = double.Parse(d.Groups[1].Value, CultureInfo.InvariantCulture);
-                    meters = length * d.Groups[2].Value.ToLowerInvariant() switch { "mm" => 0.001, "cm" => 0.01, _ => 1.0 };
-                    if (!(meters > 0)) return Refused("--depth takes a depth below the surface, for example 45cm."); // COPY-1152
-                    break;
-            }
-        }
-        options = new ConsoleSolveOptions(fresh, celsius, meters);
-        return StudioSlashCommandParser.Parse(string.Join(' ', kept));
-
-        static StudioCommandParseResult Refused(string message) => new(false, null, StudioSlashCommandParser.RangeErrorCode, message);
+        var parsed = StudioSlashCommandParser.Parse(raw);
+        options = parsed.Command is StudioSlashCommand.Solve s ? new ConsoleSolveOptions(s.Fresh, s.WaterTempC, s.DepthMeters) : new ConsoleSolveOptions();
+        return parsed;
     }
+
+    /// <summary>FR-171: a point whose forces stand while its velocity sample failed, said once with its repair (Studio says the same).</summary>
+    // assume: solving the point again retakes the sample (a new run of the case ends with the sampling step again); confirmed when a
+    // repeated live run samples; if wrong, only this repair sentence changes.
+    internal static string SampleFailedLine(string reason) =>
+        $"Forces kept; the velocity sample failed: {reason} The force result above stands. To get the flow pictures, solve this point again."; // COPY-1724
 
     public async Task<StudioSolveStep> RunAsync(AuthoringSession session, StudioSlashCommand.Solve solve, ConsoleSolveOptions options, TextWriter live, bool print, CancellationToken ct)
     {
@@ -98,11 +63,12 @@ internal sealed class StudioSolveConsole
         if (solve.Action == "status" && draft is null && Store().ReadAll() is [.., var newest]) return Status(StudioStudyView.Of(newest));
 
         var snapshot = session.Snapshot();
-        var step = Setup(session, snapshot, solve, options);
+        var (step, stated) = Setup(session, snapshot, solve, options);
         var water = StudioSolvePlan.TryWater(step.Draft.WaterKind, step.Draft.WaterTemp);
         if (StudioSolvePlan.FirstSpeedRefusal(step.Draft.Speeds, step.Draft.Trims, step.Draft.Experiment, water) is { } refused)
             return Refuse(StudioSolvePlan.SpeedCode, refused);
         draft = step.Draft;
+        draftOptions = stated;
 
         if (step.Document is null && step.NextQuestion is null)
             return Refuse(step.Findings.FirstOrDefault()?.Code ?? "STU-SIMREQ-INCOMPLETE", step.Findings.FirstOrDefault()?.Message ?? "The simulation setup could not be made.");
@@ -115,26 +81,40 @@ internal sealed class StudioSolveConsole
 
         int points = step.Document.Scenarios.Count;
         string notes = string.Join(" ", step.Notes ?? []);
+        string? echo = StudioSolvePlan.WaterEcho(options.Fresh, options.WaterTempC, options.DepthMeters);
+        string? assumed = Assumptions(stated);
         if (solve.Action != "confirm")
         {
             string ready = $"Simulation setup ready: {points} point{(points == 1 ? "" : "s")}. Type /solve confirm to run it."; // COPY-1154
-            return Done(string.Join(" ", new[] { ready, assumed, notes }.Where(t => !string.IsNullOrEmpty(t))), assumed);
+            return Done(string.Join(" ", new[] { ready, echo, assumed, notes }.Where(t => !string.IsNullOrEmpty(t))), assumed);
         }
-        return await ConfirmAsync(session, step.Document, step.Draft.Experiment, live, print, ct).ConfigureAwait(false);
+        if (print && echo is not null) live.WriteLine(echo);
+        return await ConfirmAsync(session, step.Document, step.Draft.Experiment, assumed, live, print, ct).ConfigureAwait(false);
     }
 
-    /// <summary>The setup of this command: a restated one when it states points, arm, water or depth; else the batch's last one, or its
-    /// <c>--experiment</c> flag alone (Ruling 336: that keeps the answers already given).</summary>
-    private StudioSimReqGrillStep Setup(AuthoringSession session, SessionView snapshot, StudioSlashCommand.Solve solve, ConsoleSolveOptions options)
+    /// <summary>A confirmation can finish the batch's setup with just the water or depth flags. Only a new setup takes defaults.</summary>
+    private (StudioSimReqGrillStep Step, ConsoleSolveOptions Stated) Setup(AuthoringSession session, SessionView snapshot, StudioSlashCommand.Solve solve, ConsoleSolveOptions options)
     {
         bool restated = solve.Points is not null || solve.PointCount is not null || solve.PressureArm is not null
-            || options.Stated;
+            || (solve.Action != "confirm" && solve.HasStatedWater());
         if (draft is { } kept && kept.SurfaceHash == snapshot.SurfaceHash && !restated)
-            return solve.Experiment && !kept.Experiment ? StudioOrchestrator.WithExperiment(kept) : StudioOrchestrator.AnswerSimReq(kept, "");
+        {
+            if (solve.Experiment && !kept.Experiment) kept = StudioOrchestrator.WithExperiment(kept).Draft;
+            var stated = new ConsoleSolveOptions(options.Fresh ?? draftOptions.Fresh, options.WaterTempC ?? draftOptions.WaterTempC,
+                options.DepthMeters ?? draftOptions.DepthMeters);
+            string? answer = StudioSolvePlan.WaterAnswer(options.Fresh, options.WaterTempC, options.DepthMeters);
+            return (StudioOrchestrator.AnswerSimReq(kept, answer ?? ""), stated);
+        }
 
         var first = StudioOrchestrator.StartSimReqGrill($"r{session.RevisionOf(snapshot.AcceptedId).Ordinal}", snapshot.SurfaceHash, solve.PointCount, solve.PressureArm, solve.Experiment, solve.Points);
         // assume: a command line that states no water means the salt water at 15 C the run command has always used, and no depth means unknown;
         // confirmed when the Owner rules on the console defaults (decision request); if wrong, only these two defaults change.
+        return (StudioOrchestrator.AnswerSimReq(first.Draft,
+            StudioSolvePlan.WaterAnswer(options.Fresh ?? false, options.WaterTempC ?? OperatingPoints.DefaultTemperatureC, options.DepthMeters, depthUnknownWhenUnstated: true)!), options);
+    }
+
+    private static string? Assumptions(ConsoleSolveOptions options)
+    {
         var assumes = new List<string>(2);
         if (options.Fresh is null || options.WaterTempC is null)
             assumes.Add((options.Fresh is null, options.WaterTempC is null) switch
@@ -144,14 +124,10 @@ internal sealed class StudioSolveConsole
                 _ => string.Create(CultureInfo.InvariantCulture, $"a water temperature of {OperatingPoints.DefaultTemperatureC:0.#} C"),
             });
         if (options.DepthMeters is null) assumes.Add("depth unknown");
-        assumed = assumes.Count == 0 ? null : "Assumed because it was not stated: " + string.Join("; ", assumes) + "."; // COPY-1158
-        string water = (options.Fresh == true ? "fresh" : "salt") + string.Create(CultureInfo.InvariantCulture,
-            $" water at {options.WaterTempC ?? OperatingPoints.DefaultTemperatureC:R} C");
-        string depth = options.DepthMeters is { } meters ? string.Create(CultureInfo.InvariantCulture, $"{meters:R} m deep") : "the depth is unknown";
-        return StudioOrchestrator.AnswerSimReq(first.Draft, water + ", " + depth);
+        return assumes.Count == 0 ? null : "Assumed because it was not stated: " + string.Join("; ", assumes) + "."; // COPY-1158
     }
 
-    private async Task<StudioSolveStep> ConfirmAsync(AuthoringSession session, SimReqDocument doc, bool experiment, TextWriter live, bool print, CancellationToken ct)
+    private async Task<StudioSolveStep> ConfirmAsync(AuthoringSession session, SimReqDocument doc, bool experiment, string? assumed, TextWriter live, bool print, CancellationToken ct)
     {
         StudioSolvePlan plan;
         try { plan = await Task.Run(() => StudioSolvePlan.From(session, doc, experiment), ct).ConfigureAwait(false); }
@@ -215,7 +191,7 @@ internal sealed class StudioSolveConsole
     private async Task<StudioSolveStep> SweepAsync(AuthoringSession session, StudioSlashCommand.Solve solve, ConsoleSolveOptions options, TextWriter live, bool print,
         CancellationToken ct)
     {
-        var step = Setup(session, session.Snapshot(), solve with { Points = [solve.Points![0]], PointCount = 1 }, options);
+        var (step, _) = Setup(session, session.Snapshot(), solve with { Points = [solve.Points![0]], PointCount = 1 }, options);
         if (step.Document is null)
             return Refuse(step.Findings.FirstOrDefault()?.Code ?? "STU-SIMREQ-INCOMPLETE", step.NextQuestion ?? step.Findings.FirstOrDefault()?.Message ?? "The simulation setup could not be made.");
         if (step.Findings.FirstOrDefault(f => f.Severity == "error") is { } finding)
@@ -232,7 +208,7 @@ internal sealed class StudioSolveConsole
         var plan = study.Plan();
         if (print)
         {
-            if (assumed is not null) await live.WriteLineAsync(assumed).ConfigureAwait(false);
+            if (Assumptions(options) is { } assumed) await live.WriteLineAsync(assumed).ConfigureAwait(false);
             await live.WriteLineAsync(StudioSweepCopy.Started(study)).ConfigureAwait(false);
             await live.WriteLineAsync(plan.CheckedOn()).ConfigureAwait(false);
         }
@@ -333,9 +309,11 @@ internal sealed class StudioSolveConsole
         private int lastIteration = int.MinValue;
         private const int IterationStep = 100;
 
+        private int sampledMinute = -1;
+
         public IProgress<StudioPointProgress>? Starting(int index)
         {
-            (stage, lastIteration) = (null, int.MinValue);
+            (stage, lastIteration, sampledMinute) = (null, int.MinValue, -1);
             Write(Label(plan, index));
             return new Sink(this);
         }
@@ -352,7 +330,9 @@ internal sealed class StudioSolveConsole
             else if (result.Stopped) Write("  Stopped before this point became a run.");
             else Write("  Not run: " + result.Error);
             if (result.FlowPath is { } path) Write("  Flow bundle: " + path);
-            if (result.FlowError is { } why) Write("  Flow not read: " + why);
+            // FR-171: the force result and the velocity sample end apart, and a failed sample is said once, with its repair.
+            if (result.Outcome?.FlowSample is { Succeeded: false } sample) Write("  " + SampleFailedLine(sample.Failure!));
+            else if (result.FlowError is { } why) Write("  Flow not read: " + why);
             return Task.FromResult(true);
         }
 
@@ -368,6 +348,17 @@ internal sealed class StudioSolveConsole
         {
             lock (gate)
             {
+                // FR-171: the sampling phase is said at its start and once a minute after, never as the run's end.
+                if (now.SamplingElapsed is { } sampling)
+                {
+                    stage = now.State;
+                    if ((int)sampling.TotalMinutes > sampledMinute)
+                    {
+                        sampledMinute = (int)sampling.TotalMinutes;
+                        Write("  " + now.SamplingText);
+                    }
+                    return;
+                }
                 if (stage != now.State)
                 {
                     stage = now.State;

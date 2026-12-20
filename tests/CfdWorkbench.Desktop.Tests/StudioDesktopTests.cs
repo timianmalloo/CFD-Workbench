@@ -2531,6 +2531,12 @@ public static class StudioDesktopTests
 
         studio.LoadFlowBundle(BuildSampleFlowBundle(controller.Inspection.Authored.Binding.SurfaceHash));
 
+        SimReqDocument Setup(string flags)
+        {
+            var outcome = Wait(studio.ExecuteCommandAsync("/solve --points 15kn@3deg " + flags));
+            return studio.ActiveSimReqStep?.Document ?? throw new InvalidOperationException(outcome.ReceiptLine);
+        }
+
         var viewPerturbations = new Dictionary<string, Action>(StringComparer.Ordinal)
         {
             ["Slice.Eta"] = () =>
@@ -2602,6 +2608,27 @@ public static class StudioDesktopTests
                 bool flagged = studio.ActiveSimReqStep?.Ready == true;
                 if (plain || !flagged)
                     throw new InvalidOperationException($"Solve.Experiment failed to perturb the setup's readiness at 28 knots: {plain}, {flagged}.");
+            },
+            ["Solve.Fresh"] = () =>
+            {
+                var fresh = Setup("--water fresh --water-temp 18 --depth 45cm");
+                var salt = Setup("--water salt --water-temp 18 --depth 45cm");
+                if (fresh.Physics.WaterKind != "ittc_freshwater" || salt.Physics.WaterKind != "ittc_seawater")
+                    throw new InvalidOperationException("Solve.Fresh failed to change the setup's water kind.");
+            },
+            ["Solve.WaterTempC"] = () =>
+            {
+                var cold = Setup("--water fresh --water-temp 15 --depth 45cm");
+                var warm = Setup("--water fresh --water-temp 18 --depth 45cm");
+                if (cold.Physics.WaterTemp is not { Value: 15, Unit: "C" } || warm.Physics.WaterTemp is not { Value: 18, Unit: "C" })
+                    throw new InvalidOperationException("Solve.WaterTempC failed to change the setup's temperature.");
+            },
+            ["Solve.DepthMeters"] = () =>
+            {
+                var shallow = Setup("--water fresh --water-temp 18 --depth 45cm");
+                var deep = Setup("--water fresh --water-temp 18 --depth 80cm");
+                if (shallow.Scenarios.Single().DepthRef is not { Value: 0.45, Unit: "m" } || deep.Scenarios.Single().DepthRef is not { Value: 0.8, Unit: "m" })
+                    throw new InvalidOperationException("Solve.DepthMeters failed to change the setup's depth.");
             },
             ["Solve.StopOnFail"] = () =>
             {

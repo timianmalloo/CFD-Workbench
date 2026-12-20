@@ -28,10 +28,15 @@ internal static partial class StudioSolveTests
     internal static void Run()
     {
         DesktopChecks.Check("StudioSolve_Converged_LoadsFlow_RecordsRunAndProof", CheckConverged);
+        DesktopChecks.Check("StudioSolve_Sampling_FailureKeepsForcesAndClearsPriorStreamlines", () => CheckHeldSampler(SampleEnd.Failure));
+        DesktopChecks.Check("StudioSolve_Sampling_SuccessLoadsNewStreamlines", () => CheckHeldSampler(SampleEnd.Success));
+        DesktopChecks.Check("StudioSolve_Sampling_StopKeepsCompletedSolve", () => CheckHeldSampler(SampleEnd.Stop));
+        DesktopChecks.Check("StudioSolve_TemperatureOnConfirm_PreservesFreshWater", CheckTemperatureOnConfirm);
         DesktopChecks.Check("StudioSolve_Stop_CancelsTheRunItself_NoResultLeft", CheckStop);
         DesktopChecks.Check("StudioSolve_Failed_SaysSo_ProofRefused", CheckFailed);
         DesktopChecks.Check("StudioSolve_RefusedSetup_StartsNothing_RecordsNoConfirm", CheckRefusedSetup);
         DesktopChecks.Check("StudioSolve_SpeedTooFastForTheWater_RefusedAtSetup_ConfirmStartsNothing", CheckSpeedTooFastForTheWater);
+        DesktopChecks.Check("StudioSolve_WaterAndDepthFlags_SameSetupAsTheConsole_InvalidRefused_EnvelopeKept", CheckWaterFlagsParity);
         DesktopChecks.Check("StudioSolve_RunsRootWithAQuote_ConfirmRefusedByName_NothingStaged", CheckRunsRootWithAQuote);
         DesktopChecks.Check("StudioSolve_FoilEditedBetweenPoints_NextPointNotRun", CheckEditedBetweenPoints);
         DesktopChecks.Check("StudioSolve_SecondRunWhileOneSolves_Refused", CheckBusy);
@@ -88,6 +93,98 @@ internal static partial class StudioSolveTests
             turn.ReceiptSummary.Contains("no cavitation", StringComparison.Ordinal), "the turn names the run, its result and what it leaves out: " + turn.ReceiptSummary);
         Require(studio.StreamEntries.All(e => StudioNarrativeBuilder.IsCopyClean(e.Summary, out _)), "the copy is clean");
         Require(studio.StreamEntries[^1].Summary == turn.ReceiptSummary, "the stream shows the same line: " + studio.StreamEntries[^1].Summary);
+    });
+
+    private enum SampleEnd { Failure, Success, Stop }
+
+    private static void CheckHeldSampler(SampleEnd end) => With((controller, studio, pump, root) =>
+    {
+        var snapshot = controller.ActiveSession.Snapshot();
+        double halfSpan = Placement.TipOf(snapshot.Source).HalfSpanMeters;
+        studio.LoadFlowBundle(StudioDesktopTests.BuildSampleFlowBundle(snapshot.SurfaceHash) with
+        {
+            FlowFieldSource = "postProcessing/flowField/1200: near, tip"
+        });
+        Require(studio.Viewport.Bundle is { FlowFieldSource: not null, Streamlines.Count: > 0 }, "the previous run has sampled streamlines");
+
+        var solving = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sampling = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var solver = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+        {
+            OnSolveOutputs = dir => WriteFlow(dir, halfSpan),
+            HoldSolve = solving,
+            SampleFlowAsync = async (request, ct) =>
+            {
+                using var stop = ct.Register(() => release.TrySetResult());
+                sampling.SetResult();
+                await release.Task;
+                if (ct.IsCancellationRequested) return new(-1, "", "", Cancelled: true, TimedOut: false, DurationMs: 10);
+                if (end == SampleEnd.Failure) return new(1, "", "", false, false, 10);
+                // Two uniform velocity boxes covering the seeds and wake, in the sampler's x y z Ux Uy Uz format.
+                string folder = Directory.CreateDirectory(Path.Combine(request.CaseDirectory, "postProcessing", FlowFieldSampling.SampleObject, "500")).FullName;
+                var rows = from x in new[] { -1, 0, 1, 2 } from y in new[] { 0, 1, 2 } from z in new[] { -1, 0, 1 } select $"{x} {y} {z} 7.7 0 0";
+                foreach (string name in new[] { "near_U.xy", "tip_U.xy" }) File.WriteAllLines(Path.Combine(folder, name), rows);
+                return new(0, "", "", false, false, 10);
+            }
+        };
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(solver);
+        Require(Confirm(studio, Answer).Succeeded, "the run starts");
+        var strip = studio.FindControl<TextBlock>("RunIterationText")!;
+        try
+        {
+            pump(() => studio.IsLiveRunActive && strip.Text!.StartsWith("Iteration 500", StringComparison.Ordinal));
+            var queued = new StudioInSituStreamer(new StudioStreamOptions(solver.LastCaseDirectory!)).Poll();
+            solving.SetResult();
+            pump(() => sampling.Task.IsCompleted && strip.Text!.Contains(CfdRunProgress.SamplingPhase, StringComparison.Ordinal));
+            string? phase = strip.Text;
+            studio.ApplyStreamFrame(queued); // A frame already posted when the monitor was cancelled.
+            Require(strip.Text == phase && !studio.IsLiveRunActive, $"sampling owns the strip after a queued frame: {strip.Text}, monitor active: {studio.IsLiveRunActive}");
+            if (end == SampleEnd.Failure)
+            {
+                pump(() => strip.Text != phase);
+                Require(strip.Text!.Contains(CfdRunProgress.SamplingPhase, StringComparison.Ordinal), "elapsed sampling time advances: " + strip.Text);
+            }
+            Require(studio.IsSolveRunning && !studio.ActiveSolve.IsCompleted && studio.FindControl<Border>("LiveRunStrip")!.IsVisible &&
+                studio.StreamEntries.All(e => e.Kind != "sim-result"), "sampling stays visible before any result");
+            if (end == SampleEnd.Stop) Require(Wait(studio.ExecuteCommandAsync("/solve stop")).Succeeded, "stop reaches sampling");
+            else release.SetResult();
+            pump(() => studio.ActiveSolve.IsCompleted);
+        }
+        finally
+        {
+            solving.TrySetResult();
+            release.TrySetResult();
+            pump(() => studio.ActiveSolve.IsCompleted);
+        }
+        var run = controller.ReadCfdLedger().Runs.Single().Run;
+        string receipt = studio.StreamEntries.Single(e => e.Kind == "sim-result").Summary;
+        Require(run.CurrentState == CfdRunState.Completed && Gate(studio, StudioProofGateIds.P4) == StudioProofStatus.Met &&
+            receipt.Contains("lift coefficient 0.412", StringComparison.Ordinal), "the force result stands: " + receipt);
+        var bundle = studio.Viewport.Bundle;
+        Require(!studio.IsSolveRunning && !studio.IsLiveRunActive && !studio.FindControl<Border>("LiveRunStrip")!.IsVisible &&
+            bundle?.Provenance.RunId == run.RunId && !bundle.Provenance.IsInSituCheckpoint,
+            "the final flow belongs to this run");
+        if (end == SampleEnd.Success)
+            Require(bundle is { FlowFieldSource: not null, Streamlines.Count: > 0 } && !receipt.Contains("sample failed", StringComparison.Ordinal), receipt);
+        else
+        {
+            string reason = end == SampleEnd.Stop ? "was stopped before it finished" : "exited with code 1";
+            Require(bundle is { FlowFieldSource: null, Streamlines.Count: 0 }, "no previous velocity field survives");
+            Require(receipt.Split("Forces kept", StringSplitOptions.None).Length == 2 && receipt.Contains(reason, StringComparison.Ordinal) &&
+                receipt.Contains("solve this point again", StringComparison.Ordinal), "one explanation and repair: " + receipt);
+        }
+    });
+
+    private static void CheckTemperatureOnConfirm() => With((controller, studio, pump, root) =>
+    {
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true));
+        Require(Wait(studio.ExecuteCommandAsync("/solve --points 15kn@3deg --water fresh")).Succeeded, "fresh water is staged");
+        var confirm = Wait(studio.ExecuteCommandAsync("/solve confirm --water-temp 18 --depth 45cm"));
+        Require(confirm.Succeeded, confirm.ReceiptLine);
+        pump(() => studio.ActiveSolve.IsCompleted);
+        var run = controller.ReadCfdLedger().Runs.Single().Run;
+        Require(run.Water == WaterTable.At(18, 0) && run.Op.HRef == 0.45, $"a temperature alone keeps fresh water: {run.Water}");
     });
 
     private static void CheckStop() => With((controller, studio, pump, root) =>
@@ -431,6 +528,40 @@ internal static partial class StudioSolveTests
             && studio.ActiveSimReqStep is { Ready: false, StagedCommand: null }, "refused at the setup step, by name: " + said);
         Require(studio.CommandInput.Text != StudioSolvePlan.ExperimentCommand, "no flag is staged: it would not help");
         Require(!Wait(studio.ConfirmSimReqSetupAsync()).Succeeded && factory.CreateCalls == 0 && controller.ReadCfdLedger().Runs.Count == 0, "a confirm starts nothing");
+    });
+
+    /// <summary>FR-172: the window reads --water, --water-temp and --depth as the console does, so the same /solve makes the same setup
+    /// (fresh water at 18 C, 0.45 m deep) and echoes it with units and what the depth is for; an invalid value is refused by name and starts
+    /// nothing; an out-of-envelope point stays refused after the flags answer the water.</summary>
+    private static void CheckWaterFlagsParity() => With((controller, studio, _, _) =>
+    {
+        var factory = new StubSubstrateFactory(new StagingStubSubstrate());
+        controller.CfdSubstrateFactory = factory;
+        var said = Wait(studio.ExecuteCommandAsync("/solve --points 15kn@3deg --water fresh --water-temp 18 --depth 45cm"));
+        Require(said.Succeeded && studio.ActiveSimReqStep is { Ready: true } step, "the flags answer the setup: " + said.ReceiptLine);
+        var draft = studio.ActiveSimReqStep!.Draft;
+        // The console's setup of the same command: its parser, then the shared answer (StudioSolveConsole.Setup).
+        var console = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve --points 15kn@3deg --water fresh --water-temp 18 --depth 45cm").Command!;
+        var expected = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", draft.SurfaceHash, console.PointCount, console.PressureArm, console.Experiment, console.Points).Draft,
+            StudioSolvePlan.WaterAnswer(console.Fresh ?? false, console.WaterTempC ?? 15, console.DepthMeters, depthUnknownWhenUnstated: true)!).Draft;
+        Require(draft.WaterKind == expected.WaterKind && draft.WaterTemp == expected.WaterTemp && draft.Depth == expected.Depth && !draft.DepthUnknown,
+            $"the window's water and depth are the console's ({draft.WaterKind} {draft.WaterTemp} {draft.Depth} vs {expected.WaterKind} {expected.WaterTemp} {expected.Depth})");
+        Require(draft.WaterKind is not null && draft.WaterKind != "ittc_seawater" && draft.WaterTemp is { } t && t.TryToCelsius(out double c) && c == 18 && draft.Depth is not null,
+            $"fresh water at 18 C with a depth: {draft.WaterKind} {draft.WaterTemp} {draft.Depth}");
+        Require(said.ReceiptLine.Contains("From the command: fresh water at 18 °C; depth 0.45 m, used for the cavitation check", StringComparison.Ordinal),
+            "the receipt echoes the water, its temperature and the depth with units: " + said.ReceiptLine);
+
+        foreach (var (bad, reason) in new[] { ("--water brackish", "--water must be salt or fresh."), ("--water-temp NaN", "--water-temp takes a temperature"),
+                     ("--depth 0cm", "--depth takes a depth below the surface"), ("--depth", "Missing value after '--depth'.") })
+        {
+            var refused = Wait(studio.ExecuteCommandAsync("/solve --points 15kn@3deg " + bad));
+            Require(!refused.Succeeded && refused.ReceiptLine.Contains(reason, StringComparison.Ordinal), $"{bad} is refused by name: {refused.ReceiptLine}");
+        }
+        // The post-trim envelope still reads the water the flags gave: 25 kn in salt water at 25 C is refused, as in words.
+        var warm = Wait(studio.ExecuteCommandAsync("/solve --points 25kn@3deg --water salt --water-temp 25 --depth 45cm"));
+        Require(warm.ReceiptLine.Contains("too warm for the mesh", StringComparison.Ordinal) && studio.ActiveSimReqStep is { Ready: false },
+            "the warm-water envelope refuses the flagged setup: " + warm.ReceiptLine);
+        Require(!Wait(studio.ConfirmSimReqSetupAsync()).Succeeded && factory.CreateCalls == 0 && controller.ReadCfdLedger().Runs.Count == 0, "no invalid launch");
     });
 
     /// <summary>Ruling 344: a runs root OpenFOAM cannot name is refused at the confirm, by the character and the folder, saying where the

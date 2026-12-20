@@ -119,7 +119,7 @@ internal static class StudioCoreTests
         Check("Studio_EditIntentExtractor_ComparativeGrillingQuantifiedAutoRunAnd4StageOrder", TestEditIntentExtractorAndComparativeGrilling);
         Check("Studio_SetChordDimension_ValidatorSchemaEvalSuiteAnd4StagePlanning", TestSetChordDimensionValidatorSchemaAndPlanning);
         Check("Studio_SlashCommandAst_EveryFieldHasAuthoritativePerturbationCoverage", TestSlashCommandAstAuthoritativePerturbation);
-        Check("Studio_SolveConsoleFlags_RefusedByNameInTheWindowsParser_PointToTheWords", TestSolveConsoleFlagsRefusedInTheWindow);
+        Check("Studio_SolveWaterFlags_SharedValidationAndUnits", TestSolveWaterFlags);
         Check("Studio_SlashExplain_TopicFocusSectionPlanformStiffnessEmptyDocAndCopyHygiene", TestSlashExplainTopicFocusAndCopyHygiene);
         Check("Studio_CreateWingBriefReset_GeometryEditContractExcludesUnsupportedOps_AndGuidedCompilerNormalizesSectionAndMovableEtas",
             TestCreateWingBriefResetAndGeometryEditSectionParity);
@@ -1033,16 +1033,19 @@ internal static class StudioCoreTests
             $"Expected canonicalized English-ordered BYOK proposal to preserve 30.0 mm corner tip chord, got {englishCornerMm:F2} mm");
     }
 
-    private static void TestSolveConsoleFlagsRefusedInTheWindow()
+    private static void TestSolveWaterFlags()
     {
-        foreach (var (flag, words) in new[] { ("--water fresh", "in fresh water at 20 C"), ("--water-temp 20", "in fresh water at 20 C"), ("--depth 45cm", "45 cm deep") })
+        var accepted = StudioSlashCommandParser.Parse("/solve confirm --water fresh --water-temp 20 --depth 45cm");
+        Must(accepted.Command is StudioSlashCommand.Solve { Action: "confirm", Fresh: true, WaterTempC: 20, DepthMeters: 0.45 },
+            "the shared parser accepts water, Celsius and length: " + accepted.ErrorMessage);
+        foreach (string flag in new[] { "--water brackish", "--water-temp NaN", "--water-temp warm", "--depth 0cm", "--depth deep" })
         {
             var parsed = StudioSlashCommandParser.Parse("/solve confirm " + flag);
-            string name = flag.Split(' ')[0];
-            Must(!parsed.IsValid && parsed.ErrorCode == StudioSlashCommandParser.SyntaxErrorCode, $"{flag} is refused in the window");
-            Must(parsed.ErrorMessage!.StartsWith(name + " works in the console.", StringComparison.Ordinal) && parsed.ErrorMessage.Contains(words, StringComparison.Ordinal),
-                $"{flag} is refused by name and points to the words: {parsed.ErrorMessage}");
+            Must(!parsed.IsValid && parsed.ErrorCode == StudioSlashCommandParser.RangeErrorCode &&
+                parsed.ErrorMessage!.StartsWith(flag.Split(' ')[0], StringComparison.Ordinal), $"{flag} is refused by name: {parsed.ErrorMessage}");
         }
+        foreach (string flag in new[] { "--water", "--water-temp", "--depth" })
+            Must(!StudioSlashCommandParser.Parse("/solve " + flag).IsValid, $"missing value after {flag}");
         Must(StudioSlashCommandParser.Parse("/solve --bogus 1").ErrorMessage!.Contains("Unknown /solve option", StringComparison.Ordinal), "another flag is still unknown");
     }
 
@@ -1335,6 +1338,21 @@ internal static class StudioCoreTests
                     "Solve.Points three stated points");
                 foreach (string bad in new[] { "/solve --points 15kn", "/solve --points 15kn@3deg,16kn@3deg,17kn@3deg,18kn@3deg", "/solve --points 4" })
                     Must(!StudioSlashCommandParser.Parse(bad).IsValid, "refused: " + bad);
+            },
+            ["Solve.Fresh"] = () =>
+            {
+                Must(StudioSlashCommandParser.Parse("/solve --water fresh").Command is StudioSlashCommand.Solve { Fresh: true } &&
+                    StudioSlashCommandParser.Parse("/solve --water salt").Command is StudioSlashCommand.Solve { Fresh: false }, "Solve.Fresh parse mismatch");
+            },
+            ["Solve.WaterTempC"] = () =>
+            {
+                Must(StudioSlashCommandParser.Parse("/solve --water-temp 0").Command is StudioSlashCommand.Solve { WaterTempC: 0, Fresh: null } &&
+                    StudioSlashCommandParser.Parse("/solve --water-temp 18.5").Command is StudioSlashCommand.Solve { WaterTempC: 18.5, Fresh: null }, "Solve.WaterTempC parse mismatch");
+            },
+            ["Solve.DepthMeters"] = () =>
+            {
+                Must(StudioSlashCommandParser.Parse("/solve --depth 45cm").Command is StudioSlashCommand.Solve { DepthMeters: 0.45 } &&
+                    StudioSlashCommandParser.Parse("/solve --depth 800mm").Command is StudioSlashCommand.Solve { DepthMeters: 0.8 }, "Solve.DepthMeters parse mismatch");
             },
             ["Solve.StopOnFail"] = () =>
             {

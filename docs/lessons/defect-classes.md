@@ -4321,6 +4321,7 @@ checks every retained size against its log and matches each trace mesh to its wa
   local `(TextSizeLoad, DisplayPreferences.DisplayParse)` tuple inside `gate` with the shared `loaded` field deleted (`c25ea6f7`,
   join `8b0f37f9`). Control: `PrefStore_Display_ConcurrentLoaders_EachReadsThePersistedValues` in `PreferenceStoreTests.cs` (red `108`
   failures -> green `0` under 4-loader concurrent burst + pre-cancelled entry churn). Controlled.
+
 ## 2026-12-20 round - Wave 3c harness hygiene
 
 - **HARNESS-JUNCTION-LIFETIME**. A fixture leaves a junction in scratch when its assertion exits. Sweep: the
@@ -4354,3 +4355,16 @@ checks every retained size against its log and matches each trace mesh to its wa
   `x86_64` on Windows ARM64. Before marking xmsg rows, check the native machine with
   `py -3.15 -c "import platform; print(platform.machine())"` and compare the new `by` fields
   with that role. Register shape alone accepts a valid role belonging to the other laptop.
+
+## 2026-12-20 · Studio solve progress and staged answers
+
+- **Late progress overwrites a later phase (FR-171).** The solver monitor wrote iteration 500 over velocity sampling.
+  Both the poll and an already posted frame can write the strip. Cancel the monitor and reject frames while sampling.
+  The three `StudioSolve_Sampling_` checks hold the sampler after a live poll, deliver a late frame and check the
+  final forces and field on failure, success and stop. `StudioSolveCli_Fr171_HeldSampler` checks output before release.
+- **A partial answer substitutes a default for an earlier choice (FR-172).** Desktop changed fresh water to salt
+  and CLI lost the point when confirmation supplied only temperature and depth. Apply supplied fields to the draft
+  and report defaults separately. The Core and Desktop AST checks vary each field. `StudioSolve_TemperatureOnConfirm`
+  and `StudioSolveCli_Fr172` read the run back. Check the command echo separately from the solver's reference case.
+- **An emulated shell reports its own architecture.** On Windows ARM64, Git Bash reported x86-64. For .NET probes
+  use the RID from `dotnet --info` to select native libraries. Verify the host before marking a machine inbox read.
