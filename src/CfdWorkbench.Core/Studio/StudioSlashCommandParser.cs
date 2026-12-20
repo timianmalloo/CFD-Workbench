@@ -74,7 +74,14 @@ public abstract record StudioSlashCommand(string RawCommand)
         string? PressureArm = null,
         bool Experiment = false,
         IReadOnlyList<StudioSolvePointSpec>? Points = null,
-        bool StopOnFail = false) : StudioSlashCommand(RawCommand);
+        bool StopOnFail = false,
+        bool? Fresh = null,
+        double? WaterTempC = null,
+        double? DepthMeters = null) : StudioSlashCommand(RawCommand)
+    {
+        /// <summary>True when the command states the water (<c>--water</c>, <c>--water-temp</c>) or the depth (<c>--depth</c>), FR-172.</summary>
+        public bool WaterStated => Fresh is not null || WaterTempC is not null || DepthMeters is not null;
+    }
 
     public sealed record Flow(
         string RawCommand,
@@ -461,6 +468,7 @@ public static class StudioSlashCommandParser
         IReadOnlyList<double>? sweepKnots = null;
         StudioSolvePointSpec? sweepTrim = null;
         bool stopOnFail = false;
+        (bool? fresh, double? waterTempC, double? depthMeters) = (null, null, null);
 
         int i = 1;
         if (i < tokens.Count && !tokens[i].StartsWith("--", StringComparison.Ordinal))
@@ -517,11 +525,23 @@ public static class StudioSlashCommandParser
                         return Fail(RangeErrorCode, "--arm must be cpu or gpu.");
                     arm = a.StartsWith("gpu", StringComparison.Ordinal) ? "gpu_petsc4foam" : "cpu_gamg";
                     break;
-                // The command line's own flags (StudioSolveConsole): until the window takes them, it says so and points to the words.
-                case "--water" or "--water-temp":
-                    return Fail(SyntaxErrorCode, $"{flag} works in the console. In the window, say the water in words, e.g. 'in fresh water at 20 C'."); // COPY-1157
+                // FR-172: the window and the console read the water and the depth here, once. The temperature's range is the setup
+                // validator's to refuse, by name, not restated here.
+                case "--water" when val.ToLowerInvariant() is "salt" or "fresh":
+                    fresh = val.Equals("fresh", StringComparison.OrdinalIgnoreCase);
+                    break;
+                case "--water":
+                    return Fail(RangeErrorCode, "--water must be salt or fresh."); // COPY-1150
+                case "--water-temp" when double.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out double celsius) && double.IsFinite(celsius):
+                    waterTempC = celsius;
+                    break;
+                case "--water-temp":
+                    return Fail(RangeErrorCode, "--water-temp takes a temperature in degrees Celsius, for example 15."); // COPY-1151
                 case "--depth":
-                    return Fail(SyntaxErrorCode, "--depth works in the console. In the window, say the depth in words, e.g. '45 cm deep'."); // COPY-1157
+                    if (ParseDepthMeters(val) is not { } meters)
+                        return Fail(RangeErrorCode, "--depth takes a depth below the surface, for example 45cm."); // COPY-1152
+                    depthMeters = meters;
+                    break;
                 default:
                     return Fail(SyntaxErrorCode, $"Unknown /solve option '{tokens[i - 1]}'.");
             }
@@ -532,9 +552,19 @@ public static class StudioSlashCommandParser
             if (sweepKnots is null || sweepTrim is null)
                 return Fail(SyntaxErrorCode, "A sweep needs its speeds and an angle or a load, for example /solve sweep --speeds 10..30/5 --hold 90kg."); // COPY-1275
             specs = sweepKnots.Select(k => sweepTrim with { Speed = new FoilReqQty(k, "kn") }).ToArray();
-            return Ok(new StudioSlashCommand.Solve(raw, action, specs.Count, arm, experiment, specs, stopOnFail));
+            return Ok(new StudioSlashCommand.Solve(raw, action, specs.Count, arm, experiment, specs, stopOnFail, fresh, waterTempC, depthMeters));
         }
-        return Ok(new StudioSlashCommand.Solve(raw, action, points, arm, experiment, specs));
+        return Ok(new StudioSlashCommand.Solve(raw, action, points, arm, experiment, specs, false, fresh, waterTempC, depthMeters));
+    }
+
+    private static readonly Regex DepthText = new(@"^(\d+(?:\.\d+)?)(mm|cm|m)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>A <c>--depth</c> value in metres: a number with mm, cm or m, above zero; null otherwise.</summary>
+    private static double? ParseDepthMeters(string text)
+    {
+        if (DepthText.Match(text) is not { Success: true } d) return null;
+        double meters = double.Parse(d.Groups[1].Value, CultureInfo.InvariantCulture) * d.Groups[2].Value.ToLowerInvariant() switch { "mm" => 0.001, "cm" => 0.01, _ => 1.0 };
+        return meters > 0 ? meters : null;
     }
 
     /// <summary>The most speeds one sweep runs without a second confirmation (the sweeps proposal: at most 12 runs, about 20 hours).</summary>

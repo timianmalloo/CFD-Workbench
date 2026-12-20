@@ -157,6 +157,9 @@ public static class StudioCopy
     public static string SolveCancelled(string label) => $"{label}: cancelled. There is no result.";
     public static string SolveFailed(string label, string reason) => $"{label}: the simulation did not finish. {reason}";
     public static string SolveFlowNotRead(string reason) => $"The flow pictures could not be read: {reason}";
+    /// <summary>FR-171: the force result stands while its velocity sample failed; the console prints the same words.</summary>
+    public static string SolveSampleFailed(string reason) =>
+        $"Forces kept; the velocity sample failed: {reason} The force result above stands. To get the flow pictures, solve this point again."; // COPY-1723
     public static string SolveGate(bool met) => met ? "Every point converged on a mesh that passed its checks." : "A point did not converge or its mesh did not pass.";
     public const string SolveGatePending = "The confirmed setup has not been solved yet.";
     public static string FlowGate(bool met) => met ? "Flow read from the converged run." : "No flow from a converged run.";

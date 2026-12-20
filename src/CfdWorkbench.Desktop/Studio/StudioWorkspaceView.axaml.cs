@@ -880,8 +880,11 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (parsed.Command is StudioSlashCommand.Wing wingCmd)
             return await ExecuteWingSlashCommandAsync(wingCmd, text, sw);
 
-        if (parsed.Command is StudioSlashCommand.Solve { Action: "confirm" })
+        if (parsed.Command is StudioSlashCommand.Solve { Action: "confirm" } confirming)
+        {
+            ApplyStatedWater(confirming);   // FR-172: /solve confirm --water fresh answers the setup, then confirms it
             return await ConfirmSimReqSetupAsync();   // it writes its own receipt
+        }
 
         StudioCommandOutcome result = parsed.Command switch
         {
@@ -1224,10 +1227,22 @@ public sealed partial class StudioWorkspaceView : UserControl
         activeSimReqStep = solve is { Experiment: true, PointCount: null, PressureArm: null } && activeSimReqStep is { } asked && asked.Draft.SurfaceHash == hash
             ? StudioOrchestrator.WithExperiment(asked.Draft)
             : StudioOrchestrator.StartSimReqGrill(rev, hash, solve.PointCount, solve.PressureArm, solve.Experiment, solve.Points);
+        ApplyStatedWater(solve);
         SetUxState(StudioUxState.CfdGrilling);
         RefreshStage2GrillCard();
         StageSimReqCommand(activeSimReqStep);
-        return new StudioCommandOutcome(true, false, "solve", SimReqReceipt(activeSimReqStep), RequestedLens: "Sim");
+        string receipt = SimReqReceipt(activeSimReqStep);
+        if (StudioSolvePlan.WaterEcho(solve.Fresh, solve.WaterTempC, solve.DepthMeters) is { } echo) receipt += " " + echo;
+        return new StudioCommandOutcome(true, false, "solve", receipt, RequestedLens: "Sim");
+    }
+
+    /// <summary>FR-172: the <c>--water</c>, <c>--water-temp</c> and <c>--depth</c> flags answer the setup in the words the console gives it
+    /// (<see cref="StudioSolvePlan.WaterAnswer"/>), so both clients confirm the same water and depth. The plan's speed and trim refusals
+    /// still read the answered water.</summary>
+    private void ApplyStatedWater(StudioSlashCommand.Solve solve)
+    {
+        if (activeSimReqStep is { } step && StudioSolvePlan.WaterAnswer(solve.Fresh, solve.WaterTempC, solve.DepthMeters) is { } answer)
+            activeSimReqStep = StudioOrchestrator.AnswerSimReq(step.Draft, answer);
     }
 
     private StudioCommandOutcome ExecuteFlowCommand(StudioSlashCommand.Flow flow)
@@ -5014,7 +5029,10 @@ public sealed partial class StudioWorkspaceView : UserControl
             if (point.Ended) return;
             var now = heard.Now;
             point.CaseDirectory = now.CaseDirectory ?? point.CaseDirectory;
-            if (now.Iteration is null && !IsLiveRunActive)
+            // FR-171: the sampling phase is said even while the live monitor shows the solver's curves, which no longer move.
+            if (now.SamplingText is { } sampling)
+                RunIterationText.Text = point.Label + " · " + sampling;
+            else if (now.Iteration is null && !IsLiveRunActive)
                 RunIterationText.Text = point.Label + " · " + RunCopy.Progress(now, point.Clock.Elapsed);
             else if (point.Monitor.IsCompleted && point.CaseDirectory is { } dir && heard.Model is { } model)
                 point.Monitor = StartLiveStreamAsync(new StudioStreamOptions(dir) { SnapshotRequest = plan.FlowRequest(model, now.RunId, dir) }, stopped);
@@ -5041,7 +5059,9 @@ public sealed partial class StudioWorkspaceView : UserControl
             if (result.Converged)
             {
                 kind = "sim-result";
-                if (result.FlowError is { } why) receipt += " " + StudioCopy.SolveFlowNotRead(why);
+                // FR-171: the forces stand; a failed velocity sample is said once, with its repair, before any flow read error.
+                if (outcome.FlowSample is { Succeeded: false } sample) receipt += " " + StudioCopy.SolveSampleFailed(sample.Failure!);
+                else if (result.FlowError is { } why) receipt += " " + StudioCopy.SolveFlowNotRead(why);
             }
         }
         else if (result.Stopped) (receipt, report) = (StudioCopy.SolveCancelled(point.Label), ReportKind.Warning);

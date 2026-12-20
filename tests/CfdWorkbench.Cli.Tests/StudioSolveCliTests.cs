@@ -28,7 +28,48 @@ internal static class StudioSolveCliTests
         failures += await RunOne("CfdRunCli_Water_ChangesTheCaseHash_OutOfRangeRefusedByName", CheckCfdRunWaterAsync);
         failures += await RunOne("StudioSolveCli_OneRunner_NoSecondPipelineNoSecondBundleWriter", CheckOneRunner);
         failures += await RunOne("StudioSolveCli_Fr129_EveryPrintedLine_PassesTheLab01ClaimLint", CheckLab01LintAsync);
+        failures += await RunOne("StudioSolveCli_Fr172_WaterFlagsReadByTheSharedParser_EchoedWithUnits_InvalidRefused", CheckWaterFlagsSharedAsync);
+        failures += await RunOne("StudioSolveCli_Fr171_SamplingPhaseAndSampleFailure_SaidInCleanCopy", CheckSamplingCopy);
         return failures;
+    }
+
+    /// <summary>FR-172: the console reads the water flags through the window's parser (one reading), echoes them with units and what the
+    /// depth is for, and refuses an invalid value by name.</summary>
+    private static async Task CheckWaterFlagsSharedAsync()
+    {
+        const string command = "/solve --points 15kn@3deg --water fresh --water-temp 18 --depth 45cm";
+        var shared = (CfdWorkbench.Core.Studio.StudioSlashCommand.Solve)CfdWorkbench.Core.Studio.StudioSlashCommandParser.Parse(command).Command!;
+        var parsed = StudioSolveConsole.Parse(command, out var options);
+        Require(parsed.IsValid && options == new ConsoleSolveOptions(true, 18, 0.45) && shared.Fresh == true && shared.WaterTempC == 18 && shared.DepthMeters == 0.45,
+            $"one reading for both clients: {options} / {shared.Fresh} {shared.WaterTempC} {shared.DepthMeters}");
+        Require(StudioSolvePlan.WaterAnswer(true, 18, 0.45) == "fresh water at 18 C, 0.45 m deep", "the setup answer: " + StudioSolvePlan.WaterAnswer(true, 18, 0.45));
+
+        (_, _) = await StubAsync();
+        var (exit, text) = await CommandAsync(command);
+        Require(exit == 0 && text.Contains("From the command: fresh water at 18 °C; depth 0.45 m, used for the cavitation check", StringComparison.Ordinal),
+            $"the ready line echoes the water and depth with units ({exit}): {text}");
+        foreach (var (bad, reason) in new[] { ("--water brackish", "--water must be salt or fresh."), ("--water-temp NaN", "--water-temp takes a temperature"),
+                     ("--depth 0cm", "--depth takes a depth below the surface"), ("--depth", "Missing value after '--depth'.") })
+        {
+            var refused = StudioSolveConsole.Parse("/solve --points 15kn@3deg " + bad, out _);
+            Require(!refused.IsValid && refused.ErrorMessage!.Contains(reason, StringComparison.Ordinal), $"{bad} is refused by name: {refused.ErrorMessage}");
+        }
+    }
+
+    /// <summary>FR-171: the sampling phase line and the sample-failure line pass the claim lint and carry no internal id.</summary>
+    private static Task CheckSamplingCopy()
+    {
+        var phase = new CfdRunProgress("run", "key", CfdRunState.Completed, null, 500, SamplingElapsed: TimeSpan.FromSeconds(65)).SamplingText!;
+        Require(phase == "Solve complete · sampling velocity · 1 min 05 s", "the phase says how long the sample has taken: " + phase);
+        string failed = StudioSolveConsole.SampleFailedLine("The velocity sampling exited with code 1.");
+        foreach (string line in new[] { phase, failed })
+        {
+            var lint = CfdWorkbench.Core.Assistant.Lab01CopyLint.CheckText(line);
+            Require(lint.Passed && !System.Text.RegularExpressions.Regex.IsMatch(line, @"\b[A-Z]{2,}-\d"),
+                $"clean copy ({string.Join(", ", lint.Violations.Select(v => v.Rule))}): {line}");
+        }
+        Require(failed.Contains("Forces kept", StringComparison.Ordinal) && failed.Contains("solve this point again", StringComparison.Ordinal), "the repair is said: " + failed);
+        return Task.CompletedTask;
     }
 
     private static async Task<int> RunOne(string name, Func<Task> check)
@@ -209,9 +250,10 @@ internal static class StudioSolveCliTests
             Require(exit == 2 && factory.CreateCalls == 0, $"'{bad}' is refused and starts nothing ({exit}): {text}");
         }
 
-        // These flags are the command line's: Studio's own parser refuses them as unknown, so its window never ignores them silently.
+        // FR-172: Studio's own parser reads these flags for the window and the console alike, so neither ignores them silently.
         foreach (string flag in new[] { "--water fresh", "--water-temp 20", "--depth 45cm" })
-            Require(!CfdWorkbench.Core.Studio.StudioSlashCommandParser.Parse("/solve " + flag).IsValid, $"Studio's parser does not take {flag}");
+            Require(CfdWorkbench.Core.Studio.StudioSlashCommandParser.Parse("/solve " + flag).Command is CfdWorkbench.Core.Studio.StudioSlashCommand.Solve { WaterStated: true },
+                $"Studio's parser takes {flag}");
     }
 
     private static async Task CheckDefaultsSaidAsync()

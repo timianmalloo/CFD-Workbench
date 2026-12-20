@@ -32,6 +32,7 @@ internal static partial class StudioSolveTests
         DesktopChecks.Check("StudioSolve_Failed_SaysSo_ProofRefused", CheckFailed);
         DesktopChecks.Check("StudioSolve_RefusedSetup_StartsNothing_RecordsNoConfirm", CheckRefusedSetup);
         DesktopChecks.Check("StudioSolve_SpeedTooFastForTheWater_RefusedAtSetup_ConfirmStartsNothing", CheckSpeedTooFastForTheWater);
+        DesktopChecks.Check("StudioSolve_WaterAndDepthFlags_SameSetupAsTheConsole_InvalidRefused_EnvelopeKept", CheckWaterFlagsParity);
         DesktopChecks.Check("StudioSolve_RunsRootWithAQuote_ConfirmRefusedByName_NothingStaged", CheckRunsRootWithAQuote);
         DesktopChecks.Check("StudioSolve_FoilEditedBetweenPoints_NextPointNotRun", CheckEditedBetweenPoints);
         DesktopChecks.Check("StudioSolve_SecondRunWhileOneSolves_Refused", CheckBusy);
@@ -431,6 +432,40 @@ internal static partial class StudioSolveTests
             && studio.ActiveSimReqStep is { Ready: false, StagedCommand: null }, "refused at the setup step, by name: " + said);
         Require(studio.CommandInput.Text != StudioSolvePlan.ExperimentCommand, "no flag is staged: it would not help");
         Require(!Wait(studio.ConfirmSimReqSetupAsync()).Succeeded && factory.CreateCalls == 0 && controller.ReadCfdLedger().Runs.Count == 0, "a confirm starts nothing");
+    });
+
+    /// <summary>FR-172: the window reads --water, --water-temp and --depth as the console does, so the same /solve makes the same setup
+    /// (fresh water at 18 C, 0.45 m deep) and echoes it with units and what the depth is for; an invalid value is refused by name and starts
+    /// nothing; an out-of-envelope point stays refused after the flags answer the water.</summary>
+    private static void CheckWaterFlagsParity() => With((controller, studio, _, _) =>
+    {
+        var factory = new StubSubstrateFactory(new StagingStubSubstrate());
+        controller.CfdSubstrateFactory = factory;
+        var said = Wait(studio.ExecuteCommandAsync("/solve --points 15kn@3deg --water fresh --water-temp 18 --depth 45cm"));
+        Require(said.Succeeded && studio.ActiveSimReqStep is { Ready: true } step, "the flags answer the setup: " + said.ReceiptLine);
+        var draft = studio.ActiveSimReqStep!.Draft;
+        // The console's setup of the same command: its parser, then the shared answer (StudioSolveConsole.Setup).
+        var console = (StudioSlashCommand.Solve)StudioSlashCommandParser.Parse("/solve --points 15kn@3deg --water fresh --water-temp 18 --depth 45cm").Command!;
+        var expected = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", draft.SurfaceHash, console.PointCount, console.PressureArm, console.Experiment, console.Points).Draft,
+            StudioSolvePlan.WaterAnswer(console.Fresh ?? false, console.WaterTempC ?? 15, console.DepthMeters, depthUnknownWhenUnstated: true)!).Draft;
+        Require(draft.WaterKind == expected.WaterKind && draft.WaterTemp == expected.WaterTemp && draft.Depth == expected.Depth && !draft.DepthUnknown,
+            $"the window's water and depth are the console's ({draft.WaterKind} {draft.WaterTemp} {draft.Depth} vs {expected.WaterKind} {expected.WaterTemp} {expected.Depth})");
+        Require(draft.WaterKind is not null && draft.WaterKind != "ittc_seawater" && draft.WaterTemp is { } t && t.TryToCelsius(out double c) && c == 18 && draft.Depth is not null,
+            $"fresh water at 18 C with a depth: {draft.WaterKind} {draft.WaterTemp} {draft.Depth}");
+        Require(said.ReceiptLine.Contains("From the command: fresh water at 18 °C; depth 0.45 m, used for the cavitation check", StringComparison.Ordinal),
+            "the receipt echoes the water, its temperature and the depth with units: " + said.ReceiptLine);
+
+        foreach (var (bad, reason) in new[] { ("--water brackish", "--water must be salt or fresh."), ("--water-temp NaN", "--water-temp takes a temperature"),
+                     ("--depth 0cm", "--depth takes a depth below the surface"), ("--depth", "Missing value after '--depth'.") })
+        {
+            var refused = Wait(studio.ExecuteCommandAsync("/solve --points 15kn@3deg " + bad));
+            Require(!refused.Succeeded && refused.ReceiptLine.Contains(reason, StringComparison.Ordinal), $"{bad} is refused by name: {refused.ReceiptLine}");
+        }
+        // The post-trim envelope still reads the water the flags gave: 25 kn in salt water at 25 C is refused, as in words.
+        var warm = Wait(studio.ExecuteCommandAsync("/solve --points 25kn@3deg --water salt --water-temp 25 --depth 45cm"));
+        Require(warm.ReceiptLine.Contains("too warm for the mesh", StringComparison.Ordinal) && studio.ActiveSimReqStep is { Ready: false },
+            "the warm-water envelope refuses the flagged setup: " + warm.ReceiptLine);
+        Require(!Wait(studio.ConfirmSimReqSetupAsync()).Succeeded && factory.CreateCalls == 0 && controller.ReadCfdLedger().Runs.Count == 0, "no invalid launch");
     });
 
     /// <summary>Ruling 344: a runs root OpenFOAM cannot name is refused at the confirm, by the character and the folder, saying where the

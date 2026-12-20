@@ -96,6 +96,37 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
         return WaterTable.At(celsius, waterKind == "ittc_seawater" ? OperatingPoints.SaltSalinityGPerKg : 0.0);
     }
 
+    /// <summary>
+    /// FR-172: the setup answer the <c>--water</c>, <c>--water-temp</c> and <c>--depth</c> flags give, in the words the setup reads, the same
+    /// in the window and the console: "fresh water at 18 C, 0.45 m deep". Only stated parts are said; a temperature without a kind is salt
+    /// water (the console's default). <paramref name="depthUnknownWhenUnstated"/> says "the depth is unknown" for a missing depth. Null when
+    /// nothing is said.
+    /// </summary>
+    public static string? WaterAnswer(bool? fresh, double? waterTempC, double? depthMeters, bool depthUnknownWhenUnstated = false)
+    {
+        var parts = new List<string>(2);
+        if (fresh is not null || waterTempC is not null)
+            parts.Add((fresh == true ? "fresh" : "salt") + (waterTempC is { } c ? string.Create(CultureInfo.InvariantCulture, $" water at {c:R} C") : " water"));
+        if (depthMeters is { } m) parts.Add(string.Create(CultureInfo.InvariantCulture, $"{m:R} m deep"));
+        else if (depthUnknownWhenUnstated) parts.Add("the depth is unknown");
+        return parts.Count == 0 ? null : string.Join(", ", parts);
+    }
+
+    /// <summary>
+    /// FR-172: the echo of the stated water and depth, with units and what the depth is for, the same in both clients; null when none is
+    /// stated. The 3D wing case is a half wing on a symmetry plane with no water surface, so the depth feeds the cavitation check only.
+    /// </summary>
+    public static string? WaterEcho(bool? fresh, double? waterTempC, double? depthMeters)
+    {
+        var parts = new List<string>(2);
+        if (fresh is not null || waterTempC is not null)
+            parts.Add((fresh == true ? "fresh" : "salt") + " water"
+                + (waterTempC is { } c ? string.Create(CultureInfo.InvariantCulture, $" at {c:0.#} °C") : ""));
+        if (depthMeters is { } m)
+            parts.Add(string.Create(CultureInfo.InvariantCulture, $"depth {m:0.###} m, used for the cavitation check; the half-wing solve has no water surface"));
+        return parts.Count == 0 ? null : "From the command: " + string.Join("; ", parts) + ".";
+    }
+
     /// <summary>The angle the setup refusal reads for a trim during the grill, in degrees: a fixed angle as stated; a held load has no
     /// stated angle before the lattice solves, so it starts at <see cref="HeldLoadRefusalAlphaDeg"/> and is re-checked in <see cref="From"/>
     /// once <see cref="Point"/> resolves <see cref="OperatingPoint.AlphaDeg"/> (FR-136).</summary>

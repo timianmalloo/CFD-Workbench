@@ -531,7 +531,15 @@ public sealed class CfdCasePipelineService
         // 6. The velocity sample (Ruling 334): only a converged 3D wing run takes one, after it is recorded, so the sample can never
         // change the run's record or its label.
         if (outcome.ConvergedLabel is null || model.Section is not null || capability.Backend != CfdBackendKind.OpenFoamEsi) return outcome;
-        return outcome with { FlowSample = await SampleFlowAsync(runKey, caseDirectory, homeDirectory, capability.Backend, ct) };
+        // FR-171: the solver has ended, so a client would look frozen while the sample runs; say the phase, then how long it has taken.
+        var sampling = now with { State = outcome.Run.CurrentState, Iteration = null, Cl = null, Cd = null, SamplingElapsed = TimeSpan.Zero };
+        progress?.Report(sampling);
+        var sampleWatch = Stopwatch.StartNew();
+        var sampled = SampleFlowAsync(runKey, caseDirectory, homeDirectory, capability.Backend, ct);
+        if (progress is not null)
+            while (await Task.WhenAny(sampled, Task.Delay(ProgressInterval, CancellationToken.None)) != sampled)
+                progress.Report(sampling with { SamplingElapsed = sampleWatch.Elapsed });
+        return outcome with { FlowSample = await sampled };
     }
 
     /// <summary>
