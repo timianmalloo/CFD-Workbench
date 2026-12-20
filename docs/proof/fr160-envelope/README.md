@@ -196,7 +196,7 @@ Following Ruling 363 (`t7b-spalding-activate` joined on `main` at `043c3515`), `
 | Order | Case | Wing | Water | Alpha | Cell / Treatment | Run | Gate | y+ p95 (<=2.0) | y+ max (<=3.5) | Cl | Cd | Stop iter / Label | Wall | Status |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | `r1_spalding` | example | salt 25 C | +3 deg | 1.15 um / `--wall-treatment spalding` | `6f6807bb` | **PASS** (`spalding-all-yplus`, v3) | `0.929` | `1.827` (corner 1.827, cap 1.674, wing 1.394) | `0.193154` | `0.0120106` | iter 951 (`Converged: residuals <= 3.4e-06`) | 2 h 31 m (record 2.29 h) | **PASS** (`\|dCd\| = 0.00044%`) |
-| 2 | `t245_a10_sp` | tapered | fresh 24.5 C | +10 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
+| 2 | `t245_a10_sp` | tapered | fresh 24.5 C | +10 deg | 1.15 um / auto Spalding | `37ff8c50` | **PASS** (`spalding-all-yplus`, v3) | `1.041` | `2.391` (corner 2.215, cap 2.391, wing 2.051) | `0.711559` | `0.0414982` | iter 1254 (`Converged: residuals <= 9.9e-07`) | 5 h 03 m (record 4.80 h) | **PASS** (`dCd +0.176%` vs `74c28e9a`) |
 | 3 | `e245_a10_sp` | example | fresh 24.5 C | +10 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
 | 4 | `t245_am4_sp` | tapered | fresh 24.5 C | -4 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
 | 5 | `e245_am4_sp` | example | fresh 24.5 C | -4 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
@@ -223,5 +223,16 @@ Following Ruling 363 (`t7b-spalding-activate` joined on `main` at `043c3515`), `
 - **(e) Lift and wall shear:** `Cl_Spalding = 0.1931544` vs `Cl_R1 = 0.193155`: `dCl = -5.9e-7` (`-0.00030 %`, vs `R1` `DriftToCome = 5.0e-4`).
   Kinematic `wallShearStress.dat` (`wing`, iter 951): `min = (-1.3422, -7.9069, -1.8873)`, `max = (2.1883, 0.3741, 1.8119)` m2/s2.
   All 5 gates cleared; auto-continuing sequentially through Runs 2–11 per Ruling 363 §3.
+
+### Run 2 (`t245_a10_sp`, `37ff8c50`) — Worst-corner `1.15 um + SpaldingAllYPlus` PASS and `+10 deg` cross-check
+
+- `tapered.foil`, 25 kn, fresh 24.5 C (`X = 1.4244e7 m-1`), +10 deg, auto-selected `1.15 um` (`6 745 794` cells, median `2.300 um`,
+  `meshHash = 3245ca3f...`, `nonOrtho = 67.63 deg`, `skew = 3.904`) + `SpaldingAllYPlus` (`branch = "spalding-all-yplus"`, `evaluatorVersion = 3`).
+- **PASS:** `y+ p95 = 1.041 <= 2.0`, `y+ max = 2.391 <= 3.5` (corner `2.215`, rest of cap `2.391`, rest of wing `2.051`), `Converged` at iter
+  `1254` (`residuals <= 9.9e-07`, `clDriftToCome = 3.12e-4`, `cdDriftToCome = 6.95e-6`, `turbulenceBoundingCountInWindow = 0`), wall `5 h 03 m`
+  (record `4.80 h`; co-loaded by Wave-3 `-m:2` tracks).
+- **Paired `+10 deg` cross-check vs `1.00 um` WallResolved `74c28e9a` (`8 344 445` cells):**
+  `Cl = 0.711559` vs `0.711735` (`dCl = -1.76e-4`, `-0.025 %`, inside `clDriftToCome = 3.12e-4`);
+  `Cd = 0.0414982` vs `0.0414255` (`dCd = +7.27e-5`, `+0.176 %`, well inside `FR-086` `6.8 %` `p = 1` and `3.2 %` `p = 2` bands).
 
 Raw solve directories stay outside git in `.tmp-cfd/fr160-runs/<case>`.
