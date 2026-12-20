@@ -5397,6 +5397,55 @@ window.DOCS_INDEX = {
       "sourceSha256": "a873c3193173c5b57d63d77c1c5e9ab3b4d61260b9648603f4a30bfa75765b3e"
     },
     {
+      "id": "design-rounded-tip-structured-wing-mesh",
+      "path": "docs/design/rounded-tip-structured-wing-mesh.md",
+      "title": "Design: Rounded-Tip Closure for the Structured Wing Mesh (FR-078)",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "Wave 3 T11 — structured mesher rounded tip cap (FR-078)",
+      "reviewBy": "2027-06-20",
+      "reviewSuggested": [],
+      "summary": "/design-slice for FR-078. A wing with `tip rounded <k>` is refused by the structured mesher with CFD-MESH-TIP because the mesher closes only a flat cap. This slice diagnoses the cap geometry (a semi-elliptical surface, tangent to the wing at the tip edge, pinched to a point at the LE and the sharp TE), compares a conforming collar-and-lid cap block (Option A) with a stated open-tip twin rule (Option B), recommends B first and A behind a mesh-only spike with falsifiable routing triggers, and fixes a hash-invariance contract: no flat-tip node or mesh hash moves.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "structured-mesh",
+        "mesh-gate",
+        "rounded-tip",
+        "fr-078",
+        "design-slice"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev2-backlog",
+          "rel": "implements"
+        },
+        {
+          "to": "spec-rounded-wing-tips",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0010-one-placement-rule",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-adaptive-structured-wing-spacing",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-spalding-wall-law-fallback",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "473143204bdb47eaea5bc6035431ed75ed36d28efa4bd456cce3d443f222b3d6"
+    },
+    {
       "id": "design-rounded-wing-tips",
       "path": "docs/design/rounded-wing-tips.md",
       "title": "Design: Rounded & Radiused Wing Tips (FoilDSL 4.2, Geometry Proof, Export B-Rep & Area 2 CAD UI)",
@@ -12906,7 +12955,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9d6744fc69537ca0283d373ccd48f72bca3996df879d5e01038f1d9336b61b77"
+      "sourceSha256": "79a61d50118b7b7124518919abd228bac5bc5f8b55c01cb09c6c2a22cee9bc60"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -32342,6 +32391,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-results-and-candidates"
     },
     {
+      "id": "surface-design-rounded-tip-structured-wing-mesh",
+      "path": "docs/design/rounded-tip-structured-wing-mesh.html",
+      "title": "Rounded Tip Structured Wing Mesh",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-rounded-tip-structured-wing-mesh"
+    },
+    {
       "id": "surface-design-rounded-wing-tips",
       "path": "docs/design/rounded-wing-tips.html",
       "title": "Rounded Wing Tips",
@@ -33186,5 +33243,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave3-cross-harness-2026-12-20"
     }
   ],
-  "graphSha256": "5f5913ea26f35795eff90bbe135f4bb623e60da647506acd79eddccda8933b56"
+  "graphSha256": "b43a64cbfdab42ec665056df8213d4ebde78806d6e9bf0043e5925fbc971b5ec"
 };
