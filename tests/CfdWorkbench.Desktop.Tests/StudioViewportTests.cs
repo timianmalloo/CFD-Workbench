@@ -4,7 +4,11 @@ using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using SkiaSharp;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
@@ -42,6 +46,7 @@ public static class StudioViewportTests
         DesktopChecks.Check("StudioViewport_KeyboardPresetsArrowsResetAndSpaceReducedMotion", CheckViewportKeyboardControls);
         DesktopChecks.Check("StudioViewport_HeadlessSkiaRender_DrawsBundleStiffnessGhostHotspotsWithinBudget", CheckHeadlessSkiaRender);
         DesktopChecks.Check("StudioViewport_NonFiniteAndNullSamples_RenderAsNoDataNotPlausibleScalar", CheckNoDataAndYPlusBands);
+        DesktopChecks.Check("StudioViewport_FR180_SignedCfZeroPinnedVik_DiscreteYPlusBandsMatchLegend", CheckSignedCfAndDiscreteYPlus);
         DesktopChecks.Check("StudioViewport_EmptyLoadingErrorStaleStates_RenderAndRecoverCleanly", CheckEmptyLoadingErrorStaleStates);
         DesktopChecks.Check("StudioViewport_50kTriangles_BuildsWithin33MsFrameBudget", CheckFiftyThousandTriangleBudget);
         DesktopChecks.Check("StudioCopy_AllPublicStrings_PassLab01Fr020WindowsOnlyAndRuling329D1Disclosures", CheckStudioCopyHygiene);
@@ -674,6 +679,168 @@ public static class StudioViewportTests
                 throw new Exception($"y+ band index mismatch at slot {i}: got {bands[i]}.");
         }
     }
+
+    /// <summary>Signed Cf,x pins zero on vik. y+ legend swatches are the same five flat bands as the surface.</summary>
+    private static void CheckSignedCfAndDiscreteYPlus()
+    {
+        (double Value, int Band)[] edges =
+        [
+            (0.999, 0), (1, 1), (1.001, 1), (4.999, 1), (5, 2), (29.999, 2), (30, 3), (299.999, 3), (300, 3), (300.001, 4)
+        ];
+        foreach (var edge in edges)
+        {
+            int band = StudioFlowViewportControl.YPlusBandIndex(edge.Value);
+            if (band != edge.Band)
+                throw new Exception($"y+ {edge.Value} mapped to band {band}, expected {edge.Band}.");
+        }
+
+        foreach (var theme in new[] { ThemeVariant.Light, ThemeVariant.Dark, NativeReviewThemes.HighContrast })
+        {
+            var vik = ThemeStops(theme, "VikNeg2Brush", "VikNeg1Brush", "VikZeroBrush", "VikPos1Brush", "VikPos2Brush");
+            var batlow = ThemeStops(theme, "Batlow0Brush", "Batlow1Brush", "Batlow2Brush", "Batlow3Brush", "Batlow4Brush");
+            var zero = StudioFlowViewportControl.SampleZeroCentered(vik, 0, 0.02, vik[2]);
+            var neg = StudioFlowViewportControl.SampleZeroCentered(vik, -0.01, 0.02, vik[2]);
+            var pos = StudioFlowViewportControl.SampleZeroCentered(vik, 0.02, 0.02, vik[2]);
+            if (zero != vik[2] || neg == zero || pos == zero || neg == pos)
+                throw new Exception($"signed Cf,x is not zero-centered and distinct under {theme}.");
+            if (RgbDist(neg, vik[0]) > RgbDist(neg, vik[4]) || RgbDist(pos, vik[4]) > RgbDist(pos, vik[0]))
+                throw new Exception($"negative and positive Cf,x landed on the wrong side of zero under {theme}.");
+
+            var viewport = new StudioFlowViewportControl
+            {
+                Width = 400,
+                Height = 400,
+                CameraPreset = StudioCameraPreset.Top,
+                ShowSurfaceField = true,
+                ShowStreamlines = false,
+                ShowTipVortex = false,
+                ShowDeflectionGhost = false,
+                ShowHotspots = false,
+                ShowSlicePlane = false
+            };
+            var window = new Window { Width = 420, Height = 420, Content = viewport, RequestedThemeVariant = theme };
+            try
+            {
+                window.Show();
+                Dispatcher.UIThread.RunJobs(DispatcherPriority.Background);
+                viewport.Bundle = FieldQuad([-0.01, 0, 0.02, 0], [1, 1, 1, 1], [0.2, 0, -0.2, 0]);
+                viewport.FieldMode = StudioFlowFieldMode.WallShear;
+                viewport.Measure(new Size(400, 400));
+                viewport.Arrange(new Rect(0, 0, 400, 400));
+                using (var shear = Draw(viewport))
+                {
+                    double[] cfs = [-0.01, 0, 0.02, 0];
+                    if (viewport.LastUnshadedFillColors.Length != 4)
+                        throw new Exception($"Cf,x fill count {viewport.LastUnshadedFillColors.Length} under {theme}.");
+                    for (int i = 0; i < 4; i++)
+                    {
+                        var expected = StudioFlowViewportControl.SampleZeroCentered(vik, cfs[i], 0.02, vik[2]);
+                        if (viewport.LastUnshadedFillColors[i] != expected)
+                            throw new Exception($"Cf,x {cfs[i]} fill {viewport.LastUnshadedFillColors[i]} != {expected} under {theme}.");
+                    }
+                    string caption = viewport.LastRenderStats?.ColorbarLabel ?? "";
+                    if (!caption.Contains("Cf,x", StringComparison.Ordinal) || !caption.Contains('\u2212') || !caption.Contains('+'))
+                        throw new Exception($"Cf,x legend is not signed and symmetric: '{caption}'.");
+                    if (viewport.LastLegendMode != "vik" || viewport.LastLegendSwatches.Length != 1)
+                        throw new Exception($"Cf,x legend mode '{viewport.LastLegendMode}' under {theme}.");
+                    var bar = viewport.LastLegendSwatches[0];
+                    var mid = SampleRgb(shear, (int)(bar.X + bar.Width / 2), (int)(bar.Y + bar.Height / 2));
+                    if (Math.Abs(mid.R - vik[2].Red) + Math.Abs(mid.G - vik[2].Green) + Math.Abs(mid.B - vik[2].Blue) > 12)
+                        throw new Exception($"Cf,x legend center ({mid.R},{mid.G},{mid.B}) is not VikZero under {theme}.");
+                }
+
+                viewport.FieldMode = StudioFlowFieldMode.YPlusWall;
+                viewport.Bundle = FieldQuad([0, 0, 0, 0], [0.999, 1, 5, 300], [0, 0, 0, 0]);
+                using (var yplus = Draw(viewport))
+                {
+                    if (viewport.LastLegendMode != "yplus" || viewport.LastLegendSwatches.Length != 5)
+                        throw new Exception($"y+ legend '{viewport.LastLegendMode}' has {viewport.LastLegendSwatches.Length} swatches under {theme}.");
+                    if (!viewport.LastLegendThresholds.SequenceEqual(StudioFlowViewportControl.YPlusThresholdLabels))
+                        throw new Exception("y+ thresholds are not 1, 5, 30, 300.");
+                    double[] yps = [0.999, 1, 5, 300];
+                    for (int i = 0; i < 4; i++)
+                    {
+                        int band = StudioFlowViewportControl.YPlusBandIndex(yps[i]);
+                        var fill = viewport.LastUnshadedFillColors[i];
+                        if (fill.Red != batlow[band].Red || fill.Green != batlow[band].Green || fill.Blue != batlow[band].Blue)
+                            throw new Exception($"y+ {yps[i]} surface is not band {band} under {theme}.");
+                    }
+                    for (int i = 0; i < 5; i++)
+                    {
+                        var sw = viewport.LastLegendSwatches[i];
+                        var pix = SampleRgb(yplus, (int)(sw.X + sw.Width / 2), (int)(sw.Y + sw.Height / 2));
+                        if (Math.Abs(pix.R - batlow[i].Red) + Math.Abs(pix.G - batlow[i].Green) + Math.Abs(pix.B - batlow[i].Blue) > 2)
+                            throw new Exception($"y+ swatch {i} pixel ({pix.R},{pix.G},{pix.B}) != stop ({batlow[i].Red},{batlow[i].Green},{batlow[i].Blue}) under {theme}.");
+                    }
+                }
+
+                viewport.Bundle = FieldQuad([0, 0, 0, double.NaN], [4.999, 29.999, 300.001, null], [double.NaN, 0, 0, 0]);
+                using var edgesBmp = Draw(viewport);
+                _ = edgesBmp;
+                (double Value, int Band)[] more = [(4.999, 1), (29.999, 2), (300.001, 4)];
+                for (int i = 0; i < more.Length; i++)
+                {
+                    var fill = viewport.LastUnshadedFillColors[i];
+                    var stop = batlow[more[i].Band];
+                    if (fill.Red != stop.Red || fill.Green != stop.Green || fill.Blue != stop.Blue)
+                        throw new Exception($"y+ {more[i].Value} surface is not band {more[i].Band} under {theme}.");
+                }
+                var mute = ThemeStops(theme, "PlanMuteBrush")[0];
+                var missing = viewport.LastUnshadedFillColors[3];
+                if (Math.Abs(missing.Red - mute.Red) + Math.Abs(missing.Green - mute.Green) + Math.Abs(missing.Blue - mute.Blue) > 2)
+                    throw new Exception($"null y+ was painted as a data color under {theme}.");
+
+                viewport.FieldMode = StudioFlowFieldMode.SurfaceCp;
+                viewport.Bundle = FieldQuad([0, 0, 0, 0], [1, 1, 1, 1], [-0.4, 0, 0.2, 0]);
+                using var cp = Draw(viewport);
+                _ = cp;
+                if (viewport.LastUnshadedFillColors[1] != vik[2] || viewport.LastLegendMode != "vik")
+                    throw new Exception($"Cp 0 left the neutral vik stop under {theme}.");
+            }
+            finally
+            {
+                window.Close();
+                Dispatcher.UIThread.RunJobs(DispatcherPriority.Background);
+            }
+        }
+    }
+
+    private static FlowArtifactBundle FieldQuad(double[] cfX, double?[] yPlus, double[] cp)
+    {
+        var samples = new List<FlowSurfaceSample>
+        {
+            new(-0.5, 0.0, true, -0.20, -0.25, 0.05, cp[0], cfX[0], 0.001, yPlus[0], 12),
+            new(-0.5, 1.0, true, 0.20, -0.25, 0.05, cp[1], cfX[1], 0.001, yPlus[1], 12),
+            new(0.5, 0.0, true, -0.20, 0.25, 0.05, cp[2], cfX[2], 0.001, yPlus[2], 12),
+            new(0.5, 1.0, true, 0.20, 0.25, 0.05, cp[3], cfX[3], 0.001, yPlus[3], 12)
+        };
+        var prov = new FlowArtifactProvenance("run-fr180", "rev-fr180", new string('a', 64), new string('b', 64),
+            "100", "v2512", "kOmegaSST", 10.0, 2.0, 1026.02, 1671.0, 0.45, false);
+        return new FlowArtifactBundle("bundle-fr180", new string('d', 64), prov, 1024, samples, [], [], [], [], null, null, null, null, null, false);
+    }
+
+    private static RenderTargetBitmap Draw(StudioFlowViewportControl viewport)
+    {
+        var bitmap = new RenderTargetBitmap(new PixelSize(400, 400), new Vector(96, 96));
+        bitmap.Render(viewport);
+        if (viewport.RenderError is not null)
+            throw new Exception(viewport.RenderError);
+        return bitmap;
+    }
+
+    private static SKColor[] ThemeStops(ThemeVariant theme, params string[] keys)
+    {
+        var stops = new SKColor[keys.Length];
+        for (int i = 0; i < keys.Length; i++)
+        {
+            if (Application.Current?.TryFindResource(keys[i], theme, out var obj) != true || obj is not ISolidColorBrush brush)
+                throw new Exception($"{keys[i]} did not resolve under {theme}.");
+            stops[i] = new SKColor(brush.Color.R, brush.Color.G, brush.Color.B, brush.Color.A);
+        }
+        return stops;
+    }
+
+    private static int RgbDist(SKColor a, SKColor b) => Math.Abs(a.Red - b.Red) + Math.Abs(a.Green - b.Green) + Math.Abs(a.Blue - b.Blue);
 
     private static void CheckEmptyLoadingErrorStaleStates()
     {

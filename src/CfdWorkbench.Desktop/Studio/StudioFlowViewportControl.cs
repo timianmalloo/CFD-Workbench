@@ -315,6 +315,23 @@ public sealed class StudioFlowViewportControl : Control
 
     public StudioCamera3D Camera { get; private set; } = StudioCamera3D.FromPreset(StudioCameraPreset.Iso);
     public StudioViewportRenderStats? LastRenderStats { get; private set; }
+
+    /// <summary>Unshaded fill colors from the last frame, one per surface sample, so a test can read the mapper without the lighting shade.</summary>
+    public SKColor[] LastUnshadedFillColors { get; private set; } = [];
+
+    /// <summary>vik, yplus, or batlow: which legend the last frame drew.</summary>
+    public string LastLegendMode { get; private set; } = "";
+
+    /// <summary>The legend marks the last frame drew. y+ is five flat swatches. A signed field is one bar.</summary>
+    public LegendSwatch[] LastLegendSwatches { get; private set; } = [];
+
+    /// <summary>Threshold words drawn on a y+ legend (1, 5, 30, 300). Empty for a continuous bar.</summary>
+    public string[] LastLegendThresholds { get; private set; } = [];
+
+    public static readonly string[] YPlusThresholdLabels = ["1", "5", "30", "300"];
+
+    public readonly record struct LegendSwatch(float X, float Y, float Width, float Height, byte R, byte G, byte B);
+
     public long RenderSerial { get; private set; }
     public string? RenderError { get; private set; }
     public Action? RenderGuard { get; set; }
@@ -845,6 +862,7 @@ public sealed class StudioFlowViewportControl : Control
         string? colorbarCaption = null;
         var noDataColor = palette.Mute ?? palette.Grid ?? SKColors.Transparent;
 
+        LastUnshadedFillColors = [];
         if (topo is not null && ShowSurfaceField)
         {
             var vikStops = ExtractValidStops(palette.VikStops);
@@ -870,6 +888,8 @@ public sealed class StudioFlowViewportControl : Control
                     vertexMissing[i] = true;
                 }
             }
+            // A full wing is tens of thousands of samples. Keeping that array would add GC to the frame budget, so only a small mesh publishes it.
+            LastUnshadedFillColors = sampleCount <= 64 ? vertexColors : [];
 
             int totalTris = topo.Triangles.Count;
             var triDepths = new double[totalTris];
@@ -930,7 +950,7 @@ public sealed class StudioFlowViewportControl : Control
             colorbarCaption = FieldMode switch
             {
                 StudioFlowFieldMode.SurfaceCp => StudioCopy.FormatColorbarRange(-topo.MaxAbsCp, topo.MaxAbsCp, "Cp"),
-                StudioFlowFieldMode.WallShear => StudioCopy.FormatColorbarRange(topo.MinCfX, topo.MaxCfX, "Cf,x"),
+                StudioFlowFieldMode.WallShear => StudioCopy.FormatColorbarRange(-ShearScale(topo.MinCfX, topo.MaxCfX), ShearScale(topo.MinCfX, topo.MaxCfX), "Cf,x"),
                 StudioFlowFieldMode.YPlusWall => StudioCopy.YPlusBandsLegend,
                 StudioFlowFieldMode.CavitationVCrit => StudioCopy.FormatColorbarRange(topo.MinVCrit, topo.MaxVCrit, "Vcrit kn"),
                 _ => null
@@ -1799,17 +1819,32 @@ public sealed class StudioFlowViewportControl : Control
             return true;
         }
 
-        // WallShear (Cf,x / tau_w) on sequential batlow ramp
+        // Signed Cf,x shares Cp's zero-centered vik ramp. Cf,x = 0 is the neutral stop, so reversal stays distinct from attached shear.
         if (!double.IsFinite(sample.CfX))
         {
             color = default;
             return false;
         }
-        double span = Math.Max(1e-5, topo.MaxCfX - topo.MinCfX);
-        double tShear = Math.Clamp((sample.CfX - topo.MinCfX) / span, 0.0, 1.0);
-        color = SampleRamp(batlowStops, tShear, fallback);
+        color = SampleZeroCentered(vikStops, sample.CfX, ShearScale(topo.MinCfX, topo.MaxCfX), fallback);
         return true;
     }
+
+    /// <summary>Half a unit of <paramref name="scale"/> on each side of zero. Zero maps to the middle of the ramp.</summary>
+    public static double ZeroCenteredT(double value, double scale)
+    {
+        double span = Math.Abs(scale) < 1e-12 ? 1.0 : Math.Abs(scale);
+        return Math.Clamp(0.5 + 0.5 * (value / span), 0.0, 1.0);
+    }
+
+    /// <summary>The larger absolute Cf,x on the surface, so the legend and the fill pin zero at the same place.</summary>
+    public static double ShearScale(double minCfX, double maxCfX)
+    {
+        double scale = Math.Max(Math.Abs(minCfX), Math.Abs(maxCfX));
+        return scale < 1e-12 ? 1e-4 : scale;
+    }
+
+    public static SKColor SampleZeroCentered(SKColor[] stops, double value, double scale, SKColor fallback) =>
+        SampleRamp(stops, ZeroCenteredT(value, scale), fallback);
 
     internal static int YPlusBandIndex(double yPlus) =>
         yPlus < 1.0 ? 0
@@ -2092,7 +2127,7 @@ public sealed class StudioFlowViewportControl : Control
             DrawScene(lease.SkCanvas, bounds, data);
         }
 
-        private static void DrawScene(SKCanvas canvas, Rect rect, ViewportFrameDrawData d)
+        private void DrawScene(SKCanvas canvas, Rect rect, ViewportFrameDrawData d)
         {
             var pal = d.Palette;
             if (pal.Viewport is { } bg)
@@ -2347,6 +2382,9 @@ public sealed class StudioFlowViewportControl : Control
             }
 
             // 10. Dynamic unit-bearing colorbar strip & Ruling 329 D1 deflection ghost caption (bottom-left)
+            owner.LastLegendMode = "";
+            owner.LastLegendSwatches = [];
+            owner.LastLegendThresholds = [];
             float bottomCursorY = (float)(rect.Height - 12.0);
             if (d.FlowFieldCaption is not null && pal.Mute is { } noteCol)
             {
@@ -2365,7 +2403,9 @@ public sealed class StudioFlowViewportControl : Control
 
             if (d.ColorbarCaption is not null && pal.Mute is { } barTxtCol)
             {
-                var stops = d.IsCpField ? pal.VikStops : pal.BatlowStops;
+                bool signedField = d.FieldMode is StudioFlowFieldMode.SurfaceCp or StudioFlowFieldMode.WallShear;
+                bool yPlusBands = d.FieldMode == StudioFlowFieldMode.YPlusWall;
+                var stops = signedField ? pal.VikStops : pal.BatlowStops;
                 var validStops = new List<SKColor>(stops.Length);
                 foreach (var sc in stops)
                     if (sc is { } c) validStops.Add(c);
@@ -2374,7 +2414,34 @@ public sealed class StudioFlowViewportControl : Control
                 const float barW = 84f;
                 const float barH = 7f;
                 float barY = bottomCursorY - 8f;
-                if (validStops.Count >= 2)
+                if (yPlusBands && validStops.Count >= 5)
+                {
+                    float bandW = barW / 5f;
+                    var swatches = new LegendSwatch[5];
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float x = barX + i * bandW;
+                        var band = validStops[i];
+                        using var bandPaint = new SKPaint { IsAntialias = false, Style = SKPaintStyle.Fill, Color = band };
+                        canvas.DrawRect(SKRect.Create(x, barY, bandW, barH), bandPaint);
+                        swatches[i] = new LegendSwatch(x, barY, bandW, barH, band.Red, band.Green, band.Blue);
+                    }
+                    owner.LastLegendMode = "yplus";
+                    owner.LastLegendSwatches = swatches;
+                    owner.LastLegendThresholds = YPlusThresholdLabels;
+                    using var tfTick = SKTypeface.FromFamilyName(d.MonoFontName ?? d.PropFontName, SKFontStyle.Normal);
+                    using var tickPaint = new SKPaint
+                    {
+                        IsAntialias = true,
+                        Color = barTxtCol,
+                        TextSize = Math.Max(11f, d.FontSize),
+                        Typeface = tfTick,
+                        TextAlign = SKTextAlign.Center
+                    };
+                    for (int i = 0; i < YPlusThresholdLabels.Length; i++)
+                        canvas.DrawText(YPlusThresholdLabels[i], barX + (i + 1) * bandW, barY - 3f, tickPaint);
+                }
+                else if (validStops.Count >= 2)
                 {
                     using var shader = SKShader.CreateLinearGradient(
                         new SKPoint(barX, barY),
@@ -2383,6 +2450,10 @@ public sealed class StudioFlowViewportControl : Control
                         SKShaderTileMode.Clamp);
                     using var barPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Shader = shader };
                     canvas.DrawRoundRect(new SKRect(barX, barY, barX + barW, barY + barH), 3f, 3f, barPaint);
+                    var mid = validStops[validStops.Count / 2];
+                    owner.LastLegendMode = signedField ? "vik" : "batlow";
+                    owner.LastLegendSwatches = [new LegendSwatch(barX, barY, barW, barH, mid.Red, mid.Green, mid.Blue)];
+                    owner.LastLegendThresholds = [];
                 }
                 using var tfBar = SKTypeface.FromFamilyName(d.MonoFontName ?? d.PropFontName, SKFontStyle.Normal);
                 using var lblBar = new SKPaint { IsAntialias = true, Color = barTxtCol, TextSize = Math.Max(11f, d.FontSize), Typeface = tfBar };

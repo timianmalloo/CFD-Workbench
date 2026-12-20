@@ -29,6 +29,7 @@ public static class OptimizationDesktopTests
     {
         DesktopChecks.Check("Desktop_Optimize_NoRunInSetup_Refusals_Themes_Lab01Clean", T_Opt09_StructureRefusalsAndLab01);
         DesktopChecks.Check("Desktop_Optimize_QueueRunParetoParallelAndAcceptIntoCad", T_Opt10_EndToEndParetoAndAccept);
+        DesktopChecks.Check("Optimization_FR182_StatedRootBendingLimit_DistinctFromDefault_RefusesInvalidAndEstimator", T_Opt182_StatedRootBendingLimit);
     }
 
     private static void T_Opt09_StructureRefusalsAndLab01()
@@ -190,6 +191,94 @@ public static class OptimizationDesktopTests
             }
         }
     }
+
+    private static void T_Opt182_StatedRootBendingLimit()
+    {
+        var method = new ProductWingMethod(Settings.WithStations(Settings.Default with { NSpanPerHalf = 10, NChord = 2 }));
+        using var controller = new WorkbenchController(analysisMethod: method);
+        OpenExample(controller);
+        controller.EnterSweeps();
+        controller.Sweeps.SetSubTab(SweepSubTab.Optimize);
+        var sweepsView = new SweepsWorkspaceView();
+        sweepsView.Bind(controller.Sweeps);
+        var window = new Window { Width = 1280, Height = 820, Content = sweepsView };
+        try
+        {
+            window.Show();
+            Flush();
+            var opt = sweepsView.Optimize;
+            controller.Sweeps.NewOptimizationDraft();
+            controller.Sweeps.OptTier = SweepRecords.TierEstimator;
+            opt.Refresh();
+            Flush();
+            var box = opt.FindControl<TextBox>("OptRootBendingLimitBox")!;
+            Require(string.IsNullOrEmpty(box.Text), "a new draft leaves the limit box empty");
+            Click(opt, "RefreshOptimizePreviewButton");
+            Flush();
+            Require(controller.Sweeps.OptPreview is { CanQueue: true }, "an empty box keeps the default limit and can queue");
+            Require(opt.FindControl<Button>("QueueOptimizeButton")!.IsEnabled, "Queue stays enabled for the default");
+            string tier = opt.FindControl<TextBlock>("OptTierEnvelopeText")!.Text ?? "";
+            Require(tier.Contains(OptimizationCopy.BendingNotJudgedStatement, StringComparison.Ordinal),
+                "the Estimator says the default limit is not judged: " + tier);
+            string rows = PreviewRows(opt);
+            Require(rows.Contains("Structural proxy (Beam tier reserved)", StringComparison.Ordinal)
+                && !rows.Contains("stated by the designer", StringComparison.Ordinal),
+                "the blank box is the default row: " + rows);
+
+            opt.FindControl<RadioButton>("OptTierVlmRadio")!.IsChecked = true;
+            box.Text = "0.90";
+            Click(opt, "RefreshOptimizePreviewButton");
+            Flush();
+            Require(controller.Sweeps.OptPreview is { CanQueue: true }, "VLM judges a stated 0.90");
+            rows = PreviewRows(opt);
+            Require(rows.Contains("stated by the designer", StringComparison.Ordinal) && rows.Contains("0.9", StringComparison.Ordinal),
+                "0.90 is the stated ratio: " + rows);
+
+            box.Text = "1.00";
+            Click(opt, "RefreshOptimizePreviewButton");
+            Flush();
+            rows = PreviewRows(opt);
+            Require(controller.Sweeps.OptPreview is { CanQueue: true }, "VLM accepts an explicit 1.00");
+            Require(rows.Contains("stated by the designer", StringComparison.Ordinal)
+                && !rows.Contains("Structural proxy (Beam tier reserved)", StringComparison.Ordinal),
+                "explicit 1.00 is stated, not the default row: " + rows);
+
+            opt.FindControl<RadioButton>("OptTierEstimatorRadio")!.IsChecked = true;
+            Click(opt, "RefreshOptimizePreviewButton");
+            Flush();
+            Require(opt.FindControl<TextBlock>("OptRefusalText")!.Text == OptimizationCopy.BendingNeedsStripsRefusal,
+                "the Estimator refuses a stated limit");
+            Require(!opt.FindControl<Button>("QueueOptimizeButton")!.IsEnabled, "Queue is disabled when the Estimator refuses");
+
+            foreach (string bad in new[] { "abc", "NaN", "Infinity", "-1", "0" })
+            {
+                box.Text = bad;
+                Click(opt, "RefreshOptimizePreviewButton");
+                Flush();
+                Require(opt.FindControl<TextBlock>("OptRefusalText")!.Text == SweepController.RootBendingInputRefusal,
+                    $"'{bad}' is refused: " + opt.FindControl<TextBlock>("OptRefusalText")!.Text);
+                Require(!opt.FindControl<Button>("QueueOptimizeButton")!.IsEnabled, $"Queue stays disabled for '{bad}'");
+            }
+
+            box.Text = "";
+            Click(opt, "RefreshOptimizePreviewButton");
+            Flush();
+            Require(controller.Sweeps.OptPreview is { CanQueue: true }, "clearing the box returns to the default the Estimator can queue");
+            Require(PreviewRows(opt).Contains(OptimizationCopy.BendingNotJudgedStatement, StringComparison.Ordinal) || (opt.FindControl<TextBlock>("OptTierEnvelopeText")!.Text ?? "").Contains(OptimizationCopy.BendingNotJudgedStatement, StringComparison.Ordinal),
+                "the cleared box is unjudged again");
+        }
+        finally
+        {
+            window.Close();
+            Flush();
+        }
+    }
+
+    private static string PreviewRows(Control root) =>
+        string.Join("\n", root.FindControl<StackPanel>("OptPreviewRowsHost")!.Children.OfType<TextBlock>().Select(t => t.Text));
+
+    private static void Click(Control root, string name) =>
+        root.FindControl<Button>(name)!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
 
     private static void OpenExample(WorkbenchController controller) =>
         Task.Run(controller.OpenExampleAsync).WaitAsync(TimeSpan.FromSeconds(20)).GetAwaiter().GetResult();
