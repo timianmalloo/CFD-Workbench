@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-20T08:42:51Z",
+  "generated": "2026-12-20T09:26:16Z",
   "audit": [
     {
       "actor": null,
@@ -55373,6 +55373,39 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-20T08:40:55Z",
       "duration_seconds": 116.0
+    },
+    {
+      "id": "al-01MA9CBX9Z3D6549H3JQ4GFG7S",
+      "shortname": "join-t7b-spalding-activate",
+      "datetime": "2026-12-20T09:26:16Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of swarm-t7-spalding-contingency-949f461b into main",
+      "summary": "Joined t7b-spalding-activate (06b9af1c) after 5-lens Adversary PASS #97: WallTreatmentKind.SpaldingAllYPlus (EffectiveRevision = 4, nutUSpaldingWallFunction maxIter 100 tolerance 1e-07), MeshGateEvaluator CurrentEvaluatorVersion = 3 (2.0 / 3.5), FirstLayerHeightFor capped at 1.15 um (16/32 survey), RequiresSpaldingWallLaw preserving R1-R4 WallResolved runKey, StudioSolvePlan alignment, and cfd-run --wall-treatment override (Ruling 363). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs",
+        "src/CfdWorkbench.Core/CfdRun/MeshGateEvaluator.cs",
+        "src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs",
+        "src/CfdWorkbench.Cli/CfdRunVerb.cs",
+        "tests/CfdWorkbench.Analysis.Tests/SpaldingWallLawContingencyTests.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Land Ruling 363 SpaldingAllYPlus activation and 1.15 um sizing floor cleanly on main ahead of paired R1_spalding and FR-160 matrix solves.",
+      "done_when": "conductor-join.py passes full Release test + readiness + verify-gates ring and pushes green origin/main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-20T09:09:54Z",
+      "duration_seconds": 982.0
     }
   ],
   "changes": [
