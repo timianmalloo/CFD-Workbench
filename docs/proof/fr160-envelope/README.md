@@ -119,3 +119,36 @@ STORE-SUBSET keeps writing files and reading the environment out of `StructuredW
 runs the probe and checkMesh. `py -3.15 docs/proof/fr160-envelope/derived-pins.py` prints the derived-settings rows. For the survey,
 run `CFDW_MESH_SURVEY=1.0 CFDW_MESH_SURVEY_SEED=82 CFD_TEST_ONLY=StructuredWingMesh_Survey` with the Core harness. The cases and
 the logs stay in `.tmp-cfd/`, out of git.
+
+## Wave-2 validation matrix (pre-registered, Rulings 351, 358, 361)
+
+**Pre-registered pass rule (written before any Wave-2 FR-160 solve runs).**
+- Every case runs through `docs/proof/fr160-envelope/run-matrix.sh` (`cfd-run run --mesher structured --speed 12.861111 --beyond-checked-limit`,
+  2000 iterations, default force bands, 16 MPI ranks on WSL `cfdw-openfoam2512-arm64`, single-solve `.tmp-cfd/SOLVER-BUSY` lease).
+- A case **passes** only when `MeshGateEvaluator` passes (including area-weighted `y+ p95 <= 1.0`, `y+ max <= 2.0`,
+  `maxNonOrthogonality <= 70 deg`, `maxSkewness <= 4.0`) **AND** the run is labelled `Converged` within 2000 iterations on default bands,
+  with no relaxed gate or rerun.
+- **Ruling 358 / 361 §5(b) halt rule (fail-fast):** `t245_a10` runs **first**. If `t245_a10` (or any subsequent `1.00 um` case) meets
+  iterative convergence (`residuals` + `DriftToCome`) but fails `MeshGateEvaluator` on **either** `1.0 < y+ p95 <= 2.0` **or** `y+ max > 2.0`
+  in the held `1.15 um` tip strip, remaining `1.00 um` runs pause immediately and escalate to the Owner with exact `y+ p95`, `y+ max`,
+  region breakdown, and peak-face coordinates to rule on activating the Spalding `nutUSpaldingWallFunction` fallback path.
+- **Phase A anchor (`1.15 um`, `25 kn`, `25 C` salt, `docs/proof/fr082-warm-water/README.md`):** all four FR-082 runs (`R1`–`R4`) passed:
+  `R3` (`4d4a65af`, example 6 deg: `y+ p95 0.976`, `y+ max 1.873`, `Cl 0.431392`, `Cd 0.0194199`, iter 1142) and
+  `R4` (`a7310bbc`, tapered 6 deg: `y+ p95 0.956`, `y+ max 1.966`, `Cl 0.412084`, `Cd 0.0203450`, iter 1171).
+
+### Pre-registered run order and measured ledger
+
+| Order | Case | Wing | Water | Alpha | Target cell | Run | Gate | y+ p95 (<=1.0) | y+ max (<=2.0) | Cl | Cd | Stop iter / Label | Wall | Status |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `t245_a10` | tapered | fresh 24.5 C | +10 deg | 1.00 um | — | — | — | — | — | — | — | — | pending |
+| 2 | `e245_a10` | example | fresh 24.5 C | +10 deg | 1.00 um | — | — | — | — | — | — | — | — | pending |
+| 3 | `t245_am4` | tapered | fresh 24.5 C | -4 deg | 1.00 um | — | — | — | — | — | — | — | — | pending |
+| 4 | `e245_am4` | example | fresh 24.5 C | -4 deg | 1.00 um | — | — | — | — | — | — | — | — | pending |
+| 5 | `t245_a6` | tapered | fresh 24.5 C | +6 deg | 1.00 um | — | — | — | — | — | — | — | — | pending |
+| 6 | `e245_a6` | example | fresh 24.5 C | +6 deg | 1.00 um | — | — | — | — | — | — | — | — | pending |
+| 7 | `t245_a3` | tapered | fresh 24.5 C | +3 deg | 1.00 um | — | — | — | — | — | — | — | — | pending |
+| 8 | `e245_a3` | example | fresh 24.5 C | +3 deg | 1.00 um | — | — | — | — | — | — | — | — | pending |
+| 9 | `e18s_a10` | example | salt 18 C | +10 deg | 1.00 um | — | — | — | — | — | — | — | — | pending |
+| 10 | `a10k25` | example | salt 15 C | +10 deg | Ruling 351 (check hash vs `e272b6f4`) | — | — | — | — | — | — | — | — | pending |
+
+Raw solve directories stay outside git in `.tmp-cfd/fr160-runs/<case>`.
