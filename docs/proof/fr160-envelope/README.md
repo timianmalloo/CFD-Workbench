@@ -119,3 +119,62 @@ STORE-SUBSET keeps writing files and reading the environment out of `StructuredW
 runs the probe and checkMesh. `py -3.15 docs/proof/fr160-envelope/derived-pins.py` prints the derived-settings rows. For the survey,
 run `CFDW_MESH_SURVEY=1.0 CFDW_MESH_SURVEY_SEED=82 CFD_TEST_ONLY=StructuredWingMesh_Survey` with the Core harness. The cases and
 the logs stay in `.tmp-cfd/`, out of git.
+
+## Wave-2 validation matrix (pre-registered, Rulings 351, 358, 361)
+
+**Pre-registered pass rule (written before any Wave-2 FR-160 solve runs).**
+- Every case runs through `docs/proof/fr160-envelope/run-matrix.sh` (`cfd-run run --mesher structured --speed 12.861111 --beyond-checked-limit`,
+  2000 iterations, default force bands, 16 MPI ranks on WSL `cfdw-openfoam2512-arm64`, single-solve `.tmp-cfd/SOLVER-BUSY` lease).
+- A case **passes** only when `MeshGateEvaluator` passes (including area-weighted `y+ p95 <= 1.0`, `y+ max <= 2.0`,
+  `maxNonOrthogonality <= 70 deg`, `maxSkewness <= 4.0`) **AND** the run is labelled `Converged` within 2000 iterations on default bands,
+  with no relaxed gate or rerun.
+- **Ruling 358 / 361 §5(b) halt rule (fail-fast):** `t245_a10` runs **first**. If `t245_a10` (or any subsequent `1.00 um` case) meets
+  iterative convergence (`residuals` + `DriftToCome`) but fails `MeshGateEvaluator` on **either** `1.0 < y+ p95 <= 2.0` **or** `y+ max > 2.0`
+  in the held `1.15 um` tip strip, remaining `1.00 um` runs pause immediately and escalate to the Owner with exact `y+ p95`, `y+ max`,
+  region breakdown, and peak-face coordinates to rule on activating the Spalding `nutUSpaldingWallFunction` fallback path.
+- **Phase A anchor (`1.15 um`, `25 kn`, `25 C` salt, `docs/proof/fr082-warm-water/README.md`):** all four FR-082 runs (`R1`–`R4`) passed:
+  `R3` (`4d4a65af`, example 6 deg: `y+ p95 0.976`, `y+ max 1.873`, `Cl 0.431392`, `Cd 0.0194199`, iter 1142) and
+  `R4` (`a7310bbc`, tapered 6 deg: `y+ p95 0.956`, `y+ max 1.966`, `Cl 0.412084`, `Cd 0.0203450`, iter 1171).
+
+### Pre-registered run order and measured ledger
+
+| Order | Case | Wing | Water | Alpha | Target cell | Run | Gate | y+ p95 (<=1.0) | y+ max (<=2.0) | Cl | Cd | Stop iter / Label | Wall | Status |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `t245_a10` | tapered | fresh 24.5 C | +10 deg | 1.00 um (median 2.00 um) | `74c28e9a` | **FAIL** (`YPlusMax`) | **0.908** (pass) | **2.400** (fail; cap 2.400, corner 2.213, wing 1.785) | 0.711735 | 0.0414255 | iter 1292 (`residuals <= 1.0e-06`, bands met; no `Converged` label — gate failed) | 5 h 45 m (record 5.72 h) | **§5(b) TRIGGERED — paused** |
+| 2 | `e245_a10` | example | fresh 24.5 C | +10 deg | 1.00 um | — | — | — | — | — | — | — | — | paused (§5(b)) |
+| 3 | `t245_am4` | tapered | fresh 24.5 C | -4 deg | 1.00 um | — | — | — | — | — | — | — | — | paused (§5(b)) |
+| 4 | `e245_am4` | example | fresh 24.5 C | -4 deg | 1.00 um | — | — | — | — | — | — | — | — | paused (§5(b)) |
+| 5 | `t245_a6` | tapered | fresh 24.5 C | +6 deg | 1.00 um | — | — | — | — | — | — | — | — | paused (§5(b)) |
+| 6 | `e245_a6` | example | fresh 24.5 C | +6 deg | 1.00 um | — | — | — | — | — | — | — | — | paused (§5(b)) |
+| 7 | `t245_a3` | tapered | fresh 24.5 C | +3 deg | 1.00 um | — | — | — | — | — | — | — | — | paused (§5(b)) |
+| 8 | `e245_a3` | example | fresh 24.5 C | +3 deg | 1.00 um | — | — | — | — | — | — | — | — | paused (§5(b)) |
+| 9 | `e18s_a10` | example | salt 18 C | +10 deg | 1.00 um | — | — | — | — | — | — | — | — | paused (§5(b)) |
+| 10 | `a10k25` | example | salt 15 C | +10 deg | Ruling 351 (check hash vs `e272b6f4`) | — | — | — | — | — | — | — | — | paused (§5(b)) |
+
+### Probe #1 (`t245_a10`, run `74c28e9a`) — Ruling 358 / 361 §5(b) diagnostic
+
+**Result first.** Probe #1 (`tapered.foil`, 25 kn = 12.861111 m/s, fresh water 24.5 C, `nu = 9.02905e-7 m2/s`, `X = 1.4244e7 m-1`,
+`alpha = +10 deg`, `8 344 445` cells, median first-layer height `2.000 um`) **met iterative convergence** at iteration `1292`
+(`maxInitialResidualRatio = 1.01e-6`, `Cl = 0.711735` with half-band `3.35e-5` and `clDriftToCome = 3.32e-4`, `Cd = 0.0414255` with
+half-band `1.49e-6` and `cdDriftToCome = 7.20e-6`, `turbulenceBoundingCountInWindow = 0`, `ranToIterationLimit = false`) and passed
+every mesh geometry/quality check (`maxNonOrthogonality = 69.92 deg`, `maxSkewness = 3.920`, `minFaceWeight = 0.0554`,
+`layerCoverage10Plus = 1.0000`, `y+ p95 = 0.908 <= 1.0`), **but failed `MeshGateEvaluator` solely on `YPlusMax`: `2.400 > 2.0`**
+(`"Wall-resolved y+ max (2.4) exceeds 2."`). Because the gate failed, `convergedLabel` is `null` and `Cl`/`Cd` are not a product result.
+
+**Exact region breakdown (`yPlus_wing.raw`, iteration `1292`, `72 689` wall faces, tip plane `y = 450.000 mm`, tip LE `(60.007, 450.000, 0.106) mm`):**
+- **Total faces with `y+ > 2.0`:** `123` of `72 689` faces (`0.0002 %` of total wetted wall area). **All `123` faces lie on the tip cap** (`dy = 0.0000 mm`, inside the `1.15 um` held tip strip).
+- **Tip cap (`3 809` faces, `y_tip - y < 1e-9`):** `123` faces `> 2.0`, max `y+ = 2.3999` (`corner-y-plus.py`: corner on cap `161` faces, max `2.213`; rest of cap max `2.400`).
+- **Wing surface inside the `<= 8 mm` held strip (`6 240` faces):** `0` faces `> 2.0`, max `y+ = 1.7192` (`corner on wing` max `1.599`).
+- **Wing surface inboard (`> 8 mm` from tip, `1.00 um` cell, `62 640` faces):** `0` faces `> 2.0`, max `y+ = 1.7850`.
+- **Top 5 peak faces (`x`, `y`, `z` in mm, distance from tip LE `dLE`, all `cap = True`, `dy = 0.0000 mm`):**
+  1. `(67.142, 450.000, 3.989) mm`, `dLE = 8.123 mm`, `y+ = 2.3999` (tip-cap suction shoulder)
+  2. `(68.039, 450.000, 4.214) mm`, `dLE = 9.022 mm`, `y+ = 2.3683`
+  3. `(66.249, 450.000, 3.748) mm`, `dLE = 7.227 mm`, `y+ = 2.3571`
+  4. `(68.940, 450.000, 4.425) mm`, `dLE = 9.922 mm`, `y+ = 2.3187`
+  5. `(75.306, 450.000, 5.603) mm`, `dLE = 16.257 mm`, `y+ = 2.3058`
+
+**Action taken (Ruling 358 / 361 §5(b)).** Remaining `1.00 um` matrix runs (`e245_a10` through `a10k25`) are paused immediately,
+`.tmp-cfd/SOLVER-BUSY` is released, and this checkpoint is escalated to the Owner for a ruling on activating the Spalding
+`nutUSpaldingWallFunction` fallback path (`docs/design/spalding-wall-law-fallback.md`, paired `R1` `|dCd| < 6.8 %` check).
+
+Raw solve directories stay outside git in `.tmp-cfd/fr160-runs/<case>`.
