@@ -61,7 +61,8 @@ public sealed record StudioStreamEntry(
     string? RepairLabel = null,
     bool ShowConfigureAssistant = false,
     StudioEditExecutionPlan? OfflineEditPlan = null,
-    string? AnsweredQuestionId = null);
+    string? AnsweredQuestionId = null,
+    IReadOnlyList<string>? AnsweredSimSlots = null);
 
 /// <summary>One slash-command autocomplete entry shown in the live `/` palette.</summary>
 public sealed record StudioSlashPaletteItem(string Verb, string Usage, string Summary);
@@ -340,13 +341,15 @@ public sealed partial class StudioWorkspaceView : UserControl
                 foreach (var turn in persisted.Turns)
                 {
                     string cmd = StudioRecords.JoinChunks(turn.BodyLines);
+                    var simSlots = turn.Kind == "sim-grill" ? StudioOrchestrator.DetectSimReqSlots(cmd) : null;
                     streamEntries.Add(new StudioStreamEntry(
                         turn.TurnId,
                         turn.Kind,
                         cmd,
                         turn.ReceiptSummary ?? cmd,
                         turn.SurfaceHash is { Length: >= 8 } h ? h[..8] : null,
-                        CanUndo: controller.CanUndo));
+                        CanUndo: controller.CanUndo,
+                        AnsweredSimSlots: simSlots is { Count: > 0 } ? simSlots : null));
                 }
             }
         }
@@ -1690,7 +1693,10 @@ public sealed partial class StudioWorkspaceView : UserControl
             References: req1.References,
             Objectives: req1.Objectives,
             Maneuvers: req1.Maneuvers,
-            OpenQuestions: req1.OpenQuestions);
+            // Ruling 350 A(b): an assistant decomposition never gives a designer's @skipped flag on the designer's behalf.
+            OpenQuestions: req1.OpenQuestions
+                .Select(q => q.State == "@skipped" ? q with { State = "@open" } : q)
+                .ToArray());
 
     private async Task<StudioCommandOutcome> PrepareOpenWingAiCadEditOrFailAsync(
         string promptText,
@@ -2666,8 +2672,9 @@ public sealed partial class StudioWorkspaceView : UserControl
                 choice >= 1 && choice <= nextQ.Options.Count)
             {
                 var chosen = nextQ.Options[choice - 1];
+                bool isSkipOption = chosen.OptionId is GrillTreeEngine.StiffnessKeepFlaggedOptionId or "opt-skip-flagged";
                 activeFoilReq = StudioOrchestrator.ResolveFoilReqQuestion(activeFoilReq, nextQ.QuestionId, chosen.OptionId, null);
-                stage1History.Add(new GrillResolution(nextQ.QuestionId, "answer", chosen.OptionId, null, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
+                stage1History.Add(new GrillResolution(nextQ.QuestionId, isSkipOption ? "skip" : "answer", chosen.OptionId, null, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
                 RefreshStage1GrillCard();
                 PersistFoilReqVersion(activeFoilReq);
                 entryKind = "grill-choice";
@@ -2681,7 +2688,20 @@ public sealed partial class StudioWorkspaceView : UserControl
                     var resolved = StudioOrchestrator.ResolveFoilReqQuestion(activeFoilReq, nextQ.QuestionId, null, text);
                     var extracted = StudioBriefExtractor.ExtractFromPlainText(text, resolved);
                     activeFoilReq = extracted.MatchedAnyField ? extracted.Document : resolved;
-                    stage1History.Add(new GrillResolution(nextQ.QuestionId, "answer", null, text, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
+                    if (nextQ.QuestionId == GrillTreeEngine.StiffnessTensionId &&
+                        extracted.MatchedAnyField &&
+                        !FoilReq2Validator.Validate(activeFoilReq).Findings.Any(f => f.Code == FoilReq2Validator.StiffnessTensionCode))
+                    {
+                        activeFoilReq = activeFoilReq with
+                        {
+                            OpenQuestions = activeFoilReq.OpenQuestions
+                                .Select(q => q.Id == GrillTreeEngine.StiffnessTensionId ? q with { State = "@resolved" } : q)
+                                .ToArray()
+                        };
+                    }
+                    bool flaggedStillOpen = nextQ.QuestionId == GrillTreeEngine.StiffnessTensionId &&
+                        activeFoilReq.OpenQuestions.Any(q => q.Id == GrillTreeEngine.StiffnessTensionId && q.State == "@skipped");
+                    stage1History.Add(new GrillResolution(nextQ.QuestionId, flaggedStillOpen ? "skip" : "answer", null, text, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
                     answeredQuestion = nextQ.QuestionId;
                     RefreshStage1GrillCard();
                     PersistFoilReqVersion(activeFoilReq);
@@ -2700,6 +2720,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         AppendStreamEntry(entryKind, text, receipt, answeredQuestionId: answeredQuestion);
         PersistTurnToEnvelope(entryKind, text, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+        RefreshAllSurfaces();
         var outcome = new StudioCommandOutcome(true, false, "grill", receipt);
         OnCommandExecuted?.Invoke(outcome);
         return outcome;
@@ -2738,11 +2759,13 @@ public sealed partial class StudioWorkspaceView : UserControl
         StageSimReqCommand(activeSimReqStep);
 
         string receipt = SimReqReceipt(activeSimReqStep);
-        AppendStreamEntry("sim-grill", text, receipt);
+        var answeredSlots = activeSimReqStep.AnsweredSlots is { Count: > 0 } slots ? slots : null;
+        AppendStreamEntry("sim-grill", text, receipt, answeredSimSlots: answeredSlots);
         PersistTurnToEnvelope("sim-grill", text, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
 
         if (activeSimReqStep.Ready && activeSimReqStep.Document is not null)
             PersistSimReqVersion(activeSimReqStep.Document, confirmed: false);
+        RefreshAllSurfaces();
 
         var outcome = new StudioCommandOutcome(true, false, "solve", receipt);
         OnCommandExecuted?.Invoke(outcome);
@@ -2986,6 +3009,10 @@ public sealed partial class StudioWorkspaceView : UserControl
             var snap = session.Snapshot();
             var existing = session.ReadStudioSession();
             var now = DateTimeOffset.UtcNow;
+            if (existing?.ProofFacts is { Count: > 0 } priorFacts && priorFacts[^1].UtcTimestamp >= now)
+                now = priorFacts[^1].UtcTimestamp.AddTicks(1);
+            if (existing?.Turns is { Count: > 0 } priorTurns && priorTurns[^1].UtcTimestamp >= now)
+                now = priorTurns[^1].UtcTimestamp.AddTicks(1);
 
             string persistedSummary = Encoding.UTF8.GetByteCount(receipt) > 960
                 ? PromptRedactor.TruncateUtf8RuneSafe(receipt, 960, "…").Text
@@ -2999,7 +3026,8 @@ public sealed partial class StudioWorkspaceView : UserControl
                 receiptSummary: persistedSummary,
                 wallTimeMs: wallTimeMs,
                 runId: runId,
-                simReqId: simReqId);
+                simReqId: simReqId,
+                utcTimestamp: now);
 
             var turns = (existing?.Turns ?? []).ToList();
             turns.Add(turn);
@@ -3107,11 +3135,16 @@ public sealed partial class StudioWorkspaceView : UserControl
             sims.Add(ver);
 
             var facts = (existing?.ProofFacts ?? []).ToList();
+            var factUtc = DateTimeOffset.UtcNow;
+            if (existing?.Turns is { Count: > 0 } priorTurns && priorTurns[^1].UtcTimestamp >= factUtc)
+                factUtc = priorTurns[^1].UtcTimestamp.AddTicks(1);
+            if (facts.Count > 0 && facts[^1].UtcTimestamp >= factUtc)
+                factUtc = facts[^1].UtcTimestamp.AddTicks(1);
             facts.Add(new StudioProofGateFact(
                 Guid.NewGuid().ToString("D"),
                 StudioProofGateIds.P3,
                 confirmed ? StudioProofStatus.Met : StudioProofStatus.Clarifying,
-                DateTimeOffset.UtcNow,
+                factUtc,
                 confirmed ? "Simulation setup confirmed for active revision." : "Simulation setup drafted.",
                 SimReqId: ver.SimReqId,
                 AcceptedId: snap.AcceptedId,
@@ -4233,7 +4266,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         string? repairLabel = null,
         bool showConfigureAssistant = false,
         StudioEditExecutionPlan? offlineEditPlan = null,
-        string? answeredQuestionId = null)
+        string? answeredQuestionId = null,
+        IReadOnlyList<string>? answeredSimSlots = null)
     {
         var entry = new StudioStreamEntry(
             Guid.NewGuid().ToString("D"),
@@ -4246,7 +4280,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             repairLabel,
             showConfigureAssistant,
             offlineEditPlan,
-            answeredQuestionId);
+            answeredQuestionId,
+            answeredSimSlots);
         streamEntries.Add(entry);
         EmptyWelcomeCard.IsVisible = false;
         RebuildStreamLog();
@@ -4362,6 +4397,14 @@ public sealed partial class StudioWorkspaceView : UserControl
                 AutomationProperties.SetName(reviseBtn, StudioCopy.ReviseCommand(entry.CommandOrPrompt));
                 string answered = entry.CommandOrPrompt;
                 reviseBtn.Click += (_, _) => ReviseAnswer(answeredId, answered);
+                actionStack.Children.Add(reviseBtn);
+            }
+            else if (entry.AnsweredSimSlots is { Count: > 0 } simSlots)
+            {
+                var reviseBtn = new Button { Content = StudioCopy.ReviseAction, Classes = { "cli-term-action" } };
+                AutomationProperties.SetName(reviseBtn, StudioCopy.ReviseCommand(entry.CommandOrPrompt));
+                string answered = entry.CommandOrPrompt;
+                reviseBtn.Click += (_, _) => ReviseSimAnswer(simSlots, answered);
                 actionStack.Children.Add(reviseBtn);
             }
 
@@ -5099,11 +5142,14 @@ public sealed partial class StudioWorkspaceView : UserControl
                 string oId = opt.OptionId;
                 optBtn.Click += async (_, _) =>
                 {
+                    bool isSkipOption = oId is GrillTreeEngine.StiffnessKeepFlaggedOptionId or "opt-skip-flagged";
                     activeFoilReq = StudioOrchestrator.ResolveFoilReqQuestion(activeFoilReq, qId, oId);
-                    stage1History.Add(new GrillResolution(qId, "answer", oId, null, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
+                    stage1History.Add(new GrillResolution(qId, isSkipOption ? "skip" : "answer", oId, null, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
                     PersistFoilReqVersion(activeFoilReq);
                     AppendStreamEntry("grill-choice", label, "Updated design brief.", answeredQuestionId: qId);
+                    PersistTurnToEnvelope("grill-choice", label, "Updated design brief.", 0.0, mutatedGeometry: false);
                     RefreshStage1GrillCard();
+                    RefreshAllSurfaces();
                     if (pendingAiCandidateAfterStage1 &&
                         IsGuidedByokReady() &&
                         StudioOrchestrator.NextFoilReqQuestion(activeFoilReq, stage1History) is null)

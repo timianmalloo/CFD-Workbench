@@ -23,6 +23,8 @@ internal static class StudioCompareGateTests
         check("StudioGates_P5_ShownMetOnlyWithTableParityAndGroundedNumerals", P5Check);
         check("StudioGates_P2Shown_FollowsSizingOfTheOpenRevision", P2Shown);
         check("StudioGates_RevisedAnswer_LeavesEarlierResultsOutOfDate_DerivedFromItsTurn", RevisedAnswer);
+        check("StudioGates_FR131_StiffnessTension_GrillOfferedAnsweredAndP1Rules", StiffnessTensionGrillAndP1);
+        check("StudioGates_FR132_SimSetupRevise_ReopensSlotAndDerivesGatesOutOfDate", SimSetupReviseAndGates);
         check("StudioProvenance_NineFieldsInOrder_CleanCopy", Provenance);
         check("StudioCompareGates_EveryNewLine_PassesTheCopyRules", CopyLint);
     }
@@ -258,13 +260,24 @@ internal static class StudioCompareGateTests
         Equal(StudioProofStatus.Clarifying, status, "an open tension keeps P1 from being met");
         Equal(StudioGateCopy.P1TensionOpen("stiffness"), summary, "and names it");
 
-        // Ruling 350 A b: no grill question offers the stiffness flag, so a skip written into the brief is not the designer's and P1 stays unmet.
-        var notGiven = Brief(ThinWoven.Replace("OPEN", "  open_questions { stiffness_tension: \"Keep the woven laminate\" @skipped; }"));
-        Equal((StudioProofStatus.Clarifying, StudioGateCopy.P1TensionOpen("stiffness")), StudioGateRules.P1(notGiven),
-            "a flag the designer did not give never meets P1");
+        // FR-131 (Ruling 350 A(b)): without an explicit answer/skip on stiffness_tension, P1 stays unmet; an unrelated or ungiven @skipped never satisfies it.
+        var unrelatedFlag = Brief(ThinWoven.Replace("OPEN", "  open_questions { other_flag: \"Keep it\" @skipped; }"));
+        Equal((StudioProofStatus.Clarifying, StudioGateCopy.P1TensionOpen("stiffness")), StudioGateRules.P1(unrelatedFlag),
+            "an unrelated skipped flag never meets stiffness P1");
 
         var stillOpen = Brief(ThinWoven.Replace("OPEN", "  open_questions { stiffness_tension: \"Keep the woven laminate\" @open; }"));
         Equal(StudioProofStatus.Clarifying, StudioGateRules.P1(stillOpen).Status, "an open question that was not skipped is not a flag");
+
+        var falseResolved = Brief(ThinWoven.Replace("OPEN", "  open_questions { stiffness_tension: \"Claimed resolved\" @resolved; }"));
+        Equal(StudioProofStatus.Clarifying, StudioGateRules.P1(falseResolved).Status, "marking @resolved without resolving the tension keeps P1 unmet");
+
+        // Designer flags stiffness_tension explicitly in the grill -> recorded as @skipped and P1 is met as flagged.
+        var flaggedByDesigner = StudioOrchestrator.ResolveFoilReqQuestion(
+            open,
+            CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessTensionId,
+            CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessKeepFlaggedOptionId);
+        Equal((StudioProofStatus.Met, StudioGateCopy.P1MetFlagged(1)), StudioGateRules.P1(flaggedByDesigner),
+            "answering stiffness_tension in the grill with the flag option meets P1 as flagged");
 
         var resolved = Brief(ThinWoven.Replace("OPEN", "").Replace("woven-carbon-70", "ud-hm-carbon-175").Replace("root_tc: ~ 8.5 %", "root_tc: ~ 12.0 %"));
         Must(!FoilReq2Validator.Validate(resolved).Findings.Any(f => StudioGateRules.Tensions.ContainsKey(f.Code)), "fixture: the stiffer brief has no tension");
@@ -282,6 +295,12 @@ internal static class StudioCompareGateTests
         var liftFlagged = Physics($"  open_questions {{ {CfdWorkbench.Core.Notebook.GrillTreeEngine.Q2PhysicsTensionId}: \"Keep the area\" @skipped; }}");
         Equal((StudioProofStatus.Clarifying, StudioGateCopy.P1TensionOpen("stiffness")), StudioGateRules.P1(liftFlagged),
             "the designer's flag keeps its tension as flagged; the other stays open");
+        var bothFlagged = StudioOrchestrator.ResolveFoilReqQuestion(
+            liftFlagged,
+            CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessTensionId,
+            CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessKeepFlaggedOptionId);
+        Equal((StudioProofStatus.Met, StudioGateCopy.P1MetFlagged(2)), StudioGateRules.P1(bothFlagged),
+            "flagging both tensions in the grill meets P1 and counts both");
 
         // Only the takeoff lift tension: without a stiffness block there is no stiffness estimate, so no stiffness tension.
         static string NoStiffness(string text)
@@ -370,6 +389,91 @@ internal static class StudioCompareGateTests
             "a setup confirmed after the revision is current");
     }
 
+    private static void StiffnessTensionGrillAndP1()
+    {
+        var open = Brief(ThinWoven.Replace("OPEN", "")
+            .Replace("cavitation_ceiling: >= 25 kn hard @stated;", "cavitation_ceiling: >= 25 kn hard @stated; drop_speed: >= 24 kn high @stated;"));
+        Equal(StudioProofStatus.Clarifying, StudioGateRules.P1(open).Status, "unanswered stiffness tension leaves P1 unmet");
+
+        var q = StudioOrchestrator.NextFoilReqQuestion(open, []);
+        Must(q is not null && q.QuestionId == CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessTensionId,
+            $"expected grill to offer 'stiffness_tension', got '{q?.QuestionId ?? "<null>"}'");
+        Must(q!.Options.Count == 3, $"expected 3 stiffness options (upgrade, relax, keep-flagged), got {q.Options.Count}");
+        Must(StudioNarrativeBuilder.IsCopyClean(q.Prompt + " " + string.Join(" ", q.Options.Select(o => o.Label)), out string? bad),
+            $"stiffness grill copy must be clean: {bad}");
+
+        // Answering with the flag option records @skipped and meets P1 as flagged.
+        var flagged = StudioOrchestrator.ResolveFoilReqQuestion(open, q.QuestionId, CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessKeepFlaggedOptionId);
+        Equal((StudioProofStatus.Met, StudioGateCopy.P1MetFlagged(1)), StudioGateRules.P1(flagged), "flagging in grill meets P1");
+        Must(StudioOrchestrator.NextFoilReqQuestion(flagged, []) is null, "flagged stiffness question is no longer active");
+
+        // Reopening flips it back to @open so P1 is unmet again and the question returns.
+        var reopened = StudioOrchestrator.ReopenFoilReqQuestion(flagged, q.QuestionId);
+        Equal(StudioProofStatus.Clarifying, StudioGateRules.P1(reopened).Status, "reopened stiffness tension leaves P1 unmet");
+        Equal(CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessTensionId, StudioOrchestrator.NextFoilReqQuestion(reopened, [])?.QuestionId, "reopened question offered again");
+
+        // Answering with upgrade or relax resolves the tension so P1 is met with zero flags.
+        var upgraded = StudioOrchestrator.ResolveFoilReqQuestion(reopened, q.QuestionId, CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessUpgradeLayupOptionId);
+        Equal((StudioProofStatus.Met, StudioGateCopy.P1Met), StudioGateRules.P1(upgraded), "upgrade option resolves tension and meets P1");
+        var relaxed = StudioOrchestrator.ResolveFoilReqQuestion(reopened, q.QuestionId, CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessRelaxTargetOptionId);
+        Equal((StudioProofStatus.Met, StudioGateCopy.P1Met), StudioGateRules.P1(relaxed), "relax option resolves tension and meets P1");
+    }
+
+    private static void SimSetupReviseAndGates()
+    {
+        // 1. Slot detection and selective slot reopening preserve unrelated answers.
+        var step = StudioOrchestrator.StartSimReqGrill("r1", HashA);
+        step = StudioOrchestrator.AnswerSimReq(step.Draft, "15 kn");
+        Equal("speed", string.Join(",", step.AnsweredSlots ?? []), "speed slot detected");
+        step = StudioOrchestrator.AnswerSimReq(step.Draft, "at 3 degrees");
+        Equal("trim", string.Join(",", step.AnsweredSlots ?? []), "trim slot detected");
+        step = StudioOrchestrator.AnswerSimReq(step.Draft, "45 cm deep");
+        Equal("depth", string.Join(",", step.AnsweredSlots ?? []), "depth slot detected");
+        step = StudioOrchestrator.AnswerSimReq(step.Draft, "salt water at 15 C");
+        Equal("water", string.Join(",", step.AnsweredSlots ?? []), "water slot detected");
+        Must(step.Ready && step.Document is not null, "setup ready after all 4 slots");
+
+        // Reopen only speed: trim, depth, and water stay intact.
+        var reopenedSpeed = StudioOrchestrator.ReopenSimReqSlots(step.Draft, ["speed"]);
+        Must(!reopenedSpeed.Ready && reopenedSpeed.MissingSlot == "speed", "reopened speed asks for speed again");
+        Must(reopenedSpeed.Draft.Trims.Count == 1 && reopenedSpeed.Draft.Depth is not null && reopenedSpeed.Draft.WaterKind is not null,
+            "unrelated sim-setup slots stay preserved when revising speed");
+        var reanswered = StudioOrchestrator.AnswerSimReq(reopenedSpeed.Draft, "20 kn");
+        Must(reanswered.Ready && reanswered.Document!.Scenarios[0].Speed.Value == 20.0,
+            "answering the revised speed immediately makes the setup ready with the new speed");
+
+        // DraftFromSimReq reconstructs a persisted setup so it can be revised after reload.
+        var reconstructed = StudioOrchestrator.ReopenSimReqSlots(StudioOrchestrator.DraftFromSimReq(step.Document!), ["water"]);
+        Must(!reconstructed.Ready && reconstructed.MissingSlot == "water" && reconstructed.Draft.Speeds.Count == 1,
+            "reconstructed draft reopens water while keeping speed");
+
+        // 2. Derived gate staleness (DM7): sim-revise marks P3..P5 OutOfDate and leaves P1..P2 Met.
+        var t0 = DateTimeOffset.UnixEpoch;
+        var record = AllMet(t0);
+        var state = StudioProofLedger.EvaluateGates(record, HashA, true);
+        var simReviseTurn = new StudioTurnRecord(Guid.NewGuid().ToString("D"), t0.AddMinutes(1), StudioGateRules.RevisedSimAnswerTurnKind, null, null, null, null, null, ["Revise: 15 kn"]);
+        var revised = StudioGateRules.WithRevisedAnswers(state, record with { Turns = [simReviseTurn] });
+        foreach (string id in new[] { StudioProofGateIds.P3, StudioProofGateIds.P4, StudioProofGateIds.P5 })
+        {
+            var g = revised.Gates.Single(x => x.GateId == id);
+            Equal(StudioProofStatus.OutOfDate, g.Status, $"{id} must be derived OutOfDate after sim-revise");
+            Equal(StudioGateCopy.OutOfDateAfterSimRevision, g.Summary, $"{id} names sim-setup revision");
+        }
+        Equal(StudioProofStatus.Met, revised.Gates.Single(g => g.GateId == StudioProofGateIds.P1).Status, "P1 is not fed by sim-setup");
+        Equal(StudioProofStatus.Met, revised.Gates.Single(g => g.GateId == StudioProofGateIds.P2).Status, "P2 is not fed by sim-setup");
+
+        // Re-confirming P3 after sim-revise restores P3 to Met while P4/P5 remain OutOfDate until re-solved.
+        var reconfirmed = record with
+        {
+            Turns = [simReviseTurn],
+            ProofFacts = [.. record.ProofFacts, new StudioProofGateFact(Guid.NewGuid().ToString("D"), StudioProofGateIds.P3, StudioProofStatus.Met, t0.AddMinutes(2), "confirmed", SurfaceHash: HashA)],
+        };
+        var afterConfirm = StudioGateRules.WithRevisedAnswers(StudioProofLedger.EvaluateGates(reconfirmed, HashA, true), reconfirmed);
+        Equal(StudioProofStatus.Met, afterConfirm.Gates.Single(g => g.GateId == StudioProofGateIds.P3).Status, "P3 confirmed after sim-revise is current");
+        Equal(StudioProofStatus.OutOfDate, afterConfirm.Gates.Single(g => g.GateId == StudioProofGateIds.P4).Status, "P4 from before sim-revise stays out of date");
+        Equal(StudioProofStatus.OutOfDate, afterConfirm.Gates.Single(g => g.GateId == StudioProofGateIds.P5).Status, "P5 from before sim-revise stays out of date");
+    }
+
     private static void Provenance()
     {
         var p = new FlowArtifactProvenance(new string('1', 36), new string('2', 36), HashA, HashB, "1240", "OpenFOAM v2512", "kOmegaSST",
@@ -395,7 +499,7 @@ internal static class StudioCompareGateTests
             StudioCompareCopy.TrimHeld(80),
             StudioGateCopy.P1BriefError, StudioGateCopy.P1TensionOpen("stiffness"), StudioGateCopy.P1TensionOpen("takeoff lift and stiffness"), StudioGateCopy.P1Met, StudioGateCopy.P1MetFlagged(1),
             StudioGateCopy.P1MetFlagged(2), StudioGateCopy.P2Met, StudioProofLedger.P2SizingNotRun, StudioGateCopy.P2NotCertified,
-            StudioGateCopy.P5TableDiffers, StudioGateCopy.P5Ungrounded(["1.5"]), StudioGateCopy.OutOfDateAfterRevision,
+            StudioGateCopy.P5TableDiffers, StudioGateCopy.P5Ungrounded(["1.5"]), StudioGateCopy.OutOfDateAfterRevision, StudioGateCopy.OutOfDateAfterSimRevision,
         ];
         foreach (string line in lines)
             Must(StudioNarrativeBuilder.IsCopyClean(line, out string? why), $"copy rule: '{line}' ({why})");

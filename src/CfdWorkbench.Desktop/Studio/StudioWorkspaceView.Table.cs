@@ -187,4 +187,54 @@ public partial class StudioWorkspaceView
         RefreshStage1GrillCard();
         RefreshAllSurfaces();
     }
+
+    /// <summary>
+    /// FR-132 (Ruling 350 A(d)): opens an answered simulation-setup question again. Only the slots populated by that answer are
+    /// cleared so unrelated answers remain intact; the <c>sim-revise</c> turn is recorded, and downstream gates fed by sim-setup
+    /// (<c>P3..P5</c>) derive <see cref="StudioProofStatus.OutOfDate"/> from that turn without storing a separate stale flag (DM7).
+    /// </summary>
+    private void ReviseSimAnswer(IReadOnlyList<string> slots, string answered)
+    {
+        if (IsSolveRunning || confirmingSolve)
+        {
+            OnStatusReported?.Invoke(new StatusReport(StudioCopy.SolveAlreadyRunning, ReportKind.Warning));
+            return;
+        }
+
+        string rev = $"r{Math.Max(1, controller?.CurrentRevisionOrdinal ?? 1)}";
+        string hash = controller?.Inspection?.Authored.Binding.SurfaceHash ?? new string('0', 64);
+        StudioSimReqDraft draft;
+        if (activeSimReqStep is { } current && (controller?.Inspection is null || current.Draft.SurfaceHash == hash))
+        {
+            draft = current.Draft;
+        }
+        else
+        {
+            SimReqDocument? persistedDoc = null;
+            try
+            {
+                var latestSim = controller?.Inspection is null
+                    ? null
+                    : controller.ActiveSession.ReadStudioSession()?.SimReqs.LastOrDefault(s => s.TargetSurfaceHash == hash);
+                if (latestSim is not null)
+                {
+                    var parsed = SimReqParser.Parse(StudioRecords.JoinChunks(latestSim.DslLines));
+                    if (parsed.IsValid) persistedDoc = parsed.Document;
+                }
+            }
+            catch (ContractError) { }
+            draft = persistedDoc is not null
+                ? StudioOrchestrator.DraftFromSimReq(persistedDoc)
+                : StudioOrchestrator.StartSimReqGrill(rev, hash).Draft;
+        }
+
+        activeSimReqStep = StudioOrchestrator.ReopenSimReqSlots(draft, slots);
+        string command = StudioCopy.ReviseCommand(answered);
+        AppendStreamEntry(StudioGateRules.RevisedSimAnswerTurnKind, command, StudioCopy.ReviseSimReceipt);
+        PersistTurnToEnvelope(StudioGateRules.RevisedSimAnswerTurnKind, command, StudioCopy.ReviseSimReceipt, 0.0, mutatedGeometry: false);
+        SetUxState(StudioUxState.CfdGrilling);
+        RefreshStage2GrillCard();
+        StageSimReqCommand(activeSimReqStep);
+        RefreshAllSurfaces();
+    }
 }

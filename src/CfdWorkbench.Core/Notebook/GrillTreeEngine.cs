@@ -1,4 +1,5 @@
 using System.Globalization;
+using CfdWorkbench.Core.Studio;
 
 namespace CfdWorkbench.Core.Notebook;
 
@@ -47,11 +48,41 @@ public static class GrillTreeEngine
     public const string Q2PhysicsTensionId = "q2_physics_tension";
     public const string Q3SpeedCavitationId = "q3_speed_cavitation";
     public const string Q4ManeuverFeelId = "q4_maneuver_feel";
+    public const string StiffnessTensionId = "stiffness_tension";
+
+    public const string StiffnessUpgradeLayupOptionId = "opt-stiffer-layup";
+    public const string StiffnessRelaxTargetOptionId = "opt-relax-deflection";
+    public const string StiffnessKeepFlaggedOptionId = "opt-keep-stiffness-flagged";
 
     public static GrillQuestion? NextQuestion(
         FoilReqDocument doc,
         IReadOnlyList<GrillResolution> history) =>
         EvaluateState(doc, FoilReqValidator.Validate(doc), history).ActiveQuestion;
+
+    public static GrillQuestion? NextQuestion(
+        FoilReq2Document doc,
+        IReadOnlyList<GrillResolution> history)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        return EvaluateState(doc, FoilReq2Validator.Validate(doc), history).ActiveQuestion;
+    }
+
+    public static GrillTreeState EvaluateState(
+        FoilReq2Document doc,
+        FoilReq2ValidationResult validation,
+        IReadOnlyList<GrillResolution> history)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        ArgumentNullException.ThrowIfNull(validation);
+        var stiffnessFinding = validation.Findings.FirstOrDefault(f => f.Code == FoilReq2Validator.StiffnessTensionCode);
+        return EvaluateStateInternal(
+            doc.ToFoilReq1Document(),
+            validation.BaseValidation,
+            validation.HasBlockingError,
+            stiffnessFinding,
+            validation.EstimatedTipDeflectionPercentSemispan,
+            history);
+    }
 
     public static GrillTreeState EvaluateState(
         FoilReqDocument doc,
@@ -60,6 +91,17 @@ public static class GrillTreeEngine
     {
         ArgumentNullException.ThrowIfNull(doc);
         ArgumentNullException.ThrowIfNull(validation);
+        return EvaluateStateInternal(doc, validation, validation.HasBlockingError, null, null, history);
+    }
+
+    private static GrillTreeState EvaluateStateInternal(
+        FoilReqDocument doc,
+        FoilReqValidationResult validation,
+        bool hasBlockingError,
+        FoilReqFinding? stiffnessFinding,
+        double? estimatedTipDeflectionPct,
+        IReadOnlyList<GrillResolution> history)
+    {
         history ??= [];
 
         // Latest status per questionId from append-only history (reopen clears prior resolved/skipped status).
@@ -148,7 +190,7 @@ public static class GrillTreeEngine
         }
 
         // Q4: Maneuver & cutback feel (open question or missing explicit feel choice)
-        bool hasOpenManeuverQ = doc.OpenQuestions.Any(q => q.State == "@open" && q.Id is not (Q1UnitSanityId or Q2PhysicsTensionId or Q3SpeedCavitationId));
+        bool hasOpenManeuverQ = doc.OpenQuestions.Any(q => q.State == "@open" && q.Id is not (Q1UnitSanityId or Q2PhysicsTensionId or Q3SpeedCavitationId or StiffnessTensionId));
         if ((hasOpenManeuverQ || (latestActionByQ.TryGetValue(Q4ManeuverFeelId, out var q4s) && q4s == "open")) && !IsClosed(Q4ManeuverFeelId))
         {
             openQueue.Add(new GrillQuestion(
@@ -162,6 +204,38 @@ public static class GrillTreeEngine
                 [
                     new("opt-snappy-carve", "Snappy powered cutbacks (-5.0 to -6.0 deg anhedral, progressive 0.34 taper)", "maneuvers.cutback: snappy roll @stated", IsSuggestedDefault: true),
                     new("opt-locked-rail", "Locked-in rail drive (-3.0 deg anhedral, 0.40 taper)", "maneuvers.cutback: locked rail @stated", IsSuggestedDefault: false)
+                ]));
+        }
+
+        // Q5 (FR-131, Ruling 350 A(b)): Bending stiffness sizing tension (FoilReq 2.0)
+        bool stiffnessReopened = latestActionByQ.TryGetValue(StiffnessTensionId, out var qStiffState) && qStiffState == "open";
+        bool stiffnessFlaggedInDoc = doc.OpenQuestions.Any(q => q.Id == StiffnessTensionId && q.State == "@skipped") && !stiffnessReopened;
+        bool stiffnessOpenInDoc = doc.OpenQuestions.Any(q => q.Id == StiffnessTensionId && q.State == "@open");
+        if (((stiffnessFinding is not null && !stiffnessFlaggedInDoc) || stiffnessReopened || stiffnessOpenInDoc) && !IsClosed(StiffnessTensionId))
+        {
+            double relaxedPct = ComputeRelaxedDeflectionTargetPercent(estimatedTipDeflectionPct);
+            openQueue.Add(new GrillQuestion(
+                QuestionId: StiffnessTensionId,
+                Ordinal: openQueue.Count + 1,
+                TotalEstimated: 5,
+                Category: "Stiffness Sizing", // COPY-1602
+                Prompt: stiffnessFinding?.Message
+                    ?? "Resolve the bending stiffness tension (sizing estimate only, not a structural sign-off), or keep it flagged.", // COPY-1602
+                NeededFor: ["stiffness.laminate", "envelope.root_tc", "stiffness.max_tip_deflection"],
+                Options:
+                [
+                    new(StiffnessUpgradeLayupOptionId,
+                        "Switch to high-modulus carbon (175 GPa) and 12.0% root thickness", // COPY-1603
+                        "laminate: ud-hm-carbon-175 @stated; root_tc: ~ 12.0 % @stated",
+                        IsSuggestedDefault: true),
+                    new(StiffnessRelaxTargetOptionId,
+                        string.Create(CultureInfo.InvariantCulture, $"Relax tip deflection target to <= {relaxedPct:0.0}% semispan"), // COPY-1604
+                        string.Create(CultureInfo.InvariantCulture, $"max_tip_deflection: <= {relaxedPct:0.0} % soft(0.8) @stated"),
+                        IsSuggestedDefault: false),
+                    new(StiffnessKeepFlaggedOptionId,
+                        "Keep current layup and deflection target (keep tension flagged)", // COPY-1605
+                        "stiffness_tension: @skipped (flagged)",
+                        IsSuggestedDefault: false)
                 ]));
         }
 
@@ -195,7 +269,7 @@ public static class GrillTreeEngine
             ? openQueue[0] with { Ordinal = resolvedCount + skippedCount + 1, TotalEstimated = totalEstimated }
             : null;
 
-        bool ready = !validation.HasBlockingError && (generatedNow || openQueue.Count == 0);
+        bool ready = !hasBlockingError && (generatedNow || openQueue.Count == 0);
 
         return new GrillTreeState(
             ActiveQuestion: active,
@@ -323,6 +397,156 @@ public static class GrillTreeEngine
             Maneuvers = maneuvers,
             OpenQuestions = openQuestions
         };
+    }
+
+    /// <summary>
+    /// Produces the next immutable <see cref="FoilReq2Document"/> after answering a grill question (including
+    /// <see cref="StiffnessTensionId"/>), without mutating the input document.
+    /// </summary>
+    public static FoilReq2Document ResolveQuestion(
+        FoilReq2Document doc,
+        string questionId,
+        string? selectedOptionId,
+        string? customAnswer = null)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        if (!string.IsNullOrWhiteSpace(customAnswer))
+        {
+            var fw = FoilReqValidator.ValidateCustomText(customAnswer, $"grill.{questionId}");
+            if (fw is not null)
+                throw new ContractError(fw.Code, fw.Message);
+        }
+
+        if (string.Equals(questionId, StiffnessTensionId, StringComparison.Ordinal))
+            return ResolveStiffnessTension(doc, selectedOptionId, customAnswer);
+
+        var answered = ResolveQuestion(doc.ToFoilReq1Document(), questionId, selectedOptionId, customAnswer);
+        return doc with
+        {
+            Brief = answered.Brief,
+            Rider = answered.Rider,
+            Water = answered.Water,
+            Envelope = answered.Envelope,
+            References = answered.References,
+            Objectives = answered.Objectives,
+            Maneuvers = answered.Maneuvers,
+            OpenQuestions = answered.OpenQuestions
+        };
+    }
+
+    /// <summary>Marks a grill question skipped on a <see cref="FoilReq2Document"/>, preserving its stiffness block.</summary>
+    public static FoilReq2Document SkipQuestion(FoilReq2Document doc, string questionId)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        var skipped = SkipQuestion(doc.ToFoilReq1Document(), questionId);
+        return doc with { OpenQuestions = skipped.OpenQuestions };
+    }
+
+    /// <summary>Re-opens a previously answered or skipped grill branch on a <see cref="FoilReq2Document"/>, preserving its stiffness block.</summary>
+    public static FoilReq2Document ReopenQuestion(FoilReq2Document doc, string questionId, string? prompt = null)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        var reopened = ReopenQuestion(doc.ToFoilReq1Document(), questionId, prompt);
+        return doc with { OpenQuestions = reopened.OpenQuestions };
+    }
+
+    private static FoilReq2Document ResolveStiffnessTension(
+        FoilReq2Document doc,
+        string? selectedOptionId,
+        string? customAnswer)
+    {
+        var envelope = doc.Envelope.ToList();
+        var stiffness = doc.Stiffness;
+        var openQuestions = doc.OpenQuestions.ToList();
+        var stated = new FoilReqTag("@stated");
+
+        if (selectedOptionId == StiffnessUpgradeLayupOptionId)
+        {
+            if (stiffness is not null)
+            {
+                stiffness = stiffness with { Laminate = "ud-hm-carbon-175", LaminateTag = stated };
+                if (stiffness.Construction == StiffnessConstructions.SkinOverCore &&
+                    (stiffness.SkinThickness is null || !stiffness.SkinThickness.TryToMeters(out double skM) || skM < 0.0025))
+                {
+                    stiffness = stiffness with { SkinThickness = new FoilReqQty(2.5, "mm"), SkinThicknessTag = stated };
+                }
+            }
+
+            var existingTc = envelope.FirstOrDefault(c => c.Key == "root_tc");
+            double existingPct = existingTc?.Quantity is { } q
+                ? (q.Unit == "%" ? q.Value : q.Value * 100.0)
+                : 0.0;
+            if (existingPct < 12.0)
+            {
+                ReplaceOrAdd(envelope, c => c.Key == "root_tc",
+                    new FoilReqConstraint("root_tc", "~", new FoilReqQty(12.0, "%"), false, new FoilReqPriority("soft", 0.7), stated));
+            }
+            SetOpenQuestionState(openQuestions, StiffnessTensionId, "Resolved via high-modulus carbon and 12.0% root thickness.", "@resolved", addIfMissing: false);
+        }
+        else if (selectedOptionId == StiffnessRelaxTargetOptionId)
+        {
+            double? estPct = FoilReq2Validator.Validate(doc).EstimatedTipDeflectionPercentSemispan;
+            double relaxedPct = ComputeRelaxedDeflectionTargetPercent(estPct);
+            if (stiffness is not null)
+            {
+                stiffness = stiffness with
+                {
+                    MaxTipDeflection = new FoilReqConstraint(
+                        "max_tip_deflection", "<=", new FoilReqQty(relaxedPct, "%"), false, new FoilReqPriority("soft", 0.8), stated)
+                };
+            }
+            SetOpenQuestionState(openQuestions, StiffnessTensionId, string.Create(CultureInfo.InvariantCulture, $"Relaxed tip deflection target to <= {relaxedPct:0.0}% semispan."), "@resolved", addIfMissing: false);
+        }
+        else if (selectedOptionId == StiffnessKeepFlaggedOptionId)
+        {
+            SetOpenQuestionState(
+                openQuestions,
+                StiffnessTensionId,
+                "Keep current layup and deflection target (flagged by designer).",
+                "@skipped",
+                addIfMissing: true);
+        }
+        else if (!string.IsNullOrWhiteSpace(customAnswer))
+        {
+            bool stillHasTension = FoilReq2Validator.Validate(doc).Findings.Any(f => f.Code == FoilReq2Validator.StiffnessTensionCode);
+            SetOpenQuestionState(
+                openQuestions,
+                StiffnessTensionId,
+                customAnswer.Trim(),
+                stillHasTension ? "@skipped" : "@resolved",
+                addIfMissing: stillHasTension);
+        }
+
+        return doc with
+        {
+            Envelope = envelope,
+            Stiffness = stiffness,
+            OpenQuestions = openQuestions
+        };
+    }
+
+    private static double ComputeRelaxedDeflectionTargetPercent(double? estimatedTipDeflectionPct) =>
+        estimatedTipDeflectionPct is { } est && double.IsFinite(est) && est > 0.0
+            ? Math.Max(4.0, Math.Ceiling((est + 0.5) * 2.0) / 2.0)
+            : 4.0;
+
+    private static void SetOpenQuestionState(
+        List<FoilReqOpenQuestion> openQuestions,
+        string questionId,
+        string prompt,
+        string state,
+        bool addIfMissing)
+    {
+        for (int i = 0; i < openQuestions.Count; i++)
+        {
+            if (string.Equals(openQuestions[i].Id, questionId, StringComparison.Ordinal))
+            {
+                openQuestions[i] = new FoilReqOpenQuestion(questionId, prompt, state);
+                return;
+            }
+        }
+        if (addIfMissing)
+            openQuestions.Add(new FoilReqOpenQuestion(questionId, prompt, state));
     }
 
     /// <summary>Marks a grill question skipped and flags any matching open question slot cleanly.</summary>

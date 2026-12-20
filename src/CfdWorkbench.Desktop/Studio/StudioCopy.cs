@@ -260,6 +260,8 @@ public static class StudioCopy
 
     public const string ReviseReceipt = "The question is open again: answer it to revise the brief. Results from before read out of date."; // COPY-1346
 
+    public const string ReviseSimReceipt = "The simulation setup question is open again: answer it to revise the setup. Results from before read out of date."; // COPY-1601
+
     /// <summary>A shown plot's heading in the Table view.</summary>
     public static string PlottedHead(string title, string xTitle, string yTitle) => $"{title}: {xTitle} and {yTitle}"; // COPY-1350
 
