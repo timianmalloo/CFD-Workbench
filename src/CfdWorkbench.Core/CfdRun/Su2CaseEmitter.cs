@@ -49,6 +49,10 @@ public static class Su2CaseEmitter
         sb.Append("MARKER_PLOTTING= ( wing )\n");
         sb.Append("MARKER_MONITORING= ( wing )\n");
         sb.Append($"ITER= {model.MaxIterations.ToString(CultureInfo.InvariantCulture)}\n");
+        // FR-067: residual floor and a Cauchy stop on lift and drag. SU2 has one epsilon, so it is the tighter force tolerance.
+        sb.Append("CONV_FIELD= (RMS_PRESSURE, LIFT, DRAG)\n");
+        sb.Append($"CONV_CAUCHY_ELEMS= {model.AveragingWindowIterations.ToString(CultureInfo.InvariantCulture)}\n");
+        sb.Append($"CONV_CAUCHY_EPS= {F(CauchyForceEps(model))}\n");
         sb.Append("CONV_RESIDUAL_MINVAL= -8\n");
         sb.Append("HISTORY_OUTPUT= (ITER, RMS_RES, AERO_COEFF, YPLUS)\n");
         sb.Append("CONV_FILENAME= history\n");
@@ -64,6 +68,13 @@ public static class Su2CaseEmitter
             ["cfdw-manifest.json"] = "[\n  \"case.cfg\"\n]\n"
         };
     }
+
+    /// <summary>
+    /// SU2 applies one Cauchy epsilon to every field in <c>CONV_FIELD</c>. The model's stop (FR-075) is
+    /// <see cref="OpenFoamCaseEmitter.StopToleranceShare"/> of each half-band cap; the tighter cap binds both forces.
+    /// </summary>
+    private static double CauchyForceEps(TypedCaseModel model) =>
+        OpenFoamCaseEmitter.StopToleranceShare * Math.Min(model.ClHalfBandCap, model.CdHalfBandCap);
 
     private static string F(double value) => value.ToString("G17", CultureInfo.InvariantCulture);
 }

@@ -4321,3 +4321,50 @@ checks every retained size against its log and matches each trace mesh to its wa
   local `(TextSizeLoad, DisplayPreferences.DisplayParse)` tuple inside `gate` with the shared `loaded` field deleted (`c25ea6f7`,
   join `8b0f37f9`). Control: `PrefStore_Display_ConcurrentLoaders_EachReadsThePersistedValues` in `PreferenceStoreTests.cs` (red `108`
   failures -> green `0` under 4-loader concurrent burst + pre-cancelled entry churn). Controlled.
+
+## 2026-12-20 round - Wave 3c harness hygiene
+
+- **HARNESS-JUNCTION-LIFETIME**. A fixture leaves a junction in scratch when its assertion exits. Sweep: the
+  Desktop preference fixture and CLI OneDrive fixture leaked their directory links. Analysis already unlinks its
+  link fixtures during cleanup. Core's Windows store probe still leaves a junction and a file symlink, and its
+  cleanup source is assigned to t20. Derive: keep the fixture link's lifetime inside the test and treat reparse
+  points as leaves during approved worktree cleanup. Control: the Desktop scratch scan and the real Windows
+  tests in `tests/test_fr052_reparse_cleanup.py` check that the junction disappears and the target remains.
+- **WINDOWS-PATH-SPELLING**. Windows junction metadata can expose an extended-length destination spelling even
+  when the scan root has a plain drive-letter spelling. A containment check using those two forms rejected an
+  inward junction. Sweep: the new cleanup's root, candidate and target comparisons. Derive: resolve the target
+  from the junction entry using the same API as the root. Control: the FR-052 tests cover an existing inward
+  target, a dangling inward target and an outward sibling sharing the root's name prefix.
+- **GUI-AMBIENT-INPUT**. The toast's rendered hover can pause its hold when the test expects rest. Sweep: the toast
+  hold and the two elevation hover probes. Derive: establish rest through a shared routed pointer exit and keep the
+  existing bound on repeated ambient enters during the toast wait. Control: the real toast starts with a simulated
+  enter in `StatusStrip_PointerRest_ReleasesHoveredToast`. The test fails when the reset does nothing and passes
+  when the toast leaves hover and its hold closes it.
+
+## 2026-12-20 round - Wave 3 repository gates (Ruling 364, review #107)
+
+- **A gate passes in isolation while its runner omits it or cannot supply required inputs.**
+  The join supplies fixed arguments. It could pass a run ID through the environment but neither reason.
+  The docs runner also lacked the CI, Windows-only and register self-tests. Exercise both runners'
+  command lists and test the parser with zero flags. In `tests/test_wave3_repo_gates.py`,
+  `test_live_ci_runs_at_join_only` caught both missing bindings and guards against a CI self-query.
+  `test_ci_override_is_run_specific_and_needs_a_reason` saw exits 1 and 2 for documented exceptions
+  before the fix. Both now return 0, while an empty reason still blocks a failed run.
+
+- **An emulated shell can misidentify the recipient of a machine message.** Git Bash reported
+  `x86_64` on Windows ARM64. Before marking xmsg rows, check the native machine with
+  `py -3.15 -c "import platform; print(platform.machine())"` and compare the new `by` fields
+  with that role. Register shape alone accepts a valid role belonging to the other laptop.
+
+## 2026-12-20 · Studio solve progress and staged answers
+
+- **Late progress overwrites a later phase (FR-171).** The solver monitor wrote iteration 500 over velocity sampling.
+  Both the poll and an already posted frame can write the strip. Cancel the monitor and reject frames while sampling.
+  The three `StudioSolve_Sampling_` checks hold the sampler after a live poll, deliver a late frame and check the
+  final forces and field on failure, success and stop. `StudioSolveCli_Fr171_HeldSampler` checks output before release.
+- **A partial answer substitutes a default for an earlier choice (FR-172).** Desktop changed fresh water to salt
+  and CLI lost the point when confirmation supplied only temperature and depth. Apply supplied fields to the draft
+  and report defaults separately. The Core and Desktop AST checks vary each field. `StudioSolve_TemperatureOnConfirm`
+  and `StudioSolveCli_Fr172` read the run back. Check the command echo separately from the solver's reference case.
+- **An emulated shell reports its own architecture.** On Windows ARM64, Git Bash reported x86-64. For .NET probes
+  use the RID from `dotnet --info` to select native libraries. Verify the host before marking a machine inbox read.

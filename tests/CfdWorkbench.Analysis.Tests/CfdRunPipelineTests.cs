@@ -16,6 +16,92 @@ namespace CfdWorkbench.Analysis.Tests;
 /// </summary>
 internal static class CfdRunPipelineTests
 {
+    /// <summary>
+    /// FR-171: a converged wing run whose sampler is held reports "Solve complete · sampling velocity" with a growing elapsed time while the
+    /// run has not ended, and no report after it says the run ended; a sampler that then fails returns only the sample failure, and the
+    /// run keeps its state, its converged label and its forces.
+    /// </summary>
+    private static void HeldSamplerSaysPhase_FailureKeepsForces()
+    {
+        string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "cfdw-heldsample-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            using var session = OpenDefault();
+            var substrate = new HeldSampler(root);
+            var heard = new Heard();
+            var service = new CfdCasePipelineService(session, substrate, progress: heard) { ProgressInterval = TimeSpan.FromMilliseconds(20) };
+            var running = service.ExecuteAsync(BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512);
+            Require(substrate.Started.Task.Wait(TimeSpan.FromSeconds(30)), "the sampler started");
+            var until = Stopwatch.StartNew();
+            while (heard.Sampling().Count(p => p.SamplingElapsed > TimeSpan.Zero) < 2 && until.Elapsed < TimeSpan.FromSeconds(10)) Thread.Sleep(10);
+            var sampling = heard.Sampling();
+            Require(!running.IsCompleted, "the run has not ended while the sampler is held");
+            Require(sampling.Count >= 3 && sampling.All(p => p.SamplingText!.StartsWith(CfdRunProgress.SamplingPhase + " · ", StringComparison.Ordinal))
+                && sampling[^1].SamplingElapsed >= sampling[1].SamplingElapsed && sampling[0].Iteration is null,
+                $"the sampling phase is said, then its elapsed time ({sampling.Count}): {string.Join(" | ", sampling.Select(p => p.SamplingText))}");
+            var all = heard.All();
+            Require(all.SkipWhile(p => !p.Sampling).All(p => p.Sampling), "nothing after the phase starts reads as the run's end");
+
+            substrate.Release.SetResult(new SubstrateProcessResult(1, "", "", false, false, 40));
+            var outcome = running.GetAwaiter().GetResult();
+            Require(outcome.ConvergedLabel is not null && outcome.Run.CurrentState == CfdRunState.Completed && outcome.Run.ResidualSummary is not null,
+                "the force result stands: " + outcome.Run.CurrentState);
+            Require(outcome.FlowSample is { Succeeded: false } s && s.FailureCode == FlowFieldSampling.FailedCode
+                && s.Failure!.StartsWith("The velocity sampling", StringComparison.Ordinal), "only the sample failed, by name: " + outcome.FlowSample);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private static void Require(bool condition, string what)
+    {
+        if (!condition) throw new InvalidOperationException(what);
+    }
+
+    private sealed class Heard : IProgress<CfdRunProgress>
+    {
+        private readonly List<CfdRunProgress> seen = [];
+        public void Report(CfdRunProgress value) { lock (seen) seen.Add(value); }
+        public List<CfdRunProgress> All() { lock (seen) return [.. seen]; }
+        public List<CfdRunProgress> Sampling() => All().Where(p => p.Sampling).ToList();
+    }
+
+    /// <summary>The converged stub run with the Studio fixture's wall sample, and a sampling step held until <see cref="Release"/>.</summary>
+    private sealed class HeldSampler(string root) : ICfdRunSubstrate
+    {
+        private readonly FakeCfdRunSubstrate inner = new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+            { OnSolveOutputs = UseFixtureWallSample, DistroCores = 16 };
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<SubstrateProcessResult> Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct) =>
+            inner.StageCaseAsync(model, files, ct);
+        public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files,
+            IReadOnlyDictionary<string, byte[]> binaryFiles, CancellationToken ct) => inner.StageCaseAsync(model, files, binaryFiles, ct);
+        public Task<int?> ReadCoreCountAsync(CancellationToken ct) => inner.ReadCoreCountAsync(ct);
+        public Task<SubstrateProcessResult> ExecuteStepAsync(SubstrateStepRequest request, CancellationToken ct)
+        {
+            if (request.Step != SubstrateStepKind.SampleFlow) return inner.ExecuteStepAsync(request, ct);
+            Started.TrySetResult();
+            return Release.Task;
+        }
+        public Task<SubstrateCancelResult> CancelRunAsync(string runKey, TimeSpan boundedWait, CancellationToken ct) => inner.CancelRunAsync(runKey, boundedWait, ct);
+        public Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct) => inner.ScanOrphansAsync(runKey, ct);
+
+        private static void UseFixtureWallSample(string caseDir)
+        {
+            string fixture = StudioAnalysisTests.WriteFixtureCase();
+            try
+            {
+                string to = Path.Combine(caseDir, "postProcessing", "wingSurface", "500");
+                if (Directory.Exists(to)) Directory.Delete(to, recursive: true);
+                Directory.CreateDirectory(to);
+                foreach (string file in Directory.GetFiles(Path.Combine(fixture, "postProcessing", "wingSurface", "500")))
+                    File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+            }
+            finally { Directory.Delete(fixture, recursive: true); }
+        }
+    }
+
     internal static void Run()
     {
         Check("OpenFoamEmitter_RealFoamDictLint_CleanExit0_HostileExit3", RealFoamDictLint_CleanAndHostile);
@@ -27,6 +113,7 @@ internal static class CfdRunPipelineTests
         Check("Pipeline_Resources_CellsMeasured_CpuNotRecorded", Resources_CellsMeasured_CpuNotRecorded);
         Check("Pipeline_MissingMeshMetrics_FailsClosedBeforeSolving", MissingMeshMetrics_FailsClosedBeforeSolving);
         Check("Projection_ExplainFailure_And_CaseDiffImmutableGuard", Projection_ExplainAndCaseDiff);
+        Check("Pipeline_HeldSampler_SaysSamplingPhaseWithElapsed_FailedSampleKeepsForces", HeldSamplerSaysPhase_FailureKeepsForces);
         CfdSubstrateHonestyTests.Run();
         CfdSubstrateFactoryTests.Run();
         CfdRunPathTests.Run();

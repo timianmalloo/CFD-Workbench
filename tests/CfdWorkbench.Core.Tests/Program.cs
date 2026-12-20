@@ -4,5 +4,5 @@ namespace CfdWorkbench.Core.Tests;
 internal static class Program
 {
     private static Task<int> Main(string[] args) =>
-        CfdWorkbench.Tests.HarnessEntry.Run(args, rest => Task.FromResult(IdentityTests.Run(rest)), SelfRegisteredExtensions.AddSelfRegisteredExtensions);
+        CfdWorkbench.Tests.HarnessEntry.Run(args, rest => Task.FromResult(EvalLoopCoverageAndSingleFileTests.Run(rest)), SelfRegisteredExtensions.AddSelfRegisteredExtensions);
 }

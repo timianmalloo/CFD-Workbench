@@ -215,12 +215,27 @@ internal static class RunsFolderChoiceTests
             var choice = factory.Create();
             Require(choice.Qualified, "the factory builds a run in the chosen folder: " + choice.Refusal);
 
+            string previous = chosen;
+            string retained = Path.Combine(previous, "old-run.txt");
+            File.WriteAllText(retained, "previous run");
+            chosen = Directory.CreateDirectory(Path.Combine(root, "next-runs")).FullName;
+            string? changed = null;
+            panel.FolderChanged += folder => changed = folder;
+            Require(panel.Choose(chosen) is null && changed == chosen && panel.ShownFolderText.Contains(chosen, StringComparison.Ordinal),
+                "the effective folder and event agree after switching roots");
+            Require(panel.ShownStatus?.Contains("reopen", StringComparison.OrdinalIgnoreCase) == true
+                && panel.ShownStatus.Contains("automatic pruning", StringComparison.OrdinalIgnoreCase)
+                && File.ReadAllText(retained) == "previous run", "previous runs are outside reopen and pruning, and their files stay intact");
+            Require(panel.Choose(quoted) is not null && panel.ShownStatus is null && changed == chosen, "refusal clears success without changing roots");
+            Require(panel.Choose(chosen) is null, "the current folder can be reselected");
+
             // FR-128: if the chosen folder disappears from disk, Refresh shows the missing-folder refusal and factory.Create refuses before staging.
             Directory.Delete(chosen, recursive: true);
             panel.Refresh();
             Settle(window);
             string expectedMissing = RunSetupRefusals.MissingChosenRunsFolderRefusal(chosen)!.Message;
             Require(panel.ShownRefusal == expectedMissing, "removed chosen folder refused on Refresh (FR-128): " + panel.ShownRefusal);
+            Require(panel.ShownStatus is null, "refresh clears stale folder-change success");
             CfdWorkbench.Core.ContractError? missingAtStart = null;
             try { factory.Create(); } catch (CfdWorkbench.Core.ContractError ex) { missingAtStart = ex; }
             Require(missingAtStart?.Code == RunSetupRefusals.RunsFolderMissingCode && missingAtStart.Reason == expectedMissing && !Directory.Exists(chosen),
@@ -229,8 +244,8 @@ internal static class RunsFolderChoiceTests
             // Use the default folder forgets the choice.
             Click(Need<Button>(panel, "UseDefaultFolderButton"));   // settle-only: the handler is synchronous (a file delete), no off-thread commit
             Settle(window);
-            Require(setting.Read().IsDefault && !File.Exists(setting.FilePath) && panel.ShownStatus == RunCopy.RunsFolderBackToDefault,
-                "back to the default folder: " + panel.ShownStatus);
+            Require(setting.Read().IsDefault && !File.Exists(setting.FilePath) && panel.ShownStatus is null && panel.ShownRefusal == refusedDefault,
+                "reset returns to the default folder and reports its validation refusal: " + panel.ShownRefusal);
         }
         finally
         {
@@ -278,6 +293,13 @@ internal static class RunsFolderChoiceTests
             Pump(panel.CurrentChange!);
             Settle(window);
             Require(panel.ShownRefusal is null && setting.Read().Folder == Path.GetFullPath(chosen), "Studio's choice is remembered: " + setting.Read().Folder);
+            string newRoot = Directory.CreateDirectory(Path.Combine(root, "new runs")).FullName;
+            panel.PickFolderOverride = () => Task.FromResult<string?>(newRoot);
+            Click(Need<Button>(panel, "ChangeFolderButton"));
+            Pump(panel.CurrentChange!);
+            Require(panel.ShownFolderText.Contains(newRoot, StringComparison.Ordinal)
+                && panel.ShownStatus?.Contains("automatic pruning", StringComparison.OrdinalIgnoreCase) == true,
+                "Studio uses the new folder and shows the same retention boundary");
         }
         finally
         {

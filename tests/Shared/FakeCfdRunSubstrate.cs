@@ -34,6 +34,8 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
     public Action<string>? OnSolveOutputs { get; init; }
     /// <summary>Set: the solve goes on after its first files until this completes, as a solver that is being watched.</summary>
     public TaskCompletionSource? HoldSolve { get; init; }
+    /// <summary>When set, the check controls the post-solve velocity sample independently of the solver.</summary>
+    public Func<SubstrateStepRequest, CancellationToken, Task<SubstrateProcessResult>>? SampleFlowAsync { get; init; }
     /// <summary>The mesh step's checkMesh summary, as the WSL substrate returns it; null keeps the older stub shape.</summary>
     public CheckMeshSummary? CheckMesh { get; init; }
     /// <summary>False: the steps report no CPU time, as the WSL substrate does today.</summary>
@@ -64,6 +66,7 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
 
     public async Task<SubstrateProcessResult> ExecuteStepAsync(SubstrateStepRequest request, CancellationToken ct)
     {
+        if (request.Step == SubstrateStepKind.SampleFlow && SampleFlowAsync is { } sample) return await sample(request, ct);
         var result = await StepAsync(request);
         if (request.Step == SubstrateStepKind.Solve && HoldSolve is { } hold) await hold.Task.WaitAsync(ct);
         return result;

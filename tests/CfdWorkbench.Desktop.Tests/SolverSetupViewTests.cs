@@ -1,5 +1,7 @@
 using System.Text.RegularExpressions;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -32,10 +34,12 @@ public static class SolverSetupViewTests
         DesktopChecks.Check("SolverSetup_RunAll_ListFirst_OneActionToReady_StopsOnlyAtLicenceElevationRestartFailure", CheckRunAll);
         DesktopChecks.Check("SolverSetup_RunAllConsent_TwoLicences_AcceptingOneNeverAcceptsTheOther", CheckRunAllConsentTwoLicences);
         DesktopChecks.Check("SolverSetup_CombinedConsent_AcceptDisabledUntilEveryLicenceTextShown", CheckAcceptDisabledUntilLicenceShown);
+        DesktopChecks.Check("SolverSetup_LicenceReadiness_ReachesWindowsUia", CheckLicenceReadinessReachesUia);
         DesktopChecks.Check("SolverSetup_OtherOptions_SwitchesRouteBetweenOpenFoamAndSu2", CheckOtherOptionsRouteSwitch);
         DesktopChecks.Check("SolverSetup_CopyReport_EmitsZeroPiiText", CheckCopyReportZeroPii);
         DesktopChecks.Check("SolverSetup_OfflineAssistant_KeyFreeAndAi11Validator", CheckOfflineAssistantAndValidator);
         DesktopChecks.Check("SolverSetup_ShellWiring_ZeroFirstLaunchNag_MenuStatusStripAnalysisPanelOpenDockTab", CheckShellWiring);
+        DesktopChecks.Check("SolverSetup_InterruptedLaunch_OffersOnce_ContinueOnlyRechecks", CheckInterruptedLaunch);
     }
 
     private static void CheckCopyLint()
@@ -401,6 +405,99 @@ public static class SolverSetupViewTests
         finally { DeleteDir(dir); }
     }
 
+    private static void CheckInterruptedLaunch()
+    {
+        string dir = NewScratchDir("slv-resume");
+        try
+        {
+            var survey = MakeWindowsSurvey(wslAvailable: false, wslVersion: null);
+            var probe = new StubSurveyProbe(MakeWindowsSurvey(wslAvailable: true, wslVersion: 2));
+            var service = new SolverSetupService(dir, probe, setupActions: new NoRealSetupActions());
+            service.Store.Append(SetupFactEnvelope.ForSurvey(survey));
+            var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+            var step = route.Steps.Single(s => s.Id == "wsl.enable");
+            var attempt = new EnvironmentStepFact("resume-started", "previous-launch", route.Id, route.Version,
+                step.Id, null, DateTimeOffset.UtcNow, null, StepOutcome.Started, null, null, false, 0, null, null);
+            service.RecordStepOutcome(attempt);
+
+            foreach (bool defer in new[] { true, false })
+            {
+                int savedFacts = service.Store.ReadAll().Count;
+                using var controller = new WorkbenchController();
+                var host = new ShellHost(controller);
+                host.BindSolverSetup(service, sessionId: "resume-session", hasApiKey: true);
+                if (!defer) host.SetStudioMode(true, announce: false);
+                var window = new Window { Content = host, Width = 1280, Height = 800 };
+                try
+                {
+                    window.Show();
+                    Settle(window);
+                    var offer = host.GetVisualDescendants().OfType<Button>().SingleOrDefault(b => b.Name == "ContinueSolverSetupButton");
+                    Require(offer is { IsEffectivelyVisible: true, Focusable: true }, "an interrupted setup offers a reachable Continue button");
+                    string? help = AutomationProperties.GetHelpText(offer!);
+                    Require(help?.Contains(step.Title, StringComparison.Ordinal) == true
+                        && help.Contains("administrator", StringComparison.OrdinalIgnoreCase), "Continue names the next step and privilege boundary");
+                    Require(probe.Calls == 0 && service.Store.ReadAll().Count == savedFacts, "launch runs no probe or setup and preserves the attempt");
+                    Require(!ReferenceEquals(host.LayoutFactory.MainDocumentDock.ActiveDockable, host.SolverSetupDocument), "offer stays non-modal");
+                    Require(host.RowDefinitions.Count == 4 && Grid.GetRow(host.StatusStrip) == 3, "the offer adds one shell row");
+                    if (defer)
+                    {
+                        host.SetStudioMode(true, announce: false);
+                        Settle(window);
+                        Require(Grid.GetRow(host.StudioView) == Grid.GetRow(host.DockHost), "Studio opens in the workspace below the offer");
+                        var later = host.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "DeferSolverSetupButton");
+                        Require(later.IsEffectivelyVisible && later.Focusable, "Later is keyboard reachable");
+                        Require(later.Focus(), "Later takes focus before dismissal");
+                        Click(later);
+                        WaitIdle(controller, window);
+                        host.RefreshPanes();
+                        Require(service.Store.ReadAll().Count == savedFacts, "Later preserves the attempt");
+                        Require(host.IsStudioActive && host.StudioView.CommandInput.IsFocused, "Later returns focus to the Studio command input");
+                    }
+                    else
+                    {
+                        Click(offer!);
+                        WaitIdle(controller, window);
+                        Require(ReferenceEquals(host.LayoutFactory.MainDocumentDock.ActiveDockable, host.SolverSetupDocument), "Continue opens setup");
+                        Require(!host.IsStudioActive && host.SolverSetup.IsEffectivelyVisible, "Continue leaves Studio and reveals setup");
+                        Require(host.SolverSetup.SessionId == "resume-session" && host.SolverSetup.HasApiKey,
+                            "Continue preserves the bound setup session and API-key state");
+                        Require(probe.Calls == 1 && host.SolverSetup.ViewModel.CurrentCard?.StepId == "wsl.base.download",
+                            "a fresh survey advances the wizard past stale WSL setup information");
+                        Require(service.Store.ReadAll().Count == savedFacts + 1 && host.SolverSetup.CurrentRun is null, "Continue adds only a fresh survey");
+                    }
+                    Require(!host.IsVisualAncestorOf(offer!), "dismissal removes the offer from the shell");
+                    Require(host.RowDefinitions.Count == 3 && Grid.GetRow(host.StatusStrip) == 2, "dismissal restores the base shell rows");
+                    Require(Grid.GetRow(host.StudioView) == Grid.GetRow(host.DockHost), "Studio and the dock share the workspace row");
+                }
+                finally { window.Close(); }
+                if (defer) service.RecoverOnLaunch();
+            }
+
+            var install = new string('a', 64);
+            service.RecordBackendCheck(new BackendCheckFact("resume-identify", DateTimeOffset.UtcNow, route.Id,
+                route.BackendName, route.BackendVersion, "wsl://" + RouteCatalogue.WslDistroName, install, true,
+                BackendCheckKind.Identify, true, route.ExpectedBuildId, "Disallowing", null, null, null, true, 10, null));
+            service.RecordBackendCheck(new BackendCheckFact("resume-smoke", DateTimeOffset.UtcNow, route.Id,
+                route.BackendName, route.BackendVersion, "wsl://" + RouteCatalogue.WslDistroName, install, true,
+                BackendCheckKind.Smoke, true, route.ExpectedBuildId, "Disallowing", "courant_mean",
+                route.SmokeScalarReference, route.SmokeRelativeTolerance, true, 10, null));
+            using var completeController = new WorkbenchController();
+            var complete = new ShellHost(completeController);
+            complete.BindSolverSetup(service);
+            var completeWindow = new Window { Content = complete, Width = 1280, Height = 800 };
+            try
+            {
+                completeWindow.Show();
+                Settle(completeWindow);
+                Require(complete.IsSolverReady && !complete.GetVisualDescendants().OfType<Button>()
+                    .Any(b => b.Name == "ContinueSolverSetupButton" && b.IsEffectivelyVisible), "a completed setup stays silent after a prior interruption");
+            }
+            finally { completeWindow.Close(); }
+        }
+        finally { DeleteDir(dir); }
+    }
+
     private static void CheckShellWiring()
     {
         string dir = NewScratchDir("slv-shell");
@@ -421,6 +518,9 @@ public static class SolverSetupViewTests
                     "Solver setup tab must not open automatically on first launch");
                 Require(ReferenceEquals(host.LayoutFactory.MainDocumentDock.ActiveDockable, host.LayoutFactory.ModelDocument),
                     "Model document must stay active at startup");
+                Require(!host.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "ContinueSolverSetupButton" && b.IsEffectivelyVisible),
+                    "an empty setup history stays silent");
+                Require(host.RowDefinitions.Count == 3 && Grid.GetRow(host.StatusStrip) == 2, "a shell without an offer keeps its base rows");
 
                 // StatusStrip shows derived Solver: not set up item.
                 var solverText = Need<TextBlock>(host.StatusStrip, "SolverItemText");
@@ -457,10 +557,12 @@ public static class SolverSetupViewTests
                 Settle(window);
                 Require(!host.LayoutFactory.MainDocumentDock.VisibleDockables!.Contains(host.SolverSetupDocument),
                     "CloseSolverSetup did not remove SolverSetupDocument");
+                host.SetStudioMode(true, announce: false);
                 Click(Need<Button>(host.StatusStrip, "SolverButton"));   // settle-only: a Solver setup control, outside the direct-command surfaces (entrypoints.py)
                 Settle(window);
                 Require(ReferenceEquals(host.LayoutFactory.MainDocumentDock.ActiveDockable, host.SolverSetupDocument),
                     "Clicking StatusStrip SolverButton did not open SolverSetupDocument");
+                Require(!host.IsStudioActive && host.SolverSetup.IsEffectivelyVisible, "StatusStrip leaves Studio and reveals setup");
 
                 // Entry point 3: AnalysisPanel 'Set up a solver' entry opens/focuses SolverSetupDocument.
                 host.CloseSolverSetup();
@@ -752,6 +854,11 @@ public static class SolverSetupViewTests
             // FR-124: before the licence text is opened/shown on screen, BOTH Accept buttons MUST be disabled!
             var termsExpander = Need<Expander>(view, "TermsExpander");
             var hint = Need<TextBlock>(view, "TermsRequiredHintText");
+            Require(AutomationProperties.GetHelpText(termsExpander)?.Contains("1 licence remaining", StringComparison.Ordinal) == true,
+                "the collapsed licence exposes the unread count");
+            Require(AutomationProperties.GetHelpText(primary)?.Contains("Open and read", StringComparison.Ordinal) == true
+                && AutomationProperties.GetHelpText(runAll)?.Contains("1 licence remaining", StringComparison.Ordinal) == true,
+                "both Accept actions explain the disabled state");
             Require(!termsExpander.IsExpanded, "FR-124: licence disclosure starts collapsed so text is explicitly opened");
             Require(hint.IsVisible && hint.Text == SolverSetupCopy.ReadLicenceBeforeAcceptHint, "FR-124: hint tells user to open licence text first");
             Require(!runAll.IsEnabled, "FR-124: RunAll Accept must be disabled before licence text is shown");
@@ -768,8 +875,15 @@ public static class SolverSetupViewTests
             Require(Consents(service, "of.install") == 0, "no consent recorded while unshown");
 
             // Expanding the licence reveals the verbatim text and enables BOTH Accept buttons!
+            var header = termsExpander.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Name == "ExpanderHeader");
+            Require(header.Focus() && header.IsFocused, "the licence header can take keyboard focus");
+            string? announced = null;
+            view.Reported += report => announced = report.Text;
             termsExpander.IsExpanded = true;
             Settle(window);
+            Require(header.IsFocused, "focus stays on the same licence after refresh");
+            Require(AutomationProperties.GetHelpText(termsExpander)?.Contains("0 licences remaining", StringComparison.Ordinal) == true
+                && announced?.Contains("ready to accept", StringComparison.OrdinalIgnoreCase) == true, "final disclosure announces readiness");
             var termsText = Need<TextBlock>(view, "TermsText");
             Require(termsText.IsEffectivelyVisible && termsText.Text == RouteCatalogue.Gpl3SummaryText,
                 "verbatim GPL-3.0 text must be visibly rendered when expanded");
@@ -783,12 +897,79 @@ public static class SolverSetupViewTests
             Require(view.ViewModel.CurrentCard?.StepId == "su2.download", $"expected su2.download, got {view.ViewModel.CurrentCard?.StepId}");
             Require(!termsExpander.IsExpanded && !runAll.IsEnabled && !primary.IsEnabled,
                 "FR-124: switching to SU2 route disables Accept until LGPL-2.1 text is shown");
+            Require(!Need<TextBlock>(view, "ReportReceiptText").IsVisible, "a different licence clears the old readiness receipt");
             termsExpander.IsExpanded = true;
             Settle(window);
             Require(termsText.IsEffectivelyVisible && termsText.Text == RouteCatalogue.Lgpl21SummaryText,
                 "verbatim LGPL-2.1 text must be visibly rendered when expanded");
             Require(runAll.IsEnabled && primary.IsEnabled, "FR-124: SU2 Accept enables once LGPL-2.1 text is shown");
+
+            // The catalogue displays one licence per current step. Exercise the combined disclosure with two real licence texts.
+            var card = view.ViewModel.CurrentCard!;
+            var lgpl = card.RequiredLicences!.Single() with { Shown = false };
+            var gpl = new SolverSetupLicenceItem("GPL-3.0", "of.install", "OpenFOAM", RouteCatalogue.Gpl3SummaryText, false);
+            view.RenderTermsSection(card with { RequiredLicences = [lgpl, gpl], AllRequiredLicencesShown = false });
+            Settle(window);
+            var extra = Need<StackPanel>(view, "AdditionalLicencesPanel").Children.OfType<Expander>().Single();
+            var extraHeader = extra.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Name == "ExpanderHeader");
+            Require(AutomationProperties.GetName(extraHeader)?.Contains("2 licences remaining", StringComparison.Ordinal) == true
+                && extraHeader.Focus(), "the second licence is reachable and exposes both unread texts");
+            view.RenderTermsSection(card with { RequiredLicences = [gpl, lgpl with { Shown = true }], AllRequiredLicencesShown = false });
+            Settle(window);
+            Require(header.IsFocused && AutomationProperties.GetName(header)?.Contains(gpl.TermsId, StringComparison.Ordinal) == true,
+                "after reordering, focus moves with the same licence instead of the old row");
+            Require(AutomationProperties.GetHelpText(runAll)?.Contains("1 licence remaining", StringComparison.Ordinal) == true,
+                "one shown licence leaves one to read");
+            view.RenderTermsSection(card with { RequiredLicences = [gpl with { Shown = true }, lgpl with { Shown = true }] });
+            Require(AutomationProperties.GetHelpText(runAll)?.Contains("0 licences remaining", StringComparison.Ordinal) == true,
+                "both shown licences leave zero to read");
+            view.RenderTermsSection(card with { RequiredLicences = [gpl with { LicenceText = "" }, lgpl with { Shown = true }], AllRequiredLicencesShown = false });
+            Require(hint.IsVisible && hint.Text == SolverSetupCopy.LicenceTextUnavailableHint, "missing text has an explicit refusal");
         });
+    }
+
+    private static void CheckLicenceReadinessReachesUia()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string dir = NewScratchDir("slv-licence-uia");
+        try
+        {
+            using var controller = new WorkbenchController();
+            var host = new ShellHost(controller);
+            var survey = MakeWindowsSurvey(wslAvailable: true, wslVersion: 2);
+            var service = new SolverSetupService(dir, new StubSurveyProbe(survey));
+            service.Store.Append(SetupFactEnvelope.ForSurvey(survey));
+            host.BindSolverSetup(service, RouteCatalogue.WinSu2Id);
+            var window = new Window { Content = host, Width = 1280, Height = 800 };
+            try
+            {
+                window.Show();
+                host.OpenSolverSetup();
+                Settle(window);
+                var terms = Need<Expander>(host.SolverSetup, "TermsExpander");
+                var header = terms.GetVisualDescendants().OfType<ToggleButton>().Single(b => b.Name == "ExpanderHeader");
+                Require(header.Focus(), "licence header takes keyboard focus");
+                var hwnd = window.TryGetPlatformHandle()!.Handle;
+                var (before, reader) = UiaCurrentStateTests.ReadOutOfProcess(hwnd);
+                Require(reader != Environment.ProcessId && before.Any(n => n.Name.Contains("1 licence remaining", StringComparison.Ordinal)),
+                    "Windows UIA exposes the unread count before disclosure");
+                var (events, subscriptions, listener) = UiaCurrentStateTests.ListenOutOfProcess(hwnd,
+                    () => terms.IsExpanded = true, () => Settle(window), () =>
+                    {
+                        string token = "SetupLicenceBarrier" + Guid.NewGuid().ToString("N");
+                        UiaNotification.Raise(window, token, UiaNotification.Processing.All, "SetupLicenceBarrier");
+                        return token;
+                    });
+                Require(listener != Environment.ProcessId && subscriptions.All(s => s.EndsWith("0x00000000", StringComparison.Ordinal)),
+                    "Windows UIA subscribed out of process");
+                Require(events.Count(e => e.EventId is UiaCurrentStateTests.LiveRegionChangedEventId or UiaCurrentStateTests.NotificationEventId
+                        && e.Name == SolverSetupCopy.LicenceAcceptanceReady) == 1,
+                    $"the shell announces readiness once: {string.Join(" | ", events.Select(e => e.Name))}");
+                Require(header.IsFocused, "the announcement preserves keyboard focus");
+            }
+            finally { window.Close(); }
+        }
+        finally { DeleteDir(dir); }
     }
 
     private static int Consents(SolverSetupService service, string stepId) =>
@@ -875,7 +1056,13 @@ public static class SolverSetupViewTests
 
     private sealed class StubSurveyProbe(HostSurveyFact fact) : IHostSurveyProbe
     {
-        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken = default) => Task.FromResult(fact);
+        public int Calls { get; private set; }
+
+        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return Task.FromResult(fact);
+        }
     }
 
     private static HostSurveyFact MakeWindowsSurvey(

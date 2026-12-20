@@ -1155,7 +1155,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "786d473b0462a68f1ffa31096d016854527370d6dfe73661d07bb7fdf0ba7197"
+      "sourceSha256": "33dcdebd4bb92bba98c65817e58fc0242ea442e3cfd72c370c51f08d889f81ca"
     },
     {
       "id": "adr-foildsl-authority",
@@ -1430,7 +1430,7 @@ window.DOCS_INDEX = {
       "phase": "architecture — Area 7 (Wave 5 KRN)",
       "reviewBy": "2027-05-18",
       "reviewSuggested": [],
-      "summary": "Defines the candidate architecture for Area 7 STEP AP203 and Rhino 3DM CAD export (EXP-02, EXP-04, EXP-05, COMMIT-02), resolving the unselected export geometry kernel gate left open in ADR-0003. Proposes a hybrid T0 architecture—owned C# curve/placement authority, process-isolated OCCT (LGPL-2.1) for STEP AP203 B-Rep sewing, and MIT rhino3dm/openNURBS for 3DM—gated on a two-track SPIKE-CAD-01 bake-off that benchmarks a pure-C# STEP AP203 writer alongside OCCT across Windows ARM64, Windows x64, and macOS ARM64 before any product build begins.",
+      "summary": "Records the Area 7 export options and release criteria for STEP AP203 and Rhino 3DM. Core owns geometry and implements the pure C# STEP writer and Rhino3dm export. Release requires external open-and-measure evidence under Ruling 273.",
       "tags": [
         "architecture",
         "export",
@@ -1507,7 +1507,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  UI[\"ExportDialog (Desktop)\"] --> Session[\"ExportSession (Analysis)\"]\n  CLI[\"ExportVerb (Cli)\"] --> Session\n  Session --> Gate[\"Certified Geometry Gate (H2)\"]\n  Gate --> Extract[\"Core CadExportExtractor (Placement.cs / FoilDSL §6)\"]\n  Extract --> Payload[\"CadExportSectionPayload (mm, no PII)\"]\n  Payload --> StepAdapter[\"ICadStepExporter (contract seam)\"]\n  Payload --> ThreeDmAdapter[\"ICad3dmExporter (contract seam)\"]\n  StepAdapter -. \"Option A: argv subprocess\" .-> OcctWorker[\"cfdw-step-worker (OCCT LGPL-2.1, isolated)\"]\n  StepAdapter -. \"Option B: in-process if spike wins\" .-> PureStep[\"Pure-C# NURBS + STEP AP203 Writer\"]\n  ThreeDmAdapter --> OpenNurbs[\"rhino3dm / openNURBS (MIT)\"]\n  OcctWorker --> Verify[\"Core Verification (A-vs-B <= 10 um, PII scan, B-Rep valid)\"]\n  PureStep --> Verify\n  OpenNurbs --> Verify\n  Verify --> Atomic[\"ExportSession.WriteAtomicAsync (Ruling 198)\"]\n  Atomic --> Disk[\"User-chosen .step / .3dm\"]\n  Session --> Ring[\"ExportTelemetry Ring (zero PII)\"]"
         }
       ],
-      "sourceSha256": "a74c03d551f842c37cec26529d7fd8436866c3b5ab25dc232c6c654474b0afbd"
+      "sourceSha256": "96c902a83fb6cf5c813d2695ed16781256d7f93d88ddead48c23b05c0678600b"
     },
     {
       "id": "architecture-cfd-studio",
@@ -1811,6 +1811,42 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "c2197a2b1bb99b6e7914332e68972004b55fc6cf928b0f1812e79d7f588b222a"
+    },
+    {
+      "id": "decision-coord-core-reparse-cleanup",
+      "path": "docs/notes/decision-coord-core-reparse-cleanup.md",
+      "title": "Unlink inward junctions before removing approved worktrees",
+      "type": "decision-note",
+      "status": "accepted",
+      "owner": "@t21-harness-junction-and-ambient-pointer",
+      "phase": "Wave 3c harness hygiene",
+      "reviewBy": "2027-06-20",
+      "reviewSuggested": [],
+      "summary": "Records the FR-052 repo-local change to unlink inward NTFS directory junctions before Git removes a worktree that has passed the existing cleanup checks.",
+      "tags": [
+        "decision-note",
+        "coord-core",
+        "worktree",
+        "fr-052",
+        "updatepack",
+        "deviation"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev2-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "4e89472151712cc718e52fa55052178da8d3e8750febb00f2ce4df88d5f103b8"
     },
     {
       "id": "decision-coord-register-idless-rows",
@@ -7952,7 +7988,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "97c704e2cb9731d479611ac78e0109e20ffd81f35d99ef7c717f15077aaa0356"
+      "sourceSha256": "08c403bd2ba2e642a812434b09516ad3ecc51607ab8399a268cec2710ec8a454"
     },
     {
       "id": "domain-experts",
@@ -9197,6 +9233,46 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "b80e0ce647471b451674c0f740bd2dab113675824867a2e1f2e540cb59aeef97"
+    },
+    {
+      "id": "plan-t21-harness-hygiene",
+      "path": "docs/plans/t21-harness-hygiene.md",
+      "title": "Wave 3c harness junction and pointer-rest plan",
+      "type": "doc",
+      "status": "active",
+      "owner": "@t21-harness-junction-and-ambient-pointer",
+      "phase": "verification",
+      "reviewBy": "2027-06-20",
+      "reviewSuggested": [],
+      "summary": "Plans scoped fixture cleanup, Desktop pointer isolation, and low-load verification while the WSL solver holds the machine.",
+      "tags": [
+        "plan",
+        "wave3c",
+        "fr-052",
+        "fr-101"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev2-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-t21-harness-hygiene",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-next-round-2026-12-19",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Wave 3c harness junction and pointer-rest plan",
+          "mermaid": "flowchart LR\n    Ground --> Junctions\n    Ground --> Pointer\n    Junctions --> Verify\n    Pointer --> Verify\n    Verify --> Deliver"
+        }
+      ],
+      "sourceSha256": "6de3c4f53aa4f76329e5086792ddf15ee23ca09fe27f7b5c9b8a738e411b70f3"
     },
     {
       "id": "plan-test-cost",
@@ -21468,7 +21544,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "cb5c630354df1a6f4f3f79e258c13625bdbf85c356f9f0614acff2d235f2306c"
+      "sourceSha256": "d32f6ca3d77da4b6538ad5caee4da95fb7aad32a03bae2b8de46ce1424e807de"
     },
     {
       "id": "proof-frz-red-first",
@@ -23486,7 +23562,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0af6c79b3a971200b680b9376c089e6375a9cef5d5242f1d11d2f4627528438b"
+      "sourceSha256": "776ae24200dc935f239a82a8bf3ff98a4c91fe4280f0895c46bff76176974479"
     },
     {
       "id": "proof-rcd-red-first",
@@ -25526,6 +25602,40 @@ window.DOCS_INDEX = {
       "sourceSha256": "9316bbdd1cbeed172af3a81f81a695ed6f138917a4c9988bef45be8351a13a85"
     },
     {
+      "id": "proof-t21-harness-hygiene",
+      "path": "docs/proof/t21-harness-hygiene.md",
+      "title": "Wave 3c junction cleanup and pointer-rest proof",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t21-harness-junction-and-ambient-pointer",
+      "phase": "verification",
+      "reviewBy": "2027-06-20",
+      "reviewSuggested": [],
+      "summary": "Records Windows x64 evidence for junction unlinking through the harness and worktree cleanup, and for resetting a simulated pointer over a rendered warning toast.",
+      "tags": [
+        "proof-pack",
+        "wave3c",
+        "fr-052",
+        "fr-101"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "decision-coord-core-reparse-cleanup",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev2-backlog",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "22a09c7a74a3db73af092127418e0278fef6870bda684f1d2c2a0643f6d319d2"
+    },
+    {
       "id": "proof-tcv-governing",
       "path": "docs/proof/tcv/governing.md",
       "title": "TCV governing station on the example wing, before and after Ruling 142, and the wing-verdict surface list",
@@ -26787,7 +26897,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "dda6756a701fd589f6c197b88f3adda7350001247aba584031710c2bc45a43d9"
+      "sourceSha256": "0f810d885b4abc91fe0dacb9077c26ce833c883f1b92aa384078cf641bb1eb47"
     },
     {
       "id": "proof-w4-guided-core",
@@ -32011,7 +32121,7 @@ window.DOCS_INDEX = {
       "path": "docs/specs/guided-ai-assistant.md",
       "title": "Spec: Integrated Guided AI Assistant & Conversational CAD Edit Experience",
       "type": "spec",
-      "status": "draft",
+      "status": "accepted",
       "owner": "@timianmalloo",
       "phase": "specification — /specify (Parts A, B, C) + /ui-design review mockup",
       "reviewBy": "2027-02-28",
@@ -32068,7 +32178,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    openCad([Area 2 CAD Open<br/>Accepted Revision r4]) --> keyGate{BYOK Key Set &<br/>AI-06 v3 Eval Receipt?}\n\n    keyGate -->|No Key| noKey[Sidebar: Honest AI-01 Card<br/>Zero Canvas Tooltips<br/>Manual CAD 100% Active]\n    noKey -->|Configure key| settings[Assistant Settings + AI-06 Eval] --> keyGate\n\n    keyGate -->|Unevaluated Model| evalLock[AI-06 Lockout Banner<br/>Run Eval Suite v3] --> settings\n\n    keyGate -->|Ready| hydrate[Hydrate Tier-0 GuideContextSnapshot<br/>Rank Priority Next Steps 0 tokens<br/>Optional Contextual Tooltips Ready]\n\n    hydrate --> userPath{User Action}\n\n    userPath -->|Click Next Action or<br/>Tooltip Coachmark| tipChoice{Action on Hint}\n    tipChoice -->|Open manually| manualFocus[Focus Exact Property Grid Row<br/>or Switch Area via Rail]\n    tipChoice -->|Ask AI why| qaConsent\n    tipChoice -->|Do with AI| prefillEdit[Prefill Edit Wing Dialog] --> editConsent\n\n    userPath -->|Ask Question in Ask Tab| qaConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    qaConsent -->|Declined / Cap / Error| netErr[Inline Actionable Error<br/>Manual CAD Untouched]\n    qaConsent -->|Approved| qaEval[BYOK Answer + AI-03 Numeral Check<br/>+ LAB-01 Lint + KB Citations]\n    qaEval -->|Ungrounded Numeral or LAB-01 Hit| qaWithheld[Withheld Banner COPY-906<br/>Local Readouts Remain Visible]\n    qaEval -->|Passed| qaShown[Render Grounded Answer<br/>with Cited Metric & KB Chips]\n\n    userPath -->|Submit CAD Edit Prompt<br/>e.g. Round tip / AR 10 / Lift / Sweep| editConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    editConsent -->|Declined / Cap / Error| netErr\n    editConsent -->|Approved| compile[BYOK -> CadEditIntentPlan<br/>Tier-0 Core Compile + Geometry.Assess<br/>+ TipChord + Local Physics Check]\n\n    compile -->|Refused: DSL-TIP-CORNER-BOUNDS /<br/>DSL-TIP-CHORD-MIN / DSL-EDGES-CROSS| refused[Refusal Banner + Exact Bound<br/>+ 1-Click Feasible Repair Link<br/>r4 Byte-Identical · Apply Disabled]\n    refused -->|Click Use Max Feasible| compile\n    refused -->|Discard| hydrate\n\n    compile -->|Geometry Checked| preview[Live Canvas Ghost vs Proposed Morph<br/>+ Before->After Property Diff<br/>+ Hold Policy / Trade-off Disclosures]\n    preview --> driftCheck{Did Base Revision<br/>Move Manually?}\n    driftCheck -->|Yes: Base Drift| driftBanner[Apply Disabled COPY-904<br/>Offer Refresh Over Current rN]\n    driftBanner -->|Refresh| compile\n    driftCheck -->|No| decision{User Decision}\n    decision -->|Discard| discard[Clear Preview Overlay<br/>r4 Unchanged · 0 Undo Added]\n    decision -->|Apply Change| commit[Commit r5 Atomically 1 Undo Step<br/>Update Properties & Recompute Guide Hints]\n    commit --> undoCheck{User Clicks Undo / Ctrl+Z?}\n    undoCheck -->|Yes| revert[Restore Byte-Identical r4<br/>incl. the Base FoilDSL Header]\n    undoCheck -->|No| hydrate"
         }
       ],
-      "sourceSha256": "ed4bd8e52f17c9f65d290ef863838cff31231b066c446f50019c161546940069"
+      "sourceSha256": "f424f16f18753c8f028f65435e72d847beeb368bbea1487a35692859a93845cc"
     },
     {
       "id": "spec-p2p-solver-offload",
@@ -32820,6 +32930,14 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-continuation-2026-12-17"
     },
     {
+      "id": "surface-notes-decision-coord-core-reparse-cleanup",
+      "path": "docs/notes/decision-coord-core-reparse-cleanup.html",
+      "title": "Decision Coord Core Reparse Cleanup",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "decision-coord-core-reparse-cleanup"
+    },
+    {
       "id": "surface-notes-decision-coord-register-idless-rows",
       "path": "docs/notes/decision-coord-register-idless-rows.html",
       "title": "Decision Coord Register Idless Rows",
@@ -33203,6 +33321,22 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-status-bar"
     },
     {
+      "id": "surface-plans-t21-harness-hygiene",
+      "path": "docs/plans/t21-harness-hygiene.html",
+      "title": "T21 Harness Hygiene",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "plan-t21-harness-hygiene"
+    },
+    {
+      "id": "surface-proof-t21-harness-hygiene",
+      "path": "docs/proof/t21-harness-hygiene.html",
+      "title": "T21 Harness Hygiene",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-t21-harness-hygiene"
+    },
+    {
       "id": "surface-security-threat-model",
       "path": "docs/security/threat-model.html",
       "title": "Threat Model",
@@ -33299,5 +33433,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave3-cross-harness-2026-12-20"
     }
   ],
-  "graphSha256": "2b144b985697112aea2a238dccc87bb3f6cd769eaed21e025a65b78bebd51063"
+  "graphSha256": "5611ef632fe2ea7b17e4b531824bb02ae378bd3b76682803fe85eda2d55f7588"
 };

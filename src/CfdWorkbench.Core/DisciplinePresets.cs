@@ -60,6 +60,13 @@ public static class DisciplinePresets
     public const string PresetVersion = "2026-11-19";
     public const double KnotsToMps = 0.514444;
     public const double StandardAtmospherePa = 101325.0;
+
+    /// <summary>
+    /// Reynolds numbers the catalog polar admits (Ruling 334, Ruling 338 10a). One pair with
+    /// <see cref="WingDesign.WingBriefCompiler.AdmittedReMin"/>; Analysis <c>NeuralFoilPolarSource</c> holds the same numbers, and Core does not reference Analysis.
+    /// </summary>
+    public const double PolarMinReynolds = WingDesign.WingBriefCompiler.AdmittedReMin;
+    public const double PolarMaxReynolds = WingDesign.WingBriefCompiler.AdmittedReMax;
     public const string RootLeadingEdgeDatum = "root LE";
     public const string IttcSource = "ITTC 7.5-02-01-03 Rev 03";
     public const string IttcTableHash = "fca86591cf575f50c0c17ca6de8dac6372d0c2baaa40f7711d184c2b6e154480";
@@ -639,7 +646,7 @@ public static class DisciplinePresets
     [
         new("c-load", "required-load", "Support front-wing load", ">=", frontWingLoadN, null, null, "N", null, null, true, false, $"{preset.Id} preset"),
         new("c-cav", "cavitation-margin", "Cavitation margin σ / (−Cp_min)", ">=", 1.15, null, null, "ratio", null, null, true, false, "A5.4 default 15 % margin (practitioner assumption, not sourced)"),
-        new("c-re", "polar-re-envelope", "Re inside polar envelope", "in", null, 200_000.0, 2_000_000.0, "Re", null, null, true, false, "A5.3 catalog polar envelope"),
+        new("c-re", "polar-re-envelope", "Re inside polar envelope", "in", null, PolarMinReynolds, PolarMaxReynolds, "Re", null, null, true, false, "A5.3 catalog polar envelope"),
         new("c-hc", "deep-water-floor", "Submergence ratio h/c", ">=", 5.0, null, null, "h/c", null, null, true, false, "CEHINAV 2026 [S16] deep-water asymptote"),
         new("c-class", "class-rule-ref", ClassRuleLabel(classRulePresetId, classRuleVersion), null, null, null, null, null, classRulePresetId, null, true, false, ClassRuleSource(classRulePresetId)),
         new("c-sanity", "sanity-bounds", "Catalogued product envelope (advisory)", null, null, null, null, null, null, "advisory", true, false, "A5.5 product table (2026-09-20)")

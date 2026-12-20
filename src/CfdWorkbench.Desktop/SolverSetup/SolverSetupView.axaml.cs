@@ -2,8 +2,11 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using CfdWorkbench.Analysis.SolverSetup;
 using CfdWorkbench.Core.SolverSetup;
 
@@ -45,11 +48,7 @@ public partial class SolverSetupView : UserControl
         StepNotNowButton.Content = SolverSetupCopy.NotNowButton;
         TermsHeadingText.Text = SolverSetupCopy.TermsHeading;
         TermsExpander.Header = SolverSetupCopy.ShowLicenceHeader;
-        TermsExpander.PropertyChanged += (_, e) =>
-        {
-            if (e.Property == Expander.IsExpandedProperty && TermsExpander.IsExpanded)
-                OnPrimaryLicenceExpanded();
-        };
+        WireLicenceExpander(TermsExpander);
         InstallTestedNoteText.Text = SolverSetupCopy.InstallTestedNote;
         InstallTestedButton.Content = SolverSetupCopy.InstallTestedButton;
         UseMineAnywayButton.Content = SolverSetupCopy.UseMineAnywayButton;
@@ -205,6 +204,17 @@ public partial class SolverSetupView : UserControl
         }
     }
 
+    internal async Task RecheckAfterResumeAsync()
+    {
+        IsEnabled = false;
+        try { await RunSurveyAsync(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ShowReceipt(SolverSetupCopy.ResumeSurveyFailed);
+        }
+        finally { IsEnabled = true; }
+    }
+
     public void SelectRoute(string routeId)
     {
         if (string.IsNullOrWhiteSpace(routeId)) return;
@@ -256,6 +266,12 @@ public partial class SolverSetupView : UserControl
 
     private void Render(SolverSetupViewModel vm)
     {
+        if (ReportReceiptText.Text == SolverSetupCopy.LicenceAcceptanceReady
+            && vm.CurrentCard is not { RequiresTermsAcceptance: true, AllRequiredLicencesShown: true })
+        {
+            ReportReceiptText.Text = "";
+            ReportReceiptText.IsVisible = false;
+        }
         HeaderStatusText.Text = HeaderLabelFor(vm.StatusSummary.Readiness);
         HeaderRouteText.Text = vm.RouteDisplayName ?? SolverSetupCopy.RouteHeading;
         long cached = service?.Executor?.CachedBytes() ?? 0;
@@ -599,100 +615,128 @@ public partial class SolverSetupView : UserControl
     /// FR-124 (Security lens finding 3): renders each required licence behind an explicit disclosure that starts collapsed so
     /// Accept remains disabled until the person opens and views every required licence's text on screen.
     /// </summary>
-    private void RenderTermsSection(SolverSetupStepCardViewModel card)
+    internal void RenderTermsSection(SolverSetupStepCardViewModel card)
     {
-        AdditionalLicencesPanel.Children.Clear();
-        AdditionalLicencesPanel.IsVisible = false;
-
         if (!card.RequiresTermsAcceptance)
         {
             TermsPanel.IsVisible = false;
-            TermsExpander.IsVisible = false;
-            TermsText.Text = "";
-            TermsRequiredHintText.IsVisible = false;
+            AdditionalLicencesPanel.Children.Clear();
             lastTermsStepId = null;
+            AutomationProperties.SetHelpText(PrimaryActionButton, null);
+            AutomationProperties.SetHelpText(RunAllButton, null);
             return;
         }
 
+        var current = AdditionalLicencesPanel.Children.Cast<Expander>().Prepend(TermsExpander).ToArray();
+        var focused = current.FirstOrDefault(e => e.IsKeyboardFocusWithin);
+        string? focusedId = focused?.Tag as string;
         TermsPanel.IsVisible = true;
         var required = card.RequiredLicences ?? [];
         var primary = required.Count > 0 ? required[0] : null;
-        bool hasPrimaryText = primary is not null && !string.IsNullOrWhiteSpace(primary.LicenceText);
+        bool stepChanged = !string.Equals(lastTermsStepId, card.StepId, StringComparison.Ordinal);
+        updatingTermsExpander = true;
+        try
+        {
+            TermsExpander.IsVisible = !string.IsNullOrWhiteSpace(primary?.LicenceText);
+            TermsText.Text = primary?.LicenceText;
+            if (stepChanged || !Equals(TermsExpander.Tag, primary?.TermsId) || !TermsExpander.IsVisible)
+                TermsExpander.IsExpanded = TermsExpander.IsVisible && primary!.Shown;
+            TermsExpander.Tag = primary?.TermsId;
+            if (primary is not null)
+                TermsExpander.Header = SolverSetupCopy.ShowLicenceHeaderFor(primary.TermsId);
 
-        if (hasPrimaryText && primary is not null)
-        {
-            TermsExpander.IsVisible = true;
-            TermsExpander.Header = SolverSetupCopy.ShowLicenceHeaderFor(primary.TermsId);
-            TermsText.Text = primary.LicenceText;
-            if (!string.Equals(lastTermsStepId, card.StepId, StringComparison.Ordinal))
+            var additional = required.Skip(1).Where(l => !string.IsNullOrWhiteSpace(l.LicenceText)).ToArray();
+            if (stepChanged || !current.Skip(1).Select(e => (string?)e.Tag).SequenceEqual(additional.Select(l => l.TermsId)))
             {
-                updatingTermsExpander = true;
-                try { TermsExpander.IsExpanded = primary.Shown; }
-                finally { updatingTermsExpander = false; }
-                lastTermsStepId = card.StepId;
-            }
-        }
-        else
-        {
-            TermsExpander.IsVisible = false;
-            TermsText.Text = "";
-            updatingTermsExpander = true;
-            try { TermsExpander.IsExpanded = false; }
-            finally { updatingTermsExpander = false; }
-            lastTermsStepId = card.StepId;
-        }
-
-        if (required.Count > 1)
-        {
-            for (int i = 1; i < required.Count; i++)
-            {
-                var item = required[i];
-                if (string.IsNullOrWhiteSpace(item.LicenceText)) continue;
-                var extraExpander = new Expander
+                AdditionalLicencesPanel.Children.Clear();
+                foreach (var item in additional)
                 {
-                    Header = SolverSetupCopy.ShowLicenceHeaderFor(item.TermsId),
-                    IsExpanded = item.Shown,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    Tag = item.TermsId,
-                    Content = new TextBlock
+                    var expander = new Expander
                     {
-                        Text = item.LicenceText,
-                        TextWrapping = TextWrapping.Wrap,
-                        Classes = { "caption" }
-                    }
-                };
-                string termsId = item.TermsId;
-                extraExpander.PropertyChanged += (_, e) =>
-                {
-                    if (e.Property == Expander.IsExpandedProperty && extraExpander.IsExpanded)
-                        MarkLicenceShown(termsId);
-                };
-                AdditionalLicencesPanel.Children.Add(extraExpander);
+                        Header = SolverSetupCopy.ShowLicenceHeaderFor(item.TermsId),
+                        IsExpanded = item.Shown,
+                        HorizontalAlignment = HorizontalAlignment.Stretch,
+                        Tag = item.TermsId,
+                        Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Classes = { "caption" } }
+                    };
+                    WireLicenceExpander(expander);
+                    AdditionalLicencesPanel.Children.Add(expander);
+                }
             }
-            AdditionalLicencesPanel.IsVisible = AdditionalLicencesPanel.Children.Count > 0;
+            for (int i = 0; i < additional.Length; i++)
+                if (((Expander)AdditionalLicencesPanel.Children[i]).Content is TextBlock text)
+                    text.Text = additional[i].LicenceText;
+            AdditionalLicencesPanel.IsVisible = additional.Length > 0;
         }
+        finally { updatingTermsExpander = false; }
+        lastTermsStepId = card.StepId;
 
         bool missingAnyText = required.Count == 0 || required.Any(l => string.IsNullOrWhiteSpace(l.LicenceText));
+        string reason = missingAnyText ? SolverSetupCopy.LicenceTextUnavailableHint
+            : card.AllRequiredLicencesShown ? SolverSetupCopy.LicenceAcceptanceReady : SolverSetupCopy.ReadLicenceBeforeAcceptHint;
+        string count = SolverSetupCopy.LicenceCount(required.Count(l => !l.Shown || string.IsNullOrWhiteSpace(l.LicenceText)));
+        string help = count + " " + reason;
         TermsRequiredHintText.IsVisible = !card.AllRequiredLicencesShown;
-        TermsRequiredHintText.Text = missingAnyText
-            ? SolverSetupCopy.LicenceTextUnavailableHint
-            : SolverSetupCopy.ReadLicenceBeforeAcceptHint;
+        TermsRequiredHintText.Text = reason;
+        AutomationProperties.SetHelpText(PrimaryActionButton, help);
+        AutomationProperties.SetHelpText(RunAllButton, help);
+
+        var visible = AdditionalLicencesPanel.Children.Cast<Expander>().Prepend(TermsExpander).Where(e => e.IsVisible).ToArray();
+        foreach (var expander in visible)
+        {
+            AutomationProperties.SetName(expander, $"{expander.Header}. {count}");
+            AutomationProperties.SetHelpText(expander, help);
+            if (LicenceHeader(expander) is { } header)
+                SetLicenceHeaderAccessibility(expander, header);
+        }
+
+        var retained = visible.FirstOrDefault(e => Equals(e.Tag, focusedId));
+        if (focusedId is not null && retained is not null && !ReferenceEquals(retained, focused))
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                var top = TopLevel.GetTopLevel(this);
+                var focus = top?.FocusManager?.GetFocusedElement();
+                if ((focus is null || ReferenceEquals(focus, top) || ReferenceEquals(focus, this) || focused!.IsKeyboardFocusWithin)
+                    && Equals(retained.Tag, focusedId) && retained.IsEffectivelyVisible)
+                    LicenceHeader(retained)?.Focus();
+            }, DispatcherPriority.Loaded);
+        }
     }
 
-    private void OnPrimaryLicenceExpanded()
+    private static ToggleButton? LicenceHeader(Expander expander) =>
+        expander.GetVisualDescendants().OfType<ToggleButton>().FirstOrDefault(b => b.Name == "ExpanderHeader");
+
+    private static void SetLicenceHeaderAccessibility(Expander expander, ToggleButton header)
     {
-        if (updatingTermsExpander) return;
-        if (ViewModel.CurrentCard is not { RequiresTermsAcceptance: true, TermsId: { Length: > 0 } termsId, TermsCopy: { Length: > 0 } })
-            return;
-        MarkLicenceShown(termsId);
+        AutomationProperties.SetName(header, AutomationProperties.GetName(expander));
+        AutomationProperties.SetHelpText(header, AutomationProperties.GetHelpText(expander));
+    }
+
+    private void WireLicenceExpander(Expander expander)
+    {
+        expander.TemplateApplied += (_, e) =>
+        {
+            if (e.NameScope.Find<ToggleButton>("ExpanderHeader") is { } header)
+                SetLicenceHeaderAccessibility(expander, header);
+        };
+        expander.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Expander.IsExpandedProperty && !updatingTermsExpander
+                && expander.IsExpanded && expander.IsEffectivelyVisible && expander.Tag is string termsId)
+                MarkLicenceShown(termsId);
+        };
     }
 
     private void MarkLicenceShown(string termsId)
     {
         if (string.IsNullOrWhiteSpace(termsId)) return;
         if (string.IsNullOrWhiteSpace(RouteCatalogue.TermsTextFor(termsId))) return;
-        if (shownTermsIds.Add(termsId))
-            RefreshProjection();
+        if (!shownTermsIds.Add(termsId)) return;
+        bool wasWaiting = ViewModel.CurrentCard is { RequiresTermsAcceptance: true, AllRequiredLicencesShown: false };
+        RefreshProjection();
+        if (wasWaiting && ViewModel.CurrentCard is { RequiresTermsAcceptance: true, AllRequiredLicencesShown: true })
+            ShowReceipt(SolverSetupCopy.LicenceAcceptanceReady);
     }
 
     private void RenderBadges(SolverSetupStepCardViewModel card)

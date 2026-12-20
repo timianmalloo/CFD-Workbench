@@ -1,0 +1,365 @@
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using Avalonia.Media.Imaging;
+using CfdWorkbench.Analysis.CfdRun;
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Core.WingDesign;
+using CfdWorkbench.Desktop.Studio;
+using static CfdWorkbench.Desktop.Tests.ExportTests;
+
+namespace CfdWorkbench.Desktop.Tests;
+
+public static class StudioWingReviewTests
+{
+    public static void Run()
+    {
+        DesktopChecks.Check("StudioWing_InfeasibleCertifiedBytes_NoOpen", () => Guard(false));
+        DesktopChecks.Check("StudioWing_InfeasibleCertifiedBytes_NoReplacement", () => Guard(true));
+        DesktopChecks.Check("StudioWing_SessionChange_RefusesOldReport", Stale);
+        DesktopChecks.Check("StudioWing_MixedResults_SelectableTable", Table);
+        DesktopChecks.Check("StudioWing_DominatedPreview_RevisionScopedUndo", Revision);
+        DesktopChecks.Check("StudioWing_LocalScreening_StopRetainsTrialsAndPreviousReport", Stop);
+    }
+
+    private sealed class Fixture : IDisposable
+    {
+        public readonly WorkbenchController Controller = new()
+        {
+            CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing)
+        };
+        public readonly StudioWorkspaceView Studio = new();
+        public WingCandidatePane Pane => Studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single();
+        public IntPtr Handle => window.TryGetPlatformHandle()?.Handle ?? throw new InvalidOperationException("Missing Studio HWND.");
+        private readonly Window window;
+
+        public Fixture(bool seed = true, bool show = false)
+        {
+            Studio.BindController(Controller);
+            window = new Window { Content = Studio, Width = 1024, Height = 700 };
+            if (show) window.Show();
+            if (seed) Execute("/seed wingfoil-race");
+        }
+
+        public void WaitIdle() => StudioDesktopTests.WaitIdle(Controller, Studio);
+
+        public StudioCommandOutcome Execute(string command)
+        {
+            var result = Wait(Studio.ExecuteCommandAsync(command));
+            Require(result.Succeeded, result.ReceiptLine);
+            return result;
+        }
+
+        // The guard fixture uses real, integrity-checked strategy bytes. Supply the screening
+        // verdict independently so both gate outcomes exercise precisely the same geometry.
+        public WingGoalSeekReport Report()
+        {
+            Execute("/wing brief --discipline downwind --load-n 1050 --speeds-kn 9.5,14,19.5 --depth-m 0.45 --max-span-m 1.10 --area-cm2 1060");
+            Execute("/wing strategize --candidates 2 --stations 3 --seed 42");
+            var strategy = Studio.ActiveWingStrategy!;
+            var c = strategy.Candidates[0];
+            var candidate = new WingGoalSeekCandidateResult(1, true, null, null, c.CandidateSlug, c.CandidateId,
+                c.ArchetypeTitle, c.Stations, c.PlanformOutline, c.ArchFamily, 12, 13, 11, 12, 21, null, [],
+                new(0, 0, 0, 0, 0, null, "not applied"), new(true, .85, 5, 0, 0, 0, [], []),
+                c.RuleCitations, c.SourceBlake3, c.SurfaceHash, c.FoilDslBase64Chunks);
+            return new(WingReportModels.CurrentSchemaVersion, WingReportModels.GoalSeekArtifactKind,
+                WingReportModels.Unverified3dRansStatus, strategy.BriefBlake3, strategy.StrategyBlake3,
+                strategy.Brief, 42, 1, 120, "completed", 1, 1, strategy.RulebookVersion, [candidate], 0);
+        }
+
+        public void Dispose()
+        {
+            foreach (var pane in Studio.GetLogicalDescendants().OfType<WingCandidatePane>()) pane.CancelPreview();
+            window.Close();
+            Controller.Dispose();
+        }
+    }
+
+    private static void Guard(bool seed)
+    {
+        using var f = new Fixture(seed);
+        var report = f.Report();
+        var rejected = report.Candidates.First(c => c.Feasible) with
+        {
+            Feasible = false, RefusalCode = "WING-GUARD", RefusalReason = null,
+            GuardVerdict = report.Candidates[0].GuardVerdict with { Passed = false, Failures = ["SEC-08: Suction exceeds limit."] }
+        };
+        _ = WingReportModels.VerifyAndDecodeFoilDsl(rejected.FoilDslBase64Chunks, rejected.SourceBlake3, rejected.SurfaceHash);
+        f.Studio.ReplaceWingGoalSeekForTesting(report with { Candidates = [rejected], FeasibleCount = 0 });
+        var session = f.Controller.ActiveSession;
+        var accepted = session.CurrentAcceptedId;
+        bool undo = f.Controller.CanUndo;
+
+        var result = Wait(f.Studio.ExecuteCommandAsync($"/wing promote {rejected.CandidateSlug}"));
+
+        Require(!result.Succeeded && !result.MutatedGeometry && result.RefusalCode == "WING-INFEASIBLE"
+            && result.ReceiptLine.Contains("Suction exceeds limit.") && result.RepairCommand != null,
+            $"Expected a guard refusal and repair, got {result}");
+        Require(ReferenceEquals(session, f.Controller.ActiveSession) && accepted == session.CurrentAcceptedId
+            && seed == (f.Controller.Inspection != null) && undo == f.Controller.CanUndo, "Refusal changed the document or history.");
+        Require(!f.Pane.Promote.IsEnabled && Text(f.Pane).Contains("No feasible wings") &&
+            Text(f.Pane).Contains("Suction exceeds limit."), "The failed row needs its reason and empty state.");
+        var c = report.Candidates[0];
+        byte[] malformed = "foil invalid"u8.ToArray();
+        foreach (var (damaged, code) in new[]
+        {
+            (c with { FoilDslBase64Chunks = ["%%%"] }, "WING-ARTIFACT-INVALID"),
+            (c with { SourceBlake3 = new string('0', 64) }, "WING-ARTIFACT-TAMPERED"),
+            (c with { SurfaceHash = new string('0', 64) }, "WING-ARTIFACT-TAMPERED"),
+            (c with { FoilDslBase64Chunks = WingReportModels.ChunkBytes(malformed),
+                SourceBlake3 = Identity.Blake3(malformed) }, "WING-ARTIFACT-INVALID")
+        })
+        {
+            f.Studio.ReplaceWingGoalSeekForTesting(report with { Candidates = [damaged] });
+            Wait(f.Pane.PreviewReady);
+            var invalid = Wait(f.Studio.ExecuteCommandAsync("/wing promote " + damaged.CandidateSlug));
+            Require(!f.Pane.Promote.IsEnabled && invalid.RefusalCode == code && accepted == session.CurrentAcceptedId &&
+                ReferenceEquals(session, f.Controller.ActiveSession), $"Damaged feasible candidate passed {code}.");
+        }
+    }
+
+    private static void Stale()
+    {
+        using var f = new Fixture(false);
+        var report = f.Report();
+        f.Studio.ReplaceWingGoalSeekForTesting(report);
+        foreach (var changed in new[] { report with { Seed = 43 }, report with { BriefBlake3 = "different" } })
+        {
+            f.Studio.ReplaceWingGoalSeekForTesting(changed);
+            var stale = Wait(f.Studio.ExecuteCommandAsync("/wing promote " + report.Candidates[0].CandidateSlug));
+            Require(stale.RefusalCode == "WING-STALE" && !f.Pane.Promote.IsEnabled && f.Controller.Inspection == null,
+                "A report with a different seed or brief inherited the current preview.");
+        }
+        f.Studio.ReplaceWingGoalSeekForTesting(report);
+        f.Execute("/seed wingfoil-race");
+        var before = f.Controller.ActiveSession.CurrentAcceptedId;
+        var outcome = Wait(f.Studio.ExecuteCommandAsync("/wing promote " + report.Candidates[0].CandidateSlug));
+        Require(!outcome.Succeeded && outcome.RefusalCode == "WING-STALE" && outcome.RepairCommand == "/wing goal-seek"
+            && f.Controller.ActiveSession.CurrentAcceptedId == before, $"Stale promotion: {outcome}");
+    }
+
+    private static void Table()
+    {
+        using var f = new Fixture(seed: false, show: true);
+        var report = f.Report();
+        var a = report.Candidates[0];
+        var other = f.Studio.ActiveWingStrategy!.Candidates[1];
+        var b = a with
+        {
+            CandidateId = "b", CandidateSlug = "second", ParetoRank = 2, WeightedDragN = 10,
+            FoilDslBase64Chunks = other.FoilDslBase64Chunks, SurfaceHash = other.SurfaceHash, SourceBlake3 = other.SourceBlake3,
+            ArchetypeTitle = new string('W', 95),
+            Proxies = a.Proxies with { FuselageTrimProvenance = "Inferred (K3D-SEC-08, 640 mm fuselage)" },
+            GuardVerdict = a.GuardVerdict with { MinAnalysisConfidence = .849, Warnings = ["WING-TIP: Check tip depth (COMMIT-02)."] }
+        };
+        var d = a with { CandidateId = "d", CandidateSlug = "dominated", ParetoRank = null, WeightedDragN = 16 };
+        var rejected = a with { CandidateId = "x", CandidateSlug = "rejected", Feasible = false, WeightedDragN = 0,
+            RefusalReason = "WING-GUARD-TIP-LIFT: Tip lift failed. (K3D-TWIST-02)" };
+        f.Studio.ReplaceWingGoalSeekForTesting(report with { Candidates = [a, b, d, rejected], FeasibleCount = 3 });
+        var pane = f.Pane;
+        var list = Named<ListBox>(pane, "WingCandidates");
+        Click(pane.GetLogicalDescendants().OfType<Button>().Single(x => Equals(x.Content, "Sort by drag")));
+        f.WaitIdle();
+        Require(pane.Selected == a && list.SelectedIndex == 1, "Sorting lost the selected ID.");
+        Wait(pane.PreviewReady);
+        string? firstTable = Named<SelectableTextBlock>(pane, "WingStationTable").Text;
+        KeyPress(list, Key.Up);
+        KeyPress(list, Key.Enter);
+        Wait(pane.PreviewReady);
+        f.WaitIdle();
+        f.Studio.UpdateLayout();
+        foreach (string s in f.Studio.CollectRenderedCopy())
+            Require(StudioNarrativeBuilder.IsCopyClean(s, out string? bad), $"Dirty copy '{bad}': {s}");
+        string copy = Text(pane);
+        Require(pane.Selected == b && pane.Promote.IsEnabled && copy.Contains("Preview · second") &&
+            copy.Contains("Trim · Inferred (640 mm fuselage)\nCheck tip depth.") &&
+            copy.Contains(other.SurfaceHash[..8]) && Named<SelectableTextBlock>(pane, "WingStationTable").Text != firstTable &&
+            copy.Contains("scalar σ") && copy.Contains(a.RuleCitations[0].Title), copy);
+        var first = (ListBoxItem)list.Items[0]!;
+        string name = AutomationProperties.GetName(first)!;
+        Require(name.Contains("Ncrit 2 13.00 N") && name.Contains("Ncrit 4 11.00 N") && name.Contains("21.0 kn") &&
+            name.Contains("0.849") && name.Contains(b.ArchetypeTitle) && Text(first).Contains("Low confidence") &&
+            !Text((ListBoxItem)list.Items[1]!).Contains("Low confidence"), name);
+        Require(f.Studio.StreamScrollViewer.Extent.Width <= f.Studio.StreamScrollViewer.Viewport.Width + 1 &&
+            pane.Bounds.Width > 0, $"Outer overflow at 1024 × 700. Pane {pane.Bounds}.");
+        var (nodes, pid) = UiaCurrentStateTests.ReadOutOfProcess(f.Handle);
+        Require(pid != Environment.ProcessId && nodes.Any(n => n.AutomationId == "WingCandidate_b" && n.Name.Contains("Ncrit 4 11.00 N"))
+            && nodes.Any(n => n.AutomationId == "WingPromote" && n.Name == "Promote second"),
+            "Windows UIA did not expose the candidate and scoped action. " +
+            string.Join(", ", nodes.Where(n => n.AutomationId.StartsWith("Wing")).Select(n => n.AutomationId + " " + n.Name)));
+
+        var eta = Named<TextBox>(pane, "WingEta");
+        var slider = Named<Slider>(pane, "WingStation");
+        var plots = Named<Grid>(pane, "WingPlots");
+        var charts = plots.Children.Cast<StackPanel>().Select(group => group.Children.Last()).ToArray();
+        var initial = charts.Select(Render).ToArray();
+        eta.Text = "0.55";
+        KeyPress(eta, Key.Enter);
+        f.WaitIdle();
+        Require(slider.Value == .55 && Text(pane).Contains("Nearest sample · η 0.55") &&
+            charts.Length == 4 && charts.Select((chart, i) => !initial[i].SequenceEqual(Render(chart))).All(moved => moved),
+            "Typed η did not move all four plot cursors.");
+        slider.Value = 1;
+        Require(eta.Text == "1" && Named<SelectableTextBlock>(pane, "WingStationTable").Text!.Contains("› 1.000"),
+            "Slider, table and input disagree.");
+        Click(pane.GetLogicalDescendants().OfType<Button>().Single(x => Equals(x.Content, "Table only")));
+        f.WaitIdle();
+        Require(!plots.IsVisible && Named<SelectableTextBlock>(pane, "WingStationTable").IsVisible, "Table-only view hid the data.");
+        KeyPress(list, Key.Down);
+        KeyPress(list, Key.Down);
+        KeyPress(list, Key.Down);
+        Require(pane.Selected == rejected && !pane.Promote.IsEnabled && Text(pane).Contains("Tip lift failed.")
+            && !Text(pane).Contains("Nearest sample") && f.Controller.Inspection == null, "A stale row or preview survived.");
+    }
+
+    private static void Revision()
+    {
+        using var f = new Fixture(show: true);
+        var report = f.Report();
+        var c = report.Candidates[0] with { ParetoRank = null };
+        var before = f.Controller.ActiveSession.Snapshot();
+        int rev = f.Controller.CurrentRevisionOrdinal;
+        f.Studio.ReplaceWingGoalSeekForTesting(report with { Candidates = [c] });
+        Wait(f.Pane.PreviewReady);
+        string label = $"r{rev} ({before.SurfaceHash[..8]})";
+        Require(f.Controller.ActiveSession.CurrentAcceptedId == before.AcceptedId && f.Pane.Promote.IsEnabled &&
+            Text(f.Pane).Contains($"Undo will restore {label}") && Text(f.Pane).Contains("Root chord") && Text(f.Pane).Contains("→"),
+            "Preview changed the base or did not disclose the geometric delta.");
+        var applied = new TaskCompletionSource<StudioCommandOutcome>();
+        f.Studio.OnCommandExecuted = outcome => applied.TrySetResult(outcome);
+        Click(f.Pane.Promote);
+        var result = Wait(applied.Task);
+        f.WaitIdle();
+        Require(result.MutatedGeometry && result.ReceiptLine.Contains("Dominated") &&
+            result.ReceiptLine.Contains($"Undo restores {label}") && f.Controller.CurrentRevisionOrdinal == rev + 1,
+            result.ReceiptLine);
+        var undo = Named<Button>(f.Studio, "WingUndo");
+        Require(undo.IsVisible && !f.Pane.Promote.IsEnabled && f.Pane.Rerun.IsVisible, "Stale row remained active.");
+        Click(undo);
+        f.WaitIdle();
+        var restored = f.Controller.ActiveSession.Snapshot();
+        Require(before.AcceptedId == restored.AcceptedId && before.SurfaceHash == restored.SurfaceHash &&
+            before.Source.SequenceEqual(restored.Source) && !undo.IsVisible, "Undo did not restore the exact source once.");
+
+        var same = c with { FoilDslBase64Chunks = WingReportModels.ChunkBytes(before.Source),
+            SourceBlake3 = Identity.Blake3(before.Source), SurfaceHash = before.SurfaceHash };
+        f.Studio.ReplaceWingGoalSeekForTesting(report with { Candidates = [same] });
+        var unchanged = f.Execute("/wing promote " + c.CandidateSlug);
+        Require(!unchanged.MutatedGeometry && f.Controller.CurrentRevisionOrdinal == rev &&
+            f.Controller.ActiveSession.CurrentAcceptedId == before.AcceptedId, "Identical promotion created a revision.");
+
+        f.Studio.ReplaceWingGoalSeekForTesting(report with { Candidates = [c] });
+        Wait(f.Pane.PreviewReady);
+        f.Execute("/edit washout -0.5deg");
+        var edited = f.Controller.ActiveSession.CurrentAcceptedId;
+        var refusal = Wait(f.Studio.ExecuteCommandAsync("/wing promote " + c.CandidateSlug));
+        Require(edited != before.AcceptedId && !f.Pane.Promote.IsEnabled && f.Pane.Rerun.IsVisible &&
+            refusal.RefusalCode == "WING-STALE" && f.Controller.ActiveSession.CurrentAcceptedId == edited, refusal.ReceiptLine);
+        Click(undo);
+        f.WaitIdle();
+        Require(f.Controller.ActiveSession.CurrentAcceptedId == edited, "Old Undo reverted an unrelated edit.");
+    }
+
+    private static void Stop()
+    {
+        int calls = 0;
+        using var server = CfdWorkbench.Tests.Shared.LoopbackServer.Start(ctx =>
+        {
+            Interlocked.Increment(ref calls);
+            return CfdWorkbench.Tests.Shared.LoopbackServer.WriteJsonAsync(ctx.Response, 500, "{}");
+        });
+        using var f = new Fixture(false);
+        Wait(f.Controller.Assistant.SaveSettingsAsync(AssistantSettings.CreateDefault() with
+        {
+            ProviderKind = AssistantProviderKind.Anthropic, EndpointUrl = server.BaseUrl, ModelId = "claude-fable-5-2"
+        }));
+        var help = f.Execute("/wing help");
+        const string local = "Local screening · no API key used";
+        Require(help.ReceiptLine.Contains(local) && !f.Controller.Assistant.HasApiKey, "Missing local disclosure.");
+        foreach (string preset in new[] { "downwind", "surf", "wingfoil-freeride", "pump", "wingfoil-race" })
+        {
+            Click(f.Studio.GetLogicalDescendants().OfType<Button>().Single(b => Equals(b.Content, preset)));
+            f.WaitIdle();
+            Require(f.Studio.CommandInput.Text?.Trim() == "/wing brief --discipline " + preset, "Starter did not stage " + preset);
+        }
+        f.Report();
+        const string command = "/wing goal-seek --budget 2 --seed 42 --unfreeze-thickness --max-deflection-pct 0.001";
+        var stop = f.Studio.FindControl<Button>("StudioBusyCancelButton")!;
+        var pending = f.Studio.ExecuteCommandAsync(command);
+        var phase = f.Studio.FindControl<TextBlock>("StudioBusyPhaseText")!;
+        Require(Equals(stop.Content, "Stop") && phase.Text!.Contains(local) && phase.Text.Contains("0 / 4"),
+            "Missing local Stop action.");
+        Click(stop);
+        var zero = Wait(pending);
+        f.WaitIdle();
+        Require(zero.RefusalCode == "WING-CANCELLED" && zero.ReceiptLine.Contains("0 / 4") &&
+            f.Studio.ActiveWingGoalSeek == null, zero.ReceiptLine);
+        Require(f.Controller.Assistant.SaveKey(AssistantProviderKind.Anthropic, "sk-ant-wing-local-test").Succeeded,
+            "Could not configure an in-memory key.");
+        var completed = f.Execute(command);
+        var prior = f.Studio.ActiveWingGoalSeek;
+        Require(completed.ReceiptLine.Contains(local) && prior?.EvaluationsRun == 2, completed.ReceiptLine);
+        var clock = new Stopwatch();
+        var statuses = new List<string>();
+        bool liveProgress = false;
+        f.Studio.OnStatusReported = status =>
+        {
+            statuses.Add(status.Text);
+            if (status.Text.Contains("Tier 2 · 1 / 4"))
+            {
+                liveProgress = phase.Text!.Contains(local) && phase.Text.Contains("Tier 2 · 1 / 4") &&
+                    f.Studio.FindControl<TextBlock>("StudioBusyDetailText")!.Text!.Contains("Elapsed") &&
+                    f.Studio.FindControl<ProgressBar>("StudioBusyProgressBar")!.Value == 25;
+                clock.Start();
+                Click(stop);
+            }
+        };
+        var stopped = new TaskCompletionSource<StudioCommandOutcome>();
+        f.Studio.OnCommandExecuted = outcome => stopped.TrySetResult(outcome);
+        Click(f.Pane.Rerun);
+        var partial = Wait(stopped.Task);
+        clock.Stop();
+        f.WaitIdle();
+        Require(liveProgress && statuses.Any(s => s.Contains("Tier 1 · 0 / 4")) && clock.Elapsed > TimeSpan.Zero &&
+            clock.Elapsed < TimeSpan.FromSeconds(2) && partial.RefusalCode == "WING-CANCELLED" &&
+            partial.ReceiptLine.Contains("Partial results only") && partial.ReceiptLine.Contains("read-only"),
+            $"Stop after first completion took {clock.Elapsed}. {partial}");
+        int rows = partial.ReceiptLine.Split('\n').Count(line => line.Contains(" #1 · "));
+        Console.WriteLine($"INFO StudioWing Stop {clock.Elapsed.TotalMilliseconds:0} ms, trials={rows}, requests={calls}");
+        Require(rows is 1 or 2 && partial.ReceiptLine.Contains($"{rows} / 4") && partial.RepairCommand == command &&
+            ReferenceEquals(prior, f.Studio.ActiveWingGoalSeek)
+            && f.Controller.Inspection == null && calls == 0 && f.Controller.Assistant.DailyRequestsUsedUtc == 0,
+            $"Partial results drifted, mutated the wing or used a provider. {partial}");
+    }
+
+    private static byte[] Render(Control control)
+    {
+        using var bitmap = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(control.Bounds.Width),
+            (int)Math.Ceiling(control.Bounds.Height)));
+        bitmap.Render(control);
+        using var stream = new MemoryStream();
+        bitmap.Save(stream);
+        return stream.ToArray();
+    }
+
+    private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
+
+    private static void KeyPress(Control control, Key key) =>
+        control.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, Source = control });
+
+    private static T Named<T>(Control parent, string name) where T : Control =>
+        parent.GetLogicalDescendants().OfType<T>().Single(t => t.Name == name);
+
+    private static string Text(Control parent) => string.Join("\n", parent.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+
+    private static void Require(bool value, string message)
+    {
+        if (!value) throw new InvalidOperationException(message);
+    }
+}

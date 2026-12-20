@@ -39,9 +39,21 @@ public static class RunCopy
 
     public const string SectionCaseChoice = "2D section (root station)";                                    // COPY-1058
     public const string WingCaseChoice = "3D wing (half model)";                                            // COPY-1059
-    public const string SectionCaseNote = "One cell deep, at the Analysis conditions. Takes about 5 minutes."; // COPY-1060
+    public const string ExecutionRoute = "Run uses OpenFOAM on CPU (WSL 2).";
+    public const string SolverTimeAdvice = "Advisory comparison: use the solver-time CLI report for calibrated timings on the matching machine and workload.";
+    public const string RunResourcesUnavailable = "Measured wall time: unavailable · CPU time: unavailable";
+    public const string SectionCaseNote = "One cell deep, at the Analysis conditions. Estimated wall time: about 5 minutes."; // COPY-1060
     public const string WingCaseNote =
-        "The half wing at the Analysis speed, angle and water; the depth is not used. Needs 16 processor cores and takes about two hours; the screen stays on while it runs. Checked on the example wing from 6 to 30 knots, at 3° in salt water at 15 °C. It leaves out cavitation, which can start near the upper speeds. Other wings, angles or warmer water can fail the mesh check in the first minutes or the near-wall check at the end."; // COPY-1061
+        "The half wing at the Analysis speed, angle and water; the depth is not used. Estimated wall time: about two hours on 16 processor cores. The screen stays on while it runs. Checked on the example wing from 6 to 30 knots, at 3° in salt water at 15 °C. It leaves out cavitation, which can start near the upper speeds. Other wings, angles or warmer water can fail the mesh check in the first minutes or the near-wall check at the end."; // COPY-1061
+
+    public static string RunResources(CfdRunResources resources)
+    {
+        string cells = resources.Cells?.ToString("N0", CultureInfo.InvariantCulture) ?? "unavailable";
+        string cpu = resources.CpuSeconds is { } seconds
+            ? string.Create(CultureInfo.InvariantCulture, $"{seconds:0.0} s") : "unavailable";
+        return string.Create(CultureInfo.InvariantCulture,
+            $"Measured wall time: {resources.WallMs / 1000.0:0.0} s · CPU time: {cpu} · Cells: {cells} · {resources.Ranks} rank(s)");
+    }
 
     public const string StopRunTitle = "A CFD run is in progress";                                          // COPY-1064
     public const string StopRunBody = "The run saves its result in this foil. If you close the foil now, the run stops and there is no result."; // COPY-1065
@@ -130,7 +142,9 @@ public static class RunCopy
     public const string ChangeRunsFolderButton = "Change runs folder…";                                     // COPY-1292
     public const string UseDefaultRunsFolderButton = "Use the default folder";                              // COPY-1293
     public const string RunsFolderPickerTitle = "Choose the folder to keep CFD runs in";                    // COPY-1298
-    public const string RunsFolderBackToDefault = "New runs are kept in the default folder again. Earlier runs stay where they are."; // COPY-1299
+    private const string PreviousRunsRetention = "Runs in the previous folder stay untouched on disk. Select that folder again to reopen them or include them in automatic pruning above 20 GB.";
+    private const string CurrentRunsRetention = "In the selected folder the newest 3 runs per wing are kept whole. Above 20 GB, older runs lose their heavy mesh, processor, and time files oldest-first, while run records, logs, and flow bundles stay.";
+    public const string RunsFolderBackToDefault = "New runs are kept in the default folder again. " + PreviousRunsRetention + " " + CurrentRunsRetention; // COPY-1299
     public const string RunsFolderUnreadable = "The runs folder you chose could not be read back, so runs are kept in the default folder. Choose the folder again."; // COPY-1297
 
     /// <summary>The folder runs go to now, and whether it is the default one.</summary>
@@ -139,7 +153,7 @@ public static class RunCopy
 
     /// <summary>After a folder is chosen: new runs go there, runs already made stay where they are, and Ruling 333 D6's retention rule applies (FR-125).</summary>
     public static string RunsFolderChanged(string folder) =>
-        $"New runs are kept in {folder}. Earlier runs stay where they are. The newest 3 runs per wing are kept whole; above 20 GB, older runs lose their heavy mesh, processor, and time files oldest-first, while run records, logs, and flow bundles stay."; // COPY-1294
+        $"New runs are kept in {folder}. {PreviousRunsRetention} {CurrentRunsRetention}"; // COPY-1294
 
     /// <summary>The choice could not be written: nothing changed.</summary>
     public static string RunsFolderNotSaved(string reason) =>

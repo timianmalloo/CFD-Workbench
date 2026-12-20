@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Reflection;
+using System.Reflection.Emit;
 using System.Text;
 using System.Text.Json;
 using Avalonia;
@@ -49,6 +51,9 @@ public static class GuidedDesktopStoryTests
         DesktopChecks.Check("GuidedDesktop_Freshness_RunAndEdit_ReachGuideTab", Freshness);
         DesktopChecks.Check("GuidedDesktop_Telemetry_ActionRecorded_ReachesDesktop", Telemetry);
         DesktopChecks.Check("GuidedDesktop_Fr118_CfdCheck_RefusedRunsFolder_WritesEventWithItsCause", CfdCheckRefusedFolderTelemetry);
+        DesktopChecks.Check("GuidedDesktop_Fr123_CfdCheck_RunsRootIoFailure_WritesEventWithCodeOnly", CfdCheckRunsRootIoTelemetry);
+        DesktopChecks.Check("GuidedDesktop_Fr054_EveryContractMemberHasAProductReader_ProvenInTheCompiledIl", ProductReaderAudit);
+        DesktopChecks.Check("GuidedDesktop_Fr054_ProductReaderAudit_RejectsAPlantedPropertyNothingReads", ProductReaderAuditRejectsPlantedUnreadProperty);
         DesktopChecks.Check("GuidedDesktop_Fr038_Timeout_CopyAndRetry", TimeoutRetry);
         DesktopChecks.Check("GuidedDesktop_Fr038_RateLimit_RetryAfterCopyAndRetry", RateLimitRetry);
         DesktopChecks.Check("GuidedDesktop_Fr038_Loop_GoalCandidateCadEditReanalysisOptimizeSeed_SeedsArea4", Fr038Loop);
@@ -548,6 +553,188 @@ public static class GuidedDesktopStoryTests
     {
         public CfdWorkbench.Analysis.CfdRun.CfdSubstrateRefusal? Qualify() => null;
         public CfdWorkbench.Analysis.CfdRun.CfdSubstrateChoice Create() => throw new ContractError("CFD-SETUP-RUNS-FOLDER", "stub: the runs folder is refused");
+    }
+
+    /// <summary>
+    /// FR-054 (Ruling 364): a contract field is read only when a product method calls its record member's getter. Every consumed member
+    /// of <see cref="AssistantContractInventory"/> must have a declared reader (<c>Type.Method</c>) that the compiled IL of
+    /// CfdWorkbench.{Core,Analysis,Persistence,Cli,Desktop} shows calling it; a record property nothing calls is refused. The proposal
+    /// record's own generated members and AssistantValidators (which builds the record) do not count as readers.
+    /// </summary>
+    private static void ProductReaderAudit()
+    {
+        var product = ProductAssemblies();
+        var callers = ProductReaderIl.Callers(product);
+        var map = AssistantContractInventory.Map(AssistantResponseContracts.All).Where(d => d.Property is not null && d.RefusalCode is null).ToArray();
+
+        var problems = new List<string>();
+        foreach (var field in map.GroupBy(d => d.Property!.DeclaringType!.Name + "." + d.Property.Name).Select(g => g.First()))
+        {
+            string key = field.Property!.DeclaringType!.Name + "." + field.Property.Name;
+            var read = ProductReaderIl.ReadersOf(callers, field.Property);
+            if (field.ProductReader is { } declared)
+            {
+                if (!read.Contains(declared)) problems.Add($"\"{key}\" declares {declared}, which does not call it; IL readers: [{string.Join(", ", read)}]");
+            }
+            else if (field.KnownUnread is not null)
+            {
+                if (read.Count > 0) problems.Add($"\"{key}\" is listed as known-unread but {string.Join(", ", read)} reads it: declare that reader and delete the entry");
+            }
+            else problems.Add($"\"{key}\" has no declared reader; IL readers: [{string.Join(", ", read)}]");
+        }
+        Require(problems.Count == 0, "unread or mis-declared contract members:\n" + string.Join("\n", problems));
+    }
+
+    /// <summary>FR-054: the audit itself, planted: a record property with no product caller is rejected, however the record's own members read it.</summary>
+    private static void ProductReaderAuditRejectsPlantedUnreadProperty()
+    {
+        var audited = ProductAssemblies().Append(typeof(PlantedReaderProposal).Assembly).ToArray();
+        var callers = ProductReaderIl.Callers(audited);
+        var seen = ProductReaderIl.ReadersOf(callers, typeof(PlantedReaderProposal).GetProperty(nameof(PlantedReaderProposal.Seen))!);
+        var unseen = ProductReaderIl.ReadersOf(callers, typeof(PlantedReaderProposal).GetProperty(nameof(PlantedReaderProposal.Unseen))!);
+        Require(seen.Contains(nameof(GuidedDesktopStoryTests) + "." + nameof(PlantedReader) + "." + nameof(PlantedReader.Read)), $"a real caller is credited: [{string.Join(", ", seen)}]");
+        Require(unseen.Count == 0, $"a record's own Equals/ToString/PrintMembers/Deconstruct/GetHashCode credited a property nothing reads: [{string.Join(", ", unseen)}]");
+        // The planted record has been compared, printed and deconstructed here: still no reader.
+        var a = new PlantedReaderProposal("x", "y");
+        Require(a.Equals(a with { }) && a.ToString().Contains('y', StringComparison.Ordinal) && a.GetHashCode() != 0, "the planted record is a working record");
+    }
+
+    private static Assembly[] ProductAssemblies() =>
+        new[] { "CfdWorkbench.Core", "CfdWorkbench.Analysis", "CfdWorkbench.Persistence", "CfdWorkbench.Cli", "CfdWorkbench.Desktop" }
+            .Select(name => Assembly.Load(new AssemblyName(name))).ToArray();
+
+    internal sealed record PlantedReaderProposal(string Seen, string Unseen);
+
+    internal static class PlantedReader
+    {
+        public static string Read(PlantedReaderProposal proposal) => proposal.Seen;
+    }
+
+    /// <summary>The compiled-IL reader scan: every method body of the given assemblies, each <c>call</c>/<c>callvirt</c> target resolved.</summary>
+    private static class ProductReaderIl
+    {
+        private static readonly Dictionary<short, OpCode> OpCodeTable = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Select(f => (OpCode)f.GetValue(null)!).ToDictionary(o => o.Value);
+
+        private static readonly HashSet<string> RecordMembers = new(StringComparer.Ordinal) { "Equals", "GetHashCode", "ToString", "PrintMembers", "Deconstruct" };
+
+        /// <summary>Each (module, getter token) to the sorted <c>Type.Method</c> names that call it.</summary>
+        public static Dictionary<(Module, int), SortedSet<string>> Callers(IEnumerable<Assembly> assemblies)
+        {
+            var result = new Dictionary<(Module, int), SortedSet<string>>();
+            foreach (var assembly in assemblies)
+                foreach (var type in Types(assembly))
+                    foreach (var method in Methods(type))
+                    {
+                        if (Excluded(method)) continue;
+                        foreach (var target in Called(method))
+                        {
+                            var key = (target.Module, target.MetadataToken);
+                            if (!result.TryGetValue(key, out var set)) result[key] = set = new SortedSet<string>(StringComparer.Ordinal);
+                            set.Add(ReaderName(method));
+                        }
+                    }
+            return result;
+        }
+
+        public static SortedSet<string> ReadersOf(Dictionary<(Module, int), SortedSet<string>> callers, PropertyInfo property) =>
+            property.GetMethod is { } getter && callers.TryGetValue((getter.Module, getter.MetadataToken), out var set) ? set : new SortedSet<string>(StringComparer.Ordinal);
+
+        private static IEnumerable<Type> Types(Assembly assembly)
+        {
+            try { return assembly.GetTypes(); }
+            catch (ReflectionTypeLoadException partial) { return partial.Types.Where(t => t is not null)!; }
+        }
+
+        private static IEnumerable<MethodBase> Methods(Type type) =>
+            type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Cast<MethodBase>()
+                .Concat(type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly));
+
+        private static Type Outermost(Type type)
+        {
+            while (type.DeclaringType is { } outer) type = outer;
+            return type;
+        }
+
+        /// <summary>The validator that builds every proposal, and a record's own constructors and generated members, are not readers.</summary>
+        private static bool Excluded(MethodBase method)
+        {
+            var type = method.DeclaringType!;
+            if (Outermost(type).Name == "AssistantValidators") return true;
+            return type.GetMethod("<Clone>$", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly) is not null
+                && (method.IsConstructor || RecordMembers.Contains(method.Name));
+        }
+
+        private static string ReaderName(MethodBase method)
+        {
+            var type = method.DeclaringType!;
+            string name = method.Name;
+            if (name.StartsWith('<')) name = name[1..name.IndexOf('>')];                                        // lambdas and local functions
+            else if (type.Name.StartsWith('<') && type.Name.Length > 1 && type.Name[1] != '>') name = type.Name[1..type.Name.IndexOf('>')];   // async and iterator state machines
+            var parts = new List<string>();
+            for (var t = type; t is not null; t = t.DeclaringType)
+                if (!t.Name.StartsWith('<')) parts.Insert(0, t.Name);
+            return string.Join('.', parts) + "." + name;
+        }
+
+        private static List<MethodBase> Called(MethodBase method)
+        {
+            var targets = new List<MethodBase>();
+            byte[]? il;
+            try { il = method.GetMethodBody()?.GetILAsByteArray(); }
+            catch (Exception) { return targets; }
+            if (il is null) return targets;
+            Type[]? typeArgs = method.DeclaringType!.IsGenericType ? method.DeclaringType.GetGenericArguments() : null;
+            Type[]? methodArgs = method.IsGenericMethod ? method.GetGenericArguments() : null;
+            for (int i = 0; i < il.Length;)
+            {
+                OpCode op;
+                if (il[i] == 0xFE) { op = OpCodeTable[(short)(0xFE00 | il[i + 1])]; i += 2; }
+                else { op = OpCodeTable[il[i]]; i++; }
+                switch (op.OperandType)
+                {
+                    case OperandType.InlineNone: break;
+                    case OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar: i += 1; break;
+                    case OperandType.InlineVar: i += 2; break;
+                    case OperandType.InlineI8 or OperandType.InlineR: i += 8; break;
+                    case OperandType.InlineSwitch: i += 4 + 4 * BitConverter.ToInt32(il, i); break;
+                    case OperandType.InlineMethod:
+                        if (op == OpCodes.Call || op == OpCodes.Callvirt)
+                        {
+                            try { targets.Add(method.Module.ResolveMethod(BitConverter.ToInt32(il, i), typeArgs, methodArgs)!); }
+                            catch (Exception) { /* an unresolvable token is not a reader */ }
+                        }
+                        i += 4;
+                        break;
+                    default: i += 4; break;
+                }
+            }
+            return targets;
+        }
+    }
+
+    /// <summary>FR-123: an I/O or access failure from the runs-folder factory still writes a cfd-check event, with a code and no path or message.</summary>
+    private static void CfdCheckRunsRootIoTelemetry() => WithRig(Baseline(), key: false, rig =>
+    {
+        const string secret = @"C:\private\runs-root";
+        foreach (Exception cause in new Exception[] { new IOException("disk gone: " + secret), new UnauthorizedAccessException("denied: " + secret) })
+        {
+            rig.Controller.CfdSubstrateFactory = new ThrowingFolderFactory(cause);
+            Exception? thrown = null;
+            try { rig.Controller.AssistantComponent.RunCfdCheckAsync().GetAwaiter().GetResult(); }
+            catch (Exception error) { thrown = error; }
+            Require(ReferenceEquals(thrown, cause), $"the {cause.GetType().Name} did not reach the caller unchanged: {thrown?.GetType().Name ?? "nothing"}");
+        }
+        var recorded = rig.Controller.AssistantComponent.RecentGuidedActions.Where(a => a.ActionKind == "cfd-check").ToArray();
+        string[] seen = recorded.Select(a => $"{a.ActionKind}:{a.Outcome}:{a.ErrorCode}").ToArray();
+        Require(seen.Length == 2 && seen.All(s => s == "cfd-check:failed:CFD-RUNS-ROOT-IO"), $"no cfd-check event per I/O failure: [{string.Join(", ", seen)}]");
+        Require(recorded.All(a => !(a.ErrorCode ?? "").Contains("private", StringComparison.Ordinal)), "the event carries the path");
+    });
+
+    private sealed class ThrowingFolderFactory(Exception cause) : CfdWorkbench.Analysis.CfdRun.ICfdRunSubstrateFactory
+    {
+        public CfdWorkbench.Analysis.CfdRun.CfdSubstrateRefusal? Qualify() => null;
+        public CfdWorkbench.Analysis.CfdRun.CfdSubstrateChoice Create() => throw cause;
     }
 
     // ---- FR-038 failure states -----------------------------------------------------------------------------------------------

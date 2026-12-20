@@ -18,7 +18,20 @@ public sealed record CfdRunProgress(
     int? Iteration = null,
     double? Cl = null,
     double? Cd = null,
-    string? Note = null);
+    string? Note = null,
+    TimeSpan? SamplingElapsed = null)
+{
+    /// <summary>FR-171: the phase after the solver has ended and before the run's outcome, while the velocity is sampled.</summary>
+    public const string SamplingPhase = "Solve complete · sampling velocity";
+
+    /// <summary>True while the solved run's velocity is sampled (<see cref="SamplingElapsed"/> is how long that has taken).</summary>
+    public bool Sampling => SamplingElapsed is not null;
+
+    /// <summary>"Solve complete · sampling velocity · 1 min 05 s" while sampling; null otherwise. Both clients show this line.</summary>
+    public string? SamplingText => SamplingElapsed is { } e
+        ? string.Create(CultureInfo.InvariantCulture, $"{SamplingPhase} · {(int)e.TotalMinutes} min {e.Seconds:00} s")
+        : null;
+}
 
 /// <summary>Reads the last complete row of a running solve's force file without holding it or reading all of it.</summary>
 internal static class CfdForceTail

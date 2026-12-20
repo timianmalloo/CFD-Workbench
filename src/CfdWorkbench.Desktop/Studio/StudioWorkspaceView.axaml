@@ -84,6 +84,17 @@
 
     <!-- Row 1: Non-modal State Banners & Live Run Strip -->
     <StackPanel Grid.Row="1">
+      <!-- FR-161: a revised setup answer puts P3–P5 out of date; said in words above every result surface, never only in a tooltip -->
+      <Border x:Name="SetupStaleBand"
+              IsVisible="False"
+              Classes="eval-banner"
+              Background="{DynamicResource SurfaceSoftBrush}"
+              BorderThickness="{StaticResource WarningBandBorder}"
+              Padding="{StaticResource ToastPadding}">
+        <TextBlock x:Name="SetupStaleText"
+                   TextWrapping="Wrap"
+                   AutomationProperties.Name="{x:Static studio:StudioCopy.SetupStaleTitle}" />
+      </Border>
       <!-- Stale Banner -->
       <Border x:Name="StaleBanner"
               IsVisible="False"
@@ -435,6 +446,36 @@
                 </StackPanel>
               </Border>
 
+              <!-- FR-165: an assistant geometry proposal is inspected before it mutates the wing (Apply / Correct / Reject) -->
+              <Border x:Name="CadProposalCard"
+                      IsVisible="False"
+                      Classes="cli-inline-gate">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock x:Name="CadProposalHeaderText"
+                             Classes="caption"
+                             FontFamily="{StaticResource MonoFontFamily}"
+                             Text="{x:Static studio:StudioCopy.CadProposalHeader}" />
+                  <SelectableTextBlock x:Name="CadProposalSummaryText"
+                                       Classes="prop-title studio-transcript" />
+                  <SelectableTextBlock x:Name="CadProposalDiffText"
+                                       Classes="pnl-cell studio-transcript"
+                                       FontFamily="{StaticResource MonoFontFamily}" />
+                  <WrapPanel Classes="toolbar-wrap">
+                    <Button x:Name="CadProposalApplyButton"
+                            Classes="primary"
+                            Padding="{StaticResource ModeBarButtonPadding}"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            Content="{x:Static studio:StudioCopy.CadProposalApply}" />
+                    <Button x:Name="CadProposalCorrectButton"
+                            Classes="cli-term-action"
+                            Content="{x:Static studio:StudioCopy.CadProposalCorrect}" />
+                    <Button x:Name="CadProposalRejectButton"
+                            Classes="cli-term-action"
+                            Content="{x:Static studio:StudioCopy.CadProposalReject}" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+
               <!-- Ruling 356 STU-EVAL: the first-thing inline eval gate (a key is set, the model has not passed the guided evaluation) -->
               <Border x:Name="EvalRequiredCard"
                       IsVisible="False"
@@ -516,7 +557,8 @@
                         ResizeDirection="Rows"
                         ResizeBehavior="PreviousAndNext"
                         ToolTip.Tip="{x:Static studio:StudioCopy.DockedSplitterName}"
-                        AutomationProperties.Name="{x:Static studio:StudioCopy.DockedSplitterName}" />
+                        AutomationProperties.Name="{x:Static studio:StudioCopy.DockedSplitterName}"
+                        AutomationProperties.HelpText="{x:Static studio:StudioCopy.SplitterKeysHelp}" />
 
           <!-- Ruling 356 STU-STREAM: the docked composer's host; the one LiveTailPrompt moves here in Docked layout -->
           <Border x:Name="DockedPromptHost"
@@ -573,7 +615,8 @@
                     ResizeDirection="Columns"
                     ResizeBehavior="PreviousAndNext"
                     ToolTip.Tip="{x:Static studio:StudioCopy.SplitterName}"
-                    AutomationProperties.Name="{x:Static studio:StudioCopy.SplitterName}" />
+                    AutomationProperties.Name="{x:Static studio:StudioCopy.SplitterName}"
+                    AutomationProperties.HelpText="{x:Static studio:StudioCopy.SplitterKeysHelp}" />
 
       <!-- Right Plane: Single-Focus Visual Canvas (Flow 3D / Table / Verdict) -->
       <Border x:Name="ViewerPane" Grid.Column="2" Background="{DynamicResource ViewportBrush}">

@@ -19,6 +19,8 @@ internal static class WingGoalSeekerTests
 
     internal static void Run()
     {
+        Check("WingGoalSeeker_Progress_OrderedAndCancellable", Progress);
+        Check("WingGoalSeeker_Evidence_SelectedBytesAndThresholds", Evidence);
         Check("WingDesign_CatalogEnvelopeEvaluator_RebuildEqualityAndNewGenMetrics", CatalogEnvelopeRebuildAndMetrics);
         Check("WingDesign_CatalogEnvelopeEvaluator_CancellationDoesNotPoisonCache", CatalogEnvelopeCancellationSafety);
         Check("WingDesign_OfflineStrategist_SynthesizesDistinctCertifiedLab01Clean", OfflineStrategistAllDisciplines);
@@ -41,6 +43,75 @@ internal static class WingGoalSeekerTests
             TargetAreaM2: 0.106,
             FuselageMm: fuselageMm,
             TeFloorMm: 0.50));
+
+    private static void Progress()
+    {
+        var brief = MakeWorkedBrief();
+        var strategy = new OfflineWingStrategist().Strategize(brief, 2);
+        // Force two genuine early stiffness refusals rather than exhausting the search budget.
+        var request = new WingGoalSeekRequest(brief, strategy, 3, UnfreezeThickness: true, MaxDeflectionPercentSpan: .001);
+        var seeker = new MultiFidelityGoalSeeker();
+        var ticks = new List<WingGoalSeekProgress>();
+        var report = seeker.Run(request, progress: ticks.Add);
+        var completed = ticks.Where(t => t.Evaluation != null).ToArray();
+        Equal(2, report.EvaluationsRun);
+        Equal(report.EvaluationsRun, completed.Length);
+        Require(ticks.First() is { Tier: 1, Completed: 0 } && ticks.All(t => t.Budget == 6)
+            && ticks.Zip(ticks.Skip(1)).All(p => p.First.Elapsed <= p.Second.Elapsed), "Tier, elapsed or budget drifted.");
+        Require(completed.Select(t => t.Completed).SequenceEqual([1, 2])
+            && completed.All(t => t is { Tier: 2, Evaluation: { RefusalReason: not null, WeightedDragN: null } })
+            && completed.Select(t => t.Evaluation!.CandidateSlug).Distinct().Count() == 2,
+            "Only finished evaluations count, and a refused evaluation has no drag.");
+
+        foreach (int stop in new[] { 0, 1 })
+        {
+            using var cts = new CancellationTokenSource();
+            ticks.Clear();
+            try
+            {
+                seeker.Run(request, cts.Token, t =>
+                {
+                    ticks.Add(t);
+                    if (t.Completed == stop) cts.Cancel();
+                });
+                throw new InvalidOperationException("A stopped search returned a complete report.");
+            }
+            catch (OperationCanceledException) when (cts.IsCancellationRequested) { }
+            Equal(stop, ticks.Count(t => t.Evaluation != null));
+            Equal(stop, ticks.Last().Completed);
+        }
+    }
+
+    private static void Evidence()
+    {
+        var brief = MakeWorkedBrief();
+        var strategy = new OfflineWingStrategist().Strategize(brief, 2);
+        var c = strategy.Candidates[0];
+        var source = WingReportModels.DecodeChunks(c.FoilDslBase64Chunks);
+        var edits = FoilSource.MasterCurveControls(source)
+            .Where(p => p.Channel == "trailing").Skip(2).Where(p => !p.IsLocked)
+            .Select(p => (p.Channel, p.VertexId, p.Value + .001)).ToArray();
+        var patched = FoilSource.PatchControlValues(source, edits);
+        var screener = new Tier1StationScreener();
+        var parsed = FoilSource.Parse(patched);
+        var row = screener.StationEvidence(brief, parsed)[1];
+        var expected = PanelMethod.SampleSection(patched, .55, PanelMethod.DefaultPanelCount);
+        Require(expected.Frame.ChordMeters > PanelMethod.SampleSection(source, .55, PanelMethod.DefaultPanelCount).Frame.ChordMeters,
+            "Fixture must distinguish the patched and strategy chords.");
+        Equal(expected.Frame, row.Frame);
+        Equal(expected.Frame.ChordMeters * brief.OperatingTargets[1].SpeedMps / brief.Water.Nu, row.Screen.LocalReynolds);
+        Equal(brief.OperatingTargets[^1].CavitationNumberSigma, row.ScalarSigma);
+        Require(row.Screen.MaxSuctionNegCp > 0, "Peak suction was missing.");
+        var noSigma = brief with { OperatingTargets = brief.OperatingTargets.Select(t => t with { CavitationNumberSigma = double.NaN }).ToArray() };
+        Require(screener.StationEvidence(noSigma, parsed).All(r => r.ScalarSigma == null), "Missing σ became a number.");
+        Require((row with { ConfidenceUnavailableReason = "Missing section polar" }).Confidence == null,
+            "An uncomputable polar produced a confidence score.");
+        foreach (int re in new[] { 49_999, 50_000, 1_000_000, 1_000_001 })
+        {
+            var probe = row with { Screen = row.Screen with { LocalReynolds = re } };
+            Equal(re is 49_999 or 1_000_001, probe.CruiseReOutside);
+        }
+    }
 
     private static void CatalogEnvelopeRebuildAndMetrics()
     {

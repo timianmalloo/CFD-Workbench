@@ -148,12 +148,18 @@ public static class StudioCopy
     public static string SolvedPointChip(int index) => string.Create(CultureInfo.InvariantCulture, $"Point {index + 1}"); // COPY-1114
     public static string SolvedPointNoFlow(string label) => $"{label}: no flow to show."; // COPY-1115
 
+    /// <summary>FR-170: a point of a reopened study with no flow on this computer keeps its place, named as a gap.</summary>
+    public static string SolvedPointGapChip(int index) => string.Create(CultureInfo.InvariantCulture, $"Point {index + 1} · no flow"); // COPY-1722
+
     public static string HotspotStation(string station) => $"Station in the foil file: {station}"; // COPY-1116
     public static string HotspotStaged(string command) => $"In the command line: {command}. Press Enter to run it."; // COPY-1117
 
     public static string SolveCancelled(string label) => $"{label}: cancelled. There is no result.";
     public static string SolveFailed(string label, string reason) => $"{label}: the simulation did not finish. {reason}";
     public static string SolveFlowNotRead(string reason) => $"The flow pictures could not be read: {reason}";
+    /// <summary>FR-171: the force result stands while its velocity sample failed; the console prints the same words.</summary>
+    public static string SolveSampleFailed(string reason) =>
+        $"Forces kept; the velocity sample failed: {reason} The force result above stands. To get the flow pictures, solve this point again."; // COPY-1723
     public static string SolveGate(bool met) => met ? "Every point converged on a mesh that passed its checks." : "A point did not converge or its mesh did not pass.";
     public const string SolveGatePending = "The confirmed setup has not been solved yet.";
     public static string FlowGate(bool met) => met ? "Flow read from the converged run." : "No flow from a converged run.";
@@ -324,6 +330,75 @@ public static class StudioCopy
 
     public const string EvalNeedsKey = "Add an assistant key in settings before running the evaluation."; // COPY-1513
 
+    // FR-164: the billable-evaluation disclosure shown before the first live request.
+    public const string EvalConsentHeader = "CONFIRM LIVE EVALUATION · BILLED TO YOUR KEY"; // COPY-1700
+
+    public static string EvalConsentDetail(
+        string model, int cases, int samplesPerCase, int requests, int timeoutRetries, int rateLimitRetries, int usedToday, int cap) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"Model {model}. The live evaluation sends {requests} requests ({cases} cases × {samplesPerCase} samples), billed to your API key. ") +
+        string.Create(CultureInfo.InvariantCulture,
+            $"A request that times out is retried up to {timeoutRetries} time; a rate-limited request up to {rateLimitRetries} times, so the total can be higher. ") +
+        string.Create(CultureInfo.InvariantCulture,
+            $"Today (UTC): {usedToday} / {cap} design requests used; the count resets at 00:00 UTC. The daily cap does not stop the evaluation. ") +
+        "Nothing is sent until you choose Run live evals."; // COPY-1701
+
+    public const string EvalRunLive = "Run live evals"; // COPY-1702
+
+    public static string EvalConsentReceipt(string model) =>
+        $"Review the cost of the live evaluation of {model}, then choose Run live evals. Nothing was sent."; // COPY-1703
+
+    // FR-163: the run-bound outcome of an inline evaluation.
+    public static string EvalPreparing(string model) => $"Preparing the evaluation of {model}…"; // COPY-1704
+
+    public static string EvalModelChangedReceipt(string evaluated, string active) =>
+        $"The evaluation of {evaluated} finished, but the active model is now {active}. {active} needs its own evaluation."; // COPY-1705
+
+    public static string EvalTransportFailedReceipt(string model) =>
+        $"The evaluation of {model} could not reach the model (timeout or connection). No case was judged a failure. Retry, or continue offline."; // COPY-1706
+
+    public const string EvalRetry = "Retry evaluation"; // COPY-1707
+
+    // FR-161: results made before a revised answer are out of date, said where the results are.
+    public const string SetupStaleTitle = "Earlier setup · P3–P5 out of date"; // COPY-1719
+
+    public static string SetupStaleNotice(bool simAnswerRevised, bool geometryCurrent) =>
+        SetupStaleTitle + ". " +
+        (simAnswerRevised ? "A simulation setup answer changed after these results. " : "A brief answer changed after these results. ") +
+        (geometryCurrent
+            ? "The wing geometry is unchanged, but the shown flow, table and checks answer the earlier setup. "
+            : "The wing geometry has also changed since these results. ") +
+        "Confirm the setup and run /solve; only a new matching run brings them up to date."; // COPY-1720
+
+    // FR-162: the whole sweep is shown before Yes, not only its first point.
+    public static string SweepConsentSummary(IReadOnlyList<double> knots, bool stopOnFail) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"Sweep of {knots.Count} points, solved in this order: {string.Join(", ", knots.Select(k => k.ToString("0.#", CultureInfo.InvariantCulture)))} kn. ") +
+        (stopOnFail
+            ? "The sweep stops at the first point that does not converge. "
+            : "A point that does not converge is recorded and the sweep goes on. ") +
+        "Every point uses the other answers of this setup. Yes runs all of them; No discards the sweep."; // COPY-1718
+
+    // FR-165: an assistant geometry proposal is reviewed before it changes the wing.
+    public const string CadProposalHeader = "ASSISTANT PROPOSAL · GENERATED · NOT APPLIED"; // COPY-1708
+
+    public static string CadProposalSummary(int revision, int changes, string operations) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"The assistant proposes {changes} change(s) to revision r{revision}: {operations}. Generated content can be wrong. Check the before and after values, then apply, correct or reject. Nothing has changed yet."); // COPY-1709
+
+    public const string CadProposalNoRows = "No measured before/after rows were returned for this proposal."; // COPY-1710
+
+    public const string CadProposalApply = "Apply proposal"; // COPY-1711
+    public const string CadProposalCorrect = "Correct prompt"; // COPY-1712
+    public const string CadProposalReject = "Reject"; // COPY-1713
+
+    public const string CadProposalReadyReceipt = "Assistant proposal ready to review. Nothing changed yet."; // COPY-1714
+    public const string CadProposalRejectedReceipt = "Rejected the assistant proposal. Nothing changed; your prompt is back in the editor."; // COPY-1715
+    public const string CadProposalCorrectReceipt = "Proposal set aside. Edit your prompt and send it again. Nothing changed."; // COPY-1716
+
+    public const string CadProposalStaleBase =
+        "The wing changed after this proposal was made, so it was not applied. Send the prompt again to get a proposal for the current revision."; // COPY-1717
+
     public const string EvalCancel = "Cancel evaluation"; // COPY-1514
 
     public const string EvalContinueOfflineReceipt =
@@ -354,6 +429,9 @@ public static class StudioCopy
     public const string LayoutSlashSummary = "Show the prompt inline at the end of the stream, or docked at the bottom"; // COPY-1526
 
     public const string DockedSplitterName = "Resize the docked prompt. Double-click to fit it to its text."; // COPY-1527
+
+    /// <summary>FR-166: the one keyboard contract both splitters share.</summary>
+    public const string SplitterKeysHelp = "Arrow keys resize. Home resets."; // COPY-1721
 
     // ---------------------------------------------------------------- Rulings 356 & 357 SEAM-WING-01: Studio /wing workflow
 
