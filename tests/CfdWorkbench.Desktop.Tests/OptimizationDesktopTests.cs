@@ -214,7 +214,7 @@ public static class OptimizationDesktopTests
             var box = opt.FindControl<TextBox>("OptRootBendingLimitBox")!;
             Require(string.IsNullOrEmpty(box.Text), "a new draft leaves the limit box empty");
             Click(opt, "RefreshOptimizePreviewButton");
-            Flush();
+            PropertiesViewTests.WaitIdle(controller, window);
             Require(controller.Sweeps.OptPreview is { CanQueue: true }, "an empty box keeps the default limit and can queue");
             Require(opt.FindControl<Button>("QueueOptimizeButton")!.IsEnabled, "Queue stays enabled for the default");
             string tier = opt.FindControl<TextBlock>("OptTierEnvelopeText")!.Text ?? "";
@@ -228,7 +228,7 @@ public static class OptimizationDesktopTests
             opt.FindControl<RadioButton>("OptTierVlmRadio")!.IsChecked = true;
             box.Text = "0.90";
             Click(opt, "RefreshOptimizePreviewButton");
-            Flush();
+            PropertiesViewTests.WaitIdle(controller, window);
             Require(controller.Sweeps.OptPreview is { CanQueue: true }, "VLM judges a stated 0.90");
             rows = PreviewRows(opt);
             Require(rows.Contains("stated by the designer", StringComparison.Ordinal) && rows.Contains("0.9", StringComparison.Ordinal),
@@ -236,7 +236,7 @@ public static class OptimizationDesktopTests
 
             box.Text = "1.00";
             Click(opt, "RefreshOptimizePreviewButton");
-            Flush();
+            PropertiesViewTests.WaitIdle(controller, window);
             rows = PreviewRows(opt);
             Require(controller.Sweeps.OptPreview is { CanQueue: true }, "VLM accepts an explicit 1.00");
             Require(rows.Contains("stated by the designer", StringComparison.Ordinal)
@@ -245,7 +245,7 @@ public static class OptimizationDesktopTests
 
             opt.FindControl<RadioButton>("OptTierEstimatorRadio")!.IsChecked = true;
             Click(opt, "RefreshOptimizePreviewButton");
-            Flush();
+            PropertiesViewTests.WaitIdle(controller, window);
             Require(opt.FindControl<TextBlock>("OptRefusalText")!.Text == OptimizationCopy.BendingNeedsStripsRefusal,
                 "the Estimator refuses a stated limit");
             Require(!opt.FindControl<Button>("QueueOptimizeButton")!.IsEnabled, "Queue is disabled when the Estimator refuses");
@@ -254,7 +254,7 @@ public static class OptimizationDesktopTests
             {
                 box.Text = bad;
                 Click(opt, "RefreshOptimizePreviewButton");
-                Flush();
+                PropertiesViewTests.WaitIdle(controller, window);
                 Require(opt.FindControl<TextBlock>("OptRefusalText")!.Text == SweepController.RootBendingInputRefusal,
                     $"'{bad}' is refused: " + opt.FindControl<TextBlock>("OptRefusalText")!.Text);
                 Require(!opt.FindControl<Button>("QueueOptimizeButton")!.IsEnabled, $"Queue stays disabled for '{bad}'");
@@ -262,7 +262,7 @@ public static class OptimizationDesktopTests
 
             box.Text = "";
             Click(opt, "RefreshOptimizePreviewButton");
-            Flush();
+            PropertiesViewTests.WaitIdle(controller, window);
             Require(controller.Sweeps.OptPreview is { CanQueue: true }, "clearing the box returns to the default the Estimator can queue");
             Require(PreviewRows(opt).Contains(OptimizationCopy.BendingNotJudgedStatement, StringComparison.Ordinal) || (opt.FindControl<TextBlock>("OptTierEnvelopeText")!.Text ?? "").Contains(OptimizationCopy.BendingNotJudgedStatement, StringComparison.Ordinal),
                 "the cleared box is unjudged again");

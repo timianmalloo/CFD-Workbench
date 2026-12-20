@@ -356,7 +356,7 @@ internal static partial class StudioSolveTests
         var run = controller.ReadCfdLedger().Runs.Single().Run;
         Require(Directory.GetFiles(Path.Combine(runFolder, "runs", run.RunKey, StudioFlowStore.FolderName), "*" + FlowArtifactExtractor.BundleExtension).Length == 1,
             "the flow is written with its run");
-        Reopened(project, runsRoot, pump, reopened =>
+        Reopened(project, runsRoot, pump, (_, reopened) =>
             Require(reopened.Viewport.Bundle!.Provenance.RunId == run.RunId && !reopened.Viewport.IsFlowStale && reopened.UxState == StudioUxState.Complete,
                 $"the reopened foil shows its run's flow ({reopened.UxState})"));
     });
@@ -367,7 +367,7 @@ internal static partial class StudioSolveTests
         var (project, runsRoot, _) = SolveAndSave(controller, studio, pump, root, "15 and 20 kn at 3 degrees, 45 cm deep, salt water at 15 C");
         var runs = controller.ReadCfdLedger().Runs.Select(r => r.Run).ToArray();
         Require(runs.Length == 2, "two runs");
-        Reopened(project, runsRoot, pump, reopened =>
+        Reopened(project, runsRoot, pump, (_, reopened) =>
         {
             var note = reopened.FindControl<TextBlock>("ShownPointText");
             string said = note?.IsVisible == true ? note.Text ?? "" : "";
@@ -411,7 +411,7 @@ internal static partial class StudioSolveTests
     }
 
     /// <summary>Opens the saved foil again in a new controller and window, as after a restart, and waits for its flow.</summary>
-    private static void Reopened(string project, string runsRoot, Action<Func<bool>> pump, Action<StudioWorkspaceView> body)
+    private static void Reopened(string project, string runsRoot, Action<Func<bool>> pump, Action<WorkbenchController, StudioWorkspaceView> body)
     {
         using var again = new WorkbenchController { FlowRunsRoot = runsRoot, CfdSubstrateFactory = new ThrowingSubstrateFactory() };
         var reopened = new StudioWorkspaceView();
@@ -422,7 +422,7 @@ internal static partial class StudioSolveTests
             Require(Wait(again.OpenAsync(project)) is OpenOutcome.Opened, "the foil opens again");
             reopened.BindController(again);
             pump(() => reopened.Viewport.Bundle is not null);
-            body(reopened);
+            body(again, reopened);
         }
         finally { window.Close(); }
     }
@@ -988,7 +988,7 @@ internal static partial class StudioSolveTests
         string project = Path.Combine(root, "swept.cfdw.json");
         Require(Wait(controller.SaveAsync(project)).Code == "OK", "the swept foil is saved");
 
-        void Reopen(bool middleGone) => Reopened(project, root, pump, reopened =>
+        void Reopen(bool middleGone) => Reopened(project, root, pump, (again, reopened) =>
         {
             var panel = reopened.FindControl<StackPanel>("SolvedPointsPanel")!;
             ToggleButton[] Chips() => [.. panel.Children.OfType<ToggleButton>()];
@@ -1005,6 +1005,7 @@ internal static partial class StudioSolveTests
                 }
                 Require(chip.IsEnabled && chip.Content as string == StudioCopy.SolvedPointChip(i), $"point {i + 1} has its flow ({chip.Content})");
                 chip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                StudioDesktopTests.WaitIdle(again, reopened);
                 Require(reopened.Viewport.Bundle!.Provenance.RunId == runIds[i] && Chips()[i].IsChecked == true, $"point {i + 1} shows its own run");
             }
         });

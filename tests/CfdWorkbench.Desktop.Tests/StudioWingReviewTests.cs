@@ -47,6 +47,8 @@ public static class StudioWingReviewTests
             if (seed) Execute("/seed wingfoil-race");
         }
 
+        public void WaitIdle() => StudioDesktopTests.WaitIdle(Controller, Studio);
+
         public StudioCommandOutcome Execute(string command)
         {
             var result = Wait(Studio.ExecuteCommandAsync(command));
@@ -163,12 +165,14 @@ public static class StudioWingReviewTests
         var pane = f.Pane;
         var list = Named<ListBox>(pane, "WingCandidates");
         Click(pane.GetLogicalDescendants().OfType<Button>().Single(x => Equals(x.Content, "Sort by drag")));
+        f.WaitIdle();
         Require(pane.Selected == a && list.SelectedIndex == 1, "Sorting lost the selected ID.");
         Wait(pane.PreviewReady);
         string? firstTable = Named<SelectableTextBlock>(pane, "WingStationTable").Text;
         KeyPress(list, Key.Up);
         KeyPress(list, Key.Enter);
         Wait(pane.PreviewReady);
+        f.WaitIdle();
         f.Studio.UpdateLayout();
         foreach (string s in f.Studio.CollectRenderedCopy())
             Require(StudioNarrativeBuilder.IsCopyClean(s, out string? bad), $"Dirty copy '{bad}': {s}");
@@ -197,6 +201,7 @@ public static class StudioWingReviewTests
         var initial = charts.Select(Render).ToArray();
         eta.Text = "0.55";
         KeyPress(eta, Key.Enter);
+        f.WaitIdle();
         Require(slider.Value == .55 && Text(pane).Contains("Nearest sample · η 0.55") &&
             charts.Length == 4 && charts.Select((chart, i) => !initial[i].SequenceEqual(Render(chart))).All(moved => moved),
             "Typed η did not move all four plot cursors.");
@@ -204,6 +209,7 @@ public static class StudioWingReviewTests
         Require(eta.Text == "1" && Named<SelectableTextBlock>(pane, "WingStationTable").Text!.Contains("› 1.000"),
             "Slider, table and input disagree.");
         Click(pane.GetLogicalDescendants().OfType<Button>().Single(x => Equals(x.Content, "Table only")));
+        f.WaitIdle();
         Require(!plots.IsVisible && Named<SelectableTextBlock>(pane, "WingStationTable").IsVisible, "Table-only view hid the data.");
         KeyPress(list, Key.Down);
         KeyPress(list, Key.Down);
@@ -229,12 +235,14 @@ public static class StudioWingReviewTests
         f.Studio.OnCommandExecuted = outcome => applied.TrySetResult(outcome);
         Click(f.Pane.Promote);
         var result = Wait(applied.Task);
+        f.WaitIdle();
         Require(result.MutatedGeometry && result.ReceiptLine.Contains("Dominated") &&
             result.ReceiptLine.Contains($"Undo restores {label}") && f.Controller.CurrentRevisionOrdinal == rev + 1,
             result.ReceiptLine);
         var undo = Named<Button>(f.Studio, "WingUndo");
         Require(undo.IsVisible && !f.Pane.Promote.IsEnabled && f.Pane.Rerun.IsVisible, "Stale row remained active.");
         Click(undo);
+        f.WaitIdle();
         var restored = f.Controller.ActiveSession.Snapshot();
         Require(before.AcceptedId == restored.AcceptedId && before.SurfaceHash == restored.SurfaceHash &&
             before.Source.SequenceEqual(restored.Source) && !undo.IsVisible, "Undo did not restore the exact source once.");
@@ -254,6 +262,7 @@ public static class StudioWingReviewTests
         Require(edited != before.AcceptedId && !f.Pane.Promote.IsEnabled && f.Pane.Rerun.IsVisible &&
             refusal.RefusalCode == "WING-STALE" && f.Controller.ActiveSession.CurrentAcceptedId == edited, refusal.ReceiptLine);
         Click(undo);
+        f.WaitIdle();
         Require(f.Controller.ActiveSession.CurrentAcceptedId == edited, "Old Undo reverted an unrelated edit.");
     }
 
@@ -276,6 +285,7 @@ public static class StudioWingReviewTests
         foreach (string preset in new[] { "downwind", "surf", "wingfoil-freeride", "pump", "wingfoil-race" })
         {
             Click(f.Studio.GetLogicalDescendants().OfType<Button>().Single(b => Equals(b.Content, preset)));
+            f.WaitIdle();
             Require(f.Studio.CommandInput.Text?.Trim() == "/wing brief --discipline " + preset, "Starter did not stage " + preset);
         }
         f.Report();
@@ -287,6 +297,7 @@ public static class StudioWingReviewTests
             "Missing local Stop action.");
         Click(stop);
         var zero = Wait(pending);
+        f.WaitIdle();
         Require(zero.RefusalCode == "WING-CANCELLED" && zero.ReceiptLine.Contains("0 / 4") &&
             f.Studio.ActiveWingGoalSeek == null, zero.ReceiptLine);
         Require(f.Controller.Assistant.SaveKey(AssistantProviderKind.Anthropic, "sk-ant-wing-local-test").Succeeded,
@@ -314,6 +325,7 @@ public static class StudioWingReviewTests
         Click(f.Pane.Rerun);
         var partial = Wait(stopped.Task);
         clock.Stop();
+        f.WaitIdle();
         Require(liveProgress && statuses.Any(s => s.Contains("Tier 1 · 0 / 4")) && clock.Elapsed > TimeSpan.Zero &&
             clock.Elapsed < TimeSpan.FromSeconds(2) && partial.RefusalCode == "WING-CANCELLED" &&
             partial.ReceiptLine.Contains("Partial results only") && partial.ReceiptLine.Contains("read-only"),

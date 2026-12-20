@@ -649,8 +649,10 @@ public static class StudioDesktopTests
             studio.OnCommandExecuted += o => { if (o.CommandKind == "eval") evalOutcome = o; };
             runNow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, runNow));
             // FR-163: the card never shows "case 0 of 0" — it says it is preparing until the suite size is known.
-            if (studio.EvalRequiredDetail.Contains("case 0 of 0", StringComparison.Ordinal))
-                throw new InvalidOperationException($"FR-163: the running card must not read case 0 of 0: '{studio.EvalRequiredDetail}'.");
+            string runningDetail = studio.EvalRequiredDetail;
+            WaitIdle(controller, studio);
+            if (runningDetail.Contains("case 0 of 0", StringComparison.Ordinal))
+                throw new InvalidOperationException($"FR-163: the running card must not read case 0 of 0: '{runningDetail}'.");
             WaitForCondition(() => controller.Assistant.IsReadyForGuided && !studio.IsEvalRequiredCardVisible, "guided unlock after inline /eval");
             WaitForCondition(() => evalOutcome is not null, "the eval outcome after Run live evals");
             var evalDone = evalOutcome!;
@@ -2764,7 +2766,7 @@ public static class StudioDesktopTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    private static void WaitIdle(WorkbenchController controller, StudioWorkspaceView? studio = null)
+    internal static void WaitIdle(WorkbenchController controller, StudioWorkspaceView? studio = null)
     {
         var deadline = Stopwatch.StartNew();
         Dispatcher.UIThread.RunJobs();

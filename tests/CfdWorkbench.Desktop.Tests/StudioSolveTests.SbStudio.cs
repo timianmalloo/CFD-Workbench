@@ -135,6 +135,7 @@ internal static partial class StudioSolveTests
         var table = studio.FindControl<StackPanel>("TablePlottedRows")!;
         var pressure = studio.FindControl<StudioSectionCpPlotView>("SectionCpPlot")!;
         studio.FindControl<ToggleButton>("SidePanePressureButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        StudioDesktopTests.WaitIdle(controller, studio);
         var grids = table.Children.OfType<Grid>().ToArray();
         Require(grids.Length == 1 && grids[0].Focusable, "the chart in view is the one expanded grid");
         var headings = table.Children.OfType<TextBlock>().Select(t => t.Text ?? "").Where(t => t.StartsWith("Shown.", StringComparison.Ordinal) || t.StartsWith("Available.", StringComparison.Ordinal)).ToArray();

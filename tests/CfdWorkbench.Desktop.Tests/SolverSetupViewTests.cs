@@ -449,6 +449,7 @@ public static class SolverSetupViewTests
                         Require(later.IsEffectivelyVisible && later.Focusable, "Later is keyboard reachable");
                         Require(later.Focus(), "Later takes focus before dismissal");
                         Click(later);
+                        WaitIdle(controller, window);
                         host.RefreshPanes();
                         Require(service.Store.ReadAll().Count == savedFacts, "Later preserves the attempt");
                         Require(host.IsStudioActive && host.StudioView.CommandInput.IsFocused, "Later returns focus to the Studio command input");
@@ -456,7 +457,7 @@ public static class SolverSetupViewTests
                     else
                     {
                         Click(offer!);
-                        Settle(window);
+                        WaitIdle(controller, window);
                         Require(ReferenceEquals(host.LayoutFactory.MainDocumentDock.ActiveDockable, host.SolverSetupDocument), "Continue opens setup");
                         Require(!host.IsStudioActive && host.SolverSetup.IsEffectivelyVisible, "Continue leaves Studio and reveals setup");
                         Require(host.SolverSetup.SessionId == "resume-session" && host.SolverSetup.HasApiKey,
