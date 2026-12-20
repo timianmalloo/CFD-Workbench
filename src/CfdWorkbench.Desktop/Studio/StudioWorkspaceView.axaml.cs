@@ -3387,7 +3387,15 @@ public sealed partial class StudioWorkspaceView : UserControl
             InputElement.KeyDownEvent,
             (_, args) =>
             {
-                if (args.Key == Key.Escape && !args.Handled && activeBusyCts is not null)
+                if (args.Key != Key.Escape || args.Handled) return;
+                // FR-168: Escape closes the innermost layer first: an open palette goes, and the work in flight keeps running.
+                if (SlashPalettePopup.IsVisible)
+                {
+                    args.Handled = true;
+                    HideSlashPalette();
+                    return;
+                }
+                if (activeBusyCts is not null)
                 {
                     args.Handled = true;
                     CancelActiveStudioBusyOperation();
@@ -3832,13 +3840,15 @@ public sealed partial class StudioWorkspaceView : UserControl
     {
         PromptPaneSplitter.DragCompleted += (_, _) => OnSplitterDragCompleted();
         PromptPaneSplitter.DoubleTapped += (_, e) => { ResetStudioSplit(); e.Handled = true; };
-        PromptPaneSplitter.KeyUp += (_, e) => { if (e.Key is Key.Left or Key.Right) OnSplitterDragCompleted(); };
+        PromptPaneSplitter.AddHandler(KeyDownEvent, OnColumnSplitterKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         WidePromptButton.Click += (_, _) => ToggleWidePrompt();
         SidePaneToggleChip.Click += (_, _) => ToggleSidePane();
         ViewerPane.SizeChanged += (_, e) => OnViewerWidthChanged(e.NewSize.Width);
-        PromptPaneGrid.SizeChanged += (_, _) => ApplyDockedMaxHeight();
+        // FR-166: a shorter window re-clamps a set composer height, so the transcript keeps its readable minimum.
+        PromptPaneGrid.SizeChanged += (_, _) => ApplyDockedRows();
         DockedPromptSplitter.DragCompleted += (_, _) => SetDockedComposerHeight(PromptPaneGrid.RowDefinitions[2].ActualHeight);
         DockedPromptSplitter.DoubleTapped += (_, e) => { ResetDockedComposerHeight(); e.Handled = true; };
+        DockedPromptSplitter.AddHandler(KeyDownEvent, OnRowSplitterKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         PromptLayoutToggleButton.Click += (_, _) =>
             SetPromptLayout(promptLayout == DisplayPreferences.PromptLayoutInline ? DisplayPreferences.PromptLayoutDocked : DisplayPreferences.PromptLayoutInline);
         EvalRunNowButton.Click += async (_, _) =>
@@ -3890,6 +3900,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         var input = CommandInputBox;
         bool hadFocus = input.IsFocused;
         int caret = input.CaretIndex, start = input.SelectionStart, end = input.SelectionEnd;
+        var anchor = CaptureReadingAnchor();
         if (docked && !ReferenceEquals(LiveTailPrompt.Parent, DockedPromptHost))
         {
             CliBufferStack.Children.Remove(LiveTailPrompt);
@@ -3910,8 +3921,64 @@ public sealed partial class StudioWorkspaceView : UserControl
         input.CaretIndex = caret;
         input.SelectionStart = start;
         input.SelectionEnd = end;
-        if (hadFocus) Dispatcher.UIThread.Post(() => input.Focus());
+        RestoreReadingAnchor(anchor);
+        // The focus returns after the reparent; the anchor is placed again after it, so a focus move never takes the reading place.
+        if (hadFocus || anchor is not null)
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (hadFocus) input.Focus();
+                RestoreReadingAnchor(anchor);
+            });
     }
+
+    /// <summary>FR-167: where the designer reads: at the tail (follow it), or the first receipt in view and how far into it the view starts.</summary>
+    private readonly record struct ReadingAnchor(bool AtTail, int Receipt, double Into);
+
+    /// <summary>The stream within this many DIP of its end reads as at the tail (the append path's tail lock uses the same slack).</summary>
+    private const double TailFollowSlack = 24.0;
+
+    private ReadingAnchor? CaptureReadingAnchor()
+    {
+        var scroller = CliScrollViewer;
+        if (scroller.Viewport.Height <= 0 || !IsAttachedToVisualTree()) return null;
+        double max = Math.Max(0.0, scroller.Extent.Height - scroller.Viewport.Height);
+        if (max - scroller.Offset.Y <= TailFollowSlack) return new ReadingAnchor(true, -1, 0);
+        var items = StreamItemsPanel.Children;
+        if (items.Count == 0 || StreamItemsPanel.TranslatePoint(default, CliBufferStack) is not { } panel) return null;
+        double top = scroller.Offset.Y - panel.Y;
+        // Receipts are stacked in order: the first whose bottom lies below the view's top is found by bisection, not by a scan.
+        int lo = 0, hi = items.Count - 1;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (items[mid].Bounds.Bottom > top) hi = mid;
+            else lo = mid + 1;
+        }
+        return new ReadingAnchor(false, lo, top - items[lo].Bounds.Top);
+    }
+
+    private bool IsAttachedToVisualTree() => TopLevel.GetTopLevel(this) is not null;
+
+    /// <summary>Puts the anchor back after the layout changed: a tail reader is at the tail again, a history reader on the same receipt line.</summary>
+    private void RestoreReadingAnchor(ReadingAnchor? anchor)
+    {
+        if (anchor is not { } at || !IsAttachedToVisualTree()) return;
+        var scroller = CliScrollViewer;
+        scroller.UpdateLayout();
+        double max = Math.Max(0.0, scroller.Extent.Height - scroller.Viewport.Height);
+        if (at.AtTail)
+        {
+            scroller.Offset = new Vector(scroller.Offset.X, max);
+            return;
+        }
+        var items = StreamItemsPanel.Children;
+        if (at.Receipt >= items.Count || StreamItemsPanel.TranslatePoint(default, CliBufferStack) is not { } panel) return;
+        double y = panel.Y + items[at.Receipt].Bounds.Top + at.Into;
+        scroller.Offset = new Vector(scroller.Offset.X, Math.Clamp(y, 0.0, max));
+    }
+
+    /// <summary>FR-167, internal for the harness: the first receipt in the stream's view and the offset into it; -1 when the view follows the tail.</summary>
+    internal (int Receipt, double Into) ReadingAnchorNow() => CaptureReadingAnchor() is { } a ? (a.AtTail ? -1 : a.Receipt, a.Into) : (-2, 0);
 
     private void MoveSlashPalette(bool docked)
     {
@@ -3939,7 +4006,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             CommandInputBox.MaxHeight = double.PositiveInfinity;
             return;
         }
-        if (dockedComposerHeight is { } set)
+        if (EffectiveDockedComposerHeight is { } set)
         {
             // The input fills what the composer's padding and the rail's padding and border leave.
             var padding = DockedPromptHost.Padding;
@@ -3964,12 +4031,24 @@ public sealed partial class StudioWorkspaceView : UserControl
     /// <summary>Sets the docked composer's height, clamped so the composer and a readable transcript both keep their minimums.</summary>
     public void SetDockedComposerHeight(double height)
     {
-        double pane = PromptPaneGrid.Bounds.Height > 0 ? PromptPaneGrid.Bounds.Height : Bounds.Height;
-        double reserved = PromptPaneGrid.RowDefinitions[0].MinHeight + DockedPromptSplitter.Bounds.Height + TerminalStatusStrip.Bounds.Height;
-        double max = Math.Max(DockedComposerMinHeight, pane - reserved);
-        dockedComposerHeight = Math.Clamp(height, DockedComposerMinHeight, max);
+        dockedComposerHeight = Math.Clamp(height, DockedComposerMinHeight, DockedComposerMaxHeight());
         ApplyDockedRows();
     }
+
+    /// <summary>The tallest composer the pane allows now: the transcript's minimum, the splitter and the status strip stay.</summary>
+    private double DockedComposerMaxHeight()
+    {
+        double pane = PromptPaneGrid.Bounds.Height > 0 ? PromptPaneGrid.Bounds.Height : Bounds.Height;
+        double reserved = PromptPaneGrid.RowDefinitions[0].MinHeight + DockedPromptSplitter.Bounds.Height + TerminalStatusStrip.Bounds.Height;
+        return Math.Max(DockedComposerMinHeight, pane - reserved);
+    }
+
+    /// <summary>
+    /// FR-166: the height the composer takes now. The designer's set height is kept; a window shrunk below it re-clamps what is shown, and
+    /// the set height comes back when the window grows again.
+    /// </summary>
+    public double? EffectiveDockedComposerHeight =>
+        dockedComposerHeight is { } set ? Math.Clamp(set, DockedComposerMinHeight, DockedComposerMaxHeight()) : null;
 
     /// <summary>Returns the docked composer to Auto height.</summary>
     public void ResetDockedComposerHeight()
@@ -3981,11 +4060,37 @@ public sealed partial class StudioWorkspaceView : UserControl
     private void ApplyDockedRows()
     {
         var rows = PromptPaneGrid.RowDefinitions;
-        rows[0].Height = new GridLength(1, GridUnitType.Star);
-        rows[2].Height = promptLayout == DisplayPreferences.PromptLayoutDocked && dockedComposerHeight is { } set
-            ? new GridLength(set, GridUnitType.Pixel)
+        var star = new GridLength(1, GridUnitType.Star);
+        var composer = promptLayout == DisplayPreferences.PromptLayoutDocked && EffectiveDockedComposerHeight is { } shown
+            ? new GridLength(shown, GridUnitType.Pixel)
             : GridLength.Auto;
+        // Set only on change: this runs on every size change of the pane, and an equal set would still queue a measure pass.
+        if (rows[0].Height != star) rows[0].Height = star;
+        if (rows[2].Height != composer) rows[2].Height = composer;
         ApplyDockedMaxHeight();
+    }
+
+    /// <summary>FR-166: the column splitter's keys, the same contract as the row splitter's: arrows resize by one increment, Home resets.</summary>
+    private void OnColumnSplitterKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Home) { ResetStudioSplit(); e.Handled = true; return; }
+        if (e.Key is not (Key.Left or Key.Right)) return;
+        var columns = StudioSplitGrid.ColumnDefinitions;
+        double total = columns[0].ActualWidth + columns[2].ActualWidth;
+        if (total <= 0) return;
+        double step = PromptPaneSplitter.KeyboardIncrement / total;
+        SetStudioSplitRatio(studioSplitRatio + (e.Key == Key.Right ? step : -step));
+        e.Handled = true;
+    }
+
+    /// <summary>FR-166: Up grows the docked composer by one increment, Down shrinks it, Home returns it to Auto.</summary>
+    private void OnRowSplitterKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Home) { ResetDockedComposerHeight(); e.Handled = true; return; }
+        if (e.Key is not (Key.Up or Key.Down)) return;
+        double now = EffectiveDockedComposerHeight ?? PromptPaneGrid.RowDefinitions[2].ActualHeight;
+        SetDockedComposerHeight(now + (e.Key == Key.Up ? DockedPromptSplitter.KeyboardIncrement : -DockedPromptSplitter.KeyboardIncrement));
+        e.Handled = true;
     }
 
     private StudioCommandOutcome ExecuteLayoutCommand(string text)
@@ -4013,8 +4118,29 @@ public sealed partial class StudioWorkspaceView : UserControl
         // The grown input must be measured before its caret row is placed (a queued job can run before the next layout pass).
         CliScrollViewer.UpdateLayout();
         var box = CommandInputBox;
+        // FR-167: the caret's row is measured in the laid-out text, so a soft-wrapped line places it as well as a hard break does.
+        if (CaretRowInStream(box) is not { } caretRow) return;
+        var (row, lineHeight) = caretRow;
+        double view = CliScrollViewer.Viewport.Height, offset = CliScrollViewer.Offset.Y;
+        if (row.Y < offset) offset = row.Y;
+        else if (row.Y + lineHeight > offset + view) offset = row.Y + lineHeight - view;
+        else return;
+        CliScrollViewer.Offset = new Vector(CliScrollViewer.Offset.X, Math.Max(0.0, offset));
+    }
+
+    /// <summary>
+    /// The caret's row in <c>CliBufferStack</c> and its height, from the text presenter's own layout. Without a presenter yet, the rows are
+    /// counted by hard breaks (the measured path replaces this once the template is applied).
+    /// </summary>
+    internal (Point Row, double Height)? CaretRowInStream(TextBox box)
+    {
         string text = box.Text ?? "";
         int caret = Math.Clamp(box.CaretIndex, 0, text.Length);
+        if (box.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.TextPresenter>().FirstOrDefault() is { } presenter)
+        {
+            var bounds = presenter.TextLayout.HitTestTextPosition(caret);
+            return presenter.TranslatePoint(bounds.TopLeft, CliBufferStack) is { } at ? (at, Math.Max(1.0, bounds.Height)) : null;
+        }
         int lines = 1, caretLine = 0;
         for (int i = 0; i < text.Length; i++)
         {
@@ -4023,13 +4149,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             if (i < caret) caretLine++;
         }
         double lineHeight = box.Bounds.Height / lines;
-        // The input's own presenter would swallow a BringIntoView request: scroll the stream itself to the caret's row.
-        if (box.TranslatePoint(new Point(0, caretLine * lineHeight), CliBufferStack) is not { } row) return;
-        double view = CliScrollViewer.Viewport.Height, offset = CliScrollViewer.Offset.Y;
-        if (row.Y < offset) offset = row.Y;
-        else if (row.Y + lineHeight > offset + view) offset = row.Y + lineHeight - view;
-        else return;
-        CliScrollViewer.Offset = new Vector(CliScrollViewer.Offset.X, Math.Max(0.0, offset));
+        return box.TranslatePoint(new Point(0, caretLine * lineHeight), CliBufferStack) is { } row ? (row, lineHeight) : null;
     }
 
     private void UpdatePromptChrome()
@@ -4138,16 +4258,16 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         if (e.Key == Key.Escape)
         {
-            if (activeBusyCts is not null)
-            {
-                e.Handled = true;
-                CancelActiveStudioBusyOperation();
-                return;
-            }
             if (SlashPalettePopup.IsVisible)
             {
                 HideSlashPalette();
                 e.Handled = true;
+                return;
+            }
+            if (activeBusyCts is not null)
+            {
+                e.Handled = true;
+                CancelActiveStudioBusyOperation();
                 return;
             }
             if (ByokConsentCard.IsVisible && string.IsNullOrEmpty(CommandInputBox.Text))
@@ -4446,7 +4566,13 @@ public sealed partial class StudioWorkspaceView : UserControl
             if (SlashPaletteItems.Children[i] is Button btn)
                 btn.Classes.Set("selected", i == selectedPaletteIndex);
         }
+        // FR-168: the active option is scrolled into the palette's own view; focus stays in the editor.
+        if (selectedPaletteIndex >= 0 && selectedPaletteIndex < SlashPaletteItems.Children.Count)
+            SlashPaletteItems.Children[selectedPaletteIndex].BringIntoView();
     }
+
+    /// <summary>FR-168, internal for the harness: the palette option the keyboard has highlighted.</summary>
+    internal int SelectedPaletteIndex => selectedPaletteIndex;
 
     private void CompleteActiveLineFromPalette(StudioSlashPaletteItem item)
     {
@@ -4471,7 +4597,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         paletteNavigatedByUser = false;
     }
 
-    private void AppendStreamEntry(
+    internal void AppendStreamEntry(
         string kind,
         string commandOrPrompt,
         string summary,
@@ -4499,36 +4625,72 @@ public sealed partial class StudioWorkspaceView : UserControl
             answeredSimSlots);
         streamEntries.Add(entry);
         EmptyWelcomeCard.IsVisible = false;
-        RebuildStreamLog();
+        RebuildStreamLog(appendedOne: true);
     }
 
     /// <summary>Entries rendered in <c>StreamItemsPanel</c>, in order: the stream appends (STU-STREAM) and rebuilds only when an earlier entry changed.</summary>
     private readonly List<StudioStreamEntry> renderedEntries = [];
 
-    private void RebuildStreamLog()
+    /// <summary>FR-169, measured: entry-identity checks the render made, so a known append is proved to check O(1), not the whole prefix.</summary>
+    internal long StreamPrefixChecks { get; private set; }
+
+    /// <summary>FR-169: the one Undo shown, on the newest undoable turn; an older turn's Undo would run the same global step.</summary>
+    private Button? activeUndoButton;
+
+    /// <summary>
+    /// Renders what is new in the stream. <paramref name="appendedOne"/> says the caller added exactly one entry at the end, so only the
+    /// previous tail is checked; any other caller checks the whole prefix and rebuilds when an earlier entry changed.
+    /// </summary>
+    private void RebuildStreamLog(bool appendedOne = false)
     {
-        bool prefix = renderedEntries.Count <= streamEntries.Count && StreamItemsPanel.Children.Count == renderedEntries.Count;
-        for (int i = 0; prefix && i < renderedEntries.Count; i++)
-            prefix = ReferenceEquals(renderedEntries[i], streamEntries[i]);
+        int rendered = renderedEntries.Count;
+        bool prefix = rendered <= streamEntries.Count && StreamItemsPanel.Children.Count == rendered;
+        if (prefix && appendedOne && rendered == streamEntries.Count - 1)
+        {
+            StreamPrefixChecks++;
+            prefix = rendered == 0 || ReferenceEquals(renderedEntries[rendered - 1], streamEntries[rendered - 1]);
+        }
+        else
+        {
+            for (int i = 0; prefix && i < rendered; i++)
+            {
+                StreamPrefixChecks++;
+                prefix = ReferenceEquals(renderedEntries[i], streamEntries[i]);
+            }
+        }
         if (!prefix)
         {
             StreamItemsPanel.Children.Clear();
             renderedEntries.Clear();
+            activeUndoButton = null;
         }
         // Tail lock: a stream read at its tail follows new entries; a designer who scrolled up keeps the place (Jump to active prompt shows).
         double maxOffset = Math.Max(0.0, CliScrollViewer.Extent.Height - CliScrollViewer.Viewport.Height);
-        bool atTail = maxOffset - CliScrollViewer.Offset.Y <= 24.0;
+        bool atTail = maxOffset - CliScrollViewer.Offset.Y <= TailFollowSlack;
         bool appended = renderedEntries.Count < streamEntries.Count;
+        // Only the entries being rendered can take the Undo from the one already shown, so the search stops at the rendered tail.
+        int newestUndoable = -1;
+        for (int i = streamEntries.Count - 1; i >= renderedEntries.Count && newestUndoable < 0; i--)
+            if (streamEntries[i].CanUndo) newestUndoable = i;
         for (int i = renderedEntries.Count; i < streamEntries.Count; i++)
         {
-            StreamItemsPanel.Children.Add(BuildStreamBlock(streamEntries[i]));
+            StreamItemsPanel.Children.Add(BuildStreamBlock(streamEntries[i], i == newestUndoable));
             renderedEntries.Add(streamEntries[i]);
         }
         if (appended && atTail && IsVisible)
             Dispatcher.UIThread.Post(CliScrollViewer.ScrollToEnd, DispatcherPriority.Background);
     }
 
-    private StackPanel BuildStreamBlock(StudioStreamEntry entry)
+    /// <summary>FR-169, internal for the harness: how many Undo buttons the stream shows, and the entry the one shown belongs to.</summary>
+    internal (int Count, string? EntryId) StreamUndoButtons()
+    {
+        int count = 0;
+        foreach (var block in StreamItemsPanel.Children)
+            count += Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(block).OfType<Button>().Count(b => b.Classes.Contains("stream-undo"));
+        return (count, activeUndoButton?.Tag as string);
+    }
+
+    private StackPanel BuildStreamBlock(StudioStreamEntry entry, bool newestUndoable)
     {
         {
             var block = new StackPanel();
@@ -4583,12 +4745,15 @@ public sealed partial class StudioWorkspaceView : UserControl
             var actionStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
             actionStack.Bind(StackPanel.SpacingProperty, this.GetResourceObservable("StackGap1"));
 
-            if (entry.CanUndo)
+            if (entry.CanUndo && newestUndoable)
             {
-                var undoBtn = new Button { Content = "Undo", Classes = { "cli-term-action" } };
+                // FR-169: the newest undoable turn takes the one Undo; the turn that had it keeps its receipt and loses the button.
+                if (activeUndoButton?.Parent is Panel previous) previous.Children.Remove(activeUndoButton);
+                var undoBtn = new Button { Content = "Undo", Classes = { "cli-term-action", "stream-undo" }, Tag = entry.EntryId };
                 AutomationProperties.SetName(undoBtn, "Undo geometry change");
                 undoBtn.Click += (_, _) => ExecuteUndo();
                 actionStack.Children.Add(undoBtn);
+                activeUndoButton = undoBtn;
             }
 
             if (!string.IsNullOrWhiteSpace(entry.RepairCommand))
@@ -4950,7 +5115,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             var flow = point.Flow;
             var chip = new ToggleButton
             {
-                Content = StudioCopy.SolvedPointChip(point.Index),
+                Content = flow is null ? StudioCopy.SolvedPointGapChip(point.Index) : StudioCopy.SolvedPointChip(point.Index),
                 Classes = { "viewport-chip" },
                 IsEnabled = flow is not null,
                 IsChecked = flow is not null && ReferenceEquals(flow, latestFlowBundle),
@@ -5006,12 +5171,22 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (ledger.Runs.Count == 0) return;
         string runsRoot = controller.FlowRunsRoot;
         FlowArtifactBundle? flow;
-        try { flow = await Task.Run(() => StudioFlowStore.Newest(ledger, surfaceHash, runsRoot)); }
+        IReadOnlyList<SolvedPoint>? studyPoints;
+        try
+        {
+            (flow, studyPoints) = await Task.Run(() =>
+            {
+                var newest = StudioFlowStore.Newest(ledger, surfaceHash, runsRoot);
+                return (newest, newest is null ? null : StudyPoints(runsRoot, surfaceHash, newest));
+            });
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }   // the runs folder cannot be read: no flow to show
         if (flow is null || !ReferenceEquals(open, controller.ActiveSession) || IsSolveRunning || latestFlowBundle?.Provenance.SurfaceHash == surfaceHash) return;
         var typing = UxState is StudioUxState.Grilling or StudioUxState.CfdGrilling ? UxState : (StudioUxState?)null;
         shownPointNote = ShownPoint(ledger, flow.Provenance.RunId);
         LoadFlowBundle(flow);
+        // FR-170: the shown run's study brings its point chips back, gaps kept where they are.
+        solvedPoints = studyPoints ?? [];
         ShowSolvedPoints();
         if (typing is { } asked) SetUxState(asked);
     }

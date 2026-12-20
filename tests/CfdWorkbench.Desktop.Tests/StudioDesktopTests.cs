@@ -79,6 +79,14 @@ public static class StudioDesktopTests
             CheckWingSlashWorkflowInlineDockedAndUndo);
         DesktopChecks.Check("StudioDesktop_WingPromote_TamperAndCertificationRefusal_LeavesSessionUnchanged",
             CheckWingPromoteTamperAndCertificationRefusal);
+        DesktopChecks.Check("StudioDesktop_StuSplit_FR166_HitAreaAroundHairline_KeyboardParity_ShrinkReclamp_SidePaneHysteresisAndLatch",
+            CheckStuSplitFr166);
+        DesktopChecks.Check("StudioDesktop_StuStream_FR167_ReadingAnchorAcrossInlineDocked_TailFollow_SoftWrapCaretMeasured",
+            CheckStuStreamFr167);
+        DesktopChecks.Check("StudioDesktop_StuStream_FR169_OneActiveUndoAcrossAppendAndRebuild_KnownAppendChecksOnlyTheTail",
+            CheckStuStreamFr169);
+        DesktopChecks.Check("StudioDesktop_SlashPalette_FR168_ActiveOptionScrolledIntoView_FirstEscapeClosesPaletteNotBusyWork",
+            CheckSlashPaletteFr168);
         // Ruling 366 §2: the t17 discovery seam, so StudioWingReviewTests.Run() executes once merged without editing this file.
         typeof(StudioDesktopTests).Assembly.GetType("CfdWorkbench.Desktop.Tests.StudioWingReviewTests")?.GetMethod("Run")?.Invoke(null, null);
     }
@@ -170,6 +178,311 @@ public static class StudioDesktopTests
             studio.SetPromptLayout(DisplayPreferences.PromptLayoutInline);
             if (!ReferenceEquals(palette.Parent, studio.FindControl<StackPanel>("LiveTailPrompt")))
                 throw new InvalidOperationException("STU-STREAM: Inline returns the palette under the prompt.");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static KeyEventArgs KeyDownOn(Interactive target, Key key) =>
+        new() { RoutedEvent = InputElement.KeyDownEvent, Source = target, Key = key, KeyModifiers = KeyModifiers.None };
+
+    /// <summary>The 1 px grip drawn inside a studio splitter's hit area (FR-166).</summary>
+    private static Border Grip(GridSplitter splitter) =>
+        splitter.GetVisualDescendants().OfType<Border>().FirstOrDefault(b => b.Name == "PART_Grip")
+        ?? throw new InvalidOperationException("FR-166: the splitter draws its grip in PART_Grip.");
+
+    /// <summary>
+    /// FR-166: both splitters take the pointer over a hit area wider than their hairline grip, share arrows and Home, a shorter window
+    /// re-clamps the docked composer without forgetting its set height, and the side pane collapses below 640 and reopens at 664 without
+    /// ever undoing the designer's own choice on the chip.
+    /// </summary>
+    private static void CheckStuSplitFr166()
+    {
+        using var controller = new WorkbenchController();
+        var studio = new StudioWorkspaceView { Width = 1280, Height = 800 };
+        var window = new Window { Content = studio, Width = 1280, Height = 800 };
+        studio.BindController(controller);
+        window.Show();
+        Settle();
+        try
+        {
+            var column = studio.FindControl<GridSplitter>("PromptPaneSplitter")!;
+            var row = studio.FindControl<GridSplitter>("DockedPromptSplitter")!;
+            studio.UpdateLayout();
+            if (column.Bounds.Width < 8.0 || Grip(column).Bounds.Width >= 2.0)
+                throw new InvalidOperationException($"FR-166: the column splitter's hit area is at least 8 DIP around a hairline grip under 2 DIP after layout rounding ({column.Bounds.Width:0.#}, grip {Grip(column).Bounds.Width:0.#}).");
+            if (Avalonia.Automation.AutomationProperties.GetHelpText(column) != StudioCopy.SplitterKeysHelp
+                || Avalonia.Automation.AutomationProperties.GetHelpText(row) != StudioCopy.SplitterKeysHelp)
+                throw new InvalidOperationException("FR-166: both splitters name their shared keys.");
+
+            double before = studio.StudioSplitRatio;
+            column.RaiseEvent(KeyDownOn(column, Key.Right));
+            if (!(studio.StudioSplitRatio > before + 1e-6))
+                throw new InvalidOperationException($"FR-166: Right widens the prompt ({before} -> {studio.StudioSplitRatio}).");
+            column.RaiseEvent(KeyDownOn(column, Key.Left));
+            column.RaiseEvent(KeyDownOn(column, Key.Left));
+            if (!(studio.StudioSplitRatio < before - 1e-6))
+                throw new InvalidOperationException($"FR-166: Left narrows the prompt ({studio.StudioSplitRatio}).");
+            column.RaiseEvent(KeyDownOn(column, Key.Home));
+            if (Math.Abs(studio.StudioSplitRatio - DisplayPreferences.DefaultStudioSplitRatio) > 1e-9)
+                throw new InvalidOperationException("FR-166: Home on the column splitter resets the split.");
+
+            studio.SetPromptLayout(DisplayPreferences.PromptLayoutDocked);
+            studio.UpdateLayout();
+            if (row.Bounds.Height < 8.0 || Grip(row).Bounds.Height >= 2.0)
+                throw new InvalidOperationException($"FR-166: the row splitter's hit area is at least 8 DIP around a hairline grip under 2 DIP after layout rounding ({row.Bounds.Height:0.#}).");
+            studio.SetDockedComposerHeight(200);
+            row.RaiseEvent(KeyDownOn(row, Key.Up));
+            if (!(studio.DockedComposerHeight > 200))
+                throw new InvalidOperationException($"FR-166: Up grows the docked composer ({studio.DockedComposerHeight}).");
+            row.RaiseEvent(KeyDownOn(row, Key.Down));
+            row.RaiseEvent(KeyDownOn(row, Key.Down));
+            if (!(studio.DockedComposerHeight < 200))
+                throw new InvalidOperationException($"FR-166: Down shrinks the docked composer ({studio.DockedComposerHeight}).");
+            row.RaiseEvent(KeyDownOn(row, Key.Home));
+            if (studio.DockedComposerHeight is not null)
+                throw new InvalidOperationException("FR-166: Home on the row splitter returns the composer to Auto.");
+
+            // A tall set composer, then a shorter window: the shown height re-clamps, the transcript stays readable, the set height is kept.
+            studio.SetDockedComposerHeight(10_000);
+            double set = studio.DockedComposerHeight ?? double.NaN;
+            window.Height = studio.Height = 420;
+            studio.UpdateLayout();
+            Settle();
+            studio.UpdateLayout();
+            if (!(studio.EffectiveDockedComposerHeight < set) || studio.StreamScrollViewer.Bounds.Height < 119.0 || studio.DockedComposerHeight != set)
+                throw new InvalidOperationException($"FR-166: a shorter window re-clamps the composer ({studio.EffectiveDockedComposerHeight:0} of set {set:0}, transcript {studio.StreamScrollViewer.Bounds.Height:0}).");
+            window.Height = studio.Height = 800;
+            studio.UpdateLayout();
+            Settle();
+            if (Math.Abs((studio.EffectiveDockedComposerHeight ?? 0) - set) > 1.0)
+                throw new InvalidOperationException($"FR-166: the set height comes back when the window grows ({studio.EffectiveDockedComposerHeight:0} vs {set:0}).");
+            studio.ResetDockedComposerHeight();
+            studio.SetPromptLayout(DisplayPreferences.PromptLayoutInline);
+
+            // The viewer-width rule, driven directly (no layout pass between steps, so no real width interleaves).
+            void Width(double w) => studio.OnViewerWidthChanged(w);
+            void Expect(bool collapsed, string step)
+            {
+                if (studio.IsSidePaneCollapsed != collapsed)
+                    throw new InvalidOperationException($"FR-166: {step}: side pane {(studio.IsSidePaneCollapsed ? "collapsed" : "shown")}.");
+            }
+            Width(900); Expect(false, "wide");
+            Width(641); Expect(false, "641");
+            Width(639); Expect(true, "639 collapses");
+            Width(641); Expect(true, "641 stays collapsed in the deadband");
+            Width(639); Expect(true, "639 again");
+            Width(663); Expect(true, "663 is still in the deadband");
+            Width(664); Expect(false, "664 reopens");
+            Width(639); Expect(true, "639 collapses again");
+            studio.ToggleSidePane(); Expect(false, "shown by the designer at 639");
+            Width(638); Expect(false, "638 keeps the designer's show");
+            Width(700); Width(639); Expect(true, "after the viewer was wide again the rule applies anew");
+            Width(900); Expect(false, "wide again");
+            studio.ToggleSidePane(); Expect(true, "hidden by the designer");
+            Width(1000); Width(639); Width(1200); Expect(true, "a hidden pane stays hidden through any resize");
+            studio.ToggleSidePane(); Expect(false, "the designer shows it");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>
+    /// FR-167: reading receipt 37 of 120, a layout switch keeps the same receipt within 1 DIP; at the tail it stays at the tail; and the
+    /// caret of a soft-wrapped line is placed from the laid-out text, so its first and last rows are brought into view.
+    /// </summary>
+    private static void CheckStuStreamFr167()
+    {
+        using var controller = new WorkbenchController();
+        var studio = new StudioWorkspaceView { Width = 1280, Height = 800 };
+        var window = new Window { Content = studio, Width = 1280, Height = 800 };
+        studio.BindController(controller);
+        window.Show();
+        Settle();
+        try
+        {
+            for (int i = 0; i < 120; i++)
+                studio.AppendStreamEntry("sweep", "/solve sweep", $"Receipt {i}: " + string.Concat(Enumerable.Repeat("a long receipt line that wraps ", 1 + i % 4)));
+            studio.UpdateLayout();
+            Settle();
+            var scroller = studio.StreamScrollViewer;
+            var items = studio.FindControl<StackPanel>("StreamItemsPanel")!;
+            var buffer = studio.FindControl<Panel>("CliBufferStack")!;
+            double y37 = items.Children[37].TranslatePoint(default, buffer)!.Value.Y + 5.0;
+            scroller.Offset = new Vector(0, y37);
+            studio.UpdateLayout();
+            var (at, into) = studio.ReadingAnchorNow();
+            if (at != 37 || Math.Abs(into - 5.0) > 1.0)
+                throw new InvalidOperationException($"FR-167: the anchor reads receipt 37 at 5 DIP ({at}, {into:0.#}).");
+            foreach (string layout in new[] { DisplayPreferences.PromptLayoutDocked, DisplayPreferences.PromptLayoutInline })
+            {
+                studio.SetPromptLayout(layout);
+                studio.UpdateLayout();
+                Settle();
+                var (now, nowInto) = studio.ReadingAnchorNow();
+                if (now != 37 || Math.Abs(nowInto - into) > 1.0)
+                    throw new InvalidOperationException($"FR-167: {layout} keeps receipt 37 within 1 DIP ({now}, {nowInto:0.#} vs {into:0.#}).");
+            }
+
+            scroller.Offset = new Vector(0, Math.Max(0.0, scroller.Extent.Height - scroller.Viewport.Height));
+            studio.UpdateLayout();
+            foreach (string layout in new[] { DisplayPreferences.PromptLayoutDocked, DisplayPreferences.PromptLayoutInline })
+            {
+                studio.SetPromptLayout(layout);
+                studio.UpdateLayout();
+                Settle();
+                if (TailGap(scroller) > 1.0)
+                    throw new InvalidOperationException($"FR-167: {layout} keeps a tail reader at the tail (gap {TailGap(scroller):0.#}).");
+            }
+
+            // One soft-wrapped line, no hard break, taller than the stream's view: its first and last caret rows each come into view.
+            var input = studio.CommandInput;
+            input.Focus();
+            input.Text = string.Concat(Enumerable.Repeat("soft wrapped words without any hard break ", 400));
+            studio.UpdateLayout();
+            Settle();
+            if (input.Bounds.Height <= scroller.Viewport.Height)
+                throw new InvalidOperationException($"FR-167: the fixture line must be taller than the view ({input.Bounds.Height:0} vs {scroller.Viewport.Height:0}).");
+            foreach (int caret in new[] { 0, input.Text.Length, input.Text.Length / 2 })
+            {
+                input.CaretIndex = caret;
+                studio.BringCaretIntoView();
+                studio.UpdateLayout();
+                var (rowAt, rowHeight) = studio.CaretRowInStream(input) ?? throw new InvalidOperationException("FR-167: the caret row is measured.");
+                if (rowAt.Y < scroller.Offset.Y - 1.0 || rowAt.Y + rowHeight > scroller.Offset.Y + scroller.Viewport.Height + 1.0)
+                    throw new InvalidOperationException($"FR-167: the caret at {caret} is in view (row {rowAt.Y:0}-{rowAt.Y + rowHeight:0}, view {scroller.Offset.Y:0}-{scroller.Offset.Y + scroller.Viewport.Height:0}).");
+                if (rowHeight > 4 * input.FontSize)
+                    throw new InvalidOperationException($"FR-167: the caret row is one text row, not the whole input ({rowHeight:0}).");
+            }
+            input.Text = "";
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>
+    /// FR-169: 100 undoable turns show one Undo, on the newest; a full rebuild (the restore path) also shows one; and 100 known appends
+    /// check the previous tail only (100 checks, not 4,950).
+    /// </summary>
+    private static void CheckStuStreamFr169()
+    {
+        using var controller = new WorkbenchController();
+        var studio = new StudioWorkspaceView { Width = 1280, Height = 800 };
+        var window = new Window { Content = studio, Width = 1280, Height = 800 };
+        studio.BindController(controller);
+        window.Show();
+        Settle();
+        try
+        {
+            long checksBefore = studio.StreamPrefixChecks;
+            int existing = studio.StreamEntries.Count;
+            for (int i = 0; i < 100; i++)
+                studio.AppendStreamEntry("assistant-edit", $"turn {i}", $"Changed the wing, turn {i}", $"r{i + 2} · 0000abcd", canUndo: true);
+            long checks = studio.StreamPrefixChecks - checksBefore;
+            if (checks > 100)
+                throw new InvalidOperationException($"FR-169: 100 appends check the previous tail only ({checks} identity checks).");
+            var (count, owner) = studio.StreamUndoButtons();
+            if (count != 1 || owner != studio.StreamEntries[^1].EntryId)
+                throw new InvalidOperationException($"FR-169: one Undo, on the newest undoable turn ({count}, {owner}).");
+            studio.AppendStreamEntry("refusal", "/solve", "Nothing changed.");
+            (count, owner) = studio.StreamUndoButtons();
+            if (count != 1 || owner != studio.StreamEntries[^2].EntryId)
+                throw new InvalidOperationException($"FR-169: a turn that changes nothing leaves the Undo where it was ({count}).");
+            if (studio.FindControl<StackPanel>("StreamItemsPanel")!.Children.Count != existing + 101)
+                throw new InvalidOperationException("FR-169: every receipt is kept.");
+
+            // The restore path renders every entry at once: the same one Undo.
+            var items = studio.FindControl<StackPanel>("StreamItemsPanel")!;
+            items.Children.Clear();
+            typeof(StudioWorkspaceView).GetMethod("RebuildStreamLog", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(studio, [false]);
+            (count, owner) = studio.StreamUndoButtons();
+            if (items.Children.Count != existing + 101 || count != 1 || owner != studio.StreamEntries[^2].EntryId)
+                throw new InvalidOperationException($"FR-169: a full render shows one Undo on the newest undoable turn ({items.Children.Count} receipts, {count} Undo).");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>
+    /// FR-168: at 1024 × 700 Down past the last visible option keeps the highlighted option inside the palette's view; the first Escape
+    /// closes the palette and leaves the work in flight running; the second cancels it.
+    /// </summary>
+    private static void CheckSlashPaletteFr168()
+    {
+        using var controller = new WorkbenchController();
+        var studio = new StudioWorkspaceView { Width = 1024, Height = 700 };
+        var window = new Window { Content = studio, Width = 1024, Height = 700 };
+        studio.BindController(controller);
+        window.Show();
+        Settle();
+        try
+        {
+            foreach (string layout in new[] { DisplayPreferences.PromptLayoutInline, DisplayPreferences.PromptLayoutDocked })
+            {
+                studio.SetPromptLayout(layout);
+                var input = studio.CommandInput;
+                input.Focus();
+                input.Text = "/";
+                input.CaretIndex = 1;
+                studio.UpdateLayout();
+                Settle();
+                var popup = studio.FindControl<Border>("SlashPalettePopup")!;
+                var list = studio.FindControl<StackPanel>("SlashPaletteItems")!;
+                var scroller = (ScrollViewer)popup.Child!;
+                if (!studio.IsSlashPaletteOpen || !(scroller.Extent.Height > scroller.Viewport.Height + 1.0))
+                    throw new InvalidOperationException($"FR-168 {layout}: the fixture palette overflows its view ({scroller.Extent.Height:0} vs {scroller.Viewport.Height:0}).");
+                bool scrolled = false;
+                for (int step = 0; step < list.Children.Count; step++)
+                {
+                    input.RaiseEvent(KeyDownOn(input, Key.Down));
+                    studio.UpdateLayout();
+                    var row = list.Children[studio.SelectedPaletteIndex];
+                    double top = row.TranslatePoint(default, (Visual)scroller.Content!)!.Value.Y;
+                    if (top < scroller.Offset.Y - 1.0 || top + row.Bounds.Height > scroller.Offset.Y + scroller.Viewport.Height + 1.0)
+                        throw new InvalidOperationException($"FR-168 {layout}: option {studio.SelectedPaletteIndex} is in view ({top:0}, view {scroller.Offset.Y:0}+{scroller.Viewport.Height:0}).");
+                    scrolled |= scroller.Offset.Y > 0;
+                    if (!input.IsFocused && step == 0)
+                        throw new InvalidOperationException($"FR-168 {layout}: focus stays in the editor.");
+                }
+                if (!scrolled)
+                    throw new InvalidOperationException($"FR-168 {layout}: navigating past the last visible option scrolls the palette.");
+                input.Text = "";
+            }
+            studio.SetPromptLayout(DisplayPreferences.PromptLayoutInline);
+
+            // A job in flight, the palette open: the first Escape closes the palette only; the second cancels the job.
+            var busyField = typeof(StudioWorkspaceView).GetField("activeBusyCts", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            using var busy = new CancellationTokenSource();
+            busyField.SetValue(studio, busy);
+            try
+            {
+                var input = studio.CommandInput;
+                input.Focus();
+                input.Text = "/";
+                input.CaretIndex = 1;
+                studio.UpdateLayout();
+                if (!studio.IsSlashPaletteOpen)
+                    throw new InvalidOperationException("FR-168: the palette opens while the job runs.");
+                input.RaiseEvent(KeyDownOn(input, Key.Escape));
+                if (studio.IsSlashPaletteOpen || busy.IsCancellationRequested)
+                    throw new InvalidOperationException($"FR-168: the first Escape closes the palette and keeps the job ({studio.IsSlashPaletteOpen}, cancelled {busy.IsCancellationRequested}).");
+                input.RaiseEvent(KeyDownOn(input, Key.Escape));
+                if (!busy.IsCancellationRequested)
+                    throw new InvalidOperationException("FR-168: with the palette closed, Escape cancels the job.");
+            }
+            finally
+            {
+                busyField.SetValue(studio, null);
+                studio.CommandInput.Text = "";
+            }
         }
         finally
         {
@@ -434,7 +747,7 @@ public static class StudioDesktopTests
         try
         {
             var prompt = studio.FindControl<StackPanel>("LiveTailPrompt")!;
-            var inlineHost = studio.FindControl<StackPanel>("CliBufferStack")!;
+            var inlineHost = studio.FindControl<Panel>("CliBufferStack")!;
             var dockedHost = studio.FindControl<Border>("DockedPromptHost")!;
             if (studio.PromptLayout != DisplayPreferences.PromptLayoutInline || !ReferenceEquals(prompt.Parent, inlineHost))
                 throw new InvalidOperationException("STU-STREAM: inline is the default and the prompt is the stream's tail.");

@@ -557,7 +557,8 @@
                         ResizeDirection="Rows"
                         ResizeBehavior="PreviousAndNext"
                         ToolTip.Tip="{x:Static studio:StudioCopy.DockedSplitterName}"
-                        AutomationProperties.Name="{x:Static studio:StudioCopy.DockedSplitterName}" />
+                        AutomationProperties.Name="{x:Static studio:StudioCopy.DockedSplitterName}"
+                        AutomationProperties.HelpText="{x:Static studio:StudioCopy.SplitterKeysHelp}" />
 
           <!-- Ruling 356 STU-STREAM: the docked composer's host; the one LiveTailPrompt moves here in Docked layout -->
           <Border x:Name="DockedPromptHost"
@@ -614,7 +615,8 @@
                     ResizeDirection="Columns"
                     ResizeBehavior="PreviousAndNext"
                     ToolTip.Tip="{x:Static studio:StudioCopy.SplitterName}"
-                    AutomationProperties.Name="{x:Static studio:StudioCopy.SplitterName}" />
+                    AutomationProperties.Name="{x:Static studio:StudioCopy.SplitterName}"
+                    AutomationProperties.HelpText="{x:Static studio:StudioCopy.SplitterKeysHelp}" />
 
       <!-- Right Plane: Single-Focus Visual Canvas (Flow 3D / Table / Verdict) -->
       <Border x:Name="ViewerPane" Grid.Column="2" Background="{DynamicResource ViewportBrush}">

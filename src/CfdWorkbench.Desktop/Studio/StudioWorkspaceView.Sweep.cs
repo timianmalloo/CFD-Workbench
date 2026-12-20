@@ -180,6 +180,45 @@ public sealed partial class StudioWorkspaceView
         ShowPlottedValues();
     }
 
+    /// <summary>
+    /// FR-170: the points of the study one of whose cases ran <paramref name="shown"/>, in case order, read off the window's thread. Each
+    /// point names its own case's run; a point without a converged run or without its flow on disk is a gap, never another run's flow.
+    /// Null when no study of this wing has the shown run, or the study has one case.
+    /// </summary>
+    private static IReadOnlyList<SolvedPoint>? StudyPoints(string runsRoot, string surfaceHash, FlowArtifactBundle shown)
+    {
+        string runId = shown.Provenance.RunId;
+        // Newest first: a later study that reused this run is the one the designer last ran.
+        foreach (var record in new StudioStudyStore(runsRoot).ReadAll().Reverse())
+        {
+            if (record.Definition.DesignRef.SurfaceHash != surfaceHash) continue;
+            var view = StudioStudyView.Of(record);
+            if (view.Cases.Count < 2 || !view.Cases.Any(c => c.Selected?.Run?.RunId == runId)) continue;
+            var plan = record.Definition.Plan();
+            return [.. view.Cases.OrderBy(c => c.Case.Index).Select(c => new SolvedPoint(
+                c.Case.Index,
+                StudioCopy.SolvePoint(plan, c.Case.Index),
+                c.Selected?.Run?.RunId ?? "",
+                c.Converged,
+                c.Selected?.Run?.RunId == runId ? shown : PointFlow(runsRoot, surfaceHash, c)))];
+        }
+        return null;
+    }
+
+    /// <summary>The flow written with a converged case's run, or null: missing, damaged, or not this run's or this wing's.</summary>
+    private static FlowArtifactBundle? PointFlow(string runsRoot, string surfaceHash, StudioCaseView point)
+    {
+        if (point.Selected is not { Converged: true, Run: { } run, FlowBundle: { } bundle }) return null;
+        string file = Path.Combine(runsRoot, bundle);
+        if (!File.Exists(file)) return null;
+        try
+        {
+            var flow = FlowArtifactExtractor.ReadBundle(file);
+            return flow.Provenance.RunId == run.RunId && flow.Provenance.SurfaceHash == surfaceHash ? flow : null;
+        }
+        catch (Exception ex) when (ex is ContractError or IOException or UnauthorizedAccessException) { return null; }   // a damaged copy is a gap
+    }
+
     /// <summary>A foil change: the last foil's speed curve goes with its run curves.</summary>
     private void ClearSweepCurve()
     {

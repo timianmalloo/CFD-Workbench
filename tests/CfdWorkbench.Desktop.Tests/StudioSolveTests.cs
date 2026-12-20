@@ -56,6 +56,7 @@ internal static partial class StudioSolveTests
         DesktopChecks.Check("StudioMount_SidePane_HasItsOwnWidthToken", CheckSidePaneToken);
         DesktopChecks.Check("StudioSweep_TwoSpeeds_PauseAfterAPoint_ResumeFinishes_SpeedCurveDrawn_RunsCarryTheStudy", CheckSweep);
         DesktopChecks.Check("StudioSweep_Consent_WholeOrderedListCountAndStopRule_NoDiscards_SingleConfirmRunsOnePoint", CheckSweepConsent);
+        DesktopChecks.Check("StudioSweep_FR170_ReopenedStudy_PointChipsByRunId_EachSelectsItsOwnRun_MissingMiddleBundleIsANamedGap", CheckReopenedSweepChips);
         DesktopChecks.Check("StudioSimSetup_FR161_RevisedSpeed_VisibleEarlierSetupBand_GeometryUnchanged_FreshRunClears", CheckRevisedSetupStaleBand);
         RunSbStudio();
         if (string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_STUDIO"), "1", StringComparison.Ordinal) && OperatingSystem.IsWindows())
@@ -836,6 +837,50 @@ internal static partial class StudioSolveTests
         // The stub reuses the run folder, so the second solve does not finish: P5 then reads unsolved, never the earlier run as current.
         Require(studio.SetupStaleNotice is null && Gate(studio, StudioProofGateIds.P3) == StudioProofStatus.Met && Gate(studio, StudioProofGateIds.P5) != StudioProofStatus.OutOfDate,
             $"a fresh matching run alone clears the band ({studio.SetupStaleNotice}; P3 {Gate(studio, StudioProofGateIds.P3)}: {Summary(studio, StudioProofGateIds.P3)}; P5 {Gate(studio, StudioProofGateIds.P5)}: {Summary(studio, StudioProofGateIds.P5)}; {studio.StreamEntries[^1].Summary})");
+    });
+
+    /// <summary>
+    /// FR-170: a three-speed sweep reopened after a restart gets its point chips back from the study record, one per case in order, each
+    /// showing its own case's run; with the middle point's flow removed from disk, that chip is a named, disabled gap and no other run
+    /// stands in for it.
+    /// </summary>
+    private static void CheckReopenedSweepChips() => With((controller, studio, pump, root) =>
+    {
+        double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
+        controller.FlowRunsRoot = root;
+        controller.CfdSubstrateFactory = new FolderPerRunFactory(root, halfSpan);
+        Require(Confirm(studio, Answer, "/solve sweep --speeds 15,20,25 --angle 3deg").Succeeded, "the sweep starts");
+        pump(() => studio.ActiveSolve.IsCompleted);
+        var view = StudioStudyView.Of(new StudioStudyStore(root).ReadAll().Single());
+        Require(view.Finished && view.Cases.Count == 3 && view.Cases.All(c => c.Converged && c.Selected?.FlowBundle is not null), "three converged points, each with its flow");
+        string[] runIds = [.. view.Cases.OrderBy(c => c.Case.Index).Select(c => c.Selected!.Run!.RunId)];
+        string project = Path.Combine(root, "swept.cfdw.json");
+        Require(Wait(controller.SaveAsync(project)).Code == "OK", "the swept foil is saved");
+
+        void Reopen(bool middleGone) => Reopened(project, root, pump, reopened =>
+        {
+            var panel = reopened.FindControl<StackPanel>("SolvedPointsPanel")!;
+            ToggleButton[] Chips() => [.. panel.Children.OfType<ToggleButton>()];
+            Require(panel.IsVisible && Chips().Length == 3 && reopened.SolvedPointRunIds.SequenceEqual(runIds),
+                $"a chip per point, in case order, by run ({Chips().Length}: {string.Join(",", reopened.SolvedPointRunIds.Select(r => r.Length >= 8 ? r[..8] : r))})");
+            Require(reopened.Viewport.Bundle!.Provenance.RunId == runIds[2] && Chips()[2].IsChecked == true, "the newest point is shown and its chip checked");
+            for (int i = 0; i < 3; i++)
+            {
+                var chip = Chips()[i];
+                if (middleGone && i == 1)
+                {
+                    Require(!chip.IsEnabled && chip.Content as string == StudioCopy.SolvedPointGapChip(1), $"the missing point is a named gap ({chip.Content})");
+                    continue;
+                }
+                Require(chip.IsEnabled && chip.Content as string == StudioCopy.SolvedPointChip(i), $"point {i + 1} has its flow ({chip.Content})");
+                chip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Require(reopened.Viewport.Bundle!.Provenance.RunId == runIds[i] && Chips()[i].IsChecked == true, $"point {i + 1} shows its own run");
+            }
+        });
+
+        Reopen(middleGone: false);
+        File.Delete(Path.Combine(root, view.Cases.Single(c => c.Case.Index == 1).Selected!.FlowBundle!));
+        Reopen(middleGone: true);
     });
 
     /// <summary>

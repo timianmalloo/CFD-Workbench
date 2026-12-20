@@ -148,6 +148,9 @@ public static class StudioCopy
     public static string SolvedPointChip(int index) => string.Create(CultureInfo.InvariantCulture, $"Point {index + 1}"); // COPY-1114
     public static string SolvedPointNoFlow(string label) => $"{label}: no flow to show."; // COPY-1115
 
+    /// <summary>FR-170: a point of a reopened study with no flow on this computer keeps its place, named as a gap.</summary>
+    public static string SolvedPointGapChip(int index) => string.Create(CultureInfo.InvariantCulture, $"Point {index + 1} · no flow"); // COPY-1722
+
     public static string HotspotStation(string station) => $"Station in the foil file: {station}"; // COPY-1116
     public static string HotspotStaged(string command) => $"In the command line: {command}. Press Enter to run it."; // COPY-1117
 
@@ -423,6 +426,9 @@ public static class StudioCopy
     public const string LayoutSlashSummary = "Show the prompt inline at the end of the stream, or docked at the bottom"; // COPY-1526
 
     public const string DockedSplitterName = "Resize the docked prompt. Double-click to fit it to its text."; // COPY-1527
+
+    /// <summary>FR-166: the one keyboard contract both splitters share.</summary>
+    public const string SplitterKeysHelp = "Arrow keys resize. Home resets."; // COPY-1721
 
     // ---------------------------------------------------------------- Rulings 356 & 357 SEAM-WING-01: Studio /wing workflow
 
