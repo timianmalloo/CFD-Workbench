@@ -8,11 +8,8 @@ using CfdWorkbench.Core.Studio;
 
 namespace CfdWorkbench.Cli;
 
-/// <summary>The answers only a command line states, as flags of <c>/solve</c>: the water (fresh, or salt when null), its temperature and the depth. The shared parser reads them for the window too (FR-172).</summary>
-internal sealed record ConsoleSolveOptions(bool? Fresh = null, double? WaterTempC = null, double? DepthMeters = null)
-{
-    public bool Stated => Fresh is not null || WaterTempC is not null || DepthMeters is not null;
-}
+/// <summary>Water and depth flags read by the shared parser. Null means the command left that answer unstated (FR-172).</summary>
+internal sealed record ConsoleSolveOptions(bool? Fresh = null, double? WaterTempC = null, double? DepthMeters = null);
 
 /// <summary>What one console <c>/solve</c> did: the receipt the command line prints, and what ended (null when nothing ran).</summary>
 internal sealed record StudioSolveStep(StudioCommandOutcome Outcome, object? Report, bool AllConverged, string? RetentionNote = null, string? Assumed = null);
@@ -28,8 +25,8 @@ internal sealed class StudioSolveConsole
 {
     private StudioSimReqDraft? draft;
 
-    /// <summary>What the setup in <see cref="draft"/> took for want of a flag, said again by each command that shows or runs it; null when nothing was assumed.</summary>
-    private string? assumed;
+    /// <summary>The flags supplied for the draft, before console defaults filled its missing answers.</summary>
+    private ConsoleSolveOptions draftOptions = new();
 
     /// <summary>Make the substrate factory a checks injects; null is the product's own, which stages under the product runs root.</summary>
     internal static ICfdRunSubstrateFactory? SubstrateFactory { get; set; }
@@ -66,11 +63,12 @@ internal sealed class StudioSolveConsole
         if (solve.Action == "status" && draft is null && Store().ReadAll() is [.., var newest]) return Status(StudioStudyView.Of(newest));
 
         var snapshot = session.Snapshot();
-        var step = Setup(session, snapshot, solve, options);
+        var (step, stated) = Setup(session, snapshot, solve, options);
         var water = StudioSolvePlan.TryWater(step.Draft.WaterKind, step.Draft.WaterTemp);
         if (StudioSolvePlan.FirstSpeedRefusal(step.Draft.Speeds, step.Draft.Trims, step.Draft.Experiment, water) is { } refused)
             return Refuse(StudioSolvePlan.SpeedCode, refused);
         draft = step.Draft;
+        draftOptions = stated;
 
         if (step.Document is null && step.NextQuestion is null)
             return Refuse(step.Findings.FirstOrDefault()?.Code ?? "STU-SIMREQ-INCOMPLETE", step.Findings.FirstOrDefault()?.Message ?? "The simulation setup could not be made.");
@@ -84,27 +82,39 @@ internal sealed class StudioSolveConsole
         int points = step.Document.Scenarios.Count;
         string notes = string.Join(" ", step.Notes ?? []);
         string? echo = StudioSolvePlan.WaterEcho(options.Fresh, options.WaterTempC, options.DepthMeters);
+        string? assumed = Assumptions(stated);
         if (solve.Action != "confirm")
         {
             string ready = $"Simulation setup ready: {points} point{(points == 1 ? "" : "s")}. Type /solve confirm to run it."; // COPY-1154
             return Done(string.Join(" ", new[] { ready, echo, assumed, notes }.Where(t => !string.IsNullOrEmpty(t))), assumed);
         }
         if (print && echo is not null) live.WriteLine(echo);
-        return await ConfirmAsync(session, step.Document, step.Draft.Experiment, live, print, ct).ConfigureAwait(false);
+        return await ConfirmAsync(session, step.Document, step.Draft.Experiment, assumed, live, print, ct).ConfigureAwait(false);
     }
 
-    /// <summary>The setup of this command: a restated one when it states points, arm, water or depth; else the batch's last one, or its
-    /// <c>--experiment</c> flag alone (Ruling 336: that keeps the answers already given).</summary>
-    private StudioSimReqGrillStep Setup(AuthoringSession session, SessionView snapshot, StudioSlashCommand.Solve solve, ConsoleSolveOptions options)
+    /// <summary>A confirmation can finish the batch's setup with just the water or depth flags. Only a new setup takes defaults.</summary>
+    private (StudioSimReqGrillStep Step, ConsoleSolveOptions Stated) Setup(AuthoringSession session, SessionView snapshot, StudioSlashCommand.Solve solve, ConsoleSolveOptions options)
     {
         bool restated = solve.Points is not null || solve.PointCount is not null || solve.PressureArm is not null
-            || options.Stated;
+            || (solve.Action != "confirm" && solve.HasStatedWater());
         if (draft is { } kept && kept.SurfaceHash == snapshot.SurfaceHash && !restated)
-            return solve.Experiment && !kept.Experiment ? StudioOrchestrator.WithExperiment(kept) : StudioOrchestrator.AnswerSimReq(kept, "");
+        {
+            if (solve.Experiment && !kept.Experiment) kept = StudioOrchestrator.WithExperiment(kept).Draft;
+            var stated = new ConsoleSolveOptions(options.Fresh ?? draftOptions.Fresh, options.WaterTempC ?? draftOptions.WaterTempC,
+                options.DepthMeters ?? draftOptions.DepthMeters);
+            string? answer = StudioSolvePlan.WaterAnswer(options.Fresh, options.WaterTempC, options.DepthMeters);
+            return (StudioOrchestrator.AnswerSimReq(kept, answer ?? ""), stated);
+        }
 
         var first = StudioOrchestrator.StartSimReqGrill($"r{session.RevisionOf(snapshot.AcceptedId).Ordinal}", snapshot.SurfaceHash, solve.PointCount, solve.PressureArm, solve.Experiment, solve.Points);
         // assume: a command line that states no water means the salt water at 15 C the run command has always used, and no depth means unknown;
         // confirmed when the Owner rules on the console defaults (decision request); if wrong, only these two defaults change.
+        return (StudioOrchestrator.AnswerSimReq(first.Draft,
+            StudioSolvePlan.WaterAnswer(options.Fresh ?? false, options.WaterTempC ?? OperatingPoints.DefaultTemperatureC, options.DepthMeters, depthUnknownWhenUnstated: true)!), options);
+    }
+
+    private static string? Assumptions(ConsoleSolveOptions options)
+    {
         var assumes = new List<string>(2);
         if (options.Fresh is null || options.WaterTempC is null)
             assumes.Add((options.Fresh is null, options.WaterTempC is null) switch
@@ -114,12 +124,10 @@ internal sealed class StudioSolveConsole
                 _ => string.Create(CultureInfo.InvariantCulture, $"a water temperature of {OperatingPoints.DefaultTemperatureC:0.#} C"),
             });
         if (options.DepthMeters is null) assumes.Add("depth unknown");
-        assumed = assumes.Count == 0 ? null : "Assumed because it was not stated: " + string.Join("; ", assumes) + "."; // COPY-1158
-        return StudioOrchestrator.AnswerSimReq(first.Draft,
-            StudioSolvePlan.WaterAnswer(options.Fresh ?? false, options.WaterTempC ?? OperatingPoints.DefaultTemperatureC, options.DepthMeters, depthUnknownWhenUnstated: true)!);
+        return assumes.Count == 0 ? null : "Assumed because it was not stated: " + string.Join("; ", assumes) + "."; // COPY-1158
     }
 
-    private async Task<StudioSolveStep> ConfirmAsync(AuthoringSession session, SimReqDocument doc, bool experiment, TextWriter live, bool print, CancellationToken ct)
+    private async Task<StudioSolveStep> ConfirmAsync(AuthoringSession session, SimReqDocument doc, bool experiment, string? assumed, TextWriter live, bool print, CancellationToken ct)
     {
         StudioSolvePlan plan;
         try { plan = await Task.Run(() => StudioSolvePlan.From(session, doc, experiment), ct).ConfigureAwait(false); }
@@ -183,7 +191,7 @@ internal sealed class StudioSolveConsole
     private async Task<StudioSolveStep> SweepAsync(AuthoringSession session, StudioSlashCommand.Solve solve, ConsoleSolveOptions options, TextWriter live, bool print,
         CancellationToken ct)
     {
-        var step = Setup(session, session.Snapshot(), solve with { Points = [solve.Points![0]], PointCount = 1 }, options);
+        var (step, _) = Setup(session, session.Snapshot(), solve with { Points = [solve.Points![0]], PointCount = 1 }, options);
         if (step.Document is null)
             return Refuse(step.Findings.FirstOrDefault()?.Code ?? "STU-SIMREQ-INCOMPLETE", step.NextQuestion ?? step.Findings.FirstOrDefault()?.Message ?? "The simulation setup could not be made.");
         if (step.Findings.FirstOrDefault(f => f.Severity == "error") is { } finding)
@@ -200,7 +208,7 @@ internal sealed class StudioSolveConsole
         var plan = study.Plan();
         if (print)
         {
-            if (assumed is not null) await live.WriteLineAsync(assumed).ConfigureAwait(false);
+            if (Assumptions(options) is { } assumed) await live.WriteLineAsync(assumed).ConfigureAwait(false);
             await live.WriteLineAsync(StudioSweepCopy.Started(study)).ConfigureAwait(false);
             await live.WriteLineAsync(plan.CheckedOn()).ConfigureAwait(false);
         }

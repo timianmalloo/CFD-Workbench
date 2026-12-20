@@ -80,7 +80,7 @@ public abstract record StudioSlashCommand(string RawCommand)
         double? DepthMeters = null) : StudioSlashCommand(RawCommand)
     {
         /// <summary>True when the command states the water (<c>--water</c>, <c>--water-temp</c>) or the depth (<c>--depth</c>), FR-172.</summary>
-        public bool WaterStated => Fresh is not null || WaterTempC is not null || DepthMeters is not null;
+        public bool HasStatedWater() => Fresh is not null || WaterTempC is not null || DepthMeters is not null;
     }
 
     public sealed record Flow(

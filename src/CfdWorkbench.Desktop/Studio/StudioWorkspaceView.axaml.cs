@@ -197,6 +197,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     private StudioAssessmentNarrative? latestNarrative;
     private StudioProofState? latestProofState;
     private CancellationTokenSource? liveStreamCts;
+    private bool samplingVelocity;
     private readonly DispatcherTimer busyHeartbeatTimer;
     private ActiveStudioBusyOperation? activeBusyOp;
     private CancellationTokenSource? activeBusyCts;
@@ -544,6 +545,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     public void ApplyStreamFrame(StudioStreamFrame frame)
     {
         ArgumentNullException.ThrowIfNull(frame);
+        if (samplingVelocity) return; // A poll posted before cancellation can arrive after the last iteration.
         var tel = frame.Telemetry;
         LiveCurves.ApplyFrame(frame);
         ShowLiveCurves();
@@ -5029,10 +5031,16 @@ public sealed partial class StudioWorkspaceView : UserControl
             if (point.Ended) return;
             var now = heard.Now;
             point.CaseDirectory = now.CaseDirectory ?? point.CaseDirectory;
-            // FR-171: the sampling phase is said even while the live monitor shows the solver's curves, which no longer move.
+            // FR-171: solver iterations have ended. Keep the last curves and let only sampling advance the strip.
             if (now.SamplingText is { } sampling)
+            {
+                samplingVelocity = true;
+                liveStreamCts?.Cancel();
                 RunIterationText.Text = point.Label + " · " + sampling;
-            else if (now.Iteration is null && !IsLiveRunActive)
+                return;
+            }
+            if (samplingVelocity) return;
+            if (now.Iteration is null && !IsLiveRunActive)
                 RunIterationText.Text = point.Label + " · " + RunCopy.Progress(now, point.Clock.Elapsed);
             else if (point.Monitor.IsCompleted && point.CaseDirectory is { } dir && heard.Model is { } model)
                 point.Monitor = StartLiveStreamAsync(new StudioStreamOptions(dir) { SnapshotRequest = plan.FlowRequest(model, now.RunId, dir) }, stopped);
@@ -5047,6 +5055,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         point.Ended = true;
         liveStreamCts?.Cancel();
         await point.Monitor.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+        samplingVelocity = false;
         // The curves stay live until the run's converged label exists (the mesh gate and the convergence check both passed).
         LiveCurves.Complete(result.Outcome?.ConvergedLabel);
 

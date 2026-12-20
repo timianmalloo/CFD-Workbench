@@ -28,6 +28,10 @@ internal static partial class StudioSolveTests
     internal static void Run()
     {
         DesktopChecks.Check("StudioSolve_Converged_LoadsFlow_RecordsRunAndProof", CheckConverged);
+        DesktopChecks.Check("StudioSolve_Sampling_FailureKeepsForcesAndClearsPriorStreamlines", () => CheckHeldSampler(SampleEnd.Failure));
+        DesktopChecks.Check("StudioSolve_Sampling_SuccessLoadsNewStreamlines", () => CheckHeldSampler(SampleEnd.Success));
+        DesktopChecks.Check("StudioSolve_Sampling_StopKeepsCompletedSolve", () => CheckHeldSampler(SampleEnd.Stop));
+        DesktopChecks.Check("StudioSolve_TemperatureOnConfirm_PreservesFreshWater", CheckTemperatureOnConfirm);
         DesktopChecks.Check("StudioSolve_Stop_CancelsTheRunItself_NoResultLeft", CheckStop);
         DesktopChecks.Check("StudioSolve_Failed_SaysSo_ProofRefused", CheckFailed);
         DesktopChecks.Check("StudioSolve_RefusedSetup_StartsNothing_RecordsNoConfirm", CheckRefusedSetup);
@@ -89,6 +93,98 @@ internal static partial class StudioSolveTests
             turn.ReceiptSummary.Contains("no cavitation", StringComparison.Ordinal), "the turn names the run, its result and what it leaves out: " + turn.ReceiptSummary);
         Require(studio.StreamEntries.All(e => StudioNarrativeBuilder.IsCopyClean(e.Summary, out _)), "the copy is clean");
         Require(studio.StreamEntries[^1].Summary == turn.ReceiptSummary, "the stream shows the same line: " + studio.StreamEntries[^1].Summary);
+    });
+
+    private enum SampleEnd { Failure, Success, Stop }
+
+    private static void CheckHeldSampler(SampleEnd end) => With((controller, studio, pump, root) =>
+    {
+        var snapshot = controller.ActiveSession.Snapshot();
+        double halfSpan = Placement.TipOf(snapshot.Source).HalfSpanMeters;
+        studio.LoadFlowBundle(StudioDesktopTests.BuildSampleFlowBundle(snapshot.SurfaceHash) with
+        {
+            FlowFieldSource = "postProcessing/flowField/1200: near, tip"
+        });
+        Require(studio.Viewport.Bundle is { FlowFieldSource: not null, Streamlines.Count: > 0 }, "the previous run has sampled streamlines");
+
+        var solving = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sampling = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var solver = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+        {
+            OnSolveOutputs = dir => WriteFlow(dir, halfSpan),
+            HoldSolve = solving,
+            SampleFlowAsync = async (request, ct) =>
+            {
+                using var stop = ct.Register(() => release.TrySetResult());
+                sampling.SetResult();
+                await release.Task;
+                if (ct.IsCancellationRequested) return new(-1, "", "", Cancelled: true, TimedOut: false, DurationMs: 10);
+                if (end == SampleEnd.Failure) return new(1, "", "", false, false, 10);
+                // Two uniform velocity boxes covering the seeds and wake, in the sampler's x y z Ux Uy Uz format.
+                string folder = Directory.CreateDirectory(Path.Combine(request.CaseDirectory, "postProcessing", FlowFieldSampling.SampleObject, "500")).FullName;
+                var rows = from x in new[] { -1, 0, 1, 2 } from y in new[] { 0, 1, 2 } from z in new[] { -1, 0, 1 } select $"{x} {y} {z} 7.7 0 0";
+                foreach (string name in new[] { "near_U.xy", "tip_U.xy" }) File.WriteAllLines(Path.Combine(folder, name), rows);
+                return new(0, "", "", false, false, 10);
+            }
+        };
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(solver);
+        Require(Confirm(studio, Answer).Succeeded, "the run starts");
+        var strip = studio.FindControl<TextBlock>("RunIterationText")!;
+        try
+        {
+            pump(() => studio.IsLiveRunActive && strip.Text!.StartsWith("Iteration 500", StringComparison.Ordinal));
+            var queued = new StudioInSituStreamer(new StudioStreamOptions(solver.LastCaseDirectory!)).Poll();
+            solving.SetResult();
+            pump(() => sampling.Task.IsCompleted && strip.Text!.Contains(CfdRunProgress.SamplingPhase, StringComparison.Ordinal));
+            string? phase = strip.Text;
+            studio.ApplyStreamFrame(queued); // A frame already posted when the monitor was cancelled.
+            Require(strip.Text == phase && !studio.IsLiveRunActive, $"sampling owns the strip after a queued frame: {strip.Text}, monitor active: {studio.IsLiveRunActive}");
+            if (end == SampleEnd.Failure)
+            {
+                pump(() => strip.Text != phase);
+                Require(strip.Text!.Contains(CfdRunProgress.SamplingPhase, StringComparison.Ordinal), "elapsed sampling time advances: " + strip.Text);
+            }
+            Require(studio.IsSolveRunning && !studio.ActiveSolve.IsCompleted && studio.FindControl<Border>("LiveRunStrip")!.IsVisible &&
+                studio.StreamEntries.All(e => e.Kind != "sim-result"), "sampling stays visible before any result");
+            if (end == SampleEnd.Stop) Require(Wait(studio.ExecuteCommandAsync("/solve stop")).Succeeded, "stop reaches sampling");
+            else release.SetResult();
+            pump(() => studio.ActiveSolve.IsCompleted);
+        }
+        finally
+        {
+            solving.TrySetResult();
+            release.TrySetResult();
+            pump(() => studio.ActiveSolve.IsCompleted);
+        }
+        var run = controller.ReadCfdLedger().Runs.Single().Run;
+        string receipt = studio.StreamEntries.Single(e => e.Kind == "sim-result").Summary;
+        Require(run.CurrentState == CfdRunState.Completed && Gate(studio, StudioProofGateIds.P4) == StudioProofStatus.Met &&
+            receipt.Contains("lift coefficient 0.412", StringComparison.Ordinal), "the force result stands: " + receipt);
+        var bundle = studio.Viewport.Bundle;
+        Require(!studio.IsSolveRunning && !studio.IsLiveRunActive && !studio.FindControl<Border>("LiveRunStrip")!.IsVisible &&
+            bundle?.Provenance.RunId == run.RunId && !bundle.Provenance.IsInSituCheckpoint,
+            "the final flow belongs to this run");
+        if (end == SampleEnd.Success)
+            Require(bundle is { FlowFieldSource: not null, Streamlines.Count: > 0 } && !receipt.Contains("sample failed", StringComparison.Ordinal), receipt);
+        else
+        {
+            string reason = end == SampleEnd.Stop ? "was stopped before it finished" : "exited with code 1";
+            Require(bundle is { FlowFieldSource: null, Streamlines.Count: 0 }, "no previous velocity field survives");
+            Require(receipt.Split("Forces kept", StringSplitOptions.None).Length == 2 && receipt.Contains(reason, StringComparison.Ordinal) &&
+                receipt.Contains("solve this point again", StringComparison.Ordinal), "one explanation and repair: " + receipt);
+        }
+    });
+
+    private static void CheckTemperatureOnConfirm() => With((controller, studio, pump, root) =>
+    {
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true));
+        Require(Wait(studio.ExecuteCommandAsync("/solve --points 15kn@3deg --water fresh")).Succeeded, "fresh water is staged");
+        var confirm = Wait(studio.ExecuteCommandAsync("/solve confirm --water-temp 18 --depth 45cm"));
+        Require(confirm.Succeeded, confirm.ReceiptLine);
+        pump(() => studio.ActiveSolve.IsCompleted);
+        var run = controller.ReadCfdLedger().Runs.Single().Run;
+        Require(run.Water == WaterTable.At(18, 0) && run.Op.HRef == 0.45, $"a temperature alone keeps fresh water: {run.Water}");
     });
 
     private static void CheckStop() => With((controller, studio, pump, root) =>

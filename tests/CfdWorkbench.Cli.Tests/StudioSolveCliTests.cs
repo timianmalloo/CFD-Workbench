@@ -30,6 +30,7 @@ internal static class StudioSolveCliTests
         failures += await RunOne("StudioSolveCli_Fr129_EveryPrintedLine_PassesTheLab01ClaimLint", CheckLab01LintAsync);
         failures += await RunOne("StudioSolveCli_Fr172_WaterFlagsReadByTheSharedParser_EchoedWithUnits_InvalidRefused", CheckWaterFlagsSharedAsync);
         failures += await RunOne("StudioSolveCli_Fr171_SamplingPhaseAndSampleFailure_SaidInCleanCopy", CheckSamplingCopy);
+        failures += await RunOne("StudioSolveCli_Fr171_HeldSampler_ProgressBeforeRelease_FailureKeepsForces", CheckHeldSamplerAsync);
         return failures;
     }
 
@@ -48,6 +49,15 @@ internal static class StudioSolveCliTests
         var (exit, text) = await CommandAsync(command);
         Require(exit == 0 && text.Contains("From the command: fresh water at 18 °C; depth 0.45 m, used for the cavitation check", StringComparison.Ordinal),
             $"the ready line echoes the water and depth with units ({exit}): {text}");
+        string project = Path.Combine(TestTemp.NewDirectory("studio-solve-water-"), "staged.cfdw.json");
+        (exit, text) = await CommandAsync("/solve --points 15kn@3deg --water fresh\n/solve confirm --water-temp 18 --depth 45cm", "--out", project);
+        Require(exit == 0 && text.Contains("From the command: water temperature 18 °C; depth 0.45 m", StringComparison.Ordinal) &&
+            !text.Contains("Assumed because it was not stated: salt water", StringComparison.Ordinal), "confirmation states only the supplied flags: " + text);
+        using (var saved = await Cli.OpenAsync(project, CancellationToken.None))
+        {
+            var run = saved.ReadCfdLedger().Runs.Single().Run;
+            Require(run.Water == WaterTable.At(18, 0) && run.Op.HRef == 0.45, "the staged point keeps fresh water at the confirmed temperature and depth");
+        }
         foreach (var (bad, reason) in new[] { ("--water brackish", "--water must be salt or fresh."), ("--water-temp NaN", "--water-temp takes a temperature"),
                      ("--depth 0cm", "--depth takes a depth below the surface"), ("--depth", "Missing value after '--depth'.") })
         {
@@ -70,6 +80,46 @@ internal static class StudioSolveCliTests
         }
         Require(failed.Contains("Forces kept", StringComparison.Ordinal) && failed.Contains("solve this point again", StringComparison.Ordinal), "the repair is said: " + failed);
         return Task.CompletedTask;
+    }
+
+    private static async Task CheckHeldSamplerAsync()
+    {
+        using var session = await Cli.OpenAsync("example", CancellationToken.None);
+        double halfSpan = Placement.TipOf(session.Snapshot().Source).HalfSpanMeters;
+        using var output = new StringWriter();
+        var entered = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<SubstrateProcessResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var solver = new FakeCfdRunSubstrate(TestTemp.NewDirectory("studio-solve-sample-"), cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+        {
+            OnSolveOutputs = dir => WriteFlow(dir, halfSpan),
+            SampleFlowAsync = (_, ct) =>
+            {
+                entered.SetResult(output.ToString());
+                return release.Task.WaitAsync(ct);
+            }
+        };
+        StudioSolveConsole.SubstrateFactory = new StubFactory(solver, null);
+        var parsed = StudioSolveConsole.Parse("/solve confirm --points 15kn@3deg --depth 45cm", out var options);
+        var running = new StudioSolveConsole().RunAsync(session, (CfdWorkbench.Core.Studio.StudioSlashCommand.Solve)parsed.Command!,
+            options, output, print: true, CancellationToken.None);
+        try
+        {
+            await Task.WhenAny(entered.Task, running).WaitAsync(TimeSpan.FromSeconds(30));
+            Require(entered.Task.IsCompleted && !running.IsCompleted, "the console waits for the velocity sample");
+            string live = await entered.Task;
+            Require(live.Contains("Solve complete · sampling velocity · 0 min 00 s", StringComparison.Ordinal) &&
+                !live.Contains("Solve ended:", StringComparison.Ordinal) && !live.Contains("Flow bundle:", StringComparison.Ordinal), "in progress: " + live);
+        }
+        finally { release.SetResult(new(1, "", "", false, false, 10)); }
+        var result = await running;
+        string text = output.ToString();
+        var run = session.ReadCfdLedger().Runs.Single().Run;
+        Require(result.AllConverged && run.CurrentState == CfdRunState.Completed && run.ResidualSummary?.ClWindowMean is > 0.411 and < 0.413,
+            "the converged force result survives the failed sample: " + text);
+        Require(text.Split("Forces kept", StringSplitOptions.None).Length == 2 && text.Contains("The velocity sampling exited with code 1.", StringComparison.Ordinal) &&
+            text.Contains("solve this point again", StringComparison.Ordinal) && !text.Contains("Flow not read:", StringComparison.Ordinal), "one repair: " + text);
+        foreach (string line in (text + result.Outcome.ReceiptLine).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            Require(CfdWorkbench.Core.Assistant.Lab01CopyLint.CheckText(line).Passed, "LAB-01 failed on: " + line);
     }
 
     private static async Task<int> RunOne(string name, Func<Task> check)
@@ -252,7 +302,7 @@ internal static class StudioSolveCliTests
 
         // FR-172: Studio's own parser reads these flags for the window and the console alike, so neither ignores them silently.
         foreach (string flag in new[] { "--water fresh", "--water-temp 20", "--depth 45cm" })
-            Require(CfdWorkbench.Core.Studio.StudioSlashCommandParser.Parse("/solve " + flag).Command is CfdWorkbench.Core.Studio.StudioSlashCommand.Solve { WaterStated: true },
+            Require(CfdWorkbench.Core.Studio.StudioSlashCommandParser.Parse("/solve " + flag).Command is CfdWorkbench.Core.Studio.StudioSlashCommand.Solve solve && solve.HasStatedWater(),
                 $"Studio's parser takes {flag}");
     }
 

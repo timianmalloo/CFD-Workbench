@@ -98,15 +98,17 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
 
     /// <summary>
     /// FR-172: the setup answer the <c>--water</c>, <c>--water-temp</c> and <c>--depth</c> flags give, in the words the setup reads, the same
-    /// in the window and the console: "fresh water at 18 C, 0.45 m deep". Only stated parts are said; a temperature without a kind is salt
-    /// water (the console's default). <paramref name="depthUnknownWhenUnstated"/> says "the depth is unknown" for a missing depth. Null when
+    /// in the window and the console: "fresh water at 18 C, 0.45 m deep". A temperature alone leaves the water kind unchanged.
+    /// <paramref name="depthUnknownWhenUnstated"/> says "the depth is unknown" for a missing depth. Null when
     /// nothing is said.
     /// </summary>
     public static string? WaterAnswer(bool? fresh, double? waterTempC, double? depthMeters, bool depthUnknownWhenUnstated = false)
     {
         var parts = new List<string>(2);
-        if (fresh is not null || waterTempC is not null)
-            parts.Add((fresh == true ? "fresh" : "salt") + (waterTempC is { } c ? string.Create(CultureInfo.InvariantCulture, $" water at {c:R} C") : " water"));
+        if (fresh is { } isFresh)
+            parts.Add((isFresh ? "fresh" : "salt") + (waterTempC is { } c ? string.Create(CultureInfo.InvariantCulture, $" water at {c:R} C") : " water"));
+        else if (waterTempC is { } temperature)
+            parts.Add(string.Create(CultureInfo.InvariantCulture, $"{temperature:R} C"));
         if (depthMeters is { } m) parts.Add(string.Create(CultureInfo.InvariantCulture, $"{m:R} m deep"));
         else if (depthUnknownWhenUnstated) parts.Add("the depth is unknown");
         return parts.Count == 0 ? null : string.Join(", ", parts);
@@ -119,9 +121,11 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
     public static string? WaterEcho(bool? fresh, double? waterTempC, double? depthMeters)
     {
         var parts = new List<string>(2);
-        if (fresh is not null || waterTempC is not null)
-            parts.Add((fresh == true ? "fresh" : "salt") + " water"
+        if (fresh is { } isFresh)
+            parts.Add((isFresh ? "fresh" : "salt") + " water"
                 + (waterTempC is { } c ? string.Create(CultureInfo.InvariantCulture, $" at {c:0.#} °C") : ""));
+        else if (waterTempC is { } temperature)
+            parts.Add(string.Create(CultureInfo.InvariantCulture, $"water temperature {temperature:0.#} °C"));
         if (depthMeters is { } m)
             parts.Add(string.Create(CultureInfo.InvariantCulture, $"depth {m:0.###} m, used for the cavitation check; the half-wing solve has no water surface"));
         return parts.Count == 0 ? null : "From the command: " + string.Join("; ", parts) + ".";
