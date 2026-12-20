@@ -4,6 +4,15 @@ using CfdWorkbench.Core.WingDesign;
 
 namespace CfdWorkbench.Analysis.WingDesign;
 
+/// <summary>One sampled station. The brief supplies one maximum-speed σ for the entire span.</summary>
+public sealed record WingStationEvidence(StationFrame Frame, Tier1StationScreenResult Screen, double? ScalarSigma,
+    string? ConfidenceUnavailableReason)
+{
+    public bool CruiseReOutside => Screen.LocalReynolds is < WingBriefCompiler.AdmittedReMin or > WingBriefCompiler.AdmittedReMax;
+    public double? Confidence => ConfidenceUnavailableReason == null && double.IsFinite(Screen.MinAnalysisConfidence)
+        ? Screen.MinAnalysisConfidence : null;
+}
+
 /// <summary>
 /// Tier-1 spanwise station screener (<c>FR-150</c>, <c>AI-02</c>).
 /// Screens every authored station (<c>root 0%</c>, <c>mid 55%</c>, <c>tip 100%</c>, or 4-station override)
@@ -25,13 +34,30 @@ public sealed class Tier1StationScreener
         byte[] foilDslBytes,
         CancellationToken cancellation = default)
     {
-        ArgumentNullException.ThrowIfNull(brief);
         ArgumentNullException.ThrowIfNull(candidate);
-        ArgumentNullException.ThrowIfNull(foilDslBytes);
+        var stations = candidate.Stations.Select(s => (s.StationLabel, s.ProfileId, ResolveStationEta(s))).ToArray();
+        return Sample(brief, stations, foilDslBytes, cancellation).Select(row => row.Screen).ToArray();
+    }
 
-        var etas = new double[candidate.Stations.Count];
-        for (int i = 0; i < candidate.Stations.Count; i++)
-            etas[i] = ResolveStationEta(candidate.Stations[i]);
+    /// <summary>Resample the supplied geometry. Strategy screens predate any Tier 2 control-point patches.</summary>
+    public IReadOnlyList<WingStationEvidence> StationEvidence(WingDesignBrief brief, SourceParse verified,
+        CancellationToken cancellation = default)
+    {
+        ArgumentNullException.ThrowIfNull(verified);
+        var stations = verified.Authored().Assignments
+            .Select(a => (a.Eta.ToString("0.###%", CultureInfo.InvariantCulture), a.ProfileName, a.Eta)).ToArray();
+        return Sample(brief, stations, verified.Source, cancellation);
+    }
+
+    private IReadOnlyList<WingStationEvidence> Sample(WingDesignBrief brief,
+        IReadOnlyList<(string StationLabel, string ProfileId, double Eta)> stations,
+        byte[] foilDslBytes, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(brief);
+        ArgumentNullException.ThrowIfNull(foilDslBytes);
+        if (stations.Count == 0 || brief.OperatingTargets.Count == 0) return [];
+
+        var etas = stations.Select(s => s.Eta).ToArray();
 
         IReadOnlyList<SectionSample> samples = PanelMethod.SampleSections(foilDslBytes, etas, PanelMethod.DefaultPanelCount, cancellation);
         double vMin = brief.OperatingTargets[0].SpeedMps;
@@ -39,11 +65,12 @@ public sealed class Tier1StationScreener
         double vMax = brief.OperatingTargets[^1].SpeedMps;
         double sigmaAtVMax = brief.OperatingTargets[^1].CavitationNumberSigma;
 
-        var results = new List<Tier1StationScreenResult>(candidate.Stations.Count);
-        for (int i = 0; i < candidate.Stations.Count; i++)
+        double? scalarSigma = double.IsFinite(sigmaAtVMax) && sigmaAtVMax > 0 ? sigmaAtVMax : null;
+        var results = new List<WingStationEvidence>(stations.Count);
+        for (int i = 0; i < stations.Count; i++)
         {
             cancellation.ThrowIfCancellationRequested();
-            var spec = candidate.Stations[i];
+            var spec = stations[i];
             var sample = samples[i];
             double chord = sample.Frame.ChordMeters;
             double reMin = vMin * chord / brief.Water.Nu;
@@ -68,16 +95,16 @@ public sealed class Tier1StationScreener
                 insideRe = false;
                 warnings.Add($"ReAboveAdmittedMax ({reMax:0} > {WingBriefCompiler.AdmittedReMax:0})");
             }
-            if (eval.MinAnalysisConfidence < 0.50)
+            if (eval.MinAnalysisConfidence < ExploitationGuard.ConfidenceFailThreshold)
                 warnings.Add("LowAnalysisConfidenceBelowFloor");
-            else if (eval.MinAnalysisConfidence < 0.85)
+            else if (eval.MinAnalysisConfidence < ExploitationGuard.ConfidenceWarnThreshold)
                 warnings.Add("LowAnalysisConfidenceAdvisory");
-            if (eval.NcritSpreadPct > 12.0)
+            if (eval.NcritSpreadPct > ExploitationGuard.MaxNcritSpreadPct)
                 warnings.Add("NcritSpreadAbove12Pct");
-            if (eval.MaxSuctionNegCpAlpha0To6 > sigmaAtVMax)
+            if (eval.MaxSuctionNegCpAlpha0To6 > scalarSigma)
                 warnings.Add("SuctionPeakExceedsSigmaAtVMax (K3D-SEC-09)");
 
-            results.Add(new Tier1StationScreenResult(
+            var screen = new Tier1StationScreenResult(
                 StationLabel: spec.StationLabel,
                 Eta: etas[i],
                 ProfileId: spec.ProfileId,
@@ -89,7 +116,9 @@ public sealed class Tier1StationScreener
                 MinAnalysisConfidence: eval.MinAnalysisConfidence,
                 MaxSuctionNegCp: eval.MaxSuctionNegCpAlpha0To6,
                 InsideAdmittedReBracket: insideRe,
-                Warnings: warnings));
+                Warnings: warnings);
+            results.Add(new WingStationEvidence(sample.Frame, screen, scalarSigma,
+                eval.Computable ? null : eval.UncomputableReason ?? "Section polar unavailable."));
         }
 
         return results;

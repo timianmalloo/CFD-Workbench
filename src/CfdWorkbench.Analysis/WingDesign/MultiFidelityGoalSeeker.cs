@@ -21,6 +21,12 @@ public sealed record WingGoalSeekRequest(
     double? MaxDeflectionPercentSpan = null,
     string LaminateId = "ud-sm-carbon-135");
 
+/// <summary>One completed trial, without geometry or a Pareto rank. Partial results cannot be promoted.</summary>
+public sealed record WingTrial(string CandidateSlug, int Number, double? WeightedDragN, string? RefusalReason);
+
+/// <summary>A tier transition or one completed evaluation across all archetypes.</summary>
+public sealed record WingGoalSeekProgress(int Tier, int Completed, int Budget, TimeSpan Elapsed, WingTrial? Evaluation);
+
 /// <summary>
 /// Multi-fidelity Tier-1 + Tier-2 Pareto goal-seeker (<c>FR-150</c>, <c>FR-152</c>, <c>D-W2..D-W5</c>).
 /// Drives inner LHS + Hooke-Jeeves directly over <see cref="FoilSource.PatchControlValues"/>,
@@ -75,10 +81,11 @@ public sealed class MultiFidelityGoalSeeker
         WingStrategyCandidateRecord StrategyCandidate,
         IReadOnlyList<Tier1StationScreenResult> Tier1Screens,
         InnerEvaluation Best,
-        int EvaluationsRun,
         bool WallBudgetHit);
 
-    public WingGoalSeekReport Run(WingGoalSeekRequest request, CancellationToken cancellation = default)
+    /// <param name="progress">Optional synchronous observer. Calls are serialized across search workers.</param>
+    public WingGoalSeekReport Run(WingGoalSeekRequest request, CancellationToken cancellation = default,
+        Action<WingGoalSeekProgress>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var brief = request.Brief ?? throw new ContractError("WING-BRIEF-INVALID", "Design brief is required.");
@@ -109,6 +116,21 @@ public sealed class MultiFidelityGoalSeeker
         var candidates = strategy.Candidates;
         var outcomes = new ArchetypeSearchOutcome[candidates.Count];
         int totalEvalsRun = 0;
+        var progressLock = new object();
+        void Publish(int tier, string slug, InnerEvaluation? trial)
+        {
+            // Serialize only publication. Stop and the next completed trial share this boundary.
+            lock (progressLock)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                if (trial != null) totalEvalsRun++;
+                progress?.Invoke(new WingGoalSeekProgress(tier, totalEvalsRun,
+                    candidates.Count * request.MaxEvalsPerArchetype, globalSw.Elapsed,
+                    trial == null ? null : new WingTrial(slug, trial.EvaluationIndex + 1,
+                        trial.Feasible ? trial.WeightedDragN : null, trial.RefusalReason)));
+            }
+        }
+
         int maxWorkers = Math.Clamp(Environment.ProcessorCount / 2, 1, candidates.Count);
 
         var parallelOptions = new ParallelOptions
@@ -128,10 +150,11 @@ public sealed class MultiFidelityGoalSeeker
                 request,
                 archSeed,
                 globalSw,
+                Publish,
                 cancellation);
             outcomes[archetypeIdx] = outcome;
-            Interlocked.Add(ref totalEvalsRun, outcome.EvaluationsRun);
         });
+        cancellation.ThrowIfCancellationRequested();
 
         bool anyWallBudget = outcomes.Any(o => o.WallBudgetHit);
         string terminationReason = anyWallBudget ? "wall-budget-exhausted" : "completed";
@@ -170,14 +193,17 @@ public sealed class MultiFidelityGoalSeeker
         WingGoalSeekRequest request,
         int archSeed,
         Stopwatch globalSw,
+        Action<int, string, InnerEvaluation?> publish,
         CancellationToken cancellation)
     {
+        publish(1, stratCand.CandidateSlug, null);
         var (baselineBytes, _) = WingReportModels.VerifyAndDecodeFoilDsl(
             stratCand.FoilDslBase64Chunks,
             stratCand.SourceBlake3,
             stratCand.SurfaceHash);
 
         var tier1Screens = tier1Screener.ScreenStations(request.Brief, stratCand, baselineBytes, cancellation);
+        publish(2, stratCand.CandidateSlug, null);
         var vars = BuildSearchVariables(baselineBytes, request.UnfreezeThickness);
         double[] baselineVec = vars.Select(v => v.BaselineValue).ToArray();
 
@@ -198,8 +224,10 @@ public sealed class MultiFidelityGoalSeeker
         InnerEvaluation EvalVector(double[] vec)
         {
             cancellation.ThrowIfCancellationRequested();
-            int idx = evalsRun++;
-            return EvaluateCandidateVector(idx, baselineBytes, vec, vars, request, cancellation);
+            var trial = EvaluateCandidateVector(evalsRun, baselineBytes, vec, vars, request, cancellation);
+            evalsRun++;
+            publish(2, stratCand.CandidateSlug, trial);
+            return trial;
         }
 
         var baseEval = EvalVector(baselineVec);
@@ -311,7 +339,6 @@ public sealed class MultiFidelityGoalSeeker
             StrategyCandidate: stratCand,
             Tier1Screens: tier1Screens,
             Best: bestEval,
-            EvaluationsRun: evalsRun,
             WallBudgetHit: wallBudgetHit);
     }
 

@@ -1,6 +1,9 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Threading;
 using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
@@ -23,6 +26,10 @@ public partial class StudioWorkspaceView
     private WingDesignBrief? activeWingBrief;
     private WingStrategyReport? activeWingStrategy;
     private WingGoalSeekReport? activeWingGoalSeek;
+    private const string LocalScreening = "Local screening · no API key used";
+    private sealed record WingSource(AuthoringSession? Session, string? AcceptedId, string BriefBlake3, int Seed, string Command);
+    private WingSource? wingSource;
+    private WingCandidatePane? wingPane;
     private readonly CatalogEnvelopeEvaluator wingEnvelopeEvaluator = new();
 
     /// <summary>Most recently compiled operating-envelope brief in this Studio session.</summary>
@@ -35,7 +42,61 @@ public partial class StudioWorkspaceView
     public WingGoalSeekReport? ActiveWingGoalSeek => activeWingGoalSeek;
 
     /// <summary>Internal seam for deterministic tamper-refusal tests.</summary>
-    internal void ReplaceWingGoalSeekForTesting(WingGoalSeekReport? report) => activeWingGoalSeek = report;
+    internal void ReplaceWingGoalSeekForTesting(WingGoalSeekReport? report)
+    {
+        activeWingBrief ??= report?.Brief;
+        SetWingReport(report, report == null ? null : wingSource ?? CaptureWingSource(report.Brief, report.Seed, "/wing goal-seek"));
+    }
+
+    private WingSource CaptureWingSource(WingDesignBrief brief, int seed, string command) =>
+        new(controller?.ActiveSession, controller?.ActiveSession.CurrentAcceptedId, brief.BriefBlake3, seed, command);
+
+    private bool WingIsCurrent() =>
+        activeWingGoalSeek is { } report && wingSource is { } source &&
+        ReferenceEquals(source.Session, controller?.ActiveSession) && source.AcceptedId == source.Session?.CurrentAcceptedId &&
+        source.BriefBlake3 == activeWingBrief?.BriefBlake3 && source.BriefBlake3 == report.BriefBlake3 &&
+        source.BriefBlake3 == report.Brief.BriefBlake3 && source.Seed == report.Seed;
+
+    private void SetWingReport(WingGoalSeekReport? report, WingSource? source)
+    {
+        if (wingPane is { } old)
+        {
+            old.CancelPreview();
+            if (old.Parent is Panel panel) panel.Children.Remove(old);
+            wingPane = null;
+        }
+        activeWingGoalSeek = report;
+        wingSource = source;
+        if (report == null || source == null) return;
+
+        var pane = new WingCandidatePane(report, PreviewWingAsync);
+        wingPane = pane;
+        pane.Promote.Click += async (_, _) =>
+        {
+            if (pane.Selected is { Feasible: true } selected && ReferenceEquals(pane, wingPane))
+                await ExecuteUiSecondaryCommandAsync($"/wing promote {selected.CandidateSlug}");
+        };
+        pane.Rerun.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync(source.Command);
+        WatchWingRevision(pane, () => pane.SetCurrent(WingIsCurrent()));
+        if (StreamItemsPanel.Children.LastOrDefault() is StackPanel receipt) receipt.Children.Add(pane);
+        else CliBufferStack.Children.Insert(CliBufferStack.Children.IndexOf(StreamItemsPanel) + 1, pane);
+    }
+
+    // Observe outside edits only while this receipt is mounted. Commands always recheck the session directly.
+    private void WatchWingRevision(Control control, Action refresh)
+    {
+        var owner = controller;
+        control.AttachedToVisualTree += (_, _) =>
+        {
+            if (owner != null) owner.Changed += refresh;
+            refresh();
+        };
+        control.DetachedFromVisualTree += (_, _) =>
+        {
+            if (owner != null) owner.Changed -= refresh;
+        };
+        refresh();
+    }
 
     private async Task<StudioCommandOutcome> ExecuteWingSlashCommandAsync(
         StudioSlashCommand.Wing wing,
@@ -55,8 +116,19 @@ public partial class StudioWorkspaceView
 
     private StudioCommandOutcome ExecuteWingHelp(string rawCommand, Stopwatch sw)
     {
-        string receipt = StudioCopy.WingHelpText;
+        string receipt = $"{LocalScreening}\n{StudioCopy.WingHelpText}\nStart a brief and add your load and speeds.";
         AppendStreamEntry("slash-command", rawCommand, receipt);
+        if (StreamItemsPanel.Children.LastOrDefault() is StackPanel block)
+        {
+            var starters = new WrapPanel { Classes = { "toolbar-wrap" } };
+            foreach (string discipline in new[] { "downwind", "surf", "wingfoil-freeride", "pump", "wingfoil-race" })
+            {
+                var starter = new Button { Content = discipline, Classes = { "cli-term-action" } };
+                starter.Click += (_, _) => StageCommand($"/wing brief --discipline {discipline} ");
+                starters.Children.Add(starter);
+            }
+            block.Children.Add(starters);
+        }
         PersistTurnToEnvelope("slash-command", rawCommand, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
         var outcome = new StudioCommandOutcome(true, false, "wing-help", receipt);
         OnStatusReported?.Invoke(new StatusReport("Displayed /wing workflow commands."));
@@ -85,7 +157,7 @@ public partial class StudioWorkspaceView
 
         activeWingBrief = compiled;
         activeWingStrategy = null;
-        activeWingGoalSeek = null;
+        SetWingReport(null, null);
 
         string receipt = FormatWingBriefReceipt(compiled);
         string shortHash = compiled.BriefBlake3.Length >= 8 ? compiled.BriefBlake3[..8] : compiled.BriefBlake3;
@@ -121,7 +193,7 @@ public partial class StudioWorkspaceView
         activeBusyCts = busyCts;
         StartStudioBusy(
             StudioCopy.WingBusyStrategizeHeader,
-            StudioCopy.WingBusyStrategizePhase,
+            $"{LocalScreening}\n{StudioCopy.WingBusyStrategizePhase}",
             modelId: null,
             timeoutSeconds: null,
             isNetworkCall: false,
@@ -156,9 +228,9 @@ public partial class StudioWorkspaceView
         }
 
         activeWingStrategy = report;
-        activeWingGoalSeek = null;
+        SetWingReport(null, null);
 
-        string receipt = FormatWingStrategyReceipt(report);
+        string receipt = $"{LocalScreening}\n{FormatWingStrategyReceipt(report)}";
         string shortHash = report.StrategyBlake3.Length >= 8 ? report.StrategyBlake3[..8] : report.StrategyBlake3;
         AppendStreamEntry("slash-command", rawCommand, receipt, $"strategy \u00B7 {shortHash}");
         PersistTurnToEnvelope("slash-command", rawCommand, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
@@ -201,16 +273,39 @@ public partial class StudioWorkspaceView
         int targetCandidates = wing.Candidates ?? strategy.Candidates.Count;
         int targetStations = wing.Stations ?? (strategy.Candidates.Count > 0 ? strategy.Candidates[0].Stations.Count : 3);
         string laminateId = wing.LaminateId ?? "ud-sm-carbon-135";
+        var source = CaptureWingSource(brief, seed, rawCommand);
+        int budget = targetCandidates * maxEvals;
+        var completed = new List<WingTrial>();
 
         using var busyCts = new CancellationTokenSource();
         activeBusyCts = busyCts;
+        object? previousCancel = StudioBusyCancelButton.Content;
+        string? previousName = AutomationProperties.GetName(StudioBusyCancelButton);
+        StudioBusyCancelButton.Content = "Stop";
+        AutomationProperties.SetName(StudioBusyCancelButton, "Stop local screening");
         StartStudioBusy(
             StudioCopy.WingBusyGoalSeekHeader,
-            StudioCopy.WingBusyGoalSeekPhase(targetCandidates, maxEvals),
+            $"{LocalScreening}\nPreparing · 0 / {budget} evaluations. {StudioCopy.WingBusyGoalSeekPhase(targetCandidates, maxEvals)}",
             modelId: null,
             timeoutSeconds: null,
             isNetworkCall: false,
             cts: busyCts);
+        StudioBusyProgressBar.IsIndeterminate = false;
+        StudioBusyProgressBar.Value = 0;
+
+        void Progress(WingGoalSeekProgress tick)
+        {
+            // Serialized by the search, read only after all workers exit, even on cancellation.
+            if (tick.Evaluation is { } trial) completed.Add(trial);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!ReferenceEquals(activeBusyCts, busyCts) || busyCts.IsCancellationRequested) return;
+                string phase = $"{LocalScreening}\nTier {tick.Tier} · {tick.Completed} / {tick.Budget} evaluations";
+                UpdateStudioBusyPhase(StudioCopy.WingBusyGoalSeekHeader, phase, null, null, false, true);
+                StudioBusyProgressBar.Value = 100.0 * tick.Completed / tick.Budget;
+                OnStatusReported?.Invoke(new StatusReport(phase));
+            });
+        }
 
         WingStrategyReport effectiveStrategy = strategy;
         WingGoalSeekReport report;
@@ -238,12 +333,22 @@ public partial class StudioWorkspaceView
                     UnfreezeThickness: wing.UnfreezeThickness,
                     MaxDeflectionPercentSpan: wing.MaxDeflectionPercentSpan,
                     LaminateId: laminateId);
-                return seeker.Run(req, busyCts.Token);
+                return seeker.Run(req, busyCts.Token, Progress);
             }, busyCts.Token);
+            busyCts.Token.ThrowIfCancellationRequested();
         }
         catch (OperationCanceledException)
         {
-            return RecordWingRefusal(rawCommand, "wing-goal-seek", StudioCopy.WingCancelledReceipt("goal-seek"), "WING-CANCELLED");
+            var partial = new StringBuilder(LocalScreening).AppendLine()
+                .AppendLine(FormattableString.Invariant($"Stopped · {completed.Count} / {budget} evaluations · {sw.Elapsed.TotalSeconds:0.0} s · seed {seed}"))
+                .AppendLine("Partial results only · read-only. The wing is unchanged.");
+            foreach (var trial in completed)
+                partial.AppendLine($"{trial.CandidateSlug} #{trial.Number} · " + (trial.WeightedDragN is { } drag
+                    ? FormattableString.Invariant($"{drag:0.00} N")
+                    : CleanWingReason(WingGuardText(trial.RefusalReason ?? ""), "Screening failed.")));
+            if (activeWingGoalSeek != null) partial.Append("The previous complete report remains active for /wing promote.");
+            return RecordWingRefusal(rawCommand, "wing-goal-seek", partial.ToString().TrimEnd(), "WING-CANCELLED",
+                rawCommand, "Rerun screening");
         }
         catch (ContractError ex)
         {
@@ -252,19 +357,27 @@ public partial class StudioWorkspaceView
         }
         finally
         {
+            StudioBusyCancelButton.Content = previousCancel;
+            AutomationProperties.SetName(StudioBusyCancelButton, previousName);
             if (ReferenceEquals(activeBusyCts, busyCts))
                 activeBusyCts = null;
             StopStudioBusy();
         }
 
         activeWingStrategy = effectiveStrategy;
-        activeWingGoalSeek = report;
 
-        string receipt = FormatWingGoalSeekReceipt(report);
+        string receipt = $"{LocalScreening}\n{FormatWingGoalSeekReceipt(report)}";
         string tag = string.Create(
             CultureInfo.InvariantCulture,
             $"goal-seek \u00B7 {report.FeasibleCount}/{report.Candidates.Count} feasible");
         AppendStreamEntry("slash-command", rawCommand, receipt, tag);
+        SetWingReport(report, source);
+        // Submit returns to the tail. Reveal the decision above the station detail for this run only.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (ReferenceEquals(report, activeWingGoalSeek) && activeBusyOp == null && wingPane?.IsEffectivelyVisible == true)
+                wingPane.RevealResults();
+        }, DispatcherPriority.Background);
         PersistTurnToEnvelope("slash-command", rawCommand, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
         var outcome = new StudioCommandOutcome(true, false, "wing-goal-seek", receipt);
         OnStatusReported?.Invoke(new StatusReport(
@@ -273,6 +386,60 @@ public partial class StudioWorkspaceView
                 $"Completed wing goal-seek ({report.EvaluationsRun} evals, {report.FeasibleCount} feasible).")));
         OnCommandExecuted?.Invoke(outcome);
         return outcome;
+    }
+
+    private Task<WingPreview> PreviewWingAsync(WingGoalSeekCandidateResult candidate, CancellationToken token)
+    {
+        if (!WingIsCurrent() || controller == null || activeWingGoalSeek is not { } report)
+            return Task.FromResult(new WingPreview("Out of date. Rerun screening.", false, []));
+        if (!candidate.Feasible)
+            return Task.FromResult(new WingPreview(WingGuardReason(candidate), false, []));
+
+        var snapshot = controller.Inspection == null ? null : controller.ActiveSession.Snapshot().Source;
+        string revision = WingRevisionLabel();
+        return Task.Run(() =>
+        {
+            if (!TryVerifyWingCandidateForPromotion(candidate.FoilDslBase64Chunks, candidate.SourceBlake3,
+                candidate.SurfaceHash, out var bytes, out var parsed, out _, out var refusal) || bytes == null || parsed == null)
+                return new WingPreview(refusal ?? StudioCopy.WingPromoteGenericRefused, false, []);
+
+            token.ThrowIfCancellationRequested();
+            bool identical = snapshot != null && snapshot.AsSpan().SequenceEqual(bytes);
+            var before = snapshot == null ? null : WingEstimates.From(snapshot, "accepted", 0);
+            var after = WingEstimates.From(bytes, "preview", 0);
+            string delta = string.Join("\n", WingDelta(before, after).Select(r =>
+                $"{r.Field}  {r.BeforeValue} → {r.AfterValue} {r.Unit}"));
+            string action = identical ? "Already active. No change." : before == null
+                ? "Promote opens a new wing." : $"Undo will restore {revision}.";
+            string summary = $"{revision} → {candidate.SurfaceHash[..8]}\n{delta}\n{action}";
+            try
+            {
+                var stations = new Tier1StationScreener().StationEvidence(report.Brief, parsed, token);
+                return new WingPreview(summary, !identical, stations);
+            }
+            catch (ContractError ex)
+            {
+                return new WingPreview($"{summary}\n{CleanWingReason(ex.Reason, "Station screening unavailable.")}", !identical, []);
+            }
+        }, token);
+    }
+
+    private string WingRevisionLabel() => controller?.Inspection?.Authored.Binding.SurfaceHash is { Length: >= 8 } hash
+        ? $"r{controller.CurrentRevisionOrdinal} ({hash[..8]})" : "No wing";
+
+    private static IReadOnlyList<BeforeAfterDiffRow> WingDelta(WingEstimates? before, WingEstimates after)
+    {
+        static string Format(double? n) => n.HasValue && double.IsFinite(n.Value)
+            ? n.Value.ToString("0.00", CultureInfo.InvariantCulture) : "—";
+        static BeforeAfterDiffRow Row(string name, double? a, double b, string unit) =>
+            new(name, Format(a), Format(b), unit, a == b ? GuidedDiffBadge.Preserved : GuidedDiffBadge.Derived);
+        return [
+            Row("Span", before?.OverallSpanMeters * 1000, after.OverallSpanMeters * 1000, "mm"),
+            Row("Area", before?.AreaSquareMeters * 10000, after.AreaSquareMeters * 10000, "cm²"),
+            Row("Root chord", before?.RootChordMeters * 1000, after.RootChordMeters * 1000, "mm"),
+            Row("Tip chord", before?.TipChordMeters * 1000, after.TipChordMeters * 1000, "mm"),
+            Row("Aspect ratio", before?.AspectRatio, after.AspectRatio, "")
+        ];
     }
 
     private async Task<StudioCommandOutcome> ExecuteWingPromoteAsync(
@@ -310,6 +477,17 @@ public partial class StudioWorkspaceView
                 "WING-CANDIDATE-NOT-FOUND");
         }
 
+        // A rejected evaluation can still carry the strategy's intact, certified bytes.
+        if (!candidate.Feasible)
+            return RecordWingRefusal(rawCommand, "wing-promote",
+                $"Infeasible wing. {WingGuardReason(candidate)} Choose a feasible row or revise the brief and rerun.",
+                "WING-INFEASIBLE", "/wing goal-seek", "Rerun screening");
+
+        if (!WingIsCurrent())
+            return RecordWingRefusal(rawCommand, "wing-promote",
+                "Out of date. The source wing or brief changed. Rerun screening before promoting.",
+                "WING-STALE", wingSource?.Command ?? "/wing goal-seek", "Rerun screening");
+
         // Hard ADR-0018 §2 / DATA-E integrity & certification gate BEFORE touching WorkbenchController / AuthoringSession.
         if (!TryVerifyWingCandidateForPromotion(
                 candidate.FoilDslBase64Chunks,
@@ -332,12 +510,11 @@ public partial class StudioWorkspaceView
         if (controller is null)
             return RecordWingRefusal(rawCommand, "wing-promote", StudioCopy.WingPromoteNoController, "DOC-EMPTY");
 
-        if (controller.IsAnalysis)
-            controller.ToggleAnalysis();
-
+        string prior = WingRevisionLabel();
         string? committedId;
         if (controller.Inspection is null)
         {
+            if (controller.IsAnalysis) controller.ToggleAnalysis();
             executingStudioMutation = true;
             try
             {
@@ -386,10 +563,11 @@ public partial class StudioWorkspaceView
                 return sameOutcome;
             }
 
-            string baseAcceptedId = controller.Inspection.Authored.Binding.AcceptedId
-                ?? controller.ActiveSession.CurrentAcceptedId
+            string baseAcceptedId = wingSource?.AcceptedId
                 ?? throw new InvalidOperationException("Accepted revision ID is unavailable.");
             string opId = Guid.NewGuid().ToString("D");
+            var before = WingEstimates.From(activeBytes, "accepted", 0);
+            var after = WingEstimates.From(verifiedBytes, "preview", 0);
 
             var preview = new CadEditPreview(
                 ProposalId: opId,
@@ -404,15 +582,16 @@ public partial class StudioWorkspaceView
                 CandidateSourceBytes: verifiedBytes,
                 CandidateSurfaceHash: parsed.SurfaceHash,
                 CandidateFoilDslVersion: null,
-                BeforeEstimates: controller.Estimates,
-                AfterEstimates: null,
+                BeforeEstimates: before,
+                AfterEstimates: after,
                 ActiveHoldPolicy: null,
                 HoldPolicyOptions: [],
-                DiffRows: [],
+                DiffRows: WingDelta(before, after),
                 Disclosures: [],
                 Operations: []);
 
             CommitOutcome commit;
+            if (controller.IsAnalysis) controller.ToggleAnalysis();
             executingStudioMutation = true;
             try
             {
@@ -442,10 +621,23 @@ public partial class StudioWorkspaceView
         string nextHash = controller.Inspection?.Authored.Binding.SurfaceHash ?? parsed.SurfaceHash;
         int revOrdinal = Math.Max(1, controller.CurrentRevisionOrdinal);
         string shortHash = nextHash.Length >= 8 ? nextHash[..8] : nextHash;
-        string promoteReceipt = StudioCopy.WingPromoteSucceeded(candidate.CandidateSlug, revOrdinal, shortHash, controller.CanUndo);
+        bool canRestore = wingSource?.AcceptedId != null && controller.CanUndo && committedId != null;
+        string promoteReceipt = $"{WingRank(candidate)} · " + StudioCopy.WingPromoteSucceeded(
+            candidate.CandidateSlug, revOrdinal, shortHash, canUndo: false);
+        if (canRestore) promoteReceipt += $" Undo restores {prior}.";
         string hashTag = $"r{revOrdinal} \u00B7 {shortHash}";
 
-        AppendStreamEntry("slash-command", rawCommand, promoteReceipt, hashTag, canUndo: controller.CanUndo);
+        AppendStreamEntry("slash-command", rawCommand, promoteReceipt, hashTag);
+        if (canRestore && StreamItemsPanel.Children.LastOrDefault() is StackPanel block)
+        {
+            var session = controller.ActiveSession;
+            bool CanRestore() => ReferenceEquals(controller.ActiveSession, session) &&
+                session.CurrentAcceptedId == committedId && controller.CanUndo;
+            var undo = new Button { Name = "WingUndo", Content = $"Undo to {prior}", Classes = { "cli-term-action" } };
+            undo.Click += (_, _) => { if (CanRestore()) ExecuteUndo(); };
+            WatchWingRevision(undo, () => undo.IsVisible = CanRestore());
+            block.Children.Add(undo);
+        }
         PersistTurnToEnvelope("slash-command", rawCommand, promoteReceipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: true);
         SyncFromController();
 
@@ -723,9 +915,7 @@ public partial class StudioWorkspaceView
 
         foreach (var c in report.Candidates)
         {
-            string rank = c.ParetoRank is { } r
-                ? string.Create(CultureInfo.InvariantCulture, $"Pareto #{r}")
-                : (c.Feasible ? "Dominated" : "Infeasible");
+            string rank = WingRank(c);
             string stations = string.Join(" / ", c.Stations.Select(s => $"{s.StationLabel}:{s.ProfileId}"));
             sb.AppendLine($"  {rank} [{c.CandidateSlug}] {c.ArchetypeTitle} | {stations}");
 
@@ -746,7 +936,7 @@ public partial class StudioWorkspaceView
             }
             else
             {
-                sb.AppendLine("    Did not pass Tier-2 screening guards.");
+                sb.AppendLine($"    {WingGuardReason(c)}");
             }
         }
 
@@ -755,6 +945,25 @@ public partial class StudioWorkspaceView
         sb.Append(StudioCopy.WingTier2Disclosure);
         return sb.ToString();
     }
+
+    internal static string WingRank(WingGoalSeekCandidateResult candidate) =>
+        !candidate.Feasible ? "Infeasible" : candidate.ParetoRank is { } rank ? $"Pareto #{rank}" : "Dominated";
+
+    internal static string WingGuardReason(WingGoalSeekCandidateResult candidate)
+    {
+        string reason = string.IsNullOrWhiteSpace(candidate.RefusalReason)
+            ? string.Join(" ", candidate.GuardVerdict.Failures)
+            : candidate.RefusalReason;
+        string fallback = string.IsNullOrWhiteSpace(candidate.RefusalCode)
+            ? "Screening failed. No further detail is available."
+            : $"Screening failed · {candidate.RefusalCode.Replace('-', ' ').ToLowerInvariant()}.";
+        return CleanWingReason(WingGuardText(reason), fallback);
+    }
+
+    // Internal rule keys belong in tooltips. Leaving them in the sentence suppresses the entire Studio receipt.
+    internal static string WingGuardText(string text) =>
+        System.Text.RegularExpressions.Regex.Replace(text, @"WING-GUARD-[A-Z-]+: | \(K3D-[A-Z]+-\d+\)", "")
+            .Replace("analysis_confidence", "confidence", StringComparison.Ordinal);
 
     private StudioCommandOutcome RecordWingRefusal(
         string rawCommand,
