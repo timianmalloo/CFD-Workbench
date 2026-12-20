@@ -8195,7 +8195,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "76fa1d5d0d82bb2f317901dd29c653aa970621a6a59f6d83ad6283364f3ad0af"
+      "sourceSha256": "50222969f6d3b83222fb85dbd830ddf979273c68111321b7ba6e98da5770139f"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -12955,7 +12955,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c5cb8fb0c0c6fcb64d1cf7a7c40fb17616f0870251ffb6c9842061a1eba4288b"
+      "sourceSha256": "f4dbf9ac69de1e1bd24c7140122319423d824a9e37f00d1198f6b02ccfaffecb"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -16790,7 +16790,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "50fd1f3052bf5cdfb8b9b5544e6baa8eda5681846f4292c74f3f5b97695bd5df"
+      "sourceSha256": "ed52a9afebe80dd04cc206ce2e5e6e7eb51cb7c85d7f9d7caedbf02cab3ff223"
     },
     {
       "id": "coordination-wave3-next-steps",
@@ -33299,5 +33299,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave3-cross-harness-2026-12-20"
     }
   ],
-  "graphSha256": "f30750701b074689af00ca688fabb740c3eaa7d10c93e28d3acb5ab945998dc9"
+  "graphSha256": "2b144b985697112aea2a238dccc87bb3f6cd769eaed21e025a65b78bebd51063"
 };
