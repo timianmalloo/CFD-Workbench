@@ -195,7 +195,7 @@ Following Ruling 363 (`t7b-spalding-activate` joined on `main` at `043c3515`), `
 
 | Order | Case | Wing | Water | Alpha | Cell / Treatment | Run | Gate | y+ p95 (<=2.0) | y+ max (<=3.5) | Cl | Cd | Stop iter / Label | Wall | Status |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | `r1_spalding` | example | salt 25 C | +3 deg | 1.15 um / `--wall-treatment spalding` | — | — | — | — | — | — | — | — | pending |
+| 1 | `r1_spalding` | example | salt 25 C | +3 deg | 1.15 um / `--wall-treatment spalding` | `6f6807bb` | **PASS** (`spalding-all-yplus`, v3) | `0.929` | `1.827` (corner 1.827, cap 1.674, wing 1.394) | `0.193154` | `0.0120106` | iter 951 (`Converged: residuals <= 3.4e-06`) | 2 h 31 m (record 2.29 h) | **PASS** (`\|dCd\| = 0.00044%`) |
 | 2 | `t245_a10_sp` | tapered | fresh 24.5 C | +10 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
 | 3 | `e245_a10_sp` | example | fresh 24.5 C | +10 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
 | 4 | `t245_am4_sp` | tapered | fresh 24.5 C | -4 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
@@ -206,5 +206,22 @@ Following Ruling 363 (`t7b-spalding-activate` joined on `main` at `043c3515`), `
 | 9 | `e245_a3_sp` | example | fresh 24.5 C | +3 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
 | 10 | `e18s_a10_sp` | example | salt 18 C | +10 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
 | 11 | `a10k25` | example | salt 15 C | +10 deg | 1.25 um / auto Spalding (Ruling 351, no override) | — | — | — | — | — | — | — | — | pending |
+
+### Run 1 (`r1_spalding`, `6f6807bb`) — Paired `R1` (`8444f0fa`) Equivalence Gate (`spalding-wall-law-fallback.md` §5.2)
+
+- **(a) Exact mesh-hash identity:** `meshHash = 4ee3ada29933528f7ce8d93a3157c611c29d7608afc37b208ec5b902ef820345` (`6 277 509` cells,
+  median first-layer height `2.300 um`), bit-identical to `R1` (`8444f0fa` / `f3`), with distinct `runKey = 7baaabcb...` (`0/nut` verified
+  to emit `nutUSpaldingWallFunction`).
+- **(b) Gate PASS:** `meshGate.passed = true`, `branch = "spalding-all-yplus"`, `evaluatorVersion = 3` (verified in `case.cfdw.json`),
+  `nonOrtho = 68.95 deg`, `skew = 3.656`, `y+ p95 = 0.9287 <= 2.0` (vs `R1` `0.929`), `y+ max = 1.8270 <= 3.5` (corner `1.827`,
+  rest of cap `1.674`, rest of wing `1.394` vs `R1` `1.826 / 1.673 / 1.394`).
+- **(c) Convergence:** Stopped at exact iteration `951` (`iter delta = 0` vs `R1`), `maxInitialResidualRatio = 3.36e-6`,
+  `turbulenceBoundingCountInWindow = 0`, `clHalfBandUi = 3.23e-5`, `cdHalfBandUi = 2.23e-6`, `clDriftToCome = 5.01e-4`,
+  `cdDriftToCome = 1.64e-5`, labelled `Converged: residuals <= 3.4e-06 · outputs complete · grid uncertainty not quantified (single mesh)`.
+- **(d) Drag equivalence (PASS):** `Cd_Spalding = 0.01201055` vs `Cd_R1 = 0.0120105`: `dCd = +5.3e-8`, **`|dCd| / Cd_R1 = 0.00044 %`**
+  (well below the `6.8 %` `FR-086` `p = 1` gate, the `3.2 %` `p = 2` band, the `1.5 %` automatic-continue bar, and `R1`'s `0.142 %` creep).
+- **(e) Lift and wall shear:** `Cl_Spalding = 0.1931544` vs `Cl_R1 = 0.193155`: `dCl = -5.9e-7` (`-0.00030 %`, vs `R1` `DriftToCome = 5.0e-4`).
+  Kinematic `wallShearStress.dat` (`wing`, iter 951): `min = (-1.3422, -7.9069, -1.8873)`, `max = (2.1883, 0.3741, 1.8119)` m2/s2.
+  All 5 gates cleared; auto-continuing sequentially through Runs 2–11 per Ruling 363 §3.
 
 Raw solve directories stay outside git in `.tmp-cfd/fr160-runs/<case>`.
