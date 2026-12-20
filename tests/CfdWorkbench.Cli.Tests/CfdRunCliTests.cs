@@ -1,8 +1,11 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using CfdWorkbench.Analysis;
+using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Cli;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.CfdRun;
 
 /// <summary>
@@ -16,6 +19,8 @@ internal static class CfdRunCliTests
         int failures = 0;
         failures += await RunCheckAsync("Cli_CfdRun_EmitStatusHarvest_ParityWithCore", EmitStatusHarvest_ParityWithCoreAsync);
         failures += await RunCheckAsync("Cli_CfdRun_WallTreatmentOverride_R1DefaultPreserved_And_SpaldingOptIn", WallTreatmentOverrideAsync);
+        failures += await RunCheckAsync("Cli_CfdRun_FirstCell_RefusesUnflaggedAndInvalid", FirstCellRefusalsAsync);
+        failures += await RunCheckAsync("Cli_CfdRun_FirstCell_30Kn_EmittedAndStagedKeys", FirstCellOverrideAsync);
         return failures;
     }
 
@@ -153,6 +158,93 @@ internal static class CfdRunCliTests
         {
             if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
         }
+    }
+
+    private static async Task FirstCellRefusalsAsync()
+    {
+        foreach (string verb in new[] { "emit", "run" })
+        {
+            async Task Refused(string code, params string[] options)
+            {
+                var output = new StringWriter();
+                int exit = await Cli.RunAsync(["cfd-run", verb, "example", "--json", .. options], output);
+                string text = output.ToString();
+                if (exit != 2 || !Lab01CopyLint.CheckText(text).Passed)
+                    throw new Exception($"{verb} {string.Join(' ', options)} expected exit 2 and {code}, got {exit}: {text}");
+                using var doc = JsonDocument.Parse(text);
+                if (doc.RootElement.GetProperty("code").GetString() != code) throw new Exception(text);
+            }
+
+            await Refused("CFD-FIRST-CELL-OVERRIDE", "--first-cell", "1.15um");
+            await Refused("CFD-FIRST-CELL-INVALID", "--experiment", "--first-cell");
+            foreach (string value in new[] { "0", "nan", "Infinity", "5mm", "0.499um", "100.001µm", "1,15um", "--json" })
+                await Refused("CFD-FIRST-CELL-INVALID", "--experiment", "--first-cell", value);
+        }
+    }
+
+    private static async Task FirstCellOverrideAsync()
+    {
+        string root = TestTemp.NewDirectory("cfdrun-first-cell-");
+        try
+        {
+            // FR-133 uses the checked FR-077 example point. Build its unchanged default independently of the CLI.
+            using var session = new AuthoringSession();
+            session.Open(Cli.ExampleBytes(), Guid.NewGuid().ToString("D"), true);
+            var baseline = CfdCaseModels.WingRun(session, OperatingPoints.Custom(15.433333, 3, 0.5),
+                WaterTable.At(15, OperatingPoints.SaltSalinityGPerKg));
+            string[] point = ["--speed", "15.433333", "--alpha", "3", "--water", "salt", "--water-temp", "15", "--json"];
+
+            async Task<(string Key, string Mesh, string Model)> CheckCase(string verb, string mesher, double height, params string[] options)
+            {
+                var output = new StringWriter();
+                string dir = Path.Combine(root, Guid.NewGuid().ToString("N"));
+                string[] paths = verb == "emit" ? ["--out", dir]
+                    : ["--out", Path.Combine(root, "run.cfdw.json"), "--runs", dir, "--distro", "cfdw-nosuch-distro-test"];
+                int exit = await Cli.RunAsync(["cfd-run", verb, "example", "--mesher", mesher, .. point, .. paths, .. options], output);
+                // The harness refuses the solver after staging.
+                if (exit != (verb == "emit" ? 0 : 6)) throw new Exception($"{verb} {string.Join(' ', options)} returned {exit}: {output}");
+                using var doc = JsonDocument.Parse(output.ToString());
+                var receipt = doc.RootElement;
+                string key = receipt.GetProperty("runKey").GetString()!;
+                string mesh = receipt.GetProperty("meshHash").GetString()!;
+                string model = receipt.GetProperty("caseModelHash").GetString()!;
+                string caseDir = verb == "emit" ? dir : Path.Combine(dir, "runs", key);
+                if (receipt.GetProperty("firstLayerHeightMeters").GetDouble() != height)
+                    throw new Exception($"{verb} expected {height:R} m in receipt: {output}");
+                if (options.Contains("h3") && receipt.GetProperty("experimentLabel").GetString() != "h3")
+                    throw new Exception("Missing experiment label");
+                if (mesher == "structured")
+                {
+                    var dict = StructuredCase.ParseDict(await File.ReadAllTextAsync(Path.Combine(caseDir, StructuredCase.DictPath)));
+                    if (dict.FirstLayerHeightMeters != height) throw new Exception($"Expected {height:R} m in structuredMeshDict");
+                }
+                else
+                {
+                    string dict = await File.ReadAllTextAsync(Path.Combine(caseDir, "system", "snappyHexMeshDict"));
+                    if (!dict.Contains(FormattableString.Invariant($"firstLayerThickness {2 * height:G17};"), StringComparison.Ordinal))
+                        throw new Exception($"Expected a first layer twice the centre distance {height:R} m");
+                }
+                return (key, mesh, model);
+            }
+
+            var original = await CheckCase("emit", "structured", 1.25e-6);
+            if (original != (baseline.ComputeCaseKey(), baseline.ComputeMeshHash(), baseline.ComputeCaseModelHash()))
+                throw new Exception("Omitting --first-cell changed the default hashes");
+            var thin = await CheckCase("emit", "structured", 1.15e-6, "--experiment", "h3", "--first-cell", "1.15um");
+            if (thin.Key == original.Key || thin.Mesh == original.Mesh || thin.Model == original.Model)
+                throw new Exception("Changing first-cell height must change all three hashes");
+            foreach (string value in new[] { "1.15e-6", "0.00000115", "1.15e-6m", "1.15µm" })
+                if (await CheckCase("emit", "structured", 1.15e-6, "--first-cell", value, "--experiment") != thin)
+                    throw new Exception($"Equivalent height {value} changed the hashes");
+            await CheckCase("emit", "structured", 0.5e-6, "--experiment", "--first-cell", "0.5um");
+            await CheckCase("emit", "structured", 1e-4, "--experiment", "--first-cell", "100um");
+
+            // An external mesher stops at the harness guard without building another full wing mesh in-process.
+            var emitted = await CheckCase("emit", "snappy", 8e-7, "--experiment", "--first-cell", "8e-7m");
+            if (await CheckCase("run", "snappy", 8e-7, "--beyond-checked-limit", "--first-cell", "0.8um") != emitted)
+                throw new Exception("Run staged a different case from emit");
+        }
+        finally { Directory.Delete(root, recursive: true); }
     }
 
     private static async Task WallTreatmentOverrideAsync()

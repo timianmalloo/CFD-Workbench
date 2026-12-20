@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
@@ -22,7 +24,44 @@ internal static class CfdRunProgressTests
         if (!OperatingSystem.IsWindows()) Console.WriteLine("SKIP StayAwake_DisplayRequired_WhileARunIsGoing_ReleasedAfter windows-only");
         else if (DisplayRequired()) Console.WriteLine("SKIP StayAwake_DisplayRequired_WhileARunIsGoing_ReleasedAfter another program holds the display on, so the check would prove nothing");
         else Check("StayAwake_DisplayRequired_WhileARunIsGoing_ReleasedAfter", HeldAwakeDuringARun);
+        if (OperatingSystem.IsWindows()) Check("StayAwake_Dispose_ClearsImmediately_AndIsIdempotent", RepeatedHoldAndRelease);
+        else Console.WriteLine("SKIP StayAwake_Dispose_ClearsImmediately_AndIsIdempotent windows-only");
     }
+
+    private static void RepeatedHoldAndRelease()
+    {
+        bool observeDisplay = !DisplayRequired();
+        for (int cycle = 1; cycle <= 20; cycle++)
+        {
+            using var hold = StayAwake.Hold("Testing display request release") ?? throw new InvalidOperationException("Windows refused the display request");
+            // Keep the kernel handle alive past Dispose. A second clear can succeed only if our request
+            // was still outstanding, even when a foreign request masks the machine-wide bit.
+            SafeFileHandle handle = Request(hold);
+            bool retained = false;
+            try
+            {
+                handle.DangerousAddRef(ref retained);
+                if (observeDisplay) Equal(true, DisplayRequired(), $"cycle {cycle} held");
+                hold.Dispose();
+                if (observeDisplay) Equal(false, DisplayRequired(), $"cycle {cycle} immediately after disposal");
+                Equal(false, PowerClearRequest(handle.DangerousGetHandle(), 0), $"cycle {cycle} still had a display request");
+                hold.Dispose();
+            }
+            finally
+            {
+                if (retained) handle.DangerousRelease();
+            }
+            Equal(true, handle.IsClosed, $"cycle {cycle} handle closed");
+        }
+    }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "request")]
+    private static extern ref SafeFileHandle Request(StayAwake hold);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PowerClearRequest(IntPtr request, int type);
 
     private static void WingModel()
     {
@@ -142,6 +181,7 @@ internal static class CfdRunProgressTests
     /// <summary>Asks Windows itself: ES_DISPLAY_REQUIRED is in the machine's execution state while a run solves, and not after it.</summary>
     private static void HeldAwakeDuringARun()
     {
+        if (DisplayRequired()) return;   // Another process may have acquired a request since registration.
         string root = NewRoot();
         try
         {
