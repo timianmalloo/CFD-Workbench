@@ -1813,6 +1813,42 @@ window.DOCS_INDEX = {
       "sourceSha256": "c2197a2b1bb99b6e7914332e68972004b55fc6cf928b0f1812e79d7f588b222a"
     },
     {
+      "id": "decision-coord-core-reparse-cleanup",
+      "path": "docs/notes/decision-coord-core-reparse-cleanup.md",
+      "title": "Unlink inward junctions before removing approved worktrees",
+      "type": "decision-note",
+      "status": "accepted",
+      "owner": "@t21-harness-junction-and-ambient-pointer",
+      "phase": "Wave 3c harness hygiene",
+      "reviewBy": "2027-06-20",
+      "reviewSuggested": [],
+      "summary": "Records the FR-052 repo-local change to unlink inward NTFS directory junctions before Git removes a worktree that has passed the existing cleanup checks.",
+      "tags": [
+        "decision-note",
+        "coord-core",
+        "worktree",
+        "fr-052",
+        "updatepack",
+        "deviation"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev2-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "4e89472151712cc718e52fa55052178da8d3e8750febb00f2ce4df88d5f103b8"
+    },
+    {
       "id": "decision-coord-register-idless-rows",
       "path": "docs/notes/decision-coord-register-idless-rows.md",
       "title": "Decision note - guard merge_register id-collision tracking on non-empty ids (repo-local deviation)",
@@ -7952,7 +7988,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "97c704e2cb9731d479611ac78e0109e20ffd81f35d99ef7c717f15077aaa0356"
+      "sourceSha256": "ded3d77d35d6fddba0e07813f177dae539564416c547ef2cfa02760caaf83298"
     },
     {
       "id": "domain-experts",
@@ -9197,6 +9233,46 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "b80e0ce647471b451674c0f740bd2dab113675824867a2e1f2e540cb59aeef97"
+    },
+    {
+      "id": "plan-t21-harness-hygiene",
+      "path": "docs/plans/t21-harness-hygiene.md",
+      "title": "Wave 3c harness junction and pointer-rest plan",
+      "type": "doc",
+      "status": "active",
+      "owner": "@t21-harness-junction-and-ambient-pointer",
+      "phase": "verification",
+      "reviewBy": "2027-06-20",
+      "reviewSuggested": [],
+      "summary": "Plans scoped fixture cleanup, Desktop pointer isolation, and low-load verification while the WSL solver holds the machine.",
+      "tags": [
+        "plan",
+        "wave3c",
+        "fr-052",
+        "fr-101"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev2-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-t21-harness-hygiene",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-next-round-2026-12-19",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Wave 3c harness junction and pointer-rest plan",
+          "mermaid": "flowchart LR\n    Ground --> Junctions\n    Ground --> Pointer\n    Junctions --> Verify\n    Pointer --> Verify\n    Verify --> Deliver"
+        }
+      ],
+      "sourceSha256": "6de3c4f53aa4f76329e5086792ddf15ee23ca09fe27f7b5c9b8a738e411b70f3"
     },
     {
       "id": "plan-test-cost",
@@ -25526,6 +25602,40 @@ window.DOCS_INDEX = {
       "sourceSha256": "9316bbdd1cbeed172af3a81f81a695ed6f138917a4c9988bef45be8351a13a85"
     },
     {
+      "id": "proof-t21-harness-hygiene",
+      "path": "docs/proof/t21-harness-hygiene.md",
+      "title": "Wave 3c junction cleanup and pointer-rest proof",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t21-harness-junction-and-ambient-pointer",
+      "phase": "verification",
+      "reviewBy": "2027-06-20",
+      "reviewSuggested": [],
+      "summary": "Records Windows x64 evidence for junction unlinking through the harness and worktree cleanup, and for resetting a simulated pointer over a rendered warning toast.",
+      "tags": [
+        "proof-pack",
+        "wave3c",
+        "fr-052",
+        "fr-101"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "decision-coord-core-reparse-cleanup",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev2-backlog",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "22a09c7a74a3db73af092127418e0278fef6870bda684f1d2c2a0643f6d319d2"
+    },
+    {
       "id": "proof-tcv-governing",
       "path": "docs/proof/tcv/governing.md",
       "title": "TCV governing station on the example wing, before and after Ruling 142, and the wing-verdict surface list",
@@ -32820,6 +32930,14 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-continuation-2026-12-17"
     },
     {
+      "id": "surface-notes-decision-coord-core-reparse-cleanup",
+      "path": "docs/notes/decision-coord-core-reparse-cleanup.html",
+      "title": "Decision Coord Core Reparse Cleanup",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "decision-coord-core-reparse-cleanup"
+    },
+    {
       "id": "surface-notes-decision-coord-register-idless-rows",
       "path": "docs/notes/decision-coord-register-idless-rows.html",
       "title": "Decision Coord Register Idless Rows",
@@ -33203,6 +33321,22 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-status-bar"
     },
     {
+      "id": "surface-plans-t21-harness-hygiene",
+      "path": "docs/plans/t21-harness-hygiene.html",
+      "title": "T21 Harness Hygiene",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "plan-t21-harness-hygiene"
+    },
+    {
+      "id": "surface-proof-t21-harness-hygiene",
+      "path": "docs/proof/t21-harness-hygiene.html",
+      "title": "T21 Harness Hygiene",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-t21-harness-hygiene"
+    },
+    {
       "id": "surface-security-threat-model",
       "path": "docs/security/threat-model.html",
       "title": "Threat Model",
@@ -33299,5 +33433,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave3-cross-harness-2026-12-20"
     }
   ],
-  "graphSha256": "2b144b985697112aea2a238dccc87bb3f6cd769eaed21e025a65b78bebd51063"
+  "graphSha256": "bebc4e5c69cd9f6ae3b6979573cc4846387e39658c4db2180e677f110f281ff3"
 };

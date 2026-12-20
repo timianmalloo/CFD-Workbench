@@ -979,29 +979,33 @@ public static class PropertiesCellsTests
             string real = TempRoot();
             string link = Path.Combine(TempRoot(), "prefs");
             if (!TestLinks.TryDirectoryLink(link, real)) return;
-            ShellEvents.Clear();
-            using var controller = new WorkbenchController();
-            var host = new ShellHost(controller, new PreferenceStore(link, () => new ProjectStore()));
-            var window = new Window { Content = host, Width = 1280, Height = 800 };
             try
             {
-                window.Show();
-                Pump(host.TextSizeLoaded);
-                Settle(window);
-                var seen = Changes(Status(host));
-                foreach (double scale in new[] { 1.5, 2 })
+                ShellEvents.Clear();
+                using var controller = new WorkbenchController();
+                var host = new ShellHost(controller, new PreferenceStore(link, () => new ProjectStore()));
+                var window = new Window { Content = host, Width = 1280, Height = 800 };
+                try
                 {
-                    host.SetTextScale(scale);
-                    Pump(host.TextSizeSaved);
+                    window.Show();
+                    Pump(host.TextSizeLoaded);
                     Settle(window);
+                    var seen = Changes(Status(host));
+                    foreach (double scale in new[] { 1.5, 2 })
+                    {
+                        host.SetTextScale(scale);
+                        Pump(host.TextSizeSaved);
+                        Settle(window);
+                    }
+                    var told = seen.Where(text => text.StartsWith("Text size will apply this session only: ", StringComparison.Ordinal)).ToList();
+                    var events = ShellEvents.Read().Where(item => item.Name.StartsWith("display.", StringComparison.Ordinal)).ToList();
+                    string got = string.Join(", ", events.Select(item => $"{item.Name}:{item.Outcome}:{item.Code}"));
+                    if (told.Count != 1 || got != "display.load:session-only:LAYOUT-SESSION-ONLY, display.save:session-only:LAYOUT-SESSION-ONLY, display.save:session-only:LAYOUT-SESSION-ONLY")
+                        throw new InvalidOperationException($"told {told.Count} ({string.Join(" | ", seen)}); events {got}");
                 }
-                var told = seen.Where(text => text.StartsWith("Text size will apply this session only: ", StringComparison.Ordinal)).ToList();
-                var events = ShellEvents.Read().Where(item => item.Name.StartsWith("display.", StringComparison.Ordinal)).ToList();
-                string got = string.Join(", ", events.Select(item => $"{item.Name}:{item.Outcome}:{item.Code}"));
-                if (told.Count != 1 || got != "display.load:session-only:LAYOUT-SESSION-ONLY, display.save:session-only:LAYOUT-SESSION-ONLY, display.save:session-only:LAYOUT-SESSION-ONLY")
-                    throw new InvalidOperationException($"told {told.Count} ({string.Join(" | ", seen)}); events {got}");
+                finally { window.Close(); }
             }
-            finally { window.Close(); }
+            finally { Directory.Delete(link); } // Unlink the fixture itself, preserving the preference root it points to.
         });
 
         Capture();

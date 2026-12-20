@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>T21 Harness Hygiene</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from t21-harness-hygiene.md</div><h1>Wave 3c harness junction and pointer-rest plan</h1>
+<p>T1, fan-out zero, 75 tool calls and 30 minutes. The assigned branch is the delivery surface. Ruling 367 governs removal and the build budget. The project store, product UI, solver and sibling tracks are outside this change.</p>
+<table><thead><tr><th>Node</th><th>Capability</th><th>Depends on</th><th>Exit</th></tr></thead><tbody><tr><td>Ground</td><td>Reasoning</td><td>Contract</td><td>Identify fixture producers, the Git removal gate and the actual toast hover event.</td></tr><tr><td>Junctions</td><td>Reasoning and deterministic mechanics</td><td>Ground</td><td>A real temporary worktree exercises report-only, dirty refusal and removal. Directory targets survive the unlink helper.</td></tr><tr><td>Pointer</td><td>Reasoning and deterministic mechanics</td><td>Ground</td><td>A rendered toast starts hovered, then the shared helper clears its hover and its hold expires. Elevation uses the same helper.</td></tr><tr><td>Verify</td><td>Deterministic mechanics</td><td>Junctions, Pointer</td><td>Run only constrained C# builds and exact selectors. Read named results, scratch state and prescribed Python gate statuses.</td></tr><tr><td>Deliver</td><td>Deterministic mechanics</td><td>Verify</td><td>Record evidence, scope limits and the pack deviation, then commit owned files locally.</td></tr></tbody></table>
+<pre><code class="language-mermaid">flowchart LR
+    Ground --&gt; Junctions
+    Ground --&gt; Pointer
+    Junctions --&gt; Verify
+    Pointer --&gt; Verify
+    Verify --&gt; Deliver</code></pre>
+<p>The unbatched alternative builds Desktop separately for each slice. The selected graph shares Desktop builds across the slices and keeps all C# runs serial. With unit-weight nodes, modeled work is five nodes, dependency span four nodes and execution span five at width one. These counts are inferred. The resource limits, named test oracles, path ownership and exit gates are fixed.</p>
+<p>The checkpoints are the first real junction walk, the first rendered hover failure and each measured test duration. A rerun must resolve a named failing assertion or compile error. A test that exceeds the coexistence limit is reported and omitted from repeats. File ownership disputes go to the operator. The <a href="../proof/t21-harness-hygiene.md">proof record</a> records actual results and the disposition of the Core scope.</p></main></body></html>

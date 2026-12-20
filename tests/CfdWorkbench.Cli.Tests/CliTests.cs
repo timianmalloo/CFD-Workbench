@@ -331,6 +331,7 @@ internal static class CliHarness
         if (OperatingSystem.IsWindows())
         {
             string? previousDrive = Environment.GetEnvironmentVariable("OneDrive");
+            string? createdJunction = null;
             try
             {
                 // An untagged folder that the OneDrive variable names is refused: exit 3, DOC-UNSUPPORTED-PERSISTENCE. The CLI cannot inject a cloud tag, so this is NOT a junction guard (the Core check WindowsStore_Open_JunctionUnderOneDrive_Refused is); the junction only gives the path a subfolder.
@@ -338,6 +339,7 @@ internal static class CliHarness
                 string junction = Path.Combine(oneDrive, "junction");
                 using (var link = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", junction, target]) { UseShellExecute = false, RedirectStandardOutput = true })!)
                 { link.StandardOutput.ReadToEnd(); link.WaitForExit(); if (link.ExitCode != 0) throw new Exception("mklink /J failed"); }
+                createdJunction = junction;
                 Environment.SetEnvironmentVariable("OneDrive", oneDrive);
                 output.GetStringBuilder().Clear();
                 exit = await Cli.RunAsync(["inspect", Path.Combine(junction, "wing.cfdw.json"), "--json"], output);
@@ -360,7 +362,11 @@ internal static class CliHarness
                 Console.WriteLine("FAIL Cli_Inspect_UntaggedFolderNamedByOneDrive_RefusedExit3_Or_OneDriveFullyLocal_Succeeds " + error.GetType().Name + ": " + error.Message);
                 cliFailures++;
             }
-            finally { Environment.SetEnvironmentVariable("OneDrive", previousDrive); }
+            finally
+            {
+                Environment.SetEnvironmentVariable("OneDrive", previousDrive);
+                if (createdJunction is not null) Directory.Delete(createdJunction);
+            }
         }
 
         // Repair cycle 2 (Security veto): a missing project under a OneDrive folder was read as DOC-CONFLICT because the ancestor walk could not
