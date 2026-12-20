@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-19T21:55:46Z",
+  "generated": "2026-12-20T01:19:54Z",
   "audit": [
     {
       "actor": null,
@@ -55184,6 +55184,36 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MA8GHB2PEJB63DZ2GT886G3G",
+      "shortname": "join-t7-spalding-doc",
+      "datetime": "2026-12-20T01:19:54Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of join-t7-spalding-doc into main",
+      "summary": "Joined t7-spalding-contingency Commit 1 (4d8de696, --docs-only) after 4-lens Adversary PASS #77: OpenFOAM v2512 nutUSpaldingWallFunction + SpalartAllmaras sublayer contingency design slice and paired R1 |dCd| < 6.8% acceptance protocol (Commit 2 spike 708eb51a held unmerged in reserve per Ruling 362). recount_seconds=0 (docs_only=True).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/spalding-wall-law-fallback.md",
+        "docs/design/spalding-wall-law-fallback.html"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Land Ruling 358/361 s5(b) wall-law contingency design slice cleanly on main while keeping code spike unmerged until measured runs require it.",
+      "done_when": "conductor-join.py --docs-only passes check-docs and verify gates and pushes green origin/main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-20T01:18:07Z",
+      "duration_seconds": 107.0
     }
   ],
   "changes": [
