@@ -32,8 +32,8 @@ internal static class MeshHashInvarianceTests
         .. from a in new[] { -4.0, 3, 6, 10 } from t in new[] { 18.0, 24.5 } from fresh in new[] { false, true } select (8.0, t, fresh, a, 1.4e-6),
         (25, 18, false, -4, 1.25e-6), (25, 18, false, 3, 1.25e-6), (25, 18, false, 6, 1.25e-6), (25, 18, false, 10, 1.15e-6),
         (25, 18, true, -4, 1.25e-6), (25, 18, true, 3, 1.25e-6), (25, 18, true, 6, 1.25e-6), (25, 18, true, 10, 1.15e-6),
-        (25, 24.5, false, -4, 1.15e-6), (25, 24.5, false, 3, 1.15e-6), (25, 24.5, false, 6, 1.15e-6), (25, 24.5, false, 10, 1.0e-6),
-        (25, 24.5, true, -4, 1.0e-6), (25, 24.5, true, 3, 1.0e-6), (25, 24.5, true, 6, 1.0e-6), (25, 24.5, true, 10, 1.0e-6),
+        (25, 24.5, false, -4, 1.15e-6), (25, 24.5, false, 3, 1.15e-6), (25, 24.5, false, 6, 1.15e-6), (25, 24.5, false, 10, 1.15e-6),
+        (25, 24.5, true, -4, 1.15e-6), (25, 24.5, true, 3, 1.15e-6), (25, 24.5, true, 6, 1.15e-6), (25, 24.5, true, 10, 1.15e-6),
     ];
 
     private static void EnvelopeCorners()

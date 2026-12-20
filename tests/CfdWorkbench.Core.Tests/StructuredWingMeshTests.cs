@@ -221,18 +221,34 @@ internal static class StructuredWingMeshTests
         Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, StructuredWingMesh.FirstLayerHeightFor(thinMax * (1 + 1e-9), 1.0), "just above it");
         True(StructuredWingMesh.ThinnerFirstLayerHeightMeters < 1.25e-6, $"the thinner cell {StructuredWingMesh.ThinnerFirstLayerHeightMeters:R} is under the thin one");
         Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, At(25, SaltNu25), "25 knots in 25 C salt");
-        // FR-160: above R1's point (25 knots, 25 C salt, x 1.001) the model sizes the cell; 25 knots in 25 C fresh water models p95 0.97 on
-        // 1.15 um and 30 knots in 20 C salt 0.99, so both take 1.00 um. At 3 degrees the two-argument rule is the three-argument one.
-        Equal(StructuredWingMesh.FinestFirstLayerHeightMeters, At(30, SaltNu20), "30 knots in 20 C salt");
-        Equal(StructuredWingMesh.FinestFirstLayerHeightMeters, At(25, FreshNu25), "25 knots in 25 C fresh");
+        // Ruling 363 §2.3: operating-point sizing caps at ThinnerFirstLayerHeightMeters (1.15 um, 16/32 survey coverage) paired with
+        // SpaldingAllYPlus, while explicit 1.00 um mesher support (FinestFirstLayerHeightMeters) stays intact for direct mesher probes.
+        Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, At(30, SaltNu20), "30 knots in 20 C salt capped at 1.15 um");
+        Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, At(25, FreshNu25), "25 knots in 25 C fresh capped at 1.15 um");
         foreach (double alpha in new[] { -6.0, 0, 3, 6 })
             Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, StructuredWingMesh.FirstLayerHeightFor(25 * DisciplinePresets.KnotsToMps, SaltNu25, alpha), $"R1-R4's point at {alpha} degrees");
         Equal(1.4e-6, StructuredWingMesh.FirstLayerHeightFor(25 * DisciplinePresets.KnotsToMps, SaltNu15, 6), "run e272b6f4's point (25 knots, 15 C, 6 degrees)");
         Equal(1.25e-6, StructuredWingMesh.FirstLayerHeightFor(30 * DisciplinePresets.KnotsToMps, SaltNu15, 6), "the Ruling 343 point (30 knots, 15 C, 6 degrees)");
-        Equal(StructuredWingMesh.FinestFirstLayerHeightMeters, StructuredWingMesh.FirstLayerHeightFor(25 * DisciplinePresets.KnotsToMps, SaltNu25, 10), "R1's point at 10 degrees");
+        Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, StructuredWingMesh.FirstLayerHeightFor(25 * DisciplinePresets.KnotsToMps, SaltNu25, 10), "R1's point at 10 degrees capped at 1.15 um");
         Equal(StructuredWingMesh.FirstLayerHeightFor(25 * DisciplinePresets.KnotsToMps, SaltNu25, -10), StructuredWingMesh.FirstLayerHeightFor(25 * DisciplinePresets.KnotsToMps, SaltNu25, 10), "-10 thins as +10");
         // The anchor: R1's p95 on 1.15 um at its own point.
         True(Math.Abs(StructuredWingMesh.ModelledP95(1.15e-6, 1.37239e7, 3) - 0.929) < 1e-12, "the model reads R1's 0.929 at R1");
+
+        // Ruling 363 §2.4 & #92: RequiresSpaldingWallLaw preserves WallResolved (false) on all proven points including R1-R4,
+        // and selects SpaldingAllYPlus (true) outside WallResolved's proven domain.
+        foreach (double alpha in new[] { -6.0, -3.0, 0.0, 3.0, 6.0 })
+            Equal(false, StructuredWingMesh.RequiresSpaldingWallLaw(25 * DisciplinePresets.KnotsToMps, SaltNu25, alpha), $"R1-R4 salt 25 C at {alpha} deg stays WallResolved");
+        Equal(false, StructuredWingMesh.RequiresSpaldingWallLaw(10 * DisciplinePresets.KnotsToMps, SaltNu15, 8.0), "10 kn 8 deg 15 C salt (1.40 um) stays WallResolved");
+        Equal(false, StructuredWingMesh.RequiresSpaldingWallLaw(25 * DisciplinePresets.KnotsToMps, SaltNu15, 6.0), "25 kn 6 deg 15 C salt stays WallResolved");
+        Equal(false, StructuredWingMesh.RequiresSpaldingWallLaw(30 * DisciplinePresets.KnotsToMps, SaltNu15, 3.0), "30 kn 3 deg 15 C salt stays WallResolved");
+        Equal(false, StructuredWingMesh.RequiresSpaldingWallLaw(28 * DisciplinePresets.KnotsToMps, SaltNu15, 6.0), "28 kn 6 deg 15 C salt (<= 1.22556e7) stays WallResolved");
+
+        Equal(true, StructuredWingMesh.RequiresSpaldingWallLaw(30 * DisciplinePresets.KnotsToMps, SaltNu15, 6.0), "ee4eb867 (30 kn 6 deg 15 C salt) takes Spalding");
+        Equal(true, StructuredWingMesh.RequiresSpaldingWallLaw(30 * DisciplinePresets.KnotsToMps, SaltNu15, -6.0), "-6 deg symmetric with +6 deg");
+        Equal(true, StructuredWingMesh.RequiresSpaldingWallLaw(25 * DisciplinePresets.KnotsToMps, SaltNu15, 10.0), "a10k25 (25 kn 10 deg 15 C salt, h < 1.40 um) takes Spalding");
+        Equal(true, StructuredWingMesh.RequiresSpaldingWallLaw(25 * DisciplinePresets.KnotsToMps, FreshNu25, 3.0), "25 kn 25 C fresh (X > ThinnerLayerMaxUnitReynolds) takes Spalding");
+        Equal(true, StructuredWingMesh.RequiresSpaldingWallLaw(25 * DisciplinePresets.KnotsToMps, FreshNu25, 10.0), "t245_a10 corner takes Spalding");
+        Equal(true, StructuredWingMesh.RequiresSpaldingWallLaw(25 * DisciplinePresets.KnotsToMps, FreshNu25, -4.0), "25 kn 25 C fresh -4 deg takes Spalding");
     }
 
     /// <summary>

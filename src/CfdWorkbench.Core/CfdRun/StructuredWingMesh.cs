@@ -80,6 +80,26 @@ public static class StructuredWingMesh
     public static double FirstLayerHeightFor(double speed, double nu) => FirstLayerHeightFor(speed, nu, CheckedAngleDegrees);
 
     /// <summary>
+    /// Ruling 363 §2.4 &amp; #92: whether the 3D structured wing case selects <see cref="WallTreatmentKind.SpaldingAllYPlus"/>
+    /// (<c>nutUSpaldingWallFunction</c>, <c>EffectiveRevision = 4</c>) rather than default <see cref="WallTreatmentKind.WallResolved"/>
+    /// (<c>EffectiveRevision = 3</c>). Preserves <c>WallResolved</c> across all proven points — <c>h &gt;= 1.40 um</c>,
+    /// <c>30 kn &lt;= 3 deg 15 C</c>, and <c>R1</c>-<c>R4</c> (<c>|alpha| &lt;= 6 deg &amp;&amp; X &lt;= ThinnerLayerMaxUnitReynolds</c>,
+    /// excluding the <c>1.25 um</c> <c>ee4eb867</c> zone <c>3 deg &lt; |alpha| &lt;= 6 deg</c> above <c>ThinLayerMaxUnitReynolds / 1.06</c>).
+    /// </summary>
+    public static bool RequiresSpaldingWallLaw(double speed, double nu, double alphaDeg)
+    {
+        double x = speed / nu, size = Math.Abs(alphaDeg);
+        if (x > ThinnerLayerMaxUnitReynolds) return true;
+        if (size > CheckedMaxAngleDegrees)
+            return FirstLayerHeightFor(speed, nu, alphaDeg) < Options.ReferenceFirstLayerHeightMeters;
+        if (size > CheckedAngleDegrees && x > ThinLayerMaxUnitReynolds / ThinLayerAngleFactor && x <= ThinLayerMaxUnitReynolds)
+            return true;
+        return false;
+    }
+
+    internal const double ThinLayerAngleFactor = 1.06;
+
+    /// <summary>
     /// The first-cell centre for a speed, a water and an angle of attack (FR-160, Ruling 358 §3): the largest of 1.40, 1.25, 1.15 and
     /// 1.00 um whose modelled y+ p95 is at most <see cref="FirstCellP95Target"/>, from <see cref="ModelledP95"/>. Inside the checked
     /// range (|angle| up to 6 degrees, speed over viscosity up to R1's point and 0.1 %) it is the switches above instead, so no checked
@@ -99,8 +119,8 @@ public static class StructuredWingMesh
         return Heights[^1];
     }
 
-    /// <summary>The first-cell heights the product meshes, largest first (FR-160 adds 1.00 um below FR-082's 1.15 um).</summary>
-    internal static readonly double[] Heights = [Options.ReferenceFirstLayerHeightMeters, ThinFirstLayerHeightMeters, ThinnerFirstLayerHeightMeters, FinestFirstLayerHeightMeters];
+    /// <summary>The first-cell heights operating-point sizing selects from, largest first (Ruling 363 §2.3 caps sizing at 1.15 um for 16/32 survey coverage).</summary>
+    internal static readonly double[] Heights = [Options.ReferenceFirstLayerHeightMeters, ThinFirstLayerHeightMeters, ThinnerFirstLayerHeightMeters];
 
     internal const double FinestFirstLayerHeightMeters = 1.00e-6;
 

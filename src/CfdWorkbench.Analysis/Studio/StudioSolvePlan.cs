@@ -67,8 +67,17 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
                 RunSetupRefusals.SpeedRefusal(point.Op.Speed, water, SpeedUnit.Knots, point.Op.AlphaDeg) is { } solvedRefusal)
                 throw new ContractError(SpeedCode, solvedRefusal);
         var (v, wing) = (doc.Verification, CfdCaseModels.Wing(session, CfdBackendKind.OpenFoamEsi, points[0].Op, water));
+        double expectedYPlusP95Max = points.Any(p => StructuredWingMesh.RequiresSpaldingWallLaw(p.Op.Speed, water.Nu, p.Op.AlphaDeg))
+            ? MeshGateEvaluator.SpaldingYPlusP95Limit
+            : MeshGateEvaluator.WallResolvedYPlusP95Limit;
+        bool loadPromotedToSpalding = expectedYPlusP95Max == MeshGateEvaluator.SpaldingYPlusP95Limit
+            && points.Any(p => p.AngleFromLoad)
+            && !doc.Scenarios.Any(s => s.Speed.TryToMps(out double mps) &&
+                StructuredWingMesh.RequiresSpaldingWallLaw(mps, water.Nu, RefusalAlphaDeg(s.TrimKind, s.TrimValue.Value)));
+        bool validYPlusTarget = v.YPlusP95Max == expectedYPlusP95Max
+            || (loadPromotedToSpalding && v.YPlusP95Max == MeshGateEvaluator.WallResolvedYPlusP95Limit);
         if (doc.Physics.Regime != SimReqDocument.SteadyRansSpalartAllmaras || v.Mesher != "structured" || v.Density != "standard" ||
-            v.YPlusP95Max != MeshGateEvaluator.WallResolvedYPlusP95Limit || v.ClHalfBand != wing.ClHalfBandCap || v.CdHalfBand != wing.CdHalfBandCap ||
+            !validYPlusTarget || v.ClHalfBand != wing.ClHalfBandCap || v.CdHalfBand != wing.CdHalfBandCap ||
             v.MaxIterations != wing.MaxIterations || doc.Execution.InSituInterval != SurfaceInterval)
             throw new ContractError(SettingCode, "This setup asks for solver or mesh settings the wing run does not have. Type /solve to make a new one."); // COPY-1072
         var stations = FoilSource.Parse(snapshot.Source).Authored().Assignments.Select(a => new FlowProfileStation(a.Eta, a.ProfileName)).ToArray();
@@ -153,7 +162,7 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
     /// <summary>What reads <paramref name="model"/>'s flow from its case directory, while it solves and after.</summary>
     public FlowExtractionRequest FlowRequest(TypedCaseModel model, string runId, string caseDirectory) => new(
         caseDirectory, runId, AcceptedId, SurfaceHash, model.ComputeMeshHash(), HalfSpanMeters, model.Op.Speed, model.Op.AlphaDeg,
-        Water.Rho, Water.Pv, model.Op.HRef, MeshGateEvaluator.WallResolvedYPlusMaxLimit, Stations, model.BackendPin.Version, "Spalart-Allmaras");
+        Water.Rho, Water.Pv, model.Op.HRef, MeshGateEvaluator.YPlusMaxLimitFor(model.WallTreatment), Stations, model.BackendPin.Version, "Spalart-Allmaras");
 
     /// <summary>What the wing run has been checked on, beside the plan's points: always said, because the open foil is rarely the checked one.</summary>
     public string CheckedOn()

@@ -114,7 +114,7 @@ internal static class SolverLauncherSecurityTests
         var lintTypes = System.Text.RegularExpressions.Regex.Matches(body, "\"([A-Za-z_]\\w*)\"").Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
         var emitterTypes = CfdWorkbench.Core.CfdRun.OpenFoamCaseEmitter.TypesAllowed;
         Equal(true, lintTypes.SetEquals(emitterTypes), "lint and emitter TYPES_ALLOWED differ: lint-only " + string.Join(",", lintTypes.Except(emitterTypes)) + "; emitter-only " + string.Join(",", emitterTypes.Except(lintTypes)));
-        Equal(24, lintTypes.Count);
+        Equal(25, lintTypes.Count);
     }
 
     private static void M4_RealFoamDictLintOracle()

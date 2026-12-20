@@ -36,6 +36,7 @@ internal static class CfdRunModelTests
         Check("MeshGate_DrF31A_And_DrF23_ExactBoundaries", MeshGate_ExactBoundaries);
         Check("MeshGate_YPlusP95Basis_CarriedToTheRecord_AbsentWhenUnknown", MeshGate_YPlusP95Basis);
         Check("MeshGate_EvaluatorVersion_RecordedAndLegacyJsonReadsAsZero", MeshGate_EvaluatorVersion);
+        Check("MeshGate_SpaldingAllYPlus_Thresholds_T245A10Probe_And_EvaluatorVersion3", MeshGate_SpaldingAllYPlus);
         Check("StructuredCase_CoreRefusal_NamesBothCounts_NullWhenEnoughOrUnknown", StructuredCase_CoreRefusal);
         Check("StateMachine_ElevenStates_And_DrF21_ThreePartCriterion", StateMachine_And_DrF21);
         Check("Criterion_ForcesStillDrifting_NotMet_SettledOnesMet", ForcesStillDrifting_NotMet);
@@ -479,6 +480,60 @@ internal static class CfdRunModelTests
         Equal(false, JsonSerializer.Serialize(legacyCp, camel).Contains("polyMeshHash", StringComparison.OrdinalIgnoreCase));
         var hashedCp = legacyCp with { PolyMeshHash = new string('a', 64) };
         Equal(true, JsonSerializer.Serialize(hashedCp, camel).Contains("\"polyMeshHash\":", StringComparison.Ordinal));
+    }
+
+    /// <summary>Ruling 363 §2.2: SpaldingAllYPlus gates stationary y+ at p95 &lt;= 2.0 and max &lt;= 3.5 with EvaluatorVersion = 3, keeping all geometric rules 1-5 unchanged.</summary>
+    private static void MeshGate_SpaldingAllYPlus()
+    {
+        Equal(3, MeshGateEvaluator.CurrentEvaluatorVersion, "Ruling 363 bumps CurrentEvaluatorVersion to 3");
+        Equal(2.0, MeshGateEvaluator.SpaldingYPlusP95Limit);
+        Equal(3.5, MeshGateEvaluator.SpaldingYPlusMaxLimit);
+
+        var wallResolvedOpts = new MeshGateOptions(WallTreatmentKind.WallResolved, MeshKind.Structured, FieldIsStationary: true);
+        var spaldingOpts = new MeshGateOptions(WallTreatmentKind.SpaldingAllYPlus, MeshKind.Structured, FieldIsStationary: true);
+
+        // Probe #1 t245_a10 (74c28e9a): p95 = 0.908, max = 2.400 -> FAILS WallResolved on YPlusMax, PASSES SpaldingAllYPlus!
+        var t245Metrics = GoodMetrics() with
+        {
+            MinStructuredDeterminant = 0.25,
+            MeanStructuredDeterminant = 0.65,
+            YPlusP95 = 0.908,
+            YPlusMax = 2.400,
+            YPlusP95Basis = "area-weighted"
+        };
+        var wrGate = MeshGateEvaluator.EvaluateMeshGate(t245Metrics, wallResolvedOpts);
+        Equal(false, wrGate.Passed, "t245_a10 fails WallResolved");
+        Equal("wall-resolved", wrGate.Branch);
+        Equal(1, wrGate.Failures.Count);
+        Equal("YPlusMax", wrGate.Failures[0].Measure);
+
+        var spGate = MeshGateEvaluator.EvaluateMeshGate(t245Metrics, spaldingOpts);
+        Equal(true, spGate.Passed, "t245_a10 passes SpaldingAllYPlus");
+        Equal("spalding-all-yplus", spGate.Branch);
+        Equal(false, spGate.IsScreenOnly);
+        Equal(3, spGate.EvaluatorVersion);
+        Equal(0, spGate.Failures.Count);
+
+        // Exact upper boundaries (2.0, 3.5) pass; (2.001, 3.5) and (2.0, 3.501) and missing values fail closed.
+        Equal(true, MeshGateEvaluator.EvaluateMeshGate(t245Metrics with { YPlusP95 = 2.0, YPlusMax = 3.5 }, spaldingOpts).Passed);
+        var p95Over = MeshGateEvaluator.EvaluateMeshGate(t245Metrics with { YPlusP95 = 2.001, YPlusMax = 3.5 }, spaldingOpts);
+        Equal(false, p95Over.Passed);
+        Equal("YPlusP95", p95Over.Failures.Single().Measure);
+        var maxOver = MeshGateEvaluator.EvaluateMeshGate(t245Metrics with { YPlusP95 = 2.0, YPlusMax = 3.501 }, spaldingOpts);
+        Equal(false, maxOver.Passed);
+        Equal("YPlusMax", maxOver.Failures.Single().Measure);
+        Equal(false, MeshGateEvaluator.EvaluateMeshGate(t245Metrics with { YPlusP95 = null }, spaldingOpts).Passed);
+        Equal(false, MeshGateEvaluator.EvaluateMeshGate(t245Metrics with { YPlusMax = null }, spaldingOpts).Passed);
+
+        // Pre-stationary is screen-only, and geometric rules 1-5 remain 100% enforced on SpaldingAllYPlus.
+        var screenGate = MeshGateEvaluator.EvaluateMeshGate(t245Metrics with { YPlusP95 = null, YPlusMax = null }, spaldingOpts with { FieldIsStationary = false });
+        Equal(true, screenGate.Passed);
+        Equal(true, screenGate.IsScreenOnly);
+        Equal("spalding-all-yplus", screenGate.Branch);
+
+        var nonOrthoFail = MeshGateEvaluator.EvaluateMeshGate(t245Metrics with { MaxNonOrthogonalityDeg = 70.1 }, spaldingOpts);
+        Equal(false, nonOrthoFail.Passed);
+        Equal("MaxNonOrthogonalityDeg", nonOrthoFail.Failures.Single().Measure);
     }
 
     internal static MeshMetrics GoodMetrics() => new(

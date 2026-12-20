@@ -17,10 +17,10 @@ namespace CfdWorkbench.Cli;
 internal static class CfdRunVerb
 {
     internal const string Usage =
-        "Usage: cfd-workbench cfd-run emit <example|path.foil|path.cfdw.json> --backend openfoam|su2 --out <dir> [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
+        "Usage: cfd-workbench cfd-run emit <example|path.foil|path.cfdw.json> --backend openfoam|su2 --out <dir> [--mesher gmsh|cfmesh|snappy|structured] [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--water salt|fresh] [--water-temp <C>] [--beyond-checked-limit] [--wall-treatment wall-resolved|spalding] [--json]\n" +
         "       cfd-workbench cfd-run status <path.cfdw.json> [--json]\n" +
         "       cfd-workbench cfd-run harvest <path.cfdw.json> --case <dir> --run-id <uuid> [--backend openfoam|su2] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
-        "       cfd-workbench cfd-run run <example|path.foil|path.cfdw.json> --out <path.cfdw.json> --runs <dir> [--distro <name>] [--mesher gmsh|cfmesh|snappy|structured] [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--water salt|fresh] [--water-temp <C>] [--json]\n" +
+        "       cfd-workbench cfd-run run <example|path.foil|path.cfdw.json> --out <path.cfdw.json> --runs <dir> [--distro <name>] [--mesher gmsh|cfmesh|snappy|structured] [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--water salt|fresh] [--water-temp <C>] [--wall-treatment wall-resolved|spalding] [--json]\n" +
         "         --water, --water-temp: the water the case is solved in (salt water at 15 C unless stated); a temperature outside the ITTC table (0 to 50 C) is refused as ANA-INPUT-WATER\n" +
         "         --section: the 2D-section case (Ruling 317) of that station: the product .dat extruded one cell deep, a C-grid; labelled a 2D section case, never the wing\n" +
         "         grid study (run, --mesher structured only): [--vertical-chords <n>] [--far-cells <n>] [--core-cells <n>] [--tip-spacing <m>] [--beyond-tip-aspect <n>] [--beyond-tip-step <m>] | [--refine <r>]; each is part of the mesh hash\n" +
@@ -54,6 +54,7 @@ internal static class CfdRunVerb
         string? runsRoot = null;
         string? distro = null;
         string mesherName = "gmsh";
+        bool mesherSpecified = false;
         string? sectionName = null;
         double alphaDeg = 3.0;
         double speedMs = 7.0;
@@ -64,11 +65,14 @@ internal static class CfdRunVerb
         double? waterTempC = null;
         bool freshWater = false;
         bool beyondLimit = false;
+        bool experiment = false;
+        string? wallTreatmentName = null;
 
         for (int i = 3; i < args.Length; i++)
         {
             if (args[i] == "--json") continue;
-            if (args[i] == RunSetupRefusals.BeyondLimitFlag && sub == "run") { beyondLimit = true; continue; }
+            if (args[i] == RunSetupRefusals.BeyondLimitFlag && sub is "run" or "emit") { beyondLimit = true; continue; }
+            if (args[i] == "--experiment" && sub is "run" or "emit") { experiment = true; continue; }
             if (i + 1 >= args.Length) { await output.WriteLineAsync(Usage); return 2; }
             switch (args[i])
             {
@@ -78,8 +82,9 @@ internal static class CfdRunVerb
                 case "--run-id": runId = args[++i]; break;
                 case "--runs": runsRoot = args[++i]; break;
                 case "--distro": distro = args[++i]; break;
-                case "--mesher": mesherName = args[++i].ToLowerInvariant(); break;
+                case "--mesher": mesherName = args[++i].ToLowerInvariant(); mesherSpecified = true; break;
                 case "--section": sectionName = args[++i]; break;
+                case "--wall-treatment": wallTreatmentName = args[++i].ToLowerInvariant(); break;
                 case "--water" when args[i + 1] is "salt" or "fresh": freshWater = args[++i] == "fresh"; break;
                 case "--water-temp" when double.TryParse(args[i + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out double celsius): waterTempC = celsius; i++; break;
                 case "--alpha":
@@ -109,6 +114,26 @@ internal static class CfdRunVerb
         {
             await output.WriteLineAsync(Usage);
             return 2;
+        }
+        if (wallTreatmentName is not null && sub is not ("emit" or "run"))
+        {
+            await output.WriteLineAsync(Usage);
+            return 2;
+        }
+        WallTreatmentKind? wallTreatmentOverride = null;
+        if (wallTreatmentName is not null)
+        {
+            wallTreatmentOverride = wallTreatmentName switch
+            {
+                "wall-resolved" => WallTreatmentKind.WallResolved,
+                "spalding" => WallTreatmentKind.SpaldingAllYPlus,
+                _ => null
+            };
+            if (wallTreatmentOverride is null)
+            {
+                await output.WriteLineAsync("{\"code\":\"CFD-UNSUPPORTED-BC\"}");
+                return 2;
+            }
         }
         if ((verticalChords is not null || study is not null) && (sub != "run" || mesherName != "structured" || sectionName is not null))
         {
@@ -146,12 +171,12 @@ internal static class CfdRunVerb
                     throw new ContractError(badFolder.Code, badFolder.Message);
                 if (sectionName is null && !beyondLimit && RunSetupRefusals.SpeedRefusal(speedMs, WaterTable.At(conditions.TemperatureC, conditions.SalinityGPerKg), SpeedUnit.MetresPerSecond, alphaDeg) is { } tooWarm)
                     throw new ContractError(RunSetupRefusals.SpeedCode, tooWarm);
-                return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, mesher.Value, sectionName, alphaDeg, speedMs, conditions, verticalChords, study, clBand, cdBand, maxIterations, output, cancellation, beyondLimit);
+                return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, mesher.Value, sectionName, alphaDeg, speedMs, conditions, verticalChords, study, clBand, cdBand, maxIterations, output, cancellation, beyondLimit, experiment, wallTreatmentOverride);
             }
             if (sub == "emit")
             {
                 if (string.IsNullOrWhiteSpace(outDir)) { await output.WriteLineAsync(Usage); return 2; }
-                return await EmitAsync(input, backend, outDir, sectionName, alphaDeg, speedMs, conditions, output, cancellation);
+                return await EmitAsync(input, backend, outDir, mesherSpecified ? mesher : null, sectionName, alphaDeg, speedMs, conditions, beyondLimit || experiment, wallTreatmentOverride, output, cancellation);
             }
 
             if (string.IsNullOrWhiteSpace(caseDir) || string.IsNullOrWhiteSpace(runId))
@@ -171,19 +196,38 @@ internal static class CfdRunVerb
         catch (UnauthorizedAccessException) { await output.WriteLineAsync("{\"code\":\"DOC-IO\"}"); return 5; }
     }
 
+    private static TypedCaseModel ApplyWallTreatmentOverride(TypedCaseModel model, WallTreatmentKind? wallTreatmentOverride, bool hasExplicitOverrideFlag)
+    {
+        if (wallTreatmentOverride is not { } wt) return model;
+        if (wt != model.WallTreatment && !hasExplicitOverrideFlag)
+        {
+            throw new ContractError("CFD-WALL-TREATMENT-OVERRIDE",
+                "Forcing a non-default wall treatment requires --beyond-checked-limit or --experiment.");
+        }
+        return model with { WallTreatment = wt };
+    }
+
     private static async Task<int> EmitAsync(
         string input,
         CfdBackendKind backend,
         string outDir,
+        MeshGenerator? explicitMesher,
         string? sectionName,
         double alphaDeg,
         double speedMs,
         WaterChoice water,
+        bool hasExplicitOverrideFlag,
+        WallTreatmentKind? wallTreatmentOverride,
         TextWriter output,
         CancellationToken cancellation)
     {
         using var session = await Cli.OpenAsync(input, cancellation);
-        var model = sectionName is null ? BuildModelFromSession(session, backend, alphaDeg, speedMs, water) : BuildSectionModel(session, sectionName, alphaDeg, speedMs, water);
+        var model = sectionName is not null
+            ? BuildSectionModel(session, sectionName, alphaDeg, speedMs, water)
+            : explicitMesher is { } m && backend == CfdBackendKind.OpenFoamEsi
+                ? BuildRunModel(session, alphaDeg, speedMs, m, water).Model
+                : BuildModelFromSession(session, backend, alphaDeg, speedMs, water);
+        model = ApplyWallTreatmentOverride(model, wallTreatmentOverride, hasExplicitOverrideFlag);
         var files = backend == CfdBackendKind.OpenFoamEsi
             ? OpenFoamCaseEmitter.EmitCaseFiles(model)
             : Su2CaseEmitter.EmitConfigFiles(model);
@@ -361,10 +405,13 @@ internal static class CfdRunVerb
         int? maxIterations,
         TextWriter output,
         CancellationToken cancellation,
-        bool beyondLimit = false)
+        bool beyondLimit = false,
+        bool experiment = false,
+        WallTreatmentKind? wallTreatmentOverride = null)
     {
         using var session = await Cli.OpenAsync(input, cancellation);
         var (model, stl) = sectionName is null ? BuildRunModel(session, alphaDeg, speedMs, mesher, water) : (BuildSectionModel(session, sectionName, alphaDeg, speedMs, water), (StlExportResult?)null);
+        model = ApplyWallTreatmentOverride(model, wallTreatmentOverride, beyondLimit || experiment);
         if (study is not null) model = model with { Mesh = model.EffectiveMesh with { Study = study } };
         if (verticalChords is { } vertical) model = model with { Domain = model.EffectiveDomain with { VerticalChords = vertical } };
         if (clBand is { } cl) model = model with { ClHalfBandCap = cl };

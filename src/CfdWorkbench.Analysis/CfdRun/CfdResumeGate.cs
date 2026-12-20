@@ -107,8 +107,8 @@ internal static class CfdResumeGate
     /// cannot be judged from a record (wall-function needs the layer-point count the record does not hold) returns the prior gate marked
     /// <see cref="MeshGateResult.IsScreenOnly"/>, so it never earns the Converged label.
     /// </summary>
-    // simplify: wall-resolved only, as the 3D wing and section cases are; upgrade trigger: a wall-function resume path, which needs the
-    // mesh metrics persisted with the record (FR-071's first proposal).
+    // simplify: WallResolved and SpaldingAllYPlus both rejudge on (YPlusP95, YPlusMax); upgrade trigger: a high-Re log-layer WallFunction
+    // resume path, which needs WallFunctionLayerPoints persisted with the record (FR-071's first proposal).
     public static MeshGateResult Rejudge(MeshGateResult prior, MeshGateOptions options, double yPlusP95, double yPlusMax, string? basis)
     {
         ArgumentNullException.ThrowIfNull(prior);
@@ -119,7 +119,7 @@ internal static class CfdResumeGate
                 GateVersionMismatchCode,
                 $"Cannot rejudge mesh gate from evaluator version {prior.EvaluatorVersion}; current version is {MeshGateEvaluator.CurrentEvaluatorVersion}.");
         }
-        if (options.WallTreatment != WallTreatmentKind.WallResolved) return prior with { IsScreenOnly = true };
+        if (options.WallTreatment is not (WallTreatmentKind.WallResolved or WallTreatmentKind.SpaldingAllYPlus)) return prior with { IsScreenOnly = true };
         // Only the y+ failures are read from this probe; its other fields are never used.
         var probe = new MeshMetrics(1, 0, 0, 0, 0, 0, 0, 0, 0, 0, null, null, 0, 0, 0, 0, 0, [], null, yPlusP95, yPlusMax, null,
             YPlusP95Basis: basis);
