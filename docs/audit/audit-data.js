@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-20T01:54:38Z",
+  "generated": "2026-12-20T02:26:37Z",
   "audit": [
     {
       "actor": null,
@@ -55278,6 +55278,38 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-20T01:38:08Z",
       "duration_seconds": 990.0
+    },
+    {
+      "id": "al-01MA8MBG39F6DYP4QHGP4G1504",
+      "shortname": "join-t8-studio-grill-p1",
+      "datetime": "2026-12-20T02:26:37Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of swarm-t8-studio-grill-p1-135bb48d into main",
+      "summary": "Joined t8-studio-grill-p1 (6c0a937d) after 4-lens Adversary PASS #76: FR-131 stiffness_tension FoilReq2 grill question and AI @skipped downgrade guard so wings with stiffness tension can clear P1 only on designer answer, and FR-132 sim-setup Revise reopening answered slots with DM7 derived P3..P5 staleness (COPY-1600..1605, Ruling 362). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Core/Notebook/GrillTreeEngine.cs",
+        "src/CfdWorkbench.Analysis/Studio/StudioGateRules.cs",
+        "src/CfdWorkbench.Analysis/Studio/StudioOrchestrator.cs",
+        "tests/CfdWorkbench.Desktop.Tests/StudioSolveTests.SbStudio.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Land FR-131 Studio stiffness-tension grill question and FR-132 sim-setup Revise cleanly on main.",
+      "done_when": "conductor-join.py passes full Release test + readiness + verify-gates ring and pushes green origin/main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-20T02:10:15Z",
+      "duration_seconds": 982.0
     }
   ],
   "changes": [
