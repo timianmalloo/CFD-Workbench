@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-20T18:06:37Z",
+  "generated": "2026-12-20T21:49:11Z",
   "audit": [
     {
       "actor": null,
@@ -55711,6 +55711,38 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-20T17:49:27Z",
       "duration_seconds": 1030.0
+    },
+    {
+      "id": "al-01MAAPW7FW5A8BTECXVS6J3QVY",
+      "shortname": "join-wave3d-batch-r368",
+      "datetime": "2026-12-20T21:49:11Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of wave3d/batch-convergence-r368 into main",
+      "summary": "Full-ring Wave-3d batch convergence join (Ruling 368): FR-051 P1 durable coordinator state & cold-reboot resume drill (t24 b09828da), Win32 StayAwake.Dispose synchronous PowerClearRequest ARM64 CI race fix + FR-133 P3 cfd-run --first-cell (t25 e6664587), FR-056 P2 process-honesty cadence gate + FR-060 P1 ring-isolation proof (t26 873a249f), and CFD Run 3/11 e245_a10_sp PASS (c5c66b4e, y+ p95=1.067, max=2.319, Converged iter 1288). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/durable-session-coordination.md",
+        "docs/design/process-honesty-ci-cadence.md",
+        "docs/proof/fr060-ring-isolation/README.md",
+        "docs/proof/fr160-envelope/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Converge and full-ring verify Wave-3d tracks (t24, t25, t26) and Run 3/11 e245_a10_sp proof ledger onto origin/main during the post-Run-3 JOIN-HOLD window with 0 MPI ranks active.",
+      "done_when": "All 4 C# test assemblies, Python unittests, readiness ring, check-docs, xaml-token-lint, event-subscriber lint, and 12 verify gates pass 0 defects and push to origin/main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-20T21:32:25Z",
+      "duration_seconds": 1006.0
     }
   ],
   "changes": [
