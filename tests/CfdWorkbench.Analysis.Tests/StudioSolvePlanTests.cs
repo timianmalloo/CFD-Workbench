@@ -22,6 +22,7 @@ internal static class StudioSolvePlanTests
         check("Studio_SolvePlan_SpeedPolicy_RefusedByName_OnTheShownKnots", SpeedPolicy);
         check("Studio_SolvePlan_SpeedOverViscosity_RefusedWithOrWithoutExperiment_AtTheSetupStep", SpeedOverViscosity);
         check("Studio_SolvePlan_SpeedOverViscosity_ReadsTheStatedAngle_Ruling351", SpeedOverViscosityAngle);
+        check("Studio_SolvePlan_SpeedOverViscosity_HeldLoadAndNegativeAngle_FR136", SpeedOverViscosityFr136);
         check("Studio_SimReqGrill_StatedPoints_UpToThree_NoInventedPoints", StatedPoints);
         check("Studio_SimReqGrill_SpeedStatedWhenThreeAreFull_IsAskedAbout_NeverDropped", FullThenOneMore);
     }
@@ -256,6 +257,36 @@ internal static class StudioSolvePlanTests
         Must(StudioNarrativeBuilder.IsCopyClean(grill.NextQuestion, out string? why), "clean copy: " + why);
         var held = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash, experiment: true).Draft, "30 kn holding 90 kg, 45 cm deep, salt water at 15 C");
         Must(held.MissingSlot != "speed", "a held load at 30 kn is not refused at setup by the angle rule: " + held.NextQuestion);
+    }
+
+    /// <summary>FR-136: negative fixed angle (-5°) and a held load whose solved angle exceeds 3° near the limit are refused before staging.</summary>
+    private static void SpeedOverViscosityFr136()
+    {
+        using var session = CfdRunPipelineTests.OpenDefault();
+        var doc = Setup(session, "20 kn at 3 degrees, 45 cm deep, salt water at 15 C");
+        SimReqDocument Fixed(double knots, double alphaDeg) => doc with
+        {
+            Scenarios = [doc.Scenarios[0] with { Speed = new FoilReqQty(knots, "kn"), TrimKind = "fixed_alpha", TrimValue = new FoilReqQty(alphaDeg, "deg") }],
+        };
+        var neg5 = Throws(() => StudioSolvePlan.From(session, Fixed(30, -5), experiment: true));
+        Equal(StudioSolvePlan.SpeedCode, neg5.Code, "-5° at 30 kn is refused");
+        Must(neg5.Reason!.Contains("28.33 knots", StringComparison.Ordinal) && neg5.Reason.Contains("-5°", StringComparison.Ordinal),
+            "negative angle names 28.33 knots and -5°: " + neg5.Reason);
+
+        // Held load: find a load at 25 kn salt 15 C whose resolved angle lies in (3°, 6°], then verify it is refused at 25 kn salt 21 C
+        // (where 25 kn passes at <= 3° but fails above 3°).
+        var coldPlan = StudioSolvePlan.From(session, Setup(session, "25 kn holding 450 kg, 45 cm deep, salt water at 15 C"));
+        var coldPoint = coldPlan.Points.Single();
+        Must(coldPoint.AngleFromLoad && coldPoint.Op.AlphaDeg is > 3.0 and <= 6.0,
+            $"control load trims into (3°, 6°]: alpha={coldPoint.Op.AlphaDeg}");
+        var warmDoc = Setup(session, "25 kn holding 450 kg, 45 cm deep, salt water at 21 C");
+        var heldRefused = Throws(() => StudioSolvePlan.From(session, warmDoc));
+        Equal(StudioSolvePlan.SpeedCode, heldRefused.Code, "held load resolving above 3° near the limit is refused before staging");
+        Must(heldRefused.Reason!.Contains("too warm for the mesh", StringComparison.Ordinal), "plain-words speed refusal: " + heldRefused.Reason);
+
+        // Positive control: 90 kg at 25 kn salt 21 C trims under 3° and still runs.
+        var lightPlan = StudioSolvePlan.From(session, Setup(session, "25 kn holding 90 kg, 45 cm deep, salt water at 21 C"));
+        Must(lightPlan.Points.Single().Op.AlphaDeg <= 3.0, $"light load trims <= 3°: alpha={lightPlan.Points.Single().Op.AlphaDeg}");
     }
 
     /// <summary>Two stated points at one speed and angle are one run.</summary>

@@ -3310,6 +3310,54 @@ window.DOCS_INDEX = {
       "sourceSha256": "e702d6e65f66ef0126e5a07b31aabe6bd04e0a437782757ddbb4c1355cd88649"
     },
     {
+      "id": "design-adaptive-structured-wing-spacing",
+      "path": "docs/design/adaptive-structured-wing-spacing.md",
+      "title": "Design: Per-Wing Adaptive Structured-Mesh Spacing (FR-083)",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "Wave 2 M2 — structured mesher wing generality (FR-083)",
+      "reviewBy": "2027-06-19",
+      "reviewSuggested": [],
+      "summary": "W2-M2 /design-slice for FR-083: diagnoses all three seed-82 32-wing structured-mesh failure families across 1.40 / 1.25 / 1.15 / 1.00 um (20 / 17 / 16 / 11 of 32 passing) and the named out-of-range failures (8 % t/c, 150/200 mm constant chord, 250 mm root), and specifies a per-wing adaptive spacing solver driven by (rootChord, tipChord, taper, sweep, dihedral, tipThicknessRatio, firstLayerHeight) with a strict checked-wing hash-invariance / Revision-5 bump protocol and a 32/32 + out-of-range acceptance matrix.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "structured-mesh",
+        "mesh-gate",
+        "fr-083",
+        "design-slice"
+      ],
+      "links": [
+        {
+          "to": "proof-fr160-envelope",
+          "rel": "refines"
+        },
+        {
+          "to": "design-fr082-thinner-cell",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-fr082-warm-water",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr077-speed-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "forensic-review-rev2-backlog",
+          "rel": "implements"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "911f50444f16f10610bb184769ac31e79b484279c317a79641be79ce29ca615a"
+    },
+    {
       "id": "design-add-station",
       "path": "docs/design/add-station.md",
       "title": "Design: Add station, Remove station and the inspection slice with Promote (CAD-02, CAD-09, GEO-06)",
@@ -12858,7 +12906,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9ca73f957c6fedded3becac222b562a735c307a9ece53f3a1dacfc3e9f14b648"
+      "sourceSha256": "04af8cdc8520eb6f80d8c6023c43de639c0d8ad93ef437b7dc21635986885443"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -32188,6 +32236,14 @@ window.DOCS_INDEX = {
       "artifactId": "audit-log"
     },
     {
+      "id": "surface-design-adaptive-structured-wing-spacing",
+      "path": "docs/design/adaptive-structured-wing-spacing.html",
+      "title": "Adaptive Structured Wing Spacing",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-adaptive-structured-wing-spacing"
+    },
+    {
       "id": "surface-design-ai-guided-design-notebook",
       "path": "docs/design/ai-guided-design-notebook.html",
       "title": "Ai Guided Design Notebook",
@@ -33080,5 +33136,5 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-w2-recovery"
     }
   ],
-  "graphSha256": "6c46d17314f86d44f3e18054c10f576d8b67b335c5449530fedc618dfc945468"
+  "graphSha256": "43a4b18f5f920a11c7eefcc27d2370085e89def6d6b85ea25bd2ae45defe2f50"
 };

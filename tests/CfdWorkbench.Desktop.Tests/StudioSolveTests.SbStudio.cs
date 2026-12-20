@@ -36,6 +36,8 @@ internal static partial class StudioSolveTests
         DesktopChecks.Check("StudioReceipts_OneLineUnder36Px_EnterShowsWhole_AnswerRevisable_EarlierResultsOutOfDate_LineageInTooltip", CheckReceiptsAndRevise);
         DesktopChecks.Check("StudioSidePane_OneChartAtATime_AfterRunSweepAndFlowResult_EachOptionItsOwnEmptyNote", CheckSidePaneOneChart);
         DesktopChecks.Check("StudioSidePane_DesignerPick_NeverTakenByArrivingData_UntilTheNextRunStarts", CheckSidePanePick);
+        DesktopChecks.Check("StudioGrill_FR131_StiffnessTension_UnansweredKeepsP1Unmet_AnsweredFlagsOrResolvesP1_AndReviseReopens", CheckStiffnessTensionGrillAndP1);
+        DesktopChecks.Check("StudioSimSetup_FR132_ReviseAnswer_ReopensSlotAndDerivesDownstreamGatesOutOfDate", CheckSimSetupReviseAndGates);
     }
 
     /// <summary>The example foil solved once over a stub, its flow shown and the pressure plot drawn.</summary>
@@ -256,5 +258,157 @@ internal static partial class StudioSolveTests
         RequireOneGroup(studio, "a new run's curves select their chart");
         second.SetResult();
         pump(() => studio.ActiveSolve.IsCompleted);
+    });
+
+    /// <summary>Synchronous UI button trigger for Studio stream actions (no off-thread commit).</summary>
+    private static void TriggerButton(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private const string StiffnessTensionBriefDsl = """
+        foilreq "2.0" {
+          brief { discipline: wingfoil-surf; skill: advanced; }
+          rider { mass: 90 kg @stated; }
+          water { kind: salt @defaulted; temp: 15 C @defaulted; depth_ref: 0.45 m @stated; }
+          envelope {
+            max_span: <= 920 mm hard @stated;
+            target_area: ~ 830 cm2 soft(0.8) @stated;
+            target_ar: ~ 10.2 soft(0.85) @stated;
+            root_tc: ~ 8.5 % soft(0.7) @stated;
+          }
+          stiffness {
+            construction: monolithic_spar @stated;
+            laminate: woven-carbon-70 @stated;
+            fiber_bias_deg: 0 deg @stated;
+            max_tip_deflection: <= 2.0 % hard @stated;
+            load_factor: 1.0 @stated;
+            scope: "sizing-only-not-structural-signoff";
+          }
+          objectives {
+            takeoff_speed: <= 10.8 kn high @stated;
+            cavitation_ceiling: >= 25 kn hard @stated;
+            drop_speed: >= 24 kn high @stated;
+          }
+        }
+        """;
+
+    private static void CheckStiffnessTensionGrillAndP1() => With((controller, studio, pump, _) =>
+    {
+        var parsed = FoilReq2Parser.Parse(StiffnessTensionBriefDsl);
+        Require(parsed.IsValid && parsed.Document is not null, "fixture FoilReq 2.0 parses");
+        var brief = parsed.Document!;
+        var (initialStatus, initialSummary) = StudioGateRules.P1(brief);
+        Require(initialStatus == StudioProofStatus.Clarifying && initialSummary == StudioGateCopy.P1TensionOpen("stiffness"),
+            $"unanswered stiffness tension starts P1 unmet ({initialStatus}: {initialSummary})");
+
+        // Persist the stiffness-tension brief into the session and sync Studio.
+        var reqVer = StudioRecords.CreateFoilReqVersion(brief, "v1");
+        var p1Fact = new StudioProofGateFact(Guid.NewGuid().ToString("D"), StudioProofGateIds.P1, initialStatus, DateTimeOffset.UtcNow, initialSummary, ReqVersionId: reqVer.ReqVersionId);
+        var sessionRec = StudioRecords.FinalizeSession(new StudioSessionRecord(
+            Guid.NewGuid().ToString("D"), "Stiffness tension check", DateTimeOffset.UtcNow, [reqVer], [], [], [p1Fact], ""));
+        controller.ActiveSession.RecordStudioSession(sessionRec);
+        studio.SyncFromController();
+        pump(() => true);
+
+        Require(Gate(studio, StudioProofGateIds.P1) == StudioProofStatus.Clarifying,
+            "without a designer answer, P1 stays unmet: " + Summary(studio, StudioProofGateIds.P1));
+
+        // Open the grill: stiffness_tension is offered with 3 options and clean copy.
+        Require(Wait(studio.ExecuteCommandAsync("/grill")).Succeeded && studio.UxState == StudioUxState.Grilling, "grill opens");
+        Require(studio.Stage1OptionCount == 3, $"stiffness_tension offers 3 options, got {studio.Stage1OptionCount}");
+        var qText = studio.FindControl<TextBlock>("Stage1QuestionText")!.Text ?? "";
+        Require(qText.Contains("Stiffness tension", StringComparison.Ordinal) && StudioNarrativeBuilder.IsCopyClean(qText, out string? _),
+            "question names the stiffness tension cleanly: " + qText);
+
+        // Answer option 3 (keep current layup and flag tension): P1 becomes Met (1 tension kept as flagged).
+        Require(Wait(studio.ExecuteCommandAsync("3")).Succeeded, "option 3 answers stiffness_tension");
+        pump(() => true);
+        Require(studio.ActiveFoilReq!.OpenQuestions.Any(q => q.Id == CfdWorkbench.Core.Notebook.GrillTreeEngine.StiffnessTensionId && q.State == "@skipped"),
+            "designer's flag is recorded on stiffness_tension");
+        Require(Gate(studio, StudioProofGateIds.P1) == StudioProofStatus.Met && Summary(studio, StudioProofGateIds.P1) == StudioGateCopy.P1MetFlagged(1),
+            $"answering in grill flags tension and meets P1 ({Gate(studio, StudioProofGateIds.P1)}: {Summary(studio, StudioProofGateIds.P1)})");
+
+        // Revise reopens stiffness_tension and returns P1 to unmet.
+        var stream = studio.FindControl<StackPanel>("StreamItemsPanel")!;
+        var reviseBtn = stream.GetLogicalDescendants().OfType<Button>().Last(b => (b.Content as string) == StudioCopy.ReviseAction);
+        TriggerButton(reviseBtn);
+        pump(() => true);
+        Require(studio.UxState == StudioUxState.Grilling && studio.Stage1OptionCount == 3, "Revise reopens stiffness_tension in the grill");
+        Require(Gate(studio, StudioProofGateIds.P1) == StudioProofStatus.Clarifying,
+            $"reopened stiffness_tension leaves P1 unmet again ({Gate(studio, StudioProofGateIds.P1)}: {Summary(studio, StudioProofGateIds.P1)})");
+
+        // Answer option 1 (upgrade layup & root thickness): resolves stiffness tension so P1 is Met with zero flags.
+        Require(Wait(studio.ExecuteCommandAsync("1")).Succeeded, "option 1 resolves stiffness_tension");
+        pump(() => true);
+        Require(!FoilReq2Validator.Validate(studio.ActiveFoilReq!).Findings.Any(f => f.Code == FoilReq2Validator.StiffnessTensionCode),
+            "upgraded brief clears stiffness tension");
+        Require(Gate(studio, StudioProofGateIds.P1) == StudioProofStatus.Met && Summary(studio, StudioProofGateIds.P1) == StudioGateCopy.P1Met,
+            $"resolved tension meets P1 cleanly ({Gate(studio, StudioProofGateIds.P1)}: {Summary(studio, StudioProofGateIds.P1)})");
+    });
+
+    private static void CheckSimSetupReviseAndGates() => With((controller, studio, pump, root) =>
+    {
+        // Settle P1 first so we can verify P1 & P2 stay Met when sim-setup is revised.
+        Require(Wait(studio.ExecuteCommandAsync("/grill")).Succeeded, "open brief");
+        Require(Wait(studio.ExecuteCommandAsync("1")).Succeeded, "settle brief P1");
+        Require(Gate(studio, StudioProofGateIds.P1) == StudioProofStatus.Met, "P1 met before sim-setup");
+
+        // Configure sim-setup slot-by-slot so each answer gets its own Revise button.
+        Require(Wait(studio.ExecuteCommandAsync("/solve")).Succeeded && studio.UxState == StudioUxState.CfdGrilling, "open sim-setup");
+        Require(Wait(studio.ExecuteCommandAsync("15 kn")).Succeeded, "answer speed");
+        Require(Wait(studio.ExecuteCommandAsync("at 3 degrees")).Succeeded, "answer trim");
+        Require(Wait(studio.ExecuteCommandAsync("45 cm deep")).Succeeded, "answer depth");
+        Require(Wait(studio.ExecuteCommandAsync("salt water at 15 C")).Succeeded, "answer water");
+        Require(studio.ActiveSimReqStep is { Ready: true }, "sim-setup ready");
+
+        // Confirm and run stub solve so P1..P5 are all Met (wait for local sizing so P2 is Met too).
+        pump(() => studio.LatestLocalEvaluation is { Stiffness: not null });
+        double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
+        var solver = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { OnSolveOutputs = dir => WriteFlow(dir, halfSpan) };
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(solver);
+        Require(Wait(studio.ExecuteCommandAsync("/solve confirm")).Succeeded, "confirm and start solve");
+        pump(() => studio.ActiveSolve.IsCompleted);
+        var plot = studio.FindControl<StudioSectionCpPlotView>("SectionCpPlot")!;
+        pump(() => plot.Model is not null);
+        foreach (string id in new[] { StudioProofGateIds.P1, StudioProofGateIds.P2, StudioProofGateIds.P3, StudioProofGateIds.P4, StudioProofGateIds.P5 })
+            Require(Gate(studio, id) == StudioProofStatus.Met, $"{id} met after solve ({Summary(studio, id)})");
+
+        // Click Revise on the "15 kn" sim-setup answer row.
+        var stream = studio.FindControl<StackPanel>("StreamItemsPanel")!;
+        var speedRevise = stream.GetLogicalDescendants().OfType<Button>()
+            .Last(b => (b.Content as string) == StudioCopy.ReviseAction && AutomationProperties.GetName(b) == StudioCopy.ReviseCommand("15 kn"));
+        TriggerButton(speedRevise);
+        pump(() => true);
+
+        Require(studio.UxState == StudioUxState.CfdGrilling, $"Revise reopens sim-setup ({studio.UxState})");
+        Require(studio.ActiveSimReqStep is { Ready: false, MissingSlot: "speed" } && studio.ActiveSimReqStep.Draft.Trims.Count == 1
+            && studio.ActiveSimReqStep.Draft.Depth is not null && studio.ActiveSimReqStep.Draft.WaterKind is not null,
+            "only speed is cleared; trim, depth, and water stay intact");
+        Require(!studio.FindControl<Button>("Stage2ConfirmRunButton")!.IsEnabled, "confirm disabled while revised slot is unanswered");
+        Require(studio.StreamEntries[^1].Kind == StudioGateRules.RevisedSimAnswerTurnKind
+            && studio.StreamEntries[^1].CommandOrPrompt == StudioCopy.ReviseCommand("15 kn")
+            && studio.StreamEntries[^1].Summary == StudioCopy.ReviseSimReceipt,
+            "stream records sim-revise turn with clean copy");
+        Require(controller.ActiveSession.ReadStudioSession()!.Turns[^1].Kind == StudioGateRules.RevisedSimAnswerTurnKind,
+            "sim-revise turn persisted in Envelope.Studio");
+        Require(StudioNarrativeBuilder.IsCopyClean(StudioCopy.ReviseSimReceipt, out string? _), "ReviseSimReceipt passes copy lint");
+
+        // Downstream gates P3..P5 derive OutOfDate while P1 and P2 stay Met.
+        foreach (string id in new[] { StudioProofGateIds.P3, StudioProofGateIds.P4, StudioProofGateIds.P5 })
+            Require(Gate(studio, id) == StudioProofStatus.OutOfDate && Summary(studio, id) == StudioGateCopy.OutOfDateAfterSimRevision,
+                $"{id} derived OutOfDate after sim-revise ({Gate(studio, id)}: {Summary(studio, id)})");
+        Require(Gate(studio, StudioProofGateIds.P1) == StudioProofStatus.Met && Gate(studio, StudioProofGateIds.P2) == StudioProofStatus.Met,
+            "P1 and P2 stay Met when sim-setup is revised");
+
+        // Answer only the revised speed: setup becomes ready immediately without re-asking other slots.
+        Require(Wait(studio.ExecuteCommandAsync("20 kn")).Succeeded, "answer revised speed");
+        pump(() => true);
+        Require(studio.ActiveSimReqStep is { Ready: true } && Math.Abs(studio.ActiveSimReqStep.Document!.Scenarios[0].Speed.Value - 20.0) < 1e-9,
+            "revised speed makes setup ready with 20 kn");
+        Require(studio.FindControl<Button>("Stage2ConfirmRunButton")!.IsEnabled, "confirm re-enabled once revised slot is answered");
+
+        // Confirm and re-solve: P3, P4, P5 return to Met.
+        Require(Wait(studio.ExecuteCommandAsync("/solve confirm")).Succeeded, "confirm revised solve");
+        pump(() => studio.ActiveSolve.IsCompleted);
+        foreach (string id in new[] { StudioProofGateIds.P3, StudioProofGateIds.P4, StudioProofGateIds.P5 })
+            Require(Gate(studio, id) == StudioProofStatus.Met, $"{id} returns to Met after revised solve ({Summary(studio, id)})");
     });
 }

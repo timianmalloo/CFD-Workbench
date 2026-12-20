@@ -80,7 +80,7 @@ public sealed record StudioSimReqDraft(
 
 /// <summary>One grilling step: the next plain-English question, or the validated SimReq 1.0 text once every slot is filled. <see cref="Notes"/>
 /// are said before the confirm (D1's call-out and the note below 8 knots); <see cref="StagedCommand"/> is a command Studio offers to put in
-/// the command line, never runs.</summary>
+/// the command line, never runs; <see cref="AnsweredSlots"/> names the setup slots populated by the turn that produced this step (FR-132).</summary>
 public sealed record StudioSimReqGrillStep(
     StudioSimReqDraft Draft,
     string? MissingSlot,
@@ -91,7 +91,8 @@ public sealed record StudioSimReqGrillStep(
     IReadOnlyList<string> Defaulted,
     IReadOnlyList<SimReqFinding> Findings,
     IReadOnlyList<string>? Notes = null,
-    string? StagedCommand = null);
+    string? StagedCommand = null,
+    IReadOnlyList<string>? AnsweredSlots = null);
 
 /// <summary>
 /// One ranked candidate as a typed command for Desktop or CLI to run through its own edit path; Analysis never applies it.
@@ -387,11 +388,11 @@ public sealed class StudioOrchestrator
 
     // ---------------------------------------------------------------- grilling
 
-    /// <summary>The next FoilReq 2.0 grilling question with plain copy, or null when the brief is settled.</summary>
+    /// <summary>The next FoilReq 2.0 grilling question with plain copy (including stiffness tension per FR-131), or null when the brief is settled.</summary>
     public static GrillQuestion? NextFoilReqQuestion(FoilReq2Document doc, IReadOnlyList<GrillResolution> history)
     {
         ArgumentNullException.ThrowIfNull(doc);
-        var question = GrillTreeEngine.NextQuestion(doc.ToFoilReq1Document(), history ?? []);
+        var question = GrillTreeEngine.NextQuestion(doc, history ?? []);
         if (question is null) return null;
         return question with
         {
@@ -404,30 +405,25 @@ public sealed class StudioOrchestrator
         };
     }
 
-    /// <summary>A new FoilReq 2.0 document with the answer applied; the input document and its stiffness block are untouched.</summary>
+    /// <summary>A new FoilReq 2.0 document with the answer applied; the input document is untouched.</summary>
     public static FoilReq2Document ResolveFoilReqQuestion(FoilReq2Document doc, string questionId, string? optionId, string? customAnswer = null)
     {
         ArgumentNullException.ThrowIfNull(doc);
-        var answered = GrillTreeEngine.ResolveQuestion(doc.ToFoilReq1Document(), questionId, optionId, customAnswer);
-        return doc with
-        {
-            Brief = answered.Brief,
-            Rider = answered.Rider,
-            Water = answered.Water,
-            Envelope = answered.Envelope,
-            References = answered.References,
-            Objectives = answered.Objectives,
-            Maneuvers = answered.Maneuvers,
-            OpenQuestions = answered.OpenQuestions,
-        };
+        return GrillTreeEngine.ResolveQuestion(doc, questionId, optionId, customAnswer);
+    }
+
+    /// <summary>A new FoilReq 2.0 document with a grill question skipped and recorded as <c>@skipped</c> (flagged).</summary>
+    public static FoilReq2Document SkipFoilReqQuestion(FoilReq2Document doc, string questionId)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        return GrillTreeEngine.SkipQuestion(doc, questionId);
     }
 
     /// <summary>A new FoilReq 2.0 document with an answered question open again (UX-STU-3 revise); the stiffness block is untouched.</summary>
     public static FoilReq2Document ReopenFoilReqQuestion(FoilReq2Document doc, string questionId)
     {
         ArgumentNullException.ThrowIfNull(doc);
-        var reopened = GrillTreeEngine.ReopenQuestion(doc.ToFoilReq1Document(), questionId);
-        return doc with { OpenQuestions = reopened.OpenQuestions };
+        return GrillTreeEngine.ReopenQuestion(doc, questionId);
     }
 
     private static string PlainCopy(string text, string fallback)
@@ -456,32 +452,112 @@ public sealed class StudioOrchestrator
         return Step(draft with { Experiment = true });
     }
 
+    /// <summary>The simulation-setup slots recognized in <paramref name="text"/>, in canonical order (<c>speed</c>, <c>trim</c>, <c>depth</c>, <c>water</c>).</summary>
+    public static IReadOnlyList<string> DetectSimReqSlots(string? text)
+    {
+        text ??= "";
+        var slots = new List<string>(4);
+        if (Stated(SpeedText, text).Any()) slots.Add("speed");
+        if (Stated(LoadText, text).Any() || Stated(AlphaText, text).Any()) slots.Add("trim");
+        if (DepthUnknownText.IsMatch(text) || DepthBefore.IsMatch(text) || DepthAfter.IsMatch(text)) slots.Add("depth");
+        if (SaltText.IsMatch(text) || FreshText.IsMatch(text) || TempText.IsMatch(text)) slots.Add("water");
+        return slots;
+    }
+
+    /// <summary>Reconstructs a <see cref="StudioSimReqDraft"/> from a persisted <see cref="SimReqDocument"/> so a saved setup can be revised (FR-132).</summary>
+    public static StudioSimReqDraft DraftFromSimReq(SimReqDocument doc, bool experiment = false)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        var speeds = doc.Scenarios.Select(p => p.Speed).ToArray();
+        var trims = doc.Scenarios.Select(p => new StudioSimReqTrim(p.TrimKind, p.TrimValue)).ToArray();
+        if (trims.Length > 1 && trims.All(t => t == trims[0]))
+            trims = [trims[0]];
+        var first = doc.Scenarios.FirstOrDefault();
+        return new StudioSimReqDraft(
+            doc.Target.Revision,
+            doc.Target.SurfaceHash,
+            speeds,
+            trims,
+            first?.DepthRef,
+            first?.DepthExplicitUnknown ?? false,
+            doc.Physics.WaterKind,
+            doc.Physics.WaterTemp,
+            RequestedPointCount: speeds.Length > 1 ? speeds.Length : null,
+            RequestedPressureArm: doc.Execution.PressureArmTag.Kind == "@stated" ? doc.Execution.PressureArm : null,
+            Experiment: experiment);
+    }
+
+    /// <summary>
+    /// FR-132 (Ruling 350 A(d)): clears only the named simulation-setup slots (<c>speed</c>, <c>trim</c>, <c>depth</c>, <c>water</c>)
+    /// while keeping all other answered slots intact, returning the reopened grilling step.
+    /// </summary>
+    public static StudioSimReqGrillStep ReopenSimReqSlots(StudioSimReqDraft draft, IReadOnlyList<string> slots)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        ArgumentNullException.ThrowIfNull(slots);
+        var next = draft;
+        foreach (string slot in slots)
+        {
+            switch (slot)
+            {
+                case "speed":
+                    next = next with { Speeds = [] };
+                    break;
+                case "trim":
+                    next = next with { Trims = [] };
+                    break;
+                case "depth":
+                    next = next with { Depth = null, DepthUnknown = false };
+                    break;
+                case "water":
+                    next = next with { WaterKind = null, WaterTemp = null };
+                    break;
+            }
+        }
+        return Step(next);
+    }
+
     /// <summary>Folds one plain-English answer into the draft (every slot it names, in any order) and asks for the next missing slot.</summary>
     public static StudioSimReqGrillStep AnswerSimReq(StudioSimReqDraft draft, string text)
     {
         ArgumentNullException.ThrowIfNull(draft);
         text ??= "";
         var next = draft;
+        var answeredSlots = new List<string>(4);
         var speeds = Stated(SpeedText, text).Select(m => (m.Index, Value: new FoilReqQty(m.Value, m.Unit.Equals("m/s", StringComparison.OrdinalIgnoreCase) ? "m/s" : "kn"))).ToArray();
         // A reply to "which other speeds" adds to the stated ones, and so does a speed stated when three are full (Ruling 336: it is asked
         // about, never dropped); any other speed answer restates them.
         if (speeds.Length > 0)
+        {
+            answeredSlots.Add("speed");
             next = next with { Speeds = draft.Speeds.Count > 0 && (draft.Speeds.Count < NeededPoints(draft) || draft.Speeds.Count == MaxPoints) ? [.. draft.Speeds, .. speeds.Select(s => s.Value)] : speeds.Select(s => s.Value).ToArray() };
+        }
         var trims = Stated(LoadText, text).Select(m => (m.Index, Trim: new StudioSimReqTrim("hold_load", new FoilReqQty(m.Value, m.Unit.StartsWith('N') || m.Unit.StartsWith('n') ? "N" : "kg"))))
             .Concat(Stated(AlphaText, text).Select(m => (m.Index, Trim: new StudioSimReqTrim("fixed_alpha", new FoilReqQty(m.Value, "deg")))))
             .OrderBy(t => t.Index).Select(t => t.Trim).ToArray();
-        if (trims.Length > 0) next = next with { Trims = trims };
-        if (DepthUnknownText.IsMatch(text)) next = next with { Depth = null, DepthUnknown = true };
+        if (trims.Length > 0)
+        {
+            answeredSlots.Add("trim");
+            next = next with { Trims = trims };
+        }
+        if (DepthUnknownText.IsMatch(text))
+        {
+            answeredSlots.Add("depth");
+            next = next with { Depth = null, DepthUnknown = true };
+        }
         else if ((DepthBefore.Match(text) is { Success: true } d1 ? d1 : DepthAfter.Match(text)) is { Success: true } depth)
         {
+            answeredSlots.Add("depth");
             double value = Number(depth.Groups[1].Value);
             double meters = depth.Groups[2].Value.ToLowerInvariant() switch { "cm" => value / 100, "mm" => value / 1000, _ => value };
             next = next with { Depth = new FoilReqQty(Math.Round(meters, 6), "m"), DepthUnknown = false };
         }
-        if (SaltText.IsMatch(text)) next = next with { WaterKind = "ittc_seawater" };
-        else if (FreshText.IsMatch(text)) next = next with { WaterKind = "ittc_freshwater" };
-        if (TempText.Match(text) is { Success: true } temp) next = next with { WaterTemp = new FoilReqQty(Number(temp.Groups[1].Value), "C") };
-        return Step(next);
+        bool waterTouched = false;
+        if (SaltText.IsMatch(text)) { next = next with { WaterKind = "ittc_seawater" }; waterTouched = true; }
+        else if (FreshText.IsMatch(text)) { next = next with { WaterKind = "ittc_freshwater" }; waterTouched = true; }
+        if (TempText.Match(text) is { Success: true } temp) { next = next with { WaterTemp = new FoilReqQty(Number(temp.Groups[1].Value), "C") }; waterTouched = true; }
+        if (waterTouched) answeredSlots.Add("water");
+        return Step(next) with { AnsweredSlots = answeredSlots };
     }
 
     private static double Number(string token) => double.Parse(token, NumberStyles.Float, CultureInfo.InvariantCulture);

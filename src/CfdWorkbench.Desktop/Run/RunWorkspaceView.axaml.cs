@@ -542,7 +542,7 @@ public partial class RunWorkspaceView : UserControl
         if (refused is null)
         {
             try { choice = SubstrateFactory.Create(); }
-            catch (ContractError folder) when (folder.Code == RunSetupRefusals.RunsFolderCode) { refused = folder.Reason; folderRefused = refused; }
+            catch (ContractError folder) when (RunSetupRefusals.IsRunsFolderCode(folder.Code)) { refused = folder.Reason; folderRefused = refused; }
         }
         if (refused is not null)
         {

@@ -17,7 +17,9 @@ the managed block below.
   every `PASS`/`FAIL`/`SKIP` line as one test, so `dotnet test CFDWorkbench.slnx` and an IDE test explorer work too. CI
   (`.github/workflows/tests.yml`) runs the Core, Analysis and Cli projects on `windows-latest` (x64) and `windows-11-arm` (ARM64) runners (`--no-desktop`:
   the Desktop harness samples pixels and focus and needs a real display, so it runs on the developer machines) and
-  `tools/check-docs.py` on Ubuntu for every push to main. There is no local readiness ring and no test budget.
+  `tools/check-docs.py` on Ubuntu for every push to main. `tools/readiness-ring.sh` is the local readiness ring run at
+  every code join per `docs/coordination/join.json` (`tools/readiness-ring.sh --self-test` runs on every join); there is no
+  test-count budget.
 - A full Desktop harness run is Release, as `run-tests.sh` builds it (Ruling 287):
   `tests/CfdWorkbench.Desktop.Tests/bin/Release/net10.0/CfdWorkbench.Desktop.Tests.exe --harness`. Debug runs a suite
   1.2–3× slower and trips the 120 s child limit and the 30 s async waits, so use Debug only for single checks or one

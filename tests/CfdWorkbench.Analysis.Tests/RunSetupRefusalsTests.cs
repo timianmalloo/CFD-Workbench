@@ -22,7 +22,11 @@ internal static class RunSetupRefusalsTests
     {
         Check("SetupRefusal_SpeedOverViscosity_TheRuledCases_FromTheWaterTable", RuledCases);
         Check("SetupRefusal_SpeedOverViscosity_AngleTermAbove3Degrees_Ruling351", AngleTerm);
+        Check("SetupRefusal_SpeedOverViscosity_NegativeAngleSymmetric_FR136", NegativeAngleSymmetric);
+        Check("SetupRefusal_CheckedWingEnvelope_InterimR351PinnedLive_WarmWaterBaseUnitTested_t2b", CheckedWingEnvelopePlumbing);
         Check("SetupRefusal_RunsFolder_OpenFoamFileNameRule_NamesCharacterAndFolder", RunsFolderRule);
+        Check("SetupRefusal_RunsFolder_DollarAndTildeRefused_FR126", DollarAndTildeRefused);
+        Check("SetupRefusal_RunsFolder_MissingChosenFolder_RefusedAtStartBeforeStaging_FR128", MissingChosenFolderAtStart);
         Check("SetupRefusal_RunsFolder_FactoryRefusesBeforeTrimmingOrStaging", FactoryRefusesFirst);
         Check("RunsFolder_Chosen_IsTheFactoryRoot_RetentionThere_RefusedNeverRemembered", ChosenFolderIsTheRoot);
         Check("RunsFolder_ArmedHarness_NeverChangesTheRealRememberedFolder", ArmedHarnessNeverWritesTheRealFolder);
@@ -263,6 +267,169 @@ internal static class RunSetupRefusalsTests
         // The override's note follows the same limit.
         Equal(true, RunSetupRefusals.BeyondLimitNote(15.433333, Salt(15), 6) is not null && RunSetupRefusals.BeyondLimitNote(15.433333, Salt(15), 3) is null,
             "a run past the limit is noted at 6 degrees and not at 3");
+    }
+
+    /// <summary>FR-136: the angle term reads |alphaDeg|, so negative angles such as -5° bind symmetrically.</summary>
+    private static void NegativeAngleSymmetric()
+    {
+        Equal(RunSetupRefusals.SpeedOverViscosityLimitAt(5), RunSetupRefusals.SpeedOverViscosityLimitAt(-5), "-5° shares +5°'s limit");
+        Equal(RunSetupRefusals.SpeedOverViscosityLimit, RunSetupRefusals.SpeedOverViscosityLimitAt(-3), "-3° keeps the full limit");
+        string? neg5Mps = RunSetupRefusals.SpeedRefusal(15.433333, Salt(15), SpeedUnit.MetresPerSecond, -5);
+        Equal(true, neg5Mps is not null && neg5Mps.Contains("14.57 m/s", StringComparison.Ordinal) && neg5Mps.Contains("and -5°", StringComparison.Ordinal),
+            "-5° at ee4eb867's speed is refused with the angle-term message: " + neg5Mps);
+        string? neg5Kn = Knots(29, Salt(15), -5);
+        Equal(true, neg5Kn is not null && neg5Kn.Contains("28.33 knots", StringComparison.Ordinal) && neg5Kn.Contains("at -5°", StringComparison.Ordinal)
+            && neg5Kn.EndsWith("Between -3° and 3°, 29 knots runs.", StringComparison.Ordinal)
+            && !InternalCode.IsMatch(neg5Kn), "-5° at 29 kn names 28.33 knots, -5°, and -3°..3° without internal codes: " + neg5Kn);
+        string? neg5Over = Knots(31, Salt(15), -5);
+        Equal(true, neg5Over is not null && !neg5Over.Contains("Between -3° and 3°", StringComparison.Ordinal),
+            "31 kn at -5° does not claim -3°..3° runs: " + neg5Over);
+        Equal(true, Knots(30, Salt(15), -3) is null && Knots(30, Salt(15), -6.01) is null, "-3° and -6.01° keep the full limit symmetrically");
+        Equal(true, RunSetupRefusals.BeyondLimitNote(15.433333, Salt(15), -5) is not null && RunSetupRefusals.BeyondLimitNote(15.433333, Salt(15), -3) is null,
+            "BeyondLimitNote follows |alphaDeg|");
+    }
+
+    /// <summary>
+    /// Pre-staged t2b envelope plumbing (Rulings 358, 362): ActiveEnvelope stays pinned to InterimR351 on every live surface while
+    /// WarmWaterBase (8-25 kn, 18-24.5 C salt/fresh, -4..+10 deg) is verified directly via CheckAgainstEnvelope and retains --beyond-checked-limit outside it.
+    /// </summary>
+    private static void CheckedWingEnvelopePlumbing()
+    {
+        Equal(CheckedWingEnvelope.InterimR351, RunSetupRefusals.ActiveEnvelope, "ActiveEnvelope stays pinned to InterimR351 live");
+        Equal("InterimR351", RunSetupRefusals.ActiveEnvelope.Name, "live envelope name");
+        // Live surface MUST still refuse WarmWaterBase worst corner (25 kn, 24.5 C fresh, +10 deg -> 1.4244e7 > 1.29909e7).
+        Equal(true, RunSetupRefusals.CheckAgainstEnvelope(25 * DisciplinePresets.KnotsToMps, Fresh(24.5), SpeedUnit.Knots, 3.0) is { Code: RunSetupRefusals.SpeedCode },
+            "live surface (InterimR351) still refuses 25 kn fresh 24.5 C");
+
+        var warm = CheckedWingEnvelope.WarmWaterBase;
+        Equal("WarmWaterBase", warm.Name, "warm-water envelope name");
+        Equal(8.0, warm.MinBaseKnots, "min base knots");
+        Equal(25.0, warm.MaxBaseKnots, "max base knots");
+        Equal(18.0, warm.MinBaseWaterTempC, "min base temp");
+        Equal(24.5, warm.MaxBaseWaterTempC, "max base temp");
+        Equal(-4.0, warm.MinAlphaDeg, "min alpha");
+        Equal(10.0, warm.MaxAlphaDeg, "max alpha");
+
+        // All corners inside WarmWaterBase (8-25 kn, 18-24.5 C salt/fresh, -4..+10 deg) are admitted with no BeyondLimitNote.
+        foreach (double knots in new[] { 8.0, 15.0, 25.0 })
+            foreach (var water in new[] { Salt(18.0), Fresh(18.0), Salt(24.5), Fresh(24.5) })
+                foreach (double alpha in new[] { -4.0, 0.0, 3.0, 6.0, 10.0 })
+                {
+                    double mps = knots * DisciplinePresets.KnotsToMps;
+                    Equal<SetupRefusal?>(null, RunSetupRefusals.CheckAgainstEnvelope(mps, water, SpeedUnit.Knots, alpha, warm),
+                        $"WarmWaterBase allows {knots} kn, {water.TemperatureC} C (S={water.SalinityGPerKg}), {alpha}°");
+                    Equal<CfdRunStartNote?>(null, RunSetupRefusals.BeyondLimitNote(mps, water, alpha, warm),
+                        $"no BeyondLimitNote inside WarmWaterBase at {knots} kn, {alpha}°");
+                }
+
+        // Above the WarmWaterBase speed-over-viscosity ceiling: refused with COPY-1554, stated fastest runs, and BeyondLimitNote applies.
+        var tooFast = RunSetupRefusals.CheckAgainstEnvelope(26.0 * DisciplinePresets.KnotsToMps, Fresh(24.5), SpeedUnit.Knots, 10.0, warm);
+        Equal(RunSetupRefusals.SpeedCode, tooFast?.Code, "26 kn fresh 24.5 C refused by WarmWaterBase");
+        Equal(true, tooFast!.Message.Contains("checked envelope", StringComparison.Ordinal) && tooFast.Message.Contains("25.02 knots", StringComparison.Ordinal)
+            && !InternalCode.IsMatch(tooFast.Message), "COPY-1554 clean plain-words speed refusal: " + tooFast.Message);
+        Equal<SetupRefusal?>(null, RunSetupRefusals.CheckAgainstEnvelope(25.02 * DisciplinePresets.KnotsToMps, Fresh(24.5), SpeedUnit.Knots, 10.0, warm),
+            "stated fastest speed runs");
+        Equal(true, RunSetupRefusals.CheckAgainstEnvelope(25.03 * DisciplinePresets.KnotsToMps, Fresh(24.5), SpeedUnit.Knots, 10.0, warm) is not null,
+            "next hundredth knot up is refused");
+
+        var tooWarm = RunSetupRefusals.CheckAgainstEnvelope(25.0 * DisciplinePresets.KnotsToMps, Fresh(25.0), SpeedUnit.Knots, 3.0, warm);
+        Equal(RunSetupRefusals.SpeedCode, tooWarm?.Code, "25 kn fresh 25 C refused by WarmWaterBase");
+        Equal(RunSetupRefusals.BeyondLimitCode, RunSetupRefusals.BeyondLimitNote(25.0 * DisciplinePresets.KnotsToMps, Fresh(25.0), 3.0, warm)?.Code,
+            "--beyond-checked-limit note retained outside WarmWaterBase speed limit");
+
+        // Outside [-4°, +10°]: refused with COPY-1555 and BeyondLimitNote retained.
+        foreach (double badAlpha in new[] { -4.1, -5.0, 10.1, 12.0 })
+        {
+            var angleRefused = RunSetupRefusals.CheckAgainstEnvelope(15.0 * DisciplinePresets.KnotsToMps, Salt(20.0), SpeedUnit.Knots, badAlpha, warm);
+            Equal(RunSetupRefusals.SpeedCode, angleRefused?.Code, $"angle {badAlpha}° refused by WarmWaterBase");
+            Equal(true, angleRefused!.Message.Contains("-4° to 10°", StringComparison.Ordinal) && !InternalCode.IsMatch(angleRefused.Message),
+                $"COPY-1555 clean angle refusal for {badAlpha}°: " + angleRefused.Message);
+            Equal(RunSetupRefusals.BeyondLimitCode, RunSetupRefusals.BeyondLimitNote(15.0 * DisciplinePresets.KnotsToMps, Salt(20.0), badAlpha, warm)?.Code,
+                $"--beyond-checked-limit note retained outside WarmWaterBase angle {badAlpha}°");
+        }
+    }
+
+    /// <summary>FR-126: $ and ~ are refused in runs-folder paths with their own code (CFD-SETUP-RUNS-FOLDER-EXPANSION) before staging.</summary>
+    private static void DollarAndTildeRefused()
+    {
+        Equal<char?>('$', RunSetupRefusals.RefusedCharacter(@"C:\runs\$HOME\wing"), "$ is refused");
+        Equal<char?>('~', RunSetupRefusals.RefusedCharacter(@"C:\runs\~user\wing"), "~ is refused");
+        Equal<char?>('$', RunSetupRefusals.ExpansionCharacter(@"C:\runs\$HOME\wing"), "ExpansionCharacter finds $");
+        Equal<char?>('~', RunSetupRefusals.ExpansionCharacter(@"C:\runs\~user\wing"), "ExpansionCharacter finds ~");
+        Equal(true, RunSetupRefusals.IsRunsFolderCode(RunSetupRefusals.RunsFolderExpansionCode), "IsRunsFolderCode recognizes expansion code");
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-fr126-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var setting = new RunsFolderSetting(Path.Combine(root, "app"));
+            var store = new SetupFactStore(Path.Combine(root, "setup"));
+            store.Append(SetupFactEnvelope.ForSurvey(CfdSubstrateFactoryTests.Survey(true, new WslDistroInfo(NoSuchDistro, "Stopped", 2, false))));
+            foreach (var (name, chName) in new[] { ("runs$var", "dollar sign ($)"), ("runs~home", "tilde (~)") })
+            {
+                string folder = Path.Combine(root, name);
+                foreach (var choice in new[] { RunsFolderChoice.CfdRunCommand, RunsFolderChoice.Chosen, RunsFolderChoice.ProductRoot })
+                {
+                    var result = RunSetupRefusals.CheckRunsFolder(folder, choice);
+                    Equal(RunSetupRefusals.RunsFolderExpansionCode, result?.Code, $"{name} has its own refusal code ({choice})");
+                    Equal(true, result!.Message.Contains(folder, StringComparison.Ordinal) && result.Message.Contains(chName, StringComparison.Ordinal)
+                        && result.Message.Contains("expand", StringComparison.Ordinal) && !InternalCode.IsMatch(result.Message),
+                        $"{name} plain-words refusal ({choice}): {result.Message}");
+                }
+                Equal(true, setting.Choose(folder) is not null && !File.Exists(setting.FilePath), $"{name} refused when chosen and not remembered");
+
+                if (OperatingSystem.IsWindows())
+                {
+                    var factory = new LocalCfdRunSubstrateFactory(store, folder, NoSuchDistro,
+                        retention: new CfdRetentionPolicy(KeepNewestPerWing: 0, CapBytes: 0, ActiveWithin: TimeSpan.Zero));
+                    ContractError? atStart = null;
+                    try { factory.Create(); } catch (ContractError e) { atStart = e; }
+                    Equal(RunSetupRefusals.RunsFolderExpansionCode, atStart?.Code, $"{name} refused at factory start with expansion code");
+                    Equal(false, Directory.Exists(folder), $"{name} nothing staged on disk");
+                }
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>FR-128: a chosen runs folder that was removed from disk is refused at run start with RunsFolderMissingCode before staging.</summary>
+    private static void MissingChosenFolderAtStart()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-fr128-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var setting = new RunsFolderSetting(Path.Combine(root, "app"));
+            string chosen = Path.Combine(root, "chosen-runs");
+            Directory.CreateDirectory(chosen);
+            Equal<string?>(null, setting.Choose(chosen), "existing folder is remembered");
+
+            var store = new SetupFactStore(Path.Combine(root, "setup"));
+            store.Append(SetupFactEnvelope.ForSurvey(CfdSubstrateFactoryTests.Survey(true, new WslDistroInfo(NoSuchDistro, "Stopped", 2, false))));
+            var factory = new LocalCfdRunSubstrateFactory(store, runsRoot: null, NoSuchDistro, runsFolder: setting);
+            Equal(true, factory.Create().Qualified, "run starts while the chosen folder exists");
+
+            Directory.Delete(chosen, recursive: true);
+            Equal(false, Directory.Exists(chosen), "chosen folder removed from disk");
+            ContractError? missing = null;
+            try { factory.Create(); } catch (ContractError e) { missing = e; }
+            Equal(RunSetupRefusals.RunsFolderMissingCode, missing?.Code, "removed chosen folder refused with RunsFolderMissingCode");
+            Equal(true, RunSetupRefusals.IsRunsFolderCode(missing?.Code), "IsRunsFolderCode recognizes missing code");
+            Equal(true, missing!.Reason is { Length: > 0 } && missing.Reason.Contains(chosen, StringComparison.Ordinal)
+                && missing.Reason.Contains("no longer on this computer", StringComparison.Ordinal) && !InternalCode.IsMatch(missing.Reason),
+                "plain-words refusal names the folder with no internal code: " + missing.Reason);
+            Equal(false, Directory.Exists(chosen), "removed chosen folder is not recreated before staging");
+
+            // Default folder still works even when not yet created on disk.
+            setting.UseDefault();
+            Equal(false, Directory.Exists(setting.DefaultFolder), "default folder does not exist yet");
+            Equal(true, factory.Create().Qualified, "default folder is allowed even before first creation");
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
     }
 
     /// <summary>Ruling 342 item 6's figures, computed here from the product's table, never typed in as the limit.</summary>

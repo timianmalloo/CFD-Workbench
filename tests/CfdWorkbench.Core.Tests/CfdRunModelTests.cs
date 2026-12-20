@@ -35,6 +35,7 @@ internal static class CfdRunModelTests
         Check("Su2Emitter_FreeSurfaceOrCavitation_UnsupportedBeforeLeavingPending", Su2Emitter_CapabilityGateAndEmit);
         Check("MeshGate_DrF31A_And_DrF23_ExactBoundaries", MeshGate_ExactBoundaries);
         Check("MeshGate_YPlusP95Basis_CarriedToTheRecord_AbsentWhenUnknown", MeshGate_YPlusP95Basis);
+        Check("MeshGate_EvaluatorVersion_RecordedAndLegacyJsonReadsAsZero", MeshGate_EvaluatorVersion);
         Check("StructuredCase_CoreRefusal_NamesBothCounts_NullWhenEnoughOrUnknown", StructuredCase_CoreRefusal);
         Check("StateMachine_ElevenStates_And_DrF21_ThreePartCriterion", StateMachine_And_DrF21);
         Check("Criterion_ForcesStillDrifting_NotMet_SettledOnesMet", ForcesStillDrifting_NotMet);
@@ -448,6 +449,36 @@ internal static class CfdRunModelTests
         }
         Equal("area-weighted", YPlusP95Bases.AreaWeighted);
         Equal("max", YPlusP95Bases.Max);
+    }
+
+    /// <summary>FR-122: MeshGateEvaluator records an explicit positive EvaluatorVersion; legacy JSON without the field reads as 0.</summary>
+    private static void MeshGate_EvaluatorVersion()
+    {
+        Equal(true, MeshGateEvaluator.CurrentEvaluatorVersion > 0, "CurrentEvaluatorVersion must be positive");
+        Equal(MeshGateEvaluator.CurrentEvaluatorVersion, MeshGateEvaluator.EvaluatorVersion, "EvaluatorVersion matches CurrentEvaluatorVersion");
+
+        var opts = new MeshGateOptions(WallTreatmentKind.WallResolved, MeshKind.UnstructuredOpenFoam, FieldIsStationary: true);
+        var gate = MeshGateEvaluator.EvaluateMeshGate(GoodMetrics(), opts);
+        Equal(MeshGateEvaluator.CurrentEvaluatorVersion, gate.EvaluatorVersion);
+
+        var camel = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        string json = JsonSerializer.Serialize(gate, camel);
+        Equal(true, json.Contains($"\"evaluatorVersion\":{MeshGateEvaluator.CurrentEvaluatorVersion}", StringComparison.Ordinal),
+            "serialized gate must record evaluatorVersion: " + json);
+
+        // Legacy JSON saved before FR-122 omits evaluatorVersion and must deserialize as 0, and omit 0 when re-serialized.
+        string legacyJson = Regex.Replace(json, @",?""evaluatorVersion""\s*:\s*\d+", "", RegexOptions.CultureInvariant);
+        var legacy = JsonSerializer.Deserialize<MeshGateResult>(legacyJson, camel)!;
+        Equal(0, legacy.EvaluatorVersion, "legacy gate JSON without evaluatorVersion reads as 0");
+        Equal(false, JsonSerializer.Serialize(legacy, camel).Contains("evaluatorVersion", StringComparison.OrdinalIgnoreCase),
+            "default 0 evaluatorVersion is omitted so legacy content hashes hold");
+
+        // CfdCheckpointRecord omits null polyMeshHash for legacy compatibility and preserves non-null hash.
+        var legacyCp = new CfdCheckpointRecord("500", new string('7', 64), true);
+        Equal<string?>(null, legacyCp.PolyMeshHash);
+        Equal(false, JsonSerializer.Serialize(legacyCp, camel).Contains("polyMeshHash", StringComparison.OrdinalIgnoreCase));
+        var hashedCp = legacyCp with { PolyMeshHash = new string('a', 64) };
+        Equal(true, JsonSerializer.Serialize(hashedCp, camel).Contains("\"polyMeshHash\":", StringComparison.Ordinal));
     }
 
     internal static MeshMetrics GoodMetrics() => new(

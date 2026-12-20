@@ -79,7 +79,8 @@ public partial class RunsFolderPanel : UserControl
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { state = new RunsFolderState(Current.DefaultFolder, true, e.GetType().Name); }
         FolderText.Text = RunCopy.RunsFolderShown(state.Folder, state.IsDefault);
         UseDefaultFolderButton.IsVisible = !state.IsDefault;
-        string? refused = RunSetupRefusals.RunsFolderRefusal(state.Folder, RunsFolderChoice.ProductRoot);
+        string? refused = RunSetupRefusals.RunsFolderRefusal(state.Folder, RunsFolderChoice.ProductRoot)
+            ?? (!state.IsDefault ? RunSetupRefusals.MissingChosenRunsFolderRefusal(state.Folder)?.Message : null);
         ShowRefusal(refused ?? (state.Problem is null ? null : RunCopy.RunsFolderUnreadable));
     }
 

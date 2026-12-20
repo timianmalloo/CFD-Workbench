@@ -149,10 +149,24 @@ public sealed class LocalCfdRunSubstrateFactory : ICfdRunSubstrateFactory
         var (refusal, distro) = Decide();
         if (refusal is not null) return new CfdSubstrateChoice(null, distro, refusal);
         // One read of the root for this run: a folder chosen in the app is the product's root, retention included (Ruling 344 item 5).
-        string runsRoot = RunsRoot;
-        // Before retention: a root the solver cannot read is not one to trim either (Ruling 344).
-        if (RunSetupRefusals.RunsFolderRefusal(runsRoot, RunsFolderChoice.ProductRoot) is { } badFolder)
-            throw new ContractError(RunSetupRefusals.RunsFolderCode, badFolder);
+        bool isChosen = false;
+        string runsRoot;
+        if (namedRunsRoot is not null)
+        {
+            runsRoot = namedRunsRoot;
+        }
+        else
+        {
+            var state = runsFolder.Read();
+            runsRoot = state.Folder;
+            isChosen = !state.IsDefault;
+        }
+        // Before retention: a root the solver cannot read or expand is not one to trim either (Ruling 344, FR-126).
+        if (RunSetupRefusals.CheckRunsFolder(runsRoot, RunsFolderChoice.ProductRoot) is { } badFolder)
+            throw new ContractError(badFolder.Code, badFolder.Message);
+        // FR-128: a chosen runs folder that disappeared from disk is refused by name before retention or staging.
+        if (isChosen && RunSetupRefusals.MissingChosenRunsFolderRefusal(runsRoot) is { } missing)
+            throw new ContractError(missing.Code, missing.Message);
 
         // One folder per Run, so a second Run of the same case never meets SETUP-RUN-EXISTS (the case folder is keyed by the case
         // key). The disk grows with every run, so the start of a run trims earlier runs by the retention rule (Ruling 333 D6).

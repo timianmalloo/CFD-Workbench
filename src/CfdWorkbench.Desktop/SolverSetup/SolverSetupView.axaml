@@ -127,12 +127,17 @@
                 <StackPanel x:Name="TermsPanel" Spacing="{StaticResource StackGap1}" IsVisible="False">
                   <TextBlock x:Name="TermsHeadingText" FontSize="{StaticResource CaptionSize}" FontWeight="SemiBold"
                              Foreground="{DynamicResource InkBrush}" Text="Licence (shown as written by its authors):" />
-                  <Border Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}"
-                          BorderThickness="{StaticResource HairlineThickness}" CornerRadius="{StaticResource RoundedSm}"
-                          Padding="{StaticResource Space2}">
-                    <TextBlock x:Name="TermsText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
-                               Foreground="{DynamicResource MutedBrush}" />
-                  </Border>
+                  <Expander x:Name="TermsExpander" Header="Show licence text" IsExpanded="False" HorizontalAlignment="Stretch">
+                    <Border Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}"
+                            BorderThickness="{StaticResource HairlineThickness}" CornerRadius="{StaticResource RoundedSm}"
+                            Padding="{StaticResource Space2}">
+                      <TextBlock x:Name="TermsText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
+                                 Foreground="{DynamicResource MutedBrush}" />
+                    </Border>
+                  </Expander>
+                  <StackPanel x:Name="AdditionalLicencesPanel" Spacing="{StaticResource StackGap1}" IsVisible="False" />
+                  <TextBlock x:Name="TermsRequiredHintText" IsVisible="False" TextWrapping="Wrap"
+                             FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
                 </StackPanel>
                 <TextBlock x:Name="RunProgressText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                            Foreground="{DynamicResource InkBrush}" />

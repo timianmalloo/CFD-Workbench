@@ -31,6 +31,7 @@ public static class SolverSetupViewTests
         DesktopChecks.Check("SolverSetup_ProductService_InTheHarness_RefusesEveryRealAction", CheckProductServiceRefusesRealActions);
         DesktopChecks.Check("SolverSetup_RunAll_ListFirst_OneActionToReady_StopsOnlyAtLicenceElevationRestartFailure", CheckRunAll);
         DesktopChecks.Check("SolverSetup_RunAllConsent_TwoLicences_AcceptingOneNeverAcceptsTheOther", CheckRunAllConsentTwoLicences);
+        DesktopChecks.Check("SolverSetup_CombinedConsent_AcceptDisabledUntilEveryLicenceTextShown", CheckAcceptDisabledUntilLicenceShown);
         DesktopChecks.Check("SolverSetup_OtherOptions_SwitchesRouteBetweenOpenFoamAndSu2", CheckOtherOptionsRouteSwitch);
         DesktopChecks.Check("SolverSetup_CopyReport_EmitsZeroPiiText", CheckCopyReportZeroPii);
         DesktopChecks.Check("SolverSetup_OfflineAssistant_KeyFreeAndAi11Validator", CheckOfflineAssistantAndValidator);
@@ -649,11 +650,16 @@ public static class SolverSetupViewTests
             Require(Need<StackPanel>(view, "TermsPanel").IsEffectivelyVisible && (string?)runAll.Content == SolverSetupCopy.AcceptAndRunAllButton,
                 "the licence is shown with the accept action");
             Require(Consents(service, "of.install") == 0, "no licence was accepted for the person");
+            var termsExpander = Need<Expander>(view, "TermsExpander");
+            Require(!termsExpander.IsExpanded && !runAll.IsEnabled, "FR-124: Accept stays disabled until the licence text is opened");
             foreach (string id in new[] { "wsl.base.download", "wsl.base.import", "of.repo" })
                 Require(view.LastRunSteps.Any(s => s.StepId == id && s.Outcome == StepOutcome.Succeeded) && Consents(service, id) == 1,
                     $"{id} ran with its own consent: {string.Join(", ", view.LastRunSteps.Select(s => s.StepId + " " + s.Outcome))}");
 
-            // Accepting the licence on its card runs the rest to Ready.
+            // Opening the licence text enables Accept; accepting the licence on its card runs the rest to Ready.
+            termsExpander.IsExpanded = true;
+            Settle(window);
+            Require(Need<TextBlock>(view, "TermsText").IsEffectivelyVisible && runAll.IsEnabled, "opening the licence text enables Accept");
             Click(runAll);
             Pump(view.CurrentRun!);
             Settle(window);
@@ -703,7 +709,14 @@ public static class SolverSetupViewTests
         try
         {
             var service = new SolverSetupService(dir, new StubSurveyProbe(MakeWindowsSurvey(wslAvailable: true, wslVersion: 2)));
-            var consent = new RunAllConsent(service, "s-two-licences", route.Id, acceptedTermsStepId: first.Id);
+            // FR-124: even for the accepted step id, omitting shownTermsIds refuses consent!
+            var unshownConsent = new RunAllConsent(service, "s-unshown", route.Id, acceptedTermsStepId: first.Id);
+            Require(!unshownConsent.MayRun(first) && unshownConsent.StoppedForLicence == first,
+                "FR-124: accepting a licensed step without showing its licence text is refused");
+            Require(Consents(service, first.Id) == 0, "nothing recorded when licence text was not shown");
+
+            var shownFirst = new HashSet<string>(StringComparer.Ordinal) { first.TermsId! };
+            var consent = new RunAllConsent(service, "s-two-licences", route.Id, acceptedTermsStepId: first.Id, shownTermsIds: shownFirst);
             Require(consent.MayRun(first), "the accepted licence's step runs");
             Require(consent.MayRun(plain), "a step with no licence runs");
             Require(!consent.MayRun(second), "a second licence is not accepted by the first one's click");
@@ -721,6 +734,61 @@ public static class SolverSetupViewTests
         {
             try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
+    }
+
+    private static void CheckAcceptDisabledUntilLicenceShown()
+    {
+        RunAllTrial(new CfdWorkbench.Tests.Shared.SetupStubWorld { WslOn = true }, (_, service, view, window) =>
+        {
+            var runAll = Need<Button>(view, "RunAllButton");
+            var primary = Need<Button>(view, "PrimaryActionButton");
+            // Run non-licensed steps up to of.install (GPL-3.0).
+            Click(runAll);
+            Pump(view.CurrentRun!);
+            Settle(window);
+            Require(view.ViewModel.CurrentCard?.StepId == "of.install", $"expected of.install, got {view.ViewModel.CurrentCard?.StepId}");
+            Require((string?)runAll.Content == SolverSetupCopy.AcceptAndRunAllButton, "expected combined-consent Accept label");
+
+            // FR-124: before the licence text is opened/shown on screen, BOTH Accept buttons MUST be disabled!
+            var termsExpander = Need<Expander>(view, "TermsExpander");
+            var hint = Need<TextBlock>(view, "TermsRequiredHintText");
+            Require(!termsExpander.IsExpanded, "FR-124: licence disclosure starts collapsed so text is explicitly opened");
+            Require(hint.IsVisible && hint.Text == SolverSetupCopy.ReadLicenceBeforeAcceptHint, "FR-124: hint tells user to open licence text first");
+            Require(!runAll.IsEnabled, "FR-124: RunAll Accept must be disabled before licence text is shown");
+            Require(!primary.IsEnabled, "FR-124: Single-step Accept must be disabled before licence text is shown");
+            Require(view.ViewModel.CurrentCard?.AllRequiredLicencesShown == false, "FR-124: projection agrees licence is not yet shown");
+
+            // Guard even against programmatic click while unshown: zero consents recorded and no run starts.
+            var priorRun = view.CurrentRun;
+            Click(runAll);
+            Pump(view.CurrentRun ?? Task.CompletedTask);
+            Click(primary);
+            Pump(view.CurrentRun ?? Task.CompletedTask);
+            Require(ReferenceEquals(view.CurrentRun, priorRun), "no new run may start while licence text is unshown");
+            Require(Consents(service, "of.install") == 0, "no consent recorded while unshown");
+
+            // Expanding the licence reveals the verbatim text and enables BOTH Accept buttons!
+            termsExpander.IsExpanded = true;
+            Settle(window);
+            var termsText = Need<TextBlock>(view, "TermsText");
+            Require(termsText.IsEffectivelyVisible && termsText.Text == RouteCatalogue.Gpl3SummaryText,
+                "verbatim GPL-3.0 text must be visibly rendered when expanded");
+            Require(!hint.IsVisible, "hint clears once all required licence texts are shown");
+            Require(view.ViewModel.CurrentCard?.AllRequiredLicencesShown == true, "projection agrees all required licences are shown");
+            Require(runAll.IsEnabled && primary.IsEnabled, "FR-124: Accept buttons enable once licence text has been shown");
+
+            // Switching to SU2 route (LGPL-2.1) clears prior shown state and keeps Accept disabled until LGPL-2.1 is shown.
+            view.SelectRoute(RouteCatalogue.WinSu2Id);
+            Settle(window);
+            Require(view.ViewModel.CurrentCard?.StepId == "su2.download", $"expected su2.download, got {view.ViewModel.CurrentCard?.StepId}");
+            Require(!termsExpander.IsExpanded && !runAll.IsEnabled && !primary.IsEnabled,
+                "FR-124: switching to SU2 route disables Accept until LGPL-2.1 text is shown");
+            termsExpander.IsExpanded = true;
+            Settle(window);
+            Require(termsText.IsEffectivelyVisible && termsText.Text == RouteCatalogue.Lgpl21SummaryText,
+                "verbatim LGPL-2.1 text must be visibly rendered when expanded");
+            Require(runAll.IsEnabled && primary.IsEnabled, "FR-124: SU2 Accept enables once LGPL-2.1 text is shown");
+        });
     }
 
     private static int Consents(SolverSetupService service, string stepId) =>

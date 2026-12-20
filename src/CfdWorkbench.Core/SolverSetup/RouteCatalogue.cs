@@ -99,6 +99,14 @@ public static class RouteCatalogue
         "GNU LESSER GENERAL PUBLIC LICENSE Version 2.1, February 1999. Copyright (C) 1991, 1999 Free Software Foundation, Inc. " +
         "SU2 is distributed under LGPL-2.1 without any warranty.";
 
+    /// <summary>The verbatim licence text for <paramref name="termsId"/>, or null when no text is registered for that licence.</summary>
+    public static string? TermsTextFor(string? termsId) => termsId switch
+    {
+        "GPL-3.0" => Gpl3SummaryText,
+        "LGPL-2.1" => Lgpl21SummaryText,
+        _ => null
+    };
+
     public static IReadOnlyList<CauseEntry> AllCauses { get; } =
     [
         new("win.build-too-old", "Windows needs an update before WSL can run.", "Open Windows Update in Settings, install updates, then check again.", null, "Inferred"),

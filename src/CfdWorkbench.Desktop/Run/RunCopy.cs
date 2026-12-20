@@ -137,9 +137,9 @@ public static class RunCopy
     public static string RunsFolderShown(string folder, bool isDefault) =>
         isDefault ? $"Runs are kept in {folder} (the default folder)." : $"Runs are kept in {folder}."; // COPY-1290, COPY-1291
 
-    /// <summary>After a folder is chosen: new runs go there, and runs already made stay where they are.</summary>
+    /// <summary>After a folder is chosen: new runs go there, runs already made stay where they are, and Ruling 333 D6's retention rule applies (FR-125).</summary>
     public static string RunsFolderChanged(string folder) =>
-        $"New runs are kept in {folder}. Earlier runs stay where they are."; // COPY-1294
+        $"New runs are kept in {folder}. Earlier runs stay where they are. The newest 3 runs per wing are kept whole; above 20 GB, older runs lose their heavy mesh, processor, and time files oldest-first, while run records, logs, and flow bundles stay."; // COPY-1294
 
     /// <summary>The choice could not be written: nothing changed.</summary>
     public static string RunsFolderNotSaved(string reason) =>
