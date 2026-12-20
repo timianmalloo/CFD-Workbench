@@ -61,6 +61,11 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
 
         // Two scenarios at one speed and angle are one case: the second would end hours later as a run that already exists.
         var points = doc.Scenarios.Select(p => Point(snapshot.Source, p, water)).DistinctBy(p => p.Op).ToArray();
+        // FR-136: re-check held-load points now that Point has resolved their angle, before staging.
+        foreach (var point in points)
+            if (point.AngleFromLoad &&
+                RunSetupRefusals.SpeedRefusal(point.Op.Speed, water, SpeedUnit.Knots, point.Op.AlphaDeg) is { } solvedRefusal)
+                throw new ContractError(SpeedCode, solvedRefusal);
         var (v, wing) = (doc.Verification, CfdCaseModels.Wing(session, CfdBackendKind.OpenFoamEsi, points[0].Op, water));
         if (doc.Physics.Regime != SimReqDocument.SteadyRansSpalartAllmaras || v.Mesher != "structured" || v.Density != "standard" ||
             v.YPlusP95Max != MeshGateEvaluator.WallResolvedYPlusP95Limit || v.ClHalfBand != wing.ClHalfBandCap || v.CdHalfBand != wing.CdHalfBandCap ||
@@ -82,11 +87,9 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
         return WaterTable.At(celsius, waterKind == "ittc_seawater" ? OperatingPoints.SaltSalinityGPerKg : 0.0);
     }
 
-    /// <summary>The angle the setup refusal reads for a trim, in degrees: a fixed angle as stated; a held load has no stated angle at setup,
-    /// so <see cref="HeldLoadRefusalAlphaDeg"/>.</summary>
-    // assume: a held-load point needs 3° or less at the speeds that reach the limit: the Owner's note (Ruling 351, "For the user's summary")
-    // is "holding 90 kg on the example wing needs under 2° at 30 kn". Confirmed when a load that holds only above 3° is set up near the
-    // limit (its angle is found after this check, in Point); if it is wrong, that point passes this check at the full limit and may fail its wall check.
+    /// <summary>The angle the setup refusal reads for a trim during the grill, in degrees: a fixed angle as stated; a held load has no
+    /// stated angle before the lattice solves, so it starts at <see cref="HeldLoadRefusalAlphaDeg"/> and is re-checked in <see cref="From"/>
+    /// once <see cref="Point"/> resolves <see cref="OperatingPoint.AlphaDeg"/> (FR-136).</summary>
     public static double RefusalAlphaDeg(string trimKind, double trimValue) =>
         trimKind == "fixed_alpha" ? trimValue : HeldLoadRefusalAlphaDeg;
 
@@ -158,7 +161,7 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
         // A point over the speed-over-viscosity limit never gets here: From refuses it (Ruling 342). Above 6° on the thin wall layer there is
         // no evidence (Ruling 343 item 4: "A setup above 6° whose speed over viscosity takes the thin cell gets the existing 'can fail its
         // wall check' note, not a refusal").
-        bool unmeasured = Points.Any(p => p.Op.AlphaDeg > MaxMeasuredThinCellAlphaDeg && TakesThinCell(p.Op.Speed, Water));
+        bool unmeasured = Points.Any(p => Math.Abs(p.Op.AlphaDeg) > MaxMeasuredThinCellAlphaDeg && TakesThinCell(p.Op.Speed, Water));
         string checkedOn = unmeasured
             ? "This is outside what the wing run was checked at: at speeds that take the thinner wall layer it was checked at 3° in salt water at 15 °C, and never above 6°. It can fail its wall check or not converge, and that shows only at the end." // COPY-1203
             : "The wing run was checked on the example wing at 3° in salt water at 15 °C. Another wing, angle or water can fail its checks or not converge."; // COPY-1074

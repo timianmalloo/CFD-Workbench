@@ -140,10 +140,10 @@ internal static class CfdRunVerb
             if (sub == "run")
             {
                 if (string.IsNullOrWhiteSpace(outDir) || string.IsNullOrWhiteSpace(runsRoot)) { await output.WriteLineAsync(Usage); return 2; }
-                // The two setup refusals (Rulings 342, 344), before the foil is opened or anything is staged. The speed limit is the 3D wing
+                // The setup refusals (Rulings 342, 344; FR-126), before the foil is opened or anything is staged. The speed limit is the 3D wing
                 // mesh's; a 2D section case has its own mesh and is not held to it.
-                if (RunSetupRefusals.RunsFolderRefusal(runsRoot, RunsFolderChoice.CfdRunCommand) is { } badFolder)
-                    throw new ContractError(RunSetupRefusals.RunsFolderCode, badFolder);
+                if (RunSetupRefusals.CheckRunsFolder(runsRoot, RunsFolderChoice.CfdRunCommand) is { } badFolder)
+                    throw new ContractError(badFolder.Code, badFolder.Message);
                 if (sectionName is null && !beyondLimit && RunSetupRefusals.SpeedRefusal(speedMs, WaterTable.At(conditions.TemperatureC, conditions.SalinityGPerKg), SpeedUnit.MetresPerSecond, alphaDeg) is { } tooWarm)
                     throw new ContractError(RunSetupRefusals.SpeedCode, tooWarm);
                 return await RunPipelineAsync(input, backend, outDir, runsRoot, distro, mesher.Value, sectionName, alphaDeg, speedMs, conditions, verticalChords, study, clBand, cdBand, maxIterations, output, cancellation, beyondLimit);

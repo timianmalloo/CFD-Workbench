@@ -51,6 +51,7 @@ internal static class RunsFolderChoiceTests
             ? Directory.CreateDirectory(named).FullName : TestTemp.NewDirectory("runs-folder-live-");
         var setting = new RunsFolderSetting(Path.Combine(scratchRoot, "app"));
         string chosen = Path.Combine(scratchRoot, "chosen runs");
+        Directory.CreateDirectory(chosen);
         var controller = new WorkbenchController();
         var host = new CfdWorkbench.Desktop.Shell.ShellHost(controller);
         var window = new Window { Content = host, Width = 1280, Height = 800 };
@@ -176,14 +177,27 @@ internal static class RunsFolderChoiceTests
             Require(panel.ShownRefusal == RunSetupRefusals.RunsFolderRefusal(quoted, RunsFolderChoice.Chosen), "refused when chosen: " + panel.ShownRefusal);
             Require(setting.Read().IsDefault && !File.Exists(setting.FilePath), "a refused folder is not remembered");
 
+            // FR-126: $ and ~ are refused when chosen and never remembered.
+            foreach (string expansion in new[] { Path.Combine(root, "runs$var"), Path.Combine(root, "runs~home") })
+            {
+                panel.PickFolderOverride = () => Task.FromResult<string?>(expansion);
+                Click(Need<Button>(panel, "ChangeFolderButton"));
+                Pump(panel.CurrentChange!);
+                Settle(window);
+                Require(panel.ShownRefusal == RunSetupRefusals.RunsFolderRefusal(expansion, RunsFolderChoice.Chosen),
+                    "expansion character refused when chosen: " + panel.ShownRefusal);
+                Require(setting.Read().IsDefault && !File.Exists(setting.FilePath), "expansion folder is not remembered");
+            }
+
             // A cancelled pick changes nothing.
             panel.PickFolderOverride = () => Task.FromResult<string?>(null);
             Click(Need<Button>(panel, "ChangeFolderButton"));
             Pump(panel.CurrentChange!);
             Require(setting.Read().IsDefault, "a cancelled pick changes nothing");
 
-            // A plain folder is remembered, answers the Run refusal, and is the root the factory stages in.
+            // A plain folder is remembered, answers the Run refusal, states the retention rule (FR-125), and is the root the factory stages in.
             string chosen = Path.Combine(root, "D runs", "cfd");
+            Directory.CreateDirectory(chosen);
             panel.PickFolderOverride = () => Task.FromResult<string?>(chosen);
             Click(Need<Button>(panel, "ChangeFolderButton"));
             Pump(panel.CurrentChange!);
@@ -192,10 +206,25 @@ internal static class RunsFolderChoiceTests
             Require(panel.ShownRefusal is null && panel.ShownFolderText == RunCopy.RunsFolderShown(Path.GetFullPath(chosen), isDefault: false),
                 "the panel shows it with no refusal: " + panel.ShownFolderText);
             Require(panel.ShownStatus == RunCopy.RunsFolderChanged(Path.GetFullPath(chosen)), "and says earlier runs stay: " + panel.ShownStatus);
+            Require(panel.ShownStatus!.Contains("newest 3 runs per wing", StringComparison.Ordinal)
+                && panel.ShownStatus.Contains("20 GB", StringComparison.Ordinal)
+                && panel.ShownStatus.Contains("run records, logs, and flow bundles stay", StringComparison.Ordinal),
+                "COPY-1294 states Ruling 333 D6 retention rule (FR-125): " + panel.ShownStatus);
             Require(!Need<Border>(view, "RunRefusalBanner").IsVisible, "the folder refusal it answers is gone");
             Require(factory.RunsRoot == Path.GetFullPath(chosen), "the factory's root is the chosen folder: " + factory.RunsRoot);
             var choice = factory.Create();
             Require(choice.Qualified, "the factory builds a run in the chosen folder: " + choice.Refusal);
+
+            // FR-128: if the chosen folder disappears from disk, Refresh shows the missing-folder refusal and factory.Create refuses before staging.
+            Directory.Delete(chosen, recursive: true);
+            panel.Refresh();
+            Settle(window);
+            string expectedMissing = RunSetupRefusals.MissingChosenRunsFolderRefusal(chosen)!.Message;
+            Require(panel.ShownRefusal == expectedMissing, "removed chosen folder refused on Refresh (FR-128): " + panel.ShownRefusal);
+            CfdWorkbench.Core.ContractError? missingAtStart = null;
+            try { factory.Create(); } catch (CfdWorkbench.Core.ContractError ex) { missingAtStart = ex; }
+            Require(missingAtStart?.Code == RunSetupRefusals.RunsFolderMissingCode && missingAtStart.Reason == expectedMissing && !Directory.Exists(chosen),
+                $"removed chosen folder refused at start before staging: {missingAtStart?.Code} / {missingAtStart?.Reason}");
 
             // Use the default folder forgets the choice.
             Click(Need<Button>(panel, "UseDefaultFolderButton"));   // settle-only: the handler is synchronous (a file delete), no off-thread commit
@@ -243,6 +272,7 @@ internal static class RunsFolderChoiceTests
                 $"read and refused when the card is shown: '{panel.ShownFolderText}' / '{panel.ShownRefusal}'");
 
             string chosen = Path.Combine(root, "plain runs");
+            Directory.CreateDirectory(chosen);
             panel.PickFolderOverride = () => Task.FromResult<string?>(chosen);
             Click(Need<Button>(panel, "ChangeFolderButton"));
             Pump(panel.CurrentChange!);
