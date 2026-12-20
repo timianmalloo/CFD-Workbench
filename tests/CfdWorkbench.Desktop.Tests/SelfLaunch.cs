@@ -199,8 +199,10 @@ public static class SelfLaunchTests
 
     // Defect class TEST-TMP-ALIAS (docs/lessons/defect-classes.md): the store refuses a symlinked path and a temp root can be
     // under a link, so a test that takes the raw system temp directory or temp-file name fails outside
-    // tools/run-tests.sh's exported TMPDIR. The file that defines a project's `static class TestTemp` is the one place that may call them (Core keeps it in LayoutFileTests.cs, a store test file: tools/store_subset.py). Scans the Desktop, Core
-    // and Cli test projects (Analysis tests have no raw temp site). Ring: fast (every join), ~15 ms.
+    // tools/run-tests.sh's exported TMPDIR. Only the file defining `static class TestTemp` may call them
+    // (Core uses LayoutFileTests.cs, a store test file under tools/store_subset.py). This scans Desktop, Core
+    // and Cli tests. Analysis.Tests has no TestTemp and uses Path.GetTempPath() directly, so it is outside the scan.
+    // Ring: fast (every join), ~15 ms.
     private static void NoRawTempPath([CallerFilePath] string self = "")
     {
         var tests = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(self)!, ".."));
