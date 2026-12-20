@@ -569,10 +569,27 @@ public static class FlowArtifactExtractor
         FlowProfileStation station, string command) =>
         new(id, kind, title, detail, at.Eta, at.XOverC, at.X, at.Y, at.Z, value, unit, station.ProfileId, command) { StationEta = station.Eta };
 
+    /// <summary>
+    /// Samples the suction peak may sit on. Positive lift sucks the upper side, negative lift the lower side.
+    /// A missing or zero load has no suction side, so every sample stays. A side with no samples falls back to all of them.
+    /// </summary>
+    private static IReadOnlyList<FlowSurfaceSample> SuctionCandidates(IReadOnlyList<FlowSurfaceSample> samples, double? cl)
+    {
+        bool? suctionUpper = cl switch
+        {
+            > 0.0 => true,
+            < 0.0 => false,
+            _ => null,
+        };
+        if (suctionUpper is not { } upper) return samples;
+        var side = samples.Where(s => s.IsUpper == upper).ToList();
+        return side.Count > 0 ? side : samples;
+    }
+
     private static List<FlowHotspotPin> Hotspots(FlowExtractionRequest request, IReadOnlyList<FlowSurfaceSample> samples, double? cl)
     {
         var pins = new List<FlowHotspotPin>();
-        var peak = samples.MinBy(s => s.Cp)!;
+        var peak = SuctionCandidates(samples, cl).MinBy(s => s.Cp)!;
         var station = Governing(request.ProfileStations, peak.Eta);
         var (peakEdit, peakReason) = SuggestedEdit(peak.Eta, peak.XOverC, reversal: false);
         if (request.DepthRefMeters is { } depth)

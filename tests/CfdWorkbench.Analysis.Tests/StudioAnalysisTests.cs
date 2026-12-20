@@ -30,6 +30,7 @@ internal static class StudioAnalysisTests
     internal static void Run()
     {
         Check("Studio_Extractor_CpVcritYPlusAndHotspotsFromRawSurface", ExtractorFieldsAndHotspots);
+        Check("Studio_Extractor_NegativeLoad_SuctionPeakOnLowerSide", ExtractorNegativeLoadSuctionPeak);
         Check("Studio_Extractor_PinsCarryTheirFoilDslStationAndStageAnEditForTheCause", ExtractorPinsStationAndEdit);
         Check("Studio_Extractor_SectionSlicesAtPresetsAndMirroredEta", ExtractorSlices);
         Check("Studio_FlowField_AnalyticVortex_StreamlineWithinQuarterSpacingAndQCoreOnTheAxis", FlowFieldAnalyticVortex);
@@ -261,6 +262,68 @@ internal static class StudioAnalysisTests
             Must(noDepth.HotspotPins.Any(pin => pin.Kind == "suction-peak") && noDepth.HotspotPins.All(pin => pin.Kind != "cavitation"), "suction peak pin without depth");
         }
         finally { Cleanup(dir); }
+    }
+
+    /// <summary>
+    /// FR-105: a negatively loaded wing's suction side is the lower surface. An artefactual low Cp on the upper (pressure)
+    /// side must not take the suction-peak pin. Cl above zero keeps the upper side; Cl of zero or a missing coefficient
+    /// considers every sample.
+    /// </summary>
+    private static void ExtractorNegativeLoadSuctionPeak()
+    {
+        string dir = WriteFixtureCase();
+        try
+        {
+            double q = 0.5 * Speed * Speed;
+            const double artefactCp = -4.0, suctionCp = -1.5;
+            var points = FixturePoints().ToList();
+            var artefact = points.First(pt => pt.Upper && Math.Abs(pt.Eta - 0.4) < 1e-12);
+            var suction = points.First(pt => !pt.Upper && Math.Abs(pt.Eta - 0.5) < 1e-12);
+            var p = new StringBuilder();
+            p.Append("# p  POINT_DATA ").Append(points.Count).Append('\n').Append("#  x  y  z  p\n");
+            foreach (var pt in points)
+            {
+                bool isArtefact = pt.X == artefact.X && pt.Y == artefact.Y && pt.Z == artefact.Z;
+                bool isSuction = pt.X == suction.X && pt.Y == suction.Y && pt.Z == suction.Z;
+                double cp = isArtefact ? artefactCp : isSuction ? suctionCp : 0.2;
+                p.Append(F(pt.X)).Append(' ').Append(F(pt.Y)).Append(' ').Append(F(pt.Z)).Append(' ').Append(F(cp * q)).Append('\n');
+            }
+            WriteText(Path.Combine(dir, "postProcessing", "wingSurface", "500", "p_wing.raw"), p.ToString());
+
+            FlowHotspotPin PinAt(double? cl)
+            {
+                WriteLoad(dir, cl);
+                var bundle = FlowArtifactExtractor.Extract(Request(dir, depth: null));
+                Equal(cl, bundle.Cl, "bundle Cl");
+                return bundle.HotspotPins.Single(pin => pin.Kind == "suction-peak");
+            }
+
+            var negative = PinAt(-0.35);
+            Must(negative.Y == suction.Y && negative.Z == suction.Z && negative.X == suction.X,
+                "negative Cl puts the suction peak on the lower side, got x " + negative.X + " z " + negative.Z);
+            Must(negative.Value == suctionCp && negative.Value > artefactCp, "the pin is the lower suction, not the upper artefact");
+
+            var positive = PinAt(0.35);
+            Must(positive.X == artefact.X && positive.Y == artefact.Y && positive.Z == artefact.Z,
+                "positive Cl keeps the suction peak on the upper side");
+
+            var zero = PinAt(0.0);
+            Must(zero.X == artefact.X && zero.Z == artefact.Z, "Cl of zero considers every sample, so the global minimum wins");
+            var missing = PinAt(null);
+            Must(missing.X == artefact.X && missing.Z == artefact.Z, "a missing Cl considers every sample");
+        }
+        finally { Cleanup(dir); }
+    }
+
+    private static void WriteLoad(string dir, double? cl)
+    {
+        string path = Path.Combine(dir, "postProcessing", "forceCoeffs", "0", "coefficient.dat");
+        if (cl is null)
+        {
+            if (File.Exists(path)) File.Delete(path);
+            return;
+        }
+        WriteText(path, "# Force coefficients\n# Time Cd Cd(f) Cd(r) Cl Cl(f) Cl(r) CmPitch\n1 0.02 0 0 " + F(cl.Value) + " 0 0 -0.05\n");
     }
 
     /// <summary>
