@@ -45,7 +45,7 @@ def unavailable(problem, reason):
     if reason.strip():
         print(f"Offline exception: {reason}")
         return 0
-    print("Retry or supply --offline-reason with an explanation.")
+    print("Retry or explain the outage with --offline-reason or CFDW_OFFLINE_CI_REASON.")
     return 2
 
 
@@ -65,7 +65,8 @@ def check_run(run, args):
     if args.allow_ci_run == str(run_id) and args.reason.strip():
         print(f"Exception for run {run_id}: {args.reason}")
         return 0
-    print(f"Join blocked. An exception requires --allow-ci-run {run_id} --reason WHY.")
+    print(f"Join blocked. An exception requires --allow-ci-run {run_id} --reason WHY "
+          f"or CFDW_ALLOW_CI_RUN={run_id} and CFDW_ALLOW_CI_REASON=WHY.")
     return 1
 
 
@@ -78,23 +79,27 @@ def self_test():
     red = green | {"conclusion": "failure"}
     pending = green | {"status": "in_progress", "conclusion": None}
     cases = [
-        ([green], [], 0),
-        ([red], [], 1),
-        ([pending], [], 1),
-        ([red], ["--allow-ci-run", "9876", "--reason", "repair"], 0),
-        ([red], ["--allow-ci-run", "9875", "--reason", "repair"], 1),
-        ([pending], ["--allow-ci-run", "9876"], 1),
-        ([pending], ["--offline-reason", "unavailable"], 1),
-        ([], [], 2),
-        ([], ["--offline-reason", "first run"], 0),
-        ([{}], [], 2),
-        (None, [], 2),
-        (None, ["--offline-reason", "disconnected"], 0),
+        ([green], [], {}, 0),
+        ([red], [], {}, 1),
+        ([pending], [], {}, 1),
+        ([red], ["--allow-ci-run", "9876", "--reason", "repair"], {}, 0),
+        ([red], ["--allow-ci-run", "9875", "--reason", "repair"], {}, 1),
+        ([pending], ["--allow-ci-run", "9876"], {}, 1),
+        ([pending], ["--offline-reason", "unavailable"], {}, 1),
+        ([], [], {}, 2),
+        ([], ["--offline-reason", "first run"], {}, 0),
+        ([{}], [], {}, 2),
+        (None, [], {}, 2),
+        (None, ["--offline-reason", "disconnected"], {}, 0),
+        ([red], [], {"CFDW_ALLOW_CI_RUN": "9876", "CFDW_ALLOW_CI_REASON": "repair"}, 0),
+        ([red], [], {"CFDW_ALLOW_CI_RUN": "9876", "CFDW_ALLOW_CI_REASON": ""}, 1),
+        (None, [], {"CFDW_OFFLINE_CI_REASON": "disconnected"}, 0),
     ]
-    for number, (runs, argv, expected) in enumerate(cases, 1):
+    for number, (runs, argv, env, expected) in enumerate(cases, 1):
         output = StringIO()
         error = subprocess.CalledProcessError(1, COMMAND) if runs is None else None
-        with patch.object(subprocess, "run", side_effect=error) as gh, redirect_stdout(output):
+        with (patch.dict(os.environ, env, clear=True), redirect_stdout(output),
+              patch.object(subprocess, "run", side_effect=error) as gh):
             gh.return_value.stdout = json.dumps(runs)
             actual = main(argv)
         if actual != expected or (expected == 1 and "9876" not in output.getvalue()):
@@ -108,8 +113,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--runs-json", type=Path, help="read gh run list JSON from a file")
     parser.add_argument("--allow-ci-run", default=os.getenv("CFDW_ALLOW_CI_RUN"), help="exact run ID")
-    parser.add_argument("--reason", default="", help="why this specific run may be bypassed")
-    parser.add_argument("--offline-reason", default="", help="why joining without a CI result is necessary")
+    parser.add_argument("--reason", default=os.getenv("CFDW_ALLOW_CI_REASON", ""),
+                        help="why this specific run may be bypassed")
+    parser.add_argument("--offline-reason", default=os.getenv("CFDW_OFFLINE_CI_REASON", ""),
+                        help="why joining without a CI result is necessary")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
     return self_test() if args.self_test else check(args)

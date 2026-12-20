@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-20T13:50:26Z",
+  "generated": "2026-12-20T14:17:32Z",
   "audit": [
     {
       "actor": null,
@@ -55421,6 +55421,71 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MA9WWMTB6SQN0Z2AZAWHDEWA",
+      "shortname": "Resume Delegation Contract: `t12-repo-ci-contract-gates` (Close 3 Advers…",
+      "datetime": "2026-12-20T14:15:02Z",
+      "session": "t12-repo-ci-contract-gates",
+      "prompt": "# Resume Delegation Contract: `t12-repo-ci-contract-gates` (Close 3 Adversary Review `#107` Findings)\n\n- **Seat:** Sub-Agent (`runs_as: Sub-Agent`, session `t12-repo-ci-contract-gates`, branch `wave3/t12-repo-ci-contract-gates`)\n- **Coordinator Boundary Expansion Approved (`CO1` Stage 5.3):** Your owned `authored`/`derived` path fence on `wave3/t12-repo-ci-contract-gates` is expanded by `tools/check-docs.py`, `docs/coordination/join.json`, and derived `docs/docs-index.js`.\n\n## Mandatory First Command (`DC-190` / `AC-09` Resume Rule)\n```bash\npython docs/ai-forward-pack/scripts/audit-log.py start --session t12-repo-ci-contract-gates --skill implement\n```\n\n## Close All 3 `@t3-pr42-lenses` (`SRE / CI` + `Test Architect`) Blockers on Commit `bf43cb82`\n\n1. **`CFDW_ALLOW_CI_REASON` & `CFDW_OFFLINE_CI_REASON` Env-Var Support in `tools/check-main-ci.py`:**\n   - At `tools/check-main-ci.py:64-68,109-111`, `--allow-ci-run` reads `os.getenv(\"CFDW_ALLOW_CI_RUN\")`, **but** `--reason` (`default=\"\"`) and `--offline-reason` (`default=\"\"`) have no environment-variable fallbacks! When `check-main-ci.py` runs inside `docs/coordination/join.json` (which passes fixed CLI arguments via `conductor-join.py`), setting `CFDW_ALLOW_CI_RUN=<id>` always exits `1` because `args.reason` is empty, and an offline join cannot pass `--offline-reason`.\n   - Fix: set `default=os.getenv(\"CFDW_ALLOW_CI_REASON\", \"\")` on `--reason` and `default=os.getenv(\"CFDW_OFFLINE_CI_REASON\", \"\")` on `--offline-reason`, and name `CFDW_ALLOW_CI_RUN` + `CFDW_ALLOW_CI_REASON` and `CFDW_OFFLINE_CI_REASON` in the refusal hint messages (`lines 47, 67`).\n   - Add subtests in `tools/check-main-ci.py` `--self-test` AND `tests/test_wave3_repo_gates.py` (`test_ci_override_is_run_specific_and_needs_a_reason`) proving env-only `CFDW_ALLOW_CI_RUN` + `CFDW_ALLOW_CI_REASON` (and `CFDW_OFFLINE_CI_REASON` with zero CLI flags) succeed (`exit 0`), while `CFDW_ALLOW_CI_RUN` with empty `CFDW_ALLOW_CI_REASON` still fails (`exit 1`)!\n\n2. **Wire `E7` Gates into `tools/check-docs.py` & `docs/coordination/join.json`:**\n   - Read `tools/check-docs.py` and `docs/coordination/join.json`.\n   - In `tools/check-docs.py`: wire **offline `--self-test` ONLY** for `(\"check-main-ci.py\", (\"--self-test\",))` (**NEVER live `check-main-ci.py` in `check-docs.py` — Ruling 364 CI-deadlock rule!**), `(\"check-windows-only.py\", (\"--self-test\",))`, and `(\"verify-xmsg-register.py\", (\"--self-test\",))` (plus live `verify-xmsg-register.py` if appropriate, since `xmsg.jsonl` is local offline!).\n   - In `docs/coordination/join.json`: add `[\"python3\", \"tools/check-main-ci.py\"]` to `\"checks\"` (matching the `\"python3\"` token `conductor-join.py` maps to `sys.executable` across all other `join.json` rows — read `conductor-join.py` if needed to confirm how `\"python3\"` is resolved on Windows!).\n\n3. **Re-derive `docs/docs-index.js` so `python tools/check-docs.py` Exits `0`:**\n   - Run `python docs/ai-forward-pack/scripts/docs-graph.py derive` so `spec-guided-ai-assistant` and `architecture-cad-export-kernel` frontmatter updates are synced in `docs/docs-index.js`.\n   - Run `python tools/check-docs.py` directly and confirm **`exit 0`**!\n\n## Required Exit Checks & Commit\n1. `python tools/check-main-ci.py --self-test` -> `0`\n2. `python -m unittest tests/test_wave3_repo_gates.py` -> `0`\n3. `python tools/check-docs.py` -> `0`\n4. `python docs/ai-forward-pack/scripts/run-verify-gates.py --skip verify-application-core.py verify-application-adapters.py` -> `0`\n5. Commit on `wave3/t12-repo-ci-contract-gates` with message `fix(tools,coord): wire E7 self-tests into check-docs, join.json CI preflight env overrides, and derive docs-index`, and print commit SHA. Do NOT push.",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MA9WWNH6KEK7Z4GCNYGNDEVB",
+      "shortname": "plan-t12-review-107",
+      "datetime": "2026-12-20T14:15:02Z",
+      "session": "t12-repo-ci-contract-gates",
+      "prompt": "Resume t12 under Ruling 364. See the preceding prompt entry.",
+      "summary": "Single writer under solver hold. Reproduce drift and missing runner coverage, test overrides red then green, derive the index, run docs and verify gates, inspect and commit. No subagents or join.",
+      "kind": "skill",
+      "skill": "optimize-graph",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Close the three review #107 findings on bf43cb82.",
+      "done_when": "Environment overrides work with fixed join arguments, docs stay offline, index is current, all four checks exit zero and the branch is committed locally.",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-20T14:11:46Z",
+      "duration_seconds": 196.0
+    },
+    {
+      "id": "al-01MA9X17C3GXYKPA04KWH2VFW0",
+      "shortname": "implement-t12-review-107",
+      "datetime": "2026-12-20T14:17:32Z",
+      "session": "t12-repo-ci-contract-gates",
+      "prompt": "Resume Delegation Contract #107. Full prompt al-01MA9WWMTB6SQN0Z2AZAWHDEWA.",
+      "summary": "Added both environment reason defaults and refusal hints. Planted tests reproduced exits 1/2 and missing runner bindings. Then 15 offline cases and 7 unittests passed. Join maps python3 to the running interpreter. Docs runs offline fixtures and local register validation. Derived 807 entries, docs reported no drift, 12 verification gates passed with two requested skips. Corrected Git Bash machine identification before commit. No live join or Desktop run under SOLVER-BUSY. External review remains with t3.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "tools/check-main-ci.py",
+        "tests/test_wave3_repo_gates.py",
+        "tools/check-docs.py",
+        "docs/coordination/join.json",
+        "docs/docs-index.js"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Close the three review #107 findings on bf43cb82.",
+      "done_when": "Environment overrides work with fixed join arguments, docs stay offline, index is current, all four checks exit zero and the branch is committed locally.",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-20T14:11:34Z",
+      "duration_seconds": 358.0
     }
   ],
   "changes": [

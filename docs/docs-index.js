@@ -1155,7 +1155,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "786d473b0462a68f1ffa31096d016854527370d6dfe73661d07bb7fdf0ba7197"
+      "sourceSha256": "33dcdebd4bb92bba98c65817e58fc0242ea442e3cfd72c370c51f08d889f81ca"
     },
     {
       "id": "adr-foildsl-authority",
@@ -1430,7 +1430,7 @@ window.DOCS_INDEX = {
       "phase": "architecture — Area 7 (Wave 5 KRN)",
       "reviewBy": "2027-05-18",
       "reviewSuggested": [],
-      "summary": "Defines the candidate architecture for Area 7 STEP AP203 and Rhino 3DM CAD export (EXP-02, EXP-04, EXP-05, COMMIT-02), resolving the unselected export geometry kernel gate left open in ADR-0003. Proposes a hybrid T0 architecture—owned C# curve/placement authority, process-isolated OCCT (LGPL-2.1) for STEP AP203 B-Rep sewing, and MIT rhino3dm/openNURBS for 3DM—gated on a two-track SPIKE-CAD-01 bake-off that benchmarks a pure-C# STEP AP203 writer alongside OCCT across Windows ARM64, Windows x64, and macOS ARM64 before any product build begins.",
+      "summary": "Records the Area 7 export options and release criteria for STEP AP203 and Rhino 3DM. Core owns geometry and implements the pure C# STEP writer and Rhino3dm export. Release requires external open-and-measure evidence under Ruling 273.",
       "tags": [
         "architecture",
         "export",
@@ -1507,7 +1507,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  UI[\"ExportDialog (Desktop)\"] --> Session[\"ExportSession (Analysis)\"]\n  CLI[\"ExportVerb (Cli)\"] --> Session\n  Session --> Gate[\"Certified Geometry Gate (H2)\"]\n  Gate --> Extract[\"Core CadExportExtractor (Placement.cs / FoilDSL §6)\"]\n  Extract --> Payload[\"CadExportSectionPayload (mm, no PII)\"]\n  Payload --> StepAdapter[\"ICadStepExporter (contract seam)\"]\n  Payload --> ThreeDmAdapter[\"ICad3dmExporter (contract seam)\"]\n  StepAdapter -. \"Option A: argv subprocess\" .-> OcctWorker[\"cfdw-step-worker (OCCT LGPL-2.1, isolated)\"]\n  StepAdapter -. \"Option B: in-process if spike wins\" .-> PureStep[\"Pure-C# NURBS + STEP AP203 Writer\"]\n  ThreeDmAdapter --> OpenNurbs[\"rhino3dm / openNURBS (MIT)\"]\n  OcctWorker --> Verify[\"Core Verification (A-vs-B <= 10 um, PII scan, B-Rep valid)\"]\n  PureStep --> Verify\n  OpenNurbs --> Verify\n  Verify --> Atomic[\"ExportSession.WriteAtomicAsync (Ruling 198)\"]\n  Atomic --> Disk[\"User-chosen .step / .3dm\"]\n  Session --> Ring[\"ExportTelemetry Ring (zero PII)\"]"
         }
       ],
-      "sourceSha256": "a74c03d551f842c37cec26529d7fd8436866c3b5ab25dc232c6c654474b0afbd"
+      "sourceSha256": "96c902a83fb6cf5c813d2695ed16781256d7f93d88ddead48c23b05c0678600b"
     },
     {
       "id": "architecture-cfd-studio",
@@ -7903,7 +7903,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "97c704e2cb9731d479611ac78e0109e20ffd81f35d99ef7c717f15077aaa0356"
+      "sourceSha256": "998835017307d8f9e45ccbce78a94a73acb625f1cf93b0fe5c42db9f3c4ba268"
     },
     {
       "id": "domain-experts",
@@ -12906,7 +12906,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9d6744fc69537ca0283d373ccd48f72bca3996df879d5e01038f1d9336b61b77"
+      "sourceSha256": "79a61d50118b7b7124518919abd228bac5bc5f8b55c01cb09c6c2a22cee9bc60"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -31914,7 +31914,7 @@ window.DOCS_INDEX = {
       "path": "docs/specs/guided-ai-assistant.md",
       "title": "Spec: Integrated Guided AI Assistant & Conversational CAD Edit Experience",
       "type": "spec",
-      "status": "draft",
+      "status": "accepted",
       "owner": "@timianmalloo",
       "phase": "specification — /specify (Parts A, B, C) + /ui-design review mockup",
       "reviewBy": "2027-02-28",
@@ -31971,7 +31971,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    openCad([Area 2 CAD Open<br/>Accepted Revision r4]) --> keyGate{BYOK Key Set &<br/>AI-06 v3 Eval Receipt?}\n\n    keyGate -->|No Key| noKey[Sidebar: Honest AI-01 Card<br/>Zero Canvas Tooltips<br/>Manual CAD 100% Active]\n    noKey -->|Configure key| settings[Assistant Settings + AI-06 Eval] --> keyGate\n\n    keyGate -->|Unevaluated Model| evalLock[AI-06 Lockout Banner<br/>Run Eval Suite v3] --> settings\n\n    keyGate -->|Ready| hydrate[Hydrate Tier-0 GuideContextSnapshot<br/>Rank Priority Next Steps 0 tokens<br/>Optional Contextual Tooltips Ready]\n\n    hydrate --> userPath{User Action}\n\n    userPath -->|Click Next Action or<br/>Tooltip Coachmark| tipChoice{Action on Hint}\n    tipChoice -->|Open manually| manualFocus[Focus Exact Property Grid Row<br/>or Switch Area via Rail]\n    tipChoice -->|Ask AI why| qaConsent\n    tipChoice -->|Do with AI| prefillEdit[Prefill Edit Wing Dialog] --> editConsent\n\n    userPath -->|Ask Question in Ask Tab| qaConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    qaConsent -->|Declined / Cap / Error| netErr[Inline Actionable Error<br/>Manual CAD Untouched]\n    qaConsent -->|Approved| qaEval[BYOK Answer + AI-03 Numeral Check<br/>+ LAB-01 Lint + KB Citations]\n    qaEval -->|Ungrounded Numeral or LAB-01 Hit| qaWithheld[Withheld Banner COPY-906<br/>Local Readouts Remain Visible]\n    qaEval -->|Passed| qaShown[Render Grounded Answer<br/>with Cited Metric & KB Chips]\n\n    userPath -->|Submit CAD Edit Prompt<br/>e.g. Round tip / AR 10 / Lift / Sweep| editConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    editConsent -->|Declined / Cap / Error| netErr\n    editConsent -->|Approved| compile[BYOK -> CadEditIntentPlan<br/>Tier-0 Core Compile + Geometry.Assess<br/>+ TipChord + Local Physics Check]\n\n    compile -->|Refused: DSL-TIP-CORNER-BOUNDS /<br/>DSL-TIP-CHORD-MIN / DSL-EDGES-CROSS| refused[Refusal Banner + Exact Bound<br/>+ 1-Click Feasible Repair Link<br/>r4 Byte-Identical · Apply Disabled]\n    refused -->|Click Use Max Feasible| compile\n    refused -->|Discard| hydrate\n\n    compile -->|Geometry Checked| preview[Live Canvas Ghost vs Proposed Morph<br/>+ Before->After Property Diff<br/>+ Hold Policy / Trade-off Disclosures]\n    preview --> driftCheck{Did Base Revision<br/>Move Manually?}\n    driftCheck -->|Yes: Base Drift| driftBanner[Apply Disabled COPY-904<br/>Offer Refresh Over Current rN]\n    driftBanner -->|Refresh| compile\n    driftCheck -->|No| decision{User Decision}\n    decision -->|Discard| discard[Clear Preview Overlay<br/>r4 Unchanged · 0 Undo Added]\n    decision -->|Apply Change| commit[Commit r5 Atomically 1 Undo Step<br/>Update Properties & Recompute Guide Hints]\n    commit --> undoCheck{User Clicks Undo / Ctrl+Z?}\n    undoCheck -->|Yes| revert[Restore Byte-Identical r4<br/>incl. the Base FoilDSL Header]\n    undoCheck -->|No| hydrate"
         }
       ],
-      "sourceSha256": "ed4bd8e52f17c9f65d290ef863838cff31231b066c446f50019c161546940069"
+      "sourceSha256": "f424f16f18753c8f028f65435e72d847beeb368bbea1487a35692859a93845cc"
     },
     {
       "id": "spec-p2p-solver-offload",
@@ -33186,5 +33186,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave3-cross-harness-2026-12-20"
     }
   ],
-  "graphSha256": "5f5913ea26f35795eff90bbe135f4bb623e60da647506acd79eddccda8933b56"
+  "graphSha256": "053ccf3dc95d79c63833263ed42633ecc4c3531538e08e6c655e2144e57c4e99"
 };

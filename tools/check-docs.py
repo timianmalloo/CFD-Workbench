@@ -49,7 +49,10 @@ def run_lesson_controls():
         ("check-guided-spec-ids.py", ("--self-test",)),  # GUIDED-SPEC-IDS (W4 item 7)
         ("check-guided-spec-ids.py", ()),
         ("trace-brief.py", ("--self-test",)),
-        ("xmsg.py", ("check",)),
+        ("check-main-ci.py", ("--self-test",)),  # Ruling 364: a live query would block CI on itself.
+        ("check-windows-only.py", ("--self-test",)),
+        ("verify-xmsg-register.py", ("--self-test",)),
+        ("verify-xmsg-register.py", ()),  # Includes xmsg.check on the local register.
         ("hooks/no-heredoc.py", ("--self-test",)),
         ("check-text-mode-hash.py", ("--self-test",)),
         ("check-text-mode-hash.py", ()),

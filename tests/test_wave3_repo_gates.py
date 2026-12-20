@@ -1,12 +1,16 @@
 """Offline CLI regressions for the Wave 3 repository gates."""
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 import os
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
 
@@ -16,7 +20,8 @@ class RepoGateTests(unittest.TestCase):
         result = subprocess.run(
             [sys.executable, str(TOOLS / script), *args],
             capture_output=True, encoding="utf-8", timeout=30,
-            env=dict(os.environ, CFDW_ALLOW_CI_RUN=allow_run),
+            env=dict(os.environ, CFDW_ALLOW_CI_RUN=allow_run, CFDW_ALLOW_CI_REASON="",
+                     CFDW_OFFLINE_CI_REASON=""),
         )
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, expected, output)
@@ -27,6 +32,24 @@ class RepoGateTests(unittest.TestCase):
                        "verify-xmsg-register.py", "check-adr-status.py"):
             with self.subTest(script=script):
                 self.assertIn("self-test", self.run_gate(script, "--self-test"))
+
+    def test_live_ci_runs_at_join_only(self):
+        contract = TOOLS.parent / "docs" / "coordination" / "join.json"
+        checks = json.loads(contract.read_text(encoding="utf-8"))["checks"]
+        with self.subTest(runner="join"):
+            self.assertIn(["python3", "tools/check-main-ci.py"], checks)
+
+        with (patch.object(sys, "path", sys.path.copy()), patch.object(subprocess, "run") as run,
+              redirect_stdout(StringIO())):
+            run.return_value = subprocess.CompletedProcess([], 0, stdout="")
+            runpy.run_path(str(TOOLS / "check-docs.py"))["main"]()
+        commands = [(Path(call.args[0][1]).name, *call.args[0][2:]) for call in run.call_args_list]
+        with self.subTest(runner="docs"):
+            self.assertEqual([cmd for cmd in commands if cmd[0] == "check-main-ci.py"],
+                             [("check-main-ci.py", "--self-test")])
+            for script in ("check-windows-only.py", "verify-xmsg-register.py"):
+                self.assertIn((script, "--self-test"), commands)
+                self.assertIn((script,), commands)
 
     def test_windows_only_overlapping_and_unused_entries(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -55,6 +78,19 @@ class RepoGateTests(unittest.TestCase):
             self.run_gate(*command, "--reason", "  ", allow_run="42", expected=1)
             self.run_gate(*command, "--reason", "repair", allow_run="41", expected=1)
             self.run_gate(*command, "--reason", "repair", allow_run="42")
+
+        main = runpy.run_path(str(TOOLS / "check-main-ci.py"))["main"]
+        for runs, env, code, message in (
+            ([run], {"CFDW_ALLOW_CI_RUN": "42", "CFDW_ALLOW_CI_REASON": "repair"}, 0, "repair"),
+            ([run], {"CFDW_ALLOW_CI_RUN": "42", "CFDW_ALLOW_CI_REASON": ""}, 1, "CFDW_ALLOW_CI_REASON"),
+            ([], {"CFDW_OFFLINE_CI_REASON": "disconnected"}, 0, "disconnected"),
+            ([], {}, 2, "CFDW_OFFLINE_CI_REASON"),
+        ):
+            with (self.subTest(env=env), patch.dict(os.environ, env, clear=True),
+                  patch.object(subprocess, "run") as gh, redirect_stdout(StringIO()) as output):
+                gh.return_value.stdout = json.dumps(runs)
+                self.assertEqual(main([]), code)
+                self.assertIn(message, output.getvalue())
 
     def test_offline_exception_applies_to_absent_results_only(self):
         with tempfile.TemporaryDirectory() as directory:
