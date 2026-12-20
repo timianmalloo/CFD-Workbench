@@ -47,6 +47,7 @@ public static class NotebookDesktopTests
         DesktopChecks.Check("T_NB_08_SevenStates_AcrossLightDarkHighContrast_AndCadHandoffGate", CheckSevenStatesAndThemes);
         DesktopChecks.Check("T_NB_08_FiveArtifactTabs_ArrowKeys_ReuseControls_CompareAndTableTwin", CheckFiveArtifactTabs);
         DesktopChecks.Check("T_NB_FR089_SpanwiseLoading_SolvedOffTheWindowThread", CheckLoadingOffTheWindowThread);
+        DesktopChecks.Check("T_NB_FR183_BindPhases_DeferredProjection_KeepsFoilAndSelection", CheckBindPhasesDeferredProjection);
         DesktopChecks.Check("T_NB_08_GrillMe_SerialSingleCard_AnswerAndReopenMarksStale", CheckGrillMeAndReopenStale);
         DesktopChecks.Check("T_NB_08_ConsentPreviewDialog_EffectiveModelId_And_ExtractProvenance", CheckConsentPreviewEffectiveModelAndProvenance);
         DesktopChecks.Check("T_NB_08_SettingsDialog_OptionalFastModelId_SecretScreen_And_DynamicEvalCount", CheckSettingsDialogFastModelAndEval);
@@ -216,6 +217,85 @@ public static class NotebookDesktopTests
         }
     }
 
+    /// <summary>
+    /// FR-183: the bind's projection (panel solve + tessellation) is off the window's thread. Cold and warm binds record each phase;
+    /// a rapid A→B→A→B switch on cold caches ends on B with B's section bound and no late bind from a superseded projection.
+    /// </summary>
+    private static void CheckBindPhasesDeferredProjection()
+    {
+        const double FrameBudgetMs = 1000.0 / 60.0;
+        var view = new NotebookWorkspaceView();
+        var window = new Window { Content = view, Width = 1280, Height = 820 };
+        try
+        {
+            window.Show();
+            var secProfile = Need<CfdWorkbench.Desktop.Analysis.SectionProfileView>(view, "NotebookSectionProfileView");
+            var wing3d = Need<NotebookWing3dControl>(view, "Wing3dTabPanel");
+
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            view.ApplyPreviewState(NotebookWorkspaceState.Iterated);
+            var cold = view.LastBindTiming;
+            Require(cold is { Deferred: true }, $"a cold bind must defer its projection, got {cold}");
+            Require(secProfile.Model is null && wing3d.CurrentSurface is null, "the cold bind returned with a projection computed on the window's thread");
+            PumpUntil(() => view.PendingProjection.IsCompleted, "the cold projection");
+            var coldDone = view.LastBindTiming!;
+            Require(coldDone.ProjectionMs is > 0 && coldDone.QueueWaitMs is >= 0, $"the projection phases were not recorded: {coldDone}");
+            var layoutClock = System.Diagnostics.Stopwatch.StartNew();
+            window.UpdateLayout();
+            double layoutMs = layoutClock.Elapsed.TotalMilliseconds;
+            Require(secProfile.Model is not null && wing3d.CurrentSurface is not null, "the first usable frame lacks the section or the surface");
+            double firstUsableMs = clock.Elapsed.TotalMilliseconds;
+            string shown = coldDone.CandidateId;
+            Require(string.Equals(view.ActiveCandidate?.CandidateId, shown, StringComparison.Ordinal), $"selection moved: active {view.ActiveCandidate?.CandidateId}, shown {shown}");
+
+            var session = view.CurrentSession!;
+            view.BindSession(session, shown);
+            var warm = view.LastBindTiming!;
+            Require(!warm.Deferred && view.PendingProjection.IsCompleted, $"a warm bind must reuse the caches: {warm}");
+
+            double coldBindMs = cold!.BindMs;
+            double worstSliceMs = Math.Max(coldBindMs, Math.Max(coldDone.BindMs, warm.BindMs));
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"MARGIN T_NB_FR183 cold_bind_ms={coldBindMs:0.0} queue_wait_ms={coldDone.QueueWaitMs:0.0} projection_ms={coldDone.ProjectionMs:0.0} " +
+                $"rebind_ms={coldDone.BindMs:0.0} layout_ms={layoutMs:0.0} first_usable_ms={firstUsableMs:0.0} warm_bind_ms={warm.BindMs:0.0} " +
+                $"before_ui_thread_ms={coldBindMs + coldDone.ProjectionMs:0.0} worst_slice_ms={worstSliceMs:0.0} frame_budget_ms={FrameBudgetMs:0.0}"));
+
+            var distinct = session.Candidates.GroupBy(c => c.SurfaceHash, StringComparer.Ordinal).Select(g => g.Last()).ToList();
+            Require(distinct.Count >= 2, $"the Iterated fixture needs two surfaces for the switch, has {distinct.Count}");
+            string a = distinct[0].CandidateId, b = distinct[^1].CandidateId;
+
+            var coldView = new NotebookWorkspaceView();
+            window.Content = coldView;
+            window.UpdateLayout();
+            var pending = new List<Task>();
+            foreach (string id in new[] { a, b, a, b })
+            {
+                coldView.BindSession(session, id);
+                pending.Add(coldView.PendingProjection);
+            }
+            PumpUntil(() => pending.All(t => t.IsCompleted), "every superseded and final projection");
+            var final = coldView.LastBindTiming!;
+            int finalGeneration = final.Generation;
+            Require(string.Equals(coldView.ActiveCandidate?.CandidateId, b, StringComparison.Ordinal),
+                $"selection after A→B→A→B must be {b}, got {coldView.ActiveCandidate?.CandidateId}");
+            view.BindSession(session, b);   // the warm view's direct bind of B names the foil the stage must show
+            string expectedFoil = view.LastBindTiming!.CandidateId;
+            Require(string.Equals(final.CandidateId, expectedFoil, StringComparison.Ordinal),
+                $"foil identity: the stage shows {final.CandidateId} after selecting {b}, a direct bind shows {expectedFoil}");
+            Require(Need<CfdWorkbench.Desktop.Analysis.SectionProfileView>(coldView, "NotebookSectionProfileView").Model is not null,
+                "the final foil's section never bound after the switch");
+            Dispatcher.UIThread.RunJobs();
+            Require(coldView.LastBindTiming!.Generation == finalGeneration && coldView.PendingProjection.IsCompleted,
+                "a superseded projection rebound the stage after the final one");
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"MARGIN T_NB_FR183_switch final={final.CandidateId} generation={finalGeneration} rebind_ms={final.BindMs:0.0} projection_ms={final.ProjectionMs:0.0}"));
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static void PumpUntil(Func<bool> done, string what)
     {
         var deadline = DateTime.UtcNow.AddSeconds(30);
@@ -235,6 +315,7 @@ public static class NotebookDesktopTests
         {
             window.Show();
             view.ApplyPreviewState(NotebookWorkspaceState.Iterated);
+            PumpUntil(() => view.PendingProjection.IsCompleted, "the section and surface projection, off the window's thread");
             Settle(window);
 
             // Tab 1: 2D Section & Cp — must come from real PanelMethod (200 panels, not synthetic 65-pt outline)

@@ -20,6 +20,17 @@ using CfdWorkbench.Desktop.Shell;
 namespace CfdWorkbench.Desktop.Notebook;
 
 /// <summary>Result of user consent review for one outbound notebook BYOK call.</summary>
+/// <summary>
+/// One artifact bind's measured phases (FR-183): <see cref="BindMs"/> is the window-thread bind; <see cref="ProjectionMs"/> the
+/// off-thread panel solve and tessellation that fed it; <see cref="QueueWaitMs"/> the wait from that result to the window's thread.
+/// The last two stay null when the caches already held the projection.
+/// </summary>
+public sealed record NotebookBindTiming(string CandidateId, int Generation, double BindMs, bool Deferred)
+{
+    public double? QueueWaitMs { get; init; }
+    public double? ProjectionMs { get; init; }
+}
+
 public sealed record NotebookConsentDecision(bool Approved, string? ConsentedPayloadSha256, AssistantExecutionResult? Execution = null);
 
 /// <summary>
@@ -50,6 +61,14 @@ public partial class NotebookWorkspaceView : UserControl
     private readonly Dictionary<(string SurfaceHash, string OpId), IReadOnlyList<LoadingPoint>> loadingCache = new();
     private readonly HashSet<(string SurfaceHash, string OpId)> loadingSolves = new();
     private (string SurfaceHash, string OpId)? shownLoadingKey;
+
+    // FR-183: the panel solve and surface tessellation (the projection) run off the window's thread. Every artifact rebind bumps the
+    // generation and cancels the projection in flight, so a late result fills the caches but never rebinds over a newer foil.
+    private int artifactGeneration;
+    private CancellationTokenSource? projectionCts;
+    private Task pendingProjection = Task.CompletedTask;
+    private List<ProjectionItem> inFlightProjection = [];
+    private readonly HashSet<string> failedProjection = new(StringComparer.Ordinal);   // requested; a failure is not re-requested
 
     private WorkbenchController? controller;
     private NotebookOrchestrator? orchestrator;
@@ -143,6 +162,12 @@ public partial class NotebookWorkspaceView : UserControl
     public FoilReqDocument? CurrentDocument => currentDoc;
     public GrillTreeState? CurrentGrillState => currentGrillState;
     public IReadOnlyList<GrillResolution> GrillHistory => grillHistory;
+
+    /// <summary>The phase timings of the latest artifact bind that ran on the window's thread (FR-183); null before the first.</summary>
+    public NotebookBindTiming? LastBindTiming { get; private set; }
+
+    /// <summary>The projection in flight for the shown candidate, or a completed task when the caches already hold it.</summary>
+    public Task PendingProjection => pendingProjection;
 
     public void Bind(WorkbenchController workbenchController)
     {
@@ -1311,6 +1336,19 @@ public partial class NotebookWorkspaceView : UserControl
             return;
         }
 
+        int generation = ++artifactGeneration;
+        projectionCts?.Cancel();
+        projectionCts = null;
+        foreach (var item in inFlightProjection)
+            failedProjection.Remove(item.Mark);   // cancelled, not failed: the next bind may request it again
+        inFlightProjection = [];
+        var bindClock = System.Diagnostics.Stopwatch.StartNew();
+        var missing = MissingProjection(displayCandidate, baselineForCompare);
+        if (missing.Count > 0)
+            StartProjection(generation, displayCandidate.CandidateId, missing);
+        else
+            pendingProjection = Task.CompletedTask;
+
         string latestReqId = sessionSnapshot?.Requirements.Count > 0 ? sessionSnapshot.Requirements[^1].ReqVersionId : displayCandidate.ReqVersionId;
         var scorecard = RequirementScorecard.Evaluate(currentDoc, latestReqId, displayCandidate, baselineForCompare, latestReqId);
 
@@ -1332,6 +1370,95 @@ public partial class NotebookWorkspaceView : UserControl
         // Tab 5: Scorecard & FoilReq
         string verLabel = sessionSnapshot?.Requirements.Count > 0 ? sessionSnapshot.Requirements[^1].OrdinalLabel : "v1.0";
         ScorecardTabPanel.Bind(scorecard, FoilReqSerializer.Format(currentDoc), verLabel);
+        LastBindTiming = new NotebookBindTiming(displayCandidate.CandidateId, generation, bindClock.Elapsed.TotalMilliseconds, missing.Count > 0);
+    }
+
+    private enum ProjectionKind { Surface, Panel }
+
+    private readonly record struct ProjectionItem(ProjectionKind Kind, CandidateIterationRecord Candidate, CandidateOperatingPointSummary? Op, double Eta, string Mark);
+
+    private static CandidateOperatingPointSummary? SectionOp(CandidateIterationRecord cand) =>
+        cand.OperatingPoints.FirstOrDefault(o => o.OpId == "steep_drop") ?? cand.OperatingPoints.LastOrDefault();
+
+    private static double SectionEta(CandidateIterationRecord cand) => Math.Clamp(SectionOp(cand)?.GoverningEta ?? 0.0, 0.0, 0.99);
+
+    private static (string SurfaceHash, string OpId, double Eta) PanelKey(CandidateIterationRecord cand, CandidateOperatingPointSummary? op, double eta) =>
+        (cand.SurfaceHash, op?.OpId ?? "default", Math.Round(eta, 4));
+
+    /// <summary>The surface and panel results the section, elevation and 3D tabs need for this pair that the caches do not hold yet.</summary>
+    private List<ProjectionItem> MissingProjection(CandidateIterationRecord cand, CandidateIterationRecord? baseline)
+    {
+        var missing = new List<ProjectionItem>();
+        CandidateIterationRecord[] pair = baseline is null ? [cand] : [cand, baseline];
+        foreach (var c in pair)
+        {
+            string surfaceMark = "S|" + c.SurfaceHash;
+            if (!surfaceCache.ContainsKey(c.SurfaceHash) && failedProjection.Add(surfaceMark))
+                missing.Add(new ProjectionItem(ProjectionKind.Surface, c, null, 0, surfaceMark));
+            var op = SectionOp(c);
+            // The baseline's station falls back to the shown candidate's, as BindSectionTab reads it.
+            double eta = Math.Clamp(op?.GoverningEta ?? SectionEta(cand), 0.0, 0.99);
+            var key = PanelKey(c, op, eta);
+            string panelMark = string.Create(CultureInfo.InvariantCulture, $"P|{key.SurfaceHash}|{key.OpId}|{key.Eta}");
+            if (!panelCache.ContainsKey(key) && failedProjection.Add(panelMark))
+                missing.Add(new ProjectionItem(ProjectionKind.Panel, c, op, eta, panelMark));
+        }
+        return missing;
+    }
+
+    /// <summary>
+    /// Runs the missing projection on the thread pool, then stores it on the window's thread and rebinds only when no newer bind has
+    /// superseded this one. The first bind shows the tabs' own empty state for the missing parts; it never shows the previous foil.
+    /// </summary>
+    private void StartProjection(int generation, string candidateId, List<ProjectionItem> missing)
+    {
+        var cts = new CancellationTokenSource();
+        projectionCts = cts;
+        var ct = cts.Token;
+        inFlightProjection = missing;
+        pendingProjection = RunProjectionAsync();
+
+        async Task RunProjectionAsync()
+        {
+            (List<(ProjectionItem Item, object? Value)> Results, double ProjectionMs, long Done) work;
+            try
+            {
+                work = await Task.Run(() =>
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var results = new List<(ProjectionItem Item, object? Value)>(missing.Count);
+                foreach (var item in missing)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    results.Add((item, item.Kind == ProjectionKind.Surface
+                        ? BuildSurface(item.Candidate, ct)
+                        : SolvePanel(item.Candidate, item.Op, item.Eta, ct)));
+                }
+                return (Results: results, ProjectionMs: clock.Elapsed.TotalMilliseconds, Done: System.Diagnostics.Stopwatch.GetTimestamp());
+                }, ct).ConfigureAwait(true);   // back on the window's thread
+            }
+            catch (OperationCanceledException)
+            {
+                return;   // the superseding bind already released this projection's marks
+            }
+
+            if (ReferenceEquals(inFlightProjection, missing))
+                inFlightProjection = [];
+            double queueWaitMs = System.Diagnostics.Stopwatch.GetElapsedTime(work.Done).TotalMilliseconds;
+            foreach (var (item, value) in work.Results)
+            {
+                if (item.Kind == ProjectionKind.Surface && value is SurfaceView surf)
+                    surfaceCache[item.Candidate.SurfaceHash] = surf;
+                else if (item.Kind == ProjectionKind.Panel && value is PanelResult panel)
+                    panelCache[PanelKey(item.Candidate, item.Op, item.Eta)] = panel;
+            }
+
+            if (generation != artifactGeneration || ct.IsCancellationRequested)
+                return;   // superseded: a newer foil or selection owns the stage
+            RefreshArtifactViews();
+            if (LastBindTiming is { } bound && string.Equals(bound.CandidateId, candidateId, StringComparison.Ordinal))
+                LastBindTiming = bound with { QueueWaitMs = queueWaitMs, ProjectionMs = work.ProjectionMs };
+        }
     }
 
     private void UpdateArtifactStageVisibility()
@@ -1666,41 +1793,35 @@ public partial class NotebookWorkspaceView : UserControl
         Wing3dTabPanel.SetSurface(surf, surf is not null ? cand.CandidateId : null);
     }
 
-    private SurfaceView? GetOrBuildSurface(CandidateIterationRecord cand)
+    // Cache-only reads: the bind never computes on the window's thread; StartProjection fills these (FR-183).
+    private SurfaceView? GetOrBuildSurface(CandidateIterationRecord cand) =>
+        surfaceCache.TryGetValue(cand.SurfaceHash, out var cached) ? cached : null;
+
+    private PanelResult? GetOrSolvePanel(CandidateIterationRecord cand, CandidateOperatingPointSummary? op, double eta) =>
+        panelCache.TryGetValue(PanelKey(cand, op, eta), out var cached) ? cached : null;
+
+    private static SurfaceView? BuildSurface(CandidateIterationRecord cand, CancellationToken ct)
     {
-        if (surfaceCache.TryGetValue(cand.SurfaceHash, out var cached))
-            return cached;
         try
         {
             byte[] bytes = NotebookRecords.MaterializeCandidateDsl(cand.Delta, $"Notebook {cand.CandidateId}");
-            var surf = Placement.Surface(bytes, cand.SurfaceHash, cand.Ordinal, CancellationToken.None);
-            surfaceCache[cand.SurfaceHash] = surf;
-            return surf;
+            return Placement.Surface(bytes, cand.SurfaceHash, cand.Ordinal, ct);
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return null;
         }
     }
 
-    private PanelResult? GetOrSolvePanel(CandidateIterationRecord cand, CandidateOperatingPointSummary? op, double eta)
+    private static PanelResult? SolvePanel(CandidateIterationRecord cand, CandidateOperatingPointSummary? op, double eta, CancellationToken ct)
     {
-        string opId = op?.OpId ?? "default";
-        double roundedEta = Math.Round(eta, 4);
-        var key = (cand.SurfaceHash, opId, roundedEta);
-        if (panelCache.TryGetValue(key, out var cached))
-            return cached;
-
         try
         {
             byte[] dsl = NotebookRecords.MaterializeCandidateDsl(cand.Delta, $"Notebook {cand.CandidateId}");
-            var samples = PanelMethod.SampleSections(dsl, [eta], PanelMethod.DefaultPanelCount, CancellationToken.None);
-            double alphaDeg = op?.AlphaDeg ?? 2.0;
-            PanelResult result = PanelMethod.Solve(samples[0], alphaDeg, CancellationToken.None);
-            panelCache[key] = result;
-            return result;
+            var samples = PanelMethod.SampleSections(dsl, [eta], PanelMethod.DefaultPanelCount, ct);
+            return PanelMethod.Solve(samples[0], op?.AlphaDeg ?? 2.0, ct);
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return null;
         }
