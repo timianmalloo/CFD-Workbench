@@ -14,6 +14,7 @@ internal sealed partial class StayAwake : IDisposable
     private const int DisplayRequired = 0;
 
     private readonly SafeFileHandle request;
+    private int disposed;
 
     private StayAwake(SafeFileHandle request) => this.request = request;
 
@@ -36,7 +37,13 @@ internal sealed partial class StayAwake : IDisposable
         }
     }
 
-    public void Dispose() => request.Dispose();   // closing the handle drops the request
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref disposed, 1) != 0) return;
+        // Balance PowerSetRequest before closing. Windows can defer cleanup of a closed handle.
+        if (!request.IsInvalid && !request.IsClosed) PowerClearRequest(request, DisplayRequired);
+        request.Dispose();
+    }
 
     /// <summary>REASON_CONTEXT; the last two fields pad the union to its detailed form's size.</summary>
     [StructLayout(LayoutKind.Sequential)]
@@ -57,4 +64,9 @@ internal sealed partial class StayAwake : IDisposable
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool PowerSetRequest(SafeFileHandle request, int type);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PowerClearRequest(SafeFileHandle request, int type);
 }
