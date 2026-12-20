@@ -2,9 +2,10 @@
 # The join's test-ring step (docs/coordination/join.json checks). Ruling 89 (DR-JOIN-1): a join whose merge changes no path
 # under src/, tests/, tools/, cases/ and no *.csproj, *.slnx, global.json or Directory.*.props skips tools/run-tests.sh
 # and prints `RING-SKIPPED docs-only: <changed paths, truncated>`. check-docs, the other join
-# checks and the verify gates still run (they are their own join.json entries). The rule is derived from the merge diff
-# (HEAD^1..HEAD, HEAD being the merge commit in conductor-join's checks step), never from a flag. Fail safe: a HEAD that
-# is not a merge, or a diff that cannot be read, runs the ring.
+# checks and the verify gates still run (they are their own join.json entries). The rule is derived from the join range
+# (from the merge's first parent, merge^1, to HEAD — covering HEAD when it is the merge commit plus any post-merge
+# repair commits before the join chore commit), never from a flag. Fail safe: a HEAD with no unjoined first-parent
+# merge, or an unreadable range, runs the ring.
 #
 #   tools/join-ring.sh              run, or skip, the ring for the current HEAD
 #   tools/join-ring.sh --self-test  planted merges in a scratch repo (ring: every join; cost: about 1 s)
@@ -17,18 +18,34 @@ join_ring_code_paths() {
 
 # Prints "run" or "skip <paths>" for the repo at $1.
 join_ring_decide() {
-  local repo="$1" paths code
-  if ! git -C "$repo" rev-parse --verify -q 'HEAD^2' >/dev/null 2>&1; then echo "run not-a-merge"; return; fi
-  if ! paths=$(git -C "$repo" diff --name-only 'HEAD^1' HEAD 2>/dev/null); then echo "run diff-unreadable"; return; fi
+  local repo="$1" merge upstream paths code
+  if git -C "$repo" rev-parse --verify -q 'HEAD^2' >/dev/null 2>&1; then
+    merge="HEAD"
+  else
+    merge=$(git -C "$repo" rev-list --first-parent --merges -n 1 HEAD 2>/dev/null || true)
+    if [ -z "$merge" ]; then echo "run not-a-merge"; return; fi
+    if [ -n "$(git -C "$repo" log --first-parent --grep='^chore(join):' --format=%H "${merge}..HEAD" 2>/dev/null)" ]; then
+      echo "run not-a-merge"; return
+    fi
+    upstream=$(git -C "$repo" rev-parse --verify -q '@{u}' 2>/dev/null || true)
+    if [ -n "$upstream" ] && git -C "$repo" merge-base --is-ancestor "$merge" "$upstream" 2>/dev/null; then
+      echo "run not-a-merge"; return
+    fi
+  fi
+  if ! git -C "$repo" rev-parse --verify -q "${merge}^1" >/dev/null 2>&1; then echo "run diff-unreadable"; return; fi
+  if ! paths=$(git -C "$repo" log -m --first-parent --name-only --pretty=format: "${merge}^1..HEAD" 2>/dev/null); then
+    echo "run diff-unreadable"; return
+  fi
+  paths=$(printf '%s\n' "$paths" | grep . | sort -u || true)
   code=$(printf '%s\n' "$paths" | join_ring_code_paths)
   if [ -n "$code" ]; then echo "run code-changed"; return; fi
-  paths=$(printf '%s\n' "$paths" | grep . | head -8 | tr '\n' ' ' || true)
+  paths=$(printf '%s\n' "$paths" | head -8 | tr '\n' ' ' || true)
   echo "skip ${paths:-none}"
 }
 
 join_ring_main() {
   local root verdict
-  root="$(cd "$(dirname "$0")/.." && pwd -P)"
+  root="${JOIN_RING_ROOT:-$(cd "$(dirname "$0")/.." && pwd -P)}"
   verdict=$(join_ring_decide "$root")
   case "$verdict" in
     skip*) echo "RING-SKIPPED docs-only: ${verdict#skip }"; return 0;;
@@ -67,7 +84,25 @@ join_ring_self_test() {
   make_merge "$base/props" build/Directory.Build.props;    expect "Directory.*.props runs" "$base/props" run
   make_merge "$base/slnx" X.slnx;                          expect "a .slnx runs" "$base/slnx" run
   make_merge "$base/lookalike" docs/tools/readme.md;       expect "docs/tools/ is not tools/ (skips)" "$base/lookalike" skip
-  git -C "$base/docs" checkout -q HEAD^1;                  expect "a non-merge HEAD runs (fail safe)" "$base/docs" run
+  printf '%s\n' '#!/usr/bin/env bash' 'echo RING-RUN' > "$base/stub-tests.sh"
+  chmod +x "$base/stub-tests.sh"
+  echo r > "$base/docs/docs/notes/repair.md"; git -C "$base/docs" add -A; git -C "$base/docs" commit -qm "docs repair"
+  expect "docs-only merge + docs repair skips" "$base/docs" skip
+  local main_out; main_out=$(JOIN_RING_ROOT="$base/docs" JOIN_RING_TESTS="$base/stub-tests.sh" join_ring_main)
+  total=$((total + 1))
+  case "$main_out" in "RING-SKIPPED docs-only:"*) echo "SELFTEST PASS join_ring_main prints RING-SKIPPED";; *) echo "SELFTEST FAIL join_ring_main prints RING-SKIPPED: got $main_out"; fails=$((fails + 1));; esac
+  mkdir -p "$base/src/docs"; echo r > "$base/src/docs/fix.md"; git -C "$base/src" add -A; git -C "$base/src" commit -qm "docs repair"
+  expect "code merge + docs repair runs" "$base/src" "run code-changed"
+  main_out=$(JOIN_RING_ROOT="$base/src" JOIN_RING_TESTS="$base/stub-tests.sh" join_ring_main)
+  total=$((total + 1))
+  case "$main_out" in "RING-RUN") echo "SELFTEST PASS join_ring_main runs ring on code merge + docs repair";; *) echo "SELFTEST FAIL join_ring_main runs ring on code merge + docs repair: got $main_out"; fails=$((fails + 1));; esac
+  mkdir -p "$base/lookalike/src"; echo x > "$base/lookalike/src/A.cs"; git -C "$base/lookalike" add -A; git -C "$base/lookalike" commit -qm "code repair"
+  expect "docs-only merge + code repair runs" "$base/lookalike" "run code-changed"
+  echo chore > "$base/docs/docs/notes/c.md"; git -C "$base/docs" add -A; git -C "$base/docs" commit -qm "chore(join): join-docs - audit"
+  echo post > "$base/docs/docs/notes/p.md"; git -C "$base/docs" add -A; git -C "$base/docs" commit -qm "post-join docs"
+  expect "post-join non-merge commit runs (fail safe)" "$base/docs" "run not-a-merge"
+  local nonmerge; nonmerge=$(git -C "$base/docs" rev-parse HEAD~4)
+  git -C "$base/docs" checkout -q "$nonmerge";             expect "a non-merge HEAD runs (fail safe)" "$base/docs" run
   rm -rf "$dir"
   echo "SELFTEST $((total - fails))/$total cases"
   [ "$fails" -eq 0 ]
