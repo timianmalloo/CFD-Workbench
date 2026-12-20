@@ -4203,6 +4203,49 @@ window.DOCS_INDEX = {
       "sourceSha256": "aa9802f6d721e3a4278285e29a3a349904eff21506879a94b7dac47756329798"
     },
     {
+      "id": "design-durable-session-coordination",
+      "path": "docs/design/durable-session-coordination.md",
+      "title": "Design: Durable Coordinator State and Scratchpad-Free Cold-Reboot Resume (FR-051, Ruling 368 §1)",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@t24-fr051-durable-coord-resume",
+      "phase": "design — Wave-3d (Ruling 368 §1); tooling committed with this slice",
+      "reviewBy": "2027-03-20",
+      "reviewSuggested": [],
+      "summary": "FR-051 design slice: the coordinator's state lives in the repository, not in one session. Three committed scripts under tools/coord-owner/ (resume_drill.py, xharness_runner.py, measure_fleet_spend.py) replace the session-scratchpad ruling/join/renew/spend helpers; delegation briefs require a WIP checkpoint commit at each checkpoint; a step-by-step cold-reboot runbook rebuilds the fleet state from git alone; and a dispatch gate pauses new tracks while an OS reboot is pending or JOIN-HOLD is held, and restricts them to FR-073-capped, no-build work while SOLVER-BUSY is held. Proven by tests/test_fr051_coord_resume.py (an isolated repository, a linked worktree, a planted leader ref, a held lock, telemetry fixtures and a simulated pending reboot).",
+      "tags": [
+        "coordination",
+        "fr-051",
+        "resume",
+        "reboot",
+        "solver-busy",
+        "join-hold",
+        "cross-harness",
+        "telemetry",
+        "fr-073"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev2-backlog",
+          "rel": "implements"
+        },
+        {
+          "to": "coordination-wave3-cross-harness-2026-12-20",
+          "rel": "refines"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e00bfc9b94b97cb6b36290a8bd693d7116a5e056258682de5e974e79081dd4ad"
+    },
+    {
       "id": "design-dx-screen-states",
       "path": "docs/design/dx-screen-states.md",
       "title": "DX step 1: A3b and A3c screen states checked against the approved Area 3 mockup",
@@ -8028,7 +8071,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "08c403bd2ba2e642a812434b09516ad3ecc51607ab8399a268cec2710ec8a454"
+      "sourceSha256": "817e76f0d1bc91d727ed75fb6888b005ff4f0f74cf4ac33a9680c085a6174f37"
     },
     {
       "id": "domain-experts",
@@ -8271,7 +8314,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e13169d52f254ce8cb38a5fafc08790536aa7882f4014cd183a860373777deae"
+      "sourceSha256": "b4ac1027f001c59492d255cdca2c61defef8f74dffcd1b5949a6348ec6026809"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -32589,6 +32632,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-cfd-run-pipeline"
     },
     {
+      "id": "surface-design-durable-session-coordination",
+      "path": "docs/design/durable-session-coordination.html",
+      "title": "Durable Session Coordination",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-durable-session-coordination"
+    },
+    {
       "id": "surface-design-export-step-3dm",
       "path": "docs/design/export-step-3dm.html",
       "title": "Export Step 3Dm",
@@ -33040,6 +33091,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "spec-foildsl"
+    },
+    {
+      "id": "surface-backlog-forensic-review-rev2",
+      "path": "docs/backlog/forensic-review-rev2.html",
+      "title": "Forensic Review Rev2",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "forensic-review-rev2-backlog"
     },
     {
       "id": "surface-reviews-forensic-review-rev2",
@@ -33513,5 +33572,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave3-cross-harness-2026-12-20"
     }
   ],
-  "graphSha256": "6fd5b70985ac642f6eef72f5046334b0fad2845d1afa744252f94a9a43e2d296"
+  "graphSha256": "b53ff5262de60851bffb0eecc1845841b9c21b98b8267425e676a25e3ff7d63f"
 };
