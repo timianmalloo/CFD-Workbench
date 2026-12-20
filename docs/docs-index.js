@@ -5315,6 +5315,46 @@ window.DOCS_INDEX = {
       "sourceSha256": "b1096c1d8eb37c088f639512d8bd15b384c442c8d791f75988767a697f9740fa"
     },
     {
+      "id": "design-process-honesty-ci-cadence",
+      "path": "docs/design/process-honesty-ci-cadence.md",
+      "title": "Design: Process-Honesty Evidence-of-Record Cadence (FR-056, Ruling 368)",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@t26-fr056",
+      "phase": "design — Wave 3d (Ruling 368)",
+      "reviewBy": "2027-06-20",
+      "reviewSuggested": [],
+      "summary": "Ruling 368 names the evidence of record for the two live WSL process-honesty checks that GitHub-hosted windows-latest and windows-11-arm CI skip, and for the Windows-only exit-4 skip of verify-application-core.py and verify-application-adapters.py. The committed receipt is the PASS pair in docs/proof/w6a-valid-case/HANDOFF.md at 8faa09b4. tools/check-process-honesty-cadence.py pins the launch, tree-kill, and orphan-scan files and fails closed when those bytes change without a new receipt or a ruling authorize line. The gate launches no WSL and no dotnet.",
+      "tags": [
+        "fr-056",
+        "wsl",
+        "process-honesty",
+        "cadence",
+        "ci",
+        "openfoam"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-cfd-run-pipeline",
+          "rel": "refines"
+        },
+        {
+          "to": "proof-w6a-valid-case",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr060-ring-isolation",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "72e359156586978d319915395e8dffd0a40b4f755f20899eb933c5a7bfb61aa0"
+    },
+    {
       "id": "design-rail-comb",
       "path": "docs/design/rail-comb.md",
       "title": "Rail comb: scale and density, a radius readout and the monotone-piece count on the planform rails",
@@ -21300,6 +21340,38 @@ window.DOCS_INDEX = {
       "sourceSha256": "3f2a1dafa7e5c178bd1b0e1e86b883de3d4033ec37643210e93161d49c340aca"
     },
     {
+      "id": "proof-fr060-ring-isolation",
+      "path": "docs/proof/fr060-ring-isolation/README.md",
+      "title": "FR-060 ring isolation: Core takes the processor half Desktop does not use",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t26-fr056",
+      "phase": "Wave 3d evidence (Ruling 368)",
+      "reviewBy": "2027-06-20",
+      "reviewSuggested": [],
+      "summary": "run-tests.sh gives the Core harness DOTNET_PROCESSOR_COUNT equal to the processor half the Desktop harness is not using (98a566b6). Six full-ring join commits after that cap, through the Wave-3 batch join 4ecf4488, are the FR-060 evidence set. Ruling 368 records that closing join as Core 1274/0, Desktop 1340/0, Analysis 578/0, Cli 112/0, Python 76/0, and Readiness 104/0 (3484 tests, 12/12 gates).",
+      "tags": [
+        "fr-060",
+        "tests",
+        "desktop",
+        "core",
+        "ring",
+        "processor-cap"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-process-honesty-ci-cadence",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "9767c1bde4eaf055fb2a23012d8f8cf8819f1b9382586ec2bb2f033e5b735339"
+    },
+    {
       "id": "proof-fr077-speed-range",
       "path": "docs/proof/fr077-speed-range/README.md",
       "title": "FR-077: the 3D wing case from 6 to 30 knots",
@@ -32541,6 +32613,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-local-sweeps"
     },
     {
+      "id": "surface-design-process-honesty-ci-cadence",
+      "path": "docs/design/process-honesty-ci-cadence.html",
+      "title": "Process Honesty Ci Cadence",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-process-honesty-ci-cadence"
+    },
+    {
       "id": "surface-design-results-and-candidates",
       "path": "docs/design/results-and-candidates.html",
       "title": "Results And Candidates",
@@ -33433,5 +33513,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave3-cross-harness-2026-12-20"
     }
   ],
-  "graphSha256": "e6e72c5de02bd3b36850276f328e4a5d381fb1af29fbc3e97f76223dab293abe"
+  "graphSha256": "6fd5b70985ac642f6eef72f5046334b0fad2845d1afa744252f94a9a43e2d296"
 };
