@@ -64,23 +64,35 @@ public partial class StudioWorkspaceView
     /// <summary>Below this viewer width the side pane collapses by itself (StudioViewerCollapseSideThreshold).</summary>
     internal const double StudioViewerCollapseSideThreshold = 640;
 
+    /// <summary>FR-166: an auto-collapsed side pane reopens by itself only at this viewer width, so 641 → 639 → 641 never flips it twice.</summary>
+    internal const double StudioViewerReopenSideThreshold = 664;
+
+    /// <summary>The designer hid the pane: it stays hidden through any resize until the designer shows it.</summary>
     private bool sidePaneUserHidden;
+
+    /// <summary>The designer showed the pane while the viewer is narrow: it stays shown until the viewer is wide again.</summary>
+    private bool sidePaneUserShown;
+
     private bool sidePaneAutoHidden;
 
     /// <summary>True while the side pane is hidden, by the designer or because the viewer is narrow.</summary>
     public bool IsSidePaneCollapsed => !FlowSidePane.IsVisible;
 
     /// <summary>The compact chip: hides the side pane, or shows it again (overriding the narrow-viewer collapse).</summary>
-    private void ToggleSidePane()
+    internal void ToggleSidePane()
     {
-        if (IsSidePaneCollapsed) { sidePaneUserHidden = false; sidePaneAutoHidden = false; }
-        else sidePaneUserHidden = true;
+        if (IsSidePaneCollapsed) { sidePaneUserHidden = false; sidePaneUserShown = sidePaneAutoHidden; }
+        else { sidePaneUserHidden = true; sidePaneUserShown = false; }
         ApplySidePaneVisibility();
     }
 
-    private void OnViewerWidthChanged(double width)
+    /// <summary>FR-166: collapses below 640 and reopens at 664 or more; an explicit choice on the chip is never undone by an ordinary resize.</summary>
+    internal void OnViewerWidthChanged(double width)
     {
-        bool narrow = width > 0 && width < StudioViewerCollapseSideThreshold;
+        if (width <= 0) return;
+        bool narrow = sidePaneAutoHidden ? width < StudioViewerReopenSideThreshold : width < StudioViewerCollapseSideThreshold;
+        // Wide again, the automatic rule agrees with the designer's show, so the latch has nothing left to hold.
+        if (!narrow) sidePaneUserShown = false;
         if (narrow == sidePaneAutoHidden) return;
         sidePaneAutoHidden = narrow;
         ApplySidePaneVisibility();
@@ -88,7 +100,7 @@ public partial class StudioWorkspaceView
 
     private void ApplySidePaneVisibility()
     {
-        bool shown = !sidePaneUserHidden && !sidePaneAutoHidden;
+        bool shown = !sidePaneUserHidden && (!sidePaneAutoHidden || sidePaneUserShown);
         FlowSidePane.IsVisible = shown;
         SidePaneToggleChip.IsChecked = shown;
         string label = shown ? StudioCopy.SidePaneHide : StudioCopy.SidePaneShow;

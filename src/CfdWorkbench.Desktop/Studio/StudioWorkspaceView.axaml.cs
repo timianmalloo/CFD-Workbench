@@ -2304,42 +2304,12 @@ public sealed partial class StudioWorkspaceView : UserControl
                     return;
                 }
 
-                CommitOutcome commit;
-                executingStudioMutation = true;
-                try
-                {
-                    commit = await controller.AssistantComponent.ApplyCadPreviewAsync(preview);
-                    if (commit is not CommitOutcome.Refused)
-                        lastStudioCommittedHash = controller.Inspection?.Authored.Binding.SurfaceHash ?? preview.CandidateSurfaceHash;
-                }
-                finally
-                {
-                    executingStudioMutation = false;
-                }
-
-                if (commit is CommitOutcome.Refused refused)
-                {
-                    string refMsg = SanitizeUserText(refused.Copy);
-                    AppendStreamEntry("refusal", cad.PromptText, refMsg);
-                    OnStatusReported?.Invoke(new StatusReport(refMsg, ReportKind.Warning));
-                    OnCommandExecuted?.Invoke(new StudioCommandOutcome(false, false, "assistant-edit", refMsg, RefusalCode: refused.Code));
-                    return;
-                }
-
-                string nextHash = controller.Inspection?.Authored.Binding.SurfaceHash ?? preview.CandidateSurfaceHash ?? "";
-                string? hashTag = nextHash.Length >= 8
-                    ? $"r{Math.Max(1, controller.CurrentRevisionOrdinal)} · {nextHash[..8]}"
-                    : null;
-                string opSummary = string.Join(", ", preview.Operations.Select(op => op.Kind.ToString()));
-                string receipt = SanitizeUserText($"Applied assistant geometry edit ({preview.Operations.Count} change(s): {opSummary}).");
-                AppendStreamEntry("assistant-edit", cad.PromptText, receipt, hashTag, canUndo: controller.CanUndo);
-                PersistTurnToEnvelope("assistant-edit", cad.PromptText, receipt, busySw.Elapsed.TotalMilliseconds, mutatedGeometry: true);
-                SyncFromController();
-                OnStatusReported?.Invoke(new StatusReport(receipt));
-                OnCommandExecuted?.Invoke(new StudioCommandOutcome(
-                    true, true, "assistant-edit", receipt,
-                    AcceptedId: controller.Inspection?.Authored.Binding.AcceptedId,
-                    SurfaceHash: nextHash));
+                // FR-165: transmission consent is not authorization to apply. Hold the labeled delta for Apply / Correct / Reject.
+                ShowCadProposal(new PendingCadProposal(
+                    cad.PromptText, cad.BaseAcceptedId, Math.Max(1, controller.CurrentRevisionOrdinal), preview, busySw.Elapsed.TotalMilliseconds));
+                AppendStreamEntry("assistant-proposal", cad.PromptText, StudioCopy.CadProposalReadyReceipt);
+                OnStatusReported?.Invoke(new StatusReport(StudioCopy.CadProposalReadyReceipt));
+                OnCommandExecuted?.Invoke(new StudioCommandOutcome(true, false, "assistant-proposal", StudioCopy.CadProposalReadyReceipt));
                 return;
             }
 
@@ -2446,12 +2416,159 @@ public sealed partial class StudioWorkspaceView : UserControl
                     JumpTailButton.IsVisible = false;
                     ByokConsentSendButton.Focus();
                 }
+                else if (CadProposalCard.IsVisible)
+                {
+                    CliScrollViewer.ScrollToEnd();
+                    CadProposalCard.BringIntoView();
+                    JumpTailButton.IsVisible = false;
+                    CadProposalApplyButton.Focus();
+                }
                 else
                 {
                     CommandInputBox.Focus();
                 }
             }
         }
+    }
+
+    // ---------------------------------------------------------------- FR-165: inspect an assistant CAD proposal before it mutates the wing
+
+    private sealed record PendingCadProposal(string PromptText, string BaseAcceptedId, int BaseRevision, CadEditPreview Preview, double RequestMs);
+
+    private PendingCadProposal? pendingCadProposal;
+
+    /// <summary>True while an assistant geometry proposal waits for Apply, Correct or Reject.</summary>
+    public bool IsCadProposalPending => pendingCadProposal is not null && CadProposalCard.IsVisible;
+
+    /// <summary>The proposal card's before/after rows as shown.</summary>
+    public string CadProposalDiff => CadProposalDiffText.Text ?? "";
+
+    private void ShowCadProposal(PendingCadProposal proposal)
+    {
+        pendingCadProposal = proposal;
+        var preview = proposal.Preview;
+        string ops = preview.Operations.Count == 0
+            ? "geometry edit"
+            : string.Join(", ", preview.Operations.Select(op => op.Kind.ToString()));
+        CadProposalSummaryText.Text = SanitizeUserText(StudioCopy.CadProposalSummary(proposal.BaseRevision, Math.Max(1, preview.Operations.Count), ops));
+        CadProposalDiffText.Text = preview.DiffRows.Count == 0
+            ? StudioCopy.CadProposalNoRows
+            : SanitizeUserText(string.Join("\n", preview.DiffRows.Select(GuidedCopy.DiffRow)));
+        CadProposalCard.IsVisible = true;
+        UpdatePromptChrome();
+    }
+
+    private void HideCadProposal()
+    {
+        pendingCadProposal = null;
+        CadProposalCard.IsVisible = false;
+        CadProposalSummaryText.Text = "";
+        CadProposalDiffText.Text = "";
+        UpdatePromptChrome();
+    }
+
+    /// <summary>Rejects or sets aside the proposal: nothing changes and the prompt returns to the editor.</summary>
+    public void DismissCadProposal(bool correct)
+    {
+        if (pendingCadProposal is not { } proposal) return;
+        HideCadProposal();
+        string msg = correct ? StudioCopy.CadProposalCorrectReceipt : StudioCopy.CadProposalRejectedReceipt;
+        AppendStreamEntry("assistant-proposal", proposal.PromptText, msg);
+        OnStatusReported?.Invoke(new StatusReport(msg));
+        OnCommandExecuted?.Invoke(new StudioCommandOutcome(false, false, "assistant-proposal", msg, RefusalCode: correct ? "AI-PROPOSAL-CORRECT" : "AI-PROPOSAL-REJECTED"));
+        CommandInputBox.Text = proposal.PromptText;
+        CommandInputBox.CaretIndex = proposal.PromptText.Length;
+        if (IsVisible) CommandInputBox.Focus();
+    }
+
+    /// <summary>Applies the inspected proposal as one revision, refusing when the base revision moved.</summary>
+    public async Task<StudioCommandOutcome?> ApplyCadProposalAsync()
+    {
+        if (pendingCadProposal is not { } proposal || controller is null) return null;
+        if (TryRejectWhileStudioBusy(out string busyMsg))
+            return new StudioCommandOutcome(false, false, "busy", busyMsg, RefusalCode: "STUDIO-BUSY");
+        HideCadProposal();
+        var preview = proposal.Preview;
+        string? currentAccepted = controller.Inspection?.Authored.Binding.AcceptedId;
+        if (!string.Equals(currentAccepted, proposal.BaseAcceptedId, StringComparison.Ordinal))
+        {
+            string staleMsg = StudioCopy.CadProposalStaleBase;
+            AppendStreamEntry("refusal", proposal.PromptText, staleMsg);
+            OnStatusReported?.Invoke(new StatusReport(staleMsg, ReportKind.Warning));
+            var stale = new StudioCommandOutcome(false, false, "assistant-edit", staleMsg, RefusalCode: "AI-BASE-DRIFT");
+            OnCommandExecuted?.Invoke(stale);
+            CommandInputBox.Text = proposal.PromptText;
+            CommandInputBox.CaretIndex = proposal.PromptText.Length;
+            if (IsVisible) CommandInputBox.Focus();
+            return stale;
+        }
+
+        CommitOutcome commit;
+        executingStudioMutation = true;
+        try
+        {
+            commit = await controller.AssistantComponent.ApplyCadPreviewAsync(preview);
+            if (commit is not CommitOutcome.Refused)
+                lastStudioCommittedHash = controller.Inspection?.Authored.Binding.SurfaceHash ?? preview.CandidateSurfaceHash;
+        }
+        finally
+        {
+            executingStudioMutation = false;
+        }
+
+        if (commit is CommitOutcome.Refused refused)
+        {
+            string refMsg = SanitizeUserText(refused.Copy);
+            AppendStreamEntry("refusal", proposal.PromptText, refMsg);
+            OnStatusReported?.Invoke(new StatusReport(refMsg, ReportKind.Warning));
+            var refusedOutcome = new StudioCommandOutcome(false, false, "assistant-edit", refMsg, RefusalCode: refused.Code);
+            OnCommandExecuted?.Invoke(refusedOutcome);
+            if (IsVisible) CommandInputBox.Focus();
+            return refusedOutcome;
+        }
+
+        string nextHash = controller.Inspection?.Authored.Binding.SurfaceHash ?? preview.CandidateSurfaceHash ?? "";
+        string? hashTag = nextHash.Length >= 8
+            ? $"r{Math.Max(1, controller.CurrentRevisionOrdinal)} · {nextHash[..8]}"
+            : null;
+        string opSummary = string.Join(", ", preview.Operations.Select(op => op.Kind.ToString()));
+        string receipt = SanitizeUserText($"Applied assistant geometry edit ({preview.Operations.Count} change(s): {opSummary}).");
+        AppendStreamEntry("assistant-edit", proposal.PromptText, receipt, hashTag, canUndo: controller.CanUndo);
+        PersistTurnToEnvelope("assistant-edit", proposal.PromptText, receipt, proposal.RequestMs, mutatedGeometry: true);
+        SyncFromController();
+        OnStatusReported?.Invoke(new StatusReport(receipt));
+        var outcome = new StudioCommandOutcome(
+            true, true, "assistant-edit", receipt,
+            AcceptedId: controller.Inspection?.Authored.Binding.AcceptedId,
+            SurfaceHash: nextHash);
+        OnCommandExecuted?.Invoke(outcome);
+        if (IsVisible) CommandInputBox.Focus();
+        return outcome;
+    }
+
+    /// <summary>FR-161: the persistent "earlier setup" band's text while P3–P5 are out of date after a revised answer; null otherwise.</summary>
+    public string? SetupStaleNotice => SetupStaleBand.IsVisible ? SetupStaleText.Text : null;
+
+    private void RefreshSetupStaleBand(StudioProofState? proof)
+    {
+        var stale = proof?.Gates
+            .Where(g => g.Status == StudioProofStatus.OutOfDate
+                && (g.GateId == StudioProofGateIds.P3 || g.GateId == StudioProofGateIds.P4 || g.GateId == StudioProofGateIds.P5))
+            .ToArray() ?? [];
+        bool wasVisible = SetupStaleBand.IsVisible;
+        SetupStaleBand.IsVisible = stale.Length > 0;
+        if (stale.Length == 0)
+        {
+            SetupStaleText.Text = "";
+            return;
+        }
+        bool simRevised = stale.Any(g => string.Equals(g.Summary, StudioGateCopy.OutOfDateAfterSimRevision, StringComparison.Ordinal));
+        // Geometry freshness is separate from proof validity: the shown flow can match the wing while its setup is out of date.
+        bool geometryCurrent = latestFlowBundle is null || controller?.Inspection is not { } insp
+            || string.Equals(latestFlowBundle.Provenance.SurfaceHash, insp.Authored.Binding.SurfaceHash, StringComparison.Ordinal);
+        SetupStaleText.Text = StudioCopy.SetupStaleNotice(simRevised, geometryCurrent);
+        if (!wasVisible)
+            OnStatusReported?.Invoke(new StatusReport(SetupStaleText.Text, ReportKind.Warning));
     }
 
     private static string StripNaturalExplainPrefix(string prompt)
@@ -2735,6 +2852,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (trimmed is "n" or "no")
         {
             activeSimReqStep = null;
+            pendingSweep = null; // FR-162: No discards the sweep being asked.
             string closedReceipt = "Closed simulation setup without launching a run.";
             AppendStreamEntry("sim-grill", text, closedReceipt);
             PersistTurnToEnvelope("sim-grill", text, closedReceipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
@@ -2773,9 +2891,18 @@ public sealed partial class StudioWorkspaceView : UserControl
     }
 
     /// <summary>What a setup step says: the next question, or that it is ready with what it says before the confirm (D1's call-out and notes).</summary>
-    private static string SimReqReceipt(StudioSimReqGrillStep step) => step.Ready
-        ? string.Join(" ", ["Simulation setup complete and ready to confirm.", .. step.Notes ?? []])
+    private string SimReqReceipt(StudioSimReqGrillStep step) => step.Ready
+        ? string.Join(" ", ["Simulation setup complete and ready to confirm.", .. step.Notes ?? [], .. PendingSweepSummary is { } sweep ? [sweep] : Array.Empty<string>()])
         : step.NextQuestion ?? "Updated simulation setup.";
+
+    /// <summary>FR-162: the whole ordered sweep, its count and its stop rule, while a <c>/solve sweep</c> waits for Yes; null otherwise.</summary>
+    public string? PendingSweepSummary => pendingSweep is { } s && PendingSweepBound(s)
+        ? StudioCopy.SweepConsentSummary(s.Knots, s.StopOnFail)
+        : null;
+
+    /// <summary>A pending sweep belongs to the setup asked on the same surface; anything else drops it.</summary>
+    private bool PendingSweepBound(PendingSweep sweep) =>
+        activeSimReqStep is { } step && string.Equals(step.Draft.SurfaceHash, sweep.SurfaceHash, StringComparison.Ordinal);
 
     /// <summary>Puts a command the setup offers in the command line, to read and run or not: Studio never runs it (D1: words may stage a flag, never set it).</summary>
     private void StageSimReqCommand(StudioSimReqGrillStep step)
@@ -3260,7 +3387,15 @@ public sealed partial class StudioWorkspaceView : UserControl
             InputElement.KeyDownEvent,
             (_, args) =>
             {
-                if (args.Key == Key.Escape && !args.Handled && activeBusyCts is not null)
+                if (args.Key != Key.Escape || args.Handled) return;
+                // FR-168: Escape closes the innermost layer first: an open palette goes, and the work in flight keeps running.
+                if (SlashPalettePopup.IsVisible)
+                {
+                    args.Handled = true;
+                    HideSlashPalette();
+                    return;
+                }
+                if (activeBusyCts is not null)
                 {
                     args.Handled = true;
                     CancelActiveStudioBusyOperation();
@@ -3478,12 +3613,18 @@ public sealed partial class StudioWorkspaceView : UserControl
         string model = controller?.Assistant.CurrentSettings.ModelId ?? "";
         bool offlineChosen = required && string.Equals(evalOfflineChosenForModel, model, StringComparison.Ordinal);
         bool show = required && (!offlineChosen || running);
-        if (show)
-            EvalRequiredDetailText.Text = SanitizeUserText(EvalRequiredReason(model));
+        bool consentPending = !running && string.Equals(evalConsentPendingForModel, model, StringComparison.Ordinal);
+        if (show && !running)
+            EvalRequiredDetailText.Text = consentPending ? EvalConsentDetailFor(model) : SanitizeUserText(EvalRequiredReason(model));
         EvalRunNowButton.IsVisible = !running;
+        EvalRunNowButton.Content = consentPending ? StudioCopy.EvalRunLive
+            : string.Equals(evalRetryForModel, model, StringComparison.Ordinal) ? StudioCopy.EvalRetry
+            : StudioCopy.EvalRunNow;
         EvalCancelButton.IsVisible = running;
         EvalProgressBar.IsVisible = running;
-        EvalRequiredHeaderText.Text = running ? StudioCopy.EvalRunningHeader : StudioCopy.EvalRequiredHeader;
+        EvalRequiredHeaderText.Text = running ? StudioCopy.EvalRunningHeader
+            : consentPending ? StudioCopy.EvalConsentHeader
+            : StudioCopy.EvalRequiredHeader;
         EvalRequiredCard.IsVisible = show;
         if (show && !evalCardShown && !running)
         {
@@ -3517,7 +3658,31 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
         EvalProgressBar.IsVisible = true;
         EvalProgressBar.Value = progress.TotalCases > 0 ? (double)progress.CompletedCases / progress.TotalCases : 0.0;
-        EvalRequiredDetailText.Text = StudioCopy.EvalCaseProgress(progress.ModelId, progress.CompletedCases, progress.TotalCases);
+        // FR-163: never "case 0 of 0" — until the suite size is known the card says it is preparing.
+        EvalRequiredDetailText.Text = progress.TotalCases > 0
+            ? StudioCopy.EvalCaseProgress(StudioCopy.SanitizeModelDisplay(progress.ModelId), progress.CompletedCases, progress.TotalCases)
+            : StudioCopy.EvalPreparing(StudioCopy.SanitizeModelDisplay(progress.ModelId));
+    }
+
+    private string? evalConsentPendingForModel;
+    private string? evalLiveApprovedForModel;
+    private string? evalRetryForModel;
+
+    /// <summary>True while the eval card shows the billed-run disclosure and waits for <b>Run live evals</b>.</summary>
+    public bool IsEvalConsentPending => evalConsentPendingForModel is not null && EvalRequiredCard.IsVisible;
+
+    private string EvalConsentDetailFor(string model)
+    {
+        var hub = controller!.Assistant;
+        return SanitizeUserText(StudioCopy.EvalConsentDetail(
+            StudioCopy.SanitizeModelDisplay(model),
+            AssistantEvalSuite.LiveCaseCount,
+            AssistantEvalSuite.SamplesPerCase,
+            AssistantEvalSuite.LiveRequestCount,
+            AssistantService.MaxTransientTimeoutRetries,
+            AssistantService.MaxTransientRateLimitRetries,
+            hub.DailyRequestsUsedUtc,
+            hub.CurrentSettings.DailyRequestCap));
     }
 
     /// <summary><c>/eval</c> and <b>Run evals now</b>: the live evaluation inside Studio, with live case progress and Cancel on the card.</summary>
@@ -3532,8 +3697,36 @@ public sealed partial class StudioWorkspaceView : UserControl
             return refused;
         }
         var hub = c.Assistant;
-        string model = hub.CurrentSettings.ModelId;
+        // FR-163: the run is bound to the model it started for; a joined run reports its own model.
+        string model = hub.IsEvaluationRunning && hub.ActiveEvaluationModelId is { Length: > 0 } activeModel
+            ? activeModel
+            : hub.CurrentSettings.ModelId;
+        string shownModel = StudioCopy.SanitizeModelDisplay(model);
         evalOfflineChosenForModel = null;
+
+        // FR-164: opening /eval spends zero requests. Only Run live evals, for the model on screen, approves the billed run.
+        bool approved = string.Equals(evalLiveApprovedForModel, model, StringComparison.Ordinal);
+        evalLiveApprovedForModel = null;
+        if (!hub.IsEvaluationRunning && !approved)
+        {
+            try { await hub.RefreshStatusAsync(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* the meter shows the last known count */ }
+            evalConsentPendingForModel = model;
+            evalCardShown = true;
+            RefreshEvalGate();
+            EvalRequiredCard.IsVisible = true;
+            string consentReceipt = StudioCopy.EvalConsentReceipt(shownModel);
+            var consentOutcome = new StudioCommandOutcome(true, false, "eval", consentReceipt);
+            AppendStreamEntry("slash-command", commandText, consentReceipt);
+            OnStatusReported?.Invoke(new StatusReport(consentReceipt));
+            OnCommandExecuted?.Invoke(consentOutcome);
+            EvalRequiredCard.BringIntoView();
+            EvalRunNowButton.Focus();
+            return consentOutcome;
+        }
+        evalConsentPendingForModel = null;
+        evalRetryForModel = null;
+
         inlineEvalCts?.Cancel();
         using var cts = new CancellationTokenSource();
         inlineEvalCts = cts;
@@ -3543,30 +3736,50 @@ public sealed partial class StudioWorkspaceView : UserControl
         EvalProgressBar.IsVisible = true;
         EvalProgressBar.Value = 0;
         EvalRequiredHeaderText.Text = StudioCopy.EvalRunningHeader;
-        EvalRequiredDetailText.Text = StudioCopy.EvalCaseProgress(model, 0, 0);
+        EvalRequiredDetailText.Text = StudioCopy.EvalPreparing(shownModel);
         EvalCancelButton.Focus();
         AssistantEvalRunResult? result;
-        try { result = await hub.StartOrJoinEvaluationAsync(liveWire: true, targetModelId: null, cts.Token); }
+        try { result = await hub.StartOrJoinEvaluationAsync(liveWire: true, targetModelId: model, cts.Token); }
         finally { if (ReferenceEquals(inlineEvalCts, cts)) inlineEvalCts = null; }
+
+        string activeNow = hub.CurrentSettings.ModelId;
+        bool sameModel = string.Equals(activeNow, model, StringComparison.Ordinal);
+        bool modelPassed = result is not null
+            && string.Equals(result.Receipt.ModelId, model, StringComparison.Ordinal)
+            && result.Eligibility.GuidedEnabled;
+        bool passed = modelPassed && sameModel && hub.IsReadyForGuided;
+        // assume: a transport failure carries an error code naming TIMEOUT or TRANSPORT (AssistantEvalSuite.ScoreTransportFailure
+        // defaults to ASSISTANT-TRANSPORT-ERROR); confirm by the scoring fixture; if false, a timeout reads as an ordinary failed run.
+        bool transportFailed = result is not null && !modelPassed && (result.Receipt.CaseResults ?? []).Any(r =>
+            r.ErrorCode is { } code && (code.Contains("TIMEOUT", StringComparison.OrdinalIgnoreCase) || code.Contains("TRANSPORT", StringComparison.OrdinalIgnoreCase)));
+        if (result is not null && !passed)
+            evalRetryForModel = activeNow;
         evalCardShown = EvalRequiredCard.IsVisible;
         RefreshEvalGate();
         SetUxState(UxState);
-        bool passed = result is not null && hub.IsReadyForGuided;
         string receipt = result is null ? StudioCopy.EvalCancelledReceipt
-            : passed ? StudioCopy.EvalPassedReceipt(model)
-            : StudioCopy.EvalNotPassedReceipt(model);
+            : !sameModel ? StudioCopy.EvalModelChangedReceipt(shownModel, StudioCopy.SanitizeModelDisplay(activeNow))
+            : passed ? StudioCopy.EvalPassedReceipt(shownModel)
+            : transportFailed ? StudioCopy.EvalTransportFailedReceipt(shownModel)
+            : StudioCopy.EvalNotPassedReceipt(shownModel);
         var outcome = new StudioCommandOutcome(passed, false, "eval", receipt);
         AppendStreamEntry(passed ? "slash-command" : "refusal", commandText, receipt, showConfigureAssistant: !passed && result is not null);
         PersistTurnToEnvelope("slash-command", commandText, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
-        OnStatusReported?.Invoke(new StatusReport(receipt));
+        OnStatusReported?.Invoke(new StatusReport(receipt, passed || result is null ? ReportKind.Info : ReportKind.Warning));
         OnCommandExecuted?.Invoke(outcome);
-        if (passed) CommandInputBox.Focus();
+        // FR-163: focus lands on every exit — the editor on a pass, Retry on a failure, the card's next action on cancel.
+        if (passed || !EvalRequiredCard.IsVisible)
+            CommandInputBox.Focus();
+        else
+            EvalRunNowButton.Focus();
         return outcome;
     }
 
     private void ContinueOfflineFromEvalCard()
     {
         evalOfflineChosenForModel = controller?.Assistant.CurrentSettings.ModelId;
+        evalConsentPendingForModel = null;
+        evalLiveApprovedForModel = null;
         RefreshEvalGate();
         AppendStreamEntry("slash-command", StudioCopy.EvalContinueOffline, StudioCopy.EvalContinueOfflineReceipt);
         CommandInputBox.Focus();
@@ -3627,22 +3840,34 @@ public sealed partial class StudioWorkspaceView : UserControl
     {
         PromptPaneSplitter.DragCompleted += (_, _) => OnSplitterDragCompleted();
         PromptPaneSplitter.DoubleTapped += (_, e) => { ResetStudioSplit(); e.Handled = true; };
-        PromptPaneSplitter.KeyUp += (_, e) => { if (e.Key is Key.Left or Key.Right) OnSplitterDragCompleted(); };
+        PromptPaneSplitter.AddHandler(KeyDownEvent, OnColumnSplitterKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         WidePromptButton.Click += (_, _) => ToggleWidePrompt();
         SidePaneToggleChip.Click += (_, _) => ToggleSidePane();
         ViewerPane.SizeChanged += (_, e) => OnViewerWidthChanged(e.NewSize.Width);
-        PromptPaneGrid.SizeChanged += (_, _) => ApplyDockedMaxHeight();
+        // FR-166: a shorter window re-clamps a set composer height, so the transcript keeps its readable minimum.
+        PromptPaneGrid.SizeChanged += (_, _) => ApplyDockedRows();
         DockedPromptSplitter.DragCompleted += (_, _) => SetDockedComposerHeight(PromptPaneGrid.RowDefinitions[2].ActualHeight);
         DockedPromptSplitter.DoubleTapped += (_, e) => { ResetDockedComposerHeight(); e.Handled = true; };
+        DockedPromptSplitter.AddHandler(KeyDownEvent, OnRowSplitterKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         PromptLayoutToggleButton.Click += (_, _) =>
             SetPromptLayout(promptLayout == DisplayPreferences.PromptLayoutInline ? DisplayPreferences.PromptLayoutDocked : DisplayPreferences.PromptLayoutInline);
-        EvalRunNowButton.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync("/eval");
+        EvalRunNowButton.Click += async (_, _) =>
+        {
+            // FR-164: only this button approves the billed run, and only for the model whose cost is on screen.
+            string current = controller?.Assistant.CurrentSettings.ModelId ?? "";
+            if (string.Equals(evalConsentPendingForModel, current, StringComparison.Ordinal))
+                evalLiveApprovedForModel = current;
+            await ExecuteUiSecondaryCommandAsync("/eval");
+        };
         EvalCancelButton.Click += (_, _) =>
         {
             inlineEvalCts?.Cancel();
             controller?.Assistant.CancelActiveEvaluation();
         };
         EvalOpenSettingsButton.Click += (_, _) => OnConfigureAssistant?.Invoke();
+        CadProposalApplyButton.Click += async (_, _) => await ApplyCadProposalAsync();
+        CadProposalCorrectButton.Click += (_, _) => DismissCadProposal(correct: true);
+        CadProposalRejectButton.Click += (_, _) => DismissCadProposal(correct: false);
         EvalContinueOfflineButton.Click += (_, _) => ContinueOfflineFromEvalCard();
         CommandInputBox.PropertyChanged += (_, e) =>
         {
@@ -3675,6 +3900,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         var input = CommandInputBox;
         bool hadFocus = input.IsFocused;
         int caret = input.CaretIndex, start = input.SelectionStart, end = input.SelectionEnd;
+        var anchor = CaptureReadingAnchor();
         if (docked && !ReferenceEquals(LiveTailPrompt.Parent, DockedPromptHost))
         {
             CliBufferStack.Children.Remove(LiveTailPrompt);
@@ -3695,8 +3921,64 @@ public sealed partial class StudioWorkspaceView : UserControl
         input.CaretIndex = caret;
         input.SelectionStart = start;
         input.SelectionEnd = end;
-        if (hadFocus) Dispatcher.UIThread.Post(() => input.Focus());
+        RestoreReadingAnchor(anchor);
+        // The focus returns after the reparent; the anchor is placed again after it, so a focus move never takes the reading place.
+        if (hadFocus || anchor is not null)
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (hadFocus) input.Focus();
+                RestoreReadingAnchor(anchor);
+            });
     }
+
+    /// <summary>FR-167: where the designer reads: at the tail (follow it), or the first receipt in view and how far into it the view starts.</summary>
+    private readonly record struct ReadingAnchor(bool AtTail, int Receipt, double Into);
+
+    /// <summary>The stream within this many DIP of its end reads as at the tail (the append path's tail lock uses the same slack).</summary>
+    private const double TailFollowSlack = 24.0;
+
+    private ReadingAnchor? CaptureReadingAnchor()
+    {
+        var scroller = CliScrollViewer;
+        if (scroller.Viewport.Height <= 0 || !IsAttachedToVisualTree()) return null;
+        double max = Math.Max(0.0, scroller.Extent.Height - scroller.Viewport.Height);
+        if (max - scroller.Offset.Y <= TailFollowSlack) return new ReadingAnchor(true, -1, 0);
+        var items = StreamItemsPanel.Children;
+        if (items.Count == 0 || StreamItemsPanel.TranslatePoint(default, CliBufferStack) is not { } panel) return null;
+        double top = scroller.Offset.Y - panel.Y;
+        // Receipts are stacked in order: the first whose bottom lies below the view's top is found by bisection, not by a scan.
+        int lo = 0, hi = items.Count - 1;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (items[mid].Bounds.Bottom > top) hi = mid;
+            else lo = mid + 1;
+        }
+        return new ReadingAnchor(false, lo, top - items[lo].Bounds.Top);
+    }
+
+    private bool IsAttachedToVisualTree() => TopLevel.GetTopLevel(this) is not null;
+
+    /// <summary>Puts the anchor back after the layout changed: a tail reader is at the tail again, a history reader on the same receipt line.</summary>
+    private void RestoreReadingAnchor(ReadingAnchor? anchor)
+    {
+        if (anchor is not { } at || !IsAttachedToVisualTree()) return;
+        var scroller = CliScrollViewer;
+        scroller.UpdateLayout();
+        double max = Math.Max(0.0, scroller.Extent.Height - scroller.Viewport.Height);
+        if (at.AtTail)
+        {
+            scroller.Offset = new Vector(scroller.Offset.X, max);
+            return;
+        }
+        var items = StreamItemsPanel.Children;
+        if (at.Receipt >= items.Count || StreamItemsPanel.TranslatePoint(default, CliBufferStack) is not { } panel) return;
+        double y = panel.Y + items[at.Receipt].Bounds.Top + at.Into;
+        scroller.Offset = new Vector(scroller.Offset.X, Math.Clamp(y, 0.0, max));
+    }
+
+    /// <summary>FR-167, internal for the harness: the first receipt in the stream's view and the offset into it; -1 when the view follows the tail.</summary>
+    internal (int Receipt, double Into) ReadingAnchorNow() => CaptureReadingAnchor() is { } a ? (a.AtTail ? -1 : a.Receipt, a.Into) : (-2, 0);
 
     private void MoveSlashPalette(bool docked)
     {
@@ -3724,7 +4006,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             CommandInputBox.MaxHeight = double.PositiveInfinity;
             return;
         }
-        if (dockedComposerHeight is { } set)
+        if (EffectiveDockedComposerHeight is { } set)
         {
             // The input fills what the composer's padding and the rail's padding and border leave.
             var padding = DockedPromptHost.Padding;
@@ -3749,12 +4031,24 @@ public sealed partial class StudioWorkspaceView : UserControl
     /// <summary>Sets the docked composer's height, clamped so the composer and a readable transcript both keep their minimums.</summary>
     public void SetDockedComposerHeight(double height)
     {
-        double pane = PromptPaneGrid.Bounds.Height > 0 ? PromptPaneGrid.Bounds.Height : Bounds.Height;
-        double reserved = PromptPaneGrid.RowDefinitions[0].MinHeight + DockedPromptSplitter.Bounds.Height + TerminalStatusStrip.Bounds.Height;
-        double max = Math.Max(DockedComposerMinHeight, pane - reserved);
-        dockedComposerHeight = Math.Clamp(height, DockedComposerMinHeight, max);
+        dockedComposerHeight = Math.Clamp(height, DockedComposerMinHeight, DockedComposerMaxHeight());
         ApplyDockedRows();
     }
+
+    /// <summary>The tallest composer the pane allows now: the transcript's minimum, the splitter and the status strip stay.</summary>
+    private double DockedComposerMaxHeight()
+    {
+        double pane = PromptPaneGrid.Bounds.Height > 0 ? PromptPaneGrid.Bounds.Height : Bounds.Height;
+        double reserved = PromptPaneGrid.RowDefinitions[0].MinHeight + DockedPromptSplitter.Bounds.Height + TerminalStatusStrip.Bounds.Height;
+        return Math.Max(DockedComposerMinHeight, pane - reserved);
+    }
+
+    /// <summary>
+    /// FR-166: the height the composer takes now. The designer's set height is kept; a window shrunk below it re-clamps what is shown, and
+    /// the set height comes back when the window grows again.
+    /// </summary>
+    public double? EffectiveDockedComposerHeight =>
+        dockedComposerHeight is { } set ? Math.Clamp(set, DockedComposerMinHeight, DockedComposerMaxHeight()) : null;
 
     /// <summary>Returns the docked composer to Auto height.</summary>
     public void ResetDockedComposerHeight()
@@ -3766,11 +4060,37 @@ public sealed partial class StudioWorkspaceView : UserControl
     private void ApplyDockedRows()
     {
         var rows = PromptPaneGrid.RowDefinitions;
-        rows[0].Height = new GridLength(1, GridUnitType.Star);
-        rows[2].Height = promptLayout == DisplayPreferences.PromptLayoutDocked && dockedComposerHeight is { } set
-            ? new GridLength(set, GridUnitType.Pixel)
+        var star = new GridLength(1, GridUnitType.Star);
+        var composer = promptLayout == DisplayPreferences.PromptLayoutDocked && EffectiveDockedComposerHeight is { } shown
+            ? new GridLength(shown, GridUnitType.Pixel)
             : GridLength.Auto;
+        // Set only on change: this runs on every size change of the pane, and an equal set would still queue a measure pass.
+        if (rows[0].Height != star) rows[0].Height = star;
+        if (rows[2].Height != composer) rows[2].Height = composer;
         ApplyDockedMaxHeight();
+    }
+
+    /// <summary>FR-166: the column splitter's keys, the same contract as the row splitter's: arrows resize by one increment, Home resets.</summary>
+    private void OnColumnSplitterKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Home) { ResetStudioSplit(); e.Handled = true; return; }
+        if (e.Key is not (Key.Left or Key.Right)) return;
+        var columns = StudioSplitGrid.ColumnDefinitions;
+        double total = columns[0].ActualWidth + columns[2].ActualWidth;
+        if (total <= 0) return;
+        double step = PromptPaneSplitter.KeyboardIncrement / total;
+        SetStudioSplitRatio(studioSplitRatio + (e.Key == Key.Right ? step : -step));
+        e.Handled = true;
+    }
+
+    /// <summary>FR-166: Up grows the docked composer by one increment, Down shrinks it, Home returns it to Auto.</summary>
+    private void OnRowSplitterKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Home) { ResetDockedComposerHeight(); e.Handled = true; return; }
+        if (e.Key is not (Key.Up or Key.Down)) return;
+        double now = EffectiveDockedComposerHeight ?? PromptPaneGrid.RowDefinitions[2].ActualHeight;
+        SetDockedComposerHeight(now + (e.Key == Key.Up ? DockedPromptSplitter.KeyboardIncrement : -DockedPromptSplitter.KeyboardIncrement));
+        e.Handled = true;
     }
 
     private StudioCommandOutcome ExecuteLayoutCommand(string text)
@@ -3798,8 +4118,29 @@ public sealed partial class StudioWorkspaceView : UserControl
         // The grown input must be measured before its caret row is placed (a queued job can run before the next layout pass).
         CliScrollViewer.UpdateLayout();
         var box = CommandInputBox;
+        // FR-167: the caret's row is measured in the laid-out text, so a soft-wrapped line places it as well as a hard break does.
+        if (CaretRowInStream(box) is not { } caretRow) return;
+        var (row, lineHeight) = caretRow;
+        double view = CliScrollViewer.Viewport.Height, offset = CliScrollViewer.Offset.Y;
+        if (row.Y < offset) offset = row.Y;
+        else if (row.Y + lineHeight > offset + view) offset = row.Y + lineHeight - view;
+        else return;
+        CliScrollViewer.Offset = new Vector(CliScrollViewer.Offset.X, Math.Max(0.0, offset));
+    }
+
+    /// <summary>
+    /// The caret's row in <c>CliBufferStack</c> and its height, from the text presenter's own layout. Without a presenter yet, the rows are
+    /// counted by hard breaks (the measured path replaces this once the template is applied).
+    /// </summary>
+    internal (Point Row, double Height)? CaretRowInStream(TextBox box)
+    {
         string text = box.Text ?? "";
         int caret = Math.Clamp(box.CaretIndex, 0, text.Length);
+        if (box.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.TextPresenter>().FirstOrDefault() is { } presenter)
+        {
+            var bounds = presenter.TextLayout.HitTestTextPosition(caret);
+            return presenter.TranslatePoint(bounds.TopLeft, CliBufferStack) is { } at ? (at, Math.Max(1.0, bounds.Height)) : null;
+        }
         int lines = 1, caretLine = 0;
         for (int i = 0; i < text.Length; i++)
         {
@@ -3808,13 +4149,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             if (i < caret) caretLine++;
         }
         double lineHeight = box.Bounds.Height / lines;
-        // The input's own presenter would swallow a BringIntoView request: scroll the stream itself to the caret's row.
-        if (box.TranslatePoint(new Point(0, caretLine * lineHeight), CliBufferStack) is not { } row) return;
-        double view = CliScrollViewer.Viewport.Height, offset = CliScrollViewer.Offset.Y;
-        if (row.Y < offset) offset = row.Y;
-        else if (row.Y + lineHeight > offset + view) offset = row.Y + lineHeight - view;
-        else return;
-        CliScrollViewer.Offset = new Vector(CliScrollViewer.Offset.X, Math.Max(0.0, offset));
+        return box.TranslatePoint(new Point(0, caretLine * lineHeight), CliBufferStack) is { } row ? (row, lineHeight) : null;
     }
 
     private void UpdatePromptChrome()
@@ -3923,16 +4258,16 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         if (e.Key == Key.Escape)
         {
-            if (activeBusyCts is not null)
-            {
-                e.Handled = true;
-                CancelActiveStudioBusyOperation();
-                return;
-            }
             if (SlashPalettePopup.IsVisible)
             {
                 HideSlashPalette();
                 e.Handled = true;
+                return;
+            }
+            if (activeBusyCts is not null)
+            {
+                e.Handled = true;
+                CancelActiveStudioBusyOperation();
                 return;
             }
             if (ByokConsentCard.IsVisible && string.IsNullOrEmpty(CommandInputBox.Text))
@@ -4231,7 +4566,13 @@ public sealed partial class StudioWorkspaceView : UserControl
             if (SlashPaletteItems.Children[i] is Button btn)
                 btn.Classes.Set("selected", i == selectedPaletteIndex);
         }
+        // FR-168: the active option is scrolled into the palette's own view; focus stays in the editor.
+        if (selectedPaletteIndex >= 0 && selectedPaletteIndex < SlashPaletteItems.Children.Count)
+            SlashPaletteItems.Children[selectedPaletteIndex].BringIntoView();
     }
+
+    /// <summary>FR-168, internal for the harness: the palette option the keyboard has highlighted.</summary>
+    internal int SelectedPaletteIndex => selectedPaletteIndex;
 
     private void CompleteActiveLineFromPalette(StudioSlashPaletteItem item)
     {
@@ -4256,7 +4597,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         paletteNavigatedByUser = false;
     }
 
-    private void AppendStreamEntry(
+    internal void AppendStreamEntry(
         string kind,
         string commandOrPrompt,
         string summary,
@@ -4284,36 +4625,72 @@ public sealed partial class StudioWorkspaceView : UserControl
             answeredSimSlots);
         streamEntries.Add(entry);
         EmptyWelcomeCard.IsVisible = false;
-        RebuildStreamLog();
+        RebuildStreamLog(appendedOne: true);
     }
 
     /// <summary>Entries rendered in <c>StreamItemsPanel</c>, in order: the stream appends (STU-STREAM) and rebuilds only when an earlier entry changed.</summary>
     private readonly List<StudioStreamEntry> renderedEntries = [];
 
-    private void RebuildStreamLog()
+    /// <summary>FR-169, measured: entry-identity checks the render made, so a known append is proved to check O(1), not the whole prefix.</summary>
+    internal long StreamPrefixChecks { get; private set; }
+
+    /// <summary>FR-169: the one Undo shown, on the newest undoable turn; an older turn's Undo would run the same global step.</summary>
+    private Button? activeUndoButton;
+
+    /// <summary>
+    /// Renders what is new in the stream. <paramref name="appendedOne"/> says the caller added exactly one entry at the end, so only the
+    /// previous tail is checked; any other caller checks the whole prefix and rebuilds when an earlier entry changed.
+    /// </summary>
+    private void RebuildStreamLog(bool appendedOne = false)
     {
-        bool prefix = renderedEntries.Count <= streamEntries.Count && StreamItemsPanel.Children.Count == renderedEntries.Count;
-        for (int i = 0; prefix && i < renderedEntries.Count; i++)
-            prefix = ReferenceEquals(renderedEntries[i], streamEntries[i]);
+        int rendered = renderedEntries.Count;
+        bool prefix = rendered <= streamEntries.Count && StreamItemsPanel.Children.Count == rendered;
+        if (prefix && appendedOne && rendered == streamEntries.Count - 1)
+        {
+            StreamPrefixChecks++;
+            prefix = rendered == 0 || ReferenceEquals(renderedEntries[rendered - 1], streamEntries[rendered - 1]);
+        }
+        else
+        {
+            for (int i = 0; prefix && i < rendered; i++)
+            {
+                StreamPrefixChecks++;
+                prefix = ReferenceEquals(renderedEntries[i], streamEntries[i]);
+            }
+        }
         if (!prefix)
         {
             StreamItemsPanel.Children.Clear();
             renderedEntries.Clear();
+            activeUndoButton = null;
         }
         // Tail lock: a stream read at its tail follows new entries; a designer who scrolled up keeps the place (Jump to active prompt shows).
         double maxOffset = Math.Max(0.0, CliScrollViewer.Extent.Height - CliScrollViewer.Viewport.Height);
-        bool atTail = maxOffset - CliScrollViewer.Offset.Y <= 24.0;
+        bool atTail = maxOffset - CliScrollViewer.Offset.Y <= TailFollowSlack;
         bool appended = renderedEntries.Count < streamEntries.Count;
+        // Only the entries being rendered can take the Undo from the one already shown, so the search stops at the rendered tail.
+        int newestUndoable = -1;
+        for (int i = streamEntries.Count - 1; i >= renderedEntries.Count && newestUndoable < 0; i--)
+            if (streamEntries[i].CanUndo) newestUndoable = i;
         for (int i = renderedEntries.Count; i < streamEntries.Count; i++)
         {
-            StreamItemsPanel.Children.Add(BuildStreamBlock(streamEntries[i]));
+            StreamItemsPanel.Children.Add(BuildStreamBlock(streamEntries[i], i == newestUndoable));
             renderedEntries.Add(streamEntries[i]);
         }
         if (appended && atTail && IsVisible)
             Dispatcher.UIThread.Post(CliScrollViewer.ScrollToEnd, DispatcherPriority.Background);
     }
 
-    private StackPanel BuildStreamBlock(StudioStreamEntry entry)
+    /// <summary>FR-169, internal for the harness: how many Undo buttons the stream shows, and the entry the one shown belongs to.</summary>
+    internal (int Count, string? EntryId) StreamUndoButtons()
+    {
+        int count = 0;
+        foreach (var block in StreamItemsPanel.Children)
+            count += Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(block).OfType<Button>().Count(b => b.Classes.Contains("stream-undo"));
+        return (count, activeUndoButton?.Tag as string);
+    }
+
+    private StackPanel BuildStreamBlock(StudioStreamEntry entry, bool newestUndoable)
     {
         {
             var block = new StackPanel();
@@ -4368,12 +4745,15 @@ public sealed partial class StudioWorkspaceView : UserControl
             var actionStack = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
             actionStack.Bind(StackPanel.SpacingProperty, this.GetResourceObservable("StackGap1"));
 
-            if (entry.CanUndo)
+            if (entry.CanUndo && newestUndoable)
             {
-                var undoBtn = new Button { Content = "Undo", Classes = { "cli-term-action" } };
+                // FR-169: the newest undoable turn takes the one Undo; the turn that had it keeps its receipt and loses the button.
+                if (activeUndoButton?.Parent is Panel previous) previous.Children.Remove(activeUndoButton);
+                var undoBtn = new Button { Content = "Undo", Classes = { "cli-term-action", "stream-undo" }, Tag = entry.EntryId };
                 AutomationProperties.SetName(undoBtn, "Undo geometry change");
                 undoBtn.Click += (_, _) => ExecuteUndo();
                 actionStack.Children.Add(undoBtn);
+                activeUndoButton = undoBtn;
             }
 
             if (!string.IsNullOrWhiteSpace(entry.RepairCommand))
@@ -4429,6 +4809,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         var shownProof = ShownProof();
         ProofSummaryText.Text = shownProof?.Headline ?? "0 of 5 proof gates settled";
         ShowProofTip(shownProof);
+        RefreshSetupStaleBand(shownProof);
         UpdatePromptChrome();
         UpdateCameraPresetButtons(FlowViewport.CameraPreset);
         UpdateSliceCardReadout(FlowViewport.SliceEta);
@@ -4499,7 +4880,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             return FailSimReqConfirm("Open or seed a foil before confirming simulation setup.", "DOC-EMPTY");
         if (activeSimReqStep?.Document is not { } doc)
             return FailSimReqConfirm("Complete simulation setup questions before confirming.", "STU-SIMREQ-INCOMPLETE");
-        if (pendingSweep is { } sweep) return await ConfirmSweepAsync(doc, sweep);
+        if (pendingSweep is { } sweep && PendingSweepBound(sweep)) return await ConfirmSweepAsync(doc, sweep);
+        pendingSweep = null; // FR-162: a sweep asked on another surface or setup never rides on this confirm.
 
         var sw = Stopwatch.StartNew();
         var open = controller.ActiveSession;
@@ -4733,7 +5115,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             var flow = point.Flow;
             var chip = new ToggleButton
             {
-                Content = StudioCopy.SolvedPointChip(point.Index),
+                Content = flow is null ? StudioCopy.SolvedPointGapChip(point.Index) : StudioCopy.SolvedPointChip(point.Index),
                 Classes = { "viewport-chip" },
                 IsEnabled = flow is not null,
                 IsChecked = flow is not null && ReferenceEquals(flow, latestFlowBundle),
@@ -4789,12 +5171,22 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (ledger.Runs.Count == 0) return;
         string runsRoot = controller.FlowRunsRoot;
         FlowArtifactBundle? flow;
-        try { flow = await Task.Run(() => StudioFlowStore.Newest(ledger, surfaceHash, runsRoot)); }
+        IReadOnlyList<SolvedPoint>? studyPoints;
+        try
+        {
+            (flow, studyPoints) = await Task.Run(() =>
+            {
+                var newest = StudioFlowStore.Newest(ledger, surfaceHash, runsRoot);
+                return (newest, newest is null ? null : StudyPoints(runsRoot, surfaceHash, newest));
+            });
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }   // the runs folder cannot be read: no flow to show
         if (flow is null || !ReferenceEquals(open, controller.ActiveSession) || IsSolveRunning || latestFlowBundle?.Provenance.SurfaceHash == surfaceHash) return;
         var typing = UxState is StudioUxState.Grilling or StudioUxState.CfdGrilling ? UxState : (StudioUxState?)null;
         shownPointNote = ShownPoint(ledger, flow.Provenance.RunId);
         LoadFlowBundle(flow);
+        // FR-170: the shown run's study brings its point chips back, gaps kept where they are.
+        solvedPoints = studyPoints ?? [];
         ShowSolvedPoints();
         if (typing is { } asked) SetUxState(asked);
     }
