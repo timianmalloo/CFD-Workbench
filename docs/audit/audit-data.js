@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-20T13:58:13Z",
+  "generated": "2026-12-20T14:15:43Z",
   "audit": [
     {
       "actor": null,
@@ -55436,6 +55436,33 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MA9WXWT50GGP4XSADKP5HH7F",
+      "shortname": "join-t11-fr078-rounded-tip-design",
+      "datetime": "2026-12-20T14:15:43Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of wave3/t11-fr078-rounded-tip-design into main",
+      "summary": "Landed FR-078 P2 /design-slice (docs/design/rounded-tip-structured-wing-mesh.md + .html) authored on Claude Opus 5.5 and verified 3/3 PASS by Gemini Carbon CFD/Geometry/Simplifier lenses recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Deliver FR-078 rounded-tip structured wing meshing design slice preserving R1-R5, SpaldingAllYPlus compatibility, and 14/14 flat-tip mesh hash invariance",
+      "done_when": "3-lens Adversary PASS, docs-index derived, and docs-only conductor-join green on main",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-20T14:11:18Z",
+      "duration_seconds": 265.0
     }
   ],
   "changes": [
