@@ -226,6 +226,13 @@ public sealed class AssistantComponent : IDisposable
             RecordCfdCheck("failed", error.Code, start);
             throw;
         }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // FR-123: the runs root could not be made or read. The event carries a code, never the message or path; the sidebar's own
+            // catch shows the failure, so it is rethrown as it was.
+            RecordCfdCheck("failed", "CFD-RUNS-ROOT-IO", start);
+            throw;
+        }
     }
 
     private void RecordCfdCheck(string outcome, string? code, long start) =>

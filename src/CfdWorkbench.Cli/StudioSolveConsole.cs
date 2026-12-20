@@ -182,7 +182,7 @@ internal sealed class StudioSolveConsole
 
         bool all = results.Count == plan.Points.Count && results.All(r => r.Converged);
         int converged = results.Count(r => r.Converged);
-        string summary = string.Create(CultureInfo.InvariantCulture, $"Solve ended: {converged} of {plan.Points.Count} point{(plan.Points.Count == 1 ? "" : "s")} converged."); // COPY-1159
+        string summary = string.Create(CultureInfo.InvariantCulture, $"Solve ended: {converged} of {plan.Points.Count} point{(plan.Points.Count == 1 ? "" : "s")} passed the convergence check; each point's line says what was checked."); // COPY-1159
         var report = results.Select(r => new
         {
             index = r.Index,
@@ -347,7 +347,7 @@ internal sealed class StudioSolveConsole
                 var last = outcome.Run.Events[^1];
                 Write(outcome.ConvergedLabel is { } label
                     ? $"  {label}"
-                    : $"  Not converged: {CfdRunStateMachine.DisplayString(outcome.Run.CurrentState)} ({last.Code}) {last.Reason}");
+                    : $"  Did not pass the convergence check: {CfdRunStateMachine.DisplayString(outcome.Run.CurrentState)} ({last.Code}) {last.Reason}"); // COPY-1660
             }
             else if (result.Stopped) Write("  Stopped before this point became a run.");
             else Write("  Not run: " + result.Error);
