@@ -12,6 +12,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.SolverSetup;
 using CfdWorkbench.Desktop.Analysis;
 using CfdWorkbench.Desktop.Panes;
 using CfdWorkbench.Desktop.SolverSetup;
@@ -99,7 +100,7 @@ public sealed class ShellHost : Grid
         studioView = new StudioWorkspaceView { Name = "StudioWorkspaceView", IsVisible = IsStudioActive };
         SetColumn(studioView, 0);
         SetColumnSpan(studioView, 2);
-        SetRow(studioView, MenuBar is not null ? 1 : 0);
+        SetRow(studioView, GetRow(DockHost));
         SetRowSpan(studioView, 2);
         int paletteIndex = paletteBackdrop is not null ? Children.IndexOf(paletteBackdrop) : -1;
         if (paletteIndex >= 0) Children.Insert(paletteIndex, studioView);
@@ -186,6 +187,8 @@ public sealed class ShellHost : Grid
     public SolverSetupView SolverSetup { get; }
     public IDocument SolverSetupDocument { get; }
     private SolverSetupService? solverSetupService;
+    private readonly StackPanel solverSetupResumeOffer;
+    private bool checkedSolverSetupResume;
 
     // STATUS-CLOBBER at the strip: the controller status version the strip last reflected. A controller status is shown only
     // when its version moved past this one, and every report from outside the controller moves both (Report).
@@ -249,8 +252,8 @@ public sealed class ShellHost : Grid
     {
         if (MenuBar is not null) return MenuBar;
         RowDefinitions.Insert(0, new RowDefinition(GridLength.Auto));
-        foreach (Control child in new Control[] { ActivityRail, DockHost, AnalysisPanel, StatusStrip }) SetRow(child, GetRow(child) + 1);
-        if (studioView is not null) SetRow(studioView, GetRow(studioView) + 1);
+        ShiftWorkspaceRows(1);
+        if (Children.Contains(solverSetupResumeOffer)) SetRow(solverSetupResumeOffer, GetRow(solverSetupResumeOffer) + 1);
         MenuBar = new NativeMenuBar { [AutomationProperties.NameProperty] = "Menu bar" };
         SetRow(MenuBar, 0);
         SetColumn(MenuBar, 0);
@@ -260,9 +263,16 @@ public sealed class ShellHost : Grid
         return MenuBar;
     }
 
+    private void ShiftWorkspaceRows(int offset)
+    {
+        foreach (Control child in new Control[] { ActivityRail, DockHost, AnalysisPanel, StatusStrip })
+            SetRow(child, GetRow(child) + offset);
+        if (studioView is not null) SetRow(studioView, GetRow(DockHost));
+    }
+
     private void PositionPaletteBackdrop()
     {
-        int startRow = GetRow(DockHost);
+        int startRow = Children.Contains(solverSetupResumeOffer) ? GetRow(solverSetupResumeOffer) : GetRow(DockHost);
         SetColumn(paletteBackdrop, 0);
         SetColumnSpan(paletteBackdrop, 2);
         SetRow(paletteBackdrop, startRow);
@@ -358,6 +368,9 @@ public sealed class ShellHost : Grid
         ActivityRail = new ActivityRail { Name = "ActivityRail" };
         ModelView = new ModelArea();
         StatusStrip = new StatusStrip { Name = "StatusStrip" };
+        solverSetupResumeOffer = new StackPanel();
+        solverSetupResumeOffer.Bind(MarginProperty, solverSetupResumeOffer.GetResourceObservable("Space2"));
+        Loaded += (_, _) => CheckSolverSetupResume();
         SolverSetup = new SolverSetupView { Name = "SolverSetupView" };
         SolverSetupDocument = new Document
         {
@@ -371,6 +384,9 @@ public sealed class ShellHost : Grid
         SolverSetup.StatusChanged += summary =>
         {
             StatusStrip.ShowSolverState(summary);
+            if (StatusStrip.Text == SolverSetupCopy.LicenceAcceptanceReady
+                && SolverSetup.ViewModel.CurrentCard is not { RequiresTermsAcceptance: true, AllRequiredLicencesShown: true })
+                StatusStrip.Clear();
             RefreshActivityRail();
         };
         SolverSetup.CloseRequested += CloseSolverSetup;
@@ -1325,9 +1341,90 @@ public sealed class ShellHost : Grid
         SolverSetup.BindService(service, selectedRouteId, sessionId, hasApiKey);
     }
 
+    private void CheckSolverSetupResume()
+    {
+        if (checkedSolverSetupResume) return;
+        if (solverSetupService is null && Application.Current?.ApplicationLifetime is not Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)
+            return;
+        checkedSolverSetupResume = true;
+        if (ReferenceEquals(LayoutFactory.MainDocumentDock.ActiveDockable, SolverSetupDocument)) return;
+
+        IReadOnlyList<SetupFactEnvelope> facts;
+        try { facts = (solverSetupService?.Store ?? new SetupFactStore()).ReadAll(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Trace.TraceWarning("Solver setup resume state could not be read ({0}).", e.GetType().Name);
+            return;
+        }
+
+        // Project interrupted attempts without writing facts. The executor closes open attempts after acquiring its run lock.
+        var projected = facts.Concat(StepSelector.CloseInterrupted(facts, DateTimeOffset.UtcNow)).ToArray();
+        var pending = projected.Select(f => f.Step).OfType<EnvironmentStepFact>()
+            .GroupBy(s => s.RouteId, StringComparer.Ordinal)
+            .Select(route => route.MaxBy(s => (s.StartedUtc, s.EndedUtc ?? DateTimeOffset.MinValue))!)
+            .Where(s => s.Outcome is StepOutcome.Interrupted or StepOutcome.NeedsRestart)
+            .OrderByDescending(s => s.StartedUtc);
+        var survey = facts.LastOrDefault(f => f.Survey is not null)?.Survey;
+        foreach (var attempt in pending)
+        {
+            if (!RouteCatalogue.TryGetRoute(attempt.RouteId, out var route) || route is null) continue;
+            var state = StepSelector.DeriveSessionState(route, survey, projected);
+            if (state.Ready || state.RailsNext is not { } next) continue;
+            var step = route.Steps.First(s => s.Id == next);
+            ShowSolverSetupResume(route.Id, SolverSetupCopy.ResumeStep(step.Title, step.NeedsAdmin));
+            break;
+        }
+    }
+
+    private void ShowSolverSetupResume(string routeId, string description)
+    {
+        var next = new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap };
+        var continueButton = new Button { Name = "ContinueSolverSetupButton", Content = SolverSetupCopy.ContinueSetupButton };
+        var later = new Button { Name = "DeferSolverSetupButton", Content = SolverSetupCopy.DeferSetupButton };
+        AutomationProperties.SetHelpText(continueButton, description);
+        continueButton.Click += async (_, _) =>
+        {
+            if (!Children.Contains(solverSetupResumeOffer)) return;
+            var service = solverSetupService ?? new SolverSetupService();
+            BindSolverSetup(service, routeId, SolverSetup.SessionId, SolverSetup.HasApiKey || Controller.Assistant.HasApiKey);
+            OpenSolverSetup();
+            await SolverSetup.RecheckAfterResumeAsync();
+        };
+        later.Click += (_, _) =>
+        {
+            HideSolverSetupResume();
+            if (IsStudioActive && studioView is not null) studioView.CommandInput.Focus();
+            else FocusDockableTab(LayoutFactory.MainDocumentDock.ActiveDockable ?? LayoutFactory.ModelDocument);
+        };
+        solverSetupResumeOffer.Children.Add(next);
+        solverSetupResumeOffer.Children.Add(new WrapPanel { Classes = { "toolbar-wrap" }, Children = { continueButton, later } });
+
+        int row = GetRow(DockHost);
+        RowDefinitions.Insert(row, new RowDefinition(GridLength.Auto));
+        ShiftWorkspaceRows(1);
+        SetRow(solverSetupResumeOffer, row);
+        SetColumn(solverSetupResumeOffer, 0);
+        SetColumnSpan(solverSetupResumeOffer, 2);
+        Children.Add(solverSetupResumeOffer);
+        PositionPaletteBackdrop();
+    }
+
+    private void HideSolverSetupResume()
+    {
+        int index = Children.IndexOf(solverSetupResumeOffer);
+        if (index < 0) return;
+
+        Children.RemoveAt(index);
+        RowDefinitions.RemoveAt(GetRow(solverSetupResumeOffer));
+        ShiftWorkspaceRows(-1);
+        PositionPaletteBackdrop();
+    }
+
     /// <summary>Opens or focuses the non-blocking Guided Solver Setup Dock document tab (Ruling 69, F7a).</summary>
     public void OpenSolverSetup()
     {
+        HideSolverSetupResume();
+        if (IsStudioActive) SetStudioMode(false, announce: false);
         if (solverSetupService is null)
         {
             solverSetupService = new SolverSetupService();

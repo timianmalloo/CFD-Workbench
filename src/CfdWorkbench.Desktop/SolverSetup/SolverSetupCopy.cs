@@ -108,6 +108,20 @@ public static class SolverSetupCopy
     public const string ShowLicenceHeaderFormat = "Show licence text ({0})";                                // COPY-1631
     public const string ReadLicenceBeforeAcceptHint = "Open and read each licence above before accepting."; // COPY-1632
     public const string LicenceTextUnavailableHint = "Licence text is unavailable, so this step cannot be accepted."; // COPY-1633
+    public const string OneLicenceRemaining = "1 licence remaining.";
+    public const string LicencesRemainingFormat = "{0} licences remaining.";
+    public const string LicenceAcceptanceReady = "All required licence texts have been shown. Ready to accept.";
+    public const string ContinueSetupButton = "Continue solver setup";
+    public const string DeferSetupButton = "Later";
+    public const string ResumeSurveyFailed = "The setup check could not finish. Choose " + RefreshSurveyButton + " in Solver setup to try again.";
+    public const string ResumeStepFormat = "Solver setup was interrupted. Next step: {0}. {1}.";
+
+    public static string LicenceCount(int remaining) => remaining == 1 ? OneLicenceRemaining
+        : string.Format(System.Globalization.CultureInfo.InvariantCulture, LicencesRemainingFormat, remaining);
+
+    public static string ResumeStep(string title, bool needsAdmin) =>
+        string.Format(System.Globalization.CultureInfo.InvariantCulture, ResumeStepFormat, title,
+            needsAdmin ? NeedsAdminBadge : NoAdminBadge);
 
     public static string ShowLicenceHeaderFor(string licence) =>
         string.Format(System.Globalization.CultureInfo.InvariantCulture, ShowLicenceHeaderFormat, licence);
@@ -217,6 +231,13 @@ public static class SolverSetupCopy
         (nameof(ShowLicenceHeader), ShowLicenceHeader),
         (nameof(ShowLicenceHeaderFormat), ShowLicenceHeaderFormat),
         (nameof(ReadLicenceBeforeAcceptHint), ReadLicenceBeforeAcceptHint),
-        (nameof(LicenceTextUnavailableHint), LicenceTextUnavailableHint)
+        (nameof(LicenceTextUnavailableHint), LicenceTextUnavailableHint),
+        (nameof(OneLicenceRemaining), OneLicenceRemaining),
+        (nameof(LicencesRemainingFormat), LicencesRemainingFormat),
+        (nameof(LicenceAcceptanceReady), LicenceAcceptanceReady),
+        (nameof(ContinueSetupButton), ContinueSetupButton),
+        (nameof(DeferSetupButton), DeferSetupButton),
+        (nameof(ResumeSurveyFailed), ResumeSurveyFailed),
+        (nameof(ResumeStepFormat), ResumeStepFormat)
     ];
 }

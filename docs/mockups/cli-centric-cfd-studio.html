@@ -58,6 +58,8 @@
   --r-sm: 4px;
   --r-md: 8px;
   --r-pill: 9999px;
+  --space-1: 4px;
+  --space-2: 8px;
   --ease: 140ms cubic-bezier(0.2, 0, 0, 1);
 }
 
@@ -219,9 +221,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
 
 /* Segmented Workspace Toggle (>= 26 px target height per WCAG 2.2 SC 2.5.8) */
 .seg-pill {
-  display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+  display: inline-flex; align-items: center; gap: 2px; padding: var(--space-2) var(--space-1);
   background: var(--surface); border: 1px solid var(--hairline);
-  border-radius: var(--r-md); height: 32px;
+  border-radius: var(--r-md);
 }
 .seg-opt {
   background: transparent; border: 0; border-radius: 6px;
@@ -420,9 +422,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
 
 /* Inline Anchored Slash-Command Completion List (role="menu" + Arrow Up/Down + Tab) */
 .cmd-palette {
-  margin-top: 6px; padding: 4px 0 4px 10px;
-  border-left: 3px solid var(--primary);
-  background: var(--surface-soft); border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  margin-top: 6px;
   display: none; max-width: 60ch;
 }
 .cmd-palette.open { display: block; }
@@ -432,6 +432,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
   border-radius: var(--r-sm); cursor: pointer; text-align: left; font-size: 12px;
 }
 .cmd-row:hover, .cmd-row.focused { background: var(--selection); }
+.cmd-row.focused { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.cmd-row .cmd-verb::before { content: "›" / ""; display: inline-block; width: 1em; visibility: hidden; }
+.cmd-row.focused .cmd-verb::before { visibility: visible; }
 .cmd-verb { font-family: var(--font-mono); color: var(--primary); font-weight: 600; white-space: nowrap; }
 .cmd-hint { color: var(--ink-mute); font-size: 11.5px; text-align: right; }
 
@@ -484,9 +487,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
   padding: 10px 16px; z-index: 10; flex-wrap: wrap;
 }
 .vp-seg {
-  display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+  display: inline-flex; align-items: center; gap: 2px; padding: var(--space-2) var(--space-1);
   background: var(--viewport-soft); border: 1px solid var(--viewport-grid);
-  border-radius: var(--r-md); height: 32px;
+  border-radius: var(--r-md);
 }
 .vp-tab {
   display: inline-flex; align-items: center; gap: 6px;

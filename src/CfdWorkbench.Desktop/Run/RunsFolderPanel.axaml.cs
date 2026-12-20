@@ -26,7 +26,6 @@ public partial class RunsFolderPanel : UserControl
         UseDefaultFolderButton.Click += (_, _) => UseDefault();
         AttachedToVisualTree += (_, _) => { WatchAncestors(); Refresh(); };
         DetachedFromVisualTree += (_, _) => UnwatchAncestors();
-        Refresh();
     }
 
     private readonly List<Visual> watched = [];
@@ -72,16 +71,21 @@ public partial class RunsFolderPanel : UserControl
     private RunsFolderSetting Current => Setting ?? RunsFolderSetting.Product();
 
     /// <summary>Reads the folder again and shows it, with the refusal when OpenFOAM cannot name it.</summary>
-    public void Refresh()
+    public void Refresh() => ReadAndRender(Current);
+
+    private (RunsFolderState State, string? Refusal) ReadAndRender(RunsFolderSetting setting)
     {
+        ShowStatus(null);
         RunsFolderState state;
-        try { state = Current.Read(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { state = new RunsFolderState(Current.DefaultFolder, true, e.GetType().Name); }
+        try { state = setting.Read(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { state = new RunsFolderState(setting.DefaultFolder, true, e.GetType().Name); }
         FolderText.Text = RunCopy.RunsFolderShown(state.Folder, state.IsDefault);
         UseDefaultFolderButton.IsVisible = !state.IsDefault;
         string? refused = RunSetupRefusals.RunsFolderRefusal(state.Folder, RunsFolderChoice.ProductRoot)
             ?? (!state.IsDefault ? RunSetupRefusals.MissingChosenRunsFolderRefusal(state.Folder)?.Message : null);
-        ShowRefusal(refused ?? (state.Problem is null ? null : RunCopy.RunsFolderUnreadable));
+        refused ??= state.Problem is null ? null : RunCopy.RunsFolderUnreadable;
+        ShowRefusal(refused);
+        return (state, refused);
     }
 
     /// <summary>Opens the folder picker and remembers the folder chosen, unless it is refused; a cancelled pick changes nothing.</summary>
@@ -95,29 +99,31 @@ public partial class RunsFolderPanel : UserControl
     /// <summary>Remembers <paramref name="folder"/>, or shows why it is refused and keeps the folder as it was.</summary>
     public string? Choose(string folder)
     {
+        var setting = Current;
         string? refused;
-        try { refused = Current.Choose(folder); }
+        try { refused = setting.Choose(folder); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { refused = RunCopy.RunsFolderNotSaved(e.Message); }
-        if (refused is not null)
-        {
-            Refresh();
-            ShowRefusal(refused);
-            ShowStatus(null);
-            return refused;
-        }
-        Refresh();
-        ShowStatus(RunCopy.RunsFolderChanged(Current.Read().Folder));
-        FolderChanged?.Invoke(Current.Read().Folder);
-        return null;
+        return RenderChange(setting, refused);
     }
 
     private void UseDefault()
     {
-        try { Current.UseDefault(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ShowStatus(RunCopy.RunsFolderNotSaved(e.Message)); return; }
-        Refresh();
-        ShowStatus(RunCopy.RunsFolderBackToDefault);
-        FolderChanged?.Invoke(Current.Read().Folder);
+        var setting = Current;
+        string? refused = null;
+        try { setting.UseDefault(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { refused = RunCopy.RunsFolderNotSaved(e.Message); }
+        RenderChange(setting, refused);
+    }
+
+    private string? RenderChange(RunsFolderSetting setting, string? writeRefusal)
+    {
+        var (state, readRefusal) = ReadAndRender(setting);
+        if (writeRefusal is not null) ShowRefusal(writeRefusal);
+        if ((writeRefusal ?? readRefusal) is { } refused) return refused;
+
+        ShowStatus(state.IsDefault ? RunCopy.RunsFolderBackToDefault : RunCopy.RunsFolderChanged(state.Folder));
+        FolderChanged?.Invoke(state.Folder);
+        return null;
     }
 
     private async Task<string?> PickFolderAsync()

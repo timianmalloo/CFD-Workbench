@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Nodes;
 using Avalonia.Controls;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.CfdRun;
@@ -37,7 +38,7 @@ public static class RunFromProductTests
         DesktopChecks.Check("RunArea_Retry_OfACaseThatChanged_Refused_NoRunRecorded", CheckRetryChanged);
         DesktopChecks.Check("RunArea_MeshCard_DeterminantIsNotALimit_ListNamesTheCase", CheckMeshCardAndList);
         DesktopChecks.Check("RunArea_SectionRun_ShowsLensLabel_ClCdDeviationFromReference", CheckSectionLabels);
-        DesktopChecks.Check("RunArea_ResourcesLine_SecondsShowOneDecimal", CheckResourcesLine);
+        DesktopChecks.Check("RunFromProduct_Timing_SeparatesRouteEstimateWallCpuAndAdvice", CheckResourcesLine);
         DesktopChecks.Check("GuidedCfdCheck_Refused_ShowsRunRefusal_NoRunRecorded", CheckGuidedRefused);
         DesktopChecks.Check("GuidedCfdCheck_Qualified_RunAreaFactoryBuilderPipeline_SealedSectionRecord", CheckGuidedQualified);
         DesktopChecks.Check("GuidedCfdCheck_RetentionNote_StatedWhenTheStartTrimmed_NotRepeated", CheckGuidedRetentionNote);
@@ -1019,14 +1020,86 @@ public static class RunFromProductTests
             view.SelectRun(record.RunId);
             Settle(window);
             string line = Text(view, "ResourcesText");
-            Require(line.Contains("· 260.9 s wall ·", StringComparison.Ordinal), $"wall seconds with one decimal: '{line}'");
-            Require(line.Contains("· 1234.6 cpu-s", StringComparison.Ordinal), $"cpu seconds with one decimal: '{line}'");
+            Require(line.Contains("Measured wall time: 260.9 s", StringComparison.Ordinal), $"wall seconds with one decimal: '{line}'");
+            Require(line.Contains("CPU time: 1234.6 s", StringComparison.Ordinal), $"cpu seconds with one decimal: '{line}'");
+            var missingCpu = SectionRecord(controller, new string('9', 64), cl: 0.3, cd: 0.012, wallMs: 260_912);
+            controller.RecordCfdRun(missingCpu);
+            view.RefreshFromController();
+            view.SelectRun(missingCpu.RunId);
+            Require(Text(view, "ResourcesText").Contains("CPU time: unavailable", StringComparison.Ordinal), "missing CPU time stays unavailable");
+            Require(Text(view, "ExecutionRouteText").Contains("OpenFOAM on CPU (WSL 2)", StringComparison.Ordinal), "Run names its execution route");
+            Require(Text(view, "CaseKindNoteText").Contains("Estimated wall time", StringComparison.Ordinal), "forecast is labelled separately");
+            Require(Text(view, "SolverTimeAdviceText").Contains("Advisory", StringComparison.Ordinal)
+                && Text(view, "SolverTimeAdviceText").Contains("calibrated", StringComparison.Ordinal)
+                && Text(view, "SolverTimeAdviceText").Contains("solver-time", StringComparison.Ordinal), "advice points to the scoped CLI comparison");
+            CheckAdvisoryDecisions(view);
         }
         finally
         {
             window.Close();
             controller.Dispose();
         }
+    }
+
+    private static void CheckAdvisoryDecisions(RunWorkspaceView view)
+    {
+        string root = TestTemp.NewDirectory("run-timing-advice-");
+        try
+        {
+            string[] examples = File.ReadAllText("docs/design/solver-time.md").Split("```json");
+            var campaign = JsonNode.Parse(examples[2].Split("```")[0].Trim())!;
+            var snapshot = campaign["machine"]!;
+            snapshot["gpu"] = JsonNode.Parse("""{"name":"Fixture","driver":"591","compute":"12","vramMiB":4096,"freeVramMiB":2048}""");
+            var series = campaign["series"]!.AsArray();
+            foreach (var (route, witness, vram) in new[] { ("su2-cpu", "su2-cpu", 0), ("su2-gpu", "su2-cuda", 2048) })
+            {
+                snapshot["builds"]![route] = new string('b', 64);
+                var arm = series[0]!.DeepClone();
+                arm["route"] = route;
+                arm["vramMiB"] = vram;
+                foreach (var attempt in arm["attempts"]!.AsArray())
+                {
+                    attempt!["witness"] = witness;
+                    attempt["wallMs"] = 960;
+                }
+                series.Add(arm);
+            }
+            string machine = Path.Combine(root, "machine.json");
+            string profile = Path.Combine(root, "profile.json");
+            File.WriteAllText(machine, snapshot.ToJsonString());
+            var factory = view.SubstrateFactory;
+            string execution = Text(view, "ExecutionRouteText");
+            string[] request = ["solver-time", "select", "--machine", machine, "--task", "cylinder",
+                "--recipe", "re10-v1", "--cells", "2048", "--threads", "1", "--json"];
+            Check(request, "uncalibrated", "foam-cpu", null);
+            foreach (var (wall, status, recommended) in new (int[], string, string)[]
+            {
+                ([950, 920, 930, 940, 950, 970], "inconclusive", "foam-cpu"),
+                ([873, 873, 873, 873, 873, 873], "measured", "su2-cpu"),
+                ([800, 800, 800, 800, 800, 800], "measured", "su2-gpu")
+            })
+            {
+                var attempts = series[^1]!["attempts"]!.AsArray();
+                for (int i = 0; i < wall.Length; i++) attempts[i]!["wallMs"] = wall[i];
+                File.WriteAllText(profile, campaign.ToJsonString());
+                Check([.. request, "--profile", profile], status, recommended, "su2-gpu");
+            }
+
+            void Check(string[] args, string status, string recommended, string? fastest)
+            {
+                using var output = new StringWriter(CultureInfo.InvariantCulture);
+                var call = CfdWorkbench.Cli.Cli.RunAsync(args, output);
+                Pump(call);
+                var decision = JsonNode.Parse(output.ToString());
+                Require(call.Result == 0 && (string?)decision?["status"] == status
+                    && (string?)decision?["recommended"] == recommended && (string?)decision?["fastest"] == fastest,
+                    $"expected {status}, {recommended}, {fastest}: {output}");
+                view.RefreshFromController();
+                Require(ReferenceEquals(factory, view.SubstrateFactory) && Text(view, "ExecutionRouteText") == execution,
+                    "CLI advice leaves the Run substrate and route label in agreement");
+            }
+        }
+        finally { Directory.Delete(root, recursive: true); }
     }
 
     /// <summary>
