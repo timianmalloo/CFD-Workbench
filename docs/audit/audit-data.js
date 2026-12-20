@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-20T17:11:22Z",
+  "generated": "2026-12-20T18:06:37Z",
   "audit": [
     {
       "actor": null,
@@ -55684,6 +55684,33 @@ window.AUDIT_DATA = {
       "tags": [],
       "tier": "T1",
       "tool": null
+    },
+    {
+      "id": "al-01MAAA4NYM6XF3XJH112NVE58T",
+      "shortname": "join-wave3-batch-r367",
+      "datetime": "2026-12-20T18:06:37Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of wave3/batch-convergence-r367 into main",
+      "summary": "Converged all 11 Adversary-verified Wave-3a/3b/3c branches (t12..t14, t16+t16c, t16b3, t17b, t18, t19b, t20, t21, t22b + t23 — closing 29/29 FR-161..189 /ui-design punchlist items + 15 Wave-3a/3c items) and t5-cfd-validation Runs 1-2 Spalding proof ledger onto origin/main under full Release + UIA + 150% DPI + readiness ring (Rulings 364-367). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Land all 11 verified Wave-3a/3b/3c code/hygiene tracks and t5 Runs 1-2 proof ledger onto origin/main during the post-Run-2 .tmp-cfd/JOIN-HOLD uncontended window.",
+      "done_when": "conductor-join.py passes full Release ring, readiness ring, XAML/event/copy/CI/verify gates, and pushes merged main to origin/main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-20T17:49:27Z",
+      "duration_seconds": 1030.0
     }
   ],
   "changes": [
