@@ -1,5 +1,5 @@
-# One `path-prefix | reason` per line (tools/check-no-macos.py). Every hit under a prefix is allowed for the reason given.
-src/CfdWorkbench.Desktop/Styles.axaml | owned by B (Ruling 310 plan, G6): the OnPlatform macOS= lines at :174,184 keep only their Windows value
+# One `path-prefix[@literal] | reason` per line. tools/check-windows-only.py requires a hit for every entry.
+src/CfdWorkbench.Desktop/Styles.axaml@honours tnum | historical font comparison in the tabular digits comment
 tests/CfdWorkbench.Analysis.Tests/NeuralFoilTests.cs | provenance: the platform a recorded measurement came from; the golden does not change (Ruling 300)
 tests/CfdWorkbench.Analysis.Tests/StripFixtureTests.cs | provenance: the platform a recorded measurement came from; the golden does not change (Ruling 300)
 tests/CfdWorkbench.Analysis.Tests/TeFloorLabelTests.cs | provenance: the platform a recorded hash came from; the hash does not change (Ruling 300)
@@ -12,7 +12,6 @@ src/CfdWorkbench.Desktop/Shell/ShellHost.cs@⌘ | comment shorthand for the Cont
 src/CfdWorkbench.Desktop/Shell/WorkspacePresets.cs@⌘ | comment shorthand for the Control chord of the same table row
 src/CfdWorkbench.Desktop/ElevationView.cs@⌘ | comment shorthand for the Control chord of the same table row
 src/CfdWorkbench.Desktop/Panes/PropertiesPane.axaml.cs@⌘ | comment shorthand for the Control chord (the text itself says Ctrl on Windows)
-src/CfdWorkbench.Desktop/WorkbenchController.cs@⌘ | owned by B: the rebuild status line prints the glyph to a Windows user where Ctrl+Z is meant (a user-visible defect, reported to the owner)
 tests/CfdWorkbench.Desktop.Tests/@⌘ | gesture-notation inputs to NativeMenuBuilder.ParseGesture and comments naming the same table rows
 src/CfdWorkbench.Core/RecipeSeeder.cs@Mac | MAC is the mean aerodynamic chord, not an operating system
 src/CfdWorkbench.Core/Notebook/CandidateIntentValidator.cs@Mac | MAC is the mean aerodynamic chord, not an operating system

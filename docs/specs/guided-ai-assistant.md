@@ -2,7 +2,7 @@
 id: spec-guided-ai-assistant
 title: "Spec: Integrated Guided AI Assistant & Conversational CAD Edit Experience"
 type: spec
-status: draft
+status: accepted
 owner: "@timianmalloo"
 phase: specification — /specify (Parts A, B, C) + /ui-design review mockup
 tags: [spec, ai, assistant, guided, tooltips, qa, cad-edit, conversational-cad, foildsl, byok, ux, ui]
@@ -27,7 +27,7 @@ summary: >-
 
 # Spec: Integrated Guided AI Assistant & Conversational CAD Edit Experience
 
-- **Status:** Draft (pending operator review of specification + interactive HTML mockup)
+- **Status:** Accepted at the W4 core join under [Ruling 311 Q11](../notes/rulings.md).
 - **Tier (cost-of-error):** T2 (extends `COMMIT-04` `geometry-edit` typed CAD operation union inside Area 2 CAD, adds contextual guidance and grounded Q&A over live geometry/solver state, and executes atomic Undoable CAD edits from natural-language dialog)
 - **Author(s) / date:** Product Strategist · Data & Persistence Architect · UX Researcher / IA · UX Craft · Security & Identity · Hydrodynamicist · 2026-11-30
 - **Supersedes / amends:** Refines `spec-cfd-workbench-v1` (§A2, §A5.12, `AI-01..AI-07`, `UX-17`) and upgrades the Area 2 CAD `AssistantPromptBar` defined in `docs/design/byok-assistants.md` into a full collapsible **Guided AI Assistant Sidebar + Contextual Tooltips** experience while keeping all Wave 11 BYOK security/eval contracts and Wave 13B AI-Guided Design Notebook responsibilities cleanly separated.

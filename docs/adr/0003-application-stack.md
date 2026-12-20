@@ -47,7 +47,9 @@ and the named product gates remain required; acceptance does not claim a deliver
 
 These decisions are coupled because serialization, GUI state and accepted geometry share one invariant.
 [ADR 0004](0004-application-project-contract.md) supplies the reviewed native document contract.
-No simulation backend or export geometry kernel is selected.
+[ADR-0014](0014-openfoam-wsl2-windows-nvidia.md) selects OpenFOAM ESI v2512 in WSL2 as the primary
+3D RANS backend. The [Area 7 export architecture](../architecture/cad-export-kernel.md) covers STEP
+and 3DM and their separate release gates.
 
 ## Evidence before recommendation
 
@@ -89,7 +91,7 @@ no egress. Rendering and validation have separate statuses and budgets.
 
 ## Owner disposition and remaining gates
 
-- Ruling 13 accepts the conditional M1 direction; the simulation backend remains unselected.
+- Ruling 13 accepts the conditional M1 direction.
 - Reconcile product A4.12/A8.4/A8.5 older proposed kernel/library wording with the selected M1 scope without
   silently deleting future manufacturing/numerical obligations. This author does not own those files.
 - ADR 0004 and Rulings 9–12 settle external-writer semantics, line-cap admission and the bounded contract gate.
