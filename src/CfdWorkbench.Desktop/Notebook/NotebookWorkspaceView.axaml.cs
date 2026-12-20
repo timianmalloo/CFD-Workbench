@@ -1555,7 +1555,7 @@ public partial class NotebookWorkspaceView : UserControl
         }
     }
 
-    private void BindSectionTab(CandidateIterationRecord cand, CandidateIterationRecord? baseline, FoilReqDocument doc)
+    internal void BindSectionTab(CandidateIterationRecord cand, CandidateIterationRecord? baseline, FoilReqDocument doc)
     {
         var drOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "steep_drop") ?? cand.OperatingPoints.LastOrDefault();
         double eta = Math.Clamp(drOp?.GoverningEta ?? 0.0, 0.0, 0.99);
@@ -1571,14 +1571,16 @@ public partial class NotebookWorkspaceView : UserControl
         PanelResult? panel = GetOrSolvePanel(cand, drOp, eta);
         if (panel is null)
         {
+            bool loading = IsCertified(cand) && (inFlightProjection.Count > 0 || !pendingProjection.IsCompleted);
             NotebookSectionProfileView.Model = null;
             NotebookCpChartView.Model = new ChartModel(
                 Id: "notebook-cp",
                 Title: "Section Cp & Cavitation",
                 Plots: [],
                 Legend: "",
-                Label: "Unavailable — geometry not certified",
-                Unavailable: "Section pressure distribution is unavailable for an uncertified candidate.");
+                Label: loading ? "Loading section pressure…" : "Unavailable — geometry not certified",
+                Unavailable: loading ? "Calculating section pressure distribution…"
+                    : "Section pressure distribution is unavailable for an uncertified candidate.");
             SectionTableTwinPanel.IsVisible = false;
             return;
         }

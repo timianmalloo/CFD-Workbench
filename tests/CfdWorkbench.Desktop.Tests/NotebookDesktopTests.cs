@@ -223,19 +223,42 @@ public static class NotebookDesktopTests
     /// </summary>
     private static void CheckBindPhasesDeferredProjection()
     {
-        const double FrameBudgetMs = 1000.0 / 60.0;
-        var view = new NotebookWorkspaceView();
-        var window = new Window { Content = view, Width = 1280, Height = 820 };
+        var warmup = new NotebookWorkspaceView();
+        var window = new Window { Content = warmup, Width = 1280, Height = 820 };
         try
         {
             window.Show();
+            // A refused selection normally displays its checked baseline. Bind the refusal itself
+            // while that baseline is projecting to prove unrelated work cannot mask the refusal.
+            warmup.ApplyPreviewState(NotebookWorkspaceState.Refused);
+            var refused = warmup.ActiveCandidate!;
+            Require(refused.GeometryStatus == "Refused" && !warmup.PendingProjection.IsCompleted, "expected a refusal with a pending baseline");
+            warmup.BindSectionTab(refused, null, warmup.CurrentDocument!);
+            var refusedChart = Need<CfdWorkbench.Desktop.Analysis.SectionChartView>(warmup, "NotebookCpChartView");
+            Require(refusedChart.Model?.Label == "Unavailable — geometry not certified", "the refused candidate lost its geometry warning");
+            PumpUntil(() => warmup.PendingProjection.IsCompleted, "the JIT warm-up projection");
+
+            // Keep the measured view's caches cold.
+            var view = new NotebookWorkspaceView();
+            window.Content = view;
+            window.UpdateLayout();
+            double? frameMs = null;
+            window.RequestAnimationFrame(first => window.RequestAnimationFrame(second => frameMs = (second - first).TotalMilliseconds));
+            PumpUntil(() => frameMs.HasValue, "two consecutive animation frames");
+            double refreshIntervalMs = frameMs is > 0 ? frameMs.Value : 1000.0 / 60.0;
+            string refreshSource = frameMs is > 0 ? "RequestAnimationFrame" : "fallback-60Hz";
+            var cpChart = Need<CfdWorkbench.Desktop.Analysis.SectionChartView>(view, "NotebookCpChartView");
             var secProfile = Need<CfdWorkbench.Desktop.Analysis.SectionProfileView>(view, "NotebookSectionProfileView");
             var wing3d = Need<NotebookWing3dControl>(view, "Wing3dTabPanel");
 
+            var loadMark = DesktopChecks.MarkLoad();
             var clock = System.Diagnostics.Stopwatch.StartNew();
             view.ApplyPreviewState(NotebookWorkspaceState.Iterated);
             var cold = view.LastBindTiming;
             Require(cold is { Deferred: true }, $"a cold bind must defer its projection, got {cold}");
+            Require(view.ActiveCandidate?.GeometryStatus == nameof(GeometryStatus.Certified) && !view.PendingProjection.IsCompleted &&
+                cpChart.Model is { Label: "Loading section pressure…", Unavailable: "Calculating section pressure distribution…" },
+                $"expected a certified section in flight, got {cpChart.Model}");
             Require(secProfile.Model is null && wing3d.CurrentSurface is null, "the cold bind returned with a projection computed on the window's thread");
             PumpUntil(() => view.PendingProjection.IsCompleted, "the cold projection");
             var coldDone = view.LastBindTiming!;
@@ -254,11 +277,14 @@ public static class NotebookDesktopTests
             Require(!warm.Deferred && view.PendingProjection.IsCompleted, $"a warm bind must reuse the caches: {warm}");
 
             double coldBindMs = cold!.BindMs;
-            double worstSliceMs = Math.Max(coldBindMs, Math.Max(coldDone.BindMs, warm.BindMs));
+            double rebindMs = coldDone.BindMs;
+            double warmBindMs = warm.BindMs;
+            double worstSliceMs = Math.Max(Math.Max(coldBindMs, rebindMs), Math.Max(layoutMs, warmBindMs));
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"MARGIN T_NB_FR183 cold_bind_ms={coldBindMs:0.0} queue_wait_ms={coldDone.QueueWaitMs:0.0} projection_ms={coldDone.ProjectionMs:0.0} " +
-                $"rebind_ms={coldDone.BindMs:0.0} layout_ms={layoutMs:0.0} first_usable_ms={firstUsableMs:0.0} warm_bind_ms={warm.BindMs:0.0} " +
-                $"before_ui_thread_ms={coldBindMs + coldDone.ProjectionMs:0.0} worst_slice_ms={worstSliceMs:0.0} frame_budget_ms={FrameBudgetMs:0.0}"));
+                $"rebind_ms={rebindMs:0.0} layout_ms={layoutMs:0.0} first_usable_ms={firstUsableMs:0.0} warm_bind_ms={warmBindMs:0.0} " +
+                $"before_ui_thread_ms={coldBindMs + coldDone.ProjectionMs:0.0} worst_slice_ms={worstSliceMs:0.0} refresh_ms={refreshIntervalMs:0.00} refresh_source={refreshSource}"));
+            DesktopChecks.RequireFrameBudget("T_NB_FR183_WorstDispatcherSlice", worstSliceMs, refreshIntervalMs, loadMark);
 
             var distinct = session.Candidates.GroupBy(c => c.SurfaceHash, StringComparer.Ordinal).Select(g => g.Last()).ToList();
             Require(distinct.Count >= 2, $"the Iterated fixture needs two surfaces for the switch, has {distinct.Count}");
