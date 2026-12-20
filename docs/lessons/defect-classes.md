@@ -4368,3 +4368,25 @@ checks every retained size against its log and matches each trace mesh to its wa
   and `StudioSolveCli_Fr172` read the run back. Check the command echo separately from the solver's reference case.
 - **An emulated shell reports its own architecture.** On Windows ARM64, Git Bash reported x86-64. For .NET probes
   use the RID from `dotnet --info` to select native libraries. Verify the host before marking a machine inbox read.
+
+## 2026-12-20 · WIN32-ASYNC-HANDLE-REVOKE
+
+- **Class.** Closing a Windows handle can leave a power request visible after disposal. On ARM64 the
+  next execution-state read still reported a display request after the run ended.
+- **Sweep.** Both holds in `CfdCasePipelineService` use `StayAwake`, the only caller of `PowerSetRequest` in `src`.
+- **Derive.** Balance each successful set with one explicit clear before closing the handle. Guard repeated
+  disposal. The machine-wide display bit also includes requests from other processes.
+- **Prevent.** `StayAwake_Dispose_ClearsImmediately_AndIsIdempotent` retains the native handle across
+  disposal for 20 cycles. A successful second clear exposed the outstanding request on cycle one before
+  the fix. When the display starts free, check its state immediately too. The pipeline check rechecks for
+  a foreign holder before starting the run.
+
+## 2026-12-20 · Unit conversion changes case identity
+
+- **Class.** Rounding a decimal measurement to binary before changing units can split one case across two
+  run keys. The first parser gave `0.8um` and `8e-7m` different mesh hashes.
+- **Sweep.** Both `cfd-run emit` and `run` use the same parser. The mesh dictionary and both hashes
+  already read the same height in metres.
+- **Derive.** Convert decimal input to metres before converting it to the model's `double`.
+- **Prevent.** `Cli_CfdRun_FirstCell_30Kn_EmittedAndStagedKeys` compares the receipt hashes across units
+  and checks the first cell in the emitted mesh.

@@ -197,7 +197,7 @@ Following Ruling 363 (`t7b-spalding-activate` joined on `main` at `043c3515`), `
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 1 | `r1_spalding` | example | salt 25 C | +3 deg | 1.15 um / `--wall-treatment spalding` | `6f6807bb` | **PASS** (`spalding-all-yplus`, v3) | `0.929` | `1.827` (corner 1.827, cap 1.674, wing 1.394) | `0.193154` | `0.0120106` | iter 951 (`Converged: residuals <= 3.4e-06`) | 2 h 31 m (record 2.29 h) | **PASS** (`\|dCd\| = 0.00044%`) |
 | 2 | `t245_a10_sp` | tapered | fresh 24.5 C | +10 deg | 1.15 um / auto Spalding | `37ff8c50` | **PASS** (`spalding-all-yplus`, v3) | `1.041` | `2.391` (corner 2.215, cap 2.391, wing 2.051) | `0.711559` | `0.0414982` | iter 1254 (`Converged: residuals <= 9.9e-07`) | 5 h 03 m (record 4.80 h) | **PASS** (`dCd +0.176%` vs `74c28e9a`) |
-| 3 | `e245_a10_sp` | example | fresh 24.5 C | +10 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
+| 3 | `e245_a10_sp` | example | fresh 24.5 C | +10 deg | 1.15 um / auto Spalding | `2b3c7bdd` | **PASS** (`spalding-all-yplus`, v3) | `1.067` | `2.319` (corner 2.035, cap 2.202, wing 2.319) | `0.745551` | `0.0383699` | iter 1288 (`Converged: residuals <= 1.6e-06`) | 3 h 22 m (record 3.25 h) | **PASS** |
 | 4 | `t245_am4_sp` | tapered | fresh 24.5 C | -4 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
 | 5 | `e245_am4_sp` | example | fresh 24.5 C | -4 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
 | 6 | `t245_a6_sp` | tapered | fresh 24.5 C | +6 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |

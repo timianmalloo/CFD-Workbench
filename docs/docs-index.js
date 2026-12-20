@@ -4203,6 +4203,49 @@ window.DOCS_INDEX = {
       "sourceSha256": "aa9802f6d721e3a4278285e29a3a349904eff21506879a94b7dac47756329798"
     },
     {
+      "id": "design-durable-session-coordination",
+      "path": "docs/design/durable-session-coordination.md",
+      "title": "Design: Durable Coordinator State and Scratchpad-Free Cold-Reboot Resume (FR-051, Ruling 368 §1)",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@t24-fr051-durable-coord-resume",
+      "phase": "design — Wave-3d (Ruling 368 §1); tooling committed with this slice",
+      "reviewBy": "2027-03-20",
+      "reviewSuggested": [],
+      "summary": "FR-051 design slice: the coordinator's state lives in the repository, not in one session. Three committed scripts under tools/coord-owner/ (resume_drill.py, xharness_runner.py, measure_fleet_spend.py) replace the session-scratchpad ruling/join/renew/spend helpers; delegation briefs require a WIP checkpoint commit at each checkpoint; a step-by-step cold-reboot runbook rebuilds the fleet state from git alone; and a dispatch gate pauses new tracks while an OS reboot is pending or JOIN-HOLD is held, and restricts them to FR-073-capped, no-build work while SOLVER-BUSY is held. Proven by tests/test_fr051_coord_resume.py (an isolated repository, a linked worktree, a planted leader ref, a held lock, telemetry fixtures and a simulated pending reboot).",
+      "tags": [
+        "coordination",
+        "fr-051",
+        "resume",
+        "reboot",
+        "solver-busy",
+        "join-hold",
+        "cross-harness",
+        "telemetry",
+        "fr-073"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev2-backlog",
+          "rel": "implements"
+        },
+        {
+          "to": "coordination-wave3-cross-harness-2026-12-20",
+          "rel": "refines"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e00bfc9b94b97cb6b36290a8bd693d7116a5e056258682de5e974e79081dd4ad"
+    },
+    {
       "id": "design-dx-screen-states",
       "path": "docs/design/dx-screen-states.md",
       "title": "DX step 1: A3b and A3c screen states checked against the approved Area 3 mockup",
@@ -5313,6 +5356,46 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "b1096c1d8eb37c088f639512d8bd15b384c442c8d791f75988767a697f9740fa"
+    },
+    {
+      "id": "design-process-honesty-ci-cadence",
+      "path": "docs/design/process-honesty-ci-cadence.md",
+      "title": "Design: Process-Honesty Evidence-of-Record Cadence (FR-056, Ruling 368)",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@t26-fr056",
+      "phase": "design — Wave 3d (Ruling 368)",
+      "reviewBy": "2027-06-20",
+      "reviewSuggested": [],
+      "summary": "Ruling 368 names the evidence of record for the two live WSL process-honesty checks that GitHub-hosted windows-latest and windows-11-arm CI skip, and for the Windows-only exit-4 skip of verify-application-core.py and verify-application-adapters.py. The committed receipt is the PASS pair in docs/proof/w6a-valid-case/HANDOFF.md at 8faa09b4. tools/check-process-honesty-cadence.py pins the launch, tree-kill, and orphan-scan files and fails closed when those bytes change without a new receipt or a ruling authorize line. The gate launches no WSL and no dotnet.",
+      "tags": [
+        "fr-056",
+        "wsl",
+        "process-honesty",
+        "cadence",
+        "ci",
+        "openfoam"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-cfd-run-pipeline",
+          "rel": "refines"
+        },
+        {
+          "to": "proof-w6a-valid-case",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-fr060-ring-isolation",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "72e359156586978d319915395e8dffd0a40b4f755f20899eb933c5a7bfb61aa0"
     },
     {
       "id": "design-rail-comb",
@@ -7988,7 +8071,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "08c403bd2ba2e642a812434b09516ad3ecc51607ab8399a268cec2710ec8a454"
+      "sourceSha256": "817e76f0d1bc91d727ed75fb6888b005ff4f0f74cf4ac33a9680c085a6174f37"
     },
     {
       "id": "domain-experts",
@@ -8231,7 +8314,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e13169d52f254ce8cb38a5fafc08790536aa7882f4014cd183a860373777deae"
+      "sourceSha256": "b4ac1027f001c59492d255cdca2c61defef8f74dffcd1b5949a6348ec6026809"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -21300,6 +21383,38 @@ window.DOCS_INDEX = {
       "sourceSha256": "3f2a1dafa7e5c178bd1b0e1e86b883de3d4033ec37643210e93161d49c340aca"
     },
     {
+      "id": "proof-fr060-ring-isolation",
+      "path": "docs/proof/fr060-ring-isolation/README.md",
+      "title": "FR-060 ring isolation: Core takes the processor half Desktop does not use",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@t26-fr056",
+      "phase": "Wave 3d evidence (Ruling 368)",
+      "reviewBy": "2027-06-20",
+      "reviewSuggested": [],
+      "summary": "run-tests.sh gives the Core harness DOTNET_PROCESSOR_COUNT equal to the processor half the Desktop harness is not using (98a566b6). Six full-ring join commits after that cap, through the Wave-3 batch join 4ecf4488, are the FR-060 evidence set. Ruling 368 records that closing join as Core 1274/0, Desktop 1340/0, Analysis 578/0, Cli 112/0, Python 76/0, and Readiness 104/0 (3484 tests, 12/12 gates).",
+      "tags": [
+        "fr-060",
+        "tests",
+        "desktop",
+        "core",
+        "ring",
+        "processor-cap"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-process-honesty-ci-cadence",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "9767c1bde4eaf055fb2a23012d8f8cf8819f1b9382586ec2bb2f033e5b735339"
+    },
+    {
       "id": "proof-fr077-speed-range",
       "path": "docs/proof/fr077-speed-range/README.md",
       "title": "FR-077: the 3D wing case from 6 to 30 knots",
@@ -21544,7 +21659,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d32f6ca3d77da4b6538ad5caee4da95fb7aad32a03bae2b8de46ce1424e807de"
+      "sourceSha256": "c53fe4bdbabc43ac80036aaf1496237c6affa6cc8477d7c833682342b8cc148b"
     },
     {
       "id": "proof-frz-red-first",
@@ -32517,6 +32632,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-cfd-run-pipeline"
     },
     {
+      "id": "surface-design-durable-session-coordination",
+      "path": "docs/design/durable-session-coordination.html",
+      "title": "Durable Session Coordination",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-durable-session-coordination"
+    },
+    {
       "id": "surface-design-export-step-3dm",
       "path": "docs/design/export-step-3dm.html",
       "title": "Export Step 3Dm",
@@ -32539,6 +32662,14 @@ window.DOCS_INDEX = {
       "kind": "design-preview",
       "description": "Inspect a rendered design or design-language preview.",
       "artifactId": "design-local-sweeps"
+    },
+    {
+      "id": "surface-design-process-honesty-ci-cadence",
+      "path": "docs/design/process-honesty-ci-cadence.html",
+      "title": "Process Honesty Ci Cadence",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-process-honesty-ci-cadence"
     },
     {
       "id": "surface-design-results-and-candidates",
@@ -32960,6 +33091,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "spec-foildsl"
+    },
+    {
+      "id": "surface-backlog-forensic-review-rev2",
+      "path": "docs/backlog/forensic-review-rev2.html",
+      "title": "Forensic Review Rev2",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "forensic-review-rev2-backlog"
     },
     {
       "id": "surface-reviews-forensic-review-rev2",
@@ -33433,5 +33572,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave3-cross-harness-2026-12-20"
     }
   ],
-  "graphSha256": "e6e72c5de02bd3b36850276f328e4a5d381fb1af29fbc3e97f76223dab293abe"
+  "graphSha256": "b9eb489af543084e8f551f7fd56f34b6fd9f186bc0ebc66b74d222cc3a19a6f8"
 };
