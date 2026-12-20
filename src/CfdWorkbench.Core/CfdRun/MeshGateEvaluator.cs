@@ -46,6 +46,15 @@ public sealed record MeshGateOptions(
 /// </summary>
 public static class MeshGateEvaluator
 {
+    /// <summary>
+    /// Explicit positive version of the mesh-gate rule set (FR-122). Version 0 denotes legacy records saved before
+    /// evaluator versioning; version 2 covers Ruling 315 R1-R5 (including MinFaceWeight, region coverage, and STL deviation).
+    /// </summary>
+    public const int CurrentEvaluatorVersion = 2;
+
+    /// <summary>Alias for <see cref="CurrentEvaluatorVersion"/>.</summary>
+    public const int EvaluatorVersion = CurrentEvaluatorVersion;
+
     public const double MaxNonOrthogonalityLimitDeg = 70.0;
     public const double MaxInternalSkewnessLimit = 4.0;
     public const double MaxBoundarySkewnessLimit = 20.0;
@@ -229,7 +238,8 @@ public static class MeshGateEvaluator
             DeterminantSplitComputed: metrics.DeterminantSplitComputed,
             FailedCheckNames: metrics.FailedCheckNames,
             Geometry: metrics.Geometry,
-            YPlusP95Basis: metrics.YPlusP95 is null ? null : metrics.YPlusP95Basis);
+            YPlusP95Basis: metrics.YPlusP95 is null ? null : metrics.YPlusP95Basis,
+            EvaluatorVersion: CurrentEvaluatorVersion);
     }
 
     private static bool IsReportOnlyCheck(string name) =>

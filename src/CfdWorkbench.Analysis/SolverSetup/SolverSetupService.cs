@@ -14,6 +14,8 @@ public sealed record SurveyRunResult(
 /// </summary>
 public sealed class SolverSetupService
 {
+    /// <summary>Refusal code when consent is attempted for a licensed step whose licence text has not been shown (FR-124).</summary>
+    public const string TermsNotShownCode = "SETUP-TERMS-NOT-SHOWN";
 
     private readonly SetupFactStore store;
     private readonly IHostSurveyProbe surveyProbe;
@@ -76,11 +78,27 @@ public sealed class SolverSetupService
         string stepId,
         string technicalCommandShown,
         string? termsCopyId,
-        bool termsAccepted)
+        bool termsAccepted,
+        IReadOnlySet<string>? shownTermsIds = null)
     {
         var route = RouteCatalogue.GetRoute(routeId);
-        if (!route.Steps.Any(s => s.Id == stepId) && !route.UndoStepIds.Contains(stepId, StringComparer.Ordinal))
+        var step = route.Steps.FirstOrDefault(s => s.Id == stepId);
+        if (step is null && !route.UndoStepIds.Contains(stepId, StringComparer.Ordinal))
             throw new Core.ContractError("SETUP-STEP-UNKNOWN", $"Step '{stepId}' does not belong to route '{routeId}'.");
+
+        if (step is not null && !string.IsNullOrEmpty(step.TermsId))
+        {
+            string? termsText = RouteCatalogue.TermsTextFor(step.TermsId);
+            bool shown = !string.IsNullOrWhiteSpace(termsText)
+                && shownTermsIds is not null
+                && shownTermsIds.Contains(step.TermsId);
+            if (!termsAccepted || !shown)
+            {
+                throw new Core.ContractError(
+                    TermsNotShownCode,
+                    $"Licence '{step.TermsId}' for step '{stepId}' must be shown on screen before consent can be accepted.");
+            }
+        }
 
         var consent = new ConsentRecordFact(
             ConsentId: "consent-" + Guid.NewGuid().ToString("N")[..12],
@@ -117,7 +135,11 @@ public sealed class SolverSetupService
     public void RecordBackendCheck(BackendCheckFact checkFact) =>
         store.Append(SetupFactEnvelope.ForCheck(checkFact));
 
-    public SolverSetupViewModel Project(string? selectedRouteId = null, string? sessionId = null, bool hasApiKey = false)
+    public SolverSetupViewModel Project(
+        string? selectedRouteId = null,
+        string? sessionId = null,
+        bool hasApiKey = false,
+        IReadOnlySet<string>? shownTermsIds = null)
     {
         var facts = store.ReadAll();
         HostSurveyFact? latestSurvey = null;
@@ -136,7 +158,7 @@ public sealed class SolverSetupService
         else if (latestSurvey is not null)
             route = StepSelector.RecommendRoute(latestSurvey).Route;
 
-        return SolverSetupProjection.Build(route, latestSurvey, facts, sessionId, hasApiKey);
+        return SolverSetupProjection.Build(route, latestSurvey, facts, sessionId, hasApiKey, shownTermsIds);
     }
 
     public string BuildSupportReport(string appVersion, string? selectedRouteId = null, IReadOnlyList<string>? extraSecrets = null)

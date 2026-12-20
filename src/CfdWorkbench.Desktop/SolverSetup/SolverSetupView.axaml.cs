@@ -22,6 +22,9 @@ public partial class SolverSetupView : UserControl
     private SolverSetupService? service;
     private Assistant.AssistantRuntimeHub? assistantHub;
     private string? lastCardStepId;
+    private string? lastTermsStepId;
+    private bool updatingTermsExpander;
+    private readonly HashSet<string> shownTermsIds = new(StringComparer.Ordinal);
     private string? suggestedStepId;
     private bool? userAssistantOverride;
 
@@ -41,6 +44,12 @@ public partial class SolverSetupView : UserControl
         RouteNotNowButton.Content = SolverSetupCopy.NotNowButton;
         StepNotNowButton.Content = SolverSetupCopy.NotNowButton;
         TermsHeadingText.Text = SolverSetupCopy.TermsHeading;
+        TermsExpander.Header = SolverSetupCopy.ShowLicenceHeader;
+        TermsExpander.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Expander.IsExpandedProperty && TermsExpander.IsExpanded)
+                OnPrimaryLicenceExpanded();
+        };
         InstallTestedNoteText.Text = SolverSetupCopy.InstallTestedNote;
         InstallTestedButton.Content = SolverSetupCopy.InstallTestedButton;
         UseMineAnywayButton.Content = SolverSetupCopy.UseMineAnywayButton;
@@ -144,6 +153,7 @@ public partial class SolverSetupView : UserControl
     public string? SelectedRouteId { get; private set; }
     public string? LastCopiedReport { get; private set; }
     public bool HasApiKey { get; private set; }
+    public IReadOnlySet<string> ShownTermsIds => shownTermsIds;
 
     public void BindService(
         SolverSetupService setupService,
@@ -157,6 +167,8 @@ public partial class SolverSetupView : UserControl
             SessionId = sessionId;
         SelectedRouteId = selectedRouteId;
         HasApiKey = hasApiKey;
+        shownTermsIds.Clear();
+        lastTermsStepId = null;
         RefreshProjection();
     }
 
@@ -164,12 +176,12 @@ public partial class SolverSetupView : UserControl
     {
         if (service is null)
         {
-            ViewModel = SolverSetupProjection.Build(null, null, [], SessionId, HasApiKey);
+            ViewModel = SolverSetupProjection.Build(null, null, [], SessionId, HasApiKey, shownTermsIds);
             Render(ViewModel);
             return;
         }
 
-        ViewModel = service.Project(SelectedRouteId, SessionId, HasApiKey);
+        ViewModel = service.Project(SelectedRouteId, SessionId, HasApiKey, shownTermsIds);
         if (SelectedRouteId is null && ViewModel.RouteId is not null)
             SelectedRouteId = ViewModel.RouteId;
         Render(ViewModel);
@@ -197,6 +209,8 @@ public partial class SolverSetupView : UserControl
     {
         if (string.IsNullOrWhiteSpace(routeId)) return;
         SelectedRouteId = routeId;
+        shownTermsIds.Clear();
+        lastTermsStepId = null;
         OtherOptionsExpander.IsExpanded = false;
         RefreshProjection();
     }
@@ -503,8 +517,7 @@ public partial class SolverSetupView : UserControl
                     CardWhat.Text = card.PlainWhat;
                     CardWhat.IsVisible = !string.IsNullOrWhiteSpace(card.PlainWhat);
                     RenderBadges(card);
-                    TermsPanel.IsVisible = card.RequiresTermsAcceptance && !string.IsNullOrWhiteSpace(card.TermsCopy);
-                    TermsText.Text = card.TermsCopy ?? "";
+                    RenderTermsSection(card);
                     PrimaryActionButton.Content = card.PrimaryButtonLabel;
                     AutomationProperties.SetName(PrimaryActionButton, card.PrimaryButtonLabel);
                     PrimaryActionButton.IsEnabled = card.CanStart && runStop is null;
@@ -580,6 +593,106 @@ public partial class SolverSetupView : UserControl
             if (facts[i].Kind == SetupFactEnvelope.KindSurvey && facts[i].Survey is { } survey)
                 return survey;
         return null;
+    }
+
+    /// <summary>
+    /// FR-124 (Security lens finding 3): renders each required licence behind an explicit disclosure that starts collapsed so
+    /// Accept remains disabled until the person opens and views every required licence's text on screen.
+    /// </summary>
+    private void RenderTermsSection(SolverSetupStepCardViewModel card)
+    {
+        AdditionalLicencesPanel.Children.Clear();
+        AdditionalLicencesPanel.IsVisible = false;
+
+        if (!card.RequiresTermsAcceptance)
+        {
+            TermsPanel.IsVisible = false;
+            TermsExpander.IsVisible = false;
+            TermsText.Text = "";
+            TermsRequiredHintText.IsVisible = false;
+            lastTermsStepId = null;
+            return;
+        }
+
+        TermsPanel.IsVisible = true;
+        var required = card.RequiredLicences ?? [];
+        var primary = required.Count > 0 ? required[0] : null;
+        bool hasPrimaryText = primary is not null && !string.IsNullOrWhiteSpace(primary.LicenceText);
+
+        if (hasPrimaryText && primary is not null)
+        {
+            TermsExpander.IsVisible = true;
+            TermsExpander.Header = SolverSetupCopy.ShowLicenceHeaderFor(primary.TermsId);
+            TermsText.Text = primary.LicenceText;
+            if (!string.Equals(lastTermsStepId, card.StepId, StringComparison.Ordinal))
+            {
+                updatingTermsExpander = true;
+                try { TermsExpander.IsExpanded = primary.Shown; }
+                finally { updatingTermsExpander = false; }
+                lastTermsStepId = card.StepId;
+            }
+        }
+        else
+        {
+            TermsExpander.IsVisible = false;
+            TermsText.Text = "";
+            updatingTermsExpander = true;
+            try { TermsExpander.IsExpanded = false; }
+            finally { updatingTermsExpander = false; }
+            lastTermsStepId = card.StepId;
+        }
+
+        if (required.Count > 1)
+        {
+            for (int i = 1; i < required.Count; i++)
+            {
+                var item = required[i];
+                if (string.IsNullOrWhiteSpace(item.LicenceText)) continue;
+                var extraExpander = new Expander
+                {
+                    Header = SolverSetupCopy.ShowLicenceHeaderFor(item.TermsId),
+                    IsExpanded = item.Shown,
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    Tag = item.TermsId,
+                    Content = new TextBlock
+                    {
+                        Text = item.LicenceText,
+                        TextWrapping = TextWrapping.Wrap,
+                        Classes = { "caption" }
+                    }
+                };
+                string termsId = item.TermsId;
+                extraExpander.PropertyChanged += (_, e) =>
+                {
+                    if (e.Property == Expander.IsExpandedProperty && extraExpander.IsExpanded)
+                        MarkLicenceShown(termsId);
+                };
+                AdditionalLicencesPanel.Children.Add(extraExpander);
+            }
+            AdditionalLicencesPanel.IsVisible = AdditionalLicencesPanel.Children.Count > 0;
+        }
+
+        bool missingAnyText = required.Count == 0 || required.Any(l => string.IsNullOrWhiteSpace(l.LicenceText));
+        TermsRequiredHintText.IsVisible = !card.AllRequiredLicencesShown;
+        TermsRequiredHintText.Text = missingAnyText
+            ? SolverSetupCopy.LicenceTextUnavailableHint
+            : SolverSetupCopy.ReadLicenceBeforeAcceptHint;
+    }
+
+    private void OnPrimaryLicenceExpanded()
+    {
+        if (updatingTermsExpander) return;
+        if (ViewModel.CurrentCard is not { RequiresTermsAcceptance: true, TermsId: { Length: > 0 } termsId, TermsCopy: { Length: > 0 } })
+            return;
+        MarkLicenceShown(termsId);
+    }
+
+    private void MarkLicenceShown(string termsId)
+    {
+        if (string.IsNullOrWhiteSpace(termsId)) return;
+        if (string.IsNullOrWhiteSpace(RouteCatalogue.TermsTextFor(termsId))) return;
+        if (shownTermsIds.Add(termsId))
+            RefreshProjection();
     }
 
     private void RenderBadges(SolverSetupStepCardViewModel card)
@@ -676,6 +789,11 @@ public partial class SolverSetupView : UserControl
     {
         if (service is null || ViewModel.RouteId is null || ViewModel.CurrentCard is not { } card || CurrentRun is { IsCompleted: false })
             return;
+        if (card.RequiresTermsAcceptance && !card.AllRequiredLicencesShown)
+        {
+            ShowReceipt(SolverSetupCopy.ReadLicenceBeforeAcceptHint);
+            return;
+        }
 
         service.RecordConsent(
             SessionId,
@@ -683,7 +801,8 @@ public partial class SolverSetupView : UserControl
             card.StepId,
             card.TechnicalCommand,
             card.RequiresTermsAcceptance ? "COPY-782" : null,
-            card.RequiresTermsAcceptance);
+            card.RequiresTermsAcceptance,
+            shownTermsIds);
         if (service.Executor is not { } executor)
         {
             ShowReceipt(SolverSetupCopy.StepConsentRecordedStatus);
@@ -710,6 +829,11 @@ public partial class SolverSetupView : UserControl
     {
         if (service is null || ViewModel.RouteId is null || ViewModel.CurrentCard is not { } card || CurrentRun is { IsCompleted: false })
             return;
+        if (card.RequiresTermsAcceptance && !card.AllRequiredLicencesShown)
+        {
+            ShowReceipt(SolverSetupCopy.ReadLicenceBeforeAcceptHint);
+            return;
+        }
         if (service.Executor is not { } executor || !SetupExecutor.RoutesRun.Contains(ViewModel.RouteId))
         {
             ShowReceipt(SolverSetupCopy.RouteNotRunHere);
@@ -717,7 +841,7 @@ public partial class SolverSetupView : UserControl
             return;
         }
         // The licence on this card is the one the person accepts with this click; any other stops the run before its step.
-        var consent = new RunAllConsent(service, SessionId, ViewModel.RouteId, card.RequiresTermsAcceptance ? card.StepId : null);
+        var consent = new RunAllConsent(service, SessionId, ViewModel.RouteId, card.RequiresTermsAcceptance ? card.StepId : null, shownTermsIds);
         CurrentRun = DriveAsync(token => executor.RunAsync(SessionId, consent.MayRun, RunProgressSink(), token), result =>
         {
             if (result.Outcome != SetupRunOutcome.Paused || consent.StoppedForLicence is not { } stop) return null;
@@ -806,13 +930,19 @@ public partial class SolverSetupView : UserControl
         if (service is null || ViewModel.RouteId is null) return;
         var route = RouteCatalogue.GetRoute(ViewModel.RouteId);
         var downloadStep = route.Steps.FirstOrDefault(s => s.Kind == StepKind.Download) ?? route.Steps[0];
+        if (!string.IsNullOrEmpty(downloadStep.TermsId) && !shownTermsIds.Contains(downloadStep.TermsId))
+        {
+            ShowReceipt(SolverSetupCopy.ReadLicenceBeforeAcceptHint);
+            return;
+        }
         service.RecordConsent(
             SessionId,
             route.Id,
             downloadStep.Id,
             downloadStep.TechnicalCommand,
             string.IsNullOrEmpty(downloadStep.TermsId) ? null : "COPY-782",
-            !string.IsNullOrEmpty(downloadStep.TermsId));
+            !string.IsNullOrEmpty(downloadStep.TermsId),
+            shownTermsIds);
         ShowReceipt(SolverSetupCopy.StepConsentRecordedStatus);
         RefreshProjection();
     }

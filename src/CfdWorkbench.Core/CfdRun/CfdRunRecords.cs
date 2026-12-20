@@ -67,7 +67,8 @@ public sealed record MeshGateResult(
     bool DeterminantSplitComputed = false,
     IReadOnlyList<string>? FailedCheckNames = null,
     WingGeometryDeviation? Geometry = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? YPlusP95Basis = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? YPlusP95Basis = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int EvaluatorVersion = 0);
 
 /// <summary>How a run's y+ p95 was measured (FR-072), written beside <c>YPlusP95</c>. A record without a basis predates the field.</summary>
 public static class YPlusP95Bases
@@ -110,7 +111,8 @@ public sealed record CfdRunResources(
 public sealed record CfdCheckpointRecord(
     string TimeDirectory,
     string ManifestHash,
-    bool HarvesterValidated);
+    bool HarvesterValidated,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PolyMeshHash = null);
 
 public sealed record CfdRunStateEvent(
     int Sequence,
@@ -399,6 +401,7 @@ public static class CfdRunRecords
         if (run.MeshGate is { } mg)
         {
             Guard.Require(Present(mg.Branch, mg.RegionCoverage, mg.Failures), "DOC-SCHEMA");
+            Guard.Require(mg.EvaluatorVersion >= 0, "DOC-SCHEMA");
             RequireFinite(mg.MaxNonOrthogonalityDeg, mg.MaxInternalSkewness, mg.MaxBoundarySkewness,
                 mg.MinCellVolume, mg.MinCellDeterminantLayer, mg.MinCellDeterminantCore,
                 mg.LayerCoverage20PlusFraction, mg.LayerCoverage10PlusFraction);
@@ -420,6 +423,7 @@ public static class CfdRunRecords
         {
             Guard.Require(!string.IsNullOrWhiteSpace(cp.TimeDirectory), "DOC-SCHEMA");
             RequireHash(cp.ManifestHash);
+            if (cp.PolyMeshHash is not null) RequireHash(cp.PolyMeshHash);
         }
 
         Guard.Require(run.Events.Count > 0 && run.Events[0].State == CfdRunState.Pending, "DOC-SCHEMA");

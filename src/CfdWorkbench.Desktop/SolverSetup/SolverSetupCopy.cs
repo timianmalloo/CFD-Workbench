@@ -103,6 +103,15 @@ public static class SolverSetupCopy
     public const string PlanDone = "Done";                                                                  // COPY-1307
     public const string PlanDownloadFormat = "{0} download";                                                // COPY-1308
 
+    // FR-124 (Security lens finding 3): licence text must be opened/shown on screen before Accept is enabled.
+    public const string ShowLicenceHeader = "Show licence text";                                            // COPY-1630
+    public const string ShowLicenceHeaderFormat = "Show licence text ({0})";                                // COPY-1631
+    public const string ReadLicenceBeforeAcceptHint = "Open and read each licence above before accepting."; // COPY-1632
+    public const string LicenceTextUnavailableHint = "Licence text is unavailable, so this step cannot be accepted."; // COPY-1633
+
+    public static string ShowLicenceHeaderFor(string licence) =>
+        string.Format(System.Globalization.CultureInfo.InvariantCulture, ShowLicenceHeaderFormat, licence);
+
     public static string StoppedForLicence(int step, string title) =>
         string.Format(System.Globalization.CultureInfo.InvariantCulture, StoppedForLicenceFormat, step, title);
 
@@ -204,6 +213,10 @@ public static class SolverSetupCopy
         (nameof(StoppedForLicenceFormat), StoppedForLicenceFormat),
         (nameof(PlanLicenceFormat), PlanLicenceFormat),
         (nameof(PlanDone), PlanDone),
-        (nameof(PlanDownloadFormat), PlanDownloadFormat)
+        (nameof(PlanDownloadFormat), PlanDownloadFormat),
+        (nameof(ShowLicenceHeader), ShowLicenceHeader),
+        (nameof(ShowLicenceHeaderFormat), ShowLicenceHeaderFormat),
+        (nameof(ReadLicenceBeforeAcceptHint), ReadLicenceBeforeAcceptHint),
+        (nameof(LicenceTextUnavailableHint), LicenceTextUnavailableHint)
     ];
 }
