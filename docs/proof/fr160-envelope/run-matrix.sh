@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
-# FR-160 Wave-2 warm-water envelope validation matrix (Rulings 351, 358, 361, 362), one solve at a time, through the
-# product pipeline: `cfd-run run --beyond-checked-limit --mesher structured`, 25 kn (12.861111 m/s), 2000 iterations and
-# default bands. About 2.5-3.5 h each on 16 MPI ranks; run nothing heavy beside (FR-073).
+# FR-160 Wave-2 warm-water envelope validation matrix (Rulings 351, 358, 361, 362, 363), one solve at a time, through
+# the product pipeline: `cfd-run run --mesher structured`, 25 kn (12.861111 m/s), 2000 iterations and default bands.
+# About 2.5-3.8 h each on 16 MPI ranks (6.28-6.75 M cells at 1.15 um); run nothing heavy beside (FR-073).
 #
-# Ruling 361 fail-fast order:
-#   t245_a10  tapered.foil, 25 kn, fresh, 24.5 C, +10 deg  (Probe #1 — run first!)
-#   e245_a10  example.foil, 25 kn, fresh, 24.5 C, +10 deg
-#   t245_am4  tapered.foil, 25 kn, fresh, 24.5 C,  -4 deg
-#   e245_am4  example.foil, 25 kn, fresh, 24.5 C,  -4 deg
-#   t245_a6   tapered.foil, 25 kn, fresh, 24.5 C,  +6 deg
-#   e245_a6   example.foil, 25 kn, fresh, 24.5 C,  +6 deg
-#   t245_a3   tapered.foil, 25 kn, fresh, 24.5 C,  +3 deg
-#   e245_a3   example.foil, 25 kn, fresh, 24.5 C,  +3 deg
-#   e18s_a10  example.foil, 25 kn, salt,  18   C, +10 deg
-#   a10k25    example.foil, 25 kn, salt,  15   C, +10 deg  (Ruling 351 check)
+# Ruling 363 SpaldingAllYPlus queue (main 043c3515):
+#   r1_spalding  example.foil, 25 kn, salt,  25   C,  +3 deg, 1.15 um, --wall-treatment spalding  (Run 1 — mandatory gate!)
+#   t245_a10_sp  tapered.foil, 25 kn, fresh, 24.5 C, +10 deg, 1.15 um, auto SpaldingAllYPlus      (Run 2 — worst corner)
+#   e245_a10_sp  example.foil, 25 kn, fresh, 24.5 C, +10 deg, 1.15 um, auto SpaldingAllYPlus
+#   t245_am4_sp  tapered.foil, 25 kn, fresh, 24.5 C,  -4 deg, 1.15 um, auto SpaldingAllYPlus
+#   e245_am4_sp  example.foil, 25 kn, fresh, 24.5 C,  -4 deg, 1.15 um, auto SpaldingAllYPlus
+#   t245_a6_sp   tapered.foil, 25 kn, fresh, 24.5 C,  +6 deg, 1.15 um, auto SpaldingAllYPlus
+#   e245_a6_sp   example.foil, 25 kn, fresh, 24.5 C,  +6 deg, 1.15 um, auto SpaldingAllYPlus
+#   t245_a3_sp   tapered.foil, 25 kn, fresh, 24.5 C,  +3 deg, 1.15 um, auto SpaldingAllYPlus
+#   e245_a3_sp   example.foil, 25 kn, fresh, 24.5 C,  +3 deg, 1.15 um, auto SpaldingAllYPlus
+#   e18s_a10_sp  example.foil, 25 kn, salt,  18   C, +10 deg, 1.15 um, auto SpaldingAllYPlus
+#   a10k25       example.foil, 25 kn, salt,  15   C, +10 deg, 1.25 um, auto SpaldingAllYPlus (no --beyond-checked-limit)
+#
+# Legacy Ruling 361 1.00 um probe names (t245_a10, e245_a10, ...) are kept for skip-done compatibility so existing
+# .tmp-cfd/fr160-runs/t245_a10 artifacts remain untouched.
 #
 # A case whose run.json already holds a runId is not solved again (its y+ is read again). A case with an empty or partial
 # run.json is moved aside to <name>.dead-<time> and run again (infrastructure failure only; both records stay).
@@ -69,17 +73,28 @@ cp -r src/CfdWorkbench.Cli/bin/Release/net10.0 "$out/cli"
 tapered="$(cygpath -w "$PWD/docs/proof/fr077-speed-range/tapered.foil")"
 
 for name in "$@"; do
+  extra_args=(--beyond-checked-limit)
   case "$name" in
-    t245_a10) foil="$tapered"; water=fresh; temp=24.5; alpha=10 ;;
-    e245_a10) foil=example;    water=fresh; temp=24.5; alpha=10 ;;
-    t245_am4) foil="$tapered"; water=fresh; temp=24.5; alpha=-4 ;;
-    e245_am4) foil=example;    water=fresh; temp=24.5; alpha=-4 ;;
-    t245_a6)  foil="$tapered"; water=fresh; temp=24.5; alpha=6  ;;
-    e245_a6)  foil=example;    water=fresh; temp=24.5; alpha=6  ;;
-    t245_a3)  foil="$tapered"; water=fresh; temp=24.5; alpha=3  ;;
-    e245_a3)  foil=example;    water=fresh; temp=24.5; alpha=3  ;;
-    e18s_a10) foil=example;    water=salt;  temp=18;   alpha=10 ;;
-    a10k25)   foil=example;    water=salt;  temp=15;   alpha=10 ;;
+    r1_spalding) foil=example;    water=salt;  temp=25;   alpha=3;  extra_args=(--beyond-checked-limit --wall-treatment spalding) ;;
+    t245_a10_sp) foil="$tapered"; water=fresh; temp=24.5; alpha=10 ;;
+    e245_a10_sp) foil=example;    water=fresh; temp=24.5; alpha=10 ;;
+    t245_am4_sp) foil="$tapered"; water=fresh; temp=24.5; alpha=-4 ;;
+    e245_am4_sp) foil=example;    water=fresh; temp=24.5; alpha=-4 ;;
+    t245_a6_sp)  foil="$tapered"; water=fresh; temp=24.5; alpha=6  ;;
+    e245_a6_sp)  foil=example;    water=fresh; temp=24.5; alpha=6  ;;
+    t245_a3_sp)  foil="$tapered"; water=fresh; temp=24.5; alpha=3  ;;
+    e245_a3_sp)  foil=example;    water=fresh; temp=24.5; alpha=3  ;;
+    e18s_a10_sp) foil=example;    water=salt;  temp=18;   alpha=10 ;;
+    a10k25)      foil=example;    water=salt;  temp=15;   alpha=10; extra_args=() ;;
+    t245_a10)    foil="$tapered"; water=fresh; temp=24.5; alpha=10 ;;
+    e245_a10)    foil=example;    water=fresh; temp=24.5; alpha=10 ;;
+    t245_am4)    foil="$tapered"; water=fresh; temp=24.5; alpha=-4 ;;
+    e245_am4)    foil=example;    water=fresh; temp=24.5; alpha=-4 ;;
+    t245_a6)     foil="$tapered"; water=fresh; temp=24.5; alpha=6  ;;
+    e245_a6)     foil=example;    water=fresh; temp=24.5; alpha=6  ;;
+    t245_a3)     foil="$tapered"; water=fresh; temp=24.5; alpha=3  ;;
+    e245_a3)     foil=example;    water=fresh; temp=24.5; alpha=3  ;;
+    e18s_a10)    foil=example;    water=salt;  temp=18;   alpha=10 ;;
     *) echo "unknown case '$name'" >&2; exit 2 ;;
   esac
   dir="$out/$name"
@@ -89,10 +104,10 @@ for name in "$@"; do
     [ ! -e "$dir" ] || mv "$dir" "$dir.dead-$(date +%Y%m%d-%H%M%S)"
     claim "$name"
     mkdir -p "$dir/runs"
-    echo "$name: start $(date -Is), alpha $alpha, 25 kn, $water water at $temp C"
+    echo "$name: start $(date -Is), alpha $alpha, 25 kn, $water water at $temp C (${extra_args[*]:-no override})"
     status=0
     "$out/cli/CfdWorkbench.Cli.exe" cfd-run run "$foil" --out "$(cygpath -w "$dir/case.cfdw.json")" --runs "$(cygpath -w "$dir/runs")" \
-      --distro "$distro" --mesher structured --speed 12.861111 --alpha "$alpha" --water "$water" --water-temp "$temp" --beyond-checked-limit \
+      --distro "$distro" --mesher structured --speed 12.861111 --alpha "$alpha" --water "$water" --water-temp "$temp" "${extra_args[@]}" \
       --json > "$dir/run.json" || status=$?
     echo "$name: end $(date -Is), exit $status"
     release

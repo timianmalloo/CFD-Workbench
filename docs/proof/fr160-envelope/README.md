@@ -177,4 +177,34 @@ every mesh geometry/quality check (`maxNonOrthogonality = 69.92 deg`, `maxSkewne
 `.tmp-cfd/SOLVER-BUSY` is released, and this checkpoint is escalated to the Owner for a ruling on activating the Spalding
 `nutUSpaldingWallFunction` fallback path (`docs/design/spalding-wall-law-fallback.md`, paired `R1` `|dCd| < 6.8 %` check).
 
+## Wave-2b `SpaldingAllYPlus` validation matrix (pre-registered, Ruling 363, main `043c3515`)
+
+Following Ruling 363 (`t7b-spalding-activate` joined on `main` at `043c3515`), `FirstLayerHeightFor` is capped at `1.15 um`
+(`16/32` random-wing survey coverage, `6.28–6.75 M` cells) and high-`X` / high-`|alpha|` points route to `SpaldingAllYPlus`
+(`EffectiveRevision = 4`, `MeshGateEvaluator` `EvaluatorVersion = 3`, branch `"spalding-all-yplus"`, `y+ p95 <= 2.0`, `y+ max <= 3.5`).
+`RunSetupRefusals.ActiveEnvelope` remains `InterimR351` until this full 11-run matrix passes and returns to the Owner.
+
+**Pre-registered hard gates (written before Run 1 starts):**
+1. **Run 1 (`r1_spalding`) mandatory paired equivalence gate against committed `R1` (`8444f0fa`, `Cd = 0.0120105`, `Cl = 0.193155`, `6 277 509` cells):**
+   - (a) bit-identical `MeshHash` to `R1`;
+   - (b) `MeshGateEvaluator` PASS on `"spalding-all-yplus"` (`EvaluatorVersion == 3`, `y+ p95 <= 2.0`, `y+ max <= 3.5`);
+   - (c) `Converged` (`< 2000` iters, residuals + `DriftToCome` met, `turbulenceBoundingCountInWindow == 0`);
+   - (d) **`|Cd_Spalding - 0.0120105| / 0.0120105 < 6.8 %`** (`FR-086` `p = 1` band; report against `3.2 %` `p = 2`) **AND `< 1.5 %`** CFD-lens automatic pass — if `>= 1.5 %` or any gate fails, stop and escalate before Run 2;
+   - (e) record `Cl_Spalding`, `dCl`, `Cd_Spalding`, `dCd (%)`, iter delta, `y+ p95/max`, and `wallShearStress` bounds.
+2. **Runs 2–11 (`t245_a10_sp` through `a10k25`):** every run must pass `MeshGateEvaluator` (`"spalding-all-yplus"`, `EvaluatorVersion == 3`, `y+ p95 <= 2.0`, `y+ max <= 3.5`) AND earn `Converged` within 2000 iterations on default bands, with no relaxed gate. Any failure halts and escalates immediately.
+
+| Order | Case | Wing | Water | Alpha | Cell / Treatment | Run | Gate | y+ p95 (<=2.0) | y+ max (<=3.5) | Cl | Cd | Stop iter / Label | Wall | Status |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | `r1_spalding` | example | salt 25 C | +3 deg | 1.15 um / `--wall-treatment spalding` | — | — | — | — | — | — | — | — | pending |
+| 2 | `t245_a10_sp` | tapered | fresh 24.5 C | +10 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
+| 3 | `e245_a10_sp` | example | fresh 24.5 C | +10 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
+| 4 | `t245_am4_sp` | tapered | fresh 24.5 C | -4 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
+| 5 | `e245_am4_sp` | example | fresh 24.5 C | -4 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
+| 6 | `t245_a6_sp` | tapered | fresh 24.5 C | +6 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
+| 7 | `e245_a6_sp` | example | fresh 24.5 C | +6 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
+| 8 | `t245_a3_sp` | tapered | fresh 24.5 C | +3 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
+| 9 | `e245_a3_sp` | example | fresh 24.5 C | +3 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
+| 10 | `e18s_a10_sp` | example | salt 18 C | +10 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
+| 11 | `a10k25` | example | salt 15 C | +10 deg | 1.25 um / auto Spalding (Ruling 351, no override) | — | — | — | — | — | — | — | — | pending |
+
 Raw solve directories stay outside git in `.tmp-cfd/fr160-runs/<case>`.

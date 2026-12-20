@@ -108,3 +108,20 @@ assume: p95 grows with angle as a compounding factor per degree, carried from th
   (10/8)^0.93), a factor of only 1.016 over 5 deg. If the angle factor is that small at 25 kn too, p95 is about 0.96.
 - Max: 1.771 x (1.771 / 1.675)^(4/3) = 1.91 on the standard cell's own factor; under 2 on every basis.
 - What would confirm it: the run's p95. What breaks if it is false: only the prediction; the pass rule does not use it.
+
+## Re-registration 2026-12-20 (Ruling 363 §3.3, main `043c3515`)
+
+Written before `a10k25` starts, as required by the Build clause above because `main` moved past `9d6147be` to `043c3515`
+(`t2-fr160-mesher` angle-aware `FirstLayerHeightFor`, `t7b-spalding-activate` `SpaldingAllYPlus` wall-law branch and `EvaluatorVersion = 3`).
+The original 2026-12-17 registration above is preserved verbatim.
+
+- **Build and command:** `main` at `043c3515`, built Release once before solving, run via `docs/proof/fr160-envelope/run-matrix.sh <out> a10k25`
+  with **no `--beyond-checked-limit`** (`X = 1.08149e7 <= 1.29909e7` remains admitted live under `CheckedWingEnvelope.InterimR351`).
+- **Mesh and wall treatment on `043c3515`:** `StructuredWingMesh.FirstLayerHeightFor(12.861111, 1.1892e-6, 10.0)` now sizes `a10k25` to the
+  **`1.25 um` thin cell** (`ModelledP95 = 0.910 <= 0.95`, expected first-layer median ~2.50 um, rather than the original `1.40 um` / 2.80 um
+  standard cell of `e272b6f4`), and `RequiresSpaldingWallLaw` auto-routes `|alpha| > 6 deg && h < 1.40 um` to **`SpaldingAllYPlus`**
+  (`EffectiveRevision = 4`, `nutUSpaldingWallFunction` on `wing` + `tipCap`). Exact first-layer median and `meshHash` are recorded beside `e272b6f4`.
+- **Updated pre-registered PASS rule on `043c3515`:**
+  1. `meshGate.passed == true` on branch `"spalding-all-yplus"` (`EvaluatorVersion == 3`, `y+ p95 <= 2.0`, `y+ max <= 3.5`, `nonOrtho <= 70 deg`, `skew <= 4.0`).
+  2. `convergedLabel` starts with `"Converged"` (residuals + `DriftToCome` met within 2000 iterations on default bands, `ranToIterationLimit == false`).
+  3. Any setup refusal (`CFD-SETUP-SPEED`) or gate/convergence miss halts and escalates to the Owner without relaxing thresholds or rerunning.
