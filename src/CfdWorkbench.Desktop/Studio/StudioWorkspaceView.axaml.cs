@@ -2304,42 +2304,12 @@ public sealed partial class StudioWorkspaceView : UserControl
                     return;
                 }
 
-                CommitOutcome commit;
-                executingStudioMutation = true;
-                try
-                {
-                    commit = await controller.AssistantComponent.ApplyCadPreviewAsync(preview);
-                    if (commit is not CommitOutcome.Refused)
-                        lastStudioCommittedHash = controller.Inspection?.Authored.Binding.SurfaceHash ?? preview.CandidateSurfaceHash;
-                }
-                finally
-                {
-                    executingStudioMutation = false;
-                }
-
-                if (commit is CommitOutcome.Refused refused)
-                {
-                    string refMsg = SanitizeUserText(refused.Copy);
-                    AppendStreamEntry("refusal", cad.PromptText, refMsg);
-                    OnStatusReported?.Invoke(new StatusReport(refMsg, ReportKind.Warning));
-                    OnCommandExecuted?.Invoke(new StudioCommandOutcome(false, false, "assistant-edit", refMsg, RefusalCode: refused.Code));
-                    return;
-                }
-
-                string nextHash = controller.Inspection?.Authored.Binding.SurfaceHash ?? preview.CandidateSurfaceHash ?? "";
-                string? hashTag = nextHash.Length >= 8
-                    ? $"r{Math.Max(1, controller.CurrentRevisionOrdinal)} · {nextHash[..8]}"
-                    : null;
-                string opSummary = string.Join(", ", preview.Operations.Select(op => op.Kind.ToString()));
-                string receipt = SanitizeUserText($"Applied assistant geometry edit ({preview.Operations.Count} change(s): {opSummary}).");
-                AppendStreamEntry("assistant-edit", cad.PromptText, receipt, hashTag, canUndo: controller.CanUndo);
-                PersistTurnToEnvelope("assistant-edit", cad.PromptText, receipt, busySw.Elapsed.TotalMilliseconds, mutatedGeometry: true);
-                SyncFromController();
-                OnStatusReported?.Invoke(new StatusReport(receipt));
-                OnCommandExecuted?.Invoke(new StudioCommandOutcome(
-                    true, true, "assistant-edit", receipt,
-                    AcceptedId: controller.Inspection?.Authored.Binding.AcceptedId,
-                    SurfaceHash: nextHash));
+                // FR-165: transmission consent is not authorization to apply. Hold the labeled delta for Apply / Correct / Reject.
+                ShowCadProposal(new PendingCadProposal(
+                    cad.PromptText, cad.BaseAcceptedId, Math.Max(1, controller.CurrentRevisionOrdinal), preview, busySw.Elapsed.TotalMilliseconds));
+                AppendStreamEntry("assistant-proposal", cad.PromptText, StudioCopy.CadProposalReadyReceipt);
+                OnStatusReported?.Invoke(new StatusReport(StudioCopy.CadProposalReadyReceipt));
+                OnCommandExecuted?.Invoke(new StudioCommandOutcome(true, false, "assistant-proposal", StudioCopy.CadProposalReadyReceipt));
                 return;
             }
 
@@ -2446,12 +2416,159 @@ public sealed partial class StudioWorkspaceView : UserControl
                     JumpTailButton.IsVisible = false;
                     ByokConsentSendButton.Focus();
                 }
+                else if (CadProposalCard.IsVisible)
+                {
+                    CliScrollViewer.ScrollToEnd();
+                    CadProposalCard.BringIntoView();
+                    JumpTailButton.IsVisible = false;
+                    CadProposalApplyButton.Focus();
+                }
                 else
                 {
                     CommandInputBox.Focus();
                 }
             }
         }
+    }
+
+    // ---------------------------------------------------------------- FR-165: inspect an assistant CAD proposal before it mutates the wing
+
+    private sealed record PendingCadProposal(string PromptText, string BaseAcceptedId, int BaseRevision, CadEditPreview Preview, double RequestMs);
+
+    private PendingCadProposal? pendingCadProposal;
+
+    /// <summary>True while an assistant geometry proposal waits for Apply, Correct or Reject.</summary>
+    public bool IsCadProposalPending => pendingCadProposal is not null && CadProposalCard.IsVisible;
+
+    /// <summary>The proposal card's before/after rows as shown.</summary>
+    public string CadProposalDiff => CadProposalDiffText.Text ?? "";
+
+    private void ShowCadProposal(PendingCadProposal proposal)
+    {
+        pendingCadProposal = proposal;
+        var preview = proposal.Preview;
+        string ops = preview.Operations.Count == 0
+            ? "geometry edit"
+            : string.Join(", ", preview.Operations.Select(op => op.Kind.ToString()));
+        CadProposalSummaryText.Text = SanitizeUserText(StudioCopy.CadProposalSummary(proposal.BaseRevision, Math.Max(1, preview.Operations.Count), ops));
+        CadProposalDiffText.Text = preview.DiffRows.Count == 0
+            ? StudioCopy.CadProposalNoRows
+            : SanitizeUserText(string.Join("\n", preview.DiffRows.Select(GuidedCopy.DiffRow)));
+        CadProposalCard.IsVisible = true;
+        UpdatePromptChrome();
+    }
+
+    private void HideCadProposal()
+    {
+        pendingCadProposal = null;
+        CadProposalCard.IsVisible = false;
+        CadProposalSummaryText.Text = "";
+        CadProposalDiffText.Text = "";
+        UpdatePromptChrome();
+    }
+
+    /// <summary>Rejects or sets aside the proposal: nothing changes and the prompt returns to the editor.</summary>
+    public void DismissCadProposal(bool correct)
+    {
+        if (pendingCadProposal is not { } proposal) return;
+        HideCadProposal();
+        string msg = correct ? StudioCopy.CadProposalCorrectReceipt : StudioCopy.CadProposalRejectedReceipt;
+        AppendStreamEntry("assistant-proposal", proposal.PromptText, msg);
+        OnStatusReported?.Invoke(new StatusReport(msg));
+        OnCommandExecuted?.Invoke(new StudioCommandOutcome(false, false, "assistant-proposal", msg, RefusalCode: correct ? "AI-PROPOSAL-CORRECT" : "AI-PROPOSAL-REJECTED"));
+        CommandInputBox.Text = proposal.PromptText;
+        CommandInputBox.CaretIndex = proposal.PromptText.Length;
+        if (IsVisible) CommandInputBox.Focus();
+    }
+
+    /// <summary>Applies the inspected proposal as one revision, refusing when the base revision moved.</summary>
+    public async Task<StudioCommandOutcome?> ApplyCadProposalAsync()
+    {
+        if (pendingCadProposal is not { } proposal || controller is null) return null;
+        if (TryRejectWhileStudioBusy(out string busyMsg))
+            return new StudioCommandOutcome(false, false, "busy", busyMsg, RefusalCode: "STUDIO-BUSY");
+        HideCadProposal();
+        var preview = proposal.Preview;
+        string? currentAccepted = controller.Inspection?.Authored.Binding.AcceptedId;
+        if (!string.Equals(currentAccepted, proposal.BaseAcceptedId, StringComparison.Ordinal))
+        {
+            string staleMsg = StudioCopy.CadProposalStaleBase;
+            AppendStreamEntry("refusal", proposal.PromptText, staleMsg);
+            OnStatusReported?.Invoke(new StatusReport(staleMsg, ReportKind.Warning));
+            var stale = new StudioCommandOutcome(false, false, "assistant-edit", staleMsg, RefusalCode: "AI-BASE-DRIFT");
+            OnCommandExecuted?.Invoke(stale);
+            CommandInputBox.Text = proposal.PromptText;
+            CommandInputBox.CaretIndex = proposal.PromptText.Length;
+            if (IsVisible) CommandInputBox.Focus();
+            return stale;
+        }
+
+        CommitOutcome commit;
+        executingStudioMutation = true;
+        try
+        {
+            commit = await controller.AssistantComponent.ApplyCadPreviewAsync(preview);
+            if (commit is not CommitOutcome.Refused)
+                lastStudioCommittedHash = controller.Inspection?.Authored.Binding.SurfaceHash ?? preview.CandidateSurfaceHash;
+        }
+        finally
+        {
+            executingStudioMutation = false;
+        }
+
+        if (commit is CommitOutcome.Refused refused)
+        {
+            string refMsg = SanitizeUserText(refused.Copy);
+            AppendStreamEntry("refusal", proposal.PromptText, refMsg);
+            OnStatusReported?.Invoke(new StatusReport(refMsg, ReportKind.Warning));
+            var refusedOutcome = new StudioCommandOutcome(false, false, "assistant-edit", refMsg, RefusalCode: refused.Code);
+            OnCommandExecuted?.Invoke(refusedOutcome);
+            if (IsVisible) CommandInputBox.Focus();
+            return refusedOutcome;
+        }
+
+        string nextHash = controller.Inspection?.Authored.Binding.SurfaceHash ?? preview.CandidateSurfaceHash ?? "";
+        string? hashTag = nextHash.Length >= 8
+            ? $"r{Math.Max(1, controller.CurrentRevisionOrdinal)} · {nextHash[..8]}"
+            : null;
+        string opSummary = string.Join(", ", preview.Operations.Select(op => op.Kind.ToString()));
+        string receipt = SanitizeUserText($"Applied assistant geometry edit ({preview.Operations.Count} change(s): {opSummary}).");
+        AppendStreamEntry("assistant-edit", proposal.PromptText, receipt, hashTag, canUndo: controller.CanUndo);
+        PersistTurnToEnvelope("assistant-edit", proposal.PromptText, receipt, proposal.RequestMs, mutatedGeometry: true);
+        SyncFromController();
+        OnStatusReported?.Invoke(new StatusReport(receipt));
+        var outcome = new StudioCommandOutcome(
+            true, true, "assistant-edit", receipt,
+            AcceptedId: controller.Inspection?.Authored.Binding.AcceptedId,
+            SurfaceHash: nextHash);
+        OnCommandExecuted?.Invoke(outcome);
+        if (IsVisible) CommandInputBox.Focus();
+        return outcome;
+    }
+
+    /// <summary>FR-161: the persistent "earlier setup" band's text while P3–P5 are out of date after a revised answer; null otherwise.</summary>
+    public string? SetupStaleNotice => SetupStaleBand.IsVisible ? SetupStaleText.Text : null;
+
+    private void RefreshSetupStaleBand(StudioProofState? proof)
+    {
+        var stale = proof?.Gates
+            .Where(g => g.Status == StudioProofStatus.OutOfDate
+                && (g.GateId == StudioProofGateIds.P3 || g.GateId == StudioProofGateIds.P4 || g.GateId == StudioProofGateIds.P5))
+            .ToArray() ?? [];
+        bool wasVisible = SetupStaleBand.IsVisible;
+        SetupStaleBand.IsVisible = stale.Length > 0;
+        if (stale.Length == 0)
+        {
+            SetupStaleText.Text = "";
+            return;
+        }
+        bool simRevised = stale.Any(g => string.Equals(g.Summary, StudioGateCopy.OutOfDateAfterSimRevision, StringComparison.Ordinal));
+        // Geometry freshness is separate from proof validity: the shown flow can match the wing while its setup is out of date.
+        bool geometryCurrent = latestFlowBundle is null || controller?.Inspection is not { } insp
+            || string.Equals(latestFlowBundle.Provenance.SurfaceHash, insp.Authored.Binding.SurfaceHash, StringComparison.Ordinal);
+        SetupStaleText.Text = StudioCopy.SetupStaleNotice(simRevised, geometryCurrent);
+        if (!wasVisible)
+            OnStatusReported?.Invoke(new StatusReport(SetupStaleText.Text, ReportKind.Warning));
     }
 
     private static string StripNaturalExplainPrefix(string prompt)
@@ -2735,6 +2852,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (trimmed is "n" or "no")
         {
             activeSimReqStep = null;
+            pendingSweep = null; // FR-162: No discards the sweep being asked.
             string closedReceipt = "Closed simulation setup without launching a run.";
             AppendStreamEntry("sim-grill", text, closedReceipt);
             PersistTurnToEnvelope("sim-grill", text, closedReceipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
@@ -2773,9 +2891,18 @@ public sealed partial class StudioWorkspaceView : UserControl
     }
 
     /// <summary>What a setup step says: the next question, or that it is ready with what it says before the confirm (D1's call-out and notes).</summary>
-    private static string SimReqReceipt(StudioSimReqGrillStep step) => step.Ready
-        ? string.Join(" ", ["Simulation setup complete and ready to confirm.", .. step.Notes ?? []])
+    private string SimReqReceipt(StudioSimReqGrillStep step) => step.Ready
+        ? string.Join(" ", ["Simulation setup complete and ready to confirm.", .. step.Notes ?? [], .. PendingSweepSummary is { } sweep ? [sweep] : Array.Empty<string>()])
         : step.NextQuestion ?? "Updated simulation setup.";
+
+    /// <summary>FR-162: the whole ordered sweep, its count and its stop rule, while a <c>/solve sweep</c> waits for Yes; null otherwise.</summary>
+    public string? PendingSweepSummary => pendingSweep is { } s && PendingSweepBound(s)
+        ? StudioCopy.SweepConsentSummary(s.Knots, s.StopOnFail)
+        : null;
+
+    /// <summary>A pending sweep belongs to the setup asked on the same surface; anything else drops it.</summary>
+    private bool PendingSweepBound(PendingSweep sweep) =>
+        activeSimReqStep is { } step && string.Equals(step.Draft.SurfaceHash, sweep.SurfaceHash, StringComparison.Ordinal);
 
     /// <summary>Puts a command the setup offers in the command line, to read and run or not: Studio never runs it (D1: words may stage a flag, never set it).</summary>
     private void StageSimReqCommand(StudioSimReqGrillStep step)
@@ -3478,12 +3605,18 @@ public sealed partial class StudioWorkspaceView : UserControl
         string model = controller?.Assistant.CurrentSettings.ModelId ?? "";
         bool offlineChosen = required && string.Equals(evalOfflineChosenForModel, model, StringComparison.Ordinal);
         bool show = required && (!offlineChosen || running);
-        if (show)
-            EvalRequiredDetailText.Text = SanitizeUserText(EvalRequiredReason(model));
+        bool consentPending = !running && string.Equals(evalConsentPendingForModel, model, StringComparison.Ordinal);
+        if (show && !running)
+            EvalRequiredDetailText.Text = consentPending ? EvalConsentDetailFor(model) : SanitizeUserText(EvalRequiredReason(model));
         EvalRunNowButton.IsVisible = !running;
+        EvalRunNowButton.Content = consentPending ? StudioCopy.EvalRunLive
+            : string.Equals(evalRetryForModel, model, StringComparison.Ordinal) ? StudioCopy.EvalRetry
+            : StudioCopy.EvalRunNow;
         EvalCancelButton.IsVisible = running;
         EvalProgressBar.IsVisible = running;
-        EvalRequiredHeaderText.Text = running ? StudioCopy.EvalRunningHeader : StudioCopy.EvalRequiredHeader;
+        EvalRequiredHeaderText.Text = running ? StudioCopy.EvalRunningHeader
+            : consentPending ? StudioCopy.EvalConsentHeader
+            : StudioCopy.EvalRequiredHeader;
         EvalRequiredCard.IsVisible = show;
         if (show && !evalCardShown && !running)
         {
@@ -3517,7 +3650,31 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
         EvalProgressBar.IsVisible = true;
         EvalProgressBar.Value = progress.TotalCases > 0 ? (double)progress.CompletedCases / progress.TotalCases : 0.0;
-        EvalRequiredDetailText.Text = StudioCopy.EvalCaseProgress(progress.ModelId, progress.CompletedCases, progress.TotalCases);
+        // FR-163: never "case 0 of 0" — until the suite size is known the card says it is preparing.
+        EvalRequiredDetailText.Text = progress.TotalCases > 0
+            ? StudioCopy.EvalCaseProgress(StudioCopy.SanitizeModelDisplay(progress.ModelId), progress.CompletedCases, progress.TotalCases)
+            : StudioCopy.EvalPreparing(StudioCopy.SanitizeModelDisplay(progress.ModelId));
+    }
+
+    private string? evalConsentPendingForModel;
+    private string? evalLiveApprovedForModel;
+    private string? evalRetryForModel;
+
+    /// <summary>True while the eval card shows the billed-run disclosure and waits for <b>Run live evals</b>.</summary>
+    public bool IsEvalConsentPending => evalConsentPendingForModel is not null && EvalRequiredCard.IsVisible;
+
+    private string EvalConsentDetailFor(string model)
+    {
+        var hub = controller!.Assistant;
+        return SanitizeUserText(StudioCopy.EvalConsentDetail(
+            StudioCopy.SanitizeModelDisplay(model),
+            AssistantEvalSuite.LiveCaseCount,
+            AssistantEvalSuite.SamplesPerCase,
+            AssistantEvalSuite.LiveRequestCount,
+            AssistantService.MaxTransientTimeoutRetries,
+            AssistantService.MaxTransientRateLimitRetries,
+            hub.DailyRequestsUsedUtc,
+            hub.CurrentSettings.DailyRequestCap));
     }
 
     /// <summary><c>/eval</c> and <b>Run evals now</b>: the live evaluation inside Studio, with live case progress and Cancel on the card.</summary>
@@ -3532,8 +3689,36 @@ public sealed partial class StudioWorkspaceView : UserControl
             return refused;
         }
         var hub = c.Assistant;
-        string model = hub.CurrentSettings.ModelId;
+        // FR-163: the run is bound to the model it started for; a joined run reports its own model.
+        string model = hub.IsEvaluationRunning && hub.ActiveEvaluationModelId is { Length: > 0 } activeModel
+            ? activeModel
+            : hub.CurrentSettings.ModelId;
+        string shownModel = StudioCopy.SanitizeModelDisplay(model);
         evalOfflineChosenForModel = null;
+
+        // FR-164: opening /eval spends zero requests. Only Run live evals, for the model on screen, approves the billed run.
+        bool approved = string.Equals(evalLiveApprovedForModel, model, StringComparison.Ordinal);
+        evalLiveApprovedForModel = null;
+        if (!hub.IsEvaluationRunning && !approved)
+        {
+            try { await hub.RefreshStatusAsync(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* the meter shows the last known count */ }
+            evalConsentPendingForModel = model;
+            evalCardShown = true;
+            RefreshEvalGate();
+            EvalRequiredCard.IsVisible = true;
+            string consentReceipt = StudioCopy.EvalConsentReceipt(shownModel);
+            var consentOutcome = new StudioCommandOutcome(true, false, "eval", consentReceipt);
+            AppendStreamEntry("slash-command", commandText, consentReceipt);
+            OnStatusReported?.Invoke(new StatusReport(consentReceipt));
+            OnCommandExecuted?.Invoke(consentOutcome);
+            EvalRequiredCard.BringIntoView();
+            EvalRunNowButton.Focus();
+            return consentOutcome;
+        }
+        evalConsentPendingForModel = null;
+        evalRetryForModel = null;
+
         inlineEvalCts?.Cancel();
         using var cts = new CancellationTokenSource();
         inlineEvalCts = cts;
@@ -3543,30 +3728,50 @@ public sealed partial class StudioWorkspaceView : UserControl
         EvalProgressBar.IsVisible = true;
         EvalProgressBar.Value = 0;
         EvalRequiredHeaderText.Text = StudioCopy.EvalRunningHeader;
-        EvalRequiredDetailText.Text = StudioCopy.EvalCaseProgress(model, 0, 0);
+        EvalRequiredDetailText.Text = StudioCopy.EvalPreparing(shownModel);
         EvalCancelButton.Focus();
         AssistantEvalRunResult? result;
-        try { result = await hub.StartOrJoinEvaluationAsync(liveWire: true, targetModelId: null, cts.Token); }
+        try { result = await hub.StartOrJoinEvaluationAsync(liveWire: true, targetModelId: model, cts.Token); }
         finally { if (ReferenceEquals(inlineEvalCts, cts)) inlineEvalCts = null; }
+
+        string activeNow = hub.CurrentSettings.ModelId;
+        bool sameModel = string.Equals(activeNow, model, StringComparison.Ordinal);
+        bool modelPassed = result is not null
+            && string.Equals(result.Receipt.ModelId, model, StringComparison.Ordinal)
+            && result.Eligibility.GuidedEnabled;
+        bool passed = modelPassed && sameModel && hub.IsReadyForGuided;
+        // assume: a transport failure carries an error code naming TIMEOUT or TRANSPORT (AssistantEvalSuite.ScoreTransportFailure
+        // defaults to ASSISTANT-TRANSPORT-ERROR); confirm by the scoring fixture; if false, a timeout reads as an ordinary failed run.
+        bool transportFailed = result is not null && !modelPassed && (result.Receipt.CaseResults ?? []).Any(r =>
+            r.ErrorCode is { } code && (code.Contains("TIMEOUT", StringComparison.OrdinalIgnoreCase) || code.Contains("TRANSPORT", StringComparison.OrdinalIgnoreCase)));
+        if (result is not null && !passed)
+            evalRetryForModel = activeNow;
         evalCardShown = EvalRequiredCard.IsVisible;
         RefreshEvalGate();
         SetUxState(UxState);
-        bool passed = result is not null && hub.IsReadyForGuided;
         string receipt = result is null ? StudioCopy.EvalCancelledReceipt
-            : passed ? StudioCopy.EvalPassedReceipt(model)
-            : StudioCopy.EvalNotPassedReceipt(model);
+            : !sameModel ? StudioCopy.EvalModelChangedReceipt(shownModel, StudioCopy.SanitizeModelDisplay(activeNow))
+            : passed ? StudioCopy.EvalPassedReceipt(shownModel)
+            : transportFailed ? StudioCopy.EvalTransportFailedReceipt(shownModel)
+            : StudioCopy.EvalNotPassedReceipt(shownModel);
         var outcome = new StudioCommandOutcome(passed, false, "eval", receipt);
         AppendStreamEntry(passed ? "slash-command" : "refusal", commandText, receipt, showConfigureAssistant: !passed && result is not null);
         PersistTurnToEnvelope("slash-command", commandText, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
-        OnStatusReported?.Invoke(new StatusReport(receipt));
+        OnStatusReported?.Invoke(new StatusReport(receipt, passed || result is null ? ReportKind.Info : ReportKind.Warning));
         OnCommandExecuted?.Invoke(outcome);
-        if (passed) CommandInputBox.Focus();
+        // FR-163: focus lands on every exit — the editor on a pass, Retry on a failure, the card's next action on cancel.
+        if (passed || !EvalRequiredCard.IsVisible)
+            CommandInputBox.Focus();
+        else
+            EvalRunNowButton.Focus();
         return outcome;
     }
 
     private void ContinueOfflineFromEvalCard()
     {
         evalOfflineChosenForModel = controller?.Assistant.CurrentSettings.ModelId;
+        evalConsentPendingForModel = null;
+        evalLiveApprovedForModel = null;
         RefreshEvalGate();
         AppendStreamEntry("slash-command", StudioCopy.EvalContinueOffline, StudioCopy.EvalContinueOfflineReceipt);
         CommandInputBox.Focus();
@@ -3636,13 +3841,23 @@ public sealed partial class StudioWorkspaceView : UserControl
         DockedPromptSplitter.DoubleTapped += (_, e) => { ResetDockedComposerHeight(); e.Handled = true; };
         PromptLayoutToggleButton.Click += (_, _) =>
             SetPromptLayout(promptLayout == DisplayPreferences.PromptLayoutInline ? DisplayPreferences.PromptLayoutDocked : DisplayPreferences.PromptLayoutInline);
-        EvalRunNowButton.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync("/eval");
+        EvalRunNowButton.Click += async (_, _) =>
+        {
+            // FR-164: only this button approves the billed run, and only for the model whose cost is on screen.
+            string current = controller?.Assistant.CurrentSettings.ModelId ?? "";
+            if (string.Equals(evalConsentPendingForModel, current, StringComparison.Ordinal))
+                evalLiveApprovedForModel = current;
+            await ExecuteUiSecondaryCommandAsync("/eval");
+        };
         EvalCancelButton.Click += (_, _) =>
         {
             inlineEvalCts?.Cancel();
             controller?.Assistant.CancelActiveEvaluation();
         };
         EvalOpenSettingsButton.Click += (_, _) => OnConfigureAssistant?.Invoke();
+        CadProposalApplyButton.Click += async (_, _) => await ApplyCadProposalAsync();
+        CadProposalCorrectButton.Click += (_, _) => DismissCadProposal(correct: true);
+        CadProposalRejectButton.Click += (_, _) => DismissCadProposal(correct: false);
         EvalContinueOfflineButton.Click += (_, _) => ContinueOfflineFromEvalCard();
         CommandInputBox.PropertyChanged += (_, e) =>
         {
@@ -4429,6 +4644,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         var shownProof = ShownProof();
         ProofSummaryText.Text = shownProof?.Headline ?? "0 of 5 proof gates settled";
         ShowProofTip(shownProof);
+        RefreshSetupStaleBand(shownProof);
         UpdatePromptChrome();
         UpdateCameraPresetButtons(FlowViewport.CameraPreset);
         UpdateSliceCardReadout(FlowViewport.SliceEta);
@@ -4499,7 +4715,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             return FailSimReqConfirm("Open or seed a foil before confirming simulation setup.", "DOC-EMPTY");
         if (activeSimReqStep?.Document is not { } doc)
             return FailSimReqConfirm("Complete simulation setup questions before confirming.", "STU-SIMREQ-INCOMPLETE");
-        if (pendingSweep is { } sweep) return await ConfirmSweepAsync(doc, sweep);
+        if (pendingSweep is { } sweep && PendingSweepBound(sweep)) return await ConfirmSweepAsync(doc, sweep);
+        pendingSweep = null; // FR-162: a sweep asked on another surface or setup never rides on this confirm.
 
         var sw = Stopwatch.StartNew();
         var open = controller.ActiveSession;

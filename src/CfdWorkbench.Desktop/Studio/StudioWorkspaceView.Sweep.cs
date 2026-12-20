@@ -16,7 +16,7 @@ namespace CfdWorkbench.Desktop.Studio;
 public sealed partial class StudioWorkspaceView
 {
     /// <summary>A <c>/solve sweep</c> whose setup is being asked: its speeds and its rule on a point that does not converge.</summary>
-    private sealed record PendingSweep(IReadOnlyList<double> Knots, bool StopOnFail);
+    private sealed record PendingSweep(IReadOnlyList<double> Knots, bool StopOnFail, string SurfaceHash);
 
     private PendingSweep? pendingSweep;
 
@@ -66,7 +66,8 @@ public sealed partial class StudioWorkspaceView
         }
         // Any other /solve sets up a plan, not a sweep: a sweep being asked is dropped. /solve sweep asks its first speed's setup.
         pendingSweep = solve.Action == "sweep"
-            ? new PendingSweep([.. solve.Points!.Select(p => p.Speed.TryToMps(out double mps) ? mps / DisciplinePresets.KnotsToMps : double.NaN)], solve.StopOnFail)
+            ? new PendingSweep([.. solve.Points!.Select(p => p.Speed.TryToMps(out double mps) ? mps / DisciplinePresets.KnotsToMps : double.NaN)], solve.StopOnFail,
+                controller?.Inspection?.Authored.Binding.SurfaceHash ?? "")
             : solve.Action is "status" or "stop" ? pendingSweep : null;
         return null;
     }

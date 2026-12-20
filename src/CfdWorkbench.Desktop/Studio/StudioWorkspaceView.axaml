@@ -84,6 +84,17 @@
 
     <!-- Row 1: Non-modal State Banners & Live Run Strip -->
     <StackPanel Grid.Row="1">
+      <!-- FR-161: a revised setup answer puts P3–P5 out of date; said in words above every result surface, never only in a tooltip -->
+      <Border x:Name="SetupStaleBand"
+              IsVisible="False"
+              Classes="eval-banner"
+              Background="{DynamicResource SurfaceSoftBrush}"
+              BorderThickness="{StaticResource WarningBandBorder}"
+              Padding="{StaticResource ToastPadding}">
+        <TextBlock x:Name="SetupStaleText"
+                   TextWrapping="Wrap"
+                   AutomationProperties.Name="{x:Static studio:StudioCopy.SetupStaleTitle}" />
+      </Border>
       <!-- Stale Banner -->
       <Border x:Name="StaleBanner"
               IsVisible="False"
@@ -431,6 +442,36 @@
                     <Button x:Name="ByokConsentCancelButton"
                             Classes="cli-term-action"
                             Content="Cancel" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+
+              <!-- FR-165: an assistant geometry proposal is inspected before it mutates the wing (Apply / Correct / Reject) -->
+              <Border x:Name="CadProposalCard"
+                      IsVisible="False"
+                      Classes="cli-inline-gate">
+                <StackPanel Spacing="{StaticResource StackGap2}">
+                  <TextBlock x:Name="CadProposalHeaderText"
+                             Classes="caption"
+                             FontFamily="{StaticResource MonoFontFamily}"
+                             Text="{x:Static studio:StudioCopy.CadProposalHeader}" />
+                  <SelectableTextBlock x:Name="CadProposalSummaryText"
+                                       Classes="prop-title studio-transcript" />
+                  <SelectableTextBlock x:Name="CadProposalDiffText"
+                                       Classes="pnl-cell studio-transcript"
+                                       FontFamily="{StaticResource MonoFontFamily}" />
+                  <WrapPanel Classes="toolbar-wrap">
+                    <Button x:Name="CadProposalApplyButton"
+                            Classes="primary"
+                            Padding="{StaticResource ModeBarButtonPadding}"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            Content="{x:Static studio:StudioCopy.CadProposalApply}" />
+                    <Button x:Name="CadProposalCorrectButton"
+                            Classes="cli-term-action"
+                            Content="{x:Static studio:StudioCopy.CadProposalCorrect}" />
+                    <Button x:Name="CadProposalRejectButton"
+                            Classes="cli-term-action"
+                            Content="{x:Static studio:StudioCopy.CadProposalReject}" />
                   </WrapPanel>
                 </StackPanel>
               </Border>

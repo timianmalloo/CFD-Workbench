@@ -79,6 +79,18 @@ public static class StudioDesktopTests
             CheckWingSlashWorkflowInlineDockedAndUndo);
         DesktopChecks.Check("StudioDesktop_WingPromote_TamperAndCertificationRefusal_LeavesSessionUnchanged",
             CheckWingPromoteTamperAndCertificationRefusal);
+        // Ruling 366 §2: the t17 discovery seam, so StudioWingReviewTests.Run() executes once merged without editing this file.
+        typeof(StudioDesktopTests).Assembly.GetType("CfdWorkbench.Desktop.Tests.StudioWingReviewTests")?.GetMethod("Run")?.Invoke(null, null);
+    }
+
+    /// <summary>FR-165: waits for the held assistant proposal and applies it as one revision.</summary>
+    private static void ApplyCadProposal(StudioWorkspaceView studio, WorkbenchController controller)
+    {
+        WaitForCondition(() => studio.IsCadProposalPending, "FR-165 assistant proposal card before Apply");
+        var applied = Wait(studio.ApplyCadProposalAsync());
+        WaitIdle(controller, studio);
+        if (applied is not { Succeeded: true } || studio.IsCadProposalPending)
+            throw new InvalidOperationException($"FR-165: Apply proposal must commit one revision ({applied?.ReceiptLine}).");
     }
 
     private static double TailGap(ScrollViewer scroller) =>
@@ -299,11 +311,38 @@ public static class StudioDesktopTests
             if (!studio.IsEvalRequiredCardVisible)
                 throw new InvalidOperationException("STU-EVAL: the card stays while the model is unevaluated.");
 
-            // /eval runs the live evaluation inline and unlocks the guided prompt in place.
-            var evalOutcome = Wait(studio.ExecuteCommandAsync("/eval"));
+            // FR-164: /eval first discloses the billed run and spends zero requests before explicit approval.
+            var consentOutcome = Wait(studio.ExecuteCommandAsync("/eval"));
+            WaitIdle(controller, studio);
+            if (Volatile.Read(ref evalRequests) != 0 || !studio.IsEvalConsentPending)
+                throw new InvalidOperationException($"FR-164: opening /eval must show the disclosure and send nothing ({evalRequests} requests, {consentOutcome.ReceiptLine}).");
+            string disclosure = studio.EvalRequiredDetail;
+            string requestsText = AssistantEvalSuite.LiveRequestCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (!disclosure.Contains("claude-fable-5-2", StringComparison.Ordinal) || !disclosure.Contains(requestsText + " requests", StringComparison.Ordinal)
+                || !disclosure.Contains("UTC", StringComparison.Ordinal) || !disclosure.Contains("retried", StringComparison.Ordinal) || !disclosure.Contains(" / ", StringComparison.Ordinal))
+                throw new InvalidOperationException($"FR-164: the disclosure must name model, request count, retries, used / cap and the UTC reset: '{disclosure}'.");
+            AssertStudioCopyClean(disclosure);
+            if (!Equals(runNow.Content, StudioCopy.EvalRunLive))
+                throw new InvalidOperationException($"FR-164: the confirm action must read '{StudioCopy.EvalRunLive}', got '{runNow.Content}'.");
+            WaitForCondition(() => runNow.IsFocused, "FR-164 focus on Run live evals");
+            // A second typed /eval is not approval.
+            Wait(studio.ExecuteCommandAsync("/eval"));
+            WaitIdle(controller, studio);
+            if (Volatile.Read(ref evalRequests) != 0)
+                throw new InvalidOperationException("FR-164: a typed /eval must never approve the billed run.");
+
+            // Run live evals runs the live evaluation inline and unlocks the guided prompt in place.
+            StudioCommandOutcome? evalOutcome = null;
+            studio.OnCommandExecuted += o => { if (o.CommandKind == "eval") evalOutcome = o; };
+            runNow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, runNow));
+            // FR-163: the card never shows "case 0 of 0" — it says it is preparing until the suite size is known.
+            if (studio.EvalRequiredDetail.Contains("case 0 of 0", StringComparison.Ordinal))
+                throw new InvalidOperationException($"FR-163: the running card must not read case 0 of 0: '{studio.EvalRequiredDetail}'.");
             WaitForCondition(() => controller.Assistant.IsReadyForGuided && !studio.IsEvalRequiredCardVisible, "guided unlock after inline /eval");
-            if (!evalOutcome.Succeeded || evalRequests == 0)
-                throw new InvalidOperationException($"STU-EVAL: /eval must run the live suite inline ({evalOutcome.ReceiptLine}, {evalRequests} requests).");
+            WaitForCondition(() => evalOutcome is not null, "the eval outcome after Run live evals");
+            var evalDone = evalOutcome!;
+            if (!evalDone.Succeeded || evalRequests == 0)
+                throw new InvalidOperationException($"STU-EVAL: /eval must run the live suite inline ({evalDone.ReceiptLine}, {evalRequests} requests).");
             if (studio.ActiveStatusIndicator == StudioCopy.EvalRequiredStatus)
                 throw new InvalidOperationException("STU-EVAL: the status must leave 'Eval required' after a pass.");
             WaitForCondition(() => studio.CommandInput.IsFocused, "focus back on the guided prompt");
@@ -2036,6 +2075,32 @@ public static class StudioDesktopTests
             WaitIdle(controller, studio);
             if (Volatile.Read(ref guidedRequests) != 1)
                 throw new InvalidOperationException($"Expected exactly 1 guided network request after consent, saw {guidedRequests}.");
+            // FR-165: the valid reply is held as a labeled proposal; nothing mutates before Apply.
+            string r1HashBeforeProposal = controller.ActiveSession.Snapshot().SurfaceHash;
+            WaitForCondition(() => studio.IsCadProposalPending, "FR-165 proposal card after the assistant reply");
+            if (controller.CurrentRevisionOrdinal != 1 || controller.ActiveSession.Snapshot().SurfaceHash != r1HashBeforeProposal)
+                throw new InvalidOperationException($"FR-165: a proposal must not mutate the wing before Apply (r{controller.CurrentRevisionOrdinal}).");
+            if (studio.CadProposalDiff.Length == 0)
+                throw new InvalidOperationException("FR-165: the proposal card must show its before/after rows.");
+            AssertStudioCopyClean(studio.CadProposalDiff);
+            WaitForCondition(() => studio.FindControl<Button>("CadProposalApplyButton")!.IsFocused, "FR-165 focus on Apply proposal");
+            var rejectBtn = studio.FindControl<Button>("CadProposalRejectButton")!;
+            rejectBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, rejectBtn));
+            WaitIdle(controller, studio);
+            if (studio.IsCadProposalPending || controller.CurrentRevisionOrdinal != 1
+                || controller.ActiveSession.Snapshot().SurfaceHash != r1HashBeforeProposal || studio.CommandInput.Text != nlPrompt)
+                throw new InvalidOperationException($"FR-165: Reject must leave r1 and its hash unchanged and keep the draft (r{controller.CurrentRevisionOrdinal}, text='{studio.CommandInput.Text}').");
+            // Send again and apply: one revision.
+            pinnedReplies.Enqueue(cadReply);
+            studio.CommandInput.CaretIndex = nlPrompt.Length;
+            PressKey(window, Key.Return, KeyModifiers.None);
+            WaitIdle(controller, studio);
+            WaitForCondition(() => consentCard.IsVisible, "ByokConsentCard open on the corrected send");
+            sendBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, sendBtn));
+            WaitIdle(controller, studio);
+            ApplyCadProposal(studio, controller);
+            if (Volatile.Read(ref guidedRequests) != 2)
+                throw new InvalidOperationException($"Expected 2 guided requests after reject and re-send, saw {guidedRequests}.");
             if (controller.CurrentRevisionOrdinal != 2)
                 throw new InvalidOperationException($"Expected consented BYOK CadEdit to commit r2, got r{controller.CurrentRevisionOrdinal}.");
             var r2Snap = controller.ActiveSession.Snapshot();
@@ -2060,8 +2125,8 @@ public static class StudioDesktopTests
 
             sendBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, sendBtn));
             WaitIdle(controller, studio);
-            if (Volatile.Read(ref guidedRequests) != 1)
-                throw new InvalidOperationException($"Drifted pre-send consent must send 0 additional requests, saw {guidedRequests - 1}.");
+            if (Volatile.Read(ref guidedRequests) != 2)
+                throw new InvalidOperationException($"Drifted pre-send consent must send 0 additional requests, saw {guidedRequests - 2}.");
             if (controller.CurrentRevisionOrdinal != 3 || controller.ActiveSession.Snapshot().SurfaceHash != r3Hash)
                 throw new InvalidOperationException("Stale BYOK proposal after base revision drift must be refused without mutating r3.");
 
@@ -2735,6 +2800,7 @@ public static class StudioDesktopTests
             pinnedReplies.Enqueue(cadEditJson);
             sendBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, sendBtn));
             WaitIdle(controller, studio);
+            ApplyCadProposal(studio, controller);
 
             if (Volatile.Read(ref guidedRequests) != 3 || controller.CurrentRevisionOrdinal != 2)
                 throw new InvalidOperationException($"Consented AI-first CadEdit must send 1 request and commit r2 (requests={guidedRequests}, rev=r{controller.CurrentRevisionOrdinal}).");
@@ -3458,6 +3524,8 @@ public static class StudioDesktopTests
 
             sendBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, sendBtn));
             WaitIdle(controller, studio);
+            if (studio.IsCadProposalPending)
+                ApplyCadProposal(studio, controller);
 
             if (controller.CurrentRevisionOrdinal <= revBeforeEdit)
                 throw new InvalidOperationException(
