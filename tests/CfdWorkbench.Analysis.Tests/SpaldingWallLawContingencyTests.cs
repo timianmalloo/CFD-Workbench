@@ -53,6 +53,7 @@ internal static class SpaldingWallLawContingencyTests
     {
         Check("SpaldingContingency_DefaultWallResolved_OutputAndHashesBitIdentical", DefaultWallResolved_BitIdentical);
         Check("SpaldingContingency_OptInSpaldingAllYPlus_EmitsNutAndPassesCaseLint", OptInSpaldingAllYPlus_EmitsAndLints);
+        Check("SpaldingContingency_ActivationRouting_ResumeGate_And_R1ToR4RunKeyInvariance", ActivationRouting_And_ResumeGate);
     }
 
     private static TypedCaseModel BuildR1Model()
@@ -168,6 +169,76 @@ internal static class SpaldingWallLawContingencyTests
         {
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
+    }
+
+    private static void ActivationRouting_And_ResumeGate()
+    {
+        // Refusal hold preserved (Rulings 342, 358, 362, 363 §2.4): ActiveEnvelope stays InterimR351.
+        Equal("InterimR351", RunSetupRefusals.ActiveEnvelope.Name, "ActiveEnvelope must stay InterimR351");
+        Equal(RunSetupRefusals.AngleLimitFactor, StructuredWingMesh.ThinLayerAngleFactor, "Core/Analysis angle-factor parity");
+
+        byte[] foil = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "foils", "example.foil"));
+        using var session = new AuthoringSession();
+        session.Open(foil, FixedAcceptedId, true);
+
+        // R1-R4 (25 kn, 25 C salt, 3 deg and 6 deg) keep default WallResolved (EffectiveRevision = 3) and exact R1 runKey (#92).
+        foreach (double alpha in new[] { 3.0, 6.0, -6.0 })
+        {
+            var rModel = CfdCaseModels.WingRun(session, OperatingPoints.Custom(12.861111, alpha, 0.5), WaterTable.At(25.0, Salt));
+            Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, rModel.EffectiveMesh.FirstLayerHeightMeters, $"R1-R4 cell at {alpha} deg");
+            Equal(WallTreatmentKind.WallResolved, rModel.WallTreatment, $"R1-R4 at {alpha} deg stays WallResolved");
+            Equal(3, OpenFoamCaseEmitter.EffectiveRevision(rModel.WallTreatment));
+            if (alpha == 3.0) Equal(R1WallResolvedRunKeyPin, rModel.ComputeCaseKey(), "R1 default runKey unchanged");
+        }
+
+        // t245_a10 (25 kn, 24.5 C fresh, +10 deg), t245_am4 (-4 deg), and e18s_a10 (25 kn, 18 C salt, +10 deg) take (1.15 um, SpaldingAllYPlus, r4).
+        foreach (var (name, temp, sal, alpha, expectedH) in new (string, double, double, double, double)[]
+        {
+            ("t245_a10", 24.5, 0.0, 10.0, 1.15e-6),
+            ("t245_am4", 24.5, 0.0, -4.0, 1.15e-6),
+            ("t245_a3", 24.5, 0.0, 3.0, 1.15e-6),
+            ("e18s_a10", 18.0, Salt, 10.0, 1.15e-6),
+            ("a10k25", 15.0, Salt, 10.0, 1.25e-6),
+            ("ee4eb867", 15.0, Salt, 6.0, 1.25e-6),
+        })
+        {
+            double speed = name == "ee4eb867" ? 15.433333 : 12.861111;
+            var m = CfdCaseModels.WingRun(session, OperatingPoints.Custom(speed, alpha, 0.5), WaterTable.At(temp, sal));
+            Equal(expectedH, m.EffectiveMesh.FirstLayerHeightMeters, $"{name} first cell");
+            Equal(WallTreatmentKind.SpaldingAllYPlus, m.WallTreatment, $"{name} selects SpaldingAllYPlus");
+            Equal(4, OpenFoamCaseEmitter.EffectiveRevision(m.WallTreatment), $"{name} EffectiveRevision = 4");
+        }
+
+        // StudioSolvePlan accepts Spalding points within InterimR351 (e.g. a10k25: 25 kn at 10 deg, 15 C salt) without STU-SOLVE-SETTING!
+        var step = CfdWorkbench.Analysis.Studio.StudioOrchestrator.AnswerSimReq(
+            CfdWorkbench.Analysis.Studio.StudioOrchestrator.StartSimReqGrill("r1", session.Snapshot().SurfaceHash).Draft,
+            "25 kn at 10 degrees, 45 cm deep, salt water at 15 C");
+        Equal(true, step.Ready && step.Document is not null, "Studio SimReq ready for 25 kn 10 deg 15 C salt");
+        Equal(MeshGateEvaluator.SpaldingYPlusP95Limit, step.Document!.Verification.YPlusP95Max, "SimReq drafts yplus_p95_max 2.0");
+        var plan = CfdWorkbench.Analysis.Studio.StudioSolvePlan.From(session, step.Document);
+        var planModel = plan.Model(session, plan.Points.Single());
+        Equal(WallTreatmentKind.SpaldingAllYPlus, planModel.WallTreatment, "Studio plan model selects SpaldingAllYPlus");
+        Equal(MeshGateEvaluator.SpaldingYPlusMaxLimit, plan.FlowRequest(planModel, Guid.NewGuid().ToString("D"), "case").YPlusLimit,
+            "FlowRequest uses Spalding y+ max 3.5");
+
+        // CfdResumeGate.Rejudge admits SpaldingAllYPlus (EvaluatorVersion = 3) and rejects older EvaluatorVersion = 2.
+        var priorScreen = new MeshGateResult(
+            Passed: true, Branch: "spalding-all-yplus", MaxNonOrthogonalityDeg: 68.3, MaxInternalSkewness: 3.67, MaxBoundarySkewness: 3.0,
+            MinCellVolume: 3.4e-16, MinCellDeterminantLayer: 1e-4, MinCellDeterminantCore: 0.2,
+            LayerCoverage20PlusFraction: 0.99, LayerCoverage10PlusFraction: 1.0,
+            RegionCoverage: [new("wing", 100, 0.99, 1.0)], YPlusP95: null, YPlusMax: null, IsScreenOnly: true, Failures: [],
+            MinFaceWeight: 0.053, Geometry: new(0.054, 0.054, 0.0, 0.0001), EvaluatorVersion: MeshGateEvaluator.CurrentEvaluatorVersion);
+        var rejudgedPass = CfdResumeGate.Rejudge(priorScreen, new MeshGateOptions(WallTreatmentKind.SpaldingAllYPlus), 0.908, 2.400, "area-weighted");
+        Equal(true, rejudgedPass.Passed, "Rejudge SpaldingAllYPlus passes t245_a10 y+");
+        Equal(false, rejudgedPass.IsScreenOnly, "Rejudge SpaldingAllYPlus clears IsScreenOnly");
+        Equal(3, rejudgedPass.EvaluatorVersion);
+
+        var rejudgedFail = CfdResumeGate.Rejudge(priorScreen, new MeshGateOptions(WallTreatmentKind.SpaldingAllYPlus), 0.908, 3.600, "area-weighted");
+        Equal(false, rejudgedFail.Passed, "Rejudge SpaldingAllYPlus fails y+ max > 3.5");
+        Equal("YPlusMax", rejudgedFail.Failures.Single().Measure);
+
+        AssertRefuses(CfdResumeGate.GateVersionMismatchCode, () =>
+            CfdResumeGate.Rejudge(priorScreen with { EvaluatorVersion = 2 }, new MeshGateOptions(WallTreatmentKind.SpaldingAllYPlus), 0.908, 2.400, "area-weighted"));
     }
 
     private static void AssertRefuses(string expectedCode, Action action)

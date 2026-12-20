@@ -48,9 +48,9 @@ public static class MeshGateEvaluator
 {
     /// <summary>
     /// Explicit positive version of the mesh-gate rule set (FR-122). Version 0 denotes legacy records saved before
-    /// evaluator versioning; version 2 covers Ruling 315 R1-R5 (including MinFaceWeight, region coverage, and STL deviation).
+    /// evaluator versioning; version 2 covered Ruling 315 R1-R5; version 3 adds Ruling 363 SpaldingAllYPlus stationary y+ thresholds.
     /// </summary>
-    public const int CurrentEvaluatorVersion = 2;
+    public const int CurrentEvaluatorVersion = 3;
 
     /// <summary>Alias for <see cref="CurrentEvaluatorVersion"/>.</summary>
     public const int EvaluatorVersion = CurrentEvaluatorVersion;
@@ -68,6 +68,14 @@ public static class MeshGateEvaluator
     public const double MinLayer10CoverageFraction = 1.0;
     public const double WallResolvedYPlusP95Limit = 1.0;
     public const double WallResolvedYPlusMaxLimit = 2.0;
+    public const double SpaldingYPlusP95Limit = 2.0;
+    public const double SpaldingYPlusMaxLimit = 3.5;
+
+    public static double YPlusP95LimitFor(WallTreatmentKind wallTreatment) =>
+        wallTreatment == WallTreatmentKind.SpaldingAllYPlus ? SpaldingYPlusP95Limit : WallResolvedYPlusP95Limit;
+
+    public static double YPlusMaxLimitFor(WallTreatmentKind wallTreatment) =>
+        wallTreatment == WallTreatmentKind.SpaldingAllYPlus ? SpaldingYPlusMaxLimit : WallResolvedYPlusMaxLimit;
     public const double WallFunctionYPlusMinLimit = 30.0;
     public const double WallFunctionYPlusMaxLimit = 100.0;
     public const int WallFunctionMinLayerPoints = 15;
@@ -83,7 +91,12 @@ public static class MeshGateEvaluator
         ArgumentNullException.ThrowIfNull(options);
 
         var failures = new List<MeshGateFailure>();
-        string branch = options.WallTreatment == WallTreatmentKind.WallFunction ? "wall-function" : "wall-resolved";
+        string branch = options.WallTreatment switch
+        {
+            WallTreatmentKind.WallFunction => "wall-function",
+            WallTreatmentKind.SpaldingAllYPlus => "spalding-all-yplus",
+            _ => "wall-resolved"
+        };
 
         // 1. Validity: positive volumes & topology
         if (!double.IsFinite(metrics.MinCellVolume) || metrics.MinCellVolume <= 0.0)
@@ -200,6 +213,30 @@ public static class MeshGateEvaluator
                 else
                 {
                     failures.Add(Fail("YPlusMax", double.NaN, WallResolvedYPlusMaxLimit, "Stationary wall-resolved y+ max is missing."));
+                }
+            }
+            else if (options.WallTreatment == WallTreatmentKind.SpaldingAllYPlus)
+            {
+                if (metrics.YPlusP95 is { } p95)
+                {
+                    if (!double.IsFinite(p95) || p95 > SpaldingYPlusP95Limit)
+                        failures.Add(Fail("YPlusP95", p95, SpaldingYPlusP95Limit,
+                            string.Create(CultureInfo.InvariantCulture, $"Spalding wall-law y+ p95 ({p95:0.###}) exceeds {SpaldingYPlusP95Limit:0.#}.")));
+                }
+                else
+                {
+                    failures.Add(Fail("YPlusP95", double.NaN, SpaldingYPlusP95Limit, "Stationary Spalding wall-law y+ p95 is missing."));
+                }
+
+                if (metrics.YPlusMax is { } ymax)
+                {
+                    if (!double.IsFinite(ymax) || ymax > SpaldingYPlusMaxLimit)
+                        failures.Add(Fail("YPlusMax", ymax, SpaldingYPlusMaxLimit,
+                            string.Create(CultureInfo.InvariantCulture, $"Spalding wall-law y+ max ({ymax:0.###}) exceeds {SpaldingYPlusMaxLimit:0.#}.")));
+                }
+                else
+                {
+                    failures.Add(Fail("YPlusMax", double.NaN, SpaldingYPlusMaxLimit, "Stationary Spalding wall-law y+ max is missing."));
                 }
             }
             else

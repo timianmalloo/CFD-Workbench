@@ -15,6 +15,7 @@ internal static class CfdRunCliTests
     {
         int failures = 0;
         failures += await RunCheckAsync("Cli_CfdRun_EmitStatusHarvest_ParityWithCore", EmitStatusHarvest_ParityWithCoreAsync);
+        failures += await RunCheckAsync("Cli_CfdRun_WallTreatmentOverride_R1DefaultPreserved_And_SpaldingOptIn", WallTreatmentOverrideAsync);
         return failures;
     }
 
@@ -147,6 +148,94 @@ internal static class CfdRunCliTests
                     if (exit != 2) throw new Exception($"--max-iterations {value} on {limit[0]} returned {exit}: {output}");
                 }
             }
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    private static async Task WallTreatmentOverrideAsync()
+    {
+        string tempRoot = TestTemp.NewDirectory("cfdrun-spalding-cli-");
+        try
+        {
+            // 1. R1 point (example, 25 kn = 12.861111 m/s, 25 C salt, 3 deg, structured) emits WallResolved by default (#92).
+            string r1Dir = Path.Combine(tempRoot, "r1-wr");
+            var output = new StringWriter();
+            int exit = await Cli.RunAsync(["cfd-run", "emit", "example", "--backend", "openfoam", "--mesher", "structured",
+                "--speed", "12.861111", "--alpha", "3", "--water", "salt", "--water-temp", "25", "--out", r1Dir, "--json"], output);
+            if (exit != 0) throw new Exception($"R1 default emit returned {exit}: {output}");
+            string r1Key, r1Mesh;
+            using (var doc = JsonDocument.Parse(output.ToString()))
+            {
+                r1Key = doc.RootElement.GetProperty("runKey").GetString()!;
+                r1Mesh = doc.RootElement.GetProperty("meshHash").GetString()!;
+            }
+            string r1Nut = await File.ReadAllTextAsync(Path.Combine(r1Dir, "0", "nut"));
+            if (r1Nut.Contains("nutUSpaldingWallFunction", StringComparison.Ordinal))
+                throw new Exception("R1 default emit unexpectedly wrote nutUSpaldingWallFunction");
+
+            // 2. Forcing --wall-treatment spalding at R1 WITHOUT --beyond-checked-limit or --experiment fails closed (exit 2).
+            string badDir = Path.Combine(tempRoot, "r1-unflagged");
+            output.GetStringBuilder().Clear();
+            exit = await Cli.RunAsync(["cfd-run", "emit", "example", "--backend", "openfoam", "--mesher", "structured",
+                "--speed", "12.861111", "--alpha", "3", "--water", "salt", "--water-temp", "25",
+                "--wall-treatment", "spalding", "--out", badDir, "--json"], output);
+            if (exit != 2 || !output.ToString().Contains("CFD-WALL-TREATMENT-OVERRIDE", StringComparison.Ordinal))
+                throw new Exception($"expected exit 2 CFD-WALL-TREATMENT-OVERRIDE without flag, got {exit}: {output}");
+
+            // 3. R1_spalding with --beyond-checked-limit --wall-treatment spalding emits nutUSpaldingWallFunction on wing + tipCap,
+            // keeps identical meshHash, and gets a disjoint runKey!
+            string r1SpDir = Path.Combine(tempRoot, "r1-spalding");
+            output.GetStringBuilder().Clear();
+            exit = await Cli.RunAsync(["cfd-run", "emit", "example", "--backend", "openfoam", "--mesher", "structured",
+                "--speed", "12.861111", "--alpha", "3", "--water", "salt", "--water-temp", "25",
+                "--beyond-checked-limit", "--wall-treatment", "spalding", "--out", r1SpDir, "--json"], output);
+            if (exit != 0) throw new Exception($"R1_spalding emit returned {exit}: {output}");
+            string r1SpKey, r1SpMesh;
+            using (var doc = JsonDocument.Parse(output.ToString()))
+            {
+                r1SpKey = doc.RootElement.GetProperty("runKey").GetString()!;
+                r1SpMesh = doc.RootElement.GetProperty("meshHash").GetString()!;
+            }
+            if (r1SpMesh != r1Mesh) throw new Exception($"R1_spalding meshHash {r1SpMesh} != R1 meshHash {r1Mesh}");
+            if (r1SpKey == r1Key) throw new Exception("R1_spalding runKey must differ from R1 WallResolved runKey");
+            string r1SpNut = await File.ReadAllTextAsync(Path.Combine(r1SpDir, "0", "nut"));
+            if (!r1SpNut.Contains("nutUSpaldingWallFunction;", StringComparison.Ordinal) || !r1SpNut.Contains("tipCap", StringComparison.Ordinal))
+                throw new Exception("R1_spalding 0/nut missing wing/tipCap nutUSpaldingWallFunction");
+
+            // 4. `cfd-run run` with --beyond-checked-limit --wall-treatment spalding stages R1_spalding with exact matching runKey!
+            string runsDir = Path.Combine(tempRoot, "runs"), outProj = Path.Combine(tempRoot, "r1sp.cfdw.json");
+            output.GetStringBuilder().Clear();
+            exit = await Cli.RunAsync(["cfd-run", "run", "example", "--out", outProj, "--runs", runsDir, "--mesher", "structured",
+                "--speed", "12.861111", "--alpha", "3", "--water", "salt", "--water-temp", "25",
+                "--distro", "cfdw-nosuch-distro-test", "--beyond-checked-limit", "--wall-treatment", "spalding", "--json"], output);
+            using (var runDoc = JsonDocument.Parse(output.ToString()))
+            {
+                string stagedKey = runDoc.RootElement.GetProperty("runKey").GetString()!;
+                if (stagedKey != r1SpKey) throw new Exception($"cfd-run run R1_spalding runKey {stagedKey} != emit runKey {r1SpKey}");
+            }
+            string stagedNut = await File.ReadAllTextAsync(Path.Combine(runsDir, "runs", r1SpKey, "0", "nut"));
+            if (!stagedNut.Contains("nutUSpaldingWallFunction;", StringComparison.Ordinal))
+                throw new Exception("cfd-run run R1_spalding did not stage nutUSpaldingWallFunction in 0/nut");
+
+            // 5. `cfd-run run` at t245_a10 (25 kn = 12.861111 m/s, 24.5 C fresh, +10 deg, --beyond-checked-limit)
+            // automatically selects 1.15 um + SpaldingAllYPlus (EffectiveRevision = 4) without needing --wall-treatment!
+            string t245Proj = Path.Combine(tempRoot, "t245.cfdw.json");
+            output.GetStringBuilder().Clear();
+            await Cli.RunAsync(["cfd-run", "run", "example", "--out", t245Proj, "--runs", runsDir, "--mesher", "structured",
+                "--speed", "12.861111", "--alpha", "10", "--water", "fresh", "--water-temp", "24.5",
+                "--distro", "cfdw-nosuch-distro-test", "--beyond-checked-limit", "--json"], output);
+            string t245Key;
+            using (var t245Doc = JsonDocument.Parse(output.ToString()))
+                t245Key = t245Doc.RootElement.GetProperty("runKey").GetString()!;
+            string t245Nut = await File.ReadAllTextAsync(Path.Combine(runsDir, "runs", t245Key, "0", "nut"));
+            string t245MeshDict = await File.ReadAllTextAsync(Path.Combine(runsDir, "runs", t245Key, "system", "structuredMeshDict"));
+            if (!t245Nut.Contains("nutUSpaldingWallFunction;", StringComparison.Ordinal))
+                throw new Exception("t245_a10 did not automatically select SpaldingAllYPlus");
+            if (!t245MeshDict.Contains("1.15E-06", StringComparison.OrdinalIgnoreCase))
+                throw new Exception("t245_a10 did not cap firstLayerHeight at 1.15 um: " + t245MeshDict);
         }
         finally
         {

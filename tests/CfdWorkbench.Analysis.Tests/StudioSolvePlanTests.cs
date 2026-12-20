@@ -23,6 +23,7 @@ internal static class StudioSolvePlanTests
         check("Studio_SolvePlan_SpeedOverViscosity_RefusedWithOrWithoutExperiment_AtTheSetupStep", SpeedOverViscosity);
         check("Studio_SolvePlan_SpeedOverViscosity_ReadsTheStatedAngle_Ruling351", SpeedOverViscosityAngle);
         check("Studio_SolvePlan_SpeedOverViscosity_HeldLoadAndNegativeAngle_FR136", SpeedOverViscosityFr136);
+        check("Studio_SolvePlan_SpaldingPoint_AcceptedWithoutSettingRefusal", SpaldingPointAccepted);
         check("Studio_SimReqGrill_StatedPoints_UpToThree_NoInventedPoints", StatedPoints);
         check("Studio_SimReqGrill_SpeedStatedWhenThreeAreFull_IsAskedAbout_NeverDropped", FullThenOneMore);
     }
@@ -287,6 +288,21 @@ internal static class StudioSolvePlanTests
         // Positive control: 90 kg at 25 kn salt 21 C trims under 3° and still runs.
         var lightPlan = StudioSolvePlan.From(session, Setup(session, "25 kn holding 90 kg, 45 cm deep, salt water at 21 C"));
         Must(lightPlan.Points.Single().Op.AlphaDeg <= 3.0, $"light load trims <= 3°: alpha={lightPlan.Points.Single().Op.AlphaDeg}");
+    }
+
+    /// <summary>Ruling 363 §2.4: a high-angle point that selects SpaldingAllYPlus drafts yplus_p95_max 2.0 and builds StudioSolvePlan without STU-SOLVE-SETTING.</summary>
+    private static void SpaldingPointAccepted()
+    {
+        using var session = CfdRunPipelineTests.OpenDefault();
+        var doc = Setup(session, "25 kn at 10 degrees, 45 cm deep, salt water at 15 C");
+        Equal(MeshGateEvaluator.SpaldingYPlusP95Limit, doc.Verification.YPlusP95Max, "Spalding point drafts yplus_p95_max 2.0");
+        var plan = StudioSolvePlan.From(session, doc);
+        var model = plan.Model(session, plan.Points.Single());
+        Equal(WallTreatmentKind.SpaldingAllYPlus, model.WallTreatment, "Studio plan model selects SpaldingAllYPlus");
+        Equal(CfdCaseModels.WingRun(session, plan.Points.Single().Op, plan.Water).ComputeCaseKey(), model.ComputeCaseKey(), "matches WingRun case key");
+        Equal(MeshGateEvaluator.SpaldingYPlusMaxLimit, plan.FlowRequest(model, Guid.NewGuid().ToString("D"), "case").YPlusLimit, "flow request takes Spalding y+ max 3.5");
+        Equal(StudioSolvePlan.SettingCode, Throws(() => StudioSolvePlan.From(session, doc with { Verification = doc.Verification with { YPlusP95Max = 1.0 } })).Code,
+            "fixed-angle Spalding point refuses mismatched 1.0 target");
     }
 
     /// <summary>Two stated points at one speed and angle are one run.</summary>

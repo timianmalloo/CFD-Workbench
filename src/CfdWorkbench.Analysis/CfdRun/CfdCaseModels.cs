@@ -68,10 +68,15 @@ public static class CfdCaseModels
     public static TypedCaseModel WingRun(AuthoringSession session, OperatingPoint op, WaterRecord water, MeshSettings? mesh = null)
     {
         var c = StlExport.Check(CfdCasePipelineService.BuildWingStl(session).Bytes);
+        var resolvedMesh = mesh ?? StructuredMesh with { FirstLayerHeightMeters = StructuredWingMesh.FirstLayerHeightFor(op.Speed, water.Nu, op.AlphaDeg) };
+        var wallTreatment = resolvedMesh.Mesher == MeshGenerator.Structured && StructuredWingMesh.RequiresSpaldingWallLaw(op.Speed, water.Nu, op.AlphaDeg)
+            ? WallTreatmentKind.SpaldingAllYPlus
+            : WallTreatmentKind.WallResolved;
         return Wing(session, CfdBackendKind.OpenFoamEsi, op, water) with
         {
             Bounds = new WingBounds(c.MinXMm / 1000.0, c.MaxXMm / 1000.0, c.MinYMm / 1000.0, c.MaxYMm / 1000.0, c.MinZMm / 1000.0, c.MaxZMm / 1000.0),
-            Mesh = mesh ?? StructuredMesh with { FirstLayerHeightMeters = StructuredWingMesh.FirstLayerHeightFor(op.Speed, water.Nu, op.AlphaDeg) }
+            Mesh = resolvedMesh,
+            WallTreatment = wallTreatment
         };
     }
 
