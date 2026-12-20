@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Process Honesty Ci Cadence</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from process-honesty-ci-cadence.md</div><h1>Design: Process-Honesty Evidence-of-Record Cadence (<code>FR-056</code>, Ruling 368)</h1>
+<p><strong>Status:</strong> Proposed (<code>IO1</code>). Ruling 368 authorizes this note in place of a scheduled self-hosted WSL runner. The note names the committed receipt, the files a later change must re-prove, and the gate that fails closed when those files move.</p>
+<h2>0. Decision</h2>
+<p><code>FR-056</code> gives two remediations: run the skipped live checks on a schedule, or have a ruling name the evidence of record and its cadence. Ruling 368 takes the second. This design is that naming. It does not edit the workflow, <code>join.json</code>, or the backlog row. The coordinator updates the <code>FR-056</code> status at join.</p>
+<p>The cadence window is the tree itself. A byte change to a watched substrate file is stale in that same tree unless the tree also updates the pin from a new live receipt, or adds an authorize line that cites a ruling heading. There is no calendar grace.</p>
+<h2>1. Why GitHub-hosted CI skips the live honesty checks</h2>
+<table><thead><tr><th>Fact</th><th>Observation</th><th>Source</th><th>Confidence</th></tr></thead><tbody><tr><td>The two live checks are opt-in</td><td><code>CfdSubstrate_Live_OrphanScanAndTreeKillEscalation</code> and <code>CfdSubstrate_Live_CancelDuringSimpleFoam_IndependentObserver</code> run only when the process is Windows and <code>CFDW_LIVE_WSL_SMOKE</code> is exactly <code>1</code>. Otherwise the harness prints <code>SKIP</code> for both names.</td><td><code>tests/CfdWorkbench.Analysis.Tests/CfdSubstrateHonestyTests.cs:48-58</code></td><td><strong>Verified</strong></td></tr><tr><td>CI never sets that variable</td><td>The harness job on <code>windows-latest</code> and <code>windows-11-arm</code> runs <code>bash tools/run-tests.sh --no-desktop</code>. The job env sets telemetry opt-out and <code>DOTNET_NOLOGO</code> only.</td><td><code>.github/workflows/tests.yml:14-32</code></td><td><strong>Verified</strong></td></tr><tr><td>The live path needs a qualified WSL 2 distro</td><td><code>LiveDistro</code> is <code>CfdSubstrateQualification.SetupDistro</code>. With no stored survey that is <code>RouteCatalogue.WslDistroName</code>, <code>cfdw-openfoam2512</code>. A stored survey uses <code>PickWslDistro</code>, so the neutral name comes first and a hand-installed <code>cfdw-openfoam2512-arm64</code> still qualifies (Ruling 339). The live methods start <code>wsl.exe -d</code> that distro.</td><td><code>CfdSubstrateHonestyTests.cs:29</code>, <code>CfdRunSubstrateFactory.cs:59-66</code>, <code>RouteCatalogue.cs:30-36</code>, <code>CfdSubstrateHonestyTests.cs:292-306</code></td><td><strong>Verified</strong></td></tr><tr><td>Hosted runners do not satisfy the opt-in</td><td>A GitHub-hosted Windows runner has neither the env flag nor the qualified distro, so the two checks take the <code>SKIP</code> branch and never launch <code>wsl.exe</code>.</td><td>The two rows above, together</td><td><strong>Verified</strong></td></tr></tbody></table>
+<p>The other checks in <code>CfdSubstrateHonestyTests.Run</code> stay in CI. They use a scripted runner. Only the two live names are outside the hosted signal.</p>
+<p>What those two checks observe, when someone sets the flag on a machine that has the distro:</p>
+<ul><li>Orphan scan and tree-kill: plant a distro process whose command line holds the run key, cancel, and require an independent <code>ps</code> observer to see no remaining pid. A stubborn plant must escalate. <code>CfdSubstrateHonestyTests.cs</code> records the pass with <code>LIVE_TREEKILL_PASS</code>.</li><li>Cancel during simpleFoam: mesh a coarse case, start the solve, wait until the independent observer sees at least one <code>simpleFoam</code> pid, cancel, and require the solve to report <code>Cancelled</code>, the observer to see zero <code>simpleFoam</code> pids, and <code>OrphanScan.Clean</code>.</li></ul>
+<h2>2. Why the application verify gates are skipped on Windows</h2>
+<p><code>docs/coordination/join.json</code> runs the pack gates as:</p>
+<p><code>python3 docs/ai-forward-pack/scripts/run-verify-gates.py --skip verify-application-core.py verify-application-adapters.py</code></p>
+<p>Both programs return exit 4 on Windows before they launch a child:</p>
+<ul><li><code>tools/verify-application-core.py</code> prints <code>Windows gate/runtime: Not assessed; no dotnet process launched</code> and raises <code>SystemExit(4)</code> when <code>os.name == &quot;nt&quot;</code>. The comment calls this a temporary capability guard: Windows ownership and cleanup still need a native proof. The POSIX path uses <code>start_new_session</code> and a process-group observation the Windows branch does not run.</li><li><code>tools/verify-application-adapters.py</code> prints <code>Windows-host process ownership and runtime: Not assessed; no child launched</code> and returns 4 on the same condition.</li></ul>
+<p>Windows x64 and Windows ARM64 are the only product targets (Ruling 310 D1). On the only target, those two gates are &quot;Not assessed&quot;, and the join skips them so the ring is not red for a check the programs refuse to run. This design does not turn them on. Their skip is part of the evidence map: process-ownership honesty for the application verify scripts is not a CI signal on Windows.</p>
+<h2>3. Evidence of record</h2>
+<p>The committed receipt is <code>docs/proof/w6a-valid-case/HANDOFF.md</code> (<code>id: proof-w6a-valid-case</code>).</p>
+<p>The handoff records harnesses at <code>8faa09b4</code> with <code>CFDW_LIVE_WSL_SMOKE=1</code>, and the live lines on that commit (first seen at <code>8660be69</code>):</p>
+<p><code>PASS CfdSubstrate_Live_OrphanScanAndTreeKillEscalation</code></p>
+<p><code>PASS CfdSubstrate_Live_CancelDuringSimpleFoam_IndependentObserver</code></p>
+<p><code>git log -1</code> resolves <code>8faa09b4</code> to <code>8faa09b401c196c8373d55e6b872b26c22cef360</code> (2026-12-08, <code>test(w6a): route catalogue cause count pinned for the Windows-only catalogue</code>). <strong>Verified</strong> this session. The handoff also records an earlier <code>FAIL</code> of the orphan check on <code>main</code> at <code>9f2dfbbe</code>, before the fix. The PASS line is the evidence of record. The FAIL line is history.</p>
+<p>No later file under <code>docs/proof/</code> records another PASS of those two names. <strong>Verified</strong> by search.</p>
+<h2>4. Substrate the cadence watches</h2>
+<p>The touch rule in the task names <code>CfdRunSubstrate.cs</code> and <code>WslProcessRunner.cs</code>. <code>git ls-files</code> has neither name. <strong>Verified.</strong> The launch, tree-kill, and orphan-scan behavior lives in these two files:</p>
+<table><thead><tr><th>Watched file</th><th>What it owns</th><th>Last commit that touched it</th><th>Confidence</th></tr></thead><tbody><tr><td><code>src/CfdWorkbench.Analysis/CfdRun/ICfdRunSubstrate.cs</code></td><td><code>LocalCfdRunSubstrate.CancelRunAsync</code> (signal, bounded wait, escalation), <code>ScanOrphansAsync</code>, <code>DistroAsync</code></td><td><code>565f88969ce5a250efcab7c21d908df23df8b97c</code> (2026-12-16)</td><td><strong>Verified</strong></td></tr><tr><td><code>src/CfdWorkbench.Analysis/SolverSetup/SolverLauncher.cs</code></td><td><code>SystemProcessRunner</code>: argv-only runner that escalates cancel and timeout to a process-tree kill</td><td><code>03f7c2f92c635631f0090b955cd5edee0fd60370</code> (2026-12-16)</td><td><strong>Verified</strong></td></tr></tbody></table>
+<p><code>git log 8faa09b4..HEAD</code> for those two paths lists commits after the receipt, including the distro-name rule (Ruling 339), mesh and resume work, and the sweep study. <strong>Verified.</strong> Those commits are not a fresh live smoke of the two checks. That gap is the residual <code>FR-056</code> still records.</p>
+<p>Ruling 368 does not re-run the smoke. It authorizes this cadence. The gate therefore pins the bytes measured on this branch and fails the next change. The pin is a newline-normalized SHA-256 (CRLF and LF are the same digest), so a checkout&#x27;s line endings do not look like a logic change.</p>
+<table><thead><tr><th>File</th><th>Newline-normalized SHA-256</th></tr></thead><tbody><tr><td><code>src/CfdWorkbench.Analysis/CfdRun/ICfdRunSubstrate.cs</code></td><td><code>a3920a068865c1b398900358aff10cc2da3664370bf8a82cb92eb73f54aad220</code></td></tr><tr><td><code>src/CfdWorkbench.Analysis/SolverSetup/SolverLauncher.cs</code></td><td><code>ae7ca921727c6f761bab98e0d0b2afc824b9b945bdf6d96b079d9bb09ef5d75b</code></td></tr></tbody></table>
+<p><strong>Verified</strong> by hashing the files in this tree.</p>
+<h2>5. Cadence contract</h2>
+<ol><li>The proof file named below must exist under <code>docs/proof/</code>, must contain <code>proof_commit</code>, and must contain a <code>PASS</code> line for each live check name.</li><li><code>docs/notes/rulings.md</code> must define <code>Ruling 368</code> as a <code>##</code> or <code>###</code> heading, and this design must cite it.</li><li>Each watched file&#x27;s newline-normalized SHA-256 must equal its pin.</li><li>A different digest is accepted only when this same record contains <code>authorize: &lt;path&gt; sha256:&lt;new-digest&gt; ruling:368</code> and the ruling heading still exists. That line is the explicit ruling citation for a drift the owner has accepted without a new smoke.</li><li>A new live receipt updates the proof file (a <code>PASS</code> line and the new commit token) and replaces the pin with the hash of the substrate that was smoked. The authorize line is not a substitute for a receipt when a receipt was produced. It is the other door Ruling 368 leaves open.</li></ol>
+<p>The machine record the gate reads:</p>
+<pre><code class="language-text">process-honesty-cadence:begin
+proof: docs/proof/w6a-valid-case/HANDOFF.md
+proof_commit: 8faa09b4
+ruling: 368
+check: CfdSubstrate_Live_OrphanScanAndTreeKillEscalation
+check: CfdSubstrate_Live_CancelDuringSimpleFoam_IndependentObserver
+substrate: src/CfdWorkbench.Analysis/CfdRun/ICfdRunSubstrate.cs sha256:a3920a068865c1b398900358aff10cc2da3664370bf8a82cb92eb73f54aad220
+substrate: src/CfdWorkbench.Analysis/SolverSetup/SolverLauncher.cs sha256:ae7ca921727c6f761bab98e0d0b2afc824b9b945bdf6d96b079d9bb09ef5d75b
+process-honesty-cadence:end</code></pre>
+<h2>6. The gate</h2>
+<p><code>tools/check-process-honesty-cadence.py</code> implements section 5. Default mode scans the repository that contains the script (<code>Path(__file__).resolve().parents[1]</code>). <code>--self-test</code> plants four temporary trees and does not read the real repository: a matching pin passes, a changed substrate file fails with <code>CADENCE-SUBSTRATE-CHANGED</code>, the same change plus an authorize line passes, and a missing proof file fails with <code>CADENCE-PROOF-MISSING</code>.</p>
+<p><code>tests/test_fr056_honesty_cadence.py</code> calls the same evaluator on clean, stale, and ruling-authorized fixtures, and runs the <code>--self-test</code> CLI.</p>
+<p>The program does not start <code>wsl.exe</code>, does not build, and does not list processes. It reads text as UTF-8 and hashes bytes after newline normalization.</p>
+<p>Exit 0 prints <code>process-honesty-cadence: ok</code>. Exit 1 prints one <code>CADENCE-*</code> line per failure.</p>
+<h2>7. Out of scope</h2>
+<ul><li>A self-hosted or nightly runner that sets <code>CFDW_LIVE_WSL_SMOKE=1</code>. Ruling 368 chose the receipt and the gate.</li><li>Editing <code>.github/workflows/tests.yml</code>, <code>docs/coordination/join.json</code>, or <code>docs/backlog/forensic-review-rev2.md</code>.</li><li>Re-running the two live checks in this session. The budget forbids live WSL and dotnet.</li><li>Wiring the new gate into <code>tools/check-docs.py</code>. That file is outside this track&#x27;s path fence. The coordinator can add the invocation at join.</li></ul>
+<h2>8. Surface list</h2>
+<pre><code>docs/design/process-honesty-ci-cadence.md   (this contract, plus the machine record)
+docs/design/process-honesty-ci-cadence.html (rendered sibling)
+tools/check-process-honesty-cadence.py      (the gate)
+tests/test_fr056_honesty_cadence.py         (clean, stale, ruling-authorized)
+docs/proof/w6a-valid-case/HANDOFF.md        (read-only receipt)
+docs/notes/rulings.md                       (read-only Ruling 368 heading)</code></pre>
+<p><code>docs/proof/fr060-ring-isolation/README.md</code> is the sibling <code>FR-060</code> evidence note from the same ruling. It does not feed this gate.</p></main></body></html>
