@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-20T01:36:52Z",
+  "generated": "2026-12-20T01:54:38Z",
   "audit": [
     {
       "actor": null,
@@ -55246,6 +55246,38 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-20T01:20:21Z",
       "duration_seconds": 991.0
+    },
+    {
+      "id": "al-01MA8JGY764R4CHRDYNNC3BGRH",
+      "shortname": "join-t6-refusals-fr136-t2b",
+      "datetime": "2026-12-20T01:54:38Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of swarm-t6-refusals-fr136-t2b-92fafab5 into main",
+      "summary": "Joined t6-refusals-fr136-t2b (302970ce) after 5-lens Adversary PASS #73: FR-136 symmetric |alpha| and post-trim held-load angle re-check, FR-125 COPY-1294 retention disclosure, FR-126 $ and ~ refusal, FR-128 vanished chosen runs-folder start refusal, and parameterized CheckedWingEnvelope with InterimR351 pinned live (Ruling 362). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Analysis/RunSetupRefusals.cs",
+        "src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs",
+        "tests/CfdWorkbench.Analysis.Tests/RunSetupRefusalsTests.cs",
+        "tests/CfdWorkbench.Analysis.Tests/StudioSolvePlanTests.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Land FR-136, FR-125/126/128, and pre-staged FR-160 envelope plumbing cleanly on main.",
+      "done_when": "conductor-join.py passes full Release test + readiness + verify-gates ring and pushes green origin/main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-20T01:38:08Z",
+      "duration_seconds": 990.0
     }
   ],
   "changes": [
