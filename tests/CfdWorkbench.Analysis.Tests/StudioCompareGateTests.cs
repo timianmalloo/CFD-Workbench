@@ -17,6 +17,8 @@ internal static class StudioCompareGateTests
         check("StudioCompare_ConvergedRunsOnly_EveryOtherPointAGapWithItsReason", CompareConvergedOnly);
         check("StudioCompare_BothRevisionsOnOneChart_GapsNeverDrawn_NoneConvergedSaysWhy", CompareChart);
         check("StudioCompare_MatchedBySpeedWaterAndStatedTrim_DifferentAngleIsAGap_HeldLoadOffItsLoadIsFlagged", CompareByTrim);
+        check("StudioCompare_FR179_FreshAndSaltStayApart_DisplayRoundingIsNotTheMatch_DepthIsUnused", CompareWaterIdentity);
+        check("StudioCompare_FR178_ConfirmedSetupSuppliesHeldLoad_MissingOrAmbiguousSetupDoesNot", CompareConfirmedSetup);
         check("StudioTableTwin_RowsInPlotOrder_ParityCatchesMissingExtraReorderedAndRounding", TwinParity);
         check("StudioGates_P1_MetOnlyWithEveryTensionResolvedOrFlagged", P1Tensions);
         check("StudioGates_P2_MetOnlyAfterSizingOnCertifiedGeometry", P2Sizing);
@@ -49,7 +51,8 @@ internal static class StudioCompareGateTests
 
     /// <summary>A wing run of <paramref name="hash"/> at <paramref name="knots"/>, ended in <paramref name="end"/>, with these window means.</summary>
     private static StoredCfdRun Run(string hash, double knots, CfdRunState end, double cl = 0.5, double cd = 0.02, bool intact = true,
-        double alpha = 2.0, double waterC = 15, bool section = false, string? runKey = null)
+        double alpha = 2.0, double waterC = 15, bool section = false, string? runKey = null, double? salinityGPerKg = null,
+        double? hRef = 0.5, string acceptedId = "a")
     {
         var t = DateTimeOffset.UnixEpoch;
         string id = Guid.NewGuid().ToString("D");
@@ -64,8 +67,8 @@ internal static class StudioCompareGateTests
         foreach (var state in path) events = CfdRunStateMachine.AppendEvent(events, state, t);
         bool met = end == CfdRunState.Completed;
         var run = new CfdRunRecord(id, null, null, 0, runKey ?? new string('k', 64), "", "h", null, CfdCaseModels.OpenFoamPin,
-            new RunInputs("a", hash, [], "e", "rule-a/1"), WaterTable.At(waterC, OperatingPoints.SaltSalinityGPerKg),
-            OperatingPoints.Custom(knots * DisciplinePresets.KnotsToMps, alpha, 0.5), new RunReference(0.00144, 0.012, 0.12, "o", "x"), PassedGate,
+            new RunInputs(acceptedId, hash, [], "e", "rule-a/1"), WaterTable.At(waterC, salinityGPerKg ?? OperatingPoints.SaltSalinityGPerKg),
+            OperatingPoints.Custom(knots * DisciplinePresets.KnotsToMps, alpha, hRef), new RunReference(0.00144, 0.012, 0.12, "o", "x"), PassedGate,
             new ResidualSummary(1e-5, cl, cd, 0, 1e-4, 1e-6, 1e-3, 2e-4, 200, 0, false, met), new CfdRunResources(null, 1, 0, null, null), null, events,
             section ? new CfdSectionSummary("root", 0, 0.12, 0.012, 0, new string('0', 64), CfdCaseModels.SectionRecipe) : null);
         return new StoredCfdRun(run, intact ? CfdRecordIntegrity.Intact : CfdRecordIntegrity.PayloadFailedCheck);
@@ -497,6 +500,9 @@ internal static class StudioCompareGateTests
             StudioCompareCopy.NoConverged("r1", "r2"), StudioTableTwin.NoResult + "x",
             StudioCompareCopy.GapDifferentAngle, StudioCompareCopy.LoadMissed([("r1", 1.04), ("r2", -0.7)]), StudioCompareCopy.TrimAngle(2.5),
             StudioCompareCopy.TrimHeld(80),
+            StudioCompareCopy.GapDifferentWater, StudioCompareCopy.AmbiguousSetup,
+            StudioCompareCopy.WaterName(0), StudioCompareCopy.WaterName(OperatingPoints.SaltSalinityGPerKg), StudioCompareCopy.WaterName(10),
+            StudioCompareCopy.DepthUnused(null), StudioCompareCopy.DepthUnused(0.45),
             StudioGateCopy.P1BriefError, StudioGateCopy.P1TensionOpen("stiffness"), StudioGateCopy.P1TensionOpen("takeoff lift and stiffness"), StudioGateCopy.P1Met, StudioGateCopy.P1MetFlagged(1),
             StudioGateCopy.P1MetFlagged(2), StudioGateCopy.P2Met, StudioProofLedger.P2SizingNotRun, StudioGateCopy.P2NotCertified,
             StudioGateCopy.P5TableDiffers, StudioGateCopy.P5Ungrounded(["1.5"]), StudioGateCopy.OutOfDateAfterRevision, StudioGateCopy.OutOfDateAfterSimRevision,
@@ -504,4 +510,151 @@ internal static class StudioCompareGateTests
         foreach (string line in lines)
             Must(StudioNarrativeBuilder.IsCopyClean(line, out string? why), $"copy rule: '{line}' ({why})");
     }
+
+    /// <summary>Fresh and salt are different water. A shared label is not a shared point. Depth is written and is not part of the match.</summary>
+    private static void CompareWaterIdentity()
+    {
+        var salt = Run(HashA, 18, CfdRunState.Completed, cl: 0.50);
+        var fresh = Run(HashA, 18, CfdRunState.Completed, cl: 0.80, salinityGPerKg: 0);
+        var both = StudioRevisionCompare.Of(Ledger(salt, fresh), "r1", HashA, "r2", HashB);
+        Equal(2, both.Points.Count, "a later fresh run does not replace the salt run");
+        Must(both.Points.Any(p => p.Label.Contains("salt", StringComparison.Ordinal) && p.A.Cl == 0.50)
+            && both.Points.Any(p => p.Label.Contains("fresh", StringComparison.Ordinal) && p.A.Cl == 0.80),
+            "both water records stay, each with its own lift: " + string.Join(" | ", both.Points));
+        Equal(2, both.Chart().Series[0].PrimarySegments.Count, "the chart breaks where the water changes");
+
+        var other = StudioRevisionCompare.Of(Ledger(
+            Run(HashA, 14, CfdRunState.Completed, cl: 0.4),
+            Run(HashB, 14, CfdRunState.Completed, cl: 0.6, salinityGPerKg: 0)), "r1", HashA, "r2", HashB);
+        Equal(2, other.Points.Count, "fresh and salt are two points");
+        Must(other.Points.All(p => p.ComputedDelta == 0 && (p.A.Gap == StudioCompareCopy.GapDifferentWater || p.B.Gap == StudioCompareCopy.GapDifferentWater)),
+            "unlike water is a labeled gap and the delta is zero: " + string.Join(" | ", other.Points));
+
+        var near = StudioRevisionCompare.Of(Ledger(
+            Run(HashA, 12.141, CfdRunState.Completed, cl: 0.41),
+            Run(HashA, 12.149, CfdRunState.Completed, cl: 0.42)), "r1", HashA, "r2", HashB);
+        Equal(2, near.Points.Count, "two speeds that round to one label stay two points");
+        Equal(near.Points[0].DisplayKnots, near.Points[1].DisplayKnots, "the label rounds both to the same tenth: " + near.Points[0].Label);
+        Must(near.Points[0].SpeedKnots != near.Points[1].SpeedKnots, "the match keeps the hundredth");
+        Must(near.Points.All(p => p.Label.Contains("12.1 kn", StringComparison.Ordinal)), "the shared label is 12.1 kn: " + near.Points[0].Label);
+
+        var deep = StudioRevisionCompare.Of(Ledger(
+            Run(HashA, 16, CfdRunState.Completed, hRef: 0.30),
+            Run(HashB, 16, CfdRunState.Completed, hRef: 0.70)), "r1", HashA, "r2", HashB);
+        var one = deep.Points.Single();
+        Must(one.A.Gap is null && one.B.Gap is null, "different reference depths are still one point");
+        Must(one.Label.Contains(StudioCompareCopy.DepthUnused(0.30), StringComparison.Ordinal)
+            && !one.Label.Contains("0.70", StringComparison.Ordinal),
+            "the label keeps one depth and says the half wing does not use it: " + one.Label);
+        var unset = StudioRevisionCompare.Of(Ledger(Run(HashA, 16, CfdRunState.Completed, hRef: null), Run(HashB, 16, CfdRunState.Completed, hRef: null)),
+            "r1", HashA, "r2", HashB);
+        Must(unset.Points.Single().Label.Contains(StudioCompareCopy.DepthUnused(null), StringComparison.Ordinal), "an unset depth says it is not set");
+        foreach (var point in both.Points.Concat(other.Points).Concat(near.Points).Concat(deep.Points).Concat(unset.Points))
+            Must(StudioNarrativeBuilder.IsCopyClean(point.Label, out string? why), $"copy rule: '{point.Label}' ({why})");
+    }
+
+    /// <summary>A confirmed single setup lends its held load only when the link is unique. 1,005 N on 1,000 N is inside the band. 1,005.1 N is not.</summary>
+    private static void CompareConfirmedSetup()
+    {
+        var onLoadA = AtLift(HashA, 2.6, 1000);
+        var onLoadB = AtLift(HashB, 3.1, 1000);
+        var paired = CompareWithSetup(onLoadA, onLoadB, "hold_load(1000 N)", confirmed: true, linkRuns: true);
+        var held = paired.Points.Single(p => p.Trim.HeldLoad);
+        Must(held is { Flag: null, A.AlphaDeg: 2.6, B.AlphaDeg: 3.1, A.Gap: null, B.Gap: null },
+            "the confirmed load pairs both angles: " + held);
+        var angles = paired.Points.Where(p => !p.Trim.HeldLoad).ToArray();
+        Equal(2, angles.Length, "each run also keeps the angle it reached");
+        Must(angles.All(p => p.A.Gap is not null || p.B.Gap is not null), "different fixed angles stay a gap");
+
+        var inside = CompareWithSetup(onLoadA, AtLift(HashB, 3.1, 1005), "hold_load(1000 N)", confirmed: true, linkRuns: true);
+        Must(inside.Points.Single(p => p.Trim.HeldLoad).Flag is null, "1,005 N on 1,000 N is not flagged");
+        var outside = CompareWithSetup(onLoadA, AtLift(HashB, 3.1, 1005.1), "hold_load(1000 N)", confirmed: true, linkRuns: true);
+        Must(outside.Points.Single(p => p.Trim.HeldLoad).Flag is not null, "1,005.1 N on 1,000 N is flagged: " + outside.Points.Single(p => p.Trim.HeldLoad).Flag);
+
+        var missing = CompareWithSetup(onLoadA, onLoadB, "hold_load(1000 N)", confirmed: true, linkRuns: false);
+        Must(missing.Points.All(p => !p.Trim.HeldLoad), "a setup with no turn does not lend a load");
+        var unconfirmed = CompareWithSetup(onLoadA, onLoadB, "hold_load(1000 N)", confirmed: false, linkRuns: true);
+        Must(unconfirmed.Points.All(p => !p.Trim.HeldLoad), "an unconfirmed setup does not lend a load");
+
+        var wrongAngle = CompareWithSetup(Run(HashA, 20, CfdRunState.Completed, alpha: 2), Run(HashB, 20, CfdRunState.Completed, alpha: 3),
+            "fixed_alpha(4.50 deg)", confirmed: true, linkRuns: true);
+        Must(wrongAngle.Points.All(p => !p.Trim.Label.Contains("4.50", StringComparison.Ordinal)),
+            "a fixed angle attaches only when the run reached it");
+
+        var ambiguous = AmbiguousPair();
+        Must(ambiguous.Points.All(p => !p.Trim.HeldLoad && p.Note == StudioCompareCopy.AmbiguousSetup),
+            "an accepted id that fits two runs lends nothing and says so: " + string.Join(" | ", ambiguous.Points.Select(p => p.Note)));
+    }
+
+    private static StoredCfdRun AtLift(string hash, double alpha, double liftN)
+    {
+        var probe = Run(hash, 20, CfdRunState.Completed, cl: 1, alpha: alpha);
+        double cl = liftN / StudioRevisionCompare.WingLiftN(probe.Run, 1);
+        var run = Run(hash, 20, CfdRunState.Completed, cl: cl, alpha: alpha);
+        double got = StudioRevisionCompare.WingLiftN(run.Run, run.Run.ResidualSummary!.ClWindowMean);
+        Must(Math.Round(got, 1, MidpointRounding.AwayFromZero) == Math.Round(liftN, 1, MidpointRounding.AwayFromZero),
+            $"lift {got} did not round to {liftN}");
+        return run;
+    }
+
+    private static StudioRevisionComparison CompareWithSetup(StoredCfdRun a, StoredCfdRun b, string trim, bool confirmed, bool linkRuns)
+    {
+        var setup = SetupRecord("sim-1", HashA, trim, confirmed);
+        StudioTurnRecord[] turns = linkRuns
+            ? [Turn("sim-1", a.Run), Turn("sim-1", b.Run)]
+            : [];
+        var sources = StudioStatedTrim.FromStudiesAndConfirmedSetups([], [setup], turns, [a.Run, b.Run]);
+        return StudioRevisionCompare.Of(Ledger(a, b), "r1", HashA, "r2", HashB, sources.TrimsOf, sources.AmbiguousRunIds);
+    }
+
+    private static StudioRevisionComparison AmbiguousPair()
+    {
+        var a = Run(HashA, 20, CfdRunState.Completed, alpha: 2.0, acceptedId: "shared");
+        var b = Run(HashB, 20, CfdRunState.Completed, alpha: 3.0, acceptedId: "shared");
+        var setup = SetupRecord("sim-amb", HashA, "hold_load(1000 N)", confirmed: true);
+        var turn = new StudioTurnRecord("t-amb", DateTimeOffset.UnixEpoch, "solve", null, "sim-amb", "shared", null, null, ["solved"]);
+        var sources = StudioStatedTrim.FromStudiesAndConfirmedSetups([], [setup], [turn], [a.Run, b.Run]);
+        return StudioRevisionCompare.Of(Ledger(a, b), "r1", HashA, "r2", HashB, sources.TrimsOf, sources.AmbiguousRunIds);
+    }
+
+    private static SimReqVersionRecord SetupRecord(string simId, string surfaceHash, string trim, bool confirmed)
+    {
+        string dsl = $$"""
+            simreq "1.0" {
+              target { revision: r1; surface_hash: "{{surfaceHash}}"; }
+              scenarios {
+                point p1 {
+                  intent: "one solve";
+                  speed: 20 kn @stated;
+                  trim: {{trim}} @stated;
+                  depth_ref: 0.45 m @stated;
+                }
+              }
+              physics {
+                regime: steady_rans_SpalartAllmaras;
+                water: ittc_seawater(15 C);
+                cavitation_mode: single_phase_cp_screen;
+              }
+              verification {
+                mesher: structured @defaulted;
+                density: standard @defaulted;
+                yplus_p95_max: 1.0;
+                cl_half_band: 0.001;
+                cd_half_band: 0.0002;
+                max_iterations: 2000;
+              }
+              execution {
+                pressure_arm: cpu_gamg @defaulted;
+                in_situ_interval: 500;
+                est_wall_minutes: 18;
+              }
+            }
+            """;
+        var parsed = SimReqParser.Parse(dsl);
+        Must(parsed.IsValid && parsed.Document is not null, parsed.ErrorMessage ?? "the setup did not parse");
+        return new SimReqVersionRecord(simId, "s1", "r1", surfaceHash, DateTimeOffset.UnixEpoch, [dsl], "hash", confirmed);
+    }
+
+    private static StudioTurnRecord Turn(string simId, CfdRunRecord run) =>
+        new(run.RunId, DateTimeOffset.UnixEpoch, "solve", null, simId, run.Inputs.AcceptedId, run.Inputs.SurfaceHash, run.RunId, ["solved"]);
 }

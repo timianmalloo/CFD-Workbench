@@ -433,6 +433,19 @@ public sealed class SweepController
     public double OptWallBudgetSeconds { get; set; } = 60.0;
     public int OptSeed { get; set; } = 42;
     public bool OptIncludeRootBendingProxy { get; set; } = OptimizationValidator.RootBendingLimitByDefault;
+
+    /// <summary>True when the designer typed a root-bending ratio. An empty box leaves this false, which keeps the default row.</summary>
+    public bool OptRootBendingLimitStated { get; set; }
+
+    /// <summary>The typed ratio when <see cref="OptRootBendingLimitStated"/> is true. Explicit 1.00 is still stated.</summary>
+    public double? OptRootBendingLimit { get; set; }
+
+    /// <summary>Set when the box is not empty and not a finite number greater than zero. The preview then refuses before launch.</summary>
+    public string? OptRootBendingInputError { get; set; }
+
+    public const string RootBendingInputRefusal =
+        "The root bending limit is a number greater than zero, such as 0.90. Leave the box empty for the default limit.";
+
     public bool OptUnfreezeThickness { get; set; }
     public IReadOnlyList<OptimizationVariable> OptDraftVariables { get; private set; } = [];
     public OptimizationPreview? OptPreview { get; private set; }
@@ -476,12 +489,34 @@ public sealed class SweepController
         OptName = "Multipoint local optimization";
         OptSinglePointMode = false;
         OptIncludeRootBendingProxy = OptimizationValidator.RootBendingLimitByDefault;
+        OptRootBendingLimitStated = false;
+        OptRootBendingLimit = null;
+        OptRootBendingInputError = null;
         OptUnfreezeThickness = false;
         RefreshOptimizationPreview();
     }
 
     public void RefreshOptimizationPreview()
     {
+        if (OptRootBendingInputError is not null)
+        {
+            OptPreview = new OptimizationPreview(
+                Definition: null,
+                CanQueue: false,
+                RefusalCode: null,
+                RefusalMessage: OptRootBendingInputError,
+                AdvisoryCode: null,
+                AdvisoryMessage: null,
+                OperatingPointCount: 0,
+                FreeVariableCount: 0,
+                PointsPerFreeVariable: 0,
+                MaxEvaluations: OptMaxEvaluations,
+                TierEnvelopeNote: "",
+                CavitationNote: "",
+                ConstraintSummaryRows: []);
+            Notify();
+            return;
+        }
         try
         {
             var snap = session.Snapshot();
@@ -493,7 +528,7 @@ public sealed class SweepController
             var (defaultPoints, goalRef, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
             var points = OptSinglePointMode ? defaultPoints.Take(1).ToArray() : defaultPoints;
             var objectives = OptimizationValidator.BuildDefaultObjectives(points);
-            var constraints = OptimizationValidator.BuildDefaultConstraints(OptIncludeRootBendingProxy);
+            var constraints = RootBendingConstraints();
 
             var req = new OptimizationDraftRequest(
                 Name: OptName,
@@ -529,6 +564,23 @@ public sealed class SweepController
                 ConstraintSummaryRows: []);
         }
         Notify();
+    }
+
+    /// <summary>
+    /// Unchecked omits the bending row. Checked and blank keeps the default row. Checked with a typed ratio, including 1.00,
+    /// uses the stated row so the Estimator can tell it from the default.
+    /// </summary>
+    private IReadOnlyList<OptimizationConstraintRow> RootBendingConstraints()
+    {
+        if (!OptIncludeRootBendingProxy)
+            return OptimizationValidator.BuildDefaultConstraints(includeRootBendingProxy: false);
+        if (OptRootBendingLimitStated && OptRootBendingLimit is { } limit)
+        {
+            var rows = OptimizationValidator.BuildDefaultConstraints(includeRootBendingProxy: false).ToList();
+            rows.Add(OptimizationValidator.StatedRootBendingLimit(limit));
+            return rows;
+        }
+        return OptimizationValidator.BuildDefaultConstraints(includeRootBendingProxy: true);
     }
 
     public bool QueueOptimization()

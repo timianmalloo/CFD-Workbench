@@ -67,6 +67,7 @@ public partial class OptimizeWorkspaceView : UserControl
         OptTierEstimatorRadio.IsCheckedChanged += (_, _) => OnDraftToggleChanged();
         OptStructuralProxyCheck.IsCheckedChanged += (_, _) => OnDraftToggleChanged();
         OptUnfreezeThicknessCheck.IsCheckedChanged += (_, _) => OnDraftToggleChanged();
+        OptRootBendingLimitBox.TextChanged += (_, _) => OnDraftToggleChanged();
 
         OptimizationPicker.SelectionChanged += (_, _) =>
         {
@@ -157,6 +158,32 @@ public partial class OptimizeWorkspaceView : UserControl
             controller.OptSeed = seed;
         controller.OptIncludeRootBendingProxy = OptStructuralProxyCheck.IsChecked == true;
         controller.OptUnfreezeThickness = OptUnfreezeThicknessCheck.IsChecked == true;
+        ApplyRootBendingBox();
+    }
+
+    /// <summary>An empty box keeps the default limit. A finite number above zero is the designer's stated ratio. Anything else refuses the launch.</summary>
+    private void ApplyRootBendingBox()
+    {
+        if (controller is null) return;
+        string text = (OptRootBendingLimitBox.Text ?? "").Trim();
+        if (text.Length == 0)
+        {
+            controller.OptRootBendingLimitStated = false;
+            controller.OptRootBendingLimit = null;
+            controller.OptRootBendingInputError = null;
+            return;
+        }
+        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+            || !double.IsFinite(value) || value <= 0)
+        {
+            controller.OptRootBendingLimitStated = false;
+            controller.OptRootBendingLimit = null;
+            controller.OptRootBendingInputError = SweepController.RootBendingInputRefusal;
+            return;
+        }
+        controller.OptRootBendingLimitStated = true;
+        controller.OptRootBendingLimit = value;
+        controller.OptRootBendingInputError = null;
     }
 
     public void Refresh()
@@ -201,6 +228,10 @@ public partial class OptimizeWorkspaceView : UserControl
             OptSeedBox.Text = controller.OptSeed.ToString(CultureInfo.InvariantCulture);
             OptStructuralProxyCheck.IsChecked = controller.OptIncludeRootBendingProxy;
             OptUnfreezeThicknessCheck.IsChecked = controller.OptUnfreezeThickness;
+            if (controller.OptRootBendingInputError is null && !OptRootBendingLimitBox.IsFocused)
+                OptRootBendingLimitBox.Text = controller.OptRootBendingLimitStated && controller.OptRootBendingLimit is { } statedLimit
+                    ? statedLimit.ToString("0.00", CultureInfo.InvariantCulture)
+                    : "";
         }
         finally { syncingControls = false; }
 

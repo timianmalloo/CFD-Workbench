@@ -32,6 +32,7 @@ internal static partial class StudioSolveTests
     internal static void RunSbStudio()
     {
         DesktopChecks.Check("StudioTable_PlottedValues_ExactParityWithThePressurePlot_P5HeldWhenTheTableDiffers", CheckPlottedParity);
+        DesktopChecks.Check("SbStudio_FR181_ActiveChartLeadsPlottedTable_SecondaryStaysInParity", CheckChartLeadsPlottedTable);
         DesktopChecks.Check("StudioCompare_TwoRevisions_ConvergedCfdOnOneChart_UnsolvedRevisionAGapWithItsReason", CheckRevisionCompare);
         DesktopChecks.Check("StudioReceipts_OneLineUnder36Px_EnterShowsWhole_AnswerRevisable_EarlierResultsOutOfDate_LineageInTooltip", CheckReceiptsAndRevise);
         DesktopChecks.Check("StudioSidePane_OneChartAtATime_AfterRunSweepAndFlowResult_EachOptionItsOwnEmptyNote", CheckSidePaneOneChart);
@@ -111,6 +112,53 @@ internal static partial class StudioSolveTests
             "the rows give the values and the gap: " + string.Join(" | ", rows));
         Require(studio.ShownPlottedRows().ContainsKey("revision-compare") && studio.PlotParityMismatches().Count == 0, "the compare's plotted values are in the table, exactly");
         Require(rows.All(t => StudioNarrativeBuilder.IsCopyClean(t, out _)), "the copy is clean");
+    });
+
+    /// <summary>The chart on the side pane leads the table. The other series stay in the copy, collapsed, and still hold P5.</summary>
+    private static void CheckChartLeadsPlottedTable() => With((controller, studio, pump, root) =>
+    {
+        // A flow result gives the pressure plot a model, so two charts are drawn: the pressure and the compare.
+        controller.FlowRunsRoot = root;
+        controller.CfdSubstrateFactory = new FolderPerRunFactory(root, Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters);
+        SolveOnce(controller, studio, pump, root);
+        string labelA = $"r{controller.CurrentRevisionOrdinal}";
+        Require(Wait(studio.ExecuteCommandAsync("/edit washout -0.5deg")).Succeeded, "a second revision");
+        string labelB = $"r{controller.CurrentRevisionOrdinal}";
+        SolveOnce(controller, studio, pump, root);
+        Require(Wait(studio.ExecuteCommandAsync($"/compare {labelA} {labelB}")).Succeeded, "the compare opens");
+        pump(() => true);
+        var compareRows = studio.FindControl<StackPanel>("TableRevisionCompareRows")!.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
+        Require(compareRows.Any(t => t.Contains("salt", StringComparison.Ordinal)) && compareRows.Any(t => t.Contains("not used by the half wing solve", StringComparison.Ordinal)),
+            "the compare names the water and that depth is unused: " + string.Join(" | ", compareRows.Take(4)));
+        Require(compareRows.All(t => StudioNarrativeBuilder.IsCopyClean(t, out _)), "the compare copy is clean");
+
+        var table = studio.FindControl<StackPanel>("TablePlottedRows")!;
+        var pressure = studio.FindControl<StudioSectionCpPlotView>("SectionCpPlot")!;
+        studio.FindControl<ToggleButton>("SidePanePressureButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var grids = table.Children.OfType<Grid>().ToArray();
+        Require(grids.Length == 1 && grids[0].Focusable, "the chart in view is the one expanded grid");
+        var headings = table.Children.OfType<TextBlock>().Select(t => t.Text ?? "").Where(t => t.StartsWith("Shown.", StringComparison.Ordinal) || t.StartsWith("Available.", StringComparison.Ordinal)).ToArray();
+        Require(headings.Any(t => t.StartsWith("Shown.", StringComparison.Ordinal)) && headings.Any(t => t.StartsWith("Available.", StringComparison.Ordinal)),
+            "the lead is marked shown and the other series available: " + string.Join(" | ", headings));
+        var numbers = grids[0].Children.OfType<TextBlock>().Where(t => Grid.GetColumn(t) == 2).ToArray();
+        Require(numbers.Length >= 2 && numbers.All(t => t.TextAlignment == TextAlignment.Right), "numeric columns are right aligned");
+        studio.UpdateLayout();
+        if (numbers[0].Bounds.Width > 0)
+        {
+            double right = numbers[0].Bounds.Right;
+            Require(numbers.All(t => Math.Abs(t.Bounds.Right - right) < 0.5), "the numeric column shares one right edge");
+        }
+        var shown = table.Children.OfType<SelectableTextBlock>().Single(t => (string?)t.Tag == pressure.Model!.Id);
+        var hidden = table.Children.OfType<SelectableTextBlock>().Single(t => (string?)t.Tag == "revision-compare");
+        Require(shown.IsVisible && shown.Text!.Contains('\t'), "the lead chart keeps its tab-separated copy");
+        string hiddenText = hidden.Text ?? "";
+        Require(!hidden.IsVisible && hiddenText.Contains('\t'), "the other series stays collapsed and still holds every row");
+        Require(studio.PlotParityMismatches().Count == 0, "both series still match before a change");
+        int tab = hiddenText.IndexOf('\t');
+        hidden.Text = hiddenText[..(tab + 1)] + "9" + hiddenText[(tab + 1)..];
+        Require(studio.PlotParityMismatches().Count > 0, "changing a collapsed series is still a parity miss");
+        Require(Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Clarifying && Summary(studio, StudioProofGateIds.P5) == StudioGateCopy.P5TableDiffers,
+            "P5 is held while a secondary series differs");
     });
 
     private static void CheckReceiptsAndRevise() => With((controller, studio, pump, root) =>

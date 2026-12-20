@@ -78,6 +78,8 @@
                 </Grid>
 
                 <CheckBox x:Name="OptStructuralProxyCheck" Content="Include structural proxy (M_root ≤ M_root(x₀))" IsChecked="False" />
+                <TextBlock Text="Root bending limit (leave empty for the default)" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
+                <TextBox x:Name="OptRootBendingLimitBox" AutomationProperties.Name="Root bending limit ratio" />
                 <CheckBox x:Name="OptUnfreezeThicknessCheck" Content="Unfreeze thickness controls (requires proxy)" IsChecked="False" />
 
                 <TextBlock Text="Design variables (bounds &amp; frozen flags)" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />

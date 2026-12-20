@@ -33,8 +33,14 @@ public partial class StudioWorkspaceView
             ShowPlottedValues();
             return;
         }
-        var compare = StudioRevisionCompare.Of(controller.ReadCfdLedger(), pair.LabelA, pair.SurfaceHashA, pair.LabelB, pair.SurfaceHashB,
-            StudioStatedTrim.FromStudies(SweepStore().ReadAll()));
+        var ledger = controller.ReadCfdLedger();
+        StudioSessionRecord? session = null;
+        try { session = controller.Inspection is null ? null : controller.ActiveSession.ReadStudioSession(); }
+        catch (ContractError) { }
+        var trims = StudioStatedTrim.FromStudiesAndConfirmedSetups(
+            SweepStore().ReadAll(), session?.SimReqs ?? [], session?.Turns ?? [], ledger.Runs.Select(stored => stored.Run));
+        var compare = StudioRevisionCompare.Of(ledger, pair.LabelA, pair.SurfaceHashA, pair.LabelB, pair.SurfaceHashB,
+            trims.TrimsOf, trims.AmbiguousRunIds);
         var chart = compare.Chart();
         TableRevisionCompareCard.IsVisible = true;
         TableRevisionCompareTitle.Text = chart.Title;
@@ -68,26 +74,97 @@ public partial class StudioWorkspaceView
     // simplify: the live run curves (residuals, Cl, Cd by iteration) are not tabled, and the table says so (COPY-1357): thousands of rows
     // while solving, and P5 reads only the flow's plots (docs/notes/decision-studio-plotted-values-scope.md, Ruling 350 A c). Ceiling: plots
     // of the flow, the speed curve and the compare. Upgrade trigger: a request to table a run's history.
+    private bool plottedChartHooked;
+
+    /// <summary>The chart the side pane shows leads the table. The other plots stay in the tree, collapsed, so parity still reads them.</summary>
+    private void EnsurePlottedChartHook()
+    {
+        if (plottedChartHooked) return;
+        plottedChartHooked = true;
+        SidePaneRunCurvesButton.Click += (_, _) => ShowPlottedValues();
+        SidePaneSpeedCurveButton.Click += (_, _) => ShowPlottedValues();
+        SidePanePressureButton.Click += (_, _) => ShowPlottedValues();
+    }
+
+    private string? LeadPlottedId(IReadOnlyList<StudioTwin> twins)
+    {
+        string? picked = ShownSidePaneChart switch
+        {
+            SidePaneChart.Pressure => twins.FirstOrDefault(t => t.Id is not ("speed-curve" or "revision-compare"))?.Id,
+            SidePaneChart.SpeedCurve => twins.Any(t => t.Id == "speed-curve") ? "speed-curve" : null,
+            _ => null
+        };
+        return picked ?? twins.FirstOrDefault()?.Id;
+    }
+
     private void ShowPlottedValues()
     {
+        EnsurePlottedChartHook();
         var twins = DrawnTwins();
-        string text = string.Join("\u0001", twins.Select(t => t.Id + "\u0002" + RowsText(t.Rows)));
+        string? lead = twins.Count == 0 ? null : LeadPlottedId(twins);
+        var ordered = lead is null ? twins : twins.OrderByDescending(t => t.Id == lead).ToArray();
+        string text = (lead ?? "") + "\u0001" + string.Join("\u0001", ordered.Select(t => t.Id + "\u0002" + RowsText(t.Rows)));
         if (text == plottedText) return;
         plottedText = text;
         TablePlottedRows.Children.Clear();
-        if (twins.Count == 0)
+        if (ordered.Count == 0)
         {
             TablePlottedRows.Children.Add(new TextBlock { Text = StudioCopy.NoPlotShown, Classes = { "pnl-note" }, TextWrapping = TextWrapping.Wrap });
             return;
         }
-        foreach (var twin in twins)
+        foreach (var twin in ordered)
         {
-            TablePlottedRows.Children.Add(new TextBlock { Text = StudioCopy.PlottedHead(twin.Title, twin.XTitle, twin.YTitle), Classes = { "pnl-head" }, TextWrapping = TextWrapping.Wrap });
-            var rows = new SelectableTextBlock { Text = RowsText(twin.Rows), Tag = twin.Id, Classes = { "pnl-cell", PlottedRowsClass } };
+            bool shown = twin.Id == lead;
+            string head = (shown ? "Shown. " : "Available. ") + StudioCopy.PlottedHead(twin.Title, twin.XTitle, twin.YTitle);
+            TablePlottedRows.Children.Add(new TextBlock { Text = head, Classes = { "pnl-head" }, TextWrapping = TextWrapping.Wrap });
+            if (shown) TablePlottedRows.Children.Add(PlottedGrid(twin, head));
+            var rows = new SelectableTextBlock
+            {
+                Text = RowsText(twin.Rows),
+                Tag = twin.Id,
+                IsVisible = shown,
+                TextAlignment = TextAlignment.Right,
+                Classes = { "pnl-cell", PlottedRowsClass }
+            };
             rows.Bind(TextBlock.FontFamilyProperty, this.GetResourceObservable("MonoFontFamily"));
-            AutomationProperties.SetName(rows, StudioCopy.PlottedHead(twin.Title, twin.XTitle, twin.YTitle));
+            AutomationProperties.SetName(rows, head);
             TablePlottedRows.Children.Add(rows);
         }
+    }
+
+    /// <summary>The lead chart's rows: the series name, then the numbers right-aligned under the axis units. The tab-separated block remains the copy.</summary>
+    private static Grid PlottedGrid(StudioTwin twin, string head)
+    {
+        var grid = new Grid { Focusable = true };
+        AutomationProperties.SetName(grid, head);
+        grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+        grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        grid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        void Cell(int row, int column, string text, bool number)
+        {
+            var block = new TextBlock
+            {
+                Text = text,
+                TextAlignment = number ? TextAlignment.Right : TextAlignment.Left,
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+                Classes = { "pnl-cell" }
+            };
+            Grid.SetRow(block, row);
+            Grid.SetColumn(block, column);
+            grid.Children.Add(block);
+        }
+        grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+        Cell(0, 0, "Series", false);
+        Cell(0, 1, twin.XTitle, true);
+        Cell(0, 2, twin.YTitle, true);
+        for (int i = 0; i < twin.Rows.Count; i++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            Cell(i + 1, 0, twin.Rows[i].Series, false);
+            Cell(i + 1, 1, twin.Rows[i].X, true);
+            Cell(i + 1, 2, twin.Rows[i].Y, true);
+        }
+        return grid;
     }
 
     private static string RowsText(IReadOnlyList<StudioTwinRow> rows) => string.Join("\n", rows.Select(r => $"{r.Series}\t{r.X}\t{r.Y}"));
