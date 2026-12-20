@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-20T14:15:43Z",
+  "generated": "2026-12-20T14:35:36Z",
   "audit": [
     {
       "actor": null,
@@ -55463,6 +55463,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-20T14:11:18Z",
       "duration_seconds": 265.0
+    },
+    {
+      "id": "al-01MA9Y2A3S2W9RN01C4699B88H",
+      "shortname": "join-t15-ui-design-audit",
+      "datetime": "2026-12-20T14:35:36Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of wave3/t15-ui-design-audit into main",
+      "summary": "Landed /ui-design review and 29-item FR-161..189 punchlist (docs/reviews/ui-design-punchlist-2026-12-20.md + .html) authored on Codex gpt-6.3-astra xhigh and verified 5/5 PASS by Gemini Carbon UX/IA/AI/Test/Simplifier lenses recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Audit Wave 2/2.2 UI experiences under /ui-design and produce a file-disjoint FR-161..189 coordinated remediation punchlist",
+      "done_when": "5-lens non-author /ui-design Adversary PASS, docs-index derived, and docs-only conductor-join green on main",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-20T14:31:19Z",
+      "duration_seconds": 257.0
     }
   ],
   "changes": [
