@@ -425,7 +425,8 @@ public static class SolverSetupViewTests
                 int savedFacts = service.Store.ReadAll().Count;
                 using var controller = new WorkbenchController();
                 var host = new ShellHost(controller);
-                host.BindSolverSetup(service);
+                host.BindSolverSetup(service, sessionId: "resume-session", hasApiKey: true);
+                if (!defer) host.SetStudioMode(true, announce: false);
                 var window = new Window { Content = host, Width = 1280, Height = 800 };
                 try
                 {
@@ -438,23 +439,35 @@ public static class SolverSetupViewTests
                         && help.Contains("administrator", StringComparison.OrdinalIgnoreCase), "Continue names the next step and privilege boundary");
                     Require(probe.Calls == 0 && service.Store.ReadAll().Count == savedFacts, "launch runs no probe or setup and preserves the attempt");
                     Require(!ReferenceEquals(host.LayoutFactory.MainDocumentDock.ActiveDockable, host.SolverSetupDocument), "offer stays non-modal");
+                    Require(host.RowDefinitions.Count == 4 && Grid.GetRow(host.StatusStrip) == 3, "the offer adds one shell row");
                     if (defer)
                     {
+                        host.SetStudioMode(true, announce: false);
+                        Settle(window);
+                        Require(Grid.GetRow(host.StudioView) == Grid.GetRow(host.DockHost), "Studio opens in the workspace below the offer");
                         var later = host.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "DeferSolverSetupButton");
                         Require(later.IsEffectivelyVisible && later.Focusable, "Later is keyboard reachable");
+                        Require(later.Focus(), "Later takes focus before dismissal");
                         Click(later);
                         host.RefreshPanes();
-                        Require(!offer!.IsEffectivelyVisible && service.Store.ReadAll().Count == savedFacts, "Later dismisses for this launch and preserves the attempt");
+                        Require(service.Store.ReadAll().Count == savedFacts, "Later preserves the attempt");
+                        Require(host.IsStudioActive && host.StudioView.CommandInput.IsFocused, "Later returns focus to the Studio command input");
                     }
                     else
                     {
                         Click(offer!);
                         Settle(window);
                         Require(ReferenceEquals(host.LayoutFactory.MainDocumentDock.ActiveDockable, host.SolverSetupDocument), "Continue opens setup");
+                        Require(!host.IsStudioActive && host.SolverSetup.IsEffectivelyVisible, "Continue leaves Studio and reveals setup");
+                        Require(host.SolverSetup.SessionId == "resume-session" && host.SolverSetup.HasApiKey,
+                            "Continue preserves the bound setup session and API-key state");
                         Require(probe.Calls == 1 && host.SolverSetup.ViewModel.CurrentCard?.StepId == "wsl.base.download",
                             "a fresh survey advances the wizard past stale WSL setup information");
                         Require(service.Store.ReadAll().Count == savedFacts + 1 && host.SolverSetup.CurrentRun is null, "Continue adds only a fresh survey");
                     }
+                    Require(!host.IsVisualAncestorOf(offer!), "dismissal removes the offer from the shell");
+                    Require(host.RowDefinitions.Count == 3 && Grid.GetRow(host.StatusStrip) == 2, "dismissal restores the base shell rows");
+                    Require(Grid.GetRow(host.StudioView) == Grid.GetRow(host.DockHost), "Studio and the dock share the workspace row");
                 }
                 finally { window.Close(); }
                 if (defer) service.RecoverOnLaunch();
@@ -506,6 +519,7 @@ public static class SolverSetupViewTests
                     "Model document must stay active at startup");
                 Require(!host.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "ContinueSolverSetupButton" && b.IsEffectivelyVisible),
                     "an empty setup history stays silent");
+                Require(host.RowDefinitions.Count == 3 && Grid.GetRow(host.StatusStrip) == 2, "a shell without an offer keeps its base rows");
 
                 // StatusStrip shows derived Solver: not set up item.
                 var solverText = Need<TextBlock>(host.StatusStrip, "SolverItemText");
@@ -542,10 +556,12 @@ public static class SolverSetupViewTests
                 Settle(window);
                 Require(!host.LayoutFactory.MainDocumentDock.VisibleDockables!.Contains(host.SolverSetupDocument),
                     "CloseSolverSetup did not remove SolverSetupDocument");
+                host.SetStudioMode(true, announce: false);
                 Click(Need<Button>(host.StatusStrip, "SolverButton"));   // settle-only: a Solver setup control, outside the direct-command surfaces (entrypoints.py)
                 Settle(window);
                 Require(ReferenceEquals(host.LayoutFactory.MainDocumentDock.ActiveDockable, host.SolverSetupDocument),
                     "Clicking StatusStrip SolverButton did not open SolverSetupDocument");
+                Require(!host.IsStudioActive && host.SolverSetup.IsEffectivelyVisible, "StatusStrip leaves Studio and reveals setup");
 
                 // Entry point 3: AnalysisPanel 'Set up a solver' entry opens/focuses SolverSetupDocument.
                 host.CloseSolverSetup();
