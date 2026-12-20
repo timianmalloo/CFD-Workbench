@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-20T01:19:54Z",
+  "generated": "2026-12-20T01:36:52Z",
   "audit": [
     {
       "actor": null,
@@ -55214,6 +55214,38 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-20T01:18:07Z",
       "duration_seconds": 107.0
+    },
+    {
+      "id": "al-01MA8HGD9ZF7XVJ7EK7X90XFHM",
+      "shortname": "join-t10-fr083-docs-tools",
+      "datetime": "2026-12-20T01:36:52Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of swarm-t10-fr083-docs-tools-7960ee62 into main",
+      "summary": "Joined t10-fr083-docs-tools (990c02d7) after 3-lens Adversary PASS #72: FR-083 W2-M2 per-wing adaptive structured-mesh spacing design slice, FR-100 AGENTS.md readiness-ring sync, and FR-103 join-ring.sh full join-range docs-only guard with 17/17 and 32/32 self-tests (Ruling 362). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/adaptive-structured-wing-spacing.md",
+        "AGENTS.md",
+        "tools/join-ring.sh",
+        "tools/readiness-ring.sh"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Land FR-083 adaptive mesher design slice and FR-100/FR-103 join-ring improvements cleanly on main.",
+      "done_when": "conductor-join.py passes full ring, self-tests, and verify gates and pushes green origin/main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-20T01:20:21Z",
+      "duration_seconds": 991.0
     }
   ],
   "changes": [
