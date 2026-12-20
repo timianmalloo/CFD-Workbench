@@ -66,6 +66,8 @@ public partial class RunWorkspaceView : UserControl
     public RunWorkspaceView()
     {
         InitializeComponent();
+        ExecutionRouteText.Text = RunCopy.ExecutionRoute;
+        SolverTimeAdviceText.Text = RunCopy.SolverTimeAdvice;
         UpdatePipelineStepper(active: null, events: null);
 
         RunQueueList.SelectionChanged += (_, _) =>
@@ -99,7 +101,7 @@ public partial class RunWorkspaceView : UserControl
                 RunRefusalText.Text = "";
             }
             folderRefused = null;
-            StatusReported?.Invoke(new StatusReport(RunCopy.RunsFolderChanged(folder)));
+            StatusReported?.Invoke(new StatusReport(RunsFolderRow.ShownFolderText));
         };
         ExplainFailureLiveButton.Content = Assistant.AssistantCopy.RunExplainLiveButton;
         ConfigureKeyButton.Content = Assistant.AssistantCopy.ConfigureKeyButton;
@@ -507,10 +509,7 @@ public partial class RunWorkspaceView : UserControl
                 $"Turbulence bounding: {summary.TurbulenceBoundingCountInWindow} event(s)");
         }
 
-        ResourcesText.Text = resources is null
-            ? "Resources: Not recorded"
-            : string.Create(CultureInfo.InvariantCulture,
-                $"Resources: {(resources.Cells is { } cells ? cells.ToString("N0", CultureInfo.InvariantCulture) : "not recorded")} cells · {resources.Ranks} rank(s) · {resources.WallMs / 1000.0:0.0} s wall · {(resources.CpuSeconds is { } cpu ? cpu.ToString("0.0", CultureInfo.InvariantCulture) : "not recorded")} cpu-s");
+        ResourcesText.Text = resources is null ? RunCopy.RunResourcesUnavailable : RunCopy.RunResources(resources);
     }
 
     private async Task HandleRunActionAsync(bool isRetry)

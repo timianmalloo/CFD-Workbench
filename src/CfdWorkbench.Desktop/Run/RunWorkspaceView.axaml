@@ -24,7 +24,11 @@
           <Button x:Name="RetrySampleButton" Content="Retry sample" MinHeight="{StaticResource ControlHeight}" IsEnabled="False" />
           <Button x:Name="SetUpSolverButton" Content="Set up a solver" MinHeight="{StaticResource ControlHeight}" />
         </WrapPanel>
+        <TextBlock x:Name="ExecutionRouteText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
+                   Foreground="{DynamicResource InkBrush}" />
         <TextBlock x:Name="CaseKindNoteText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
+                   Foreground="{DynamicResource MutedBrush}" />
+        <TextBlock x:Name="SolverTimeAdviceText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                    Foreground="{DynamicResource MutedBrush}" />
         <TextBlock x:Name="RunProgressText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                    Foreground="{DynamicResource InkBrush}" />
@@ -153,7 +157,7 @@
               <TextBlock x:Name="ReferenceClText" IsVisible="False" TextWrapping="Wrap" Classes="pnl-cell" />
               <TextBlock x:Name="ReferenceCdText" IsVisible="False" TextWrapping="Wrap" Classes="pnl-cell" />
               <TextBlock x:Name="ResourcesText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}"
-                         Text="Resources: Not recorded" />
+                         TextWrapping="Wrap" />
             </StackPanel>
           </Border>
 
