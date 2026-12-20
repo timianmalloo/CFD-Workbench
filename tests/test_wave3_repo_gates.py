@@ -1,0 +1,140 @@
+"""Offline CLI regressions for the Wave 3 repository gates."""
+from contextlib import redirect_stdout
+from io import StringIO
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+TOOLS = Path(__file__).resolve().parents[1] / "tools"
+
+
+class RepoGateTests(unittest.TestCase):
+    def run_gate(self, script, *args, expected=0, allow_run=""):
+        result = subprocess.run(
+            [sys.executable, str(TOOLS / script), *args],
+            capture_output=True, encoding="utf-8", timeout=30,
+            env=dict(os.environ, CFDW_ALLOW_CI_RUN=allow_run, CFDW_ALLOW_CI_REASON="",
+                     CFDW_OFFLINE_CI_REASON=""),
+        )
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, expected, output)
+        return output
+
+    def test_self_tests(self):
+        for script in ("check-windows-only.py", "check-main-ci.py",
+                       "verify-xmsg-register.py", "check-adr-status.py"):
+            with self.subTest(script=script):
+                self.assertIn("self-test", self.run_gate(script, "--self-test"))
+
+    def test_live_ci_runs_at_join_only(self):
+        contract = TOOLS.parent / "docs" / "coordination" / "join.json"
+        checks = json.loads(contract.read_text(encoding="utf-8"))["checks"]
+        with self.subTest(runner="join"):
+            self.assertIn(["python3", "tools/check-main-ci.py"], checks)
+
+        with (patch.object(sys, "path", sys.path.copy()), patch.object(subprocess, "run") as run,
+              redirect_stdout(StringIO())):
+            run.return_value = subprocess.CompletedProcess([], 0, stdout="")
+            runpy.run_path(str(TOOLS / "check-docs.py"))["main"]()
+        commands = [(Path(call.args[0][1]).name, *call.args[0][2:]) for call in run.call_args_list]
+        with self.subTest(runner="docs"):
+            self.assertEqual([cmd for cmd in commands if cmd[0] == "check-main-ci.py"],
+                             [("check-main-ci.py", "--self-test")])
+            for script in ("check-windows-only.py", "verify-xmsg-register.py"):
+                self.assertIn((script, "--self-test"), commands)
+                self.assertIn((script,), commands)
+
+    def test_windows_only_overlapping_and_unused_entries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tools = Path(directory) / "tools"
+            tools.mkdir()
+            gate = tools / "check-windows-only.py"
+            shutil.copyfile(TOOLS / gate.name, gate)
+            glyph = chr(0x2318)
+            (tools / "fixture").write_text(glyph, encoding="utf-8", newline="\n")
+            rules = tools / "windows-only-allowlist.txt"
+            active = f"tools/ | broad\ntools/fixture@{glyph} | specific\n"
+            rules.write_text(active, encoding="utf-8", newline="\n")
+            self.run_gate(gate)
+            rules.write_text(active + "tools/fixture@absent | stale\n", encoding="utf-8", newline="\n")
+            self.assertIn("tools/fixture@absent", self.run_gate(gate, expected=1))
+
+    def test_ci_override_is_run_specific_and_needs_a_reason(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory) / "runs.json"
+            run = dict(databaseId=42, headSha="abc123", status="completed", conclusion="cancelled")
+            data.write_text(json.dumps([run]), encoding="utf-8", newline="\n")
+            command = ("check-main-ci.py", "--runs-json", str(data))
+            output = self.run_gate(*command, "--offline-reason", "no network", expected=1)
+            for value in run.values():
+                self.assertIn(str(value), output)
+            self.run_gate(*command, "--reason", "  ", allow_run="42", expected=1)
+            self.run_gate(*command, "--reason", "repair", allow_run="41", expected=1)
+            self.run_gate(*command, "--reason", "repair", allow_run="42")
+
+        main = runpy.run_path(str(TOOLS / "check-main-ci.py"))["main"]
+        for runs, env, code, message in (
+            ([run], {"CFDW_ALLOW_CI_RUN": "42", "CFDW_ALLOW_CI_REASON": "repair"}, 0, "repair"),
+            ([run], {"CFDW_ALLOW_CI_RUN": "42", "CFDW_ALLOW_CI_REASON": ""}, 1, "CFDW_ALLOW_CI_REASON"),
+            ([], {"CFDW_OFFLINE_CI_REASON": "disconnected"}, 0, "disconnected"),
+            ([], {}, 2, "CFDW_OFFLINE_CI_REASON"),
+        ):
+            with (self.subTest(env=env), patch.dict(os.environ, env, clear=True),
+                  patch.object(subprocess, "run") as gh, redirect_stdout(StringIO()) as output):
+                gh.return_value.stdout = json.dumps(runs)
+                self.assertEqual(main([]), code)
+                self.assertIn(message, output.getvalue())
+
+    def test_offline_exception_applies_to_absent_results_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory) / "runs.json"
+            command = ("check-main-ci.py", "--runs-json", str(data))
+            for payload in ("", "[]", "{", "{}", "[{}]"):
+                with self.subTest(payload=payload):
+                    data.write_text(payload, encoding="utf-8", newline="\n")
+                    self.run_gate(*command, expected=2)
+                    self.run_gate(*command, "--offline-reason", "disconnected",
+                                  expected=0 if payload in ("", "[]") else 2)
+
+    def test_verify_runner_discovers_and_rejects_renumbered_read(self):
+        runner = TOOLS.parent / "docs" / "ai-forward-pack" / "scripts" / "run-verify-gates.py"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tools = root / "tools"
+            tools.mkdir()
+            for name in ("xmsg.py", "verify-xmsg-register.py"):
+                shutil.copyfile(TOOLS / name, tools / name)
+            register = root / "docs" / "coordination" / "xmsg.jsonl"
+            register.parent.mkdir(parents=True)
+            post = {"at": "t1", "id": "m1", "from": "arm64", "to": "both", "kind": "note", "text": "ok"}
+            read = {"at": "t2", "read": "m1", "by": "x64-gpu"}
+            for extra, code in (({}, 0), ({"renumbered_from": "m0"}, 1), ({"read": "unknown"}, 1)):
+                with self.subTest(extra=extra):
+                    rows = [post, read | extra]
+                    register.write_text("".join(json.dumps(row) + "\n" for row in rows),
+                                        encoding="utf-8", newline="\n")
+                    output = self.run_gate(runner, "--root", str(root), expected=code)
+                    self.assertIn("verify-xmsg-register.py", output)
+
+    def test_accepted_backend_rejects_wrapped_claims(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            adrs = root / "docs" / "adr"
+            adrs.mkdir(parents=True)
+            notes = root / "docs" / "notes"
+            notes.mkdir()
+            (notes / "rulings.md").touch()
+            (adrs / "0014-solver.md").write_text("---\nstatus: accepted\n---\n", encoding="utf-8", newline="\n")
+            for path in (root / "AGENTS.md", adrs / "overview.md"):
+                with self.subTest(path=path.name):
+                    path.write_text("The simulation backend remains\nunselected.", encoding="utf-8", newline="\n")
+                    output = self.run_gate("check-adr-status.py", str(root), expected=1)
+                    self.assertIn(path.name, output)
+                    path.unlink()

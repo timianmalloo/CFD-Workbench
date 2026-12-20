@@ -22,20 +22,24 @@ links:
   - { to: rulings, rel: depends-on }
 review-by: 2027-05-18
 summary: >-
-  Defines the candidate architecture for Area 7 STEP AP203 and Rhino 3DM CAD export (EXP-02, EXP-04, EXP-05, COMMIT-02),
-  resolving the unselected export geometry kernel gate left open in ADR-0003. Proposes a hybrid T0 architecture—owned
-  C# curve/placement authority, process-isolated OCCT (LGPL-2.1) for STEP AP203 B-Rep sewing, and MIT rhino3dm/openNURBS
-  for 3DM—gated on a two-track SPIKE-CAD-01 bake-off that benchmarks a pure-C# STEP AP203 writer alongside OCCT across
-  Windows ARM64, Windows x64, and macOS ARM64 before any product build begins.
+  Records the Area 7 export options and release criteria for STEP AP203 and Rhino 3DM.
+  Core owns geometry and implements the pure C# STEP writer and Rhino3dm export.
+  Release requires external open-and-measure evidence under Ruling 273.
 ---
 
 # Architecture: Area 7 CAD Export Kernel (STEP AP203 & Rhino 3DM)
 
-- **Status:** Proposed (2026-11-19). Docs-only architecture brief; zero `src/`, `tests/`, or `DESIGN.md` edits.
+- **Status:** Export writers implemented. Production release awaits [SPIKE-CAD-02](../proof/cad-export-measure/README.md).
 - **Tier:** T2 (cross-platform native ABI, licensing boundary `COMMIT-02`, physical CAM/manufacturing interchange `EXP-02`).
 - **Driving spec:** [CFD-Workbench Product Specification v1.7.6](../specs/cfd-workbench-v1.md) (A2, A4.11, A4.12, A5.6, A6 `EXP-01`–`EXP-05`, `LAB-01`, A8.1, A8.5).
-- **Companion ADR:** [ADR-0013: Area 7 CAD export kernel](../adr/0013-cad-export-kernel.md) (proposed).
-- **Author / Track:** `w5-kernel-arch` (Wave 5 Track `KRN`). Independent Adversary review by `w5-verifier` (Enterprise Architect, Computational Geometry, Security) and operator ruling are required before acceptance.
+- **Companion ADR:** [ADR-0013: Area 7 CAD export kernel](../adr/0013-cad-export-kernel.md).
+- **Author / Track:** `w5-kernel-arch` (Wave 5 Track `KRN`).
+
+The original Wave 5 brief below records the alternatives and review plan as of 2026-11-19.
+[Rulings 270 and 273](../notes/rulings.md) authorized the comparison and set the release criteria.
+After [SPIKE-CAD-01](../proof/spike-cad-01/README.md), Core implemented Option B in `StepAp203Export`
+and 3DM in `Rhino3dmExport`. `CadExportReleaseGate` requires measurements in Autodesk Fusion,
+FreeCAD CAM and Vectric VCarve/Aspire for STEP, and Rhino 8 for 3DM.
 
 Confidence labels used throughout this document:
 - **[Verified]** — directly observed in repository source, committed specifications, rulings, or executed spike receipts.
@@ -55,7 +59,7 @@ Grounding traversed: `spec-cfd-workbench-v1 → adr-application-stack → archit
 | Constraint | Source | Exact Requirement | Confidence |
 |---|---|---|---|
 | **COMMIT-02 (Licensing)** | `docs/specs/cfd-workbench-v1.md:211-212`, A8.5 `:1379-1383` | "permissive licences (MIT, BSD, Apache) may be linked; GPL, LGPL, AGPL and NOSA components are process-invoked or excluded; the licence register (A8.5) is a release artefact." A8.5 explicitly lists `OCCT (LGPL)` under **Process-only or excluded** and `rhino3dm` under **Linked: MIT/BSD/Apache only**. | [Verified] |
-| **Application Stack** | `docs/adr/0003-application-stack.md:33-37,49`, Ruling 239 | Native modular monolith in C#/.NET 10 (`global.json` pins `10.0.402`, `rollForward: latestPatch`) and Avalonia `11.3.14`. Export geometry kernel explicitly unselected. | [Verified] |
+| **Application Stack** | [ADR-0003](../adr/0003-application-stack.md), [ADR-0013](../adr/0013-cad-export-kernel.md), Ruling 239 | Native modular monolith in C#/.NET 10 and Avalonia. Core owns placement and derives the STEP AP203 and Rhino 3DM geometry. | [Verified] |
 | **Target Platforms** | Ruling 238 (`rulings.md:1825-1827`), Ruling 70 OQ-5 (`cfd-workbench-v1.md:1090`), `AGENTS.md` | **Windows ARM64** (active Windows platform of record), **Windows x64** (planned rerun and CI runner), **macOS ARM64** (CI runner and compiled target; Intel Mac unsupported). **Offline-first:** zero cloud or network dependency (`A8.1 Privacy`). | [Verified] |
 | **One Placement Authority** | `docs/adr/0010-one-placement-rule.md:63-88`, `src/CfdWorkbench.Core/Placement.cs:54-115,295-333` | FoilDSL §6 Rule A (`X = L + c(x cos φ + z sin φ)`, `Y = h·η`, `Z = D + c(−x sin φ + z cos φ)`) exists once in `Placement.cs`. `Placement.Surface` / `Placement.Frame` / `Placement.Sections` / `Placement.OwnProfile` / `Placement.ChordGrid` are the sole binary64 geometry readers, bound to the rational-interval certificate within **1 nm**. Symmetry map is `Point3.Port()` (`(x, y, z) → (x, −y, z)`). | [Verified] |
 | **EXP-02 & EXP-05 (STEP AP203 & Fusion)** | `docs/specs/cfd-workbench-v1.md:189,641-642,1231,1286,2315,2333` | STEP AP203 writes `B_SPLINE_SURFACE_WITH_KNOTS` (non-rational proven) inside faces and a shell, in **millimetres, unscaled**, with declared uncertainty and measured A-vs-B skin deviation (`≤ 10 µm` at local chord, A4.12). Two variants: **Fusion-ready STEP (closed shell)** (`MANIFOLD_SOLID_BREP`) and **untrimmed surfaces** (`OPEN_SHELL`). Native `.f3d` is a non-goal. **Release gate:** unavailable (`"STEP export unavailable until the open-and-measure fixture exists"`, COPY-481) until open-and-measure in **two named CAM systems and in Fusion** passes with quantities stored as a fixture. | [Verified] |

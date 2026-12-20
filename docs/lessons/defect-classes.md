@@ -4321,7 +4321,6 @@ checks every retained size against its log and matches each trace mesh to its wa
   local `(TextSizeLoad, DisplayPreferences.DisplayParse)` tuple inside `gate` with the shared `loaded` field deleted (`c25ea6f7`,
   join `8b0f37f9`). Control: `PrefStore_Display_ConcurrentLoaders_EachReadsThePersistedValues` in `PreferenceStoreTests.cs` (red `108`
   failures -> green `0` under 4-loader concurrent burst + pre-cancelled entry churn). Controlled.
-
 ## 2026-12-20 round - Wave 3c harness hygiene
 
 - **HARNESS-JUNCTION-LIFETIME**. A fixture leaves a junction in scratch when its assertion exits. Sweep: the
@@ -4340,3 +4339,18 @@ checks every retained size against its log and matches each trace mesh to its wa
   existing bound on repeated ambient enters during the toast wait. Control: the real toast starts with a simulated
   enter in `StatusStrip_PointerRest_ReleasesHoveredToast`. The test fails when the reset does nothing and passes
   when the toast leaves hover and its hold closes it.
+
+## 2026-12-20 round - Wave 3 repository gates (Ruling 364, review #107)
+
+- **A gate passes in isolation while its runner omits it or cannot supply required inputs.**
+  The join supplies fixed arguments. It could pass a run ID through the environment but neither reason.
+  The docs runner also lacked the CI, Windows-only and register self-tests. Exercise both runners'
+  command lists and test the parser with zero flags. In `tests/test_wave3_repo_gates.py`,
+  `test_live_ci_runs_at_join_only` caught both missing bindings and guards against a CI self-query.
+  `test_ci_override_is_run_specific_and_needs_a_reason` saw exits 1 and 2 for documented exceptions
+  before the fix. Both now return 0, while an empty reason still blocks a failed run.
+
+- **An emulated shell can misidentify the recipient of a machine message.** Git Bash reported
+  `x86_64` on Windows ARM64. Before marking xmsg rows, check the native machine with
+  `py -3.15 -c "import platform; print(platform.machine())"` and compare the new `by` fields
+  with that role. Register shape alone accepts a valid role belonging to the other laptop.

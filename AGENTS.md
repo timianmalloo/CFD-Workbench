@@ -2,8 +2,8 @@
 
 CFD-Workbench is a client application for hydrofoil design and simulation, targeting
 Windows x64 and Windows ARM64 only (macOS was removed as a target by Ruling 310 D1). The first offline milestone uses C#/.NET 10 and Avalonia,
-as accepted in `docs/adr/0003-application-stack.md`. The simulation backend remains
-unselected. Platform and product acceptance gates remain open until verified.
+as accepted in `docs/adr/0003-application-stack.md`. ADR-0014 selects OpenFOAM ESI v2512 in WSL2
+as the primary 3D RANS backend. Platform and product acceptance gates remain open until verified.
 Keep future implementation and developer tooling compatible with both target architectures.
 Run repository checks with `python tools/check-docs.py` under the pinned Python (`.python-version`, 3.15.3; Ruling 327 D3). `bash tools/ensure-python.sh` prints the pinned interpreter and installs it when it is missing.
 
