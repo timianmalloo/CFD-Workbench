@@ -85,7 +85,8 @@ public static class StudioWingReviewTests
         var report = f.Report();
         var rejected = report.Candidates.First(c => c.Feasible) with
         {
-            Feasible = false, RefusalCode = "WING-GUARD", RefusalReason = "Suction exceeds limit."
+            Feasible = false, RefusalCode = "WING-GUARD", RefusalReason = null,
+            GuardVerdict = report.Candidates[0].GuardVerdict with { Passed = false, Failures = ["SEC-08: Suction exceeds limit."] }
         };
         _ = WingReportModels.VerifyAndDecodeFoilDsl(rejected.FoilDslBase64Chunks, rejected.SourceBlake3, rejected.SurfaceHash);
         f.Studio.ReplaceWingGoalSeekForTesting(report with { Candidates = [rejected], FeasibleCount = 0 });
@@ -152,7 +153,8 @@ public static class StudioWingReviewTests
             CandidateId = "b", CandidateSlug = "second", ParetoRank = 2, WeightedDragN = 10,
             FoilDslBase64Chunks = other.FoilDslBase64Chunks, SurfaceHash = other.SurfaceHash, SourceBlake3 = other.SourceBlake3,
             ArchetypeTitle = new string('W', 95),
-            GuardVerdict = a.GuardVerdict with { MinAnalysisConfidence = .849, Warnings = ["Check tip depth."] }
+            Proxies = a.Proxies with { FuselageTrimProvenance = "Inferred (K3D-SEC-08, 640 mm fuselage)" },
+            GuardVerdict = a.GuardVerdict with { MinAnalysisConfidence = .849, Warnings = ["WING-TIP: Check tip depth (COMMIT-02)."] }
         };
         var d = a with { CandidateId = "d", CandidateSlug = "dominated", ParetoRank = null, WeightedDragN = 16 };
         var rejected = a with { CandidateId = "x", CandidateSlug = "rejected", Feasible = false, WeightedDragN = 0,
@@ -168,10 +170,13 @@ public static class StudioWingReviewTests
         KeyPress(list, Key.Enter);
         Wait(pane.PreviewReady);
         f.Studio.UpdateLayout();
+        foreach (string s in f.Studio.CollectRenderedCopy())
+            Require(StudioNarrativeBuilder.IsCopyClean(s, out string? bad), $"Dirty copy '{bad}': {s}");
         string copy = Text(pane);
         Require(pane.Selected == b && pane.Promote.IsEnabled && copy.Contains("Preview · second") &&
+            copy.Contains("Trim · Inferred (640 mm fuselage)\nCheck tip depth.") &&
             copy.Contains(other.SurfaceHash[..8]) && Named<SelectableTextBlock>(pane, "WingStationTable").Text != firstTable &&
-            copy.Contains("Check tip depth.") && copy.Contains("scalar σ") && copy.Contains(a.RuleCitations[0].Title), copy);
+            copy.Contains("scalar σ") && copy.Contains(a.RuleCitations[0].Title), copy);
         var first = (ListBoxItem)list.Items[0]!;
         string name = AutomationProperties.GetName(first)!;
         Require(name.Contains("Ncrit 2 13.00 N") && name.Contains("Ncrit 4 11.00 N") && name.Contains("21.0 kn") &&

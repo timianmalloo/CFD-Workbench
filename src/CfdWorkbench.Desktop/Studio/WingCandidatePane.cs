@@ -171,10 +171,10 @@ internal sealed class WingCandidatePane : StackPanel
         detail.Text = "";
         inspect.IsEnabled = current == true && Selected is { Feasible: true };
         if (Selected is not { } c) return;
-        string warnings = string.Join(" ", c.GuardVerdict.Warnings.Select(WingGuardText));
+        string warnings = string.Join(" ", c.GuardVerdict.Warnings.Select(w => WingUserText(w, "Screening warning.")));
         string rules = string.Join(" · ", c.RuleCitations.Select(r => r.Title));
         detail.Text = $"{WingRank(c)} · {c.CandidateSlug} · {c.ArchetypeTitle}\n" +
-            (c.Feasible ? $"Trim · {c.Proxies.FuselageTrimProvenance}" : WingGuardReason(c)) +
+            (c.Feasible ? $"Trim · {WingUserText(c.Proxies.FuselageTrimProvenance, "not applied")}" : WingGuardReason(c)) +
             (warnings.Length == 0 ? "" : $"\n{warnings}") + (rules.Length == 0 ? "" : $"\nRules · {rules}");
         ToolTip.SetTip(detail, string.Join("\n", c.RuleCitations.Select(r => $"{r.RuleId} · {r.Title}")));
         if (!inspect.IsEnabled) return;
@@ -300,7 +300,7 @@ internal sealed class WingCandidatePane : StackPanel
         {
             string flags = r.CruiseReOutside ? " · Re outside range" :
                 !r.Screen.InsideAdmittedReBracket ? " · Re outside range at another speed" : "";
-            if (r.Confidence == null) flags += " · " + (r.ConfidenceUnavailableReason ?? "Confidence unavailable");
+            if (r.Confidence == null) flags += " · " + WingUserText(r.ConfidenceUnavailableReason, "Confidence unavailable");
             else if (r.Confidence < ExploitationGuard.ConfidenceWarnThreshold) flags += " · Low confidence (< 0.85)";
             if (r.Screen.MaxSuctionNegCp > r.ScalarSigma) flags += " · Peak exceeds σ";
             return flags;

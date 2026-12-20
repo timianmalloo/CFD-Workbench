@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Threading;
@@ -345,7 +346,7 @@ public partial class StudioWorkspaceView
             foreach (var trial in completed)
                 partial.AppendLine($"{trial.CandidateSlug} #{trial.Number} · " + (trial.WeightedDragN is { } drag
                     ? FormattableString.Invariant($"{drag:0.00} N")
-                    : CleanWingReason(WingGuardText(trial.RefusalReason ?? ""), "Screening failed.")));
+                    : WingUserText(trial.RefusalReason, "Screening failed.")));
             if (activeWingGoalSeek != null) partial.Append("The previous complete report remains active for /wing promote.");
             return RecordWingRefusal(rawCommand, "wing-goal-seek", partial.ToString().TrimEnd(), "WING-CANCELLED",
                 rawCommand, "Rerun screening");
@@ -957,13 +958,22 @@ public partial class StudioWorkspaceView
         string fallback = string.IsNullOrWhiteSpace(candidate.RefusalCode)
             ? "Screening failed. No further detail is available."
             : $"Screening failed · {candidate.RefusalCode.Replace('-', ' ').ToLowerInvariant()}.";
-        return CleanWingReason(WingGuardText(reason), fallback);
+        return WingUserText(reason, fallback);
     }
 
+    internal static string WingUserText(string? raw, string fallback) =>
+        CleanWingReason(WingGuardText(raw ?? ""), fallback);
+
     // Internal rule keys belong in tooltips. Leaving them in the sentence suppresses the entire Studio receipt.
-    internal static string WingGuardText(string text) =>
-        System.Text.RegularExpressions.Regex.Replace(text, @"WING-GUARD-[A-Z-]+: | \(K3D-[A-Z]+-\d+\)", "")
-            .Replace("analysis_confidence", "confidence", StringComparison.Ordinal);
+    private static string WingGuardText(string text)
+    {
+        const string ruleId = @"(?:K3D-[A-Z0-9-]+|WING-[A-Z0-9-]+|[A-Z]{2,}-\d[A-Za-z0-9-]*)";
+        // Keep the measurement in a citation such as "(K3D-SEC-08, 640 mm fuselage)".
+        text = Regex.Replace(text, @"\(" + ruleId + @",\s*", "(");
+        text = Regex.Replace(text, @"\s*\(" + ruleId + @"\)", "");
+        text = Regex.Replace(text, @"\b" + ruleId + @":?\s*", "");
+        return text.Replace("analysis_confidence", "confidence", StringComparison.Ordinal);
+    }
 
     private StudioCommandOutcome RecordWingRefusal(
         string rawCommand,
