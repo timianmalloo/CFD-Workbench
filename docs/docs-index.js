@@ -12906,7 +12906,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "04af8cdc8520eb6f80d8c6023c43de639c0d8ad93ef437b7dc21635986885443"
+      "sourceSha256": "9d6744fc69537ca0283d373ccd48f72bca3996df879d5e01038f1d9336b61b77"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -16652,6 +16652,48 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "09f46f1ce08fe3f9ffef459c4aff1cf064b844b766da6e9f5bcabac5ed677b67"
+    },
+    {
+      "id": "coordination-wave3-cross-harness-2026-12-20",
+      "path": "docs/coordination/wave3-cross-harness-2026-12-20.md",
+      "title": "Coordination plan - Wave-3 Cross-Harness Parallel Extension (Claude Code + Codex CLI + Grok Build + AGY Swarm)",
+      "type": "plan",
+      "status": "accepted",
+      "owner": "@carbon-nextround-owner-20261219",
+      "phase": "",
+      "reviewBy": "2027-03-20",
+      "reviewSuggested": [],
+      "summary": "Ruling 364 Wave-3 cross-harness coordination addendum scaling out parallel engineering across Claude Code CLI 2.1.353 (Claude Max), OpenAI Codex CLI 0.179.0 (ChatGPT Pro/Max), xAI Grok Build 1.0.116 (SuperGrok Plus), and AGY Swarm (Google AI Ultra/Max) under CO12 live qualification and FR-073 16-rank OpenFOAM solver coexistence controls.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "parallelism",
+        "multi-harness",
+        "claude",
+        "codex",
+        "grok",
+        "agy-swarm"
+      ],
+      "links": [
+        {
+          "to": "coordination-next-round-2026-12-19",
+          "rel": "refines"
+        },
+        {
+          "to": "forensic-review-rev2-backlog",
+          "rel": "implements"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "13a5d1366d9ad563db5309c4fdaaa7f7ef873093eecd21228391b6ae661929a3"
     },
     {
       "id": "coordination-wave3-next-steps",
@@ -21145,7 +21187,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "6bb35a50ce1342cee57f8e568c784612c13585df13765439091c7d2675f95060"
+      "sourceSha256": "0702e22d6f29d79154af1feba7ab69cbab386744881b887b6e5d3ca864bf6c2f"
     },
     {
       "id": "proof-fr084-angles",
@@ -21329,7 +21371,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "58fde42480da992db1c03d692bf2bf7d19a790c8086772cdf508548c86e59f56"
+      "sourceSha256": "cb5c630354df1a6f4f3f79e258c13625bdbf85c356f9f0614acff2d235f2306c"
     },
     {
       "id": "proof-frz-red-first",
@@ -33134,7 +33176,15 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "mockup-w2-recovery"
+    },
+    {
+      "id": "surface-coordination-wave3-cross-harness-2026-12-20",
+      "path": "docs/coordination/wave3-cross-harness-2026-12-20.html",
+      "title": "Wave3 Cross Harness 2026 12 20",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-wave3-cross-harness-2026-12-20"
     }
   ],
-  "graphSha256": "43a4b18f5f920a11c7eefcc27d2370085e89def6d6b85ea25bd2ae45defe2f50"
+  "graphSha256": "5f5913ea26f35795eff90bbe135f4bb623e60da647506acd79eddccda8933b56"
 };
