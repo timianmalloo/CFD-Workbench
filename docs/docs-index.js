@@ -12906,7 +12906,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9d6744fc69537ca0283d373ccd48f72bca3996df879d5e01038f1d9336b61b77"
+      "sourceSha256": "c5cb8fb0c0c6fcb64d1cf7a7c40fb17616f0870251ffb6c9842061a1eba4288b"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -12991,6 +12991,54 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "8351ea6bef1f5b8057790bac44c5cd560783e50db0ce11d70e309b0f4647ecdd"
+    },
+    {
+      "id": "ui-review-design-punchlist-2026-12-20",
+      "path": "docs/reviews/ui-design-punchlist-2026-12-20.md",
+      "title": "CFD Workbench · Studio, Wing and solver setup UI review · 20 December 2026",
+      "type": "doc",
+      "status": "in-review",
+      "owner": "Product and UX",
+      "phase": "ui-design",
+      "reviewBy": "2027-03-20",
+      "reviewSuggested": [],
+      "summary": "A source review of the 15–20 December Windows experiences. The first fix prevents a screened-out wing from becoming the working design. Includes measured detector coverage, a native proof plan and 29 proposed engineering checks in four tracks.",
+      "tags": [
+        "ui-design",
+        "studio",
+        "wing",
+        "solver-setup",
+        "accessibility",
+        "wave-3"
+      ],
+      "links": [
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "documents"
+        },
+        {
+          "to": "spec-ai-multi-section-wing-goal-seeking",
+          "rel": "documents"
+        },
+        {
+          "to": "forensic-review-rev2-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e698fd7a83e7443231c768929d97cf2df3847ee4254bf4f765e365505332f5c8"
     },
     {
       "id": "ui-review-guided-ai-assistant",
@@ -16693,7 +16741,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "13a5d1366d9ad563db5309c4fdaaa7f7ef873093eecd21228391b6ae661929a3"
+      "sourceSha256": "50fd1f3052bf5cdfb8b9b5544e6baa8eda5681846f4292c74f3f5b97695bd5df"
     },
     {
       "id": "coordination-wave3-next-steps",
@@ -33154,6 +33202,14 @@ window.DOCS_INDEX = {
       "artifactId": "ui-review-cli-centric-cfd-studio"
     },
     {
+      "id": "surface-reviews-ui-design-punchlist-2026-12-20",
+      "path": "docs/reviews/ui-design-punchlist-2026-12-20.html",
+      "title": "Ui Design Punchlist 2026 12 20",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "ui-review-design-punchlist-2026-12-20"
+    },
+    {
       "id": "surface-reviews-ui-guided-ai-assistant",
       "path": "docs/reviews/ui-guided-ai-assistant.html",
       "title": "Ui Guided Ai Assistant",
@@ -33186,5 +33242,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave3-cross-harness-2026-12-20"
     }
   ],
-  "graphSha256": "5f5913ea26f35795eff90bbe135f4bb623e60da647506acd79eddccda8933b56"
+  "graphSha256": "e1214ea285c130697e060c3d463217f2778b98b8d33fccf7f6fd14bd4a998cbd"
 };
