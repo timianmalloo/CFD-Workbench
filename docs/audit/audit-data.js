@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-20T02:44:23Z",
+  "generated": "2026-12-20T08:42:51Z",
   "audit": [
     {
       "actor": null,
@@ -55342,6 +55342,37 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-20T02:27:56Z",
       "duration_seconds": 987.0
+    },
+    {
+      "id": "al-01MA99WD7FQZ7TK264G79FG6B6",
+      "shortname": "join-t5-wave2-checkpoint",
+      "datetime": "2026-12-20T08:42:51Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of swarm-t5-cfd-validation-465bb426 into main",
+      "summary": "Joined t5-cfd-validation Wave-2 checkpoint (a34bc21b, --docs-only) after 4-lens CFD/Security/Privacy/Data Adversary PASS #90: R3 (4d4a65af, p95=0.976, max=1.873) and R4 (a7310bbc, p95=0.956, max=1.966) completing R1-R4 4/4 PASS on 1.15 um, run-matrix.sh, and fail-fast probe t245_a10 (74c28e9a, p95=0.908, tip-cap max=2.400) confirming Ruling 358/361 s5(b). recount_seconds=0 (docs_only=True).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/fr082-warm-water/README.md",
+        "docs/proof/fr160-envelope/README.md",
+        "docs/proof/fr160-envelope/run-matrix.sh"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Durably commit measured R3, R4, and t245_a10 Wave-2 CFD proof records on main ahead of t7b-spalding-activate.",
+      "done_when": "conductor-join.py --docs-only passes check-docs and verify gates and pushes green origin/main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-20T08:40:55Z",
+      "duration_seconds": 116.0
     }
   ],
   "changes": [
