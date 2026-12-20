@@ -21659,7 +21659,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d32f6ca3d77da4b6538ad5caee4da95fb7aad32a03bae2b8de46ce1424e807de"
+      "sourceSha256": "c53fe4bdbabc43ac80036aaf1496237c6affa6cc8477d7c833682342b8cc148b"
     },
     {
       "id": "proof-frz-red-first",
@@ -33572,5 +33572,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave3-cross-harness-2026-12-20"
     }
   ],
-  "graphSha256": "b53ff5262de60851bffb0eecc1845841b9c21b98b8267425e676a25e3ff7d63f"
+  "graphSha256": "b9eb489af543084e8f551f7fd56f34b6fd9f186bc0ebc66b74d222cc3a19a6f8"
 };
