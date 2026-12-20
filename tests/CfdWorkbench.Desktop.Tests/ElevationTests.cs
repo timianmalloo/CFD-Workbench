@@ -674,6 +674,8 @@ public static class ElevationTests
         DesktopChecks.Check("Elevation_HoverProbe_AllChannelsAtEta", () =>
         {
             var f = Example.Reset();
+            PointerRest.EstablishAfterFirstRender(f.Front);
+            PointerRest.EstablishAfterFirstRender(f.Side);
             var lane = f.Front.LayerFor("thickness")!;
             var at = lane.ToScreen(0.5 * f.Controller.Planform!.HalfSpanMeters, 0.03);
             // GUI-AMBIENT-INPUT: read the probe before the dispatcher runs, so the OS pointer cannot overwrite it.
@@ -694,6 +696,7 @@ public static class ElevationTests
         DesktopChecks.Check("Elevation_SideBandHover_ProbeNamesStation", () =>
         {
             var f = Example.Reset();
+            PointerRest.EstablishAfterFirstRender(f.Side);
             var camera = f.Side.Camera!.Value;
             var tip = f.Controller.Surface!.Sections[^1];
             f.Side.HoverAt(camera.Project(tip.Upper[50], f.Side.BandRect.Size));

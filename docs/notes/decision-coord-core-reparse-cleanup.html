@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Decision Coord Core Reparse Cleanup</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from decision-coord-core-reparse-cleanup.md</div><h1>Unlink inward junctions before removing approved worktrees</h1>
+<p>FR-052 records orphaned harness scratch directories with inward junctions. Ruling 367 §2 authorizes the cleanup change in <a href="../ai-forward-pack/scripts/coord-core.py">coord-core.py</a>.</p>
+<p>On Windows, explicit worktree removal runs a prepass after the existing cleanliness, merge and ownership checks pass. The prepass walks plain directories using no-follow metadata, then unlinks each inward NTFS directory junction with a nonrecursive directory removal. It reports the number of links removed. Outward junctions and other reparse points are left to the existing Git removal path. A filesystem error in the prepass stops removal and leaves Git&#x27;s worktree registration in place for diagnosis.</p>
+<p><a href="../../tests/test_fr052_reparse_cleanup.py">The FR-052 test</a> exercises real NTFS junctions, including a dangling inward junction and a junction to a sibling directory. It also exercises dry-run, dirty-worktree refusal and explicit removal in a temporary Git repository.</p>
+<p>Preserve the annotated <code># repo-local deviation (FR-052, Ruling 367)</code> during <code>/updatepack</code> until the installed pack provides equivalent behavior and passes the same test.</p></main></body></html>

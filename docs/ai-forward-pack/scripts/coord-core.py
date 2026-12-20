@@ -3276,6 +3276,43 @@ def base_commit(cwd, repo, base):
     return out.strip(), None
 
 
+# repo-local deviation (FR-052, Ruling 367)
+def unlink_inward_junctions(path):
+    """Unlink NTFS directory junctions under an approved root, without walking any reparse point."""
+    if os.name != "nt":
+        return 0
+    root = Path(path)
+    try:
+        info = root.lstat()
+    except FileNotFoundError:
+        return 0
+    if not stat.S_ISDIR(info.st_mode) or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        raise OSError("junction cleanup root must be a plain directory")
+    root = root.resolve(strict=True)
+    pending = [root]
+    removed = 0
+    while pending:
+        directory = pending.pop()
+        if directory.resolve(strict=True) != directory:
+            raise OSError("junction cleanup directory changed during the walk")
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                info = entry.stat(follow_symlinks=False)
+                candidate = Path(entry.path)
+                if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                    if info.st_reparse_tag != stat.IO_REPARSE_TAG_MOUNT_POINT:
+                        continue
+                    # Resolving the junction entry gives the same path spelling as the root,
+                    # including for a dangling junction with a missing final component.
+                    target = candidate.resolve()
+                    if target.is_relative_to(root):
+                        candidate.rmdir()  # Remove the link itself. Never use recursive deletion here.
+                        removed += 1
+                elif stat.S_ISDIR(info.st_mode):
+                    pending.append(candidate)
+    return removed
+
+
 def classify_removals(attempts, after, exists=os.path.isdir):
     """What ACTUALLY happened to each attempted removal -- read back, never inferred (E14).
 
@@ -3484,11 +3521,21 @@ def cmd_worktree(root, repo, action, cwd, now, session=None, agent=None,
         return 0
     attempts = []
     for record, _why in removable:
+        path = record.get("path", "")
         # No `--force`: cleanup only reaches here for a tree it measured clean INCLUDING
         # untracked files, so git's own refusal of an unclean tree is a second floor under
         # ours, not an obstacle. It also keeps `--force` out of every git argv in this file
         # (spec-leader-designation US-9: `--force` silently overrides `--force-with-lease`).
-        out, err = _git(repo, "worktree", "remove", record.get("path", ""))
+        # repo-local deviation (FR-052, Ruling 367): the approved tree can contain ignored
+        # harness junctions that Git for Windows leaves behind when removing the tree.
+        try:
+            junctions = unlink_inward_junctions(path)
+        except OSError as exc:
+            err = "junction cleanup refused: {}".format(exc)
+        else:
+            if junctions:
+                print("  UNLINKED {} inward junction(s)".format(junctions))
+            out, err = _git(repo, "worktree", "remove", path)
         attempts.append((record, err))
         if err:
             print("  FAILED  {}: {}".format(_safe(record.get("path", "?"), 140), _safe(err, 160)))

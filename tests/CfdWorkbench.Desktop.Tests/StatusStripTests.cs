@@ -33,21 +33,46 @@ public static class StatusStripTests
             CommitChord(controller, host, 10.1);
             var toast = NeedToast(host);
             if (!toast.IsVisible) throw new InvalidOperationException("no toast after the warning");
+            PointerRest.EstablishAfterFirstRender(toast);
             WaitUntilHidden(toast, hold, "the toast outlived its hold");
             CommitChord(controller, host, 0.95);
             if (!toast.IsVisible) throw new InvalidOperationException("no toast after the second warning");
-            Hover(toast, entered: true);
+            PointerRest.SetHover(toast, entered: true);
             if (!HoldElapsedWhileOpen(hold, toast))
                 throw new InvalidOperationException(toast.IsVisible
                     ? "the hold interval never elapsed"
                     : "the hold ran while the pointer was over the toast");
-            Hover(toast, entered: false);
+            PointerRest.EstablishAfterFirstRender(toast);
             WaitUntilHidden(toast, hold, "the hold did not restart when the pointer left");
         });
     }
 
     public static void Run()
     {
+        DesktopChecks.Check("StatusStrip_PointerRest_ReleasesHoveredToast", () =>
+        {
+            var hold = TimeSpan.FromMilliseconds(150);
+            var model = new ModelArea();
+            var window = new Window { Content = model, Width = 640, Height = 400 };
+            try
+            {
+                window.Show();
+                model.ShowToast("Pointer rest fixture");
+                var toast = Need<Border>(model, "WarningToast");
+                Settle(window);
+                model.ToastHold = hold;
+                PointerRest.SetHover(toast, entered: true);
+                if (!toast.IsPointerOver || !HoldElapsedWhileOpen(hold, toast))
+                    throw new InvalidOperationException("the simulated pointer did not pause the toast");
+
+                PointerRest.EstablishAfterFirstRender(toast);
+                if (toast.IsPointerOver)
+                    throw new InvalidOperationException("the pointer still hovers the toast after establishing rest");
+                WaitUntilHidden(toast, hold, "the hold did not resume after establishing pointer rest");
+            }
+            finally { window.Close(); }
+        });
+
         Pane("StatusStrip_SitsAtWindowBottom_FullWidth_24px", (controller, host, window) =>
         {
             var strip = Strip(host);
@@ -358,15 +383,6 @@ public static class StatusStripTests
             throw new InvalidOperationException("the root chord was not committed: " + controller.Status);
     }
 
-    private static void Hover(Control target, bool entered)
-    {
-        using var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true);
-        var root = (Visual)TopLevel.GetTopLevel(target)!;
-        target.RaiseEvent(new PointerEventArgs(entered ? InputElement.PointerEnteredEvent : InputElement.PointerExitedEvent,
-            target, pointer, root, default, 0, new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.Other),
-            KeyModifiers.None));
-    }
-
     // Four holds on the dispatcher clock, started while the toast is open and before the dispatcher
     // runs again. Load delays this timer and the toast's own hold alike, but the OS pointer can pause the hold
     // and not this timer (below). Eight seconds only fails
@@ -388,7 +404,7 @@ public static class StatusStripTests
         {
             if (++ambient > AmbientEntriesAllowed) return;
             timer.Stop();
-            Hover(toast, entered: false);
+            PointerRest.EstablishAfterFirstRender(toast);
             timer.Start();
         }
         toast.PointerEntered += OnAmbientEnter;
