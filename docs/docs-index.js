@@ -10697,6 +10697,84 @@ window.DOCS_INDEX = {
       "sourceSha256": "baf40ad00f702d5b49c08c56b87bbe65c77b94500d798302152f5dd1be830832"
     },
     {
+      "id": "proposal-multi-model-rigor-foil-design",
+      "path": "docs/proposals/multi-model-rigor-foil-design.md",
+      "title": "Proposal: Google Gemini BYOK Integration and Multi-Model Rigor Council for Hybrid AI + Compute Foil Design",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@t27-proposal-multi-model-rigor",
+      "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
+      "reviewBy": "2027-06-20",
+      "reviewSuggested": [],
+      "summary": "Exploratory proposal (not an accepted specification) to add Google Gemini as a third BYOK provider and a bounded T3 \"Multi-Model Rigor Council\" in which two or three frontier models from different providers first co-author wing candidates through CFD-Workbench's deterministic compute and then review each other's candidates as adversaries (author != reviewer), with a user-designated Coordinator model adjudicating against compute receipts. It names the two existing requirements the design would have to amend (AI-04 single endpoint, COMMIT-04 closed proposal kinds) and lists the questions /specify must settle.",
+      "tags": [
+        "proposal",
+        "gemini",
+        "multi-model",
+        "rigor-protocol",
+        "council",
+        "hydrofoil",
+        "wing-design",
+        "studio",
+        "byok",
+        "hybrid-compute"
+      ],
+      "links": [
+        {
+          "to": "proposal-ai-multi-section-wing-goal-seeking",
+          "rel": "refines"
+        },
+        {
+          "to": "spec-ai-multi-section-wing-goal-seeking",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0018-hybrid-multi-section-wing-strategy-and-goal-seeking",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-guided-ai-assistant",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-byok-assistants",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-language",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-cli-centric-cfd-experience",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-foildsl",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "sequence",
+          "title": "4.4 The four stages",
+          "mermaid": "sequenceDiagram\n    autonumber\n    participant U as Designer (Studio)\n    participant W as CFD-Workbench orchestrator\n    participant C as Deterministic compute\n    participant M as Council models (2-3, parallel)\n    participant K as Coordinator model\n    U->>W: /wing council (brief + roster + coordinator)\n    W->>W: compile CouncilContextPacket, redact, hash\n    W->>U: batch consent preview (calls, origins, byte bounds, SHA-256 list)\n    U->>W: consent\n    W->>M: Stage 1 OPEN: packet\n    M-->>W: CouncilHypothesisEnvelope x N\n    W->>C: CompileArchetype + Tier-1 screen + Tier-2 polar matrix + guards\n    C-->>W: Round-1 Candidate Ledger (blind ids)\n    W->>M: Stage 2 COLLABORATE: packet + ledger\n    M-->>W: CouncilCollaborationEnvelope x N\n    W->>C: compile hybrids + MultiFidelityGoalSeeker\n    C-->>W: Finalist Ledger\n    W->>M: Stage 3 DISCONFIRM: each model gets only finalists it did not author\n    M-->>W: CouncilAdversaryEnvelope x N\n    W->>C: re-check every cited receipt, run deterministic repairs\n    C-->>W: Verdict evidence\n    W->>K: Stage 4 CONVERGE: ledger + verdicts + evidence\n    K-->>W: CouncilConvergenceEnvelope\n    W->>C: verify every adjudication against receipts\n    W->>U: CouncilConvergenceCard, /wing promote, /solve"
+        }
+      ],
+      "sourceSha256": "eb974a7a65095a9607dfc105476aaa2a2c0e7c64dcfe53c66d15d7ddc194adc6"
+    },
+    {
       "id": "proposal-p2p-solver-offload",
       "path": "docs/proposals/p2p-solver-offload.md",
       "title": "Proposal: run solver jobs on other computers on the local network (P2P offload)",
@@ -13114,7 +13192,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0fbf2824764757f5aa8d6efc94d5dba1a3f9edda224e07667071ae3fc198914b"
+      "sourceSha256": "720443555fa332307090574cdd61504b3ecc5a763ecee305db5195fa3605b5da"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -33029,6 +33107,13 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-workbench-v7"
     },
     {
+      "id": "surface-proposals-multi-model-rigor-foil-design-interactive",
+      "path": "docs/proposals/multi-model-rigor-foil-design-interactive.html",
+      "title": "CFD-Workbench: Multi-Model Rigor Council Explorer (exploratory proposal)",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact."
+    },
+    {
       "id": "surface-proposals-cli-centric-cfd-experience",
       "path": "docs/proposals/cli-centric-cfd-experience.html",
       "title": "Cli Centric Cfd Experience",
@@ -33194,6 +33279,14 @@ window.DOCS_INDEX = {
       "title": "Mockup — Tip corner + radius (smooth G2 blend)",
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact."
+    },
+    {
+      "id": "surface-proposals-multi-model-rigor-foil-design",
+      "path": "docs/proposals/multi-model-rigor-foil-design.html",
+      "title": "Multi Model Rigor Foil Design",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proposal-multi-model-rigor-foil-design"
     },
     {
       "id": "surface-coordination-next-round-2026-12-19",
@@ -33572,5 +33665,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave3-cross-harness-2026-12-20"
     }
   ],
-  "graphSha256": "b9eb489af543084e8f551f7fd56f34b6fd9f186bc0ebc66b74d222cc3a19a6f8"
+  "graphSha256": "485fc369d1746dc9c0b8e2c419cf28f8e6be2c24bb8a8aba3fdd365e2353f9fc"
 };
