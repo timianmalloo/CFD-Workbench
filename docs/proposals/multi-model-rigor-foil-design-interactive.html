@@ -21,6 +21,11 @@
   --warning: #efc576;
   --danger: #ffaeb5;
   --guided: #d9a6ff;
+  --vp-primary: #88d8c6;
+  --vp-success: #92d1a5;
+  --vp-warning: #efc576;
+  --vp-danger: #ffaeb5;
+  --vp-guided: #d9a6ff;
   --viewport: #17272c;
   --viewport-soft: #243a40;
   --viewport-ink: #edf4f2;
@@ -68,6 +73,11 @@ html[data-theme="contrast"] {
   --warning: #ffd740;
   --danger: #ff6e6e;
   --guided: #ea80fc;
+  --vp-primary: #ffee58;
+  --vp-success: #76ff03;
+  --vp-warning: #ffd740;
+  --vp-danger: #ff6e6e;
+  --vp-guided: #ea80fc;
   --viewport: #000000;
   --viewport-soft: #161616;
   --viewport-ink: #ffffff;
@@ -230,10 +240,13 @@ select {
 .viewport {
   background: var(--viewport);
   color: var(--viewport-ink);
-  border: 1px solid var(--viewport-grid);
+  border: 1px solid var(--viewport-mute);
   border-radius: var(--radius-md);
   padding: 12px;
 }
+.viewport .btn { background: var(--viewport-soft); color: var(--viewport-ink); border-color: var(--viewport-mute); }
+.viewport .btn:hover, .viewport .btn[aria-checked="true"] { color: var(--vp-primary); border-color: var(--vp-primary); font-weight: 650; }
+.viewport .btn:focus-visible { outline-color: var(--vp-primary); }
 .viewport-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.8125rem; color: var(--viewport-mute); margin-bottom: 8px; }
 .viewport-head strong { color: var(--viewport-ink); font-size: 0.9375rem; }
 svg.viz { width: 100%; height: auto; display: block; }
@@ -645,7 +658,7 @@ td { color: var(--ink); }
   function renderCallGraph(b) {
     var svg = el("call-graph"); keepTitle(svg);
     var act = activeSeats();
-    var ink = cssVar("--viewport-ink"), mute = cssVar("--viewport-mute"), grid = cssVar("--viewport-grid"), soft = cssVar("--viewport-soft"), st = cssVar("--station"), gd = cssVar("--guided"), warn = cssVar("--warning");
+    var ink = cssVar("--viewport-ink"), mute = cssVar("--viewport-mute"), grid = cssVar("--viewport-grid"), soft = cssVar("--viewport-soft"), st = cssVar("--station"), gd = "var(--vp-guided)", warn = "var(--vp-warning)";
     if (act.length < 2) {
       svg.appendChild(svgEl("text", { x: 410, y: 140, "text-anchor": "middle", fill: ink, "font-size": 16 }, act.length === 1 ? "One seat: T2 single-model strategy" : "No seats: T1 offline strategy"));
       svg.appendChild(svgEl("text", { x: 410, y: 168, "text-anchor": "middle", fill: mute, "font-size": 13 }, "A council needs at least two evaluated frontier seats"));
@@ -663,7 +676,7 @@ td { color: var(--ink); }
       seats.forEach(function (k, j) {
         var y = y0 + j * (h + gap);
         var isCoord = name === "CONVERGE";
-        svg.appendChild(svgEl("rect", { x: cx - 78, y: y, width: 156, height: h, rx: 4, fill: soft, stroke: isCoord ? gd : grid, "stroke-width": isCoord ? 2 : 1 }));
+        svg.appendChild(svgEl("rect", { x: cx - 78, y: y, width: 156, height: h, rx: 4, fill: soft, stroke: isCoord ? gd : mute, "stroke-width": isCoord ? 2 : 1 }));
         svg.appendChild(svgEl("text", { x: cx, y: y + 22, "text-anchor": "middle", fill: ink, "font-size": 13 }, (isCoord ? "Coordinator · " : "") + SEATS[k].short));
       });
       if (si < stages.length - 1) {
@@ -693,7 +706,7 @@ td { color: var(--ink); }
     psir: { label: "ψ-r1", author: "astra (repaired)", title: "ψ after deterministic repair SetWashout +0.8°", sections: [[0.085, 0.020], [0.092, 0.026], [0.084, 0.016]], cl0: 0.35, washout: -2.2, bell: 0.05, dash: "2 3" }
   };
   var STAGE_CANDS = [["alpha", "beta", "gamma"], ["phi", "psi"], ["psi", "psir"], ["phi", "psir"]];
-  var COLOR_VARS = { alpha: "--primary", beta: "--warning", gamma: "--guided", phi: "--success", psi: "--warning", psir: "--guided" };
+  var COLOR_VARS = { alpha: "--vp-primary", beta: "--vp-warning", gamma: "--vp-guided", phi: "--vp-success", psi: "--vp-warning", psir: "--vp-guided" };
 
   function clAt(c, eta) {
     var ell = Math.sqrt(Math.max(0, 1 - eta * eta));
@@ -803,7 +816,7 @@ td { color: var(--ink); }
     var grid = cssVar("--viewport-grid"), mute = cssVar("--viewport-mute");
     function y(v) { return y0 + h - (v - ymin) / (ymax - ymin) * h; }
     ticks.forEach(function (t) {
-      svg.appendChild(svgEl("line", { x1: x0, y1: y(t), x2: x0 + w, y2: y(t), stroke: grid, "stroke-width": t === 0 ? 1.5 : 1 }));
+      svg.appendChild(svgEl("line", { x1: x0, y1: y(t), x2: x0 + w, y2: y(t), stroke: t === 0 ? mute : grid, "stroke-width": t === 0 ? 1.5 : 1 }));
       svg.appendChild(svgEl("text", { x: x0 - 8, y: y(t) + 4, "text-anchor": "end", fill: mute, "font-size": 12 }, t.toFixed(1)));
     });
     [0, 0.25, 0.5, 0.75, 1].forEach(function (e) {
@@ -816,7 +829,7 @@ td { color: var(--ink); }
   function series(svg, keys, fn, yMap, x0, w, legendId) {
     var leg = el(legendId); clear(leg);
     keys.forEach(function (k) {
-      var c = CANDS[k], color = cssVar(COLOR_VARS[k]), d = "";
+      var c = CANDS[k], color = "var(" + COLOR_VARS[k] + ")", d = "";
       for (var i = 0; i <= 60; i++) { var e = i / 60 * 0.98; d += (i ? "L" : "M") + (x0 + e / 0.98 * w).toFixed(1) + " " + yMap(fn(c, e)).toFixed(1); }
       var attrs = { d: d, fill: "none", stroke: color, "stroke-width": 2.5 };
       if (c.dash) attrs["stroke-dasharray"] = c.dash;
@@ -839,7 +852,7 @@ td { color: var(--ink); }
   function renderCavPlot() {
     var svg = el("cav-plot"); keepTitle(svg);
     var y = axes(svg, 56, 16, 480, 220, -0.8, 0.8, "margin", [-0.8, -0.4, 0, 0.4, 0.8]);
-    svg.appendChild(svgEl("text", { x: 530, y: y(0) - 6, "text-anchor": "end", fill: cssVar("--danger"), "font-size": 12 }, "below 0: cavitation predicted"));
+    svg.appendChild(svgEl("text", { x: 530, y: y(0) - 6, "text-anchor": "end", fill: "var(--vp-danger)", "font-size": 12 }, "below 0: cavitation predicted"));
     series(svg, STAGE_CANDS[state.stage], marginAt, y, 56, 480, "cav-legend");
     el("sigma-note").textContent = "σ = " + SIGMA.toFixed(2) + " (25 °C, 0.45 m, 24 kn); Cp,min illustrative";
   }
