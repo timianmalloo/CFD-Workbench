@@ -32374,6 +32374,78 @@ window.DOCS_INDEX = {
       "sourceSha256": "f424f16f18753c8f028f65435e72d847beeb368bbea1487a35692859a93845cc"
     },
     {
+      "id": "spec-multi-model-rigor-council",
+      "path": "docs/specs/multi-model-rigor-council.md",
+      "title": "Specification: Google Gemini BYOK Provider and Multi-Model Rigor Council for Hybrid Foil Design",
+      "type": "spec",
+      "status": "draft",
+      "owner": "@t28a-specify-multi-model-council",
+      "phase": "specify — Wave 4 (Ruling 370)",
+      "reviewBy": "2027-06-20",
+      "reviewSuggested": [],
+      "summary": "Three-layer specification (Part A Functional + Conceptual Domain Model, Part B UX, Part C UI) that turns the approved multi-model proposal and Ruling 370's nine settled decisions into testable requirements MRC-01..MRC-16: Google Gemini as a third BYOK provider, assistant settings v2 with per-seat eval gating and a structural frontier-only model type, and a bounded four-stage T3 Multi-Model Rigor Council whose models talk only through CFD-Workbench's deterministic compute. It writes the scoped AI-04 and COMMIT-04 amendments and keeps every single-provider guarantee unchanged.",
+      "tags": [
+        "spec",
+        "gemini",
+        "multi-model",
+        "rigor-council",
+        "hydrofoil",
+        "wing-design",
+        "studio",
+        "byok",
+        "hybrid-compute"
+      ],
+      "links": [
+        {
+          "to": "proposal-multi-model-rigor-foil-design",
+          "rel": "refines"
+        },
+        {
+          "to": "spec-ai-multi-section-wing-goal-seeking",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-guided-ai-assistant",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "er",
+          "title": "A5. Conceptual domain model (DM1–DM4, DM7, DM14; domain terms only)",
+          "mermaid": "erDiagram\n    PROVIDER_PROFILE_SET ||--|{ PROVIDER_PROFILE : holds\n    PROVIDER_PROFILE ||--o{ EVAL_RECEIPT : \"qualified by (by id)\"\n    PROVIDER_PROFILE_SET ||--o| COUNCIL_ROSTER : names\n    COUNCIL_ROSTER ||--|| COORDINATOR_SEAT : designates\n    COUNCIL_RUN ||--|| COUNCIL_BATCH_CONSENT : \"governed by (by id)\"\n    COUNCIL_RUN ||--|| COUNCIL_CONTEXT_PACKET : \"shares (by hash)\"\n    COUNCIL_RUN ||--|{ COUNCIL_SEAT : seats\n    COUNCIL_RUN ||--|{ COUNCIL_CANDIDATE : evaluates\n    COUNCIL_RUN ||--|{ LEDGER_FACT : \"appends (never rewrites)\"\n    COUNCIL_SEAT ||--|{ COUNCIL_CALL : makes\n    COUNCIL_CANDIDATE ||--|{ COMPUTE_RECEIPT : \"measured by\"\n    COUNCIL_CANDIDATE }o--|| AUTHORING_SOURCE : \"FoilDSL identity (by id)\"\n    ADVERSARY_FINDING }o--|| COUNCIL_CANDIDATE : targets\n    ADVERSARY_FINDING }o--|| COMPUTE_RECEIPT : cites\n    VETO_EVIDENCE ||--|| ADVERSARY_FINDING : checks\n    COORDINATOR_ADJUDICATION ||--|| ADVERSARY_FINDING : rules"
+        },
+        {
+          "kind": "flowchart",
+          "title": "B3. Flow F-MRC-1 — set up providers and the council (realizes US-MRC-1, 2, 3)",
+          "mermaid": "flowchart TD\n    S[\"Open Assistant settings\"] --> M{\"Settings file version?\"}\n    M -- \"1\" --> Mig[\"Read v1 into one profile; on save write v2 and keep assistant.v1.bak\"]\n    M -- \"2\" --> Cards[\"Show three provider cards\"]\n    M -- \"newer than 2\" --> RO[\"Read-only notice: this version cannot save these settings\"]\n    RO --> Cards\n    Mig --> Cards\n    Cards --> En[\"Enable Google Gemini card\"]\n    En --> Ep{\"Endpoint valid: https, no query, no fragment?\"}\n    Ep -- No --> EpErr[\"Inline error names the rule; nothing saved\"]\n    EpErr --> En\n    Ep -- Yes --> Key[\"Store key in Windows Credential Manager\"]\n    Key --> KeyOk{\"Store succeeded?\"}\n    KeyOk -- No --> KeyErr[\"Error: key not stored; card stays without key\"]\n    KeyErr --> Key\n    KeyOk -- Yes --> Model[\"Choose frontier model: curated default or Custom\"]\n    Model --> Fast{\"Equals any fast model id?\"}\n    Fast -- Yes --> FastErr[\"Refused: a fast model cannot design a foil\"]\n    FastErr --> Model\n    Fast -- No --> Ev{\"Passing live eval v3.0 receipt for this id and origin?\"}\n    Ev -- No --> Unev[\"Badge: Unevaluated on this model; offer Run evaluation\"]\n    Unev --> RunEv[\"Run live evaluation with its own billed consent\"]\n    RunEv --> Ev\n    Ev -- Yes --> Count{\"Two or more enabled profiles?\"}\n    Count -- No --> Single[\"Council section hidden; single-provider features unchanged\"]\n    Count -- Yes --> Roster[\"Council section: pick 2-3 evaluated providers and a coordinator\"]\n    Roster --> Bound[\"Bound line shows calls and share of each daily cap\"]\n    Bound --> Save[\"Save: v2 written, zero secrets in the file\"]"
+        },
+        {
+          "kind": "flowchart",
+          "title": "B4. Flow F-MRC-2 — run the council (realizes US-MRC-4, 5, 6, 7)",
+          "mermaid": "flowchart TD\n    A[\"/wing council or CLI wing council\"] --> B{\"Brief present and valid?\"}\n    B -- No --> BErr[\"Refusal names the missing or invalid field; suggest /wing brief\"]\n    B -- Yes --> K{\"Keys stored for 2 or more providers?\"}\n    K -- \"None\" --> T1Off[\"Offer /wing strategize offline; Configure keys action\"]\n    K -- \"One\" --> T2Off[\"Offer /wing strategize with that provider; council needs a second\"]\n    K -- \"2 or more\" --> Seat[\"Resolve seats: frontier id, receipt, daily cap\"]\n    Seat --> Q0{\"2 or more seats qualify?\"}\n    Q0 -- No --> Why[\"Show each excluded seat and why: Unevaluated, Fast model, Daily cap reached, Key not stored\"]\n    Why --> T2Off\n    Q0 -- Yes --> Pk[\"Compile packet, redact, hash; prepare T1 baseline\"]\n    Pk --> C[\"Council consent card: origins, models, receipt dates, bounds, caps, packet hash\"]\n    C --> Dec{\"Send council run?\"}\n    Dec -- \"Not now / Esc\" --> Nothing[\"Nothing sent; decline recorded\"]\n    Dec -- Yes --> S1[\"Stage 1 of 4: proposing designs in parallel, then compile, cite check, screen, guard\"]\n    S1 --> Q1{\"Seats still 2 or more?\"}\n    Q1 -- \"1\" --> FB2[\"Fall back: single-model strategy with the remaining seat; say so\"]\n    Q1 -- \"0\" --> FB1[\"Fall back: offline design rules; nothing more sent; say so\"]\n    Q1 -- \"2 or 3\" --> Dom{\"One candidate ahead on every screened result and guard pass?\"}\n    Dom -- Yes --> Lean[\"Skip Stage 2 calls; goal-seek Round-1 candidates; card notes lean run\"]\n    Dom -- No --> S2[\"Stage 2 of 4: combining designs, then merge duplicates and goal-seek\"]\n    S2 --> S3\n    Lean --> S3[\"Stage 3 of 4: cross-checking; each seat reviews only others' designs\"]\n    S3 --> Rep[\"Apply typed repairs; re-measure; record Veto Evidence\"]\n    Rep --> S4[\"Stage 4 of 4: coordinator decides\"]\n    S4 --> Ver[\"Verify every ruling against the receipts; refuse unsupported dismissals\"]\n    Ver --> Out{\"Any candidate without a blocking issue?\"}\n    Out -- No --> AllV[\"No council pick: show blocking issues and the offline baseline\"]\n    Out -- Yes --> Card[\"CouncilConvergenceCard: Council pick, Runner-up, Ruled out, provenance\"]\n    Card --> Pro[\"/wing promote slug: integrity checks, preview, one undo step\"]\n    Pro --> Tamp{\"Stored shape matches its record?\"}\n    Tamp -- No --> TErr[\"Refused: shape does not match its record; nothing changed\"]\n    Tamp -- Yes --> Solve[\"/solve with its own consent\"]"
+        },
+        {
+          "kind": "flowchart",
+          "title": "B5. Flow F-MRC-3 — interruptions and recovery inside a run (realizes US-MRC-4, 6)",
+          "mermaid": "flowchart TD\n    R[\"Any stage running\"] --> Ev{\"Event\"}\n    Ev -- \"User chooses Cancel or types /wing council stop\" --> Cn[\"Stop new requests; abort in-flight; stop compute within 2 s\"]\n    Cn --> CnOut[\"Card: stopped at stage k; completed results kept; an aborted request may still be billed\"]\n    Ev -- \"Seat timeout, 429 or 5xx\" --> Rt{\"First failure of this call?\"}\n    Rt -- Yes --> Retry[\"Retry once, honouring retry-after 1-60 s\"]\n    Retry --> R\n    Rt -- No --> Un[\"Seat unavailable; its remaining calls not sent\"]\n    Un --> Qm{\"Seats left\"}\n    Qm -- \"2\" --> Deg[\"Continue; badge: 2-model council, 1 seat unavailable\"]\n    Qm -- \"1\" --> FB2[\"Fall back to single-model strategy\"]\n    Qm -- \"0\" --> FB1[\"Fall back to offline design rules\"]\n    Deg --> CoordQ{\"Was it the coordinator?\"}\n    CoordQ -- Yes --> Stand[\"Earliest remaining roster seat adjudicates; report names it\"]\n    CoordQ -- No --> R\n    Stand --> R\n    Ev -- \"Reply fails schema, copy lint or numeral check\" --> SetA[\"That seat's envelope set aside with its reason; seat stays seated\"]\n    SetA --> R\n    Ev -- \"Stage prompt would exceed 32,768 bytes\" --> Over[\"Run stops: not sent; completed results kept\"]\n    Ev -- \"Reply echoes a different packet hash\" --> Stale[\"Envelope refused as stale; seat's design set aside\"]\n    Stale --> R\n    Ev -- \"Model id or receipt changed in Settings\" --> Rev[\"Seat unavailable: Unevaluated on this model\"]\n    Rev --> Qm\n    Ev -- \"Brief or authoring revision changed after the run\" --> St[\"Card and pane show: Out of date, wing changed; Re-run action\"]"
+        }
+      ],
+      "sourceSha256": "1f4aca795917eaef0fdee60c9948b44d94d8da0f174c1e5cc97e62de010bae0c"
+    },
+    {
       "id": "spec-p2p-solver-offload",
       "path": "docs/specs/p2p-solver-offload.md",
       "title": "Spec: run solves on my other computers (local-network solver offload)",
@@ -33281,6 +33353,14 @@ window.DOCS_INDEX = {
       "description": "Open an interactive knowledge artifact."
     },
     {
+      "id": "surface-specs-multi-model-rigor-council",
+      "path": "docs/specs/multi-model-rigor-council.html",
+      "title": "Multi Model Rigor Council",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "spec-multi-model-rigor-council"
+    },
+    {
       "id": "surface-proposals-multi-model-rigor-foil-design",
       "path": "docs/proposals/multi-model-rigor-foil-design.html",
       "title": "Multi Model Rigor Foil Design",
@@ -33665,5 +33745,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave3-cross-harness-2026-12-20"
     }
   ],
-  "graphSha256": "efd6defc984b70847debd542adde7e1f60ca89a08df7443b1d98787e702b590a"
+  "graphSha256": "534ebec5fd5e83ea29ea6a36a307908093f1b0b55068a9c01cef85f0249bcedd"
 };
