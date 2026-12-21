@@ -11,9 +11,26 @@ internal static class AssistantGeminiAndCouncilContractTests
     {
         if (args.Length != 0 && !(args is [var part] && part.StartsWith("--part=1/", StringComparison.Ordinal))) return;
         Check("Architecture_Council_NoEditVerbs", Architecture);
+        Check("AssistantGemini_RedactsAndDetectsUnconfiguredKeys", Redaction);
         Check("AssistantGemini_FrontierAndSegment", Models);
         Check("AssistantGemini_ReviewAndEvidence", Reviews);
         Check("AssistantGemini_DataE", Report);
+    }
+
+    private static void Redaction()
+    {
+        const string key = "AIzaSyD-syntheticTestKey1234567890abcdef";
+        var payload = PromptRedactor.RedactPayload("", $"key={key}.", null, RedactionContext.Empty);
+        Equal("key=[REDACTED_SECRET].", payload.UserPrompt);
+        Equal(1, payload.Summary.SecretsRedacted);
+        Equal(false, payload.CanonicalWirePreview.Contains(key, StringComparison.Ordinal));
+
+        // The settings dialog checks the scrub count without a configured key.
+        Equal(1, PromptRedactor.ScrubSecrets(key, RedactionContext.Empty).SecretsRedacted);
+        const string minimum = "AIza0123456789_123456789";
+        Equal(("[REDACTED_SECRET]", 1), PromptRedactor.ScrubSecrets(minimum, RedactionContext.Empty));
+        string safe = $"{minimum[..^1]} prefix{key}";
+        Equal((safe, 0), PromptRedactor.ScrubSecrets(safe, RedactionContext.Empty));
     }
 
     private static void Report()
