@@ -689,6 +689,36 @@ public static class AssistantResponseContracts
             ],
             ["Never send coordinates, points, control vertices, meshes, forces or lift/drag values."]),
 
+            new AssistantResponseContract(AssistantProposalKind.WingCouncilReview,
+            [
+                new ContractVariant("wing-council-review",
+                [
+                    Req("kind", Const("wing-council-review"), "the proposal kind"),
+                    Req("stage", Enum("disconfirm", "converge"), "the requested stage"),
+                    Req("packetBlake3", Str(), "echo the packet digest exactly"),
+                    Opt("findings", Arr(Obj(
+                        Req("findingId", Str(), "unique finding id"),
+                        Req("candidateId", Enum("α", "β", "γ", "α-r1", "β-r1", "γ-r1"), "blind target"),
+                        Req("dimension", Enum("cavitation", "tip-lift", "exploitation", "tip-re-lsb", "root-bending", "manufacturing", "stall-margin", "roll-yaw"), "constraint"),
+                        Req("severity", Enum("Advisory", "Major", "HardVeto"), "severity"),
+                        Req("computeReceiptCitation", Str(), "receipt id"),
+                        Req("rationale", Str(), "plain text grounded in evidence"),
+                        Opt("repair", AnyOf(
+                            Obj(Req("op", Const("ChannelDelta"), "relative edit"),
+                                Req("channel", Enum("leading", "trailing", "elevation", "twist", "thickness"), "channel"),
+                                Req("eta", Num(), "station 0 to 1"), Req("value", Num(), "delta in metres, degrees or ratio")),
+                            Obj(Req("op", Const("AssignProfile"), "section"), Req("eta", Num(), "station 0 to 1"),
+                                Req("profileId", Str(), "active Gen id")),
+                            Obj(Req("op", Enum("SetArchAngle", "SetWashout"), "angle"), Req("value", Num(), "degrees"))),
+                            "one bounded action"))), "required only for disconfirm"),
+                    Opt("adjudications", Arr(Obj(Req("findingId", Str(), "finding id"),
+                        Req("verdict", Enum("Upheld", "Dismissed", "UpheldRepaired"), "proposed ruling"),
+                        Req("reason", Str(), "grounded reason"))), "required only for converge"),
+                    Opt("proposedOrder", Arr(Enum("α", "β", "γ", "α-r1", "β-r1", "γ-r1")), "required only for converge")
+                ],
+                """{"kind":"wing-council-review","stage":"disconfirm","packetBlake3":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","findings":[]}""")
+            ],
+            ["Return only blind ids. Never supply coordinates, scores or forces."]),
             new AssistantResponseContract(AssistantProposalKind.WingStrategy,
             [
                 new ContractVariant("wing-strategy",

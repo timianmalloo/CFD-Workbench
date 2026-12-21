@@ -200,7 +200,8 @@ public sealed record AssistantValidationInput(
     double? HardMaxSpanMeters = null,
     // FR-038's CFD step (Ruling 311 Q9 lifted for it): the reply proposes the guided loop's one-point 2D-section check.
     bool GuidedSectionCfdCheck = false,
-    IReadOnlyDictionary<string, IReadOnlyList<double>>? MovableChannelEtas = null);
+    IReadOnlyDictionary<string, IReadOnlyList<double>>? MovableChannelEtas = null,
+    string? PacketBlake3 = null, string? CouncilStage = null, IReadOnlySet<BlindCandidateId>? CouncilTargets = null);
 
 public sealed record AssistantResponseValidation(
     AssistantVerdict Verdict,
@@ -221,7 +222,8 @@ public sealed record AssistantResponseValidation(
     RequirementDecompProposal? RequirementDecomp = null,
     CandidateIntentDelta? CandidateIntent = null,
     ContextualQaProposal? ContextualQa = null,
-    WingStrategyProposal? WingStrategy = null);
+    WingStrategyProposal? WingStrategy = null,
+    WingCouncilReviewProposal? WingCouncilReview = null);
 
 /// <summary>
 /// Deterministic T0 validation authority across all seven workbench areas (docs/design/byok-assistants.md §2.3).
@@ -298,6 +300,7 @@ public static class AssistantValidators
             AssistantProposalKind.CandidateIntentDelta => ValidateCandidateIntentDelta(rawJson, input),
             AssistantProposalKind.ContextualQa => GuidedAssistantValidators.ValidateContextualQa(rawJson, input),
             AssistantProposalKind.WingStrategy => ValidateWingStrategy(rawJson, input),
+            AssistantProposalKind.WingCouncilReview => ValidateWingCouncilReview(rawJson, input),
             _ => Refused("unsupported-proposal-kind", $"Unsupported proposal kind '{input.ProposalKind}'.", input.FallbackText)
         };
     }
@@ -1809,6 +1812,85 @@ public static class AssistantValidators
                 WingStrategy: proposal);
         }
     }
+
+    private static bool MatchesReviewShape(JsonElement value, ContractType type) => type.Kind switch
+    {
+        ContractValueType.Object => value.ValueKind == JsonValueKind.Object &&
+            value.EnumerateObject().All(p => type.Properties!.Any(f => f.Name == p.Name)) &&
+            type.Properties!.All(f => value.TryGetProperty(f.Name, out var child)
+                ? MatchesReviewShape(child, f.Type) : !f.Required),
+        ContractValueType.Array => value.ValueKind == JsonValueKind.Array &&
+            value.EnumerateArray().All(item => MatchesReviewShape(item, type.Items!)),
+        ContractValueType.AnyOfObjects => type.Variants!.Any(v => MatchesReviewShape(value, v)),
+        ContractValueType.Number => value.ValueKind == JsonValueKind.Number && double.IsFinite(value.GetDouble()),
+        ContractValueType.String => value.ValueKind == JsonValueKind.String && value.GetString() is { } s &&
+            !string.IsNullOrWhiteSpace(s) && (type.AllowedValues == null || type.AllowedValues.Contains(s)),
+        _ => false
+    };
+
+    public static AssistantResponseValidation ValidateWingCouncilReview(string rawJson, AssistantValidationInput input)
+    {
+        if (!TryParseStrictObject(rawJson, out var doc, out var err)) return err!;
+        using var parsed = doc!;
+        var root = parsed.RootElement;
+        var fields = AssistantResponseContracts.For(AssistantProposalKind.WingCouncilReview).Single.Fields;
+        AssistantResponseValidation Invalid(string code = "WING-COUNCIL-REVIEW-INVALID") =>
+            Refused(code, "Council review refused.", input.FallbackText);
+        if (!MatchesReviewShape(root, new(ContractValueType.Object, fields))) return Invalid();
+
+        static string Text(JsonElement obj, string key) => obj.GetProperty(key).GetString()!;
+        static BlindCandidateId Candidate(string id) => id switch
+        {
+            "α" => BlindCandidateId.Alpha, "β" => BlindCandidateId.Beta, "γ" => BlindCandidateId.Gamma,
+            "α-r1" => BlindCandidateId.AlphaRepair, "β-r1" => BlindCandidateId.BetaRepair,
+            "γ-r1" => BlindCandidateId.GammaRepair, _ => throw new ContractError("WING-COUNCIL-REVIEW-INVALID")
+        };
+        bool Grounded(string text) => Lab01CopyLint.CheckText(text).Passed &&
+            FindUnsupportedNumeral(text, input.SharedContextText ?? input.UserPrompt ?? "",
+                input.ExcerptLines ?? new Dictionary<int, string>()) == null;
+        List<CouncilAdversaryFinding>? findings = null;
+        if (root.TryGetProperty("findings", out var list))
+        {
+            findings = [];
+            foreach (var f in list.EnumerateArray())
+            {
+                string rationale = Text(f, "rationale");
+                if (!Grounded(rationale)) return Invalid();
+                CouncilRepairAction? repair = null;
+                if (f.TryGetProperty("repair", out var action))
+                {
+                    repair = new(Enum.Parse<CouncilRepairKind>(Text(action, "op")),
+                        action.TryGetProperty("value", out var v) ? v.GetDouble() : null,
+                        action.TryGetProperty("channel", out var channel) ? channel.GetString() : null,
+                        action.TryGetProperty("eta", out var eta) ? eta.GetDouble() : null,
+                        action.TryGetProperty("profileId", out var profile) ? profile.GetString() : null);
+                    if (repair.Eta is < 0 or > 1 || !ValidRepair(repair)) return Invalid();
+                }
+                findings.Add(new(Text(f, "findingId"), Candidate(Text(f, "candidateId")), Text(f, "dimension"),
+                    Enum.Parse<CouncilSeverity>(Text(f, "severity")), Text(f, "computeReceiptCitation"), rationale, repair));
+            }
+        }
+        var rulings = root.TryGetProperty("adjudications", out var a) ? a.EnumerateArray().Select(r =>
+            new CouncilAdjudication(Text(r, "findingId"), Enum.Parse<CouncilVetoVerdict>(Text(r, "verdict")), Text(r, "reason"))).ToArray() : null;
+        if (rulings?.Any(r => !Grounded(r.Reason)) == true) return Invalid();
+        var order = root.TryGetProperty("proposedOrder", out var o) ? o.EnumerateArray().Select(i => Candidate(i.GetString()!)).ToArray() : null;
+        var review = new WingCouncilReviewProposal(Text(root, "stage"), Text(root, "packetBlake3"), findings, rulings, order);
+        if (CouncilReviewVerifier.Verify(review, input.CouncilStage, input.PacketBlake3, input.CouncilTargets) is { } refusal)
+            return Invalid(refusal);
+        return new(AssistantVerdict.Shown, ProposalDisposition.Pending, "ok", "Council review validated.",
+            "Council review", [], WingCouncilReview: review);
+    }
+
+    private static bool ValidRepair(CouncilRepairAction repair) => repair.Op switch
+    {
+        CouncilRepairKind.SetArchAngle => repair.Value is >= -15 and <= 15,
+        CouncilRepairKind.SetWashout => repair.Value is >= -8 and <= 2,
+        CouncilRepairKind.AssignProfile => Catalog.Load().Any(p => p.Id == repair.ProfileId &&
+            p.Class == AdmissionClass.Gen && p.DisabledReason == null && p.Coordinates != null),
+        CouncilRepairKind.ChannelDelta => Math.Abs(repair.Value!.Value) <=
+            (repair.Channel switch { "twist" => 15, "thickness" => 0.1, _ => 0.5 }),
+        _ => false
+    };
 
     internal static bool TryParseProvenance(JsonElement root, out List<AssistantFieldProvenance> list, out string error)
     {

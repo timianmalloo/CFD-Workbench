@@ -44,6 +44,7 @@ public sealed partial class OsCredentialStore : ICredentialStore
 
     public bool HasKey(AssistantProviderKind providerKind)
     {
+        _ = ProviderSlug(providerKind);
         if (OperatingSystem.IsWindows())
             return WindowsHasKey(TargetName(providerKind));
         return false;
@@ -51,6 +52,8 @@ public sealed partial class OsCredentialStore : ICredentialStore
 
     public CredentialStoreResult ReadKey(AssistantProviderKind providerKind)
     {
+        if (!Enum.IsDefined(providerKind))
+            return new(false, null, AssistantSettings.UnknownProviderCode, "Unknown assistant provider.");
         if (OperatingSystem.IsWindows())
             return WindowsReadKey(TargetName(providerKind));
         return UnsupportedOs();
@@ -58,6 +61,8 @@ public sealed partial class OsCredentialStore : ICredentialStore
 
     public CredentialStoreResult WriteKey(AssistantProviderKind providerKind, string apiKey)
     {
+        if (!Enum.IsDefined(providerKind))
+            return new(false, null, AssistantSettings.UnknownProviderCode, "Unknown assistant provider.");
         if (!IsSupported)
             return UnsupportedOs();
 
@@ -95,19 +100,22 @@ public sealed partial class OsCredentialStore : ICredentialStore
 
     public CredentialStoreResult DeleteKey(AssistantProviderKind providerKind)
     {
+        if (!Enum.IsDefined(providerKind))
+            return new(false, null, AssistantSettings.UnknownProviderCode, "Unknown assistant provider.");
         if (OperatingSystem.IsWindows())
             return WindowsDeleteKey(TargetName(providerKind));
         return UnsupportedOs();
     }
 
-    private string TargetName(AssistantProviderKind providerKind) =>
+    public string TargetName(AssistantProviderKind providerKind) =>
         $"{targetPrefix}/{ProviderSlug(providerKind)}";
 
     private static string ProviderSlug(AssistantProviderKind providerKind) => providerKind switch
     {
         AssistantProviderKind.Anthropic => "anthropic",
         AssistantProviderKind.OpenAiCompatible => "openai-compatible",
-        _ => throw new ArgumentOutOfRangeException(nameof(providerKind))
+        AssistantProviderKind.GoogleGemini => "google-gemini",
+        _ => throw new Core.ContractError(AssistantSettings.UnknownProviderCode)
     };
 
     private static CredentialStoreResult UnsupportedOs() => new(

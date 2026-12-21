@@ -49,7 +49,7 @@ public sealed class ByokWingStrategist
 
         var (previewReq, _) = BuildPreviewRequest(brief, userPrompt);
         var gate = await assistantService.PreparePreviewAsync(previewReq, redaction, cancellation).ConfigureAwait(false);
-        if (gate.Allowed && gate.Prepared is not null)
+        if (gate.Allowed && gate.Prepared?.Frontier is FrontierModelId)
         {
             return new ByokWingPreviewResult(
                 Allowed: true,
@@ -101,7 +101,7 @@ public sealed class ByokWingStrategist
 
         var (previewReq, validationInput) = BuildPreviewRequest(brief, userPrompt);
         var gate = await assistantService.PreparePreviewAsync(previewReq, redaction, cancellation).ConfigureAwait(false);
-        if (!gate.Allowed || gate.Prepared is null)
+        if (!gate.Allowed || gate.Prepared?.Frontier is not FrontierModelId)
         {
             return FallbackReport(brief, candidateCount, stationCount, seed,
                 $"{gate.Message ?? "BYOK gate refused execution"} ({gate.BlockCode ?? "ASSISTANT-BLOCKED"}).", cancellation);

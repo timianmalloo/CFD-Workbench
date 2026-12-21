@@ -1,3 +1,4 @@
+using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Core.Notebook;
 using System.Reflection;
 
@@ -33,6 +34,7 @@ public static class AssistantContractInventory
         [AssistantProposalKind.RequirementDecomp] = typeof(RequirementDecompProposal),
         [AssistantProposalKind.CandidateIntentDelta] = typeof(CandidateIntentDelta),
         [AssistantProposalKind.WingStrategy] = typeof(WingStrategyProposal),
+        [AssistantProposalKind.WingCouncilReview] = typeof(WingCouncilReviewProposal),
     };
 
     // Fields whose member name is not the field name in PascalCase. "kind" is the discriminator the validator dispatches on.
@@ -119,6 +121,11 @@ public static class AssistantContractInventory
         ["SetupSeedProposal.Taper"] = "SetupController.ApplySetupSeedProposal",
         ["SetupSeedProposal.WashoutDeg"] = "SetupController.ApplySetupSeedProposal",
         ["SetupSeedProposal.WaterTemperatureC"] = "SetupController.ApplySetupSeedProposal",
+        ["WingCouncilReviewProposal.Stage"] = "CouncilReviewVerifier.Verify",
+        ["WingCouncilReviewProposal.PacketBlake3"] = "CouncilReviewVerifier.Verify",
+        ["WingCouncilReviewProposal.Findings"] = "CouncilReviewVerifier.Verify",
+        ["WingCouncilReviewProposal.Adjudications"] = "CouncilReviewVerifier.Verify",
+        ["WingCouncilReviewProposal.ProposedOrder"] = "CouncilReviewVerifier.Verify",
         ["WingStrategyProposal.ArchAngleDeg"] = "ByokWingStrategist.StrategizeAsync",
         ["WingStrategyProposal.ArchFamily"] = "ByokWingStrategist.StrategizeAsync",
         ["WingStrategyProposal.ArchetypeTitle"] = "ByokWingStrategist.StrategizeAsync",
