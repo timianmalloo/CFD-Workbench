@@ -204,7 +204,7 @@ Following Ruling 363 (`t7b-spalding-activate` joined on `main` at `043c3515`), `
 | 7 | `e245_a6_sp` | example | fresh 24.5 C | +6 deg | 1.15 um / auto Spalding | `1d1d3b26` | **PASS** (`spalding-all-yplus`, v3) | `1.011` | `1.921` (corner 1.919, cap 1.921, wing 1.800) | `0.431572` | `0.0193683` | iter 1144 (`Converged: residuals <= 1.7e-06`) | 2 h 44 m (record 2.59 h) | **PASS** |
 | 8 | `t245_a3_sp` | tapered | fresh 24.5 C | +3 deg | 1.15 um / auto Spalding | `8405f019` | **PASS** (`spalding-all-yplus`, v3) | `0.941` | `1.933` (corner 1.933, cap 1.782, wing 1.313) | `0.185974` | `0.0118813` | iter 1002 (`Converged: residuals <= 3.5e-06`) | 3 h 38 m (record 3.34 h) | **PASS** |
 | 9 | `e245_a3_sp` | example | fresh 24.5 C | +3 deg | 1.15 um / auto Spalding | `f3458a45` | **PASS** (`spalding-all-yplus`, v3) | `0.962` | `1.871` (corner 1.871, cap 1.722, wing 1.434) | `0.193232` | `0.0119575` | iter 946 (`Converged: residuals <= 3.4e-06`) | 2 h 47 m (record 2.56 h) | **PASS** |
-| 10 | `e18s_a10_sp` | example | salt 18 C | +10 deg | 1.15 um / auto Spalding | — | — | — | — | — | — | — | — | pending |
+| 10 | `e18s_a10_sp` | example | salt 18 C | +10 deg | 1.15 um / auto Spalding | `9a0358d7` | **PASS** (`spalding-all-yplus`, v3) | `0.884` | `1.979` (corner 1.803, cap 1.906, wing 1.979) | `0.743501` | `0.0386313` | iter 1278 (`Converged: residuals <= 1.6e-06`) | 3 h 16 m (record 3.16 h) | **PASS** |
 | 11 | `a10k25` | example | salt 15 C | +10 deg | 1.25 um / auto Spalding (Ruling 351, no override) | — | — | — | — | — | — | — | — | pending |
 
 ### Run 1 (`r1_spalding`, `6f6807bb`) — Paired `R1` (`8444f0fa`) Equivalence Gate (`spalding-wall-law-fallback.md` §5.2)
