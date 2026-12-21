@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-21T02:23:39Z",
+  "generated": "2026-12-21T05:45:19Z",
   "audit": [
     {
       "actor": null,
@@ -55967,6 +55967,38 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-21T02:23:39Z",
       "duration_seconds": 0.0
+    },
+    {
+      "id": "al-01MABJ41D2WMYFK3JXQEHJZFSM",
+      "shortname": "join-wave4-batch-r371",
+      "datetime": "2026-12-21T05:45:19Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "Joined wave4/batch-convergence (dc1d8652 + 6156b517 + e7d43b25, all tracks Adversary-cleared PASS across AGY Neon, Claude Opus, Codex Astra, Grok 4.7): FR-190 GoogleGemini BYOK & FrontierModelId, FR-191 AssistantSettingsStore v2 ProviderProfileSet, FR-192 MultiModelRigorCouncil 4-stage engine, FR-193 30-row q-eval-corpus/1 replay benchmark, FR-194 CLI multi-provider & wing council parity, FR-195 Multi-provider Settings & Studio /wing council UI, t29 StayAwake VM lag fix, and Run 4..5/11 (t245_am4_sp, e245_am4_sp) PASS. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/wing-council-benchmark/README.md",
+        "docs/backlog/forensic-review-rev2.md",
+        "docs/coordination/wave4-multi-model-council-2026-12-20.md",
+        "docs/proof/fr160-envelope/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Converge and prove Wave-4 Multi-Model Rigor Council + Google Gemini BYOK (FR-190..195) end-to-end across Core, Analysis, CLI, and Desktop.",
+      "done_when": "Full test ring (Core, Analysis, CLI, Desktop), readiness ring, check-docs, xaml-token-lint, and 12/12 verify gates pass and push cleanly to origin/main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-21T05:27:50Z",
+      "duration_seconds": 1049.0
     }
   ],
   "changes": [
