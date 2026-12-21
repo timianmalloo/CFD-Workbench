@@ -31,6 +31,138 @@
                       Grid.Row="0"
                       Grid.Column="0"
                       Spacing="{StaticResource DialogSpacing}">
+          <!-- Read-only notice when settings file version is newer than v2 -->
+          <Border x:Name="FutureVersionBanner"
+                  IsVisible="False"
+                  Classes="eval-banner"
+                  Background="{DynamicResource SurfaceSoftBrush}"
+                  BorderBrush="{DynamicResource WarningBrush}"
+                  BorderThickness="{StaticResource PropRailThickness}"
+                  Padding="{StaticResource Space2}">
+            <TextBlock x:Name="FutureVersionBannerText"
+                       Text="This version cannot save these newer settings. You can inspect them read-only."
+                       TextWrapping="Wrap"
+                       FontSize="{StaticResource CaptionSize}"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource InkBrush}" />
+          </Border>
+
+          <!-- Notice when an active council run is using the selected provider -->
+          <Border x:Name="CouncilBusyNoticeBanner"
+                  IsVisible="False"
+                  Classes="eval-banner"
+                  Background="{DynamicResource SurfaceSoftBrush}"
+                  BorderBrush="{DynamicResource WarningBrush}"
+                  BorderThickness="{StaticResource PropRailThickness}"
+                  Padding="{StaticResource Space2}">
+            <TextBlock x:Name="CouncilBusyNoticeText"
+                       Text="A council run is using this provider"
+                       TextWrapping="Wrap"
+                       FontSize="{StaticResource CaptionSize}"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource InkBrush}" />
+          </Border>
+
+          <!-- Provider profiles overview strip (Anthropic, OpenAI-compatible, Google Gemini) -->
+          <Border x:Name="ProviderProfilesSection"
+                  Background="{DynamicResource CanvasBrush}"
+                  BorderBrush="{DynamicResource LineBrush}"
+                  BorderThickness="{StaticResource HairlineThickness}"
+                  CornerRadius="{StaticResource RoundedSm}"
+                  Padding="{StaticResource Space2}">
+            <StackPanel Spacing="{StaticResource StackGap1}">
+              <TextBlock x:Name="ProviderProfilesHeadingText"
+                         Text="Providers"
+                         FontWeight="SemiBold"
+                         FontSize="{StaticResource PropTitleSize}"
+                         Foreground="{DynamicResource InkBrush}" />
+              <TextBlock x:Name="EnableProviderHintText"
+                         IsVisible="False"
+                         Text="Enable a provider to use the assistant"
+                         TextWrapping="Wrap"
+                         FontSize="{StaticResource CaptionSize}"
+                         Foreground="{DynamicResource MutedBrush}" />
+              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="{StaticResource StackGap1}">
+                <Border x:Name="AnthropicProfileCard"
+                        Grid.Column="0"
+                        Background="{DynamicResource SurfaceBrush}"
+                        BorderBrush="{DynamicResource LineBrush}"
+                        BorderThickness="{StaticResource HairlineThickness}"
+                        CornerRadius="{StaticResource RoundedSm}"
+                        Padding="{StaticResource Space1}">
+                  <StackPanel Spacing="{StaticResource ActivityRailBadgeGap}">
+                    <CheckBox x:Name="AnthropicEnabledCheck"
+                              Content="Anthropic"
+                              AutomationProperties.Name="Enable Anthropic provider" />
+                    <TextBlock x:Name="AnthropicProfileStatusText"
+                               FontSize="{StaticResource CaptionSize}"
+                               Foreground="{DynamicResource MutedBrush}"
+                               TextWrapping="Wrap" />
+                    <Button x:Name="SelectAnthropicCardButton"
+                            Content="Edit"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            AutomationProperties.Name="Edit Anthropic profile" />
+                  </StackPanel>
+                </Border>
+                <Border x:Name="OpenAiProfileCard"
+                        Grid.Column="1"
+                        Background="{DynamicResource SurfaceBrush}"
+                        BorderBrush="{DynamicResource LineBrush}"
+                        BorderThickness="{StaticResource HairlineThickness}"
+                        CornerRadius="{StaticResource RoundedSm}"
+                        Padding="{StaticResource Space1}">
+                  <StackPanel Spacing="{StaticResource ActivityRailBadgeGap}">
+                    <CheckBox x:Name="OpenAiEnabledCheck"
+                              Content="OpenAI-compatible"
+                              AutomationProperties.Name="Enable OpenAI-compatible provider" />
+                    <TextBlock x:Name="OpenAiProfileStatusText"
+                               FontSize="{StaticResource CaptionSize}"
+                               Foreground="{DynamicResource MutedBrush}"
+                               TextWrapping="Wrap" />
+                    <Button x:Name="SelectOpenAiCardButton"
+                            Content="Edit"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            AutomationProperties.Name="Edit OpenAI-compatible profile" />
+                  </StackPanel>
+                </Border>
+                <Border x:Name="GeminiProfileCard"
+                        Grid.Column="2"
+                        Background="{DynamicResource SurfaceBrush}"
+                        BorderBrush="{DynamicResource LineBrush}"
+                        BorderThickness="{StaticResource HairlineThickness}"
+                        CornerRadius="{StaticResource RoundedSm}"
+                        Padding="{StaticResource Space1}">
+                  <StackPanel Spacing="{StaticResource ActivityRailBadgeGap}">
+                    <CheckBox x:Name="GeminiEnabledCheck"
+                              Content="Google Gemini"
+                              AutomationProperties.Name="Enable Google Gemini provider" />
+                    <TextBlock x:Name="GeminiProfileStatusText"
+                               FontSize="{StaticResource CaptionSize}"
+                               Foreground="{DynamicResource MutedBrush}"
+                               TextWrapping="Wrap" />
+                    <Button x:Name="SelectGeminiCardButton"
+                            Content="Edit"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            AutomationProperties.Name="Edit Google Gemini profile" />
+                  </StackPanel>
+                </Border>
+              </Grid>
+              <Grid x:Name="ActiveProviderRow"
+                    IsVisible="False"
+                    ColumnDefinitions="Auto,*"
+                    ColumnSpacing="{StaticResource StackGap2}">
+                <TextBlock x:Name="ActiveProviderLabelText"
+                           Grid.Column="0"
+                           Text="Active provider"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource MutedBrush}" />
+                <ComboBox x:Name="ActiveProviderPicker"
+                          Grid.Column="1"
+                          HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="Active provider for single-model features" />
+              </Grid>
+            </StackPanel>
+          </Border>
           <!-- Section 1: API key (OS credential store) -->
           <Border Background="{DynamicResource CanvasBrush}"
                   BorderBrush="{DynamicResource LineBrush}"
@@ -116,12 +248,21 @@
                            Grid.Row="2"
                            Grid.Column="0"
                            Text="Model identifier"
-                           VerticalAlignment="Center"
+                           VerticalAlignment="Top"
+                           Margin="{StaticResource Space1}"
                            Foreground="{DynamicResource MutedBrush}" />
-                <TextBox x:Name="ModelIdBox"
-                         Grid.Row="2"
-                         Grid.Column="1"
-                         AutomationProperties.Name="Model identifier" />
+                <StackPanel Grid.Row="2" Grid.Column="1" Spacing="{StaticResource StackGap1}">
+                  <ComboBox x:Name="FrontierPresetPicker"
+                            HorizontalAlignment="Stretch"
+                            AutomationProperties.Name="Curated frontier model preset" />
+                  <TextBox x:Name="ModelIdBox"
+                           AutomationProperties.Name="Model identifier" />
+                  <TextBlock x:Name="CustomModelNoticeText"
+                             IsVisible="False"
+                             TextWrapping="Wrap"
+                             FontSize="{StaticResource CaptionSize}"
+                             Foreground="{DynamicResource MutedBrush}" />
+                </StackPanel>
 
                 <TextBlock x:Name="OptionalFastModelIdLabelText"
                            Grid.Row="3"
@@ -180,6 +321,73 @@
                          TextWrapping="Wrap"
                          FontSize="{StaticResource CaptionSize}"
                          Foreground="{DynamicResource InkBrush}" />
+            </StackPanel>
+          </Border>
+
+          <!-- Section 3b: Multi-Model Foil Council (visible only when >= 2 enabled profiles exist) -->
+          <Border x:Name="CouncilSection"
+                  IsVisible="False"
+                  Background="{DynamicResource CanvasBrush}"
+                  BorderBrush="{DynamicResource LineBrush}"
+                  BorderThickness="{StaticResource HairlineThickness}"
+                  CornerRadius="{StaticResource RoundedSm}"
+                  Padding="{StaticResource Space3}">
+            <StackPanel Spacing="{StaticResource StackGap2}">
+              <TextBlock x:Name="CouncilSectionHeadingText"
+                         Text="Council"
+                         FontWeight="SemiBold"
+                         FontSize="{StaticResource PropTitleSize}"
+                         Foreground="{DynamicResource InkBrush}" />
+              <TextBlock x:Name="CouncilRosterHelpText"
+                         Text="Choose 2 or 3 evaluated providers. Each designs, then reviews the others' designs."
+                         TextWrapping="Wrap"
+                         FontSize="{StaticResource CaptionSize}"
+                         Foreground="{DynamicResource MutedBrush}" />
+              <StackPanel Spacing="{StaticResource StackGap1}">
+                <CheckBox x:Name="CouncilSeatAnthropicCheck"
+                          Content="Anthropic"
+                          AutomationProperties.Name="Include Anthropic in council roster" />
+                <TextBlock x:Name="CouncilSeatAnthropicNote"
+                           FontSize="{StaticResource CaptionSize}"
+                           Foreground="{DynamicResource MutedBrush}"
+                           TextWrapping="Wrap" />
+                <CheckBox x:Name="CouncilSeatOpenAiCheck"
+                          Content="OpenAI-compatible"
+                          AutomationProperties.Name="Include OpenAI-compatible in council roster" />
+                <TextBlock x:Name="CouncilSeatOpenAiNote"
+                           FontSize="{StaticResource CaptionSize}"
+                           Foreground="{DynamicResource MutedBrush}"
+                           TextWrapping="Wrap" />
+                <CheckBox x:Name="CouncilSeatGeminiCheck"
+                          Content="Google Gemini"
+                          AutomationProperties.Name="Include Google Gemini in council roster" />
+                <TextBlock x:Name="CouncilSeatGeminiNote"
+                           FontSize="{StaticResource CaptionSize}"
+                           Foreground="{DynamicResource MutedBrush}"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{StaticResource StackGap2}">
+                <TextBlock x:Name="CoordinatorModelLabelText"
+                           Grid.Column="0"
+                           Text="Coordinator model"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource MutedBrush}" />
+                <ComboBox x:Name="CoordinatorModelPicker"
+                          Grid.Column="1"
+                          HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="Coordinator model" />
+              </Grid>
+              <TextBlock x:Name="CoordinatorModelHelpText"
+                         Text="Decides between findings. It cannot clear a blocking issue on its own design without a recomputed result."
+                         TextWrapping="Wrap"
+                         FontSize="{StaticResource CaptionSize}"
+                         Foreground="{DynamicResource MutedBrush}" />
+              <TextBlock x:Name="CouncilBoundText"
+                         IsVisible="False"
+                         Classes="pnl-cell"
+                         FontFamily="{StaticResource MonoFontFamily}"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource MutedBrush}" />
             </StackPanel>
           </Border>
           </StackPanel>
