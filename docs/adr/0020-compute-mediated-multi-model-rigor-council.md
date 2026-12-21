@@ -1,0 +1,80 @@
+---
+id: adr-0020-compute-mediated-multi-model-rigor-council
+title: "ADR-0020: Compute-mediated Multi-Model Rigor Council"
+type: adr
+status: proposed
+owner: "@t28b-arch-multi-model-council"
+phase: "architecture — /define-architecture (Wave 4, Ruling 370)"
+tags: [adr, hydrofoil, wing-design, rigor-council, loa, persistence, foildsl, byok]
+links:
+  - { to: architecture-multi-model-rigor-council, rel: documents }
+  - { to: spec-multi-model-rigor-council, rel: implements }
+  - { to: adr-0019-google-gemini-byok-and-settings-v2, rel: depends-on }
+  - { to: adr-0018-hybrid-multi-section-wing-strategy-and-goal-seeking, rel: refines }
+  - { to: adr-foildsl-authority, rel: depends-on }
+  - { to: rulings, rel: depends-on }
+review-by: "2027-06-20"
+summary: >-
+  A bounded four-stage council cross-examines wing proposals against local compute receipts.
+  One scoped batch consent limits egress, and an immutable report preserves decisions and reconstructible FoilDSL.
+---
+
+# ADR-0020 · Compute-mediated Multi-Model Rigor Council
+
+**Proposed · 20 December 2026.** Pending non-author review and Owner ruling. Applies [Ruling 370](../notes/rulings.md), [specification §A5–A10](../specs/multi-model-rigor-council.md) and the [council architecture](../architecture/multi-model-rigor-council.md). Depends on [ADR-0019](0019-google-gemini-byok-and-settings-v2.md).
+
+## Context
+
+[ADR-0018](0018-hybrid-multi-section-wing-strategy-and-goal-seeking.md) provides deterministic wing search and a single-model proposal path. A legal proposal can still overlook a coupled physical constraint. Before choosing a candidate for a costly solve, a designer needs to see who challenged it, which operating point failed and whether a change actually fixed it. Asking more models raises cost, disclosure and self-review risks. The value of this additional review remains unmeasured.
+
+## Decision
+
+Add `MultiModelRigorCouncil` as an explicit T3 opt-in. Compose LOA E (Generate-Verify-Select) with B (Adversarial Ensemble). Every model role uses LOA-T3 frontier reasoning under Q-fast-pin. LOA-T0 owns policy, computation and all effects. Retain the T1 offline and T2 single-provider paths.
+
+### Scoped AI-04 coverage
+
+The [provider profile set](0019-google-gemini-byok-and-settings-v2.md) resolves 2–3 distinct enabled provider kinds with passing live eval v3.0 receipts. The user designates a coordinator among them. Recheck every model, receipt, origin and daily allowance before transmission. No other feature gains multiple destinations.
+
+`CouncilBatchConsent` protects coverage independently of `CouncilRun`. This third root preserves the separate preview, acceptance, decline and consumption lifecycle in spec §A5. Preview the canonical redacted `CouncilContextPacket` byte-for-byte, its `PacketBlake3`, stage template versions, roster, origins, model ids, receipt dates, coordinator and succession, provider UTC caps used and remaining, and byte, token, call and request bounds. Decline sends nothing.
+
+For N seats allow `3N + 1 ≤ 10` logical calls and `2 × (3N + 1) ≤ 20` physical HTTP requests. Spend at most one retry per logical call on timeout, 429 or 5xx. Clamp Retry-After to 1–60 s. A retry consumes its own provider credit. Key each attempt by local consent instance, stage, seat and ordinal. Persist a reservation before dispatch and link its outcome. Record the exact serialized body `PayloadSha256`, consent id, model id, usage or “Not recorded” for every attempt. Never repeat an uncertain send after restart. Cancellation may leave an already transmitted attempt billable.
+
+Refuse an uncovered request with `WING-COUNCIL-CONSENT-MISMATCH`. Stop before sending a prompt or body above 32,768 UTF-8 bytes with `WING-COUNCIL-PROMPT-OVERSIZE`. Preserve all ledger rows. Reject a mismatched packet echo with `WING-COUNCIL-STALE-PACKET`.
+
+### Compute barriers and scoped COMMIT-04 amendment
+
+1. **OPEN.** Each seat proposes one validated `WingStrategy` in parallel. Compile against the catalog, check at least three known K3D citations, run the single Tier-1/Tier-2 screen and `ExploitationGuard`. Assign blind α/β/γ ids by seeded shuffle. Record refusals without discarding the seat.
+2. **COLLABORATE.** Models see the blind Round-1 ledger. Validate each hybrid as `WingStrategy` and resolve all cited metrics. Merge duplicate section triple, outline and arch, retaining co-authors. Skip these model calls only when a guard-passing candidate Pareto-dominates every peer under FR-150. In either case tune the finalists with `MultiFidelityGoalSeeker` before review, at most eight evaluations per archetype and 300 s total search budget.
+3. **DISCONFIRM.** Enforce `author != reviewer` including co-authors in both blind target projection and reply validation. Every HardVeto needs a matching compute receipt and a deterministic §A7.1 threshold. Unresolved citations become Advisory, thresholdless vetoes become Major. A single deterministic repair cycle accepts only `ChannelDelta`, `AssignProfile`, `SetArchAngle` or `SetWashout`. Recompile and remeasure once at the same point. Preserve original and successor rows.
+4. **CONVERGE.** The designated Coordinator Model participated in stages 1–3. It now proposes rulings against all findings and local Veto Evidence. Verify `Upheld`, `Dismissed` and `UpheldRepaired` individually. Dismissal requires a receipt that fails to support the claim. Clearance after repair requires a new passing measurement. On its own or a co-authored design the coordinator may clear a HardVeto **only** with post-repair compute clearance. Otherwise record `WING-COUNCIL-COI-DISMISSAL` and retain the veto. No unsupported ruling can clear a block. Select only independently reviewed, guard-passing candidates without standing vetoes. If none qualify, show no pick and the offline baseline for comparison.
+
+Stages 3–4 use `AssistantProposalKind.WingCouncilReview`. Register it across contracts, response schema, validators and `AssistantContractInventory` with FR-054 product CIL readers for every root property. Preserve the v3.0 evaluation baseline. Models supply typed proposals only. No raw geometry, calculated scores, tool calls or edits reach authoring from a model.
+
+Keep provider attribution local until the final report and Studio view. Validate and redact peer text, neutralize delimiters and fence each excerpt as `<<<CFDW_QUOTED_DATA kind="peer" id="…">>>` through `<<<END_CFDW_QUOTED_DATA>>>`. Apply the 4,096-byte marked excerpt cap and untrusted-data system instruction. Every model reply remains subject to independent validation.
+
+### Failure and persistence
+
+After exhausted retry, mark the seat unavailable. Continue 3 → 2 visibly. If the coordinator is lost before Stage 4, name the earliest remaining roster seat as stand-in within the same disclosed limits. Never open another final slot. Below quorum, reuse the sole valid remaining OPEN proposal plus T1 fill for T2, otherwise fall back to T1. Send zero additional requests. Cancel immediately closes admission, aborts HTTP, stops compute within 2 s and retains all completed facts without partial geometry.
+
+`CouncilRun` protects **disposition follows evidence**. Seal one immutable `WingCouncilReport` per run with `schemaVersion: 1` and `artifactKind: "wing-council"`. Use consent-time seat and evaluator versions as dimensions. Append one fact per event and one receipt per candidate revision, stage, evaluator, point, station/channel and metric. Link corrections by id. Keep historical versions unchanged. Count bytes, tokens and calls only at their native grain. Never add ratios, drag, speeds or margins across candidates. Derive rankings and active vetoes by folding rows. The [architecture §3](../architecture/multi-model-rigor-council.md) defines keys, history and readers.
+
+This operational dimensional representation (DM13) pays a latest-row lookup and replay cost to preserve evidence. Rebuild memory indexes from the report. DATA-E requires exact `FoilDslBase64Chunks`, `SourceBlake3` and `SurfaceHash` for each candidate. Only `/wing promote` may reconstruct, check both digests, parse and assess certified geometry, preview and commit one undoable revision through `AuthoringSession` under [ADR-0002](0002-foildsl-authority.md). Refuse tampering without mutation. Retain `Tier2UnverifiedFor3dRans` and separate solve consent.
+
+## Rejected options
+
+| Option | Reason |
+|---|---|
+| Free-form LLM chat bus | Direct peer instructions, unbounded turns and model tool use undermine consent and reproducibility. |
+| Uncoordinated voting without cross-examination | Agreement cannot prove a threshold crossing or its repair. |
+| Second mutable council database | Introduces competing geometry and verdict authority and requires synchronization with authoring. |
+
+## Consequences
+
+The four barriers trade latency and up to twenty billed requests for traceable challenges. A full ledger can exceed the prompt limit and stop a run. Blind labels cannot guarantee anonymity. Co-authorship can exhaust independent reviewers. No claim of improvement is permitted without a passing Q-eval receipt. Existing single-provider users can keep their workflow.
+
+## Verification controls
+
+- Replay fixed packets, seeds and replies through CLI and Studio. Require equal reports apart from times and durations. Compare full, lean, cancelled, all-vetoed and degraded results. Inspect `wing.council.*` and reconcile all attempts to consent.
+- Inject forged citations, self-review, a co-author dismissal, delimiter injection, a changed packet and oversize evidence. Verify one measured repair, no second repair and no unauthorized request.
+- Count actual requests under concurrent cap pressure, timeout and coordinator loss. Assert no further send below quorum and no replay after uncertain delivery. Verify tampered chunks leave the authoring revision unchanged.
+- Require inventory getter coverage, deterministic Q-eval replay and explicit live benchmark consent. Independent reviewers assess LOA C1–C11 and the residual risks in architecture §7 before acceptance.
