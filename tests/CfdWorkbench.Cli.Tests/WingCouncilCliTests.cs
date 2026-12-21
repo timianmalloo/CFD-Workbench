@@ -27,6 +27,8 @@ internal static class WingCouncilCliTests
         await Check("AssistantMultiProvider_ProfileRosterEval", ProfileAsync);
         await Check("AssistantMultiProvider_RefusalsAndFutureSettings", RefusalsAsync);
         await Check("WingCouncilCli_ConsentAndExplain", ConsentAsync);
+        await Check("WingCouncilCli_KeylessSeat", dir => ExclusionAsync(dir, hasKey: false));
+        await Check("WingCouncilCli_UnevaluatedSeat", dir => ExclusionAsync(dir, hasKey: true));
         await Check("WingCouncilCli_ChangedTermsAndCancellation", ChangedTermsAsync);
         await Check("WingCouncilCli_AmbiguousPreview", AmbiguousAsync);
         await Check("WingCouncilCli_BoundsAndReparse", BoundsAsync);
@@ -40,24 +42,29 @@ internal static class WingCouncilCliTests
         if (!pass) throw new InvalidOperationException(message);
     }
 
-    private sealed class Credentials : ICredentialStore
+    private sealed class Credentials(bool hasOpenAiKey = false) : ICredentialStore
     {
         public bool IsSupported => true;
-        public bool HasKey(AssistantProviderKind kind) => kind != AssistantProviderKind.OpenAiCompatible;
+        public bool HasKey(AssistantProviderKind kind) => kind != AssistantProviderKind.OpenAiCompatible || hasOpenAiKey;
         public CredentialStoreResult ReadKey(AssistantProviderKind kind) => throw new InvalidOperationException("Unexpected key read");
         public CredentialStoreResult WriteKey(AssistantProviderKind kind, string key) => throw new NotSupportedException();
         public CredentialStoreResult DeleteKey(AssistantProviderKind kind) => throw new NotSupportedException();
     }
 
-    private static async Task<string> InvokeAsync(int expected, Replay? engine, params string[] args)
+    private static Task<string> InvokeAsync(int expected, Replay? engine, params string[] args) =>
+        InvokeAsync(expected, engine, engine == null ? null : new Credentials(), args);
+
+    private static async Task<string> InvokeAsync(int expected, Replay? engine, Credentials? credentials, params string[] args)
     {
         var writer = new StringWriter();
         int exit = args[0] == "assistant"
             ? await AssistantVerb.RunAsync(args, writer, new Credentials(), default)
-            : engine == null ? await Cli.RunAsync(args, writer)
-            : await WingGoalSeekVerb.RunAsync(args, writer, council: engine, credentials: new Credentials());
+            : credentials == null ? await Cli.RunAsync(args, writer)
+            : await WingGoalSeekVerb.RunAsync(args, writer, council: engine, credentials: credentials);
         string text = writer.ToString();
         Require(!text.Contains(Canary) && !text.Contains("Recommended", StringComparison.OrdinalIgnoreCase), "Unsafe CLI copy");
+        if (!args.Contains("--json"))
+            Require(Lab01CopyLint.CheckText(text).Passed, $"LAB-01 violation in {args[0]} {args[1]}");
         Require(exit == expected, $"Expected {expected}, got {exit}: {text[..Math.Min(text.Length, 400)]}");
         return text;
     }
@@ -105,21 +112,47 @@ internal static class WingCouncilCliTests
         Require(File.ReadAllText(store.SettingsPath) == future, "Future settings overwritten");
     }
 
-    private static async Task SeedAsync(string dir, string endpoint = AssistantSettings.DefaultGeminiEndpoint)
+    private static async Task SeedAsync(string dir, string endpoint = AssistantSettings.DefaultGeminiEndpoint,
+        bool evaluateOpenAi = false)
     {
         var settings = AssistantSettings.CreateDefault();
         var google = AssistantProviderKind.GoogleGemini;
-        ProviderProfile[] profiles = [.. settings.Providers, new(google, true, endpoint, FrontierModelId.DefaultFor(google))];
+        var openAi = AssistantProviderKind.OpenAiCompatible;
+        ProviderProfile[] profiles = [.. settings.Providers,
+            new(openAi, true, AssistantSettings.DefaultOpenAiEndpoint, FrontierModelId.DefaultFor(openAi)),
+            new(google, true, endpoint, FrontierModelId.DefaultFor(google))];
         var save = await new AssistantSettingsStore(dir).SaveSettingsAsync(settings with
         {
             Providers = profiles, CouncilRoster = [AssistantProviderKind.Anthropic, google], CoordinatorProvider = google,
-            EvalReceipts = profiles.Select(p => AssistantPersistenceAndCliTests.BuildPassingReceipt(p.ProviderKind, p.EndpointUrl, p.FrontierModelId)).ToArray()
+            EvalReceipts = profiles.Where(p => p.ProviderKind != openAi || evaluateOpenAi)
+                .Select(p => AssistantPersistenceAndCliTests.BuildPassingReceipt(p.ProviderKind, p.EndpointUrl, p.FrontierModelId)).ToArray()
         });
         Require(save.Succeeded, save.Code ?? "Failed to seed");
     }
 
     private static Task<string> CouncilAsync(string dir, Replay engine, int exit, params string[] flags) =>
         InvokeAsync(exit, engine, ["wing", "council", "--preset", "downwind", "--seed", "42", "--store", dir, .. flags]);
+
+    private static async Task ExclusionAsync(string dir, bool hasKey)
+    {
+        // Give OpenAI exactly one of the two prerequisites so each exclusion is independent.
+        await SeedAsync(dir, evaluateOpenAi: !hasKey);
+        var engine = new Replay();
+        var credentials = new Credentials(hasKey);
+        Task<string> Preview(int exit, string roster) => InvokeAsync(exit, engine, credentials,
+            "wing", "council", "--preset", "downwind", "--store", dir, "--seats", roster,
+            "--coordinator", "openai-compatible", "--json");
+
+        var preview = JsonSerializer.Deserialize<JsonElement>(await Preview(0, "anthropic,openai-compatible,google-gemini"));
+        var providers = preview.GetProperty("seats").EnumerateArray().Select(s => s.GetProperty("providerKind").GetString());
+        Require(providers.SequenceEqual(["Anthropic", "GoogleGemini"]) &&
+            preview.GetProperty("coordinatorProvider").GetString() == "Anthropic" &&
+            preview.GetProperty("maxLogicalCalls").GetInt32() == 7 && preview.GetProperty("maxPhysicalRequests").GetInt32() == 14,
+            "Preview did not exclude the ineligible coordinator or recalculate bounds");
+        var refusal = JsonSerializer.Deserialize<JsonElement>(await Preview(2, "anthropic,openai-compatible"));
+        Require(refusal.GetProperty("code").GetString() == "WING-COUNCIL-BELOW-QUORUM" && engine.Calls == 0,
+            "Expected a quorum refusal without dispatch");
+    }
 
     private static async Task ConsentAsync(string dir)
     {
@@ -140,15 +173,19 @@ internal static class WingCouncilCliTests
         Require(mismatch.Contains("WING-COUNCIL-") && engine.Calls == 0, "Sent without consent");
         File.WriteAllText(path, "old");
         string summary = await CouncilAsync(dir, engine, 0, "--confirm-packet-blake3", Hash, "--out", path, "--out-dir", dir);
+        Require(summary.Contains("Council · completed"), "Missing council completion");
         Require(engine.Calls == 1 && summary.Contains("Council pick") && File.Exists(Path.Combine(dir, "g1-alpha.foil")), "Export failed");
         var bytes = File.ReadAllBytes(path);
         Require(WingCouncilReport.Read(bytes).ArtifactKind == "wing-council" && !Directory.EnumerateFiles(dir, "*.tmp").Any(), "Invalid report");
-        string explain = await InvokeAsync(0, null, "wing", "explain", path);
-        foreach (string label in new[] { "GoogleGemini", "Council pick", "Runner-up", "Upheld", "Repair", "Tier2UnverifiedFor3dRans", "Stage 4" })
-            Require(explain.Contains(label), $"Missing {label}");
         var json = JsonSerializer.Deserialize<JsonElement>(await InvokeAsync(0, null, "wing", "explain", path, "--json"));
         Require(json.GetProperty("sourceArtifactKind").GetString() == "wing-council", "Wrong source");
+        Require(json.GetProperty("outcome").GetString() == "Converged", "JSON outcome changed");
         var edited = JsonNode.Parse(bytes)!;
+        edited["facts"]!.AsArray().Last()!["data"]!["outcome"] = "converged";
+        File.WriteAllText(path, edited.ToJsonString());
+        string explain = await InvokeAsync(0, null, "wing", "explain", path);
+        foreach (string label in new[] { "Council · completed", "GoogleGemini", "Council pick", "Runner-up", "Upheld", "Repair", "Tier2UnverifiedFor3dRans", "Stage 4" })
+            Require(explain.Contains(label), $"Missing {label}");
         var chunks = edited["candidates"]![1]!["foilDslBase64Chunks"]!;
         string chunk = chunks[0]!.GetValue<string>();
         chunks[0] = (chunk[0] == 'A' ? "B" : "A") + chunk[1..];
@@ -216,7 +253,7 @@ internal static class WingCouncilCliTests
     {
         await SeedAsync(dir);
         var hasEngine = typeof(OfflineWingStrategist).Assembly.GetType("CfdWorkbench.Analysis.WingDesign.MultiModelRigorCouncil") != null;
-        string result = await InvokeAsync(hasEngine ? 0 : 2, null, "wing", "council", "--preset", "downwind", "--store", dir, "--json");
+        string result = await InvokeAsync(hasEngine ? 0 : 2, null, new Credentials(), "wing", "council", "--preset", "downwind", "--store", dir, "--json");
         Require(result.Contains(hasEngine ? "packetBlake3" : "WING-COUNCIL-UNAVAILABLE"), "Unexpected default engine resolution");
     }
 
@@ -224,12 +261,10 @@ internal static class WingCouncilCliTests
     {
         public int Calls;
         public bool Cancel;
-        private WingDesignBrief? brief;
 
         public Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief input, IReadOnlyList<CouncilSeatSpec> seats,
             AssistantProviderKind coordinator, int seed, CancellationToken ct)
         {
-            brief = input;
             return Task.FromResult(new CouncilBatchConsent("test", new("private", Hash, "brief", seed), seats, coordinator,
                 new Dictionary<string, string> { ["open"] = "1" }));
         }
@@ -244,11 +279,12 @@ internal static class WingCouncilCliTests
             var rows = new List<CouncilCandidateLedgerRow>();
             if (!Cancel)
             {
-                var strategy = new OfflineWingStrategist(new CatalogEnvelopeEvaluator()).Strategize(brief!, 2, 3, 42, ct);
-                foreach (var c in strategy.Candidates)
+                // Replay two real foils without running catalog strategy generation in the CLI harness.
+                foreach (var bytes in new[] { Cli.ExampleBytes(), FoilSource.NewDefault() })
                 {
                     string id = rows.Count == 0 ? "alpha" : "beta";
-                    rows.Add(new(id, [seats[rows.Count].SeatId], c.FoilDslBase64Chunks, c.SourceBlake3, c.SurfaceHash, Slug: "g1-" + id));
+                    rows.Add(new(id, [seats[rows.Count].SeatId], WingReportModels.ChunkBytes(bytes),
+                        Identity.Blake3(bytes), FoilSource.Parse(bytes).SurfaceHash!, Slug: "g1-" + id));
                 }
             }
             CouncilFact[] facts = [

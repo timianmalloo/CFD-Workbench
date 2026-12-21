@@ -468,18 +468,24 @@ internal static class WingGoalSeekVerb
             leader == null || !roster.Contains(leader.Value))
             throw new ContractError("WING-COUNCIL-ROSTER-INVALID", "Select two or three distinct seats and a coordinator among them.");
 
+        var credStore = credentials ?? new OsCredentialStore();
         var seats = new List<CouncilSeatSpec>();
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         foreach (var kind in roster)
         {
+            if (!credStore.HasKey(kind)) continue;
             int used = await store.CountDailyRequestsUtcAsync(kind, today, ct);
             if (used == int.MaxValue) throw new ContractError("ASSISTANT-QUOTA-UNAVAILABLE");
-            seats.Add(CouncilSeatSpec.Resolve(settings, kind, used));
+            try { seats.Add(CouncilSeatSpec.Resolve(settings, kind, used)); }
+            catch (ContractError) { continue; }
         }
+        if (seats.Count < 2)
+            throw new ContractError("WING-COUNCIL-BELOW-QUORUM", "At least two enabled, evaluated frontier providers with saved keys are required.");
+        var effectiveLeader = seats.Any(s => s.ProviderKind == leader.Value) ? leader.Value : seats[0].ProviderKind;
 
         using var transport = council == null ? new ByokLlmTransport() : null;
-        council ??= ResolveCouncil(new AssistantService(credentials ?? new OsCredentialStore(), store, transport!), store);
-        var consent = await council.PreviewAsync(brief, seats, leader.Value, seed, ct);
+        council ??= ResolveCouncil(new AssistantService(credStore, store, transport!), store);
+        var consent = await council.PreviewAsync(brief, seats, effectiveLeader, seed, ct);
         if (consent.Packet.PacketBlake3.Length != 64 || !consent.Packet.PacketBlake3.All(Uri.IsHexDigit))
             throw new ContractError("WING-COUNCIL-STALE-PACKET", "Invalid preview packet hash.");
         if (confirm == null)
@@ -645,6 +651,7 @@ internal static class WingGoalSeekVerb
             });
             return;
         }
+        if (string.Equals(outcome, "Converged", StringComparison.OrdinalIgnoreCase)) outcome = "completed";
         await output.WriteLineAsync($"Council · {outcome ?? "outcome not recorded"} {stopCode}");
         foreach (var seat in report.Seats)
             await output.WriteLineAsync($"{seat.SeatId} · {seat.ProviderKind} · {seat.ModelId}{(seat.Coordinator ? " (coordinator)" : "")}");
