@@ -205,31 +205,61 @@ internal static class AssistantPersistenceAndCliTests
                 }
             }
 
-            // 4. Fail-closed never-write on version > 1 (preserves bytes byte-for-byte).
-            string v2Root = TestTemp.NewDirectory("assistant-v2-");
+            // 4. Fail-closed never-write on future schema version (> CurrentVersion) and rejected unknown property on current version (preserves bytes byte-for-byte).
+            int futureVersion = AssistantSettings.CurrentVersion + 1;
+            string futureRoot = TestTemp.NewDirectory("assistant-future-");
             try
             {
-                var v2Store = new AssistantSettingsStore(v2Root);
-                Directory.CreateDirectory(v2Store.AssistantDirectory);
-                const string v2Text = "{\"format\":\"cfdw-assistant\",\"version\":2,\"futureField\":true}\n";
-                byte[] v2Bytes = Encoding.UTF8.GetBytes(v2Text);
-                await File.WriteAllBytesAsync(v2Store.SettingsPath, v2Bytes);
+                var futureStore = new AssistantSettingsStore(futureRoot);
+                Directory.CreateDirectory(futureStore.AssistantDirectory);
+                string futureText = $$"""{"format":"{{AssistantSettings.FormatId}}","version":{{futureVersion}},"futureField":true}""" + "\n";
+                byte[] futureBytes = Encoding.UTF8.GetBytes(futureText);
+                await File.WriteAllBytesAsync(futureStore.SettingsPath, futureBytes);
 
-                var v2Load = await v2Store.LoadSettingsAsync();
-                if (v2Load.Outcome != "never-write" || !v2Load.NeverWrite || !v2Load.Codes.Contains("ASSISTANT-VERSION"))
-                    throw new Exception($"v2 file did not trigger never-write/ASSISTANT-VERSION: {v2Load.Outcome}");
+                var futureLoad = await futureStore.LoadSettingsAsync();
+                if (futureLoad.Outcome != "never-write" || !futureLoad.NeverWrite ||
+                    !futureLoad.Settings.FutureVersionReadOnly ||
+                    futureLoad.Settings.LoadedSchemaVersion != futureVersion ||
+                    !futureLoad.Codes.Contains(AssistantSettings.FutureVersionCode))
+                    throw new Exception($"v{futureVersion} file did not trigger never-write/{AssistantSettings.FutureVersionCode}: {futureLoad.Outcome} [{string.Join(",", futureLoad.Codes)}]");
 
-                var v2Save = await v2Store.SaveSettingsAsync(AssistantSettings.CreateDefault());
-                if (v2Save.Succeeded || v2Save.Outcome != "never-write")
-                    throw new Exception($"v2 SaveSettingsAsync must return never-write, got {v2Save.Outcome}");
+                var futureSave = await futureStore.SaveSettingsAsync(AssistantSettings.CreateDefault());
+                if (futureSave.Succeeded || futureSave.Outcome != "never-write" || futureSave.Code != AssistantSettings.FutureVersionCode)
+                    throw new Exception($"v{futureVersion} SaveSettingsAsync must return never-write/{AssistantSettings.FutureVersionCode}, got {futureSave.Outcome}/{futureSave.Code}");
 
-                byte[] afterBytes = await File.ReadAllBytesAsync(v2Store.SettingsPath);
-                if (!v2Bytes.SequenceEqual(afterBytes))
-                    throw new Exception("v2 file bytes were altered!");
+                byte[] afterBytes = await File.ReadAllBytesAsync(futureStore.SettingsPath);
+                if (!futureBytes.SequenceEqual(afterBytes))
+                    throw new Exception($"v{futureVersion} file bytes were altered!");
             }
             finally
             {
-                if (Directory.Exists(v2Root)) Directory.Delete(v2Root, recursive: true);
+                if (Directory.Exists(futureRoot)) Directory.Delete(futureRoot, recursive: true);
+            }
+
+            string unknownPropRoot = TestTemp.NewDirectory("assistant-unknown-prop-");
+            try
+            {
+                var unknownStore = new AssistantSettingsStore(unknownPropRoot);
+                Directory.CreateDirectory(unknownStore.AssistantDirectory);
+                string unknownText = $$"""{"format":"{{AssistantSettings.FormatId}}","version":{{AssistantSettings.CurrentVersion}},"futureField":true}""" + "\n";
+                byte[] unknownBytes = Encoding.UTF8.GetBytes(unknownText);
+                await File.WriteAllBytesAsync(unknownStore.SettingsPath, unknownBytes);
+
+                var unknownLoad = await unknownStore.LoadSettingsAsync();
+                if (unknownLoad.Outcome != "rejected" || !unknownLoad.NeverWrite || !unknownLoad.Codes.Contains("ASSISTANT-SCHEMA"))
+                    throw new Exception($"v{AssistantSettings.CurrentVersion} unknown-property file did not fail closed with rejected/ASSISTANT-SCHEMA: {unknownLoad.Outcome} [{string.Join(",", unknownLoad.Codes)}]");
+
+                var unknownSave = await unknownStore.SaveSettingsAsync(AssistantSettings.CreateDefault());
+                if (unknownSave.Succeeded || unknownSave.Outcome != "never-write")
+                    throw new Exception($"v{AssistantSettings.CurrentVersion} unknown-property SaveSettingsAsync must return never-write, got {unknownSave.Outcome}");
+
+                byte[] afterUnknownBytes = await File.ReadAllBytesAsync(unknownStore.SettingsPath);
+                if (!unknownBytes.SequenceEqual(afterUnknownBytes))
+                    throw new Exception($"v{AssistantSettings.CurrentVersion} unknown-property file bytes were altered!");
+            }
+            finally
+            {
+                if (Directory.Exists(unknownPropRoot)) Directory.Delete(unknownPropRoot, recursive: true);
             }
 
             // 5. Symlink / junction refusal.
