@@ -446,6 +446,11 @@
                 </StackPanel>
               </Border>
 
+              <!-- Wave-4 Inline Left-Rail Gate: Multi-Model Design Council Batch Consent -->
+              <StackPanel x:Name="CouncilConsentHost"
+                          IsVisible="False"
+                          Spacing="{StaticResource StackGap2}" />
+
               <!-- FR-165: an assistant geometry proposal is inspected before it mutates the wing (Apply / Correct / Reject) -->
               <Border x:Name="CadProposalCard"
                       IsVisible="False"

@@ -318,6 +318,8 @@ public static class AssistantResponseContracts
         }
 
         Line("Current accepted design revision (use as baseAcceptedId)", input.CurrentAcceptedId);
+        Line("Council stage", input.CouncilStage);
+        Line("Required packetBlake3", input.PacketBlake3);
         Line("Selected sample run id (sampleRunId)", input.SampleRunId);
         List("Run ids you may cite", input.AllowedRunIds);
         List("Quantity ids you may cite", input.AllowedQuantityIds);
@@ -689,11 +691,50 @@ public static class AssistantResponseContracts
             ],
             ["Never send coordinates, points, control vertices, meshes, forces or lift/drag values."]),
 
+            new AssistantResponseContract(AssistantProposalKind.WingCouncilReview,
+            [
+                new ContractVariant("wing-council-review",
+                [
+                    Req("kind", Const("wing-council-review"), "the proposal kind"),
+                    Req("stage", Enum("disconfirm", "converge"), "the requested stage"),
+                    Req("packetBlake3", Str(), "echo the packet digest exactly"),
+                    Opt("findings", Arr(Obj(
+                        Req("findingId", Str(), "unique finding id"),
+                        Req("candidateId", Enum("α", "β", "γ", "α-r1", "β-r1", "γ-r1"), "blind target"),
+                        Req("dimension", Enum("cavitation", "tip-lift", "exploitation", "tip-re-lsb", "root-bending", "manufacturing", "stall-margin", "roll-yaw"), "constraint"),
+                        Req("severity", Enum("Advisory", "Major", "HardVeto"), "severity"),
+                        Req("computeReceiptCitation", Str(), "receipt id"),
+                        Req("rationale", Str(), "plain text grounded in evidence"),
+                        Opt("repair", AnyOf(
+                            Obj(Req("op", Const("ChannelDelta"), "relative edit"),
+                                Req("channel", Enum("leading", "trailing", "elevation", "twist", "thickness"), "channel"),
+                                Req("eta", Num(), "station 0 to 1"), Req("value", Num(), "delta in metres, degrees or ratio")),
+                            Obj(Req("op", Const("AssignProfile"), "section"), Req("eta", Num(), "station 0 to 1"),
+                                Req("profileId", Str(), "active Gen id")),
+                            Obj(Req("op", Enum("SetArchAngle", "SetWashout"), "angle"), Req("value", Num(), "degrees"))),
+                            "one bounded action"))), "required only for disconfirm"),
+                    Opt("adjudications", Arr(Obj(Req("findingId", Str(), "finding id"),
+                        Req("verdict", Enum("Upheld", "Dismissed", "UpheldRepaired"), "proposed ruling"),
+                        Req("reason", Str(), "grounded reason"))), "required only for converge"),
+                    Opt("proposedOrder", Arr(Enum("α", "β", "γ", "α-r1", "β-r1", "γ-r1")), "required only for converge")
+                ],
+                """{"kind":"wing-council-review","stage":"disconfirm","packetBlake3":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","findings":[]}""")
+            ],
+            ["Return only blind ids. Never supply coordinates, scores or forces."]),
             new AssistantResponseContract(AssistantProposalKind.WingStrategy,
             [
                 new ContractVariant("wing-strategy",
                 [
                     Req("kind", Const("wing-strategy"), "the proposal kind"),
+                    Opt("packetBlake3", Str(), "required for council stages only, echo the packet digest exactly"),
+                    Opt("thesis", Str(), "OPEN only, state the design hypothesis"),
+                    Opt("assumptions", Arr(Str()), "OPEN only, assumptions behind the hypothesis"),
+                    Opt("failureEdge", Str(), "OPEN only, where the hypothesis may fail"),
+                    Opt("inheritsFrom", Arr(Obj(
+                        Req("candidateId", Enum("α", "β", "γ"), "blind first-round candidate"),
+                        Req("trait", Str(), "inherited design trait"),
+                        Req("ledgerMetricCited", Str(), "name the supporting ledger metric"))), "COLLABORATE only"),
+                    Opt("goalSeekTargets", Arr(Str()), "COLLABORATE only, targets for local tuning"),
                     Req("archetypeTitle", Str(), "short plain-English title for this wing archetype"),
                     Req("summary", Str(), "one or two plain sentences; numerals only from shared context"),
                     Req("rootProfileId", Str(), "an admitted Gen catalog profile id"),

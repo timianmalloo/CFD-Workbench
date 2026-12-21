@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using CfdWorkbench.Analysis;
@@ -13,7 +15,7 @@ using CfdWorkbench.Persistence.Assistant;
 namespace CfdWorkbench.Cli;
 
 /// <summary>
-/// <c>cfd-workbench wing brief|strategize|goal-seek|explain</c> (<c>FR-148..152</c>, <c>B1</c>).
+/// <c>cfd-workbench wing brief|strategize|goal-seek|council|explain</c> (<c>FR-148..152</c>, <c>FR-194</c>).
 /// </summary>
 internal static class WingGoalSeekVerb
 {
@@ -30,7 +32,9 @@ internal static class WingGoalSeekVerb
         string[] args,
         TextWriter output,
         AnalysisHost? analysis = null,
-        CancellationToken cancellation = default)
+        CancellationToken cancellation = default,
+        IMultiModelRigorCouncil? council = null,
+        ICredentialStore? credentials = null)
     {
         if (args.Length < 2)
         {
@@ -53,6 +57,7 @@ internal static class WingGoalSeekVerb
                 "brief" => await RunBriefAsync(args, output, cancellation),
                 "strategize" => await RunStrategizeAsync(args, output, cancellation),
                 "goal-seek" => await RunGoalSeekAsync(args, output, analysis, cancellation),
+                "council" => await RunCouncilAsync(args, output, council, credentials, cancellation),
                 "explain" => await RunExplainAsync(args, output, cancellation),
                 _ => await WriteUnknownSubcommandAsync(output)
             };
@@ -65,7 +70,7 @@ internal static class WingGoalSeekVerb
         catch (ContractError error)
         {
             await Cli.WriteAsync(output, new { schemaVersion = 1, code = error.Code, reason = error.Reason });
-            return Cli.ExitForCode(error.Code);
+            return error.Code == "ASSISTANT-IO" ? 5 : Cli.ExitForCode(error.Code);
         }
         catch (IOException)
         {
@@ -98,6 +103,8 @@ internal static class WingGoalSeekVerb
             "  goal-seek  (--strategy <strategy.json> | --brief <brief.json> | <brief flags>) [--candidates 2..4] [--max-evals <n>]",
             "             [--wall-budget-s <sec>] [--seed <k>] [--unfreeze-thickness --max-deflection-pct <p> [--laminate <id>]]",
             "             [--out <report.json>] [--out-dir <dir>] [--json]",
+            "  council    (--brief <brief.json> | --preset <id> | <brief flags>) [--seats <kinds>] [--coordinator <kind>]",
+            "             [--seed <k>] [--confirm-packet-blake3 <hex>] [--store <dir>] [--out <file.json>] [--out-dir <dir>] [--json]",
             "  explain    <report-or-strategy.json> [--candidate <slug>] [--json]",
             "Exit codes: 0 success, 2 invalid input/refusal, 4 geometry/budget limit, 5 file I/O (DOC-IO), 130 cancelled."
         ];
@@ -407,6 +414,275 @@ internal static class WingGoalSeekVerb
         return 0;
     }
 
+    private static async Task<int> RunCouncilAsync(string[] args, TextWriter output,
+        IMultiModelRigorCouncil? council, ICredentialStore? credentials, CancellationToken ct)
+    {
+        if (AssistantVerb.ContainsApiKeyArg(args))
+            throw new ContractError(AssistantVerb.KeyArgvCode, "Use the OS credential manager.");
+
+        string? briefPath = null, preset = null, seatList = null, coordinator = null, confirm = null;
+        string? storeDir = null, outPath = null, outDir = null;
+        bool json = false;
+        int seed = 42;
+        var flags = new BriefFlagAccumulator();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 2; i < args.Length; i++)
+        {
+            string flag = args[i];
+            if (!seen.Add(flag)) throw new ContractError("WING-COUNCIL-USAGE", "Duplicate option.");
+            switch (flag)
+            {
+                case "--json": json = true; break;
+                case "--brief": briefPath = NextArg(args, ref i, flag); break;
+                case "--preset": preset = NextArg(args, ref i, flag); break;
+                case "--seats": seatList = NextArg(args, ref i, flag); break;
+                case "--coordinator": coordinator = NextArg(args, ref i, flag); break;
+                case "--seed": seed = ParseIntArg(NextArg(args, ref i, flag), flag, int.MinValue, int.MaxValue, "WING-BRIEF-INVALID"); break;
+                case "--confirm-packet-blake3": confirm = NextArg(args, ref i, flag); break;
+                case "--store": storeDir = NextArg(args, ref i, flag); break;
+                case "--out": outPath = NextArg(args, ref i, flag); break;
+                case "--out-dir": outDir = NextArg(args, ref i, flag); break;
+                default:
+                    if (!flags.TryConsume(flag, args, ref i)) throw new ContractError("WING-COUNCIL-USAGE", "Unknown option.");
+                    break;
+            }
+        }
+        if (preset != null)
+        {
+            if (briefPath != null || flags.Discipline != null)
+                throw new ContractError("WING-BRIEF-INVALID", "Choose one of --preset, --discipline or --brief.");
+            flags.Discipline = preset;
+            var defaults = DisciplinePresets.ResolvePurpose(preset).Preset;
+            flags.SpeedsRaw ??= FormattableString.Invariant($"{defaults.CruiseMinKnots},{defaults.CruiseMaxKnots}");
+        }
+        var brief = await ResolveBriefAsync(briefPath, flags, ct);
+        var store = new AssistantSettingsStore(CouncilPath(storeDir ?? AssistantVerb.DefaultStoreDirectory()));
+        if (HasReparsePointInPath(store.AssistantDirectory))
+            throw new ContractError("DOC-IO", "Linked assistant directories are refused.");
+        var loaded = await store.LoadSettingsAsync(ct);
+        if (loaded.NeverWrite) throw new ContractError(loaded.Codes.FirstOrDefault() ?? "ASSISTANT-SETTINGS");
+        var settings = loaded.Settings;
+        var roster = seatList?.Split(',').Select(AssistantVerb.ParseProvider).ToArray() ?? settings.CouncilRoster;
+        var leader = coordinator == null ? settings.CoordinatorProvider : AssistantVerb.ParseProvider(coordinator);
+        if (roster.Count is < 2 or > 3 || roster.Distinct().Count() != roster.Count ||
+            leader == null || !roster.Contains(leader.Value))
+            throw new ContractError("WING-COUNCIL-ROSTER-INVALID", "Select two or three distinct seats and a coordinator among them.");
+
+        var credStore = credentials ?? new OsCredentialStore();
+        var seats = new List<CouncilSeatSpec>();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        foreach (var kind in roster)
+        {
+            if (!credStore.HasKey(kind)) continue;
+            int used = await store.CountDailyRequestsUtcAsync(kind, today, ct);
+            if (used == int.MaxValue) throw new ContractError("ASSISTANT-QUOTA-UNAVAILABLE");
+            try { seats.Add(CouncilSeatSpec.Resolve(settings, kind, used)); }
+            catch (ContractError) { continue; }
+        }
+        if (seats.Count < 2)
+            throw new ContractError("WING-COUNCIL-BELOW-QUORUM", "At least two enabled, evaluated frontier providers with saved keys are required.");
+        var effectiveLeader = seats.Any(s => s.ProviderKind == leader.Value) ? leader.Value : seats[0].ProviderKind;
+
+        using var transport = council == null ? new ByokLlmTransport() : null;
+        council ??= ResolveCouncil(new AssistantService(credStore, store, transport!), store);
+        var consent = await council.PreviewAsync(brief, seats, effectiveLeader, seed, ct);
+        if (consent.Packet.PacketBlake3.Length != 64 || !consent.Packet.PacketBlake3.All(Uri.IsHexDigit))
+            throw new ContractError("WING-COUNCIL-STALE-PACKET", "Invalid preview packet hash.");
+        if (confirm == null)
+        {
+            BindPreview(store, consent, today, consume: false);
+            await WriteConsentAsync(output, consent, json);
+            return 0;
+        }
+        if (confirm != consent.Packet.PacketBlake3)
+            throw new ContractError("WING-COUNCIL-STALE-PACKET", "Packet hash differs. Preview again.");
+        if (outPath != null)
+        {
+            var (fullPath, _) = ValidateOutputPath(outPath);
+            if (fullPath.StartsWith(store.AssistantDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                throw new ContractError("DOC-IO", "Export outside the private assistant directory.");
+        }
+        if (outDir != null && (HasReparsePointInPath(CouncilPath(outDir)) || File.Exists(outDir)))
+            throw new ContractError("DOC-IO", "Unsafe output directory.");
+
+        ct.ThrowIfCancellationRequested();
+        BindPreview(store, consent, today, consume: true);
+        var report = await council.RunAsync(consent with { Accepted = true }, ct: ct);
+        // The engine seals completed facts even on cancellation. Finish exporting that evidence.
+        byte[] bytes = report.ToJsonBytes();
+        if (bytes.Length > MaxJsonBytes) throw new ContractError("DOC-IO", "Report exceeds the 4 MiB limit.");
+        string wire = Encoding.UTF8.GetString(bytes);
+        if (outPath != null) await WriteAtomicUtf8Async(outPath, wire, CancellationToken.None);
+        if (outDir != null)
+            await WriteFoilArtifactsAsync(outDir, report.Candidates.Select(c =>
+                (c.Slug ?? throw new ContractError("WING-ARTIFACT-INVALID"), c.FoilDslBase64Chunks, c.SourceBlake3, c.SurfaceHash)), CancellationToken.None);
+        if (json) await output.WriteLineAsync(wire);
+        else await ExplainCouncilAsync(output, report, null, false);
+        return Field(report.Facts.LastOrDefault(f => f.Kind == "terminal"), "outcome") switch
+        {
+            "Cancelled" or "cancelled" => 130,
+            "StoppedByRefusal" or "refused" => 2,
+            _ => 0
+        };
+    }
+
+    private static string CouncilPath(string path)
+    {
+        try { return Path.GetFullPath(path); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            throw new ContractError("DOC-IO", "Invalid council path.");
+        }
+    }
+
+    // The Analysis engine ships independently. Match its required services by type and
+    // leave optional measurement and policy dependencies at their declared defaults.
+    private static IMultiModelRigorCouncil ResolveCouncil(AssistantService service, AssistantSettingsStore store)
+    {
+        var type = typeof(OfflineWingStrategist).Assembly.GetType("CfdWorkbench.Analysis.WingDesign.MultiModelRigorCouncil");
+        if (type != null && typeof(IMultiModelRigorCouncil).IsAssignableFrom(type))
+        {
+            foreach (var ctor in type.GetConstructors())
+            {
+                var parameters = ctor.GetParameters();
+                if (parameters.Length < 2 || parameters[0].ParameterType != typeof(AssistantService) ||
+                    !parameters[1].ParameterType.IsInstanceOfType(store) ||
+                    parameters.Skip(2).Any(p => !p.HasDefaultValue && p.ParameterType != typeof(CatalogEnvelopeEvaluator))) continue;
+                object?[] values = [service, store, .. parameters.Skip(2).Select(p =>
+                    p.ParameterType == typeof(CatalogEnvelopeEvaluator) ? new CatalogEnvelopeEvaluator() : p.DefaultValue)];
+                try { return (IMultiModelRigorCouncil)ctor.Invoke(values); }
+                catch (TargetInvocationException) { break; }
+            }
+        }
+        throw new ContractError("WING-COUNCIL-UNAVAILABLE", "This build has no compatible council engine.");
+    }
+
+    // One outstanding preview per store. Packet identity alone does not cover changes
+    // to the coordinator, origin, receipt, caps or templates. Store only the two digests.
+    private static void BindPreview(AssistantSettingsStore store, CouncilBatchConsent consent, DateOnly day, bool consume)
+    {
+        string path = Path.Combine(store.AssistantDirectory, "council-preview.sha256");
+        if (HasReparsePointInPath(path)) throw new ContractError("DOC-IO", "Linked preview files are refused.");
+        var terms = new
+        {
+            day, consent.Packet.PacketBlake3, consent.Packet.BriefBlake3, consent.Packet.Seed,
+            consent.Seats, consent.CoordinatorProvider, consent.MaxLogicalCalls, consent.MaxPhysicalRequests,
+            CouncilBatchConsent.MaxPromptBytes, templates = consent.TemplateVersions.OrderBy(t => t.Key, StringComparer.Ordinal)
+        };
+        byte[] packet = Convert.FromHexString(consent.Packet.PacketBlake3);
+        byte[] fingerprint = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(terms));
+        const string mismatch = "WING-COUNCIL-CONSENT-MISMATCH";
+        if (consume && !File.Exists(path)) throw new ContractError(mismatch, "Preview first.");
+        using var file = new FileStream(path, consume ? FileMode.Open : FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        bool matches = false, conflict = false;
+        if (file.Length == packet.Length + fingerprint.Length)
+        {
+            Span<byte> pending = stackalloc byte[packet.Length + fingerprint.Length];
+            file.ReadExactly(pending);
+            bool samePacket = pending[..packet.Length].SequenceEqual(packet);
+            matches = samePacket && pending[packet.Length..].SequenceEqual(fingerprint);
+            conflict = samePacket && !matches;
+        }
+        // A hash shared by two different previews cannot select which terms the user saw.
+        // Invalidate both under the same lock before returning the refusal.
+        file.SetLength(0);
+        if (!consume && !conflict)
+        {
+            file.Write(packet);
+            file.Write(fingerprint);
+        }
+        file.Flush(flushToDisk: true);
+        if (conflict || (consume && !matches))
+            throw new ContractError(mismatch, "No unique matching consent. Preview again.");
+    }
+
+    private static async Task WriteConsentAsync(TextWriter output, CouncilBatchConsent consent, bool json)
+    {
+        var seats = consent.Seats.Select(s => new
+        {
+            providerKind = s.ProviderKind.ToString(), s.EndpointOrigin, frontierModelId = s.ModelId.Value,
+            evalThresholdsVersion = AssistantEvalSuite.EvalThresholdsVersion, s.ReceiptId, s.EvaluatedAtUtc, s.DailyRequestCap, s.DailyUsedUtc,
+            dailyHeadroom = Math.Max(0, s.DailyRequestCap - s.DailyUsedUtc), s.PerRequestMaxTokens, s.TimeoutSeconds
+        }).ToArray();
+        if (json)
+        {
+            await Cli.WriteAsync(output, new
+            {
+                schemaVersion = 1, consentRequired = true, consent.ConsentId, consent.Packet.PacketBlake3, consent.Packet.Seed,
+                seats, coordinatorProvider = consent.CoordinatorProvider.ToString(), consent.TemplateVersions,
+                consent.MaxLogicalCalls, consent.MaxPhysicalRequests, CouncilBatchConsent.MaxPromptBytes
+            });
+            return;
+        }
+        await output.WriteLineAsync($"Council preview · coordinator {consent.CoordinatorProvider} · seed {consent.Packet.Seed}");
+        foreach (var s in seats)
+            await output.WriteLineAsync($"{s.providerKind} · {s.EndpointOrigin} · {s.frontierModelId} · eval v{AssistantEvalSuite.EvalThresholdsVersion} {s.EvaluatedAtUtc:O} · UTC {s.DailyUsedUtc}/{s.DailyRequestCap} ({s.dailyHeadroom} left) · {s.PerRequestMaxTokens} output tokens/request · {s.TimeoutSeconds}s timeout");
+        await output.WriteLineAsync($"At most {consent.MaxLogicalCalls} calls, {consent.MaxPhysicalRequests} requests including retries, {CouncilBatchConsent.MaxPromptBytes} UTF-8 bytes/request.");
+        await output.WriteLineAsync("Templates: " + string.Join(", ", consent.TemplateVersions.Select(t => $"{t.Key} {t.Value}")));
+        await output.WriteLineAsync($"No requests sent. Confirm with --confirm-packet-blake3 {consent.Packet.PacketBlake3}");
+    }
+
+    private static string? Field(CouncilFact? fact, string key) =>
+        fact != null && fact.Data.ValueKind == JsonValueKind.Object && fact.Data.TryGetProperty(key, out var value)
+            && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static async Task ExplainCouncilAsync(TextWriter output, WingCouncilReport report, string? slug, bool json)
+    {
+        var terminal = report.Facts.LastOrDefault(f => f.Kind == "terminal");
+        string? pick = Field(terminal, "pick"), runnerUp = Field(terminal, "runnerUp");
+        string? outcome = Field(terminal, "outcome"), stopCode = Field(terminal, "stopCode");
+        var seats = report.Seats.ToDictionary(s => s.SeatId);
+        var candidates = FilterCandidates(report.Candidates, c => c.Slug ?? c.CandidateId, slug)
+            .Select(c => new
+            {
+                key = $"g{c.Generation}:{c.CandidateId}", c.Slug, c.ParentId, c.Authors,
+                providers = c.Authors.Select(id => seats[id].ProviderKind).ToArray(), c.SourceBlake3, c.SurfaceHash
+            }).ToArray();
+        var stages = report.Facts.Select(f => f.Stage).Distinct().ToArray();
+        var decisions = report.Facts.Where(f => f.Kind is "finding" or "adjudication" or "repair" or "repair-check"
+            or "repair-none" or "repair-failed" or "repair-conflict" or "lean-skip" or "disposition").ToArray();
+        if (json)
+        {
+            await Cli.WriteAsync(output, new
+            {
+                schemaVersion = 1, artifactKind = "wing-explain", sourceArtifactKind = report.ArtifactKind,
+                report.RunId, report.PacketBlake3, report.Seed, report.Seats, candidates, stages, decisions,
+                outcome, stopCode, pick, runnerUp, verificationStatus = WingReportModels.Unverified3dRansStatus
+            });
+            return;
+        }
+        if (string.Equals(outcome, "Converged", StringComparison.OrdinalIgnoreCase)) outcome = "completed";
+        await output.WriteLineAsync($"Council · {outcome ?? "outcome not recorded"} {stopCode}");
+        foreach (var seat in report.Seats)
+            await output.WriteLineAsync($"{seat.SeatId} · {seat.ProviderKind} · {seat.ModelId}{(seat.Coordinator ? " (coordinator)" : "")}");
+        foreach (var c in candidates)
+            await output.WriteLineAsync($"{c.key} ({c.Slug}) by {string.Join(", ", c.providers)}");
+        string[] names = ["open", "collaborate", "disconfirm", "converge"];
+        for (int i = 0; i < names.Length; i++)
+        {
+            string stage = names[i];
+            string state = stage == "collaborate" && decisions.Any(d => d.Kind == "lean-skip") ? "skipped" :
+                stages.Contains(stage) ? "recorded" : "not recorded";
+            await output.WriteLineAsync($"Stage {i + 1} · {stage} · {state}");
+        }
+        foreach (var f in decisions)
+        {
+            string? detail = f.Kind switch
+            {
+                "finding" => $"Finding {Field(f, "finding")} · {Field(f, "candidate")} · {Field(f, "effective")} · {Field(f, "dimension")}",
+                "adjudication" => $"Veto {Field(f, "finding")} · {Field(f, "verdict")} {Field(f, "refusal")}",
+                "repair" => $"Repair {Field(f, "candidate")} → {Field(f, "child")} {Field(f, "op")}",
+                "repair-check" => $"Repair check {Field(f, "finding")} · {Field(f, "child")} · {Field(f, "verdict")}",
+                "repair-none" or "repair-failed" or "repair-conflict" => $"Repair {Field(f, "candidate")} · {f.Kind} {Field(f, "code")}",
+                "disposition" when Field(f, "disposition") == "ruled-out" => $"Ruled out · {Field(f, "candidate")}",
+                _ => null
+            };
+            if (detail != null) await output.WriteLineAsync(detail);
+        }
+        await output.WriteLineAsync($"Council pick: {pick ?? "none"} · Runner-up: {runnerUp ?? "none"}");
+        await output.WriteLineAsync($"{WingReportModels.Unverified3dRansStatus} · Screening only. No 3D RANS verification.");
+    }
+
     private static async Task<int> RunExplainAsync(string[] args, TextWriter output, CancellationToken cancellation)
     {
         if (args.Length < 3 || args[2].StartsWith("--", StringComparison.Ordinal))
@@ -429,13 +705,20 @@ internal static class WingGoalSeekVerb
 
         using var doc = await ReadBoundedJsonAsync(path, cancellation);
         var root = doc.RootElement;
-        if (!root.TryGetProperty("schemaVersion", out var svEl) || svEl.ValueKind != JsonValueKind.Number || svEl.GetInt32() != WingReportModels.CurrentSchemaVersion)
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schemaVersion", out var svEl) || svEl.ValueKind != JsonValueKind.Number || !svEl.TryGetInt32(out int version) || version != WingReportModels.CurrentSchemaVersion)
             throw new ContractError("WING-ARTIFACT-INVALID", "Artifact schemaVersion must be 1.");
         if (!root.TryGetProperty("artifactKind", out var kindEl) || kindEl.ValueKind != JsonValueKind.String)
             throw new ContractError("WING-ARTIFACT-INVALID", "Artifact must declare artifactKind.");
 
         string kind = kindEl.GetString() ?? "";
         string rawText = root.GetRawText();
+
+        if (kind == "wing-council")
+        {
+            var report = WingCouncilReport.Read(Encoding.UTF8.GetBytes(rawText));
+            await ExplainCouncilAsync(output, report, candidateSlug, asJson);
+            return 0;
+        }
 
         if (kind == WingReportModels.StrategyArtifactKind)
         {
@@ -554,8 +837,8 @@ internal static class WingGoalSeekVerb
                 throw new ContractError("WING-BRIEF-INVALID", "Specify either --brief <file.json> or brief flags, not both.");
             using var doc = await ReadBoundedJsonAsync(briefPath, cancellation);
             var root = doc.RootElement;
-            if (!root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number || sv.GetInt32() != WingReportModels.CurrentSchemaVersion ||
-                !root.TryGetProperty("artifactKind", out var ak) || ak.GetString() != WingReportModels.BriefArtifactKind)
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number || !sv.TryGetInt32(out int version) || version != WingReportModels.CurrentSchemaVersion ||
+                !root.TryGetProperty("artifactKind", out var ak) || ak.ValueKind != JsonValueKind.String || ak.GetString() != WingReportModels.BriefArtifactKind)
             {
                 throw new ContractError("WING-ARTIFACT-INVALID", "Input file is not a valid v1 wing-brief artifact.");
             }
@@ -569,8 +852,8 @@ internal static class WingGoalSeekVerb
     {
         using var doc = await ReadBoundedJsonAsync(path, cancellation);
         var root = doc.RootElement;
-        if (!root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number || sv.GetInt32() != WingReportModels.CurrentSchemaVersion ||
-            !root.TryGetProperty("artifactKind", out var ak) || ak.GetString() != WingReportModels.StrategyArtifactKind)
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("schemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number || !sv.TryGetInt32(out int version) || version != WingReportModels.CurrentSchemaVersion ||
+            !root.TryGetProperty("artifactKind", out var ak) || ak.ValueKind != JsonValueKind.String || ak.GetString() != WingReportModels.StrategyArtifactKind)
         {
             throw new ContractError("WING-ARTIFACT-INVALID", "Input file is not a valid v1 wing-strategy artifact.");
         }
@@ -897,9 +1180,8 @@ internal static class WingGoalSeekVerb
         }
     }
 
-    internal static async Task WriteAtomicUtf8Async(string path, string utf8Text, CancellationToken cancellation = default)
+    private static (string Path, string Folder) ValidateOutputPath(string path)
     {
-        cancellation.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(path))
             throw new ContractError("DOC-IO", "Output file path cannot be empty.");
 
@@ -917,6 +1199,14 @@ internal static class WingGoalSeekVerb
         if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
             throw new ContractError("DOC-IO", "Output directory does not exist.");
 
+        if (Directory.Exists(fullPath)) throw new ContractError("DOC-IO", "Expected an output file.");
+        return (fullPath, folder);
+    }
+
+    internal static async Task WriteAtomicUtf8Async(string path, string utf8Text, CancellationToken cancellation = default)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        var (fullPath, folder) = ValidateOutputPath(path);
         byte[] bytes = Encoding.UTF8.GetBytes(utf8Text);
         string temp = Path.Combine(folder, ".cfdw-" + Guid.NewGuid().ToString("N") + ".tmp");
         bool tempCreated = false;

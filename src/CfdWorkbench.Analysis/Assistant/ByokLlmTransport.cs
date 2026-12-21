@@ -1,4 +1,6 @@
 using System.Buffers;
+using System.Security.Cryptography;
+using CfdWorkbench.Core;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
@@ -51,7 +53,9 @@ public sealed record LlmTransportResponse(
     AssistantTransportErrorKind ErrorKind,
     string? ErrorCode,
     string? ErrorMessage,
-    int? RetryAfterSeconds = null);
+    int? RetryAfterSeconds = null,
+    int? UsageThoughtsTokens = null,
+    string? PayloadSha256 = null);
 
 /// <summary>
 /// Zero-new-NuGet <c>.NET 10</c> BCL <see cref="HttpClient"/> BYOK LLM wire transport
@@ -67,7 +71,7 @@ public sealed class ByokLlmTransport : IDisposable
     private const int MaxErrorSnippetChars = 240;
 
     private static readonly Regex HeaderSecretRegex = new(
-        @"(?i)(?:x-api-key\s*[:=]\s*[^\s,;""']+|authorization\s*[:=]\s*(?:bearer\s+)?[^\s,;""']+)",
+        @"(?i)(?:x-goog-api-key|x-api-key|authorization)[""']?\s*[:=]\s*[""']?(?:bearer\s+)?[^\s,;""']+",
         RegexOptions.CultureInvariant);
 
     private readonly HttpClient httpClient;
@@ -182,15 +186,13 @@ public sealed class ByokLlmTransport : IDisposable
             return "";
 
         var additional = new List<string>();
-        if (!string.IsNullOrEmpty(activeApiKey) && activeApiKey.Length >= 4)
+        if (!string.IsNullOrEmpty(activeApiKey))
         {
-            string urlEncoded = Uri.EscapeDataString(activeApiKey);
-            if (!string.Equals(urlEncoded, activeApiKey, StringComparison.Ordinal))
-                additional.Add(urlEncoded);
-
-            string b64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(activeApiKey));
-            if (b64.Length >= 6)
-                additional.Add(b64);
+            additional.Add(Uri.EscapeDataString(activeApiKey));
+            additional.Add(WebUtility.UrlEncode(activeApiKey));
+            additional.Add(Convert.ToBase64String(Encoding.UTF8.GetBytes(activeApiKey)));
+            foreach (var token in additional.Append(activeApiKey).OrderByDescending(s => s.Length))
+                text = text.Replace(token, "[REDACTED_SECRET]", StringComparison.Ordinal);
         }
 
         var ctx = new RedactionContext(activeApiKey, additional, [], [], []);
@@ -199,13 +201,22 @@ public sealed class ByokLlmTransport : IDisposable
         return scrubbed;
     }
 
-    public async Task<LlmTransportResponse> SendAsync(LlmTransportRequest request, CancellationToken ct = default)
+    public Task<LlmTransportResponse> SendAsync(LlmTransportRequest request, CancellationToken ct = default) =>
+        SendAsync(request, null, ct);
+
+    internal async Task<LlmTransportResponse> SendAsync(LlmTransportRequest request,
+        Func<string, int, CancellationToken, Task<bool>>? reserve, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(request.Payload);
 
         var sw = Stopwatch.StartNew();
 
+        if (!Enum.IsDefined(request.ProviderKind))
+            return Error(sw, null, AssistantTransportErrorKind.InvalidEndpoint, AssistantSettings.UnknownProviderCode, "Unknown provider.");
+        bool gemini = request.ProviderKind == AssistantProviderKind.GoogleGemini;
+        if (gemini && !FrontierModelId.ValidGeminiSegment(request.ModelId))
+            return Error(sw, null, AssistantTransportErrorKind.InvalidEndpoint, "ASSISTANT-MODEL-ID-INVALID", "Invalid Gemini model id.");
         var endpoint = ValidateEndpointUri(request.EndpointUrl);
         if (!endpoint.IsValid || endpoint.BaseUri is null)
         {
@@ -217,7 +228,9 @@ public sealed class ByokLlmTransport : IDisposable
                 endpoint.Message ?? "Invalid endpoint.");
         }
 
-        if (string.IsNullOrWhiteSpace(request.ApiKey))
+        if (gemini && endpoint.BaseUri.AbsolutePath != "/")
+            return Error(sw, null, AssistantTransportErrorKind.InvalidEndpoint, "ASSISTANT-ENDPOINT-PATH", "Gemini requires an origin.");
+        if (string.IsNullOrWhiteSpace(request.ApiKey) || request.ApiKey.Any(char.IsControl))
         {
             return Error(sw, null, AssistantTransportErrorKind.AuthenticationFailed, "ASSISTANT-NO-KEY", "No API key configured.");
         }
@@ -227,20 +240,37 @@ public sealed class ByokLlmTransport : IDisposable
             return Error(sw, null, AssistantTransportErrorKind.InvalidEndpoint, "ASSISTANT-MODEL", "Model identifier is required.");
         }
 
-        Uri targetUri = BuildTargetUri(endpoint.BaseUri, request.ProviderKind);
+        Uri targetUri = BuildTargetUri(endpoint.BaseUri, request.ProviderKind, request.ModelId);
         byte[] bodyBytes = BuildRequestBody(request);
+        string hash = Convert.ToHexStringLower(SHA256.HashData(bodyBytes));
+        if (reserve != null && !await reserve(hash, bodyBytes.Length, ct).ConfigureAwait(false))
+            return Error(sw, null, AssistantTransportErrorKind.ProviderError, "ASSISTANT-DAILY-CAP", "Request credit unavailable.");
+        var result = await PostAsync(request, targetUri, bodyBytes, sw, ct).ConfigureAwait(false);
+        return result with { PayloadSha256 = hash };
+    }
 
-        using var httpReq = new HttpRequestMessage(HttpMethod.Post, targetUri);
+    private async Task<LlmTransportResponse> PostAsync(LlmTransportRequest request, Uri targetUri, byte[] bodyBytes,
+        Stopwatch sw, CancellationToken ct)
+    {
+        using var httpReq = new HttpRequestMessage(HttpMethod.Post, targetUri)
+        {
+            Version = HttpVersion.Version11, VersionPolicy = HttpVersionPolicy.RequestVersionExact
+        };
+        httpReq.Headers.ExpectContinue = false;
         httpReq.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-
-        if (request.ProviderKind == AssistantProviderKind.Anthropic)
+        switch (request.ProviderKind)
         {
-            httpReq.Headers.TryAddWithoutValidation("x-api-key", request.ApiKey);
-            httpReq.Headers.TryAddWithoutValidation("anthropic-version", AnthropicApiVersion);
-        }
-        else
-        {
-            httpReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", request.ApiKey);
+            case AssistantProviderKind.Anthropic:
+                httpReq.Headers.Add("x-api-key", request.ApiKey);
+                httpReq.Headers.Add("anthropic-version", AnthropicApiVersion);
+                break;
+            case AssistantProviderKind.OpenAiCompatible:
+                httpReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", request.ApiKey);
+                break;
+            case AssistantProviderKind.GoogleGemini:
+                httpReq.Headers.Add("x-goog-api-key", request.ApiKey);
+                break;
+            default: throw new ContractError(AssistantSettings.UnknownProviderCode);
         }
 
         httpReq.Content = new ByteArrayContent(bodyBytes);
@@ -290,7 +320,8 @@ public sealed class ByokLlmTransport : IDisposable
                     $"Provider response exceeded the {MaxResponseBytes} byte limit.");
             }
 
-            if (statusCode is 401 or 403)
+            if (statusCode is 401 or 403 || statusCode == 400 &&
+                request.ProviderKind == AssistantProviderKind.GoogleGemini && InvalidGoogleKey(responseText))
             {
                 string snippet = ScrubAndBoundSnippet(responseText, request.ApiKey);
                 return Error(
@@ -320,7 +351,8 @@ public sealed class ByokLlmTransport : IDisposable
                     statusCode,
                     AssistantTransportErrorKind.ProviderError,
                     $"ASSISTANT-HTTP-{statusCode}",
-                    $"Provider returned HTTP {statusCode}: {snippet}");
+                    $"Provider returned HTTP {statusCode}: {snippet}") with
+                    { RetryAfterSeconds = statusCode >= 500 ? RetryAfterSeconds(response, DateTimeOffset.UtcNow) : null };
             }
 
             return ParseProviderResponse(request.ProviderKind, responseText, request.ApiKey, statusCode, sw);
@@ -333,6 +365,10 @@ public sealed class ByokLlmTransport : IDisposable
                 AssistantTransportErrorKind.Timeout,
                 "ASSISTANT-TIMEOUT",
                 $"Request timed out after {timeoutSec} s (first-use structured-output schema compilation can take longer — retry or raise the timeout in Assistant settings). Manual workflow is unaffected.");
+        }
+        catch (DecoderFallbackException)
+        {
+            return Error(sw, null, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "Invalid UTF-8.");
         }
         catch (HttpRequestException ex)
         {
@@ -351,29 +387,19 @@ public sealed class ByokLlmTransport : IDisposable
             httpClient.Dispose();
     }
 
-    private static Uri BuildTargetUri(Uri baseUri, AssistantProviderKind providerKind)
+    private static Uri BuildTargetUri(Uri baseUri, AssistantProviderKind providerKind, string modelId)
     {
-        string expectedSuffix = providerKind == AssistantProviderKind.Anthropic
-            ? "/v1/messages"
-            : "/v1/chat/completions";
-
+        string suffix = providerKind switch
+        {
+            AssistantProviderKind.Anthropic => "/v1/messages",
+            AssistantProviderKind.OpenAiCompatible => "/v1/chat/completions",
+            AssistantProviderKind.GoogleGemini => "/v1beta/models/" + Uri.EscapeDataString(modelId) + ":generateContent",
+            _ => throw new ContractError(AssistantSettings.UnknownProviderCode)
+        };
         string raw = baseUri.GetLeftPart(UriPartial.Path).TrimEnd('/');
-        if (raw.EndsWith(expectedSuffix, StringComparison.OrdinalIgnoreCase))
-            return new Uri(raw, UriKind.Absolute);
-
-        if (providerKind == AssistantProviderKind.OpenAiCompatible &&
-            raw.EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
-        {
-            return new Uri(raw + "/chat/completions", UriKind.Absolute);
-        }
-
-        if (providerKind == AssistantProviderKind.Anthropic &&
-            raw.EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
-        {
-            return new Uri(raw + "/messages", UriKind.Absolute);
-        }
-
-        return new Uri(raw + expectedSuffix, UriKind.Absolute);
+        if (raw.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) return new(raw);
+        if (raw.EndsWith("/v1", StringComparison.OrdinalIgnoreCase)) raw = raw[..^3];
+        return new(raw + suffix);
     }
 
     // simplify: a fixed allowlist of Anthropic model ids documented to accept output_config.format JSON outputs (claude-api
@@ -414,42 +440,77 @@ public sealed class ByokLlmTransport : IDisposable
         using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = false }))
         {
             writer.WriteStartObject();
-            writer.WriteString("model", request.ModelId.Trim());
-            writer.WriteNumber("max_tokens", request.PerRequestMaxTokens);
-
-            if (request.ProviderKind == AssistantProviderKind.Anthropic)
+            switch (request.ProviderKind)
             {
-                if (request.ResponseJsonSchema is { } schema && SupportsNativeJsonSchema(request.ModelId))
-                {
-                    writer.WriteStartObject("output_config");
-                    writer.WriteStartObject("format");
-                    writer.WriteString("type", "json_schema");
-                    writer.WritePropertyName("schema");
-                    writer.WriteRawValue(schema);
+                case AssistantProviderKind.GoogleGemini:
+                    // assume: live models accept this JSON Schema subset. Confirm via ADR-0019 authenticated
+                    // fixtures before activation. Rejection blocks this projection pending a fresh spike.
+                    writer.WriteStartObject("systemInstruction");
+                    Parts(request.Payload.SystemPrompt);
                     writer.WriteEndObject();
+                    writer.WriteStartArray("contents");
+                    writer.WriteStartObject();
+                    writer.WriteString("role", "user");
+                    Parts(request.Payload.UserPrompt);
                     writer.WriteEndObject();
-                }
-                writer.WriteString("system", request.Payload.SystemPrompt);
-                writer.WriteStartArray("messages");
-                writer.WriteStartObject();
-                writer.WriteString("role", "user");
-                writer.WriteString("content", request.Payload.UserPrompt);
-                writer.WriteEndObject();
-                writer.WriteEndArray();
+                    writer.WriteEndArray();
+                    writer.WriteStartObject("generationConfig");
+                    writer.WriteNumber("temperature", 0);
+                    writer.WriteNumber("maxOutputTokens", request.PerRequestMaxTokens);
+                    writer.WriteString("responseMimeType", "application/json");
+                    if (request.ResponseJsonSchema is { } geminiSchema)
+                    {
+                        writer.WritePropertyName("responseJsonSchema");
+                        writer.WriteRawValue(geminiSchema);
+                    }
+                    writer.WriteEndObject();
+                    break;
+                case AssistantProviderKind.Anthropic:
+                writer.WriteString("model", request.ModelId.Trim());
+                writer.WriteNumber("max_tokens", request.PerRequestMaxTokens);
+                    if (request.ResponseJsonSchema is { } schema && SupportsNativeJsonSchema(request.ModelId))
+                    {
+                        writer.WriteStartObject("output_config");
+                        writer.WriteStartObject("format");
+                        writer.WriteString("type", "json_schema");
+                        writer.WritePropertyName("schema");
+                        writer.WriteRawValue(schema);
+                        writer.WriteEndObject();
+                        writer.WriteEndObject();
+                    }
+                    writer.WriteString("system", request.Payload.SystemPrompt);
+                    writer.WriteStartArray("messages");
+                    writer.WriteStartObject();
+                    writer.WriteString("role", "user");
+                    writer.WriteString("content", request.Payload.UserPrompt);
+                    writer.WriteEndObject();
+                    writer.WriteEndArray();
+                    break;
+                case AssistantProviderKind.OpenAiCompatible:
+                writer.WriteString("model", request.ModelId.Trim());
+                writer.WriteNumber("max_tokens", request.PerRequestMaxTokens);
+                    writer.WriteStartObject("response_format");
+                    writer.WriteString("type", "json_object");
+                    writer.WriteEndObject();
+                    writer.WriteStartArray("messages");
+                    writer.WriteStartObject();
+                    writer.WriteString("role", "system");
+                    writer.WriteString("content", request.Payload.SystemPrompt);
+                    writer.WriteEndObject();
+                    writer.WriteStartObject();
+                    writer.WriteString("role", "user");
+                    writer.WriteString("content", request.Payload.UserPrompt);
+                    writer.WriteEndObject();
+                    writer.WriteEndArray();
+                    break;
+                default: throw new ContractError(AssistantSettings.UnknownProviderCode);
             }
-            else
+
+            void Parts(string text)
             {
-                writer.WriteStartObject("response_format");
-                writer.WriteString("type", "json_object");
-                writer.WriteEndObject();
-                writer.WriteStartArray("messages");
+                writer.WriteStartArray("parts");
                 writer.WriteStartObject();
-                writer.WriteString("role", "system");
-                writer.WriteString("content", request.Payload.SystemPrompt);
-                writer.WriteEndObject();
-                writer.WriteStartObject();
-                writer.WriteString("role", "user");
-                writer.WriteString("content", request.Payload.UserPrompt);
+                writer.WriteString("text", text);
                 writer.WriteEndObject();
                 writer.WriteEndArray();
             }
@@ -483,7 +544,7 @@ public sealed class ByokLlmTransport : IDisposable
             ms.Write(chunk, 0, read);
         }
 
-        return (true, Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length));
+        return (true, new UTF8Encoding(false, true).GetString(ms.GetBuffer(), 0, (int)ms.Length));
     }
 
     private static LlmTransportResponse ParseProviderResponse(
@@ -495,97 +556,103 @@ public sealed class ByokLlmTransport : IDisposable
     {
         try
         {
-            using var doc = JsonDocument.Parse(responseText, new JsonDocumentOptions { MaxDepth = 32 });
+            using var doc = JsonDocument.Parse(responseText, StrictResponse);
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
             {
                 return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "Provider response root was not a JSON object.");
             }
 
-            if (providerKind == AssistantProviderKind.Anthropic)
+            switch (providerKind)
             {
-                if (!root.TryGetProperty("content", out var contentEl) || contentEl.ValueKind != JsonValueKind.Array)
+                case AssistantProviderKind.GoogleGemini:
+                    return ParseGemini(root, statusCode, sw);
+                case AssistantProviderKind.Anthropic:
                 {
-                    return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "Anthropic response missing content array.");
-                }
-
-                var sb = new StringBuilder();
-                foreach (var block in contentEl.EnumerateArray())
-                {
-                    if (block.ValueKind == JsonValueKind.Object &&
-                        block.TryGetProperty("type", out var typeEl) && typeEl.ValueKind == JsonValueKind.String &&
-                        string.Equals(typeEl.GetString(), "text", StringComparison.Ordinal) &&
-                        block.TryGetProperty("text", out var textEl) && textEl.ValueKind == JsonValueKind.String)
+                    if (!root.TryGetProperty("content", out var contentEl) || contentEl.ValueKind != JsonValueKind.Array)
                     {
-                        sb.Append(textEl.GetString());
+                        return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "Anthropic response missing content array.");
                     }
-                }
 
-                int? inputTokens = null;
-                int? outputTokens = null;
-                if (root.TryGetProperty("usage", out var usageEl) && usageEl.ValueKind == JsonValueKind.Object)
+                    var sb = new StringBuilder();
+                    foreach (var block in contentEl.EnumerateArray())
+                    {
+                        if (block.ValueKind == JsonValueKind.Object &&
+                            block.TryGetProperty("type", out var typeEl) && typeEl.ValueKind == JsonValueKind.String &&
+                            string.Equals(typeEl.GetString(), "text", StringComparison.Ordinal) &&
+                            block.TryGetProperty("text", out var textEl) && textEl.ValueKind == JsonValueKind.String)
+                        {
+                            sb.Append(textEl.GetString());
+                        }
+                    }
+
+                    int? inputTokens = null;
+                    int? outputTokens = null;
+                    if (root.TryGetProperty("usage", out var usageEl) && usageEl.ValueKind == JsonValueKind.Object)
+                    {
+                        if (usageEl.TryGetProperty("input_tokens", out var inEl) && inEl.ValueKind == JsonValueKind.Number && inEl.TryGetInt32(out int inVal))
+                            inputTokens = inVal;
+                        if (usageEl.TryGetProperty("output_tokens", out var outEl) && outEl.ValueKind == JsonValueKind.Number && outEl.TryGetInt32(out int outVal))
+                            outputTokens = outVal;
+                    }
+
+                    if (IncompleteReply(StringProperty(root, "stop_reason"), truncated: "max_tokens", refused: "refusal", sw, statusCode, inputTokens, outputTokens) is { } incomplete)
+                        return incomplete;
+
+                    return new LlmTransportResponse(
+                        Succeeded: true,
+                        RawText: sb.ToString(),
+                        UsageInputTokens: inputTokens,
+                        UsageOutputTokens: outputTokens,
+                        DurationMs: sw.ElapsedMilliseconds,
+                        HttpStatusCode: statusCode,
+                        ErrorKind: AssistantTransportErrorKind.None,
+                        ErrorCode: null,
+                        ErrorMessage: null);
+                }
+                case AssistantProviderKind.OpenAiCompatible:
                 {
-                    if (usageEl.TryGetProperty("input_tokens", out var inEl) && inEl.ValueKind == JsonValueKind.Number && inEl.TryGetInt32(out int inVal))
-                        inputTokens = inVal;
-                    if (usageEl.TryGetProperty("output_tokens", out var outEl) && outEl.ValueKind == JsonValueKind.Number && outEl.TryGetInt32(out int outVal))
-                        outputTokens = outVal;
+                    if (!root.TryGetProperty("choices", out var choicesEl) ||
+                        choicesEl.ValueKind != JsonValueKind.Array ||
+                        choicesEl.GetArrayLength() == 0)
+                    {
+                        return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "OpenAI-compatible response missing choices.");
+                    }
+
+                    var firstChoice = choicesEl[0];
+                    if (firstChoice.ValueKind != JsonValueKind.Object || !firstChoice.TryGetProperty("message", out var msgEl) ||
+                        msgEl.ValueKind != JsonValueKind.Object ||
+                        !msgEl.TryGetProperty("content", out var contentEl) ||
+                        contentEl.ValueKind != JsonValueKind.String)
+                    {
+                        return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "OpenAI-compatible response missing choices[0].message.content.");
+                    }
+
+                    int? promptTokens = null;
+                    int? completionTokens = null;
+                    if (root.TryGetProperty("usage", out var usageEl) && usageEl.ValueKind == JsonValueKind.Object)
+                    {
+                        if (usageEl.TryGetProperty("prompt_tokens", out var inEl) && inEl.ValueKind == JsonValueKind.Number && inEl.TryGetInt32(out int inVal))
+                            promptTokens = inVal;
+                        if (usageEl.TryGetProperty("completion_tokens", out var outEl) && outEl.ValueKind == JsonValueKind.Number && outEl.TryGetInt32(out int outVal))
+                            completionTokens = outVal;
+                    }
+
+                    if (IncompleteReply(StringProperty(firstChoice, "finish_reason"), truncated: "length", refused: "content_filter", sw, statusCode, promptTokens, completionTokens) is { } incomplete)
+                        return incomplete;
+
+                    return new LlmTransportResponse(
+                        Succeeded: true,
+                        RawText: contentEl.GetString() ?? "",
+                        UsageInputTokens: promptTokens,
+                        UsageOutputTokens: completionTokens,
+                        DurationMs: sw.ElapsedMilliseconds,
+                        HttpStatusCode: statusCode,
+                        ErrorKind: AssistantTransportErrorKind.None,
+                        ErrorCode: null,
+                        ErrorMessage: null);
                 }
-
-                if (IncompleteReply(StringProperty(root, "stop_reason"), truncated: "max_tokens", refused: "refusal", sw, statusCode, inputTokens, outputTokens) is { } incomplete)
-                    return incomplete;
-
-                return new LlmTransportResponse(
-                    Succeeded: true,
-                    RawText: sb.ToString(),
-                    UsageInputTokens: inputTokens,
-                    UsageOutputTokens: outputTokens,
-                    DurationMs: sw.ElapsedMilliseconds,
-                    HttpStatusCode: statusCode,
-                    ErrorKind: AssistantTransportErrorKind.None,
-                    ErrorCode: null,
-                    ErrorMessage: null);
-            }
-            else
-            {
-                if (!root.TryGetProperty("choices", out var choicesEl) ||
-                    choicesEl.ValueKind != JsonValueKind.Array ||
-                    choicesEl.GetArrayLength() == 0)
-                {
-                    return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "OpenAI-compatible response missing choices.");
-                }
-
-                var firstChoice = choicesEl[0];
-                if (!firstChoice.TryGetProperty("message", out var msgEl) ||
-                    msgEl.ValueKind != JsonValueKind.Object ||
-                    !msgEl.TryGetProperty("content", out var contentEl) ||
-                    contentEl.ValueKind != JsonValueKind.String)
-                {
-                    return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "OpenAI-compatible response missing choices[0].message.content.");
-                }
-
-                int? promptTokens = null;
-                int? completionTokens = null;
-                if (root.TryGetProperty("usage", out var usageEl) && usageEl.ValueKind == JsonValueKind.Object)
-                {
-                    if (usageEl.TryGetProperty("prompt_tokens", out var inEl) && inEl.ValueKind == JsonValueKind.Number && inEl.TryGetInt32(out int inVal))
-                        promptTokens = inVal;
-                    if (usageEl.TryGetProperty("completion_tokens", out var outEl) && outEl.ValueKind == JsonValueKind.Number && outEl.TryGetInt32(out int outVal))
-                        completionTokens = outVal;
-                }
-
-                if (IncompleteReply(StringProperty(firstChoice, "finish_reason"), truncated: "length", refused: "content_filter", sw, statusCode, promptTokens, completionTokens) is { } incomplete)
-                    return incomplete;
-
-                return new LlmTransportResponse(
-                    Succeeded: true,
-                    RawText: contentEl.GetString() ?? "",
-                    UsageInputTokens: promptTokens,
-                    UsageOutputTokens: completionTokens,
-                    DurationMs: sw.ElapsedMilliseconds,
-                    HttpStatusCode: statusCode,
-                    ErrorKind: AssistantTransportErrorKind.None,
-                    ErrorCode: null,
-                    ErrorMessage: null);
+                default: throw new ContractError(AssistantSettings.UnknownProviderCode);
             }
         }
         catch (JsonException ex)
@@ -599,11 +666,55 @@ public sealed class ByokLlmTransport : IDisposable
         }
     }
 
+    private static readonly JsonDocumentOptions StrictResponse = new() { MaxDepth = 16, AllowDuplicateProperties = false };
+
+    private static bool InvalidGoogleKey(string text)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(text, StrictResponse);
+            var root = doc.RootElement;
+            return root.ValueKind == JsonValueKind.Object && root.TryGetProperty("error", out var error) &&
+                error.ValueKind == JsonValueKind.Object && error.TryGetProperty("details", out var details) &&
+                details.ValueKind == JsonValueKind.Array && details.EnumerateArray().Any(d =>
+                    d.ValueKind == JsonValueKind.Object && StringProperty(d, "reason") == "API_KEY_INVALID");
+        }
+        catch (JsonException) { return false; }
+    }
+
+    private static LlmTransportResponse ParseGemini(JsonElement root, int status, Stopwatch sw)
+    {
+        root.TryGetProperty("usageMetadata", out var usage);
+        int? Count(string name) => usage.ValueKind == JsonValueKind.Object && usage.TryGetProperty(name, out var n) &&
+            n.ValueKind == JsonValueKind.Number && n.TryGetInt32(out int value) && value >= 0 ? value : null;
+        int? input = Count("promptTokenCount"), output = Count("candidatesTokenCount"), thoughts = Count("thoughtsTokenCount");
+        LlmTransportResponse Malformed() => Error(sw, status, AssistantTransportErrorKind.MalformedResponse,
+            "ASSISTANT-MALFORMED-RESPONSE", "Expected one Gemini text answer.") with
+            { UsageInputTokens = input, UsageOutputTokens = output, UsageThoughtsTokens = thoughts };
+        LlmTransportResponse Incomplete(string reason) =>
+            IncompleteReply(reason, "MAX_TOKENS", reason, sw, status, input, output)! with { UsageThoughtsTokens = thoughts };
+
+        if (root.TryGetProperty("promptFeedback", out var feedback) && feedback.ValueKind == JsonValueKind.Object &&
+            StringProperty(feedback, "blockReason") is { Length: > 0 } block) return Incomplete(block);
+        if (!root.TryGetProperty("candidates", out var candidates) || candidates.ValueKind != JsonValueKind.Array ||
+            candidates.GetArrayLength() != 1 || candidates[0].ValueKind != JsonValueKind.Object) return Malformed();
+        var candidate = candidates[0];
+        if (StringProperty(candidate, "finishReason") is not { Length: > 0 } finish) return Malformed();
+        if (finish != "STOP") return Incomplete(finish);
+        if (!candidate.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Object ||
+            !content.TryGetProperty("parts", out var parts) || parts.ValueKind != JsonValueKind.Array ||
+            parts.GetArrayLength() != 1 || parts[0].ValueKind != JsonValueKind.Object ||
+            parts[0].EnumerateObject().Any(p => p.Name is not ("text" or "thoughtSignature")) ||
+            StringProperty(parts[0], "text") is not { } text || string.IsNullOrWhiteSpace(text)) return Malformed();
+        return new(true, text, input, output, sw.ElapsedMilliseconds, status, AssistantTransportErrorKind.None,
+            null, null, UsageThoughtsTokens: thoughts);
+    }
+
     /// <summary>The provider's <c>retry-after</c> in whole seconds (a delta, or a date less <paramref name="now"/>), or null when absent.</summary>
     internal static int? RetryAfterSeconds(HttpResponseMessage response, DateTimeOffset now) => response.Headers.RetryAfter switch
     {
-        { Delta: { } delta } => (int)Math.Ceiling(Math.Max(0, delta.TotalSeconds)),
-        { Date: { } date } => (int)Math.Ceiling(Math.Max(0, (date - now).TotalSeconds)),
+        { Delta: { } delta } => (int)Math.Clamp(Math.Ceiling(delta.TotalSeconds), 1, 60),
+        { Date: { } date } => (int)Math.Clamp(Math.Ceiling((date - now).TotalSeconds), 1, 60),
         _ => null
     };
 

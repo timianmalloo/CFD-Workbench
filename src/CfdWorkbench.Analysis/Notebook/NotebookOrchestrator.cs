@@ -436,7 +436,8 @@ public sealed class NotebookOrchestrator
         bool useFastModel,
         CancellationToken ct)
     {
-        if (useFastModel)
+        if (useFastModel && request.Area == AssistantArea.Notebook &&
+            request.ProposalKind is not (AssistantProposalKind.WingStrategy or AssistantProposalKind.WingCouncilReview))
         {
             var status = await assistant.GetStatusAsync(ct).ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(status.Settings.OptionalFastModelId))

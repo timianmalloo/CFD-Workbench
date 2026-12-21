@@ -1,21 +1,26 @@
 using System.Buffers;
+using System.Diagnostics.Metrics;
+using CfdWorkbench.Core;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using CfdWorkbench.Core.Assistant;
 
 namespace CfdWorkbench.Persistence.Assistant;
 
 /// <summary>
-/// Closed-DTO installation-local persistence for <c>assistant/assistant.json</c> (<c>cfdw-assistant</c> v1, max 64 KiB)
+/// Closed-DTO installation-local persistence for <c>assistant/assistant.json</c> (<c>cfdw-assistant</c> v2, max 64 KiB)
 /// and delete-sharing-safe append-only <c>assistant/assistant-audit.jsonl</c> (docs/design/byok-assistants.md §3.2, C3).
 /// Enforces private directory ACLs (<see cref="WindowsNative.EnsurePrivateDirectory"/> / POSIX <c>0700</c>),
-/// symlink/reparse refusal, fail-closed <c>never-write</c> on <c>version &gt; 1</c>, and strict rejection of any
+/// symlink/reparse refusal, fail-closed <c>never-write</c> on <c>version &gt; 2</c>, and strict rejection of any
 /// secret/API-key property on parse and write.
 /// </summary>
 public sealed class AssistantSettingsStore : IAssistantSettingsStore
 {
     public const int MaxSettingsBytes = 65_536;
+    private static readonly Meter Meter = new("CfdWorkbench.Assistant");
+    private static readonly Counter<long> Loads = Meter.CreateCounter<long>("assistant.settings.load");
 
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -42,6 +47,18 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         "credential",
         "credentials",
         "bearer"
+    };
+
+    private static readonly HashSet<string> AllowedV2 = new(StringComparer.Ordinal)
+    {
+        "format", "version", "providers", "activeProvider", "councilRoster", "coordinatorProvider",
+        "showContextualTooltips", "evalReceipts"
+    };
+
+    private static readonly HashSet<string> ProfileFields = new(StringComparer.Ordinal)
+    {
+        "providerKind", "enabled", "endpointUrl", "frontierModelId", "optionalFastModelId",
+        "dailyRequestCap", "perRequestMaxTokens", "timeoutSeconds"
     };
 
     private static readonly HashSet<string> AllowedRootProperties = new(StringComparer.Ordinal)
@@ -100,6 +117,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
 
     private readonly Func<string, bool> ownerProbe;
     private readonly SemaphoreSlim settingsGate = new(1, 1);
+    private byte[]? loadedV1;
     private readonly SemaphoreSlim auditGate = new(1, 1);
     private bool neverWrite;
     private string? neverWriteCode;
@@ -128,7 +146,10 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         await settingsGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            return await LoadSettingsCoreAsync(ct).ConfigureAwait(false);
+            var loaded = await LoadSettingsCoreAsync(ct).ConfigureAwait(false);
+            if (loaded.Outcome == "restored" || loaded.Settings.FutureVersionReadOnly)
+                Loads.Add(1, new KeyValuePair<string, object?>("version", loaded.Settings.LoadedSchemaVersion));
+            return loaded;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -151,10 +172,33 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
     {
         ArgumentNullException.ThrowIfNull(settings);
 
+        if (settings.FutureVersionReadOnly)
+            return new(false, "never-write", AssistantSettings.FutureVersionCode, "Newer settings are read-only.");
         if (!TryValidateSettingsForWrite(settings, out string? valCode, out string? valMsg))
             return new AssistantSettingsSaveResult(false, "rejected", valCode, valMsg);
 
         await settingsGate.WaitAsync(ct).ConfigureAwait(false);
+        try { return await SaveCoreAsync(settings, ct).ConfigureAwait(false); }
+        finally { settingsGate.Release(); }
+    }
+
+    private async Task<FileStream> LockStoreAsync(CancellationToken ct)
+    {
+        string path = Path.Combine(AssistantDirectory, "assistant.lock");
+        for (int i = 0; ; ++i)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (IsLinked(path)) throw new IOException("Linked assistant lock.");
+            try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException ex) when (i < 100 && (ex.HResult & 0xffff) is 32 or 33)
+            {
+                await Task.Delay(10, ct).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task<AssistantSettingsSaveResult> SaveCoreAsync(AssistantSettings settings, CancellationToken ct)
+    {
         try
         {
             if (IsLinked(Root) || IsLinked(AssistantDirectory) || IsLinked(SettingsPath) || sessionOnly)
@@ -172,22 +216,28 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             if (neverWrite)
                 return new AssistantSettingsSaveResult(false, "never-write", neverWriteCode ?? "ASSISTANT-VERSION", "Existing assistant.json is protected (never-write).");
 
-            // Even if LoadSettingsAsync was not called yet, inspect an existing file so version > 1 or secret files are never clobbered.
-            if (File.Exists(SettingsPath))
+            if (!EnsurePrivateDirectory(AssistantDirectory))
             {
-                var existing = await InspectExistingSettingsFileAsync(ct).ConfigureAwait(false);
+                sessionOnly = true;
+                return new AssistantSettingsSaveResult(false, "session-only", "ASSISTANT-OWNER-REFUSED", "Could not enforce private directory permissions.");
+            }
+
+            using var storeLock = await LockStoreAsync(ct).ConfigureAwait(false);
+            byte[]? original = File.Exists(SettingsPath)
+                ? await ReadBoundedUserFileAsync(SettingsPath, MaxSettingsBytes, ct).ConfigureAwait(false) : null;
+            if (loadedV1 != null && (original == null || !loadedV1.SequenceEqual(original)))
+                return new(false, "never-write", "ASSISTANT-SETTINGS-CHANGED", "Settings changed during migration.");
+            if (original != null)
+            {
+                var existing = ParseSettingsBytes(original);
                 if (existing.NeverWrite)
                 {
                     neverWrite = true;
                     neverWriteCode = existing.Codes.Count > 0 ? existing.Codes[0] : "ASSISTANT-VERSION";
                     return new AssistantSettingsSaveResult(false, "never-write", neverWriteCode, "Existing assistant.json is protected (never-write).");
                 }
-            }
-
-            if (!EnsurePrivateDirectory(AssistantDirectory))
-            {
-                sessionOnly = true;
-                return new AssistantSettingsSaveResult(false, "session-only", "ASSISTANT-OWNER-REFUSED", "Could not enforce private directory permissions.");
+                if (existing.Settings.LoadedSchemaVersion == 1)
+                    await BackupOriginalAsync(original, ct).ConfigureAwait(false);
             }
 
             byte[] serialized = SerializeSettings(settings);
@@ -214,7 +264,18 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
                     return new AssistantSettingsSaveResult(false, "session-only", "ASSISTANT-SYMLINK-REFUSED", "Refusing symlinked assistant.json.");
                 }
 
-                File.Move(tempPath, SettingsPath, overwrite: true);
+                if (original != null)
+                {
+                    var current = await ReadBoundedUserFileAsync(SettingsPath, MaxSettingsBytes, ct).ConfigureAwait(false);
+                    if (!original.SequenceEqual(current))
+                    {
+                        TryDeleteQuietly(tempPath);
+                        return new(false, "never-write", ParseSettingsBytes(current).Settings.FutureVersionReadOnly
+                            ? AssistantSettings.FutureVersionCode : "ASSISTANT-SETTINGS-CHANGED", "Settings changed during save.");
+                    }
+                }
+                File.Move(tempPath, SettingsPath, overwrite: original != null);
+                loadedV1 = null;
                 return new AssistantSettingsSaveResult(true, "saved", null, null);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -228,15 +289,37 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
                 throw;
             }
         }
-        finally
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OversizeFileException)
         {
-            settingsGate.Release();
+            return new(false, "failed", "ASSISTANT-IO", "Cannot lock, verify or back up assistant settings.");
         }
     }
 
-    public async Task<bool> AppendAuditEntryAsync(AssistantAuditEntry entry, CancellationToken ct = default)
+    private async Task BackupOriginalAsync(byte[] original, CancellationToken ct)
+    {
+        string path = Path.Combine(AssistantDirectory, "assistant.v1.bak");
+        if (IsLinked(path)) throw new IOException("Linked backup refused.");
+        if (!File.Exists(path))
+        {
+            using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            file.Write(original);
+            file.Flush(flushToDisk: true);
+        }
+        var backup = await ReadBoundedUserFileAsync(path, MaxSettingsBytes, ct).ConfigureAwait(false);
+        if (IsLinked(path) || !original.SequenceEqual(backup))
+            throw new IOException("Backup differs from original settings.");
+    }
+
+    public Task<bool> AppendAuditEntryAsync(AssistantAuditEntry entry, CancellationToken ct = default) =>
+        WriteAuditAsync(entry, null, ct);
+
+    public Task<bool> ReserveRequestCreditAsync(AssistantAuditEntry attempt, int cap, CancellationToken ct = default) =>
+        WriteAuditAsync(attempt with { ConsentAction = "consented", Verdict = "reserved" }, cap, ct);
+
+    private async Task<bool> WriteAuditAsync(AssistantAuditEntry entry, int? cap, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(entry);
+        if (!Enum.IsDefined(entry.ProviderKind)) throw new ContractError(AssistantSettings.UnknownProviderCode);
         await auditGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -249,8 +332,25 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             if (!EnsurePrivateDirectory(AssistantDirectory))
                 return false;
 
-            if (IsLinked(AuditPath))
-                return false;
+            using var storeLock = await LockStoreAsync(ct).ConfigureAwait(false);
+            if (IsLinked(AuditPath) || Directory.Exists(AuditPath)) return false;
+            if (cap is int limit)
+            {
+                if (IsLinked(SettingsPath) || Directory.Exists(SettingsPath)) return false;
+                if (File.Exists(SettingsPath))
+                {
+                    var (loaded, _) = await InspectExistingSettingsFileAsync(ct).ConfigureAwait(false);
+                    var profile = loaded.Settings.Providers.SingleOrDefault(p => p.ProviderKind == entry.ProviderKind);
+                    if (loaded.NeverWrite || profile is not { Enabled: true } ||
+                        AssistantEvalSuite.CanonicalizeEndpointOrigin(profile.EndpointUrl) != entry.EndpointOrigin ||
+                        (entry.ModelId != profile.FrontierModelId && entry.ModelId != profile.OptionalFastModelId)) return false;
+                    limit = Math.Min(limit, profile.DailyRequestCap);
+                }
+                var day = DateOnly.FromDateTime(entry.TimestampUtc.UtcDateTime);
+                int used = await CountCreditsAsync(entry.ProviderKind, day, entry.RequestId, ct).ConfigureAwait(false);
+                if (used >= limit) return false;
+            }
+            ct.ThrowIfCancellationRequested();
 
             byte[] lineBytes = SerializeAuditLine(entry);
             await using var fs = new FileStream(
@@ -262,6 +362,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
                 FileOptions.Asynchronous | FileOptions.WriteThrough);
             await fs.WriteAsync(lineBytes, ct).ConfigureAwait(false);
             await fs.FlushAsync(ct).ConfigureAwait(false);
+            fs.Flush(flushToDisk: true);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -304,47 +405,50 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             return [];
         }
 
+        // Reservation and outcome share one request id. A crash leaves the reservation visible.
+        var completed = all.Where(e => e.Verdict != "reserved" && e.ConsentAction == "consented")
+            .Select(e => (e.ProviderKind, e.RequestId)).ToHashSet();
+        all.RemoveAll(e => e.Verdict == "reserved" && completed.Contains((e.ProviderKind, e.RequestId)));
         if (all.Count <= maxEntries)
             return all;
 
         return all.GetRange(all.Count - maxEntries, maxEntries);
     }
 
-    public async Task<int> CountDailyRequestsUtcAsync(DateOnly utcDate, CancellationToken ct = default)
-    {
-        if (UnsafeForRead(Root) || UnsafeForRead(AssistantDirectory) || IsLinked(AuditPath) || !File.Exists(AuditPath))
-            return 0;
+    public Task<int> CountDailyRequestsUtcAsync(DateOnly utcDate, CancellationToken ct = default) =>
+        CountCreditsAsync(null, utcDate, null, ct);
 
+    public Task<int> CountDailyRequestsUtcAsync(AssistantProviderKind provider, DateOnly utcDate, CancellationToken ct = default)
+    {
+        if (!Enum.IsDefined(provider)) throw new ContractError(AssistantSettings.UnknownProviderCode);
+        return CountCreditsAsync(provider, utcDate, null, ct);
+    }
+
+    private async Task<int> CountCreditsAsync(AssistantProviderKind? provider, DateOnly day, string? newId, CancellationToken ct)
+    {
+        // Unknown quota is never available credit. Reservations own the debit day even across midnight.
+        if (UnsafeForRead(Root) || UnsafeForRead(AssistantDirectory) || IsLinked(AuditPath)) return int.MaxValue;
+        var seen = new HashSet<(AssistantProviderKind, string)>();
         int count = 0;
         try
         {
             await using var stream = OpenAuditRead(AuditPath);
-            using var reader = new StreamReader(stream, Utf8NoBom, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
-            while (true)
+            using var reader = new StreamReader(stream, new UTF8Encoding(false, true), false);
+            while (await reader.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
             {
-                ct.ThrowIfCancellationRequested();
-                string? line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
-                if (line is null)
-                    break;
-                if (string.IsNullOrWhiteSpace(line))
-                    continue;
-                if (!TryParseAuditLine(line, out var entry))
-                    continue;
-
-                // Count every consented request on this UTC date even when provider token usage is null ("Not recorded").
-                if (DateOnly.FromDateTime(entry!.TimestampUtc.UtcDateTime) == utcDate &&
-                    string.Equals(entry.ConsentAction, "consented", StringComparison.Ordinal))
-                {
-                    count++;
-                }
+                if (!TryParseAuditLine(line, out var entry)) return int.MaxValue;
+                if (entry!.ConsentAction != "consented" || provider != null && entry.ProviderKind != provider) continue;
+                if (entry.RequestId == newId) return int.MaxValue;
+                if (seen.Add((entry.ProviderKind, entry.RequestId)) &&
+                    DateOnly.FromDateTime(entry.TimestampUtc.UtcDateTime) == day) count++;
             }
+            return count;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
         {
-            return 0;
+            return int.MaxValue;
         }
-
-        return count;
     }
 
     private async Task<AssistantSettingsLoadResult> LoadSettingsCoreAsync(CancellationToken ct)
@@ -373,9 +477,13 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         }
 
         if (!File.Exists(SettingsPath))
+        {
+            loadedV1 = null;
             return new AssistantSettingsLoadResult(AssistantSettings.CreateDefault(), "absent", [], NeverWrite: false, SessionOnly: false);
+        }
 
-        var parsed = await InspectExistingSettingsFileAsync(ct).ConfigureAwait(false);
+        var (parsed, originalV1) = await InspectExistingSettingsFileAsync(ct).ConfigureAwait(false);
+        loadedV1 = originalV1;
         if (parsed.NeverWrite)
         {
             neverWrite = true;
@@ -384,7 +492,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         return parsed;
     }
 
-    private async Task<AssistantSettingsLoadResult> InspectExistingSettingsFileAsync(CancellationToken ct)
+    private async Task<(AssistantSettingsLoadResult Result, byte[]? OriginalV1)> InspectExistingSettingsFileAsync(CancellationToken ct)
     {
         byte[] bytes;
         try
@@ -393,10 +501,11 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         }
         catch (OversizeFileException)
         {
-            return new AssistantSettingsLoadResult(AssistantSettings.CreateDefault(), "rejected", ["ASSISTANT-SCHEMA"], NeverWrite: true, SessionOnly: true);
+            return (new(AssistantSettings.CreateDefault(), "rejected", ["ASSISTANT-SCHEMA"], NeverWrite: true, SessionOnly: true), null);
         }
 
-        return ParseSettingsBytes(bytes);
+        var result = ParseSettingsBytes(bytes);
+        return (result, result.Settings.LoadedSchemaVersion == 1 ? bytes : null);
     }
 
     internal static AssistantSettingsLoadResult ParseSettingsBytes(byte[] bytes)
@@ -415,42 +524,55 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             if (root.ValueKind != JsonValueKind.Object)
                 return Rejected("ASSISTANT-SCHEMA");
 
-            // 1. Recursive secret-property check (strictly forbid apiKey/secret/token/password/authorization anywhere).
-            if (ContainsForbiddenSecretProperty(root))
-                return Rejected("ASSISTANT-SECRET-FORBIDDEN");
-
-            // 2. Duplicate property name check across the entire JSON tree.
+            // Resolve version only on an unambiguous document.
             if (ContainsDuplicateProperty(root))
                 return Rejected("ASSISTANT-SCHEMA");
 
-            // 3. Version-first peek: format == "cfdw-assistant" and version > 1 -> fail-closed never-write.
             if (root.TryGetProperty("format", out var fmtEl) && fmtEl.ValueKind == JsonValueKind.String &&
                 string.Equals(fmtEl.GetString(), AssistantSettings.FormatId, StringComparison.Ordinal) &&
                 root.TryGetProperty("version", out var verEl) && verEl.ValueKind == JsonValueKind.Number &&
                 verEl.TryGetInt32(out int ver) && ver > AssistantSettings.CurrentVersion)
             {
                 return new AssistantSettingsLoadResult(
-                    AssistantSettings.CreateDefault(),
+                    AssistantSettings.CreateDefault() with { LoadedSchemaVersion = ver, Providers = [], ActiveProvider = null },
                     "never-write",
-                    ["ASSISTANT-VERSION"],
+                    [AssistantSettings.FutureVersionCode],
                     NeverWrite: true,
                     SessionOnly: true);
             }
 
-            // 4. Closed-DTO v1 validation.
-            foreach (var prop in root.EnumerateObject())
+            if (ContainsForbiddenSecretProperty(root))
+                return Rejected("ASSISTANT-SECRET-FORBIDDEN");
+            if (!TryGetString(root, "format", out string format) || format != AssistantSettings.FormatId ||
+                !TryGetInt(root, "version", out int version) || version is not (1 or 2))
+                return Rejected("ASSISTANT-SCHEMA");
+            var allowed = version == 1 ? AllowedRootProperties : AllowedV2;
+            if (root.EnumerateObject().Any(p => !allowed.Contains(p.Name))) return Rejected("ASSISTANT-SCHEMA");
+            bool showTooltips = true;
+            if (root.TryGetProperty("showContextualTooltips", out var tooltipsEl))
             {
-                if (!AllowedRootProperties.Contains(prop.Name))
+                if (tooltipsEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
                     return Rejected("ASSISTANT-SCHEMA");
+                showTooltips = tooltipsEl.GetBoolean();
             }
 
-            if (!TryGetString(root, "format", out string format) || format != AssistantSettings.FormatId)
+            if (!root.TryGetProperty("evalReceipts", out var receiptsEl) || receiptsEl.ValueKind != JsonValueKind.Array)
                 return Rejected("ASSISTANT-SCHEMA");
-            if (!TryGetInt(root, "version", out int version) || version != AssistantSettings.CurrentVersion)
-                return Rejected("ASSISTANT-SCHEMA");
+
+            var receipts = new List<AssistantModelEvalReceipt>();
+            foreach (var recEl in receiptsEl.EnumerateArray())
+            {
+                if (recEl.ValueKind == JsonValueKind.Object && TryGetString(recEl, "providerKind", out var kind) &&
+                    !TryParseProviderKind(kind, out _)) return Rejected(AssistantSettings.UnknownProviderCode);
+                if (!TryParseEvalReceipt(recEl, out var receipt))
+                    return Rejected("ASSISTANT-SCHEMA");
+                receipts.Add(receipt!);
+            }
+            if (version == 2)
+                return ParseProfiles(root, receipts, showTooltips);
             if (!TryGetString(root, "providerKind", out string providerStr) ||
                 !TryParseProviderKind(providerStr, out var providerKind))
-                return Rejected("ASSISTANT-SCHEMA");
+                return Rejected(AssistantSettings.UnknownProviderCode);
             if (!TryGetString(root, "endpointUrl", out string endpointUrl) || string.IsNullOrWhiteSpace(endpointUrl))
                 return Rejected("ASSISTANT-SCHEMA");
             if (ContainsSecretLikeValue(endpointUrl))
@@ -485,28 +607,9 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
 
             // The contextual tooltip preference (Ruling 311 Q5). A file from before the field shows tooltips (the default); a value that
             // is not a boolean is refused, never guessed.
-            bool showTooltips = true;
-            if (root.TryGetProperty("showContextualTooltips", out var tooltipsEl))
-            {
-                if (tooltipsEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
-                    return Rejected("ASSISTANT-SCHEMA");
-                showTooltips = tooltipsEl.GetBoolean();
-            }
-
-            if (!root.TryGetProperty("evalReceipts", out var receiptsEl) || receiptsEl.ValueKind != JsonValueKind.Array)
-                return Rejected("ASSISTANT-SCHEMA");
-
-            var receipts = new List<AssistantModelEvalReceipt>();
-            foreach (var recEl in receiptsEl.EnumerateArray())
-            {
-                if (!TryParseEvalReceipt(recEl, out var receipt))
-                    return Rejected("ASSISTANT-SCHEMA");
-                receipts.Add(receipt!);
-            }
-
             var settings = new AssistantSettings(
                 Format: format,
-                Version: version,
+                Version: AssistantSettings.CurrentVersion,
                 ProviderKind: providerKind,
                 EndpointUrl: endpointUrl.Trim(),
                 ModelId: modelId.Trim(),
@@ -515,9 +618,8 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
                 TimeoutSeconds: timeoutSeconds,
                 EvalReceipts: receipts,
                 OptionalFastModelId: optionalFastModelId,
-                ShowContextualTooltips: showTooltips);
-
-            return new AssistantSettingsLoadResult(settings, "restored", [], NeverWrite: false, SessionOnly: false);
+                ShowContextualTooltips: showTooltips) { LoadedSchemaVersion = 1 };
+            return Validated(settings);
         }
         catch (JsonException)
         {
@@ -532,57 +634,173 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         NeverWrite: true,
         SessionOnly: true);
 
+    private static AssistantSettingsLoadResult ParseProfiles(JsonElement root, List<AssistantModelEvalReceipt> receipts, bool tooltips)
+    {
+        if (!root.TryGetProperty("providers", out var entries) || entries.ValueKind != JsonValueKind.Array ||
+            !root.TryGetProperty("councilRoster", out var roster) || roster.ValueKind != JsonValueKind.Array)
+            return Rejected("ASSISTANT-SCHEMA");
+
+        var providers = new List<ProviderProfile>();
+        foreach (var p in entries.EnumerateArray())
+        {
+            if (p.ValueKind != JsonValueKind.Object || p.EnumerateObject().Any(f => !ProfileFields.Contains(f.Name)) ||
+                !TryGetBool(p, "enabled", out bool enabled) || !TryGetString(p, "endpointUrl", out var url) ||
+                !TryGetString(p, "frontierModelId", out var model) || !TryGetInt(p, "dailyRequestCap", out int cap) ||
+                !TryGetInt(p, "perRequestMaxTokens", out int tokens) || !TryGetInt(p, "timeoutSeconds", out int timeout))
+                return Rejected("ASSISTANT-SCHEMA");
+            if (!TryGetString(p, "providerKind", out string name) || !TryParseProviderKind(name, out var kind))
+                return Rejected(AssistantSettings.UnknownProviderCode);
+            string? fast = null;
+            if (p.TryGetProperty("optionalFastModelId", out var value) && value.ValueKind != JsonValueKind.Null)
+            {
+                if (value.ValueKind != JsonValueKind.String) return Rejected("ASSISTANT-SCHEMA");
+                fast = value.GetString();
+            }
+            providers.Add(new(kind, enabled, url, model, fast, cap, tokens, timeout));
+        }
+
+        var members = new List<AssistantProviderKind>();
+        foreach (var item in roster.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String || !TryParseProviderKind(item.GetString()!, out var member))
+                return Rejected(AssistantSettings.UnknownProviderCode);
+            members.Add(member);
+        }
+        AssistantProviderKind? Reference(string field)
+        {
+            if (!root.TryGetProperty(field, out var v) || v.ValueKind == JsonValueKind.Null) return null;
+            return v.ValueKind == JsonValueKind.String && TryParseProviderKind(v.GetString()!, out var kind)
+                ? kind : (AssistantProviderKind)(-1);
+        }
+        return Validated(new(AssistantSettings.FormatId, 2, providers, Reference("activeProvider"),
+            members, Reference("coordinatorProvider"), receipts, tooltips));
+    }
+
+    private static AssistantSettingsLoadResult Validated(AssistantSettings settings) =>
+        TryValidateSettingsForWrite(settings, out string? code, out _)
+            ? new(settings, "restored", [], false, false) : Rejected(code!);
+
     private static bool TryValidateSettingsForWrite(AssistantSettings settings, out string? code, out string? message)
     {
         if (settings.Format != AssistantSettings.FormatId || settings.Version != AssistantSettings.CurrentVersion)
         {
             code = "ASSISTANT-SCHEMA";
-            message = "Settings format must be cfdw-assistant v1.";
+            message = "Settings format must be cfdw-assistant v2.";
             return false;
         }
-        if (string.IsNullOrWhiteSpace(settings.EndpointUrl))
+        code = AssistantSettings.UnknownProviderCode;
+        message = "Unknown provider.";
+        if (settings.Providers.Any(p => !Enum.IsDefined(p.ProviderKind)) ||
+            settings.EvalReceipts.Any(r => !Enum.IsDefined(r.ProviderKind)) ||
+            settings.ActiveProvider is { } active && !Enum.IsDefined(active) ||
+            settings.CoordinatorProvider is { } coordinator && !Enum.IsDefined(coordinator) ||
+            settings.CouncilRoster.Any(k => !Enum.IsDefined(k))) return false;
+
+        code = "ASSISTANT-SCHEMA";
+        message = "Invalid active provider, roster, coordinator or duplicate profile.";
+        var enabled = settings.Providers.Where(p => p.Enabled).Select(p => p.ProviderKind).ToHashSet();
+        var roster = settings.CouncilRoster;
+        if (settings.EvalReceipts.Select(r => r.ReceiptId).Distinct().Count() != settings.EvalReceipts.Count ||
+            settings.Providers.Select(p => p.ProviderKind).Distinct().Count() != settings.Providers.Count ||
+            (enabled.Count == 0 ? settings.ActiveProvider != null : !settings.HasActiveProfile) ||
+            roster.Count is 1 or > 3 || roster.Distinct().Count() != roster.Count || !enabled.IsSupersetOf(roster) ||
+            (roster.Count == 0 ? settings.CoordinatorProvider != null :
+                settings.CoordinatorProvider is not { } c || !roster.Contains(c))) return false;
+        foreach (var p in settings.Providers)
+            if (!ValidateProfile(p, out code, out message)) return false;
+
+        if (settings.EvalReceipts is not null)
         {
-            code = "ASSISTANT-ENDPOINT";
-            message = "Endpoint URL is required.";
-            return false;
+            foreach (var r in settings.EvalReceipts)
+            {
+                if (ContainsSecretLikeValue(r.ModelId) || ContainsSecretLikeValue(r.EndpointOrigin) ||
+                    ContainsSecretLikeValue(r.ReceiptId) || ContainsSecretLikeValue(r.EvalThresholdsVersion) ||
+                    ContainsSecretLikeValue(r.ContentHash) ||
+                    r.Items.Any(item => ContainsSecretLikeValue(item.Title) || ContainsSecretLikeValue(item.ItemId)))
+                {
+                    code = "ASSISTANT-SECRET-FORBIDDEN";
+                    message = "Evaluation receipts must be secret-free.";
+                    return false;
+                }
+                if (r.CaseResults is null) continue;
+                foreach (var diagnostic in r.CaseResults)
+                {
+                    if (ContainsSecretLikeValue(diagnostic.Reason) || ContainsSecretLikeValue(diagnostic.ErrorCode) ||
+                        ContainsSecretLikeValue(diagnostic.CaseId) || ContainsSecretLikeValue(diagnostic.ItemId))
+                    {
+                        code = "ASSISTANT-SECRET-FORBIDDEN";
+                        message = "Evaluation case diagnostics must not contain an API key or secret token.";
+                        return false;
+                    }
+                }
+            }
         }
-        if (ContainsSecretLikeValue(settings.EndpointUrl))
+
+        code = null;
+        message = null;
+        return true;
+    }
+
+    private static bool ValidateProfile(ProviderProfile settings, out string? code, out string? message)
+    {
+        if (ContainsSecretLikeValue(settings.EndpointUrl) || ContainsSecretLikeValue(settings.FrontierModelId) ||
+            ContainsSecretLikeValue(settings.OptionalFastModelId))
         {
             code = "ASSISTANT-SECRET-FORBIDDEN";
-            message = "Endpoint URL must not contain an API key or secret token.";
+            message = "Endpoint URL and model identifiers must not contain API keys or secret tokens.";
             return false;
         }
-        if (string.IsNullOrWhiteSpace(settings.ModelId) || settings.ModelId.Length > 256 ||
-            settings.ModelId.Any(c => c < 0x20 || c == 0x7F))
+        if (!Uri.TryCreate(settings.EndpointUrl, UriKind.Absolute, out var endpoint) ||
+            endpoint.Host.Length == 0 || endpoint.UserInfo.Length != 0 ||
+            settings.EndpointUrl.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
+        {
+            code = "ASSISTANT-ENDPOINT";
+            message = "Enter an absolute endpoint URL without user information.";
+            return false;
+        }
+        // Uri normalizes abbreviated IPv4 (127.1) to 127.0.0.1. Only allow literal loopback spellings.
+        if (endpoint.Host is "0.0.0.0" or "[::]" ||
+            endpoint.Scheme != Uri.UriSchemeHttps && !Regex.IsMatch(
+                settings.EndpointUrl, @"\Ahttp://(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/?#]|\z)",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        {
+            code = "ASSISTANT-ENDPOINT-INSECURE";
+            message = "Use HTTPS or an exact HTTP loopback address.";
+            return false;
+        }
+        if (endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0)
+        {
+            code = "ASSISTANT-ENDPOINT-QUERY";
+            message = "Endpoint query strings and fragments are forbidden.";
+            return false;
+        }
+        if (settings.ProviderKind == AssistantProviderKind.GoogleGemini && endpoint.AbsolutePath != "/")
+        {
+            code = "ASSISTANT-ENDPOINT-PATH";
+            message = "Gemini requires an origin without a path.";
+            return false;
+        }
+        if (settings.ProviderKind == AssistantProviderKind.GoogleGemini &&
+            (!FrontierModelId.ValidGeminiSegment(settings.FrontierModelId) ||
+             settings.OptionalFastModelId != null && !FrontierModelId.ValidGeminiSegment(settings.OptionalFastModelId)))
+        {
+            code = "ASSISTANT-MODEL-ID-INVALID";
+            message = "Invalid Gemini model id.";
+            return false;
+        }
+        if (string.IsNullOrWhiteSpace(settings.FrontierModelId) || settings.FrontierModelId.Length > 256 ||
+            settings.FrontierModelId.Any(c => c < 0x20 || c == 0x7F))
         {
             code = "ASSISTANT-MODEL";
             message = "Model identifier must be non-empty and free of control characters.";
             return false;
         }
-        if (ContainsSecretLikeValue(settings.ModelId))
+        if (settings.OptionalFastModelId?.Trim() is { Length: > 0 } trimmedFast &&
+            (trimmedFast.Length > 256 || trimmedFast.Any(c => c < 0x20 || c == 0x7F)))
         {
-            code = "ASSISTANT-SECRET-FORBIDDEN";
-            message = "Model identifier must not contain an API key or secret token.";
+            code = "ASSISTANT-MODEL";
+            message = "Optional fast model identifier must be <= 256 characters and free of control characters.";
             return false;
-        }
-        if (settings.OptionalFastModelId is not null)
-        {
-            string trimmedFast = settings.OptionalFastModelId.Trim();
-            if (trimmedFast.Length > 0)
-            {
-                if (trimmedFast.Length > 256 || trimmedFast.Any(c => c < 0x20 || c == 0x7F))
-                {
-                    code = "ASSISTANT-MODEL";
-                    message = "Optional fast model identifier must be <= 256 characters and free of control characters.";
-                    return false;
-                }
-                if (ContainsSecretLikeValue(trimmedFast))
-                {
-                    code = "ASSISTANT-SECRET-FORBIDDEN";
-                    message = "Optional fast model identifier must not contain an API key or secret token.";
-                    return false;
-                }
-            }
         }
         if (settings.PerRequestMaxTokens < AssistantSettings.MinPerRequestMaxTokens ||
             settings.PerRequestMaxTokens > AssistantSettings.MaxPerRequestMaxTokens)
@@ -605,23 +823,6 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             message = "Timeout must be within [5, 120] seconds.";
             return false;
         }
-        if (settings.EvalReceipts is not null)
-        {
-            foreach (var r in settings.EvalReceipts)
-            {
-                if (r?.CaseResults is null) continue;
-                foreach (var c in r.CaseResults)
-                {
-                    if (ContainsSecretLikeValue(c?.Reason) || ContainsSecretLikeValue(c?.ErrorCode))
-                    {
-                        code = "ASSISTANT-SECRET-FORBIDDEN";
-                        message = "Evaluation case diagnostics must not contain an API key or secret token.";
-                        return false;
-                    }
-                }
-            }
-        }
-
         code = null;
         message = null;
         return true;
@@ -635,14 +836,26 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             writer.WriteStartObject();
             writer.WriteString("format", AssistantSettings.FormatId);
             writer.WriteNumber("version", AssistantSettings.CurrentVersion);
-            writer.WriteString("providerKind", settings.ProviderKind.ToString());
-            writer.WriteString("endpointUrl", settings.EndpointUrl.Trim());
-            writer.WriteString("modelId", settings.ModelId.Trim());
-            if (!string.IsNullOrWhiteSpace(settings.OptionalFastModelId))
-                writer.WriteString("optionalFastModelId", settings.OptionalFastModelId.Trim());
-            writer.WriteNumber("perRequestMaxTokens", settings.PerRequestMaxTokens);
-            writer.WriteNumber("dailyRequestCap", settings.DailyRequestCap);
-            writer.WriteNumber("timeoutSeconds", settings.TimeoutSeconds);
+            writer.WriteString("activeProvider", settings.ActiveProvider?.ToString());
+            writer.WriteString("coordinatorProvider", settings.CoordinatorProvider?.ToString());
+            writer.WriteStartArray("councilRoster");
+            foreach (var member in settings.CouncilRoster) writer.WriteStringValue(member.ToString());
+            writer.WriteEndArray();
+            writer.WriteStartArray("providers");
+            foreach (var p in settings.Providers)
+            {
+                writer.WriteStartObject();
+                writer.WriteString("providerKind", p.ProviderKind.ToString());
+                writer.WriteBoolean("enabled", p.Enabled);
+                writer.WriteString("endpointUrl", p.EndpointUrl);
+                writer.WriteString("frontierModelId", p.FrontierModelId);
+                if (p.OptionalFastModelId != null) writer.WriteString("optionalFastModelId", p.OptionalFastModelId);
+                writer.WriteNumber("perRequestMaxTokens", p.PerRequestMaxTokens);
+                writer.WriteNumber("dailyRequestCap", p.DailyRequestCap);
+                writer.WriteNumber("timeoutSeconds", p.TimeoutSeconds);
+                writer.WriteEndObject();
+            }
+            writer.WriteEndArray();
             writer.WriteBoolean("showContextualTooltips", settings.ShowContextualTooltips);
             writer.WriteStartArray("evalReceipts");
             if (settings.EvalReceipts is not null)
@@ -710,7 +923,8 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
     }
 
     private static bool ContainsSecretLikeValue(string? value) =>
-        !string.IsNullOrEmpty(value) && PromptRedactor.ScrubSecrets(value, RedactionContext.Empty).SecretsRedacted > 0;
+        !string.IsNullOrEmpty(value) && (PromptRedactor.ScrubSecrets(value, RedactionContext.Empty).SecretsRedacted > 0 ||
+            Regex.IsMatch(value, @"AIza[A-Za-z0-9_-]{30,}|(?i:x-goog-api-key)\s*[:=]"));
 
     private static byte[] SerializeAuditLine(AssistantAuditEntry entry)
     {
@@ -733,6 +947,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             else writer.WriteNull("usageInputTokens");
             if (entry.UsageOutputTokens is { } outTok) writer.WriteNumber("usageOutputTokens", outTok);
             else writer.WriteNull("usageOutputTokens");
+            if (entry.UsageThoughtsTokens is int thoughts) writer.WriteNumber("usageThoughtsTokens", thoughts);
             if (entry.DurationMs is { } durMs) writer.WriteNumber("durationMs", durMs);
             else writer.WriteNull("durationMs");
             if (entry.ErrorCode is not null) writer.WriteString("errorCode", entry.ErrorCode);
@@ -754,7 +969,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
                 return false;
-            if (ContainsForbiddenSecretProperty(root))
+            if (ContainsForbiddenSecretProperty(root) || ContainsDuplicateProperty(root))
                 return false;
 
             if (!TryGetString(root, "requestId", out string requestId)) return false;
@@ -771,7 +986,8 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             if (!TryGetString(root, "modelId", out string modelId)) return false;
             if (!TryGetString(root, "payloadSha256", out string sha)) return false;
             if (!TryGetInt(root, "promptUtf8Bytes", out int promptBytes)) return false;
-            if (!TryGetString(root, "consentAction", out string consentAction)) return false;
+            if (!TryGetString(root, "consentAction", out string consentAction) ||
+                (consentAction is not ("consented" or "declined") && !consentAction.StartsWith("blocked-", StringComparison.Ordinal))) return false;
             if (!TryGetString(root, "verdict", out string verdict)) return false;
 
             int? usageIn = TryGetNullableInt(root, "usageInputTokens");
@@ -796,7 +1012,8 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
                 UsageInputTokens: usageIn,
                 UsageOutputTokens: usageOut,
                 DurationMs: durationMs,
-                ErrorCode: errorCode);
+                ErrorCode: errorCode,
+                UsageThoughtsTokens: TryGetNullableInt(root, "usageThoughtsTokens"));
             return true;
         }
         catch (JsonException)
@@ -971,18 +1188,14 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
 
     private static bool TryParseProviderKind(string value, out AssistantProviderKind kind)
     {
-        if (string.Equals(value, nameof(AssistantProviderKind.Anthropic), StringComparison.Ordinal))
+        kind = value switch
         {
-            kind = AssistantProviderKind.Anthropic;
-            return true;
-        }
-        if (string.Equals(value, nameof(AssistantProviderKind.OpenAiCompatible), StringComparison.Ordinal))
-        {
-            kind = AssistantProviderKind.OpenAiCompatible;
-            return true;
-        }
-        kind = default;
-        return false;
+            nameof(AssistantProviderKind.Anthropic) => AssistantProviderKind.Anthropic,
+            nameof(AssistantProviderKind.OpenAiCompatible) => AssistantProviderKind.OpenAiCompatible,
+            nameof(AssistantProviderKind.GoogleGemini) => AssistantProviderKind.GoogleGemini,
+            _ => (AssistantProviderKind)(-1)
+        };
+        return Enum.IsDefined(kind);
     }
 
     private static bool TryGetString(JsonElement obj, string name, out string value)

@@ -8,6 +8,13 @@ internal static class CliHarness
 {
     public static async Task<int> Run(string[] args)
     {
+        // FR-073: a named subset must not walk the full CLI harness while a solver is busy.
+        string[]? only = Environment.GetEnvironmentVariable("CFD_TEST_ONLY")?
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (only is { Length: > 0 } && only.Any(p => p.StartsWith("WingCouncilCli", StringComparison.Ordinal) ||
+            p.StartsWith("AssistantMultiProvider", StringComparison.Ordinal)))
+            return await WingCouncilCliTests.RunAsync(only) == 0 ? 0 : 1;
+
         var output = new StringWriter();
         int cliFailures = 0;
         try
@@ -455,6 +462,7 @@ internal static class CliHarness
         cliFailures += await DistroNameCliTests.RunAsync();
         cliFailures += await SetupRefusalCliTests.RunAsync();
         cliFailures += await WingGoalSeekVerbTests.RunAsync();
+        cliFailures += await WingCouncilCliTests.RunAsync();
 
         // A check that fails reports its own FAIL line and the harness goes on (WRT-HARNESS-ABORT); the exit says whether any failed.
         return cliFailures == 0 ? 0 : 1;

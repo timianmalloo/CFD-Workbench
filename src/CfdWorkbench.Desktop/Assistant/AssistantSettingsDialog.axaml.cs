@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -9,17 +10,36 @@ using CfdWorkbench.Core.Assistant;
 namespace CfdWorkbench.Desktop.Assistant;
 
 /// <summary>
-/// DialogChrome-conformant BYOK Assistant Settings modal (docs/design/byok-assistants.md §4.1, C4, Wave 12B R2-10/R2-11).
-/// Opened from ActivityRail Settings button, CommandTable <c>view.settings</c> (<c>Modal: true</c>),
-/// and every area's "Configure key" action. Password-masked OS credential store Save/Remove takes effect
-/// immediately without restart; model/provider/endpoint edits immediately enforce <c>AI-06</c>.
+/// DialogChrome-conformant BYOK Assistant Settings modal (docs/design/byok-assistants.md §4.1, C4, Wave 12B R2-10/R2-11,
+/// and Wave 4 FR-195 multi-provider + Multi-Model Foil Council setup).
+/// Supports Anthropic, OpenAI-compatible, and Google Gemini provider profiles, single-provider active selection,
+/// conditional 2–3 seat Council Roster and Coordinator Model selection, and read-only display for newer schema versions.
 /// </summary>
 public partial class AssistantSettingsDialog : Window
 {
     private const double TwoColumnBreakpointDip = 980.0;
     private const double LargeScaleFontThreshold = 22.0;
 
+    private static readonly AssistantProviderKind[] AllProviders =
+    [
+        AssistantProviderKind.Anthropic,
+        AssistantProviderKind.OpenAiCompatible,
+        AssistantProviderKind.GoogleGemini
+    ];
+
+    private static readonly Regex FastModelNamePattern = new(
+        "haiku|(?<!ge)mini|nano|flash|lite|small|instant",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
     private readonly AssistantRuntimeHub hub;
+    private readonly Dictionary<AssistantProviderKind, ProviderProfile> workingProfiles = new();
+    private readonly List<AssistantProviderKind> activeProviderOptions = [];
+    private readonly List<AssistantProviderKind> coordinatorOptions = [];
+    private AssistantProviderKind editingProvider = AssistantProviderKind.Anthropic;
+    private AssistantProviderKind? activeProviderForFeatures = AssistantProviderKind.Anthropic;
+    private List<AssistantProviderKind> workingRoster = [];
+    private AssistantProviderKind? workingCoordinator;
+    private bool futureVersionReadOnly;
     private bool syncing;
     private bool inspectFastModel;
     private bool hubSubscribed;
@@ -38,6 +58,10 @@ public partial class AssistantSettingsDialog : Window
         Icon = App.AppIcon;
         Title = AssistantCopy.SettingsDialogTitle;
         TitleText.Text = AssistantCopy.SettingsDialogTitle;
+        FutureVersionBannerText.Text = AssistantCopy.FutureVersionReadOnlyNotice;
+        CouncilBusyNoticeText.Text = AssistantCopy.CouncilBusyProviderNotice;
+        EnableProviderHintText.Text = AssistantCopy.EnableProviderHint;
+        ActiveProviderLabelText.Text = AssistantCopy.ActiveProviderLabel;
         CredentialSectionHeadingText.Text = AssistantCopy.CredentialSectionHeading;
         SaveKeyButton.Content = AssistantCopy.SaveKeyButton;
         RemoveKeyButton.Content = AssistantCopy.RemoveKeyButton;
@@ -51,6 +75,10 @@ public partial class AssistantSettingsDialog : Window
         PerRequestCapLabelText.Text = AssistantCopy.PerRequestCapLabel;
         DailyCapLabelText.Text = AssistantCopy.DailyCapLabel;
         TimeoutLabelText.Text = AssistantCopy.TimeoutLabel;
+        CouncilSectionHeadingText.Text = AssistantCopy.CouncilSectionHeading;
+        CouncilRosterHelpText.Text = AssistantCopy.CouncilRosterHelp;
+        CoordinatorModelLabelText.Text = AssistantCopy.CoordinatorModelLabel;
+        CoordinatorModelHelpText.Text = AssistantCopy.CoordinatorModelHelp;
         EvalSectionHeadingText.Text = AssistantCopy.EvalSectionHeading;
         RunEvalButton.Content = AssistantCopy.RunEvalButton;
         EvalCostText.Text = AssistantCopy.LiveEvaluationCostNote;
@@ -63,7 +91,8 @@ public partial class AssistantSettingsDialog : Window
         ProviderPicker.ItemsSource = new[]
         {
             AssistantCopy.ProviderAnthropic,
-            AssistantCopy.ProviderOpenAiCompatible
+            AssistantCopy.ProviderOpenAiCompatible,
+            AssistantCopy.ProviderGoogleGemini
         };
 
         SaveKeyButton.Click += (_, _) => HandleSaveKey();
@@ -84,10 +113,29 @@ public partial class AssistantSettingsDialog : Window
         };
         CloseButton.Click += (_, _) => Close();
 
+        SelectAnthropicCardButton.Click += (_, _) => SelectProfileForEditing(AssistantProviderKind.Anthropic);
+        SelectOpenAiCardButton.Click += (_, _) => SelectProfileForEditing(AssistantProviderKind.OpenAiCompatible);
+        SelectGeminiCardButton.Click += (_, _) => SelectProfileForEditing(AssistantProviderKind.GoogleGemini);
+
+        AnthropicEnabledCheck.IsCheckedChanged += (_, _) => OnProfileEnabledToggled(AssistantProviderKind.Anthropic, AnthropicEnabledCheck.IsChecked == true);
+        OpenAiEnabledCheck.IsCheckedChanged += (_, _) => OnProfileEnabledToggled(AssistantProviderKind.OpenAiCompatible, OpenAiEnabledCheck.IsChecked == true);
+        GeminiEnabledCheck.IsCheckedChanged += (_, _) => OnProfileEnabledToggled(AssistantProviderKind.GoogleGemini, GeminiEnabledCheck.IsChecked == true);
+
+        ActiveProviderPicker.SelectionChanged += (_, _) => OnActiveProviderPickerChanged();
+        FrontierPresetPicker.SelectionChanged += (_, _) => OnFrontierPresetSelected();
+
+        CouncilSeatAnthropicCheck.IsCheckedChanged += (_, _) => OnCouncilRosterToggled(AssistantProviderKind.Anthropic, CouncilSeatAnthropicCheck.IsChecked == true);
+        CouncilSeatOpenAiCheck.IsCheckedChanged += (_, _) => OnCouncilRosterToggled(AssistantProviderKind.OpenAiCompatible, CouncilSeatOpenAiCheck.IsChecked == true);
+        CouncilSeatGeminiCheck.IsCheckedChanged += (_, _) => OnCouncilRosterToggled(AssistantProviderKind.GoogleGemini, CouncilSeatGeminiCheck.IsChecked == true);
+        CoordinatorModelPicker.SelectionChanged += (_, _) => OnCoordinatorPickerChanged();
+
         ProviderPicker.SelectionChanged += (_, _) => OnProviderChanged();
         EndpointUrlBox.TextChanged += (_, _) => OnModelOrEndpointEdited();
         ModelIdBox.TextChanged += (_, _) => OnModelOrEndpointEdited();
         OptionalFastModelIdBox.TextChanged += (_, _) => OnModelOrEndpointEdited();
+        PerRequestMaxTokensBox.TextChanged += (_, _) => OnCapsOrTimeoutEdited();
+        DailyCapBox.TextChanged += (_, _) => OnCapsOrTimeoutEdited();
+        TimeoutSecondsBox.TextChanged += (_, _) => OnCapsOrTimeoutEdited();
 
         SubscribeHub();
         SizeChanged += (_, _) => UpdateResponsiveColumns();
@@ -209,7 +257,7 @@ public partial class AssistantSettingsDialog : Window
             }
             else
             {
-                RenderEligibility(hub.CurrentSettings, hub.Eligibility);
+                RenderCurrentFormEligibility();
             }
         });
     }
@@ -220,7 +268,10 @@ public partial class AssistantSettingsDialog : Window
         {
             if (!hubSubscribed) return;
             UpdateCredentialChrome();
-            DailyUsageText.Text = AssistantCopy.DailyUsageSummary(hub.DailyRequestsUsedUtc, hub.CurrentSettings.DailyRequestCap);
+            UpdateProfileCardsAndCouncilSection();
+            DailyUsageText.Text = AssistantCopy.DailyUsageSummary(
+                hub.GetDailyRequestsUsedUtc(editingProvider),
+                workingProfiles[editingProvider].DailyRequestCap);
         });
     }
 
@@ -256,10 +307,16 @@ public partial class AssistantSettingsDialog : Window
 
     public async Task<AssistantSettingsSaveResult> SaveSettingsNowAsync()
     {
-        if (!TryBuildCandidateSettings(out var candidate, out string? error))
+        if (futureVersionReadOnly)
+        {
+            ShowEndpointOrSettingsError(AssistantCopy.FutureVersionReadOnlyNotice);
+            return new AssistantSettingsSaveResult(false, "never-write", AssistantSettings.FutureVersionCode, AssistantCopy.FutureVersionReadOnlyNotice);
+        }
+
+        if (!TryBuildCandidateSettings(out var candidate, out string? errorCode, out string? error))
         {
             ShowEndpointOrSettingsError(error ?? AssistantCopy.EndpointInvalidError);
-            return new AssistantSettingsSaveResult(false, "rejected", "ASSISTANT-UI-VALIDATION", error);
+            return new AssistantSettingsSaveResult(false, "rejected", errorCode ?? "ASSISTANT-UI-VALIDATION", error);
         }
 
         var result = await hub.SaveSettingsAsync(candidate!);
@@ -293,6 +350,8 @@ public partial class AssistantSettingsDialog : Window
 
     private async Task<AssistantEvalRunResult?> RunEvaluationForTargetAsync(string? targetModelId, CancellationToken ct)
     {
+        if (futureVersionReadOnly)
+            return null;
         if (hub.IsEvaluationRunning)
             return await (hub.ActiveEvaluationTask ?? Task.FromResult<AssistantEvalRunResult?>(null));
 
@@ -303,23 +362,22 @@ public partial class AssistantSettingsDialog : Window
 
         try
         {
-            if (TryBuildCandidateSettings(out var candidate, out _))
+            // Ensure the edited profile is saved (and temporarily active when evaluating a specific provider)
+            if (TryBuildCandidateSettings(out var candidate, out _, out _, forceActiveProvider: editingProvider))
             {
                 var saveBeforeRun = await hub.SaveSettingsAsync(candidate!, ct);
                 if (!saveBeforeRun.Succeeded)
-                {
                     ShowEvalFeedback(saveBeforeRun.Message ?? "Failed to save settings before evaluation.", isError: true);
-                }
             }
 
-            if (UseLiveWireEval && !hub.HasApiKey)
+            if (UseLiveWireEval && !hub.Credentials.HasKey(editingProvider))
             {
                 ShowEvalFeedback(AssistantCopy.LiveEvaluationNeedsKeyNotice, isError: true);
                 return null;
             }
 
             string displayModel = string.IsNullOrWhiteSpace(targetModelId)
-                ? hub.CurrentSettings.ModelId
+                ? workingProfiles[editingProvider].FrontierModelId
                 : targetModelId.Trim();
             RunEvalButton.IsEnabled = false;
             RunFastEvalButton.IsEnabled = false;
@@ -328,7 +386,7 @@ public partial class AssistantSettingsDialog : Window
             EvalBusyBanner.IsVisible = true;
             EvalBusyStatusText.Text = string.IsNullOrWhiteSpace(targetModelId)
                 ? AssistantCopy.RunningEvaluationStatus
-                : $"Running evaluation on {displayModel}…";
+                : $"Running evaluation on {displayModel}\u2026";
 
             var res = await hub.StartOrJoinEvaluationAsync(liveWire: UseLiveWireEval, targetModelId: targetModelId, ct: ct);
             if (!hubSubscribed)
@@ -380,15 +438,17 @@ public partial class AssistantSettingsDialog : Window
             {
                 EvalBusyBanner.IsVisible = false;
                 CancelEvalButton.IsVisible = false;
-                RunEvalButton.IsEnabled = true;
-                RunFastEvalButton.IsEnabled = !string.IsNullOrWhiteSpace(OptionalFastModelIdBox.Text);
+                RunEvalButton.IsEnabled = !futureVersionReadOnly && !hub.IsProviderBusyInCouncil(editingProvider);
+                RunFastEvalButton.IsEnabled = !futureVersionReadOnly && !hub.IsProviderBusyInCouncil(editingProvider) &&
+                    !string.IsNullOrWhiteSpace(OptionalFastModelIdBox.Text);
             }
         }
     }
 
     private void HandleSaveKey()
     {
-        var provider = SelectedProvider();
+        if (futureVersionReadOnly || hub.IsProviderBusyInCouncil(editingProvider)) return;
+        var provider = editingProvider;
         string raw = ApiKeyBox.Text ?? "";
         var res = hub.SaveKey(provider, raw);
         ApiKeyBox.Text = "";
@@ -399,15 +459,21 @@ public partial class AssistantSettingsDialog : Window
         }
         else
         {
-            KeyFeedbackText.Text = res.Message ?? AssistantCopy.KeyEmptyError;
+            string reason = res.Message ?? AssistantCopy.KeyEmptyError;
+            KeyFeedbackText.Text = string.Equals(res.ErrorCode, "CRED-EMPTY", StringComparison.Ordinal) ||
+                string.Equals(res.ErrorCode, "CRED-TOO-LARGE", StringComparison.Ordinal)
+                ? reason
+                : AssistantCopy.KeyStoreFailure(reason);
             KeyFeedbackText.IsVisible = true;
         }
         UpdateCredentialChrome();
+        UpdateProfileCardsAndCouncilSection();
     }
 
     private void HandleRemoveKey()
     {
-        var provider = SelectedProvider();
+        if (futureVersionReadOnly || hub.IsProviderBusyInCouncil(editingProvider)) return;
+        var provider = editingProvider;
         var res = hub.RemoveKey(provider);
         ApiKeyBox.Text = "";
         KeyFeedbackText.Text = res.Succeeded
@@ -415,75 +481,136 @@ public partial class AssistantSettingsDialog : Window
             : (res.Message ?? AssistantCopy.CredentialStoreUnsupported);
         KeyFeedbackText.IsVisible = true;
         UpdateCredentialChrome();
+        UpdateProfileCardsAndCouncilSection();
+    }
+
+    private void SelectProfileForEditing(AssistantProviderKind provider)
+    {
+        if (syncing) return;
+        FlushDetailPaneToWorkingProfile();
+        editingProvider = provider;
+        syncing = true;
+        try
+        {
+            ProviderPicker.SelectedIndex = ProviderToIndex(provider);
+            LoadProfileIntoDetailPane(workingProfiles[provider]);
+        }
+        finally
+        {
+            syncing = false;
+        }
+        UpdateCredentialChrome();
+        UpdateProfileCardsAndCouncilSection();
+        OnModelOrEndpointEdited();
+    }
+
+    private void OnProfileEnabledToggled(AssistantProviderKind provider, bool enabled)
+    {
+        if (syncing || futureVersionReadOnly) return;
+        FlushDetailPaneToWorkingProfile();
+        var current = workingProfiles[provider];
+        workingProfiles[provider] = current with { Enabled = enabled };
+
+        var enabledKinds = AllProviders.Where(k => workingProfiles[k].Enabled).ToList();
+        if (enabledKinds.Count == 0)
+        {
+            activeProviderForFeatures = null;
+            workingRoster.Clear();
+            workingCoordinator = null;
+        }
+        else
+        {
+            if (activeProviderForFeatures is null || !workingProfiles[activeProviderForFeatures.Value].Enabled)
+                activeProviderForFeatures = enabledKinds[0];
+            if (!enabled)
+            {
+                workingRoster.Remove(provider);
+                if (workingRoster.Count < 2)
+                {
+                    workingRoster.Clear();
+                    workingCoordinator = null;
+                }
+                else if (workingCoordinator == provider)
+                {
+                    workingCoordinator = workingRoster[0];
+                }
+            }
+        }
+
+        if (enabled)
+            SelectProfileForEditing(provider);
+        else
+            UpdateProfileCardsAndCouncilSection();
+    }
+
+    private void OnActiveProviderPickerChanged()
+    {
+        if (syncing || futureVersionReadOnly) return;
+        int idx = ActiveProviderPicker.SelectedIndex;
+        if (idx >= 0 && idx < activeProviderOptions.Count)
+            activeProviderForFeatures = activeProviderOptions[idx];
+    }
+
+    private void OnFrontierPresetSelected()
+    {
+        if (syncing || futureVersionReadOnly) return;
+        if (FrontierPresetPicker.SelectedItem is string chosen &&
+            !string.Equals(chosen, AssistantCopy.CustomFrontierModelItem, StringComparison.Ordinal))
+        {
+            ModelIdBox.Text = chosen;
+        }
+    }
+
+    private void OnCouncilRosterToggled(AssistantProviderKind provider, bool included)
+    {
+        if (syncing || futureVersionReadOnly) return;
+        if (included)
+        {
+            if (!workingRoster.Contains(provider))
+                workingRoster.Add(provider);
+        }
+        else
+        {
+            workingRoster.Remove(provider);
+        }
+
+        if (workingRoster.Count == 0)
+            workingCoordinator = null;
+        else if (workingCoordinator is null || !workingRoster.Contains(workingCoordinator.Value))
+            workingCoordinator = workingRoster[0];
+
+        UpdateProfileCardsAndCouncilSection();
+    }
+
+    private void OnCoordinatorPickerChanged()
+    {
+        if (syncing || futureVersionReadOnly) return;
+        int idx = CoordinatorModelPicker.SelectedIndex;
+        if (idx >= 0 && idx < coordinatorOptions.Count)
+            workingCoordinator = coordinatorOptions[idx];
+        UpdateCouncilBoundLine();
     }
 
     private void OnProviderChanged()
     {
         if (syncing) return;
-        var provider = SelectedProvider();
-        string currentEndpoint = (EndpointUrlBox.Text ?? "").Trim();
-        if (provider == AssistantProviderKind.Anthropic &&
-            string.Equals(currentEndpoint, AssistantSettings.DefaultOpenAiEndpoint, StringComparison.OrdinalIgnoreCase))
-        {
-            EndpointUrlBox.Text = AssistantSettings.DefaultAnthropicEndpoint;
-        }
-        else if (provider == AssistantProviderKind.OpenAiCompatible &&
-                 string.Equals(currentEndpoint, AssistantSettings.DefaultAnthropicEndpoint, StringComparison.OrdinalIgnoreCase))
-        {
-            EndpointUrlBox.Text = AssistantSettings.DefaultOpenAiEndpoint;
-        }
-        UpdateCredentialChrome();
-        OnModelOrEndpointEdited();
-    }
+        FlushDetailPaneToWorkingProfile();
+        var next = SelectedProvider();
+        int enabledBefore = AllProviders.Count(k => workingProfiles[k].Enabled);
+        editingProvider = next;
 
-    private void OnModelOrEndpointEdited()
-    {
-        if (syncing) return;
-
-        string endpoint = (EndpointUrlBox.Text ?? "").Trim();
-        var check = ByokLlmTransport.ValidateEndpointUri(endpoint);
-        if (!check.IsValid)
+        // Switching the ProviderPicker in single-provider mode enables the target profile and updates active provider
+        // so legacy single-provider workflows stay seamless.
+        if (enabledBefore <= 1)
         {
-            ShowEndpointError(check.Message ?? AssistantCopy.EndpointInvalidError);
-        }
-        else
-        {
-            ClearEndpointError();
+            workingProfiles[next] = workingProfiles[next] with { Enabled = true };
+            activeProviderForFeatures = next;
         }
 
-        // AI-06: immediately evaluate eligibility for the edited provider/endpoint/model so any model change
-        // immediately shows "Unevaluated on this model" before even closing Settings.
-        RenderCurrentFormEligibility();
-    }
-
-    private void RenderCurrentFormEligibility()
-    {
-        string endpoint = (EndpointUrlBox.Text ?? "").Trim();
-        string? fastModelId = NormalizeOptionalModelId(OptionalFastModelIdBox.Text);
-        var candidate = hub.CurrentSettings with
-        {
-            ProviderKind = SelectedProvider(),
-            EndpointUrl = endpoint,
-            ModelId = (ModelIdBox.Text ?? "").Trim(),
-            OptionalFastModelId = fastModelId
-        };
-        var eligibility = AssistantEvalSuite.CheckModelEligibility(candidate, hub.CurrentSettings.EvalReceipts);
-        RenderEligibility(candidate, eligibility);
-    }
-
-    private void BindSettings(AssistantSettings settings, ModelEligibilityStatus eligibility, int dailyUsed)
-    {
         syncing = true;
         try
         {
-            ProviderPicker.SelectedIndex = settings.ProviderKind == AssistantProviderKind.OpenAiCompatible ? 1 : 0;
-            EndpointUrlBox.Text = settings.EndpointUrl;
-            ModelIdBox.Text = settings.ModelId;
-            OptionalFastModelIdBox.Text = settings.OptionalFastModelId ?? "";
-            PerRequestMaxTokensBox.Text = settings.PerRequestMaxTokens.ToString(CultureInfo.InvariantCulture);
-            DailyCapBox.Text = settings.DailyRequestCap.ToString(CultureInfo.InvariantCulture);
-            TimeoutSecondsBox.Text = settings.TimeoutSeconds.ToString(CultureInfo.InvariantCulture);
-            DailyUsageText.Text = AssistantCopy.DailyUsageSummary(dailyUsed, settings.DailyRequestCap);
+            LoadProfileIntoDetailPane(workingProfiles[next]);
         }
         finally
         {
@@ -491,37 +618,434 @@ public partial class AssistantSettingsDialog : Window
         }
 
         UpdateCredentialChrome();
+        UpdateProfileCardsAndCouncilSection();
+        OnModelOrEndpointEdited();
+    }
+
+    private void OnCapsOrTimeoutEdited()
+    {
+        if (syncing) return;
+        FlushDetailPaneToWorkingProfile();
+        UpdateProfileCardsAndCouncilSection();
+    }
+
+    private void OnModelOrEndpointEdited()
+    {
+        if (syncing) return;
+        FlushDetailPaneToWorkingProfile();
+
+        string endpoint = (EndpointUrlBox.Text ?? "").Trim();
+        string modelId = (ModelIdBox.Text ?? "").Trim();
+        SyncFrontierPresetSelection(editingProvider, modelId);
+
+        var check = ByokLlmTransport.ValidateEndpointUri(endpoint);
+        if (!check.IsValid)
+        {
+            ShowEndpointError(check.Message ?? AssistantCopy.EndpointInvalidError);
+        }
+        else if (!string.IsNullOrWhiteSpace(modelId) && IsNonFrontierModelId(modelId))
+        {
+            ShowEndpointError(AssistantCopy.NonFrontierModelRefusal(modelId));
+        }
+        else if (editingProvider == AssistantProviderKind.GoogleGemini &&
+                 !string.IsNullOrWhiteSpace(modelId) &&
+                 !FrontierModelId.ValidGeminiSegment(modelId))
+        {
+            ShowEndpointError(AssistantCopy.InvalidGeminiModelIdNotice);
+        }
+        else
+        {
+            ClearEndpointError();
+        }
+
+        UpdateProfileCardsAndCouncilSection();
+        // Immediately evaluate eligibility for the edited provider/endpoint/model so any model change
+        // immediately shows "Unevaluated on this model" before even closing Settings.
+        RenderCurrentFormEligibility();
+    }
+
+    private void FlushDetailPaneToWorkingProfile()
+    {
+        if (!workingProfiles.TryGetValue(editingProvider, out var current))
+            return;
+
+        int maxTokens = int.TryParse(PerRequestMaxTokensBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int mt)
+            ? mt : current.PerRequestMaxTokens;
+        int dailyCap = int.TryParse(DailyCapBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int dc)
+            ? dc : current.DailyRequestCap;
+        int timeoutSec = int.TryParse(TimeoutSecondsBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int ts)
+            ? ts : current.TimeoutSeconds;
+
+        workingProfiles[editingProvider] = current with
+        {
+            EndpointUrl = (EndpointUrlBox.Text ?? "").Trim(),
+            FrontierModelId = (ModelIdBox.Text ?? "").Trim(),
+            OptionalFastModelId = NormalizeOptionalModelId(OptionalFastModelIdBox.Text),
+            PerRequestMaxTokens = maxTokens,
+            DailyRequestCap = dailyCap,
+            TimeoutSeconds = timeoutSec
+        };
+    }
+
+    private void LoadProfileIntoDetailPane(ProviderProfile profile)
+    {
+        EndpointUrlBox.Text = profile.EndpointUrl;
+        PopulateFrontierPresets(profile.ProviderKind, profile.FrontierModelId);
+        ModelIdBox.Text = profile.FrontierModelId;
+        OptionalFastModelIdBox.Text = profile.OptionalFastModelId ?? "";
+        PerRequestMaxTokensBox.Text = profile.PerRequestMaxTokens.ToString(CultureInfo.InvariantCulture);
+        DailyCapBox.Text = profile.DailyRequestCap.ToString(CultureInfo.InvariantCulture);
+        TimeoutSecondsBox.Text = profile.TimeoutSeconds.ToString(CultureInfo.InvariantCulture);
+        DailyUsageText.Text = AssistantCopy.DailyUsageSummary(
+            hub.GetDailyRequestsUsedUtc(profile.ProviderKind),
+            profile.DailyRequestCap);
+    }
+
+    private void PopulateFrontierPresets(AssistantProviderKind kind, string currentModelId)
+    {
+        string[] presets = GetCuratedPresets(kind);
+        FrontierPresetPicker.ItemsSource = presets;
+        SyncFrontierPresetSelection(kind, currentModelId);
+    }
+
+    private void SyncFrontierPresetSelection(AssistantProviderKind kind, string modelId)
+    {
+        bool prevSync = syncing;
+        syncing = true;
+        try
+        {
+            string[] presets = GetCuratedPresets(kind);
+            int idx = Array.FindIndex(presets, p => string.Equals(p, modelId, StringComparison.Ordinal));
+            FrontierPresetPicker.SelectedIndex = idx >= 0 ? idx : presets.Length - 1;
+        }
+        finally
+        {
+            syncing = prevSync;
+        }
+    }
+
+    private static string[] GetCuratedPresets(AssistantProviderKind kind) => kind switch
+    {
+        AssistantProviderKind.Anthropic => ["claude-opus-5-5", AssistantSettings.DefaultModelId, AssistantCopy.CustomFrontierModelItem],
+        AssistantProviderKind.OpenAiCompatible => [FrontierModelId.DefaultFor(AssistantProviderKind.OpenAiCompatible), AssistantCopy.CustomFrontierModelItem],
+        AssistantProviderKind.GoogleGemini => [FrontierModelId.DefaultFor(AssistantProviderKind.GoogleGemini), AssistantCopy.CustomFrontierModelItem],
+        _ => [AssistantCopy.CustomFrontierModelItem]
+    };
+
+    private static bool IsCuratedFrontierId(AssistantProviderKind kind, string modelId) => kind switch
+    {
+        AssistantProviderKind.Anthropic => modelId is "claude-opus-5-5" or AssistantSettings.DefaultModelId,
+        AssistantProviderKind.OpenAiCompatible => modelId == FrontierModelId.DefaultFor(AssistantProviderKind.OpenAiCompatible),
+        AssistantProviderKind.GoogleGemini => modelId == FrontierModelId.DefaultFor(AssistantProviderKind.GoogleGemini),
+        _ => false
+    };
+
+    private void RenderCurrentFormEligibility()
+    {
+        var profile = workingProfiles[editingProvider];
+        var viewSettings = BuildSettingsViewForProvider(profile);
+        var eligibility = AssistantEvalSuite.CheckModelEligibility(viewSettings, hub.CurrentSettings.EvalReceipts);
+        RenderEligibility(viewSettings, eligibility);
+    }
+
+    private AssistantSettings BuildSettingsViewForProvider(ProviderProfile profile)
+    {
+        var list = AllProviders.Select(k => k == profile.ProviderKind ? profile : workingProfiles[k]).ToArray();
+        return new AssistantSettings(
+            Format: AssistantSettings.FormatId,
+            Version: AssistantSettings.CurrentVersion,
+            Providers: list,
+            ActiveProvider: profile.ProviderKind,
+            CouncilRoster: workingRoster.ToArray(),
+            CoordinatorProvider: workingCoordinator,
+            EvalReceipts: hub.CurrentSettings.EvalReceipts,
+            ShowContextualTooltips: hub.CurrentSettings.ShowContextualTooltips)
+        {
+            LoadedSchemaVersion = hub.CurrentSettings.LoadedSchemaVersion
+        };
+    }
+
+    private void BindSettings(AssistantSettings settings, ModelEligibilityStatus eligibility, int dailyUsed)
+    {
+        syncing = true;
+        try
+        {
+            futureVersionReadOnly = settings.FutureVersionReadOnly;
+            workingProfiles.Clear();
+            foreach (var kind in AllProviders)
+            {
+                var existing = settings.Providers.FirstOrDefault(p => p.ProviderKind == kind);
+                workingProfiles[kind] = existing ?? CreateDefaultDisabledProfile(kind);
+            }
+
+            activeProviderForFeatures = settings.ActiveProvider;
+            if (!workingProfiles.ContainsKey(editingProvider) ||
+                (settings.ActiveProvider is { } act && !workingProfiles[editingProvider].Enabled))
+            {
+                editingProvider = settings.ActiveProvider ?? AssistantProviderKind.Anthropic;
+            }
+            if (settings.Providers.Count == 1 && settings.ActiveProvider is { } singleAct)
+                editingProvider = singleAct;
+
+            workingRoster = settings.CouncilRoster.Distinct().ToList();
+            workingCoordinator = settings.CoordinatorProvider;
+
+            ProviderPicker.SelectedIndex = ProviderToIndex(editingProvider);
+            LoadProfileIntoDetailPane(workingProfiles[editingProvider]);
+            if (editingProvider == settings.ProviderKind)
+                DailyUsageText.Text = AssistantCopy.DailyUsageSummary(dailyUsed, workingProfiles[editingProvider].DailyRequestCap);
+        }
+        finally
+        {
+            syncing = false;
+        }
+
+        UpdateCredentialChrome();
+        UpdateProfileCardsAndCouncilSection();
         ClearEndpointError();
-        RenderEligibility(settings, eligibility);
+
+        if (editingProvider == settings.ProviderKind)
+            RenderEligibility(settings, eligibility);
+        else
+            RenderCurrentFormEligibility();
+    }
+
+    private static ProviderProfile CreateDefaultDisabledProfile(AssistantProviderKind kind) => kind switch
+    {
+        AssistantProviderKind.Anthropic => new(kind, false, AssistantSettings.DefaultAnthropicEndpoint, FrontierModelId.DefaultFor(kind)),
+        AssistantProviderKind.OpenAiCompatible => new(kind, false, AssistantSettings.DefaultOpenAiEndpoint, FrontierModelId.DefaultFor(kind)),
+        AssistantProviderKind.GoogleGemini => new(kind, false, AssistantSettings.DefaultGeminiEndpoint, FrontierModelId.DefaultFor(kind)),
+        _ => new(AssistantProviderKind.Anthropic, false, AssistantSettings.DefaultAnthropicEndpoint, AssistantSettings.DefaultModelId)
+    };
+
+    private void UpdateProfileCardsAndCouncilSection()
+    {
+        bool prevSync = syncing;
+        syncing = true;
+        try
+        {
+            FutureVersionBanner.IsVisible = futureVersionReadOnly;
+            bool editingBusy = hub.IsProviderBusyInCouncil(editingProvider);
+            CouncilBusyNoticeBanner.IsVisible = editingBusy;
+
+            ApplyReadOnlyAndBusyLocks(editingBusy);
+
+            UpdateSingleProfileCard(AssistantProviderKind.Anthropic, AnthropicProfileCard, AnthropicEnabledCheck, AnthropicProfileStatusText, SelectAnthropicCardButton);
+            UpdateSingleProfileCard(AssistantProviderKind.OpenAiCompatible, OpenAiProfileCard, OpenAiEnabledCheck, OpenAiProfileStatusText, SelectOpenAiCardButton);
+            UpdateSingleProfileCard(AssistantProviderKind.GoogleGemini, GeminiProfileCard, GeminiEnabledCheck, GeminiProfileStatusText, SelectGeminiCardButton);
+
+            var enabledProviders = AllProviders.Where(k => workingProfiles[k].Enabled).ToList();
+            EnableProviderHintText.IsVisible = enabledProviders.Count == 0;
+
+            // Active provider picker shown when >= 2 profiles are enabled so single-provider features have an explicit target.
+            ActiveProviderRow.IsVisible = enabledProviders.Count >= 2;
+            activeProviderOptions.Clear();
+            activeProviderOptions.AddRange(enabledProviders);
+            ActiveProviderPicker.ItemsSource = enabledProviders.Select(AssistantCopy.ProviderDisplayName).ToArray();
+            if (enabledProviders.Count > 0)
+            {
+                if (activeProviderForFeatures is null || !enabledProviders.Contains(activeProviderForFeatures.Value))
+                    activeProviderForFeatures = enabledProviders[0];
+                ActiveProviderPicker.SelectedIndex = enabledProviders.IndexOf(activeProviderForFeatures.Value);
+            }
+            ActiveProviderPicker.IsEnabled = !futureVersionReadOnly;
+
+            // Custom frontier model unevaluated helper (COPY-1812)
+            var currentProfile = workingProfiles[editingProvider];
+            bool isCustom = !string.IsNullOrWhiteSpace(currentProfile.FrontierModelId) &&
+                !IsCuratedFrontierId(editingProvider, currentProfile.FrontierModelId) &&
+                !IsNonFrontierModelId(currentProfile.FrontierModelId);
+            bool hasV3 = HasPassingV3Receipt(currentProfile);
+            CustomModelNoticeText.IsVisible = isCustom && !hasV3;
+            if (CustomModelNoticeText.IsVisible)
+                CustomModelNoticeText.Text = AssistantCopy.CustomModelUnevaluatedNotice;
+
+            // Conditional Council section: shown ONLY when >= 2 enabled profiles exist (UX-MRC-6).
+            CouncilSection.IsVisible = enabledProviders.Count >= 2;
+            if (CouncilSection.IsVisible)
+            {
+                UpdateCouncilSeatCheck(AssistantProviderKind.Anthropic, CouncilSeatAnthropicCheck, CouncilSeatAnthropicNote);
+                UpdateCouncilSeatCheck(AssistantProviderKind.OpenAiCompatible, CouncilSeatOpenAiCheck, CouncilSeatOpenAiNote);
+                UpdateCouncilSeatCheck(AssistantProviderKind.GoogleGemini, CouncilSeatGeminiCheck, CouncilSeatGeminiNote);
+
+                coordinatorOptions.Clear();
+                coordinatorOptions.AddRange(workingRoster);
+                CoordinatorModelPicker.ItemsSource = coordinatorOptions.Select(AssistantCopy.ProviderDisplayName).ToArray();
+                CoordinatorModelPicker.IsEnabled = !futureVersionReadOnly && !hub.IsCouncilRunning && coordinatorOptions.Count >= 2;
+                if (coordinatorOptions.Count > 0)
+                {
+                    if (workingCoordinator is null || !coordinatorOptions.Contains(workingCoordinator.Value))
+                        workingCoordinator = coordinatorOptions[0];
+                    CoordinatorModelPicker.SelectedIndex = coordinatorOptions.IndexOf(workingCoordinator.Value);
+                }
+                else
+                {
+                    workingCoordinator = null;
+                    CoordinatorModelPicker.SelectedIndex = -1;
+                }
+
+                UpdateCouncilBoundLine();
+            }
+        }
+        finally
+        {
+            syncing = prevSync;
+        }
+    }
+
+    private void ApplyReadOnlyAndBusyLocks(bool editingBusy)
+    {
+        bool locked = futureVersionReadOnly || editingBusy;
+        EndpointUrlBox.IsEnabled = !locked;
+        FrontierPresetPicker.IsEnabled = !locked;
+        ModelIdBox.IsEnabled = !locked;
+        OptionalFastModelIdBox.IsEnabled = !locked;
+        PerRequestMaxTokensBox.IsEnabled = !locked;
+        DailyCapBox.IsEnabled = !locked;
+        TimeoutSecondsBox.IsEnabled = !locked;
+        ApiKeyBox.IsEnabled = !locked;
+        SaveSettingsButton.IsEnabled = !futureVersionReadOnly && !hub.IsCouncilRunning;
+        SetAutomationState(SaveSettingsButton, SaveSettingsButton.IsEnabled ? null : "disabled");
+    }
+
+    private void UpdateSingleProfileCard(
+        AssistantProviderKind kind,
+        Border card,
+        CheckBox enabledCheck,
+        TextBlock statusText,
+        Button selectButton)
+    {
+        var profile = workingProfiles[kind];
+        bool hasKey = hub.Credentials.IsSupported && hub.Credentials.HasKey(kind);
+        bool hasV3 = HasPassingV3Receipt(profile);
+        bool busy = hub.IsProviderBusyInCouncil(kind);
+        int used = hub.GetDailyRequestsUsedUtc(kind);
+
+        enabledCheck.IsChecked = profile.Enabled;
+        enabledCheck.IsEnabled = !futureVersionReadOnly && !busy;
+
+        string keyPart = hasKey ? "Key saved" : "No key";
+        string evalPart = hasV3 ? "eval v3.0" : "Unevaluated";
+        string status = !profile.Enabled
+            ? $"Not set up \u00B7 {keyPart}"
+            : string.Create(CultureInfo.InvariantCulture, $"{keyPart} \u00B7 {profile.FrontierModelId} \u00B7 {evalPart} \u00B7 {used}/{profile.DailyRequestCap} UTC");
+        statusText.Text = status;
+        ToolTip.SetTip(statusText, $"{AssistantCopy.ProviderDisplayName(kind)}: {profile.FrontierModelId} ({profile.EndpointUrl})");
+
+        bool selected = kind == editingProvider;
+        selectButton.Classes.Set("primary", selected);
+        selectButton.Content = selected ? "Editing" : "Edit";
+        card.Classes.Set("eval-pass", selected);
+    }
+
+    private void UpdateCouncilSeatCheck(AssistantProviderKind kind, CheckBox check, TextBlock note)
+    {
+        var (eligible, reason) = CheckCouncilSeatEligibility(kind);
+        bool busy = hub.IsProviderBusyInCouncil(kind);
+        bool canToggle = !futureVersionReadOnly && !busy && eligible;
+
+        if (!eligible && workingRoster.Contains(kind))
+            workingRoster.Remove(kind);
+
+        check.IsChecked = workingRoster.Contains(kind);
+        check.IsEnabled = canToggle;
+        note.Text = reason;
+        AutomationProperties.SetHelpText(check, reason);
+    }
+
+    private (bool Eligible, string Reason) CheckCouncilSeatEligibility(AssistantProviderKind kind)
+    {
+        var profile = workingProfiles[kind];
+        int used = hub.GetDailyRequestsUsedUtc(kind);
+        if (!profile.Enabled)
+            return (false, "Provider is disabled. Enable it above to add it to the council.");
+        if (!hub.Credentials.IsSupported || !hub.Credentials.HasKey(kind))
+            return (false, "No key stored \u2014 save an API key for this provider first.");
+        var ep = ByokLlmTransport.ValidateEndpointUri(profile.EndpointUrl);
+        if (!ep.IsValid)
+            return (false, ep.Message ?? AssistantCopy.EndpointInvalidError);
+        if (string.IsNullOrWhiteSpace(profile.FrontierModelId) || IsNonFrontierModelId(profile.FrontierModelId))
+            return (false, AssistantCopy.NonFrontierModelRefusal(profile.FrontierModelId));
+        if (kind == AssistantProviderKind.GoogleGemini && !FrontierModelId.ValidGeminiSegment(profile.FrontierModelId))
+            return (false, AssistantCopy.InvalidGeminiModelIdNotice);
+        if (!HasPassingV3Receipt(profile))
+            return (false, AssistantCopy.UnevaluatedCouncilReason);
+        int minNeed = workingCoordinator == kind ? 8 : 6;
+        if (used + minNeed > profile.DailyRequestCap)
+            return (false, string.Create(CultureInfo.InvariantCulture,
+                $"Daily cap headroom too low ({used}/{profile.DailyRequestCap} used today UTC; needs {minNeed})."));
+        return (true, string.Create(CultureInfo.InvariantCulture,
+            $"Ready \u00B7 {profile.FrontierModelId} \u00B7 {used}/{profile.DailyRequestCap} today (UTC)"));
+    }
+
+    private void UpdateCouncilBoundLine()
+    {
+        if (workingRoster.Count < 2)
+        {
+            CouncilBoundText.IsVisible = false;
+            return;
+        }
+
+        int calls = 3 * workingRoster.Count + 1;
+        AssistantProviderKind limiting = workingRoster[0];
+        int maxPct = 0;
+        foreach (var kind in workingRoster)
+        {
+            int cap = Math.Max(1, workingProfiles[kind].DailyRequestCap);
+            int seatCalls = kind == workingCoordinator ? 4 : 3;
+            int pct = (int)Math.Ceiling(100.0 * seatCalls / cap);
+            if (pct >= maxPct)
+            {
+                maxPct = pct;
+                limiting = kind;
+            }
+        }
+
+        CouncilBoundText.Text = AssistantCopy.CouncilBoundLine(calls, maxPct, AssistantCopy.ProviderDisplayName(limiting));
+        CouncilBoundText.IsVisible = true;
+    }
+
+    private bool HasPassingV3Receipt(ProviderProfile profile)
+    {
+        if (string.IsNullOrWhiteSpace(profile.FrontierModelId))
+            return false;
+        var view = BuildSettingsViewForProvider(profile);
+        var v3 = hub.CurrentSettings.EvalReceipts
+            .Where(r => r.EvalThresholdsVersion == AssistantEvalSuite.EvalThresholdsVersion)
+            .ToArray();
+        var status = AssistantEvalSuite.CheckModelEligibility(view, v3, profile.FrontierModelId);
+        return status.ProposalsEnabled && status.GuidedEnabled && status.MatchingReceipt is not null;
     }
 
     private void UpdateCredentialChrome()
     {
         bool supported = hub.Credentials.IsSupported;
-        bool hasKey = supported && hub.Credentials.HasKey(SelectedProvider());
+        bool hasKey = supported && hub.Credentials.HasKey(editingProvider);
+        bool locked = futureVersionReadOnly || hub.IsProviderBusyInCouncil(editingProvider);
         KeyStatusText.Text = !supported
             ? AssistantCopy.CredentialStoreUnsupported
             : hasKey
                 ? AssistantCopy.KeySavedNotice
                 : AssistantCopy.NoKeyNotice;
 
-        SaveKeyButton.IsEnabled = supported;
-        SetAutomationState(SaveKeyButton, supported ? null : "disabled");
+        SaveKeyButton.IsEnabled = supported && !locked;
+        SetAutomationState(SaveKeyButton, SaveKeyButton.IsEnabled ? null : "disabled");
 
-        RemoveKeyButton.IsEnabled = hasKey;
-        SetAutomationState(RemoveKeyButton, hasKey ? null : "disabled");
+        RemoveKeyButton.IsEnabled = hasKey && !locked;
+        SetAutomationState(RemoveKeyButton, RemoveKeyButton.IsEnabled ? null : "disabled");
     }
 
     private void RenderEligibility(AssistantSettings settings, ModelEligibilityStatus primaryEligibility)
     {
         bool running = hub.IsEvaluationRunning;
+        bool locked = futureVersionReadOnly || hub.IsProviderBusyInCouncil(settings.ProviderKind);
         bool hasFast = !string.IsNullOrWhiteSpace(settings.OptionalFastModelId);
         if (!hasFast)
             inspectFastModel = false;
 
-        RunEvalButton.IsEnabled = !running;
+        RunEvalButton.IsEnabled = !running && !locked;
         RunFastEvalButton.IsVisible = hasFast;
-        RunFastEvalButton.IsEnabled = hasFast && !running;
+        RunFastEvalButton.IsEnabled = hasFast && !running && !locked;
         CancelEvalButton.IsVisible = running;
         CancelEvalButton.IsEnabled = running;
         EvalBusyBanner.IsVisible = running;
@@ -532,7 +1056,7 @@ public partial class AssistantSettingsDialog : Window
                 ? AssistantCopy.FormatLiveEvalProgress(prog)
                 : string.IsNullOrWhiteSpace(hub.ActiveEvaluationModelId)
                     ? AssistantCopy.RunningEvaluationStatus
-                    : $"Running evaluation on {hub.ActiveEvaluationModelId}…";
+                    : $"Running evaluation on {hub.ActiveEvaluationModelId}\u2026";
         }
 
         EvalTargetSelectorPanel.IsVisible = hasFast;
@@ -670,7 +1194,6 @@ public partial class AssistantSettingsDialog : Window
 
     private void RenderAudit(IReadOnlyList<AssistantAuditEntry> entries)
     {
-        // FR-043 part 1: the measured tokens per request on the selected model, from the same audit rows (never a modelled number).
         CostPerTaskText.Text = AssistantService.CostPerTask(entries, hub.CurrentSettings).Describe();
         AuditEmptyText.IsVisible = entries.Count == 0;
         AuditEntriesList.ItemsSource = entries
@@ -684,56 +1207,30 @@ public partial class AssistantSettingsDialog : Window
                 string dur = e.DurationMs is { } ms
                     ? string.Create(CultureInfo.InvariantCulture, $"{ms} ms")
                     : AssistantCopy.NotRecorded;
-                string header = string.Create(CultureInfo.InvariantCulture, $"{e.TimestampUtc:yyyy-MM-dd HH:mm:ss}Z · {e.Area} · {e.ModelId}");
-                string metrics = $"sha={hash12} · {usage} · {dur}";
+                string header = string.Create(CultureInfo.InvariantCulture, $"{e.TimestampUtc:yyyy-MM-dd HH:mm:ss}Z \u00B7 {e.Area} \u00B7 {e.ModelId}");
+                string metrics = $"sha={hash12} \u00B7 {usage} \u00B7 {dur}";
                 string outcome = $"{e.ConsentAction}/{e.Verdict}";
-                string summary = $"{header} · {metrics} · {outcome}";
+                string summary = $"{header} \u00B7 {metrics} \u00B7 {outcome}";
                 return new AuditRowItem(header, metrics, outcome, summary);
             })
             .ToArray();
     }
 
-    private bool TryBuildCandidateSettings(out AssistantSettings? settings, out string? error)
+    private bool TryBuildCandidateSettings(
+        out AssistantSettings? settings,
+        out string? errorCode,
+        out string? error,
+        AssistantProviderKind? forceActiveProvider = null)
     {
         settings = null;
-        string endpoint = (EndpointUrlBox.Text ?? "").Trim();
-        var endpointCheck = ByokLlmTransport.ValidateEndpointUri(endpoint);
-        if (!endpointCheck.IsValid)
-        {
-            error = endpointCheck.Message ?? AssistantCopy.EndpointInvalidError;
-            return false;
-        }
+        errorCode = null;
+        error = null;
 
-        string modelId = (ModelIdBox.Text ?? "").Trim();
-        if (string.IsNullOrWhiteSpace(modelId))
-        {
-            error = "Model identifier is required.";
-            return false;
-        }
-        if (ContainsSecretValue(modelId))
-        {
-            error = AssistantCopy.FastModelSecretError;
-            return false;
-        }
-
-        string? fastModelId = NormalizeOptionalModelId(OptionalFastModelIdBox.Text);
-        if (fastModelId is not null)
-        {
-            if (fastModelId.Length > 256 || fastModelId.Any(char.IsControl))
-            {
-                error = "Optional fast model identifier must be <= 256 characters with no control characters.";
-                return false;
-            }
-            if (ContainsSecretValue(fastModelId))
-            {
-                error = AssistantCopy.FastModelSecretError;
-                return false;
-            }
-        }
-
+        // Validate detail pane numeric inputs first
         if (!int.TryParse(PerRequestMaxTokensBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int maxTokens) ||
             maxTokens < AssistantSettings.MinPerRequestMaxTokens || maxTokens > AssistantSettings.MaxPerRequestMaxTokens)
         {
+            errorCode = "ASSISTANT-CAP-INVALID";
             error = "Max output tokens must be between 128 and 16384.";
             return false;
         }
@@ -741,6 +1238,7 @@ public partial class AssistantSettingsDialog : Window
         if (!int.TryParse(DailyCapBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int dailyCap) ||
             dailyCap < AssistantSettings.MinDailyRequestCap || dailyCap > AssistantSettings.MaxDailyRequestCap)
         {
+            errorCode = "ASSISTANT-CAP-INVALID";
             error = "Daily UTC request cap must be between 1 and 500.";
             return false;
         }
@@ -748,22 +1246,116 @@ public partial class AssistantSettingsDialog : Window
         if (!int.TryParse(TimeoutSecondsBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int timeoutSec) ||
             timeoutSec < AssistantSettings.MinTimeoutSeconds || timeoutSec > AssistantSettings.MaxTimeoutSeconds)
         {
+            errorCode = "ASSISTANT-TIMEOUT-INVALID";
             error = "Timeout must be between 5 and 120 seconds.";
             return false;
         }
 
-        settings = hub.CurrentSettings with
+        FlushDetailPaneToWorkingProfile();
+
+        // Validate the edited profile and every enabled profile
+        var profilesToPersist = new List<ProviderProfile>();
+        foreach (var kind in AllProviders)
         {
-            ProviderKind = SelectedProvider(),
-            EndpointUrl = endpoint,
-            ModelId = modelId,
-            OptionalFastModelId = fastModelId,
-            PerRequestMaxTokens = maxTokens,
-            DailyRequestCap = dailyCap,
-            TimeoutSeconds = timeoutSec
-        };
-        error = null;
+            var profile = workingProfiles[kind];
+            bool mustValidate = kind == editingProvider || profile.Enabled || hub.CurrentSettings.Providers.Any(p => p.ProviderKind == kind);
+            if (!mustValidate)
+                continue;
+
+            var endpointCheck = ByokLlmTransport.ValidateEndpointUri(profile.EndpointUrl);
+            if (!endpointCheck.IsValid)
+            {
+                errorCode = endpointCheck.ErrorCode ?? "ASSISTANT-ENDPOINT";
+                error = endpointCheck.Message ?? AssistantCopy.EndpointInvalidError;
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(profile.FrontierModelId))
+            {
+                errorCode = "ASSISTANT-MODEL-REQUIRED";
+                error = "Model identifier is required.";
+                return false;
+            }
+
+            if (ContainsSecretValue(profile.FrontierModelId))
+            {
+                errorCode = "ASSISTANT-SECRET-FORBIDDEN";
+                error = AssistantCopy.FastModelSecretError;
+                return false;
+            }
+
+            if (IsNonFrontierModelId(profile.FrontierModelId))
+            {
+                errorCode = FrontierModelId.Refusal;
+                error = AssistantCopy.NonFrontierModelRefusal(profile.FrontierModelId);
+                return false;
+            }
+
+            if (kind == AssistantProviderKind.GoogleGemini && !FrontierModelId.ValidGeminiSegment(profile.FrontierModelId))
+            {
+                errorCode = "ASSISTANT-MODEL-ID-INVALID";
+                error = AssistantCopy.InvalidGeminiModelIdNotice;
+                return false;
+            }
+
+            if (profile.OptionalFastModelId is { } fastId)
+            {
+                if (fastId.Length > 256 || fastId.Any(char.IsControl))
+                {
+                    errorCode = "ASSISTANT-MODEL-ID-INVALID";
+                    error = "Optional fast model identifier must be <= 256 characters with no control characters.";
+                    return false;
+                }
+                if (ContainsSecretValue(fastId))
+                {
+                    errorCode = "ASSISTANT-SECRET-FORBIDDEN";
+                    error = AssistantCopy.FastModelSecretError;
+                    return false;
+                }
+            }
+
+            if (profile.Enabled || hub.CurrentSettings.Providers.Any(p => p.ProviderKind == kind))
+                profilesToPersist.Add(profile);
+        }
+
+        var enabledKinds = profilesToPersist.Where(p => p.Enabled).Select(p => p.ProviderKind).ToHashSet();
+        AssistantProviderKind? resolvedActive = forceActiveProvider is { } forced && enabledKinds.Contains(forced)
+            ? forced
+            : activeProviderForFeatures is { } chosen && enabledKinds.Contains(chosen)
+                ? chosen
+                : enabledKinds.Count > 0 ? enabledKinds.First() : null;
+
+        var roster = workingRoster.Where(enabledKinds.Contains).Distinct().ToArray();
+        if (roster.Length == 1)
+        {
+            errorCode = "WING-COUNCIL-ROSTER-INVALID";
+            error = AssistantCopy.CouncilRosterCountError;
+            return false;
+        }
+
+        AssistantProviderKind? coordinator = roster.Length >= 2
+            ? (workingCoordinator is { } coord && roster.Contains(coord) ? coord : roster[0])
+            : null;
+
+        settings = new AssistantSettings(
+            Format: AssistantSettings.FormatId,
+            Version: AssistantSettings.CurrentVersion,
+            Providers: profilesToPersist,
+            ActiveProvider: resolvedActive,
+            CouncilRoster: roster,
+            CoordinatorProvider: coordinator,
+            EvalReceipts: hub.CurrentSettings.EvalReceipts,
+            ShowContextualTooltips: hub.CurrentSettings.ShowContextualTooltips);
         return true;
+    }
+
+    private bool IsNonFrontierModelId(string modelId)
+    {
+        if (string.IsNullOrWhiteSpace(modelId)) return true;
+        if (FastModelNamePattern.IsMatch(modelId)) return true;
+        return workingProfiles.Values.Any(p =>
+            !string.IsNullOrWhiteSpace(p.OptionalFastModelId) &&
+            string.Equals(p.OptionalFastModelId.Trim(), modelId.Trim(), StringComparison.OrdinalIgnoreCase));
     }
 
     private static string? NormalizeOptionalModelId(string? raw)
@@ -776,8 +1368,20 @@ public partial class AssistantSettingsDialog : Window
         !string.IsNullOrWhiteSpace(value) &&
         PromptRedactor.ScrubSecrets(value, RedactionContext.Empty).SecretsRedacted > 0;
 
-    private AssistantProviderKind SelectedProvider() =>
-        ProviderPicker.SelectedIndex == 1 ? AssistantProviderKind.OpenAiCompatible : AssistantProviderKind.Anthropic;
+    private static int ProviderToIndex(AssistantProviderKind kind) => kind switch
+    {
+        AssistantProviderKind.Anthropic => 0,
+        AssistantProviderKind.OpenAiCompatible => 1,
+        AssistantProviderKind.GoogleGemini => 2,
+        _ => 0
+    };
+
+    private AssistantProviderKind SelectedProvider() => ProviderPicker.SelectedIndex switch
+    {
+        1 => AssistantProviderKind.OpenAiCompatible,
+        2 => AssistantProviderKind.GoogleGemini,
+        _ => AssistantProviderKind.Anthropic
+    };
 
     private void ShowEndpointError(string message)
     {

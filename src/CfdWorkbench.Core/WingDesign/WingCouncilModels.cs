@@ -1,0 +1,184 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using CfdWorkbench.Core.Assistant;
+
+namespace CfdWorkbench.Core.WingDesign;
+
+public interface IMultiModelRigorCouncil
+{
+    Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
+        AssistantProviderKind coordinator, int seed, CancellationToken ct);
+    /// <summary>After execution starts, cancellation returns a sealed report retaining all completed
+    /// stage facts and a terminal fact with outcome "cancelled".</summary>
+    Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted, IProgress<CouncilProgressUpdate>? progress = null,
+        CancellationToken ct = default);
+}
+
+public sealed record CouncilProgressUpdate(string Stage, string Summary, IReadOnlyList<string> SeatStatuses);
+public sealed record CouncilContextPacket(string CanonicalText, string PacketBlake3, string BriefBlake3, int Seed);
+public sealed record CouncilSeatSpec(AssistantProviderKind ProviderKind, string EndpointOrigin,
+    FrontierModelId ModelId, string ReceiptId, DateTimeOffset EvaluatedAtUtc, int DailyRequestCap,
+    int DailyUsedUtc, int PerRequestMaxTokens, int TimeoutSeconds)
+{
+    public static CouncilSeatSpec Resolve(AssistantSettings settings, AssistantProviderKind kind, int used) =>
+        Resolve(settings, kind, used, out _);
+
+    // Keep the full profile list for cross-provider fast-model exclusions. Only this call's view selects the seat.
+    public static CouncilSeatSpec Resolve(AssistantSettings settings, AssistantProviderKind kind, int used,
+        out AssistantSettings seat)
+    {
+        var profile = settings.Providers.SingleOrDefault(p => p.ProviderKind == kind);
+        if (profile is not { Enabled: true }) throw new ContractError("ASSISTANT-PROVIDER-DISABLED");
+        seat = settings with { ActiveProvider = profile.ProviderKind };
+        var model = FrontierModelId.Resolve(seat, council: true, out var receipt);
+        string origin = AssistantEvalSuite.CanonicalizeEndpointOrigin(seat.EndpointUrl);
+        return new(kind, origin, model, receipt!.ReceiptId, receipt.EvaluatedAtUtc, seat.DailyRequestCap,
+            used, seat.PerRequestMaxTokens, seat.TimeoutSeconds);
+    }
+}
+
+public sealed record CouncilBatchConsent(string ConsentId, CouncilContextPacket Packet,
+    IReadOnlyList<CouncilSeatSpec> Seats, AssistantProviderKind CoordinatorProvider,
+    IReadOnlyDictionary<string, string> TemplateVersions, bool Accepted = false)
+{
+    public const int MaxPromptBytes = 32_768;
+    public int MaxLogicalCalls => 3 * Seats.Count + 1;
+    public int MaxPhysicalRequests => 2 * MaxLogicalCalls;
+}
+
+public enum BlindCandidateId
+{
+    [JsonStringEnumMemberName("α")] Alpha, [JsonStringEnumMemberName("β")] Beta, [JsonStringEnumMemberName("γ")] Gamma,
+    [JsonStringEnumMemberName("α-r1")] AlphaRepair, [JsonStringEnumMemberName("β-r1")] BetaRepair,
+    [JsonStringEnumMemberName("γ-r1")] GammaRepair
+}
+
+public sealed record CouncilCandidateLedgerRow(string CandidateId, IReadOnlyList<string> Authors,
+    IReadOnlyList<string> FoilDslBase64Chunks, string SourceBlake3, string SurfaceHash,
+    string? ParentId = null, string? Slug = null, int Generation = 1)
+{
+    public (byte[] Bytes, SourceParse Parsed) VerifyAndDecodeFoilDsl()
+    {
+        if (FoilDslBase64Chunks is null || FoilDslBase64Chunks.Any(c => c is null || c.Length is 0 or > 1024))
+            throw new ContractError("WING-ARTIFACT-INVALID");
+        return WingReportModels.VerifyAndDecodeFoilDsl(FoilDslBase64Chunks, SourceBlake3, SurfaceHash);
+    }
+}
+
+// Historical seats are snapshots, not live authority to dispatch.
+public sealed record CouncilSeatSnapshot(string SeatId, string ProviderKind, string EndpointOrigin, string ModelId,
+    string ReceiptId, DateTimeOffset EvaluatedAtUtc, bool Coordinator, int DailyRequestCap, int DailyUsedUtc);
+public sealed record CouncilFact(string FactId, string Kind, string Stage, JsonElement Data);
+public sealed record WingCouncilReport(string RunId, string ConsentId, string PacketBlake3, string BriefBlake3,
+    int Seed, IReadOnlyDictionary<string, string> Versions, IReadOnlyList<CouncilSeatSnapshot> Seats,
+    IReadOnlyList<CouncilCandidateLedgerRow> Candidates, IReadOnlyList<CouncilFact> Facts,
+    [property: JsonRequired, JsonPropertyName("schemaVersion")] int SchemaVersion = 1,
+    [property: JsonRequired, JsonPropertyName("artifactKind")] string ArtifactKind = "wing-council")
+{
+    private static readonly JsonSerializerOptions Wire = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        MaxDepth = 16,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
+        RespectNullableAnnotations = true,
+        RespectRequiredConstructorParameters = true
+    };
+
+    public byte[] ToJsonBytes()
+    {
+        VerifyArtifacts();
+        return JsonSerializer.SerializeToUtf8Bytes(this, Wire);
+    }
+
+    public static WingCouncilReport Read(ReadOnlySpan<byte> utf8)
+    {
+        if (utf8.Length is 0 or > 4_194_304) throw new ContractError("WING-ARTIFACT-INVALID");
+        try
+        {
+            var report = JsonSerializer.Deserialize<WingCouncilReport>(utf8, Wire)
+                ?? throw new ContractError("WING-ARTIFACT-INVALID");
+            report.VerifyArtifacts();
+            return report;
+        }
+        catch (JsonException) { throw new ContractError("WING-ARTIFACT-INVALID"); }
+    }
+
+    public void VerifyArtifacts()
+    {
+        if (SchemaVersion != 1 || ArtifactKind != "wing-council" || Seats is not { Count: 2 or 3 } ||
+            Seats.Any(s => s == null) || Seats.Select(s => s.SeatId).Distinct().Count() != Seats.Count ||
+            Seats.Count(s => s.Coordinator) != 1 || Candidates is null ||
+            Candidates.Any(c => c == null || c.Authors is not { Count: > 0 } ||
+                c.Authors.Any(author => !Seats.Any(s => s.SeatId == author))) ||
+            Candidates.Select(c => (c.Generation, c.CandidateId)).Distinct().Count() != Candidates.Count ||
+            Facts is not { Count: > 0 } || Facts.Any(f => f == null || string.IsNullOrWhiteSpace(f.FactId) ||
+                string.IsNullOrWhiteSpace(f.Kind)) || Facts.Select(f => f.FactId).Distinct().Count() != Facts.Count)
+            throw new ContractError("WING-ARTIFACT-INVALID");
+        foreach (var row in Candidates) row.VerifyAndDecodeFoilDsl();
+    }
+}
+
+public enum CouncilRepairKind { ChannelDelta, AssignProfile, SetArchAngle, SetWashout }
+public enum CouncilSeverity { Advisory, Major, HardVeto }
+public enum CouncilVetoVerdict { Upheld, Dismissed, UpheldRepaired }
+public sealed record CouncilInheritedTrait(BlindCandidateId CandidateId, string Trait, string LedgerMetricCited);
+public sealed record CouncilRepairAction(CouncilRepairKind Op, double? Value = null, string? Channel = null,
+    double? Eta = null, string? ProfileId = null);
+public sealed record CouncilAdversaryFinding(string FindingId, BlindCandidateId CandidateId, string Dimension,
+    CouncilSeverity Severity, string ComputeReceiptCitation, string Rationale, CouncilRepairAction? Repair = null);
+public sealed record CouncilAdjudication(string FindingId, CouncilVetoVerdict Verdict, string Reason);
+public sealed record WingCouncilReviewProposal(string Stage, string PacketBlake3,
+    IReadOnlyList<CouncilAdversaryFinding>? Findings = null, IReadOnlyList<CouncilAdjudication>? Adjudications = null,
+    IReadOnlyList<BlindCandidateId>? ProposedOrder = null);
+
+public static class CouncilReviewVerifier
+{
+    public static string? VerifyStrategy(WingStrategyProposal proposal, string? stage, string? packetBlake3,
+        IReadOnlySet<BlindCandidateId>? targets = null)
+    {
+        if ((stage != null || packetBlake3 != null) &&
+            (string.IsNullOrWhiteSpace(packetBlake3) || proposal.PacketBlake3 != packetBlake3))
+            return "WING-COUNCIL-STALE-PACKET";
+        if (stage is not (null or "open" or "collaborate") ||
+            stage != "open" && (proposal.Thesis != null || proposal.Assumptions != null || proposal.FailureEdge != null) ||
+            stage != "collaborate" && (proposal.InheritsFrom != null || proposal.GoalSeekTargets != null))
+            return "WING-COUNCIL-STAGE";
+        if (proposal.InheritsFrom?.Any(t => string.IsNullOrWhiteSpace(t.LedgerMetricCited) ||
+            targets != null && !targets.Contains(t.CandidateId)) == true)
+            return "WING-COUNCIL-REVIEW-INVALID";
+        return null;
+    }
+
+    public static string? Verify(WingCouncilReviewProposal review, string? stage, string? packetBlake3,
+        IReadOnlySet<BlindCandidateId>? targets = null)
+    {
+        if (string.IsNullOrEmpty(packetBlake3) || review.PacketBlake3 != packetBlake3)
+            return "WING-COUNCIL-STALE-PACKET";
+        if (stage != review.Stage) return "WING-COUNCIL-STAGE";
+        var findings = review.Findings;
+        var rulings = review.Adjudications;
+        var order = review.ProposedOrder;
+        return review.Stage switch
+        {
+            "disconfirm" when findings != null && rulings == null && order == null &&
+                findings.All(f => f != null && (targets == null || targets.Contains(f.CandidateId))) &&
+                findings.Select(f => f.FindingId).Distinct().Count() == findings.Count => null,
+            "converge" when findings == null && rulings != null && order != null &&
+                order.Distinct().Count() == order.Count && order.All(id => targets == null || targets.Contains(id)) &&
+                rulings.All(r => r != null) && rulings.Select(r => r.FindingId).Distinct().Count() == rulings.Count => null,
+            _ => "WING-COUNCIL-REVIEW-INVALID"
+        };
+    }
+
+    // Only the local evidence resolver supplies these predicates. Missing evidence never clears a veto.
+    public static string? RefusalFor(CouncilAdjudication ruling, bool coordinatorIsAuthor,
+        bool? receiptSupportsVeto, bool postRepairClearance) => ruling.Verdict switch
+    {
+        CouncilVetoVerdict.Upheld => null,
+        CouncilVetoVerdict.UpheldRepaired when postRepairClearance => null,
+        _ when coordinatorIsAuthor => "WING-COUNCIL-COI-DISMISSAL",
+        CouncilVetoVerdict.Dismissed when receiptSupportsVeto == false => null,
+        _ => "WING-COUNCIL-UNSUPPORTED-RULING"
+    };
+}

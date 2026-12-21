@@ -72,7 +72,7 @@ public static class PromptRedactor
     private const string NeutralizedDelimiter = "[NEUTRALIZED_DELIMITER]";
 
     private static readonly Regex SecretPatternRegex = new(
-        @"sk-ant-[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9_-]{16,}|Bearer\s+[A-Za-z0-9._\-]{16,}",
+        @"sk-ant-[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9_-]{16,}|Bearer\s+[A-Za-z0-9._\-]{16,}|\bAIza[A-Za-z0-9_-]{20,}\b",
         RegexOptions.CultureInvariant);
 
     private static readonly Regex WinUserPathRegex = new(

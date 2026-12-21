@@ -102,7 +102,8 @@ public abstract record StudioSlashCommand(string RawCommand)
     public sealed record Revert(string RawCommand) : StudioSlashCommand(RawCommand);
 
     /// <summary>
-    /// Multi-section wing strategy &amp; goal-seeking slash command (<c>/wing brief|strategize|goal-seek|promote|help</c>).
+    /// Multi-section wing workflow. <c>/wing council stop</c> has its own <c>council-stop</c>
+    /// subcommand so Studio can recognize cancellation while a run is busy.
     /// </summary>
     public sealed record Wing(
         string RawCommand,
@@ -701,16 +702,18 @@ public static class StudioSlashCommandParser
         {
             return tokens.Count == 2
                 ? Ok(new StudioSlashCommand.Wing(raw, "help"))
-                : Fail(SyntaxErrorCode, "Usage: /wing [help | brief | strategize | goal-seek | promote <slug>]");
+                : Fail(SyntaxErrorCode, "Usage: /wing [help | brief | strategize | council [stop] | goal-seek | promote <slug>]");
         }
 
         return sub switch
         {
             "brief" => ParseWingBrief(raw, tokens),
-            "strategize" => ParseWingStrategize(raw, tokens),
+            "council" when tokens.Count == 3 && tokens[2].Equals("stop", StringComparison.OrdinalIgnoreCase)
+                => Ok(new StudioSlashCommand.Wing(raw, "council-stop")),
+            "strategize" or "council" => ParseWingStrategyOptions(raw, tokens, sub),
             "goal-seek" => ParseWingGoalSeek(raw, tokens),
             "promote" => ParseWingPromote(raw, tokens),
-            _ => Fail(SyntaxErrorCode, $"Unknown /wing subcommand '{tokens[1]}'. Use /wing brief, /wing strategize, /wing goal-seek, /wing promote <slug>, or /wing help.")
+            _ => Fail(SyntaxErrorCode, $"Unknown /wing subcommand '{tokens[1]}'. Use /wing brief, /wing strategize, /wing council [stop], /wing goal-seek, /wing promote <slug>, or /wing help.")
         };
     }
 
@@ -839,7 +842,7 @@ public static class StudioSlashCommandParser
         return Ok(new StudioSlashCommand.Wing(raw, "brief", Brief: briefArgs));
     }
 
-    private static StudioCommandParseResult ParseWingStrategize(string raw, List<string> tokens)
+    private static StudioCommandParseResult ParseWingStrategyOptions(string raw, List<string> tokens, string sub)
     {
         int? candidates = null, stations = null, seed = null;
 
@@ -847,7 +850,7 @@ public static class StudioSlashCommandParser
         {
             string tok = tokens[i];
             if (!tok.StartsWith("--", StringComparison.Ordinal))
-                return Fail(SyntaxErrorCode, $"Unexpected argument '{tok}'. Usage: /wing strategize [--candidates 2..4] [--stations 3|4] [--seed <n>]");
+                return Fail(SyntaxErrorCode, $"Unexpected argument '{tok}'. Usage: /wing {sub} [--candidates 2..4] [--stations 3|4] [--seed <n>]");
 
             string flag = tok.ToLowerInvariant();
             if (i + 1 >= tokens.Count)
@@ -872,11 +875,11 @@ public static class StudioSlashCommandParser
                     seed = sd;
                     break;
                 default:
-                    return Fail(SyntaxErrorCode, $"Unknown /wing strategize option '{tok}'.");
+                    return Fail(SyntaxErrorCode, $"Unknown /wing {sub} option '{tok}'.");
             }
         }
 
-        return Ok(new StudioSlashCommand.Wing(raw, "strategize", Candidates: candidates, Stations: stations, RngSeed: seed));
+        return Ok(new StudioSlashCommand.Wing(raw, sub, Candidates: candidates, Stations: stations, RngSeed: seed));
     }
 
     private static StudioCommandParseResult ParseWingGoalSeek(string raw, List<string> tokens)
