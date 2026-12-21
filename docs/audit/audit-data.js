@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-20T21:49:11Z",
+  "generated": "2026-12-21T01:05:21Z",
   "audit": [
     {
       "actor": null,
@@ -55743,6 +55743,37 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-20T21:32:25Z",
       "duration_seconds": 1006.0
+    },
+    {
+      "id": "al-01MAB23DQ4A19RRDR8SB1FZS98",
+      "shortname": "join-wave3e-t27-proposal-r369",
+      "datetime": "2026-12-21T01:05:21Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "Joined wave3e/t27-proposal-multi-model-rigor (6a9461ce, 5/5 Adversary PASS #167): docs/proposals/multi-model-rigor-foil-design.{md,html,-interactive.html}. recount_seconds=0 (docs_only=True).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proposals/multi-model-rigor-foil-design.md",
+        "docs/proposals/multi-model-rigor-foil-design.html",
+        "docs/proposals/multi-model-rigor-foil-design-interactive.html"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Publish exploratory proposal and interactive/static HTML views for Google Gemini BYOK and Multi-Model Rigor Council in foil design.",
+      "done_when": "All 3 proposal artifacts merged, docs-index regenerated, verify gates green, and pushed to origin/main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-21T01:00:47Z",
+      "duration_seconds": 274.0
     }
   ],
   "changes": [
