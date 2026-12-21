@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-21T01:05:21Z",
+  "generated": "2026-12-21T01:05:50Z",
   "audit": [
     {
       "actor": null,
@@ -55774,6 +55774,32 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-21T01:00:47Z",
       "duration_seconds": 274.0
+    },
+    {
+      "id": "al-01MAB24A21CYQ5WBDE0T9Y4CE8",
+      "shortname": "create-proposal-multi-model-rigor",
+      "datetime": "2026-12-21T01:05:50Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "/create-proposal add Gemini as a BYOK model to cfd-workbench and design a frontier-only Multi-Model Rigor Council with a configurable Coordinator Model seamlessly extending hybrid AI + local compute foil design, with HTML views for remote control review.",
+      "summary": "Authored docs/proposals/multi-model-rigor-foil-design.{md,html,-interactive.html} (cleared 5/5 Adversary PASS #167 including WCAG AA dark-viewport contrast across Light/Dark/High-Contrast).",
+      "kind": "skill",
+      "skill": "create-proposal",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proposals/multi-model-rigor-foil-design.md",
+        "docs/proposals/multi-model-rigor-foil-design.html",
+        "docs/proposals/multi-model-rigor-foil-design-interactive.html"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Produce an evidence-grounded exploratory proposal and interactive/static HTML views for Google Gemini BYOK and a frontier-only Multi-Model Rigor Council.",
+      "done_when": "Proposal Markdown + static HTML + interactive HTML pass 5/5 Adversary lenses and join cleanly to origin/main.",
+      "tier": "T2",
+      "fan_out": 1,
+      "started_at": "2026-12-21T01:05:50Z",
+      "duration_seconds": 0.0
     }
   ],
   "changes": [

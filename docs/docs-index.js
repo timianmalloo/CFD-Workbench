@@ -13192,7 +13192,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "720443555fa332307090574cdd61504b3ecc5a763ecee305db5195fa3605b5da"
+      "sourceSha256": "160c8ca10ac06f566879443cce4013da9f400b47878f0f02cc668d2cbbeb3189"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -33665,5 +33665,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave3-cross-harness-2026-12-20"
     }
   ],
-  "graphSha256": "485fc369d1746dc9c0b8e2c419cf28f8e6be2c24bb8a8aba3fdd365e2353f9fc"
+  "graphSha256": "efd6defc984b70847debd542adde7e1f60ca89a08df7443b1d98787e702b590a"
 };
