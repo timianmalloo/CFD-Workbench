@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-21T05:45:19Z",
+  "generated": "2026-12-21T05:45:30Z",
   "audit": [
     {
       "actor": null,
@@ -55999,6 +55999,32 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-21T05:27:50Z",
       "duration_seconds": 1049.0
+    },
+    {
+      "id": "al-01MABJ4CT5VZTK3TBKYJZSREYX",
+      "shortname": "implement-wave4-multi-model-council-fr190-195",
+      "datetime": "2026-12-21T05:45:30Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "Deliver Wave-4 Multi-Model Rigor Council + Google Gemini BYOK (FR-190..195) and t29 StayAwake VM CI fix in parallel across AGY Neon, Claude Opus, Codex Astra, and Grok 4.7 (Ruling 370, Ruling 371).",
+      "summary": "Delivered FR-190..195 and t29 across 6 parallel tracks + w4-fix-v2/w4-fix-inv (all Adversary-cleared PASS): GoogleGemini BYOK + FrontierModelId + Settings v2 (w4-1, 5/5 PASS), MultiModelRigorCouncil 4-stage engine (w4-2, 5/5 PASS), CLI multi-provider & wing council parity (w4-3a, 4/4 PASS), 30-row q-eval-corpus/1 deterministic benchmark (w4-3b, 4/4 PASS), Studio /wing council + 3-provider AssistantSettingsDialog (w4-4, 5/5 PASS), StayAwake VM lag fix (t29, 3/3 PASS), and schema-v2 / WingCouncilReview inventory test updates (w4-fix-v2 & w4-fix-inv, 2/2 PASS each).",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/wing-council-benchmark/README.md",
+        "docs/backlog/forensic-review-rev2.md",
+        "docs/coordination/wave4-multi-model-council-2026-12-20.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Implement and prove Google Gemini BYOK and Compute-Mediated Multi-Model Rigor Council (FR-190..195) across all surfaces under TDD and Adversary review.",
+      "done_when": "All tracks clear independent Adversary review and pass the full readiness + 4-assembly C# test ring on origin/main.",
+      "tier": "T1",
+      "fan_out": 6,
+      "started_at": "2026-12-21T05:45:30Z",
+      "duration_seconds": 0.0
     }
   ],
   "changes": [
