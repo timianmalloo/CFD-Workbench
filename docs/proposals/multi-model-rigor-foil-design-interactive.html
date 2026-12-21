@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-motion="full">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CFD-Workbench: Multi-Model Rigor Council Explorer (exploratory proposal)</title>
+<style>
+/* DESIGN.md tokens: dark, light and high-contrast modes (same values as the sibling explorer) */
+:root {
+  --bg: #172326;
+  --surface: #1e2d31;
+  --surface-soft: #2a3d40;
+  --ink: #ebf3f0;
+  --ink-mute: #b2c4bf;
+  --hairline: #49605b;
+  --control-line: #79928c;
+  --primary: #88d8c6;
+  --on-primary: #172326;
+  --selection: #274c47;
+  --success: #92d1a5;
+  --warning: #efc576;
+  --danger: #ffaeb5;
+  --guided: #d9a6ff;
+  --viewport: #17272c;
+  --viewport-soft: #243a40;
+  --viewport-ink: #edf4f2;
+  --viewport-mute: #afc6c7;
+  --viewport-grid: #344b50;
+  --foil: #85c9c4;
+  --foil-edge: #c4e7df;
+  --station: #66ddc8;
+  --focus-ring: #66ddc8;
+  --font-ui: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "Consolas", monospace;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --trans: 150ms cubic-bezier(0.2, 0, 0, 1);
+}
+html[data-theme="light"] {
+  --bg: #f0f2f1;
+  --surface: #fbfcfb;
+  --surface-soft: #e8edeb;
+  --ink: #1b2929;
+  --ink-mute: #485958;
+  --hairline: #c9d3cf;
+  --control-line: #788d87;
+  --primary: #006c67;
+  --on-primary: #ffffff;
+  --selection: #d8eeea;
+  --success: #24653f;
+  --warning: #895900;
+  --danger: #a92e37;
+  --guided: #6f35a6;
+  --focus-ring: #006c67;
+}
+html[data-theme="contrast"] {
+  --bg: #000000;
+  --surface: #0b0b0b;
+  --surface-soft: #1a1a1a;
+  --ink: #ffffff;
+  --ink-mute: #e0e0e0;
+  --hairline: #999999;
+  --control-line: #ffffff;
+  --primary: #ffee58;
+  --on-primary: #000000;
+  --selection: #333300;
+  --success: #76ff03;
+  --warning: #ffd740;
+  --danger: #ff6e6e;
+  --guided: #ea80fc;
+  --viewport: #000000;
+  --viewport-soft: #161616;
+  --viewport-ink: #ffffff;
+  --viewport-mute: #dcdcdc;
+  --viewport-grid: #444444;
+  --focus-ring: #ffee58;
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+html[data-motion="reduce"] * { transition: none !important; animation: none !important; }
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.6 var(--font-ui);
+}
+a { color: var(--primary); }
+code, pre, .mono { font-family: var(--font-mono); font-size: 0.875em; }
+button:focus-visible, select:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+h1 { font-size: 1.6rem; line-height: 1.25; font-weight: 700; margin: 0; }
+h2 { font-size: 1.25rem; line-height: 1.3; font-weight: 650; margin: 0 0 12px; }
+h3 { font-size: 1rem; line-height: 1.35; font-weight: 650; margin: 20px 0 8px; color: var(--primary); }
+p { margin: 8px 0; max-width: 78ch; color: var(--ink-mute); }
+.lede { font-size: 1rem; color: var(--ink); }
+.small { font-size: 0.8125rem; color: var(--ink-mute); }
+
+/* Top bar */
+.topbar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--hairline);
+  padding: 16px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.brand { display: flex; flex-direction: column; gap: 8px; max-width: 820px; }
+.brand-links { display: flex; flex-wrap: wrap; gap: 16px; font-size: 0.875rem; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.toolbar-label { font-size: 0.8125rem; color: var(--ink-mute); margin-right: 4px; }
+
+.badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 10px; border-radius: 999px;
+  font-size: 0.75rem; font-weight: 600;
+  border: 1px solid var(--hairline); background: var(--surface-soft); color: var(--ink);
+  white-space: nowrap;
+}
+.badge.verified { border-color: var(--success); color: var(--success); }
+.badge.inferred { border-color: var(--warning); color: var(--warning); }
+.badge.flagged { border-color: var(--danger); color: var(--danger); }
+.badge.accent { border-color: var(--primary); color: var(--primary); }
+.badge.guided { border-color: var(--guided); color: var(--guided); }
+
+.btn {
+  border: 1px solid var(--control-line);
+  background: var(--surface-soft);
+  color: var(--ink);
+  min-height: 32px;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  font: 500 0.875rem/1.2 var(--font-ui);
+  cursor: pointer;
+  transition: background var(--trans), border-color var(--trans);
+}
+.btn:hover { background: var(--selection); border-color: var(--primary); }
+.btn[aria-pressed="true"] { background: var(--selection); border-color: var(--primary); color: var(--primary); font-weight: 650; }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); font-weight: 650; }
+.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* Tabs */
+.tabs {
+  background: var(--surface);
+  border-bottom: 1px solid var(--hairline);
+  padding: 0 24px;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+}
+.tab-btn {
+  border: none;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--ink-mute);
+  padding: 12px 16px;
+  min-height: 44px;
+  font: 600 0.9375rem/1.2 var(--font-ui);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tab-btn:hover { color: var(--ink); }
+.tab-btn[aria-selected="true"] { color: var(--primary); border-bottom-color: var(--primary); }
+
+.shell { max-width: 1320px; margin: 0 auto; padding: 24px; }
+.notice {
+  background: var(--surface);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  margin-bottom: 24px;
+  font-size: 0.875rem;
+  color: var(--ink);
+}
+.panel[hidden] { display: none; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  padding: 20px;
+  margin-bottom: 24px;
+}
+.grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+.grid-cfg { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 24px; align-items: start; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 1000px) {
+  .grid-2, .grid-cfg, .grid-3 { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Seat toggles */
+.seat {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.seat:last-of-type { border-bottom: none; }
+.seat input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--primary); }
+.seat label { cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.seat-name { font-weight: 650; color: var(--ink); }
+.seat-meta { font-size: 0.8125rem; color: var(--ink-mute); }
+.field { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; }
+.field label { font-weight: 600; font-size: 0.875rem; }
+select {
+  background: var(--surface-soft);
+  color: var(--ink);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-sm);
+  min-height: 36px;
+  padding: 6px 8px;
+  font: 0.875rem var(--font-ui);
+}
+.check-row { display: flex; gap: 10px; align-items: center; margin-top: 16px; font-size: 0.875rem; }
+.check-row input { width: 18px; height: 18px; accent-color: var(--primary); }
+
+/* KPIs */
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+@media (max-width: 760px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kpi { background: var(--surface-soft); border-radius: var(--radius-sm); padding: 12px; }
+.kpi-label { font-size: 0.8125rem; color: var(--ink-mute); }
+.kpi-val { font: 700 1.375rem/1.25 var(--font-mono); color: var(--ink); margin-top: 4px; }
+.kpi-sub { font-size: 0.75rem; color: var(--ink-mute); }
+
+/* Viewport surfaces */
+.viewport {
+  background: var(--viewport);
+  color: var(--viewport-ink);
+  border: 1px solid var(--viewport-grid);
+  border-radius: var(--radius-md);
+  padding: 12px;
+}
+.viewport-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.8125rem; color: var(--viewport-mute); margin-bottom: 8px; }
+.viewport-head strong { color: var(--viewport-ink); font-size: 0.9375rem; }
+svg.viz { width: 100%; height: auto; display: block; }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 8px; font-size: 0.8125rem; color: var(--viewport-mute); }
+.legend-swatch { display: inline-block; width: 22px; height: 0; border-top-width: 3px; vertical-align: middle; margin-right: 6px; }
+
+pre.consent, pre.summary {
+  background: var(--viewport);
+  color: var(--viewport-ink);
+  border: 1px solid var(--viewport-grid);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  font: 0.8125rem/1.55 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-x: auto;
+  margin: 8px 0 0;
+}
+
+/* Stage stepper */
+.stepper { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.step {
+  border: 1px solid var(--control-line);
+  background: var(--surface-soft);
+  color: var(--ink);
+  border-radius: var(--radius-sm);
+  padding: 8px 14px;
+  min-height: 40px;
+  font: 600 0.875rem/1.2 var(--font-ui);
+  cursor: pointer;
+}
+.step[aria-selected="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.stage-nav { display: flex; gap: 8px; margin-top: 16px; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 0.875rem; margin-top: 8px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--hairline); text-align: left; vertical-align: top; }
+th { color: var(--ink); font-weight: 650; background: var(--surface-soft); }
+td { color: var(--ink); }
+.sev-veto { color: var(--danger); font-weight: 700; }
+.sev-major { color: var(--warning); font-weight: 650; }
+.sev-adv { color: var(--ink-mute); }
+.ok { color: var(--success); font-weight: 650; }
+.bad { color: var(--danger); font-weight: 650; }
+
+/* Options */
+.opt {
+  text-align: left;
+  border: 1px solid var(--control-line);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  cursor: pointer;
+  display: flex; flex-direction: column; gap: 8px;
+  font: inherit;
+}
+.opt:hover { border-color: var(--primary); }
+.opt[aria-pressed="true"] { border: 2px solid var(--primary); background: var(--selection); }
+.opt-title { font-weight: 700; font-size: 1rem; }
+.opt-body { font-size: 0.875rem; color: var(--ink-mute); }
+
+/* Questions */
+.q { padding: 16px 0; border-bottom: 1px solid var(--hairline); }
+.q:last-child { border-bottom: none; }
+.q-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; justify-content: space-between; }
+.q-title { font-weight: 650; font-size: 1rem; margin: 0; color: var(--ink); }
+.q-need { font-size: 0.8125rem; color: var(--ink-mute); margin: 4px 0 8px; }
+.q-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+.q-opt {
+  text-align: left;
+  border: 1px solid var(--control-line);
+  background: var(--surface-soft);
+  color: var(--ink);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  cursor: pointer;
+  font: 0.875rem/1.45 var(--font-ui);
+}
+.q-opt:hover { border-color: var(--primary); }
+.q-opt[aria-checked="true"] { border: 2px solid var(--primary); background: var(--selection); font-weight: 600; }
+.q-opt .rec { display: block; font-size: 0.75rem; color: var(--primary); font-weight: 650; margin-top: 4px; }
+.status-line { font-size: 0.875rem; color: var(--ink-mute); margin-top: 8px; min-height: 1.4em; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <h1>Multi-Model Rigor Council for Foil Design</h1>
+    <div class="toolbar">
+      <span class="badge accent">Exploratory proposal, not a specification</span>
+      <span class="badge flagged">Needs AI-04 and COMMIT-04 amendments</span>
+      <span class="badge inferred">Walkthrough numbers are illustrative</span>
+    </div>
+    <div class="brand-links">
+      <a href="multi-model-rigor-foil-design.md">Markdown source</a>
+      <a href="multi-model-rigor-foil-design.html">Static rendered view</a>
+      <a href="ai-multi-section-wing-goal-seeking-interactive.html">Sibling: multi-section wing explorer</a>
+    </div>
+  </div>
+  <div class="toolbar">
+    <span class="toolbar-label" id="theme-label">Theme</span>
+    <div class="toolbar" role="group" aria-labelledby="theme-label">
+      <button class="btn" type="button" data-theme-btn="dark" aria-pressed="true">Dark</button>
+      <button class="btn" type="button" data-theme-btn="light" aria-pressed="false">Light</button>
+      <button class="btn" type="button" data-theme-btn="contrast" aria-pressed="false">High contrast</button>
+    </div>
+    <button class="btn" type="button" id="motion-btn" aria-pressed="false">Reduce motion</button>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist" aria-label="Explorer sections">
+  <button class="tab-btn" role="tab" id="tab-config" aria-controls="panel-config" aria-selected="true" tabindex="0">Council configurator</button>
+  <button class="tab-btn" role="tab" id="tab-stages" aria-controls="panel-stages" aria-selected="false" tabindex="-1">Four-stage walkthrough</button>
+  <button class="tab-btn" role="tab" id="tab-options" aria-controls="panel-options" aria-selected="false" tabindex="-1">Architecture options</button>
+  <button class="tab-btn" role="tab" id="tab-questions" aria-controls="panel-questions" aria-selected="false" tabindex="-1">Decisions for /specify <span class="badge accent" id="q-progress">0/9</span></button>
+</nav>
+
+<main class="shell">
+  <p class="notice"><strong>Boundary.</strong> Nothing here is built or accepted. Call counts, byte bounds and the daily-cap share are derived from constants in <code>AssistantContracts.cs</code> and <code>PromptRedactor.cs</code>. Every lift, margin and section number in the walkthrough is an illustrative placeholder, not solver output (AI-03). Model ids <code>gpt-6.3-astra</code> and <code>gemini-4-carbon</code> are the operator's names and are unverified until a live eval v3 run.</p>
+
+  <!-- COUNCIL CONFIGURATOR -->
+  <section class="panel" id="panel-config" role="tabpanel" aria-labelledby="tab-config" tabindex="0">
+    <div class="grid-cfg">
+      <div class="card">
+        <h2>Council roster</h2>
+        <p class="small">Frontier tier only. Each seat needs a passing live eval v3 receipt for its exact provider, endpoint and model (AI-06).</p>
+        <fieldset style="border:none;padding:0;margin:0">
+          <legend class="sr-only">Council seats</legend>
+          <div class="seat">
+            <input type="checkbox" id="seat-fable" data-seat="fable" checked>
+            <label for="seat-fable"><span class="seat-name">Claude Fable (Anthropic)</span><span class="seat-meta"><code>claude-fable-5-2</code> · api.anthropic.com · product default today</span></label>
+          </div>
+          <div class="seat">
+            <input type="checkbox" id="seat-astra" data-seat="astra" checked>
+            <label for="seat-astra"><span class="seat-name">GPT-6.3-Astra (OpenAI)</span><span class="seat-meta"><code>gpt-6.3-astra</code> · api.openai.com · operator-named, unverified</span></label>
+          </div>
+          <div class="seat">
+            <input type="checkbox" id="seat-carbon" data-seat="carbon" checked>
+            <label for="seat-carbon"><span class="seat-name">Gemini 4 Carbon (Google Gemini)</span><span class="seat-meta"><code>gemini-4-carbon</code> · generativelanguage.googleapis.com · new provider, operator-named</span></label>
+          </div>
+        </fieldset>
+        <div class="field">
+          <label for="coord-select">Coordinator model</label>
+          <select id="coord-select" aria-describedby="coord-help"></select>
+          <span class="small" id="coord-help">Only roster seats can coordinate. It adjudicates Stage 4 and cannot clear a hard veto on its own candidate without re-compute proof (Q2).</span>
+        </div>
+        <div class="check-row">
+          <input type="checkbox" id="lean-toggle">
+          <label for="lean-toggle">Lean path: skip Stage 2 when one Round-1 candidate dominates on every metric</label>
+        </div>
+      </div>
+
+      <div>
+        <div class="kpis" aria-live="polite">
+          <div class="kpi"><div class="kpi-label">Model calls (max)</div><div class="kpi-val" id="k-calls">10</div><div class="kpi-sub" id="k-calls-sub">3N + 1, N = 3</div></div>
+          <div class="kpi"><div class="kpi-label">Prompt bytes (max)</div><div class="kpi-val" id="k-bytes">320 KiB</div><div class="kpi-sub">32,768 B per call cap</div></div>
+          <div class="kpi"><div class="kpi-label">Output tokens (max)</div><div class="kpi-val" id="k-tokens">81,920</div><div class="kpi-sub">8,192 per call default</div></div>
+          <div class="kpi"><div class="kpi-label">Daily cap used</div><div class="kpi-val" id="k-cap">20 %</div><div class="kpi-sub">of the default 50 calls</div></div>
+        </div>
+        <div class="viewport">
+          <div class="viewport-head"><strong>Call graph</strong><span id="graph-note">Stages run seats in parallel; compute runs between every stage</span></div>
+          <svg class="viz" id="call-graph" viewBox="0 0 820 300" role="img" aria-labelledby="call-graph-title call-graph-desc">
+            <title id="call-graph-title">Council call graph</title>
+            <desc id="call-graph-desc">Model calls per stage with deterministic compute steps between stages.</desc>
+          </svg>
+        </div>
+        <div class="card" style="margin-top:24px">
+          <h2>AI-04 batch consent preview</h2>
+          <p class="small">Under the proposed AI-04 amendment: one endpoint per enabled provider, all listed before any call. Each call is still audited with its own SHA-256.</p>
+          <pre class="consent" id="consent-pre" aria-live="polite"></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOUR-STAGE WALKTHROUGH -->
+  <section class="panel" id="panel-stages" role="tabpanel" aria-labelledby="tab-stages" tabindex="0" hidden>
+    <div class="card">
+      <h2>Brief: 90 kg rider, warm-water downwind and all-water wing</h2>
+      <p class="lede">Operating points: takeoff 9 kn, cruise 18 kn, top speed 24 kn. Depth 0.45 m, water 25 °C, span ceiling 1.10 m. The walkthrough shows the three-seat run. Your Coordinator choice from the configurator is used in Stage 4.</p>
+      <p class="small" id="roster-mismatch" aria-live="polite"></p>
+      <div class="stepper" role="tablist" aria-label="Council stages" id="stepper">
+        <button class="step" role="tab" id="step-0" aria-selected="true" aria-controls="stage-body" tabindex="0">Stage 1 · OPEN</button>
+        <button class="step" role="tab" id="step-1" aria-selected="false" aria-controls="stage-body" tabindex="-1">Stage 2 · COLLABORATE</button>
+        <button class="step" role="tab" id="step-2" aria-selected="false" aria-controls="stage-body" tabindex="-1">Stage 3 · DISCONFIRM</button>
+        <button class="step" role="tab" id="step-3" aria-selected="false" aria-controls="stage-body" tabindex="-1">Stage 4 · CONVERGE</button>
+      </div>
+      <div id="stage-body" role="tabpanel" aria-labelledby="step-0" aria-live="polite"></div>
+      <div class="stage-nav">
+        <button class="btn" type="button" id="stage-prev">Previous stage</button>
+        <button class="btn primary" type="button" id="stage-next">Next stage</button>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="viewport">
+        <div class="viewport-head"><strong>Spanwise lift coefficient Cl(η) at 24 kn</strong><span>Illustrative</span></div>
+        <svg class="viz" id="cl-plot" viewBox="0 0 560 300" role="img" aria-labelledby="cl-title cl-desc">
+          <title id="cl-title">Spanwise section lift coefficient at top speed</title>
+          <desc id="cl-desc">Lift coefficient against spanwise station for the candidates in the current stage. A curve below zero near the tip means negative tip lift.</desc>
+        </svg>
+        <div class="legend" id="cl-legend"></div>
+      </div>
+      <div class="viewport">
+        <div class="viewport-head"><strong>Cavitation margin σ − |Cp,min| at 24 kn</strong><span id="sigma-note"></span></div>
+        <svg class="viz" id="cav-plot" viewBox="0 0 560 300" role="img" aria-labelledby="cav-title cav-desc">
+          <title id="cav-title">Cavitation margin along the span at top speed</title>
+          <desc id="cav-desc">Margin against spanwise station. Below zero the section is predicted to cavitate on the screening model.</desc>
+        </svg>
+        <div class="legend" id="cav-legend"></div>
+      </div>
+    </div>
+
+    <div class="viewport" style="margin-top:24px">
+      <div class="viewport-head"><strong>Root, mid and tip sections</strong><span>Schematic NACA 4-digit shapes from each candidate's thickness and camber</span></div>
+      <div class="toolbar" role="radiogroup" aria-label="Candidate for section view" id="section-pick"></div>
+      <svg class="viz" id="section-plot" viewBox="0 0 900 190" role="img" aria-labelledby="sec-title sec-desc">
+        <title id="sec-title">Section comparison</title>
+        <desc id="sec-desc">Root, mid and tip section outlines for the selected candidate.</desc>
+      </svg>
+    </div>
+  </section>
+
+  <!-- ARCHITECTURE OPTIONS -->
+  <section class="panel" id="panel-options" role="tabpanel" aria-labelledby="tab-options" tabindex="0" hidden>
+    <div class="card">
+      <h2>Three distinct approaches</h2>
+      <p>Pick one to read its trade-offs. Option A is a strict subset of Option B, so a first delivery slice can be A on B's settings and envelopes.</p>
+      <div class="grid-3" id="opt-cards"></div>
+      <h3 id="opt-detail-title">Detail</h3>
+      <div id="opt-detail" aria-live="polite"></div>
+    </div>
+    <div class="card">
+      <h2>Comparison</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Criterion</th><th scope="col">A · Blind ensemble</th><th scope="col">B · Bounded council (proposed)</th><th scope="col">C · Chat bus</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Calls, N = 3</th><td>3</td><td>7 to 10</td><td>Unbounded</td></tr>
+            <tr><th scope="row">Model wall-clock upper bound</th><td>1 × timeout</td><td>3 to 4 × timeout</td><td>Unbounded</td></tr>
+            <tr><th scope="row">Cost predictability</th><td>Exact</td><td>Exact upper bound</td><td>None</td></tr>
+            <tr><th scope="row">Cross-model synergy</th><td>None</td><td>Stage 2 trait inheritance, each trait cites a ledger metric</td><td>High, unverified</td></tr>
+            <tr><th scope="row">Surrogate-exploitation defence</th><td>ExploitationGuard only</td><td>Guard plus adversaries citing compute receipts</td><td>Depends on prose</td></tr>
+            <tr><th scope="row">AI-04 batch consent</th><td>Yes, with amendment</td><td>Yes, with amendment</td><td>Not possible</td></tr>
+            <tr><th scope="row">AI-06 per-seat gate</th><td>Yes</td><td>Yes, plus the Coordinator seat</td><td>Hard to define</td></tr>
+            <tr><th scope="row">New typed reply kinds</th><td>0</td><td>1 or 2 (Q7)</td><td>Tool schemas</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- DECISIONS -->
+  <section class="panel" id="panel-questions" role="tabpanel" aria-labelledby="tab-questions" tabindex="0" hidden>
+    <div class="grid-2">
+      <div class="card">
+        <h2>Open questions</h2>
+        <p class="small">Each question shows what it is needed for and the proposal's default. Choose an option, or apply all defaults.</p>
+        <div class="toolbar"><button class="btn" type="button" id="apply-defaults">Apply proposed defaults</button><button class="btn" type="button" id="clear-answers">Clear answers</button></div>
+        <div id="q-list"></div>
+      </div>
+      <div class="card">
+        <h2>/specify decision summary</h2>
+        <p class="small">Paste into a <code>/specify</code> run. Unanswered questions stay open in the text.</p>
+        <pre class="summary" id="summary-pre" tabindex="0" aria-label="Decision summary text"></pre>
+        <div class="toolbar" style="margin-top:12px"><button class="btn primary" type="button" id="copy-btn">Copy summary</button></div>
+        <p class="status-line" id="copy-status" role="status"></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var SEATS = {
+    fable: { name: "Claude Fable", provider: "Anthropic", model: "claude-fable-5-2", origin: "https://api.anthropic.com", short: "Fable" },
+    astra: { name: "GPT-6.3-Astra", provider: "OpenAI", model: "gpt-6.3-astra", origin: "https://api.openai.com", short: "Astra" },
+    carbon: { name: "Gemini 4 Carbon", provider: "Google Gemini", model: "gemini-4-carbon", origin: "https://generativelanguage.googleapis.com", short: "Carbon" }
+  };
+  var ORDER = ["fable", "astra", "carbon"];
+  var PROMPT_CAP = 32768, TOKENS_PER_CALL = 8192, DAILY_CAP = 50, TIMEOUT_S = 90;
+
+  var state = { seats: { fable: true, astra: true, carbon: true }, coordinator: "fable", lean: false, stage: 0, sectionCand: "alpha", option: "B", answers: {} };
+
+  function el(id) { return document.getElementById(id); }
+  function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function svgEl(tag, attrs, text) {
+    var n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+  function keepTitle(svg) {
+    var keep = [];
+    Array.prototype.forEach.call(svg.childNodes, function (c) { if (c.nodeName === "title" || c.nodeName === "desc") keep.push(c); });
+    clear(svg);
+    keep.forEach(function (k) { svg.appendChild(k); });
+  }
+
+  /* ---------- Theme and motion ---------- */
+  Array.prototype.forEach.call(document.querySelectorAll("[data-theme-btn]"), function (b) {
+    b.addEventListener("click", function () {
+      document.documentElement.setAttribute("data-theme", b.getAttribute("data-theme-btn"));
+      Array.prototype.forEach.call(document.querySelectorAll("[data-theme-btn]"), function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+      renderAllPlots();
+    });
+  });
+  el("motion-btn").addEventListener("click", function () {
+    var reduce = document.documentElement.getAttribute("data-motion") !== "reduce";
+    document.documentElement.setAttribute("data-motion", reduce ? "reduce" : "full");
+    this.setAttribute("aria-pressed", String(reduce));
+  });
+
+  /* ---------- Tabs (roving tabindex, arrow keys, Home and End) ---------- */
+  function wireTablist(tabs, onSelect) {
+    tabs.forEach(function (t, i) {
+      t.addEventListener("click", function () { onSelect(i, false); });
+      t.addEventListener("keydown", function (e) {
+        var n = tabs.length, j = null;
+        if (e.key === "ArrowRight") j = (i + 1) % n;
+        else if (e.key === "ArrowLeft") j = (i - 1 + n) % n;
+        else if (e.key === "Home") j = 0;
+        else if (e.key === "End") j = n - 1;
+        if (j !== null) { e.preventDefault(); onSelect(j, true); }
+      });
+    });
+  }
+  var mainTabs = Array.prototype.slice.call(document.querySelectorAll(".tabs [role=tab]"));
+  wireTablist(mainTabs, function (i, focus) {
+    mainTabs.forEach(function (t, k) {
+      var on = k === i;
+      t.setAttribute("aria-selected", String(on));
+      t.tabIndex = on ? 0 : -1;
+      el(t.getAttribute("aria-controls")).hidden = !on;
+    });
+    if (focus) mainTabs[i].focus();
+    if (mainTabs[i].id === "tab-stages") renderAllPlots();
+  });
+
+  /* ---------- Configurator ---------- */
+  function activeSeats() { return ORDER.filter(function (k) { return state.seats[k]; }); }
+
+  function renderCoordinator() {
+    var sel = el("coord-select"), act = activeSeats();
+    clear(sel);
+    if (act.indexOf(state.coordinator) < 0) state.coordinator = act[0] || "fable";
+    act.forEach(function (k) {
+      var o = document.createElement("option");
+      o.value = k; o.textContent = SEATS[k].name + " (" + SEATS[k].provider + ")";
+      if (k === state.coordinator) o.selected = true;
+      sel.appendChild(o);
+    });
+    sel.disabled = act.length < 2;
+  }
+
+  function budget() {
+    var n = activeSeats().length;
+    if (n < 2) return { n: n, calls: n, formula: n === 1 ? "T2 single model" : "T1 offline", stages: n === 1 ? 1 : 0 };
+    var lean = state.lean;
+    return { n: n, calls: lean ? 2 * n + 1 : 3 * n + 1, formula: (lean ? "2N + 1" : "3N + 1") + ", N = " + n, stages: lean ? 3 : 4 };
+  }
+
+  function renderBudget() {
+    var b = budget();
+    el("k-calls").textContent = String(b.calls);
+    el("k-calls-sub").textContent = b.formula;
+    el("k-bytes").textContent = Math.round(b.calls * PROMPT_CAP / 1024) + " KiB";
+    el("k-tokens").textContent = (b.calls * TOKENS_PER_CALL).toLocaleString("en-US");
+    el("k-cap").textContent = Math.round(100 * b.calls / DAILY_CAP) + " %";
+
+    var act = activeSeats(), lines = [];
+    if (act.length < 2) {
+      lines.push("Council unavailable: quorum is 2 frontier seats.");
+      lines.push(act.length === 1 ? "Falls back to T2 with " + SEATS[act[0]].name + " (one endpoint, current AI-04 rule)." : "Falls back to T1 OfflineWingStrategist (no network).");
+    } else {
+      lines.push("Council batch consent  (proposed AI-04 amendment: one endpoint per enabled provider)");
+      lines.push("");
+      lines.push("Endpoints and seats");
+      act.forEach(function (k) {
+        lines.push("  " + SEATS[k].origin);
+        lines.push("    seat " + SEATS[k].short + "  model " + SEATS[k].model + "  receipt: eval v3 live (required)" + (k === state.coordinator ? "  + Coordinator" : ""));
+      });
+      lines.push("");
+      lines.push("Bounds");
+      lines.push("  max calls          " + b.calls + "  (" + b.formula + ")");
+      lines.push("  max prompt bytes   " + (b.calls * PROMPT_CAP).toLocaleString("en-US") + "  (32,768 per call)");
+      lines.push("  max output tokens  " + (b.calls * TOKENS_PER_CALL).toLocaleString("en-US"));
+      lines.push("  model wall-clock   <= " + (b.stages * TIMEOUT_S) + " s  (" + b.stages + " stages x 90 s timeout; seats parallel)");
+      lines.push("");
+      lines.push("Payload");
+      lines.push("  CouncilContextPacket  PacketBlake3 shown here; redacted by PromptRedactor");
+      lines.push("  peer free text fenced <<<CFDW_QUOTED_DATA ...>>> per hop");
+      lines.push("  per-call SHA-256      written to the audit log for every call");
+      lines.push("");
+      lines.push("Never sent: API keys, paths, user names, host names, coordinates.");
+    }
+    el("consent-pre").textContent = lines.join("\n");
+    renderCallGraph(b);
+    el("roster-mismatch").textContent = act.length === 3 ? "" : "Your roster has " + act.length + " seat(s). The walkthrough still shows the three-seat illustrative run; absent seats would not take part.";
+  }
+
+  function renderCallGraph(b) {
+    var svg = el("call-graph"); keepTitle(svg);
+    var act = activeSeats();
+    var ink = cssVar("--viewport-ink"), mute = cssVar("--viewport-mute"), grid = cssVar("--viewport-grid"), soft = cssVar("--viewport-soft"), st = cssVar("--station"), gd = cssVar("--guided"), warn = cssVar("--warning");
+    if (act.length < 2) {
+      svg.appendChild(svgEl("text", { x: 410, y: 140, "text-anchor": "middle", fill: ink, "font-size": 16 }, act.length === 1 ? "One seat: T2 single-model strategy" : "No seats: T1 offline strategy"));
+      svg.appendChild(svgEl("text", { x: 410, y: 168, "text-anchor": "middle", fill: mute, "font-size": 13 }, "A council needs at least two evaluated frontier seats"));
+      return;
+    }
+    var stages = state.lean ? ["OPEN", "DISCONFIRM", "CONVERGE"] : ["OPEN", "COLLABORATE", "DISCONFIRM", "CONVERGE"];
+    var colW = 820 / stages.length;
+    stages.forEach(function (name, si) {
+      var cx = colW * si + colW / 2;
+      svg.appendChild(svgEl("text", { x: cx, y: 22, "text-anchor": "middle", fill: st, "font-size": 13, "font-weight": 700 }, name));
+      var seats = name === "CONVERGE" ? [state.coordinator] : act;
+      var top = 44, h = 34, gap = 12;
+      var total = seats.length * h + (seats.length - 1) * gap;
+      var y0 = top + (190 - total) / 2;
+      seats.forEach(function (k, j) {
+        var y = y0 + j * (h + gap);
+        var isCoord = name === "CONVERGE";
+        svg.appendChild(svgEl("rect", { x: cx - 78, y: y, width: 156, height: h, rx: 4, fill: soft, stroke: isCoord ? gd : grid, "stroke-width": isCoord ? 2 : 1 }));
+        svg.appendChild(svgEl("text", { x: cx, y: y + 22, "text-anchor": "middle", fill: ink, "font-size": 13 }, (isCoord ? "Coordinator · " : "") + SEATS[k].short));
+      });
+      if (si < stages.length - 1) {
+        var ax = colW * (si + 1);
+        svg.appendChild(svgEl("rect", { x: ax - 34, y: 118, width: 68, height: 28, rx: 4, fill: "none", stroke: warn, "stroke-dasharray": "4 3" }));
+        svg.appendChild(svgEl("text", { x: ax, y: 137, "text-anchor": "middle", fill: warn, "font-size": 12 }, "compute"));
+      }
+    });
+    svg.appendChild(svgEl("line", { x1: 20, y1: 250, x2: 800, y2: 250, stroke: grid }));
+    svg.appendChild(svgEl("text", { x: 20, y: 276, fill: mute, "font-size": 13 }, "Compute between stages: CompileArchetype, K3D citation check, Tier-1 screen, Tier-2 polar matrix, ExploitationGuard" + (state.lean ? "" : ", MultiFidelityGoalSeeker")));
+    svg.appendChild(svgEl("text", { x: 20, y: 294, fill: mute, "font-size": 13 }, "Total model calls: " + b.calls));
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-seat]"), function (cb) {
+    cb.addEventListener("change", function () { state.seats[cb.getAttribute("data-seat")] = cb.checked; renderCoordinator(); renderBudget(); renderStage(); });
+  });
+  el("coord-select").addEventListener("change", function () { state.coordinator = this.value; renderBudget(); renderStage(); });
+  el("lean-toggle").addEventListener("change", function () { state.lean = this.checked; renderBudget(); });
+
+  /* ---------- Walkthrough data (illustrative placeholders) ---------- */
+  var CANDS = {
+    alpha: { label: "α", author: "fable", title: "Bell-loaded gull glide", sections: [[0.105, 0.030], [0.092, 0.026], [0.090, 0.012]], cl0: 0.36, washout: -1.8, bell: 0.35, dash: "" },
+    beta: { label: "β", author: "astra", title: "Elliptical high-washout all-rounder", sections: [[0.118, 0.032], [0.105, 0.028], [0.092, 0.022]], cl0: 0.34, washout: -3.2, bell: 0.0, dash: "7 4" },
+    gamma: { label: "γ", author: "carbon", title: "Low-camber speed glide", sections: [[0.085, 0.020], [0.082, 0.018], [0.075, 0.015]], cl0: 0.33, washout: -1.0, bell: 0.15, dash: "2 3" },
+    phi: { label: "φ", author: "fable+carbon", title: "Hybrid: α root and tip, γ-style mid, washout −1.4°", sections: [[0.105, 0.030], [0.082, 0.018], [0.090, 0.012]], cl0: 0.34, washout: -1.4, bell: 0.30, dash: "" },
+    psi: { label: "ψ", author: "astra", title: "Hybrid: β planform, thin root, ramp tip, washout −3.0°", sections: [[0.085, 0.020], [0.092, 0.026], [0.084, 0.016]], cl0: 0.35, washout: -3.0, bell: 0.05, dash: "7 4" },
+    psir: { label: "ψ-r1", author: "astra (repaired)", title: "ψ after deterministic repair SetWashout +0.8°", sections: [[0.085, 0.020], [0.092, 0.026], [0.084, 0.016]], cl0: 0.35, washout: -2.2, bell: 0.05, dash: "2 3" }
+  };
+  var STAGE_CANDS = [["alpha", "beta", "gamma"], ["phi", "psi"], ["psi", "psir"], ["phi", "psir"]];
+  var COLOR_VARS = { alpha: "--primary", beta: "--warning", gamma: "--guided", phi: "--success", psi: "--warning", psir: "--guided" };
+
+  function clAt(c, eta) {
+    var ell = Math.sqrt(Math.max(0, 1 - eta * eta));
+    var bell = Math.pow(Math.max(0, 1 - eta * eta), 1.5);
+    var base = c.cl0 * ((1 - c.bell) * ell + c.bell * bell * 1.25);
+    return base + 0.06 * c.washout * Math.pow(eta, 2.2);
+  }
+  function tcAt(c, eta) {
+    var s = c.sections;
+    return eta < 0.55 ? s[0][0] + (s[1][0] - s[0][0]) * eta / 0.55 : s[1][0] + (s[2][0] - s[1][0]) * (eta - 0.55) / 0.45;
+  }
+  /* sigma from 25 C seawater at 0.45 m and 24 kn: (p_atm + rho g h - p_v) / (0.5 rho V^2) */
+  var RHO = 1023, PV = 3170, PATM = 101325, DEPTH = 0.45, V = 24 * 0.514444;
+  var SIGMA = (PATM + RHO * 9.81 * DEPTH - PV) / (0.5 * RHO * V * V);
+  function marginAt(c, eta) {
+    var cl = clAt(c, eta), tc = tcAt(c, eta);
+    /* illustrative: a pressure-side suction peak grows once local Cl falls below the bucket edge (-0.05) */
+    var cpmin = 1.6 * tc / 0.1 * 0.28 + 1.1 * Math.abs(cl) + 20 * Math.max(0, -0.05 - cl);
+    return SIGMA - cpmin;
+  }
+
+  var STAGES = [
+    {
+      sends: "Each seat gets the CouncilContextPacket and returns one CouncilHypothesisEnvelope (WingStrategyProposal + DesignThesis + CitedRuleIds + MarkedAssumptions + FailureEdgeToWatch).",
+      compute: "CompileArchetype → FoilDSL 4.3, K3D citation check (≥ 3), Tier-1 screen at 9 / 18 / 24 kn, Tier-2 polar matrix, cavitation margin, root-bending proxy, ExploitationGuard. Ids are blind (α, β, γ).",
+      table: function () {
+        return ledger(["alpha", "beta", "gamma"], [
+          ["α", "cfdw-dw-105 / cfdw-dw-092 / naca-64-209", "−1.8°", "", "", "1.00"],
+          ["β", "cfdw-surf-118 / cfdw-surf-105 / cfdw-dw-092", "−3.2°", "", "", "0.88"],
+          ["γ", "cfdw-race-085 / cfdw-speed-082 / cfdw-race-075", "−1.0°", "", "", "1.18"]
+        ]);
+      }
+    },
+    {
+      sends: "Each seat gets the packet plus the Round-1 ledger with blind ids and every metric; peer theses arrive fenced as quoted data. Each returns one CouncilCollaborationEnvelope: a hybrid, the traits it inherits (each citing a ledger metric) and bounded goal-seek targets.",
+      compute: "Compile each hybrid, merge identical signatures (Fable and Carbon both proposed φ), then MultiFidelityGoalSeeker on the finalists (≤ 8 evaluations per archetype by default).",
+      table: function () {
+        return ledger(["phi", "psi"], [
+          ["φ", "cfdw-dw-105 / cfdw-speed-082 / naca-64-209", "−1.4°", "", "", "1.00"],
+          ["ψ", "cfdw-race-085 / cfdw-dw-092 / cfdw-tip-ramp-084", "−3.0°", "", "", "1.15"]
+        ]);
+      }
+    },
+    {
+      sends: "Each seat reviews only finalists it did not author: Astra reviews φ; Fable and Carbon review ψ. Each returns one CouncilAdversaryEnvelope with findings that cite ledger rows.",
+      compute: "The orchestrator checks that each cited row exists and shows what the finding claims, then applies typed repairs deterministically and re-measures (ψ → ψ-r1).",
+      table: function () {
+        return "<div class=\"table-wrap\"><table><thead><tr><th scope=\"col\">Reviewer</th><th scope=\"col\">Target</th><th scope=\"col\">Dimension · station</th><th scope=\"col\">Severity</th><th scope=\"col\">Cited row</th><th scope=\"col\">Repair</th><th scope=\"col\">Re-measured</th></tr></thead><tbody>" +
+          "<tr><td>Carbon</td><td>ψ</td><td>Cavitation · η = 0.98, 24 kn: negative tip lift, pressure-side margin below 0</td><td class=\"sev-veto\">Hard veto</td><td><code>t2/ψ/top/η0.98</code></td><td>SetWashout +0.8°</td><td class=\"ok\">ψ-r1 margin above 0</td></tr>" +
+          "<tr><td>Fable</td><td>ψ</td><td>Root bending · η = 0: thinner root than α (proxy 1.15)</td><td class=\"sev-major\">Major</td><td><code>t2/ψ/root-bend</code></td><td>none proposed</td><td>unchanged, kept as residual risk</td></tr>" +
+          "<tr><td>Astra</td><td>φ</td><td>Tip Re and LSB · η = 0.95, 9 kn: thin margin at Ncrit 2</td><td class=\"sev-adv\">Advisory</td><td><code>t1/φ/takeoff/tip</code></td><td>none proposed</td><td>guard passes; flagged for 3D RANS</td></tr>" +
+          "</tbody></table></div>";
+      }
+    },
+    {
+      sends: "The Coordinator gets the finalist ledger, every finding (rationales fenced) and the orchestrator's verdict evidence. It returns one CouncilConvergenceEnvelope with rulings, the pick, the runner-up, disconfirmed alternatives and residual risks.",
+      compute: "Each ruling is checked against the evidence: a hard veto can only be dismissed if the cited metric does not support it, and a repaired veto only stands if the new row clears it. The pick must have no standing hard veto.",
+      table: function () {
+        var coord = SEATS[state.coordinator] ? SEATS[state.coordinator].short : "Fable";
+        var conflict = state.coordinator === "astra" ? "Astra authored ψ, so it cannot clear the ψ veto itself. The veto stands as upheld; ψ-r1 is admissible only because the re-measured row clears it." : (state.coordinator === "fable" || state.coordinator === "carbon" ? coord + " co-authored φ. Its ruling on the φ advisory is recorded and shown, and it cannot clear a hard veto on φ without re-compute proof (none was raised)." : "");
+        return "<div class=\"table-wrap\"><table><thead><tr><th scope=\"col\">Card field (LAB-01 copy)</th><th scope=\"col\">Value</th></tr></thead><tbody>" +
+          "<tr><td>Coordinator</td><td>" + esc(coord) + "</td></tr>" +
+          "<tr><td>Council pick</td><td>φ (authors revealed: Fable + Carbon)</td></tr>" +
+          "<tr><td>Runner-up</td><td>ψ-r1 (author revealed: Astra, repaired)</td></tr>" +
+          "<tr><td>Disconfirmed</td><td>ψ (hard veto upheld), α, β, γ (superseded by finalists)</td></tr>" +
+          "<tr><td>Residual risks for 3D RANS</td><td>φ tip LSB at takeoff; ψ-r1 root bending</td></tr>" +
+          "<tr><td>Next</td><td><code>/wing promote φ</code> then <code>/solve</code> (own consent, COMMIT-05)</td></tr>" +
+          "</tbody></table></div><p class=\"small\">" + esc(conflict) + "</p>";
+      }
+    }
+  ];
+
+  function ledger(keys, rows) {
+    var h = "<div class=\"table-wrap\"><table><thead><tr><th scope=\"col\">Id</th><th scope=\"col\">Root / mid / tip</th><th scope=\"col\">Washout</th><th scope=\"col\">Tip Cl at 24 kn</th><th scope=\"col\">Min cavitation margin</th><th scope=\"col\">Root-bending proxy vs α</th></tr></thead><tbody>";
+    rows.forEach(function (r, i) {
+      var c = CANDS[keys[i]], m = minMargin(c);
+      h += "<tr><td><strong>" + r[0] + "</strong></td><td><code>" + r[1] + "</code></td><td>" + r[2] + "</td><td>" + clAt(c, 0.95).toFixed(2) + "</td><td class=\"" + (m >= 0 ? "ok" : "bad") + "\">" + m.toFixed(2) + (m >= 0 ? " pass" : " fail") + "</td><td>" + r[5] + "</td></tr>";
+    });
+    return h + "</tbody></table></div>";
+  }
+  function minMargin(c) { var m = Infinity; for (var i = 0; i <= 50; i++) { m = Math.min(m, marginAt(c, i / 50 * 0.98)); } return m; }
+
+  var steps = Array.prototype.slice.call(document.querySelectorAll("#stepper [role=tab]"));
+  function selectStage(i, focus) {
+    state.stage = i;
+    steps.forEach(function (s, k) { s.setAttribute("aria-selected", String(k === i)); s.tabIndex = k === i ? 0 : -1; });
+    el("stage-body").setAttribute("aria-labelledby", steps[i].id);
+    if (focus) steps[i].focus();
+    var keys = STAGE_CANDS[i];
+    if (keys.indexOf(state.sectionCand) < 0) state.sectionCand = keys[0];
+    renderStage();
+    renderAllPlots();
+  }
+  wireTablist(steps, selectStage);
+  el("stage-prev").addEventListener("click", function () { if (state.stage > 0) selectStage(state.stage - 1, false); });
+  el("stage-next").addEventListener("click", function () { if (state.stage < 3) selectStage(state.stage + 1, false); });
+
+  function renderStage() {
+    var s = STAGES[state.stage];
+    el("stage-body").innerHTML = "<h3>What the models receive and return</h3><p>" + esc(s.sends) + "</p><h3>What CFD-Workbench computes</h3><p>" + esc(s.compute) + "</p><h3>Ledger</h3>" + s.table();
+    el("stage-prev").disabled = state.stage === 0;
+    el("stage-next").disabled = state.stage === 3;
+  }
+
+  /* ---------- Plots ---------- */
+  function axes(svg, x0, y0, w, h, ymin, ymax, ylabel, ticks) {
+    var grid = cssVar("--viewport-grid"), mute = cssVar("--viewport-mute");
+    function y(v) { return y0 + h - (v - ymin) / (ymax - ymin) * h; }
+    ticks.forEach(function (t) {
+      svg.appendChild(svgEl("line", { x1: x0, y1: y(t), x2: x0 + w, y2: y(t), stroke: grid, "stroke-width": t === 0 ? 1.5 : 1 }));
+      svg.appendChild(svgEl("text", { x: x0 - 8, y: y(t) + 4, "text-anchor": "end", fill: mute, "font-size": 12 }, t.toFixed(1)));
+    });
+    [0, 0.25, 0.5, 0.75, 1].forEach(function (e) {
+      svg.appendChild(svgEl("text", { x: x0 + e * w, y: y0 + h + 18, "text-anchor": "middle", fill: mute, "font-size": 12 }, e.toFixed(2)));
+    });
+    svg.appendChild(svgEl("text", { x: x0 + w / 2, y: y0 + h + 36, "text-anchor": "middle", fill: mute, "font-size": 12 }, "spanwise station η (0 root, 1 tip)"));
+    svg.appendChild(svgEl("text", { x: 14, y: y0 + h / 2, fill: mute, "font-size": 12, transform: "rotate(-90 14 " + (y0 + h / 2) + ")", "text-anchor": "middle" }, ylabel));
+    return y;
+  }
+  function series(svg, keys, fn, yMap, x0, w, legendId) {
+    var leg = el(legendId); clear(leg);
+    keys.forEach(function (k) {
+      var c = CANDS[k], color = cssVar(COLOR_VARS[k]), d = "";
+      for (var i = 0; i <= 60; i++) { var e = i / 60 * 0.98; d += (i ? "L" : "M") + (x0 + e / 0.98 * w).toFixed(1) + " " + yMap(fn(c, e)).toFixed(1); }
+      var attrs = { d: d, fill: "none", stroke: color, "stroke-width": 2.5 };
+      if (c.dash) attrs["stroke-dasharray"] = c.dash;
+      svg.appendChild(svgEl("path", attrs));
+      var item = document.createElement("span");
+      var sw = document.createElement("span");
+      sw.className = "legend-swatch";
+      sw.style.borderTopStyle = c.dash ? (c.dash === "2 3" ? "dotted" : "dashed") : "solid";
+      sw.style.borderTopColor = color;
+      item.appendChild(sw);
+      item.appendChild(document.createTextNode(c.label + " · " + c.title));
+      leg.appendChild(item);
+    });
+  }
+  function renderClPlot() {
+    var svg = el("cl-plot"); keepTitle(svg);
+    var y = axes(svg, 56, 16, 480, 220, -0.2, 0.5, "section Cl", [-0.2, 0, 0.2, 0.4]);
+    series(svg, STAGE_CANDS[state.stage], clAt, y, 56, 480, "cl-legend");
+  }
+  function renderCavPlot() {
+    var svg = el("cav-plot"); keepTitle(svg);
+    var y = axes(svg, 56, 16, 480, 220, -0.8, 0.8, "margin", [-0.8, -0.4, 0, 0.4, 0.8]);
+    svg.appendChild(svgEl("text", { x: 530, y: y(0) - 6, "text-anchor": "end", fill: cssVar("--danger"), "font-size": 12 }, "below 0: cavitation predicted"));
+    series(svg, STAGE_CANDS[state.stage], marginAt, y, 56, 480, "cav-legend");
+    el("sigma-note").textContent = "σ = " + SIGMA.toFixed(2) + " (25 °C, 0.45 m, 24 kn); Cp,min illustrative";
+  }
+  function naca(tc, m, p, n) {
+    var up = [], lo = [];
+    for (var i = 0; i <= n; i++) {
+      var beta = Math.PI * i / n, x = (1 - Math.cos(beta)) / 2;
+      var yt = 5 * tc * (0.2969 * Math.sqrt(x) - 0.126 * x - 0.3516 * x * x + 0.2843 * x * x * x - 0.1036 * x * x * x * x);
+      var yc, dy;
+      if (x < p) { yc = m / (p * p) * (2 * p * x - x * x); dy = 2 * m / (p * p) * (p - x); }
+      else { yc = m / ((1 - p) * (1 - p)) * (1 - 2 * p + 2 * p * x - x * x); dy = 2 * m / ((1 - p) * (1 - p)) * (p - x); }
+      var th = Math.atan(dy);
+      up.push([x - yt * Math.sin(th), yc + yt * Math.cos(th)]);
+      lo.push([x + yt * Math.sin(th), yc - yt * Math.cos(th)]);
+    }
+    return up.concat(lo.reverse());
+  }
+  function renderSectionPick() {
+    var box = el("section-pick"); clear(box);
+    STAGE_CANDS[state.stage].forEach(function (k) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "btn"; b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", String(k === state.sectionCand));
+      b.tabIndex = k === state.sectionCand ? 0 : -1;
+      b.textContent = CANDS[k].label + " · " + CANDS[k].title;
+      b.addEventListener("click", function () { state.sectionCand = k; renderSectionPick(); renderSectionPlot(); });
+      b.addEventListener("keydown", function (e) {
+        var keys = STAGE_CANDS[state.stage], i = keys.indexOf(k), j = null;
+        if (e.key === "ArrowRight" || e.key === "ArrowDown") j = (i + 1) % keys.length;
+        if (e.key === "ArrowLeft" || e.key === "ArrowUp") j = (i - 1 + keys.length) % keys.length;
+        if (j !== null) { e.preventDefault(); state.sectionCand = keys[j]; renderSectionPick(); renderSectionPlot(); box.children[j].focus(); }
+      });
+      box.appendChild(b);
+    });
+  }
+  function renderSectionPlot() {
+    var svg = el("section-plot"); keepTitle(svg);
+    var c = CANDS[state.sectionCand], names = ["Root η = 0", "Mid η = 0.55", "Tip η = 1"];
+    var fill = cssVar("--foil"), edge = cssVar("--foil-edge"), ink = cssVar("--viewport-ink"), mute = cssVar("--viewport-mute");
+    c.sections.forEach(function (s, i) {
+      var x0 = 20 + i * 295, w = 255, cy = 100, pts = naca(s[0], s[1], 0.4, 40), d = "";
+      pts.forEach(function (p, j) { d += (j ? "L" : "M") + (x0 + p[0] * w).toFixed(1) + " " + (cy - p[1] * w).toFixed(1); });
+      svg.appendChild(svgEl("path", { d: d + "Z", fill: fill, "fill-opacity": 0.35, stroke: edge, "stroke-width": 1.5 }));
+      svg.appendChild(svgEl("text", { x: x0, y: 30, fill: ink, "font-size": 14, "font-weight": 650 }, names[i]));
+      svg.appendChild(svgEl("text", { x: x0, y: 160, fill: mute, "font-size": 13 }, "t/c " + (s[0] * 100).toFixed(1) + " %  ·  camber " + (s[1] * 100).toFixed(1) + " %"));
+    });
+  }
+  function renderAllPlots() { renderClPlot(); renderCavPlot(); renderSectionPick(); renderSectionPlot(); renderCallGraph(budget()); }
+
+  /* ---------- Options ---------- */
+  var OPTIONS = [
+    { id: "A", title: "A · One-shot blind ensemble", body: "N calls, compile all, rank by Tier-2 proxy.", pros: ["Fewest calls and simplest consent", "No new reply kinds beyond WingStrategy"], cons: ["No cross-pollination of traits", "No model checks another's candidate", "A proxy loophole outside ExploitationGuard wins"] },
+    { id: "B", title: "B · Bounded four-stage council", body: "3N + 1 calls (2N + 1 lean), compute between every stage, designated Coordinator.", pros: ["Author is never reviewer", "Hard call and byte bound, so batch consent works", "Reuses compiler, goal seeker, guard, redactor, validators", "Degrades T3 to T2 to T1"], cons: ["2 to 3 times the calls of A", "Four envelope schemas and eval cases", "Needs AI-04 and COMMIT-04 amendments"] },
+    { id: "C", title: "C · Free-form chat bus with tools", body: "Models talk in a shared thread and call compute tools themselves.", pros: ["Most flexible", "Models can question each other"], cons: ["Unbounded turns and cost", "Byte-exact consent impossible", "Prose can carry a decision past the numbers", "Model output reaches actions"] }
+  ];
+  function renderOptions() {
+    var box = el("opt-cards"); clear(box);
+    OPTIONS.forEach(function (o) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "opt"; b.setAttribute("aria-pressed", String(state.option === o.id));
+      b.innerHTML = "<span class=\"opt-title\">" + esc(o.title) + (o.id === "B" ? " <span class=\"badge accent\">proposed direction</span>" : "") + "</span><span class=\"opt-body\">" + esc(o.body) + "</span>";
+      b.addEventListener("click", function () { state.option = o.id; renderOptions(); });
+      box.appendChild(b);
+    });
+    var o = OPTIONS.filter(function (x) { return x.id === state.option; })[0];
+    el("opt-detail-title").textContent = o.title;
+    el("opt-detail").innerHTML = "<div class=\"grid-2\"><div><strong class=\"ok\">For</strong><ul>" + o.pros.map(function (p) { return "<li>" + esc(p) + "</li>"; }).join("") + "</ul></div><div><strong class=\"bad\">Against</strong><ul>" + o.cons.map(function (p) { return "<li>" + esc(p) + "</li>"; }).join("") + "</ul></div></div>";
+  }
+
+  /* ---------- Questions ---------- */
+  var QUESTIONS = [
+    { id: "Q1", title: "Candidate attribution", need: "Stage 2 and 3 prompt templates; brand-bias defence", opts: ["Blind α/β/γ in Stages 2 and 3; attribution revealed in the Stage 4 report and UI", "Attributed throughout", "Blind to the Coordinator as well"], rec: 0 },
+    { id: "Q2", title: "Coordinator participation", need: "Call count and the conflict-of-interest rule", opts: ["Authors in Stages 1 and 2 and adjudicates Stage 4; cannot clear a hard veto on its own candidate without re-compute proof", "Adjudicates only, as an extra seat (3N + 2 calls)", "Rotates per run"], rec: 0 },
+    { id: "Q3", title: "AI-04 consent granularity", need: "The AI-04 amendment text and the consent UI", opts: ["One batch consent over the bounded maximum; per-call hashes still audited", "One consent per stage", "One consent per call"], rec: 0 },
+    { id: "Q4", title: "Quorum and partial failure", need: "Orchestrator error paths and provenance badges", opts: ["Quorum 2: continue as a 2-model council with a badge; below 2 fall back to T2 then T1", "All or nothing", "Retry until every seat answers"], rec: 0 },
+    { id: "Q5", title: "Frontier id pinning", need: "Settings validation and the eval matrix", opts: ["Curated defaults only", "Curated defaults plus an advanced custom id behind eval v3 and a frontier-capability gate", "Free-text model id"], rec: 1 },
+    { id: "Q6", title: "When to run the goal seeker", need: "Wall-clock budget and Stage 3 input", opts: ["Fast compile and Tier-2 check after Stage 1; full MultiFidelityGoalSeeker on Stage 2 finalists", "Full search after Stage 1", "Only after Stage 4"], rec: 0 },
+    { id: "Q7", title: "Proposal kinds (COMMIT-04)", need: "The spec amendment and the contract inventory", opts: ["One new kind WingCouncil with stage-typed envelopes", "Reuse WingStrategy for Stages 1 and 2; add WingCouncilReview for Stages 3 and 4"], rec: 1 },
+    { id: "Q-fast-pin", title: "Scope or retire OptionalFastModelId", need: "Making the frontier-only rule structural (the notebook routes to the fast id today)", opts: ["Scope it: per-provider fast id for non-foil features; foil requests take a FrontierModelId type plus the WING-COUNCIL-NONFRONTIER validator", "Retire the field entirely", "Keep today's behaviour and rely on a validator"], rec: 0 },
+    { id: "Q-eval", title: "Proving the council beats one model", need: "The Inferred claim that cross-model review helps", opts: ["Fixed brief set; T2 per provider vs T3 on the same packets; scored only by deterministic metrics and guard outcomes", "Human judgement of candidates"], rec: 0 }
+  ];
+  function renderQuestions() {
+    var box = el("q-list"); clear(box);
+    QUESTIONS.forEach(function (q) {
+      var wrap = document.createElement("div"); wrap.className = "q";
+      var head = document.createElement("div"); head.className = "q-head";
+      var h = document.createElement("h3"); h.className = "q-title"; h.id = "qt-" + q.id; h.textContent = q.id + " · " + q.title;
+      var st = document.createElement("span"); st.className = "badge " + (state.answers[q.id] !== undefined ? "verified" : "inferred");
+      st.textContent = state.answers[q.id] !== undefined ? "answered" : "open";
+      head.appendChild(h); head.appendChild(st); wrap.appendChild(head);
+      var need = document.createElement("p"); need.className = "q-need"; need.textContent = "Needed for: " + q.need; wrap.appendChild(need);
+      var grp = document.createElement("div"); grp.className = "q-opts"; grp.setAttribute("role", "radiogroup"); grp.setAttribute("aria-labelledby", h.id);
+      var current = state.answers[q.id];
+      q.opts.forEach(function (text, i) {
+        var b = document.createElement("button");
+        b.type = "button"; b.className = "q-opt"; b.setAttribute("role", "radio");
+        b.setAttribute("aria-checked", String(current === i));
+        b.tabIndex = (current === undefined ? i === 0 : current === i) ? 0 : -1;
+        b.textContent = text;
+        if (i === q.rec) { var r = document.createElement("span"); r.className = "rec"; r.textContent = "Proposal default"; b.appendChild(r); }
+        b.addEventListener("click", function () { state.answers[q.id] = i; renderQuestions(); focusOpt(q.id, i); });
+        b.addEventListener("keydown", function (e) {
+          var n = q.opts.length, j = null;
+          if (e.key === "ArrowRight" || e.key === "ArrowDown") j = (i + 1) % n;
+          if (e.key === "ArrowLeft" || e.key === "ArrowUp") j = (i - 1 + n) % n;
+          if (j !== null) { e.preventDefault(); state.answers[q.id] = j; renderQuestions(); focusOpt(q.id, j); }
+        });
+        grp.appendChild(b);
+      });
+      wrap.appendChild(grp);
+      box.appendChild(wrap);
+    });
+    var answered = QUESTIONS.filter(function (q) { return state.answers[q.id] !== undefined; }).length;
+    el("q-progress").textContent = answered + "/" + QUESTIONS.length;
+    renderSummary();
+  }
+  function focusOpt(qid, i) {
+    var grp = document.querySelector("[aria-labelledby='qt-" + qid + "']");
+    if (grp && grp.children[i]) grp.children[i].focus();
+  }
+  function renderSummary() {
+    var act = activeSeats();
+    var lines = ["/specify Multi-Model Rigor Council for foil design (from proposal-multi-model-rigor-foil-design)", ""];
+    lines.push("Direction: Option " + state.option + (state.option === "B" ? " (bounded four-stage council)" : ""));
+    lines.push("Roster: " + (act.length ? act.map(function (k) { return SEATS[k].short + " (" + SEATS[k].model + ")"; }).join(", ") : "none"));
+    lines.push("Coordinator: " + (act.length >= 2 && SEATS[state.coordinator] ? SEATS[state.coordinator].short : "n/a (below quorum)"));
+    lines.push("Settle first: AI-04 amendment (one endpoint per enabled provider), COMMIT-04 kinds, LAB-01 card copy.");
+    lines.push("");
+    QUESTIONS.forEach(function (q) {
+      var a = state.answers[q.id];
+      lines.push(q.id + " " + q.title + ": " + (a === undefined ? "OPEN" : q.opts[a] + (a === q.rec ? " [proposal default]" : " [differs from proposal default]")));
+    });
+    el("summary-pre").textContent = lines.join("\n");
+  }
+  el("apply-defaults").addEventListener("click", function () { QUESTIONS.forEach(function (q) { state.answers[q.id] = q.rec; }); renderQuestions(); el("copy-status").textContent = "Proposal defaults applied to all " + QUESTIONS.length + " questions."; });
+  el("clear-answers").addEventListener("click", function () { state.answers = {}; renderQuestions(); el("copy-status").textContent = "Answers cleared."; });
+  el("copy-btn").addEventListener("click", function () {
+    var text = el("summary-pre").textContent;
+    function fallback() {
+      var r = document.createRange(); r.selectNodeContents(el("summary-pre"));
+      var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+      el("copy-status").textContent = "Clipboard unavailable here. The summary is selected; press Ctrl+C to copy.";
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { el("copy-status").textContent = "Summary copied."; }, fallback);
+    } else { fallback(); }
+  });
+
+  /* ---------- Init ---------- */
+  renderCoordinator();
+  renderBudget();
+  renderStage();
+  renderOptions();
+  renderQuestions();
+  renderAllPlots();
+})();
+</script>
+</body>
+</html>
