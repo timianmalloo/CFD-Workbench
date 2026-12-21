@@ -1,0 +1,135 @@
+using System.Text;
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.WingDesign;
+
+namespace CfdWorkbench.Analysis.WingDesign;
+
+/// <summary>The fixed, versioned prompt frame of each council stage (spec §A5 <c>Stage Template</c>).</summary>
+public static class CouncilStageTemplates
+{
+    public const string Open = "open";
+    public const string Collaborate = "collaborate";
+    public const string Disconfirm = "disconfirm";
+    public const string Converge = "converge";
+    public static readonly IReadOnlyList<string> Stages = [Open, Collaborate, Disconfirm, Converge];
+
+    public static IReadOnlyDictionary<string, string> Versions { get; } = new SortedDictionary<string, string>(StringComparer.Ordinal)
+    {
+        [Open] = "council-open/1",
+        [Collaborate] = "council-collaborate/1",
+        [Disconfirm] = "council-disconfirm/1",
+        [Converge] = "council-converge/1"
+    };
+
+    public static string SystemPrompt(string stage) => stage switch
+    {
+        Open => $"CFD-Workbench council stage OPEN, template {Versions[Open]}. Propose one multi-section hydrofoil wing " +
+            "hypothesis as wing-strategy JSON. Echo packetBlake3 exactly. Give a thesis, assumptions and a failureEdge. " +
+            "Select only admitted active Gen catalog profile ids.",
+        Collaborate => $"CFD-Workbench council stage COLLABORATE, template {Versions[Collaborate]}. Combine traits from the " +
+            "blind Round-1 ledger into one hybrid wing-strategy. Echo packetBlake3 exactly. Cite every inherited trait with " +
+            "its blind candidateId and a ledgerMetricCited receipt id from that candidate. Omit thesis, assumptions and failureEdge.",
+        Disconfirm => $"CFD-Workbench council stage DISCONFIRM, template {Versions[Disconfirm]}. Challenge only the listed " +
+            "target candidates. Return wing-council-review with stage disconfirm and findings. Cite computeReceiptCitation " +
+            "by an exact receipt id of the targeted candidate. Use HardVeto only where that receipt crosses its threshold.",
+        Converge => $"CFD-Workbench council stage CONVERGE, template {Versions[Converge]}. Return wing-council-review with " +
+            "stage converge, one adjudication per finding and a proposedOrder over the listed candidates. Local code checks " +
+            "every ruling against the Veto Evidence.",
+        _ => throw new ContractError("WING-COUNCIL-STAGE")
+    };
+}
+
+/// <summary>
+/// Builds the one redacted canonical <see cref="CouncilContextPacket"/> of a run (ADR-0020, architecture §2 Packet):
+/// fixed property order (JCS), stable row order, invariant finite numbers, UTF-8 without BOM. It carries brief
+/// identity and targets, admitted Gen section envelopes, rulebook ids, the T1 baseline rows and the stage template
+/// versions. It never carries rider identity, paths, hosts, secrets or provider identity.
+/// </summary>
+public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelopes)
+{
+    public const string PacketFormat = "cfdw-council-packet/1";
+
+    private readonly CatalogEnvelopeEvaluator envelopes = envelopes ?? throw new ArgumentNullException(nameof(envelopes));
+
+    public CouncilContextPacket Build(WingDesignBrief brief, WingStrategyReport baseline,
+        WingGoalSeekReport baselineMeasurement, int seed, IReadOnlyDictionary<string, string> templateVersions,
+        CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(brief);
+        ArgumentNullException.ThrowIfNull(baseline);
+        ArgumentNullException.ThrowIfNull(baselineMeasurement);
+        // Columnar rows at four significant figures: the packet rides in every stage prompt beside the ledger, and
+        // per-row objects at full precision (22.5 KB measured for the Gen catalog) left no room under 32,768 bytes.
+        var sections = envelopes.EvaluateAll(cancellation)
+            .Where(e => e.Computable)
+            .Select(e => (object?)new List<object?>
+            {
+                e.ProfileId, Sig(e.ThicknessRatio), Sig(e.XMaxThickness), Sig(e.MaxCamber), Sig(e.Cm0AtRe5e5Alpha0Ncrit4),
+                Sig(e.ClAtRe2e5Alpha2Ncrit4), Sig(e.NcritSpreadAtRe2e5Alpha2), Sig(e.MinAnalysisConfidenceAtRe2e5Alpha2)
+            })
+            .ToList();
+        var measuredBySlug = baselineMeasurement.Candidates.ToDictionary(c => c.CandidateSlug, StringComparer.Ordinal);
+        var baselineRows = baseline.Candidates.Select(c =>
+        {
+            measuredBySlug.TryGetValue(c.CandidateSlug, out var m);
+            bool hasMetrics = m is { WeightedDragN: > 0 };
+            return (object?)Map(("slug", c.CandidateSlug),
+                ("profiles", c.Stations.Select(s => (object?)s.ProfileId).ToList()),
+                ("planformOutline", c.PlanformOutline.ToString()), ("archFamily", c.ArchFamily.ToString()),
+                ("sourceBlake3", c.SourceBlake3), ("feasible", m?.Feasible ?? false),
+                ("effectiveDragN", hasMetrics ? Sig(m!.EffectiveDragWithTrimN) : null),
+                ("criticalSpeedKn", hasMetrics ? Sig(m!.CriticalCavitationSpeedKn) : null),
+                ("refusalCode", m?.RefusalCode));
+        }).ToList();
+
+        var packet = Map(
+            ("format", PacketFormat),
+            ("seed", seed),
+            ("brief", Map(("briefBlake3", brief.BriefBlake3), ("discipline", brief.Discipline), ("loadN", Sig(brief.LoadN)),
+                ("depthM", Sig(brief.DepthM)), ("maxSpanM", Sig(brief.MaxSpanM)), ("targetAreaM2", Sig(brief.TargetAreaM2)),
+                ("aspectRatio", Sig(brief.AspectRatio)), ("rootChordM", Sig(brief.EstimatedRootChordM)),
+                ("tipChordM", Sig(brief.EstimatedTipChordM)), ("teFloorMm", Sig(brief.TeFloorMm)),
+                ("fuselageLengthMm", Sig(brief.FuselageLengthMm)),
+                ("operatingTargets", brief.OperatingTargets.Select(t => (object?)Map(("speedKn", Sig(t.SpeedKn)),
+                    ("cavitationSigma", Sig(t.CavitationNumberSigma)), ("requiredCl", Sig(t.RequiredCl)))).ToList()))),
+            ("rulebook", Map(("version", DesignPrincipleRulebook.RulebookVersion),
+                ("ruleIds", DesignPrincipleRulebook.GetAll().Select(r => (object?)r.RuleId).OrderBy(id => (string)id!, StringComparer.Ordinal).ToList()))),
+            ("sectionColumns", SectionColumns.Select(c => (object?)c).ToList()),
+            ("sections", sections),
+            ("baseline", Map(("tier", "T1"), ("strategyBlake3", baseline.StrategyBlake3), ("candidates", baselineRows))),
+            ("templates", templateVersions.OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                .ToDictionary(kv => kv.Key, kv => (object?)kv.Value)));
+        string canonical = Jcs.Write(packet);
+        string digest = Identity.Blake3(Encoding.UTF8.GetBytes(canonical));
+        return new CouncilContextPacket(canonical, digest, brief.BriefBlake3, seed);
+    }
+
+    /// <summary>The deterministic consent reference over the packet and the complete approved terms (architecture §3).</summary>
+    public static string ConsentIdFor(CouncilContextPacket packet, IReadOnlyList<CouncilSeatSpec> seats,
+        AssistantProviderKind coordinator, IReadOnlyDictionary<string, string> templates)
+    {
+        var terms = Map(("packetBlake3", packet.PacketBlake3), ("coordinator", coordinator.ToString()),
+            ("seats", seats.Select(s => (object?)Map(("provider", s.ProviderKind.ToString()), ("origin", s.EndpointOrigin),
+                ("model", s.ModelId.Value), ("receipt", s.ReceiptId), ("cap", s.DailyRequestCap), ("used", s.DailyUsedUtc),
+                ("maxTokens", s.PerRequestMaxTokens), ("timeout", s.TimeoutSeconds))).ToList()),
+            ("templates", templates.ToDictionary(kv => kv.Key, kv => (object?)kv.Value)),
+            ("maxPromptBytes", CouncilBatchConsent.MaxPromptBytes),
+            ("maxLogicalCalls", 3 * seats.Count + 1), ("maxPhysicalRequests", 2 * (3 * seats.Count + 1)));
+        return "cc-" + Identity.Blake3(Encoding.UTF8.GetBytes(Jcs.Write(terms)))[..32];
+    }
+
+    internal static Dictionary<string, object?> Map(params (string Key, object? Value)[] fields) =>
+        fields.ToDictionary(f => f.Key, f => f.Value, StringComparer.Ordinal);
+
+    /// <summary>A finite number or null. Never a plausible stand-in for a value that was not measured.</summary>
+    internal static object? Num(double? value) => value is { } v && double.IsFinite(v) ? v : null;
+
+    /// <summary><see cref="Num"/> at four significant figures, for prompt text only; facts and receipts keep full precision.</summary>
+    internal static object? Sig(double? value) => value is { } v && double.IsFinite(v)
+        ? double.Parse(v.ToString("G4", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture)
+        : null;
+
+    private static readonly string[] SectionColumns =
+        ["id", "thicknessRatio", "xMaxThickness", "maxCamber", "cm0Re5e5", "clRe2e5Alpha2", "ncritSpreadRe2e5", "confidenceRe2e5"];
+}
