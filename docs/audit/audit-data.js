@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-21T01:48:37Z",
+  "generated": "2026-12-21T01:48:49Z",
   "audit": [
     {
       "actor": null,
@@ -55886,6 +55886,32 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-21T01:46:14Z",
       "duration_seconds": 142.0
+    },
+    {
+      "id": "al-01MAB4K0VAZ39YQDG7V51BDS55",
+      "shortname": "define-architecture-multi-model-rigor-council",
+      "datetime": "2026-12-21T01:48:49Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "/define-architecture for Google Gemini BYOK, AssistantSettings v2, and Compute-Mediated Multi-Model Rigor Council implementing spec-multi-model-rigor-council (MRC-01..MRC-16).",
+      "summary": "Authored docs/architecture/multi-model-rigor-council.{md,html} (LOA E+B, DM8-DM15 dimensional ledger, 4 vertical slices) and proposed ADRs 0019 & 0020 (cleared 6/6 Architect Council PASS #178).",
+      "kind": "skill",
+      "skill": "define-architecture",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/architecture/multi-model-rigor-council.md",
+        "docs/adr/0019-google-gemini-byok-and-settings-v2.md",
+        "docs/adr/0020-compute-mediated-multi-model-rigor-council.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Define top-level architecture, external Gemini REST wire contracts, durable data model, and vertical delivery slices for Wave 4.",
+      "done_when": "Architecture and ADRs 0019-0020 pass 6/6 Architect Council lenses and join cleanly to origin/main.",
+      "tier": "T2",
+      "fan_out": 1,
+      "started_at": "2026-12-21T01:48:49Z",
+      "duration_seconds": 0.0
     }
   ],
   "changes": [

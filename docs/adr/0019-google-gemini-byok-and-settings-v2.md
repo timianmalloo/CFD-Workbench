@@ -2,7 +2,7 @@
 id: adr-0019-google-gemini-byok-and-settings-v2
 title: "ADR-0019: Google Gemini BYOK and assistant settings v2"
 type: adr
-status: proposed
+status: accepted
 owner: "@t28b-arch-multi-model-council"
 phase: "architecture — /define-architecture (Wave 4, Ruling 370)"
 tags: [adr, assistant, byok, gemini, credentials, persistence, migration, eval]
@@ -21,7 +21,7 @@ summary: >-
 
 # ADR-0019 · Google Gemini BYOK and assistant settings v2
 
-**Proposed · 20 December 2026.** Owner decision pending independent review under [Ruling 370](../notes/rulings.md). Covers [MRC-01 through MRC-07](../specs/multi-model-rigor-council.md). The [architecture](../architecture/multi-model-rigor-council.md) records the dispatch audit and REST spike in §4.
+**Accepted (Ruling 371) · 20 December 2026.** Owner decision pending independent review under [Ruling 370](../notes/rulings.md). Covers [MRC-01 through MRC-07](../specs/multi-model-rigor-council.md). The [architecture](../architecture/multi-model-rigor-council.md) records the dispatch audit and REST spike in §4.
 
 ## Context
 

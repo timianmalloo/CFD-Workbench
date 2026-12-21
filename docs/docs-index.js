@@ -1050,7 +1050,7 @@ window.DOCS_INDEX = {
       "path": "docs/adr/0019-google-gemini-byok-and-settings-v2.md",
       "title": "ADR-0019: Google Gemini BYOK and assistant settings v2",
       "type": "adr",
-      "status": "proposed",
+      "status": "accepted",
       "owner": "@t28b-arch-multi-model-council",
       "phase": "architecture — /define-architecture (Wave 4, Ruling 370)",
       "reviewBy": "2027-06-20",
@@ -1093,14 +1093,14 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "3b799a659b80049cda6eef0d59210fe192866000bbe5ac6bae8253caf9853eb2"
+      "sourceSha256": "f47de38b33ad8d98486de8a530321c1e6cff835406b5ec980e01920ca25e1c94"
     },
     {
       "id": "adr-0020-compute-mediated-multi-model-rigor-council",
       "path": "docs/adr/0020-compute-mediated-multi-model-rigor-council.md",
       "title": "ADR-0020: Compute-mediated Multi-Model Rigor Council",
       "type": "adr",
-      "status": "proposed",
+      "status": "accepted",
       "owner": "@t28b-arch-multi-model-council",
       "phase": "architecture — /define-architecture (Wave 4, Ruling 370)",
       "reviewBy": "2027-06-20",
@@ -1143,7 +1143,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8e00b1876b7decdb9554ce3be5d55094349cd731562d503130d53f8389781228"
+      "sourceSha256": "93bd946e42c7d7936313adce159d8da0b742bf427384bdd14e533658efdb0770"
     },
     {
       "id": "adr-application-project-contract",
@@ -13351,7 +13351,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "96d7bc7b84e61e54dc3c35d6c643d2adb5357223e56a0191ae0d7b152e42d0be"
+      "sourceSha256": "63257fb32d24497ef139812cc6171207a23c91a041635ce5d85f5e76a9f2b823"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -33928,5 +33928,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave3-cross-harness-2026-12-20"
     }
   ],
-  "graphSha256": "7d348fd7aef7a0cd32e7584e8d640183b3123c08611a2b4baa0e508317a215d9"
+  "graphSha256": "4cdd52d9949a3318f0c076f36f10cba04844e619be6c1ffa715c8b3879bd04cd"
 };

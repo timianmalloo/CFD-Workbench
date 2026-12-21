@@ -2,7 +2,7 @@
 id: adr-0020-compute-mediated-multi-model-rigor-council
 title: "ADR-0020: Compute-mediated Multi-Model Rigor Council"
 type: adr
-status: proposed
+status: accepted
 owner: "@t28b-arch-multi-model-council"
 phase: "architecture — /define-architecture (Wave 4, Ruling 370)"
 tags: [adr, hydrofoil, wing-design, rigor-council, loa, persistence, foildsl, byok]
@@ -21,7 +21,7 @@ summary: >-
 
 # ADR-0020 · Compute-mediated Multi-Model Rigor Council
 
-**Proposed · 20 December 2026.** Pending non-author review and Owner ruling. Applies [Ruling 370](../notes/rulings.md), [specification §A5–A10](../specs/multi-model-rigor-council.md) and the [council architecture](../architecture/multi-model-rigor-council.md). Depends on [ADR-0019](0019-google-gemini-byok-and-settings-v2.md).
+**Accepted (Ruling 371) · 20 December 2026.** Pending non-author review and Owner ruling. Applies [Ruling 370](../notes/rulings.md), [specification §A5–A10](../specs/multi-model-rigor-council.md) and the [council architecture](../architecture/multi-model-rigor-council.md). Depends on [ADR-0019](0019-google-gemini-byok-and-settings-v2.md).
 
 ## Context
 
