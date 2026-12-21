@@ -89,6 +89,7 @@ public static class StudioDesktopTests
             CheckSlashPaletteFr168);
         // Ruling 366 §2: the t17 discovery seam, so StudioWingReviewTests.Run() executes once merged without editing this file.
         typeof(StudioDesktopTests).Assembly.GetType("CfdWorkbench.Desktop.Tests.StudioWingReviewTests")?.GetMethod("Run")?.Invoke(null, null);
+        StudioWingCouncilTests.Run();
     }
 
     /// <summary>FR-165: waits for the held assistant proposal and applies it as one revision.</summary>

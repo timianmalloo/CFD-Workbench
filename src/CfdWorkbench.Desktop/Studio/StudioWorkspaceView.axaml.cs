@@ -105,6 +105,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         new("/wing", "/wing brief", StudioCopy.WingSlashSummary),
         new("/wing brief", "/wing brief --discipline downwind --mass-kg 85 --speeds-kn 9.5,14,19.5", StudioCopy.WingBriefSlashSummary),
         new("/wing strategize", "/wing strategize", StudioCopy.WingStrategizeSlashSummary),
+        new("/wing council", "/wing council", StudioCopy.WingCouncilSlashSummary),
+        new("/wing council stop", "/wing council stop", StudioCopy.WingCouncilStopSlashSummary),
         new("/wing goal-seek", "/wing goal-seek --budget 6", StudioCopy.WingGoalSeekSlashSummary),
         new("/wing promote", "/wing promote ", StudioCopy.WingPromoteSlashSummary),
         new("/wing help", "/wing help", StudioCopy.WingHelpSlashSummary)
@@ -657,6 +659,14 @@ public sealed partial class StudioWorkspaceView : UserControl
     /// <summary>Executes one slash command, multi-line fail-fast slash batch, or cohesive plain-English brief.</summary>
     public async Task<StudioCommandOutcome> ExecuteCommandAsync(string? rawInput)
     {
+        // FR-195: /wing council stop must execute even while StudioBusyCard is active.
+        if (!string.IsNullOrWhiteSpace(rawInput) &&
+            StudioSlashCommandParser.Parse(rawInput.Trim()) is { IsValid: true, Command: StudioSlashCommand.Wing { Subcommand: "council-stop" } })
+        {
+            HideSlashPalette();
+            return ExecuteWingCouncilStop(rawInput.Trim(), Stopwatch.StartNew());
+        }
+
         if (TryRejectWhileStudioBusy(out string busyMsg))
             return new StudioCommandOutcome(false, false, "busy", busyMsg, RefusalCode: "STUDIO-BUSY");
 
@@ -969,7 +979,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             else if (node is TextBox tbox)
             {
                 // Skip raw canonical JSON wire preview box (protocol schema text, not authored UI copy; SEC-6).
-                if (ReferenceEquals(tbox, ByokPayloadPreviewBox))
+                if (ReferenceEquals(tbox, ByokPayloadPreviewBox) || string.Equals(tbox.Name, "CouncilPacketPreviewBox", StringComparison.Ordinal))
                     return;
                 if (!string.IsNullOrWhiteSpace(tbox.Watermark))
                     texts.Add(tbox.Watermark);
@@ -3410,6 +3420,12 @@ public sealed partial class StudioWorkspaceView : UserControl
                 {
                     args.Handled = true;
                     HideSlashPalette();
+                    return;
+                }
+                if (activeCouncilConsentCard is not null)
+                {
+                    args.Handled = true;
+                    DeclineCouncilConsent();
                     return;
                 }
                 if (activeBusyCts is not null)

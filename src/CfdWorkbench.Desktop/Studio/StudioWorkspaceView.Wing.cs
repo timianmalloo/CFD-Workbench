@@ -11,6 +11,7 @@ using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
+using CfdWorkbench.Desktop.Assistant;
 using CfdWorkbench.Desktop.Shell;
 
 namespace CfdWorkbench.Desktop.Studio;
@@ -27,11 +28,27 @@ public partial class StudioWorkspaceView
     private WingDesignBrief? activeWingBrief;
     private WingStrategyReport? activeWingStrategy;
     private WingGoalSeekReport? activeWingGoalSeek;
+    private WingCouncilReport? activeWingCouncil;
+    private PendingCouncilRun? pendingCouncilConsent;
+    private CouncilConsentCard? activeCouncilConsentCard;
+    private CouncilConvergenceCard? activeCouncilConvergenceCard;
+    private CancellationTokenSource? activeCouncilCts;
+    private Task<StudioCommandOutcome>? activeCouncilRunTask;
     private const string LocalScreening = "Local screening · no API key used";
     private sealed record WingSource(AuthoringSession? Session, string? AcceptedId, string BriefBlake3, int Seed, string Command);
+    private sealed record PendingCouncilRun(
+        IMultiModelRigorCouncil Engine,
+        CouncilBatchConsent Consent,
+        WingDesignBrief Brief,
+        string RawCommand,
+        int Seed,
+        IReadOnlyList<string> ExcludedSeats);
     private WingSource? wingSource;
     private WingCandidatePane? wingPane;
     private readonly CatalogEnvelopeEvaluator wingEnvelopeEvaluator = new();
+
+    /// <summary>Injectable multi-model rigor council engine seam for Studio <c>/wing council</c>.</summary>
+    public IMultiModelRigorCouncil? MultiModelRigorCouncil { get; set; }
 
     /// <summary>Most recently compiled operating-envelope brief in this Studio session.</summary>
     public WingDesignBrief? ActiveWingBrief => activeWingBrief;
@@ -42,11 +59,32 @@ public partial class StudioWorkspaceView
     /// <summary>Most recently completed multi-fidelity Tier-2 goal-seek report in this Studio session.</summary>
     public WingGoalSeekReport? ActiveWingGoalSeek => activeWingGoalSeek;
 
+    /// <summary>Most recently completed multi-model rigor council report in this Studio session.</summary>
+    public WingCouncilReport? ActiveWingCouncil => activeWingCouncil;
+
+    /// <summary>True while a <c>/wing council</c> batch consent card is awaiting Approve or Not now.</summary>
+    public bool IsCouncilConsentPending => pendingCouncilConsent is not null;
+
+    /// <summary>True while a <c>/wing council</c> 4-stage execution is in flight.</summary>
+    public bool IsCouncilRunning => activeCouncilCts is not null;
+
+    /// <summary>Active council execution task if one was started from Approve.</summary>
+    internal Task<StudioCommandOutcome>? ActiveCouncilRunTask => activeCouncilRunTask;
+
     /// <summary>Internal seam for deterministic tamper-refusal tests.</summary>
     internal void ReplaceWingGoalSeekForTesting(WingGoalSeekReport? report)
     {
         activeWingBrief ??= report?.Brief;
+        activeWingCouncil = null;
         SetWingReport(report, report == null ? null : wingSource ?? CaptureWingSource(report.Brief, report.Seed, "/wing goal-seek"));
+    }
+
+    /// <summary>Internal seam for deterministic council tamper-refusal tests.</summary>
+    internal void ReplaceWingCouncilGoalSeekForTesting(WingGoalSeekReport report, WingCouncilReport councilReport)
+    {
+        activeWingBrief ??= report.Brief;
+        activeWingCouncil = councilReport;
+        SetWingReport(report, CaptureWingSource(report.Brief, report.Seed, "/wing council"));
     }
 
     private WingSource CaptureWingSource(WingDesignBrief brief, int seed, string command) =>
@@ -87,16 +125,30 @@ public partial class StudioWorkspaceView
     private void WatchWingRevision(Control control, Action refresh)
     {
         var owner = controller;
-        control.AttachedToVisualTree += (_, _) =>
+        bool subscribed = false;
+        void Attach()
         {
-            if (owner != null) owner.Changed += refresh;
+            if (!subscribed && owner != null)
+            {
+                owner.Changed += refresh;
+                subscribed = true;
+            }
             refresh();
-        };
-        control.DetachedFromVisualTree += (_, _) =>
+        }
+        void Detach()
         {
-            if (owner != null) owner.Changed -= refresh;
-        };
-        refresh();
+            if (subscribed && owner != null)
+            {
+                owner.Changed -= refresh;
+                subscribed = false;
+            }
+        }
+        control.AttachedToVisualTree += (_, _) => Attach();
+        control.DetachedFromVisualTree += (_, _) => Detach();
+        if (Avalonia.VisualTree.VisualExtensions.IsAttachedToVisualTree(control))
+            Attach();
+        else
+            refresh();
     }
 
     private async Task<StudioCommandOutcome> ExecuteWingSlashCommandAsync(
@@ -109,6 +161,8 @@ public partial class StudioWorkspaceView
             "help" => ExecuteWingHelp(rawCommand, sw),
             "brief" => ExecuteWingBrief(wing, rawCommand, sw),
             "strategize" => await ExecuteWingStrategizeAsync(wing, rawCommand, sw),
+            "council" => await ExecuteWingCouncilAsync(wing, rawCommand, sw),
+            "council-stop" => ExecuteWingCouncilStop(rawCommand, sw),
             "goal-seek" => await ExecuteWingGoalSeekAsync(wing, rawCommand, sw),
             "promote" => await ExecuteWingPromoteAsync(wing, rawCommand, sw),
             _ => RecordWingRefusal(rawCommand, "wing", StudioCopy.WingHelpText, StudioSlashCommandParser.SyntaxErrorCode)
@@ -158,6 +212,7 @@ public partial class StudioWorkspaceView
 
         activeWingBrief = compiled;
         activeWingStrategy = null;
+        activeWingCouncil = null;
         SetWingReport(null, null);
 
         string receipt = FormatWingBriefReceipt(compiled);
@@ -229,6 +284,7 @@ public partial class StudioWorkspaceView
         }
 
         activeWingStrategy = report;
+        activeWingCouncil = null;
         SetWingReport(null, null);
 
         string receipt = $"{LocalScreening}\n{FormatWingStrategyReceipt(report)}";
@@ -366,6 +422,7 @@ public partial class StudioWorkspaceView
         }
 
         activeWingStrategy = effectiveStrategy;
+        activeWingCouncil = null;
 
         string receipt = $"{LocalScreening}\n{FormatWingGoalSeekReceipt(report)}";
         string tag = string.Create(
@@ -501,10 +558,14 @@ public partial class StudioWorkspaceView
             verifiedBytes is null ||
             parsed?.SurfaceHash is null)
         {
+            string effectiveCopy = activeWingCouncil is not null &&
+                string.Equals(refusalCode, "WING-ARTIFACT-TAMPERED", StringComparison.Ordinal)
+                ? StudioCopy.CouncilPromoteTamperRefused
+                : (refusalCopy ?? StudioCopy.WingPromoteGenericRefused);
             return RecordWingRefusal(
                 rawCommand,
                 "wing-promote",
-                refusalCopy ?? StudioCopy.WingPromoteGenericRefused,
+                effectiveCopy,
                 refusalCode ?? "WING-ARTIFACT-INVALID");
         }
 
@@ -1009,5 +1070,529 @@ public partial class StudioWorkspaceView
             return fallback;
         string trimmed = rawReason.Trim();
         return StudioNarrativeBuilder.IsCopyClean(trimmed, out _) ? trimmed : fallback;
+    }
+
+    // ---------------------------------------------------------------- Wave-4 FR-195: Studio /wing council workflow
+
+    private IMultiModelRigorCouncil? ResolveCouncilEngine()
+    {
+        if (MultiModelRigorCouncil is not null)
+            return MultiModelRigorCouncil;
+
+        // Discover the concrete Analysis MultiModelRigorCouncil dynamically once Stage-B Track B joins.
+        var asm = typeof(OfflineWingStrategist).Assembly;
+        var type = asm.GetType("CfdWorkbench.Analysis.WingDesign.MultiModelRigorCouncil");
+        if (type is not null && controller?.Assistant.Service is { } svc)
+        {
+            foreach (var ctor in type.GetConstructors())
+            {
+                var parms = ctor.GetParameters();
+                if (parms.Length == 1 && parms[0].ParameterType.IsInstanceOfType(svc))
+                    return ctor.Invoke([svc]) as IMultiModelRigorCouncil;
+            }
+        }
+        return null;
+    }
+
+    private async Task<StudioCommandOutcome> ExecuteWingCouncilAsync(
+        StudioSlashCommand.Wing wing,
+        string rawCommand,
+        Stopwatch sw)
+    {
+        if (activeWingBrief is not { } brief)
+        {
+            return RecordWingRefusal(
+                rawCommand,
+                "wing-council",
+                StudioCopy.CouncilNoBriefYet,
+                "WING-PREREQ-BRIEF",
+                repairCommand: "/wing brief",
+                repairLabel: "Run /wing brief");
+        }
+
+        if (controller?.Assistant is not { } hub)
+        {
+            return RecordWingRefusal(
+                rawCommand,
+                "wing-council",
+                StudioCopy.CouncilNoKeysNotice,
+                "WING-COUNCIL-NO-KEYS",
+                repairCommand: "/wing strategize",
+                repairLabel: "Run /wing strategize");
+        }
+
+        var settings = hub.CurrentSettings;
+        var orderedProviders = settings.CouncilRoster.Count >= 2
+            ? settings.CouncilRoster.ToArray()
+            : settings.Providers.Where(p => p.Enabled).Select(p => p.ProviderKind).Distinct().ToArray();
+
+        int keyedCount = settings.Providers.Count(p => p.Enabled && hub.Credentials.HasKey(p.ProviderKind));
+        if (keyedCount == 0)
+        {
+            var refusal = RecordWingRefusal(
+                rawCommand,
+                "wing-council",
+                StudioCopy.CouncilNoKeysNotice,
+                "WING-COUNCIL-NO-KEYS",
+                repairCommand: "/wing strategize",
+                repairLabel: "Run /wing strategize");
+            AttachConfigureKeysAction();
+            return refusal;
+        }
+
+        if (keyedCount == 1)
+        {
+            var refusal = RecordWingRefusal(
+                rawCommand,
+                "wing-council",
+                StudioCopy.CouncilOneKeyNotice,
+                "WING-COUNCIL-ONE-KEY",
+                repairCommand: "/wing strategize",
+                repairLabel: "Run /wing strategize");
+            AttachConfigureKeysAction();
+            return refusal;
+        }
+
+        var eligibleSeats = new List<CouncilSeatSpec>();
+        var excludedSummaries = new List<string>();
+        AssistantProviderKind preferredCoordinator = settings.CoordinatorProvider ?? orderedProviders[0];
+
+        foreach (var kind in orderedProviders)
+        {
+            string providerLabel = AssistantCopy.ProviderDisplayName(kind);
+            if (!hub.Credentials.HasKey(kind))
+            {
+                excludedSummaries.Add($"{providerLabel}: No key stored");
+                continue;
+            }
+
+            int used = await hub.CountDailyRequestsUtcAsync(kind);
+            var profile = settings.Providers.FirstOrDefault(p => p.ProviderKind == kind);
+            int minNeed = kind == preferredCoordinator ? 8 : 6;
+            if (profile is not null && used + minNeed > profile.DailyRequestCap)
+            {
+                excludedSummaries.Add(StudioCopy.CouncilDailyCapReached(providerLabel, used, profile.DailyRequestCap, minNeed));
+                continue;
+            }
+
+            try
+            {
+                var spec = CouncilSeatSpec.Resolve(settings, kind, used);
+                eligibleSeats.Add(spec);
+            }
+            catch (ContractError ex)
+            {
+                string reason = ex.Code switch
+                {
+                    FrontierModelId.Refusal => AssistantCopy.NonFrontierModelRefusal(profile?.FrontierModelId ?? ""),
+                    "ASSISTANT-UNEVALUATED" => StudioCopy.CouncilSeatUnevaluated,
+                    "ASSISTANT-PROVIDER-DISABLED" => "Provider is disabled",
+                    _ => CleanWingReason(ex.Reason, StudioCopy.CouncilSeatUnevaluated)
+                };
+                excludedSummaries.Add($"{providerLabel}: {reason}");
+            }
+        }
+
+        if (eligibleSeats.Count < 2)
+        {
+            string detail = eligibleSeats.Count == 1
+                ? StudioCopy.CouncilFallbackSingleModel(
+                    AssistantCopy.ProviderDisplayName(eligibleSeats[0].ProviderKind),
+                    eligibleSeats[0].ModelId.Value)
+                : StudioCopy.CouncilFallbackOffline;
+            if (excludedSummaries.Count > 0)
+                detail = detail + "\n" + string.Join("\n", excludedSummaries);
+            var refusal = RecordWingRefusal(
+                rawCommand,
+                "wing-council",
+                detail,
+                "WING-COUNCIL-QUORUM",
+                repairCommand: "/wing strategize",
+                repairLabel: "Run /wing strategize");
+            AttachConfigureKeysAction();
+            return refusal;
+        }
+
+        var engine = ResolveCouncilEngine();
+        if (engine is null)
+        {
+            return RecordWingRefusal(
+                rawCommand,
+                "wing-council",
+                StudioCopy.CouncilEngineUnavailable,
+                "WING-COUNCIL-UNAVAILABLE",
+                repairCommand: "/wing strategize",
+                repairLabel: "Run /wing strategize");
+        }
+
+        AssistantProviderKind coordinator = eligibleSeats.Any(s => s.ProviderKind == preferredCoordinator)
+            ? preferredCoordinator
+            : eligibleSeats[0].ProviderKind;
+        int seed = wing.RngSeed ?? 42;
+
+        // Clear any prior pending council consent before preparing a new one
+        ClearCouncilConsentCard();
+        TerminalStatusText.Text = StudioCopy.CouncilPreparingPacket;
+
+        CouncilBatchConsent consent;
+        try
+        {
+            consent = await engine.PreviewAsync(brief, eligibleSeats, coordinator, seed, CancellationToken.None);
+        }
+        catch (ContractError ex)
+        {
+            string cleanReason = CleanWingReason(ex.Reason, "Could not prepare the design council packet.");
+            return RecordWingRefusal(rawCommand, "wing-council", cleanReason, ex.Code,
+                repairCommand: "/wing strategize", repairLabel: "Run /wing strategize");
+        }
+
+        pendingCouncilConsent = new PendingCouncilRun(engine, consent, brief, rawCommand, seed, excludedSummaries);
+        var card = new CouncilConsentCard(
+            consent,
+            excludedSummaries,
+            onApprove: () => { activeCouncilRunTask = ApproveCouncilConsentAsync(); },
+            onCancel: DeclineCouncilConsent);
+        activeCouncilConsentCard = card;
+        CouncilConsentHost.Children.Clear();
+        CouncilConsentHost.Children.Add(card);
+        CouncilConsentHost.IsVisible = true;
+        UpdatePromptChrome();
+
+        string receipt = StudioCopy.CouncilConsentReadyReceipt;
+        AppendStreamEntry("slash-command", rawCommand, receipt);
+        PersistTurnToEnvelope("slash-command", rawCommand, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+
+        if (IsVisible)
+        {
+            CliScrollViewer.ScrollToEnd();
+            card.BringIntoView();
+            // Part C §C6: focus lands on the heading, NEVER on Send council run!
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (ReferenceEquals(activeCouncilConsentCard, card) && card.IsEffectivelyVisible)
+                    card.HeadingControl.Focus();
+            }, DispatcherPriority.Loaded);
+        }
+
+        var outcome = new StudioCommandOutcome(true, false, "wing-council-consent", receipt);
+        OnStatusReported?.Invoke(new StatusReport(receipt));
+        OnCommandExecuted?.Invoke(outcome);
+        return outcome;
+    }
+
+    private void AttachConfigureKeysAction()
+    {
+        if (StreamItemsPanel.Children.LastOrDefault() is StackPanel block)
+        {
+            var btn = new Button
+            {
+                Name = "CouncilConfigureKeysButton",
+                Content = AssistantCopy.ConfigureKeyButton,
+                Classes = { "cli-term-action" }
+            };
+            btn.Click += (_, _) => OnConfigureAssistant?.Invoke();
+            block.Children.Add(btn);
+        }
+    }
+
+    private void ClearCouncilConsentCard()
+    {
+        pendingCouncilConsent = null;
+        activeCouncilConsentCard = null;
+        CouncilConsentHost.Children.Clear();
+        CouncilConsentHost.IsVisible = false;
+    }
+
+    /// <summary>Declines the pending council batch consent without sending any bytes.</summary>
+    public void DeclineCouncilConsent()
+    {
+        if (pendingCouncilConsent is not { } pending)
+            return;
+
+        ClearCouncilConsentCard();
+        UpdatePromptChrome();
+        AppendStreamEntry("slash-command", pending.RawCommand, StudioCopy.CouncilConsentDeclinedReceipt);
+        var outcome = new StudioCommandOutcome(false, false, "wing-council-declined",
+            StudioCopy.CouncilConsentDeclinedReceipt, RefusalCode: "WING-COUNCIL-DECLINED");
+        OnStatusReported?.Invoke(new StatusReport(StudioCopy.CouncilConsentDeclinedReceipt));
+        OnCommandExecuted?.Invoke(outcome);
+    }
+
+    /// <summary>Approves the pending council batch consent and runs Stages 1–4 with live progress and cancellation.</summary>
+    public async Task<StudioCommandOutcome> ApproveCouncilConsentAsync()
+    {
+        if (pendingCouncilConsent is not { } pending)
+        {
+            return new StudioCommandOutcome(false, false, "wing-council",
+                "No design council consent is pending.", RefusalCode: "WING-COUNCIL-NO-CONSENT");
+        }
+
+        var sw = Stopwatch.StartNew();
+        ClearCouncilConsentCard();
+        var source = CaptureWingSource(pending.Brief, pending.Seed, pending.RawCommand);
+        var seatProviders = pending.Consent.Seats.Select(s => s.ProviderKind).ToArray();
+        controller?.Assistant.SetCouncilBusy(seatProviders);
+
+        using var councilCts = new CancellationTokenSource();
+        activeCouncilCts = councilCts;
+        activeBusyCts = councilCts;
+
+        object? previousCancel = StudioBusyCancelButton.Content;
+        string? previousCancelName = AutomationProperties.GetName(StudioBusyCancelButton);
+        StudioBusyCancelButton.Content = "Cancel";
+        AutomationProperties.SetName(StudioBusyCancelButton, "Cancel design council");
+
+        var initialStatuses = pending.Consent.Seats
+            .Select(s => $"{AssistantCopy.ProviderDisplayName(s.ProviderKind)} running")
+            .ToArray();
+        string initialLine = StudioCopy.CouncilStageProgressLine(1, StudioCopy.CouncilStageName(1), initialStatuses);
+        StartStudioBusy(
+            StudioCopy.CouncilBusyHeader,
+            initialLine,
+            modelId: null,
+            timeoutSeconds: null,
+            isNetworkCall: false,
+            cts: councilCts);
+        // Part C §C6: no animated progress bar; determinate stage progress only.
+        StudioBusyProgressBar.IsIndeterminate = false;
+        StudioBusyProgressBar.Value = 25;
+
+        int lastStageReached = 1;
+        var progress = new CouncilDirectProgress(update =>
+        {
+            int st = ParseCouncilStageIndex(update.Stage);
+            if (st > 0) lastStageReached = Math.Max(lastStageReached, st);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!ReferenceEquals(activeCouncilCts, councilCts)) return;
+                int stageNum = st > 0 ? st : lastStageReached;
+                string stageLabel = StudioCopy.CouncilStageName(stageNum);
+                string line = StudioCopy.CouncilStageProgressLine(stageNum, stageLabel, update.SeatStatuses);
+                if (!string.IsNullOrWhiteSpace(update.Summary))
+                    line = line + "\n" + CleanWingReason(update.Summary, "");
+                UpdateStudioBusyPhase(StudioCopy.CouncilBusyHeader, line.TrimEnd(), null, null, false, true);
+                StudioBusyProgressBar.Value = Math.Clamp(stageNum * 25.0, 25.0, 100.0);
+                OnStatusReported?.Invoke(new StatusReport(line));
+            });
+        });
+
+        WingCouncilReport? report = null;
+        string? failureCode = null;
+        string? failureCopy = null;
+
+        try
+        {
+            var accepted = pending.Consent with { Accepted = true };
+            report = await pending.Engine.RunAsync(accepted, progress, councilCts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            failureCode = "WING-CANCELLED";
+            failureCopy = StudioCopy.CouncilCancelledNotice(lastStageReached);
+        }
+        catch (ContractError ex)
+        {
+            failureCode = ex.Code;
+            failureCopy = ex.Code switch
+            {
+                "WING-COUNCIL-PROMPT-OVERSIZE" => StudioCopy.CouncilPromptOversize(lastStageReached),
+                "WING-COUNCIL-STALE-PACKET" => StudioCopy.CouncilStalePacket,
+                "WING-COUNCIL-CONSENT-MISMATCH" => StudioCopy.CouncilConsentMismatch,
+                _ => CleanWingReason(ex.Reason, "Could not complete the design council run.")
+            };
+        }
+        finally
+        {
+            controller?.Assistant.SetCouncilBusy(null);
+            StudioBusyCancelButton.Content = previousCancel;
+            AutomationProperties.SetName(StudioBusyCancelButton, previousCancelName);
+            if (ReferenceEquals(activeCouncilCts, councilCts))
+                activeCouncilCts = null;
+            if (ReferenceEquals(activeBusyCts, councilCts))
+                activeBusyCts = null;
+            StopStudioBusy();
+        }
+
+        if (report is null)
+        {
+            return RecordWingRefusal(
+                pending.RawCommand,
+                "wing-council",
+                failureCopy ?? StudioCopy.CouncilCancelledNotice(lastStageReached),
+                failureCode ?? "WING-COUNCIL-FAILED",
+                repairCommand: pending.RawCommand,
+                repairLabel: "Re-run council");
+        }
+
+        activeWingCouncil = report;
+        var projection = CouncilReportProjection.Build(report);
+        string receiptLine = BuildCouncilReceiptSummary(report, projection);
+        string tag = projection.Outcome switch
+        {
+            "cancelled" => $"council \u00B7 stopped stage {projection.StageReached}",
+            "all-vetoed" => "council \u00B7 no pick",
+            _ when projection.DegradedQuorum => "2-model council",
+            _ => $"council \u00B7 {report.Seats.Count} seats"
+        };
+
+        AppendStreamEntry("slash-command", pending.RawCommand, receiptLine, tag);
+
+        var card = new CouncilConvergenceCard(
+            report,
+            projection,
+            onPromoteSlug: slug => { _ = ExecuteUiSecondaryCommandAsync($"/wing promote {slug}"); },
+            onRerun: () => { _ = ExecuteUiSecondaryCommandAsync(pending.RawCommand); });
+        activeCouncilConvergenceCard = card;
+
+        if (StreamItemsPanel.Children.LastOrDefault() is StackPanel receiptBlock)
+            receiptBlock.Children.Add(card);
+        else
+            CliBufferStack.Children.Insert(CliBufferStack.Children.IndexOf(StreamItemsPanel) + 1, card);
+
+        // Project council candidates into WingCandidatePane so Preview -> /wing promote <slug> -> Ctrl+Z Undo works identically!
+        var projectedGoalSeek = ProjectCouncilToGoalSeekReport(pending.Brief, report, projection);
+        SetWingReport(projectedGoalSeek, source);
+        WatchWingRevision(card, () => card.SetCurrent(WingIsCurrent()));
+
+        PersistTurnToEnvelope("slash-command", pending.RawCommand, receiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+        bool succeeded = projection.Outcome is not ("cancelled" or "stopped-oversize" or "stopped-stale" or "consent-mismatch");
+        var finalOutcome = new StudioCommandOutcome(
+            succeeded,
+            false,
+            "wing-council",
+            receiptLine,
+            RefusalCode: succeeded ? null : (projection.Outcome == "cancelled" ? "WING-CANCELLED" : "WING-COUNCIL-STOPPED"));
+        OnStatusReported?.Invoke(new StatusReport(receiptLine));
+        OnCommandExecuted?.Invoke(finalOutcome);
+        return finalOutcome;
+    }
+
+    private StudioCommandOutcome ExecuteWingCouncilStop(string rawCommand, Stopwatch sw)
+    {
+        if (activeCouncilCts is { IsCancellationRequested: false } cts)
+        {
+            try { cts.Cancel(); }
+            catch (ObjectDisposedException) { }
+            string msg = StudioCopy.CouncilStoppingReceipt;
+            AppendStreamEntry("slash-command", rawCommand, msg);
+            PersistTurnToEnvelope("slash-command", rawCommand, msg, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+            var outcome = new StudioCommandOutcome(true, false, "wing-council-stop", msg);
+            OnStatusReported?.Invoke(new StatusReport(msg));
+            OnCommandExecuted?.Invoke(outcome);
+            return outcome;
+        }
+
+        if (pendingCouncilConsent is not null)
+        {
+            DeclineCouncilConsent();
+            return new StudioCommandOutcome(true, false, "wing-council-stop", StudioCopy.CouncilConsentDeclinedReceipt);
+        }
+
+        string none = StudioCopy.CouncilNothingToStop;
+        AppendStreamEntry("slash-command", rawCommand, none);
+        var idleOutcome = new StudioCommandOutcome(true, false, "wing-council-stop", none);
+        OnStatusReported?.Invoke(new StatusReport(none));
+        OnCommandExecuted?.Invoke(idleOutcome);
+        return idleOutcome;
+    }
+
+    private static WingGoalSeekReport ProjectCouncilToGoalSeekReport(
+        WingDesignBrief brief,
+        WingCouncilReport report,
+        CouncilReportProjection projection)
+    {
+        bool allowPromotion = projection.Outcome is not ("cancelled" or "all-vetoed" or "stopped-oversize" or "stopped-stale" or "consent-mismatch");
+        var candidates = new List<WingGoalSeekCandidateResult>(projection.AllCandidates.Count);
+        foreach (var c in projection.AllCandidates)
+        {
+            bool feasible = allowPromotion && !c.IsRuledOut;
+            int? paretoRank = c.IsPick ? 1 : c.IsRunnerUp ? 2 : null;
+            string roleTag = c.IsPick ? StudioCopy.CouncilPickLabel
+                : c.IsRunnerUp ? StudioCopy.CouncilRunnerUpLabel
+                : c.IsRuledOut ? StudioCopy.CouncilRuledOutLabel
+                : StudioCopy.CouncilGeometryCheckedChip;
+            string displayTitle = $"{c.Title} ({roleTag} \u00B7 {c.Attribution})";
+            string? refusalReason = !allowPromotion && projection.Outcome == "cancelled"
+                ? "Run stopped early \u2014 partial results only."
+                : c.IsRuledOut
+                    ? $"{StudioCopy.CouncilBlockingIssueLabel}: {c.BlockingReason}"
+                    : null;
+            double drag = c.DragN ?? 0.0;
+            double n2 = c.DragNcrit2N ?? drag;
+            double n4 = c.DragNcrit4N ?? drag;
+            double eff = c.EffectiveDragN ?? drag;
+            double conf = c.Confidence ?? (feasible ? 0.90 : 0.40);
+
+            candidates.Add(new WingGoalSeekCandidateResult(
+                ParetoRank: paretoRank,
+                Feasible: feasible,
+                RefusalCode: feasible ? null : (c.IsRuledOut ? "WING-COUNCIL-VETO" : "WING-CANCELLED"),
+                RefusalReason: refusalReason,
+                CandidateSlug: c.Slug,
+                CandidateId: c.Row.CandidateId,
+                ArchetypeTitle: displayTitle,
+                Stations: [],
+                PlanformOutline: default,
+                ArchFamily: default,
+                WeightedDragN: drag,
+                WeightedDragNcrit2N: n2,
+                WeightedDragNcrit4N: n4,
+                EffectiveDragWithTrimN: eff,
+                CriticalCavitationSpeedKn: c.VcritKn,
+                MaxDeflectionPercentSpan: null,
+                Tier1Screens: [],
+                Proxies: new Tier2ProxyMetrics(0, 0, 0, 0, 0, null, "Low-order screening only"),
+                GuardVerdict: new ExploitationGuardVerdict(feasible, conf, 5, 0, 0, 0,
+                    feasible ? [] : [refusalReason ?? "Blocking issue"], []),
+                RuleCitations: [],
+                SourceBlake3: c.Row.SourceBlake3,
+                SurfaceHash: c.Row.SurfaceHash,
+                FoilDslBase64Chunks: c.Row.FoilDslBase64Chunks));
+        }
+
+        return new WingGoalSeekReport(
+            SchemaVersion: WingReportModels.CurrentSchemaVersion,
+            ArtifactKind: WingReportModels.GoalSeekArtifactKind,
+            VerificationStatus: WingReportModels.Unverified3dRansStatus,
+            BriefBlake3: brief.BriefBlake3,
+            StrategyBlake3: report.PacketBlake3,
+            Brief: brief,
+            Seed: report.Seed,
+            MaxEvalsPerArchetype: 8,
+            WallBudgetSeconds: 300,
+            TerminationReason: projection.Outcome,
+            EvaluationsRun: candidates.Count,
+            FeasibleCount: candidates.Count(c => c.Feasible),
+            RulebookVersion: report.Versions.TryGetValue("rulebook", out var rv) ? rv : "1.0",
+            Candidates: candidates,
+            WallMs: 0);
+    }
+
+    private static string BuildCouncilReceiptSummary(WingCouncilReport report, CouncilReportProjection projection)
+    {
+        if (projection.Outcome == "cancelled")
+            return StudioCopy.CouncilCancelledNotice(projection.StageReached);
+        if (projection.Outcome == "all-vetoed" || (projection.Pick is null && projection.RuledOut.Count > 0))
+            return StudioCopy.CouncilAllVetoedNotice;
+        if (projection.Pick is { } pick)
+        {
+            string deg = projection.DegradedQuorum ? $" \u00B7 {StudioCopy.CouncilDegradedBadge}" : "";
+            return $"{StudioCopy.CouncilPickLabel}: {pick.Slug} ({pick.Title}){deg}. {StudioCopy.CouncilLowOrderCaveat}";
+        }
+        return $"Design council finished ({report.Candidates.Count} candidate(s)). {StudioCopy.CouncilLowOrderCaveat}";
+    }
+
+    private static int ParseCouncilStageIndex(string? stage) => (stage ?? "").Trim().ToLowerInvariant() switch
+    {
+        "1" or "open" or "stage1" or "proposing designs" => 1,
+        "2" or "collaborate" or "stage2" or "combining designs" => 2,
+        "3" or "disconfirm" or "stage3" or "cross-checking designs" => 3,
+        "4" or "converge" or "stage4" or "deciding" => 4,
+        _ => 0
+    };
+
+    private sealed class CouncilDirectProgress(Action<CouncilProgressUpdate> handler) : IProgress<CouncilProgressUpdate>
+    {
+        public void Report(CouncilProgressUpdate value) => handler(value);
     }
 }

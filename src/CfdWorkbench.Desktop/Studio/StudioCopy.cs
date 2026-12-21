@@ -444,6 +444,12 @@ public static class StudioCopy
     public const string WingStrategizeSlashSummary =
         "Synthesize distinct multi-section wing archetypes from the active brief"; // COPY-1572
 
+    public const string WingCouncilSlashSummary =
+        "Run a multi-model design council with low-order screening over the active brief";
+
+    public const string WingCouncilStopSlashSummary =
+        "Stop an active design council run and keep completed results";
+
     public const string WingGoalSeekSlashSummary =
         "Run multi-fidelity Tier-2 Pareto screening across strategy archetypes"; // COPY-1573
 
@@ -457,6 +463,8 @@ public static class StudioCopy
         "Wing workflow commands:\n" +
         "  /wing brief [flags or plain brief]  Compile an operating-envelope brief.\n" +
         "  /wing strategize [--candidates 2..4] [--stations 3|4] [--seed <n>]  Synthesize multi-section archetypes.\n" +
+        "  /wing council [--seed <n>]  Propose and cross-check designs across 2 or 3 evaluated models using low-order screening (not 3D CFD).\n" +
+        "  /wing council stop  Stop an active council run and keep completed results.\n" +
         "  /wing goal-seek [--budget <n>|--max-evals <n>]  Run Tier-2 local Pareto screening.\n" +
         "  /wing promote <slug>  Verify candidate geometry and load it as one undo step."; // COPY-1576
 
@@ -536,4 +544,115 @@ public static class StudioCopy
 
     public static string WingPromoteNextHint(string slug) =>
         $"Next step: run /wing promote {slug} to load this candidate into the active design."; // COPY-1599
+
+    // ---------------------------------------------------------------- Wave 4 Multi-Model Rigor Council (COPY-1780..1823)
+
+    public const string CouncilPickLabel = "Council pick"; // COPY-1780
+    public const string CouncilRunnerUpLabel = "Runner-up"; // COPY-1781
+    public const string CouncilGeometryCheckedChip = "Geometry checked"; // COPY-1782
+    public const string CouncilRuledOutLabel = "Ruled out"; // COPY-1783
+    public const string CouncilConsentHeader = "DESIGN COUNCIL \u00B7 BILLED TO YOUR KEYS"; // COPY-1784
+
+    public static string CouncilConsentBody(int providerCount, int maxCalls, int maxRequests, int maxOutputTokens) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"Sends one shared design packet to {providerCount} providers. Up to {maxCalls} model calls; up to {maxRequests} requests if each call is retried once. Each request is at most 32,768 bytes and {maxOutputTokens:N0} output tokens. Nothing is sent until you choose Send council run."); // COPY-1785
+
+    public const string CouncilConsentSendButton = "Send council run"; // COPY-1786
+    public const string CouncilConsentCancelButton = "Not now"; // COPY-1787
+
+    public static string CouncilStageName(int stageNumber) => stageNumber switch
+    {
+        1 => "Proposing designs",
+        2 => "Combining designs",
+        3 => "Cross-checking designs",
+        4 => "Deciding",
+        _ => "Proposing designs"
+    };
+
+    public static string CouncilStageProgressLine(int stageNumber, string stageLabel, IReadOnlyList<string> seatStatuses) =>
+        seatStatuses.Count > 0
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"Stage {stageNumber} of 4 \u00B7 {stageLabel} \u00B7 {string.Join(" \u00B7 ", seatStatuses)}")
+            : string.Create(CultureInfo.InvariantCulture, $"Stage {stageNumber} of 4 \u00B7 {stageLabel}"); // COPY-1788
+
+    public const string CouncilBusyHeader = "RUNNING DESIGN COUNCIL"; // COPY-1789
+    public const string CouncilDegradedBadge = "2-model council (1 seat unavailable)"; // COPY-1790
+
+    public static string CouncilFallbackSingleModel(string provider, string model) =>
+        $"Only one evaluated model was available, so {provider} {model} designed alone. The council did not run."; // COPY-1791
+
+    public const string CouncilFallbackOffline =
+        "No evaluated model was available, so the offline design rules made these candidates. Nothing more was sent."; // COPY-1792
+
+    public const string CouncilSeatUnevaluated =
+        "Unevaluated on this model \u2014 run its evaluation to add it to the council"; // COPY-1793
+
+    public const string CouncilAllVetoedNotice =
+        "Every candidate has a blocking issue, so there is no council pick. The offline baseline is shown for comparison."; // COPY-1795
+
+    public static string CouncilCancelledNotice(int stageReached) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"Council run stopped at stage {Math.Clamp(stageReached, 1, 4)}. Completed results are kept and nothing more was sent. A request that was already sent may still be billed."); // COPY-1796
+
+    public const string CouncilBlockingIssueLabel = "Blocking issue"; // COPY-1797
+    public const string CouncilUncitedFindingLabel = "Uncited \u2014 no result row backs this finding"; // COPY-1798
+    public const string CouncilCoiDismissalRefused =
+        "The coordinator's dismissal of a blocking issue on its own design was not accepted: no recomputed result clears it."; // COPY-1799
+    public const string CouncilDebateProvenanceHeading = "Council debate provenance"; // COPY-1800
+
+    public static string CouncilAttributionLine(string designer, string reviewer) =>
+        $"Designed by {designer} \u00B7 reviewed by {reviewer}"; // COPY-1801
+
+    public const string CouncilLowOrderCaveat =
+        "Low-order screening only \u2014 run /solve to check this wing in 3D"; // COPY-1802
+
+    public static string CouncilDailyCapReached(string provider, int used, int cap, int need) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"{provider} has used {used} of {cap} requests today (UTC); a council seat needs up to {need}. The count resets at 00:00 UTC."); // COPY-1803
+
+    public static string CouncilStageRefused(string provider, int stage, string reason) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"{provider}'s reply at stage {stage} did not pass the checks: {reason}. Its design was set aside."); // COPY-1813
+
+    public static string CouncilStandInCoordinator(string failedProvider, string standInProvider) =>
+        $"{failedProvider} stopped answering, so the coordinator role moved to {standInProvider}."; // COPY-1814
+
+    public static string CouncilPromptOversize(int stage) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"Stage {stage} would have had to shorten shared results to fit the 32,768-byte limit, so it was not sent. Completed results are kept."); // COPY-1815
+
+    public const string CouncilStalePacket =
+        "The design packet changed after you approved it, so nothing more was sent. Start the council again."; // COPY-1816
+
+    public const string CouncilPromoteTamperRefused =
+        "This candidate's stored shape does not match its record, so it was not promoted. Nothing changed."; // COPY-1817
+
+    public const string CouncilLeanRunNote =
+        "One design was ahead on every screened result, so the combining stage was skipped."; // COPY-1818
+
+    public const string CouncilShowPacketButton = "Show packet"; // COPY-1819
+
+    public const string CouncilNoKeysNotice =
+        "The design council needs keys for two providers. Configure keys, or run /wing strategize to design offline."; // COPY-1820
+
+    public const string CouncilOneKeyNotice =
+        "One provider is set up. /wing strategize uses it alone; the council needs a second provider."; // COPY-1821
+
+    public const string CouncilOfflineBaselineLabel = "Offline baseline"; // COPY-1822
+
+    public const string CouncilConsentMismatch =
+        "A request did not match what you approved, so it was not sent. Start the council again."; // COPY-1823
+
+    public const string CouncilStaleHeader = "Out of date \u2014 wing changed";
+    public const string CouncilPreparingPacket = "Preparing council packet\u2026";
+    public const string CouncilConsentReadyReceipt =
+        "Review the design council terms above, then choose Send council run. Nothing was sent.";
+    public const string CouncilConsentDeclinedReceipt =
+        "Design council declined. Nothing was sent.";
+    public const string CouncilNothingToStop = "No design council run is active.";
+    public const string CouncilStoppingReceipt = "Stopping the design council run and keeping completed results\u2026";
+    public const string CouncilNoBriefYet =
+        "Compile a wing brief first with /wing brief before running /wing council.";
+    public const string CouncilEngineUnavailable =
+        "The design council engine is not available here. Run /wing strategize to design offline.";
 }

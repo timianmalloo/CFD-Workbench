@@ -57,9 +57,56 @@ public static class AssistantCopy
     // COPY-877
     public const string ProviderSectionHeading = "Provider & endpoint";
 
-    // COPY-878
+    // COPY-878 & COPY-1810
     public const string ProviderAnthropic = "Anthropic (/v1/messages)";
     public const string ProviderOpenAiCompatible = "OpenAI-compatible (/v1/chat/completions)";
+    public const string ProviderGoogleGemini = "Google Gemini (/v1beta/models)";
+    public const string ProviderAnthropicShort = "Anthropic";
+    public const string ProviderOpenAiShort = "OpenAI-compatible";
+    public const string ProviderGoogleGeminiShort = "Google Gemini"; // COPY-1810
+
+    public static string ProviderDisplayName(AssistantProviderKind kind) => kind switch
+    {
+        AssistantProviderKind.Anthropic => ProviderAnthropicShort,
+        AssistantProviderKind.OpenAiCompatible => ProviderOpenAiShort,
+        AssistantProviderKind.GoogleGemini => ProviderGoogleGeminiShort,
+        _ => "Unknown provider"
+    };
+
+    // Wave-4 Multi-Model Rigor Council settings copy (COPY-1793..1794, COPY-1804..1812)
+    public const string UnevaluatedCouncilReason =
+        "Unevaluated on this model \u2014 run its evaluation to add it to the council"; // COPY-1793
+
+    public static string NonFrontierModelRefusal(string model) =>
+        $"{model} is set as a fast model, so it cannot design a foil. Choose the provider's frontier model."; // COPY-1794
+
+    public const string CouncilSectionHeading = "Council"; // COPY-1804
+    public const string CouncilRosterHelp =
+        "Choose 2 or 3 evaluated providers. Each designs, then reviews the others' designs."; // COPY-1805
+    public const string CoordinatorModelLabel = "Coordinator model"; // COPY-1806
+    public const string CoordinatorModelHelp =
+        "Decides between findings. It cannot clear a blocking issue on its own design without a recomputed result."; // COPY-1807
+
+    public static string CouncilBoundLine(int calls, int pct, string provider) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"Full run: up to {calls} model calls \u00B7 {pct} % of {provider}'s daily cap"); // COPY-1808
+
+    public static string KeyStoreFailure(string reason) =>
+        $"The key was not stored: {reason}. Nothing else changed."; // COPY-1809
+
+    public const string CustomFrontierModelItem = "Custom frontier model\u2026"; // COPY-1811
+    public const string CustomModelUnevaluatedNotice =
+        "This model has no passing evaluation yet. Run its evaluation before the council can use it."; // COPY-1812
+    public const string FutureVersionReadOnlyNotice =
+        "This version cannot save these newer settings. You can inspect them read-only.";
+    public const string CouncilBusyProviderNotice = "A council run is using this provider";
+    public const string EnableProviderHint = "Enable a provider to use the assistant";
+    public const string ActiveProviderLabel = "Active provider";
+    public const string ActiveProviderHelp = "Used by every assistant feature except the council.";
+    public const string InvalidGeminiModelIdNotice =
+        "Model identifier must be 1 to 128 letters, digits, dots, underscores, or hyphens.";
+    public const string CouncilRosterCountError =
+        "Choose 2 or 3 evaluated providers for the council roster, or clear the roster.";
 
     // COPY-879
     public const string EndpointUrlLabel =
@@ -529,6 +576,22 @@ public sealed class InMemoryAssistantSettingsStore : IAssistantSettingsStore
             return Task.FromResult(count);
         }
     }
+
+    public Task<int> CountDailyRequestsUtcAsync(AssistantProviderKind provider, DateOnly utcDate, CancellationToken ct = default)
+    {
+        lock (gate)
+        {
+            int count = 0;
+            foreach (var entry in audit)
+            {
+                if (entry.ProviderKind == provider &&
+                    DateOnly.FromDateTime(entry.TimestampUtc.UtcDateTime) == utcDate &&
+                    string.Equals(entry.ConsentAction, "consented", StringComparison.Ordinal))
+                    count++;
+            }
+            return Task.FromResult(count);
+        }
+    }
 }
 
 /// <summary>
@@ -540,6 +603,8 @@ public sealed class AssistantRuntimeHub : IDisposable
 {
     private readonly ByokLlmTransport transport;
     private readonly object evalStateGate = new();
+    private readonly Dictionary<AssistantProviderKind, int> dailyUsedByProvider = new();
+    private HashSet<AssistantProviderKind> activeCouncilProviders = [];
     private CancellationTokenSource? activeEvalCts;
     private Task<AssistantEvalRunResult?>? activeEvalTask;
     private bool disposed;
@@ -568,6 +633,43 @@ public sealed class AssistantRuntimeHub : IDisposable
     public ModelEligibilityStatus? FastModelEligibility { get; private set; }
     public int DailyRequestsUsedUtc { get; private set; }
     public AssistantTelemetryEvent? LastTelemetry { get; private set; }
+
+    public bool IsCouncilRunning
+    {
+        get { lock (evalStateGate) return activeCouncilProviders.Count > 0; }
+    }
+
+    public bool IsProviderBusyInCouncil(AssistantProviderKind provider)
+    {
+        lock (evalStateGate) return activeCouncilProviders.Contains(provider);
+    }
+
+    public void SetCouncilBusy(IReadOnlyCollection<AssistantProviderKind>? providers)
+    {
+        lock (evalStateGate)
+        {
+            activeCouncilProviders = providers is { Count: > 0 } ? [.. providers] : [];
+        }
+        StateChanged?.Invoke();
+    }
+
+    public int GetDailyRequestsUsedUtc(AssistantProviderKind provider)
+    {
+        lock (evalStateGate)
+        {
+            if (dailyUsedByProvider.TryGetValue(provider, out int count))
+                return count;
+            return provider == CurrentSettings.ProviderKind ? DailyRequestsUsedUtc : 0;
+        }
+    }
+
+    public async Task<int> CountDailyRequestsUtcAsync(AssistantProviderKind provider, CancellationToken ct = default)
+    {
+        int count = await SettingsStore.CountDailyRequestsUtcAsync(
+            provider, DateOnly.FromDateTime(DateTimeOffset.UtcNow.UtcDateTime), ct).ConfigureAwait(false);
+        lock (evalStateGate) dailyUsedByProvider[provider] = count;
+        return count;
+    }
 
     /// <summary>Derived live from OS credential store on every read (DM7, AI-01).</summary>
     public bool HasApiKey => Credentials.HasKey(CurrentSettings.ProviderKind);
@@ -626,6 +728,12 @@ public sealed class AssistantRuntimeHub : IDisposable
         Eligibility = snapshot.Eligibility;
         FastModelEligibility = ComputeFastModelEligibility(CurrentSettings);
         DailyRequestsUsedUtc = snapshot.DailyRequestsUsedUtc;
+        var today = DateOnly.FromDateTime(DateTimeOffset.UtcNow.UtcDateTime);
+        foreach (var kind in new[] { AssistantProviderKind.Anthropic, AssistantProviderKind.OpenAiCompatible, AssistantProviderKind.GoogleGemini })
+        {
+            int count = await SettingsStore.CountDailyRequestsUtcAsync(kind, today, ct).ConfigureAwait(false);
+            lock (evalStateGate) dailyUsedByProvider[kind] = count;
+        }
         StateChanged?.Invoke();
         return snapshot;
     }
@@ -649,12 +757,17 @@ public sealed class AssistantRuntimeHub : IDisposable
     public async Task<AssistantSettingsSaveResult> SaveSettingsAsync(AssistantSettings updated, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(updated);
-        var endpoint = ByokLlmTransport.ValidateEndpointUri(updated.EndpointUrl);
-        if (!endpoint.IsValid)
-            return new AssistantSettingsSaveResult(false, "rejected", endpoint.ErrorCode, endpoint.Message);
+        if (updated.FutureVersionReadOnly)
+            return new AssistantSettingsSaveResult(false, "never-write", AssistantSettings.FutureVersionCode, AssistantCopy.FutureVersionReadOnlyNotice);
 
-        if (ContainsSecret(updated.ModelId) || ContainsSecret(updated.OptionalFastModelId))
-            return new AssistantSettingsSaveResult(false, "rejected", "ASSISTANT-SECRET-FORBIDDEN", AssistantCopy.FastModelSecretError);
+        foreach (var profile in updated.Providers)
+        {
+            var endpoint = ByokLlmTransport.ValidateEndpointUri(profile.EndpointUrl);
+            if (!endpoint.IsValid)
+                return new AssistantSettingsSaveResult(false, "rejected", endpoint.ErrorCode, endpoint.Message);
+            if (ContainsSecret(profile.EndpointUrl) || ContainsSecret(profile.FrontierModelId) || ContainsSecret(profile.OptionalFastModelId))
+                return new AssistantSettingsSaveResult(false, "rejected", "ASSISTANT-SECRET-FORBIDDEN", AssistantCopy.FastModelSecretError);
+        }
 
         var res = await SettingsStore.SaveSettingsAsync(updated, ct).ConfigureAwait(false);
         if (res.Succeeded)
