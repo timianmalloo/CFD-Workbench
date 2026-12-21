@@ -4,6 +4,7 @@ using CfdWorkbench.Core;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using CfdWorkbench.Core.Assistant;
 
 namespace CfdWorkbench.Persistence.Assistant;
@@ -116,6 +117,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
 
     private readonly Func<string, bool> ownerProbe;
     private readonly SemaphoreSlim settingsGate = new(1, 1);
+    private byte[]? loadedV1;
     private readonly SemaphoreSlim auditGate = new(1, 1);
     private bool neverWrite;
     private string? neverWriteCode;
@@ -176,7 +178,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             return new AssistantSettingsSaveResult(false, "rejected", valCode, valMsg);
 
         await settingsGate.WaitAsync(ct).ConfigureAwait(false);
-        try { return await SaveCoreAsync(settings, null, ct).ConfigureAwait(false); }
+        try { return await SaveCoreAsync(settings, ct).ConfigureAwait(false); }
         finally { settingsGate.Release(); }
     }
 
@@ -195,7 +197,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         }
     }
 
-    private async Task<AssistantSettingsSaveResult> SaveCoreAsync(AssistantSettings settings, byte[]? migrating, CancellationToken ct)
+    private async Task<AssistantSettingsSaveResult> SaveCoreAsync(AssistantSettings settings, CancellationToken ct)
     {
         try
         {
@@ -223,6 +225,8 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             using var storeLock = await LockStoreAsync(ct).ConfigureAwait(false);
             byte[]? original = File.Exists(SettingsPath)
                 ? await ReadBoundedUserFileAsync(SettingsPath, MaxSettingsBytes, ct).ConfigureAwait(false) : null;
+            if (loadedV1 != null && (original == null || !loadedV1.SequenceEqual(original)))
+                return new(false, "never-write", "ASSISTANT-SETTINGS-CHANGED", "Settings changed during migration.");
             if (original != null)
             {
                 var existing = ParseSettingsBytes(original);
@@ -235,8 +239,6 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
                 if (existing.Settings.LoadedSchemaVersion == 1)
                     await BackupOriginalAsync(original, ct).ConfigureAwait(false);
             }
-            if (migrating != null && (original == null || !migrating.SequenceEqual(original)))
-                return new(false, "never-write", "ASSISTANT-SETTINGS-CHANGED", "Settings changed during migration.");
 
             byte[] serialized = SerializeSettings(settings);
             if (serialized.Length > MaxSettingsBytes)
@@ -273,6 +275,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
                     }
                 }
                 File.Move(tempPath, SettingsPath, overwrite: original != null);
+                loadedV1 = null;
                 return new AssistantSettingsSaveResult(true, "saved", null, null);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -336,7 +339,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
                 if (IsLinked(SettingsPath) || Directory.Exists(SettingsPath)) return false;
                 if (File.Exists(SettingsPath))
                 {
-                    var loaded = await InspectExistingSettingsFileAsync(ct).ConfigureAwait(false);
+                    var (loaded, _) = await InspectExistingSettingsFileAsync(ct).ConfigureAwait(false);
                     var profile = loaded.Settings.Providers.SingleOrDefault(p => p.ProviderKind == entry.ProviderKind);
                     if (loaded.NeverWrite || profile is not { Enabled: true } ||
                         AssistantEvalSuite.CanonicalizeEndpointOrigin(profile.EndpointUrl) != entry.EndpointOrigin ||
@@ -474,9 +477,13 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         }
 
         if (!File.Exists(SettingsPath))
+        {
+            loadedV1 = null;
             return new AssistantSettingsLoadResult(AssistantSettings.CreateDefault(), "absent", [], NeverWrite: false, SessionOnly: false);
+        }
 
-        var parsed = await InspectExistingSettingsFileAsync(ct, migrate: true).ConfigureAwait(false);
+        var (parsed, originalV1) = await InspectExistingSettingsFileAsync(ct).ConfigureAwait(false);
+        loadedV1 = originalV1;
         if (parsed.NeverWrite)
         {
             neverWrite = true;
@@ -485,7 +492,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         return parsed;
     }
 
-    private async Task<AssistantSettingsLoadResult> InspectExistingSettingsFileAsync(CancellationToken ct, bool migrate = false)
+    private async Task<(AssistantSettingsLoadResult Result, byte[]? OriginalV1)> InspectExistingSettingsFileAsync(CancellationToken ct)
     {
         byte[] bytes;
         try
@@ -494,16 +501,11 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         }
         catch (OversizeFileException)
         {
-            return new AssistantSettingsLoadResult(AssistantSettings.CreateDefault(), "rejected", ["ASSISTANT-SCHEMA"], NeverWrite: true, SessionOnly: true);
+            return (new(AssistantSettings.CreateDefault(), "rejected", ["ASSISTANT-SCHEMA"], NeverWrite: true, SessionOnly: true), null);
         }
 
         var result = ParseSettingsBytes(bytes);
-        if (migrate && !result.NeverWrite && result.Settings.LoadedSchemaVersion == 1)
-        {
-            var saved = await SaveCoreAsync(result.Settings, bytes, ct).ConfigureAwait(false);
-            if (!saved.Succeeded) return Rejected(saved.Code ?? "ASSISTANT-IO");
-        }
-        return result;
+        return (result, result.Settings.LoadedSchemaVersion == 1 ? bytes : null);
     }
 
     internal static AssistantSettingsLoadResult ParseSettingsBytes(byte[] bytes)
@@ -741,33 +743,49 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
 
     private static bool ValidateProfile(ProviderProfile settings, out string? code, out string? message)
     {
+        if (ContainsSecretLikeValue(settings.EndpointUrl) || ContainsSecretLikeValue(settings.FrontierModelId) ||
+            ContainsSecretLikeValue(settings.OptionalFastModelId))
+        {
+            code = "ASSISTANT-SECRET-FORBIDDEN";
+            message = "Endpoint URL and model identifiers must not contain API keys or secret tokens.";
+            return false;
+        }
+        if (!Uri.TryCreate(settings.EndpointUrl, UriKind.Absolute, out var endpoint) ||
+            endpoint.Host.Length == 0 || endpoint.UserInfo.Length != 0 ||
+            settings.EndpointUrl.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
+        {
+            code = "ASSISTANT-ENDPOINT";
+            message = "Enter an absolute endpoint URL without user information.";
+            return false;
+        }
+        // Uri normalizes abbreviated IPv4 (127.1) to 127.0.0.1. Only allow literal loopback spellings.
+        if (endpoint.Host is "0.0.0.0" or "[::]" ||
+            endpoint.Scheme != Uri.UriSchemeHttps && !Regex.IsMatch(
+                settings.EndpointUrl, @"\Ahttp://(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/?#]|\z)",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        {
+            code = "ASSISTANT-ENDPOINT-INSECURE";
+            message = "Use HTTPS or an exact HTTP loopback address.";
+            return false;
+        }
+        if (endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0)
+        {
+            code = "ASSISTANT-ENDPOINT-QUERY";
+            message = "Endpoint query strings and fragments are forbidden.";
+            return false;
+        }
+        if (settings.ProviderKind == AssistantProviderKind.GoogleGemini && endpoint.AbsolutePath != "/")
+        {
+            code = "ASSISTANT-ENDPOINT-PATH";
+            message = "Gemini requires an origin without a path.";
+            return false;
+        }
         if (settings.ProviderKind == AssistantProviderKind.GoogleGemini &&
             (!FrontierModelId.ValidGeminiSegment(settings.FrontierModelId) ||
              settings.OptionalFastModelId != null && !FrontierModelId.ValidGeminiSegment(settings.OptionalFastModelId)))
         {
             code = "ASSISTANT-MODEL-ID-INVALID";
             message = "Invalid Gemini model id.";
-            return false;
-        }
-        if (string.IsNullOrWhiteSpace(settings.EndpointUrl))
-        {
-            code = "ASSISTANT-ENDPOINT";
-            message = "Endpoint URL is required.";
-            return false;
-        }
-        if (settings.EndpointUrl.Contains('?') || settings.EndpointUrl.Contains('#'))
-        {
-            code = "ASSISTANT-ENDPOINT-QUERY";
-            message = "Endpoint query strings and fragments are forbidden.";
-            return false;
-        }
-        if (ContainsSecretLikeValue(settings.EndpointUrl) ||
-            !Uri.TryCreate(settings.EndpointUrl, UriKind.Absolute, out var endpoint) ||
-            endpoint.UserInfo.Length != 0 || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0 ||
-            settings.ProviderKind == AssistantProviderKind.GoogleGemini && endpoint.AbsolutePath != "/")
-        {
-            code = "ASSISTANT-SECRET-FORBIDDEN";
-            message = "Endpoint URL must not contain an API key or secret token.";
             return false;
         }
         if (string.IsNullOrWhiteSpace(settings.FrontierModelId) || settings.FrontierModelId.Length > 256 ||
@@ -777,30 +795,12 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             message = "Model identifier must be non-empty and free of control characters.";
             return false;
         }
-        if (ContainsSecretLikeValue(settings.FrontierModelId))
+        if (settings.OptionalFastModelId?.Trim() is { Length: > 0 } trimmedFast &&
+            (trimmedFast.Length > 256 || trimmedFast.Any(c => c < 0x20 || c == 0x7F)))
         {
-            code = "ASSISTANT-SECRET-FORBIDDEN";
-            message = "Model identifier must not contain an API key or secret token.";
+            code = "ASSISTANT-MODEL";
+            message = "Optional fast model identifier must be <= 256 characters and free of control characters.";
             return false;
-        }
-        if (settings.OptionalFastModelId is not null)
-        {
-            string trimmedFast = settings.OptionalFastModelId.Trim();
-            if (trimmedFast.Length > 0)
-            {
-                if (trimmedFast.Length > 256 || trimmedFast.Any(c => c < 0x20 || c == 0x7F))
-                {
-                    code = "ASSISTANT-MODEL";
-                    message = "Optional fast model identifier must be <= 256 characters and free of control characters.";
-                    return false;
-                }
-                if (ContainsSecretLikeValue(trimmedFast))
-                {
-                    code = "ASSISTANT-SECRET-FORBIDDEN";
-                    message = "Optional fast model identifier must not contain an API key or secret token.";
-                    return false;
-                }
-            }
         }
         if (settings.PerRequestMaxTokens < AssistantSettings.MinPerRequestMaxTokens ||
             settings.PerRequestMaxTokens > AssistantSettings.MaxPerRequestMaxTokens)
@@ -924,7 +924,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
 
     private static bool ContainsSecretLikeValue(string? value) =>
         !string.IsNullOrEmpty(value) && (PromptRedactor.ScrubSecrets(value, RedactionContext.Empty).SecretsRedacted > 0 ||
-            System.Text.RegularExpressions.Regex.IsMatch(value, @"AIza[A-Za-z0-9_-]{30,}|(?i:x-goog-api-key)\s*[:=]"));
+            Regex.IsMatch(value, @"AIza[A-Za-z0-9_-]{30,}|(?i:x-goog-api-key)\s*[:=]"));
 
     private static byte[] SerializeAuditLine(AssistantAuditEntry entry)
     {

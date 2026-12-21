@@ -1,4 +1,6 @@
 using System.Net;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -44,17 +46,17 @@ internal static class GeminiTransportAndSettingsV2Tests
         }
     }
 
-    private static async Task Persistence()
+    private static async Task Persistence([CallerFilePath] string source = "")
     {
         const AssistantProviderKind google = AssistantProviderKind.GoogleGemini;
         // Analysis references only Core. Bind its store interfaces to the matching solution build,
         // keeping file-writing checks out of the Core harness's umask-independent partition.
-        var output = new DirectoryInfo(AppContext.BaseDirectory);
         const string assemblyName = "CfdWorkbench.Persistence";
-        string path = Path.GetFullPath(Path.Combine(output.FullName, "../../../../../src", assemblyName,
-            "bin", output.Parent!.Name, output.Name, assemblyName + ".dll"));
+        var configuration = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
+        string path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "..", "..", "src", assemblyName,
+            "bin", configuration, "net10.0", assemblyName + ".dll"));
         if (!File.Exists(path)) throw new InvalidOperationException("Build CFDWorkbench.slnx before the store integration test.");
-        var assembly = System.Reflection.Assembly.LoadFrom(path);
+        var assembly = Assembly.LoadFrom(path);
         Type Adapter(string name) => assembly.GetType(assemblyName + ".Assistant." + name, throwOnError: true)!;
         var credentials = (ICredentialStore)Activator.CreateInstance(Adapter("OsCredentialStore"), "CfdWorkbench/BYOK")!;
         var target = credentials.GetType().GetMethod("TargetName")!
@@ -84,13 +86,21 @@ internal static class GeminiTransportAndSettingsV2Tests
             original = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(original).Replace("[]", receipts));
             File.WriteAllBytes(settingsPath, original);
             File.WriteAllText(backup, "collision");
-            Equal(true, (await Open().LoadSettingsAsync()).NeverWrite);
+            var collision = await store.LoadSettingsAsync();
+            Equal(false, collision.NeverWrite);
+            Equal("fast", collision.Settings.OptionalFastModelId);
+            Equal("ASSISTANT-IO", (await store.SaveSettingsAsync(collision.Settings)).Code);
+            Equal("collision", File.ReadAllText(backup));
             Equal(true, original.SequenceEqual(File.ReadAllBytes(settingsPath)));
             File.Delete(backup);
+            var stamp = File.GetLastWriteTimeUtc(settingsPath);
             var load = await store.LoadSettingsAsync();
             Equal(false, load.NeverWrite, string.Join(",", load.Codes));
             Equal(2, load.Settings.Version);
-            Equal(true, original.SequenceEqual(File.ReadAllBytes(backup)));
+            Equal(1, load.Settings.LoadedSchemaVersion);
+            Equal(false, File.Exists(backup));
+            Equal(stamp, File.GetLastWriteTimeUtc(settingsPath));
+            Equal(true, original.SequenceEqual(File.ReadAllBytes(settingsPath)));
             Equal("fast", load.Settings.OptionalFastModelId);
             Equal(receipt.ReceiptId, CouncilSeatSpec.Resolve(load.Settings, AssistantProviderKind.Anthropic, 0).ReceiptId);
             var profiles = load.Settings with
@@ -98,9 +108,16 @@ internal static class GeminiTransportAndSettingsV2Tests
                 Providers = [.. load.Settings.Providers, new(google, true, AssistantSettings.DefaultGeminiEndpoint, "gemini-4-carbon", DailyRequestCap: 1)],
                 ActiveProvider = google, CouncilRoster = [google, AssistantProviderKind.Anthropic], CoordinatorProvider = google
             };
+            File.AppendAllText(settingsPath, " ");
+            Equal("ASSISTANT-SETTINGS-CHANGED", (await store.SaveSettingsAsync(profiles)).Code);
+            Equal(false, File.Exists(backup));
+            File.WriteAllBytes(settingsPath, original);
             Equal(true, (await store.SaveSettingsAsync(profiles)).Succeeded);
+            Equal(true, original.SequenceEqual(File.ReadAllBytes(backup)));
+            Equal(0, Directory.GetFiles(assistantDirectory, "*.tmp").Length);
             var other = Open();
             var current = (await other.LoadSettingsAsync()).Settings;
+            Equal(2, current.LoadedSchemaVersion);
             Equal("gemini-4-carbon", current.ModelId);
             Equal(receipt.ContentHash, current.EvalReceipts.Single().ContentHash);
             Equal(true, AssistantEvalSuite.VerifyReceiptIntegrity(current.EvalReceipts.Single()));
@@ -109,7 +126,26 @@ internal static class GeminiTransportAndSettingsV2Tests
             Equal(true, original.SequenceEqual(File.ReadAllBytes(backup)));
             Equal(false, (await store.SaveSettingsAsync(current with { CouncilRoster = [google, google] })).Succeeded);
             Equal(false, (await store.SaveSettingsAsync(current with { ModelId = "bad/path" })).Succeeded);
-            Equal("ASSISTANT-ENDPOINT-QUERY", (await store.SaveSettingsAsync(current with { EndpointUrl = current.EndpointUrl + "?key=x" })).Code);
+            foreach (var (endpoint, code) in new[]
+            {
+                ("bad uri", "ASSISTANT-ENDPOINT"),
+                ("https://user@host", "ASSISTANT-ENDPOINT"),
+                ("http://example.org", "ASSISTANT-ENDPOINT-INSECURE"),
+                ("http://localhost.example.org", "ASSISTANT-ENDPOINT-INSECURE"),
+                ("http://127.0.0.2", "ASSISTANT-ENDPOINT-INSECURE"),
+                ("http://127.1", "ASSISTANT-ENDPOINT-INSECURE"),
+                ("http://0.0.0.0", "ASSISTANT-ENDPOINT-INSECURE"),
+                ("https://[::]", "ASSISTANT-ENDPOINT-INSECURE"),
+                ("ftp://localhost", "ASSISTANT-ENDPOINT-INSECURE"),
+                (current.EndpointUrl + "?key=x", "ASSISTANT-ENDPOINT-QUERY"),
+                (current.EndpointUrl + "#section", "ASSISTANT-ENDPOINT-QUERY"),
+                (current.EndpointUrl + "/v1", "ASSISTANT-ENDPOINT-PATH"),
+                ("http://host/?key=AIza" + new string('X', 35), "ASSISTANT-SECRET-FORBIDDEN")
+            })
+                Equal(code, (await store.SaveSettingsAsync(current with { EndpointUrl = endpoint })).Code, endpoint);
+            foreach (string host in new[] { "localhost", "127.0.0.1", "[::1]" })
+                Equal(true, (await store.SaveSettingsAsync(current with { EndpointUrl = $"http://{host}:8080" })).Succeeded);
+            Equal(true, (await store.SaveSettingsAsync(current)).Succeeded);
             Equal("ASSISTANT-SECRET-FORBIDDEN", (await store.SaveSettingsAsync(current with { ModelId = "AIza" + new string('X', 35) })).Code);
             var attempt = new AssistantAuditEntry("one", DateTimeOffset.UtcNow, AssistantArea.Cad,
                 AssistantProposalKind.SetupSeed, google, current.EndpointUrl, current.ModelId, "hash", 100,
@@ -125,6 +161,7 @@ internal static class GeminiTransportAndSettingsV2Tests
             Equal(0, await store.CountDailyRequestsUtcAsync(google, today.AddDays(1)));
             Equal(true, await other.ReserveRequestCreditAsync(attempt with { RequestId = "three",
                 ProviderKind = AssistantProviderKind.Anthropic, ModelId = load.Settings.ModelId, EndpointOrigin = load.Settings.EndpointUrl }, 1));
+            await CouncilDispatch(store, current);
             File.AppendAllText(Path.Combine(assistantDirectory, "assistant-audit.jsonl"), "invalid\n");
             Equal(false, await store.ReserveRequestCreditAsync(attempt with { RequestId = "four" }, 5));
             const string future = """{"format":"cfdw-assistant","version":42,"future":true}""";
@@ -137,6 +174,67 @@ internal static class GeminiTransportAndSettingsV2Tests
             Equal(future, File.ReadAllText(settingsPath));
         }
         finally { directory.Delete(recursive: true); }
+    }
+
+    private static async Task CouncilDispatch(IAssistantSettingsStore store, AssistantSettings settings)
+    {
+        // Both providers have used one request. Only Gemini has room for a second.
+        const AssistantProviderKind google = AssistantProviderKind.GoogleGemini;
+        const AssistantProviderKind active = AssistantProviderKind.Anthropic;
+        var loopback = settings with { EndpointUrl = "http://127.0.0.1", DailyRequestCap = 2 };
+        Equal(true, (await store.SaveSettingsAsync(loopback)).Succeeded);
+        var receipt = await AssistantServiceTests.SeedPassingLiveReceiptAsync(store);
+        var profiles = (await store.LoadSettingsAsync()).Settings with { ActiveProvider = active };
+        Equal(true, (await store.SaveSettingsAsync(profiles)).Succeeded);
+        var seat = CouncilSeatSpec.Resolve(profiles, google, 1);
+        Equal(receipt.ReceiptId, seat.ReceiptId);
+        var keys = new AssistantServiceTests.InMemoryCredentialStore();
+        keys.WriteKey(google, Key);
+        using var handler = new Loopback();
+        using var transport = new ByokLlmTransport(handler);
+        var service = new AssistantService(keys, store, transport);
+        string packet = new('b', 64);
+        var input = new AssistantValidationInput(AssistantArea.Setup, AssistantProposalKind.WingStrategy,
+            PacketBlake3: packet, CouncilStage: "open");
+        var request = new AssistantPreviewRequest(input.Area, input.ProposalKind, "system", "brief",
+            ValidationContext: input, CouncilSeat: seat);
+        Equal(false, (await service.PreparePreviewAsync(request with { ProposalKind = AssistantProposalKind.SetupSeed })).Allowed);
+        Equal(false, (await service.PreparePreviewAsync(request with { CouncilSeat = seat with { ReceiptId = "stale" } })).Allowed);
+        var preview = await service.PreparePreviewAsync(request);
+        Equal(true, preview.Allowed, preview.BlockCode ?? "");
+        Equal(1, preview.DailyUsedUtc);
+        Equal(2, preview.DailyCap);
+        var call = preview.Prepared!;
+        Equal(google, call.SettingsSnapshot.ProviderKind);
+        Equal(active, (await store.LoadSettingsAsync()).Settings.ActiveProvider);
+        Equal(true, call.Payload.CanonicalWirePreview.Contains(packet, StringComparison.Ordinal));
+        Task<AssistantExecutionResult> Send() => service.ExecuteConsentedAsync(call, call.Payload.PayloadSha256, input);
+        Equal("WING-COUNCIL-STALE-PACKET", (await service.ExecuteConsentedAsync(call, call.Payload.PayloadSha256,
+            input with { PacketBlake3 = null })).ErrorCode);
+        Equal("WING-COUNCIL-STAGE", (await service.ExecuteConsentedAsync(call, call.Payload.PayloadSha256,
+            input with { CouncilStage = null })).ErrorCode);
+        Equal(true, (await store.SaveSettingsAsync(profiles with { EvalReceipts = settings.EvalReceipts })).Succeeded);
+        Equal("ASSISTANT-UNEVALUATED", (await Send()).ErrorCode);
+        var disabled = profiles with
+        {
+            Providers = profiles.Providers.Select(p => p.ProviderKind == google ? p with { Enabled = false } : p).ToArray(),
+            CouncilRoster = [], CoordinatorProvider = null
+        };
+        Equal(true, (await store.SaveSettingsAsync(disabled)).Succeeded);
+        Equal("ASSISTANT-PROVIDER-DISABLED", (await Send()).ErrorCode);
+        Equal(false, (await service.PreparePreviewAsync(request)).Allowed);
+        Equal(0, handler.Calls);
+        Equal(true, (await store.SaveSettingsAsync(profiles)).Succeeded);
+        string response = AssistantResponseContracts.For(input.ProposalKind).Single.Example[..^1] +
+            ",\"packetBlake3\":\"" + packet + "\",\"thesis\":\"Glide\"}";
+        handler.Body = Stop.Replace("\"{}\"", JsonSerializer.Serialize(response));
+        var sent = await Send();
+        Equal(true, sent.Succeeded, sent.ErrorCode ?? "");
+        Equal("Glide", sent.Validation!.WingStrategy!.Thesis);
+        Equal(google, sent.AuditEntry.ProviderKind);
+        Equal(active, (await store.LoadSettingsAsync()).Settings.ActiveProvider);
+        Equal("ASSISTANT-DAILY-CAP", (await service.PreparePreviewAsync(request)).BlockCode);
+        Equal(1, handler.Calls);
     }
 
     private static async Task Service()

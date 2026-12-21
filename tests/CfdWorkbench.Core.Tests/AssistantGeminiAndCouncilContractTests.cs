@@ -14,6 +14,7 @@ internal static class AssistantGeminiAndCouncilContractTests
         Check("AssistantGemini_RedactsAndDetectsUnconfiguredKeys", Redaction);
         Check("AssistantGemini_FrontierAndSegment", Models);
         Check("AssistantGemini_ReviewAndEvidence", Reviews);
+        Check("AssistantGemini_StrategyStages", StrategyStages);
         Check("AssistantGemini_DataE", Report);
     }
 
@@ -76,6 +77,40 @@ internal static class AssistantGeminiAndCouncilContractTests
                 AssistantSettings.DefaultGeminiEndpoint, "gemini-4-carbon", s.ModelId)]
         }));
         Refusal("ASSISTANT-UNEVALUATED", () => FrontierModelId.Resolve(s, council: true));
+    }
+
+    private static void StrategyStages()
+    {
+        const AssistantProposalKind kind = AssistantProposalKind.WingStrategy;
+        var contract = AssistantResponseContracts.For(kind);
+        var single = new AssistantValidationInput(AssistantArea.Setup, kind);
+        string hash = new('b', 64);
+        var open = single with { CouncilStage = "open", PacketBlake3 = hash };
+        var collaborate = open with { CouncilStage = "collaborate", CouncilTargets = new HashSet<BlindCandidateId> { BlindCandidateId.Beta } };
+        string example = contract.Single.Example;
+        string Envelope(string fields) => example[..^1] + ",\"packetBlake3\":\"" + hash + "\"," + fields + "}";
+        string hypothesis = Envelope(""" "thesis":"Glide","assumptions":["Steady flow"],"failureEdge":"Tip stall" """);
+        string hybrid = Envelope(""" "inheritsFrom":[{"candidateId":"β","trait":"sweep","ledgerMetricCited":"drag"}],"goalSeekTargets":["cruise"] """);
+        Equal(AssistantVerdict.Shown, AssistantValidators.ValidateResponse(example, single).Verdict);
+        Equal("WING-COUNCIL-STALE-PACKET", AssistantValidators.ValidateResponse(example, open).Reason);
+        Equal("WING-COUNCIL-STALE-PACKET", AssistantValidators.ValidateResponse(hybrid.Replace(hash, "stale"), collaborate).Reason);
+        var proposal = AssistantValidators.ValidateResponse(hypothesis, open);
+        Equal(AssistantVerdict.Shown, proposal.Verdict, proposal.Message);
+        Equal(hash, proposal.WingStrategy!.PacketBlake3);
+        Equal("Glide", proposal.WingStrategy.Thesis);
+        Equal("Steady flow", proposal.WingStrategy.Assumptions!.Single());
+        Equal("Tip stall", proposal.WingStrategy.FailureEdge);
+        var collaboration = AssistantValidators.ValidateResponse(hybrid, collaborate);
+        Equal(AssistantVerdict.Shown, collaboration.Verdict, collaboration.Message);
+        Equal(new CouncilInheritedTrait(BlindCandidateId.Beta, "sweep", "drag"), collaboration.WingStrategy!.InheritsFrom!.Single());
+        Equal("cruise", collaboration.WingStrategy.GoalSeekTargets!.Single());
+        Equal(AssistantVerdict.Refused, AssistantValidators.ValidateResponse(hybrid, open).Verdict);
+        Equal(AssistantVerdict.Refused, AssistantValidators.ValidateResponse(hypothesis, collaborate).Verdict);
+        Equal(AssistantVerdict.Refused, AssistantValidators.ValidateResponse(hybrid, single).Verdict);
+        foreach (var invalid in new[] { hybrid.Replace("drag", "  "), hybrid.Replace("β", "α"),
+            hybrid.Replace("\"trait\"", "\"score\":1,\"trait\""), hybrid.Replace("[\"cruise\"]", "[null]") })
+            Equal(AssistantVerdict.Refused, AssistantValidators.ValidateResponse(invalid, collaborate).Verdict);
+        Equal(0, AssistantContractInventory.Unread([contract]).Count);
     }
 
     private static void Reviews()

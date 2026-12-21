@@ -174,7 +174,13 @@ public sealed record WingStrategyProposal(
     double SweepQuarterChordDeg,
     double WashoutDeg,
     IReadOnlyList<string> CitedRuleIds,
-    IReadOnlyList<AssistantFieldProvenance> Provenance);
+    IReadOnlyList<AssistantFieldProvenance> Provenance,
+    string? PacketBlake3 = null,
+    string? Thesis = null,
+    IReadOnlyList<string>? Assumptions = null,
+    string? FailureEdge = null,
+    IReadOnlyList<CouncilInheritedTrait>? InheritsFrom = null,
+    IReadOnlyList<string>? GoalSeekTargets = null);
 
 public sealed record AssistantValidationInput(
     AssistantArea Area,
@@ -1712,7 +1718,8 @@ public static class AssistantValidators
         using (doc!)
         {
             var root = doc.RootElement;
-            IReadOnlySet<string> allowedRoot = AssistantResponseContracts.For(AssistantProposalKind.WingStrategy).Single.RootFieldNames;
+            var contract = AssistantResponseContracts.For(AssistantProposalKind.WingStrategy).Single;
+            var allowedRoot = contract.RootFieldNames;
             foreach (var prop in root.EnumerateObject())
             {
                 if (ForbiddenGeometryOrPhysicsFields.Contains(prop.Name))
@@ -1787,6 +1794,18 @@ public static class AssistantValidators
                     return Withheld("lab01-forbidden-claim", $"Response withheld: forbidden LAB-01 claim '{pLint.Violations[0].Snippet}' in provenance.", input.FallbackText);
             }
 
+            foreach (var field in contract.Fields)
+                if (!field.Required && root.TryGetProperty(field.Name, out var value) && !MatchesReviewShape(value, field.Type))
+                    return Refused(field.Name == "packetBlake3" ? "WING-COUNCIL-STALE-PACKET" : "WING-COUNCIL-REVIEW-INVALID",
+                        "Invalid council strategy field.", input.FallbackText);
+
+            string? Text(string name) => root.TryGetProperty(name, out var value) ? value.GetString() : null;
+            string[]? Strings(string name) => root.TryGetProperty(name, out var values)
+                ? values.EnumerateArray().Select(v => v.GetString()!).ToArray() : null;
+            var inherited = root.TryGetProperty("inheritsFrom", out var traits)
+                ? traits.EnumerateArray().Select(t => new CouncilInheritedTrait(
+                    Candidate(t.GetProperty("candidateId").GetString()!), t.GetProperty("trait").GetString()!,
+                    t.GetProperty("ledgerMetricCited").GetString()!)).ToArray() : null;
             var proposal = new WingStrategyProposal(
                 title,
                 summary,
@@ -1799,7 +1818,12 @@ public static class AssistantValidators
                 sweepDeg,
                 washoutDeg,
                 citedRuleIds,
-                provenance);
+                provenance,
+                Text("packetBlake3"), Text("thesis"), Strings("assumptions"), Text("failureEdge"),
+                inherited, Strings("goalSeekTargets"));
+
+            if (CouncilReviewVerifier.VerifyStrategy(proposal, input.CouncilStage, input.PacketBlake3, input.CouncilTargets) is { } refusal)
+                return Refused(refusal, "Council strategy refused.", input.FallbackText);
 
             return new AssistantResponseValidation(
                 Verdict: AssistantVerdict.Shown,
@@ -1828,6 +1852,13 @@ public static class AssistantValidators
         _ => false
     };
 
+    private static BlindCandidateId Candidate(string id) => id switch
+    {
+        "α" => BlindCandidateId.Alpha, "β" => BlindCandidateId.Beta, "γ" => BlindCandidateId.Gamma,
+        "α-r1" => BlindCandidateId.AlphaRepair, "β-r1" => BlindCandidateId.BetaRepair,
+        "γ-r1" => BlindCandidateId.GammaRepair, _ => throw new ContractError("WING-COUNCIL-REVIEW-INVALID")
+    };
+
     public static AssistantResponseValidation ValidateWingCouncilReview(string rawJson, AssistantValidationInput input)
     {
         if (!TryParseStrictObject(rawJson, out var doc, out var err)) return err!;
@@ -1839,12 +1870,6 @@ public static class AssistantValidators
         if (!MatchesReviewShape(root, new(ContractValueType.Object, fields))) return Invalid();
 
         static string Text(JsonElement obj, string key) => obj.GetProperty(key).GetString()!;
-        static BlindCandidateId Candidate(string id) => id switch
-        {
-            "α" => BlindCandidateId.Alpha, "β" => BlindCandidateId.Beta, "γ" => BlindCandidateId.Gamma,
-            "α-r1" => BlindCandidateId.AlphaRepair, "β-r1" => BlindCandidateId.BetaRepair,
-            "γ-r1" => BlindCandidateId.GammaRepair, _ => throw new ContractError("WING-COUNCIL-REVIEW-INVALID")
-        };
         bool Grounded(string text) => Lab01CopyLint.CheckText(text).Passed &&
             FindUnsupportedNumeral(text, input.SharedContextText ?? input.UserPrompt ?? "",
                 input.ExcerptLines ?? new Dictionary<int, string>()) == null;

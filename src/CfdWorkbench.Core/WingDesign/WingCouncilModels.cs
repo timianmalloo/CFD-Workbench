@@ -8,17 +8,28 @@ public interface IMultiModelRigorCouncil
 {
     Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
         AssistantProviderKind coordinator, int seed, CancellationToken ct);
-    Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted, CancellationToken ct);
+    /// <summary>After execution starts, cancellation returns a sealed report retaining all completed
+    /// stage facts and a terminal fact with outcome "cancelled".</summary>
+    Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted, IProgress<CouncilProgressUpdate>? progress = null,
+        CancellationToken ct = default);
 }
 
+public sealed record CouncilProgressUpdate(string Stage, string Summary, IReadOnlyList<string> SeatStatuses);
 public sealed record CouncilContextPacket(string CanonicalText, string PacketBlake3, string BriefBlake3, int Seed);
 public sealed record CouncilSeatSpec(AssistantProviderKind ProviderKind, string EndpointOrigin,
     FrontierModelId ModelId, string ReceiptId, DateTimeOffset EvaluatedAtUtc, int DailyRequestCap,
     int DailyUsedUtc, int PerRequestMaxTokens, int TimeoutSeconds)
 {
-    public static CouncilSeatSpec Resolve(AssistantSettings settings, AssistantProviderKind kind, int used)
+    public static CouncilSeatSpec Resolve(AssistantSettings settings, AssistantProviderKind kind, int used) =>
+        Resolve(settings, kind, used, out _);
+
+    // Keep the full profile list for cross-provider fast-model exclusions. Only this call's view selects the seat.
+    public static CouncilSeatSpec Resolve(AssistantSettings settings, AssistantProviderKind kind, int used,
+        out AssistantSettings seat)
     {
-        var seat = settings with { ActiveProvider = kind };
+        var profile = settings.Providers.SingleOrDefault(p => p.ProviderKind == kind);
+        if (profile is not { Enabled: true }) throw new ContractError("ASSISTANT-PROVIDER-DISABLED");
+        seat = settings with { ActiveProvider = profile.ProviderKind };
         var model = FrontierModelId.Resolve(seat, council: true, out var receipt);
         string origin = AssistantEvalSuite.CanonicalizeEndpointOrigin(seat.EndpointUrl);
         return new(kind, origin, model, receipt!.ReceiptId, receipt.EvaluatedAtUtc, seat.DailyRequestCap,
@@ -111,6 +122,7 @@ public sealed record WingCouncilReport(string RunId, string ConsentId, string Pa
 public enum CouncilRepairKind { ChannelDelta, AssignProfile, SetArchAngle, SetWashout }
 public enum CouncilSeverity { Advisory, Major, HardVeto }
 public enum CouncilVetoVerdict { Upheld, Dismissed, UpheldRepaired }
+public sealed record CouncilInheritedTrait(BlindCandidateId CandidateId, string Trait, string LedgerMetricCited);
 public sealed record CouncilRepairAction(CouncilRepairKind Op, double? Value = null, string? Channel = null,
     double? Eta = null, string? ProfileId = null);
 public sealed record CouncilAdversaryFinding(string FindingId, BlindCandidateId CandidateId, string Dimension,
@@ -122,6 +134,22 @@ public sealed record WingCouncilReviewProposal(string Stage, string PacketBlake3
 
 public static class CouncilReviewVerifier
 {
+    public static string? VerifyStrategy(WingStrategyProposal proposal, string? stage, string? packetBlake3,
+        IReadOnlySet<BlindCandidateId>? targets = null)
+    {
+        if ((stage != null || packetBlake3 != null) &&
+            (string.IsNullOrWhiteSpace(packetBlake3) || proposal.PacketBlake3 != packetBlake3))
+            return "WING-COUNCIL-STALE-PACKET";
+        if (stage is not (null or "open" or "collaborate") ||
+            stage != "open" && (proposal.Thesis != null || proposal.Assumptions != null || proposal.FailureEdge != null) ||
+            stage != "collaborate" && (proposal.InheritsFrom != null || proposal.GoalSeekTargets != null))
+            return "WING-COUNCIL-STAGE";
+        if (proposal.InheritsFrom?.Any(t => string.IsNullOrWhiteSpace(t.LedgerMetricCited) ||
+            targets != null && !targets.Contains(t.CandidateId)) == true)
+            return "WING-COUNCIL-REVIEW-INVALID";
+        return null;
+    }
+
     public static string? Verify(WingCouncilReviewProposal review, string? stage, string? packetBlake3,
         IReadOnlySet<BlindCandidateId>? targets = null)
     {

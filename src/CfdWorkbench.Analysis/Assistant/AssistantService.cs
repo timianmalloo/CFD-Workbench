@@ -1,6 +1,7 @@
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.SolverSetup;
+using CfdWorkbench.Core.WingDesign;
 
 namespace CfdWorkbench.Analysis.Assistant;
 
@@ -37,7 +38,8 @@ public sealed record AssistantPreviewRequest(
     string? KnowledgeQuery = null,
     string? ModelIdOverride = null,
     AssistantValidationInput? ValidationContext = null,
-    AssistantFeatureSet Features = AssistantFeatureSet.Proposals);
+    AssistantFeatureSet Features = AssistantFeatureSet.Proposals,
+    CouncilSeatSpec? CouncilSeat = null);
 
 public sealed record PreparedAssistantCall(
     string RequestId,
@@ -51,7 +53,8 @@ public sealed record PreparedAssistantCall(
     string? KnowledgeUnavailableReason,
     string? EffectiveModelId = null,
     AssistantFeatureSet Features = AssistantFeatureSet.Proposals,
-    FrontierModelId? Frontier = null)
+    FrontierModelId? Frontier = null,
+    CouncilSeatSpec? CouncilSeat = null)
 {
     public string ResolvedModelId =>
         string.IsNullOrWhiteSpace(EffectiveModelId) ? SettingsSnapshot.ModelId : EffectiveModelId.Trim();
@@ -196,6 +199,22 @@ public sealed class AssistantService
     private static bool IsFoil(AssistantProposalKind kind) =>
         kind is AssistantProposalKind.WingStrategy or AssistantProposalKind.WingCouncilReview;
 
+    private static string? ResolveDispatch(AssistantSettingsLoadResult loaded, AssistantProposalKind kind,
+        CouncilSeatSpec? seat, out AssistantSettings settings)
+    {
+        settings = loaded.Settings;
+        if (seat == null) return ProviderProblem(loaded);
+        if (!IsFoil(kind)) return "WING-COUNCIL-STAGE";
+        if (loaded.NeverWrite) return loaded.Codes.FirstOrDefault() ?? "ASSISTANT-SETTINGS";
+        try
+        {
+            // Match the consent terms including receipt identity and limits. Usage is checked live per request.
+            var resolved = CouncilSeatSpec.Resolve(loaded.Settings, seat.ProviderKind, seat.DailyUsedUtc, out settings);
+            return resolved == seat ? null : "ASSISTANT-CONSENT-HASH-MISMATCH";
+        }
+        catch (ContractError e) { return e.Code; }
+    }
+
     public async Task<AssistantStatusSnapshot> GetStatusAsync(CancellationToken ct = default)
     {
         var loaded = await settingsStore.LoadSettingsAsync(ct).ConfigureAwait(false);
@@ -243,15 +262,20 @@ public sealed class AssistantService
         }
 
         var loaded = await settingsStore.LoadSettingsAsync(ct).ConfigureAwait(false);
-        var settings = loaded.Settings;
+        var problem = ResolveDispatch(loaded, request.ProposalKind, request.CouncilSeat, out var settings);
         AssistantPreviewResult Block(string code) =>
-            new(false, AssistantGateBlockKind.SettingsError, code, "Assistant model unavailable.", null, null, 0, settings.DailyRequestCap);
-        if (ProviderProblem(loaded) is { } problem) return Block(problem);
+            new(false, AssistantGateBlockKind.SettingsError, code, "Assistant model unavailable.", null, null, 0,
+                request.CouncilSeat?.DailyRequestCap ?? settings.DailyRequestCap);
+        if (problem != null) return Block(problem);
         FrontierModelId? frontier = null;
         if (IsFoil(request.ProposalKind))
         {
             if (request.ModelIdOverride != null) return Block(FrontierModelId.Refusal);
-            try { frontier = FrontierModelId.Resolve(settings, request.ProposalKind == AssistantProposalKind.WingCouncilReview); }
+            try
+            {
+                frontier = request.CouncilSeat?.ModelId ??
+                    FrontierModelId.Resolve(settings, request.ProposalKind == AssistantProposalKind.WingCouncilReview);
+            }
             catch (ContractError e) { return Block(e.Code); }
         }
         string effectiveModelId = frontier?.Value ?? (string.IsNullOrWhiteSpace(request.ModelIdOverride)
@@ -393,7 +417,8 @@ public sealed class AssistantService
             KnowledgeAvailable: knowledge.Available,
             KnowledgeUnavailableReason: knowledge.UnavailableReason,
             EffectiveModelId: effectiveModelId,
-            Features: request.Features);
+            Features: request.Features,
+            CouncilSeat: request.CouncilSeat);
     }
 
     public async Task<AssistantExecutionResult> ExecuteConsentedAsync(
@@ -439,9 +464,13 @@ public sealed class AssistantService
         }
 
         var loaded = await settingsStore.LoadSettingsAsync(ct).ConfigureAwait(false);
-        var current = loaded.Settings;
-        string? refusal = ProviderProblem(loaded);
+        string? refusal = ResolveDispatch(loaded, prepared.ProposalKind, prepared.CouncilSeat, out var current);
         string effectiveModelId = prepared.ResolvedModelId;
+        if (refusal == null && prepared.CouncilSeat != null && prepared.ProposalKind == AssistantProposalKind.WingStrategy)
+        {
+            if (string.IsNullOrWhiteSpace(validationInput.PacketBlake3)) refusal = "WING-COUNCIL-STALE-PACKET";
+            else if (validationInput.CouncilStage is not ("open" or "collaborate")) refusal = "WING-COUNCIL-STAGE";
+        }
         if (refusal == null && (current.ProviderKind != prepared.SettingsSnapshot.ProviderKind ||
             current.EndpointUrl != prepared.SettingsSnapshot.EndpointUrl || current.ModelId != prepared.SettingsSnapshot.ModelId ||
             current.OptionalFastModelId != prepared.SettingsSnapshot.OptionalFastModelId ||
@@ -451,7 +480,8 @@ public sealed class AssistantService
         {
             try
             {
-                var frontier = FrontierModelId.Resolve(current, prepared.ProposalKind == AssistantProposalKind.WingCouncilReview);
+                var frontier = prepared.CouncilSeat?.ModelId ??
+                    FrontierModelId.Resolve(current, prepared.ProposalKind == AssistantProposalKind.WingCouncilReview);
                 if (prepared.ProposalKind != validationInput.ProposalKind || prepared.Frontier != frontier ||
                     effectiveModelId != frontier.Value) refusal = FrontierModelId.Refusal;
             }
@@ -506,7 +536,8 @@ public sealed class AssistantService
         if (transportResponse.PayloadSha256 == null)
             return await RecordBlockedAsync(prepared, "blocked-admission", transportResponse.ErrorCode ?? "ASSISTANT-SETTINGS",
                 transportResponse.ErrorMessage ?? "Request refused.", validationInput.FallbackText, ct).ConfigureAwait(false);
-        string auditHash = current.ProviderKind == AssistantProviderKind.GoogleGemini || prepared.ProposalKind == AssistantProposalKind.WingCouncilReview
+        string auditHash = current.ProviderKind == AssistantProviderKind.GoogleGemini || prepared.CouncilSeat != null ||
+            prepared.ProposalKind == AssistantProposalKind.WingCouncilReview
             ? transportResponse.PayloadSha256 : recomputedWireHash;
 
         if (!transportResponse.Succeeded)

@@ -318,6 +318,8 @@ public static class AssistantResponseContracts
         }
 
         Line("Current accepted design revision (use as baseAcceptedId)", input.CurrentAcceptedId);
+        Line("Council stage", input.CouncilStage);
+        Line("Required packetBlake3", input.PacketBlake3);
         Line("Selected sample run id (sampleRunId)", input.SampleRunId);
         List("Run ids you may cite", input.AllowedRunIds);
         List("Quantity ids you may cite", input.AllowedQuantityIds);
@@ -724,6 +726,15 @@ public static class AssistantResponseContracts
                 new ContractVariant("wing-strategy",
                 [
                     Req("kind", Const("wing-strategy"), "the proposal kind"),
+                    Opt("packetBlake3", Str(), "required for council stages only, echo the packet digest exactly"),
+                    Opt("thesis", Str(), "OPEN only, state the design hypothesis"),
+                    Opt("assumptions", Arr(Str()), "OPEN only, assumptions behind the hypothesis"),
+                    Opt("failureEdge", Str(), "OPEN only, where the hypothesis may fail"),
+                    Opt("inheritsFrom", Arr(Obj(
+                        Req("candidateId", Enum("α", "β", "γ"), "blind first-round candidate"),
+                        Req("trait", Str(), "inherited design trait"),
+                        Req("ledgerMetricCited", Str(), "name the supporting ledger metric"))), "COLLABORATE only"),
+                    Opt("goalSeekTargets", Arr(Str()), "COLLABORATE only, targets for local tuning"),
                     Req("archetypeTitle", Str(), "short plain-English title for this wing archetype"),
                     Req("summary", Str(), "one or two plain sentences; numerals only from shared context"),
                     Req("rootProfileId", Str(), "an admitted Gen catalog profile id"),

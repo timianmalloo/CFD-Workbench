@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 
 namespace CfdWorkbench.Analysis.Tests;
 
@@ -46,7 +47,7 @@ internal static class AnalysisChecks
         // runs whole, because checks inside a class share fixtures (F-6's trio feeds F-15, F-15b). Every group lands in exactly
         // one part: groups are placed longest first onto the least-loaded part by CostHintMs (ties to the lower part), the same
         // arithmetic in every part, so the parts together run each check once. Hints are the median of three GROUP wall times of the whole harness in one process (2026-10-10, Release, load ~3; docs/proof/etc/c2-cost.md); a group costs more cold than after the groups that warm it, so do not feed a part's own GROUP lines back in (docs/proof/abl/measure.md). Re-measure when a track adds checks. A stale hint costs balance, never coverage.
-        var groups = new (string Name, int CostHintMs, Action Run)[]
+        var groups = new List<(string Name, int CostHintMs, Action Run)>
         {
             ("Architecture", 6, ArchitectureTests.Run), ("RunStore", 756, RunStoreTests.Run), ("Lattice", 453, LatticeFixtureTests.Run),
             ("Strip", 322, StripFixtureTests.Run), ("Service", 1084, ServiceTests.Run), ("Freshness", 630, FreshnessTests.Run),
@@ -84,15 +85,32 @@ internal static class AnalysisChecks
             ("SpaldingContingency", 50, SpaldingWallLawContingencyTests.Run),
             ("WingGoalSeeker", 1200, WingGoalSeekerTests.Run),
         };
+        // Stage B adds these suites independently. Assign the whole class to one part, like every other group.
+        foreach (string name in new[] { "MultiModelRigorCouncil", "WingCouncilBenchmark" })
+        {
+            var type = typeof(AnalysisChecks).Assembly.GetType($"{typeof(AnalysisChecks).Namespace}.{name}Tests");
+            if (type == null) continue;
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+            Action run;
+            if (type.GetMethod("Run", flags, Type.EmptyTypes) is { } simple)
+                run = simple.CreateDelegate<Action>();
+            else if (type.GetMethod("Run", flags, [typeof(string[])]) is { } withArgs)
+            {
+                var suite = withArgs.CreateDelegate<Action<string[]>>();
+                run = () => suite([]); // The harness already handled --part.
+            }
+            else throw new MissingMethodException(type.FullName, "Run");
+            groups.Add((name, 1, run));
+        }
         int[] owner = Assign(groups.Select(group => group.CostHintMs).ToArray(), part?.Count ?? 1);
-        for (int i = 0; i < groups.Length; i++)
+        for (int i = 0; i < groups.Count; i++)
         {
             if (part is { } p && owner[i] != p.Index - 1) continue;
             long begun = Stopwatch.GetTimestamp();
             groups[i].Run();
             Console.WriteLine("GROUP " + groups[i].Name + " " + Stopwatch.GetElapsedTime(begun).TotalMilliseconds.ToString("F0", CultureInfo.InvariantCulture));
         }
-        if (part is { } q) Console.WriteLine($"PARTITION {q.Index}/{q.Count} of {groups.Length} groups");
+        if (part is { } q) Console.WriteLine($"PARTITION {q.Index}/{q.Count} of {groups.Count} groups");
         return Finish();
     }
 
