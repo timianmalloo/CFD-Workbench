@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-21T01:48:49Z",
+  "generated": "2026-12-21T02:23:12Z",
   "audit": [
     {
       "actor": null,
@@ -55912,6 +55912,36 @@ window.AUDIT_DATA = {
       "fan_out": 1,
       "started_at": "2026-12-21T01:48:49Z",
       "duration_seconds": 0.0
+    },
+    {
+      "id": "al-01MAB6HYK860J8H1CN65FBWF4D",
+      "shortname": "join-wave4-t28c-coord-r371",
+      "datetime": "2026-12-21T02:23:11Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "Joined wave4/t28c-coord-multi-model-council (78cf56b5, 3/3 Adversary PASS): docs/coordination/wave4-multi-model-council-2026-12-20.{md,html} and pending backlog FR-190..195 in docs/backlog/forensic-review-rev2.{md,html}. recount_seconds=0 (docs_only=True).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/wave4-multi-model-council-2026-12-20.md",
+        "docs/backlog/forensic-review-rev2.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Publish Wave-4 4-harness coordination plan and admit pending backlog items FR-190..195.",
+      "done_when": "Coordination plan + backlog FR-190..195 Markdown/HTML merged, docs-index regenerated, 12/12 verify gates green, and pushed to origin/main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-21T02:18:14Z",
+      "duration_seconds": 297.0
     }
   ],
   "changes": [
@@ -57209,6 +57239,35 @@ window.AUDIT_DATA = {
       "summary": "Adopted pure-managed Core.WingDesign + Analysis.WingDesign + WingGoalSeekVerb under LOA Archetype C+E+D, derived ConcurrentDictionary Section Capability Envelopes (DM7/DM11), FoilDslBase64Chunks verified transport (DATA-E), and 4-phase vertical delivery.",
       "tags": [],
       "title": "ADR-0018 & Architecture for Hybrid Multi-Section 3D Wing Strategy and CLI Goal-Seeking"
+    },
+    {
+      "id": "cl-01MAB4K1778HKGCHGEW1B73ZDQ",
+      "datetime": "2026-12-21T01:48:50Z",
+      "session": "neon-nextround-coord-20261219",
+      "kind": "architecture",
+      "skill": "define-architecture",
+      "title": "Define Multi-Model Rigor Council architecture and ADRs 0019-0020",
+      "prompt": "/define-architecture for Google Gemini BYOK and Multi-Model Rigor Council (Ruling 370).",
+      "summary": "Selected LOA E+B compute-mediated 4-stage Rigor Council, x-goog-api-key SocketsHttpHandler Gemini BYOK transport, AssistantSettings v2 expand-migrate-contract, and DATA-E immutable WingCouncilReport.",
+      "rationale": "Eliminates single-model hydrodynamic blind spots while keeping deterministic FoilDSL/Tier-1/Tier-2/ExploitationGuard authority, zero third-party SDKs, and bounded upfront batch consent.",
+      "artifacts": [
+        "docs/architecture/multi-model-rigor-council.md",
+        "docs/adr/0019-google-gemini-byok-and-settings-v2.md",
+        "docs/adr/0020-compute-mediated-multi-model-rigor-council.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "34eb6794225800b56663872f1d42a1f77ec744ef",
+        "after": "ada7069b0a7fe60e6312ec4db0fa1a2c86b2c065",
+        "branch": "main",
+        "pushed": true,
+        "commits": [
+          "ada7069b chore(join): join-wave4-t28b-arch-r370 - the join's audit entry, derived views, floors",
+          "db319435 chore(docs): derive docs-index.js for architecture-multi-model-rigor-council and ADRs 0019-0020",
+          "cf5a85ff merge: wave4-t28b-arch-multi-model-council - Multi-Model Rigor Council architecture and proposed ADRs 0019-0020 (Ruling 370)",
+          "15d0c9be docs(architecture): define Multi-Model Rigor Council architecture and proposed ADRs 0019-0020 (Ruling 370)"
+        ]
+      }
     }
   ],
   "messages": [
