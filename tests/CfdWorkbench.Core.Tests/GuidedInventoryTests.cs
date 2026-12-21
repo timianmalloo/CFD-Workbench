@@ -52,7 +52,7 @@ internal static class GuidedInventoryTests
     {
         var map = AssistantContractInventory.Map(AssistantResponseContracts.All);
         Equal("", string.Join(", ", AssistantContractInventory.Unread(AssistantResponseContracts.All)));
-        Equal(101, map.Count); // 88 + 13 WingStrategy root fields across 14 variants / 12 kinds
+        Equal(113, map.Count); // 101 + 12 WingCouncilReview/council root fields (6 WingCouncilReview + 6 WingStrategy council fields, ADR-0020 / Ruling 371) across 15 variants / 13 kinds
         Equal("ExperimentConfig/sweep.tier=cfd:AI-TIER-CFD-W6",
             string.Join(", ", map.Where(d => d.RefusalCode is not null).Select(d => d.Path + ":" + d.RefusalCode)));
         Equal("CaseDiffProposal.Changes", map.Single(d => d.Path == "CaseDiff/case-diff.changes").Consumer);
