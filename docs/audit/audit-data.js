@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-21T01:05:50Z",
+  "generated": "2026-12-21T01:30:37Z",
   "audit": [
     {
       "actor": null,
@@ -55800,6 +55800,36 @@ window.AUDIT_DATA = {
       "fan_out": 1,
       "started_at": "2026-12-21T01:05:50Z",
       "duration_seconds": 0.0
+    },
+    {
+      "id": "al-01MAB3HP1BEN3C6MBQBD6GYFP5",
+      "shortname": "join-wave4-t28a-specify-r370",
+      "datetime": "2026-12-21T01:30:37Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "Joined wave4/t28a-specify-multi-model-council (bf148800, 6/6 Adversary PASS #176): docs/specs/multi-model-rigor-council.{md,html}. recount_seconds=0 (docs_only=True).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/specs/multi-model-rigor-council.md",
+        "docs/specs/multi-model-rigor-council.html"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Publish 3-layer bottom-up specification for Google Gemini BYOK and Multi-Model Rigor Council (MRC-01..MRC-16, US-MRC-1..US-MRC-7, COPY-1780..1823).",
+      "done_when": "Specification Markdown + HTML merged, docs-index regenerated, verify gates green, and pushed to origin/main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-21T01:28:38Z",
+      "duration_seconds": 119.0
     }
   ],
   "changes": [
