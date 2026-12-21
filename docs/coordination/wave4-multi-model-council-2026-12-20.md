@@ -2,7 +2,7 @@
 id: coordination-wave4-multi-model-council-2026-12-20
 title: "Coordination plan - Wave 4 Google Gemini BYOK Provider and Multi-Model Rigor Council"
 type: plan
-status: active
+status: done
 owner: "@carbon-nextround-owner-20261219"
 tags: [coordination, worktrees, parallelism, wave4, multi-model, gemini, rigor-council, agy-swarm, multi-harness]
 links:
