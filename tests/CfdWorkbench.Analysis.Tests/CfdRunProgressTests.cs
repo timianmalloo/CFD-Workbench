@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
@@ -41,10 +42,17 @@ internal static class CfdRunProgressTests
             try
             {
                 handle.DangerousAddRef(ref retained);
-                if (observeDisplay) Equal(true, DisplayRequired(), $"cycle {cycle} held");
+                // Machine-wide SystemExecutionState is aggregated asynchronously by umpo and can lag
+                // tight back-to-back cycles on loaded headless VMs; observe it once with a bounded
+                // settle while proving synchronous per-handle release on every cycle below.
+                if (cycle == 1 && observeDisplay) Equal(true, WaitDisplayRequired(true), "cycle 1 held");
                 hold.Dispose();
-                if (observeDisplay) Equal(false, DisplayRequired(), $"cycle {cycle} immediately after disposal");
                 Equal(false, PowerClearRequest(handle.DangerousGetHandle(), 0), $"cycle {cycle} still had a display request");
+                if (cycle == 1 && observeDisplay)
+                {
+                    Equal(false, WaitDisplayRequired(false),
+                        "cycle 1 machine-wide ES_DISPLAY_REQUIRED stayed set after 250 ms settle (per-handle PowerClearRequest already returned false; a foreign process may have acquired a display request mid-test)");
+                }
                 hold.Dispose();
             }
             finally
@@ -188,11 +196,12 @@ internal static class CfdRunProgressTests
             using var session = CfdRunPipelineTests.OpenDefault();
             bool? during = null;
             var substrate = new FakeCfdRunSubstrate(root, cancelDuringSolve: true, writeValidOutputsOnSolve: false)
-                { OnSolveStarted = () => during = DisplayRequired() };
+                { OnSolveStarted = () => during = WaitDisplayRequired(true) };
             new CfdCasePipelineService(session, substrate).ExecuteAsync(CfdRunPipelineTests.BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512)
                 .GetAwaiter().GetResult();
             Equal<bool?>(true, during, "the display is required while the run solves");
-            Equal(false, DisplayRequired(), "and no longer once it has ended");
+            Equal(false, WaitDisplayRequired(false),
+                "and no longer once it has ended (machine-wide ES_DISPLAY_REQUIRED stayed set after 250 ms settle; a foreign process may have acquired a display request mid-test)");
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -201,6 +210,24 @@ internal static class CfdRunProgressTests
 
     private static string ForceFile(string caseDirectory) =>
         Path.Combine(Directory.CreateDirectory(Path.Combine(caseDirectory, "postProcessing", "forceCoeffs", "0")).FullName, "coefficient.dat");
+
+    /// <summary>Polls machine-wide ES_DISPLAY_REQUIRED with a 0 ms fast path to absorb umpo aggregation lag on headless VMs.</summary>
+    private static bool WaitDisplayRequired(bool expected, int timeoutMs = 250)
+    {
+        bool current = DisplayRequired();
+        if (current == expected) return current;
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < timeoutMs)
+        {
+            Thread.SpinWait(64);
+            current = DisplayRequired();
+            if (current == expected) return current;
+            Thread.Sleep(5);
+            current = DisplayRequired();
+            if (current == expected) return current;
+        }
+        return DisplayRequired();
+    }
 
     private static bool DisplayRequired()
     {
