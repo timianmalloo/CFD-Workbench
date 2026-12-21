@@ -8230,7 +8230,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "817e76f0d1bc91d727ed75fb6888b005ff4f0f74cf4ac33a9680c085a6174f37"
+      "sourceSha256": "1b11487dc644e7a91f06272f22171539bedef455fbdd7f24c6919dbc6c90eb53"
     },
     {
       "id": "domain-experts",
@@ -8473,7 +8473,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4e6cb88b6f2df511d1a8e1bdc6fcbf0512800f4d2740a396955d4e471650bc40"
+      "sourceSha256": "c60b3fa0c129e16c22121aaa9bec86e51c451fffa9b4fed8bd1550f77e37b87c"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -17231,7 +17231,7 @@ window.DOCS_INDEX = {
       "path": "docs/coordination/wave4-multi-model-council-2026-12-20.md",
       "title": "Coordination plan - Wave 4 Google Gemini BYOK Provider and Multi-Model Rigor Council",
       "type": "plan",
-      "status": "active",
+      "status": "done",
       "owner": "@carbon-nextround-owner-20261219",
       "phase": "",
       "reviewBy": "2027-06-20",
@@ -17279,7 +17279,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f1023e3433d8111d298dbc4e8e78e8160633369a3d070f3900bfda828f3953b1"
+      "sourceSha256": "21c084f411de505fe5fc0adc8486c174b3c2186f9381d317b689f95c61310efc"
     },
     {
       "id": "coordination-wave5-next-steps",
@@ -21951,7 +21951,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c53fe4bdbabc43ac80036aaf1496237c6affa6cc8477d7c833682342b8cc148b"
+      "sourceSha256": "2b653312309a6682e628d091e885a3594948d2df41f190b92cc658ef47b9230a"
     },
     {
       "id": "proof-frz-red-first",
@@ -29354,6 +29354,46 @@ window.DOCS_INDEX = {
       "sourceSha256": "fbd2221b43f9cc84427285d30106e6c0863c2b680354bd63e82266ca009f6797"
     },
     {
+      "id": "proof-wing-council-benchmark",
+      "path": "docs/proof/wing-council-benchmark/README.md",
+      "title": "Q-eval replay benchmark: T1, T2 per provider and T3 councils scored on five fixed briefs (FR-193, MRC-16)",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@w4-3b-council-benchmark",
+      "phase": "wave-4",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "A CI replay runs the offline strategist, the BYOK strategist per provider and the 2- and 3-model Rigor Council on five fixed briefs. Every pick is scored from deterministic receipts only. Two executions give byte-identical results. The replay proves the scoring and catch-and-repair pipeline against seeded failure modes; it does not show that a council beats one model.",
+      "tags": [
+        "wing-design",
+        "council",
+        "benchmark",
+        "q-eval",
+        "replay",
+        "mrc-16"
+      ],
+      "links": [
+        {
+          "to": "spec-multi-model-rigor-council",
+          "rel": "tested-by"
+        },
+        {
+          "to": "architecture-multi-model-rigor-council",
+          "rel": "tested-by"
+        },
+        {
+          "to": "adr-0020-compute-mediated-multi-model-rigor-council",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "fc94a74ed30a2f138803e77a3e05b94a33542987c8c80a39efb4e8e4d8dc0947"
+    },
+    {
       "id": "proof-wlk-red-first",
       "path": "docs/proof/wlk/red-first.md",
       "title": "WLK red-first receipt",
@@ -33791,6 +33831,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-w6a-valid-case-receipts"
     },
     {
+      "id": "surface-proof-wing-council-benchmark-readme",
+      "path": "docs/proof/wing-council-benchmark/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-wing-council-benchmark"
+    },
+    {
       "id": "surface-proof-wsl-area5-build-readme",
       "path": "docs/proof/wsl-area5-build/README.html",
       "title": "Readme",
@@ -33991,5 +34039,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave4-multi-model-council-2026-12-20"
     }
   ],
-  "graphSha256": "8c30e7e53873b8273b1e0f0c061565fdc2ad27f991b6d4bec52e55fbd12b939b"
+  "graphSha256": "84989718e16766c148e306086b15987231535b45ed89e96c9f88fd12a73c48cb"
 };
