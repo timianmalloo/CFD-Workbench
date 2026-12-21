@@ -1074,6 +1074,41 @@ public partial class StudioWorkspaceView
 
     // ---------------------------------------------------------------- Wave-4 FR-195: Studio /wing council workflow
 
+    internal static IMultiModelRigorCouncil? TryConstructCouncilEngine(
+        Type councilType,
+        AssistantRuntimeHub hub,
+        CatalogEnvelopeEvaluator envelopes)
+    {
+        var constructors = councilType.GetConstructors()
+            .OrderByDescending(c => c.GetParameters().Count(p => !p.HasDefaultValue));
+        foreach (var ctor in constructors)
+        {
+            var parms = ctor.GetParameters();
+            var args = new object?[parms.Length];
+            bool matched = true;
+            for (int i = 0; i < parms.Length; i++)
+            {
+                var p = parms[i];
+                if (p.ParameterType.IsInstanceOfType(hub.Service))
+                    args[i] = hub.Service;
+                else if (p.ParameterType.IsInstanceOfType(hub.SettingsStore))
+                    args[i] = hub.SettingsStore;
+                else if (p.ParameterType.IsInstanceOfType(envelopes))
+                    args[i] = envelopes;
+                else if (p.HasDefaultValue)
+                    args[i] = p.DefaultValue;
+                else
+                {
+                    matched = false;
+                    break;
+                }
+            }
+            if (matched && ctor.Invoke(args) is IMultiModelRigorCouncil instance)
+                return instance;
+        }
+        return null;
+    }
+
     private IMultiModelRigorCouncil? ResolveCouncilEngine()
     {
         if (MultiModelRigorCouncil is not null)
@@ -1082,15 +1117,8 @@ public partial class StudioWorkspaceView
         // Discover the concrete Analysis MultiModelRigorCouncil dynamically once Stage-B Track B joins.
         var asm = typeof(OfflineWingStrategist).Assembly;
         var type = asm.GetType("CfdWorkbench.Analysis.WingDesign.MultiModelRigorCouncil");
-        if (type is not null && controller?.Assistant.Service is { } svc)
-        {
-            foreach (var ctor in type.GetConstructors())
-            {
-                var parms = ctor.GetParameters();
-                if (parms.Length == 1 && parms[0].ParameterType.IsInstanceOfType(svc))
-                    return ctor.Invoke([svc]) as IMultiModelRigorCouncil;
-            }
-        }
+        if (type is not null && controller?.Assistant is { } hub)
+            return TryConstructCouncilEngine(type, hub, wingEnvelopeEvaluator);
         return null;
     }
 
@@ -1431,6 +1459,9 @@ public partial class StudioWorkspaceView
         {
             "cancelled" => $"council \u00B7 stopped stage {projection.StageReached}",
             "all-vetoed" => "council \u00B7 no pick",
+            "fallback-t2" => "single-model fallback",
+            "fallback-t1" => "offline fallback",
+            "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch" => "council \u00B7 stopped",
             _ when projection.DegradedQuorum => "2-model council",
             _ => $"council \u00B7 {report.Seats.Count} seats"
         };
@@ -1455,7 +1486,7 @@ public partial class StudioWorkspaceView
         WatchWingRevision(card, () => card.SetCurrent(WingIsCurrent()));
 
         PersistTurnToEnvelope("slash-command", pending.RawCommand, receiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
-        bool succeeded = projection.Outcome is not ("cancelled" or "stopped-oversize" or "stopped-stale" or "consent-mismatch");
+        bool succeeded = projection.Outcome is not ("cancelled" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch");
         var finalOutcome = new StudioCommandOutcome(
             succeeded,
             false,
@@ -1501,7 +1532,7 @@ public partial class StudioWorkspaceView
         WingCouncilReport report,
         CouncilReportProjection projection)
     {
-        bool allowPromotion = projection.Outcome is not ("cancelled" or "all-vetoed" or "stopped-oversize" or "stopped-stale" or "consent-mismatch");
+        bool allowPromotion = projection.Outcome is not ("cancelled" or "all-vetoed" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch");
         var candidates = new List<WingGoalSeekCandidateResult>(projection.AllCandidates.Count);
         foreach (var c in projection.AllCandidates)
         {
@@ -1574,6 +1605,18 @@ public partial class StudioWorkspaceView
             return StudioCopy.CouncilCancelledNotice(projection.StageReached);
         if (projection.Outcome == "all-vetoed" || (projection.Pick is null && projection.RuledOut.Count > 0))
             return StudioCopy.CouncilAllVetoedNotice;
+        if (projection.Outcome == "fallback-t2" &&
+            !string.IsNullOrWhiteSpace(projection.FallbackProvider) &&
+            !string.IsNullOrWhiteSpace(projection.FallbackModel))
+            return StudioCopy.CouncilFallbackSingleModel(projection.FallbackProvider, projection.FallbackModel);
+        if (projection.Outcome == "fallback-t1")
+            return StudioCopy.CouncilFallbackOffline;
+        if (projection.Outcome == "stopped-oversize")
+            return StudioCopy.CouncilPromptOversize(projection.StageReached);
+        if (projection.Outcome == "stopped-stale")
+            return StudioCopy.CouncilStalePacket;
+        if (projection.Outcome == "consent-mismatch")
+            return StudioCopy.CouncilConsentMismatch;
         if (projection.Pick is { } pick)
         {
             string deg = projection.DegradedQuorum ? $" \u00B7 {StudioCopy.CouncilDegradedBadge}" : "";

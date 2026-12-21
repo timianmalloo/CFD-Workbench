@@ -51,11 +51,14 @@ public static class StudioWingCouncilTests
         DesktopChecks.Check(
             "StudioDesktop_WingCouncil_DegradedQuorum_LeanSkip_AllVetoed_CancelUnder2s_AndDataETamperRefusal",
             CheckDegradedAllVetoedCancelUnder2sAndTamperRefusal);
+        DesktopChecks.Check(
+            "StudioDesktop_WingCouncil_RealEngineSchemaProjection_5ParamCtorReflection_AndHighContrastCards",
+            CheckRealEngineSchemaReflectionAndHighContrastCards);
     }
 
     private static void CheckSettingsMultiProviderAndCouncilRoster()
     {
-        var themes = new[] { ThemeVariant.Light, ThemeVariant.Dark, ThemeVariant.Default };
+        var themes = new[] { ThemeVariant.Light, ThemeVariant.Dark, NativeReviewThemes.HighContrast };
         foreach (var theme in themes)
         {
             using var controller = new WorkbenchController();
@@ -90,6 +93,7 @@ public static class StudioWingCouncilTests
 
                     // Switch to Google Gemini profile card and verify curated default + non-frontier refusal.
                     Click(Need<Button>(dlg, "SelectGeminiCardButton"));
+                    StudioDesktopTests.WaitIdle(controller);
                     DrainUi(dlg);
                     var modelBox = Need<TextBox>(dlg, "ModelIdBox");
                     var endpointBox = Need<TextBox>(dlg, "EndpointUrlBox");
@@ -165,6 +169,7 @@ public static class StudioWingCouncilTests
 
                     // Busy-seat lock while a council run uses Google Gemini.
                     Click(Need<Button>(dlg, "SelectGeminiCardButton"));
+                    StudioDesktopTests.WaitIdle(controller);
                     DrainUi(dlg);
                     controller.Assistant.SetCouncilBusy([AssistantProviderKind.GoogleGemini]);
                     DrainUi(dlg);
@@ -468,6 +473,210 @@ public static class StudioWingCouncilTests
             $"Expected WING-ARTIFACT-TAMPERED with COPY-1817, got {tamperRes}");
         Require(f.Controller.ActiveSession.Snapshot().AcceptedId == sessionBefore.AcceptedId,
             "DATA-E tamper refusal must leave AuthoringSession untouched.");
+    }
+
+    private sealed class FiveParamStubCouncil(
+        AssistantService assistant,
+        IAssistantSettingsStore store,
+        CfdWorkbench.Analysis.WingDesign.CatalogEnvelopeEvaluator? envelopes = null,
+        object? measurer = null,
+        object? options = null) : IMultiModelRigorCouncil
+    {
+        public AssistantService Assistant => assistant;
+        public IAssistantSettingsStore Store => store;
+        public CfdWorkbench.Analysis.WingDesign.CatalogEnvelopeEvaluator? Envelopes => envelopes;
+        public object? Measurer => measurer;
+        public object? Options => options;
+
+        public Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
+            AssistantProviderKind coordinator, int seed, CancellationToken ct) =>
+            throw new NotImplementedException();
+
+        public Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted,
+            IProgress<CouncilProgressUpdate>? progress = null, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+    }
+
+    private static void CheckRealEngineSchemaReflectionAndHighContrastCards()
+    {
+        using var f = new CouncilStudioFixture();
+        SeedThreeEvaluatedProviders(f.Controller.Assistant);
+
+        // A1: Verify TryConstructCouncilEngine binds real 5-parameter MultiModelRigorCouncil constructor signature.
+        var constructed = StudioWorkspaceView.TryConstructCouncilEngine(
+            typeof(FiveParamStubCouncil),
+            f.Controller.Assistant,
+            new CfdWorkbench.Analysis.WingDesign.CatalogEnvelopeEvaluator());
+        Require(constructed is FiveParamStubCouncil stub &&
+                ReferenceEquals(stub.Assistant, f.Controller.Assistant.Service) &&
+                ReferenceEquals(stub.Store, f.Controller.Assistant.SettingsStore) &&
+                stub.Envelopes is not null,
+            "TryConstructCouncilEngine must resolve 5-parameter MultiModelRigorCouncil constructors with default trailing args.");
+
+        // A2: Verify CouncilReportProjection.Build against exact real MultiModelRigorCouncil CouncilFact JSON schema
+        // (PascalCase outcome, g{Generation}:{CandidateId} keys, receipts rows[], effective downgraded severity,
+        // coordinator-succession, disposition, and adjudication vetoStands).
+        var (pickBytes, pickHash, pickBlake3, runnerBytes, runnerHash, runnerBlake3) = f.GenerateCertifiedCandidatePair();
+        var pickChunks = WingReportModels.ChunkBytes(pickBytes);
+        var runnerChunks = WingReportModels.ChunkBytes(runnerBytes);
+        var now = DateTimeOffset.UtcNow;
+        var seats = new[]
+        {
+            new CouncilSeatSnapshot("seat-1", "Anthropic", "https://api.anthropic.com", "claude-fable-5-2", "r1", now, false, 50, 1),
+            new CouncilSeatSnapshot("seat-2", "OpenAiCompatible", "https://api.openai.com", "gpt-6.3-astra", "r2", now, false, 50, 2),
+            new CouncilSeatSnapshot("seat-3", "GoogleGemini", "https://generativelanguage.googleapis.com", "gemini-4-carbon", "r3", now, true, 50, 0)
+        };
+        var candidates = new[]
+        {
+            new CouncilCandidateLedgerRow("β", ["seat-2"], runnerChunks, runnerBlake3, runnerHash, Slug: "beta", Generation: 1),
+            new CouncilCandidateLedgerRow("β-r1", ["seat-2"], pickChunks, pickBlake3, pickHash, ParentId: "β", Slug: "beta-r1", Generation: 2),
+            new CouncilCandidateLedgerRow("γ", ["seat-3"], runnerChunks, runnerBlake3, runnerHash, Slug: "gamma", Generation: 2),
+            new CouncilCandidateLedgerRow("α", ["seat-1"], runnerChunks, runnerBlake3, runnerHash, Slug: "alpha", Generation: 2)
+        };
+        static CouncilFact RealFact(string id, string kind, string stage, object data) =>
+            new(id, kind, stage, JsonSerializer.SerializeToElement(data));
+        var facts = new[]
+        {
+            RealFact("r-c1", "candidate", "open", new { candidate = "g2:β-r1", title = "Repaired gull glide", feasible = true }),
+            RealFact("r-m1", "receipts", "disconfirm", new
+            {
+                candidate = "g2:β-r1",
+                feasible = true,
+                rows = new object[]
+                {
+                    new { id = "g2:β-r1/T2/drag/ncrit2", dimension = "drag", ncrit = 2, value = 31.1, unit = "N", threshold = 40.0, crossed = false },
+                    new { id = "g2:β-r1/T2/drag/ncrit4", dimension = "drag", ncrit = 4, value = 32.3, unit = "N", threshold = 40.0, crossed = false },
+                    new { id = "g2:β-r1/T2/vcrit", dimension = "vcrit", value = 24.4, unit = "kn", threshold = 19.5, crossed = false },
+                    new { id = "g2:β-r1/T2/confidence", dimension = "confidence", value = 0.92, unit = "", threshold = 0.5, crossed = false }
+                }
+            }),
+            RealFact("r-c2", "candidate", "collaborate", new { candidate = "g2:γ", title = "Elliptic mild anhedral", feasible = true }),
+            RealFact("r-m2", "receipts", "collaborate", new
+            {
+                candidate = "g2:γ",
+                feasible = true,
+                rows = new object[]
+                {
+                    new { id = "g2:γ/T2/drag", dimension = "weighted_drag", value = 32.8, unit = "N", threshold = 40.0, crossed = false },
+                    new { id = "g2:γ/T2/vcrit", dimension = "vcrit", value = 23.4, unit = "kn", threshold = 19.5, crossed = false }
+                }
+            }),
+            // Downgraded finding: raw severity is HardVeto, effective severity is Major -> MUST NOT rule out β-r1!
+            RealFact("r-f-down", "finding", "disconfirm", new
+            {
+                finding = "F-DOWN",
+                reviewer = "seat-1",
+                candidate = "g2:β-r1",
+                severity = "HardVeto",
+                effective = "Major",
+                status = "downgraded",
+                citation = "g2:β-r1/T2/roll",
+                rationale = "Roll-yaw proxy cannot block."
+            }),
+            // Uncited finding: status == "uncited" -> marked uncited, never blocks!
+            RealFact("r-f-uncited", "finding", "disconfirm", new
+            {
+                finding = "F-UNC",
+                reviewer = "seat-1",
+                candidate = "g2:γ",
+                severity = "HardVeto",
+                effective = "Advisory",
+                status = "uncited",
+                rationale = "No row cited."
+            }),
+            // Standing blocking issue on g2:α + COI dismissal refusal
+            RealFact("r-f-block", "finding", "disconfirm", new
+            {
+                finding = "F-BLK",
+                reviewer = "seat-2",
+                candidate = "g2:α",
+                severity = "HardVeto",
+                effective = "HardVeto",
+                citation = "g2:α/T2/top-speed/tip",
+                rationale = "Negative outer-panel lift at 19.5 kn."
+            }),
+            RealFact("r-adj", "adjudication", "converge", new
+            {
+                finding = "F-BLK",
+                verdict = "Dismissed",
+                refusal = "WING-COUNCIL-COI-DISMISSAL",
+                vetoStands = true,
+                reason = "Self-dismissal refused."
+            }),
+            RealFact("r-succ", "coordinator-succession", "disconfirm", new { from = "seat-3", to = "seat-1" }),
+            RealFact("r-d1", "disposition", "converge", new { candidate = "g2:β-r1", disposition = "pick", reason = "Lowest effective drag with clear receipts." }),
+            RealFact("r-d2", "disposition", "converge", new { candidate = "g2:γ", disposition = "runner-up", reason = "Second on drag." }),
+            RealFact("r-d3", "disposition", "converge", new { candidate = "g2:α", disposition = "ruled-out", reason = "Standing blocking issue on tip lift." }),
+            RealFact("r-term", "terminal", "converge", new { outcome = "Converged", stage = "converge", pick = "g2:β-r1", runnerUp = "g2:γ" })
+        };
+
+        var realReport = new WingCouncilReport("real-run-1", "real-consent-1", "b3packet1234567890",
+            f.Studio.ActiveWingBrief!.BriefBlake3, 42,
+            new Dictionary<string, string> { ["open"] = "1.0", ["converge"] = "1.0" },
+            seats, candidates, facts);
+        var proj = CouncilReportProjection.Build(realReport);
+        Require(proj.Outcome == "converged" &&
+                proj.Pick?.CandidateKey == "g2:β-r1" &&
+                proj.RunnerUp?.CandidateKey == "g2:γ" &&
+                proj.RuledOut.Any(r => r.CandidateKey == "g2:α") &&
+                !proj.RuledOut.Any(r => r.CandidateKey == "g2:β-r1") &&
+                proj.DegradedQuorum &&
+                proj.CoiDismissalRefused &&
+                proj.StandInFrom?.Contains("Google Gemini", StringComparison.Ordinal) == true &&
+                proj.StandInTo?.Contains("Anthropic", StringComparison.Ordinal) == true &&
+                proj.Pick.DragNcrit2N == 31.1 && proj.Pick.DragNcrit4N == 32.3 && proj.Pick.VcritKn == 24.4 &&
+                proj.Provenance.Any(p => p.IsUncited),
+            $"Real-engine CouncilReportProjection mismatch: outcome={proj.Outcome}, pick={proj.Pick?.CandidateKey}, runner={proj.RunnerUp?.CandidateKey}");
+
+        // Verify StoppedByRefusal + stopCode maps cleanly to COPY-1815 (oversize).
+        var oversizeReport = realReport with
+        {
+            Facts = [RealFact("r-term-ov", "terminal", "disconfirm", new { outcome = "StoppedByRefusal", stopCode = "WING-COUNCIL-PROMPT-OVERSIZE", stage = "disconfirm" })]
+        };
+        var ovProj = CouncilReportProjection.Build(oversizeReport);
+        Require(ovProj.Outcome == "stopped-oversize" && ovProj.StageReached == 3,
+            $"Expected stopped-oversize at stage 3, got {ovProj.Outcome} stage {ovProj.StageReached}");
+
+        // U1: Render CouncilConsentCard and CouncilConvergenceCard across Light, Dark, and HighContrast themes!
+        var consentSeats = new[]
+        {
+            CouncilSeatSpec.Resolve(f.Controller.Assistant.CurrentSettings, AssistantProviderKind.Anthropic, 1),
+            CouncilSeatSpec.Resolve(f.Controller.Assistant.CurrentSettings, AssistantProviderKind.GoogleGemini, 0)
+        };
+        var consent = new CouncilBatchConsent(
+            "hc-consent-1",
+            new CouncilContextPacket("{\"discipline\":\"downwind\"}", "abcdef1234567890", f.Studio.ActiveWingBrief.BriefBlake3, 42),
+            consentSeats,
+            AssistantProviderKind.GoogleGemini,
+            new Dictionary<string, string> { ["open"] = "1.0" });
+
+        foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark, NativeReviewThemes.HighContrast })
+        {
+            var stack = new StackPanel
+            {
+                Children =
+                {
+                    new CouncilConsentCard(consent, [], () => { }, () => { }),
+                    new CouncilConvergenceCard(realReport, proj, _ => { }, () => { })
+                }
+            };
+            var hostWin = new Window { Content = stack, Width = 1024, Height = 700, RequestedThemeVariant = variant };
+            hostWin.Show();
+            DrainUi(hostWin);
+            try
+            {
+                foreach (string key in new[] { "SurfaceBrush", "InkBrush", "PrimaryBrush", "DangerBrush", "WarningBrush", "LineBrush" })
+                {
+                    Require(hostWin.TryFindResource(key, variant, out var res) && res is Avalonia.Media.IBrush,
+                        $"Theme '{variant}' failed to resolve '{key}' on Council cards.");
+                }
+                Require(stack.Bounds.Width <= 1024.5, $"Council cards overflowed 1024 px under {variant}.");
+            }
+            finally
+            {
+                hostWin.Close();
+            }
+        }
     }
 
     // ---------------------------------------------------------------- Helpers & deterministic fakes

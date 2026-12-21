@@ -7,7 +7,6 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
-using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Desktop.Assistant;
 
@@ -15,6 +14,7 @@ namespace CfdWorkbench.Desktop.Studio;
 
 internal sealed record CouncilCandidateView(
     CouncilCandidateLedgerRow Row,
+    string CandidateKey,
     string Slug,
     string Title,
     string Attribution,
@@ -50,6 +50,8 @@ internal sealed record CouncilReportProjection(
     bool CoiDismissalRefused,
     string? StandInFrom,
     string? StandInTo,
+    string? FallbackProvider,
+    string? FallbackModel,
     string? OfflineBaselineSummary,
     CouncilCandidateView? Pick,
     CouncilCandidateView? RunnerUp,
@@ -66,29 +68,34 @@ internal sealed record CouncilReportProjection(
         if (string.IsNullOrWhiteSpace(raw)) return fallback;
         string cleaned = StudioWorkspaceView.WingUserText(raw, fallback);
         if (Lab01Banned.IsMatch(cleaned))
-        {
             cleaned = Lab01Banned.Replace(cleaned, "screened");
-        }
         return cleaned;
     }
+
+    internal static string KeyOf(CouncilCandidateLedgerRow c) =>
+        string.Create(CultureInfo.InvariantCulture, $"g{c.Generation}:{c.CandidateId}");
 
     internal static CouncilReportProjection Build(WingCouncilReport report)
     {
         var seatMap = report.Seats.ToDictionary(s => s.SeatId, FormatSeatLabel, StringComparer.Ordinal);
         string outcome = "converged";
         int stageReached = 4;
+        bool sawStage = false;
         bool degraded = false;
         bool leanSkipped = false;
         bool coiRefused = false;
         string? standInFrom = null;
         string? standInTo = null;
+        string? fallbackProvider = null;
+        string? fallbackModel = null;
         string? offlineBaseline = null;
-        string? pickId = null;
-        string? runnerUpId = null;
+        string? pickRef = null;
+        string? runnerUpRef = null;
 
-        var metricsByCandidate = new Dictionary<string, CandidateMetricBag>(StringComparer.Ordinal);
-        var ruledOutByCandidate = new Dictionary<string, (string Reason, string? CitedRow)>(StringComparer.Ordinal);
-        var reviewersByCandidate = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var metricsByKey = new Dictionary<string, CandidateMetricBag>(StringComparer.Ordinal);
+        var ruledOutByKey = new Dictionary<string, (string Reason, string? CitedRow)>(StringComparer.Ordinal);
+        var reviewersByKey = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var findingTargetById = new Dictionary<string, string>(StringComparer.Ordinal);
         var provenance = new List<CouncilProvenanceRow>();
 
         foreach (var fact in report.Facts)
@@ -96,8 +103,11 @@ internal sealed record CouncilReportProjection(
             string kind = fact.Kind.ToLowerInvariant();
             string stage = (fact.Stage ?? "").ToLowerInvariant();
             int stNum = StageNumber(stage);
-            if (stNum > 0 && outcome == "converged")
-                stageReached = Math.Max(stageReached == 4 ? 0 : stageReached, stNum);
+            if (stNum > 0)
+            {
+                stageReached = sawStage ? Math.Max(stageReached, stNum) : stNum;
+                sawStage = true;
+            }
 
             if (fact.Data.ValueKind != JsonValueKind.Object)
                 continue;
@@ -105,20 +115,27 @@ internal sealed record CouncilReportProjection(
             var d = fact.Data;
             if (kind is "terminal" or "run-terminal" or "outcome")
             {
-                outcome = GetString(d, "outcome") ?? outcome;
-                if (GetInt(d, "stageReached") is { } sr || (GetInt(d, "finalStage") is { } fs && (sr = fs) > 0))
+                string? rawOutcome = GetString(d, "outcome");
+                string? stopCode = GetString(d, "stopCode") ?? GetString(d, "code");
+                outcome = NormalizeOutcome(rawOutcome, stopCode);
+
+                if (GetInt(d, "stageReached") is { } sr)
                     stageReached = Math.Clamp(sr, 1, 4);
-                else if (StageNumber(GetString(d, "finalStage") ?? stage) is > 0 and var parsedStage)
+                else if (GetInt(d, "finalStage") is { } fs)
+                    stageReached = Math.Clamp(fs, 1, 4);
+                else if (StageNumber(GetString(d, "stage") ?? GetString(d, "finalStage") ?? stage) is > 0 and var parsedStage)
                     stageReached = parsedStage;
 
-                if (GetBool(d, "degradedQuorum") == true) degraded = true;
-                if (GetBool(d, "leanSkippedStage2") == true) leanSkipped = true;
+                if (GetBool(d, "degradedQuorum") == true || GetBool(d, "degraded") == true) degraded = true;
+                if (GetBool(d, "leanSkippedStage2") == true || GetBool(d, "lean") == true) leanSkipped = true;
                 if (GetBool(d, "coiDismissalRefused") == true) coiRefused = true;
-                pickId = GetString(d, "pickCandidateId") ?? GetString(d, "councilPickId") ?? pickId;
-                runnerUpId = GetString(d, "runnerUpCandidateId") ?? runnerUpId;
-                offlineBaseline = GetString(d, "offlineBaselineSummary") ?? offlineBaseline;
+                pickRef = GetString(d, "pick") ?? GetString(d, "pickCandidateId") ?? GetString(d, "councilPickId") ?? pickRef;
+                runnerUpRef = GetString(d, "runnerUp") ?? GetString(d, "runnerUpCandidateId") ?? runnerUpRef;
+                offlineBaseline = GetString(d, "offlineBaselineSummary") ?? GetString(d, "baseline") ?? offlineBaseline;
                 standInFrom = GetString(d, "standInFrom") ?? standInFrom;
                 standInTo = GetString(d, "standInTo") ?? standInTo;
+                fallbackProvider = GetString(d, "fallbackProvider") ?? GetString(d, "provider") ?? fallbackProvider;
+                fallbackModel = GetString(d, "fallbackModel") ?? GetString(d, "model") ?? fallbackModel;
             }
             else if (kind.Contains("unavailable", StringComparison.Ordinal) || kind == "seat-degraded")
             {
@@ -128,18 +145,19 @@ internal sealed record CouncilReportProjection(
             {
                 leanSkipped = true;
             }
-            else if (kind.Contains("standin", StringComparison.Ordinal) || kind == "coordinator-moved")
+            else if (kind is "coordinator-succession" or "coordinator-moved" || kind.Contains("standin", StringComparison.Ordinal))
             {
-                standInFrom = ResolveSeat(GetString(d, "fromSeat") ?? GetString(d, "failedProvider"), seatMap);
-                standInTo = ResolveSeat(GetString(d, "toSeat") ?? GetString(d, "standInProvider"), seatMap);
+                degraded = true;
+                standInFrom = ResolveSeat(GetString(d, "from") ?? GetString(d, "fromSeat") ?? GetString(d, "failedProvider"), seatMap);
+                standInTo = ResolveSeat(GetString(d, "to") ?? GetString(d, "toSeat") ?? GetString(d, "standInProvider"), seatMap);
             }
-            else if (kind is "compute-observation" or "candidate-metrics" or "screen" or "metrics")
+            else if (kind is "candidate" or "receipts" or "compute-observation" or "candidate-metrics" or "screen" or "metrics")
             {
-                string? cid = GetString(d, "candidateId");
+                string? cid = GetString(d, "candidate") ?? GetString(d, "candidateId");
                 if (!string.IsNullOrWhiteSpace(cid))
                 {
-                    if (!metricsByCandidate.TryGetValue(cid, out var bag))
-                        metricsByCandidate[cid] = bag = new CandidateMetricBag();
+                    if (!metricsByKey.TryGetValue(cid, out var bag))
+                        metricsByKey[cid] = bag = new CandidateMetricBag();
                     bag.Title = GetString(d, "title") ?? GetString(d, "archetypeTitle") ?? bag.Title;
                     bag.DragN = GetDouble(d, "weightedDragN") ?? GetDouble(d, "dragN") ?? bag.DragN;
                     bag.DragNcrit2N = GetDouble(d, "weightedDragNcrit2N") ?? GetDouble(d, "ncrit2N") ?? bag.DragNcrit2N;
@@ -149,12 +167,58 @@ internal sealed record CouncilReportProjection(
                     bag.Confidence = GetDouble(d, "minAnalysisConfidence") ?? GetDouble(d, "confidence") ?? bag.Confidence;
                     bag.TipLiftTopSpeed = GetDouble(d, "tipLiftTopSpeed") ?? bag.TipLiftTopSpeed;
                     if (GetBool(d, "feasible") is { } f) bag.Feasible = f;
+
+                    // Parse real MultiModelRigorCouncil receipts rows array: [{ id, dimension, value, unit, threshold, crossed }]
+                    if (d.TryGetProperty("rows", out var rowsEl) && rowsEl.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var row in rowsEl.EnumerateArray())
+                        {
+                            if (row.ValueKind != JsonValueKind.Object) continue;
+                            string rowId = (GetString(row, "id") ?? "").ToLowerInvariant();
+                            string dim = (GetString(row, "dimension") ?? GetString(row, "metric") ?? "").ToLowerInvariant();
+                            double? val = GetDouble(row, "value");
+                            if (val is not { } v) continue;
+
+                            if (dim.Contains("effective", StringComparison.Ordinal) && dim.Contains("drag", StringComparison.Ordinal))
+                                bag.EffectiveDragN = v;
+                            else if (rowId.Contains("ncrit2", StringComparison.Ordinal) || dim.Contains("ncrit2", StringComparison.Ordinal) || GetInt(row, "ncrit") == 2)
+                                bag.DragNcrit2N = v;
+                            else if (rowId.Contains("ncrit4", StringComparison.Ordinal) || dim.Contains("ncrit4", StringComparison.Ordinal) || GetInt(row, "ncrit") == 4)
+                                bag.DragNcrit4N = v;
+                            else if (dim is "drag" or "weighted_drag" or "weighteddrag" || dim.Contains("weighted_drag", StringComparison.Ordinal))
+                                bag.DragN = v;
+                            else if (dim.Contains("vcrit", StringComparison.Ordinal) || dim.Contains("cavitation_speed", StringComparison.Ordinal))
+                                bag.VcritKn = v;
+                            else if (dim.Contains("confidence", StringComparison.Ordinal))
+                                bag.Confidence = bag.Confidence.HasValue ? Math.Min(bag.Confidence.Value, v) : v;
+                            else if (dim.Contains("tip_lift", StringComparison.Ordinal) || dim.Contains("outer_panel_lift", StringComparison.Ordinal))
+                                bag.TipLiftTopSpeed = v;
+                        }
+                        if (bag.DragN is null && bag.DragNcrit2N is { } n2 && bag.DragNcrit4N is { } n4)
+                            bag.DragN = 0.5 * (n2 + n4);
+                    }
+                }
+            }
+            else if (kind == "disposition")
+            {
+                string? cid = GetString(d, "candidate") ?? GetString(d, "candidateId");
+                string? disp = GetString(d, "disposition")?.ToLowerInvariant();
+                if (!string.IsNullOrWhiteSpace(cid) && !string.IsNullOrWhiteSpace(disp))
+                {
+                    if (disp == "pick") pickRef = cid;
+                    else if (disp == "runner-up") runnerUpRef = cid;
+                    else if (disp == "ruled-out")
+                    {
+                        string reason = SanitizeCouncilText(GetString(d, "reason"), "Blocking issue found during cross-check.");
+                        string? cited = GetString(d, "citation") ?? GetString(d, "citedRow");
+                        ruledOutByKey[cid] = (reason, cited);
+                    }
                 }
             }
             else if (kind.Contains("hypothesis", StringComparison.Ordinal) || (stage == "open" && kind.Contains("envelope", StringComparison.Ordinal)))
             {
-                string actor = ResolveSeat(GetString(d, "seatId") ?? GetString(d, "provider"), seatMap);
-                string target = GetString(d, "candidateId") ?? "";
+                string actor = ResolveSeat(GetString(d, "seat") ?? GetString(d, "seatId") ?? GetString(d, "provider"), seatMap);
+                string target = GetString(d, "candidate") ?? GetString(d, "candidateId") ?? "";
                 string thesis = SanitizeCouncilText(GetString(d, "thesis") ?? GetString(d, "summary"), "Round-1 hypothesis recorded.");
                 string? edge = GetString(d, "failureEdge");
                 string detail = string.IsNullOrWhiteSpace(edge) ? thesis : $"{thesis} \u00B7 Edge: {SanitizeCouncilText(edge)}";
@@ -162,52 +226,61 @@ internal sealed record CouncilReportProjection(
             }
             else if (kind.Contains("synthesis", StringComparison.Ordinal) || kind.Contains("collaborate", StringComparison.Ordinal))
             {
-                string actor = ResolveSeat(GetString(d, "seatId") ?? GetString(d, "provider"), seatMap);
-                string target = GetString(d, "candidateId") ?? "";
+                string actor = ResolveSeat(GetString(d, "seat") ?? GetString(d, "seatId") ?? GetString(d, "provider"), seatMap);
+                string target = GetString(d, "candidate") ?? GetString(d, "candidateId") ?? "";
                 string detail = SanitizeCouncilText(GetString(d, "summary") ?? GetString(d, "traitSummary") ?? GetString(d, "trait"), "Trait synthesis recorded.");
-                string? cited = GetString(d, "ledgerMetricCited");
+                string? cited = GetString(d, "ledgerMetricCited") ?? GetString(d, "citation");
                 provenance.Add(new("Stage 2 \u00B7 Combining designs", actor, target, detail, cited, null, false, false));
             }
             else if (kind.Contains("finding", StringComparison.Ordinal) || kind.Contains("veto", StringComparison.Ordinal) || kind.Contains("disconfirm", StringComparison.Ordinal))
             {
-                string actor = ResolveSeat(GetString(d, "reviewerSeatId") ?? GetString(d, "seatId"), seatMap);
-                string target = GetString(d, "candidateId") ?? "";
+                string? fid = GetString(d, "finding") ?? GetString(d, "findingId");
+                string actor = ResolveSeat(GetString(d, "reviewer") ?? GetString(d, "reviewerSeatId") ?? GetString(d, "seatId"), seatMap);
+                string target = GetString(d, "candidate") ?? GetString(d, "candidateId") ?? "";
+                if (!string.IsNullOrWhiteSpace(fid) && !string.IsNullOrWhiteSpace(target))
+                    findingTargetById[fid] = target;
                 if (!string.IsNullOrWhiteSpace(target) && !string.IsNullOrWhiteSpace(actor))
                 {
-                    if (!reviewersByCandidate.TryGetValue(target, out var set))
-                        reviewersByCandidate[target] = set = new HashSet<string>(StringComparer.Ordinal);
+                    if (!reviewersByKey.TryGetValue(target, out var set))
+                        reviewersByKey[target] = set = new HashSet<string>(StringComparer.Ordinal);
                     set.Add(actor);
                 }
-                string severity = GetString(d, "severity") ?? "Advisory";
-                bool isBlocking = string.Equals(severity, "HardVeto", StringComparison.OrdinalIgnoreCase) ||
-                                  string.Equals(severity, StudioCopy.CouncilBlockingIssueLabel, StringComparison.OrdinalIgnoreCase);
-                string? cited = GetString(d, "computeReceiptCitation") ?? GetString(d, "citedRow");
-                bool uncited = GetBool(d, "uncited") == true || string.IsNullOrWhiteSpace(cited);
+
+                // Honor deterministic verifier downgrade: use effective severity before raw severity!
+                string effectiveSeverity = GetString(d, "effective") ?? GetString(d, "severity") ?? "Advisory";
+                bool isBlocking = string.Equals(effectiveSeverity, "HardVeto", StringComparison.OrdinalIgnoreCase) ||
+                                  string.Equals(effectiveSeverity, StudioCopy.CouncilBlockingIssueLabel, StringComparison.OrdinalIgnoreCase);
+                string? status = GetString(d, "status");
+                string? cited = GetString(d, "citation") ?? GetString(d, "computeReceiptCitation") ?? GetString(d, "citedRow");
+                bool uncited = string.Equals(status, "uncited", StringComparison.OrdinalIgnoreCase) ||
+                               GetBool(d, "uncited") == true ||
+                               string.IsNullOrWhiteSpace(cited);
                 string rationale = SanitizeCouncilText(GetString(d, "rationale") ?? GetString(d, "reason"), "Finding recorded.");
-                string sevLabel = isBlocking ? StudioCopy.CouncilBlockingIssueLabel : severity;
-                string? repairNote = GetString(d, "repairSummary") ?? GetString(d, "repairedCandidateId");
+                string sevLabel = isBlocking ? StudioCopy.CouncilBlockingIssueLabel : SanitizeCouncilText(effectiveSeverity, "Advisory");
+                string? repairNote = GetString(d, "repair") ?? GetString(d, "repairSummary") ?? GetString(d, "repairedCandidateId");
                 string detail = string.IsNullOrWhiteSpace(repairNote)
                     ? $"{sevLabel}: {rationale}"
                     : $"{sevLabel}: {rationale} \u00B7 Repair: {SanitizeCouncilText(repairNote)}";
 
                 if (isBlocking && !uncited && GetBool(d, "standing") != false && !string.IsNullOrWhiteSpace(target))
-                    ruledOutByCandidate[target] = (rationale, cited);
+                    ruledOutByKey[target] = (rationale, cited);
 
                 provenance.Add(new("Stage 3 \u00B7 Cross-checking designs", actor, target, detail,
-                    uncited ? StudioCopy.CouncilUncitedFindingLabel : cited, null, uncited, isBlocking));
+                    uncited ? StudioCopy.CouncilUncitedFindingLabel : cited, null, uncited, isBlocking && !uncited));
             }
             else if (kind.Contains("adjudication", StringComparison.Ordinal) || kind.Contains("converge", StringComparison.Ordinal))
             {
-                string actor = ResolveSeat(GetString(d, "coordinatorSeatId") ?? GetString(d, "seatId"), seatMap);
-                string target = GetString(d, "findingId") ?? GetString(d, "candidateId") ?? "";
+                string actor = ResolveSeat(GetString(d, "coordinator") ?? GetString(d, "coordinatorSeatId") ?? GetString(d, "seatId"), seatMap);
+                string fid = GetString(d, "finding") ?? GetString(d, "findingId") ?? "";
+                string target = !string.IsNullOrWhiteSpace(fid) ? fid : (GetString(d, "candidate") ?? GetString(d, "candidateId") ?? "");
                 string verdict = GetString(d, "verdict") ?? "";
-                string? refusal = GetString(d, "refusalCode");
+                string? refusal = GetString(d, "refusal") ?? GetString(d, "refusalCode");
                 if (string.Equals(refusal, "WING-COUNCIL-COI-DISMISSAL", StringComparison.Ordinal))
                     coiRefused = true;
                 string reason = string.Equals(refusal, "WING-COUNCIL-COI-DISMISSAL", StringComparison.Ordinal)
                     ? StudioCopy.CouncilCoiDismissalRefused
                     : SanitizeCouncilText(GetString(d, "reason"), "Adjudication recorded.");
-                string? evidenceRow = GetString(d, "evidenceRow");
+                string? evidenceRow = GetString(d, "evidenceRow") ?? GetString(d, "citation");
                 string verdictLabel = verdict switch
                 {
                     "Upheld" => "Upheld (blocking issue stands)",
@@ -215,30 +288,51 @@ internal sealed record CouncilReportProjection(
                     "Dismissed" => "Dismissed with receipt",
                     _ => SanitizeCouncilText(verdict, "Recorded")
                 };
-                if (string.Equals(verdict, "UpheldRepaired", StringComparison.OrdinalIgnoreCase) &&
-                    GetString(d, "clearedCandidateId") is { } cleared)
+
+                bool vetoStands = GetBool(d, "vetoStands") ?? (string.Equals(verdict, "Upheld", StringComparison.OrdinalIgnoreCase) || coiRefused);
+                if (!vetoStands)
                 {
-                    ruledOutByCandidate.Remove(cleared);
+                    if (GetString(d, "clearedCandidateId") is { Length: > 0 } cleared)
+                        ruledOutByKey.Remove(cleared);
+                    else if (!string.IsNullOrWhiteSpace(fid) && findingTargetById.TryGetValue(fid, out var mappedTarget))
+                        ruledOutByKey.Remove(mappedTarget);
                 }
+
                 provenance.Add(new("Stage 4 \u00B7 Deciding", actor, target, reason, evidenceRow, verdictLabel, false, false));
             }
         }
 
+        // If report contains both gen-1 and gen-2 candidates with colliding bare slugs, disambiguate non-finalist slugs.
+        var usedSlugs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var orderedRows = report.Candidates
+            .OrderByDescending(c => c.Generation)
+            .ThenBy(c => c.CandidateId, StringComparer.Ordinal)
+            .ToArray();
+
         var views = new List<CouncilCandidateView>(report.Candidates.Count);
-        foreach (var c in report.Candidates)
+        foreach (var c in orderedRows)
         {
-            metricsByCandidate.TryGetValue(c.CandidateId, out var bag);
-            bool ruledOut = ruledOutByCandidate.TryGetValue(c.CandidateId, out var blockInfo) ||
-                            bag?.Feasible == false;
-            string slug = !string.IsNullOrWhiteSpace(c.Slug) ? c.Slug : MakeSlug(c.CandidateId);
+            string key = KeyOf(c);
+            CandidateMetricBag? bag = TryLookup(metricsByKey, key, c.CandidateId);
+            bool hasBlock = TryLookupBlock(ruledOutByKey, key, c.CandidateId, out var blockInfo);
+            bool ruledOut = hasBlock || bag?.Feasible == false;
+
+            string baseSlug = !string.IsNullOrWhiteSpace(c.Slug) ? c.Slug : MakeSlug(c.CandidateId);
+            string slug = usedSlugs.Add(baseSlug)
+                ? baseSlug
+                : $"{baseSlug}-g{c.Generation}";
+            usedSlugs.Add(slug);
+
             string title = SanitizeCouncilText(bag?.Title, $"Candidate {c.CandidateId}");
             string authors = string.Join(" + ", c.Authors.Select(a => seatMap.TryGetValue(a, out var lbl) ? lbl : a));
-            string reviewers = reviewersByCandidate.TryGetValue(c.CandidateId, out var revs) && revs.Count > 0
+            var revs = TryLookup(reviewersByKey, key, c.CandidateId);
+            string reviewers = revs is { Count: > 0 }
                 ? string.Join(", ", revs)
                 : string.Join(", ", report.Seats.Where(s => !c.Authors.Contains(s.SeatId)).Select(FormatSeatLabel));
 
             views.Add(new CouncilCandidateView(
                 Row: c,
+                CandidateKey: key,
                 Slug: slug,
                 Title: title,
                 Attribution: authors,
@@ -262,25 +356,28 @@ internal sealed record CouncilReportProjection(
         if (outcome is not ("all-vetoed" or "cancelled" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch"))
         {
             var eligible = views.Where(v => !v.IsRuledOut).ToList();
-            if (pickId is not null)
-                pick = eligible.FirstOrDefault(v => string.Equals(v.Row.CandidateId, pickId, StringComparison.Ordinal) ||
-                                                    string.Equals(v.Slug, pickId, StringComparison.OrdinalIgnoreCase));
+            if (pickRef is not null)
+                pick = eligible.FirstOrDefault(v => MatchesCandidateRef(v, pickRef));
             pick ??= eligible.OrderBy(v => v.EffectiveDragN ?? double.MaxValue).FirstOrDefault();
 
-            if (runnerUpId is not null)
-                runnerUp = eligible.FirstOrDefault(v => !ReferenceEquals(v, pick) &&
-                    (string.Equals(v.Row.CandidateId, runnerUpId, StringComparison.Ordinal) ||
-                     string.Equals(v.Slug, runnerUpId, StringComparison.OrdinalIgnoreCase)));
+            if (runnerUpRef is not null)
+                runnerUp = eligible.FirstOrDefault(v => !ReferenceEquals(v, pick) && MatchesCandidateRef(v, runnerUpRef));
             runnerUp ??= eligible.Where(v => !ReferenceEquals(v, pick))
                 .OrderBy(v => v.EffectiveDragN ?? double.MaxValue)
                 .FirstOrDefault();
         }
 
-        var finalViews = views.Select(v => v with
-        {
-            IsPick = ReferenceEquals(v, pick),
-            IsRunnerUp = ReferenceEquals(v, runnerUp)
-        }).ToArray();
+        var finalViews = views
+            .Select(v => v with
+            {
+                IsPick = ReferenceEquals(v, pick),
+                IsRunnerUp = ReferenceEquals(v, runnerUp)
+            })
+            .OrderByDescending(v => v.IsPick)
+            .ThenByDescending(v => v.IsRunnerUp)
+            .ThenBy(v => v.IsRuledOut)
+            .ThenBy(v => v.EffectiveDragN ?? double.MaxValue)
+            .ToArray();
 
         return new CouncilReportProjection(
             Outcome: outcome,
@@ -290,12 +387,56 @@ internal sealed record CouncilReportProjection(
             CoiDismissalRefused: coiRefused,
             StandInFrom: standInFrom,
             StandInTo: standInTo,
+            FallbackProvider: fallbackProvider,
+            FallbackModel: fallbackModel,
             OfflineBaselineSummary: SanitizeCouncilText(offlineBaseline),
             Pick: finalViews.FirstOrDefault(v => v.IsPick),
             RunnerUp: finalViews.FirstOrDefault(v => v.IsRunnerUp),
             RuledOut: finalViews.Where(v => v.IsRuledOut).ToArray(),
             AllCandidates: finalViews,
             Provenance: provenance);
+    }
+
+    private static string NormalizeOutcome(string? rawOutcome, string? stopCode)
+    {
+        string normalized = (rawOutcome ?? "").Trim().ToLowerInvariant();
+        if (normalized is "converged") return "converged";
+        if (normalized is "all-vetoed" or "allvetoedfallbacktot1" or "nofeasiblecandidate") return "all-vetoed";
+        if (normalized is "fallback-t2" or "fellbacktot2") return "fallback-t2";
+        if (normalized is "fallback-t1" or "fellbacktot1") return "fallback-t1";
+        if (normalized is "cancelled" or "canceled") return "cancelled";
+        if (normalized is "stopped-oversize") return "stopped-oversize";
+        if (normalized is "stopped-stale") return "stopped-stale";
+        if (normalized is "consent-mismatch") return "consent-mismatch";
+        if (normalized is "stopped-refusal" or "stoppedbyrefusal")
+        {
+            return (stopCode ?? "").ToUpperInvariant() switch
+            {
+                "WING-COUNCIL-PROMPT-OVERSIZE" => "stopped-oversize",
+                "WING-COUNCIL-STALE-PACKET" => "stopped-stale",
+                "WING-COUNCIL-CONSENT-MISMATCH" => "consent-mismatch",
+                _ => "stopped-refusal"
+            };
+        }
+        return string.IsNullOrWhiteSpace(normalized) ? "converged" : normalized;
+    }
+
+    private static bool MatchesCandidateRef(CouncilCandidateView view, string candidateRef) =>
+        string.Equals(view.CandidateKey, candidateRef, StringComparison.Ordinal) ||
+        string.Equals(view.Row.CandidateId, candidateRef, StringComparison.Ordinal) ||
+        string.Equals(view.Slug, candidateRef, StringComparison.OrdinalIgnoreCase);
+
+    private static T? TryLookup<T>(Dictionary<string, T> map, string genKey, string bareId) where T : class =>
+        map.TryGetValue(genKey, out var v) ? v : (map.TryGetValue(bareId, out var b) ? b : null);
+
+    private static bool TryLookupBlock(
+        Dictionary<string, (string Reason, string? CitedRow)> map,
+        string genKey,
+        string bareId,
+        out (string Reason, string? CitedRow) value)
+    {
+        if (map.TryGetValue(genKey, out value)) return true;
+        return map.TryGetValue(bareId, out value);
     }
 
     private sealed class CandidateMetricBag
@@ -437,25 +578,17 @@ internal sealed class CouncilConvergenceCard : Border
 
         var badgesWrap = new WrapPanel { Classes = { "toolbar-wrap" } };
         if (projection.DegradedQuorum)
-        {
             badgesWrap.Children.Add(MakeBadge("CouncilDegradedBadge", StudioCopy.CouncilDegradedBadge, "WarningBrush"));
-        }
         if (projection.LeanSkippedStage2)
-        {
             badgesWrap.Children.Add(MakeBadge("CouncilLeanBadge", StudioCopy.CouncilLeanRunNote, "MutedBrush"));
-        }
         if (badgesWrap.Children.Count > 0)
             root.Children.Add(badgesWrap);
 
         if (!string.IsNullOrWhiteSpace(projection.StandInFrom) && !string.IsNullOrWhiteSpace(projection.StandInTo))
-        {
             root.Children.Add(Note(StudioCopy.CouncilStandInCoordinator(projection.StandInFrom, projection.StandInTo)));
-        }
 
         if (projection.CoiDismissalRefused)
-        {
             root.Children.Add(Note(StudioCopy.CouncilCoiDismissalRefused, "DangerBrush", bold: true));
-        }
 
         // Terminal outcome notice for non-converged states
         if (projection.Outcome == "cancelled")
@@ -484,6 +617,12 @@ internal sealed class CouncilConvergenceCard : Border
         {
             root.Children.Add(Note(StudioCopy.CouncilConsentMismatch, "DangerBrush", bold: true));
         }
+        else if (projection.Outcome == "fallback-t2" &&
+                 !string.IsNullOrWhiteSpace(projection.FallbackProvider) &&
+                 !string.IsNullOrWhiteSpace(projection.FallbackModel))
+        {
+            root.Children.Add(Note(StudioCopy.CouncilFallbackSingleModel(projection.FallbackProvider, projection.FallbackModel), "WarningBrush", bold: true));
+        }
         else if (projection.Outcome == "fallback-t1")
         {
             root.Children.Add(Note(StudioCopy.CouncilFallbackOffline, "WarningBrush", bold: true));
@@ -491,15 +630,11 @@ internal sealed class CouncilConvergenceCard : Border
 
         // Council pick (COPY-1780)
         if (projection.Pick is { } pick)
-        {
             root.Children.Add(BuildCandidateSummaryRow("CouncilPickRow", StudioCopy.CouncilPickLabel, pick, isPick: true));
-        }
 
         // Runner-up (COPY-1781)
         if (projection.RunnerUp is { } runner)
-        {
             root.Children.Add(BuildCandidateSummaryRow("CouncilRunnerUpRow", StudioCopy.CouncilRunnerUpLabel, runner, isPick: false));
-        }
 
         // Ruled out (COPY-1783)
         if (projection.RuledOut.Count > 0)
