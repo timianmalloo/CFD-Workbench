@@ -597,7 +597,7 @@ internal static class AssistantPersistenceAndCliTests
         }
     }
 
-    private static AssistantModelEvalReceipt BuildPassingReceipt(AssistantProviderKind provider, string endpoint, string modelId)
+    internal static AssistantModelEvalReceipt BuildPassingReceipt(AssistantProviderKind provider, string endpoint, string modelId)
     {
         var items = new List<AssistantEvalItemResult>();
         foreach (var def in AssistantEvalSuite.GetSuiteDefinition())

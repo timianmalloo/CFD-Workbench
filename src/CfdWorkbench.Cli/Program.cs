@@ -81,10 +81,10 @@ public static class Cli
             await output.WriteLineAsync("       cfd-workbench cfd-run emit|status|harvest <input> [options] [--json]");
             await output.WriteLineAsync("       " + SolverTimeVerb.Usage);
             await output.WriteLineAsync("       cfd-workbench results inspect|candidates|paraview <input> [options] [--json]");
-            await output.WriteLineAsync("       cfd-workbench assistant status|eval|preview|audit [options] [--store <dir>] [--json]");
+            await output.WriteLineAsync("       cfd-workbench assistant status|eval|preview|audit|profile|council [options] [--store <dir>] [--json]");
             await output.WriteLineAsync("       cfd-workbench notebook inspect|validate <path.cfdw.json> [--json]");
             await output.WriteLineAsync("       cfd-workbench studio cmd|parse-foilreq|compile-simreq|inspect [options] [--json]");
-            await output.WriteLineAsync("       cfd-workbench wing brief|strategize|goal-seek|explain [options] [--json]");
+            await output.WriteLineAsync("       cfd-workbench wing brief|strategize|goal-seek|council|explain [options] [--json]");
             return 2;
         }
         string input = args[1];
