@@ -1046,6 +1046,106 @@ window.DOCS_INDEX = {
       "sourceSha256": "fc316c7de3e12db7ee300c2887d4fab51ec175654408893c4fa21f9378f492f8"
     },
     {
+      "id": "adr-0019-google-gemini-byok-and-settings-v2",
+      "path": "docs/adr/0019-google-gemini-byok-and-settings-v2.md",
+      "title": "ADR-0019: Google Gemini BYOK and assistant settings v2",
+      "type": "adr",
+      "status": "proposed",
+      "owner": "@t28b-arch-multi-model-council",
+      "phase": "architecture — /define-architecture (Wave 4, Ruling 370)",
+      "reviewBy": "2027-06-20",
+      "reviewSuggested": [],
+      "summary": "Add Gemini through the existing HTTP transport. Store one secret-free profile per provider, migrate v1 without losing its original bytes and require a typed frontier model for foil work.",
+      "tags": [
+        "adr",
+        "assistant",
+        "byok",
+        "gemini",
+        "credentials",
+        "persistence",
+        "migration",
+        "eval"
+      ],
+      "links": [
+        {
+          "to": "architecture-multi-model-rigor-council",
+          "rel": "documents"
+        },
+        {
+          "to": "spec-multi-model-rigor-council",
+          "rel": "implements"
+        },
+        {
+          "to": "adr-0018-hybrid-multi-section-wing-strategy-and-goal-seeking",
+          "rel": "refines"
+        },
+        {
+          "to": "design-byok-assistants",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-guided-ai-assistant",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "3b799a659b80049cda6eef0d59210fe192866000bbe5ac6bae8253caf9853eb2"
+    },
+    {
+      "id": "adr-0020-compute-mediated-multi-model-rigor-council",
+      "path": "docs/adr/0020-compute-mediated-multi-model-rigor-council.md",
+      "title": "ADR-0020: Compute-mediated Multi-Model Rigor Council",
+      "type": "adr",
+      "status": "proposed",
+      "owner": "@t28b-arch-multi-model-council",
+      "phase": "architecture — /define-architecture (Wave 4, Ruling 370)",
+      "reviewBy": "2027-06-20",
+      "reviewSuggested": [],
+      "summary": "A bounded four-stage council cross-examines wing proposals against local compute receipts. One scoped batch consent limits egress, and an immutable report preserves decisions and reconstructible FoilDSL.",
+      "tags": [
+        "adr",
+        "hydrofoil",
+        "wing-design",
+        "rigor-council",
+        "loa",
+        "persistence",
+        "foildsl",
+        "byok"
+      ],
+      "links": [
+        {
+          "to": "architecture-multi-model-rigor-council",
+          "rel": "documents"
+        },
+        {
+          "to": "spec-multi-model-rigor-council",
+          "rel": "implements"
+        },
+        {
+          "to": "adr-0019-google-gemini-byok-and-settings-v2",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0018-hybrid-multi-section-wing-strategy-and-goal-seeking",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-foildsl-authority",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "8e00b1876b7decdb9554ce3be5d55094349cd731562d503130d53f8389781228"
+    },
+    {
       "id": "adr-application-project-contract",
       "path": "docs/adr/0004-application-project-contract.md",
       "title": "Native-v1 immutable receipts and bounded admission",
@@ -1583,6 +1683,65 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "6daff1b0b1ca94b2acbd24317d64e2b7ca08c353044b5d6f0eb87e79bd13b3c4"
+    },
+    {
+      "id": "architecture-multi-model-rigor-council",
+      "path": "docs/architecture/multi-model-rigor-council.md",
+      "title": "Architecture: Google Gemini BYOK and the Multi-Model Rigor Council for Foil Design",
+      "type": "architecture",
+      "status": "draft",
+      "owner": "@t28b-arch-multi-model-council",
+      "phase": "architecture — /define-architecture (Wave 4, Ruling 370)",
+      "reviewBy": "2027-06-20",
+      "reviewSuggested": [],
+      "summary": "Two or three evaluated frontier models propose and challenge wing designs. A local engine verifies every finding against measured results and preserves the evidence needed to reproduce a pick. Four delivery slices extend the existing assistant, CLI and Studio while keeping offline design available.",
+      "tags": [
+        "architecture",
+        "gemini",
+        "byok",
+        "rigor-council",
+        "hydrofoil",
+        "wing-design",
+        "studio",
+        "loa",
+        "persistence"
+      ],
+      "links": [
+        {
+          "to": "spec-multi-model-rigor-council",
+          "rel": "implements"
+        },
+        {
+          "to": "adr-0019-google-gemini-byok-and-settings-v2",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0020-compute-mediated-multi-model-rigor-council",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0018-hybrid-multi-section-wing-strategy-and-goal-seeking",
+          "rel": "depends-on"
+        },
+        {
+          "to": "architecture-ai-multi-section-wing-goal-seeking",
+          "rel": "refines"
+        },
+        {
+          "to": "architecture-application",
+          "rel": "refines"
+        },
+        {
+          "to": "architecture-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-foildsl-authority",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "edcd40e3ae2898ef07401b05bf2719be1d9f315cb60ccaaeecd16011b5ccd21c"
     },
     {
       "id": "architecture-solver-time",
@@ -13192,7 +13351,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "160c8ca10ac06f566879443cce4013da9f400b47878f0f02cc668d2cbbeb3189"
+      "sourceSha256": "96d7bc7b84e61e54dc3c35d6c643d2adb5357223e56a0191ae0d7b152e42d0be"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -32886,6 +33045,22 @@ window.DOCS_INDEX = {
       "artifactId": "adr-0018-hybrid-multi-section-wing-strategy-and-goal-seeking"
     },
     {
+      "id": "surface-adr-0019-google-gemini-byok-and-settings-v2",
+      "path": "docs/adr/0019-google-gemini-byok-and-settings-v2.html",
+      "title": "0019 Google Gemini Byok And Settings V2",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "adr-0019-google-gemini-byok-and-settings-v2"
+    },
+    {
+      "id": "surface-adr-0020-compute-mediated-multi-model-rigor-council",
+      "path": "docs/adr/0020-compute-mediated-multi-model-rigor-council.html",
+      "title": "0020 Compute Mediated Multi Model Rigor Council",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "adr-0020-compute-mediated-multi-model-rigor-council"
+    },
+    {
       "id": "surface-knowledge-hydrofoil-workbench-06b-public-domain-and-parametric-hydrofoil-catalog",
       "path": "docs/knowledge/hydrofoil-workbench/06b-public-domain-and-parametric-hydrofoil-catalog.html",
       "title": "06B Public Domain And Parametric Hydrofoil Catalog",
@@ -33353,6 +33528,14 @@ window.DOCS_INDEX = {
       "description": "Open an interactive knowledge artifact."
     },
     {
+      "id": "surface-architecture-multi-model-rigor-council",
+      "path": "docs/architecture/multi-model-rigor-council.html",
+      "title": "Multi Model Rigor Council",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "architecture-multi-model-rigor-council"
+    },
+    {
       "id": "surface-specs-multi-model-rigor-council",
       "path": "docs/specs/multi-model-rigor-council.html",
       "title": "Multi Model Rigor Council",
@@ -33745,5 +33928,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave3-cross-harness-2026-12-20"
     }
   ],
-  "graphSha256": "534ebec5fd5e83ea29ea6a36a307908093f1b0b55068a9c01cef85f0249bcedd"
+  "graphSha256": "7d348fd7aef7a0cd32e7584e8d640183b3123c08611a2b4baa0e508317a215d9"
 };
