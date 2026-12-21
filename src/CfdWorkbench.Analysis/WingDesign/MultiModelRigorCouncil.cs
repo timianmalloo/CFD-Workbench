@@ -1,0 +1,1137 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using CfdWorkbench.Analysis.Assistant;
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.WingDesign;
+using static CfdWorkbench.Analysis.WingDesign.CouncilContextPacketBuilder;
+
+namespace CfdWorkbench.Analysis.WingDesign;
+
+/// <summary>Terminal outcome of a council run (spec §A5 <c>Council Outcome</c>).</summary>
+public enum CouncilOutcome
+{
+    Converged,
+    AllVetoedFallbackToT1,
+    NoFeasibleCandidate,
+    FellBackToT2,
+    FellBackToT1,
+    Cancelled,
+    StoppedByRefusal
+}
+
+/// <param name="MaxEvalsPerArchetype">Goal-seek evaluations per finalist, clamped to 1..8 (MRC-10).</param>
+/// <param name="WallBudgetSeconds">Goal-seek wall budget, clamped to 1..300 s (MRC-10).</param>
+/// <param name="RetryDelay">The wait before the single transient retry; defaults to <see cref="Task.Delay(TimeSpan, CancellationToken)"/>.</param>
+public sealed record CouncilEngineOptions(
+    int MaxEvalsPerArchetype = 8,
+    int WallBudgetSeconds = 300,
+    int StationCount = 3,
+    int BaselineCandidateCount = 3,
+    Func<TimeSpan, CancellationToken, Task>? RetryDelay = null,
+    Func<DateTimeOffset>? Clock = null);
+
+public sealed record CouncilSeatExclusion(AssistantProviderKind ProviderKind, string Code, string Reason);
+
+/// <summary>The zero-send preview: the consent to accept plus everything the designer must see before any byte leaves.</summary>
+public sealed record CouncilConsentPreview(
+    CouncilBatchConsent Consent,
+    IReadOnlyList<CouncilSeatExclusion> Excluded,
+    IReadOnlyList<int> RemainingDailyRequests,
+    AssistantProviderKind? CoordinatorReassignedFrom,
+    int MaxEvalsPerArchetype,
+    int WallBudgetSeconds,
+    int SuccessionOrderCount);
+
+public sealed record CouncilRunResult(
+    WingCouncilReport Report,
+    CouncilOutcome Outcome,
+    bool DegradedQuorum,
+    bool LeanSkippedStage2,
+    string? PickCandidateId,
+    string? RunnerUpCandidateId,
+    string Badge,
+    WingStrategyReport? Fallback,
+    string? StopCode,
+    int LogicalCalls,
+    int PhysicalRequests,
+    bool Tier2UnverifiedFor3dRans = true);
+
+/// <summary>The eight bounded-tag council instruments on the wing telemetry meter (architecture §5, MRC-15).</summary>
+internal static class CouncilTelemetry
+{
+    public static readonly Counter<long> Runs = WingDesignTelemetry.Meter.CreateCounter<long>("wing.council.runs");
+    public static readonly Histogram<double> DurationMs = WingDesignTelemetry.Meter.CreateHistogram<double>("wing.council.duration_ms", "ms");
+    public static readonly Counter<long> Calls = WingDesignTelemetry.Meter.CreateCounter<long>("wing.council.calls");
+    public static readonly Counter<long> Requests = WingDesignTelemetry.Meter.CreateCounter<long>("wing.council.requests");
+    public static readonly Histogram<double> CallDurationMs = WingDesignTelemetry.Meter.CreateHistogram<double>("wing.council.call.duration_ms", "ms");
+    public static readonly Counter<long> Tokens = WingDesignTelemetry.Meter.CreateCounter<long>("wing.council.tokens");
+    public static readonly Counter<long> Findings = WingDesignTelemetry.Meter.CreateCounter<long>("wing.council.findings");
+    public static readonly Counter<long> Adjudications = WingDesignTelemetry.Meter.CreateCounter<long>("wing.council.adjudications");
+
+    public static KeyValuePair<string, object?> Tag(string key, object? value) => new(key, value);
+}
+
+/// <summary>
+/// T3 Compute-Mediated Deterministic-Arbiter Rigor Council (ADR-0020, FR-192, MRC-08..MRC-15). LOA E Generate-Verify-Select
+/// with B Adversarial Ensemble cross-examination; patterns: Deterministic Verifier (<see cref="CouncilComputeBarrier"/>),
+/// Adversarial Debater (stages 2–3) and Receipt Ledger (<see cref="WingCouncilReport"/> facts). Every model call goes through
+/// the concrete <see cref="AssistantService"/>, one consented seat at a time; only local code compiles, measures,
+/// sustains a veto or picks. A pick stays Tier-2 screening evidence (<c>Tier2UnverifiedFor3dRans</c>, COMMIT-01).
+/// </summary>
+public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
+{
+    public const int OrdinarySeatWorstCaseRequests = 6;
+    public const int CoordinatorWorstCaseRequests = 8;
+    public const int MaxGoalSeekEvals = 8;
+    public const int MaxGoalSeekWallSeconds = 300;
+    public const string Redacted = "[REDACTED_IDENTITY]";
+    private const string KnowledgeQuery = "hydrofoil multi-section wing design principles cavitation tip lift";
+    private const string FallbackText = "The council could not use this reply.";
+
+    private static readonly Regex IdentityRegex = new(
+        @"(?i)\b(?:anthropic|claude|openai|chatgpt|gpt|google|gemini|fable|opus|sonnet|haiku)\b", RegexOptions.CultureInvariant);
+
+    private readonly AssistantService assistant;
+    private readonly IAssistantSettingsStore store;
+    private readonly OfflineWingStrategist offline;
+    private readonly CouncilContextPacketBuilder packets;
+    private readonly ICouncilMeasurer measurer;
+    private readonly CouncilEngineOptions options;
+    private readonly Func<DateTimeOffset> clock;
+    private readonly ConcurrentDictionary<string, PreviewState> issued = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> spent = new(StringComparer.Ordinal);
+
+    public MultiModelRigorCouncil(AssistantService assistant, IAssistantSettingsStore store,
+        CatalogEnvelopeEvaluator? envelopes = null, ICouncilMeasurer? measurer = null, CouncilEngineOptions? options = null)
+    {
+        this.assistant = assistant ?? throw new ArgumentNullException(nameof(assistant));
+        this.store = store ?? throw new ArgumentNullException(nameof(store));
+        var evaluator = envelopes ?? new CatalogEnvelopeEvaluator();
+        offline = new OfflineWingStrategist(evaluator);
+        packets = new CouncilContextPacketBuilder(evaluator);
+        this.measurer = measurer ?? new GoalSeekCouncilMeasurer();
+        this.options = options ?? new CouncilEngineOptions();
+        clock = this.options.Clock ?? (() => DateTimeOffset.UtcNow);
+    }
+
+    private int GoalSeekEvals => Math.Clamp(options.MaxEvalsPerArchetype, 1, MaxGoalSeekEvals);
+    private int GoalSeekWall => Math.Clamp(options.WallBudgetSeconds, 1, MaxGoalSeekWallSeconds);
+
+    private sealed record PreviewState(CouncilBatchConsent Consent, WingDesignBrief Brief, WingStrategyReport Baseline,
+        WingGoalSeekReport BaselineMeasured);
+
+    private sealed class CouncilStop(string code, string reason) : Exception(reason)
+    {
+        public string Code { get; } = code;
+    }
+
+    private sealed class Seat(int index, CouncilSeatSpec spec, bool coordinator)
+    {
+        public int Index { get; } = index;
+        public string Id { get; } = "seat-" + (index + 1).ToString(CultureInfo.InvariantCulture);
+        public CouncilSeatSpec Spec { get; } = spec;
+        public bool Coordinator { get; } = coordinator;
+        public string Provider => Spec.ProviderKind.ToString();
+        public volatile bool Available = true;
+        public string? LostCode;
+    }
+
+    private sealed class Candidate
+    {
+        public required BlindCandidateId Blind { get; init; }
+        public required int Generation { get; init; }
+        public required IReadOnlyList<string> Authors { get; init; }
+        public required WingStrategyProposal Parameters { get; init; }
+        public required WingStrategyCandidateRecord Original { get; init; }
+        public required WingStrategyCandidateRecord Record { get; set; }
+        public string? ParentKey { get; init; }
+        public Candidate? Parent { get; init; }
+        public IReadOnlyList<(string Field, string Text)> PeerText { get; init; } = [];
+        public WingGoalSeekCandidateResult? Measured { get; set; }
+        public IReadOnlyList<CouncilComputeReceipt> Receipts { get; set; } = [];
+        public bool Reviewed { get; set; }
+        public string Display => CouncilComputeBarrier.Display(Blind);
+        public string Ascii => CouncilComputeBarrier.Ascii(Blind);
+        public string Key => $"g{Generation.ToString(CultureInfo.InvariantCulture)}:{Display}";
+        public string Slug => $"g{Generation.ToString(CultureInfo.InvariantCulture)}-{Ascii}";
+        public bool Feasible => Measured is { Feasible: true };
+    }
+
+    private sealed class SeatCall(Seat seat, string stage, PreparedAssistantCall prepared, AssistantValidationInput input,
+        IReadOnlyList<Candidate> targets)
+    {
+        public Seat Seat { get; } = seat;
+        public string Stage { get; } = stage;
+        public PreparedAssistantCall Prepared { get; } = prepared;
+        public AssistantValidationInput Input { get; } = input;
+        public IReadOnlyList<Candidate> Targets { get; } = targets;
+        public List<Dictionary<string, object?>> Attempts { get; } = [];
+        public int InFlightOrdinal = -1;
+        public bool Finished;
+        public AssistantResponseValidation? Validation;
+        public string? RefusalCode;
+    }
+
+    private sealed class Finding(string id, Seat reviewer, CouncilAdversaryFinding raw, CouncilVetoEvidence evidence, Candidate target)
+    {
+        public string Id { get; } = id;
+        public Seat Reviewer { get; } = reviewer;
+        public CouncilAdversaryFinding Raw { get; } = raw;
+        public CouncilVetoEvidence Evidence { get; } = evidence;
+        public Candidate Target { get; } = target;
+        public Candidate? Child { get; set; }
+        public bool? ClearedOnChild { get; set; }
+    }
+
+    private sealed class Run(PreviewState state, CouncilBatchConsent consent, Seat[] seats)
+    {
+        public PreviewState State { get; } = state;
+        public CouncilBatchConsent Consent { get; } = consent;
+        public Seat[] Seats { get; } = seats;
+        public WingDesignBrief Brief => State.Brief;
+        public int Seed => Consent.Packet.Seed;
+        public string RunId { get; } = "cr-" + Identity.Blake3(Encoding.UTF8.GetBytes(consent.ConsentId + ":" +
+            consent.Packet.Seed.ToString(CultureInfo.InvariantCulture)))[..32];
+        public List<CouncilFact> Facts { get; } = [];
+        public List<Candidate> Ledger { get; } = [];
+        public List<SeatCall>? Pending;
+        public string Stage = "consent";
+        public int Logical;
+        public int Physical;
+        public bool Lean;
+        public bool Stage4Spent;
+    }
+
+    // ── Preview (MRC-08): zero sends, exact terms, exclusions and succession ─────────────────────────────────────────────
+
+    public async Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
+        AssistantProviderKind coordinator, int seed, CancellationToken ct) =>
+        (await PrepareBatchConsentAsync(brief, seats, coordinator, seed, ct).ConfigureAwait(false)).Consent;
+
+    /// <summary>
+    /// Re-resolves every roster seat against the current settings (frontier id, live v3.0 receipt, origin, limits), excludes
+    /// a seat with less than its worst-case daily headroom (6 requests; 8 for the coordinator), designates a coordinator in
+    /// roster succession order, measures the T1 baseline and freezes the packet. Sends nothing.
+    /// </summary>
+    public async Task<CouncilConsentPreview> PrepareBatchConsentAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
+        AssistantProviderKind coordinator, int seed, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(brief);
+        ArgumentNullException.ThrowIfNull(seats);
+        if (seats.Count is < 2 or > 3 || seats.Any(s => s is null) ||
+            seats.Select(s => s.ProviderKind).Distinct().Count() != seats.Count ||
+            seats.All(s => s.ProviderKind != coordinator))
+            throw new ContractError("WING-COUNCIL-ROSTER-INVALID", "A council roster names 2 or 3 distinct providers and includes its coordinator.");
+
+        var loaded = await store.LoadSettingsAsync(ct).ConfigureAwait(false);
+        if (loaded.NeverWrite) throw new ContractError(loaded.Codes.FirstOrDefault() ?? "ASSISTANT-SETTINGS");
+        var today = DateOnly.FromDateTime(clock().UtcDateTime);
+        var admitted = new List<(CouncilSeatSpec Spec, int Headroom)>();
+        var excluded = new List<CouncilSeatExclusion>();
+        foreach (var requested in seats)
+        {
+            int used = await store.CountDailyRequestsUtcAsync(requested.ProviderKind, today, ct).ConfigureAwait(false);
+            if (used == int.MaxValue)
+            {
+                excluded.Add(new(requested.ProviderKind, "ASSISTANT-QUOTA-UNAVAILABLE", "Daily usage could not be read."));
+                continue;
+            }
+            CouncilSeatSpec fresh;
+            try { fresh = CouncilSeatSpec.Resolve(loaded.Settings, requested.ProviderKind, used); }
+            catch (ContractError e)
+            {
+                excluded.Add(new(requested.ProviderKind, e.Code, e.Code == FrontierModelId.Refusal
+                    ? "Not a frontier model for foil design." : "Seat is not eligible."));
+                continue;
+            }
+            int headroom = fresh.DailyRequestCap - used;
+            if (headroom < OrdinarySeatWorstCaseRequests)
+            {
+                excluded.Add(new(requested.ProviderKind, "ASSISTANT-DAILY-CAP", "Daily cap reached"));
+                continue;
+            }
+            admitted.Add((fresh, headroom));
+        }
+        if (admitted.Count < 2)
+            throw new ContractError("WING-COUNCIL-BELOW-QUORUM",
+                "Fewer than two eligible seats: " + string.Join(", ", excluded.Select(e => $"{e.ProviderKind} {e.Code}")) +
+                ". Use the single-model strategy instead.");
+
+        AssistantProviderKind? reassignedFrom = null;
+        var designated = admitted.FirstOrDefault(a => a.Spec.ProviderKind == coordinator && a.Headroom >= CoordinatorWorstCaseRequests);
+        if (designated.Spec is null)
+        {
+            designated = admitted.FirstOrDefault(a => a.Headroom >= CoordinatorWorstCaseRequests);
+            if (designated.Spec is null)
+                throw new ContractError("ASSISTANT-DAILY-CAP", "No seat has the coordinator's worst-case daily headroom.");
+            reassignedFrom = coordinator;
+        }
+
+        var baseline = offline.Strategize(brief, Math.Clamp(options.BaselineCandidateCount, 2, 4), options.StationCount, seed, ct);
+        var baselineMeasured = measurer.Measure(new WingGoalSeekRequest(brief, baseline, 1, GoalSeekWall, seed), ct);
+        var templates = CouncilStageTemplates.Versions;
+        var packet = packets.Build(brief, baseline, baselineMeasured, seed, templates, ct);
+        var specs = admitted.Select(a => a.Spec).ToArray();
+        string consentId = ConsentIdFor(packet, specs, designated.Spec.ProviderKind, templates);
+        var consent = new CouncilBatchConsent(consentId, packet, specs, designated.Spec.ProviderKind, templates);
+        issued[consentId] = new PreviewState(consent, brief, baseline, baselineMeasured);
+        return new CouncilConsentPreview(consent, excluded, admitted.Select(a => a.Headroom).ToArray(), reassignedFrom,
+            GoalSeekEvals, GoalSeekWall, specs.Length);
+    }
+
+    // ── Run ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+    public async Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted, IProgress<CouncilProgressUpdate>? progress = null,
+        CancellationToken ct = default) =>
+        (await RunDetailedAsync(accepted, progress, ct).ConfigureAwait(false)).Report;
+
+    public async Task<CouncilRunResult> RunDetailedAsync(CouncilBatchConsent accepted,
+        IProgress<CouncilProgressUpdate>? progress = null, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(accepted);
+        if (!accepted.Accepted || !issued.TryGetValue(accepted.ConsentId, out var state) || !SameTerms(state.Consent, accepted))
+            throw new ContractError("WING-COUNCIL-CONSENT-MISMATCH", "The run is not covered by an accepted consent preview.");
+        if (!spent.TryAdd(accepted.ConsentId, 0))
+            throw new ContractError("WING-COUNCIL-CONSENT-MISMATCH", "This consent was already spent. Preview again.");
+
+        var seats = accepted.Seats.Select((s, i) => new Seat(i, s, s.ProviderKind == accepted.CoordinatorProvider)).ToArray();
+        var run = new Run(state, accepted, seats);
+        using var activity = WingDesignTelemetry.ActivitySource.StartActivity("wing.council");
+        var sw = Stopwatch.StartNew();
+        CouncilRunResult result;
+        try
+        {
+            result = await ExecuteStagesAsync(run, progress, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Independent finalization: sealing is local and synchronous, so the cancelled caller gets every completed fact.
+            FlushPending(run, cancelled: true);
+            result = Seal(run, CouncilOutcome.Cancelled, null, null, "Council cancelled at stage " + run.Stage +
+                ". An aborted request may still be billed.");
+        }
+        catch (CouncilStop stop)
+        {
+            FlushPending(run, cancelled: false);
+            result = Seal(run, CouncilOutcome.StoppedByRefusal, null, stop.Code, stop.Message);
+        }
+        sw.Stop();
+        string outcome = result.Outcome.ToString();
+        CouncilTelemetry.Runs.Add(1, CouncilTelemetry.Tag("outcome", outcome),
+            CouncilTelemetry.Tag("seats", run.Seats.Count(s => s.Available)), CouncilTelemetry.Tag("lean", run.Lean));
+        CouncilTelemetry.DurationMs.Record(sw.Elapsed.TotalMilliseconds, CouncilTelemetry.Tag("outcome", outcome));
+        activity?.SetTag("outcome", outcome);
+        return result;
+    }
+
+    private static bool SameTerms(CouncilBatchConsent a, CouncilBatchConsent b) =>
+        a.ConsentId == b.ConsentId && a.Packet == b.Packet && a.CoordinatorProvider == b.CoordinatorProvider &&
+        a.Seats.SequenceEqual(b.Seats) && a.TemplateVersions.Count == b.TemplateVersions.Count &&
+        a.TemplateVersions.All(kv => b.TemplateVersions.TryGetValue(kv.Key, out var v) && v == kv.Value);
+
+    private async Task<CouncilRunResult> ExecuteStagesAsync(Run run, IProgress<CouncilProgressUpdate>? progress, CancellationToken ct)
+    {
+        var consent = run.Consent;
+        Fact(run, "consent", "consent", Map(("consentId", consent.ConsentId), ("packetBlake3", consent.Packet.PacketBlake3),
+            ("coordinator", run.Seats.First(s => s.Coordinator).Id), ("maxLogicalCalls", consent.MaxLogicalCalls),
+            ("maxPhysicalRequests", consent.MaxPhysicalRequests), ("maxPromptBytes", CouncilBatchConsent.MaxPromptBytes),
+            ("templates", consent.TemplateVersions.OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                .ToDictionary(kv => kv.Key, kv => (object?)kv.Value)),
+            ("seats", run.Seats.Select(s => (object?)s.Id).ToList())));
+
+        // Stage 1 · OPEN ──────────────────────────────────────────────────────────────────────────────────────────
+        Enter(run, CouncilStageTemplates.Open, progress);
+        var openPlan = run.Seats.Where(s => s.Available)
+            .Select(s => (s, OpenPrompt(run))).ToList();
+        var opened = await StageAsync(run, CouncilStageTemplates.Open, openPlan, ct).ConfigureAwait(false);
+        var hypotheses = new List<(Seat Seat, WingStrategyProposal Proposal, WingStrategyCandidateRecord Record)>();
+        foreach (var call in opened.OrderBy(c => c.Seat.Index))
+        {
+            if (call.Validation?.WingStrategy is not { } proposal) continue;
+            string? code = LintPeer([proposal.Thesis, proposal.FailureEdge, .. proposal.Assumptions ?? []]);
+            WingStrategyCandidateRecord? record = null;
+            if (code == null)
+            {
+                try { record = CouncilComputeBarrier.Compile(offline, run.Brief, proposal, options.StationCount, ct); }
+                catch (ContractError e) { code = e.Code; }
+            }
+            if (code != null || record == null)
+            {
+                Fact(run, "envelope-set-aside", run.Stage, Map(("seat", call.Seat.Id), ("code", code)));
+                continue;
+            }
+            hypotheses.Add((call.Seat, proposal, record));
+        }
+        if (QuorumLost(run)) return FallbackBelowQuorum(run, hypotheses.Select(h => (h.Seat, h.Record)).ToList());
+        if (hypotheses.Count == 0)
+            return SealFallback(run, CouncilOutcome.FellBackToT1, null, "No valid Stage 1 hypothesis.", ct);
+
+        var blind1 = CouncilComputeBarrier.BlindIds(hypotheses.Count, run.Seed, 1);
+        var round1 = hypotheses.Select((h, i) => new Candidate
+        {
+            Blind = blind1[i], Generation = 1, Authors = [h.Seat.Id], Parameters = h.Proposal, Original = h.Record,
+            Record = h.Record, PeerText = PeerTexts(run, h.Proposal)
+        }).OrderBy(c => c.Blind).ToList();
+        Register(run, round1, "open");
+        Measure(run, round1, 1, adoptMeasuredBytes: true, ct);
+
+        // Stage 2 · COLLABORATE or the FR-150 lean path ─────────────────────────────────────────────────────────────
+        Enter(run, CouncilStageTemplates.Collaborate, progress);
+        List<Candidate> finalists;
+        int? leader = CouncilComputeBarrier.LeanLeader(round1.Select(c => c.Measured!).ToArray());
+        if (leader is { } lead)
+        {
+            run.Lean = true;
+            Fact(run, "lean-skip", run.Stage, Map(("leader", round1[lead].Display),
+                ("displayedCallBound", 2 * consent.Seats.Count + 1), ("reason", "FR-150 guarded dominance over every peer")));
+            finalists = CarryForward(run, round1);
+        }
+        else
+        {
+            var targets = round1.Select(c => c.Blind).ToHashSet();
+            var collaboratePlan = run.Seats.Where(s => s.Available)
+                .Select(s => (s, CollaboratePrompt(run, round1, targets))).ToList();
+            var collaborated = await StageAsync(run, CouncilStageTemplates.Collaborate, collaboratePlan, ct).ConfigureAwait(false);
+            finalists = Hybrids(run, round1, collaborated, ct);
+            if (finalists.Count == 0)
+            {
+                Fact(run, "no-valid-hybrid", run.Stage, Map(("reason", "Every hybrid was refused; the Round-1 set is tuned.")));
+                finalists = CarryForward(run, round1);
+            }
+        }
+        if (QuorumLost(run)) return FallbackBelowQuorum(run, round1.Select(c => (SeatOf(run, c.Authors[0]), c.Original)).ToList());
+        Fact(run, "goal-seek-clamp", run.Stage, Map(("maxEvalsPerArchetype", GoalSeekEvals), ("wallBudgetSeconds", GoalSeekWall),
+            ("maxWorkers", Math.Max(1, Environment.ProcessorCount / 2))));
+        Measure(run, finalists, GoalSeekEvals, adoptMeasuredBytes: true, ct);
+
+        // Stage 3 · DISCONFIRM (author ≠ reviewer for every author and co-author) ────────────────────────────────────
+        Enter(run, CouncilStageTemplates.Disconfirm, progress);
+        var reviewPlan = new List<(Seat, StagePrompt)>();
+        foreach (var seat in run.Seats.Where(s => s.Available))
+        {
+            var eligible = finalists.Where(f => !f.Authors.Contains(seat.Id)).ToList();
+            if (eligible.Count == 0)
+            {
+                Fact(run, "no-eligible-target", run.Stage, Map(("seat", seat.Id)));
+                continue;
+            }
+            reviewPlan.Add((seat, DisconfirmPrompt(run, eligible)));
+        }
+        var reviewed = await StageAsync(run, CouncilStageTemplates.Disconfirm, reviewPlan, ct).ConfigureAwait(false);
+        var findings = CollectFindings(run, reviewed);
+        foreach (var f in finalists.Where(f => !f.Reviewed))
+            Fact(run, "insufficient-review", run.Stage, Map(("candidate", f.Key), ("reason", "No independent reviewer replied.")));
+        var repairs = Repair(run, finalists, findings, ct);
+        if (QuorumLost(run)) return FallbackBelowQuorum(run, round1.Select(c => (SeatOf(run, c.Authors[0]), c.Original)).ToList());
+
+        // Stage 4 · CONVERGE (designated coordinator, or the earliest available roster seat) ──────────────────────────
+        Enter(run, CouncilStageTemplates.Converge, progress);
+        var pool = finalists.Concat(repairs).ToList();
+        var review = await ConvergeAsync(run, pool, findings, ct).ConfigureAwait(false);
+        if (review.Review == null)
+            return Seal(run, CouncilOutcome.StoppedByRefusal, null, review.Code ?? "WING-COUNCIL-NO-CONVERGENCE",
+                "No admissible convergence reply. Completed evidence is kept.");
+        return Adjudicate(run, pool, findings, review.Review, review.Coordinator);
+    }
+
+    private void Enter(Run run, string stage, IProgress<CouncilProgressUpdate>? progress)
+    {
+        run.Stage = stage;
+        progress?.Report(new CouncilProgressUpdate(stage, $"Stage {stage}",
+            run.Seats.Select(s => $"{s.Id}:{(s.Available ? "seated" : "unavailable")}").ToArray()));
+    }
+
+    // ── Prompts ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+    private sealed record StagePrompt(AssistantProposalKind Kind, string User, IReadOnlyList<UntrustedExcerpt> Excerpts,
+        string Shared, IReadOnlySet<BlindCandidateId>? Targets, IReadOnlyList<Candidate> TargetCandidates);
+
+    private static string Header(Run run, string stage, IEnumerable<Candidate> targets) =>
+        $"Stage: {stage}\npacketBlake3 = {run.Consent.Packet.PacketBlake3}\nTargets: " +
+        string.Join(", ", targets.Select(t => t.Display));
+
+    private static StagePrompt OpenPrompt(Run run)
+    {
+        string packet = run.Consent.Packet.CanonicalText;
+        string user = Header(run, CouncilStageTemplates.Open, []) + "\nPacket (canonical JSON): " + packet;
+        return new(AssistantProposalKind.WingStrategy, user, [], packet, null, []);
+    }
+
+    private static StagePrompt CollaboratePrompt(Run run, IReadOnlyList<Candidate> round1, IReadOnlySet<BlindCandidateId> targets)
+    {
+        string ledger = LedgerText(round1);
+        string packet = run.Consent.Packet.CanonicalText;
+        string user = Header(run, CouncilStageTemplates.Collaborate, round1) + "\nLedger (blind JSON): " + ledger +
+            "\nPacket (canonical JSON): " + packet;
+        return new(AssistantProposalKind.WingStrategy, user, Fences(round1), packet + "\n" + ledger, targets, round1);
+    }
+
+    private static StagePrompt DisconfirmPrompt(Run run, IReadOnlyList<Candidate> targets)
+    {
+        string ledger = LedgerText(targets);
+        string packet = run.Consent.Packet.CanonicalText;
+        string user = Header(run, CouncilStageTemplates.Disconfirm, targets) + "\nLedger (blind JSON): " + ledger +
+            "\nPacket (canonical JSON): " + packet;
+        return new(AssistantProposalKind.WingCouncilReview, user, Fences(targets), packet + "\n" + ledger,
+            targets.Select(t => t.Blind).ToHashSet(), targets);
+    }
+
+    private static StagePrompt ConvergePrompt(Run run, IReadOnlyList<Candidate> pool, IReadOnlyList<Finding> findings)
+    {
+        string ledger = LedgerText(pool);
+        string evidence = Jcs.Write(findings.Select(f => (object?)Map(("id", f.Id), ("candidate", f.Target.Display),
+            ("dimension", f.Raw.Dimension), ("claimed", f.Raw.Severity.ToString()),
+            ("effective", f.Evidence.EffectiveSeverity.ToString()), ("status", f.Evidence.Status),
+            ("receipt", f.Evidence.ReceiptId), ("receiptSupportsVeto", f.Evidence.ReceiptSupportsVeto),
+            ("repair", f.Raw.Repair == null ? null : RepairText(f.Raw.Repair)), ("repairChild", f.Child?.Display),
+            ("clearedOnChild", f.ClearedOnChild))).ToList());
+        string packet = run.Consent.Packet.CanonicalText;
+        string user = Header(run, CouncilStageTemplates.Converge, pool) + "\nLedger (blind JSON): " + ledger +
+            "\nFindings and Veto Evidence (JSON): " + evidence + "\nPacket (canonical JSON): " + packet;
+        var fences = Fences(pool).Concat(findings.Select(f => new UntrustedExcerpt("peer", f.Id + "-rationale",
+            Scrub(run, f.Raw.Rationale)))).ToArray();
+        return new(AssistantProposalKind.WingCouncilReview, user, fences, packet + "\n" + ledger + "\n" + evidence,
+            pool.Select(p => p.Blind).ToHashSet(), pool);
+    }
+
+    /// <summary>The blind ledger projection: ids, catalog ids, enums and measured rows only. Prose goes in fences.</summary>
+    private static string LedgerText(IReadOnlyList<Candidate> candidates) => Jcs.Write(candidates.Select(c =>
+        (object?)Map(("id", c.Display), ("generation", c.Generation), ("parent", c.Parent?.Display),
+            ("profiles", c.Record.Stations.Select(s => (object?)s.ProfileId).ToList()),
+            ("planformOutline", c.Record.PlanformOutline.ToString()), ("archFamily", c.Record.ArchFamily.ToString()),
+            ("archAngleDeg", Num(c.Record.ArchAngleDeg)), ("sweepDeg", Num(c.Record.SweepQuarterChordDeg)),
+            ("washoutDeg", Num(c.Record.WashoutDeg)), ("feasible", c.Feasible),
+            ("refusalCode", c.Measured?.RefusalCode),
+            // Compact rows keep a full three-finalist ledger under 32,768 bytes; no row is ever dropped to fit.
+            ("receipts", c.Receipts.Select(r => (object?)new List<object?>
+            {
+                r.ReceiptId, r.Dimension, CouncilContextPacketBuilder.Sig(r.Value), r.Unit, CouncilContextPacketBuilder.Sig(r.Threshold),
+                r.Comparator, r.Crossed
+            }).ToList()))).ToList());
+
+    private static IReadOnlyList<UntrustedExcerpt> Fences(IEnumerable<Candidate> candidates) =>
+        candidates.SelectMany(c => c.PeerText.Select(p => new UntrustedExcerpt("peer", $"{c.Ascii}-{p.Field}", p.Text))).ToArray();
+
+    private static IReadOnlyList<(string Field, string Text)> PeerTexts(Run run, WingStrategyProposal p)
+    {
+        var list = new List<(string, string)> { ("title", Scrub(run, p.ArchetypeTitle + "\n" + p.Summary)) };
+        if (!string.IsNullOrWhiteSpace(p.Thesis)) list.Add(("thesis", Scrub(run, p.Thesis)));
+        if (p.Assumptions is { Count: > 0 } a) list.Add(("assumptions", Scrub(run, string.Join("\n", a))));
+        if (!string.IsNullOrWhiteSpace(p.FailureEdge)) list.Add(("failure-edge", Scrub(run, p.FailureEdge)));
+        if (p.InheritsFrom is { Count: > 0 } traits)
+            list.Add(("traits", Scrub(run, string.Join("\n", traits.Select(t =>
+                $"{CouncilComputeBarrier.Display(t.CandidateId)}: {t.Trait} ({t.LedgerMetricCited})")))));
+        return list;
+    }
+
+    /// <summary>Strip provider and model identity from forwarded peer prose before it is fenced.</summary>
+    private static string Scrub(Run run, string? text)
+    {
+        string s = text ?? "";
+        foreach (var seat in run.Seats)
+            s = s.Replace(seat.Spec.ModelId.Value, Redacted, StringComparison.OrdinalIgnoreCase);
+        return IdentityRegex.Replace(s, Redacted);
+    }
+
+    private static string? LintPeer(IEnumerable<string?> texts)
+    {
+        foreach (string? text in texts)
+            if (text != null && !Lab01CopyLint.CheckText(text).Passed) return "lab01-forbidden-claim";
+        return null;
+    }
+
+    private static string RepairText(CouncilRepairAction r) => r.Op switch
+    {
+        CouncilRepairKind.ChannelDelta => string.Create(CultureInfo.InvariantCulture, $"ChannelDelta {r.Channel} eta {r.Eta} {r.Value}"),
+        CouncilRepairKind.AssignProfile => string.Create(CultureInfo.InvariantCulture, $"AssignProfile eta {r.Eta} {r.ProfileId}"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"{r.Op} {r.Value}")
+    };
+
+    // ── Dispatch: preflight, coverage, one transient retry, buffered facts ─────────────────────────────────────────
+
+    private async Task<IReadOnlyList<SeatCall>> StageAsync(Run run, string stage, IReadOnlyList<(Seat Seat, StagePrompt Prompt)> plan,
+        CancellationToken ct)
+    {
+        // Preflight every input before fan-out: an oversize prompt stops the run with zero sends in this stage.
+        var calls = new List<SeatCall>();
+        foreach (var (seat, prompt) in plan)
+        {
+            var input = new AssistantValidationInput(AssistantArea.Setup, prompt.Kind, SharedContextText: prompt.Shared,
+                UserPrompt: prompt.User, FallbackText: FallbackText, PacketBlake3: run.Consent.Packet.PacketBlake3,
+                CouncilStage: stage, CouncilTargets: prompt.Targets);
+            var request = new AssistantPreviewRequest(AssistantArea.Setup, prompt.Kind, CouncilStageTemplates.SystemPrompt(stage),
+                prompt.User, prompt.Excerpts, KnowledgeQuery, ValidationContext: input, CouncilSeat: seat.Spec);
+            var preview = await assistant.PreparePreviewAsync(request, RedactionContext.Empty, ct).ConfigureAwait(false);
+            if (!preview.Allowed || preview.Prepared is not { } prepared)
+            {
+                MarkUnavailable(run, seat, preview.BlockCode ?? "ASSISTANT-BLOCKED");
+                continue;
+            }
+            if (CheckPromptSize(prepared.Payload) is { } oversize)
+                throw new CouncilStop(oversize, $"The {stage} prompt needs {prepared.Payload.PromptUtf8Bytes} bytes or truncation; nothing was sent.");
+            calls.Add(new SeatCall(seat, stage, prepared, input, prompt.TargetCandidates));
+        }
+        if (run.Logical + calls.Count > run.Consent.MaxLogicalCalls)
+            throw new CouncilStop("WING-COUNCIL-CONSENT-MISMATCH", "The stage would exceed the consented call bound.");
+
+        int timeout = run.Consent.Seats.Max(s => s.TimeoutSeconds);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(2 * timeout + 60));
+        run.Pending = calls;
+        await Task.WhenAll(calls.Select(c => CallAsync(run, c, deadline.Token, ct))).ConfigureAwait(false);
+        FlushPending(run, cancelled: false);
+        return calls;
+    }
+
+    /// <summary>The fail-closed size rule: over 32,768 UTF-8 bytes, or any truncation, refuses. Ledger rows are never cut.</summary>
+    internal static string? CheckPromptSize(RedactedPromptPayload payload) =>
+        payload.Summary.PromptTruncated || payload.PromptUtf8Bytes > CouncilBatchConsent.MaxPromptBytes ||
+        Encoding.UTF8.GetByteCount(payload.CanonicalWirePreview) > CouncilBatchConsent.MaxPromptBytes
+            ? "WING-COUNCIL-PROMPT-OVERSIZE" : null;
+
+    private async Task CallAsync(Run run, SeatCall call, CancellationToken stageCt, CancellationToken userCt)
+    {
+        var seat = call.Seat;
+        Interlocked.Increment(ref run.Logical);
+        var sw = Stopwatch.StartNew();
+        string result = "cancelled";
+        try
+        {
+            for (int ordinal = 0; ordinal < 2; ordinal++)
+            {
+                if (!seat.Available) { result = "unavailable"; return; }
+                CheckCoverage(run, call);
+                if (Interlocked.Increment(ref run.Physical) > run.Consent.MaxPhysicalRequests)
+                {
+                    Interlocked.Decrement(ref run.Physical);
+                    throw new CouncilStop("WING-COUNCIL-CONSENT-MISMATCH", "The request bound in the consent is spent.");
+                }
+                // A retry reuses the exact consented body under a new request id (architecture §5 item 3).
+                var prepared = ordinal == 0 ? call.Prepared : call.Prepared with { RequestId = Guid.NewGuid().ToString("D") };
+                call.InFlightOrdinal = ordinal;
+                var exec = await assistant.ExecuteConsentedAsync(prepared, prepared.Payload.PayloadSha256, call.Input, stageCt)
+                    .ConfigureAwait(false);
+                call.InFlightOrdinal = -1;
+                var t = exec.Transport;
+                bool sent = t?.PayloadSha256 != null;
+                if (!sent) Interlocked.Decrement(ref run.Physical);
+                else
+                {
+                    CouncilTelemetry.Requests.Add(1, CouncilTelemetry.Tag("stage", call.Stage),
+                        CouncilTelemetry.Tag("provider", seat.Provider), CouncilTelemetry.Tag("retry", ordinal));
+                    if (t!.UsageInputTokens is { } tin)
+                        CouncilTelemetry.Tokens.Add(tin, CouncilTelemetry.Tag("provider", seat.Provider), CouncilTelemetry.Tag("direction", "in"));
+                    if (t.UsageOutputTokens is { } tout)
+                        CouncilTelemetry.Tokens.Add(tout, CouncilTelemetry.Tag("provider", seat.Provider), CouncilTelemetry.Tag("direction", "out"));
+                }
+                call.Attempts.Add(Map(("stage", call.Stage), ("seat", seat.Id), ("ordinal", ordinal),
+                    ("consentId", run.Consent.ConsentId), ("modelId", seat.Spec.ModelId.Value), ("sent", sent),
+                    ("payloadSha256", sent ? exec.AuditEntry.PayloadSha256 : null), ("promptUtf8Bytes", prepared.Payload.PromptUtf8Bytes),
+                    ("usageInputTokens", (object?)t?.UsageInputTokens ?? "Not recorded"),
+                    ("usageOutputTokens", (object?)t?.UsageOutputTokens ?? "Not recorded"),
+                    ("usageThoughtsTokens", (object?)t?.UsageThoughtsTokens ?? "Not recorded"),
+                    ("result", exec.Succeeded ? "ok" : "refused"), ("code", exec.ErrorCode)));
+                if (exec.Succeeded && exec.Validation is { } validation)
+                {
+                    call.Validation = validation;
+                    result = "ok";
+                    return;
+                }
+                bool transient = t is { ErrorKind: AssistantTransportErrorKind.Timeout or AssistantTransportErrorKind.RateLimitedOrQuota } ||
+                    t is { ErrorKind: AssistantTransportErrorKind.ProviderError, HttpStatusCode: >= 500 };
+                if (transient && ordinal == 0)
+                {
+                    int wait = Math.Clamp(t!.RetryAfterSeconds ?? 1, 1, 60);
+                    await (options.RetryDelay ?? Task.Delay)(TimeSpan.FromSeconds(wait), stageCt).ConfigureAwait(false);
+                    continue;
+                }
+                if (transient || !sent || t is { ErrorKind: AssistantTransportErrorKind.AuthenticationFailed })
+                {
+                    MarkUnavailable(run, seat, exec.ErrorCode ?? "ASSISTANT-REFUSED", buffer: true);
+                    result = "unavailable";
+                    return;
+                }
+                // A refused envelope leaves the seat seated (MRC-09); only its contribution is set aside.
+                call.RefusalCode = exec.ErrorCode ?? exec.Validation?.Reason ?? "ASSISTANT-REFUSED";
+                result = "refused";
+                return;
+            }
+        }
+        catch (OperationCanceledException) when (!userCt.IsCancellationRequested)
+        {
+            call.InFlightOrdinal = -1;
+            MarkUnavailable(run, seat, "WING-COUNCIL-STAGE-DEADLINE", buffer: true);
+            result = "unavailable";
+        }
+        finally
+        {
+            call.Finished = result != "cancelled";
+            CouncilTelemetry.Calls.Add(1, CouncilTelemetry.Tag("stage", call.Stage), CouncilTelemetry.Tag("provider", seat.Provider),
+                CouncilTelemetry.Tag("result", result));
+            CouncilTelemetry.CallDurationMs.Record(sw.Elapsed.TotalMilliseconds, CouncilTelemetry.Tag("stage", call.Stage),
+                CouncilTelemetry.Tag("provider", seat.Provider));
+        }
+    }
+
+    /// <summary>Coverage (spec §A5): consented packet, template, seat, origin, model and byte bound, else refuse the send.</summary>
+    private static void CheckCoverage(Run run, SeatCall call)
+    {
+        var c = run.Consent;
+        string version = CouncilStageTemplates.Versions[call.Stage];
+        bool covered = c.Accepted && c.Seats.Contains(call.Seat.Spec) && call.Prepared.CouncilSeat == call.Seat.Spec &&
+            c.TemplateVersions.TryGetValue(call.Stage, out var consented) && consented == version &&
+            call.Prepared.Payload.SystemPrompt.Contains(version, StringComparison.Ordinal) &&
+            call.Input.PacketBlake3 == c.Packet.PacketBlake3 &&
+            call.Prepared.Payload.UserPrompt.Contains(c.Packet.PacketBlake3, StringComparison.Ordinal) &&
+            call.Prepared.EndpointOrigin == call.Seat.Spec.EndpointOrigin &&
+            call.Prepared.Frontier == call.Seat.Spec.ModelId && CheckPromptSize(call.Prepared.Payload) == null;
+        if (!covered)
+            throw new CouncilStop("WING-COUNCIL-CONSENT-MISMATCH", "A request is not covered by the accepted consent.");
+    }
+
+    private readonly ConcurrentQueue<(Run Run, Seat Seat, string Code)> lostBuffer = new();
+
+    private void MarkUnavailable(Run run, Seat seat, string code, bool buffer = false)
+    {
+        if (!seat.Available) return;
+        seat.Available = false;
+        seat.LostCode = code;
+        // Inside a parallel stage the transition is buffered and flushed in roster order with the stage's other facts.
+        if (buffer) lostBuffer.Enqueue((run, seat, code));
+        else Fact(run, "seat-unavailable", run.Stage, Map(("seat", seat.Id), ("code", code)));
+    }
+
+    private void FlushPending(Run run, bool cancelled)
+    {
+        var calls = run.Pending;
+        run.Pending = null;
+        var lost = new List<(Seat Seat, string Code)>();
+        while (lostBuffer.TryDequeue(out var item))
+            if (ReferenceEquals(item.Run, run)) lost.Add((item.Seat, item.Code));
+        if (calls == null)
+        {
+            foreach (var (seat, code) in lost.OrderBy(l => l.Seat.Index))
+                Fact(run, "seat-unavailable", run.Stage, Map(("seat", seat.Id), ("code", code)));
+            return;
+        }
+        foreach (var call in calls.OrderBy(c => c.Seat.Index))
+        {
+            foreach (var attempt in call.Attempts) Fact(run, "attempt", call.Stage, attempt);
+            if (cancelled && call.InFlightOrdinal >= 0)
+                Fact(run, "attempt", call.Stage, Map(("stage", call.Stage), ("seat", call.Seat.Id), ("ordinal", call.InFlightOrdinal),
+                    ("consentId", run.Consent.ConsentId), ("modelId", call.Seat.Spec.ModelId.Value), ("result", "aborted"),
+                    ("billing", "An aborted request may still be billed.")));
+            if (call.Validation != null)
+                Fact(run, "envelope", call.Stage, Map(("seat", call.Seat.Id), ("verdict", "accepted"),
+                    ("targets", call.Targets.Select(t => (object?)t.Key).ToList())));
+            else if (call.RefusalCode != null)
+                Fact(run, "envelope-set-aside", call.Stage, Map(("seat", call.Seat.Id), ("code", call.RefusalCode)));
+            foreach (var (seat, code) in lost.Where(l => l.Seat == call.Seat))
+                Fact(run, "seat-unavailable", call.Stage, Map(("seat", seat.Id), ("code", code)));
+        }
+        foreach (var (seat, code) in lost.Where(l => calls.All(c => c.Seat != l.Seat)).OrderBy(l => l.Seat.Index))
+            Fact(run, "seat-unavailable", run.Stage, Map(("seat", seat.Id), ("code", code)));
+    }
+
+    // ── Compute barriers ─────────────────────────────────────────────────────────────────────────────────────────
+
+    private void Register(Run run, IEnumerable<Candidate> candidates, string stage)
+    {
+        foreach (var c in candidates)
+        {
+            run.Ledger.Add(c);
+            Fact(run, "candidate", stage, Map(("candidate", c.Key), ("parent", c.ParentKey),
+                ("authors", c.Authors.Select(a => (object?)a).ToList()), ("sourceBlake3", c.Record.SourceBlake3),
+                ("surfaceHash", c.Record.SurfaceHash), ("citedRuleIds", c.Record.CitedRuleIds.Select(r => (object?)r).ToList())));
+        }
+    }
+
+    private void Measure(Run run, IReadOnlyList<Candidate> candidates, int evals, bool adoptMeasuredBytes, CancellationToken ct)
+    {
+        if (candidates.Count == 0) return;
+        var records = candidates.Select(c => c.Record with { CandidateSlug = c.Slug }).ToArray();
+        var strategy = new WingStrategyReport(WingReportModels.CurrentSchemaVersion, WingReportModels.StrategyArtifactKind,
+            OfflineWingStrategist.ComputeStrategyHash(run.Brief.BriefBlake3, "T3", "council", run.Seed, records),
+            run.Brief.BriefBlake3, run.Brief, "T3", "council", run.Seed, DesignPrincipleRulebook.RulebookVersion, false, null,
+            records, 0.0);
+        var report = measurer.Measure(new WingGoalSeekRequest(run.Brief, strategy, evals, GoalSeekWall, run.Seed), ct);
+        foreach (var c in candidates)
+        {
+            var m = report.Candidates.Single(r => r.CandidateSlug == c.Slug);
+            if (adoptMeasuredBytes)
+            {
+                // The ledger carries the exact bytes that were measured (DATA-E).
+                WingReportModels.VerifyAndDecodeFoilDsl(m.FoilDslBase64Chunks, m.SourceBlake3, m.SurfaceHash);
+                c.Record = c.Record with { CandidateSlug = c.Slug, SourceBlake3 = m.SourceBlake3, SurfaceHash = m.SurfaceHash,
+                    FoilDslBase64Chunks = m.FoilDslBase64Chunks };
+            }
+            c.Measured = m;
+            c.Receipts = CouncilComputeBarrier.Receipts(c.Blind, c.Generation, m, c.Record, run.Brief);
+            Fact(run, "receipts", run.Stage, Map(("candidate", c.Key), ("evaluations", evals), ("feasible", m.Feasible),
+                ("refusalCode", m.RefusalCode), ("sourceBlake3", c.Record.SourceBlake3),
+                ("rows", c.Receipts.Select(r => (object?)Map(("id", r.ReceiptId), ("dimension", r.Dimension),
+                    ("value", Num(r.Value)), ("unit", r.Unit), ("threshold", Num(r.Threshold)), ("comparator", r.Comparator),
+                    ("crossed", r.Crossed))).ToList())));
+        }
+    }
+
+    private List<Candidate> CarryForward(Run run, IReadOnlyList<Candidate> round1)
+    {
+        var ids = CouncilComputeBarrier.BlindIds(round1.Count, run.Seed, 2);
+        var carried = round1.Select((c, i) => new Candidate
+        {
+            Blind = ids[i], Generation = 2, Authors = c.Authors, Parameters = c.Parameters, Original = c.Original,
+            Record = c.Record, ParentKey = c.Key, PeerText = c.PeerText
+        }).OrderBy(c => c.Blind).ToList();
+        Register(run, carried, run.Stage);
+        return carried;
+    }
+
+    private List<Candidate> Hybrids(Run run, IReadOnlyList<Candidate> round1, IReadOnlyList<SeatCall> calls, CancellationToken ct)
+    {
+        var accepted = new List<(Seat Seat, WingStrategyProposal Proposal, WingStrategyCandidateRecord Record)>();
+        foreach (var call in calls.OrderBy(c => c.Seat.Index))
+        {
+            if (call.Validation?.WingStrategy is not { } p) continue;
+            string? code = null;
+            if (p.InheritsFrom is not { Count: > 0 } traits) code = "WING-COUNCIL-REVIEW-INVALID";
+            else
+            {
+                foreach (var trait in traits)
+                {
+                    var source = round1.FirstOrDefault(c => c.Blind == trait.CandidateId);
+                    // Every ledgerMetricCited names a receipt id or a measured metric of the cited candidate (MRC-10).
+                    if (source == null || !source.Receipts.Any(r => r.ReceiptId == trait.LedgerMetricCited || r.Metric == trait.LedgerMetricCited))
+                    {
+                        code = "WING-COUNCIL-REVIEW-INVALID";
+                        break;
+                    }
+                }
+            }
+            if (code == null && p.GoalSeekTargets is { Count: > 8 }) code = "WING-COUNCIL-REVIEW-INVALID";
+            code ??= LintPeer(p.InheritsFrom!.Select(t => (string?)t.Trait));
+            WingStrategyCandidateRecord? record = null;
+            if (code == null)
+            {
+                try { record = CouncilComputeBarrier.Compile(offline, run.Brief, p, options.StationCount, ct); }
+                catch (ContractError e) { code = e.Code; }
+            }
+            if (code != null || record == null)
+            {
+                Fact(run, "envelope-set-aside", run.Stage, Map(("seat", call.Seat.Id), ("code", code)));
+                continue;
+            }
+            accepted.Add((call.Seat, p, record));
+        }
+        // Identical hybrids merge (same section triple, outline and arch), recording every author in roster order.
+        var groups = accepted.GroupBy(a => Signature(a.Record)).ToList();
+        var ids = CouncilComputeBarrier.BlindIds(groups.Count, run.Seed, 2);
+        var hybrids = groups.Select((g, i) =>
+        {
+            var first = g.First();
+            if (g.Count() > 1)
+                Fact(run, "merge", run.Stage, Map(("signature", g.Key), ("authors", g.Select(x => (object?)x.Seat.Id).ToList())));
+            return new Candidate
+            {
+                Blind = ids[i], Generation = 2, Authors = g.Select(x => x.Seat.Id).Distinct().ToArray(), Parameters = first.Proposal,
+                Original = first.Record, Record = first.Record, PeerText = PeerTexts(run, first.Proposal)
+            };
+        }).OrderBy(c => c.Blind).ToList();
+        Register(run, hybrids, run.Stage);
+        return hybrids;
+    }
+
+    private static string Signature(WingStrategyCandidateRecord c) =>
+        $"{string.Join("/", c.Stations.Select(s => s.ProfileId))}|{c.PlanformOutline}|{c.ArchFamily}";
+
+    private List<Finding> CollectFindings(Run run, IReadOnlyList<SeatCall> calls)
+    {
+        var findings = new List<Finding>();
+        foreach (var call in calls.OrderBy(c => c.Seat.Index))
+        {
+            if (call.Validation?.WingCouncilReview is not { Findings: { } list }) continue;
+            foreach (var t in call.Targets) t.Reviewed = true;
+            foreach (var raw in list)
+            {
+                var target = call.Targets.First(t => t.Blind == raw.CandidateId); // the validator bound findings to these targets
+                if (target.Authors.Contains(call.Seat.Id))
+                    throw new CouncilStop("WING-COUNCIL-REVIEW-INVALID", "A reviewer reached its own candidate.");
+                var evidence = CouncilComputeBarrier.Verify(raw, target.Receipts);
+                var finding = new Finding("F" + (findings.Count + 1).ToString(CultureInfo.InvariantCulture), call.Seat, raw, evidence, target);
+                findings.Add(finding);
+                Fact(run, "finding", run.Stage, Map(("finding", finding.Id), ("reviewer", call.Seat.Id), ("candidate", target.Key),
+                    ("dimension", raw.Dimension), ("claimed", raw.Severity.ToString()), ("effective", evidence.EffectiveSeverity.ToString()),
+                    ("status", evidence.Status), ("receipt", evidence.ReceiptId), ("citation", raw.ComputeReceiptCitation),
+                    ("receiptSupportsVeto", evidence.ReceiptSupportsVeto), ("repair", raw.Repair == null ? null : RepairText(raw.Repair)),
+                    ("rationale", Scrub(run, raw.Rationale))));
+                CouncilTelemetry.Findings.Add(1, CouncilTelemetry.Tag("dimension", raw.Dimension),
+                    CouncilTelemetry.Tag("severity", evidence.EffectiveSeverity.ToString()),
+                    CouncilTelemetry.Tag("cited", evidence.Status != CouncilComputeBarrier.StatusUncited));
+            }
+        }
+        return findings;
+    }
+
+    /// <summary>
+    /// One deterministic, non-iterated repair pass: per affected candidate in blind order, at most one conflict-free typed
+    /// repair over its supported vetoes; recompile, remeasure once, keep parent and child rows (MRC-11).
+    /// </summary>
+    private List<Candidate> Repair(Run run, IReadOnlyList<Candidate> finalists, IReadOnlyList<Finding> findings, CancellationToken ct)
+    {
+        var children = new List<(Candidate Child, List<Finding> Vetoes)>();
+        foreach (var parent in finalists.OrderBy(f => f.Blind))
+        {
+            var standing = findings.Where(f => f.Target == parent && f.Evidence.Standing).ToList();
+            if (standing.Count == 0) continue;
+            var actions = standing.Where(f => f.Raw.Repair != null).Select(f => f.Raw.Repair!).Distinct().ToList();
+            if (actions.Count != 1)
+            {
+                Fact(run, actions.Count == 0 ? "repair-none" : "repair-conflict", run.Stage, Map(("candidate", parent.Key),
+                    ("vetoes", standing.Select(f => (object?)f.Id).ToList())));
+                continue;
+            }
+            var action = actions[0];
+            WingStrategyCandidateRecord record;
+            var parameters = action.Op switch
+            {
+                CouncilRepairKind.SetArchAngle => parent.Parameters with { ArchAngleDeg = action.Value ?? parent.Parameters.ArchAngleDeg },
+                CouncilRepairKind.SetWashout => parent.Parameters with { WashoutDeg = action.Value ?? parent.Parameters.WashoutDeg },
+                _ => parent.Parameters
+            };
+            try
+            {
+                record = CouncilComputeBarrier.ApplyRepair(offline, run.Brief, parent.Parameters, parent.Record, action,
+                    options.StationCount, ct);
+            }
+            catch (ContractError e)
+            {
+                Fact(run, "repair-failed", run.Stage, Map(("candidate", parent.Key), ("code", e.Code)));
+                continue;
+            }
+            var child = new Candidate
+            {
+                Blind = CouncilComputeBarrier.RepairOf(parent.Blind), Generation = 3, Authors = parent.Authors,
+                Parameters = parameters, Original = record, Record = record, ParentKey = parent.Key, Parent = parent,
+                PeerText = parent.PeerText
+            };
+            children.Add((child, standing));
+            Fact(run, "repair", run.Stage, Map(("candidate", parent.Key), ("child", child.Key), ("op", RepairText(action)),
+                ("vetoes", standing.Select(f => (object?)f.Id).ToList())));
+        }
+        var made = children.Select(c => c.Child).ToList();
+        Register(run, made, run.Stage);
+        Measure(run, made, 1, adoptMeasuredBytes: true, ct);
+        foreach (var (child, vetoes) in children)
+        {
+            foreach (var veto in vetoes)
+            {
+                var cited = veto.Target.Receipts.First(r => r.ReceiptId == veto.Evidence.ReceiptId);
+                var after = child.Receipts.FirstOrDefault(r => r.Metric == cited.Metric && r.Point == cited.Point);
+                veto.Child = child;
+                veto.ClearedOnChild = after?.Crossed == false && child.Feasible;
+                Fact(run, "repair-check", run.Stage, Map(("finding", veto.Id), ("child", child.Key), ("receipt", after?.ReceiptId),
+                    ("before", Num(cited.Value)), ("after", Num(after?.Value)),
+                    ("verdict", veto.ClearedOnChild == true ? "UpheldRepaired" : "UpheldUnresolved")));
+            }
+        }
+        return made;
+    }
+
+    // ── Stage 4 and the deterministic adjudication guard ──────────────────────────────────────────────────────────
+
+    private async Task<(WingCouncilReviewProposal? Review, Seat? Coordinator, string? Code)> ConvergeAsync(Run run,
+        IReadOnlyList<Candidate> pool, IReadOnlyList<Finding> findings, CancellationToken ct)
+    {
+        var designated = run.Seats.First(s => s.Coordinator);
+        var coordinator = designated.Available ? designated : run.Seats.FirstOrDefault(s => s.Available);
+        if (coordinator == null) return (null, null, "WING-COUNCIL-BELOW-QUORUM");
+        if (coordinator != designated)
+            Fact(run, "coordinator-succession", run.Stage, Map(("from", designated.Id), ("to", coordinator.Id),
+                ("reason", designated.LostCode)));
+        string? code = null;
+        while (coordinator != null)
+        {
+            var calls = await StageAsync(run, CouncilStageTemplates.Converge, [(coordinator, ConvergePrompt(run, pool, findings))], ct)
+                .ConfigureAwait(false);
+            run.Stage4Spent = true;
+            if (calls.FirstOrDefault()?.Validation?.WingCouncilReview is { } review) return (review, coordinator, null);
+            code = calls.FirstOrDefault()?.RefusalCode ?? coordinator.LostCode ?? "WING-COUNCIL-NO-CONVERGENCE";
+            // A stand-in takes the slot only if the coordinator was lost and a consented call remains (lean path headroom).
+            var next = coordinator.Available ? null : run.Seats.FirstOrDefault(s => s.Available);
+            if (next == null || run.Logical >= run.Consent.MaxLogicalCalls) break;
+            Fact(run, "coordinator-succession", run.Stage, Map(("from", coordinator.Id), ("to", next.Id), ("reason", coordinator.LostCode)));
+            coordinator = next;
+        }
+        return (null, coordinator, code);
+    }
+
+    private CouncilRunResult Adjudicate(Run run, IReadOnlyList<Candidate> pool, IReadOnlyList<Finding> findings,
+        WingCouncilReviewProposal review, Seat? coordinator)
+    {
+        var rulings = review.Adjudications ?? [];
+        bool coi = false;
+        foreach (var f in findings)
+        {
+            var ruling = rulings.FirstOrDefault(r => r.FindingId == f.Id);
+            bool coordinatorIsAuthor = coordinator != null && f.Target.Authors.Contains(coordinator.Id);
+            string? refusal = ruling == null
+                ? (f.Evidence.Standing ? "WING-COUNCIL-UNSUPPORTED-RULING" : null)
+                : CouncilReviewVerifier.RefusalFor(ruling, coordinatorIsAuthor, f.Evidence.ReceiptSupportsVeto, f.ClearedOnChild == true);
+            coi |= refusal == "WING-COUNCIL-COI-DISMISSAL";
+            Fact(run, "adjudication", run.Stage, Map(("finding", f.Id), ("verdict", ruling?.Verdict.ToString()),
+                ("accepted", ruling != null && refusal == null), ("refusal", refusal), ("coordinatorIsAuthor", coordinatorIsAuthor),
+                ("vetoStands", f.Evidence.Standing), ("reason", ruling == null ? null : Scrub(run, ruling.Reason))));
+            if (ruling != null)
+                CouncilTelemetry.Adjudications.Add(1, CouncilTelemetry.Tag("ruling", ruling.Verdict.ToString()),
+                    CouncilTelemetry.Tag("verified", refusal == null));
+        }
+        foreach (var stray in rulings.Where(r => findings.All(f => f.Id != r.FindingId)))
+        {
+            Fact(run, "adjudication", run.Stage, Map(("finding", stray.FindingId), ("verdict", stray.Verdict.ToString()),
+                ("accepted", false), ("refusal", "WING-COUNCIL-UNSUPPORTED-RULING")));
+            CouncilTelemetry.Adjudications.Add(1, CouncilTelemetry.Tag("ruling", stray.Verdict.ToString()), CouncilTelemetry.Tag("verified", false));
+        }
+
+        // Disposition follows evidence: guarded, independently reviewed, no standing veto; a child must clear every
+        // supported veto of its parent at the same measurement coordinates.
+        bool Eligible(Candidate c, out string reason)
+        {
+            reason = "eligible";
+            var reviewedBy = c.Parent ?? c;
+            if (!c.Feasible) reason = "guard or feasibility failed";
+            else if (!reviewedBy.Reviewed) reason = "insufficient independent review";
+            else if (c.Parent == null && findings.Any(f => f.Target == c && f.Evidence.Standing)) reason = "standing HardVeto";
+            else if (c.Parent != null && findings.Any(f => f.Target == c.Parent && f.Evidence.Standing && f.ClearedOnChild != true))
+                reason = "a parent HardVeto is not cleared";
+            return reason == "eligible";
+        }
+        var eligible = new List<Candidate>();
+        foreach (var c in pool)
+        {
+            bool ok = Eligible(c, out string reason);
+            if (ok) eligible.Add(c);
+            else Fact(run, "disposition", run.Stage, Map(("candidate", c.Key), ("disposition", "ruled-out"), ("reason", reason)));
+        }
+        var order = CouncilComputeBarrier.ParetoOrder(eligible.Select(c => (c.Measured!, c.Slug)).ToArray())
+            .Select(i => eligible[i]).ToList();
+        var proposed = review.ProposedOrder?.Select(CouncilComputeBarrier.Display).ToList() ?? [];
+        Fact(run, "order", run.Stage, Map(("deterministic", order.Select(c => (object?)c.Display).ToList()),
+            ("proposed", proposed.Select(p => (object?)p).ToList()),
+            ("coordinatorOrderAgrees", proposed.Take(order.Count).SequenceEqual(order.Select(c => c.Display))),
+            ("overriddenBy", coi ? "WING-COUNCIL-COI-DISMISSAL" : null)));
+        for (int i = 0; i < order.Count; i++)
+            Fact(run, "disposition", run.Stage, Map(("candidate", order[i].Key),
+                ("disposition", i == 0 ? "pick" : i == 1 ? "runner-up" : "eligible"), ("reason", "FR-150 guarded Pareto order")));
+        if (order.Count > 0)
+            return Seal(run, CouncilOutcome.Converged, order[0], null, null, order.ElementAtOrDefault(1));
+        bool baselineFeasible = run.State.BaselineMeasured.Candidates.Any(c => c.Feasible);
+        return Seal(run, baselineFeasible ? CouncilOutcome.AllVetoedFallbackToT1 : CouncilOutcome.NoFeasibleCandidate, null, null,
+            baselineFeasible ? "Every finalist is ruled out. The T1 offline baseline is shown for comparison, not as a pick."
+                : "No feasible candidate. See the repair diagnostics.");
+    }
+
+    // ── Degradation (MRC-13): 3 → 2 → T2 → T1 with zero further requests ──────────────────────────────────────────
+
+    private static bool QuorumLost(Run run) => run.Seats.Count(s => s.Available) < 2;
+
+    private static Seat SeatOf(Run run, string id) => run.Seats.First(s => s.Id == id);
+
+    private CouncilRunResult FallbackBelowQuorum(Run run, IReadOnlyList<(Seat Seat, WingStrategyCandidateRecord Record)> hypotheses)
+    {
+        var remaining = run.Seats.FirstOrDefault(s => s.Available);
+        var own = remaining == null ? default : hypotheses.FirstOrDefault(h => h.Seat == remaining);
+        if (own.Record == null)
+            return SealFallback(run, CouncilOutcome.FellBackToT1, null,
+                "Council below quorum and no valid single-model hypothesis remains: offline T1 strategy.", CancellationToken.None);
+        return SealFallback(run, CouncilOutcome.FellBackToT2, own.Record,
+            "Council below quorum: single-model T2 strategy from the remaining seat's Stage 1 hypothesis plus offline candidates.",
+            CancellationToken.None);
+    }
+
+    private CouncilRunResult SealFallback(Run run, CouncilOutcome outcome, WingStrategyCandidateRecord? hypothesis, string reason,
+        CancellationToken ct)
+    {
+        int stations = options.StationCount;
+        WingStrategyReport report;
+        if (hypothesis == null)
+        {
+            var t1 = offline.Strategize(run.Brief, 3, stations, run.Seed, ct);
+            report = t1 with
+            {
+                StrategyBlake3 = OfflineWingStrategist.ComputeStrategyHash(run.Brief.BriefBlake3, "T1", "offline-fallback", run.Seed, t1.Candidates),
+                StrategistMode = "offline-fallback", FallbackDisclosed = true, FallbackReason = reason
+            };
+        }
+        else
+        {
+            // simplify: mirrors ByokWingStrategist's T2 composition (lines 159-168) without a send; factor a shared composer
+            // when a third caller appears.
+            var combined = new List<WingStrategyCandidateRecord>(3) { hypothesis with { StrategistTier = "T2" } };
+            foreach (var c in offline.Strategize(run.Brief, 4, stations, run.Seed, ct).Candidates)
+            {
+                if (combined.Count >= 3) break;
+                if (Signature(c) != Signature(hypothesis)) combined.Add(c);
+            }
+            report = new WingStrategyReport(WingReportModels.CurrentSchemaVersion, WingReportModels.StrategyArtifactKind,
+                OfflineWingStrategist.ComputeStrategyHash(run.Brief.BriefBlake3, "T2", "council-degraded", run.Seed, combined),
+                run.Brief.BriefBlake3, run.Brief, "T2", "council-degraded", run.Seed, DesignPrincipleRulebook.RulebookVersion,
+                true, reason, combined, 0.0);
+        }
+        Fact(run, "fallback", run.Stage, Map(("tier", report.StrategistTier), ("mode", report.StrategistMode),
+            ("strategyBlake3", report.StrategyBlake3), ("candidates", report.Candidates.Select(c => (object?)c.SourceBlake3).ToList()),
+            ("requestsAfterFallback", 0)));
+        return Seal(run, outcome, null, null, reason, fallback: report);
+    }
+
+    // ── Ledger and the sealed report ─────────────────────────────────────────────────────────────────────────────
+
+    private static void Fact(Run run, string kind, string stage, Dictionary<string, object?> data)
+    {
+        using var doc = JsonDocument.Parse(Jcs.Write(data));
+        run.Facts.Add(new CouncilFact("f" + (run.Facts.Count + 1).ToString("D4", CultureInfo.InvariantCulture), kind, stage,
+            doc.RootElement.Clone()));
+    }
+
+    private CouncilRunResult Seal(Run run, CouncilOutcome outcome, Candidate? pick, string? stopCode, string? reason,
+        Candidate? runnerUp = null, WingStrategyReport? fallback = null)
+    {
+        int seated = run.Seats.Count(s => s.Available);
+        bool degraded = seated < run.Seats.Length && outcome is CouncilOutcome.Converged or CouncilOutcome.AllVetoedFallbackToT1
+            or CouncilOutcome.NoFeasibleCandidate;
+        string badge = outcome switch
+        {
+            CouncilOutcome.Cancelled => "Council cancelled. An aborted request may still be billed.",
+            CouncilOutcome.FellBackToT2 => "Single-model strategy (council below quorum)",
+            CouncilOutcome.FellBackToT1 => "Offline strategy (council unavailable)",
+            _ when degraded => $"{seated}-model council ({run.Seats.Length - seated} seat unavailable)",
+            _ => $"{seated}-model council"
+        };
+        Fact(run, "terminal", run.Stage, Map(("outcome", outcome.ToString()), ("stage", run.Stage), ("reason", reason),
+            ("stopCode", stopCode), ("pick", pick?.Key), ("runnerUp", runnerUp?.Key), ("degradedQuorum", degraded),
+            ("badge", badge), ("leanSkippedStage2", run.Lean), ("logicalCalls", run.Logical), ("physicalRequests", run.Physical),
+            ("verificationStatus", WingReportModels.Unverified3dRansStatus), ("tier2UnverifiedFor3dRans", true)));
+        var versions = new SortedDictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["packet"] = CouncilContextPacketBuilder.PacketFormat,
+            ["rulebook"] = DesignPrincipleRulebook.RulebookVersion,
+            ["engine"] = "council-engine/1"
+        };
+        foreach (var kv in run.Consent.TemplateVersions) versions["template." + kv.Key] = kv.Value;
+        var snapshots = run.Seats.Select(s => new CouncilSeatSnapshot(s.Id, s.Spec.ProviderKind.ToString(), s.Spec.EndpointOrigin,
+            s.Spec.ModelId.Value, s.Spec.ReceiptId, s.Spec.EvaluatedAtUtc, s.Coordinator, s.Spec.DailyRequestCap,
+            s.Spec.DailyUsedUtc)).ToArray();
+        var rows = run.Ledger.Select(c => new CouncilCandidateLedgerRow(c.Display, c.Authors, c.Record.FoilDslBase64Chunks,
+            c.Record.SourceBlake3, c.Record.SurfaceHash, c.ParentKey, c.Slug, c.Generation)).ToArray();
+        var report = new WingCouncilReport(run.RunId, run.Consent.ConsentId, run.Consent.Packet.PacketBlake3,
+            run.Consent.Packet.BriefBlake3, run.Seed, versions, snapshots, rows, run.Facts.ToArray());
+        report.VerifyArtifacts();
+        return new CouncilRunResult(report, outcome, degraded, run.Lean, pick?.Key, runnerUp?.Key, badge, fallback, stopCode,
+            run.Logical, run.Physical);
+    }
+}
