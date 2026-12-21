@@ -4390,3 +4390,24 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Derive.** Convert decimal input to metres before converting it to the model's `double`.
 - **Prevent.** `Cli_CfdRun_FirstCell_30Kn_EmittedAndStagedKeys` compares the receipt hashes across units
   and checks the first cell in the emitted mesh.
+
+## 2026-12-21 · WIN32-POWER-EXECSTATE-VM-LAG
+
+- **Class.** `CallNtPowerInformation(SystemExecutionState)` reads the machine-wide `ES_DISPLAY_REQUIRED`
+  bit aggregated asynchronously by `umpo` (User-Mode Power Manager), not the synchronous per-handle
+  kernel power-request state. In GitHub Actions CI run `50700263285` on `windows-latest` (4-vCPU
+  headless Server VM), cycling `StayAwake.Hold`/`Dispose` 20 times in `< 1 ms` outpaced `umpo`, so
+  cycle 4 read `DisplayRequired() == false` immediately after `PowerSetRequest` succeeded.
+- **Sweep.** `git grep -n "CallNtPowerInformation\|SystemExecutionState\|DisplayRequired" -- src/ tests/`
+  found `src/CfdWorkbench.Analysis/CfdRun/StayAwake.cs` (production P/Invoke holder; no execution-state
+  reads) and the two checks in `tests/CfdWorkbench.Analysis.Tests/CfdRunProgressTests.cs`
+  (`HeldAwakeDuringARun` and `RepeatedHoldAndRelease`). No other callers exist in `src/` or `tests/`.
+- **Derive.** Separate synchronous per-handle kernel proof from asynchronous machine-wide observation:
+  prove immediate release on every tight cycle via the retained handle (`DangerousAddRef` +
+  `PowerClearRequest(handle, 0) == false` + `handle.IsClosed == true`) before any sleep, and wrap
+  machine-wide `SystemExecutionState` reads in a bounded settle helper (`WaitDisplayRequired`, 0 ms
+  fast path, 5 ms poll up to 250 ms) that diagnoses foreign `ES_DISPLAY_REQUIRED` holders clearly.
+- **Prevent.** `CfdRunProgressTests.WaitDisplayRequired` guards both `HeldAwakeDuringARun` and cycle 1
+  of `RepeatedHoldAndRelease`, while all 20 tight cycles of
+  `StayAwake_Dispose_ClearsImmediately_AndIsIdempotent` continue to assert synchronous per-handle
+  `PowerClearRequest == false`, idempotent disposal, and `handle.IsClosed == true`. Controlled.
