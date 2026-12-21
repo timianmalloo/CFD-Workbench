@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-21T01:30:37Z",
+  "generated": "2026-12-21T01:31:31Z",
   "audit": [
     {
       "actor": null,
@@ -55830,6 +55830,31 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-21T01:28:38Z",
       "duration_seconds": 119.0
+    },
+    {
+      "id": "al-01MAB3KAFGEYVZXY3N73EYWQTQ",
+      "shortname": "specify-multi-model-rigor-council",
+      "datetime": "2026-12-21T01:31:31Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "/specify the cross harness multi-model rigor council and Google Gemini BYOK work based on docs/proposals/multi-model-rigor-foil-design.md and Ruling 370.",
+      "summary": "Authored 3-layer bottom-up docs/specs/multi-model-rigor-council.{md,html} (MRC-01..MRC-16, US-MRC-1..7, 3 single-invariant aggregates, scoped AI-04 and COMMIT-04 amendments, COPY-1780..1823; cleared 6/6 Adversary PASS #176).",
+      "kind": "skill",
+      "skill": "specify",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/specs/multi-model-rigor-council.md",
+        "docs/specs/multi-model-rigor-council.html"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Specify Google Gemini BYOK and frontier-only Multi-Model Rigor Council across Functional/DDD, UX, and UI layers.",
+      "done_when": "3-layer specification passes all 6 Adversary lenses and joins cleanly to origin/main.",
+      "tier": "T2",
+      "fan_out": 1,
+      "started_at": "2026-12-21T01:31:31Z",
+      "duration_seconds": 0.0
     }
   ],
   "changes": [
