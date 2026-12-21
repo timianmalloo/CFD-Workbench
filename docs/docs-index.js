@@ -8473,7 +8473,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b4ac1027f001c59492d255cdca2c61defef8f74dffcd1b5949a6348ec6026809"
+      "sourceSha256": "4e6cb88b6f2df511d1a8e1bdc6fcbf0512800f4d2740a396955d4e471650bc40"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -17225,6 +17225,61 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "5d29d6437995d4d94b4bb7460c04cb91b6dc4c54d96ea4703ec1c041ef3b8046"
+    },
+    {
+      "id": "coordination-wave4-multi-model-council-2026-12-20",
+      "path": "docs/coordination/wave4-multi-model-council-2026-12-20.md",
+      "title": "Coordination plan - Wave 4 Google Gemini BYOK Provider and Multi-Model Rigor Council",
+      "type": "plan",
+      "status": "active",
+      "owner": "@carbon-nextround-owner-20261219",
+      "phase": "",
+      "reviewBy": "2027-06-20",
+      "reviewSuggested": [],
+      "summary": "Wave-4 coordination plan (Rulings 370 & 371) for delivering Google Gemini BYOK, AssistantSettings v2, and the compute-mediated 4-stage Multi-Model Rigor Council (FR-190..195) across a serial contract spine (w4-1 on Codex CLI) and a 4-way CO10-disjoint multi-harness fan-out (w4-2 Claude Code, w4-3a Grok Build, w4-3b Codex CLI, w4-4 AGY Swarm) plus pre-cleared t29-stayawake-vm-ci, coexisting with active 16-rank WSL OpenFOAM validation solves (FR-073).",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "parallelism",
+        "wave4",
+        "multi-model",
+        "gemini",
+        "rigor-council",
+        "agy-swarm",
+        "multi-harness"
+      ],
+      "links": [
+        {
+          "to": "architecture-multi-model-rigor-council",
+          "rel": "implements"
+        },
+        {
+          "to": "spec-multi-model-rigor-council",
+          "rel": "implements"
+        },
+        {
+          "to": "adr-0019-google-gemini-byok-and-settings-v2",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0020-compute-mediated-multi-model-rigor-council",
+          "rel": "depends-on"
+        },
+        {
+          "to": "forensic-review-rev2-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "f1023e3433d8111d298dbc4e8e78e8160633369a3d070f3900bfda828f3953b1"
     },
     {
       "id": "coordination-wave5-next-steps",
@@ -33926,7 +33981,15 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "coordination-wave3-cross-harness-2026-12-20"
+    },
+    {
+      "id": "surface-coordination-wave4-multi-model-council-2026-12-20",
+      "path": "docs/coordination/wave4-multi-model-council-2026-12-20.html",
+      "title": "Wave4 Multi Model Council 2026 12 20",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-wave4-multi-model-council-2026-12-20"
     }
   ],
-  "graphSha256": "4cdd52d9949a3318f0c076f36f10cba04844e619be6c1ffa715c8b3879bd04cd"
+  "graphSha256": "8c30e7e53873b8273b1e0f0c061565fdc2ad27f991b6d4bec52e55fbd12b939b"
 };
