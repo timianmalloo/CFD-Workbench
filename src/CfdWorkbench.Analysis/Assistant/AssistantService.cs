@@ -1,5 +1,7 @@
+using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.SolverSetup;
+using CfdWorkbench.Core.WingDesign;
 
 namespace CfdWorkbench.Analysis.Assistant;
 
@@ -36,7 +38,8 @@ public sealed record AssistantPreviewRequest(
     string? KnowledgeQuery = null,
     string? ModelIdOverride = null,
     AssistantValidationInput? ValidationContext = null,
-    AssistantFeatureSet Features = AssistantFeatureSet.Proposals);
+    AssistantFeatureSet Features = AssistantFeatureSet.Proposals,
+    CouncilSeatSpec? CouncilSeat = null);
 
 public sealed record PreparedAssistantCall(
     string RequestId,
@@ -49,7 +52,9 @@ public sealed record PreparedAssistantCall(
     bool KnowledgeAvailable,
     string? KnowledgeUnavailableReason,
     string? EffectiveModelId = null,
-    AssistantFeatureSet Features = AssistantFeatureSet.Proposals)
+    AssistantFeatureSet Features = AssistantFeatureSet.Proposals,
+    FrontierModelId? Frontier = null,
+    CouncilSeatSpec? CouncilSeat = null)
 {
     public string ResolvedModelId =>
         string.IsNullOrWhiteSpace(EffectiveModelId) ? SettingsSnapshot.ModelId : EffectiveModelId.Trim();
@@ -177,14 +182,48 @@ public sealed class AssistantService
 
     public event Action<AssistantTelemetryEvent>? TelemetryEmitted;
 
+    private static string? ProviderProblem(AssistantSettingsLoadResult loaded)
+    {
+        var settings = loaded.Settings;
+        if (loaded.NeverWrite) return loaded.Codes.FirstOrDefault() ?? "ASSISTANT-SETTINGS";
+        if (!settings.HasActiveProfile) return "ASSISTANT-PROVIDER-DISABLED";
+        return settings.ProviderKind switch
+        {
+            AssistantProviderKind.Anthropic or AssistantProviderKind.OpenAiCompatible => null,
+            AssistantProviderKind.GoogleGemini => FrontierModelId.ValidGeminiSegment(settings.ModelId)
+                ? null : "ASSISTANT-MODEL-ID-INVALID",
+            _ => AssistantSettings.UnknownProviderCode
+        };
+    }
+
+    private static bool IsFoil(AssistantProposalKind kind) =>
+        kind is AssistantProposalKind.WingStrategy or AssistantProposalKind.WingCouncilReview;
+
+    private static string? ResolveDispatch(AssistantSettingsLoadResult loaded, AssistantProposalKind kind,
+        CouncilSeatSpec? seat, out AssistantSettings settings)
+    {
+        settings = loaded.Settings;
+        if (seat == null) return ProviderProblem(loaded);
+        if (!IsFoil(kind)) return "WING-COUNCIL-STAGE";
+        if (loaded.NeverWrite) return loaded.Codes.FirstOrDefault() ?? "ASSISTANT-SETTINGS";
+        try
+        {
+            // Match the consent terms including receipt identity and limits. Usage is checked live per request.
+            var resolved = CouncilSeatSpec.Resolve(loaded.Settings, seat.ProviderKind, seat.DailyUsedUtc, out settings);
+            return resolved == seat ? null : "ASSISTANT-CONSENT-HASH-MISMATCH";
+        }
+        catch (ContractError e) { return e.Code; }
+    }
+
     public async Task<AssistantStatusSnapshot> GetStatusAsync(CancellationToken ct = default)
     {
         var loaded = await settingsStore.LoadSettingsAsync(ct).ConfigureAwait(false);
         var settings = loaded.Settings;
-        bool hasKey = credentials.HasKey(settings.ProviderKind);
+        bool available = ProviderProblem(loaded) == null;
+        bool hasKey = available && credentials.HasKey(settings.ProviderKind);
         var eligibility = AssistantEvalSuite.CheckModelEligibility(settings, settings.EvalReceipts);
         DateOnly todayUtc = DateOnly.FromDateTime(clock().UtcDateTime);
-        int dailyUsed = await settingsStore.CountDailyRequestsUtcAsync(todayUtc, ct).ConfigureAwait(false);
+        int dailyUsed = available ? await settingsStore.CountDailyRequestsUtcAsync(settings.ProviderKind, todayUtc, ct).ConfigureAwait(false) : 0;
 
         return new AssistantStatusSnapshot(
             CredentialStoreSupported: credentials.IsSupported,
@@ -223,12 +262,30 @@ public sealed class AssistantService
         }
 
         var loaded = await settingsStore.LoadSettingsAsync(ct).ConfigureAwait(false);
-        var settings = loaded.Settings;
-        string effectiveModelId = string.IsNullOrWhiteSpace(request.ModelIdOverride)
-            ? settings.ModelId
-            : request.ModelIdOverride.Trim();
+        var problem = ResolveDispatch(loaded, request.ProposalKind, request.CouncilSeat, out var settings);
+        AssistantPreviewResult Block(string code) =>
+            new(false, AssistantGateBlockKind.SettingsError, code, "Assistant model unavailable.", null, null, 0,
+                request.CouncilSeat?.DailyRequestCap ?? settings.DailyRequestCap);
+        if (problem != null) return Block(problem);
+        FrontierModelId? frontier = null;
+        if (IsFoil(request.ProposalKind))
+        {
+            if (request.ModelIdOverride != null) return Block(FrontierModelId.Refusal);
+            try
+            {
+                frontier = request.CouncilSeat?.ModelId ??
+                    FrontierModelId.Resolve(settings, request.ProposalKind == AssistantProposalKind.WingCouncilReview);
+            }
+            catch (ContractError e) { return Block(e.Code); }
+        }
+        string effectiveModelId = frontier?.Value ?? (string.IsNullOrWhiteSpace(request.ModelIdOverride)
+            ? settings.ModelId : request.ModelIdOverride.Trim());
+        if (settings.ProviderKind == AssistantProviderKind.GoogleGemini &&
+            !FrontierModelId.ValidGeminiSegment(request.ModelIdOverride ?? effectiveModelId))
+            return Block("ASSISTANT-MODEL-ID-INVALID");
         DateOnly todayUtc = DateOnly.FromDateTime(clock().UtcDateTime);
-        int dailyUsed = await settingsStore.CountDailyRequestsUtcAsync(todayUtc, ct).ConfigureAwait(false);
+        int dailyUsed = await settingsStore.CountDailyRequestsUtcAsync(settings.ProviderKind, todayUtc, ct).ConfigureAwait(false);
+        if (dailyUsed == int.MaxValue) return Block("ASSISTANT-QUOTA-UNAVAILABLE");
         var eligibility = AssistantEvalSuite.CheckModelEligibility(settings, settings.EvalReceipts, effectiveModelId);
 
         var endpointCheck = ByokLlmTransport.ValidateEndpointUri(settings.EndpointUrl);
@@ -285,7 +342,7 @@ public sealed class AssistantService
         }
 
         var effectiveRedaction = BuildEffectiveRedactionContext(settings.ProviderKind, redaction);
-        var prepared = BuildOfflinePreview(request, settings, effectiveRedaction);
+        var prepared = BuildOfflinePreview(request, settings, effectiveRedaction) with { Frontier = frontier };
 
         return new AssistantPreviewResult(
             Allowed: true,
@@ -360,7 +417,8 @@ public sealed class AssistantService
             KnowledgeAvailable: knowledge.Available,
             KnowledgeUnavailableReason: knowledge.UnavailableReason,
             EffectiveModelId: effectiveModelId,
-            Features: request.Features);
+            Features: request.Features,
+            CouncilSeat: request.CouncilSeat);
     }
 
     public async Task<AssistantExecutionResult> ExecuteConsentedAsync(
@@ -372,6 +430,8 @@ public sealed class AssistantService
         ArgumentNullException.ThrowIfNull(prepared);
         ArgumentNullException.ThrowIfNull(validationInput);
 
+        if (!Enum.IsDefined(prepared.SettingsSnapshot.ProviderKind))
+            throw new ContractError(AssistantSettings.UnknownProviderCode);
         if (prepared.Area == AssistantArea.Export || prepared.ProposalKind == AssistantProposalKind.None)
         {
             return await RecordBlockedAsync(
@@ -403,8 +463,34 @@ public sealed class AssistantService
                 ct: ct).ConfigureAwait(false);
         }
 
-        // AI-01: Live key re-read immediately prior to transmit so removing the key stops the next call without restart.
-        var keyResult = credentials.ReadKey(prepared.SettingsSnapshot.ProviderKind);
+        var loaded = await settingsStore.LoadSettingsAsync(ct).ConfigureAwait(false);
+        string? refusal = ResolveDispatch(loaded, prepared.ProposalKind, prepared.CouncilSeat, out var current);
+        string effectiveModelId = prepared.ResolvedModelId;
+        if (refusal == null && prepared.CouncilSeat != null && prepared.ProposalKind == AssistantProposalKind.WingStrategy)
+        {
+            if (string.IsNullOrWhiteSpace(validationInput.PacketBlake3)) refusal = "WING-COUNCIL-STALE-PACKET";
+            else if (validationInput.CouncilStage is not ("open" or "collaborate")) refusal = "WING-COUNCIL-STAGE";
+        }
+        if (refusal == null && (current.ProviderKind != prepared.SettingsSnapshot.ProviderKind ||
+            current.EndpointUrl != prepared.SettingsSnapshot.EndpointUrl || current.ModelId != prepared.SettingsSnapshot.ModelId ||
+            current.OptionalFastModelId != prepared.SettingsSnapshot.OptionalFastModelId ||
+            current.PerRequestMaxTokens != prepared.SettingsSnapshot.PerRequestMaxTokens))
+            refusal = "ASSISTANT-CONSENT-HASH-MISMATCH";
+        if (refusal == null && (IsFoil(prepared.ProposalKind) || IsFoil(validationInput.ProposalKind)))
+        {
+            try
+            {
+                var frontier = prepared.CouncilSeat?.ModelId ??
+                    FrontierModelId.Resolve(current, prepared.ProposalKind == AssistantProposalKind.WingCouncilReview);
+                if (prepared.ProposalKind != validationInput.ProposalKind || prepared.Frontier != frontier ||
+                    effectiveModelId != frontier.Value) refusal = FrontierModelId.Refusal;
+            }
+            catch (ContractError e) { refusal = e.Code; }
+        }
+        if (refusal != null)
+            return await RecordBlockedAsync(prepared, "blocked-settings", refusal,
+                "Assistant settings changed or are unavailable. Preview again.", validationInput.FallbackText, ct).ConfigureAwait(false);
+        var keyResult = credentials.ReadKey(current.ProviderKind);
         if (!keyResult.Succeeded || string.IsNullOrWhiteSpace(keyResult.Secret))
         {
             return await RecordBlockedAsync(
@@ -417,9 +503,8 @@ public sealed class AssistantService
         }
 
         // AI-06 defense in depth: verify model eligibility for EffectiveModelId on settings snapshot.
-        string effectiveModelId = prepared.ResolvedModelId;
-        var eligibility = AssistantEvalSuite.CheckModelEligibility(prepared.SettingsSnapshot, prepared.SettingsSnapshot.EvalReceipts, effectiveModelId);
-        if (Locked(prepared.SettingsSnapshot, eligibility, effectiveModelId, prepared.Features) is { } locked)
+        var eligibility = AssistantEvalSuite.CheckModelEligibility(current, current.EvalReceipts, effectiveModelId);
+        if (Locked(current, eligibility, effectiveModelId, prepared.Features) is { } locked)
         {
             return await RecordBlockedAsync(
                 prepared,
@@ -430,18 +515,11 @@ public sealed class AssistantService
                 ct: ct).ConfigureAwait(false);
         }
 
-        // Re-check UTC daily request cap right before transmit.
-        DateOnly todayUtc = DateOnly.FromDateTime(clock().UtcDateTime);
-        int dailyUsed = await settingsStore.CountDailyRequestsUtcAsync(todayUtc, ct).ConfigureAwait(false);
-        if (dailyUsed >= prepared.SettingsSnapshot.DailyRequestCap)
+        // Bind the durable debit to the exact HTTP entity, after validation and before dispatch.
+        Task<bool> Reserve(string hash, int bytes, CancellationToken token)
         {
-            return await RecordBlockedAsync(
-                prepared,
-                consentAction: "blocked-cap",
-                errorCode: "ASSISTANT-DAILY-CAP",
-                errorMessage: Labels.AssistantDailyCapReached(dailyUsed, prepared.SettingsSnapshot.DailyRequestCap),
-                fallbackText: validationInput.FallbackText,
-                ct: ct).ConfigureAwait(false);
+            var attempt = BuildAuditEntry(prepared, hash, "consented", "reserved", null, null, null, null);
+            return settingsStore.ReserveRequestCreditAsync(attempt, current.DailyRequestCap, token);
         }
 
         var transportResponse = await transport.SendAsync(
@@ -454,20 +532,26 @@ public sealed class AssistantService
                 PerRequestMaxTokens: prepared.SettingsSnapshot.PerRequestMaxTokens,
                 TimeoutSeconds: prepared.SettingsSnapshot.TimeoutSeconds,
                 ResponseJsonSchema: ResponseSchemaFor(prepared.ProposalKind)),
-            ct).ConfigureAwait(false);
+            Reserve, ct).ConfigureAwait(false);
+        if (transportResponse.PayloadSha256 == null)
+            return await RecordBlockedAsync(prepared, "blocked-admission", transportResponse.ErrorCode ?? "ASSISTANT-SETTINGS",
+                transportResponse.ErrorMessage ?? "Request refused.", validationInput.FallbackText, ct).ConfigureAwait(false);
+        string auditHash = current.ProviderKind == AssistantProviderKind.GoogleGemini || prepared.CouncilSeat != null ||
+            prepared.ProposalKind == AssistantProposalKind.WingCouncilReview
+            ? transportResponse.PayloadSha256 : recomputedWireHash;
 
         if (!transportResponse.Succeeded)
         {
             string safeErrorMsg = ByokLlmTransport.ScrubSecrets(transportResponse.ErrorMessage, keyResult.Secret);
             var errEntry = BuildAuditEntry(
                 prepared,
-                recomputedWireHash,
+                auditHash,
                 consentAction: "consented",
                 verdict: "error",
                 usageIn: transportResponse.UsageInputTokens,
                 usageOut: transportResponse.UsageOutputTokens,
                 durationMs: transportResponse.DurationMs,
-                errorCode: transportResponse.ErrorCode);
+                errorCode: transportResponse.ErrorCode) with { UsageThoughtsTokens = transportResponse.UsageThoughtsTokens };
 
             await settingsStore.AppendAuditEntryAsync(errEntry, ct).ConfigureAwait(false);
             EmitTelemetry(errEntry);
@@ -498,13 +582,13 @@ public sealed class AssistantService
         string? valErrCode = validation.Verdict == AssistantVerdict.Shown ? null : validation.Reason;
         var entry = BuildAuditEntry(
             prepared,
-            recomputedWireHash,
+            auditHash,
             consentAction: "consented",
             verdict: verdictLabel,
             usageIn: transportResponse.UsageInputTokens,
             usageOut: transportResponse.UsageOutputTokens,
             durationMs: transportResponse.DurationMs,
-            errorCode: valErrCode);
+            errorCode: valErrCode) with { UsageThoughtsTokens = transportResponse.UsageThoughtsTokens };
 
         await settingsStore.AppendAuditEntryAsync(entry, ct).ConfigureAwait(false);
         EmitTelemetry(entry);
@@ -571,7 +655,9 @@ public sealed class AssistantService
         CancellationToken ct = default)
     {
         var loaded = await settingsStore.LoadSettingsAsync(ct).ConfigureAwait(false);
+        if (ProviderProblem(loaded) is { } problem) throw new ContractError(problem);
         var initialSettings = loaded.Settings;
+        CheckEvalModel(initialSettings, targetModelId);
         string effectiveModelId = string.IsNullOrWhiteSpace(targetModelId)
             ? initialSettings.ModelId
             : targetModelId.Trim();
@@ -598,6 +684,7 @@ public sealed class AssistantService
         {
             // HOLD-4: reload fresh settings after ScoreSuiteAsync so background eval runs never clobber mid-run settings edits.
             var latestLoaded = await settingsStore.LoadSettingsAsync(ct).ConfigureAwait(false);
+            if (ProviderProblem(latestLoaded) is { } changed) throw new ContractError(changed);
             var latestSettings = latestLoaded.Settings;
             var mergedReceipts = new List<AssistantModelEvalReceipt>(latestSettings.EvalReceipts ?? []) { receipt };
             var prunedReceipts = PruneEvalReceipts(latestSettings, mergedReceipts, receipt);
@@ -621,7 +708,10 @@ public sealed class AssistantService
         string? targetModelId = null,
         CancellationToken ct = default)
     {
-        var settings = (await settingsStore.LoadSettingsAsync(ct).ConfigureAwait(false)).Settings;
+        var loaded = await settingsStore.LoadSettingsAsync(ct).ConfigureAwait(false);
+        if (ProviderProblem(loaded) is { } problem) throw new ContractError(problem);
+        var settings = loaded.Settings;
+        CheckEvalModel(settings, targetModelId);
         string effectiveModelId = string.IsNullOrWhiteSpace(targetModelId) ? settings.ModelId : targetModelId.Trim();
         var (items, cases) = await ScoreSuiteAsync(
             settings, effectiveModelId, ReadLiveKey(settings), concurrency: 1, progress: null, ct).ConfigureAwait(false);
@@ -670,11 +760,6 @@ public sealed class AssistantService
         int EstimateBytes(IReadOnlyList<AssistantModelEvalReceipt> list) =>
             System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(latestSettings with { EvalReceipts = list }, IndentedSizeJsonOptions).Length + 1_024;
 
-        string activeOrigin = AssistantEvalSuite.CanonicalizeEndpointOrigin(latestSettings.EndpointUrl ?? "");
-        string primaryModel = (latestSettings.ModelId ?? "").Trim();
-        string? fastModel = string.IsNullOrWhiteSpace(latestSettings.OptionalFastModelId)
-            ? null
-            : latestSettings.OptionalFastModelId.Trim();
         string? pinnedOrigin = preserveNewestForModel is null
             ? null
             : AssistantEvalSuite.CanonicalizeEndpointOrigin(preserveNewestForModel.EndpointOrigin);
@@ -682,10 +767,9 @@ public sealed class AssistantService
 
         bool IsProtectedTuple(AssistantProviderKind provider, string origin, string model)
         {
-            if (provider == latestSettings.ProviderKind &&
-                string.Equals(origin, activeOrigin, StringComparison.OrdinalIgnoreCase) &&
-                (string.Equals(model, primaryModel, StringComparison.Ordinal) ||
-                 (fastModel is not null && string.Equals(model, fastModel, StringComparison.Ordinal))))
+            if (latestSettings.Providers.Any(p => provider == p.ProviderKind &&
+                string.Equals(origin, AssistantEvalSuite.CanonicalizeEndpointOrigin(p.EndpointUrl), StringComparison.OrdinalIgnoreCase) &&
+                (model == p.FrontierModelId || model == p.OptionalFastModelId)))
             {
                 return true;
             }
@@ -773,6 +857,13 @@ public sealed class AssistantService
             ? new AssistantCostPerTask(settings.ModelId, 0, null, null)
             : new AssistantCostPerTask(settings.ModelId, measured.Length,
                 measured.Average(e => (double)e.UsageInputTokens!.Value), measured.Average(e => (double)e.UsageOutputTokens!.Value));
+    }
+
+    private static void CheckEvalModel(AssistantSettings settings, string? model)
+    {
+        if (settings.ProviderKind == AssistantProviderKind.GoogleGemini &&
+            !FrontierModelId.ValidGeminiSegment(model ?? settings.ModelId))
+            throw new ContractError("ASSISTANT-MODEL-ID-INVALID");
     }
 
     private string ReadLiveKey(AssistantSettings settings)
@@ -999,6 +1090,13 @@ public sealed class AssistantService
             {
                 ct.ThrowIfCancellationRequested();
                 await cooldown.WaitIfCoolingDownAsync(ct).ConfigureAwait(false);
+                var fresh = credentials.ReadKey(settings.ProviderKind);
+                if (!fresh.Succeeded || fresh.Secret != liveApiKey)
+                {
+                    resp = new(false, null, null, null, 0, null, AssistantTransportErrorKind.AuthenticationFailed,
+                        "ASSISTANT-NO-KEY", "The evaluation key was removed or replaced.");
+                    break;
+                }
                 resp = await transport.SendAsync(
                     new LlmTransportRequest(
                         ProviderKind: settings.ProviderKind,

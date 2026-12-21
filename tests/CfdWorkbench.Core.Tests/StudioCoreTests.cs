@@ -124,6 +124,7 @@ internal static class StudioCoreTests
         Check("Studio_CreateWingBriefReset_GeometryEditContractExcludesUnsupportedOps_AndGuidedCompilerNormalizesSectionAndMovableEtas",
             TestCreateWingBriefResetAndGeometryEditSectionParity);
         Check("Studio_SlashWing_ParseBriefStrategizeGoalSeekPromoteHelpAndRefusals", TestSlashWingParsingAndRefusals);
+        Check("StudioCore_WingCouncil_OptionsAndStop", TestWingCouncil);
         Check("Studio_GrillTree_FR131_StiffnessTension_OfferedResolvedFlaggedAndReopened", TestGrillTreeStiffnessTension);
     }
 
@@ -1718,6 +1719,26 @@ internal static class StudioCoreTests
         Equal(GeometryEditOpKind.ChannelDelta, mixedPreview.Operations[4].Kind);
     }
 
+    private static void TestWingCouncil()
+    {
+        static void Expect(StudioSlashCommand.Wing expected)
+        {
+            var parsed = StudioSlashCommandParser.Parse(expected.RawCommand);
+            Must(parsed.IsValid && parsed.Command == expected, $"Unexpected parse for {expected.RawCommand}: {parsed.ErrorMessage}");
+        }
+
+        Expect(new("/wing council", "council"));
+        Expect(new("/wing council stop", "council-stop"));
+        Expect(new("/wing COUNCIL STOP", "council-stop"));
+        Expect(new("/wing council --seed -42", "council", RngSeed: -42));
+        foreach (int candidates in new[] { 2, 3, 4 })
+        foreach (int stations in new[] { 3, 4 })
+        {
+            string raw = $"/wing council --stations {stations} --candidates {candidates} --seed 77";
+            Expect(new(raw, "council", Candidates: candidates, Stations: stations, RngSeed: 77));
+        }
+    }
+
     private static void TestSlashWingParsingAndRefusals()
     {
         // 1. /wing and /wing help
@@ -1792,6 +1813,11 @@ internal static class StudioCoreTests
             "/wing brief --bogus 1",
             "/wing brief --load-n 900 --mass-kg 85",
             "/wing strategize --bogus 1",
+            "/wing strategize stop",
+            "/wing council stop --seed 1",
+            "/wing council --seed 1 stop",
+            "/wing council --seed",
+            "/wing council --budget 1",
             "/wing goal-seek --bogus 1",
             "/wing goal-seek --budget"
         ];
@@ -1809,6 +1835,11 @@ internal static class StudioCoreTests
             "/wing promote bad_slug!",
             "/wing strategize --candidates 9",
             "/wing strategize --stations 5",
+            "/wing council --candidates 1",
+            "/wing council --candidates 5",
+            "/wing council --stations 2",
+            "/wing council --stations 5",
+            "/wing council --seed 2147483648",
             "/wing goal-seek --budget 0",
             "/wing goal-seek --max-evals 999",
             "/wing brief --speeds-kn 20,10"

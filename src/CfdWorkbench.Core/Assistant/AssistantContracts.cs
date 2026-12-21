@@ -27,7 +27,8 @@ public enum AssistantProposalKind
     RequirementDecomp,
     CandidateIntentDelta,
     ContextualQa,
-    WingStrategy
+    WingStrategy,
+    WingCouncilReview
 }
 
 /// <summary>
@@ -97,7 +98,8 @@ public sealed record GeometryEditDraftSpec(
 public enum AssistantProviderKind
 {
     Anthropic,
-    OpenAiCompatible
+    OpenAiCompatible,
+    GoogleGemini
 }
 
 public enum ProvenanceTag
@@ -122,25 +124,56 @@ public sealed record AssistantFieldProvenance(
     string ValueDisplay,
     string Reason);
 
-/// <summary>
-/// Closed-DTO installation-local settings (cfdw-assistant v1).
-/// INVARIANT: Contains ZERO API key, secret, or token property.
-/// </summary>
+public sealed record ProviderProfile(
+    AssistantProviderKind ProviderKind, bool Enabled, string EndpointUrl, string FrontierModelId,
+    string? OptionalFastModelId = null, int DailyRequestCap = AssistantSettings.DefaultDailyRequestCap,
+    int PerRequestMaxTokens = AssistantSettings.DefaultPerRequestMaxTokens,
+    int TimeoutSeconds = AssistantSettings.DefaultTimeoutSeconds);
+
+/// <summary>Secret-free profile set. Legacy init accessors replace only the selected profile.</summary>
 public sealed record AssistantSettings(
-    string Format,
-    int Version,
-    AssistantProviderKind ProviderKind,
-    string EndpointUrl,
-    string ModelId,
-    int PerRequestMaxTokens,
-    int DailyRequestCap,
-    int TimeoutSeconds,
-    IReadOnlyList<AssistantModelEvalReceipt> EvalReceipts,
-    string? OptionalFastModelId = null,
-    bool ShowContextualTooltips = true)
+    string Format, int Version, IReadOnlyList<ProviderProfile> Providers, AssistantProviderKind? ActiveProvider,
+    IReadOnlyList<AssistantProviderKind> CouncilRoster, AssistantProviderKind? CoordinatorProvider,
+    IReadOnlyList<AssistantModelEvalReceipt> EvalReceipts, bool ShowContextualTooltips = true)
 {
+    public AssistantSettings(string Format, int Version, AssistantProviderKind ProviderKind,
+        string EndpointUrl, string ModelId, int PerRequestMaxTokens, int DailyRequestCap, int TimeoutSeconds,
+        IReadOnlyList<AssistantModelEvalReceipt> EvalReceipts, string? OptionalFastModelId = null,
+        bool ShowContextualTooltips = true)
+        : this(Format, Version, [new(ProviderKind, true, EndpointUrl, ModelId, OptionalFastModelId,
+            DailyRequestCap, PerRequestMaxTokens, TimeoutSeconds)], ProviderKind, [], null, EvalReceipts, ShowContextualTooltips) { }
+
     public const string FormatId = "cfdw-assistant";
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
+    public const string DefaultGeminiEndpoint = "https://generativelanguage.googleapis.com";
+    public const string FutureVersionCode = "ASSISTANT-SETTINGS-FUTURE-VERSION";
+    public const string UnknownProviderCode = "ASSISTANT-PROVIDER-UNKNOWN";
+    public int LoadedSchemaVersion { get; init; } = Version;
+    public bool FutureVersionReadOnly => LoadedSchemaVersion > CurrentVersion;
+    public bool HasActiveProfile => Providers.Any(p => p.ProviderKind == ActiveProvider && p.Enabled);
+    private ProviderProfile Selected => Providers.FirstOrDefault(p => p.ProviderKind == ActiveProvider)
+        ?? new(ProviderKind, false, "", "");
+
+    private IReadOnlyList<ProviderProfile> Replace(ProviderProfile profile) =>
+        Providers.Select(p => p.ProviderKind == ActiveProvider ? profile : p).ToArray();
+
+    public AssistantProviderKind ProviderKind
+    {
+        get => ActiveProvider ?? AssistantProviderKind.Anthropic;
+        init
+        {
+            if (!Providers.Any(p => p.ProviderKind == value))
+                Providers = HasActiveProfile ? Replace(Selected with { ProviderKind = value })
+                    : [.. Providers, new(value, true, "", "")];
+            ActiveProvider = value;
+        }
+    }
+    public string EndpointUrl { get => Selected.EndpointUrl; init => Providers = Replace(Selected with { EndpointUrl = value }); }
+    public string ModelId { get => Selected.FrontierModelId; init => Providers = Replace(Selected with { FrontierModelId = value }); }
+    public string? OptionalFastModelId { get => Selected.OptionalFastModelId; init => Providers = Replace(Selected with { OptionalFastModelId = value }); }
+    public int DailyRequestCap { get => Selected.DailyRequestCap; init => Providers = Replace(Selected with { DailyRequestCap = value }); }
+    public int PerRequestMaxTokens { get => Selected.PerRequestMaxTokens; init => Providers = Replace(Selected with { PerRequestMaxTokens = value }); }
+    public int TimeoutSeconds { get => Selected.TimeoutSeconds; init => Providers = Replace(Selected with { TimeoutSeconds = value }); }
     public const int MinPerRequestMaxTokens = 128;
     public const int MaxPerRequestMaxTokens = 16_384;
     // A validated live RequirementDecomp reply measured 2,543 output tokens (docs/proof/assistant-live-eval); 2,048 cut it off.
@@ -243,7 +276,8 @@ public sealed record AssistantAuditEntry(
     int? UsageInputTokens,
     int? UsageOutputTokens,
     long? DurationMs,
-    string? ErrorCode);
+    string? ErrorCode,
+    int? UsageThoughtsTokens = null);
 
 public sealed record CredentialStoreResult(
     bool Succeeded,
@@ -280,4 +314,11 @@ public interface IAssistantSettingsStore
     Task<bool> AppendAuditEntryAsync(AssistantAuditEntry entry, CancellationToken ct = default);
     Task<IReadOnlyList<AssistantAuditEntry>> ReadAuditEntriesAsync(int maxEntries = 200, CancellationToken ct = default);
     Task<int> CountDailyRequestsUtcAsync(DateOnly utcDate, CancellationToken ct = default);
+    Task<int> CountDailyRequestsUtcAsync(AssistantProviderKind provider, DateOnly utcDate, CancellationToken ct = default)
+        => CountDailyRequestsUtcAsync(utcDate, ct);
+
+    // Adapter for in-memory harness stores. The durable implementation locks, checks and flushes before dispatch.
+    async Task<bool> ReserveRequestCreditAsync(AssistantAuditEntry attempt, int cap, CancellationToken ct = default)
+        => await CountDailyRequestsUtcAsync(attempt.ProviderKind, DateOnly.FromDateTime(attempt.TimestampUtc.UtcDateTime), ct)
+            .ConfigureAwait(false) < cap;
 }
