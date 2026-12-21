@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-21T02:23:12Z",
+  "generated": "2026-12-21T02:23:39Z",
   "audit": [
     {
       "actor": null,
@@ -55942,6 +55942,31 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-21T02:18:14Z",
       "duration_seconds": 297.0
+    },
+    {
+      "id": "al-01MAB6JSHR6198AJT1SHJBQ9DB",
+      "shortname": "coordination-wave4-multi-model-council-2026-12-20",
+      "datetime": "2026-12-21T02:23:39Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "/prepare-for-coordination and add Wave-4 Multi-Model Rigor Council + Google Gemini BYOK work (FR-190..195) to pending backlog for 4-harness parallel delivery (Ruling 371).",
+      "summary": "Authored docs/coordination/wave4-multi-model-council-2026-12-20.{md,html} (6 tracks across AGY Neon, Claude Opus, Codex Astra, Grok 4.7; 4 struck tracks; GO14a/DC-189 guards) and added FR-190..195 to docs/backlog/forensic-review-rev2.{md,html}.",
+      "kind": "skill",
+      "skill": "prepare-for-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/wave4-multi-model-council-2026-12-20.md",
+        "docs/backlog/forensic-review-rev2.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Derive CO10-disjoint 4-harness Wave-4 execution plan and pending backlog items FR-190..195.",
+      "done_when": "Coordination plan and backlog FR-190..195 pass 3/3 Adversary lenses and join cleanly to origin/main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-21T02:23:39Z",
+      "duration_seconds": 0.0
     }
   ],
   "changes": [
