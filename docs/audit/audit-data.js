@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-22T01:02:40Z",
+  "generated": "2026-12-22T02:40:13Z",
   "audit": [
     {
       "actor": null,
@@ -56056,6 +56056,40 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-22T01:00:15Z",
       "duration_seconds": 145.0
+    },
+    {
+      "id": "al-01MADSXTHPR0JAJK3SP2B269CQ",
+      "shortname": "join-t2b-fr160-warmwaterbase-unlock-r372",
+      "datetime": "2026-12-22T02:40:12Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "Joined wave2b/t2b-fr160-envelope-unlock (4cc57c55, 4/4 Adversary PASS #236) + fix-vp-race (662203d1, 3/3 Adversary PASS #240): activated RunSetupRefusals.ActiveEnvelope = CheckedWingEnvelope.WarmWaterBase live across Studio /solve, Desktop RunWorkspaceView, and CLI cfd-run/studio, aligned StudioSolvePlan.CheckedOn() (COPY-1557/1558), closed FR-082, FR-111, FR-135, and P0 FR-160 under Ruling 372, eliminated StudioFlowViewportControl composition-thread torn legend snapshot (AVALONIA-COMPOSITION-TORN-RENDER-SNAPSHOT), and recorded GO17 Planned vs Actual across Waves 1-4 coordination plans. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/fr160-envelope/README.md",
+        "docs/backlog/forensic-review-rev2.md",
+        "docs/lessons/defect-classes.md",
+        "docs/coordination/next-round-2026-12-19.md",
+        "docs/coordination/wave3-cross-harness-2026-12-20.md",
+        "docs/coordination/wave4-multi-model-council-2026-12-20.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Unlock CheckedWingEnvelope.WarmWaterBase live across all E7 surfaces under Ruling 372 and close P0 FR-160, FR-082, FR-111, and FR-135.",
+      "done_when": "Full 4-assembly C# test ring, Python unittest, readiness-ring, check-docs, xaml-token-lint, and 12/12 verify gates pass and push cleanly to origin/main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-22T02:21:40Z",
+      "duration_seconds": 1112.0
     }
   ],
   "changes": [
