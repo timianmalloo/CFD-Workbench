@@ -205,7 +205,7 @@ Following Ruling 363 (`t7b-spalding-activate` joined on `main` at `043c3515`), `
 | 8 | `t245_a3_sp` | tapered | fresh 24.5 C | +3 deg | 1.15 um / auto Spalding | `8405f019` | **PASS** (`spalding-all-yplus`, v3) | `0.941` | `1.933` (corner 1.933, cap 1.782, wing 1.313) | `0.185974` | `0.0118813` | iter 1002 (`Converged: residuals <= 3.5e-06`) | 3 h 38 m (record 3.34 h) | **PASS** |
 | 9 | `e245_a3_sp` | example | fresh 24.5 C | +3 deg | 1.15 um / auto Spalding | `f3458a45` | **PASS** (`spalding-all-yplus`, v3) | `0.962` | `1.871` (corner 1.871, cap 1.722, wing 1.434) | `0.193232` | `0.0119575` | iter 946 (`Converged: residuals <= 3.4e-06`) | 2 h 47 m (record 2.56 h) | **PASS** |
 | 10 | `e18s_a10_sp` | example | salt 18 C | +10 deg | 1.15 um / auto Spalding | `9a0358d7` | **PASS** (`spalding-all-yplus`, v3) | `0.884` | `1.979` (corner 1.803, cap 1.906, wing 1.979) | `0.743501` | `0.0386313` | iter 1278 (`Converged: residuals <= 1.6e-06`) | 3 h 16 m (record 3.16 h) | **PASS** |
-| 11 | `a10k25` | example | salt 15 C | +10 deg | 1.25 um / auto Spalding (Ruling 351, no override) | — | — | — | — | — | — | — | — | pending |
+| 11 | `a10k25` | example | salt 15 C | +10 deg | 1.25 um / auto Spalding (Ruling 351, no override) | `f81c67d8` | **PASS** (`spalding-all-yplus`, v3) | `0.883` | `2.028` (corner 1.779, cap 1.791, wing 2.028) | `0.742773` | `0.0386663` | iter 1258 (`Converged: residuals <= 1.7e-06`) | 2 h 41 m (record 2.55 h) | **PASS** |
 
 ### Run 1 (`r1_spalding`, `6f6807bb`) — Paired `R1` (`8444f0fa`) Equivalence Gate (`spalding-wall-law-fallback.md` §5.2)
 
@@ -234,5 +234,21 @@ Following Ruling 363 (`t7b-spalding-activate` joined on `main` at `043c3515`), `
 - **Paired `+10 deg` cross-check vs `1.00 um` WallResolved `74c28e9a` (`8 344 445` cells):**
   `Cl = 0.711559` vs `0.711735` (`dCl = -1.76e-4`, `-0.025 %`, inside `clDriftToCome = 3.12e-4`);
   `Cd = 0.0414982` vs `0.0414255` (`dCd = +7.27e-5`, `+0.176 %`, well inside `FR-086` `6.8 %` `p = 1` and `3.2 %` `p = 2` bands).
+
+### Wave-2b summary (11 / 11 PASS — ready for Owner `WarmWaterBase` unlock ruling)
+
+- **All 11 of 11 pre-registered Ruling 363 runs passed on the first run** with zero reruns, zero gate relaxations, and `0` turbulence-bounding
+  events in any averaging window:
+  - Maximum measured `y+ p95` across the entire 25 kn warm-water matrix: **`1.067`** (`e245_a10_sp`, vs `2.0` limit — `46.6 %` margin).
+  - Maximum measured `y+ max` across the entire 25 kn warm-water matrix: **`2.391`** (`t245_a10_sp`, vs `3.5` limit — `31.7 %` margin;
+    strictly inside the viscous sublayer `< 5.0`).
+  - Both `+3 deg` (`r1_spalding`: `|dCd| = 0.00044 %` vs `R1`) and `+10 deg` (`t245_a10_sp`: `+0.176 %` vs `1.00 um` `74c28e9a`) paired
+    cross-checks agree well inside `FR-086` uncertainty and iterative creep.
+  - Run 11 (`a10k25`, `f81c67d8`, Ruling 351 re-registered in `docs/proof/fr084-angles/r351-10deg-pass-rule.md`) ran with no
+    `--beyond-checked-limit` override, auto-sized to the `1.25 um` thin cell (`5 690 234` cells, first-layer median `2.500 um`,
+    `meshHash = 83116554...` vs `e272b6f4`'s `1.40 um` / `2.800 um` standard cell), and passed (`y+ p95 = 0.883`, `y+ max = 2.028`,
+    `Converged` iter `1258`).
+- `RunSetupRefusals.ActiveEnvelope` stays at `CheckedWingEnvelope.InterimR351` until the Owner rules to unlock `WarmWaterBase`
+  (`8–25 kn`, `18–24.5 C` salt/fresh, `-4..+10 deg`).
 
 Raw solve directories stay outside git in `.tmp-cfd/fr160-runs/<case>`.
