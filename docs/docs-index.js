@@ -1093,7 +1093,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d365af42ad11b3a15656657893c1aabf7e4868b5579167e5d5d7263138ef0bb5"
+      "sourceSha256": "ac06443a5ffff1ea9269d46bd3f95004b48ed72306c456ab91576e74dc91be0c"
     },
     {
       "id": "adr-0020-compute-mediated-multi-model-rigor-council",
@@ -8230,7 +8230,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "15dad6d0880f60812865be284b72d22450d7339fc0fa55d1a2872799daa49873"
+      "sourceSha256": "6019fc7311c07742e86072a58871910091ad3e2f3c21841e9a38e51506d926aa"
     },
     {
       "id": "domain-experts",
@@ -13926,6 +13926,53 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "bcf9c99642949d00811007a0330abba0eb7d1070bf4776774eee23727266500d"
+    },
+    {
+      "id": "investigation-openai-responses-json-input-and-400-retry",
+      "path": "docs/investigations/openai-responses-json-input-and-400-retry.md",
+      "title": "Investigation: OpenAI POST /v1/responses HTTP 400 param='input' json_object rejection and pre-billing error pipeline ordering",
+      "type": "investigation",
+      "status": "resolved",
+      "owner": "@timianmalloo",
+      "phase": "implement",
+      "reviewBy": "2027-01-22",
+      "reviewSuggested": [],
+      "summary": "Live wire verification against https://api.openai.com/v1/responses proved why OpenAI eval v3.0 failed with ASSISTANT-HTTP-400 across all 17 live cases immediately after commit 9c5e98ba: OpenAI's Responses API validates text.format.type=\"json_object\" exclusively against param=\"input\" (ignoring top-level \"instructions\"), and runs that HTTP 400 request-schema validator BEFORE its HTTP 429 credit_balance_exhausted billing gate. Moving developer and user prompts into a structured role-message array inside \"input\", enforcing a transport-level \"json\" keyword guard across all three json_object wire builders (OpenAI /v1/responses, OpenAI-compatible /v1/chat/completions, and xAI Grok /v1/chat/completions), latching deterministic config HTTP 400/404 failures, and surfacing dedicated billing/auth banner headings with deduplicated case diagnostics eliminates the defect class.",
+      "tags": [
+        "assistant",
+        "byok",
+        "openai",
+        "grok",
+        "eval-v3",
+        "responses-api",
+        "json-object",
+        "http-400",
+        "quota"
+      ],
+      "links": [
+        {
+          "to": "investigation-openai-eval-quota-and-wire-failures",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-multi-model-rigor-council",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0019-google-gemini-byok-and-settings-v2",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-byok-assistants",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "14f58bf35d07389c90eafad5068369cf21ac274526b4cbdb4014b0d16808a7ac"
     },
     {
       "id": "investigation-pce-escape-flake",
@@ -33733,6 +33780,14 @@ window.DOCS_INDEX = {
       "artifactId": "investigation-openai-eval-quota-and-wire-failures"
     },
     {
+      "id": "surface-investigations-openai-responses-json-input-and-400-retry",
+      "path": "docs/investigations/openai-responses-json-input-and-400-retry.html",
+      "title": "Openai Responses Json Input And 400 Retry",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "investigation-openai-responses-json-input-and-400-retry"
+    },
+    {
       "id": "surface-proposals-p2p-solver-offload",
       "path": "docs/proposals/p2p-solver-offload.html",
       "title": "P2P Solver Offload",
@@ -34101,5 +34156,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave4-multi-model-council-2026-12-20"
     }
   ],
-  "graphSha256": "c690c83f880a6f21355744a977cbee1762a4ed28149908bfe1c996f92dfa761a"
+  "graphSha256": "dec38c191b467b545c397d359f7bcc3b7151a5f31e03c60162885b7a554b58f7"
 };

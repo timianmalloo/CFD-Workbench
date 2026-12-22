@@ -1163,8 +1163,8 @@ public partial class AssistantSettingsDialog : Window
         }
         else if (hasTransportErr)
         {
-            EvalStatusBadgeText.Text = eligibility.StatusLabel;
             var codes = eligibility.TransportErrorCodes ?? [];
+            EvalStatusBadgeText.Text = AssistantCopy.EvalTransportBannerHeading(codes, eligibility.StatusLabel);
             string detail = AssistantCopy.EvalTransportErrorDetail(codes);
             if (codes.Contains("ASSISTANT-TIMEOUT", StringComparer.Ordinal))
                 detail = $"{detail} {AssistantCopy.EvalTimeoutRetryHint}";

@@ -4495,3 +4495,37 @@ checks every retained size against its log and matches each trace mesh to its wa
   2-tuple single-provider pruning `<= 48,000 B`, and `OpenAiEvalInvestigation_*` persists 5 full 23-case
   live v3.0 receipts across all 4 active providers (`Anthropic` primary+fast, `OpenAiCompatible`,
   `GoogleGemini`, `XaiGrok`). Controlled.
+
+## 2026-12-22 · UNSPIKED-WIRE-CONTRACT-CROSS-FIELD-INVARIANT
+
+- **Class.** Implementing an external HTTP wire serializer behind an authentication gate from memory or
+  prose documentation without spiking an authenticated request — because synthetic-key probes stop at
+  `HTTP 401` before the provider's cross-field request-schema validators execute — allows cross-field
+  wire invariants to fail deterministically in production (`HTTP 400 invalid_request_error`). Specifically,
+  OpenAI's `POST /v1/responses` validates `text.format.type == "json_object"` strictly against
+  `param="input"` (ignoring top-level `"instructions"`), and executes that `HTTP 400` check *before* its
+  `HTTP 429 credit_balance_exhausted` billing gate — so placing the `"JSON"` system directive in
+  `"instructions"` while sending a natural-language user prompt in `"input"` caused every live eval case
+  to fail with `ASSISTANT-HTTP-400` before even reaching the billing check.
+- **Sweep.** Swept all four BYOK request builders in `ByokLlmTransport.BuildRequestBody` (`GoogleGemini`,
+  `Anthropic`, `OpenAiCompatible` `/v1/responses` & `/v1/chat/completions`, `XaiGrok`
+  `/v1/chat/completions`), `AssistantService.ScoreSampledLiveCaseAsync`, and `AssistantCopy`. Found two
+  wire siblings (`OpenAiCompatible` `/v1/chat/completions` and `XaiGrok` `/v1/chat/completions` both use
+  `response_format.type == "json_object"`, which fails on bare prompts lacking `"json"`), one batch-runner
+  sibling (unlatched deterministic config `HTTP 400`/`404` errors firing 17 duplicate requests), and one
+  Settings UX sibling (`ASSISTANT-QUOTA-EXHAUSTED` / `ASSISTANT-AUTH-FAILED` sharing generic
+  `"Evaluation incomplete — transport error"` badge copy and repeating duplicate case diagnostics 17x).
+- **Derive.** Whenever a transport serializer emits a provider structured-output mode that carries a
+  cross-field message precondition (`json_object` requiring `"json"` in the scanned message array),
+  (1) place the system/developer message inside the exact array the provider's validator scans (`"input"`
+  role-message array `[{"role":"developer",...},{"role":"user",...}]` on `/v1/responses`; `"messages"` on
+  `/v1/chat/completions`), (2) enforce the `"json"` keyword precondition inside the transport serializer
+  (`EnsureJsonKeywordForJsonObjectMode`) while preserving prompts that already contain `"json"`
+  byte-for-byte unchanged, and (3) encode the provider's server-side cross-field validator inside mock
+  loopback handlers in the unit test ring.
+- **Prevent.** `ByokLlmTransport.BuildRequestBody` emits structured `developer` + `user` messages in
+  `"input"` for `/v1/responses` and enforces `EnsureJsonKeywordForJsonObjectMode` across all three
+  `json_object` builders; `AssistantService.IsTerminalEvalRunFailure` latches deterministic config
+  `HTTP 400`/`404` failures; and `OpenAiResponses_JsonObjectInputMessages_SiblingGuard_And_TerminalConfigFastFail`
+  (observed failing red-first in `task-4265` with the exact `HTTP 400 param="input"` message) enforces
+  the cross-field validator in `Analysis.Tests`. Controlled.

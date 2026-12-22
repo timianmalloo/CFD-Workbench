@@ -1166,7 +1166,7 @@ public sealed class AssistantService
 
             if (!resp.Succeeded)
             {
-                if (resp.ErrorKind is AssistantTransportErrorKind.QuotaExhausted or AssistantTransportErrorKind.AuthenticationFailed)
+                if (IsTerminalEvalRunFailure(resp))
                     onTerminalAccountError?.Invoke(resp);
                 string scrubbedMsg = ByokLlmTransport.ScrubSecrets(resp.ErrorMessage, liveApiKey);
                 samples.Add(AssistantEvalSuite.ScoreTransportFailure(evalCase, resp.ErrorCode, scrubbedMsg, totalDurationMs, evalRedaction));
@@ -1179,6 +1179,37 @@ public sealed class AssistantService
 
         return AssistantEvalSuite.ScoreSampledCase(evalCase, samples);
     }
+
+    private static bool IsTerminalEvalRunFailure(LlmTransportResponse resp)
+    {
+        if (resp.ErrorKind is AssistantTransportErrorKind.QuotaExhausted
+            or AssistantTransportErrorKind.AuthenticationFailed
+            or AssistantTransportErrorKind.InvalidEndpoint
+            or AssistantTransportErrorKind.RedirectRefused)
+        {
+            return true;
+        }
+
+        if (resp.HttpStatusCode == 404)
+            return true;
+
+        if (resp.HttpStatusCode == 400 && resp.ErrorMessage is { } msg && !IsPromptSpecificHttp400(msg) &&
+            (msg.Contains("model_not_found", StringComparison.OrdinalIgnoreCase) ||
+             msg.Contains("does not exist", StringComparison.OrdinalIgnoreCase) ||
+             msg.Contains("text.format", StringComparison.OrdinalIgnoreCase) ||
+             msg.Contains("response_format", StringComparison.OrdinalIgnoreCase) ||
+             msg.Contains("Unsupported parameter", StringComparison.OrdinalIgnoreCase) ||
+             msg.Contains("Unrecognized request argument", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsPromptSpecificHttp400(string msg) =>
+        msg.Contains("context_length_exceeded", StringComparison.OrdinalIgnoreCase) ||
+        msg.Contains("maximum context length", StringComparison.OrdinalIgnoreCase);
 
     private sealed class RateLimitCooldownGate
     {

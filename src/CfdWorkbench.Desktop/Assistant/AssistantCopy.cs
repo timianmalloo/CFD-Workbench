@@ -186,6 +186,21 @@ public static class AssistantCopy
 
     // COPY-961..965 (proposed: eval-gate-hardening, 2026-11-30; LAB-01 clean)
     public const string EvalTransportErrorHeading = AssistantEvalSuite.TransportErrorStatusLabel;
+    public const string EvalQuotaExhaustedHeading = "Evaluation stopped — API billing credits exhausted";
+    public const string EvalAuthFailedHeading = "Evaluation stopped — API key rejected";
+
+    public static string EvalTransportBannerHeading(IReadOnlyList<string> transportErrorCodes, string fallbackStatusLabel)
+    {
+        if (transportErrorCodes is { Count: > 0 })
+        {
+            if (transportErrorCodes.Contains("ASSISTANT-QUOTA-EXHAUSTED", StringComparer.Ordinal))
+                return EvalQuotaExhaustedHeading;
+            if (transportErrorCodes.Contains("ASSISTANT-AUTH-FAILED", StringComparer.Ordinal) ||
+                transportErrorCodes.Contains("ASSISTANT-NO-KEY", StringComparer.Ordinal))
+                return EvalAuthFailedHeading;
+        }
+        return fallbackStatusLabel;
+    }
 
     public static string EvalTransportErrorDetail(IReadOnlyList<string> transportErrorCodes)
     {
@@ -193,6 +208,12 @@ public static class AssistantCopy
             transportErrorCodes.Contains("ASSISTANT-QUOTA-EXHAUSTED", StringComparer.Ordinal))
         {
             return "Evaluation stopped because this API key's provider billing account has no remaining API credits or reached its spend limit (API billing is separate from web or CLI subscriptions). Add API credits or raise the spend limit in your provider account, then run evaluation again. Proposals remain disabled.";
+        }
+        if (transportErrorCodes is { Count: > 0 } &&
+            (transportErrorCodes.Contains("ASSISTANT-AUTH-FAILED", StringComparer.Ordinal) ||
+             transportErrorCodes.Contains("ASSISTANT-NO-KEY", StringComparer.Ordinal)))
+        {
+            return "Evaluation stopped because the provider rejected the configured API key. Save a valid API key for this provider and endpoint, then run evaluation again. Proposals remain disabled.";
         }
 
         string codes = transportErrorCodes is { Count: > 0 }
@@ -268,7 +289,27 @@ public static class AssistantCopy
     {
         if (failingCases is not { Count: > 0 })
             return "";
-        return string.Join("; ", failingCases.Select(FormatSingleCaseDiagnostic));
+        if (failingCases.Count <= 2)
+            return string.Join("; ", failingCases.Select(FormatSingleCaseDiagnostic));
+
+        var parts = new List<string>();
+        foreach (var group in failingCases.GroupBy(c => (
+                     Code: string.IsNullOrWhiteSpace(c.ErrorCode) ? c.OutcomeKind.ToString() : c.ErrorCode,
+                     Reason: c.Reason ?? "")))
+        {
+            var list = group.ToList();
+            if (list.Count >= 3)
+            {
+                var first = list[0];
+                parts.Add(string.Create(CultureInfo.InvariantCulture,
+                    $"{first.CaseId} (+{list.Count - 1} other cases) [{group.Key.Code}]: {first.Reason}"));
+            }
+            else
+            {
+                parts.AddRange(list.Select(FormatSingleCaseDiagnostic));
+            }
+        }
+        return string.Join("; ", parts);
     }
 
     public static string FormatSingleCaseDiagnostic(AssistantEvalCaseResult caseResult)

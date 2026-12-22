@@ -474,6 +474,18 @@ public sealed class ByokLlmTransport : IDisposable
         return false;
     }
 
+    private static string EnsureJsonKeywordForJsonObjectMode(string systemPrompt, string userPrompt)
+    {
+        if (systemPrompt.Contains("json", StringComparison.OrdinalIgnoreCase) ||
+            userPrompt.Contains("json", StringComparison.OrdinalIgnoreCase))
+        {
+            return systemPrompt;
+        }
+        return string.IsNullOrWhiteSpace(systemPrompt)
+            ? "Respond with a valid JSON object."
+            : systemPrompt + "\nRespond with a valid JSON object.";
+    }
+
     private static byte[] BuildRequestBody(LlmTransportRequest request, bool useOpenAiResponses)
     {
         var buffer = new ArrayBufferWriter<byte>();
@@ -528,10 +540,22 @@ public sealed class ByokLlmTransport : IDisposable
                 case AssistantProviderKind.OpenAiCompatible:
                     if (useOpenAiResponses)
                     {
+                        // Verified live 2026-12-22 against https://api.openai.com/v1/responses: text.format.type="json_object"
+                        // validates param="input" (ignoring top-level "instructions") for the substring "json".
+                        string developerPrompt = EnsureJsonKeywordForJsonObjectMode(
+                            request.Payload.SystemPrompt, request.Payload.UserPrompt);
                         writer.WriteString("model", request.ModelId.Trim());
                         writer.WriteBoolean("store", false);
-                        writer.WriteString("instructions", request.Payload.SystemPrompt);
-                        writer.WriteString("input", request.Payload.UserPrompt);
+                        writer.WriteStartArray("input");
+                        writer.WriteStartObject();
+                        writer.WriteString("role", "developer");
+                        writer.WriteString("content", developerPrompt);
+                        writer.WriteEndObject();
+                        writer.WriteStartObject();
+                        writer.WriteString("role", "user");
+                        writer.WriteString("content", request.Payload.UserPrompt);
+                        writer.WriteEndObject();
+                        writer.WriteEndArray();
                         writer.WriteNumber("max_output_tokens", request.PerRequestMaxTokens);
                         writer.WriteStartObject("text");
                         writer.WriteStartObject("format");
@@ -542,6 +566,8 @@ public sealed class ByokLlmTransport : IDisposable
                     else
                     {
                         string trimmedModel = request.ModelId.Trim();
+                        string systemPrompt = EnsureJsonKeywordForJsonObjectMode(
+                            request.Payload.SystemPrompt, request.Payload.UserPrompt);
                         writer.WriteString("model", trimmedModel);
                         writer.WriteNumber(
                             IsOpenAiReasoningModel(trimmedModel) ? "max_completion_tokens" : "max_tokens",
@@ -552,7 +578,7 @@ public sealed class ByokLlmTransport : IDisposable
                         writer.WriteStartArray("messages");
                         writer.WriteStartObject();
                         writer.WriteString("role", "system");
-                        writer.WriteString("content", request.Payload.SystemPrompt);
+                        writer.WriteString("content", systemPrompt);
                         writer.WriteEndObject();
                         writer.WriteStartObject();
                         writer.WriteString("role", "user");
@@ -562,6 +588,9 @@ public sealed class ByokLlmTransport : IDisposable
                     }
                     break;
                 case AssistantProviderKind.XaiGrok:
+                {
+                    string grokSystemPrompt = EnsureJsonKeywordForJsonObjectMode(
+                        request.Payload.SystemPrompt, request.Payload.UserPrompt);
                     writer.WriteString("model", request.ModelId.Trim());
                     writer.WriteNumber("max_completion_tokens", request.PerRequestMaxTokens);
                     writer.WriteNumber("temperature", 0);
@@ -571,7 +600,7 @@ public sealed class ByokLlmTransport : IDisposable
                     writer.WriteStartArray("messages");
                     writer.WriteStartObject();
                     writer.WriteString("role", "system");
-                    writer.WriteString("content", request.Payload.SystemPrompt);
+                    writer.WriteString("content", grokSystemPrompt);
                     writer.WriteEndObject();
                     writer.WriteStartObject();
                     writer.WriteString("role", "user");
@@ -579,6 +608,7 @@ public sealed class ByokLlmTransport : IDisposable
                     writer.WriteEndObject();
                     writer.WriteEndArray();
                     break;
+                }
                 default: throw new ContractError(AssistantSettings.UnknownProviderCode);
             }
 

@@ -54,6 +54,9 @@ public static class StudioWingCouncilTests
         DesktopChecks.Check(
             "StudioDesktop_WingCouncil_RealEngineSchemaProjection_5ParamCtorReflection_AndHighContrastCards",
             CheckRealEngineSchemaReflectionAndHighContrastCards);
+        DesktopChecks.Check(
+            "StudioDesktop_AssistantSettings_EvalQuotaAndAuthBannerHeadings_AndDeduplicatedCaseDiagnostics",
+            CheckEvalQuotaAndAuthBannerHeadingsAndDeduplication);
     }
 
     private static void CheckSettingsMultiProviderAndCouncilRoster()
@@ -974,5 +977,47 @@ public static class StudioWingCouncilTests
     private static void Require(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
+    }
+
+    private static void CheckEvalQuotaAndAuthBannerHeadingsAndDeduplication()
+    {
+        Require(AssistantCopy.EvalTransportBannerHeading(["ASSISTANT-QUOTA-EXHAUSTED"], AssistantEvalSuite.TransportErrorStatusLabel)
+                == AssistantCopy.EvalQuotaExhaustedHeading,
+            "Quota exhaustion must display dedicated billing-credits heading");
+        Require(AssistantCopy.EvalTransportBannerHeading(["ASSISTANT-AUTH-FAILED"], AssistantEvalSuite.TransportErrorStatusLabel)
+                == AssistantCopy.EvalAuthFailedHeading,
+            "Auth failure must display dedicated API-key-rejected heading");
+        Require(AssistantCopy.EvalTransportBannerHeading(["ASSISTANT-HTTP-404"], AssistantEvalSuite.TransportErrorStatusLabel)
+                == AssistantEvalSuite.TransportErrorStatusLabel,
+            "Generic HTTP 404 transport error must preserve TransportErrorStatusLabel");
+
+        Require(!Lab01Banned.IsMatch(AssistantCopy.EvalQuotaExhaustedHeading), "Quota heading must be LAB-01 clean");
+        Require(!Lab01Banned.IsMatch(AssistantCopy.EvalAuthFailedHeading), "Auth heading must be LAB-01 clean");
+        Require(!Lab01Banned.IsMatch(AssistantCopy.EvalTransportErrorDetail(["ASSISTANT-QUOTA-EXHAUSTED"])), "Quota detail must be LAB-01 clean");
+        Require(!Lab01Banned.IsMatch(AssistantCopy.EvalTransportErrorDetail(["ASSISTANT-AUTH-FAILED"])), "Auth detail must be LAB-01 clean");
+
+        // 17 identical case failures collapse into "+16 other cases" instead of repeating the JSON error payload 17 times.
+        var repeated = Enumerable.Range(1, 17)
+            .Select(i => new AssistantEvalCaseResult(
+                $"c{i:00}-case",
+                "eval-01-extraction-accuracy",
+                true,
+                AssistantEvalCaseOutcomeKind.TransportError,
+                false,
+                "ASSISTANT-QUOTA-EXHAUSTED",
+                "Sample 1 of 5: API credit balance or billing quota exhausted (HTTP 429): no credits remaining.",
+                180))
+            .ToArray();
+        string summary = AssistantCopy.FormatFailingCasesSummary(repeated);
+        Require(summary.Contains("c01-case (+16 other cases) [ASSISTANT-QUOTA-EXHAUSTED]:", StringComparison.Ordinal),
+            $"Expected collapsed +16 summary, got '{summary}'");
+        Require(!summary.Contains("c02-case", StringComparison.Ordinal),
+            $"Collapsed summary must not repeat every duplicate case ID, got '{summary}'");
+
+        // 2 distinct case failures in a single row still display individually.
+        var pair = repeated.Take(2).ToArray();
+        string pairSummary = AssistantCopy.FormatFailingCasesSummary(pair);
+        Require(pairSummary.Contains("c01-case", StringComparison.Ordinal) && pairSummary.Contains("c02-case", StringComparison.Ordinal),
+            "2-case item row diagnostic must still list both cases");
     }
 }

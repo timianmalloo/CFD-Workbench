@@ -21,6 +21,7 @@ internal static class GeminiTransportAndSettingsV2Tests
         Check("GeminiTransport_ActiveProfileAndFrontierRecheck", () => Service().GetAwaiter().GetResult());
         Check("XaiGrokTransport_WireAuth400ReasoningTokensAndFourProviderStore", () => XaiGrokWireAndStore().GetAwaiter().GetResult());
         Check("OpenAiEvalInvestigation_Quota429FastFail_ResponsesApi_FiveReceiptStoreAndNonDestructiveEval", () => OpenAiInvestigationRegressions().GetAwaiter().GetResult());
+        Check("OpenAiResponses_JsonObjectInputMessages_SiblingGuard_And_TerminalConfigFastFail", () => OpenAiResponsesJsonInputAndTerminalConfigRegressions().GetAwaiter().GetResult());
     }
 
     private sealed class OpenAiMockHandler(Func<HttpRequestMessage, byte[], (int Status, string Body)> responder) : HttpMessageHandler
@@ -134,8 +135,13 @@ internal static class GeminiTransportAndSettingsV2Tests
             Equal("gpt-6.3-astra", root.GetProperty("model").GetString());
             Equal(false, root.GetProperty("store").GetBoolean());
             Equal(4096, root.GetProperty("max_output_tokens").GetInt32());
-            Equal(payload.SystemPrompt, root.GetProperty("instructions").GetString());
-            Equal(payload.UserPrompt, root.GetProperty("input").GetString());
+            Equal(false, root.TryGetProperty("instructions", out _), "OpenAI /v1/responses json_object mode must not hide system JSON directive in instructions");
+            var inputArr = root.GetProperty("input");
+            Equal(JsonValueKind.Array, inputArr.ValueKind, "OpenAI /v1/responses input must be role-message array");
+            Equal("developer", inputArr[0].GetProperty("role").GetString());
+            Equal(payload.SystemPrompt, inputArr[0].GetProperty("content").GetString());
+            Equal("user", inputArr[1].GetProperty("role").GetString());
+            Equal(payload.UserPrompt, inputArr[1].GetProperty("content").GetString());
             Equal("json_object", root.GetProperty("text").GetProperty("format").GetProperty("type").GetString());
         }
 
@@ -254,7 +260,7 @@ internal static class GeminiTransportAndSettingsV2Tests
     {
         using var handler = new XaiLoopback();
         using var transport = new ByokLlmTransport(handler);
-        var payload = PromptRedactor.RedactPayload("system", "design δ", [], RedactionContext.Empty);
+        var payload = PromptRedactor.RedactPayload("system JSON", "design δ", [], RedactionContext.Empty);
         var request = new LlmTransportRequest(AssistantProviderKind.XaiGrok, "http://127.0.0.1",
             "grok-4.7", Key, payload, 1024, 30, """{"type":"object"}""");
 
@@ -295,6 +301,125 @@ internal static class GeminiTransportAndSettingsV2Tests
         Equal("ASSISTANT-RESPONSE-TRUNCATED", (await transport.SendAsync(request)).ErrorCode);
         handler.Body = """{"choices":[{"message":{"content":""},"finish_reason":"content_filter"}]}""";
         Equal("ASSISTANT-MODEL-REFUSED", (await transport.SendAsync(request)).ErrorCode);
+    }
+
+    private static async Task OpenAiResponsesJsonInputAndTerminalConfigRegressions()
+    {
+        const string responsesOkJson = """{"id":"resp_ok","object":"response","status":"completed","output":[{"type":"message","status":"completed","content":[{"type":"output_text","text":"{\"ok\":true}"}]}],"usage":{"input_tokens":24,"output_tokens":6}}""";
+        const string chatOkJson = """{"choices":[{"message":{"content":"{\"ok\":true}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":20,"completion_tokens":6}}""";
+
+        // 1. Simulate OpenAI's real server-side /v1/responses validator: reject with HTTP 400 param="input" unless
+        // root["input"] contains at least one message string mentioning "json" (case-insensitive) when text.format.type == "json_object".
+        using (var strictOaiServer = new OpenAiMockHandler((_, bytes) =>
+        {
+            using var doc = JsonDocument.Parse(bytes);
+            var root = doc.RootElement;
+            bool usesJsonObject = root.TryGetProperty("text", out var txt) &&
+                txt.TryGetProperty("format", out var fmt) &&
+                string.Equals(fmt.GetProperty("type").GetString(), "json_object", StringComparison.Ordinal);
+            if (usesJsonObject)
+            {
+                bool inputHasJson = false;
+                if (root.TryGetProperty("input", out var inp))
+                {
+                    if (inp.ValueKind == JsonValueKind.String)
+                        inputHasJson = (inp.GetString() ?? "").Contains("json", StringComparison.OrdinalIgnoreCase);
+                    else if (inp.ValueKind == JsonValueKind.Array)
+                        inputHasJson = inp.EnumerateArray().Any(m =>
+                            m.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.String &&
+                            (c.GetString() ?? "").Contains("json", StringComparison.OrdinalIgnoreCase));
+                }
+                if (!inputHasJson)
+                {
+                    return (400, """{"error":{"code":null,"message":"Response input messages must contain the word 'json' in some form to use 'text.format' of type 'json_object'.","param":"input","type":"invalid_request_error"}}""");
+                }
+            }
+            return (200, responsesOkJson);
+        }))
+        using (var oaiTransport = new ByokLlmTransport(strictOaiServer))
+        {
+            // Case A: Real eval shape (SystemPrompt has "JSON", UserPrompt has NO "json") -> must pass 200 OK with developer prompt unchanged.
+            var contractPayload = PromptRedactor.RedactPayload(
+                "Reply with exactly one JSON object and nothing else.",
+                "Set up a water tunnel run at 12 m/s and 4 degrees AoA.",
+                [],
+                RedactionContext.Empty);
+            var resA = await oaiTransport.SendAsync(new LlmTransportRequest(
+                AssistantProviderKind.OpenAiCompatible, "https://api.openai.com", "gpt-6.3-astra", Key, contractPayload, 2048, 30));
+            Equal(true, resA.Succeeded, $"Expected /v1/responses 200 OK on contract prompt, got {resA.ErrorCode}: {resA.ErrorMessage}");
+            using (var docA = JsonDocument.Parse(strictOaiServer.LastBytes))
+            {
+                Equal(contractPayload.SystemPrompt, docA.RootElement.GetProperty("input")[0].GetProperty("content").GetString(),
+                    "SystemPrompt already containing 'JSON' must be sent byte-for-byte unchanged");
+            }
+
+            // Case B: Bare prompts where NEITHER SystemPrompt nor UserPrompt mentions "json" -> transport guard ensures input mentions JSON.
+            var barePayload = PromptRedactor.RedactPayload("Be concise and accurate.", "Check foil span limits.", [], RedactionContext.Empty);
+            var resB = await oaiTransport.SendAsync(new LlmTransportRequest(
+                AssistantProviderKind.OpenAiCompatible, "https://api.openai.com", "gpt-6.3-astra", Key, barePayload, 2048, 30));
+            Equal(true, resB.Succeeded, $"Expected /v1/responses 200 OK even on bare prompt without 'json', got {resB.ErrorCode}: {resB.ErrorMessage}");
+        }
+
+        // 2. Siblings: OpenAiCompatible (/v1/chat/completions) and XaiGrok (/v1/chat/completions) with bare prompts lacking "json"
+        // must also satisfy the messages "json" precondition for response_format.type == "json_object", while keeping prompts containing "JSON" unchanged.
+        using (var strictChatServer = new OpenAiMockHandler((_, bytes) =>
+        {
+            using var doc = JsonDocument.Parse(bytes);
+            var root = doc.RootElement;
+            bool usesJsonObject = root.TryGetProperty("response_format", out var rf) &&
+                string.Equals(rf.GetProperty("type").GetString(), "json_object", StringComparison.Ordinal);
+            if (usesJsonObject)
+            {
+                bool msgHasJson = root.TryGetProperty("messages", out var msgs) &&
+                    msgs.ValueKind == JsonValueKind.Array &&
+                    msgs.EnumerateArray().Any(m =>
+                        m.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.String &&
+                        (c.GetString() ?? "").Contains("json", StringComparison.OrdinalIgnoreCase));
+                if (!msgHasJson)
+                {
+                    return (400, """{"error":{"message":"'messages' must contain the word 'json' in some form, to use 'response_format' of type 'json_object'.","type":"invalid_request_error","param":"messages","code":null}}""");
+                }
+            }
+            return (200, chatOkJson);
+        }))
+        using (var chatTransport = new ByokLlmTransport(strictChatServer))
+        {
+            var bare = PromptRedactor.RedactPayload("System instructions.", "Design foil.", [], RedactionContext.Empty);
+            var compatOk = await chatTransport.SendAsync(new LlmTransportRequest(
+                AssistantProviderKind.OpenAiCompatible, "http://127.0.0.1:11434", "llama3", Key, bare, 1024, 30));
+            Equal(true, compatOk.Succeeded, $"OpenAiCompatible /v1/chat/completions failed json_object invariant: {compatOk.ErrorMessage}");
+
+            var grokOk = await chatTransport.SendAsync(new LlmTransportRequest(
+                AssistantProviderKind.XaiGrok, "https://api.x.ai", "grok-4.7", Key, bare, 1024, 30));
+            Equal(true, grokOk.Succeeded, $"XaiGrok /v1/chat/completions failed json_object invariant: {grokOk.ErrorMessage}");
+        }
+
+        // 3. Deterministic wire/model HTTP 400 (e.g. text.format / model_not_found) or HTTP 404 during live eval short-circuits
+        // remaining live cases (1 request at maxConcurrentCases=1 instead of 17 duplicate failures).
+        const string deterministic400Json = """{"error":{"code":"model_not_found","message":"The requested model 'gpt-nonexistent' does not exist.","param":"model","type":"invalid_request_error"}}""";
+        using (var badModelServer = new OpenAiMockHandler((_, _) => (400, deterministic400Json)))
+        using (var badModelTransport = new ByokLlmTransport(badModelServer))
+        {
+            var openAiProfile = new ProviderProfile(AssistantProviderKind.OpenAiCompatible, true, "https://api.openai.com", "gpt-nonexistent");
+            var store = new AssistantServiceTests.InMemorySettingsStore(new AssistantSettings(
+                AssistantSettings.FormatId, AssistantSettings.CurrentVersion,
+                [openAiProfile],
+                ActiveProvider: AssistantProviderKind.OpenAiCompatible,
+                CouncilRoster: [], CoordinatorProvider: null, EvalReceipts: []));
+            var creds = new AssistantServiceTests.InMemoryCredentialStore();
+            creds.WriteKey(AssistantProviderKind.OpenAiCompatible, Key);
+            var svc = new AssistantService(creds, store, badModelTransport);
+
+            var run = await svc.RunEvaluationAsync(
+                liveWire: true,
+                targetModelId: null,
+                progress: null,
+                maxConcurrentCases: 1,
+                ct: default);
+            Equal(1, badModelServer.Calls, $"Deterministic config HTTP 400 should short-circuit after 1 call, got {badModelServer.Calls}");
+            Equal(AssistantEvalSuite.LiveCaseCount, run.Receipt.CaseResults!.Count(c =>
+                c.SentToModel && c.OutcomeKind == AssistantEvalCaseOutcomeKind.TransportError && c.ErrorCode == "ASSISTANT-HTTP-400"));
+        }
     }
 
     private const string Key = "synthetic+/=key";

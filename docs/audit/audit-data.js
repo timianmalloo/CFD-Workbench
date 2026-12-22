@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-22T18:24:24Z",
+  "generated": "2026-12-22T19:39:07Z",
   "audit": [
     {
       "actor": null,
@@ -56256,6 +56256,113 @@ window.AUDIT_DATA = {
         "sha": "7370d3411fc87070916da681026941a972b68196",
         "short": "7370d3411",
         "branch": "feat/xai-grok-byok-council",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MAFJ43YG5J2MDE07NHJ6PEXT",
+      "shortname": "/investigate still seeing the transport error; here is a path to my OAI …",
+      "datetime": "2026-12-22T19:02:19Z",
+      "session": "prompt-log",
+      "prompt": "/investigate still seeing the transport error; here is a path to my OAI key for workbench so you can use without persisting: D:\\api-key\\CFD-Workbench-OAI.txt; identify the issue and fix it then give me a new build",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MAFM7FV7BJZ96FV2A4RGVM4K",
+      "shortname": "investigate-openai-responses-json-input-and-400-retry",
+      "datetime": "2026-12-22T19:39:06Z",
+      "session": "neon-oai-400-20261222",
+      "prompt": "/investigate still seeing the transport error; here is a path to my OAI key for workbench so you can use without persisting; identify the issue and fix it then give me a new build",
+      "summary": "Live wire spike against https://api.openai.com/v1/responses proved OpenAI validates text.format.type='json_object' strictly against param='input' (ignoring 'instructions') before its HTTP 429 credit_balance_exhausted billing gate; generalized UNSPIKED-WIRE-CONTRACT-CROSS-FIELD-INVARIANT across all json_object builders, eval terminal latching, and billing/auth banner copy.",
+      "kind": "skill",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/investigations/openai-responses-json-input-and-400-retry.md",
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled_from": "al-01MAFJ43YG5J2MDE07NHJ6PEXT",
+      "goal": "Investigate and fix OpenAI eval v3.0 ASSISTANT-HTTP-400 transport error without persisting the operator API key and without regressing other providers",
+      "done_when": "Verified root cause documented and registered, red-green tests and full ring pass, live RAM-only OpenAI probe produces 0 HTTP 400 errors, 4/4 Adversary PASS, merged to main and cleanly rebuilt",
+      "tier": "T2",
+      "fan_out": 1,
+      "started_at": "2026-12-22T19:02:18Z",
+      "duration_seconds": 2208.0,
+      "git": {
+        "sha": "9c5e98ba1d49cf4c9b622953fca3ff13797949f9",
+        "short": "9c5e98ba1",
+        "branch": "feat/fix-openai-responses-json-input",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MAFM7G7VGY6AV1TR6H3KW1TE",
+      "shortname": "implement-openai-responses-json-input-and-banner-clarity",
+      "datetime": "2026-12-22T19:39:07Z",
+      "session": "neon-oai-400-20261222",
+      "prompt": "Fix OpenAI POST /v1/responses HTTP 400 param='input' json_object failure, guard json_object siblings, latch deterministic config HTTP 400/404, and surface clear billing/auth banner headings",
+      "summary": "Serialized OpenAI /v1/responses developer+user prompts as structured role messages in 'input', enforced EnsureJsonKeywordForJsonObjectMode across OpenAI /v1/responses, OpenAiCompatible /v1/chat/completions, and XaiGrok, latched deterministic config HTTP 400/404 in ScoreSuiteAsync, added dedicated quota/auth banner headings and +N case deduplication; verified 0 HTTP 400s live in-memory against api.openai.com and 4/4 Adversary PASS.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Analysis/Assistant/ByokLlmTransport.cs",
+        "src/CfdWorkbench.Analysis/Assistant/AssistantService.cs",
+        "src/CfdWorkbench.Desktop/Assistant/AssistantCopy.cs",
+        "docs/investigations/openai-responses-json-input-and-400-retry.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled_from": "al-01MAFJ43YG5J2MDE07NHJ6PEXT",
+      "goal": "Eliminate OpenAI /v1/responses HTTP 400 param='input' and sibling json_object preconditions with red-green proof and zero provider regressions",
+      "done_when": "All Core, Analysis, CLI, Desktop, and Python tests pass, check-docs.py passes, live RAM-only OpenAI eval probe records 0 HTTP 400s, Adversary clears 4/4 PASS, merged to main and cleanly rebuilt",
+      "tier": "T2",
+      "fan_out": 1,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-22T19:08:00Z",
+      "duration_seconds": 1867.0,
+      "persona_yield": [
+        {
+          "persona": "Security/Privacy",
+          "raised": 0,
+          "accepted": 0
+        },
+        {
+          "persona": "SRE/Reliability",
+          "raised": 0,
+          "accepted": 0
+        },
+        {
+          "persona": "UX/Accessibility",
+          "raised": 0,
+          "accepted": 0
+        },
+        {
+          "persona": "Test Architect",
+          "raised": 0,
+          "accepted": 0
+        }
+      ],
+      "git": {
+        "sha": "9c5e98ba1d49cf4c9b622953fca3ff13797949f9",
+        "short": "9c5e98ba1",
+        "branch": "feat/fix-openai-responses-json-input",
         "pushed": null
       }
     }
