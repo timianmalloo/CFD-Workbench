@@ -13351,7 +13351,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "63257fb32d24497ef139812cc6171207a23c91a041635ce5d85f5e76a9f2b823"
+      "sourceSha256": "bf0a4ed3ac7a206fa48b8d828673976bed4f263eb679341c44af83c742b3634f"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -21951,7 +21951,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2b653312309a6682e628d091e885a3594948d2df41f190b92cc658ef47b9230a"
+      "sourceSha256": "f0a42212b098a8ea82a79ca4116ab0a9b379dd4288ed2dba5bd3d87082556444"
     },
     {
       "id": "proof-frz-red-first",
@@ -23969,7 +23969,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "776ae24200dc935f239a82a8bf3ff98a4c91fe4280f0895c46bff76176974479"
+      "sourceSha256": "1247b980aee4797b05f92714c78888ac9724e8a3740a7de17cdbc9bc1004afb5"
     },
     {
       "id": "proof-rcd-red-first",
@@ -34039,5 +34039,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave4-multi-model-council-2026-12-20"
     }
   ],
-  "graphSha256": "84989718e16766c148e306086b15987231535b45ed89e96c9f88fd12a73c48cb"
+  "graphSha256": "d3eee39233e5a7103453e3a4dca5fb821408eb4476cc1dcc38971ce0158e0f10"
 };
