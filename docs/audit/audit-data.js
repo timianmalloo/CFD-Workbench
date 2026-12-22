@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-21T05:45:30Z",
+  "generated": "2026-12-22T01:02:40Z",
   "audit": [
     {
       "actor": null,
@@ -56025,6 +56025,37 @@ window.AUDIT_DATA = {
       "fan_out": 6,
       "started_at": "2026-12-21T05:45:30Z",
       "duration_seconds": 0.0
+    },
+    {
+      "id": "al-01MADMB7F3HAMVV8EGMJHM0C4D",
+      "shortname": "join-t5-cfd-fr160-11of11-r372",
+      "datetime": "2026-12-22T01:02:40Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "the join of the resolved merge into main",
+      "summary": "Joined swarm-t5-cfd-validation-465bb426 (4bbadf2d, 11/11 3D RANS SpaldingAllYPlus solves PASS on first run, 4/4 Adversary lenses PASS #229) and recorded Ruling 372 accepting the matrix and unlocking CheckedWingEnvelope.WarmWaterBase via t2b-fr160-envelope-unlock. recount_seconds=0 (docs_only=True).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/fr160-envelope/README.md",
+        "docs/proof/fr084-angles/r351-10deg-pass-rule.md",
+        "docs/notes/rulings.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Land verified 11/11 FR-160 + Ruling 351 3D RANS validation proof receipts and Ruling 372 WarmWaterBase unlock decision on origin/main.",
+      "done_when": "11/11 proof receipts and Ruling 372 pass check-docs, check-adr-status, verify-ruling-citations, and 12/12 verify gates and push cleanly to origin/main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-22T01:00:15Z",
+      "duration_seconds": 145.0
     }
   ],
   "changes": [
