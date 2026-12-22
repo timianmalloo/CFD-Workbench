@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-22T02:40:13Z",
+  "generated": "2026-12-22T02:40:26Z",
   "audit": [
     {
       "actor": null,
@@ -56090,6 +56090,61 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-22T02:21:40Z",
       "duration_seconds": 1112.0
+    },
+    {
+      "id": "al-01MADSY7H9NJWRTKMRPDV2B62T",
+      "shortname": "implement-t2b-fr160-warmwaterbase-unlock",
+      "datetime": "2026-12-22T02:40:26Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "Execute t2b-fr160-envelope-unlock under Ruling 372: unlock CheckedWingEnvelope.WarmWaterBase live across Studio, Desktop, and CLI and close P0 FR-160, FR-082, FR-111, and FR-135.",
+      "summary": "Unlocked RunSetupRefusals.ActiveEnvelope = CheckedWingEnvelope.WarmWaterBase (4cc57c55, RED -> GREEN across Analysis, CLI, and Desktop, 4/4 Adversary PASS #236), aligned StudioSolvePlan.CheckedOn() COPY-1557/1558, fixed AVALONIA-COMPOSITION-TORN-RENDER-SNAPSHOT (662203d1, 3/3 Adversary PASS #240), and closed FR-082, FR-111, FR-135, and P0 FR-160.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/fr160-envelope/README.md",
+        "docs/backlog/forensic-review-rev2.md",
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Activate CheckedWingEnvelope.WarmWaterBase live across all E7 product surfaces after 11/11 3D RANS proof acceptance (Ruling 372).",
+      "done_when": "RED -> GREEN multi-surface tests, 4/4 Adversary lenses, and full 4-assembly C# test + readiness ring pass on origin/main.",
+      "tier": "T1",
+      "fan_out": 2,
+      "started_at": "2026-12-22T02:40:26Z",
+      "duration_seconds": 0.0
+    },
+    {
+      "id": "al-01MADSY7X0MTR02CX9HFSS9TK1",
+      "shortname": "closeout-waves1-4-fr160-rigor-council-2026-12-21",
+      "datetime": "2026-12-22T02:40:26Z",
+      "session": "neon-nextround-coord-20261219",
+      "prompt": "Execute Waves 1-4 unattended across AGY Swarm, Claude CLI, Codex CLI, and Grok CLI: Studio v2.2, 29-item UI punchlist (FR-161..189), Multi-Model Rigor Council + Google Gemini BYOK (FR-190..195), and P0 FR-160 11-run 3D RANS validation + WarmWaterBase live unlock.",
+      "summary": "Completed all 24 joins across Waves 1-4 (Rulings 356-372, 63 delegated tasks across AGY, Claude, Codex, and Grok): Studio v2.2, FR-051 multi-harness durable resume, FR-161..189 UI punchlist, ADR-0019/0020 Google Gemini BYOK & Multi-Model Rigor Council (FR-190..195), 11/11 3D RANS SpaldingAllYPlus validation matrix PASS, and live WarmWaterBase envelope unlock (closing P0 FR-160, FR-082, FR-111, FR-135).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/next-round-2026-12-19.md",
+        "docs/coordination/wave3-cross-harness-2026-12-20.md",
+        "docs/coordination/wave4-multi-model-council-2026-12-20.md",
+        "docs/proof/fr160-envelope/README.md",
+        "docs/proof/wing-council-benchmark/README.md",
+        "docs/backlog/forensic-review-rev2.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Converge all Waves 1-4 engineering, UI, multi-model council, and P0 FR-160 3D RANS validation deliverables onto origin/main with green full-ring proofs and CI.",
+      "done_when": "All tracks clear independent Adversary review, pass full readiness/test rings on origin/main, xmsg notice is sent to x64-gpu, and GO17 Planned vs Actual is recorded.",
+      "tier": "T1",
+      "fan_out": 6,
+      "started_at": "2026-12-22T02:40:26Z",
+      "duration_seconds": 0.0
     }
   ],
   "changes": [
