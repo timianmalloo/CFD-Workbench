@@ -18,6 +18,7 @@ public enum AssistantTransportErrorKind
     RedirectRefused,
     AuthenticationFailed,
     RateLimitedOrQuota,
+    QuotaExhausted,
     Timeout,
     NetworkUnavailable,
     ResponseTooLarge,
@@ -241,7 +242,9 @@ public sealed class ByokLlmTransport : IDisposable
         }
 
         Uri targetUri = BuildTargetUri(endpoint.BaseUri, request.ProviderKind, request.ModelId);
-        byte[] bodyBytes = BuildRequestBody(request);
+        bool useOpenAiResponses = request.ProviderKind == AssistantProviderKind.OpenAiCompatible &&
+            UsesOpenAiResponsesApi(endpoint.BaseUri);
+        byte[] bodyBytes = BuildRequestBody(request, useOpenAiResponses);
         string hash = Convert.ToHexStringLower(SHA256.HashData(bodyBytes));
         if (reserve != null && !await reserve(hash, bodyBytes.Length, ct).ConfigureAwait(false))
             return Error(sw, null, AssistantTransportErrorKind.ProviderError, "ASSISTANT-DAILY-CAP", "Request credit unavailable.");
@@ -265,6 +268,9 @@ public sealed class ByokLlmTransport : IDisposable
                 httpReq.Headers.Add("anthropic-version", AnthropicApiVersion);
                 break;
             case AssistantProviderKind.OpenAiCompatible:
+                httpReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", request.ApiKey);
+                break;
+            case AssistantProviderKind.XaiGrok:
                 httpReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", request.ApiKey);
                 break;
             case AssistantProviderKind.GoogleGemini:
@@ -321,7 +327,8 @@ public sealed class ByokLlmTransport : IDisposable
             }
 
             if (statusCode is 401 or 403 || statusCode == 400 &&
-                request.ProviderKind == AssistantProviderKind.GoogleGemini && InvalidGoogleKey(responseText))
+                (request.ProviderKind == AssistantProviderKind.GoogleGemini && InvalidGoogleKey(responseText) ||
+                 request.ProviderKind == AssistantProviderKind.XaiGrok && InvalidXaiKey(responseText)))
             {
                 string snippet = ScrubAndBoundSnippet(responseText, request.ApiKey);
                 return Error(
@@ -330,6 +337,17 @@ public sealed class ByokLlmTransport : IDisposable
                     AssistantTransportErrorKind.AuthenticationFailed,
                     "ASSISTANT-AUTH-FAILED",
                     $"Authentication failed (HTTP {statusCode}): {snippet}");
+            }
+
+            if (statusCode == 402 || statusCode == 429 && IsQuotaExhausted(responseText))
+            {
+                string snippet = ScrubAndBoundSnippet(responseText, request.ApiKey);
+                return Error(
+                    sw,
+                    statusCode,
+                    AssistantTransportErrorKind.QuotaExhausted,
+                    "ASSISTANT-QUOTA-EXHAUSTED",
+                    $"API credit balance or billing quota exhausted (HTTP {statusCode}): {snippet}");
             }
 
             if (statusCode == 429)
@@ -387,17 +405,39 @@ public sealed class ByokLlmTransport : IDisposable
             httpClient.Dispose();
     }
 
+    internal static bool UsesOpenAiResponsesApi(string? endpointUrl) =>
+        Uri.TryCreate((endpointUrl ?? "").Trim(), UriKind.Absolute, out var uri) && UsesOpenAiResponsesApi(uri);
+
+    internal static bool UsesOpenAiResponsesApi(Uri baseUri)
+    {
+        string path = baseUri.AbsolutePath.TrimEnd('/');
+        if (path.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (path.EndsWith("/responses", StringComparison.OrdinalIgnoreCase))
+            return true;
+        return string.Equals(baseUri.DnsSafeHost, "api.openai.com", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsOpenAiReasoningModel(string modelId) =>
+        Regex.IsMatch(modelId.Trim(), @"\A(?:o[134](?:[-.]|\z)|gpt-[56](?:[-.]|\z))",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private static Uri BuildTargetUri(Uri baseUri, AssistantProviderKind providerKind, string modelId)
     {
         string suffix = providerKind switch
         {
             AssistantProviderKind.Anthropic => "/v1/messages",
-            AssistantProviderKind.OpenAiCompatible => "/v1/chat/completions",
+            AssistantProviderKind.OpenAiCompatible => UsesOpenAiResponsesApi(baseUri) ? "/v1/responses" : "/v1/chat/completions",
             AssistantProviderKind.GoogleGemini => "/v1beta/models/" + Uri.EscapeDataString(modelId) + ":generateContent",
+            AssistantProviderKind.XaiGrok => "/v1/chat/completions",
             _ => throw new ContractError(AssistantSettings.UnknownProviderCode)
         };
         string raw = baseUri.GetLeftPart(UriPartial.Path).TrimEnd('/');
         if (raw.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) return new(raw);
+        if (providerKind == AssistantProviderKind.OpenAiCompatible &&
+            (raw.EndsWith("/responses", StringComparison.OrdinalIgnoreCase) ||
+             raw.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase)))
+            return new(raw);
         if (raw.EndsWith("/v1", StringComparison.OrdinalIgnoreCase)) raw = raw[..^3];
         return new(raw + suffix);
     }
@@ -434,7 +474,7 @@ public sealed class ByokLlmTransport : IDisposable
         return false;
     }
 
-    private static byte[] BuildRequestBody(LlmTransportRequest request)
+    private static byte[] BuildRequestBody(LlmTransportRequest request, bool useOpenAiResponses)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = false }))
@@ -443,8 +483,7 @@ public sealed class ByokLlmTransport : IDisposable
             switch (request.ProviderKind)
             {
                 case AssistantProviderKind.GoogleGemini:
-                    // assume: live models accept this JSON Schema subset. Confirm via ADR-0019 authenticated
-                    // fixtures before activation. Rejection blocks this projection pending a fresh spike.
+                    // Verified live 2026-12-22 on https://generativelanguage.googleapis.com (gemini-4-carbon eval v3.0 receipt f7173951, 0 failures).
                     writer.WriteStartObject("systemInstruction");
                     Parts(request.Payload.SystemPrompt);
                     writer.WriteEndObject();
@@ -487,8 +526,45 @@ public sealed class ByokLlmTransport : IDisposable
                     writer.WriteEndArray();
                     break;
                 case AssistantProviderKind.OpenAiCompatible:
-                writer.WriteString("model", request.ModelId.Trim());
-                writer.WriteNumber("max_tokens", request.PerRequestMaxTokens);
+                    if (useOpenAiResponses)
+                    {
+                        writer.WriteString("model", request.ModelId.Trim());
+                        writer.WriteBoolean("store", false);
+                        writer.WriteString("instructions", request.Payload.SystemPrompt);
+                        writer.WriteString("input", request.Payload.UserPrompt);
+                        writer.WriteNumber("max_output_tokens", request.PerRequestMaxTokens);
+                        writer.WriteStartObject("text");
+                        writer.WriteStartObject("format");
+                        writer.WriteString("type", "json_object");
+                        writer.WriteEndObject();
+                        writer.WriteEndObject();
+                    }
+                    else
+                    {
+                        string trimmedModel = request.ModelId.Trim();
+                        writer.WriteString("model", trimmedModel);
+                        writer.WriteNumber(
+                            IsOpenAiReasoningModel(trimmedModel) ? "max_completion_tokens" : "max_tokens",
+                            request.PerRequestMaxTokens);
+                        writer.WriteStartObject("response_format");
+                        writer.WriteString("type", "json_object");
+                        writer.WriteEndObject();
+                        writer.WriteStartArray("messages");
+                        writer.WriteStartObject();
+                        writer.WriteString("role", "system");
+                        writer.WriteString("content", request.Payload.SystemPrompt);
+                        writer.WriteEndObject();
+                        writer.WriteStartObject();
+                        writer.WriteString("role", "user");
+                        writer.WriteString("content", request.Payload.UserPrompt);
+                        writer.WriteEndObject();
+                        writer.WriteEndArray();
+                    }
+                    break;
+                case AssistantProviderKind.XaiGrok:
+                    writer.WriteString("model", request.ModelId.Trim());
+                    writer.WriteNumber("max_completion_tokens", request.PerRequestMaxTokens);
+                    writer.WriteNumber("temperature", 0);
                     writer.WriteStartObject("response_format");
                     writer.WriteString("type", "json_object");
                     writer.WriteEndObject();
@@ -567,6 +643,8 @@ public sealed class ByokLlmTransport : IDisposable
             {
                 case AssistantProviderKind.GoogleGemini:
                     return ParseGemini(root, statusCode, sw);
+                case AssistantProviderKind.XaiGrok:
+                    return ParseXaiGrok(root, statusCode, sw);
                 case AssistantProviderKind.Anthropic:
                 {
                     if (!root.TryGetProperty("content", out var contentEl) || contentEl.ValueKind != JsonValueKind.Array)
@@ -612,7 +690,14 @@ public sealed class ByokLlmTransport : IDisposable
                 }
                 case AssistantProviderKind.OpenAiCompatible:
                 {
-                    if (!root.TryGetProperty("choices", out var choicesEl) ||
+                    if (!root.TryGetProperty("choices", out var choicesEl) &&
+                        (StringProperty(root, "object") == "response" || root.TryGetProperty("output", out _) ||
+                         StringProperty(root, "status") is "failed" or "incomplete"))
+                    {
+                        return ParseOpenAiResponses(root, activeApiKey, statusCode, sw);
+                    }
+
+                    if (!root.TryGetProperty("choices", out choicesEl) ||
                         choicesEl.ValueKind != JsonValueKind.Array ||
                         choicesEl.GetArrayLength() == 0)
                     {
@@ -630,16 +715,20 @@ public sealed class ByokLlmTransport : IDisposable
 
                     int? promptTokens = null;
                     int? completionTokens = null;
+                    int? reasoningTokens = null;
                     if (root.TryGetProperty("usage", out var usageEl) && usageEl.ValueKind == JsonValueKind.Object)
                     {
                         if (usageEl.TryGetProperty("prompt_tokens", out var inEl) && inEl.ValueKind == JsonValueKind.Number && inEl.TryGetInt32(out int inVal))
                             promptTokens = inVal;
                         if (usageEl.TryGetProperty("completion_tokens", out var outEl) && outEl.ValueKind == JsonValueKind.Number && outEl.TryGetInt32(out int outVal))
                             completionTokens = outVal;
+                        if (usageEl.TryGetProperty("completion_tokens_details", out var detEl) && detEl.ValueKind == JsonValueKind.Object &&
+                            detEl.TryGetProperty("reasoning_tokens", out var rEl) && rEl.ValueKind == JsonValueKind.Number && rEl.TryGetInt32(out int rVal) && rVal >= 0)
+                            reasoningTokens = rVal;
                     }
 
                     if (IncompleteReply(StringProperty(firstChoice, "finish_reason"), truncated: "length", refused: "content_filter", sw, statusCode, promptTokens, completionTokens) is { } incomplete)
-                        return incomplete;
+                        return incomplete with { UsageThoughtsTokens = reasoningTokens };
 
                     return new LlmTransportResponse(
                         Succeeded: true,
@@ -650,7 +739,8 @@ public sealed class ByokLlmTransport : IDisposable
                         HttpStatusCode: statusCode,
                         ErrorKind: AssistantTransportErrorKind.None,
                         ErrorCode: null,
-                        ErrorMessage: null);
+                        ErrorMessage: null,
+                        UsageThoughtsTokens: reasoningTokens);
                 }
                 default: throw new ContractError(AssistantSettings.UnknownProviderCode);
             }
@@ -667,6 +757,239 @@ public sealed class ByokLlmTransport : IDisposable
     }
 
     private static readonly JsonDocumentOptions StrictResponse = new() { MaxDepth = 16, AllowDuplicateProperties = false };
+
+    private static bool IsQuotaExhausted(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return false;
+
+        // Transient / retryable RPM & TPM throttling markers (including Gemini RESOURCE_EXHAUSTED RetryInfo) are NEVER terminal billing exhaustion.
+        if (text.Contains("RetryInfo", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("retryDelay", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("PerMinute", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("Please retry in", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("rate_limit_exceeded", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("rate_limit_error", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(text, StrictResponse);
+            var root = doc.RootElement;
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("error", out var errEl))
+            {
+                if (errEl.ValueKind == JsonValueKind.Object)
+                {
+                    string? type = StringProperty(errEl, "type");
+                    string? code = StringProperty(errEl, "code");
+                    string? status = StringProperty(errEl, "status");
+                    string? msg = StringProperty(errEl, "message");
+                    if (string.Equals(type, "rate_limit_error", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(code, "rate_limit_exceeded", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return false;
+                    }
+                    if (string.Equals(status, "RESOURCE_EXHAUSTED", StringComparison.OrdinalIgnoreCase) &&
+                        !text.Contains("BILLING_DISABLED", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return false;
+                    }
+                    if (string.Equals(type, "insufficient_quota", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(code, "insufficient_quota", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(code, "credit_balance_exhausted", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(code, "billing_hard_limit_reached", StringComparison.OrdinalIgnoreCase) ||
+                        HasQuotaExhaustedPhrase(msg))
+                    {
+                        return true;
+                    }
+                }
+                else if (errEl.ValueKind == JsonValueKind.String && HasQuotaExhaustedPhrase(errEl.GetString()))
+                {
+                    return true;
+                }
+            }
+        }
+        catch (JsonException) { }
+
+        return HasQuotaExhaustedPhrase(text);
+    }
+
+    private static bool HasQuotaExhaustedPhrase(string? msg) =>
+        !string.IsNullOrEmpty(msg) &&
+        (msg.Contains("no credits remaining", StringComparison.OrdinalIgnoreCase) ||
+         msg.Contains("insufficient_quota", StringComparison.OrdinalIgnoreCase) ||
+         msg.Contains("credit balance is too low", StringComparison.OrdinalIgnoreCase) ||
+         msg.Contains("out of credits", StringComparison.OrdinalIgnoreCase));
+
+    private static LlmTransportResponse ParseOpenAiResponses(JsonElement root, string activeApiKey, int statusCode, Stopwatch sw)
+    {
+        int? inputTokens = null;
+        int? outputTokens = null;
+        int? reasoningTokens = null;
+        if (root.TryGetProperty("usage", out var usageEl) && usageEl.ValueKind == JsonValueKind.Object)
+        {
+            if (usageEl.TryGetProperty("input_tokens", out var inEl) && inEl.ValueKind == JsonValueKind.Number && inEl.TryGetInt32(out int inVal) && inVal >= 0)
+                inputTokens = inVal;
+            if (usageEl.TryGetProperty("output_tokens", out var outEl) && outEl.ValueKind == JsonValueKind.Number && outEl.TryGetInt32(out int outVal) && outVal >= 0)
+                outputTokens = outVal;
+            if (usageEl.TryGetProperty("output_tokens_details", out var detEl) && detEl.ValueKind == JsonValueKind.Object &&
+                detEl.TryGetProperty("reasoning_tokens", out var rEl) && rEl.ValueKind == JsonValueKind.Number && rEl.TryGetInt32(out int rVal) && rVal >= 0)
+                reasoningTokens = rVal;
+            else if (usageEl.TryGetProperty("reasoning_tokens", out var topREl) && topREl.ValueKind == JsonValueKind.Number && topREl.TryGetInt32(out int topRVal) && topRVal >= 0)
+                reasoningTokens = topRVal;
+        }
+
+        string? status = StringProperty(root, "status");
+        if (string.Equals(status, "failed", StringComparison.OrdinalIgnoreCase) ||
+            root.TryGetProperty("error", out var errObj) && errObj.ValueKind == JsonValueKind.Object)
+        {
+            string rawErrMsg = root.TryGetProperty("error", out var eo) && eo.ValueKind == JsonValueKind.Object
+                ? StringProperty(eo, "message") ?? "OpenAI response failed."
+                : "OpenAI response failed.";
+            string safeErrMsg = ScrubAndBoundSnippet(rawErrMsg, activeApiKey);
+            return Error(sw, statusCode, AssistantTransportErrorKind.ProviderError, "ASSISTANT-PROVIDER-ERROR", safeErrMsg) with
+            {
+                UsageInputTokens = inputTokens,
+                UsageOutputTokens = outputTokens,
+                UsageThoughtsTokens = reasoningTokens
+            };
+        }
+
+        if (string.Equals(status, "incomplete", StringComparison.OrdinalIgnoreCase))
+        {
+            string reason = root.TryGetProperty("incomplete_details", out var inc) && inc.ValueKind == JsonValueKind.Object
+                ? StringProperty(inc, "reason") ?? "max_output_tokens"
+                : "max_output_tokens";
+            string mapped = string.Equals(reason, "content_filter", StringComparison.OrdinalIgnoreCase) ? "content_filter" : "max_output_tokens";
+            return IncompleteReply(mapped, truncated: "max_output_tokens", refused: "content_filter", sw, statusCode, inputTokens, outputTokens)! with
+            {
+                UsageThoughtsTokens = reasoningTokens
+            };
+        }
+
+        var sb = new StringBuilder();
+        if (root.TryGetProperty("output", out var outputArr) && outputArr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in outputArr.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) continue;
+                string? itemType = StringProperty(item, "type");
+                if (itemType == "message" && item.TryGetProperty("content", out var contentArr) && contentArr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var part in contentArr.EnumerateArray())
+                    {
+                        if (part.ValueKind != JsonValueKind.Object) continue;
+                        string? partType = StringProperty(part, "type");
+                        if (partType == "refusal")
+                        {
+                            return IncompleteReply("refusal", truncated: "max_output_tokens", refused: "refusal", sw, statusCode, inputTokens, outputTokens)! with
+                            {
+                                UsageThoughtsTokens = reasoningTokens
+                            };
+                        }
+                        if (partType is "output_text" or "text" && StringProperty(part, "text") is { } partText)
+                            sb.Append(partText);
+                    }
+                }
+            }
+        }
+
+        if (sb.Length == 0 && StringProperty(root, "output_text") is { Length: > 0 } topText)
+            sb.Append(topText);
+
+        if (sb.Length == 0)
+        {
+            return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse,
+                "ASSISTANT-MALFORMED-RESPONSE", "OpenAI Responses output contained no message text.") with
+            {
+                UsageInputTokens = inputTokens,
+                UsageOutputTokens = outputTokens,
+                UsageThoughtsTokens = reasoningTokens
+            };
+        }
+
+        return new LlmTransportResponse(
+            Succeeded: true,
+            RawText: sb.ToString(),
+            UsageInputTokens: inputTokens,
+            UsageOutputTokens: outputTokens,
+            DurationMs: sw.ElapsedMilliseconds,
+            HttpStatusCode: statusCode,
+            ErrorKind: AssistantTransportErrorKind.None,
+            ErrorCode: null,
+            ErrorMessage: null,
+            UsageThoughtsTokens: reasoningTokens);
+    }
+
+    private static bool InvalidXaiKey(string text)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(text, StrictResponse);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return false;
+            string? err = StringProperty(root, "error");
+            if (err is null && root.TryGetProperty("error", out var errObj) && errObj.ValueKind == JsonValueKind.Object)
+                err = StringProperty(errObj, "message");
+            return err is not null &&
+                (err.Contains("Incorrect API key", StringComparison.OrdinalIgnoreCase) ||
+                 err.Contains("Invalid API key", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (JsonException) { return false; }
+    }
+
+    private static LlmTransportResponse ParseXaiGrok(JsonElement root, int statusCode, Stopwatch sw)
+    {
+        if (!root.TryGetProperty("choices", out var choicesEl) ||
+            choicesEl.ValueKind != JsonValueKind.Array ||
+            choicesEl.GetArrayLength() == 0)
+        {
+            return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "xAI Grok response missing choices.");
+        }
+
+        var firstChoice = choicesEl[0];
+        if (firstChoice.ValueKind != JsonValueKind.Object || !firstChoice.TryGetProperty("message", out var msgEl) ||
+            msgEl.ValueKind != JsonValueKind.Object ||
+            !msgEl.TryGetProperty("content", out var contentEl) ||
+            contentEl.ValueKind != JsonValueKind.String)
+        {
+            return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "xAI Grok response missing choices[0].message.content.");
+        }
+
+        int? promptTokens = null;
+        int? completionTokens = null;
+        int? reasoningTokens = null;
+        if (root.TryGetProperty("usage", out var usageEl) && usageEl.ValueKind == JsonValueKind.Object)
+        {
+            if (usageEl.TryGetProperty("prompt_tokens", out var inEl) && inEl.ValueKind == JsonValueKind.Number && inEl.TryGetInt32(out int inVal) && inVal >= 0)
+                promptTokens = inVal;
+            if (usageEl.TryGetProperty("completion_tokens", out var outEl) && outEl.ValueKind == JsonValueKind.Number && outEl.TryGetInt32(out int outVal) && outVal >= 0)
+                completionTokens = outVal;
+            if (usageEl.TryGetProperty("completion_tokens_details", out var detailsEl) && detailsEl.ValueKind == JsonValueKind.Object &&
+                detailsEl.TryGetProperty("reasoning_tokens", out var reasonEl) && reasonEl.ValueKind == JsonValueKind.Number &&
+                reasonEl.TryGetInt32(out int rVal) && rVal >= 0)
+            {
+                reasoningTokens = rVal;
+            }
+        }
+
+        if (IncompleteReply(StringProperty(firstChoice, "finish_reason"), truncated: "length", refused: "content_filter", sw, statusCode, promptTokens, completionTokens) is { } incomplete)
+            return incomplete with { UsageThoughtsTokens = reasoningTokens };
+
+        return new LlmTransportResponse(
+            Succeeded: true,
+            RawText: contentEl.GetString() ?? "",
+            UsageInputTokens: promptTokens,
+            UsageOutputTokens: completionTokens,
+            DurationMs: sw.ElapsedMilliseconds,
+            HttpStatusCode: statusCode,
+            ErrorKind: AssistantTransportErrorKind.None,
+            ErrorCode: null,
+            ErrorMessage: null,
+            UsageThoughtsTokens: reasoningTokens);
+    }
 
     private static bool InvalidGoogleKey(string text)
     {

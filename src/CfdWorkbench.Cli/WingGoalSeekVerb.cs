@@ -464,9 +464,9 @@ internal static class WingGoalSeekVerb
         var settings = loaded.Settings;
         var roster = seatList?.Split(',').Select(AssistantVerb.ParseProvider).ToArray() ?? settings.CouncilRoster;
         var leader = coordinator == null ? settings.CoordinatorProvider : AssistantVerb.ParseProvider(coordinator);
-        if (roster.Count is < 2 or > 3 || roster.Distinct().Count() != roster.Count ||
+        if (roster.Count is < 2 or > 4 || roster.Distinct().Count() != roster.Count ||
             leader == null || !roster.Contains(leader.Value))
-            throw new ContractError("WING-COUNCIL-ROSTER-INVALID", "Select two or three distinct seats and a coordinator among them.");
+            throw new ContractError("WING-COUNCIL-ROSTER-INVALID", "Select two to four distinct seats and a coordinator among them.");
 
         var credStore = credentials ?? new OsCredentialStore();
         var seats = new List<CouncilSeatSpec>();

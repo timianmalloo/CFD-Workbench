@@ -4442,3 +4442,56 @@ checks every retained size against its log and matches each trace mesh to its wa
   `StudioViewport_CompositionThreadConcurrentRender_ZeroLegendSnapshotTears` drives live `Window`
   composition churn alongside synchronous `Draw(viewport)` and continuous background polling across all
   three themes, asserting zero torn snapshots or empty-swatch regressions. Controlled.
+
+## 2026-12-22 · TERMINAL-QUOTA-CONFLATED-WITH-TRANSIENT-RATELIMIT
+
+- **Class.** Cloud LLM providers multiplex two opposite operational conditions onto HTTP `429`: transient
+  RPM/TPM traffic throttling (`rate_limit_exceeded`, recoverable after `Retry-After`) and terminal
+  account/billing credit exhaustion (`insufficient_quota` / `credit_balance_exhausted` / `"You have no
+  credits remaining"`). Mapping every HTTP `429` indiscriminately to a retryable `RateLimitedOrQuota`
+  error kind causes batch runners (`AssistantService.ScoreSuiteAsync`) and multi-seat orchestrators
+  (`MultiModelRigorCouncil`) to hammer a `$0`-balance API key with `3 × 15 = 45` doomed requests across
+  multi-second cooldown sleeps while displaying generic "check timeout/model and retry" guidance.
+- **Sweep.** Swept all HTTP status and transport error classifiers across `ByokLlmTransport.cs`,
+  `AssistantService.cs`, `MultiModelRigorCouncil.cs`, and `AssistantCopy.cs`. Found three siblings:
+  `ScoreSampledLiveCaseAsync` retried `insufficient_quota` twice per case and did not latch terminal
+  account errors (`QuotaExhausted` / `AuthenticationFailed`) across remaining cases in the 15-case live
+  suite; `MultiModelRigorCouncil.CallAsync` retried `RateLimitedOrQuota` before marking a seat
+  unavailable; and `XaiGrok` (`https://api.x.ai/v1/chat/completions`) returns HTTP `400` `"Incorrect API
+  key provided..."` on invalid keys (verified via live HTTPS spike, matching Gemini's HTTP `400`
+  `API_KEY_INVALID`).
+- **Derive.** Parse structured provider error payloads at the transport boundary to separate terminal
+  `QuotaExhausted` (`ASSISTANT-QUOTA-EXHAUSTED`) and HTTP-400 invalid-key `AuthenticationFailed`
+  (`ASSISTANT-AUTH-FAILED`) from transient `RateLimitedOrQuota` (`ASSISTANT-RATE-LIMITED`). Never retry
+  `QuotaExhausted` or `AuthenticationFailed`; latch terminal account-wide transport errors across batch
+  evaluation suites so subsequent live cases short-circuit with zero additional network sends; and render
+  explicit API-billing-vs-subscription guidance in Settings.
+- **Prevent.** `ByokLlmTransport.IsQuotaExhausted` and `InvalidXaiKey` classify terminal billing and auth
+  faults before retry policies run; `AssistantService.ScoreSuiteAsync` latches terminal account errors;
+  and `OpenAiEvalInvestigation_Quota429FastFail_ResponsesApi_FiveReceiptStoreAndNonDestructiveEval` (seen
+  failing red-first on unfixed code) asserts `1` fast-fail request (`< 2.5 s`) on `insufficient_quota`
+  while preserving `ASSISTANT-RATE-LIMITED` on transient RPM `429`. Controlled.
+
+## 2026-12-22 · SCHEMA-CAPACITY-UNSCALED-ON-CARDINALITY-EXPANSION
+
+- **Class.** When a bounded persistence document expands entity cardinality across schema versions
+  (`cfdw-assistant` v1 single provider with `<= 2` active model receipts -> v2 multi-provider set with up
+  to `4` providers × primary + fast models = `8` protected active v3.0 receipts at `~16–20 KB` each),
+  leaving v1's fixed file-size cap (`MaxSettingsBytes = 65,536`) and pruning ceiling
+  (`MaxRetainedSettingsBytes = 48,000`) unchanged creates a silent persistence cliff: once 3 receipts
+  reach `48,915 B`, `PruneEvalReceipts` refuses to evict protected active tuples and `SaveSettingsAsync`
+  rejects the 4th/5th provider's evaluation receipt with `ASSISTANT-SIZE`.
+- **Sweep.** Swept byte caps and cardinality limits across `AssistantSettingsStore.cs`,
+  `AssistantService.PruneEvalReceipts`, `WingCouncilModels.cs`, `MultiModelRigorCouncil.cs`, and
+  `AssistantSettingsDialog.axaml.cs`. Confirmed `MaxSettingsBytes` (`64 KiB` -> `256 KiB`),
+  `PruneEvalReceipts` (`48 KB` fixed -> `Math.Min(220_000, Math.Max(48_000, protectedTupleCount * 24_000))`),
+  and `WingCouncilReport` (`4 MiB`, already sufficient for 4-seat ledgers).
+- **Derive.** Whenever a schema migration multiplies active child-entity cardinality `N`, scale both the
+  outer document byte ceiling and any protected-set retention budget as an explicit function of `N`, and
+  test persistence at full configured cardinality (`N_max` active entities populated with realistic
+  worst-case payload sizes).
+- **Prevent.** `AssistantSettingsStore.MaxSettingsBytes` raised to `262,144` (`256 KiB`),
+  `AssistantService.PruneEvalReceipts` scales retention with active protected tuple count while keeping
+  2-tuple single-provider pruning `<= 48,000 B`, and `OpenAiEvalInvestigation_*` persists 5 full 23-case
+  live v3.0 receipts across all 4 active providers (`Anthropic` primary+fast, `OpenAiCompatible`,
+  `GoogleGemini`, `XaiGrok`). Controlled.

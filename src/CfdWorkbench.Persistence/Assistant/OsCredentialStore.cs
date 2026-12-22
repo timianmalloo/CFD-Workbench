@@ -115,6 +115,7 @@ public sealed partial class OsCredentialStore : ICredentialStore
         AssistantProviderKind.Anthropic => "anthropic",
         AssistantProviderKind.OpenAiCompatible => "openai-compatible",
         AssistantProviderKind.GoogleGemini => "google-gemini",
+        AssistantProviderKind.XaiGrok => "xai-grok",
         _ => throw new Core.ContractError(AssistantSettings.UnknownProviderCode)
     };
 

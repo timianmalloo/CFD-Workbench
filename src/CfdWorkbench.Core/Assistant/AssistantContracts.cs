@@ -99,7 +99,8 @@ public enum AssistantProviderKind
 {
     Anthropic,
     OpenAiCompatible,
-    GoogleGemini
+    GoogleGemini,
+    XaiGrok
 }
 
 public enum ProvenanceTag
@@ -146,6 +147,7 @@ public sealed record AssistantSettings(
     public const string FormatId = "cfdw-assistant";
     public const int CurrentVersion = 2;
     public const string DefaultGeminiEndpoint = "https://generativelanguage.googleapis.com";
+    public const string DefaultXaiEndpoint = "https://api.x.ai";
     public const string FutureVersionCode = "ASSISTANT-SETTINGS-FUTURE-VERSION";
     public const string UnknownProviderCode = "ASSISTANT-PROVIDER-UNKNOWN";
     public int LoadedSchemaVersion { get; init; } = Version;

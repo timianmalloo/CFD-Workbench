@@ -61,15 +61,18 @@ public static class AssistantCopy
     public const string ProviderAnthropic = "Anthropic (/v1/messages)";
     public const string ProviderOpenAiCompatible = "OpenAI-compatible (/v1/chat/completions)";
     public const string ProviderGoogleGemini = "Google Gemini (/v1beta/models)";
+    public const string ProviderXaiGrok = "xAI Grok (/v1/chat/completions)";
     public const string ProviderAnthropicShort = "Anthropic";
     public const string ProviderOpenAiShort = "OpenAI-compatible";
     public const string ProviderGoogleGeminiShort = "Google Gemini"; // COPY-1810
+    public const string ProviderXaiGrokShort = "xAI Grok";
 
     public static string ProviderDisplayName(AssistantProviderKind kind) => kind switch
     {
         AssistantProviderKind.Anthropic => ProviderAnthropicShort,
         AssistantProviderKind.OpenAiCompatible => ProviderOpenAiShort,
         AssistantProviderKind.GoogleGemini => ProviderGoogleGeminiShort,
+        AssistantProviderKind.XaiGrok => ProviderXaiGrokShort,
         _ => "Unknown provider"
     };
 
@@ -82,7 +85,7 @@ public static class AssistantCopy
 
     public const string CouncilSectionHeading = "Council"; // COPY-1804
     public const string CouncilRosterHelp =
-        "Choose 2 or 3 evaluated providers. Each designs, then reviews the others' designs."; // COPY-1805
+        "Choose 2 to 4 evaluated providers. Each designs, then reviews the others' designs."; // COPY-1805
     public const string CoordinatorModelLabel = "Coordinator model"; // COPY-1806
     public const string CoordinatorModelHelp =
         "Decides between findings. It cannot clear a blocking issue on its own design without a recomputed result."; // COPY-1807
@@ -106,7 +109,7 @@ public static class AssistantCopy
     public const string InvalidGeminiModelIdNotice =
         "Model identifier must be 1 to 128 letters, digits, dots, underscores, or hyphens.";
     public const string CouncilRosterCountError =
-        "Choose 2 or 3 evaluated providers for the council roster, or clear the roster.";
+        "Choose 2 to 4 evaluated providers for the council roster, or clear the roster.";
 
     // COPY-879
     public const string EndpointUrlLabel =
@@ -186,6 +189,12 @@ public static class AssistantCopy
 
     public static string EvalTransportErrorDetail(IReadOnlyList<string> transportErrorCodes)
     {
+        if (transportErrorCodes is { Count: > 0 } &&
+            transportErrorCodes.Contains("ASSISTANT-QUOTA-EXHAUSTED", StringComparer.Ordinal))
+        {
+            return "Evaluation stopped because this API key's provider billing account has no remaining API credits or reached its spend limit (API billing is separate from web or CLI subscriptions). Add API credits or raise the spend limit in your provider account, then run evaluation again. Proposals remain disabled.";
+        }
+
         string codes = transportErrorCodes is { Count: > 0 }
             ? string.Join(", ", transportErrorCodes)
             : "ASSISTANT-TRANSPORT-ERROR";
@@ -729,7 +738,7 @@ public sealed class AssistantRuntimeHub : IDisposable
         FastModelEligibility = ComputeFastModelEligibility(CurrentSettings);
         DailyRequestsUsedUtc = snapshot.DailyRequestsUsedUtc;
         var today = DateOnly.FromDateTime(DateTimeOffset.UtcNow.UtcDateTime);
-        foreach (var kind in new[] { AssistantProviderKind.Anthropic, AssistantProviderKind.OpenAiCompatible, AssistantProviderKind.GoogleGemini })
+        foreach (var kind in Enum.GetValues<AssistantProviderKind>())
         {
             int count = await SettingsStore.CountDailyRequestsUtcAsync(kind, today, ct).ConfigureAwait(false);
             lock (evalStateGate) dailyUsedByProvider[kind] = count;
@@ -786,10 +795,14 @@ public sealed class AssistantRuntimeHub : IDisposable
     public async Task<AssistantEvalRunResult> RunEvaluationAsync(
         bool liveWire,
         string? targetModelId,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        AssistantProviderKind? targetProvider = null)
     {
+        var sourceSettings = targetProvider is { } tp
+            ? CurrentSettings with { ActiveProvider = tp }
+            : CurrentSettings;
         string effectiveModel = string.IsNullOrWhiteSpace(targetModelId)
-            ? CurrentSettings.ModelId
+            ? sourceSettings.ModelId
             : targetModelId.Trim();
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         lock (evalStateGate)
@@ -814,7 +827,8 @@ public sealed class AssistantRuntimeHub : IDisposable
                 targetModelId,
                 progress: progressReporter,
                 maxConcurrentCases: null,
-                ct: linkedCts.Token).ConfigureAwait(false);
+                ct: linkedCts.Token,
+                targetProvider: targetProvider).ConfigureAwait(false);
 
             if (res.SaveResult.Succeeded)
             {
@@ -868,7 +882,8 @@ public sealed class AssistantRuntimeHub : IDisposable
     public Task<AssistantEvalRunResult?> StartOrJoinEvaluationAsync(
         bool liveWire,
         string? targetModelId,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        AssistantProviderKind? targetProvider = null)
     {
         lock (evalStateGate)
         {
@@ -883,7 +898,7 @@ public sealed class AssistantRuntimeHub : IDisposable
         {
             try
             {
-                return await RunEvaluationAsync(liveWire, targetModelId, ct).ConfigureAwait(false);
+                return await RunEvaluationAsync(liveWire, targetModelId, ct, targetProvider: targetProvider).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {

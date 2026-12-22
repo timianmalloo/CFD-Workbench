@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-22T02:40:26Z",
+  "generated": "2026-12-22T18:24:24Z",
   "audit": [
     {
       "actor": null,
@@ -56145,6 +56145,119 @@ window.AUDIT_DATA = {
       "fan_out": 6,
       "started_at": "2026-12-22T02:40:26Z",
       "duration_seconds": 0.0
+    },
+    {
+      "id": "al-01MAFCK1X9M085SDSM0PTH506E",
+      "shortname": "one thing to add while I am testing the app today: the council (and AI i…",
+      "datetime": "2026-12-22T17:25:37Z",
+      "session": "prompt-log",
+      "prompt": "one thing to add while I am testing the app today: the council (and AI in general) should also include grok as an option - add grok support now",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MAFDAWS2GECV8XK5SW45WK73",
+      "shortname": "/investigate the attached image shows errors with the evals when trying …",
+      "datetime": "2026-12-22T17:38:38Z",
+      "session": "prompt-log",
+      "prompt": "/investigate the attached image shows errors with the evals when trying to validate OpenAI; investigate the issue then fix it while making sure not to break the other model providers; when you are done fixing OAI and you are done adding Grok do a full clean and rebuild and I will re-run the evals",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MAFDYAB1DPKBCX2D2SH4A6CV",
+      "shortname": "investigate-openai-eval-quota-and-wire",
+      "datetime": "2026-12-22T17:49:14Z",
+      "session": "neon-inv-oai-20261222",
+      "prompt": "/investigate the attached image shows errors with the evals when trying to validate OpenAI; investigate the issue then fix it while making sure not to break the other model providers; when you are done fixing OAI and you are done adding Grok do a full clean and rebuild and I will re-run the evals",
+      "summary": "Verified 4 root causes (RC-1 429 insufficient_quota conflated with transient rate-limit causing 45-request storm; RC-2 api.openai.com Responses API + reasoning max_completion_tokens wire contract; RC-3 64 KiB assistant.json cap overflow at 48,915 B + 4th/5th receipt; RC-4 ActiveProvider overwrite on non-active card eval) and implemented systemic fixes + XaiGrok BYOK/council support.",
+      "kind": "skill",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/investigations/openai-eval-quota-and-wire-failures.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled_from": "false",
+      "goal": "Investigate OpenAI live eval v3.0 failures, fix OpenAI without breaking other providers, add xAI Grok support across BYOK and 2-4 seat council, and rebuild cleanly",
+      "done_when": "Verified root causes documented and registered, OpenAI + Grok red-green tests and full ring pass, Adversary review clears, merged to main and rebuilt",
+      "tier": "T2"
+    },
+    {
+      "id": "al-01MAFFYNZYYDQ0T5VFQ40HFJ17",
+      "shortname": "implement-xai-grok-and-openai-eval-fixes",
+      "datetime": "2026-12-22T18:24:24Z",
+      "session": "neon-grok-20261222",
+      "prompt": "Add xAI Grok BYOK + 2-4 seat council support and fix OpenAI live eval v3.0 quota/Responses API/settings capacity issues without breaking other providers",
+      "summary": "Delivered XaiGrok across Core/Persistence/Analysis/CLI/Desktop + 2..4-seat council (delta blind slot) and all 4 verified OpenAI/multi-provider eval fixes (ASSISTANT-QUOTA-EXHAUSTED terminal fast-fail, api.openai.com POST /v1/responses wire support, 256 KiB tuple-scaled receipt store, non-destructive targetProvider eval); 3,449 tests green, 4/4 Adversary PASS.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Analysis/Assistant/ByokLlmTransport.cs",
+        "src/CfdWorkbench.Analysis/Assistant/AssistantService.cs",
+        "src/CfdWorkbench.Analysis/WingDesign/MultiModelRigorCouncil.cs",
+        "src/CfdWorkbench.Desktop/Assistant/AssistantSettingsDialog.axaml.cs",
+        "docs/investigations/openai-eval-quota-and-wire-failures.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled_from": "al-01MAFDAWS2GECV8XK5SW45WK73",
+      "goal": "Deliver xAI Grok BYOK + 2-4 seat council support and remediate OpenAI eval v3.0 failures end-to-end with zero provider regressions",
+      "done_when": "All Core, Analysis, CLI, Desktop, and Python tests pass, check-docs.py and 12/12 verify gates pass, independent 4-lens Adversary clears 4/4 PASS, merged to main and cleanly rebuilt",
+      "tier": "T2",
+      "fan_out": 1,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-22T17:25:37Z",
+      "duration_seconds": 3527.0,
+      "persona_yield": [
+        {
+          "persona": "Security/Privacy",
+          "raised": 1,
+          "accepted": 1
+        },
+        {
+          "persona": "SRE/Reliability",
+          "raised": 2,
+          "accepted": 2
+        },
+        {
+          "persona": "UX/Accessibility",
+          "raised": 2,
+          "accepted": 2
+        },
+        {
+          "persona": "Test Architect",
+          "raised": 3,
+          "accepted": 3
+        }
+      ],
+      "git": {
+        "sha": "7370d3411fc87070916da681026941a972b68196",
+        "short": "7370d3411",
+        "branch": "feat/xai-grok-byok-council",
+        "pushed": null
+      }
     }
   ],
   "changes": [
@@ -57470,6 +57583,29 @@ window.AUDIT_DATA = {
           "cf5a85ff merge: wave4-t28b-arch-multi-model-council - Multi-Model Rigor Council architecture and proposed ADRs 0019-0020 (Ruling 370)",
           "15d0c9be docs(architecture): define Multi-Model Rigor Council architecture and proposed ADRs 0019-0020 (Ruling 370)"
         ]
+      }
+    },
+    {
+      "id": "cl-01MAFFYNP3KYDVYMPFEGWGHBEB",
+      "datetime": "2026-12-22T18:24:23Z",
+      "session": "neon-grok-20261222",
+      "kind": "architecture",
+      "skill": null,
+      "title": "xAI Grok BYOK + 2-4 seat Rigor Council & OpenAI Responses/Quota Resilience",
+      "prompt": null,
+      "summary": "Added AssistantProviderKind.XaiGrok (DPAPI xai-grok, https://api.x.ai, grok-4.7) and 2..4-seat MultiModelRigorCouncil (BlindCandidateId.Delta), routed api.openai.com to POST /v1/responses, separated ASSISTANT-QUOTA-EXHAUSTED from transient rate limits, scaled assistant.json receipt capacity to 256 KiB, and added non-destructive targetProvider card evaluation.",
+      "rationale": "Operator requested xAI Grok across BYOK and council plus root-cause remediation of OpenAI eval v3.0 HTTP 429 insufficient_quota failures without regressing Anthropic, Gemini, or OpenAI-compatible endpoints.",
+      "artifacts": [
+        "docs/adr/0019-google-gemini-byok-and-settings-v2.md",
+        "docs/investigations/openai-eval-quota-and-wire-failures.md"
+      ],
+      "tags": [],
+      "git": {
+        "before": "7370d341",
+        "after": "7370d3411fc87070916da681026941a972b68196",
+        "branch": "feat/xai-grok-byok-council",
+        "pushed": null,
+        "commits": []
       }
     }
   ],

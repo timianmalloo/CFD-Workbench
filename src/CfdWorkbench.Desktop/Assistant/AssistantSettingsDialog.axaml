@@ -63,7 +63,7 @@
                        Foreground="{DynamicResource InkBrush}" />
           </Border>
 
-          <!-- Provider profiles overview strip (Anthropic, OpenAI-compatible, Google Gemini) -->
+          <!-- Provider profiles overview strip (Anthropic, OpenAI-compatible, Google Gemini, xAI Grok) -->
           <Border x:Name="ProviderProfilesSection"
                   Background="{DynamicResource CanvasBrush}"
                   BorderBrush="{DynamicResource LineBrush}"
@@ -82,8 +82,9 @@
                          TextWrapping="Wrap"
                          FontSize="{StaticResource CaptionSize}"
                          Foreground="{DynamicResource MutedBrush}" />
-              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="{StaticResource StackGap1}">
+              <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="{StaticResource StackGap1}" RowSpacing="{StaticResource StackGap1}">
                 <Border x:Name="AnthropicProfileCard"
+                        Grid.Row="0"
                         Grid.Column="0"
                         Background="{DynamicResource SurfaceBrush}"
                         BorderBrush="{DynamicResource LineBrush}"
@@ -105,6 +106,7 @@
                   </StackPanel>
                 </Border>
                 <Border x:Name="OpenAiProfileCard"
+                        Grid.Row="0"
                         Grid.Column="1"
                         Background="{DynamicResource SurfaceBrush}"
                         BorderBrush="{DynamicResource LineBrush}"
@@ -126,7 +128,8 @@
                   </StackPanel>
                 </Border>
                 <Border x:Name="GeminiProfileCard"
-                        Grid.Column="2"
+                        Grid.Row="1"
+                        Grid.Column="0"
                         Background="{DynamicResource SurfaceBrush}"
                         BorderBrush="{DynamicResource LineBrush}"
                         BorderThickness="{StaticResource HairlineThickness}"
@@ -144,6 +147,28 @@
                             Content="Edit"
                             MinHeight="{StaticResource CompactTargetSize}"
                             AutomationProperties.Name="Edit Google Gemini profile" />
+                  </StackPanel>
+                </Border>
+                <Border x:Name="GrokProfileCard"
+                        Grid.Row="1"
+                        Grid.Column="1"
+                        Background="{DynamicResource SurfaceBrush}"
+                        BorderBrush="{DynamicResource LineBrush}"
+                        BorderThickness="{StaticResource HairlineThickness}"
+                        CornerRadius="{StaticResource RoundedSm}"
+                        Padding="{StaticResource Space1}">
+                  <StackPanel Spacing="{StaticResource ActivityRailBadgeGap}">
+                    <CheckBox x:Name="GrokEnabledCheck"
+                              Content="xAI Grok"
+                              AutomationProperties.Name="Enable xAI Grok provider" />
+                    <TextBlock x:Name="GrokProfileStatusText"
+                               FontSize="{StaticResource CaptionSize}"
+                               Foreground="{DynamicResource MutedBrush}"
+                               TextWrapping="Wrap" />
+                    <Button x:Name="SelectGrokCardButton"
+                            Content="Edit"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            AutomationProperties.Name="Edit xAI Grok profile" />
                   </StackPanel>
                 </Border>
               </Grid>
@@ -339,7 +364,7 @@
                          FontSize="{StaticResource PropTitleSize}"
                          Foreground="{DynamicResource InkBrush}" />
               <TextBlock x:Name="CouncilRosterHelpText"
-                         Text="Choose 2 or 3 evaluated providers. Each designs, then reviews the others' designs."
+                         Text="Choose 2 to 4 evaluated providers. Each designs, then reviews the others' designs."
                          TextWrapping="Wrap"
                          FontSize="{StaticResource CaptionSize}"
                          Foreground="{DynamicResource MutedBrush}" />
@@ -362,6 +387,13 @@
                           Content="Google Gemini"
                           AutomationProperties.Name="Include Google Gemini in council roster" />
                 <TextBlock x:Name="CouncilSeatGeminiNote"
+                           FontSize="{StaticResource CaptionSize}"
+                           Foreground="{DynamicResource MutedBrush}"
+                           TextWrapping="Wrap" />
+                <CheckBox x:Name="CouncilSeatGrokCheck"
+                          Content="xAI Grok"
+                          AutomationProperties.Name="Include xAI Grok in council roster" />
+                <TextBlock x:Name="CouncilSeatGrokNote"
                            FontSize="{StaticResource CaptionSize}"
                            Foreground="{DynamicResource MutedBrush}"
                            TextWrapping="Wrap" />

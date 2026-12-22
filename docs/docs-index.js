@@ -1093,7 +1093,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f47de38b33ad8d98486de8a530321c1e6cff835406b5ec980e01920ca25e1c94"
+      "sourceSha256": "d365af42ad11b3a15656657893c1aabf7e4868b5579167e5d5d7263138ef0bb5"
     },
     {
       "id": "adr-0020-compute-mediated-multi-model-rigor-council",
@@ -8230,7 +8230,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1b11487dc644e7a91f06272f22171539bedef455fbdd7f24c6919dbc6c90eb53"
+      "sourceSha256": "15dad6d0880f60812865be284b72d22450d7339fc0fa55d1a2872799daa49873"
     },
     {
       "id": "domain-experts",
@@ -13872,6 +13872,60 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "9b5968ebdc1e8c3ada56f811c3aa04450ce743b91e78e13214fbf17de710de20"
+    },
+    {
+      "id": "investigation-openai-eval-quota-and-wire-failures",
+      "path": "docs/investigations/openai-eval-quota-and-wire-failures.md",
+      "title": "Investigation: OpenAI live eval v3.0 HTTP 429 insufficient_quota failures, latent Responses API wire mismatch, and 64 KiB multi-provider receipt overflow",
+      "type": "investigation",
+      "status": "resolved",
+      "owner": "@timianmalloo",
+      "phase": "implement",
+      "reviewBy": "2027-01-22",
+      "reviewSuggested": [],
+      "summary": "Four verified root causes explain the OpenAI live eval v3.0 errors and prevent three follow-on failures across multi-provider setups: (RC-1) OpenAI Platform API returned HTTP 429 type=\"insufficient_quota\" (\"You have no credits remaining\" — separate from ChatGPT/Codex subscriptions), which ByokLlmTransport conflated with transient traffic rate-limiting (ASSISTANT-RATE-LIMITED), triggering a 45-request / 75-second retry-and-cooldown storm and generic error copy; (RC-2) ByokLlmTransport routed https://api.openai.com to legacy /v1/chat/completions with deprecated max_tokens, which OpenAI frontier reasoning/Responses models (gpt-6.3-astra, o3, gpt-5/6) reject once billing passes; (RC-3) Settings v2 kept v1's 64 KiB assistant.json cap and 48 KB pruning ceiling while protecting all active provider tuples (3 receipts already measured 48,915 B on disk, causing the 4th/5th provider receipt to fail SaveSettingsAsync with ASSISTANT-SIZE); and (RC-4) AssistantSettingsDialog overwrote ActiveProvider when evaluating a non-active profile.",
+      "tags": [
+        "assistant",
+        "byok",
+        "openai",
+        "grok",
+        "eval-v3",
+        "rate-limit",
+        "quota",
+        "responses-api",
+        "settings-v2",
+        "persistence"
+      ],
+      "links": [
+        {
+          "to": "spec-multi-model-rigor-council",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0019-google-gemini-byok-and-settings-v2",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-byok-assistants",
+          "rel": "relates-to"
+        },
+        {
+          "to": "investigation-assistant-eval-blocked-not-run",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "System map",
+          "mermaid": "flowchart LR\n    UI[\"AssistantSettingsDialog<br/>RunEvaluationForTargetAsync\"] -->|\"RC-4: forceActiveProvider<br/>mutated ActiveProvider\"| Hub[\"AssistantRuntimeHub\"]\n    Hub --> Svc[\"AssistantService.RunEvaluationAsync<br/>15 live cases x concurrency 3\"]\n    Svc --> Loop[\"ScoreSampledLiveCaseAsync<br/>2x 429 retry + 5s CooldownGate\"]\n    Loop --> Wire[\"ByokLlmTransport<br/>RC-2: /v1/chat/completions + max_tokens\"]\n    Wire --> OAI[\"api.openai.com<br/>1. Billing gate -> 429 insufficient_quota<br/>2. Model/param gate -> /v1/responses\"]\n    OAI -->|\"RC-1: 429 insufficient_quota<br/>mapped to transient RateLimitedOrQuota\"| Loop\n    Svc --> Prune[\"PruneEvalReceipts (48 KB target)<br/>All 4-5 active tuples protected\"]\n    Prune -->|\"RC-3: ~68-82 KB > 65,536 B\"| Store[\"AssistantSettingsStore<br/>Rejected: ASSISTANT-SIZE\"]"
+        }
+      ],
+      "sourceSha256": "bcf9c99642949d00811007a0330abba0eb7d1070bf4776774eee23727266500d"
     },
     {
       "id": "investigation-pce-escape-flake",
@@ -33671,6 +33725,14 @@ window.DOCS_INDEX = {
       "artifactId": "investigation-notebook-schema-refusal"
     },
     {
+      "id": "surface-investigations-openai-eval-quota-and-wire-failures",
+      "path": "docs/investigations/openai-eval-quota-and-wire-failures.html",
+      "title": "Openai Eval Quota And Wire Failures",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "investigation-openai-eval-quota-and-wire-failures"
+    },
+    {
       "id": "surface-proposals-p2p-solver-offload",
       "path": "docs/proposals/p2p-solver-offload.html",
       "title": "P2P Solver Offload",
@@ -34039,5 +34101,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave4-multi-model-council-2026-12-20"
     }
   ],
-  "graphSha256": "c892f7844ef34163c3b60994fc6ce6c39faf2de6ea1bd93f199467b251e461f8"
+  "graphSha256": "c690c83f880a6f21355744a977cbee1762a4ed28149908bfe1c996f92dfa761a"
 };

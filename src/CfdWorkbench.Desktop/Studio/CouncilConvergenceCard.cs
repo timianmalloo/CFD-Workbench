@@ -57,7 +57,8 @@ internal sealed record CouncilReportProjection(
     CouncilCandidateView? RunnerUp,
     IReadOnlyList<CouncilCandidateView> RuledOut,
     IReadOnlyList<CouncilCandidateView> AllCandidates,
-    IReadOnlyList<CouncilProvenanceRow> Provenance)
+    IReadOnlyList<CouncilProvenanceRow> Provenance,
+    string? DegradedBadge = null)
 {
     private static readonly Regex Lab01Banned = new(
         @"(?i)(?<![A-Za-z0-9-])(?:optimized|best|recommended|validated|certified|cavitation-free|ventilation-safe)(?![A-Za-z0-9-])",
@@ -89,6 +90,7 @@ internal sealed record CouncilReportProjection(
         string? fallbackProvider = null;
         string? fallbackModel = null;
         string? offlineBaseline = null;
+        string? degradedBadge = null;
         string? pickRef = null;
         string? runnerUpRef = null;
 
@@ -129,6 +131,8 @@ internal sealed record CouncilReportProjection(
                 if (GetBool(d, "degradedQuorum") == true || GetBool(d, "degraded") == true) degraded = true;
                 if (GetBool(d, "leanSkippedStage2") == true || GetBool(d, "lean") == true) leanSkipped = true;
                 if (GetBool(d, "coiDismissalRefused") == true) coiRefused = true;
+                if (GetString(d, "badge") is { Length: > 0 } rawBadge && rawBadge.Contains("unavailable", StringComparison.OrdinalIgnoreCase))
+                    degradedBadge = SanitizeCouncilText(rawBadge);
                 pickRef = GetString(d, "pick") ?? GetString(d, "pickCandidateId") ?? GetString(d, "councilPickId") ?? pickRef;
                 runnerUpRef = GetString(d, "runnerUp") ?? GetString(d, "runnerUpCandidateId") ?? runnerUpRef;
                 offlineBaseline = GetString(d, "offlineBaselineSummary") ?? GetString(d, "baseline") ?? offlineBaseline;
@@ -394,7 +398,8 @@ internal sealed record CouncilReportProjection(
             RunnerUp: finalViews.FirstOrDefault(v => v.IsRunnerUp),
             RuledOut: finalViews.Where(v => v.IsRuledOut).ToArray(),
             AllCandidates: finalViews,
-            Provenance: provenance);
+            Provenance: provenance,
+            DegradedBadge: degraded ? (degradedBadge ?? StudioCopy.CouncilDegradedBadge) : null);
     }
 
     private static string NormalizeOutcome(string? rawOutcome, string? stopCode)
@@ -459,6 +464,7 @@ internal sealed record CouncilReportProjection(
             "Anthropic" or "anthropic" => AssistantCopy.ProviderAnthropicShort,
             "OpenAiCompatible" or "openai-compatible" or "openai" => AssistantCopy.ProviderOpenAiShort,
             "GoogleGemini" or "google-gemini" or "gemini" => AssistantCopy.ProviderGoogleGeminiShort,
+            "XaiGrok" or "xai-grok" or "grok" or "xai" => AssistantCopy.ProviderXaiGrokShort,
             _ => s.ProviderKind
         };
         return $"{provider} {s.ModelId}";
@@ -483,6 +489,7 @@ internal sealed record CouncilReportProjection(
             .Replace("\u03B1", "alpha", StringComparison.Ordinal)
             .Replace("\u03B2", "beta", StringComparison.Ordinal)
             .Replace("\u03B3", "gamma", StringComparison.Ordinal)
+            .Replace("\u03B4", "delta", StringComparison.Ordinal)
             .ToLowerInvariant();
         return Regex.Replace(slug, @"[^a-z0-9-]+", "-").Trim('-');
     }
@@ -578,7 +585,7 @@ internal sealed class CouncilConvergenceCard : Border
 
         var badgesWrap = new WrapPanel { Classes = { "toolbar-wrap" } };
         if (projection.DegradedQuorum)
-            badgesWrap.Children.Add(MakeBadge("CouncilDegradedBadge", StudioCopy.CouncilDegradedBadge, "WarningBrush"));
+            badgesWrap.Children.Add(MakeBadge("CouncilDegradedBadge", projection.DegradedBadge ?? StudioCopy.CouncilDegradedBadge, "WarningBrush"));
         if (projection.LeanSkippedStage2)
             badgesWrap.Children.Add(MakeBadge("CouncilLeanBadge", StudioCopy.CouncilLeanRunNote, "MutedBrush"));
         if (badgesWrap.Children.Count > 0)

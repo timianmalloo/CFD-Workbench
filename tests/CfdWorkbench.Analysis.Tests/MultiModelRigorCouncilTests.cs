@@ -26,6 +26,7 @@ internal static class MultiModelRigorCouncilTests
     private const AssistantProviderKind A = AssistantProviderKind.Anthropic;
     private const AssistantProviderKind O = AssistantProviderKind.OpenAiCompatible;
     private const AssistantProviderKind G = AssistantProviderKind.GoogleGemini;
+    private const AssistantProviderKind X = AssistantProviderKind.XaiGrok;
     private static readonly DateTimeOffset ReceiptTime = new(2026, 12, 19, 12, 0, 0, TimeSpan.Zero);
     private static readonly CatalogEnvelopeEvaluator Envelopes = new();
     private static readonly WingDesignBrief Brief = WingBriefCompiler.Compile(new WingBriefRequest("downwind", 1050.0, null, null,
@@ -73,6 +74,72 @@ internal static class MultiModelRigorCouncilTests
         Check("MultiModelRigorCouncil_Quorum_BelowTwoFallsToT2ThenT1", BelowQuorum);
         Check("MultiModelRigorCouncil_Cancel_MidStageWithinTwoSecondsKeepsFacts", Cancel);
         Check("MultiModelRigorCouncil_RealCompute_GoalSeekerFeedsReceiptsAndPacket", RealCompute);
+        Check("MultiModelRigorCouncil_FourSeats_WithXaiGrokCoordinator_ConvergesBlindlyAndScrubsIdentity", FourSeatsWithXaiGrok);
+    }
+
+    private static void FourSeatsWithXaiGrok()
+    {
+        var fourKinds = new[] { A, O, G, X };
+        string[] fourModels = ["claude-fable-5-2", "gpt-6.3-astra", "gemini-4-carbon", "grok-4.7"];
+        var fourSettings = new AssistantSettings(
+            AssistantSettings.FormatId,
+            AssistantSettings.CurrentVersion,
+            fourKinds.Select((k, i) => new ProviderProfile(k, true, Origin, fourModels[i])).ToArray(),
+            X,
+            fourKinds,
+            X,
+            fourKinds.Select((k, i) => Receipt(k, fourModels[i])).ToArray());
+
+        var grokFour = new Design("Grok Four Glide", "cfdw-dw-092", "cfdw-surf-105", "cfdw-tip-ramp-084",
+            "Elliptical", "Anhedral", -3.8, 3.2, -0.5, ["K3D-SEC-01", "K3D-ARCH-01", "K3D-MFG-01"]);
+        var fx = new Fixture(fourSettings, fourKinds) { Coordinator = X };
+        fx.Measure = (record, _) => record.ArchetypeTitle switch
+        {
+            "Grok Four Glide" => new(38.0, 24.5),
+            "Taper Glide Two" => new(40.0, 25.5),
+            "Hybrid North" => new(37.2, 24.8),
+            "Hybrid South" => new(38.5, 24.0),
+            _ => new(41.0, 22.0)
+        };
+        fx.Open = seat => seat switch
+        {
+            A => Strategy(GullOne, thesis: "Root stiffness."),
+            O => Strategy(TaperTwo, thesis: "Tip taper."),
+            G => Strategy(BellThree, thesis: "Bell loading."),
+            _ => Strategy(grokFour, thesis: "As Grok from xAI I balance cavitation and glide.")
+        };
+        fx.Collaborate = (seat, _) => Strategy(seat switch
+        {
+            A => North,
+            O => South,
+            G => SouthTwin,
+            _ => grokFour with { Title = "Hybrid West", Washout = -0.7 }
+        }, inherits: [Trait(0)]);
+        fx.Disconfirm = (_, _) => HonestReview();
+        fx.Converge = (_, _) => Converge(_ => "Upheld");
+
+        var preview = fx.PreviewAsync().GetAwaiter().GetResult();
+        Equal(4, preview.Consent.Seats.Count);
+        Equal(13, preview.Consent.MaxLogicalCalls);
+        Equal(26, preview.Consent.MaxPhysicalRequests);
+        Equal(X, preview.Consent.CoordinatorProvider);
+
+        var result = fx.Council.RunDetailedAsync(preview.Consent with { Accepted = true }).GetAwaiter().GetResult();
+        Equal(CouncilOutcome.Converged, result.Outcome, Why(result));
+        Equal("4-model council", result.Badge);
+        Equal(13, result.LogicalCalls);
+        Equal(13, result.PhysicalRequests);
+        Equal(4, result.Report.Seats.Count);
+        Require(result.Report.Candidates.Any(c => c.CandidateId == "δ" && c.Generation == 1),
+            "4-seat council must mint blind candidate δ in Round 1.");
+        foreach (var req in fx.Handler.Seen)
+        {
+            foreach (string token in new[] { "grok-4.7", "Grok", "xAI", "XaiGrok", "seat-4" })
+                Require(!req.Text.Contains(token, StringComparison.OrdinalIgnoreCase),
+                    $"4-seat {req.Stage} prompt leaked '{token}'.");
+        }
+        Require(fx.Store.Audit.Any(a => a.ProviderKind == X && a.UsageThoughtsTokens == 12),
+            "xAI Grok reasoning_tokens must be recorded in local audit entries.");
     }
 
     // ── Checks ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -770,6 +837,7 @@ internal static class MultiModelRigorCouncilTests
             keys.WriteKey(A, "sk-ant-council-test-key-0001");
             keys.WriteKey(O, "sk-council-openai-test-key-0002");
             keys.WriteKey(G, "AIzaCouncilGeminiTestKey000000003");
+            keys.WriteKey(X, "xai-council-grok-test-key-00044444444444");
             var service = new AssistantService(keys, Store, new ByokLlmTransport(Handler), KnowledgeRetriever.LoadEmbedded());
             Council = new MultiModelRigorCouncil(service, Store, Envelopes, measurer ?? scripted,
                 (options ?? new CouncilEngineOptions()) with { RetryDelay = (wait, _) => { lock (Delays) Delays.Add(wait); return Task.CompletedTask; } });
@@ -888,8 +956,10 @@ internal static class MultiModelRigorCouncilTests
         {
             byte[] body = await message.Content!.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
             string path = message.RequestUri!.AbsolutePath;
+            using var doc = JsonDocument.Parse(body);
             var provider = path.EndsWith("/v1/messages", StringComparison.Ordinal) ? A
-                : path.EndsWith("/v1/chat/completions", StringComparison.Ordinal) ? O
+                : path.EndsWith("/v1/chat/completions", StringComparison.Ordinal)
+                    ? (message.Headers.Authorization?.Parameter?.StartsWith("xai-", StringComparison.Ordinal) == true ? X : O)
                 : path.EndsWith(":generateContent", StringComparison.Ordinal) ? G : throw new InvalidOperationException(path);
             var strings = new List<string>();
             void Walk(JsonElement e)
@@ -904,7 +974,7 @@ internal static class MultiModelRigorCouncilTests
                     case JsonValueKind.Array: foreach (var i in e.EnumerateArray()) Walk(i); break;
                 }
             }
-            using (var doc = JsonDocument.Parse(body)) Walk(doc.RootElement);
+            Walk(doc.RootElement);
             string user = strings.First(s => s.StartsWith("Stage: ", StringComparison.Ordinal));
             var request = new Request(provider, Line(user, "Stage: "), user, string.Join("\n", strings),
                 Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(body)));
@@ -920,6 +990,8 @@ internal static class MultiModelRigorCouncilTests
                     usage = new { input_tokens = 100, output_tokens = 50 } },
                 O => new { choices = new[] { new { message = new { content = reply }, finish_reason = "stop" } },
                     usage = new { prompt_tokens = 100, completion_tokens = 50 } },
+                X => new { choices = new[] { new { message = new { content = reply }, finish_reason = "stop" } },
+                    usage = new { prompt_tokens = 100, completion_tokens = 50, completion_tokens_details = new { reasoning_tokens = 12 } } },
                 _ => new { candidates = new[] { new { finishReason = "STOP", content = new { parts = new[] { new { text = reply } } } } },
                     usageMetadata = new { promptTokenCount = 100, candidatesTokenCount = 50 } }
             };

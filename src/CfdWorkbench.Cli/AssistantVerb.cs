@@ -18,9 +18,9 @@ public static class AssistantVerb
         "Usage: cfd-workbench assistant status|eval|preview|audit|profile|council [options] [--store <dir>] [--json]\n" +
         "  profile --provider <kind> [--enable|--disable] [--active] [--endpoint <url>]\n" +
         "          [--frontier-model <id>] [--fast-model <id>] [--daily-cap <n>]\n" +
-        "  council [--roster <kind,kind[,kind]>] [--coordinator <kind>]\n" +
+        "  council [--roster <kind,kind[,kind[,kind]]>] [--coordinator <kind>]\n" +
         "  eval [--provider <kind>] [--model <id>] [--live]\n" +
-        "  Providers: anthropic, openai-compatible, google-gemini. Store keys in the OS credential manager.";
+        "  Providers: anthropic, openai-compatible, google-gemini, xai-grok. Store keys in the OS credential manager.";
 
     public const string KeyArgvCode = "ASSISTANT-KEY-ARGV";
 
@@ -540,7 +540,7 @@ public static class AssistantVerb
         CancellationToken cancellation)
     {
         DateOnly today = DateOnly.FromDateTime(DateTimeOffset.UtcNow.UtcDateTime);
-        var rows = new List<ProviderStatusRow>(3);
+        var rows = new List<ProviderStatusRow>(4);
         var v3 = settings.EvalReceipts.Where(r => r.EvalThresholdsVersion == AssistantEvalSuite.EvalThresholdsVersion).ToArray();
         foreach (var kind in Enum.GetValues<AssistantProviderKind>())
         {
@@ -642,9 +642,9 @@ public static class AssistantVerb
             throw new ContractError("ASSISTANT-USAGE", "Pass --roster or --coordinator.");
         var roster = rosterArg?.Split(',').Select(ParseProvider).ToArray() ?? settings.CouncilRoster;
         var coordinator = coordinatorArg == null ? settings.CoordinatorProvider : ParseProvider(coordinatorArg);
-        if (roster.Count is < 2 or > 3 || roster.Distinct().Count() != roster.Count ||
+        if (roster.Count is < 2 or > 4 || roster.Distinct().Count() != roster.Count ||
             coordinator == null || !roster.Contains(coordinator.Value))
-            throw new ContractError("ASSISTANT-SCHEMA", "Choose two or three distinct providers and a coordinator among them.");
+            throw new ContractError("ASSISTANT-SCHEMA", "Choose two to four distinct providers and a coordinator among them.");
         if (roster.Any(kind => !settings.Providers.Any(p => p.ProviderKind == kind && p.Enabled)))
             throw new ContractError("ASSISTANT-PROVIDER-DISABLED", "Every roster provider must be enabled.");
         return settings with { CouncilRoster = roster, CoordinatorProvider = coordinator };
@@ -658,6 +658,7 @@ public static class AssistantVerb
         AssistantProviderKind.Anthropic => new(kind, enabled, AssistantSettings.DefaultAnthropicEndpoint, AssistantSettings.DefaultModelId),
         AssistantProviderKind.OpenAiCompatible => new(kind, enabled, AssistantSettings.DefaultOpenAiEndpoint, FrontierModelId.DefaultFor(kind)),
         AssistantProviderKind.GoogleGemini => new(kind, enabled, AssistantSettings.DefaultGeminiEndpoint, FrontierModelId.DefaultFor(kind)),
+        AssistantProviderKind.XaiGrok => new(kind, enabled, AssistantSettings.DefaultXaiEndpoint, FrontierModelId.DefaultFor(kind)),
         _ => throw new ContractError(AssistantSettings.UnknownProviderCode)
     };
 
@@ -696,6 +697,7 @@ public static class AssistantVerb
             "anthropic" => AssistantProviderKind.Anthropic,
             "openai-compatible" or "openai" => AssistantProviderKind.OpenAiCompatible,
             "google-gemini" or "gemini" => AssistantProviderKind.GoogleGemini,
+            "xai-grok" or "grok" or "xai" => AssistantProviderKind.XaiGrok,
             _ => (AssistantProviderKind)(-1)
         };
         return Enum.IsDefined(kind);

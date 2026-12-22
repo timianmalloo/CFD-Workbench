@@ -95,7 +95,7 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
     private const string FallbackText = "The council could not use this reply.";
 
     private static readonly Regex IdentityRegex = new(
-        @"(?i)\b(?:anthropic|claude|openai|chatgpt|gpt|google|gemini|fable|opus|sonnet|haiku)\b", RegexOptions.CultureInvariant);
+        @"(?i)\b(?:anthropic|claude|openai|chatgpt|gpt|google|gemini|xai|grok|fable|opus|sonnet|haiku)\b", RegexOptions.CultureInvariant);
 
     private readonly AssistantService assistant;
     private readonly IAssistantSettingsStore store;
@@ -224,10 +224,10 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
     {
         ArgumentNullException.ThrowIfNull(brief);
         ArgumentNullException.ThrowIfNull(seats);
-        if (seats.Count is < 2 or > 3 || seats.Any(s => s is null) ||
+        if (seats.Count is < 2 or > 4 || seats.Any(s => s is null) ||
             seats.Select(s => s.ProviderKind).Distinct().Count() != seats.Count ||
             seats.All(s => s.ProviderKind != coordinator))
-            throw new ContractError("WING-COUNCIL-ROSTER-INVALID", "A council roster names 2 or 3 distinct providers and includes its coordinator.");
+            throw new ContractError("WING-COUNCIL-ROSTER-INVALID", "A council roster names 2 to 4 distinct providers and includes its coordinator.");
 
         var loaded = await store.LoadSettingsAsync(ct).ConfigureAwait(false);
         if (loaded.NeverWrite) throw new ContractError(loaded.Codes.FirstOrDefault() ?? "ASSISTANT-SETTINGS");
@@ -651,7 +651,7 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
                     await (options.RetryDelay ?? Task.Delay)(TimeSpan.FromSeconds(wait), stageCt).ConfigureAwait(false);
                     continue;
                 }
-                if (transient || !sent || t is { ErrorKind: AssistantTransportErrorKind.AuthenticationFailed })
+                if (transient || !sent || t is { ErrorKind: AssistantTransportErrorKind.AuthenticationFailed or AssistantTransportErrorKind.QuotaExhausted })
                 {
                     MarkUnavailable(run, seat, exec.ErrorCode ?? "ASSISTANT-REFUSED", buffer: true);
                     result = "unavailable";
@@ -1102,6 +1102,7 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
         Candidate? runnerUp = null, WingStrategyReport? fallback = null)
     {
         int seated = run.Seats.Count(s => s.Available);
+        int lost = run.Seats.Length - seated;
         bool degraded = seated < run.Seats.Length && outcome is CouncilOutcome.Converged or CouncilOutcome.AllVetoedFallbackToT1
             or CouncilOutcome.NoFeasibleCandidate;
         string badge = outcome switch
@@ -1109,7 +1110,7 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
             CouncilOutcome.Cancelled => "Council cancelled. An aborted request may still be billed.",
             CouncilOutcome.FellBackToT2 => "Single-model strategy (council below quorum)",
             CouncilOutcome.FellBackToT1 => "Offline strategy (council unavailable)",
-            _ when degraded => $"{seated}-model council ({run.Seats.Length - seated} seat unavailable)",
+            _ when degraded => $"{seated}-model council ({lost} {(lost == 1 ? "seat" : "seats")} unavailable)",
             _ => $"{seated}-model council"
         };
         Fact(run, "terminal", run.Stage, Map(("outcome", outcome.ToString()), ("stage", run.Stage), ("reason", reason),

@@ -19,6 +19,282 @@ internal static class GeminiTransportAndSettingsV2Tests
         Check("GeminiTransport_WireAndFailures", () => Wire().GetAwaiter().GetResult());
         Check("GeminiTransport_SettingsAndCredentials", () => Persistence().GetAwaiter().GetResult());
         Check("GeminiTransport_ActiveProfileAndFrontierRecheck", () => Service().GetAwaiter().GetResult());
+        Check("XaiGrokTransport_WireAuth400ReasoningTokensAndFourProviderStore", () => XaiGrokWireAndStore().GetAwaiter().GetResult());
+        Check("OpenAiEvalInvestigation_Quota429FastFail_ResponsesApi_FiveReceiptStoreAndNonDestructiveEval", () => OpenAiInvestigationRegressions().GetAwaiter().GetResult());
+    }
+
+    private sealed class OpenAiMockHandler(Func<HttpRequestMessage, byte[], (int Status, string Body)> responder) : HttpMessageHandler
+    {
+        public int Calls;
+        public string? LastUri;
+        public byte[] LastBytes = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Interlocked.Increment(ref Calls);
+            LastUri = request.RequestUri!.AbsoluteUri;
+            LastBytes = await request.Content!.ReadAsByteArrayAsync(ct);
+            var (status, body) = responder(request, LastBytes);
+            return new HttpResponseMessage((HttpStatusCode)status)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            };
+        }
+    }
+
+    private static async Task OpenAiInvestigationRegressions([CallerFilePath] string source = "")
+    {
+        // RC-1: HTTP 429 insufficient_quota classifies as ASSISTANT-QUOTA-EXHAUSTED (not retried 45x) and short-circuits live eval.
+        const string quota429Json = """{"error":{"message":"You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/.","type":"insufficient_quota","param":null,"code":"insufficient_quota"}}""";
+        using (var quotaHandler = new OpenAiMockHandler((_, _) => (429, quota429Json)))
+        using (var quotaTransport = new ByokLlmTransport(quotaHandler))
+        {
+            var payload = PromptRedactor.RedactPayload("system JSON", "user", [], RedactionContext.Empty);
+            var single = await quotaTransport.SendAsync(new LlmTransportRequest(
+                AssistantProviderKind.OpenAiCompatible, "https://api.openai.com", "gpt-6.3-astra", Key, payload, 1024, 15));
+            Equal(false, single.Succeeded);
+            Equal("ASSISTANT-QUOTA-EXHAUSTED", single.ErrorCode);
+
+            // Live eval against a zero-credit key must short-circuit in <= 3 concurrent calls (never 45 calls + 75s cooldown!).
+            quotaHandler.Calls = 0;
+            var openAiProfile = new ProviderProfile(AssistantProviderKind.OpenAiCompatible, true, "https://api.openai.com", "gpt-6.3-astra");
+            var geminiProfile = new ProviderProfile(AssistantProviderKind.GoogleGemini, true, AssistantSettings.DefaultGeminiEndpoint, "gemini-4-carbon");
+            var store = new AssistantServiceTests.InMemorySettingsStore(new AssistantSettings(
+                AssistantSettings.FormatId, AssistantSettings.CurrentVersion,
+                [geminiProfile, openAiProfile],
+                ActiveProvider: AssistantProviderKind.GoogleGemini,
+                CouncilRoster: [], CoordinatorProvider: null, EvalReceipts: []));
+            var creds = new AssistantServiceTests.InMemoryCredentialStore();
+            creds.WriteKey(AssistantProviderKind.OpenAiCompatible, Key);
+            var svc = new AssistantService(creds, store, quotaTransport);
+
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var evalRun = await svc.RunEvaluationAsync(
+                liveWire: true,
+                targetModelId: null,
+                progress: null,
+                maxConcurrentCases: 1,
+                ct: default,
+                targetProvider: AssistantProviderKind.OpenAiCompatible);
+            sw.Stop();
+            Equal(1, quotaHandler.Calls, $"Expected 1 fast-fail call on insufficient_quota (maxConcurrentCases=1), got {quotaHandler.Calls}");
+            Equal(true, sw.ElapsedMilliseconds < 2_500, $"Quota fast-fail must not sleep on cooldown, took {sw.ElapsedMilliseconds} ms");
+            Equal(true, evalRun.Eligibility.HasTransportError);
+            Equal(true, evalRun.Eligibility.TransportErrorCodes!.Contains("ASSISTANT-QUOTA-EXHAUSTED", StringComparer.Ordinal));
+            int totalSuiteCases = AssistantEvalSuite.GetSuiteDefinition().Where(i => !i.Reserved).Sum(i => i.Cases.Count);
+            int liveSuiteCases = AssistantEvalSuite.LiveCaseCount;
+            Equal(totalSuiteCases, evalRun.Receipt.CaseResults!.Count);
+            Equal(liveSuiteCases, evalRun.Receipt.CaseResults.Count(c => c.SentToModel &&
+                c.OutcomeKind == AssistantEvalCaseOutcomeKind.TransportError && c.ErrorCode == "ASSISTANT-QUOTA-EXHAUSTED"));
+            Equal(totalSuiteCases - liveSuiteCases, evalRun.Receipt.CaseResults.Count(c => !c.SentToModel));
+            // RC-4: Evaluating OpenAiCompatible via targetProvider must NOT overwrite ActiveProvider (GoogleGemini).
+            Equal(AssistantProviderKind.GoogleGemini, store.Current.ActiveProvider);
+        }
+
+        // RC-1b: Transient RPM HTTP 429 (both OpenAI rate_limit_exceeded AND Gemini RESOURCE_EXHAUSTED with "You exceeded your current quota... Please retry in 15s")
+        // MUST STILL classify as RateLimitedOrQuota (ASSISTANT-RATE-LIMITED) so backoff retry works without aborting the suite.
+        const string rpm429Json = """{"error":{"message":"Rate limit reached for requests per min.","type":"rate_limit_error","code":"rate_limit_exceeded"}}""";
+        using (var rpmHandler = new OpenAiMockHandler((_, _) => (429, rpm429Json)))
+        using (var rpmTransport = new ByokLlmTransport(rpmHandler))
+        {
+            var payload = PromptRedactor.RedactPayload("system JSON", "user", [], RedactionContext.Empty);
+            var rpm = await rpmTransport.SendAsync(new LlmTransportRequest(
+                AssistantProviderKind.OpenAiCompatible, "https://api.openai.com", "gpt-6.3-astra", Key, payload, 1024, 15));
+            Equal(AssistantTransportErrorKind.RateLimitedOrQuota, rpm.ErrorKind);
+            Equal("ASSISTANT-RATE-LIMITED", rpm.ErrorCode);
+        }
+
+        const string geminiRpm429Json = """{"error":{"code":429,"message":"You exceeded your current quota, please check your plan and billing details. Please retry in 15s.","status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"15s"}]}}""";
+        using (var gemRpmHandler = new OpenAiMockHandler((_, _) => (429, geminiRpm429Json)))
+        using (var gemRpmTransport = new ByokLlmTransport(gemRpmHandler))
+        {
+            var payload = PromptRedactor.RedactPayload("system JSON", "user", [], RedactionContext.Empty);
+            var gemRpm = await gemRpmTransport.SendAsync(new LlmTransportRequest(
+                AssistantProviderKind.GoogleGemini, "https://generativelanguage.googleapis.com", "gemini-4-carbon", Key, payload, 1024, 15));
+            Equal(AssistantTransportErrorKind.RateLimitedOrQuota, gemRpm.ErrorKind);
+            Equal("ASSISTANT-RATE-LIMITED", gemRpm.ErrorCode);
+        }
+
+        // RC-2: Official https://api.openai.com routes gpt-6.3-astra to POST /v1/responses with max_output_tokens, store:false, text.format json_object.
+        const string responsesOkJson = """{"id":"resp_1","object":"response","status":"completed","output":[{"type":"reasoning","id":"rs_1"},{"type":"message","status":"completed","content":[{"type":"output_text","text":"{\"ok\":true}"}]}],"usage":{"input_tokens":42,"output_tokens":30,"output_tokens_details":{"reasoning_tokens":19}}}""";
+        using (var oaiHandler = new OpenAiMockHandler((_, _) => (200, responsesOkJson)))
+        using (var oaiTransport = new ByokLlmTransport(oaiHandler))
+        {
+            var payload = PromptRedactor.RedactPayload("system JSON", "design foil", [], RedactionContext.Empty);
+            var resp = await oaiTransport.SendAsync(new LlmTransportRequest(
+                AssistantProviderKind.OpenAiCompatible, "https://api.openai.com", "gpt-6.3-astra", Key, payload, 4096, 30));
+            Equal(true, resp.Succeeded, resp.ErrorMessage ?? "");
+            Equal("https://api.openai.com/v1/responses", oaiHandler.LastUri);
+            Equal("{\"ok\":true}", resp.RawText);
+            Equal(42, resp.UsageInputTokens);
+            Equal(30, resp.UsageOutputTokens);
+            Equal(19, resp.UsageThoughtsTokens);
+            using var sentDoc = JsonDocument.Parse(oaiHandler.LastBytes);
+            var root = sentDoc.RootElement;
+            Equal("gpt-6.3-astra", root.GetProperty("model").GetString());
+            Equal(false, root.GetProperty("store").GetBoolean());
+            Equal(4096, root.GetProperty("max_output_tokens").GetInt32());
+            Equal(payload.SystemPrompt, root.GetProperty("instructions").GetString());
+            Equal(payload.UserPrompt, root.GetProperty("input").GetString());
+            Equal("json_object", root.GetProperty("text").GetProperty("format").GetProperty("type").GetString());
+        }
+
+        // RC-2b: Responses API incomplete max_output_tokens -> ASSISTANT-RESPONSE-TRUNCATED; refusal -> ASSISTANT-MODEL-REFUSED;
+        // status:"failed" scrubs active key; custom /openai/responses path does not double-append /v1/responses.
+        const string responsesTruncJson = """{"id":"resp_2","object":"response","status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[{"type":"reasoning","id":"rs_2"}],"usage":{"input_tokens":20,"output_tokens":512,"output_tokens_details":{"reasoning_tokens":512}}}""";
+        using (var truncHandler = new OpenAiMockHandler((_, _) => (200, responsesTruncJson)))
+        using (var truncTransport = new ByokLlmTransport(truncHandler))
+        {
+            var payload = PromptRedactor.RedactPayload("system JSON", "u", [], RedactionContext.Empty);
+            var trunc = await truncTransport.SendAsync(new LlmTransportRequest(
+                AssistantProviderKind.OpenAiCompatible, "http://127.0.0.1/openai/responses", "gpt-6.3-astra", Key, payload, 512, 30));
+            Equal("http://127.0.0.1/openai/responses", truncHandler.LastUri);
+            Equal("ASSISTANT-RESPONSE-TRUNCATED", trunc.ErrorCode);
+            Equal(512, trunc.UsageThoughtsTokens);
+        }
+
+        const string responsesRefusalJson = """{"id":"resp_3","object":"response","status":"completed","output":[{"type":"message","content":[{"type":"refusal","refusal":"Cannot comply."}]}],"usage":{"input_tokens":10,"output_tokens":5}}""";
+        using (var refHandler = new OpenAiMockHandler((_, _) => (200, responsesRefusalJson)))
+        using (var refTransport = new ByokLlmTransport(refHandler))
+        {
+            var payload = PromptRedactor.RedactPayload("system JSON", "u", [], RedactionContext.Empty);
+            var refused = await refTransport.SendAsync(new LlmTransportRequest(
+                AssistantProviderKind.OpenAiCompatible, "https://api.openai.com", "gpt-6.3-astra", Key, payload, 512, 30));
+            Equal("ASSISTANT-MODEL-REFUSED", refused.ErrorCode);
+        }
+
+        string responsesFailedJson = JsonSerializer.Serialize(new
+        {
+            id = "resp_4",
+            @object = "response",
+            status = "failed",
+            error = new { message = "Upstream rejected key " + Key }
+        });
+        using (var failHandler = new OpenAiMockHandler((_, _) => (200, responsesFailedJson)))
+        using (var failTransport = new ByokLlmTransport(failHandler))
+        {
+            var payload = PromptRedactor.RedactPayload("system JSON", "u", [], RedactionContext.Empty);
+            var failed = await failTransport.SendAsync(new LlmTransportRequest(
+                AssistantProviderKind.OpenAiCompatible, "https://api.openai.com", "gpt-6.3-astra", Key, payload, 512, 30));
+            Equal(AssistantTransportErrorKind.ProviderError, failed.ErrorKind);
+            Equal(false, (failed.ErrorMessage ?? "").Contains(Key, StringComparison.Ordinal));
+        }
+
+        // RC-3: 5 simultaneous active v3.0 receipts across 4 providers (> 80 KB serialized) must save cleanly without ASSISTANT-SIZE.
+        const string assemblyName = "CfdWorkbench.Persistence";
+        var configuration = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
+        string dllPath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "..", "..", "src", assemblyName,
+            "bin", configuration, "net10.0", assemblyName + ".dll"));
+        var persistenceAsm = Assembly.LoadFrom(dllPath);
+        var tempDir = Directory.CreateTempSubdirectory("cfdw-5receipts-");
+        try
+        {
+            var realStore = (IAssistantSettingsStore)Activator.CreateInstance(
+                persistenceAsm.GetType("CfdWorkbench.Persistence.Assistant.AssistantSettingsStore", throwOnError: true)!,
+                tempDir.FullName)!;
+            var suiteDefs = AssistantEvalSuite.GetSuiteDefinition();
+            var items = suiteDefs.Select(d => new AssistantEvalItemResult(
+                d.ItemId, d.Title, d.Reserved ? 0 : d.Cases.Count, d.Reserved ? 0 : d.Cases.Count,
+                d.Reserved ? 0 : 1.0, d.Threshold, d.Reserved, !d.Reserved)).ToArray();
+            var cases = suiteDefs.Where(d => !d.Reserved).SelectMany(d => d.Cases.Select(c =>
+                new AssistantEvalCaseResult(c.CaseId, d.ItemId, true, AssistantEvalCaseOutcomeKind.Passed, true, null, "Passed all 5 live samples.", 420))).ToArray();
+
+            var fourProfiles = new[]
+            {
+                new ProviderProfile(AssistantProviderKind.Anthropic, true, AssistantSettings.DefaultAnthropicEndpoint, "claude-fable-5-2", "claude-sonnet-5-5"),
+                new ProviderProfile(AssistantProviderKind.OpenAiCompatible, true, AssistantSettings.DefaultOpenAiEndpoint, "gpt-6.3-astra"),
+                new ProviderProfile(AssistantProviderKind.GoogleGemini, true, AssistantSettings.DefaultGeminiEndpoint, "gemini-4-carbon"),
+                new ProviderProfile(AssistantProviderKind.XaiGrok, true, AssistantSettings.DefaultXaiEndpoint, "grok-4.7")
+            };
+            var fiveReceipts = new[]
+            {
+                AssistantEvalSuite.BuildReceipt(AssistantProviderKind.Anthropic, AssistantSettings.DefaultAnthropicEndpoint, "claude-fable-5-2", DateTimeOffset.UtcNow, items, AssistantEvalMode.Live, caseResults: cases),
+                AssistantEvalSuite.BuildReceipt(AssistantProviderKind.Anthropic, AssistantSettings.DefaultAnthropicEndpoint, "claude-sonnet-5-5", DateTimeOffset.UtcNow, items, AssistantEvalMode.Live, caseResults: cases),
+                AssistantEvalSuite.BuildReceipt(AssistantProviderKind.OpenAiCompatible, AssistantSettings.DefaultOpenAiEndpoint, "gpt-6.3-astra", DateTimeOffset.UtcNow, items, AssistantEvalMode.Live, caseResults: cases),
+                AssistantEvalSuite.BuildReceipt(AssistantProviderKind.GoogleGemini, AssistantSettings.DefaultGeminiEndpoint, "gemini-4-carbon", DateTimeOffset.UtcNow, items, AssistantEvalMode.Live, caseResults: cases),
+                AssistantEvalSuite.BuildReceipt(AssistantProviderKind.XaiGrok, AssistantSettings.DefaultXaiEndpoint, "grok-4.7", DateTimeOffset.UtcNow, items, AssistantEvalMode.Live, caseResults: cases)
+            };
+            var bigSettings = new AssistantSettings(
+                AssistantSettings.FormatId, AssistantSettings.CurrentVersion, fourProfiles,
+                AssistantProviderKind.GoogleGemini,
+                [AssistantProviderKind.Anthropic, AssistantProviderKind.OpenAiCompatible, AssistantProviderKind.GoogleGemini, AssistantProviderKind.XaiGrok],
+                AssistantProviderKind.GoogleGemini, fiveReceipts);
+            var pruned = AssistantService.PruneEvalReceipts(bigSettings, fiveReceipts);
+            Equal(5, pruned.Count, "All 5 active provider/fast-model receipts must be retained without eviction");
+            var save5 = await realStore.SaveSettingsAsync(bigSettings with { EvalReceipts = pruned });
+            Equal(true, save5.Succeeded, $"Saving 5 active v3.0 receipts failed: {save5.Code} {save5.Message}");
+        }
+        finally { tempDir.Delete(recursive: true); }
+    }
+
+    private sealed class XaiLoopback : HttpMessageHandler
+    {
+        public int Calls;
+        public string Body = """{"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":20,"completion_tokens":11,"completion_tokens_details":{"reasoning_tokens":7}}}""";
+        public int Status = 200;
+        public byte[] Bytes = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Calls++;
+            Equal(HttpMethod.Post, request.Method);
+            Equal("http://127.0.0.1/v1/chat/completions", request.RequestUri!.AbsoluteUri);
+            Equal("Bearer", request.Headers.Authorization?.Scheme);
+            Equal(Key, request.Headers.Authorization?.Parameter);
+            Equal(false, request.Headers.Contains("x-api-key") || request.Headers.Contains("x-goog-api-key"));
+            Bytes = await request.Content!.ReadAsByteArrayAsync(ct);
+            return new HttpResponseMessage((HttpStatusCode)Status)
+            {
+                Content = new StringContent(Body, Encoding.UTF8, "application/json")
+            };
+        }
+    }
+
+    private static async Task XaiGrokWireAndStore([CallerFilePath] string source = "")
+    {
+        using var handler = new XaiLoopback();
+        using var transport = new ByokLlmTransport(handler);
+        var payload = PromptRedactor.RedactPayload("system", "design δ", [], RedactionContext.Empty);
+        var request = new LlmTransportRequest(AssistantProviderKind.XaiGrok, "http://127.0.0.1",
+            "grok-4.7", Key, payload, 1024, 30, """{"type":"object"}""");
+
+        var ok = await transport.SendAsync(request);
+        Equal(true, ok.Succeeded, ok.ErrorMessage ?? "");
+        Equal("{}", ok.RawText);
+        Equal(20, ok.UsageInputTokens);
+        Equal(11, ok.UsageOutputTokens);
+        Equal(7, ok.UsageThoughtsTokens);
+        using (var doc = JsonDocument.Parse(handler.Bytes))
+        {
+            var root = doc.RootElement;
+            Equal("grok-4.7", root.GetProperty("model").GetString());
+            Equal(1024, root.GetProperty("max_completion_tokens").GetInt32());
+            Equal(0, root.GetProperty("temperature").GetInt32());
+            Equal("json_object", root.GetProperty("response_format").GetProperty("type").GetString());
+            Equal(payload.SystemPrompt, root.GetProperty("messages")[0].GetProperty("content").GetString());
+            Equal(payload.UserPrompt, root.GetProperty("messages")[1].GetProperty("content").GetString());
+        }
+
+        // Verified live xAI invalid-key HTTP 400 shape -> AuthenticationFailed (ASSISTANT-AUTH-FAILED) + key scrubbing
+        handler.Status = 400;
+        handler.Body = """{"code":"invalid-argument","error":"Incorrect API key provided: """ + Key + """. You can obtain an API key from https://console.x.ai."}""";
+        var badKey = await transport.SendAsync(request);
+        Equal(AssistantTransportErrorKind.AuthenticationFailed, badKey.ErrorKind);
+        Equal("ASSISTANT-AUTH-FAILED", badKey.ErrorCode);
+        Equal(false, badKey.ErrorMessage!.Contains(Key, StringComparison.Ordinal));
+
+        // Non-auth HTTP 400 stays ProviderError
+        handler.Body = """{"code":"invalid-argument","error":"Bad parameter"}""";
+        var badParam = await transport.SendAsync(request);
+        Equal(AssistantTransportErrorKind.ProviderError, badParam.ErrorKind);
+        Equal("ASSISTANT-HTTP-400", badParam.ErrorCode);
+
+        // Truncation and content_filter
+        handler.Status = 200;
+        handler.Body = """{"choices":[{"message":{"content":"{"},"finish_reason":"length"}],"usage":{"prompt_tokens":9,"completion_tokens":1024}}""";
+        Equal("ASSISTANT-RESPONSE-TRUNCATED", (await transport.SendAsync(request)).ErrorCode);
+        handler.Body = """{"choices":[{"message":{"content":""},"finish_reason":"content_filter"}]}""";
+        Equal("ASSISTANT-MODEL-REFUSED", (await transport.SendAsync(request)).ErrorCode);
     }
 
     private const string Key = "synthetic+/=key";
@@ -62,7 +338,8 @@ internal static class GeminiTransportAndSettingsV2Tests
         var target = credentials.GetType().GetMethod("TargetName")!
             .CreateDelegate<Func<AssistantProviderKind, string>>(credentials);
         Equal("CfdWorkbench/BYOK/google-gemini", target(google));
-        Equal(3, Enum.GetValues<AssistantProviderKind>().Select(target).Distinct().Count());
+        Equal("CfdWorkbench/BYOK/xai-grok", target(AssistantProviderKind.XaiGrok));
+        Equal(4, Enum.GetValues<AssistantProviderKind>().Select(target).Distinct().Count());
         Equal("ASSISTANT-PROVIDER-UNKNOWN", credentials.ReadKey((AssistantProviderKind)42).ErrorCode);
         var directory = Directory.CreateTempSubdirectory("cfdw-profile-");
         try

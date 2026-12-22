@@ -16,6 +16,58 @@ internal static class AssistantGeminiAndCouncilContractTests
         Check("AssistantGemini_ReviewAndEvidence", Reviews);
         Check("AssistantGemini_StrategyStages", StrategyStages);
         Check("AssistantGemini_DataE", Report);
+        Check("AssistantXaiGrok_RedactionFrontierAndFourSeatDeltaContracts", XaiGrokContracts);
+    }
+
+    private static void XaiGrokContracts()
+    {
+        // 1. Unconfigured xAI key prefix redaction
+        const string xaiKey = "xai-syntheticGrokTestKey1234567890abcdef";
+        var payload = PromptRedactor.RedactPayload("", $"grok_key={xaiKey}.", null, RedactionContext.Empty);
+        Equal("grok_key=[REDACTED_SECRET].", payload.UserPrompt);
+        Equal(1, payload.Summary.SecretsRedacted);
+        Equal(1, PromptRedactor.ScrubSecrets(xaiKey, RedactionContext.Empty).SecretsRedacted);
+
+        // 2. Curated frontier default and non-frontier fast-tier refusal for XaiGrok
+        Equal("grok-4.7", FrontierModelId.DefaultFor(AssistantProviderKind.XaiGrok));
+        var grokSettings = new AssistantSettings(
+            AssistantSettings.FormatId, AssistantSettings.CurrentVersion,
+            [new(AssistantProviderKind.XaiGrok, true, AssistantSettings.DefaultXaiEndpoint, "grok-4.7")],
+            AssistantProviderKind.XaiGrok, [], null, []);
+        Equal("grok-4.7", FrontierModelId.Resolve(grokSettings).Value);
+        foreach (string fastGrok in new[] { "grok-3-mini", "grok-fast", "grok-4-fast", "grok-3-fast-beta" })
+            Refusal("WING-COUNCIL-NONFRONTIER", () => FrontierModelId.Resolve(grokSettings with { ModelId = fastGrok }));
+
+        // 3. 4-seat WingCouncilReport (Anthropic + OpenAiCompatible + GoogleGemini + XaiGrok) and Delta blind IDs
+        var s1 = new CouncilSeatSnapshot("seat-1", "Anthropic", AssistantSettings.DefaultAnthropicEndpoint,
+            AssistantSettings.DefaultModelId, "r1", DateTimeOffset.UnixEpoch, false, 50, 0);
+        var s2 = s1 with { SeatId = "seat-2", ProviderKind = "OpenAiCompatible", EndpointOrigin = AssistantSettings.DefaultOpenAiEndpoint, ModelId = "gpt-6.3-astra" };
+        var s3 = s1 with { SeatId = "seat-3", ProviderKind = "GoogleGemini", EndpointOrigin = AssistantSettings.DefaultGeminiEndpoint, ModelId = "gemini-4-carbon" };
+        var s4 = s1 with { SeatId = "seat-4", ProviderKind = "XaiGrok", EndpointOrigin = AssistantSettings.DefaultXaiEndpoint, ModelId = "grok-4.7", Coordinator = true };
+        using var data = System.Text.Json.JsonDocument.Parse("""{"outcome":"cancelled"}""");
+        var report4 = new WingCouncilReport("run-4", "consent-4", "packet", "brief", 42, new Dictionary<string, string>(),
+            [s1, s2, s3, s4], [], [new("end", "terminal", "open", data.RootElement)]);
+        Equal(4, WingCouncilReport.Read(report4.ToJsonBytes()).Seats.Count);
+
+        // 4. Delta and DeltaRepair accepted by WingStrategy collaborate and WingCouncilReview disconfirm/converge schemas
+        string hash = new('d', 64);
+        string example = AssistantResponseContracts.For(AssistantProposalKind.WingStrategy).Single.Example;
+        string hybridDelta = example[..^1] + ",\"packetBlake3\":\"" + hash +
+            "\",\"inheritsFrom\":[{\"candidateId\":\"δ\",\"trait\":\"sweep\",\"ledgerMetricCited\":\"drag\"}]}";
+        var collabInput = new AssistantValidationInput(AssistantArea.Setup, AssistantProposalKind.WingStrategy,
+            PacketBlake3: hash, CouncilStage: "collaborate", CouncilTargets: new HashSet<BlindCandidateId> { BlindCandidateId.Delta });
+        Equal(AssistantVerdict.Shown, AssistantValidators.ValidateResponse(hybridDelta, collabInput).Verdict);
+
+        string disconfirmDelta = """{"kind":"wing-council-review","stage":"disconfirm","packetBlake3":"HASH","findings":[{"findingId":"f1","candidateId":"δ","dimension":"cavitation","severity":"HardVeto","computeReceiptCitation":"r","rationale":"Tip suction."}]}""".Replace("HASH", hash);
+        var discInput = new AssistantValidationInput(AssistantArea.Setup, AssistantProposalKind.WingCouncilReview,
+            PacketBlake3: hash, CouncilStage: "disconfirm", CouncilTargets: new HashSet<BlindCandidateId> { BlindCandidateId.Delta });
+        Equal(AssistantVerdict.Shown, AssistantValidators.ValidateResponse(disconfirmDelta, discInput).Verdict);
+
+        string convergeDelta = """{"kind":"wing-council-review","stage":"converge","packetBlake3":"HASH","adjudications":[{"findingId":"f1","verdict":"UpheldRepaired","reason":"Cleared."}],"proposedOrder":["δ-r1","δ"]}""".Replace("HASH", hash);
+        var convInput = new AssistantValidationInput(AssistantArea.Setup, AssistantProposalKind.WingCouncilReview,
+            PacketBlake3: hash, CouncilStage: "converge",
+            CouncilTargets: new HashSet<BlindCandidateId> { BlindCandidateId.Delta, BlindCandidateId.DeltaRepair });
+        Equal(AssistantVerdict.Shown, AssistantValidators.ValidateResponse(convergeDelta, convInput).Verdict);
     }
 
     private static void Redaction()

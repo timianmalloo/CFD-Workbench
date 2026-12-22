@@ -56,28 +56,33 @@ public static class CouncilComputeBarrier
     public static string Ascii(BlindCandidateId id) => id switch
     {
         BlindCandidateId.Alpha => "alpha", BlindCandidateId.Beta => "beta", BlindCandidateId.Gamma => "gamma",
+        BlindCandidateId.Delta => "delta",
         BlindCandidateId.AlphaRepair => "alpha-r1", BlindCandidateId.BetaRepair => "beta-r1",
-        BlindCandidateId.GammaRepair => "gamma-r1", _ => throw new ContractError("WING-COUNCIL-REVIEW-INVALID")
+        BlindCandidateId.GammaRepair => "gamma-r1", BlindCandidateId.DeltaRepair => "delta-r1",
+        _ => throw new ContractError("WING-COUNCIL-REVIEW-INVALID")
     };
 
-    /// <summary>The wire form a model sees (α, β, γ, β-r1).</summary>
+    /// <summary>The wire form a model sees (α, β, γ, δ, β-r1).</summary>
     public static string Display(BlindCandidateId id) => id switch
     {
         BlindCandidateId.Alpha => "α", BlindCandidateId.Beta => "β", BlindCandidateId.Gamma => "γ",
+        BlindCandidateId.Delta => "δ",
         BlindCandidateId.AlphaRepair => "α-r1", BlindCandidateId.BetaRepair => "β-r1",
-        BlindCandidateId.GammaRepair => "γ-r1", _ => throw new ContractError("WING-COUNCIL-REVIEW-INVALID")
+        BlindCandidateId.GammaRepair => "γ-r1", BlindCandidateId.DeltaRepair => "δ-r1",
+        _ => throw new ContractError("WING-COUNCIL-REVIEW-INVALID")
     };
 
     public static BlindCandidateId RepairOf(BlindCandidateId id) => id switch
     {
         BlindCandidateId.Alpha => BlindCandidateId.AlphaRepair, BlindCandidateId.Beta => BlindCandidateId.BetaRepair,
-        BlindCandidateId.Gamma => BlindCandidateId.GammaRepair, _ => throw new ContractError("WING-COUNCIL-REPAIR-ITERATED")
+        BlindCandidateId.Gamma => BlindCandidateId.GammaRepair, BlindCandidateId.Delta => BlindCandidateId.DeltaRepair,
+        _ => throw new ContractError("WING-COUNCIL-REPAIR-ITERATED")
     };
 
     /// <summary>Seeded shuffle of stable input order: the same seed, generation and count give the same ids (MRC-09).</summary>
     public static IReadOnlyList<BlindCandidateId> BlindIds(int count, int seed, int generation)
     {
-        if (count is < 0 or > 3) throw new ContractError("WING-COUNCIL-ROSTER-INVALID");
+        if (count is < 0 or > 4) throw new ContractError("WING-COUNCIL-ROSTER-INVALID");
         var order = Enumerable.Range(0, count).ToArray();
         var rng = new Random(unchecked(seed * 31 + generation));
         for (int k = count - 1; k > 0; k--)
@@ -86,7 +91,7 @@ public static class CouncilComputeBarrier
             (order[k], order[swap]) = (order[swap], order[k]);
         }
         // order[i] is the shuffled position of input i, so input i is named by the i-th id after the shuffle.
-        BlindCandidateId[] ids = [BlindCandidateId.Alpha, BlindCandidateId.Beta, BlindCandidateId.Gamma];
+        BlindCandidateId[] ids = [BlindCandidateId.Alpha, BlindCandidateId.Beta, BlindCandidateId.Gamma, BlindCandidateId.Delta];
         return order.Select(position => ids[position]).ToArray();
     }
 

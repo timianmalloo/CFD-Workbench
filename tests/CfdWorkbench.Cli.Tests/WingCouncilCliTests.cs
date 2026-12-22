@@ -77,22 +77,31 @@ internal static class WingCouncilCliTests
     {
         await AssistantAsync(dir, 0, "profile", "--provider", "google-gemini", "--enable", "--daily-cap", "80",
             "--endpoint", AssistantSettings.DefaultGeminiEndpoint, "--fast-model", "gemini-flash");
+        await AssistantAsync(dir, 0, "profile", "--provider", "xai-grok", "--enable", "--daily-cap", "90",
+            "--endpoint", AssistantSettings.DefaultXaiEndpoint);
         await AssistantAsync(dir, 0, "profile", "--provider", "openai-compatible", "--enable", "--active");
-        await AssistantAsync(dir, 0, "council", "--roster", "anthropic,openai-compatible,google-gemini", "--coordinator", "google-gemini");
+        await AssistantAsync(dir, 0, "council", "--roster", "anthropic,openai-compatible,google-gemini,grok", "--coordinator", "grok");
         var status = await AssistantAsync(dir, 0, "status");
         var rows = status.GetProperty("providers");
-        Require(rows.GetArrayLength() == 3 && rows[2].GetProperty("hasCredential").GetBoolean() &&
+        Require(rows.GetArrayLength() == 4 && rows[2].GetProperty("hasCredential").GetBoolean() &&
+            rows[3].GetProperty("hasCredential").GetBoolean() &&
             !rows[1].GetProperty("hasCredential").GetBoolean() && rows[2].GetProperty("dailyHeadroom").GetInt32() == 80 &&
+            rows[3].GetProperty("dailyHeadroom").GetInt32() == 90 &&
+            rows[3].GetProperty("frontierModelId").GetString() == "grok-4.7" &&
             rows[2].GetProperty("evalV3").GetProperty("evalThresholdsVersion").GetString() == AssistantEvalSuite.EvalThresholdsVersion &&
-            status.GetProperty("coordinatorProvider").GetString() == "GoogleGemini" &&
-            status.GetProperty("councilRoster").GetArrayLength() == 3, "Incorrect status");
+            status.GetProperty("coordinatorProvider").GetString() == "XaiGrok" &&
+            status.GetProperty("councilRoster").GetArrayLength() == 4, "Incorrect status");
         var eval = await AssistantAsync(dir, 0, "eval", "--provider", "google-gemini");
         Require(eval.GetProperty("receipt").GetProperty("providerKind").GetString() == "GoogleGemini", "Wrong eval provider");
+        var evalGrok = await AssistantAsync(dir, 0, "eval", "--provider", "grok");
+        Require(evalGrok.GetProperty("receipt").GetProperty("providerKind").GetString() == "XaiGrok", "Wrong Grok eval provider");
         var loaded = await new AssistantSettingsStore(dir).LoadSettingsAsync();
         Require(loaded.Settings.ActiveProvider == AssistantProviderKind.OpenAiCompatible &&
-            loaded.Settings.EvalReceipts.Single().ProviderKind == AssistantProviderKind.GoogleGemini, "Eval changed active provider or lost receipt");
+            loaded.Settings.EvalReceipts.Count == 2 &&
+            loaded.Settings.EvalReceipts.Any(r => r.ProviderKind == AssistantProviderKind.GoogleGemini) &&
+            loaded.Settings.EvalReceipts.Any(r => r.ProviderKind == AssistantProviderKind.XaiGrok), "Eval changed active provider or lost receipt");
         string text = await InvokeAsync(0, null, "assistant", "status", "--store", dir);
-        Require(text.Contains("GoogleGemini") && text.Contains("eval") && text.Contains("0/80"), "Missing human status");
+        Require(text.Contains("GoogleGemini") && text.Contains("XaiGrok") && text.Contains("eval") && text.Contains("0/80") && text.Contains("0/90"), "Missing human status");
     }
 
     private static async Task RefusalsAsync(string dir)

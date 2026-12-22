@@ -1855,8 +1855,10 @@ public static class AssistantValidators
     private static BlindCandidateId Candidate(string id) => id switch
     {
         "α" => BlindCandidateId.Alpha, "β" => BlindCandidateId.Beta, "γ" => BlindCandidateId.Gamma,
+        "δ" => BlindCandidateId.Delta,
         "α-r1" => BlindCandidateId.AlphaRepair, "β-r1" => BlindCandidateId.BetaRepair,
-        "γ-r1" => BlindCandidateId.GammaRepair, _ => throw new ContractError("WING-COUNCIL-REVIEW-INVALID")
+        "γ-r1" => BlindCandidateId.GammaRepair, "δ-r1" => BlindCandidateId.DeltaRepair,
+        _ => throw new ContractError("WING-COUNCIL-REVIEW-INVALID")
     };
 
     public static AssistantResponseValidation ValidateWingCouncilReview(string rawJson, AssistantValidationInput input)

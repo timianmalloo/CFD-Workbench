@@ -24,11 +24,12 @@ public partial class AssistantSettingsDialog : Window
     [
         AssistantProviderKind.Anthropic,
         AssistantProviderKind.OpenAiCompatible,
-        AssistantProviderKind.GoogleGemini
+        AssistantProviderKind.GoogleGemini,
+        AssistantProviderKind.XaiGrok
     ];
 
     private static readonly Regex FastModelNamePattern = new(
-        "haiku|(?<!ge)mini|nano|flash|lite|small|instant",
+        @"haiku|(?<!ge)mini|nano|flash|lite|small|instant|grok-(?:[a-z0-9._-]*-)?fast",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private readonly AssistantRuntimeHub hub;
@@ -92,7 +93,8 @@ public partial class AssistantSettingsDialog : Window
         {
             AssistantCopy.ProviderAnthropic,
             AssistantCopy.ProviderOpenAiCompatible,
-            AssistantCopy.ProviderGoogleGemini
+            AssistantCopy.ProviderGoogleGemini,
+            AssistantCopy.ProviderXaiGrok
         };
 
         SaveKeyButton.Click += (_, _) => HandleSaveKey();
@@ -116,10 +118,12 @@ public partial class AssistantSettingsDialog : Window
         SelectAnthropicCardButton.Click += (_, _) => SelectProfileForEditing(AssistantProviderKind.Anthropic);
         SelectOpenAiCardButton.Click += (_, _) => SelectProfileForEditing(AssistantProviderKind.OpenAiCompatible);
         SelectGeminiCardButton.Click += (_, _) => SelectProfileForEditing(AssistantProviderKind.GoogleGemini);
+        SelectGrokCardButton.Click += (_, _) => SelectProfileForEditing(AssistantProviderKind.XaiGrok);
 
         AnthropicEnabledCheck.IsCheckedChanged += (_, _) => OnProfileEnabledToggled(AssistantProviderKind.Anthropic, AnthropicEnabledCheck.IsChecked == true);
         OpenAiEnabledCheck.IsCheckedChanged += (_, _) => OnProfileEnabledToggled(AssistantProviderKind.OpenAiCompatible, OpenAiEnabledCheck.IsChecked == true);
         GeminiEnabledCheck.IsCheckedChanged += (_, _) => OnProfileEnabledToggled(AssistantProviderKind.GoogleGemini, GeminiEnabledCheck.IsChecked == true);
+        GrokEnabledCheck.IsCheckedChanged += (_, _) => OnProfileEnabledToggled(AssistantProviderKind.XaiGrok, GrokEnabledCheck.IsChecked == true);
 
         ActiveProviderPicker.SelectionChanged += (_, _) => OnActiveProviderPickerChanged();
         FrontierPresetPicker.SelectionChanged += (_, _) => OnFrontierPresetSelected();
@@ -127,6 +131,7 @@ public partial class AssistantSettingsDialog : Window
         CouncilSeatAnthropicCheck.IsCheckedChanged += (_, _) => OnCouncilRosterToggled(AssistantProviderKind.Anthropic, CouncilSeatAnthropicCheck.IsChecked == true);
         CouncilSeatOpenAiCheck.IsCheckedChanged += (_, _) => OnCouncilRosterToggled(AssistantProviderKind.OpenAiCompatible, CouncilSeatOpenAiCheck.IsChecked == true);
         CouncilSeatGeminiCheck.IsCheckedChanged += (_, _) => OnCouncilRosterToggled(AssistantProviderKind.GoogleGemini, CouncilSeatGeminiCheck.IsChecked == true);
+        CouncilSeatGrokCheck.IsCheckedChanged += (_, _) => OnCouncilRosterToggled(AssistantProviderKind.XaiGrok, CouncilSeatGrokCheck.IsChecked == true);
         CoordinatorModelPicker.SelectionChanged += (_, _) => OnCoordinatorPickerChanged();
 
         ProviderPicker.SelectionChanged += (_, _) => OnProviderChanged();
@@ -246,9 +251,12 @@ public partial class AssistantSettingsDialog : Window
             if (!hubSubscribed) return;
             if (progress is null)
             {
+                var keepEditing = editingProvider;
                 var audit = await hub.ReadAuditEntriesAsync(50);
                 if (!hubSubscribed) return;
                 BindSettings(hub.CurrentSettings, hub.Eligibility, hub.DailyRequestsUsedUtc);
+                if (editingProvider != keepEditing)
+                    SelectProfileForEditing(keepEditing);
                 RenderAudit(audit);
                 if (!string.IsNullOrWhiteSpace(hub.LastEvalSaveError))
                     ShowEvalFeedback(hub.LastEvalSaveError, isError: true);
@@ -355,6 +363,7 @@ public partial class AssistantSettingsDialog : Window
         if (hub.IsEvaluationRunning)
             return await (hub.ActiveEvaluationTask ?? Task.FromResult<AssistantEvalRunResult?>(null));
 
+        var targetKind = editingProvider;
         string? normalizedFast = NormalizeOptionalModelId(OptionalFastModelIdBox.Text);
         inspectFastModel = !string.IsNullOrWhiteSpace(targetModelId) &&
             string.Equals(targetModelId.Trim(), normalizedFast, StringComparison.Ordinal);
@@ -362,22 +371,36 @@ public partial class AssistantSettingsDialog : Window
 
         try
         {
-            // Ensure the edited profile is saved (and temporarily active when evaluating a specific provider)
-            if (TryBuildCandidateSettings(out var candidate, out _, out _, forceActiveProvider: editingProvider))
-            {
-                var saveBeforeRun = await hub.SaveSettingsAsync(candidate!, ct);
-                if (!saveBeforeRun.Succeeded)
-                    ShowEvalFeedback(saveBeforeRun.Message ?? "Failed to save settings before evaluation.", isError: true);
-            }
-
-            if (UseLiveWireEval && !hub.Credentials.HasKey(editingProvider))
+            if (UseLiveWireEval && !hub.Credentials.HasKey(targetKind))
             {
                 ShowEvalFeedback(AssistantCopy.LiveEvaluationNeedsKeyNotice, isError: true);
                 return null;
             }
 
+            // Auto-enable the card being evaluated if unchecked, while preserving the user's chosen ActiveProvider (MRC-05).
+            FlushDetailPaneToWorkingProfile();
+            if (!workingProfiles[targetKind].Enabled)
+            {
+                workingProfiles[targetKind] = workingProfiles[targetKind] with { Enabled = true };
+                if (activeProviderForFeatures is null)
+                    activeProviderForFeatures = targetKind;
+                UpdateProfileCardsAndCouncilSection();
+            }
+
+            if (!TryBuildCandidateSettings(out var candidate, out _, out string? buildErr, forceActiveProvider: null))
+            {
+                ShowEvalFeedback(buildErr ?? AssistantCopy.EndpointInvalidError, isError: true);
+                return null;
+            }
+            var saveBeforeRun = await hub.SaveSettingsAsync(candidate!, ct);
+            if (!saveBeforeRun.Succeeded)
+            {
+                ShowEvalFeedback(saveBeforeRun.Message ?? "Failed to save settings before evaluation.", isError: true);
+                return null;
+            }
+
             string displayModel = string.IsNullOrWhiteSpace(targetModelId)
-                ? workingProfiles[editingProvider].FrontierModelId
+                ? workingProfiles[targetKind].FrontierModelId
                 : targetModelId.Trim();
             RunEvalButton.IsEnabled = false;
             RunFastEvalButton.IsEnabled = false;
@@ -388,19 +411,27 @@ public partial class AssistantSettingsDialog : Window
                 ? AssistantCopy.RunningEvaluationStatus
                 : $"Running evaluation on {displayModel}\u2026";
 
-            var res = await hub.StartOrJoinEvaluationAsync(liveWire: UseLiveWireEval, targetModelId: targetModelId, ct: ct);
+            var res = await hub.StartOrJoinEvaluationAsync(
+                liveWire: UseLiveWireEval,
+                targetModelId: targetModelId,
+                ct: ct,
+                targetProvider: targetKind);
             if (!hubSubscribed)
                 return res;
 
             if (res is null)
             {
                 BindSettings(hub.CurrentSettings, hub.Eligibility, hub.DailyRequestsUsedUtc);
+                if (editingProvider != targetKind)
+                    SelectProfileForEditing(targetKind);
                 ShowEvalFeedback(hub.LastEvalOutcomeNotice ?? AssistantCopy.EvaluationCancelledNotice, isError: false);
                 return null;
             }
 
             var audit = await hub.ReadAuditEntriesAsync(50, ct);
             BindSettings(hub.CurrentSettings, hub.Eligibility, hub.DailyRequestsUsedUtc);
+            if (editingProvider != targetKind)
+                SelectProfileForEditing(targetKind);
             RenderAudit(audit);
             if (!res.SaveResult.Succeeded)
             {
@@ -419,7 +450,28 @@ public partial class AssistantSettingsDialog : Window
             if (hubSubscribed)
             {
                 BindSettings(hub.CurrentSettings, hub.Eligibility, hub.DailyRequestsUsedUtc);
+                if (editingProvider != targetKind)
+                    SelectProfileForEditing(targetKind);
                 ShowEvalFeedback(AssistantCopy.EvaluationCancelledNotice, isError: false);
+            }
+            return null;
+        }
+        catch (CfdWorkbench.Core.ContractError ce)
+        {
+            if (hubSubscribed)
+            {
+                BindSettings(hub.CurrentSettings, hub.Eligibility, hub.DailyRequestsUsedUtc);
+                if (editingProvider != targetKind)
+                    SelectProfileForEditing(targetKind);
+                string friendly = ce.Code switch
+                {
+                    "ASSISTANT-PROVIDER-DISABLED" => "Enable this provider above before running its evaluation.",
+                    "ASSISTANT-MODEL-ID-INVALID" => AssistantCopy.InvalidGeminiModelIdNotice,
+                    _ => !string.IsNullOrWhiteSpace(ce.Reason) && !Regex.IsMatch(ce.Reason, @"\b[A-Z]{2,}-\d")
+                        ? ce.Reason
+                        : "Could not run model evaluation with the current provider settings."
+                };
+                ShowEvalFeedback(friendly, isError: true);
             }
             return null;
         }
@@ -428,6 +480,8 @@ public partial class AssistantSettingsDialog : Window
             if (hubSubscribed)
             {
                 BindSettings(hub.CurrentSettings, hub.Eligibility, hub.DailyRequestsUsedUtc);
+                if (editingProvider != targetKind)
+                    SelectProfileForEditing(targetKind);
                 ShowEvalFeedback(ex.Message, isError: true);
             }
             return null;
@@ -729,6 +783,7 @@ public partial class AssistantSettingsDialog : Window
         AssistantProviderKind.Anthropic => ["claude-opus-5-5", AssistantSettings.DefaultModelId, AssistantCopy.CustomFrontierModelItem],
         AssistantProviderKind.OpenAiCompatible => [FrontierModelId.DefaultFor(AssistantProviderKind.OpenAiCompatible), AssistantCopy.CustomFrontierModelItem],
         AssistantProviderKind.GoogleGemini => [FrontierModelId.DefaultFor(AssistantProviderKind.GoogleGemini), AssistantCopy.CustomFrontierModelItem],
+        AssistantProviderKind.XaiGrok => [FrontierModelId.DefaultFor(AssistantProviderKind.XaiGrok), AssistantCopy.CustomFrontierModelItem],
         _ => [AssistantCopy.CustomFrontierModelItem]
     };
 
@@ -737,6 +792,7 @@ public partial class AssistantSettingsDialog : Window
         AssistantProviderKind.Anthropic => modelId is "claude-opus-5-5" or AssistantSettings.DefaultModelId,
         AssistantProviderKind.OpenAiCompatible => modelId == FrontierModelId.DefaultFor(AssistantProviderKind.OpenAiCompatible),
         AssistantProviderKind.GoogleGemini => modelId == FrontierModelId.DefaultFor(AssistantProviderKind.GoogleGemini),
+        AssistantProviderKind.XaiGrok => modelId == FrontierModelId.DefaultFor(AssistantProviderKind.XaiGrok),
         _ => false
     };
 
@@ -815,6 +871,7 @@ public partial class AssistantSettingsDialog : Window
         AssistantProviderKind.Anthropic => new(kind, false, AssistantSettings.DefaultAnthropicEndpoint, FrontierModelId.DefaultFor(kind)),
         AssistantProviderKind.OpenAiCompatible => new(kind, false, AssistantSettings.DefaultOpenAiEndpoint, FrontierModelId.DefaultFor(kind)),
         AssistantProviderKind.GoogleGemini => new(kind, false, AssistantSettings.DefaultGeminiEndpoint, FrontierModelId.DefaultFor(kind)),
+        AssistantProviderKind.XaiGrok => new(kind, false, AssistantSettings.DefaultXaiEndpoint, FrontierModelId.DefaultFor(kind)),
         _ => new(AssistantProviderKind.Anthropic, false, AssistantSettings.DefaultAnthropicEndpoint, AssistantSettings.DefaultModelId)
     };
 
@@ -833,6 +890,7 @@ public partial class AssistantSettingsDialog : Window
             UpdateSingleProfileCard(AssistantProviderKind.Anthropic, AnthropicProfileCard, AnthropicEnabledCheck, AnthropicProfileStatusText, SelectAnthropicCardButton);
             UpdateSingleProfileCard(AssistantProviderKind.OpenAiCompatible, OpenAiProfileCard, OpenAiEnabledCheck, OpenAiProfileStatusText, SelectOpenAiCardButton);
             UpdateSingleProfileCard(AssistantProviderKind.GoogleGemini, GeminiProfileCard, GeminiEnabledCheck, GeminiProfileStatusText, SelectGeminiCardButton);
+            UpdateSingleProfileCard(AssistantProviderKind.XaiGrok, GrokProfileCard, GrokEnabledCheck, GrokProfileStatusText, SelectGrokCardButton);
 
             var enabledProviders = AllProviders.Where(k => workingProfiles[k].Enabled).ToList();
             EnableProviderHintText.IsVisible = enabledProviders.Count == 0;
@@ -867,6 +925,7 @@ public partial class AssistantSettingsDialog : Window
                 UpdateCouncilSeatCheck(AssistantProviderKind.Anthropic, CouncilSeatAnthropicCheck, CouncilSeatAnthropicNote);
                 UpdateCouncilSeatCheck(AssistantProviderKind.OpenAiCompatible, CouncilSeatOpenAiCheck, CouncilSeatOpenAiNote);
                 UpdateCouncilSeatCheck(AssistantProviderKind.GoogleGemini, CouncilSeatGeminiCheck, CouncilSeatGeminiNote);
+                UpdateCouncilSeatCheck(AssistantProviderKind.XaiGrok, CouncilSeatGrokCheck, CouncilSeatGrokNote);
 
                 coordinatorOptions.Clear();
                 coordinatorOptions.AddRange(workingRoster);
@@ -1373,6 +1432,7 @@ public partial class AssistantSettingsDialog : Window
         AssistantProviderKind.Anthropic => 0,
         AssistantProviderKind.OpenAiCompatible => 1,
         AssistantProviderKind.GoogleGemini => 2,
+        AssistantProviderKind.XaiGrok => 3,
         _ => 0
     };
 
@@ -1380,6 +1440,7 @@ public partial class AssistantSettingsDialog : Window
     {
         1 => AssistantProviderKind.OpenAiCompatible,
         2 => AssistantProviderKind.GoogleGemini,
+        3 => AssistantProviderKind.XaiGrok,
         _ => AssistantProviderKind.Anthropic
     };
 

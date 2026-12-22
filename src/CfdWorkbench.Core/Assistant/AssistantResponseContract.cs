@@ -700,7 +700,7 @@ public static class AssistantResponseContracts
                     Req("packetBlake3", Str(), "echo the packet digest exactly"),
                     Opt("findings", Arr(Obj(
                         Req("findingId", Str(), "unique finding id"),
-                        Req("candidateId", Enum("α", "β", "γ", "α-r1", "β-r1", "γ-r1"), "blind target"),
+                        Req("candidateId", Enum("α", "β", "γ", "δ", "α-r1", "β-r1", "γ-r1", "δ-r1"), "blind target"),
                         Req("dimension", Enum("cavitation", "tip-lift", "exploitation", "tip-re-lsb", "root-bending", "manufacturing", "stall-margin", "roll-yaw"), "constraint"),
                         Req("severity", Enum("Advisory", "Major", "HardVeto"), "severity"),
                         Req("computeReceiptCitation", Str(), "receipt id"),
@@ -716,7 +716,7 @@ public static class AssistantResponseContracts
                     Opt("adjudications", Arr(Obj(Req("findingId", Str(), "finding id"),
                         Req("verdict", Enum("Upheld", "Dismissed", "UpheldRepaired"), "proposed ruling"),
                         Req("reason", Str(), "grounded reason"))), "required only for converge"),
-                    Opt("proposedOrder", Arr(Enum("α", "β", "γ", "α-r1", "β-r1", "γ-r1")), "required only for converge")
+                    Opt("proposedOrder", Arr(Enum("α", "β", "γ", "δ", "α-r1", "β-r1", "γ-r1", "δ-r1")), "required only for converge")
                 ],
                 """{"kind":"wing-council-review","stage":"disconfirm","packetBlake3":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","findings":[]}""")
             ],
@@ -731,7 +731,7 @@ public static class AssistantResponseContracts
                     Opt("assumptions", Arr(Str()), "OPEN only, assumptions behind the hypothesis"),
                     Opt("failureEdge", Str(), "OPEN only, where the hypothesis may fail"),
                     Opt("inheritsFrom", Arr(Obj(
-                        Req("candidateId", Enum("α", "β", "γ"), "blind first-round candidate"),
+                        Req("candidateId", Enum("α", "β", "γ", "δ"), "blind first-round candidate"),
                         Req("trait", Str(), "inherited design trait"),
                         Req("ledgerMetricCited", Str(), "name the supporting ledger metric"))), "COLLABORATE only"),
                     Opt("goalSeekTargets", Arr(Str()), "COLLABORATE only, targets for local tuning"),

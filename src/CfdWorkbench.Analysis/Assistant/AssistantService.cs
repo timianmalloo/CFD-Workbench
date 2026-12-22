@@ -142,7 +142,7 @@ public sealed class AssistantService
 {
     public const string TelemetryEventName = "assistant.request";
     public const string ValidationContextExcerptKind = "validation-context";
-    public const string EvalSystemPrompt = "CFD-Workbench assistant evaluation. Answer the request using the response contract below.";
+    public const string EvalSystemPrompt = "CFD-Workbench assistant evaluation. Reply with a single JSON object using the response contract below.";
     /// <summary>Maximum bounded retries for a transient transport timeout during live evaluation (first-use schema compilation).</summary>
     public const int MaxTransientTimeoutRetries = 1;
     /// <summary>Maximum bounded retries for HTTP 429 rate limits during live evaluation (GO6 termination variant).</summary>
@@ -189,7 +189,7 @@ public sealed class AssistantService
         if (!settings.HasActiveProfile) return "ASSISTANT-PROVIDER-DISABLED";
         return settings.ProviderKind switch
         {
-            AssistantProviderKind.Anthropic or AssistantProviderKind.OpenAiCompatible => null,
+            AssistantProviderKind.Anthropic or AssistantProviderKind.OpenAiCompatible or AssistantProviderKind.XaiGrok => null,
             AssistantProviderKind.GoogleGemini => FrontierModelId.ValidGeminiSegment(settings.ModelId)
                 ? null : "ASSISTANT-MODEL-ID-INVALID",
             _ => AssistantSettings.UnknownProviderCode
@@ -536,7 +536,9 @@ public sealed class AssistantService
         if (transportResponse.PayloadSha256 == null)
             return await RecordBlockedAsync(prepared, "blocked-admission", transportResponse.ErrorCode ?? "ASSISTANT-SETTINGS",
                 transportResponse.ErrorMessage ?? "Request refused.", validationInput.FallbackText, ct).ConfigureAwait(false);
-        string auditHash = current.ProviderKind == AssistantProviderKind.GoogleGemini || prepared.CouncilSeat != null ||
+        string auditHash = current.ProviderKind is AssistantProviderKind.GoogleGemini or AssistantProviderKind.XaiGrok ||
+            current.ProviderKind == AssistantProviderKind.OpenAiCompatible && ByokLlmTransport.UsesOpenAiResponsesApi(current.EndpointUrl) ||
+            prepared.CouncilSeat != null ||
             prepared.ProposalKind == AssistantProposalKind.WingCouncilReview
             ? transportResponse.PayloadSha256 : recomputedWireHash;
 
@@ -652,27 +654,30 @@ public sealed class AssistantService
         string? targetModelId,
         IProgress<AssistantEvalProgress>? progress,
         int? maxConcurrentCases = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        AssistantProviderKind? targetProvider = null)
     {
         var loaded = await settingsStore.LoadSettingsAsync(ct).ConfigureAwait(false);
-        if (ProviderProblem(loaded) is { } problem) throw new ContractError(problem);
-        var initialSettings = loaded.Settings;
-        CheckEvalModel(initialSettings, targetModelId);
+        var evalSettings = targetProvider is { } tp
+            ? loaded.Settings with { ActiveProvider = tp }
+            : loaded.Settings;
+        if (ProviderProblem(loaded with { Settings = evalSettings }) is { } problem) throw new ContractError(problem);
+        CheckEvalModel(evalSettings, targetModelId);
         string effectiveModelId = string.IsNullOrWhiteSpace(targetModelId)
-            ? initialSettings.ModelId
+            ? evalSettings.ModelId
             : targetModelId.Trim();
 
         int concurrency = maxConcurrentCases is { } explicitConcurrency
             ? Math.Clamp(explicitConcurrency, 1, 8)
-            : DefaultEvalConcurrency(liveWire, initialSettings.EndpointUrl);
+            : DefaultEvalConcurrency(liveWire, evalSettings.EndpointUrl);
 
-        string? liveApiKey = liveWire ? ReadLiveKey(initialSettings) : null;
+        string? liveApiKey = liveWire ? ReadLiveKey(evalSettings) : null;
         var (itemResults, caseResults) = await ScoreSuiteAsync(
-            initialSettings, effectiveModelId, liveApiKey, concurrency, progress, ct).ConfigureAwait(false);
+            evalSettings, effectiveModelId, liveApiKey, concurrency, progress, ct).ConfigureAwait(false);
 
         var receipt = AssistantEvalSuite.BuildReceipt(
-            providerKind: initialSettings.ProviderKind,
-            endpointOrigin: initialSettings.EndpointUrl,
+            providerKind: evalSettings.ProviderKind,
+            endpointOrigin: evalSettings.EndpointUrl,
             modelId: effectiveModelId,
             evaluatedAtUtc: clock(),
             items: itemResults,
@@ -682,15 +687,18 @@ public sealed class AssistantService
         await evalSaveLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            // HOLD-4: reload fresh settings after ScoreSuiteAsync so background eval runs never clobber mid-run settings edits.
+            // HOLD-4: reload fresh settings after ScoreSuiteAsync so background eval runs never clobber mid-run settings edits or ActiveProvider.
             var latestLoaded = await settingsStore.LoadSettingsAsync(ct).ConfigureAwait(false);
-            if (ProviderProblem(latestLoaded) is { } changed) throw new ContractError(changed);
+            if (latestLoaded.NeverWrite) throw new ContractError(latestLoaded.Codes.FirstOrDefault() ?? "ASSISTANT-SETTINGS");
             var latestSettings = latestLoaded.Settings;
             var mergedReceipts = new List<AssistantModelEvalReceipt>(latestSettings.EvalReceipts ?? []) { receipt };
             var prunedReceipts = PruneEvalReceipts(latestSettings, mergedReceipts, receipt);
             var updatedSettings = latestSettings with { EvalReceipts = prunedReceipts };
             var saveResult = await settingsStore.SaveSettingsAsync(updatedSettings, ct).ConfigureAwait(false);
-            var eligibility = AssistantEvalSuite.CheckModelEligibility(updatedSettings, updatedSettings.EvalReceipts, effectiveModelId);
+            var viewForElig = targetProvider is { } p
+                ? updatedSettings with { ActiveProvider = p }
+                : updatedSettings;
+            var eligibility = AssistantEvalSuite.CheckModelEligibility(viewForElig, updatedSettings.EvalReceipts, effectiveModelId);
             return new AssistantEvalRunResult(receipt, eligibility, saveResult, liveWire);
         }
         finally
@@ -783,7 +791,16 @@ public sealed class AssistantService
             return false;
         }
 
-        while (EstimateBytes(deduplicated) > MaxRetainedSettingsBytes)
+        int protectedTupleCount = deduplicated
+            .Select(r => (
+                r.ProviderKind,
+                Origin: AssistantEvalSuite.CanonicalizeEndpointOrigin(r.EndpointOrigin),
+                ModelId: (r.ModelId ?? "").Trim()))
+            .Distinct()
+            .Count(t => IsProtectedTuple(t.ProviderKind, t.Origin, t.ModelId));
+        int targetBudgetBytes = Math.Min(220_000, Math.Max(MaxRetainedSettingsBytes, protectedTupleCount * 24_000));
+
+        while (EstimateBytes(deduplicated) > targetBudgetBytes)
         {
             // Rung 1: evict oldest Offline self-test receipt.
             int offlineIdx = deduplicated.FindIndex(r => r.Mode == AssistantEvalMode.Offline);
@@ -925,6 +942,7 @@ public sealed class AssistantService
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var sync = new object();
         var cooldown = new RateLimitCooldownGate();
+        LlmTransportResponse? terminalAccountError = null;
 
         var evalRedaction = new RedactionContext(
             ActiveApiKey: liveApiKey,
@@ -967,21 +985,35 @@ public sealed class AssistantService
         {
             ct.ThrowIfCancellationRequested();
             bool sendLive = liveWire && AssistantEvalSuite.SentToModelWhenLive(entry.Case);
-            AssistantEvalCaseResult caseResult = !sendLive
-                ? AssistantEvalSuite.ScoreCaseWithResult(entry.Case, entry.Case.ExpectedRawResponse, sentToModel: false, durationMs: null, redaction: evalRedaction)
-                : await ScoreSampledLiveCaseAsync(
+            AssistantEvalCaseResult caseResult;
+            if (!sendLive)
+            {
+                caseResult = AssistantEvalSuite.ScoreCaseWithResult(entry.Case, entry.Case.ExpectedRawResponse, sentToModel: false, durationMs: null, redaction: evalRedaction);
+            }
+            else if (Volatile.Read(ref terminalAccountError) is { } abortedByAccountErr)
+            {
+                string scrubbedMsg = ByokLlmTransport.ScrubSecrets(abortedByAccountErr.ErrorMessage, liveApiKey);
+                caseResult = AssistantEvalSuite.ScoreTransportFailure(entry.Case, abortedByAccountErr.ErrorCode, scrubbedMsg, 0, evalRedaction);
+                Interlocked.Increment(ref completedLiveRequests);
+                EmitProgress(entry.Item.ItemId, entry.Case.CaseId, 1, AssistantEvalSuite.SamplesPerCase);
+            }
+            else
+            {
+                caseResult = await ScoreSampledLiveCaseAsync(
                     entry.Case,
                     settings,
                     effectiveModelId,
                     liveApiKey!,
                     evalRedaction,
                     cooldown,
+                    onTerminalAccountError: resp => Interlocked.CompareExchange(ref terminalAccountError, resp, null),
                     sampleCompleted: sampleNumber =>
                     {
                         Interlocked.Increment(ref completedLiveRequests);
                         EmitProgress(entry.Item.ItemId, entry.Case.CaseId, sampleNumber, AssistantEvalSuite.SamplesPerCase);
                     },
                     ct).ConfigureAwait(false);
+            }
 
             lock (sync)
             {
@@ -1061,6 +1093,7 @@ public sealed class AssistantService
         string liveApiKey,
         RedactionContext evalRedaction,
         RateLimitCooldownGate cooldown,
+        Action<LlmTransportResponse>? onTerminalAccountError,
         Action<int>? sampleCompleted,
         CancellationToken ct)
     {
@@ -1133,6 +1166,8 @@ public sealed class AssistantService
 
             if (!resp.Succeeded)
             {
+                if (resp.ErrorKind is AssistantTransportErrorKind.QuotaExhausted or AssistantTransportErrorKind.AuthenticationFailed)
+                    onTerminalAccountError?.Invoke(resp);
                 string scrubbedMsg = ByokLlmTransport.ScrubSecrets(resp.ErrorMessage, liveApiKey);
                 samples.Add(AssistantEvalSuite.ScoreTransportFailure(evalCase, resp.ErrorCode, scrubbedMsg, totalDurationMs, evalRedaction));
                 sampleCompleted?.Invoke(sample + 1);

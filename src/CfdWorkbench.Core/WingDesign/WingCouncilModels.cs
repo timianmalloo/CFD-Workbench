@@ -49,8 +49,9 @@ public sealed record CouncilBatchConsent(string ConsentId, CouncilContextPacket 
 public enum BlindCandidateId
 {
     [JsonStringEnumMemberName("α")] Alpha, [JsonStringEnumMemberName("β")] Beta, [JsonStringEnumMemberName("γ")] Gamma,
+    [JsonStringEnumMemberName("δ")] Delta,
     [JsonStringEnumMemberName("α-r1")] AlphaRepair, [JsonStringEnumMemberName("β-r1")] BetaRepair,
-    [JsonStringEnumMemberName("γ-r1")] GammaRepair
+    [JsonStringEnumMemberName("γ-r1")] GammaRepair, [JsonStringEnumMemberName("δ-r1")] DeltaRepair
 }
 
 public sealed record CouncilCandidateLedgerRow(string CandidateId, IReadOnlyList<string> Authors,
@@ -106,7 +107,7 @@ public sealed record WingCouncilReport(string RunId, string ConsentId, string Pa
 
     public void VerifyArtifacts()
     {
-        if (SchemaVersion != 1 || ArtifactKind != "wing-council" || Seats is not { Count: 2 or 3 } ||
+        if (SchemaVersion != 1 || ArtifactKind != "wing-council" || Seats is not { Count: >= 2 and <= 4 } ||
             Seats.Any(s => s == null) || Seats.Select(s => s.SeatId).Distinct().Count() != Seats.Count ||
             Seats.Count(s => s.Coordinator) != 1 || Candidates is null ||
             Candidates.Any(c => c == null || c.Authors is not { Count: > 0 } ||

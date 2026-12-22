@@ -10,7 +10,7 @@ using CfdWorkbench.Core.Assistant;
 namespace CfdWorkbench.Persistence.Assistant;
 
 /// <summary>
-/// Closed-DTO installation-local persistence for <c>assistant/assistant.json</c> (<c>cfdw-assistant</c> v2, max 64 KiB)
+/// Closed-DTO installation-local persistence for <c>assistant/assistant.json</c> (<c>cfdw-assistant</c> v2, max 256 KiB)
 /// and delete-sharing-safe append-only <c>assistant/assistant-audit.jsonl</c> (docs/design/byok-assistants.md §3.2, C3).
 /// Enforces private directory ACLs (<see cref="WindowsNative.EnsurePrivateDirectory"/> / POSIX <c>0700</c>),
 /// symlink/reparse refusal, fail-closed <c>never-write</c> on <c>version &gt; 2</c>, and strict rejection of any
@@ -18,7 +18,7 @@ namespace CfdWorkbench.Persistence.Assistant;
 /// </summary>
 public sealed class AssistantSettingsStore : IAssistantSettingsStore
 {
-    public const int MaxSettingsBytes = 65_536;
+    public const int MaxSettingsBytes = 262_144;
     private static readonly Meter Meter = new("CfdWorkbench.Assistant");
     private static readonly Counter<long> Loads = Meter.CreateCounter<long>("assistant.settings.load");
 
@@ -242,7 +242,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
 
             byte[] serialized = SerializeSettings(settings);
             if (serialized.Length > MaxSettingsBytes)
-                return new AssistantSettingsSaveResult(false, "rejected", "ASSISTANT-SIZE", "Serialized assistant settings exceed the 64 KiB cap.");
+                return new AssistantSettingsSaveResult(false, "rejected", "ASSISTANT-SIZE", "Serialized assistant settings exceed the 256 KiB cap.");
 
             // Defense in depth: verify serialized bytes contain zero forbidden secret keys before writing to disk.
             if (!VerifySerializedNoSecrets(serialized))
@@ -703,7 +703,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
         if (settings.EvalReceipts.Select(r => r.ReceiptId).Distinct().Count() != settings.EvalReceipts.Count ||
             settings.Providers.Select(p => p.ProviderKind).Distinct().Count() != settings.Providers.Count ||
             (enabled.Count == 0 ? settings.ActiveProvider != null : !settings.HasActiveProfile) ||
-            roster.Count is 1 or > 3 || roster.Distinct().Count() != roster.Count || !enabled.IsSupersetOf(roster) ||
+            roster.Count is 1 or > 4 || roster.Distinct().Count() != roster.Count || !enabled.IsSupersetOf(roster) ||
             (roster.Count == 0 ? settings.CoordinatorProvider != null :
                 settings.CoordinatorProvider is not { } c || !roster.Contains(c))) return false;
         foreach (var p in settings.Providers)
@@ -1193,6 +1193,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             nameof(AssistantProviderKind.Anthropic) => AssistantProviderKind.Anthropic,
             nameof(AssistantProviderKind.OpenAiCompatible) => AssistantProviderKind.OpenAiCompatible,
             nameof(AssistantProviderKind.GoogleGemini) => AssistantProviderKind.GoogleGemini,
+            nameof(AssistantProviderKind.XaiGrok) => AssistantProviderKind.XaiGrok,
             _ => (AssistantProviderKind)(-1)
         };
         return Enum.IsDefined(kind);

@@ -17,6 +17,7 @@ public sealed record FrontierModelId
         AssistantProviderKind.Anthropic => AssistantSettings.DefaultModelId,
         AssistantProviderKind.OpenAiCompatible => "gpt-6.3-astra",
         AssistantProviderKind.GoogleGemini => "gemini-4-carbon",
+        AssistantProviderKind.XaiGrok => "grok-4.7",
         _ => throw new ContractError(AssistantSettings.UnknownProviderCode)
     };
 
@@ -29,7 +30,7 @@ public sealed record FrontierModelId
         var provider = settings.ProviderKind;
         string curated = DefaultFor(provider);
         if (!settings.HasActiveProfile || string.IsNullOrWhiteSpace(id) || id.Trim() != id ||
-            Regex.IsMatch(id, "haiku|(?<!ge)mini|nano|flash|lite|small|instant", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ||
+            Regex.IsMatch(id, @"haiku|(?<!ge)mini|nano|flash|lite|small|instant|grok-(?:[a-z0-9._-]*-)?fast", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ||
             settings.Providers.Any(p => string.Equals(p.OptionalFastModelId?.Trim(), id, StringComparison.OrdinalIgnoreCase)))
             throw new ContractError(Refusal);
         if (provider == AssistantProviderKind.GoogleGemini && !ValidGeminiSegment(id))

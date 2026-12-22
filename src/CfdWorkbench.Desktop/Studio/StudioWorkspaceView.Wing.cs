@@ -1462,7 +1462,7 @@ public partial class StudioWorkspaceView
             "fallback-t2" => "single-model fallback",
             "fallback-t1" => "offline fallback",
             "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch" => "council \u00B7 stopped",
-            _ when projection.DegradedQuorum => "2-model council",
+            _ when projection.DegradedQuorum => (projection.DegradedBadge ?? StudioCopy.CouncilDegradedBadge).Split('(')[0].Trim(),
             _ => $"council \u00B7 {report.Seats.Count} seats"
         };
 
@@ -1619,7 +1619,7 @@ public partial class StudioWorkspaceView
             return StudioCopy.CouncilConsentMismatch;
         if (projection.Pick is { } pick)
         {
-            string deg = projection.DegradedQuorum ? $" \u00B7 {StudioCopy.CouncilDegradedBadge}" : "";
+            string deg = projection.DegradedQuorum ? $" \u00B7 {projection.DegradedBadge ?? StudioCopy.CouncilDegradedBadge}" : "";
             return $"{StudioCopy.CouncilPickLabel}: {pick.Slug} ({pick.Title}){deg}. {StudioCopy.CouncilLowOrderCaveat}";
         }
         return $"Design council finished ({report.Candidates.Count} candidate(s)). {StudioCopy.CouncilLowOrderCaveat}";

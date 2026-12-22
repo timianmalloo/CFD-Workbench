@@ -463,7 +463,7 @@ public static class StudioCopy
         "Wing workflow commands:\n" +
         "  /wing brief [flags or plain brief]  Compile an operating-envelope brief.\n" +
         "  /wing strategize [--candidates 2..4] [--stations 3|4] [--seed <n>]  Synthesize multi-section archetypes.\n" +
-        "  /wing council [--seed <n>]  Propose and cross-check designs across 2 or 3 evaluated models using low-order screening (not 3D CFD).\n" +
+        "  /wing council [--seed <n>]  Propose and cross-check designs across 2 to 4 evaluated models using low-order screening (not 3D CFD).\n" +
         "  /wing council stop  Stop an active council run and keep completed results.\n" +
         "  /wing goal-seek [--budget <n>|--max-evals <n>]  Run Tier-2 local Pareto screening.\n" +
         "  /wing promote <slug>  Verify candidate geometry and load it as one undo step."; // COPY-1576

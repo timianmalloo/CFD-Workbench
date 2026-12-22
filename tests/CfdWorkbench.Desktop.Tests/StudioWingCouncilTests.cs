@@ -80,23 +80,42 @@ public static class StudioWingCouncilTests
                     Require(!councilSection.IsVisible, "Council section must be hidden when fewer than 2 profiles are enabled.");
 
                     var providerPicker = Need<ComboBox>(dlg, "ProviderPicker");
-                    Require(providerPicker.Items.Count == 3, $"ProviderPicker must list 3 providers, got {providerPicker.Items.Count}.");
+                    Require(providerPicker.Items.Count == 4, $"ProviderPicker must list 4 providers, got {providerPicker.Items.Count}.");
 
-                    // Enable OpenAI-compatible and Google Gemini profiles.
+                    // Enable OpenAI-compatible, Google Gemini, and xAI Grok profiles.
                     Need<CheckBox>(dlg, "OpenAiEnabledCheck").IsChecked = true;
                     DrainUi(dlg);
                     Need<CheckBox>(dlg, "GeminiEnabledCheck").IsChecked = true;
+                    DrainUi(dlg);
+                    Need<CheckBox>(dlg, "GrokEnabledCheck").IsChecked = true;
                     DrainUi(dlg);
 
                     Require(councilSection.IsVisible, "Council section must appear once >= 2 profiles are enabled.");
                     Require(Need<Grid>(dlg, "ActiveProviderRow").IsVisible, "Active provider selector must appear with >= 2 enabled profiles.");
 
-                    // Switch to Google Gemini profile card and verify curated default + non-frontier refusal.
-                    Click(Need<Button>(dlg, "SelectGeminiCardButton"));
+                    // Switch to xAI Grok profile card and verify curated default + grok-4-fast non-frontier refusal.
+                    Click(Need<Button>(dlg, "SelectGrokCardButton"));
                     StudioDesktopTests.WaitIdle(controller);
                     DrainUi(dlg);
                     var modelBox = Need<TextBox>(dlg, "ModelIdBox");
                     var endpointBox = Need<TextBox>(dlg, "EndpointUrlBox");
+                    Require(endpointBox.Text == AssistantSettings.DefaultXaiEndpoint,
+                        $"Expected default xAI Grok endpoint '{AssistantSettings.DefaultXaiEndpoint}', got '{endpointBox.Text}'.");
+                    Require(modelBox.Text == FrontierModelId.DefaultFor(AssistantProviderKind.XaiGrok),
+                        $"Expected curated xAI Grok frontier default 'grok-4.7', got '{modelBox.Text}'.");
+                    modelBox.Text = "grok-4-fast";
+                    DrainUi(dlg);
+                    var fastGrokSave = Wait(dlg.SaveSettingsNowAsync());
+                    DrainUi(dlg);
+                    Require(!fastGrokSave.Succeeded && fastGrokSave.Code == FrontierModelId.Refusal,
+                        $"Expected {FrontierModelId.Refusal} refusal for grok-4-fast, got {fastGrokSave}.");
+                    modelBox.Text = FrontierModelId.DefaultFor(AssistantProviderKind.XaiGrok);
+                    DrainUi(dlg);
+
+                    // Switch to Google Gemini profile card and verify curated default + non-frontier refusal.
+                    Click(Need<Button>(dlg, "SelectGeminiCardButton"));
+                    StudioDesktopTests.WaitIdle(controller);
+                    DrainUi(dlg);
                     Require(endpointBox.Text == AssistantSettings.DefaultGeminiEndpoint,
                         $"Expected default Gemini endpoint '{AssistantSettings.DefaultGeminiEndpoint}', got '{endpointBox.Text}'.");
                     Require(modelBox.Text == FrontierModelId.DefaultFor(AssistantProviderKind.GoogleGemini),
@@ -142,30 +161,32 @@ public static class StudioWingCouncilTests
                     var seatAnt = Need<CheckBox>(dlg, "CouncilSeatAnthropicCheck");
                     var seatOai = Need<CheckBox>(dlg, "CouncilSeatOpenAiCheck");
                     var seatGem = Need<CheckBox>(dlg, "CouncilSeatGeminiCheck");
-                    Require(seatAnt.IsEnabled && seatOai.IsEnabled && seatGem.IsEnabled,
-                        "All 3 council roster checkboxes must enable once keys and live eval v3.0 receipts exist.");
+                    var seatGrok = Need<CheckBox>(dlg, "CouncilSeatGrokCheck");
+                    Require(seatAnt.IsEnabled && seatOai.IsEnabled && seatGem.IsEnabled && seatGrok.IsEnabled,
+                        "All 4 council roster checkboxes must enable once keys and live eval v3.0 receipts exist.");
 
                     seatAnt.IsChecked = true;
                     seatOai.IsChecked = true;
                     seatGem.IsChecked = true;
+                    seatGrok.IsChecked = true;
                     DrainUi(dlg);
 
                     var coordPicker = Need<ComboBox>(dlg, "CoordinatorModelPicker");
-                    Require(coordPicker.IsEnabled && coordPicker.Items.Count == 3,
-                        $"Coordinator picker must list 3 roster members, got {coordPicker.Items.Count}.");
-                    coordPicker.SelectedIndex = 2; // Google Gemini
+                    Require(coordPicker.IsEnabled && coordPicker.Items.Count == 4,
+                        $"Coordinator picker must list 4 roster members, got {coordPicker.Items.Count}.");
+                    coordPicker.SelectedIndex = 3; // xAI Grok
                     DrainUi(dlg);
 
                     var boundText = Need<TextBlock>(dlg, "CouncilBoundText");
-                    Require(boundText.IsVisible && (boundText.Text ?? "").Contains("up to 10 model calls", StringComparison.Ordinal),
-                        $"Expected COPY-1808 bound line with 10 calls, got '{boundText.Text}'.");
+                    Require(boundText.IsVisible && (boundText.Text ?? "").Contains("up to 13 model calls", StringComparison.Ordinal),
+                        $"Expected COPY-1808 bound line with 13 calls for 4 seats, got '{boundText.Text}'.");
 
                     var savedV2 = Wait(dlg.SaveSettingsNowAsync());
                     DrainUi(dlg);
-                    Require(savedV2.Succeeded, $"Saving valid v2 3-provider council settings failed: {savedV2.Message}");
-                    Require(controller.Assistant.CurrentSettings.CouncilRoster.Count == 3 &&
-                            controller.Assistant.CurrentSettings.CoordinatorProvider == AssistantProviderKind.GoogleGemini,
-                        "Saved AssistantSettings v2 did not persist 3-seat roster and Google Gemini coordinator.");
+                    Require(savedV2.Succeeded, $"Saving valid v2 4-provider council settings failed: {savedV2.Message}");
+                    Require(controller.Assistant.CurrentSettings.CouncilRoster.Count == 4 &&
+                            controller.Assistant.CurrentSettings.CoordinatorProvider == AssistantProviderKind.XaiGrok,
+                        "Saved AssistantSettings v2 did not persist 4-seat roster and xAI Grok coordinator.");
 
                     // Busy-seat lock while a council run uses Google Gemini.
                     Click(Need<Button>(dlg, "SelectGeminiCardButton"));
@@ -863,6 +884,7 @@ public static class StudioWingCouncilTests
         hub.SaveKey(AssistantProviderKind.Anthropic, "sk-ant-council-test-key-111111");
         hub.SaveKey(AssistantProviderKind.OpenAiCompatible, "sk-oai-council-test-key-222222");
         hub.SaveKey(AssistantProviderKind.GoogleGemini, "AIzaSyCouncilTestKey333333333333333333");
+        hub.SaveKey(AssistantProviderKind.XaiGrok, "xai-CouncilTestKey44444444444444444444");
 
         var items = AssistantEvalSuite.GetSuiteDefinition()
             .Select(def => def.Reserved
@@ -873,25 +895,27 @@ public static class StudioWingCouncilTests
         var pAnt = new ProviderProfile(AssistantProviderKind.Anthropic, true, AssistantSettings.DefaultAnthropicEndpoint, FrontierModelId.DefaultFor(AssistantProviderKind.Anthropic));
         var pOai = new ProviderProfile(AssistantProviderKind.OpenAiCompatible, true, AssistantSettings.DefaultOpenAiEndpoint, FrontierModelId.DefaultFor(AssistantProviderKind.OpenAiCompatible));
         var pGem = new ProviderProfile(AssistantProviderKind.GoogleGemini, true, AssistantSettings.DefaultGeminiEndpoint, FrontierModelId.DefaultFor(AssistantProviderKind.GoogleGemini));
+        var pGrok = new ProviderProfile(AssistantProviderKind.XaiGrok, true, AssistantSettings.DefaultXaiEndpoint, FrontierModelId.DefaultFor(AssistantProviderKind.XaiGrok));
 
         var now = DateTimeOffset.UtcNow;
         var receipts = new[]
         {
             AssistantEvalSuite.BuildReceipt(pAnt.ProviderKind, pAnt.EndpointUrl, pAnt.FrontierModelId, now, items, AssistantEvalMode.Live),
             AssistantEvalSuite.BuildReceipt(pOai.ProviderKind, pOai.EndpointUrl, pOai.FrontierModelId, now, items, AssistantEvalMode.Live),
-            AssistantEvalSuite.BuildReceipt(pGem.ProviderKind, pGem.EndpointUrl, pGem.FrontierModelId, now, items, AssistantEvalMode.Live)
+            AssistantEvalSuite.BuildReceipt(pGem.ProviderKind, pGem.EndpointUrl, pGem.FrontierModelId, now, items, AssistantEvalMode.Live),
+            AssistantEvalSuite.BuildReceipt(pGrok.ProviderKind, pGrok.EndpointUrl, pGrok.FrontierModelId, now, items, AssistantEvalMode.Live)
         };
 
         var settings = new AssistantSettings(
             Format: AssistantSettings.FormatId,
             Version: AssistantSettings.CurrentVersion,
-            Providers: [pAnt, pOai, pGem],
+            Providers: [pAnt, pOai, pGem, pGrok],
             ActiveProvider: AssistantProviderKind.Anthropic,
             CouncilRoster: [AssistantProviderKind.Anthropic, AssistantProviderKind.OpenAiCompatible, AssistantProviderKind.GoogleGemini],
             CoordinatorProvider: AssistantProviderKind.GoogleGemini,
             EvalReceipts: receipts);
         var saved = Wait(hub.SaveSettingsAsync(settings));
-        Require(saved.Succeeded, $"Seeding 3 evaluated providers failed: {saved.Message}");
+        Require(saved.Succeeded, $"Seeding 4 evaluated providers failed: {saved.Message}");
     }
 
     private static void DrainUi(Window window)
