@@ -4411,3 +4411,34 @@ checks every retained size against its log and matches each trace mesh to its wa
   of `RepeatedHoldAndRelease`, while all 20 tight cycles of
   `StayAwake_Dispose_ClearsImmediately_AndIsIdempotent` continue to assert synchronous per-handle
   `PowerClearRequest == false`, idempotent disposal, and `handle.IsClosed == true`. Controlled.
+
+## 2026-12-22 · AVALONIA-COMPOSITION-TORN-RENDER-SNAPSHOT
+
+- **Class.** An Avalonia `ICustomDrawOperation.Render` runs on the background composition thread for
+  controls attached to a live `Window` and synchronously on the UI thread for `RenderTargetBitmap.Render`.
+  Resetting shared diagnostic properties on the owning control (`LastLegendMode = ""`,
+  `LastLegendSwatches = []`, `LastLegendThresholds = []`) at the start of `DrawScene` and populating
+  them milliseconds later after Skia text/rect work exposes a torn intermediate `[]` state to concurrent
+  readers — throwing `IndexOutOfRangeException` in
+  `StudioViewport_FR180_SignedCfZeroPinnedVik_DiscreteYPlusBandsMatchLegend` during `Join #24`. A
+  lagging composition-thread execution of an earlier frame can also overwrite a newer synchronous
+  frame's diagnostic state if publication is not monotonic.
+- **Sweep.** Swept all `ICustomDrawOperation` implementations across `src/CfdWorkbench.Desktop/`
+  (`SurfaceRenderer.MeshOperation` and `StudioFlowViewportControl.StudioViewportDrawOperation`) plus
+  `LastLegend*` / `LastUnshadedFillColors` writers. `SurfaceRenderer.MeshOperation` only sets a single
+  `volatile bool leaseMissing` on lease failure and draws immutable `MeshFrame` batches (clean).
+  `StudioFlowViewportControl` was the sole `ICustomDrawOperation` with multi-step reset-then-assign
+  diagnostic mutation (`DrawScene` legend state and `BuildFrame` `LastUnshadedFillColors`).
+- **Derive.** Compute all render-thread diagnostic values in local variables and publish them once per
+  frame as a single immutable record (`LegendRenderSnapshot`) guarded by a monotonic frame sequence
+  (`Interlocked.CompareExchange` on `VersionedLegendSnapshot` so stale composition frames never
+  overwrite newer frames). Publish `LastUnshadedFillColors` and `LastRenderStats` once per frame from
+  `BuiltFrame` via `Volatile.Write`. For headless theme-variant tests, prefer `ThemeVariantScope` over
+  live `window.Show()` when no windowing interaction is under test, and snapshot diagnostic references
+  into locals.
+- **Prevent.** `StudioFlowViewportControl.LastLegendSnapshot` publishes atomically with monotonic frame
+  ordering; `StudioViewport_FR180_SignedCfZeroPinnedVik_DiscreteYPlusBandsMatchLegend` resolves
+  `Light`/`Dark`/`HighContrast` headlessly via `ThemeVariantScope` with local snapshots; and
+  `StudioViewport_CompositionThreadConcurrentRender_ZeroLegendSnapshotTears` drives live `Window`
+  composition churn alongside synchronous `Draw(viewport)` and continuous background polling across all
+  three themes, asserting zero torn snapshots or empty-swatch regressions. Controlled.

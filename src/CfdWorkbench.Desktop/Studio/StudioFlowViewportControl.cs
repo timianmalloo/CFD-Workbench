@@ -195,6 +195,7 @@ public sealed class StudioFlowViewportControl : Control
         StudioViewportRenderStats Stats,
         SliceHitGeometry? SliceHit,
         IReadOnlyList<ProjectedHotspot> Hotspots,
+        SKColor[] UnshadedFillColors,
         ViewportFrameDrawData DrawData);
 
     private sealed record ViewportFrameDrawData(
@@ -242,6 +243,10 @@ public sealed class StudioFlowViewportControl : Control
     private bool syncingPresetProperty;
     private bool renderFailureNotified;
     private volatile bool leaseMissing;
+    private long nextFrameSequence;
+    private StudioViewportRenderStats? lastRenderStats;
+    private SKColor[] lastUnshadedFillColors = [];
+    private VersionedLegendSnapshot lastLegend = new(0, LegendRenderSnapshot.Empty);
 
     private FlowArtifactBundle? cachedBundle;
     private SurfaceMeshTopology? cachedTopology;
@@ -314,23 +319,34 @@ public sealed class StudioFlowViewportControl : Control
     public bool IsFlowStale { get => GetValue(IsFlowStaleProperty); set => SetValue(IsFlowStaleProperty, value); }
 
     public StudioCamera3D Camera { get; private set; } = StudioCamera3D.FromPreset(StudioCameraPreset.Iso);
-    public StudioViewportRenderStats? LastRenderStats { get; private set; }
+    public StudioViewportRenderStats? LastRenderStats => Volatile.Read(ref lastRenderStats);
 
     /// <summary>Unshaded fill colors from the last frame, one per surface sample, so a test can read the mapper without the lighting shade.</summary>
-    public SKColor[] LastUnshadedFillColors { get; private set; } = [];
+    public SKColor[] LastUnshadedFillColors => Volatile.Read(ref lastUnshadedFillColors);
+
+    /// <summary>Atomic snapshot of the legend drawn by the last Skia frame so composition-thread renders never tear mode, swatches, and thresholds.</summary>
+    public LegendRenderSnapshot LastLegendSnapshot => Volatile.Read(ref lastLegend).Snapshot;
 
     /// <summary>vik, yplus, or batlow: which legend the last frame drew.</summary>
-    public string LastLegendMode { get; private set; } = "";
+    public string LastLegendMode => LastLegendSnapshot.Mode;
 
     /// <summary>The legend marks the last frame drew. y+ is five flat swatches. A signed field is one bar.</summary>
-    public LegendSwatch[] LastLegendSwatches { get; private set; } = [];
+    public LegendSwatch[] LastLegendSwatches => LastLegendSnapshot.Swatches;
 
     /// <summary>Threshold words drawn on a y+ legend (1, 5, 30, 300). Empty for a continuous bar.</summary>
-    public string[] LastLegendThresholds { get; private set; } = [];
+    public string[] LastLegendThresholds => LastLegendSnapshot.Thresholds;
 
     public static readonly string[] YPlusThresholdLabels = ["1", "5", "30", "300"];
 
     public readonly record struct LegendSwatch(float X, float Y, float Width, float Height, byte R, byte G, byte B);
+
+    /// <summary>Immutable legend geometry and mode published atomically once per Skia draw operation.</summary>
+    public sealed record LegendRenderSnapshot(string Mode, LegendSwatch[] Swatches, string[] Thresholds)
+    {
+        public static readonly LegendRenderSnapshot Empty = new("", [], []);
+    }
+
+    private sealed record VersionedLegendSnapshot(long FrameSequence, LegendRenderSnapshot Snapshot);
 
     public long RenderSerial { get; private set; }
     public string? RenderError { get; private set; }
@@ -560,7 +576,8 @@ public sealed class StudioFlowViewportControl : Control
         var built = BuildFrame(viewportSize);
         lastSliceHit = built.SliceHit;
         lastHotspots = built.Hotspots;
-        LastRenderStats = built.Stats;
+        Volatile.Write(ref lastUnshadedFillColors, built.UnshadedFillColors);
+        Volatile.Write(ref lastRenderStats, built.Stats);
         return built.Stats;
     }
 
@@ -581,11 +598,13 @@ public sealed class StudioFlowViewportControl : Control
             var built = BuildFrame(size);
             lastSliceHit = built.SliceHit;
             lastHotspots = built.Hotspots;
-            LastRenderStats = built.Stats;
+            Volatile.Write(ref lastUnshadedFillColors, built.UnshadedFillColors);
+            Volatile.Write(ref lastRenderStats, built.Stats);
 
             if (size.Width > 0 && size.Height > 0)
             {
-                context.Custom(new StudioViewportDrawOperation(new Rect(size), built.DrawData, this));
+                long frameSequence = Interlocked.Increment(ref nextFrameSequence);
+                context.Custom(new StudioViewportDrawOperation(new Rect(size), built.DrawData, this, frameSequence));
             }
 
             RenderSerial++;
@@ -862,7 +881,7 @@ public sealed class StudioFlowViewportControl : Control
         string? colorbarCaption = null;
         var noDataColor = palette.Mute ?? palette.Grid ?? SKColors.Transparent;
 
-        LastUnshadedFillColors = [];
+        SKColor[] unshadedFillColors = [];
         if (topo is not null && ShowSurfaceField)
         {
             var vikStops = ExtractValidStops(palette.VikStops);
@@ -889,7 +908,7 @@ public sealed class StudioFlowViewportControl : Control
                 }
             }
             // A full wing is tens of thousands of samples. Keeping that array would add GC to the frame budget, so only a small mesh publishes it.
-            LastUnshadedFillColors = sampleCount <= 64 ? vertexColors : [];
+            unshadedFillColors = sampleCount <= 64 ? vertexColors : [];
 
             int totalTris = topo.Triangles.Count;
             var triDepths = new double[totalTris];
@@ -1272,7 +1291,7 @@ public sealed class StudioFlowViewportControl : Control
             IsCpField: FieldMode == StudioFlowFieldMode.SurfaceCp,
             FieldMode: FieldMode);
 
-        return new BuiltFrame(stats, sliceHit, hotspots, drawData);
+        return new BuiltFrame(stats, sliceHit, hotspots, unshadedFillColors, drawData);
     }
 
     private bool UseFlowBundleTopology() =>
@@ -2105,10 +2124,24 @@ public sealed class StudioFlowViewportControl : Control
         }
     }
 
+    private void PublishLegendSnapshot(long frameSequence, LegendRenderSnapshot snapshot)
+    {
+        while (true)
+        {
+            var current = Volatile.Read(ref lastLegend);
+            if (frameSequence < current.FrameSequence)
+                return;
+            var next = new VersionedLegendSnapshot(frameSequence, snapshot);
+            if (ReferenceEquals(Interlocked.CompareExchange(ref lastLegend, next, current), current))
+                return;
+        }
+    }
+
     private sealed class StudioViewportDrawOperation(
         Rect bounds,
         ViewportFrameDrawData data,
-        StudioFlowViewportControl owner) : ICustomDrawOperation
+        StudioFlowViewportControl owner,
+        long frameSequence) : ICustomDrawOperation
     {
         public Rect Bounds => bounds;
         public bool HitTest(Point p) => bounds.Contains(p);
@@ -2382,9 +2415,7 @@ public sealed class StudioFlowViewportControl : Control
             }
 
             // 10. Dynamic unit-bearing colorbar strip & Ruling 329 D1 deflection ghost caption (bottom-left)
-            owner.LastLegendMode = "";
-            owner.LastLegendSwatches = [];
-            owner.LastLegendThresholds = [];
+            var nextLegend = LegendRenderSnapshot.Empty;
             float bottomCursorY = (float)(rect.Height - 12.0);
             if (d.FlowFieldCaption is not null && pal.Mute is { } noteCol)
             {
@@ -2426,9 +2457,7 @@ public sealed class StudioFlowViewportControl : Control
                         canvas.DrawRect(SKRect.Create(x, barY, bandW, barH), bandPaint);
                         swatches[i] = new LegendSwatch(x, barY, bandW, barH, band.Red, band.Green, band.Blue);
                     }
-                    owner.LastLegendMode = "yplus";
-                    owner.LastLegendSwatches = swatches;
-                    owner.LastLegendThresholds = YPlusThresholdLabels;
+                    nextLegend = new LegendRenderSnapshot("yplus", swatches, YPlusThresholdLabels);
                     using var tfTick = SKTypeface.FromFamilyName(d.MonoFontName ?? d.PropFontName, SKFontStyle.Normal);
                     using var tickPaint = new SKPaint
                     {
@@ -2451,9 +2480,10 @@ public sealed class StudioFlowViewportControl : Control
                     using var barPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Shader = shader };
                     canvas.DrawRoundRect(new SKRect(barX, barY, barX + barW, barY + barH), 3f, 3f, barPaint);
                     var mid = validStops[validStops.Count / 2];
-                    owner.LastLegendMode = signedField ? "vik" : "batlow";
-                    owner.LastLegendSwatches = [new LegendSwatch(barX, barY, barW, barH, mid.Red, mid.Green, mid.Blue)];
-                    owner.LastLegendThresholds = [];
+                    nextLegend = new LegendRenderSnapshot(
+                        signedField ? "vik" : "batlow",
+                        [new LegendSwatch(barX, barY, barW, barH, mid.Red, mid.Green, mid.Blue)],
+                        []);
                 }
                 using var tfBar = SKTypeface.FromFamilyName(d.MonoFontName ?? d.PropFontName, SKFontStyle.Normal);
                 using var lblBar = new SKPaint { IsAntialias = true, Color = barTxtCol, TextSize = Math.Max(11f, d.FontSize), Typeface = tfBar };
@@ -2462,6 +2492,7 @@ public sealed class StudioFlowViewportControl : Control
                     : d.ColorbarCaption;
                 canvas.DrawText(legendText, barX + barW + 8f, bottomCursorY, lblBar);
             }
+            owner.PublishLegendSnapshot(frameSequence, nextLegend);
 
             // 11. Empty / Loading / Stale overlay text
             if (d.EmptyTitle is not null && pal.Ink is { } inkCol && pal.Mute is { } detailCol)
