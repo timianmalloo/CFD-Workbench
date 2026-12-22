@@ -32,9 +32,9 @@ public enum RunsFolderChoice
 public sealed record SetupRefusal(string Code, string Message);
 
 /// <summary>
-/// A checked 3D wing operating envelope against which setup refusals evaluate a point before staging (Rulings 342, 351, 358, 362).
-/// <see cref="InterimR351"/> stays active on every live surface until Wave-2 measured runs finish and an explicit owner ruling unlocks
-/// <see cref="WarmWaterBase"/>.
+/// A checked 3D wing operating envelope against which setup refusals evaluate a point before staging (Rulings 342, 351, 358, 362, 372).
+/// <see cref="WarmWaterBase"/> is active on every live product surface under Ruling 372; <see cref="InterimR351"/> is retained for
+/// historical Ruling 342 / Ruling 351 / FR-136 regression coverage.
 /// </summary>
 public sealed record CheckedWingEnvelope
 {
@@ -79,8 +79,9 @@ public sealed record CheckedWingEnvelope
         (MinAlphaDeg is { } min && alphaDeg < min) || (MaxAlphaDeg is { } max && alphaDeg > max);
 
     /// <summary>
-    /// The live Ruling 342 / Ruling 351 / FR-136 envelope: 30 kn in salt water at 15 °C (× 1.001) up to |α| ≤ 3°, divided by 1.06 for
-    /// 3° &lt; |α| ≤ 6°, and unrefused by the angle term above 6° (noted in <see cref="StudioSolvePlan.CheckedOn"/>).
+    /// Historical Ruling 342 / Ruling 351 / FR-136 envelope: 30 kn in salt water at 15 °C (× 1.001) up to |α| ≤ 3°, divided by 1.06 for
+    /// 3° &lt; |α| ≤ 6°, and unrefused by the angle term above 6°. Superseded on live product surfaces by <see cref="WarmWaterBase"/> under
+    /// Ruling 372; retained for explicit historical regression tests.
     /// </summary>
     public static CheckedWingEnvelope InterimR351 => new()
     {
@@ -92,9 +93,9 @@ public sealed record CheckedWingEnvelope
     };
 
     /// <summary>
-    /// Pre-staged FR-160 warm-water base envelope (Ruling 358 §1, Ruling 362 §1): 8–25 kn, 18–24.5 °C salt or fresh water, -4°..+10°
+    /// Live FR-160 warm-water base envelope (Ruling 358 §1, Ruling 362 §1, Ruling 372): 8–25 kn, 18–24.5 °C salt or fresh water, -4°..+10°
     /// (worst unit-Reynolds corner: 25 kn in fresh water at 24.5 °C, derived from <c>IttcWater.csv</c> times <see cref="RunSetupRefusals.Margin"/>).
-    /// Exposed for direct unit testing only; NOT active on live product surfaces until Wave-2 measured runs pass and an owner ruling unlocks it.
+    /// Unlocked live under Ruling 372 after the 11/11 Wave-2b <c>SpaldingAllYPlus</c> validation matrix (<c>4bbadf2d</c>) and 4/4 FR-082 runs passed.
     /// </summary>
     public static CheckedWingEnvelope WarmWaterBase => new()
     {
@@ -131,36 +132,28 @@ public static class RunSetupRefusals
         code is RunsFolderCode or RunsFolderExpansionCode or RunsFolderMissingCode;
 
     /// <summary>
-    /// The checked 3D wing envelope active on every live product surface. Pinned to <see cref="CheckedWingEnvelope.InterimR351"/>
-    /// until Wave-2 measured runs finish and an explicit owner ruling unlocks <see cref="CheckedWingEnvelope.WarmWaterBase"/> (Rulings 342, 358, 362).
+    /// The checked 3D wing envelope active on every live product surface: <see cref="CheckedWingEnvelope.WarmWaterBase"/>
+    /// (8–25 kn, 18–24.5 °C salt/fresh, -4°..+10°, unlocked live under Ruling 372).
     /// </summary>
-    public static CheckedWingEnvelope ActiveEnvelope { get; } = CheckedWingEnvelope.InterimR351;
+    public static CheckedWingEnvelope ActiveEnvelope { get; } = CheckedWingEnvelope.WarmWaterBase;
 
     /// <summary>The share above the passed point that still counts as passed: the 1.001 the checked-on note has always used.</summary>
     public const double Margin = 1.001;
 
     /// <summary>
-    /// The highest speed over kinematic viscosity, per metre, that a wing run has passed its wall check at: Ruling 342 item 1, "the highest
-    /// speed over viscosity that has passed, not the fitted 1.366e7 per metre: 30 kn in salt water at 15 °C, which passed at y+ p95 0.954
-    /// and 0.934 on two wings", computed as "<c>MaxKnots</c> over the 15 °C salt viscosity, times 1.001". Derived from the water table
-    /// (<c>IttcWater.csv</c>), never stored as a second number: 1.29909e7 per metre (Ruling 342 item 6). Angle is not in it (Ruling 343 item 3); the angle term is <see cref="SpeedOverViscosityLimitAt"/> (Ruling 351, FR-136).
+    /// Historical Ruling 342 item 1 ceiling for <see cref="CheckedWingEnvelope.InterimR351"/>: 30 kn in salt water at 15 °C times 1.001
+    /// (1.29909e7 per metre, derived from <c>IttcWater.csv</c>). Live product surfaces use <see cref="CheckedWingEnvelope.WarmWaterBase"/> (Ruling 372).
     /// </summary>
-    // assume: the limit is provisional (Ruling 342 item 5). Confirmed when FR-082's thinner cell or a new passing run gives evidence; if it
-    // moves, only this definition moves, and the checked-on note and every refusal follow it.
     public static double SpeedOverViscosityLimit =>
         StudioSolvePlan.MaxKnots * DisciplinePresets.KnotsToMps / WaterTable.At(StudioSolvePlan.CheckedCelsius, OperatingPoints.SaltSalinityGPerKg).Nu * Margin;
 
-    /// <summary>The highest angle size the full limit holds at: up to and including 3°, <see cref="SpeedOverViscosityLimit"/> applies (Ruling 351, FR-136).</summary>
+    /// <summary>The highest angle size where the 3° full limit holds in <see cref="CheckedWingEnvelope.InterimR351"/> and for above-25 kn experiment notes (Ruling 351, FR-136, Ruling 372).</summary>
     public const double FullLimitAlphaDeg = 3.0;
 
     /// <summary>
-    /// What the limit is divided by for <c>|alphaDeg|</c> above <see cref="FullLimitAlphaDeg"/> and up to <see cref="StudioSolvePlan.MaxMeasuredThinCellAlphaDeg"/>
-    /// (Ruling 351, FR-136): "refused beyond 1.29909e7 / 1.06, which is 1.22556e7 per metre".
+    /// Historical Ruling 351 angle-limit divisor (1.06, from run ee4eb867) used by <see cref="CheckedWingEnvelope.InterimR351"/> and mirrored
+    /// in <see cref="StructuredWingMesh.ThinLayerAngleFactor"/> for thin-cell Spalding wall-law routing.
     /// </summary>
-    // assume: 1.06 is provisional, from run ee4eb867 (receipt 99f4a611: 30 kn, 6°, salt at 15 °C, y+ p95 1.0031 against 1, angle factor 1.0516 on
-    // p95 and 1.0253 on max). Angles between 3° and 6° are assumed to lie between the two measured ends. It moves only on a new measured run,
-    // which confirms it by passing or failing near the new limit at an angle above 3°. If it is too high a run is refused that would pass; if
-    // too low a run spends about 2 h and fails its wall check.
     public const double AngleLimitFactor = 1.06;
 
     /// <summary>

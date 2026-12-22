@@ -98,58 +98,77 @@ internal static class SetupRefusalCliTests
         return (doc.RootElement.GetProperty("code").GetString()!, doc.RootElement.GetProperty("reason").GetString()!);
     }
 
-    /// <summary>25 knots (12.861 m/s) in salt water at 25 C is run def899b6's point: refused with the fastest speed in m/s, the unit --speed takes.</summary>
+    /// <summary>Ruling 372 (WarmWaterBase): 25 kn (12.861111 m/s) in 24.5 C fresh (+10°/-4°), 25 C salt (+3°), and 15 C salt (+10°) are admitted
+    /// with null beyondCheckedLimit; 25 kn in 25 C fresh and 26 kn in 24.5 C fresh are refused before staging with COPY-1554 in m/s.</summary>
     private static async Task CheckCfdRunSpeedAsync()
     {
         string work = Work("setup-refusal-speed-");
         string runs = Path.Combine(work, "runs"), output = Path.Combine(work, "out.cfdw.json");
+        // Above WarmWaterBase speed-over-viscosity ceiling: 25 kn fresh 25 C (fastest 12.72 m/s) and 26 kn fresh 24.5 C (fastest 12.87 m/s).
         var (exit, text) = await RunAsync("cfd-run", "run", "example", "--out", output, "--runs", runs, "--mesher", "structured",
-            "--speed", "12.861", "--water-temp", "25", "--distro", NoSuchDistro, "--json");
+            "--speed", "12.861111", "--water", "fresh", "--water-temp", "25", "--distro", NoSuchDistro, "--json");
         var (code, reason) = Refusal(text);
         Require(exit == 2 && code == RunSetupRefusals.SpeedCode, $"refused by name ({exit}): {text}");
-        Require(reason.Contains("too warm for the mesh", StringComparison.Ordinal) && reason.Contains("salt water at 25 °C", StringComparison.Ordinal)
-            && reason.Contains("12.17 m/s", StringComparison.Ordinal), "the water and the fastest speed in m/s: " + reason);
+        Require(reason.Contains("checked envelope", StringComparison.Ordinal) && reason.Contains("fresh water at 25 °C", StringComparison.Ordinal)
+            && reason.Contains("12.72 m/s", StringComparison.Ordinal), "COPY-1554 water and fastest speed in m/s: " + reason);
         Require(!Directory.Exists(runs) && !File.Exists(output), "nothing staged and nothing saved");
 
-        // Studio's --experiment does not exist here; fresh water at 15 C refuses 30 knots (15.433 m/s) too, at 28.75 knots (14.79 m/s).
-        (exit, text) = await RunAsync("cfd-run", "run", "example", "--out", output, "--runs", runs, "--speed", "15.433", "--water", "fresh", "--water-temp", "15", "--distro", NoSuchDistro, "--json");
-        Require(exit == 2 && Refusal(text).Code == RunSetupRefusals.SpeedCode && Refusal(text).Reason.Contains("14.79 m/s", StringComparison.Ordinal), $"fresh water at 15 C ({exit}): {text}");
+        (exit, text) = await RunAsync("cfd-run", "run", "example", "--out", output, "--runs", runs, "--mesher", "structured",
+            "--speed", "13.375556", "--alpha", "10", "--water", "fresh", "--water-temp", "24.5", "--distro", NoSuchDistro, "--json");
+        Require(exit == 2 && Refusal(text).Code == RunSetupRefusals.SpeedCode && Refusal(text).Reason.Contains("12.87 m/s", StringComparison.Ordinal),
+            $"26 kn fresh 24.5 C refused with 12.87 m/s ({exit}): {text}");
         Require(!Directory.Exists(runs), "nothing staged");
+
+        // Admitted WarmWaterBase corners: 25 kn 24.5 C fresh (+10° and -4°), 25 kn 25 C salt (+3°), 25 kn 15 C salt (+10°) -> null beyondCheckedLimit.
+        foreach (var (waterKind, temp, alpha) in new[] { ("fresh", "24.5", "10"), ("fresh", "24.5", "-4"), ("salt", "25", "3"), ("salt", "15", "10") })
+        {
+            (exit, text) = await RunAsync("cfd-run", "run", "example", "--out", output, "--runs", runs, "--mesher", "structured",
+                "--speed", "12.861111", "--alpha", alpha, "--water", waterKind, "--water-temp", temp, "--distro", NoSuchDistro, "--json");
+            using var doc = JsonDocument.Parse(text);
+            Require(doc.RootElement.TryGetProperty("runId", out _) && doc.RootElement.GetProperty("beyondCheckedLimit").ValueKind == JsonValueKind.Null,
+                $"WarmWaterBase corner ({waterKind} {temp} C, {alpha}°) admitted without beyondCheckedLimit ({exit}): {text}");
+        }
     }
 
     /// <summary>
-    /// Ruling 351 on the command line's two surfaces: run ee4eb867's point (30 kn, 6 degrees, salt at 15 C) is refused by both, FR-084's
-    /// 25 kn at 6 degrees is not, and cfd-run's override still starts past the new limit. Every start here is on a distro that does not
-    /// exist, so a refusal removed (red first) fails at the first WSL call and never solves.
+    /// Ruling 372 (WarmWaterBase angle bounds) on the command line's two surfaces: angles &lt; -4° or &gt; +10° are refused before staging with
+    /// COPY-1555 by both cfd-run and Studio console, while cfd-run's --beyond-checked-limit overrides COPY-1555 and records CFD-SETUP-BEYOND-LIMIT.
     /// </summary>
     private static async Task CheckAngleTermAsync()
     {
         string work = Work("setup-refusal-angle-");
         string runs = Path.Combine(work, "runs"), output = Path.Combine(work, "out.cfdw.json");
-        var (exit, text) = await RunAsync("cfd-run", "run", "example", "--out", output, "--runs", runs, "--mesher", "structured",
-            "--speed", "15.433333", "--alpha", "6", "--water-temp", "15", "--distro", NoSuchDistro, "--json");
-        var (code, reason) = Refusal(text);
-        Require(exit == 2 && code == RunSetupRefusals.SpeedCode && reason.Contains("14.57 m/s", StringComparison.Ordinal) && reason.Contains("and 6°", StringComparison.Ordinal),
-            $"cfd-run refuses ee4eb867's point, with the fastest at 6 degrees in m/s ({exit}): {text}");
-        Require(!Directory.Exists(runs) && !File.Exists(output), "nothing staged and nothing saved");
+        foreach (string badAlpha in new[] { "-5", "11" })
+        {
+            var (exit, text) = await RunAsync("cfd-run", "run", "example", "--out", output, "--runs", runs, "--mesher", "structured",
+                "--speed", "7.716667", "--alpha", badAlpha, "--water", "salt", "--water-temp", "20", "--distro", NoSuchDistro, "--json");
+            var (code, reason) = Refusal(text);
+            Require(exit == 2 && code == RunSetupRefusals.SpeedCode && reason.Contains("-4° to 10°", StringComparison.Ordinal),
+                $"cfd-run refuses angle {badAlpha}° with COPY-1555 ({exit}): {text}");
+            Require(!Directory.Exists(runs) && !File.Exists(output), "nothing staged and nothing saved");
+        }
 
-        (exit, text) = await RunAsync("cfd-run", "run", "example", "--out", output, "--runs", runs, "--mesher", "structured",
-            "--speed", "12.861", "--alpha", "6", "--water-temp", "15", "--distro", NoSuchDistro, "--json");
-        using (var doc = JsonDocument.Parse(text))
-            Require(doc.RootElement.TryGetProperty("runId", out _) && doc.RootElement.GetProperty("beyondCheckedLimit").ValueKind == JsonValueKind.Null,
-                $"FR-084's 25 kn at 6 degrees is not refused, and is not labelled ({exit}): {text}");
+        // cfd-run --beyond-checked-limit overrides COPY-1555 on console only and records CFD-SETUP-BEYOND-LIMIT.
+        foreach (string badAlpha in new[] { "-5", "11" })
+        {
+            var (exit, text) = await RunAsync("cfd-run", "run", "example", "--out", output, "--runs", runs, "--mesher", "structured",
+                "--speed", "7.716667", "--alpha", badAlpha, "--water", "salt", "--water-temp", "20", "--distro", NoSuchDistro, RunSetupRefusals.BeyondLimitFlag, "--json");
+            using (var doc = JsonDocument.Parse(text))
+                Require(doc.RootElement.TryGetProperty("runId", out _) && doc.RootElement.GetProperty("beyondCheckedLimit").GetString() == RunSetupRefusals.BeyondLimitLabel,
+                    $"--beyond-checked-limit overrides angle {badAlpha}° and labels it ({exit}): {text}");
+            string saved = await File.ReadAllTextAsync(output);
+            Require(saved.Contains(RunSetupRefusals.BeyondLimitCode, StringComparison.Ordinal), $"saved record carries CFD-SETUP-BEYOND-LIMIT for angle {badAlpha}°");
+        }
 
-        (exit, text) = await RunAsync("cfd-run", "run", "example", "--out", output, "--runs", runs, "--mesher", "structured",
-            "--speed", "15.433333", "--alpha", "6", "--water-temp", "15", "--distro", NoSuchDistro, RunSetupRefusals.BeyondLimitFlag, "--json");
-        using (var doc = JsonDocument.Parse(text))
-            Require(doc.RootElement.TryGetProperty("runId", out _) && doc.RootElement.GetProperty("beyondCheckedLimit").GetString() == RunSetupRefusals.BeyondLimitLabel,
-                $"the override still starts past the new limit, and says so ({exit}): {text}");
-
+        // Studio console refuses out-of-range fixed angles (-5° and 12°) before staging with COPY-1555.
         var factory = new CountingFactory();
         StudioSolveConsole.SubstrateFactory = factory;
-        (exit, text) = await RunAsync("studio", "cmd", "example", "--exec", "/solve confirm --experiment --points 30kn@6deg --depth 45cm --water salt --water-temp 15");
-        Require(exit == 2 && text.Contains(StudioSolvePlan.SpeedCode, StringComparison.Ordinal) && text.Contains("28.33 knots", StringComparison.Ordinal)
-            && factory.CreateCalls == 0, $"the Studio console refuses ee4eb867's point at confirm ({exit}): {text}");
+        foreach (string badPoint in new[] { "15kn@-5deg", "15kn@12deg" })
+        {
+            var (exit, text) = await RunAsync("studio", "cmd", "example", "--exec", $"/solve confirm --points {badPoint} --depth 45cm --water salt --water-temp 20");
+            Require(exit == 2 && text.Contains(StudioSolvePlan.SpeedCode, StringComparison.Ordinal) && text.Contains("-4° to 10°", StringComparison.Ordinal)
+                && factory.CreateCalls == 0, $"Studio console refuses {badPoint} with COPY-1555 ({exit}): {text}");
+        }
     }
 
     private static async Task CheckCfdRunFolderAsync()
@@ -178,8 +197,9 @@ internal static class SetupRefusalCliTests
     {
         string work = Work("setup-refusal-beyond-");
         string runs = Path.Combine(work, "runs"), output = Path.Combine(work, "out.cfdw.json");
+        // Above WarmWaterBase speed ceiling (25 kn fresh 25 C): --beyond-checked-limit overrides COPY-1554 and records CFD-SETUP-BEYOND-LIMIT.
         var (exit, text) = await RunAsync("cfd-run", "run", "example", "--out", output, "--runs", runs, "--mesher", "structured",
-            "--speed", "12.861", "--water-temp", "25", "--distro", NoSuchDistro, RunSetupRefusals.BeyondLimitFlag, "--json");
+            "--speed", "12.861111", "--water", "fresh", "--water-temp", "25", "--distro", NoSuchDistro, RunSetupRefusals.BeyondLimitFlag, "--json");
         using (var doc = JsonDocument.Parse(text))
         {
             var root = doc.RootElement;
@@ -193,11 +213,11 @@ internal static class SetupRefusalCliTests
         string saved = await File.ReadAllTextAsync(output);
         Require(saved.Contains(RunSetupRefusals.BeyondLimitCode, StringComparison.Ordinal), "the saved run record carries the override");
 
-        // Within the limit the flag changes nothing: no label.
+        // Within WarmWaterBase (even at its worst corner: 25 kn fresh 24.5 C +10°) the flag adds no label.
         (exit, text) = await RunAsync("cfd-run", "run", "example", "--out", output, "--runs", runs, "--mesher", "structured",
-            "--speed", "5", "--distro", NoSuchDistro, RunSetupRefusals.BeyondLimitFlag, "--json");
+            "--speed", "12.861111", "--alpha", "10", "--water", "fresh", "--water-temp", "24.5", "--distro", NoSuchDistro, RunSetupRefusals.BeyondLimitFlag, "--json");
         using (var doc = JsonDocument.Parse(text))
-            Require(doc.RootElement.GetProperty("beyondCheckedLimit").ValueKind == JsonValueKind.Null, $"within the limit, no label ({exit}): {text}");
+            Require(doc.RootElement.GetProperty("beyondCheckedLimit").ValueKind == JsonValueKind.Null, $"within WarmWaterBase, no label ({exit}): {text}");
 
         var help = new StringWriter();
         await Cli.RunAsync(["cfd-run", "bogus"], help);
@@ -210,7 +230,7 @@ internal static class SetupRefusalCliTests
         var factory = new CountingFactory();
         StudioSolveConsole.SubstrateFactory = factory;
         var (exit, text) = await RunAsync("studio", "cmd", "example", "--exec",
-            $"/solve confirm --points 25kn@3deg --depth 45cm --water salt --water-temp 25 {RunSetupRefusals.BeyondLimitFlag}");
+            $"/solve confirm --points 25kn@3deg --depth 45cm --water fresh --water-temp 25 {RunSetupRefusals.BeyondLimitFlag}");
         Require(exit != 0 && factory.CreateCalls == 0, $"Studio takes no override ({exit}): {text}");
     }
 
@@ -234,16 +254,32 @@ internal static class SetupRefusalCliTests
     {
         var factory = new CountingFactory();
         StudioSolveConsole.SubstrateFactory = factory;
+        // Admitted WarmWaterBase corners prepare cleanly with zero "never above 6°" copy.
+        foreach (string okCmd in new[]
+        {
+            "/solve --points 25kn@10deg --depth 45cm --water fresh --water-temp 24.5",
+            "/solve --points 25kn@-4deg --depth 45cm --water fresh --water-temp 24.5",
+            "/solve --points 25kn@3deg --depth 45cm --water salt --water-temp 25",
+            "/solve --points 25kn@10deg --depth 45cm --water salt --water-temp 15",
+        })
+        {
+            var (okExit, okText) = await RunAsync("studio", "cmd", "example", "--exec", okCmd);
+            Require(okExit == 0 && okText.Contains("Simulation setup ready", StringComparison.Ordinal)
+                && !okText.Contains("never above 6°", StringComparison.Ordinal),
+                $"WarmWaterBase corner ready ({okCmd}, exit {okExit}): {okText}");
+        }
+
+        // Above WarmWaterBase speed ceiling: refused with COPY-1554, with or without --experiment.
         foreach (string flag in new[] { "", "--experiment " })
         {
-            var (exit, text) = await RunAsync("studio", "cmd", "example", "--exec", $"/solve confirm {flag}--points 25kn@3deg --depth 45cm --water salt --water-temp 25");
-            Require(exit == 2 && text.Contains(StudioSolvePlan.SpeedCode, StringComparison.Ordinal) && text.Contains("23.66 knots", StringComparison.Ordinal)
-                && text.Contains("too warm for the mesh", StringComparison.Ordinal), $"run def899b6's point, '{flag}' ({exit}): {text}");
+            var (exit, text) = await RunAsync("studio", "cmd", "example", "--exec", $"/solve confirm {flag}--points 25kn@3deg --depth 45cm --water fresh --water-temp 25");
+            Require(exit == 2 && text.Contains(StudioSolvePlan.SpeedCode, StringComparison.Ordinal) && text.Contains("24.74 knots", StringComparison.Ordinal)
+                && text.Contains("checked envelope", StringComparison.Ordinal), $"25 kn fresh 25 C, '{flag}' ({exit}): {text}");
         }
         // The setup step says it before it says "ready".
-        var (setupExit, setupText) = await RunAsync("studio", "cmd", "example", "--exec", "/solve --experiment --points 30kn@3deg --depth 45cm --water fresh --water-temp 15");
-        Require(setupExit == 2 && setupText.Contains("28.75 knots", StringComparison.Ordinal) && !setupText.Contains("Simulation setup ready", StringComparison.Ordinal),
-            $"30 kn fresh at 15 C is refused at setup, as an experiment too ({setupExit}): {setupText}");
+        var (setupExit, setupText) = await RunAsync("studio", "cmd", "example", "--exec", "/solve --experiment --points 26kn@10deg --depth 45cm --water fresh --water-temp 24.5");
+        Require(setupExit == 2 && setupText.Contains("25.02 knots", StringComparison.Ordinal) && !setupText.Contains("Simulation setup ready", StringComparison.Ordinal),
+            $"26 kn fresh 24.5 C is refused at setup, as an experiment too ({setupExit}): {setupText}");
         Require(factory.CreateCalls == 0, "a refused speed makes no substrate");
     }
 

@@ -184,110 +184,142 @@ internal static class StudioSolvePlanTests
     private static void CheckedOn()
     {
         using var session = CfdRunPipelineTests.OpenDefault();
-        bool Outside(string answer)
+        string Said(string answer, bool experiment = false)
         {
-            string said = StudioSolvePlan.From(session, Setup(session, answer, experiment: true), experiment: true).CheckedOn();
-            Must(said.Contains("salt water at 15 °C", StringComparison.Ordinal), "it names the checked water: " + said);
-            return said.Contains("outside", StringComparison.Ordinal);
+            string said = StudioSolvePlan.From(session, Setup(session, answer, experiment: experiment), experiment: experiment).CheckedOn();
+            Must(!said.Contains("never above 6°", StringComparison.Ordinal), "stale 'never above 6°' copy retired under Ruling 372: " + said);
+            Must(StudioNarrativeBuilder.IsCopyClean(said, out string? why), $"CheckedOn is LAB-01/FR-020 clean ({why}): {said}");
+            return said;
         }
-        Must(!Outside("6 kn at 3 degrees, 45 cm deep, salt water at 15 C"), "the slowest checked speed");
-        Must(!Outside("30 kn at 3 degrees, 45 cm deep, salt water at 15 C"), "the fastest checked speed");
-        Must(!Outside("20 kn at 3 degrees, 45 cm deep, fresh water at 25 C"), "20 knots in warm water is not");
-        // Ruling 343 item 4: above 6 degrees on the thin wall layer is unmeasured, a note and not a refusal; angle is not in the limit.
-        Must(Outside("28 kn at 8 degrees, 45 cm deep, salt water at 15 C"), "28 knots at 8 degrees takes the thin layer above 6 degrees");
-        Must(!Outside("28 kn at 6 degrees, 45 cm deep, salt water at 15 C"), "6 degrees has evidence");
-        Must(!Outside("20 kn at 8 degrees, 45 cm deep, salt water at 15 C"), "20 knots keeps the standard layer");
+        // Points up to 25 kn inside WarmWaterBase (including +10° and -4° in 24.5 C fresh, 25 C salt, and 15 C salt) emit COPY-1557 with zero 'never above 6°' claim.
+        foreach (string inside in new[]
+        {
+            "6 kn at 3 degrees, 45 cm deep, salt water at 15 C",
+            "25 kn at 10 degrees, 45 cm deep, fresh water at 24.5 C",
+            "25 kn at -4 degrees, 45 cm deep, fresh water at 24.5 C",
+            "25 kn at 3 degrees, 45 cm deep, salt water at 25 C",
+            "25 kn at 10 degrees, 45 cm deep, salt water at 15 C",
+            "20 kn at 8 degrees, 45 cm deep, fresh water at 24.5 C",
+        })
+        {
+            string said = Said(inside);
+            Must(said.Contains("example and tapered wings", StringComparison.Ordinal) && said.Contains("-4° to 10°", StringComparison.Ordinal)
+                && !said.Contains("Above 25 knots, the wing run was checked", StringComparison.Ordinal),
+                $"WarmWaterBase point gets COPY-1557 ({inside}): {said}");
+        }
+        // Experiment speed > 25 kn at 3 deg keeps COPY-1102 + COPY-1557; above 3 deg (e.g. 28 kn at 8 deg) adds COPY-1558 scope note.
+        string fast3 = Said("30 kn at 3 degrees, 45 cm deep, salt water at 15 C", experiment: true);
+        Must(fast3.Contains("25.5 knots", StringComparison.Ordinal) && fast3.Contains("example and tapered wings", StringComparison.Ordinal),
+            "30 kn at 3 deg experiment note: " + fast3);
+        string fast8 = Said("28 kn at 8 degrees, 45 cm deep, salt water at 15 C", experiment: true);
+        Must(fast8.Contains("25.5 knots", StringComparison.Ordinal) && fast8.Contains("Above 25 knots, the wing run was checked", StringComparison.Ordinal),
+            "28 kn at 8 deg experiment scope note (COPY-1558): " + fast8);
     }
 
-    /// <summary>Ruling 342: a point over the speed-over-viscosity limit is refused by name, with or without the experiment flag, and the
-    /// setup asks again before it is ready (the window's and console's grill); at or under the limit D1 is unchanged.</summary>
+    /// <summary>Ruling 372 (WarmWaterBase): points inside WarmWaterBase (incl. 25 kn 25 C salt, 25 kn 24.5 C fresh -4..+10 deg, 25 kn 15 C salt +10 deg) run;
+    /// points over MaxSpeedOverViscosity (26 kn 24.5 C fresh, 25 kn 25 C fresh, 30 kn 20 C salt) are refused by name with COPY-1554, with or without --experiment.</summary>
     private static void SpeedOverViscosity()
     {
         using var session = CfdRunPipelineTests.OpenDefault();
         var doc = Setup(session, "20 kn at 3 degrees, 45 cm deep, salt water at 15 C");
-        SimReqDocument At(double knots, string kind, double celsius) => doc with
+        SimReqDocument At(double knots, string kind, double celsius, double alphaDeg = 3.0) => doc with
         {
-            Scenarios = [doc.Scenarios[0] with { Speed = new FoilReqQty(knots, "kn") }],
+            Scenarios = [doc.Scenarios[0] with { Speed = new FoilReqQty(knots, "kn"), TrimKind = "fixed_alpha", TrimValue = new FoilReqQty(alphaDeg, "deg") }],
             Physics = doc.Physics with { WaterKind = kind, WaterTemp = new FoilReqQty(celsius, "C") },
         };
+        // Admitted WarmWaterBase corners (no refusal).
+        Must(StudioSolvePlan.From(session, Setup(session, "25 kn at 3 degrees, 45 cm deep, salt water at 25 C")).Points.Count == 1, "R1 (25 kn, 25 C salt, +3°) runs plainly");
+        Must(StudioSolvePlan.From(session, Setup(session, "25 kn at 3 degrees, 45 cm deep, fresh water at 24.5 C")).Points.Count == 1, "25 kn, 24.5 C fresh, +3° runs plainly");
+        Must(StudioSolvePlan.From(session, Setup(session, "30 kn at 3 degrees, 45 cm deep, salt water at 15 C", experiment: true), experiment: true).Points.Count == 1, "30 kn, 15 C salt, +3° runs as experiment");
+        Must(StudioSolvePlan.From(session, Setup(session, "30 kn at 3 degrees, 45 cm deep, fresh water at 15 C", experiment: true), experiment: true).Points.Count == 1, "30 kn, 15 C fresh, +3° runs as experiment");
+
+        // Refused above WarmWaterBase.MaxSpeedOverViscosity with COPY-1554, with or without --experiment.
         foreach (bool experiment in new[] { false, true })
         {
-            var refused = Throws(() => StudioSolvePlan.From(session, At(25, "ittc_seawater", 25), experiment));
-            Equal(StudioSolvePlan.SpeedCode, refused.Code, $"run def899b6's point, experiment {experiment}");
-            Must(refused.Reason!.Contains("too warm for the mesh", StringComparison.Ordinal) && refused.Reason.Contains("23.66 knots", StringComparison.Ordinal)
-                && !refused.Reason.Contains("--experiment", StringComparison.Ordinal), "the water is too warm, the fastest is given, no flag offered: " + refused.Reason);
+            var refused = Throws(() => StudioSolvePlan.From(session, At(25, "ittc_freshwater", 25, 3), experiment));
+            Equal(StudioSolvePlan.SpeedCode, refused.Code, $"25 kn fresh 25 C, experiment {experiment}");
+            Must(refused.Reason!.Contains("checked envelope", StringComparison.Ordinal) && refused.Reason.Contains("24.74 knots", StringComparison.Ordinal)
+                && !refused.Reason.Contains("--experiment", StringComparison.Ordinal), "COPY-1554 fastest speed, no flag offered: " + refused.Reason);
         }
-        Must(Throws(() => StudioSolvePlan.From(session, At(30, "ittc_freshwater", 15), experiment: true)).Reason!.Contains("28.75 knots", StringComparison.Ordinal),
-            "30 knots in fresh water at 15 C, even as an experiment");
-        Must(StudioSolvePlan.From(session, At(30, "ittc_seawater", 15), experiment: true).Points.Count == 1, "the limit point runs as an experiment");
-        Must(StudioSolvePlan.From(session, At(25, "ittc_seawater", 22)).Points.Count == 1, "25 knots at 22 C runs plainly");
-        Must(Throws(() => StudioSolvePlan.From(session, At(25, "ittc_seawater", 22.6))).Code == StudioSolvePlan.SpeedCode, "25 knots at 22.6 C is refused");
+        var refused26 = Throws(() => StudioSolvePlan.From(session, At(26, "ittc_freshwater", 24.5, 10), experiment: true));
+        Equal(StudioSolvePlan.SpeedCode, refused26.Code, "26 kn fresh 24.5 C refused even with --experiment");
+        Must(refused26.Reason!.Contains("25.02 knots", StringComparison.Ordinal), "COPY-1554 25.02 knots: " + refused26.Reason);
+        Must(Throws(() => StudioSolvePlan.From(session, At(30, "ittc_seawater", 20, 3), experiment: true)).Reason!.Contains("29.12 knots", StringComparison.Ordinal),
+            "30 kn salt 20 C refused even as experiment");
 
         // The grill asks again before there is a setup to confirm, and stages no flag: the flag would not help.
         string hash = session.Snapshot().SurfaceHash;
-        var grill = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash).Draft, "25 kn at 3 degrees, 45 cm deep, salt water at 25 C");
-        Must(grill is { Ready: false, Document: null, MissingSlot: "speed", StagedCommand: null } && grill.NextQuestion!.Contains("23.66 knots", StringComparison.Ordinal),
-            $"the setup step refuses run def899b6's point before ready: ready={grill.Ready}, {grill.NextQuestion}");
-        var flagged = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash, experiment: true).Draft, "30 kn at 3 degrees, 45 cm deep, fresh water at 15 C");
-        Must(flagged is { Ready: false, MissingSlot: "speed" } && flagged.NextQuestion!.Contains("28.75 knots", StringComparison.Ordinal), "and as an experiment: " + flagged.NextQuestion);
+        var grill = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash).Draft, "25 kn at 3 degrees, 45 cm deep, fresh water at 25 C");
+        Must(grill is { Ready: false, Document: null, MissingSlot: "speed", StagedCommand: null } && grill.NextQuestion!.Contains("24.74 knots", StringComparison.Ordinal),
+            $"the setup step refuses 25 kn fresh 25 C before ready: ready={grill.Ready}, {grill.NextQuestion}");
+        var flagged = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash, experiment: true).Draft, "26 kn at 10 degrees, 45 cm deep, fresh water at 24.5 C");
+        Must(flagged is { Ready: false, MissingSlot: "speed" } && flagged.NextQuestion!.Contains("25.02 knots", StringComparison.Ordinal), "and as an experiment: " + flagged.NextQuestion);
         Must(StudioNarrativeBuilder.IsCopyClean(grill.NextQuestion, out string? why), "clean copy: " + why);
     }
 
-    /// <summary>Ruling 351: Studio's plan and setup step read the angle the point states: ee4eb867's point is refused, FR-084's passes, a held
-    /// load (no stated angle at setup) is checked at 3 degrees or less.</summary>
+    /// <summary>Ruling 372 (WarmWaterBase angle bounds): [-4°, +10°] is admitted; angles &lt; -4° or &gt; +10° are refused with COPY-1555 at grill and confirm.</summary>
     private static void SpeedOverViscosityAngle()
     {
         using var session = CfdRunPipelineTests.OpenDefault();
-        var doc = Setup(session, "20 kn at 3 degrees, 45 cm deep, salt water at 15 C");
+        var doc = Setup(session, "20 kn at 3 degrees, 45 cm deep, salt water at 20 C");
         SimReqDocument At(double knots, double alphaDeg) => doc with
         {
             Scenarios = [doc.Scenarios[0] with { Speed = new FoilReqQty(knots, "kn"), TrimKind = "fixed_alpha", TrimValue = new FoilReqQty(alphaDeg, "deg") }],
         };
-        var refused = Throws(() => StudioSolvePlan.From(session, At(30, 6), experiment: true));
-        Equal(StudioSolvePlan.SpeedCode, refused.Code, "run ee4eb867's point (30 kn, 6 degrees, salt at 15 C) is refused by the plan");
-        Must(refused.Reason!.Contains("28.33 knots", StringComparison.Ordinal), "with the fastest at 6 degrees: " + refused.Reason);
-        Must(StudioSolvePlan.From(session, At(25, 6)).Points.Count == 1, "FR-084's 25 kn at 6 degrees runs");
-        Must(StudioSolvePlan.From(session, At(30, 3), experiment: true).Points.Count == 1, "30 kn at 3 degrees runs");
+        foreach (double badAlpha in new[] { -5.0, -4.1, 10.1, 12.0 })
+        {
+            var refused = Throws(() => StudioSolvePlan.From(session, At(15, badAlpha)));
+            Equal(StudioSolvePlan.SpeedCode, refused.Code, $"fixed angle {badAlpha}° refused by plan");
+            Must(refused.Reason!.Contains("-4° to 10°", StringComparison.Ordinal), $"COPY-1555 for {badAlpha}°: " + refused.Reason);
+        }
+        Must(StudioSolvePlan.From(session, Setup(session, "25 kn at 10 degrees, 45 cm deep, fresh water at 24.5 C")).Points.Count == 1, "25 kn 10° fresh 24.5 C runs");
+        Must(StudioSolvePlan.From(session, Setup(session, "25 kn at -4 degrees, 45 cm deep, fresh water at 24.5 C")).Points.Count == 1, "25 kn -4° fresh 24.5 C runs");
         Must(StudioSolvePlan.RefusalAlphaDeg("hold_load", 90) == RunSetupRefusals.FullLimitAlphaDeg, "a held load is checked at 3 degrees or less");
 
-        // The setup step asks again, with the same words, before it is ready.
+        // The setup step asks again, with COPY-1555, before it is ready.
         string hash = session.Snapshot().SurfaceHash;
-        var grill = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash, experiment: true).Draft, "30 kn at 6 degrees, 45 cm deep, salt water at 15 C");
-        Must(grill is { Ready: false, MissingSlot: "speed" } && grill.NextQuestion!.Contains("28.33 knots", StringComparison.Ordinal),
-            "the setup step refuses ee4eb867's point before ready: " + grill.NextQuestion);
-        Must(StudioNarrativeBuilder.IsCopyClean(grill.NextQuestion, out string? why), "clean copy: " + why);
-        var held = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash, experiment: true).Draft, "30 kn holding 90 kg, 45 cm deep, salt water at 15 C");
-        Must(held.MissingSlot != "speed", "a held load at 30 kn is not refused at setup by the angle rule: " + held.NextQuestion);
+        foreach (string badAnswer in new[] { "15 kn at 12 degrees, 45 cm deep, salt water at 20 C", "15 kn at -5 degrees, 45 cm deep, salt water at 20 C" })
+        {
+            var grill = StudioOrchestrator.AnswerSimReq(StudioOrchestrator.StartSimReqGrill("r1", hash).Draft, badAnswer);
+            Must(grill is { Ready: false, Document: null, StagedCommand: null } && grill.NextQuestion!.Contains("-4° to 10°", StringComparison.Ordinal),
+                $"the setup step refuses out-of-range angle before ready ({badAnswer}): {grill.NextQuestion}");
+            Must(StudioNarrativeBuilder.IsCopyClean(grill.NextQuestion, out string? why), "clean copy: " + why);
+        }
     }
 
-    /// <summary>FR-136: negative fixed angle (-5°) and a held load whose solved angle exceeds 3° near the limit are refused before staging.</summary>
+    /// <summary>FR-136 under Ruling 372 (WarmWaterBase): negative fixed angle (-5°) is refused with COPY-1555; held loads resolving inside [-4°, +10°]
+    /// in warm water (e.g. 25 kn 450 kg in 24.5 C fresh) run, while held loads outside [-4°, +10°] or above MaxSpeedOverViscosity are refused before staging.</summary>
     private static void SpeedOverViscosityFr136()
     {
         using var session = CfdRunPipelineTests.OpenDefault();
-        var doc = Setup(session, "20 kn at 3 degrees, 45 cm deep, salt water at 15 C");
+        var doc = Setup(session, "20 kn at 3 degrees, 45 cm deep, salt water at 20 C");
         SimReqDocument Fixed(double knots, double alphaDeg) => doc with
         {
             Scenarios = [doc.Scenarios[0] with { Speed = new FoilReqQty(knots, "kn"), TrimKind = "fixed_alpha", TrimValue = new FoilReqQty(alphaDeg, "deg") }],
         };
-        var neg5 = Throws(() => StudioSolvePlan.From(session, Fixed(30, -5), experiment: true));
-        Equal(StudioSolvePlan.SpeedCode, neg5.Code, "-5° at 30 kn is refused");
-        Must(neg5.Reason!.Contains("28.33 knots", StringComparison.Ordinal) && neg5.Reason.Contains("-5°", StringComparison.Ordinal),
-            "negative angle names 28.33 knots and -5°: " + neg5.Reason);
+        var neg5 = Throws(() => StudioSolvePlan.From(session, Fixed(20, -5)));
+        Equal(StudioSolvePlan.SpeedCode, neg5.Code, "-5° is refused");
+        Must(neg5.Reason!.Contains("-4° to 10°", StringComparison.Ordinal) && neg5.Reason.Contains("-5°", StringComparison.Ordinal),
+            "negative angle uses COPY-1555: " + neg5.Reason);
 
-        // Held load: find a load at 25 kn salt 15 C whose resolved angle lies in (3°, 6°], then verify it is refused at 25 kn salt 21 C
-        // (where 25 kn passes at <= 3° but fails above 3°).
-        var coldPlan = StudioSolvePlan.From(session, Setup(session, "25 kn holding 450 kg, 45 cm deep, salt water at 15 C"));
-        var coldPoint = coldPlan.Points.Single();
-        Must(coldPoint.AngleFromLoad && coldPoint.Op.AlphaDeg is > 3.0 and <= 6.0,
-            $"control load trims into (3°, 6°]: alpha={coldPoint.Op.AlphaDeg}");
-        var warmDoc = Setup(session, "25 kn holding 450 kg, 45 cm deep, salt water at 21 C");
-        var heldRefused = Throws(() => StudioSolvePlan.From(session, warmDoc));
-        Equal(StudioSolvePlan.SpeedCode, heldRefused.Code, "held load resolving above 3° near the limit is refused before staging");
-        Must(heldRefused.Reason!.Contains("too warm for the mesh", StringComparison.Ordinal), "plain-words speed refusal: " + heldRefused.Reason);
+        // Held load resolving inside [-4°, +10°] at the WarmWaterBase worst water corner (25 kn, 24.5 C fresh) is admitted!
+        var warmHeld = StudioSolvePlan.From(session, Setup(session, "25 kn holding 450 kg, 45 cm deep, fresh water at 24.5 C"));
+        var warmPoint = warmHeld.Points.Single();
+        Must(warmPoint.AngleFromLoad && warmPoint.Op.AlphaDeg is > 3.0 and <= 10.0,
+            $"450 kg at 25 kn fresh 24.5 C trims inside [-4°, +10°] and is admitted: alpha={warmPoint.Op.AlphaDeg}");
 
-        // Positive control: 90 kg at 25 kn salt 21 C trims under 3° and still runs.
-        var lightPlan = StudioSolvePlan.From(session, Setup(session, "25 kn holding 90 kg, 45 cm deep, salt water at 21 C"));
-        Must(lightPlan.Points.Single().Op.AlphaDeg <= 3.0, $"light load trims <= 3°: alpha={lightPlan.Points.Single().Op.AlphaDeg}");
+        // Held load resolving outside [-4°, +10°] (6 kn holding 120 kg) is refused before staging.
+        var tooSteep = Throws(() => StudioSolvePlan.From(session, Setup(session, "6 kn holding 120 kg, 45 cm deep, salt water at 20 C")));
+        Equal(StudioSolvePlan.AngleCode, tooSteep.Code, "held load resolving above 10° is refused before staging");
+
+        // Held load above WarmWaterBase speed-over-viscosity ceiling (25 kn fresh 25 C) is refused before staging with COPY-1554.
+        var tooWarmHeld = Throws(() => StudioSolvePlan.From(session, doc with
+        {
+            Scenarios = [doc.Scenarios[0] with { Speed = new FoilReqQty(25, "kn"), TrimKind = "hold_load", TrimValue = new FoilReqQty(90, "kg") }],
+            Physics = doc.Physics with { WaterKind = "ittc_freshwater", WaterTemp = new FoilReqQty(25, "C") },
+        }));
+        Equal(StudioSolvePlan.SpeedCode, tooWarmHeld.Code, "held load at 25 kn fresh 25 C is refused before staging");
+        Must(tooWarmHeld.Reason!.Contains("24.74 knots", StringComparison.Ordinal), "COPY-1554 speed refusal: " + tooWarmHeld.Reason);
     }
 
     /// <summary>Ruling 363 §2.4: a high-angle point that selects SpaldingAllYPlus drafts yplus_p95_max 2.0 and builds StudioSolvePlan without STU-SOLVE-SETTING.</summary>

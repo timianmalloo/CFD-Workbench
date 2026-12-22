@@ -516,18 +516,34 @@ internal static partial class StudioSolveTests
         Require(studio.UxState == StudioUxState.Candidate, $"Studio does not show a finished run ({studio.UxState})");
     });
 
-    /// <summary>Ruling 342: run def899b6's point (25 kn, salt water at 25 C) is asked again at the setup step, with no flag staged, and a
-    /// confirm starts nothing.</summary>
-    private static void CheckSpeedTooFastForTheWater() => With((controller, studio, _, _) =>
+    /// <summary>Ruling 372 (WarmWaterBase): points above WarmWaterBase (25 kn fresh 25 C) and angles outside [-4°, +10°] (-5°, 12°) are refused at
+    /// the setup step with COPY-1554 / COPY-1555 and no flag staged; WarmWaterBase corners (25 kn 24.5 C fresh +10°) confirm with zero 'never above 6°' copy.</summary>
+    private static void CheckSpeedTooFastForTheWater() => With((controller, studio, pump, _) =>
     {
         var factory = new StubSubstrateFactory(new StagingStubSubstrate());
         controller.CfdSubstrateFactory = factory;
         Require(Wait(studio.ExecuteCommandAsync("/solve")).Succeeded, "the setup opens");
-        string said = Wait(studio.ExecuteCommandAsync("25 kn at 3 degrees, 45 cm deep, salt water at 25 C")).ReceiptLine;
-        Require(said.Contains("too warm for the mesh", StringComparison.Ordinal) && said.Contains("23.66 knots", StringComparison.Ordinal)
-            && studio.ActiveSimReqStep is { Ready: false, StagedCommand: null }, "refused at the setup step, by name: " + said);
+        string said = Wait(studio.ExecuteCommandAsync("25 kn at 3 degrees, 45 cm deep, fresh water at 25 C")).ReceiptLine;
+        Require(said.Contains("checked envelope", StringComparison.Ordinal) && said.Contains("24.74 knots", StringComparison.Ordinal)
+            && studio.ActiveSimReqStep is { Ready: false, StagedCommand: null }, "refused at the setup step with COPY-1554: " + said);
         Require(studio.CommandInput.Text != StudioSolvePlan.ExperimentCommand, "no flag is staged: it would not help");
         Require(!Wait(studio.ConfirmSimReqSetupAsync()).Succeeded && factory.CreateCalls == 0 && controller.ReadCfdLedger().Runs.Count == 0, "a confirm starts nothing");
+
+        foreach (string badAngle in new[] { "15 kn at 12 degrees, 45 cm deep, salt water at 20 C", "15 kn at -5 degrees, 45 cm deep, salt water at 20 C" })
+        {
+            Require(Wait(studio.ExecuteCommandAsync("/solve")).Succeeded, "reopen setup");
+            string angleSaid = Wait(studio.ExecuteCommandAsync(badAngle)).ReceiptLine;
+            Require(angleSaid.Contains("-4° to 10°", StringComparison.Ordinal) && studio.ActiveSimReqStep is { Ready: false, StagedCommand: null },
+                $"out-of-range angle refused with COPY-1555 ({badAngle}): {angleSaid}");
+            Require(!Wait(studio.ConfirmSimReqSetupAsync()).Succeeded && factory.CreateCalls == 0, "confirm starts nothing for bad angle");
+        }
+
+        // WarmWaterBase worst corner (25 kn 24.5 C fresh +10°) confirms and emits zero 'never above 6°' copy.
+        var confirm = Confirm(studio, "25 kn at 10 degrees, 45 cm deep, fresh water at 24.5 C");
+        Require(confirm.Succeeded && !confirm.ReceiptLine.Contains("never above 6°", StringComparison.Ordinal)
+            && confirm.ReceiptLine.Contains("example and tapered wings", StringComparison.Ordinal),
+            "WarmWaterBase worst corner confirms cleanly without 'never above 6°': " + confirm.ReceiptLine);
+        pump(() => studio.ActiveSolve.IsCompleted);
     });
 
     /// <summary>FR-172: the window reads --water, --water-temp and --depth as the console does, so the same /solve makes the same setup
@@ -557,10 +573,14 @@ internal static partial class StudioSolveTests
             var refused = Wait(studio.ExecuteCommandAsync("/solve --points 15kn@3deg " + bad));
             Require(!refused.Succeeded && refused.ReceiptLine.Contains(reason, StringComparison.Ordinal), $"{bad} is refused by name: {refused.ReceiptLine}");
         }
-        // The post-trim envelope still reads the water the flags gave: 25 kn in salt water at 25 C is refused, as in words.
-        var warm = Wait(studio.ExecuteCommandAsync("/solve --points 25kn@3deg --water salt --water-temp 25 --depth 45cm"));
-        Require(warm.ReceiptLine.Contains("too warm for the mesh", StringComparison.Ordinal) && studio.ActiveSimReqStep is { Ready: false },
-            "the warm-water envelope refuses the flagged setup: " + warm.ReceiptLine);
+        // The WarmWaterBase envelope reads the water the flags gave: 25 kn 25 C salt and 25 kn 24.5 C fresh +10° are ready; 25 kn 25 C fresh is refused with COPY-1554.
+        var warmOk = Wait(studio.ExecuteCommandAsync("/solve --points 25kn@10deg --water fresh --water-temp 24.5 --depth 45cm"));
+        Require(warmOk.Succeeded && studio.ActiveSimReqStep is { Ready: true }, "WarmWaterBase corner ready via flags: " + warmOk.ReceiptLine);
+        var saltOk = Wait(studio.ExecuteCommandAsync("/solve --points 25kn@3deg --water salt --water-temp 25 --depth 45cm"));
+        Require(saltOk.Succeeded && studio.ActiveSimReqStep is { Ready: true }, "R1 corner ready via flags: " + saltOk.ReceiptLine);
+        var warm = Wait(studio.ExecuteCommandAsync("/solve --points 25kn@3deg --water fresh --water-temp 25 --depth 45cm"));
+        Require(warm.ReceiptLine.Contains("24.74 knots", StringComparison.Ordinal) && studio.ActiveSimReqStep is { Ready: false },
+            "WarmWaterBase refuses 25 kn fresh 25 C via flags: " + warm.ReceiptLine);
         Require(!Wait(studio.ConfirmSimReqSetupAsync()).Succeeded && factory.CreateCalls == 0 && controller.ReadCfdLedger().Runs.Count == 0, "no invalid launch");
     });
 

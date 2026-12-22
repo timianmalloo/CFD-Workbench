@@ -22,12 +22,11 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
     IReadOnlyList<FlowProfileStation> Stations, IReadOnlyList<StudioSolvePoint> Points, bool Experiment = false)
 {
     /// <summary>
-    /// The speeds Studio runs, in knots (Ruling 333 D1): <see cref="MinTargetKnots"/> to <see cref="MaxPlainKnots"/> plainly; above that
-    /// to <see cref="MaxKnots"/> only as a stated experiment; from <see cref="MinKnots"/> to <see cref="MinTargetKnots"/> with a note; any
-    /// other speed is refused. The wing run was checked from 6 to 30 knots (FR-077) in salt water at <see cref="CheckedCelsius"/>.
+    /// The speeds Studio runs, in knots (Ruling 333 D1, Ruling 372): <see cref="MinTargetKnots"/> to <see cref="MaxPlainKnots"/> plainly
+    /// (covered across 18–24.5 °C salt/fresh, -4°..+10° by <see cref="CheckedWingEnvelope.WarmWaterBase"/>); above that to <see cref="MaxKnots"/>
+    /// only as a stated experiment (within <see cref="RunSetupRefusals.ActiveEnvelope"/>); from <see cref="MinKnots"/> to <see cref="MinTargetKnots"/>
+    /// with a note; any other speed is refused.
     /// </summary>
-    // assume: the 30 knot cap is provisional (D1). Confirmed when FR-082's thinner cell or a new passing run decides it; if it moves, only
-    // MaxKnots moves, and the setup limit moves with it (RunSetupRefusals.SpeedOverViscosityLimit is MaxKnots in salt water at CheckedCelsius).
     public const double MinKnots = 6.0, MinTargetKnots = 8.0, MaxPlainKnots = 25.0, MaxKnots = 30.0, CheckedCelsius = 15.0;
 
     /// <summary>The flag that makes a speed above <see cref="MaxPlainKnots"/> a stated experiment. Only the flag sets it; words may only stage it.</summary>
@@ -199,16 +198,15 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
         caseDirectory, runId, AcceptedId, SurfaceHash, model.ComputeMeshHash(), HalfSpanMeters, model.Op.Speed, model.Op.AlphaDeg,
         Water.Rho, Water.Pv, model.Op.HRef, MeshGateEvaluator.YPlusMaxLimitFor(model.WallTreatment), Stations, model.BackendPin.Version, "Spalart-Allmaras");
 
-    /// <summary>What the wing run has been checked on, beside the plan's points: always said, because the open foil is rarely the checked one.</summary>
+    /// <summary>What the wing run has been checked on, beside the plan's points: always said, because the open foil is rarely one of the two reference wings (Ruling 372).</summary>
     public string CheckedOn()
     {
-        // A point over the speed-over-viscosity limit never gets here: From refuses it (Ruling 342). Above 6° on the thin wall layer there is
-        // no evidence (Ruling 343 item 4: "A setup above 6° whose speed over viscosity takes the thin cell gets the existing 'can fail its
-        // wall check' note, not a refusal").
-        bool unmeasured = Points.Any(p => Math.Abs(p.Op.AlphaDeg) > MaxMeasuredThinCellAlphaDeg && TakesThinCell(p.Op.Speed, Water));
-        string checkedOn = unmeasured
-            ? "This is outside what the wing run was checked at: at speeds that take the thinner wall layer it was checked at 3° in salt water at 15 °C, and never above 6°. It can fail its wall check or not converge, and that shows only at the end." // COPY-1203
-            : "The wing run was checked on the example wing at 3° in salt water at 15 °C. Another wing, angle or water can fail its checks or not converge."; // COPY-1074
+        // Every point reaching CheckedOn is already inside WarmWaterBase (-4°..+10°, X <= 1.4258e7 m^-1), which is measured up to 25 kn on
+        // example and tapered (Ruling 372). Above 25 kn (--experiment in cool water), only 3° in 15 °C salt has measured evidence.
+        bool experimentAbove3 = Points.Any(p => ShownKnots(p.SpeedKnots) > MaxPlainKnots && Math.Abs(p.Op.AlphaDeg) > RunSetupRefusals.FullLimitAlphaDeg);
+        string checkedOn = experimentAbove3
+            ? "Above 25 knots, the wing run was checked on two reference wings at 3° in salt water at 15 °C only. Another angle, water, or wing shape above 25 knots can fail its mesh or wall checks, or not reach the convergence target, and that shows only at the end." // COPY-1558
+            : "The wing run was checked on the example and tapered wings up to 25 knots, from -4° to 10°, in salt and fresh water up to 24.5 °C. Another wing shape or condition can still fail its mesh or wall checks, or not reach the convergence target."; // COPY-1557
         return string.Join(" ", [.. SpeedNotes(Points.Select(p => p.SpeedKnots), Experiment), checkedOn]);
     }
 

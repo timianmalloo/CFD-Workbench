@@ -192,6 +192,9 @@ internal sealed class StudioSolveConsole
         CancellationToken ct)
     {
         var (step, _) = Setup(session, session.Snapshot(), solve with { Points = [solve.Points![0]], PointCount = 1 }, options);
+        var water = StudioSolvePlan.TryWater(step.Draft.WaterKind, step.Draft.WaterTemp);
+        if (StudioSolvePlan.FirstSpeedRefusal(step.Draft.Speeds, step.Draft.Trims, step.Draft.Experiment, water) is { } refused)
+            return Refuse(StudioSolvePlan.SpeedCode, refused);
         if (step.Document is null)
             return Refuse(step.Findings.FirstOrDefault()?.Code ?? "STU-SIMREQ-INCOMPLETE", step.NextQuestion ?? step.Findings.FirstOrDefault()?.Message ?? "The simulation setup could not be made.");
         if (step.Findings.FirstOrDefault(f => f.Severity == "error") is { } finding)

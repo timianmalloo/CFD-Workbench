@@ -173,8 +173,8 @@ internal static class SpaldingWallLawContingencyTests
 
     private static void ActivationRouting_And_ResumeGate()
     {
-        // Refusal hold preserved (Rulings 342, 358, 362, 363 §2.4): ActiveEnvelope stays InterimR351.
-        Equal("InterimR351", RunSetupRefusals.ActiveEnvelope.Name, "ActiveEnvelope must stay InterimR351");
+        // Ruling 372 live unlock: ActiveEnvelope is WarmWaterBase; InterimR351 angle-factor parity stays intact.
+        Equal("WarmWaterBase", RunSetupRefusals.ActiveEnvelope.Name, "ActiveEnvelope is WarmWaterBase under Ruling 372");
         Equal(RunSetupRefusals.AngleLimitFactor, StructuredWingMesh.ThinLayerAngleFactor, "Core/Analysis angle-factor parity");
 
         byte[] foil = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "foils", "example.foil"));
@@ -209,17 +209,20 @@ internal static class SpaldingWallLawContingencyTests
             Equal(4, OpenFoamCaseEmitter.EffectiveRevision(m.WallTreatment), $"{name} EffectiveRevision = 4");
         }
 
-        // StudioSolvePlan accepts Spalding points within InterimR351 (e.g. a10k25: 25 kn at 10 deg, 15 C salt) without STU-SOLVE-SETTING!
-        var step = CfdWorkbench.Analysis.Studio.StudioOrchestrator.AnswerSimReq(
-            CfdWorkbench.Analysis.Studio.StudioOrchestrator.StartSimReqGrill("r1", session.Snapshot().SurfaceHash).Draft,
-            "25 kn at 10 degrees, 45 cm deep, salt water at 15 C");
-        Equal(true, step.Ready && step.Document is not null, "Studio SimReq ready for 25 kn 10 deg 15 C salt");
-        Equal(MeshGateEvaluator.SpaldingYPlusP95Limit, step.Document!.Verification.YPlusP95Max, "SimReq drafts yplus_p95_max 2.0");
-        var plan = CfdWorkbench.Analysis.Studio.StudioSolvePlan.From(session, step.Document);
-        var planModel = plan.Model(session, plan.Points.Single());
-        Equal(WallTreatmentKind.SpaldingAllYPlus, planModel.WallTreatment, "Studio plan model selects SpaldingAllYPlus");
-        Equal(MeshGateEvaluator.SpaldingYPlusMaxLimit, plan.FlowRequest(planModel, Guid.NewGuid().ToString("D"), "case").YPlusLimit,
-            "FlowRequest uses Spalding y+ max 3.5");
+        // StudioSolvePlan accepts Spalding points inside WarmWaterBase (a10k25 and worst corner t245_a10) without STU-SOLVE-SETTING.
+        foreach (string prompt in new[] { "25 kn at 10 degrees, 45 cm deep, salt water at 15 C", "25 kn at 10 degrees, 45 cm deep, fresh water at 24.5 C" })
+        {
+            var step = CfdWorkbench.Analysis.Studio.StudioOrchestrator.AnswerSimReq(
+                CfdWorkbench.Analysis.Studio.StudioOrchestrator.StartSimReqGrill("r1", session.Snapshot().SurfaceHash).Draft,
+                prompt);
+            Equal(true, step.Ready && step.Document is not null, "Studio SimReq ready for " + prompt);
+            Equal(MeshGateEvaluator.SpaldingYPlusP95Limit, step.Document!.Verification.YPlusP95Max, "SimReq drafts yplus_p95_max 2.0");
+            var plan = CfdWorkbench.Analysis.Studio.StudioSolvePlan.From(session, step.Document);
+            var planModel = plan.Model(session, plan.Points.Single());
+            Equal(WallTreatmentKind.SpaldingAllYPlus, planModel.WallTreatment, "Studio plan model selects SpaldingAllYPlus");
+            Equal(MeshGateEvaluator.SpaldingYPlusMaxLimit, plan.FlowRequest(planModel, Guid.NewGuid().ToString("D"), "case").YPlusLimit,
+                "FlowRequest uses Spalding y+ max 3.5");
+        }
 
         // CfdResumeGate.Rejudge admits SpaldingAllYPlus (EvaluatorVersion = 3) and rejects older EvaluatorVersion = 2.
         var priorScreen = new MeshGateResult(
