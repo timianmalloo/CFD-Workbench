@@ -125,3 +125,26 @@ The original 2026-12-17 registration above is preserved verbatim.
   1. `meshGate.passed == true` on branch `"spalding-all-yplus"` (`EvaluatorVersion == 3`, `y+ p95 <= 2.0`, `y+ max <= 3.5`, `nonOrtho <= 70 deg`, `skew <= 4.0`).
   2. `convergedLabel` starts with `"Converged"` (residuals + `DriftToCome` met within 2000 iterations on default bands, `ranToIterationLimit == false`).
   3. Any setup refusal (`CFD-SETUP-SPEED`) or gate/convergence miss halts and escalates to the Owner without relaxing thresholds or rerunning.
+
+## Measured receipt (2026-12-21, run `f81c67d8`, PASS)
+
+Run on `2a7dfe8c` (same mesher, emitter, gate, and refusal code as `043c3515` + Win32 `StayAwake` fix) via
+`docs/proof/fr160-envelope/run-matrix.sh <out> a10k25` with **no `--beyond-checked-limit` override** (admitted live under `InterimR351`).
+
+| Field | Measured (`a10k25`, `f81c67d8`) | Limit / Reference |
+|---|---|---|
+| Run | `f81c67d8` (`state = Completed`) | |
+| Mesh | `1.25 um` thin cell, `5 690 234` cells, first-layer median `2.500 um`, `meshHash = 83116554...` (`e272b6f4` used `1.40 um` / `2.800 um` standard cell) | |
+| Mesh gate | **PASS** (`branch = "spalding-all-yplus"`, `evaluatorVersion = 3`) | |
+| Non-orthogonality, skewness | `66.34 deg`, `3.651` | `<= 70 deg`, `<= 4.0` |
+| y+ p95, by wall area | `0.883` (`0.8833`) | `<= 2.0` (`<= 1.0` on WR too) |
+| y+ max, by region | `2.028` (`corner 1.779`, `rest of the cap 1.791`, `rest of the wing 2.028`) | `<= 3.5` |
+| Converged, residuals | largest initial residual ratio `1.69e-6` (`residuals <= 1.7e-06`) | |
+| Converged, force bands | half-band Cl `3.2e-5` (cap `1e-3`), Cd `4.6e-7` (cap `2e-4`); creep still to come Cl `2.54e-4`, Cd `9.30e-7`, `turbulenceBoundingCountInWindow = 0` | |
+| Converged, stop | iteration `1258`, under the limit (`ranToIterationLimit = false`) | `2000` |
+| Label | `Converged: residuals <= 1.7e-06 · outputs complete · grid uncertainty not quantified (single mesh)` | |
+| Cl, Cd (window mean) | `Cl = 0.742773`, `Cd = 0.0386663` | |
+| Wall time | `2 h 41 min`, `14:10 to 16:51 PST` on `2026-12-21` (record `2.55 h`) | |
+| Out folder (not committed) | `.tmp-cfd/fr160-runs/a10k25` | |
+
+**Verdict:** **PASS** under the Ruling 363 §3.3 re-registered pass rule (and note that on the `1.25 um` cell, `y+ p95 = 0.883` sits well under `1.0` while `y+ max = 2.028` on the wing suction peak just exceeds `2.0`, confirming why `SpaldingAllYPlus` routing for `|alpha| > 6 deg` is needed even at `15 C` salt).
