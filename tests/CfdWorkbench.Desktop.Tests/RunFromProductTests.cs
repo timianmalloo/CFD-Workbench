@@ -444,8 +444,9 @@ public static class RunFromProductTests
         return (controller, host, window, host.ModelView.RunView);
     }
 
-    /// <summary>Ruling 342: the 3D wing at run def899b6's point (25 kn, salt water at 25 C) is refused before the factory is asked, in the
-    /// person's units; the 2D section at the same conditions has its own mesh and goes on to the factory.</summary>
+    /// <summary>Ruling 372 (WarmWaterBase): the 3D wing at WarmWaterBase corners (25 kn 24.5 C fresh +10°/-4° and 25 kn 25 C salt +3°)
+    /// reaches the factory; 25 kn 25 C fresh is refused before the factory with COPY-1554 in knots and m/s; angles outside [-4°, +10°] are
+    /// refused with COPY-1555; the 2D section at the same conditions has its own mesh and goes on to the factory.</summary>
     private static void CheckSpeedTooFastForTheWater()
     {
         var (controller, _, window, view) = Open();
@@ -453,16 +454,16 @@ public static class RunFromProductTests
         {
             var factory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing);
             view.SubstrateFactory = factory;
-            var water = WaterTable.At(25, OperatingPoints.SaltSalinityGPerKg);
             // The conditions band rewrites its boxes when the units change and hands them back, so the units go first.
-            void Conditions(Units units)
+            void Conditions(Units units, double knots, double alphaDeg, WaterRecord water)
             {
                 controller.AnalysisUnits = units;
                 Settle(window);
-                controller.SetAnalysisConditions(OperatingPoints.Custom(25 * DisciplinePresets.KnotsToMps, 3, 0.45), water);
+                controller.SetAnalysisConditions(OperatingPoints.Custom(knots * DisciplinePresets.KnotsToMps, alphaDeg, 0.45), water);
                 Settle(window);
             }
-            Conditions(Units.Imperial);
+            var fresh25 = WaterTable.At(25, 0.0);
+            Conditions(Units.Imperial, 25, 3, fresh25);
             view.RefreshFromController();
             Need<ComboBox>(view, "CaseKindBox").SelectedIndex = 1;
             Settle(window);
@@ -470,21 +471,47 @@ public static class RunFromProductTests
 
             Click(Need<Button>(view, "RunButton"));   // settle-only: a run control; the refusal is set before the handler's first await
             Settle(window);
-            string expected = RunSetupRefusals.SpeedRefusal(25 * DisciplinePresets.KnotsToMps, water, SpeedUnit.Knots, 3.0)!;
-            Require(Need<Border>(view, "RunRefusalBanner").IsVisible && Text(view, "RunRefusalText") == expected && expected.Contains("23.66 knots", StringComparison.Ordinal),
-                $"the wing is refused by name in knots: '{Text(view, "RunRefusalText")}' (at {controller.AnalysisOperatingPoint.Speed} m/s, {controller.AnalysisWater.TemperatureC} C)");
+            string expected = RunSetupRefusals.SpeedRefusal(25 * DisciplinePresets.KnotsToMps, fresh25, SpeedUnit.Knots, 3.0)!;
+            Require(Need<Border>(view, "RunRefusalBanner").IsVisible && Text(view, "RunRefusalText") == expected && expected.Contains("24.74 knots", StringComparison.Ordinal),
+                $"the wing is refused by name in knots (COPY-1554): '{Text(view, "RunRefusalText")}'");
             Require(factory.CreateCalls == 0 && controller.ReadCfdLedger().Runs.Count == before, "nothing asked of the factory, no run recorded");
 
-            Conditions(Units.Metric);
+            Conditions(Units.Metric, 25, 3, fresh25);
             Click(Need<Button>(view, "RunButton"));   // settle-only: a run control; the refusal is set before the handler's first await
             Settle(window);
-            Require(Text(view, "RunRefusalText").Contains("12.17 m/s", StringComparison.Ordinal), $"in metric units, m/s: '{Text(view, "RunRefusalText")}'");
+            Require(Text(view, "RunRefusalText").Contains("12.72 m/s", StringComparison.Ordinal), $"in metric units, m/s (COPY-1554): '{Text(view, "RunRefusalText")}'");
+            Require(factory.CreateCalls == 0, "still nothing asked of the factory");
 
+            // Angles outside [-4°, +10°] are refused before staging with COPY-1555.
+            foreach (double badAlpha in new[] { -5.0, 11.0 })
+            {
+                Conditions(Units.Imperial, 15, badAlpha, WaterTable.At(20, OperatingPoints.SaltSalinityGPerKg));
+                Click(Need<Button>(view, "RunButton"));
+                WaitIdle(controller, window);
+                Require(Need<Border>(view, "RunRefusalBanner").IsVisible && Text(view, "RunRefusalText").Contains("-4° to 10°", StringComparison.Ordinal),
+                    $"angle {badAlpha}° refused with COPY-1555: '{Text(view, "RunRefusalText")}'");
+                Require(factory.CreateCalls == 0, $"angle {badAlpha}° asks nothing of the factory");
+            }
+
+            // WarmWaterBase corners (25 kn 24.5 C fresh +10°/-4° and 25 kn 25 C salt +3°) pass RunSetupRefusals and reach the factory.
+            int expectedCalls = 0;
+            foreach (var (water, alpha) in new[] { (WaterTable.At(24.5, 0.0), 10.0), (WaterTable.At(24.5, 0.0), -4.0), (WaterTable.At(25, OperatingPoints.SaltSalinityGPerKg), 3.0) })
+            {
+                Conditions(Units.Imperial, 25, alpha, water);
+                Click(Need<Button>(view, "RunButton"));
+                WaitIdle(controller, window);
+                expectedCalls++;
+                Require(factory.CreateCalls == expectedCalls && Text(view, "RunRefusalText") == RunCopy.Refusal(CfdSubstrateRefusal.DistroMissing),
+                    $"WarmWaterBase corner ({water.TemperatureC} C, {alpha}°) reaches factory: '{Text(view, "RunRefusalText")}'");
+            }
+
+            // 2D section at 25 kn 25 C fresh still goes on to the factory.
+            Conditions(Units.Metric, 25, 3, fresh25);
             Need<ComboBox>(view, "CaseKindBox").SelectedIndex = 0;
             Settle(window);
             Click(Need<Button>(view, "RunButton"));   // settle-only: a run control; the factory's refusal is set before the handler's first await
             Settle(window);
-            Require(factory.CreateCalls == 1 && Text(view, "RunRefusalText") == RunCopy.Refusal(CfdSubstrateRefusal.DistroMissing),
+            Require(factory.CreateCalls == expectedCalls + 1 && Text(view, "RunRefusalText") == RunCopy.Refusal(CfdSubstrateRefusal.DistroMissing),
                 $"the 2D section goes on to the factory: '{Text(view, "RunRefusalText")}'");
         }
         finally

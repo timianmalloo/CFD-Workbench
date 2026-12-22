@@ -235,7 +235,7 @@ Following Ruling 363 (`t7b-spalding-activate` joined on `main` at `043c3515`), `
   `Cl = 0.711559` vs `0.711735` (`dCl = -1.76e-4`, `-0.025 %`, inside `clDriftToCome = 3.12e-4`);
   `Cd = 0.0414982` vs `0.0414255` (`dCd = +7.27e-5`, `+0.176 %`, well inside `FR-086` `6.8 %` `p = 1` and `3.2 %` `p = 2` bands).
 
-### Wave-2b summary (11 / 11 PASS — ready for Owner `WarmWaterBase` unlock ruling)
+### Wave-2b summary (11 / 11 PASS — `WarmWaterBase` unlocked live under Ruling 372)
 
 - **All 11 of 11 pre-registered Ruling 363 runs passed on the first run** with zero reruns, zero gate relaxations, and `0` turbulence-bounding
   events in any averaging window:
@@ -248,7 +248,9 @@ Following Ruling 363 (`t7b-spalding-activate` joined on `main` at `043c3515`), `
     `--beyond-checked-limit` override, auto-sized to the `1.25 um` thin cell (`5 690 234` cells, first-layer median `2.500 um`,
     `meshHash = 83116554...` vs `e272b6f4`'s `1.40 um` / `2.800 um` standard cell), and passed (`y+ p95 = 0.883`, `y+ max = 2.028`,
     `Converged` iter `1258`).
-- `RunSetupRefusals.ActiveEnvelope` stays at `CheckedWingEnvelope.InterimR351` until the Owner rules to unlock `WarmWaterBase`
-  (`8–25 kn`, `18–24.5 C` salt/fresh, `-4..+10 deg`).
+- **Ruling 372 live activation (`t2b-fr160-envelope-unlock`, 2026-12-21):** `RunSetupRefusals.ActiveEnvelope == CheckedWingEnvelope.WarmWaterBase`
+  is now **live on every product surface** (`8–25 kn`, `18–24.5 C` salt/fresh, `-4..+10 deg`, `MaxSpeedOverViscosity = 1.4258e7 m-1`,
+  `COPY-1554` / `COPY-1555` refusals, `COPY-1557` / `COPY-1558` `StudioSolvePlan.CheckedOn` copy retiring stale `COPY-1203` `"never above 6°"`,
+  retaining `cfd-run run --beyond-checked-limit` console override with `CFD-SETUP-BEYOND-LIMIT`).
 
 Raw solve directories stay outside git in `.tmp-cfd/fr160-runs/<case>`.

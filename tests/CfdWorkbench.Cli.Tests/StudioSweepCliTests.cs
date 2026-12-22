@@ -191,8 +191,12 @@ internal static class StudioSweepCliTests
         var (exit, text) = await CommandAsync("/solve sweep --speeds 20..30/5 --angle 3deg --depth 45cm");
         Require(exit == 2 && text.Contains(StudioSolvePlan.SpeedCode, StringComparison.Ordinal) && text.Contains("30 knots", StringComparison.Ordinal),
             $"30 kn without the flag is refused by name ({exit}): {text}");
-        (exit, text) = await CommandAsync("/solve sweep --speeds 20,25 --angle 3deg --depth 45cm --water-temp 25");
-        Require(exit == 2 && text.Contains(StudioSolvePlan.SpeedCode, StringComparison.Ordinal), $"25 kn in salt water at 25 C is over the limit (Ruling 342) ({exit}): {text}");
+        (exit, text) = await CommandAsync("/solve sweep --speeds 20,25 --angle 3deg --depth 45cm --water fresh --water-temp 25");
+        Require(exit == 2 && text.Contains(StudioSolvePlan.SpeedCode, StringComparison.Ordinal) && text.Contains("24.74 knots", StringComparison.Ordinal),
+            $"25 kn in fresh water at 25 C is over WarmWaterBase (Ruling 372) ({exit}): {text}");
+        (exit, text) = await CommandAsync("/solve sweep --speeds 15,20 --angle 12deg --depth 45cm --water salt --water-temp 20");
+        Require(exit == 2 && text.Contains(StudioSolvePlan.SpeedCode, StringComparison.Ordinal) && text.Contains("-4° to 10°", StringComparison.Ordinal),
+            $"12° is outside WarmWaterBase angle bounds (COPY-1555) ({exit}): {text}");
         (exit, text) = await CommandAsync("/solve sweep --speeds 20,25 --hold 90kg --angle 3deg");
         Require(exit == 2, $"a load and an angle together are refused ({exit}): {text}");
         Require(factory.CreateCalls == 0 && !Directory.Exists(Path.Combine(root, StudioStudyStore.FolderName)), "a refused sweep stages and writes nothing");

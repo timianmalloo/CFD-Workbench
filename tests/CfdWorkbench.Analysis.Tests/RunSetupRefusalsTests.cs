@@ -5,6 +5,7 @@ using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core.SolverSetup;
+using CfdWorkbench.Core.Studio;
 using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
 
 namespace CfdWorkbench.Analysis.Tests;
@@ -23,7 +24,7 @@ internal static class RunSetupRefusalsTests
         Check("SetupRefusal_SpeedOverViscosity_TheRuledCases_FromTheWaterTable", RuledCases);
         Check("SetupRefusal_SpeedOverViscosity_AngleTermAbove3Degrees_Ruling351", AngleTerm);
         Check("SetupRefusal_SpeedOverViscosity_NegativeAngleSymmetric_FR136", NegativeAngleSymmetric);
-        Check("SetupRefusal_CheckedWingEnvelope_InterimR351PinnedLive_WarmWaterBaseUnitTested_t2b", CheckedWingEnvelopePlumbing);
+        Check("SetupRefusal_CheckedWingEnvelope_WarmWaterBaseLive_Ruling372", WarmWaterBaseLive);
         Check("SetupRefusal_RunsFolder_OpenFoamFileNameRule_NamesCharacterAndFolder", RunsFolderRule);
         Check("SetupRefusal_RunsFolder_DollarAndTildeRefused_FR126", DollarAndTildeRefused);
         Check("SetupRefusal_RunsFolder_MissingChosenFolder_RefusedAtStartBeforeStaging_FR128", MissingChosenFolderAtStart);
@@ -221,130 +222,149 @@ internal static class RunSetupRefusalsTests
 
     private static WaterRecord Fresh(double celsius) => WaterTable.At(celsius, 0);
 
-    private static string? Knots(double knots, WaterRecord water, double alphaDeg = 3.0) =>
-        RunSetupRefusals.SpeedRefusal(knots * DisciplinePresets.KnotsToMps, water, SpeedUnit.Knots, alphaDeg);
+    private static string? Knots(double knots, WaterRecord water, double alphaDeg = 3.0, CheckedWingEnvelope? envelope = null) =>
+        RunSetupRefusals.SpeedRefusal(knots * DisciplinePresets.KnotsToMps, water, SpeedUnit.Knots, alphaDeg, envelope);
 
     /// <summary>
-    /// Ruling 351: above 3° and up to 6° the limit is 1.29909e7 / 1.06 per metre; up to 3° it is unchanged; above 6° this rule does not refuse.
-    /// The figures are FR-135's, from IttcWater.csv.
+    /// Historical Ruling 351 (explicit <see cref="CheckedWingEnvelope.InterimR351"/>): above 3° and up to 6° the limit is
+    /// 1.29909e7 / 1.06 per metre; up to 3° it is unchanged; above 6° this rule does not refuse. The figures are FR-135's, from IttcWater.csv.
     /// </summary>
     private static void AngleTerm()
     {
+        var interim = CheckedWingEnvelope.InterimR351;
         double limit = RunSetupRefusals.SpeedOverViscosityLimit;
-        Equal(true, Math.Abs(RunSetupRefusals.SpeedOverViscosityLimitAt(6) / 1.22556e7 - 1) < 1e-5, $"above 3 degrees the limit is 1.22556e7 per metre: {RunSetupRefusals.SpeedOverViscosityLimitAt(6):R}");
-        Equal(limit, RunSetupRefusals.SpeedOverViscosityLimitAt(3), "at exactly 3 degrees the limit is the old one");
+        Equal(true, Math.Abs(RunSetupRefusals.SpeedOverViscosityLimitAt(6, interim) / 1.22556e7 - 1) < 1e-5, $"above 3 degrees the limit is 1.22556e7 per metre: {RunSetupRefusals.SpeedOverViscosityLimitAt(6, interim):R}");
+        Equal(limit, RunSetupRefusals.SpeedOverViscosityLimitAt(3, interim), "at exactly 3 degrees the limit is the old one");
 
         // 1. Run ee4eb867's point (30 kn = 15.433333 m/s, 6 degrees, salt at 15 C) is refused.
-        string? ee4eb867 = RunSetupRefusals.SpeedRefusal(15.433333, Salt(15), SpeedUnit.MetresPerSecond, 6);
+        string? ee4eb867 = RunSetupRefusals.SpeedRefusal(15.433333, Salt(15), SpeedUnit.MetresPerSecond, 6, interim);
         Equal(true, ee4eb867 is not null, "run ee4eb867's point is refused");
         // 2. FR-084's passing run: 25 kn at 6 degrees, salt at 15 C.
-        Equal(true, Knots(25, Salt(15), 6) is null, "FR-084's 25 kn at 6 degrees, salt at 15 C is allowed");
+        Equal(true, Knots(25, Salt(15), 6, interim) is null, "FR-084's 25 kn at 6 degrees, salt at 15 C is allowed");
         // 3. At exactly 3 degrees the old limit applies: 30.03 kn is the fastest.
-        Equal(true, Knots(30, Salt(15), 3) is null && Knots(30.02, Salt(15), 3) is null && Knots(30.04, Salt(15), 3) is not null,
+        Equal(true, Knots(30, Salt(15), 3, interim) is null && Knots(30.02, Salt(15), 3, interim) is null && Knots(30.04, Salt(15), 3, interim) is not null,
             "at 3 degrees 30 kn runs, and the edge sits between 30.02 and 30.04");
-        Equal(true, Knots(29, Salt(15), 3.01) is not null && Knots(28.33, Salt(15), 3.01) is null, "just above 3 degrees the new limit applies");
+        Equal(true, Knots(29, Salt(15), 3.01, interim) is not null && Knots(28.33, Salt(15), 3.01, interim) is null, "just above 3 degrees the new limit applies");
         // 4. Above 6 degrees this rule does not refuse: the old limit applies, with the old text.
-        Equal(true, Knots(30, Salt(15), 10) is null && Knots(29, Salt(15), 6.01) is null, "above 6 degrees 30 kn is not refused by this rule");
-        string? at10 = Knots(31, Salt(15), 10);
+        Equal(true, Knots(30, Salt(15), 10, interim) is null && Knots(29, Salt(15), 6.01, interim) is null, "above 6 degrees 30 kn is not refused by this rule");
+        string? at10 = Knots(31, Salt(15), 10, interim);
         Equal(true, at10 is not null && at10.Contains("30.02 knots", StringComparison.Ordinal) && !at10.Contains("and 10°", StringComparison.Ordinal), "above 6 degrees the old limit still refuses, in COPY-1200's words: " + at10);
 
         // 5. The message: the fastest at this angle and, where true, that 3 degrees or less runs.
-        string? at29 = Knots(29, Salt(15), 6);
+        string? at29 = Knots(29, Salt(15), 6, interim);
         Equal(true, at29 is not null && at29.Contains("28.33 knots", StringComparison.Ordinal) && at29.Contains("at 6°", StringComparison.Ordinal)
             && at29.EndsWith("At 3° or less, 29 knots runs.", StringComparison.Ordinal), "29 kn at 6 degrees names 28.33 kn and says 3 degrees or less runs: " + at29);
-        string? at31 = Knots(31, Salt(15), 6);
+        string? at31 = Knots(31, Salt(15), 6, interim);
         Equal(true, at31 is not null && at31.Contains("28.33 knots", StringComparison.Ordinal) && !at31.Contains("At 3° or less", StringComparison.Ordinal),
             "31 kn at 6 degrees does not say 3 degrees or less runs: " + at31);
-        Equal(true, Knots(28.33, Salt(15), 6) is null && Knots(28.34, Salt(15), 6) is not null, "the speed it gives runs, and the next one up does not");
-        string? fresh = Knots(30, Fresh(15), 6);
+        Equal(true, Knots(28.33, Salt(15), 6, interim) is null && Knots(28.34, Salt(15), 6, interim) is not null, "the speed it gives runs, and the next one up does not");
+        string? fresh = Knots(30, Fresh(15), 6, interim);
         Equal(true, fresh is not null && fresh.Contains("27.12 knots", StringComparison.Ordinal), "fresh at 15 C, above 3 degrees: 27.12 kn: " + fresh);
         Equal(false, InternalCode.IsMatch(at29!) || InternalCode.IsMatch(at31!), "no internal code in the copy");
 
         // 25 kn above 3 degrees is refused from 21 C in salt and from 19 C in fresh water.
-        Equal(true, Knots(25, Salt(20), 6) is null && Knots(25, Salt(21), 6) is not null, "25 kn at 6 degrees: salt refused from 21 C");
-        Equal(true, Knots(25, Fresh(18), 6) is null && Knots(25, Fresh(19), 6) is not null, "25 kn at 6 degrees: fresh refused from 19 C");
+        Equal(true, Knots(25, Salt(20), 6, interim) is null && Knots(25, Salt(21), 6, interim) is not null, "25 kn at 6 degrees: salt refused from 21 C");
+        Equal(true, Knots(25, Fresh(18), 6, interim) is null && Knots(25, Fresh(19), 6, interim) is not null, "25 kn at 6 degrees: fresh refused from 19 C");
 
         // The override's note follows the same limit.
-        Equal(true, RunSetupRefusals.BeyondLimitNote(15.433333, Salt(15), 6) is not null && RunSetupRefusals.BeyondLimitNote(15.433333, Salt(15), 3) is null,
+        Equal(true, RunSetupRefusals.BeyondLimitNote(15.433333, Salt(15), 6, interim) is not null && RunSetupRefusals.BeyondLimitNote(15.433333, Salt(15), 3, interim) is null,
             "a run past the limit is noted at 6 degrees and not at 3");
     }
 
-    /// <summary>FR-136: the angle term reads |alphaDeg|, so negative angles such as -5° bind symmetrically.</summary>
+    /// <summary>Historical FR-136 on <see cref="CheckedWingEnvelope.InterimR351"/>: the angle term reads |alphaDeg|, so negative angles such as -5° bind symmetrically.</summary>
     private static void NegativeAngleSymmetric()
     {
-        Equal(RunSetupRefusals.SpeedOverViscosityLimitAt(5), RunSetupRefusals.SpeedOverViscosityLimitAt(-5), "-5° shares +5°'s limit");
-        Equal(RunSetupRefusals.SpeedOverViscosityLimit, RunSetupRefusals.SpeedOverViscosityLimitAt(-3), "-3° keeps the full limit");
-        string? neg5Mps = RunSetupRefusals.SpeedRefusal(15.433333, Salt(15), SpeedUnit.MetresPerSecond, -5);
+        var interim = CheckedWingEnvelope.InterimR351;
+        Equal(RunSetupRefusals.SpeedOverViscosityLimitAt(5, interim), RunSetupRefusals.SpeedOverViscosityLimitAt(-5, interim), "-5° shares +5°'s limit");
+        Equal(RunSetupRefusals.SpeedOverViscosityLimit, RunSetupRefusals.SpeedOverViscosityLimitAt(-3, interim), "-3° keeps the full limit");
+        string? neg5Mps = RunSetupRefusals.SpeedRefusal(15.433333, Salt(15), SpeedUnit.MetresPerSecond, -5, interim);
         Equal(true, neg5Mps is not null && neg5Mps.Contains("14.57 m/s", StringComparison.Ordinal) && neg5Mps.Contains("and -5°", StringComparison.Ordinal),
             "-5° at ee4eb867's speed is refused with the angle-term message: " + neg5Mps);
-        string? neg5Kn = Knots(29, Salt(15), -5);
+        string? neg5Kn = Knots(29, Salt(15), -5, interim);
         Equal(true, neg5Kn is not null && neg5Kn.Contains("28.33 knots", StringComparison.Ordinal) && neg5Kn.Contains("at -5°", StringComparison.Ordinal)
             && neg5Kn.EndsWith("Between -3° and 3°, 29 knots runs.", StringComparison.Ordinal)
             && !InternalCode.IsMatch(neg5Kn), "-5° at 29 kn names 28.33 knots, -5°, and -3°..3° without internal codes: " + neg5Kn);
-        string? neg5Over = Knots(31, Salt(15), -5);
+        string? neg5Over = Knots(31, Salt(15), -5, interim);
         Equal(true, neg5Over is not null && !neg5Over.Contains("Between -3° and 3°", StringComparison.Ordinal),
             "31 kn at -5° does not claim -3°..3° runs: " + neg5Over);
-        Equal(true, Knots(30, Salt(15), -3) is null && Knots(30, Salt(15), -6.01) is null, "-3° and -6.01° keep the full limit symmetrically");
-        Equal(true, RunSetupRefusals.BeyondLimitNote(15.433333, Salt(15), -5) is not null && RunSetupRefusals.BeyondLimitNote(15.433333, Salt(15), -3) is null,
+        Equal(true, Knots(30, Salt(15), -3, interim) is null && Knots(30, Salt(15), -6.01, interim) is null, "-3° and -6.01° keep the full limit symmetrically");
+        Equal(true, RunSetupRefusals.BeyondLimitNote(15.433333, Salt(15), -5, interim) is not null && RunSetupRefusals.BeyondLimitNote(15.433333, Salt(15), -3, interim) is null,
             "BeyondLimitNote follows |alphaDeg|");
     }
 
     /// <summary>
-    /// Pre-staged t2b envelope plumbing (Rulings 358, 362): ActiveEnvelope stays pinned to InterimR351 on every live surface while
-    /// WarmWaterBase (8-25 kn, 18-24.5 C salt/fresh, -4..+10 deg) is verified directly via CheckAgainstEnvelope and retains --beyond-checked-limit outside it.
+    /// Ruling 372 live unlock: <see cref="RunSetupRefusals.ActiveEnvelope"/> is <see cref="CheckedWingEnvelope.WarmWaterBase"/>
+    /// (8-25 kn, 18-24.5 C salt/fresh, -4..+10 deg, plus 25 kn 25 C salt +3 deg and 25 kn 15 C salt +10 deg).
+    /// Points above MaxSpeedOverViscosity refuse with COPY-1554; angles outside [-4°, +10°] refuse with COPY-1555; --beyond-checked-limit stays active outside it.
     /// </summary>
-    private static void CheckedWingEnvelopePlumbing()
+    private static void WarmWaterBaseLive()
     {
-        Equal(CheckedWingEnvelope.InterimR351, RunSetupRefusals.ActiveEnvelope, "ActiveEnvelope stays pinned to InterimR351 live");
-        Equal("InterimR351", RunSetupRefusals.ActiveEnvelope.Name, "live envelope name");
-        // Live surface MUST still refuse WarmWaterBase worst corner (25 kn, 24.5 C fresh, +10 deg -> 1.4244e7 > 1.29909e7).
-        Equal(true, RunSetupRefusals.CheckAgainstEnvelope(25 * DisciplinePresets.KnotsToMps, Fresh(24.5), SpeedUnit.Knots, 3.0) is { Code: RunSetupRefusals.SpeedCode },
-            "live surface (InterimR351) still refuses 25 kn fresh 24.5 C");
+        Equal(CheckedWingEnvelope.WarmWaterBase, RunSetupRefusals.ActiveEnvelope, "ActiveEnvelope is WarmWaterBase live under Ruling 372");
+        Equal("WarmWaterBase", RunSetupRefusals.ActiveEnvelope.Name, "live envelope name");
+        var live = RunSetupRefusals.ActiveEnvelope;
+        Equal(8.0, live.MinBaseKnots, "min base knots");
+        Equal(25.0, live.MaxBaseKnots, "max base knots");
+        Equal(18.0, live.MinBaseWaterTempC, "min base temp");
+        Equal(24.5, live.MaxBaseWaterTempC, "max base temp");
+        Equal(-4.0, live.MinAlphaDeg, "min alpha");
+        Equal(10.0, live.MaxAlphaDeg, "max alpha");
 
-        var warm = CheckedWingEnvelope.WarmWaterBase;
-        Equal("WarmWaterBase", warm.Name, "warm-water envelope name");
-        Equal(8.0, warm.MinBaseKnots, "min base knots");
-        Equal(25.0, warm.MaxBaseKnots, "max base knots");
-        Equal(18.0, warm.MinBaseWaterTempC, "min base temp");
-        Equal(24.5, warm.MaxBaseWaterTempC, "max base temp");
-        Equal(-4.0, warm.MinAlphaDeg, "min alpha");
-        Equal(10.0, warm.MaxAlphaDeg, "max alpha");
-
-        // All corners inside WarmWaterBase (8-25 kn, 18-24.5 C salt/fresh, -4..+10 deg) are admitted with no BeyondLimitNote.
+        // Every WarmWaterBase corner (8-25 kn, 18-24.5 C salt/fresh, -4..+10 deg) is admitted on the live default ActiveEnvelope with null refusal and null BeyondLimitNote.
         foreach (double knots in new[] { 8.0, 15.0, 25.0 })
             foreach (var water in new[] { Salt(18.0), Fresh(18.0), Salt(24.5), Fresh(24.5) })
                 foreach (double alpha in new[] { -4.0, 0.0, 3.0, 6.0, 10.0 })
                 {
                     double mps = knots * DisciplinePresets.KnotsToMps;
-                    Equal<SetupRefusal?>(null, RunSetupRefusals.CheckAgainstEnvelope(mps, water, SpeedUnit.Knots, alpha, warm),
-                        $"WarmWaterBase allows {knots} kn, {water.TemperatureC} C (S={water.SalinityGPerKg}), {alpha}°");
-                    Equal<CfdRunStartNote?>(null, RunSetupRefusals.BeyondLimitNote(mps, water, alpha, warm),
-                        $"no BeyondLimitNote inside WarmWaterBase at {knots} kn, {alpha}°");
+                    Equal<SetupRefusal?>(null, RunSetupRefusals.CheckAgainstEnvelope(mps, water, SpeedUnit.Knots, alpha),
+                        $"live WarmWaterBase allows {knots} kn, {water.TemperatureC} C (S={water.SalinityGPerKg}), {alpha}°");
+                    Equal<CfdRunStartNote?>(null, RunSetupRefusals.BeyondLimitNote(mps, water, alpha),
+                        $"no BeyondLimitNote inside live WarmWaterBase at {knots} kn, {alpha}°");
                 }
 
-        // Above the WarmWaterBase speed-over-viscosity ceiling: refused with COPY-1554, stated fastest runs, and BeyondLimitNote applies.
-        var tooFast = RunSetupRefusals.CheckAgainstEnvelope(26.0 * DisciplinePresets.KnotsToMps, Fresh(24.5), SpeedUnit.Knots, 10.0, warm);
-        Equal(RunSetupRefusals.SpeedCode, tooFast?.Code, "26 kn fresh 24.5 C refused by WarmWaterBase");
-        Equal(true, tooFast!.Message.Contains("checked envelope", StringComparison.Ordinal) && tooFast.Message.Contains("25.02 knots", StringComparison.Ordinal)
-            && !InternalCode.IsMatch(tooFast.Message), "COPY-1554 clean plain-words speed refusal: " + tooFast.Message);
-        Equal<SetupRefusal?>(null, RunSetupRefusals.CheckAgainstEnvelope(25.02 * DisciplinePresets.KnotsToMps, Fresh(24.5), SpeedUnit.Knots, 10.0, warm),
-            "stated fastest speed runs");
-        Equal(true, RunSetupRefusals.CheckAgainstEnvelope(25.03 * DisciplinePresets.KnotsToMps, Fresh(24.5), SpeedUnit.Knots, 10.0, warm) is not null,
-            "next hundredth knot up is refused");
+        // Ruling 372 named anchor corners: R1 (25 kn, 25 C salt, +3 deg) and a10k25 (25 kn, 15 C salt, +10 deg) are admitted live.
+        foreach (var (label, water, alpha) in new[] { ("R1 (25 kn, 25 C salt, +3°)", Salt(25.0), 3.0), ("a10k25 (25 kn, 15 C salt, +10°)", Salt(15.0), 10.0) })
+        {
+            double mps = 25.0 * DisciplinePresets.KnotsToMps;
+            Equal<SetupRefusal?>(null, RunSetupRefusals.CheckAgainstEnvelope(mps, water, SpeedUnit.Knots, alpha), $"live WarmWaterBase admits {label}");
+            Equal<CfdRunStartNote?>(null, RunSetupRefusals.BeyondLimitNote(mps, water, alpha), $"no BeyondLimitNote for {label}");
+        }
 
-        var tooWarm = RunSetupRefusals.CheckAgainstEnvelope(25.0 * DisciplinePresets.KnotsToMps, Fresh(25.0), SpeedUnit.Knots, 3.0, warm);
-        Equal(RunSetupRefusals.SpeedCode, tooWarm?.Code, "25 kn fresh 25 C refused by WarmWaterBase");
-        Equal(RunSetupRefusals.BeyondLimitCode, RunSetupRefusals.BeyondLimitNote(25.0 * DisciplinePresets.KnotsToMps, Fresh(25.0), 3.0, warm)?.Code,
+        // Above the WarmWaterBase speed-over-viscosity ceiling on live ActiveEnvelope: refused with COPY-1554, stated fastest runs, +0.01 refused, BeyondLimitNote applies.
+        var tooFast = RunSetupRefusals.CheckAgainstEnvelope(26.0 * DisciplinePresets.KnotsToMps, Fresh(24.5), SpeedUnit.Knots, 10.0);
+        Equal(RunSetupRefusals.SpeedCode, tooFast?.Code, "26 kn fresh 24.5 C refused live");
+        Equal(true, tooFast!.Message.Contains("checked envelope", StringComparison.Ordinal) && tooFast.Message.Contains("25.02 knots", StringComparison.Ordinal)
+            && !InternalCode.IsMatch(tooFast.Message) && StudioNarrativeBuilder.IsCopyClean(tooFast.Message, out _),
+            "COPY-1554 clean plain-words speed refusal: " + tooFast.Message);
+        Equal<SetupRefusal?>(null, RunSetupRefusals.CheckAgainstEnvelope(25.02 * DisciplinePresets.KnotsToMps, Fresh(24.5), SpeedUnit.Knots, 10.0),
+            "stated fastest speed (25.02 knots) runs");
+        Equal(true, RunSetupRefusals.CheckAgainstEnvelope(25.03 * DisciplinePresets.KnotsToMps, Fresh(24.5), SpeedUnit.Knots, 10.0) is not null,
+            "next hundredth knot up (25.03 knots) is refused");
+
+        var tooWarm = RunSetupRefusals.CheckAgainstEnvelope(25.0 * DisciplinePresets.KnotsToMps, Fresh(25.0), SpeedUnit.Knots, 3.0);
+        Equal(RunSetupRefusals.SpeedCode, tooWarm?.Code, "25 kn fresh 25 C refused live");
+        Equal(true, tooWarm!.Message.Contains("24.74 knots", StringComparison.Ordinal) && tooWarm.Message.Contains("fresh water at 25 °C", StringComparison.Ordinal),
+            "COPY-1554 fresh 25 C fastest speed in knots: " + tooWarm.Message);
+        Equal<SetupRefusal?>(null, RunSetupRefusals.CheckAgainstEnvelope(24.74 * DisciplinePresets.KnotsToMps, Fresh(25.0), SpeedUnit.Knots, 3.0),
+            "stated fastest speed at 25 C fresh (24.74 knots) runs");
+        Equal(true, RunSetupRefusals.CheckAgainstEnvelope(24.75 * DisciplinePresets.KnotsToMps, Fresh(25.0), SpeedUnit.Knots, 3.0) is not null,
+            "24.75 knots at 25 C fresh is refused");
+        var tooWarmMps = RunSetupRefusals.CheckAgainstEnvelope(25.0 * DisciplinePresets.KnotsToMps, Fresh(25.0), SpeedUnit.MetresPerSecond, 3.0);
+        Equal(true, tooWarmMps is { Code: RunSetupRefusals.SpeedCode } && tooWarmMps.Message.Contains("12.72 m/s", StringComparison.Ordinal),
+            "COPY-1554 fresh 25 C fastest speed in m/s: " + tooWarmMps?.Message);
+        Equal<SetupRefusal?>(null, RunSetupRefusals.CheckAgainstEnvelope(12.72, Fresh(25.0), SpeedUnit.MetresPerSecond, 3.0), "12.72 m/s runs");
+        Equal(true, RunSetupRefusals.CheckAgainstEnvelope(12.73, Fresh(25.0), SpeedUnit.MetresPerSecond, 3.0) is not null, "12.73 m/s is refused");
+        Equal(RunSetupRefusals.BeyondLimitCode, RunSetupRefusals.BeyondLimitNote(25.0 * DisciplinePresets.KnotsToMps, Fresh(25.0), 3.0)?.Code,
             "--beyond-checked-limit note retained outside WarmWaterBase speed limit");
 
-        // Outside [-4°, +10°]: refused with COPY-1555 and BeyondLimitNote retained.
+        // Outside [-4°, +10°] on live ActiveEnvelope: refused with COPY-1555 and BeyondLimitNote retained.
         foreach (double badAlpha in new[] { -4.1, -5.0, 10.1, 12.0 })
         {
-            var angleRefused = RunSetupRefusals.CheckAgainstEnvelope(15.0 * DisciplinePresets.KnotsToMps, Salt(20.0), SpeedUnit.Knots, badAlpha, warm);
-            Equal(RunSetupRefusals.SpeedCode, angleRefused?.Code, $"angle {badAlpha}° refused by WarmWaterBase");
-            Equal(true, angleRefused!.Message.Contains("-4° to 10°", StringComparison.Ordinal) && !InternalCode.IsMatch(angleRefused.Message),
+            var angleRefused = RunSetupRefusals.CheckAgainstEnvelope(15.0 * DisciplinePresets.KnotsToMps, Salt(20.0), SpeedUnit.Knots, badAlpha);
+            Equal(RunSetupRefusals.SpeedCode, angleRefused?.Code, $"angle {badAlpha}° refused live");
+            Equal(true, angleRefused!.Message.Contains("-4° to 10°", StringComparison.Ordinal) && !InternalCode.IsMatch(angleRefused.Message)
+                && StudioNarrativeBuilder.IsCopyClean(angleRefused.Message, out _),
                 $"COPY-1555 clean angle refusal for {badAlpha}°: " + angleRefused.Message);
-            Equal(RunSetupRefusals.BeyondLimitCode, RunSetupRefusals.BeyondLimitNote(15.0 * DisciplinePresets.KnotsToMps, Salt(20.0), badAlpha, warm)?.Code,
+            Equal(RunSetupRefusals.BeyondLimitCode, RunSetupRefusals.BeyondLimitNote(15.0 * DisciplinePresets.KnotsToMps, Salt(20.0), badAlpha)?.Code,
                 $"--beyond-checked-limit note retained outside WarmWaterBase angle {badAlpha}°");
         }
     }
@@ -432,32 +452,33 @@ internal static class RunSetupRefusalsTests
         }
     }
 
-    /// <summary>Ruling 342 item 6's figures, computed here from the product's table, never typed in as the limit.</summary>
+    /// <summary>Historical Ruling 342 item 6's figures on explicit <see cref="CheckedWingEnvelope.InterimR351"/>, computed from the product's table.</summary>
     private static void RuledCases()
     {
+        var interim = CheckedWingEnvelope.InterimR351;
         double limit = RunSetupRefusals.SpeedOverViscosityLimit;
         Equal(true, Math.Abs(limit / 1.29909e7 - 1) < 1e-5, $"the limit is 1.29909e7 per metre: {limit:R}");
         Equal(30 * DisciplinePresets.KnotsToMps / Salt(15).Nu * 1.001, limit, "30 knots over the 15 C salt viscosity, times 1.001");
 
-        string? def899b6 = Knots(25, Salt(25));
+        string? def899b6 = Knots(25, Salt(25), 3.0, interim);
         Equal(true, def899b6 is not null, "25 kn in salt water at 25 C (run def899b6's point) is refused");
         Equal(true, def899b6!.Contains("too warm for the mesh", StringComparison.Ordinal) && def899b6.Contains("salt water at 25 °C", StringComparison.Ordinal)
             && def899b6.Contains("23.66 knots", StringComparison.Ordinal) && def899b6.Contains("25 knots", StringComparison.Ordinal),
             "it says the water is too warm and gives the fastest speed: " + def899b6);
         Equal(false, InternalCode.IsMatch(def899b6), "no internal code in the copy: " + def899b6);
-        Equal(true, Knots(23.66, Salt(25)) is null && Knots(23.67, Salt(25)) is not null, "the speed it gives runs, and the next one up does not");
+        Equal(true, Knots(23.66, Salt(25), 3.0, interim) is null && Knots(23.67, Salt(25), 3.0, interim) is not null, "the speed it gives runs, and the next one up does not");
 
-        Equal(true, Knots(25, Salt(22)) is null, "25 kn, salt, 22 C runs");
-        Equal(true, Knots(25, Salt(23)) is not null, "25 kn, salt, 23 C is refused");
-        Equal(true, Knots(25, Fresh(20)) is null, "25 kn, fresh, 20 C runs");
-        Equal(true, Knots(25, Fresh(21)) is not null, "25 kn, fresh, 21 C is refused");
-        Equal(true, Knots(30, Salt(15)) is null, "30 kn, salt, 15 C (the limit point itself) runs");
-        string? fresh30 = Knots(30, Fresh(15));
+        Equal(true, Knots(25, Salt(22), 3.0, interim) is null, "25 kn, salt, 22 C runs");
+        Equal(true, Knots(25, Salt(23), 3.0, interim) is not null, "25 kn, salt, 23 C is refused");
+        Equal(true, Knots(25, Fresh(20), 3.0, interim) is null, "25 kn, fresh, 20 C runs");
+        Equal(true, Knots(25, Fresh(21), 3.0, interim) is not null, "25 kn, fresh, 21 C is refused");
+        Equal(true, Knots(30, Salt(15), 3.0, interim) is null, "30 kn, salt, 15 C (the limit point itself) runs");
+        string? fresh30 = Knots(30, Fresh(15), 3.0, interim);
         Equal(true, fresh30 is not null && fresh30.Contains("28.75 knots", StringComparison.Ordinal) && fresh30.Contains("fresh water at 15 °C", StringComparison.Ordinal),
             "30 kn, fresh, 15 C is refused, fastest 28.75 kn: " + fresh30);
 
         // The command line's unit: metres per second, as --speed takes it.
-        string? mps = RunSetupRefusals.SpeedRefusal(25 * DisciplinePresets.KnotsToMps, Salt(25), SpeedUnit.MetresPerSecond, 3.0);
+        string? mps = RunSetupRefusals.SpeedRefusal(25 * DisciplinePresets.KnotsToMps, Salt(25), SpeedUnit.MetresPerSecond, 3.0, interim);
         Equal(true, mps is not null && mps.Contains(" m/s", StringComparison.Ordinal) && !mps.Contains("knots", StringComparison.Ordinal), "in m/s: " + mps);
     }
 
