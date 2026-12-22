@@ -2,7 +2,7 @@
 id: coordination-next-round-2026-12-19
 title: "Coordination plan - Post-travel continuation (Studio agentic UI, ADR-0018 admission, repo controls, and P0 FR-160 warm-water envelope)"
 type: plan
-status: accepted
+status: done
 owner: "@carbon-nextround-owner-20261219"
 tags: [coordination, worktrees, parallelism, agy-swarm, studio, cfd, fr160, adr-0018]
 links:
@@ -176,3 +176,11 @@ The coordination layer is installed **once, in the primary checkout (`D:/Project
 | Completed | Remaining | Best next action |
 |---|---|---|
 | CO-S0 `/compile` (`al-01MA7852JD60YQ1KXJ0XR6Y58E`, `dispatchable: true`), `coord doctor` (`8` patterns, `0` owed), `pack-doctor` (`22 PASS, 0 FAIL`), WSL solver idle check (`0` processes), leader `epoch 83` reclaimed, Stage-0 Owner Rulings `356`–`358` recorded (`ADR-0018` accepted). | Execute Wave 1 (`t1-studio-ui`, `t2-fr160-mesher`, `t3-pr42-lenses`, `t4-controls-hygiene`) → Wave 1b (`t3b-wing-studio-seam`) → Wave 2 (`t5-cfd-validation` + `t2b-fr160-envelope-unlock`), join sequentially via `conductor-join.py --epoch 83`, record Planned-vs-Actual, and push verified `main`. | Dispatch Wave-1 swarm tracks from the post-ruling `main` commit. |
+
+## Planned vs Actual (`GO17` Closeout — 2026-12-21)
+
+| Dimension | Planned | Actual | Variance & Learning |
+|---|---|---|---|
+| **Joins & Scope Delivered** | Waves 1–2 (`next-round-2026-12-19`) -> expanded by operator with Wave 3 (`FR-051` 4-harness + 29-item `/ui-design` punchlist `FR-161..189`) and Wave 4 (`FR-190..195` Google Gemini BYOK + Multi-Model Rigor Council) | **24 clean joins (`Joins #1–#24`)** across Waves 1–4 + `FR-160` 11/11 3D RANS matrix + `t2b-fr160-envelope-unlock` (`Rulings 356–372`), `100%` green on `origin/main` | Zero unverified merges; `BUILD-ON-PROPOSED` & `author != reviewer` caught 5 pre-join contract/copy seams before `main`. |
+| **Multi-Harness Fleet (`CO1`, `CO10`, `FR-051`)** | Spread parallel synthesis across AGY Swarm (`Carbon`, `Neon`, `Hydrogen`, `Opus`, `Sonnet`), Claude CLI (`Opus 5.5`, `Sonnet 5.5`), Codex CLI (`Astra 6.3`, `Sol 6.2`), and Grok CLI (`Grok 4.7`) | **62 delegated tasks** across all 4 subscriptions under disjoint `CO15` worktrees + `.tmp-cfd/SOLVER-BUSY` / `JOIN-HOLD` 2-core coexistence (`FR-073`) | Grok CLI `45m` wrapper cap observed twice on heavy builds; mitigated via durable worktree resume (`FR-051`) and bounded slice sizing. |
+| **P0 `FR-160` + `Ruling 351` 3D RANS Matrix** | 11 sequential 16-rank WSL OpenFOAM v2512 solves (`SpaldingAllYPlus`, `EvaluatorVersion = 3`, `1.15 µm` / `1.25 µm`) followed by `WarmWaterBase` live unlock | **`11 / 11 PASS` on first run (`0` reruns, `0` gate relaxations)**: peak `y+ p95 = 1.067 <= 2.0`, peak `y+ max = 2.391 <= 3.5`, `|dCd| = 0.00044%` vs wall-resolved `R1`; `WarmWaterBase` unlocked live under `Ruling 372` | Uncontended solver lease (`.tmp-cfd/SOLVER-BUSY` + inter-solve `JOIN-HOLD`) eliminated dispatcher/MPI starvation completely. |

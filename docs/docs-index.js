@@ -8473,7 +8473,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c60b3fa0c129e16c22121aaa9bec86e51c451fffa9b4fed8bd1550f77e37b87c"
+      "sourceSha256": "71a468145ebe2f21e73ac7ea3d329f1f9112f9757acd3f82e6163a62dee5c35a"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -16424,7 +16424,7 @@ window.DOCS_INDEX = {
       "path": "docs/coordination/next-round-2026-12-19.md",
       "title": "Coordination plan - Post-travel continuation (Studio agentic UI, ADR-0018 admission, repo controls, and P0 FR-160 warm-water envelope)",
       "type": "plan",
-      "status": "accepted",
+      "status": "done",
       "owner": "@carbon-nextround-owner-20261219",
       "phase": "",
       "reviewBy": "2027-03-19",
@@ -16475,7 +16475,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "28b665f68ff7d3eba9610cc75eb16ad2af19fcc4f931a4b323584a573701bcd9"
+      "sourceSha256": "b6170d9363f35b6118813510001bdf8fb0039f243739b00f1e851ca93e33d81a"
     },
     {
       "id": "coordination-next-waves-windows-guided-openfoam",
@@ -17151,7 +17151,7 @@ window.DOCS_INDEX = {
       "path": "docs/coordination/wave3-cross-harness-2026-12-20.md",
       "title": "Coordination plan - Wave-3 Cross-Harness Parallel Extension (Claude Code + Codex CLI + Grok Build + AGY Swarm)",
       "type": "plan",
-      "status": "accepted",
+      "status": "done",
       "owner": "@carbon-nextround-owner-20261219",
       "phase": "",
       "reviewBy": "2027-03-20",
@@ -17186,7 +17186,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ed52a9afebe80dd04cc206ce2e5e6e7eb51cb7c85d7f9d7caedbf02cab3ff223"
+      "sourceSha256": "24ec3617da4ec1c89f063b2438cb215c402e8fd9c84ee842f2428805c99d0736"
     },
     {
       "id": "coordination-wave3-next-steps",
@@ -17279,7 +17279,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "21c084f411de505fe5fc0adc8486c174b3c2186f9381d317b689f95c61310efc"
+      "sourceSha256": "ededcad2d7fc25eacbb22a02757e2c879f538ca6607dbc762262ed6f3295eb92"
     },
     {
       "id": "coordination-wave5-next-steps",
@@ -21951,7 +21951,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f0a42212b098a8ea82a79ca4116ab0a9b379dd4288ed2dba5bd3d87082556444"
+      "sourceSha256": "72c9b5e9926310edb07de929e236aa18bd49b49bd888a6c6ffb5219970f59857"
     },
     {
       "id": "proof-frz-red-first",
@@ -34039,5 +34039,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave4-multi-model-council-2026-12-20"
     }
   ],
-  "graphSha256": "d3eee39233e5a7103453e3a4dca5fb821408eb4476cc1dcc38971ce0158e0f10"
+  "graphSha256": "c892f7844ef34163c3b60994fc6ce6c39faf2de6ea1bd93f199467b251e461f8"
 };
