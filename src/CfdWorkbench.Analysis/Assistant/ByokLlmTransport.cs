@@ -4,6 +4,7 @@ using CfdWorkbench.Core;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -85,7 +86,28 @@ public sealed class ByokLlmTransport : IDisposable
             AllowAutoRedirect = false,
             UseCookies = false,
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
-            ConnectTimeout = TimeSpan.FromSeconds(10)
+            ConnectTimeout = TimeSpan.FromSeconds(10),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            // PostAsync pins HTTP/1.1 (RequestVersionExact), where HTTP/2 PING frames do not run; configure OS TCP keep-alive
+            // probes (30 s idle, 10 s interval, 3 retries) so NAT/firewalls do not drop 125 s non-streaming reasoning calls.
+            ConnectCallback = static async (context, cancellationToken) =>
+            {
+                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                try
+                {
+                    socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+                    socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, 30);
+                    socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, 10);
+                    socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount, 3);
+                    await socket.ConnectAsync(context.DnsEndPoint, cancellationToken).ConfigureAwait(false);
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+            }
             // SslOptions.RemoteCertificateValidationCallback intentionally left null (default OS TLS validation).
         };
         httpClient = new HttpClient(handler, disposeHandler: true)
@@ -231,10 +253,13 @@ public sealed class ByokLlmTransport : IDisposable
 
         if (gemini && endpoint.BaseUri.AbsolutePath != "/")
             return Error(sw, null, AssistantTransportErrorKind.InvalidEndpoint, "ASSISTANT-ENDPOINT-PATH", "Gemini requires an origin.");
-        if (string.IsNullOrWhiteSpace(request.ApiKey) || request.ApiKey.Any(char.IsControl))
+        string trimmedApiKey = (request.ApiKey ?? "").Trim();
+        if (trimmedApiKey.Length == 0 || trimmedApiKey.Any(c => char.IsControl(c) || char.IsWhiteSpace(c)))
         {
             return Error(sw, null, AssistantTransportErrorKind.AuthenticationFailed, "ASSISTANT-NO-KEY", "No API key configured.");
         }
+        if (!string.Equals(trimmedApiKey, request.ApiKey, StringComparison.Ordinal))
+            request = request with { ApiKey = trimmedApiKey };
 
         if (string.IsNullOrWhiteSpace(request.ModelId))
         {

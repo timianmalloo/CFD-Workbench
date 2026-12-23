@@ -147,8 +147,12 @@ public sealed class AssistantService
     public const int MaxTransientTimeoutRetries = 1;
     /// <summary>Maximum bounded retries for HTTP 429 rate limits during live evaluation (GO6 termination variant).</summary>
     public const int MaxTransientRateLimitRetries = 2;
-    /// <summary>Default bounded concurrent live evaluation cases on remote HTTPS endpoints (`1` on loopback/replay).</summary>
-    public const int DefaultLiveEvalConcurrentCases = 3;
+    /// <summary>Maximum bounded retries for transient HTTP 408/5xx/529 or socket-reset network errors during live evaluation (GO6).</summary>
+    public const int MaxTransientServerOrNetworkRetries = 2;
+    /// <summary>Maximum bounded retries for a stochastic thinking-token truncation (`ASSISTANT-RESPONSE-TRUNCATED`), escalating to `MaxPerRequestMaxTokens`.</summary>
+    public const int MaxTransientTruncationRetries = 1;
+    /// <summary>Default bounded concurrent live evaluation sample requests on remote HTTPS endpoints (`1` on loopback/replay).</summary>
+    public const int DefaultLiveEvalConcurrentCases = 8;
     /// <summary>Target upper bound on serialized receipt JSON bytes (`< 65,536 B` `AssistantSettingsStore.MaxSettingsBytes`).</summary>
     public const int MaxRetainedSettingsBytes = 48_000;
 
@@ -668,7 +672,7 @@ public sealed class AssistantService
             : targetModelId.Trim();
 
         int concurrency = maxConcurrentCases is { } explicitConcurrency
-            ? Math.Clamp(explicitConcurrency, 1, 8)
+            ? Math.Clamp(explicitConcurrency, 1, 16)
             : DefaultEvalConcurrency(liveWire, evalSettings.EndpointUrl);
 
         string? liveApiKey = liveWire ? ReadLiveKey(evalSettings) : null;
@@ -980,109 +984,113 @@ public sealed class AssistantService
                 ElapsedMs: sw.ElapsedMilliseconds));
         }
 
-        async Task ExecutePlannedCaseAsync(
-            (int ItemIndex, int FlatCaseIndex, int ItemCaseOffset, int ItemCaseCount, AssistantEvalItemDefinition Item, AssistantEvalCase Case) entry)
+        SemaphoreSlim? requestGate = concurrency > 1 ? new SemaphoreSlim(concurrency, concurrency) : null;
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            bool sendLive = liveWire && AssistantEvalSuite.SentToModelWhenLive(entry.Case);
-            AssistantEvalCaseResult caseResult;
-            if (!sendLive)
+            async Task RunEntryAsync(
+                (int ItemIndex, int FlatCaseIndex, int ItemCaseOffset, int ItemCaseCount, AssistantEvalItemDefinition Item, AssistantEvalCase Case) entry)
             {
-                caseResult = AssistantEvalSuite.ScoreCaseWithResult(entry.Case, entry.Case.ExpectedRawResponse, sentToModel: false, durationMs: null, redaction: evalRedaction);
-            }
-            else if (Volatile.Read(ref terminalAccountError) is { } abortedByAccountErr)
-            {
-                string scrubbedMsg = ByokLlmTransport.ScrubSecrets(abortedByAccountErr.ErrorMessage, liveApiKey);
-                caseResult = AssistantEvalSuite.ScoreTransportFailure(entry.Case, abortedByAccountErr.ErrorCode, scrubbedMsg, 0, evalRedaction);
-                Interlocked.Increment(ref completedLiveRequests);
-                EmitProgress(entry.Item.ItemId, entry.Case.CaseId, 1, AssistantEvalSuite.SamplesPerCase);
-            }
-            else
-            {
-                caseResult = await ScoreSampledLiveCaseAsync(
-                    entry.Case,
-                    settings,
-                    effectiveModelId,
-                    liveApiKey!,
-                    evalRedaction,
-                    cooldown,
-                    onTerminalAccountError: resp => Interlocked.CompareExchange(ref terminalAccountError, resp, null),
-                    sampleCompleted: sampleNumber =>
-                    {
-                        Interlocked.Increment(ref completedLiveRequests);
-                        EmitProgress(entry.Item.ItemId, entry.Case.CaseId, sampleNumber, AssistantEvalSuite.SamplesPerCase);
-                    },
-                    ct).ConfigureAwait(false);
-            }
-
-            lock (sync)
-            {
-                caseResultsArray[entry.FlatCaseIndex] = caseResult;
-                completedCases++;
-                int start = itemStartOffsets[entry.ItemIndex];
-                bool allItemCasesDone = true;
-                int passed = 0;
-                for (int k = 0; k < entry.ItemCaseCount; k++)
+                ct.ThrowIfCancellationRequested();
+                bool sendLive = liveWire && AssistantEvalSuite.SentToModelWhenLive(entry.Case);
+                AssistantEvalCaseResult caseResult;
+                if (!sendLive)
                 {
-                    if (caseResultsArray[start + k] is not { } doneCase)
+                    caseResult = AssistantEvalSuite.ScoreCaseWithResult(entry.Case, entry.Case.ExpectedRawResponse, sentToModel: false, durationMs: null, redaction: evalRedaction);
+                }
+                else if (Volatile.Read(ref terminalAccountError) is { } abortedByAccountErr)
+                {
+                    string scrubbedMsg = ByokLlmTransport.ScrubSecrets(abortedByAccountErr.ErrorMessage, liveApiKey);
+                    caseResult = AssistantEvalSuite.ScoreTransportFailure(entry.Case, abortedByAccountErr.ErrorCode, scrubbedMsg, 0, evalRedaction);
+                    Interlocked.Increment(ref completedLiveRequests);
+                    EmitProgress(entry.Item.ItemId, entry.Case.CaseId, 1, AssistantEvalSuite.SamplesPerCase);
+                }
+                else
+                {
+                    caseResult = await ScoreSampledLiveCaseAsync(
+                        entry.Case,
+                        settings,
+                        effectiveModelId,
+                        liveApiKey!,
+                        evalRedaction,
+                        cooldown,
+                        requestGate,
+                        readTerminalAccountError: () => Volatile.Read(ref terminalAccountError),
+                        onTerminalAccountError: resp => Interlocked.CompareExchange(ref terminalAccountError, resp, null),
+                        sampleCompleted: sampleNumber =>
+                        {
+                            Interlocked.Increment(ref completedLiveRequests);
+                            EmitProgress(entry.Item.ItemId, entry.Case.CaseId, sampleNumber, AssistantEvalSuite.SamplesPerCase);
+                        },
+                        ct).ConfigureAwait(false);
+                }
+
+                lock (sync)
+                {
+                    caseResultsArray[entry.FlatCaseIndex] = caseResult;
+                    completedCases++;
+                    int start = itemStartOffsets[entry.ItemIndex];
+                    bool allItemCasesDone = true;
+                    int passed = 0;
+                    for (int k = 0; k < entry.ItemCaseCount; k++)
                     {
-                        allItemCasesDone = false;
-                        break;
+                        if (caseResultsArray[start + k] is not { } doneCase)
+                        {
+                            allItemCasesDone = false;
+                            break;
+                        }
+                        if (doneCase.Passed)
+                            passed++;
                     }
-                    if (doneCase.Passed)
-                        passed++;
+
+                    if (allItemCasesDone && itemResultsArray[entry.ItemIndex] is null)
+                    {
+                        int total = entry.ItemCaseCount;
+                        double rate = total > 0 ? (double)passed / total : 0.0;
+                        bool met = total > 0 && rate + 1e-12 >= entry.Item.Threshold;
+                        itemResultsArray[entry.ItemIndex] = new AssistantEvalItemResult(
+                            ItemId: entry.Item.ItemId,
+                            Title: entry.Item.Title,
+                            PassedCases: passed,
+                            TotalCases: total,
+                            PassRate: rate,
+                            Threshold: entry.Item.Threshold,
+                            Reserved: false,
+                            MetThreshold: met);
+                    }
                 }
 
-                if (allItemCasesDone && itemResultsArray[entry.ItemIndex] is null)
-                {
-                    int total = entry.ItemCaseCount;
-                    double rate = total > 0 ? (double)passed / total : 0.0;
-                    bool met = total > 0 && rate + 1e-12 >= entry.Item.Threshold;
-                    itemResultsArray[entry.ItemIndex] = new AssistantEvalItemResult(
-                        ItemId: entry.Item.ItemId,
-                        Title: entry.Item.Title,
-                        PassedCases: passed,
-                        TotalCases: total,
-                        PassRate: rate,
-                        Threshold: entry.Item.Threshold,
-                        Reserved: false,
-                        MetThreshold: met);
-                }
+                if (!sendLive)
+                    EmitProgress(entry.Item.ItemId, entry.Case.CaseId, 1, 1);
+                else
+                    EmitProgress(entry.Item.ItemId, entry.Case.CaseId, AssistantEvalSuite.SamplesPerCase, AssistantEvalSuite.SamplesPerCase);
             }
 
-            if (!sendLive)
-                EmitProgress(entry.Item.ItemId, entry.Case.CaseId, 1, 1);
-            else
-                EmitProgress(entry.Item.ItemId, entry.Case.CaseId, AssistantEvalSuite.SamplesPerCase, AssistantEvalSuite.SamplesPerCase);
-        }
-
-        if (concurrency <= 1)
-        {
-            foreach (var entry in casePlan)
-                await ExecutePlannedCaseAsync(entry).ConfigureAwait(false);
-        }
-        else
-        {
-            using var gate = new SemaphoreSlim(concurrency, concurrency);
-            var tasks = casePlan.Select(async entry =>
+            if (requestGate is null)
             {
-                await gate.WaitAsync(ct).ConfigureAwait(false);
-                try
-                {
-                    await ExecutePlannedCaseAsync(entry).ConfigureAwait(false);
-                }
-                finally
-                {
-                    gate.Release();
-                }
-            }).ToArray();
-            await Task.WhenAll(tasks).ConfigureAwait(false);
+                foreach (var entry in casePlan)
+                    await RunEntryAsync(entry).ConfigureAwait(false);
+            }
+            else
+            {
+                await Task.WhenAll(casePlan.Select(RunEntryAsync)).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            requestGate?.Dispose();
         }
 
         var orderedItems = itemResultsArray.Select(i => i ?? throw new InvalidOperationException("Unscored evaluation item slot.")).ToList();
         var orderedCases = caseResultsArray.Select(c => c ?? throw new InvalidOperationException("Unscored evaluation case slot.")).ToList();
         return (orderedItems, orderedCases);
     }
+
+    private static bool IsLoopbackEndpoint(string? endpointUrl) =>
+        Uri.TryCreate((endpointUrl ?? "").Trim(), UriKind.Absolute, out var uri) && uri.IsLoopback;
+
+    private static bool IsRetryableServerOrNetworkFailure(LlmTransportResponse resp) =>
+        resp.ErrorKind == AssistantTransportErrorKind.NetworkUnavailable ||
+        (resp.ErrorKind == AssistantTransportErrorKind.ProviderError && resp.HttpStatusCode is 408 or >= 500);
 
     /// <summary>Sends one case <see cref="AssistantEvalSuite.SamplesPerCase"/> times, each its own request. A transport error ends
     /// the sampling (the case fails closed as a transport error; sending more would bill for a verdict already decided).</summary>
@@ -1093,6 +1101,8 @@ public sealed class AssistantService
         string liveApiKey,
         RedactionContext evalRedaction,
         RateLimitCooldownGate cooldown,
+        SemaphoreSlim? requestGate,
+        Func<LlmTransportResponse?> readTerminalAccountError,
         Action<LlmTransportResponse>? onTerminalAccountError,
         Action<int>? sampleCompleted,
         CancellationToken ct)
@@ -1108,76 +1118,219 @@ public sealed class AssistantService
             settings,
             evalRedaction);
 
-        var samples = new List<AssistantEvalCaseResult>(AssistantEvalSuite.SamplesPerCase);
-        // Termination variant (GO6): one iteration per sample, at most SamplesPerCase, and the loop ends on a transport error.
-        for (int sample = 0; sample < AssistantEvalSuite.SamplesPerCase; sample++)
+        bool isLoopback = IsLoopbackEndpoint(settings.EndpointUrl);
+        int baseEvalTimeout = isLoopback
+            ? settings.TimeoutSeconds
+            : Math.Max(settings.TimeoutSeconds, AssistantSettings.DefaultTimeoutSeconds);
+        int evalMaxTokens = isLoopback
+            ? settings.PerRequestMaxTokens
+            : Math.Max(settings.PerRequestMaxTokens, AssistantSettings.DefaultPerRequestMaxTokens);
+        string? schema = ResponseSchemaFor(evalCase.ProposalKind);
+
+        var sampleSlots = new AssistantEvalCaseResult?[AssistantEvalSuite.SamplesPerCase];
+        int completedCount = 0;
+        using var caseAbortCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        async Task ExecuteSampleSlotAsync(int sampleIdx)
         {
-            // Explicit termination variants (GO6):
-            // - timeoutRetriesRemaining starts at MaxTransientTimeoutRetries (1) and decrements strictly on timeout.
-            // - rateLimitRetriesRemaining starts at MaxTransientRateLimitRetries (2) and decrements strictly on HTTP 429 after Retry-After pause.
-            LlmTransportResponse resp;
-            int timeoutRetriesRemaining = MaxTransientTimeoutRetries;
-            int rateLimitRetriesRemaining = MaxTransientRateLimitRetries;
-            long totalDurationMs = 0;
-            while (true)
+            if (caseAbortCts.IsCancellationRequested || readTerminalAccountError() is not null)
+                return;
+
+            if (requestGate is not null)
             {
-                ct.ThrowIfCancellationRequested();
-                await cooldown.WaitIfCoolingDownAsync(ct).ConfigureAwait(false);
-                var fresh = credentials.ReadKey(settings.ProviderKind);
-                if (!fresh.Succeeded || fresh.Secret != liveApiKey)
+                try
                 {
-                    resp = new(false, null, null, null, 0, null, AssistantTransportErrorKind.AuthenticationFailed,
-                        "ASSISTANT-NO-KEY", "The evaluation key was removed or replaced.");
-                    break;
+                    await requestGate.WaitAsync(caseAbortCts.Token).ConfigureAwait(false);
                 }
-                resp = await transport.SendAsync(
-                    new LlmTransportRequest(
-                        ProviderKind: settings.ProviderKind,
-                        EndpointUrl: settings.EndpointUrl,
-                        ModelId: effectiveModelId,
-                        ApiKey: liveApiKey,
-                        Payload: prepared.Payload,
-                        PerRequestMaxTokens: settings.PerRequestMaxTokens,
-                        TimeoutSeconds: settings.TimeoutSeconds,
-                        ResponseJsonSchema: ResponseSchemaFor(evalCase.ProposalKind)),
-                    ct).ConfigureAwait(false);
-                totalDurationMs += Math.Max(0, resp.DurationMs);
-
-                if (resp.Succeeded)
-                    break;
-
-                if (resp.ErrorKind == AssistantTransportErrorKind.Timeout && timeoutRetriesRemaining > 0)
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
                 {
-                    timeoutRetriesRemaining--;
-                    continue;
+                    return;
                 }
-
-                if (resp.ErrorKind == AssistantTransportErrorKind.RateLimitedOrQuota && rateLimitRetriesRemaining > 0)
-                {
-                    rateLimitRetriesRemaining--;
-                    int waitSeconds = Math.Clamp(resp.RetryAfterSeconds ?? 5, 1, 60);
-                    cooldown.ExtendCooldown(TimeSpan.FromSeconds(waitSeconds));
-                    await cooldown.WaitIfCoolingDownAsync(ct).ConfigureAwait(false);
-                    continue;
-                }
-
-                break;
             }
 
-            if (!resp.Succeeded)
+            try
             {
-                if (IsTerminalEvalRunFailure(resp))
-                    onTerminalAccountError?.Invoke(resp);
-                string scrubbedMsg = ByokLlmTransport.ScrubSecrets(resp.ErrorMessage, liveApiKey);
-                samples.Add(AssistantEvalSuite.ScoreTransportFailure(evalCase, resp.ErrorCode, scrubbedMsg, totalDurationMs, evalRedaction));
-                sampleCompleted?.Invoke(sample + 1);
-                break;
+                if (caseAbortCts.IsCancellationRequested || readTerminalAccountError() is not null)
+                    return;
+
+                // Explicit termination variants (GO6):
+                // - timeoutRetriesRemaining starts at MaxTransientTimeoutRetries (1) and decrements strictly on timeout.
+                // - rateLimitRetriesRemaining starts at MaxTransientRateLimitRetries (2) and decrements strictly on HTTP 429.
+                // - serverOrNetRetriesRemaining starts at MaxTransientServerOrNetworkRetries (2) and decrements strictly on 408/5xx/529/socket-reset.
+                LlmTransportResponse resp;
+                int timeoutRetriesRemaining = MaxTransientTimeoutRetries;
+                int rateLimitRetriesRemaining = MaxTransientRateLimitRetries;
+                int serverOrNetRetriesRemaining = MaxTransientServerOrNetworkRetries;
+                int truncationRetriesRemaining = MaxTransientTruncationRetries;
+                int attemptTimeoutSeconds = baseEvalTimeout;
+                int attemptMaxTokens = evalMaxTokens;
+                bool escalatedTokens = false;
+                long totalDurationMs = 0;
+
+                while (true)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (caseAbortCts.IsCancellationRequested || readTerminalAccountError() is not null)
+                        return;
+
+                    try
+                    {
+                        await cooldown.WaitIfCoolingDownAsync(caseAbortCts.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    var fresh = credentials.ReadKey(settings.ProviderKind);
+                    if (!fresh.Succeeded || !string.Equals((fresh.Secret ?? "").Trim(), liveApiKey.Trim(), StringComparison.Ordinal))
+                    {
+                        resp = new(false, null, null, null, 0, null, AssistantTransportErrorKind.AuthenticationFailed,
+                            "ASSISTANT-NO-KEY", "The evaluation key was removed or replaced.");
+                        break;
+                    }
+
+                    try
+                    {
+                        resp = await transport.SendAsync(
+                            new LlmTransportRequest(
+                                ProviderKind: settings.ProviderKind,
+                                EndpointUrl: settings.EndpointUrl,
+                                ModelId: effectiveModelId,
+                                ApiKey: liveApiKey,
+                                Payload: prepared.Payload,
+                                PerRequestMaxTokens: attemptMaxTokens,
+                                TimeoutSeconds: attemptTimeoutSeconds,
+                                ResponseJsonSchema: schema),
+                            caseAbortCts.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    totalDurationMs += Math.Max(0, resp.DurationMs);
+
+                    if (resp.Succeeded)
+                        break;
+
+                    if (escalatedTokens && resp.HttpStatusCode == 400)
+                    {
+                        escalatedTokens = false;
+                        attemptMaxTokens = evalMaxTokens;
+                        continue;
+                    }
+
+                    if (resp.ErrorKind == AssistantTransportErrorKind.IncompleteResponse &&
+                        string.Equals(resp.ErrorCode, "ASSISTANT-RESPONSE-TRUNCATED", StringComparison.Ordinal) &&
+                        truncationRetriesRemaining > 0)
+                    {
+                        truncationRetriesRemaining--;
+                        if (!isLoopback && attemptMaxTokens < AssistantSettings.MaxPerRequestMaxTokens)
+                        {
+                            attemptMaxTokens = AssistantSettings.MaxPerRequestMaxTokens;
+                            escalatedTokens = true;
+                        }
+                        continue;
+                    }
+
+                    if (resp.ErrorKind == AssistantTransportErrorKind.Timeout && timeoutRetriesRemaining > 0)
+                    {
+                        timeoutRetriesRemaining--;
+                        if (!isLoopback)
+                            attemptTimeoutSeconds = Math.Max(attemptTimeoutSeconds, AssistantSettings.MaxTimeoutSeconds);
+                        continue;
+                    }
+
+                    if (resp.ErrorKind == AssistantTransportErrorKind.RateLimitedOrQuota && rateLimitRetriesRemaining > 0)
+                    {
+                        rateLimitRetriesRemaining--;
+                        int waitSeconds = Math.Clamp(resp.RetryAfterSeconds ?? 5, 1, 60);
+                        cooldown.ExtendCooldown(TimeSpan.FromSeconds(waitSeconds));
+                        try
+                        {
+                            await cooldown.WaitIfCoolingDownAsync(caseAbortCts.Token).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                        {
+                            return;
+                        }
+                        continue;
+                    }
+
+                    if (IsRetryableServerOrNetworkFailure(resp) && serverOrNetRetriesRemaining > 0)
+                    {
+                        int retryAttempt = MaxTransientServerOrNetworkRetries - serverOrNetRetriesRemaining + 1;
+                        serverOrNetRetriesRemaining--;
+                        int waitSeconds = Math.Clamp(resp.RetryAfterSeconds ?? (retryAttempt == 1 ? 1 : 3), 1, 30);
+                        if (resp.HttpStatusCode is 503 or 529)
+                            cooldown.ExtendCooldown(TimeSpan.FromSeconds(waitSeconds));
+                        try
+                        {
+                            await Task.Delay(TimeSpan.FromSeconds(waitSeconds), caseAbortCts.Token).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                        {
+                            return;
+                        }
+                        continue;
+                    }
+
+                    break;
+                }
+
+                if (!resp.Succeeded)
+                {
+                    if (IsTerminalEvalRunFailure(resp))
+                        onTerminalAccountError?.Invoke(resp);
+                    string scrubbedMsg = ByokLlmTransport.ScrubSecrets(resp.ErrorMessage, liveApiKey);
+                    sampleSlots[sampleIdx] = AssistantEvalSuite.ScoreTransportFailure(evalCase, resp.ErrorCode, scrubbedMsg, totalDurationMs, evalRedaction);
+                    int doneErr = Interlocked.Increment(ref completedCount);
+                    sampleCompleted?.Invoke(doneErr);
+                    try { caseAbortCts.Cancel(); }
+                    catch (ObjectDisposedException) { }
+                    return;
+                }
+
+                sampleSlots[sampleIdx] = AssistantEvalSuite.ScoreCaseWithResult(evalCase, resp.RawText ?? "", sentToModel: true, totalDurationMs, evalRedaction);
+                int doneOk = Interlocked.Increment(ref completedCount);
+                sampleCompleted?.Invoke(doneOk);
             }
-            samples.Add(AssistantEvalSuite.ScoreCaseWithResult(evalCase, resp.RawText ?? "", sentToModel: true, totalDurationMs, evalRedaction));
-            sampleCompleted?.Invoke(sample + 1);
+            finally
+            {
+                requestGate?.Release();
+            }
         }
 
-        return AssistantEvalSuite.ScoreSampledCase(evalCase, samples);
+        if (requestGate is null)
+        {
+            for (int sample = 0; sample < AssistantEvalSuite.SamplesPerCase; sample++)
+            {
+                await ExecuteSampleSlotAsync(sample).ConfigureAwait(false);
+                if (caseAbortCts.IsCancellationRequested || readTerminalAccountError() is not null)
+                    break;
+            }
+        }
+        else
+        {
+            var sampleTasks = new Task[AssistantEvalSuite.SamplesPerCase];
+            for (int sample = 0; sample < AssistantEvalSuite.SamplesPerCase; sample++)
+                sampleTasks[sample] = ExecuteSampleSlotAsync(sample);
+            await Task.WhenAll(sampleTasks).ConfigureAwait(false);
+        }
+
+        var collected = sampleSlots.Where(s => s is not null).Select(s => s!).ToList();
+        if (collected.Any(s => s.OutcomeKind == AssistantEvalCaseOutcomeKind.TransportError))
+            return AssistantEvalSuite.ScoreSampledCase(evalCase, collected);
+
+        if (collected.Count < AssistantEvalSuite.SamplesPerCase && readTerminalAccountError() is { } termErr)
+        {
+            string scrubbedMsg = ByokLlmTransport.ScrubSecrets(termErr.ErrorMessage, liveApiKey);
+            long dur = collected.Sum(s => s.DurationMs ?? 0);
+            return AssistantEvalSuite.ScoreTransportFailure(evalCase, termErr.ErrorCode, scrubbedMsg, dur, evalRedaction);
+        }
+
+        return AssistantEvalSuite.ScoreSampledCase(evalCase, collected);
     }
 
     private static bool IsTerminalEvalRunFailure(LlmTransportResponse resp)

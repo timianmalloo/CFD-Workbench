@@ -4176,7 +4176,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    subgraph Persist[\"CfdWorkbench.Persistence (refs Core · AllowUnsafeBlocks=true)\"]\n        Cred[\"OsCredentialStore (ICredentialStore)<br/>Win32 advapi32 DPAPI / macOS security -i stdin\"]\n        Store[\"AssistantSettingsStore (IAssistantSettingsStore)<br/>cfdw-assistant v1 JSON + append-only JSONL audit\"]\n    end\n\n    subgraph Core[\"CfdWorkbench.Core/Assistant (0 refs · pure zero-I/O · STORE-SUBSET)\"]\n        Contracts[\"AssistantContracts (ICredentialStore, IAssistantSettingsStore, DTOs)\"]\n        Redactor[\"PromptRedactor (pure RedactionContext · 4096 B / 32768 B UTF-8 · delimiter neutralization)\"]\n        Validators[\"AssistantValidators (6 active areas · composes SetupAssistantValidator + Lab01CopyLint)\"]\n        Knowledge[\"KnowledgeRetriever (hashed embedded CatalogData/KnowledgeCorpus.json · BM25)\"]\n        Evals[\"AssistantEvalSuite (9 active + 1 reserved · EvalThresholdsVersion 1.0 · AI-06 gate)\"]\n    end\n\n    subgraph Analysis[\"CfdWorkbench.Analysis/Assistant (refs Core ONLY · ArchitectureTests safe)\"]\n        Transport[\"ByokLlmTransport (.NET 10 BCL HttpClient · no redirects · 1 MiB cap · loopback/HTTPS)\"]\n        Service[\"AssistantService (key -> AI-06 -> caps -> redact+hash -> consent -> transport -> T0 validate -> audit)\"]\n        Labels[\"Labels.cs (fixed assistant strings)\"]\n    end\n\n    subgraph Cli[\"CfdWorkbench.Cli (refs Core, Persistence, Analysis)\"]\n        CliVerb[\"AssistantVerb.cs + Program.cs<br/>assistant status | eval | preview | audit --json\"]\n    end\n\n    subgraph Desktop[\"CfdWorkbench.Desktop (refs Cli, Analysis · RestorePackagesWithLockFile=true)\"]\n        SettingsDlg[\"AssistantSettingsDialog (DialogChrome · view.settings Modal:true)\"]\n        ConsentDlg[\"AssistantConsentPreviewDialog (DialogChrome · byte-exact payload & diff)\"]\n        PromptBar[\"AssistantPromptBar (reusable for CAD, Analysis, Experiment)\"]\n        Areas[\"7 Areas: Setup · CAD · Analysis · Experiment · Run/SolverSetup · Results · Export (none)\"]\n        Rail[\"ActivityRail (footer Settings button · 84 DIP · 0 Dock.*) + ShellHost\"]\n    end\n\n    Persist --> Core\n    Analysis --> Core\n    Cli --> Core\n    Cli --> Persist\n    Cli --> Analysis\n    Desktop --> Cli\n    Desktop --> Analysis"
         }
       ],
-      "sourceSha256": "5604d7f24e9d7eea82431c6c1311fd0bf4bf9dce10468c174835cff0f1c56d3e"
+      "sourceSha256": "ccd1773a4852bc1f388c22e2709954f85016642a730d78be8b0b587ef5f097d0"
     },
     {
       "id": "design-cfd-run-pipeline",
@@ -8230,7 +8230,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "6019fc7311c07742e86072a58871910091ad3e2f3c21841e9a38e51506d926aa"
+      "sourceSha256": "236191280e85f1d5f12903c27fc0597c239e53cba50ca8fb3ca375ab7773450a"
     },
     {
       "id": "domain-experts",
@@ -13679,6 +13679,60 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "bb7a76a43874f5de8954a1969d7552808a657ae73c7437f5141e1eec4952a448"
+    },
+    {
+      "id": "investigation-cross-provider-live-eval-resilience",
+      "path": "docs/investigations/cross-provider-live-eval-resilience.md",
+      "title": "Investigation: Cross-provider live eval v3.0 frontier reasoning timeout/token ceilings, serial 5-sample 14-minute critical path, and transient 5xx/network resilience",
+      "type": "investigation",
+      "status": "resolved",
+      "owner": "@timianmalloo",
+      "phase": "implement",
+      "reviewBy": "2027-01-23",
+      "reviewSuggested": [],
+      "summary": "Live RAM-only execution of the 32-case eval v3.0 suite across all four BYOK providers (GoogleGemini gemini-4-carbon, Anthropic claude-fable-5-2 / claude-opus-5-5 / claude-sonnet-5-5, XaiGrok grok-4.7, and OpenAiCompatible gpt-6.3-astra) proved why operator evaluations still failed or stalled: (RC-1) XaiGrok grok-4.7 passed 100% of model accuracy checks (0 ModelFailures), but c10-f4-orca-unit-typo (124.2 s; 6,580 reasoning + 789 output = 7,369 tokens) and c11-valid-delta-admitted-gen (124.9 s; 7,108 reasoning + 442 output = 7,550 tokens) exceeded both DefaultTimeoutSeconds (90 s) and MaxTimeoutSeconds (120 s) while nearing DefaultPerRequestMaxTokens (8,192); (RC-2) ScoreSampledLiveCaseAsync serialized all 5 samples per case (T_inf = 5 x 125 s = 625 s), stretching Grok evals to 838 s (14 min); (RC-3) ScoreSampledLiveCaseAsync lacked transient HTTP 408/5xx/529, socket-reset, and 1x 32,768-token thinking-truncation retries plus OS TCP socket keep-alive probes across 125-second HTTP/1.1 thinking pauses; and (RC-4) outer clipboard whitespace on pasted API keys was not trimmed before validation/Bearer header formatting.",
+      "tags": [
+        "assistant",
+        "byok",
+        "gemini",
+        "anthropic",
+        "grok",
+        "openai",
+        "eval-v3",
+        "timeout",
+        "reasoning-tokens",
+        "retry",
+        "concurrency",
+        "resilience"
+      ],
+      "links": [
+        {
+          "to": "investigation-openai-responses-json-input-and-400-retry",
+          "rel": "relates-to"
+        },
+        {
+          "to": "investigation-openai-eval-quota-and-wire-failures",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-multi-model-rigor-council",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0019-google-gemini-byok-and-settings-v2",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-byok-assistants",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "8668e240598ebd7e0ee0ee2c36bbd972070db135f149ff69a229dd2dc94105b1"
     },
     {
       "id": "investigation-desktop-native-crash",
@@ -33589,6 +33643,14 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-continuation-2026-12-17"
     },
     {
+      "id": "surface-investigations-cross-provider-live-eval-resilience",
+      "path": "docs/investigations/cross-provider-live-eval-resilience.html",
+      "title": "Cross Provider Live Eval Resilience",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "investigation-cross-provider-live-eval-resilience"
+    },
+    {
       "id": "surface-notes-decision-coord-core-reparse-cleanup",
       "path": "docs/notes/decision-coord-core-reparse-cleanup.html",
       "title": "Decision Coord Core Reparse Cleanup",
@@ -34156,5 +34218,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave4-multi-model-council-2026-12-20"
     }
   ],
-  "graphSha256": "dec38c191b467b545c397d359f7bcc3b7151a5f31e03c60162885b7a554b58f7"
+  "graphSha256": "5dc47253d7e88379179cc8a0798116790c59964ffa8bb88440def357899f1e56"
 };

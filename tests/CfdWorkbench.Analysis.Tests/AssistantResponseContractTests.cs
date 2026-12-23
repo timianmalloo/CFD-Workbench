@@ -53,17 +53,20 @@ internal static partial class AssistantServiceTests
     }
 
     /// <summary>
-    /// On claude-fable-5-2 the RequirementDecomp brief took 40.7 s and timed out at the old 30 s default (proof runs 6-7).
-    /// The default keeps at least 2x headroom over that call, the same rule as the token cap.
+    /// On grok-4.7 the live c11-valid-delta-admitted-gen reasoning call took 124.9 s (7,108 reasoning_tokens + 442 output tokens = 7,550 tokens)
+    /// and timed out under the legacy 90 s default / 120 s ceiling (2026-12-23 cross-provider live eval investigation).
+    /// Defaults keep at least 2x headroom over measured frontier reasoning latency and combined reasoning + output token usage.
     /// </summary>
     private static void DefaultTimeoutCoversTheDefaultModelsSlowestMeasuredCall()
     {
-        const double measuredSlowestCallSeconds = 40.7;
+        const double measuredSlowestCallSeconds = 124.9;
         Equal(true, AssistantSettings.DefaultTimeoutSeconds >= 2 * measuredSlowestCallSeconds,
             $"default timeout {AssistantSettings.DefaultTimeoutSeconds} s must be >= 2 x {measuredSlowestCallSeconds} s");
         Equal(true, AssistantSettings.DefaultTimeoutSeconds <= AssistantSettings.MaxTimeoutSeconds, "default within the settings range");
+        Equal(true, AssistantSettings.MaxTimeoutSeconds >= 360, "max timeout supports >= 360 s for custom reasoning budgets");
         Equal(AssistantSettings.DefaultTimeoutSeconds, AssistantSettings.CreateDefault().TimeoutSeconds, "CreateDefault uses the default");
-        Equal(true, AssistantSettings.DefaultPerRequestMaxTokens >= 2 * 3_129, "token cap covers Fable's measured 3,129-token decomp reply twice");
+        Equal(true, AssistantSettings.DefaultPerRequestMaxTokens >= 2 * 7_550, "token cap covers measured 7,550 combined reasoning+output tokens twice");
+        Equal(true, AssistantSettings.MaxPerRequestMaxTokens >= 32_768, "max token cap supports 32,768 tokens");
     }
 
     private static void EveryAnswerKeyConstraintAppearsInCanonicalWirePreview()

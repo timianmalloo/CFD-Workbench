@@ -134,9 +134,9 @@ public static class AssistantCopy
     public const string CapsSectionHeading = "Caps & timeout";
 
     // COPY-883
-    public const string PerRequestCapLabel = "Max output tokens per request (128–16384)";
+    public const string PerRequestCapLabel = "Max output tokens per request (128–32768)";
     public const string DailyCapLabel = "Daily UTC request cap (1–500)";
-    public const string TimeoutLabel = "Request timeout in seconds (5–120)";
+    public const string TimeoutLabel = "Request timeout in seconds (5–360)";
 
     // COPY-884
     public static string DailyUsageSummary(int used, int cap) =>

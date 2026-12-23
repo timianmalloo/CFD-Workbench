@@ -785,7 +785,7 @@ forbidden claims, and free of `SETUP-04` shell commands.
 | `COPY-880` | Endpoint refused: use HTTPS (or exact localhost / 127.0.0.1 / ::1) with no userinfo or lookalike host. | `AssistantSettingsDialog` endpoint validation error (`AssistantCopy.EndpointInvalidError`) |
 | `COPY-881` | Model identifier | `AssistantSettingsDialog` model id field label (`AssistantCopy.ModelIdLabel`) |
 | `COPY-882` | Caps & timeout | `AssistantSettingsDialog` caps section heading (`AssistantCopy.CapsSectionHeading`) |
-| `COPY-883` | Max output tokens per request (128–16384) / Daily UTC request cap (1–500) / Request timeout in seconds (5–120) | `AssistantSettingsDialog` cap field labels (`AssistantCopy.PerRequestCapLabel`, `AssistantCopy.DailyCapLabel`, `AssistantCopy.TimeoutLabel`) |
+| `COPY-883` | Max output tokens per request (128–32768) / Daily UTC request cap (1–500) / Request timeout in seconds (5–360) | `AssistantSettingsDialog` cap field labels (`AssistantCopy.PerRequestCapLabel`, `AssistantCopy.DailyCapLabel`, `AssistantCopy.TimeoutLabel`) |
 | `COPY-884` | Used today (UTC): &lt;used&gt; of &lt;cap&gt; requests | `AssistantSettingsDialog` daily cap status (`AssistantCopy.DailyUsageSummary`) |
 | `COPY-885` | Daily UTC request cap reached (&lt;used&gt; of &lt;cap&gt;). Raise the cap in Settings or wait for the next UTC day. | `AssistantService` & UI daily cap refusal (`AssistantCopy.DailyCapReached`) |
 | `COPY-886` | Model evaluation (A8.6 — 9 active items, physical-fidelity reserved in v1) | `AssistantSettingsDialog` eval section heading (`AssistantCopy.EvalSectionHeading`) |

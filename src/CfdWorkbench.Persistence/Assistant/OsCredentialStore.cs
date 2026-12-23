@@ -66,16 +66,17 @@ public sealed partial class OsCredentialStore : ICredentialStore
         if (!IsSupported)
             return UnsupportedOs();
 
-        if (string.IsNullOrWhiteSpace(apiKey))
+        string trimmed = (apiKey ?? "").Trim();
+        if (trimmed.Length == 0)
             return new CredentialStoreResult(false, null, "CRED-EMPTY", "Enter an API key before saving.");
 
-        foreach (char c in apiKey)
+        foreach (char c in trimmed)
         {
-            if (c < 0x20 || c == 0x7F)
-                return new CredentialStoreResult(false, null, "CRED-INVALID", "API key contains unsupported control characters.");
+            if (c <= 0x20 || c == 0x7F || char.IsWhiteSpace(c) || char.IsControl(c))
+                return new CredentialStoreResult(false, null, "CRED-INVALID", "API key contains unsupported whitespace or control characters.");
         }
 
-        byte[] secretBytes = Encoding.UTF8.GetBytes(apiKey);
+        byte[] secretBytes = Encoding.UTF8.GetBytes(trimmed);
         try
         {
             if (secretBytes.Length > MaxCredentialBlobBytes)

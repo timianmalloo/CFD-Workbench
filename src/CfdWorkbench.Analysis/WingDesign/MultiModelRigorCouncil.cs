@@ -643,8 +643,8 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
                     result = "ok";
                     return;
                 }
-                bool transient = t is { ErrorKind: AssistantTransportErrorKind.Timeout or AssistantTransportErrorKind.RateLimitedOrQuota } ||
-                    t is { ErrorKind: AssistantTransportErrorKind.ProviderError, HttpStatusCode: >= 500 };
+                bool transient = t is { ErrorKind: AssistantTransportErrorKind.Timeout or AssistantTransportErrorKind.RateLimitedOrQuota or AssistantTransportErrorKind.NetworkUnavailable } ||
+                    t is { ErrorKind: AssistantTransportErrorKind.ProviderError, HttpStatusCode: 408 or >= 500 };
                 if (transient && ordinal == 0)
                 {
                     int wait = Math.Clamp(t!.RetryAfterSeconds ?? 1, 1, 60);

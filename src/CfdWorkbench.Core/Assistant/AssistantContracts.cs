@@ -177,16 +177,16 @@ public sealed record AssistantSettings(
     public int PerRequestMaxTokens { get => Selected.PerRequestMaxTokens; init => Providers = Replace(Selected with { PerRequestMaxTokens = value }); }
     public int TimeoutSeconds { get => Selected.TimeoutSeconds; init => Providers = Replace(Selected with { TimeoutSeconds = value }); }
     public const int MinPerRequestMaxTokens = 128;
-    public const int MaxPerRequestMaxTokens = 16_384;
-    // A validated live RequirementDecomp reply measured 2,543 output tokens (docs/proof/assistant-live-eval); 2,048 cut it off.
-    public const int DefaultPerRequestMaxTokens = 8_192;
+    public const int MaxPerRequestMaxTokens = 32_768;
+    // Measured live frontier reasoning + output usage reached 7,550 tokens on grok-4.7 c11 (7,108 reasoning + 442 output; 2x headroom = 16,384).
+    public const int DefaultPerRequestMaxTokens = 16_384;
     public const int MinDailyRequestCap = 1;
     public const int MaxDailyRequestCap = 500;
     public const int DefaultDailyRequestCap = 50;
     public const int MinTimeoutSeconds = 5;
-    public const int MaxTimeoutSeconds = 120;
-    // The default model's slowest measured call, the claude-fable-5-2 decomp brief, took 40.7 s (docs/proof/assistant-live-eval).
-    public const int DefaultTimeoutSeconds = 90;
+    public const int MaxTimeoutSeconds = 360;
+    // Measured live frontier reasoning call on grok-4.7 c11 took 124.9 s (2x headroom = 250 s).
+    public const int DefaultTimeoutSeconds = 250;
     public const string DefaultAnthropicEndpoint = "https://api.anthropic.com";
     public const string DefaultOpenAiEndpoint = "https://api.openai.com";
     // Operator decision 2026-11-30, live-confirmed (docs/proof/assistant-live-eval runs 6-7). claude-sonnet-4-5 returned HTTP 404.

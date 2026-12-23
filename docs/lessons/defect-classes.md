@@ -4529,3 +4529,35 @@ checks every retained size against its log and matches each trace mesh to its wa
   `HTTP 400`/`404` failures; and `OpenAiResponses_JsonObjectInputMessages_SiblingGuard_And_TerminalConfigFastFail`
   (observed failing red-first in `task-4265` with the exact `HTTP 400 param="input"` message) enforces
   the cross-field validator in `Analysis.Tests`. Controlled.
+
+## 2026-12-23 · BUDGET-CALIBRATED-ON-NON-REASONING-MODEL
+
+- **Class.** Timeout, output-token, and batch-concurrency ceilings calibrated against a non-reasoning
+  baseline (`claude-fable-5-2` at `40.7 s` and `3,129` visible output tokens -> `90 s` default / `120 s`
+  maximum timeout, `8,192` default token cap, and `5` serially executed samples per evaluation case)
+  fail deterministically when frontier thinking models (`grok-4.7`, `gemini-4-carbon`, `gpt-6.3-astra`)
+  spend `6,500–7,200` internal reasoning tokens and `124.9 s` before emitting the visible JSON object:
+  the call exceeds even `MaxTimeoutSeconds` (`120 s`), combined `reasoning_tokens + completion_tokens`
+  (`7,550`) crowds `DefaultPerRequestMaxTokens` (`8,192`), and serial 5-sample execution multiplies
+  slowest-case wall time by `5x` (`838 s` = `14 min`).
+- **Sweep.** Executed live RAM-only 32-case `eval v3.0` runs across all four BYOK providers (`GoogleGemini`,
+  `Anthropic` × 3 models, `XaiGrok`, `OpenAiCompatible`) and swept `AssistantContracts.cs`,
+  `AssistantService.cs`, `ByokLlmTransport.cs`, `MultiModelRigorCouncil.cs`, `OsCredentialStore.cs`, and
+  `AssistantSettingsDialog.axaml.cs`. Found three siblings: `ScoreSampledLiveCaseAsync` did not retry
+  transient `HTTP 408 / 5xx / 529`, `NetworkUnavailable`, or 1-in-85 stochastic thinking-token truncations
+  (`MultiModelRigorCouncil.CallAsync` also missed `NetworkUnavailable` and `408`), `ByokLlmTransport`
+  lacked OS TCP socket keep-alive probes across `125 s` HTTP/1.1 thinking silences, and outer clipboard
+  whitespace on pasted API keys was not trimmed before validation/header serialization.
+- **Derive.** Calibrate timeout and token defaults to at least `2x` the measured combined reasoning +
+  output token and wall-clock envelope of the slowest supported frontier thinking model (`250 s` default /
+  `360 s` max timeout; `16,384` default / `32,768` max tokens), enforce that floor on remote HTTPS live
+  evaluations even for legacy saved profiles, parallelize `(case, sample)` requests under a shared
+  request-level semaphore (`8` slots on remote HTTPS, `1` on loopback), enable OS TCP socket keep-alive
+  probes (`SocketsHttpHandler.ConnectCallback`) plus bounded `408`/`5xx`/`529`/network and 1x `32,768`-token
+  truncation retries, sync all range labels (`COPY-883`), and trim outer whitespace on API keys.
+- **Prevent.** `AssistantSettings` defaults/ceilings updated to `250 s` (`360 s` max) and `16,384`
+  (`32,768` max); `AssistantService.ScoreSampledLiveCaseAsync` enforces the remote-HTTPS reasoning floor,
+  fans out samples across `requestGate`, and retries transient `408`/`5xx`/`529`/network errors;
+  `DefaultTimeoutCoversTheDefaultModelsSlowestMeasuredCall` and
+  `CrossProviderEvalResilience_Transient5xxAndNetworkRetry_ParallelSamples_And_KeyWhitespaceGuard`
+  (observed red-first in `task-4434`) enforce the invariants in `Analysis.Tests`. Controlled.

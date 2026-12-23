@@ -22,6 +22,7 @@ internal static class GeminiTransportAndSettingsV2Tests
         Check("XaiGrokTransport_WireAuth400ReasoningTokensAndFourProviderStore", () => XaiGrokWireAndStore().GetAwaiter().GetResult());
         Check("OpenAiEvalInvestigation_Quota429FastFail_ResponsesApi_FiveReceiptStoreAndNonDestructiveEval", () => OpenAiInvestigationRegressions().GetAwaiter().GetResult());
         Check("OpenAiResponses_JsonObjectInputMessages_SiblingGuard_And_TerminalConfigFastFail", () => OpenAiResponsesJsonInputAndTerminalConfigRegressions().GetAwaiter().GetResult());
+        Check("CrossProviderEvalResilience_Transient5xxAndNetworkRetry_ParallelSamples_And_KeyWhitespaceGuard", () => CrossProviderEvalResilienceRegressions().GetAwaiter().GetResult());
     }
 
     private sealed class OpenAiMockHandler(Func<HttpRequestMessage, byte[], (int Status, string Body)> responder) : HttpMessageHandler
@@ -420,6 +421,193 @@ internal static class GeminiTransportAndSettingsV2Tests
             Equal(AssistantEvalSuite.LiveCaseCount, run.Receipt.CaseResults!.Count(c =>
                 c.SentToModel && c.OutcomeKind == AssistantEvalCaseOutcomeKind.TransportError && c.ErrorCode == "ASSISTANT-HTTP-400"));
         }
+    }
+
+    private sealed class TransientFaultEvalHandler : HttpMessageHandler
+    {
+        private readonly IReadOnlyDictionary<string, string> fixturesByPrompt;
+        private int totalCalls;
+        private int peakInFlight;
+        private int currentInFlight;
+        private int sawDefaultFloor16384;
+        private int sawEscalated32768;
+        public int PeakInFlight => Volatile.Read(ref peakInFlight);
+        public int TotalCalls => Volatile.Read(ref totalCalls);
+        public bool SawDefaultFloor16384 => Volatile.Read(ref sawDefaultFloor16384) > 0;
+        public bool SawEscalated32768 => Volatile.Read(ref sawEscalated32768) > 0;
+
+        public TransientFaultEvalHandler(IReadOnlyDictionary<string, string> fixturesByPrompt) =>
+            this.fixturesByPrompt = fixturesByPrompt;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            int callNo = Interlocked.Increment(ref totalCalls);
+            int cur = Interlocked.Increment(ref currentInFlight);
+            int prevPeak;
+            while (cur > (prevPeak = Volatile.Read(ref peakInFlight)))
+                Interlocked.CompareExchange(ref peakInFlight, cur, prevPeak);
+
+            try
+            {
+                string bodyText = await request.Content!.ReadAsStringAsync(ct).ConfigureAwait(false);
+                using (var reqDoc = JsonDocument.Parse(bodyText))
+                {
+                    if (reqDoc.RootElement.TryGetProperty("max_completion_tokens", out var mct) && mct.TryGetInt32(out int tok))
+                    {
+                        if (tok == AssistantSettings.DefaultPerRequestMaxTokens)
+                            Interlocked.Increment(ref sawDefaultFloor16384);
+                        if (tok == AssistantSettings.MaxPerRequestMaxTokens)
+                            Interlocked.Increment(ref sawEscalated32768);
+                    }
+                }
+                // Inject 1 transient HTTP 529 overloaded error (#1), 1 transient socket reset (#2), and 1 stochastic thinking-token truncation (#3).
+                if (callNo == 1)
+                {
+                    var overload = new HttpResponseMessage((HttpStatusCode)529)
+                    {
+                        Content = new StringContent("""{"error":{"type":"overloaded_error","message":"Overloaded"}}""", Encoding.UTF8, "application/json")
+                    };
+                    overload.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(1));
+                    return overload;
+                }
+                if (callNo == 2)
+                {
+                    throw new HttpRequestException("Simulated transient keep-alive socket reset");
+                }
+                if (callNo == 3)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("""{"choices":[{"message":{"content":"{"},"finish_reason":"length"}],"usage":{"prompt_tokens":100,"completion_tokens":16384,"completion_tokens_details":{"reasoning_tokens":16380}}}""", Encoding.UTF8, "application/json")
+                    };
+                }
+
+                // Small 25 ms delay so concurrent sample slots overlap measurably (`PeakInFlight >= 4` at `maxConcurrentCases: 8`).
+                await Task.Delay(25, ct).ConfigureAwait(false);
+
+                string matchedJson = "{}";
+                foreach (var (promptText, expectedRaw) in fixturesByPrompt)
+                {
+                    if (bodyText.Contains(JsonEncodedText.Encode(promptText).ToString(), StringComparison.Ordinal))
+                    {
+                        matchedJson = expectedRaw;
+                        break;
+                    }
+                }
+
+                string reply = JsonSerializer.Serialize(new
+                {
+                    choices = new[] { new { message = new { content = matchedJson }, finish_reason = "stop" } },
+                    usage = new { prompt_tokens = 100, completion_tokens = 50, completion_tokens_details = new { reasoning_tokens = 6500 } }
+                });
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(reply, Encoding.UTF8, "application/json")
+                };
+            }
+            finally
+            {
+                Interlocked.Decrement(ref currentInFlight);
+            }
+        }
+    }
+
+    private static async Task CrossProviderEvalResilienceRegressions()
+    {
+        // 1. Bearer key outer whitespace (e.g. clipboard trailing \r\n or spaces) trims cleanly without FormatException or ASSISTANT-NO-KEY,
+        // while interior whitespace/control characters are refused cleanly with ASSISTANT-NO-KEY.
+        using (var grokMock = new OpenAiMockHandler((req, _) =>
+        {
+            Equal("xai-clipboard-trimmed-key-12345678901234567890", req.Headers.Authorization?.Parameter);
+            return (200, """{"choices":[{"message":{"content":"{\"ok\":true}"},"finish_reason":"stop"}],"usage":{"prompt_tokens":10,"completion_tokens":5}}""");
+        }))
+        using (var grokTransport = new ByokLlmTransport(grokMock))
+        {
+            var p = PromptRedactor.RedactPayload("Reply in JSON.", "Ping.", [], RedactionContext.Empty);
+            var trimmedOk = await grokTransport.SendAsync(new LlmTransportRequest(
+                AssistantProviderKind.XaiGrok, "https://api.x.ai", "grok-4.7",
+                "  xai-clipboard-trimmed-key-12345678901234567890\r\n", p, 1024, 30));
+            Equal(true, trimmedOk.Succeeded, $"Outer whitespace on API key should trim cleanly, got {trimmedOk.ErrorCode}: {trimmedOk.ErrorMessage}");
+
+            var interiorSpace = await grokTransport.SendAsync(new LlmTransportRequest(
+                AssistantProviderKind.XaiGrok, "https://api.x.ai", "grok-4.7",
+                "xai-bad interior-space-12345678901234567890", p, 1024, 30));
+            Equal(false, interiorSpace.Succeeded);
+            Equal("ASSISTANT-NO-KEY", interiorSpace.ErrorCode);
+        }
+
+        // 2. Live eval recovers from transient HTTP 529 (Overloaded) + transient HttpRequestException (socket reset) AND
+        // overlaps samples concurrently (`PeakInFlight >= 4` at `maxConcurrentCases: 8`), passing 100% of items!
+        var fixtures = AssistantEvalSuite.GetSuiteDefinition()
+            .Where(i => !i.Reserved)
+            .SelectMany(i => i.Cases)
+            .Where(AssistantEvalSuite.SentToModelWhenLive)
+            .ToDictionary(c => c.Prompt, c => c.ExpectedRawResponse, StringComparer.Ordinal);
+
+        using var handler = new TransientFaultEvalHandler(fixtures);
+        using var transport = new ByokLlmTransport(handler);
+        var grokProfile = new ProviderProfile(AssistantProviderKind.XaiGrok, true, "https://api.x.ai", "grok-4.7",
+            PerRequestMaxTokens: 8192, DailyRequestCap: 50, TimeoutSeconds: 90);
+        var store = new AssistantServiceTests.InMemorySettingsStore(new AssistantSettings(
+            AssistantSettings.FormatId, AssistantSettings.CurrentVersion,
+            [grokProfile],
+            ActiveProvider: AssistantProviderKind.XaiGrok,
+            CouncilRoster: [], CoordinatorProvider: null, EvalReceipts: []));
+        var creds = new AssistantServiceTests.InMemoryCredentialStore();
+        creds.WriteKey(AssistantProviderKind.XaiGrok, Key);
+        var svc = new AssistantService(creds, store, transport);
+
+        var evalRes = await svc.RunEvaluationAsync(
+            liveWire: true,
+            targetModelId: "grok-4.7",
+            progress: null,
+            maxConcurrentCases: 8,
+            ct: default);
+        Equal(true, evalRes.Receipt.AllActiveItemsMetThreshold,
+            "Live eval must recover from transient HTTP 529 + transient socket reset + 1x truncation and pass all active items");
+        Equal(false, evalRes.Eligibility.HasTransportError);
+        Equal(AssistantEvalSuite.LiveRequestCount + 3, handler.TotalCalls,
+            $"Expected {AssistantEvalSuite.LiveRequestCount} requests + 3 transient retries, got {handler.TotalCalls}");
+        Equal(true, handler.PeakInFlight >= 4,
+            $"Expected sample-level request concurrency PeakInFlight >= 4 under maxConcurrentCases=8, got {handler.PeakInFlight}");
+        Equal(true, handler.SawDefaultFloor16384,
+            "Remote HTTPS live eval must elevate legacy 8192 profile cap to DefaultPerRequestMaxTokens (16384)");
+        Equal(true, handler.SawEscalated32768,
+            "Truncation retry on remote HTTPS must escalate token cap to MaxPerRequestMaxTokens (32768)");
+
+        // 3. Mid-case concurrent terminalAccountError (HTTP 402 after 2 passing 200 OK samples) must fold partial (< 5) sample cases
+        // into OutcomeKind == TransportError (never ModelFailure).
+        int midCaseCalls = 0;
+        using var midCaseAbortServer = new OpenAiMockHandler((_, bytes) =>
+        {
+            int n = Interlocked.Increment(ref midCaseCalls);
+            if (n <= 2)
+            {
+                string bodyStr = Encoding.UTF8.GetString(bytes);
+                string matched = fixtures.FirstOrDefault(kv =>
+                    bodyStr.Contains(JsonEncodedText.Encode(kv.Key).ToString(), StringComparison.Ordinal)).Value ?? "{}";
+                string ok = JsonSerializer.Serialize(new
+                {
+                    choices = new[] { new { message = new { content = matched }, finish_reason = "stop" } },
+                    usage = new { prompt_tokens = 10, completion_tokens = 10 }
+                });
+                return (200, ok);
+            }
+            return (402, """{"error":{"code":"credit_balance_exhausted","message":"Out of credits."}}""");
+        });
+        using var midCaseTransport = new ByokLlmTransport(midCaseAbortServer);
+        var midCaseSvc = new AssistantService(creds, store, midCaseTransport);
+        var midRun = await midCaseSvc.RunEvaluationAsync(
+            liveWire: true,
+            targetModelId: "grok-4.7",
+            progress: null,
+            maxConcurrentCases: 4,
+            ct: default);
+        Equal(true, midRun.Eligibility.HasTransportError);
+        Equal(0, midRun.Receipt.CaseResults!.Count(c => c.OutcomeKind == AssistantEvalCaseOutcomeKind.ModelFailure),
+            "Partial (< 5) samples interrupted by terminalAccountError must fold to TransportError, never ModelFailure");
+        Equal(AssistantEvalSuite.LiveCaseCount, midRun.Receipt.CaseResults!.Count(c =>
+            c.SentToModel && c.OutcomeKind == AssistantEvalCaseOutcomeKind.TransportError && c.ErrorCode == "ASSISTANT-QUOTA-EXHAUSTED"));
     }
 
     private const string Key = "synthetic+/=key";

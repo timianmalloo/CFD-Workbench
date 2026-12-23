@@ -503,7 +503,7 @@ public partial class AssistantSettingsDialog : Window
     {
         if (futureVersionReadOnly || hub.IsProviderBusyInCouncil(editingProvider)) return;
         var provider = editingProvider;
-        string raw = ApiKeyBox.Text ?? "";
+        string raw = (ApiKeyBox.Text ?? "").Trim();
         var res = hub.SaveKey(provider, raw);
         ApiKeyBox.Text = "";
         if (res.Succeeded)
@@ -1290,7 +1290,8 @@ public partial class AssistantSettingsDialog : Window
             maxTokens < AssistantSettings.MinPerRequestMaxTokens || maxTokens > AssistantSettings.MaxPerRequestMaxTokens)
         {
             errorCode = "ASSISTANT-CAP-INVALID";
-            error = "Max output tokens must be between 128 and 16384.";
+            error = string.Create(CultureInfo.InvariantCulture,
+                $"Max output tokens must be between {AssistantSettings.MinPerRequestMaxTokens} and {AssistantSettings.MaxPerRequestMaxTokens}.");
             return false;
         }
 
@@ -1306,7 +1307,8 @@ public partial class AssistantSettingsDialog : Window
             timeoutSec < AssistantSettings.MinTimeoutSeconds || timeoutSec > AssistantSettings.MaxTimeoutSeconds)
         {
             errorCode = "ASSISTANT-TIMEOUT-INVALID";
-            error = "Timeout must be between 5 and 120 seconds.";
+            error = string.Create(CultureInfo.InvariantCulture,
+                $"Timeout must be between {AssistantSettings.MinTimeoutSeconds} and {AssistantSettings.MaxTimeoutSeconds} seconds.");
             return false;
         }
 

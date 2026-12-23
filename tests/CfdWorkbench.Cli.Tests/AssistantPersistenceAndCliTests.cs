@@ -67,6 +67,18 @@ internal static class AssistantPersistenceAndCliTests
                     throw new Exception("Whitespace key should be rejected.");
                 if (store.WriteKey(AssistantProviderKind.Anthropic, "sk-bad\0nul").Succeeded)
                     throw new Exception("Control-char key should be rejected.");
+                var interiorSpaceRes = store.WriteKey(AssistantProviderKind.Anthropic, "sk-bad interior-space");
+                if (interiorSpaceRes.Succeeded || interiorSpaceRes.ErrorCode != "CRED-INVALID")
+                    throw new Exception($"Expected CRED-INVALID for interior whitespace key, got {interiorSpaceRes}");
+
+                // Outer clipboard whitespace (\r\n / leading/trailing spaces) trims cleanly and round-trips trimmed.
+                string trimmedCanary = "sk-ant-clipboard-trim-" + Guid.NewGuid().ToString("N");
+                var outerWsWrite = store.WriteKey(AssistantProviderKind.Anthropic, "  " + trimmedCanary + "\r\n");
+                if (!outerWsWrite.Succeeded)
+                    throw new Exception($"Outer-whitespace key write failed: {outerWsWrite.ErrorCode} {outerWsWrite.Message}");
+                var outerWsRead = store.ReadKey(AssistantProviderKind.Anthropic);
+                if (!outerWsRead.Succeeded || outerWsRead.Secret != trimmedCanary)
+                    throw new Exception("Outer-whitespace key did not round-trip trimmed.");
 
                 string oversize = new('k', OsCredentialStore.MaxCredentialBlobBytes + 1);
                 var tooBig = store.WriteKey(AssistantProviderKind.Anthropic, oversize);

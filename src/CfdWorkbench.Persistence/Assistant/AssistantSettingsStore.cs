@@ -806,7 +806,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             settings.PerRequestMaxTokens > AssistantSettings.MaxPerRequestMaxTokens)
         {
             code = "ASSISTANT-CAP";
-            message = "Per-request max tokens must be within [128, 16384].";
+            message = $"Per-request max tokens must be within [{AssistantSettings.MinPerRequestMaxTokens}, {AssistantSettings.MaxPerRequestMaxTokens}].";
             return false;
         }
         if (settings.DailyRequestCap < AssistantSettings.MinDailyRequestCap ||
@@ -820,7 +820,7 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             settings.TimeoutSeconds > AssistantSettings.MaxTimeoutSeconds)
         {
             code = "ASSISTANT-TIMEOUT";
-            message = "Timeout must be within [5, 120] seconds.";
+            message = $"Timeout must be within [{AssistantSettings.MinTimeoutSeconds}, {AssistantSettings.MaxTimeoutSeconds}] seconds.";
             return false;
         }
         code = null;
