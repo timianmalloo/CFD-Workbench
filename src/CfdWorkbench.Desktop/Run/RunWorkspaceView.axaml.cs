@@ -162,6 +162,17 @@ public partial class RunWorkspaceView : UserControl
         OpenRepairedDraftButton.IsVisible = true;
     }
 
+    internal static CfdWorkbench.Core.Assistant.AssistantValidationInput BuildCaseDiffValidationInput(
+        string failedRunId,
+        string? selectedExperimentId,
+        bool? selectedExperimentIsQueued) =>
+        new(
+            CfdWorkbench.Core.Assistant.AssistantArea.Run,
+            CfdWorkbench.Core.Assistant.AssistantProposalKind.CaseDiff,
+            TargetExperimentIsQueued: selectedExperimentIsQueued ?? true,
+            FailedRunId: failedRunId,
+            TargetExperimentId: string.IsNullOrWhiteSpace(selectedExperimentId) ? "exp-draft" : selectedExperimentId.Trim());
+
     private async Task HandleExplainFailureLiveAsync()
     {
         var run = SelectedStoredRun()?.Run;
@@ -169,10 +180,11 @@ public partial class RunWorkspaceView : UserControl
         var excerpts = string.IsNullOrWhiteSpace(activeLogExcerpt)
             ? Array.Empty<CfdWorkbench.Core.Assistant.UntrustedExcerpt>()
             : [new CfdWorkbench.Core.Assistant.UntrustedExcerpt("solver-log", "lines:1-50", activeLogExcerpt)];
-        var valInput = new CfdWorkbench.Core.Assistant.AssistantValidationInput(
-            CfdWorkbench.Core.Assistant.AssistantArea.Run,
-            CfdWorkbench.Core.Assistant.AssistantProposalKind.CaseDiff,
-            TargetExperimentIsQueued: true);
+        var selectedExperiment = controller.Sweeps.SelectedExperiment?.Experiment;
+        var valInput = BuildCaseDiffValidationInput(
+            failedRunId: run.RunId,
+            selectedExperimentId: selectedExperiment?.Id,
+            selectedExperimentIsQueued: selectedExperiment?.IsQueued);
         var preview = await controller.Assistant.PreparePreviewAsync(
             new CfdWorkbench.Analysis.Assistant.AssistantPreviewRequest(
                 CfdWorkbench.Core.Assistant.AssistantArea.Run,

@@ -417,15 +417,25 @@ public static class Wave11AiUiTests
             runView.SelectRun(failedRun.RunId);
             Settle(window);
 
+            var runBuiltInput = CfdWorkbench.Desktop.CfdRun.RunWorkspaceView.BuildCaseDiffValidationInput(
+                failedRunId: failedRun.RunId,
+                selectedExperimentId: controller.Sweeps.SelectedExperiment?.Experiment.Id,
+                selectedExperimentIsQueued: true);
+            Require(runBuiltInput.FailedRunId == failedRun.RunId && !string.IsNullOrWhiteSpace(runBuiltInput.TargetExperimentId),
+                "RunWorkspaceView.BuildCaseDiffValidationInput must bind FailedRunId and non-empty TargetExperimentId");
+
             server.EnqueueJson(
-                $$"""{"kind":"case-diff","failedRunId":"{{failedRun.RunId}}","targetExperimentId":"exp-1","experimentIsQueued":true,"createNewDraftVersion":true,"changes":[{"field":"maxIterations","value":3000},{"field":"layerExpansionRatio","value":1.12}],"provenance":[{"fieldName":"maxIterations","tag":"Inferred","valueDisplay":"3000","reason":"Allow residual convergence"}]}""",
+                $$"""{"kind":"case-diff","failedRunId":"{{failedRun.RunId}}","targetExperimentId":"{{runBuiltInput.TargetExperimentId}}","experimentIsQueued":true,"createNewDraftVersion":true,"changes":[{"field":"maxIterations","value":3000},{"field":"layerExpansionRatio","value":1.12}],"provenance":[{"fieldName":"maxIterations","tag":"Inferred","valueDisplay":"3000","reason":"Allow residual convergence"}]}""",
                 inputTokens: 130, outputTokens: 90);
             var runPrepared = Pump(controller.Assistant.PreparePreviewAsync(
-                new AssistantPreviewRequest(AssistantArea.Run, AssistantProposalKind.CaseDiff, "Return case-diff JSON.", "Propose repair for failed mesh gate")));
+                new AssistantPreviewRequest(AssistantArea.Run, AssistantProposalKind.CaseDiff, "Return case-diff JSON.", "Propose repair for failed mesh gate", ValidationContext: runBuiltInput)));
+            Require(runPrepared.Prepared!.Payload.UserPrompt.Contains($"Failed run id (use as failedRunId): {failedRun.RunId}", StringComparison.Ordinal) &&
+                    runPrepared.Prepared!.Payload.UserPrompt.Contains($"Target experiment id (use as targetExperimentId): {runBuiltInput.TargetExperimentId}", StringComparison.Ordinal),
+                "Area 5 Run preview payload must include FailedRunId and TargetExperimentId in validation-context");
             var runExec = Pump(controller.Assistant.ExecuteConsentedAsync(
                 runPrepared.Prepared!,
                 runPrepared.Prepared!.Payload.PayloadSha256,
-                new AssistantValidationInput(AssistantArea.Run, AssistantProposalKind.CaseDiff, TargetExperimentIsQueued: true)));
+                runBuiltInput));
             Require(runExec.Succeeded && runExec.Validation?.CaseDiff is { CreatesNewDraftVersion: true, TriggersRun: false },
                 $"Area 5 CaseDiff failed: {runExec.ErrorMessage}");
 
@@ -459,6 +469,16 @@ public static class Wave11AiUiTests
             var resultsView = host.ModelView.ResultsView;
             resultsView.SelectSample(completedNoTauW.RunId);
             Settle(window);
+
+            var resBuiltInput = resultsView.BuildCurrentSampleValidationInput("Explain vortex core candidates.")
+                ?? throw new InvalidOperationException("Expected active sample in ResultsWorkspaceView.");
+            Require(resBuiltInput.AvailableLayerIds is not null && resBuiltInput.AvailableLayerIds.Contains("VortexCoreCandidates"),
+                "ResultsWorkspaceView.BuildResultsValidationInput must populate AvailableLayerIds from sample.Manifest");
+            var layerCitationCheck = AssistantValidators.ValidateResponse(
+                $$"""{"kind":"explanation","text":"Vortex core candidates appear on {{completedNoTauW.RunId}}.","citations":["{{completedNoTauW.RunId}}","VortexCoreCandidates"],"sampleRunId":"{{completedNoTauW.RunId}}"}""",
+                resBuiltInput);
+            Require(layerCitationCheck.Verdict == AssistantVerdict.Shown,
+                $"ResultsExplanation citing an available field layer must pass validation: {layerCitationCheck.Reason} {layerCitationCheck.Message}");
 
             server.EnqueueJson(
                 $$"""{"kind":"explanation","text":"The Q isosurface shows flow separation near the trailing edge.","citations":["{{completedNoTauW.RunId}}"]}""",

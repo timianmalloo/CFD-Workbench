@@ -771,6 +771,31 @@ public partial class ResultsWorkspaceView : UserControl
         }
     }
 
+    internal static CfdWorkbench.Core.Assistant.AssistantValidationInput BuildResultsValidationInput(
+        UnifiedResultSample sample,
+        string question)
+    {
+        ArgumentNullException.ThrowIfNull(sample);
+        var sepLayer = sample.Manifest.ResolveLayer(FieldLayerKind.Separation);
+        var availableLayers = sample.Manifest.Layers
+            .Where(l => l.Available)
+            .Select(l => l.Kind.ToString())
+            .ToHashSet(StringComparer.Ordinal);
+        return new CfdWorkbench.Core.Assistant.AssistantValidationInput(
+            CfdWorkbench.Core.Assistant.AssistantArea.Results,
+            CfdWorkbench.Core.Assistant.AssistantProposalKind.ResultsExplanation,
+            UserPrompt: question,
+            SampleRunId: sample.RunId,
+            SeparationLayerAvailable: sepLayer.Available,
+            SeparationCriterion: sepLayer.Available ? sepLayer.SeparationCriterion : null,
+            AvailableLayerIds: availableLayers,
+            AllowedRunIds: new HashSet<string>(StringComparer.Ordinal) { sample.RunId },
+            SharedContextText: $"{sample.RunId} {sample.Tier} alpha={sample.AlphaDeg} speed={sample.SpeedMs}");
+    }
+
+    internal CfdWorkbench.Core.Assistant.AssistantValidationInput? BuildCurrentSampleValidationInput(string question) =>
+        SelectedSample() is { } sample ? BuildResultsValidationInput(sample, question) : null;
+
     private async Task HandleAskAboutResultAsync()
     {
         var sample = SelectedSample();
@@ -779,15 +804,7 @@ public partial class ResultsWorkspaceView : UserControl
 
         if (controller is not null && controller.Assistant.IsReadyForProposals && TopLevel.GetTopLevel(this) is Window owner)
         {
-            bool sepAvailable = sample.Manifest.ResolveLayer(FieldLayerKind.Separation).Available;
-            var valInput = new CfdWorkbench.Core.Assistant.AssistantValidationInput(
-                CfdWorkbench.Core.Assistant.AssistantArea.Results,
-                CfdWorkbench.Core.Assistant.AssistantProposalKind.ResultsExplanation,
-                UserPrompt: question,
-                SampleRunId: sample.RunId,
-                SeparationLayerAvailable: sepAvailable,
-                AllowedRunIds: new HashSet<string>(StringComparer.Ordinal) { sample.RunId },
-                SharedContextText: $"{sample.RunId} {sample.Tier} alpha={sample.AlphaDeg} speed={sample.SpeedMs}");
+            var valInput = BuildResultsValidationInput(sample, question);
             var preview = await controller.Assistant.PreparePreviewAsync(
                 new CfdWorkbench.Analysis.Assistant.AssistantPreviewRequest(
                     CfdWorkbench.Core.Assistant.AssistantArea.Results,

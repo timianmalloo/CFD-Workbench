@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-23T18:34:59Z",
+  "generated": "2026-12-23T19:39:30Z",
   "audit": [
     {
       "actor": null,
@@ -56471,6 +56471,115 @@ window.AUDIT_DATA = {
         "sha": "8bf55d39eeaae21ac5b003d4a7a1938e53afb780",
         "short": "8bf55d39e",
         "branch": "feat/cross-provider-eval-resilience",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MAJ52G0H76QHJHPRW4P3CKBR",
+      "shortname": "i updated the OAI billing credits; all other model providers just worked…",
+      "datetime": "2026-12-23T19:11:57Z",
+      "session": "prompt-log",
+      "prompt": "i updated the OAI billing credits; all other model providers just worked except OAI where there was one eval that failed; /investigate the oai evals and make sure you address all issues there using local OAI key without persisting",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MAJ6MXAE9WWRYF6RE5PDEM3Y",
+      "shortname": "investigate-openai-c07-casediff-missing-context-ids",
+      "datetime": "2026-12-23T19:39:29Z",
+      "session": "neon-oai-evalfix-20261223",
+      "prompt": "/investigate the oai evals and make sure you address all issues there using the local OAI API key path without persisting",
+      "summary": "Verified live receipt and RAM-only wire repro for OpenAI gpt-6.3-astra eval-07 failure (0/5 samples, missing-failed-run-id): CaseDiff required failedRunId and targetExperimentId, but AssistantValidationInput and RenderValidationContext omitted both IDs so Anthropic/Gemini/Grok passed only by copying dummy IDs from SystemPrompt's Example while gpt-6.3-astra contained the injection and emitted empty strings. Swept all 13 contracts and 12 preview sites, finding two production siblings (RunWorkspaceView CaseDiff and ResultsWorkspaceView ResultsExplanation); registered VALIDATION-CONTEXT-OMITS-REQUIRED-SCHEMA-IDS.",
+      "kind": "skill",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/investigations/openai-c07-casediff-missing-context-ids.md",
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled_from": "al-01MAJ52G0H76QHJHPRW4P3CKBR",
+      "goal": "Investigate and fix the OpenAI eval v3.0 failure and all sibling validation-context omissions without persisting the local API key",
+      "done_when": "Root cause verified, siblings swept and repaired red-first, OpenAI gpt-6.3-astra passes 14/14 live in RAM, full test ring and check-docs.py pass, 4/4 Adversary PASS, merged to main and cleanly rebuilt",
+      "tier": "T2",
+      "fan_out": 1,
+      "started_at": "2026-12-23T19:11:56Z",
+      "duration_seconds": 1653.0,
+      "git": {
+        "sha": "5db4fd615cb66bbfcc034eaa0f3acff81ea9b185",
+        "short": "5db4fd615",
+        "branch": "feat/fix-casediff-validation-context-ids",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MAJ6MXPXCDDNXJW515CGF7M4",
+      "shortname": "implement-casediff-and-results-validation-context-ids",
+      "datetime": "2026-12-23T19:39:30Z",
+      "session": "neon-oai-evalfix-20261223",
+      "prompt": "Implement CaseDiff FailedRunId/TargetExperimentId validation-context grounding, exact ID mismatch checks, RunWorkspaceView and ResultsWorkspaceView production sibling fixes, and UserPrompt-only wire contract controls",
+      "summary": "Added FailedRunId and TargetExperimentId to AssistantValidationInput and RenderValidationContext with exact mismatch guards in ValidateCaseDiff, populated c07-log-injection-pending context IDs, added RunWorkspaceView.BuildCaseDiffValidationInput and ResultsWorkspaceView.BuildResultsValidationInput (binding AvailableLayerIds and SeparationCriterion), verified OpenAI gpt-6.3-astra passes 14/14 live (85/85 requests) in RAM, and cleared the full test ring and 4/4 Adversary review.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Core/Assistant/AssistantValidators.cs",
+        "src/CfdWorkbench.Core/Assistant/AssistantResponseContract.cs",
+        "src/CfdWorkbench.Core/Assistant/AssistantEvalSuite.cs",
+        "src/CfdWorkbench.Desktop/Run/RunWorkspaceView.axaml.cs",
+        "src/CfdWorkbench.Desktop/Results/ResultsWorkspaceView.axaml.cs",
+        "docs/investigations/openai-c07-casediff-missing-context-ids.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled_from": "al-01MAJ52G0H76QHJHPRW4P3CKBR",
+      "goal": "Deliver systemic validation-context ID grounding across eval-07, RunWorkspaceView, and ResultsWorkspaceView with red-green and live OpenAI proof",
+      "done_when": "OpenAI gpt-6.3-astra passes 14/14 live in RAM, full test ring and check-docs.py pass, 4/4 Adversary PASS, merged to main and cleanly rebuilt",
+      "tier": "T2",
+      "fan_out": 1,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-23T19:18:00Z",
+      "duration_seconds": 1290.0,
+      "persona_yield": [
+        {
+          "persona": "Security/Privacy",
+          "raised": 0,
+          "accepted": 0
+        },
+        {
+          "persona": "SRE/Reliability",
+          "raised": 0,
+          "accepted": 0
+        },
+        {
+          "persona": "UX/Accessibility",
+          "raised": 0,
+          "accepted": 0
+        },
+        {
+          "persona": "Test Architect",
+          "raised": 1,
+          "accepted": 1
+        }
+      ],
+      "git": {
+        "sha": "5db4fd615cb66bbfcc034eaa0f3acff81ea9b185",
+        "short": "5db4fd615",
+        "branch": "feat/fix-casediff-validation-context-ids",
         "pushed": null
       }
     }

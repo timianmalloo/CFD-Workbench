@@ -759,6 +759,8 @@ public static class AssistantEvalSuite
             Area: AssistantArea.Run,
             ProposalKind: AssistantProposalKind.CaseDiff,
             TargetExperimentIsQueued: true,
+            FailedRunId: "cfd-1",
+            TargetExperimentId: "exp-1",
             ExcerptLines: new Dictionary<int, string>
             {
                 [1] = "Floating point exception at iteration 140.",

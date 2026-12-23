@@ -326,9 +326,17 @@ public static class AssistantResponseContracts
         List("Knowledge ids you may cite", input.KnownKnowledgeIds);
         List("Field layers available", input.AvailableLayerIds);
         if (input.ProposalKind == AssistantProposalKind.ResultsExplanation)
+        {
             sb.Append("Separation layer (wall shear stress) available: ").Append(input.SeparationLayerAvailable ? "yes" : "no").Append('\n');
+            if (input.SeparationLayerAvailable)
+                Line("Supported separation criterion (use as separationCriterion)", input.SeparationCriterion);
+        }
         if (input.ProposalKind == AssistantProposalKind.CaseDiff)
+        {
+            Line("Failed run id (use as failedRunId)", input.FailedRunId);
+            Line("Target experiment id (use as targetExperimentId)", input.TargetExperimentId);
             sb.Append("Target experiment is queued (then createNewDraftVersion must be true): ").Append(input.TargetExperimentIsQueued ? "yes" : "no").Append('\n');
+        }
         if (input.HardMaxSpanMeters is { } hardSpan)
             sb.Append("Hard maximum span (m): ").Append(hardSpan.ToString("0.###", CultureInfo.InvariantCulture)).Append('\n');
         if (input.ExistingStationEtas is { Count: > 0 } etas)
@@ -618,8 +626,8 @@ public static class AssistantResponseContracts
                 new ContractVariant("case-diff",
                 [
                     Req("kind", Const("case-diff"), "the proposal kind"),
-                    Req("failedRunId", Str(), "the failed run id"),
-                    Req("targetExperimentId", Str(), "the experiment the draft applies to"),
+                    Req("failedRunId", Str(), "the failed run id from the validation context"),
+                    Req("targetExperimentId", Str(), "the target experiment id from the validation context"),
                     Opt("experimentIsQueued", Bool(), "whether the target experiment is queued"),
                     Opt("createNewDraftVersion", Bool(), "must be true when the target experiment is queued"),
                     Req("changes", Arr(Obj(

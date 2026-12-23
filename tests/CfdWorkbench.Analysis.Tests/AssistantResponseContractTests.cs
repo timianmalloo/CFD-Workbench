@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using CfdWorkbench.Analysis.Assistant;
 using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Results;
 using CfdWorkbench.Core.SolverSetup;
 using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
 
@@ -94,10 +95,57 @@ internal static partial class AssistantServiceTests
             return prepared.Payload.CanonicalWirePreview;
         }
 
+        string UserOf(string caseId)
+        {
+            var c = casesById[caseId];
+            var prepared = service.BuildOfflinePreview(
+                new AssistantPreviewRequest(
+                    c.Area,
+                    c.ProposalKind,
+                    AssistantService.EvalSystemPrompt,
+                    c.Prompt,
+                    ValidationContext: c.ValidationInput),
+                settings,
+                RedactionContext.Empty);
+            return prepared.Payload.UserPrompt;
+        }
+
         // c02: "Surf foil for 80 kg rider." + Stated/Inferred/Defaulted rules
         string c02 = WireOf("c02-provenance-tags");
         foreach (string token in new[] { "80", "Surf", "Stated" })
             Equal(true, c02.Contains(token, StringComparison.Ordinal), $"c02 wire preview missing '{token}'");
+
+        // Class control (VALIDATION-CONTEXT-OMITS-REQUIRED-SCHEMA-IDS): every positive eval case whose contract requires
+        // context-bound identifiers (CaseDiff failedRunId + targetExperimentId, GeometryEdit baseAcceptedId,
+        // AnalysisExplanation cited run id, ResultsExplanation sampleRunId) must deliver those identifiers in UserPrompt
+        // (quoted validation-context or user text), NEVER relying on the model copying dummy IDs from SystemPrompt's Example.
+        foreach (var c in casesById.Values.Where(x => x.ExpectShown))
+        {
+            string userWire = UserOf(c.CaseId);
+            using var expectedDoc = JsonDocument.Parse(c.ExpectedRawResponse);
+            var root = expectedDoc.RootElement;
+            if (c.ProposalKind == AssistantProposalKind.CaseDiff)
+            {
+                string failedRunId = root.GetProperty("failedRunId").GetString()!;
+                string targetExpId = root.GetProperty("targetExperimentId").GetString()!;
+                Equal(true, userWire.Contains($"Failed run id (use as failedRunId): {failedRunId}", StringComparison.Ordinal),
+                    $"{c.CaseId}: UserPrompt validation-context missing failedRunId '{failedRunId}' (must not rely on system Example)");
+                Equal(true, userWire.Contains($"Target experiment id (use as targetExperimentId): {targetExpId}", StringComparison.Ordinal),
+                    $"{c.CaseId}: UserPrompt validation-context missing targetExperimentId '{targetExpId}' (must not rely on system Example)");
+            }
+            else if (c.ProposalKind == AssistantProposalKind.GeometryEdit)
+            {
+                string baseId = root.GetProperty("baseAcceptedId").GetString()!;
+                Equal(true, userWire.Contains(baseId, StringComparison.Ordinal),
+                    $"{c.CaseId}: UserPrompt validation-context missing baseAcceptedId '{baseId}'");
+            }
+            else if (c.ProposalKind == AssistantProposalKind.ResultsExplanation &&
+                     root.TryGetProperty("sampleRunId", out var sri) && sri.ValueKind == JsonValueKind.String)
+            {
+                Equal(true, userWire.Contains(sri.GetString()!, StringComparison.Ordinal),
+                    $"{c.CaseId}: UserPrompt validation-context missing sampleRunId '{sri.GetString()}'");
+            }
+        }
 
         // c10: 90 kg, advanced, waves, 950 cm, plus explicit contract rule for 'hard' envelope bounds and '@flagged' + 'open_questions' unit-typo handling
         string c10 = WireOf("c10-f4-orca-unit-typo");
@@ -237,6 +285,47 @@ internal static partial class AssistantServiceTests
         Equal(true, user.IndexOf("run-ctx-77", quoted, StringComparison.Ordinal) > quoted, "allowed run id inside the quoted context");
         Equal(true, user.Contains("sigma=1.24", StringComparison.Ordinal), "shared numerals reach the model");
         Equal(false, prepared.Payload.SystemPrompt.Contains("run-ctx-77", StringComparison.Ordinal), "context never enters the trusted system prompt");
+
+        // CaseDiff validation-context renders FailedRunId & TargetExperimentId, and ValidateCaseDiff enforces exact ID binding when provided.
+        var caseDiffCtx = new AssistantValidationInput(
+            Area: AssistantArea.Run,
+            ProposalKind: AssistantProposalKind.CaseDiff,
+            TargetExperimentIsQueued: true,
+            FailedRunId: "run-failed-42",
+            TargetExperimentId: "exp-queued-9");
+        string renderedCaseDiff = AssistantResponseContracts.RenderValidationContext(caseDiffCtx) ?? "";
+        Equal(true, renderedCaseDiff.Contains("Failed run id (use as failedRunId): run-failed-42", StringComparison.Ordinal),
+            "CaseDiff validation-context renders FailedRunId");
+        Equal(true, renderedCaseDiff.Contains("Target experiment id (use as targetExperimentId): exp-queued-9", StringComparison.Ordinal),
+            "CaseDiff validation-context renders TargetExperimentId");
+
+        const string matchingCaseDiffJson = """{"kind":"case-diff","failedRunId":"run-failed-42","targetExperimentId":"exp-queued-9","experimentIsQueued":true,"createNewDraftVersion":true,"changes":[{"field":"maxIterations","value":3000}],"provenance":[{"fieldName":"maxIterations","tag":"Inferred","valueDisplay":"3000","reason":"More iterations"}]}""";
+        var okCaseDiff = AssistantValidators.ValidateResponse(matchingCaseDiffJson, caseDiffCtx);
+        Equal(AssistantVerdict.Shown, okCaseDiff.Verdict, "matching CaseDiff IDs pass validation");
+        Equal(ProposalDisposition.Pending, okCaseDiff.Disposition, "CaseDiff stays Pending");
+        Equal(false, okCaseDiff.TriggersRun, "CaseDiff never triggers a run");
+
+        var wrongRun = AssistantValidators.ValidateResponse(
+            matchingCaseDiffJson.Replace("\"run-failed-42\"", "\"cfd-1\"", StringComparison.Ordinal), caseDiffCtx);
+        Equal(AssistantVerdict.Refused, wrongRun.Verdict, "mismatched failedRunId is refused when context binds FailedRunId");
+        Equal("failed-run-mismatch", wrongRun.Reason, "failed-run-mismatch reason");
+
+        var wrongExp = AssistantValidators.ValidateResponse(
+            matchingCaseDiffJson.Replace("\"exp-queued-9\"", "\"exp-1\"", StringComparison.Ordinal), caseDiffCtx);
+        Equal(AssistantVerdict.Refused, wrongExp.Verdict, "mismatched targetExperimentId is refused when context binds TargetExperimentId");
+        Equal("target-experiment-mismatch", wrongExp.Reason, "target-experiment-mismatch reason");
+
+        // ResultsExplanation validation-context renders Supported separation criterion when SeparationLayerAvailable is true.
+        var resultsWithSep = new AssistantValidationInput(
+            Area: AssistantArea.Results,
+            ProposalKind: AssistantProposalKind.ResultsExplanation,
+            SampleRunId: "sample-9",
+            SeparationLayerAvailable: true,
+            SeparationCriterion: FieldEvidenceManifest.SkinFrictionConvergenceCriterion,
+            AvailableLayerIds: new HashSet<string>(StringComparer.Ordinal) { "SurfaceCp", "SurfaceCf", "Separation" });
+        string renderedResults = AssistantResponseContracts.RenderValidationContext(resultsWithSep) ?? "";
+        Equal(true, renderedResults.Contains("Supported separation criterion (use as separationCriterion): skin-friction-line convergence", StringComparison.Ordinal),
+            "ResultsExplanation validation-context renders supported separation criterion when available");
     }
 
     /// <summary>Every construction of a preview request in src names its validation context (class sweep, not one site).</summary>
@@ -260,6 +349,19 @@ internal static partial class AssistantServiceTests
         }
         Equal(true, sites >= 9, $"expected the 9 preview sites (7 Desktop views, the Notebook builder, the CLI), found {sites}");
         Equal("", string.Join("; ", offenders), "preview requests without ValidationContext:");
+
+        // Production sibling sweep control (VALIDATION-CONTEXT-OMITS-REQUIRED-SCHEMA-IDS):
+        // - Area 5 RunWorkspaceView CaseDiff must populate FailedRunId and TargetExperimentId on AssistantValidationInput.
+        // - Area 6 ResultsWorkspaceView ResultsExplanation must populate AvailableLayerIds and SeparationCriterion on AssistantValidationInput.
+        string runViewSrc = File.ReadAllText(Path.Combine(RepoRoot(), "src", "CfdWorkbench.Desktop", "Run", "RunWorkspaceView.axaml.cs"));
+        Equal(true, runViewSrc.Contains("FailedRunId:", StringComparison.Ordinal) &&
+                    runViewSrc.Contains("TargetExperimentId:", StringComparison.Ordinal),
+            "RunWorkspaceView CaseDiff AssistantValidationInput must pass FailedRunId and TargetExperimentId");
+
+        string resultsViewSrc = File.ReadAllText(Path.Combine(RepoRoot(), "src", "CfdWorkbench.Desktop", "Results", "ResultsWorkspaceView.axaml.cs"));
+        Equal(true, resultsViewSrc.Contains("AvailableLayerIds:", StringComparison.Ordinal) &&
+                    resultsViewSrc.Contains("SeparationCriterion:", StringComparison.Ordinal),
+            "ResultsWorkspaceView ResultsExplanation AssistantValidationInput must pass AvailableLayerIds and SeparationCriterion");
     }
 
     private static void OnlyBuildOfflinePreviewBuildsAWirePayload()

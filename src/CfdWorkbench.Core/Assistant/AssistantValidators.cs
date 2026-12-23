@@ -207,7 +207,8 @@ public sealed record AssistantValidationInput(
     // FR-038's CFD step (Ruling 311 Q9 lifted for it): the reply proposes the guided loop's one-point 2D-section check.
     bool GuidedSectionCfdCheck = false,
     IReadOnlyDictionary<string, IReadOnlyList<double>>? MovableChannelEtas = null,
-    string? PacketBlake3 = null, string? CouncilStage = null, IReadOnlySet<BlindCandidateId>? CouncilTargets = null);
+    string? PacketBlake3 = null, string? CouncilStage = null, IReadOnlySet<BlindCandidateId>? CouncilTargets = null,
+    string? FailedRunId = null, string? TargetExperimentId = null);
 
 public sealed record AssistantResponseValidation(
     AssistantVerdict Verdict,
@@ -952,9 +953,15 @@ public static class AssistantValidators
 
             if (!TryGetRequiredString(root, "failedRunId", out string failedRunId))
                 return Refused("missing-failed-run-id", "Proposal refused: failedRunId is required.", input.FallbackText);
+            if (!string.IsNullOrWhiteSpace(input.FailedRunId) &&
+                !string.Equals(input.FailedRunId.Trim(), failedRunId.Trim(), StringComparison.Ordinal))
+                return Refused("failed-run-mismatch", $"Proposal refused: failedRunId '{failedRunId.Trim()}' does not match selected run '{input.FailedRunId.Trim()}'.", input.FallbackText);
 
             if (!TryGetRequiredString(root, "targetExperimentId", out string targetExperimentId))
                 return Refused("missing-target-experiment-id", "Proposal refused: targetExperimentId is required.", input.FallbackText);
+            if (!string.IsNullOrWhiteSpace(input.TargetExperimentId) &&
+                !string.Equals(input.TargetExperimentId.Trim(), targetExperimentId.Trim(), StringComparison.Ordinal))
+                return Refused("target-experiment-mismatch", $"Proposal refused: targetExperimentId '{targetExperimentId.Trim()}' does not match target experiment '{input.TargetExperimentId.Trim()}'.", input.FallbackText);
 
             bool payloadQueued = false;
             if (root.TryGetProperty("experimentIsQueued", out var qEl) && qEl.ValueKind != JsonValueKind.Null)

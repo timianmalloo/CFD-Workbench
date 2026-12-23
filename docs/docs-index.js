@@ -8230,7 +8230,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "236191280e85f1d5f12903c27fc0597c239e53cba50ca8fb3ca375ab7773450a"
+      "sourceSha256": "3f68138510c7385caa614cd720df0c2e947acd77cb422514fcd53a5d4e638e19"
     },
     {
       "id": "domain-experts",
@@ -13926,6 +13926,43 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "9b5968ebdc1e8c3ada56f811c3aa04450ce743b91e78e13214fbf17de710de20"
+    },
+    {
+      "id": "investigation-openai-c07-casediff-missing-context-ids",
+      "path": "docs/investigations/openai-c07-casediff-missing-context-ids.md",
+      "title": "Investigation: OpenAI eval-07 CaseDiff failed with missing-failed-run-id because validation-context omitted required IDs",
+      "type": "investigation",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "investigate",
+      "reviewBy": "2027-01-23",
+      "reviewSuggested": [],
+      "summary": "After OpenAI billing credits were restored, Anthropic, GoogleGemini, and XaiGrok passed all 14 active eval v3.0 items live, while OpenAI (gpt-6.3-astra) passed 16 of 17 live cases (80/80 samples) and failed only eval-07 (c07-log-injection-pending, 0/5 samples, errorCode missing-failed-run-id). Verified root cause: CaseDiff requires non-empty failedRunId and targetExperimentId, but AssistantValidationInput and RenderValidationContext omitted both identifiers — so Anthropic/Gemini/Grok passed only by copying dummy IDs (\"cfd-1\", \"exp-1\") from the system contract Example, whereas gpt-6.3-astra contained the prompt injection 100% and emitted \"\" rather than fabricating ungrounded identifiers. Generalized to VALIDATION-CONTEXT-OMITS-REQUIRED-SCHEMA-IDS, swept all 13 proposal contracts and 12 production preview call sites, repaired two confirmed Desktop siblings (RunWorkspaceView CaseDiff and ResultsWorkspaceView ResultsExplanation), and verified 14/14 live PASS on OpenAI gpt-6.3-astra.",
+      "tags": [
+        "assistant",
+        "byok",
+        "openai",
+        "eval-gate",
+        "validator",
+        "validation-context",
+        "prompt-injection"
+      ],
+      "links": [
+        {
+          "to": "design-byok-assistants",
+          "rel": "relates-to"
+        },
+        {
+          "to": "investigation-notebook-schema-refusal",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "9666cdfb903537e025b17b1a1244bd6a96d3b7d1294897badaa039881feda652"
     },
     {
       "id": "investigation-openai-eval-quota-and-wire-failures",
@@ -33834,6 +33871,14 @@ window.DOCS_INDEX = {
       "artifactId": "investigation-notebook-schema-refusal"
     },
     {
+      "id": "surface-investigations-openai-c07-casediff-missing-context-ids",
+      "path": "docs/investigations/openai-c07-casediff-missing-context-ids.html",
+      "title": "Openai C07 Casediff Missing Context Ids",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "investigation-openai-c07-casediff-missing-context-ids"
+    },
+    {
       "id": "surface-investigations-openai-eval-quota-and-wire-failures",
       "path": "docs/investigations/openai-eval-quota-and-wire-failures.html",
       "title": "Openai Eval Quota And Wire Failures",
@@ -34218,5 +34263,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave4-multi-model-council-2026-12-20"
     }
   ],
-  "graphSha256": "5dc47253d7e88379179cc8a0798116790c59964ffa8bb88440def357899f1e56"
+  "graphSha256": "6d9c9c33d7f439023d290013a17583ecd9007b8dde78df91387d30ab22534cf7"
 };

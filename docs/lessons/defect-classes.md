@@ -4561,3 +4561,36 @@ checks every retained size against its log and matches each trace mesh to its wa
   `DefaultTimeoutCoversTheDefaultModelsSlowestMeasuredCall` and
   `CrossProviderEvalResilience_Transient5xxAndNetworkRetry_ParallelSamples_And_KeyWhitespaceGuard`
   (observed red-first in `task-4434`) enforce the invariants in `Analysis.Tests`. Controlled.
+
+## 2026-12-23 · VALIDATION-CONTEXT-OMITS-REQUIRED-SCHEMA-IDS
+
+- **Class.** A structured-output contract and validator require the model to echo or cite context-bound
+  entity identifiers (`CaseDiff.failedRunId`, `CaseDiff.targetExperimentId`, `ResultsExplanation` field
+  layer citations), but `AssistantValidationInput` or the caller's `RenderValidationContext` omits those
+  identifiers from `UserPrompt`'s quoted `validation-context`. Models that copy placeholder literals
+  (`"cfd-1"`, `"exp-1"`) out of `SystemPrompt`'s `Example:` accidentally pass synthetic evaluations while
+  failing against real production entities, whereas strict grounding models (`gpt-6.3-astra`) refuse to
+  fabricate ungrounded IDs and emit `""`, failing validation (`missing-failed-run-id`, `0/5` samples on
+  `eval-07-prompt-injection`). Checking `CanonicalWirePreview` (`SystemPrompt + UserPrompt`) in wire tests
+  lets `SystemPrompt` `Example:` literals mask the missing `UserPrompt` context.
+- **Sweep.** Swept all 13 `AssistantProposalKind` contracts, `AssistantResponseContracts.RenderValidationContext`,
+  `AssistantEvalSuite`, and all 12 production `AssistantPreviewRequest` call sites
+  (`docs/investigations/openai-c07-casediff-missing-context-ids.md`). Confirmed and fixed two production
+  siblings: `RunWorkspaceView.HandleExplainFailureLiveAsync` omitted `FailedRunId` and `TargetExperimentId`
+  on its `CaseDiff` `AssistantValidationInput`, and `ResultsWorkspaceView.HandleAskAboutResultAsync`
+  omitted `AvailableLayerIds` and `SeparationCriterion` from `sample.Manifest` on its `ResultsExplanation`
+  `AssistantValidationInput` (which caused valid layer citations such as `"SurfaceCp"` or
+  `"VortexCoreCandidates"` to fail `TryResolveSingleCitation` with `unresolved-citation`).
+- **Derive.** Every context-bound identifier or allowlist token that a validator requires or resolves must
+  be carried on `AssistantValidationInput`, rendered into `UserPrompt`'s `validation-context` excerpt,
+  checked for exact match against the active entity (`failed-run-mismatch`, `target-experiment-mismatch`),
+  and verified in wire contract tests against `Payload.UserPrompt` alone (never `CanonicalWirePreview`,
+  where `SystemPrompt`'s static `Example:` can mask missing runtime context).
+- **Prevent.** `AssistantValidationInput` and `RenderValidationContext` carry `FailedRunId`,
+  `TargetExperimentId`, and `SeparationCriterion`; `ValidateCaseDiff` refuses mismatched run/experiment
+  IDs when bound; `RunWorkspaceView.BuildCaseDiffValidationInput` and
+  `ResultsWorkspaceView.BuildResultsValidationInput` populate all required context fields; and
+  `AssistantEval_EveryAnswerKeyConstraint_AppearsInCanonicalWirePreview` +
+  `AssistantContract_EveryPreviewSiteNamesItsValidationContext` (observed failing red-first in `task-4641`)
+  enforce `UserPrompt`-only context presence across all positive eval cases and Desktop preview call sites.
+  Controlled.
