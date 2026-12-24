@@ -75,6 +75,85 @@ internal static class MultiModelRigorCouncilTests
         Check("MultiModelRigorCouncil_Cancel_MidStageWithinTwoSecondsKeepsFacts", Cancel);
         Check("MultiModelRigorCouncil_RealCompute_GoalSeekerFeedsReceiptsAndPacket", RealCompute);
         Check("MultiModelRigorCouncil_FourSeats_WithXaiGrokCoordinator_ConvergesBlindlyAndScrubsIdentity", FourSeatsWithXaiGrok);
+        Check("MultiModelRigorCouncil_SkipSlowSeat_UnblocksStageEmitsFactSuccessionAndEnforcesTwoSeatFloor", SkipSlowSeatAndQuorumFloor);
+    }
+
+    private static void SkipSlowSeatAndQuorumFloor()
+    {
+        var fx = new Fixture() { Coordinator = A };
+        // Tie Round-1 metrics (with non-cavitating TipSuction < Sigma) so Stage 2 (collaborate) runs,
+        // and give surviving seats O and G distinct Stage-2 archetypes (North vs South) so each reviews the other's finalist.
+        fx.Measure = (_, _) => new(38, 26, TipSuction: 0.6);
+        using var openParked = new CountdownEvent(1);
+        using var collabParked = new CountdownEvent(1);
+        using var collabRelease = new ManualResetEventSlim(false);
+        fx.Hold = (provider, stage) => (provider, stage) switch
+        {
+            (A, "open") => openParked,
+            _ => null
+        };
+        fx.Collaborate = (seat, _) =>
+        {
+            if (seat == O)
+            {
+                collabParked.Signal();
+                collabRelease.Wait(TimeSpan.FromSeconds(5));
+            }
+            return Strategy(seat == O ? North : South, inherits: [Trait(0)]);
+        };
+
+        var updates = new ConcurrentQueue<CouncilProgressUpdate>();
+        var progress = new SimpleProgress<CouncilProgressUpdate>(u => updates.Enqueue(u));
+        var preview = fx.PreviewAsync().GetAwaiter().GetResult();
+        var runTask = fx.Council.RunDetailedAsync(preview.Consent with { Accepted = true }, progress);
+
+        // Wait for Seat A (coordinator) to enter Stage 1 (open) and block.
+        Require(openParked.Wait(TimeSpan.FromSeconds(5)), "Seat A did not reach open stage hold");
+        var skippableAt3 = fx.Council.GetSkippableProviders();
+        Require(skippableAt3.Contains(A), $"Expected Seat A in GetSkippableProviders, got [{string.Join(",", skippableAt3)}]");
+
+        // Skip slow coordinator seat A -> must return true, unblock Stage 1, and drop remaining seats to 2 (O and G).
+        Equal(true, fx.Council.TrySkipSeat(A), "TrySkipSeat(A) should succeed when 3 seats are active");
+
+        // Wait for Stage 2 (collaborate) where only 2 seats remain (O and G): quorum floor MUST refuse skipping a 2nd seat!
+        Require(collabParked.Wait(TimeSpan.FromSeconds(5)), "Seat O did not reach collaborate stage");
+        Equal(0, fx.Council.GetSkippableProviders().Count, "At 2 remaining seats, GetSkippableProviders must be empty");
+        Equal(false, fx.Council.TrySkipSeat(O), "At 2 remaining seats, TrySkipSeat(O) must refuse to preserve 2-seat council quorum");
+        collabRelease.Set();
+
+        var result = runTask.GetAwaiter().GetResult();
+        Equal(CouncilOutcome.Converged, result.Outcome, Why(result));
+        Equal(true, result.DegradedQuorum);
+        Equal("2-model council (1 seat unavailable)", result.Badge);
+        Require(result.Report.Facts.Any(f => f.Kind == "seat-unavailable" &&
+            f.Data.TryGetProperty("code", out var c) && c.GetString() == "WING-COUNCIL-SEAT-SKIPPED"),
+            "Skipping Seat A must emit seat-unavailable fact with WING-COUNCIL-SEAT-SKIPPED");
+        Require(result.Report.Facts.Any(f => f.Kind == "coordinator-succession" &&
+            f.Data.GetProperty("from").GetString() == "seat-1"),
+            "Skipping coordinator Seat A must trigger coordinator-succession from seat-1");
+
+        // UX-1: every emitted ConsoleLine and SeatStatuses entry must use clean human provider names and zero raw internal codes.
+        string[] rawEnums = ["OpenAiCompatible", "GoogleGemini", "XaiGrok"];
+        foreach (var u in updates)
+        {
+            foreach (string s in u.SeatStatuses)
+            {
+                foreach (string bad in rawEnums)
+                    Require(!s.Contains(bad, StringComparison.Ordinal), $"SeatStatuses leaked raw enum '{bad}': '{s}'");
+            }
+            if (!string.IsNullOrWhiteSpace(u.ConsoleLine))
+            {
+                foreach (string bad in rawEnums)
+                    Require(!u.ConsoleLine.Contains(bad, StringComparison.Ordinal), $"ConsoleLine leaked raw enum '{bad}': '{u.ConsoleLine}'");
+                Require(!Regex.IsMatch(u.ConsoleLine, @"\b(?:ASSISTANT|WING)-[A-Z0-9-]+\b"),
+                    $"ConsoleLine leaked raw internal code: '{u.ConsoleLine}'");
+            }
+        }
+    }
+
+    private sealed class SimpleProgress<T>(Action<T> handler) : IProgress<T>
+    {
+        public void Report(T value) => handler(value);
     }
 
     private static void FourSeatsWithXaiGrok()

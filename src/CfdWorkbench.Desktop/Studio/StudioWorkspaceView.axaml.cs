@@ -202,6 +202,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     private bool samplingVelocity;
     private readonly DispatcherTimer busyHeartbeatTimer;
     private ActiveStudioBusyOperation? activeBusyOp;
+    private readonly Queue<string> studioBusyConsoleLines = new();
     private CancellationTokenSource? activeBusyCts;
     private bool syncingControls;
     private bool offlineDismissed;
@@ -408,7 +409,8 @@ public sealed partial class StudioWorkspaceView : UserControl
                 latestLocalEval = null;
                 latestNarrative = null;
                 FlowViewport.StiffnessGhost = null;
-                if (IsVisible && !executingStudioMutation)
+                bool studioActive = IsVisible || this.FindAncestorOfType<ShellHost>()?.IsStudioActive == true;
+                if (studioActive && !executingStudioMutation)
                     ScheduleLocalEvaluation(surfaceHash);
             }
         }
@@ -754,10 +756,22 @@ public sealed partial class StudioWorkspaceView : UserControl
                 }
             }
 
-            // Greenfield / explicit new-wing free-text brief (RC-5): AI-first synthesis when BYOK V3 is ready;
-            // NEVER silently stamp out a regex preset clone when offline or V2-locked!
+            // Greenfield / explicit new-wing free-text brief (RC-5):
+            // When >= 2 evaluated council seats are ready, enter the full end-to-end Multi-Model Design Council +
+            // local screening + auto-promote loop by default instead of forcing manual step-by-step commands!
             var extracted = StudioBriefExtractor.ExtractFromPlainText(briefText, activeFoilReq);
             bool requestsCreation = extracted.RequestsImmediateSeed || StudioBriefExtractor.RequestsExplicitNewWingReset(briefText);
+            if ((extracted.MatchedAnyField || requestsCreation) && await HasReadyCouncilQuorumAsync())
+            {
+                return await ExecuteWingEndToEndLoopAsync(
+                    new StudioSlashCommand.Wing(
+                        briefText,
+                        "run",
+                        Brief: new StudioWingBriefArgs(NaturalBriefText: briefText)),
+                    briefText,
+                    sw);
+            }
+
             string offlineSeedCommand = StudioBriefExtractor.BuildSeedCommand(
                 extracted.MatchedAnyField ? extracted.Document : (activeFoilReq ?? DefaultFoilReq2.Value),
                 acknowledgeFlagged: true);
@@ -978,8 +992,9 @@ public sealed partial class StudioWorkspaceView : UserControl
                 texts.Add(tb.Text);
             else if (node is TextBox tbox)
             {
-                // Skip raw canonical JSON wire preview box (protocol schema text, not authored UI copy; SEC-6).
-                if (ReferenceEquals(tbox, ByokPayloadPreviewBox) || string.Equals(tbox.Name, "CouncilPacketPreviewBox", StringComparison.Ordinal))
+                // Skip raw canonical JSON wire preview boxes only; live console copy remains checked for LAB-01 / FR-020 hygiene.
+                if (ReferenceEquals(tbox, ByokPayloadPreviewBox) ||
+                    string.Equals(tbox.Name, "CouncilPacketPreviewBox", StringComparison.Ordinal))
                     return;
                 if (!string.IsNullOrWhiteSpace(tbox.Watermark))
                     texts.Add(tbox.Watermark);
@@ -1916,6 +1931,11 @@ public sealed partial class StudioWorkspaceView : UserControl
         StudioBusyDetailText.Text = isNetworkCall && timeoutSeconds is { } tSec
             ? StudioCopy.FormatBusyNetworkDetail(0.0, tSec)
             : StudioCopy.FormatBusyLocalDetail(0.0);
+        studioBusyConsoleLines.Clear();
+        StudioBusyConsoleBox.Text = "";
+        StudioBusyConsoleBox.IsVisible = false;
+        StudioBusySkipSeatPanel.Children.Clear();
+        StudioBusySkipSeatPanel.IsVisible = false;
         StudioBusyCancelButton.IsVisible = cts is not null;
         StudioBusyCard.IsVisible = true;
         busyHeartbeatTimer.Start();
@@ -1975,9 +1995,62 @@ public sealed partial class StudioWorkspaceView : UserControl
         activeBusyOp = null;
         StudioBusyProgressBar.IsIndeterminate = false;
         StudioBusyProgressBar.Value = 50;
+        studioBusyConsoleLines.Clear();
+        StudioBusyConsoleBox.Text = "";
+        StudioBusyConsoleBox.IsVisible = false;
+        StudioBusySkipSeatPanel.Children.Clear();
+        StudioBusySkipSeatPanel.IsVisible = false;
         StudioBusyCancelButton.IsVisible = false;
         StudioBusyCard.IsVisible = false;
         UpdatePromptChrome();
+    }
+
+    internal void AppendStudioBusyConsoleLine(string? rawLine)
+    {
+        if (string.IsNullOrWhiteSpace(rawLine))
+            return;
+        double elapsed = activeBusyOp?.Clock.Elapsed.TotalSeconds ?? 0.0;
+        string clean = SanitizeUserText(rawLine.Trim());
+        if (string.IsNullOrWhiteSpace(clean))
+            return;
+        string stamped = string.Create(CultureInfo.InvariantCulture, $"[{elapsed:0.0}s] {clean}");
+        if (studioBusyConsoleLines.Count > 0 && studioBusyConsoleLines.LastOrDefault() == stamped)
+            return;
+        studioBusyConsoleLines.Enqueue(stamped);
+        while (studioBusyConsoleLines.Count > 24)
+            studioBusyConsoleLines.Dequeue();
+        StudioBusyConsoleBox.Text = string.Join("\n", studioBusyConsoleLines);
+        StudioBusyConsoleBox.CaretIndex = StudioBusyConsoleBox.Text.Length;
+        StudioBusyConsoleBox.IsVisible = true;
+    }
+
+    internal void UpdateStudioBusySkipSeats(
+        IReadOnlyList<AssistantProviderKind>? skippableProviders,
+        Action<AssistantProviderKind>? onSkip)
+    {
+        StudioBusySkipSeatPanel.Children.Clear();
+        if (skippableProviders is not { Count: > 0 } || onSkip is null)
+        {
+            StudioBusySkipSeatPanel.IsVisible = false;
+            return;
+        }
+
+        foreach (var provider in skippableProviders)
+        {
+            string display = CfdWorkbench.Desktop.Assistant.AssistantCopy.ProviderDisplayName(provider);
+            string label = StudioCopy.CouncilSkipSeatButton(display);
+            var btn = new Button
+            {
+                Name = $"CouncilSkipSeatButton_{provider}",
+                Content = label,
+                Classes = { "cli-term-action" }
+            };
+            AutomationProperties.SetName(btn, label);
+            var captured = provider;
+            btn.Click += (_, _) => onSkip(captured);
+            StudioBusySkipSeatPanel.Children.Add(btn);
+        }
+        StudioBusySkipSeatPanel.IsVisible = StudioBusySkipSeatPanel.Children.Count > 0;
     }
 
     private void CancelActiveStudioBusyOperation()
@@ -2099,10 +2172,14 @@ public sealed partial class StudioWorkspaceView : UserControl
         ByokConsentCard.IsVisible = false;
 
         string cleanModel = StudioCopy.SanitizeModelDisplay(pending.Call.ResolvedModelId);
-        int timeoutSec = Math.Clamp(
-            pending.Call.SettingsSnapshot.TimeoutSeconds,
-            AssistantSettings.MinTimeoutSeconds,
-            AssistantSettings.MaxTimeoutSeconds);
+        bool isLoopbackCall = Uri.TryCreate((pending.Call.SettingsSnapshot.EndpointUrl ?? "").Trim(), UriKind.Absolute, out var callUri) &&
+            callUri.IsLoopback;
+        int timeoutSec = isLoopbackCall && pending.Call.SettingsSnapshot.TimeoutSeconds > 0
+            ? Math.Clamp(
+                pending.Call.SettingsSnapshot.TimeoutSeconds,
+                AssistantSettings.MinTimeoutSeconds,
+                AssistantSettings.MaxTimeoutSeconds)
+            : AssistantSettings.NoTimeoutSeconds;
         string phaseLabel = pending switch
         {
             PendingStudioByokConsent.InitialDecomp => $"Step 1 of 2: Decomposing riding brief with {cleanModel}\u2026",
@@ -2125,6 +2202,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             timeoutSec,
             isNetworkCall: true,
             cts: busyCts);
+        AppendStudioBusyConsoleLine($"Connecting to {cleanModel} ({pending.Call.EndpointOrigin})…");
         OnStatusReported?.Invoke(new StatusReport($"Waiting for {cleanModel} \u2014 {phaseLabel}"));
 
         try
@@ -5288,13 +5366,14 @@ public sealed partial class StudioWorkspaceView : UserControl
         ShowSectionCp(slice);
         if (slice is null)
         {
-            if (TryDescribeCandidateStation(eta, out double chordMm, out string profileId))
+            if (TryDescribeCandidateStation(eta, out double chordMm, out string profileId, out double? tcPct))
             {
+                string tcPart = tcPct is { } tc ? string.Create(CultureInfo.InvariantCulture, $" · t/c {tc:0.0}%") : "";
                 SliceMetricsText.Text = latestLocalEval is { } loc
                     ? string.Create(CultureInfo.InvariantCulture,
-                        $"Station η {eta:+0.00;-0.00;0.00} · chord {chordMm:0.0} mm · {profileId} · span {loc.SpanMeters * 1000.0:0} mm · Cl {loc.Cl:0.00} · AR {loc.AspectRatio:0.00}")
+                        $"Station η {eta:+0.00;-0.00;0.00} · chord {chordMm:0.0} mm{tcPart} · {profileId} · span {loc.SpanMeters * 1000.0:0} mm · Cl {loc.Cl:0.00} · AR {loc.AspectRatio:0.00}")
                     : string.Create(CultureInfo.InvariantCulture,
-                        $"Station η {eta:+0.00;-0.00;0.00} · chord {chordMm:0.0} mm · {profileId}");
+                        $"Station η {eta:+0.00;-0.00;0.00} · chord {chordMm:0.0} mm{tcPart} · {profileId}");
                 return;
             }
 
@@ -5503,14 +5582,26 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
     }
 
-    private bool TryDescribeCandidateStation(double eta, out double chordMm, out string profileId)
+    private bool TryDescribeCandidateStation(double eta, out double chordMm, out string profileId, out double? thicknessPercent)
     {
         chordMm = 0.0;
         profileId = "root";
+        thicknessPercent = null;
         if (FlowViewport.CandidateSurface is not { Sections.Count: >= 2 } surface)
             return false;
 
         double absEta = Math.Clamp(Math.Abs(eta), 0.0, 1.0);
+        try
+        {
+            if (controller?.Inspection is not null)
+            {
+                var frame = Placement.Frame(controller.ActiveSession.Snapshot().Source, absEta);
+                thicknessPercent = frame.ThicknessRatio * 100.0;
+            }
+        }
+        catch (ContractError)
+        {
+        }
         int lo = 0;
         while (lo + 1 < surface.Sections.Count && surface.Sections[lo + 1].Eta <= absEta)
             lo++;
@@ -5644,12 +5735,14 @@ public sealed partial class StudioWorkspaceView : UserControl
         var slice = ResolveSlice(FlowViewport.SliceEta);
         if (slice is null)
         {
-            if (TryDescribeCandidateStation(FlowViewport.SliceEta, out double candChordMm, out string candProfile))
+            if (TryDescribeCandidateStation(FlowViewport.SliceEta, out double candChordMm, out string candProfile, out double? candTcPct))
             {
                 double halfSpanM = latestLocalEval?.HalfSpanMeters ?? (controller?.Estimates?.SpanMeters ?? 0.0) * 0.5;
                 AddKeyValueRow(TableSliceRows, "Normalized span η", string.Create(CultureInfo.InvariantCulture, $"{FlowViewport.SliceEta:+0.00;-0.00;0.00}"));
                 AddKeyValueRow(TableSliceRows, "Span coordinate", string.Create(CultureInfo.InvariantCulture, $"{FlowViewport.SliceEta * halfSpanM * 1000.0:0.0} mm"));
                 AddKeyValueRow(TableSliceRows, "Local chord", string.Create(CultureInfo.InvariantCulture, $"{candChordMm:0.0} mm"));
+                if (candTcPct is { } tcVal)
+                    AddKeyValueRow(TableSliceRows, "Local thickness", string.Create(CultureInfo.InvariantCulture, $"{tcVal:0.00} % c"));
                 AddKeyValueRow(TableSliceRows, "Governing profile", candProfile);
                 AddKeyValueRow(TableSliceRows, "3D CFD surface fields", FlowViewport.IsFlowStale ? "Out of date for active revision" : "Not run yet");
             }

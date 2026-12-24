@@ -702,31 +702,42 @@ public static class StudioSlashCommandParser
         {
             return tokens.Count == 2
                 ? Ok(new StudioSlashCommand.Wing(raw, "help"))
-                : Fail(SyntaxErrorCode, "Usage: /wing [help | brief | strategize | council [stop] | goal-seek | promote <slug>]");
+                : Fail(SyntaxErrorCode, "Usage: /wing [help | <brief> | brief | strategize | council [stop] | goal-seek | promote <slug>]");
+        }
+
+        if (sub is "run" or "auto" or "design")
+            return ParseWingBrief(raw, tokens, startIndex: 2, subcommand: "run");
+
+        if (sub.StartsWith("--", StringComparison.Ordinal) ||
+            tokens.Count >= 3 && sub is not ("brief" or "council" or "strategize" or "goal-seek" or "promote") ||
+            sub is "downwind" or "surf" or "wingfoil-freeride" or "freeride" or "pump" or "wingfoil-race" or "race" or "wingfoil-surf")
+        {
+            return ParseWingBrief(raw, tokens, startIndex: 1, subcommand: "run");
         }
 
         return sub switch
         {
-            "brief" => ParseWingBrief(raw, tokens),
+            "brief" => ParseWingBrief(raw, tokens, startIndex: 2, subcommand: "brief"),
             "council" when tokens.Count == 3 && tokens[2].Equals("stop", StringComparison.OrdinalIgnoreCase)
                 => Ok(new StudioSlashCommand.Wing(raw, "council-stop")),
             "strategize" or "council" => ParseWingStrategyOptions(raw, tokens, sub),
             "goal-seek" => ParseWingGoalSeek(raw, tokens),
             "promote" => ParseWingPromote(raw, tokens),
-            _ => Fail(SyntaxErrorCode, $"Unknown /wing subcommand '{tokens[1]}'. Use /wing brief, /wing strategize, /wing council [stop], /wing goal-seek, /wing promote <slug>, or /wing help.")
+            _ => Fail(SyntaxErrorCode, $"Unknown /wing subcommand '{tokens[1]}'. Pass a brief directly (/wing --discipline ...) or use /wing brief, /wing strategize, /wing council [stop], /wing goal-seek, /wing promote <slug>, or /wing help.")
         };
     }
 
-    private static StudioCommandParseResult ParseWingBrief(string raw, List<string> tokens)
+    private static StudioCommandParseResult ParseWingBrief(string raw, List<string> tokens, int startIndex = 2, string subcommand = "brief")
     {
         string? discipline = null;
         double? loadN = null, massKg = null, kitKg = null, depthM = null, maxSpanM = null, areaM2 = null, fuselageMm = null, teFloorMm = null, taper = null;
         IReadOnlyList<double>? speedsKn = null;
         bool allowThinTe = false;
         string? thinTeReason = null;
+        int? seed = null;
         var naturalWords = new List<string>();
 
-        for (int i = 2; i < tokens.Count; i++)
+        for (int i = startIndex; i < tokens.Count; i++)
         {
             string tok = tokens[i];
             if (!tok.StartsWith("--", StringComparison.Ordinal))
@@ -814,8 +825,13 @@ public static class StudioSlashCommandParser
                         return Fail(RangeErrorCode, $"Invalid taper '{val}'. Expected [0.02, 1.00].");
                     taper = tap;
                     break;
+                case "--seed":
+                    if (!int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedSeed))
+                        return Fail(RangeErrorCode, $"Invalid seed '{val}'. Expected a 32-bit integer.");
+                    seed = parsedSeed;
+                    break;
                 default:
-                    return Fail(SyntaxErrorCode, $"Unknown /wing brief option '{tok}'.");
+                    return Fail(SyntaxErrorCode, $"Unknown /wing {subcommand} option '{tok}'.");
             }
         }
 
@@ -839,7 +855,7 @@ public static class StudioSlashCommandParser
             Taper: taper,
             NaturalBriefText: naturalText);
 
-        return Ok(new StudioSlashCommand.Wing(raw, "brief", Brief: briefArgs));
+        return Ok(new StudioSlashCommand.Wing(raw, subcommand, Brief: briefArgs, RngSeed: seed));
     }
 
     private static StudioCommandParseResult ParseWingStrategyOptions(string raw, List<string> tokens, string sub)

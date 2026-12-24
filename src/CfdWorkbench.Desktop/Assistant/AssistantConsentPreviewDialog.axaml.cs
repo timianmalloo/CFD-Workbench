@@ -126,6 +126,27 @@ public partial class AssistantConsentPreviewDialog : Window
         SetBusyUi(true);
         using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         activeSendCts = linkedCts;
+        var sendClock = System.Diagnostics.Stopwatch.StartNew();
+        string liveStreamDetail = "connecting…";
+        string activeModelDisplay = prepared.ResolvedModelId;
+        void RefreshSemanticBusyStatus()
+        {
+            string next = $"{AssistantCopy.SendingToModelStatus} {activeModelDisplay} · {liveStreamDetail} (Cancel to stop)";
+            if (!string.Equals(BusyStatusText.Text, next, StringComparison.Ordinal))
+                BusyStatusText.Text = next;
+        }
+        void RefreshElapsedClock()
+        {
+            double sec = sendClock.Elapsed.TotalSeconds;
+            BusyElapsedText.Text = string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"[{sec:0.0} s]");
+        }
+        var liveTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        liveTimer.Tick += (_, _) => RefreshElapsedClock();
+        liveTimer.Start();
+        RefreshSemanticBusyStatus();
+        RefreshElapsedClock();
         try
         {
             sent = true;
@@ -133,7 +154,37 @@ public partial class AssistantConsentPreviewDialog : Window
                 prepared,
                 prepared.Payload.PayloadSha256,
                 validationInput,
-                linkedCts.Token);
+                linkedCts.Token,
+                onStreamProgress: sp =>
+                {
+                    string phase = sp.Phase switch
+                    {
+                        LlmStreamPhase.Connecting => "connecting…",
+                        LlmStreamPhase.Connected => "connected · waiting for first token…",
+                        LlmStreamPhase.Thinking => "thinking…",
+                        LlmStreamPhase.ReceivingJson => "streaming JSON…",
+                        _ => "checking reply structure…"
+                    };
+                    string charsNote = sp.Phase switch
+                    {
+                        LlmStreamPhase.Thinking when sp.ReasoningChars > 0 => $" · {sp.ReasoningChars} chars",
+                        LlmStreamPhase.ReceivingJson when sp.OutputChars > 0 => $" · {sp.OutputChars} chars",
+                        _ => ""
+                    };
+                    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    {
+                        if (!busy) return;
+                        double sec = sendClock.Elapsed.TotalSeconds;
+                        BusyElapsedText.Text = string.Create(
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            $"[{sec:0.0} s]{charsNote}");
+                        if (!string.Equals(liveStreamDetail, phase, StringComparison.Ordinal))
+                        {
+                            liveStreamDetail = phase;
+                            RefreshSemanticBusyStatus();
+                        }
+                    });
+                });
             ExecutionResult = result;
             RenderProposalStep(result);
             return result;
@@ -171,6 +222,7 @@ public partial class AssistantConsentPreviewDialog : Window
         }
         finally
         {
+            liveTimer.Stop();
             activeSendCts = null;
             busy = false;
             SetBusyUi(false);
@@ -292,7 +344,11 @@ public partial class AssistantConsentPreviewDialog : Window
     private void SetBusyUi(bool isBusy)
     {
         BusyBanner.IsVisible = isBusy;
-        BusyStatusText.Text = AssistantCopy.SendingToModelStatus;
+        if (!isBusy)
+        {
+            BusyStatusText.Text = AssistantCopy.SendingToModelStatus;
+            BusyElapsedText.Text = "";
+        }
         SendButton.IsEnabled = !isBusy;
         RetryButton.IsEnabled = !isBusy;
         EditPromptButton.IsEnabled = !isBusy;

@@ -407,8 +407,12 @@ public static class StepSelector
             }
             if (stepId == "os.restart")
             {
-                bool wslReady = survey.WslAvailable == true && (survey.WslDefaultVersion ?? 0) >= 2 && survey.RebootPending != true;
-                return wslReady || HasStepSucceeded(route.Id, stepId, facts, sessionId);
+                bool wslReady = survey.WslAvailable == true && (survey.WslDefaultVersion ?? 0) >= 2;
+                bool waitingOnWslEnableReboot =
+                    survey.RebootPending == true &&
+                    LatestOutcomeForStep(route.Id, "wsl.enable", facts, sessionId: null) == StepOutcome.NeedsRestart &&
+                    !survey.WslDistros.Any(d => d.Version >= 2);
+                return (wslReady && !waitingOnWslEnableReboot) || HasStepSucceeded(route.Id, stepId, facts, sessionId);
             }
             if (stepId is "wsl.base.download" or "wsl.base.import")
             {
@@ -417,7 +421,12 @@ public static class StepSelector
                 return distroExists || existingUsable || HasStepSucceeded(route.Id, stepId, facts, sessionId);
             }
             if (stepId is "of.repo" or "of.install")
-                return existingUsable || HasStepSucceeded(route.Id, stepId, facts, sessionId);
+            {
+                bool handInstalledDistro =
+                    !survey.WslDistros.Any(d => string.Equals(d.Name, RouteCatalogue.WslDistroName, StringComparison.OrdinalIgnoreCase)) &&
+                    RouteCatalogue.QualifiedWslDistro(survey.WslDistros) is not null;
+                return handInstalledDistro || existingUsable || HasStepSucceeded(route.Id, stepId, facts, sessionId);
+            }
         }
 
         if (route.Id == RouteCatalogue.WinSu2Id && stepId is "su2.download" or "su2.place")

@@ -221,10 +221,10 @@ public partial class SectionEditorView : UserControl
     private static string ChipText(WorkbenchController controller, SectionMode mode)
     {
         string text = controller.SourceChip ?? "Source not recorded";
-        double? source = mode.Draft.Last?.Import?.SourceThickness;
-        if (source is null) return text;
-        double station = Sections.Facts(mode.Draft.Bytes, mode.Draft.Assignment).StationThicknessRatio;
-        if (Math.Abs(source.Value - station) <= 1e-4 || mode.Draft.Intent == ThicknessIntent.UseSource) return text;
+        var facts = Sections.Facts(mode.Draft.Bytes, mode.Draft.Assignment);
+        double source = mode.Draft.Last?.Import?.SourceThickness ?? facts.OwnThickness;
+        double station = facts.StationThicknessRatio;
+        if (Math.Abs(source - station) <= 1e-4 || mode.Draft.Intent == ThicknessIntent.UseSource) return text;
         return text + string.Create(CultureInfo.InvariantCulture, $" · scaled to {station * 100:F2} % t/c");
     }
 

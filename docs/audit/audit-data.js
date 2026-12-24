@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-23T19:39:30Z",
+  "generated": "2026-12-24T21:18:19Z",
   "audit": [
     {
       "actor": null,
@@ -56580,6 +56580,117 @@ window.AUDIT_DATA = {
         "sha": "5db4fd615cb66bbfcc034eaa0f3acff81ea9b185",
         "short": "5db4fd615",
         "branch": "feat/fix-casediff-validation-context-ids",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MAMQ5CG6Z3B7AFEP03Y1FCKK",
+      "shortname": "Build default end-to-end wing-brief council loop (one batch consent with…",
+      "datetime": "2026-12-24T19:06:35Z",
+      "session": "neon-e2e-council-sse-20261224",
+      "prompt": "Build default end-to-end wing-brief council loop (one batch consent with session auto-approve toggle, all 4 stages + Tier-2 compute + auto-promote winning wing into 3D viewport while preserving distinct /wing subcommands) AND 4-provider SSE streaming + live CLI console status + no wall-clock duration timeout + manual Cancel & Skip slow seat",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MAMYPJA8MKGFZHSMVN9YBYNY",
+      "shortname": "investigate-wsl-survey-reboot-and-live-foil-mode-sync",
+      "datetime": "2026-12-24T21:18:18Z",
+      "session": "neon-e2e-council-sse-20261224",
+      "prompt": "Investigate why Guided Solver Setup asks to restart Windows and reports Solver: Not found when WSL OpenFOAM v2512 is already installed, and why switching modes between AI-Brief, CAD, Studio, and 2D Section shows inconsistent foil geometry",
+      "summary": "Verified two root causes: (1) StepSelector and SetupExecutor treated any OS RebootPending registry flag as blocking step 3 (os.restart) even when WSL 2 and cfdw-openfoam2512-arm64 were active, and RunSurveyAsync/MainWindow did not run read-only package+Identify+Smoke verification; (2) NotebookWorkspaceView, SetupController, and SectionTabView read shadow/frozen candidate snapshots instead of AuthoringSession's live accepted FoilDSL artifact on mode switch. Registered UNRELATED-OS-REBOOT-FLAG-BLOCKS-READY-SUBSYSTEM and SHADOW-ARTIFACT-SNAPSHOT-ACROSS-MODE-SWITCH.",
+      "kind": "skill",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/lessons/defect-classes.md",
+        "src/CfdWorkbench.Core/SolverSetup/StepSelector.cs",
+        "src/CfdWorkbench.Analysis/SolverSetup/SetupExecutor.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled_from": "al-01MAMQ5CG6Z3B7AFEP03Y1FCKK",
+      "goal": "Diagnose false WSL restart/Not-found solver setup state and cross-mode foil/2D-section inconsistency",
+      "done_when": "Root causes verified with red-first tests, live Windows 11 ARM64 CLI survey auto-verifies OpenFOAM v2512 to Ready, and single live FoilDSL parity holds across Studio, Notebook, Setup, CAD, and 2D Section",
+      "tier": "T2",
+      "fan_out": 1,
+      "started_at": "2026-12-24T19:06:35Z",
+      "duration_seconds": 7903.0,
+      "git": {
+        "sha": "0b2d8ce51a9802e6f02846bb8c94af915d0d7e33",
+        "short": "0b2d8ce51",
+        "branch": "feat/e2e-wing-council-sse-console",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MAMYPJPD6HDV5NWQBY3Y9R67",
+      "shortname": "implement-4provider-sse-e2e-wing-council-wsl-autoverify-live-foil",
+      "datetime": "2026-12-24T21:18:19Z",
+      "session": "neon-e2e-council-sse-20261224",
+      "prompt": "Build 4-provider SSE streaming + no wall-clock cutoff + CLI live status/console logs + manual Cancel & Skip slow seat + default end-to-end wing-brief council loop + WSL read-only auto-verification + single live foil & 2D section consistency across all modes",
+      "summary": "Implemented bounded 4-provider SSE streaming (Anthropic, OpenAI Responses/Chat, Gemini, xAI Grok) with TimeoutSeconds=0 no-wall-clock cutoff, live CLI console streaming across Studio/Settings/Consent, manual Cancel and MultiModelRigorCouncil.TrySkipSeat (with 2-seat quorum floor and coordinator succession), default end-to-end wing-brief council loop with session-only auto-approve and 1-step Undo promotion, read-only WSL OpenFOAM v2512 auto-verification ignoring unrelated OS RebootPending, and single live AuthoringSession FoilDSL synchronization across Studio, AI-Brief Notebook, Area 1 Setup, Area 2 CAD, and 2D Section views. Cleared 4/4 Adversary review and full repository test ring.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Analysis/Assistant/ByokLlmTransport.cs",
+        "src/CfdWorkbench.Analysis/WingDesign/MultiModelRigorCouncil.cs",
+        "src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.Wing.cs",
+        "src/CfdWorkbench.Core/SolverSetup/StepSelector.cs",
+        "src/CfdWorkbench.Analysis/SolverSetup/SetupExecutor.cs",
+        "src/CfdWorkbench.Desktop/Notebook/NotebookWorkspaceView.axaml.cs",
+        "src/CfdWorkbench.Desktop/Analysis/SectionTabView.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled_from": "al-01MAMQ5CG6Z3B7AFEP03Y1FCKK",
+      "goal": "Deliver 4-provider SSE streaming without wall-clock cutoff, live CLI status/console + Cancel/Skip, default E2E wing-brief council loop, WSL read-only auto-verification, and single live foil consistency across all experiences",
+      "done_when": "All red-green unit/integration/desktop tests, live ARM64 WSL solver survey check, join gates, full test ring, and 4/4 Pre-Merge Adversary Council pass; merged to main and cleanly rebuilt in Debug and Release",
+      "tier": "T2",
+      "fan_out": 1,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-24T19:12:00Z",
+      "duration_seconds": 7579.0,
+      "persona_yield": [
+        {
+          "persona": "Security/Privacy",
+          "raised": 2,
+          "accepted": 2
+        },
+        {
+          "persona": "SRE/Reliability",
+          "raised": 3,
+          "accepted": 3
+        },
+        {
+          "persona": "UX/Accessibility",
+          "raised": 1,
+          "accepted": 1
+        },
+        {
+          "persona": "Test Architect",
+          "raised": 3,
+          "accepted": 3
+        }
+      ],
+      "git": {
+        "sha": "0b2d8ce51a9802e6f02846bb8c94af915d0d7e33",
+        "short": "0b2d8ce51",
+        "branch": "feat/e2e-wing-council-sse-console",
         "pushed": null
       }
     }

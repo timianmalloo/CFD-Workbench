@@ -146,6 +146,16 @@ public sealed partial class MainWindow : Window
         if (platformSettings is not null) platformSettings.ColorValuesChanged += OnPlatformColorsChanged;
         baseTitle = Title ?? "";
         shellHost = new ShellHost(workbench, preferences) { ConfirmReplaceAsync = MayReplaceAsync };
+        CfdWorkbench.Analysis.SolverSetup.SolverSetupService? liveSolverService = null;
+        if (liveDesktopApp && review is null && Environment.GetEnvironmentVariable("CFDW_STARTUP_SMOKE") != "1")
+        {
+            var candidateService = new CfdWorkbench.Analysis.SolverSetup.SolverSetupService();
+            if (candidateService.Executor?.Actions is CfdWorkbench.Analysis.SolverSetup.WindowsSetupActions)
+            {
+                liveSolverService = candidateService;
+                shellHost.BindSolverSetup(liveSolverService, hasApiKey: workbench.Assistant.HasApiKey);
+            }
+        }
         Content = shellHost;
         ShellHost.BindF6(this, shellHost);
         shellHost.PaletteCommand += id => _ = RunShellActionAsync(id);
@@ -211,6 +221,8 @@ public sealed partial class MainWindow : Window
             else
             {
                 ApplyReviewMotionPreference();
+                if (liveSolverService is not null && !shellHost.IsSolverReady)
+                    _ = QualifyLiveSolverOnStartupAsync(liveSolverService);
                 if (shellHost.IsStudioActive)
                     Dispatcher.UIThread.Post(() => shellHost.StudioView.CommandInput.Focus(), DispatcherPriority.Input);
                 else
@@ -218,6 +230,24 @@ public sealed partial class MainWindow : Window
             }
         };
         if (OsAccessibility.IsReducedMotion()) LayoutUpdated += (_, _) => ApplyReviewMotionPreference();
+    }
+
+    private async Task QualifyLiveSolverOnStartupAsync(CfdWorkbench.Analysis.SolverSetup.SolverSetupService solverService)
+    {
+        try
+        {
+            await Task.Run(() => solverService.RunSurveyAsync(CancellationToken.None)).ConfigureAwait(false);
+            if (closed) return;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!closed)
+                    shellHost.SolverSetup.RefreshProjection();
+            }, DispatcherPriority.Background);
+        }
+        catch (Exception)
+        {
+            // Background startup read-only solver survey is strictly best-effort and silent (F7a).
+        }
     }
 
     private async Task RunShellActionAsync(string id)

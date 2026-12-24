@@ -14,7 +14,18 @@ public interface IMultiModelRigorCouncil
         CancellationToken ct = default);
 }
 
-public sealed record CouncilProgressUpdate(string Stage, string Summary, IReadOnlyList<string> SeatStatuses);
+public interface ISkippableRigorCouncil : IMultiModelRigorCouncil
+{
+    bool TrySkipSeat(AssistantProviderKind provider);
+    IReadOnlyList<AssistantProviderKind> GetSkippableProviders();
+}
+
+public sealed record CouncilProgressUpdate(
+    string Stage,
+    string Summary,
+    IReadOnlyList<string> SeatStatuses,
+    IReadOnlyList<AssistantProviderKind>? InFlightProviders = null,
+    string? ConsoleLine = null);
 public sealed record CouncilContextPacket(string CanonicalText, string PacketBlake3, string BriefBlake3, int Seed);
 public sealed record CouncilSeatSpec(AssistantProviderKind ProviderKind, string EndpointOrigin,
     FrontierModelId ModelId, string ReceiptId, DateTimeOffset EvaluatedAtUtc, int DailyRequestCap,

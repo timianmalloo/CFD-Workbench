@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -6,7 +7,9 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
+using Avalonia.Threading;
 using CfdWorkbench.Analysis;
+using CfdWorkbench.Core;
 using Avalonia.Media;
 
 namespace CfdWorkbench.Desktop.Analysis;
@@ -29,6 +32,19 @@ public sealed class SectionTabView : UserControl
     private TextBlock? legend;
     private string chosen = "cp";
     private string? key;
+
+    private sealed record LiveSectionPreview(
+        string SurfaceHash,
+        double Eta,
+        double AlphaDeg,
+        string HeaderText,
+        SectionProfile Profile,
+        ChartModel Chart,
+        IReadOnlyList<ResultGroup> Groups);
+
+    private static readonly ConcurrentDictionary<(string SurfaceHash, double Eta, double AlphaDeg), LiveSectionPreview> LivePreviewCache = new();
+    private LiveSectionPreview? livePreview;
+    private (string SurfaceHash, double Eta, double AlphaDeg)? inFlightLiveKey;
 
     public SectionTabView()
     {
@@ -78,10 +94,61 @@ public sealed class SectionTabView : UserControl
     public void Bind(AnalysisViewModel view, WorkbenchController controller)
     {
         double? eta = controller.Selection is Selection.Station station ? station.Eta : null;
-        string next = view.RunKey + "|" + view.State + "|" + eta + "|" + view.SectionTier?.GoverningEta + "|" + controller.AnalysisUnits;
+        var liveInsp = controller.Inspection;
+        string? liveSurfaceHash = liveInsp is { Geometry.Status: GeometryStatus.Certified }
+            ? liveInsp.Authored.Binding.SurfaceHash
+            : null;
+        bool runMatchesLiveFoil = view.Run is not null &&
+            (liveSurfaceHash is null || string.Equals(view.Run.Inputs.SurfaceHash, liveSurfaceHash, StringComparison.Ordinal));
+
+        double liveEta = Math.Clamp(eta ?? 0.0, 0.0, 0.99);
+        double liveAlpha = Math.Round(controller.AnalysisOperatingPoint.AlphaDeg, 3);
+        string liveSuffix = !runMatchesLiveFoil && liveSurfaceHash is not null
+            ? $"|live:{liveSurfaceHash}:{liveEta:0.0000}:{liveAlpha:0.###}"
+            : "";
+        string next = view.RunKey + "|" + view.State + "|" + eta + "|" + view.SectionTier?.GoverningEta + "|" + controller.AnalysisUnits + liveSuffix;
         if (next == key) return;
         key = next;
         Shown = null;
+        livePreview = null;
+
+        if (!runMatchesLiveFoil && liveInsp is { Geometry.Status: GeometryStatus.Certified } && !string.IsNullOrWhiteSpace(liveSurfaceHash))
+        {
+            var cacheKey = (liveSurfaceHash, Math.Round(liveEta, 4), liveAlpha);
+            if (LivePreviewCache.TryGetValue(cacheKey, out var cached))
+            {
+                livePreview = cached;
+                Tables = cached.Groups;
+                Rebuild();
+                return;
+            }
+
+            byte[]? liveBytes = null;
+            try { liveBytes = controller.ActiveSession.Snapshot().Source; }
+            catch (ContractError) { }
+
+            if (liveBytes is not null)
+            {
+                int revOrd = Math.Max(1, controller.CurrentRevisionOrdinal);
+                var assignments = liveInsp.Authored.Assignments;
+                var nearest = assignments.Count > 0
+                    ? assignments.MinBy(a => Math.Abs(a.Eta - liveEta))
+                    : null;
+                string profileName = nearest?.ProfileName ?? "root";
+                string stationLabel = Labels.StationName(liveEta, eta is null);
+                Tables =
+                [
+                    new ResultGroup("Live Section (2D)",
+                    [
+                        new ResultRow("Status", "Calculating 2D section profile and pressure distribution…", null, null)
+                    ])
+                ];
+                Rebuild();
+                StartLiveSectionSolve(cacheKey, liveBytes, revOrd, stationLabel, profileName, view.Run is not null);
+                return;
+            }
+        }
+
         if (view.Run is not { } run || view.SectionTier is not { } tier)
         {
             Tables = view.Groups.Where(g => g.Title == "Section (2D)").ToArray();
@@ -97,6 +164,139 @@ public sealed class SectionTabView : UserControl
         Rebuild();
     }
 
+    private void StartLiveSectionSolve(
+        (string SurfaceHash, double Eta, double AlphaDeg) cacheKey,
+        byte[] liveBytes,
+        int revOrd,
+        string stationLabel,
+        string profileName,
+        bool hasPriorGeometryRun)
+    {
+        if (inFlightLiveKey == cacheKey) return;
+        inFlightLiveKey = cacheKey;
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var sample = PanelMethod.SampleSections(liveBytes, [cacheKey.Eta], PanelMethod.DefaultPanelCount, CancellationToken.None)[0];
+                var panel = PanelMethod.Solve(sample, cacheKey.AlphaDeg, CancellationToken.None);
+                var frame = Placement.Frame(liveBytes, cacheKey.Eta);
+
+                PanelCp[] outline = panel.Upper.Concat(panel.Lower).ToArray();
+                PanelCp best = panel.Upper.Count > 0 ? panel.Upper[0] : default;
+                double lowest = double.PositiveInfinity;
+                string side = "upper";
+                int skip = PanelMethod.CpMinTrailingEdgePanelsPerSide;
+                for (int i = skip; i < panel.Upper.Count; i++)
+                {
+                    if (panel.Upper[i].Cp < lowest)
+                    {
+                        lowest = panel.Upper[i].Cp;
+                        best = panel.Upper[i];
+                        side = "upper";
+                    }
+                }
+                for (int i = 0; i < panel.Lower.Count - skip; i++)
+                {
+                    if (panel.Lower[i].Cp < lowest)
+                    {
+                        lowest = panel.Lower[i].Cp;
+                        best = panel.Lower[i];
+                        side = "lower";
+                    }
+                }
+
+                double cpLow = outline.Min(p => p.Cp);
+                double cpHigh = outline.Max(p => p.Cp);
+                string shortHash = cacheKey.SurfaceHash.Length >= 8 ? cacheKey.SurfaceHash[..8] : cacheKey.SurfaceHash;
+                var secProfile = new SectionProfile(
+                    Outline: outline,
+                    CpMinPanel: best,
+                    Side: side,
+                    CpLow: cpLow,
+                    CpHigh: cpHigh,
+                    Caption: string.Create(CultureInfo.InvariantCulture, $"r{revOrd} ({shortHash}) · {stationLabel} · {profileName}"),
+                    Tier: $"PanelMethod {panel.StationCount}p · {PanelMethod.ModelLabel}",
+                    Cavitation: string.Create(CultureInfo.InvariantCulture, $"Live 2D section at α = {cacheKey.AlphaDeg:0.00}° · −Cp_min = {-panel.CpMin:0.00}"));
+
+                var upperPts = panel.Upper.Select(p => new ChartPoint(p.X, p.Cp)).OrderBy(p => p.X).ToArray();
+                var lowerPts = panel.Lower.Select(p => new ChartPoint(p.X, p.Cp)).OrderBy(p => p.X).ToArray();
+                var cpPlot = new ChartPlot(
+                    Title: "Pressure coefficient (−Cp upward)",
+                    XTitle: "x/c",
+                    YTitle: "Cp",
+                    InvertY: true,
+                    Series:
+                    [
+                        new("Upper Cp", upperPts, Dashed: false, Marker: "none", Colour: 0),
+                        new("Lower Cp", lowerPts, Dashed: true, Marker: "none", Colour: 3)
+                    ],
+                    Markers: [new(string.Create(CultureInfo.InvariantCulture, $"Cp_min {panel.CpMin:0.00}"), best.X, panel.CpMin)]);
+
+                var cpChart = new ChartModel(
+                    Id: "cp",
+                    Title: "Pressure (Cp)",
+                    Plots: [cpPlot],
+                    Legend: "Upper solid · Lower dashed",
+                    Label: string.Create(CultureInfo.InvariantCulture, $"Live geometry r{revOrd} · α = {cacheKey.AlphaDeg:0.00}°"));
+
+                string note = hasPriorGeometryRun
+                    ? "Active foil geometry moved ahead of the last 3D Analysis run. Click Evaluate in Analysis to refresh 3D coupled strips and polars."
+                    : "Live 2D section from the active foil. Click Evaluate in Analysis to compute 3D spanwise coupling and polar tables.";
+
+                ResultGroup[] groups =
+                [
+                    new ResultGroup("Live Section (2D)",
+                    [
+                        new ResultRow("Revision", string.Create(CultureInfo.InvariantCulture, $"r{revOrd} · {shortHash}"), null, null),
+                        new ResultRow("Station", stationLabel, null, null),
+                        new ResultRow("Profile", profileName, null, null),
+                        new ResultRow("Placed chord", string.Create(CultureInfo.InvariantCulture, $"{frame.ChordMeters * 1000.0:0.0}"), "mm", null),
+                        new ResultRow("Placed thickness", string.Create(CultureInfo.InvariantCulture, $"{frame.ThicknessRatio * 100.0:0.00}"), "% c", null),
+                        new ResultRow("Placed twist", string.Create(CultureInfo.InvariantCulture, $"{frame.TwistDegrees:0.00}"), "deg", null),
+                        new ResultRow(Labels.ClPanel, string.Create(CultureInfo.InvariantCulture, $"{panel.Cl:0.000}"), null, PanelMethod.ModelLabel),
+                        new ResultRow(Labels.CpMinLabel, string.Create(CultureInfo.InvariantCulture, $"{-panel.CpMin:0.00}"), null, PanelMethod.ModelLabel),
+                        new ResultRow("Scope", note, null, null)
+                    ])
+                ];
+
+                var built = new LiveSectionPreview(
+                    cacheKey.SurfaceHash,
+                    cacheKey.Eta,
+                    cacheKey.AlphaDeg,
+                    string.Create(CultureInfo.InvariantCulture, $"{stationLabel} · Live revision r{revOrd}"),
+                    secProfile,
+                    cpChart,
+                    groups);
+
+                if (LivePreviewCache.Count >= 64)
+                    LivePreviewCache.Clear();
+                LivePreviewCache[cacheKey] = built;
+
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (inFlightLiveKey == cacheKey)
+                        inFlightLiveKey = null;
+                    if (key is not null && key.Contains($"|live:{cacheKey.SurfaceHash}:{cacheKey.Eta:0.0000}:{cacheKey.AlphaDeg:0.###}", StringComparison.Ordinal))
+                    {
+                        livePreview = built;
+                        Tables = built.Groups;
+                        Rebuild();
+                    }
+                });
+            }
+            catch (Exception)
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (inFlightLiveKey == cacheKey)
+                        inFlightLiveKey = null;
+                });
+            }
+        });
+    }
+
     private void Rebuild()
     {
         root.Children.Clear();
@@ -104,6 +304,29 @@ public sealed class SectionTabView : UserControl
         foreach (Control kept in new Control[] { TwinToggle, profile, chart, twin }) (kept.Parent as Panel)?.Children.Remove(kept);
         if (Shown is null)
         {
+            if (livePreview is { } preview)
+            {
+                var liveLayout = new Grid { ColumnDefinitions = new ColumnDefinitions("3*,2*"), Margin = new Thickness(12) };
+                var liveLeft = new StackPanel { Spacing = 8, Margin = new Thickness(0, 0, 16, 0) };
+                var liveRight = new StackPanel { Spacing = 8 };
+                Grid.SetColumn(liveRight, 1);
+                liveLayout.Children.Add(liveLeft);
+                liveLayout.Children.Add(liveRight);
+                root.Children.Add(liveLayout);
+                liveLeft.Children.Add(new TextBlock { Name = "SectionHeader", Text = preview.HeaderText, Classes = { "heading" } });
+                var liveBar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                liveBar.Children.Add(new Border { Classes = { "prop-seg-box" }, Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { TwinToggle } } });
+                liveLeft.Children.Add(liveBar);
+                liveLeft.Children.Add(profile);
+                liveLeft.Children.Add(chart);
+                liveLeft.Children.Add(twin);
+                legend = new TextBlock { Name = "SectionChartLegend", Classes = { "pnl-note" } };
+                liveLeft.Children.Add(legend);
+                ApplyModelToChartAndTwin(preview.Profile, preview.Chart);
+                foreach (ResultGroup group in preview.Groups)
+                    liveRight.Children.Add(AnalysisPanel.Table("section-live-table", group));
+                return;
+            }
             foreach (ResultGroup group in Tables) root.Children.Add(AnalysisPanel.Table("section-table", group));
             if (Tables.Count == 0) root.Children.Add(new TextBlock { Text = Labels.NoResult, Classes = { "pnl-note" } });
             return;
@@ -194,11 +417,16 @@ public sealed class SectionTabView : UserControl
     private void Refresh()
     {
         if (Shown is null) return;
-        profile.Model = Shown.Profile;
         ChartModel model = Shown.Charts.First(c => c.Id == chosen);
+        ApplyModelToChartAndTwin(Shown.Profile, model);
+    }
+
+    private void ApplyModelToChartAndTwin(SectionProfile? sectionProfile, ChartModel model)
+    {
+        profile.Model = sectionProfile;
         chart.Model = model;
         if (legend is not null)
-            legend.Text =string.Join(" · ", new[] { model.Unavailable, model.Legend, model.Label }.Where(s => !string.IsNullOrEmpty(s)));
+            legend.Text = string.Join(" · ", new[] { model.Unavailable, model.Legend, model.Label }.Where(s => !string.IsNullOrEmpty(s)));
         twin.Children.Clear();
         var twinRows = new StackPanel { Spacing = 4 };
         foreach (ChartPlot plot in model.Plots)

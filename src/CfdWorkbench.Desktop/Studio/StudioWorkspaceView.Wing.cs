@@ -42,10 +42,14 @@ public partial class StudioWorkspaceView
         WingDesignBrief Brief,
         string RawCommand,
         int Seed,
-        IReadOnlyList<string> ExcludedSeats);
+        IReadOnlyList<string> ExcludedSeats,
+        bool AutoPromoteWinner = false);
     private WingSource? wingSource;
     private WingCandidatePane? wingPane;
     private readonly CatalogEnvelopeEvaluator wingEnvelopeEvaluator = new();
+
+    /// <summary>Session-scoped opt-in allowing subsequent <c>/wing</c> council runs in this Studio instance to start without repeating the consent stop.</summary>
+    public bool IsCouncilSessionAutoApproveEnabled { get; set; }
 
     /// <summary>Injectable multi-model rigor council engine seam for Studio <c>/wing council</c>.</summary>
     public IMultiModelRigorCouncil? MultiModelRigorCouncil { get; set; }
@@ -159,6 +163,7 @@ public partial class StudioWorkspaceView
         return wing.Subcommand switch
         {
             "help" => ExecuteWingHelp(rawCommand, sw),
+            "run" => await ExecuteWingEndToEndLoopAsync(wing, rawCommand, sw),
             "brief" => ExecuteWingBrief(wing, rawCommand, sw),
             "strategize" => await ExecuteWingStrategizeAsync(wing, rawCommand, sw),
             "council" => await ExecuteWingCouncilAsync(wing, rawCommand, sw),
@@ -167,6 +172,104 @@ public partial class StudioWorkspaceView
             "promote" => await ExecuteWingPromoteAsync(wing, rawCommand, sw),
             _ => RecordWingRefusal(rawCommand, "wing", StudioCopy.WingHelpText, StudioSlashCommandParser.SyntaxErrorCode)
         };
+    }
+
+    private async Task<bool> HasReadyCouncilQuorumAsync()
+    {
+        if (controller?.Assistant is not { } hub)
+            return false;
+        var (eligible, _, _) = await ResolveEligibleCouncilSeatsAsync(hub);
+        return eligible.Count >= 2 && ResolveCouncilEngine() is not null;
+    }
+
+    private async Task<(List<CouncilSeatSpec> Eligible, List<string> ExcludedSummaries, AssistantProviderKind PreferredCoordinator)>
+        ResolveEligibleCouncilSeatsAsync(AssistantRuntimeHub hub)
+    {
+        var settings = hub.CurrentSettings;
+        var orderedProviders = settings.CouncilRoster.Count >= 2
+            ? settings.CouncilRoster.ToArray()
+            : settings.Providers.Where(p => p.Enabled).Select(p => p.ProviderKind).Distinct().ToArray();
+
+        var eligibleSeats = new List<CouncilSeatSpec>();
+        var excludedSummaries = new List<string>();
+        AssistantProviderKind preferredCoordinator = orderedProviders.Length > 0
+            ? (settings.CoordinatorProvider ?? orderedProviders[0])
+            : AssistantProviderKind.Anthropic;
+
+        foreach (var kind in orderedProviders)
+        {
+            string providerLabel = AssistantCopy.ProviderDisplayName(kind);
+            if (!hub.Credentials.HasKey(kind))
+            {
+                excludedSummaries.Add($"{providerLabel}: No key stored");
+                continue;
+            }
+
+            int used = await hub.CountDailyRequestsUtcAsync(kind);
+            var profile = settings.Providers.FirstOrDefault(p => p.ProviderKind == kind);
+            int minNeed = kind == preferredCoordinator ? 8 : 6;
+            if (profile is not null && used + minNeed > profile.DailyRequestCap)
+            {
+                excludedSummaries.Add(StudioCopy.CouncilDailyCapReached(providerLabel, used, profile.DailyRequestCap, minNeed));
+                continue;
+            }
+
+            try
+            {
+                var spec = CouncilSeatSpec.Resolve(settings, kind, used);
+                eligibleSeats.Add(spec);
+            }
+            catch (ContractError ex)
+            {
+                string reason = ex.Code switch
+                {
+                    FrontierModelId.Refusal => AssistantCopy.NonFrontierModelRefusal(profile?.FrontierModelId ?? ""),
+                    "ASSISTANT-UNEVALUATED" => StudioCopy.CouncilSeatUnevaluated,
+                    "ASSISTANT-PROVIDER-DISABLED" => "Provider is disabled",
+                    _ => CleanWingReason(ex.Reason, StudioCopy.CouncilSeatUnevaluated)
+                };
+                excludedSummaries.Add($"{providerLabel}: {reason}");
+            }
+        }
+
+        return (eligibleSeats, excludedSummaries, preferredCoordinator);
+    }
+
+    /// <summary>
+    /// Default end-to-end wing-brief workflow: compiles the brief immediately, then runs the full Multi-Model Design Council
+    /// (when &gt;= 2 evaluated seats are ready) or offline strategize -&gt; Tier-2 goal-seek, and auto-promotes the top feasible
+    /// candidate into the active 3D Studio wing as one Undoable revision.
+    /// </summary>
+    private async Task<StudioCommandOutcome> ExecuteWingEndToEndLoopAsync(
+        StudioSlashCommand.Wing wing,
+        string rawCommand,
+        Stopwatch sw)
+    {
+        var briefOutcome = ExecuteWingBrief(wing, rawCommand, sw, applyDefaultMassWhenMissing: true);
+        if (!briefOutcome.Succeeded)
+            return briefOutcome;
+
+        if (await HasReadyCouncilQuorumAsync())
+            return await ExecuteWingCouncilCoreAsync(wing, rawCommand, sw, autoPromoteWinner: true);
+
+        var stratOutcome = await ExecuteWingStrategizeAsync(wing, rawCommand, sw);
+        if (!stratOutcome.Succeeded)
+            return stratOutcome;
+
+        var gsOutcome = await ExecuteWingGoalSeekAsync(wing, rawCommand, sw);
+        if (!gsOutcome.Succeeded || activeWingGoalSeek is not { } gsReport)
+            return gsOutcome;
+
+        var winner = gsReport.Candidates.FirstOrDefault(c => c.Feasible && c.ParetoRank == 1)
+            ?? gsReport.Candidates.FirstOrDefault(c => c.Feasible);
+        if (winner is null)
+            return gsOutcome;
+
+        string promoteCmd = $"/wing promote {winner.CandidateSlug}";
+        return await ExecuteWingPromoteAsync(
+            new StudioSlashCommand.Wing(promoteCmd, "promote", PromoteSlug: winner.CandidateSlug),
+            promoteCmd,
+            sw);
     }
 
     private StudioCommandOutcome ExecuteWingHelp(string rawCommand, Stopwatch sw)
@@ -194,10 +297,11 @@ public partial class StudioWorkspaceView
     private StudioCommandOutcome ExecuteWingBrief(
         StudioSlashCommand.Wing wing,
         string rawCommand,
-        Stopwatch sw)
+        Stopwatch sw,
+        bool applyDefaultMassWhenMissing = false)
     {
         var args = wing.Brief ?? new StudioWingBriefArgs();
-        WingBriefRequest request = BuildWingBriefRequest(args);
+        WingBriefRequest request = BuildWingBriefRequest(args, applyDefaultMassWhenMissing);
 
         WingDesignBrief compiled;
         try
@@ -802,7 +906,7 @@ public partial class StudioWorkspaceView
         return true;
     }
 
-    private WingBriefRequest BuildWingBriefRequest(StudioWingBriefArgs args)
+    private WingBriefRequest BuildWingBriefRequest(StudioWingBriefArgs args, bool applyDefaultMassWhenMissing = false)
     {
         StudioBriefExtractionResult? extracted = !string.IsNullOrWhiteSpace(args.NaturalBriefText)
             ? StudioBriefExtractor.ExtractFromPlainText(args.NaturalBriefText, activeFoilReq)
@@ -822,6 +926,32 @@ public partial class StudioWorkspaceView
             riderMass.Quantity.Value is > 0.0 and <= 500.0)
         {
             massKg = riderMass.Quantity.Value;
+        }
+        if (!kitKg.HasValue && extracted is { MatchedAnyField: true } &&
+            extracted.Document.Rider.Find("kit") is { Tag.Kind: "@stated" } riderKit &&
+            riderKit.Quantity.Value is >= 0.0 and <= 500.0)
+        {
+            kitKg = riderKit.Quantity.Value;
+        }
+        if (!kitKg.HasValue && !string.IsNullOrWhiteSpace(args.NaturalBriefText))
+        {
+            var kitMatch = Regex.Match(args.NaturalBriefText, @"(?i)\b(\d+(?:\.\d+)?)\s*kg\s+kit\b|\bkit\s*[:=]?\s*(\d+(?:\.\d+)?)\s*kg\b");
+            if (kitMatch.Success)
+            {
+                string rawKit = kitMatch.Groups[1].Success ? kitMatch.Groups[1].Value : kitMatch.Groups[2].Value;
+                if (double.TryParse(rawKit, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsedKit) &&
+                    parsedKit is >= 0.0 and <= 500.0)
+                {
+                    kitKg = parsedKit;
+                }
+            }
+        }
+        if (!loadN.HasValue && !massKg.HasValue && applyDefaultMassWhenMissing)
+        {
+            if (doc?.Rider.Find("mass") is { Quantity.Value: > 0.0 and <= 500.0 } fallbackMass)
+                massKg = fallbackMass.Quantity.Value;
+            else
+                massKg = 85.0;
         }
 
         double? maxSpanM = args.MaxSpanM;
@@ -846,7 +976,7 @@ public partial class StudioWorkspaceView
             depthM = QuantityToMeters(dQ);
         }
 
-        IReadOnlyList<double> speedsKn = args.SpeedsKn ?? DeriveDefaultWingSpeeds(extracted);
+        IReadOnlyList<double> speedsKn = args.SpeedsKn ?? DeriveDefaultWingSpeeds(extracted, args.NaturalBriefText);
 
         return new WingBriefRequest(
             Discipline: discipline,
@@ -883,8 +1013,30 @@ public partial class StudioWorkspaceView
         }
     }
 
-    private static IReadOnlyList<double> DeriveDefaultWingSpeeds(StudioBriefExtractionResult? extracted)
+    private static IReadOnlyList<double> DeriveDefaultWingSpeeds(StudioBriefExtractionResult? extracted, string? naturalBriefText = null)
     {
+        if (!string.IsNullOrWhiteSpace(naturalBriefText))
+        {
+            var listMatch = Regex.Match(
+                naturalBriefText,
+                @"(?i)(?:speeds?|at)?\s*(\d+(?:\.\d+)?)\s*(?:,|/|\s+and\s+)\s*(\d+(?:\.\d+)?)(?:\s*(?:,|/|\s+and\s+)\s*(\d+(?:\.\d+)?))?\s*(?:kn|kts?|knots?)\b");
+            if (listMatch.Success)
+            {
+                var parsed = new List<double>();
+                for (int g = 1; g <= 3; g++)
+                {
+                    if (listMatch.Groups[g].Success &&
+                        double.TryParse(listMatch.Groups[g].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) &&
+                        v is >= 4.0 and <= 45.0)
+                    {
+                        parsed.Add(Math.Round(v, 1));
+                    }
+                }
+                var ordered = parsed.Distinct().OrderBy(x => x).ToArray();
+                if (ordered.Length >= 2)
+                    return ordered;
+            }
+        }
         if (extracted is { MatchedAnyField: true })
         {
             var takeoff = extracted.Document.Objectives.FirstOrDefault(o => o.Key == "takeoff_speed" && o.Tag.Kind == "@stated")?.Quantity?.Value;
@@ -1122,10 +1274,17 @@ public partial class StudioWorkspaceView
         return null;
     }
 
-    private async Task<StudioCommandOutcome> ExecuteWingCouncilAsync(
+    private Task<StudioCommandOutcome> ExecuteWingCouncilAsync(
         StudioSlashCommand.Wing wing,
         string rawCommand,
-        Stopwatch sw)
+        Stopwatch sw) =>
+        ExecuteWingCouncilCoreAsync(wing, rawCommand, sw, autoPromoteWinner: false);
+
+    private async Task<StudioCommandOutcome> ExecuteWingCouncilCoreAsync(
+        StudioSlashCommand.Wing wing,
+        string rawCommand,
+        Stopwatch sw,
+        bool autoPromoteWinner)
     {
         if (activeWingBrief is not { } brief)
         {
@@ -1150,10 +1309,6 @@ public partial class StudioWorkspaceView
         }
 
         var settings = hub.CurrentSettings;
-        var orderedProviders = settings.CouncilRoster.Count >= 2
-            ? settings.CouncilRoster.ToArray()
-            : settings.Providers.Where(p => p.Enabled).Select(p => p.ProviderKind).Distinct().ToArray();
-
         int keyedCount = settings.Providers.Count(p => p.Enabled && hub.Credentials.HasKey(p.ProviderKind));
         if (keyedCount == 0)
         {
@@ -1181,45 +1336,7 @@ public partial class StudioWorkspaceView
             return refusal;
         }
 
-        var eligibleSeats = new List<CouncilSeatSpec>();
-        var excludedSummaries = new List<string>();
-        AssistantProviderKind preferredCoordinator = settings.CoordinatorProvider ?? orderedProviders[0];
-
-        foreach (var kind in orderedProviders)
-        {
-            string providerLabel = AssistantCopy.ProviderDisplayName(kind);
-            if (!hub.Credentials.HasKey(kind))
-            {
-                excludedSummaries.Add($"{providerLabel}: No key stored");
-                continue;
-            }
-
-            int used = await hub.CountDailyRequestsUtcAsync(kind);
-            var profile = settings.Providers.FirstOrDefault(p => p.ProviderKind == kind);
-            int minNeed = kind == preferredCoordinator ? 8 : 6;
-            if (profile is not null && used + minNeed > profile.DailyRequestCap)
-            {
-                excludedSummaries.Add(StudioCopy.CouncilDailyCapReached(providerLabel, used, profile.DailyRequestCap, minNeed));
-                continue;
-            }
-
-            try
-            {
-                var spec = CouncilSeatSpec.Resolve(settings, kind, used);
-                eligibleSeats.Add(spec);
-            }
-            catch (ContractError ex)
-            {
-                string reason = ex.Code switch
-                {
-                    FrontierModelId.Refusal => AssistantCopy.NonFrontierModelRefusal(profile?.FrontierModelId ?? ""),
-                    "ASSISTANT-UNEVALUATED" => StudioCopy.CouncilSeatUnevaluated,
-                    "ASSISTANT-PROVIDER-DISABLED" => "Provider is disabled",
-                    _ => CleanWingReason(ex.Reason, StudioCopy.CouncilSeatUnevaluated)
-                };
-                excludedSummaries.Add($"{providerLabel}: {reason}");
-            }
-        }
+        var (eligibleSeats, excludedSummaries, preferredCoordinator) = await ResolveEligibleCouncilSeatsAsync(hub);
 
         if (eligibleSeats.Count < 2)
         {
@@ -1274,12 +1391,30 @@ public partial class StudioWorkspaceView
                 repairCommand: "/wing strategize", repairLabel: "Run /wing strategize");
         }
 
-        pendingCouncilConsent = new PendingCouncilRun(engine, consent, brief, rawCommand, seed, excludedSummaries);
+        pendingCouncilConsent = new PendingCouncilRun(
+            engine,
+            consent,
+            brief,
+            rawCommand,
+            seed,
+            excludedSummaries,
+            AutoPromoteWinner: autoPromoteWinner);
+
+        if (autoPromoteWinner && IsCouncilSessionAutoApproveEnabled)
+        {
+            AppendStreamEntry("slash-command", rawCommand, StudioCopy.CouncilAutoApproveSessionNotice);
+            var autoTask = ApproveCouncilConsentAsync();
+            activeCouncilRunTask = autoTask;
+            return await autoTask;
+        }
+
         var card = new CouncilConsentCard(
             consent,
             excludedSummaries,
             onApprove: () => { activeCouncilRunTask = ApproveCouncilConsentAsync(); },
-            onCancel: DeclineCouncilConsent);
+            onCancel: DeclineCouncilConsent,
+            initialSessionAutoApprove: IsCouncilSessionAutoApproveEnabled,
+            onSessionAutoApproveChanged: enabled => IsCouncilSessionAutoApproveEnabled = enabled);
         activeCouncilConsentCard = card;
         CouncilConsentHost.Children.Clear();
         CouncilConsentHost.Children.Add(card);
@@ -1384,6 +1519,27 @@ public partial class StudioWorkspaceView
         // Part C §C6: no animated progress bar; determinate stage progress only.
         StudioBusyProgressBar.IsIndeterminate = false;
         StudioBusyProgressBar.Value = 25;
+        AppendStudioBusyConsoleLine($"Starting {pending.Consent.Seats.Count}-model design council ({string.Join(", ", pending.Consent.Seats.Select(s => AssistantCopy.ProviderDisplayName(s.ProviderKind)))})…");
+
+        var skippableEngine = pending.Engine as ISkippableRigorCouncil;
+        void RefreshSkipButtons(IReadOnlyList<AssistantProviderKind>? inFlight = null)
+        {
+            if (skippableEngine is null)
+            {
+                UpdateStudioBusySkipSeats(null, null);
+                return;
+            }
+            var candidates = inFlight ?? skippableEngine.GetSkippableProviders();
+            UpdateStudioBusySkipSeats(candidates, providerToSkip =>
+            {
+                if (skippableEngine.TrySkipSeat(providerToSkip))
+                {
+                    string pName = AssistantCopy.ProviderDisplayName(providerToSkip);
+                    AppendStudioBusyConsoleLine(StudioCopy.CouncilSeatSkippedNotice(pName));
+                    RefreshSkipButtons();
+                }
+            });
+        }
 
         int lastStageReached = 1;
         var progress = new CouncilDirectProgress(update =>
@@ -1400,6 +1556,8 @@ public partial class StudioWorkspaceView
                     line = line + "\n" + CleanWingReason(update.Summary, "");
                 UpdateStudioBusyPhase(StudioCopy.CouncilBusyHeader, line.TrimEnd(), null, null, false, true);
                 StudioBusyProgressBar.Value = Math.Clamp(stageNum * 25.0, 25.0, 100.0);
+                AppendStudioBusyConsoleLine(update.ConsoleLine ?? line);
+                RefreshSkipButtons(update.InFlightProviders);
                 OnStatusReported?.Invoke(new StatusReport(line));
             });
         });
@@ -1487,6 +1645,23 @@ public partial class StudioWorkspaceView
 
         PersistTurnToEnvelope("slash-command", pending.RawCommand, receiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
         bool succeeded = projection.Outcome is not ("cancelled" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch");
+
+        if (succeeded && pending.AutoPromoteWinner)
+        {
+            var winner = projectedGoalSeek.Candidates.FirstOrDefault(c => c.Feasible && c.ParetoRank == 1)
+                ?? projectedGoalSeek.Candidates.FirstOrDefault(c => c.Feasible);
+            if (winner is not null)
+            {
+                string promoteCmd = $"/wing promote {winner.CandidateSlug}";
+                var promoteOutcome = await ExecuteWingPromoteAsync(
+                    new StudioSlashCommand.Wing(promoteCmd, "promote", PromoteSlug: winner.CandidateSlug),
+                    promoteCmd,
+                    sw);
+                if (promoteOutcome.Succeeded)
+                    return promoteOutcome;
+            }
+        }
+
         var finalOutcome = new StudioCommandOutcome(
             succeeded,
             false,

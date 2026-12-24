@@ -184,9 +184,13 @@ public static class StudioCopy
         $"Approval needed above \u2014 review the redacted request and click Send to call {SanitizeModelDisplay(modelId)} (or Cancel).";
 
     public static string FormatBusyNetworkDetail(double elapsedSeconds, int timeoutSeconds) =>
-        string.Create(
-            CultureInfo.InvariantCulture,
-            $"Elapsed: {Math.Max(0.0, elapsedSeconds):0.0} s / {timeoutSeconds} s timeout \u00B7 1 request in flight \u00B7 Esc or Cancel to abort");
+        timeoutSeconds <= 0
+            ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"Elapsed: {Math.Max(0.0, elapsedSeconds):0.0} s \u00B7 streaming live (no time limit) \u00B7 Esc or Cancel to stop")
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"Elapsed: {Math.Max(0.0, elapsedSeconds):0.0} s / {timeoutSeconds} s timeout \u00B7 1 request in flight \u00B7 Esc or Cancel to abort");
 
     public static string FormatBusyLocalDetail(double elapsedSeconds) =>
         string.Create(
@@ -194,13 +198,17 @@ public static class StudioCopy
             $"Elapsed: {Math.Max(0.0, elapsedSeconds):0.0} s \u00B7 running local deterministic checks");
 
     public static string FormatTerminalStatusBusy(string phaseText, string? modelId, double elapsedSeconds, int? timeoutSeconds) =>
-        modelId is not null && timeoutSeconds is { } tSec
+        modelId is not null && timeoutSeconds is > 0 and int tSec
             ? string.Create(
                 CultureInfo.InvariantCulture,
                 $"Waiting for {SanitizeModelDisplay(modelId)} ({Math.Max(0.0, elapsedSeconds):0.0} s / {tSec} s) \u2014 {phaseText}")
-            : string.Create(
-                CultureInfo.InvariantCulture,
-                $"{phaseText} ({Math.Max(0.0, elapsedSeconds):0.0} s)");
+            : modelId is not null
+                ? string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Streaming from {SanitizeModelDisplay(modelId)} ({Math.Max(0.0, elapsedSeconds):0.0} s) \u2014 {phaseText}")
+                : string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{phaseText} ({Math.Max(0.0, elapsedSeconds):0.0} s)");
 
     public static string FormatColorbarRange(double minValue, double maxValue, string unit)
     {
@@ -655,4 +663,14 @@ public static class StudioCopy
         "Compile a wing brief first with /wing brief before running /wing council.";
     public const string CouncilEngineUnavailable =
         "The design council engine is not available here. Run /wing strategize to design offline.";
+    public const string CouncilAutoApproveSessionLabel =
+        "Auto-approve council runs for this session";
+    public const string CouncilAutoApproveSessionNotice =
+        "Session auto-approve active \u2014 starting design council run automatically (Esc or Cancel to stop).";
+
+    public static string CouncilSkipSeatButton(string providerName) =>
+        $"Skip {providerName}";
+
+    public static string CouncilSeatSkippedNotice(string providerName) =>
+        $"Skipped {providerName}; continuing with the remaining council seats.";
 }

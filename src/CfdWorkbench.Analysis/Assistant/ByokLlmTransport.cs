@@ -43,7 +43,9 @@ public sealed record LlmTransportRequest(
     RedactedPromptPayload Payload,
     int PerRequestMaxTokens,
     int TimeoutSeconds,
-    string? ResponseJsonSchema = null);
+    string? ResponseJsonSchema = null,
+    bool? PreferStreaming = null,
+    Action<LlmStreamProgress>? OnStreamProgress = null);
 
 public sealed record LlmTransportResponse(
     bool Succeeded,
@@ -69,6 +71,7 @@ public sealed record LlmTransportResponse(
 public sealed class ByokLlmTransport : IDisposable
 {
     public const int MaxResponseBytes = 1_048_576;
+    public const int MaxSseStreamBytes = 8 * 1024 * 1024;
     public const string AnthropicApiVersion = "2023-06-01";
     private const int MaxErrorSnippetChars = 240;
 
@@ -266,25 +269,32 @@ public sealed class ByokLlmTransport : IDisposable
             return Error(sw, null, AssistantTransportErrorKind.InvalidEndpoint, "ASSISTANT-MODEL", "Model identifier is required.");
         }
 
-        Uri targetUri = BuildTargetUri(endpoint.BaseUri, request.ProviderKind, request.ModelId);
+        bool isExactLoopback =
+            string.Equals(endpoint.BaseUri.DnsSafeHost, "localhost", StringComparison.OrdinalIgnoreCase) ||
+            (IPAddress.TryParse(endpoint.BaseUri.DnsSafeHost, out var epIp) && IPAddress.IsLoopback(epIp));
+        bool useStreaming = request.PreferStreaming ?? (ownsClient && !isExactLoopback);
+
+        Uri targetUri = BuildTargetUri(endpoint.BaseUri, request.ProviderKind, request.ModelId, useStreaming);
         bool useOpenAiResponses = request.ProviderKind == AssistantProviderKind.OpenAiCompatible &&
             UsesOpenAiResponsesApi(endpoint.BaseUri);
-        byte[] bodyBytes = BuildRequestBody(request, useOpenAiResponses);
+        byte[] bodyBytes = BuildRequestBody(request, useOpenAiResponses, useStreaming);
         string hash = Convert.ToHexStringLower(SHA256.HashData(bodyBytes));
         if (reserve != null && !await reserve(hash, bodyBytes.Length, ct).ConfigureAwait(false))
             return Error(sw, null, AssistantTransportErrorKind.ProviderError, "ASSISTANT-DAILY-CAP", "Request credit unavailable.");
-        var result = await PostAsync(request, targetUri, bodyBytes, sw, ct).ConfigureAwait(false);
+        var result = await PostAsync(request, targetUri, bodyBytes, useStreaming, isExactLoopback, sw, ct).ConfigureAwait(false);
         return result with { PayloadSha256 = hash };
     }
 
     private async Task<LlmTransportResponse> PostAsync(LlmTransportRequest request, Uri targetUri, byte[] bodyBytes,
-        Stopwatch sw, CancellationToken ct)
+        bool useStreaming, bool isExactLoopback, Stopwatch sw, CancellationToken ct)
     {
         using var httpReq = new HttpRequestMessage(HttpMethod.Post, targetUri)
         {
             Version = HttpVersion.Version11, VersionPolicy = HttpVersionPolicy.RequestVersionExact
         };
         httpReq.Headers.ExpectContinue = false;
+        if (useStreaming)
+            httpReq.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
         httpReq.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         switch (request.ProviderKind)
         {
@@ -308,8 +318,14 @@ public sealed class ByokLlmTransport : IDisposable
         httpReq.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
 
         int timeoutSec = EffectiveTimeoutSeconds(request.TimeoutSeconds);
+        // Live remote HTTPS SSE streams run without an arbitrary wall-clock cutoff while the socket/stream stays alive
+        // (ConnectTimeout + OS TCP keep-alive detect dead connections; user cancels manually via ct).
+        bool enforceWallClockTimeout = timeoutSec > 0 && !(useStreaming && !isExactLoopback);
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSec));
+        if (enforceWallClockTimeout)
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(timeoutSec));
+
+        ReportStreamProgress(request, LlmStreamPhase.Connecting, sw, 0, 0, 0);
 
         try
         {
@@ -328,6 +344,16 @@ public sealed class ByokLlmTransport : IDisposable
                     AssistantTransportErrorKind.RedirectRefused,
                     "ASSISTANT-REDIRECT-REFUSED",
                     Labels.AssistantRedirectRefused);
+            }
+
+            string? mediaType = response.Content.Headers.ContentType?.MediaType;
+            bool isSseResponse = statusCode is >= 200 and < 300 &&
+                string.Equals(mediaType, "text/event-stream", StringComparison.OrdinalIgnoreCase);
+
+            if (isSseResponse)
+            {
+                ReportStreamProgress(request, LlmStreamPhase.Connected, sw, 0, 0, 0);
+                return await ReadAndParseSseAsync(request, response.Content, statusCode, sw, timeoutCts.Token).ConfigureAwait(false);
             }
 
             if (response.Content.Headers.ContentLength is { } contentLen && contentLen > MaxResponseBytes)
@@ -398,7 +424,21 @@ public sealed class ByokLlmTransport : IDisposable
                     { RetryAfterSeconds = statusCode >= 500 ? RetryAfterSeconds(response, DateTimeOffset.UtcNow) : null };
             }
 
-            return ParseProviderResponse(request.ProviderKind, responseText, request.ApiKey, statusCode, sw);
+            var parsedUnary = ParseProviderResponse(request.ProviderKind, responseText, request.ApiKey, statusCode, sw);
+            if (parsedUnary.Succeeded)
+            {
+                ReportStreamProgress(
+                    request,
+                    LlmStreamPhase.Completed,
+                    sw,
+                    1,
+                    0,
+                    parsedUnary.RawText?.Length ?? 0,
+                    parsedUnary.UsageInputTokens,
+                    parsedUnary.UsageOutputTokens,
+                    parsedUnary.UsageThoughtsTokens);
+            }
+            return parsedUnary;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -447,17 +487,24 @@ public sealed class ByokLlmTransport : IDisposable
         Regex.IsMatch(modelId.Trim(), @"\A(?:o[134](?:[-.]|\z)|gpt-[56](?:[-.]|\z))",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static Uri BuildTargetUri(Uri baseUri, AssistantProviderKind providerKind, string modelId)
+    private static Uri BuildTargetUri(Uri baseUri, AssistantProviderKind providerKind, string modelId, bool useStreaming = false)
     {
         string suffix = providerKind switch
         {
             AssistantProviderKind.Anthropic => "/v1/messages",
             AssistantProviderKind.OpenAiCompatible => UsesOpenAiResponsesApi(baseUri) ? "/v1/responses" : "/v1/chat/completions",
-            AssistantProviderKind.GoogleGemini => "/v1beta/models/" + Uri.EscapeDataString(modelId) + ":generateContent",
+            AssistantProviderKind.GoogleGemini => useStreaming
+                ? "/v1beta/models/" + Uri.EscapeDataString(modelId) + ":streamGenerateContent?alt=sse"
+                : "/v1beta/models/" + Uri.EscapeDataString(modelId) + ":generateContent",
             AssistantProviderKind.XaiGrok => "/v1/chat/completions",
             _ => throw new ContractError(AssistantSettings.UnknownProviderCode)
         };
         string raw = baseUri.GetLeftPart(UriPartial.Path).TrimEnd('/');
+        if (providerKind == AssistantProviderKind.GoogleGemini && useStreaming &&
+            raw.EndsWith(":generateContent", StringComparison.OrdinalIgnoreCase))
+        {
+            return new(raw[..^":generateContent".Length] + ":streamGenerateContent?alt=sse");
+        }
         if (raw.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) return new(raw);
         if (providerKind == AssistantProviderKind.OpenAiCompatible &&
             (raw.EndsWith("/responses", StringComparison.OrdinalIgnoreCase) ||
@@ -483,9 +530,11 @@ public sealed class ByokLlmTransport : IDisposable
 
     private static readonly Regex DatedSnapshotSuffix = new(@"^-\d{8}$", RegexOptions.CultureInvariant);
 
-    /// <summary>True when <paramref name="modelId"/> is a listed id or its dated snapshot (e.g. claude-haiku-4-5-20251001).</summary>
+    /// <summary>Zero means no wall-clock duration timeout; positive values clamp to [MinTimeoutSeconds, MaxTimeoutSeconds].</summary>
     internal static int EffectiveTimeoutSeconds(int requestedSeconds) =>
-        Math.Clamp(requestedSeconds, AssistantSettings.MinTimeoutSeconds, AssistantSettings.MaxTimeoutSeconds);
+        requestedSeconds == AssistantSettings.NoTimeoutSeconds
+            ? AssistantSettings.NoTimeoutSeconds
+            : Math.Clamp(requestedSeconds, AssistantSettings.MinTimeoutSeconds, AssistantSettings.MaxTimeoutSeconds);
 
     internal static bool SupportsNativeJsonSchema(string modelId)
     {
@@ -511,7 +560,7 @@ public sealed class ByokLlmTransport : IDisposable
             : systemPrompt + "\nRespond with a valid JSON object.";
     }
 
-    private static byte[] BuildRequestBody(LlmTransportRequest request, bool useOpenAiResponses)
+    private static byte[] BuildRequestBody(LlmTransportRequest request, bool useOpenAiResponses, bool useStreaming = false)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = false }))
@@ -542,8 +591,10 @@ public sealed class ByokLlmTransport : IDisposable
                     writer.WriteEndObject();
                     break;
                 case AssistantProviderKind.Anthropic:
-                writer.WriteString("model", request.ModelId.Trim());
-                writer.WriteNumber("max_tokens", request.PerRequestMaxTokens);
+                    writer.WriteString("model", request.ModelId.Trim());
+                    writer.WriteNumber("max_tokens", request.PerRequestMaxTokens);
+                    if (useStreaming)
+                        writer.WriteBoolean("stream", true);
                     if (request.ResponseJsonSchema is { } schema && SupportsNativeJsonSchema(request.ModelId))
                     {
                         writer.WriteStartObject("output_config");
@@ -571,6 +622,8 @@ public sealed class ByokLlmTransport : IDisposable
                             request.Payload.SystemPrompt, request.Payload.UserPrompt);
                         writer.WriteString("model", request.ModelId.Trim());
                         writer.WriteBoolean("store", false);
+                        if (useStreaming)
+                            writer.WriteBoolean("stream", true);
                         writer.WriteStartArray("input");
                         writer.WriteStartObject();
                         writer.WriteString("role", "developer");
@@ -597,6 +650,13 @@ public sealed class ByokLlmTransport : IDisposable
                         writer.WriteNumber(
                             IsOpenAiReasoningModel(trimmedModel) ? "max_completion_tokens" : "max_tokens",
                             request.PerRequestMaxTokens);
+                        if (useStreaming)
+                        {
+                            writer.WriteBoolean("stream", true);
+                            writer.WriteStartObject("stream_options");
+                            writer.WriteBoolean("include_usage", true);
+                            writer.WriteEndObject();
+                        }
                         writer.WriteStartObject("response_format");
                         writer.WriteString("type", "json_object");
                         writer.WriteEndObject();
@@ -619,6 +679,13 @@ public sealed class ByokLlmTransport : IDisposable
                     writer.WriteString("model", request.ModelId.Trim());
                     writer.WriteNumber("max_completion_tokens", request.PerRequestMaxTokens);
                     writer.WriteNumber("temperature", 0);
+                    if (useStreaming)
+                    {
+                        writer.WriteBoolean("stream", true);
+                        writer.WriteStartObject("stream_options");
+                        writer.WriteBoolean("include_usage", true);
+                        writer.WriteEndObject();
+                    }
                     writer.WriteStartObject("response_format");
                     writer.WriteString("type", "json_object");
                     writer.WriteEndObject();
@@ -649,6 +716,513 @@ public sealed class ByokLlmTransport : IDisposable
             writer.WriteEndObject();
         }
         return buffer.WrittenSpan.ToArray();
+    }
+
+    private static void ReportStreamProgress(
+        LlmTransportRequest request,
+        LlmStreamPhase phase,
+        Stopwatch sw,
+        int eventsReceived,
+        int reasoningChars,
+        int outputChars,
+        int? usageIn = null,
+        int? usageOut = null,
+        int? usageThoughts = null)
+    {
+        if (request.OnStreamProgress is not { } cb)
+            return;
+        try
+        {
+            cb(new LlmStreamProgress(
+                ProviderKind: request.ProviderKind,
+                ModelId: request.ModelId,
+                Phase: phase,
+                ElapsedMs: sw.ElapsedMilliseconds,
+                EventsReceived: eventsReceived,
+                ReasoningChars: reasoningChars,
+                OutputChars: outputChars,
+                UsageInputTokens: usageIn,
+                UsageOutputTokens: usageOut,
+                UsageThoughtsTokens: usageThoughts));
+        }
+        catch
+        {
+            // Telemetry observer exceptions must never abort transport I/O.
+        }
+    }
+
+    private async Task<LlmTransportResponse> ReadAndParseSseAsync(
+        LlmTransportRequest request,
+        HttpContent content,
+        int statusCode,
+        Stopwatch sw,
+        CancellationToken ct)
+    {
+        bool useOpenAiResponses = request.ProviderKind == AssistantProviderKind.OpenAiCompatible &&
+            UsesOpenAiResponsesApi(request.EndpointUrl);
+
+        await using var stream = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        await using var boundedStream = new BoundedReadStream(stream, MaxSseStreamBytes);
+        using var reader = new StreamReader(
+            boundedStream,
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true),
+            detectEncodingFromByteOrderMarks: false,
+            bufferSize: 16_384,
+            leaveOpen: false);
+
+        var outputSb = new StringBuilder();
+        var dataSb = new StringBuilder();
+        string eventName = "";
+        int outputUtf8Bytes = 0;
+        int eventsReceived = 0;
+        int reasoningChars = 0;
+        int? inputTokens = null;
+        int? outputTokens = null;
+        int? thoughtsTokens = null;
+        string? stopOrFinishReason = null;
+        string? geminiBlockReason = null;
+        JsonElement? completedOpenAiResponse = null;
+        bool sawJsonFrame = false;
+        var activePhase = LlmStreamPhase.Connected;
+        long lastProgressReportMs = -1000;
+
+        void AppendOutputText(string chunk)
+        {
+            if (string.IsNullOrEmpty(chunk)) return;
+            outputSb.Append(chunk);
+            outputUtf8Bytes += Encoding.UTF8.GetByteCount(chunk);
+        }
+
+        void MaybeEmitProgress(bool force = false)
+        {
+            long nowMs = sw.ElapsedMilliseconds;
+            if (force || nowMs - lastProgressReportMs >= 200)
+            {
+                lastProgressReportMs = nowMs;
+                ReportStreamProgress(
+                    request,
+                    activePhase,
+                    sw,
+                    eventsReceived,
+                    reasoningChars,
+                    outputSb.Length,
+                    inputTokens,
+                    outputTokens,
+                    thoughtsTokens);
+            }
+        }
+
+        LlmTransportResponse? ProcessFrame(string evt, string rawData)
+        {
+            eventsReceived++;
+            string data = rawData.Trim();
+            if (data.Length == 0)
+            {
+                MaybeEmitProgress();
+                return null;
+            }
+            if (string.Equals(data, "[DONE]", StringComparison.Ordinal))
+            {
+                MaybeEmitProgress(force: true);
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(data, StrictResponse);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "SSE data frame was not a JSON object.");
+
+            sawJsonFrame = true;
+            string frameType = StringProperty(root, "type") ?? evt;
+
+            if (string.Equals(frameType, "error", StringComparison.OrdinalIgnoreCase) ||
+                (root.TryGetProperty("error", out var rootErr) && rootErr.ValueKind == JsonValueKind.Object &&
+                 !string.Equals(frameType, "response.completed", StringComparison.Ordinal)))
+            {
+                string errText = root.TryGetProperty("error", out var errEl)
+                    ? (errEl.ValueKind == JsonValueKind.Object ? StringProperty(errEl, "message") ?? errEl.GetRawText() : errEl.GetRawText())
+                    : data;
+                return Error(sw, statusCode, AssistantTransportErrorKind.ProviderError, "ASSISTANT-PROVIDER-ERROR",
+                    ScrubAndBoundSnippet(errText, request.ApiKey));
+            }
+
+            switch (request.ProviderKind)
+            {
+                case AssistantProviderKind.Anthropic:
+                {
+                    if (frameType == "message_start" &&
+                        root.TryGetProperty("message", out var msgEl) && msgEl.ValueKind == JsonValueKind.Object &&
+                        msgEl.TryGetProperty("usage", out var uStart) && uStart.ValueKind == JsonValueKind.Object)
+                    {
+                        if (uStart.TryGetProperty("input_tokens", out var inEl) && inEl.TryGetInt32(out int iv)) inputTokens = iv;
+                        if (uStart.TryGetProperty("output_tokens", out var outEl) && outEl.TryGetInt32(out int ov)) outputTokens = ov;
+                    }
+                    else if (frameType == "content_block_start" &&
+                             root.TryGetProperty("content_block", out var cb) && cb.ValueKind == JsonValueKind.Object)
+                    {
+                        string? cbType = StringProperty(cb, "type");
+                        if (cbType == "thinking")
+                        {
+                            activePhase = LlmStreamPhase.Thinking;
+                            MaybeEmitProgress(force: true);
+                        }
+                        else if (cbType == "text")
+                        {
+                            activePhase = LlmStreamPhase.ReceivingJson;
+                            MaybeEmitProgress(force: true);
+                        }
+                    }
+                    else if (frameType == "content_block_delta" &&
+                             root.TryGetProperty("delta", out var delta) && delta.ValueKind == JsonValueKind.Object)
+                    {
+                        string? dType = StringProperty(delta, "type");
+                        if (dType == "thinking_delta")
+                        {
+                            reasoningChars += (StringProperty(delta, "thinking") ?? "").Length;
+                            activePhase = LlmStreamPhase.Thinking;
+                        }
+                        else if (dType == "text_delta" && StringProperty(delta, "text") is { } txt)
+                        {
+                            AppendOutputText(txt);
+                            activePhase = LlmStreamPhase.ReceivingJson;
+                        }
+                    }
+                    else if (frameType == "message_delta")
+                    {
+                        if (root.TryGetProperty("delta", out var mDelta) && mDelta.ValueKind == JsonValueKind.Object &&
+                            StringProperty(mDelta, "stop_reason") is { Length: > 0 } sr)
+                        {
+                            stopOrFinishReason = sr;
+                        }
+                        if (root.TryGetProperty("usage", out var uDelta) && uDelta.ValueKind == JsonValueKind.Object)
+                        {
+                            if (uDelta.TryGetProperty("input_tokens", out var inEl) && inEl.TryGetInt32(out int iv)) inputTokens = iv;
+                            if (uDelta.TryGetProperty("output_tokens", out var outEl) && outEl.TryGetInt32(out int ov)) outputTokens = ov;
+                        }
+                    }
+                    break;
+                }
+                case AssistantProviderKind.GoogleGemini:
+                {
+                    if (root.TryGetProperty("usageMetadata", out var usage) && usage.ValueKind == JsonValueKind.Object)
+                    {
+                        if (usage.TryGetProperty("promptTokenCount", out var pEl) && pEl.TryGetInt32(out int pv) && pv >= 0) inputTokens = pv;
+                        if (usage.TryGetProperty("candidatesTokenCount", out var cEl) && cEl.TryGetInt32(out int cv) && cv >= 0) outputTokens = cv;
+                        if (usage.TryGetProperty("thoughtsTokenCount", out var tEl) && tEl.TryGetInt32(out int tv) && tv >= 0) thoughtsTokens = tv;
+                    }
+                    if (root.TryGetProperty("promptFeedback", out var fb) && fb.ValueKind == JsonValueKind.Object &&
+                        StringProperty(fb, "blockReason") is { Length: > 0 } br)
+                    {
+                        geminiBlockReason = br;
+                    }
+                    if (root.TryGetProperty("candidates", out var cands) && cands.ValueKind == JsonValueKind.Array &&
+                        cands.GetArrayLength() > 0 && cands[0].ValueKind == JsonValueKind.Object)
+                    {
+                        var cand = cands[0];
+                        if (StringProperty(cand, "finishReason") is { Length: > 0 } fr)
+                            stopOrFinishReason = fr;
+                        if (cand.TryGetProperty("content", out var cObj) && cObj.ValueKind == JsonValueKind.Object &&
+                            cObj.TryGetProperty("parts", out var parts) && parts.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var part in parts.EnumerateArray())
+                            {
+                                if (part.ValueKind != JsonValueKind.Object) continue;
+                                bool isThought = part.TryGetProperty("thought", out var thEl) && thEl.ValueKind == JsonValueKind.True;
+                                string? pText = StringProperty(part, "text");
+                                if (isThought)
+                                {
+                                    reasoningChars += (pText ?? "").Length;
+                                    activePhase = LlmStreamPhase.Thinking;
+                                }
+                                else if (!string.IsNullOrEmpty(pText))
+                                {
+                                    AppendOutputText(pText);
+                                    activePhase = LlmStreamPhase.ReceivingJson;
+                                }
+                            }
+                        }
+                    }
+                    break;
+                }
+                case AssistantProviderKind.OpenAiCompatible when useOpenAiResponses || frameType.StartsWith("response.", StringComparison.Ordinal):
+                {
+                    if (frameType == "response.output_item.added" &&
+                        root.TryGetProperty("item", out var item) && item.ValueKind == JsonValueKind.Object)
+                    {
+                        string? itemType = StringProperty(item, "type");
+                        if (itemType == "reasoning")
+                        {
+                            activePhase = LlmStreamPhase.Thinking;
+                            MaybeEmitProgress(force: true);
+                        }
+                        else if (itemType == "message")
+                        {
+                            activePhase = LlmStreamPhase.ReceivingJson;
+                            MaybeEmitProgress(force: true);
+                        }
+                    }
+                    else if (frameType is "response.reasoning_summary_text.delta" or "response.reasoning_text.delta")
+                    {
+                        reasoningChars += (StringProperty(root, "delta") ?? "").Length;
+                        activePhase = LlmStreamPhase.Thinking;
+                    }
+                    else if (frameType == "response.output_text.delta" && StringProperty(root, "delta") is { } dTxt)
+                    {
+                        AppendOutputText(dTxt);
+                        activePhase = LlmStreamPhase.ReceivingJson;
+                    }
+                    else if (frameType is "response.completed" or "response.incomplete" or "response.failed" &&
+                             root.TryGetProperty("response", out var respEl) && respEl.ValueKind == JsonValueKind.Object)
+                    {
+                        completedOpenAiResponse = respEl.Clone();
+                    }
+                    break;
+                }
+                case AssistantProviderKind.OpenAiCompatible:
+                case AssistantProviderKind.XaiGrok:
+                {
+                    if (root.TryGetProperty("usage", out var uChat) && uChat.ValueKind == JsonValueKind.Object)
+                    {
+                        if (uChat.TryGetProperty("prompt_tokens", out var pEl) && pEl.TryGetInt32(out int pv) && pv >= 0) inputTokens = pv;
+                        if (uChat.TryGetProperty("completion_tokens", out var cEl) && cEl.TryGetInt32(out int cv) && cv >= 0) outputTokens = cv;
+                        if (uChat.TryGetProperty("completion_tokens_details", out var det) && det.ValueKind == JsonValueKind.Object &&
+                            det.TryGetProperty("reasoning_tokens", out var rEl) && rEl.TryGetInt32(out int rv) && rv >= 0)
+                            thoughtsTokens = rv;
+                    }
+                    if (root.TryGetProperty("choices", out var choices) && choices.ValueKind == JsonValueKind.Array &&
+                        choices.GetArrayLength() > 0 && choices[0].ValueKind == JsonValueKind.Object)
+                    {
+                        var c0 = choices[0];
+                        if (StringProperty(c0, "finish_reason") is { Length: > 0 } fr)
+                            stopOrFinishReason = fr;
+                        if (c0.TryGetProperty("delta", out var delta) && delta.ValueKind == JsonValueKind.Object)
+                        {
+                            string? rChunk = StringProperty(delta, "reasoning_content") ?? StringProperty(delta, "reasoning");
+                            if (!string.IsNullOrEmpty(rChunk))
+                            {
+                                reasoningChars += rChunk.Length;
+                                activePhase = LlmStreamPhase.Thinking;
+                            }
+                            if (StringProperty(delta, "content") is { Length: > 0 } cChunk)
+                            {
+                                AppendOutputText(cChunk);
+                                activePhase = LlmStreamPhase.ReceivingJson;
+                            }
+                        }
+                    }
+                    break;
+                }
+                default:
+                    throw new ContractError(AssistantSettings.UnknownProviderCode);
+            }
+
+            if (outputUtf8Bytes > MaxResponseBytes)
+            {
+                return Error(sw, statusCode, AssistantTransportErrorKind.ResponseTooLarge, "ASSISTANT-RESPONSE-TOO-LARGE",
+                    $"Provider response exceeded the {MaxResponseBytes} byte limit.");
+            }
+
+            MaybeEmitProgress();
+            return null;
+        }
+
+        try
+        {
+            while (true)
+            {
+                string? line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
+                if (line is null)
+                    break;
+
+                if (line.Length == 0)
+                {
+                    if (dataSb.Length > 0)
+                    {
+                        string frameData = dataSb.ToString();
+                        string frameEvt = eventName;
+                        dataSb.Clear();
+                        eventName = "";
+                        bool isDone = string.Equals(frameData.Trim(), "[DONE]", StringComparison.Ordinal);
+                        if (ProcessFrame(frameEvt, frameData) is { } earlyErr)
+                            return earlyErr;
+                        if (isDone)
+                            break;
+                    }
+                    continue;
+                }
+
+                if (line[0] == ':')
+                {
+                    eventsReceived++;
+                    MaybeEmitProgress();
+                    continue;
+                }
+
+                if (line.StartsWith("event:", StringComparison.Ordinal))
+                {
+                    eventName = line["event:".Length..].Trim();
+                }
+                else if (line.StartsWith("data:", StringComparison.Ordinal))
+                {
+                    string payloadPart = line["data:".Length..];
+                    if (payloadPart.StartsWith(' '))
+                        payloadPart = payloadPart[1..];
+                    if (dataSb.Length > 0)
+                        dataSb.Append('\n');
+                    dataSb.Append(payloadPart);
+                }
+            }
+
+            if (dataSb.Length > 0)
+            {
+                if (ProcessFrame(eventName, dataSb.ToString()) is { } tailErr)
+                    return tailErr;
+            }
+        }
+        catch (SseStreamTooLargeException)
+        {
+            return Error(sw, statusCode, AssistantTransportErrorKind.ResponseTooLarge, "ASSISTANT-RESPONSE-TOO-LARGE",
+                $"Provider SSE stream exceeded the {MaxSseStreamBytes} byte limit.");
+        }
+        catch (JsonException ex)
+        {
+            return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE",
+                ScrubSecrets(ex.Message, request.ApiKey));
+        }
+
+        if (!sawJsonFrame)
+        {
+            return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE",
+                "Provider SSE stream ended without any JSON frames.");
+        }
+
+        if (completedOpenAiResponse is { } oaiFinal)
+        {
+            var parsedOai = ParseOpenAiResponses(oaiFinal, request.ApiKey, statusCode, sw);
+            if (!parsedOai.Succeeded && parsedOai.ErrorCode == "ASSISTANT-MALFORMED-RESPONSE" && outputSb.Length > 0)
+            {
+                parsedOai = new LlmTransportResponse(
+                    Succeeded: true,
+                    RawText: outputSb.ToString(),
+                    UsageInputTokens: parsedOai.UsageInputTokens,
+                    UsageOutputTokens: parsedOai.UsageOutputTokens,
+                    DurationMs: sw.ElapsedMilliseconds,
+                    HttpStatusCode: statusCode,
+                    ErrorKind: AssistantTransportErrorKind.None,
+                    ErrorCode: null,
+                    ErrorMessage: null,
+                    UsageThoughtsTokens: parsedOai.UsageThoughtsTokens);
+            }
+            if (parsedOai.Succeeded && Encoding.UTF8.GetByteCount(parsedOai.RawText ?? "") > MaxResponseBytes)
+            {
+                return Error(sw, statusCode, AssistantTransportErrorKind.ResponseTooLarge, "ASSISTANT-RESPONSE-TOO-LARGE",
+                    $"Provider response exceeded the {MaxResponseBytes} byte limit.");
+            }
+            activePhase = LlmStreamPhase.Completed;
+            ReportStreamProgress(request, LlmStreamPhase.Completed, sw, eventsReceived, reasoningChars, outputSb.Length,
+                parsedOai.UsageInputTokens, parsedOai.UsageOutputTokens, parsedOai.UsageThoughtsTokens);
+            return parsedOai;
+        }
+
+        switch (request.ProviderKind)
+        {
+            case AssistantProviderKind.Anthropic:
+                if (IncompleteReply(stopOrFinishReason, truncated: "max_tokens", refused: "refusal", sw, statusCode, inputTokens, outputTokens) is { } antInc)
+                    return antInc;
+                break;
+            case AssistantProviderKind.GoogleGemini:
+                if (!string.IsNullOrEmpty(geminiBlockReason))
+                    return (IncompleteReply(geminiBlockReason, "MAX_TOKENS", geminiBlockReason, sw, statusCode, inputTokens, outputTokens)
+                        ?? Error(sw, statusCode, AssistantTransportErrorKind.IncompleteResponse, "ASSISTANT-MODEL-REFUSED", "The model declined to answer this request. Manual workflow is unaffected."))
+                        with { UsageInputTokens = inputTokens, UsageOutputTokens = outputTokens, UsageThoughtsTokens = thoughtsTokens };
+                if (!string.IsNullOrEmpty(stopOrFinishReason) && !string.Equals(stopOrFinishReason, "STOP", StringComparison.Ordinal))
+                    return (IncompleteReply(stopOrFinishReason, "MAX_TOKENS", stopOrFinishReason, sw, statusCode, inputTokens, outputTokens)
+                        ?? Error(sw, statusCode, AssistantTransportErrorKind.IncompleteResponse, "ASSISTANT-MODEL-REFUSED", "The model declined to answer this request. Manual workflow is unaffected."))
+                        with { UsageInputTokens = inputTokens, UsageOutputTokens = outputTokens, UsageThoughtsTokens = thoughtsTokens };
+                if (string.IsNullOrWhiteSpace(outputSb.ToString()))
+                    return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "Expected one Gemini text answer.")
+                        with { UsageInputTokens = inputTokens, UsageOutputTokens = outputTokens, UsageThoughtsTokens = thoughtsTokens };
+                break;
+            case AssistantProviderKind.OpenAiCompatible:
+            case AssistantProviderKind.XaiGrok:
+                if (IncompleteReply(stopOrFinishReason, truncated: "length", refused: "content_filter", sw, statusCode, inputTokens, outputTokens) is { } chatInc)
+                    return chatInc with { UsageThoughtsTokens = thoughtsTokens };
+                if (outputSb.Length == 0 && stopOrFinishReason is null)
+                    return Error(sw, statusCode, AssistantTransportErrorKind.MalformedResponse, "ASSISTANT-MALFORMED-RESPONSE", "SSE stream contained no completion content.");
+                break;
+        }
+
+        string assembled = outputSb.ToString();
+        activePhase = LlmStreamPhase.Completed;
+        ReportStreamProgress(request, LlmStreamPhase.Completed, sw, eventsReceived, reasoningChars, assembled.Length,
+            inputTokens, outputTokens, thoughtsTokens);
+
+        return new LlmTransportResponse(
+            Succeeded: true,
+            RawText: assembled,
+            UsageInputTokens: inputTokens,
+            UsageOutputTokens: outputTokens,
+            DurationMs: sw.ElapsedMilliseconds,
+            HttpStatusCode: statusCode,
+            ErrorKind: AssistantTransportErrorKind.None,
+            ErrorCode: null,
+            ErrorMessage: null,
+            UsageThoughtsTokens: thoughtsTokens);
+    }
+
+    private sealed class SseStreamTooLargeException : IOException;
+
+    private sealed class BoundedReadStream(Stream inner, int maxBytes) : Stream
+    {
+        private long totalBytesRead;
+
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override void Flush() => inner.Flush();
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            int read = inner.Read(buffer, offset, count);
+            if (read > 0)
+            {
+                totalBytesRead += read;
+                if (totalBytesRead > maxBytes)
+                    throw new SseStreamTooLargeException();
+            }
+            return read;
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            int read = await inner.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+            if (read > 0)
+            {
+                totalBytesRead += read;
+                if (totalBytesRead > maxBytes)
+                    throw new SseStreamTooLargeException();
+            }
+            return read;
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) inner.Dispose();
+            base.Dispose(disposing);
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            await inner.DisposeAsync().ConfigureAwait(false);
+            await base.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     private static async Task<(bool WithinLimit, string Text)> ReadBoundedUtf8Async(

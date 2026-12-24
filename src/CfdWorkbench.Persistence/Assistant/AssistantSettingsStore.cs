@@ -602,7 +602,8 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
                 dailyCap < AssistantSettings.MinDailyRequestCap || dailyCap > AssistantSettings.MaxDailyRequestCap)
                 return Rejected("ASSISTANT-SCHEMA");
             if (!TryGetInt(root, "timeoutSeconds", out int timeoutSeconds) ||
-                timeoutSeconds < AssistantSettings.MinTimeoutSeconds || timeoutSeconds > AssistantSettings.MaxTimeoutSeconds)
+                (timeoutSeconds != AssistantSettings.NoTimeoutSeconds &&
+                 (timeoutSeconds < AssistantSettings.MinTimeoutSeconds || timeoutSeconds > AssistantSettings.MaxTimeoutSeconds)))
                 return Rejected("ASSISTANT-SCHEMA");
 
             // The contextual tooltip preference (Ruling 311 Q5). A file from before the field shows tooltips (the default); a value that
@@ -816,11 +817,12 @@ public sealed class AssistantSettingsStore : IAssistantSettingsStore
             message = "Daily UTC request cap must be within [1, 500].";
             return false;
         }
-        if (settings.TimeoutSeconds < AssistantSettings.MinTimeoutSeconds ||
-            settings.TimeoutSeconds > AssistantSettings.MaxTimeoutSeconds)
+        if (settings.TimeoutSeconds != AssistantSettings.NoTimeoutSeconds &&
+            (settings.TimeoutSeconds < AssistantSettings.MinTimeoutSeconds ||
+             settings.TimeoutSeconds > AssistantSettings.MaxTimeoutSeconds))
         {
             code = "ASSISTANT-TIMEOUT";
-            message = $"Timeout must be within [{AssistantSettings.MinTimeoutSeconds}, {AssistantSettings.MaxTimeoutSeconds}] seconds.";
+            message = $"Timeout must be 0 (no time limit) or within [{AssistantSettings.MinTimeoutSeconds}, {AssistantSettings.MaxTimeoutSeconds}] seconds.";
             return false;
         }
         code = null;

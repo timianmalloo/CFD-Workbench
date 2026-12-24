@@ -67,6 +67,20 @@ public sealed class SolverSetupService
     {
         var survey = await surveyProbe.SurveyAsync(cancellationToken);
         store.Append(SetupFactEnvelope.ForSurvey(survey));
+        if (Executor is not null &&
+            survey.Os == SetupOs.Windows &&
+            RouteCatalogue.QualifiedWslDistro(survey.WslDistros) is not null &&
+            !StepSelector.IsReady(RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId), store.ReadAll()))
+        {
+            try
+            {
+                await Executor.TryVerifyExistingReadOnlyAsync(survey, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                // Keep survey read-only and non-throwing when package check is unavailable or stubbed by a refusing test double.
+            }
+        }
         var (recommended, blocker) = StepSelector.RecommendRoute(survey);
         var available = StepSelector.AvailableRoutes(survey);
         return new SurveyRunResult(survey, recommended, available, blocker);

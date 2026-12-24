@@ -1,6 +1,7 @@
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.SolverSetup;
 using CfdWorkbench.Core.SolverSetup;
+using CfdWorkbench.Tests.Shared;
 using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
 
 namespace CfdWorkbench.Analysis.Tests;
@@ -17,6 +18,7 @@ internal static class SolverSetupServiceTests
         Check("SolverSetup_FactStore_AppendReadAndInterruptedRecovery", FactStoreAppendAndRecovery);
         Check("SolverSetup_Service_FlowProjectionAndLabelsLint", ServiceFlowAndProjection);
         Check("SolverSetup_LicenceMustBeShown_BeforeProjectionCanStartOrConsentAccepted", LicenceMustBeShownBeforeAccept);
+        Check("SolverSetup_ExistingQualifiedWslDistro_IgnoresUnrelatedRebootPending_AndAutoVerifiesReadOnly", ExistingQualifiedWslDistroAutoVerifiesReadOnly);
     }
 
     private static void FactStoreAppendAndRecovery()
@@ -198,8 +200,105 @@ internal static class SolverSetupServiceTests
         }
     }
 
+    private static void ExistingQualifiedWslDistroAutoVerifiesReadOnly()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "cfdw-slv-existing-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var world = new SetupStubWorld { WslOn = true, RebootPending = true };
+            world.AddDistro("Ubuntu-24.04");
+            world.AddDistro(RouteCatalogue.LegacyArm64WslDistroName);
+            world.PreInstall(RouteCatalogue.LegacyArm64WslDistroName);
+
+            // 1. Pure projection with unrelated OS RebootPending == true when WSL 2 + qualified distro already exist:
+            //    must NEVER hijack step 3 into NeedsRestart, must report the found WSL solver environment (never "Not found"),
+            //    and must advance past steps 1..7 directly to read-only verification ("of.identify").
+            string projDir = Path.Combine(dir, "proj-only");
+            var projOnlyService = new SolverSetupService(projDir, new StubSurveyProbe(world.Survey()));
+            projOnlyService.RunSurveyAsync(CancellationToken.None).GetAwaiter().GetResult();
+            var preVm = projOnlyService.Project(RouteCatalogue.WinWslOpenFoamId, hasApiKey: false);
+            Equal(SetupScreenKind.StepReady, preVm.Screen, "unrelated OS RebootPending must not block already-active WSL 2 on NeedsRestart");
+            Equal("of.identify", preVm.CurrentCard?.StepId, "hand-installed qualified WSL distro must skip install steps straight to read-only identify");
+            string solverLineBefore = preVm.SurveyLines.First(r => r.Label == "Solver").Value;
+            Equal(false, string.Equals(solverLineBefore, "Not found", StringComparison.Ordinal),
+                "Solver survey line must not report 'Not found' when qualified WSL distro exists");
+            Equal(true, SetupCopyLint.Lint(solverLineBefore).Passed, "SETUP-04 copy lint on Solver survey line: " + solverLineBefore);
+
+            // 2. Service wired with executor actions (live product / Run read-only check):
+            //    RunSurveyAsync must verify the already-installed OpenFOAM v2512 packages + Identify + Smoke read-only
+            //    (zero downloads, zero imports, zero elevation) and transition straight to Ready!
+            string execDir = Path.Combine(dir, "exec-auto");
+            var liveLikeService = new SolverSetupService(
+                Path.Combine(execDir, "solver-setup"),
+                new WorldSurveyProbe(world),
+                setupActions: world,
+                executorOptions: new SetupExecutorOptions(execDir, RouteCatalogue.WslDistroName));
+            liveLikeService.RunSurveyAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+            var readyVm = liveLikeService.Project(RouteCatalogue.WinWslOpenFoamId, hasApiKey: false);
+            Equal(SetupScreenKind.Ready, readyVm.Screen, "already-installed qualified WSL OpenFOAM distro must auto-verify to Ready on read-only survey");
+            Equal(SolverReadiness.Ready, readyVm.StatusSummary.Readiness);
+            string solverLineReady = readyVm.SurveyLines.First(r => r.Label == "Solver").Value;
+            Equal(true, solverLineReady.Contains("OpenFOAM v2512", StringComparison.Ordinal),
+                "Ready projection must name OpenFOAM v2512 in Solver survey line, got: " + solverLineReady);
+            Equal(0, world.ElevationCalls, "read-only verification must never elevate");
+            Equal(false, world.Calls.Any(c => c.StartsWith("download ", StringComparison.Ordinal) || c.StartsWith("import ", StringComparison.Ordinal)),
+                "read-only verification must never download or import");
+
+            // 3. Negative boundary A (SETUP-07): non-pinned package SHA-256 on an existing qualified distro MUST NOT verify Ready!
+            var tamperedWorld = new SetupStubWorld { WslOn = true, RebootPending = false, CommonSha = new string('0', 64) };
+            tamperedWorld.AddDistro(RouteCatalogue.LegacyArm64WslDistroName);
+            tamperedWorld.PreInstall(RouteCatalogue.LegacyArm64WslDistroName);
+            string tamperedDir = Path.Combine(dir, "tampered-pkg");
+            var tamperedService = new SolverSetupService(
+                Path.Combine(tamperedDir, "solver-setup"),
+                new WorldSurveyProbe(tamperedWorld),
+                setupActions: tamperedWorld,
+                executorOptions: new SetupExecutorOptions(tamperedDir, RouteCatalogue.WslDistroName));
+            tamperedService.RunSurveyAsync(CancellationToken.None).GetAwaiter().GetResult();
+            var tamperedVm = tamperedService.Project(RouteCatalogue.WinWslOpenFoamId, hasApiKey: false);
+            Equal(false, tamperedVm.Screen == SetupScreenKind.Ready, "non-pinned package SHA-256 must never auto-verify Ready (SETUP-07)");
+            Equal(false, tamperedVm.StatusSummary.Readiness == SolverReadiness.Ready);
+
+            // 4. Negative boundary B (SETUP-08): failing smoke check on an existing qualified distro MUST NOT verify Ready!
+            var badSmokeWorld = new SetupStubWorld { WslOn = true, RebootPending = false, FailStep = "smoke.openfoam" };
+            badSmokeWorld.AddDistro(RouteCatalogue.LegacyArm64WslDistroName);
+            badSmokeWorld.PreInstall(RouteCatalogue.LegacyArm64WslDistroName);
+            string badSmokeDir = Path.Combine(dir, "bad-smoke");
+            var badSmokeService = new SolverSetupService(
+                Path.Combine(badSmokeDir, "solver-setup"),
+                new WorldSurveyProbe(badSmokeWorld),
+                setupActions: badSmokeWorld,
+                executorOptions: new SetupExecutorOptions(badSmokeDir, RouteCatalogue.WslDistroName));
+            badSmokeService.RunSurveyAsync(CancellationToken.None).GetAwaiter().GetResult();
+            var badSmokeVm = badSmokeService.Project(RouteCatalogue.WinWslOpenFoamId, hasApiKey: false);
+            Equal(false, badSmokeVm.Screen == SetupScreenKind.Ready, "failed smoke check must never derive Ready (SETUP-08)");
+
+            // 5. Negative boundary C: genuine wsl.enable == NeedsRestart + RebootPending == true with 0 WSL 2 distros MUST block on NeedsRestart!
+            var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+            var genuineRebootWorld = new SetupStubWorld { WslOn = true, RebootPending = true };
+            string rebootDir = Path.Combine(dir, "genuine-reboot");
+            var rebootService = new SolverSetupService(rebootDir, new WorldSurveyProbe(genuineRebootWorld));
+            rebootService.RunSurveyAsync(CancellationToken.None).GetAwaiter().GetResult();
+            rebootService.RecordStepOutcome(new EnvironmentStepFact(
+                "st-wsl-en", "sess-rb", route.Id, route.Version, "wsl.enable", "c-rb",
+                DateTimeOffset.UtcNow.AddSeconds(-5), DateTimeOffset.UtcNow, StepOutcome.NeedsRestart, null, 0, true, 0, null, 5000));
+            var rebootVm = rebootService.Project(route.Id, "sess-rb", hasApiKey: false);
+            Equal(SetupScreenKind.NeedsRestart, rebootVm.Screen, "genuine wsl.enable -> NeedsRestart before reboot must still require os.restart");
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
     private sealed class StubSurveyProbe(HostSurveyFact fact) : IHostSurveyProbe
     {
         public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken) => Task.FromResult(fact);
+    }
+
+    private sealed class WorldSurveyProbe(SetupStubWorld world) : IHostSurveyProbe
+    {
+        public Task<HostSurveyFact> SurveyAsync(CancellationToken cancellationToken) => Task.FromResult(world.Survey());
     }
 }

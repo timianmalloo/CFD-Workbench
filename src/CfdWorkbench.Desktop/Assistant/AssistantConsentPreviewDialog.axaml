@@ -31,13 +31,23 @@
                   BorderBrush="{DynamicResource PrimaryBrush}"
                   BorderThickness="{StaticResource PropRailThickness}"
                   Padding="{StaticResource Space2}">
-            <TextBlock x:Name="BusyStatusText"
-                       Text="Sending to model…"
-                       FontSize="{StaticResource CaptionSize}"
-                       FontWeight="SemiBold"
-                       Foreground="{DynamicResource InkBrush}"
-                       TextWrapping="Wrap"
-                       AutomationProperties.LiveSetting="Polite" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap2}">
+              <TextBlock x:Name="BusyStatusText"
+                         Grid.Column="0"
+                         Text="Sending to model…"
+                         FontSize="{StaticResource CaptionSize}"
+                         FontWeight="SemiBold"
+                         Foreground="{DynamicResource InkBrush}"
+                         TextWrapping="Wrap"
+                         AutomationProperties.LiveSetting="Polite" />
+              <TextBlock x:Name="BusyElapsedText"
+                         Grid.Column="1"
+                         Text=""
+                         FontFamily="{StaticResource MonoFontFamily}"
+                         FontSize="{StaticResource CaptionSize}"
+                         Foreground="{DynamicResource MutedBrush}"
+                         VerticalAlignment="Center" />
+            </Grid>
           </Border>
 
           <!-- Step 1: Consent & Byte-Exact Redacted Payload Preview -->

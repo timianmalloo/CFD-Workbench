@@ -57,6 +57,9 @@ public static class StudioWingCouncilTests
         DesktopChecks.Check(
             "StudioDesktop_AssistantSettings_EvalQuotaAndAuthBannerHeadings_AndDeduplicatedCaseDiagnostics",
             CheckEvalQuotaAndAuthBannerHeadingsAndDeduplication);
+        DesktopChecks.Check(
+            "StudioDesktop_WingCouncil_DefaultEndToEndBriefLoop_SessionAutoApprove_LiveConsole_AndSkipSlowSeat",
+            CheckDefaultEndToEndBriefLoopSessionAutoApproveAndLiveConsole);
     }
 
     private static void CheckSettingsMultiProviderAndCouncilRoster()
@@ -748,17 +751,34 @@ public static class StudioWingCouncilTests
         }
     }
 
-    private enum FakeCouncilMode { FullConverged, DegradedAndLean, AllVetoed, WaitUntilCancelled }
+    private enum FakeCouncilMode { FullConverged, DegradedAndLean, AllVetoed, WaitUntilCancelled, WaitUntilSlowSeatSkipped }
 
     private sealed class DeterministicFakeCouncil(
         byte[] pickBytes, string pickHash, string pickBlake3,
         byte[] runnerBytes, string runnerHash, string runnerBlake3,
-        FakeCouncilMode mode) : IMultiModelRigorCouncil
+        FakeCouncilMode mode) : ISkippableRigorCouncil
     {
+        private readonly TaskCompletionSource<AssistantProviderKind> slowSeatSkipped =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int PreviewCalls { get; private set; }
         public int RunCalls { get; private set; }
+        public AssistantProviderKind? SkippedProvider { get; private set; }
         public List<string> ReportedStages { get; } = [];
         public TaskCompletionSource<bool> EnteredRun { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public IReadOnlyList<AssistantProviderKind> GetSkippableProviders() =>
+            mode == FakeCouncilMode.WaitUntilSlowSeatSkipped && SkippedProvider is null
+                ? [AssistantProviderKind.XaiGrok]
+                : [];
+
+        public bool TrySkipSeat(AssistantProviderKind provider)
+        {
+            if (mode != FakeCouncilMode.WaitUntilSlowSeatSkipped || SkippedProvider is not null)
+                return false;
+            SkippedProvider = provider;
+            slowSeatSkipped.TrySetResult(provider);
+            return true;
+        }
 
         public Task<CouncilBatchConsent> PreviewAsync(
             WingDesignBrief brief,
@@ -820,6 +840,20 @@ public static class StudioWingCouncilTests
                 };
                 return new WingCouncilReport("run-cancel-1", accepted.ConsentId, accepted.Packet.PacketBlake3,
                     accepted.Packet.BriefBlake3, accepted.Packet.Seed, accepted.TemplateVersions, seatSnaps, [candidates[0]], cancelFacts);
+            }
+
+            if (mode == FakeCouncilMode.WaitUntilSlowSeatSkipped)
+            {
+                ReportedStages.Add("open");
+                progress?.Report(new CouncilProgressUpdate(
+                    "open",
+                    "Waiting on xAI Grok while 3 peers completed",
+                    ["Anthropic done", "OpenAI-compatible done", "Google Gemini done", "xAI Grok thinking"],
+                    InFlightProviders: [AssistantProviderKind.XaiGrok],
+                    ConsoleLine: "xAI Grok · thinking (3,400 chars)…"));
+                EnteredRun.TrySetResult(true);
+                using var reg = ct.Register(() => slowSeatSkipped.TrySetCanceled());
+                await slowSeatSkipped.Task.ConfigureAwait(false);
             }
 
             Emit("open", "3 hypotheses compiled", ["Anthropic done", "OpenAI-compatible done", "Google Gemini done"]);
@@ -1019,5 +1053,133 @@ public static class StudioWingCouncilTests
         string pairSummary = AssistantCopy.FormatFailingCasesSummary(pair);
         Require(pairSummary.Contains("c01-case", StringComparison.Ordinal) && pairSummary.Contains("c02-case", StringComparison.Ordinal),
             "2-case item row diagnostic must still list both cases");
+    }
+
+    private static void CheckDefaultEndToEndBriefLoopSessionAutoApproveAndLiveConsole()
+    {
+        using var controller = new WorkbenchController
+        {
+            CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing)
+        };
+        var studio = new StudioWorkspaceView { Width = 1024, Height = 700 };
+        studio.BindController(controller);
+        var window = new Window { Content = studio, Width = 1024, Height = 700 };
+        window.Show();
+        DrainUi(window);
+        try
+        {
+            // 1. Live CLI console box exists inside StudioBusyCard for CLI-grade streaming progress.
+            var busyConsole = Need<TextBox>(studio, "StudioBusyConsoleBox");
+            Require(busyConsole.IsReadOnly, "StudioBusyConsoleBox must be read-only CLI console output.");
+
+            // 2. Greenfield session with >= 2 evaluated council providers: entering a natural-language wing brief
+            //    automatically compiles the brief, opens one upfront CouncilConsentCard (with session auto-approve toggle),
+            //    and upon Approve executes all 4 stages + Tier-2 screening AND auto-promotes the Council pick into Inspection (r1)!
+            SeedThreeEvaluatedProviders(controller.Assistant);
+            var probeBrief = WingBriefCompiler.Compile(new WingBriefRequest(
+                Discipline: "downwind", LoadN: null, MassKg: 85, KitKg: 11,
+                SpeedsKn: [10.0, 16.0, 22.0], DepthM: 0.45, MaxSpanM: 1.05, TargetAreaM2: 0.1050));
+            var strat = new CfdWorkbench.Analysis.WingDesign.OfflineWingStrategist(
+                new CfdWorkbench.Analysis.WingDesign.CatalogEnvelopeEvaluator())
+                .Strategize(probeBrief, candidateCount: 2, stationCount: 3, seed: 42);
+            var c0 = strat.Candidates[0];
+            var c1 = strat.Candidates[1];
+            var fakeEngine = new DeterministicFakeCouncil(
+                WingReportModels.DecodeChunks(c0.FoilDslBase64Chunks), c0.SurfaceHash, c0.SourceBlake3,
+                WingReportModels.DecodeChunks(c1.FoilDslBase64Chunks), c1.SurfaceHash, c1.SourceBlake3,
+                mode: FakeCouncilMode.FullConverged);
+            studio.MultiModelRigorCouncil = fakeEngine;
+
+            var nlOutcome = Wait(studio.ExecuteCommandAsync(
+                "Design a downwind wing for an 85 kg rider with 11 kg kit, speeds 10, 16, 22 kn, max span 1050 mm, area 1050 cm2"));
+            StudioDesktopTests.WaitIdle(controller, studio);
+            Require(nlOutcome.Succeeded && studio.IsCouncilConsentPending && fakeEngine.PreviewCalls == 1 && fakeEngine.RunCalls == 0,
+                $"Natural-language wing brief with >=2 council seats must prepare CouncilConsentCard directly (got {nlOutcome.CommandKind}: {nlOutcome.ReceiptLine})");
+            Require(controller.Inspection is null, "Zero geometry mutation before CouncilConsentCard approval.");
+
+            var consentCard = studio.GetLogicalDescendants().OfType<CouncilConsentCard>().Single();
+            var autoApproveCheck = Need<CheckBox>(consentCard, "CouncilAutoApproveSessionCheck");
+            autoApproveCheck.IsChecked = true;
+            DrainUi(window);
+
+            Click(consentCard.ApproveButton);
+            Wait(studio.ActiveCouncilRunTask ?? Task.CompletedTask);
+            StudioDesktopTests.WaitIdle(controller, studio);
+
+            Require(fakeEngine.RunCalls == 1 && controller.Inspection is not null &&
+                    controller.Inspection.Authored.Binding.SurfaceHash == c0.SurfaceHash,
+                $"Default end-to-end brief loop must auto-promote winning Council pick into active 3D wing (expected {c0.SurfaceHash}, got {controller.Inspection?.Authored.Binding.SurfaceHash})");
+
+            // 3. With 'Auto-approve council runs for this session' enabled, a second '/wing --discipline ...' brief runs
+            //    straight through all 4 council stages + auto-promotes c1/c0 with ZERO additional consent pause (and 1-step Undo works)!
+            var secondFake = new DeterministicFakeCouncil(
+                WingReportModels.DecodeChunks(c1.FoilDslBase64Chunks), c1.SurfaceHash, c1.SourceBlake3,
+                WingReportModels.DecodeChunks(c0.FoilDslBase64Chunks), c0.SurfaceHash, c0.SourceBlake3,
+                mode: FakeCouncilMode.FullConverged);
+            studio.MultiModelRigorCouncil = secondFake;
+
+            var flagLoop = Wait(studio.ExecuteCommandAsync(
+                "/wing --discipline surf --mass-kg 80 --kit-kg 10 --speeds-kn 9,14,19 --max-span-m 0.96 --area-cm2 980"));
+            Wait(studio.ActiveCouncilRunTask ?? Task.CompletedTask);
+            StudioDesktopTests.WaitIdle(controller, studio);
+            Require(flagLoop.Succeeded && !studio.IsCouncilConsentPending && secondFake.RunCalls == 1 &&
+                    controller.Inspection?.Authored.Binding.SurfaceHash == c1.SurfaceHash,
+                $"Second brief under session auto-approve must run straight through and auto-promote {c1.SurfaceHash}, got {controller.Inspection?.Authored.Binding.SurfaceHash}");
+
+            // Single-step Undo restores r1 cleanly!
+            Require(studio.ExecuteUndo() && controller.Inspection?.Authored.Binding.SurfaceHash == c0.SurfaceHash,
+                "Ctrl+Z / ExecuteUndo must restore prior wing in one step after end-to-end council auto-promote.");
+
+            // 4. Slow seat skip button ('Skip xAI Grok') unblocks an in-flight council stage without aborting the run!
+            var slowFake = new DeterministicFakeCouncil(
+                WingReportModels.DecodeChunks(c1.FoilDslBase64Chunks), c1.SurfaceHash, c1.SourceBlake3,
+                WingReportModels.DecodeChunks(c0.FoilDslBase64Chunks), c0.SurfaceHash, c0.SourceBlake3,
+                mode: FakeCouncilMode.WaitUntilSlowSeatSkipped);
+            studio.MultiModelRigorCouncil = slowFake;
+            studio.IsCouncilSessionAutoApproveEnabled = true;
+
+            var slowLoopTask = studio.ExecuteCommandAsync("/wing --discipline downwind --mass-kg 88 --speeds-kn 10,15,21");
+            var entered = Stopwatch.StartNew();
+            while (!slowFake.EnteredRun.Task.IsCompleted && entered.ElapsedMilliseconds < 5000)
+                DrainUi(window);
+            DrainUi(window);
+
+            Require(studio.IsCouncilRunning && (busyConsole.Text ?? "").Contains("xAI Grok", StringComparison.Ordinal),
+                $"Expected live CLI console line for xAI Grok while waiting, got '{busyConsole.Text}'");
+            var skipGrokBtn = Need<Button>(studio, "CouncilSkipSeatButton_XaiGrok");
+            Click(skipGrokBtn);
+            var slowOutcome = Wait(slowLoopTask);
+            StudioDesktopTests.WaitIdle(controller, studio);
+            Require(slowOutcome.Succeeded && slowFake.SkippedProvider == AssistantProviderKind.XaiGrok &&
+                    controller.Inspection?.Authored.Binding.SurfaceHash == c1.SurfaceHash,
+                $"Clicking Skip xAI Grok must skip the slow seat and finish auto-promoting winner {c1.SurfaceHash}.");
+
+            // 5. NoTimeoutCheck in AssistantSettingsDialog persists TimeoutSeconds == 0 cleanly.
+            var settingsDlg = new AssistantSettingsDialog(controller.Assistant);
+            settingsDlg.Show(window);
+            Wait(settingsDlg.RefreshFromStoreAsync());
+            DrainUi(settingsDlg);
+            try
+            {
+                var noTimeoutCheck = Need<CheckBox>(settingsDlg, "NoTimeoutCheck");
+                var timeoutBox = Need<TextBox>(settingsDlg, "TimeoutSecondsBox");
+                noTimeoutCheck.IsChecked = true;
+                DrainUi(settingsDlg);
+                Require(!timeoutBox.IsEnabled && timeoutBox.Text == "0",
+                    "Checking NoTimeoutCheck must set TimeoutSecondsBox to 0 and disable manual numeric input.");
+                var savedZero = Wait(settingsDlg.SaveSettingsNowAsync());
+                Require(savedZero.Succeeded && controller.Assistant.CurrentSettings.TimeoutSeconds == 0,
+                    $"Expected TimeoutSeconds == 0 saved cleanly, got {savedZero.Message}");
+                AssertCleanTextTree(settingsDlg, "AssistantSettingsDialog(NoTimeout)");
+            }
+            finally
+            {
+                settingsDlg.Close();
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 }

@@ -221,7 +221,9 @@ internal sealed class SetupStubWorld : ISetupActions
         Calls.Add("identify " + distro);
         if (!distros.TryGetValue(distro, out var d) || !d.Installed) return Launch(false, "smoke.banner");
         await Park("of.identify");
-        return Launch(true, null, expectedBuildId);
+        return FailStep == "of.identify"
+            ? Launch(false, "smoke.banner")
+            : Launch(true, null, expectedBuildId);
     }
 
     public async Task<SolverLaunchResult> SmokeAsync(string distro, string runKey, string? expectedBuildId, CancellationToken cancellationToken)
@@ -229,7 +231,9 @@ internal sealed class SetupStubWorld : ISetupActions
         Calls.Add("smoke " + distro);
         if (!distros.TryGetValue(distro, out var d) || !d.Installed) return Launch(false, "smoke.banner");
         await Park("smoke.openfoam");
-        return Launch(true, null, expectedBuildId, 0.222158);
+        return FailStep == "smoke.openfoam"
+            ? Launch(false, "smoke.scalar")
+            : Launch(true, null, expectedBuildId, 0.222158);
     }
 
     private RoutePin Deb() => RouteCatalogue.PinsFor(route, SetupArch.Arm64).Single(p => p.FileName.EndsWith(".deb", StringComparison.Ordinal));

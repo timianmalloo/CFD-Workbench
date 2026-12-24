@@ -96,8 +96,6 @@ public partial class ModelArea : UserControl
         GuidedSidebar.ConfigureKeyRequested += () => ConfigureKeyRequested?.Invoke();
         GuidedSidebar.GuidedPreviewChanged += bytes => PlanCanvas.GuidedPreview = bytes is null ? null : CfdWorkbench.Core.Planform.View(bytes, "guided-preview", 0);
         GuidedSidebar.OptimizeSeedAccepted += SeedOptimizeFromGuided;
-        // simplify: re-entry returns to the Notebook with the applied revision; the notebook does not adopt it as a candidate iteration.
-        // Ceiling: the notebook shows its last candidate. Upgrade trigger: a notebook API to adopt an accepted revision.
         GuidedSidebar.ContinueInNotebookRequested += () => controller?.EnterNotebook();
         AnalysisConditionsBand.EvaluateRequested += (op, water) =>
         {

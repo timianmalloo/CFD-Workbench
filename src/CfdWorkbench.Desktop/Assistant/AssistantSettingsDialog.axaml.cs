@@ -76,6 +76,7 @@ public partial class AssistantSettingsDialog : Window
         PerRequestCapLabelText.Text = AssistantCopy.PerRequestCapLabel;
         DailyCapLabelText.Text = AssistantCopy.DailyCapLabel;
         TimeoutLabelText.Text = AssistantCopy.TimeoutLabel;
+        NoTimeoutCheck.Content = AssistantCopy.NoTimeoutCheckLabel;
         CouncilSectionHeadingText.Text = AssistantCopy.CouncilSectionHeading;
         CouncilRosterHelpText.Text = AssistantCopy.CouncilRosterHelp;
         CoordinatorModelLabelText.Text = AssistantCopy.CoordinatorModelLabel;
@@ -141,6 +142,30 @@ public partial class AssistantSettingsDialog : Window
         PerRequestMaxTokensBox.TextChanged += (_, _) => OnCapsOrTimeoutEdited();
         DailyCapBox.TextChanged += (_, _) => OnCapsOrTimeoutEdited();
         TimeoutSecondsBox.TextChanged += (_, _) => OnCapsOrTimeoutEdited();
+        NoTimeoutCheck.IsCheckedChanged += (_, _) =>
+        {
+            if (syncing) return;
+            syncing = true;
+            try
+            {
+                if (NoTimeoutCheck.IsChecked == true)
+                {
+                    TimeoutSecondsBox.Text = "0";
+                    TimeoutSecondsBox.IsEnabled = false;
+                }
+                else
+                {
+                    if ((TimeoutSecondsBox.Text ?? "").Trim() is "" or "0")
+                        TimeoutSecondsBox.Text = AssistantSettings.DefaultTimeoutSeconds.ToString(CultureInfo.InvariantCulture);
+                    TimeoutSecondsBox.IsEnabled = !futureVersionReadOnly && !hub.IsProviderBusyInCouncil(editingProvider);
+                }
+            }
+            finally
+            {
+                syncing = false;
+            }
+            OnCapsOrTimeoutEdited();
+        };
 
         SubscribeHub();
         SizeChanged += (_, _) => UpdateResponsiveColumns();
@@ -265,10 +290,14 @@ public partial class AssistantSettingsDialog : Window
             }
             else
             {
+                if (!string.IsNullOrWhiteSpace(progress.ConsoleLine))
+                    AppendEvalConsoleLine(progress.ConsoleLine, progress.ElapsedMs);
                 RenderCurrentFormEligibility();
             }
         });
     }
+
+    public bool UseLiveWireEval { get; set; } = true;
 
     private void OnHubStateChanged()
     {
@@ -287,7 +316,22 @@ public partial class AssistantSettingsDialog : Window
     /// Live by default: only a live run asks the model and can enable proposals. False runs the offline validator self-test
     /// (fixtures only, never enables proposals; EVAL-GATE-SCORES-OWN-FIXTURES).
     /// </summary>
-    public bool UseLiveWireEval { get; set; } = true;
+    private readonly Queue<string> evalConsoleLines = new();
+
+    private void AppendEvalConsoleLine(string line, long elapsedMs)
+    {
+        if (string.IsNullOrWhiteSpace(line))
+            return;
+        string clean = line.Trim();
+        string stamped = string.Create(CultureInfo.InvariantCulture, $"[{elapsedMs / 1000.0:0.0}s] {clean}");
+        if (evalConsoleLines.Count > 0 && evalConsoleLines.LastOrDefault() == stamped)
+            return;
+        evalConsoleLines.Enqueue(stamped);
+        while (evalConsoleLines.Count > 40)
+            evalConsoleLines.Dequeue();
+        EvalConsoleLogBox.Text = string.Join("\n", evalConsoleLines);
+        EvalConsoleLogBox.CaretIndex = EvalConsoleLogBox.Text.Length;
+    }
 
     public void CancelEvaluation() => hub.CancelActiveEvaluation();
 
@@ -406,6 +450,8 @@ public partial class AssistantSettingsDialog : Window
             RunFastEvalButton.IsEnabled = false;
             CancelEvalButton.IsVisible = true;
             CancelEvalButton.IsEnabled = true;
+            evalConsoleLines.Clear();
+            EvalConsoleLogBox.Text = string.Create(CultureInfo.InvariantCulture, $"[0.0s] Starting live evaluation on {displayModel} (Cancel anytime)…");
             EvalBusyBanner.IsVisible = true;
             EvalBusyStatusText.Text = string.IsNullOrWhiteSpace(targetModelId)
                 ? AssistantCopy.RunningEvaluationStatus
@@ -727,8 +773,10 @@ public partial class AssistantSettingsDialog : Window
             ? mt : current.PerRequestMaxTokens;
         int dailyCap = int.TryParse(DailyCapBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int dc)
             ? dc : current.DailyRequestCap;
-        int timeoutSec = int.TryParse(TimeoutSecondsBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int ts)
-            ? ts : current.TimeoutSeconds;
+        int timeoutSec = NoTimeoutCheck.IsChecked == true
+            ? AssistantSettings.NoTimeoutSeconds
+            : (int.TryParse(TimeoutSecondsBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int ts)
+                ? ts : current.TimeoutSeconds);
 
         workingProfiles[editingProvider] = current with
         {
@@ -750,6 +798,10 @@ public partial class AssistantSettingsDialog : Window
         PerRequestMaxTokensBox.Text = profile.PerRequestMaxTokens.ToString(CultureInfo.InvariantCulture);
         DailyCapBox.Text = profile.DailyRequestCap.ToString(CultureInfo.InvariantCulture);
         TimeoutSecondsBox.Text = profile.TimeoutSeconds.ToString(CultureInfo.InvariantCulture);
+        NoTimeoutCheck.IsChecked = profile.TimeoutSeconds == AssistantSettings.NoTimeoutSeconds;
+        TimeoutSecondsBox.IsEnabled = !futureVersionReadOnly &&
+            !hub.IsProviderBusyInCouncil(profile.ProviderKind) &&
+            profile.TimeoutSeconds != AssistantSettings.NoTimeoutSeconds;
         DailyUsageText.Text = AssistantCopy.DailyUsageSummary(
             hub.GetDailyRequestsUsedUtc(profile.ProviderKind),
             profile.DailyRequestCap);
@@ -961,7 +1013,8 @@ public partial class AssistantSettingsDialog : Window
         OptionalFastModelIdBox.IsEnabled = !locked;
         PerRequestMaxTokensBox.IsEnabled = !locked;
         DailyCapBox.IsEnabled = !locked;
-        TimeoutSecondsBox.IsEnabled = !locked;
+        NoTimeoutCheck.IsEnabled = !locked;
+        TimeoutSecondsBox.IsEnabled = !locked && NoTimeoutCheck.IsChecked != true;
         ApiKeyBox.IsEnabled = !locked;
         SaveSettingsButton.IsEnabled = !futureVersionReadOnly && !hub.IsCouncilRunning;
         SetAutomationState(SaveSettingsButton, SaveSettingsButton.IsEnabled ? null : "disabled");
@@ -1303,12 +1356,14 @@ public partial class AssistantSettingsDialog : Window
             return false;
         }
 
-        if (!int.TryParse(TimeoutSecondsBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int timeoutSec) ||
-            timeoutSec < AssistantSettings.MinTimeoutSeconds || timeoutSec > AssistantSettings.MaxTimeoutSeconds)
+        if (NoTimeoutCheck.IsChecked != true &&
+            (!int.TryParse(TimeoutSecondsBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int timeoutSec) ||
+             (timeoutSec != AssistantSettings.NoTimeoutSeconds &&
+              (timeoutSec < AssistantSettings.MinTimeoutSeconds || timeoutSec > AssistantSettings.MaxTimeoutSeconds))))
         {
             errorCode = "ASSISTANT-TIMEOUT-INVALID";
             error = string.Create(CultureInfo.InvariantCulture,
-                $"Timeout must be between {AssistantSettings.MinTimeoutSeconds} and {AssistantSettings.MaxTimeoutSeconds} seconds.");
+                $"Timeout must be 0 (no time limit) or between {AssistantSettings.MinTimeoutSeconds} and {AssistantSettings.MaxTimeoutSeconds} seconds.");
             return false;
         }
 

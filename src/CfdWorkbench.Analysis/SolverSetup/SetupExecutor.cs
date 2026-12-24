@@ -159,6 +159,100 @@ public sealed class SetupExecutor
         return new PackageCheck(distro, installed, index.Arch, index.Sha, main, index.CommonMatches);
     }
 
+    /// <summary>
+    /// Non-destructively verifies an already-installed qualified WSL 2 OpenFOAM distro (<c>cfdw-openfoam2512</c> or
+    /// <c>cfdw-openfoam2512-arm64</c>) using strictly read-only package queries plus <c>Identify</c> and <c>Smoke</c> checks,
+    /// recording authentic <see cref="BackendCheckFact"/> entries (<c>SETUP-08</c>) without downloading, importing, or elevating.
+    /// </summary>
+    public async Task<bool> TryVerifyExistingReadOnlyAsync(HostSurveyFact survey, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(survey);
+        if (survey.Os != SetupOs.Windows || !WslReady(survey))
+            return false;
+
+        string? qualified = RouteCatalogue.QualifiedWslDistro(survey.WslDistros);
+        if (string.IsNullOrWhiteSpace(qualified))
+            return false;
+
+        var distroInfo = survey.WslDistros.FirstOrDefault(d => string.Equals(d.Name, qualified, StringComparison.OrdinalIgnoreCase));
+        if (distroInfo is null || distroInfo.Version < 2)
+            return false;
+
+        var route = RouteCatalogue.GetRoute(RouteCatalogue.WinWslOpenFoamId);
+        if (!route.SupportedArches.Contains(survey.Arch) || survey.OsBuild < route.MinOsBuild)
+            return false;
+
+        if (StepSelector.IsReady(route, store.ReadAll()))
+            return true;
+
+        using var hold = TryHoldRunLock();
+        if (hold is null)
+            return false;
+
+        var pkg = await CheckPackagesAsync(qualified, survey.Arch, cancellationToken).ConfigureAwait(false);
+        if (!pkg.Matches || string.IsNullOrWhiteSpace(pkg.IndexSha256))
+            return false;
+
+        var debPin = RouteCatalogue.PinsFor(route, survey.Arch).Single(p => p.FileName.EndsWith(".deb", StringComparison.Ordinal));
+        var identity = SolverLauncher.VerifyInstallIdentity(route, new Dictionary<string, string> { [debPin.Id] = pkg.IndexSha256 });
+        if (!identity.Verified)
+            return false;
+
+        string installRoot = "wsl://" + qualified;
+        var idRes = await actions.IdentifyAsync(qualified, RunKey("identify"), route.ExpectedBuildId, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        store.Append(SetupFactEnvelope.ForCheck(new BackendCheckFact(
+            "chk-" + Guid.NewGuid().ToString("N")[..12],
+            DateTimeOffset.UtcNow,
+            route.Id,
+            Backend,
+            Version,
+            installRoot,
+            identity.CombinedIdentitySha256,
+            identity.Verified,
+            BackendCheckKind.Identify,
+            idRes.Succeeded,
+            idRes.BuildId,
+            idRes.BannerStatus,
+            null,
+            null,
+            null,
+            idRes.Succeeded,
+            idRes.DurationMs,
+            idRes.CauseCode)));
+        if (!idRes.Succeeded)
+            return false;
+
+        var smRes = await actions.SmokeAsync(qualified, RunKey("smoke"), route.ExpectedBuildId, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        double reference = route.SmokeScalarReference!.Value;
+        double tolerance = route.SmokeRelativeTolerance!.Value;
+        bool withinTolerance = smRes.CourantMean is { } c && double.IsFinite(c) && Math.Abs(c - reference) / Math.Abs(reference) <= tolerance;
+        bool passed = smRes.Succeeded && withinTolerance;
+        string? cause = smRes.Succeeded && !withinTolerance ? "smoke.scalar" : smRes.CauseCode;
+        store.Append(SetupFactEnvelope.ForCheck(new BackendCheckFact(
+            "chk-" + Guid.NewGuid().ToString("N")[..12],
+            DateTimeOffset.UtcNow,
+            route.Id,
+            Backend,
+            Version,
+            installRoot,
+            identity.CombinedIdentitySha256,
+            identity.Verified,
+            BackendCheckKind.Smoke,
+            passed,
+            smRes.BuildId,
+            smRes.BannerStatus,
+            route.SmokeScalarName,
+            smRes.CourantMean,
+            tolerance,
+            smRes.Succeeded,
+            smRes.DurationMs,
+            cause)));
+
+        return passed && StepSelector.IsReady(route, store.ReadAll());
+    }
+
     /// <summary>The actions every step acts through (a check confirms the harness's product service holds refusing ones).</summary>
     public ISetupActions Actions => actions;
 
@@ -474,10 +568,16 @@ public sealed class SetupExecutor
         return new Done(outcome, RouteCatalogue.GetCause(r.CauseCode).Summary, r.CauseCode, ExitCode: r.ExitCode, Excerpt: r.OutputExcerpt, Elevation: true);
     }
 
-    private Verdict CheckRestart(RunState s) =>
-        WslReady(s.Survey) && s.Survey.RebootPending != true
+    private Verdict CheckRestart(RunState s)
+    {
+        bool waitingOnWslEnableReboot =
+            s.Survey.RebootPending == true &&
+            LatestOutcome(s.Route.Id, "wsl.enable") == StepOutcome.NeedsRestart &&
+            !s.Survey.WslDistros.Any(d => d.Version >= 2);
+        return WslReady(s.Survey) && !waitingOnWslEnableReboot
             ? Verdict.Skip(SetupRunCopy.AlreadyDone)
             : new Verdict(VerdictKind.NeedsRestart, SetupRunCopy.RestartNeeded);
+    }
 
     // ---- wsl.base.download ------------------------------------------------------------------------------------------------------
 

@@ -18,6 +18,7 @@ public sealed class SetupController
 
     private AuthoringSession session;
     private readonly Action<SetupSeedOutcome>? onSeeded;
+    private string? lastSyncedAcceptedId;
 
     public SetupController(AuthoringSession session, Action<SetupSeedOutcome>? onSeeded = null)
     {
@@ -137,10 +138,97 @@ public sealed class SetupController
     public void BindSession(AuthoringSession next)
     {
         session = next ?? throw new ArgumentNullException(nameof(next));
+        lastSyncedAcceptedId = null;
         LastReceipt = null;
         ExclusionError = null;
         RefreshFromSession(notify: false);
         RecomputePreview(notify: false);
+    }
+
+    /// <summary>
+    /// Synchronizes Area 1 Setup brief inputs and preview geometry from the active accepted revision when entering Setup
+    /// after an external mutation (CAD edit, Studio promotion, Notebook handoff, or Undo/Redo). Never runs during CAD drag frames.
+    /// </summary>
+    public void SyncInputsFromLiveAcceptedIfChanged(bool notify = false)
+    {
+        string? acceptedId;
+        try
+        {
+            acceptedId = session.CurrentAcceptedId;
+        }
+        catch (ContractError)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(acceptedId) ||
+            string.Equals(lastSyncedAcceptedId, acceptedId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        try
+        {
+            var snap = session.Snapshot();
+            byte[] bytes = snap.Source;
+            var est = WingEstimates.From(bytes, "accepted", 0);
+            var rootFrame = Placement.Frame(bytes, 0.0);
+            var tipFrame = Placement.Frame(bytes, 1.0);
+
+            var setup = session.ReadSetup();
+            if (setup?.Briefs is { Count: > 0 } briefs && !string.IsNullOrWhiteSpace(briefs[^1].Purpose))
+            {
+                try
+                {
+                    var resolved = DisciplinePresets.ResolvePurpose(briefs[^1].Purpose);
+                    ActiveResolution = resolved;
+                    Purpose = resolved.NormalizedPurpose;
+                    SelectedPresetId = resolved.Preset.Id;
+                    SelectedPresetName = resolved.Preset.Name;
+                }
+                catch (ContractError)
+                {
+                }
+            }
+
+            var parsed = FoilSource.Parse(bytes);
+            if (parsed.IsParsed)
+            {
+                string? rootProfile = parsed.Authored().Assignments.FirstOrDefault()?.ProfileName;
+                if (!string.IsNullOrWhiteSpace(rootProfile))
+                {
+                    var match = Catalog.Load().FirstOrDefault(e =>
+                        string.Equals(e.Id, rootProfile, StringComparison.OrdinalIgnoreCase) && e.DisabledReason is null);
+                    if (match is not null)
+                        SelectedProfileId = match.Id;
+                }
+            }
+
+            MaxSpanMeters = Math.Round(est.SpanMeters, 4);
+            MaxChordMm = Math.Round(rootFrame.ChordMeters * 1000.0, 2);
+            TargetAreaCm2 = Math.Round(est.AreaSquareMeters * 10_000.0, 2);
+            TargetAspectRatio = Math.Round(est.AspectRatio, 3);
+            Taper = Math.Round(Math.Clamp(tipFrame.ChordMeters / Math.Max(1e-6, rootFrame.ChordMeters), 0.02, 1.0), 4);
+            RootThicknessPercent = Math.Round(Math.Clamp(rootFrame.ThicknessRatio * 100.0, 4.0, 25.0), 2);
+            WashoutDeg = Math.Round(Math.Clamp(tipFrame.TwistDegrees - rootFrame.TwistDegrees, -12.0, 10.0), 2);
+            if (tipFrame.SpanMeters > 1e-6)
+            {
+                double archDeg = double.Atan2Pi(tipFrame.ElevationMeters - rootFrame.ElevationMeters, tipFrame.SpanMeters) * 180.0;
+                AnhedralDeg = Math.Round(Math.Clamp(archDeg, -25.0, 25.0), 2);
+            }
+
+            var activeRes = ActiveResolution ?? DisciplinePresets.ResolvePurpose(Purpose);
+            RequiredFlagged = DisciplinePresets.FlaggedFor(activeRes);
+            if (RequiredFlagged.Count == 0 || (setup?.Briefs.Count > 0))
+                FlaggedAcknowledged = true;
+
+            lastSyncedAcceptedId = acceptedId;
+            RefreshFromSession(notify: false);
+            RecomputePreview(notify: notify);
+        }
+        catch (ContractError)
+        {
+        }
     }
 
     public void SetSubTab(string tab)
@@ -434,6 +522,7 @@ public sealed class SetupController
                 AcknowledgeAllFlagged: FlaggedAcknowledged);
 
             var outcome = session.Seed(req, Guid.NewGuid().ToString("D"));
+            lastSyncedAcceptedId = outcome.AcceptedId;
             LastReceipt = Labels.SetupSeedReceipt(outcome.RevisionOrdinal, SelectedPresetName, session.ReadSetup()!.Briefs.Count, session.ReadSetup()!.GoalStates.Count);
             RefreshFromSession(notify: false);
             RecomputePreview(notify: false);

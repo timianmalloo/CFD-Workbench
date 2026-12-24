@@ -24,12 +24,15 @@ internal sealed class CouncilConsentCard : Border
     internal Button ApproveButton { get; }
     internal Button CancelButton { get; }
     internal TextBox PacketPreviewBox { get; }
+    internal CheckBox AutoApproveSessionCheck { get; }
 
     internal CouncilConsentCard(
         CouncilBatchConsent consent,
         IReadOnlyList<string> excludedSeatSummaries,
         Action onApprove,
-        Action onCancel)
+        Action onCancel,
+        bool initialSessionAutoApprove = false,
+        Action<bool>? onSessionAutoApproveChanged = null)
     {
         ArgumentNullException.ThrowIfNull(consent);
         Name = "CouncilConsentCard";
@@ -139,6 +142,17 @@ internal sealed class CouncilConsentCard : Border
         PacketPreviewBox.Bind(Layoutable.MaxHeightProperty, this.GetResourceObservable("GuidedPayloadMaxHeight"));
         AutomationProperties.SetName(PacketPreviewBox, "Design council packet preview");
         root.Children.Add(PacketPreviewBox);
+
+        AutoApproveSessionCheck = new CheckBox
+        {
+            Name = "CouncilAutoApproveSessionCheck",
+            Content = StudioCopy.CouncilAutoApproveSessionLabel,
+            IsChecked = initialSessionAutoApprove
+        };
+        AutomationProperties.SetName(AutoApproveSessionCheck, StudioCopy.CouncilAutoApproveSessionLabel);
+        AutoApproveSessionCheck.IsCheckedChanged += (_, _) =>
+            onSessionAutoApproveChanged?.Invoke(AutoApproveSessionCheck.IsChecked == true);
+        root.Children.Add(AutoApproveSessionCheck);
 
         // Tab order per Part C §C6: heading -> Show packet -> Send council run -> Not now
         ShowPacketButton = new Button

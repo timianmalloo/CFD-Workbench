@@ -35,6 +35,22 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
         return Task.Run(() => EvaluateSync(req, delta, progress, ct), ct);
     }
 
+    /// <summary>
+    /// Evaluates live accepted <c>FoilDSL</c> UTF-8 bytes directly (preserving arbitrary CAD planform and 2D section edits)
+    /// across the 3 operating points derived from <paramref name="req"/> without mutating <c>Envelope.Analysis</c>.
+    /// </summary>
+    public Task<NotebookCandidateRunResult> EvaluateFoilBytesAsync(
+        FoilReqDocument req,
+        byte[] foilBytes,
+        IProgress<NotebookProgressUpdate>? progress = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(req);
+        ArgumentNullException.ThrowIfNull(foilBytes);
+        byte[] snapshot = foilBytes.ToArray();
+        return Task.Run(() => EvaluateCoreSync(req, snapshot, null, null, progress, ct), ct);
+    }
+
     private NotebookCandidateRunResult EvaluateSync(
         FoilReqDocument req,
         CandidateIntentDelta delta,
@@ -64,6 +80,19 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
                 TotalWallMs: totalSw.Elapsed.TotalMilliseconds);
         }
 
+        return EvaluateCoreSync(req, foilBytes, delta.RootChordMeters, delta.TipChordMeters, progress, ct, totalSw);
+    }
+
+    private NotebookCandidateRunResult EvaluateCoreSync(
+        FoilReqDocument req,
+        byte[] foilBytes,
+        double? deltaRootChordM,
+        double? deltaTipChordM,
+        IProgress<NotebookProgressUpdate>? progress,
+        CancellationToken ct,
+        Stopwatch? existingSw = null)
+    {
+        var totalSw = existingSw ?? Stopwatch.StartNew();
         ct.ThrowIfCancellationRequested();
         var parsed = FoilSource.Parse(foilBytes);
         if (!parsed.IsParsed || parsed.SurfaceHash is null)
@@ -79,8 +108,8 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
                 TotalWallMs: totalSw.Elapsed.TotalMilliseconds);
         }
 
-        double rootChordM = delta.RootChordMeters;
-        double tipChordM = delta.TipChordMeters;
+        double rootChordM = deltaRootChordM ?? Placement.Frame(foilBytes, 0.0).ChordMeters;
+        double tipChordM = deltaTipChordM ?? Placement.Frame(foilBytes, 1.0).ChordMeters;
         if (!TipChord.Meets(tipChordM, rootChordM))
         {
             totalSw.Stop();

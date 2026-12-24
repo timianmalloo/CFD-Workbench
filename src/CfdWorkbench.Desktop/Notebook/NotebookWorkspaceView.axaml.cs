@@ -60,6 +60,8 @@ public partial class NotebookWorkspaceView : UserControl
     private readonly Dictionary<(string SurfaceHash, string OpId, double Eta), PanelResult> panelCache = new();
     private readonly Dictionary<(string SurfaceHash, string OpId), IReadOnlyList<LoadingPoint>> loadingCache = new();
     private readonly HashSet<(string SurfaceHash, string OpId)> loadingSolves = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> liveFoilBytesByHash = new(StringComparer.Ordinal);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, IReadOnlyList<CandidateOperatingPointSummary>> liveOpsByHash = new(StringComparer.Ordinal);
     private (string SurfaceHash, string OpId)? shownLoadingKey;
 
     // FR-183: the panel solve and surface tessellation (the projection) run off the window's thread. Every artifact rebind bumps the
@@ -79,6 +81,8 @@ public partial class NotebookWorkspaceView : UserControl
     private GrillTreeState? currentGrillState;
     private CandidateIterationRecord? activeCandidate;
     private CandidateIterationRecord? compareBaseline;
+    private CandidateIterationRecord? liveOverrideCandidate;
+    private string? evaluatingLiveSurfaceHash;
     private NotebookWorkspaceState currentState = NotebookWorkspaceState.Empty;
     private int activeTabIndex = TabSection;
     private bool syncingCandidateCombo;
@@ -182,7 +186,239 @@ public partial class NotebookWorkspaceView : UserControl
         {
             BindSession(persisted);
         }
+        SyncWithLiveSessionFoil();
         RefreshAssistantStatus();
+    }
+
+    private IReadOnlyList<CandidateIterationRecord> EffectiveCandidates()
+    {
+        var baseList = sessionSnapshot?.Candidates ?? [];
+        if (liveOverrideCandidate is null)
+            return baseList;
+        if (baseList.Any(c => string.Equals(c.SurfaceHash, liveOverrideCandidate.SurfaceHash, StringComparison.Ordinal)))
+            return baseList;
+        return [.. baseList, liveOverrideCandidate];
+    }
+
+    /// <summary>
+    /// Ensures AI-Brief / Notebook always projects the single live <see cref="AuthoringSession"/> foil artifact when
+    /// an active Notebook / AI-Brief session exists and the user modifies the foil in CAD (planform or 2D section).
+    /// When no Notebook session has been started yet (<c>sessionSnapshot is null &amp;&amp; currentDoc is null</c>), preserves Phase 1 (Brief).
+    /// </summary>
+    private void SyncWithLiveSessionFoil()
+    {
+        if (sessionSnapshot is null && currentDoc is null)
+            return;
+
+        if (controller?.Inspection is not { Geometry.Status: GeometryStatus.Certified } liveInsp ||
+            string.IsNullOrWhiteSpace(liveInsp.Authored.Binding.SurfaceHash))
+        {
+            return;
+        }
+
+        string liveHash = liveInsp.Authored.Binding.SurfaceHash;
+        byte[] liveBytes;
+        try
+        {
+            liveBytes = controller.ActiveSession.Snapshot().Source;
+        }
+        catch (ContractError)
+        {
+            return;
+        }
+
+        if (liveFoilBytesByHash.Count >= 64)
+            liveFoilBytesByHash.Clear();
+        liveFoilBytesByHash[liveHash] = liveBytes;
+
+        if (currentDoc is null)
+        {
+            currentDoc = BuildFallbackDocForLiveSession(liveBytes);
+            currentValidation = FoilReqValidator.Validate(currentDoc);
+            currentGrillState = new GrillTreeState(null, 0, 4, 0, true, []);
+        }
+
+        var persistedMatch = sessionSnapshot?.Candidates.LastOrDefault(c =>
+            IsCertified(c) && string.Equals(c.SurfaceHash, liveHash, StringComparison.Ordinal));
+        if (persistedMatch is not null)
+        {
+            liveOverrideCandidate = null;
+            if (activeCandidate is null || !string.Equals(activeCandidate.SurfaceHash, liveHash, StringComparison.Ordinal))
+            {
+                activeCandidate = persistedMatch;
+                compareBaseline = sessionSnapshot is not null ? FindBaselineFor(sessionSnapshot.Candidates, persistedMatch) : null;
+                currentState = sessionSnapshot is not null ? DeriveStateFromSession(sessionSnapshot) : NotebookWorkspaceState.Iterated;
+            }
+            return;
+        }
+
+        int revOrd = Math.Max(1, controller.CurrentRevisionOrdinal);
+        liveOpsByHash.TryGetValue(liveHash, out var cachedOps);
+
+        if (liveOverrideCandidate is not null &&
+            string.Equals(liveOverrideCandidate.SurfaceHash, liveHash, StringComparison.Ordinal) &&
+            (cachedOps is null || liveOverrideCandidate.OperatingPoints.Count > 0))
+        {
+            activeCandidate = liveOverrideCandidate;
+            currentState = NotebookWorkspaceState.Iterated;
+            return;
+        }
+
+        liveOverrideCandidate = BuildLiveCandidateFromSessionBytes(liveHash, liveBytes, liveInsp.Authored.Assignments, revOrd, cachedOps ?? []);
+        activeCandidate = liveOverrideCandidate;
+        compareBaseline = sessionSnapshot?.Candidates.LastOrDefault(IsCertified);
+        currentState = NotebookWorkspaceState.Iterated;
+
+        if (cachedOps is null && currentDoc is not null && !string.Equals(evaluatingLiveSurfaceHash, liveHash, StringComparison.Ordinal))
+        {
+            evaluatingLiveSurfaceHash = liveHash;
+            var docSnapshot = currentDoc;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var runner = customSolverRunner is NotebookCandidateRunner ncr
+                        ? ncr
+                        : new NotebookCandidateRunner();
+                    var res = await runner.EvaluateFoilBytesAsync(docSnapshot, liveBytes, progress: null, CancellationToken.None).ConfigureAwait(false);
+                    if (res.OperatingPoints.Count > 0)
+                    {
+                        if (liveOpsByHash.Count >= 64)
+                            liveOpsByHash.Clear();
+                        liveOpsByHash[liveHash] = res.OperatingPoints;
+                    }
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (string.Equals(evaluatingLiveSurfaceHash, liveHash, StringComparison.Ordinal))
+                            evaluatingLiveSurfaceHash = null;
+                        if (controller?.Inspection?.Authored.Binding.SurfaceHash == liveHash && liveOverrideCandidate?.SurfaceHash == liveHash)
+                        {
+                            liveOverrideCandidate = BuildLiveCandidateFromSessionBytes(
+                                liveHash,
+                                liveBytes,
+                                controller.Inspection.Authored.Assignments,
+                                Math.Max(1, controller.CurrentRevisionOrdinal),
+                                res.OperatingPoints);
+                            activeCandidate = liveOverrideCandidate;
+                            ApplyUiForCurrentState();
+                        }
+                    });
+                }
+                catch (Exception)
+                {
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (string.Equals(evaluatingLiveSurfaceHash, liveHash, StringComparison.Ordinal))
+                            evaluatingLiveSurfaceHash = null;
+                    });
+                }
+            });
+        }
+    }
+
+    private CandidateIterationRecord BuildLiveCandidateFromSessionBytes(
+        string liveHash,
+        byte[] liveBytes,
+        IReadOnlyList<AuthoredAssignment> assignments,
+        int revOrd,
+        IReadOnlyList<CandidateOperatingPointSummary> ops)
+    {
+        var est = WingEstimates.From(liveBytes, "accepted", 0);
+        var rootFrame = Placement.Frame(liveBytes, 0.0);
+        var tipFrame = Placement.Frame(liveBytes, 1.0);
+        string rootProfile = assignments.Count > 0 ? assignments[0].ProfileName : "cfdw-surf-118";
+        string tipProfile = assignments.Count > 0 ? assignments[^1].ProfileName : rootProfile;
+
+        double taper = Math.Clamp(tipFrame.ChordMeters / Math.Max(1e-6, rootFrame.ChordMeters), 0.05, 1.0);
+        double washout = tipFrame.TwistDegrees - rootFrame.TwistDegrees;
+        double anhedral = tipFrame.SpanMeters > 1e-6
+            ? double.Atan2Pi(tipFrame.ElevationMeters - rootFrame.ElevationMeters, tipFrame.SpanMeters) * 180.0
+            : -5.0;
+        double rootC4 = rootFrame.LeadingMeters + 0.25 * rootFrame.ChordMeters;
+        double tipC4 = tipFrame.LeadingMeters + 0.25 * tipFrame.ChordMeters;
+        double sweepDeg = tipFrame.SpanMeters > 1e-6
+            ? double.Atan2Pi(tipC4 - rootC4, tipFrame.SpanMeters) * 180.0
+            : 0.0;
+
+        var draftDelta = new CandidateIntentDelta(
+            DeltaHash: "",
+            SpanMeters: est.SpanMeters,
+            AreaSquareMeters: est.AreaSquareMeters,
+            Taper: taper,
+            RootThicknessRatio: Math.Clamp(rootFrame.ThicknessRatio, 0.04, 0.25),
+            AnhedralDeg: Math.Round(anhedral, 2),
+            WashoutDeg: Math.Round(washout, 2),
+            SweepQuarterChordDeg: Math.Round(sweepDeg, 2),
+            RootProfileId: rootProfile,
+            TipProfileId: tipProfile,
+            Provenance:
+            [
+                new AssistantFieldProvenance("spanMeters", ProvenanceTag.Stated, string.Create(Inv, $"{est.SpanMeters * 1000.0:0.0} mm"), $"Live revision r{revOrd}")
+            ]);
+        var delta = draftDelta with { DeltaHash = CandidateIntentDelta.ComputeDeltaHash(draftDelta) };
+
+        string reqId = sessionSnapshot?.Requirements.Count > 0
+            ? sessionSnapshot.Requirements[^1].ReqVersionId
+            : Guid.NewGuid().ToString("D");
+        int nextOrd = (sessionSnapshot?.Candidates.Count ?? 0) + 1;
+        return NotebookRecords.CreateCandidateRecord(
+            ordinal: nextOrd,
+            reqVersionId: reqId,
+            delta: delta,
+            surfaceHash: liveHash,
+            geometryStatus: nameof(GeometryStatus.Certified),
+            refusalCode: null,
+            operatingPoints: ops,
+            repairAttemptIndex: 0,
+            candidateId: $"r{revOrd}-live");
+    }
+
+    private FoilReqDocument BuildFallbackDocForLiveSession(byte[] liveBytes)
+    {
+        var est = WingEstimates.From(liveBytes, "accepted", 0);
+        string discipline = "wingfoil-surf";
+        try
+        {
+            var setup = controller?.ActiveSession.ReadSetup();
+            if (setup?.Briefs is { Count: > 0 } briefs && !string.IsNullOrWhiteSpace(briefs[^1].Purpose))
+                discipline = briefs[^1].Purpose;
+        }
+        catch (ContractError)
+        {
+        }
+
+        double maxSpanMm = Math.Clamp(Math.Round(est.SpanMeters * 1000.0, 1), 350.0, 2200.0);
+        double targetAr = Math.Clamp(Math.Round(est.AspectRatio, 2), 3.0, 22.0);
+        string dsl = $$"""
+            foilreq "1.0" {
+              brief {
+                discipline: {{discipline}};
+                skill: advanced;
+              }
+              rider {
+                mass: 85.0 kg @defaulted("live foil session");
+              }
+              water {
+                kind: salt @defaulted("ocean");
+                temp: 15.0 C @defaulted("ITTC 15 C");
+                depth_ref: 0.45 m @defaulted("reference submergence");
+              }
+              envelope {
+                max_span: <= {{maxSpanMm.ToString("0.0", Inv)}} mm hard @stated;
+                target_ar: ~ {{targetAr.ToString("0.00", Inv)}} soft(0.85) @stated;
+              }
+              objectives {
+                takeoff_speed: <= 11.0 kn high @defaulted("takeoff screen");
+                drop_speed: >= 24.0 kn high @defaulted("high-speed screen");
+              }
+              open_questions {
+              }
+            }
+            """;
+        var parsed = FoilReqParser.Parse(dsl);
+        return parsed.IsValid && parsed.Document is not null
+            ? parsed.Document
+            : BuildWorkedOrcaDoc(unitFixed: true, resolved: true);
     }
 
     public void RefreshAssistantStatus()
@@ -196,8 +432,11 @@ public partial class NotebookWorkspaceView : UserControl
         if (!hasKey)
         {
             ModelStatusChipText.Text = "BYOK: No API key";
-            if (sessionSnapshot is null || currentState is NotebookWorkspaceState.Empty or NotebookWorkspaceState.NoKey)
+            if ((sessionSnapshot is null && liveOverrideCandidate is null) ||
+                currentState is NotebookWorkspaceState.Empty or NotebookWorkspaceState.NoKey)
+            {
                 currentState = NotebookWorkspaceState.NoKey;
+            }
         }
         else if (!evalPassed)
         {
@@ -229,6 +468,10 @@ public partial class NotebookWorkspaceView : UserControl
     {
         ArgumentNullException.ThrowIfNull(session);
         sessionSnapshot = session;
+        liveFoilBytesByHash.Clear();
+        liveOpsByHash.Clear();
+        liveOverrideCandidate = null;
+        evaluatingLiveSurfaceHash = null;
         activeWithheldText = null;
         if (session.Requirements.Count > 0)
         {
@@ -273,6 +516,10 @@ public partial class NotebookWorkspaceView : UserControl
     {
         currentState = state;
         grillHistory.Clear();
+        liveFoilBytesByHash.Clear();
+        liveOpsByHash.Clear();
+        liveOverrideCandidate = null;
+        evaluatingLiveSurfaceHash = null;
         activeWithheldText = null;
         activeRepairAttempts = 0;
 
@@ -686,6 +933,17 @@ public partial class NotebookWorkspaceView : UserControl
             return null;
         }
 
+        // If the selected candidate is already the active live CAD revision, return straight to CAD without duplicating rN.
+        if (controller is not null &&
+            liveOverrideCandidate is not null &&
+            ReferenceEquals(activeCandidate, liveOverrideCandidate) &&
+            string.Equals(controller.Inspection?.Authored.Binding.SurfaceHash, liveOverrideCandidate.SurfaceHash, StringComparison.Ordinal))
+        {
+            controller.EnterCad();
+            StatusReported?.Invoke(new StatusReport($"Returned to active live revision r{Math.Max(1, controller.CurrentRevisionOrdinal)} in Area 2 CAD."));
+            return null;
+        }
+
         int nextOrd = (controller?.CurrentRevisionOrdinal ?? 0) + 1;
         string? reqLabel = sessionSnapshot?.Requirements.FirstOrDefault(r => r.ReqVersionId == activeCandidate.ReqVersionId)?.OrdinalLabel;
         string? disc = currentDoc?.Brief.Discipline;
@@ -819,12 +1077,13 @@ public partial class NotebookWorkspaceView : UserControl
 
         CandidateSelectorCombo.SelectionChanged += (_, _) =>
         {
-            if (syncingCandidateCombo || sessionSnapshot is null) return;
+            if (syncingCandidateCombo) return;
+            var candidates = EffectiveCandidates();
             int idx = CandidateSelectorCombo.SelectedIndex;
-            if (idx >= 0 && idx < sessionSnapshot.Candidates.Count)
+            if (idx >= 0 && idx < candidates.Count)
             {
-                activeCandidate = sessionSnapshot.Candidates[idx];
-                compareBaseline = FindBaselineFor(sessionSnapshot.Candidates, activeCandidate);
+                activeCandidate = candidates[idx];
+                compareBaseline = FindBaselineFor(candidates, activeCandidate);
                 if (!IsCertified(activeCandidate))
                     currentState = NotebookWorkspaceState.Refused;
                 else if (currentState == NotebookWorkspaceState.Refused)
@@ -1016,8 +1275,8 @@ public partial class NotebookWorkspaceView : UserControl
         EmptyWelcomeCard.IsVisible = isEmpty;
         SimulatingCard.IsVisible = isSimulating;
 
-        // Composer enablement (disabled in no-key and simulating!)
-        bool composerEnabled = !isNoKey && !isSimulating;
+        bool hasKey = controller?.Assistant.HasApiKey ?? true;
+        bool composerEnabled = !isNoKey && !isSimulating && hasKey;
         PromptInputBox.IsEnabled = composerEnabled;
         SendPromptButton.IsVisible = !isSimulating;
         SendPromptButton.IsEnabled = composerEnabled;
@@ -1047,7 +1306,8 @@ public partial class NotebookWorkspaceView : UserControl
         syncingCandidateCombo = true;
         try
         {
-            if (sessionSnapshot is null || sessionSnapshot.Candidates.Count == 0)
+            var candidates = EffectiveCandidates();
+            if (candidates.Count == 0)
             {
                 CandidateSelectorCombo.ItemsSource = new[] { "No candidates yet" };
                 CandidateSelectorCombo.SelectedIndex = 0;
@@ -1056,18 +1316,19 @@ public partial class NotebookWorkspaceView : UserControl
             }
             else
             {
-                var items = sessionSnapshot.Candidates.Select(c =>
+                var items = candidates.Select(c =>
                 {
-                    string statusTag = IsCertified(c) ? "Checked" : (c.RefusalCode ?? c.GeometryStatus);
+                    bool isLive = liveOverrideCandidate is not null && ReferenceEquals(c, liveOverrideCandidate);
+                    string statusTag = isLive ? "Live foil" : IsCertified(c) ? "Checked" : (c.RefusalCode ?? c.GeometryStatus);
                     return string.Create(Inv, $"{c.CandidateId} · {c.Delta.SpanMeters * 1000:0} mm · {statusTag}");
                 }).ToArray();
                 CandidateSelectorCombo.ItemsSource = items;
                 int idx = activeCandidate is not null
-                    ? sessionSnapshot.Candidates.ToList().FindIndex(c => c.CandidateId == activeCandidate.CandidateId)
-                    : sessionSnapshot.Candidates.Count - 1;
+                    ? candidates.ToList().FindIndex(c => c.CandidateId == activeCandidate.CandidateId)
+                    : candidates.Count - 1;
                 CandidateSelectorCombo.SelectedIndex = Math.Max(0, idx);
                 CandidateSelectorCombo.IsEnabled = true;
-                CompareToggleButton.IsEnabled = sessionSnapshot.Candidates.Count >= 2;
+                CompareToggleButton.IsEnabled = candidates.Count >= 2;
             }
         }
         finally
@@ -1430,9 +1691,10 @@ public partial class NotebookWorkspaceView : UserControl
                 foreach (var item in missing)
                 {
                     ct.ThrowIfCancellationRequested();
+                    liveFoilBytesByHash.TryGetValue(item.Candidate.SurfaceHash, out byte[]? liveDsl);
                     results.Add((item, item.Kind == ProjectionKind.Surface
-                        ? BuildSurface(item.Candidate, ct)
-                        : SolvePanel(item.Candidate, item.Op, item.Eta, ct)));
+                        ? BuildSurface(item.Candidate, liveDsl, ct)
+                        : SolvePanel(item.Candidate, liveDsl, item.Op, item.Eta, ct)));
                 }
                 return (Results: results, ProjectionMs: clock.Elapsed.TotalMilliseconds, Done: System.Diagnostics.Stopwatch.GetTimestamp());
                 }, ct).ConfigureAwait(true);   // back on the window's thread
@@ -1802,11 +2064,11 @@ public partial class NotebookWorkspaceView : UserControl
     private PanelResult? GetOrSolvePanel(CandidateIterationRecord cand, CandidateOperatingPointSummary? op, double eta) =>
         panelCache.TryGetValue(PanelKey(cand, op, eta), out var cached) ? cached : null;
 
-    private static SurfaceView? BuildSurface(CandidateIterationRecord cand, CancellationToken ct)
+    private static SurfaceView? BuildSurface(CandidateIterationRecord cand, byte[]? liveBytes, CancellationToken ct)
     {
         try
         {
-            byte[] bytes = NotebookRecords.MaterializeCandidateDsl(cand.Delta, $"Notebook {cand.CandidateId}");
+            byte[] bytes = liveBytes ?? NotebookRecords.MaterializeCandidateDsl(cand.Delta, $"Notebook {cand.CandidateId}");
             return Placement.Surface(bytes, cand.SurfaceHash, cand.Ordinal, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -1815,11 +2077,11 @@ public partial class NotebookWorkspaceView : UserControl
         }
     }
 
-    private static PanelResult? SolvePanel(CandidateIterationRecord cand, CandidateOperatingPointSummary? op, double eta, CancellationToken ct)
+    private static PanelResult? SolvePanel(CandidateIterationRecord cand, byte[]? liveBytes, CandidateOperatingPointSummary? op, double eta, CancellationToken ct)
     {
         try
         {
-            byte[] dsl = NotebookRecords.MaterializeCandidateDsl(cand.Delta, $"Notebook {cand.CandidateId}");
+            byte[] dsl = liveBytes ?? NotebookRecords.MaterializeCandidateDsl(cand.Delta, $"Notebook {cand.CandidateId}");
             var samples = PanelMethod.SampleSections(dsl, [eta], PanelMethod.DefaultPanelCount, ct);
             return PanelMethod.Solve(samples[0], op?.AlphaDeg ?? 2.0, ct);
         }
@@ -1867,7 +2129,8 @@ public partial class NotebookWorkspaceView : UserControl
         NotebookLoadingChart.Update(loadingCache.TryGetValue(key, out var cached) ? cached : [], Units.Metric);
         NotebookLoadingChart.TwinToggle.IsChecked = TableTwinEnabled;
         if (cached is not null || !loadingSolves.Add(key)) return;
-        _ = ShowWhenSolvedAsync(key, Task.Run(() => SolveSpanwiseLoading(cand, glOp, doc)));
+        liveFoilBytesByHash.TryGetValue(cand.SurfaceHash, out byte[]? liveDsl);
+        _ = ShowWhenSolvedAsync(key, Task.Run(() => SolveSpanwiseLoading(cand, liveDsl, glOp, doc)));
     }
 
     private async Task ShowWhenSolvedAsync((string SurfaceHash, string OpId) key, Task<IReadOnlyList<LoadingPoint>> solve)
@@ -1882,13 +2145,14 @@ public partial class NotebookWorkspaceView : UserControl
 
     private static IReadOnlyList<LoadingPoint> SolveSpanwiseLoading(
         CandidateIterationRecord cand,
+        byte[]? liveBytes,
         CandidateOperatingPointSummary? glOp,
         FoilReqDocument? doc)
     {
         try
         {
             var wingMethod = new ProductWingMethod();   // one per solve: two candidates may solve at once
-            byte[] dsl = NotebookRecords.MaterializeCandidateDsl(cand.Delta, $"Notebook {cand.CandidateId}");
+            byte[] dsl = liveBytes ?? NotebookRecords.MaterializeCandidateDsl(cand.Delta, $"Notebook {cand.CandidateId}");
             var settings = wingMethod.Settings;
             var etas = settings.SectionEtas;
             var xs = settings.SectionXs;
@@ -2041,13 +2305,13 @@ public partial class NotebookWorkspaceView : UserControl
 
     private NotebookWorkspaceState DeriveStateFromSession(NotebookSessionRecord session)
     {
-        if (controller is not null && !controller.Assistant.HasApiKey)
+        if (controller is not null && !controller.Assistant.HasApiKey && session.Candidates.Count == 0 && liveOverrideCandidate is null)
             return NotebookWorkspaceState.NoKey;
-        if (session.Candidates.Count == 0)
+        if (session.Candidates.Count == 0 && liveOverrideCandidate is null)
             return currentGrillState?.ActiveQuestion is not null ? NotebookWorkspaceState.Grill : NotebookWorkspaceState.Empty;
         if (activeCandidate is not null && !IsCertified(activeCandidate))
             return NotebookWorkspaceState.Refused;
-        if (session.Candidates.Count >= 10)
+        if (EffectiveCandidates().Count >= 10)
             return NotebookWorkspaceState.Overflow;
         return NotebookWorkspaceState.Iterated;
     }

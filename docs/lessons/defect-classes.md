@@ -4594,3 +4594,76 @@ checks every retained size against its log and matches each trace mesh to its wa
   `AssistantContract_EveryPreviewSiteNamesItsValidationContext` (observed failing red-first in `task-4641`)
   enforce `UserPrompt`-only context presence across all positive eval cases and Desktop preview call sites.
   Controlled.
+
+## 2026-12-24 · UNRELATED-OS-REBOOT-FLAG-BLOCKS-READY-SUBSYSTEM
+
+- **Class.** A guided setup step checks a global OS-wide pending-reboot registry flag (`RebootPending`)
+  unconditionally instead of scoping the reboot requirement to the subsystem's own enablement transition
+  (`wsl.enable == NeedsRestart` before any WSL 2 distribution is active). When Windows Update sets a
+  background `RebootPending` flag on a machine where WSL 2 and the qualified OpenFOAM WSL distribution
+  (`cfdw-openfoam2512` or `cfdw-openfoam2512-arm64`) are already installed and operational, setup falsely
+  blocks at Step 3 (`Restart needed`) while simultaneously reporting `Solver: Not found` and leaving
+  startup `ShellHost.IsSolverReady` unbound (`Solver: not set up`).
+- **Sweep.** Swept `StepSelector.cs`, `SetupExecutor.cs`, `SolverSetupService.cs`,
+  `SolverSetupProjection.cs`, `HostSurvey.cs`, `ShellHost.cs`, and `MainWindow.axaml.cs`. Confirmed three
+  siblings: `StepSelector.IsStepDone("of.repo" | "of.install")` did not mirror `SetupExecutor.ReadTargetAsync`
+  for hand-installed qualified `-arm64` distributions; `SolverSetupProjection.BuildSurveyLines` read only
+  `ExistingInstalls` (populated only for local SU2), printing `Solver: Not found` even when a qualified WSL
+  OpenFOAM environment was present or `Ready`; and `MainWindow` did not bind `SolverSetupService` or run a
+  background read-only qualification survey on live desktop startup.
+- **Derive.** Gate `os.restart` strictly on `!(WslAvailable && WslDefaultVersion >= 2)` or an active
+  `wsl.enable -> NeedsRestart` transition with no operational WSL 2 distribution; mark package-install rail
+  steps done for hand-installed qualified WSL distributions; surface qualified WSL environments and `Ready`
+  state in `BuildSurveyLines`; and run non-mutating read-only package + `Identify` + `Smoke` verification
+  (`SETUP-08` compliant `BackendCheckFact`s) during `RunSurveyAsync` and background live-app launch.
+- **Prevent.** `StepSelector.IsStepDone`, `SetupExecutor.CheckRestart`,
+  `SetupExecutor.TryVerifyExistingReadOnlyAsync`, `SolverSetupService.RunSurveyAsync`,
+  `SolverSetupProjection.BuildSurveyLines`, and `MainWindow.QualifyLiveSolverOnStartupAsync` enforce the
+  invariants; `SolverSetup_ExistingQualifiedWslDistro_IgnoresUnrelatedRebootPending_AndAutoVerifiesReadOnly`
+  (observed failing red-first in `task-5111`) guards the full path in `Analysis.Tests`, and live Windows 11
+  ARM64 qualification verified `cfdw-openfoam2512-arm64` directly to `Solver: Ready`. Controlled.
+
+## 2026-12-24 · SHADOW-ARTIFACT-SNAPSHOT-ACROSS-MODE-SWITCH
+
+- **Class.** Multiple workspace views (`AI Notebook`, `Setup`, `Studio`, and the main-area `2D Section`
+  document tab) project from cached historical snapshots (`CandidateIterationRecord.Delta`, seed-time
+  `SetupController` presets, or prior-revision `Envelope.Analysis` runs) rather than the single live
+  `AuthoringSession` (`controller.Inspection` / `Snapshot().Source`) foil artifact (`DM13`: derive, don't
+  store). Editing planform or 2D section curves in CAD and switching back to AI-Brief/Notebook, Setup, or
+  the 2D Section tab leaves stale pre-edit geometry or blank `No result` screens on screen.
+- **Sweep.** Swept `NotebookWorkspaceView.axaml.cs`, `ModelArea.axaml.cs` (retiring the `simplify:` ceiling
+  at line 99), `SetupController.cs`, `SetupWorkspaceView.axaml.cs`, `StudioWorkspaceView.axaml.cs`,
+  `SectionTabView.cs`, and `SectionEditorView.axaml.cs`. Confirmed four siblings: `NotebookWorkspaceView`
+  re-materialized synthetic 2-profile `RecipeSeeder` DSL from `cand.Delta` instead of live `Snapshot().Source`
+  bytes; `SetupController` kept initial/pre-CAD brief targets when re-entering Setup after CAD edits;
+  `SectionTabView` showed `No result` before Area 3 `Analysis` or drew an older foil's `Historical` 2D
+  section after geometry changed; and `SectionEditorView.ChipText` omitted `"scaled to X % t/c"` at draft
+  cursor 0 when a brief's thickness channel scaled a catalog profile.
+- **Derive.** Treat `AuthoringSession` (`Snapshot().Source` + `SurfaceHash`) as the single live foil source
+  of truth across every mode and 2D section surface: synchronize `NotebookWorkspaceView`, `SetupController`
+  (on Setup bind, outside CAD drag frames), `StudioWorkspaceView`, and `SectionTabView` (live 2D section +
+  `PanelMethod` preview whenever no current-geometry 3D `Analysis` run exists) directly from the live
+  accepted `FoilDSL` bytes, and disclose station `t/c` scaling in `SectionEditorView.ChipText`.
+- **Prevent.** `T_NB_09_SingleLiveFoilArtifact_ConsistentAcrossNotebookCadSetupStudioAnd2dSection` (observed
+  failing red-first in `task-5111`) exercises round-trip brief seeding, pre-analysis 2D Section tab
+  inspection, CAD planform + freeform 2D section editing, and live-artifact parity across AI-Brief/Notebook,
+  Area 1 Setup, CFD Studio, and the main-area 2D Section tab. Controlled.
+
+## 2026-12-24 · TICKING-TIMER-ON-POLITE-LIVE-REGION
+
+- **Class.** Mutating the `.Text` of a `TextBlock` decorated with `AutomationProperties.LiveSetting="Polite"`
+  on a high-frequency elapsed timer (`DispatcherTimer` at `250 ms`) or per-token stream callback both floods
+  assistive screen readers (`WCAG 4.1.3`) and desynchronizes the element's text from out-of-process UIA
+  notification barriers (`UiaOutOfProcess_LiveRegion_BusyStatusText`).
+- **Sweep.** Swept all `AutomationProperties.LiveSetting` elements and `DispatcherTimer` callbacks across
+  `AssistantConsentPreviewDialog`, `AssistantSettingsDialog`, `StudioWorkspaceView`, `MainWindow`, and
+  `ModelArea`. Confirmed `AssistantConsentPreviewDialog.BusyStatusText` was the sole live-region element
+  mutated by a periodic elapsed-time timer (`EvalBusyStatusText` and `StudioBusyText` had no timer-on-live
+  coupling).
+- **Derive.** Keep `AutomationProperties.LiveSetting` elements strictly event-driven on semantic state/phase
+  transitions (`connecting` → `thinking` → `streaming JSON` → `checking reply structure`), and render
+  high-frequency visual counters (`[elapsed s]`, streamed character counts) in an adjacent non-live
+  `TextBlock` (`BusyElapsedText`).
+- **Prevent.** `AssistantConsentPreviewDialog` separates semantic `BusyStatusText` (`LiveSetting="Polite"`)
+  from ticking `BusyElapsedText`; `tools/check-live-regions.py` and `UiaOutOfProcess_LiveRegion_BusyStatusText`
+  enforce out-of-process screen-reader announcement parity in `Desktop.Tests`. Controlled.

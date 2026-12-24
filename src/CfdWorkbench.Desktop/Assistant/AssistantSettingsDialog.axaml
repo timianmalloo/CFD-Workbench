@@ -338,6 +338,9 @@
                 <TextBlock x:Name="TimeoutLabelText" Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" />
                 <TextBox x:Name="TimeoutSecondsBox" Grid.Row="2" Grid.Column="1" Width="{StaticResource AssistantCapFieldWidth}" AutomationProperties.Name="Request timeout in seconds" />
               </Grid>
+              <CheckBox x:Name="NoTimeoutCheck"
+                        Content="No wall-clock timeout (stream live and cancel manually)"
+                        AutomationProperties.Name="No wall-clock timeout, stream live and cancel manually" />
               <TextBlock x:Name="DailyUsageText"
                          Classes="pnl-cell"
                          Foreground="{DynamicResource MutedBrush}" />
@@ -498,13 +501,24 @@
                       BorderBrush="{DynamicResource PrimaryBrush}"
                       BorderThickness="{StaticResource PropRailThickness}"
                       Padding="{StaticResource Space2}">
-                <TextBlock x:Name="EvalBusyStatusText"
-                           Text="Running evaluation…"
-                           FontSize="{StaticResource CaptionSize}"
-                           FontWeight="SemiBold"
-                           Foreground="{DynamicResource InkBrush}"
+                <StackPanel Spacing="{StaticResource StackGap1}">
+                  <TextBlock x:Name="EvalBusyStatusText"
+                             Text="Running evaluation…"
+                             FontSize="{StaticResource CaptionSize}"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource InkBrush}"
+                             TextWrapping="Wrap"
+                             AutomationProperties.LiveSetting="Polite" />
+                  <TextBox x:Name="EvalConsoleLogBox"
+                           IsReadOnly="True"
+                           AcceptsReturn="True"
                            TextWrapping="Wrap"
-                           AutomationProperties.LiveSetting="Polite" />
+                           MaxHeight="{StaticResource GuidedPayloadMaxHeight}"
+                           FontFamily="{StaticResource MonoFontFamily}"
+                           FontSize="{StaticResource CaptionSize}"
+                           ScrollViewer.VerticalScrollBarVisibility="Auto"
+                           AutomationProperties.Name="Live model evaluation console output" />
+                </StackPanel>
               </Border>
               <Border x:Name="EvalStatusBanner"
                       Classes="eval-banner"

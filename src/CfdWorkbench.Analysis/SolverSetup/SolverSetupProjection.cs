@@ -87,7 +87,7 @@ public static class SolverSetupProjection
         var statusSummary = StepSelector.DeriveSolverStatus(route, survey, facts, sessionId);
         var assistantStatus = SetupAssistantValidator.OfflineStatus(hasApiKey);
 
-        var surveyLines = BuildSurveyLines(survey, route);
+        var surveyLines = BuildSurveyLines(survey, route, state);
         var otherRoutes = BuildOtherRoutes(survey, route);
         var railItems = BuildRailItems(route, survey, facts, state, sessionId);
         var currentCard = BuildCurrentCard(route, state, survey?.Arch, shownTermsIds);
@@ -162,7 +162,10 @@ public static class SolverSetupProjection
             AssistantStatus: assistantStatus);
     }
 
-    private static IReadOnlyList<(string Label, string Value)> BuildSurveyLines(HostSurveyFact? survey, RouteDefinition? route)
+    private static IReadOnlyList<(string Label, string Value)> BuildSurveyLines(
+        HostSurveyFact? survey,
+        RouteDefinition? route,
+        SetupSessionState state)
     {
         if (survey is null) return [];
         var rows = new List<(string, string)>();
@@ -172,9 +175,14 @@ public static class SolverSetupProjection
         rows.Add(("This PC", $"{survey.OsName} · {survey.Arch} · {disk}"));
 
         var existing = survey.ExistingInstalls.FirstOrDefault();
-        rows.Add(("Solver", existing is null
-            ? "Not found"
-            : $"{existing.Backend} {existing.Version} ({(existing.MatchesPin ? "matches tested build" : "unverified build")})"));
+        string solverLine = state.Ready && route is not null
+            ? $"{route.BackendName} {route.BackendVersion} ({(state.VerifiedInstall ? "matches tested build" : "accepted build")})"
+            : existing is not null
+                ? $"{existing.Backend} {existing.Version} ({(existing.MatchesPin ? "matches tested build" : "unverified build")})"
+                : survey.Os == SetupOs.Windows && RouteCatalogue.QualifiedWslDistro(survey.WslDistros) is not null
+                    ? "OpenFOAM WSL environment found (ready to verify)"
+                    : "Not found";
+        rows.Add(("Solver", solverLine));
 
         if (survey.Os == SetupOs.Windows)
         {

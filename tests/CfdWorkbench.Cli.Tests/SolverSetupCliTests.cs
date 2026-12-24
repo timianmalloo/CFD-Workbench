@@ -44,7 +44,6 @@ internal static class SolverSetupCliTests
             if (surveyExit != 0)
                 throw new Exception($"solver-setup survey failed ({surveyExit}): {surveyOut}");
             string surveyJsonText = surveyOut.ToString();
-            bool rebootPending;
             AssertNoPii(surveyJsonText, "survey");
             using (var doc = JsonDocument.Parse(surveyJsonText))
             {
@@ -52,9 +51,10 @@ internal static class SolverSetupCliTests
                 if (root.GetProperty("schemaVersion").GetInt32() != 1) throw new Exception("survey schemaVersion != 1");
                 if (string.IsNullOrWhiteSpace(root.GetProperty("os").GetString())) throw new Exception("survey os missing");
                 if (root.GetProperty("durationMs").GetInt64() >= 5000) throw new Exception("survey exceeded 5 s budget");
-                // The live host's own reboot flag decides the expected readiness: a pending reboot is NeedsRestart
-                // on any route (the check read the host and assumed no reboot was pending; join 2026-12-09).
-                rebootPending = root.GetProperty("rebootPending").GetBoolean();
+                // An unrelated Windows Update rebootPending flag on the live host must not hijack a fresh store into
+                // NeedsRestart (UNRELATED-OS-REBOOT-FLAG-BLOCKS-READY-SUBSYSTEM); NeedsRestart requires an actual
+                // wsl.enable -> NeedsRestart step fact with 0 WSL 2 distros.
+                _ = root.GetProperty("rebootPending").GetBoolean();
             }
 
             // 2. solver-setup status --json.
@@ -67,10 +67,9 @@ internal static class SolverSetupCliTests
             using (var doc = JsonDocument.Parse(statusJsonText))
             {
                 var root = doc.RootElement;
-                string expected = rebootPending ? "NeedsRestart" : "NotSetUp";
-                if (root.GetProperty("readiness").GetString() != expected)
-                    throw new Exception($"expected {expected} (rebootPending {rebootPending}), got " + root.GetProperty("readiness").GetString());
-                if (root.GetProperty("stripLabel").GetString() != (rebootPending ? "Solver: restart needed" : "Solver: not set up"))
+                if (root.GetProperty("readiness").GetString() != "NotSetUp")
+                    throw new Exception("expected NotSetUp on fresh store regardless of host rebootPending, got " + root.GetProperty("readiness").GetString());
+                if (root.GetProperty("stripLabel").GetString() != "Solver: not set up")
                     throw new Exception("unexpected stripLabel: " + root.GetProperty("stripLabel").GetString());
             }
 

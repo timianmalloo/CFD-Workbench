@@ -128,7 +128,8 @@ public sealed record AssistantEvalProgress(
     int TotalSamples,
     IReadOnlyList<AssistantEvalItemResult> CompletedItems,
     IReadOnlyList<AssistantEvalCaseResult> CompletedCaseResults,
-    long ElapsedMs);
+    long ElapsedMs,
+    string? ConsoleLine = null);
 
 /// <summary>
 /// Cross-area BYOK assistant orchestrator (docs/design/byok-assistants.md §3.4, C3).
@@ -429,7 +430,8 @@ public sealed class AssistantService
         PreparedAssistantCall prepared,
         string consentedPayloadSha256,
         AssistantValidationInput validationInput,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Action<LlmStreamProgress>? onStreamProgress = null)
     {
         ArgumentNullException.ThrowIfNull(prepared);
         ArgumentNullException.ThrowIfNull(validationInput);
@@ -526,6 +528,11 @@ public sealed class AssistantService
             return settingsStore.ReserveRequestCreditAsync(attempt, current.DailyRequestCap, token);
         }
 
+        bool remoteHttps = !IsLoopbackEndpoint(prepared.SettingsSnapshot.EndpointUrl);
+        int effectiveCallTimeout = remoteHttps
+            ? AssistantSettings.NoTimeoutSeconds
+            : prepared.SettingsSnapshot.TimeoutSeconds;
+
         var transportResponse = await transport.SendAsync(
             new LlmTransportRequest(
                 ProviderKind: prepared.SettingsSnapshot.ProviderKind,
@@ -534,13 +541,15 @@ public sealed class AssistantService
                 ApiKey: keyResult.Secret,
                 Payload: prepared.Payload,
                 PerRequestMaxTokens: prepared.SettingsSnapshot.PerRequestMaxTokens,
-                TimeoutSeconds: prepared.SettingsSnapshot.TimeoutSeconds,
-                ResponseJsonSchema: ResponseSchemaFor(prepared.ProposalKind)),
+                TimeoutSeconds: effectiveCallTimeout,
+                ResponseJsonSchema: ResponseSchemaFor(prepared.ProposalKind),
+                OnStreamProgress: onStreamProgress),
             Reserve, ct).ConfigureAwait(false);
         if (transportResponse.PayloadSha256 == null)
             return await RecordBlockedAsync(prepared, "blocked-admission", transportResponse.ErrorCode ?? "ASSISTANT-SETTINGS",
                 transportResponse.ErrorMessage ?? "Request refused.", validationInput.FallbackText, ct).ConfigureAwait(false);
-        string auditHash = current.ProviderKind is AssistantProviderKind.GoogleGemini or AssistantProviderKind.XaiGrok ||
+        string auditHash = remoteHttps ||
+            current.ProviderKind is AssistantProviderKind.GoogleGemini or AssistantProviderKind.XaiGrok ||
             current.ProviderKind == AssistantProviderKind.OpenAiCompatible && ByokLlmTransport.UsesOpenAiResponsesApi(current.EndpointUrl) ||
             prepared.CouncilSeat != null ||
             prepared.ProposalKind == AssistantProposalKind.WingCouncilReview
@@ -955,7 +964,7 @@ public sealed class AssistantService
             KnownUserNames: BuildNonEmptyToken(Environment.UserName),
             KnownHostNames: BuildNonEmptyToken(Environment.MachineName));
 
-        void EmitProgress(string itemId, string caseId, int sampleIndex, int totalSamples)
+        void EmitProgress(string itemId, string caseId, int sampleIndex, int totalSamples, string? consoleLine = null)
         {
             if (progress is null)
                 return;
@@ -981,7 +990,8 @@ public sealed class AssistantService
                 TotalSamples: totalSamples,
                 CompletedItems: snapItems,
                 CompletedCaseResults: snapCases,
-                ElapsedMs: sw.ElapsedMilliseconds));
+                ElapsedMs: sw.ElapsedMilliseconds,
+                ConsoleLine: consoleLine));
         }
 
         SemaphoreSlim? requestGate = concurrency > 1 ? new SemaphoreSlim(concurrency, concurrency) : null;
@@ -1018,10 +1028,16 @@ public sealed class AssistantService
                         onTerminalAccountError: resp => Interlocked.CompareExchange(ref terminalAccountError, resp, null),
                         sampleCompleted: sampleNumber =>
                         {
-                            Interlocked.Increment(ref completedLiveRequests);
-                            EmitProgress(entry.Item.ItemId, entry.Case.CaseId, sampleNumber, AssistantEvalSuite.SamplesPerCase);
+                            int done = Interlocked.Increment(ref completedLiveRequests);
+                            EmitProgress(
+                                entry.Item.ItemId,
+                                entry.Case.CaseId,
+                                sampleNumber,
+                                AssistantEvalSuite.SamplesPerCase,
+                                $"{done}/{totalLiveRequests} · {entry.Case.CaseId} sample {sampleNumber}/{AssistantEvalSuite.SamplesPerCase} received");
                         },
-                        ct).ConfigureAwait(false);
+                        onStreamActivity: line => EmitProgress(entry.Item.ItemId, entry.Case.CaseId, 0, AssistantEvalSuite.SamplesPerCase, line),
+                        ct: ct).ConfigureAwait(false);
                 }
 
                 lock (sync)
@@ -1062,7 +1078,12 @@ public sealed class AssistantService
                 if (!sendLive)
                     EmitProgress(entry.Item.ItemId, entry.Case.CaseId, 1, 1);
                 else
-                    EmitProgress(entry.Item.ItemId, entry.Case.CaseId, AssistantEvalSuite.SamplesPerCase, AssistantEvalSuite.SamplesPerCase);
+                    EmitProgress(
+                        entry.Item.ItemId,
+                        entry.Case.CaseId,
+                        AssistantEvalSuite.SamplesPerCase,
+                        AssistantEvalSuite.SamplesPerCase,
+                        $"{entry.Case.CaseId} · {(caseResult.Passed ? "PASS" : "FAIL")}");
             }
 
             if (requestGate is null)
@@ -1105,7 +1126,8 @@ public sealed class AssistantService
         Func<LlmTransportResponse?> readTerminalAccountError,
         Action<LlmTransportResponse>? onTerminalAccountError,
         Action<int>? sampleCompleted,
-        CancellationToken ct)
+        Action<string>? onStreamActivity = null,
+        CancellationToken ct = default)
     {
         var prepared = BuildOfflinePreview(
             new AssistantPreviewRequest(
@@ -1121,11 +1143,12 @@ public sealed class AssistantService
         bool isLoopback = IsLoopbackEndpoint(settings.EndpointUrl);
         int baseEvalTimeout = isLoopback
             ? settings.TimeoutSeconds
-            : Math.Max(settings.TimeoutSeconds, AssistantSettings.DefaultTimeoutSeconds);
+            : AssistantSettings.NoTimeoutSeconds;
         int evalMaxTokens = isLoopback
             ? settings.PerRequestMaxTokens
             : Math.Max(settings.PerRequestMaxTokens, AssistantSettings.DefaultPerRequestMaxTokens);
         string? schema = ResponseSchemaFor(evalCase.ProposalKind);
+        long lastStreamEmitTick = 0;
 
         var sampleSlots = new AssistantEvalCaseResult?[AssistantEvalSuite.SamplesPerCase];
         int completedCount = 0;
@@ -1201,7 +1224,20 @@ public sealed class AssistantService
                                 Payload: prepared.Payload,
                                 PerRequestMaxTokens: attemptMaxTokens,
                                 TimeoutSeconds: attemptTimeoutSeconds,
-                                ResponseJsonSchema: schema),
+                                ResponseJsonSchema: schema,
+                                OnStreamProgress: onStreamActivity is null ? null : sp =>
+                                {
+                                    if (sp.Phase is not (LlmStreamPhase.Thinking or LlmStreamPhase.ReceivingJson))
+                                        return;
+                                    long now = Environment.TickCount64;
+                                    long prev = Volatile.Read(ref lastStreamEmitTick);
+                                    if (now - prev < 1200 || Interlocked.CompareExchange(ref lastStreamEmitTick, now, prev) != prev)
+                                        return;
+                                    string status = sp.Phase == LlmStreamPhase.Thinking
+                                        ? $"thinking ({sp.ReasoningChars} chars)"
+                                        : $"streaming JSON ({sp.OutputChars} chars)";
+                                    onStreamActivity($"{evalCase.CaseId} #{sampleIdx + 1} · {status}");
+                                }),
                             caseAbortCts.Token).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException) when (!ct.IsCancellationRequested)

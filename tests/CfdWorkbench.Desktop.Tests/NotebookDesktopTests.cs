@@ -18,6 +18,7 @@ using CfdWorkbench.Analysis.Notebook;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.Notebook;
+using CfdWorkbench.Desktop.Analysis;
 using CfdWorkbench.Desktop.Assistant;
 using CfdWorkbench.Desktop.Notebook;
 using CfdWorkbench.Desktop.Panes;
@@ -53,6 +54,7 @@ public static class NotebookDesktopTests
         DesktopChecks.Check("T_NB_08_SettingsDialog_OptionalFastModelId_SecretScreen_And_DynamicEvalCount", CheckSettingsDialogFastModelAndEval);
         DesktopChecks.Check("T_NB_08_ShellIntegration_Start2x2_SectionModeSwitch_ModelAreaGates_And_CadHandoff", CheckShellIntegrationAndCadHandoff);
         DesktopChecks.Check("T_NB_08_RealLoopbackHttpListener_EndToEndNotebookFlow", CheckRealLoopbackEndToEndFlow);
+        DesktopChecks.Check("T_NB_09_SingleLiveFoilArtifact_ConsistentAcrossNotebookCadSetupStudioAnd2dSection", CheckSingleLiveFoilArtifactConsistency);
     }
 
     private static void CheckCopy924To934()
@@ -900,6 +902,146 @@ public static class NotebookDesktopTests
           }
         }
         """;
+
+    private static void CheckSingleLiveFoilArtifactConsistency()
+    {
+        using var controller = new WorkbenchController();
+        var host = new ShellHost(controller);
+        var window = new Window { Content = host, Width = 1360, Height = 860 };
+        try
+        {
+            window.Show();
+            Settle(window);
+
+            // 1. Seed a foil from AI-Brief (Notebook) and hand off to Area 2 CAD as r1 (span 915.0 mm).
+            Pump(host.RunCommand("view.notebook"));
+            Settle(window);
+            var nb = host.ModelView.NotebookView;
+            nb.ApplyPreviewState(NotebookWorkspaceState.Iterated);
+            Settle(window);
+            Pump(nb.PendingProjection);
+            Settle(window);
+
+            string preCadHash = nb.ActiveCandidate!.SurfaceHash;
+            nb.CadHandoffConfirmHandler = (_, _) => Task.FromResult(true);
+            var handoff = Pump(nb.RequestCadHandoffAsync());
+            Settle(window);
+            Require(handoff is not null && controller.ActiveArea == WorkbenchArea.Cad, "Expected handoff to Area 2 CAD");
+
+            // 2. Open the main-area 2D Section document tab BEFORE running Area 3 Analysis:
+            //    must render the live foil's 2D section profile immediately (never empty 'No result').
+            host.LayoutFactory.MainDocumentDock.ActiveDockable = host.LayoutFactory.SectionDocument;
+            var waitInitialSection = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+            while (host.AnalysisPanel.SectionView.ProfileView.Model is null && DateTime.UtcNow < waitInitialSection)
+            {
+                Settle(window);
+                Thread.Sleep(10);
+            }
+            Require(host.AnalysisPanel.SectionView.ProfileView.Model is not null,
+                "Main-area 2D Section tab must render the live brief foil's section without requiring an Area 3 Analysis run first");
+            double initialMaxUpperZ = host.AnalysisPanel.SectionView.ProfileView.Model!.Outline.Max(p => p.Z);
+
+            // 3. Switch back to Area 2 CAD, modify span to 1080 mm AND edit the Root 2D section upper curve!
+            host.LayoutFactory.MainDocumentDock.ActiveDockable = host.LayoutFactory.ModelDocument;
+            controller.EnterCad();
+            Settle(window);
+            Pump(controller.ApplySpanAsync("1080"));
+            Settle(window);
+
+            Pump(controller.EnterSectionAsync(0, EntryOrigin.Palette));
+            Settle(window);
+            var naca4412 = Catalog.Load().Single(e => string.Equals(e.Id, "naca-4412", StringComparison.OrdinalIgnoreCase));
+            controller.PreviewReplace(new CatalogChoice.Catalog(naca4412), ReplaceScope.BlendChain);
+            var waitPrev = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while (controller.CurrentPreview is null && DateTime.UtcNow < waitPrev)
+            {
+                Dispatcher.UIThread.RunJobs();
+                Thread.Sleep(10);
+            }
+            Pump(controller.ApplyReplaceAsync(ReplaceScope.BlendChain));
+            var upperPt = controller.SectionCurve(SurfaceSide.Upper)!.Points.First(p => p.Role == PointRole.Control);
+            Pump(controller.ApplySectionStepAsync(new SectionStep.Move(SurfaceSide.Upper, upperPt.Id, upperPt.SpanMeters, upperPt.Ordinate + 0.020)));
+            var waitAssess = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while (controller.Section?.CanFinish != true && DateTime.UtcNow < waitAssess)
+            {
+                Dispatcher.UIThread.RunJobs();
+                Thread.Sleep(10);
+            }
+            Pump(controller.FinishSectionAsync());
+            Settle(window);
+
+            string editedHash = controller.Inspection!.Authored.Binding.SurfaceHash!;
+            Require(!string.Equals(editedHash, preCadHash, StringComparison.Ordinal), "CAD edits must produce a new SurfaceHash");
+            byte[] liveBytes = controller.ActiveSession.Snapshot().Source;
+            double expectedEditedMaxUpperZ = PanelMethod.Solve(
+                PanelMethod.SampleSections(liveBytes, [0.0], PanelMethod.DefaultPanelCount)[0],
+                2.0,
+                CancellationToken.None).Upper.Max(p => p.Z);
+            Require(expectedEditedMaxUpperZ > initialMaxUpperZ + 0.005,
+                $"Edited root section upper Z ({expectedEditedMaxUpperZ:0.0000}) should exceed initial ({initialMaxUpperZ:0.0000})");
+
+            // 4. Switch BACK to AI-Brief (Notebook): must automatically refresh with the live CAD-edited foil (1080 mm + edited 2D section)!
+            controller.EnterNotebook();
+            Settle(window);
+            Pump(nb.PendingProjection);
+            var waitNbLive = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while ((nb.ActiveCandidate?.SurfaceHash != editedHash ||
+                    Need<SectionProfileView>(nb, "NotebookSectionProfileView").Model is null) &&
+                   DateTime.UtcNow < waitNbLive)
+            {
+                Pump(nb.PendingProjection);
+                Settle(window);
+                Thread.Sleep(15);
+            }
+            Require(nb.ActiveCandidate?.SurfaceHash == editedHash,
+                $"AI-Brief (Notebook) did not refresh to edited CAD foil SurfaceHash (expected {editedHash[..8]}, got {nb.ActiveCandidate?.SurfaceHash?[..8] ?? "null"})");
+            string nbSpanText = Need<TextBlock>(nb, "MetricSpanText").Text ?? "";
+            Require(nbSpanText == "1080.0 mm", $"AI-Brief MetricSpanText should reflect live 1080.0 mm CAD span, got '{nbSpanText}'");
+            var nbSectionModel = Need<SectionProfileView>(nb, "NotebookSectionProfileView").Model;
+            Require(nbSectionModel is not null, "AI-Brief 2D Section profile must be populated for live edited foil");
+            double nbMaxUpperZ = nbSectionModel!.Outline.Max(p => p.Z);
+            Require(Math.Abs(nbMaxUpperZ - expectedEditedMaxUpperZ) < 0.004,
+                $"AI-Brief 2D Section max upper Z ({nbMaxUpperZ:0.0000}) diverged from live CAD-edited section ({expectedEditedMaxUpperZ:0.0000})");
+
+            // 5. Switch to Area 1 Setup (Brief): must also reflect the single live 1080.0 mm edited foil!
+            controller.EnterSetup();
+            Settle(window);
+            Require(Math.Abs(controller.Setup.MaxSpanMeters - 1.080) < 1e-3,
+                $"Area 1 Setup MaxSpanMeters should sync to live 1.080 m foil, got {controller.Setup.MaxSpanMeters:0.000}");
+            string setupReadout = Need<TextBlock>(host.ModelView.SetupView, "EstimatesReadout").Text ?? "";
+            Require(setupReadout.Contains("Span 1080", StringComparison.Ordinal),
+                $"Area 1 Setup EstimatesReadout should reflect live 1080 mm foil, got '{setupReadout}'");
+
+            // 6. Switch to CFD Studio: must also render the exact same live 1080 mm edited foil & surface hash!
+            host.SetStudioMode(true, announce: false);
+            Settle(window);
+            string studioRev = Need<TextBlock>(host.StudioView, "RevisionChipText").Text ?? "";
+            Require(studioRev.Contains(editedHash[..8], StringComparison.Ordinal),
+                $"CFD Studio RevisionChipText must match live edited SurfaceHash {editedHash[..8]}, got '{studioRev}'");
+            double studioSpan = (host.StudioView.Viewport.CandidateSurface?.MaximumY ?? 0.0) * 2.0;
+            Require(Math.Abs(studioSpan - 1.080) < 0.01,
+                $"CFD Studio 3D CandidateSurface span ({studioSpan:0.000} m) must match live 1.080 m foil");
+
+            // 7. Switch back to Manual Workbench main-area 2D Section tab: must render the updated CAD-edited 2D section!
+            host.SetStudioMode(false, announce: false);
+            host.LayoutFactory.MainDocumentDock.ActiveDockable = host.LayoutFactory.SectionDocument;
+            var waitEditedSection = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+            while ((host.AnalysisPanel.SectionView.ProfileView.Model is null ||
+                    Math.Abs(host.AnalysisPanel.SectionView.ProfileView.Model.Outline.Max(p => p.Z) - expectedEditedMaxUpperZ) >= 0.004) &&
+                   DateTime.UtcNow < waitEditedSection)
+            {
+                Settle(window);
+                Thread.Sleep(15);
+            }
+            double mainSectionMaxUpperZ = host.AnalysisPanel.SectionView.ProfileView.Model?.Outline.Max(p => p.Z) ?? 0.0;
+            Require(Math.Abs(mainSectionMaxUpperZ - expectedEditedMaxUpperZ) < 0.004,
+                $"Main-area 2D Section tab max upper Z ({mainSectionMaxUpperZ:0.0000}) diverged from live CAD-edited section ({expectedEditedMaxUpperZ:0.0000})");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
 
     private static T Need<T>(Control root, string name) where T : Control =>
         root.FindControl<T>(name) ?? throw new InvalidOperationException($"Missing control '{name}' in {root.GetType().Name}");

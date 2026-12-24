@@ -121,12 +121,17 @@ public partial class SetupWorkspaceView : UserControl
         assistantHub = hub ?? assistantHub;
         if (ReferenceEquals(bound, controller))
         {
+            bound?.SyncInputsFromLiveAcceptedIfChanged(notify: false);
             Refresh();
             return;
         }
         if (bound is not null) bound.Changed -= OnControllerChanged;
         bound = controller;
-        if (bound is not null) bound.Changed += OnControllerChanged;
+        if (bound is not null)
+        {
+            bound.Changed += OnControllerChanged;
+            bound.SyncInputsFromLiveAcceptedIfChanged(notify: false);
+        }
         Refresh();
     }
 

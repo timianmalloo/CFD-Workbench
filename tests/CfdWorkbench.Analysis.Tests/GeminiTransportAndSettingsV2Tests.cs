@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using CfdWorkbench.Analysis.Assistant;
 using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
 using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
 
@@ -23,6 +24,8 @@ internal static class GeminiTransportAndSettingsV2Tests
         Check("OpenAiEvalInvestigation_Quota429FastFail_ResponsesApi_FiveReceiptStoreAndNonDestructiveEval", () => OpenAiInvestigationRegressions().GetAwaiter().GetResult());
         Check("OpenAiResponses_JsonObjectInputMessages_SiblingGuard_And_TerminalConfigFastFail", () => OpenAiResponsesJsonInputAndTerminalConfigRegressions().GetAwaiter().GetResult());
         Check("CrossProviderEvalResilience_Transient5xxAndNetworkRetry_ParallelSamples_And_KeyWhitespaceGuard", () => CrossProviderEvalResilienceRegressions().GetAwaiter().GetResult());
+        Check("FourProviderSseStreaming_NoWallClockTimeout_And_UnifiedWingBriefCommand", () => FourProviderSseStreamingAndUnifiedWingCommandAsync().GetAwaiter().GetResult());
+        Check("SseTransport_FailureModes_BoundedStream_MidStreamKeyScrub_TruncationRefusal_AndProgressPhases", () => SseFailureModesAndSecurityAsync().GetAwaiter().GetResult());
     }
 
     private sealed class OpenAiMockHandler(Func<HttpRequestMessage, byte[], (int Status, string Body)> responder) : HttpMessageHandler
@@ -935,5 +938,298 @@ internal static class GeminiTransportAndSettingsV2Tests
         handler.Status = 400;
         handler.Body = """{"error":{"details":[{"reason":"API_KEY_INVALID"}]}}""";
         Equal(AssistantTransportErrorKind.AuthenticationFailed, (await transport.SendAsync(request)).ErrorKind);
+    }
+
+    private sealed class SseMockHandler(Func<HttpRequestMessage, byte[], string> sseBuilder) : HttpMessageHandler
+    {
+        public string? LastUri;
+        public byte[] LastBytes = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            LastUri = request.RequestUri!.AbsoluteUri;
+            LastBytes = await request.Content!.ReadAsByteArrayAsync(ct);
+            string sse = sseBuilder(request, LastBytes);
+            var resp = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(sse, Encoding.UTF8, "text/event-stream")
+            };
+            return resp;
+        }
+    }
+
+    private static async Task FourProviderSseStreamingAndUnifiedWingCommandAsync()
+    {
+        // 1. /wing <brief flags or natural brief> defaults to Subcommand == "run" (full end-to-end loop),
+        //    while distinct surgical subcommands (/wing brief, /wing strategize, /wing council, /wing goal-seek, /wing promote) remain intact.
+        var flagRun = StudioSlashCommandParser.Parse("/wing --discipline downwind --mass-kg 85 --kit-kg 11 --speeds-kn 10,16,22 --max-span-m 1.05");
+        Equal(true, flagRun.IsValid, flagRun.ErrorMessage ?? "expected /wing <flags> to parse as end-to-end run");
+        var wingRun = (StudioSlashCommand.Wing)flagRun.Command!;
+        Equal("run", wingRun.Subcommand, "/wing <flags> must map to end-to-end 'run' subcommand");
+        Equal("downwind", wingRun.Brief?.Discipline, "parsed discipline");
+        Equal(85.0, wingRun.Brief?.MassKg, "parsed mass");
+
+        var naturalRun = StudioSlashCommandParser.Parse("/wing design a surf wing for an 80 kg rider");
+        Equal(true, naturalRun.IsValid, naturalRun.ErrorMessage ?? "expected /wing <natural brief> to parse as end-to-end run");
+        Equal("run", ((StudioSlashCommand.Wing)naturalRun.Command!).Subcommand, "/wing <natural> must map to 'run'");
+
+        Equal("brief", ((StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing brief --discipline downwind --mass-kg 85 --speeds-kn 10,16").Command!).Subcommand);
+        Equal("strategize", ((StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing strategize").Command!).Subcommand);
+        Equal("goal-seek", ((StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing goal-seek").Command!).Subcommand);
+        Equal("council", ((StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing council").Command!).Subcommand);
+        Equal("council-stop", ((StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing council stop").Command!).Subcommand);
+        Equal("promote", ((StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing promote g1-alpha").Command!).Subcommand);
+
+        // 2. TimeoutSeconds == 0 means no wall-clock duration cutoff (EffectiveTimeoutSeconds(0) == 0).
+        Equal(0, ByokLlmTransport.EffectiveTimeoutSeconds(0), "0 means no wall-clock timeout (manual Cancel)");
+
+        // 3. Four-provider text/event-stream SSE parsing (verified against live provider wire formats).
+        var payload = PromptRedactor.RedactPayload("Respond with valid JSON.", "Return {\"ok\":true} as JSON.", [], RedactionContext.Empty);
+
+        // 3a. Anthropic SSE (/v1/messages)
+        const string anthropicSse =
+            "event: message_start\n" +
+            "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":33,\"output_tokens\":1}}}\n\n" +
+            "event: content_block_start\n" +
+            "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n" +
+            "event: ping\n" +
+            "data: {\"type\":\"ping\"}\n\n" +
+            "event: content_block_delta\n" +
+            "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"Planning JSON reply...\"}}\n\n" +
+            "event: content_block_stop\n" +
+            "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n" +
+            "event: content_block_start\n" +
+            "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n" +
+            "event: content_block_delta\n" +
+            "data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"{\\\"ok\\\":\"}}\n\n" +
+            "event: content_block_delta\n" +
+            "data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"true}\"}}\n\n" +
+            "event: message_delta\n" +
+            "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"input_tokens\":33,\"output_tokens\":12}}\n\n" +
+            "event: message_stop\n" +
+            "data: {\"type\":\"message_stop\"}\n\n";
+
+        using (var antSse = new SseMockHandler((_, _) => anthropicSse))
+        using (var antTx = new ByokLlmTransport(antSse))
+        {
+            var r = await antTx.SendAsync(new LlmTransportRequest(AssistantProviderKind.Anthropic, "https://api.anthropic.com", "claude-fable-5-2", Key, payload, 1024, 0));
+            Equal(true, r.Succeeded, r.ErrorMessage ?? "");
+            Equal("{\"ok\":true}", r.RawText);
+            Equal(33, r.UsageInputTokens);
+            Equal(12, r.UsageOutputTokens);
+        }
+
+        // 3b. OpenAI Responses SSE (/v1/responses)
+        const string oaiSse =
+            "event: response.created\n" +
+            "data: {\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"resp_1\",\"object\":\"response\",\"status\":\"in_progress\"}}\n\n" +
+            "event: response.output_text.delta\n" +
+            "data: {\"type\":\"response.output_text.delta\",\"sequence_number\":1,\"delta\":\"{\\\"ok\\\":\"}\n\n" +
+            "event: response.output_text.delta\n" +
+            "data: {\"type\":\"response.output_text.delta\",\"sequence_number\":2,\"delta\":\"true}\"}\n\n" +
+            "event: response.completed\n" +
+            "data: {\"type\":\"response.completed\",\"sequence_number\":3,\"response\":{\"id\":\"resp_1\",\"object\":\"response\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"{\\\"ok\\\":true}\"}]}],\"usage\":{\"input_tokens\":44,\"output_tokens\":29,\"output_tokens_details\":{\"reasoning_tokens\":18}}}}\n\n";
+
+        using (var oaiHandler = new SseMockHandler((_, _) => oaiSse))
+        using (var oaiTx = new ByokLlmTransport(oaiHandler))
+        {
+            var r = await oaiTx.SendAsync(new LlmTransportRequest(AssistantProviderKind.OpenAiCompatible, "https://api.openai.com", "gpt-6.3-astra", Key, payload, 1024, 0));
+            Equal(true, r.Succeeded, r.ErrorMessage ?? "");
+            Equal("{\"ok\":true}", r.RawText);
+            Equal(44, r.UsageInputTokens);
+            Equal(29, r.UsageOutputTokens);
+            Equal(18, r.UsageThoughtsTokens);
+        }
+
+        // 3c. Google Gemini SSE (:streamGenerateContent?alt=sse)
+        const string geminiSse =
+            "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"{\\\"ok\\\":\"}],\"role\":\"model\"},\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":120,\"candidatesTokenCount\":3,\"thoughtsTokenCount\":40}}\n\n" +
+            "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"true}\",\"thoughtSignature\":\"sig123\"}],\"role\":\"model\"},\"finishReason\":\"STOP\",\"index\":0}],\"usageMetadata\":{\"promptTokenCount\":120,\"candidatesTokenCount\":6,\"thoughtsTokenCount\":40}}\n\n";
+
+        using (var gemHandler = new SseMockHandler((_, _) => geminiSse))
+        using (var gemTx = new ByokLlmTransport(gemHandler))
+        {
+            var r = await gemTx.SendAsync(new LlmTransportRequest(AssistantProviderKind.GoogleGemini, "https://generativelanguage.googleapis.com", "gemini-4-carbon", Key, payload, 1024, 0));
+            Equal(true, r.Succeeded, r.ErrorMessage ?? "");
+            Equal("{\"ok\":true}", r.RawText);
+            Equal(120, r.UsageInputTokens);
+            Equal(6, r.UsageOutputTokens);
+            Equal(40, r.UsageThoughtsTokens);
+        }
+
+        // 3d. xAI Grok SSE (/v1/chat/completions)
+        const string grokSse =
+            "data: {\"id\":\"g1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"reasoning_content\":\"Thinking about JSON...\"}}]}\n\n" +
+            "data: {\"id\":\"g1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"{\\\"ok\\\":\"}}]}\n\n" +
+            "data: {\"id\":\"g1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"true}\"}}]}\n\n" +
+            "data: {\"id\":\"g1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n" +
+            "data: {\"id\":\"g1\",\"object\":\"chat.completion.chunk\",\"choices\":[],\"usage\":{\"prompt_tokens\":1290,\"completion_tokens\":5,\"completion_tokens_details\":{\"reasoning_tokens\":34}}}\n\n" +
+            "data: [DONE]\n\n";
+
+        using (var grokHandler = new SseMockHandler((_, _) => grokSse))
+        using (var grokTx = new ByokLlmTransport(grokHandler))
+        {
+            var phases = new List<LlmStreamPhase>();
+            var r = await grokTx.SendAsync(new LlmTransportRequest(
+                AssistantProviderKind.XaiGrok,
+                "https://api.x.ai",
+                "grok-4.7",
+                Key,
+                payload,
+                1024,
+                0,
+                OnStreamProgress: p => phases.Add(p.Phase)));
+            Equal(true, r.Succeeded, r.ErrorMessage ?? "");
+            Equal("{\"ok\":true}", r.RawText);
+            Equal(1290, r.UsageInputTokens);
+            Equal(5, r.UsageOutputTokens);
+            Equal(34, r.UsageThoughtsTokens);
+            Equal(true, phases.Contains(LlmStreamPhase.Completed), "OnStreamProgress must emit Completed phase");
+        }
+    }
+
+    private sealed class StreamingChunkHttpContent(Func<Stream, CancellationToken, Task> writer) : HttpContent
+    {
+        public StreamingChunkHttpContent(Func<Stream, CancellationToken, Task> writer, string mediaType = "text/event-stream") : this(writer)
+        {
+            Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(mediaType);
+        }
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            writer(stream, CancellationToken.None);
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = -1;
+            return false;
+        }
+    }
+
+    private sealed class RawHttpResponseHandler(Func<HttpResponseMessage> factory) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(factory());
+    }
+
+    private static async Task SseFailureModesAndSecurityAsync()
+    {
+        var payload = PromptRedactor.RedactPayload("Respond with valid JSON.", "Return {\"ok\":true} as JSON.", [], RedactionContext.Empty);
+
+        // 1. SEC-1: Newline-free SSE stream exceeding MaxSseStreamBytes (8 MiB) must stop inside BoundedReadStream with ASSISTANT-RESPONSE-TOO-LARGE.
+        byte[] chunk64K = Encoding.ASCII.GetBytes(new string('A', 65_536));
+        using (var runawayHandler = new RawHttpResponseHandler(() => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamingChunkHttpContent(async (s, ct) =>
+            {
+                // Write 9 MiB without any newline character.
+                for (int i = 0; i < 144; i++)
+                    await s.WriteAsync(chunk64K, ct);
+            }, "text/event-stream")
+        }))
+        using (var tx = new ByokLlmTransport(runawayHandler))
+        {
+            var r = await tx.SendAsync(new LlmTransportRequest(AssistantProviderKind.Anthropic, "https://api.anthropic.com", "claude-fable-5-2", Key, payload, 1024, 0));
+            Equal(false, r.Succeeded);
+            Equal("ASSISTANT-RESPONSE-TOO-LARGE", r.ErrorCode);
+            Equal(AssistantTransportErrorKind.ResponseTooLarge, r.ErrorKind);
+        }
+
+        // 2. SEC-2a: Accumulated SSE text deltas exceeding MaxResponseBytes (1 MiB) must fail closed with ASSISTANT-RESPONSE-TOO-LARGE.
+        string deltaChunk = new('x', 70_000);
+        var sbOversizeDelta = new StringBuilder();
+        for (int i = 0; i < 16; i++)
+        {
+            sbOversizeDelta.Append("data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"")
+                .Append(deltaChunk)
+                .Append("\"}}]}\n\n");
+        }
+        using (var deltaOverflowHandler = new SseMockHandler((_, _) => sbOversizeDelta.ToString()))
+        using (var tx = new ByokLlmTransport(deltaOverflowHandler))
+        {
+            var r = await tx.SendAsync(new LlmTransportRequest(AssistantProviderKind.XaiGrok, "https://api.x.ai", "grok-4.7", Key, payload, 1024, 0));
+            Equal(false, r.Succeeded);
+            Equal("ASSISTANT-RESPONSE-TOO-LARGE", r.ErrorCode);
+        }
+
+        // 3. SEC-2b: OpenAI /v1/responses response.completed frame exceeding MaxResponseBytes (1 MiB) without large deltas must ALSO fail closed!
+        string bigOaiText = new('y', ByokLlmTransport.MaxResponseBytes + 128);
+        string oaiOversizeCompleted =
+            "event: response.completed\n" +
+            "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_big\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"" +
+            bigOaiText + "\"}]}]}}\n\n";
+        using (var oaiBigHandler = new SseMockHandler((_, _) => oaiOversizeCompleted))
+        using (var tx = new ByokLlmTransport(oaiBigHandler))
+        {
+            var r = await tx.SendAsync(new LlmTransportRequest(AssistantProviderKind.OpenAiCompatible, "https://api.openai.com", "gpt-6.3-astra", Key, payload, 1024, 0));
+            Equal(false, r.Succeeded);
+            Equal("ASSISTANT-RESPONSE-TOO-LARGE", r.ErrorCode);
+        }
+
+        // 4. AI-03: Mid-stream SSE error event echoing the active API key must scrub the key completely!
+        string keyLeakErrorSse =
+            "event: error\n" +
+            $"data: {{\"type\":\"error\",\"error\":{{\"type\":\"api_error\",\"message\":\"Upstream error for key {Key} on stream\"}}}}\n\n";
+        using (var errHandler = new SseMockHandler((_, _) => keyLeakErrorSse))
+        using (var tx = new ByokLlmTransport(errHandler))
+        {
+            var r = await tx.SendAsync(new LlmTransportRequest(AssistantProviderKind.Anthropic, "https://api.anthropic.com", "claude-fable-5-2", Key, payload, 1024, 0));
+            Equal(false, r.Succeeded);
+            Equal("ASSISTANT-PROVIDER-ERROR", r.ErrorCode);
+            Equal(false, (r.ErrorMessage ?? "").Contains(Key, StringComparison.Ordinal), "Active API key leaked in SSE error snippet!");
+            Equal(true, (r.ErrorMessage ?? "").Contains("[REDACTED_SECRET]", StringComparison.Ordinal));
+        }
+
+        // 5. SSE truncation (max_tokens / MAX_TOKENS) and refusal (refusal) mapping + live OnStreamProgress phase callbacks.
+        var seenPhases = new List<LlmStreamPhase>();
+        const string antMaxTokensSse =
+            "event: content_block_start\n" +
+            "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n" +
+            "event: content_block_delta\n" +
+            "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"checking geometry\"}}\n\n" +
+            "event: content_block_start\n" +
+            "data: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n" +
+            "event: content_block_delta\n" +
+            "data: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"{\\\"partial\\\":\"}}\n\n" +
+            "event: message_delta\n" +
+            "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"max_tokens\"},\"usage\":{\"input_tokens\":20,\"output_tokens\":1024}}\n\n";
+        using (var truncHandler = new SseMockHandler((_, _) => antMaxTokensSse))
+        using (var tx = new ByokLlmTransport(truncHandler))
+        {
+            var r = await tx.SendAsync(new LlmTransportRequest(
+                AssistantProviderKind.Anthropic,
+                "https://api.anthropic.com",
+                "claude-fable-5-2",
+                Key,
+                payload,
+                1024,
+                0,
+                OnStreamProgress: p => seenPhases.Add(p.Phase)));
+            Equal(false, r.Succeeded);
+            Equal(AssistantTransportErrorKind.IncompleteResponse, r.ErrorKind);
+            Equal("ASSISTANT-RESPONSE-TRUNCATED", r.ErrorCode);
+            Equal(true, seenPhases.Contains(LlmStreamPhase.Connecting));
+            Equal(true, seenPhases.Contains(LlmStreamPhase.Thinking));
+            Equal(true, seenPhases.Contains(LlmStreamPhase.ReceivingJson));
+        }
+
+        const string antRefusalSse =
+            "event: message_delta\n" +
+            "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"refusal\"},\"usage\":{\"input_tokens\":20,\"output_tokens\":4}}\n\n";
+        using (var refHandler = new SseMockHandler((_, _) => antRefusalSse))
+        using (var tx = new ByokLlmTransport(refHandler))
+        {
+            var r = await tx.SendAsync(new LlmTransportRequest(AssistantProviderKind.Anthropic, "https://api.anthropic.com", "claude-fable-5-2", Key, payload, 1024, 0));
+            Equal(false, r.Succeeded);
+            Equal("ASSISTANT-MODEL-REFUSED", r.ErrorCode);
+        }
+
+        // 6. Comment-only / empty SSE stream must fail closed with ASSISTANT-MALFORMED-RESPONSE.
+        using (var emptySseHandler = new SseMockHandler((_, _) => ": keep-alive\n\n"))
+        using (var tx = new ByokLlmTransport(emptySseHandler))
+        {
+            var r = await tx.SendAsync(new LlmTransportRequest(AssistantProviderKind.GoogleGemini, "https://generativelanguage.googleapis.com", "gemini-4-carbon", Key, payload, 1024, 0));
+            Equal(false, r.Succeeded);
+            Equal("ASSISTANT-MALFORMED-RESPONSE", r.ErrorCode);
+        }
     }
 }

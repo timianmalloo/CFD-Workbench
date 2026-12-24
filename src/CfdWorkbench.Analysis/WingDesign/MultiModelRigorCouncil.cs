@@ -34,7 +34,8 @@ public sealed record CouncilEngineOptions(
     int StationCount = 3,
     int BaselineCandidateCount = 3,
     Func<TimeSpan, CancellationToken, Task>? RetryDelay = null,
-    Func<DateTimeOffset>? Clock = null);
+    Func<DateTimeOffset>? Clock = null,
+    int? StageDeadlineSeconds = null);
 
 public sealed record CouncilSeatExclusion(AssistantProviderKind ProviderKind, string Code, string Reason);
 
@@ -84,7 +85,7 @@ internal static class CouncilTelemetry
 /// the concrete <see cref="AssistantService"/>, one consented seat at a time; only local code compiles, measures,
 /// sustains a veto or picks. A pick stays Tier-2 screening evidence (<c>Tier2UnverifiedFor3dRans</c>, COMMIT-01).
 /// </summary>
-public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
+public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
 {
     public const int OrdinarySeatWorstCaseRequests = 6;
     public const int CoordinatorWorstCaseRequests = 8;
@@ -106,6 +107,7 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
     private readonly Func<DateTimeOffset> clock;
     private readonly ConcurrentDictionary<string, PreviewState> issued = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> spent = new(StringComparer.Ordinal);
+    private volatile Run? activeRun;
 
     public MultiModelRigorCouncil(AssistantService assistant, IAssistantSettingsStore store,
         CatalogEnvelopeEvaluator? envelopes = null, ICouncilMeasurer? measurer = null, CouncilEngineOptions? options = null)
@@ -174,6 +176,9 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
         public List<Dictionary<string, object?>> Attempts { get; } = [];
         public int InFlightOrdinal = -1;
         public bool Finished;
+        public volatile bool SkippedByOperator;
+        public CancellationTokenSource? SeatCts;
+        public volatile string LivePhase = "queued";
         public AssistantResponseValidation? Validation;
         public string? RefusalCode;
     }
@@ -191,6 +196,7 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
 
     private sealed class Run(PreviewState state, CouncilBatchConsent consent, Seat[] seats)
     {
+        public object Sync { get; } = new();
         public PreviewState State { get; } = state;
         public CouncilBatchConsent Consent { get; } = consent;
         public Seat[] Seats { get; } = seats;
@@ -291,6 +297,84 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
         CancellationToken ct = default) =>
         (await RunDetailedAsync(accepted, progress, ct).ConfigureAwait(false)).Report;
 
+    private static string ProviderLabel(AssistantProviderKind kind) => kind switch
+    {
+        AssistantProviderKind.Anthropic => "Anthropic",
+        AssistantProviderKind.OpenAiCompatible => "OpenAI-compatible",
+        AssistantProviderKind.GoogleGemini => "Google Gemini",
+        AssistantProviderKind.XaiGrok => "xAI Grok",
+        _ => "Model seat"
+    };
+
+    private static string PlainReasonForCode(string? code) => code switch
+    {
+        "ASSISTANT-AUTH-FAILED" => "authentication check failed",
+        "ASSISTANT-QUOTA-EXHAUSTED" => "account credits or quota exhausted",
+        "ASSISTANT-RATE-LIMITED" or "ASSISTANT-DAILY-CAP" => "provider rate limit reached",
+        "ASSISTANT-TIMEOUT" => "provider timed out",
+        "ASSISTANT-NETWORK" => "network connection interrupted",
+        "ASSISTANT-INCOMPLETE-RESPONSE" or "ASSISTANT-RESPONSE-TRUNCATED" => "reply stopped before completion",
+        "ASSISTANT-MODEL-REFUSED" => "model declined this prompt",
+        "ASSISTANT-RESPONSE-TOO-LARGE" => "reply exceeded response size cap",
+        "WING-COUNCIL-SEAT-SKIPPED" => "skipped by user",
+        "WING-COUNCIL-STAGE-DEADLINE" => "stage deadline reached",
+        _ => "did not match the stage contract"
+    };
+
+    public IReadOnlyList<AssistantProviderKind> GetSkippableProviders()
+    {
+        var run = activeRun;
+        if (run is null)
+            return [];
+
+        lock (run.Sync)
+        {
+            if (run.Pending is not { Count: > 0 } pending)
+                return [];
+
+            int availableCount = run.Seats.Count(s => s.Available);
+            if (availableCount <= 2)
+                return [];
+
+            return pending
+                .Where(c => !c.Finished && c.Seat.Available)
+                .Select(c => c.Seat.Spec.ProviderKind)
+                .Distinct()
+                .ToArray();
+        }
+    }
+
+    public bool TrySkipSeat(AssistantProviderKind provider)
+    {
+        var run = activeRun;
+        if (run is null)
+            return false;
+
+        CancellationTokenSource? ctsToCancel;
+        lock (run.Sync)
+        {
+            if (run.Pending is not { Count: > 0 } pending)
+                return false;
+
+            int remainingIfSkipped = run.Seats.Count(s => s.Available && s.Spec.ProviderKind != provider);
+            if (remainingIfSkipped < 2)
+                return false;
+
+            var call = pending.FirstOrDefault(c => !c.Finished && c.Seat.Available && c.Seat.Spec.ProviderKind == provider);
+            if (call is null)
+                return false;
+
+            call.SkippedByOperator = true;
+            call.LivePhase = "skipped";
+            MarkUnavailableLocked(run, call.Seat, "WING-COUNCIL-SEAT-SKIPPED", buffer: true);
+            ctsToCancel = call.SeatCts;
+        }
+
+        try { ctsToCancel?.Cancel(); }
+        catch (ObjectDisposedException) { }
+        return true;
+    }
+
     public async Task<CouncilRunResult> RunDetailedAsync(CouncilBatchConsent accepted,
         IProgress<CouncilProgressUpdate>? progress = null, CancellationToken ct = default)
     {
@@ -302,6 +386,7 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
 
         var seats = accepted.Seats.Select((s, i) => new Seat(i, s, s.ProviderKind == accepted.CoordinatorProvider)).ToArray();
         var run = new Run(state, accepted, seats);
+        activeRun = run;
         using var activity = WingDesignTelemetry.ActivitySource.StartActivity("wing.council");
         var sw = Stopwatch.StartNew();
         CouncilRunResult result;
@@ -320,6 +405,11 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
         {
             FlushPending(run, cancelled: false);
             result = Seal(run, CouncilOutcome.StoppedByRefusal, null, stop.Code, stop.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(activeRun, run))
+                activeRun = null;
         }
         sw.Stop();
         string outcome = result.Outcome.ToString();
@@ -349,7 +439,7 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
         Enter(run, CouncilStageTemplates.Open, progress);
         var openPlan = run.Seats.Where(s => s.Available)
             .Select(s => (s, OpenPrompt(run))).ToList();
-        var opened = await StageAsync(run, CouncilStageTemplates.Open, openPlan, ct).ConfigureAwait(false);
+        var opened = await StageAsync(run, CouncilStageTemplates.Open, openPlan, progress, ct).ConfigureAwait(false);
         var hypotheses = new List<(Seat Seat, WingStrategyProposal Proposal, WingStrategyCandidateRecord Record)>();
         foreach (var call in opened.OrderBy(c => c.Seat.Index))
         {
@@ -397,7 +487,7 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
             var targets = round1.Select(c => c.Blind).ToHashSet();
             var collaboratePlan = run.Seats.Where(s => s.Available)
                 .Select(s => (s, CollaboratePrompt(run, round1, targets))).ToList();
-            var collaborated = await StageAsync(run, CouncilStageTemplates.Collaborate, collaboratePlan, ct).ConfigureAwait(false);
+            var collaborated = await StageAsync(run, CouncilStageTemplates.Collaborate, collaboratePlan, progress, ct).ConfigureAwait(false);
             finalists = Hybrids(run, round1, collaborated, ct);
             if (finalists.Count == 0)
             {
@@ -423,7 +513,7 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
             }
             reviewPlan.Add((seat, DisconfirmPrompt(run, eligible)));
         }
-        var reviewed = await StageAsync(run, CouncilStageTemplates.Disconfirm, reviewPlan, ct).ConfigureAwait(false);
+        var reviewed = await StageAsync(run, CouncilStageTemplates.Disconfirm, reviewPlan, progress, ct).ConfigureAwait(false);
         var findings = CollectFindings(run, reviewed);
         foreach (var f in finalists.Where(f => !f.Reviewed))
             Fact(run, "insufficient-review", run.Stage, Map(("candidate", f.Key), ("reason", "No independent reviewer replied.")));
@@ -433,18 +523,40 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
         // Stage 4 · CONVERGE (designated coordinator, or the earliest available roster seat) ──────────────────────────
         Enter(run, CouncilStageTemplates.Converge, progress);
         var pool = finalists.Concat(repairs).ToList();
-        var review = await ConvergeAsync(run, pool, findings, ct).ConfigureAwait(false);
+        var review = await ConvergeAsync(run, pool, findings, progress, ct).ConfigureAwait(false);
         if (review.Review == null)
             return Seal(run, CouncilOutcome.StoppedByRefusal, null, review.Code ?? "WING-COUNCIL-NO-CONVERGENCE",
                 "No admissible convergence reply. Completed evidence is kept.");
         return Adjudicate(run, pool, findings, review.Review, review.Coordinator);
     }
 
-    private void Enter(Run run, string stage, IProgress<CouncilProgressUpdate>? progress)
+    private void Enter(Run run, string stage, IProgress<CouncilProgressUpdate>? progress, string? consoleLine = null)
     {
         run.Stage = stage;
-        progress?.Report(new CouncilProgressUpdate(stage, $"Stage {stage}",
-            run.Seats.Select(s => $"{s.Id}:{(s.Available ? "seated" : "unavailable")}").ToArray()));
+        progress?.Report(new CouncilProgressUpdate(
+            stage,
+            $"Stage {stage}",
+            BuildSeatStatuses(run),
+            InFlightProviders: GetSkippableProviders(),
+            ConsoleLine: consoleLine ?? $"Entering stage '{stage}' ({run.Seats.Count(s => s.Available)} active seats)"));
+    }
+
+    private static string[] BuildSeatStatuses(Run run)
+    {
+        lock (run.Sync)
+        {
+            var pending = run.Pending;
+            return run.Seats.Select(s =>
+            {
+                string label = ProviderLabel(s.Spec.ProviderKind);
+                if (!s.Available)
+                    return $"{label} unavailable";
+                var call = pending?.FirstOrDefault(c => c.Seat == s);
+                if (call is null)
+                    return $"{label} ready";
+                return $"{label} {call.LivePhase}";
+            }).ToArray();
+        }
     }
 
     // ── Prompts ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -556,7 +668,7 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
     // ── Dispatch: preflight, coverage, one transient retry, buffered facts ─────────────────────────────────────────
 
     private async Task<IReadOnlyList<SeatCall>> StageAsync(Run run, string stage, IReadOnlyList<(Seat Seat, StagePrompt Prompt)> plan,
-        CancellationToken ct)
+        IProgress<CouncilProgressUpdate>? progress, CancellationToken ct)
     {
         // Preflight every input before fan-out: an oversize prompt stops the run with zero sends in this stage.
         var calls = new List<SeatCall>();
@@ -580,11 +692,44 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
         if (run.Logical + calls.Count > run.Consent.MaxLogicalCalls)
             throw new CouncilStop("WING-COUNCIL-CONSENT-MISMATCH", "The stage would exceed the consented call bound.");
 
-        int timeout = run.Consent.Seats.Max(s => s.TimeoutSeconds);
+        // No arbitrary stage wall-clock kill unless explicitly requested via StageDeadlineSeconds (live SSE + manual Cancel / Skip seat govern).
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(TimeSpan.FromSeconds(2 * timeout + 60));
-        run.Pending = calls;
-        await Task.WhenAll(calls.Select(c => CallAsync(run, c, deadline.Token, ct))).ConfigureAwait(false);
+        if (options.StageDeadlineSeconds is { } explicitDeadline && explicitDeadline > 0)
+            deadline.CancelAfter(TimeSpan.FromSeconds(explicitDeadline));
+        lock (run.Sync)
+        {
+            foreach (var call in calls)
+                call.SeatCts = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+            run.Pending = calls;
+        }
+
+        progress?.Report(new CouncilProgressUpdate(
+            stage,
+            $"Dispatched {calls.Count} seat request(s) for {stage}",
+            BuildSeatStatuses(run),
+            InFlightProviders: GetSkippableProviders(),
+            ConsoleLine: $"Dispatched {calls.Count} seat(s) for {stage}: {string.Join(", ", calls.Select(c => $"{ProviderLabel(c.Seat.Spec.ProviderKind)} ({c.Seat.Spec.ModelId.Value})"))}"));
+        try
+        {
+            await Task.WhenAll(calls.Select(c => CallAsync(run, c, progress, c.SeatCts!.Token, ct))).ConfigureAwait(false);
+        }
+        finally
+        {
+            List<CancellationTokenSource> detached = [];
+            lock (run.Sync)
+            {
+                foreach (var call in calls)
+                {
+                    if (call.SeatCts is { } cts)
+                    {
+                        detached.Add(cts);
+                        call.SeatCts = null;
+                    }
+                }
+            }
+            foreach (var cts in detached)
+                cts.Dispose();
+        }
         FlushPending(run, cancelled: false);
         return calls;
     }
@@ -595,17 +740,36 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
         Encoding.UTF8.GetByteCount(payload.CanonicalWirePreview) > CouncilBatchConsent.MaxPromptBytes
             ? "WING-COUNCIL-PROMPT-OVERSIZE" : null;
 
-    private async Task CallAsync(Run run, SeatCall call, CancellationToken stageCt, CancellationToken userCt)
+    private async Task CallAsync(Run run, SeatCall call, IProgress<CouncilProgressUpdate>? progress, CancellationToken stageCt, CancellationToken userCt)
     {
         var seat = call.Seat;
+        string seatLabel = ProviderLabel(seat.Spec.ProviderKind);
         Interlocked.Increment(ref run.Logical);
         var sw = Stopwatch.StartNew();
         string result = "cancelled";
+        long lastProgressTick = 0;
+        void EmitSeatProgress(string phaseText, string? consoleLine = null, bool force = false)
+        {
+            call.LivePhase = phaseText;
+            if (progress is null) return;
+            long now = Environment.TickCount64;
+            if (!force && now - lastProgressTick < 350) return;
+            lastProgressTick = now;
+            progress.Report(new CouncilProgressUpdate(
+                call.Stage,
+                $"{seatLabel} {phaseText}",
+                BuildSeatStatuses(run),
+                InFlightProviders: GetSkippableProviders(),
+                ConsoleLine: consoleLine));
+        }
         try
         {
             for (int ordinal = 0; ordinal < 2; ordinal++)
             {
-                if (!seat.Available) { result = "unavailable"; return; }
+                lock (run.Sync)
+                {
+                    if (!seat.Available) { result = "unavailable"; call.Finished = true; return; }
+                }
                 CheckCoverage(run, call);
                 if (Interlocked.Increment(ref run.Physical) > run.Consent.MaxPhysicalRequests)
                 {
@@ -615,8 +779,26 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
                 // A retry reuses the exact consented body under a new request id (architecture §5 item 3).
                 var prepared = ordinal == 0 ? call.Prepared : call.Prepared with { RequestId = Guid.NewGuid().ToString("D") };
                 call.InFlightOrdinal = ordinal;
-                var exec = await assistant.ExecuteConsentedAsync(prepared, prepared.Payload.PayloadSha256, call.Input, stageCt)
-                    .ConfigureAwait(false);
+                EmitSeatProgress("connecting", $"{seatLabel} ({seat.Spec.ModelId.Value}) · connecting…", force: true);
+                var exec = await assistant.ExecuteConsentedAsync(
+                    prepared,
+                    prepared.Payload.PayloadSha256,
+                    call.Input,
+                    stageCt,
+                    onStreamProgress: sp =>
+                    {
+                        string p = sp.Phase switch
+                        {
+                            LlmStreamPhase.Connecting => "connecting",
+                            LlmStreamPhase.Connected => "connected",
+                            LlmStreamPhase.Thinking => sp.ReasoningChars > 0 ? $"thinking ({sp.ReasoningChars} chars)" : "thinking",
+                            LlmStreamPhase.ReceivingJson => $"streaming ({sp.OutputChars} chars)",
+                            _ => "finishing"
+                        };
+                        EmitSeatProgress(p, sp.Phase is LlmStreamPhase.Thinking or LlmStreamPhase.ReceivingJson
+                            ? $"{seatLabel} · {p}"
+                            : null);
+                    }).ConfigureAwait(false);
                 call.InFlightOrdinal = -1;
                 var t = exec.Transport;
                 bool sent = t?.PayloadSha256 != null;
@@ -639,8 +821,20 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
                     ("result", exec.Succeeded ? "ok" : "refused"), ("code", exec.ErrorCode)));
                 if (exec.Succeeded && exec.Validation is { } validation)
                 {
-                    call.Validation = validation;
+                    bool acceptedSeat;
+                    lock (run.Sync)
+                    {
+                        acceptedSeat = seat.Available;
+                        if (acceptedSeat) call.Validation = validation;
+                        call.Finished = true;
+                    }
+                    if (!acceptedSeat)
+                    {
+                        result = "unavailable";
+                        return;
+                    }
                     result = "ok";
+                    EmitSeatProgress("done", $"{seatLabel} ({seat.Spec.ModelId.Value}) · reply accepted ({sw.Elapsed.TotalSeconds:0.0} s)", force: true);
                     return;
                 }
                 bool transient = t is { ErrorKind: AssistantTransportErrorKind.Timeout or AssistantTransportErrorKind.RateLimitedOrQuota or AssistantTransportErrorKind.NetworkUnavailable } ||
@@ -648,30 +842,56 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
                 if (transient && ordinal == 0)
                 {
                     int wait = Math.Clamp(t!.RetryAfterSeconds ?? 1, 1, 60);
+                    EmitSeatProgress($"retrying in {wait}s", $"{seatLabel} · temporary provider delay, retrying in {wait} s…", force: true);
                     await (options.RetryDelay ?? Task.Delay)(TimeSpan.FromSeconds(wait), stageCt).ConfigureAwait(false);
                     continue;
                 }
                 if (transient || !sent || t is { ErrorKind: AssistantTransportErrorKind.AuthenticationFailed or AssistantTransportErrorKind.QuotaExhausted })
                 {
-                    MarkUnavailable(run, seat, exec.ErrorCode ?? "ASSISTANT-REFUSED", buffer: true);
+                    string rawErrCode = exec.ErrorCode ?? "ASSISTANT-REFUSED";
+                    lock (run.Sync)
+                    {
+                        MarkUnavailableLocked(run, seat, rawErrCode, buffer: true);
+                        call.Finished = true;
+                    }
                     result = "unavailable";
+                    EmitSeatProgress("unavailable", $"{seatLabel} · unavailable ({PlainReasonForCode(rawErrCode)})", force: true);
                     return;
                 }
                 // A refused envelope leaves the seat seated (MRC-09); only its contribution is set aside.
-                call.RefusalCode = exec.ErrorCode ?? exec.Validation?.Reason ?? "ASSISTANT-REFUSED";
+                lock (run.Sync)
+                {
+                    call.RefusalCode = exec.ErrorCode ?? exec.Validation?.Reason ?? "ASSISTANT-REFUSED";
+                    call.Finished = true;
+                }
                 result = "refused";
+                EmitSeatProgress("set aside", $"{seatLabel} · reply set aside ({PlainReasonForCode(call.RefusalCode)})", force: true);
                 return;
             }
         }
         catch (OperationCanceledException) when (!userCt.IsCancellationRequested)
         {
             call.InFlightOrdinal = -1;
-            MarkUnavailable(run, seat, "WING-COUNCIL-STAGE-DEADLINE", buffer: true);
+            string code = call.SkippedByOperator ? "WING-COUNCIL-SEAT-SKIPPED" : "WING-COUNCIL-STAGE-DEADLINE";
+            lock (run.Sync)
+            {
+                MarkUnavailableLocked(run, seat, code, buffer: true);
+                call.Finished = true;
+            }
             result = "unavailable";
+            EmitSeatProgress(call.SkippedByOperator ? "skipped" : "unavailable",
+                call.SkippedByOperator
+                    ? $"{seatLabel} · skipped by user; continuing with remaining council seats"
+                    : $"{seatLabel} · stage deadline reached",
+                force: true);
         }
         finally
         {
-            call.Finished = result != "cancelled";
+            lock (run.Sync)
+            {
+                if (result != "cancelled")
+                    call.Finished = true;
+            }
             CouncilTelemetry.Calls.Add(1, CouncilTelemetry.Tag("stage", call.Stage), CouncilTelemetry.Tag("provider", seat.Provider),
                 CouncilTelemetry.Tag("result", result));
             CouncilTelemetry.CallDurationMs.Record(sw.Elapsed.TotalMilliseconds, CouncilTelemetry.Tag("stage", call.Stage),
@@ -699,18 +919,37 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
 
     private void MarkUnavailable(Run run, Seat seat, string code, bool buffer = false)
     {
-        if (!seat.Available) return;
+        bool emitImmediate = false;
+        lock (run.Sync)
+        {
+            emitImmediate = MarkUnavailableLocked(run, seat, code, buffer);
+        }
+        if (emitImmediate)
+            Fact(run, "seat-unavailable", run.Stage, Map(("seat", seat.Id), ("code", code)));
+    }
+
+    private bool MarkUnavailableLocked(Run run, Seat seat, string code, bool buffer)
+    {
+        if (!seat.Available) return false;
         seat.Available = false;
         seat.LostCode = code;
         // Inside a parallel stage the transition is buffered and flushed in roster order with the stage's other facts.
-        if (buffer) lostBuffer.Enqueue((run, seat, code));
-        else Fact(run, "seat-unavailable", run.Stage, Map(("seat", seat.Id), ("code", code)));
+        if (buffer)
+        {
+            lostBuffer.Enqueue((run, seat, code));
+            return false;
+        }
+        return true;
     }
 
     private void FlushPending(Run run, bool cancelled)
     {
-        var calls = run.Pending;
-        run.Pending = null;
+        List<SeatCall>? calls;
+        lock (run.Sync)
+        {
+            calls = run.Pending;
+            run.Pending = null;
+        }
         var lost = new List<(Seat Seat, string Code)>();
         while (lostBuffer.TryDequeue(out var item))
             if (ReferenceEquals(item.Run, run)) lost.Add((item.Seat, item.Code));
@@ -946,7 +1185,7 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
     // ── Stage 4 and the deterministic adjudication guard ──────────────────────────────────────────────────────────
 
     private async Task<(WingCouncilReviewProposal? Review, Seat? Coordinator, string? Code)> ConvergeAsync(Run run,
-        IReadOnlyList<Candidate> pool, IReadOnlyList<Finding> findings, CancellationToken ct)
+        IReadOnlyList<Candidate> pool, IReadOnlyList<Finding> findings, IProgress<CouncilProgressUpdate>? progress, CancellationToken ct)
     {
         var designated = run.Seats.First(s => s.Coordinator);
         var coordinator = designated.Available ? designated : run.Seats.FirstOrDefault(s => s.Available);
@@ -957,7 +1196,7 @@ public sealed class MultiModelRigorCouncil : IMultiModelRigorCouncil
         string? code = null;
         while (coordinator != null)
         {
-            var calls = await StageAsync(run, CouncilStageTemplates.Converge, [(coordinator, ConvergePrompt(run, pool, findings))], ct)
+            var calls = await StageAsync(run, CouncilStageTemplates.Converge, [(coordinator, ConvergePrompt(run, pool, findings))], progress, ct)
                 .ConfigureAwait(false);
             run.Stage4Spent = true;
             if (calls.FirstOrDefault()?.Validation?.WingCouncilReview is { } review) return (review, coordinator, null);

@@ -136,7 +136,8 @@ public static class AssistantCopy
     // COPY-883
     public const string PerRequestCapLabel = "Max output tokens per request (128–32768)";
     public const string DailyCapLabel = "Daily UTC request cap (1–500)";
-    public const string TimeoutLabel = "Request timeout in seconds (5–360)";
+    public const string TimeoutLabel = "Request timeout in seconds (0 = no time limit, or 5–360)";
+    public const string NoTimeoutCheckLabel = "No wall-clock timeout (stream live and cancel manually)";
 
     // COPY-884
     public static string DailyUsageSummary(int used, int cap) =>
@@ -982,9 +983,10 @@ public sealed class AssistantRuntimeHub : IDisposable
         PreparedAssistantCall prepared,
         string consentedPayloadSha256,
         AssistantValidationInput validationInput,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Action<LlmStreamProgress>? onStreamProgress = null)
     {
-        var result = await Service.ExecuteConsentedAsync(prepared, consentedPayloadSha256, validationInput, ct).ConfigureAwait(false);
+        var result = await Service.ExecuteConsentedAsync(prepared, consentedPayloadSha256, validationInput, ct, onStreamProgress).ConfigureAwait(false);
         DailyRequestsUsedUtc = await SettingsStore.CountDailyRequestsUtcAsync(DateOnly.FromDateTime(DateTimeOffset.UtcNow.UtcDateTime), ct).ConfigureAwait(false);
         StateChanged?.Invoke();
         return result;

@@ -151,12 +151,13 @@ public sealed class GuidedAssistantService(AssistantService assistant, GuidedPhy
     }
 
     /// <summary>Sends one consented call (exactly one request) and reads the reply through the validators.</summary>
-    public async Task<GuidedCallOutcome> SendAsync(GuidedPrepared prepared, string consentedPayloadSha256, CancellationToken ct = default)
+    public async Task<GuidedCallOutcome> SendAsync(GuidedPrepared prepared, string consentedPayloadSha256, CancellationToken ct = default,
+        Action<LlmStreamProgress>? onStreamProgress = null)
     {
         ArgumentNullException.ThrowIfNull(prepared);
         if (prepared.Blocked is { } blocked) return blocked;
         var call = prepared.Call ?? throw new ArgumentException("A prepared call has a call or a blocked state.", nameof(prepared));
-        var result = await assistant.ExecuteConsentedAsync(call, consentedPayloadSha256, prepared.Request.Validation, ct).ConfigureAwait(false);
+        var result = await assistant.ExecuteConsentedAsync(call, consentedPayloadSha256, prepared.Request.Validation, ct, onStreamProgress).ConfigureAwait(false);
         var outcome = Outcome(prepared.Request.Step, result);
         Record(outcome, result.Transport?.DurationMs ?? 0, result.Validation?.GeometryEdit?.Operations.Count ?? 0);
         return outcome;
@@ -164,10 +165,10 @@ public sealed class GuidedAssistantService(AssistantService assistant, GuidedPhy
 
     /// <summary>A guided CAD edit: one request, then, when the reply is shown, the compiled preview over the accepted bytes.</summary>
     public async Task<GuidedCadEdit> SendCadEditAsync(GuidedPrepared prepared, string consentedPayloadSha256, byte[] acceptedBytes,
-        string currentAcceptedId, CancellationToken ct = default)
+        string currentAcceptedId, CancellationToken ct = default, Action<LlmStreamProgress>? onStreamProgress = null)
     {
         ArgumentNullException.ThrowIfNull(acceptedBytes);
-        var outcome = await SendAsync(prepared, consentedPayloadSha256, ct).ConfigureAwait(false);
+        var outcome = await SendAsync(prepared, consentedPayloadSha256, ct, onStreamProgress).ConfigureAwait(false);
         return outcome is { State: GuidedCallState.Shown, Validation.GeometryEdit: { } draft }
             ? new GuidedCadEdit(outcome, Preview(acceptedBytes, currentAcceptedId, draft))
             : new GuidedCadEdit(outcome, null);

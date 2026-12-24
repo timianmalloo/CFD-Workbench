@@ -183,6 +183,8 @@ public sealed record AssistantSettings(
     public const int MinDailyRequestCap = 1;
     public const int MaxDailyRequestCap = 500;
     public const int DefaultDailyRequestCap = 50;
+    /// <summary>Zero disables the per-request wall-clock cutoff while the socket/SSE stream remains alive (user cancels manually).</summary>
+    public const int NoTimeoutSeconds = 0;
     public const int MinTimeoutSeconds = 5;
     public const int MaxTimeoutSeconds = 360;
     // Measured live frontier reasoning call on grok-4.7 c11 took 124.9 s (2x headroom = 250 s).
@@ -324,3 +326,24 @@ public interface IAssistantSettingsStore
         => await CountDailyRequestsUtcAsync(attempt.ProviderKind, DateOnly.FromDateTime(attempt.TimestampUtc.UtcDateTime), ct)
             .ConfigureAwait(false) < cap;
 }
+
+public enum LlmStreamPhase
+{
+    Connecting,
+    Connected,
+    Thinking,
+    ReceivingJson,
+    Completed
+}
+
+public sealed record LlmStreamProgress(
+    AssistantProviderKind ProviderKind,
+    string ModelId,
+    LlmStreamPhase Phase,
+    long ElapsedMs,
+    int EventsReceived,
+    int ReasoningChars,
+    int OutputChars,
+    int? UsageInputTokens = null,
+    int? UsageOutputTokens = null,
+    int? UsageThoughtsTokens = null);
