@@ -81,6 +81,16 @@ public sealed class MediaFoundationMp4Muxer : IDisposable
     {
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("MediaFoundationMp4Muxer requires Windows Media Foundation.");
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputMp4Path);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(fps);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(audioChannels);
+        if (audioBitsPerSample is not (8 or 16))
+            throw new ArgumentOutOfRangeException(nameof(audioBitsPerSample), "Audio bits per sample must be 8 or 16.");
+        if ((long)width * height * 4 > int.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(width), "Video frame dimensions exceed 32-bit buffer capacity.");
 
         this.width = width;
         this.height = height;
@@ -185,6 +195,8 @@ public sealed class MediaFoundationMp4Muxer : IDisposable
     /// <summary>Writes one top-down BGRA32 video frame at exact frame index <paramref name="frameIndex"/>.</summary>
     public unsafe void WriteVideoFrame(byte[] bgraTopDown, int frameIndex)
     {
+        ArgumentNullException.ThrowIfNull(bgraTopDown);
+        ArgumentOutOfRangeException.ThrowIfNegative(frameIndex);
         if (sinkWriter is null || finalized)
             throw new ObjectDisposedException(nameof(MediaFoundationMp4Muxer));
 
@@ -197,9 +209,11 @@ public sealed class MediaFoundationMp4Muxer : IDisposable
         try
         {
             CheckHr(MFCreateMemoryBuffer((uint)frameBytes, out buffer), "MFCreateMemoryBuffer(video)");
-            CheckHr(buffer.Lock(out IntPtr destPtr, out _, out _), "buffer.Lock(video)");
+            CheckHr(buffer.Lock(out IntPtr destPtr, out uint maxLen, out _), "buffer.Lock(video)");
             try
             {
+                if (destPtr == IntPtr.Zero || maxLen < (uint)frameBytes)
+                    throw new InvalidOperationException("Media Foundation video buffer lock returned invalid pointer or capacity.");
                 fixed (byte* srcPtr = bgraTopDown)
                 {
                     Buffer.MemoryCopy(srcPtr, (void*)destPtr, frameBytes, frameBytes);
@@ -228,6 +242,11 @@ public sealed class MediaFoundationMp4Muxer : IDisposable
     /// <summary>Writes a slice of 16-bit PCM audio bytes into the AAC audio stream.</summary>
     public unsafe void WriteAudioPcmSlice(byte[] pcmBytes, int offset, int count)
     {
+        ArgumentNullException.ThrowIfNull(pcmBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        if (offset > pcmBytes.Length || count > pcmBytes.Length - offset)
+            throw new ArgumentOutOfRangeException(nameof(count), "PCM slice (offset + count) exceeds pcmBytes bounds.");
         if (sinkWriter is null || finalized)
             throw new ObjectDisposedException(nameof(MediaFoundationMp4Muxer));
         int alignedCount = (count / audioBlockAlign) * audioBlockAlign;
@@ -238,9 +257,11 @@ public sealed class MediaFoundationMp4Muxer : IDisposable
         try
         {
             CheckHr(MFCreateMemoryBuffer((uint)alignedCount, out buffer), "MFCreateMemoryBuffer(audio)");
-            CheckHr(buffer.Lock(out IntPtr destPtr, out _, out _), "buffer.Lock(audio)");
+            CheckHr(buffer.Lock(out IntPtr destPtr, out uint maxLen, out _), "buffer.Lock(audio)");
             try
             {
+                if (destPtr == IntPtr.Zero || maxLen < (uint)alignedCount)
+                    throw new InvalidOperationException("Media Foundation audio buffer lock returned invalid pointer or capacity.");
                 fixed (byte* srcPtr = &pcmBytes[offset])
                 {
                     Buffer.MemoryCopy(srcPtr, (void*)destPtr, alignedCount, alignedCount);
@@ -380,9 +401,13 @@ public sealed class MediaFoundationMp4Muxer : IDisposable
             CheckHr(actualType.GetUINT64(MF_MT_FRAME_SIZE, out ulong packedSize), "GetFrameSize");
             decodedWidth = (int)(packedSize >> 32);
             decodedHeight = (int)(packedSize & 0xFFFFFFFF);
+            if (decodedWidth <= 0 || decodedHeight <= 0 || decodedWidth > 16384 || decodedHeight > 16384)
+                return false;
             int stride = decodedWidth * 4;
             if (actualType.GetUINT32(MF_MT_DEFAULT_STRIDE, out uint rawStride) == 0)
                 stride = unchecked((int)rawStride);
+            if (stride == 0 || stride == int.MinValue)
+                return false;
 
             for (int attempt = 0; attempt < 8; attempt++)
             {
@@ -396,12 +421,15 @@ public sealed class MediaFoundationMp4Muxer : IDisposable
             CheckHr(buffer.Lock(out IntPtr srcPtr, out _, out uint curLen), "readerBuffer.Lock");
             try
             {
+                if (srcPtr == IntPtr.Zero) return false;
                 int rowBytes = decodedWidth * 4;
+                int absStride = Math.Abs(stride);
+                if (absStride < rowBytes) return false;
+                long requiredSrcBytes = (long)(decodedHeight - 1) * absStride + rowBytes;
+                if (curLen < requiredSrcBytes) return false;
                 int expectedBytes = rowBytes * decodedHeight;
-                if (curLen < (uint)expectedBytes) return false;
                 bgraTopDown = new byte[expectedBytes];
                 bool isBottomUp = stride < 0;
-                int absStride = Math.Abs(stride);
                 fixed (byte* dstBase = bgraTopDown)
                 {
                     byte* srcBase = (byte*)srcPtr;

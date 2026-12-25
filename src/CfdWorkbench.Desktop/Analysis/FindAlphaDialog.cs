@@ -53,7 +53,7 @@ public sealed class FindAlphaDialog : Window
         ToolTip.SetTip(FindButton, "Search the angle range for the target lift coefficient");
         ToolTip.SetTip(ApplyButton, "Use this angle in Analysis without running an evaluation");
         ToolTip.SetTip(CancelButton, "Close without applying an angle");
-        AutomationProperties.SetName(FindButton, "Find operating angle");
+        AutomationProperties.SetName(FindButton, "Find α (operating angle)");
         AutomationProperties.SetName(ApplyButton, "Apply the angle to Analysis");
         AutomationProperties.SetName(CancelButton, "Cancel angle search");
         AutomationProperties.SetName(TargetInput, "Target CL");

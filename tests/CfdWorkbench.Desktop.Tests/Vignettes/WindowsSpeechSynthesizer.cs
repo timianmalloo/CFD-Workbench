@@ -315,6 +315,8 @@ public static class WindowsSpeechSynthesizer
         }
         finally
         {
+            try { SetComPropertyRef(voice, "AudioOutputStream", null!); } catch { }
+            try { if (stream is not null) InvokeComMethod(stream, "Close"); } catch { }
             ReleaseCom(stream);
             ReleaseCom(format);
             try { if (File.Exists(wavPath)) File.Delete(wavPath); } catch (IOException) { }
@@ -338,6 +340,8 @@ public static class WindowsSpeechSynthesizer
         {
             string chunkId = Encoding.ASCII.GetString(wav, pos, 4);
             int chunkSize = BitConverter.ToInt32(wav, pos + 4);
+            if (chunkSize < 0)
+                throw new InvalidDataException("Invalid negative RIFF chunk size in WAV data.");
             int payloadStart = pos + 8;
             if (chunkId == "fmt " && payloadStart + 16 <= wav.Length)
             {
@@ -351,7 +355,10 @@ public static class WindowsSpeechSynthesizer
                 dataLength = Math.Min(chunkSize, wav.Length - payloadStart);
                 break;
             }
-            pos = payloadStart + chunkSize + (chunkSize & 1);
+            long nextPos = (long)payloadStart + chunkSize + (chunkSize & 1);
+            if (nextPos > wav.Length)
+                break;
+            pos = (int)nextPos;
         }
 
         if (dataOffset < 0 || dataLength <= 0)

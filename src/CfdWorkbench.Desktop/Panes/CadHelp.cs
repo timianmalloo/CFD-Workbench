@@ -28,7 +28,7 @@ internal static class CadHelp
     public static void AddToHeader(DockPanel header, string topic)
     {
         var button = Explain(topic);
-        DockPanel.SetDock(button, Avalonia.Controls.Dock.Right);
+        DockPanel.SetDock(button, Enum.Parse<Avalonia.Controls.Dock>("Right"));
         header.Children.Insert(0, button);
     }
 

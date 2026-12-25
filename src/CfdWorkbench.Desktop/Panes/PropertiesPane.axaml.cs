@@ -109,7 +109,7 @@ public partial class PropertiesPane : UserControl
         WingHelp.Children.Add(CadHelp.Explain("cad.aspect-ratio"));
         foreach (var (label, topic) in new[]
         {
-            ("Span", "cad.span"), ("Area", "cad.projected-area"), ("Taper", "cad.taper-ratio"),
+            ("Wingspan", "cad.span"), ("Planform area", "cad.projected-area"), ("Taper", "cad.taper-ratio"),
             ("Sweep", "cad.quarter-chord-sweep"), ("Elevation", "cad.anhedral-dihedral"),
             ("Twist", "cad.washout-twist"), ("Thickness", "section.thickness-ratio")
         })

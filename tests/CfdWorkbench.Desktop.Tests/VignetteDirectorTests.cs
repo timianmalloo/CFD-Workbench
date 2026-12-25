@@ -158,6 +158,23 @@ public static class VignetteDirectorTests
                 (fgBefore != IntPtr.Zero && fgAfter != IntPtr.Zero && fgBefore != fgAfter && OffscreenStudioStage.GetForegroundProcessId() == (uint)Environment.ProcessId);
             if (stageStoleFocus)
                 throw new InvalidOperationException($"Mini clip recording stole OS foreground focus (before=0x{fgBefore:X}, after=0x{fgAfter:X}, stageHwnd=0x{stage.StageWindowHandle:X}, activated={stage.WasEverActivated}).");
+
+            // BLK-L1-01 boundary guard: verify out-of-range PCM and frame slices throw before any unmanaged Buffer.MemoryCopy.
+            string boundsMp4 = Path.Combine(tempDir, "bounds-check.mp4");
+            using (var boundsMuxer = new MediaFoundationMp4Muxer(boundsMp4))
+            {
+                bool rejectedPcmSlice = false;
+                try { boundsMuxer.WriteAudioPcmSlice(new byte[16], offset: 8, count: 16); }
+                catch (ArgumentOutOfRangeException) { rejectedPcmSlice = true; }
+                if (!rejectedPcmSlice)
+                    throw new InvalidOperationException("WriteAudioPcmSlice failed to reject out-of-bounds (offset + count > Length) slice.");
+
+                bool rejectedShortFrame = false;
+                try { boundsMuxer.WriteVideoFrame(new byte[128], frameIndex: 0); }
+                catch (ArgumentException) { rejectedShortFrame = true; }
+                if (!rejectedShortFrame)
+                    throw new InvalidOperationException("WriteVideoFrame failed to reject undersized frame buffer.");
+            }
         }
         finally
         {

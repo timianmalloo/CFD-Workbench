@@ -1020,7 +1020,9 @@ public static class ControllerViewTests
             foreach (var button in new[] { area.NavFitButton, area.NavFitSelectionButton })
             {
                 if (!button.IsEnabled) throw new Exception($"{button.Content} stays disabled after the first mesh");
-                if (ToolTip.GetTip(button) is not null) throw new Exception($"{button.Content} keeps a stale reason: {ToolTip.GetTip(button)}");
+                string? tip = ToolTip.GetTip(button) as string;
+                if (string.IsNullOrWhiteSpace(tip) || tip == "The 3D view is still being drawn.")
+                    throw new Exception($"{button.Content} keeps a stale or empty tooltip: '{tip}'");
             }
         });
 

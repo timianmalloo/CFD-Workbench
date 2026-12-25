@@ -105,11 +105,16 @@ public partial class StatusStrip : UserControl
     /// <summary>The read-only items: selection, units, the estimate note and Text size (DESIGN.md §4).</summary>
     public void ShowItems(string? selection, bool foilOpen, bool estimates, double textScale, string units = "Metric")
     {
-        if ((string?)UnitsButton.Content != units) UnitsButton.Content = units;
-        SelectionItemText.Text = selection ?? "";
-        AutomationProperties.SetName(SelectionItem, selection is null ? null : "Selection: " + selection);
+        var nextItems = (selection, foilOpen, estimates, textScale, units);
+        if (lastShownItems == nextItems) return;
+        lastShownItems = nextItems;
+        if ((string?)UnitsButton.Content != units) { UnitsButton.Content = units; itemWidths.Remove(UnitsItem); }
+        string nextSel = selection ?? "";
+        if (SelectionItemText.Text != nextSel) { SelectionItemText.Text = nextSel; itemWidths.Remove(SelectionItem); }
+        string? selName = selection is null ? null : "Selection: " + selection;
+        if (AutomationProperties.GetName(SelectionItem) != selName) AutomationProperties.SetName(SelectionItem, selName);
         string size = string.Create(CultureInfo.InvariantCulture, $"Text {textScale * 100:0} %");
-        if (TextSizeItemText.Text != size) TextSizeItemText.Text = size;
+        if (TextSizeItemText.Text != size) { TextSizeItemText.Text = size; itemWidths.Remove(TextSizeItem); }
         wanted = (selection is not null, true, estimates && foilOpen, true);
         FitItems();
     }
@@ -117,22 +122,25 @@ public partial class StatusStrip : UserControl
     /// <summary>Read-only state of the selected Analysis run, in either area mode.</summary>
     public void ShowAnalysisState(RunState state)
     {
-        AnalysisItemText.Text = state switch
+        if (analysisWanted && lastAnalysisState == state) return;
+        lastAnalysisState = state;
+        string next = state switch
         {
             RunState.NoResult => "Analysis: no result",
             _ => "Analysis: " + state
         };
-        AutomationProperties.SetName(AnalysisItem, AnalysisItemText.Text);
+        if (AnalysisItemText.Text != next) { AnalysisItemText.Text = next; itemWidths.Remove(AnalysisItem); }
+        if (AutomationProperties.GetName(AnalysisItem) != next) AutomationProperties.SetName(AnalysisItem, next);
         analysisWanted = true;
-        AnalysisItem.IsVisible = true;
         FitItems();
     }
 
     /// <summary>Area 1 Setup recipe link status in the status strip (GEO-04, DR-SET-5).</summary>
     public void ShowSetupState(string text, bool visible)
     {
-        SetupItemText.Text = text;
-        AutomationProperties.SetName(SetupItem, text);
+        if (setupWanted == visible && SetupItemText.Text == text) return;
+        if (SetupItemText.Text != text) { SetupItemText.Text = text; itemWidths.Remove(SetupItem); }
+        if (AutomationProperties.GetName(SetupItem) != text) AutomationProperties.SetName(SetupItem, text);
         setupWanted = visible;
         FitItems();
     }
@@ -140,11 +148,12 @@ public partial class StatusStrip : UserControl
     /// <summary>Area 4 local-sweep progress and reachable Cancel action in the status strip (UX-21).</summary>
     public void ShowSweepState(string text, bool visible, bool canCancel, Action? onCancel)
     {
-        SweepItemText.Text = text;
-        AutomationProperties.SetName(SweepItem, text);
+        if (SweepItemText.Text != text) { SweepItemText.Text = text; itemWidths.Remove(SweepItem); }
+        if (AutomationProperties.GetName(SweepItem) != text) AutomationProperties.SetName(SweepItem, text);
         sweepCancelAction = canCancel ? onCancel : null;
-        sweepCanCancel = visible && canCancel;
-        SweepCancelButton.IsVisible = sweepCanCancel;
+        bool nextCanCancel = visible && canCancel;
+        if (sweepCanCancel != nextCanCancel) { sweepCanCancel = nextCanCancel; itemWidths.Remove(SweepItem); }
+        if (SweepCancelButton.IsVisible != sweepCanCancel) SweepCancelButton.IsVisible = sweepCanCancel;
         sweepWanted = visible;
         FitItems();
     }
@@ -153,15 +162,21 @@ public partial class StatusStrip : UserControl
     public void ShowSolverState(SolverStatusSummary summary)
     {
         ArgumentNullException.ThrowIfNull(summary);
-        SolverItemText.Text = summary.StripLabel;
-        AutomationProperties.SetName(SolverButton, $"{summary.StripLabel}. Open Solver setup");
-        ToolTip.SetTip(SolverButton, summary.Reason ?? summary.StripLabel);
+        if (SolverItemText.Text != summary.StripLabel) { SolverItemText.Text = summary.StripLabel; itemWidths.Remove(SolverItem); }
+        string nextName = $"{summary.StripLabel}. Open Solver setup";
+        if (AutomationProperties.GetName(SolverButton) != nextName) AutomationProperties.SetName(SolverButton, nextName);
+        string nextTip = summary.Reason ?? summary.StripLabel;
+        if (!Equals(ToolTip.GetTip(SolverButton), nextTip)) ToolTip.SetTip(SolverButton, nextTip);
         SolverDot.Classes.Set("ready", summary.Readiness == SolverReadiness.Ready);
         SolverDot.Classes.Set("warning", summary.Readiness is SolverReadiness.SettingUp or SolverReadiness.NeedsRestart or SolverReadiness.ExistingUnverified);
         SolverDot.Classes.Set("error", summary.Readiness is SolverReadiness.NotReady or SolverReadiness.Blocked);
         FitItems();
     }
 
+    private readonly Dictionary<Control, double> itemWidths = [];
+    private (string? Selection, bool FoilOpen, bool Estimates, double TextScale, string Units)? lastShownItems;
+    private (string? RevisionLabel, bool StudioActive)? lastRevisionState;
+    private RunState? lastAnalysisState;
     private (bool Selection, bool Units, bool Estimates, bool TextSize) wanted = (false, false, false, true);
     private bool revisionWanted;
     private bool analysisWanted;
@@ -172,25 +187,33 @@ public partial class StatusStrip : UserControl
     /// <summary>Shows the active single-live-artifact revision pill and updates the Studio/Manual toggle button label.</summary>
     public void ShowRevisionState(string? revisionLabel, bool studioActive)
     {
+        string? normalizedRev = string.IsNullOrWhiteSpace(revisionLabel) ? null : revisionLabel.Trim();
+        var nextRev = (normalizedRev, studioActive);
+        if (lastRevisionState == nextRev) return;
+        lastRevisionState = nextRev;
+
         string modeLabel = studioActive ? "⇄ Manual" : "⇄ Studio";
         if (!Equals(StudioModeButton.Content, modeLabel))
+        {
             StudioModeButton.Content = modeLabel;
+            itemWidths.Remove(StudioModeItem);
+        }
         AutomationProperties.SetName(StudioModeButton, studioActive
             ? "Switch to Manual Workbench (Ctrl+\\)"
             : "Switch to CFD Studio (Ctrl+\\)");
 
-        if (string.IsNullOrWhiteSpace(revisionLabel))
+        if (normalizedRev is null)
         {
             revisionWanted = false;
-            RevisionItemText.Text = "";
+            if (RevisionItemText.Text != "") { RevisionItemText.Text = ""; itemWidths.Remove(RevisionItem); }
             AutomationProperties.SetName(RevisionItem, null);
         }
         else
         {
             revisionWanted = true;
-            string display = $"Rev {revisionLabel.Trim()}";
-            RevisionItemText.Text = display;
-            AutomationProperties.SetName(RevisionItem, $"Active foil revision {revisionLabel.Trim()}");
+            string display = $"Rev {normalizedRev}";
+            if (RevisionItemText.Text != display) { RevisionItemText.Text = display; itemWidths.Remove(RevisionItem); }
+            AutomationProperties.SetName(RevisionItem, $"Active foil revision {normalizedRev}");
         }
         FitItems();
     }
@@ -199,43 +222,67 @@ public partial class StatusStrip : UserControl
     /// The strip is one line: when the items would crowd the message (large Text size, narrow window) they drop in the order
     /// Text size, ≈ estimates, Studio mode button, revision pill, units, setup state, idle sweep state (protecting active sweep
     /// Cancel per UX-21), analysis state, solver state; the selection stays.
+    /// Computes target visibilities in memory first using cached item widths so unchanged items never flip-flop IsVisible during drag frames.
     /// </summary>
     private void FitItems()
     {
-        SelectionItem.IsVisible = wanted.Selection;
-        UnitsItem.IsVisible = wanted.Units;
-        EstimateItem.IsVisible = wanted.Estimates;
-        TextSizeItem.IsVisible = wanted.TextSize;
-        RevisionItem.IsVisible = revisionWanted;
-        StudioModeItem.IsVisible = true;
-        SetupItem.IsVisible = setupWanted;
-        SweepItem.IsVisible = sweepWanted;
-        AnalysisItem.IsVisible = analysisWanted;
-        SolverItem.IsVisible = true;
-        double width = Bounds.Width;
-        if (width <= 0) return;
-        foreach (var item in new Control[] { TextSizeItem, EstimateItem, StudioModeItem, RevisionItem, UnitsItem, SetupItem, SweepItem, AnalysisItem, SolverItem })
-        {
-            if (ItemsWidth() <= width / 2) break;
-            if (ReferenceEquals(item, SweepItem) && sweepCanCancel) continue;
-            item.IsVisible = false;
-        }
-    }
+        (Control Item, bool Wanted)[] slots =
+        [
+            (RevisionItem, revisionWanted),
+            (StudioModeItem, true),
+            (SetupItem, setupWanted),
+            (SweepItem, sweepWanted),
+            (AnalysisItem, analysisWanted),
+            (SelectionItem, wanted.Selection),
+            (SolverItem, true),
+            (UnitsItem, wanted.Units),
+            (EstimateItem, wanted.Estimates),
+            (TextSizeItem, wanted.TextSize),
+        ];
 
-    private double ItemsWidth()
-    {
-        double total = 0;
-        foreach (var item in StatusItems.Children.Where(child => child.IsVisible))
+        var show = new Dictionary<Control, bool>(slots.Length);
+        foreach (var (item, isWanted) in slots)
         {
-            item.Measure(Size.Infinity);
-            total += item.DesiredSize.Width;
+            show[item] = isWanted;
+            if (isWanted && !itemWidths.ContainsKey(item))
+            {
+                if (!item.IsVisible) item.IsVisible = true;
+                item.Measure(Size.Infinity);
+                if (item.DesiredSize.Width > 0)
+                    itemWidths[item] = item.DesiredSize.Width;
+            }
+            else if (isWanted && item.IsVisible)
+            {
+                item.Measure(Size.Infinity);
+                if (item.DesiredSize.Width > 0)
+                    itemWidths[item] = item.DesiredSize.Width;
+            }
         }
-        return total;
+
+        double width = Bounds.Width;
+        if (width > 0)
+        {
+            double DesiredTotal() => slots.Where(s => show[s.Item]).Sum(s => itemWidths.GetValueOrDefault(s.Item, 64.0));
+            foreach (var drop in new Control[] { TextSizeItem, EstimateItem, StudioModeItem, RevisionItem, UnitsItem, SetupItem, SweepItem, AnalysisItem, SolverItem })
+            {
+                if (DesiredTotal() <= width / 2) break;
+                if (ReferenceEquals(drop, SweepItem) && sweepCanCancel) continue;
+                show[drop] = false;
+            }
+        }
+
+        foreach (var (item, _) in slots)
+        {
+            bool target = show[item];
+            if (item.IsVisible != target)
+                item.IsVisible = target;
+        }
     }
 
     /// <summary>DN-5: the strip's 11 px type scales with Text size, as the Properties pane's does.</summary>
     public void ApplyTextScale(double scale)
     {
+        itemWidths.Clear();
         foreach (var key in ScaledTokens)
             if (Application.Current?.TryFindResource(key, out var value) == true && value is double size)
                 StripRoot.Resources[key] = size * scale;
