@@ -94,7 +94,7 @@ public static class VignetteDirectorRunner
         {
             string? promptPath = ReadArgValue(args, "--prompt");
             string outDir = ReadArgValue(args, "--out")
-                ?? Path.Combine(Path.GetTempPath(), "cfd-workbench-vignettes");
+                ?? TestTemp.Combine("cfd-workbench-vignettes");
             string? onlyArg = ReadArgValue(args, "--only");
             string themeArg = ReadArgValue(args, "--theme") ?? "dark";
             int fps = DefaultFps;

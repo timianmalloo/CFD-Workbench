@@ -293,7 +293,7 @@ public static class WindowsSpeechSynthesizer
 
     private static byte[] SynthesizeSingleCueWithSapi(object voice, Type fileStreamType, Type formatType, string text)
     {
-        string wavPath = Path.Combine(Path.GetTempPath(), $"cfdw-sapi-{Guid.NewGuid():N}.wav");
+        string wavPath = TestTemp.Combine($"cfdw-sapi-{Guid.NewGuid():N}.wav");
         object? stream = null;
         object? format = null;
         try
