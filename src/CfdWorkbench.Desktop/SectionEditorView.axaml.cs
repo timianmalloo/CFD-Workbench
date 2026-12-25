@@ -28,6 +28,12 @@ public partial class SectionEditorView : UserControl
     public SectionEditorView()
     {
         InitializeComponent();
+        CadHelp.AddScrollTips(this);
+        ScopeHelp.Children.Add(CadHelp.Explain("section.station-scope"));
+        SectionActions.Children.Insert(1, CadHelp.Explain("section.aft-loading"));
+        SectionActions.Children.Insert(SectionActions.Children.IndexOf(ThicknessToggle) + 1, CadHelp.Explain("section.thickness-x2"));
+        EvaluateSectionButton.Click += async (_, _) => await LeaveSectionAsync(toStudio: false);
+        SectionStudioReturnButton.Click += async (_, _) => await LeaveSectionAsync(toStudio: true);
         ModeCancelButton.Click += (_, _) => controller?.CancelSection();
         ModeFinishButton.Click += (_, _) => _ = FinishAsync();
         CurvatureToggle.Click += (_, _) =>
@@ -71,11 +77,22 @@ public partial class SectionEditorView : UserControl
     {
         var menu = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft, FlyoutPresenterClasses = { "navbar-menu" } };
         var thickness = new MenuItem { Header = "Station t/c" };
+        ToolTip.SetTip(thickness, "Choose where the station gets its thickness ratio");
         MenuItem? makeUnique = null;
         foreach (var row in CommandTable.Rows.Where(row => row.Menu == CommandTable.SectionMenu && !ModeBarRows.Contains(row.Id)))
         {
             bool stationThickness = row.Title.StartsWith(StationThicknessPrefix, StringComparison.Ordinal);
             var item = new MenuItem { Header = stationThickness ? "From " + row.Title[StationThicknessPrefix.Length..] : row.Title };
+            ToolTip.SetTip(item, row.Id switch
+            {
+                "section.delete-point" => "Remove the selected section point (Backspace or Delete)",
+                "section.smooth" => "Smooth the section profile",
+                "section.import-dat" => "Replace the draft with coordinates from a .dat file",
+                "section.export-dat" => "Export the accepted section coordinates to a .dat file",
+                "section.replace-catalog" => "Choose a replacement profile from the section catalog",
+                "section.save-mine" => "Save this profile to My sections",
+                _ => row.Title
+            });
             item.Click += (_, _) => { if (this.FindAncestorOfType<ShellHost>() is { } host) _ = host.RunCommand(row.Id); };
             if (row.Id == "section.make-unique") makeUnique = item;
             (stationThickness ? thickness.Items : menu.Items).Add(item);
@@ -89,6 +106,29 @@ public partial class SectionEditorView : UserControl
             makeUnique.Header = "Make unique to " + ElevationView.StationName(station, inspection.Authored.Assignments[station].Eta);
         };
         return menu;
+    }
+
+    private async Task LeaveSectionAsync(bool toStudio)
+    {
+        if (controller?.Section is not { } mode || this.FindAncestorOfType<ShellHost>() is not { } host) return;
+        if (controller.SectionStepPending) return;
+        if (mode.IsDirty)
+        {
+            if (!mode.CanFinish) return;
+            await host.RunCommand("section.finish");
+        }
+        else controller.CancelSection();
+
+        // Finish can refuse the draft. Keep its error and editing context in view.
+        if (controller.Section is not null) return;
+        if (toStudio)
+        {
+            host.SwitchToStudio();
+            return;
+        }
+        host.SwitchToManualArea(WorkbenchArea.Analysis);
+        if (!host.BottomPanelShown) host.ToggleBottomPanel();
+        host.AnalysisPanel.PanelTabs.SelectedItem = host.AnalysisPanel.SectionTab;
     }
 
     private async Task FinishAsync()
@@ -143,6 +183,7 @@ public partial class SectionEditorView : UserControl
             RefreshPreview();
             ModePlate.Text = PlateText();
             ModeFinishButton.IsEnabled = mode.CanFinish;
+            EvaluateSectionButton.IsEnabled = SectionStudioReturnButton.IsEnabled = !mode.IsDirty || mode.CanFinish;
             string? reason = mode.FinishReason;
             AutomationProperties.SetHelpText(ModeFinishButton, reason);
             // A state reason (a refused refit, or why Finish is off, "Checking…" included) shows while its state holds
@@ -294,6 +335,7 @@ public partial class SectionEditorView : UserControl
             var button = new Button { Content = Thumbnail(controller.SectionView(SharesDraft(controller, index) ? active : index), name, distance, chord, ratio) };
             button.Classes.Add("station-thumb");
             button.Classes.Set("current", index == active);
+            ToolTip.SetTip(button, $"Edit the {name} section at {distance} from the root · {chord} · {ratio}");
             AutomationProperties.SetName(button, $"{name} section thumbnail");
             AutomationProperties.SetHelpText(button, $"{distance} from root, {chord[2..]} chord, {ratio}");
             if (index == active) AutomationProperties.SetItemStatus(button, "current");

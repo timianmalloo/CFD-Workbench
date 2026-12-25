@@ -61,6 +61,8 @@ public partial class PointsPane : UserControl
     public PointsPane()
     {
         InitializeComponent();
+        CadHelp.AddScrollTips(this);
+        CadHelp.AddToHeader(this.FindControl<DockPanel>("PointsHelp")!, "cad.anchor-vs-control");
     }
 
     private void InitializeComponent() => AvaloniaXamlLoader.Load(this);
@@ -155,6 +157,7 @@ public partial class PointsPane : UserControl
             }
         };
         header.Classes.Add("pts-group");
+        ToolTip.SetTip(header, $"Expand or collapse {group.Title}");
         AutomationProperties.SetName(header, group.Title);
         AutomationProperties.SetHelpText(header, open ? "Expanded" : "Collapsed");
         string headerName = "PointsGroup_" + group.Id;
@@ -180,6 +183,7 @@ public partial class PointsPane : UserControl
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions(ColumnSpec()), RowDefinitions = new RowDefinitions("Auto,Auto") };
         var point = new Button { Name = "PointButton_" + key, Content = (row.Selected || row.Partner ? "⇄ " : "") + row.Point };
         point.Classes.Add("pts-point");
+        ToolTip.SetTip(point, $"Select {row.Name} in the editor");
         AutomationProperties.SetName(point, row.Name + (row.Selected ? ", selected" : row.Partner ? ", paired" : ""));
         point.Click += (_, _) => SelectRow(row);
         grid.Children.Add(point);
@@ -243,6 +247,7 @@ public partial class PointsPane : UserControl
         string unit = shown?.Section == true ? "% chord"
             : isX ? Speech.Unit("mm")
             : PropertiesView.Curves.TryGetValue(row.Target.Curve, out var curveRows) ? Speech.Unit(curveRows.ValueUnit) : Speech.Unit("mm");
+        ToolTip.SetTip(box, $"Edit {row.Name}, {axis} in {unit} (Enter to apply, Esc to cancel)");
         AutomationProperties.SetName(box, $"{row.Name}, {(shown?.Section == true ? axis : isX ? "From root" : "value")} in {unit}");
         Grid.SetColumn(box, isX ? 2 : 3);
         box.AddHandler(KeyDownEvent, (_, e) =>

@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
+using Avalonia.Styling;
 using Avalonia.VisualTree;
 using CfdWorkbench.Core;
 using CfdWorkbench.Desktop.Panes;
@@ -93,6 +94,7 @@ public partial class ModelArea : UserControl
     public ModelArea()
     {
         InitializeComponent();
+        CadHelp.AddScrollTips(this);
         GuidedSidebar.ConfigureKeyRequested += () => ConfigureKeyRequested?.Invoke();
         GuidedSidebar.GuidedPreviewChanged += bytes => PlanCanvas.GuidedPreview = bytes is null ? null : CfdWorkbench.Core.Planform.View(bytes, "guided-preview", 0);
         GuidedSidebar.OptimizeSeedAccepted += SeedOptimizeFromGuided;
@@ -218,6 +220,7 @@ public partial class ModelArea : UserControl
                 args.Handled = true;
             }, RoutingStrategies.Tunnel);
         }
+        navbarTips = CadHelp.BaseTips(NavViewsButton, NavDisplayButton, NavFitButton, NavFitSelectionButton);
         WireNavbar();
         // A view shown by a layout change gets its size only after that layout pass; its first camera fits then.
         ViewArrangementGrid.SizeChanged += (_, _) => Refresh();
@@ -225,7 +228,18 @@ public partial class ModelArea : UserControl
         ThreeDCaptionStack.Margin = View3d.CaptionMargin;
         // The navbar's place follows the model area and its own width (its menus name the layout and display).
         PlanContent.SizeChanged += (_, _) => FitCaption();
-        Navbar.SizeChanged += (_, _) => FitCaption();
+        var strip = (Control)PlanTracingStrip.Parent!;
+        var stripInset = strip.Margin;
+        var rebuildInset = RebuildPopoverView.Margin;
+        Navbar.SizeChanged += (_, _) =>
+        {
+            // A wrapped toolbar needs more clearance than the single-row insets.
+            double bottom = Navbar.Bounds.Height + Navbar.Margin.Bottom + CaptionNavbarGap;
+            Thickness ClearBar(Thickness inset) => new(inset.Left, inset.Top, inset.Right, Math.Max(inset.Bottom, bottom));
+            strip.Margin = ClearBar(stripInset);
+            RebuildPopoverView.Margin = ClearBar(rebuildInset);
+            FitCaption();
+        };
         ThreeDView.Renderer = ThreeDRenderer;
         // A drag frame redraws only the 3D view (its live camera); the controller takes the camera at release.
         ThreeDView.LiveCameraChanged += () =>
@@ -422,6 +436,7 @@ public partial class ModelArea : UserControl
     {
         var picker = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedLeft, FlyoutPresenterClasses = { "navbar-menu" } };
         var back = new MenuItem { Header = "↩ Back" };
+        ToolTip.SetTip(back, "Return to the previous view layout");
         back.Click += (_, _) => GoBack();
         var separator = new Separator();
         picker.Items.Add(back);
@@ -429,6 +444,7 @@ public partial class ModelArea : UserControl
         foreach (var (view, title) in PickerRows)
         {
             var item = new MenuItem { Header = title, Tag = view, ToggleType = MenuItemToggleType.Radio, GroupName = "one-view" };
+            ToolTip.SetTip(item, $"Show only the {title} view");
             item.Click += (_, _) => ShowAlone(view);
             picker.Items.Add(item);
         }
@@ -535,7 +551,26 @@ public partial class ModelArea : UserControl
         base.OnAttachedToVisualTree(e);
         if (controller is not null) SubscribeController(controller);
         showHost = this.FindAncestorOfType<ShellHost>();
-        if (showHost is not null) showHost.SectionShowRequested += FrameSectionBlocker;
+        if (showHost is not null)
+        {
+            showHost.SectionShowRequested += FrameSectionBlocker;
+            AddLayerHelp(showHost.Layers);
+        }
+    }
+
+    // The shell owns the Layers pane. Decorate its header once, outside the list rebuilt by Bind.
+    private static void AddLayerHelp(Analysis.LayersPane layers)
+    {
+        if (layers.FindControl<StackPanel>("LayerList")?.Parent is not StackPanel panel ||
+            panel.Children.OfType<Common.ExplainFlyoutButton>().Any()) return;
+        CadHelp.AddScrollTips(layers);
+        var help = CadHelp.Explain("section.cp-envelope");
+        help.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right;
+        panel.Children.Insert(0, help);
+        layers.Styles.Add(new Style(selector => selector.OfType<CheckBox>())
+        {
+            Setters = { new Setter(ToolTip.TipProperty, "Show or hide this analysis overlay on the foil") }
+        });
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -813,6 +848,8 @@ public partial class ModelArea : UserControl
 
     private static IEnumerable<MenuItem> NavItems(Button button) => ((MenuFlyout)button.Flyout!).Items.OfType<MenuItem>();
 
+    private readonly Dictionary<Button, object?> navbarTips;
+
     private void WireNavbar()
     {
         foreach (var (button, menu) in NavMenus())
@@ -821,10 +858,18 @@ public partial class ModelArea : UserControl
             foreach (var row in CommandTable.Rows.Where(row => row.Menu == menu))
             {
                 var item = new MenuItem { Header = row.Title, Tag = row.Id, ToggleType = MenuItemToggleType.Radio, GroupName = menu };
+                ToolTip.SetTip(item, row.Id switch
+                {
+                    "view.display-shaded" => "Draw the foil with shaded surfaces",
+                    "view.display-wireframe" => "Show the edges of the surface mesh",
+                    _ => $"Change the viewport layout to {row.Title}"
+                });
                 item.Click += (_, _) => RunViewCommand(row.Id);
                 items.Add(item);
             }
         }
+        NavbarStudioReturnButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.SwitchToStudio();
+        NavbarEvaluateButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.SwitchToManualArea(WorkbenchArea.Analysis);
         NavFitButton.Click += (_, _) => RunViewCommand(FitId);
         NavFitSelectionButton.Click += (_, _) => RunViewCommand(FitSelectionId);
         NavCadAssistantButton.Click += (_, _) => ToggleGuidedSidebar();
@@ -859,13 +904,13 @@ public partial class ModelArea : UserControl
         NavCadAssistantSeparator.IsVisible = showCadAssistant;
         NavCadAssistantButton.IsEnabled = showCadAssistant;
         NavCadAssistantButton.IsOn = GuidedSidebar.IsVisible;
-        ToolTip.SetTip(NavCadAssistantButton, Assistant.AssistantCopy.CadEntryTitle);
+        NavbarEvaluateButton.IsVisible = !controller.IsAnalysis;
 
         // A control that cannot run is disabled and says why (UI-DEAD-CONTROL); the style shows the tip while disabled.
-        static void ShowReason(Button button, string? reason)
+        void ShowReason(Button button, string? reason)
         {
             button.IsEnabled = reason is null;
-            ToolTip.SetTip(button, reason);
+            ToolTip.SetTip(button, reason ?? navbarTips[button]);
             Avalonia.Automation.AutomationProperties.SetHelpText(button, reason);
         }
     }

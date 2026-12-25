@@ -19,6 +19,7 @@ public partial class StartView : UserControl
     public StartView()
     {
         InitializeComponent();
+        CadHelp.AddScrollTips(this);
 
         AlertDismissButton.Click += (_, _) => DismissAlert();
         AlertLocateButton.Click += (_, _) => LocateRequested?.Invoke();
