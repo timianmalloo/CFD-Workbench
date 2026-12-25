@@ -18,7 +18,7 @@ public static class SolverSetupCopy
 
     public const string RouteHeading = "No solver is set up on this computer yet";                          // COPY-774
     public const string RouteLead = "Your designs and the quick analyses work without one. A solver is needed for full CFD runs."; // COPY-775
-    public const string RecommendedBadge = "Recommended";                                                   // COPY-776
+    public const string RecommendedBadge = "Suggested";                                                     // COPY-776
     public const string OtherOptionsHeading = "Other options";                                              // COPY-777
     public const string SwitchRouteButton = "Use this route instead";                                       // COPY-778
     public const string StartSetupButton = "Start setup";                                                   // COPY-779

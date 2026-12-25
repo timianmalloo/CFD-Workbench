@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:common="using:CfdWorkbench.Desktop.Common"
              xmlns:results="using:CfdWorkbench.Desktop.Results"
              x:Class="CfdWorkbench.Desktop.Results.ResultsWorkspaceView">
   <Grid RowDefinitions="Auto,*" Background="{DynamicResource CanvasBrush}">
@@ -13,9 +14,22 @@
                      Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
         </StackPanel>
         <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
-          <ComboBox x:Name="SamplePicker" MinWidth="{StaticResource ResultsSamplePickerWidth}" VerticalAlignment="Center" />
-          <ToggleButton x:Name="TableTwinToggle" Content="Linked table twin" IsChecked="True" />
-          <Button x:Name="OpenParaViewButton" Content="Open in ParaView" MinHeight="{StaticResource ControlHeight}" IsEnabled="False" />
+          <ComboBox x:Name="SamplePicker" MinWidth="{StaticResource ResultsSamplePickerWidth}" VerticalAlignment="Center"
+                    AutomationProperties.Name="Select CFD result sample"
+                    ToolTip.Tip="Choose a completed or recorded simulation sample to inspect its surface field and provenance" />
+          <ToggleButton x:Name="TableTwinToggle" Content="Linked table twin" IsChecked="True"
+                        AutomationProperties.Name="Toggle linked table twin"
+                        ToolTip.Tip="Show or hide the accessible numeric station table paired with the surface field plot" />
+          <Button x:Name="OpenParaViewButton" Content="Open in ParaView" MinHeight="{StaticResource ControlHeight}" IsEnabled="False"
+                  AutomationProperties.Name="Open case in ParaView"
+                  ToolTip.Tip="Launch ParaView on the selected 3D OpenFOAM case directory when installed" />
+          <Button x:Name="ResultsOpenCadButton" Content="Review in CAD →" MinHeight="{StaticResource ControlHeight}"
+                  AutomationProperties.Name="Open active foil in CAD"
+                  ToolTip.Tip="Switch to 4-view CAD to refine planform or 2D sections on the active foil" />
+          <Button x:Name="ResultsOpenStudioButton" Content="Compare in Studio →" MinHeight="{StaticResource ControlHeight}"
+                  AutomationProperties.Name="Open active foil in CFD Studio"
+                  ToolTip.Tip="Switch to CFD Studio to inspect 3D flow overlays or compare revisions (Ctrl+\)" />
+          <common:ExplainFlyoutButton x:Name="ResultsExplainWallYPlusButton" TopicId="cfd.wall-yplus" />
         </WrapPanel>
       </StackPanel>
     </Border>
@@ -43,8 +57,11 @@
           <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
                   BorderThickness="{StaticResource HairlineThickness}" Padding="{StaticResource ProvenanceStripPadding}">
             <StackPanel Spacing="{StaticResource StackGap1}">
-              <TextBlock Text="Provenance" FontWeight="SemiBold"
-                         FontSize="{DynamicResource PropTitleSize}" Foreground="{DynamicResource InkBrush}" />
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+                <TextBlock Text="Provenance" FontWeight="SemiBold"
+                           FontSize="{DynamicResource PropTitleSize}" Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" />
+                <common:ExplainFlyoutButton x:Name="ResultsExplainProvenanceButton" TopicId="cfd.provenance-strip" />
+              </StackPanel>
               <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto,Auto">
                 <TextBlock Grid.Row="0" Grid.Column="0" x:Name="ProvVariableText" Classes="pnl-cell" Text="Not recorded" />
                 <TextBlock Grid.Row="0" Grid.Column="1" x:Name="ProvUnitText" Classes="pnl-cell" Text="Not recorded" />
@@ -65,7 +82,9 @@
             <StackPanel Spacing="{StaticResource StackGap1}">
               <TextBlock x:Name="TableTwinHeadingText" Text="Linked table twin" FontWeight="SemiBold"
                          FontSize="{DynamicResource PropTitleSize}" Foreground="{DynamicResource InkBrush}" />
-              <ListBox x:Name="TableTwinList" MaxHeight="{StaticResource RunListMaxHeight}" />
+              <ListBox x:Name="TableTwinList" MaxHeight="{StaticResource RunListMaxHeight}"
+                       AutomationProperties.Name="Linked field table twin rows"
+                       ToolTip.Tip="Exact numeric surface values paired with the plotted field for keyboard and screen-reader inspection" />
             </StackPanel>
           </Border>
 
@@ -80,20 +99,36 @@
                            FontWeight="SemiBold" FontSize="{DynamicResource PropTitleSize}" Foreground="{DynamicResource InkBrush}" />
               </DockPanel>
               <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
-                <Button x:Name="ReplayPlayButton" Content="Play" MinHeight="{StaticResource ControlHeight}" />
-                <Button x:Name="ReplayHoldButton" Content="Hold" MinHeight="{StaticResource ControlHeight}" />
-                <Button x:Name="ReplayStepBackButton" Content="Step back" MinHeight="{StaticResource ControlHeight}" />
-                <Button x:Name="ReplayStepForwardButton" Content="Step forward" MinHeight="{StaticResource ControlHeight}" />
-                <ToggleButton x:Name="ReplayLockRangeToggle" Content="Lock range" IsChecked="True" />
-                <ComboBox x:Name="ReplayHoldAxisPicker" MinWidth="{StaticResource SweepInputMinWidth}" />
+                <Button x:Name="ReplayPlayButton" Content="Play" MinHeight="{StaticResource ControlHeight}"
+                        AutomationProperties.Name="Play parametric sweep replay"
+                        ToolTip.Tip="Step through compatible admitted samples along the active sweep axis" />
+                <Button x:Name="ReplayHoldButton" Content="Hold" MinHeight="{StaticResource ControlHeight}"
+                        AutomationProperties.Name="Hold parametric sweep replay"
+                        ToolTip.Tip="Pause parametric sweep replay on the current sample frame" />
+                <Button x:Name="ReplayStepBackButton" Content="Step back" MinHeight="{StaticResource ControlHeight}"
+                        AutomationProperties.Name="Step backward one replay frame"
+                        ToolTip.Tip="Move to the previous compatible sample in the replay sequence" />
+                <Button x:Name="ReplayStepForwardButton" Content="Step forward" MinHeight="{StaticResource ControlHeight}"
+                        AutomationProperties.Name="Step forward one replay frame"
+                        ToolTip.Tip="Advance to the next compatible sample in the replay sequence" />
+                <ToggleButton x:Name="ReplayLockRangeToggle" Content="Lock range" IsChecked="True"
+                              AutomationProperties.Name="Lock colormap range across replay frames"
+                              ToolTip.Tip="Keep a single fixed color scale across all replay frames for direct visual comparison" />
+                <ComboBox x:Name="ReplayHoldAxisPicker" MinWidth="{StaticResource SweepInputMinWidth}"
+                          AutomationProperties.Name="Replay held axis"
+                          ToolTip.Tip="Choose whether parametric replay holds speed constant or angle of attack constant" />
               </WrapPanel>
-              <Slider x:Name="ReplayScrubSlider" Minimum="0" Maximum="0" TickFrequency="1" IsSnapToTickEnabled="True" />
+              <Slider x:Name="ReplayScrubSlider" Minimum="0" Maximum="0" TickFrequency="1" IsSnapToTickEnabled="True"
+                      AutomationProperties.Name="Scrub parametric replay frame"
+                      ToolTip.Tip="Drag or use arrow keys to scrub across compatible sweep sample frames" />
               <TextBlock x:Name="ReplayFrameStatusText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
               <Border x:Name="ReplayFailureBanner" IsVisible="False" Background="{DynamicResource SurfaceSoftBrush}"
                       BorderBrush="{DynamicResource DangerBrush}" BorderThickness="{StaticResource PropRailThickness}"
                       Padding="{StaticResource Space1}">
                 <DockPanel>
-                  <Button x:Name="ReplayRetrySampleButton" DockPanel.Dock="Right" Content="Retry sample" MinHeight="{StaticResource CompactTargetSize}" />
+                  <Button x:Name="ReplayRetrySampleButton" DockPanel.Dock="Right" Content="Retry sample" MinHeight="{StaticResource CompactTargetSize}"
+                          AutomationProperties.Name="Retry failed replay sample"
+                          ToolTip.Tip="Jump to Area 5 Run to retry the failed simulation sample at this sweep point" />
                   <TextBlock x:Name="ReplayFailureText" TextWrapping="Wrap" VerticalAlignment="Center"
                              FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource DangerBrush}" />
                 </DockPanel>
@@ -105,12 +140,21 @@
           <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
                   BorderThickness="{StaticResource HairlineThickness}" Padding="{StaticResource Space2}">
             <StackPanel Spacing="{StaticResource StackGap1}">
-              <TextBlock Text="Difference flood (zero-pinned vik)" FontWeight="SemiBold"
-                         FontSize="{DynamicResource PropTitleSize}" Foreground="{DynamicResource InkBrush}" />
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+                <TextBlock Text="Difference flood (zero-pinned vik)" FontWeight="SemiBold"
+                           FontSize="{DynamicResource PropTitleSize}" Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" />
+                <common:ExplainFlyoutButton x:Name="ResultsExplainDiffFloodButton" TopicId="cfd.difference-flood" />
+              </StackPanel>
               <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
-                <ComboBox x:Name="DiffBasePicker" MinWidth="{StaticResource SweepInputMinWidth}" />
-                <ComboBox x:Name="DiffTargetPicker" MinWidth="{StaticResource SweepInputMinWidth}" />
-                <Button x:Name="ComputeDiffButton" Content="Compute difference" MinHeight="{StaticResource ControlHeight}" />
+                <ComboBox x:Name="DiffBasePicker" MinWidth="{StaticResource SweepInputMinWidth}"
+                          AutomationProperties.Name="Difference flood base sample"
+                          ToolTip.Tip="Select the baseline sample for point-by-point surface field subtraction" />
+                <ComboBox x:Name="DiffTargetPicker" MinWidth="{StaticResource SweepInputMinWidth}"
+                          AutomationProperties.Name="Difference flood target sample"
+                          ToolTip.Tip="Select the target sample to subtract the baseline surface field from" />
+                <Button x:Name="ComputeDiffButton" Content="Compute difference" MinHeight="{StaticResource ControlHeight}"
+                        AutomationProperties.Name="Compute surface field difference"
+                        ToolTip.Tip="Subtract baseline from target surface field on matching meshes using a zero-centered color map" />
               </WrapPanel>
               <TextBlock x:Name="DiffStatusText" Classes="pnl-cell" TextWrapping="Wrap" />
               <TextBlock x:Name="DiffRangeText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
@@ -130,16 +174,33 @@
               <TextBlock Text="Field evidence layers" FontWeight="SemiBold"
                          FontSize="{DynamicResource PropTitleSize}" Foreground="{DynamicResource InkBrush}" />
 
-              <ToggleButton x:Name="LayerSurfaceCpToggle" Content="Surface Cp" HorizontalAlignment="Stretch" IsChecked="True" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap1}">
+                <ToggleButton Grid.Column="0" x:Name="LayerSurfaceCpToggle" Content="Surface Cp" HorizontalAlignment="Stretch" IsChecked="True"
+                              AutomationProperties.Name="Show surface pressure coefficient layer"
+                              ToolTip.Tip="Display dimensionless surface pressure coefficient (Cp) across the foil surface" />
+                <common:ExplainFlyoutButton Grid.Column="1" x:Name="ResultsExplainSurfaceCpButton" TopicId="section.cp-envelope" />
+              </Grid>
               <TextBlock x:Name="LayerSurfaceCpBasisText" Classes="pnl-note" />
 
-              <ToggleButton x:Name="LayerSurfaceCfToggle" Content="Surface Cf" HorizontalAlignment="Stretch" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap1}">
+                <ToggleButton Grid.Column="0" x:Name="LayerSurfaceCfToggle" Content="Surface Cf" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="Show surface skin-friction layer"
+                              ToolTip.Tip="Display streamwise wall skin-friction coefficient (Cf) when wall shear data is present" />
+                <common:ExplainFlyoutButton Grid.Column="1" x:Name="ResultsExplainWallShearButton" TopicId="cfd.wall-shear-reversal" />
+              </Grid>
               <TextBlock x:Name="LayerSurfaceCfBasisText" Classes="pnl-note" />
 
-              <ToggleButton x:Name="LayerVortexCoreToggle" Content="Vortex-core candidates" HorizontalAlignment="Stretch" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap1}">
+                <ToggleButton Grid.Column="0" x:Name="LayerVortexCoreToggle" Content="Vortex-core candidates" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="Toggle vortex-core candidate overlay"
+                              ToolTip.Tip="Overlay tip and wake vortex-core candidates where Q-criterion data is available" />
+                <common:ExplainFlyoutButton Grid.Column="1" x:Name="ResultsExplainVortexCoreButton" TopicId="cfd.q-criterion-vortex" />
+              </Grid>
               <TextBlock x:Name="LayerVortexCoreBasisText" Classes="pnl-note" />
 
-              <ToggleButton x:Name="LayerSeparationToggle" Content="Separation" HorizontalAlignment="Stretch" />
+              <ToggleButton x:Name="LayerSeparationToggle" Content="Separation" HorizontalAlignment="Stretch"
+                            AutomationProperties.Name="Toggle wall-shear separation overlay"
+                            ToolTip.Tip="Overlay boundary-layer separation pockets strictly gated by negative streamwise wall shear" />
               <TextBlock x:Name="LayerSeparationBasisText" Classes="pnl-note" />
 
               <TextBlock Text="3D &amp; manifest layers (ParaView)" FontWeight="SemiBold"
@@ -216,7 +277,9 @@
                          FontSize="{DynamicResource PropTitleSize}" Foreground="{DynamicResource InkBrush}" />
               <TextBlock x:Name="CandidateParetoSummaryText" Classes="pnl-note" />
               <TextBlock x:Name="CandidateEmptyReasonText" Classes="pnl-note" IsVisible="False" />
-              <ListBox x:Name="CandidateList" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+              <ListBox x:Name="CandidateList" ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                       AutomationProperties.Name="Candidate ladder list"
+                       ToolTip.Tip="Select a ranked design candidate to open as a previewed CAD draft or rebase onto the latest foil" >
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="x:String">
                     <TextBlock Text="{Binding}" Classes="pnl-cell" TextWrapping="Wrap" />
@@ -225,9 +288,13 @@
               </ListBox>
               <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
                 <Button x:Name="AcceptAsDraftButton" Classes="primary" Content="Accept as draft"
-                        MinHeight="{StaticResource ControlHeight}" IsEnabled="False" />
+                        MinHeight="{StaticResource ControlHeight}" IsEnabled="False"
+                        AutomationProperties.Name="Accept selected candidate as CAD draft"
+                        ToolTip.Tip="Open the selected candidate as a previewed CAD draft without overwriting accepted geometry until you apply" />
                 <Button x:Name="RebaseDraftButton" Content="Rebase"
-                        MinHeight="{StaticResource ControlHeight}" IsEnabled="False" />
+                        MinHeight="{StaticResource ControlHeight}" IsEnabled="False"
+                        AutomationProperties.Name="Rebase candidate onto current foil revision"
+                        ToolTip.Tip="Rebase a stale candidate onto the current foil revision before previewing it in CAD" />
               </WrapPanel>
               <TextBlock x:Name="CandidateDraftStatusText" Classes="pnl-note" TextWrapping="Wrap" />
             </StackPanel>
@@ -246,14 +313,20 @@
                   <TextBlock x:Name="AskResultUsageChipText" Classes="pnl-cell" Foreground="{DynamicResource MutedBrush}" Text="Used 0/50 today" />
                 </Border>
                 <Button x:Name="AskResultConfigureKeyButton" Content="Configure key" Margin="{StaticResource UnitGap}"
-                        MinHeight="{StaticResource CompactTargetSize}" AutomationProperties.Name="Configure API key" />
+                        MinHeight="{StaticResource CompactTargetSize}" AutomationProperties.Name="Configure API key"
+                        ToolTip.Tip="Open Assistant settings to configure a provider API key" />
               </WrapPanel>
               <TextBlock x:Name="AskResultStatusText" Classes="pnl-note" IsVisible="False" />
               <Grid ColumnDefinitions="*,Auto">
-                <TextBox x:Name="AskResultInput" Grid.Column="0" Watermark="Ask about separation or field evidence…" />
-                <Button x:Name="AskResultButton" Grid.Column="1" Content="Ask" Margin="{StaticResource UnitGap}" />
+                <TextBox x:Name="AskResultInput" Grid.Column="0" Watermark="Ask about separation or field evidence…"
+                         AutomationProperties.Name="Question about active CFD result"
+                         ToolTip.Tip="Enter a question about pressure distribution, wall shear, or available field evidence on the active sample" />
+                <Button x:Name="AskResultButton" Grid.Column="1" Content="Ask" Margin="{StaticResource UnitGap}"
+                        AutomationProperties.Name="Ask about active result"
+                        ToolTip.Tip="Answer your question from recorded field evidence (offline deterministic check or configured BYOK model)" />
               </Grid>
               <TextBlock x:Name="AskResultAnswerText" Classes="pnl-cell" TextWrapping="Wrap" IsVisible="False" />
+              <common:AiNextActionsBar x:Name="ResultsAiNextActionsBar" />
             </StackPanel>
           </Border>
         </StackPanel>

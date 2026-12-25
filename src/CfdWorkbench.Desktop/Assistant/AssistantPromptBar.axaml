@@ -46,13 +46,15 @@
                   Content="Configure key"
                   MinHeight="{StaticResource CompactTargetSize}"
                   Margin="{StaticResource UnitGap}"
-                  AutomationProperties.Name="Configure API key" />
+                  AutomationProperties.Name="Configure API key"
+                  ToolTip.Tip="Open Assistant settings to configure a provider API key" />
           <Button x:Name="OpenSettingsButton"
                   Content="Open Settings"
                   IsVisible="False"
                   MinHeight="{StaticResource CompactTargetSize}"
                   Margin="{StaticResource UnitGap}"
-                  AutomationProperties.Name="Open assistant settings" />
+                  AutomationProperties.Name="Open assistant settings"
+                  ToolTip.Tip="Open Assistant settings to evaluate the model or adjust provider options" />
         </WrapPanel>
       </Grid>
 
@@ -61,13 +63,15 @@
                  Grid.Column="0"
                  IsEnabled="False"
                  Watermark="Configure key in Settings to preview a checked proposal…"
-                 AutomationProperties.Name="Assistant prompt" />
+                 AutomationProperties.Name="Assistant prompt"
+                 ToolTip.Tip="Enter a plain-English design, analysis, or sweep request for a checked proposal preview" />
         <Button x:Name="SubmitButton"
                 Grid.Column="1"
                 Content="Preview"
                 IsEnabled="False"
                 MinHeight="{StaticResource ControlHeight}"
-                AutomationProperties.Name="Preview assistant proposal" />
+                AutomationProperties.Name="Preview assistant proposal"
+                ToolTip.Tip="Prepare a redacted consent preview and checked proposal from your prompt" />
       </Grid>
 
       <TextBlock x:Name="StatusDetailText"

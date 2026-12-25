@@ -102,7 +102,8 @@
                      FontFamily="{StaticResource MonoFontFamily}"
                      FontSize="{StaticResource CaptionSize}"
                      ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     AutomationProperties.Name="Byte-exact redacted wire payload preview" />
+                     AutomationProperties.Name="Byte-exact redacted wire payload preview"
+                     ToolTip.Tip="Byte-exact redacted request text bound by SHA-256 that will be sent on approval" />
           </StackPanel>
 
           <!-- Step 2: Checked Proposal Review -->
@@ -125,13 +126,15 @@
                           IsVisible="False"
                           MinHeight="{StaticResource CompactTargetSize}"
                           Margin="{StaticResource Space1}"
-                          AutomationProperties.Name="Retry assistant request" />
+                          AutomationProperties.Name="Retry assistant request"
+                          ToolTip.Tip="Send the same redacted request to the configured model again" />
                   <Button x:Name="EditPromptButton"
                           Content="Edit prompt"
                           IsVisible="False"
                           MinHeight="{StaticResource CompactTargetSize}"
                           Margin="{StaticResource Space1}"
-                          AutomationProperties.Name="Edit prompt and return" />
+                          AutomationProperties.Name="Edit prompt and return"
+                          ToolTip.Tip="Close this preview and return focus to your prompt box so you can rephrase" />
                 </WrapPanel>
               </StackPanel>
             </Border>
@@ -151,7 +154,8 @@
                         Content="Refresh over current revision"
                         HorizontalAlignment="Left"
                         MinHeight="{StaticResource CompactTargetSize}"
-                        AutomationProperties.Name="Refresh proposal over current revision" />
+                        AutomationProperties.Name="Refresh proposal over current revision"
+                        ToolTip.Tip="Rebuild a fresh redacted consent preview against the current foil revision" />
               </StackPanel>
             </Border>
 
@@ -174,7 +178,8 @@
                         Content="Run deterministic recomputation"
                         HorizontalAlignment="Left"
                         MinHeight="{StaticResource ControlHeight}"
-                        AutomationProperties.Name="Run deterministic recomputation" />
+                        AutomationProperties.Name="Run deterministic recomputation"
+                        ToolTip.Tip="Run the local deterministic solver on the suggested operating point to verify the numbers" />
               </StackPanel>
             </Border>
 
@@ -305,18 +310,21 @@
                 Content="Send to model"
                 MinHeight="{StaticResource ControlHeight}"
                 IsDefault="True"
-                AutomationProperties.Name="Send redacted payload to model" />
+                AutomationProperties.Name="Send redacted payload to model"
+                ToolTip.Tip="Approve sending the byte-exact redacted payload shown above to the model" />
         <Button x:Name="AcceptButton"
                 Classes="primary"
                 Content="Accept"
                 MinHeight="{StaticResource ControlHeight}"
                 IsVisible="False"
-                AutomationProperties.Name="Accept checked proposal" />
+                AutomationProperties.Name="Accept checked proposal"
+                ToolTip.Tip="Accept and apply the checked proposal shown above" />
         <Button x:Name="CancelButton"
                 Content="Cancel"
                 MinHeight="{StaticResource ControlHeight}"
                 IsCancel="True"
-                AutomationProperties.Name="Cancel assistant request" />
+                AutomationProperties.Name="Cancel assistant request"
+                ToolTip.Tip="Cancel or discard this assistant request without changing the foil (Escape)" />
       </StackPanel>
     </Grid>
   </Border>

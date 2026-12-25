@@ -1,21 +1,29 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:common="using:CfdWorkbench.Desktop.Common"
         x:Class="CfdWorkbench.Desktop.ExportDialog" Title="Export"
         Width="{StaticResource ExportDialogWidth}" SizeToContent="Height" MaxHeight="{StaticResource DialogMaxHeight}"
         CanResize="False" WindowStartupLocation="CenterOwner"
         Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource InkBrush}">
   <Border Padding="{StaticResource DialogPadding}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="{StaticResource HairlineThickness}">
     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="{StaticResource DialogSpacing}">
-      <TextBlock x:Name="TitleText" Grid.Row="0" Classes="heading" Text="Export" />
+      <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+        <TextBlock x:Name="TitleText" Classes="heading" Text="Export" VerticalAlignment="Center" />
+        <common:ExplainFlyoutButton x:Name="ExportExplainTeGapButton" TopicId="section.trailing-edge-gap" />
+        <common:ExplainFlyoutButton x:Name="ExportExplainLoftButton" TopicId="cad.compatible-loft" />
+      </StackPanel>
       <ScrollViewer x:Name="BodyScrollViewer" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="{StaticResource DialogSpacing}">
           <Grid ColumnDefinitions="200,*" ColumnSpacing="16">
             <StackPanel Grid.Column="0" Spacing="8">
-              <ListBox x:Name="FormatList" AutomationProperties.Name="Format">
+              <ListBox x:Name="FormatList" AutomationProperties.Name="Format"
+                       ToolTip.Tip="Choose the export file format (.dat airfoil coordinates, STL/3MF mesh, or STEP/3DM CAD surface)">
                 <ListBoxItem x:Name="DatFormatItem" IsSelected="True" />
                 <ListBoxItem x:Name="StlFormatItem" />
                 <ListBoxItem x:Name="ThreeMfFormatItem" />
               </ListBox>
-              <Button x:Name="StepButton" Content="STEP" IsEnabled="False" HorizontalAlignment="Stretch" />
+              <Button x:Name="StepButton" Content="STEP" IsEnabled="False" HorizontalAlignment="Stretch"
+                      AutomationProperties.Name="STEP export format"
+                      ToolTip.Tip="STEP NURBS CAD export unlocks once the active foil passes closed-loft checks" />
               <TextBlock x:Name="StepWhy" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
             </StackPanel>
             <StackPanel x:Name="OptionsPanel" Grid.Column="1" Spacing="8">
@@ -24,8 +32,10 @@
                   <StackPanel Grid.Column="0" Spacing="4">
                     <TextBlock x:Name="ScopeLegend" FontWeight="SemiBold" />
                     <StackPanel Orientation="Horizontal" Spacing="12">
-                      <RadioButton x:Name="ScopeWhole" GroupName="scope" IsChecked="True" />
-                      <RadioButton x:Name="ScopeHalf" GroupName="scope" />
+                      <RadioButton x:Name="ScopeWhole" GroupName="scope" IsChecked="True"
+                                   ToolTip.Tip="Export the full mirrored port-and-starboard wing mesh" />
+                      <RadioButton x:Name="ScopeHalf" GroupName="scope"
+                                   ToolTip.Tip="Export only the half-span wing mesh split at the centerline symmetry plane" />
                     </StackPanel>
                   </StackPanel>
                   <StackPanel Grid.Column="1" Spacing="4">
@@ -36,9 +46,12 @@
                 <StackPanel Spacing="4">
                   <TextBlock x:Name="ToleranceLegend" FontWeight="SemiBold" />
                   <StackPanel Orientation="Horizontal" Spacing="12">
-                    <RadioButton x:Name="ToleranceDraft" GroupName="tolerance" />
-                    <RadioButton x:Name="TolerancePrint" GroupName="tolerance" IsChecked="True" />
-                    <RadioButton x:Name="ToleranceFine" GroupName="tolerance" />
+                    <RadioButton x:Name="ToleranceDraft" GroupName="tolerance"
+                                 ToolTip.Tip="Fast coarse chordal tolerance suitable for quick geometry previews" />
+                    <RadioButton x:Name="TolerancePrint" GroupName="tolerance" IsChecked="True"
+                                 ToolTip.Tip="Balanced chordal tolerance suitable for 3D printing and scale models" />
+                    <RadioButton x:Name="ToleranceFine" GroupName="tolerance"
+                                 ToolTip.Tip="High-density fine surface tessellation for tight mold and tooling tolerance" />
                   </StackPanel>
                 </StackPanel>
                 <TextBlock x:Name="ScopeHelp" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
@@ -48,8 +61,10 @@
                   <StackPanel Grid.Column="0" Spacing="4">
                     <TextBlock x:Name="CadScopeLegend" FontWeight="SemiBold" />
                     <StackPanel Orientation="Horizontal" Spacing="12">
-                      <RadioButton x:Name="CadScopeWhole" GroupName="cad-scope" IsChecked="True" />
-                      <RadioButton x:Name="CadScopeHalf" GroupName="cad-scope" />
+                      <RadioButton x:Name="CadScopeWhole" GroupName="cad-scope" IsChecked="True"
+                                   ToolTip.Tip="Export the full symmetric CAD wing surface" />
+                      <RadioButton x:Name="CadScopeHalf" GroupName="cad-scope"
+                                   ToolTip.Tip="Export the half-span CAD wing surface from root centerline to tip" />
                     </StackPanel>
                   </StackPanel>
                   <StackPanel Grid.Column="1" Spacing="4">
@@ -60,8 +75,10 @@
                 <StackPanel x:Name="StepVariantPanel" Spacing="4" IsVisible="False">
                   <TextBlock x:Name="StepVariantLegend" FontWeight="SemiBold" />
                   <StackPanel Orientation="Horizontal" Spacing="12">
-                    <RadioButton x:Name="StepVariantClosed" GroupName="step-variant" IsChecked="True" />
-                    <RadioButton x:Name="StepVariantUntrimmed" GroupName="step-variant" />
+                    <RadioButton x:Name="StepVariantClosed" GroupName="step-variant" IsChecked="True"
+                                 ToolTip.Tip="Export a closed stitched solid shell ready for CNC CAM and solid CAD tools" />
+                    <RadioButton x:Name="StepVariantUntrimmed" GroupName="step-variant"
+                                 ToolTip.Tip="Export untrimmed NURBS surface patches for custom surfacing in downstream CAD" />
                   </StackPanel>
                 </StackPanel>
                 <TextBlock x:Name="CadScopeHelp" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
@@ -71,13 +88,16 @@
                   <StackPanel Grid.Column="0" Spacing="4">
                     <TextBlock x:Name="ShapeLegend" FontWeight="SemiBold" />
                     <StackPanel Orientation="Horizontal" Spacing="12">
-                      <RadioButton x:Name="ShapeAtStation" GroupName="shape" IsChecked="True" />
-                      <RadioButton x:Name="ShapeOwn" GroupName="shape" />
+                      <RadioButton x:Name="ShapeAtStation" GroupName="shape" IsChecked="True"
+                                   ToolTip.Tip="Export section coordinates scaled to the effective thickness ratio at the selected station" />
+                      <RadioButton x:Name="ShapeOwn" GroupName="shape"
+                                   ToolTip.Tip="Export the section profile's own native unit-chord coordinates" />
                     </StackPanel>
                   </StackPanel>
                   <StackPanel Grid.Column="1" Spacing="4">
                     <TextBlock x:Name="StationLegend" FontWeight="SemiBold" />
-                    <ComboBox x:Name="StationBox" HorizontalAlignment="Stretch" />
+                    <ComboBox x:Name="StationBox" HorizontalAlignment="Stretch"
+                              ToolTip.Tip="Select which spanwise wing station's 2D airfoil section to export" />
                   </StackPanel>
                   <TextBlock x:Name="ShapeHelp" Grid.Row="1" Grid.ColumnSpan="2" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
                 </Grid>
@@ -85,16 +105,21 @@
                   <StackPanel Grid.Column="0" Spacing="4">
                     <TextBlock x:Name="OrderLegend" FontWeight="SemiBold" />
                     <StackPanel Orientation="Horizontal" Spacing="12">
-                      <RadioButton x:Name="OrderSelig" GroupName="order" IsChecked="True" />
-                      <RadioButton x:Name="OrderLednicer" GroupName="order" />
+                      <RadioButton x:Name="OrderSelig" GroupName="order" IsChecked="True"
+                                   ToolTip.Tip="Write continuous Selig point order from trailing edge around nose back to trailing edge" />
+                      <RadioButton x:Name="OrderLednicer" GroupName="order"
+                                   ToolTip.Tip="Write split Lednicer point order with separate upper and lower blocks from nose to tail" />
                     </StackPanel>
                   </StackPanel>
                   <StackPanel Grid.Column="1" Spacing="4">
                     <TextBlock x:Name="PointsLegend" FontWeight="SemiBold" />
                     <StackPanel Orientation="Horizontal" Spacing="12">
-                      <RadioButton x:Name="Points61" GroupName="points" Content="61" />
-                      <RadioButton x:Name="Points101" GroupName="points" Content="101" IsChecked="True" />
-                      <RadioButton x:Name="Points201" GroupName="points" Content="201" />
+                      <RadioButton x:Name="Points61" GroupName="points" Content="61"
+                                   ToolTip.Tip="Sample 61 coordinate points per surface" />
+                      <RadioButton x:Name="Points101" GroupName="points" Content="101" IsChecked="True"
+                                   ToolTip.Tip="Sample 101 coordinate points per surface" />
+                      <RadioButton x:Name="Points201" GroupName="points" Content="201"
+                                   ToolTip.Tip="Sample 201 coordinate points per surface for fine nose and trailing-edge detail" />
                     </StackPanel>
                   </StackPanel>
                 </Grid>
@@ -136,7 +161,9 @@
           <Border x:Name="FindingBand" IsVisible="False" Padding="{StaticResource Space2}" BorderBrush="{DynamicResource WarningBrush}"
                   BorderThickness="{StaticResource WarningBandBorder}">
             <DockPanel>
-              <Button x:Name="JumpButton" DockPanel.Dock="Right" />
+              <Button x:Name="JumpButton" DockPanel.Dock="Right"
+                      AutomationProperties.Name="Jump to geometry finding"
+                      ToolTip.Tip="Close Export and jump directly to the flagged geometry station in CAD" />
               <TextBlock x:Name="FindingText" TextWrapping="Wrap" VerticalAlignment="Center" />
             </DockPanel>
           </Border>
@@ -145,8 +172,12 @@
             <StackPanel Spacing="8">
               <TextBlock x:Name="FailureText" TextWrapping="Wrap" Foreground="{DynamicResource DangerBrush}" AutomationProperties.LiveSetting="Assertive" />
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <Button x:Name="AnotherPlaceButton" />
-                <Button x:Name="TryAgainButton" />
+                <Button x:Name="AnotherPlaceButton"
+                        AutomationProperties.Name="Choose another save location"
+                        ToolTip.Tip="Open the save dialog again to choose a different destination folder or file name" />
+                <Button x:Name="TryAgainButton"
+                        AutomationProperties.Name="Retry export write"
+                        ToolTip.Tip="Retry writing the exported file to the previously chosen path" />
               </StackPanel>
             </StackPanel>
           </Border>
@@ -161,8 +192,12 @@
         <TextBlock x:Name="NoAssistantNoteText" Grid.Column="0" Text="No assistant action here." TextWrapping="Wrap"
                    VerticalAlignment="Center" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
         <StackPanel x:Name="FooterButtons" Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-          <Button x:Name="ExportButton" Classes="primary" IsDefault="True" />
-          <Button x:Name="CancelButton" IsCancel="True" />
+          <Button x:Name="ExportButton" Classes="primary" IsDefault="True"
+                  AutomationProperties.Name="Export file"
+                  ToolTip.Tip="Choose a destination file path and write the configured export" />
+          <Button x:Name="CancelButton" IsCancel="True"
+                  AutomationProperties.Name="Cancel export"
+                  ToolTip.Tip="Close Export without writing any file (Escape)" />
         </StackPanel>
       </Grid>
     </Grid>

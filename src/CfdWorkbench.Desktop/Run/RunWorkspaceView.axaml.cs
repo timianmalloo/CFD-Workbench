@@ -2,10 +2,13 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Desktop.Common;
+using CfdWorkbench.Desktop.Shell;
 
 namespace CfdWorkbench.Desktop.CfdRun;
 
@@ -84,6 +87,8 @@ public partial class RunWorkspaceView : UserControl
         CaseKindBox.SelectionChanged += (_, _) => CaseKindNoteText.Text = SelectedCaseKind == CfdCaseKind.Wing ? RunCopy.WingCaseNote : RunCopy.SectionCaseNote;
         CaseKindBox.SelectedIndex = 0;
         SetUpSolverButton.Click += (_, _) => SolverSetupRequested?.Invoke();
+        InspectFieldResultsButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.OpenResultsForRun(selectedRunId);
+        RunStudioReturnButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.SwitchToStudio();
         RunButton.Click += async (_, _) => await HandleRunActionAsync(isRetry: false);
         RetrySampleButton.Click += async (_, _) => await HandleRunActionAsync(isRetry: true);
         CancelButton.Click += (_, _) => HandleCancelAction();
@@ -92,6 +97,7 @@ public partial class RunWorkspaceView : UserControl
         ExplainFailureLiveButton.Click += async (_, _) => await HandleExplainFailureLiveAsync();
         ConfigureKeyButton.Click += (_, _) => ConfigureKeyRequested?.Invoke();
         OpenRepairedDraftButton.Click += (_, _) => OpenRepairedDraftRequested?.Invoke();
+        WireExplainButtons();
         // FR-117: a new runs folder answers a folder refusal, so the refusal it answers goes; the next Run checks the folder again.
         RunsFolderRow.FolderChanged += folder =>
         {
@@ -129,15 +135,70 @@ public partial class RunWorkspaceView : UserControl
         if (!hasKey)
         {
             OfflineNoKeyNoticeText.Text = RunCopy.OfflineNoKeyNotice;
+            if (!RunAiNextActionsBar.IsVisible)
+                UpdateRunNextActions(RunCopy.OfflineNoKeyNotice, hasRepairedDraft: OpenRepairedDraftButton.IsVisible);
         }
         else if (!ready)
         {
             OfflineNoKeyNoticeText.Text = Assistant.AssistantCopy.UnevaluatedOnThisModel;
+            if (!RunAiNextActionsBar.IsVisible)
+                UpdateRunNextActions(Assistant.AssistantCopy.UnevaluatedOnThisModel, hasRepairedDraft: OpenRepairedDraftButton.IsVisible);
         }
         else
         {
             OfflineNoKeyNoticeText.Text = $"BYOK assistant ready ({hub!.CurrentSettings.ModelId}). Offline diagnostics remain available.";
         }
+    }
+
+    private void WireExplainButtons()
+    {
+        foreach (var btn in new[] { RunExplainOpenFoamButton, RunExplainMeshGateButton, RunExplainResidualSettlingButton, RunExplainKOmegaSstButton })
+            btn.Click += (_, _) => { };
+
+        RunExplainOpenFoamButton.LiveContextProvider = () => SolverReadinessText.Text;
+        RunExplainMeshGateButton.LiveContextProvider = () =>
+            SelectedStoredRun()?.Run.MeshGate is not null
+                ? $"{MeshGateStatusText.Text} · {MeshGateNonOrthoText.Text} · {MeshGateYPlusText.Text}"
+                : MeshGateStatusText.Text;
+        RunExplainResidualSettlingButton.LiveContextProvider = () =>
+            SelectedStoredRun()?.Run.ResidualSummary is not null
+                ? $"{ResidualsDropText.Text} · {ForcesClText.Text} · {ForcesCdText.Text}"
+                : "No solved residual history recorded on the selected run yet.";
+        RunExplainKOmegaSstButton.LiveContextProvider = () => TurbulenceBoundingText.Text;
+    }
+
+    private void UpdateRunNextActions(string? diagnosis, bool hasRepairedDraft = false)
+    {
+        var actions = new List<AiNextActionItem>();
+        if (hasRepairedDraft || OpenRepairedDraftButton.IsVisible)
+        {
+            actions.Add(new AiNextActionItem(
+                "Open Repaired Sweep Draft",
+                "Switch to Area 4 Experiment Setup to review the newly created repaired draft sweep",
+                () => OpenRepairedDraftRequested?.Invoke(),
+                IsPrimary: true));
+        }
+
+        actions.Add(new AiNextActionItem(
+            "Check Solver Setup",
+            "Open Guided Solver Setup to verify WSL 2 and OpenFOAM readiness",
+            () => SolverSetupRequested?.Invoke(),
+            IsPrimary: actions.Count == 0));
+
+        actions.Add(new AiNextActionItem(
+            "Edit Geometry in CAD",
+            "Switch to 4-view CAD to refine foil planform or section geometry before re-meshing",
+            () => this.FindAncestorOfType<ShellHost>()?.SwitchToManualArea(WorkbenchArea.Cad)));
+
+        if (controller?.Assistant.HasApiKey != true)
+        {
+            actions.Add(new AiNextActionItem(
+                "Configure AI Key",
+                "Open Assistant settings to configure a provider API key for live case-diff assistance",
+                () => ConfigureKeyRequested?.Invoke()));
+        }
+
+        RunAiNextActionsBar.BindActions(actions, diagnosis);
     }
 
     /// <summary>
@@ -160,6 +221,7 @@ public partial class RunWorkspaceView : UserControl
         CaseDiffChangesList.ItemsSource = proposal.Changes.Select(change => $"{change.Field} → {change.ValueDisplay}").ToArray();
         CaseDiffChangesList.IsVisible = proposal.Changes.Count > 0;
         OpenRepairedDraftButton.IsVisible = true;
+        UpdateRunNextActions(CaseDiffResultText.Text, hasRepairedDraft: true);
     }
 
     internal static CfdWorkbench.Core.Assistant.AssistantValidationInput BuildCaseDiffValidationInput(
@@ -197,6 +259,7 @@ public partial class RunWorkspaceView : UserControl
         {
             CaseDiffResultText.Text = preview.Message ?? Assistant.AssistantCopy.NoKeyNotice;
             CaseDiffResultText.IsVisible = true;
+            UpdateRunNextActions(CaseDiffResultText.Text);
             return;
         }
 
@@ -213,6 +276,13 @@ public partial class RunWorkspaceView : UserControl
             if (dlg.Accepted && dlg.ExecutionResult?.Validation?.CaseDiff is { } diff)
             {
                 ApplyCaseDiffProposal(diff);
+            }
+            else
+            {
+                string terminalNote = dlg.ExecutionResult?.Validation?.DisplayText
+                    ?? dlg.ExecutionResult?.ErrorMessage
+                    ?? "Assistant failure check ended without applying a case diff. Offline diagnostics remain available.";
+                UpdateRunNextActions(terminalNote);
             }
         }
     }
@@ -660,6 +730,7 @@ public partial class RunWorkspaceView : UserControl
             ? "Cited log lines: " + string.Join(", ", explanation.CitedLineNumbers)
             : "Cited log lines: None (no log excerpt lines flagged)";
         FailureCitedLinesText.IsVisible = true;
+        UpdateRunNextActions(explanation.Summary);
     }
 
     private void HandlePreviewCaseDiff()
@@ -678,11 +749,13 @@ public partial class RunWorkspaceView : UserControl
             var result = CfdRunProjection.ValidateCaseDiffProposal(proposal, experimentIsQueued: false);
             CaseDiffResultText.Text = result.Summary;
             CaseDiffResultText.IsVisible = true;
+            UpdateRunNextActions(result.Summary);
         }
         catch (ContractError err)
         {
             CaseDiffResultText.Text = err.Reason ?? err.Code;
             CaseDiffResultText.IsVisible = true;
+            UpdateRunNextActions(CaseDiffResultText.Text);
         }
     }
 

@@ -94,7 +94,8 @@
                   <StackPanel Spacing="{StaticResource ActivityRailBadgeGap}">
                     <CheckBox x:Name="AnthropicEnabledCheck"
                               Content="Anthropic"
-                              AutomationProperties.Name="Enable Anthropic provider" />
+                              AutomationProperties.Name="Enable Anthropic provider"
+                              ToolTip.Tip="Enable or disable the Anthropic provider profile for assistant and council runs" />
                     <TextBlock x:Name="AnthropicProfileStatusText"
                                FontSize="{StaticResource CaptionSize}"
                                Foreground="{DynamicResource MutedBrush}"
@@ -102,7 +103,8 @@
                     <Button x:Name="SelectAnthropicCardButton"
                             Content="Edit"
                             MinHeight="{StaticResource CompactTargetSize}"
-                            AutomationProperties.Name="Edit Anthropic profile" />
+                            AutomationProperties.Name="Edit Anthropic profile"
+                            ToolTip.Tip="Load Anthropic API key, endpoint, model, and caps into the editor below" />
                   </StackPanel>
                 </Border>
                 <Border x:Name="OpenAiProfileCard"
@@ -116,7 +118,8 @@
                   <StackPanel Spacing="{StaticResource ActivityRailBadgeGap}">
                     <CheckBox x:Name="OpenAiEnabledCheck"
                               Content="OpenAI-compatible"
-                              AutomationProperties.Name="Enable OpenAI-compatible provider" />
+                              AutomationProperties.Name="Enable OpenAI-compatible provider"
+                              ToolTip.Tip="Enable or disable the OpenAI-compatible provider profile for assistant and council runs" />
                     <TextBlock x:Name="OpenAiProfileStatusText"
                                FontSize="{StaticResource CaptionSize}"
                                Foreground="{DynamicResource MutedBrush}"
@@ -124,7 +127,8 @@
                     <Button x:Name="SelectOpenAiCardButton"
                             Content="Edit"
                             MinHeight="{StaticResource CompactTargetSize}"
-                            AutomationProperties.Name="Edit OpenAI-compatible profile" />
+                            AutomationProperties.Name="Edit OpenAI-compatible profile"
+                            ToolTip.Tip="Load OpenAI-compatible API key, endpoint, model, and caps into the editor below" />
                   </StackPanel>
                 </Border>
                 <Border x:Name="GeminiProfileCard"
@@ -138,7 +142,8 @@
                   <StackPanel Spacing="{StaticResource ActivityRailBadgeGap}">
                     <CheckBox x:Name="GeminiEnabledCheck"
                               Content="Google Gemini"
-                              AutomationProperties.Name="Enable Google Gemini provider" />
+                              AutomationProperties.Name="Enable Google Gemini provider"
+                              ToolTip.Tip="Enable or disable the Google Gemini provider profile for assistant and council runs" />
                     <TextBlock x:Name="GeminiProfileStatusText"
                                FontSize="{StaticResource CaptionSize}"
                                Foreground="{DynamicResource MutedBrush}"
@@ -146,7 +151,8 @@
                     <Button x:Name="SelectGeminiCardButton"
                             Content="Edit"
                             MinHeight="{StaticResource CompactTargetSize}"
-                            AutomationProperties.Name="Edit Google Gemini profile" />
+                            AutomationProperties.Name="Edit Google Gemini profile"
+                            ToolTip.Tip="Load Google Gemini API key, endpoint, model, and caps into the editor below" />
                   </StackPanel>
                 </Border>
                 <Border x:Name="GrokProfileCard"
@@ -160,7 +166,8 @@
                   <StackPanel Spacing="{StaticResource ActivityRailBadgeGap}">
                     <CheckBox x:Name="GrokEnabledCheck"
                               Content="xAI Grok"
-                              AutomationProperties.Name="Enable xAI Grok provider" />
+                              AutomationProperties.Name="Enable xAI Grok provider"
+                              ToolTip.Tip="Enable or disable the xAI Grok provider profile for assistant and council runs" />
                     <TextBlock x:Name="GrokProfileStatusText"
                                FontSize="{StaticResource CaptionSize}"
                                Foreground="{DynamicResource MutedBrush}"
@@ -168,7 +175,8 @@
                     <Button x:Name="SelectGrokCardButton"
                             Content="Edit"
                             MinHeight="{StaticResource CompactTargetSize}"
-                            AutomationProperties.Name="Edit xAI Grok profile" />
+                            AutomationProperties.Name="Edit xAI Grok profile"
+                            ToolTip.Tip="Load xAI Grok API key, endpoint, model, and caps into the editor below" />
                   </StackPanel>
                 </Border>
               </Grid>
@@ -184,7 +192,8 @@
                 <ComboBox x:Name="ActiveProviderPicker"
                           Grid.Column="1"
                           HorizontalAlignment="Stretch"
-                          AutomationProperties.Name="Active provider for single-model features" />
+                          AutomationProperties.Name="Active provider for single-model features"
+                          ToolTip.Tip="Select which enabled provider handles single-model assistant features" />
               </Grid>
             </StackPanel>
           </Border>
@@ -209,18 +218,21 @@
                          Grid.Column="0"
                          PasswordChar="•"
                          Watermark="Paste API key (stored in OS credential store only)"
-                         AutomationProperties.Name="API key" />
+                         AutomationProperties.Name="API key"
+                         ToolTip.Tip="Paste the provider API key to store securely in Windows Credential Manager" />
                 <Button x:Name="SaveKeyButton"
                         Grid.Column="1"
                         Classes="primary"
                         Content="Save key"
                         MinHeight="{StaticResource ControlHeight}"
-                        AutomationProperties.Name="Save API key" />
+                        AutomationProperties.Name="Save API key"
+                        ToolTip.Tip="Save the entered API key into the OS credential store for the selected provider" />
                 <Button x:Name="RemoveKeyButton"
                         Grid.Column="2"
                         Content="Remove key"
                         MinHeight="{StaticResource ControlHeight}"
-                        AutomationProperties.Name="Remove API key" />
+                        AutomationProperties.Name="Remove API key"
+                        ToolTip.Tip="Delete the stored API key immediately and stop new calls to this provider" />
               </Grid>
               <TextBlock x:Name="KeyFeedbackText"
                          IsVisible="False"
@@ -250,7 +262,8 @@
                           Grid.Column="1"
                           MinWidth="{StaticResource AssistantProviderWidth}"
                           HorizontalAlignment="Stretch"
-                          AutomationProperties.Name="Assistant provider" />
+                          AutomationProperties.Name="Assistant provider"
+                          ToolTip.Tip="Choose which AI provider profile to configure below" />
 
                 <TextBlock x:Name="EndpointUrlLabelText"
                            Grid.Row="1"
@@ -261,7 +274,8 @@
                            Foreground="{DynamicResource MutedBrush}" />
                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="{StaticResource StackGap1}">
                   <TextBox x:Name="EndpointUrlBox"
-                           AutomationProperties.Name="Endpoint URL" />
+                           AutomationProperties.Name="Endpoint URL"
+                           ToolTip.Tip="Single HTTPS endpoint URL (or local loopback HTTP for local testing)" />
                   <TextBlock x:Name="EndpointHelperText"
                              Text="Single HTTPS endpoint; HTTP allowed for exact localhost / 127.0.0.1 / ::1 only."
                              TextWrapping="Wrap"
@@ -279,9 +293,11 @@
                 <StackPanel Grid.Row="2" Grid.Column="1" Spacing="{StaticResource StackGap1}">
                   <ComboBox x:Name="FrontierPresetPicker"
                             HorizontalAlignment="Stretch"
-                            AutomationProperties.Name="Curated frontier model preset" />
+                            AutomationProperties.Name="Curated frontier model preset"
+                            ToolTip.Tip="Choose a curated frontier model preset or pick Custom frontier model" />
                   <TextBox x:Name="ModelIdBox"
-                           AutomationProperties.Name="Model identifier" />
+                           AutomationProperties.Name="Model identifier"
+                           ToolTip.Tip="Exact primary model identifier sent to the configured provider endpoint" />
                   <TextBlock x:Name="CustomModelNoticeText"
                              IsVisible="False"
                              TextWrapping="Wrap"
@@ -299,7 +315,8 @@
                 <StackPanel Grid.Row="3" Grid.Column="1" Spacing="{StaticResource StackGap1}">
                   <TextBox x:Name="OptionalFastModelIdBox"
                            Watermark="Leave blank to use primary model"
-                           AutomationProperties.Name="Optional fast model identifier" />
+                           AutomationProperties.Name="Optional fast model identifier"
+                           ToolTip.Tip="Optional same-endpoint fast model identifier for lightweight steps; leave blank to use primary model" />
                   <TextBlock x:Name="OptionalFastModelHelperText"
                              Text="Optional same-endpoint fast model pin; requires its own evaluation receipt. Leave blank to use primary model."
                              TextWrapping="Wrap"
@@ -330,17 +347,24 @@
                          Foreground="{DynamicResource InkBrush}" />
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap2}" RowDefinitions="Auto,Auto,Auto" RowSpacing="{StaticResource StackGap1}">
                 <TextBlock x:Name="PerRequestCapLabelText" Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" />
-                <TextBox x:Name="PerRequestMaxTokensBox" Grid.Row="0" Grid.Column="1" Width="{StaticResource AssistantCapFieldWidth}" AutomationProperties.Name="Max output tokens per request" />
+                <TextBox x:Name="PerRequestMaxTokensBox" Grid.Row="0" Grid.Column="1" Width="{StaticResource AssistantCapFieldWidth}"
+                         AutomationProperties.Name="Max output tokens per request"
+                         ToolTip.Tip="Maximum output tokens requested per model call (128 to 32768)" />
 
                 <TextBlock x:Name="DailyCapLabelText" Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" />
-                <TextBox x:Name="DailyCapBox" Grid.Row="1" Grid.Column="1" Width="{StaticResource AssistantCapFieldWidth}" AutomationProperties.Name="Daily UTC request cap" />
+                <TextBox x:Name="DailyCapBox" Grid.Row="1" Grid.Column="1" Width="{StaticResource AssistantCapFieldWidth}"
+                         AutomationProperties.Name="Daily UTC request cap"
+                         ToolTip.Tip="Maximum consented requests allowed per UTC day for this provider (1 to 500)" />
 
                 <TextBlock x:Name="TimeoutLabelText" Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" />
-                <TextBox x:Name="TimeoutSecondsBox" Grid.Row="2" Grid.Column="1" Width="{StaticResource AssistantCapFieldWidth}" AutomationProperties.Name="Request timeout in seconds" />
+                <TextBox x:Name="TimeoutSecondsBox" Grid.Row="2" Grid.Column="1" Width="{StaticResource AssistantCapFieldWidth}"
+                         AutomationProperties.Name="Request timeout in seconds"
+                         ToolTip.Tip="Wall-clock request timeout in seconds (5 to 360, or 0 for no timeout)" />
               </Grid>
               <CheckBox x:Name="NoTimeoutCheck"
                         Content="No wall-clock timeout (stream live and cancel manually)"
-                        AutomationProperties.Name="No wall-clock timeout, stream live and cancel manually" />
+                        AutomationProperties.Name="No wall-clock timeout, stream live and cancel manually"
+                        ToolTip.Tip="Disable automatic request timeouts so long reasoning responses stream live until cancelled" />
               <TextBlock x:Name="DailyUsageText"
                          Classes="pnl-cell"
                          Foreground="{DynamicResource MutedBrush}" />
@@ -374,28 +398,32 @@
               <StackPanel Spacing="{StaticResource StackGap1}">
                 <CheckBox x:Name="CouncilSeatAnthropicCheck"
                           Content="Anthropic"
-                          AutomationProperties.Name="Include Anthropic in council roster" />
+                          AutomationProperties.Name="Include Anthropic in council roster"
+                          ToolTip.Tip="Include evaluated Anthropic model as a seat in the multi-model design council" />
                 <TextBlock x:Name="CouncilSeatAnthropicNote"
                            FontSize="{StaticResource CaptionSize}"
                            Foreground="{DynamicResource MutedBrush}"
                            TextWrapping="Wrap" />
                 <CheckBox x:Name="CouncilSeatOpenAiCheck"
                           Content="OpenAI-compatible"
-                          AutomationProperties.Name="Include OpenAI-compatible in council roster" />
+                          AutomationProperties.Name="Include OpenAI-compatible in council roster"
+                          ToolTip.Tip="Include evaluated OpenAI-compatible model as a seat in the multi-model design council" />
                 <TextBlock x:Name="CouncilSeatOpenAiNote"
                            FontSize="{StaticResource CaptionSize}"
                            Foreground="{DynamicResource MutedBrush}"
                            TextWrapping="Wrap" />
                 <CheckBox x:Name="CouncilSeatGeminiCheck"
                           Content="Google Gemini"
-                          AutomationProperties.Name="Include Google Gemini in council roster" />
+                          AutomationProperties.Name="Include Google Gemini in council roster"
+                          ToolTip.Tip="Include evaluated Google Gemini model as a seat in the multi-model design council" />
                 <TextBlock x:Name="CouncilSeatGeminiNote"
                            FontSize="{StaticResource CaptionSize}"
                            Foreground="{DynamicResource MutedBrush}"
                            TextWrapping="Wrap" />
                 <CheckBox x:Name="CouncilSeatGrokCheck"
                           Content="xAI Grok"
-                          AutomationProperties.Name="Include xAI Grok in council roster" />
+                          AutomationProperties.Name="Include xAI Grok in council roster"
+                          ToolTip.Tip="Include evaluated xAI Grok model as a seat in the multi-model design council" />
                 <TextBlock x:Name="CouncilSeatGrokNote"
                            FontSize="{StaticResource CaptionSize}"
                            Foreground="{DynamicResource MutedBrush}"
@@ -410,7 +438,8 @@
                 <ComboBox x:Name="CoordinatorModelPicker"
                           Grid.Column="1"
                           HorizontalAlignment="Stretch"
-                          AutomationProperties.Name="Coordinator model" />
+                          AutomationProperties.Name="Coordinator model"
+                          ToolTip.Tip="Select which council seat arbitrates peer findings during multi-model review" />
               </Grid>
               <TextBlock x:Name="CoordinatorModelHelpText"
                          Text="Decides between findings. It cannot clear a blocking issue on its own design without a recomputed result."
@@ -443,17 +472,20 @@
                   <Button x:Name="RunEvalButton"
                           Content="Run 11-item evaluation"
                           MinHeight="{StaticResource ControlHeight}"
-                          AutomationProperties.Name="Run primary model evaluation" />
+                          AutomationProperties.Name="Run primary model evaluation"
+                          ToolTip.Tip="Run the live model evaluation suite to unlock proposals and guided workflows for this model" />
                   <Button x:Name="RunFastEvalButton"
                           Content="Evaluate fast model"
                           IsVisible="False"
                           MinHeight="{StaticResource ControlHeight}"
-                          AutomationProperties.Name="Run fast model evaluation" />
+                          AutomationProperties.Name="Run fast model evaluation"
+                          ToolTip.Tip="Run the live evaluation suite on the optional fast model pin" />
                   <Button x:Name="CancelEvalButton"
                           Content="Cancel"
                           IsVisible="False"
                           MinHeight="{StaticResource ControlHeight}"
-                          AutomationProperties.Name="Cancel model evaluation" />
+                          AutomationProperties.Name="Cancel model evaluation"
+                          ToolTip.Tip="Stop the live model evaluation currently running" />
                 </WrapPanel>
                 <TextBlock x:Name="EvalSectionHeadingText"
                            Text="Model evaluation (11 active items; physical-fidelity reserved in v1)"
@@ -484,11 +516,13 @@
                 <Button x:Name="InspectPrimaryModelButton"
                         Content="Primary model"
                         MinHeight="{StaticResource ControlHeight}"
-                        AutomationProperties.Name="Inspect primary model evaluation items" />
+                        AutomationProperties.Name="Inspect primary model evaluation items"
+                        ToolTip.Tip="Show evaluation item scores for the primary frontier model" />
                 <Button x:Name="InspectFastModelButton"
                         Content="Fast model"
                         MinHeight="{StaticResource ControlHeight}"
-                        AutomationProperties.Name="Inspect fast model evaluation items" />
+                        AutomationProperties.Name="Inspect fast model evaluation items"
+                        ToolTip.Tip="Show evaluation item scores for the optional fast model" />
               </WrapPanel>
               <TextBlock x:Name="EvalFeedbackText"
                          IsVisible="False"
@@ -517,7 +551,8 @@
                            FontFamily="{StaticResource MonoFontFamily}"
                            FontSize="{StaticResource CaptionSize}"
                            ScrollViewer.VerticalScrollBarVisibility="Auto"
-                           AutomationProperties.Name="Live model evaluation console output" />
+                           AutomationProperties.Name="Live model evaluation console output"
+                           ToolTip.Tip="Live read-only log of model evaluation requests and scores" />
                 </StackPanel>
               </Border>
               <Border x:Name="EvalStatusBanner"
@@ -644,12 +679,14 @@
                 Content="Save settings"
                 MinHeight="{StaticResource ControlHeight}"
                 IsDefault="True"
-                AutomationProperties.Name="Save assistant settings" />
+                AutomationProperties.Name="Save assistant settings"
+                ToolTip.Tip="Persist provider profiles, endpoints, caps, and council roster settings" />
         <Button x:Name="CloseButton"
                 Content="Close"
                 MinHeight="{StaticResource ControlHeight}"
                 IsCancel="True"
-                AutomationProperties.Name="Close assistant settings" />
+                AutomationProperties.Name="Close assistant settings"
+                ToolTip.Tip="Close Assistant settings (Escape)" />
       </StackPanel>
     </Grid>
   </Border>

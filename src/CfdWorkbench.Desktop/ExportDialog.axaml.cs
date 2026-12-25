@@ -160,6 +160,13 @@ public partial class ExportDialog : Window
         ExportButton.Click += async (_, _) => await ExportAsync(panel);
         AnotherPlaceButton.Click += async (_, _) => await ExportAsync(panel);
         TryAgainButton.Click += async (_, _) => await ExportAsync((_, _) => Task.FromResult(lastPath));
+        ExportExplainTeGapButton.Click += (_, _) => { };
+        ExportExplainLoftButton.Click += (_, _) => { };
+        ExportExplainTeGapButton.LiveContextProvider = () => $"Active export format: {session.Format}";
+        ExportExplainLoftButton.LiveContextProvider = () =>
+            TipClosureSummary is { Length: > 0 } closure
+                ? $"Format: {session.Format} · Tip closure: {closure}"
+                : $"Active export format: {session.Format}";
         AddHandler(KeyDownEvent, (_, args) =>
         {
             if (args.Key != Key.Escape) return;

@@ -1,10 +1,13 @@
 using System.Globalization;
 using Avalonia.Controls;
+using Avalonia.VisualTree;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.Results;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core.Results;
+using CfdWorkbench.Desktop.Common;
+using CfdWorkbench.Desktop.Shell;
 
 namespace CfdWorkbench.Desktop.Results;
 
@@ -156,9 +159,12 @@ public partial class ResultsWorkspaceView : UserControl
         AcceptAsDraftButton.Click += (_, _) => HandleAcceptCandidateDraft(rebase: false);
         RebaseDraftButton.Click += (_, _) => HandleAcceptCandidateDraft(rebase: true);
         OpenParaViewButton.Click += (_, _) => HandleOpenParaView();
+        ResultsOpenCadButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.SwitchToManualArea(WorkbenchArea.Cad);
+        ResultsOpenStudioButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.SwitchToStudio();
         AskResultButton.Click += async (_, _) => await HandleAskAboutResultAsync();
         AskResultConfigureKeyButton.Content = Assistant.AssistantCopy.ConfigureKeyButton;
         AskResultConfigureKeyButton.Click += (_, _) => ConfigureKeyRequested?.Invoke();
+        WireExplainButtons();
     }
 
     public void RefreshAssistantStatus()
@@ -194,12 +200,72 @@ public partial class ResultsWorkspaceView : UserControl
             AskResultHeadingText.Text = "Ask about this result (offline · eval needed)";
             AskResultStatusText.Text = Assistant.AssistantCopy.UnevaluatedOnThisModel;
             AskResultStatusText.IsVisible = true;
+            if (!ResultsAiNextActionsBar.IsVisible)
+                UpdateResultsNextActions(Assistant.AssistantCopy.UnevaluatedOnThisModel);
         }
         else
         {
             AskResultHeadingText.Text = "Ask about this result (offline)";
             AskResultStatusText.IsVisible = false;
+            if (!ResultsAiNextActionsBar.IsVisible)
+                UpdateResultsNextActions("Offline field evidence Q&A is active without an API key.");
         }
+    }
+
+    private void WireExplainButtons()
+    {
+        foreach (var btn in new[]
+        {
+            ResultsExplainWallYPlusButton,
+            ResultsExplainProvenanceButton,
+            ResultsExplainDiffFloodButton,
+            ResultsExplainSurfaceCpButton,
+            ResultsExplainWallShearButton,
+            ResultsExplainVortexCoreButton
+        })
+        {
+            btn.Click += (_, _) => { };
+            btn.OnAskAiDeeper = topic =>
+            {
+                AskResultInput.Text = $"Explain {topic.Title} for the selected sample.";
+                AskResultInput.Focus();
+            };
+        }
+
+        ResultsExplainWallYPlusButton.LiveContextProvider = () => ProvEvidenceLabelText.Text;
+        ResultsExplainProvenanceButton.LiveContextProvider = () =>
+            $"{ProvVariableText.Text} · {ProvMethodText.Text} · {ProvSourceRunText.Text}";
+        ResultsExplainDiffFloodButton.LiveContextProvider = () =>
+            string.IsNullOrWhiteSpace(DiffStatusText.Text) ? "Select Base and Target samples to compute Delta Cp or Delta Cf." : DiffStatusText.Text;
+        ResultsExplainSurfaceCpButton.LiveContextProvider = () => LayerSurfaceCpBasisText.Text;
+        ResultsExplainWallShearButton.LiveContextProvider = () => LayerSurfaceCfBasisText.Text;
+        ResultsExplainVortexCoreButton.LiveContextProvider = () => LayerVortexCoreBasisText.Text;
+    }
+
+    private void UpdateResultsNextActions(string? diagnosis)
+    {
+        var actions = new List<AiNextActionItem>
+        {
+            new AiNextActionItem(
+                "Toggle Table Twin",
+                "Show or hide the accessible numeric table twin paired with the surface field plot",
+                () => { TableTwinToggle.IsChecked = !(TableTwinToggle.IsChecked == true); }),
+            new AiNextActionItem(
+                "Sculpt Section in CAD",
+                "Open 4-view CAD and enter the 2D Section Editor on the active foil",
+                () => { _ = this.FindAncestorOfType<ShellHost>()?.OpenCadAtStationAsync(eta: 0.0, enterSectionEditor: true); },
+                IsPrimary: true),
+            new AiNextActionItem(
+                "Compare in Studio",
+                "Switch to CFD Studio to inspect 3D flow overlays or compare revisions (Ctrl+\\)",
+                () => this.FindAncestorOfType<ShellHost>()?.SwitchToStudio()),
+            new AiNextActionItem(
+                "Queue Follow-up 3D Run",
+                "Open Area 5 CFD Run Pipeline to queue a follow-up simulation",
+                () => this.FindAncestorOfType<ShellHost>()?.OpenRunForSample(SelectedSample()?.RunId))
+        };
+
+        ResultsAiNextActionsBar.BindActions(actions, diagnosis);
     }
 
     public void Bind(WorkbenchController workbenchController)
@@ -822,12 +888,20 @@ public partial class ResultsWorkspaceView : UserControl
                 if (dlg.EditPromptRequested)
                 {
                     AskResultInput.Focus();
+                    UpdateResultsNextActions("Prompt returned for editing. Offline evidence tools remain ready.");
                     return;
                 }
                 if (dlg.ExecutionResult?.Validation is { } val)
                 {
                     AskResultAnswerText.Text = val.DisplayText;
                     AskResultAnswerText.IsVisible = true;
+                    UpdateResultsNextActions(val.DisplayText);
+                }
+                else
+                {
+                    string terminalNote = dlg.ExecutionResult?.ErrorMessage
+                        ?? "Assistant Q&A ended without a response. Offline evidence tools remain ready.";
+                    UpdateResultsNextActions(terminalNote);
                 }
                 return;
             }
@@ -836,6 +910,7 @@ public partial class ResultsWorkspaceView : UserControl
         var answer = ResultsService.AskAboutResult(sample, question);
         AskResultAnswerText.Text = answer.Answer;
         AskResultAnswerText.IsVisible = true;
+        UpdateResultsNextActions(answer.Answer);
     }
 
     private UnifiedResultSample? SelectedSample()
