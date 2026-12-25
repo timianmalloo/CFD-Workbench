@@ -8,13 +8,16 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.Assistant;
 using CfdWorkbench.Analysis.Notebook;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Explain;
 using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Desktop.Assistant;
+using CfdWorkbench.Desktop.Common;
 using CfdWorkbench.Desktop.Shell;
 
 namespace CfdWorkbench.Desktop.Notebook;
@@ -62,6 +65,7 @@ public partial class NotebookWorkspaceView : UserControl
     private readonly HashSet<(string SurfaceHash, string OpId)> loadingSolves = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> liveFoilBytesByHash = new(StringComparer.Ordinal);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, IReadOnlyList<CandidateOperatingPointSummary>> liveOpsByHash = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, RevisionSnapshotInput> acceptedRevisionSnapshotCache = new(StringComparer.Ordinal);
     private (string SurfaceHash, string OpId)? shownLoadingKey;
 
     // FR-183: the panel solve and surface tessellation (the projection) run off the window's thread. Every artifact rebind bumps the
@@ -124,6 +128,8 @@ public partial class NotebookWorkspaceView : UserControl
 
         BuildTunerChips();
         WireInteractions();
+        WireExplainButtons();
+        ToolTip.SetTip(NotebookLoadingChart.TwinToggle, "Toggle between the VLM spanwise circulation plot and its numeric table twin");
         SelectTab(TabSection);
         ApplyUiForCurrentState();
     }
@@ -654,6 +660,11 @@ public partial class NotebookWorkspaceView : UserControl
         for (int i = 0; i < tabButtons.Length; i++)
             tabButtons[i].IsChecked = i == clamped;
         UpdateArtifactStageVisibility();
+        if (clamped == TabScorecard)
+        {
+            string? verLabel = sessionSnapshot?.Requirements.Count > 0 ? sessionSnapshot.Requirements[^1].OrdinalLabel : null;
+            BindThreeWayGoalComparison(verLabel);
+        }
     }
 
     /// <summary>Submits a brief or refinement prompt through the live <see cref="NotebookOrchestrator"/>.</summary>
@@ -1014,6 +1025,8 @@ public partial class NotebookWorkspaceView : UserControl
     private void WireInteractions()
     {
         BackToWorkbenchButton.Click += (_, _) => BackToWorkbenchRequested?.Invoke();
+        NotebookOpenStudioButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.SwitchToStudio();
+        NotebookOpenSweepsButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.SwitchToManualArea(WorkbenchArea.Experiment);
         ConfigureKeyButton.Click += (_, _) => ConfigureKeyRequested?.Invoke();
         OpenSettingsUnevalButton.Click += (_, _) => ConfigureKeyRequested?.Invoke();
         UseManualSetupButton.Click += (_, _) => UseManualSetupRequested?.Invoke();
@@ -1138,12 +1151,66 @@ public partial class NotebookWorkspaceView : UserControl
                 Content = prompt,
                 Classes = { "sweep-chip" }
             };
+            AutomationProperties.SetName(chip, $"Insert refinement prompt: {prompt}");
+            ToolTip.SetTip(chip, $"Insert \"{prompt}\" into the notebook prompt box");
             chip.Click += (_, _) =>
             {
                 PromptInputBox.Text = prompt;
                 PromptInputBox.Focus();
             };
             TunerChipsPanel.Children.Add(chip);
+        }
+    }
+
+    private void WireExplainButtons()
+    {
+        ExplainFlyoutButton[] buttons =
+        [
+            ExplainBriefFoilReqButton,
+            ExplainWelcomeBriefButton,
+            ExplainGrillQuestionsButton,
+            ExplainCandidatesButton,
+            ExplainSectionCpButton,
+            ExplainPolarsLdButton,
+            ExplainElevationsButton
+        ];
+
+        foreach (var btn in buttons)
+        {
+            btn.LiveContextProvider = BuildNotebookLiveContext;
+            btn.OnAskAiDeeper = HandleAskAiDeeper;
+        }
+
+        ScorecardTabPanel.ConfigureExplain(HandleAskAiDeeper, BuildNotebookLiveContext);
+    }
+
+    private string? BuildNotebookLiveContext()
+    {
+        if (activeCandidate is { } cand)
+        {
+            var d = cand.Delta;
+            var gl = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "glide") ?? cand.OperatingPoints.FirstOrDefault();
+            var dr = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "steep_drop") ?? cand.OperatingPoints.LastOrDefault();
+            string ld = gl?.WingOnlyLd is { } v ? string.Create(Inv, $" · Wing-only L/D {v:0.0}") : "";
+            string vc = dr is { DepthUnset: false, VCritKn: { } k } ? string.Create(Inv, $" · V_crit {k:0.0} kn") : "";
+            return string.Create(Inv, $"{cand.CandidateId}: Span {d.SpanMeters * 1000:0} mm · Area {d.AreaSquareMeters * 1e4:0} cm² · AR {d.AspectRatio:0.00}{ld}{vc}");
+        }
+        if (currentDoc is not null)
+            return $"Active brief discipline: {currentDoc.Brief.Discipline} · FoilReq {currentDoc.Version}";
+        return null;
+    }
+
+    private void HandleAskAiDeeper(EngineeringExplainTopic topic)
+    {
+        string question = $"Explain {topic.Title} for the active candidate and suggest a targeted trade-off adjustment.";
+        if (PromptInputBox.IsEnabled)
+        {
+            PromptInputBox.Text = question;
+            PromptInputBox.Focus();
+        }
+        else
+        {
+            this.FindAncestorOfType<ShellHost>()?.SwitchToStudio();
         }
     }
 
@@ -1297,8 +1364,100 @@ public partial class NotebookWorkspaceView : UserControl
         // Refused card
         RenderRefusedCard(isRefused);
 
+        // Universal terminal Next actions bar
+        UpdateTerminalNextActionsBar();
+
         // Right pane artifacts, readouts, provenance
         RefreshArtifactViews();
+    }
+
+    private void UpdateTerminalNextActionsBar()
+    {
+        if (currentState == NotebookWorkspaceState.Simulating)
+        {
+            NotebookAiNextActionsBar.Clear();
+            return;
+        }
+
+        if (currentState == NotebookWorkspaceState.NoKey)
+        {
+            NotebookAiNextActionsBar.BindActions(
+                [
+                    new AiNextActionItem("Configure AI Key", "Open Assistant Settings to configure a BYOK API key", () => ConfigureKeyRequested?.Invoke(), IsPrimary: true),
+                    new AiNextActionItem("Use manual Setup / CAD", "Continue offline in Area 1 Setup and Area 2 CAD without an API key", () => UseManualSetupRequested?.Invoke()),
+                    new AiNextActionItem("Switch to CFD Studio", "Switch to CFD Studio 3D flow workspace on the live foil", () => this.FindAncestorOfType<ShellHost>()?.SwitchToStudio())
+                ],
+                diagnosis: "No API key configured — configure a key for AI synthesis, or continue offline in Setup, CAD, and Analysis.");
+            return;
+        }
+
+        if (currentState == NotebookWorkspaceState.Empty)
+        {
+            NotebookAiNextActionsBar.BindActions(
+                [
+                    new AiNextActionItem("Load wave starter brief", "Insert the 90 kg large-wave wingfoil starter brief into the composer", () => { PromptInputBox.Text = NotebookCopy.DefaultExampleBrief; PromptInputBox.Focus(); }, IsPrimary: true),
+                    new AiNextActionItem("Compare 3 revisions on Scorecard", "Open the 3-way Revision vs Prompt Goal Scorecard tab", () => SelectTab(TabScorecard)),
+                    new AiNextActionItem("Switch to CFD Studio", "Switch to CFD Studio 3D flow workspace on the live foil", () => this.FindAncestorOfType<ShellHost>()?.SwitchToStudio())
+                ],
+                diagnosis: "Enter a riding brief above, pick a starter brief, or switch to CFD Studio.");
+            return;
+        }
+
+        if (currentState == NotebookWorkspaceState.Grill)
+        {
+            NotebookAiNextActionsBar.BindActions(
+                [
+                    new AiNextActionItem("Generate candidate now", "Proceed to candidate synthesis with remaining defaults flagged", async () =>
+                    {
+                        TriggerGenerateNow();
+                        if (controller is not null && controller.Assistant.HasApiKey && controller.Assistant.Eligibility.ProposalsEnabled)
+                            await RunCandidateSynthesisLoopAsync();
+                    }, IsPrimary: true),
+                    new AiNextActionItem("Compare 3 revisions on Scorecard", "Open Tab 5 Scorecard to inspect FoilReq and 3-way goal comparison", () => SelectTab(TabScorecard)),
+                    new AiNextActionItem("Switch to CFD Studio", "Switch to CFD Studio 3D flow workspace on the live foil", () => this.FindAncestorOfType<ShellHost>()?.SwitchToStudio())
+                ],
+                diagnosis: "Answer the clarifying question above, or generate a candidate immediately with open assumptions flagged.");
+            return;
+        }
+
+        if (currentState == NotebookWorkspaceState.Refused || (activeCandidate is not null && !IsCertified(activeCandidate)))
+        {
+            var actions = new List<AiNextActionItem>
+            {
+                new("Ask AI to repair", "Propose a deterministic geometry repair through consent preview", async () =>
+                {
+                    if (activeCandidate is null) return;
+                    await RunCandidateSynthesisLoopAsync(
+                        refinementPrompt: null,
+                        repairAttemptIndex: activeRepairAttempts + 1,
+                        refusalCode: activeCandidate.RefusalCode ?? "DSL-TIP-CHORD-MIN",
+                        refusalDetail: "Increase tip chord above minimum TipChord floor.");
+                }, IsPrimary: true),
+                new("Fine-tune in CAD", "Open Area 2 CAD to edit planform and section geometry directly", () => this.FindAncestorOfType<ShellHost>()?.SwitchToManualArea(WorkbenchArea.Cad)),
+                new("Compare 3 revisions on Scorecard", "Open Tab 5 Scorecard to review goal margins across checked candidates", () => SelectTab(TabScorecard)),
+                new("Switch to CFD Studio", "Switch to CFD Studio 3D flow workspace", () => this.FindAncestorOfType<ShellHost>()?.SwitchToStudio()),
+                new("Configure AI Key", "Open Assistant Settings to inspect model configuration or API key", () => ConfigureKeyRequested?.Invoke())
+            };
+            string diag = !string.IsNullOrWhiteSpace(activeWithheldText)
+                ? activeWithheldText!
+                : $"Candidate {activeCandidate?.CandidateId ?? "foil"} failed geometry check — ask AI to repair, inspect the prior checked baseline, or fine-tune in CAD.";
+            NotebookAiNextActionsBar.BindActions(actions, diagnosis: diag);
+            return;
+        }
+
+        // Iterated / Overflow terminal state
+        string candLabel = activeCandidate?.CandidateId ?? "active foil";
+        NotebookAiNextActionsBar.BindActions(
+            [
+                new AiNextActionItem("Seed / Promote candidate", "Promote the active geometry-checked candidate into Area 2 CAD as the next accepted revision", async () => await RequestCadHandoffAsync(), IsPrimary: true),
+                new AiNextActionItem("Fine-tune in CAD", "Open Area 2 CAD on the live foil to sculpt planform or 2D sections", () => this.FindAncestorOfType<ShellHost>()?.SwitchToManualArea(WorkbenchArea.Cad)),
+                new AiNextActionItem("Compare 3 revisions on Scorecard", "Open Tab 5 to compare up to three revisions side-by-side against prompt goals", () => SelectTab(TabScorecard)),
+                new AiNextActionItem("Run Polar Sweep", "Open Area 4 Experiment to run speed and alpha polar sweeps", () => this.FindAncestorOfType<ShellHost>()?.SwitchToManualArea(WorkbenchArea.Experiment)),
+                new AiNextActionItem("Switch to CFD Studio", "Switch to CFD Studio 3D flow workspace on the live foil", () => this.FindAncestorOfType<ShellHost>()?.SwitchToStudio())
+            ],
+            diagnosis: !string.IsNullOrWhiteSpace(activeWithheldText)
+                ? activeWithheldText
+                : $"Candidate {candLabel} evaluated — promote to CAD, compare revisions on Scorecard, or run polar sweeps.");
     }
 
     private void SyncCandidateCombo()
@@ -1486,7 +1645,8 @@ public partial class NotebookWorkspaceView : UserControl
                 Content = label,
                 Classes = { "sweep-chip" }
             };
-            AutomationProperties.SetName(pill, $"Re-open grill branch {item.QuestionId}");
+            AutomationProperties.SetName(pill, $"Re-open clarifying branch {item.QuestionId}");
+            ToolTip.SetTip(pill, $"Re-open question {item.QuestionId} to revise your answer (marks downstream candidates stale)");
             string qid = item.QuestionId;
             pill.Click += (_, _) => ReopenGrillBranch(qid);
             GrillSummaryPanel.Children.Add(pill);
@@ -1526,6 +1686,8 @@ public partial class NotebookWorkspaceView : UserControl
                 HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 Content = new StackPanel { Spacing = 2, Children = { topGrid, impactTb } }
             };
+            AutomationProperties.SetName(btn, $"Choose option: {opt.Label}");
+            ToolTip.SetTip(btn, $"{opt.Label} — {opt.ImpactPreview}");
             if (opt.IsSuggestedDefault)
                 btn.Bind(Button.BorderBrushProperty, btn.GetResourceObservable("PrimaryBrush"));
 
@@ -1628,10 +1790,113 @@ public partial class NotebookWorkspaceView : UserControl
         // Tab 4: 3D Wing
         BindWing3dTab(displayCandidate);
 
-        // Tab 5: Scorecard & FoilReq
+        // Tab 5: Scorecard & FoilReq + 3-Way Revision vs Prompt Goal comparison (only build 3-way rows when Scorecard tab is active)
         string verLabel = sessionSnapshot?.Requirements.Count > 0 ? sessionSnapshot.Requirements[^1].OrdinalLabel : "v1.0";
         ScorecardTabPanel.Bind(scorecard, FoilReqSerializer.Format(currentDoc), verLabel);
+        if (activeTabIndex == TabScorecard)
+            BindThreeWayGoalComparison(verLabel);
         LastBindTiming = new NotebookBindTiming(displayCandidate.CandidateId, generation, bindClock.Elapsed.TotalMilliseconds, missing.Count > 0);
+    }
+
+    private void BindThreeWayGoalComparison(string? verLabel)
+    {
+        RevisionGoalTargets? targets = null;
+        if (currentDoc is not null)
+        {
+            string sourceLabel = string.IsNullOrWhiteSpace(verLabel)
+                ? "Active Notebook brief"
+                : $"Active Notebook brief ({verLabel})";
+            targets = RevisionGoalTargets.FromFoilReq1(currentDoc, sourceLabel);
+        }
+        else if (controller?.Setup.PreviewGoalState is { } goalState)
+        {
+            targets = RevisionGoalTargets.FromGoalState(goalState, "Active Setup goal state");
+        }
+
+        var snapshots = BuildGoalComparisonSnapshots(targets);
+        ScorecardTabPanel.BindGoalComparison(targets, snapshots);
+    }
+
+    private IReadOnlyList<RevisionSnapshotInput> BuildGoalComparisonSnapshots(RevisionGoalTargets? targets)
+    {
+        var list = new List<RevisionSnapshotInput>();
+        var seenHashes = new HashSet<string>(StringComparer.Ordinal);
+        var seenLabels = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var cand in EffectiveCandidates())
+        {
+            if (!IsCertified(cand)) continue;
+            if (!seenLabels.Add(cand.CandidateId)) continue;
+            seenHashes.Add(cand.SurfaceHash);
+            list.Add(SnapshotFromCandidate(cand));
+        }
+
+        // Also include accepted document revisions (r1, r2, r3...) from AuthoringSession when bound, cached by accepted ID.
+        if (controller is not null)
+        {
+            try
+            {
+                var env = controller.ActiveSession.Envelope();
+                if (env.Accepted.Length > 0)
+                {
+                    var sourceById = env.Sources.ToDictionary(s => s.Id, StringComparer.Ordinal);
+                    var designById = env.Designs.ToDictionary(d => d.Id, StringComparer.Ordinal);
+                    for (int i = 0; i < env.Accepted.Length; i++)
+                    {
+                        var acc = env.Accepted[i];
+                        string revLabel = $"r{i + 1}";
+                        if (!seenLabels.Add(revLabel)) continue;
+                        if (designById.TryGetValue(acc.DesignId, out var des) && seenHashes.Contains(des.SurfaceHash))
+                            continue;
+
+                        if (!acceptedRevisionSnapshotCache.TryGetValue(acc.Id, out var snap))
+                        {
+                            if (!sourceById.TryGetValue(acc.SourceId, out var src)) continue;
+                            byte[] bytes = Convert.FromBase64String(string.Concat(src.Utf8Base64Chunks));
+                            snap = RevisionSnapshotInput.FromFoilBytes(
+                                bytes,
+                                revLabel,
+                                provenanceNote: $"Accepted revision {revLabel}",
+                                riderLoadNewtons: targets?.RiderLoadNewtons);
+                            acceptedRevisionSnapshotCache[acc.Id] = snap;
+                        }
+                        list.Add(snap);
+                    }
+                }
+            }
+            catch (ContractError)
+            {
+            }
+        }
+
+        return list;
+    }
+
+    private static RevisionSnapshotInput SnapshotFromCandidate(CandidateIterationRecord cand)
+    {
+        var d = cand.Delta;
+        var toOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "takeoff");
+        var glOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "glide") ?? cand.OperatingPoints.ElementAtOrDefault(1) ?? toOp;
+        var drOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "steep_drop") ?? cand.OperatingPoints.LastOrDefault();
+
+        double archMm = 0.5 * d.SpanMeters * 1000.0 * Math.Abs(double.SinPi(d.AnhedralDeg / 180.0));
+        return new RevisionSnapshotInput(
+            RevisionLabel: cand.CandidateId,
+            ProvenanceNote: $"Notebook {cand.CandidateId} ({d.RootProfileId} -> {d.TipProfileId})",
+            SpanMm: d.SpanMeters * 1000.0,
+            AreaCm2: d.AreaSquareMeters * 1e4,
+            AspectRatio: d.AspectRatio,
+            RootChordMm: d.RootChordMeters * 1000.0,
+            TipChordMm: d.TipChordMeters * 1000.0,
+            RootThicknessPercent: d.RootThicknessRatio * 100.0,
+            AnhedralOrArchMm: archMm,
+            WashoutDeg: d.WashoutDeg,
+            CruiseGlideLd: glOp?.WingOnlyLd,
+            CruiseSpeedKnots: glOp?.SpeedKn,
+            TakeoffSpeedKnots: toOp?.SpeedKn,
+            MinCp: drOp?.CpMin,
+            CavitationVCritKnots: drOp is { DepthUnset: false } ? drOp.VCritKn : null,
+            CavitationMargin: drOp is { DepthUnset: false } ? drOp.CavMargin : null);
     }
 
     private enum ProjectionKind { Surface, Panel }
@@ -2212,6 +2477,8 @@ public partial class NotebookWorkspaceView : UserControl
         string dsl = currentDoc is not null ? FoilReqSerializer.Format(currentDoc) : "";
         string? verLabel = sessionSnapshot?.Requirements.Count > 0 ? sessionSnapshot.Requirements[^1].OrdinalLabel : null;
         ScorecardTabPanel.Bind(null, dsl, verLabel);
+        if (activeTabIndex == TabScorecard)
+            BindThreeWayGoalComparison(verLabel);
     }
 
     private static void AddCandidatePolarSeries(

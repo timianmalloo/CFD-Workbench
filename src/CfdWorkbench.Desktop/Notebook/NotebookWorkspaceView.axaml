@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:analysis="using:CfdWorkbench.Desktop.Analysis"
+             xmlns:common="using:CfdWorkbench.Desktop.Common"
              xmlns:sweeps="using:CfdWorkbench.Desktop.Sweeps"
              xmlns:setup="using:CfdWorkbench.Desktop.Setup"
              xmlns:notebook="using:CfdWorkbench.Desktop.Notebook"
@@ -13,12 +14,18 @@
             BorderThickness="{StaticResource PropRuleBottom}"
             Padding="{StaticResource Space2}">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="{StaticResource StackGap2}">
-        <!-- Left: Back button + Session title -->
+        <!-- Left: Back button + Studio handoff + Session title -->
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource StackGap2}" VerticalAlignment="Center">
           <Button x:Name="BackToWorkbenchButton"
                   Content="← Workbench"
                   MinHeight="{StaticResource ControlHeight}"
-                  AutomationProperties.Name="Return to Workbench" />
+                  AutomationProperties.Name="Return to Workbench"
+                  ToolTip.Tip="Return to the Manual Workbench without discarding your notebook session" />
+          <Button x:Name="NotebookOpenStudioButton"
+                  Content="⇄ Studio"
+                  MinHeight="{StaticResource ControlHeight}"
+                  AutomationProperties.Name="Switch to CFD Studio"
+                  ToolTip.Tip="Switch to CFD Studio 3D flow workspace on the live foil (Ctrl+\)" />
           <StackPanel VerticalAlignment="Center" Spacing="{StaticResource ActivityRailBadgeGap}">
             <TextBlock x:Name="SessionTitleText"
                        Text="New AI-guided design"
@@ -55,19 +62,27 @@
           </Border>
         </WrapPanel>
 
-        <!-- Right: Candidate selector + sticky Open in CAD Mode -->
-        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource StackGap2}" VerticalAlignment="Center">
+        <!-- Right: Candidate selector + explain + Polar Sweep handoff + sticky Open in CAD Mode -->
+        <WrapPanel Grid.Column="2" Classes="toolbar-wrap" Orientation="Horizontal" VerticalAlignment="Center">
           <ComboBox x:Name="CandidateSelectorCombo"
                     MinHeight="{StaticResource ControlHeight}"
                     MinWidth="{StaticResource SweepInputMinWidth}"
-                    AutomationProperties.Name="Active design candidate" />
+                    AutomationProperties.Name="Active design candidate"
+                    ToolTip.Tip="Switch between generated notebook candidates and the live accepted foil revision" />
+          <common:ExplainFlyoutButton x:Name="ExplainCandidatesButton" TopicId="hydro.multi-point-optimizer" />
+          <Button x:Name="NotebookOpenSweepsButton"
+                  Content="Run Polar Sweep →"
+                  MinHeight="{StaticResource ControlHeight}"
+                  AutomationProperties.Name="Open polar sweeps in Experiment"
+                  ToolTip.Tip="Open Area 4 Experiment to run speed and alpha polar sweeps" />
           <Button x:Name="OpenInCadButton"
                   Classes="primary"
                   Content="Open in CAD Mode →"
                   IsEnabled="False"
                   MinHeight="{StaticResource ControlHeight}"
-                  AutomationProperties.Name="Open active candidate in CAD Mode" />
-        </StackPanel>
+                  AutomationProperties.Name="Open active candidate in CAD Mode"
+                  ToolTip.Tip="Promote the active geometry-checked candidate as the next CAD revision and open Area 2 CAD" />
+        </WrapPanel>
       </Grid>
     </Border>
 
@@ -103,17 +118,20 @@
                   Padding="{StaticResource Space2}">
             <StackPanel Spacing="{StaticResource StackGap1}">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap2}">
-                <TextBlock x:Name="FoilReqPinTitleText"
-                           Grid.Column="0"
-                           Text="FoilReq 1.0"
-                           Classes="pnl-head"
-                           VerticalAlignment="Center" />
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+                  <TextBlock x:Name="FoilReqPinTitleText"
+                             Text="FoilReq 1.0"
+                             Classes="pnl-head"
+                             VerticalAlignment="Center" />
+                  <common:ExplainFlyoutButton x:Name="ExplainBriefFoilReqButton" TopicId="setup.soft-targets" />
+                </StackPanel>
                 <Button x:Name="InspectDslButton"
                         Grid.Column="1"
                         Content="Inspect DSL"
                         MinHeight="{StaticResource CompactTargetSize}"
                         Padding="{StaticResource ChipPadding}"
-                        AutomationProperties.Name="Toggle FoilReq 1.0 DSL drawer" />
+                        AutomationProperties.Name="Toggle FoilReq 1.0 DSL drawer"
+                        ToolTip.Tip="Expand or collapse the canonical FoilReq 1.0 specification derived from your brief" />
               </Grid>
               <WrapPanel x:Name="FoilReqChipsPanel" Classes="toolbar-wrap" Orientation="Horizontal" />
               <TextBox x:Name="FoilReqDrawerBox"
@@ -126,7 +144,8 @@
                        FontSize="{StaticResource CaptionSize}"
                        ScrollViewer.VerticalScrollBarVisibility="Auto"
                        ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                       AutomationProperties.Name="Pinned FoilReq 1.0 DSL" />
+                       AutomationProperties.Name="Pinned FoilReq 1.0 DSL"
+                       ToolTip.Tip="Read-only canonical FoilReq 1.0 requirement specification" />
             </StackPanel>
           </Border>
 
@@ -152,16 +171,18 @@
                             Classes="primary"
                             Content="Configure key"
                             MinHeight="{StaticResource ControlHeight}"
-                            AutomationProperties.Name="Configure BYOK API key" />
+                            AutomationProperties.Name="Configure BYOK API key"
+                            ToolTip.Tip="Open Assistant Settings to configure your provider API key and run model checks" />
                     <Button x:Name="UseManualSetupButton"
                             Content="Use manual Setup / CAD"
                             MinHeight="{StaticResource ControlHeight}"
-                            AutomationProperties.Name="Use manual Setup and CAD offline" />
+                            AutomationProperties.Name="Use manual Setup and CAD offline"
+                            ToolTip.Tip="Switch to offline manual Setup and CAD workspaces without an API key" />
                   </WrapPanel>
                 </StackPanel>
               </Border>
 
-              <!-- AI-06 Unevaluated Model Banner -->
+              <!-- Unevaluated Model Banner -->
               <Border x:Name="UnevaluatedBannerCard"
                       IsVisible="False"
                       Background="{DynamicResource SurfaceBrush}"
@@ -176,7 +197,8 @@
                           Content="Open Settings"
                           HorizontalAlignment="Left"
                           MinHeight="{StaticResource ControlHeight}"
-                          AutomationProperties.Name="Open assistant settings to run model evaluation" />
+                          AutomationProperties.Name="Open assistant settings to run model evaluation"
+                          ToolTip.Tip="Open Assistant Settings to run the model evaluation suite" />
                 </StackPanel>
               </Border>
 
@@ -189,7 +211,10 @@
                       CornerRadius="{StaticResource RoundedSm}"
                       Padding="{StaticResource Space3}">
                 <StackPanel Spacing="{StaticResource StackGap2}">
-                  <TextBlock Text="New AI-guided design" Classes="heading" />
+                  <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+                    <TextBlock Text="New AI-guided design" Classes="heading" VerticalAlignment="Center" />
+                    <common:ExplainFlyoutButton x:Name="ExplainWelcomeBriefButton" TopicId="setup.soft-targets" />
+                  </StackPanel>
                   <TextBlock x:Name="EmptyPromptGuideText"
                              Classes="caption"
                              TextWrapping="Wrap" />
@@ -198,7 +223,8 @@
                             HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Left"
                             MinHeight="{StaticResource ControlHeight}"
-                            AutomationProperties.Name="Starter brief: 90 kg large-wave wingfoil">
+                            AutomationProperties.Name="Starter brief: 90 kg large-wave wingfoil"
+                            ToolTip.Tip="Load the 90 kg large-wave wingfoil starter brief into the prompt composer">
                       <StackPanel Spacing="{StaticResource ActivityRailBadgeGap}">
                         <TextBlock Text="90 kg Large-Wave Wingfoil (F4 Orca concepts)" FontWeight="SemiBold" />
                         <TextBlock Text="Span &lt; 950 cm typo check · AR 12 takeoff tension · steep drops &amp; cutbacks" Classes="caption" TextWrapping="Wrap" />
@@ -208,7 +234,8 @@
                             HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Left"
                             MinHeight="{StaticResource ControlHeight}"
-                            AutomationProperties.Name="Starter brief: 80 kg downwind SUP foil">
+                            AutomationProperties.Name="Starter brief: 80 kg downwind SUP foil"
+                            ToolTip.Tip="Load the 80 kg downwind SUP glide starter brief into the prompt composer">
                       <StackPanel Spacing="{StaticResource ActivityRailBadgeGap}">
                         <TextBlock Text="80 kg Downwind SUP Glide" FontWeight="SemiBold" />
                         <TextBlock Text="Span &lt;= 1,050 mm · 11–16 kn bump-to-bump glide" Classes="caption" TextWrapping="Wrap" />
@@ -218,7 +245,8 @@
                             HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Left"
                             MinHeight="{StaticResource ControlHeight}"
-                            AutomationProperties.Name="Starter brief: 75 kg freeride wingfoil">
+                            AutomationProperties.Name="Starter brief: 75 kg freeride wingfoil"
+                            ToolTip.Tip="Load the 75 kg early-takeoff freeride wingfoil starter brief into the prompt composer">
                       <StackPanel Spacing="{StaticResource ActivityRailBadgeGap}">
                         <TextBlock Text="75 kg Early-Takeoff Freeride Wingfoil" FontWeight="SemiBold" />
                         <TextBlock Text="Span ~850 mm · forgiving pitch · early takeoff under 10 kn" Classes="caption" TextWrapping="Wrap" />
@@ -245,7 +273,7 @@
                 </StackPanel>
               </Border>
 
-              <!-- State 2: Active Serial Matt Pocock Grill-Me Card (strictly 1 active blocking question) -->
+              <!-- State 2: Active Serial Clarifying Question Card (strictly 1 active blocking question) -->
               <Border x:Name="ActiveGrillCard"
                       IsVisible="False"
                       Background="{DynamicResource SurfaceBrush}"
@@ -255,13 +283,17 @@
                       Padding="{StaticResource Space3}">
                 <StackPanel Spacing="{StaticResource StackGap2}">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap2}">
-                    <TextBlock x:Name="GrillBranchBadgeText"
-                               Grid.Column="0"
-                               Classes="pnl-head"
-                               Foreground="{DynamicResource PrimaryBrush}" />
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+                      <TextBlock x:Name="GrillBranchBadgeText"
+                                 Classes="pnl-head"
+                                 Foreground="{DynamicResource PrimaryBrush}"
+                                 VerticalAlignment="Center" />
+                      <common:ExplainFlyoutButton x:Name="ExplainGrillQuestionsButton" TopicId="workflow.proof-gates" />
+                    </StackPanel>
                     <TextBlock x:Name="GrillCategoryText"
                                Grid.Column="1"
-                               Classes="pnl-note" />
+                               Classes="pnl-note"
+                               VerticalAlignment="Center" />
                   </Grid>
                   <TextBlock x:Name="GrillQuestionPromptText"
                              FontWeight="SemiBold"
@@ -275,12 +307,14 @@
                     <TextBox x:Name="GrillCustomAnswerBox"
                              Grid.Column="0"
                              Watermark="Or type a custom engineering answer…"
-                             AutomationProperties.Name="Custom grill answer" />
+                             AutomationProperties.Name="Custom clarifying answer"
+                             ToolTip.Tip="Enter a custom engineering value or preference to resolve the current clarifying question" />
                     <Button x:Name="GrillCustomApplyButton"
                             Grid.Column="1"
                             Content="Apply"
                             MinHeight="{StaticResource ControlHeight}"
-                            AutomationProperties.Name="Apply custom grill answer" />
+                            AutomationProperties.Name="Apply custom clarifying answer"
+                            ToolTip.Tip="Apply your custom answer and update the FoilReq specification" />
                   </Grid>
                   <TextBlock x:Name="GrillErrorText"
                              IsVisible="False"
@@ -291,12 +325,14 @@
                     <Button x:Name="GrillSkipButton"
                             Content="Skip &amp; keep assumption"
                             MinHeight="{StaticResource ControlHeight}"
-                            AutomationProperties.Name="Skip grill question and keep assumption" />
+                            AutomationProperties.Name="Skip clarifying question and keep assumption"
+                            ToolTip.Tip="Skip this clarifying question and keep the flagged default assumption on the scorecard" />
                     <Button x:Name="GrillGenerateNowButton"
                             Classes="primary"
                             Content="Generate candidate now"
                             MinHeight="{StaticResource ControlHeight}"
-                            AutomationProperties.Name="Generate candidate now with remaining open questions flagged" />
+                            AutomationProperties.Name="Generate candidate now with remaining open questions flagged"
+                            ToolTip.Tip="Proceed directly to candidate synthesis while flagging any remaining unanswered questions" />
                   </WrapPanel>
                 </StackPanel>
               </Border>
@@ -320,7 +356,8 @@
                             Grid.Column="1"
                             Content="Cancel"
                             MinHeight="{StaticResource ControlHeight}"
-                            AutomationProperties.Name="Cancel local physics calculation" />
+                            AutomationProperties.Name="Cancel local physics calculation"
+                            ToolTip.Tip="Cancel the active local candidate synthesis and physics run" />
                   </Grid>
                   <TextBlock x:Name="SimulatingStepsText"
                              Classes="pnl-cell"
@@ -365,14 +402,19 @@
                             Classes="primary"
                             Content="Ask AI to repair"
                             MinHeight="{StaticResource ControlHeight}"
-                            AutomationProperties.Name="Ask AI to repair refused candidate through consent preview" />
+                            AutomationProperties.Name="Ask AI to repair refused candidate through consent preview"
+                            ToolTip.Tip="Send the deterministic refusal code to the AI assistant via consent preview to propose a geometry repair" />
                     <Button x:Name="SwitchToCheckedBaselineButton"
                             Content="Inspect checked v1"
                             MinHeight="{StaticResource ControlHeight}"
-                            AutomationProperties.Name="Switch to last geometry-checked candidate" />
+                            AutomationProperties.Name="Switch to last geometry-checked candidate"
+                            ToolTip.Tip="Return to the most recent geometry-checked candidate so you can inspect or promote it to CAD" />
                   </WrapPanel>
                 </StackPanel>
               </Border>
+
+              <!-- Universal Terminal Next Actions Bar -->
+              <common:AiNextActionsBar x:Name="NotebookAiNextActionsBar" />
             </StackPanel>
           </ScrollViewer>
 
@@ -392,18 +434,21 @@
                          TextWrapping="Wrap"
                          MaxHeight="{StaticResource AssistantAnswerMaxHeight}"
                          Watermark="Describe the foil you want to design, or ask to refine the active candidate…"
-                         AutomationProperties.Name="Design brief or refinement prompt" />
+                         AutomationProperties.Name="Design brief or refinement prompt"
+                         ToolTip.Tip="Type a riding brief or refinement prompt and press Ctrl+Enter to submit through consent preview" />
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Bottom">
                   <Button x:Name="SendPromptButton"
                           Classes="primary"
                           Content="Send"
                           MinHeight="{StaticResource ControlHeight}"
-                          AutomationProperties.Name="Send prompt to assistant after consent preview" />
+                          AutomationProperties.Name="Send prompt to assistant after consent preview"
+                          ToolTip.Tip="Preview redacted payload and submit this brief or refinement prompt (Ctrl+Enter)" />
                   <Button x:Name="StopRunButton"
                           Content="Stop"
                           IsVisible="False"
                           MinHeight="{StaticResource ControlHeight}"
-                          AutomationProperties.Name="Stop active request" />
+                          AutomationProperties.Name="Stop active request"
+                          ToolTip.Tip="Cancel the active assistant request or local candidate physics run" />
                 </StackPanel>
               </Grid>
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap2}">
@@ -416,7 +461,8 @@
                         Grid.Column="1"
                         Content="Preview redacted payload"
                         MinHeight="{StaticResource ControlHeight}"
-                        AutomationProperties.Name="Preview byte-exact redacted payload" />
+                        AutomationProperties.Name="Preview byte-exact redacted payload"
+                        ToolTip.Tip="Inspect the exact redacted JSON payload and SHA-256 hash before sending anything to the AI provider" />
               </Grid>
             </StackPanel>
           </Border>
@@ -442,35 +488,42 @@
                               Content="2D Section &amp; Cp"
                               IsChecked="True"
                               MinHeight="{StaticResource ControlHeight}"
-                              AutomationProperties.Name="2D Section and Cp tab" />
+                              AutomationProperties.Name="2D Section and Cp tab"
+                              ToolTip.Tip="Inspect governing station 2D airfoil section, chordwise pressure coefficient, and cavitation threshold" />
                 <ToggleButton x:Name="TabPolarsButton"
                               Content="Polars &amp; Curves"
                               MinHeight="{StaticResource ControlHeight}"
-                              AutomationProperties.Name="Polars and Curves tab" />
+                              AutomationProperties.Name="Polars and Curves tab"
+                              ToolTip.Tip="Inspect wing-only glide ratio vs speed curves and VLM spanwise circulation loading" />
                 <ToggleButton x:Name="TabElevationsButton"
                               Content="Plan &amp; Elevations"
                               MinHeight="{StaticResource ControlHeight}"
-                              AutomationProperties.Name="Plan and Elevations tab" />
+                              AutomationProperties.Name="Plan and Elevations tab"
+                              ToolTip.Tip="Inspect top planform plus orthographic front and starboard wing elevations" />
                 <ToggleButton x:Name="TabWing3dButton"
                               Content="3D Wing"
                               MinHeight="{StaticResource ControlHeight}"
-                              AutomationProperties.Name="3D Wing tab" />
+                              AutomationProperties.Name="3D Wing tab"
+                              ToolTip.Tip="Orbit the interactive 3D wing candidate mesh in shaded or wireframe mode" />
                 <ToggleButton x:Name="TabScorecardButton"
                               Content="Scorecard &amp; FoilReq"
                               MinHeight="{StaticResource ControlHeight}"
-                              AutomationProperties.Name="Scorecard and FoilReq tab" />
+                              AutomationProperties.Name="Scorecard and FoilReq tab"
+                              ToolTip.Tip="Compare up to three revisions against prompt goals and inspect requirement clauses and FoilReq DSL" />
               </WrapPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
                 <ToggleButton x:Name="CompareToggleButton"
                               Content="Compare"
                               IsChecked="False"
                               MinHeight="{StaticResource ControlHeight}"
-                              AutomationProperties.Name="Toggle candidate comparison overlay" />
+                              AutomationProperties.Name="Toggle candidate comparison overlay"
+                              ToolTip.Tip="Overlay the prior checked candidate across Cp, polars, elevations, and scorecard deltas" />
                 <ToggleButton x:Name="TableTwinToggleButton"
                               Content="Table twin"
                               IsChecked="False"
                               MinHeight="{StaticResource ControlHeight}"
-                              AutomationProperties.Name="Toggle accessible table twin" />
+                              AutomationProperties.Name="Toggle accessible table twin"
+                              ToolTip.Tip="Show exact numeric tabular values alongside section pressure and polar charts" />
               </StackPanel>
             </Grid>
           </Border>
@@ -551,16 +604,20 @@
                           Padding="{StaticResource Space2}">
                     <StackPanel Spacing="{StaticResource StackGap1}">
                       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap2}">
-                        <TextBlock x:Name="SectionPlateTitleText"
-                                   Grid.Column="0"
-                                   Text="2D Section &amp; Cp (−Cp upward)"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource ViewportInkBrush}" />
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+                          <TextBlock x:Name="SectionPlateTitleText"
+                                     Text="2D Section &amp; Cp (−Cp upward)"
+                                     FontWeight="SemiBold"
+                                     Foreground="{DynamicResource ViewportInkBrush}"
+                                     VerticalAlignment="Center" />
+                          <common:ExplainFlyoutButton x:Name="ExplainSectionCpButton" TopicId="section.cp-envelope" />
+                        </StackPanel>
                         <TextBlock x:Name="SectionGoverningText"
                                    Grid.Column="1"
                                    Classes="pnl-cell"
                                    FontFamily="{StaticResource MonoFontFamily}"
-                                   Foreground="{DynamicResource PlanMuteBrush}" />
+                                   Foreground="{DynamicResource PlanMuteBrush}"
+                                   VerticalAlignment="Center" />
                       </Grid>
                       <analysis:SectionProfileView x:Name="NotebookSectionProfileView" />
                       <!-- Diverging vik Cp colormap legend reusing Styles.axaml Vik*Brush (ZERO new brushes) -->
@@ -613,15 +670,19 @@
                           Padding="{StaticResource Space2}">
                     <StackPanel Spacing="{StaticResource StackGap1}">
                       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap2}">
-                        <TextBlock x:Name="PolarsWingOnlyHeadingText"
-                                   Grid.Column="0"
-                                   Text="Wing-only L/D vs Speed (kn · Ncrit 2–4 band)"
-                                   Classes="pnl-head" />
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+                          <TextBlock x:Name="PolarsWingOnlyHeadingText"
+                                     Text="Wing-only L/D vs Speed (kn · Ncrit 2–4 band)"
+                                     Classes="pnl-head"
+                                     VerticalAlignment="Center" />
+                          <common:ExplainFlyoutButton x:Name="ExplainPolarsLdButton" TopicId="hydro.glide-ratio-ld" />
+                        </StackPanel>
                         <TextBlock x:Name="PolarsHonestyBadgeText"
                                    Grid.Column="1"
                                    Text="Wing-only L/D"
                                    Classes="pnl-note"
-                                   FontWeight="SemiBold" />
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center" />
                       </Grid>
                       <sweeps:PerformanceCurveChart x:Name="NotebookPerformanceChart" MinHeight="{StaticResource ResultsFieldCanvasMinHeight}" />
                       <TextBlock x:Name="PolarsNoticeText"
@@ -666,10 +727,14 @@
                           CornerRadius="{StaticResource RoundedSm}"
                           Padding="{StaticResource Space2}">
                     <StackPanel Spacing="{StaticResource StackGap1}">
-                      <TextBlock x:Name="PlanformPlateTitleText"
-                                 Text="Top planform (4-CV cubic Bézier rails)"
-                                 FontWeight="SemiBold"
-                                 Foreground="{DynamicResource ViewportInkBrush}" />
+                      <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+                        <TextBlock x:Name="PlanformPlateTitleText"
+                                   Text="Top planform (4-CV cubic Bézier rails)"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource ViewportInkBrush}"
+                                   VerticalAlignment="Center" />
+                        <common:ExplainFlyoutButton x:Name="ExplainElevationsButton" TopicId="cad.anhedral-dihedral" />
+                      </StackPanel>
                       <setup:PlanformPreviewControl x:Name="NotebookPlanformPreview" MinHeight="{StaticResource SetupPreviewHeight}" />
                     </StackPanel>
                   </Border>
