@@ -2,7 +2,7 @@
 id: coordination-wave5-seamless-ux-explain-and-vignettes
 title: "Coordination plan - Wave 5 Seamless Workflow, 100% Tooltips, Ubiquitous Explain, Infeasible Recovery & Automated Teaser Vignettes"
 type: plan
-status: proposed
+status: implemented
 owner: "@neon-wave5-ux-vignettes-20261225"
 tags: [coordination, worktrees, parallelism, ux, explain, tooltips, vignettes, infeasible-recovery]
 links:
@@ -134,6 +134,6 @@ Every track's authored code is scanned at integration by nine repository-wide gu
 
 | | |
 |---|---|
-| **Completed** | Layer state measured (`pack-doctor`, `coord-core`), artifact classes & 9 scan-shaped guards (`GO14a`/`DC-189`) specified, `F0` + 6 disjoint parallel tracks (`T1..T6`) defined and costed |
-| **Remaining** | Clear independent adversary re-check -> execute `F0` -> fan out `T1..T6` in isolated worktrees -> render 5 Maui Wave `.mp4` vignettes -> full ring + 4-lens pre-merge review + join |
-| **Best next action** | Re-verify `3/3 PASS` with the independent Adversary Gate Council, commit `F0` on `wave5/seamless-ux-explain-vignettes`, and launch `T1..T6` in parallel |
+| **Completed** | All tracks (`F0` + `T1..T6`) implemented, verified, and merged onto `wave5/seamless-ux-explain-vignettes`: `F0` (`fde54998`, `45d5f6c9`), `T1` (`7ff9cc07`, re-dispatched onto `codex-cli / gpt-6.3-astra` after `claude-cli` OAuth expiry), `T2` (`38984280`, `codex-cli / gpt-6.3-astra`), `T3` (`baf39597`, AGY `Gemini Neon (High)`), `T4` (`3c2e3ff0`, `codex-cli / gpt-6.3-astra`), `T5` (`0e74248a`, re-dispatched onto AGY `Gemini Neon (High)` after `claude-cli` OAuth expiry), `T6` (`ed0d1a80`, AGY `Gemini Neon (High)`), plus post-join hardening (`1af2fbf3`, `23d69118`, `bcfeed5c`, `4d4e4381`). Rendered & visually inspected all **5 sub-60s `1920×1080 @ 30fps` narrated H.264/AAC `.mp4` Maui Wave teaser videos** (+ `.srt` + `manifest.json`). Cleared **4-Lens Pre-Merge Adversary Council (`4 / 4 PASS`)**, `tools/check-docs.py` (`rc = 0`), `tools/readiness-ring.sh --self-test` (`32 / 32 PASS`), and full `tools/run-tests.sh` ring (**`TESTS-GREEN` in `828 s`**: `1,287` Core + `1,373` Desktop + `616` Analysis + `123` Cli + `88` Python checks, `0` failed). |
+| **Remaining** | Fast-forward `wave5/seamless-ux-explain-vignettes` onto `main`, preserve uncommitted `/dream` `drm-0001` review artifacts, rebuild `Release` + `Debug` binaries, and release leader epoch `108`. |
+| **Best next action** | Smoke-test the updated Maui Wave prompt flow (`r1 -> r2 -> r3` + `?` Explain flyouts + 3-Revision Goal Scorecard) and review the 5 rendered `.mp4` teaser clips and `/dream` `drm-0001` proposals. |

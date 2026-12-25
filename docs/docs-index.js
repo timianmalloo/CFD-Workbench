@@ -17658,7 +17658,7 @@ window.DOCS_INDEX = {
       "path": "docs/coordination/wave5-seamless-ux-explain-and-vignettes.md",
       "title": "Coordination plan - Wave 5 Seamless Workflow, 100% Tooltips, Ubiquitous Explain, Infeasible Recovery & Automated Teaser Vignettes",
       "type": "plan",
-      "status": "proposed",
+      "status": "implemented",
       "owner": "@neon-wave5-ux-vignettes-20261225",
       "phase": "",
       "reviewBy": "2027-03-25",
@@ -17697,7 +17697,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "34ee774b2d6ace93a2f005f3246568cd8e7cc0c4a998c982569c33cdca899392"
+      "sourceSha256": "c79991b49c6ad5f7c46e83499d22bc4224950b5f5f75cdf0314710266af48a6d"
     },
     {
       "id": "coordination-wave6-and-area5-wsl",
@@ -34474,5 +34474,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave5-seamless-ux-explain-and-vignettes"
     }
   ],
-  "graphSha256": "c4adc5ba1ee5a68c78d05f4ad8c9ba6b24e291b7d03e8ca06a0bb5d80d832153"
+  "graphSha256": "7d6d56ffc1f1309e4c2c44ce007651777bfe98914e84a9982b067ba31e997814"
 };

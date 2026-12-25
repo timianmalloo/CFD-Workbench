@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-24T21:18:19Z",
+  "generated": "2026-12-25T21:39:09Z",
   "audit": [
     {
       "actor": null,
@@ -56691,6 +56691,256 @@ window.AUDIT_DATA = {
         "sha": "0b2d8ce51a9802e6f02846bb8c94af915d0d7e33",
         "short": "0b2d8ce51",
         "branch": "feat/e2e-wing-council-sse-console",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MAQ9426M2VES17Y4DCXMK7WC",
+      "shortname": "while i smoke test: /ui-design analyze the entire workflow (seamless pro…",
+      "datetime": "2026-12-25T18:58:55Z",
+      "session": "prompt-log",
+      "prompt": "while i smoke test: /ui-design analyze the entire workflow (seamless prompt <-> CAD <-> simulation transitions, full tooltips & discoverability, ubiquitous Explain why/what/how across all engineering/design/simulation aspects), create punchlist and execute via /prepare-for-coordination and /execute-with-coordination; in parallel design & build automated sub-1-minute narrated teaser video screen-recorder vignettes from wing foil prompt.txt",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MAQJ9CWY82PFTT303FDE8796",
+      "shortname": "wave5-ui-design-seamless-workflow-explain-and-infeasible-recovery",
+      "datetime": "2026-12-25T21:39:07Z",
+      "session": "neon-wave5-ux-vignettes-20261225",
+      "prompt": "while i smoke test: /ui-design analyze the entire workflow (seamless prompt <-> CAD <-> simulation transitions, full tooltips & discoverability, ubiquitous Explain why/what/how across all engineering/design/simulation aspects), create punchlist and execute via /prepare-for-coordination and /execute-with-coordination; in parallel design & build automated sub-1-minute narrated teaser video screen-recorder vignettes from wing foil prompt.txt; also resolve smoke-test Infeasible / Blocking issue found during cross-check with quantitative diagnosis, feasibility recovery, and universal Next actions.",
+      "summary": "Produced interactive 5-tab dependency-free mockup (81/81 Light/Dark/HighContrast pairings PASS) and 13-finding rubric critique & 24-item repair punchlist covering bi-directional Studio-CAD-Section-Simulation handoffs, 100% shortcut-bearing tooltips, 58-topic offline ExplainFlyoutButton catalog, 3-way RevisionGoalScorecard, Maui wave trim-speed bracketing, council Stage-2 feasibility repair + Closest-Feasible fallback, and universal AiNextActionsBar.",
+      "kind": "skill",
+      "skill": "ui-design",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/mockups/seamless-workflow-explain.html",
+        "docs/reviews/ui-seamless-workflow-explain.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Audit end-to-end prompt-CAD-simulation workflow, tooltip discoverability, ubiquitous Explain, and infeasible council recovery into a verified mockup and ranked repair punchlist.",
+      "done_when": "Mockup passes 81/81 contrast pairings across 3 themes and independent 3-lens Adversary Council clears ui-seamless-workflow-explain.md at 3/3 PASS.",
+      "tier": "T2",
+      "fan_out": 1,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-25T18:59:00Z",
+      "duration_seconds": 9607.0,
+      "git": {
+        "sha": "4d4e4381783f48b79986512e4eba9161762718d0",
+        "short": "4d4e43817",
+        "branch": "wave5/seamless-ux-explain-vignettes",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MAQJ9DADZ6JGQ3P9A7NMJB9Y",
+      "shortname": "wave5-proposal-automated-teaser-vignette-recorder",
+      "datetime": "2026-12-25T21:39:08Z",
+      "session": "neon-wave5-ux-vignettes-20261225",
+      "prompt": "Design and build automated sub-1-minute narrated teaser video screen-recorder vignettes starting from wing foil prompt.txt through prompt edits, CAD sculpting, multi-fidelity simulation, and 3-version goal comparison without manual capture.",
+      "summary": "Authored and Adversary-cleared proposal for zero-NuGet off-screen 1920x1080@30fps WS_EX_NOACTIVATE RenderTargetBitmap + Skia broadcast HUD + Windows SAPI speech + Media Foundation IMFSinkWriter H.264/AAC MP4 vignette director (--record-vignettes) producing 5 sub-60s narrated Maui Wave clips without touching physical OS mouse or focus.",
+      "kind": "skill",
+      "skill": "create-proposal",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proposals/automated-teaser-vignette-recorder.md",
+        "docs/proposals/automated-teaser-vignette-recorder.html"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Design a zero-focus-steal, zero-NuGet automated 1080p@30fps narrated MP4 teaser vignette pipeline over the Maui wave foil workflow.",
+      "done_when": "Proposal passes independent 3-lens Adversary review and check-docs.py.",
+      "tier": "T1",
+      "fan_out": 1,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-25T19:08:00Z",
+      "duration_seconds": 9068.0,
+      "git": {
+        "sha": "4d4e4381783f48b79986512e4eba9161762718d0",
+        "short": "4d4e43817",
+        "branch": "wave5/seamless-ux-explain-vignettes",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MAQJ9DPM8NX9CCT355JT309M",
+      "shortname": "wave5-prepare-for-coordination-f0-and-t1-t6",
+      "datetime": "2026-12-25T21:39:08Z",
+      "session": "neon-wave5-ux-vignettes-20261225",
+      "prompt": "Create Wave-5 parallel coordination plan across Antigravity and local CLI harnesses for seamless workflow UX, 100% tooltips, ubiquitous Explain, infeasible council recovery, and automated teaser vignettes.",
+      "summary": "Measured coordination layer state (pack-doctor 22 PASS/0 FAIL), pinned leader epoch 108, specified 9 repository-wide scan guards (GO14a), and partitioned Wave 5 into serial foundation F0 plus 6 zero-overlap parallel worktree tracks (T1..T6).",
+      "kind": "skill",
+      "skill": "prepare-for-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/wave5-seamless-ux-explain-and-vignettes.md",
+        "docs/coordination/wave5-seamless-ux-explain-and-vignettes.html"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Partition Wave-5 UX, Explain, Infeasible-Recovery, and Vignette implementation into zero-overlap worktree tracks isolated from the primary checkout.",
+      "done_when": "Coordination plan clears independent Simplifier/Test Architect Adversary gate with pairwise disjoint file sets and joint scan-guard satisfiability.",
+      "tier": "T2",
+      "fan_out": 1,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-25T19:16:00Z",
+      "duration_seconds": 8588.0,
+      "git": {
+        "sha": "4d4e4381783f48b79986512e4eba9161762718d0",
+        "short": "4d4e43817",
+        "branch": "wave5/seamless-ux-explain-vignettes",
+        "pushed": null
+      }
+    },
+    {
+      "id": "al-01MAQJ9E30VGH2MJD0ZDB0S63S",
+      "shortname": "wave5-execute-with-coordination-seamless-ux-explain-and-5-mp4-vignettes",
+      "datetime": "2026-12-25T21:39:09Z",
+      "session": "neon-wave5-ux-vignettes-20261225",
+      "prompt": "while i smoke test: /ui-design analyze the entire workflow (seamless prompt <-> CAD <-> simulation transitions, full tooltips & discoverability, ubiquitous Explain why/what/how across all engineering/design/simulation aspects), create punchlist and execute via /prepare-for-coordination and /execute-with-coordination; in parallel design & build automated sub-1-minute narrated teaser video screen-recorder vignettes from wing foil prompt.txt; also resolve smoke-test Infeasible / Blocking issue found during cross-check with quantitative diagnosis, feasibility recovery, and universal Next actions.",
+      "summary": "Delivered F0 + 6 parallel worktree tracks (T1, T2, T4 via codex-cli/gpt-6.3-astra; T3, T5, T6 via AGY Gemini Neon High after claude-cli OAuth expiry auto-rebalance), rendered and visually inspected 5 sub-60s 1920x1080@30fps narrated Maui Wave MP4 teaser videos + SRT captions, registered 4 defect classes, cleared 4-Lens Pre-Merge Adversary Council (4/4 PASS), check-docs.py (rc=0), readiness-ring --self-test (32/32 PASS), and full tools/run-tests.sh ring (TESTS-GREEN in 828s: 3,487 passed, 0 failed).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/wave5-seamless-ux-explain-and-vignettes.md",
+        "docs/lessons/defect-classes.md",
+        "src/CfdWorkbench.Core/Explain/EngineeringExplainCatalog.cs",
+        "src/CfdWorkbench.Core/Explain/RevisionGoalScorecard.cs",
+        "tests/CfdWorkbench.Desktop.Tests/Vignettes/VignetteDirectorRunner.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Execute F0 + parallel tracks T1..T6, render all 5 narrated 1080p Maui Wave MP4 vignettes, clear 4-lens pre-merge adversary council, and pass full tools/run-tests.sh ring with 0 failures.",
+      "done_when": "All 5 MP4 vignettes rendered & frame-inspected, 4-lens Pre-Merge Adversary Council at 4/4 PASS, check-docs.py rc=0, and tools/run-tests.sh exits 0 (TESTS-GREEN).",
+      "tier": "T2",
+      "fan_out": 6,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-25T19:33:00Z",
+      "duration_seconds": 7569.0,
+      "agent_runs": [
+        {
+          "agent": "t2-cad-section-codex",
+          "started_at": "2026-12-25T19:53:45Z",
+          "ended_at": "2026-12-25T20:10:33Z",
+          "duration_seconds": 1008.0,
+          "calls": 76,
+          "budget_calls": 80,
+          "over_budget": false
+        },
+        {
+          "agent": "t4-analysis-sweeps-codex",
+          "started_at": "2026-12-25T19:53:46Z",
+          "ended_at": "2026-12-25T20:09:33Z",
+          "duration_seconds": 947.0,
+          "calls": 71,
+          "budget_calls": 75,
+          "over_budget": false
+        },
+        {
+          "agent": "t1-studio-codex",
+          "started_at": "2026-12-25T19:54:43Z",
+          "ended_at": "2026-12-25T20:16:42Z",
+          "duration_seconds": 1319.0,
+          "calls": 88,
+          "budget_calls": 90,
+          "over_budget": false
+        },
+        {
+          "agent": "t3-setup-notebook-neon",
+          "started_at": "2026-12-25T19:53:50Z",
+          "ended_at": "2026-12-25T20:06:10Z",
+          "duration_seconds": 740.0,
+          "calls": 41,
+          "budget_calls": 60,
+          "over_budget": false
+        },
+        {
+          "agent": "t6-vignette-director-neon",
+          "started_at": "2026-12-25T19:53:52Z",
+          "ended_at": "2026-12-25T20:11:25Z",
+          "duration_seconds": 1053.0,
+          "calls": 52,
+          "budget_calls": 70,
+          "over_budget": false
+        },
+        {
+          "agent": "t5-run-results-dialogs-neon",
+          "started_at": "2026-12-25T19:54:48Z",
+          "ended_at": "2026-12-25T20:13:05Z",
+          "duration_seconds": 1097.0,
+          "calls": 58,
+          "budget_calls": 75,
+          "over_budget": false
+        }
+      ],
+      "parallelism": {
+        "agent_seconds": 6164.0,
+        "span_seconds": 1377.0,
+        "speedup": 4.48,
+        "peak_concurrency": 6
+      },
+      "persona_yield": [
+        {
+          "persona": "Security & Privacy Architect",
+          "raised": 1,
+          "accepted": 1
+        },
+        {
+          "persona": "SRE & Reliability Diagnostician",
+          "raised": 0,
+          "accepted": 0
+        },
+        {
+          "persona": "UX & Accessibility",
+          "raised": 0,
+          "accepted": 0
+        },
+        {
+          "persona": "Test Architect",
+          "raised": 0,
+          "accepted": 0
+        }
+      ],
+      "git": {
+        "sha": "4d4e4381783f48b79986512e4eba9161762718d0",
+        "short": "4d4e43817",
+        "branch": "wave5/seamless-ux-explain-vignettes",
         "pushed": null
       }
     }
