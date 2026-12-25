@@ -47,6 +47,15 @@ public sealed class FindAlphaDialog : Window
         FontSize = fontSize;
 
         AutomationProperties.SetName(this, "Find operating α");
+        ToolTip.SetTip(TargetInput, "Enter the lift coefficient to reach");
+        ToolTip.SetTip(LowerInput, "Enter the lowest angle to search in degrees");
+        ToolTip.SetTip(UpperInput, "Enter the highest angle to search in degrees");
+        ToolTip.SetTip(FindButton, "Search the angle range for the target lift coefficient");
+        ToolTip.SetTip(ApplyButton, "Use this angle in Analysis without running an evaluation");
+        ToolTip.SetTip(CancelButton, "Close without applying an angle");
+        AutomationProperties.SetName(FindButton, "Find operating angle");
+        AutomationProperties.SetName(ApplyButton, "Apply the angle to Analysis");
+        AutomationProperties.SetName(CancelButton, "Cancel angle search");
         AutomationProperties.SetName(TargetInput, "Target CL");
         AutomationProperties.SetName(LowerInput, "Bracket lower α in degrees");
         AutomationProperties.SetName(UpperInput, "Bracket upper α in degrees");

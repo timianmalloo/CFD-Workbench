@@ -16,6 +16,14 @@ public partial class ConditionsBand : UserControl
     public ConditionsBand()
     {
         InitializeComponent();
+        BandRow.Children.Insert(BandRow.Children.IndexOf(SpeedUnit) + 1,
+            EngineeringHelp.Create("hydro.reynolds-number", () => DerivedRe.Text));
+        BandRow.Children.Insert(BandRow.Children.IndexOf(WaterInput) + 1,
+            EngineeringHelp.Create("setup.water-properties", () => (WaterInput.SelectedItem as ComboBoxItem)?.Content?.ToString()));
+        BandRow.Children.Insert(BandRow.Children.IndexOf(DepthInput) + 2,
+            EngineeringHelp.Create("hydro.cavitation-number-sigma", () => DerivedSigma.Text));
+        BandRow.Children.Insert(BandRow.Children.IndexOf(FindAlphaButton) + 1,
+            EngineeringHelp.Create("hydro.lift-coefficient", () => $"α = {AlphaInput.Text}°"));
         EvaluateButton.Click += (_, _) => Activate();
         FindAlphaButton.Click += (_, _) => OpenFindAlpha();
         SpeedInput.PropertyChanged += (_, args) => { if (args.Property == TextBox.TextProperty) Edited(); };
@@ -108,6 +116,7 @@ public partial class ConditionsBand : UserControl
     {
         Running = state == RunState.Running;
         EvaluateButton.Content = Running ? "Cancel" : "Evaluate";
+        ToolTip.SetTip(EvaluateButton, Running ? "Cancel the current evaluation" : "Evaluate the current foil at these conditions");
         EvaluateButton.Classes.Set("primary", !Running);
         EvaluateButton.Classes.Set("outline", Running);
         Avalonia.Automation.AutomationProperties.SetName(EvaluateButton, Running ? "Cancel evaluation" : "Evaluate");
@@ -178,7 +187,7 @@ public partial class ConditionsBand : UserControl
         }
     }
 
-    private void Activate()
+    internal void Activate()
     {
         if (Running) { CancelRequested?.Invoke(); return; }
         try

@@ -19,6 +19,7 @@ public partial class ComparePane : UserControl
     public ComparePane()
     {
         InitializeComponent();
+        InitializeScorecard();
         BasePicker.MinWidth = ComparedPicker.MinWidth = 180;
         BasePicker.MaxWidth = ComparedPicker.MaxWidth = 340;
         BaseLabel.Text = Labels.BaseRunLabel;
@@ -49,12 +50,13 @@ public partial class ComparePane : UserControl
     }
 
     /// <summary>Focus lands on the Base picker when the tab opens; posted, because the tab content is realised by the same layout pass.</summary>
-    public void FocusBase() => Avalonia.Threading.Dispatcher.UIThread.Post(() => BasePicker.Focus(), Avalonia.Threading.DispatcherPriority.Input);
+    public void FocusBase() => Avalonia.Threading.Dispatcher.UIThread.Post(() => (GoalView.IsVisible ? revisionPickers[0] : BasePicker).Focus(), Avalonia.Threading.DispatcherPriority.Input);
 
     public void Bind(WorkbenchController source)
     {
         ArgumentNullException.ThrowIfNull(source);
         controller = source;
+        RefreshScorecard();
         if (source.Inspection is null)
         {
             Render(new CompareViewModel(CompareState.NoSecondRun, "", null, [Labels.NeedsTwoRuns], null, null, [], [], null), [], null, null, false);

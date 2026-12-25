@@ -11,9 +11,9 @@
           <TextBlock x:Name="PinSummaryText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
         </StackPanel>
         <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
-          <Button x:Name="RunLocalButton" Classes="primary" Content="Run locally" AutomationProperties.Name="Run queued sweep locally in process" />
-          <Button x:Name="CancelRunButton" Content="Cancel" IsEnabled="False" AutomationProperties.Name="Cancel active local sweep run" />
-          <Button x:Name="OpenResultsButton" Content="Open Polars →" IsEnabled="False" AutomationProperties.Name="Open sweep polar charts" />
+          <Button x:Name="RunLocalButton" ToolTip.Tip="Run the queued samples on this computer" Classes="primary" Content="Run locally" AutomationProperties.Name="Run queued sweep locally in process" />
+          <Button x:Name="CancelRunButton" ToolTip.Tip="Stop the active sweep and retain completed samples" Content="Cancel" IsEnabled="False" AutomationProperties.Name="Cancel active local sweep run" />
+          <Button x:Name="OpenResultsButton" ToolTip.Tip="Inspect the sweep curves and sample table" Content="Open Polars →" IsEnabled="False" AutomationProperties.Name="Open sweep polar charts" />
         </WrapPanel>
       </StackPanel>
     </Border>

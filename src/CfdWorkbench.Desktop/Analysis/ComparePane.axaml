@@ -2,28 +2,41 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="CfdWorkbench.Desktop.Analysis.ComparePane" AutomationProperties.Name="Compare runs"
              FontFamily="{StaticResource PropFontFamily}">
-  <!-- The Compare tab of the Analysis panel (A3d, design a3d-compare.md 5). Tab order: Base picker, Compared picker, the Inputs table,
-       the Outputs table. The headline is a polite live region. Every string is the Compare projection's or a Labels constant. -->
+  <!-- The run comparison keeps its pickers while the goal scorecard is open. -->
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="{StaticResource Space1}" Spacing="{StaticResource StackGap2}">
-      <WrapPanel Orientation="Horizontal">
-        <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" Margin="{StaticResource Space1}">
-          <TextBlock x:Name="BaseLabel" Classes="pnl-cell" VerticalAlignment="Center" />
-          <ComboBox x:Name="BasePicker" x:FieldModifier="public" />
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" Margin="{StaticResource Space1}">
-          <TextBlock x:Name="ComparedLabel" Classes="pnl-cell" VerticalAlignment="Center" />
-          <ComboBox x:Name="ComparedPicker" x:FieldModifier="public" />
-        </StackPanel>
-        <Button x:Name="EstimatorButton" x:FieldModifier="public" Classes="modebar outline" IsVisible="False" Margin="{StaticResource Space1}" VerticalAlignment="Center" />
+      <WrapPanel x:Name="CompareModes" Classes="toolbar-wrap">
+        <Button x:Name="GoalModeButton" Classes="modebar outline" Content="Goal Scorecard (3-Revision)"
+                AutomationProperties.Name="Goal Scorecard (3-Revision)"
+                ToolTip.Tip="Compare up to three CAD revisions against the active design goals" />
+        <Button x:Name="EvaluateRevisionButton" Classes="modebar primary" IsVisible="False"
+                Content="Evaluate current CAD revision" AutomationProperties.Name="Evaluate current CAD revision"
+                ToolTip.Tip="Evaluate the active revision at the current Analysis conditions" />
       </WrapPanel>
-      <TextBlock x:Name="HeadlineText" Classes="pnl-head" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-      <TextBlock x:Name="StatusText" Classes="pnl-note" IsVisible="False" />
-      <StackPanel x:Name="NoticeHost" Spacing="2" />
-      <StackPanel x:Name="ColumnsHost" Spacing="2" />
-      <StackPanel x:Name="InputsTable" x:FieldModifier="public" Focusable="True" AutomationProperties.Name="Compared inputs" />
-      <StackPanel x:Name="OutputsTable" x:FieldModifier="public" Focusable="True" AutomationProperties.Name="Compared outputs" />
-      <TextBlock x:Name="FootnoteText" Classes="pnl-note" TextWrapping="Wrap" />
+      <StackPanel x:Name="GoalView" IsVisible="False" Spacing="{StaticResource StackGap1}">
+        <WrapPanel x:Name="RevisionPickers" Classes="toolbar-wrap" />
+        <StackPanel x:Name="GoalRows" Spacing="{StaticResource StackGap1}" />
+      </StackPanel>
+      <StackPanel x:Name="RunView" Spacing="{StaticResource StackGap2}">
+        <WrapPanel Orientation="Horizontal">
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" Margin="{StaticResource Space1}">
+            <TextBlock x:Name="BaseLabel" Classes="pnl-cell" VerticalAlignment="Center" />
+            <ComboBox x:Name="BasePicker" ToolTip.Tip="Choose the reference run for differences" x:FieldModifier="public" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" Margin="{StaticResource Space1}">
+            <TextBlock x:Name="ComparedLabel" Classes="pnl-cell" VerticalAlignment="Center" />
+            <ComboBox x:Name="ComparedPicker" ToolTip.Tip="Choose the run to compare with the reference" x:FieldModifier="public" />
+          </StackPanel>
+          <Button x:Name="EstimatorButton" ToolTip.Tip="Evaluate the same conditions with the estimator and compare both methods" AutomationProperties.Name="Evaluate the same conditions with the estimator and compare both methods" x:FieldModifier="public" Classes="modebar outline" IsVisible="False" Margin="{StaticResource Space1}" VerticalAlignment="Center" />
+        </WrapPanel>
+        <TextBlock x:Name="HeadlineText" Classes="pnl-head" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <TextBlock x:Name="StatusText" Classes="pnl-note" IsVisible="False" />
+        <StackPanel x:Name="NoticeHost" Spacing="2" />
+        <StackPanel x:Name="ColumnsHost" Spacing="2" />
+        <StackPanel x:Name="InputsTable" x:FieldModifier="public" Focusable="True" AutomationProperties.Name="Compared inputs" />
+        <StackPanel x:Name="OutputsTable" x:FieldModifier="public" Focusable="True" AutomationProperties.Name="Compared outputs" />
+        <TextBlock x:Name="FootnoteText" Classes="pnl-note" TextWrapping="Wrap" />
+      </StackPanel>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

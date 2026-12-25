@@ -48,6 +48,7 @@ public partial class LayersPane : UserControl
                 if (!rows.TryGetValue(layer.Id, out var row)) rows[layer.Id] = row = Create(layer.Id);
                 row.Check.Content = layer.Title;
                 row.Check.IsChecked = controller.IsLayerVisible(layer.Id);
+                ToolTip.SetTip(row.Check, $"Show or hide the {layer.Title} layer");
                 AutomationProperties.SetName(row.Check, layer.Title + " layer");
                 row.Legend.Text = layer.Note is { Length: > 0 } note ? layer.Legend + " · " + note : layer.Legend;
                 if (LayerList.Children.IndexOf(row.Root) != index)

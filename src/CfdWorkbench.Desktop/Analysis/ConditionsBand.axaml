@@ -13,26 +13,26 @@
     <StackPanel Spacing="0">
       <StackPanel x:Name="BandRow" Orientation="Horizontal" Spacing="{StaticResource NavbarGap}" VerticalAlignment="Center">
         <TextBlock Text="Speed" VerticalAlignment="Center" />
-        <TextBox x:Name="SpeedInput" Classes="cond-input" Text="5.14" Width="{StaticResource PropValueMinWidth}"
+        <TextBox x:Name="SpeedInput" ToolTip.Tip="Enter the foil speed in the displayed unit" Classes="cond-input" Text="5.14" Width="{StaticResource PropValueMinWidth}"
                  AutomationProperties.Name="Speed in metres per second" />
         <TextBlock x:Name="SpeedUnit" Text="m/s" VerticalAlignment="Center" />
-        <ComboBox x:Name="WaterInput" SelectedIndex="0" MinWidth="{StaticResource PropValueMinWidth}"
+        <ComboBox x:Name="WaterInput" ToolTip.Tip="Choose fresh or salt water at the displayed temperature" SelectedIndex="0" MinWidth="{StaticResource PropValueMinWidth}"
                   FontSize="{DynamicResource PropFontSize}"
                   AutomationProperties.Name="Water record">
           <ComboBoxItem Content="Salt · 15 °C" />
           <ComboBoxItem Content="Fresh · 15 °C" />
         </ComboBox>
         <TextBlock Text="Depth h_ref" VerticalAlignment="Center" />
-        <TextBox x:Name="DepthInput" Classes="cond-input" Watermark="Not set" Width="{StaticResource PropValueMinWidth}"
+        <TextBox x:Name="DepthInput" ToolTip.Tip="Enter submergence in metres or leave blank for unknown depth" Classes="cond-input" Watermark="Not set" Width="{StaticResource PropValueMinWidth}"
                  AutomationProperties.Name="Reference depth in metres, not set when empty" />
         <TextBlock Text="m" VerticalAlignment="Center" />
         <TextBlock Text="α" VerticalAlignment="Center" />
-        <TextBox x:Name="AlphaInput" Classes="cond-input" Text="2.00" Width="{StaticResource PropValueMinWidth}"
+        <TextBox x:Name="AlphaInput" ToolTip.Tip="Enter the angle of attack in degrees" Classes="cond-input" Text="2.00" Width="{StaticResource PropValueMinWidth}"
                  AutomationProperties.Name="Incidence alpha in degrees" />
         <TextBlock Text="°" VerticalAlignment="Center" />
-        <Button x:Name="EvaluateButton" Classes="modebar primary" Content="Evaluate" AutomationProperties.Name="Evaluate" />
+        <Button x:Name="EvaluateButton" ToolTip.Tip="Evaluate the current foil at these conditions" Classes="modebar primary" Content="Evaluate" AutomationProperties.Name="Evaluate" />
         <!-- Find α (DR-DXM-6): the 24 px target with the navbar padding keeps the band at 41 px, as the More button does (Ruling 112). -->
-        <Button x:Name="FindAlphaButton" Content="Find α…" VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
+        <Button x:Name="FindAlphaButton" ToolTip.Tip="Find the angle of attack for a target lift coefficient" Content="Find α…" VerticalAlignment="Center" VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                 FontSize="{DynamicResource PropFontSize}" MinHeight="{StaticResource CompactTargetSize}"
                 Padding="{StaticResource NavbarButtonPadding}" AutomationProperties.Name="Find operating alpha" />
         <Border Height="{StaticResource CompactTargetSize}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="{StaticResource HairlineLeft}" Margin="{StaticResource NavbarButtonPadding}" />
@@ -46,7 +46,7 @@
         <!-- Ruling 101 3d (layout D): a default Button is 43 px tall here and stretched the band from 41 to 52 px; the 24 px target with
              the navbar padding keeps the band as tall as its text boxes, and the label is never clipped (MinHeight, not Height).
              F-41: read-only Flyout with TextBlocks rather than invokable MenuItems. -->
-        <Button x:Name="MoreButton" Content="More ▾" IsVisible="False" VerticalAlignment="Center"
+        <Button x:Name="MoreButton" ToolTip.Tip="Show Reynolds number, relative depth and depth Froude number" Content="More ▾" IsVisible="False" VerticalAlignment="Center"
                 MinHeight="{StaticResource CompactTargetSize}" Padding="{StaticResource NavbarButtonPadding}"
                 AutomationProperties.Name="More derived conditions">
           <Button.Flyout>

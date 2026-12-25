@@ -1,3 +1,4 @@
+using CfdWorkbench.Desktop.Analysis;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
@@ -24,6 +25,8 @@ public partial class OptimizeWorkspaceView : UserControl
     public OptimizeWorkspaceView()
     {
         InitializeComponent();
+        EngineeringHelp.Add(MethodHelp, "Multi-point goal seeker", "hydro.multi-point-optimizer");
+        EngineeringHelp.Add(ParetoHelp, "Pareto", "hydro.pareto-front");
         // Per-instance RadioButton GroupNames prevent cross-window ping-pong through Avalonia's static RadioButtonGroupManager.Default.
         string groupSuffix = Guid.NewGuid().ToString("N");
         OptMultipointRadio.GroupName = $"OptPointMode-{groupSuffix}";

@@ -1,3 +1,4 @@
+using CfdWorkbench.Desktop.Analysis;
 using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -13,6 +14,8 @@ public partial class SweepResultsView : UserControl
     public SweepResultsView()
     {
         InitializeComponent();
+        EngineeringHelp.Add(MethodHelp, "Polar", "hydro.polar-sweep");
+        EngineeringHelp.Add(MethodHelp, "Ncrit", "section.boundary-layer-ncrit");
         MetricClButton.Click += (_, _) => controller?.SetMetric(SweepCurveMetric.Cl);
         MetricCdButton.Click += (_, _) => controller?.SetMetric(SweepCurveMetric.CdWing);
         MetricLdButton.Click += (_, _) => controller?.SetMetric(SweepCurveMetric.LdWing);
@@ -117,6 +120,8 @@ public partial class SweepResultsView : UserControl
                 IsChecked = idx == selectedIdx,
                 Classes = { "sweep-table-row" }
             };
+            Avalonia.Automation.AutomationProperties.SetName(rowBtn, $"Inspect sample {idx + 1}");
+            ToolTip.SetTip(rowBtn, $"Show inputs and results for sample {idx + 1}");
             rowBtn.Click += (_, _) => controller?.SelectCase(idx);
             TableTwinRowsHost.Children.Add(rowBtn);
         }
@@ -134,6 +139,8 @@ public partial class SweepResultsView : UserControl
                 IsChecked = idx == selectedIdx,
                 Classes = { "sweep-chip" }
             };
+            Avalonia.Automation.AutomationProperties.SetName(chip, $"Inspect sample {idx + 1}");
+            ToolTip.SetTip(chip, $"Show inputs and results for sample {idx + 1}");
             chip.Click += (_, _) => controller?.SelectCase(idx);
             SmallMultiplesStrip.Children.Add(chip);
         }

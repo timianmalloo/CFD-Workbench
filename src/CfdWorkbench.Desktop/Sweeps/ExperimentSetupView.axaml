@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:common="using:CfdWorkbench.Desktop.Common"
              xmlns:assistant="using:CfdWorkbench.Desktop.Assistant"
              x:Class="CfdWorkbench.Desktop.Sweeps.ExperimentSetupView">
   <!-- XS-03 / UX-17: Experiment setup defines and previews cases only; ZERO Run button exists in this view. -->
@@ -13,11 +14,12 @@
           <TextBlock x:Name="QueuedStatusText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
         </StackPanel>
         <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
-          <Button x:Name="NewSweepButton" Content="New sweep" AutomationProperties.Name="Create a new sweep draft" />
-          <Button x:Name="NewVersionButton" Content="New version" AutomationProperties.Name="Create a new sweep version from selected sweep" />
-          <Button x:Name="RefreshPreviewButton" Content="Refresh preview" AutomationProperties.Name="Refresh case preview" />
-          <Button x:Name="QueueButton" Classes="primary" Content="Queue" IsEnabled="False" AutomationProperties.Name="Queue immutable sweep version" />
-          <Button x:Name="OpenInRunButton" Content="Open Local queue →" IsEnabled="False" AutomationProperties.Name="Open queued sweep in Local queue view" />
+          <StackPanel x:Name="MethodHelp" Orientation="Horizontal" Spacing="{StaticResource StackGap1}" />
+          <Button x:Name="NewSweepButton" ToolTip.Tip="Start a local sweep draft" Content="New sweep" AutomationProperties.Name="Create a new sweep draft" />
+          <Button x:Name="NewVersionButton" ToolTip.Tip="Copy the selected sweep into a new editable version" Content="New version" AutomationProperties.Name="Create a new sweep version from selected sweep" />
+          <Button x:Name="RefreshPreviewButton" ToolTip.Tip="Recalculate the sample list from the current inputs" Content="Refresh preview" AutomationProperties.Name="Refresh case preview" />
+          <Button x:Name="QueueButton" ToolTip.Tip="Save this sweep version to the local queue" Classes="primary" Content="Queue" IsEnabled="False" AutomationProperties.Name="Queue immutable sweep version" />
+          <Button x:Name="OpenInRunButton" ToolTip.Tip="Inspect queued samples before running them" Content="Open Local queue →" IsEnabled="False" AutomationProperties.Name="Open queued sweep in Local queue view" />
         </WrapPanel>
       </StackPanel>
     </Border>
@@ -36,7 +38,10 @@
     </StackPanel>
 
     <!-- AI-09 Experiment assistant bar above EmptyStatePanel/EditorGrid split (R2-08: works on empty state + avoids 280 px clip; ZERO Run buttons per XS-03) -->
-    <assistant:AssistantPromptBar Grid.Row="2" x:Name="ExperimentAssistantBar" Margin="{StaticResource PropLineBelow}" />
+    <StackPanel Grid.Row="2" Margin="{StaticResource PropLineBelow}">
+      <assistant:AssistantPromptBar x:Name="ExperimentAssistantBar" />
+      <common:AiNextActionsBar x:Name="ExperimentActions" />
+    </StackPanel>
 
     <!-- Body: empty state OR configurator + bounded preview table -->
     <Grid Grid.Row="3">
@@ -44,7 +49,7 @@
               BorderBrush="{DynamicResource LineBrush}" BorderThickness="{StaticResource HairlineThickness}" Padding="{StaticResource Space4}">
         <StackPanel Spacing="{StaticResource StackGap2}" HorizontalAlignment="Center" VerticalAlignment="Center">
           <TextBlock x:Name="EmptyStateText" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}" FontSize="{StaticResource BodySize}" />
-          <Button x:Name="EmptyNewSweepButton" Classes="primary" Content="New sweep" HorizontalAlignment="Center" />
+          <Button x:Name="EmptyNewSweepButton" ToolTip.Tip="Create a sweep to sample the current design" AutomationProperties.Name="New sweep" Classes="primary" Content="New sweep" HorizontalAlignment="Center" />
         </StackPanel>
       </Border>
 
@@ -56,41 +61,41 @@
                   MinWidth="{StaticResource SweepInspectorWidth}" MaxWidth="{StaticResource SweepInspectorWidth}">
             <StackPanel Spacing="{StaticResource StackGap2}">
               <TextBlock Text="Sweep name" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
-              <TextBox x:Name="SweepNameBox" AutomationProperties.Name="Sweep name" />
+              <TextBox x:Name="SweepNameBox" ToolTip.Tip="Name this sweep for later comparison" AutomationProperties.Name="Sweep name" />
 
               <TextBlock Text="Case source" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
               <StackPanel Spacing="{StaticResource StackGap1}">
-                <RadioButton x:Name="SourceCartesianRadio" GroupName="SweepSource" Content="Angles × speeds" IsChecked="True" />
-                <RadioButton x:Name="SourceGoalRadio" GroupName="SweepSource" Content="Goal-state operating points" IsEnabled="False" />
+                <RadioButton x:Name="SourceCartesianRadio" ToolTip.Tip="Combine each speed with each angle of attack" AutomationProperties.Name="Angles × speeds" GroupName="SweepSource" Content="Angles × speeds" IsChecked="True" />
+                <RadioButton x:Name="SourceGoalRadio" ToolTip.Tip="Use operating points from the active Setup goals" AutomationProperties.Name="Goal-state operating points" GroupName="SweepSource" Content="Goal-state operating points" IsEnabled="False" />
                 <TextBlock x:Name="GoalSourceNote" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
               </StackPanel>
 
               <TextBlock Text="Local solver tier" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
               <StackPanel Spacing="{StaticResource StackGap1}">
-                <RadioButton x:Name="TierVlmRadio" GroupName="SweepTier" Content="VLM + strip · local calculation" IsChecked="True" />
-                <RadioButton x:Name="TierEstimatorRadio" GroupName="SweepTier" Content="Estimator · local calculation" />
+                <RadioButton x:Name="TierVlmRadio" ToolTip.Tip="Calculate lift and strip loads with the vortex lattice method" AutomationProperties.Name="VLM + strip · local calculation" GroupName="SweepTier" Content="VLM + strip · local calculation" IsChecked="True" />
+                <RadioButton x:Name="TierEstimatorRadio" ToolTip.Tip="Use the faster estimator for an initial comparison" AutomationProperties.Name="Estimator · local calculation" GroupName="SweepTier" Content="Estimator · local calculation" />
               </StackPanel>
 
               <TextBlock Text="Speeds (comma-separated)" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap1}">
-                <TextBox x:Name="SpeedsBox" Grid.Column="0" AutomationProperties.Name="Sweep speeds" />
-                <ComboBox x:Name="SpeedUnitBox" Grid.Column="1" SelectedIndex="0" AutomationProperties.Name="Speed unit">
+                <TextBox x:Name="SpeedsBox" ToolTip.Tip="Enter a comma-separated list of speeds" Grid.Column="0" AutomationProperties.Name="Sweep speeds" />
+                <ComboBox x:Name="SpeedUnitBox" ToolTip.Tip="Choose knots or metres per second for the speed list" Grid.Column="1" SelectedIndex="0" AutomationProperties.Name="Speed unit">
                   <ComboBoxItem Content="kn" />
                   <ComboBoxItem Content="m/s" />
                 </ComboBox>
               </Grid>
 
               <TextBlock Text="Angles α (°, comma-separated)" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
-              <TextBox x:Name="AnglesBox" AutomationProperties.Name="Sweep angles in degrees" />
+              <TextBox x:Name="AnglesBox" ToolTip.Tip="Enter the angles of attack in degrees" AutomationProperties.Name="Sweep angles in degrees" />
 
               <TextBlock Text="Water (ITTC 0–50 °C)" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap1}">
-                <TextBox x:Name="WaterTempBox" Grid.Column="0" AutomationProperties.Name="Water temperature in Celsius" />
-                <CheckBox x:Name="SaltWaterCheck" Grid.Column="1" Content="Salt" IsChecked="True" />
+                <TextBox x:Name="WaterTempBox" ToolTip.Tip="Enter water temperature in degrees Celsius" Grid.Column="0" AutomationProperties.Name="Water temperature in Celsius" />
+                <CheckBox x:Name="SaltWaterCheck" ToolTip.Tip="Use salt water when checked and fresh water otherwise" AutomationProperties.Name="Salt" Grid.Column="1" Content="Salt" IsChecked="True" />
               </Grid>
 
-              <CheckBox x:Name="DepthSetCheck" Content="Set reference depth h_ref (m)" IsChecked="True" />
-              <TextBox x:Name="DepthBox" AutomationProperties.Name="Reference depth h_ref in metres" />
+              <CheckBox x:Name="DepthSetCheck" ToolTip.Tip="Include a known submergence depth" AutomationProperties.Name="Set reference depth h_ref (m)" Content="Set reference depth h_ref (m)" IsChecked="True" />
+              <TextBox x:Name="DepthBox" ToolTip.Tip="Enter the reference depth in metres" AutomationProperties.Name="Reference depth h_ref in metres" />
             </StackPanel>
           </Border>
         </ScrollViewer>

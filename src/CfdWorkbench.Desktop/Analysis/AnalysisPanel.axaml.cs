@@ -1,3 +1,9 @@
+using System.Globalization;
+using Avalonia.VisualTree;
+using CfdWorkbench.Core;
+using CfdWorkbench.Desktop.Common;
+using CfdWorkbench.Desktop.Shell;
+using CfdWorkbench.Desktop.Sweeps;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -21,6 +27,21 @@ public partial class AnalysisPanel : UserControl
     {
         InitializeComponent();
         LoadingHost.Content = loading;
+        LoadingLabelHelp.Content = EngineeringHelp.Create("hydro.spanwise-loading");
+        EngineeringHelp.Add(LoadHelp, "Wing L/D", "hydro.glide-ratio-ld");
+        EngineeringHelp.Add(LoadHelp, "CDi", "hydro.induced-drag");
+        EngineeringHelp.Add(LoadHelp, "CDp", "hydro.profile-viscous-drag");
+        EngineeringHelp.Add(LoadHelp, "Cm", "hydro.pitching-moment");
+        EngineeringHelp.Describe(AnalysisAssistantBar);
+        SweepPolarButton.Click += (_, _) => OpenPolar();
+        VerifyRunButton.Click += (_, _) =>
+        {
+            if (this.FindAncestorOfType<ShellHost>() is { } host && ReadPoint(host) is { } point)
+            {
+                host.Controller.SetAnalysisConditions(point.Op, point.Water);
+                host.OpenRunForSample();
+            }
+        };
         OpenInMainAreaButton.Content = Labels.OpenInMainArea;
         AutomationProperties.SetName(OpenInMainAreaButton, Labels.OpenInMainArea);
         OpenInMainAreaButton.Click += (_, _) => OpenSectionRequested?.Invoke();
@@ -51,6 +72,52 @@ public partial class AnalysisPanel : UserControl
         SkeletonLong.Width = 320;
         SkeletonShort.Width = 240;
         TabHeaderActions.SizeChanged += (_, e) => UpdateTabHeaderReserve(e.NewSize.Width);
+    }
+
+    private static (OperatingPoint Op, WaterRecord Water)? ReadPoint(ShellHost host)
+    {
+        var band = host.ModelView.FindControl<ConditionsBand>("AnalysisConditionsBand")!;
+        try { return (band.BuildOperatingPoint(), band.BuildWater()); }
+        catch (ContractError) { band.RefreshDerived(); return null; }
+    }
+
+    private void OpenPolar()
+    {
+        if (this.FindAncestorOfType<ShellHost>() is not { } host || ReadPoint(host) is not { } inputs) return;
+        var (point, water) = inputs;
+        var sweep = host.Controller.Sweeps;
+        sweep.SourceKind = SweepRecords.SourceCartesian;
+        sweep.SpeedUnit = SweepSpeedUnit.MetersPerSecond;
+        sweep.SpeedsText = point.Speed.ToString(CultureInfo.InvariantCulture);
+        sweep.SaltWater = water.SalinityGPerKg > 0;
+        sweep.WaterTempText = water.TemperatureC.ToString(CultureInfo.InvariantCulture);
+        sweep.DepthSet = point.HRef.HasValue;
+        sweep.DepthText = point.HRef?.ToString(CultureInfo.InvariantCulture) ?? "";
+        if (sweep.HasDraft) sweep.RefreshPreview();
+        else sweep.NewSweep();
+        sweep.SetSubTab(SweepSubTab.ExperimentSetup);
+        host.SwitchToManualArea(WorkbenchArea.Experiment);
+    }
+
+    internal void AskAbout(string title)
+    {
+        if (!AnalysisAssistantDrawer.IsVisible) ToggleAssistantDrawer();
+        _ = HandleAnalysisPromptAsync($"Explain {title} for this foil and describe what to check next.");
+    }
+
+    private bool actionsHaveKey;
+
+    private void ShowNextActions()
+    {
+        bool hasKey = boundController?.Assistant.HasApiKey == true;
+        if (AnalysisActions.IsVisible && actionsHaveKey == hasKey) return;
+        actionsHaveKey = hasKey;
+        var actions = new List<AiNextActionItem>();
+        if (!hasKey)
+            actions.Add(new("Configure API key", "Open assistant settings", () => ConfigureKeyRequested?.Invoke()));
+        actions.Add(new("Open Polar Sweep", "Carry these conditions into Experiment", OpenPolar));
+        actions.Add(new("Sculpt Section in CAD", "Open the section editor at the selected station", SectionView.Sculpt));
+        AnalysisActions.BindActions(actions);
     }
 
     private void UpdateTabHeaderReserve(double actionsWidth)
@@ -100,10 +167,13 @@ public partial class AnalysisPanel : UserControl
     public void RefreshAssistantStatus(Assistant.AssistantRuntimeHub? hub)
     {
         AnalysisAssistantBar.RefreshStatus(hub);
+        if (AnalysisAssistantDrawer.IsVisible && (hub?.HasApiKey != true || AnalysisActions.IsVisible))
+            ShowNextActions();
     }
 
     public void ShowAssistantAnswer(string displayText, IReadOnlyList<string>? citations = null)
     {
+        ShowNextActions();
         AnalysisAnswerText.Text = displayText;
         if (citations is { Count: > 0 })
         {
@@ -138,6 +208,7 @@ public partial class AnalysisPanel : UserControl
         var preview = await boundController.Assistant.PreparePreviewAsync(req);
         if (!preview.Allowed || preview.Prepared is null)
         {
+            ShowNextActions();
             AnalysisAssistantBar.ShowFeedback(preview.Message ?? Assistant.AssistantCopy.NoKeyNotice);
             return;
         }
@@ -165,6 +236,7 @@ public partial class AnalysisPanel : UserControl
                 RequestedThemeVariant = owner.ActualThemeVariant
             };
             await dlg.ShowDialog(owner);
+            ShowNextActions();
             if (dlg.EditPromptRequested)
             {
                 AnalysisAssistantBar.FocusPrompt();

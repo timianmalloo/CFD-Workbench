@@ -1,3 +1,4 @@
+using Avalonia.VisualTree;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
@@ -51,7 +52,16 @@ public sealed class SectionTabView : UserControl
         TwinToggle = new ToggleButton { Name = "SectionTwinToggle", Content = "Show table", Classes = { "prop-seg" } };
         AutomationProperties.SetName(TwinToggle, "Section chart table twin");
         TwinToggle.IsCheckedChanged += (_, _) => ShowTwin();
-        Content = root;
+        ToolTip.SetTip(TwinToggle, "Switch between the section chart and its data table");
+        var actions = new WrapPanel { Classes = { "toolbar-wrap" } };
+        EngineeringHelp.Add(actions, "−Cp(x/c)", "section.cp-envelope");
+        EngineeringHelp.Add(actions, "V_crit", "hydro.critical-speed-vcrit");
+        var sculpt = new Button { Content = "Sculpt 2D Section in CAD →", Classes = { "modebar" } };
+        AutomationProperties.SetName(sculpt, "Sculpt 2D Section in CAD →");
+        ToolTip.SetTip(sculpt, "Open the section editor at the selected span station");
+        sculpt.Click += (_, _) => Sculpt();
+        actions.Children.Add(sculpt);
+        Content = new StackPanel { Children = { actions, root } };
         Rebuild();
     }
 
@@ -91,9 +101,18 @@ public sealed class SectionTabView : UserControl
         Refresh();
     }
 
+    private double? selectedEta;
+
+    internal void Sculpt()
+    {
+        _ = this.FindAncestorOfType<Shell.ShellHost>()?.OpenCadAtStationAsync(
+            selectedEta ?? Shown?.Eta ?? livePreview?.Eta ?? 0, enterSectionEditor: true);
+    }
+
     public void Bind(AnalysisViewModel view, WorkbenchController controller)
     {
         double? eta = controller.Selection is Selection.Station station ? station.Eta : null;
+        selectedEta = eta;
         var liveInsp = controller.Inspection;
         string? liveSurfaceHash = liveInsp is { Geometry.Status: GeometryStatus.Certified }
             ? liveInsp.Authored.Binding.SurfaceHash
@@ -347,6 +366,7 @@ public sealed class SectionTabView : UserControl
         {
             var button = new ToggleButton { Name = "SectionChart-" + id, Content = Shown.Charts.First(c => c.Id == id).Title,
                 Classes = { "prop-seg" }, IsChecked = id == chosen };
+            ToolTip.SetTip(button, $"Show the {button.Content} section chart");
             AutomationProperties.SetName(button, "Chart: " + button.Content);
             string captured = id;
             button.Click += (_, _) => Choose(captured);
