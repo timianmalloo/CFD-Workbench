@@ -18,14 +18,19 @@
   <Border Width="{StaticResource RebuildPopoverWidth}" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
           BorderThickness="1" CornerRadius="{StaticResource NavbarRadius}" Padding="{StaticResource Space2}">
     <StackPanel Spacing="8">
-      <TextBlock x:Name="TitleText" Classes="heading" Text="Rebuild curve" />
+      <DockPanel x:Name="RebuildHelp">
+        <TextBlock x:Name="TitleText" Classes="heading" Text="Rebuild curve" VerticalAlignment="Center" />
+      </DockPanel>
       <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
         <TextBlock Text="Points" VerticalAlignment="Center" />
-        <Button Grid.Column="1" x:Name="FewerButton" Classes="modebar outline step" Content="−" Width="{StaticResource CompactTargetSize}" Height="{StaticResource CompactTargetSize}"
+        <Button Grid.Column="1" x:Name="FewerButton"
+                ToolTip.Tip="Reduce the point count (Down)" Classes="modebar outline step" Content="−" Width="{StaticResource CompactTargetSize}" Height="{StaticResource CompactTargetSize}"
                 AutomationProperties.Name="Fewer points" />
-        <TextBox Grid.Column="2" x:Name="CountInput" Classes="rebuild-num" Width="{StaticResource RebuildCountWidth}" TextAlignment="Center"
+        <TextBox Grid.Column="2" x:Name="CountInput"
+                ToolTip.Tip="Choose 4 to 10 points (Up or Down to adjust)" Classes="rebuild-num" Width="{StaticResource RebuildCountWidth}" TextAlignment="Center"
                  AutomationProperties.Name="Points, from 4 to 10" />
-        <Button Grid.Column="3" x:Name="MoreButton" Classes="modebar outline step" Content="+" Width="{StaticResource CompactTargetSize}" Height="{StaticResource CompactTargetSize}"
+        <Button Grid.Column="3" x:Name="MoreButton"
+                ToolTip.Tip="Increase the point count (Up)" Classes="modebar outline step" Content="+" Width="{StaticResource CompactTargetSize}" Height="{StaticResource CompactTargetSize}"
                 AutomationProperties.Name="More points" />
       </Grid>
       <TextBlock Text="From 4 to 10. The new points keep the curve's current spacing."
@@ -34,8 +39,10 @@
       <TextBlock x:Name="ErrorText" IsVisible="False" TextWrapping="Wrap"
                  Foreground="{DynamicResource DangerBrush}" AutomationProperties.LiveSetting="Assertive" />
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
-        <Button x:Name="CancelButton" Classes="modebar outline" Content="Cancel" />
-        <Button x:Name="ApplyButton" Classes="modebar primary" Content="Rebuild" />
+        <Button x:Name="CancelButton"
+                ToolTip.Tip="Close without rebuilding (Esc)" AutomationProperties.Name="Cancel" Classes="modebar outline" Content="Cancel" />
+        <Button x:Name="ApplyButton"
+                ToolTip.Tip="Apply the previewed curve (Enter)" AutomationProperties.Name="Rebuild" Classes="modebar primary" Content="Rebuild" />
       </StackPanel>
     </StackPanel>
   </Border>

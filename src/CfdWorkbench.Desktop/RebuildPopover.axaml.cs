@@ -26,6 +26,7 @@ public partial class RebuildPopover : UserControl
     public RebuildPopover()
     {
         InitializeComponent();
+        CadHelp.AddToHeader(RebuildHelp, "cad.rebuild-curve");
         string[] labels = ["Points", "Largest change", "Curvature breaks", "Kept exactly", "Tip direction", "Area", "Anchors"];
         for (int row = 0; row < labels.Length; row++)
         {

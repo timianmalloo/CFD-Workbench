@@ -38,7 +38,9 @@
       <TextBlock x:Name="PointsEmptyBody" Classes="caption" TextWrapping="Wrap" />
     </StackPanel>
     <StackPanel x:Name="PointsHead" DockPanel.Dock="Top" Margin="{StaticResource PropIdentityPadding}" Spacing="{StaticResource StackGap2}">
-      <TextBlock x:Name="PointsRoleHeader" Classes="pts-note" Text="Tabular coordinate editor" />
+      <DockPanel x:Name="PointsHelp">
+        <TextBlock x:Name="PointsRoleHeader" Classes="pts-note" Text="Tabular coordinate editor" VerticalAlignment="Center" />
+      </DockPanel>
       <TextBlock x:Name="PointsHeading" Classes="pts-heading" />
       <TextBlock x:Name="PointsNote" Classes="pts-note" />
       <Grid x:Name="PointsColumns" />

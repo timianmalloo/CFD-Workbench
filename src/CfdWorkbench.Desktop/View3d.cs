@@ -111,6 +111,7 @@ public sealed partial class View3d : Panel
         ClipToBounds = true;
         IsTabStop = true;
         AutomationProperties.SetHelpText(this, HelpText);
+        ToolTip.SetTip(this, "Zoom (Ctrl+Plus or Ctrl+Minus), fit the foil (Ctrl+0) or fit the selection (F)");
         AutomationProperties.SetName(this, "3D view");
         foreach (var (camera, _, _, name) in FaceTable)
         {
@@ -293,6 +294,7 @@ public sealed partial class View3d : Panel
             Template = new FuncControlTemplate<Button>((_, _) => new Border { Background = Brushes.Transparent })
         };
         AutomationProperties.SetName(button, name);
+        ToolTip.SetTip(button, name.EndsWith("view", StringComparison.Ordinal) ? $"Switch to {name}" : name);
         return button;
     }
 

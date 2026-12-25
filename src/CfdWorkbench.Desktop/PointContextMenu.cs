@@ -33,6 +33,18 @@ internal static class PointContextMenu
         MenuItem Row(string header, string id)
         {
             var item = new MenuItem { Header = header, IsEnabled = host.CanRun(id) };
+            ToolTip.SetTip(item, id switch
+            {
+                "point.make-anchor" => "Make the curve pass through this point",
+                "point.make-control" => "Use this point to guide the curve as a control vertex",
+                "point.tangent-smooth" => "Align tangent handles with independent lengths",
+                "point.tangent-symmetric" => "Align tangent handles with equal lengths",
+                "point.tangent-corner" => "Adjust the two tangent handles independently",
+                "point.remove" => "Remove the selected point (Backspace)",
+                "point.rebuild" => "Preview a new point count for this curve",
+                "view.fit" => "Fit the whole foil in the view (Ctrl+0)",
+                _ => header
+            });
             item.Click += (_, _) => _ = RunAsync(id);
             return item;
         }
@@ -49,6 +61,7 @@ internal static class PointContextMenu
             ItemsSource = tangents,
             IsEnabled = tangents.Any(item => item.IsEnabled)
         };
+        ToolTip.SetTip(tangent, "Choose how the curve meets at this anchor");
         string menuName = PropertiesView.Curves.TryGetValue(reference.Curve, out var curveRows)
             ? curveRows.MenuName
             : reference.Curve;

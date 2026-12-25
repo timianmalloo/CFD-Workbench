@@ -16,7 +16,8 @@
               Padding="{StaticResource Space3}">
         <StackPanel Spacing="8">
           <TextBlock x:Name="ErrorText" Text="Browser couldn't be shown." Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" />
-          <Button x:Name="TryAgainButton" Content="Try again" />
+          <Button x:Name="TryAgainButton"
+                  ToolTip.Tip="Reload the foil browser" AutomationProperties.Name="Try again" Content="Try again" />
         </StackPanel>
       </Border>
 
@@ -27,21 +28,29 @@
 
       <!-- Content Panel -->
       <StackPanel x:Name="ContentPanel" Spacing="8" IsVisible="False">
-        <TextBlock x:Name="BrowserRoleHeader" Classes="caption" Text="Navigation · foil, stations &amp; curves" />
+        <DockPanel x:Name="BrowserHelp">
+          <TextBlock x:Name="BrowserRoleHeader" Classes="caption" Text="Navigation · foil, stations &amp; curves" VerticalAlignment="Center" />
+        </DockPanel>
         <TextBlock x:Name="LeadingEdgeHeader" Classes="caption" Text="Leading edge" />
-        <ListBox x:Name="LeadingEdgeList" AutomationProperties.Name="Leading edge points" />
+        <ListBox x:Name="LeadingEdgeList"
+                ToolTip.Tip="Select a leading edge point to inspect its coordinates" AutomationProperties.Name="Leading edge points" />
         <TextBlock x:Name="TrailingEdgeHeader" Classes="caption" Text="Trailing edge" />
-        <ListBox x:Name="TrailingEdgeList" AutomationProperties.Name="Trailing edge points" />
+        <ListBox x:Name="TrailingEdgeList"
+                ToolTip.Tip="Select a trailing edge point to inspect its coordinates" AutomationProperties.Name="Trailing edge points" />
         <TextBlock Classes="caption" Text="Accepted stations · normalized span η" />
-        <ListBox x:Name="StationList" MaxHeight="{StaticResource NavigatorListHeight}"
+        <ListBox x:Name="StationList"
+                ToolTip.Tip="Select a station to inspect its section (Enter)" MaxHeight="{StaticResource NavigatorListHeight}"
                  AutomationProperties.Name="Accepted station assignments and profile identities" />
         <!-- M1.2b2 §11.4: the channel groups, the equivalent path to close points on the elevations (2.5.8). -->
         <TextBlock x:Name="DihedralHeader" Classes="caption" Text="Dihedral" />
-        <ListBox x:Name="DihedralList" AutomationProperties.Name="Dihedral points" />
+        <ListBox x:Name="DihedralList"
+                ToolTip.Tip="Select a dihedral point to inspect its coordinates" AutomationProperties.Name="Dihedral points" />
         <TextBlock x:Name="TwistHeader" Classes="caption" Text="Twist" />
-        <ListBox x:Name="TwistList" AutomationProperties.Name="Twist points" />
+        <ListBox x:Name="TwistList"
+                ToolTip.Tip="Select a twist point to inspect its coordinates" AutomationProperties.Name="Twist points" />
         <TextBlock x:Name="ThicknessHeader" Classes="caption" Text="Thickness" />
-        <ListBox x:Name="ThicknessList" AutomationProperties.Name="Thickness points" />
+        <ListBox x:Name="ThicknessList"
+                ToolTip.Tip="Select a thickness point to inspect its coordinates" AutomationProperties.Name="Thickness points" />
       </StackPanel>
     </StackPanel>
   </ScrollViewer>

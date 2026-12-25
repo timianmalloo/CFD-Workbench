@@ -11,13 +11,20 @@
           <TextBlock x:Name="AlertTitle" Classes="heading" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" />
           <TextBlock x:Name="AlertMessage" TextWrapping="Wrap" />
           <WrapPanel Orientation="Horizontal" Classes="alert-actions">
-            <Button x:Name="AlertLocateButton" Content="Locate…" IsVisible="False" />
-            <Button x:Name="AlertTryAgainButton" Content="Try again" IsVisible="False" />
-            <Button x:Name="AlertNewFoilButton" Content="New foil" IsVisible="False" />
-            <Button x:Name="AlertAcceptIdsButton" Content="Accept candidate IDs" IsVisible="False" />
-            <Button x:Name="AlertOpenAnotherButton" Content="Open another file…" IsVisible="False" />
-            <Button x:Name="AlertRemoveRecentButton" Content="Remove from Recent" IsVisible="False" />
-            <Button x:Name="AlertDismissButton" Content="Dismiss" />
+            <Button x:Name="AlertLocateButton"
+                    ToolTip.Tip="Locate the missing foil file" AutomationProperties.Name="Locate…" Content="Locate…" IsVisible="False" />
+            <Button x:Name="AlertTryAgainButton"
+                    ToolTip.Tip="Try opening this foil again" AutomationProperties.Name="Try again" Content="Try again" IsVisible="False" />
+            <Button x:Name="AlertNewFoilButton"
+                    ToolTip.Tip="Create a new foil (Ctrl+N)" AutomationProperties.Name="New foil" Content="New foil" IsVisible="False" />
+            <Button x:Name="AlertAcceptIdsButton"
+                    ToolTip.Tip="Accept the proposed point identifiers" AutomationProperties.Name="Accept candidate IDs" Content="Accept candidate IDs" IsVisible="False" />
+            <Button x:Name="AlertOpenAnotherButton"
+                    ToolTip.Tip="Choose a different foil file (Ctrl+O)" AutomationProperties.Name="Open another file…" Content="Open another file…" IsVisible="False" />
+            <Button x:Name="AlertRemoveRecentButton"
+                    ToolTip.Tip="Remove this missing file from the recent list" AutomationProperties.Name="Remove from Recent" Content="Remove from Recent" IsVisible="False" />
+            <Button x:Name="AlertDismissButton"
+                    ToolTip.Tip="Dismiss this message" AutomationProperties.Name="Dismiss" Content="Dismiss" />
           </WrapPanel>
         </StackPanel>
       </Border>
@@ -28,7 +35,8 @@
               Padding="{StaticResource Space4}">
         <StackPanel Spacing="12">
           <TextBlock x:Name="OpeningText" Classes="heading" Text="Opening…" />
-          <Button x:Name="OpenCancelButton" Content="Cancel" AutomationProperties.Name="Cancel opening" />
+          <Button x:Name="OpenCancelButton"
+                  ToolTip.Tip="Stop opening this foil" Content="Cancel" AutomationProperties.Name="Cancel opening" />
         </StackPanel>
       </Border>
 
@@ -40,7 +48,8 @@
         </StackPanel>
 
         <Grid x:Name="StartCardsGrid" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto">
-          <Button Grid.Row="0" Grid.Column="0" x:Name="StartNewButton" Margin="{StaticResource Space2}"
+          <Button Grid.Row="0" Grid.Column="0" x:Name="StartNewButton"
+                  ToolTip.Tip="Start a new foil (Ctrl+N)" Margin="{StaticResource Space2}"
                   HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                   AutomationProperties.Name="New foil">
             <StackPanel Spacing="{StaticResource StackGap1}" Margin="{StaticResource Space2}">
@@ -49,7 +58,8 @@
             </StackPanel>
           </Button>
 
-          <Button Grid.Row="0" Grid.Column="1" x:Name="StartAiNotebookButton" Margin="{StaticResource Space2}"
+          <Button Grid.Row="0" Grid.Column="1" x:Name="StartAiNotebookButton"
+                  ToolTip.Tip="Describe a foil in the guided design notebook" Margin="{StaticResource Space2}"
                   HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                   AutomationProperties.Name="New AI-guided design">
             <StackPanel Spacing="{StaticResource StackGap1}" Margin="{StaticResource Space2}">
@@ -58,7 +68,8 @@
             </StackPanel>
           </Button>
 
-          <Button Grid.Row="1" Grid.Column="0" x:Name="StartExampleButton" Margin="{StaticResource Space2}"
+          <Button Grid.Row="1" Grid.Column="0" x:Name="StartExampleButton"
+                  ToolTip.Tip="Start from the example wing (Ctrl+Shift+N)" Margin="{StaticResource Space2}"
                   HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                   AutomationProperties.Name="New from example">
             <StackPanel Spacing="{StaticResource StackGap1}" Margin="{StaticResource Space2}">
@@ -67,7 +78,8 @@
             </StackPanel>
           </Button>
 
-          <Button Grid.Row="1" Grid.Column="1" x:Name="StartOpenButton" Margin="{StaticResource Space2}"
+          <Button Grid.Row="1" Grid.Column="1" x:Name="StartOpenButton"
+                  ToolTip.Tip="Open an existing foil file (Ctrl+O)" Margin="{StaticResource Space2}"
                   HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                   AutomationProperties.Name="Open…">
             <StackPanel Spacing="{StaticResource StackGap1}" Margin="{StaticResource Space2}">
@@ -81,10 +93,12 @@
         <StackPanel x:Name="RecentSection" Spacing="8">
           <DockPanel LastChildFill="False">
             <TextBlock DockPanel.Dock="Left" Text="Recent" Classes="heading" VerticalAlignment="Center" />
-            <Button DockPanel.Dock="Right" x:Name="ClearRecentButton" Content="Clear Recent"
+            <Button DockPanel.Dock="Right" x:Name="ClearRecentButton"
+                    ToolTip.Tip="Clear the recent list without deleting files" AutomationProperties.Name="Clear Recent" Content="Clear Recent"
                     Padding="{StaticResource Space2}" MinHeight="{StaticResource ControlHeight}" />
           </DockPanel>
-          <ListBox x:Name="RecentListBox" MaxHeight="{StaticResource RecentListMaxHeight}"
+          <ListBox x:Name="RecentListBox"
+                  ToolTip.Tip="Reopen the selected foil (Enter or double-click)" MaxHeight="{StaticResource RecentListMaxHeight}"
                    AutomationProperties.Name="Recent files" />
         </StackPanel>
       </StackPanel>

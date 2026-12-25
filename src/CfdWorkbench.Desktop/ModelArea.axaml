@@ -48,17 +48,25 @@
             BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="{StaticResource Space2}">
       <StackPanel Orientation="Horizontal" Spacing="8">
         <TextBlock x:Name="AlertBandText" Text="" VerticalAlignment="Center" />
-        <Button x:Name="BandLocateButton" Content="Locate…" IsVisible="False" />
-        <Button x:Name="BandTryAgainButton" Content="Try again" IsVisible="False" />
-        <Button x:Name="BandOpenAnotherButton" Content="Open another file…" IsVisible="False" />
-        <Button x:Name="BandRemoveRecentButton" Content="Remove from Recent" IsVisible="False" />
-        <Button x:Name="AcceptIdsButton" Content="Accept candidate IDs" IsVisible="False"
+        <Button x:Name="BandLocateButton"
+                ToolTip.Tip="Locate the missing foil file" AutomationProperties.Name="Locate…" Content="Locate…" IsVisible="False" />
+        <Button x:Name="BandTryAgainButton"
+                ToolTip.Tip="Try opening this foil again" AutomationProperties.Name="Try again" Content="Try again" IsVisible="False" />
+        <Button x:Name="BandOpenAnotherButton"
+                ToolTip.Tip="Choose a different foil file (Ctrl+O)" AutomationProperties.Name="Open another file…" Content="Open another file…" IsVisible="False" />
+        <Button x:Name="BandRemoveRecentButton"
+                ToolTip.Tip="Remove this missing file from the recent list" AutomationProperties.Name="Remove from Recent" Content="Remove from Recent" IsVisible="False" />
+        <Button x:Name="AcceptIdsButton"
+                ToolTip.Tip="Accept the proposed point identifiers" Content="Accept candidate IDs" IsVisible="False"
                 AutomationProperties.Name="Accept explicit ID insertion after comparing source" />
-        <Button x:Name="ResumeRecoveryButton" Content="Resume draft" IsVisible="False"
+        <Button x:Name="ResumeRecoveryButton"
+                ToolTip.Tip="Resume editing the recovered draft" Content="Resume draft" IsVisible="False"
                 AutomationProperties.Name="Resume separate recovery draft" />
-        <Button x:Name="DiscardRecoveryButton" Content="Discard recovery" IsVisible="False"
+        <Button x:Name="DiscardRecoveryButton"
+                ToolTip.Tip="Discard the recovered draft" Content="Discard recovery" IsVisible="False"
                 AutomationProperties.Name="Discard separate recovery draft" />
-        <Button x:Name="DismissAlertBandButton" Content="Dismiss" IsVisible="False" />
+        <Button x:Name="DismissAlertBandButton"
+                ToolTip.Tip="Dismiss this message" AutomationProperties.Name="Dismiss" Content="Dismiss" IsVisible="False" />
       </StackPanel>
     </Border>
     <analysis:ConditionsBand x:Name="AnalysisConditionsBand" IsVisible="False" />
@@ -87,7 +95,8 @@
               ColumnSpacing="{StaticResource ViewGutter}" RowSpacing="{StaticResource ViewGutter}">
           <Border x:Name="PlanFrame" Classes="viewFrame">
             <Grid x:Name="PlanSlot" RowDefinitions="*,Auto,Auto">
-            <Button x:Name="PlanLabel" Classes="viewLabel" Content="Plan"
+            <Button x:Name="PlanLabel"
+                    ToolTip.Tip="Show Plan alone or choose a view (Enter). Toggle the curvature comb in Plan (C)" Classes="viewLabel" Content="Plan"
                     AutomationProperties.Name="Plan view label. Double-click or Return shows this view alone." />
             <local:PlanCanvas x:Name="PlanCanvas" Focusable="True"
                               BackgroundBrush="{DynamicResource ViewportBrush}"
@@ -105,12 +114,15 @@
                     Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
               <StackPanel Spacing="4">
                 <TextBlock Text="Add point · from root" />
-                <TextBox x:Name="AddPointTextBox" MinWidth="{StaticResource PropValueMinWidth}" Watermark="mm"
+                <TextBox x:Name="AddPointTextBox"
+                        ToolTip.Tip="Enter the distance from the root in millimetres (Enter to add, Esc to cancel)" MinWidth="{StaticResource PropValueMinWidth}" Watermark="mm"
                          AutomationProperties.Name="From root in millimetres" />
                 <TextBlock x:Name="AddPointError" IsVisible="False" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
                 <StackPanel Orientation="Horizontal" Spacing="4">
-                  <Button x:Name="AddPointCancelButton" Content="Cancel" />
-                  <Button x:Name="AddPointApplyButton" Content="Add point" />
+                  <Button x:Name="AddPointCancelButton"
+                          ToolTip.Tip="Cancel adding a point (Esc)" AutomationProperties.Name="Cancel" Content="Cancel" />
+                  <Button x:Name="AddPointApplyButton"
+                          ToolTip.Tip="Add a point at this distance (Enter)" AutomationProperties.Name="Add point" Content="Add point" />
                 </StackPanel>
               </StackPanel>
             </Border>
@@ -119,7 +131,8 @@
                     Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
               <StackPanel Spacing="4">
                 <TextBlock Text="{x:Static local:WorkbenchController.AddStationHeading}" />
-                <TextBox x:Name="AddStationTextBox" MinWidth="{StaticResource PropValueMinWidth}"
+                <TextBox x:Name="AddStationTextBox"
+                        ToolTip.Tip="Enter the station position (Enter to add, Esc to cancel)" MinWidth="{StaticResource PropValueMinWidth}"
                          AutomationProperties.Name="{x:Static local:WorkbenchController.AddStationEntryName}" />
               </StackPanel>
             </Border>
@@ -128,7 +141,8 @@
                     Padding="{StaticResource Space2}" HorizontalAlignment="Right" VerticalAlignment="Top">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock x:Name="PlanRenderErrorText" VerticalAlignment="Center" />
-                <Button x:Name="PlanRenderTryAgainButton" Content="Try again" />
+                <Button x:Name="PlanRenderTryAgainButton"
+                        ToolTip.Tip="Redraw the Plan view" AutomationProperties.Name="Try again" Content="Try again" />
               </StackPanel>
             </Border>
             <!-- The rail comb plate (docs/design/rail-comb.md): top-right of the viewport, moved clear of the planform by the
@@ -148,7 +162,8 @@
 
           <Border x:Name="ThreeDFrame" Classes="viewFrame" Grid.Column="1">
             <Grid x:Name="ThreeDSlot">
-            <Button x:Name="ThreeDLabel" Classes="viewLabel" Content="3D · Iso" />
+            <Button x:Name="ThreeDLabel"
+                    ToolTip.Tip="Show 3D alone or choose a view (Enter)" AutomationProperties.Name="3D · Iso" Classes="viewLabel" Content="3D · Iso" />
             <local:SurfaceRenderer x:Name="ThreeDRenderer" Pane="3d" ClipToBounds="True" ShowGround="True"
                                    GridBrush="{DynamicResource ViewportGridBrush}"
                                    BackgroundBrush="{DynamicResource ViewportBrush}"
@@ -174,7 +189,8 @@
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock x:Name="ThreeDRenderErrorText" VerticalAlignment="Center" TextWrapping="Wrap"
                            Text="3D view couldn't be drawn. Your foil hasn't changed." />
-                <Button x:Name="ThreeDRenderTryAgainButton" Content="Try again" />
+                <Button x:Name="ThreeDRenderTryAgainButton"
+                        ToolTip.Tip="Redraw the 3D view" AutomationProperties.Name="Try again" Content="Try again" />
               </StackPanel>
             </Border>
           </Grid>
@@ -182,7 +198,8 @@
 
           <Border x:Name="SideFrame" Classes="viewFrame" Grid.Row="1" IsVisible="False">
             <Grid x:Name="SideSlot">
-            <Button x:Name="SideLabel" Classes="viewLabel" Content="Side · from starboard" />
+            <Button x:Name="SideLabel"
+                    ToolTip.Tip="Show Side alone or choose a view (Enter)" AutomationProperties.Name="Side · from starboard" Classes="viewLabel" Content="Side · from starboard" />
             <!-- ELV (§11.1): band (the mesh through the Side camera) over the twist lane; the view styles its band. -->
             <local:ElevationView x:Name="SideElevation" View="Side" ClipToBounds="True"
                                  BackgroundBrush="{DynamicResource ViewportBrush}"
@@ -201,7 +218,8 @@
             <Border x:Name="SideRenderErrorBand" Classes="viewError" IsVisible="False">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="Side view couldn't be drawn. Your foil hasn't changed." />
-                <Button x:Name="SideRenderTryAgainButton" Content="Try again" />
+                <Button x:Name="SideRenderTryAgainButton"
+                        ToolTip.Tip="Redraw the Side view" AutomationProperties.Name="Try again" Content="Try again" />
               </StackPanel>
             </Border>
           </Grid>
@@ -209,7 +227,8 @@
 
           <Border x:Name="FrontFrame" Classes="viewFrame" Grid.Row="1" Grid.Column="1" IsVisible="False">
             <Grid x:Name="FrontSlot">
-            <Button x:Name="FrontLabel" Classes="viewLabel" Content="Front · looking aft" />
+            <Button x:Name="FrontLabel"
+                    ToolTip.Tip="Show Front alone or choose a view (Enter)" AutomationProperties.Name="Front · looking aft" Classes="viewLabel" Content="Front · looking aft" />
             <!-- ELV (§11.1): band (the mesh through the Front camera, dihedral on the LE line) over the t/c lane. -->
             <local:ElevationView x:Name="FrontElevation" View="Front" ClipToBounds="True"
                                  BackgroundBrush="{DynamicResource ViewportBrush}"
@@ -228,7 +247,8 @@
             <Border x:Name="FrontRenderErrorBand" Classes="viewError" IsVisible="False">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="Front view couldn't be drawn. Your foil hasn't changed." />
-                <Button x:Name="FrontRenderTryAgainButton" Content="Try again" />
+                <Button x:Name="FrontRenderTryAgainButton"
+                        ToolTip.Tip="Redraw the Front view" AutomationProperties.Name="Try again" Content="Try again" />
               </StackPanel>
             </Border>
           </Grid>
@@ -245,27 +265,36 @@
         <results:ResultsWorkspaceView x:Name="ResultsWorkspace" IsVisible="False" />
         <notebook:NotebookWorkspaceView x:Name="NotebookWorkspace" IsVisible="False" />
 
-        <!-- CAD/Analysis viewport toolbar (Ruling 277: pure viewport controls; ActivityRail is the single canonical area switcher).
-             Hidden whenever ViewArrangementGrid is not visible. Each control runs a CommandTable row through ShellHost.RunCommand. -->
+        <!-- CAD/Analysis viewport toolbar (Ruling 277: viewport controls with direct Studio and Analysis handoffs).
+             Hidden whenever ViewArrangementGrid is not visible. -->
         <Border x:Name="Navbar" Classes="navbar" IsVisible="False">
-          <StackPanel Orientation="Horizontal" Spacing="{StaticResource NavbarGap}">
-            <Button x:Name="NavViewsButton" Classes="navbar" Content="Views ▾ Plan + 3D">
+          <WrapPanel Orientation="Horizontal" ItemSpacing="{StaticResource NavbarGap}">
+            <Button x:Name="NavViewsButton"
+                    ToolTip.Tip="Choose one, two or four views" AutomationProperties.Name="Views ▾ Plan + 3D" Classes="navbar" Content="Views ▾ Plan + 3D">
               <Button.Flyout>
                 <MenuFlyout Placement="TopEdgeAlignedLeft" FlyoutPresenterClasses="navbar-menu" />
               </Button.Flyout>
             </Button>
-            <Button x:Name="NavDisplayButton" Classes="navbar" Content="Display ▾ Shaded">
+            <Button x:Name="NavDisplayButton"
+                    ToolTip.Tip="Switch between shaded and wireframe display" AutomationProperties.Name="Display ▾ Shaded" Classes="navbar" Content="Display ▾ Shaded">
               <Button.Flyout>
                 <MenuFlyout Placement="TopEdgeAlignedLeft" FlyoutPresenterClasses="navbar-menu" />
               </Button.Flyout>
             </Button>
             <Border Classes="navbar-separator" />
-            <Button x:Name="NavFitButton" Classes="navbar" Content="Fit" />
-            <Button x:Name="NavFitSelectionButton" Classes="navbar" Content="Fit Selection" />
+            <Button x:Name="NavFitButton"
+                    ToolTip.Tip="Fit the whole foil in the view (Ctrl+0)" AutomationProperties.Name="Fit" Classes="navbar" Content="Fit" />
+            <Button x:Name="NavFitSelectionButton"
+                    ToolTip.Tip="Fit the selected geometry (F)" AutomationProperties.Name="Fit Selection" Classes="navbar" Content="Fit Selection" />
             <Border x:Name="NavCadAssistantSeparator" Classes="navbar-separator" />
-            <assistant:NavToggleButton x:Name="NavCadAssistantButton" Classes="navbar" Content="Assistant"
+            <assistant:NavToggleButton x:Name="NavCadAssistantButton"
+                    ToolTip.Tip="Open or close the CAD assistant" Classes="navbar" Content="Assistant"
                     AutomationProperties.Name="CAD assistant" />
-          </StackPanel>
+            <Button x:Name="NavbarStudioReturnButton" Classes="navbar" Content="⇄ Studio"
+                    AutomationProperties.Name="Return to CFD Studio" ToolTip.Tip="Return to CFD Studio with the live edited foil (Ctrl+\)" />
+            <Button x:Name="NavbarEvaluateButton" Classes="navbar" Content="Analysis →"
+                    AutomationProperties.Name="Open quick hydrodynamic analysis" ToolTip.Tip="Evaluate VLM and 2D panel hydrodynamics on this geometry (Ctrl+Shift+A)" />
+          </WrapPanel>
         </Border>
         </Panel>
         <!-- The guided sidebar (W4, Ruling 311 Q6): the single CAD assistant entry, right of the CAD views. -->
@@ -288,7 +317,8 @@
 
           <Grid x:Name="FoilSourceBody" RowDefinitions="Auto,*" Margin="{StaticResource Space4}">
             <TextBlock Grid.Row="0" x:Name="SourceLabel" Text="Foil source as saved" />
-            <TextBox Grid.Row="1" x:Name="SourceText" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
+            <TextBox Grid.Row="1" x:Name="SourceText"
+                    ToolTip.Tip="Inspect the foil source and copy selected text (Ctrl+C)" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap"
                      ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Foil source text" />
           </Grid>
       </Grid>
@@ -302,7 +332,7 @@
             <Path x:Name="ToastIcon" Grid.Column="0" Classes="status-icon warning toast-icon" AutomationProperties.AccessibilityView="Raw" />
             <TextBlock x:Name="ToastText" Grid.Column="1" Margin="{StaticResource ToastTextGap}" />
             <Button x:Name="ToastDismissButton" Grid.Column="2" Classes="toast-dismiss" Content="×"
-                    AutomationProperties.Name="Dismiss" ToolTip.Tip="Dismiss" />
+                    AutomationProperties.Name="Dismiss" ToolTip.Tip="Dismiss this warning (Esc)" />
           </Grid>
         </Grid>
       </Border>

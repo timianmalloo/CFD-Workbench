@@ -27,6 +27,8 @@ public partial class BrowserPane : UserControl
     public BrowserPane()
     {
         InitializeComponent();
+        CadHelp.AddScrollTips(this);
+        CadHelp.AddToHeader(BrowserHelp, "cad.compatible-loft");
 
         StationList.KeyDown += OnStationKeyDown;
         StationList.SelectionChanged += OnStationSelectionChanged;
@@ -316,11 +318,17 @@ public partial class BrowserPane : UserControl
             menu.ItemsSource = PointContextMenu.BuildItems(host, reference, RunPendingAsync, sentenceCase: true, beforeRun: SelectIfNeeded);
             return;
         }
+        static MenuItem Unavailable(string title)
+        {
+            var item = new MenuItem { Header = title, IsEnabled = false };
+            ToolTip.SetTip(item, $"{title} requires the CAD workspace");
+            return item;
+        }
         menu.ItemsSource = new Control[]
         {
-            new MenuItem { Header = "Make anchor", IsEnabled = false },
-            new MenuItem { Header = "Make control", IsEnabled = false },
-            new MenuItem { Header = "Remove point", IsEnabled = false }
+            Unavailable("Make anchor"),
+            Unavailable("Make control"),
+            Unavailable("Remove point")
         };
     }
 

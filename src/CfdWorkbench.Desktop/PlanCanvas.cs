@@ -713,10 +713,13 @@ public sealed class PlanCanvas : Control
     {
         if (this.FindAncestorOfType<Shell.ShellHost>() is not { } host) return;
         var add = new MenuItem { Header = "Add Point Here" };   // Core refuses past its ceiling of 16 with COPY-196
+        ToolTip.SetTip(add, "Insert a point here on this curve");
         add.Click += (_, _) => _ = AddAtAsync(curve, eta);
         var rebuild = new MenuItem { Header = $"Rebuild {PropertiesView.Curves[curve].MenuName}…", IsEnabled = Controller?.Inspection is not null };
+        ToolTip.SetTip(rebuild, "Preview a different number of curve points");
         rebuild.Click += (_, _) => this.FindAncestorOfType<ModelArea>()?.BeginRebuild(curve, this);
         var fit = new MenuItem { Header = "Fit" };
+        ToolTip.SetTip(fit, "Fit the whole foil in the view (Ctrl+0)");
         fit.Click += (_, _) => _ = host.RunCommand("view.fit");
         var menu = new ContextMenu { ItemsSource = new Control[] { add, rebuild, new Separator(), fit } };
         menu.Closed += (_, _) => { if (ReferenceEquals(ContextMenu, menu)) ContextMenu = null; };

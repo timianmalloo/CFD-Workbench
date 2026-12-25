@@ -22,7 +22,8 @@
     </Style>
   </UserControl.Styles>
   <StackPanel x:Name="Root" Spacing="4">
-    <Button x:Name="SummaryButton" Classes="modebar outline" IsVisible="False" HorizontalAlignment="Right"
+    <Button x:Name="SummaryButton"
+            ToolTip.Tip="Open or close the comb settings (Esc to close, C to hide the comb)" AutomationProperties.Name="Open or close the comb settings (Esc to close, C to hide the comb)" Classes="modebar outline" IsVisible="False" HorizontalAlignment="Right"
             MinHeight="{StaticResource CompactTargetSize}" />
     <Border x:Name="Card" MaxWidth="{StaticResource CombPlateWidth}" HorizontalAlignment="Stretch" Background="{DynamicResource SurfaceBrush}"
             BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="{StaticResource NavbarRadius}"
@@ -31,21 +32,28 @@
         <TextBlock x:Name="TitleText" Classes="heading" Text="Comb" AutomationProperties.HeadingLevel="3" />
         <WrapPanel x:Name="ScaleRow" Classes="comb-row" Orientation="Horizontal" AutomationProperties.Name="Comb scale">
           <TextBlock Text="Scale" Width="{StaticResource CombLabelWidth}" VerticalAlignment="Center" />
-          <Button x:Name="SmallerButton" Classes="modebar outline" Content="Smaller teeth" AutomationProperties.Name="Smaller teeth" />
-          <Button x:Name="LargerButton" Classes="modebar outline" Content="Larger teeth" AutomationProperties.Name="Larger teeth" />
-          <ToggleButton x:Name="AutoButton" Classes="modebar outline" AutomationProperties.Name="Auto scale">
+          <Button x:Name="SmallerButton"
+                  ToolTip.Tip="Shorten the curvature teeth" Classes="modebar outline" Content="Smaller teeth" AutomationProperties.Name="Smaller teeth" />
+          <Button x:Name="LargerButton"
+                  ToolTip.Tip="Lengthen the curvature teeth" Classes="modebar outline" Content="Larger teeth" AutomationProperties.Name="Larger teeth" />
+          <ToggleButton x:Name="AutoButton"
+                  ToolTip.Tip="Scale the teeth automatically to fit the curve" Classes="modebar outline" AutomationProperties.Name="Auto scale">
             <StackPanel Orientation="Horizontal" Spacing="2">
               <TextBlock x:Name="AutoCheck" Text="✓" IsVisible="False" AutomationProperties.AccessibilityView="Raw" />
               <TextBlock Text="Auto scale" />
             </StackPanel>
           </ToggleButton>
         </WrapPanel>
-        <TextBlock x:Name="LegendText" Margin="{StaticResource CombNoteInset}" TextWrapping="Wrap" />
+        <DockPanel x:Name="CombHelp">
+          <TextBlock x:Name="LegendText" Margin="{StaticResource CombNoteInset}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </DockPanel>
         <TextBlock x:Name="CentreText" Margin="{StaticResource CombNoteInset}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
         <WrapPanel x:Name="DensityRow" Classes="comb-row" Orientation="Horizontal" AutomationProperties.Name="Comb density">
           <TextBlock Text="Density" Width="{StaticResource CombLabelWidth}" VerticalAlignment="Center" />
-          <Button x:Name="SparserButton" Classes="modebar outline" Content="Sparser" AutomationProperties.Name="Sparser" />
-          <Button x:Name="DenserButton" Classes="modebar outline" Content="Denser" AutomationProperties.Name="Denser" />
+          <Button x:Name="SparserButton"
+                  ToolTip.Tip="Draw fewer teeth along each curve" Classes="modebar outline" Content="Sparser" AutomationProperties.Name="Sparser" />
+          <Button x:Name="DenserButton"
+                  ToolTip.Tip="Draw more teeth along each curve" Classes="modebar outline" Content="Denser" AutomationProperties.Name="Denser" />
           <TextBlock x:Name="DensityText" VerticalAlignment="Center" />
         </WrapPanel>
         <StackPanel x:Name="PiecesPanel" Spacing="2">

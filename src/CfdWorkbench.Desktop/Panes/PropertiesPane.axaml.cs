@@ -105,6 +105,20 @@ public partial class PropertiesPane : UserControl
     public PropertiesPane()
     {
         InitializeComponent();
+        CadHelp.AddScrollTips(this);
+        WingHelp.Children.Add(CadHelp.Explain("cad.aspect-ratio"));
+        foreach (var (label, topic) in new[]
+        {
+            ("Span", "cad.span"), ("Area", "cad.projected-area"), ("Taper", "cad.taper-ratio"),
+            ("Sweep", "cad.quarter-chord-sweep"), ("Elevation", "cad.anhedral-dihedral"),
+            ("Twist", "cad.washout-twist"), ("Thickness", "section.thickness-ratio")
+        })
+        {
+            var group = new DockPanel();
+            group.Children.Add(new TextBlock { Text = label, Classes = { "prop-label" }, VerticalAlignment = VerticalAlignment.Center });
+            CadHelp.AddToHeader(group, topic);
+            EstimateHelp.Children.Add(group);
+        }
         var tipLeRadiusInput = new TextBox { Name = "TipLeRadiusInput" };
         var tipTeRadiusInput = new TextBox { Name = "TipTeRadiusInput" };
         var tipCapRatioInput = new TextBox { Name = "TipCapRatioInput" };
@@ -171,7 +185,7 @@ public partial class PropertiesPane : UserControl
         HowMeasuredButton.Click += (_, _) =>
         {
             // PG-31: a disclosure whose checked state is its expanded state.
-            HowMeasuredBody.IsVisible = !HowMeasuredBody.IsVisible;
+            EstimateHelp.IsVisible = HowMeasuredBody.IsVisible = !HowMeasuredBody.IsVisible;
             HowMeasuredButton.IsChecked = HowMeasuredBody.IsVisible;
             HowMeasuredChevron.Data = Shape(HowMeasuredBody.IsVisible ? DisclosureOpen : DisclosureClosed);
         };
@@ -514,6 +528,7 @@ public partial class PropertiesPane : UserControl
         AutomationProperties.SetHelpText(view.Expander, group.Summary);
         if (view.Header is { } header)
         {
+            ToolTip.SetTip(header, $"Expand or collapse {group.Title} (Shift+F10 for copy options)");
             AutomationProperties.SetName(header, group.Title);
             AutomationProperties.SetHelpText(header, group.Summary);
         }
@@ -692,6 +707,8 @@ public partial class PropertiesPane : UserControl
                 break;
             case RowKind.Action:
                 view.Link!.Content = row.Value;
+                ToolTip.SetTip(view.Link, row.State == RowState.Unavailable && row.Description is { Length: > 0 }
+                    ? row.Description : row.AutomationName ?? row.Value);
                 AutomationProperties.SetName(view.Link, row.AutomationName ?? row.Value);
                 // S1: a station verb that cannot run is disabled and carries its reason as the accessible description.
                 view.Link.IsEnabled = row.State != RowState.Unavailable;
@@ -720,6 +737,7 @@ public partial class PropertiesPane : UserControl
         box.IsVisible = true;
         SetError(box, invalidText is not null);
         AutomationProperties.SetName(box, row.AutomationName ?? row.Label);
+        ToolTip.SetTip(box, $"Edit {row.AutomationName ?? row.Label} (Enter to apply, Esc to cancel)");
         AutomationProperties.SetHelpText(box, HelpText(view));
         string modelText = Quantity.ForField(row.Value);
         box.Watermark = row.Placeholder;
@@ -773,6 +791,8 @@ public partial class PropertiesPane : UserControl
         {
             setToButton.IsChecked = row.EntryMode == GroupValueMode.SetTo;
             moveByButton.IsChecked = row.EntryMode == GroupValueMode.MoveBy;
+            ToolTip.SetTip(setToButton, "Set every selected point to the same value");
+            ToolTip.SetTip(moveByButton, "Move all selected points by the same amount");
             AutomationProperties.SetName(setToButton, "Set to");
             AutomationProperties.SetName(moveByButton, "Move by");
             AutomationProperties.SetHelpText(setToButton, row.Label + " entry mode");
@@ -880,6 +900,8 @@ public partial class PropertiesPane : UserControl
         {
             useLink = new HyperlinkButton { Name = Part("UseLimit", row.Key), IsVisible = false };
             useLink.Classes.Add("prop-crumb");
+            AutomationProperties.SetName(useLink, "Use the allowed limit");
+            ToolTip.SetTip(useLink, "Replace this value with the allowed limit");
             useLink.Click += (_, _) => UseLimitValue(row.Key);
             Grid.SetColumn(useLink, 2);
             messageGrid.Children.Add(useLink);
@@ -1098,15 +1120,18 @@ public partial class PropertiesPane : UserControl
         var ids = groups.Select(group => group.Id).ToHashSet(StringComparer.Ordinal);
         var items = new List<MenuItem>();
         var all = new MenuItem { Header = "Copy values" };
+        ToolTip.SetTip(all, "Copy all values in this group");
         all.Click += (_, _) => CopyLines(CurrentGroups(ids));
         items.Add(all);
         foreach (var (key, label, withUnit) in keys)
         {
             var plain = new MenuItem { Header = $"Copy {label}" };
+            ToolTip.SetTip(plain, $"Copy {label} without units");
             plain.Click += (_, _) => CopyRow(key, withUnit: false);
             items.Add(plain);
             if (!withUnit) continue;
             var united = new MenuItem { Header = $"Copy {label} with unit" };
+            ToolTip.SetTip(united, $"Copy {label} including its unit");
             united.Click += (_, _) => CopyRow(key, withUnit: true);
             items.Add(united);
         }
@@ -1147,6 +1172,13 @@ public partial class PropertiesPane : UserControl
         var header = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"), Children = { chevron, title, summary } };
         foreach (var part in new Control[] { chevron, title, summary })
             AutomationProperties.SetAccessibilityView(part, AccessibilityView.Raw);
+        if (id == "tip")
+        {
+            var help = CadHelp.Explain("cad.tip-corners");
+            header.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+            Grid.SetColumn(help, 3);
+            header.Children.Add(help);
+        }
         var body = new StackPanel { Name = Part("Body", id) };
         body.Classes.Add("prop-body");
         WatchLead(body);
@@ -1172,6 +1204,7 @@ public partial class PropertiesPane : UserControl
                 ?? expander.GetVisualDescendants().OfType<ToggleButton>().FirstOrDefault();
             if (view.Header is { } toggle)
             {
+                ToolTip.SetTip(toggle, $"Expand or collapse {title.Text} (Shift+F10 for copy options)");
                 AutomationProperties.SetName(toggle, title.Text);
                 AutomationProperties.SetHelpText(toggle, summary.Text);
                 toggle.TemplateApplied += (_, _) => StripMotion(toggle);
@@ -2078,6 +2111,7 @@ public partial class PropertiesPane : UserControl
         }
         box.IsEnabled = true;
         AutomationProperties.SetName(box, row.AutomationName ?? row.Label);
+        ToolTip.SetTip(box, $"Choose {row.AutomationName ?? row.Label} (Enter to apply, Esc to cancel)");
         string committed = OptionText(row, row.Value);
         string? description = field == kindField && row.Target is not { Curve: "upper" or "lower" }
             ? PropertyCopy.KindDescription(Enum.Parse<TangentKind>(shownValue)) : row.Description;

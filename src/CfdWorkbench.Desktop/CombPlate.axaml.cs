@@ -40,6 +40,8 @@ public partial class CombPlate : UserControl
     public CombPlate()
     {
         InitializeComponent();
+        CadHelp.AddToHeader(CombHelp, "cad.curvature-comb");
+        baseTips = CadHelp.BaseTips(SmallerButton, LargerButton, SparserButton, DenserButton);
         SmallerButton.Click += (_, _) => controller?.StepCombScale(larger: false);
         LargerButton.Click += (_, _) => controller?.StepCombScale(larger: true);
         AutoButton.Click += (_, _) => { controller?.SetCombAuto(); Refresh(); };
@@ -132,12 +134,14 @@ public partial class CombPlate : UserControl
             e.Handled = true;
     }
 
-    private static void Limit(Button button, bool available, string limit, string pair)
+    private readonly Dictionary<Button, object?> baseTips;
+
+    private void Limit(Button button, bool available, string limit, string pair)
     {
         button.Classes.Set("limit", !available);
         string help = available ? "" : $"{limit}. {pair} is available.";
         AutomationProperties.SetHelpText(button, help);
-        ToolTip.SetTip(button, available ? null : help);
+        ToolTip.SetTip(button, available ? baseTips[button] : help);
     }
 
     /// <summary>The plate's content or visibility changed: its size may have, so its place is worked out again.</summary>
