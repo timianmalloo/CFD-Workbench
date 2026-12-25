@@ -233,8 +233,8 @@ public partial class ModelArea : UserControl
         var rebuildInset = RebuildPopoverView.Margin;
         Navbar.SizeChanged += (_, _) =>
         {
-            // A wrapped toolbar needs more clearance than the single-row insets.
-            double bottom = Navbar.Bounds.Height + Navbar.Margin.Bottom + CaptionNavbarGap;
+            // A wrapped toolbar needs more clearance than the single-row insets; ceiling to integer DIPs prevents 1-ULP slot rounding drift at 1.5x DPI.
+            double bottom = Math.Ceiling(Navbar.Bounds.Height + Navbar.Margin.Bottom + CaptionNavbarGap);
             Thickness ClearBar(Thickness inset) => new(inset.Left, inset.Top, inset.Right, Math.Max(inset.Bottom, bottom));
             strip.Margin = ClearBar(stripInset);
             RebuildPopoverView.Margin = ClearBar(rebuildInset);

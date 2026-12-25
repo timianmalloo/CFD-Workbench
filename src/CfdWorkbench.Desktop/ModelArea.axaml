@@ -290,7 +290,7 @@
             <assistant:NavToggleButton x:Name="NavCadAssistantButton"
                     ToolTip.Tip="Open or close the CAD assistant" Classes="navbar" Content="Assistant"
                     AutomationProperties.Name="CAD assistant" />
-            <Button x:Name="NavbarStudioReturnButton" Classes="navbar" Content="⇄ Studio"
+            <Button x:Name="NavbarStudioReturnButton" Classes="navbar" Content="↔ Studio"
                     AutomationProperties.Name="Return to CFD Studio" ToolTip.Tip="Return to CFD Studio with the live edited foil (Ctrl+\)" />
             <Button x:Name="NavbarEvaluateButton" Classes="navbar" Content="Analysis →"
                     AutomationProperties.Name="Open quick hydrodynamic analysis" ToolTip.Tip="Evaluate VLM and 2D panel hydrodynamics on this geometry (Ctrl+Shift+A)" />

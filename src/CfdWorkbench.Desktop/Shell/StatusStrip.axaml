@@ -20,7 +20,7 @@
           <TextBlock x:Name="RevisionItemText" VerticalAlignment="Center" />
         </Border>
         <Border x:Name="StudioModeItem" Classes="status-item">
-          <Button x:Name="StudioModeButton" Classes="status-action" Content="⇄ Studio"
+          <Button x:Name="StudioModeButton" Classes="status-action" Content="↔ Studio"
                   AutomationProperties.Name="Toggle CFD Studio and Manual Workbench"
                   ToolTip.Tip="Toggle between CFD Studio and Manual Workbench (Ctrl+\)" />
         </Border>

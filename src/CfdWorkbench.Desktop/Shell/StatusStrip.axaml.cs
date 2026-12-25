@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.SolverSetup;
 using CfdWorkbench.Analysis;
@@ -192,7 +193,7 @@ public partial class StatusStrip : UserControl
         if (lastRevisionState == nextRev) return;
         lastRevisionState = nextRev;
 
-        string modeLabel = studioActive ? "⇄ Manual" : "⇄ Studio";
+        string modeLabel = studioActive ? "↔ Manual" : "↔ Studio";
         if (!Equals(StudioModeButton.Content, modeLabel))
         {
             StudioModeButton.Content = modeLabel;
@@ -240,6 +241,15 @@ public partial class StatusStrip : UserControl
             (TextSizeItem, wanted.TextSize),
         ];
 
+        double width = Bounds.Width;
+        if (width <= 0 || this.GetVisualRoot() is null)
+        {
+            foreach (var (item, isWanted) in slots)
+                if (item.IsVisible != isWanted)
+                    item.IsVisible = isWanted;
+            return;
+        }
+
         var show = new Dictionary<Control, bool>(slots.Length);
         foreach (var (item, isWanted) in slots)
         {
@@ -259,16 +269,12 @@ public partial class StatusStrip : UserControl
             }
         }
 
-        double width = Bounds.Width;
-        if (width > 0)
+        double DesiredTotal() => slots.Where(s => show[s.Item]).Sum(s => itemWidths.GetValueOrDefault(s.Item, 64.0));
+        foreach (var drop in new Control[] { TextSizeItem, EstimateItem, StudioModeItem, RevisionItem, UnitsItem, SetupItem, SweepItem, AnalysisItem, SolverItem })
         {
-            double DesiredTotal() => slots.Where(s => show[s.Item]).Sum(s => itemWidths.GetValueOrDefault(s.Item, 64.0));
-            foreach (var drop in new Control[] { TextSizeItem, EstimateItem, StudioModeItem, RevisionItem, UnitsItem, SetupItem, SweepItem, AnalysisItem, SolverItem })
-            {
-                if (DesiredTotal() <= width / 2) break;
-                if (ReferenceEquals(drop, SweepItem) && sweepCanCancel) continue;
-                show[drop] = false;
-            }
+            if (DesiredTotal() <= width / 2) break;
+            if (ReferenceEquals(drop, SweepItem) && sweepCanCancel) continue;
+            show[drop] = false;
         }
 
         foreach (var (item, _) in slots)

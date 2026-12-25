@@ -81,12 +81,12 @@ public static class ShellWave5FoundationTests
 
                 studioBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 WaitIdle(controller, window);
-                if (!host.IsStudioActive || !Equals(studioBtn.Content, "⇄ Manual"))
-                    throw new InvalidOperationException($"Expected Studio active with '⇄ Manual' button, got active={host.IsStudioActive}, label='{studioBtn.Content}'");
+                if (!host.IsStudioActive || !Equals(studioBtn.Content, "↔ Manual"))
+                    throw new InvalidOperationException($"Expected Studio active with '↔ Manual' button, got active={host.IsStudioActive}, label='{studioBtn.Content}'");
 
                 studioBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 WaitIdle(controller, window);
-                if (host.IsStudioActive || !Equals(studioBtn.Content, "⇄ Studio"))
+                if (host.IsStudioActive || !Equals(studioBtn.Content, "↔ Studio"))
                     throw new InvalidOperationException("Second StudioModeButton click did not return to Manual Workbench");
 
                 window.Width = 800;

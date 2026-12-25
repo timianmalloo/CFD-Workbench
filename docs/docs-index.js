@@ -8272,7 +8272,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "6a4d2d239ff240950a1098175709cd0caf12337a86f9e1cc9d40dac39e05f5d1"
+      "sourceSha256": "6adc25d32f65fca30f998a543e26bc0f3128c15d8022b21ce1b6450575d9a4c6"
     },
     {
       "id": "domain-experts",
@@ -34474,5 +34474,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave5-seamless-ux-explain-and-vignettes"
     }
   ],
-  "graphSha256": "b42f50090987c39cf50d0f96e77ec6ddf98ba04af11cd962392bb0963a78f32f"
+  "graphSha256": "c4adc5ba1ee5a68c78d05f4ad8c9ba6b24e291b7d03e8ca06a0bb5d80d832153"
 };

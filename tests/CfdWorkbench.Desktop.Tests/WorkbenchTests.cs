@@ -34,7 +34,7 @@ internal static class DesktopHarness
         "--views --part=2/2", "--views --part=1/2", "--rounded-tips", "--ui-p0", "--ui-w7-analysis",
         "--properties-cells --part=2/2", "--ui-w7-cad", "--wave10-ui", "--sweeps", "--properties-cells --part=1/2",
         "--optimize", "--status-strip --part=1/3", "--status-strip --part=2/3", "--setup", "--ui-w7-shell",
-        "--status-strip --part=3/3", "--solver-setup", "--export-cad", "--shell-model", "--studio-viewport",
+        "--status-strip --part=3/3", "--export-cad", "--shell-model", "--studio-viewport",
         "--wave5-ux --part=1/2", "--wave5-ux --part=2/2",
     ];
 
@@ -42,13 +42,14 @@ internal static class DesktopHarness
     internal const string CeilingMode = "--perf-ceilings";
 
     /// <summary>The serial tail: run one at a time after every parallel suite has exited, so a wall-clock ceiling measures a
-    /// machine with no other Desktop child on it (TIME-LIMIT-CALIBRATED-ELSEWHERE). The --uia-probe parts run here too (track
-    /// E8): they read keyboard focus and listen on the desktop from another process, which needs the machine alone. In the
+    /// machine with no other Desktop child on it (TIME-LIMIT-CALIBRATED-ELSEWHERE). The --uia-probe parts and --solver-setup run
+    /// here too (track E8): they read keyboard focus and listen on the desktop from another process, which needs the machine alone. In the
     /// 10-slot wave all eight hit the 120 s child limit; eight at once without the wave took 63-87 s but lost focus rows in 3 of
     /// 3 runs; each alone took 27-33 s.</summary>
     internal static readonly string[] TailModes =
     [
-        CeilingMode, "--uia-probe --part=1/8", "--uia-probe --part=2/8", "--uia-probe --part=3/8", "--uia-probe --part=4/8",
+        CeilingMode, "--solver-setup",
+        "--uia-probe --part=1/8", "--uia-probe --part=2/8", "--uia-probe --part=3/8", "--uia-probe --part=4/8",
         "--uia-probe --part=5/8", "--uia-probe --part=6/8", "--uia-probe --part=7/8", "--uia-probe --part=8/8",
     ];
     public static async Task<int> Run(string[] args)

@@ -35,7 +35,7 @@
           <Button x:Name="EvaluateSectionButton" Classes="modebar" Content="Evaluate Section →"
                   AutomationProperties.Name="Finish and evaluate section hydrodynamics"
                   ToolTip.Tip="Finish section changes if modified and inspect chordwise -Cp in Analysis" />
-          <Button x:Name="SectionStudioReturnButton" Classes="modebar" Content="⇄ Studio"
+          <Button x:Name="SectionStudioReturnButton" Classes="modebar" Content="↔ Studio"
                   AutomationProperties.Name="Finish and return to CFD Studio"
                   ToolTip.Tip="Finish section changes if ready and return to CFD Studio (Ctrl+\)" />
         </WrapPanel>

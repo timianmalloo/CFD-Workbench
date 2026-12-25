@@ -4724,3 +4724,25 @@ checks every retained size against its log and matches each trace mesh to its wa
   `RunResultsDialogsWave5ExplainTests` assert physical trim-speed bracketing, quantitative cross-check
   diagnostics, Closest-Feasible fallback actions, and `AiNextActionsBar` presence across converged,
   infeasible/all-vetoed, refused, and offline endpoints. Controlled.
+
+## 2026-12-25 · DETACHED-MEASURE-LATCHES-UNSTYLED-TEMPLATE
+
+- **Class.** Calling `Control.Measure(Size.Infinity)` inside a constructor-reachable state setter while the
+  control is still detached from a `Window` (`Bounds.Width <= 0` or `GetVisualRoot() is null`) forces Avalonia
+  `ApplyStyling()` / `ApplyTemplate()` before `Application.Styles` (`Styles.axaml`) is reachable, latching raw
+  `FluentTheme` default padding (`8,5,8,6` instead of `StatusItemPadding` `8,0`) and inflating compact `24 px`
+  shell bars to `33.33 px` (which in turn shrinks docked 3D/elevation viewports).
+- **Sweep.** Swept all `.Measure(` call sites across `src/CfdWorkbench.Desktop/**/*.cs` (`StatusStrip.axaml.cs`,
+  `ConditionsBand.axaml.cs`, `CombPlate.axaml.cs`, `ElevationView.cs`, and `PropertiesPane.axaml.cs`). Confirmed
+  `StatusStrip.FitItems()` was the sole site reachable during `new ShellHost()` before window attachment (the
+  other four run inside `MeasureOverride`, `SizeChanged` with `width > 0`, or post-focus `dirty` input edits).
+- **Derive.** Guard off-pass `Control.Measure` probes on `Bounds.Width > 0 && this.GetVisualRoot() is not null`,
+  use native `Segoe UI` glyphs (`↔` `U+2194` rather than `Cambria Math`-fallback `⇄` `U+21C4`) on compact
+  `24 px` buttons, round dynamic wrapped toolbar clearances to integer DIPs, and schedule out-of-process UIA
+  focus-listening suites (`--solver-setup`) in `WorkbenchTests.TailModes`.
+- **Prevent.** `StatusStrip_LongReport_EllipsizesWithFullTextInNameAndTooltip`,
+  `Wave5F0_StatusStrip_ShowsRevisionPill_TogglesStudioMode_AndFitsAt800px`,
+  `ModelArea_ViewLabels_AreTopLeftPlates_NotStrips`, `Elevation_SideSelectedStation_RenderedFullWeight`,
+  `View3d_DisplayWireframeShaded_RenderedPerMode`, and `T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged`
+  enforce the exact `24 px` single-line strip height, zero unchanged-value drag writes, and viewport pixel
+  alignment in `Desktop.Tests`. Controlled.
