@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:common="using:CfdWorkbench.Desktop.Common"
              xmlns:desktop="clr-namespace:CfdWorkbench.Desktop"
              x:Class="CfdWorkbench.Desktop.Assistant.GuidedAssistantSidebar"
              Width="{StaticResource SolverAssistantWidth}"
@@ -13,11 +14,17 @@
           Padding="{StaticResource Space2}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Spacing="{StaticResource StackGap2}">
-        <TextBlock x:Name="EntryTitleText"
-                   FontWeight="SemiBold"
-                   FontSize="{DynamicResource PropTitleSize}"
-                   Foreground="{DynamicResource InkBrush}"
-                   TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+          <TextBlock x:Name="EntryTitleText"
+                     FontWeight="SemiBold"
+                     FontSize="{DynamicResource PropTitleSize}"
+                     Foreground="{DynamicResource InkBrush}"
+                     TextWrapping="Wrap"
+                     VerticalAlignment="Center" />
+          <common:ExplainFlyoutButton x:Name="GuidedExplainWorkflowButton" TopicId="workflow.fidelity-tiers" />
+          <common:ExplainFlyoutButton x:Name="GuidedExplainSpanButton" TopicId="cad.span" />
+          <common:ExplainFlyoutButton x:Name="GuidedExplainSectionButton" TopicId="section.thickness-ratio" />
+        </StackPanel>
         <WrapPanel Orientation="Horizontal">
           <Border Background="{DynamicResource SurfaceSoftBrush}"
                   BorderBrush="{DynamicResource LineBrush}"
@@ -53,11 +60,13 @@
         <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}">
           <Button x:Name="ConfigureKeyButton"
                   MinHeight="{StaticResource CompactTargetSize}"
-                  AutomationProperties.Name="Configure API key" />
+                  AutomationProperties.Name="Configure API key"
+                  ToolTip.Tip="Open Assistant settings to configure a provider API key" />
           <Button x:Name="OpenSettingsButton"
                   IsVisible="False"
                   MinHeight="{StaticResource CompactTargetSize}"
-                  AutomationProperties.Name="Open assistant settings" />
+                  AutomationProperties.Name="Open assistant settings"
+                  ToolTip.Tip="Open Assistant settings to evaluate the model or adjust provider options" />
         </StackPanel>
 
         <TabControl x:Name="GuidedTabs" Padding="{StaticResource NoInset}">
@@ -66,11 +75,13 @@
               <TextBox x:Name="PromptBox"
                        IsEnabled="False"
                        AcceptsReturn="False"
-                       TextWrapping="Wrap" />
+                       TextWrapping="Wrap"
+                       ToolTip.Tip="Describe a CAD planform or section change in plain English, then press Enter to preview" />
               <Button x:Name="SubmitButton"
                       IsEnabled="False"
                       HorizontalAlignment="Right"
-                      MinHeight="{StaticResource ControlHeight}" />
+                      MinHeight="{StaticResource ControlHeight}"
+                      ToolTip.Tip="Compile a checked CAD geometry diff preview before changing the foil" />
               <TextBlock x:Name="FeedbackText"
                          IsVisible="False"
                          TextWrapping="Wrap"
@@ -102,26 +113,41 @@
                                          GuidedPreviewBrush="{DynamicResource GuidedPreviewBrush}" />
                   <StackPanel x:Name="HoldPolicyPanel" IsVisible="False" Spacing="{StaticResource StackGap1}">
                     <TextBlock x:Name="HoldPolicyHeadingText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
-                    <RadioButton x:Name="HoldSpanOption" GroupName="GuidedHoldPolicy" />
-                    <RadioButton x:Name="HoldAreaOption" GroupName="GuidedHoldPolicy" />
-                    <RadioButton x:Name="HoldRootChordOption" GroupName="GuidedHoldPolicy" />
+                    <RadioButton x:Name="HoldSpanOption" GroupName="GuidedHoldPolicy"
+                                 ToolTip.Tip="Keep wingspan constant while adjusting chord and area for the target aspect ratio" />
+                    <RadioButton x:Name="HoldAreaOption" GroupName="GuidedHoldPolicy"
+                                 ToolTip.Tip="Keep projected area constant while scaling wingspan and chords for the target aspect ratio" />
+                    <RadioButton x:Name="HoldRootChordOption" GroupName="GuidedHoldPolicy"
+                                 ToolTip.Tip="Keep root chord constant while adjusting span and area for the target aspect ratio" />
                   </StackPanel>
                   <TextBlock x:Name="GuidedRefusalText" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}"
                              AutomationProperties.LiveSetting="Polite" />
-                  <Button x:Name="UseMaxRepairButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}" />
+                  <Button x:Name="UseMaxRepairButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}"
+                          AutomationProperties.Name="Use maximum feasible dimension"
+                          ToolTip.Tip="Re-plan the preview using the largest admitted dimension within geometric bounds" />
                   <TextBlock x:Name="GuidedDisclosuresText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                              Foreground="{DynamicResource MutedBrush}" />
                   <TextBlock x:Name="BaseDriftText" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}"
                              AutomationProperties.LiveSetting="Polite" />
-                  <Button x:Name="RefreshOverCurrentButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}" />
+                  <Button x:Name="RefreshOverCurrentButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}"
+                          AutomationProperties.Name="Refresh preview over current revision"
+                          ToolTip.Tip="Recompile this proposed edit over the current foil revision" />
                   <WrapPanel Orientation="Horizontal">
-                    <Button x:Name="ApplyChangeButton" Classes="primary" MinHeight="{StaticResource ControlHeight}" Margin="{StaticResource UnitGap}" />
-                    <Button x:Name="DiscardPreviewButton" MinHeight="{StaticResource ControlHeight}" Margin="{StaticResource UnitGap}" />
+                    <Button x:Name="ApplyChangeButton" Classes="primary" MinHeight="{StaticResource ControlHeight}" Margin="{StaticResource UnitGap}"
+                            AutomationProperties.Name="Apply proposed CAD change"
+                            ToolTip.Tip="Commit the checked geometry preview as one undoable revision" />
+                    <Button x:Name="DiscardPreviewButton" MinHeight="{StaticResource ControlHeight}" Margin="{StaticResource UnitGap}"
+                            AutomationProperties.Name="Discard proposed CAD change"
+                            ToolTip.Tip="Discard this preview without modifying the active foil" />
                   </WrapPanel>
                 </StackPanel>
               </Border>
-              <Button x:Name="UndoLastAiEditButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}" />
-              <Button x:Name="ContinueInNotebookButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}" />
+              <Button x:Name="UndoLastAiEditButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}"
+                      AutomationProperties.Name="Undo last AI edit"
+                      ToolTip.Tip="Revert the last applied AI geometry edit (Ctrl+Z)" />
+              <Button x:Name="ContinueInNotebookButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}"
+                      AutomationProperties.Name="Continue in AI Notebook"
+                      ToolTip.Tip="Return to the AI Design Notebook with the latest applied foil revision" />
               <StackPanel x:Name="TrendPanel" IsVisible="False" Spacing="{StaticResource StackGap1}">
                 <TextBlock x:Name="TrendHeadingText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
                 <ItemsControl x:Name="TrendList">
@@ -143,19 +169,26 @@
                          AutomationProperties.LiveSetting="Polite" />
               <!-- FR-038: goal, candidate, CFD check and optimize seed; the CAD edit and its re-analysis are the Edit tab's. -->
               <TextBlock x:Name="LoopHeadingText" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
-              <TextBox x:Name="GoalBox" IsEnabled="False" AcceptsReturn="False" TextWrapping="Wrap" />
-              <Button x:Name="SetGoalButton" IsEnabled="False" HorizontalAlignment="Right" MinHeight="{StaticResource CompactTargetSize}" />
+              <TextBox x:Name="GoalBox" IsEnabled="False" AcceptsReturn="False" TextWrapping="Wrap"
+                       ToolTip.Tip="Enter the rider weight, discipline, speed range, and geometric constraints for this wing" />
+              <Button x:Name="SetGoalButton" IsEnabled="False" HorizontalAlignment="Right" MinHeight="{StaticResource CompactTargetSize}"
+                      AutomationProperties.Name="Set design goal"
+                      ToolTip.Tip="Compile your riding brief into structured target constraints" />
               <TextBlock x:Name="GoalSummaryText" IsVisible="False" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}"
                          AutomationProperties.LiveSetting="Polite" />
-              <Button x:Name="ProposeCandidateButton" IsEnabled="False" MinHeight="{StaticResource CompactTargetSize}" />
+              <Button x:Name="ProposeCandidateButton" IsEnabled="False" MinHeight="{StaticResource CompactTargetSize}"
+                      AutomationProperties.Name="Propose candidate wing"
+                      ToolTip.Tip="Ask the assistant to propose a first candidate planform for your recorded design goal" />
               <TextBlock x:Name="CandidateSummaryText" IsVisible="False" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}"
                          AutomationProperties.LiveSetting="Polite" />
               <!-- FR-038's CFD step (W6 round 3): no model request, so it needs no key. The outcome is announced by focus on its
                    status line while focus is on the step; when focus left the step, the shell announcer reads the polite status
                    line (Ruling 321; UiaOutOfProcess_LiveRegion_CfdCheckStatusText). -->
               <WrapPanel>
-                <Button x:Name="CfdCheckButton" IsEnabled="False" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}" />
-                <Button x:Name="CfdCheckCancelButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}" />
+                <Button x:Name="CfdCheckButton" IsEnabled="False" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}"
+                        AutomationProperties.Name="Run root section CFD check" />
+                <Button x:Name="CfdCheckCancelButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}"
+                        ToolTip.Tip="Cancel the root section CFD check currently running" />
               </WrapPanel>
               <TextBlock x:Name="CfdCheckStatusText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}"
                          AutomationProperties.LiveSetting="Polite" />
@@ -166,15 +199,20 @@
               <TextBlock x:Name="CfdCheckMeshGateText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}" />
               <TextBlock x:Name="CfdCheckClText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}" />
               <TextBlock x:Name="CfdCheckCdText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}" />
-              <Button x:Name="SeedOptimizeButton" IsEnabled="False" MinHeight="{StaticResource CompactTargetSize}" />
+              <Button x:Name="SeedOptimizeButton" IsEnabled="False" MinHeight="{StaticResource CompactTargetSize}"
+                      AutomationProperties.Name="Seed parametric optimization"
+                      ToolTip.Tip="Seed an Experiment optimization draft for takeoff and cruise without queuing a run" />
             </StackPanel>
           </TabItem>
           <TabItem x:Name="AskTab">
             <StackPanel Spacing="{StaticResource StackGap2}">
               <TextBlock x:Name="LiveReadoutsHeadingText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
               <TextBlock x:Name="LiveReadoutsText" TextWrapping="Wrap" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}" />
-              <TextBox x:Name="AskBox" IsEnabled="False" AcceptsReturn="False" TextWrapping="Wrap" />
-              <Button x:Name="AskButton" IsEnabled="False" HorizontalAlignment="Right" MinHeight="{StaticResource ControlHeight}" />
+              <TextBox x:Name="AskBox" IsEnabled="False" AcceptsReturn="False" TextWrapping="Wrap"
+                       ToolTip.Tip="Ask a question grounded in the live foil geometry and analysis readouts above" />
+              <Button x:Name="AskButton" IsEnabled="False" HorizontalAlignment="Right" MinHeight="{StaticResource ControlHeight}"
+                      AutomationProperties.Name="Ask grounded question"
+                      ToolTip.Tip="Send your question with live foil readouts to the configured assistant" />
               <TextBlock x:Name="AskAnswerText" IsVisible="False" Focusable="True" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}"
                          AutomationProperties.LiveSetting="Polite" />
               <TextBlock x:Name="AskCitationsText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
@@ -198,12 +236,19 @@
             <TextBlock x:Name="PayloadSizeText" Classes="pnl-cell" Foreground="{DynamicResource InkBrush}" />
             <TextBlock x:Name="PayloadHashText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
             <TextBlock x:Name="RedactionCountersText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
-            <Button x:Name="InspectPayloadButton" MinHeight="{StaticResource CompactTargetSize}" />
+            <Button x:Name="InspectPayloadButton" MinHeight="{StaticResource CompactTargetSize}"
+                    AutomationProperties.Name="Inspect redacted payload"
+                    ToolTip.Tip="Show or hide the exact redacted text payload before sending it to the model" />
             <TextBox x:Name="PayloadPreviewBox" IsVisible="False" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="{StaticResource GuidedPayloadMaxHeight}"
-                     AutomationProperties.Name="Redacted payload" />
+                     AutomationProperties.Name="Redacted payload"
+                     ToolTip.Tip="Read-only preview of the byte-exact redacted request sent if you approve" />
             <WrapPanel Orientation="Horizontal">
-              <Button x:Name="GuidedSendButton" Classes="primary" MinHeight="{StaticResource ControlHeight}" Margin="{StaticResource UnitGap}" />
-              <Button x:Name="GuidedCancelButton" MinHeight="{StaticResource ControlHeight}" Margin="{StaticResource UnitGap}" />
+              <Button x:Name="GuidedSendButton" Classes="primary" MinHeight="{StaticResource ControlHeight}" Margin="{StaticResource UnitGap}"
+                      AutomationProperties.Name="Send redacted request to model"
+                      ToolTip.Tip="Approve sending the redacted request shown above to your configured AI model" />
+              <Button x:Name="GuidedCancelButton" MinHeight="{StaticResource ControlHeight}" Margin="{StaticResource UnitGap}"
+                      AutomationProperties.Name="Cancel sending request"
+                      ToolTip.Tip="Decline sending this request; nothing leaves your computer" />
             </WrapPanel>
           </StackPanel>
         </Border>
@@ -217,9 +262,13 @@
           <StackPanel Spacing="{StaticResource StackGap1}">
             <TextBlock x:Name="GuidedStateText" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}"
                        AutomationProperties.LiveSetting="Assertive" />
-            <Button x:Name="GuidedRetryButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}" />
+            <Button x:Name="GuidedRetryButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}"
+                    AutomationProperties.Name="Retry guided assistant request"
+                    ToolTip.Tip="Retry the previous guided assistant request" />
           </StackPanel>
         </Border>
+
+        <common:AiNextActionsBar x:Name="GuidedAiNextActionsBar" />
 
         <Popup x:Name="TooltipCardPopup" Placement="BottomEdgeAlignedLeft" IsLightDismissEnabled="False">
           <Border x:Name="ContextualTooltipCard"
@@ -233,10 +282,18 @@
               <TextBlock x:Name="TooltipCardTitleText" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}" />
               <TextBlock x:Name="TooltipCardWhyText" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}" />
               <WrapPanel Orientation="Horizontal">
-                <Button x:Name="TooltipDoWithAiButton" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}" />
-                <Button x:Name="TooltipAskWhyButton" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}" />
-                <Button x:Name="TooltipOpenControlButton" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}" />
-                <Button x:Name="TooltipDismissButton" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}" />
+                <Button x:Name="TooltipDoWithAiButton" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}"
+                        AutomationProperties.Name="Do this step with AI"
+                        ToolTip.Tip="Prefill the Edit tab prompt with a starter request for this step" />
+                <Button x:Name="TooltipAskWhyButton" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}"
+                        AutomationProperties.Name="Ask AI why this step matters"
+                        ToolTip.Tip="Ask the configured assistant why this engineering step matters for your active wing" />
+                <Button x:Name="TooltipOpenControlButton" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}"
+                        AutomationProperties.Name="Open target control"
+                        ToolTip.Tip="Jump directly to the workbench control named by this step" />
+                <Button x:Name="TooltipDismissButton" MinHeight="{StaticResource CompactTargetSize}" Margin="{StaticResource UnitGap}"
+                        AutomationProperties.Name="Dismiss tip card"
+                        ToolTip.Tip="Close this contextual tip card (Escape)" />
               </WrapPanel>
             </StackPanel>
           </Border>

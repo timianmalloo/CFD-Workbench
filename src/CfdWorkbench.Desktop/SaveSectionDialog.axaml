@@ -21,7 +21,8 @@
           <!-- FR-137: a pinned LineHeight makes an empty field's line the same as a typed one's. Unpinned, the empty line was 19.33 DIP
                and the typed one 18.67 at 150 % (the presenter's height follows the glyph run), so the box was 50 px empty and 49 px
                once typed or in error. Pinned, it is 50 px (33.33 DIP) in every state at 150 %. -->
-          <TextBox x:Name="NameBox" LineHeight="19" AutomationProperties.Name="Section name" />
+          <TextBox x:Name="NameBox" LineHeight="19" AutomationProperties.Name="Section name"
+                   ToolTip.Tip="Enter a unique name to save this 2D airfoil section into My sections (Enter to save)" />
         </Border>
       </StackPanel>
       <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -34,8 +35,12 @@
         </StackPanel>
       </ScrollViewer>
       <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-        <Button x:Name="CancelButton" Content="Cancel" />
-        <Button x:Name="SaveButton" Content="Save" Classes="primary" />
+        <Button x:Name="CancelButton" Content="Cancel"
+                AutomationProperties.Name="Cancel saving section"
+                ToolTip.Tip="Close without saving to My sections (Escape)" />
+        <Button x:Name="SaveButton" Content="Save" Classes="primary"
+                AutomationProperties.Name="Save section to My sections"
+                ToolTip.Tip="Save the active 2D section coordinates and provenance into My sections (Enter)" />
       </StackPanel>
     </Grid>
   </Border>

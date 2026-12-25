@@ -9,6 +9,8 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CfdWorkbench.Analysis.SolverSetup;
 using CfdWorkbench.Core.SolverSetup;
+using CfdWorkbench.Desktop.Common;
+using CfdWorkbench.Desktop.Shell;
 
 namespace CfdWorkbench.Desktop.SolverSetup;
 
@@ -95,6 +97,17 @@ public partial class SolverSetupView : UserControl
         {
             userAssistantOverride = !AssistantPane.IsVisible;
             ApplyAssistantPaneVisibility();
+        };
+        SolverExplainOpenFoamButton.Click += (_, _) => { };
+        SolverExplainOpenFoamButton.LiveContextProvider = () =>
+            $"{HeaderStatusText.Text} · {HeaderRouteText.Text}";
+        SolverExplainOpenFoamButton.OnAskAiDeeper = topic =>
+        {
+            if (AssistantPromptBox.IsEnabled)
+            {
+                AssistantPromptBox.Text = $"Explain {topic.Title} for my current setup step.";
+                AssistantPromptBox.Focus();
+            }
         };
         SizeChanged += (_, e) => ApplyAssistantPaneVisibility(e.NewSize.Width);
 
@@ -348,6 +361,35 @@ public partial class SolverSetupView : UserControl
         AssistantPromptBox.Watermark = effectiveAvailable
             ? SolverSetupCopy.AssistantAskPlaceholder
             : SolverSetupCopy.AssistantOffPlaceholder;
+        if (!effectiveAvailable && !SolverAiNextActionsBar.IsVisible)
+            UpdateSolverNextActions(AssistantOfflineNoticeText.Text);
+    }
+
+    private void UpdateSolverNextActions(string? diagnosis)
+    {
+        var actions = new List<AiNextActionItem>
+        {
+            new AiNextActionItem(
+                "Run Read-Only Check",
+                "Inspect WSL 2 and local solver readiness without changing system files",
+                () => _ = RunSurveyAsync(),
+                IsPrimary: true),
+            new AiNextActionItem(
+                "Copy Diagnostic Report",
+                "Copy a redacted solver setup diagnostic report to the clipboard",
+                CopyReport),
+            new AiNextActionItem(
+                "Return to Run",
+                "Open Area 5 CFD Run Pipeline",
+                () =>
+                {
+                    if (this.FindAncestorOfType<ShellHost>() is { } host)
+                        host.OpenRunForSample(null);
+                    else
+                        CloseRequested?.Invoke();
+                })
+        };
+        SolverAiNextActionsBar.BindActions(actions, diagnosis);
     }
 
     private void RenderStepRail(SolverSetupViewModel vm)
@@ -429,6 +471,7 @@ public partial class SolverSetupView : UserControl
                 HorizontalAlignment = HorizontalAlignment.Left
             };
             AutomationProperties.SetName(switchBtn, $"{SolverSetupCopy.SwitchRouteButton}: {opt.DisplayName}");
+            ToolTip.SetTip(switchBtn, $"Switch solver setup to the {opt.DisplayName} installation route");
             string routeId = opt.Id;
             switchBtn.Click += (_, _) => SelectRoute(routeId);
 
@@ -659,6 +702,7 @@ public partial class SolverSetupView : UserControl
                         Tag = item.TermsId,
                         Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Classes = { "caption" } }
                     };
+                    ToolTip.SetTip(expander, $"Open and read the full {item.TermsId} licence text before accepting");
                     WireLicenceExpander(expander);
                     AdditionalLicencesPanel.Children.Add(expander);
                 }
@@ -1050,14 +1094,17 @@ public partial class SolverSetupView : UserControl
     {
         if (assistantHub is not null && !assistantHub.IsReadyForProposals)
         {
-            ShowReceipt(!assistantHub.HasApiKey
+            string msg = !assistantHub.HasApiKey
                 ? SolverSetupCopy.AssistantNoKeyNotice
-                : Assistant.AssistantCopy.UnevaluatedOnThisModel);
+                : Assistant.AssistantCopy.UnevaluatedOnThisModel;
+            ShowReceipt(msg);
+            UpdateSolverNextActions(msg);
             return;
         }
         if (!HasApiKey)
         {
             ShowReceipt(SolverSetupCopy.AssistantNoKeyNotice);
+            UpdateSolverNextActions(SolverSetupCopy.AssistantNoKeyNotice);
             return;
         }
         if (assistantHub is not null && assistantHub.IsReadyForProposals)
@@ -1095,12 +1142,17 @@ public partial class SolverSetupView : UserControl
                 if (dlg.EditPromptRequested)
                 {
                     AssistantPromptBox.Focus();
+                    UpdateSolverNextActions("Prompt returned for editing. Setup controls remain available offline.");
                     return;
                 }
                 if (dlg.ExecutionResult?.Validation is { } v)
                 {
                     RenderAssistantResult(new AssistantValidationResult(
                         v.Verdict, v.Reason, v.Message, v.DisplayText, v.SuggestedEnvironmentStepId, v.Citations));
+                }
+                else
+                {
+                    UpdateSolverNextActions(dlg.ExecutionResult?.ErrorMessage ?? "Assistant request ended without a response.");
                 }
                 return;
             }
@@ -1132,6 +1184,7 @@ public partial class SolverSetupView : UserControl
             : "";
         suggestedStepId = result.SuggestedStepId;
         AssistantUseSuggestionButton.IsVisible = !string.IsNullOrWhiteSpace(suggestedStepId);
+        UpdateSolverNextActions(result.Verdict == AssistantVerdict.Shown ? result.DisplayText : result.Message);
     }
 
     private void ShowReceipt(string message)

@@ -7,8 +7,10 @@
     <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
       <TextBlock x:Name="FolderText" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                  Foreground="{DynamicResource InkBrush}" />
-      <Button x:Name="ChangeFolderButton" MinHeight="{StaticResource CompactTargetSize}" />
-      <Button x:Name="UseDefaultFolderButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}" />
+      <Button x:Name="ChangeFolderButton" MinHeight="{StaticResource CompactTargetSize}"
+              ToolTip.Tip="Choose a different local folder for storing CFD simulation cases and logs" />
+      <Button x:Name="UseDefaultFolderButton" IsVisible="False" MinHeight="{StaticResource CompactTargetSize}"
+              ToolTip.Tip="Switch back to the default CFD runs storage folder" />
     </WrapPanel>
     <Border x:Name="FolderRefusalBanner" IsVisible="False" Background="{DynamicResource SurfaceSoftBrush}"
             BorderBrush="{DynamicResource WarningBrush}" BorderThickness="{StaticResource PropRailThickness}"

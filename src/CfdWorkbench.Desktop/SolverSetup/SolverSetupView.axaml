@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:common="using:CfdWorkbench.Desktop.Common"
              x:Class="CfdWorkbench.Desktop.SolverSetup.SolverSetupView"
              Background="{DynamicResource CanvasBrush}"
              Foreground="{DynamicResource InkBrush}">
@@ -12,7 +13,10 @@
             BorderThickness="{StaticResource PropRuleBottom}" Padding="{StaticResource Space3}">
       <StackPanel Spacing="{StaticResource StackGap2}">
         <StackPanel Orientation="Vertical" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
-          <TextBlock x:Name="HeaderTitleText" Classes="heading" Text="Set up a solver" Foreground="{DynamicResource InkBrush}" />
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+            <TextBlock x:Name="HeaderTitleText" Classes="heading" Text="Set up a solver" Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" />
+            <common:ExplainFlyoutButton x:Name="SolverExplainOpenFoamButton" TopicId="cfd.openfoam-wsl" />
+          </StackPanel>
           <TextBlock x:Name="HeaderRouteText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" Text="" TextWrapping="Wrap" />
           <TextBlock x:Name="CacheSizeText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" IsVisible="False" TextWrapping="Wrap" />
         </StackPanel>
@@ -22,13 +26,17 @@
                        Foreground="{DynamicResource InkBrush}" Text="Status: Not set up" />
           </Border>
           <ToggleButton x:Name="ToggleAssistantButton" Content="Assistant" IsChecked="True" MinHeight="{StaticResource ControlHeight}"
-                        AutomationProperties.Name="Toggle solver setup assistant pane" />
+                        AutomationProperties.Name="Toggle solver setup assistant pane"
+                        ToolTip.Tip="Show or hide the optional solver setup troubleshooting assistant pane" />
           <Button x:Name="RefreshSurveyButton" Content="Run read-only check" MinHeight="{StaticResource ControlHeight}"
-                  AutomationProperties.Name="Run read-only check" />
+                  AutomationProperties.Name="Run read-only check"
+                  ToolTip.Tip="Inspect WSL 2 and local solver availability without modifying system files" />
           <Button x:Name="CopyReportButton" Content="Copy a report" MinHeight="{StaticResource ControlHeight}"
-                  AutomationProperties.Name="Copy a report" />
+                  AutomationProperties.Name="Copy a report"
+                  ToolTip.Tip="Copy a redacted solver setup diagnostic report with user names, paths, and keys stripped" />
           <Button x:Name="CloseSetupButton" Content="Done" MinHeight="{StaticResource ControlHeight}"
-                  AutomationProperties.Name="Close Solver setup" />
+                  AutomationProperties.Name="Close Solver setup"
+                  ToolTip.Tip="Close the Solver setup tab and return to your active workspace" />
         </WrapPanel>
       </StackPanel>
     </Border>
@@ -76,19 +84,20 @@
             </StackPanel>
           </Border>
 
-          <!-- Recommended route + collapsed Other options switcher (DR-SETUP-1) -->
+          <!-- Suggested route + collapsed Other options switcher (DR-SETUP-1) -->
           <Border x:Name="RouteCard" Background="{DynamicResource SurfaceBrush}"
                   BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="{StaticResource HairlineThickness}"
                   CornerRadius="{StaticResource SolverCardRadius}" Padding="{StaticResource SolverCardPadding}">
             <StackPanel Spacing="{StaticResource StackGap2}">
               <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap2}">
-                <TextBlock x:Name="RouteBadgeText" Text="Recommended" FontWeight="SemiBold"
+                <TextBlock x:Name="RouteBadgeText" Text="Suggested" FontWeight="SemiBold"
                            FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource PrimaryBrush}" />
                 <TextBlock x:Name="RouteNameText" FontWeight="SemiBold" FontSize="{StaticResource PropTitleSize}"
                            Foreground="{DynamicResource InkBrush}" TextWrapping="Wrap" />
               </StackPanel>
               <TextBlock x:Name="RouteReasonText" TextWrapping="Wrap" Foreground="{DynamicResource InkBrush}" />
-              <Expander x:Name="OtherOptionsExpander" Header="Other options" IsExpanded="False" HorizontalAlignment="Stretch">
+              <Expander x:Name="OtherOptionsExpander" Header="Other options" IsExpanded="False" HorizontalAlignment="Stretch"
+                        ToolTip.Tip="Expand to view and switch between alternate local solver installation routes">
                 <StackPanel x:Name="OtherRoutesList" Spacing="{StaticResource StackGap2}" Margin="{StaticResource Space2}" />
               </Expander>
             </StackPanel>
@@ -110,9 +119,11 @@
               <!-- Hard state 1: Route selection actions -->
               <WrapPanel x:Name="RouteSelectionActionsPanel" Orientation="Horizontal" Classes="toolbar-wrap" IsVisible="False">
                 <Button x:Name="StartSetupButton" Classes="primary" Content="Start setup" MinHeight="{StaticResource ControlHeight}"
-                        AutomationProperties.Name="Start setup" />
+                        AutomationProperties.Name="Start setup"
+                        ToolTip.Tip="Run a read-only check of this computer to list the exact setup steps needed" />
                 <Button x:Name="RouteNotNowButton" Content="Not now" MinHeight="{StaticResource ControlHeight}"
-                        AutomationProperties.Name="Not now" />
+                        AutomationProperties.Name="Not now"
+                        ToolTip.Tip="Close Solver setup for now without installing anything" />
               </WrapPanel>
 
               <!-- Hard state 2: Step ready / WaitingForOs / Running -->
@@ -127,7 +138,8 @@
                 <StackPanel x:Name="TermsPanel" Spacing="{StaticResource StackGap1}" IsVisible="False">
                   <TextBlock x:Name="TermsHeadingText" FontSize="{StaticResource CaptionSize}" FontWeight="SemiBold"
                              Foreground="{DynamicResource InkBrush}" Text="Licence (shown as written by its authors):" />
-                  <Expander x:Name="TermsExpander" Header="Show licence text" IsExpanded="False" HorizontalAlignment="Stretch">
+                  <Expander x:Name="TermsExpander" Header="Show licence text" IsExpanded="False" HorizontalAlignment="Stretch"
+                            ToolTip.Tip="Open and read the full licence text before accepting this installation step">
                     <Border Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}"
                             BorderThickness="{StaticResource HairlineThickness}" CornerRadius="{StaticResource RoundedSm}"
                             Padding="{StaticResource Space2}">
@@ -143,13 +155,17 @@
                            Foreground="{DynamicResource InkBrush}" />
                 <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
                   <Button x:Name="RunAllButton" Classes="primary" Content="Run all remaining steps" MinHeight="{StaticResource ControlHeight}"
-                          AutomationProperties.Name="Run all remaining steps" />
+                          AutomationProperties.Name="Run all remaining steps"
+                          ToolTip.Tip="Run remaining solver setup steps in order, stopping only for licences, admin approval, restart, or errors" />
                   <Button x:Name="PrimaryActionButton" Content="Start this step" MinHeight="{StaticResource ControlHeight}"
-                          AutomationProperties.Name="Start this step" />
+                          AutomationProperties.Name="Start this step"
+                          ToolTip.Tip="Run only the single active setup step shown on this card" />
                   <Button x:Name="StopRunButton" Content="Stop" IsVisible="False" MinHeight="{StaticResource ControlHeight}"
-                          AutomationProperties.Name="Stop" />
+                          AutomationProperties.Name="Stop"
+                          ToolTip.Tip="Cancel the solver setup step currently in progress" />
                   <Button x:Name="StepNotNowButton" Content="Not now" MinHeight="{StaticResource ControlHeight}"
-                          AutomationProperties.Name="Not now" />
+                          AutomationProperties.Name="Not now"
+                          ToolTip.Tip="Pause solver setup and close this tab without losing progress" />
                 </WrapPanel>
               </StackPanel>
 
@@ -164,7 +180,7 @@
                         BorderThickness="{StaticResource HairlineThickness}" CornerRadius="{StaticResource RoundedSm}"
                         Padding="{StaticResource Space2}">
                   <StackPanel Spacing="{StaticResource StackGap1}">
-                    <TextBlock Text="Recommended" FontSize="{StaticResource CaptionSize}" FontWeight="SemiBold"
+                    <TextBlock Text="Suggested" FontSize="{StaticResource CaptionSize}" FontWeight="SemiBold"
                                Foreground="{DynamicResource PrimaryBrush}" />
                     <TextBlock Text="Install the tested build" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
                     <TextBlock x:Name="InstallTestedNoteText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
@@ -173,9 +189,11 @@
                 </Border>
                 <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
                   <Button x:Name="InstallTestedButton" Classes="primary" Content="Install the tested build"
-                          MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Install the tested build" />
+                          MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Install the tested build"
+                          ToolTip.Tip="Install the isolated, hash-checked OpenFOAM build alongside your existing copy" />
                   <Button x:Name="UseMineAnywayButton" Content="Use mine anyway"
-                          MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Use mine anyway" />
+                          MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Use mine anyway"
+                          ToolTip.Tip="Proceed with your existing solver installation and mark future runs as unverified install" />
                 </WrapPanel>
               </StackPanel>
 
@@ -197,7 +215,8 @@
                 </StackPanel>
                 <StackPanel x:Name="ClickPathList" Spacing="{StaticResource StackGap1}" IsVisible="False" />
                 <Expander x:Name="OutputExcerptExpander" Header="Last lines of output" IsVisible="False"
-                          IsExpanded="True" HorizontalAlignment="Stretch">
+                          IsExpanded="True" HorizontalAlignment="Stretch"
+                          ToolTip.Tip="Show or hide the redacted tail of the failed solver setup step output">
                   <Border Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}"
                           BorderThickness="{StaticResource HairlineThickness}" CornerRadius="{StaticResource RoundedSm}"
                           Padding="{StaticResource Space2}">
@@ -210,9 +229,11 @@
                 </Expander>
                 <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
                   <Button x:Name="RetryStepButton" Classes="primary" Content="Check again"
-                          MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Check again" />
+                          MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Check again"
+                          ToolTip.Tip="Re-run the read-only environment check after addressing the reported issue" />
                   <Button x:Name="FailureCopyReportButton" Content="Copy a report"
-                          MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Copy a report" />
+                          MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Copy a report"
+                          ToolTip.Tip="Copy a redacted failure report with user names, paths, and keys removed" />
                 </WrapPanel>
               </StackPanel>
 
@@ -225,7 +246,8 @@
                 </Border>
                 <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
                   <Button x:Name="RestartLaterButton" Classes="primary" Content="I'll restart later"
-                          MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="I'll restart later" />
+                          MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="I'll restart later"
+                          ToolTip.Tip="Keep current progress saved so you can restart Windows when convenient" />
                 </WrapPanel>
               </StackPanel>
 
@@ -240,17 +262,21 @@
                 <StackPanel x:Name="ReadyFactsPanel" Spacing="{StaticResource StackGap1}" />
                 <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
                   <Button x:Name="BackToAnalysisButton" Classes="primary" Content="Back to my analysis"
-                          MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Back to my analysis" />
+                          MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Back to my analysis"
+                          ToolTip.Tip="Return to Area 3 Analysis with the local solver ready for 3D verification" />
                   <Button x:Name="ReadyDoneButton" Content="Done"
-                          MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Done" />
+                          MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Done"
+                          ToolTip.Tip="Close Solver setup and keep working in the workbench" />
                   <Button x:Name="RemoveInstalledButton" Content="Remove what setup installed…" IsVisible="False"
-                          MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Remove what setup installed" />
+                          MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Remove what setup installed"
+                          ToolTip.Tip="Remove the isolated WSL 2 solver distribution installed by CFD Workbench" />
                 </WrapPanel>
               </StackPanel>
 
               <!-- Collapsed Technical details disclosure (DR-SETUP-5: always collapsed by default, exact command + pin before consent) -->
               <Expander x:Name="TechnicalDetailsExpander" Header="Technical details" IsExpanded="False"
-                        IsVisible="False" HorizontalAlignment="Stretch">
+                        IsVisible="False" HorizontalAlignment="Stretch"
+                        ToolTip.Tip="Expand to inspect the exact command and SHA-256 package pin executed for this step">
                 <StackPanel Spacing="{StaticResource StackGap1}" Margin="{StaticResource Space1}">
                   <Border Background="{DynamicResource SurfaceSoftBrush}" BorderBrush="{DynamicResource LineBrush}"
                           BorderThickness="{StaticResource HairlineThickness}" CornerRadius="{StaticResource RoundedSm}"
@@ -265,7 +291,8 @@
                     </StackPanel>
                   </Border>
                   <Button x:Name="CopyDetailsButton" Content="Copy details" HorizontalAlignment="Left"
-                          MinHeight="{StaticResource CompactTargetSize}" AutomationProperties.Name="Copy technical details" />
+                          MinHeight="{StaticResource CompactTargetSize}" AutomationProperties.Name="Copy technical details"
+                          ToolTip.Tip="Copy the exact step command and SHA-256 pin details to the clipboard" />
                 </StackPanel>
               </Expander>
 
@@ -310,7 +337,8 @@
                   <TextBlock x:Name="AssistantOfflineNoteText" FontSize="{StaticResource CaptionSize}"
                              TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
                   <Button x:Name="AssistantConfigureKeyButton" Content="Configure key" HorizontalAlignment="Left"
-                          MinHeight="{StaticResource CompactTargetSize}" AutomationProperties.Name="Configure API key" />
+                          MinHeight="{StaticResource CompactTargetSize}" AutomationProperties.Name="Configure API key"
+                          ToolTip.Tip="Open Assistant settings to configure a provider API key for setup explanations" />
                 </StackPanel>
               </Border>
 
@@ -327,18 +355,23 @@
                              Foreground="{DynamicResource MutedBrush}" IsVisible="False" />
                   <Button x:Name="AssistantUseSuggestionButton" Content="Use this suggestion" IsVisible="False"
                           HorizontalAlignment="Left" MinHeight="{StaticResource CompactTargetSize}"
-                          AutomationProperties.Name="Use this suggestion" />
+                          AutomationProperties.Name="Use this suggestion"
+                          ToolTip.Tip="Highlight the assistant-proposed next setup step for review before running" />
                 </StackPanel>
               </Border>
+
+              <common:AiNextActionsBar x:Name="SolverAiNextActionsBar" />
             </StackPanel>
           </ScrollViewer>
 
           <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap1}">
             <TextBox x:Name="AssistantPromptBox" Grid.Column="0" IsEnabled="False"
                      Watermark="Assistant off — setup works without it"
-                     AutomationProperties.Name="Ask about this step" />
+                     AutomationProperties.Name="Ask about this step"
+                     ToolTip.Tip="Ask the configured assistant to explain the current setup step or failure in plain language" />
             <Button x:Name="AssistantAskButton" Grid.Column="1" Content="Ask" IsEnabled="False"
-                    MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Ask assistant" />
+                    MinHeight="{StaticResource ControlHeight}" AutomationProperties.Name="Ask assistant"
+                    ToolTip.Tip="Send your setup question to the configured assistant with redacted diagnostics" />
           </Grid>
         </Grid>
       </Border>

@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:common="using:CfdWorkbench.Desktop.Common"
              xmlns:run="using:CfdWorkbench.Desktop.CfdRun"
              x:Class="CfdWorkbench.Desktop.CfdRun.RunWorkspaceView">
   <Grid RowDefinitions="Auto,*" Background="{DynamicResource CanvasBrush}">
@@ -18,11 +19,27 @@
             <TextBlock x:Name="SolverReadinessText" VerticalAlignment="Center" FontSize="{StaticResource CaptionSize}"
                        Foreground="{DynamicResource InkBrush}" Text="Solver: Not ready" />
           </Border>
-          <ComboBox x:Name="CaseKindBox" AutomationProperties.Name="Case to run" MinHeight="{StaticResource ControlHeight}" />
-          <Button x:Name="RunButton" Classes="primary" Content="Run" MinHeight="{StaticResource ControlHeight}" />
-          <Button x:Name="CancelButton" Content="Cancel" MinHeight="{StaticResource ControlHeight}" IsEnabled="False" />
-          <Button x:Name="RetrySampleButton" Content="Retry sample" MinHeight="{StaticResource ControlHeight}" IsEnabled="False" />
-          <Button x:Name="SetUpSolverButton" Content="Set up a solver" MinHeight="{StaticResource ControlHeight}" />
+          <common:ExplainFlyoutButton x:Name="RunExplainOpenFoamButton" TopicId="cfd.openfoam-wsl" />
+          <ComboBox x:Name="CaseKindBox" AutomationProperties.Name="Case to run" MinHeight="{StaticResource ControlHeight}"
+                    ToolTip.Tip="Choose whether to run a 2D root section check or a 3D half-wing OpenFOAM simulation" />
+          <Button x:Name="RunButton" Classes="primary" Content="Run" MinHeight="{StaticResource ControlHeight}"
+                  AutomationProperties.Name="Run CFD case"
+                  ToolTip.Tip="Start the selected CFD simulation using the active foil and Analysis operating conditions" />
+          <Button x:Name="CancelButton" Content="Cancel" MinHeight="{StaticResource ControlHeight}" IsEnabled="False"
+                  AutomationProperties.Name="Cancel active CFD run"
+                  ToolTip.Tip="Stop the currently running CFD simulation" />
+          <Button x:Name="RetrySampleButton" Content="Retry sample" MinHeight="{StaticResource ControlHeight}" IsEnabled="False"
+                  AutomationProperties.Name="Retry selected CFD sample"
+                  ToolTip.Tip="Re-run the selected completed or failed CFD sample with its recorded operating point" />
+          <Button x:Name="SetUpSolverButton" Content="Set up a solver" MinHeight="{StaticResource ControlHeight}"
+                  AutomationProperties.Name="Set up a solver"
+                  ToolTip.Tip="Open Guided Solver Setup to check or install OpenFOAM in WSL 2" />
+          <Button x:Name="InspectFieldResultsButton" Content="Inspect Field Results →" MinHeight="{StaticResource ControlHeight}"
+                  AutomationProperties.Name="Inspect 3D field results"
+                  ToolTip.Tip="Open Area 6 Results for the selected completed 3D CFD run" />
+          <Button x:Name="RunStudioReturnButton" Content="⇄ Studio" MinHeight="{StaticResource ControlHeight}"
+                  AutomationProperties.Name="Return to CFD Studio"
+                  ToolTip.Tip="Return to CFD Studio 3D flow workspace (Ctrl+\)" />
         </WrapPanel>
         <TextBlock x:Name="ExecutionRouteText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                    Foreground="{DynamicResource InkBrush}" />
@@ -58,7 +75,8 @@
           <TextBlock Grid.Row="1" x:Name="EmptyQueueText" TextWrapping="Wrap" Margin="{StaticResource Space1}"
                      FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}"
                      Text="No CFD runs recorded yet. Queue a case from Experiment or run a sample when a solver is ready." />
-          <ListBox Grid.Row="2" x:Name="RunQueueList" />
+          <ListBox Grid.Row="2" x:Name="RunQueueList" AutomationProperties.Name="CFD run queue and history"
+                   ToolTip.Tip="Select a recorded CFD run to inspect its pipeline steps, mesh quality gate, and residuals" />
         </Grid>
       </Border>
 
@@ -108,8 +126,11 @@
               <DockPanel>
                 <TextBlock DockPanel.Dock="Right" x:Name="MeshGateStatusText" FontSize="{StaticResource CaptionSize}"
                            Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-                <TextBlock Text="Mesh quality gate" FontWeight="SemiBold"
-                           FontSize="{DynamicResource PropTitleSize}" Foreground="{DynamicResource InkBrush}" />
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+                  <TextBlock Text="Mesh quality gate" FontWeight="SemiBold"
+                             FontSize="{DynamicResource PropTitleSize}" Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" />
+                  <common:ExplainFlyoutButton x:Name="RunExplainMeshGateButton" TopicId="cfd.mesh-gate" />
+                </StackPanel>
               </DockPanel>
               <Border x:Name="MeshGateScreenOnlyBanner" IsVisible="False" Background="{DynamicResource SurfaceSoftBrush}"
                       BorderBrush="{DynamicResource WarningBrush}" BorderThickness="{StaticResource PropRailThickness}"
@@ -143,8 +164,12 @@
           <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
                   BorderThickness="{StaticResource HairlineThickness}" Padding="{StaticResource Space2}">
             <StackPanel Spacing="{StaticResource StackGap1}">
-              <TextBlock Text="Residuals &amp; force coefficients" FontWeight="SemiBold"
-                         FontSize="{DynamicResource PropTitleSize}" Foreground="{DynamicResource InkBrush}" />
+              <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+                <TextBlock Text="Residuals &amp; force coefficients" FontWeight="SemiBold"
+                           FontSize="{DynamicResource PropTitleSize}" Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" />
+                <common:ExplainFlyoutButton x:Name="RunExplainResidualSettlingButton" TopicId="cfd.residual-settling" />
+                <common:ExplainFlyoutButton x:Name="RunExplainKOmegaSstButton" TopicId="cfd.k-omega-sst" />
+              </StackPanel>
               <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto">
                 <TextBlock Grid.Row="0" Grid.Column="0" x:Name="ResidualsDropText" Classes="pnl-cell" Text="Residual drop: Not recorded" />
                 <TextBlock Grid.Row="0" Grid.Column="1" x:Name="ForcesClText" Classes="pnl-cell" Text="CL (window): Not recorded" />
@@ -180,11 +205,21 @@
                          Foreground="{DynamicResource MutedBrush}"
                          Text="No API key configured — deterministic offline diagnostics and typed case-diff validation work without network calls." />
               <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
-                <Button x:Name="ExplainFailureButton" Content="Explain this failure" MinHeight="{StaticResource ControlHeight}" />
-                <Button x:Name="PreviewCaseDiffButton" Content="Preview case diff" MinHeight="{StaticResource ControlHeight}" />
-                <Button x:Name="ExplainFailureLiveButton" Content="Explain with assistant (BYOK)" MinHeight="{StaticResource ControlHeight}" IsEnabled="False" />
-                <Button x:Name="ConfigureKeyButton" Content="Configure key" MinHeight="{StaticResource ControlHeight}" />
-                <Button x:Name="OpenRepairedDraftButton" Content="Open repaired draft" MinHeight="{StaticResource ControlHeight}" IsVisible="False" />
+                <Button x:Name="ExplainFailureButton" Content="Explain this failure" MinHeight="{StaticResource ControlHeight}"
+                        AutomationProperties.Name="Explain this failure offline"
+                        ToolTip.Tip="Run deterministic offline failure diagnostics and cite flagged solver log lines" />
+                <Button x:Name="PreviewCaseDiffButton" Content="Preview case diff" MinHeight="{StaticResource ControlHeight}"
+                        AutomationProperties.Name="Preview typed case diff"
+                        ToolTip.Tip="Preview a deterministic solver mesh and iteration adjustment without mutating queued runs" />
+                <Button x:Name="ExplainFailureLiveButton" Content="Explain with assistant (BYOK)" MinHeight="{StaticResource ControlHeight}" IsEnabled="False"
+                        AutomationProperties.Name="Explain failure with assistant"
+                        ToolTip.Tip="Send redacted solver failure context to your configured AI model for a checked case-diff draft" />
+                <Button x:Name="ConfigureKeyButton" Content="Configure key" MinHeight="{StaticResource ControlHeight}"
+                        AutomationProperties.Name="Configure API key"
+                        ToolTip.Tip="Open Assistant settings to configure a provider API key" />
+                <Button x:Name="OpenRepairedDraftButton" Content="Open repaired draft" MinHeight="{StaticResource ControlHeight}" IsVisible="False"
+                        AutomationProperties.Name="Open repaired sweep draft"
+                        ToolTip.Tip="Switch to Area 4 Experiment Setup to review the repaired draft sweep" />
               </WrapPanel>
               <TextBlock x:Name="FailureExplanationSummaryText" TextWrapping="Wrap" Classes="pnl-cell" IsVisible="False" />
               <TextBlock x:Name="FailureNextStepText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
@@ -200,6 +235,7 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+              <common:AiNextActionsBar x:Name="RunAiNextActionsBar" />
             </StackPanel>
           </Border>
         </StackPanel>

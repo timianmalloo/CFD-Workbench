@@ -11,6 +11,8 @@ using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Desktop.CfdRun;
+using CfdWorkbench.Desktop.Common;
+using CfdWorkbench.Desktop.Shell;
 
 namespace CfdWorkbench.Desktop.Assistant;
 
@@ -227,7 +229,73 @@ public partial class GuidedAssistantSidebar : UserControl
             OpenControl(hint);
         };
         GuidedTabs.SelectionChanged += (_, _) => RefreshGuide(force: false);
+        WireExplainButtons();
         Refresh();
+    }
+
+    private void WireExplainButtons()
+    {
+        foreach (var btn in new[] { GuidedExplainWorkflowButton, GuidedExplainSpanButton, GuidedExplainSectionButton })
+        {
+            btn.Click += (_, _) => { };
+            btn.LiveContextProvider = () => LiveReadoutsText.Text;
+            btn.OnAskAiDeeper = topic =>
+            {
+                if (GuidedReady)
+                {
+                    GuidedTabs.SelectedItem = AskTab;
+                    AskBox.Text = $"Explain {topic.Title} for this active wing.";
+                    AskBox.Focus();
+                }
+            };
+        }
+    }
+
+    private void UpdateGuidedNextActions(string? diagnosis, bool proposalReady = false)
+    {
+        var actions = new List<AiNextActionItem>();
+        if (proposalReady && preview is { Succeeded: true, AcceptAllowed: true } && ApplyChangeButton.IsEnabled)
+        {
+            actions.Add(new AiNextActionItem(
+                "Apply / Preview Edit",
+                "Commit the checked CAD geometry preview as one undoable revision",
+                () =>
+                {
+                    if (component is { } assistant && preview is { } open && !busy)
+                        PendingGuided = ApplyAsync(assistant, open);
+                },
+                IsPrimary: true));
+        }
+
+        actions.Add(new AiNextActionItem(
+            "Sculpt Directly in CAD",
+            "Focus the 4-view CAD workspace to edit planform or section control points directly",
+            () =>
+            {
+                this.FindAncestorOfType<ShellHost>()?.SwitchToManualArea(WorkbenchArea.Cad);
+                FocusLater(() => FindControl("PlanCanvas"));
+            },
+            IsPrimary: actions.Count == 0));
+
+        actions.Add(new AiNextActionItem(
+            "Evaluate in Analysis",
+            "Switch to Area 3 Analysis to inspect lift, drag, spanwise loading, and Cp envelopes",
+            () => this.FindAncestorOfType<ShellHost>()?.SwitchToManualArea(WorkbenchArea.Analysis)));
+
+        actions.Add(new AiNextActionItem(
+            "Switch to CFD Studio",
+            "Return to CFD Studio 3D workspace on the active foil revision (Ctrl+\\)",
+            () => this.FindAncestorOfType<ShellHost>()?.SwitchToStudio()));
+
+        if (!HasKey)
+        {
+            actions.Add(new AiNextActionItem(
+                "Configure AI Key",
+                "Open Assistant settings to configure a provider API key",
+                () => ConfigureKeyRequested?.Invoke()));
+        }
+
+        GuidedAiNextActionsBar.BindActions(actions, diagnosis);
     }
 
     /// <summary>The last FR-002 submission (v2 proposals path), so a check can await prompt → consent dialog → apply.</summary>
@@ -303,12 +371,16 @@ public partial class GuidedAssistantSidebar : UserControl
             StatusBadgeText.Text = AssistantCopy.BadgeNoKey;
             StatusDetailText.Text = AssistantCopy.NoKeyNotice;
             StatusDetailText.IsVisible = true;
+            if (!GuidedAiNextActionsBar.IsVisible)
+                UpdateGuidedNextActions(AssistantCopy.NoKeyNotice);
         }
         else if (!evaluated)
         {
             StatusBadgeText.Text = AssistantCopy.UnevaluatedOnThisModel;
             StatusDetailText.Text = AssistantCopy.UnevaluatedDetail(AssistantEvalSuite.EvalThresholdsVersion);
             StatusDetailText.IsVisible = true;
+            if (!GuidedAiNextActionsBar.IsVisible)
+                UpdateGuidedNextActions(AssistantCopy.UnevaluatedOnThisModel);
         }
         else if (!guided)
         {
@@ -414,6 +486,7 @@ public partial class GuidedAssistantSidebar : UserControl
         var button = new Button { Name = prefix + hint.HintId, Content = label, Margin = new Avalonia.Thickness(0, 0, 4, 4) };
         button.Bind(MinHeightProperty, button.GetResourceObservable("CompactTargetSize"));
         AutomationProperties.SetName(button, $"{label}: {hint.Title}");
+        ToolTip.SetTip(button, $"{label} — {hint.Title}");
         button.Click += (_, _) => onClick();
         return button;
     }
@@ -535,6 +608,9 @@ public partial class GuidedAssistantSidebar : UserControl
         RefreshPreviewState();
         ShowSectionOverlay(compiled);
         GuidedPreviewChanged?.Invoke(compiled.Succeeded ? compiled.CandidateSourceBytes : null);
+        UpdateGuidedNextActions(
+            compiled.Succeeded ? GuidedCopy.PreviewReady(compiled.DiffRows.Count) : GuidedRefusalText.Text,
+            proposalReady: compiled.Succeeded && compiled.AcceptAllowed);
     }
 
     // H7: the proposed section of the first station the edit changes, over its accepted section, from the candidate bytes.
@@ -610,13 +686,16 @@ public partial class GuidedAssistantSidebar : UserControl
                 ClearPreview();
                 var reanalysis = assistant.Reanalyze();
                 if (reanalysis is not null) RecordTrend(reanalysis);
-                ShowFeedback(committed.Report + GuidedCopy.NextAfterApply(reanalysis?.Hints.FirstOrDefault()?.Title));
+                string fb = committed.Report + GuidedCopy.NextAfterApply(reanalysis?.Hints.FirstOrDefault()?.Title);
+                ShowFeedback(fb);
+                UpdateGuidedNextActions(fb);
                 FocusLater(() => UndoLastAiEditButton.IsVisible ? UndoLastAiEditButton : PromptBox);
             }
             else if (outcome is CommitOutcome.Refused refused)
             {
                 GuidedRefusalText.Text = GuidedCopy.Refusal(refused.Copy, refused.Code);
                 GuidedRefusalText.IsVisible = true;
+                UpdateGuidedNextActions(GuidedRefusalText.Text);
             }
         }
         finally
@@ -808,6 +887,7 @@ public partial class GuidedAssistantSidebar : UserControl
         GoalSummaryText.Text = brief.Summary;
         GoalSummaryText.IsVisible = true;
         AutomationProperties.SetName(GoalSummaryText, GuidedCopy.Goal(brief.Summary));
+        UpdateGuidedNextActions(brief.Summary);
     }
 
     private void ShowCandidate(AssistantResponseValidation validation)
@@ -819,6 +899,7 @@ public partial class GuidedAssistantSidebar : UserControl
         }
         CandidateSummaryText.Text = GuidedCopy.Candidate(candidate);
         CandidateSummaryText.IsVisible = true;
+        UpdateGuidedNextActions(CandidateSummaryText.Text);
     }
 
     // ---- consent and outcomes ------------------------------------------------------------------------------------------------
@@ -857,6 +938,7 @@ public partial class GuidedAssistantSidebar : UserControl
         if (approved) return (prepared, payload.PayloadSha256);
         FocusLater(() => flowOrigin);
         await assistant.Hub.RecordDeclinedAsync(call);
+        UpdateGuidedNextActions("Request cancelled before sending. Nothing left your computer.");
         return null;
     }
 
@@ -878,6 +960,7 @@ public partial class GuidedAssistantSidebar : UserControl
                 // the user left the sidebar during the wait. Its help text carries the citations and disclosures.
                 AutomationProperties.SetHelpText(AskAnswerText, string.Join(" ",
                     new[] { AskCitationsText.IsVisible ? AskCitationsText.Text : null, AskDisclosuresText.Text }.Where(t => !string.IsNullOrEmpty(t))));
+                UpdateGuidedNextActions(answer.Text);
                 FocusResultLater(AskAnswerText);
                 break;
             case GuidedCallState.Withheld when outcome.Step == GuidedStep.Ask:
@@ -888,6 +971,7 @@ public partial class GuidedAssistantSidebar : UserControl
                 AskDisclosuresText.IsVisible = false;
                 AskWithheldText.Text = GuidedCopy.AskWithheld;
                 AskWithheldText.IsVisible = true;
+                UpdateGuidedNextActions(GuidedCopy.AskWithheld);
                 FocusResultLater(AskWithheldText);   // announced by focus, as the answer is
                 break;
             case GuidedCallState.Timeout or GuidedCallState.RateLimited or GuidedCallState.Failed:
@@ -905,6 +989,11 @@ public partial class GuidedAssistantSidebar : UserControl
         GuidedStateCard.IsVisible = true;
         GuidedRetryButton.IsVisible = canRetry;
         GuidedRetryButton.IsEnabled = canRetry;
+        if (!string.Equals(text, GuidedCopy.Preparing, StringComparison.Ordinal) &&
+            !string.Equals(text, GuidedCopy.Waiting, StringComparison.Ordinal))
+        {
+            UpdateGuidedNextActions(text);
+        }
         // A failure is announced by focus on its Retry; Avalonia's Windows peer is not shown to raise LiveRegionChanged.
         if (canRetry) FocusLater(() => GuidedRetryButton);
     }
@@ -1029,7 +1118,9 @@ public partial class GuidedAssistantSidebar : UserControl
             var preparation = await assistant.PrepareCadPreviewAsync(prompt);
             if (!preparation.Allowed)
             {
-                ShowFeedback(preparation.Preview.Message ?? AssistantCopy.NoKeyNotice);
+                string blockedMsg = preparation.Preview.Message ?? AssistantCopy.NoKeyNotice;
+                ShowFeedback(blockedMsg);
+                UpdateGuidedNextActions(blockedMsg);
                 return;
             }
             if (TopLevel.GetTopLevel(this) is not Window owner) return;
@@ -1057,11 +1148,23 @@ public partial class GuidedAssistantSidebar : UserControl
             {
                 busy = false;
                 Refresh();
+                UpdateGuidedNextActions("Prompt returned for editing.");
                 FocusPrompt();
                 return;
             }
             if (dialog.Accepted && dialog.ExecutionResult?.Validation?.GeometryEdit is GeometryEditDraftSpec edit)
-                ShowFeedback(AssistantComponent.ApplyFeedback(await assistant.ApplyGeometryEditAsync(edit)));
+            {
+                string applied = AssistantComponent.ApplyFeedback(await assistant.ApplyGeometryEditAsync(edit));
+                ShowFeedback(applied);
+                UpdateGuidedNextActions(applied);
+            }
+            else
+            {
+                string terminalMsg = dialog.ExecutionResult?.Validation?.DisplayText
+                    ?? dialog.ExecutionResult?.ErrorMessage
+                    ?? "CAD preview ended without changing the foil.";
+                UpdateGuidedNextActions(terminalMsg);
+            }
         }
         finally
         {
