@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:CfdWorkbench.Desktop.Analysis"
+             xmlns:common="using:CfdWorkbench.Desktop.Common"
              xmlns:assistant="using:CfdWorkbench.Desktop.Assistant"
              x:Class="CfdWorkbench.Desktop.Analysis.AnalysisPanel" AutomationProperties.Name="Analysis results"
              FontFamily="{StaticResource PropFontFamily}">
@@ -50,6 +51,7 @@
                 </StackPanel>
               </ScrollViewer>
             </Border>
+            <common:AiNextActionsBar x:Name="AnalysisActions" />
           </StackPanel>
         </Border>
       </StackPanel>
@@ -84,13 +86,13 @@
               </Border>
             </ControlTemplate>
           </TabControl.Template>
-          <TabItem x:Name="LoadingTab" Header="Spanwise loading" AutomationProperties.Name="Spanwise loading">
+          <TabItem x:Name="LoadingTab" ToolTip.Tip="Inspect lift and circulation along the span" Header="Spanwise loading" AutomationProperties.Name="Spanwise loading">
             <Grid>
               <TextBlock x:Name="LoadingEmpty" Classes="pnl-note" IsVisible="False" Margin="{StaticResource Space2}" />
               <ContentControl x:Name="LoadingHost" Margin="{StaticResource Space1}" />
             </Grid>
           </TabItem>
-          <TabItem x:Name="SectionTab" Header="Section" AutomationProperties.Name="Section">
+          <TabItem x:Name="SectionTab" ToolTip.Tip="Inspect the selected section and its pressure distribution" Header="Section" AutomationProperties.Name="Section">
             <!-- Ruling 124: the full Section view is the model area's Section document; this tab is its one-line summary. -->
             <Grid x:Name="SectionSummary" ColumnDefinitions="*,Auto" Margin="{StaticResource Space1}" VerticalAlignment="Center">
               <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource StackGap2}" VerticalAlignment="Center">
@@ -98,25 +100,37 @@
                 <TextBlock x:Name="SectionSummaryCl" Classes="pnl-cell" VerticalAlignment="Center" />
                 <TextBlock x:Name="SectionSummaryCp" Classes="pnl-cell" VerticalAlignment="Center" />
               </StackPanel>
-              <Button x:Name="OpenInMainAreaButton" Grid.Column="1" Classes="modebar outline" />
+              <Button x:Name="OpenInMainAreaButton" ToolTip.Tip="Open the section charts in the main workspace" AutomationProperties.Name="Open the section charts in the main workspace" Grid.Column="1" Classes="modebar outline" />
             </Grid>
           </TabItem>
-          <TabItem x:Name="LoadsTab" Header="Loads" AutomationProperties.Name="Loads">
-            <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="LoadsBody" Margin="{StaticResource Space1}" /></ScrollViewer>
+          <TabItem x:Name="LoadsTab" ToolTip.Tip="Review wing forces, moments and individual strip loads" Header="Loads" AutomationProperties.Name="Loads">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <StackPanel Margin="{StaticResource Space1}">
+                <WrapPanel x:Name="LoadHelp" Classes="toolbar-wrap" />
+                <StackPanel x:Name="LoadsBody" />
+              </StackPanel>
+            </ScrollViewer>
           </TabItem>
-          <TabItem x:Name="ProvenanceTab" Header="Provenance" AutomationProperties.Name="Provenance">
+          <TabItem x:Name="ProvenanceTab" ToolTip.Tip="Inspect the operating conditions and calculation method" Header="Provenance" AutomationProperties.Name="Provenance">
             <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel x:Name="ProvenanceBody" Margin="{StaticResource Space1}" /></ScrollViewer>
           </TabItem>
-          <TabItem x:Name="CompareTab" x:FieldModifier="public" Header="Compare" AutomationProperties.Name="Compare">
+          <TabItem x:Name="CompareTab" ToolTip.Tip="Compare two runs or score up to three revisions against design goals" x:FieldModifier="public" Header="Compare" AutomationProperties.Name="Compare">
             <local:ComparePane x:Name="ComparePaneHost" />
           </TabItem>
         </TabControl>
         <StackPanel x:Name="TabHeaderActions" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top"
                     Margin="{StaticResource Space1}" Spacing="{StaticResource StackGap2}">
-          <Button x:Name="AskCalculationButton" Classes="modebar-link" AutomationProperties.Name="Ask about this calculation">
+          <ContentControl x:Name="LoadingLabelHelp" IsVisible="{Binding #LoadingTab.IsSelected}" />
+          <Button x:Name="SweepPolarButton" Classes="modebar-link" Content="Sweep Polar →"
+                  AutomationProperties.Name="Open polar sweep in Experiment"
+                  ToolTip.Tip="Carry current operating speed and fluid state into Experiment polar sweeps" />
+          <Button x:Name="VerifyRunButton" Classes="modebar-link" Content="Verify in 3D Run →"
+                  AutomationProperties.Name="Open 3D RANS verification in Run"
+                  ToolTip.Tip="Open Area 5 Run to verify this operating point in 3D OpenFOAM RANS" />
+          <Button x:Name="AskCalculationButton" ToolTip.Tip="Show or hide the assistant for this calculation" Classes="modebar-link" AutomationProperties.Name="Ask about this calculation">
             <TextBlock x:Name="AskCalculationButtonText" Text="Ask about this calculation" FontSize="{DynamicResource PropFontSize}" />
           </Button>
-          <Button x:Name="SolverSetupButton" Classes="modebar-link" AutomationProperties.Name="Set up a solver">
+          <Button x:Name="SolverSetupButton" ToolTip.Tip="Choose a solver and review its setup" Classes="modebar-link" AutomationProperties.Name="Set up a solver">
             <TextBlock x:Name="SolverSetupButtonText" Text="Set up a solver" FontSize="{DynamicResource PropFontSize}" />
           </Button>
         </StackPanel>

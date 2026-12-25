@@ -80,6 +80,8 @@ public partial class LocalRunView : UserControl
             if (c.State is SweepAttemptState.Failed or SweepAttemptState.Cancelled && !exp.IsArchived)
             {
                 var retryBtn = new Button { Content = "Retry sample", IsEnabled = !controller.IsRunning };
+                Avalonia.Automation.AutomationProperties.SetName(retryBtn, $"Retry sample {idx + 1}");
+                ToolTip.SetTip(retryBtn, $"Run sample {idx + 1} again");
                 retryBtn.Click += (_, _) => { if (controller is not null) _ = controller.RetrySampleAsync(idx); };
                 Grid.SetColumn(retryBtn, 3);
                 rowGrid.Children.Add(retryBtn);

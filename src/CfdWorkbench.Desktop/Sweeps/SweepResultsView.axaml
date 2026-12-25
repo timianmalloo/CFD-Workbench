@@ -10,8 +10,8 @@
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap2}">
         <TextBlock Grid.Column="0" x:Name="FreshnessBannerText" Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" TextWrapping="Wrap" />
         <WrapPanel Grid.Column="1" Orientation="Horizontal" Classes="toolbar-wrap" HorizontalAlignment="Right" VerticalAlignment="Center">
-          <Button x:Name="NewVersionFromResultsButton" Content="New version" />
-          <Button x:Name="ArchiveSweepButton" Content="Archive sweep" />
+          <Button x:Name="NewVersionFromResultsButton" ToolTip.Tip="Copy these sweep settings to a new version" AutomationProperties.Name="New version" Content="New version" />
+          <Button x:Name="ArchiveSweepButton" ToolTip.Tip="Archive the selected sweep" AutomationProperties.Name="Archive sweep" Content="Archive sweep" />
         </WrapPanel>
       </Grid>
     </Border>
@@ -21,15 +21,16 @@
             BorderThickness="{StaticResource HairlineThickness}" Padding="{StaticResource Space2}" Margin="{StaticResource PropLineBelow}">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap2}">
         <WrapPanel Grid.Column="0" Orientation="Horizontal" Classes="toolbar-wrap" VerticalAlignment="Center">
-          <ToggleButton x:Name="MetricClButton" Content="CL" IsChecked="True" />
-          <ToggleButton x:Name="MetricCdButton" Content="CD (Wing only)" />
-          <ToggleButton x:Name="MetricLdButton" Content="L/D (Wing only)" />
-          <ToggleButton x:Name="MetricCmButton" Content="Cm" />
+          <StackPanel x:Name="MethodHelp" Orientation="Horizontal" Spacing="{StaticResource StackGap1}" />
+          <ToggleButton x:Name="MetricClButton" ToolTip.Tip="Plot lift coefficient" AutomationProperties.Name="CL" Content="CL" IsChecked="True" />
+          <ToggleButton x:Name="MetricCdButton" ToolTip.Tip="Plot wing drag coefficient" AutomationProperties.Name="CD (Wing only)" Content="CD (Wing only)" />
+          <ToggleButton x:Name="MetricLdButton" ToolTip.Tip="Plot wing lift-to-drag ratio" AutomationProperties.Name="L/D (Wing only)" Content="L/D (Wing only)" />
+          <ToggleButton x:Name="MetricCmButton" ToolTip.Tip="Plot pitching moment coefficient" AutomationProperties.Name="Cm" Content="Cm" />
         </WrapPanel>
         <WrapPanel Grid.Column="1" Orientation="Horizontal" Classes="toolbar-wrap" HorizontalAlignment="Right" VerticalAlignment="Center">
-          <ToggleButton x:Name="AxisAlphaButton" Content="vs α (°)" IsChecked="True" />
-          <ToggleButton x:Name="AxisSpeedButton" Content="vs Speed" />
-          <ToggleButton x:Name="ShowTableTwinButton" Content="Show table" AutomationProperties.Name="Toggle table twin for plotted values" />
+          <ToggleButton x:Name="AxisAlphaButton" ToolTip.Tip="Plot against angle of attack" AutomationProperties.Name="vs α (°)" Content="vs α (°)" IsChecked="True" />
+          <ToggleButton x:Name="AxisSpeedButton" ToolTip.Tip="Plot against operating speed" AutomationProperties.Name="vs Speed" Content="vs Speed" />
+          <ToggleButton x:Name="ShowTableTwinButton" ToolTip.Tip="Switch between the polar chart and the sample table" Content="Show table" AutomationProperties.Name="Toggle table twin for plotted values" />
         </WrapPanel>
       </Grid>
     </Border>
@@ -70,7 +71,7 @@
                     BorderBrush="{DynamicResource DangerBrush}" BorderThickness="{StaticResource HairlineThickness}" Padding="{StaticResource Space2}">
               <StackPanel Spacing="{StaticResource StackGap1}">
                 <TextBlock x:Name="InspectorGapReason" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}" />
-                <Button x:Name="InspectorRetryButton" Content="Retry sample in Run →" />
+                <Button x:Name="InspectorRetryButton" ToolTip.Tip="Run the selected sample again" AutomationProperties.Name="Retry sample in Run →" Content="Retry sample in Run →" />
               </StackPanel>
             </Border>
 

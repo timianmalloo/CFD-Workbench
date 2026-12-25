@@ -8,18 +8,24 @@
             BorderThickness="{StaticResource PropRuleBottom}" Padding="{StaticResource Space2}">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap2}">
         <WrapPanel Grid.Column="0" Orientation="Horizontal" Classes="toolbar-wrap" VerticalAlignment="Center">
-          <ToggleButton x:Name="SubTabSetupButton" Content="1. Sweep setup" IsChecked="True"
+          <ToggleButton x:Name="SubTabSetupButton" ToolTip.Tip="Define sweep conditions and preview samples" Content="1. Sweep setup" IsChecked="True"
                         AutomationProperties.Name="1. Sweep setup — Experiment setup sub-tab" />
-          <ToggleButton x:Name="SubTabRunButton" Content="2. Local queue"
+          <ToggleButton x:Name="SubTabRunButton" ToolTip.Tip="Inspect and run queued sweep samples" Content="2. Local queue"
                         AutomationProperties.Name="2. Local queue — Local Run sub-tab" />
-          <ToggleButton x:Name="SubTabResultsButton" Content="3. Polars"
+          <ToggleButton x:Name="SubTabResultsButton" ToolTip.Tip="Explore polar curves and inspect individual samples" Content="3. Polars"
                         AutomationProperties.Name="3. Polars — Sweep Results sub-tab" />
-          <ToggleButton x:Name="SubTabOptimizeButton" Content="4. Optimize"
+          <ToggleButton x:Name="SubTabOptimizeButton" ToolTip.Tip="Set up and review the multi-point goal seeker" Content="4. Optimize"
                         AutomationProperties.Name="4. Optimize — Multipoint Optimization sub-tab" />
+          <Button x:Name="StudioButton" Content="⇄ Studio" AutomationProperties.Name="⇄ Studio"
+                  ToolTip.Tip="Return to CFD Studio on the active foil (Ctrl+\)" />
+          <Button x:Name="CadButton" Content="Edit in CAD →" AutomationProperties.Name="Edit in CAD →"
+                  ToolTip.Tip="Edit the active foil geometry in CAD" />
+          <Button x:Name="VerifyButton" Content="Verify Selected Point in 3D Run →" AutomationProperties.Name="Verify Selected Point in 3D Run →"
+                  ToolTip.Tip="Open Run to check the selected operating point with 3D OpenFOAM RANS" />
         </WrapPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource StackGap2}" VerticalAlignment="Center">
           <TextBlock Text="Sweep:" VerticalAlignment="Center" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
-          <ComboBox x:Name="ExperimentPicker" MinWidth="{StaticResource SweepInputMinWidth}" AutomationProperties.Name="Select stored sweep experiment" />
+          <ComboBox x:Name="ExperimentPicker" ToolTip.Tip="Choose a saved sweep to inspect" MinWidth="{StaticResource SweepInputMinWidth}" AutomationProperties.Name="Select stored sweep experiment" />
         </StackPanel>
       </Grid>
     </Border>

@@ -35,6 +35,7 @@ public sealed class LoadingChart : UserControl
         // The toggle is a 24 px target (SC 2.5.8), not the 32 px default button, so the chart keeps its height in the 190 and 150 px panels.
         TwinToggle = new ToggleButton { Name = "LoadingTwinToggle", Content = "Show table", MinHeight = 24, Padding = new Thickness(8, 0),
             VerticalContentAlignment = VerticalAlignment.Center };
+        ToolTip.SetTip(TwinToggle, "Switch between the loading chart and its spanwise data table");
         AutomationProperties.SetName(TwinToggle, "Spanwise loading table twin");
         TwinToggle.IsCheckedChanged += (_, _) => ShowBody();
         var caption = new TextBlock { Text = Labels.ChartBasis, TextWrapping = TextWrapping.Wrap, Classes = { "caption" } };

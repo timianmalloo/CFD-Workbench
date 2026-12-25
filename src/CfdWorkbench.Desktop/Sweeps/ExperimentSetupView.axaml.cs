@@ -1,3 +1,4 @@
+using CfdWorkbench.Desktop.Analysis;
 using System.Globalization;
 using Avalonia.Controls;
 using CfdWorkbench.Analysis;
@@ -16,10 +17,13 @@ public partial class ExperimentSetupView : UserControl
     public ExperimentSetupView()
     {
         InitializeComponent();
+        EngineeringHelp.Add(MethodHelp, "Polar", "hydro.polar-sweep");
+        EngineeringHelp.Add(MethodHelp, "Ncrit", "section.boundary-layer-ncrit");
         EmptyStateText.Text = Labels.SweepEmpty;
         FooterNoteText.Text = Labels.SweepSetupFooterNote;
         GoalSourceNote.Text = Labels.SweepNoGoalState;
 
+        EngineeringHelp.Describe(ExperimentAssistantBar);
         ExperimentAssistantBar.Configure(
             Assistant.AssistantCopy.ExperimentEntryTitle,
             "Draft sweep",
@@ -59,6 +63,7 @@ public partial class ExperimentSetupView : UserControl
     {
         assistantHub = hub ?? assistantHub;
         ExperimentAssistantBar.RefreshStatus(assistantHub);
+        if (assistantHub?.HasApiKey != true || ExperimentActions.IsVisible) ShowNextActions();
     }
 
     /// <summary>
@@ -123,6 +128,27 @@ public partial class ExperimentSetupView : UserControl
         sweeps.SetSubTab(SweepSubTab.Optimize);
     }
 
+    private bool actionsHaveKey;
+
+    private void ShowNextActions()
+    {
+        bool hasKey = assistantHub?.HasApiKey == true;
+        if (ExperimentActions.IsVisible && actionsHaveKey == hasKey) return;
+        actionsHaveKey = hasKey;
+        var actions = new List<Common.AiNextActionItem>();
+        if (!hasKey)
+            actions.Add(new("Configure API key", "Open assistant settings", () => ConfigureKeyRequested?.Invoke()));
+        actions.Add(new("Review sweep", "Refresh the sample preview without queuing a run", () =>
+        {
+            if (controller is null) return;
+            if (!controller.HasDraft) controller.NewSweep();
+            else { PushInputs(); controller.RefreshPreview(); }
+        }));
+        actions.Add(new("Multi-point goal seeker", "Review search settings and candidate tradeoffs",
+            () => controller?.SetSubTab(SweepSubTab.Optimize)));
+        ExperimentActions.BindActions(actions);
+    }
+
     private async Task HandleExperimentAssistantSubmitAsync(string prompt)
     {
         if (assistantHub is null || controller is null) return;
@@ -138,6 +164,7 @@ public partial class ExperimentSetupView : UserControl
                 ValidationContext: valInput));
         if (!preview.Allowed || preview.Prepared is null)
         {
+            ShowNextActions();
             ExperimentAssistantBar.ShowFeedback(preview.Message ?? Assistant.AssistantCopy.NoKeyNotice);
             return;
         }
@@ -152,6 +179,7 @@ public partial class ExperimentSetupView : UserControl
                 RequestedThemeVariant = owner.ActualThemeVariant
             };
             await dlg.ShowDialog(owner);
+            ShowNextActions();
             if (dlg.EditPromptRequested)
             {
                 ExperimentAssistantBar.FocusPrompt();

@@ -10,16 +10,16 @@
             BorderThickness="{StaticResource HairlineThickness}" Padding="{StaticResource Space2}" Margin="{StaticResource PropLineBelow}">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap2}">
         <WrapPanel Grid.Column="0" Orientation="Horizontal" Classes="toolbar-wrap" VerticalAlignment="Center">
-          <ToggleButton x:Name="ModeSetupButton" Content="Optimize setup" IsChecked="True"
+          <ToggleButton x:Name="ModeSetupButton" ToolTip.Tip="Set up a multi-point goal seeker study" Content="Optimize setup" IsChecked="True"
                         AutomationProperties.Name="Optimize setup and preview panel" />
-          <ToggleButton x:Name="ModeRunButton" Content="Local run"
+          <ToggleButton x:Name="ModeRunButton" ToolTip.Tip="Review the local search queue and progress" Content="Local run"
                         AutomationProperties.Name="Local optimization queue and run panel" />
-          <ToggleButton x:Name="ModeResultsButton" Content="Pareto &amp; Candidates"
+          <ToggleButton x:Name="ModeResultsButton" ToolTip.Tip="Inspect tradeoffs between candidate designs" Content="Pareto &amp; Candidates"
                         AutomationProperties.Name="Pareto frontier, parallel coordinates, and candidates panel" />
         </WrapPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource StackGap2}" VerticalAlignment="Center">
           <TextBlock Text="Optimization:" VerticalAlignment="Center" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
-          <ComboBox x:Name="OptimizationPicker" MinWidth="{StaticResource SweepInputMinWidth}" AutomationProperties.Name="Select stored optimization experiment" />
+          <ComboBox x:Name="OptimizationPicker" ToolTip.Tip="Choose a saved goal seeker study" MinWidth="{StaticResource SweepInputMinWidth}" AutomationProperties.Name="Select stored optimization experiment" />
         </StackPanel>
       </Grid>
     </Border>
@@ -30,10 +30,11 @@
         <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
                 BorderThickness="{StaticResource HairlineThickness}" Padding="{StaticResource Space2}" Margin="{StaticResource PropLineBelow}">
           <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
-            <Button x:Name="NewOptimizeButton" Content="New optimization" AutomationProperties.Name="Create multipoint optimization draft" />
-            <Button x:Name="RefreshOptimizePreviewButton" Content="Refresh preview" AutomationProperties.Name="Validate and refresh optimization preview" />
-            <Button x:Name="QueueOptimizeButton" Classes="primary" Content="Queue" IsEnabled="False" AutomationProperties.Name="Queue immutable optimization version" />
-            <Button x:Name="OpenOptimizeRunButton" Content="Open Local run →" IsEnabled="False" AutomationProperties.Name="Open queued optimization in Local run panel" />
+            <StackPanel x:Name="MethodHelp" Orientation="Horizontal" Spacing="{StaticResource StackGap1}" />
+            <Button x:Name="NewOptimizeButton" ToolTip.Tip="Create a multi-point goal seeker draft" Content="New optimization" AutomationProperties.Name="Create multipoint optimization draft" />
+            <Button x:Name="RefreshOptimizePreviewButton" ToolTip.Tip="Review the search variables and sample budget" Content="Refresh preview" AutomationProperties.Name="Validate and refresh optimization preview" />
+            <Button x:Name="QueueOptimizeButton" ToolTip.Tip="Save this study version to the local queue" Classes="primary" Content="Queue" IsEnabled="False" AutomationProperties.Name="Queue immutable optimization version" />
+            <Button x:Name="OpenOptimizeRunButton" ToolTip.Tip="Inspect the queued search before running it" Content="Open Local run →" IsEnabled="False" AutomationProperties.Name="Open queued optimization in Local run panel" />
           </WrapPanel>
         </Border>
 
@@ -57,30 +58,30 @@
                     MinWidth="{StaticResource SweepInspectorWidth}" MaxWidth="{StaticResource SweepInspectorWidth}">
               <StackPanel Spacing="{StaticResource StackGap2}">
                 <TextBlock Text="Optimization name" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
-                <TextBox x:Name="OptNameBox" AutomationProperties.Name="Optimization name" />
+                <TextBox x:Name="OptNameBox" ToolTip.Tip="Name this study for later comparison" AutomationProperties.Name="Optimization name" />
 
                 <TextBlock Text="Operating points (load-solved)" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
                 <StackPanel Spacing="{StaticResource StackGap1}">
-                  <RadioButton x:Name="OptMultipointRadio" Content="Multipoint default (Goal state / 2+ pts)" />
-                  <RadioButton x:Name="OptSinglePointRadio" Content="Single-point (refused by A5.9)" />
+                  <RadioButton x:Name="OptMultipointRadio" ToolTip.Tip="Compare candidates across several operating points" AutomationProperties.Name="Multipoint default (Goal state / 2+ pts)" Content="Multipoint default (Goal state / 2+ pts)" />
+                  <RadioButton x:Name="OptSinglePointRadio" ToolTip.Tip="Compare candidates at a single operating point" AutomationProperties.Name="Single-point (refused by A5.9)" Content="Single-point (refused by A5.9)" />
                 </StackPanel>
 
                 <TextBlock Text="Local solver tier" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
                 <StackPanel Spacing="{StaticResource StackGap1}">
-                  <RadioButton x:Name="OptTierVlmRadio" Content="VLM + strip · local calculation" />
-                  <RadioButton x:Name="OptTierEstimatorRadio" Content="Estimator · local calculation" />
+                  <RadioButton x:Name="OptTierVlmRadio" ToolTip.Tip="Evaluate candidates with the vortex lattice and strip method" AutomationProperties.Name="VLM + strip · local calculation" Content="VLM + strip · local calculation" />
+                  <RadioButton x:Name="OptTierEstimatorRadio" ToolTip.Tip="Screen candidates with the faster estimator" AutomationProperties.Name="Estimator · local calculation" Content="Estimator · local calculation" />
                 </StackPanel>
 
                 <TextBlock Text="Evaluation budget (2–120) &amp; Seed" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="{StaticResource StackGap1}">
-                  <TextBox x:Name="OptBudgetBox" Grid.Column="0" AutomationProperties.Name="Maximum evaluations budget" />
-                  <TextBox x:Name="OptSeedBox" Grid.Column="1" AutomationProperties.Name="Deterministic search seed" />
+                  <TextBox x:Name="OptBudgetBox" ToolTip.Tip="Set the maximum number of evaluations" Grid.Column="0" AutomationProperties.Name="Maximum evaluations budget" />
+                  <TextBox x:Name="OptSeedBox" ToolTip.Tip="Set the random seed to repeat a search" Grid.Column="1" AutomationProperties.Name="Deterministic search seed" />
                 </Grid>
 
-                <CheckBox x:Name="OptStructuralProxyCheck" Content="Include structural proxy (M_root ≤ M_root(x₀))" IsChecked="False" />
+                <CheckBox x:Name="OptStructuralProxyCheck" ToolTip.Tip="Include the root bending estimate in the search" AutomationProperties.Name="Include structural proxy (M_root ≤ M_root(x₀))" Content="Include structural proxy (M_root ≤ M_root(x₀))" IsChecked="False" />
                 <TextBlock Text="Root bending limit (leave empty for the default)" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
-                <TextBox x:Name="OptRootBendingLimitBox" AutomationProperties.Name="Root bending limit ratio" />
-                <CheckBox x:Name="OptUnfreezeThicknessCheck" Content="Unfreeze thickness controls (requires proxy)" IsChecked="False" />
+                <TextBox x:Name="OptRootBendingLimitBox" ToolTip.Tip="Enter the upper bound for root bending" AutomationProperties.Name="Root bending limit ratio" />
+                <CheckBox x:Name="OptUnfreezeThicknessCheck" ToolTip.Tip="Allow thickness to vary during the search" AutomationProperties.Name="Unfreeze thickness controls (requires proxy)" Content="Unfreeze thickness controls (requires proxy)" IsChecked="False" />
 
                 <TextBlock Text="Design variables (bounds &amp; frozen flags)" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
                 <StackPanel x:Name="OptVariablesHost" Spacing="{StaticResource StackGap1}" />
@@ -119,10 +120,10 @@
           <StackPanel Spacing="{StaticResource StackGap2}">
             <TextBlock x:Name="OptRunPinText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
             <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
-              <Button x:Name="RunOptimizeButton" Classes="primary" Content="Run locally" AutomationProperties.Name="Run queued local optimization in process" />
-              <Button x:Name="CancelOptimizeButton" Content="Cancel" IsEnabled="False" AutomationProperties.Name="Cancel active local optimization" />
-              <Button x:Name="OpenOptimizeResultsButton" Content="Open Pareto →" IsEnabled="False" AutomationProperties.Name="Open Pareto and candidates view" />
-              <Button x:Name="ArchiveOptimizeButton" Content="Archive" IsEnabled="False" AutomationProperties.Name="Archive selected optimization" />
+              <Button x:Name="RunOptimizeButton" ToolTip.Tip="Start the queued search on this computer" Classes="primary" Content="Run locally" AutomationProperties.Name="Run queued local optimization in process" />
+              <Button x:Name="CancelOptimizeButton" ToolTip.Tip="Stop the search and retain completed evaluations" Content="Cancel" IsEnabled="False" AutomationProperties.Name="Cancel active local optimization" />
+              <Button x:Name="OpenOptimizeResultsButton" ToolTip.Tip="Inspect the candidate tradeoffs" Content="Open Pareto →" IsEnabled="False" AutomationProperties.Name="Open Pareto and candidates view" />
+              <Button x:Name="ArchiveOptimizeButton" ToolTip.Tip="Archive the selected goal seeker study" Content="Archive" IsEnabled="False" AutomationProperties.Name="Archive selected optimization" />
             </WrapPanel>
           </StackPanel>
         </Border>
@@ -149,9 +150,10 @@
         <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
                 BorderThickness="{StaticResource HairlineThickness}" Padding="{StaticResource Space2}" Margin="{StaticResource PropLineBelow}">
           <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
-            <ToggleButton x:Name="ChartParetoButton" Content="Pareto frontier" IsChecked="True" />
-            <ToggleButton x:Name="ChartParallelButton" Content="Parallel coordinates" />
-            <ToggleButton x:Name="OptTableTwinButton" Content="Show table" />
+            <StackPanel x:Name="ParetoHelp" Orientation="Horizontal" Spacing="{StaticResource StackGap1}" />
+            <ToggleButton x:Name="ChartParetoButton" ToolTip.Tip="Show candidates on the Pareto tradeoff chart" AutomationProperties.Name="Pareto frontier" Content="Pareto frontier" IsChecked="True" />
+            <ToggleButton x:Name="ChartParallelButton" ToolTip.Tip="Compare candidate variables on parallel axes" AutomationProperties.Name="Parallel coordinates" Content="Parallel coordinates" />
+            <ToggleButton x:Name="OptTableTwinButton" ToolTip.Tip="Switch between the candidate chart and its data table" AutomationProperties.Name="Show table" Content="Show table" />
           </WrapPanel>
         </Border>
 
@@ -178,11 +180,11 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto">
               <StackPanel Spacing="{StaticResource StackGap2}">
                 <TextBlock Text="Candidate provenance" FontSize="{StaticResource PropTitleSize}" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
-                <ComboBox x:Name="CandidatePicker" AutomationProperties.Name="Select Pareto candidate" />
+                <ComboBox x:Name="CandidatePicker" ToolTip.Tip="Select a candidate to inspect its inputs and results" AutomationProperties.Name="Select Pareto candidate" />
                 <TextBlock x:Name="CandidateRungText" FontSize="{StaticResource CaptionSize}" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryBrush}" TextWrapping="Wrap" />
                 <TextBlock x:Name="CandidateSummaryText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource InkBrush}" TextWrapping="Wrap" />
                 <TextBlock x:Name="CandidateBasisText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
-                <Button x:Name="AcceptCandidateButton" Classes="primary" Content="Accept into CAD" IsEnabled="False"
+                <Button x:Name="AcceptCandidateButton" ToolTip.Tip="Apply the selected candidate as a CAD revision" Classes="primary" Content="Accept into CAD" IsEnabled="False"
                         AutomationProperties.Name="Accept selected candidate as a new undoable CAD revision" />
                 <TextBlock x:Name="AcceptOutcomeText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
               </StackPanel>

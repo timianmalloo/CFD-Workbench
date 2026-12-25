@@ -1,3 +1,6 @@
+using Avalonia.VisualTree;
+using CfdWorkbench.Desktop.Shell;
+using CfdWorkbench.Analysis;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
@@ -12,6 +15,17 @@ public partial class SweepsWorkspaceView : UserControl
     public SweepsWorkspaceView()
     {
         InitializeComponent();
+        StudioButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.SwitchToStudio();
+        CadButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.SwitchToManualArea(WorkbenchArea.Cad);
+        VerifyButton.Click += (_, _) =>
+        {
+            if (this.FindAncestorOfType<ShellHost>() is not { } host) return;
+            if (controller?.SelectedExperiment?.Experiment is { } study &&
+                controller.CurrentProjection()?.Cases.ElementAtOrDefault(controller.SelectedCaseIndex) is { AlphaDeg: { } alpha } sample)
+                host.Controller.SetAnalysisConditions(OperatingPoints.Custom(sample.SpeedMetersPerSecond, alpha, sample.HRefMeters),
+                    study.Definition.Water);
+            host.OpenRunForSample();
+        };
         SubTabSetupButton.Click += (_, _) => controller?.SetSubTab(SweepSubTab.ExperimentSetup);
         SubTabRunButton.Click += (_, _) => controller?.SetSubTab(SweepSubTab.LocalRun);
         SubTabResultsButton.Click += (_, _) => controller?.SetSubTab(SweepSubTab.Results);
