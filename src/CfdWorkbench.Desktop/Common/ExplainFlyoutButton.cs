@@ -59,6 +59,11 @@ public sealed class ExplainFlyoutButton : Button
         };
         explainFlyout.Opening += (_, _) => explainFlyout.Content = BuildFlyoutCard();
         Flyout = explainFlyout;
+        Click += (_, _) =>
+        {
+            if (!explainFlyout.IsOpen && VisualRoot is not null)
+                explainFlyout.ShowAt(this);
+        };
 
         TopicId = string.IsNullOrWhiteSpace(topicId) ? "workflow.fidelity-tiers" : topicId.Trim();
         RefreshMetadata();
