@@ -27,7 +27,8 @@ public sealed record ActivityRailBadges(
     string SolverSetup,
     string Settings = "No key",
     string Notebook = "Active",
-    bool ShowNotebook = false);
+    bool ShowNotebook = false,
+    string Studio = "Ctrl+\\");
 
 /// <summary>
 /// 7-Area Left Activity Rail (Ruling 277: single canonical area switcher). Pure Avalonia control with zero
@@ -35,6 +36,7 @@ public sealed record ActivityRailBadges(
 /// </summary>
 public partial class ActivityRail : UserControl
 {
+    public event Action? StudioRequested;
     public event Action<WorkbenchArea>? AreaSelected;
     public event Action? ExportRequested;
     public event Action? SolverSetupRequested;
@@ -60,6 +62,7 @@ public partial class ActivityRail : UserControl
     public ActivityRail()
     {
         InitializeComponent();
+        RailStudioButton.Click += (_, _) => StudioRequested?.Invoke();
         RailNotebookButton.Click += (_, _) => AreaSelected?.Invoke(WorkbenchArea.Notebook);
         RailSetupButton.Click += (_, _) => AreaSelected?.Invoke(WorkbenchArea.Setup);
         RailCadButton.Click += (_, _) => AreaSelected?.Invoke(WorkbenchArea.Cad);
@@ -78,6 +81,7 @@ public partial class ActivityRail : UserControl
         ActiveArea = activeArea;
         IsSolverSetupActive = solverSetupActive;
 
+        BadgeStudioText.Text = badges.Studio;
         BadgeNotebookText.Text = badges.Notebook;
         RailNotebookButton.IsVisible = badges.ShowNotebook || activeArea == WorkbenchArea.Notebook;
         BadgeSetupText.Text = badges.Setup;

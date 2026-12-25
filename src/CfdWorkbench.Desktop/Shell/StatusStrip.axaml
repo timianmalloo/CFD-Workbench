@@ -9,34 +9,50 @@
       <DockPanel x:Name="StatusMessage" Grid.Column="1" HorizontalAlignment="Left" Margin="{StaticResource StatusMessagePadding}">
         <Path x:Name="StatusKindIcon" DockPanel.Dock="Left" Classes="status-icon" IsVisible="False" Margin="{StaticResource StatusIconGap}"
               AutomationProperties.AccessibilityView="Raw" />
-        <Button x:Name="StatusTryAgainButton" DockPanel.Dock="Right" Classes="status-action" Content="Try again" IsVisible="False" />
+        <Button x:Name="StatusTryAgainButton" DockPanel.Dock="Right" Classes="status-action" Content="Try again" IsVisible="False"
+                ToolTip.Tip="Run the recovery action for the active status notice" />
         <TextBlock x:Name="StatusText" Classes="status-text" TextTrimming="CharacterEllipsis"
                    AutomationProperties.LiveSetting="Polite" />
       </DockPanel>
       <StackPanel x:Name="StatusItems" Grid.Column="2" Orientation="Horizontal">
-        <Border x:Name="SetupItem" Classes="status-item" IsVisible="False">
+        <Border x:Name="RevisionItem" Classes="status-item" IsVisible="False"
+                ToolTip.Tip="Active foil revision shared live across Studio, CAD, Section, and Simulation">
+          <TextBlock x:Name="RevisionItemText" VerticalAlignment="Center" />
+        </Border>
+        <Border x:Name="StudioModeItem" Classes="status-item">
+          <Button x:Name="StudioModeButton" Classes="status-action" Content="⇄ Studio"
+                  AutomationProperties.Name="Toggle CFD Studio and Manual Workbench"
+                  ToolTip.Tip="Toggle between CFD Studio and Manual Workbench (Ctrl+\)" />
+        </Border>
+        <Border x:Name="SetupItem" Classes="status-item" IsVisible="False"
+                ToolTip.Tip="Active Setup brief and starter recipe link status">
           <TextBlock x:Name="SetupItemText" VerticalAlignment="Center" />
         </Border>
-        <Border x:Name="SweepItem" Classes="status-item" IsVisible="False">
+        <Border x:Name="SweepItem" Classes="status-item" IsVisible="False"
+                ToolTip.Tip="Local parameter sweep progress">
           <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}">
             <TextBlock x:Name="SweepItemText" VerticalAlignment="Center" />
             <Button x:Name="SweepCancelButton" Classes="status-action" Content="Cancel" IsVisible="False"
-                    AutomationProperties.Name="Cancel active local sweep" />
+                    AutomationProperties.Name="Cancel active local sweep"
+                    ToolTip.Tip="Cancel the active local parameter sweep" />
           </StackPanel>
         </Border>
-        <Border x:Name="AnalysisItem" Classes="status-item" IsVisible="False"><TextBlock x:Name="AnalysisItemText" /></Border>
-        <Border x:Name="SelectionItem" Classes="status-item" IsVisible="False"><TextBlock x:Name="SelectionItemText" /></Border>
+        <Border x:Name="AnalysisItem" Classes="status-item" IsVisible="False"
+                ToolTip.Tip="Current local VLM and panel evaluation status"><TextBlock x:Name="AnalysisItemText" /></Border>
+        <Border x:Name="SelectionItem" Classes="status-item" IsVisible="False"
+                ToolTip.Tip="Currently selected curve point or spanwise station"><TextBlock x:Name="SelectionItemText" /></Border>
         <Border x:Name="SolverItem" Classes="status-item">
-          <Button x:Name="SolverButton" Classes="status-action" AutomationProperties.Name="Solver: not set up. Open Solver setup">
+          <Button x:Name="SolverButton" Classes="status-action" AutomationProperties.Name="Solver: not set up. Open Solver setup"
+                  ToolTip.Tip="Open Guided Solver Setup to check or configure local 3D OpenFOAM">
             <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}">
               <Border x:Name="SolverDot" Classes="status-solver-dot" VerticalAlignment="Center" />
               <TextBlock x:Name="SolverItemText" Text="Solver: not set up" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
         </Border>
-        <Border x:Name="UnitsItem" Classes="status-item" IsVisible="False"><Button x:Name="UnitsButton" Classes="status-action" Content="Metric" AutomationProperties.Name="Display units" /></Border>
-        <Border x:Name="EstimateItem" Classes="status-item" IsVisible="False"><TextBlock Text="≈ estimates" /></Border>
-        <Border x:Name="TextSizeItem" Classes="status-item"><TextBlock x:Name="TextSizeItemText" Text="Text 100 %" /></Border>
+        <Border x:Name="UnitsItem" Classes="status-item" IsVisible="False"><Button x:Name="UnitsButton" Classes="status-action" Content="Metric" AutomationProperties.Name="Display units" ToolTip.Tip="Toggle display units between Metric and Imperial" /></Border>
+        <Border x:Name="EstimateItem" Classes="status-item" IsVisible="False" ToolTip.Tip="Live geometric wing estimates are active"><TextBlock Text="≈ estimates" /></Border>
+        <Border x:Name="TextSizeItem" Classes="status-item" ToolTip.Tip="Active interface text scale (Ctrl+= / Ctrl+- outside model views)"><TextBlock x:Name="TextSizeItemText" Text="Text 100 %" /></Border>
       </StackPanel>
       <!-- The 1 px top rule is drawn over the row, so the strip stays one 24 px row with 24 px items. -->
       <Border Grid.Column="0" Grid.ColumnSpan="3" Classes="status-rule" IsHitTestVisible="False" />

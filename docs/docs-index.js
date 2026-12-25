@@ -6977,6 +6977,48 @@ window.DOCS_INDEX = {
       "sourceSha256": "375a8dec8a1a67570611fa6707ddfddda5197ac53ef613c8ed03c545ab711f17"
     },
     {
+      "id": "mockup-seamless-workflow-explain",
+      "path": "docs/mockups/seamless-workflow-explain.md",
+      "title": "CFD-Workbench — Seamless Workflow, Discoverable Tooltips & Ubiquitous Explain Mockup",
+      "type": "design",
+      "status": "in-review",
+      "owner": "@neon-wave5-ux-vignettes-20261225",
+      "phase": "ui-design",
+      "reviewBy": "2027-03-25",
+      "reviewSuggested": [],
+      "summary": "Self-contained interactive mockup and review harness demonstrating seamless bi-directional transitions between CFD Studio, precision 4-view CAD/2D Section, and physics analysis, 100% shortcut-bearing tooltip coverage, ubiquitous offline-first Explain (What · Why · How) popovers, and the 3-way Revision-vs-Prompt-Goal Scorecard across all hard states and themes.",
+      "tags": [
+        "mockup",
+        "ux",
+        "studio",
+        "cad",
+        "explain",
+        "tooltips",
+        "discoverability",
+        "scorecard"
+      ],
+      "links": [
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "implements"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "implements"
+        },
+        {
+          "to": "ui-review-seamless-workflow-explain",
+          "rel": "tested-by"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "048c9915bf409c39ccac3d3eda0cb035ecc685c9e60c4b9fe059d893da68e19b"
+    },
+    {
       "id": "mockup-section-force-vectors",
       "path": "docs/mockups/section-force-vectors.md",
       "title": "Section force vectors (Rulings 127, 128) - Lift and Drag on the Cp-coloured profile, free-stream axes",
@@ -10717,6 +10759,54 @@ window.DOCS_INDEX = {
       "sourceSha256": "7602ca003ca5999b71a66e72ef455f97df9764c56edde7a062a0d5c4f809193e"
     },
     {
+      "id": "proposal-automated-teaser-vignette-recorder",
+      "path": "docs/proposals/automated-teaser-vignette-recorder.md",
+      "title": "Proposal: Automated Sub-1-Minute Narrated Teaser Video & Vignette Capture Pipeline",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@neon-wave5-ux-vignettes-20261225",
+      "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
+      "reviewBy": "2027-06-25",
+      "reviewSuggested": [],
+      "summary": "Exploratory proposal (not an accepted specification) for a deterministic, non-intrusive in-process Avalonia RenderTargetBitmap + Skia HUD + beat-synced TTS + Windows Media Foundation IMFSinkWriter H.264/AAC MP4 vignette director that automatically drives CFD-Workbench through a 5-vignette Maui wave-foil design arc (Prompt -> Multi-Model Council -> Prompt Edits -> CAD Section Sculpting -> 3-Way Revision-vs-Goal Comparison) and records sub-1-minute 1920x1080@30fps narrated teaser videos without touching the user's mouse or window focus.",
+      "tags": [
+        "proposal",
+        "video",
+        "vignettes",
+        "avalonia",
+        "skia",
+        "narration",
+        "studio",
+        "cad",
+        "hydrofoil",
+        "showcase"
+      ],
+      "links": [
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "ui-review-seamless-workflow-explain",
+          "rel": "relates-to"
+        },
+        {
+          "to": "mockup-seamless-workflow-explain",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "80e72fbc7ce16054ec92485b99f544fd7dee7e18c1d0b1286490469051e8f154"
+    },
+    {
       "id": "proposal-cli-centric-cfd-experience",
       "path": "docs/proposals/cli-centric-cfd-experience.md",
       "title": "Proposal: Streamlined CLI-Centric, Spec- and Proof-Driven CFD Experience",
@@ -13528,6 +13618,49 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "bc7326efb36a9d315f761d95efa4df019e13009a1f7b088bd430867769e09ab0"
+    },
+    {
+      "id": "ui-review-seamless-workflow-explain",
+      "path": "docs/reviews/ui-seamless-workflow-explain.md",
+      "title": "UI review & elevation — Seamless Prompt-to-CAD-to-Simulation Workflow, Tooltips & Ubiquitous Explain",
+      "type": "doc",
+      "status": "in-review",
+      "owner": "@neon-wave5-ux-vignettes-20261225",
+      "phase": "ui-design",
+      "reviewBy": "2027-03-25",
+      "reviewSuggested": [],
+      "summary": "Full-application /ui-design review and elevation across CFD Studio, AI Notebook, Setup, precision 4-view CAD & 2D Section, Analysis, Sweeps, 3D Run, and Results. Measured 2.96% permanent tooltip coverage (14 of 473 XAML controls), a one-way Studio-to-Manual navigation trap, an unsynced /wing activeFoilReq goal bug, and 5 BYOK-gated or isolated Explain islands; delivers a disjoint 6-track repair plan led by ubiquitous offline ExplainFlyoutButton, bi-directional mode handoffs, 100% shortcut-bearing tooltips, and a 3-way Revision-vs-Goal Scorecard.",
+      "tags": [
+        "ui-review",
+        "ux",
+        "accessibility",
+        "studio",
+        "cad",
+        "explain",
+        "tooltips",
+        "discoverability",
+        "native-avalonia"
+      ],
+      "links": [
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "documents"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "documents"
+        },
+        {
+          "to": "mockup-seamless-workflow-explain",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "426d90f6b43f8a45b114ad7493ea5c89470c88938543d88031149512c7e50eec"
     },
     {
       "id": "kb-hw-glossary",
@@ -17519,6 +17652,52 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "2c92b078d3c5b8a50cb88f1387cc92fc8da3fa19aa40c41c6134411fcf1069e4"
+    },
+    {
+      "id": "coordination-wave5-seamless-ux-explain-and-vignettes",
+      "path": "docs/coordination/wave5-seamless-ux-explain-and-vignettes.md",
+      "title": "Coordination plan - Wave 5 Seamless Workflow, 100% Tooltips, Ubiquitous Explain, Infeasible Recovery & Automated Teaser Vignettes",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@neon-wave5-ux-vignettes-20261225",
+      "phase": "",
+      "reviewBy": "2027-03-25",
+      "reviewSuggested": [],
+      "summary": "Divides the Wave-5 /ui-design elevation punchlist (bi-directional Studio-CAD-Simulation handoffs, 100% shortcut-bearing tooltip coverage across 473+ controls, ubiquitous offline ExplainFlyoutButton, 3-way Revision-vs-Prompt-Goal Scorecard, council infeasible auto-recovery, and universal AI terminal Best Next Actions) plus the off-screen 1080p@30fps narrated teaser-video vignette director into 1 serial foundation seam (F0) followed by 6 zero-overlap parallel worktree tracks (T1..T6) across Antigravity, Claude Code CLI, and Codex CLI while preserving the live primary checkout undisturbed during smoke testing.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "parallelism",
+        "ux",
+        "explain",
+        "tooltips",
+        "vignettes",
+        "infeasible-recovery"
+      ],
+      "links": [
+        {
+          "to": "ui-review-seamless-workflow-explain",
+          "rel": "implements"
+        },
+        {
+          "to": "mockup-seamless-workflow-explain",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-automated-teaser-vignette-recorder",
+          "rel": "implements"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "34ee774b2d6ace93a2f005f3246568cd8e7cc0c4a998c982569c33cdca899392"
     },
     {
       "id": "coordination-wave6-and-area5-wsl",
@@ -33451,6 +33630,14 @@ window.DOCS_INDEX = {
       "artifactId": "plan-area4-optimization-and-guided-ai"
     },
     {
+      "id": "surface-proposals-automated-teaser-vignette-recorder",
+      "path": "docs/proposals/automated-teaser-vignette-recorder.html",
+      "title": "Automated Teaser Vignette Recorder",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proposal-automated-teaser-vignette-recorder"
+    },
+    {
       "id": "surface-architecture-cad-export-kernel",
       "path": "docs/architecture/cad-export-kernel.html",
       "title": "Cad Export Kernel",
@@ -33575,6 +33762,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "spec-cfd-workbench"
+    },
+    {
+      "id": "surface-mockups-seamless-workflow-explain",
+      "path": "docs/mockups/seamless-workflow-explain.html",
+      "title": "CFD-Workbench — Seamless Workflow, Discoverable Tooltips & Ubiquitous Explain Mockup",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "mockup-seamless-workflow-explain"
     },
     {
       "id": "surface-mockups-cli-centric-cfd-experience",
@@ -34231,6 +34426,14 @@ window.DOCS_INDEX = {
       "artifactId": "ui-review-guided-ai-assistant"
     },
     {
+      "id": "surface-reviews-ui-seamless-workflow-explain",
+      "path": "docs/reviews/ui-seamless-workflow-explain.html",
+      "title": "Ui Seamless Workflow Explain",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "ui-review-seamless-workflow-explain"
+    },
+    {
       "id": "surface-mockups-w2-save-picker",
       "path": "docs/mockups/w2-save-picker.html",
       "title": "W-2 Save Picker",
@@ -34261,7 +34464,15 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "coordination-wave4-multi-model-council-2026-12-20"
+    },
+    {
+      "id": "surface-coordination-wave5-seamless-ux-explain-and-vignettes",
+      "path": "docs/coordination/wave5-seamless-ux-explain-and-vignettes.html",
+      "title": "Wave5 Seamless Ux Explain And Vignettes",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-wave5-seamless-ux-explain-and-vignettes"
     }
   ],
-  "graphSha256": "27cfc64d4788cc451b37cad43a76f16a11ba0330a88eaf34312f34c41cfcf847"
+  "graphSha256": "8a258c139cf68b9e5f26c60f06a4a7883ec0a2c68eac83ad0bde05d6465bdb8d"
 };

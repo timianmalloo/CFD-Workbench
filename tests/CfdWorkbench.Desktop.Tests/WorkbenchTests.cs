@@ -35,6 +35,7 @@ internal static class DesktopHarness
         "--properties-cells --part=2/2", "--ui-w7-cad", "--wave10-ui", "--sweeps", "--properties-cells --part=1/2",
         "--optimize", "--status-strip --part=1/3", "--status-strip --part=2/3", "--setup", "--ui-w7-shell",
         "--status-strip --part=3/3", "--solver-setup", "--export-cad", "--shell-model", "--studio-viewport",
+        "--wave5-ux --part=1/2", "--wave5-ux --part=2/2",
     ];
 
     /// <summary>The mode that runs the wall-clock ceiling check T_TC_Perf_PlanHeldDragFrameMeasured (Ruling 291).</summary>
@@ -96,6 +97,28 @@ internal static class DesktopHarness
                 AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
                 return CfdWorkbench.Desktop.Tests.DesktopChecks.ScaleContextLine(mode);
             }, Console.Out));
+        }
+
+        // Wave 5 off-screen 1080p@30fps narrated teaser-video vignette recorder CLI (never spawned by SuiteModes; invoked explicitly).
+        if (args.Contains("--record-vignettes", StringComparer.Ordinal))
+        {
+            AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
+            int rc = InvokeOptionalRunner("VignetteDirectorRunner", "RunCli", [args]);
+            Environment.Exit(rc);
+        }
+
+        if (args.Contains("--wave5-ux", StringComparer.Ordinal))
+        {
+            AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
+            CfdWorkbench.Desktop.Tests.DesktopChecks.PrintScaleContext("wave5-ux");
+            CfdWorkbench.Desktop.Tests.ShellWave5FoundationTests.Run();
+            RunOptionalSuite("StudioWave5SeamlessUxTests");
+            RunOptionalSuite("CadWave5DiscoverabilityTests");
+            RunOptionalSuite("SetupNotebookWave5ExplainTests");
+            RunOptionalSuite("AnalysisSweepsWave5ExplainTests");
+            RunOptionalSuite("RunResultsDialogsWave5ExplainTests");
+            RunOptionalSuite("VignetteDirectorTests");
+            Environment.Exit(CfdWorkbench.Desktop.Tests.DesktopChecks.ExitCode);
         }
 
         if (args.Contains("--section-canvas", StringComparer.Ordinal))
@@ -729,6 +752,39 @@ internal static class DesktopHarness
         // The in-process checks above fail the run too, not only the child suites.
         return spawnedExit != 0 ? spawnedExit : CfdWorkbench.Desktop.Tests.DesktopChecks.FailureCount > 0 ? 1 : 0;
     }
+
+    private static void RunOptionalSuite(string className)
+    {
+        var type = typeof(DesktopHarness).Assembly.GetType("CfdWorkbench.Desktop.Tests." + className, throwOnError: false);
+        var method = type?.GetMethod("Run", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static, Type.EmptyTypes);
+        method?.Invoke(null, null);
+    }
+
+    private static int InvokeOptionalRunner(string className, string methodName, object?[] invokeArgs)
+    {
+        var type = typeof(DesktopHarness).Assembly.GetType("CfdWorkbench.Desktop.Tests." + className, throwOnError: false)
+                   ?? typeof(DesktopHarness).Assembly.GetType("CfdWorkbench.Desktop.Tests.Vignettes." + className, throwOnError: false);
+        if (type is null)
+        {
+            Console.Error.WriteLine($"FAIL {className} is not compiled into CfdWorkbench.Desktop.Tests yet.");
+            return 2;
+        }
+        var method = type.GetMethod(methodName, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        if (method is null)
+        {
+            Console.Error.WriteLine($"FAIL {className}.{methodName} not found.");
+            return 2;
+        }
+        object? result = method.Invoke(null, invokeArgs);
+        if (result is Task<int> taskInt)
+            return taskInt.GetAwaiter().GetResult();
+        if (result is Task task)
+        {
+            task.GetAwaiter().GetResult();
+            return 0;
+        }
+        return result is int code ? code : 0;
+    }
 }
 
 /// <summary>Writes every character to both writers: the harness's stdout and its log file.</summary>
@@ -927,7 +983,7 @@ namespace CfdWorkbench.Desktop.Tests
 
         /// <summary>Spawned modes that open Avalonia windows, so each must print the scale line (controller-shell and shell-model open none).</summary>
         private static readonly string[] ScaleModes =
-            ["--section-editor", "--properties-view", "--shell-window", "--plan-canvas", "--views", "--analysis", "--properties-cells", "--status-strip", "--ui-w7-shell", "--ui-w7-cad", "--ui-w7-analysis", "--uia-probe", "--export-cad", "--solver-setup", "--wave10-ui", "--wave11-ai", "--notebook", "--optimize", "--studio-viewport"];
+            ["--section-editor", "--properties-view", "--shell-window", "--plan-canvas", "--views", "--analysis", "--properties-cells", "--status-strip", "--ui-w7-shell", "--ui-w7-cad", "--ui-w7-analysis", "--uia-probe", "--export-cad", "--solver-setup", "--wave10-ui", "--wave11-ai", "--notebook", "--optimize", "--studio-viewport", "--wave5-ux"];
 
         /// <summary>
         /// Pure verdict: over the limit is Fail at a recorded load below a ruled gate (or at it, when <paramref name="failsAtGate"/>),

@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-density="compact" data-state="default" data-persona="primary" data-viewport="wide" data-ai="on" data-motion="full">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CFD-Workbench — Seamless Workflow, Discoverable Tooltips &amp; Ubiquitous Explain Mockup</title>
+<style>
+  :root{
+    --canvas:#f0f2f1; --surface:#fbfcfb; --surface-soft:#e8edeb;
+    --ink:#1b2929; --ink-mute:#526362; --hairline:#c9d3cf; --control-line:#788d87;
+    --primary:#006c67; --on-primary:#ffffff; --selection:#d8eeea;
+    --success:#24653f; --warning:#895900; --danger:#a92e37;
+    --viewport:#17272c; --viewport-soft:#243a40; --viewport-ink:#edf4f2; --viewport-mute:#afc6c7; --viewport-grid:#344b50;
+    --foil:#85c9c4; --foil-edge:#c4e7df; --station:#66ddc8; --focus-ring-viewport:#66ddc8;
+    --font-sans:system-ui,-apple-system,"Segoe UI",sans-serif;
+    --font-mono:ui-monospace,"Cascadia Mono",Consolas,monospace;
+    --fs-prop:0.75rem; --fs-caption:0.8125rem; --fs-label:0.875rem; --fs-body:0.9375rem; --fs-head:1.125rem; --fs-title:1.375rem;
+    --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px;
+    --rad-sm:4px; --rad-md:8px; --rad-pill:9999px;
+    --target:44px; --dur-fast:120ms; --dur-med:200ms; --ease:cubic-bezier(0.2,0,0,1);
+  }
+  [data-theme="dark"]{
+    --canvas:#172326; --surface:#1e2d31; --surface-soft:#2a3d40;
+    --ink:#ebf3f0; --ink-mute:#b2c4bf; --hairline:#49605b; --control-line:#79928c;
+    --primary:#88d8c6; --on-primary:#172326; --selection:#274c47;
+    --success:#92d1a5; --warning:#efc576; --danger:#ffaeb5;
+  }
+  [data-theme="contrast"]{
+    --canvas:#000000; --surface:#000000; --surface-soft:#000000;
+    --ink:#ffffff; --ink-mute:#e8e8e8; --hairline:#ffffff; --control-line:#ffffff;
+    --primary:#ffee58; --on-primary:#000000; --selection:#333000;
+    --success:#7ee2a8; --warning:#ffd166; --danger:#ffb4ab;
+    --viewport:#000000; --viewport-soft:#000000; --viewport-ink:#ffffff; --viewport-mute:#e8e8e8; --viewport-grid:#ffffff;
+    --foil:#ffee58; --foil-edge:#ffffff; --station:#7ee2a8; --focus-ring-viewport:#ffee58;
+  }
+  [data-density="comfortable"]{
+    --sp-2:10px; --sp-3:14px; --sp-4:20px; --fs-prop:0.8125rem; --fs-caption:0.875rem;
+  }
+
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--canvas);color:var(--ink);font:400 var(--fs-body)/1.45 var(--font-sans)}
+  @media (prefers-reduced-motion:reduce){ *{animation:none!important;transition:none!important} }
+  [data-motion="reduced"] *{animation:none!important;transition:none!important}
+
+  .harness{position:sticky;top:0;z-index:100;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;
+    padding:8px 14px;background:#0e1517;color:#ebf3f0;border-bottom:2px solid #2d4246;font-size:0.78rem}
+  .harness strong{letter-spacing:.05em;text-transform:uppercase;color:#88d8c6}
+  .harness label{display:flex;gap:6px;align-items:center;color:#c9d8d4}
+  .harness select,.harness button{background:#18262a;color:#ebf3f0;border:1px solid #3c565b;border-radius:4px;padding:4px 8px;font:inherit;cursor:pointer}
+  .harness .spacer{flex:1}
+  .harness .verdict{font-family:var(--font-mono)}
+  .harness .pass{color:#92d1a5} .harness .fail{color:#ffaeb5}
+
+  .frame{margin:0 auto;padding:var(--sp-4)}
+  [data-viewport="mobile"] .frame{max-width:420px}
+  [data-viewport="tablet"] .frame{max-width:820px}
+  [data-viewport="desktop"] .frame{max-width:1180px}
+  [data-viewport="wide"] .frame{max-width:1540px}
+
+  .workbench-shell{display:grid;grid-template-rows:auto 1fr auto;border:1px solid var(--hairline);border-radius:var(--rad-md);background:var(--surface);overflow:hidden}
+  .topbar{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;justify-content:space-between;padding:var(--sp-2) var(--sp-3);background:var(--surface-soft);border-bottom:1px solid var(--hairline)}
+  .crumb-group,.handoff-group{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center}
+  .rev-pill{font-family:var(--font-mono);font-size:var(--fs-caption);padding:4px 10px;border-radius:var(--rad-pill);background:var(--selection);color:var(--ink);border:1px solid var(--ink-mute)}
+
+  .btn,.rail-btn,.q-btn{
+    min-height:var(--target);min-width:var(--target);display:inline-flex;align-items:center;justify-content:center;gap:6px;
+    padding:0 var(--sp-3);border-radius:var(--rad-sm);border:1px solid var(--ink-mute);
+    background:var(--surface);color:var(--ink);font:600 var(--fs-caption)/1.2 var(--font-sans);cursor:pointer;
+    transition:background var(--dur-fast) var(--ease),border-color var(--dur-fast) var(--ease);position:relative;text-decoration:none
+  }
+  .btn.primary{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+  .btn:hover,.rail-btn:hover,.q-btn:hover{border-color:var(--primary)}
+  .btn:focus-visible,.rail-btn:focus-visible,.q-btn:focus-visible,select:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+  .q-btn{padding:0 10px;font-family:var(--font-mono);border-radius:var(--rad-pill);background:var(--surface)}
+  .viewport-box .q-btn{background:var(--viewport-soft);color:var(--viewport-ink);border-color:var(--viewport-mute)}
+  .viewport-box .q-btn:hover{border-color:var(--focus-ring-viewport)}
+  .viewport-box .q-btn:focus-visible{outline:2px solid var(--focus-ring-viewport);outline-offset:2px}
+
+  .body-grid{display:grid;grid-template-columns:84px 1.15fr 1fr;min-height:540px}
+  @media (max-width:960px){ .body-grid{grid-template-columns:1fr} .rail{flex-direction:row!important;overflow-x:auto} }
+  [data-viewport="mobile"] .body-grid,[data-viewport="tablet"] .body-grid{grid-template-columns:1fr}
+  [data-viewport="mobile"] .rail,[data-viewport="tablet"] .rail{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--hairline)}
+
+  .rail{display:flex;flex-direction:column;gap:var(--sp-1);padding:var(--sp-2);background:var(--surface-soft);border-right:1px solid var(--hairline)}
+  .rail-btn{flex-direction:column;padding:6px 4px;font-size:var(--fs-prop);text-align:center}
+  .rail-btn[aria-current="page"]{background:var(--selection);border-color:var(--primary)}
+  .kbd{font-family:var(--font-mono);font-size:0.7rem;padding:1px 5px;border-radius:3px;border:1px solid var(--hairline);background:var(--canvas);color:var(--ink-mute)}
+
+  .center-pane{display:flex;flex-direction:column;gap:var(--sp-3);padding:var(--sp-3);border-right:1px solid var(--hairline);min-width:0}
+  .viewport-box{background:var(--viewport);color:var(--viewport-ink);border:1px solid var(--control-line);border-radius:var(--rad-md);padding:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-2);min-height:250px}
+  .vp-header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--sp-2);align-items:center;font-size:var(--fs-caption)}
+  .vp-svg{width:100%;height:175px;display:block}
+  .handoff-bar,.next-actions-bar{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;padding-top:var(--sp-2);border-top:1px solid var(--hairline)}
+
+  .right-pane{display:flex;flex-direction:column;gap:var(--sp-3);padding:var(--sp-3);background:var(--surface);min-width:0}
+  .explain-card{border:1px solid var(--primary);border-radius:var(--rad-md);padding:var(--sp-3);background:var(--canvas)}
+  .explain-card h2,.section-title{font-size:var(--fs-head);margin:0 0 var(--sp-1) 0}
+  .explain-dl{display:grid;grid-template-columns:84px 1fr;gap:var(--sp-1) var(--sp-2);margin:var(--sp-2) 0;font-size:var(--fs-caption)}
+  .explain-dl dt{font-weight:700;color:var(--ink)}
+  .explain-dl dd{margin:0;color:var(--ink)}
+
+  .score-table{width:100%;border-collapse:collapse;font-size:var(--fs-caption);table-layout:fixed}
+  .score-table th,.score-table td{padding:6px 8px;border-bottom:1px solid var(--hairline);text-align:left;overflow-wrap:anywhere}
+  .score-table th.num,.score-table td.num{text-align:right;font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+  .tag-met{color:var(--success);font-weight:700}
+  .tag-warn{color:var(--warning);font-weight:700}
+  .tag-gap{color:var(--danger);font-weight:700}
+
+  .status-strip{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--sp-2);align-items:center;padding:var(--sp-1) var(--sp-3);background:var(--surface-soft);border-top:1px solid var(--hairline);font-size:var(--fs-caption)}
+  .msg{border:1px solid var(--control-line);background:var(--canvas);padding:var(--sp-3);border-radius:var(--rad-sm)}
+  .msg.err{border-color:var(--danger)}
+  .msg.ok{border-color:var(--success)}
+  /* DESIGN.md:206 — Loading skeleton: Static, no shimmer */
+  .skeleton{background:var(--surface-soft);border:1px solid var(--hairline);border-radius:var(--rad-sm);height:16px}
+  .muted{color:var(--ink-mute)}
+
+  .workbench-shell [data-show]{display:none}
+  [data-state="default"]  .workbench-shell [data-show~="default"],
+  [data-state="loading"]  .workbench-shell [data-show~="loading"],
+  [data-state="empty"]    .workbench-shell [data-show~="empty"],
+  [data-state="error"]    .workbench-shell [data-show~="error"],
+  [data-state="partial"]  .workbench-shell [data-show~="partial"],
+  [data-state="overflow"] .workbench-shell [data-show~="overflow"],
+  [data-state="success"]  .workbench-shell [data-show~="success"]{display:block}
+  [data-state="default"]  .workbench-shell span[data-show~="default"],
+  [data-state="loading"]  .workbench-shell span[data-show~="loading"],
+  [data-state="empty"]    .workbench-shell span[data-show~="empty"],
+  [data-state="error"]    .workbench-shell span[data-show~="error"],
+  [data-state="partial"]  .workbench-shell span[data-show~="partial"],
+  [data-state="overflow"] .workbench-shell span[data-show~="overflow"],
+  [data-state="success"]  .workbench-shell span[data-show~="success"]{display:inline-flex}
+  [data-persona="secondary"] .primary-only{display:none}
+  [data-ai="off"] .ai-only{display:none}
+
+  .audit{margin:var(--sp-5) auto 0;max-width:1540px;font-size:var(--fs-caption);border-top:1px solid var(--hairline);padding-top:var(--sp-3)}
+  .audit table{border-collapse:collapse;width:100%}
+  .audit td,.audit th{text-align:left;padding:4px 8px;border-bottom:1px solid var(--hairline)}
+</style>
+</head>
+<body>
+
+<header class="harness" role="region" aria-label="Review harness">
+  <strong>UI Review Harness</strong>
+  <label>Persona <select id="h-persona"><option value="primary">Foil Designer (Author)</option><option value="secondary">Reviewer (Read-Only)</option></select></label>
+  <label>Viewport <select id="h-viewport"><option>mobile</option><option>tablet</option><option>desktop</option><option selected>wide</option></select></label>
+  <label>State <select id="h-state">
+    <option value="default">default (r3 CAD-tuned)</option>
+    <option value="loading">loading (recomputing Tier-2)</option>
+    <option value="empty">empty / first-run</option>
+    <option value="error">error / infeasible recovery</option>
+    <option value="partial">partial (offline / no BYOK)</option>
+    <option value="overflow">overflow (long profile IDs)</option>
+    <option value="success">success (3D RANS ready)</option>
+  </select></label>
+  <label>Theme <select id="h-theme"><option>light</option><option selected>dark</option><option value="contrast">high-contrast</option></select></label>
+  <label>Density <select id="h-density"><option>comfortable</option><option selected>compact</option></select></label>
+  <label>BYOK AI <select id="h-ai"><option value="on" selected>configured</option><option value="off">offline only</option></select></label>
+  <label><input type="checkbox" id="h-motion"> Reduced motion</label>
+  <span class="spacer"></span>
+  <span class="verdict" id="h-verdict">audit —</span>
+</header>
+
+<div class="frame">
+<main>
+  <div class="workbench-shell">
+    <!-- Top bi-directional workflow bar -->
+    <div class="topbar">
+      <div class="crumb-group">
+        <strong>CFD-Workbench</strong>
+        <span class="rev-pill" data-show="default loading error partial overflow success" title="Active live revision shared across Studio, CAD, 2D Section, Setup, Notebook, and Analysis (Ctrl+Z to Undo)">r3 · CAD aft-recovery edit · Current</span>
+        <span class="rev-pill" data-show="empty" title="No foil open yet — start from a riding prompt or preset">No foil open</span>
+        <button class="q-btn" type="button" data-topic="artifact" title="Explain single live foil revision sync (What, Why, How)">? Live Foil</button>
+      </div>
+      <div class="handoff-group">
+        <button class="btn primary" type="button" title="Return to CFD Studio prompt &amp; 3D flow console (Ctrl+\)">⇄ CFD Studio <span class="kbd">Ctrl+\</span></button>
+        <div data-show="default partial overflow success">
+          <button class="btn primary-only" type="button" title="Open 2D Section spline &amp; curvature comb editor at η = 0.35 (Enter)">Edit 2D Section (η 0.35) →</button>
+          <button class="btn" type="button" title="Evaluate 2D Panel Cp &amp; VLM spanwise loading on r3 (Ctrl+Shift+A)">Quick Analysis <span class="kbd">Ctrl+Shift+A</span></button>
+          <button class="btn" type="button" title="Verify r3 in 3D OpenFOAM v2512 WSL solver">Verify in 3D Run →</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="body-grid">
+      <!-- Left Activity Rail — includes permanent Studio top button + full shortcut tooltips -->
+      <nav class="rail" aria-label="Workspace navigation">
+        <button class="rail-btn" type="button" title="Switch to CFD Studio prompt &amp; 3D flow workspace (Ctrl+\)"><span>Studio</span><span class="kbd">Ctrl+\</span></button>
+        <button class="rail-btn" type="button" title="Open AI Foil Notebook brief &amp; 5-tab candidate explorer"><span>Notebook</span></button>
+        <button class="rail-btn" type="button" title="Area 1: Riding brief, water state &amp; soft-target weights"><span>Setup</span></button>
+        <button class="rail-btn" type="button" aria-current="page" title="Area 2: Precision 4-view planform &amp; 2D section CAD"><span>CAD</span></button>
+        <button class="rail-btn" type="button" title="Area 3: Instant VLM loading, 2D Panel Cp &amp; Goal Compare (Ctrl+Shift+A)"><span>Analysis</span></button>
+        <button class="rail-btn" type="button" title="Area 4: Multi-speed polar sweeps &amp; multipoint optimizer"><span>Sweeps</span></button>
+        <button class="rail-btn" type="button" title="Area 5: 3D OpenFOAM v2512 solver queue &amp; mesh gates"><span>3D Run</span></button>
+        <button class="rail-btn" type="button" title="Area 6: 3D surface Cp, skin friction Cf &amp; vortex cores"><span>Results</span></button>
+      </nav>
+
+      <!-- Center Viewport + Contextual Handoffs -->
+      <section class="center-pane" aria-label="Live foil geometry and section pressure">
+        <div data-show="default loading error partial overflow success">
+          <div class="viewport-box">
+            <div class="vp-header">
+              <span><strong>Maui Wave Wing · 936 mm span · AR 9.8 · 712 cm²</strong> (Moustache dihedral + aft-recovery section)</span>
+              <button class="q-btn" type="button" data-topic="moustache" title="Explain moustache dihedral &amp; tip breach ventilation recovery">? Moustache Arch</button>
+            </div>
+            <svg class="vp-svg" viewBox="0 0 640 175" role="img" aria-label="Front elevation showing inboard anhedral trough and flipped-up anti-ventilation wingtips alongside 2D aft pressure-recovery section">
+              <line x1="20" y1="78" x2="620" y2="78" style="stroke:var(--viewport-grid)" stroke-dasharray="4 4"/>
+              <path d="M 40 72 Q 155 116, 250 96 Q 300 84, 320 82 Q 340 84, 390 96 Q 485 116, 600 72" fill="none" style="stroke:var(--foil)" stroke-width="6" stroke-linecap="round"/>
+              <path d="M 40 72 Q 155 108, 250 90 Q 300 80, 320 78 Q 340 80, 390 90 Q 485 108, 600 72" fill="none" style="stroke:var(--foil-edge)" stroke-width="2"/>
+              <circle cx="432" cy="103" r="6" style="fill:var(--station)"/>
+              <text x="444" y="108" style="fill:var(--viewport-ink)" font-size="12" font-family="ui-monospace,monospace">η = 0.35 · t/c 10.8% · -Cp_min 0.79 &lt; σ 0.94</text>
+              <path d="M 60 150 C 90 124, 175 126, 255 145 C 275 149, 290 150, 305 150 C 260 153, 145 158, 60 150 Z" style="fill:var(--viewport-soft);stroke:var(--station)" stroke-width="2"/>
+              <text x="60" y="168" style="fill:var(--viewport-mute)" font-size="11" font-family="system-ui,sans-serif">2D Section (aft pressure-recovery ramp sculpted in CAD · Curvature Comb C)</text>
+            </svg>
+          </div>
+        </div>
+
+        <div data-show="default partial success overflow">
+          <div class="handoff-bar">
+            <button class="btn" type="button" title="Toggle G2 curvature comb teeth along leading/trailing rails (C)">Curvature Comb <span class="kbd">C</span></button>
+            <button class="btn" type="button" title="Fit entire wing in active viewport (Ctrl+0)">Fit All <span class="kbd">Ctrl+0</span></button>
+            <button class="q-btn" type="button" data-topic="cp" title="Explain suction peak -Cp_min versus cavitation number σ">? Suction Peak &amp; σ</button>
+            <button class="q-btn" type="button" data-topic="stiffness" title="Explain how section thickness t/c drives carbon spar stiffness (t/c)³">? Spar Stiffness</button>
+          </div>
+        </div>
+
+        <div data-show="loading" aria-busy="true">
+          <div class="skeleton" style="width:78%;margin-bottom:8px"></div>
+          <div class="skeleton" style="width:54%"></div>
+        </div>
+
+        <div data-show="empty">
+          <div class="msg">
+            <strong>No wing loaded yet.</strong> Paste a riding brief in CFD Studio, start from a wave or downwind preset, or open an existing <code>.foil</code> file.
+            <div class="next-actions-bar">
+              <strong style="font-size:var(--fs-caption)">Next actions:</strong>
+              <button class="btn primary" type="button" title="Open CFD Studio to start from a riding prompt (Ctrl+\)">Start from Riding Prompt →</button>
+              <button class="btn" type="button" title="Open Area 1 Setup riding brief &amp; preset seeder">Seed Wave Preset →</button>
+            </div>
+          </div>
+        </div>
+
+        <div data-show="error">
+          <div class="msg err">
+            <strong>Steady 8.0 kn level-flight trim exceeds attached-flow lift ceiling on 700 cm² (CL_req = 1.45 &gt; 0.88).</strong> Steady cruise trim starts at 10.8 kn for a 90 kg rider on 700 cm² (or requires 1,150 cm² for unassisted 8.0 kn level flight). Closest feasible candidate loaded at 11.0–19.5 kn steady cruise while scoring 8 kn stall &amp; 25 kn cavitation ceiling.
+            <div class="next-actions-bar">
+              <strong style="font-size:var(--fs-caption)">Next actions:</strong>
+              <button class="btn primary" type="button" title="Promote closest feasible wing with disclosed 11.0-19.5 kn cruise trim bracket">Load Closest Feasible Wing →</button>
+              <button class="btn" type="button" title="Re-run design council with 11.0, 15.0, 19.5 kn steady trim bracket">Re-run With Trimmable Bracket</button>
+              <button class="btn" type="button" title="Adjust target area or rider mass in Area 1 Setup">Adjust Brief in Setup →</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Pane: Ubiquitous Explain Card + 3-Way Revision-vs-Prompt-Goal Scorecard -->
+      <aside class="right-pane" aria-label="Engineering Explain and Multi-Revision Goal Scorecard">
+        <div class="explain-card" id="explain-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <h2 id="exp-title">Explain · Moustache Dihedral Arch</h2>
+            <span class="muted" style="font-size:var(--fs-prop)">Offline deterministic · Instant</span>
+          </div>
+          <dl class="explain-dl">
+            <dt>What</dt>
+            <dd id="exp-what">An inboard anhedral droop (-3.8°) transitioning past η = 0.65 to an upturned tip (+2.4°).</dd>
+            <dt>Why</dt>
+            <dd id="exp-why">Lowers roll-yaw resistance for tight wave carves while keeping a breaching wingtip deeper below the free surface to resist air ventilation.</dd>
+            <dt>How</dt>
+            <dd id="exp-how">Tune inflection station η (0.60–0.75) in Front Elevation or run <code>/edit dihedral moustache</code> in Studio; check 25°-bank tip submergence below.</dd>
+          </dl>
+          <div data-show="default partial overflow success">
+            <div class="ai-only" style="margin-top:8px">
+              <button class="btn" type="button" title="Send redacted active geometry metrics to your configured BYOK model for deeper trade-off Q&amp;A">Ask AI deeper…</button>
+            </div>
+          </div>
+          <div data-show="partial" class="muted" style="margin-top:6px;font-size:var(--fs-caption)">
+            BYOK model key is not active — every What / Why / How engineering explanation works 100% offline.
+          </div>
+        </div>
+
+        <div data-show="default partial success">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+            <h2 class="section-title">Revision Scorecard vs Prompt Goals</h2>
+            <button class="q-btn" type="button" data-topic="scorecard" title="Explain how each revision is scored against your original riding prompt">? Goal Scoring</button>
+          </div>
+          <table class="score-table" aria-label="Comparison of r1 Council Seed, r2 Prompt Edit, and r3 CAD Edit against prompt targets">
+            <thead>
+              <tr>
+                <th>Prompt Goal</th>
+                <th class="num">r1 Seed</th>
+                <th class="num">r2 Prompt</th>
+                <th class="num">r3 CAD</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Span &lt; 950 mm</td><td class="num">942 mm</td><td class="num">936 mm</td><td class="num">936 mm</td><td class="tag-met">Met</td></tr>
+              <tr><td>AR 8.5 – 11.0</td><td class="num">9.42</td><td class="num">9.81</td><td class="num">9.81</td><td class="tag-met">Met</td></tr>
+              <tr><td>Area 600 – 800 cm²</td><td class="num">748 cm²</td><td class="num">712 cm²</td><td class="num">712 cm²</td><td class="tag-met">Met</td></tr>
+              <tr><td>Tip / Root &lt; 25%</td><td class="num">34.0%</td><td class="num">22.4%</td><td class="num">22.4%</td><td class="tag-met">Met (r2+)</td></tr>
+              <tr><td>Cruise Glide L/D (16 kn)</td><td class="num">19.4</td><td class="num">20.1</td><td class="num">21.3</td><td class="tag-met">+9.8%</td></tr>
+              <tr><td>Cavitation V_crit (&ge; 25 kn)</td><td class="num">24.1 kn</td><td class="num">25.4 kn</td><td class="num">26.8 kn</td><td class="tag-met">Met (r2+)</td></tr>
+              <tr><td>1g Spar Deflection (&le; 1.5%)</td><td class="num">1.38%</td><td class="num">1.44%</td><td class="num">1.29%</td><td class="tag-met">Met</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div data-show="overflow">
+          <table class="score-table">
+            <thead><tr><th>Profile / Station Identifier</th><th class="num">Chord (mm)</th><th class="num">Margin</th></tr></thead>
+            <tbody>
+              <tr><td>cfdw-custom-aft-pressure-recovery-maui-wave-root-v3-rev12</td><td class="num">1,248.75</td><td class="num">+0.154</td></tr>
+              <tr><td>Tip pitching moment ΔCm (25 kn gust)</td><td class="num">-0.0482</td><td class="num">-0.003</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div data-show="success">
+          <div class="msg ok">
+            <strong>Solver: Ready (OpenFOAM v2512 WSL).</strong> Revision <code>r3</code> meets all 7 stated Maui wave-foil prompt targets and is ready for 3D RANS verification.
+            <div class="next-actions-bar">
+              <strong style="font-size:var(--fs-caption)">Next actions:</strong>
+              <button class="btn primary" type="button" title="Start 3D OpenFOAM v2512 solve on revision r3">Run 3D CFD (/solve) →</button>
+              <button class="btn" type="button" title="Export geometry-checked STL or STEP mesh">Export Foil →</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="status-strip">
+      <span><strong>Solver: Ready</strong> · OpenFOAM v2512 (WSL2) · 22 °C Sea Water (σ = 0.94 @ 25 kn)</span>
+      <span>Hover any control for shortcut · Click <strong>?</strong> on any metric for What / Why / How · <span class="kbd">Ctrl+K</span> Command Palette</span>
+    </footer>
+  </div>
+</main>
+</div>
+
+<section class="audit" aria-label="Mechanical audit">
+  <table><thead><tr><th>Pairing (token on token)</th><th>Contrast</th><th>WCAG 2.2 AA</th></tr></thead>
+    <tbody id="audit-rows"></tbody></table>
+  <p class="muted" id="audit-targets"></p>
+</section>
+
+<script>
+const TOPICS = {
+  moustache: {
+    title: 'Explain · Moustache Dihedral Arch',
+    what: 'An inboard anhedral droop (-3.8°) transitioning past η = 0.65 to an upturned tip (+2.4°).',
+    why: 'Lowers roll-yaw resistance for tight wave carves while keeping a breaching wingtip deeper below the free surface to resist air ventilation.',
+    how: 'Tune inflection station η (0.60–0.75) in Front Elevation or run /edit dihedral moustache in Studio; verify 25°-bank tip submergence.'
+  },
+  artifact: {
+    title: 'Explain · Single Live Foil Revision',
+    what: 'One shared FoilDSL geometry state (r3) backing CFD Studio, CAD, 2D Section, Setup, Notebook, and Analysis.',
+    why: 'Eliminates stale snapshots when moving between conversational prompt edits, spline sculpting, and physics checks.',
+    how: 'Edit in any workspace; every other view projects r3 immediately and Ctrl+Z undoes one step across the whole app.'
+  },
+  cp: {
+    title: 'Explain · Suction Peak (-Cp_min) vs Cavitation σ',
+    what: 'Compares minimum upper-surface pressure (-Cp_min = 0.79) against local water vapor cavitation number (σ = 0.94 at 25 kn, 22 °C).',
+    why: 'When -Cp_min exceeds σ, local pressure drops below vapor pressure and cavitation pockets form, causing sudden drag rise and lift loss.',
+    how: 'Soften the aft pressure-recovery shoulder in 2D Section Editor or add -0.5° washout at the outer station to keep -Cp_min safely below σ.'
+  },
+  stiffness: {
+    title: 'Explain · Section Thickness (t/c) & Spar Stiffness',
+    what: 'Coupled 1D carbon-spar beam deflection and twist under 1g and 2g hydrodynamic bending loads.',
+    why: 'Bending stiffness scales with physical thickness cubed (EI ∝ t³); shaving 1% t/c at root costs ~25% stiffness while saving profile drag.',
+    how: 'Keep root t/c ≥ 10.8% with max thickness near 32–36% chord so the front/rear spar box stays deep while thinning the outer tip.'
+  },
+  scorecard: {
+    title: 'Explain · Multi-Revision Prompt-Goal Scorecard',
+    what: 'Side-by-side matrix evaluating r1 (Council Seed), r2 (Prompt Edit), and r3 (CAD Edit) against every target extracted from your brief.',
+    why: 'Shows whether each prompt or spline tweak actually improved glide, cavitation margin, and taper without breaking span or stiffness limits.',
+    how: 'Pin any 2 or 3 revisions in Studio Table/Verdict, AI Notebook, or Analysis Compare to inspect per-goal deltas before running 3D CFD.'
+  }
+};
+document.querySelectorAll('[data-topic]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const t = TOPICS[btn.dataset.topic];
+    if (!t) return;
+    document.getElementById('exp-title').textContent = t.title;
+    document.getElementById('exp-what').textContent = t.what;
+    document.getElementById('exp-why').textContent = t.why;
+    document.getElementById('exp-how').textContent = t.how;
+  });
+});
+
+const root = document.documentElement;
+const bind = (id, attr) => {
+  const el = document.getElementById(id);
+  el.addEventListener('change', () => { root.dataset[attr] = el.value; audit(); });
+};
+bind('h-persona','persona'); bind('h-viewport','viewport'); bind('h-state','state');
+bind('h-theme','theme'); bind('h-density','density'); bind('h-ai','ai');
+document.getElementById('h-motion').addEventListener('change', e => {
+  root.dataset.motion = e.target.checked ? 'reduced' : 'full';
+});
+
+const AUDIT = { pairs: [
+  ['--ink','--canvas','body text on canvas','text'],
+  ['--ink-mute','--canvas','muted text on canvas','text'],
+  ['--ink','--surface','body text on surface','text'],
+  ['--ink-mute','--surface','muted text on surface','text'],
+  ['--ink','--surface-soft','label text on soft bar','text'],
+  ['--ink-mute','--surface-soft','muted text & control border on soft bar','text'],
+  ['--ink','--selection','active pill & rail text on selection','text'],
+  ['--on-primary','--primary','primary button label','text'],
+  ['--viewport-ink','--viewport','viewport HUD text','text'],
+  ['--viewport-ink','--viewport-soft','viewport button label','text'],
+  ['--danger','--canvas','error status text','text'],
+  ['--success','--surface','met-goal status text on surface','text'],
+  ['--warning','--surface','tight-margin status text on surface','text'],
+  ['--ink-mute','--surface','interactive control border on surface','ui'],
+  ['--primary','--surface','focus ring & active border on surface','ui'],
+  ['--focus-ring-viewport','--viewport','viewport control focus & hover ring','ui'],
+  ['--viewport-mute','--viewport-soft','viewport button border','ui'],
+  ['--hairline','--surface','panel divider','decorative']
+]};
+const THRESHOLD = { text:4.5, large:3, ui:3, decorative:3 };
+const srgb = c => { c/=255; return c <= .03928 ? c/12.92 : Math.pow((c+.055)/1.055, 2.4); };
+const lum = ([r,g,b]) => .2126*srgb(r) + .7152*srgb(g) + .0722*srgb(b);
+function parse(v){
+  const p = document.createElement('span'); p.style.color = v.trim(); document.body.appendChild(p);
+  const m = getComputedStyle(p).color.match(/\d+(\.\d+)?/g); p.remove();
+  return m ? m.slice(0,3).map(Number) : null;
+}
+function audit(){
+  const frame = document.querySelector('main') || document.body;
+  const box = frame ? frame.getBoundingClientRect() : { width: 0, height: 0 };
+  const v = document.getElementById('h-verdict');
+  if (!box.width || !box.height) {
+    document.getElementById('audit-rows').innerHTML = '';
+    document.getElementById('audit-targets').textContent = '';
+    v.textContent = `audit: page not rendered (${box.width|0}x${box.height|0})`;
+    v.className = 'verdict fail';
+    return;
+  }
+  const cs = getComputedStyle(root), rows = [];
+  for (const [fg, bg, label, kind] of AUDIT.pairs){
+    const a = parse(cs.getPropertyValue(fg)), b = parse(cs.getPropertyValue(bg));
+    if (!a || !b) continue;
+    const l1 = lum(a), l2 = lum(b);
+    const ratio = (Math.max(l1,l2) + .05) / (Math.min(l1,l2) + .05);
+    const needed = THRESHOLD[kind] ?? 4.5;
+    const required = kind !== 'decorative';
+    rows.push({ label, fg, bg, kind, ratio, needed, required, pass: ratio >= needed });
+  }
+  document.getElementById('audit-rows').innerHTML = rows.map(r =>
+    `<tr><td>${r.label} <span class="muted">(${r.fg} on ${r.bg} · ${r.kind})</span></td>
+         <td>${r.ratio.toFixed(2)}:1</td>
+         <td class="${r.required ? (r.pass?'pass':'fail') : 'muted'}">${
+           r.required ? (r.pass?'PASS':'FAIL') + ` (needs ${r.needed}:1)` : 'not required (decorative)'
+         }</td></tr>`).join('');
+  const failures = rows.filter(r => r.required && !r.pass).length;
+  const small = [...document.querySelectorAll('main button, main a, main input, main select')]
+    .filter(el => { const r = el.getBoundingClientRect(); return r.width && (r.height < 44 || r.width < 44); });
+  document.getElementById('audit-targets').textContent =
+    small.length ? `${small.length} interactive target(s) under 44x44 CSS px.` : 'All interactive targets meet 44x44 CSS px.';
+  v.textContent = `audit: ${failures} contrast fail · ${small.length} small target`;
+  v.className = 'verdict ' + (failures || small.length ? 'fail' : 'pass');
+}
+audit();
+</script>
+</body>
+</html>

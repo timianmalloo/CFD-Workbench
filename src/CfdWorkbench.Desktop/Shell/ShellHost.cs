@@ -353,7 +353,7 @@ public sealed class ShellHost : Grid
             [AutomationProperties.NameProperty] = "Toggle left sidebar",
             [AutomationProperties.HelpTextProperty] = "Expanded"
         };
-        ToolTip.SetTip(LeftSidebarToggle, "Toggle left side bar");
+        ToolTip.SetTip(LeftSidebarToggle, "Toggle left side bar (Ctrl+B)");
         LeftSidebarToggle.Click += (_, _) => ToggleLeftSidebar();
 
         // Initialize Dock
@@ -394,8 +394,10 @@ public sealed class ShellHost : Grid
         SolverSetup.ConfigureKeyRequested += () => _ = RunCommand("view.settings");
         SolverSetup.BindAssistant(Controller.Assistant);
         StatusStrip.SolverSetupRequested += OpenSolverSetup;
+        StatusStrip.StudioToggleRequested += ToggleStudioMode;
         AnalysisPanel.SolverSetupRequested += OpenSolverSetup;
         AnalysisPanel.ConfigureKeyRequested += () => _ = RunCommand("view.settings");
+        ActivityRail.StudioRequested += SwitchToStudio;
         ActivityRail.AreaSelected += area =>
         {
             if (Controller.Inspection is null && area is WorkbenchArea.Analysis or WorkbenchArea.Experiment)
@@ -1078,6 +1080,80 @@ public sealed class ShellHost : Grid
     /// </summary>
     public void ToggleStudioMode() => SetStudioMode(!IsStudioActive, announce: true);
 
+    /// <summary>Switches the shell to CFD Studio (Ctrl+\), syncing the active single-live-artifact foil revision.</summary>
+    public void SwitchToStudio() => SetStudioMode(true, announce: true);
+
+    /// <summary>Switches from Studio or any document tab into the requested Manual Workbench area on the live document.</summary>
+    public void SwitchToManualArea(WorkbenchArea area)
+    {
+        if (IsStudioActive)
+            SetStudioMode(false, announce: false);
+        if (ReferenceEquals(LayoutFactory.MainDocumentDock.ActiveDockable, SolverSetupDocument))
+            CloseSolverSetup();
+        else
+            ActivateModelDocument();
+        Controller.EnterArea(area);
+        RefreshPanes();
+    }
+
+    /// <summary>
+    /// Seamless cross-surface handoff from Studio Slice / Hotspot pins / Results into CAD (and optionally the 2D Section Editor)
+    /// at the station nearest <paramref name="eta"/> on the single live foil revision.
+    /// </summary>
+    public async Task OpenCadAtStationAsync(double? eta = null, bool enterSectionEditor = false)
+    {
+        if (Controller.Section is not null && enterSectionEditor)
+            Controller.CancelSection();
+        SwitchToManualArea(WorkbenchArea.Cad);
+        if (Controller.Inspection is not { } inspection || inspection.Authored.Assignments.Count == 0)
+            return;
+        int bestIndex = 0;
+        if (eta is { } targetEta)
+        {
+            double clamped = Math.Clamp(targetEta, 0.0, 1.0);
+            double bestDist = double.PositiveInfinity;
+            for (int i = 0; i < inspection.Authored.Assignments.Count; i++)
+            {
+                double dist = Math.Abs(inspection.Authored.Assignments[i].Eta - clamped);
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    bestIndex = i;
+                }
+            }
+        }
+        Controller.Select(new Selection.Station(bestIndex, inspection.Authored.Assignments[bestIndex].Eta));
+        if (enterSectionEditor && Controller.Section is null)
+            await EnterSectionAsync(EntryOrigin.Palette);
+        RefreshPanes();
+    }
+
+    /// <summary>Seamless handoff from Run or Studio into Area 6 Results, optionally selecting <paramref name="runId"/>.</summary>
+    public void OpenResultsForRun(string? runId = null)
+    {
+        SwitchToManualArea(WorkbenchArea.Results);
+        ModelView.ResultsView.RefreshFromController();
+        if (!string.IsNullOrWhiteSpace(runId))
+            ModelView.ResultsView.SelectSample(runId);
+    }
+
+    /// <summary>Seamless handoff from Sweeps / Analysis / Results into Area 5 Run, optionally selecting <paramref name="runId"/>.</summary>
+    public void OpenRunForSample(string? runId = null)
+    {
+        SwitchToManualArea(WorkbenchArea.Run);
+        ModelView.RunView.RefreshFromController();
+        if (!string.IsNullOrWhiteSpace(runId))
+            ModelView.RunView.SelectRun(runId);
+    }
+
+    private void SyncStripRevisionAndMode()
+    {
+        bool foilOpen = Controller.Inspection is not null;
+        int revOrd = foilOpen ? Controller.CurrentRevisionOrdinal : 0;
+        string? revLabel = !foilOpen ? null : revOrd > 0 ? $"r{revOrd}" : "open";
+        StatusStrip.ShowRevisionState(revLabel, IsStudioActive);
+    }
+
     public void SetStudioMode(bool active, bool announce = true)
     {
         bool changed = IsStudioActive != active;
@@ -1107,6 +1183,7 @@ public sealed class ShellHost : Grid
             BindAnalysisPanel();
         }
 
+        SyncStripRevisionAndMode();
         if (changed && announce)
             Report(new StatusReport(active ? "Switched to CFD Studio." : "Switched to Manual Workbench."));
         if (changed)
@@ -1181,6 +1258,7 @@ public sealed class ShellHost : Grid
         SyncDockAutoCollapse();
         UpdateDocumentTabTitle(foilOpen);
         StatusStrip.ShowItems(SelectionItemText(), foilOpen, Controller.Estimates is not null, Properties.TextScale, StripUnits());
+        SyncStripRevisionAndMode();
         ModelView.SetupView.SetDisplayUnits(Controller.AnalysisUnits);
         RefreshActivityRail();
         // F2 (GESTURE-FRAME-BROADCAST-FANOUT): the model area refreshes itself on Changed; this re-bind and re-refresh runs only

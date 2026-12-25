@@ -35,6 +35,7 @@ public partial class StatusStrip : UserControl
         StatusTryAgainButton.Click += (_, _) => Action?.Run();
         SweepCancelButton.Click += (_, _) => sweepCancelAction?.Invoke();
         SolverButton.Click += (_, _) => SolverSetupRequested?.Invoke();
+        StudioModeButton.Click += (_, _) => StudioToggleRequested?.Invoke();
     }
 
     private Action? sweepCancelAction;
@@ -42,6 +43,9 @@ public partial class StatusStrip : UserControl
 
     /// <summary>Raised when the user clicks the Solver status item to open Guided Solver Setup (Ruling 69).</summary>
     public event Action? SolverSetupRequested;
+
+    /// <summary>Raised when the user clicks the Studio/Manual mode toggle button on the status strip.</summary>
+    public event Action? StudioToggleRequested;
 
     /// <summary>What Try again runs (the shell sets it); a report that offers Try again carries it as its action.</summary>
     public Action? TryAgain { get; set; }
@@ -159,15 +163,42 @@ public partial class StatusStrip : UserControl
     }
 
     private (bool Selection, bool Units, bool Estimates, bool TextSize) wanted = (false, false, false, true);
+    private bool revisionWanted;
     private bool analysisWanted;
     private bool setupWanted;
     private bool sweepWanted;
     private bool sweepCanCancel;
 
+    /// <summary>Shows the active single-live-artifact revision pill and updates the Studio/Manual toggle button label.</summary>
+    public void ShowRevisionState(string? revisionLabel, bool studioActive)
+    {
+        string modeLabel = studioActive ? "⇄ Manual" : "⇄ Studio";
+        if (!Equals(StudioModeButton.Content, modeLabel))
+            StudioModeButton.Content = modeLabel;
+        AutomationProperties.SetName(StudioModeButton, studioActive
+            ? "Switch to Manual Workbench (Ctrl+\\)"
+            : "Switch to CFD Studio (Ctrl+\\)");
+
+        if (string.IsNullOrWhiteSpace(revisionLabel))
+        {
+            revisionWanted = false;
+            RevisionItemText.Text = "";
+            AutomationProperties.SetName(RevisionItem, null);
+        }
+        else
+        {
+            revisionWanted = true;
+            string display = $"Rev {revisionLabel.Trim()}";
+            RevisionItemText.Text = display;
+            AutomationProperties.SetName(RevisionItem, $"Active foil revision {revisionLabel.Trim()}");
+        }
+        FitItems();
+    }
+
     /// <summary>
     /// The strip is one line: when the items would crowd the message (large Text size, narrow window) they drop in the order
-    /// Text size, ≈ estimates, units, setup state, idle sweep state (protecting active sweep Cancel per UX-21), analysis state,
-    /// solver state; the selection stays.
+    /// Text size, ≈ estimates, Studio mode button, revision pill, units, setup state, idle sweep state (protecting active sweep
+    /// Cancel per UX-21), analysis state, solver state; the selection stays.
     /// </summary>
     private void FitItems()
     {
@@ -175,13 +206,15 @@ public partial class StatusStrip : UserControl
         UnitsItem.IsVisible = wanted.Units;
         EstimateItem.IsVisible = wanted.Estimates;
         TextSizeItem.IsVisible = wanted.TextSize;
+        RevisionItem.IsVisible = revisionWanted;
+        StudioModeItem.IsVisible = true;
         SetupItem.IsVisible = setupWanted;
         SweepItem.IsVisible = sweepWanted;
         AnalysisItem.IsVisible = analysisWanted;
         SolverItem.IsVisible = true;
         double width = Bounds.Width;
         if (width <= 0) return;
-        foreach (var item in new Control[] { TextSizeItem, EstimateItem, UnitsItem, SetupItem, SweepItem, AnalysisItem, SolverItem })
+        foreach (var item in new Control[] { TextSizeItem, EstimateItem, StudioModeItem, RevisionItem, UnitsItem, SetupItem, SweepItem, AnalysisItem, SolverItem })
         {
             if (ItemsWidth() <= width / 2) break;
             if (ReferenceEquals(item, SweepItem) && sweepCanCancel) continue;

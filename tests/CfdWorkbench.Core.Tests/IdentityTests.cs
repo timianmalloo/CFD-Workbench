@@ -180,6 +180,7 @@ internal static class IdentityTests
         StudioCoreTests.Run();
         SolverTimeTests.Run();
         WingDesignTests.Run();
+        ExplainAndScorecardTests.Run();
         CorePartition.Run();
         bool emptyPart = part is not null && only is null && ran == 0;
         if (part is { } p)
