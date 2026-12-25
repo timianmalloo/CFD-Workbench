@@ -4667,3 +4667,60 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Prevent.** `AssistantConsentPreviewDialog` separates semantic `BusyStatusText` (`LiveSetting="Polite"`)
   from ticking `BusyElapsedText`; `tools/check-live-regions.py` and `UiaOutOfProcess_LiveRegion_BusyStatusText`
   enforce out-of-process screen-reader announcement parity in `Desktop.Tests`. Controlled.
+
+## 2026-12-25 · ENABLED-STATE-WIPES-BASE-TOOLTIP
+
+- **Class.** Dynamic UI enable/disable refresh loops assign `ToolTip.SetTip(control, disabledReason)`, which
+  writes `null` whenever `disabledReason is null` (i.e. whenever the control is enabled), silently erasing
+  any static `ToolTip.Tip` declared in XAML and hiding the control's action description and keyboard shortcut
+  during 100% of normal enabled use.
+- **Sweep.** Swept all `ToolTip.SetTip` call sites across `src/CfdWorkbench.Desktop/**/*.cs` alongside all
+  473 XAML interactive controls across the 11 Desktop workspaces. Confirmed two enabled-state tooltip-wiping
+  sites (`ModelArea.axaml.cs` `RefreshNavbar` and `CombPlate.axaml.cs` stepper boundary updates) plus missing
+  base tooltips across 97.0% of XAML controls and dynamic `View3d` / `PointContextMenu` items.
+- **Derive.** Capture or declare a non-empty base shortcut-bearing tooltip for every interactive control and
+  compute `ToolTip.SetTip(control, disabledReason ?? baseTooltip)` on every state refresh (`StatusStrip.Clear`
+  remains the sole intentional clear when the status message itself is empty).
+- **Prevent.** `CadWave5DiscoverabilityTests`, `ShellWave5FoundationTests`, `SetupNotebookWave5ExplainTests`,
+  `AnalysisSweepsWave5ExplainTests`, `RunResultsDialogsWave5ExplainTests`, and `StudioWave5SeamlessUxTests`
+  walk the live visual trees of all 11 Desktop workspaces and modal dialogs in enabled states, failing if any
+  visible interactive control lacks a non-empty, `LAB-01`-clean tooltip. Controlled.
+
+## 2026-12-25 · SUBWORKFLOW-BRIEF-OMITS-ACTIVE-GOAL-STATE
+
+- **Class.** A sub-workflow entry point (`/wing` or natural-language council brief submission) parses user
+  constraints and objectives into a transient solver request (`WingBriefRequest`) without updating the
+  workspace's active requirement state (`activeFoilReq` / `Envelope.Studio` `FoilReqs`), leaving downstream
+  surfaces (`Table`, `Verdict`, `/explain`, and multi-revision goal scorecards) anchored to an earlier or
+  default brief.
+- **Sweep.** Swept `StudioWorkspaceView.Wing.cs`, `StudioBriefExtractor.cs`, `NotebookScorecardView.axaml.cs`,
+  and `ComparePane.Scorecard.cs`. Confirmed `BuildWingBriefRequest` discarded `extracted.Document` after
+  populating `WingBriefRequest`, and `StudioBriefExtractor` missed singular `"degree Celsius"`, compound
+  `"above X but no more than Y"` aspect-ratio ranges, and separate `"foil weight less than X kg"` clauses.
+- **Derive.** Synchronize `activeFoilReq` (and session requirement history) whenever plain-English brief
+  extraction matches stated fields, and derive `RevisionGoalScorecard` targets directly from the single active
+  requirement/goal state across Studio, AI Notebook, and Analysis Compare.
+- **Prevent.** `StudioCoreTests` and `StudioWave5SeamlessUxTests` verify end-to-end Maui wave-brief
+  extraction, `activeFoilReq` synchronization across `/wing` runs, and 3-way `RevisionGoalScorecard` (`r1`,
+  `r2`, `r3`) consistency against stated prompt targets. Controlled.
+
+## 2026-12-25 · INFEASIBLE-ENDPOINT-OMITS-DIAGNOSIS-AND-NEXT-ACTIONS
+
+- **Class.** Two coupled failures strand the user when a riding brief spans wide dynamic speeds (such as
+  `8–25 kn` on `700 cm²` for a `90 kg` rider): (1) mapping dynamic pumping/drop envelope extremes directly to
+  steady 1g attached-flow VLM trim speeds triggers false trim/Reynolds refusals (`CL_req > CL_max` at `8 kn`,
+  `Re_root > 1e6` at `25 kn`), and (2) `MultiModelRigorCouncil.Measure` omits `RefusalReason` from `"receipts"`
+  facts while `Adjudicate` emits `"guard or feasibility failed"`, causing `CouncilConvergenceCard` to display
+  generic `"Blocking issue found during cross-check."` with an empty 3D viewport and zero recovery actions.
+- **Sweep.** Swept `StudioWorkspaceView.Wing.cs`, `MultiModelRigorCouncil.cs`, `CouncilConvergenceCard.cs`,
+  `WingCandidatePane.cs`, `NotebookWorkspaceView`, `SetupWorkspaceView`, `GuidedAssistantSidebar`,
+  `RunWorkspaceView`, `ResultsWorkspaceView`, and `SolverSetupView`.
+- **Derive.** Bracket the 3 steady 1g VLM cruise trim points inside the physically trimmable attached-flow and
+  admitted-Reynolds window while scoring low-end takeoff and top-end `V_crit` separately; propagate
+  `refusalReason` and crossed receipt thresholds through Stage-2 feasibility recovery and Stage-4 cards;
+  surface a disclosed Closest-Feasible fallback candidate when `0` candidates are strictly feasible; and mount
+  `AiNextActionsBar` (`"Next actions"`) at every AI terminal state across all workspaces.
+- **Prevent.** `StudioCoreTests`, `StudioWave5SeamlessUxTests`, `SetupNotebookWave5ExplainTests`, and
+  `RunResultsDialogsWave5ExplainTests` assert physical trim-speed bracketing, quantitative cross-check
+  diagnostics, Closest-Feasible fallback actions, and `AiNextActionsBar` presence across converged,
+  infeasible/all-vetoed, refused, and offline endpoints. Controlled.
