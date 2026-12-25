@@ -581,6 +581,12 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         string packet = run.Consent.Packet.CanonicalText;
         string user = Header(run, CouncilStageTemplates.Collaborate, round1) + "\nLedger (blind JSON): " + ledger +
             "\nPacket (canonical JSON): " + packet;
+        if (round1.Count > 0 && round1.All(c => !c.Feasible))
+        {
+            string gaps = string.Join(" | ", round1.Select(c => FeasibilityGap(run, c, forPrompt: true)).Distinct().Take(4));
+            user += "\nGeneration 2 feasibility repair: all first-round designs failed. " + gaps +
+                ". Adjust chord, area, camber or washout within the brief to clear these limits before reducing drag.";
+        }
         return new(AssistantProposalKind.WingStrategy, user, Fences(round1), packet + "\n" + ledger, targets, round1);
     }
 
@@ -640,6 +646,24 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
             list.Add(("traits", Scrub(run, string.Join("\n", traits.Select(t =>
                 $"{CouncilComputeBarrier.Display(t.CandidateId)}: {t.Trait} ({t.LedgerMetricCited})")))));
         return list;
+    }
+
+    private static string FeasibilityGap(Run run, Candidate c, bool forPrompt = false)
+    {
+        var crossed = c.Receipts.FirstOrDefault(r => r.Crossed == true && r.Value != null && r.Threshold != null);
+        if (crossed != null)
+            return FormattableString.Invariant($"{crossed.Metric.Replace('-', ' ')} at {crossed.Point}: {crossed.Value:0.####} {crossed.Unit} {crossed.Comparator} {crossed.Threshold:0.####} {crossed.Unit}");
+        // Keep free text out of the blind prompt, even when the solver has no measured row.
+        if (forPrompt)
+        {
+            var low = run.Brief.OperatingTargets[0];
+            var high = run.Brief.OperatingTargets[^1];
+            return FormattableString.Invariant($"Check required CL {low.RequiredCl:0.###} at {low.SpeedKn:0.#} kn and root Re {high.EstimatedReRoot:0} at {high.SpeedKn:0.#} kn against the section range {WingBriefCompiler.AdmittedReMin:0} to {WingBriefCompiler.AdmittedReMax:0}");
+        }
+        string reason = Scrub(run, c.Measured?.RefusalReason);
+        return string.IsNullOrWhiteSpace(reason) || !Lab01CopyLint.CheckText(reason).Passed
+            ? "Steady trim or section evidence is missing at a required speed."
+            : reason;
     }
 
     /// <summary>Strip provider and model identity from forwarded peer prose before it is fenced.</summary>
@@ -1013,8 +1037,8 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
             c.Measured = m;
             c.Receipts = CouncilComputeBarrier.Receipts(c.Blind, c.Generation, m, c.Record, run.Brief);
             Fact(run, "receipts", run.Stage, Map(("candidate", c.Key), ("evaluations", evals), ("feasible", m.Feasible),
-                ("refusalCode", m.RefusalCode), ("sourceBlake3", c.Record.SourceBlake3),
-                ("rows", c.Receipts.Select(r => (object?)Map(("id", r.ReceiptId), ("dimension", r.Dimension),
+                ("refusalCode", m.RefusalCode), ("refusalReason", Scrub(run, m.RefusalReason)), ("sourceBlake3", c.Record.SourceBlake3),
+                ("rows", c.Receipts.Select(r => (object?)Map(("id", r.ReceiptId), ("dimension", r.Dimension), ("metric", r.Metric),
                     ("value", Num(r.Value)), ("unit", r.Unit), ("threshold", Num(r.Threshold)), ("comparator", r.Comparator),
                     ("crossed", r.Crossed))).ToList())));
         }
@@ -1243,7 +1267,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         {
             reason = "eligible";
             var reviewedBy = c.Parent ?? c;
-            if (!c.Feasible) reason = "guard or feasibility failed";
+            if (!c.Feasible) reason = "Steady trim or physical limit failed. " + FeasibilityGap(run, c);
             else if (!reviewedBy.Reviewed) reason = "insufficient independent review";
             else if (c.Parent == null && findings.Any(f => f.Target == c && f.Evidence.Standing)) reason = "standing HardVeto";
             else if (c.Parent != null && findings.Any(f => f.Target == c.Parent && f.Evidence.Standing && f.ClearedOnChild != true))

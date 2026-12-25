@@ -534,7 +534,7 @@ public static class StudioExplainBuilder
         sb.Append("- Focused queries: try '/explain the foil section choice', '/explain planform', '/explain tip washout', '/explain stiffness', or '/explain cavitation'.");
     }
 
-    private static string DescribeBriefContext(FoilReq2Document? foilReq)
+    public static string DescribeBriefContext(FoilReq2Document? foilReq)
     {
         if (foilReq is null)
             return "";
@@ -547,6 +547,17 @@ public static class StudioExplainBuilder
             parts.Add($"rider {mass.Format()}");
         if (foilReq.FindConstraint("max_span")?.Quantity is { } sp)
             parts.Add($"max span {sp.Format()}");
+        if (foilReq.Rider.Find("foil_mass") is { } foil)
+            parts.Add((foil.Tag.Rationale == "Upper limit" ? "foil mass limit " : "foil mass ") + foil.Quantity.Format());
+        if (foilReq.Water is { TempTag.Kind: "@stated", Temp: { } temp })
+            parts.Add($"water {temp.Format()}");
+        if (foilReq.FindConstraint("target_area")?.Quantity is { } area)
+            parts.Add($"area {area.Format()}");
+        foreach (var ar in foilReq.Envelope.Where(c => c.Key == "target_ar" && c.Quantity != null))
+            parts.Add($"AR {ar.Comparator} {ar.Quantity!.Format()}");
+        foreach (var goal in foilReq.Objectives.Where(o => o.Key is "takeoff_speed" or "top_speed" && o.Tag.Kind == "@stated"))
+            if (goal.Quantity != null)
+                parts.Add($"{goal.Key.Replace('_', ' ')} {goal.Comparator} {goal.Quantity.Format()}");
         if (foilReq.References.Count > 0)
         {
             string refs = string.Join(", ", foilReq.References.Select(r => SafeCleanToken(r.Name)));

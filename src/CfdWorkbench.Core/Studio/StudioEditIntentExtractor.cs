@@ -440,6 +440,12 @@ public static class StudioEditIntentExtractor
 
         string lower = Regex.Replace(rawClause.ToLowerInvariant(), @"\s+", " ").Trim();
 
+        if (Regex.IsMatch(lower, @"^(?:(?:add|set|apply) (?:a )?)?(?:moustache|seagull) dihedral(?: arch)?[.!]?$"))
+        {
+            resolved = new StudioEditResolvedClause(2, "moustache arch", "/edit dihedral moustache");
+            return true;
+        }
+
         // Detect rail context if present
         string? explicitRail = null;
         if (Regex.IsMatch(lower, @"\b(?:leading(?:\s+edge)?|le)\b"))

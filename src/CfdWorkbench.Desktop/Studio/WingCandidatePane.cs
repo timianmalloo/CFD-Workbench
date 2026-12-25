@@ -10,6 +10,7 @@ using Avalonia.Media;
 using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.WingDesign;
+using CfdWorkbench.Desktop.Common;
 using static CfdWorkbench.Desktop.Studio.StudioWorkspaceView;
 
 namespace CfdWorkbench.Desktop.Studio;
@@ -31,6 +32,7 @@ internal sealed class WingCandidatePane : StackPanel
     private bool? current;
     private bool sorted;
 
+    internal AiNextActionsBar NextActions { get; } = new();
     internal Button Promote { get; } = new() { Name = "WingPromote", Content = "Promote", Classes = { "primary" } };
     internal Button Rerun { get; } = ActionButton("Rerun screening");
     internal WingGoalSeekCandidateResult? Selected => (candidates.SelectedItem as ListBoxItem)?.Tag as WingGoalSeekCandidateResult;
@@ -65,12 +67,14 @@ internal sealed class WingCandidatePane : StackPanel
         candidates.AddHandler(KeyDownEvent, HandleKeys, RoutingStrategies.Tunnel);
         Children.Add(detail);
         inspect.Click += (_, _) => RevealPreview();
+        Describe(Promote, "Use the selected checked geometry as an undoable revision");
         Promote.IsEnabled = false;
         delta.Name = "WingDelta";
         delta.Bind(TextBlock.FontFamilyProperty, delta.GetResourceObservable("MonoFontFamily"));
         Children.Add(delta);
         Children.Add(new WrapPanel { Classes = { "toolbar-wrap" }, Children = { inspect, Promote } });
         Children.Add(evidence);
+        Children.Add(NextActions);
         FillRows();
     }
 
@@ -80,6 +84,8 @@ internal sealed class WingCandidatePane : StackPanel
     {
         if (current == value) return;
         current = value;
+        if (NextActions.ActionButtons.FirstOrDefault() is { } primary && primary.Classes.Contains("primary"))
+            primary.IsEnabled = value;
         state.Text = !value ? "Out of date — wing or brief changed. Rerun before promoting."
             : report.Candidates.Any(c => c.Feasible) ? "Up / Down to select · Enter to preview"
             : "No feasible wings. Review the guards and revise the brief.";
@@ -129,7 +135,7 @@ internal sealed class WingCandidatePane : StackPanel
                     $"confidence {Number(c.GuardVerdict.MinAnalysisConfidence, "0.000")}, effective drag {Number(c.EffectiveDragWithTrimN)} N";
             AutomationProperties.SetName(row, description);
             AutomationProperties.SetAutomationId(row, "WingCandidate_" + c.CandidateId);
-            ToolTip.SetTip(row, description + "\n" + string.Join(", ", c.RuleCitations.Select(r => r.RuleId)));
+            ToolTip.SetTip(row, description + "\n" + string.Join(", ", c.RuleCitations.Select(r => r.Title)));
             if (c.CandidateId == id) index = candidates.Items.Count;
             candidates.Items.Add(row);
         }
@@ -176,7 +182,7 @@ internal sealed class WingCandidatePane : StackPanel
         detail.Text = $"{WingRank(c)} · {c.CandidateSlug} · {c.ArchetypeTitle}\n" +
             (c.Feasible ? $"Trim · {WingUserText(c.Proxies.FuselageTrimProvenance, "not applied")}" : WingGuardReason(c)) +
             (warnings.Length == 0 ? "" : $"\n{warnings}") + (rules.Length == 0 ? "" : $"\nRules · {rules}");
-        ToolTip.SetTip(detail, string.Join("\n", c.RuleCitations.Select(r => $"{r.RuleId} · {r.Title}")));
+        ToolTip.SetTip(detail, string.Join("\n", c.RuleCitations.Select(r => r.Title)));
         if (!inspect.IsEnabled) return;
         pending = new CancellationTokenSource();
         PreviewReady = ShowPreviewAsync(c, pending);
@@ -212,7 +218,18 @@ internal sealed class WingCandidatePane : StackPanel
         Text = text, TextWrapping = TextWrapping.Wrap, FontWeight = bold ? FontWeight.SemiBold : FontWeight.Normal
     };
 
-    private static Button ActionButton(string label) => new() { Content = label, Classes = { "cli-term-action" } };
+    private static Button ActionButton(string label)
+    {
+        var button = new Button { Content = label, Classes = { "cli-term-action" } };
+        Describe(button, label switch
+        {
+            "Preview" => "Inspect geometry and station readings for this wing (Enter)",
+            "Sort by drag" => "Switch between drag ranking and report order",
+            "Table only" => "Show or hide the station plots",
+            _ => "Repeat the screening with the current brief"
+        });
+        return button;
+    }
 
     private static ScrollViewer Scroll(Control content) => new()
     {
@@ -274,6 +291,7 @@ internal sealed class WingCandidatePane : StackPanel
             tableOnly.Content = plots.IsVisible ? "Table only" : "Show plots";
         };
         var eta = new TextBox { Name = "WingEta", Width = 84 };
+        ToolTip.SetTip(eta, "Type a span fraction from 0 to 1 and press Enter");
         AutomationProperties.SetName(eta, "Span fraction η, 0 to 1. Enter selects the nearest sampled station.");
         evidence.Children.Add(new WrapPanel
         {
@@ -285,6 +303,7 @@ internal sealed class WingCandidatePane : StackPanel
             Name = "WingStation", Maximum = 1, Minimum = 0, IsSnapToTickEnabled = true,
             Ticks = [.. stations.Select(s => s.Frame.Eta)]
         };
+        ToolTip.SetTip(slider, "Use the arrow keys to inspect sampled stations");
         AutomationProperties.SetName(slider, "Span fraction, root to tip");
         var selected = Note("");
         selected.Name = "WingSelectedStation";

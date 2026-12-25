@@ -13,6 +13,7 @@ using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Desktop.Assistant;
 using CfdWorkbench.Desktop.Shell;
+using CfdWorkbench.Desktop.Common;
 
 namespace CfdWorkbench.Desktop.Studio;
 
@@ -100,10 +101,12 @@ public partial class StudioWorkspaceView
         source.BriefBlake3 == activeWingBrief?.BriefBlake3 && source.BriefBlake3 == report.BriefBlake3 &&
         source.BriefBlake3 == report.Brief.BriefBlake3 && source.Seed == report.Seed;
 
-    private void SetWingReport(WingGoalSeekReport? report, WingSource? source)
+    private void SetWingReport(WingGoalSeekReport? report, WingSource? source, CouncilConvergenceCard? card = null)
     {
         if (wingPane is { } old)
         {
+            if (card == null)
+                activeCouncilConvergenceCard?.SetCurrent(false);
             old.CancelPreview();
             if (old.Parent is Panel panel) panel.Children.Remove(old);
             wingPane = null;
@@ -120,9 +123,90 @@ public partial class StudioWorkspaceView
                 await ExecuteUiSecondaryCommandAsync($"/wing promote {selected.CandidateSlug}");
         };
         pane.Rerun.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync(source.Command);
-        WatchWingRevision(pane, () => pane.SetCurrent(WingIsCurrent()));
+        BindWingActions(report, source, pane, card);
+        WatchWingRevision(pane, () => pane.SetCurrent(ReferenceEquals(wingPane, pane) && WingIsCurrent()));
         if (StreamItemsPanel.Children.LastOrDefault() is StackPanel receipt) receipt.Children.Add(pane);
         else CliBufferStack.Children.Insert(CliBufferStack.Children.IndexOf(StreamItemsPanel) + 1, pane);
+    }
+
+    private void BindWingActions(WingGoalSeekReport report, WingSource source, WingCandidatePane pane, CouncilConvergenceCard? card)
+    {
+        var actions = new List<AiNextActionItem>();
+        string? diagnosis = null;
+        bool Current()
+        {
+            if (TryRejectWhileStudioBusy(out _)) return false;
+            if (ReferenceEquals(wingPane, pane) && WingIsCurrent()) return true;
+            RecordWingRefusal(source.Command, "wing-promote", "The brief or wing changed. Rerun screening before loading geometry.", "WING-STALE");
+            return false;
+        }
+        if (report.TerminationReason is "cancelled" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch")
+        {
+            actions.Add(new("Review request", "Stage the previous command without sending it", () => StageCommand(source.Command)));
+        }
+        else if (report.Candidates.Any(c => c.Feasible))
+        {
+            actions.Add(new("Promote selected wing", "Apply the selected feasible row as one revision (Ctrl+Z to undo)", async () =>
+            {
+                if (Current() && pane.Selected is { } selected)
+                    await ExecuteUiSecondaryCommandAsync($"/wing promote {selected.CandidateSlug}");
+            }, true));
+        }
+        else
+        {
+            // Rank measured gaps first. Use normalized guard shortfalls when no council rows exist.
+            var gaps = card?.Projection.AllCandidates.ToDictionary(c => c.Slug, c => c.Gap);
+            var closest = report.Candidates
+                .OrderBy(c => gaps?.GetValueOrDefault(c.CandidateSlug, double.PositiveInfinity) ?? OfflineGap(c))
+                .ThenBy(c => c.WeightedDragN <= 0)
+                .ThenBy(c => c.GuardVerdict.Failures.Count)
+                .ThenByDescending(c => c.GuardVerdict.MinAnalysisConfidence)
+                .FirstOrDefault(c => TryVerifyWingCandidateForPromotion(c.FoilDslBase64Chunks, c.SourceBlake3, c.SurfaceHash,
+                    out _, out _, out _, out _));
+            diagnosis = "Closest candidate — review constraint gap. " + (closest == null
+                ? "No checked candidate available. Load a local seed for inspection only."
+                : $"{closest.CandidateSlug} · {WingGuardReason(closest)}");
+            actions.Add(new("Load closest candidate into 3D view", "Load geometry for review only. The failed checks still apply.", async () =>
+            {
+                if (!Current()) return;
+                if (closest == null)
+                {
+                    await ExecuteUiSecondaryCommandAsync(StudioBriefExtractor.BuildSeedCommand(activeFoilReq ?? DefaultFoilReq2.Value, acknowledgeFlagged: true));
+                }
+                else
+                {
+                    string command = $"Review constraint gap · {closest.CandidateSlug}";
+                    await ExecuteWingPromoteAsync(new StudioSlashCommand.Wing(command, "promote", PromoteSlug: closest.CandidateSlug),
+                        command, Stopwatch.StartNew(), closest);
+                }
+                SetRightSurface(StudioRightSurface.Flow3D);
+            }, true));
+            var b = report.Brief;
+            double relaxedCm2 = Math.Min(20000, b.TargetAreaM2 * 1e4 * 1.12);
+            string speeds = string.Join(",", b.OperatingTargets.Select(t => t.SpeedKn.ToString("0.##", CultureInfo.InvariantCulture)));
+            double floor = Math.Max(b.TeFloorMm, WingBriefCompiler.StandardTeFloorMm);
+            string relaxed = FormattableString.Invariant($"/wing run --discipline {b.Discipline} --load-n {b.LoadN:0.###}") +
+                FormattableString.Invariant($" --area-cm2 {relaxedCm2:0.#} --max-span-m {b.MaxSpanM:0.####} --depth-m {b.DepthM:0.###}") +
+                FormattableString.Invariant($" --taper {b.EstimatedTaper:0.###} --te-floor-mm {floor:0.###} --speeds-kn {speeds}");
+            if (b.FuselageLengthMm is { } length)
+                relaxed += FormattableString.Invariant($" --fuselage-mm {length:0.##}");
+            actions.Add(new("Re-run with suggested feasible envelope", "Stage a trial with 12% more area. Review the command before submitting.",
+                () => StageCommand(relaxed)));
+        }
+        actions.Add(SetupAction);
+        actions.Add(CadAction);
+        pane.NextActions.BindActions(actions, diagnosis);
+        card?.NextActions.BindActions(actions, diagnosis);
+    }
+
+    private static double OfflineGap(WingGoalSeekCandidateResult candidate)
+    {
+        if (!(candidate.WeightedDragN > 0)) return double.PositiveInfinity;
+        var guard = candidate.GuardVerdict;
+        double gap = Math.Max(0, 1 - guard.MinAnalysisConfidence / ExploitationGuard.ConfidenceFailThreshold)
+            + Math.Max(0, guard.NcritSpreadPct / ExploitationGuard.MaxNcritSpreadPct - 1)
+            + Math.Max(0, -guard.OuterPanelClAtVMax);
+        return double.IsFinite(gap) ? gap : double.PositiveInfinity;
     }
 
     // Observe outside edits only while this receipt is mounted. Commands always recheck the session directly.
@@ -282,6 +366,7 @@ public partial class StudioWorkspaceView
             foreach (string discipline in new[] { "downwind", "surf", "wingfoil-freeride", "pump", "wingfoil-race" })
             {
                 var starter = new Button { Content = discipline, Classes = { "cli-term-action" } };
+                Describe(starter, $"Stage a {discipline} wing brief in the prompt");
                 starter.Click += (_, _) => StageCommand($"/wing brief --discipline {discipline} ");
                 starters.Children.Add(starter);
             }
@@ -307,6 +392,8 @@ public partial class StudioWorkspaceView
         try
         {
             compiled = WingBriefCompiler.Compile(request);
+            if (compiled.OperatingTargets.Count == 3)
+                compiled = BracketSteadyTrim(request, compiled);
         }
         catch (ContractError ex)
         {
@@ -320,6 +407,11 @@ public partial class StudioWorkspaceView
         SetWingReport(null, null);
 
         string receipt = FormatWingBriefReceipt(compiled);
+        if (!request.SpeedsKn.SequenceEqual(compiled.OperatingTargets.Select(t => t.SpeedKn)))
+        {
+            receipt = FormattableString.Invariant($"Requested {request.SpeedsKn[0]:0.0}–{request.SpeedsKn[^1]:0.0} kn. ") +
+                "Steady 1g cruise points adjusted for lift and root Reynolds limits. Takeoff and top speed remain separate goals.\n" + receipt;
+        }
         string shortHash = compiled.BriefBlake3.Length >= 8 ? compiled.BriefBlake3[..8] : compiled.BriefBlake3;
         AppendStreamEntry("slash-command", rawCommand, receipt, $"brief \u00B7 {shortHash}");
         PersistTurnToEnvelope("slash-command", rawCommand, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
@@ -607,7 +699,8 @@ public partial class StudioWorkspaceView
     private async Task<StudioCommandOutcome> ExecuteWingPromoteAsync(
         StudioSlashCommand.Wing wing,
         string rawCommand,
-        Stopwatch sw)
+        Stopwatch sw,
+        WingGoalSeekCandidateResult? gapReview = null)
     {
         if (activeWingGoalSeek is not { } goalSeek)
         {
@@ -640,7 +733,7 @@ public partial class StudioWorkspaceView
         }
 
         // A rejected evaluation can still carry the strategy's intact, certified bytes.
-        if (!candidate.Feasible)
+        if (!candidate.Feasible && (!ReferenceEquals(candidate, gapReview) || goalSeek.Candidates.Any(c => c.Feasible)))
             return RecordWingRefusal(rawCommand, "wing-promote",
                 $"Infeasible wing. {WingGuardReason(candidate)} Choose a feasible row or revise the brief and rerun.",
                 "WING-INFEASIBLE", "/wing goal-seek", "Rerun screening");
@@ -703,6 +796,7 @@ public partial class StudioWorkspaceView
             }
 
             committedId = controller.Inspection.Authored.Binding.AcceptedId;
+            if (activeFoilReq != null) PersistFoilReqVersion(activeFoilReq);
             EvaluateCurrentWingLocally();
             SetUxState(StudioUxState.Candidate);
         }
@@ -712,6 +806,7 @@ public partial class StudioWorkspaceView
             if (activeBytes.AsSpan().SequenceEqual(verifiedBytes))
             {
                 string sameMsg = StudioCopy.WingPromoteAlreadyActive(candidate.CandidateSlug);
+                if (gapReview != null) sameMsg += " Review constraint gap. " + WingGuardReason(candidate);
                 string activeHash = controller.Inspection.Authored.Binding.SurfaceHash ?? parsed.SurfaceHash;
                 string sameTag = activeHash.Length >= 8
                     ? $"r{Math.Max(1, controller.CurrentRevisionOrdinal)} \u00B7 {activeHash[..8]}"
@@ -790,6 +885,8 @@ public partial class StudioWorkspaceView
         bool canRestore = wingSource?.AcceptedId != null && controller.CanUndo && committedId != null;
         string promoteReceipt = $"{WingRank(candidate)} · " + StudioCopy.WingPromoteSucceeded(
             candidate.CandidateSlug, revOrdinal, shortHash, canUndo: false);
+        if (gapReview != null)
+            promoteReceipt = $"Closest candidate — review constraint gap. {WingGuardReason(candidate)} " + promoteReceipt;
         if (canRestore) promoteReceipt += $" Undo restores {prior}.";
         string hashTag = $"r{revOrdinal} \u00B7 {shortHash}";
 
@@ -800,6 +897,7 @@ public partial class StudioWorkspaceView
             bool CanRestore() => ReferenceEquals(controller.ActiveSession, session) &&
                 session.CurrentAcceptedId == committedId && controller.CanUndo;
             var undo = new Button { Name = "WingUndo", Content = $"Undo to {prior}", Classes = { "cli-term-action" } };
+            Describe(undo, $"Restore {prior} (Ctrl+Z)");
             undo.Click += (_, _) => { if (CanRestore()) ExecuteUndo(); };
             WatchWingRevision(undo, () => undo.IsVisible = CanRestore());
             block.Children.Add(undo);
@@ -911,7 +1009,9 @@ public partial class StudioWorkspaceView
         StudioBriefExtractionResult? extracted = !string.IsNullOrWhiteSpace(args.NaturalBriefText)
             ? StudioBriefExtractor.ExtractFromPlainText(args.NaturalBriefText, activeFoilReq)
             : null;
-        FoilReq2Document? doc = extracted is { MatchedAnyField: true } ? extracted.Document : activeFoilReq;
+        if (extracted is { MatchedAnyField: true })
+            AdoptRidingBrief(extracted.Document);
+        FoilReq2Document? doc = activeFoilReq;
 
         string discipline = !string.IsNullOrWhiteSpace(args.Discipline)
             ? args.Discipline.Trim()
@@ -966,6 +1066,13 @@ public partial class StudioWorkspaceView
             extracted.Document.FindConstraint("target_area") is { Tag.Kind: "@stated", Quantity: { } arQ })
         {
             targetAreaM2 = QuantityToSquareMeters(arQ);
+        }
+
+        if (maxSpanM is null && targetAreaM2 is > 0 && doc is not null)
+        {
+            var arBounds = doc.Envelope.Where(c => c is { Key: "target_ar", Tag.Kind: "@stated", Quantity: not null }).ToArray();
+            if (arBounds.Length == 2)
+                maxSpanM = Math.Sqrt(targetAreaM2.Value * arBounds.Average(c => c.Quantity!.Value));
         }
 
         double? depthM = args.DepthM;
@@ -1040,7 +1147,8 @@ public partial class StudioWorkspaceView
         if (extracted is { MatchedAnyField: true })
         {
             var takeoff = extracted.Document.Objectives.FirstOrDefault(o => o.Key == "takeoff_speed" && o.Tag.Kind == "@stated")?.Quantity?.Value;
-            var top = extracted.Document.Objectives.FirstOrDefault(o => o.Key is "top_speed" or "cavitation_ceiling" && o.Tag.Kind == "@stated")?.Quantity?.Value;
+            var top = extracted.Document.FindObjective("top_speed")?.Quantity?.Value ??
+                extracted.Document.Objectives.FirstOrDefault(o => o.Key == "cavitation_ceiling" && o.Tag.Kind == "@stated")?.Quantity?.Value;
             if (takeoff is >= 5.0 and <= 20.0 && top is > 10.0 and <= 35.0 && top > takeoff + 2.0)
             {
                 double mid = Math.Round(0.5 * (takeoff.Value + top.Value), 1);
@@ -1073,7 +1181,27 @@ public partial class StudioWorkspaceView
         return double.IsFinite(m2) && m2 > 0.0 ? m2 : null;
     }
 
-    private static string FormatWingBriefReceipt(WingDesignBrief brief)
+    private static WingDesignBrief BracketSteadyTrim(WingBriefRequest request, WingDesignBrief brief)
+    {
+        var first = brief.OperatingTargets[0];
+        var last = brief.OperatingTargets[^1];
+        if (first.RequiredCl <= 0.82 && last.EstimatedReRoot <= 950_000) return brief;
+
+        double low = first.SpeedKn;
+        if (first.RequiredCl > 0.82)
+        {
+            double minKn = Math.Sqrt(2 * brief.LoadN / (1025 * brief.TargetAreaM2 * 0.80)) / DisciplinePresets.KnotsToMps;
+            low = Math.Max(low, Math.Ceiling(minKn * 2) / 2);
+        }
+        double high = last.EstimatedReRoot <= 950_000 ? last.SpeedKn :
+            Math.Min(19.5, Math.Floor(last.SpeedKn * 950_000 / last.EstimatedReRoot * 2) / 2);
+        double middle = Math.Round(low + high) / 2;
+        // No overlap: retain the requested points and expose the guard in the receipt.
+        if (middle <= low || middle >= high) return brief;
+        return WingBriefCompiler.Compile(request with { SpeedsKn = [low, middle, high] });
+    }
+
+    private string FormatWingBriefReceipt(WingDesignBrief brief)
     {
         var sb = new StringBuilder();
         sb.AppendLine(string.Create(
@@ -1089,6 +1217,11 @@ public partial class StudioWorkspaceView
                 $"Fuselage trim estimate: {fuseMm:0} mm (inferred)."));
         }
 
+        if (activeFoilReq?.Water is { TempTag.Kind: "@stated", Temp: { } temperature })
+            sb.AppendLine($"Brief water temperature {temperature.Format()}. Screening uses the fixed seawater model above.");
+        if (brief.OperatingTargets[0].RequiredCl > 0.82 || brief.OperatingTargets[^1].EstimatedReRoot > 950_000)
+            sb.AppendLine("The requested points exceed the steady lift or root Reynolds screen. Review area and speeds before screening.");
+        sb.AppendLine("Steady 1g cruise trim points");
         foreach (var t in brief.OperatingTargets)
         {
             string bounds = t.InsideAdmittedReBracket ? "inside admitted Re bounds" : "outside admitted Re bounds";
@@ -1177,10 +1310,14 @@ public partial class StudioWorkspaceView
     internal static string WingUserText(string? raw, string fallback) =>
         CleanWingReason(WingGuardText(raw ?? ""), fallback);
 
-    // Internal rule keys belong in tooltips. Leaving them in the sentence suppresses the entire Studio receipt.
+    // Keep internal keys out of receipts and tooltips.
     private static string WingGuardText(string text)
     {
-        const string ruleId = @"(?:K3D-[A-Z0-9-]+|WING-[A-Z0-9-]+|[A-Z]{2,}-\d[A-Za-z0-9-]*)";
+        text = text.Replace("refused fail-closed", "outside the section data", StringComparison.Ordinal)
+            .Replace("ANA-PROFILE-DRAG-MISSING-CD:ANA-POLAR-ALPHA-OUTSIDE", "angle beyond the section polar", StringComparison.Ordinal)
+            .Replace("alphaSolved=", "trim angle (deg) ", StringComparison.Ordinal)
+            .Replace("alphaEff=", "local angles (deg) ", StringComparison.Ordinal);
+        const string ruleId = @"(?:(?:K3D|WING|ANA|OPT)-[A-Z0-9-]+|[A-Z]{2,}-\d[A-Za-z0-9-]*)";
         // Keep the measurement in a citation such as "(K3D-SEC-08, 640 mm fuselage)".
         text = Regex.Replace(text, @"\(" + ruleId + @",\s*", "(");
         text = Regex.Replace(text, @"\s*\(" + ruleId + @"\)", "");
@@ -1453,6 +1590,7 @@ public partial class StudioWorkspaceView
                 Content = AssistantCopy.ConfigureKeyButton,
                 Classes = { "cli-term-action" }
             };
+            Describe(btn, "Open assistant provider key settings");
             btn.Click += (_, _) => OnConfigureAssistant?.Invoke();
             block.Children.Add(btn);
         }
@@ -1640,8 +1778,8 @@ public partial class StudioWorkspaceView
 
         // Project council candidates into WingCandidatePane so Preview -> /wing promote <slug> -> Ctrl+Z Undo works identically!
         var projectedGoalSeek = ProjectCouncilToGoalSeekReport(pending.Brief, report, projection);
-        SetWingReport(projectedGoalSeek, source);
-        WatchWingRevision(card, () => card.SetCurrent(WingIsCurrent()));
+        SetWingReport(projectedGoalSeek, source, card);
+        WatchWingRevision(card, () => card.SetCurrent(ReferenceEquals(activeWingGoalSeek, projectedGoalSeek) && WingIsCurrent()));
 
         PersistTurnToEnvelope("slash-command", pending.RawCommand, receiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
         bool succeeded = projection.Outcome is not ("cancelled" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch");
