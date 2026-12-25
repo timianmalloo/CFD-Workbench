@@ -9,6 +9,8 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Desktop.Assistant;
+using CfdWorkbench.Desktop.Common;
+using static CfdWorkbench.Desktop.Studio.StudioWorkspaceView;
 
 namespace CfdWorkbench.Desktop.Studio;
 
@@ -30,7 +32,8 @@ internal sealed record CouncilCandidateView(
     bool IsRunnerUp,
     bool IsRuledOut,
     string? BlockingReason,
-    string? CitedRow);
+    string? CitedRow,
+    double Gap = double.PositiveInfinity);
 
 internal sealed record CouncilProvenanceRow(
     string StageLabel,
@@ -171,6 +174,8 @@ internal sealed record CouncilReportProjection(
                     bag.Confidence = GetDouble(d, "minAnalysisConfidence") ?? GetDouble(d, "confidence") ?? bag.Confidence;
                     bag.TipLiftTopSpeed = GetDouble(d, "tipLiftTopSpeed") ?? bag.TipLiftTopSpeed;
                     if (GetBool(d, "feasible") is { } f) bag.Feasible = f;
+                    if (GetString(d, "refusalReason") is { Length: > 0 } refusal)
+                        bag.Reason = SanitizeCouncilText(refusal);
 
                     // Parse real MultiModelRigorCouncil receipts rows array: [{ id, dimension, value, unit, threshold, crossed }]
                     if (d.TryGetProperty("rows", out var rowsEl) && rowsEl.ValueKind == JsonValueKind.Array)
@@ -183,6 +188,19 @@ internal sealed record CouncilReportProjection(
                             double? val = GetDouble(row, "value");
                             if (val is not { } v) continue;
 
+                            if (GetBool(row, "crossed") == true && GetDouble(row, "threshold") is { } limit)
+                            {
+                                string metric = (GetString(row, "metric") ?? dim).Replace('-', ' ').Replace('_', ' ');
+                                string unit = GetString(row, "unit") ?? "";
+                                string comparison = GetString(row, "comparator") switch
+                                {
+                                    "<" => "below", ">" => "above", _ => "against"
+                                };
+                                bag.Gaps.Add(SanitizeCouncilText(FormattableString.Invariant(
+                                    $"{metric} {v:0.####} {unit} {comparison} the limit of {limit:0.####} {unit}")));
+                                bag.Distance += Math.Abs(v - limit) / (limit == 0 ? 1 : Math.Abs(limit));
+                            }
+
                             if (dim.Contains("effective", StringComparison.Ordinal) && dim.Contains("drag", StringComparison.Ordinal))
                                 bag.EffectiveDragN = v;
                             else if (rowId.Contains("ncrit2", StringComparison.Ordinal) || dim.Contains("ncrit2", StringComparison.Ordinal) || GetInt(row, "ncrit") == 2)
@@ -191,7 +209,7 @@ internal sealed record CouncilReportProjection(
                                 bag.DragNcrit4N = v;
                             else if (dim is "drag" or "weighted_drag" or "weighteddrag" || dim.Contains("weighted_drag", StringComparison.Ordinal))
                                 bag.DragN = v;
-                            else if (dim.Contains("vcrit", StringComparison.Ordinal) || dim.Contains("cavitation_speed", StringComparison.Ordinal))
+                            else if (GetString(row, "metric") == "critical-speed" || dim.Contains("vcrit", StringComparison.Ordinal) || dim.Contains("cavitation_speed", StringComparison.Ordinal))
                                 bag.VcritKn = v;
                             else if (dim.Contains("confidence", StringComparison.Ordinal))
                                 bag.Confidence = bag.Confidence.HasValue ? Math.Min(bag.Confidence.Value, v) : v;
@@ -213,7 +231,7 @@ internal sealed record CouncilReportProjection(
                     else if (disp == "runner-up") runnerUpRef = cid;
                     else if (disp == "ruled-out")
                     {
-                        string reason = SanitizeCouncilText(GetString(d, "reason"), "Blocking issue found during cross-check.");
+                        string reason = SanitizeCouncilText(GetString(d, "reason"), "Independent review could not establish feasibility.");
                         string? cited = GetString(d, "citation") ?? GetString(d, "citedRow");
                         ruledOutByKey[cid] = (reason, cited);
                     }
@@ -319,7 +337,11 @@ internal sealed record CouncilReportProjection(
             string key = KeyOf(c);
             CandidateMetricBag? bag = TryLookup(metricsByKey, key, c.CandidateId);
             bool hasBlock = TryLookupBlock(ruledOutByKey, key, c.CandidateId, out var blockInfo);
-            bool ruledOut = hasBlock || bag?.Feasible == false;
+            bool ruledOut = hasBlock || bag?.Feasible == false || outcome == "all-vetoed";
+            string reason = !string.IsNullOrWhiteSpace(bag?.Reason) ? bag.Reason :
+                blockInfo.Reason ?? "The required trim or physical limits could not be confirmed.";
+            if (bag is { Gaps.Count: > 0 })
+                reason = string.Join(". ", bag.Gaps.Take(3)) + ". " + reason;
 
             string baseSlug = !string.IsNullOrWhiteSpace(c.Slug) ? c.Slug : MakeSlug(c.CandidateId);
             string slug = usedSlugs.Add(baseSlug)
@@ -351,8 +373,9 @@ internal sealed record CouncilReportProjection(
                 IsPick: false,
                 IsRunnerUp: false,
                 IsRuledOut: ruledOut,
-                BlockingReason: ruledOut ? (blockInfo.Reason ?? "Blocking issue found during cross-check.") : null,
-                CitedRow: ruledOut ? blockInfo.CitedRow : null));
+                BlockingReason: ruledOut ? reason : null,
+                CitedRow: ruledOut ? blockInfo.CitedRow : null,
+                Gap: bag is { Gaps.Count: > 0 } ? bag.Distance : double.PositiveInfinity));
         }
 
         CouncilCandidateView? pick = null;
@@ -455,6 +478,9 @@ internal sealed record CouncilReportProjection(
         public double? Confidence;
         public double? TipLiftTopSpeed;
         public bool? Feasible;
+        public string? Reason;
+        public List<string> Gaps { get; } = [];
+        public double Distance;
     }
 
     private static string FormatSeatLabel(CouncilSeatSnapshot s)
@@ -522,6 +548,7 @@ internal sealed class CouncilConvergenceCard : Border
     private readonly Button provenanceToggle;
 
     internal CouncilReportProjection Projection { get; }
+    internal AiNextActionsBar NextActions { get; } = new();
     internal Button RerunButton { get; }
     internal Button? PromotePickButton { get; }
     internal Button? PromoteRunnerUpButton { get; }
@@ -581,7 +608,8 @@ internal sealed class CouncilConvergenceCard : Border
         };
         headerText.Classes.Add("caption");
         headerText.Bind(TextBlock.FontFamilyProperty, this.GetResourceObservable("MonoFontFamily"));
-        root.Children.Add(headerText);
+        root.Children.Add(new WrapPanel { Classes = { "toolbar-wrap" },
+            Children = { headerText, ExplainAt(this, "workflow.multi-model-council") } });
 
         var badgesWrap = new WrapPanel { Classes = { "toolbar-wrap" } };
         if (projection.DegradedQuorum)
@@ -724,12 +752,22 @@ internal sealed class CouncilConvergenceCard : Border
         actionsWrap.Children.Add(RerunButton);
         root.Children.Add(actionsWrap);
 
+        Describe(staleRerun, "Repeat the council review for the current revision");
+        Describe(provenanceToggle, "Show or hide the evidence and reviewer decisions (Space)");
+        if (PromotePickButton != null) Describe(PromotePickButton, "Apply the council pick as one revision (Ctrl+Z to undo)");
+        if (PromoteRunnerUpButton != null) Describe(PromoteRunnerUpButton, "Apply the runner-up as one revision (Ctrl+Z to undo)");
+        Describe(RerunButton, "Repeat the design council with this brief");
+        NextActions.BindActions([new("Re-run council", "Request another council review", onRerun),
+            new("Review evidence", "Show the measurements and cross-checks", () => provenancePanel.IsVisible = true)]);
+        root.Children.Add(NextActions);
         Child = root;
     }
 
     internal void SetCurrent(bool isCurrent)
     {
         staleBanner.IsVisible = !isCurrent;
+        if (NextActions.ActionButtons.FirstOrDefault() is { } primary && primary.Classes.Contains("primary"))
+            primary.IsEnabled = isCurrent;
         if (PromotePickButton is not null) PromotePickButton.IsEnabled = isCurrent;
         if (PromoteRunnerUpButton is not null) PromoteRunnerUpButton.IsEnabled = isCurrent;
     }

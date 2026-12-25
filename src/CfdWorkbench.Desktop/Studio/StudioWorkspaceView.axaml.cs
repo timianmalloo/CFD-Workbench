@@ -88,6 +88,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         new("/edit sweep", "/edit sweep +3deg --rail leading", "Adjust leading or trailing edge sweep angle"),
         new("/edit straighten", "/edit straighten 85% --rail trailing", "Straighten leading or trailing rail toward linear taper"),
         new("/edit ar", "/edit ar 8.8", "Rescale aspect ratio"),
+        new("/edit dihedral", "/edit dihedral moustache", "Raise the inner wing and droop the tips"),
         new("/edit area", "/edit area 830cm2", "Rescale projected wing area"),
         new("/edit span", "/edit span 920mm", "Rescale wing span"),
         new("/tweak", "/tweak sweep +2deg --rail leading", "Quick delta adjustment to a geometry parameter"),
@@ -221,6 +222,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         busyHeartbeatTimer.Tick += (_, _) => RefreshStudioBusyTick();
         BindStaticDisclosures();
         WireInteractions();
+        WireWorkflow();
         LiveCurvesEmptyText.Text = LiveCurvesNoRun;
         ShowSectionCp(null);
         activeFoilReq = DefaultFoilReq2.Value;
@@ -727,6 +729,8 @@ public sealed partial class StudioWorkspaceView : UserControl
 
                 if (editAnalysis.Kind == StudioEditAnalysisKind.ReadyToExecute && editAnalysis.ReadyPlan is not null)
                 {
+                    if (editAnalysis.ReadyPlan.CommandBatchText == "/edit dihedral moustache")
+                        return await ExecuteSingleSlashCommandAsync(editAnalysis.ReadyPlan.CommandBatchText);
                     if (IsGuidedByokReady())
                     {
                         return await PrepareOpenWingAiCadEditOrFailAsync(
@@ -776,13 +780,11 @@ public sealed partial class StudioWorkspaceView : UserControl
                 extracted.MatchedAnyField ? extracted.Document : (activeFoilReq ?? DefaultFoilReq2.Value),
                 acknowledgeFlagged: true);
 
-            if (IsGuidedByokReady())
-            {
-                return await StartAiInitialBriefDecompAsync(briefText, offlineSeedCommand);
-            }
-
             if (extracted.MatchedAnyField)
-                activeFoilReq = extracted.Document;
+                AdoptRidingBrief(extracted.Document);
+
+            if (IsGuidedByokReady())
+                return await StartAiInitialBriefDecompAsync(briefText, offlineSeedCommand);
 
             if (requestsCreation)
             {
@@ -800,7 +802,6 @@ public sealed partial class StudioWorkspaceView : UserControl
                 string summaryJoin = extracted.SummaryParts.Count > 0
                     ? string.Join(", ", extracted.SummaryParts)
                     : activeFoilReq.Brief.Discipline;
-                PersistFoilReqVersion(activeFoilReq);
                 string briefReceipt = SanitizeUserText(
                     $"Recorded local brief targets ({summaryJoin}). Configure assistant for synthesis, or use /grill or Run offline preset.");
                 var briefOutcome = new StudioCommandOutcome(true, false, "prompt", briefReceipt);
@@ -2046,6 +2047,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 Classes = { "cli-term-action" }
             };
             AutomationProperties.SetName(btn, label);
+            Describe(btn, $"Skip {display} for this council run");
             var captured = provider;
             btn.Click += (_, _) => onSkip(captured);
             StudioBusySkipSeatPanel.Children.Add(btn);
@@ -3054,8 +3056,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             var req = new StudioLocalRequest(sourceBytes, acceptedId, 12.86, 2.5, 1026.02)
             {
                 FoilReq = brief,
-                DepthRefMeters = 0.45,
-                WaterTempC = 15.0
+                DepthRefMeters = 0.45
             };
             try
             {
@@ -3109,8 +3110,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 var req = new StudioLocalRequest(snap.Source, snap.AcceptedId, 12.86, 2.5, 1026.02)
                 {
                     FoilReq = brief,
-                    DepthRefMeters = 0.45,
-                    WaterTempC = 15.0
+                    DepthRefMeters = 0.45
                 };
                 return StudioOrchestrator.EvaluateLocal(req);
             });
@@ -3156,8 +3156,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             var req = new StudioLocalRequest(snap.Source, snap.AcceptedId, speedMps, alphaDeg, rho)
             {
                 FoilReq = activeFoilReq,
-                DepthRefMeters = 0.45,
-                WaterTempC = 15.0
+                DepthRefMeters = 0.45
             };
             latestLocalEval = StudioOrchestrator.EvaluateLocal(req);
             if (localEvalCache.Count >= 64)
@@ -4661,6 +4660,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 HorizontalContentAlignment = HorizontalAlignment.Left
             };
             if (i == 0) btn.Classes.Add("selected");
+            Describe(btn, $"{item.Verb} · {item.Summary} (Enter after selecting)");
             var captured = item;
             btn.Click += (_, _) => CompleteActiveLineFromPalette(captured);
             SlashPaletteItems.Children.Add(btn);
@@ -4861,6 +4861,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 // FR-169: the newest undoable turn takes the one Undo; the turn that had it keeps its receipt and loses the button.
                 if (activeUndoButton?.Parent is Panel previous) previous.Children.Remove(activeUndoButton);
                 var undoBtn = new Button { Content = "Undo", Classes = { "cli-term-action", "stream-undo" }, Tag = entry.EntryId };
+                Describe(undoBtn, "Revert the latest geometry change (Ctrl+Z)");
                 AutomationProperties.SetName(undoBtn, "Undo geometry change");
                 undoBtn.Click += (_, _) => ExecuteUndo();
                 actionStack.Children.Add(undoBtn);
@@ -4870,6 +4871,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             if (!string.IsNullOrWhiteSpace(entry.RepairCommand))
             {
                 var repairBtn = new Button { Content = entry.RepairLabel ?? "Apply repair", Classes = { "cli-term-action" } };
+                Describe(repairBtn, "Apply the suggested repair to this request");
                 string repairCommand = entry.RepairCommand;
                 var editPlan = entry.OfflineEditPlan;
                 repairBtn.Click += async (_, _) =>
@@ -4885,6 +4887,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             if (entry.AnsweredQuestionId is { } answeredId)
             {
                 var reviseBtn = new Button { Content = StudioCopy.ReviseAction, Classes = { "cli-term-action" } };
+                Describe(reviseBtn, "Return to this answer and revise it");
                 AutomationProperties.SetName(reviseBtn, StudioCopy.ReviseCommand(entry.CommandOrPrompt));
                 string answered = entry.CommandOrPrompt;
                 reviseBtn.Click += (_, _) => ReviseAnswer(answeredId, answered);
@@ -4893,6 +4896,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             else if (entry.AnsweredSimSlots is { Count: > 0 } simSlots)
             {
                 var reviseBtn = new Button { Content = StudioCopy.ReviseAction, Classes = { "cli-term-action" } };
+                Describe(reviseBtn, "Return to this answer and revise it");
                 AutomationProperties.SetName(reviseBtn, StudioCopy.ReviseCommand(entry.CommandOrPrompt));
                 string answered = entry.CommandOrPrompt;
                 reviseBtn.Click += (_, _) => ReviseSimAnswer(simSlots, answered);
@@ -4902,6 +4906,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             if (entry.ShowConfigureAssistant)
             {
                 var cfgBtn = new Button { Content = "Configure assistant", Classes = { "cli-term-action" } };
+                Describe(cfgBtn, "Choose an assistant provider and model");
                 AutomationProperties.SetName(cfgBtn, "Configure assistant model and key");
                 cfgBtn.Click += (_, _) => OnConfigureAssistant?.Invoke();
                 actionStack.Children.Add(cfgBtn);
@@ -4910,6 +4915,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             Grid.SetColumn(actionStack, 1);
             receiptGrid.Children.Add(actionStack);
             block.Children.Add(receiptGrid);
+            AppendFollowUps(block, entry);
 
             return block;
         }
@@ -4956,6 +4962,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Left
             };
+            Describe(btn, $"Enter {num} to choose {SanitizeUserText(opt.Label)}");
             btn.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync(num.ToString(CultureInfo.InvariantCulture));
             EditGrillOptionsPanel.Children.Add(btn);
         }
@@ -5666,6 +5673,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                     HorizontalAlignment = HorizontalAlignment.Stretch,
                     HorizontalContentAlignment = HorizontalAlignment.Left
                 };
+                Describe(optBtn, $"Enter {displayNum} to choose {label}");
                 string qId = question.QuestionId;
                 string oId = opt.OptionId;
                 optBtn.Click += async (_, _) =>
@@ -5730,6 +5738,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private void RefreshTableSurface()
     {
+        TableBriefGoals.Text = StudioExplainBuilder.DescribeBriefContext(activeFoilReq);
         // 1. Active Slice Station Readings
         TableSliceRows.Children.Clear();
         var slice = ResolveSlice(FlowViewport.SliceEta);
@@ -5840,6 +5849,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private void RefreshVerdictSurface()
     {
+        RefreshRevisionScorecard();
         if (latestNarrative is null)
         {
             VerdictIntentText.Text = "Open or seed a hydrofoil to generate an assessment.";

@@ -102,6 +102,8 @@ internal static class StudioCoreTests
 
     internal static void Run()
     {
+        Check("CustomFormat_NoNonzeroDecimalDigitInSource", TestCustomFormat);
+        Check("Studio_MauiBriefAndArch", TestMauiBriefAndArch);
         Check("Studio_FoilReq2_ParseFormatRoundTripAndHash", TestFoilReq2RoundTrip);
         Check("Studio_FoilReq2_StiffnessScopeAndTensionDetection", TestFoilReq2StiffnessValidation);
         Check("Studio_SimReq1_ParseRoundTripAndRefusals", TestSimReqParse);
@@ -286,6 +288,43 @@ internal static class StudioCoreTests
             "    point p4 { intent: \"p4\"; speed: 18 kn @stated; trim: fixed_alpha(2 deg) @stated; depth_ref: 0.4 m @stated; }\n" +
             simReqText[closeBrace..];
         Must(!SimReqParser.Parse(badFour).IsValid, "SimReq with 4 scenario points must be refused");
+    }
+
+    private static void TestMauiBriefAndArch()
+    {
+        const string prompt = "design a hydrofoil for wing foiling for a 90kg rider in Maui, ocean temperature 22 degree Celsius. Foiling velocity range 8kts to 25kts, primarily for wave riding rather than downwind. Surface area around 700 cm2, aspect ratio above 8.5 but no more than 11. Total foil weight less than 8kg. Fast turning, breach recovery, good pump and glide.";
+        foreach (var text in new[] { prompt, prompt.Replace("degree Celsius", "degrees Celsius")
+            .Replace("aspect ratio above 8.5 but no more than 11", "AR between 8.5 and 11")
+            .Replace("Total foil weight less than 8kg", "foil weight < 7.5 kg") })
+        {
+            var doc = StudioBriefExtractor.ExtractFromPlainText(text).Document;
+            Must(doc.Rider.Find("mass") is { Quantity.Value: 90, Tag.Kind: "@stated" }, "rider mass");
+            Must(doc.Rider.Find("foil_mass") is { Tag.Kind: "@stated" } foil &&
+                foil.Quantity.Value == (text == prompt ? 8 : 7.5), "foil mass");
+            Must(doc.Water is { Temp.Value: 22, TempTag.Kind: "@stated" }, "temperature");
+            Must(doc.FindConstraint("target_area")?.Quantity?.Value == 700, "area");
+            Must(doc.Envelope.Any(c => c is { Key: "target_ar", Comparator: ">=", Quantity.Value: 8.5, Tag.Kind: "@stated" }) &&
+                doc.Envelope.Any(c => c is { Key: "target_ar", Comparator: "<=", Quantity.Value: 11, Tag.Kind: "@stated" }), "AR bounds");
+            Must(doc.FindObjective("takeoff_speed")?.Quantity?.Value == 8 &&
+                doc.FindObjective("top_speed")?.Quantity?.Value == 25, "speed objectives");
+            var roundTrip = FoilReq2Parser.Parse(FoilReq2Serializer.Format(doc));
+            Must(roundTrip.Document?.Envelope.Count(c => c.Key == "target_ar") == 2, roundTrip.ErrorMessage ?? "round trip");
+        }
+
+        using var session = new AuthoringSession();
+        var seed = StudioSlashCommandParser.Parse("/seed wingfoil-surf --acknowledge-flagged");
+        Must(StudioEditExecutor.ExecuteCommand(session, seed.Command!).Succeeded, "seed");
+        var before = session.Snapshot();
+        foreach (string phrase in new[] { "add a moustache dihedral arch", "seagull dihedral" })
+            Equal("/edit dihedral moustache", StudioEditIntentExtractor.AnalyzePrompt(phrase, before.Source).ReadyPlan!.CommandBatchText);
+        var parsed = StudioSlashCommandParser.Parse("/edit dihedral moustache");
+        Must(parsed.IsValid, parsed.ErrorMessage ?? "arch");
+        var result = StudioEditExecutor.ExecuteCommand(session, parsed.Command!);
+        Must(result.Succeeded && result.MutatedGeometry, result.ReceiptLine);
+        var sections = Placement.Sections(session.Snapshot().Source, [0, 0.35, 1], [0, 0.5, 1], CancellationToken.None);
+        Must(sections[0].Frame.ElevationMeters == 0 && sections[1].Frame.ElevationMeters > 0 &&
+            sections[2].Frame.ElevationMeters < 0, "arch profile");
+        Must(StudioEditExecutor.RevertLast(session).Succeeded && session.Snapshot().SurfaceHash == before.SurfaceHash, "undo arch");
     }
 
     private static void TestSlashCommandsAndExecutor()
@@ -1543,7 +1582,10 @@ internal static class StudioCoreTests
         Must(!StudioExplainBuilder.LooksLikeDesignQuestion("can you make the tip rounder?"), "Polite edit imperative must not misroute to /explain");
         Must(!StudioExplainBuilder.LooksLikeDesignQuestion("set span to 900mm"), "Direct edit command must not misroute to /explain");
         Must(!StudioExplainBuilder.LooksLikeDesignQuestion("/explain section"), "Slash commands are handled by slash dispatcher, not LooksLikeDesignQuestion");
+    }
 
+    private static void TestCustomFormat()
+    {
         // CSHARP-CUSTOM-FORMAT-NONZERO-DECIMAL-DIGIT gate: reject ':0.<1-9>}' custom numeric format bugs in src/**/*.cs.
         string repoDir = PlacementTests.RepoRoot();
         var badFormatSpec = new Regex(@"(?<!""):0\.[1-9]\}", RegexOptions.CultureInvariant);

@@ -44,16 +44,16 @@
                 VerticalAlignment="Center"
                 HorizontalAlignment="Center">
           <StackPanel Orientation="Horizontal">
-            <ToggleButton x:Name="ModeFlow3DButton"
+            <ToggleButton x:Name="ModeFlow3DButton" ToolTip.Tip="Inspect the foil, flow layers and section slice in 3D"
                           Classes="prop-seg"
                           IsChecked="True"
                           Content="Flow 3D"
                           AutomationProperties.Name="Flow 3D view" />
-            <ToggleButton x:Name="ModeTableButton"
+            <ToggleButton x:Name="ModeTableButton" ToolTip.Tip="Read station values and stiffness estimates as a table"
                           Classes="prop-seg"
                           Content="Table"
                           AutomationProperties.Name="Accessible data table view" />
-            <ToggleButton x:Name="ModeVerdictButton"
+            <ToggleButton x:Name="ModeVerdictButton" ToolTip.Tip="Compare accepted revisions with your brief and inspect gaps"
                           Classes="prop-seg"
                           Content="Verdict"
                           AutomationProperties.Name="Assessment verdict view" />
@@ -108,7 +108,7 @@
                      VerticalAlignment="Center"
                      TextWrapping="Wrap"
                      Text="Flow diagnostics are out of date for the active wing revision." />
-          <Button x:Name="ReEvaluateButton"
+          <Button x:Name="ReEvaluateButton" ToolTip.Tip="Recheck the current geometry against the brief"
                   Grid.Column="1"
                   Margin="{StaticResource StatusActionGap}"
                   MinHeight="{StaticResource CompactTargetSize}"
@@ -131,7 +131,7 @@
                      TextWrapping="Wrap"
                      Foreground="{DynamicResource DangerBrush}"
                      Text="An error occurred while updating Studio diagnostics. Select Retry to recover." />
-          <Button x:Name="RetryBannerButton"
+          <Button x:Name="RetryBannerButton" ToolTip.Tip="Retry the last interrupted operation"
                   Grid.Column="1"
                   Margin="{StaticResource StatusActionGap}"
                   MinHeight="{StaticResource CompactTargetSize}"
@@ -157,12 +157,12 @@
                       Orientation="Horizontal"
                       VerticalAlignment="Center"
                       Spacing="{StaticResource StackGap1}">
-            <Button x:Name="ConfigureOfflineButton"
+            <Button x:Name="ConfigureOfflineButton" ToolTip.Tip="Open assistant settings to configure a provider"
                     Margin="{StaticResource StatusActionGap}"
                     MinHeight="{StaticResource CompactTargetSize}"
                     Padding="{StaticResource ModeBarButtonPadding}"
                     Content="Configure assistant" />
-            <Button x:Name="DismissOfflineButton"
+            <Button x:Name="DismissOfflineButton" ToolTip.Tip="Dismiss the offline notice for this session"
                     Margin="{StaticResource StatusActionGap}"
                     MinHeight="{StaticResource CompactTargetSize}"
                     Padding="{StaticResource ModeBarButtonPadding}"
@@ -199,7 +199,7 @@
                        FontFamily="{StaticResource MonoFontFamily}"
                        Text="y+ p95 pending" />
           </WrapPanel>
-          <Button x:Name="StopRunButton"
+          <Button x:Name="StopRunButton" ToolTip.Tip="Request a stop and keep completed results"
                   Grid.Column="1"
                   Margin="{StaticResource StatusActionGap}"
                   MinHeight="{StaticResource CompactTargetSize}"
@@ -250,13 +250,13 @@
                              FontFamily="{StaticResource MonoFontFamily}"
                              Text="Type or paste a multi-line riding brief below, press Shift+Enter for new lines, or run a slash command:" />
                   <WrapPanel Classes="toolbar-wrap">
-                    <Button x:Name="StarterSeedRaceButton"
+                    <Button x:Name="StarterSeedRaceButton" ToolTip.Tip="Create a local race wing with /seed wingfoil-race"
                             Classes="cli-term-action"
                             Content="/seed wingfoil-race" />
-                    <Button x:Name="StarterSeedSurfButton"
+                    <Button x:Name="StarterSeedSurfButton" ToolTip.Tip="Create a local surf wing with /seed wingfoil-surf"
                             Classes="cli-term-action"
                             Content="/seed surf" />
-                    <Button x:Name="StarterGrillButton"
+                    <Button x:Name="StarterGrillButton" ToolTip.Tip="Clarify your riding goals before building a wing"
                             Classes="cli-term-action"
                             Content="/grill" />
                   </WrapPanel>
@@ -287,12 +287,12 @@
                   <StackPanel x:Name="Stage1OptionsPanel"
                               Spacing="{StaticResource StackGap1}" />
                   <WrapPanel Classes="toolbar-wrap">
-                    <Button x:Name="Stage1SeedFromBriefButton"
+                    <Button x:Name="Stage1SeedFromBriefButton" ToolTip.Tip="Create a local wing from the current brief"
                             Classes="primary"
                             Padding="{StaticResource ModeBarButtonPadding}"
                             MinHeight="{StaticResource CompactTargetSize}"
                             Content="Seed wing from brief" />
-                    <Button x:Name="Stage1DismissButton"
+                    <Button x:Name="Stage1DismissButton" ToolTip.Tip="Close the brief questions and return to the prompt"
                             Classes="cli-term-action"
                             Content="Close brief" />
                   </WrapPanel>
@@ -319,10 +319,10 @@
                               Spacing="{StaticResource StackGap1}" />
                   <run:RunsFolderPanel x:Name="Stage2RunsFolderPanel" />
                   <WrapPanel Classes="toolbar-wrap">
-                    <Button x:Name="Stage2QuickAnswerButton"
+                    <Button x:Name="Stage2QuickAnswerButton" ToolTip.Tip="Use the displayed answer for the current setup question"
                             Classes="cli-term-action"
                             Content="Use 25 kn · 90 kg · 45 cm · salt 15 C" />
-                    <Button x:Name="Stage2ConfirmRunButton"
+                    <Button x:Name="Stage2ConfirmRunButton" ToolTip.Tip="Review and confirm the run setup"
                             Classes="primary"
                             IsEnabled="False"
                             Padding="{StaticResource ModeBarButtonPadding}"
@@ -352,7 +352,7 @@
                              TextWrapping="Wrap"
                              Text="Pick 1-3 or enter a value with units and press Enter." />
                   <WrapPanel Classes="toolbar-wrap">
-                    <Button x:Name="EditGrillCancelButton"
+                    <Button x:Name="EditGrillCancelButton" ToolTip.Tip="Cancel pending edits and retain the current geometry"
                             Classes="cli-term-action"
                             Content="Cancel refinement" />
                   </WrapPanel>
@@ -384,7 +384,7 @@
                              FontFamily="{StaticResource MonoFontFamily}"
                              TextWrapping="Wrap"
                              Text="" />
-                  <TextBox x:Name="StudioBusyConsoleBox"
+                  <TextBox x:Name="StudioBusyConsoleBox" ToolTip.Tip="Read progress and select text to copy with Ctrl+C"
                            IsVisible="False"
                            IsReadOnly="True"
                            AcceptsReturn="True"
@@ -399,7 +399,7 @@
                              IsVisible="False"
                              Classes="toolbar-wrap" />
                   <WrapPanel Classes="toolbar-wrap">
-                    <Button x:Name="StudioBusyCancelButton"
+                    <Button x:Name="StudioBusyCancelButton" ToolTip.Tip="Stop the current task and retain the last accepted wing"
                             Classes="cli-term-action"
                             Content="Cancel request"
                             AutomationProperties.Name="Cancel active assistant request" />
@@ -433,7 +433,7 @@
                              Classes="pnl-note"
                              TextWrapping="Wrap"
                              Text="" />
-                  <TextBox x:Name="ByokPayloadPreviewBox"
+                  <TextBox x:Name="ByokPayloadPreviewBox" ToolTip.Tip="Review the outbound text before sending it (Ctrl+C to copy)"
                            IsVisible="False"
                            IsReadOnly="True"
                            Classes="cli-prompt"
@@ -441,19 +441,19 @@
                            MaxHeight="{StaticResource GuidedPayloadMaxHeight}"
                            AutomationProperties.Name="Redacted assistant wire payload" />
                   <WrapPanel Classes="toolbar-wrap">
-                    <Button x:Name="ByokConsentSendButton"
+                    <Button x:Name="ByokConsentSendButton" ToolTip.Tip="Send the displayed request to the selected assistant"
                             Classes="primary"
                             MinHeight="{StaticResource CompactTargetSize}"
                             Padding="{StaticResource ModeBarButtonPadding}"
                             Content="Send" />
-                    <Button x:Name="ByokInspectPayloadButton"
+                    <Button x:Name="ByokInspectPayloadButton" ToolTip.Tip="Show or hide the full request before sending"
                             Classes="cli-term-action"
                             Content="Inspect payload" />
-                    <Button x:Name="ByokOfflineFallbackButton"
+                    <Button x:Name="ByokOfflineFallbackButton" ToolTip.Tip="Use the local workflow without contacting a provider"
                             IsVisible="False"
                             Classes="cli-term-action"
                             Content="Apply offline /edit" />
-                    <Button x:Name="ByokConsentCancelButton"
+                    <Button x:Name="ByokConsentCancelButton" ToolTip.Tip="Return to the prompt without sending"
                             Classes="cli-term-action"
                             Content="Cancel" />
                   </WrapPanel>
@@ -480,15 +480,15 @@
                                        Classes="pnl-cell studio-transcript"
                                        FontFamily="{StaticResource MonoFontFamily}" />
                   <WrapPanel Classes="toolbar-wrap">
-                    <Button x:Name="CadProposalApplyButton"
+                    <Button x:Name="CadProposalApplyButton" ToolTip.Tip="Apply this geometry change as one revision (Ctrl+Z to undo)"
                             Classes="primary"
                             Padding="{StaticResource ModeBarButtonPadding}"
                             MinHeight="{StaticResource CompactTargetSize}"
                             Content="{x:Static studio:StudioCopy.CadProposalApply}" />
-                    <Button x:Name="CadProposalCorrectButton"
+                    <Button x:Name="CadProposalCorrectButton" ToolTip.Tip="Return the original request to the prompt for changes"
                             Classes="cli-term-action"
                             Content="{x:Static studio:StudioCopy.CadProposalCorrect}" />
-                    <Button x:Name="CadProposalRejectButton"
+                    <Button x:Name="CadProposalRejectButton" ToolTip.Tip="Discard this preview and keep the active revision"
                             Classes="cli-term-action"
                             Content="{x:Static studio:StudioCopy.CadProposalReject}" />
                   </WrapPanel>
@@ -513,19 +513,19 @@
                                BorderThickness="{StaticResource NoInset}"
                                AutomationProperties.Name="{x:Static studio:StudioCopy.EvalRunningHeader}" />
                   <WrapPanel Classes="toolbar-wrap">
-                    <Button x:Name="EvalRunNowButton"
+                    <Button x:Name="EvalRunNowButton" ToolTip.Tip="Check the selected model against Studio tasks"
                             Classes="primary"
                             Padding="{StaticResource ModeBarButtonPadding}"
                             MinHeight="{StaticResource CompactTargetSize}"
                             Content="{x:Static studio:StudioCopy.EvalRunNow}" />
-                    <Button x:Name="EvalCancelButton"
+                    <Button x:Name="EvalCancelButton" ToolTip.Tip="Cancel the model check"
                             IsVisible="False"
                             Classes="cli-term-action"
                             Content="{x:Static studio:StudioCopy.EvalCancel}" />
-                    <Button x:Name="EvalOpenSettingsButton"
+                    <Button x:Name="EvalOpenSettingsButton" ToolTip.Tip="Choose the assistant model and its connection"
                             Classes="cli-term-action"
                             Content="{x:Static studio:StudioCopy.EvalOpenSettings}" />
-                    <Button x:Name="EvalContinueOfflineButton"
+                    <Button x:Name="EvalContinueOfflineButton" ToolTip.Tip="Keep working with local tools only"
                             Classes="cli-term-action"
                             Content="{x:Static studio:StudioCopy.EvalContinueOffline}" />
                   </WrapPanel>
@@ -543,7 +543,7 @@
                                Classes="cli-prompt-prefix"
                                Margin="{StaticResource GlyphGap}"
                                Text="new ❯" />
-                    <TextBox x:Name="CommandInputBox"
+                    <TextBox x:Name="CommandInputBox" ToolTip.Tip="Type a riding brief or slash command. Enter submits, Shift+Enter adds a line"
                              Grid.Column="1"
                              Classes="cli-prompt"
                              AcceptsReturn="True"
@@ -604,12 +604,12 @@
                           Orientation="Horizontal"
                           VerticalAlignment="Center"
                           Spacing="{StaticResource StackGap1}">
-                <Button x:Name="JumpTailButton"
+                <Button x:Name="JumpTailButton" ToolTip.Tip="Scroll to the active prompt"
                         IsVisible="False"
                         Classes="cli-term-action"
                         Content="↓ Active prompt"
                         AutomationProperties.Name="Jump to active prompt" />
-                <ToggleButton x:Name="WidePromptButton"
+                <ToggleButton x:Name="WidePromptButton" ToolTip.Tip="Toggle expanded prompt editing"
                               Classes="viewport-chip"
                               Content="{x:Static studio:StudioCopy.WidePrompt}"
                               AutomationProperties.Name="{x:Static studio:StudioCopy.WidePrompt}" />
@@ -618,7 +618,7 @@
                         Content="{x:Static studio:StudioCopy.PromptLayoutInlineLabel}"
                         ToolTip.Tip="{x:Static studio:StudioCopy.PromptLayoutToggleName}"
                         AutomationProperties.Name="{x:Static studio:StudioCopy.PromptLayoutToggleName}" />
-                <Button x:Name="RunCommandButton"
+                <Button x:Name="RunCommandButton" ToolTip.Tip="Submit the current prompt (Enter)"
                         Classes="cli-term-action"
                         Content="↵ Run"
                         AutomationProperties.Name="Run Studio command" />
@@ -677,28 +677,34 @@
                   </StackPanel>
                 </Border>
 
+                <Button x:Name="FineTuneCadButton" Classes="viewport-chip" Content="Fine-tune in CAD (Ctrl+\)"
+                        AutomationProperties.Name="Fine-tune in CAD" ToolTip.Tip="Open the active revision in four-view CAD (Ctrl+\ switches workspaces)" />
+                <Button x:Name="EditSectionAtEtaButton" Classes="viewport-chip" Content="Edit 2D Section at η →"
+                        AutomationProperties.Name="Edit 2D Section at η" ToolTip.Tip="Open the section editor at the station nearest the slice" />
+                <Button x:Name="RunPolarSweepButton" Classes="viewport-chip" Content="Run Polar Sweep →"
+                        AutomationProperties.Name="Run Polar Sweep" ToolTip.Tip="Open Experiments to configure a sweep over operating points" />
                 <!-- Flow & Structural Layer Toggles -->
-                <ToggleButton x:Name="LayerSurfaceCpToggle"
+                <ToggleButton x:Name="LayerSurfaceCpToggle" ToolTip.Tip="Show pressure coefficient on the wing surface"
                               Classes="viewport-chip"
                               IsChecked="True"
                               Content="Surface Cp" />
-                <ToggleButton x:Name="LayerWallShearToggle"
+                <ToggleButton x:Name="LayerWallShearToggle" ToolTip.Tip="Inspect wall shear and signs of flow reversal"
                               Classes="viewport-chip"
                               IsChecked="False"
                               Content="Wall Shear" />
-                <ToggleButton x:Name="LayerStreamlinesToggle"
+                <ToggleButton x:Name="LayerStreamlinesToggle" ToolTip.Tip="Show paths through the velocity field"
                               Classes="viewport-chip"
                               IsChecked="True"
                               Content="Streamlines" />
-                <ToggleButton x:Name="LayerTipVortexToggle"
+                <ToggleButton x:Name="LayerTipVortexToggle" ToolTip.Tip="Inspect rotating flow behind the wingtip"
                               Classes="viewport-chip"
                               IsChecked="True"
                               Content="Tip Vortex" />
-                <ToggleButton x:Name="LayerYPlusWallToggle"
+                <ToggleButton x:Name="LayerYPlusWallToggle" ToolTip.Tip="Check near-wall mesh resolution"
                               Classes="viewport-chip"
                               IsChecked="False"
                               Content="y+ Wall" />
-                <ToggleButton x:Name="LayerDeflectionGhostToggle"
+                <ToggleButton x:Name="LayerDeflectionGhostToggle" ToolTip.Tip="Compare the unloaded shape with estimated bending under 2g"
                               Classes="viewport-chip"
                               IsChecked="True"
                               Content="2g Deflection Ghost" />
@@ -713,7 +719,7 @@
                             Spacing="{StaticResource StackGap1}"
                             IsVisible="False" />
                 <!-- Ruling 356 STU-SPLIT: the side pane's compact toggle; it also collapses by itself when the viewer is narrow -->
-                <ToggleButton x:Name="SidePaneToggleChip"
+                <ToggleButton x:Name="SidePaneToggleChip" ToolTip.Tip="Show or hide curves and section pressure"
                               Classes="viewport-chip"
                               IsChecked="True"
                               Content="{x:Static studio:StudioCopy.SidePaneHide}"
@@ -735,15 +741,15 @@
                     <!-- Ruling 350 B: one chart at a time; the designer's pick holds until the next run starts -->
                     <Border Classes="prop-seg-box" HorizontalAlignment="Stretch">
                       <UniformGrid x:Name="SidePaneChartSelector" Rows="1" Columns="3">
-                        <ToggleButton x:Name="SidePaneRunCurvesButton" Classes="prop-seg" HorizontalAlignment="Stretch" IsChecked="True"
+                        <ToggleButton x:Name="SidePaneRunCurvesButton" ToolTip.Tip="Track residuals and forces over the run" Classes="prop-seg" HorizontalAlignment="Stretch" IsChecked="True"
                                       AutomationProperties.Name="{x:Static studio:StudioCopy.SidePaneRunCurves}">
                           <TextBlock Text="{x:Static studio:StudioCopy.SidePaneRunCurves}" TextWrapping="Wrap" TextAlignment="Center" />
                         </ToggleButton>
-                        <ToggleButton x:Name="SidePaneSpeedCurveButton" Classes="prop-seg" HorizontalAlignment="Stretch"
+                        <ToggleButton x:Name="SidePaneSpeedCurveButton" ToolTip.Tip="Compare results across solved speeds" Classes="prop-seg" HorizontalAlignment="Stretch"
                                       AutomationProperties.Name="{x:Static studio:StudioCopy.SidePaneSpeedCurve}">
                           <TextBlock Text="{x:Static studio:StudioCopy.SidePaneSpeedCurve}" TextWrapping="Wrap" TextAlignment="Center" />
                         </ToggleButton>
-                        <ToggleButton x:Name="SidePanePressureButton" Classes="prop-seg" HorizontalAlignment="Stretch"
+                        <ToggleButton x:Name="SidePanePressureButton" ToolTip.Tip="Read the pressure profile at the slice" Classes="prop-seg" HorizontalAlignment="Stretch"
                                       AutomationProperties.Name="{x:Static studio:StudioCopy.SidePanePressure}">
                           <TextBlock Text="{x:Static studio:StudioCopy.SidePanePressure}" TextWrapping="Wrap" TextAlignment="Center" />
                         </ToggleButton>
@@ -817,20 +823,20 @@
                                Text="η +0.28" />
                   </Grid>
                   <WrapPanel Classes="toolbar-wrap">
-                    <Button x:Name="SliceRootButton"
+                    <Button x:Name="SliceRootButton" ToolTip.Tip="Move the section to the centerline (/slice 0)"
                             MinHeight="{StaticResource CompactTargetSize}"
                             Padding="{StaticResource ModeBarButtonPadding}"
                             Content="Root 0.00" />
-                    <Button x:Name="SlicePeakButton"
+                    <Button x:Name="SlicePeakButton" ToolTip.Tip="Move to the inboard station (/slice 0.38)"
                             MinHeight="{StaticResource CompactTargetSize}"
                             Padding="{StaticResource ModeBarButtonPadding}"
                             Content="Peak 0.38" />
-                    <Button x:Name="SliceTipButton"
+                    <Button x:Name="SliceTipButton" ToolTip.Tip="Move near the wingtip (/slice 0.85)"
                             MinHeight="{StaticResource CompactTargetSize}"
                             Padding="{StaticResource ModeBarButtonPadding}"
                             Content="Tip 0.85" />
                   </WrapPanel>
-                  <Slider x:Name="SliceEtaSlider"
+                  <Slider x:Name="SliceEtaSlider" ToolTip.Tip="Move along the span with the arrow keys or /slice"
                           Minimum="-0.96"
                           Maximum="0.96"
                           Value="0.28"
@@ -865,6 +871,7 @@
                         HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="{StaticResource StackGap3}">
               <TextBlock Classes="heading" Text="Diagnostics Table" />
+              <TextBlock x:Name="TableBriefGoals" Classes="pnl-note" TextWrapping="Wrap" />
 
               <!-- Active Slice Station Readings -->
               <Border Background="{DynamicResource SurfaceBrush}"
@@ -941,7 +948,9 @@
                       CornerRadius="{StaticResource SolverCardRadius}"
                       Padding="{StaticResource SolverCardPadding}">
                 <StackPanel Spacing="{StaticResource StackGap2}">
-                  <TextBlock Classes="prop-title" Text="Preliminary Stiffness Sizing" />
+                  <WrapPanel x:Name="StiffnessHeading" Classes="toolbar-wrap">
+                    <TextBlock Classes="prop-title" Text="Preliminary Stiffness Sizing" />
+                  </WrapPanel>
                   <TextBlock x:Name="TableStiffnessDisclosure"
                              Classes="pnl-note"
                              Foreground="{DynamicResource WarningBrush}"
@@ -963,6 +972,7 @@
                         MaxWidth="{StaticResource SolverCardMaxWidth}"
                         HorizontalAlignment="Left">
               <TextBlock Classes="heading" Text="Assessment Verdict" />
+              <StackPanel x:Name="RevisionScorecardPanel" Spacing="{StaticResource StackGap2}" />
 
               <!-- Part 1: Original Intent -->
               <Border Background="{DynamicResource SurfaceBrush}"
@@ -990,7 +1000,7 @@
                                VerticalAlignment="Center"
                                Classes="caption"
                                Text="2 · QUALITATIVE &amp; QUANTITATIVE ASSESSMENT" />
-                    <Button x:Name="VerdictAssistantRewriteButton"
+                    <Button x:Name="VerdictAssistantRewriteButton" ToolTip.Tip="Request an assistant summary of the measured evidence"
                             Grid.Column="1"
                             Classes="cli-term-action"
                             Content="Explain with assistant" />

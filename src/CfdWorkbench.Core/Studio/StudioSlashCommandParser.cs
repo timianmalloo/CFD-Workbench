@@ -348,6 +348,9 @@ public static class StudioSlashCommandParser
             return Fail(SyntaxErrorCode, $"Usage: {verb} washout|tc|tip|tip-chord|root-chord|taper|ar|area|span|sweep|straighten <value> [options]");
 
         string rawTarget = tokens[1].ToLowerInvariant();
+        if (!isTweak && tokens.Count == 3 && rawTarget == "dihedral" &&
+            tokens[2].ToLowerInvariant() is "moustache" or "seagull")
+            return Ok(new StudioSlashCommand.Edit(raw, "dihedral", 0, "moustache", false));
         string target = rawTarget switch
         {
             "washout" or "twist" => "washout",
@@ -1196,6 +1199,7 @@ public static class StudioEditExecutor
 
         return edit.Target switch
         {
+            "dihedral" when edit.Unit == "moustache" => ExecuteMoustache(session, opId),
             "washout" => ExecuteWashoutEdit(session, edit.Value, opId),
             "tc" => ExecuteThicknessEdit(session, edit.Value, edit.Unit, edit.IsDelta, opId),
             "tip" => ExecuteTipCornerEdit(session, edit.Value, edit.Unit, edit.IsDelta, edit.Rail ?? "leading", edit.SweepDeltaDeg, edit.TipShape, edit.StraightenFactor, opId),
@@ -1292,6 +1296,33 @@ public static class StudioEditExecutor
                 tweak.TipShape,
                 tweak.StraightenFactor),
             opId);
+
+    private static StudioCommandOutcome ExecuteMoustache(AuthoringSession session, string opId)
+    {
+        try
+        {
+            var snap = session.Snapshot();
+            var points = Channels.View(snap.Source, "dihedral", "Accepted", 0).Points;
+            // Preserve the mirror tangent. Scale the crown and droop to the half span.
+            double halfSpan = points[^1].SpanMeters;
+            double Elevation(double eta) => halfSpan * (eta < 0.35
+                ? 0.045 * Math.Sin(eta / 0.35 * Math.PI * 0.5)
+                : 0.045 - 0.10 * Math.Pow((eta - 0.35) / 0.65, 2));
+            var bytes = FoilSource.PatchControlValues(snap.Source,
+                points.Skip(2).Select(p => ("dihedral", p.Id, Elevation(p.Eta))).ToArray());
+            var sections = Placement.Sections(bytes, [0, 0.35, 1], [0, 0.5, 1], CancellationToken.None);
+            if (sections[0].Frame.ElevationMeters != 0 || sections[1].Frame.ElevationMeters <= 0 ||
+                sections[2].Frame.ElevationMeters >= 0)
+                return new(false, false, "edit", "Add an inboard elevation control point in CAD first.");
+            string accepted = session.CommitAssistantEdit(opId, snap.AcceptedId, bytes);
+            return new(true, true, "edit", "Moustache arch applied with a raised inner wing and drooping tips.",
+                AcceptedId: accepted, SurfaceHash: session.Snapshot().SurfaceHash, RequestedLens: "Foil");
+        }
+        catch (ContractError ex)
+        {
+            return new(false, false, "edit", SanitizeReason(ex.Reason ?? "Elevation edit refused."), RefusalCode: ex.Code);
+        }
+    }
 
     private static StudioCommandOutcome ExecuteWashoutEdit(AuthoringSession session, double deltaDeg, string opId)
     {

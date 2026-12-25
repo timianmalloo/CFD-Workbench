@@ -62,6 +62,10 @@ public static class StudioBriefExtractor
         @"\b(?:reshape|re-?profile|sculpt|modify|adjust|tweak|refine|tune|thin|thicken|narrow|widen|flatten|camber|sweep|taper|twist|attach|add|remove)\b|\b(?:outer\s+(?:foil|wing|panel|span)|inner\s+(?:foil|wing)|wing-?tips?|mid-?span|root\s+section|tip\s+section)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    private static readonly Regex FoilMassRegex = new(
+        @"\b(?:total\s+)?foil\s+(?:mass|weight)\s*(?:less\s+than|under|below|<=?|:|=|of)?\s*(\d+(?:\.\d+)?)\s*kg\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private static readonly Regex RiderMassNounBeforeRegex = new(
         @"\b(\d+(?:\.\d+)?)\s*(?:kg|kilos?)\b\s+(?:rider|pilot|surfer|foiler|person|body)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -95,7 +99,7 @@ public static class StudioBriefExtractor
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex AspectRatioRangeRegex = new(
-        @"\b(?:aspect\s+ratio|ar)\b[^0-9\n.;]{0,24}?(\d+(?:\.\d+)?)\s*(?:to|-|\.\.|\u2013)\s*(\d+(?:\.\d+)?)\b",
+        @"\b(?:aspect\s+ratio|ar)\b\s*(?:(?<between>between)|above|of|:|=)?\s*(\d+(?:\.\d+)?)\s*(?:to|-|\.\.|\u2013|but\s+no\s+more\s+than|(?(between)and|(?!)))\s*(\d+(?:\.\d+)?)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex AspectRatioRegex = new(
@@ -139,7 +143,7 @@ public static class StudioBriefExtractor
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex TempCelsiusRegex = new(
-        @"\b(\d+(?:\.\d+)?)\s*(?:\u00B0\s*C|degrees?\s*C|celsius)\b",
+        @"\b(\d+(?:\.\d+)?)\s*(?:\u00B0\s*C|degrees?\s*C(?:elsius)?|celsius)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex HighStiffnessRegex = new(
@@ -168,7 +172,17 @@ public static class StudioBriefExtractor
 
         // 2. Rider mass
         var riderFields = baseDoc.Rider.Fields.ToList();
-        if (TryExtractRiderMassKg(text, out double riderKg))
+        if (FoilMassRegex.Match(text) is { Success: true } foil &&
+            TryParseDouble(foil.Groups[1].Value, out double foilKg) && foilKg is > 0 and <= 200)
+        {
+            var tag = Regex.IsMatch(foil.Value, @"less\s+than|under|below|<", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
+                ? stated with { Rationale = "Upper limit" } : stated;
+            ReplaceOrAdd(riderFields, f => f.Key == "foil_mass",
+                new FoilReqRiderField("foil_mass", new FoilReqQty(foilKg, "kg"), tag));
+            summaries.Add(foil.Value);
+            matched = true;
+        }
+        if (TryExtractRiderMassKg(FoilMassRegex.Replace(text, " "), out double riderKg))
         {
             ReplaceOrAdd(
                 riderFields,
@@ -280,28 +294,22 @@ public static class StudioBriefExtractor
         if (AspectRatioRangeRegex.Match(text) is { Success: true } arRange &&
             TryParseDouble(arRange.Groups[1].Value, out double arLo) &&
             TryParseDouble(arRange.Groups[2].Value, out double arHi) &&
-            arHi >= arLo &&
-            0.5 * (arLo + arHi) is >= 3.0 and <= 22.0)
+            arHi >= arLo && arLo >= 3 && arHi <= 22)
         {
-            double arMid = Math.Round(0.5 * (arLo + arHi), 2);
-            var arQty = new FoilReqQty(arMid, null);
-            ReplaceOrAdd(
-                envelope,
-                c => c.Key == "target_ar",
-                new FoilReqConstraint("target_ar", "~", arQty, false, new FoilReqPriority("soft", 0.85), stated));
+            envelope.RemoveAll(c => c.Key == "target_ar");
+            envelope.Add(new FoilReqConstraint("target_ar", ">=", new FoilReqQty(arLo, null), false, new FoilReqPriority("hard"), stated));
+            envelope.Add(new FoilReqConstraint("target_ar", "<=", new FoilReqQty(arHi, null), false, new FoilReqPriority("hard"), stated));
             matched = true;
-            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"AR ~ {arMid:0.##}"));
+            summaries.Add(FormattableString.Invariant($"AR {arLo:0.##} to {arHi:0.##}"));
         }
         else if (AspectRatioRegex.Match(text) is { Success: true } arMatch &&
                  TryParseDouble(arMatch.Groups[2].Value, out double arVal) &&
                  arVal is >= 3.0 and <= 22.0)
         {
+            envelope.RemoveAll(c => c.Key == "target_ar");
             string arComp = NormalizeFoilReqComparator(arMatch.Groups[1].Value);
             var arQty = new FoilReqQty(Math.Round(arVal, 2), null);
-            ReplaceOrAdd(
-                envelope,
-                c => c.Key == "target_ar",
-                new FoilReqConstraint("target_ar", arComp, arQty, false, new FoilReqPriority("soft", 0.85), stated));
+            envelope.Add(new FoilReqConstraint("target_ar", arComp, arQty, false, new FoilReqPriority("soft", 0.85), stated));
             matched = true;
             summaries.Add(string.Create(CultureInfo.InvariantCulture, $"AR {arComp} {arVal:0.##}"));
         }
@@ -484,7 +492,8 @@ public static class StudioBriefExtractor
             double.IsFinite(arQ.Value) &&
             arQ.Value is >= 3.0 and <= 22.0)
         {
-            sb.Append(CultureInfo.InvariantCulture, $" --ar {arQ.Value:0.##}");
+            double ar = doc.Envelope.Where(c => c.Key == "target_ar" && c.Quantity != null).Average(c => c.Quantity!.Value);
+            sb.Append(CultureInfo.InvariantCulture, $" --ar {ar:0.##}");
         }
 
         if (doc.FindConstraint("root_tc") is { IsUnknown: false, Tag.Kind: "@stated", Quantity: { } tcQ } &&
@@ -547,7 +556,7 @@ public static class StudioBriefExtractor
         }
 
         bool isWindfoil = Regex.IsMatch(cleaned, @"\b(?:wind-?foil|iqfoil)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        bool isWingfoil = Regex.IsMatch(cleaned, @"\b(?:wing-?foil|hand\s+wing|wind\s+range)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        bool isWingfoil = Regex.IsMatch(cleaned, @"\b(?:wing[ -]?foil(?:ing)?|hand\s+wing|wind\s+range)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         // Inspect explicit "purpose ..." clause first if present, falling back to cleaned body
         string purposeFocus = PurposeClauseRegex.Match(cleaned) is { Success: true } pm

@@ -58,7 +58,8 @@ internal sealed class CouncilConsentCard : Border
             if (e.Key is Key.Enter or Key.Return)
                 e.Handled = true;
         };
-        root.Children.Add(HeadingControl);
+        root.Children.Add(new WrapPanel { Classes = { "toolbar-wrap" },
+            Children = { HeadingControl, StudioWorkspaceView.ExplainAt(this, "workflow.multi-model-council") } });
 
         int maxOutputTokens = consent.Seats.Count > 0 ? consent.Seats.Max(s => s.PerRequestMaxTokens) : 8_192;
         var summaryText = new TextBlock
@@ -196,6 +197,11 @@ internal sealed class CouncilConsentCard : Border
         actions.Children.Add(CancelButton);
         root.Children.Add(actions);
 
+        ToolTip.SetTip(PacketPreviewBox, "Review the exact request before sending it (Ctrl+C to copy)");
+        ToolTip.SetTip(AutoApproveSessionCheck, "Allow later council runs in this session without another confirmation");
+        ToolTip.SetTip(ShowPacketButton, "Show or hide the outbound design packet");
+        ToolTip.SetTip(ApproveButton, "Send this design packet to the listed providers");
+        ToolTip.SetTip(CancelButton, "Return without contacting providers (Esc)");
         Child = root;
 
         KeyDown += (_, e) =>
