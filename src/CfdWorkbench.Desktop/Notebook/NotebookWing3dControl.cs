@@ -56,6 +56,9 @@ public sealed class NotebookWing3dControl : UserControl
             Content = "Shaded",
             IsChecked = true
         };
+        AutomationProperties.SetName(shadedButton, "Shaded 3D wing display");
+        ToolTip.SetTip(shadedButton, "Render the 3D wing candidate with lit shaded surfaces (W toggles wireframe)");
+
         wireframeButton = new ToggleButton
         {
             Name = "Wing3dWireframeButton",
@@ -63,10 +66,24 @@ public sealed class NotebookWing3dControl : UserControl
             Content = "Wireframe",
             IsChecked = false
         };
+        AutomationProperties.SetName(wireframeButton, "Wireframe 3D wing display");
+        ToolTip.SetTip(wireframeButton, "Render the 3D wing candidate as a wireframe station mesh (W)");
+
         var isoButton = new Button { Name = "Wing3dIsoButton", Classes = { "viewport-cam" }, Content = "Iso" };
+        AutomationProperties.SetName(isoButton, "Isometric 3D camera");
+        ToolTip.SetTip(isoButton, "Reset 3D wing camera to isometric view (Home)");
+
         var topButton = new Button { Name = "Wing3dTopButton", Classes = { "viewport-cam" }, Content = "Top" };
+        AutomationProperties.SetName(topButton, "Top 3D camera");
+        ToolTip.SetTip(topButton, "Align 3D wing camera to top planform view");
+
         var frontButton = new Button { Name = "Wing3dFrontButton", Classes = { "viewport-cam" }, Content = "Front" };
+        AutomationProperties.SetName(frontButton, "Front 3D camera");
+        ToolTip.SetTip(frontButton, "Align 3D wing camera to front anhedral and arch elevation");
+
         var sideButton = new Button { Name = "Wing3dSideButton", Classes = { "viewport-cam" }, Content = "Side" };
+        AutomationProperties.SetName(sideButton, "Side 3D camera");
+        ToolTip.SetTip(sideButton, "Align 3D wing camera to starboard profile elevation");
 
         shadedButton.Click += (_, _) => SetDisplayMode(DisplayMode.Shaded);
         wireframeButton.Click += (_, _) => SetDisplayMode(DisplayMode.Wireframe);

@@ -1,20 +1,24 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:common="using:CfdWorkbench.Desktop.Common"
              xmlns:setup="using:CfdWorkbench.Desktop.Setup"
              x:Class="CfdWorkbench.Desktop.Setup.SetupWorkspaceView">
   <!-- Area 1 Setup & Goal State surface (Ruling 277: switched from ActivityRail; no bottom navbar clearance). -->
   <Grid RowDefinitions="Auto,*" Background="{DynamicResource CanvasBrush}">
-    <!-- Header bar: sub-tabs, recipe status chip, brief/goal version, Open in CAD -->
+    <!-- Header bar: sub-tabs, recipe status chip, brief/goal version, handoffs -->
     <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
             BorderThickness="{StaticResource PropRuleBottom}" Padding="{StaticResource Space2}">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap2}">
         <WrapPanel Grid.Column="0" Orientation="Horizontal" Classes="toolbar-wrap" VerticalAlignment="Center">
           <ToggleButton x:Name="SubTabBriefButton" Content="Brief &amp; targets" IsChecked="True"
-                        AutomationProperties.Name="Setup brief and soft targets tab" />
+                        AutomationProperties.Name="Setup brief and soft targets tab"
+                        ToolTip.Tip="Edit discipline preset, soft planform targets, rider mass, water properties, and submergence depth" />
           <ToggleButton x:Name="SubTabGoalButton" Content="Goal state &amp; feasibility"
-                        AutomationProperties.Name="Goal state and feasibility tab" />
+                        AutomationProperties.Name="Goal state and feasibility tab"
+                        ToolTip.Tip="Inspect derived operating points, lift demands, cavitation screen, and editable Goal state constraints" />
           <ToggleButton x:Name="SubTabChecksButton" Content="Checks &amp; DRC"
-                        AutomationProperties.Name="Class rules and sanity checks tab" />
+                        AutomationProperties.Name="Class rules and sanity checks tab"
+                        ToolTip.Tip="Review class-rule compliance checks, manufacturing bounds, and recorded exclusions" />
         </WrapPanel>
         <WrapPanel Grid.Column="1" Orientation="Horizontal" Classes="toolbar-wrap" HorizontalAlignment="Right" VerticalAlignment="Center">
           <Border Background="{DynamicResource SurfaceSoftBrush}" BorderBrush="{DynamicResource LineBrush}"
@@ -27,19 +31,26 @@
             <TextBlock x:Name="VersionChip" VerticalAlignment="Center" FontSize="{StaticResource CaptionSize}"
                        Foreground="{DynamicResource MutedBrush}" Text="Brief v0 · Goal v0" />
           </Border>
+          <Button x:Name="SetupOpenStudioButton" Content="Open in Studio →" MinHeight="{StaticResource ControlHeight}"
+                  AutomationProperties.Name="Open active foil in CFD Studio"
+                  ToolTip.Tip="Switch to CFD Studio prompt and 3D flow workspace with active setup physics (Ctrl+\)" />
+          <Button x:Name="SetupEvaluateAnalysisButton" Content="Evaluate in Analysis →" MinHeight="{StaticResource ControlHeight}"
+                  AutomationProperties.Name="Evaluate active foil in Analysis"
+                  ToolTip.Tip="Switch to Area 3 Analysis to run fast VLM and panel checks (Ctrl+Shift+A)" />
           <Button x:Name="OpenInCadButton" Content="Open in CAD" MinHeight="{StaticResource ControlHeight}"
-                  AutomationProperties.Name="Switch to CAD workspace" />
+                  AutomationProperties.Name="Switch to CAD workspace"
+                  ToolTip.Tip="Switch to Area 2 CAD to sculpt the active hydrofoil planform and 2D sections" />
         </WrapPanel>
       </Grid>
     </Border>
 
     <!-- Two-column workspace (window never scrolls; internal scroll per pane) -->
     <Grid Grid.Row="1" ColumnDefinitions="*,*" Margin="{StaticResource Space2}">
-      <!-- Left column: AI-02 language slot + active sub-tab content -->
+      <!-- Left column: AI language slot + active sub-tab content -->
       <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                     Padding="{StaticResource Space1}">
         <StackPanel Spacing="{StaticResource StackGap2}">
-          <!-- AI-02 Language entry slot (COPY-79 / COPY-53 no-key state; never blocks offline form, AI-01) -->
+          <!-- Language entry slot (no-key state never blocks offline form) -->
           <Border x:Name="AiLanguageCard" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
                   BorderThickness="{StaticResource HairlineThickness}" Padding="{StaticResource Space2}">
             <StackPanel Spacing="{StaticResource StackGap1}">
@@ -51,7 +62,8 @@
                     <TextBlock x:Name="LanguageUsageChipText" Classes="pnl-cell" Foreground="{DynamicResource MutedBrush}" Text="Used 0/50 today" />
                   </Border>
                   <Button x:Name="LanguageConfigureKeyButton" Content="Configure key" Margin="{StaticResource UnitGap}"
-                          MinHeight="{StaticResource CompactTargetSize}" AutomationProperties.Name="Configure API key" />
+                          MinHeight="{StaticResource CompactTargetSize}" AutomationProperties.Name="Configure API key"
+                          ToolTip.Tip="Open Assistant Settings to configure or evaluate a BYOK API key" />
                 </WrapPanel>
                 <TextBlock x:Name="LanguageCardTitle" Text="Describe a starting design" FontWeight="SemiBold"
                            FontSize="{DynamicResource PropTitleSize}" Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" />
@@ -62,12 +74,15 @@
               <Grid ColumnDefinitions="*,Auto">
                 <TextBox x:Name="LanguagePromptBox" Grid.Column="0" IsEnabled="False"
                          Watermark="Describe discipline, rider weight, wind range, and goals…"
-                         AutomationProperties.Name="Describe a starting design prompt" />
+                         AutomationProperties.Name="Describe a starting design prompt"
+                         ToolTip.Tip="Enter a plain-English riding brief so the assistant can propose tagged setup targets" />
                 <Button x:Name="LanguageSubmitButton" Grid.Column="1" Content="Draft brief" IsEnabled="False"
-                        Margin="{StaticResource UnitGap}" AutomationProperties.Name="Submit language brief" />
+                        Margin="{StaticResource UnitGap}" AutomationProperties.Name="Submit language brief"
+                        ToolTip.Tip="Preview redacted payload and draft setup targets from your riding description" />
               </Grid>
               <TextBlock x:Name="LanguageStatusText" IsVisible="False" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                          Foreground="{DynamicResource MutedBrush}" />
+              <common:AiNextActionsBar x:Name="SetupAiNextActionsBar" />
             </StackPanel>
           </Border>
 
@@ -79,19 +94,24 @@
                 <DockPanel>
                   <TextBlock DockPanel.Dock="Right" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}"
                              Text="Stated · Inferred · Defaulted" VerticalAlignment="Center" />
-                  <TextBlock Text="Discipline &amp; class rule" FontWeight="SemiBold" FontSize="{DynamicResource PropTitleSize}"
-                             Foreground="{DynamicResource InkBrush}" />
+                  <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+                    <TextBlock Text="Discipline &amp; class rule" FontWeight="SemiBold" FontSize="{DynamicResource PropTitleSize}"
+                               Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" />
+                    <common:ExplainFlyoutButton x:Name="ExplainClassRulesBriefButton" TopicId="setup.class-rules-drc" />
+                  </StackPanel>
                 </DockPanel>
                 <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto">
                   <StackPanel Grid.Row="0" Grid.Column="0" Spacing="{StaticResource StackGap1}">
                     <TextBlock Text="Purpose / discipline preset" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
                     <ComboBox x:Name="PurposePicker" HorizontalAlignment="Stretch"
-                              AutomationProperties.Name="Discipline preset picker" />
+                              AutomationProperties.Name="Discipline preset picker"
+                              ToolTip.Tip="Choose a foiling discipline preset to load starting planform targets, speed band, and load defaults" />
                   </StackPanel>
                   <StackPanel Grid.Row="0" Grid.Column="1" Spacing="{StaticResource StackGap1}" Margin="{StaticResource UnitGap}">
                     <TextBlock Text="Class rule preset" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
                     <ComboBox x:Name="ClassRulePicker" HorizontalAlignment="Stretch"
-                              AutomationProperties.Name="Class rule preset picker" />
+                              AutomationProperties.Name="Class rule preset picker"
+                              ToolTip.Tip="Choose a racing class rule set or open class envelope for deterministic DRC checks" />
                   </StackPanel>
                 </Grid>
                 <Border x:Name="WakefoilBanner" IsVisible="False" Background="{DynamicResource SurfaceSoftBrush}"
@@ -113,50 +133,81 @@
             <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
                     BorderThickness="{StaticResource HairlineThickness}" Padding="{StaticResource Space2}">
               <StackPanel Spacing="{StaticResource StackGap1}">
-                <TextBlock Text="Soft targets &amp; weights" FontWeight="SemiBold" FontSize="{DynamicResource PropTitleSize}"
-                           Foreground="{DynamicResource InkBrush}" />
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+                  <TextBlock Text="Soft targets &amp; weights" FontWeight="SemiBold" FontSize="{DynamicResource PropTitleSize}"
+                             Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" />
+                  <common:ExplainFlyoutButton x:Name="ExplainSoftTargetsButton" TopicId="setup.soft-targets" />
+                </StackPanel>
                 <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
                   <TextBlock Grid.Row="0" Grid.Column="0" Text="Target" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
                   <TextBlock Grid.Row="0" Grid.Column="1" Text="Value" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
                   <TextBlock Grid.Row="0" Grid.Column="2" Text="Weight" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" Margin="{StaticResource UnitGap}" />
 
                   <TextBlock Grid.Row="1" Grid.Column="0" Text="Max span (m)" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" />
-                  <TextBox x:Name="MaxSpanBox" Grid.Row="1" Grid.Column="1" Width="{StaticResource SetupFieldWidth}" AutomationProperties.Name="Max span in metres" />
-                  <TextBox x:Name="WeightSpanBox" Grid.Row="1" Grid.Column="2" Width="{StaticResource SetupWeightWidth}" Margin="{StaticResource UnitGap}" AutomationProperties.Name="Max span weight" />
+                  <TextBox x:Name="MaxSpanBox" Grid.Row="1" Grid.Column="1" Width="{StaticResource SetupFieldWidth}" AutomationProperties.Name="Max span in metres"
+                           ToolTip.Tip="Target maximum wingspan in metres used by the weighted planform seeder" />
+                  <TextBox x:Name="WeightSpanBox" Grid.Row="1" Grid.Column="2" Width="{StaticResource SetupWeightWidth}" Margin="{StaticResource UnitGap}" AutomationProperties.Name="Max span weight"
+                           ToolTip.Tip="Relative priority weight (0 or higher) for honoring the maximum span target" />
 
                   <TextBlock Grid.Row="2" Grid.Column="0" Text="Max chord (mm)" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" />
-                  <TextBox x:Name="MaxChordBox" Grid.Row="2" Grid.Column="1" Width="{StaticResource SetupFieldWidth}" AutomationProperties.Name="Max chord in millimetres" />
-                  <TextBox x:Name="WeightChordBox" Grid.Row="2" Grid.Column="2" Width="{StaticResource SetupWeightWidth}" Margin="{StaticResource UnitGap}" AutomationProperties.Name="Max chord weight" />
+                  <TextBox x:Name="MaxChordBox" Grid.Row="2" Grid.Column="1" Width="{StaticResource SetupFieldWidth}" AutomationProperties.Name="Max chord in millimetres"
+                           ToolTip.Tip="Target maximum root chord in millimetres used by the weighted planform seeder" />
+                  <TextBox x:Name="WeightChordBox" Grid.Row="2" Grid.Column="2" Width="{StaticResource SetupWeightWidth}" Margin="{StaticResource UnitGap}" AutomationProperties.Name="Max chord weight"
+                           ToolTip.Tip="Relative priority weight (0 or higher) for honoring the maximum root chord target" />
 
                   <TextBlock Grid.Row="3" Grid.Column="0" Text="Target area (cm²)" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" />
-                  <TextBox x:Name="TargetAreaBox" Grid.Row="3" Grid.Column="1" Width="{StaticResource SetupFieldWidth}" AutomationProperties.Name="Target area in square centimetres" />
-                  <TextBox x:Name="WeightAreaBox" Grid.Row="3" Grid.Column="2" Width="{StaticResource SetupWeightWidth}" Margin="{StaticResource UnitGap}" AutomationProperties.Name="Target area weight" />
+                  <TextBox x:Name="TargetAreaBox" Grid.Row="3" Grid.Column="1" Width="{StaticResource SetupFieldWidth}" AutomationProperties.Name="Target area in square centimetres"
+                           ToolTip.Tip="Target projected planform area in square centimetres governing takeoff lift and wing loading" />
+                  <TextBox x:Name="WeightAreaBox" Grid.Row="3" Grid.Column="2" Width="{StaticResource SetupWeightWidth}" Margin="{StaticResource UnitGap}" AutomationProperties.Name="Target area weight"
+                           ToolTip.Tip="Relative priority weight (0 or higher) for honoring the projected area target" />
 
-                  <TextBlock Grid.Row="4" Grid.Column="0" Text="Target AR (b²/S)" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" />
-                  <TextBox x:Name="TargetArBox" Grid.Row="4" Grid.Column="1" Width="{StaticResource SetupFieldWidth}" AutomationProperties.Name="Target aspect ratio" />
-                  <TextBox x:Name="WeightArBox" Grid.Row="4" Grid.Column="2" Width="{StaticResource SetupWeightWidth}" Margin="{StaticResource UnitGap}" AutomationProperties.Name="Target aspect ratio weight" />
+                  <StackPanel Grid.Row="4" Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+                    <TextBlock Text="Target AR (b²/S)" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" />
+                    <common:ExplainFlyoutButton x:Name="ExplainAspectRatioButton" TopicId="cad.aspect-ratio" />
+                  </StackPanel>
+                  <TextBox x:Name="TargetArBox" Grid.Row="4" Grid.Column="1" Width="{StaticResource SetupFieldWidth}" AutomationProperties.Name="Target aspect ratio"
+                           ToolTip.Tip="Target aspect ratio (span squared divided by area) balancing induced drag against roll inertia" />
+                  <TextBox x:Name="WeightArBox" Grid.Row="4" Grid.Column="2" Width="{StaticResource SetupWeightWidth}" Margin="{StaticResource UnitGap}" AutomationProperties.Name="Target aspect ratio weight"
+                           ToolTip.Tip="Relative priority weight (0 or higher) for honoring the target aspect ratio" />
 
                   <TextBlock Grid.Row="5" Grid.Column="0" Text="Taper ratio (λ)" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" />
-                  <TextBox x:Name="TaperBox" Grid.Row="5" Grid.Column="1" Width="{StaticResource SetupFieldWidth}" AutomationProperties.Name="Taper ratio" />
+                  <TextBox x:Name="TaperBox" Grid.Row="5" Grid.Column="1" Width="{StaticResource SetupFieldWidth}" AutomationProperties.Name="Taper ratio"
+                           ToolTip.Tip="Ratio of tip chord to root chord (0.02 to 1.00) controlling spanwise load distribution" />
 
                   <TextBlock Grid.Row="6" Grid.Column="0" Text="Root thickness (%)" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" />
-                  <TextBox x:Name="ThicknessBox" Grid.Row="6" Grid.Column="1" Width="{StaticResource SetupFieldWidth}" AutomationProperties.Name="Root thickness percent" />
+                  <TextBox x:Name="ThicknessBox" Grid.Row="6" Grid.Column="1" Width="{StaticResource SetupFieldWidth}" AutomationProperties.Name="Root thickness percent"
+                           ToolTip.Tip="Root section thickness-to-chord ratio in percent (4% to 25%) affecting spar stiffness and peak suction" />
                 </Grid>
 
                 <!-- Rider, water, depth & mast context -->
                 <Grid ColumnDefinitions="*,Auto,*,Auto" RowDefinitions="Auto,Auto,Auto">
-                  <TextBlock Grid.Row="0" Grid.Column="0" Text="Rider mass (kg)" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" />
-                  <TextBox x:Name="RiderMassBox" Grid.Row="0" Grid.Column="1" Width="{StaticResource SetupWeightWidth}" AutomationProperties.Name="Rider mass in kilograms" />
+                  <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+                    <TextBlock Text="Rider mass (kg)" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" />
+                    <common:ExplainFlyoutButton x:Name="ExplainRiderMassButton" TopicId="setup.rider-system-load" />
+                  </StackPanel>
+                  <TextBox x:Name="RiderMassBox" Grid.Row="0" Grid.Column="1" Width="{StaticResource SetupWeightWidth}" AutomationProperties.Name="Rider mass in kilograms"
+                           ToolTip.Tip="Rider body mass in kilograms combined with board and foil kit mass to compute vertical lift load" />
                   <TextBlock Grid.Row="0" Grid.Column="2" Text="Mast length (cm)" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" Margin="{StaticResource UnitGap}" />
-                  <TextBox x:Name="MastLengthBox" Grid.Row="0" Grid.Column="3" Width="{StaticResource SetupWeightWidth}" AutomationProperties.Name="Mast length in centimetres" />
+                  <TextBox x:Name="MastLengthBox" Grid.Row="0" Grid.Column="3" Width="{StaticResource SetupWeightWidth}" AutomationProperties.Name="Mast length in centimetres"
+                           ToolTip.Tip="Mast length in centimetres checked against class rules and riding submergence clearance" />
 
-                  <TextBlock Grid.Row="1" Grid.Column="0" Text="Water" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" />
-                  <ComboBox x:Name="WaterKindPicker" Grid.Row="1" Grid.Column="1" Width="{StaticResource SetupFieldWidth}" AutomationProperties.Name="Water salinity" />
+                  <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+                    <TextBlock Text="Water" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" />
+                    <common:ExplainFlyoutButton x:Name="ExplainWaterPropertiesButton" TopicId="setup.water-properties" />
+                  </StackPanel>
+                  <ComboBox x:Name="WaterKindPicker" Grid.Row="1" Grid.Column="1" Width="{StaticResource SetupFieldWidth}" AutomationProperties.Name="Water salinity"
+                            ToolTip.Tip="Select seawater or freshwater to set fluid density, viscosity, and vapor pressure" />
                   <TextBlock Grid.Row="1" Grid.Column="2" Text="Temp (°C)" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" Margin="{StaticResource UnitGap}" />
-                  <TextBox x:Name="WaterTempBox" Grid.Row="1" Grid.Column="3" Width="{StaticResource SetupWeightWidth}" AutomationProperties.Name="Water temperature in Celsius" />
+                  <TextBox x:Name="WaterTempBox" Grid.Row="1" Grid.Column="3" Width="{StaticResource SetupWeightWidth}" AutomationProperties.Name="Water temperature in Celsius"
+                           ToolTip.Tip="Water temperature in degrees Celsius (0 to 50) used for viscosity, Reynolds number, and cavitation vapor pressure" />
 
-                  <TextBlock Grid.Row="2" Grid.Column="0" Text="Depth h_ref (m)" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" />
-                  <TextBox x:Name="HRefBox" Grid.Row="2" Grid.Column="1" Width="{StaticResource SetupWeightWidth}" AutomationProperties.Name="Reference submergence depth in metres" />
+                  <StackPanel Grid.Row="2" Grid.Column="0" Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+                    <TextBlock Text="Depth h_ref (m)" VerticalAlignment="Center" Foreground="{DynamicResource InkBrush}" />
+                    <common:ExplainFlyoutButton x:Name="ExplainSubmergenceDepthButton" TopicId="setup.submergence-depth" />
+                    <common:ExplainFlyoutButton x:Name="ExplainFroudeDepthButton" TopicId="setup.froude-depth-number" />
+                  </StackPanel>
+                  <TextBox x:Name="HRefBox" Grid.Row="2" Grid.Column="1" Width="{StaticResource SetupWeightWidth}" AutomationProperties.Name="Reference submergence depth in metres"
+                           ToolTip.Tip="Reference front-wing submergence depth in metres below the water surface for cavitation sigma and h/c checks" />
                 </Grid>
 
                 <Border x:Name="ValidationBanner" IsVisible="False" Background="{DynamicResource SurfaceSoftBrush}"
@@ -169,13 +220,16 @@
             </Border>
           </StackPanel>
 
-          <!-- Sub-tab 2: Goal state & Feasibility (GOAL-01, GOAL-02, GOAL-03) -->
+          <!-- Sub-tab 2: Goal state & Feasibility -->
           <StackPanel x:Name="GoalPanel" IsVisible="False" Spacing="{StaticResource StackGap2}">
             <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
                     BorderThickness="{StaticResource HairlineThickness}" Padding="{StaticResource Space2}">
               <StackPanel Spacing="{StaticResource StackGap1}">
-                <TextBlock Text="Goal state operating points &amp; feasibility" FontWeight="SemiBold"
-                           FontSize="{DynamicResource PropTitleSize}" Foreground="{DynamicResource InkBrush}" />
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+                  <TextBlock Text="Goal state operating points &amp; feasibility" FontWeight="SemiBold"
+                             FontSize="{DynamicResource PropTitleSize}" Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" />
+                  <common:ExplainFlyoutButton x:Name="ExplainSpeedEnvelopeButton" TopicId="setup.speed-envelope-vs-trim" />
+                </StackPanel>
                 <TextBlock x:Name="GoalSummaryText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
                 <StackPanel x:Name="OperatingPointsList" Spacing="{StaticResource StackGap1}" />
               </StackPanel>
@@ -190,13 +244,16 @@
             </Border>
           </StackPanel>
 
-          <!-- Sub-tab 3: Checks & DRC (CAT-04, A5.5, A5.8) -->
+          <!-- Sub-tab 3: Checks & DRC -->
           <StackPanel x:Name="ChecksPanel" IsVisible="False" Spacing="{StaticResource StackGap2}">
             <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
                     BorderThickness="{StaticResource HairlineThickness}" Padding="{StaticResource Space2}">
               <StackPanel Spacing="{StaticResource StackGap1}">
-                <TextBlock Text="Class rules &amp; product-envelope checks (DRC)" FontWeight="SemiBold"
-                           FontSize="{DynamicResource PropTitleSize}" Foreground="{DynamicResource InkBrush}" />
+                <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+                  <TextBlock Text="Class rules &amp; product-envelope checks (DRC)" FontWeight="SemiBold"
+                             FontSize="{DynamicResource PropTitleSize}" Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center" />
+                  <common:ExplainFlyoutButton x:Name="ExplainClassRulesDrcButton" TopicId="setup.class-rules-drc" />
+                </StackPanel>
                 <TextBlock x:Name="ExclusionErrorText" IsVisible="False" FontSize="{StaticResource CaptionSize}"
                            Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" />
                 <StackPanel x:Name="DrcFindingsList" Spacing="{StaticResource StackGap1}" />
@@ -224,7 +281,7 @@
             </StackPanel>
           </Border>
 
-          <!-- Conflict notice (COPY-73) -->
+          <!-- Conflict notice -->
           <Border x:Name="ConflictBanner" IsVisible="False" Background="{DynamicResource SurfaceSoftBrush}"
                   BorderBrush="{DynamicResource WarningBrush}" BorderThickness="{StaticResource PropRailThickness}"
                   Padding="{StaticResource Space2}">
@@ -232,7 +289,7 @@
                        Foreground="{DynamicResource InkBrush}" />
           </Border>
 
-          <!-- Tip chord clamp notice (COPY-SET-21) -->
+          <!-- Tip chord clamp notice -->
           <Border x:Name="TipClampBanner" IsVisible="False" Background="{DynamicResource SurfaceSoftBrush}"
                   BorderBrush="{DynamicResource WarningBrush}" BorderThickness="{StaticResource PropRailThickness}"
                   Padding="{StaticResource Space2}">
@@ -240,7 +297,7 @@
                        Foreground="{DynamicResource InkBrush}" />
           </Border>
 
-          <!-- Re-seed history notice (COPY-SET-10) -->
+          <!-- Re-seed history notice -->
           <Border x:Name="ReseedBanner" IsVisible="False" Background="{DynamicResource SurfaceSoftBrush}"
                   BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="{StaticResource PropRailThickness}"
                   Padding="{StaticResource Space2}">
@@ -248,7 +305,7 @@
                        Foreground="{DynamicResource InkBrush}" />
           </Border>
 
-          <!-- Flagged assumption acknowledgement gate (COPY-39, COPY-SET-8) -->
+          <!-- Flagged assumption acknowledgement gate -->
           <Border x:Name="FlaggedGateCard" IsVisible="False" Background="{DynamicResource SurfaceBrush}"
                   BorderBrush="{DynamicResource WarningBrush}" BorderThickness="{StaticResource HairlineThickness}"
                   Padding="{StaticResource Space2}">
@@ -256,7 +313,8 @@
               <TextBlock Text="Flagged defaults — acknowledge to continue" FontWeight="SemiBold"
                          FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource WarningBrush}" />
               <StackPanel x:Name="FlaggedItemsList" Spacing="{StaticResource StackGap1}" />
-              <CheckBox x:Name="FlaggedAckCheckBox" AutomationProperties.Name="Acknowledge flagged assumptions" />
+              <CheckBox x:Name="FlaggedAckCheckBox" AutomationProperties.Name="Acknowledge flagged assumptions"
+                        ToolTip.Tip="Confirm that you have reviewed the flagged fallback assumptions so seeding can proceed" />
             </StackPanel>
           </Border>
 
@@ -277,9 +335,11 @@
             <StackPanel Spacing="{StaticResource StackGap1}">
               <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
                 <Button x:Name="SeedButton" Classes="primary" Content="Seed design" MinHeight="{StaticResource ControlHeight}"
-                        AutomationProperties.Name="Seed design" />
+                        AutomationProperties.Name="Seed design"
+                        ToolTip.Tip="Create or append a new accepted FoilDSL revision and linked Goal state from these setup targets" />
                 <Button x:Name="ResetPresetButton" Content="Reset preset" MinHeight="{StaticResource ControlHeight}"
-                        AutomationProperties.Name="Reset preset defaults" />
+                        AutomationProperties.Name="Reset preset defaults"
+                        ToolTip.Tip="Restore all soft targets, mass, and depth inputs back to the active discipline preset defaults" />
               </WrapPanel>
               <TextBlock x:Name="ReceiptText" IsVisible="False" FontSize="{StaticResource CaptionSize}"
                          Foreground="{DynamicResource InkBrush}" TextWrapping="Wrap" />

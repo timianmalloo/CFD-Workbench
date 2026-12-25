@@ -1,10 +1,11 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:common="using:CfdWorkbench.Desktop.Common"
              xmlns:notebook="using:CfdWorkbench.Desktop.Notebook"
              x:Class="CfdWorkbench.Desktop.Notebook.NotebookScorecardView">
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Spacing="{StaticResource StackGap2}">
-      <!-- TQ9 Stale Banner -->
+      <!-- Stale Banner -->
       <Border x:Name="StaleBanner"
               IsVisible="False"
               Background="{DynamicResource SurfaceSoftBrush}"
@@ -35,6 +36,58 @@
                      FontFamily="{StaticResource MonoFontFamily}"
                      Foreground="{DynamicResource OnSelectionBrush}"
                      TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <!-- 3-Way Revision / Candidate vs Prompt Goal Comparison -->
+      <Border x:Name="GoalCompareCard"
+              Background="{DynamicResource SurfaceBrush}"
+              BorderBrush="{DynamicResource LineBrush}"
+              BorderThickness="{StaticResource HairlineThickness}"
+              CornerRadius="{StaticResource RoundedSm}"
+              Padding="{StaticResource Space2}">
+        <StackPanel Spacing="{StaticResource StackGap2}">
+          <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+            <TextBlock Text="3-Way Revision vs Prompt Goal"
+                       Classes="pnl-head"
+                       VerticalAlignment="Center" />
+            <common:ExplainFlyoutButton x:Name="ExplainGoalScorecardButton" TopicId="scorecard.goal-status" />
+          </StackPanel>
+
+          <WrapPanel Classes="toolbar-wrap" Orientation="Horizontal">
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+              <TextBlock Text="Rev A" Classes="pnl-note" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <ComboBox x:Name="RevAPicker"
+                        MinHeight="{StaticResource CompactTargetSize}"
+                        MinWidth="{StaticResource SweepInputMinWidth}"
+                        AutomationProperties.Name="Select revision A for goal comparison"
+                        ToolTip.Tip="Choose baseline revision or candidate A to score against active prompt goals" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+              <TextBlock Text="Rev B" Classes="pnl-note" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <ComboBox x:Name="RevBPicker"
+                        MinHeight="{StaticResource CompactTargetSize}"
+                        MinWidth="{StaticResource SweepInputMinWidth}"
+                        AutomationProperties.Name="Select revision B for goal comparison"
+                        ToolTip.Tip="Choose second revision or candidate B (or None) to compare against Rev A and prompt goals" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="{StaticResource StackGap1}" VerticalAlignment="Center">
+              <TextBlock Text="Rev C" Classes="pnl-note" FontWeight="SemiBold" VerticalAlignment="Center" />
+              <ComboBox x:Name="RevCPicker"
+                        MinHeight="{StaticResource CompactTargetSize}"
+                        MinWidth="{StaticResource SweepInputMinWidth}"
+                        AutomationProperties.Name="Select revision C for goal comparison"
+                        ToolTip.Tip="Choose optional third revision or candidate C (or None) for 3-way goal comparison" />
+            </StackPanel>
+          </WrapPanel>
+
+          <TextBlock x:Name="GoalCompareSummaryText"
+                     Text="Generate or open at least one revision to score candidates against your prompt goals."
+                     Classes="pnl-cell"
+                     TextWrapping="Wrap" />
+
+          <Border Classes="prop-rule" />
+          <StackPanel x:Name="GoalCompareRowsPanel" Spacing="{StaticResource StackGap1}" />
         </StackPanel>
       </Border>
 
@@ -123,7 +176,8 @@
                     Grid.Column="2"
                     Content="Copy FoilReq"
                     MinHeight="{StaticResource ControlHeight}"
-                    AutomationProperties.Name="Copy FoilReq 1.0 DSL to clipboard" />
+                    AutomationProperties.Name="Copy FoilReq 1.0 DSL to clipboard"
+                    ToolTip.Tip="Copy the current FoilReq 1.0 specification text to the clipboard" />
           </Grid>
           <TextBox x:Name="FoilReqDslBox"
                    IsReadOnly="True"
@@ -134,7 +188,8 @@
                    FontSize="{StaticResource CaptionSize}"
                    ScrollViewer.VerticalScrollBarVisibility="Auto"
                    ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                   AutomationProperties.Name="FoilReq 1.0 DSL specification" />
+                   AutomationProperties.Name="FoilReq 1.0 DSL specification"
+                   ToolTip.Tip="Read-only canonical FoilReq 1.0 specification derived from your riding brief and resolved questions" />
         </StackPanel>
       </Border>
     </StackPanel>

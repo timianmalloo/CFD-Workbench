@@ -5,8 +5,12 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.Explain;
+using CfdWorkbench.Desktop.Common;
+using CfdWorkbench.Desktop.Shell;
 
 namespace CfdWorkbench.Desktop.Setup;
 
@@ -64,7 +68,11 @@ public partial class SetupWorkspaceView : UserControl
         SubTabBriefButton.Click += (_, _) => bound?.SetSubTab("brief");
         SubTabGoalButton.Click += (_, _) => bound?.SetSubTab("goal");
         SubTabChecksButton.Click += (_, _) => bound?.SetSubTab("checks");
+        SetupOpenStudioButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.SwitchToStudio();
+        SetupEvaluateAnalysisButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.SwitchToManualArea(WorkbenchArea.Analysis);
         OpenInCadButton.Click += (_, _) => onOpenInCad?.Invoke();
+
+        WireExplainButtons();
 
         PurposePicker.SelectionChanged += (_, _) =>
         {
@@ -167,8 +175,10 @@ public partial class SetupWorkspaceView : UserControl
             ValidationContext: valInput));
         if (!preview.Allowed || preview.Prepared is null)
         {
-            LanguageStatusText.Text = preview.Message ?? Assistant.AssistantCopy.NoKeyNotice;
+            string msg = preview.Message ?? Assistant.AssistantCopy.NoKeyNotice;
+            LanguageStatusText.Text = msg;
             LanguageStatusText.IsVisible = true;
+            BindAiTerminalNextActions(hasKey: assistantHub.HasApiKey, terminalKind: "blocked", diagnosis: msg);
             return;
         }
 
@@ -192,7 +202,138 @@ public partial class SetupWorkspaceView : UserControl
                 bound.ApplySetupSeedProposal(seed);
                 LanguageStatusText.Text = bound.LastReceipt ?? "";
                 LanguageStatusText.IsVisible = !string.IsNullOrWhiteSpace(LanguageStatusText.Text);
+                BindAiTerminalNextActions(hasKey: true, terminalKind: "completed", diagnosis: bound.LastReceipt);
             }
+            else if (dlg.ExecutionResult is { Succeeded: false } failedExec)
+            {
+                string err = failedExec.ErrorMessage ?? "Assistant brief proposal was refused — continue offline or edit your prompt.";
+                LanguageStatusText.Text = err;
+                LanguageStatusText.IsVisible = true;
+                BindAiTerminalNextActions(hasKey: true, terminalKind: "refused", diagnosis: err);
+            }
+            else
+            {
+                BindAiTerminalNextActions(hasKey: true, terminalKind: "refused", diagnosis: "Brief draft was not applied — edit your prompt, seed offline, or switch workspaces.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Binds the universal <see cref="AiNextActionsBar"/> for Setup AI terminal outcomes
+    /// (<c>completed</c>, <c>refused</c>, <c>blocked</c>, <c>failed</c>, or <c>no-key</c>).
+    /// </summary>
+    public void BindAiTerminalNextActions(bool hasKey, string terminalKind, string? diagnosis = null)
+    {
+        var actions = new List<AiNextActionItem>();
+        if (string.Equals(terminalKind, "completed", StringComparison.OrdinalIgnoreCase))
+        {
+            actions.Add(new AiNextActionItem(
+                "Seed starter wing & open CAD",
+                "Seed the drafted setup targets into a live revision and open Area 2 CAD",
+                SeedAndOpenCad,
+                IsPrimary: true));
+            actions.Add(new AiNextActionItem(
+                "Review Goal state",
+                "Inspect operating points and editable constraints for these targets",
+                () => bound?.SetSubTab("goal")));
+            actions.Add(new AiNextActionItem(
+                "Evaluate in Analysis",
+                "Switch to Area 3 Analysis to run fast VLM and panel checks",
+                () => this.FindAncestorOfType<ShellHost>()?.SwitchToManualArea(WorkbenchArea.Analysis)));
+            actions.Add(new AiNextActionItem(
+                "Switch to CFD Studio",
+                "Switch to CFD Studio prompt and 3D flow workspace",
+                () => this.FindAncestorOfType<ShellHost>()?.SwitchToStudio()));
+        }
+        else
+        {
+            actions.Add(new AiNextActionItem(
+                "Seed starter wing & open CAD",
+                "Seed the current offline setup targets and open Area 2 CAD without an API key",
+                SeedAndOpenCad,
+                IsPrimary: true));
+            actions.Add(new AiNextActionItem(
+                "Evaluate in Analysis",
+                "Switch to Area 3 Analysis to run fast VLM and panel checks",
+                () => this.FindAncestorOfType<ShellHost>()?.SwitchToManualArea(WorkbenchArea.Analysis)));
+            actions.Add(new AiNextActionItem(
+                "Switch to CFD Studio",
+                "Switch to CFD Studio prompt and 3D flow workspace",
+                () => this.FindAncestorOfType<ShellHost>()?.SwitchToStudio()));
+            if (!hasKey || string.Equals(terminalKind, "blocked", StringComparison.OrdinalIgnoreCase) || string.Equals(terminalKind, "failed", StringComparison.OrdinalIgnoreCase))
+            {
+                actions.Add(new AiNextActionItem(
+                    "Configure AI Key",
+                    "Open Assistant Settings to add or evaluate a BYOK API key",
+                    () => ConfigureKeyRequested?.Invoke()));
+            }
+        }
+
+        string effectiveDiagnosis = !string.IsNullOrWhiteSpace(diagnosis)
+            ? diagnosis!
+            : !hasKey
+                ? "AI key not configured — seed your starter wing offline, evaluate in Analysis, or configure a key."
+                : "Review drafted setup targets, seed to CAD, or switch to Analysis or CFD Studio.";
+
+        SetupAiNextActionsBar.BindActions(actions, effectiveDiagnosis);
+    }
+
+    private void SeedAndOpenCad()
+    {
+        if (bound is not null)
+        {
+            if (bound.RequiredFlagged.Count > 0 && !bound.FlaggedAcknowledged)
+                bound.SetFlaggedAcknowledged(true);
+            if (bound.CanSeed)
+                bound.SeedDesign();
+        }
+        if (onOpenInCad is not null)
+            onOpenInCad.Invoke();
+        else
+            this.FindAncestorOfType<ShellHost>()?.SwitchToManualArea(WorkbenchArea.Cad);
+    }
+
+    private void WireExplainButtons()
+    {
+        ExplainFlyoutButton[] buttons =
+        [
+            ExplainClassRulesBriefButton,
+            ExplainSoftTargetsButton,
+            ExplainAspectRatioButton,
+            ExplainRiderMassButton,
+            ExplainWaterPropertiesButton,
+            ExplainSubmergenceDepthButton,
+            ExplainFroudeDepthButton,
+            ExplainSpeedEnvelopeButton,
+            ExplainClassRulesDrcButton
+        ];
+
+        foreach (var btn in buttons)
+        {
+            btn.LiveContextProvider = BuildSetupLiveContext;
+            btn.OnAskAiDeeper = HandleAskAiDeeper;
+        }
+    }
+
+    private string? BuildSetupLiveContext()
+    {
+        if (bound is null) return null;
+        string water = bound.IsSaltWater ? "Salt" : "Fresh";
+        return string.Create(CultureInfo.InvariantCulture,
+            $"Preset {bound.SelectedPresetName} · Span <= {bound.MaxSpanMeters * 1000:0} mm · Area ~ {bound.TargetAreaCm2:0} cm² · AR ~ {bound.TargetAspectRatio:0.0} · Rider {bound.RiderMassKg:0} kg · {water} {bound.WaterTemperatureC:0.#} °C · h_ref {bound.HRefMeters:0.00} m");
+    }
+
+    private void HandleAskAiDeeper(EngineeringExplainTopic topic)
+    {
+        string question = $"Explain {topic.Title} for my {bound?.SelectedPresetName ?? "hydrofoil"} setup and how to adjust targets.";
+        if (LanguagePromptBox.IsEnabled)
+        {
+            LanguagePromptBox.Text = question;
+            LanguagePromptBox.Focus();
+        }
+        else
+        {
+            this.FindAncestorOfType<ShellHost>()?.SwitchToStudio();
         }
     }
 
@@ -269,15 +410,25 @@ public partial class SetupWorkspaceView : UserControl
             {
                 LanguageStatusText.Text = Assistant.AssistantCopy.UnevaluatedOnThisModel;
                 LanguageStatusText.IsVisible = true;
+                BindAiTerminalNextActions(hasKey: true, terminalKind: "blocked", diagnosis: Assistant.AssistantCopy.UnevaluatedOnThisModel);
             }
             else if (bound.LastProposalProvenance.Count > 0)
             {
-                LanguageStatusText.Text = string.Join(" · ", bound.LastProposalProvenance.Take(3).Select(p => $"[{p.Tag}] {p.FieldName}={p.ValueDisplay}"));
+                string provText = string.Join(" · ", bound.LastProposalProvenance.Take(3).Select(p => $"[{p.Tag}] {p.FieldName}={p.ValueDisplay}"));
+                LanguageStatusText.Text = provText;
                 LanguageStatusText.IsVisible = true;
+                BindAiTerminalNextActions(hasKey: hasKey, terminalKind: "completed", diagnosis: bound.LastReceipt ?? provText);
+            }
+            else if (!hasKey)
+            {
+                LanguageStatusText.IsVisible = false;
+                BindAiTerminalNextActions(hasKey: false, terminalKind: "no-key");
             }
             else
             {
                 LanguageStatusText.IsVisible = false;
+                if (!SetupAiNextActionsBar.IsVisible)
+                    BindAiTerminalNextActions(hasKey: true, terminalKind: "ready", diagnosis: "Enter a riding brief above or proceed directly with manual setup.");
             }
 
             // Pickers
@@ -452,12 +603,14 @@ public partial class SetupWorkspaceView : UserControl
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 AutomationProperties.SetName(boundBox, $"Bound for {row.Label}");
+                ToolTip.SetTip(boundBox, $"Edit numeric threshold for {row.Label} without altering wing geometry");
                 var applyBtn = new Button
                 {
                     Content = "Apply",
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 AutomationProperties.SetName(applyBtn, $"Apply bound for {row.Label}");
+                ToolTip.SetTip(applyBtn, $"Append a new Goal state version with the updated {row.Label} bound");
                 applyBtn.Click += (_, _) =>
                 {
                     if (bound is null) return;
@@ -493,7 +646,11 @@ public partial class SetupWorkspaceView : UserControl
             {
                 var actionRow = new StackPanel { Orientation = Orientation.Horizontal };
                 var reasonBox = new TextBox { Watermark = "Exclusion reason…" };
+                AutomationProperties.SetName(reasonBox, $"Exclusion reason for {f.RuleId}");
+                ToolTip.SetTip(reasonBox, $"Document why check {f.RuleId} is intentionally excluded on this revision");
                 var excludeBtn = new Button { Content = Labels.SetupExcludeFinding };
+                AutomationProperties.SetName(excludeBtn, $"Exclude finding {f.RuleId}");
+                ToolTip.SetTip(excludeBtn, $"Record an attributed DRC exclusion for {f.RuleId} on the active revision");
                 excludeBtn.Click += (_, _) => bound?.ExcludeFinding(f, reasonBox.Text ?? "", "");
                 actionRow.Children.Add(reasonBox);
                 actionRow.Children.Add(excludeBtn);

@@ -89,12 +89,14 @@
                 Content="Confirm &amp; Open in CAD"
                 MinHeight="{StaticResource ControlHeight}"
                 IsDefault="True"
-                AutomationProperties.Name="Confirm and open candidate in CAD mode" />
+                AutomationProperties.Name="Confirm and open candidate in CAD mode"
+                ToolTip.Tip="Append this geometry-checked candidate as the next accepted CAD revision and switch to Area 2 CAD" />
         <Button x:Name="StayButton"
                 Content="Stay in Notebook"
                 MinHeight="{StaticResource ControlHeight}"
                 IsCancel="True"
-                AutomationProperties.Name="Stay in notebook" />
+                AutomationProperties.Name="Stay in notebook"
+                ToolTip.Tip="Close this dialog without modifying CAD revisions and keep iterating in AI Notebook" />
       </StackPanel>
     </Grid>
   </Border>
