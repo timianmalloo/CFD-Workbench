@@ -5,14 +5,14 @@ using CfdWorkbench.Persistence;
 namespace CfdWorkbench.Cli;
 
 /// <summary>
-/// <c>cfd-workbench notebook inspect|validate &lt;path.cfdw.json&gt; [--json]</c>
+/// <c>cfd-workbench notebook inspect|validate &lt;path.cfdw&gt; [--json]</c>
 /// Offline-capable CLI lens for Wave 13B AI-Guided Design Notebook sessions persisted in <c>Envelope.notebook</c>
 /// (<c>docs/design/ai-guided-design-notebook.md §1.2</c>).
 /// </summary>
 public static class NotebookVerb
 {
     public const string Usage =
-        "Usage: cfd-workbench notebook inspect|validate <path.cfdw.json> [--json]";
+        "Usage: cfd-workbench notebook inspect|validate <path.cfdw> [--json]";
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken cancellation = default)
     {
@@ -43,10 +43,10 @@ public static class NotebookVerb
             return 2;
         }
 
-        if (!path.EndsWith(".cfdw.json", StringComparison.OrdinalIgnoreCase))
+        if (!NativeProject.IsProjectPath(path))
         {
             if (json) await Cli.WriteAsync(output, new { schemaVersion = 1, code = "DOC-TYPE" }).ConfigureAwait(false);
-            else await output.WriteLineAsync("Error DOC-TYPE: notebook inspect|validate requires a .cfdw.json project file.").ConfigureAwait(false);
+            else await output.WriteLineAsync("Error DOC-TYPE: notebook inspect|validate requires a .cfdw or .cfdw.json project file.").ConfigureAwait(false);
             return 2;
         }
 

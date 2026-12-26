@@ -10,9 +10,9 @@ namespace CfdWorkbench.Cli;
 internal static class ResultsVerb
 {
     internal const string Usage =
-        "Usage: cfd-workbench results inspect <path.cfdw.json> [--run-id <uuid>] [--json]\n" +
-        "       cfd-workbench results candidates <path.cfdw.json> [--json]\n" +
-        "       cfd-workbench results paraview <path.cfdw.json|case-dir> [--paraview <exe>] [--launch] [--json]";
+        "Usage: cfd-workbench results inspect <path.cfdw> [--run-id <uuid>] [--json]\n" +
+        "       cfd-workbench results candidates <path.cfdw> [--json]\n" +
+        "       cfd-workbench results paraview <path.cfdw|case-dir> [--paraview <exe>] [--launch] [--json]";
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken cancellation)
     {
@@ -76,7 +76,7 @@ internal static class ResultsVerb
         TextWriter output,
         CancellationToken cancellation)
     {
-        if (!input.EndsWith(".cfdw.json", StringComparison.OrdinalIgnoreCase))
+        if (!NativeProject.IsProjectPath(input))
         {
             await output.WriteLineAsync("{\"code\":\"DOC-TYPE\"}");
             return 2;
@@ -135,7 +135,7 @@ internal static class ResultsVerb
         TextWriter output,
         CancellationToken cancellation)
     {
-        if (!input.EndsWith(".cfdw.json", StringComparison.OrdinalIgnoreCase))
+        if (!NativeProject.IsProjectPath(input))
         {
             await output.WriteLineAsync("{\"code\":\"DOC-TYPE\"}");
             return 2;

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
@@ -9,21 +10,32 @@ using CfdWorkbench.Persistence;
 namespace CfdWorkbench.Cli;
 
 /// <summary>
-/// Walking-skeleton CLI verb for CFD Studio v2 (<c>cfd-workbench studio cmd|parse-foilreq|compile-simreq|inspect</c>).
+/// Walking-skeleton CLI verb for CFD Studio v2 (<c>cfd-workbench studio cmd|parse-foilreq|compile-simreq|inspect|audit</c>).
 /// Operates 100% offline over pure <c>CfdWorkbench.Core.Studio</c> contracts, <see cref="AuthoringSession"/>, and <see cref="ProjectStore"/>.
 /// </summary>
 public static class StudioVerb
 {
     public const string Usage =
-        "Usage: cfd-workbench studio cmd <new|example|path.foil|path.cfdw.json> --exec \"<slash-cmd>\" [--out <path.cfdw.json>] [--json]\n" +
+        "Usage: cfd-workbench studio cmd <new|example|path.foil|path.cfdw> --exec \"<slash-cmd>\" [--out <path.cfdw>] [--json]\n" +
         "       cfd-workbench studio parse-foilreq <path.foilreq> [--json]\n" +
-        "       cfd-workbench studio compile-simreq <example|path.foil|path.cfdw.json> --simreq <path.simreq> [--emit-dir <dir>] [--json]\n" +
-        "       cfd-workbench studio inspect <path.cfdw.json> [--json]";
+        "       cfd-workbench studio compile-simreq <example|path.foil|path.cfdw> --simreq <path.simreq> [--emit-dir <dir>] [--json]\n" +
+        "       cfd-workbench studio inspect <path.cfdw> [--json]\n" +
+        "       cfd-workbench studio audit [<path.cfdw> | --log <audit.jsonl>] [--tail <N>] [--area <area>] [--action <action>] [--outcome <outcome>] [--error <code>] [--contains <text>] [--session <id>] [--include-disk] [--json]";
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(output);
+
+        if (args.Length < 2)
+        {
+            await output.WriteLineAsync(Usage).ConfigureAwait(false);
+            return 2;
+        }
+
+        string sub = args[1];
+        if (sub == "audit")
+            return await RunAuditAsync(args, output, cancellation).ConfigureAwait(false);
 
         if (args.Length < 3)
         {
@@ -31,7 +43,6 @@ public static class StudioVerb
             return 2;
         }
 
-        string sub = args[1];
         return sub switch
         {
             "cmd" => await RunCommandAsync(args, output, cancellation).ConfigureAwait(false),
@@ -284,7 +295,9 @@ public static class StudioVerb
                         SimReqs: existing?.SimReqs ?? [],
                         Turns: [.. (existing?.Turns ?? []), turn],
                         ProofFacts: facts,
-                        ContentHash: ""));
+                        ContentHash: "",
+                        Decisions: existing?.Decisions,
+                        AuditEntries: existing?.AuditEntries));
 
                     session.RecordStudioSession(nextStudio);
                     session.RecordStudio(new StudioTelemetry("studio.command", "OK", stepClock.Elapsed.TotalMilliseconds, outcome.CommandKind, SurfaceHash12: snap.SurfaceHash[..12]));
@@ -543,10 +556,10 @@ public static class StudioVerb
     {
         string path = args[2];
         bool json = args.Skip(3).Contains("--json", StringComparer.Ordinal);
-        if (!path.EndsWith(".cfdw.json", StringComparison.OrdinalIgnoreCase))
+        if (!NativeProject.IsProjectPath(path))
         {
             if (json) await Cli.WriteAsync(output, new { schemaVersion = 1, code = "DOC-TYPE" }).ConfigureAwait(false);
-            else await output.WriteLineAsync("Error DOC-TYPE: studio inspect requires a .cfdw.json project file.").ConfigureAwait(false);
+            else await output.WriteLineAsync("Error DOC-TYPE: studio inspect requires a .cfdw or .cfdw.json project file.").ConfigureAwait(false);
             return 2;
         }
 
@@ -581,6 +594,10 @@ public static class StudioVerb
                 AreaSquareMeters: est.AreaSquareMeters,
                 AspectRatio: est.AspectRatio));
 
+            var decisions = studio.Decisions ?? [];
+            var latestDecision = decisions.Count > 0 ? decisions[^1] : null;
+            var auditEntries = studio.AuditEntries ?? [];
+
             if (json)
             {
                 await Cli.WriteAsync(output, new
@@ -595,6 +612,21 @@ public static class StudioVerb
                     simReqCount = studio.SimReqs.Count,
                     turnCount = studio.Turns.Count,
                     proofFactCount = studio.ProofFacts.Count,
+                    decisionCount = decisions.Count,
+                    latestDecision = latestDecision is null ? null : new
+                    {
+                        decisionId = latestDecision.DecisionId,
+                        utcTimestamp = latestDecision.UtcTimestamp,
+                        decisionKind = latestDecision.DecisionKind,
+                        outcome = latestDecision.Outcome,
+                        selectedCandidateSlug = latestDecision.SelectedCandidateSlug,
+                        selectedArchetype = latestDecision.SelectedArchetype,
+                        feasibleCount = latestDecision.FeasibleCount,
+                        evaluatedCount = latestDecision.EvaluatedCount,
+                        standingVetoes = latestDecision.StandingVetoes ?? [],
+                        appliedRepairs = latestDecision.AppliedRepairs ?? []
+                    },
+                    auditEntryCount = auditEntries.Count,
                     proof,
                     narrative
                 }).ConfigureAwait(false);
@@ -602,10 +634,164 @@ public static class StudioVerb
             else
             {
                 await output.WriteLineAsync($"Studio ({studio.Title}): {(valid ? "valid" : "invalid")} · {proof.Headline}").ConfigureAwait(false);
+                if (decisions.Count > 0 || auditEntries.Count > 0)
+                {
+                    var parts = new List<string>(2);
+                    if (decisions.Count > 0 && latestDecision is not null)
+                    {
+                        string cand = string.IsNullOrWhiteSpace(latestDecision.SelectedCandidateSlug) ? "" : $" · candidate {latestDecision.SelectedCandidateSlug}";
+                        int vetoes = latestDecision.StandingVetoes?.Count ?? 0;
+                        int repairs = latestDecision.AppliedRepairs?.Count ?? 0;
+                        parts.Add($"Decisions: {decisions.Count} (latest: {latestDecision.DecisionKind} -> {latestDecision.Outcome}{cand}, {vetoes} veto(es), {repairs} repair(s))");
+                    }
+                    if (auditEntries.Count > 0)
+                        parts.Add($"Audit entries: {auditEntries.Count}");
+                    await output.WriteLineAsync(string.Join(" · ", parts)).ConfigureAwait(false);
+                }
                 await output.WriteLineAsync(narrative.FullPlainText).ConfigureAwait(false);
             }
 
             return valid ? 0 : 3;
+        }
+        catch (OperationCanceledException) { await output.WriteLineAsync("{\"code\":\"DOC-CANCELLED\"}").ConfigureAwait(false); return 130; }
+        catch (ContractError error)
+        {
+            if (json) await Cli.WriteAsync(output, new { schemaVersion = 1, code = error.Code, reason = error.Reason }).ConfigureAwait(false);
+            else await output.WriteLineAsync($"Error {error.Code}: {error.Reason ?? error.Message}").ConfigureAwait(false);
+            return Cli.ExitForCode(error.Code);
+        }
+        catch (IOException) { await output.WriteLineAsync("{\"code\":\"DOC-IO\"}").ConfigureAwait(false); return 5; }
+        catch (UnauthorizedAccessException) { await output.WriteLineAsync("{\"code\":\"DOC-IO\"}").ConfigureAwait(false); return 5; }
+    }
+
+    private static async Task<int> RunAuditAsync(string[] args, TextWriter output, CancellationToken cancellation)
+    {
+        bool json = args.Skip(2).Contains("--json", StringComparer.Ordinal);
+        string? projectPath = null;
+        string? logPath = null;
+        string? sessionId = null;
+        string? projectId = null;
+        string? area = null;
+        string? action = null;
+        string? outcome = null;
+        string? errorCode = null;
+        string? containsText = null;
+        int? tailCount = null;
+        bool includeDisk = false;
+
+        for (int i = 2; i < args.Length; i++)
+        {
+            string arg = args[i];
+            if (arg == "--json") { json = true; continue; }
+            if (arg == "--include-disk") { includeDisk = true; continue; }
+            if (arg is "--help" or "-h") return await FailUsageAsync(output).ConfigureAwait(false);
+            if (!arg.StartsWith("--", StringComparison.Ordinal))
+            {
+                if (projectPath is not null)
+                    return await FailUsageAsync(output).ConfigureAwait(false);
+                projectPath = arg;
+                continue;
+            }
+            if (i + 1 >= args.Length) return await FailUsageAsync(output).ConfigureAwait(false);
+            string value = args[++i];
+            switch (arg)
+            {
+                case "--log": logPath = value; break;
+                case "--session": sessionId = value; break;
+                case "--project": projectId = value; break;
+                case "--area": area = value; break;
+                case "--action": action = value; break;
+                case "--outcome": outcome = value; break;
+                case "--error": errorCode = value; break;
+                case "--contains": containsText = value; break;
+                case "--tail":
+                    if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedTail) || parsedTail <= 0)
+                    {
+                        if (json) await Cli.WriteAsync(output, new { schemaVersion = 1, code = "STUDIO-AUDIT-USAGE", reason = "--tail must be a positive integer." }).ConfigureAwait(false);
+                        else await output.WriteLineAsync("Error STUDIO-AUDIT-USAGE: --tail must be a positive integer.").ConfigureAwait(false);
+                        return 2;
+                    }
+                    tailCount = parsedTail;
+                    break;
+                default:
+                    return await FailUsageAsync(output).ConfigureAwait(false);
+            }
+        }
+
+        if (projectPath is not null && !NativeProject.IsProjectPath(projectPath))
+        {
+            if (json) await Cli.WriteAsync(output, new { schemaVersion = 1, code = "DOC-TYPE" }).ConfigureAwait(false);
+            else await output.WriteLineAsync("Error DOC-TYPE: studio audit requires a .cfdw or .cfdw.json project file.").ConfigureAwait(false);
+            return 2;
+        }
+
+        var query = new WorkbenchAuditQuery(
+            SessionId: sessionId,
+            ProjectId: projectId,
+            Area: area,
+            Action: action,
+            Outcome: outcome,
+            ErrorCode: errorCode,
+            ContainsText: containsText,
+            TailCount: tailCount);
+
+        try
+        {
+            cancellation.ThrowIfCancellationRequested();
+            IReadOnlyList<WorkbenchAuditEntry> entries;
+            string sourcePath;
+            string sourceLabel;
+
+            if (projectPath is not null)
+            {
+                using var session = await Cli.OpenAsync(projectPath, cancellation).ConfigureAwait(false);
+                var embedded = session.ReadStudioSession()?.AuditEntries ?? [];
+                var combined = new List<WorkbenchAuditEntry>(embedded.Count);
+                var seenIds = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var entry in embedded)
+                {
+                    var clean = WorkbenchAuditLogStore.ScrubEntry(entry);
+                    if (seenIds.Add(clean.EventId))
+                        combined.Add(clean);
+                }
+
+                sourcePath = Path.GetFullPath(projectPath);
+                sourceLabel = Path.GetFileName(projectPath);
+
+                if (includeDisk)
+                {
+                    var diskStore = new WorkbenchAuditLogStore(logPath);
+                    foreach (var diskEntry in diskStore.Query(null))
+                    {
+                        var clean = WorkbenchAuditLogStore.ScrubEntry(diskEntry);
+                        if (seenIds.Add(clean.EventId))
+                            combined.Add(clean);
+                    }
+                    combined.Sort((a, b) =>
+                    {
+                        int cmp = a.TimestampUtc.CompareTo(b.TimestampUtc);
+                        return cmp != 0 ? cmp : a.Sequence.CompareTo(b.Sequence);
+                    });
+                    sourceLabel = $"{Path.GetFileName(projectPath)} + disk log";
+                }
+
+                entries = WorkbenchAuditLogStore.FilterEntries(combined, query);
+            }
+            else
+            {
+                var diskStore = new WorkbenchAuditLogStore(logPath);
+                sourcePath = diskStore.ResolvedPath;
+                sourceLabel = WorkbenchAuditLogStore.ScrubSensitiveText(sourcePath);
+                entries = diskStore.Query(query)
+                    .Select(WorkbenchAuditLogStore.ScrubEntry)
+                    .ToArray();
+            }
+
+            if (json)
+                await output.WriteLineAsync(WorkbenchAuditLogStore.SerializeJsonReport(entries, sourcePath)).ConfigureAwait(false);
+            else
+                await output.WriteLineAsync(WorkbenchAuditLogStore.FormatHumanReport(entries, sourceLabel)).ConfigureAwait(false);
+            return 0;
         }
         catch (OperationCanceledException) { await output.WriteLineAsync("{\"code\":\"DOC-CANCELLED\"}").ConfigureAwait(false); return 130; }
         catch (ContractError error)
