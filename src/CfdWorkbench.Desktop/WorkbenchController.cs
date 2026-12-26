@@ -465,6 +465,91 @@ public sealed class WorkbenchController : IDisposable
 
     private Units analysisUnits = Units.Metric;
     private UnitPreferences unitPreferences = UnitPreferences.RiderDefault(Units.Metric);
+    private readonly string fallbackAuditSessionId = Guid.NewGuid().ToString("D");
+
+    /// <summary>Append-only zero-PII disk audit log store (<c>workbench-audit.jsonl</c>) for human audit and AI coding-agent <c>/investigate</c> &amp; UAT workflows (Wave 6 #6).</summary>
+    public WorkbenchAuditLogStore AuditLog { get; } = new();
+
+    /// <summary>
+    /// Records one structured, secret/PII-scrubbed <see cref="CfdWorkbench.Core.Studio.WorkbenchAuditEntry"/> to
+    /// <see cref="AuditLog"/> (<c>workbench-audit.jsonl</c>) and optionally into <c>Envelope.Studio.AuditEntries</c>
+    /// inside the open <c>.cfdw</c> session when <paramref name="persistInProjectSession"/> is <see langword="true"/>.
+    /// Keep <paramref name="persistInProjectSession"/> <see langword="false"/> for read-only/view actions so unmodified documents stay clean.
+    /// </summary>
+    public CfdWorkbench.Core.Studio.WorkbenchAuditEntry RecordAudit(
+        string area,
+        string action,
+        string outcome,
+        string summary,
+        string? errorCode = null,
+        double? durationMs = null,
+        string? promptOrCommand = null,
+        IReadOnlyList<string>? findings = null,
+        IReadOnlyList<CfdWorkbench.Core.Studio.StudioExplainScalarFact>? metrics = null,
+        bool persistInProjectSession = false)
+    {
+        string sessionId = fallbackAuditSessionId;
+        string? projectId = null;
+        string? acceptedId = null;
+        string? surfaceHash = null;
+        string? revisionLabel = null;
+
+        if (!disposed)
+        {
+            try
+            {
+                projectId = session.TryReadProjectId();
+                if (session.ReadStudioSession() is { } studioRec && !string.IsNullOrWhiteSpace(studioRec.SessionId))
+                    sessionId = studioRec.SessionId;
+                if (Inspection is not null)
+                {
+                    var snap = session.Snapshot();
+                    acceptedId = snap.AcceptedId;
+                    surfaceHash = snap.SurfaceHash;
+                    int revOrd = CurrentRevisionOrdinal;
+                    if (revOrd > 0)
+                        revisionLabel = string.Create(CultureInfo.InvariantCulture, $"r{revOrd}");
+                }
+            }
+            catch (ContractError)
+            {
+                // Empty or closed session: emit disk audit entry without document bindings.
+            }
+        }
+
+        var rawEntry = CfdWorkbench.Core.Studio.StudioRecords.CreateAuditEntry(
+            sessionId: sessionId,
+            sequence: AuditLog.NextSequence(),
+            area: area,
+            action: action,
+            outcome: outcome,
+            summary: summary,
+            projectId: projectId,
+            revisionLabel: revisionLabel,
+            acceptedId: acceptedId,
+            surfaceHash: surfaceHash,
+            errorCode: errorCode,
+            durationMs: durationMs,
+            promptOrCommand: promptOrCommand,
+            findings: findings,
+            metrics: metrics);
+        var cleanEntry = WorkbenchAuditLogStore.ScrubEntry(rawEntry);
+        _ = AuditLog.TryAppend(cleanEntry);
+
+        if (persistInProjectSession && !disposed && Inspection is not null)
+        {
+            try
+            {
+                session.AppendStudioAuditEntry(cleanEntry);
+            }
+            catch (ContractError)
+            {
+                // Envelope preflight or closed-document refusal degrades without interrupting the user workflow.
+            }
+        }
+
+        return cleanEntry;
+    }
 
     /// <summary>Full display-unit preference triple (Wave 6 #1): defaults to <c>kg</c>/<c>lb</c> forces and universal <c>kn</c> speeds.</summary>
     public UnitPreferences UnitPreferences
@@ -479,6 +564,12 @@ public sealed class WorkbenchController : IDisposable
             Sweeps.SetDisplayUnits(analysisUnits);
             LayersChanged?.Invoke();
             UnitsChanged?.Invoke();
+            RecordAudit(
+                area: "shell",
+                action: "units.changed",
+                outcome: "applied",
+                summary: $"Display units set to {value.System} ({Labels.ForceUnit(value)}, {Labels.SpeedUnit(value)}).",
+                persistInProjectSession: false);
         }
     }
 
@@ -691,9 +782,15 @@ public sealed class WorkbenchController : IDisposable
         {
             var run = await analysisService.EvaluateAsync(op, water, Tier.VlmStrip, new Scope.Wing(), running.Token);
             if (run.Outcome is RunOutcome.Failed failed)
+            {
                 SetStatus($"Analysis failed — {failed.Reason} ({failed.Code}). The previous result is kept as Historical.", ReportKind.Error);
+                RecordAudit("analysis", "evaluate.vlm-strip", "failed", $"VLM + strip failed: {failed.Reason}", errorCode: failed.Code, durationMs: run.WallMs, persistInProjectSession: false);
+            }
             else
+            {
                 SetStatus(string.Create(CultureInfo.InvariantCulture, $"Analysis complete — VLM + strip · {run.WallMs / 1000:0.###} s"), ReportKind.Info);
+                RecordAudit("analysis", "evaluate.vlm-strip", "completed", $"Evaluated VLM + strip at {Labels.Speed(op.Speed, unitPreferences)} {Labels.SpeedUnit(unitPreferences)}, alpha {op.AlphaDeg.ToString("0.##", CultureInfo.InvariantCulture)} deg.", durationMs: run.WallMs, persistInProjectSession: false);
+            }
             return run;
         }
         catch (OperationCanceledException) { SetStatus("Analysis cancelled.", ReportKind.Info); return null; }
@@ -4624,6 +4721,7 @@ public sealed class WorkbenchController : IDisposable
         Status = HasRecovery
             ? "Accepted project reopened. A separate recovery draft is available."
             : "Accepted project reopened.";
+        RecordAudit("project", "open", "opened", $"Opened project '{Path.GetFileName(path)}'.", persistInProjectSession: false);
         Notify();
 
         return new OpenOutcome.Opened(path);
@@ -5000,6 +5098,7 @@ public sealed class WorkbenchController : IDisposable
                 MarkSavedDraft(capturedView);
                 savedCfdRecords = capturedCfdRecords;
                 Status = "Saved and durability confirmed.";
+                RecordAudit("project", "save", "saved", $"Saved project '{Path.GetFileName(path)}'.", persistInProjectSession: false);
             }
             else
             {
@@ -5015,6 +5114,7 @@ public sealed class WorkbenchController : IDisposable
                 SetStatus(uncertainImage is null ? Labels.SaveRefusal(result.Code, path, result.UnsupportedReason)
                     : Labels.SaveUncertain, // COPY-421
                     MainWindow.SaveFailureKind(result.Code));
+                RecordAudit("project", "save", "failed", $"Save failed for '{Path.GetFileName(path)}' ({result.Code}).", errorCode: result.Code, persistInProjectSession: false);
             }
             Notify();
             return result;

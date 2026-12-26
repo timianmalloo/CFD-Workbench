@@ -17766,7 +17766,7 @@ window.DOCS_INDEX = {
       "phase": "",
       "reviewBy": "2027-03-26",
       "reviewSuggested": [],
-      "summary": "Divides the four Wave-6 smoke-test requirements (rider-intuitive kg/lb forces with Metric/Imperial toggle and universal knots speed default unless overridden in Settings; primary Velocity-vs-Lift & Drag dual-curve chart with AoA switcher across both Local Solve and 3D OpenFOAM; verified root-cause fixes for recurring infeasible candidates plus an interactive step-by-step Parameter-Tradeoff Grilling Session; and native .cfdw save extension with backward-compatible .cfdw.json loading) into 1 serial foundation seam (F0) followed by 4 zero-overlap parallel worktree tracks (T1..T4) across Codex CLI and Antigravity.",
+      "summary": "Divides the six Wave-6 smoke-test requirements (rider-intuitive kg/lb forces with Metric/Imperial toggle and universal knots speed default unless overridden in Settings; primary Velocity-vs-Lift & Drag dual-curve chart with AoA switcher across both Local Solve and 3D OpenFOAM; verified root-cause fixes for recurring infeasible candidates plus an interactive step-by-step Parameter-Tradeoff Grilling Session; native .cfdw save extension with backward-compatible .cfdw.json loading; persistent Studio chat & AI Council Session supporting /explain your last decision and /analyze ... and grill me; and durable zero-PII audit log & history across .cfdw, workbench-audit.jsonl, Settings, /audit, and cfd-workbench studio audit CLI) into serial foundation seams (F0 + F0b) followed by 4 zero-overlap parallel worktree tracks (T1..T4) across Codex CLI and Antigravity.",
       "tags": [
         "coordination",
         "worktrees",
@@ -17792,7 +17792,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4e4f24d35a7e8095129822a320539aae0f73f9d64688b44c9373c92dc686f816"
+      "sourceSha256": "97b8825df9068966cee05821f5e58f4ecae07115648adfd8017cb7664498254a"
     },
     {
       "id": "coordination-wave7-ui-polish-and-at-proof",
@@ -34520,5 +34520,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave6-units-velocity-curves-grilling-and-cfdw"
     }
   ],
-  "graphSha256": "12d6bc61cac6b94580810d86ff02070588ce0fb3fbbaaa963e9439a197eee191"
+  "graphSha256": "0cd3358738a38a8f66ad53424632eb87e69f5b614ac09f0b58f0ec65187cbcea"
 };

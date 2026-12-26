@@ -212,8 +212,66 @@ public sealed record StudioProofState(
     bool AnyOutOfDate,
     string Headline);
 
-/// <summary>Aggregate root persisted optionally under <c>Envelope.Studio</c> (0..1 per <c>.cfdw.json</c> project; ADR-0015).</summary>
-// simplify: 0..1 StudioSessionRecord per .cfdw.json project in v2; ceiling: <= 250 turns, <= 50 specs; upgrade trigger: multi-branch Studio sessions inside one project.
+/// <summary>
+/// Immutable snapshot of one AI Council, wing goal-seek, parameter walkthrough, or design decision
+/// persisted inside <see cref="StudioSessionRecord.Decisions"/> so follow-up conversational turns
+/// (e.g. <c>/explain your last decision</c> or <c>/analyze ... and grill me</c>) and future council runs
+/// retain full structured memory across restarts and mode switches.
+/// </summary>
+public sealed record StudioDecisionSnapshot(
+    string DecisionId,
+    DateTimeOffset UtcTimestamp,
+    string DecisionKind,
+    string Outcome,
+    IReadOnlyList<string> PromptLines,
+    IReadOnlyList<string> RationaleLines,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SelectedCandidateSlug = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SelectedArchetype = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AcceptedId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SurfaceHash = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? FeasibleCount = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? EvaluatedCount = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? ParticipatingProviders = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? StandingVetoes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? AppliedRepairs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<StudioExplainScalarFact>? KeyMetrics = null);
+
+/// <summary>
+/// Structured, zero-PII audit and workflow history entry persisted both inside <see cref="StudioSessionRecord.AuditEntries"/>
+/// (<c>.cfdw</c>) and in the append-only <c>workbench-audit.jsonl</c> disk log so human auditors and AI coding agents
+/// (during <c>/investigate</c>, UAT, and automated tests) can inspect exact decisions, vetoes, metrics, and failure codes.
+/// </summary>
+public sealed record WorkbenchAuditEntry(
+    string EventId,
+    DateTimeOffset TimestampUtc,
+    long Sequence,
+    string SessionId,
+    string Area,
+    string Action,
+    string Outcome,
+    IReadOnlyList<string> SummaryLines,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProjectId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RevisionLabel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AcceptedId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SurfaceHash = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ErrorCode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? DurationMs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? PromptOrCommandLines = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Findings = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<StudioExplainScalarFact>? Metrics = null);
+
+/// <summary>Bounded prior-turn session memory passed into <c>CouncilContextPacketBuilder</c> for multi-turn council continuity.</summary>
+public sealed record StudioCouncilPriorContext(
+    string SessionId,
+    int PriorTurnCount,
+    string? LastOutcome,
+    string? LastSelectedCandidateSlug,
+    IReadOnlyList<string> PriorStandingVetoes,
+    IReadOnlyList<string> PriorAppliedRepairs,
+    IReadOnlyList<string> RecentPromptSummaries);
+
+/// <summary>Aggregate root persisted optionally under <c>Envelope.Studio</c> (0..1 per <c>.cfdw</c> project; ADR-0015).</summary>
+// simplify: 0..1 StudioSessionRecord per .cfdw project in v2; ceiling: <= 250 turns, <= 50 specs, <= 100 decisions, <= 250 audit entries; upgrade trigger: multi-branch Studio sessions inside one project.
 public sealed record StudioSessionRecord(
     string SessionId,
     string Title,
@@ -222,7 +280,9 @@ public sealed record StudioSessionRecord(
     IReadOnlyList<SimReqVersionRecord> SimReqs,
     IReadOnlyList<StudioTurnRecord> Turns,
     IReadOnlyList<StudioProofGateFact> ProofFacts,
-    string ContentHash);
+    string ContentHash,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<StudioDecisionSnapshot>? Decisions = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<WorkbenchAuditEntry>? AuditEntries = null);
 
 /// <summary>One goal-by-goal evaluation row separating local and 3D OpenFOAM numbers with explicit discrepancy (never averaged).</summary>
 public sealed record StudioGoalEvaluationRow(

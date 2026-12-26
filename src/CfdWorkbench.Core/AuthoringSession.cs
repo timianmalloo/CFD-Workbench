@@ -746,6 +746,8 @@ public sealed class AuthoringSession : IDisposable
     ImportReport? activeImportReport;
     string? current;
     string projectId = Guid.NewGuid().ToString("D");
+    public string ProjectId { get { lock (sync) { Guard.Require(!closed, "DOC-CLOSED"); return projectId; } } }
+    public string? TryReadProjectId() { lock (sync) return closed ? null : projectId; }
     string? savedImageHash;
     // Cached encoded byte length of EnvelopeCore() under sync; null whenever any envelope field mutates.
     int? encodedEnvelopeBytes;
@@ -4209,6 +4211,86 @@ public sealed class AuthoringSession : IDisposable
         }
     });
 
+    /// <summary>Appends a <see cref="StudioDecisionSnapshot"/> to <c>Envelope.Studio.Decisions</c> (capped at <see cref="StudioRecords.MaxDecisions"/>) and recomputes <c>ContentHash</c>.</summary>
+    public StudioSessionRecord AppendStudioDecision(StudioDecisionSnapshot decision, string? defaultTitle = null) => Run("append-studio-decision", () =>
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+        lock (sync)
+        {
+            Guard.Require(!closed, "DOC-CLOSED");
+            var baseRec = studioSession ?? new StudioSessionRecord(
+                SessionId: Guid.NewGuid().ToString("D"),
+                Title: string.IsNullOrWhiteSpace(defaultTitle) ? "CFD Studio Session" : defaultTitle.Trim(),
+                CreatedUtc: DateTimeOffset.UtcNow,
+                FoilReqs: [],
+                SimReqs: [],
+                Turns: [],
+                ProofFacts: [],
+                ContentHash: new string('0', 64));
+            var list = new List<StudioDecisionSnapshot>((baseRec.Decisions?.Count ?? 0) + 1);
+            if (baseRec.Decisions is { Count: > 0 } existing)
+                list.AddRange(existing);
+            list.Add(decision);
+            if (list.Count > StudioRecords.MaxDecisions)
+                list.RemoveRange(0, list.Count - StudioRecords.MaxDecisions);
+            var finalized = StudioRecords.FinalizeSession(baseRec with { Decisions = list.ToArray() });
+            StudioRecords.CheckStore(finalized, AcceptedExists, AcceptedSurfaceHash);
+            if (current is not null)
+            {
+                int bytes = PreflightWithPinReport("append-studio-decision",
+                    EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, HasOptimizations, hasStudio: true), Studio = finalized });
+                studioSession = finalized;
+                encodedEnvelopeBytes = bytes;
+            }
+            else
+            {
+                studioSession = finalized;
+                InvalidateEnvelopeSize();
+            }
+            return studioSession;
+        }
+    });
+
+    /// <summary>Appends a <see cref="WorkbenchAuditEntry"/> to <c>Envelope.Studio.AuditEntries</c> (capped at <see cref="StudioRecords.MaxAuditEntries"/>) and recomputes <c>ContentHash</c>.</summary>
+    public StudioSessionRecord AppendStudioAuditEntry(WorkbenchAuditEntry entry, string? defaultTitle = null) => Run("append-studio-audit-entry", () =>
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        lock (sync)
+        {
+            Guard.Require(!closed, "DOC-CLOSED");
+            var baseRec = studioSession ?? new StudioSessionRecord(
+                SessionId: Guid.NewGuid().ToString("D"),
+                Title: string.IsNullOrWhiteSpace(defaultTitle) ? "CFD Studio Session" : defaultTitle.Trim(),
+                CreatedUtc: DateTimeOffset.UtcNow,
+                FoilReqs: [],
+                SimReqs: [],
+                Turns: [],
+                ProofFacts: [],
+                ContentHash: new string('0', 64));
+            var list = new List<WorkbenchAuditEntry>((baseRec.AuditEntries?.Count ?? 0) + 1);
+            if (baseRec.AuditEntries is { Count: > 0 } existing)
+                list.AddRange(existing);
+            list.Add(entry);
+            if (list.Count > StudioRecords.MaxAuditEntries)
+                list.RemoveRange(0, list.Count - StudioRecords.MaxAuditEntries);
+            var finalized = StudioRecords.FinalizeSession(baseRec with { AuditEntries = list.ToArray() });
+            StudioRecords.CheckStore(finalized, AcceptedExists, AcceptedSurfaceHash);
+            if (current is not null)
+            {
+                int bytes = PreflightWithPinReport("append-studio-audit-entry",
+                    EnvelopeCore() with { Format = RunRecord.Format(runs.Count, experiments.Count, HasSetup, HasCfd, HasNotebook, HasOptimizations, hasStudio: true), Studio = finalized });
+                studioSession = finalized;
+                encodedEnvelopeBytes = bytes;
+            }
+            else
+            {
+                studioSession = finalized;
+                InvalidateEnvelopeSize();
+            }
+            return studioSession;
+        }
+    });
+
     /// <summary>Normal-path zero-PII telemetry entry for <c>studio.*</c> events (ADR-0015, IO1–IO12). Closed session drops.</summary>
     public void RecordStudio(StudioTelemetry entry)
     {
@@ -4944,15 +5026,29 @@ public static class NativeProject
             bool hasStudio = root.TryGetProperty("studio", out var studioElement);
             if (hasStudio)
             {
-                Exact(studioElement, "sessionId", "title", "createdUtc", "foilReqs", "simReqs", "turns", "proofFacts", "contentHash");
+                Exact(studioElement, ["sessionId", "title", "createdUtc", "foilReqs", "simReqs", "turns", "proofFacts", "contentHash"], ["decisions", "auditEntries"]);
                 Guard.Require(studioElement.GetProperty("foilReqs").ValueKind == JsonValueKind.Array &&
                               studioElement.GetProperty("simReqs").ValueKind == JsonValueKind.Array &&
                               studioElement.GetProperty("turns").ValueKind == JsonValueKind.Array &&
                               studioElement.GetProperty("proofFacts").ValueKind == JsonValueKind.Array, "DOC-SCHEMA");
+                int decisionLen = 0;
+                if (studioElement.TryGetProperty("decisions", out var decElement) && decElement.ValueKind != JsonValueKind.Null)
+                {
+                    Guard.Require(decElement.ValueKind == JsonValueKind.Array, "DOC-SCHEMA");
+                    decisionLen = decElement.GetArrayLength();
+                }
+                int auditLen = 0;
+                if (studioElement.TryGetProperty("auditEntries", out var audElement) && audElement.ValueKind != JsonValueKind.Null)
+                {
+                    Guard.Require(audElement.ValueKind == JsonValueKind.Array, "DOC-SCHEMA");
+                    auditLen = audElement.GetArrayLength();
+                }
                 int studioCount = studioElement.GetProperty("foilReqs").GetArrayLength()
                     + studioElement.GetProperty("simReqs").GetArrayLength()
                     + studioElement.GetProperty("turns").GetArrayLength()
-                    + studioElement.GetProperty("proofFacts").GetArrayLength();
+                    + studioElement.GetProperty("proofFacts").GetArrayLength()
+                    + decisionLen
+                    + auditLen;
                 Guard.Require(studioCount > 0, "DOC-SCHEMA");
             }
             Guard.Require(format == RunRecord.Format(runCount, experimentCount, hasSetup, hasCfd, hasNotebook, hasOptimizations, hasStudio), "DOC-SCHEMA");

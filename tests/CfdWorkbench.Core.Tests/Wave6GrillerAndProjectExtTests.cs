@@ -162,5 +162,70 @@ internal static class Wave6GrillerAndProjectExtTests
             Equal(85.0, fromReq.RiderMassKg);
             Equal(7.8, fromReq.GearMassKg);
         });
+
+        Check("Wave6_StudioSession_DecisionsAndAuditEntries_RoundTripCfdwAndExtractPriorContext", () =>
+        {
+            using var session = new AuthoringSession();
+            session.Open(FoilSource.NewDefault(), "00000000-0000-4000-8000-000000000601", acceptIdInsertion: true);
+            var snap = session.Snapshot();
+
+            var decision = StudioRecords.CreateDecision(
+                decisionKind: "council.run",
+                outcome: "selected",
+                prompt: "Design a 720 cm2 Maui surf wing for 90 kg rider + 8 kg gear",
+                rationale: "Selected candidate cand-b2 after moderating outer-panel washout to -0.8 deg.",
+                selectedCandidateSlug: "cand-b2",
+                selectedArchetype: "MidAspectCarve",
+                acceptedId: snap.AcceptedId,
+                surfaceHash: snap.SurfaceHash,
+                feasibleCount: 3,
+                evaluatedCount: 4,
+                participatingProviders: ["OpenAI", "Gemini", "Anthropic"],
+                standingVetoes: ["tip-lift negative at 22 kn before washout moderation"],
+                appliedRepairs: ["SetWashout(-0.8 deg)"],
+                keyMetrics: [new StudioExplainScalarFact("Takeoff speed", 10.4, "kn", "goal-seek")]);
+
+            var recAfterDecision = session.AppendStudioDecision(decision, "Maui Surf Wing Session");
+            Equal(1, recAfterDecision.Decisions?.Count ?? 0);
+
+            var audit = StudioRecords.CreateAuditEntry(
+                sessionId: recAfterDecision.SessionId,
+                sequence: 1,
+                area: "studio",
+                action: "council.run",
+                outcome: "selected",
+                summary: "Council selected cand-b2 (3 of 4 feasible).",
+                projectId: session.ProjectId,
+                revisionLabel: "r1",
+                acceptedId: snap.AcceptedId,
+                surfaceHash: snap.SurfaceHash,
+                durationMs: 412.5,
+                promptOrCommand: "/wing council Maui surf wing",
+                findings: ["Applied SetWashout(-0.8 deg) repair"]);
+
+            var recAfterAudit = session.AppendStudioAuditEntry(audit);
+            Equal(1, recAfterAudit.Decisions?.Count ?? 0);
+            Equal(1, recAfterAudit.AuditEntries?.Count ?? 0);
+
+            byte[] cfdwBytes = session.SaveImage();
+            session.AcknowledgeSaved(cfdwBytes);
+
+            using var reopened = new AuthoringSession();
+            reopened.Reopen(cfdwBytes);
+            var restored = reopened.ReadStudioSession();
+            Equal(true, restored is not null);
+            Equal("Maui Surf Wing Session", restored!.Title);
+            Equal(1, restored.Decisions?.Count ?? 0);
+            Equal("cand-b2", restored.Decisions![0].SelectedCandidateSlug);
+            Equal(1, restored.AuditEntries?.Count ?? 0);
+            Equal("council.run", restored.AuditEntries![0].Action);
+
+            var prior = StudioRecords.ExtractCouncilPriorContext(restored);
+            Equal(true, prior is not null);
+            Equal("selected", prior!.LastOutcome);
+            Equal("cand-b2", prior.LastSelectedCandidateSlug);
+            Equal(1, prior.PriorStandingVetoes.Count);
+            Equal(1, prior.PriorAppliedRepairs.Count);
+        });
     }
 }

@@ -66,6 +66,9 @@ internal static class DesktopHarness
             CfdWorkbench.Analysis.SolverSetup.SolverSetupService.NewProductActions = _ => new CfdWorkbench.Desktop.Tests.NoRealSetupActions();
         // FR-117: no check changes the real remembered runs folder; the product setting is a scratch one for the whole run.
         CfdWorkbench.Desktop.Tests.RunsFolderChoiceTests.UseScratchSetting();
+        // Wave 6 #6: keep harness audit writes out of live %LOCALAPPDATA% unless a check explicitly sets CFDW_AUDIT_LOG_PATH.
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(WorkbenchAuditLogStore.PathEnvironmentVariable)))
+            WorkbenchAuditLogStore.TestDefaultPathOverride = Path.Combine(Path.GetTempPath(), $"cfdw-harness-audit-{Environment.ProcessId}.jsonl");
         var failureProbe = args.FirstOrDefault(arg => arg.StartsWith(CfdWorkbench.Desktop.Tests.SelfLaunchTests.FailureProbe, StringComparison.Ordinal));
         // The harness prints a crash's message and frame (the Windows ring died with the type only); the failure probe keeps the product shape.
         StartupFailure.Install(detail: failureProbe is null);

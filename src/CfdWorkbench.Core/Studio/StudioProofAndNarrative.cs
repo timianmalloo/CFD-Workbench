@@ -465,6 +465,8 @@ public static class StudioRecords
     public const int MaxTurns = 250;
     public const int MaxSpecs = 50;
     public const int MaxProofFacts = 500;
+    public const int MaxDecisions = 100;
+    public const int MaxAuditEntries = 250;
 
     private static readonly JsonSerializerOptions HashJsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static readonly Regex Hex64 = new(@"\A[0-9a-f]{64}\z", RegexOptions.CultureInvariant);
@@ -577,6 +579,142 @@ public static class StudioRecords
             ErrorCode: errorCode);
     }
 
+    public static StudioDecisionSnapshot CreateDecision(
+        string decisionKind,
+        string outcome,
+        string prompt,
+        string rationale,
+        string? selectedCandidateSlug = null,
+        string? selectedArchetype = null,
+        string? acceptedId = null,
+        string? surfaceHash = null,
+        int? feasibleCount = null,
+        int? evaluatedCount = null,
+        IReadOnlyList<string>? participatingProviders = null,
+        IReadOnlyList<string>? standingVetoes = null,
+        IReadOnlyList<string>? appliedRepairs = null,
+        IReadOnlyList<StudioExplainScalarFact>? keyMetrics = null,
+        string? decisionId = null,
+        DateTimeOffset? utcTimestamp = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(decisionKind);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outcome);
+        return new StudioDecisionSnapshot(
+            DecisionId: string.IsNullOrWhiteSpace(decisionId) ? Guid.NewGuid().ToString("D") : decisionId.Trim(),
+            UtcTimestamp: (utcTimestamp ?? DateTimeOffset.UtcNow).ToUniversalTime(),
+            DecisionKind: decisionKind.Trim(),
+            Outcome: outcome.Trim(),
+            PromptLines: ChunkText(prompt ?? ""),
+            RationaleLines: ChunkText(rationale ?? ""),
+            SelectedCandidateSlug: string.IsNullOrWhiteSpace(selectedCandidateSlug) ? null : selectedCandidateSlug.Trim(),
+            SelectedArchetype: string.IsNullOrWhiteSpace(selectedArchetype) ? null : selectedArchetype.Trim(),
+            AcceptedId: acceptedId,
+            SurfaceHash: surfaceHash,
+            FeasibleCount: feasibleCount,
+            EvaluatedCount: evaluatedCount,
+            ParticipatingProviders: TrimBoundedList(participatingProviders, 12, 128),
+            StandingVetoes: TrimBoundedList(standingVetoes, 24, 512),
+            AppliedRepairs: TrimBoundedList(appliedRepairs, 24, 512),
+            KeyMetrics: keyMetrics is { Count: > 0 } ? keyMetrics.Take(32).ToArray() : null);
+    }
+
+    public static WorkbenchAuditEntry CreateAuditEntry(
+        string sessionId,
+        long sequence,
+        string area,
+        string action,
+        string outcome,
+        string summary,
+        string? projectId = null,
+        string? revisionLabel = null,
+        string? acceptedId = null,
+        string? surfaceHash = null,
+        string? errorCode = null,
+        double? durationMs = null,
+        string? promptOrCommand = null,
+        IReadOnlyList<string>? findings = null,
+        IReadOnlyList<StudioExplainScalarFact>? metrics = null,
+        string? eventId = null,
+        DateTimeOffset? timestampUtc = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(area);
+        ArgumentException.ThrowIfNullOrWhiteSpace(action);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outcome);
+        return new WorkbenchAuditEntry(
+            EventId: string.IsNullOrWhiteSpace(eventId) ? Guid.NewGuid().ToString("D") : eventId.Trim(),
+            TimestampUtc: (timestampUtc ?? DateTimeOffset.UtcNow).ToUniversalTime(),
+            Sequence: Math.Max(0, sequence),
+            SessionId: sessionId.Trim(),
+            Area: area.Trim(),
+            Action: action.Trim(),
+            Outcome: outcome.Trim(),
+            SummaryLines: ChunkText(string.IsNullOrWhiteSpace(summary) ? outcome.Trim() : summary.Trim()),
+            ProjectId: string.IsNullOrWhiteSpace(projectId) ? null : projectId.Trim(),
+            RevisionLabel: string.IsNullOrWhiteSpace(revisionLabel) ? null : revisionLabel.Trim(),
+            AcceptedId: string.IsNullOrWhiteSpace(acceptedId) ? null : acceptedId.Trim(),
+            SurfaceHash: string.IsNullOrWhiteSpace(surfaceHash) ? null : surfaceHash.Trim(),
+            ErrorCode: string.IsNullOrWhiteSpace(errorCode) ? null : errorCode.Trim(),
+            DurationMs: durationMs is { } d && double.IsFinite(d) && d >= 0 ? Math.Round(d, 3) : null,
+            PromptOrCommandLines: string.IsNullOrWhiteSpace(promptOrCommand) ? null : ChunkText(promptOrCommand.Trim()),
+            Findings: TrimBoundedList(findings, 24, 512),
+            Metrics: metrics is { Count: > 0 } ? metrics.Take(32).ToArray() : null);
+    }
+
+    public static StudioCouncilPriorContext? ExtractCouncilPriorContext(StudioSessionRecord? session)
+    {
+        if (session is null) return null;
+        int turnCount = session.Turns.Count;
+        var decisions = session.Decisions ?? [];
+        if (turnCount == 0 && decisions.Count == 0) return null;
+
+        var lastDec = decisions.Count > 0 ? decisions[^1] : null;
+        var vetoes = decisions
+            .Where(d => d.StandingVetoes is { Count: > 0 })
+            .SelectMany(d => d.StandingVetoes!)
+            .Distinct(StringComparer.Ordinal)
+            .TakeLast(8)
+            .ToArray();
+        var repairs = decisions
+            .Where(d => d.AppliedRepairs is { Count: > 0 })
+            .SelectMany(d => d.AppliedRepairs!)
+            .Distinct(StringComparer.Ordinal)
+            .TakeLast(8)
+            .ToArray();
+        var recentPrompts = session.Turns
+            .Where(t => t.Kind is "user" or "command" or "prompt" or "brief")
+            .Select(t => JoinChunks(t.BodyLines).Replace('\n', ' ').Trim())
+            .Where(s => s.Length > 0)
+            .Select(s => s.Length > 160 ? s[..160] + "…" : s)
+            .TakeLast(4)
+            .ToArray();
+
+        return new StudioCouncilPriorContext(
+            SessionId: session.SessionId,
+            PriorTurnCount: turnCount,
+            LastOutcome: lastDec?.Outcome,
+            LastSelectedCandidateSlug: lastDec?.SelectedCandidateSlug,
+            PriorStandingVetoes: vetoes,
+            PriorAppliedRepairs: repairs,
+            RecentPromptSummaries: recentPrompts);
+    }
+
+    private static IReadOnlyList<string>? TrimBoundedList(IReadOnlyList<string>? items, int maxItems, int maxItemBytes)
+    {
+        if (items is null || items.Count == 0) return null;
+        var list = new List<string>(Math.Min(items.Count, maxItems));
+        foreach (string raw in items)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            string s = raw.Trim();
+            while (Encoding.UTF8.GetByteCount(s) > maxItemBytes && s.Length > 8)
+                s = s[..^8] + "…";
+            list.Add(s);
+            if (list.Count >= maxItems) break;
+        }
+        return list.Count > 0 ? list : null;
+    }
+
     public static StudioSessionRecord FinalizeSession(StudioSessionRecord draft)
     {
         ArgumentNullException.ThrowIfNull(draft);
@@ -605,9 +743,12 @@ public static class StudioRecords
             throw new ContractError("DOC-SCHEMA");
         NativeProject.Uuid(session.SessionId);
         Guard.Require(!string.IsNullOrWhiteSpace(session.Title) && Encoding.UTF8.GetByteCount(session.Title) <= 512, "DOC-SCHEMA");
-        Guard.Require(session.FoilReqs.Count + session.SimReqs.Count + session.Turns.Count + session.ProofFacts.Count > 0, "DOC-SCHEMA");
+        int decisionCount = session.Decisions?.Count ?? 0;
+        int auditCount = session.AuditEntries?.Count ?? 0;
+        Guard.Require(session.FoilReqs.Count + session.SimReqs.Count + session.Turns.Count + session.ProofFacts.Count + decisionCount + auditCount > 0, "DOC-SCHEMA");
         Guard.Require(session.FoilReqs.Count <= MaxSpecs && session.SimReqs.Count <= MaxSpecs &&
-                      session.Turns.Count <= MaxTurns && session.ProofFacts.Count <= MaxProofFacts, "DOC-SCHEMA");
+                      session.Turns.Count <= MaxTurns && session.ProofFacts.Count <= MaxProofFacts &&
+                      decisionCount <= MaxDecisions && auditCount <= MaxAuditEntries, "DOC-SCHEMA");
         RequireHash(session.ContentHash);
         Guard.Require(VerifySessionHash(session), "DOC-INTEGRITY");
 
@@ -692,6 +833,64 @@ public static class StudioRecords
                     Guard.Require(linkedSim.TargetSurfaceHash == fact.SurfaceHash, "DOC-REFERENCE");
             }
             if (fact.BundleHash is not null) RequireHash(fact.BundleHash);
+        }
+
+        if (session.Decisions is not null)
+        {
+            var decIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var dec in session.Decisions)
+            {
+                Guard.Require(dec is not null, "DOC-SCHEMA");
+                NativeProject.Uuid(dec!.DecisionId);
+                Guard.Require(decIds.Add(dec.DecisionId), "DOC-REFERENCE");
+                Guard.Require(!string.IsNullOrWhiteSpace(dec.DecisionKind) && Encoding.UTF8.GetByteCount(dec.DecisionKind) <= 128, "DOC-SCHEMA");
+                Guard.Require(!string.IsNullOrWhiteSpace(dec.Outcome) && Encoding.UTF8.GetByteCount(dec.Outcome) <= 128, "DOC-SCHEMA");
+                CheckChunks(dec.PromptLines);
+                CheckChunks(dec.RationaleLines);
+                if (dec.AcceptedId is not null)
+                {
+                    NativeProject.Uuid(dec.AcceptedId);
+                    Guard.Require(acceptedExists(dec.AcceptedId), "DOC-REFERENCE");
+                    if (dec.SurfaceHash is not null)
+                        Guard.Require(acceptedSurfaceHash(dec.AcceptedId) == dec.SurfaceHash, "DOC-REFERENCE");
+                }
+                else if (dec.SurfaceHash is not null)
+                {
+                    RequireHash(dec.SurfaceHash);
+                }
+                if (dec.StandingVetoes is not null) CheckChunks(dec.StandingVetoes);
+                if (dec.AppliedRepairs is not null) CheckChunks(dec.AppliedRepairs);
+                if (dec.ParticipatingProviders is not null) CheckChunks(dec.ParticipatingProviders);
+            }
+        }
+
+        if (session.AuditEntries is not null)
+        {
+            var audIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var aud in session.AuditEntries)
+            {
+                Guard.Require(aud is not null, "DOC-SCHEMA");
+                NativeProject.Uuid(aud!.EventId);
+                Guard.Require(audIds.Add(aud.EventId), "DOC-REFERENCE");
+                Guard.Require(!string.IsNullOrWhiteSpace(aud.SessionId) && Encoding.UTF8.GetByteCount(aud.SessionId) <= 128, "DOC-SCHEMA");
+                Guard.Require(!string.IsNullOrWhiteSpace(aud.Area) && Encoding.UTF8.GetByteCount(aud.Area) <= 128, "DOC-SCHEMA");
+                Guard.Require(!string.IsNullOrWhiteSpace(aud.Action) && Encoding.UTF8.GetByteCount(aud.Action) <= 128, "DOC-SCHEMA");
+                Guard.Require(!string.IsNullOrWhiteSpace(aud.Outcome) && Encoding.UTF8.GetByteCount(aud.Outcome) <= 128, "DOC-SCHEMA");
+                CheckChunks(aud.SummaryLines);
+                if (aud.PromptOrCommandLines is not null) CheckChunks(aud.PromptOrCommandLines);
+                if (aud.Findings is not null) CheckChunks(aud.Findings);
+                if (aud.AcceptedId is not null)
+                {
+                    NativeProject.Uuid(aud.AcceptedId);
+                    Guard.Require(acceptedExists(aud.AcceptedId), "DOC-REFERENCE");
+                    if (aud.SurfaceHash is not null)
+                        Guard.Require(acceptedSurfaceHash(aud.AcceptedId) == aud.SurfaceHash, "DOC-REFERENCE");
+                }
+                else if (aud.SurfaceHash is not null)
+                {
+                    RequireHash(aud.SurfaceHash);
+                }
+            }
         }
     }
 

@@ -93,6 +93,54 @@ internal static class PreferenceStoreTests
             Equal(winPrefix + "legacy.cfdw.json", reparsed.Entries[0].Path);
             Equal(winPrefix + "wing.cfdw", reparsed.Entries[1].Path);
         });
+        Check("PrefStore_WorkbenchAuditLog_AppendsScrubsSecretsAndFiltersQueries", () =>
+        {
+            string root = LayoutFileTests.Root();
+            Directory.CreateDirectory(root);
+            string logPath = Path.Combine(root, "audit", "workbench-audit.jsonl");
+            var store = new WorkbenchAuditLogStore(logPath);
+            string syntheticHome = string.Concat("C:", "\\", "Users", "\\", "sample");
+
+            var e1 = CfdWorkbench.Core.Studio.StudioRecords.CreateAuditEntry(
+                sessionId: "11111111-1111-1111-1111-111111111111",
+                sequence: store.NextSequence(),
+                area: "studio",
+                action: "council.run",
+                outcome: "infeasible",
+                summary: $"Failed with token sk-secretTokenValue1234567890 from {syntheticHome}\\foils\\wing.cfdw",
+                errorCode: "COUNCIL-ALL-VETOED",
+                durationMs: 125.4,
+                promptOrCommand: "/wing council rider=90",
+                findings: ["tip-lift negative at 22 kn"]);
+            Equal(true, store.TryAppend(e1));
+
+            var e2 = CfdWorkbench.Core.Studio.StudioRecords.CreateAuditEntry(
+                sessionId: "11111111-1111-1111-1111-111111111111",
+                sequence: store.NextSequence(),
+                area: "sweeps",
+                action: "sweep.run",
+                outcome: "completed",
+                summary: "Completed 12-case velocity sweep in kn.");
+            Equal(true, store.TryAppend(e2));
+
+            string rawDisk = File.ReadAllText(logPath, Encoding.UTF8);
+            Equal(false, rawDisk.Contains("sk-secretTokenValue", StringComparison.Ordinal));
+            Equal(false, rawDisk.Contains(syntheticHome, StringComparison.OrdinalIgnoreCase));
+            Equal(true, rawDisk.Contains("[REDACTED_SECRET]", StringComparison.Ordinal));
+            Equal(true, rawDisk.Contains("[REDACTED_HOME]", StringComparison.Ordinal));
+
+            var all = store.Query();
+            Equal(2, all.Count);
+
+            var filtered = store.Query(new WorkbenchAuditQuery(Area: "studio", Outcome: "infeasible"));
+            Equal(1, filtered.Count);
+            Equal("COUNCIL-ALL-VETOED", filtered[0].ErrorCode);
+
+            string human = WorkbenchAuditLogStore.FormatHumanReport(filtered, "test-audit");
+            Equal(true, human.Contains("COUNCIL-ALL-VETOED", StringComparison.Ordinal));
+            string json = WorkbenchAuditLogStore.SerializeJsonReport(filtered, logPath);
+            Equal(true, json.Contains("\"format\": \"cfdw-workbench-audit/1\"", StringComparison.Ordinal));
+        });
         Check("PrefStore_UnitPreferences_DefaultOmittedInBytes_NonDefaultRoundTrips", () =>
         {
             string defaultJson = Encoding.UTF8.GetString(DisplayPreferences.Serialize(100));

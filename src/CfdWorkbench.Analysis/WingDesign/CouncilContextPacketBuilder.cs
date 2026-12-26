@@ -1,6 +1,8 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
 
 namespace CfdWorkbench.Analysis.WingDesign;
@@ -52,9 +54,13 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
 
     private readonly CatalogEnvelopeEvaluator envelopes = envelopes ?? throw new ArgumentNullException(nameof(envelopes));
 
+    private static readonly Regex ProviderRedactionRegex = new(
+        @"(?i)\b(?:anthropic|claude|openai|chatgpt|gpt|google|gemini|xai|grok|fable|opus|sonnet|haiku)\b",
+        RegexOptions.CultureInvariant);
+
     public CouncilContextPacket Build(WingDesignBrief brief, WingStrategyReport baseline,
         WingGoalSeekReport baselineMeasurement, int seed, IReadOnlyDictionary<string, string> templateVersions,
-        CancellationToken cancellation)
+        CancellationToken cancellation, StudioCouncilPriorContext? priorSession = null)
     {
         ArgumentNullException.ThrowIfNull(brief);
         ArgumentNullException.ThrowIfNull(baseline);
@@ -83,7 +89,8 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
                 ("refusalCode", m?.RefusalCode));
         }).ToList();
 
-        var packet = Map(
+        var packetFields = new List<(string Key, object? Value)>
+        {
             ("format", PacketFormat),
             ("seed", seed),
             ("brief", Map(("briefBlake3", brief.BriefBlake3), ("discipline", brief.Discipline), ("loadN", Sig(brief.LoadN)),
@@ -99,7 +106,23 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
             ("sections", sections),
             ("baseline", Map(("tier", "T1"), ("strategyBlake3", baseline.StrategyBlake3), ("candidates", baselineRows))),
             ("templates", templateVersions.OrderBy(kv => kv.Key, StringComparer.Ordinal)
-                .ToDictionary(kv => kv.Key, kv => (object?)kv.Value)));
+                .ToDictionary(kv => kv.Key, kv => (object?)kv.Value))
+        };
+
+        if (priorSession is not null &&
+            (priorSession.PriorTurnCount > 0 || priorSession.PriorStandingVetoes.Count > 0 || priorSession.PriorAppliedRepairs.Count > 0))
+        {
+            static string Scrub(string text) => ProviderRedactionRegex.Replace(text, "[MODEL]");
+            packetFields.Add(("sessionContext", Map(
+                ("priorTurnCount", priorSession.PriorTurnCount),
+                ("lastOutcome", priorSession.LastOutcome is { } lo ? Scrub(lo) : null),
+                ("lastSelectedSlug", priorSession.LastSelectedCandidateSlug),
+                ("priorStandingVetoes", priorSession.PriorStandingVetoes.Take(6).Select(v => (object?)Scrub(v)).ToList()),
+                ("priorAppliedRepairs", priorSession.PriorAppliedRepairs.Take(6).Select(r => (object?)Scrub(r)).ToList()),
+                ("recentPrompts", priorSession.RecentPromptSummaries.Take(3).Select(p => (object?)Scrub(p)).ToList()))));
+        }
+
+        var packet = Map(packetFields.ToArray());
         string canonical = Jcs.Write(packet);
         string digest = Identity.Blake3(Encoding.UTF8.GetBytes(canonical));
         return new CouncilContextPacket(canonical, digest, brief.BriefBlake3, seed);
