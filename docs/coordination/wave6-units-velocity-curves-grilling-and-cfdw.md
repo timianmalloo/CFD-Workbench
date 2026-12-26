@@ -2,7 +2,7 @@
 id: coordination-wave6-units-velocity-curves-grilling-and-cfdw
 title: "Coordination plan - Wave 6 Rider-Centric Units (kg/lb & Knots), Velocity-vs-Lift/Drag AoA Graph, Interactive Infeasible Grilling & Native .cfdw Project Extension"
 type: plan
-status: proposed
+status: active
 owner: "@neon-wave6-rider-ux-20261226"
 tags: [coordination, worktrees, parallelism, units, knots, charts, infeasible-grilling, cfdw]
 links:
@@ -129,6 +129,6 @@ Every track's authored code is scanned at integration by ten repository-wide gua
 
 | | |
 |---|---|
-| **Completed** | Layer state measured (`coord doctor`), leader pinned (`epoch 111`), root causes for all 4 user items verified against live code and `wing foil prompt.txt`, `F0` + 4 disjoint parallel tracks (`T1..T4`) defined and costed |
-| **Remaining** | Clear Adversary Gate on coordination plan -> execute `F0` -> fan out `T1..T4` in parallel worktrees -> run 4-lens pre-merge audit + full test ring -> fast-forward onto `main` + rebuild `Release` & `Debug` |
-| **Best next action** | Render `wave6-units-velocity-curves-grilling-and-cfdw.html`, run independent Adversary Gate check, and implement `Track F0` |
+| **Completed** | Layer state measured (`coord doctor`), leader pinned (`epoch 111`), Adversary Gate cleared (`3/3 PASS`), serial foundations (`F0`, `F0b`, `F0c`) and all 4 disjoint parallel tracks (`T1` `63e26cf3`, `T2` `59f14a93`, `T3` `669a46f5`, `T4` `809d899d`) implemented, verified, and merged onto `wave6/rider-ux-units-curves-grilling-cfdw` (`daf5e96a`) with `0` conflicts |
+| **Remaining** | Run 4-lens pre-merge adversary audit + `readiness-ring.sh --self-test` + `check-docs.py` + full `run-tests.sh` -> fast-forward onto `main` + rebuild `Release` & `Debug` |
+| **Best next action** | Clear 4-lens pre-merge adversary audit and full repository test ring on `wave6/rider-ux-units-curves-grilling-cfdw` |

@@ -4746,3 +4746,77 @@ checks every retained size against its log and matches each trace mesh to its wa
   `View3d_DisplayWireframeShaded_RenderedPerMode`, and `T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged`
   enforce the exact `24 px` single-line strip height, zero unchanged-value drag writes, and viewport pixel
   alignment in `Desktop.Tests`. Controlled.
+
+## 2026-12-26 · UPPER-BOUND-SPAN-OVERRIDES-ASPECT-RATIO-ENVELOPE-AND-EXACT-FLOAT-REPAIR-CONFLICT
+
+- **Class.** Two compounding brief-to-council feasibility bugs: (1) treating an upper-bound span ceiling
+  (`span <= 950 mm`) as the target span even when stated area (`700 cm²`) and aspect-ratio bounds (`8.5 <= AR <= 11`)
+  require a shorter span (`826 mm` for `AR = 9.75`), and (2) requiring exact floating-point equality (`Distinct().Count == 1`)
+  across multi-reviewer Stage-3 council repair actions (`SetWashout(-0.8)` vs `SetWashout(-0.5)`), causing valid
+  surf briefs to fail with `AR = 12.89 > 11` and `repair-conflict` vetoes.
+- **Sweep.** Swept `StudioBriefExtractor.cs`, `FoilReq2Parser.cs`, `StudioWorkspaceView.Wing.cs`,
+  `MultiModelRigorCouncil.cs`, `MultiFidelityGoalSeeker.cs`, `InfeasibleParameterGriller.cs`, and
+  `InfeasibleGrillCard.cs` across Studio, Optimize, and Notebook.
+- **Derive.** Clamp effective `maxSpanM` to `min(statedMaxSpan, sqrt(area * targetAr))` whenever stated `target_ar`
+  bounds exist; extract gear mass (`foil_mass`) and tip-taper ceilings with low-Reynolds safety floors; merge
+  same-kind Stage-3 reviewer repairs deterministically (plus deterministic `tip-lift` washout moderation when no
+  repair float was attached); preserve feasible `T1` offline baselines separately on `AllVetoedFallbackToT1`; and
+  mount `InfeasibleGrillCard` (`"Suggested"` options, `LAB-01`/`FR-020`-clean) whenever strict feasibility fails or
+  `/analyze` / `/grill` is invoked.
+- **Prevent.** `StudioCoreTests`, `Wave6GrillerAndProjectExtTests`, `Wave6Studio_RepairConsensus`,
+  `Wave6Studio_SurfBriefAndWalkthrough`, `Wave6SweepsAndAnalysisChartsTests`, and
+  `Wave6ResultsRunSetupSettingsTests` enforce AR-bounded span clamping, repair float consensus, baseline
+  preservation, and interactive parameter walkthrough re-runs. Controlled.
+
+## 2026-12-26 · UNLOADED-STARTUP-PROVIDER-PROFILES-AND-DEFAULT-PARAM-API-KEY-CLOBBER
+
+- **Class.** Initializing `AssistantRuntimeHub` to `AssistantSettings.CreateDefault()` without loading persisted
+  multi-provider settings at `MainWindow` startup while `SolverSetupView.BindService(..., bool hasApiKey = false)`
+  overwrites `HasApiKey` with `false` on lazy `OpenSolverSetup()` calls causes Guided Solver Setup to display
+  `"No API key configured"` even when all 4 model providers have valid keys in `OsCredentialStore` and receipts in
+  `assistant/settings.json`.
+- **Sweep.** Swept `AssistantRuntimeHub` (`AssistantCopy.cs`), `MainWindow.axaml.cs`, `ShellHost.cs`
+  (`BindSolverSetup`, `OpenSolverSetup`, `ShowSolverSetupResume`), and `SolverSetupView.axaml.cs`
+  (`BindService`, `OnAskAssistantAsync`).
+- **Derive.** Kick off `RefreshStatusAsync()` during `MainWindow` initialization; resolve `HasApiKey` and active
+  fallback provider across enabled+keyed profiles (preferring `CoordinatorProvider`, then evaluated seats); and
+  compute `HasApiKey = hasApiKey || (assistantHub?.HasApiKey == true)` inside `SolverSetupView.BindService`.
+- **Prevent.** `Wave6F0c_SolverSetup_RecognizesFourProviderKeys_AndOpenSolverSetupNeverResetsHasApiKey` verifies
+  pre-load and post-load 4-provider key detection, `CoordinatorProvider` fallback when `ActiveProvider` is null,
+  and non-clobbering across `ShellHost.OpenSolverSetup()`. Controlled.
+
+## 2026-12-26 · STRUCTURED-MESHER-TIP-MODE-AND-R5-REFERENCE-STL-MISMATCH
+
+- **Class.** Admitting a geometric tip fairing (`tip rounded <ratio>`) in `FoilDSL 4.2`, `Geometry.Assess`, CAD/STL
+  export, and `VLM + strip` without updating `StructuredWingMesh.Build` (`tipMode != "open"`) and `MeshGateEvaluator`
+  R5's `0.3 mm` bounding-box reference STL causes 3D OpenFOAM structured runs on rounded-tip candidates to fail
+  at Meshing (`CFD-MESH-TIP`) or Mesh gate (`WingBoxAxisDeviationMeters > 0.3 mm`).
+- **Sweep.** Swept `StructuredWingMesh.cs`, `CfdCaseModels.cs`, `CfdCasePipelineService.cs`, `ICfdRunSubstrate.cs`,
+  and `MeshGateEvaluator.cs`.
+- **Derive.** Admit `tipMode is "open" or "rounded"` in `StructuredWingMesh.Build` (retaining `CFD-MESH-TIP` refusal
+  for zero-chord `"point"` tips) and stage `BuildStructuredReferenceWingStl` (`StructuredWingMesh.FlatTipLoftSource`)
+  for `MeshGenerator.Structured` cases so R5 checks the meshed loft surface while `Export` and unstructured meshers
+  keep the full 3D rounded tip cap.
+- **Prevent.** `StructuredWingMesh_RoundedTipWing_PassesCheckMeshGeometryLimits_PointTipStillRefused` verifies full
+  OpenFOAM `checkMesh` geometry limits, R3 wall-layer coverage, and `FlatTipLoftSource` normalization on a
+  5.02M-point rounded-tip wing while confirming `tip point` refusal. Controlled.
+
+## 2026-12-26 · HARDCODED-LEGACY-PROJECT-SUFFIX-AND-READ-ONLY-AUDIT-DIRTYING-ENVELOPE
+
+- **Class.** Checking `.EndsWith(".cfdw.json")` across CLI verbs and file pickers forces double-extension
+  `.cfdw.json` saves, while writing read-only/view audit events (`open`, `save`, `units.changed`) directly into
+  `Envelope.Studio` mutates `NativeProject.Encode(EnvelopeCore())` relative to `savedImageHash` and falsely marks
+  clean `.cfdw` documents `IsDirty == true`.
+- **Sweep.** Swept `NativeProject` (`AuthoringSession.cs`), `RecentList.cs`, `MainWindow.axaml.cs`, `Program.cs`,
+  `StartView.axaml`, all 9 CLI verbs in `src/CfdWorkbench.Cli/`, `WorkbenchController.RecordAudit`, and
+  `WorkbenchAuditLogStore.cs`.
+- **Derive.** Centralize project-extension admission on `NativeProject.IsProjectPath` / `IsProjectPathOrdinal` /
+  `StripProjectExtension` (`.cfdw` native default, 100% `.cfdw.json` backward compatibility); write read-only/view
+  audit events exclusively to the secret/PII-scrubbed append-only `workbench-audit.jsonl` disk log
+  (`persistInProjectSession: false`), and embed Studio workflow decisions & audit entries into `Envelope.Studio`
+  only during document-mutating Studio turns (`persistInProjectSession: true`).
+- **Prevent.** `Wave6_NativeProject_AcceptsCfdwAndLegacyCfdwJson_RejectsNonProjectExtensions`,
+  `Wave6_StudioSession_DecisionsAndAuditEntries_RoundTripCfdwAndExtractPriorContext`,
+  `PrefStore_WorkbenchAuditLog_AppendsScrubsSecretsAndFiltersQueries`, `Wave6CfdwAndAuditCliTests`, and
+  `Wave6CfdwPersistenceTests` enforce `.cfdw`/`.cfdw.json` parity, secret/home-path redaction, and
+  `IsDirty == false` after save/open/unit switches. Controlled.

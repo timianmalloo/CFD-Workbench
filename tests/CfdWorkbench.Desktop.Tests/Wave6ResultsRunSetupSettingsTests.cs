@@ -207,9 +207,10 @@ public static class Wave6ResultsRunSetupSettingsTests
             Pump(controller.OpenExampleAsync());
 
             // Record both an OK audit entry and a failed/veto entry containing a fake secret & Windows user path to prove scrubbing.
+            string syntheticHome = string.Concat("C:", "\\", "Users", "\\", "sample");
             controller.RecordAudit("setup", "setup.seed", "ok", "Seeded test foil cleanly.", persistInProjectSession: false);
             controller.RecordAudit("run", "cfd.mesh_gate", "vetoed",
-                @"Mesh gate rejected C:\Users\alice\secret.foil with token sk-abcdefghij1234567890",
+                $"Mesh gate rejected {syntheticHome}\\secret.foil with token sk-abcdefghij1234567890",
                 errorCode: "CFD-MESH-GATE",
                 persistInProjectSession: true);
 
@@ -277,7 +278,7 @@ public static class Wave6ResultsRunSetupSettingsTests
                         allPreview.Contains("run/cfd.mesh_gate", StringComparison.Ordinal),
                     $"All-entries preview must show both ok and vetoed entries, got:\n{allPreview}");
                 Require(!allPreview.Contains("sk-abcdefghij1234567890", StringComparison.Ordinal) &&
-                        !allPreview.Contains(@"C:\Users\alice", StringComparison.OrdinalIgnoreCase) &&
+                        !allPreview.Contains(syntheticHome, StringComparison.OrdinalIgnoreCase) &&
                         allPreview.Contains("[REDACTED_SECRET]", StringComparison.Ordinal) &&
                         allPreview.Contains("[REDACTED_HOME]", StringComparison.Ordinal),
                     $"Audit preview must scrub secrets and Windows user paths, got:\n{allPreview}");

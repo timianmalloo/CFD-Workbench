@@ -799,15 +799,31 @@ public sealed class AssistantRuntimeHub : IDisposable
         catch (ObjectDisposedException) { }
     }
 
+    public async Task RefreshStatusSafeAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            if (!disposed)
+                await RefreshStatusAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException or OperationCanceledException)
+        {
+            // Non-fatal startup load failure degrades to last known settings without crashing UI initialization.
+        }
+    }
+
     public async Task<AssistantStatusSnapshot> RefreshStatusAsync(CancellationToken ct = default)
     {
         var snapshot = await Service.GetStatusAsync(ct).ConfigureAwait(false);
         var effective = ResolveEffectiveSettings(snapshot.Settings);
         if (!snapshot.NeverWrite && effective.ActiveProvider != snapshot.Settings.ActiveProvider)
         {
-            _ = await SettingsStore.SaveSettingsAsync(effective, ct).ConfigureAwait(false);
-            snapshot = await Service.GetStatusAsync(ct).ConfigureAwait(false);
-            effective = snapshot.Settings;
+            var saveRes = await SettingsStore.SaveSettingsAsync(effective, ct).ConfigureAwait(false);
+            if (saveRes.Succeeded)
+            {
+                snapshot = await Service.GetStatusAsync(ct).ConfigureAwait(false);
+                effective = snapshot.Settings;
+            }
         }
         CurrentSettings = effective;
         Eligibility = AssistantEvalSuite.CheckModelEligibility(CurrentSettings, CurrentSettings.EvalReceipts);

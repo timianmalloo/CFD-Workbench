@@ -30,9 +30,33 @@ public static class StudioWave6GrillingAndChartsTests
         DesktopChecks.Check("Wave6Studio_SessionRoundTripAndAudit", Session);
     }
 
+    private static T WaitStudio<T>(Task<T> task, int timeoutSeconds = 90)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(timeoutSeconds);
+        while (!task.IsCompleted)
+        {
+            if (DateTime.UtcNow >= deadline) throw new TimeoutException("studio check did not complete");
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(5);
+        }
+        return task.GetAwaiter().GetResult();
+    }
+
+    private static void WaitStudio(Task task, int timeoutSeconds = 90)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(timeoutSeconds);
+        while (!task.IsCompleted)
+        {
+            if (DateTime.UtcNow >= deadline) throw new TimeoutException("studio check did not complete");
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(5);
+        }
+        task.GetAwaiter().GetResult();
+    }
+
     private static string Run(StudioWorkspaceView studio, string prompt)
     {
-        var outcome = Wait(studio.ExecuteCommandAsync(prompt));
+        var outcome = WaitStudio(studio.ExecuteCommandAsync(prompt));
         True(outcome.Succeeded, outcome.ReceiptLine);
         return outcome.ReceiptLine;
     }
@@ -88,7 +112,7 @@ public static class StudioWave6GrillingAndChartsTests
         True(StudioSlashCommandParser.Parse(card.CurrentAdjustment!.WingSlashCommand).Command is
             StudioSlashCommand.Wing { Brief.TargetAreaM2: > 0, Brief.KitKg: 8 }, "Adjusted command can be recalled from history");
         card.CommitChoices();
-        Wait(studio.ActiveAdjustment);
+        WaitStudio(studio.ActiveAdjustment);
         True(controller.ActiveSession.ReadStudioSession()!.AuditEntries!.Any(e => e.Action == "grill.apply"), "Adjustment audit");
         True(!card.IsBusy && studio.ActiveWingGoalSeek is { } report && card.IsVisible == (report.FeasibleCount == 0) &&
             (!card.IsVisible || card.ResidualWarningBand.IsVisible), studio.StreamEntries[^1].Summary);

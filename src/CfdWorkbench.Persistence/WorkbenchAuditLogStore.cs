@@ -50,7 +50,7 @@ public sealed class WorkbenchAuditLogStore
         RegexOptions.CultureInvariant);
 
     private static readonly Regex WindowsUserPathPattern = new(
-        @"(?i)[A-Z]:\\Users\\[^\\""'\s]+",
+        @"(?i)(?:[A-Z]:[/\\]Users[/\\][^/\\""'\s]+|(?:/mnt/[a-z]/Users/|/home/)[^/\\""'\s]+)",
         RegexOptions.CultureInvariant);
 
     private readonly object writeGate = new();
@@ -112,6 +112,34 @@ public sealed class WorkbenchAuditLogStore
         };
     }
 
+    private static bool IsReparseOrSymlink(string targetPath, bool isDirectory)
+    {
+        try
+        {
+            FileSystemInfo? link = isDirectory
+                ? Directory.ResolveLinkTarget(targetPath, returnFinalTarget: false)
+                : File.ResolveLinkTarget(targetPath, returnFinalTarget: false);
+            if (link is not null)
+                return true;
+        }
+        catch (FileNotFoundException)
+        {
+            return false;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return false;
+        }
+
+        if (isDirectory ? Directory.Exists(targetPath) : File.Exists(targetPath))
+        {
+            var attrs = File.GetAttributes(targetPath);
+            if ((attrs & FileAttributes.ReparsePoint) != 0)
+                return true;
+        }
+        return false;
+    }
+
     public bool TryAppend(WorkbenchAuditEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -122,21 +150,30 @@ public sealed class WorkbenchAuditLogStore
             string? dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir))
             {
+                if (IsReparseOrSymlink(dir, isDirectory: true))
+                    return false;
                 if (OperatingSystem.IsWindows())
                 {
                     string? parent = Path.GetDirectoryName(dir);
                     if (!string.IsNullOrEmpty(parent))
+                    {
+                        if (IsReparseOrSymlink(parent, isDirectory: true))
+                            return false;
                         Directory.CreateDirectory(parent);
+                    }
+                    // Fail closed if the directory is foreign-owned or ACL tightening is refused.
                     if (!WindowsNative.EnsurePrivateDirectory(dir))
-                        Directory.CreateDirectory(dir);
+                        return false;
                 }
                 else
                 {
                     Directory.CreateDirectory(dir);
                 }
+                if (IsReparseOrSymlink(dir, isDirectory: true))
+                    return false;
             }
 
-            if (File.Exists(path) && File.ResolveLinkTarget(path, returnFinalTarget: false) is not null)
+            if (IsReparseOrSymlink(path, isDirectory: false))
                 return false;
 
             string line = JsonSerializer.Serialize(clean, LineJsonOptions) + "\n";
@@ -144,6 +181,8 @@ public sealed class WorkbenchAuditLogStore
 
             lock (writeGate)
             {
+                if (IsReparseOrSymlink(path, isDirectory: false))
+                    return false;
                 using var stream = new FileStream(
                     path,
                     FileMode.Append,
@@ -165,13 +204,18 @@ public sealed class WorkbenchAuditLogStore
     public IReadOnlyList<WorkbenchAuditEntry> Query(WorkbenchAuditQuery? query = null)
     {
         string path = ResolvedPath;
-        if (!File.Exists(path)) return [];
         try
         {
-            if (File.ResolveLinkTarget(path, returnFinalTarget: false) is not null)
+            string? dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir) && IsReparseOrSymlink(dir, isDirectory: true))
+                return [];
+            if (IsReparseOrSymlink(path, isDirectory: false) || !File.Exists(path))
                 return [];
 
-            var all = new List<WorkbenchAuditEntry>();
+            var q = query ?? new WorkbenchAuditQuery();
+            int cap = q.TailCount is > 0 ? Math.Min(q.TailCount.Value, MaxEntriesReturned) : MaxEntriesReturned;
+            var ring = new Queue<WorkbenchAuditEntry>(Math.Min(cap, 256));
+
             using var stream = new FileStream(
                 path,
                 FileMode.Open,
@@ -186,19 +230,61 @@ public sealed class WorkbenchAuditLogStore
                 {
                     var parsed = JsonSerializer.Deserialize<WorkbenchAuditEntry>(line, LineJsonOptions);
                     if (parsed is not null)
-                        all.Add(parsed);
+                    {
+                        var clean = ScrubEntry(parsed);
+                        if (MatchesQuery(clean, q))
+                        {
+                            if (ring.Count >= cap)
+                                ring.Dequeue();
+                            ring.Enqueue(clean);
+                        }
+                    }
                 }
                 catch (JsonException)
                 {
                     // Skip torn or malformed line rather than blinding diagnostic queries.
                 }
             }
-            return FilterEntries(all, query);
+            return ring.ToArray();
         }
         catch (Exception)
         {
             return [];
         }
+    }
+
+    private static bool MatchesQuery(WorkbenchAuditEntry e, WorkbenchAuditQuery q)
+    {
+        if (!string.IsNullOrWhiteSpace(q.SessionId) &&
+            !e.SessionId.Contains(q.SessionId.Trim(), StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (!string.IsNullOrWhiteSpace(q.ProjectId) &&
+            e.ProjectId?.Contains(q.ProjectId.Trim(), StringComparison.OrdinalIgnoreCase) != true)
+            return false;
+        if (!string.IsNullOrWhiteSpace(q.Area) &&
+            !string.Equals(e.Area, q.Area.Trim(), StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (!string.IsNullOrWhiteSpace(q.Action) &&
+            !e.Action.Contains(q.Action.Trim(), StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (!string.IsNullOrWhiteSpace(q.Outcome) &&
+            !string.Equals(q.Outcome.Trim(), "all", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(e.Outcome, q.Outcome.Trim(), StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (!string.IsNullOrWhiteSpace(q.ErrorCode) &&
+            !string.Equals(e.ErrorCode, q.ErrorCode.Trim(), StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (!string.IsNullOrWhiteSpace(q.ContainsText))
+        {
+            string needle = q.ContainsText.Trim();
+            bool match =
+                StudioRecords.JoinChunks(e.SummaryLines).Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                StudioRecords.JoinChunks(e.PromptOrCommandLines).Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                e.Action.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
+                (e.Findings?.Any(f => f.Contains(needle, StringComparison.OrdinalIgnoreCase)) == true);
+            if (!match) return false;
+        }
+        return true;
     }
 
     public static IReadOnlyList<WorkbenchAuditEntry> FilterEntries(
@@ -207,32 +293,8 @@ public sealed class WorkbenchAuditLogStore
     {
         ArgumentNullException.ThrowIfNull(source);
         var q = query ?? new WorkbenchAuditQuery();
-        IEnumerable<WorkbenchAuditEntry> cur = source;
-
-        if (!string.IsNullOrWhiteSpace(q.SessionId))
-            cur = cur.Where(e => e.SessionId.Contains(q.SessionId.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (!string.IsNullOrWhiteSpace(q.ProjectId))
-            cur = cur.Where(e => e.ProjectId?.Contains(q.ProjectId.Trim(), StringComparison.OrdinalIgnoreCase) == true);
-        if (!string.IsNullOrWhiteSpace(q.Area))
-            cur = cur.Where(e => string.Equals(e.Area, q.Area.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (!string.IsNullOrWhiteSpace(q.Action))
-            cur = cur.Where(e => e.Action.Contains(q.Action.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (!string.IsNullOrWhiteSpace(q.Outcome) && !string.Equals(q.Outcome.Trim(), "all", StringComparison.OrdinalIgnoreCase))
-            cur = cur.Where(e => string.Equals(e.Outcome, q.Outcome.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (!string.IsNullOrWhiteSpace(q.ErrorCode))
-            cur = cur.Where(e => string.Equals(e.ErrorCode, q.ErrorCode.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (!string.IsNullOrWhiteSpace(q.ContainsText))
-        {
-            string needle = q.ContainsText.Trim();
-            cur = cur.Where(e =>
-                StudioRecords.JoinChunks(e.SummaryLines).Contains(needle, StringComparison.OrdinalIgnoreCase) ||
-                StudioRecords.JoinChunks(e.PromptOrCommandLines).Contains(needle, StringComparison.OrdinalIgnoreCase) ||
-                e.Action.Contains(needle, StringComparison.OrdinalIgnoreCase) ||
-                (e.Findings?.Any(f => f.Contains(needle, StringComparison.OrdinalIgnoreCase)) == true));
-        }
-
-        var list = cur.ToList();
         int cap = q.TailCount is > 0 ? Math.Min(q.TailCount.Value, MaxEntriesReturned) : MaxEntriesReturned;
+        var list = source.Where(e => MatchesQuery(e, q)).ToList();
         if (list.Count > cap)
             list = list.Skip(list.Count - cap).ToList();
         return list;

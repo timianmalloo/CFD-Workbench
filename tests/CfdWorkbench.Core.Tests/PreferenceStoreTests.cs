@@ -114,23 +114,50 @@ internal static class PreferenceStoreTests
                 findings: ["tip-lift negative at 22 kn"]);
             Equal(true, store.TryAppend(e1));
 
+            string wslHome = string.Concat("/mnt/c/", "Users", "/sample");
+            string nixHome = string.Concat("/", "home", "/sample");
             var e2 = CfdWorkbench.Core.Studio.StudioRecords.CreateAuditEntry(
                 sessionId: "11111111-1111-1111-1111-111111111111",
                 sequence: store.NextSequence(),
                 area: "sweeps",
                 action: "sweep.run",
                 outcome: "completed",
-                summary: "Completed 12-case velocity sweep in kn.");
+                summary: $"Completed 12-case velocity sweep at {wslHome}/runs and {nixHome}/foam.");
             Equal(true, store.TryAppend(e2));
+
+            // Inject a torn/corrupted JSONL line between valid entries to verify Query skips torn lines safely.
+            File.AppendAllText(logPath, "{\"eventId\":\"torn-line-missing-closing-brace\n", Encoding.UTF8);
 
             string rawDisk = File.ReadAllText(logPath, Encoding.UTF8);
             Equal(false, rawDisk.Contains("sk-secretTokenValue", StringComparison.Ordinal));
             Equal(false, rawDisk.Contains(syntheticHome, StringComparison.OrdinalIgnoreCase));
+            Equal(false, rawDisk.Contains(wslHome, StringComparison.OrdinalIgnoreCase));
+            Equal(false, rawDisk.Contains(nixHome, StringComparison.OrdinalIgnoreCase));
             Equal(true, rawDisk.Contains("[REDACTED_SECRET]", StringComparison.Ordinal));
             Equal(true, rawDisk.Contains("[REDACTED_HOME]", StringComparison.Ordinal));
 
             var all = store.Query();
             Equal(2, all.Count);
+
+            // Verify symlinked/junction parent directory is refused by both TryAppend and Query.
+            if (OperatingSystem.IsWindows())
+            {
+                string targetDir = Path.Combine(root, "real-target");
+                Directory.CreateDirectory(targetDir);
+                string junctionDir = Path.Combine(root, "linked-audit");
+                using var mklink = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junctionDir}\" \"{targetDir}\"")
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false
+                });
+                mklink?.WaitForExit(5000);
+                if (Directory.Exists(junctionDir))
+                {
+                    var linkedStore = new WorkbenchAuditLogStore(Path.Combine(junctionDir, "workbench-audit.jsonl"));
+                    Equal(false, linkedStore.TryAppend(e2));
+                    Equal(0, linkedStore.Query().Count);
+                }
+            }
 
             var filtered = store.Query(new WorkbenchAuditQuery(Area: "studio", Outcome: "infeasible"));
             Equal(1, filtered.Count);

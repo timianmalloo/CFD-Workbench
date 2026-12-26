@@ -28,6 +28,7 @@ internal static class Wave6CfdwAndAuditCliTests
         failures += await RunOne("Wave6T4_AllCliVerbs_NativeCfdw_AndLegacyCfdwJson_Parity_AndPlainJsonRefusal", TestAllVerbsCfdwParityAndRefusalAsync);
         failures += await RunOne("Wave6T4_StudioInspect_ReportsDecisionsAndAuditEntries_AndPreservesAcrossCmd", TestStudioInspectDecisionsAndAuditEntriesAsync);
         failures += await RunOne("Wave6T4_StudioAudit_EmbeddedCfdw_DiskLog_Merge_Filters_AndZeroPii", TestStudioAuditEmbeddedDiskMergeAndFiltersAsync);
+        failures += await RunOne("Wave6T4_CfdRunStructured_RoundedTipWing_MatchesFlatTipLoftReferenceStl", TestCfdRunStructuredRoundedTipReferenceStlAsync);
         return failures;
     }
 
@@ -624,5 +625,50 @@ internal static class Wave6CfdwAndAuditCliTests
         using var store = new ProjectStore(session);
         var save = await store.SaveAsync(path, new SaveRequest(image, null, Guid.NewGuid().ToString("D")));
         if (save.Code != "OK") throw new Exception($"Could not write notebook test project '{path}': {save.Code}");
+    }
+
+    private static async Task TestCfdRunStructuredRoundedTipReferenceStlAsync()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "cfdw-wave6-rounded-cli-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            string projPath = Path.Combine(dir, "rounded-wing.cfdw");
+            using (var session = new AuthoringSession())
+            {
+                session.Open(Cli.ExampleBytes(), Guid.NewGuid().ToString("D"), true);
+                var tipRes = session.SetTipCap(Guid.NewGuid().ToString("D"), "rounded", 1.0);
+                if (!tipRes.Committed) throw new Exception($"SetTipCap failed: {tipRes.Code}");
+
+                var (structModel, structStl) = CfdRunVerb.BuildRunModel(
+                    session, 3.0, 7.0, CfdWorkbench.Core.CfdRun.MeshGenerator.Structured, new CfdRunVerb.WaterChoice(35.0, 15.0));
+                var expectedRef = CfdWorkbench.Analysis.CfdRun.CfdCasePipelineService.BuildStructuredReferenceWingStl(session);
+                var fullRounded = CfdWorkbench.Analysis.CfdRun.CfdCasePipelineService.BuildWingStl(session);
+
+                if (!structStl.Bytes.AsSpan().SequenceEqual(expectedRef.Bytes))
+                    throw new Exception("CfdRunVerb.BuildRunModel(Structured) did not match BuildStructuredReferenceWingStl bytes");
+                if (structStl.Bytes.AsSpan().SequenceEqual(fullRounded.Bytes))
+                    throw new Exception("Expected rounded BuildWingStl to differ from flat-loft structured reference STL");
+                double expectedHalfSpan = Placement.TipOf(session.Snapshot().Source).HalfSpanMeters;
+                if (Math.Abs(structModel.Bounds.MaxY - expectedHalfSpan) > 1e-4)
+                    throw new Exception($"Expected structured Bounds.MaxY == halfSpan ({expectedHalfSpan}), got {structModel.Bounds.MaxY}");
+
+                byte[] image = session.SaveImage();
+                using var store = new ProjectStore(session);
+                var save = await store.SaveAsync(projPath, new SaveRequest(image, null, Guid.NewGuid().ToString("D")));
+                if (save.Code != "OK") throw new Exception($"Save failed: {save.Code}");
+            }
+
+            string emitDir = Path.Combine(dir, "emitted-structured");
+            var sw = new StringWriter();
+            int exit = await Cli.RunAsync(["cfd-run", "emit", projPath, "--backend", "openfoam", "--mesher", "structured", "--out", emitDir, "--json"], sw);
+            if (exit != 0) throw new Exception($"cfd-run emit --mesher structured failed ({exit}): {sw}");
+            if (!File.Exists(Path.Combine(emitDir, "system", "structuredMeshDict")))
+                throw new Exception("cfd-run emit --mesher structured did not write system/structuredMeshDict");
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch { }
+        }
     }
 }

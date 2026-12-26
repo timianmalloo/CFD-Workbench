@@ -376,7 +376,7 @@ internal static class CfdRunVerb
     }
 
     /// <summary>The water a run states: its salinity (salt or fresh) and temperature, which <see cref="WaterTable"/> looks up and refuses out of range.</summary>
-    private readonly record struct WaterChoice(double SalinityGPerKg, double TemperatureC);
+    internal readonly record struct WaterChoice(double SalinityGPerKg, double TemperatureC);
 
     /// <summary>The CLI's operating point and water: sea water at the product default temperature unless stated, h_ref 0.5 m.</summary>
     private static (OperatingPoint Op, WaterRecord Water) Conditions(double alphaDeg, double speedMs, WaterChoice water) =>
@@ -408,9 +408,11 @@ internal static class CfdRunVerb
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int v) && v > 0 ? v : null;
 
     /// <summary>The run's case (<see cref="CfdCaseModels.WingRun"/>) on the named mesher's mesh, and the STL it stages.</summary>
-    private static (TypedCaseModel Model, StlExportResult Stl) BuildRunModel(AuthoringSession session, double alphaDeg, double speedMs, MeshGenerator mesher, WaterChoice choice)
+    internal static (TypedCaseModel Model, StlExportResult Stl) BuildRunModel(AuthoringSession session, double alphaDeg, double speedMs, MeshGenerator mesher, WaterChoice choice)
     {
-        var stl = CfdCasePipelineService.BuildWingStl(session);
+        var stl = mesher == MeshGenerator.Structured
+            ? CfdCasePipelineService.BuildStructuredReferenceWingStl(session)
+            : CfdCasePipelineService.BuildWingStl(session);
         var (op, water) = Conditions(alphaDeg, speedMs, choice);
         return (CfdCaseModels.WingRun(session, op, water, mesher == MeshGenerator.Structured ? null : ValidCaseMesh with { Mesher = mesher }), stl);
     }

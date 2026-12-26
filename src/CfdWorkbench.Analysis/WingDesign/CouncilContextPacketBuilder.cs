@@ -58,6 +58,14 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
         @"(?i)\b(?:anthropic|claude|openai|chatgpt|gpt|google|gemini|xai|grok|fable|opus|sonnet|haiku)\b",
         RegexOptions.CultureInvariant);
 
+    private static readonly Regex SecretRedactionRegex = new(
+        @"(?i)(?:bearer\s+[A-Za-z0-9._\-]{12,}|sk-[A-Za-z0-9_\-]{16,}|AIza[0-9A-Za-z_\-]{20,}|xai-[A-Za-z0-9_\-]{16,})",
+        RegexOptions.CultureInvariant);
+
+    private static readonly Regex UserHomePathRedactionRegex = new(
+        @"(?i)(?:[A-Z]:[/\\]Users[/\\][^/\\""'\s]+|(?:/mnt/[a-z]/Users/|/home/)[^/\\""'\s]+)",
+        RegexOptions.CultureInvariant);
+
     public CouncilContextPacket Build(WingDesignBrief brief, WingStrategyReport baseline,
         WingGoalSeekReport baselineMeasurement, int seed, IReadOnlyDictionary<string, string> templateVersions,
         CancellationToken cancellation, StudioCouncilPriorContext? priorSession = null)
@@ -112,11 +120,16 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
         if (priorSession is not null &&
             (priorSession.PriorTurnCount > 0 || priorSession.PriorStandingVetoes.Count > 0 || priorSession.PriorAppliedRepairs.Count > 0))
         {
-            static string Scrub(string text) => ProviderRedactionRegex.Replace(text, "[MODEL]");
+            static string Scrub(string text)
+            {
+                string s = SecretRedactionRegex.Replace(text, "[REDACTED_SECRET]");
+                s = UserHomePathRedactionRegex.Replace(s, "[REDACTED_HOME]");
+                return ProviderRedactionRegex.Replace(s, "[MODEL]");
+            }
             packetFields.Add(("sessionContext", Map(
                 ("priorTurnCount", priorSession.PriorTurnCount),
                 ("lastOutcome", priorSession.LastOutcome is { } lo ? Scrub(lo) : null),
-                ("lastSelectedSlug", priorSession.LastSelectedCandidateSlug),
+                ("lastSelectedSlug", priorSession.LastSelectedCandidateSlug is { } slug ? Scrub(slug) : null),
                 ("priorStandingVetoes", priorSession.PriorStandingVetoes.Take(6).Select(v => (object?)Scrub(v)).ToList()),
                 ("priorAppliedRepairs", priorSession.PriorAppliedRepairs.Take(6).Select(r => (object?)Scrub(r)).ToList()),
                 ("recentPrompts", priorSession.RecentPromptSummaries.Take(3).Select(p => (object?)Scrub(p)).ToList()))));

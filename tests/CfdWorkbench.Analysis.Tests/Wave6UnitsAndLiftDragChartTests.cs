@@ -123,14 +123,96 @@ internal static class Wave6UnitsAndLiftDragChartTests
             Equal("Drag (kg)", cfdChart.SecondaryYAxisLabel);
             Equal("Velocity (kn)", cfdChart.XAxisLabel);
 
-            // Verify 2D section CFD runs in AuthoringSession are excluded from 3D wing Lift/Drag curves.
+            // Verify 2D section CFD runs in AuthoringSession are excluded from 3D wing Lift/Drag curves while 3D wing runs are plotted.
             using var session = new AuthoringSession();
             session.Open(FoilSource.NewDefault(), Guid.NewGuid().ToString("D"), acceptIdInsertion: true);
-            var emptyCfd = ResultsPerformanceChartBuilder.BuildForSession(
+            var op6 = OperatingPoints.Custom(6.0, 2.0, 0.50);
+            var op9 = OperatingPoints.Custom(9.0, 2.0, 0.50);
+            var now = DateTimeOffset.UtcNow;
+
+            static IReadOnlyList<CfdWorkbench.Core.CfdRun.CfdRunStateEvent> CompletedEvents(string runId, DateTimeOffset ts)
+            {
+                IReadOnlyList<CfdWorkbench.Core.CfdRun.CfdRunStateEvent> ev = [CfdWorkbench.Core.CfdRun.CfdRunStateMachine.CreatePending(runId, ts)];
+                ev = CfdWorkbench.Core.CfdRun.CfdRunStateMachine.AppendEvent(ev, CfdWorkbench.Core.CfdRun.CfdRunState.Readiness, ts);
+                ev = CfdWorkbench.Core.CfdRun.CfdRunStateMachine.AppendEvent(ev, CfdWorkbench.Core.CfdRun.CfdRunState.Meshing, ts);
+                ev = CfdWorkbench.Core.CfdRun.CfdRunStateMachine.AppendEvent(ev, CfdWorkbench.Core.CfdRun.CfdRunState.MeshGate, ts);
+                ev = CfdWorkbench.Core.CfdRun.CfdRunStateMachine.AppendEvent(ev, CfdWorkbench.Core.CfdRun.CfdRunState.Solving, ts);
+                ev = CfdWorkbench.Core.CfdRun.CfdRunStateMachine.AppendEvent(ev, CfdWorkbench.Core.CfdRun.CfdRunState.Harvesting, ts);
+                return CfdWorkbench.Core.CfdRun.CfdRunStateMachine.AppendEvent(ev, CfdWorkbench.Core.CfdRun.CfdRunState.Completed, ts);
+            }
+
+            var sectionModel = CfdWorkbench.Analysis.CfdRun.CfdCaseModels.Section(session, 0, op6, water);
+            string secRunId = Guid.NewGuid().ToString("D");
+            var sec = sectionModel.Section!;
+            session.RecordCfdRun(CfdWorkbench.Core.CfdRun.CfdRunRecords.Seal(new CfdWorkbench.Core.CfdRun.CfdRunRecord(
+                secRunId, null, null, 0, sectionModel.ComputeCaseKey(), "", sectionModel.ComputeCaseModelHash(), sectionModel.ComputeMeshHash(),
+                sectionModel.BackendPin, sectionModel.Inputs, water, op6, sectionModel.Reference, null,
+                new CfdWorkbench.Core.CfdRun.ResidualSummary(1e-4, 0.45, 0.012, -0.02, 1e-4, 3e-5, 1e-3, 2e-4, 25, 0, false, true),
+                new CfdWorkbench.Core.CfdRun.CfdRunResources(50_000, 1, 500, 5, 64_000_000), null, CompletedEvents(secRunId, now))
+            {
+                Section = new CfdWorkbench.Core.CfdRun.CfdSectionSummary(sec.Station, sec.Eta, sec.ChordMeters, sec.DepthMeters, sec.TwistDegrees, sec.DatBlake3, sec.Recipe)
+            }));
+
+            var only2d = ResultsPerformanceChartBuilder.BuildForSession(
                 session,
                 ResultsPerformanceChartBuilder.TierCfd3d,
                 UnitPreferences.RiderDefault(Units.Metric));
-            Equal(true, !string.IsNullOrWhiteSpace(emptyCfd.UnavailableReason));
+            Equal(true, !string.IsNullOrWhiteSpace(only2d.UnavailableReason), "2D section run alone must be excluded from 3D wing chart");
+
+            var wingModel9 = CfdWorkbench.Analysis.CfdRun.CfdCaseModels.WingRun(session, op9, water);
+            string wingRunId = Guid.NewGuid().ToString("D");
+            session.RecordCfdRun(CfdWorkbench.Core.CfdRun.CfdRunRecords.Seal(new CfdWorkbench.Core.CfdRun.CfdRunRecord(
+                wingRunId, null, null, 0, wingModel9.ComputeCaseKey(), "", wingModel9.ComputeCaseModelHash(), wingModel9.ComputeMeshHash(),
+                wingModel9.BackendPin, wingModel9.Inputs, water, op9, wingModel9.Reference, null,
+                new CfdWorkbench.Core.CfdRun.ResidualSummary(1e-4, 0.54, 0.025, -0.03, 1e-4, 3e-5, 1e-3, 2e-4, 25, 0, false, true),
+                new CfdWorkbench.Core.CfdRun.CfdRunResources(500_000, 4, 1200, 35, 256_000_000), null, CompletedEvents(wingRunId, now.AddSeconds(5)))));
+
+            var with3d = ResultsPerformanceChartBuilder.BuildForSession(
+                session,
+                ResultsPerformanceChartBuilder.TierCfd3d,
+                UnitPreferences.RiderDefault(Units.Metric));
+            Equal(null, with3d.UnavailableReason);
+            Equal(1, with3d.TableRows.Count, "only the 3D wing run must appear, never the 2D section run");
+        });
+
+        Check("Wave6_CouncilContextPacketBuilder_PriorSession_ScrubsProvidersSecretsAndUserPaths", () =>
+        {
+            var envelopes = new CfdWorkbench.Analysis.WingDesign.CatalogEnvelopeEvaluator();
+            var builder = new CfdWorkbench.Analysis.WingDesign.CouncilContextPacketBuilder(envelopes);
+            var req = new CfdWorkbench.Core.WingDesign.WingBriefRequest("wingfoil-surf", null, 85.0, 8.0, [11.0, 15.0, 21.0], 0.45, 0.85, 0.072);
+            var brief = CfdWorkbench.Core.WingDesign.WingBriefCompiler.Compile(req);
+            var strategist = new CfdWorkbench.Analysis.WingDesign.OfflineWingStrategist(envelopes);
+            var strategy = strategist.Strategize(brief, 2, 3, 42, CancellationToken.None);
+            var baseline = new CfdWorkbench.Core.WingDesign.WingGoalSeekReport(
+                1, "wing-goal-seek", "verified", brief.BriefBlake3, strategy.StrategyBlake3,
+                brief, 42, 1, 15, "completed", 0, 0, "1.0", [], 0.0);
+
+            string winHome = string.Concat("C:", "\\", "Users", "\\", "sample");
+            string fwdHome = string.Concat("C:", "/", "Users", "/", "sample");
+            string wslHome = string.Concat("/mnt/c/", "Users", "/sample");
+            string nixHome = string.Concat("/", "home", "/sample");
+            var prior = new CfdWorkbench.Core.Studio.StudioCouncilPriorContext(
+                SessionId: "11111111-1111-1111-1111-111111111111",
+                PriorTurnCount: 2,
+                LastOutcome: "OpenAI and Gemini vetoed tip-lift",
+                LastSelectedCandidateSlug: $"openai-cand-{winHome}\\foil.cfdw",
+                PriorStandingVetoes: [$"Anthropic veto with sk-secretKeyTokenValue1234567890 at {fwdHome}/wing.cfdw"],
+                PriorAppliedRepairs: [$"Grok applied SetWashout(-0.8) from {wslHome}/case and {nixHome}/run"],
+                RecentPromptSummaries: ["Bearer secretBearerToken1234567890 design with Claude and GPT"]);
+
+            var packet = builder.Build(brief, strategy, baseline, 42, CfdWorkbench.Analysis.WingDesign.CouncilStageTemplates.Versions, CancellationToken.None, prior);
+            string json = packet.CanonicalText;
+            Equal(true, json.Contains("\"sessionContext\":", StringComparison.Ordinal));
+            Equal(false, json.Contains("OpenAI", StringComparison.OrdinalIgnoreCase));
+            Equal(false, json.Contains("Gemini", StringComparison.OrdinalIgnoreCase));
+            Equal(false, json.Contains("Anthropic", StringComparison.OrdinalIgnoreCase));
+            Equal(false, json.Contains("Grok", StringComparison.OrdinalIgnoreCase));
+            Equal(false, json.Contains("sk-secretKeyTokenValue", StringComparison.Ordinal));
+            Equal(false, json.Contains("secretBearerToken", StringComparison.Ordinal));
+            Equal(false, json.Contains("sample", StringComparison.OrdinalIgnoreCase));
+            Equal(true, json.Contains("[MODEL]", StringComparison.Ordinal));
+            Equal(true, json.Contains("[REDACTED_SECRET]", StringComparison.Ordinal));
+            Equal(true, json.Contains("[REDACTED_HOME]", StringComparison.Ordinal));
         });
     }
 

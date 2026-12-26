@@ -434,6 +434,7 @@ public sealed class InfeasibleGrillCard : Border
             double maxCustom = q.MaxCustomValue;
             string unitLbl = q.UnitLabel;
             string titleForCustom = q.Title;
+            var qOptionsRef = q.Options;
             void CommitCustomText()
             {
                 if (isBusy) return;
@@ -442,6 +443,9 @@ public sealed class InfeasibleGrillCard : Border
                 {
                     double clamped = Math.Clamp(parsed, minCustom, maxCustom);
                     selectedValues[qIdForCustom] = clamped;
+                    var radios = optionsGroup.Children.OfType<RadioButton>().ToArray();
+                    for (int rIdx = 0; rIdx < radios.Length && rIdx < qOptionsRef.Count; rIdx++)
+                        radios[rIdx].IsChecked = Math.Abs(qOptionsRef[rIdx].NumericValue - clamped) <= 1e-6;
                     customBox.Text = clamped.ToString("0.##", CultureInfo.InvariantCulture);
                     RefreshAdjustmentPreview(extraResidualBanner: null);
                     OnStatusReported?.Invoke(new StatusReport($"{titleForCustom}: custom value set to {clamped.ToString("0.##", CultureInfo.InvariantCulture)} {unitLbl}."));

@@ -8272,7 +8272,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "6adc25d32f65fca30f998a543e26bc0f3128c15d8022b21ce1b6450575d9a4c6"
+      "sourceSha256": "d24b2faaa57511c714b9b8d45ae2390b0081fdc706842722f6fdb3700e8e1f4c"
     },
     {
       "id": "domain-experts",
@@ -17761,7 +17761,7 @@ window.DOCS_INDEX = {
       "path": "docs/coordination/wave6-units-velocity-curves-grilling-and-cfdw.md",
       "title": "Coordination plan - Wave 6 Rider-Centric Units (kg/lb & Knots), Velocity-vs-Lift/Drag AoA Graph, Interactive Infeasible Grilling & Native .cfdw Project Extension",
       "type": "plan",
-      "status": "proposed",
+      "status": "active",
       "owner": "@neon-wave6-rider-ux-20261226",
       "phase": "",
       "reviewBy": "2027-03-26",
@@ -17792,7 +17792,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "97b8825df9068966cee05821f5e58f4ecae07115648adfd8017cb7664498254a"
+      "sourceSha256": "d272cba1cdcce12faa39ed428e0276f7fdd0806a362fd3e51e82f1886fdb00b0"
     },
     {
       "id": "coordination-wave7-ui-polish-and-at-proof",
@@ -34520,5 +34520,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave6-units-velocity-curves-grilling-and-cfdw"
     }
   ],
-  "graphSha256": "0cd3358738a38a8f66ad53424632eb87e69f5b614ac09f0b58f0ec65187cbcea"
+  "graphSha256": "61d6bbf65d7ba51416cebaa56babad25c3c69db4a4270eba7777409b2a372f80"
 };

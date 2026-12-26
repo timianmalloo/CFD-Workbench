@@ -167,7 +167,8 @@ public sealed partial class StudioWorkspaceView
             Area: command.Filter == "area" ? command.Value : null,
             Outcome: command.Filter == "outcome" ? command.Value : null,
             TailCount: command.Filter == "tail" ? int.Parse(command.Value, CultureInfo.InvariantCulture) : null);
-        var entries = (record?.AuditEntries ?? []).Concat(history && record == null ? [] : controller.AuditLog.Query(query))
+        var entries = (record?.AuditEntries ?? []).Select(WorkbenchAuditLogStore.ScrubEntry)
+            .Concat(history && record == null ? [] : controller.AuditLog.Query(query))
             .DistinctBy(e => e.EventId).OrderBy(e => e.TimestampUtc);
         string report = WorkbenchAuditLogStore.FormatHumanReport(WorkbenchAuditLogStore.FilterEntries(entries, query));
         if (history && record != null)
@@ -237,14 +238,22 @@ public sealed partial class StudioWorkspaceView
             Add("Drag", local.TotalDragNewtons, "N", "local");
             Add("Takeoff", local.TakeoffKnots, "kn", "local");
         }
-        var decision = StudioRecords.CreateDecision(action, outcome, prompt, summary, selected?.CandidateSlug,
+        string cleanPrompt = WorkbenchAuditLogStore.ScrubSensitiveText(prompt);
+        string cleanSummary = WorkbenchAuditLogStore.ScrubSensitiveText(summary);
+        var cleanVetoes = vetoes.Select(WorkbenchAuditLogStore.ScrubSensitiveText).ToArray();
+        var cleanRepairs = repairs.Select(WorkbenchAuditLogStore.ScrubSensitiveText).ToArray();
+        var decision = StudioRecords.CreateDecision(action, outcome, cleanPrompt, cleanSummary, selected?.CandidateSlug,
             selected?.ArchetypeTitle, solvedPlan?.AcceptedId ?? session.CurrentAcceptedId, hash,
             report?.FeasibleCount, report?.EvaluationsRun, council?.Seats.Select(s => $"{s.ProviderKind} · {s.ModelId}").ToArray(),
-            vetoes, repairs, metrics);
+            cleanVetoes, cleanRepairs, metrics);
         try { UpdateSessionBadge(session.AppendStudioDecision(decision)); }
         catch (ContractError) { OnStatusReported?.Invoke(new StatusReport("Decision could not be saved in this project.", ReportKind.Warning)); }
-        var entry = controller.RecordAudit("studio", action, outcome, summary, durationMs: elapsed,
-            promptOrCommand: prompt, findings: vetoes, metrics: metrics, persistInProjectSession: true);
-        if (controller.Inspection == null) session.AppendStudioAuditEntry(entry);
+        var entry = controller.RecordAudit("studio", action, outcome, cleanSummary, durationMs: elapsed,
+            promptOrCommand: cleanPrompt, findings: cleanVetoes, metrics: metrics, persistInProjectSession: true);
+        if (controller.Inspection == null)
+        {
+            try { session.AppendStudioAuditEntry(entry); }
+            catch (ContractError) { }
+        }
     }
 }

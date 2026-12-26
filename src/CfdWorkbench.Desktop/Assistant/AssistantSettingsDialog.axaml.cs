@@ -418,7 +418,7 @@ public partial class AssistantSettingsDialog : Window
                     foreach (var projEntry in projAudit)
                     {
                         if (seenEventIds.Add(projEntry.EventId))
-                            merged.Add(projEntry);
+                            merged.Add(WorkbenchAuditLogStore.ScrubEntry(projEntry));
                     }
                 }
             }

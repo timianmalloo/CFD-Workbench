@@ -352,6 +352,7 @@ public partial class ResultsWorkspaceView : UserControl
         if (!double.IsFinite(alphaDeg)) return;
         selectedChartAlphaDeg = alphaDeg;
         RenderLiftDragChart();
+        ResultsAlphaSwitcherBar.Children.OfType<Avalonia.Controls.Primitives.ToggleButton>().FirstOrDefault(b => b.IsChecked == true)?.Focus();
         controller?.RecordAudit(
             area: "results",
             action: "chart.alpha_selected",
@@ -495,10 +496,11 @@ public partial class ResultsWorkspaceView : UserControl
             double alphaVal = chartData.AvailableAlphasDeg[i];
             string alphaText = alphaVal.ToString("0.#", CultureInfo.InvariantCulture);
             bool isSelected = chartData.SelectedAlphaDeg is { } sel && Math.Abs(sel - alphaVal) <= 1e-4;
-            var pill = new Button
+            var pill = new Avalonia.Controls.Primitives.ToggleButton
             {
                 Name = $"ResultsAlphaPill_{i}",
-                Content = $"α {alphaText}°"
+                Content = $"α {alphaText}°",
+                IsChecked = isSelected
             };
             pill.Bind(MinHeightProperty, pill.GetResourceObservable("CompactTargetSize"));
             pill.Bind(PaddingProperty, pill.GetResourceObservable("ChipPadding"));
