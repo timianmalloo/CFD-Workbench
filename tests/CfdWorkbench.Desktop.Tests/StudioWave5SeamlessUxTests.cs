@@ -51,7 +51,7 @@ public static class StudioWave5SeamlessUxTests
             RunCommand(studio, "/seed wingfoil-surf --acknowledge-flagged");
             var command = RunCommand(studio, "/wing brief " + Maui);
             var brief = studio.ActiveWingBrief!;
-            True(Math.Abs(brief.LoadN - 883) < 1 && Math.Abs(brief.TargetAreaM2 - 0.07) < 1e-6, command.ReceiptLine);
+            True(Math.Abs(brief.LoadN - 98 * CfdWorkbench.Analysis.Labels.StandardGravity) < 1 && Math.Abs(brief.TargetAreaM2 - 0.07) < 1e-6, command.ReceiptLine);
             var speeds = brief.OperatingTargets;
             True(speeds.Count == 3 && speeds[0].SpeedKn >= 10.5 && speeds[2].SpeedKn <= 19.5 &&
                 speeds.All(s => s.RequiredCl <= 0.82 && s.EstimatedReRoot <= 950000) &&

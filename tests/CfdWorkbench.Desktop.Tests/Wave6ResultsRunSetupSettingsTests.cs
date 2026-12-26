@@ -130,16 +130,14 @@ public static class Wave6ResultsRunSetupSettingsTests
                 RequireAccessibilityAndTooltip(pill, pill.Name ?? "ResultsAlphaPill");
 
             var alpha4Btn = alphaButtons.Single(b => (b.Content as string) == "α 4°");
-            Click(alpha4Btn);
-            Settle(window);
+            Press(alpha4Btn, controller, window);
             Require(resultsView.SelectedChartAlphaDeg is { } selA && Math.Abs(selA - 4.0) < 1e-6,
                 $"Clicking α 4° pill must select 4 deg, got {resultsView.SelectedChartAlphaDeg}");
             Require(resultsView.ActiveLiftDragChart?.SelectedAlphaDeg is { } chartA && Math.Abs(chartA - 4.0) < 1e-6,
                 "ActiveLiftDragChart must update to SelectedAlphaDeg == 4.0");
 
             // Verify units header toggle switches live to Imperial (lb, kn) and updates Lift/Drag Y-axes.
-            Click(unitsBtn);
-            Settle(window);
+            Press(unitsBtn, controller, window);
             Require(controller.AnalysisUnits == Units.Imperial, "ResultsUnitsToggleButton must switch controller to Imperial");
             Require((unitsBtn.Content as string) == "Imperial (lb, kn)",
                 $"Expected 'Imperial (lb, kn)' after toggle, got '{unitsBtn.Content}'");
@@ -149,8 +147,7 @@ public static class Wave6ResultsRunSetupSettingsTests
                 $"Expected Imperial axes Lift (lb)/Drag (lb)/Velocity (kn), got '{resultsView.ActiveLiftDragChart?.YAxisLabel}' / '{resultsView.ActiveLiftDragChart?.SecondaryYAxisLabel}'");
 
             // Switch to Local solve tier explicitly -> strictly isolates Local tier (zero cross-tier averaging) and shows honest empty guidance since no local run yet.
-            Click(localBtn);
-            Settle(window);
+            Press(localBtn, controller, window);
             Require(resultsView.ActiveChartTier == ResultsPerformanceChartBuilder.TierLocal,
                 "Clicking Local solve must switch tier to local");
             Require((tierBadge.Text ?? "").Contains("Local", StringComparison.OrdinalIgnoreCase),
@@ -191,8 +188,8 @@ public static class Wave6ResultsRunSetupSettingsTests
                 Settle(standalone);
                 Require(Need<Border>(standalone, "SettingsUnitsSection").IsVisible, "SettingsUnitsSection must be visible");
                 Require(Need<Border>(standalone, "SettingsAuditSection").IsVisible, "SettingsAuditSection must be visible");
-                Click(Need<Button>(standalone, "SettingsUnitSystemImperialButton"));
-                Settle(standalone);
+                using var standaloneController = new WorkbenchController();
+                Press(Need<Button>(standalone, "SettingsUnitSystemImperialButton"), standaloneController, standalone);
                 Require(standalone.ActiveUnitPreferences.System == Units.Imperial,
                     "Standalone Settings dialog must update local unit state safely when DataContext is null");
             }
@@ -241,15 +238,13 @@ public static class Wave6ResultsRunSetupSettingsTests
                     RequireAccessibilityAndTooltip(ctrl, ctrl.Name ?? ctrl.GetType().Name);
 
                 // Toggle to Imperial + Scientific + SystemDefault speed -> live controller update + persisted display.json!
-                Click(imperialBtn);
-                Settle(dialog);
+                Press(imperialBtn, controller, dialog);
                 Require(controller.UnitPreferences == new UnitPreferences(Units.Imperial, ForceUnitMode.WeightEquivalent, SpeedUnitMode.Knots),
                     $"Expected Imperial RiderDefault, got {controller.UnitPreferences}");
 
-                Click(metricBtn);
-                Click(sciBtn);
-                Click(sysSpeedBtn);
-                Settle(dialog);
+                Press(metricBtn, controller, dialog);
+                Press(sciBtn, controller, dialog);
+                Press(sysSpeedBtn, controller, dialog);
                 Require(controller.UnitPreferences == UnitPreferences.ScientificLegacy(Units.Metric),
                     $"Expected Metric ScientificLegacy, got {controller.UnitPreferences}");
 
@@ -260,16 +255,14 @@ public static class Wave6ResultsRunSetupSettingsTests
                     $"PreferenceStore must persist metric/newtons/mps, got {loaded.Units}/{loaded.ForceUnit}/{loaded.SpeedUnit}");
 
                 // Switch back to RiderDefault Metric (kg, kn) and verify persistence.
-                Click(weightBtn);
-                Click(knotsBtn);
-                Settle(dialog);
+                Press(weightBtn, controller, dialog);
+                Press(knotsBtn, controller, dialog);
                 var loadedRider = prefStore.LoadUnitPreferencesAsync(CancellationToken.None).GetAwaiter().GetResult();
                 Require(loadedRider.ForceUnit == DisplayPreferences.ForceMass && loadedRider.SpeedUnit == DisplayPreferences.SpeedKnots,
                     $"PreferenceStore must persist mass/knots, got {loadedRider.ForceUnit}/{loadedRider.SpeedUnit}");
 
                 // Verify Session & Audit Log viewer, scrubbing, outcome filtering, refresh, and copy!
-                Click(refreshBtn);
-                Settle(dialog);
+                Press(refreshBtn, controller, dialog);
                 string allPreview = previewBox.Text ?? "";
                 Require(!string.IsNullOrWhiteSpace(pathText.Text) && !pathText.Text.Contains(@"\Users\", StringComparison.OrdinalIgnoreCase),
                     $"Audit log path must scrub user home path, got '{pathText.Text}'");
@@ -292,8 +285,7 @@ public static class Wave6ResultsRunSetupSettingsTests
                     $"Failures & Vetoes filter must keep vetoed entry and hide ok entry, got:\n{failPreview}");
 
                 // Copy audit report stores scrubbed report and displays feedback.
-                Click(copyBtn);
-                Settle(dialog);
+                Press(copyBtn, controller, dialog);
                 Require(dialog.LastCopiedAuditReport == failPreview && failPreview.Length > 20,
                     "Copy audit report must capture the currently displayed scrubbed report");
             }
@@ -334,8 +326,7 @@ public static class Wave6ResultsRunSetupSettingsTests
 
             controller.Setup.SelectPurpose("wingfoil-race");
             controller.Setup.SetFlaggedAcknowledged(true);
-            Click(Need<Button>(setupView, "SeedButton"));
-            Settle(window);
+            Press(Need<Button>(setupView, "SeedButton"), controller, window);
 
             Require(controller.AuditLog.Query().Any(e => e.Area == "setup" && e.Action == "setup.seed"),
                 "Seeding from SetupWorkspaceView must record setup/setup.seed audit entry");
@@ -346,16 +337,14 @@ public static class Wave6ResultsRunSetupSettingsTests
             Require((goalSummary.Text ?? "").Contains(" kg · Wing loading", StringComparison.Ordinal),
                 $"Setup GoalSummaryText must display kg under Metric RiderDefault, got '{goalSummary.Text}'");
 
-            Click(setupUnitsBtn);
-            Settle(window);
+            Press(setupUnitsBtn, controller, window);
             Require((setupUnitsBtn.Content as string) == "Imperial (lb, kn)",
                 $"SetupUnitsToggleButton after click expected 'Imperial (lb, kn)', got '{setupUnitsBtn.Content}'");
             Require((goalSummary.Text ?? "").Contains(" lb · Wing loading", StringComparison.Ordinal),
                 $"Setup GoalSummaryText must display lb under Imperial RiderDefault, got '{goalSummary.Text}'");
 
             // Flip back to Metric RiderDefault
-            Click(setupUnitsBtn);
-            Settle(window);
+            Press(setupUnitsBtn, controller, window);
 
             // ---- 2. Run: universal kn queue, kg/lb dimensional forces, header toggle, refusal audit hook ----
             var snap = controller.ActiveSession.Snapshot();
@@ -374,8 +363,7 @@ public static class Wave6ResultsRunSetupSettingsTests
                     (runDimForces.Text ?? "").Contains(" kn", StringComparison.Ordinal),
                 $"Run ForcesDimensionalText must display kg and kn under Metric RiderDefault, got '{runDimForces.Text}'");
 
-            Click(runUnitsBtn);
-            Settle(window);
+            Press(runUnitsBtn, controller, window);
             Require((runUnitsBtn.Content as string) == "Imperial (lb, kn)" &&
                     (runDimForces.Text ?? "").Contains(" lb", StringComparison.Ordinal),
                 $"RunUnitsToggleButton must switch dimensional forces to lb, got '{runDimForces.Text}'");
@@ -389,8 +377,7 @@ public static class Wave6ResultsRunSetupSettingsTests
             Settle(window);
 
             runView.SubstrateFactory = new RefusingStubFactory();
-            Click(Need<Button>(runView, "RunButton"));
-            WaitIdle(controller, window);
+            Press(Need<Button>(runView, "RunButton"), controller, window);
             Require(controller.AuditLog.Query().Any(e => e.Area == "run" && e.Outcome == "refused"),
                 "Refused Run start must record run audit entry with outcome refused");
 
@@ -428,8 +415,7 @@ public static class Wave6ResultsRunSetupSettingsTests
                         polarsMetric.Contains("Drag(kg", StringComparison.Ordinal),
                     $"Notebook Polars table twin must show Speed(kn), Lift(kg), Drag(kg), got:\n{polarsMetric}");
 
-                Click(nbUnitsBtn);
-                Settle(nbWindow);
+                Press(nbUnitsBtn, controller, nbWindow);
                 string polarsImperial = Need<TextBlock>(notebookView, "PolarsTableTwinText").Text ?? "";
                 Require((nbUnitsBtn.Content as string) == "Imperial (lb, kn)" &&
                         polarsImperial.Contains("Lift(lb", StringComparison.Ordinal) &&
@@ -441,15 +427,13 @@ public static class Wave6ResultsRunSetupSettingsTests
                     "Notebook must reveal NotebookOpenGrillButton when takeoff/candidate goal check is tight or infeasible");
                 Require(!grillCard.IsVisible, "NotebookInfeasibleGrillCard starts hidden until opened");
 
-                Click(openGrillBtn);
-                Settle(nbWindow);
+                Press(openGrillBtn, controller, nbWindow);
                 Require(grillCard.IsVisible && grillCard.Plan is { Questions.Count: > 0 },
                     "Clicking NotebookOpenGrillButton must open NotebookInfeasibleGrillCard with physics tradeoff questions");
                 Require(controller.AuditLog.Query().Any(e => e.Area == "notebook" && e.Action == "notebook.grill_opened"),
                     "Opening Notebook InfeasibleGrillCard must record notebook/notebook.grill_opened audit entry");
 
-                Click(grillCard.ApplyRerunButton);
-                Settle(nbWindow);
+                Press(grillCard.ApplyRerunButton, controller, nbWindow);
                 Require(controller.AuditLog.Query().Any(e => e.Area == "notebook" && e.Action == "notebook.grill_applied"),
                     "Applying Notebook InfeasibleGrillCard choices must record notebook/notebook.grill_applied audit entry");
                 Require((Need<TextBox>(notebookView, "PromptInputBox").Text ?? "").Contains("Apply parameter walkthrough choices:", StringComparison.Ordinal),
@@ -635,8 +619,11 @@ public static class Wave6ResultsRunSetupSettingsTests
         }
     }
 
-    private static void Click(Button button) =>
+    private static void Press(Button button, WorkbenchController controller, Window window)
+    {
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        WaitIdle(controller, window);
+    }
 
     private static void Require(bool condition, string message)
     {

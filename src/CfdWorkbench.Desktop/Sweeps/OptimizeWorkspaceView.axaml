@@ -5,7 +5,7 @@
              x:Class="CfdWorkbench.Desktop.Sweeps.OptimizeWorkspaceView">
   <!-- Area 4 Local Multipoint Optimization Loop (XS-02, XS-03, RES-05, CAND-01, COMMIT-01).
        Strict XS-03 / UX-17 separation: SetupPanel has ZERO Run button; Run lives strictly in RunPanel. -->
-  <Grid RowDefinitions="Auto,*,Auto" Margin="{StaticResource Space3}">
+  <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="{StaticResource Space3}">
     <!-- Mode bar + Experiment picker -->
     <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
             BorderThickness="{StaticResource HairlineThickness}" Padding="{StaticResource Space2}" Margin="{StaticResource PropLineBelow}">
@@ -196,12 +196,14 @@
           </Border>
         </Grid>
       </Grid>
-      <ScrollViewer x:Name="TradeoffScroll" IsVisible="False" VerticalScrollBarVisibility="Auto">
-        <common:InfeasibleGrillCard x:Name="OptimizeInfeasibleGrillCard" IsVisible="False" />
-      </ScrollViewer>
     </Panel>
 
-    <TextBlock Grid.Row="2" x:Name="OptFooterText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}"
+    <ScrollViewer Grid.Row="2" x:Name="TradeoffScroll" IsVisible="False" MaxHeight="{StaticResource NavigatorListHeight}"
+                  VerticalScrollBarVisibility="Auto" Margin="{StaticResource PropLineBelow}">
+      <common:InfeasibleGrillCard x:Name="OptimizeInfeasibleGrillCard" IsVisible="False" />
+    </ScrollViewer>
+
+    <TextBlock Grid.Row="3" x:Name="OptFooterText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}"
                Margin="{StaticResource Space1}" TextWrapping="Wrap" />
   </Grid>
 </UserControl>

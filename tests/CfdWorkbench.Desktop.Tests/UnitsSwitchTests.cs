@@ -436,6 +436,7 @@ public static class ShellWave6FoundationTests
                 var applyBtn = card.FindControl<Button>("GrillApplyRerunButton")
                     ?? throw new InvalidOperationException("GrillApplyRerunButton missing");
                 applyBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                DesktopChecks.PumpToCompletion(Task.CompletedTask, "apply choices", TimeSpan.FromSeconds(5));
                 Settle(window);
 
                 if (committed is null || !committed.WingSlashCommand.StartsWith("/wing council ", StringComparison.Ordinal))

@@ -108,9 +108,11 @@ public static class AnalysisSweepsWave5ExplainTests
             band.FindControl<TextBox>("SpeedInput")!.Text = "6";
             band.FindControl<TextBox>("DepthInput")!.Text = "0.4";
             band.FindControl<ComboBox>("WaterInput")!.SelectedIndex = 1;
+            double expectedSpeedMps = 6.0 / CfdWorkbench.Analysis.Labels.KnotsPerMeterSecond;
             Press(host.AnalysisPanel, "Open polar sweep in Experiment", controller, window);
             Require(controller.Sweeps.Preview?.Definition is
-                { SpeedsMetersPerSecond: [6], Water.SalinityGPerKg: 0, HRefMeters: 0.4 }, "Polar conditions changed");
+                { SpeedsMetersPerSecond: [var polarSpeed], Water.SalinityGPerKg: 0, HRefMeters: 0.4 } &&
+                Math.Abs(polarSpeed - expectedSpeedMps) < 1e-9, "Polar conditions changed");
             Require(controller.IsSweeps && controller.Sweeps.HasDraft, "Polar handoff lost its draft");
             var sweeps = host.GetVisualDescendants().OfType<SweepsWorkspaceView>().Single();
             Require(controller.Sweeps.Queue() is not null, "Could not queue the polar draft");
@@ -127,7 +129,8 @@ public static class AnalysisSweepsWave5ExplainTests
             Require(controller.ActiveArea == WorkbenchArea.Cad, "CAD did not open");
             host.SwitchToManualArea(WorkbenchArea.Experiment);
             Press(sweeps, "Verify Selected Point in 3D Run →", controller, window);
-            Require(controller.IsRun && controller.AnalysisOperatingPoint is { Speed: 6, AlphaDeg: 4, HRef: 0.4 },
+            Require(controller.IsRun && controller.AnalysisOperatingPoint is { Speed: var runSpeed, AlphaDeg: 4, HRef: 0.4 } &&
+                Math.Abs(runSpeed - expectedSpeedMps) < 1e-9,
                 "Experiment to Run lost the selected case");
             host.SwitchToManualArea(WorkbenchArea.Analysis);
             Press(host.AnalysisPanel, "Open 3D RANS verification in Run", controller, window);

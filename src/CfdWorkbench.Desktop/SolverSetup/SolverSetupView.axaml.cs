@@ -148,18 +148,20 @@ public partial class SolverSetupView : UserControl
 
     public void RefreshAssistantStatus()
     {
-        if (assistantHub is not null)
-            HasApiKey = assistantHub.HasApiKey;
+        HasApiKey = explicitHasApiKey || (assistantHub?.HasApiKey == true);
         RefreshProjection();
     }
 
     public void SetApiKeyAvailable(bool available)
     {
-        if (HasApiKey == available && assistantHub is null) return;
-        HasApiKey = available;
+        explicitHasApiKey = available;
+        bool resolved = explicitHasApiKey || (assistantHub?.HasApiKey == true);
+        if (HasApiKey == resolved && assistantHub is null) return;
+        HasApiKey = resolved;
         RefreshProjection();
     }
 
+    private bool explicitHasApiKey;
     public SolverSetupViewModel ViewModel { get; private set; }
     public string SessionId { get; private set; }
     public string? SelectedRouteId { get; private set; }
@@ -178,7 +180,8 @@ public partial class SolverSetupView : UserControl
         if (!string.IsNullOrWhiteSpace(sessionId))
             SessionId = sessionId;
         SelectedRouteId = selectedRouteId;
-        HasApiKey = hasApiKey || (assistantHub?.HasApiKey == true);
+        explicitHasApiKey = hasApiKey;
+        HasApiKey = explicitHasApiKey || (assistantHub?.HasApiKey == true);
         shownTermsIds.Clear();
         lastTermsStepId = null;
         RefreshProjection();

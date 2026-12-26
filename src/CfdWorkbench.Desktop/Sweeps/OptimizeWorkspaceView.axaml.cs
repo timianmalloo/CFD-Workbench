@@ -239,9 +239,9 @@ public partial class OptimizeWorkspaceView : UserControl
     {
         bool review = OptimizeInfeasibleGrillCard.IsVisible;
         TradeoffScroll.IsVisible = review;
-        SetupPanel.IsVisible = !review && panelMode == OptimizePanelMode.Setup;
-        RunPanel.IsVisible = !review && panelMode == OptimizePanelMode.Run;
-        ResultsPanel.IsVisible = !review && panelMode == OptimizePanelMode.Results;
+        SetupPanel.IsVisible = panelMode == OptimizePanelMode.Setup;
+        RunPanel.IsVisible = panelMode == OptimizePanelMode.Run;
+        ResultsPanel.IsVisible = panelMode == OptimizePanelMode.Results;
         OptimizeOpenGrillButton.IsEnabled = !review && controller?.IsOptimizationRunning == false;
         ModeSetupButton.IsEnabled = ModeRunButton.IsEnabled = ModeResultsButton.IsEnabled = !OptimizeInfeasibleGrillCard.IsBusy;
         OptimizationPicker.IsEnabled = OptimizationPicker.Items.Count > 0 && !OptimizeInfeasibleGrillCard.IsBusy;

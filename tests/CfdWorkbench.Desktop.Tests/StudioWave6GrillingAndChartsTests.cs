@@ -140,8 +140,10 @@ public static class StudioWave6GrillingAndChartsTests
             True(data!.AvailableAlphasDeg.SequenceEqual(new double[] { 0, 2, 4, 6 }), "Angles");
             foreach (var button in picker.Children.OfType<ToggleButton>()) Accessible(button);
             picker.Children.OfType<ToggleButton>().Last().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            StudioDesktopTests.WaitIdle(controller, studio);
             Equal(6.0, chart.ChartData!.SelectedAlphaDeg!.Value);
             toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            StudioDesktopTests.WaitIdle(controller, studio);
             Equal(Units.Imperial, controller.AnalysisUnits);
             True(chart.ChartData!.YAxisLabel.Contains("lb") && chart.ChartData.SecondaryYAxisLabel!.Contains("lb") &&
                 chart.ChartData.XAxisLabel.Contains("kn") && chart.ChartData.SelectedAlphaDeg == 6, "Imperial readback");
