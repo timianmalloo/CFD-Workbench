@@ -12,18 +12,20 @@ namespace CfdWorkbench.Desktop.Analysis;
 public partial class ConditionsBand : UserControl
 {
     private const double CompactWidth = 1100;
+    private readonly Control[] inlineHelpButtons;
 
     public ConditionsBand()
     {
         InitializeComponent();
-        BandRow.Children.Insert(BandRow.Children.IndexOf(SpeedUnit) + 1,
-            EngineeringHelp.Create("hydro.reynolds-number", () => DerivedRe.Text));
-        BandRow.Children.Insert(BandRow.Children.IndexOf(WaterInput) + 1,
-            EngineeringHelp.Create("setup.water-properties", () => (WaterInput.SelectedItem as ComboBoxItem)?.Content?.ToString()));
-        BandRow.Children.Insert(BandRow.Children.IndexOf(DepthInput) + 2,
-            EngineeringHelp.Create("hydro.cavitation-number-sigma", () => DerivedSigma.Text));
-        BandRow.Children.Insert(BandRow.Children.IndexOf(FindAlphaButton) + 1,
-            EngineeringHelp.Create("hydro.lift-coefficient", () => $"α = {AlphaInput.Text}°"));
+        Control hRe = EngineeringHelp.Create("hydro.reynolds-number", () => DerivedRe.Text);
+        Control hWater = EngineeringHelp.Create("setup.water-properties", () => (WaterInput.SelectedItem as ComboBoxItem)?.Content?.ToString());
+        Control hSigma = EngineeringHelp.Create("hydro.cavitation-number-sigma", () => DerivedSigma.Text);
+        Control hCl = EngineeringHelp.Create("hydro.lift-coefficient", () => $"α = {AlphaInput.Text}°");
+        inlineHelpButtons = [hRe, hWater, hSigma, hCl];
+        BandRow.Children.Insert(BandRow.Children.IndexOf(SpeedUnit) + 1, hRe);
+        BandRow.Children.Insert(BandRow.Children.IndexOf(WaterInput) + 1, hWater);
+        BandRow.Children.Insert(BandRow.Children.IndexOf(DepthInput) + 2, hSigma);
+        BandRow.Children.Insert(BandRow.Children.IndexOf(FindAlphaButton) + 1, hCl);
         EvaluateButton.Click += (_, _) => Activate();
         FindAlphaButton.Click += (_, _) => OpenFindAlpha();
         SpeedInput.PropertyChanged += (_, args) => { if (!formattingSpeed && args.Property == TextBox.TextProperty) Edited(); };
@@ -75,6 +77,7 @@ public partial class ConditionsBand : UserControl
             TargetLoad.IsVisible = owner?.AnalysisOperatingPoint.Load is not null;
             TargetLoad.Text = owner?.AnalysisOperatingPoint.Load is double load
                 ? $"Target {Labels.Number(Labels.Force(load, preferences), "0.##")} {Labels.ForceUnit(preferences)}" : "";
+            if (availableWidth > 0) SetAvailableWidth(availableWidth);
         }
     }
 
@@ -182,6 +185,7 @@ public partial class ConditionsBand : UserControl
         WideDerived.IsVisible = !compact;
         MoreButton.IsVisible = compact;
         DerivedRe.IsVisible = DerivedDepth.IsVisible = DerivedFroude.IsVisible = !compact;
+        foreach (Control help in inlineHelpButtons) help.IsVisible = !compact;
         // WideContentFits measured the row directly with an unbounded width; layout must measure it again at its real width.
         foreach (Control cell in new Control[] { DerivedQ, DerivedRe, DerivedDepth, DerivedFroude, DerivedSigma, WideDerived, BandRow }) cell.InvalidateMeasure();
     }
@@ -192,6 +196,7 @@ public partial class ConditionsBand : UserControl
     {
         WideDerived.IsVisible = true;
         DerivedRe.IsVisible = DerivedDepth.IsVisible = DerivedFroude.IsVisible = true;
+        foreach (Control help in inlineHelpButtons) help.IsVisible = true;
         MoreButton.IsVisible = false;
         BandRow.Measure(Size.Infinity);
         double room = width - (BandRow.FindAncestorOfType<Border>() is { } border ? border.Padding.Left + border.Padding.Right : 0);
