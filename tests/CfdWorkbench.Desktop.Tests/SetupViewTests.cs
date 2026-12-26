@@ -317,20 +317,34 @@ public static class SetupViewTests
             var seedBtn = setupView.FindControl<Button>("SeedButton")!;
             Require(seedBtn.Parent is WrapPanel, "R2-05: Setup action buttons must sit inside a WrapPanel");
 
-            // R2-19: Setup Goal operating points honor global Metric / Imperial AnalysisUnits!
+            // R2-19 & Wave 6: Setup Goal operating points & front-wing load honor UnitPreferences (RiderDefault kg/kn and ScientificLegacy N/m/s)!
             var opPoints = setupView.FindControl<StackPanel>("OperatingPointsList")!;
+            var goalSummary = setupView.FindControl<TextBlock>("GoalSummaryText")!;
             Require(opPoints.Children.Count > 0, "Goal operating points must populate");
-            controller.AnalysisUnits = Units.Metric;
+
+            controller.UnitPreferences = UnitPreferences.RiderDefault(Units.Metric);
+            Flush();
+            string riderMetricText = ((TextBlock)opPoints.Children[0]).Text ?? "";
+            Require(riderMetricText.Contains(" kn, h_ref", StringComparison.Ordinal),
+                $"Wave 6: RiderDefault Metric Setup Goal operating point must display universal kn, got '{riderMetricText}'");
+            Require((goalSummary.Text ?? "").Contains(" kg · Wing loading", StringComparison.Ordinal),
+                $"Wave 6: RiderDefault Metric Setup Goal front-wing load must display kg, got '{goalSummary.Text}'");
+
+            controller.UnitPreferences = UnitPreferences.ScientificLegacy(Units.Metric);
             Flush();
             string metricText = ((TextBlock)opPoints.Children[0]).Text ?? "";
             Require(metricText.Contains(" m/s, h_ref", StringComparison.Ordinal),
-                $"R2-19: Metric Setup Goal operating point must display m/s, got '{metricText}'");
+                $"R2-19: ScientificLegacy Metric Setup Goal operating point must display m/s, got '{metricText}'");
+            Require((goalSummary.Text ?? "").Contains(" N · Wing loading", StringComparison.Ordinal),
+                $"R2-19: ScientificLegacy Metric Setup Goal front-wing load must display N, got '{goalSummary.Text}'");
 
-            controller.AnalysisUnits = Units.Imperial;
+            controller.UnitPreferences = UnitPreferences.RiderDefault(Units.Imperial);
             Flush();
             string imperialText = ((TextBlock)opPoints.Children[0]).Text ?? "";
             Require(imperialText.Contains(" kn, h_ref", StringComparison.Ordinal) && !imperialText.Contains(" m/s, h_ref", StringComparison.Ordinal),
                 $"R2-19: Imperial Setup Goal operating point must display kn, got '{imperialText}'");
+            Require((goalSummary.Text ?? "").Contains(" lb · Wing loading", StringComparison.Ordinal),
+                $"Wave 6: Imperial RiderDefault Setup Goal front-wing load must display lb, got '{goalSummary.Text}'");
 
             // R2-13 (Setup): ConstraintsList provides live inline bound editing appending immutable Goal version without mutating geometry!
             var constraints = setupView.FindControl<StackPanel>("ConstraintsList")!;

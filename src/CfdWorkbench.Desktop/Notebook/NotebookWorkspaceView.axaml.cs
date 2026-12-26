@@ -91,9 +91,12 @@ public partial class NotebookWorkspaceView : UserControl
     private int activeTabIndex = TabSection;
     private bool syncingCandidateCombo;
     private bool useFastModelForTranslation;
+    private UnitPreferences localUnitPreferences = UnitPreferences.RiderDefault(Units.Metric);
     private CancellationTokenSource? activeRunCts;
     private string? activeWithheldText;
     private int activeRepairAttempts;
+
+    public UnitPreferences ActiveUnitPreferences => controller?.UnitPreferences ?? localUnitPreferences;
 
     public NotebookWorkspaceView()
     {
@@ -129,6 +132,12 @@ public partial class NotebookWorkspaceView : UserControl
         BuildTunerChips();
         WireInteractions();
         WireExplainButtons();
+        NotebookUnitsToggleButton.Click += (_, _) => ToggleDisplayUnits();
+        NotebookOpenGrillButton.Click += (_, _) => OpenInfeasibleGrillWalkthrough(focusFirstOption: true);
+        NotebookInfeasibleGrillCard.OnStatusReported = report => StatusReported?.Invoke(report);
+        NotebookInfeasibleGrillCard.OnAdjustmentCommitted = HandleInfeasibleGrillAdjustment;
+        AttachedToVisualTree += OnAttachedToVisualTree;
+        DetachedFromVisualTree += OnDetachedFromVisualTree;
         ToolTip.SetTip(NotebookLoadingChart.TwinToggle, "Toggle between the VLM spanwise circulation plot and its numeric table twin");
         SelectTab(TabSection);
         ApplyUiForCurrentState();
@@ -183,17 +192,213 @@ public partial class NotebookWorkspaceView : UserControl
     {
         ArgumentNullException.ThrowIfNull(workbenchController);
         bool changedController = !ReferenceEquals(controller, workbenchController);
-        controller = workbenchController;
         if (changedController)
+        {
+            if (controller is not null)
+                controller.UnitsChanged -= OnControllerUnitsChanged;
+            controller = workbenchController;
+            controller.UnitsChanged += OnControllerUnitsChanged;
+            localUnitPreferences = controller.UnitPreferences;
             orchestrator = null;
+        }
 
-        var persisted = controller.ActiveSession.ReadNotebookSession();
+        var persisted = workbenchController.ActiveSession.ReadNotebookSession();
         if (persisted is not null && !ReferenceEquals(persisted, sessionSnapshot))
         {
             BindSession(persisted);
         }
         SyncWithLiveSessionFoil();
         RefreshAssistantStatus();
+        RefreshUnitsChrome();
+    }
+
+    private void OnAttachedToVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (controller is not null)
+        {
+            controller.UnitsChanged -= OnControllerUnitsChanged;
+            controller.UnitsChanged += OnControllerUnitsChanged;
+            localUnitPreferences = controller.UnitPreferences;
+            RefreshUnitsChrome();
+        }
+    }
+
+    private void OnDetachedFromVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (controller is not null)
+            controller.UnitsChanged -= OnControllerUnitsChanged;
+    }
+
+    private void OnControllerUnitsChanged()
+    {
+        if (controller is null) return;
+        localUnitPreferences = controller.UnitPreferences;
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            RefreshUnitsChrome();
+            RefreshArtifactViews();
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                RefreshUnitsChrome();
+                RefreshArtifactViews();
+            });
+        }
+    }
+
+    private void ToggleDisplayUnits()
+    {
+        if (controller is not null)
+        {
+            controller.AnalysisUnits = controller.AnalysisUnits == Units.Metric ? Units.Imperial : Units.Metric;
+            localUnitPreferences = controller.UnitPreferences;
+        }
+        else
+        {
+            localUnitPreferences = localUnitPreferences.WithSystem(
+                localUnitPreferences.System == Units.Metric ? Units.Imperial : Units.Metric);
+        }
+        RefreshUnitsChrome();
+        RefreshArtifactViews();
+    }
+
+    private void RefreshUnitsChrome()
+    {
+        var prefs = ActiveUnitPreferences;
+        string sys = prefs.System == Units.Imperial ? "Imperial" : "Metric";
+        NotebookUnitsToggleButton.Content = $"{sys} ({Labels.ForceUnit(prefs)}, {Labels.SpeedUnit(prefs)})";
+    }
+
+    /// <summary>Opens the interactive parameter walkthrough card for an infeasible or tight notebook candidate/goal.</summary>
+    public void OpenInfeasibleGrillWalkthrough(bool focusFirstOption = false)
+    {
+        var input = BuildInfeasibleGrillInput(activeCandidate, currentDoc);
+        NotebookInfeasibleGrillCard.BindSession(input, focusFirstOption: focusFirstOption);
+        controller?.RecordAudit(
+            area: "notebook",
+            action: "notebook.grill_opened",
+            outcome: "ok",
+            summary: $"Opened parameter walkthrough for {activeCandidate?.CandidateId ?? currentDoc?.Brief.Discipline ?? "active brief"}.",
+            persistInProjectSession: false);
+    }
+
+    private InfeasibleGrillInput BuildInfeasibleGrillInput(CandidateIterationRecord? cand, FoilReqDocument? doc)
+    {
+        var prefs = ActiveUnitPreferences;
+        var failures = new List<string>();
+        if (cand is not null && !IsCertified(cand))
+            failures.Add($"Geometry check refused: {cand.RefusalCode ?? cand.GeometryStatus}");
+
+        if (doc is not null && cand is not null)
+        {
+            string latestReqId = sessionSnapshot?.Requirements.Count > 0
+                ? sessionSnapshot.Requirements[^1].ReqVersionId
+                : cand.ReqVersionId;
+            var sc = RequirementScorecard.Evaluate(doc, latestReqId, cand, null, latestReqId);
+            foreach (var clause in sc.Clauses)
+            {
+                if (IsClauseInfeasibleOrTight(clause))
+                    failures.Add($"{clause.Label} ({clause.Status}): {clause.ActualDisplay}");
+            }
+        }
+
+        double riderMassKg = 80.0;
+        double gearMassKg = 7.5;
+        double? maxSpanMm = cand is not null ? Math.Round(cand.Delta.SpanMeters * 1000.0, 1) : null;
+        double? targetAreaCm2 = cand is not null ? Math.Round(cand.Delta.AreaSquareMeters * 10_000.0, 1) : null;
+        double? minAr = null;
+        double? maxAr = null;
+        double? takeoffKn = cand?.OperatingPoints.FirstOrDefault(o => o.OpId == "takeoff")?.SpeedKn;
+        double? topKn = cand?.OperatingPoints.FirstOrDefault(o => o.OpId == "steep_drop")?.SpeedKn;
+        double? depthM = null;
+        string discipline = doc?.Brief.Discipline ?? "wingfoil-surf";
+
+        if (doc is not null)
+        {
+            var targets = RevisionGoalTargets.FromFoilReq1(doc, "Active Notebook brief");
+            if (doc.Rider.Find("mass") is { } massField && massField.Quantity.TryToKg(out double mk))
+                riderMassKg = mk;
+            if (doc.Rider.Find("foil_mass") is { } fm && fm.Quantity.TryToKg(out double fk))
+                gearMassKg = fk;
+            maxSpanMm ??= targets.MaxSpanMm;
+            targetAreaCm2 ??= targets.TargetAreaCm2;
+            minAr = targets.MinAspectRatio;
+            maxAr = targets.MaxAspectRatio;
+            takeoffKn ??= targets.MaxTakeoffKnots;
+            topKn ??= targets.MinVCritKnots;
+            depthM = targets.SubmergenceMeters;
+        }
+
+        return new InfeasibleGrillInput(
+            Discipline: discipline,
+            RiderMassKg: riderMassKg,
+            GearMassKg: gearMassKg,
+            MaxSpanMm: maxSpanMm ?? 880.0,
+            TargetAreaCm2: targetAreaCm2 ?? 750.0,
+            MinAspectRatio: minAr,
+            MaxAspectRatio: maxAr,
+            TakeoffSpeedKnots: takeoffKn ?? 10.5,
+            TopSpeedKnots: topKn ?? 22.0,
+            SubmergenceMeters: depthM ?? 0.45,
+            RootThicknessPercent: cand is not null ? Math.Round(cand.Delta.RootThicknessRatio * 100.0, 1) : 10.5,
+            TipTaperRatio: cand?.Delta.Taper ?? 0.28,
+            WashoutDeg: cand?.Delta.WashoutDeg ?? -1.5,
+            FailureSummaries: failures,
+            PreferImperialDisplay: prefs.System == Units.Imperial);
+    }
+
+    private void HandleInfeasibleGrillAdjustment(InfeasibleGrillAdjustment adjustment)
+    {
+        ArgumentNullException.ThrowIfNull(adjustment);
+        PromptInputBox.Text = $"Apply parameter walkthrough choices: {adjustment.SummaryLine}";
+        NotebookTradeoffHintText.Text = adjustment.SummaryLine;
+        controller?.RecordAudit(
+            area: "notebook",
+            action: "notebook.grill_applied",
+            outcome: adjustment.RemainingConflictWarnings.Count > 0 ? "warning" : "applied",
+            summary: adjustment.SummaryLine,
+            findings: adjustment.RemainingConflictWarnings.Count > 0 ? adjustment.RemainingConflictWarnings : null,
+            persistInProjectSession: false);
+
+        if (adjustment.RemainingConflictWarnings.Count > 0)
+        {
+            NotebookInfeasibleGrillCard.ShowResidualOutcome(string.Join(" ", adjustment.RemainingConflictWarnings));
+        }
+        else
+        {
+            NotebookInfeasibleGrillCard.SetBusy(false);
+            StatusReported?.Invoke(new StatusReport(adjustment.SummaryLine));
+        }
+    }
+
+    private static bool IsClauseInfeasibleOrTight(ScorecardClauseResult clause) =>
+        clause.Status.Contains("Violated", StringComparison.OrdinalIgnoreCase) ||
+        clause.Status.Contains("Tradeoff", StringComparison.OrdinalIgnoreCase) ||
+        clause.Status.Contains("Gap", StringComparison.OrdinalIgnoreCase) ||
+        clause.Status.Contains("Fail", StringComparison.OrdinalIgnoreCase) ||
+        clause.Status.Contains("Tight", StringComparison.OrdinalIgnoreCase) ||
+        clause.Status.Contains("Infeasible", StringComparison.OrdinalIgnoreCase);
+
+    private bool IsCandidateOrGoalInfeasibleOrTight(CandidateIterationRecord? cand, RequirementScorecardResult? scorecard)
+    {
+        if (currentState == NotebookWorkspaceState.Refused)
+            return true;
+        if (cand is not null && !IsCertified(cand))
+            return true;
+        if (scorecard is not null && scorecard.Clauses.Any(IsClauseInfeasibleOrTight))
+            return true;
+        if (cand is not null)
+        {
+            var toOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "takeoff");
+            if (toOp is not null && (toOp.UnavailableReason is not null || toOp.Cl > 0.90))
+                return true;
+            var drOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "steep_drop");
+            if (drOp is { DepthUnset: false, CavMargin: < 1.15 })
+                return true;
+        }
+        return false;
     }
 
     private IReadOnlyList<CandidateIterationRecord> EffectiveCandidates()
@@ -983,6 +1188,12 @@ public partial class NotebookWorkspaceView : UserControl
 
         var outcome = controller.HandoffNotebookCandidate(activeCandidate.CandidateId);
         sessionSnapshot = controller.ActiveSession.ReadNotebookSession() ?? sessionSnapshot;
+        controller.RecordAudit(
+            area: "notebook",
+            action: "notebook.cad_handoff",
+            outcome: "ok",
+            summary: $"Opened {activeCandidate.CandidateId} as Design revision r{outcome.SeedOutcome.RevisionOrdinal} in Area 2 CAD.",
+            persistInProjectSession: false);
         CadHandoffCompleted?.Invoke(outcome);
         StatusReported?.Invoke(new StatusReport($"Opened {activeCandidate.CandidateId} as Design revision r{outcome.SeedOutcome.RevisionOrdinal} in Area 2 CAD."));
         return outcome;
@@ -1268,6 +1479,12 @@ public partial class NotebookWorkspaceView : UserControl
                 bool markedStale = action == "reopen" && sessionSnapshot.Candidates.Count > 0;
                 controller.ActiveSession.RecordNotebookEvent("notebook.grill.step", "ok", 0,
                     new NotebookTelemetry("notebook.grill.step", GrillAction: action, OpenCount: currentGrillState.OpenCount, MarkedStale: markedStale));
+                controller.RecordAudit(
+                    area: "notebook",
+                    action: "notebook.grill_step",
+                    outcome: "ok",
+                    summary: $"Resolved notebook question {questionId} ({action}).",
+                    persistInProjectSession: false);
             }
         }
 
@@ -1363,6 +1580,9 @@ public partial class NotebookWorkspaceView : UserControl
 
         // Refused card
         RenderRefusedCard(isRefused);
+
+        // Units header toggle
+        RefreshUnitsChrome();
 
         // Universal terminal Next actions bar
         UpdateTerminalNextActionsBar();
@@ -1756,6 +1976,10 @@ public partial class NotebookWorkspaceView : UserControl
             UpdateMetricStrip(null, null);
             NotebookScorecardViewBindEmpty();
             UpdateProvenanceStrip(null, currentDoc);
+            bool showGrillTrigger = currentState == NotebookWorkspaceState.Refused || (activeCandidate is not null && !IsCertified(activeCandidate));
+            NotebookTradeoffTriggerBar.IsVisible = showGrillTrigger;
+            if (!showGrillTrigger)
+                NotebookInfeasibleGrillCard.Clear();
             return;
         }
 
@@ -1774,6 +1998,11 @@ public partial class NotebookWorkspaceView : UserControl
 
         string latestReqId = sessionSnapshot?.Requirements.Count > 0 ? sessionSnapshot.Requirements[^1].ReqVersionId : displayCandidate.ReqVersionId;
         var scorecard = RequirementScorecard.Evaluate(currentDoc, latestReqId, displayCandidate, baselineForCompare, latestReqId);
+
+        bool showTradeoffTrigger = IsCandidateOrGoalInfeasibleOrTight(activeCandidate ?? displayCandidate, scorecard);
+        NotebookTradeoffTriggerBar.IsVisible = showTradeoffTrigger;
+        if (!showTradeoffTrigger && NotebookInfeasibleGrillCard.IsVisible)
+            NotebookInfeasibleGrillCard.Clear();
 
         UpdateMetricStrip(displayCandidate, scorecard);
         UpdateProvenanceStrip(displayCandidate, currentDoc);
@@ -2022,30 +2251,39 @@ public partial class NotebookWorkspaceView : UserControl
         MetricAreaText.Text = string.Create(Inv, $"{scorecard.AreaCm2:0} cm²");
         MetricArText.Text = string.Create(Inv, $"{scorecard.AspectRatio:0.00}");
 
-        var units = controller?.AnalysisUnits ?? Units.Imperial;
+        var prefs = ActiveUnitPreferences;
         var toOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "takeoff");
-        MetricTakeoffText.Text = TakeoffCell(cand.OperatingPoints, units);
+        MetricTakeoffText.Text = TakeoffCell(cand.OperatingPoints, prefs);
 
         var glOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "glide") ?? cand.OperatingPoints.ElementAtOrDefault(1) ?? toOp;
         MetricLdText.Text = glOp?.WingOnlyLd is { } ld ? string.Create(Inv, $"{ld:0.0}") : "Unavailable";
 
         var drOp = cand.OperatingPoints.FirstOrDefault(o => o.OpId == "steep_drop") ?? cand.OperatingPoints.LastOrDefault();
         MetricVCritText.Text = drOp is { DepthUnset: false, VCritKn: { } vc }
-            ? SpeedCell(vc, units)
+            ? SpeedCell(vc, prefs)
             : "Depth unset";
     }
 
     /// <summary>
-    /// FR-021: the Takeoff cell is the takeoff operating point's speed in the Analysis units, or "No takeoff point" — never another
-    /// point's speed standing in for it.
+    /// FR-021: the Takeoff cell is the takeoff operating point's speed in the active unit preferences, or "No takeoff point" —
+    /// never another point's speed standing in for it. Legacy <see cref="Units"/>-only overload maps to <see cref="UnitPreferences.ScientificLegacy"/>.
     /// </summary>
     internal static string TakeoffCell(IReadOnlyList<CandidateOperatingPointSummary> points, Units units) =>
-        points.FirstOrDefault(o => o.OpId == "takeoff") is { } takeoff ? SpeedCell(takeoff.SpeedKn, units) : "No takeoff point";
+        TakeoffCell(points, UnitPreferences.ScientificLegacy(units));
 
-    /// <summary>A speed held in knots, shown in the Analysis units (kn imperial, m/s metric; Ruling 101 3d).</summary>
-    internal static string SpeedCell(double knots, Units units) => units == Units.Imperial
-        ? string.Create(Inv, $"{knots:0.0} kn")
-        : string.Create(Inv, $"{knots * 1852.0 / 3600.0:0.0} m/s");
+    internal static string TakeoffCell(IReadOnlyList<CandidateOperatingPointSummary> points, UnitPreferences prefs) =>
+        points.FirstOrDefault(o => o.OpId == "takeoff") is { } takeoff ? SpeedCell(takeoff.SpeedKn, prefs) : "No takeoff point";
+
+    /// <summary>A speed held in knots, shown in the legacy Analysis units (kn imperial, m/s metric; Ruling 101 3d).</summary>
+    internal static string SpeedCell(double knots, Units units) =>
+        SpeedCell(knots, UnitPreferences.ScientificLegacy(units));
+
+    /// <summary>A speed held in knots, shown in the active <see cref="UnitPreferences"/> (universal kn by default, m/s in Metric SystemDefault).</summary>
+    internal static string SpeedCell(double knots, UnitPreferences prefs)
+    {
+        double mps = knots * DisciplinePresets.KnotsToMps;
+        return string.Create(Inv, $"{Labels.Speed(mps, prefs):0.0} {Labels.SpeedUnit(prefs)}");
+    }
 
     private void UpdateProvenanceStrip(CandidateIterationRecord? cand, FoilReqDocument? doc)
     {
@@ -2118,10 +2356,11 @@ public partial class NotebookWorkspaceView : UserControl
         double cpHigh = outline.Max(p => p.Cp);
         double reportedCpMin = drOp?.CpMin ?? panel.CpMin;
         double? reportedMargin = drOp?.CavMargin ?? (!depthUnset && reportedCpMin < 0.0 ? sigma / -reportedCpMin : null);
+        var prefs = ActiveUnitPreferences;
         string cavLine = depthUnset
             ? "Cavitation screen: Unavailable — depth not set (ANA-19)"
             : drOp?.VCritKn is { } vc && reportedMargin is { } margin
-                ? string.Create(Inv, $"σ = {sigma:0.000} · −Cp_min = {-reportedCpMin:0.00} · margin {margin:0.00} · V_crit {vc:0.0} kn")
+                ? string.Create(Inv, $"σ = {sigma:0.000} · −Cp_min = {-reportedCpMin:0.00} · margin {margin:0.00} · V_crit {SpeedCell(vc, prefs)}")
                 : string.Create(Inv, $"σ = {sigma:0.000} · −Cp_min = {-reportedCpMin:0.00}");
 
         NotebookSectionProfileView.Model = new SectionProfile(
@@ -2211,19 +2450,24 @@ public partial class NotebookWorkspaceView : UserControl
 
     private void BindPolarsTab(CandidateIterationRecord cand, CandidateIterationRecord? baseline, FoilReqDocument? doc)
     {
+        var prefs = ActiveUnitPreferences;
+        string speedUnit = Labels.SpeedUnit(prefs);
+        string forceUnit = Labels.ForceUnit(prefs);
+        PolarsWingOnlyHeadingText.Text = $"Wing-only L/D vs Speed ({speedUnit} · Ncrit 2–4 band)";
+
         var seriesList = new List<SweepCurveSeries>();
         var tableRows = new List<SweepCaseRow>();
 
-        AddCandidatePolarSeries(cand, strokeIdx: 0, seriesList, tableRows);
+        AddCandidatePolarSeries(cand, strokeIdx: 0, prefs, seriesList, tableRows);
         if (baseline is not null)
-            AddCandidatePolarSeries(baseline, strokeIdx: 1, seriesList, tableRows);
+            AddCandidatePolarSeries(baseline, strokeIdx: 1, prefs, seriesList, tableRows);
 
         var chartData = new SweepChartData(
             Metric: SweepCurveMetric.LdWing,
             XAxis: SweepXAxis.Speed,
             Title: NotebookCopy.WingOnlyLdLabel,
             Subtitle: "Local VLM + Strip · Ncrit 2–4 band",
-            XAxisLabel: "Speed (kn)",
+            XAxisLabel: $"Speed ({speedUnit})",
             YAxisLabel: NotebookCopy.WingOnlyLdLabel,
             UnavailableReason: seriesList.Count == 0 ? "No operating points computed." : null,
             Series: seriesList,
@@ -2239,14 +2483,21 @@ public partial class NotebookWorkspaceView : UserControl
         PolarsTableTwinPanel.IsVisible = TableTwinEnabled;
         if (TableTwinEnabled)
         {
+            double rho = doc is not null && string.Equals(doc.Water.Kind, "fresh", StringComparison.OrdinalIgnoreCase) ? 999.1 : 1025.0;
+            double areaM2 = Math.Max(1e-5, cand.Delta.AreaSquareMeters);
             var sb = new StringBuilder();
-            sb.AppendLine("Op          Speed(kn)  Alpha(deg)    CL      Wing-only L/D   Re_MAC       CavMargin");
+            sb.AppendLine($"Op          Speed({speedUnit,-3})  Alpha(deg)    CL      Lift({forceUnit,-3})   Drag({forceUnit,-3})   Wing-only L/D   Re_MAC       CavMargin");
             foreach (var op in cand.OperatingPoints)
             {
+                double vMs = op.SpeedKn * DisciplinePresets.KnotsToMps;
+                double vShown = Labels.Speed(vMs, prefs);
+                double qS = 0.5 * rho * vMs * vMs * areaM2;
+                double liftShown = Labels.Force(op.Cl * qS, prefs);
+                double dragShown = Labels.Force(op.Cd * qS, prefs);
                 string ld = op.WingOnlyLd is { } v ? v.ToString("0.0", Inv) : "Unavail";
                 string cm = !op.DepthUnset && op.CavMargin is { } m ? m.ToString("0.00", Inv) : "Depth unset";
                 sb.AppendLine(string.Create(Inv,
-                    $"{op.OpId,-10}  {op.SpeedKn,8:0.0}   {op.AlphaDeg,9:0.00}  {op.Cl,6:0.000}   {ld,13}   {op.ReMac,10:0.00e+0}   {cm}"));
+                    $"{op.OpId,-10}  {vShown,9:0.0}   {op.AlphaDeg,9:0.00}  {op.Cl,6:0.000}   {liftShown,9:0.#}   {dragShown,9:0.##}   {ld,13}   {op.ReMac,10:0.00e+0}   {cm}"));
             }
             PolarsTableTwinText.Text = sb.ToString().TrimEnd();
         }
@@ -2484,6 +2735,7 @@ public partial class NotebookWorkspaceView : UserControl
     private static void AddCandidatePolarSeries(
         CandidateIterationRecord cand,
         int strokeIdx,
+        UnitPreferences prefs,
         List<SweepCurveSeries> seriesList,
         List<SweepCaseRow> tableRows)
     {
@@ -2496,8 +2748,9 @@ public partial class NotebookWorkspaceView : UserControl
             int idx = baseIdx + pts.Count;
             double lo = op.Ncrit2Ld ?? (ld * 0.95);
             double hi = op.Ncrit4Ld ?? (ld * 1.03);
-            pts.Add(new SweepPlotPoint(idx, op.SpeedKn, ld, hi, $"{cand.CandidateId} {op.OpId}"));
-            upperPts.Add(new SweepPlotPoint(idx, op.SpeedKn, hi, null, $"{cand.CandidateId} Ncrit4"));
+            double xVal = Labels.Speed(op.SpeedKn * DisciplinePresets.KnotsToMps, prefs);
+            pts.Add(new SweepPlotPoint(idx, xVal, ld, hi, $"{cand.CandidateId} {op.OpId}"));
+            upperPts.Add(new SweepPlotPoint(idx, xVal, hi, null, $"{cand.CandidateId} Ncrit4"));
 
             DerivedReason? depthReason = op.DepthUnset ? DerivedReason.DepthNotSet : null;
             var dummyCond = new DerivedConditions(

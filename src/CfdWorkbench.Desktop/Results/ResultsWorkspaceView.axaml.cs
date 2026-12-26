@@ -1,5 +1,8 @@
 using System.Globalization;
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.Results;
@@ -27,6 +30,10 @@ public partial class ResultsWorkspaceView : UserControl
     private string? selectedCandidateId;
     private string activeVariable = "Cp";
     private string? replayUnavailableReason;
+    private string? userSelectedChartTier;
+    private string activeChartTier = ResultsPerformanceChartBuilder.TierLocal;
+    private double? selectedChartAlphaDeg;
+    private string? lastChartAcceptedId;
     private bool syncing;
 
     public event Action<StatusReport>? StatusReported;
@@ -40,6 +47,9 @@ public partial class ResultsWorkspaceView : UserControl
 
     public ReplaySeries? ActiveReplay { get; private set; }
     public DifferenceFloodResult? ActiveDifference { get; private set; }
+    public SweepChartData? ActiveLiftDragChart { get; private set; }
+    public string ActiveChartTier => activeChartTier;
+    public double? SelectedChartAlphaDeg => selectedChartAlphaDeg;
 
     public ResultsWorkspaceView()
     {
@@ -161,9 +171,14 @@ public partial class ResultsWorkspaceView : UserControl
         OpenParaViewButton.Click += (_, _) => HandleOpenParaView();
         ResultsOpenCadButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.SwitchToManualArea(WorkbenchArea.Cad);
         ResultsOpenStudioButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.SwitchToStudio();
+        ResultsUnitsToggleButton.Click += (_, _) => ToggleDisplayUnits();
+        ResultsChartSourceCfdButton.Click += (_, _) => SelectChartTier(ResultsPerformanceChartBuilder.TierCfd3d);
+        ResultsChartSourceLocalButton.Click += (_, _) => SelectChartTier(ResultsPerformanceChartBuilder.TierLocal);
         AskResultButton.Click += async (_, _) => await HandleAskAboutResultAsync();
         AskResultConfigureKeyButton.Content = Assistant.AssistantCopy.ConfigureKeyButton;
         AskResultConfigureKeyButton.Click += (_, _) => ConfigureKeyRequested?.Invoke();
+        AttachedToVisualTree += OnAttachedToVisualTree;
+        DetachedFromVisualTree += OnDetachedFromVisualTree;
         WireExplainButtons();
     }
 
@@ -271,19 +286,96 @@ public partial class ResultsWorkspaceView : UserControl
     public void Bind(WorkbenchController workbenchController)
     {
         ArgumentNullException.ThrowIfNull(workbenchController);
-        controller = workbenchController;
+        if (!ReferenceEquals(controller, workbenchController))
+        {
+            if (controller is not null)
+                controller.UnitsChanged -= OnControllerUnitsChanged;
+            controller = workbenchController;
+            controller.UnitsChanged += OnControllerUnitsChanged;
+        }
         RefreshFromController();
+    }
+
+    private void OnAttachedToVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (controller is not null)
+        {
+            controller.UnitsChanged -= OnControllerUnitsChanged;
+            controller.UnitsChanged += OnControllerUnitsChanged;
+        }
+    }
+
+    private void OnDetachedFromVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (controller is not null)
+            controller.UnitsChanged -= OnControllerUnitsChanged;
+    }
+
+    private void OnControllerUnitsChanged()
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+            RefreshFromController();
+        else
+            Dispatcher.UIThread.Post(RefreshFromController);
+    }
+
+    private void ToggleDisplayUnits()
+    {
+        if (controller is null) return;
+        controller.AnalysisUnits = controller.AnalysisUnits == Units.Metric ? Units.Imperial : Units.Metric;
+    }
+
+    private static string FormatUnitsToggleLabel(UnitPreferences prefs)
+    {
+        string sys = prefs.System == Units.Imperial ? "Imperial" : "Metric";
+        return $"{sys} ({Labels.ForceUnit(prefs)}, {Labels.SpeedUnit(prefs)})";
+    }
+
+    public void SelectChartTier(string sourceKind)
+    {
+        string normalized = string.Equals(sourceKind, ResultsPerformanceChartBuilder.TierCfd3d, StringComparison.OrdinalIgnoreCase)
+            ? ResultsPerformanceChartBuilder.TierCfd3d
+            : ResultsPerformanceChartBuilder.TierLocal;
+        userSelectedChartTier = normalized;
+        selectedChartAlphaDeg = null;
+        RenderLiftDragChart();
+        controller?.RecordAudit(
+            area: "results",
+            action: "chart.tier_selected",
+            outcome: "ok",
+            summary: $"Switched Results Lift & Drag chart tier to {(normalized == ResultsPerformanceChartBuilder.TierCfd3d ? ResultsCopy.TierCfd3dLabel : ResultsCopy.TierLocalLabel)}.",
+            persistInProjectSession: false);
+    }
+
+    public void SelectChartAlpha(double alphaDeg)
+    {
+        if (!double.IsFinite(alphaDeg)) return;
+        selectedChartAlphaDeg = alphaDeg;
+        RenderLiftDragChart();
+        controller?.RecordAudit(
+            area: "results",
+            action: "chart.alpha_selected",
+            outcome: "ok",
+            summary: string.Create(CultureInfo.InvariantCulture, $"Selected angle of attack α {alphaDeg:0.#}° on Results Lift & Drag chart."),
+            persistInProjectSession: false);
     }
 
     public void RefreshFromController()
     {
         if (controller is null) return;
+        var prefs = controller.UnitPreferences;
+        ResultsUnitsToggleButton.Content = FormatUnitsToggleLabel(prefs);
+
         if (controller.Inspection is null)
         {
             workspace = null;
             storedCandidates = [];
             ActiveReplay = null;
             ActiveDifference = null;
+            ActiveLiftDragChart = null;
+            lastChartAcceptedId = null;
+            userSelectedChartTier = null;
+            selectedChartAlphaDeg = null;
             replayUnavailableReason = ResultsCopy.ReplayNoSampleNote;
             SamplePicker.ItemsSource = Array.Empty<string>();
             DiffBasePicker.ItemsSource = Array.Empty<string>();
@@ -292,6 +384,7 @@ public partial class ResultsWorkspaceView : UserControl
             ParaViewStatusText.Text = Labels.ParaViewNotFound;
             OpenParaViewButton.IsEnabled = false;
             FieldCanvas.UpdateField(null, showSeparation: false, showVortexCore: false);
+            RenderLiftDragChart();
             RenderProvenance(null);
             TableTwinList.ItemsSource = Array.Empty<string>();
             RenderReplayState();
@@ -299,10 +392,19 @@ public partial class ResultsWorkspaceView : UserControl
             return;
         }
 
-        workspace = controller.ProjectResults(
+        workspace = ResultsService.ProjectWorkspace(
+            controller.ActiveSession,
             caseRootDirectory: CaseRootDirectory,
-            paraViewLocator: ParaViewLocatorOverride);
+            paraViewLocator: ParaViewLocatorOverride,
+            unitPreferences: prefs);
         storedCandidates = controller.ReadCfdLedger().Candidates;
+
+        if (!string.Equals(lastChartAcceptedId, workspace.CurrentAcceptedId, StringComparison.Ordinal))
+        {
+            lastChartAcceptedId = workspace.CurrentAcceptedId;
+            userSelectedChartTier = null;
+            selectedChartAlphaDeg = null;
+        }
 
         NoCrossTierNoteText.Text = workspace.NoCrossTierAveragingNote;
         ParaViewStatusText.Text = workspace.ParaView.Message;
@@ -311,11 +413,10 @@ public partial class ResultsWorkspaceView : UserControl
         syncing = true;
         try
         {
-            var units = controller.AnalysisUnits;
-            string speedUnit = Labels.SpeedUnit(units);
+            string speedUnit = Labels.SpeedUnit(prefs);
             var sampleLabels = workspace.Samples
                 .Select(s => string.Create(CultureInfo.InvariantCulture,
-                    $"{s.Tier} · α {s.AlphaDeg:0.#}° · V {Labels.Speed(s.SpeedMs, units):0.##} {speedUnit} · {(s.Admitted ? "Admitted" : s.StatusLabel)}"))
+                    $"{s.Tier} · α {s.AlphaDeg:0.#}° · V {Labels.Speed(s.SpeedMs, prefs):0.##} {speedUnit} · {(s.Admitted ? "Admitted" : s.StatusLabel)}"))
                 .ToArray();
             SamplePicker.ItemsSource = sampleLabels;
             DiffBasePicker.ItemsSource = sampleLabels;
@@ -343,9 +444,90 @@ public partial class ResultsWorkspaceView : UserControl
             syncing = false;
         }
 
+        RenderLiftDragChart();
         RenderSelectedSample();
         RenderCandidateLadder();
         RefreshAssistantStatus();
+    }
+
+    private void RenderLiftDragChart()
+    {
+        ResultsAlphaSwitcherBar.Children.Clear();
+        if (controller is null || controller.Inspection is null)
+        {
+            activeChartTier = ResultsPerformanceChartBuilder.TierLocal;
+            ActiveLiftDragChart = null;
+            ResultsLiftDragChart.Update(null, selectedCaseIndex: -1);
+            ResultsChartTierBadgeText.Text = ResultsCopy.TierLocalLabel;
+            ResultsChartSourceCfdButton.Classes.Set("primary", false);
+            ResultsChartSourceLocalButton.Classes.Set("primary", true);
+            ResultsChartGuidanceText.Text = ResultsCopy.ChartEmptyNoFoilNote;
+            ResultsChartGuidanceText.IsVisible = true;
+            return;
+        }
+
+        bool hasCfd3dRuns = controller.ReadCfdLedger().Runs.Any(r => r.Run.Section is null);
+        activeChartTier = userSelectedChartTier ?? (hasCfd3dRuns
+            ? ResultsPerformanceChartBuilder.TierCfd3d
+            : ResultsPerformanceChartBuilder.TierLocal);
+
+        bool isCfd = string.Equals(activeChartTier, ResultsPerformanceChartBuilder.TierCfd3d, StringComparison.Ordinal);
+        ResultsChartSourceCfdButton.Classes.Set("primary", isCfd);
+        ResultsChartSourceLocalButton.Classes.Set("primary", !isCfd);
+
+        var chartData = ResultsPerformanceChartBuilder.BuildForSession(
+            controller.ActiveSession,
+            activeChartTier,
+            controller.UnitPreferences,
+            selectedAlphaDeg: selectedChartAlphaDeg);
+
+        ActiveLiftDragChart = chartData;
+        selectedChartAlphaDeg = chartData.SelectedAlphaDeg;
+
+        string tierPrefix = isCfd ? ResultsCopy.TierCfd3dLabel : ResultsCopy.TierLocalLabel;
+        ResultsChartTierBadgeText.Text = !string.IsNullOrWhiteSpace(chartData.SourceTierBadge) &&
+                                         !chartData.SourceTierBadge.Contains(tierPrefix, StringComparison.OrdinalIgnoreCase)
+            ? $"{tierPrefix} · {chartData.SourceTierBadge}"
+            : chartData.SourceTierBadge ?? tierPrefix;
+
+        for (int i = 0; i < chartData.AvailableAlphasDeg.Count; i++)
+        {
+            double alphaVal = chartData.AvailableAlphasDeg[i];
+            string alphaText = alphaVal.ToString("0.#", CultureInfo.InvariantCulture);
+            bool isSelected = chartData.SelectedAlphaDeg is { } sel && Math.Abs(sel - alphaVal) <= 1e-4;
+            var pill = new Button
+            {
+                Name = $"ResultsAlphaPill_{i}",
+                Content = $"α {alphaText}°"
+            };
+            pill.Bind(MinHeightProperty, pill.GetResourceObservable("CompactTargetSize"));
+            pill.Bind(PaddingProperty, pill.GetResourceObservable("ChipPadding"));
+            pill.Classes.Set("primary", isSelected);
+            AutomationProperties.SetName(pill, $"Angle of attack {alphaText} degrees");
+            ToolTip.SetTip(pill, $"Show Speed vs Total Lift and Drag curves at angle of attack {alphaText} degrees");
+            double capturedAlpha = alphaVal;
+            pill.Click += (_, _) => SelectChartAlpha(capturedAlpha);
+            ResultsAlphaSwitcherBar.Children.Add(pill);
+        }
+
+        ResultsLiftDragChart.Update(chartData, selectedCaseIndex: -1);
+
+        int plottedSpeedPoints = chartData.Series.Sum(s => s.PrimarySegments.Sum(seg => seg.Points.Count));
+        if (chartData.UnavailableReason is not null)
+        {
+            ResultsChartGuidanceText.Text = chartData.UnavailableReason;
+            ResultsChartGuidanceText.IsVisible = true;
+        }
+        else if (plottedSpeedPoints < 1)
+        {
+            ResultsChartGuidanceText.Text = isCfd ? ResultsCopy.ChartEmptyCfdNote : ResultsCopy.ChartEmptyLocalNote;
+            ResultsChartGuidanceText.IsVisible = true;
+        }
+        else
+        {
+            ResultsChartGuidanceText.Text = "";
+            ResultsChartGuidanceText.IsVisible = false;
+        }
     }
 
     public void SelectSample(string sampleId)
@@ -670,9 +852,9 @@ public partial class ResultsWorkspaceView : UserControl
         ReplayStepForwardButton.IsEnabled = series.CurrentIndex + 1 < series.Frames.Count;
 
         var frame = series.Frames[series.CurrentIndex];
-        var units = controller?.AnalysisUnits ?? Units.Metric;
+        var prefs = controller?.UnitPreferences ?? UnitPreferences.RiderDefault(Units.Metric);
         ReplayFrameStatusText.Text = string.Create(CultureInfo.InvariantCulture,
-            $"Frame {series.CurrentIndex + 1} of {series.Frames.Count} · α {frame.AlphaDeg:0.#}° · V {Labels.Speed(frame.SpeedMs, units):0.##} {Labels.SpeedUnit(units)} · {(series.IsPlaying ? "Playing" : "Held")}");
+            $"Frame {series.CurrentIndex + 1} of {series.Frames.Count} · α {frame.AlphaDeg:0.#}° · V {Labels.Speed(frame.SpeedMs, prefs):0.##} {Labels.SpeedUnit(prefs)} · {(series.IsPlaying ? "Playing" : "Held")}");
 
         if (!frame.Admitted || series.ActiveFailureReason is not null)
         {
@@ -811,6 +993,12 @@ public partial class ResultsWorkspaceView : UserControl
         CandidateDraftStatusText.Text = draft.IsRebased
             ? $"Rebased candidate {draft.CandidateId[..Math.Min(8, draft.CandidateId.Length)]} opened as CAD draft."
             : $"Candidate {draft.CandidateId[..Math.Min(8, draft.CandidateId.Length)]} opened as CAD draft.";
+        controller.RecordAudit(
+            area: "results",
+            action: draft.IsRebased ? "candidate.rebase_draft" : "candidate.accept_draft",
+            outcome: "ok",
+            summary: CandidateDraftStatusText.Text,
+            persistInProjectSession: false);
         StatusReported?.Invoke(new StatusReport(CandidateDraftStatusText.Text));
     }
 

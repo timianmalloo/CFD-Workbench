@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.CfdRun;
@@ -89,6 +90,7 @@ public partial class RunWorkspaceView : UserControl
         SetUpSolverButton.Click += (_, _) => SolverSetupRequested?.Invoke();
         InspectFieldResultsButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.OpenResultsForRun(selectedRunId);
         RunStudioReturnButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.SwitchToStudio();
+        RunUnitsToggleButton.Click += (_, _) => ToggleDisplayUnits();
         RunButton.Click += async (_, _) => await HandleRunActionAsync(isRetry: false);
         RetrySampleButton.Click += async (_, _) => await HandleRunActionAsync(isRetry: true);
         CancelButton.Click += (_, _) => HandleCancelAction();
@@ -112,6 +114,8 @@ public partial class RunWorkspaceView : UserControl
         ExplainFailureLiveButton.Content = Assistant.AssistantCopy.RunExplainLiveButton;
         ConfigureKeyButton.Content = Assistant.AssistantCopy.ConfigureKeyButton;
         OpenRepairedDraftButton.Content = Assistant.AssistantCopy.OpenRepairedDraftChip;
+        AttachedToVisualTree += OnAttachedToVisualTree;
+        DetachedFromVisualTree += OnDetachedFromVisualTree;
     }
 
     public void RefreshAssistantStatus()
@@ -221,6 +225,12 @@ public partial class RunWorkspaceView : UserControl
         CaseDiffChangesList.ItemsSource = proposal.Changes.Select(change => $"{change.Field} → {change.ValueDisplay}").ToArray();
         CaseDiffChangesList.IsVisible = proposal.Changes.Count > 0;
         OpenRepairedDraftButton.IsVisible = true;
+        controller?.RecordAudit(
+            area: "run",
+            action: "cfd.case_diff_applied",
+            outcome: "ok",
+            summary: CaseDiffResultText.Text,
+            persistInProjectSession: false);
         UpdateRunNextActions(CaseDiffResultText.Text, hasRepairedDraft: true);
     }
 
@@ -290,14 +300,60 @@ public partial class RunWorkspaceView : UserControl
     public void Bind(WorkbenchController workbenchController, bool isSolverReady)
     {
         ArgumentNullException.ThrowIfNull(workbenchController);
-        controller = workbenchController;
+        if (!ReferenceEquals(controller, workbenchController))
+        {
+            if (controller is not null)
+                controller.UnitsChanged -= OnControllerUnitsChanged;
+            controller = workbenchController;
+            controller.UnitsChanged += OnControllerUnitsChanged;
+        }
         solverReady = isSolverReady;
         RefreshFromController();
+    }
+
+    private void OnAttachedToVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (controller is not null)
+        {
+            controller.UnitsChanged -= OnControllerUnitsChanged;
+            controller.UnitsChanged += OnControllerUnitsChanged;
+        }
+    }
+
+    private void OnDetachedFromVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        if (controller is not null)
+            controller.UnitsChanged -= OnControllerUnitsChanged;
+    }
+
+    private void OnControllerUnitsChanged()
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+            RefreshFromController();
+        else
+            Dispatcher.UIThread.Post(RefreshFromController);
+    }
+
+    private void ToggleDisplayUnits()
+    {
+        if (controller is null) return;
+        controller.AnalysisUnits = controller.AnalysisUnits == CfdWorkbench.Analysis.Units.Metric
+            ? CfdWorkbench.Analysis.Units.Imperial
+            : CfdWorkbench.Analysis.Units.Metric;
+    }
+
+    private static string FormatUnitsToggleLabel(UnitPreferences prefs)
+    {
+        string sys = prefs.System == CfdWorkbench.Analysis.Units.Imperial ? "Imperial" : "Metric";
+        return $"{sys} ({CfdWorkbench.Analysis.Labels.ForceUnit(prefs)}, {CfdWorkbench.Analysis.Labels.SpeedUnit(prefs)})";
     }
 
     public void RefreshFromController()
     {
         if (controller is null) return;
+
+        var prefs = controller.UnitPreferences;
+        RunUnitsToggleButton.Content = FormatUnitsToggleLabel(prefs);
 
         SolverReadinessText.Text = solverReady
             ? RunCopy.SolverReadyBadge
@@ -317,11 +373,10 @@ public partial class RunWorkspaceView : UserControl
         syncingSelection = true;
         try
         {
-            var units = controller.AnalysisUnits;
-            string speedUnit = CfdWorkbench.Analysis.Labels.SpeedUnit(units);
+            string speedUnit = CfdWorkbench.Analysis.Labels.SpeedUnit(prefs);
             var items = summaries
                 .Select((s, i) => string.Create(CultureInfo.InvariantCulture,
-                    $"{s.RunKey12} · {(storedRuns[i].Run.Section is null ? "3D wing" : "2D section")} · α {s.AlphaDeg:0.#}° · V {CfdWorkbench.Analysis.Labels.Speed(s.SpeedMs, units):0.##} {speedUnit} · {s.StateDisplay}"))
+                    $"{s.RunKey12} · {(storedRuns[i].Run.Section is null ? "3D wing" : "2D section")} · α {s.AlphaDeg:0.#}° · V {CfdWorkbench.Analysis.Labels.Speed(s.SpeedMs, prefs):0.##} {speedUnit} · {s.StateDisplay}"))
                 .ToArray();
             RunQueueList.ItemsSource = items;
 
@@ -407,7 +462,7 @@ public partial class RunWorkspaceView : UserControl
         PreviewCaseDiffButton.IsEnabled = true;
 
         RenderMeshGate(run.MeshGate, summary.MeshGateLabel);
-        RenderResiduals(summary.ResidualSummary, run.Resources, isSection: run.Section is not null);
+        RenderResiduals(summary.ResidualSummary, run.Resources, isSection: run.Section is not null, run: run);
         RenderCase(run, stored.Integrity == CfdRecordIntegrity.Intact);
         RefreshAssistantStatus();
     }
@@ -560,7 +615,7 @@ public partial class RunWorkspaceView : UserControl
             : "Drift to come: Not known (the forces are not settling, or the run is too short to tell)";
     }
 
-    private void RenderResiduals(ResidualSummary? summary, CfdRunResources? resources, bool isSection = false)
+    private void RenderResiduals(ResidualSummary? summary, CfdRunResources? resources, bool isSection = false, CfdRunRecord? run = null)
     {
         // A 2D-section run's coefficients are section coefficients (Aref = chord x depth), and its moment is about the leading
         // edge, the section's origin (CFD lens F4); a wing run keeps CL, CD and CM, its moment about the frame's origin.
@@ -576,6 +631,8 @@ public partial class RunWorkspaceView : UserControl
             WindowUiText.Text = "Half-bands U_I: Not recorded";
             DriftToComeText.Text = "Drift to come: Not recorded";
             TurbulenceBoundingText.Text = "Turbulence bounding: Not recorded";
+            ForcesDimensionalText.Text = "";
+            ForcesDimensionalText.IsVisible = false;
         }
         else
         {
@@ -589,6 +646,25 @@ public partial class RunWorkspaceView : UserControl
             DriftToComeText.Text = DriftToCome(summary, isSection);
             TurbulenceBoundingText.Text = string.Create(CultureInfo.InvariantCulture,
                 $"Turbulence bounding: {summary.TurbulenceBoundingCountInWindow} event(s)");
+
+            if (!isSection && run is not null && run.Reference.SRef > 0 && double.IsFinite(run.Op.Speed) && run.Op.Speed > 0)
+            {
+                var prefs = controller?.UnitPreferences ?? UnitPreferences.RiderDefault(CfdWorkbench.Analysis.Units.Metric);
+                double qS = 0.5 * run.Water.Rho * run.Op.Speed * run.Op.Speed * run.Reference.SRef;
+                double liftShown = CfdWorkbench.Analysis.Labels.Force(summary.ClWindowMean * qS, prefs);
+                double dragShown = CfdWorkbench.Analysis.Labels.Force(summary.CdWindowMean * qS, prefs);
+                string forceUnit = CfdWorkbench.Analysis.Labels.ForceUnit(prefs);
+                double speedShown = CfdWorkbench.Analysis.Labels.Speed(run.Op.Speed, prefs);
+                string speedUnit = CfdWorkbench.Analysis.Labels.SpeedUnit(prefs);
+                ForcesDimensionalText.Text = string.Create(CultureInfo.InvariantCulture,
+                    $"Total forces at V {speedShown:0.##} {speedUnit}: Lift {liftShown:0.#} {forceUnit} · Drag {dragShown:0.##} {forceUnit}");
+                ForcesDimensionalText.IsVisible = true;
+            }
+            else
+            {
+                ForcesDimensionalText.Text = "";
+                ForcesDimensionalText.IsVisible = false;
+            }
         }
 
         ResourcesText.Text = resources is null ? RunCopy.RunResourcesUnavailable : RunCopy.RunResources(resources);
@@ -617,7 +693,10 @@ public partial class RunWorkspaceView : UserControl
         // Ruling 342: the 3D wing at a speed too fast for its mesh in this water is refused before anything is staged, a Retry of one too.
         bool wing = priorRun is null ? SelectedCaseKind == CfdCaseKind.Wing : priorRun.Section is null;
         var (op, water) = priorRun is null ? (controller.AnalysisOperatingPoint, controller.AnalysisWater) : (priorRun.Op, priorRun.Water);
-        var unit = controller.AnalysisUnits == CfdWorkbench.Analysis.Units.Imperial ? SpeedUnit.Knots : SpeedUnit.MetresPerSecond;
+        var prefs = controller.UnitPreferences;
+        var unit = (prefs.SpeedMode == SpeedUnitMode.Knots || prefs.System == CfdWorkbench.Analysis.Units.Imperial)
+            ? SpeedUnit.Knots
+            : SpeedUnit.MetresPerSecond;
         string? refused = wing ? RunSetupRefusals.SpeedRefusal(op.Speed, water, unit, op.AlphaDeg) : null;
         CfdSubstrateChoice? choice = null;
         if (refused is null)
@@ -629,6 +708,12 @@ public partial class RunWorkspaceView : UserControl
         {
             RunRefusalBanner.IsVisible = true;
             RunRefusalText.Text = refused;
+            controller.RecordAudit(
+                area: "run",
+                action: isRetry ? "cfd.retry" : "cfd.start",
+                outcome: "refused",
+                summary: refused,
+                persistInProjectSession: false);
             StatusReported?.Invoke(new StatusReport(refused, ReportKind.Warning));
             return;
         }
@@ -636,6 +721,13 @@ public partial class RunWorkspaceView : UserControl
         RunRefusalText.Text = choice.Refusal is { } refusal ? RunCopy.Refusal(refusal) : "";
         if (!choice.Qualified)
         {
+            controller.RecordAudit(
+                area: "run",
+                action: isRetry ? "cfd.retry" : "cfd.start",
+                outcome: "refused",
+                summary: RunRefusalText.Text,
+                errorCode: choice.Refusal?.ToString(),
+                persistInProjectSession: false);
             StatusReported?.Invoke(new StatusReport(RunRefusalText.Text, ReportKind.Warning));
             return;
         }
@@ -673,24 +765,60 @@ public partial class RunWorkspaceView : UserControl
                 CfdRunState.Failed => ReportKind.Error,
                 _ => ReportKind.Warning
             };
-            StatusReported?.Invoke(new StatusReport($"CFD run {outcome.Run.RunKey[..12]} finished: {display}", kind));
+            string finishedSummary = $"CFD run {outcome.Run.RunKey[..12]} finished: {display}";
+            controller.RecordAudit(
+                area: "run",
+                action: isRetry ? "cfd.retry" : "cfd.complete",
+                outcome: outcome.Run.CurrentState == CfdRunState.Completed ? "ok" : outcome.Run.CurrentState.ToString().ToLowerInvariant(),
+                summary: finishedSummary,
+                errorCode: outcome.Run.CurrentState == CfdRunState.Completed ? null : lastEvent.Code,
+                durationMs: elapsed.Elapsed.TotalMilliseconds,
+                persistInProjectSession: false);
+            StatusReported?.Invoke(new StatusReport(finishedSummary, kind));
         }
         catch (OperationCanceledException)
         {
+            controller.RecordAudit(
+                area: "run",
+                action: "cfd.cancel",
+                outcome: "cancelled",
+                summary: "CFD run cancelled.",
+                durationMs: elapsed.Elapsed.TotalMilliseconds,
+                persistInProjectSession: false);
             StatusReported?.Invoke(new StatusReport("CFD run cancelled.", ReportKind.Warning));
         }
         catch (ContractError err) when (err.Code == CfdCaseRun.RetryChanged)
         {
             RunRefusalBanner.IsVisible = true;
             RunRefusalText.Text = err.Reason;
+            controller.RecordAudit(
+                area: "run",
+                action: "cfd.retry",
+                outcome: "refused",
+                summary: err.Reason ?? err.Code,
+                errorCode: err.Code,
+                persistInProjectSession: false);
             StatusReported?.Invoke(new StatusReport(err.Reason!, ReportKind.Warning));
         }
         catch (ContractError err)
         {
+            controller.RecordAudit(
+                area: "run",
+                action: "cfd.error",
+                outcome: "failed",
+                summary: err.Reason ?? err.Code,
+                errorCode: err.Code,
+                persistInProjectSession: false);
             StatusReported?.Invoke(new StatusReport($"CFD run failed: {err.Reason ?? err.Code}", ReportKind.Error));
         }
         catch (Exception ex)
         {
+            controller.RecordAudit(
+                area: "run",
+                action: "cfd.error",
+                outcome: "failed",
+                summary: ex.Message,
+                persistInProjectSession: false);
             StatusReported?.Invoke(new StatusReport($"CFD run failed: {ex.Message}", ReportKind.Error));
         }
         finally
@@ -730,6 +858,12 @@ public partial class RunWorkspaceView : UserControl
             ? "Cited log lines: " + string.Join(", ", explanation.CitedLineNumbers)
             : "Cited log lines: None (no log excerpt lines flagged)";
         FailureCitedLinesText.IsVisible = true;
+        controller?.RecordAudit(
+            area: "run",
+            action: "cfd.explain_failure",
+            outcome: "ok",
+            summary: explanation.Summary,
+            persistInProjectSession: false);
         UpdateRunNextActions(explanation.Summary);
     }
 

@@ -4,8 +4,12 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.Assistant;
+using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Persistence;
 
 namespace CfdWorkbench.Desktop.Assistant;
 
@@ -46,6 +50,18 @@ public partial class AssistantSettingsDialog : Window
     private bool hubSubscribed;
     private bool initialBoundsApplied;
     private bool? isTwoColumnMode;
+    private WorkbenchController? subscribedController;
+    private UnitPreferences workingUnitPreferences = UnitPreferences.RiderDefault(Units.Metric);
+    private readonly WorkbenchAuditLogStore fallbackAuditStore = new();
+
+    /// <summary>Optional direct preference store for standalone dialog persistence tests without ShellHost.</summary>
+    public PreferenceStore? PreferenceStoreOverride { get; set; }
+
+    /// <summary>Last audit report copied via <c>SettingsAuditCopyButton</c> for headless verification.</summary>
+    public string LastCopiedAuditReport { get; private set; } = "";
+
+    public UnitPreferences ActiveUnitPreferences =>
+        (DataContext as WorkbenchController)?.UnitPreferences ?? workingUnitPreferences;
 
     public AssistantSettingsDialog()
         : this(new AssistantRuntimeHub())
@@ -104,6 +120,19 @@ public partial class AssistantSettingsDialog : Window
         RunEvalButton.Click += async (_, _) => await RunEvaluationNowAsync();
         RunFastEvalButton.Click += async (_, _) => await RunFastEvaluationNowAsync();
         CancelEvalButton.Click += (_, _) => CancelEvaluation();
+
+        SettingsUnitSystemMetricButton.Click += (_, _) => ApplyUnitPreferences(ActiveUnitPreferences.WithSystem(Units.Metric));
+        SettingsUnitSystemImperialButton.Click += (_, _) => ApplyUnitPreferences(ActiveUnitPreferences.WithSystem(Units.Imperial));
+        SettingsForceWeightButton.Click += (_, _) => ApplyUnitPreferences(ActiveUnitPreferences.WithForceMode(ForceUnitMode.WeightEquivalent));
+        SettingsForceScientificButton.Click += (_, _) => ApplyUnitPreferences(ActiveUnitPreferences.WithForceMode(ForceUnitMode.Scientific));
+        SettingsSpeedKnotsButton.Click += (_, _) => ApplyUnitPreferences(ActiveUnitPreferences.WithSpeedMode(SpeedUnitMode.Knots));
+        SettingsSpeedSystemButton.Click += (_, _) => ApplyUnitPreferences(ActiveUnitPreferences.WithSpeedMode(SpeedUnitMode.SystemDefault));
+
+        SettingsAuditFilterPicker.ItemsSource = new[] { "All", "Failures & Vetoes" };
+        SettingsAuditFilterPicker.SelectedIndex = 0;
+        SettingsAuditFilterPicker.SelectionChanged += (_, _) => RefreshAuditLogPreview();
+        SettingsAuditRefreshButton.Click += (_, _) => RefreshAuditLogPreview();
+        SettingsAuditCopyButton.Click += async (_, _) => await CopyAuditReportAsync();
         InspectPrimaryModelButton.Click += (_, _) =>
         {
             inspectFastModel = false;
@@ -168,10 +197,12 @@ public partial class AssistantSettingsDialog : Window
         };
 
         SubscribeHub();
+        DataContextChanged += (_, _) => OnControllerContextChanged();
         SizeChanged += (_, _) => UpdateResponsiveColumns();
         Opened += (_, _) =>
         {
             SubscribeHub();
+            OnControllerContextChanged();
             if (!initialBoundsApplied)
             {
                 initialBoundsApplied = true;
@@ -180,9 +211,15 @@ public partial class AssistantSettingsDialog : Window
             UpdateResponsiveColumns();
             _ = RefreshFromStoreAsync();
         };
-        Closed += (_, _) => UnsubscribeHub();
+        Closed += (_, _) =>
+        {
+            UnsubscribeHub();
+            UnsubscribeController();
+        };
 
         BindSettings(hub.CurrentSettings, hub.Eligibility, hub.DailyRequestsUsedUtc);
+        RefreshUnitsUi();
+        RefreshAuditLogPreview();
         UpdateResponsiveColumns();
     }
 
@@ -267,6 +304,182 @@ public partial class AssistantSettingsDialog : Window
         hubSubscribed = false;
         hub.EvalProgressChanged -= OnHubEvalProgressChanged;
         hub.StateChanged -= OnHubStateChanged;
+    }
+
+    private void OnControllerContextChanged()
+    {
+        var next = DataContext as WorkbenchController;
+        if (!ReferenceEquals(subscribedController, next))
+        {
+            UnsubscribeController();
+            subscribedController = next;
+            if (subscribedController is not null)
+            {
+                workingUnitPreferences = subscribedController.UnitPreferences;
+                subscribedController.UnitsChanged += OnControllerUnitsChanged;
+            }
+        }
+        RefreshUnitsUi();
+        RefreshAuditLogPreview();
+    }
+
+    private void UnsubscribeController()
+    {
+        if (subscribedController is not null)
+        {
+            subscribedController.UnitsChanged -= OnControllerUnitsChanged;
+            subscribedController = null;
+        }
+    }
+
+    private void OnControllerUnitsChanged()
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (subscribedController is not null)
+                workingUnitPreferences = subscribedController.UnitPreferences;
+            RefreshUnitsUi();
+            RefreshAuditLogPreview();
+        });
+    }
+
+    private void ApplyUnitPreferences(UnitPreferences next)
+    {
+        workingUnitPreferences = next;
+        if (DataContext is WorkbenchController ctrl)
+        {
+            ctrl.UnitPreferences = next;
+        }
+
+        if (PreferenceStoreOverride is { } prefStore)
+        {
+            string unitsVal = next.System == Units.Imperial ? DisplayPreferences.Imperial : DisplayPreferences.Metric;
+            string forceVal = next.ForceMode == ForceUnitMode.Scientific ? DisplayPreferences.ForceNewtons : DisplayPreferences.ForceMass;
+            string speedVal = next.SpeedMode == SpeedUnitMode.SystemDefault ? DisplayPreferences.SpeedMetersPerSecond : DisplayPreferences.SpeedKnots;
+            _ = prefStore.SaveUnitPreferencesAsync(unitsVal, forceVal, speedVal, CancellationToken.None);
+        }
+
+        RefreshUnitsUi();
+        RefreshAuditLogPreview();
+    }
+
+    private void RefreshUnitsUi()
+    {
+        var prefs = ActiveUnitPreferences;
+        bool isImperial = prefs.System == Units.Imperial;
+        bool isScientific = prefs.ForceMode == ForceUnitMode.Scientific;
+        bool isSystemSpeed = prefs.SpeedMode == SpeedUnitMode.SystemDefault;
+
+        SettingsUnitSystemMetricButton.Classes.Set("primary", !isImperial);
+        SettingsUnitSystemImperialButton.Classes.Set("primary", isImperial);
+        SettingsForceWeightButton.Classes.Set("primary", !isScientific);
+        SettingsForceScientificButton.Classes.Set("primary", isScientific);
+        SettingsSpeedKnotsButton.Classes.Set("primary", !isSystemSpeed);
+        SettingsSpeedSystemButton.Classes.Set("primary", isSystemSpeed);
+
+        string sysName = isImperial ? "Imperial" : "Metric";
+        string forceUnit = Labels.ForceUnit(prefs);
+        string speedUnit = Labels.SpeedUnit(prefs);
+        SettingsUnitsSummaryText.Text = $"Active display: {sysName} · Forces in {forceUnit} · Speeds in {speedUnit}";
+    }
+
+    public void RefreshAuditLogPreview()
+    {
+        var ctrl = DataContext as WorkbenchController;
+        var store = ctrl?.AuditLog ?? fallbackAuditStore;
+        string scrubbedPath = WorkbenchAuditLogStore.ScrubSensitiveText(store.ResolvedPath);
+        SettingsAuditPathText.Text = $"Audit log path: {scrubbedPath}";
+
+        var merged = new List<WorkbenchAuditEntry>();
+        var seenEventIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var diskEntry in store.Query(new WorkbenchAuditQuery(TailCount: 100)))
+        {
+            if (seenEventIds.Add(diskEntry.EventId))
+                merged.Add(diskEntry);
+        }
+
+        int projectTurns = 0;
+        int projectDecisions = 0;
+        int projectAuditCount = 0;
+        bool hasProjectSession = false;
+
+        if (ctrl is not null)
+        {
+            try
+            {
+                var studioRec = ctrl.ActiveSession.ReadStudioSession();
+                if (studioRec is not null)
+                {
+                    hasProjectSession = true;
+                    projectTurns = studioRec.Turns.Count;
+                    projectDecisions = studioRec.Decisions?.Count ?? 0;
+                    var projAudit = studioRec.AuditEntries ?? [];
+                    projectAuditCount = projAudit.Count;
+                    foreach (var projEntry in projAudit)
+                    {
+                        if (seenEventIds.Add(projEntry.EventId))
+                            merged.Add(projEntry);
+                    }
+                }
+            }
+            catch (ContractError)
+            {
+                // Empty or closed session: show disk audit log only.
+            }
+        }
+
+        merged.Sort((a, b) =>
+        {
+            int cmp = a.TimestampUtc.CompareTo(b.TimestampUtc);
+            return cmp != 0 ? cmp : a.Sequence.CompareTo(b.Sequence);
+        });
+
+        SettingsAuditSessionSummaryText.Text = hasProjectSession
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"Active project session: {projectTurns} turn(s) · {projectDecisions} decision(s) · {projectAuditCount} project audit entry/entries · {merged.Count} combined entry/entries.")
+            : string.Create(CultureInfo.InvariantCulture,
+                $"No active project session open — showing {merged.Count} local disk audit entry/entries.");
+
+        bool failuresOnly = SettingsAuditFilterPicker.SelectedIndex == 1;
+        IReadOnlyList<WorkbenchAuditEntry> filtered = failuresOnly
+            ? merged.Where(IsFailureOrVetoEntry).ToArray()
+            : merged;
+
+        string sourceLabel = hasProjectSession ? $"{scrubbedPath} + project session" : scrubbedPath;
+        SettingsAuditLogPreviewText.Text = WorkbenchAuditLogStore.FormatHumanReport(filtered, sourceLabel);
+    }
+
+    private static bool IsFailureOrVetoEntry(WorkbenchAuditEntry entry)
+    {
+        if (!string.IsNullOrWhiteSpace(entry.ErrorCode))
+            return true;
+        string outcome = entry.Outcome ?? "";
+        return outcome.Contains("fail", StringComparison.OrdinalIgnoreCase) ||
+               outcome.Contains("veto", StringComparison.OrdinalIgnoreCase) ||
+               outcome.Contains("refus", StringComparison.OrdinalIgnoreCase) ||
+               outcome.Contains("error", StringComparison.OrdinalIgnoreCase) ||
+               outcome.Contains("block", StringComparison.OrdinalIgnoreCase) ||
+               outcome.Contains("cancel", StringComparison.OrdinalIgnoreCase) ||
+               outcome.Contains("warn", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task CopyAuditReportAsync()
+    {
+        string report = SettingsAuditLogPreviewText.Text ?? "";
+        LastCopiedAuditReport = report;
+        try
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is not null)
+                await clipboard.SetTextAsync(report);
+            SettingsAuditFeedbackText.Text = "Copied scrubbed audit report.";
+            SettingsAuditFeedbackText.IsVisible = true;
+        }
+        catch (Exception)
+        {
+            SettingsAuditFeedbackText.Text = "Clipboard unavailable in this environment.";
+            SettingsAuditFeedbackText.IsVisible = true;
+        }
     }
 
     private void OnHubEvalProgressChanged(AssistantEvalProgress? progress)

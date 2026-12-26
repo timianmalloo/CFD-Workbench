@@ -75,6 +75,11 @@
                   MinHeight="{StaticResource ControlHeight}"
                   AutomationProperties.Name="Open polar sweeps in Experiment"
                   ToolTip.Tip="Open Area 4 Experiment to run speed and alpha polar sweeps" />
+          <Button x:Name="NotebookUnitsToggleButton"
+                  Content="Metric (kg, kn)"
+                  MinHeight="{StaticResource ControlHeight}"
+                  AutomationProperties.Name="Toggle Metric and Imperial display units"
+                  ToolTip.Tip="Switch between Metric (kg, kn) and Imperial (lb, kn) display units across Notebook readouts and polars" />
           <Button x:Name="OpenInCadButton"
                   Classes="primary"
                   Content="Open in CAD Mode →"
@@ -412,6 +417,30 @@
                   </WrapPanel>
                 </StackPanel>
               </Border>
+
+              <!-- Infeasible or tight takeoff/goal parameter walkthrough trigger & interactive card -->
+              <Border x:Name="NotebookTradeoffTriggerBar"
+                      IsVisible="False"
+                      Background="{DynamicResource SurfaceSoftBrush}"
+                      BorderBrush="{DynamicResource WarningBrush}"
+                      BorderThickness="{StaticResource PropRailThickness}"
+                      CornerRadius="{StaticResource RoundedSm}"
+                      Padding="{StaticResource Space2}">
+                <StackPanel Spacing="{StaticResource StackGap1}">
+                  <TextBlock x:Name="NotebookTradeoffHintText"
+                             Text="A candidate or takeoff goal check is infeasible or tight. Review parameter tradeoffs to adjust area, span, taper, or speed range."
+                             Classes="pnl-cell"
+                             TextWrapping="Wrap" />
+                  <WrapPanel Classes="toolbar-wrap" Orientation="Horizontal">
+                    <Button x:Name="NotebookOpenGrillButton"
+                            Content="Review parameter tradeoffs…"
+                            MinHeight="{StaticResource ControlHeight}"
+                            AutomationProperties.Name="Review parameter tradeoffs"
+                            ToolTip.Tip="Open the interactive parameter walkthrough to resolve conflicting takeoff, span, area, and speed targets" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+              <common:InfeasibleGrillCard x:Name="NotebookInfeasibleGrillCard" />
 
               <!-- Universal Terminal Next Actions Bar -->
               <common:AiNextActionsBar x:Name="NotebookAiNextActionsBar" />

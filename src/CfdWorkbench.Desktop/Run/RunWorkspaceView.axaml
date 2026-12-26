@@ -40,6 +40,9 @@
           <Button x:Name="RunStudioReturnButton" Content="⇄ Studio" MinHeight="{StaticResource ControlHeight}"
                   AutomationProperties.Name="Return to CFD Studio"
                   ToolTip.Tip="Return to CFD Studio 3D flow workspace (Ctrl+\)" />
+          <Button x:Name="RunUnitsToggleButton" Content="Metric (kg, kn)" MinHeight="{StaticResource ControlHeight}"
+                  AutomationProperties.Name="Toggle Metric and Imperial display units"
+                  ToolTip.Tip="Switch between Metric (kg, kn) and Imperial (lb, kn) display units across Run queue and forces" />
         </WrapPanel>
         <TextBlock x:Name="ExecutionRouteText" TextWrapping="Wrap" FontSize="{StaticResource CaptionSize}"
                    Foreground="{DynamicResource InkBrush}" />
@@ -178,6 +181,7 @@
                 <TextBlock Grid.Row="1" Grid.Column="1" x:Name="WindowUiText" Classes="pnl-cell" Text="Half-bands U_I: Not recorded" />
                 <TextBlock Grid.Row="1" Grid.Column="2" x:Name="TurbulenceBoundingText" Classes="pnl-cell" Text="Turbulence bounding: Not recorded" />
               </Grid>
+              <TextBlock x:Name="ForcesDimensionalText" IsVisible="False" TextWrapping="Wrap" Classes="pnl-cell" />
               <TextBlock x:Name="DriftToComeText" TextWrapping="Wrap" Classes="pnl-cell" Text="Drift to come: Not recorded" />
               <TextBlock x:Name="ReferenceClText" IsVisible="False" TextWrapping="Wrap" Classes="pnl-cell" />
               <TextBlock x:Name="ReferenceCdText" IsVisible="False" TextWrapping="Wrap" Classes="pnl-cell" />

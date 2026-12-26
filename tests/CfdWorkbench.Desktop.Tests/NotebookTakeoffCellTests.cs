@@ -16,10 +16,19 @@ public static class NotebookTakeoffCellTests
             Require(NotebookWorkspaceView.TakeoffCell(noTakeoff, Units.Metric) == "No takeoff point",
                 $"no takeoff point read '{NotebookWorkspaceView.TakeoffCell(noTakeoff, Units.Metric)}'");
             var withTakeoff = new[] { Point("glide", 15.0), Point("takeoff", 10.8) };
+            // Legacy Units-only overload preserves ScientificLegacy (m/s in Metric, kn in Imperial).
             Require(NotebookWorkspaceView.TakeoffCell(withTakeoff, Units.Metric) == "5.6 m/s",
                 $"SI takeoff read '{NotebookWorkspaceView.TakeoffCell(withTakeoff, Units.Metric)}'");
             Require(NotebookWorkspaceView.TakeoffCell(withTakeoff, Units.Imperial) == "10.8 kn",
                 $"imperial takeoff read '{NotebookWorkspaceView.TakeoffCell(withTakeoff, Units.Imperial)}'");
+
+            // Wave 6 UnitPreferences overload: RiderDefault uses universal kn in both Metric and Imperial; ScientificLegacy uses m/s in Metric.
+            Require(NotebookWorkspaceView.TakeoffCell(withTakeoff, UnitPreferences.RiderDefault(Units.Metric)) == "10.8 kn",
+                $"RiderDefault Metric takeoff read '{NotebookWorkspaceView.TakeoffCell(withTakeoff, UnitPreferences.RiderDefault(Units.Metric))}'");
+            Require(NotebookWorkspaceView.TakeoffCell(withTakeoff, UnitPreferences.RiderDefault(Units.Imperial)) == "10.8 kn",
+                $"RiderDefault Imperial takeoff read '{NotebookWorkspaceView.TakeoffCell(withTakeoff, UnitPreferences.RiderDefault(Units.Imperial))}'");
+            Require(NotebookWorkspaceView.TakeoffCell(withTakeoff, UnitPreferences.ScientificLegacy(Units.Metric)) == "5.6 m/s",
+                $"ScientificLegacy Metric takeoff read '{NotebookWorkspaceView.TakeoffCell(withTakeoff, UnitPreferences.ScientificLegacy(Units.Metric))}'");
         });
     }
 
