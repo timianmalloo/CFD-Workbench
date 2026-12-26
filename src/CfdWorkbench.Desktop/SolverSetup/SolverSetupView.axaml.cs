@@ -178,7 +178,7 @@ public partial class SolverSetupView : UserControl
         if (!string.IsNullOrWhiteSpace(sessionId))
             SessionId = sessionId;
         SelectedRouteId = selectedRouteId;
-        HasApiKey = hasApiKey;
+        HasApiKey = hasApiKey || (assistantHub?.HasApiKey == true);
         shownTermsIds.Clear();
         lastTermsStepId = null;
         RefreshProjection();
@@ -1092,6 +1092,12 @@ public partial class SolverSetupView : UserControl
 
     private async Task OnAskAssistantAsync()
     {
+        if (assistantHub is not null && !assistantHub.IsReadyForProposals)
+        {
+            try { await assistantHub.RefreshStatusAsync(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            HasApiKey = assistantHub.HasApiKey;
+        }
         if (assistantHub is not null && !assistantHub.IsReadyForProposals)
         {
             string msg = !assistantHub.HasApiKey

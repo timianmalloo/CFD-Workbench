@@ -658,6 +658,7 @@ public sealed class AssistantRuntimeHub : IDisposable
     private HashSet<AssistantProviderKind> activeCouncilProviders = [];
     private CancellationTokenSource? activeEvalCts;
     private Task<AssistantEvalRunResult?>? activeEvalTask;
+    private volatile bool initialLoadCompleted;
     private bool disposed;
 
     public AssistantRuntimeHub(
@@ -722,8 +723,34 @@ public sealed class AssistantRuntimeHub : IDisposable
         return count;
     }
 
-    /// <summary>Derived live from OS credential store on every read (DM7, AI-01).</summary>
-    public bool HasApiKey => Credentials.HasKey(CurrentSettings.ProviderKind);
+    /// <summary>Derived live from OS credential store on every read (DM7, AI-01), across active or enabled configured providers.</summary>
+    public bool HasApiKey =>
+        (CurrentSettings.HasActiveProfile && Credentials.HasKey(CurrentSettings.ProviderKind)) ||
+        CurrentSettings.Providers.Any(p => p.Enabled && Credentials.HasKey(p.ProviderKind)) ||
+        (!initialLoadCompleted && Enum.GetValues<AssistantProviderKind>().Any(Credentials.HasKey));
+
+    private AssistantSettings ResolveEffectiveSettings(AssistantSettings settings)
+    {
+        if (settings.FutureVersionReadOnly)
+            return settings;
+        if (settings.HasActiveProfile && Credentials.HasKey(settings.ProviderKind))
+            return settings;
+
+        var enabledWithKeys = settings.Providers
+            .Where(p => p.Enabled && Credentials.HasKey(p.ProviderKind))
+            .ToArray();
+        if (enabledWithKeys.Length == 0)
+            return settings;
+
+        // Prefer CoordinatorProvider if enabled & keyed, else one with a passing eval receipt, else the first enabled & keyed profile.
+        ProviderProfile? picked = settings.CoordinatorProvider is { } coord
+            ? enabledWithKeys.FirstOrDefault(p => p.ProviderKind == coord)
+            : null;
+        picked ??= enabledWithKeys.FirstOrDefault(p =>
+            AssistantEvalSuite.CheckModelEligibility(settings with { ActiveProvider = p.ProviderKind }, settings.EvalReceipts).ProposalsEnabled);
+        picked ??= enabledWithKeys[0];
+        return settings with { ActiveProvider = picked.ProviderKind };
+    }
 
     /// <summary>True only when a live key is present AND the current provider/endpoint/model/thresholds passed the active eval suite.</summary>
     public bool IsReadyForProposals => HasApiKey && Eligibility.ProposalsEnabled;
@@ -775,8 +802,15 @@ public sealed class AssistantRuntimeHub : IDisposable
     public async Task<AssistantStatusSnapshot> RefreshStatusAsync(CancellationToken ct = default)
     {
         var snapshot = await Service.GetStatusAsync(ct).ConfigureAwait(false);
-        CurrentSettings = snapshot.Settings;
-        Eligibility = snapshot.Eligibility;
+        var effective = ResolveEffectiveSettings(snapshot.Settings);
+        if (!snapshot.NeverWrite && effective.ActiveProvider != snapshot.Settings.ActiveProvider)
+        {
+            _ = await SettingsStore.SaveSettingsAsync(effective, ct).ConfigureAwait(false);
+            snapshot = await Service.GetStatusAsync(ct).ConfigureAwait(false);
+            effective = snapshot.Settings;
+        }
+        CurrentSettings = effective;
+        Eligibility = AssistantEvalSuite.CheckModelEligibility(CurrentSettings, CurrentSettings.EvalReceipts);
         FastModelEligibility = ComputeFastModelEligibility(CurrentSettings);
         DailyRequestsUsedUtc = snapshot.DailyRequestsUsedUtc;
         var today = DateOnly.FromDateTime(DateTimeOffset.UtcNow.UtcDateTime);
@@ -785,6 +819,7 @@ public sealed class AssistantRuntimeHub : IDisposable
             int count = await SettingsStore.CountDailyRequestsUtcAsync(kind, today, ct).ConfigureAwait(false);
             lock (evalStateGate) dailyUsedByProvider[kind] = count;
         }
+        initialLoadCompleted = true;
         StateChanged?.Invoke();
         return snapshot;
     }

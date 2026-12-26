@@ -316,6 +316,19 @@ public static class StructuredWingMesh
     private static readonly string[] PatchNames = ["", "wing", "symmetry", "farfield"];
     private static readonly string[] PatchTypes = ["", "wall", "symmetryPlane", "patch"];
 
+    /// <summary>
+    /// Returns <paramref name="source"/> with <c>tip rounded</c> normalized to <c>tip open</c> so structured-mesh R5 reference
+    /// checks compare against the flat loft cap at <c>y = halfSpan</c> closed by <see cref="Build"/>. Leaves <c>tip open</c> bytes untouched.
+    /// </summary>
+    public static byte[] FlatTipLoftSource(byte[] source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var (tipMode, _) = Placement.TipOf(source);
+        return string.Equals(tipMode, "rounded", StringComparison.Ordinal)
+            ? FoilSource.PatchTipCap(source, "open")
+            : source;
+    }
+
     public static StructuredWingMeshData Build(byte[] source, double firstLayerHeightMeters, DomainExtents domain, Options? options = null,
         CancellationToken cancellation = default)
     {
@@ -324,8 +337,8 @@ public static class StructuredWingMesh
         var o = options ?? new Options();
         Guard.Require(double.IsFinite(firstLayerHeightMeters) && firstLayerHeightMeters > 0, "CFD-CASE-NONFINITE");
         var (tipMode, halfSpan) = Placement.TipOf(source);
-        if (tipMode != "open")
-            throw new ContractError("CFD-MESH-TIP", $"The structured wing mesh closes a flat (open) tip; this wing's tip is '{tipMode}'.");
+        if (tipMode is not ("open" or "rounded"))
+            throw new ContractError("CFD-MESH-TIP", $"The structured wing mesh requires a finite-chord ('open' or 'rounded') tip; this wing's tip is '{tipMode}'.");
         var derived = DerivedFor(firstLayerHeightMeters, o);
         double h1 = derived.H1, hB = derived.BeyondTipQuantum;
         var oIn = o;

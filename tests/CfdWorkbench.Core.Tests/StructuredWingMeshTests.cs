@@ -36,6 +36,7 @@ internal static class StructuredWingMeshTests
         Check("StructuredWingMesh_DerivedSettings_PoleFanArc_Pinned_IdentityAt125AndAbove", PoleFanArc);
         Check("StructuredWingMesh_ChordFractions_EveryRefinement_IncreasingZeroToOne", ChordFractionsAcrossRefinement);
         Check("StructuredWingMesh_BeyondStations_EveryRefinement_NoStepAboveTheMaximum", BeyondStationsAcrossRefinement);
+        Check("StructuredWingMesh_RoundedTipWing_PassesCheckMeshGeometryLimits_PointTipStillRefused", RoundedTipWingAndPointRefusal);
     }
 
     private static void Equal<T>(T expected, T actual, string what)
@@ -162,6 +163,27 @@ internal static class StructuredWingMeshTests
         True(at > 0 && args[at + 1] == "mpirun" && args[at + 2] == "--allow-run-as-root", $"mpirun through the wrapper: {string.Join(' ', args)}");
     }
 
+    private static void RoundedTipWingAndPointRefusal()
+    {
+        byte[] roundedWing = FoilSource.PatchTipCap(Wing(150, 70, 40, -15, 0.11), "rounded", 1.0);
+        Equal("rounded", Placement.TipOf(roundedWing).TipMode, "patched tip mode is rounded");
+        Equal("open", Placement.TipOf(StructuredWingMesh.FlatTipLoftSource(roundedWing)).TipMode, "FlatTipLoftSource normalizes rounded to open");
+        Quality("rounded tip wing", null, roundedWing);
+
+        byte[] pointWing = System.Text.Encoding.UTF8.GetBytes(
+            System.Text.Encoding.UTF8.GetString(roundedWing).Replace("tip rounded 1", "tip point", StringComparison.Ordinal).Replace("tip rounded 1.0", "tip point", StringComparison.Ordinal));
+        bool refusedPoint = false;
+        try
+        {
+            StructuredWingMesh.Build(pointWing, 1.4e-6, new DomainExtents(11, 23, 6, 13));
+        }
+        catch (ContractError)
+        {
+            refusedPoint = true;
+        }
+        True(refusedPoint, "tip point still refused");
+    }
+
     /// <summary>The real faces file takes seconds to write, so a cancel is seen inside a file, not only between files.</summary>
     private static void WriteCancelled()
     {
@@ -269,6 +291,7 @@ internal static class StructuredWingMeshTests
         // FR-082's thinner cell (1.15 um, option B with the pole fix), captured 2026-12-16 in the pole-fan probe window.
         ["example thinner"] = (4, 6396091, 18950791, 6277509, 1209047.6529907377, 2868457.8656845423, 10711.219781491469, 4984025.382432068),
         ["long root thinner"] = (4, 6872390, 20363650, 6745794, 2096764.0138305153, 3052076.686309254, 11150.899981651477, 8323719.5524096135),
+        ["rounded tip wing"] = (4, 5025240, 14884004, 4929533, 1265715.295598771, 2423738.6913494063, -43872.44096617262, 5227980.075605284),
     };
 
     private static void Quality(string pin, double? refinement, byte[]? wingSource = null, double firstCell = 1.4e-6)

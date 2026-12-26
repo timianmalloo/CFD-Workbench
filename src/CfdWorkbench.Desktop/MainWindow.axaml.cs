@@ -158,6 +158,7 @@ public sealed partial class MainWindow : Window
         }
         Content = shellHost;
         ShellHost.BindF6(this, shellHost);
+        _ = workbench.Assistant.RefreshStatusAsync();
         shellHost.PaletteCommand += id => _ = RunShellActionAsync(id);
         var menu = NativeMenuBuilder.BuildMenu(this,
             onAction: id => _ = RunShellActionAsync(id),

@@ -1436,7 +1436,7 @@ public sealed class ShellHost : Grid
     {
         ArgumentNullException.ThrowIfNull(service);
         solverSetupService = service;
-        SolverSetup.BindService(service, selectedRouteId, sessionId, hasApiKey);
+        SolverSetup.BindService(service, selectedRouteId, sessionId, hasApiKey || Controller.Assistant.HasApiKey);
     }
 
     private void CheckSolverSetupResume()
@@ -1526,8 +1526,9 @@ public sealed class ShellHost : Grid
         if (solverSetupService is null)
         {
             solverSetupService = new SolverSetupService();
-            SolverSetup.BindService(solverSetupService);
+            SolverSetup.BindService(solverSetupService, hasApiKey: Controller.Assistant.HasApiKey);
         }
+        SolverSetup.RefreshAssistantStatus();
         var docs = LayoutFactory.MainDocumentDock.VisibleDockables;
         if (docs is not null && !docs.Contains(SolverSetupDocument))
         {

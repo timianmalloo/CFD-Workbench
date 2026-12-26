@@ -526,5 +526,65 @@ public static class ShellWave6FoundationTests
                 window.Close();
             }
         });
+
+        DesktopChecks.Check("Wave6F0c_SolverSetup_RecognizesFourProviderKeys_AndOpenSolverSetupNeverResetsHasApiKey", () =>
+        {
+            using var controller = new WorkbenchController();
+            var creds = controller.Assistant.Credentials;
+            creds.WriteKey(CfdWorkbench.Core.Assistant.AssistantProviderKind.GoogleGemini, "test-gemini-key-wave6-solver-check-123456");
+            creds.WriteKey(CfdWorkbench.Core.Assistant.AssistantProviderKind.OpenAiCompatible, "test-openai-key-wave6-solver-check-123456");
+            creds.WriteKey(CfdWorkbench.Core.Assistant.AssistantProviderKind.Anthropic, "test-anthropic-key-wave6-solver-check-1234");
+            creds.WriteKey(CfdWorkbench.Core.Assistant.AssistantProviderKind.XaiGrok, "test-xai-grok-key-wave6-solver-check-12345");
+
+            var multiSettings = new CfdWorkbench.Core.Assistant.AssistantSettings(
+                Format: CfdWorkbench.Core.Assistant.AssistantSettings.FormatId,
+                Version: CfdWorkbench.Core.Assistant.AssistantSettings.CurrentVersion,
+                Providers:
+                [
+                    new(CfdWorkbench.Core.Assistant.AssistantProviderKind.Anthropic, true, CfdWorkbench.Core.Assistant.AssistantSettings.DefaultAnthropicEndpoint, "claude-fable-5-2"),
+                    new(CfdWorkbench.Core.Assistant.AssistantProviderKind.OpenAiCompatible, true, CfdWorkbench.Core.Assistant.AssistantSettings.DefaultOpenAiEndpoint, "gpt-6.3-astra"),
+                    new(CfdWorkbench.Core.Assistant.AssistantProviderKind.GoogleGemini, true, CfdWorkbench.Core.Assistant.AssistantSettings.DefaultGeminiEndpoint, "gemini-4-carbon"),
+                    new(CfdWorkbench.Core.Assistant.AssistantProviderKind.XaiGrok, true, CfdWorkbench.Core.Assistant.AssistantSettings.DefaultXaiEndpoint, "grok-4.7")
+                ],
+                ActiveProvider: null,
+                CouncilRoster:
+                [
+                    CfdWorkbench.Core.Assistant.AssistantProviderKind.Anthropic,
+                    CfdWorkbench.Core.Assistant.AssistantProviderKind.OpenAiCompatible,
+                    CfdWorkbench.Core.Assistant.AssistantProviderKind.GoogleGemini,
+                    CfdWorkbench.Core.Assistant.AssistantProviderKind.XaiGrok
+                ],
+                CoordinatorProvider: CfdWorkbench.Core.Assistant.AssistantProviderKind.GoogleGemini,
+                EvalReceipts: []);
+            controller.Assistant.SettingsStore.SaveSettingsAsync(multiSettings).GetAwaiter().GetResult();
+
+            // Even BEFORE RefreshStatusAsync runs, HasApiKey is true because keys exist in credentials;
+            // and OpenSolverSetup() (which lazily calls BindService(service)) must NOT clobber HasApiKey to false!
+            if (!controller.Assistant.HasApiKey)
+                throw new InvalidOperationException("Expected controller.Assistant.HasApiKey == true when 4 provider keys exist before RefreshStatusAsync");
+
+            var host = new ShellHost(controller);
+            var window = new Window { Content = host, Width = 1280, Height = 800 };
+            try
+            {
+                window.Show();
+                Settle(window);
+                host.OpenSolverSetup();
+                Settle(window);
+                if (!host.SolverSetup.HasApiKey)
+                    throw new InvalidOperationException("OpenSolverSetup clobbered SolverSetup.HasApiKey to false!");
+
+                controller.Assistant.RefreshStatusAsync().GetAwaiter().GetResult();
+                Settle(window);
+                if (controller.Assistant.CurrentSettings.ActiveProvider != CfdWorkbench.Core.Assistant.AssistantProviderKind.GoogleGemini)
+                    throw new InvalidOperationException($"Expected RefreshStatusAsync to resolve ActiveProvider to CoordinatorProvider GoogleGemini, got {controller.Assistant.CurrentSettings.ActiveProvider}");
+                if (!host.SolverSetup.HasApiKey)
+                    throw new InvalidOperationException("SolverSetup.HasApiKey false after RefreshStatusAsync");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
     }
 }

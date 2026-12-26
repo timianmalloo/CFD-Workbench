@@ -69,6 +69,21 @@ public sealed class CfdCasePipelineService
     }
 
     /// <summary>
+    /// Builds the half-wing reference STL matched to <see cref="StructuredWingMesh"/> (which closes the wing loft at
+    /// <c>y = halfSpan</c> with a flat hex cap). For <c>tip open</c> wings, bytes are identical to <see cref="BuildWingStl"/>;
+    /// for <c>tip rounded</c> wings, omits the geometric fairing cap so <see cref="MeshGateEvaluator"/> R5 compares against the meshed loft.
+    /// </summary>
+    public static StlExportResult BuildStructuredReferenceWingStl(AuthoringSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        var snapshot = session.Snapshot();
+        string name = session.InspectAccepted().Authored.Name ?? "foil";
+        int revision = session.RevisionOf(snapshot.AcceptedId).Ordinal;
+        byte[] loftSource = StructuredWingMesh.FlatTipLoftSource(snapshot.Source);
+        return StlExport.Build(loftSource, name, revision, StlScope.Half, StlExport.PrintMm);
+    }
+
+    /// <summary>
     /// The 2D-section case's section (Ruling 317): the product's own .dat of authored station <paramref name="station"/> of the
     /// accepted revision, at station, Selig, 201 points per surface, named as Export names it, so the bytes equal
     /// <c>cfd-workbench export --format dat --station &lt;name&gt; --points 201</c> of the same revision.
@@ -160,7 +175,10 @@ public sealed class CfdCasePipelineService
         }
         else
         {
-            wingStl = await Task.Run(() => BuildWingStl(session).Bytes, CancellationToken.None);   // off the app's window thread
+            bool structuredRef = model.EffectiveMesh.Mesher == MeshGenerator.Structured;
+            wingStl = await Task.Run(
+                () => (structuredRef ? BuildStructuredReferenceWingStl(session) : BuildWingStl(session)).Bytes,
+                CancellationToken.None);   // off the app's window thread
             geometry[WingStlPath] = wingStl;
         }
         if (model.EffectiveMesh.Mesher == MeshGenerator.Gmsh)
