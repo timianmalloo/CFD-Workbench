@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -92,7 +93,11 @@ public sealed partial class StudioWorkspaceView : UserControl
         new("/edit area", "/edit area 830cm2", "Rescale projected wing area"),
         new("/edit span", "/edit span 920mm", "Rescale wing span"),
         new("/tweak", "/tweak sweep +2deg --rail leading", "Quick delta adjustment to a geometry parameter"),
-        new("/grill", "/grill", "Open plain-English design brief questions"),
+        new("/grill", "/grill", "Review parameter tradeoffs"),
+        new("/analyze", "/analyze", "Check the candidate against this brief"),
+        new("/session", "/session status", "Review, rename or start a Studio session"),
+        new("/history", "/history", "Review the current session and its audit trail"),
+        new("/audit", "/audit tail 20", "Filter the audit log by area or outcome"),
         new("/solve", "/solve", "Configure and run a 3D OpenFOAM verification solve"),
         new("/slice", "/slice 0.38", "Move the 3D spanwise section plane to a normalized span"),
         new("/flow", "/flow shear", "Switch 3D flow field (cp, vcrit, shear, wake, yplus)"),
@@ -165,7 +170,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     private readonly List<GrillResolution> stage1History = [];
     private readonly Dictionary<string, StudioLocalEvaluation> localEvalCache = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SurfaceView> candidateSurfaceCache = new(StringComparer.Ordinal);
-    private readonly StudioTerminalHistory terminalHistory = new();
+    private StudioTerminalHistory terminalHistory = new();
     private long localEvalGeneration;
 
     private IReadOnlyList<StudioSlashPaletteItem> activePaletteMatches = [];
@@ -223,6 +228,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         BindStaticDisclosures();
         WireInteractions();
         WireWorkflow();
+        WireSessionControls();
         LiveCurvesEmptyText.Text = LiveCurvesNoRun;
         ShowSectionCp(null);
         activeFoilReq = DefaultFoilReq2.Value;
@@ -306,6 +312,11 @@ public sealed partial class StudioWorkspaceView : UserControl
             return;
         }
 
+        curveUnits = null;
+        StudioSessionRecord? persisted;
+        try { persisted = controller.ActiveSession.ReadStudioSession(); }
+        catch (ContractError) { persisted = null; }
+        if (!executingStudioMutation) RestoreSession(controller, persisted);
         var inspection = controller.Inspection;
         if (inspection is null)
         {
@@ -328,37 +339,6 @@ public sealed partial class StudioWorkspaceView : UserControl
         string surfaceHash = inspection.Authored.Binding.SurfaceHash ?? "";
         string shortHash = surfaceHash.Length >= 8 ? surfaceHash[..8] : surfaceHash;
         RevisionChipText.Text = $"r{ord} · {shortHash}";
-
-        // Restore persisted Studio session if present in Envelope.Studio
-        StudioSessionRecord? persisted = null;
-        try { persisted = controller.ActiveSession.ReadStudioSession(); }
-        catch (ContractError) { persisted = null; }
-
-        if (persisted is not null)
-        {
-            if (persisted.FoilReqs.Count > 0)
-            {
-                var parsedReq = FoilReq2Parser.Parse(StudioRecords.JoinChunks(persisted.FoilReqs[^1].DslLines));
-                if (parsedReq.IsValid && parsedReq.Document is not null)
-                    activeFoilReq = parsedReq.Document;
-            }
-            if (streamEntries.Count == 0 && persisted.Turns.Count > 0)
-            {
-                foreach (var turn in persisted.Turns)
-                {
-                    string cmd = StudioRecords.JoinChunks(turn.BodyLines);
-                    var simSlots = turn.Kind == "sim-grill" ? StudioOrchestrator.DetectSimReqSlots(cmd) : null;
-                    streamEntries.Add(new StudioStreamEntry(
-                        turn.TurnId,
-                        turn.Kind,
-                        cmd,
-                        turn.ReceiptSummary ?? cmd,
-                        turn.SurfaceHash is { Length: >= 8 } h ? h[..8] : null,
-                        CanUndo: controller.CanUndo,
-                        AnsweredSimSlots: simSlots is { Count: > 0 } ? simSlots : null));
-                }
-            }
-        }
 
         // FR-090: another foil (or the same one, reopened) shows its own solved flow, not the last foil's points.
         if (!ReferenceEquals(flowRestoredFor, controller.ActiveSession))
@@ -686,6 +666,11 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (batchCommands.Count == 1 && !batchCommands[0].StartsWith('/'))
         {
             string briefText = batchCommands[0];
+            if (StudioExplainBuilder.ClassifyFocus(briefText) == StudioExplainFocus.LastDecision &&
+                !StudioBriefExtractor.RequestsExplicitNewWingReset(briefText))
+                return SessionReply(briefText, "explain", LastDecisionText(), sw);
+            if (Regex.IsMatch(briefText, @"(?i)^(?:please\s+)?(?:analy[sz]e\b|grill me\b)"))
+                return AnalyzeCandidate(new StudioSlashCommand.Analyze(briefText, briefText), sw);
             if (UxState == StudioUxState.CfdGrilling)
                 return await HandleStage2AnswerAsync(briefText, sw);
             if (UxState == StudioUxState.Grilling)
@@ -858,16 +843,6 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (lowerVerb == "/layout")
             return ExecuteLayoutCommand(text);
 
-        if (lowerVerb == "/grill")
-        {
-            SetUxState(StudioUxState.Grilling);
-            var outcome = new StudioCommandOutcome(true, false, "grill", "Opened Stage 1 design brief setup.");
-            AppendStreamEntry("slash-command", text, outcome.ReceiptLine);
-            PersistTurnToEnvelope("slash-command", text, outcome.ReceiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
-            OnCommandExecuted?.Invoke(outcome);
-            return outcome;
-        }
-
         if (lowerVerb == "/verdict")
         {
             EvaluateCurrentWingLocally();
@@ -901,6 +876,19 @@ public sealed partial class StudioWorkspaceView : UserControl
             return failOutcome;
         }
 
+        if (parsed.Command is StudioSlashCommand.Session sessionCommand)
+            return ManageSession(sessionCommand, sw);
+        if (parsed.Command is StudioSlashCommand.Audit audit)
+            return ReadAudit(audit, sw);
+        if (parsed.Command is StudioSlashCommand.Analyze analysis)
+            return AnalyzeCandidate(analysis, sw);
+        if (parsed.Command is StudioSlashCommand.Grill)
+        {
+            if (activeWingBrief == null) SetUxState(StudioUxState.Grilling);
+            return AnalyzeCandidate(new StudioSlashCommand.Analyze(text), sw);
+        }
+        if (parsed.Command is StudioSlashCommand.Explain last && StudioExplainBuilder.ClassifyFocus(last.Topic) == StudioExplainFocus.LastDecision)
+            return SessionReply(text, "explain", LastDecisionText(), sw);
         if (parsed.Command is StudioSlashCommand.Explain explainCmd)
             return await ExecuteExplainSlashCommandAsync(explainCmd, text, sw);
 
@@ -910,7 +898,9 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (parsed.Command is StudioSlashCommand.Solve { Action: "confirm" } confirming)
         {
             ApplyStatedWater(confirming);   // FR-172: /solve confirm --water fresh answers the setup, then confirms it
-            return await ConfirmSimReqSetupAsync();   // it writes its own receipt
+            var confirmed = await ConfirmSimReqSetupAsync();
+            if (!confirmed.Succeeded) RecordDecision("solve.confirm", "refused", text, confirmed.ReceiptLine, sw.Elapsed.TotalMilliseconds);
+            return confirmed;
         }
 
         StudioCommandOutcome result = parsed.Command switch
@@ -950,6 +940,8 @@ public sealed partial class StudioWorkspaceView : UserControl
                 RefreshAllSurfaces();
         }
 
+        if (parsed.Command is StudioSlashCommand.Edit or StudioSlashCommand.Tweak or StudioSlashCommand.Solve)
+            RecordDecision(lowerVerb[1..], result.Succeeded ? "completed" : "refused", text, result.ReceiptLine, sw.Elapsed.TotalMilliseconds);
         OnStatusReported?.Invoke(new StatusReport(
             SanitizeUserText(result.ReceiptLine),
             result.Succeeded ? ReportKind.Info : ReportKind.Warning));
@@ -3233,11 +3225,11 @@ public sealed partial class StudioWorkspaceView : UserControl
     private void PersistTurnToEnvelope(string kind, string body, string receipt, double wallTimeMs, bool mutatedGeometry,
         StudioSolvePlan? solved = null, string? runId = null, IReadOnlyList<StudioProofGateFact>? gates = null, string? simReqId = null)
     {
-        if (controller?.Inspection is null) return;
+        if (controller == null) return;
         try
         {
             var session = controller.ActiveSession;
-            var snap = session.Snapshot();
+            var snap = controller.Inspection == null ? null : session.Snapshot();
             var existing = session.ReadStudioSession();
             var now = DateTimeOffset.UtcNow;
             if (existing?.ProofFacts is { Count: > 0 } priorFacts && priorFacts[^1].UtcTimestamp >= now)
@@ -3252,8 +3244,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             var turn = StudioRecords.CreateTurn(
                 kind: kind,
                 body: body,
-                acceptedId: solved?.AcceptedId ?? snap.AcceptedId,   // a solve ends hours after its revision was accepted
-                surfaceHash: solved?.SurfaceHash ?? snap.SurfaceHash,
+                acceptedId: solved?.AcceptedId ?? snap?.AcceptedId,   // a solve ends hours after its revision was accepted
+                surfaceHash: solved?.SurfaceHash ?? snap?.SurfaceHash,
                 receiptSummary: persistedSummary,
                 wallTimeMs: wallTimeMs,
                 runId: runId,
@@ -3266,7 +3258,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 turns.RemoveRange(0, turns.Count - StudioRecords.MaxTurns);
 
             var facts = (existing?.ProofFacts ?? []).ToList();
-            if (mutatedGeometry)
+            if (mutatedGeometry && snap != null && controller.Inspection != null)
             {
                 // Item 29: P2 is met only once sizing ran for this revision; the local estimate (with its sizing) is taken first.
                 if (latestLocalEval?.SurfaceHash != snap.SurfaceHash) EvaluateCurrentWingLocally();
@@ -3293,9 +3285,11 @@ public sealed partial class StudioWorkspaceView : UserControl
                 SimReqs: existing?.SimReqs ?? [],
                 Turns: turns,
                 ProofFacts: facts,
-                ContentHash: ""));
+                ContentHash: "", Decisions: existing?.Decisions, AuditEntries: existing?.AuditEntries));
 
             session.RecordStudioSession(next);
+            UpdateSessionBadge(next);
+            if (snap == null || controller.Inspection == null) return;
             session.RecordStudio(new StudioTelemetry(
                 "studio.command", "OK", wallTimeMs, kind,
                 SurfaceHash12: snap.SurfaceHash.Length >= 12 ? snap.SurfaceHash[..12] : snap.SurfaceHash));
@@ -3342,7 +3336,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 SimReqs: existing?.SimReqs ?? [],
                 Turns: existing?.Turns ?? [],
                 ProofFacts: facts,
-                ContentHash: ""));
+                ContentHash: "", Decisions: existing?.Decisions, AuditEntries: existing?.AuditEntries));
             session.RecordStudioSession(next);
             latestProofState = StudioProofLedger.EvaluateGates(next, snap.SurfaceHash, controller.Inspection.Geometry.Status == GeometryStatus.Certified);
         }
@@ -3389,7 +3383,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 SimReqs: sims,
                 Turns: existing?.Turns ?? [],
                 ProofFacts: facts,
-                ContentHash: ""));
+                ContentHash: "", Decisions: existing?.Decisions, AuditEntries: existing?.AuditEntries));
             session.RecordStudioSession(next);
             latestProofState = StudioProofLedger.EvaluateGates(next, snap.SurfaceHash, controller.Inspection.Geometry.Status == GeometryStatus.Certified);
             return ver.SimReqId;
@@ -4923,6 +4917,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private void RefreshAllSurfaces()
     {
+        RefreshPerformanceCurve();
         var shownProof = ShownProof();
         ProofSummaryText.Text = shownProof?.Headline ?? "0 of 5 proof gates settled";
         ShowProofTip(shownProof);
@@ -5033,6 +5028,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         // The proof of an earlier setup's run does not carry over to this one.
         PersistTurnToEnvelope("sim-confirm", "/solve confirm", receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false, plan, null,
             [SolveGate(plan, StudioProofGateIds.P4, StudioProofStatus.Unstarted, StudioCopy.SolveGatePending), SolveGate(plan, StudioProofGateIds.P5, StudioProofStatus.Unstarted, StudioCopy.SolveGatePending)]);
+        RecordDecision("solve.confirm", "started", "/solve confirm", receipt, sw.Elapsed.TotalMilliseconds);
         BeginSidePaneRun();
         ActiveSolve = SolvePlanAsync(plan, choice.Substrate!, simReqId);
         RefreshAllSurfaces();
@@ -5208,6 +5204,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         string command = plan.Experiment ? StudioSolvePlan.ExperimentCommand : "/solve";
         AppendStreamEntry(kind, command, receipt, result.RunId?[..8]);
         PersistTurnToEnvelope(kind, command, receipt, point.Clock.Elapsed.TotalMilliseconds, mutatedGeometry: false, plan, result.RunId, SolveGates(plan, solved), simReqId);
+        RecordDecision("solve", kind, command, receipt, point.Clock.Elapsed.TotalMilliseconds, solvedPlan: plan);
         RefreshAllSurfaces();
         OnStatusReported?.Invoke(new StatusReport(receipt, report));
         return solved.Count == result.Index + 1;
@@ -5394,7 +5391,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         var sb = new StringBuilder();
         sb.Append(CultureInfo.InvariantCulture, $"Station η {slice.Eta:+0.00;-0.00;0.00} · chord {slice.ChordMeters * 1000.0:0.0} mm · {slice.ProfileId}");
         if (slice.MinCp is { } minCp) sb.Append(CultureInfo.InvariantCulture, $" · min Cp {minCp:0.00}");
-        if (slice.MinVCritKnots is { } vCrit) sb.Append(CultureInfo.InvariantCulture, $" · Vcrit {vCrit:0.0} kn");
+        if (slice.MinVCritKnots is { } vCrit) sb.Append(CultureInfo.InvariantCulture, $" · Vcrit {KnotText(vCrit)}");
         if (slice.MinCfX is { } cfx) sb.Append(CultureInfo.InvariantCulture, $" · min Cf,x {cfx:0.0000}");
         if (slice.HasShearReversal) sb.Append(" · shear reversal");
         SliceMetricsText.Text = sb.ToString();
@@ -5767,7 +5764,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             AddKeyValueRow(TableSliceRows, "Local chord", string.Create(CultureInfo.InvariantCulture, $"{slice.ChordMeters * 1000.0:0.0} mm"));
             AddKeyValueRow(TableSliceRows, "Governing profile", slice.ProfileId);
             AddKeyValueRow(TableSliceRows, "Minimum Cp", slice.MinCp is { } cp ? string.Create(CultureInfo.InvariantCulture, $"{cp:0.000}") : "No data");
-            AddKeyValueRow(TableSliceRows, "Inception speed", slice.MinVCritKnots is { } vc ? string.Create(CultureInfo.InvariantCulture, $"{vc:0.0} kn") : "No data");
+            AddKeyValueRow(TableSliceRows, "Inception speed", slice.MinVCritKnots is { } vc ? KnotText(vc) : "No data");
             AddKeyValueRow(TableSliceRows, "Minimum wall shear Cf,x", slice.MinCfX is { } cf ? string.Create(CultureInfo.InvariantCulture, $"{cf:0.0000}") : "No data");
             AddKeyValueRow(TableSliceRows, "Shear reversal", slice.HasShearReversal ? "Detected" : "None behind the nose");
         }

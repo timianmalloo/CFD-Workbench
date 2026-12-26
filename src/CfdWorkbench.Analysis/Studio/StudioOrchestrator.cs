@@ -57,7 +57,12 @@ public sealed record StudioLocalEvaluation(
     double? GlideLd = null,
     double? MinCp = null,
     double? VCritKnots = null,
-    double? TakeoffKnots = null);
+    double? TakeoffKnots = null)
+{
+    public double? TotalDragNewtons { get; init; }
+    public double? LoadNewtons { get; init; }
+    public WaterRecord? Water { get; init; }
+}
 
 /// <summary>A stated trim: a fixed angle (<c>fixed_alpha</c>, degrees) or a load the wing holds (<c>hold_load</c>, kg or N).</summary>
 public sealed record StudioSimReqTrim(string Kind, FoilReqQty Value);
@@ -281,7 +286,11 @@ public sealed class StudioOrchestrator
         if (request.TotalLoadNewtons is { } explicitLoad)
             (statedLoadN, statedLoadBasis) = (explicitLoad, "explicit");
         else if (request.FoilReq?.Rider.Find("mass")?.Quantity is { } mass && mass.TryToKg(out double kg))
-            (statedLoadN, statedLoadBasis) = (kg * Gravity, "rider-mass");
+        {
+            var kit = request.FoilReq.Rider.Find("kit") ?? request.FoilReq.Rider.Find("foil_mass");
+            double gear = kit != null && kit.Quantity.TryToKg(out double kgKit) ? kgKit : 0;
+            (statedLoadN, statedLoadBasis) = ((kg + gear) * Gravity, gear > 0 ? "rider-and-gear" : "rider-mass");
+        }
 
         var op = new OperatingPoint(request.SpeedMps, pAtm, depthRef, DisciplinePresets.RootLeadingEdgeDatum, request.AlphaDeg, statedLoadN);
         var solution = wingMethod.Solve(sections, op, water, CancellationToken.None);
@@ -353,7 +362,36 @@ public sealed class StudioOrchestrator
         return new StudioLocalEvaluation(request.AcceptedId, parsed.SourceHash, parsed.SurfaceHash, halfSpan, span, area, aspect, sweep, alphaZero,
             request.SpeedMps, request.AlphaDeg, cl, inducedCd, spanEfficiency, lift, stiffness, basis,
             stiffness is null ? null : stiffness.Disclosure, stiffness is null ? null : CouplingDisclosureText, assumptions,
-            TotalCd: totalCd, GlideLd: glideLd, MinCp: localCpMin, VCritKnots: localVCritKnots, TakeoffKnots: localTakeoffKnots);
+            TotalCd: totalCd, GlideLd: glideLd, MinCp: localCpMin, VCritKnots: localVCritKnots, TakeoffKnots: localTakeoffKnots)
+        {
+            TotalDragNewtons = totalCd * qDyn * area,
+            LoadNewtons = statedLoadN,
+            Water = water
+        };
+    }
+
+    /// <summary>Fast preview for a revision without a recorded sweep. The wing estimator supplies induced drag only.</summary>
+    public static SweepChartData EstimateCurve(StudioLocalEvaluation local, UnitPreferences units, double? selectedAlpha)
+    {
+        var water = local.Water ?? DisciplinePresets.DefaultSaltWater15C;
+        double[] alphas = [0, 2, 4, 6];
+        var rows = new List<SweepCaseRow>();
+        foreach (double alpha in alphas)
+        {
+            var output = WingEstimator.Outputs(local.AspectRatio, local.MidChordSweepDeg, alpha - local.ZeroLiftAlphaDeg);
+            foreach (int knots in new[] { 10, 14, 18, 22 })
+            {
+                double speed = knots * DisciplinePresets.KnotsToMps;
+                double qS = 0.5 * water.Rho * speed * speed * local.AreaSquareMeters;
+                var conditions = OperatingPoints.Derive(OperatingPoints.Custom(speed, alpha, null), water, local.AreaSquareMeters / local.SpanMeters);
+                rows.Add(new SweepCaseRow(rows.Count, $"estimate-{rows.Count}", "Estimate", speed, null, alpha, null,
+                    SweepAttemptState.Completed, 1, null, null, null, null, false, SweepCaseFreshness.Current, "Current",
+                    conditions, output.Cl, output.Cdi, null, null, null, null, null, null, "Induced drag only",
+                    output.E, output.Cl * qS, output.Cdi * qS, null, null, "Local estimate"));
+            }
+        }
+        return SweepProjection.BuildLiftAndDragChart(rows, SweepXAxis.Speed, units, true, alphas, selectedAlpha,
+            null, "Local estimate · induced drag only");
     }
 
     private static double? ComputeTotalCd(IReadOnlyList<StripLoad> strips, double inducedDragN, double sRef, double qDyn, bool useNcrit4)
@@ -380,7 +418,8 @@ public sealed class StudioOrchestrator
         {
             double t0 = Math.Acos(Math.Clamp(1 - 2 * section.X[i - 1], -1, 1));
             double t1 = Math.Acos(Math.Clamp(1 - 2 * section.X[i], -1, 1));
-            double f0 = section.CamberSlope[i - 1] * (Math.Cos(t0) - 1);
+            // A round nose has a vertical tangent. Its weighted contribution tends to zero at x/c = 0.
+            double f0 = t0 == 0 ? 0 : section.CamberSlope[i - 1] * (Math.Cos(t0) - 1);
             double f1 = section.CamberSlope[i] * (Math.Cos(t1) - 1);
             integral += (t1 - t0) * (f0 + f1) / 2;
         }
@@ -714,7 +753,15 @@ public sealed class StudioOrchestrator
         var facts = new List<StudioGroundedFact>();
         void Add(string name, double? value, string unit, string source)
         {
-            if (value is { } v && double.IsFinite(v)) facts.Add(new StudioGroundedFact(name, v, unit, source));
+            if (value is not double v || !double.IsFinite(v)) return;
+            facts.Add(new StudioGroundedFact(name, v, unit, source));
+            if (unit == "N")
+            {
+                facts.Add(new(name + " (kg)", v * Labels.KilogramsForcePerNewton, "kg", source));
+                facts.Add(new(name + " (lb)", v * Labels.LbfPerNewton, "lb", source));
+            }
+            if (unit == "m/s") facts.Add(new(name + " (kn)", v / DisciplinePresets.KnotsToMps, "kn", source));
+            if (unit == "kn") facts.Add(new(name + " (m/s)", v * DisciplinePresets.KnotsToMps, "m/s", source));
         }
         if (local is not null)
         {
@@ -728,7 +775,6 @@ public sealed class StudioOrchestrator
             Add("mid-chord sweep", local.MidChordSweepDeg, "deg", source);
             Add("zero-lift angle", local.ZeroLiftAlphaDeg, "deg", source);
             Add("speed", local.SpeedMps, "m/s", source);
-            Add("speed (kn)", local.SpeedMps / DisciplinePresets.KnotsToMps, "kn", source);
             Add("angle of attack", local.AlphaDeg, "deg", source);
             Add("lift coefficient", local.Cl, "", source);
             Add("induced drag coefficient", local.InducedCd, "", source);
@@ -739,6 +785,8 @@ public sealed class StudioOrchestrator
             Add("local takeoff speed", local.TakeoffKnots, "kn", source);
             Add("span efficiency", local.SpanEfficiency, "", source);
             Add("lift", local.LiftNewtons, "N", source);
+            Add("drag", local.TotalDragNewtons, "N", source);
+            Add("load", local.LoadNewtons, "N", source);
             if (local.Stiffness is { } st)
             {
                 const string sizing = "stiffness sizing estimate";
@@ -764,7 +812,6 @@ public sealed class StudioOrchestrator
             Add("minimum inception speed", flow.MinVCritKnots, "kn", source);
             Add("y+ 95th percentile", flow.YPlusP95, "", source);
             Add("3D speed", flow.Provenance.SpeedMps, "m/s", source);
-            Add("3D speed (kn)", flow.Provenance.SpeedMps / DisciplinePresets.KnotsToMps, "kn", source);
             Add("3D angle of attack", flow.Provenance.AlphaDeg, "deg", source);
             Add("reference depth", flow.Provenance.DepthRefMeters, "m", source);
             foreach (var pin in flow.HotspotPins)

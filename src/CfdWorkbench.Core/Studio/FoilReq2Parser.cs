@@ -63,7 +63,7 @@ public sealed record FoilReq2Document(
         Brief,
         Rider,
         Water,
-        Envelope,
+        Envelope.Where(c => c.Key != "taper").ToArray(),
         References,
         Objectives,
         Maneuvers,
@@ -446,7 +446,7 @@ public static class FoilReq2Parser
         while (!r.MatchSymbol("}"))
         {
             var keyTok = r.ExpectWordToken();
-            if (!FoilReqDocument.AllowedConstraintKeys.Contains(keyTok.Value))
+            if (keyTok.Value != "taper" && !FoilReqDocument.AllowedConstraintKeys.Contains(keyTok.Value))
                 throw r.Error($"Unknown envelope constraint key '{keyTok.Value}'.", keyTok);
             r.ExpectSymbol(":");
             string comp = ParseComparator(r);
@@ -456,6 +456,9 @@ public static class FoilReq2Parser
                 isUnknown = true;
             else
                 qty = ParseQty(r);
+            if (keyTok.Value == "taper" && qty != null &&
+                (qty.Unit != null || qty.Value is < RecipeSeeder.MinTaper or > RecipeSeeder.MaxTaper))
+                throw r.Error("Taper must be a dimensionless tip-to-root ratio between 0.02 and 1.", keyTok);
             var priority = TryParsePriority(r);
             var tag = ParseTag(r);
             r.ExpectSymbol(";");

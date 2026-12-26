@@ -62,6 +62,8 @@ public partial class StudioWorkspaceView
     {
         var twins = new List<StudioTwin>();
         if (SectionCpPlot.Model is { } cp) twins.Add(StudioTableTwin.Of(cp));
+        if (StudioLiftDragChart.ChartData is { } liftDrag)
+            twins.Add(StudioTableTwin.Of("lift-drag", liftDrag) with { YTitle = $"{liftDrag.YAxisLabel} · {liftDrag.SecondaryYAxisLabel}" });
         if (SweepCurveChart.ChartData is { } sweep) twins.Add(StudioTableTwin.Of("speed-curve", sweep));
         if (activeRevisionComparison is not null && RevisionCompareChart.ChartData is { } compare) twins.Add(StudioTableTwin.Of("revision-compare", compare));
         return twins;
@@ -90,8 +92,8 @@ public partial class StudioWorkspaceView
     {
         string? picked = ShownSidePaneChart switch
         {
-            SidePaneChart.Pressure => twins.FirstOrDefault(t => t.Id is not ("speed-curve" or "revision-compare"))?.Id,
-            SidePaneChart.SpeedCurve => twins.Any(t => t.Id == "speed-curve") ? "speed-curve" : null,
+            SidePaneChart.Pressure => twins.FirstOrDefault(t => t.Id is not ("speed-curve" or "lift-drag" or "revision-compare"))?.Id,
+            SidePaneChart.SpeedCurve => twins.FirstOrDefault(t => t.Id is "speed-curve" or "lift-drag")?.Id,
             _ => null
         };
         return picked ?? twins.FirstOrDefault()?.Id;

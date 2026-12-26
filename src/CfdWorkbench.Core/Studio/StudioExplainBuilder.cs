@@ -12,7 +12,8 @@ public enum StudioExplainFocus
     Planform,
     TipAndTwist,
     Stiffness,
-    Hydrodynamics
+    Hydrodynamics,
+    LastDecision
 }
 
 public sealed record StudioExplainStationSummary(
@@ -75,6 +76,8 @@ public static class StudioExplainBuilder
             return StudioExplainFocus.Overview;
 
         string lower = topic.Trim().ToLowerInvariant();
+        if (ContainsAny(lower, "last decision", "council decision", "veto", "why infeasible"))
+            return StudioExplainFocus.LastDecision;
         if (lower is "overview" or "all" or "foil" or "wing" or "design")
             return StudioExplainFocus.Overview;
 
@@ -128,11 +131,36 @@ public static class StudioExplainBuilder
         return trimmed.EndsWith('?');
     }
 
+    public static string ExplainLastDecision(StudioDecisionSnapshot? decision, Func<StudioExplainScalarFact, string>? format = null)
+    {
+        if (decision is null)
+            return "No decision recorded in this session yet. Run /wing with a brief first.";
+        var lines = new List<string> { $"{decision.DecisionKind} · {decision.Outcome}" };
+        if (decision.ParticipatingProviders is { Count: > 0 } providers)
+            lines.Add("Council · " + string.Join(", ", providers));
+        if (decision.SelectedCandidateSlug is { } slug)
+            lines.Add($"Selected {slug} · {decision.SelectedArchetype}");
+        lines.Add(StudioRecords.JoinChunks(decision.RationaleLines));
+        if (decision.StandingVetoes is { Count: > 0 } vetoes)
+            lines.Add("Standing vetoes · " + string.Join(" · ", vetoes));
+        if (decision.AppliedRepairs is { Count: > 0 } repairs)
+            lines.Add("Applied repairs · " + string.Join(" · ", repairs));
+        foreach (var fact in decision.KeyMetrics ?? [])
+            lines.Add($"{fact.Name} {format?.Invoke(fact) ?? FormattableString.Invariant($"{fact.Value:0.##} {fact.Unit}")}");
+        lines.Add("Use /analyze to check limits or /grill to adjust the brief.");
+        return ScrubCopy(string.Join("\n", lines));
+    }
+
     public static StudioExplainReport BuildFromSession(AuthoringSession session, string? topic = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         var snap = session.Snapshot();
         var studioRec = session.ReadStudioSession();
+        if (ClassifyFocus(topic) == StudioExplainFocus.LastDecision)
+        {
+            var decision = studioRec?.Decisions?.LastOrDefault();
+            return new(StudioExplainFocus.LastDecision, topic!, "Last decision", ExplainLastDecision(decision), [], decision?.KeyMetrics ?? []);
+        }
         FoilReq2Document? foilReq = null;
         if (studioRec?.FoilReqs is { Count: > 0 } versions)
         {

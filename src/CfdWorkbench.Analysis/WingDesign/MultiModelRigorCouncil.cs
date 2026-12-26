@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using CfdWorkbench.Analysis.Assistant;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
 using static CfdWorkbench.Analysis.WingDesign.CouncilContextPacketBuilder;
 
@@ -61,7 +62,10 @@ public sealed record CouncilRunResult(
     string? StopCode,
     int LogicalCalls,
     int PhysicalRequests,
-    bool Tier2UnverifiedFor3dRans = true);
+    bool Tier2UnverifiedFor3dRans = true)
+{
+    public WingGoalSeekCandidateResult? OfflineBaseline { get; init; }
+}
 
 /// <summary>The eight bounded-tag council instruments on the wing telemetry meter (architecture §5, MRC-15).</summary>
 internal static class CouncilTelemetry
@@ -216,9 +220,12 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
 
     // ── Preview (MRC-08): zero sends, exact terms, exclusions and succession ─────────────────────────────────────────────
 
+    Task<CouncilBatchConsent> IMultiModelRigorCouncil.PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
+        AssistantProviderKind coordinator, int seed, CancellationToken ct) => PreviewAsync(brief, seats, coordinator, seed, ct);
+
     public async Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
-        AssistantProviderKind coordinator, int seed, CancellationToken ct) =>
-        (await PrepareBatchConsentAsync(brief, seats, coordinator, seed, ct).ConfigureAwait(false)).Consent;
+        AssistantProviderKind coordinator, int seed, CancellationToken ct, StudioCouncilPriorContext? priorSession = null) =>
+        (await PrepareBatchConsentAsync(brief, seats, coordinator, seed, ct, priorSession).ConfigureAwait(false)).Consent;
 
     /// <summary>
     /// Re-resolves every roster seat against the current settings (frontier id, live v3.0 receipt, origin, limits), excludes
@@ -226,7 +233,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
     /// roster succession order, measures the T1 baseline and freezes the packet. Sends nothing.
     /// </summary>
     public async Task<CouncilConsentPreview> PrepareBatchConsentAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
-        AssistantProviderKind coordinator, int seed, CancellationToken ct)
+        AssistantProviderKind coordinator, int seed, CancellationToken ct, StudioCouncilPriorContext? priorSession = null)
     {
         ArgumentNullException.ThrowIfNull(brief);
         ArgumentNullException.ThrowIfNull(seats);
@@ -282,7 +289,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         var baseline = offline.Strategize(brief, Math.Clamp(options.BaselineCandidateCount, 2, 4), options.StationCount, seed, ct);
         var baselineMeasured = measurer.Measure(new WingGoalSeekRequest(brief, baseline, 1, GoalSeekWall, seed), ct);
         var templates = CouncilStageTemplates.Versions;
-        var packet = packets.Build(brief, baseline, baselineMeasured, seed, templates, ct);
+        var packet = packets.Build(brief, baseline, baselineMeasured, seed, templates, ct, priorSession);
         var specs = admitted.Select(a => a.Spec).ToArray();
         string consentId = ConsentIdFor(packet, specs, designated.Spec.ProviderKind, templates);
         var consent = new CouncilBatchConsent(consentId, packet, specs, designated.Spec.ProviderKind, templates);
@@ -1141,10 +1148,29 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         return findings;
     }
 
-    /// <summary>
-    /// One deterministic, non-iterated repair pass: per affected candidate in blind order, at most one conflict-free typed
-    /// repair over its supported vetoes; recompile, remeasure once, keep parent and child rows (MRC-11).
-    /// </summary>
+    // One child per parent. Vote by operation and target, then take the median of independent proposals.
+    // Incompatible profile choices and distinct channels must still fail closed.
+    public static CouncilRepairAction? MergeRepairs(IReadOnlyList<CouncilRepairAction> actions)
+    {
+        if (actions.Count == 0) return null;
+        var op = actions[0].Op;
+        if (actions.Any(a => a.Op != op)) return null;
+        if (op == CouncilRepairKind.AssignProfile)
+        {
+            if (actions[0].Eta is not double eta || actions[0].ProfileId is not string profile) return null;
+            double station = Math.Round(eta * 20, MidpointRounding.AwayFromZero);
+            if (actions.Any(a => a.ProfileId != profile || a.Eta is not double e ||
+                Math.Round(e * 20, MidpointRounding.AwayFromZero) != station)) return null;
+            return new(op, Eta: station / 20, ProfileId: profile);
+        }
+        string? channel = op == CouncilRepairKind.ChannelDelta ? actions[0].Channel : null;
+        if (op == CouncilRepairKind.ChannelDelta && (channel is null || actions.Any(a => a.Channel != channel))) return null;
+        if (actions.Any(a => a.Value is not double v || !double.IsFinite(v))) return null;
+        var values = actions.Select(a => a.Value!.Value).Order().ToArray();
+        return new(op, (values[(values.Length - 1) / 2] + values[values.Length / 2]) / 2, channel);
+    }
+
+    // Keep parent and child rows and remeasure each child once.
     private List<Candidate> Repair(Run run, IReadOnlyList<Candidate> finalists, IReadOnlyList<Finding> findings, CancellationToken ct)
     {
         var children = new List<(Candidate Child, List<Finding> Vetoes)>();
@@ -1152,14 +1178,20 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         {
             var standing = findings.Where(f => f.Target == parent && f.Evidence.Standing).ToList();
             if (standing.Count == 0) continue;
-            var actions = standing.Where(f => f.Raw.Repair != null).Select(f => f.Raw.Repair!).Distinct().ToList();
-            if (actions.Count != 1)
+            var actions = new List<CouncilRepairAction>();
+            foreach (var finding in standing)
+            {
+                if (finding.Raw.Repair is { } proposal) actions.Add(proposal);
+                else if (parent.Receipts.Any(r => r.ReceiptId == finding.Evidence.ReceiptId &&
+                    r.Dimension == "tip-lift" && r.Value < 0 && r.Crossed == true))
+                    actions.Add(new(CouncilRepairKind.SetWashout, Math.Max(-0.8, parent.Parameters.WashoutDeg + 1.2)));
+            }
+            if (MergeRepairs(actions) is not { } action)
             {
                 Fact(run, actions.Count == 0 ? "repair-none" : "repair-conflict", run.Stage, Map(("candidate", parent.Key),
                     ("vetoes", standing.Select(f => (object?)f.Id).ToList())));
                 continue;
             }
-            var action = actions[0];
             WingStrategyCandidateRecord record;
             var parameters = action.Op switch
             {
@@ -1293,10 +1325,11 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
                 ("disposition", i == 0 ? "pick" : i == 1 ? "runner-up" : "eligible"), ("reason", "FR-150 guarded Pareto order")));
         if (order.Count > 0)
             return Seal(run, CouncilOutcome.Converged, order[0], null, null, order.ElementAtOrDefault(1));
-        bool baselineFeasible = run.State.BaselineMeasured.Candidates.Any(c => c.Feasible);
+        var baseline = MultiFidelityGoalSeeker.FeasibleBaseline(run.State.BaselineMeasured);
+        bool baselineFeasible = baseline != null;
         return Seal(run, baselineFeasible ? CouncilOutcome.AllVetoedFallbackToT1 : CouncilOutcome.NoFeasibleCandidate, null, null,
             baselineFeasible ? "Every finalist is ruled out. The T1 offline baseline is shown for comparison, not as a pick."
-                : "No feasible candidate. See the repair diagnostics.");
+                : "No feasible candidate. See the repair diagnostics.", baseline: baseline);
     }
 
     // ── Degradation (MRC-13): 3 → 2 → T2 → T1 with zero further requests ──────────────────────────────────────────
@@ -1362,7 +1395,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
     }
 
     private CouncilRunResult Seal(Run run, CouncilOutcome outcome, Candidate? pick, string? stopCode, string? reason,
-        Candidate? runnerUp = null, WingStrategyReport? fallback = null)
+        Candidate? runnerUp = null, WingStrategyReport? fallback = null, WingGoalSeekCandidateResult? baseline = null)
     {
         int seated = run.Seats.Count(s => s.Available);
         int lost = run.Seats.Length - seated;
@@ -1377,6 +1410,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
             _ => $"{seated}-model council"
         };
         Fact(run, "terminal", run.Stage, Map(("outcome", outcome.ToString()), ("stage", run.Stage), ("reason", reason),
+            ("offlineBaselineSummary", baseline == null ? null : $"{baseline.CandidateSlug} · {baseline.ArchetypeTitle} · feasible locally"),
             ("stopCode", stopCode), ("pick", pick?.Key), ("runnerUp", runnerUp?.Key), ("degradedQuorum", degraded),
             ("badge", badge), ("leanSkippedStage2", run.Lean), ("logicalCalls", run.Logical), ("physicalRequests", run.Physical),
             ("verificationStatus", WingReportModels.Unverified3dRansStatus), ("tier2UnverifiedFor3dRans", true)));
@@ -1396,6 +1430,6 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
             run.Consent.Packet.BriefBlake3, run.Seed, versions, snapshots, rows, run.Facts.ToArray());
         report.VerifyArtifacts();
         return new CouncilRunResult(report, outcome, degraded, run.Lean, pick?.Key, runnerUp?.Key, badge, fallback, stopCode,
-            run.Logical, run.Physical);
+            run.Logical, run.Physical) { OfflineBaseline = baseline };
     }
 }

@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:studio="using:CfdWorkbench.Desktop.Studio" xmlns:run="using:CfdWorkbench.Desktop.CfdRun"
              xmlns:sweeps="using:CfdWorkbench.Desktop.Sweeps"
+             xmlns:common="using:CfdWorkbench.Desktop.Common"
              x:Class="CfdWorkbench.Desktop.Studio.StudioWorkspaceView"
              Background="{DynamicResource CanvasBrush}"
              Foreground="{DynamicResource InkBrush}">
@@ -13,7 +14,16 @@
             BorderBrush="{DynamicResource LineBrush}"
             BorderThickness="{StaticResource PropRuleBottom}"
             Padding="{StaticResource SolverRailItemPadding}">
-      <Grid ColumnDefinitions="*,Auto,*">
+      <Grid ColumnDefinitions="*,Auto,*" RowDefinitions="Auto,Auto">
+        <Grid Grid.Row="1" Grid.ColumnSpan="3" ColumnDefinitions="*,Auto">
+          <TextBlock x:Name="StudioSessionBadge" Classes="caption" VerticalAlignment="Center"
+                     TextTrimming="CharacterEllipsis" Text="Session: CFD Studio · 0 turns"
+                     ToolTip.Tip="Use /session to review or name this conversation"
+                     AutomationProperties.Name="Studio session" />
+          <Button x:Name="StudioUnitsToggleButton" Grid.Column="1" Classes="cli-term-action"
+                  Content="Units: Metric (kg, kn)" ToolTip.Tip="Switch between Metric and Imperial units"
+                  AutomationProperties.Name="Switch Studio units" />
+        </Grid>
         <!-- Left cluster: project title + revision + proof summary -->
         <StackPanel Grid.Column="0"
                     Orientation="Horizontal"
@@ -266,6 +276,8 @@
               <!-- Chronological Transcript & 1-Line Deterministic Receipts (zero horizontal rules) -->
               <StackPanel x:Name="StreamItemsPanel"
                           Spacing="{StaticResource StackGap3}" />
+
+              <common:InfeasibleGrillCard x:Name="StudioInfeasibleGrillCard" IsVisible="False" />
 
               <!-- Stage 1 Inline Left-Rail Gate: Design Brief (FoilReq 2.0) -->
               <Border x:Name="Stage1GrillCard"
@@ -762,6 +774,9 @@
                     </StackPanel>
                     <!-- Item 25: the speed curve of the last sweep, drawn from its converged points; its gaps say why a speed has no point -->
                     <StackPanel x:Name="SidePaneSpeedCurveGroup" Spacing="{StaticResource StackGap2}" IsVisible="False">
+                      <WrapPanel x:Name="StudioAlphaSwitcherPanel" Classes="toolbar-wrap" />
+                      <sweeps:PerformanceCurveChart x:Name="StudioLiftDragChart" MinHeight="{StaticResource SweepChartMinHeight}"
+                          AutomationProperties.Name="Lift and drag by speed" IsVisible="False" />
                       <TextBlock x:Name="SweepCurveEmptyText" Classes="pnl-note" TextWrapping="Wrap" Text="{x:Static studio:StudioCopy.SpeedCurveNone}" />
                       <TextBlock x:Name="SweepCurveText" Classes="pnl-note" TextWrapping="Wrap" IsVisible="False" />
                       <sweeps:PerformanceCurveChart x:Name="SweepCurveChart" MinHeight="{StaticResource SweepChartMinHeight}" IsVisible="False" />
