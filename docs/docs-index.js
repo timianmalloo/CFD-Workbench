@@ -17757,6 +17757,44 @@ window.DOCS_INDEX = {
       "sourceSha256": "71a366d6716d804a3255275781ca7b63b3a4ae61256f11ce6923b96c5ce38f2f"
     },
     {
+      "id": "coordination-wave6-units-velocity-curves-grilling-and-cfdw",
+      "path": "docs/coordination/wave6-units-velocity-curves-grilling-and-cfdw.md",
+      "title": "Coordination plan - Wave 6 Rider-Centric Units (kg/lb & Knots), Velocity-vs-Lift/Drag AoA Graph, Interactive Infeasible Grilling & Native .cfdw Project Extension",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@neon-wave6-rider-ux-20261226",
+      "phase": "",
+      "reviewBy": "2027-03-26",
+      "reviewSuggested": [],
+      "summary": "Divides the four Wave-6 smoke-test requirements (rider-intuitive kg/lb forces with Metric/Imperial toggle and universal knots speed default unless overridden in Settings; primary Velocity-vs-Lift & Drag dual-curve chart with AoA switcher across both Local Solve and 3D OpenFOAM; verified root-cause fixes for recurring infeasible candidates plus an interactive step-by-step Parameter-Tradeoff Grilling Session; and native .cfdw save extension with backward-compatible .cfdw.json loading) into 1 serial foundation seam (F0) followed by 4 zero-overlap parallel worktree tracks (T1..T4) across Codex CLI and Antigravity.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "parallelism",
+        "units",
+        "knots",
+        "charts",
+        "infeasible-grilling",
+        "cfdw"
+      ],
+      "links": [
+        {
+          "to": "coordination-wave5-seamless-ux-explain-and-vignettes",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cfd-workbench-v1",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "4e4f24d35a7e8095129822a320539aae0f73f9d64688b44c9373c92dc686f816"
+    },
+    {
       "id": "coordination-wave7-ui-polish-and-at-proof",
       "path": "docs/coordination/wave7-ui-polish-and-at-proof.md",
       "title": "Coordination plan - wave 7: Desktop UI P1/P2 polish, Sweeps/Setup theme reactivity, and Windows UIA native proof",
@@ -34472,7 +34510,15 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "coordination-wave5-seamless-ux-explain-and-vignettes"
+    },
+    {
+      "id": "surface-coordination-wave6-units-velocity-curves-grilling-and-cfdw",
+      "path": "docs/coordination/wave6-units-velocity-curves-grilling-and-cfdw.html",
+      "title": "Wave6 Units Velocity Curves Grilling And Cfdw",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-wave6-units-velocity-curves-grilling-and-cfdw"
     }
   ],
-  "graphSha256": "7d6d56ffc1f1309e4c2c44ce007651777bfe98914e84a9982b067ba31e997814"
+  "graphSha256": "12d6bc61cac6b94580810d86ff02070588ce0fb3fbbaaa963e9439a197eee191"
 };
