@@ -51,8 +51,10 @@ public partial class SetupWorkspaceView : UserControl
 
     private SetupController? bound;
     private Assistant.AssistantRuntimeHub? assistantHub;
+    private WorkbenchController? workbenchController;
     private Action? onOpenInCad;
     private Units displayUnits = Units.Metric;
+    private UnitPreferences unitPreferences = UnitPreferences.RiderDefault(Units.Metric);
     private bool syncing;
 
     public event Action? ConfigureKeyRequested;
@@ -71,6 +73,7 @@ public partial class SetupWorkspaceView : UserControl
         SetupOpenStudioButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.SwitchToStudio();
         SetupEvaluateAnalysisButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.SwitchToManualArea(WorkbenchArea.Analysis);
         OpenInCadButton.Click += (_, _) => onOpenInCad?.Invoke();
+        SetupUnitsToggleButton.Click += (_, _) => ToggleDisplayUnits();
 
         WireExplainButtons();
 
@@ -115,11 +118,24 @@ public partial class SetupWorkspaceView : UserControl
             bound.SetFlaggedAcknowledged(FlaggedAckCheckBox.IsChecked == true);
         };
 
-        SeedButton.Click += (_, _) => bound?.SeedDesign();
+        SeedButton.Click += (_, _) =>
+        {
+            var outcome = bound?.SeedDesign();
+            if (outcome is not null)
+            {
+                ResolveWorkbenchController()?.RecordAudit(
+                    area: "setup",
+                    action: outcome.IsReseed ? "setup.reseed" : "setup.seed",
+                    outcome: "ok",
+                    summary: $"Seeded {bound?.SelectedPresetName ?? "foil"} as r{outcome.RevisionOrdinal}.",
+                    persistInProjectSession: false);
+            }
+        };
         ResetPresetButton.Click += (_, _) => { if (bound is not null) bound.SelectPurpose(bound.Purpose); };
         LanguageConfigureKeyButton.Click += (_, _) => ConfigureKeyRequested?.Invoke();
         LanguageSubmitButton.Click += async (_, _) => await HandleLanguageSubmitAsync();
 
+        AttachedToVisualTree += OnAttachedToVisualTree;
         DetachedFromVisualTree += OnDetachedFromVisualTree;
     }
 
@@ -153,9 +169,63 @@ public partial class SetupWorkspaceView : UserControl
 
     public void SetDisplayUnits(Units units)
     {
-        if (displayUnits == units) return;
-        displayUnits = units;
+        var resolved = ResolveWorkbenchController()?.UnitPreferences ?? unitPreferences.WithSystem(units);
+        if (displayUnits == resolved.System && unitPreferences == resolved) return;
+        displayUnits = resolved.System;
+        unitPreferences = resolved;
         Refresh();
+    }
+
+    public void SetUnitPreferences(UnitPreferences prefs)
+    {
+        if (unitPreferences == prefs && displayUnits == prefs.System) return;
+        unitPreferences = prefs;
+        displayUnits = prefs.System;
+        Refresh();
+    }
+
+    private WorkbenchController? ResolveWorkbenchController() =>
+        workbenchController ?? this.FindAncestorOfType<ShellHost>()?.Controller;
+
+    private UnitPreferences EffectiveUnitPreferences() =>
+        ResolveWorkbenchController()?.UnitPreferences ?? unitPreferences;
+
+    private void ToggleDisplayUnits()
+    {
+        if (ResolveWorkbenchController() is { } ctrl)
+        {
+            ctrl.AnalysisUnits = ctrl.AnalysisUnits == Units.Metric ? Units.Imperial : Units.Metric;
+            SetUnitPreferences(ctrl.UnitPreferences);
+            return;
+        }
+        SetUnitPreferences(unitPreferences.WithSystem(unitPreferences.System == Units.Metric ? Units.Imperial : Units.Metric));
+    }
+
+    private static string FormatUnitsToggleLabel(UnitPreferences prefs)
+    {
+        string sys = prefs.System == Units.Imperial ? "Imperial" : "Metric";
+        return $"{sys} ({Labels.ForceUnit(prefs)}, {Labels.SpeedUnit(prefs)})";
+    }
+
+    private void OnAttachedToVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
+    {
+        var hostCtrl = this.FindAncestorOfType<ShellHost>()?.Controller;
+        if (hostCtrl is not null && !ReferenceEquals(workbenchController, hostCtrl))
+        {
+            if (workbenchController is not null)
+                workbenchController.UnitsChanged -= OnWorkbenchUnitsChanged;
+            workbenchController = hostCtrl;
+            workbenchController.UnitsChanged += OnWorkbenchUnitsChanged;
+            SetUnitPreferences(workbenchController.UnitPreferences);
+        }
+    }
+
+    private void OnWorkbenchUnitsChanged()
+    {
+        if (workbenchController is null) return;
+        var next = workbenchController.UnitPreferences;
+        if (Dispatcher.UIThread.CheckAccess()) SetUnitPreferences(next);
+        else Dispatcher.UIThread.Post(() => SetUnitPreferences(next));
     }
 
     private async Task HandleLanguageSubmitAsync()
@@ -340,6 +410,11 @@ public partial class SetupWorkspaceView : UserControl
     private void OnDetachedFromVisualTree(object? sender, VisualTreeAttachmentEventArgs e)
     {
         if (bound is not null) bound.Changed -= OnControllerChanged;
+        if (workbenchController is not null)
+        {
+            workbenchController.UnitsChanged -= OnWorkbenchUnitsChanged;
+            workbenchController = null;
+        }
         bound = null;
     }
 
@@ -373,6 +448,11 @@ public partial class SetupWorkspaceView : UserControl
         syncing = true;
         try
         {
+            var activePrefs = EffectiveUnitPreferences();
+            unitPreferences = activePrefs;
+            displayUnits = activePrefs.System;
+            SetupUnitsToggleButton.Content = FormatUnitsToggleLabel(activePrefs);
+
             // Header chips & sub-tabs
             RecipeStatusChip.Text = bound.StatusStripText;
             VersionChip.Text = $"Brief v{bound.BriefHistory.Count} · Goal v{bound.CurrentGoalVersion}";
@@ -557,13 +637,21 @@ public partial class SetupWorkspaceView : UserControl
             return;
         }
 
+        var prefs = EffectiveUnitPreferences();
+        double massShown = prefs.System == Units.Imperial ? goal.SystemMassKg * 2.2046226218487757 : goal.SystemMassKg;
+        string massUnit = prefs.System == Units.Imperial ? "lb" : "kg";
+        double frontLoadShown = Labels.Force(goal.FrontWingLoadN, prefs);
+        string forceUnit = Labels.ForceUnit(prefs);
         GoalSummaryText.Text = string.Create(CultureInfo.InvariantCulture,
-            $"{report.TierChip} · System mass ≈ {goal.SystemMassKg:0.#} kg · Front-wing load {goal.FrontWingLoadN:0.#} N · Wing loading ≈ {report.WingLoadingKPa:0.0} kPa");
+            $"{report.TierChip} · System mass ≈ {massShown:0.#} {massUnit} · Front-wing load {frontLoadShown:0.#} {forceUnit} · Wing loading ≈ {report.WingLoadingKPa:0.0} kPa");
 
         foreach (var pt in report.Points)
         {
-            double speed = Labels.Speed(pt.Point.SpeedMetersPerSecond, displayUnits);
-            string speedUnit = Labels.SpeedUnit(displayUnits);
+            double speed = Labels.Speed(pt.Point.SpeedMetersPerSecond, prefs);
+            string speedUnit = Labels.SpeedUnit(prefs);
+            string depthText = pt.Point.HRefMeters is { } hRef
+                ? string.Create(CultureInfo.InvariantCulture, $"{Labels.Depth(hRef, prefs):0.##} {Labels.DepthUnit(prefs)}")
+                : "unset";
             string clText = pt.ClRequired is { } cl ? cl.ToString("0.000", CultureInfo.InvariantCulture) : "—";
             string sigText = pt.Derived.Sigma.Value is { } s ? s.ToString("0.00", CultureInfo.InvariantCulture) : "Unavailable";
             string hcText = pt.Derived.DepthOverChord.Value is { } hc ? hc.ToString("0.00", CultureInfo.InvariantCulture) : "Unavailable";
@@ -573,7 +661,7 @@ public partial class SetupWorkspaceView : UserControl
             OperatingPointsList.Children.Add(new TextBlock
             {
                 Text = string.Create(CultureInfo.InvariantCulture,
-                    $"{pt.Point.Label} ({speed:0.##} {speedUnit}, h_ref {pt.Point.HRefMeters:0.##} m): CL_req {clText} · σ {sigText} · h/c {hcText}{shallowTag} · Cavitation: {cavText}"),
+                    $"{pt.Point.Label} ({speed:0.##} {speedUnit}, h_ref {depthText}): CL_req {clText} · σ {sigText} · h/c {hcText}{shallowTag} · Cavitation: {cavText}"),
                 Classes = { "pnl-cell" }
             });
         }
@@ -615,9 +703,22 @@ public partial class SetupWorkspaceView : UserControl
                 {
                     if (bound is null) return;
                     if (double.TryParse(boundBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed))
-                        bound.UpdateConstraintBound(constraintId, parsed);
+                    {
+                        var saved = bound.UpdateConstraintBound(constraintId, parsed);
+                        if (saved is not null)
+                        {
+                            ResolveWorkbenchController()?.RecordAudit(
+                                area: "setup",
+                                action: "setup.goal_constraint",
+                                outcome: "ok",
+                                summary: string.Create(CultureInfo.InvariantCulture, $"Updated constraint {constraintId} bound to {parsed:0.##}."),
+                                persistInProjectSession: false);
+                        }
+                    }
                     else
+                    {
                         bound.UpdateConstraintBound(constraintId, double.NaN);
+                    }
                 };
                 panel.Children.Add(boundBox);
                 panel.Children.Add(applyBtn);

@@ -39,6 +39,13 @@ public static class ResultsCopy
     public const string AskResultHeading = "Ask about this result (offline)";                               // COPY-862
     public const string AskResultButton = "Ask";                                                            // COPY-863
 
+    public const string LiftDragChartHeading = "Speed vs Total Lift & Drag";
+    public const string TierCfd3dLabel = "3D OpenFOAM";
+    public const string TierLocalLabel = "Local solve";
+    public const string ChartEmptyNoFoilNote = "Open or evaluate a foil to plot Speed vs Total Lift & Drag curves.";
+    public const string ChartEmptyCfdNote = "No 3D OpenFOAM wing runs recorded yet. Queue a 3D CFD velocity sweep in Run or Studio to plot 3D RANS Lift & Drag curves.";
+    public const string ChartEmptyLocalNote = "No local solve runs recorded yet. Run an Experiment sweep or Evaluate in Analysis to plot local Lift & Drag curves.";
+
     public const string ManifestAvailableParaView = "Available · Inspect in ParaView";
     public const string ManifestUnavailable = "Unavailable";
     public const string ReplayNoSampleNote = "Replay unavailable — select a completed CFD sample with ≥ 2 compatible samples on the held axis.";

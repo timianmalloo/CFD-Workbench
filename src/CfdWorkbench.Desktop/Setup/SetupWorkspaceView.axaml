@@ -40,6 +40,9 @@
           <Button x:Name="OpenInCadButton" Content="Open in CAD" MinHeight="{StaticResource ControlHeight}"
                   AutomationProperties.Name="Switch to CAD workspace"
                   ToolTip.Tip="Switch to Area 2 CAD to sculpt the active hydrofoil planform and 2D sections" />
+          <Button x:Name="SetupUnitsToggleButton" Content="Metric (kg, kn)" MinHeight="{StaticResource ControlHeight}"
+                  AutomationProperties.Name="Toggle Metric and Imperial display units"
+                  ToolTip.Tip="Switch between Metric (kg, kn) and Imperial (lb, kn) display units across Setup and Goal state" />
         </WrapPanel>
       </Grid>
     </Border>

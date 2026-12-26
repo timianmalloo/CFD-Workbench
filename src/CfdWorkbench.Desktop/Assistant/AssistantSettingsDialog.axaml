@@ -63,6 +63,78 @@
                        Foreground="{DynamicResource InkBrush}" />
           </Border>
 
+          <!-- Units & Display preferences section (Wave 6 #1) -->
+          <Border x:Name="SettingsUnitsSection"
+                  Background="{DynamicResource CanvasBrush}"
+                  BorderBrush="{DynamicResource LineBrush}"
+                  BorderThickness="{StaticResource HairlineThickness}"
+                  CornerRadius="{StaticResource RoundedSm}"
+                  Padding="{StaticResource Space3}">
+            <StackPanel Spacing="{StaticResource StackGap2}">
+              <TextBlock x:Name="SettingsUnitsHeadingText"
+                         Text="Units &amp; Display"
+                         FontWeight="SemiBold"
+                         FontSize="{StaticResource PropTitleSize}"
+                         Foreground="{DynamicResource InkBrush}" />
+              <TextBlock x:Name="SettingsUnitsSummaryText"
+                         Text="Active display: Metric · Forces in kg · Speeds in kn"
+                         TextWrapping="Wrap"
+                         FontSize="{StaticResource CaptionSize}"
+                         Foreground="{DynamicResource MutedBrush}" />
+              <StackPanel Spacing="{StaticResource StackGap1}">
+                <TextBlock Text="Unit system"
+                           FontSize="{StaticResource CaptionSize}"
+                           Foreground="{DynamicResource MutedBrush}" />
+                <WrapPanel Classes="toolbar-wrap" Orientation="Horizontal">
+                  <Button x:Name="SettingsUnitSystemMetricButton"
+                          Content="Metric"
+                          MinHeight="{StaticResource ControlHeight}"
+                          AutomationProperties.Name="Use Metric unit system"
+                          ToolTip.Tip="Display dimensions in mm and m, areas in cm², and Metric weight or Newtons" />
+                  <Button x:Name="SettingsUnitSystemImperialButton"
+                          Content="Imperial"
+                          MinHeight="{StaticResource ControlHeight}"
+                          AutomationProperties.Name="Use Imperial unit system"
+                          ToolTip.Tip="Display dimensions in inches and feet, and Imperial pounds or pounds-force" />
+                </WrapPanel>
+              </StackPanel>
+              <StackPanel Spacing="{StaticResource StackGap1}">
+                <TextBlock Text="Force display"
+                           FontSize="{StaticResource CaptionSize}"
+                           Foreground="{DynamicResource MutedBrush}" />
+                <WrapPanel Classes="toolbar-wrap" Orientation="Horizontal">
+                  <Button x:Name="SettingsForceWeightButton"
+                          Content="Weight-equivalent (kg / lb)"
+                          MinHeight="{StaticResource ControlHeight}"
+                          AutomationProperties.Name="Display forces as weight-equivalent kilograms or pounds"
+                          ToolTip.Tip="Display Lift and Drag as rider-intuitive weight-equivalent kg (Metric) or lb (Imperial)" />
+                  <Button x:Name="SettingsForceScientificButton"
+                          Content="Scientific (N / lbf)"
+                          MinHeight="{StaticResource ControlHeight}"
+                          AutomationProperties.Name="Display forces as scientific Newtons or pounds-force"
+                          ToolTip.Tip="Display Lift and Drag in scientific force units N (Metric) or lbf (Imperial)" />
+                </WrapPanel>
+              </StackPanel>
+              <StackPanel Spacing="{StaticResource StackGap1}">
+                <TextBlock Text="Speed display"
+                           FontSize="{StaticResource CaptionSize}"
+                           Foreground="{DynamicResource MutedBrush}" />
+                <WrapPanel Classes="toolbar-wrap" Orientation="Horizontal">
+                  <Button x:Name="SettingsSpeedKnotsButton"
+                          Content="Universal Knots (kn)"
+                          MinHeight="{StaticResource ControlHeight}"
+                          AutomationProperties.Name="Display speeds in universal knots"
+                          ToolTip.Tip="Display foiling speeds in knots (kn) in both Metric and Imperial modes" />
+                  <Button x:Name="SettingsSpeedSystemButton"
+                          Content="System default (m/s / kn)"
+                          MinHeight="{StaticResource ControlHeight}"
+                          AutomationProperties.Name="Display speeds in system default units"
+                          ToolTip.Tip="Display speeds in m/s when Metric is active and knots when Imperial is active" />
+                </WrapPanel>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
           <!-- Provider profiles overview strip (Anthropic, OpenAI-compatible, Google Gemini, xAI Grok) -->
           <Border x:Name="ProviderProfilesSection"
                   Background="{DynamicResource CanvasBrush}"
@@ -618,7 +690,63 @@
             </StackPanel>
           </Border>
 
-          <!-- Section 5: Local assistant audit log -->
+          <!-- Section 5: Session & Audit Log viewer/copy card -->
+          <Border x:Name="SettingsAuditSection"
+                  Background="{DynamicResource CanvasBrush}"
+                  BorderBrush="{DynamicResource LineBrush}"
+                  BorderThickness="{StaticResource HairlineThickness}"
+                  CornerRadius="{StaticResource RoundedSm}"
+                  Padding="{StaticResource Space3}">
+            <StackPanel Spacing="{StaticResource StackGap2}">
+              <TextBlock x:Name="SettingsAuditHeadingText"
+                         Text="Session &amp; Audit Log"
+                         FontWeight="SemiBold"
+                         FontSize="{StaticResource PropTitleSize}"
+                         Foreground="{DynamicResource InkBrush}" />
+              <TextBlock x:Name="SettingsAuditPathText"
+                         FontFamily="{StaticResource MonoFontFamily}"
+                         FontSize="{StaticResource CaptionSize}"
+                         Foreground="{DynamicResource MutedBrush}"
+                         TextWrapping="Wrap" />
+              <TextBlock x:Name="SettingsAuditSessionSummaryText"
+                         FontSize="{StaticResource CaptionSize}"
+                         Foreground="{DynamicResource InkBrush}"
+                         TextWrapping="Wrap" />
+              <WrapPanel Classes="toolbar-wrap" Orientation="Horizontal" VerticalAlignment="Center">
+                <ComboBox x:Name="SettingsAuditFilterPicker"
+                          MinWidth="{StaticResource SweepInputMinWidth}"
+                          AutomationProperties.Name="Filter session and audit log outcome"
+                          ToolTip.Tip="Filter audit log entries to All entries or only Failures and Vetoes" />
+                <Button x:Name="SettingsAuditRefreshButton"
+                        Content="Refresh log"
+                        MinHeight="{StaticResource ControlHeight}"
+                        AutomationProperties.Name="Refresh session and audit log"
+                        ToolTip.Tip="Reload recent scrubbed entries from the disk audit log and active project session" />
+                <Button x:Name="SettingsAuditCopyButton"
+                        Content="Copy audit report"
+                        MinHeight="{StaticResource ControlHeight}"
+                        AutomationProperties.Name="Copy audit report to clipboard"
+                        ToolTip.Tip="Copy the scrubbed human-readable session and audit report to the clipboard" />
+              </WrapPanel>
+              <TextBlock x:Name="SettingsAuditFeedbackText"
+                         IsVisible="False"
+                         FontSize="{StaticResource CaptionSize}"
+                         Foreground="{DynamicResource MutedBrush}"
+                         TextWrapping="Wrap" />
+              <TextBox x:Name="SettingsAuditLogPreviewText"
+                       IsReadOnly="True"
+                       AcceptsReturn="True"
+                       TextWrapping="Wrap"
+                       MaxHeight="{StaticResource AssistantPreviewMaxHeight}"
+                       FontFamily="{StaticResource MonoFontFamily}"
+                       FontSize="{StaticResource CaptionSize}"
+                       ScrollViewer.VerticalScrollBarVisibility="Auto"
+                       AutomationProperties.Name="Session and audit log preview"
+                       ToolTip.Tip="Read-only preview of recent scrubbed session and workbench audit entries" />
+            </StackPanel>
+          </Border>
+
+          <!-- Section 6: Local assistant audit log -->
           <Border Background="{DynamicResource CanvasBrush}"
                   BorderBrush="{DynamicResource LineBrush}"
                   BorderThickness="{StaticResource HairlineThickness}"

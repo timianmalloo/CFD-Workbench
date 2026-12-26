@@ -1171,13 +1171,17 @@ public static class Wave10UiTests
                         $"R2-15: RunWorkspaceView rendered forbidden ID '{id}' in '{tb.Text}'");
             }
 
-            // R2-19: Run queue honors global AnalysisUnits (m/s <-> kn).
+            // R2-19 & Wave 6: Run queue honors UnitPreferences (RiderDefault kn in Metric/Imperial; ScientificLegacy m/s in Metric).
             var runQueue = Need<ListBox>(runView, "RunQueueList");
-            controller.AnalysisUnits = Units.Metric;
+            controller.UnitPreferences = UnitPreferences.RiderDefault(Units.Metric);
+            Settle(window);
+            string runRiderMetric = runQueue.Items[0]?.ToString() ?? "";
+            Require(runRiderMetric.Contains("kn", StringComparison.Ordinal), $"Wave 6: RiderDefault Metric RunQueueList expected kn, got '{runRiderMetric}'");
+            controller.UnitPreferences = UnitPreferences.ScientificLegacy(Units.Metric);
             Settle(window);
             string runMetric = runQueue.Items[0]?.ToString() ?? "";
-            Require(runMetric.Contains("m/s", StringComparison.Ordinal), $"R2-19: Metric RunQueueList expected m/s, got '{runMetric}'");
-            controller.AnalysisUnits = Units.Imperial;
+            Require(runMetric.Contains("m/s", StringComparison.Ordinal), $"R2-19: ScientificLegacy Metric RunQueueList expected m/s, got '{runMetric}'");
+            controller.UnitPreferences = UnitPreferences.RiderDefault(Units.Imperial);
             Settle(window);
             string runImp = runQueue.Items[0]?.ToString() ?? "";
             Require(runImp.Contains("kn", StringComparison.Ordinal), $"R2-19: Imperial RunQueueList expected kn, got '{runImp}'");
@@ -1197,18 +1201,24 @@ public static class Wave10UiTests
                         $"R2-15: ResultsWorkspaceView rendered forbidden ID '{id}' in '{tb.Text}'");
             }
 
-            // R2-19: Results SamplePicker and ReplayFrameStatusText honor global AnalysisUnits.
+            // R2-19 & Wave 6: Results SamplePicker and ReplayFrameStatusText honor UnitPreferences.
             var samplePicker = Need<ComboBox>(resultsView, "SamplePicker");
             string sampleImp = samplePicker.Items[0]?.ToString() ?? "";
             Require(sampleImp.Contains("kn", StringComparison.Ordinal), $"R2-19: Imperial Results SamplePicker expected kn, got '{sampleImp}'");
             Require(NeedText(resultsView, "ReplayFrameStatusText").Contains("kn", StringComparison.Ordinal),
                 $"R2-19: Imperial ReplayFrameStatusText expected kn, got '{NeedText(resultsView, "ReplayFrameStatusText")}'");
-            controller.AnalysisUnits = Units.Metric;
+            controller.UnitPreferences = UnitPreferences.RiderDefault(Units.Metric);
+            Settle(window);
+            string sampleRiderMet = samplePicker.Items[0]?.ToString() ?? "";
+            Require(sampleRiderMet.Contains("kn", StringComparison.Ordinal), $"Wave 6: RiderDefault Metric Results SamplePicker expected universal kn, got '{sampleRiderMet}'");
+            controller.UnitPreferences = UnitPreferences.ScientificLegacy(Units.Metric);
             Settle(window);
             string sampleMet = samplePicker.Items[0]?.ToString() ?? "";
-            Require(sampleMet.Contains("m/s", StringComparison.Ordinal), $"R2-19: Metric Results SamplePicker expected m/s, got '{sampleMet}'");
+            Require(sampleMet.Contains("m/s", StringComparison.Ordinal), $"R2-19: ScientificLegacy Metric Results SamplePicker expected m/s, got '{sampleMet}'");
             Require(NeedText(resultsView, "ReplayFrameStatusText").Contains("m/s", StringComparison.Ordinal),
-                $"R2-19: Metric ReplayFrameStatusText expected m/s, got '{NeedText(resultsView, "ReplayFrameStatusText")}'");
+                $"R2-19: ScientificLegacy Metric ReplayFrameStatusText expected m/s, got '{NeedText(resultsView, "ReplayFrameStatusText")}'");
+            controller.UnitPreferences = UnitPreferences.RiderDefault(Units.Metric);
+            Settle(window);
 
             // 5. R2-05 & R2-25 on SolverSetupView: assistant column auto-collapses below 1100 px and toggles explicitly; TermsText not in nested ScrollViewer.
             host.OpenSolverSetup();

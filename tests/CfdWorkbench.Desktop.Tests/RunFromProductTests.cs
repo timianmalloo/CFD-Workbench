@@ -476,11 +476,24 @@ public static class RunFromProductTests
                 $"the wing is refused by name in knots (COPY-1554): '{Text(view, "RunRefusalText")}'");
             Require(factory.CreateCalls == 0 && controller.ReadCfdLedger().Runs.Count == before, "nothing asked of the factory, no run recorded");
 
+            // Wave 6 RiderDefault Metric keeps universal knots; ScientificLegacy Metric switches refusal to m/s.
             Conditions(Units.Metric, 25, 3, fresh25);
-            Click(Need<Button>(view, "RunButton"));   // settle-only: a run control; the refusal is set before the handler's first await
-            Settle(window);
-            Require(Text(view, "RunRefusalText").Contains("12.72 m/s", StringComparison.Ordinal), $"in metric units, m/s (COPY-1554): '{Text(view, "RunRefusalText")}'");
+            Click(Need<Button>(view, "RunButton"));
+            WaitIdle(controller, window);
+            Require(Text(view, "RunRefusalText").Contains("24.74 knots", StringComparison.Ordinal),
+                $"in RiderDefault Metric (universal kn), knots (COPY-1554): '{Text(view, "RunRefusalText")}'");
             Require(factory.CreateCalls == 0, "still nothing asked of the factory");
+
+            controller.UnitPreferences = UnitPreferences.ScientificLegacy(Units.Metric);
+            Settle(window);
+            controller.SetAnalysisConditions(OperatingPoints.Custom(25 * DisciplinePresets.KnotsToMps, 3, 0.45), fresh25);
+            Settle(window);
+            Click(Need<Button>(view, "RunButton"));
+            WaitIdle(controller, window);
+            Require(Text(view, "RunRefusalText").Contains("12.72 m/s", StringComparison.Ordinal), $"in ScientificLegacy Metric units, m/s (COPY-1554): '{Text(view, "RunRefusalText")}'");
+            Require(factory.CreateCalls == 0, "still nothing asked of the factory");
+            controller.UnitPreferences = UnitPreferences.RiderDefault(Units.Metric);
+            Settle(window);
 
             // Angles outside [-4°, +10°] are refused before staging with COPY-1555.
             foreach (double badAlpha in new[] { -5.0, 11.0 })
