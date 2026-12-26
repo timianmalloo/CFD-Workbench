@@ -55,6 +55,7 @@ public sealed class WorkbenchAuditLogStore
 
     private readonly object writeGate = new();
     private readonly string? explicitPath;
+    private string? securedDirectoryPath;
     private long localSequence;
 
     public WorkbenchAuditLogStore(string? explicitPath = null)
@@ -140,6 +141,31 @@ public sealed class WorkbenchAuditLogStore
         return false;
     }
 
+    private static bool IsSharedOrRootDirectory(string dir)
+    {
+        string normalized = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir));
+        StringComparison cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        string? driveRoot = Path.GetPathRoot(normalized);
+        if (!string.IsNullOrEmpty(driveRoot) &&
+            string.Equals(normalized, Path.TrimEndingDirectorySeparator(driveRoot), cmp))
+            return true;
+
+        foreach (string shared in new[]
+        {
+            Path.GetTempPath(),
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData)
+        })
+        {
+            if (!string.IsNullOrWhiteSpace(shared) &&
+                string.Equals(normalized, Path.TrimEndingDirectorySeparator(Path.GetFullPath(shared)), cmp))
+                return true;
+        }
+        return false;
+    }
+
     public bool TryAppend(WorkbenchAuditEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
@@ -148,7 +174,16 @@ public sealed class WorkbenchAuditLogStore
         try
         {
             string? dir = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(dir))
+            if (string.IsNullOrEmpty(dir) || IsSharedOrRootDirectory(dir))
+                return false;
+
+            if (IsReparseOrSymlink(dir, isDirectory: true))
+                return false;
+
+            string line = JsonSerializer.Serialize(clean, LineJsonOptions) + "\n";
+            byte[] utf8 = Utf8NoBom.GetBytes(line);
+
+            lock (writeGate)
             {
                 if (IsReparseOrSymlink(dir, isDirectory: true))
                     return false;
@@ -161,28 +196,29 @@ public sealed class WorkbenchAuditLogStore
                             return false;
                         Directory.CreateDirectory(parent);
                     }
-                    // Fail closed if the directory is foreign-owned or ACL tightening is refused.
-                    if (!WindowsNative.EnsurePrivateDirectory(dir))
-                        return false;
+                    bool alreadySecured = string.Equals(securedDirectoryPath, dir, StringComparison.OrdinalIgnoreCase) &&
+                                          Directory.Exists(dir);
+                    if (alreadySecured)
+                    {
+                        if (!WindowsNative.OwnedByCurrentUser(dir))
+                            return false;
+                    }
+                    else
+                    {
+                        // Fail closed if the directory is foreign-owned or ACL tightening is refused.
+                        if (!WindowsNative.EnsurePrivateDirectory(dir))
+                            return false;
+                        securedDirectoryPath = dir;
+                    }
                 }
                 else
                 {
                     Directory.CreateDirectory(dir);
+                    securedDirectoryPath = dir;
                 }
-                if (IsReparseOrSymlink(dir, isDirectory: true))
+                if (IsReparseOrSymlink(dir, isDirectory: true) || IsReparseOrSymlink(path, isDirectory: false))
                     return false;
-            }
 
-            if (IsReparseOrSymlink(path, isDirectory: false))
-                return false;
-
-            string line = JsonSerializer.Serialize(clean, LineJsonOptions) + "\n";
-            byte[] utf8 = Utf8NoBom.GetBytes(line);
-
-            lock (writeGate)
-            {
-                if (IsReparseOrSymlink(path, isDirectory: false))
-                    return false;
                 using var stream = new FileStream(
                     path,
                     FileMode.Append,

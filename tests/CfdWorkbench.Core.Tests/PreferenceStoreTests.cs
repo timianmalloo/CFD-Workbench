@@ -139,6 +139,12 @@ internal static class PreferenceStoreTests
             var all = store.Query();
             Equal(2, all.Count);
 
+            // Verify unisolated shared OS root (%TEMP% directly without a dedicated private subdirectory) fails closed without touching %TEMP% DACLs.
+            string unisolatedTempFile = Path.Combine(Path.GetTempPath(), $"cfdw-unisolated-audit-{Guid.NewGuid():N}.jsonl");
+            var unisolatedStore = new WorkbenchAuditLogStore(unisolatedTempFile);
+            Equal(false, unisolatedStore.TryAppend(e1));
+            Equal(false, File.Exists(unisolatedTempFile));
+
             // Verify symlinked/junction parent directory is refused by both TryAppend and Query.
             if (OperatingSystem.IsWindows())
             {

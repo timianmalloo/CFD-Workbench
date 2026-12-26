@@ -4820,3 +4820,18 @@ checks every retained size against its log and matches each trace mesh to its wa
   `PrefStore_WorkbenchAuditLog_AppendsScrubsSecretsAndFiltersQueries`, `Wave6CfdwAndAuditCliTests`, and
   `Wave6CfdwPersistenceTests` enforce `.cfdw`/`.cfdw.json` parity, secret/home-path redaction, and
   `IsDirty == false` after save/open/unit switches. Controlled.
+
+## 2026-12-26 · ACL-TIGHTENING-ON-SHARED-TEMP-ROOT-CAUSES-SUBTREE-DACL-PROPAGATION-STALL
+
+- **Class.** Pointing an audit/preference file path directly inside a shared OS root directory (`%TEMP%\file.jsonl`,
+  `%USERPROFILE%`, `%LOCALAPPDATA%`, or a drive root) rather than an isolated private subdirectory causes
+  `WindowsNative.EnsurePrivateDirectory(dir)` (`SetSecurityInfo` on `FileObject`) to tighten and recursively
+  re-propagate DACLs across the entire shared subtree (`~21.5 s` per write on `%TEMP%`) while mutating a shared folder's ACL.
+- **Sweep.** Swept `WorkbenchAuditLogStore.cs`, `WorkbenchTests.cs`, and every `WorkbenchAuditLogStore` /
+  `CFDW_AUDIT_LOG_PATH` call site across `src/` and `tests/`.
+- **Derive.** Fail closed (`IsSharedOrRootDirectory(dir) == true -> false`) in `WorkbenchAuditLogStore.TryAppend`
+  before calling `EnsurePrivateDirectory(dir)`; memoize once-tightened private directories per store instance while
+  continuing to verify non-reparse status and current-user ownership on every append; and place harness scratch audit
+  logs inside dedicated `TestTemp.NewDirectory("cfdw-harness-audit-")` subdirectories.
+- **Prevent.** `PrefStore_WorkbenchAuditLog_AppendsScrubsSecretsAndFiltersQueries` asserts that a path directly inside
+  `Path.GetTempPath()` fails closed without creating a file or rewriting `%TEMP%` DACLs. Controlled.

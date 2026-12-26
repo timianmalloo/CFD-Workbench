@@ -27,6 +27,7 @@ internal static class DesktopHarness
     [
         "--wave11-ai --part=1/4", "--wave11-ai --part=2/4", "--wave11-ai --part=3/4", "--wave11-ai --part=4/4",
         "--studio-desktop --part=1/4", "--studio-desktop --part=2/4", "--studio-desktop --part=3/4", "--studio-desktop --part=4/4",
+        "--wave6-ux --part=1/2", "--wave6-ux --part=2/2",
         "--shell-window --part=2/2", "--shell-window --part=1/2", "--controller-shell",
         "--plan-canvas --part=1/3", "--plan-canvas --part=2/3", "--plan-canvas --part=3/3",
         "--properties-view --part=2/2", "--properties-view --part=1/2", "--analysis", "--notebook",
@@ -36,7 +37,6 @@ internal static class DesktopHarness
         "--optimize", "--status-strip --part=1/3", "--status-strip --part=2/3", "--setup", "--ui-w7-shell",
         "--status-strip --part=3/3", "--export-cad", "--shell-model", "--studio-viewport",
         "--wave5-ux --part=1/2", "--wave5-ux --part=2/2",
-        "--wave6-ux --part=1/2", "--wave6-ux --part=2/2",
     ];
 
     /// <summary>The mode that runs the wall-clock ceiling check T_TC_Perf_PlanHeldDragFrameMeasured (Ruling 291).</summary>
@@ -66,9 +66,9 @@ internal static class DesktopHarness
             CfdWorkbench.Analysis.SolverSetup.SolverSetupService.NewProductActions = _ => new CfdWorkbench.Desktop.Tests.NoRealSetupActions();
         // FR-117: no check changes the real remembered runs folder; the product setting is a scratch one for the whole run.
         CfdWorkbench.Desktop.Tests.RunsFolderChoiceTests.UseScratchSetting();
-        // Wave 6 #6: keep harness audit writes out of live %LOCALAPPDATA% unless a check explicitly sets CFDW_AUDIT_LOG_PATH.
+        // Wave 6 #6: keep harness audit writes in an isolated private subdirectory (never directly in shared %TEMP% root).
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(WorkbenchAuditLogStore.PathEnvironmentVariable)))
-            WorkbenchAuditLogStore.TestDefaultPathOverride = Path.Combine(Path.GetTempPath(), $"cfdw-harness-audit-{Environment.ProcessId}.jsonl");
+            WorkbenchAuditLogStore.TestDefaultPathOverride = Path.Combine(CfdWorkbench.Desktop.Tests.TestTemp.NewDirectory("cfdw-harness-audit-"), "workbench-audit.jsonl");
         var failureProbe = args.FirstOrDefault(arg => arg.StartsWith(CfdWorkbench.Desktop.Tests.SelfLaunchTests.FailureProbe, StringComparison.Ordinal));
         // The harness prints a crash's message and frame (the Windows ring died with the type only); the failure probe keeps the product shape.
         StartupFailure.Install(detail: failureProbe is null);
