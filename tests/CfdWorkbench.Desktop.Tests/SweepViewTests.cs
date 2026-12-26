@@ -121,7 +121,9 @@ public static class SweepViewTests
             // 7. Results: non-bridged gap on interior failed case (case index 4: 14 kn, alpha 2 deg)!
             controller.Sweeps.SetSubTab(SweepSubTab.Results);
             Flush();
-            // 3 speed series: 10 kn (1 seg), 14 kn (2 non-bridged segs around alpha 2 gap!), 18 kn (1 seg) = 4 segments total!
+            // Each force splits at the shared 14 kn gap on the default 2° slice.
+            Require(resultsView.Chart.ChartData is { Metric: SweepCurveMetric.LiftAndDrag, XAxis: SweepXAxis.Speed, SelectedAlphaDeg: 2 },
+                "The initial chart plots both forces against speed at 2°");
             Require(resultsView.Chart.RenderedGapCount == 1, $"Expected 1 gap marker, got {resultsView.Chart.RenderedGapCount}");
             Require(resultsView.Chart.RenderedSegmentCount == 4, $"Expected 4 non-bridged segments, got {resultsView.Chart.RenderedSegmentCount}");
 
@@ -248,7 +250,7 @@ public static class SweepViewTests
             {
                 window.RequestedThemeVariant = variant;
                 Flush();
-                Require(host.ModelView.SweepsView.Results.Chart.RenderedSegmentCount == 1, $"Chart rendered under {variant}");
+                Require(host.ModelView.SweepsView.Results.Chart.RenderedSegmentCount == 2, $"Lift and drag rendered under {variant}");
             }
         }
         finally
@@ -385,8 +387,7 @@ public static class SweepViewTests
             Require(previewHost.Children[0] is Grid, "R2-18: Experiment preview header must be an aligned Grid, not ASCII pipe text");
             Require(previewHost.Children[1] is Grid, "R2-18: Experiment preview rows must be aligned Grids, not ASCII pipe text");
             var headerTextsMetric = ((Grid)previewHost.Children[0]).Children.OfType<TextBlock>().Select(t => t.Text ?? "").ToArray();
-            Require(headerTextsMetric.Any(t => t.Contains("m/s", StringComparison.Ordinal)),
-                "R2-19: Metric Experiment preview header must show Speed (m/s)");
+            Require(headerTextsMetric.Contains("Speed (kn)"), "Rider metric preview shows knots");
             Require(((Grid)previewHost.Children[1]).Children.OfType<TextBlock>().All(t => t.Classes.Contains("pnl-cell") && !(t.Text ?? "").Contains('|')),
                 "R2-18: Preview row cells must use pnl-cell and zero ASCII pipes");
 
@@ -481,7 +482,7 @@ public static class SweepViewTests
         }
     }
 
-    private static T WaitTask<T>(Task<T> task, int timeoutSeconds = 20)
+    internal static T WaitTask<T>(Task<T> task, int timeoutSeconds = 20)
     {
         var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
         while (!task.IsCompleted && DateTime.UtcNow < deadline)
@@ -494,12 +495,12 @@ public static class SweepViewTests
         return task.GetAwaiter().GetResult();
     }
 
-    private static void OpenExample(WorkbenchController controller) =>
+    internal static void OpenExample(WorkbenchController controller) =>
         Task.Run(controller.OpenExampleAsync).WaitAsync(TimeSpan.FromSeconds(20)).GetAwaiter().GetResult();
 
-    private static void Flush() => Dispatcher.UIThread.RunJobs(DispatcherPriority.Background);
+    internal static void Flush() => Dispatcher.UIThread.RunJobs(DispatcherPriority.Background);
 
-    private static void Require(bool condition, string message)
+    internal static void Require(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
     }
@@ -509,7 +510,7 @@ public static class SweepViewTests
         public ValueTask ComputedAsync(OperatingPoint op, CancellationToken cancellation) => onComputed(op, cancellation);
     }
 
-    private sealed class FastSweepMethod(RunSettings settings) : IWingMethod
+    internal sealed class FastSweepMethod(RunSettings settings) : IWingMethod
     {
         private readonly ProductWingMethod inner = new(settings);
         private static readonly string FakeHash = new('1', 64);
@@ -536,7 +537,7 @@ public static class SweepViewTests
                 0.3, Math.Abs(ncrit - 2) < 0.5 ? 0.012 : 0.009, -0.05, 0.5, 0.5, -0.5, 200, 0.99, true), [], false, 0, 0);
     }
 
-    private sealed class FaultingSweepMethod(IWingMethod inner, Func<OperatingPoint, bool> fail) : IWingMethod
+    internal sealed class FaultingSweepMethod(IWingMethod inner, Func<OperatingPoint, bool> fail) : IWingMethod
     {
         public RunMethod Method => inner.Method;
         public RunSettings Settings => inner.Settings;

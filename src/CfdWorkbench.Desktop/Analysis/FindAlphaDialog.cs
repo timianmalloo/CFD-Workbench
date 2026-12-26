@@ -80,7 +80,8 @@ public sealed class FindAlphaDialog : Window
             fields.Children.Add(item);
         }
 
-        string speedDisplay = Labels.Speed(speedMetersPerSecond, units).ToString("0.##", CultureInfo.InvariantCulture) + " " + Labels.SpeedUnit(units);
+        var prefs = controller.UnitPreferences.WithSystem(units);
+        string speedDisplay = Labels.Speed(speedMetersPerSecond, prefs).ToString("0.##", CultureInfo.InvariantCulture) + " " + Labels.SpeedUnit(prefs);
         var speedBanner = new TextBlock
         {
             Name = "FindSpeedBanner",

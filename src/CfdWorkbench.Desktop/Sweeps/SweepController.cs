@@ -62,10 +62,13 @@ public sealed class SweepController
 
     public string? SelectedExperimentId { get; private set; }
     public int SelectedCaseIndex { get; private set; } = -1;
-    public SweepCurveMetric ActiveMetric { get; set; } = SweepCurveMetric.Cl;
-    public SweepXAxis ActiveXAxis { get; set; } = SweepXAxis.AlphaDeg;
+    public SweepCurveMetric ActiveMetric { get; set; } = SweepCurveMetric.LiftAndDrag;
+    public SweepXAxis ActiveXAxis { get; set; } = SweepXAxis.Speed;
+    public double? SelectedAlphaDeg { get; private set; }
     public bool ShowTableTwin { get; set; }
-    public Units DisplayUnits { get; set; } = Units.Metric;
+    public UnitPreferences UnitPreferences { get; private set; } = UnitPreferences.RiderDefault(Units.Metric);
+    public Units DisplayUnits { get => UnitPreferences.System; set => SetDisplayUnits(value); }
+    internal WorkbenchController? Workbench { get; private set; }
 
     public bool IsRunning { get; private set; }
     public int? ActiveRunningCaseIndex { get; private set; }
@@ -134,12 +137,14 @@ public sealed class SweepController
         StalePreviewBanner = null;
         LastBanner = null;
         HasDraft = false;
+        SelectedAlphaDeg = null;
         NextSeriesId = null;
         NextVersion = 1;
         NextParentExperimentId = null;
         OptPreview = null;
         OptDraftVariables = [];
         OptimizationLastBanner = null;
+        PendingTradeoffReview = null;
         var list = Experiments;
         SelectedExperimentId = list.Count > 0 ? list[^1].Experiment.Id : null;
         SelectedCaseIndex = list.Count > 0 && list[^1].Experiment.Cases.Count > 0 ? 0 : -1;
@@ -156,20 +161,60 @@ public sealed class SweepController
         Notify();
     }
 
-    public void SetDisplayUnits(Units units)
+    internal void BindWorkbench(WorkbenchController owner)
     {
-        if (DisplayUnits == units) return;
-        DisplayUnits = units;
+        Workbench = owner;
+        SetUnitPreferences(owner.UnitPreferences);
+    }
+
+    public void SetDisplayUnits(Units units) => SetUnitPreferences(
+        (Workbench?.UnitPreferences ?? UnitPreferences).WithSystem(units));
+
+    public void SetUnitPreferences(UnitPreferences prefs)
+    {
+        if (UnitPreferences == prefs) return;
+        bool changeSpeed = Labels.SpeedUnit(UnitPreferences) != Labels.SpeedUnit(prefs);
+        UnitPreferences = prefs;
+        if (changeSpeed && SpeedUnit != PreferredSpeedUnit)
+        {
+            // Keep invalid drafts in their original unit until the designer fixes the input.
+            try { SetSpeeds(SweepSchedule.ParseSpeeds(SpeedsText, SpeedUnit)); }
+            catch (ContractError) { }
+        }
         Notify();
     }
 
-    public void NewSweep()
+    private SweepSpeedUnit PreferredSpeedUnit =>
+        UnitPreferences.SpeedMode == SpeedUnitMode.Knots || UnitPreferences.System == Units.Imperial
+            ? SweepSpeedUnit.Knots : SweepSpeedUnit.MetersPerSecond;
+
+    internal void SetSpeeds(IEnumerable<double> metersPerSecond)
+    {
+        SpeedUnit = PreferredSpeedUnit;
+        SpeedsText = string.Join(", ", metersPerSecond.Select(v =>
+            Labels.Speed(v, UnitPreferences).ToString("R", CultureInfo.InvariantCulture)));
+    }
+
+    public void SetSelectedAlpha(double? alphaDeg)
+    {
+        if (SelectedAlphaDeg == alphaDeg && ActiveXAxis == SweepXAxis.Speed) return;
+        SelectedAlphaDeg = alphaDeg;
+        ActiveXAxis = SweepXAxis.Speed;
+        Notify();
+    }
+
+    public void NewSweep() => NewSweep(null);
+
+    internal void NewSweep(double? baseSpeedMetersPerSecond)
     {
         HasDraft = true;
         NextSeriesId = null;
         NextVersion = 1;
         NextParentExperimentId = null;
         SweepName = "Baseline local sweep";
+        SpeedUnit = PreferredSpeedUnit;
+        SpeedsText = "10, 14, 18";
+        if (baseSpeedMetersPerSecond is { } speed) SetSpeeds([speed]);
         RefreshPreview();
     }
 
@@ -184,8 +229,7 @@ public sealed class SweepController
         SweepName = stored.Experiment.Name;
         SourceKind = def.SourceKind;
         Tier = def.Tier;
-        SpeedUnit = SweepSpeedUnit.MetersPerSecond;
-        SpeedsText = string.Join(", ", def.SpeedsMetersPerSecond.Select(v => v.ToString("0.###", CultureInfo.InvariantCulture)));
+        SetSpeeds(def.SpeedsMetersPerSecond);
         AnglesText = string.Join(", ", def.AnglesDeg.Select(a => a.ToString("0.###", CultureInfo.InvariantCulture)));
         SaltWater = def.Water.SalinityGPerKg > 1.0;
         WaterTempText = def.Water.TemperatureC.ToString("0.##", CultureInfo.InvariantCulture);
@@ -251,6 +295,7 @@ public sealed class SweepController
         {
             var queued = service.Queue(Preview, SweepName, NextSeriesId, NextVersion, NextParentExperimentId);
             SelectedExperimentId = queued.Id;
+            SelectedAlphaDeg = null;
             SelectedCaseIndex = queued.Cases.Count > 0 ? 0 : -1;
             NextSeriesId = null;
             NextVersion = 1;
@@ -285,9 +330,12 @@ public sealed class SweepController
         Notify();
         try
         {
-            var outcome = await service.RunAsync(stored.Experiment.Id, cts.Token, progress).ConfigureAwait(false);
+            var outcome = await service.RunAsync(stored.Experiment.Id, cts.Token, progress);
             RecordMeasuredWalls(outcome.Experiment);
             LastBanner = SweepProjection.StatusOf(outcome.Experiment).BannerText;
+            Workbench?.RecordAudit("sweeps", "sweep.completed", outcome.Status.ToString().ToLowerInvariant(),
+                $"{outcome.CompletedCases} completed, {outcome.FailedCases} failed, {outcome.CacheHits} cache hits.",
+                durationMs: outcome.WallMs, persistInProjectSession: false);
             return outcome;
         }
         catch (ContractError error)
@@ -351,6 +399,7 @@ public sealed class SweepController
     public void SelectExperiment(string experimentId)
     {
         SelectedExperimentId = experimentId;
+        SelectedAlphaDeg = null;
         var sel = SelectedExperiment;
         SelectedCaseIndex = sel is not null && sel.Experiment.Cases.Count > 0 ? 0 : -1;
         Notify();
@@ -453,6 +502,11 @@ public sealed class SweepController
     public bool IsOptimizationRunning { get; private set; }
     public OptimizationProgress? OptLiveProgress { get; private set; }
     public string? OptimizationLastBanner { get; private set; }
+    internal string? PendingTradeoffReview { get; set; }
+
+    internal IReadOnlyList<OptimizationOperatingPoint> ReviewPoints =>
+        SelectedOptimization?.Experiment.Definition.OperatingPoints ?? OptPreview?.Definition?.OperatingPoints
+        ?? OptimizationValidator.BuildDefaultOperatingPoints(session).Points;
 
     public IReadOnlyList<StoredOptimizationExperiment> Optimizations
     {
@@ -620,8 +674,12 @@ public sealed class SweepController
         try
         {
             var outcome = await optService.RunAsync(stored.Experiment.Id, activeOptCts.Token, progress);
+            PendingTradeoffReview = outcome is { FeasibleCount: 0, Cancelled: false, StoppedAtDocSize: false }
+                ? outcome.Experiment.Id : null;
             OptimizationLastBanner = $"{OptimizationCopy.TerminationLabel(outcome.TerminationReason)} · {outcome.EvaluationsRun} evals · {outcome.FeasibleCount} feasible · {outcome.CandidateCount} Pareto candidates." +
                 (outcome.NotJudgedStatement is { } notJudged ? $" {notJudged}" : "");
+            Workbench?.RecordAudit("optimize", "optimization.completed", outcome.TerminationReason,
+                OptimizationLastBanner, durationMs: outcome.WallMs, persistInProjectSession: false);
             return outcome;
         }
         catch (ContractError ex)

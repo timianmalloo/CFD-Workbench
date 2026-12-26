@@ -4,9 +4,13 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.Optimization;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.Explain;
+using CfdWorkbench.Core.WingDesign;
+using CfdWorkbench.Desktop.Shell;
 
 namespace CfdWorkbench.Desktop.Sweeps;
 
@@ -21,10 +25,21 @@ public partial class OptimizeWorkspaceView : UserControl
     private bool syncingControls;
     private int selectedEvalIndex = -1;
     private string? selectedCandidateId;
+    private string? reviewExperiment;
 
     public OptimizeWorkspaceView()
     {
         InitializeComponent();
+        OptimizeOpenGrillButton.Click += (_, _) => OpenTradeoffs(true);
+        OptimizeInfeasibleGrillCard.OnStatusReported = report => this.FindAncestorOfType<ShellHost>()?.Report(report);
+        OptimizeInfeasibleGrillCard.OnAdjustmentCommitted = adjustment => ActiveScreening = ScreenAdjustmentAsync(adjustment);
+        OptimizeInfeasibleGrillCard.OnDismissed = () =>
+        {
+            controller?.Workbench?.RecordAudit("optimize", "tradeoffs.dismissed", "dismissed",
+                "Closed parameter walkthrough.", persistInProjectSession: false);
+            Refresh();
+            OptimizeOpenGrillButton.Focus();
+        };
         EngineeringHelp.Add(MethodHelp, "Multi-point goal seeker", "hydro.multi-point-optimizer");
         EngineeringHelp.Add(ParetoHelp, "Pareto", "hydro.pareto-front");
         // Per-instance RadioButton GroupNames prevent cross-window ping-pong through Avalonia's static RadioButtonGroupManager.Default.
@@ -122,6 +137,7 @@ public partial class OptimizeWorkspaceView : UserControl
     }
 
     public OptimizePanelMode ActiveMode => panelMode;
+    public Task ActiveScreening { get; private set; } = Task.CompletedTask;
 
     public void Bind(SweepController? next)
     {
@@ -137,8 +153,98 @@ public partial class OptimizeWorkspaceView : UserControl
 
     public void SetPanelMode(OptimizePanelMode mode)
     {
+        if (OptimizeInfeasibleGrillCard.IsBusy) return;
+        OptimizeInfeasibleGrillCard.Clear();
         panelMode = mode;
         Refresh();
+    }
+
+    private void OpenTradeoffs(bool requested)
+    {
+        if (controller is null || OptimizeInfeasibleGrillCard.IsBusy) return;
+        var exp = controller.SelectedOptimization?.Experiment;
+        var points = controller.ReviewPoints.OrderBy(p => p.SpeedMetersPerSecond).ToArray();
+        var wing = controller.Workbench?.Estimates;
+        var takeoff = points.FirstOrDefault();
+        var request = new WingBriefRequest("wingfoil-surf", takeoff?.RequiredLoadN, null, null,
+            points.Select(p => p.SpeedMetersPerSecond * Labels.KnotsPerMeterSecond).ToArray(),
+            takeoff?.HRefMeters, wing?.OverallSpanMeters, wing?.AreaSquareMeters,
+            Taper: wing is { RootChordMeters: > 0 } ? wing.TipChordMeters / wing.RootChordMeters : null);
+        var failures = exp?.Evaluations.Where(e => !e.Feasible).Select(e => e.RefusalCode)
+            .OfType<string>().Distinct().ToArray();
+        var input = InfeasibleParameterGriller.FromWingBrief(request, failures: failures,
+            preferImperialDisplay: controller.DisplayUnits == Units.Imperial);
+        var plan = InfeasibleParameterGriller.BuildPlan(input);
+        // WingBriefRequest carries taper, span, area and speeds. It cannot pin washout in a new design.
+        string scope = "Apply screens a new surf wing locally in Studio. This study and the accepted foil stay unchanged.";
+        if (plan.Questions.Any(q => q.Parameter == InfeasibleParameterKind.WashoutDeg))
+            scope += " Washout is advisory. Studio chooses twist for each candidate.";
+        reviewExperiment = controller.SelectedOptimizationId;
+        OptimizeInfeasibleGrillCard.BindSession(input, plan with { DiagnosisSummary = $"{plan.DiagnosisSummary} {scope}" },
+            focusFirstOption: requested);
+        controller.Workbench?.RecordAudit("optimize", "tradeoffs.opened", requested ? "requested" : "infeasible",
+            $"Reviewing {points.Length} operating points.", persistInProjectSession: false);
+        ShowPanel();
+        TradeoffScroll.ScrollToHome();
+    }
+
+    private async Task ScreenAdjustmentAsync(InfeasibleGrillAdjustment adjustment)
+    {
+        var card = OptimizeInfeasibleGrillCard;
+        if (this.FindAncestorOfType<ShellHost>() is not { } host || host.StudioView.IsSubmittingCommand)
+        {
+            card.ShowResidualOutcome("Open the workbench and finish any active Studio command before trying again.");
+            return;
+        }
+        // The local screening path reviews candidates without promoting geometry or calling external providers.
+        card.SetBusy(true, "Screening the revised brief locally.");
+        ShowPanel();
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        host.Controller.RecordAudit("optimize", "tradeoffs.applied", "started", adjustment.SummaryLine,
+            persistInProjectSession: false);
+        try
+        {
+            var studio = host.StudioView;
+            string brief = adjustment.WingSlashCommand.Replace("/wing council", "/wing brief", StringComparison.Ordinal)
+                .Replace("--area-m2", "--area", StringComparison.Ordinal);
+            var outcome = await studio.ExecuteCommandAsync(brief);
+            if (outcome.Succeeded) outcome = await studio.ExecuteCommandAsync("/wing strategize");
+            if (outcome.Succeeded) outcome = await studio.ExecuteCommandAsync("/wing goal-seek");
+            bool feasible = outcome.Succeeded && studio.ActiveWingGoalSeek is { FeasibleCount: > 0 };
+            host.Controller.RecordAudit("optimize", "tradeoffs.screened", feasible ? "feasible" : "unresolved",
+                outcome.ReceiptLine, errorCode: outcome.RefusalCode, durationMs: timer.Elapsed.TotalMilliseconds,
+                persistInProjectSession: false);
+            if (feasible)
+            {
+                card.Clear();
+                host.SwitchToStudio();
+            }
+            else card.ShowResidualOutcome(outcome.Succeeded
+                ? "No feasible designs yet. Review the remaining tradeoffs." : outcome.ReceiptLine);
+        }
+        catch (ContractError error)
+        {
+            card.ShowResidualOutcome(error.Reason ?? error.Message);
+            host.Controller.RecordAudit("optimize", "tradeoffs.screened", "failed", error.Message,
+                errorCode: error.Code, durationMs: timer.Elapsed.TotalMilliseconds, persistInProjectSession: false);
+        }
+        finally
+        {
+            card.SetBusy(false);
+            ShowPanel();
+        }
+    }
+
+    private void ShowPanel()
+    {
+        bool review = OptimizeInfeasibleGrillCard.IsVisible;
+        TradeoffScroll.IsVisible = review;
+        SetupPanel.IsVisible = !review && panelMode == OptimizePanelMode.Setup;
+        RunPanel.IsVisible = !review && panelMode == OptimizePanelMode.Run;
+        ResultsPanel.IsVisible = !review && panelMode == OptimizePanelMode.Results;
+        OptimizeOpenGrillButton.IsEnabled = !review && controller?.IsOptimizationRunning == false;
+        ModeSetupButton.IsEnabled = ModeRunButton.IsEnabled = ModeResultsButton.IsEnabled = !OptimizeInfeasibleGrillCard.IsBusy;
+        OptimizationPicker.IsEnabled = OptimizationPicker.Items.Count > 0 && !OptimizeInfeasibleGrillCard.IsBusy;
     }
 
     private void OnDraftToggleChanged()
@@ -202,9 +308,13 @@ public partial class OptimizeWorkspaceView : UserControl
         ModeRunButton.IsChecked = panelMode == OptimizePanelMode.Run;
         ModeResultsButton.IsChecked = panelMode == OptimizePanelMode.Results;
 
-        SetupPanel.IsVisible = panelMode == OptimizePanelMode.Setup;
-        RunPanel.IsVisible = panelMode == OptimizePanelMode.Run;
-        ResultsPanel.IsVisible = panelMode == OptimizePanelMode.Results;
+        if (reviewExperiment != controller.SelectedOptimizationId) OptimizeInfeasibleGrillCard.Clear();
+        if (controller.PendingTradeoffReview is { } pending && pending == controller.SelectedOptimizationId)
+        {
+            controller.PendingTradeoffReview = null;
+            OpenTradeoffs(false);
+        }
+        ShowPanel();
 
         syncingControls = true;
         try
@@ -220,7 +330,7 @@ public partial class OptimizeWorkspaceView : UserControl
                 if (exp.Id == selectedId) selIdx = i;
             }
             OptimizationPicker.SelectedIndex = selIdx;
-            OptimizationPicker.IsEnabled = list.Count > 0;
+            OptimizationPicker.IsEnabled = list.Count > 0 && !OptimizeInfeasibleGrillCard.IsBusy;
 
             OptNameBox.Text = controller.OptName;
             OptMultipointRadio.IsChecked = !controller.OptSinglePointMode;
@@ -286,6 +396,8 @@ public partial class OptimizeWorkspaceView : UserControl
         OptPreviewRowsHost.Children.Clear();
         if (preview is not null)
         {
+            foreach (var point in preview.Definition?.OperatingPoints ?? [])
+                OptPreviewRowsHost.Children.Add(PointRow(point, controller.UnitPreferences));
             foreach (string row in preview.ConstraintSummaryRows)
             {
                 OptPreviewRowsHost.Children.Add(new TextBlock
@@ -296,6 +408,21 @@ public partial class OptimizeWorkspaceView : UserControl
                 });
             }
         }
+    }
+
+    private static string Speed(double mps, UnitPreferences prefs) =>
+        FormattableString.Invariant($"{Labels.Speed(mps, prefs):0.##} {Labels.SpeedUnit(prefs)}");
+
+    private static TextBlock PointRow(OptimizationOperatingPoint point, UnitPreferences prefs, OptimizationEvaluation? evaluation = null)
+    {
+        string Force(double n) => FormattableString.Invariant($"{Labels.Force(n, prefs):0.##} {Labels.ForceUnit(prefs)}");
+        string text = $"{Speed(point.SpeedMetersPerSecond, prefs)} · Target load {Force(point.RequiredLoadN)}";
+        if (evaluation is not null)
+        {
+            double? drag = evaluation.PointMetrics.FirstOrDefault(m => m.PointId == point.Id)?.DragN;
+            text += " · Drag " + (drag is { } n ? Force(n) : "—");
+        }
+        return new TextBlock { Text = text, Classes = { "pnl-cell" }, TextWrapping = TextWrapping.Wrap };
     }
 
     private void RefreshRun()
@@ -334,14 +461,16 @@ public partial class OptimizeWorkspaceView : UserControl
             foreach (var ev in exp.Evaluations)
             {
                 string status = ev.Feasible
-                    ? $"Feasible · J={ev.ObjectiveScalar?.ToString("0.0000", CultureInfo.InvariantCulture) ?? "—"} · V_cav,min={ev.MinCriticalSpeedMps?.ToString("0.00", CultureInfo.InvariantCulture) ?? "Unavailable"} m/s"
-                    : $"Infeasible ({ev.RefusalCode ?? "refused"})";
+                    ? $"Feasible · J={ev.ObjectiveScalar?.ToString("0.0000", CultureInfo.InvariantCulture) ?? "—"} · V_cav,min={(ev.MinCriticalSpeedMps is { } vc ? Speed(vc, controller.UnitPreferences) : "Unavailable")}"
+                    : "Infeasible";
                 OptEvalRowsHost.Children.Add(new TextBlock
                 {
                     Text = $"#{ev.EvaluationIndex} · {status} · {ev.WallMs.ToString("0.0", CultureInfo.InvariantCulture)} ms",
                     Classes = { "pnl-cell" },
                     TextWrapping = TextWrapping.Wrap
                 });
+                foreach (var point in exp.Definition.OperatingPoints)
+                    OptEvalRowsHost.Children.Add(PointRow(point, controller.UnitPreferences, ev));
             }
         }
     }
@@ -369,13 +498,20 @@ public partial class OptimizeWorkspaceView : UserControl
             return;
         }
 
-        var pareto = OptimizationProjection.BuildPareto(exp);
-        var parallel = OptimizationProjection.BuildParallelCoords(exp);
+        var prefs = controller.UnitPreferences;
+        var pareto = OptimizationProjection.BuildPareto(exp, prefs);
+        var parallel = OptimizationProjection.BuildParallelCoords(exp, prefs);
         ParetoPlot.Update(pareto, selectedEvalIndex);
         ParallelPlot.Update(parallel, selectedEvalIndex);
 
         OptTableTwinRowsHost.Children.Clear();
         var twinRows = showParallel ? parallel.TableTwinRows : pareto.TableTwinRows;
+        if (showParallel)
+            OptTableTwinRowsHost.Children.Add(new TextBlock
+            {
+                Text = $"Drag ({Labels.ForceUnit(prefs)}) · Critical speed ({Labels.SpeedUnit(prefs)})",
+                Classes = { "pnl-head" }
+            });
         foreach (string row in twinRows)
         {
             OptTableTwinRowsHost.Children.Add(new TextBlock
@@ -427,7 +563,7 @@ public partial class OptimizeWorkspaceView : UserControl
                 ? $" ({selected.BaselineObjectiveDeltaPercent.Value.ToString("+0.00;-0.00;0.00", CultureInfo.InvariantCulture)}% vs baseline)"
                 : "";
             CandidateSummaryText.Text =
-                $"{selected.ProvenanceSummary}{deltaStr}\n" +
+                $"{OptimizationProjection.FormatCandidateProvenance(selected, prefs)}{deltaStr}\n" +
                 $"Evaluations used: {selected.EvaluationsUsed} · Termination: {OptimizationCopy.TerminationLabel(selected.TerminationReason)}";
             CandidateBasisText.Text = pareto.BasisNote;
             AcceptCandidateButton.IsEnabled = !controller.IsOptimizationRunning;

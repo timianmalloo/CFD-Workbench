@@ -125,7 +125,7 @@ public sealed class SectionTabView : UserControl
         string liveSuffix = !runMatchesLiveFoil && liveSurfaceHash is not null
             ? $"|live:{liveSurfaceHash}:{liveEta:0.0000}:{liveAlpha:0.###}"
             : "";
-        string next = view.RunKey + "|" + view.State + "|" + eta + "|" + view.SectionTier?.GoverningEta + "|" + controller.AnalysisUnits + liveSuffix;
+        string next = view.RunKey + "|" + view.State + "|" + eta + "|" + view.SectionTier?.GoverningEta + "|" + controller.UnitPreferences + liveSuffix;
         if (next == key) return;
         key = next;
         Shown = null;
@@ -178,9 +178,30 @@ public sealed class SectionTabView : UserControl
         string revision = Regex.Match(view.Groups.FirstOrDefault(g => g.Title == "Provenance")?.Rows.FirstOrDefault(r => r.Label == "Inputs")?.Value ?? "", @"revision (r\d+)") is { Success: true } m
             ? m.Groups[1].Value : "r?";
         IReadOnlyList<ResultRow>? strip = eta is { } e ? AnalysisProjection.StripAt(view, e).Rows : null;
-        Shown = SectionDisplay.Build(run, tier, source, eta, revision, (bytes, e, a, re) => SectionTier.UnderreadAt(bytes, e, a, re), strip, units: controller.AnalysisUnits);
+        var prefs = controller.UnitPreferences;
+        profile.Preferences = prefs;
+        Shown = SectionDisplay.Build(run, tier, source, eta, revision, (bytes, e, a, re) => SectionTier.UnderreadAt(bytes, e, a, re),
+            strip, units: prefs.System, unitPreferences: prefs);
+        // SectionDisplay's strip group still takes only the system. Use its raw forces, never rounded cell text.
+        if (prefs.ForceMode == ForceUnitMode.WeightEquivalent && Shown.Profile?.Forces is { } forces)
+            Shown = Shown with { Groups = Shown.Groups.Select(group => group.Title != Labels.StripTableHeading
+                ? group : group with { Rows = group.Rows.Select(row => ForceRow(row, forces, prefs)).ToArray() }).ToArray() };
         Tables = Shown.Groups;
         Rebuild();
+    }
+
+    private static ResultRow ForceRow(ResultRow row, SectionForces forces, UnitPreferences prefs)
+    {
+        string Value(double n) => Labels.Sig3(Labels.ForcePerSpan(n, prefs));
+        string unit = Labels.ForcePerSpanUnit(prefs);
+        if (row.Label == Labels.LiftRow) return row with { Value = Value(forces.LiftPerSpan), Unit = unit };
+        if (row.Label == Labels.InducedDragRow) return row with { Value = Value(forces.InducedPerSpan), Unit = unit };
+        if (forces.ProfileLow is not { } low || forces.ProfileHigh is not { } high) return row;
+        if (row.Label == Labels.TotalDragRow) return row with { Value = Value(forces.TotalPerSpan), Unit = unit };
+        if (row.Label != Labels.ProfileDragRow) return row;
+        string band = $"{Value(low)}–{Value(high)}";
+        return forces.ProfileFlags is null ? row with { Value = band, Unit = unit }
+            : row with { Value = $"{band} {unit} {Labels.FlaggedSuffix}", Unit = null };
     }
 
     private void StartLiveSectionSolve(

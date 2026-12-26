@@ -26,6 +26,11 @@ public partial class AnalysisPanel : UserControl
     public AnalysisPanel()
     {
         InitializeComponent();
+        AnalysisUnitsToggleButton.Click += (_, _) =>
+        {
+            if (boundController is { } owner)
+                owner.AnalysisUnits = owner.AnalysisUnits == Units.Metric ? Units.Imperial : Units.Metric;
+        };
         LoadingHost.Content = loading;
         LoadingLabelHelp.Content = EngineeringHelp.Create("hydro.spanwise-loading");
         EngineeringHelp.Add(LoadHelp, "Wing L/D", "hydro.glide-ratio-ld");
@@ -86,15 +91,18 @@ public partial class AnalysisPanel : UserControl
         if (this.FindAncestorOfType<ShellHost>() is not { } host || ReadPoint(host) is not { } inputs) return;
         var (point, water) = inputs;
         var sweep = host.Controller.Sweeps;
+        sweep.BindWorkbench(host.Controller);
         sweep.SourceKind = SweepRecords.SourceCartesian;
-        sweep.SpeedUnit = SweepSpeedUnit.MetersPerSecond;
-        sweep.SpeedsText = point.Speed.ToString(CultureInfo.InvariantCulture);
         sweep.SaltWater = water.SalinityGPerKg > 0;
         sweep.WaterTempText = water.TemperatureC.ToString(CultureInfo.InvariantCulture);
         sweep.DepthSet = point.HRef.HasValue;
         sweep.DepthText = point.HRef?.ToString(CultureInfo.InvariantCulture) ?? "";
-        if (sweep.HasDraft) sweep.RefreshPreview();
-        else sweep.NewSweep();
+        if (sweep.HasDraft)
+        {
+            sweep.SetSpeeds([point.Speed]);
+            sweep.RefreshPreview();
+        }
+        else sweep.NewSweep(point.Speed);
         sweep.SetSubTab(SweepSubTab.ExperimentSetup);
         host.SwitchToManualArea(WorkbenchArea.Experiment);
     }
@@ -300,6 +308,7 @@ public partial class AnalysisPanel : UserControl
     {
         ArgumentNullException.ThrowIfNull(controller);
         boundController = controller;
+        ConditionsBand.UpdateUnitsButton(AnalysisUnitsToggleButton, controller.UnitPreferences);
         binding = true;
         try
         {
@@ -317,7 +326,7 @@ public partial class AnalysisPanel : UserControl
         LoadingEmpty.IsVisible = !hasResult || view.Loading.Count == 0;
         LoadingEmpty.Text = LoadingEmpty.IsVisible ? EmptyText(view) : "";
         loading.IsVisible = !LoadingEmpty.IsVisible;
-        loading.Update(unavailable ? [] : view.Loading, controller.AnalysisUnits);
+        loading.Update(unavailable ? [] : view.Loading, controller.UnitPreferences);
         SectionView.Bind(view, controller);
         ShowSummary();
         RefreshAssistantStatus(controller.Assistant);

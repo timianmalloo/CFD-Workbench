@@ -26,7 +26,7 @@ public partial class ConditionsBand : UserControl
             EngineeringHelp.Create("hydro.lift-coefficient", () => $"α = {AlphaInput.Text}°"));
         EvaluateButton.Click += (_, _) => Activate();
         FindAlphaButton.Click += (_, _) => OpenFindAlpha();
-        SpeedInput.PropertyChanged += (_, args) => { if (args.Property == TextBox.TextProperty) Edited(); };
+        SpeedInput.PropertyChanged += (_, args) => { if (!formattingSpeed && args.Property == TextBox.TextProperty) Edited(); };
         DepthInput.PropertyChanged += (_, args) => { if (args.Property == TextBox.TextProperty) Edited(); };
         AlphaInput.PropertyChanged += (_, args) => { if (args.Property == TextBox.TextProperty) Edited(); };
         WaterInput.SelectionChanged += (_, _) => Edited();
@@ -37,27 +37,68 @@ public partial class ConditionsBand : UserControl
     public event Action? CancelRequested;
     public double? ReferenceChordMeters { get; set; }
 
-    private Units units = Units.Metric;
+    // Keep the SI builder for unbound callers. The shell supplies the complete display preference on attachment.
+    private UnitPreferences preferences = UnitPreferences.ScientificLegacy();
+    private WorkbenchController? owner;
+    private bool formattingSpeed;
     private double? convertedSpeed;       // m/s behind SpeedInput while the box still shows the text a unit change wrote
     private string? convertedText;
 
-    /// <summary>The display units (Ruling 101 3d): the speed box and its unit read kn in Imperial and m/s in Metric, as the results do.</summary>
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        owner = this.FindAncestorOfType<Shell.ShellHost>()?.Controller;
+        if (owner is null) return;
+        owner.UnitsChanged += RefreshUnits;
+        RefreshUnits();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        if (owner is not null) owner.UnitsChanged -= RefreshUnits;
+        owner = null;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    // A mode-only change raises UnitsChanged without changing the system supplied by ModelArea.
+    private void RefreshUnits()
+    {
+        if (owner is not null) Units = owner.AnalysisUnits;
+    }
+
     public Units Units
     {
-        get => units;
+        get => preferences.System;
         set
         {
-            if (units == value) return;
+            Preferences = owner?.UnitPreferences.WithSystem(value) ?? UnitPreferences.RiderDefault(value);
+            TargetLoad.IsVisible = owner?.AnalysisOperatingPoint.Load is not null;
+            TargetLoad.Text = owner?.AnalysisOperatingPoint.Load is double load
+                ? $"Target {Labels.Number(Labels.Force(load, preferences), "0.##")} {Labels.ForceUnit(preferences)}" : "";
+        }
+    }
+
+    private UnitPreferences Preferences
+    {
+        get => preferences;
+        set
+        {
+            if (preferences == value) return;
+            bool changeSpeed = Labels.SpeedUnit(preferences) != Labels.SpeedUnit(value);
             double? metersPerSecond = TryBuildSpeed();
-            units = value;
-            SpeedUnit.Text = SpeedUnitText(value);
+            preferences = value;
+            if (!changeSpeed) return;
+            SpeedUnit.Text = Labels.SpeedUnit(value);
             Avalonia.Automation.AutomationProperties.SetName(SpeedInput,
-                value == Units.Imperial ? "Speed in knots" : "Speed in metres per second");
+                SpeedUnit.Text == "kn" ? "Speed in knots" : "Speed in metres per second");
             if (metersPerSecond is { } speed)
             {
                 convertedSpeed = speed;
-                convertedText = Labels.Number(value == Units.Imperial ? speed * Labels.KnotsPerMeterSecond : speed, "0.##");
-                SpeedInput.Text = convertedText;
+                convertedText = Labels.Number(Labels.Speed(speed, value), "0.##");
+                // A display change must not write a new pending operating point or drop an existing load.
+                formattingSpeed = true;
+                try { SpeedInput.Text = convertedText; }
+                finally { formattingSpeed = false; }
             }
             RefreshDerived();
         }
@@ -73,7 +114,7 @@ public partial class ConditionsBand : UserControl
         {
             AlphaInput.Text = Labels.Number(alpha, "0.00");
             controller.ApplyFoundAlpha(alpha);   // the pending α only; Evaluate stays explicit
-        }, units);
+        }, Units);
         if (TopLevel.GetTopLevel(this) is Window owner)
         {
             FindDialog.RequestedThemeVariant = owner.ActualThemeVariant;
@@ -82,7 +123,15 @@ public partial class ConditionsBand : UserControl
         else FindDialog.Show();
     }
 
-    public static string SpeedUnitText(Units value) => value == Units.Imperial ? "kn" : "m/s";
+    public static string SpeedUnitText(Units value) => Labels.SpeedUnit(UnitPreferences.RiderDefault(value));
+
+    internal static void UpdateUnitsButton(Button button, UnitPreferences prefs)
+    {
+        string label = $"{prefs.System} ({Labels.ForceUnit(prefs)}, {Labels.SpeedUnit(prefs)})";
+        if (button.Content as string == label) return;
+        button.Content = label;
+        Avalonia.Automation.AutomationProperties.SetName(button, $"{label}. Switch display units");
+    }
 
     private double? TryBuildSpeed()
     {
@@ -94,7 +143,7 @@ public partial class ConditionsBand : UserControl
     {
         if (convertedSpeed is { } kept && SpeedInput.Text == convertedText) return kept;
         double typed = Parse(SpeedInput.Text, "ANA-INPUT-SPEED");
-        return units == Units.Imperial ? typed / Labels.KnotsPerMeterSecond : typed;
+        return Labels.SpeedToMetersPerSecond(typed, preferences);
     }
     public bool Running { get; private set; }
 
@@ -152,7 +201,7 @@ public partial class ConditionsBand : UserControl
     /// <summary>An input changed: hand the live point to the controller (Ruling 140), then refresh the derived cells.</summary>
     private void Edited()
     {
-        if (this.FindAncestorOfType<Shell.ShellHost>()?.Controller is { } controller)
+        if (owner is { } controller)
         {
             OperatingPoint? op = null;
             try { op = BuildOperatingPoint(); }

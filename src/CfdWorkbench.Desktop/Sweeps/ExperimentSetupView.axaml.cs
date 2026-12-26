@@ -279,7 +279,7 @@ public partial class ExperimentSetupView : UserControl
         EstimateStorageText.Text = Labels.SweepEstimatedStorage(FormatBytes(preview.EstimatedStorageBytes), FormatBytes(preview.DocumentBytes));
         BasisPreviewText.Text = $"Basis: {preview.BasisLabel} · {preview.NotModelledLabel}";
 
-        var units = controller?.DisplayUnits ?? Units.Metric;
+        var units = controller?.UnitPreferences ?? UnitPreferences.RiderDefault(Units.Metric);
         string speedUnit = Labels.SpeedUnit(units);
         const string cols = "32,88,118,76,92,66,58,58,54";
         PreviewRowsHost.Children.Add(BuildPreviewRow(
@@ -291,7 +291,9 @@ public partial class ExperimentSetupView : UserControl
         {
             string alphaOrLoad = row.AlphaDeg is double a
                 ? string.Create(CultureInfo.InvariantCulture, $"{a:0.##}°")
-                : string.Create(CultureInfo.InvariantCulture, $"Solve ({row.TargetLoadN:0.#} N)");
+                : row.TargetLoadN is { } load
+                    ? FormattableString.Invariant($"Solve ({Labels.Force(load, units):0.#} {Labels.ForceUnit(units)})")
+                    : "—";
             string hc = row.Conditions.DepthOverChord.Value is double vHc ? vHc.ToString("0.00", CultureInfo.InvariantCulture) : "Unavail";
             string fr = row.Conditions.FroudeDepth.Value is double vFr ? vFr.ToString("0.00", CultureInfo.InvariantCulture) : "—";
             string sig = row.Conditions.Sigma.Value is double vSig ? vSig.ToString("0.00", CultureInfo.InvariantCulture) : "—";

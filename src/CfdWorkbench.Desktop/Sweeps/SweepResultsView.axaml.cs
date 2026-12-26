@@ -16,6 +16,7 @@ public partial class SweepResultsView : UserControl
         InitializeComponent();
         EngineeringHelp.Add(MethodHelp, "Polar", "hydro.polar-sweep");
         EngineeringHelp.Add(MethodHelp, "Ncrit", "section.boundary-layer-ncrit");
+        MetricLiftAndDragButton.Click += (_, _) => controller?.SetMetric(SweepCurveMetric.LiftAndDrag);
         MetricClButton.Click += (_, _) => controller?.SetMetric(SweepCurveMetric.Cl);
         MetricCdButton.Click += (_, _) => controller?.SetMetric(SweepCurveMetric.CdWing);
         MetricLdButton.Click += (_, _) => controller?.SetMetric(SweepCurveMetric.LdWing);
@@ -46,6 +47,7 @@ public partial class SweepResultsView : UserControl
         if (controller is null || controller.CurrentProjection() is not { } proj)
         {
             FreshnessBanner.IsVisible = false;
+            SweepAlphaSwitcherBar.IsVisible = false;
             CurveChart.Update(null, -1);
             TableTwinPanel.IsVisible = false;
             InspectorHeading.Text = "Case inspector";
@@ -58,6 +60,8 @@ public partial class SweepResultsView : UserControl
         }
 
         var exp = proj.Stored.Experiment;
+        var prefs = controller.UnitPreferences;
+        MetricLiftAndDragButton.IsChecked = controller.ActiveMetric == SweepCurveMetric.LiftAndDrag;
         MetricClButton.IsChecked = controller.ActiveMetric == SweepCurveMetric.Cl;
         MetricCdButton.IsChecked = controller.ActiveMetric == SweepCurveMetric.CdWing;
         MetricLdButton.IsChecked = controller.ActiveMetric == SweepCurveMetric.LdWing;
@@ -72,24 +76,26 @@ public partial class SweepResultsView : UserControl
         FreshnessBannerText.Text = proj.FreshnessBanner;
         ArchiveSweepButton.IsEnabled = !exp.IsArchived && !controller.IsRunning;
 
-        var chartData = proj.Chart(controller.ActiveMetric, controller.ActiveXAxis, controller.DisplayUnits, controller.GoalSnapshot);
+        var chartData = proj.Chart(controller.ActiveMetric, controller.ActiveXAxis, prefs, controller.GoalSnapshot, controller.SelectedAlphaDeg);
+        UpdateAlphaSwitcher(chartData);
         int selectedIdx = controller.SelectedCaseIndex >= 0 && controller.SelectedCaseIndex < proj.Cases.Count
             ? controller.SelectedCaseIndex
             : (proj.Cases.Count > 0 ? 0 : -1);
         CurveChart.Update(chartData, selectedIdx);
 
         // Table Twin (UI-17, R2-18): aligned tabular Grid columns with pnl-head / pnl-cell (+tnum) and zero ASCII pipes.
-        string unit = Labels.SpeedUnit(controller.DisplayUnits);
-        const string tableCols = "28,76,54,60,68,68,68,72,72,66,*";
+        string unit = Labels.SpeedUnit(prefs);
+        string force = Labels.ForceUnit(prefs);
+        const string tableCols = "28,94,54,82,132,60,68,68,68,72,72,66,*";
         TableTwinRowsHost.Children.Add(BuildTableRow(
             tableCols,
             isHeader: true,
-            "#", $"Speed ({unit})", "α (°)", "CL", "CDi", "CD (N2)", "CD (N4)", "L/D (N2)", "L/D (N4)", "Cm", "Status / Freshness"));
+            "#", $"Speed ({unit})", "α (°)", $"Lift ({force})", $"Drag ({force})", "CL", "CDi", "CD (N2)", "CD (N4)", "L/D (N2)", "L/D (N4)", "Cm", "Status / Freshness"));
 
         foreach (var row in chartData.TableRows)
         {
             int idx = row.CaseIndex;
-            string speedText = Labels.Speed(row.SpeedMetersPerSecond, controller.DisplayUnits).ToString("0.##", CultureInfo.InvariantCulture);
+            string speedText = Fmt(Labels.Speed(row.SpeedMetersPerSecond, prefs));
             Grid rowGrid = row.IsGap
                 ? BuildTableRow(
                     tableCols,
@@ -97,7 +103,7 @@ public partial class SweepResultsView : UserControl
                     (idx + 1).ToString(CultureInfo.InvariantCulture),
                     speedText,
                     Fmt(row.AlphaDeg),
-                    "GAP", "GAP", "GAP", "GAP", "GAP", "GAP", "GAP",
+                    "GAP", "GAP", "GAP", "GAP", "GAP", "GAP", "GAP", "GAP", "GAP",
                     Labels.SweepGapAnnotation(row.FailureCode ?? row.State.ToString(), row.FailureReason ?? row.FreshnessText))
                 : BuildTableRow(
                     tableCols,
@@ -105,6 +111,8 @@ public partial class SweepResultsView : UserControl
                     (idx + 1).ToString(CultureInfo.InvariantCulture),
                     speedText,
                     Fmt(row.AlphaDeg),
+                    row.LiftN is { } lift ? Fmt(Labels.Force(lift, prefs)) : "—",
+                    DragText(row, prefs),
                     Fmt(row.Cl, "0.###"),
                     Fmt(row.Cdi, "0.####"),
                     Fmt(row.CdWingNcrit2, "0.####"),
@@ -154,7 +162,7 @@ public partial class SweepResultsView : UserControl
         {
             var sel = proj.Cases[selectedIdx];
             InspectorHeading.Text = string.Create(CultureInfo.InvariantCulture,
-                $"Case {sel.CaseIndex + 1} · {Labels.Speed(sel.SpeedMetersPerSecond, controller.DisplayUnits):0.##} {unit} · α {Fmt(sel.AlphaDeg)}°");
+                $"Case {sel.CaseIndex + 1} · {Labels.Speed(sel.SpeedMetersPerSecond, prefs):0.##} {unit} · α {Fmt(sel.AlphaDeg)}°");
             InspectorFreshnessText.Text = sel.FreshnessText;
 
             if (sel.IsGap)
@@ -166,6 +174,8 @@ public partial class SweepResultsView : UserControl
             else
             {
                 InspectorGapBox.IsVisible = false;
+                AddScalar($"Lift ({force})", sel.LiftN is { } lift ? Fmt(Labels.Force(lift, prefs)) : "—");
+                AddScalar($"Drag ({force})", DragText(sel, prefs));
                 AddScalar("CL", Fmt(sel.Cl, "0.####"));
                 AddScalar("CDi (Trefftz / Est.)", Fmt(sel.Cdi, "0.#####"));
                 AddScalar("CD wing (Ncrit 2 / 4)", sel.CdWingNcrit2.HasValue
@@ -184,6 +194,43 @@ public partial class SweepResultsView : UserControl
                 AddScalar("Envelope", sel.EnvelopeVerdict);
             }
         }
+    }
+
+    private static string DragText(SweepCaseRow row, UnitPreferences prefs)
+    {
+        string Value(double n) => Fmt(Labels.Force(n, prefs), "0.###");
+        if (row.WingDragNcrit4N is not { } high)
+            return row.InducedDragN is { } induced ? Value(induced) + " induced" : "—";
+        if (row.WingDragNcrit2N is not { } low) return Value(high);
+        string left = Value(Math.Min(low, high)), right = Value(Math.Max(low, high));
+        return left == right ? left : $"{left}–{right}";
+    }
+
+    private void UpdateAlphaSwitcher(SweepChartData data)
+    {
+        var bar = SweepAlphaSwitcherBar;
+        bar.IsVisible = data.Metric == SweepCurveMetric.LiftAndDrag && data.AvailableAlphasDeg.Count > 0;
+        if (!bar.IsVisible) return;
+        // Keep the focused button when a selection or display unit changes.
+        if (!bar.Children.Select(item => (double)item.Tag!).SequenceEqual(data.AvailableAlphasDeg))
+        {
+            bar.Children.Clear();
+            foreach (double alpha in data.AvailableAlphasDeg)
+            {
+                string angle = Labels.Number(alpha, "0.####") + "°";
+                var pill = new ToggleButton { Tag = alpha, Content = $"α {angle}", Classes = { "sweep-chip" } };
+                Avalonia.Automation.AutomationProperties.SetName(pill, $"Angle of attack {angle}");
+                ToolTip.SetTip(pill, $"Plot lift and drag against speed at α {angle}");
+                pill.Click += (_, _) =>
+                {
+                    pill.IsChecked = true;
+                    controller?.SetSelectedAlpha(alpha);
+                };
+                bar.Children.Add(pill);
+            }
+        }
+        foreach (var pill in bar.Children.OfType<ToggleButton>())
+            pill.IsChecked = (double)pill.Tag! == data.SelectedAlphaDeg;
     }
 
     private static Grid BuildTableRow(string colSpec, bool isHeader, params string[] values)

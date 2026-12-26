@@ -16,6 +16,8 @@
                         AutomationProperties.Name="3. Polars — Sweep Results sub-tab" />
           <ToggleButton x:Name="SubTabOptimizeButton" ToolTip.Tip="Set up and review the multi-point goal seeker" Content="4. Optimize"
                         AutomationProperties.Name="4. Optimize — Multipoint Optimization sub-tab" />
+          <Button x:Name="SweepsUnitsToggleButton" Classes="modebar-link" AutomationProperties.Name="Switch display units"
+                  ToolTip.Tip="Switch between metric and imperial display units" />
           <Button x:Name="StudioButton" Content="⇄ Studio" AutomationProperties.Name="⇄ Studio"
                   ToolTip.Tip="Return to CFD Studio on the active foil (Ctrl+\)" />
           <Button x:Name="CadButton" Content="Edit in CAD →" AutomationProperties.Name="Edit in CAD →"
