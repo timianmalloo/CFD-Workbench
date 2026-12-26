@@ -36,6 +36,7 @@ internal static class DesktopHarness
         "--optimize", "--status-strip --part=1/3", "--status-strip --part=2/3", "--setup", "--ui-w7-shell",
         "--status-strip --part=3/3", "--export-cad", "--shell-model", "--studio-viewport",
         "--wave5-ux --part=1/2", "--wave5-ux --part=2/2",
+        "--wave6-ux --part=1/2", "--wave6-ux --part=2/2",
     ];
 
     /// <summary>The mode that runs the wall-clock ceiling check T_TC_Perf_PlanHeldDragFrameMeasured (Ruling 291).</summary>
@@ -106,6 +107,18 @@ internal static class DesktopHarness
             AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
             int rc = InvokeOptionalRunner("VignetteDirectorRunner", "RunCli", [args]);
             Environment.Exit(rc);
+        }
+
+        if (args.Contains("--wave6-ux", StringComparer.Ordinal))
+        {
+            AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
+            CfdWorkbench.Desktop.Tests.DesktopChecks.PrintScaleContext("wave6-ux");
+            CfdWorkbench.Desktop.Tests.ShellWave6FoundationTests.Run();
+            RunOptionalSuite("StudioWave6GrillingAndChartsTests");
+            RunOptionalSuite("Wave6SweepsAndAnalysisChartsTests");
+            RunOptionalSuite("Wave6ResultsRunSetupSettingsTests");
+            RunOptionalSuite("Wave6CfdwPersistenceTests");
+            Environment.Exit(CfdWorkbench.Desktop.Tests.DesktopChecks.ExitCode);
         }
 
         if (args.Contains("--wave5-ux", StringComparer.Ordinal))
@@ -984,7 +997,7 @@ namespace CfdWorkbench.Desktop.Tests
 
         /// <summary>Spawned modes that open Avalonia windows, so each must print the scale line (controller-shell and shell-model open none).</summary>
         private static readonly string[] ScaleModes =
-            ["--section-editor", "--properties-view", "--shell-window", "--plan-canvas", "--views", "--analysis", "--properties-cells", "--status-strip", "--ui-w7-shell", "--ui-w7-cad", "--ui-w7-analysis", "--uia-probe", "--export-cad", "--solver-setup", "--wave10-ui", "--wave11-ai", "--notebook", "--optimize", "--studio-viewport", "--wave5-ux"];
+            ["--section-editor", "--properties-view", "--shell-window", "--plan-canvas", "--views", "--analysis", "--properties-cells", "--status-strip", "--ui-w7-shell", "--ui-w7-cad", "--ui-w7-analysis", "--uia-probe", "--export-cad", "--solver-setup", "--wave10-ui", "--wave11-ai", "--notebook", "--optimize", "--studio-viewport", "--wave5-ux", "--wave6-ux"];
 
         /// <summary>
         /// Pure verdict: over the limit is Fail at a recorded load below a ruled gate (or at it, when <paramref name="failsAtGate"/>),

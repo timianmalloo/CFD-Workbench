@@ -6,7 +6,7 @@ namespace CfdWorkbench.Analysis;
 
 public enum SweepExperimentStatus { Draft, Queued, Running, Completed, Failed, Cancelled }
 public enum SweepCaseFreshness { Current, Historical, Pruned, PayloadFailedCheck, NotComputed }
-public enum SweepCurveMetric { Cl, CdWing, LdWing, Cm }
+public enum SweepCurveMetric { Cl = 0, CdWing = 1, LdWing = 2, Cm = 3, LiftAndDrag = 4 }
 public enum SweepXAxis { AlphaDeg, Speed }
 
 public sealed record SweepStatusSummary(
@@ -66,7 +66,13 @@ public sealed record SweepCurveSeries(
     IReadOnlyList<SweepSeriesSegment> PrimarySegments,
     IReadOnlyList<SweepSeriesSegment> BandUpperSegments,
     IReadOnlyList<SweepSeriesSegment> SecondarySegments,
-    IReadOnlyList<SweepGapMarker> Gaps);
+    IReadOnlyList<SweepGapMarker> Gaps)
+{
+    /// <summary>True when this series plots against <see cref="SweepChartData.SecondaryYAxisLabel"/> (right-hand Y axis, e.g. Total Drag beside Total Lift).</summary>
+    public bool UseSecondaryYAxis { get; init; }
+    /// <summary>Explicit unit string for table-twin and tooltip formatting (e.g. <c>kg</c>, <c>lb</c>, <c>N</c>, <c>lbf</c>).</summary>
+    public string? ValueUnit { get; init; }
+}
 
 public sealed record SweepChartData(
     SweepCurveMetric Metric,
@@ -78,7 +84,17 @@ public sealed record SweepChartData(
     string? UnavailableReason,
     IReadOnlyList<SweepCurveSeries> Series,
     IReadOnlyList<SweepCaseRow> TableRows,
-    string? GoalBandNote);
+    string? GoalBandNote)
+{
+    /// <summary>Right-hand Y-axis label when dual-axis series (<see cref="SweepCurveSeries.UseSecondaryYAxis"/>) are present.</summary>
+    public string? SecondaryYAxisLabel { get; init; }
+    /// <summary>Sorted distinct evaluated angles of attack (°) available for the AoA switcher pill bar.</summary>
+    public IReadOnlyList<double> AvailableAlphasDeg { get; init; } = [];
+    /// <summary>Currently active AoA (°) shown on a Velocity-vs-Lift &amp; Drag chart.</summary>
+    public double? SelectedAlphaDeg { get; init; }
+    /// <summary>Solver tier provenance badge (e.g. <c>VLM + strip · local</c> or <c>OpenFOAM 3D RANS</c>).</summary>
+    public string? SourceTierBadge { get; init; }
+}
 
 public sealed record SweepProjectionResult(
     StoredSweepExperiment Stored,
@@ -92,6 +108,14 @@ public sealed record SweepProjectionResult(
 {
     public SweepChartData Chart(SweepCurveMetric metric, SweepXAxis xAxis, Units units = Units.Metric, GoalStateSweepSnapshot? goal = null) =>
         SweepProjection.BuildChart(this, metric, xAxis, units, goal);
+
+    public SweepChartData Chart(
+        SweepCurveMetric metric,
+        SweepXAxis xAxis,
+        UnitPreferences unitPreferences,
+        GoalStateSweepSnapshot? goal = null,
+        double? selectedAlphaDeg = null) =>
+        SweepProjection.BuildChart(this, metric, xAxis, unitPreferences, goal, selectedAlphaDeg);
 }
 
 /// <summary>
@@ -298,12 +322,52 @@ public static class SweepProjection
         SweepCurveMetric metric,
         SweepXAxis xAxis,
         Units units = Units.Metric,
-        GoalStateSweepSnapshot? goal = null)
+        GoalStateSweepSnapshot? goal = null) =>
+        BuildChart(projection, metric, xAxis, UnitPreferences.ScientificLegacy(units), goal, selectedAlphaDeg: null);
+
+    public static SweepChartData BuildChart(
+        SweepProjectionResult projection,
+        SweepCurveMetric metric,
+        SweepXAxis xAxis,
+        UnitPreferences unitPreferences,
+        GoalStateSweepSnapshot? goal = null,
+        double? selectedAlphaDeg = null)
     {
         ArgumentNullException.ThrowIfNull(projection);
         long started = Stopwatch.GetTimestamp();
         var exp = projection.Stored.Experiment;
         bool isEstimator = exp.Definition.Tier == SweepRecords.TierEstimator;
+
+        var availableAlphas = projection.Cases
+            .Where(c => c.AlphaDeg is { } a && double.IsFinite(a))
+            .Select(c => Math.Round(c.AlphaDeg!.Value, 4))
+            .Distinct()
+            .OrderBy(a => a)
+            .ToArray();
+
+        string speedUnitLabel = Labels.SpeedUnit(unitPreferences);
+        string forceUnitLabel = Labels.ForceUnit(unitPreferences);
+
+        string? goalNote = goal is null
+            ? "Goal-state bands: no Goal state in project"
+            : exp.Definition.HRefMeters is null
+                ? "Cavitation ceiling unavailable — depth not set"
+                : $"Goal-state bands active ({goal.OperatingPoints.Count} operating point(s))";
+
+        if (metric == SweepCurveMetric.LiftAndDrag)
+        {
+            var dual = BuildLiftAndDragChart(
+                projection.Cases,
+                xAxis,
+                unitPreferences,
+                isEstimator,
+                availableAlphas,
+                selectedAlphaDeg,
+                goalNote,
+                sourceTierBadge: TierDisplayName(exp.Definition.Tier));
+            _ = Stopwatch.GetElapsedTime(started);
+            return dual;
+        }
 
         string? unavailable = null;
         if (metric == SweepCurveMetric.Cm)
@@ -328,10 +392,9 @@ public static class SweepProjection
             _ => ("CL", projection.BasisLabel, "CL")
         };
 
-        string speedUnitLabel = units == Units.Imperial ? "kn" : "m/s";
         string xLabel = xAxis == SweepXAxis.AlphaDeg ? "α (°)" : $"Speed ({speedUnitLabel})";
 
-        var groups = GroupForAxis(projection, xAxis, units, speedUnitLabel);
+        var groups = GroupForAxis(projection, xAxis, unitPreferences, speedUnitLabel);
         var seriesList = new List<SweepCurveSeries>(groups.Count);
         int totalGaps = 0;
 
@@ -358,7 +421,7 @@ public static class SweepProjection
             {
                 double xVal = xAxis == SweepXAxis.AlphaDeg
                     ? (row.AlphaDeg ?? 0.0)
-                    : Labels.Speed(row.SpeedMetersPerSecond, units);
+                    : Labels.Speed(row.SpeedMetersPerSecond, unitPreferences);
 
                 if (row.IsGap || unavailable is not null)
                 {
@@ -387,7 +450,7 @@ public static class SweepProjection
                 else if (curPrimary.Count > 0) { primarySegs.Add(new SweepSeriesSegment(curPrimary.ToArray())); curPrimary.Clear(); }
 
                 if (yUpper is { } yu) curUpper.Add(new SweepPlotPoint(row.CaseIndex, xVal, yu, null, ptLabel));
-                else if (curUpper.Count > 0) { upperSegs.Add(new SweepSeriesSegment(curUpper.ToArray())); curUpper.Clear(); }
+                else if (curUpper.Count > 0) { upperSegs.Add(new SweepSeriesSegment(curUpper.ToArray())); upperSegs.Clear(); }
 
                 if (ySecondary is { } ys) curSecondary.Add(new SweepPlotPoint(row.CaseIndex, xVal, ys, null, ptLabel));
                 else if (curSecondary.Count > 0) { secondarySegs.Add(new SweepSeriesSegment(curSecondary.ToArray())); curSecondary.Clear(); }
@@ -406,14 +469,211 @@ public static class SweepProjection
                 gaps));
         }
 
-        string? goalNote = goal is null
-            ? "Goal-state bands: no Goal state in project"
-            : exp.Definition.HRefMeters is null
-                ? "Cavitation ceiling unavailable — depth not set"
-                : $"Goal-state bands active ({goal.OperatingPoints.Count} operating point(s))";
-
         _ = Stopwatch.GetElapsedTime(started);
-        return new SweepChartData(metric, xAxis, title, subtitle, xLabel, yLabel, unavailable, seriesList, projection.Cases, goalNote);
+        return new SweepChartData(metric, xAxis, title, subtitle, xLabel, yLabel, unavailable, seriesList, projection.Cases, goalNote)
+        {
+            AvailableAlphasDeg = availableAlphas,
+            SourceTierBadge = TierDisplayName(exp.Definition.Tier)
+        };
+    }
+
+    internal static SweepChartData BuildLiftAndDragChart(
+        IReadOnlyList<SweepCaseRow> allCases,
+        SweepXAxis xAxis,
+        UnitPreferences unitPreferences,
+        bool isEstimator,
+        IReadOnlyList<double> availableAlphas,
+        double? requestedAlphaDeg,
+        string? goalNote,
+        string sourceTierBadge)
+    {
+        string speedUnit = Labels.SpeedUnit(unitPreferences);
+        string forceUnit = Labels.ForceUnit(unitPreferences);
+
+        double? chosenAlpha = null;
+        if (availableAlphas.Count > 0)
+        {
+            chosenAlpha = requestedAlphaDeg is { } req && double.IsFinite(req)
+                ? availableAlphas.MinBy(a => Math.Abs(a - req))
+                : availableAlphas[(availableAlphas.Count - 1) / 2];
+        }
+
+        IReadOnlyList<SweepCaseRow> sliceRows;
+        double heldVal = 0.0;
+        string heldUnit = "";
+        if (xAxis == SweepXAxis.Speed)
+        {
+            sliceRows = chosenAlpha is { } ca
+                ? allCases.Where(c => c.AlphaDeg is { } a && Math.Abs(a - ca) <= 0.05)
+                    .OrderBy(c => c.SpeedMetersPerSecond)
+                    .ThenBy(c => c.CaseIndex)
+                    .ToArray()
+                : allCases.OrderBy(c => c.SpeedMetersPerSecond).ThenBy(c => c.CaseIndex).ToArray();
+            if (sliceRows.Count == 0)
+                sliceRows = allCases.OrderBy(c => c.SpeedMetersPerSecond).ThenBy(c => c.CaseIndex).ToArray();
+            heldVal = chosenAlpha ?? 0.0;
+            heldUnit = "°";
+        }
+        else
+        {
+            var distinctSpeeds = allCases.Select(c => c.SpeedMetersPerSecond).Distinct().OrderBy(v => v).ToArray();
+            double heldSpeedMps = distinctSpeeds.Length > 0 ? distinctSpeeds[(distinctSpeeds.Length - 1) / 2] : 0.0;
+            sliceRows = distinctSpeeds.Length > 0
+                ? allCases.Where(c => Math.Abs(c.SpeedMetersPerSecond - heldSpeedMps) <= 1e-4)
+                    .OrderBy(c => c.AlphaDeg ?? 0.0)
+                    .ThenBy(c => c.CaseIndex)
+                    .ToArray()
+                : allCases.OrderBy(c => c.AlphaDeg ?? 0.0).ThenBy(c => c.CaseIndex).ToArray();
+            heldVal = Labels.Speed(heldSpeedMps, unitPreferences);
+            heldUnit = speedUnit;
+        }
+
+        var liftSegs = new List<SweepSeriesSegment>();
+        var dragSegs = new List<SweepSeriesSegment>();
+        var dragUpperSegs = new List<SweepSeriesSegment>();
+        var gaps = new List<SweepGapMarker>();
+
+        var curLift = new List<SweepPlotPoint>();
+        var curDrag = new List<SweepPlotPoint>();
+        var curDragUpper = new List<SweepPlotPoint>();
+
+        void FlushLift()
+        {
+            if (curLift.Count > 0) { liftSegs.Add(new SweepSeriesSegment(curLift.ToArray())); curLift.Clear(); }
+        }
+        void FlushDrag()
+        {
+            if (curDrag.Count > 0) { dragSegs.Add(new SweepSeriesSegment(curDrag.ToArray())); curDrag.Clear(); }
+            if (curDragUpper.Count > 0) { dragUpperSegs.Add(new SweepSeriesSegment(curDragUpper.ToArray())); curDragUpper.Clear(); }
+        }
+
+        foreach (var row in sliceRows)
+        {
+            double xVal = xAxis == SweepXAxis.Speed
+                ? Labels.Speed(row.SpeedMetersPerSecond, unitPreferences)
+                : (row.AlphaDeg ?? 0.0);
+
+            if (row.IsGap)
+            {
+                FlushLift();
+                FlushDrag();
+                string code = row.FailureCode ?? row.State.ToString();
+                string reason = row.FailureReason ?? row.FreshnessText;
+                gaps.Add(new SweepGapMarker(row.CaseIndex, xVal, code, reason,
+                    $"Case {row.CaseIndex + 1}: {row.State} — {reason}"));
+                continue;
+            }
+
+            string ptLabel = row.Label ?? $"Case {row.CaseIndex + 1}";
+            if (row.LiftN is { } liftN && double.IsFinite(liftN))
+            {
+                curLift.Add(new SweepPlotPoint(row.CaseIndex, xVal, Labels.Force(liftN, unitPreferences), null, ptLabel));
+            }
+            else
+            {
+                FlushLift();
+            }
+
+            double? dragLowN = null;
+            double? dragHighN = null;
+            if (!isEstimator && row.WingDragNcrit2N is { } wd2 && row.WingDragNcrit4N is { } wd4 && double.IsFinite(wd2) && double.IsFinite(wd4))
+            {
+                dragLowN = Math.Min(wd2, wd4);
+                dragHighN = Math.Max(wd2, wd4);
+            }
+            else if (row.WingDragNcrit4N is { } wdSingle && double.IsFinite(wdSingle))
+            {
+                dragLowN = wdSingle;
+            }
+            else if (row.InducedDragN is { } di && double.IsFinite(di))
+            {
+                dragLowN = di;
+            }
+
+            if (dragLowN is { } dLow)
+            {
+                double shownLow = Labels.Force(dLow, unitPreferences);
+                double? shownHigh = dragHighN is { } dHigh && Math.Abs(dHigh - dLow) > 1e-9
+                    ? Labels.Force(dHigh, unitPreferences)
+                    : null;
+                curDrag.Add(new SweepPlotPoint(row.CaseIndex, xVal, shownLow, shownHigh, ptLabel));
+                if (shownHigh is { } sh)
+                    curDragUpper.Add(new SweepPlotPoint(row.CaseIndex, xVal, sh, null, ptLabel));
+                else if (curDragUpper.Count > 0)
+                {
+                    dragUpperSegs.Add(new SweepSeriesSegment(curDragUpper.ToArray()));
+                    curDragUpper.Clear();
+                }
+            }
+            else
+            {
+                FlushDrag();
+            }
+        }
+        FlushLift();
+        FlushDrag();
+
+        var series = new List<SweepCurveSeries>(2)
+        {
+            new(
+                SeriesId: "total-lift",
+                Label: $"Total Lift ({forceUnit})",
+                HeldValue: heldVal,
+                HeldUnit: heldUnit,
+                StrokePatternIndex: 0,
+                PrimarySegments: liftSegs,
+                BandUpperSegments: [],
+                SecondarySegments: [],
+                Gaps: gaps)
+            {
+                UseSecondaryYAxis = false,
+                ValueUnit = forceUnit
+            },
+            new(
+                SeriesId: "total-drag",
+                Label: isEstimator ? $"Induced Drag ({forceUnit})" : $"Total Drag ({forceUnit})",
+                HeldValue: heldVal,
+                HeldUnit: heldUnit,
+                StrokePatternIndex: 1,
+                PrimarySegments: dragSegs,
+                BandUpperSegments: dragUpperSegs,
+                SecondarySegments: [],
+                Gaps: [])
+            {
+                UseSecondaryYAxis = true,
+                ValueUnit = forceUnit
+            }
+        };
+
+        string title = xAxis == SweepXAxis.Speed
+            ? (chosenAlpha is { } caTitle
+                ? $"Total Lift & Drag vs Velocity (α {Labels.Number(caTitle, "0.##")}°)"
+                : "Total Lift & Drag vs Velocity")
+            : $"Total Lift & Drag vs α ({Labels.Number(heldVal, "0.##")} {heldUnit})";
+
+        string subtitle = isEstimator
+            ? $"Left axis: Total Lift ({forceUnit}) · Right axis: Induced Drag ({forceUnit}, estimator) · {sourceTierBadge}"
+            : $"Left axis: Total Lift ({forceUnit}) · Right axis: Total Drag ({forceUnit}) · {sourceTierBadge}";
+
+        string xLabel = xAxis == SweepXAxis.Speed ? $"Velocity ({speedUnit})" : "α (°)";
+
+        return new SweepChartData(
+            Metric: SweepCurveMetric.LiftAndDrag,
+            XAxis: xAxis,
+            Title: title,
+            Subtitle: subtitle,
+            XAxisLabel: xLabel,
+            YAxisLabel: $"Lift ({forceUnit})",
+            UnavailableReason: null,
+            Series: series,
+            TableRows: allCases,
+            GoalBandNote: goalNote)
+        {
+            SecondaryYAxisLabel = $"Drag ({forceUnit})",
+            AvailableAlphasDeg = availableAlphas,
+            SelectedAlphaDeg = chosenAlpha,
+            SourceTierBadge = sourceTierBadge
+        };
     }
 
     private static (double? Primary, double? Upper, double? Secondary) ExtractMetric(SweepCaseRow row, SweepCurveMetric metric, bool isEstimator) =>
@@ -430,7 +690,7 @@ public static class SweepProjection
 
     private sealed record AxisGroup(string SeriesId, string Label, double HeldValue, string HeldUnit, IReadOnlyList<SweepCaseRow> OrderedRows);
 
-    private static List<AxisGroup> GroupForAxis(SweepProjectionResult projection, SweepXAxis xAxis, Units units, string speedUnitLabel)
+    private static List<AxisGroup> GroupForAxis(SweepProjectionResult projection, SweepXAxis xAxis, UnitPreferences unitPreferences, string speedUnitLabel)
     {
         var exp = projection.Stored.Experiment;
         if (exp.Definition.SourceKind == SweepRecords.SourceGoalState)
@@ -448,7 +708,7 @@ public static class SweepProjection
                 .OrderBy(g => g.Key)
                 .Select(g =>
                 {
-                    double displayV = Labels.Speed(g.Key, units);
+                    double displayV = Labels.Speed(g.Key, unitPreferences);
                     string label = $"{Labels.Number(displayV, "0.##")} {speedUnitLabel}";
                     return new AxisGroup($"v-{g.Key:R}", label, displayV, speedUnitLabel,
                         g.OrderBy(c => c.AlphaDeg ?? 0.0).ThenBy(c => c.CaseIndex).ToArray());

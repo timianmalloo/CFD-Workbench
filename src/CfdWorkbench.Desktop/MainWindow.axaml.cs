@@ -361,7 +361,17 @@ public sealed partial class MainWindow : Window
         if (PickSavePathOverride is not null) return await PickSavePathOverride();
         while (true)
         {
-            var options = new FilePickerSaveOptions { Title = "Save native CFD Workbench project", SuggestedFileName = "foil.cfdw.json" };
+            var options = new FilePickerSaveOptions
+            {
+                Title = "Save native CFD Workbench project",
+                SuggestedFileName = NativeProject.SuggestedFileName,
+                DefaultExtension = "cfdw",
+                FileTypeChoices =
+                [
+                    new FilePickerFileType("CFD Workbench project (*.cfdw)") { Patterns = ["*.cfdw"] },
+                    new FilePickerFileType("Legacy CFD Workbench project (*.cfdw.json)") { Patterns = ["*.cfdw.json"] }
+                ]
+            };
             if (OperatingSystem.IsWindows() && WorkbenchController.EnsureDefaultSaveFolder() is { } start)
                 options.SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(new Uri(start));
             var file = await StorageProvider.SaveFilePickerAsync(options);
@@ -390,7 +400,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            if (!destination.EndsWith(".cfdw.json", StringComparison.OrdinalIgnoreCase))
+            if (!NativeProject.IsProjectPath(destination))
                 throw new ContractError("DOC-TYPE");
             var result = await workbench.SaveAsync(destination);
             // Ruling 253 (W2-Q3 c): a save refused because a claim file is in the folder is the "Save is blocked" dialog, not the generic line.

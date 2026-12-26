@@ -4790,6 +4790,29 @@ internal sealed class RecoveryRowConverter : JsonConverter<RecoveryRow>
 public static class NativeProject
 {
     public const int MaxBytes = 32_000_000;
+    public const string Extension = ".cfdw";
+    public const string LegacyExtension = ".cfdw.json";
+    public const string SuggestedFileName = "foil.cfdw";
+
+    public static bool IsProjectPath(string? path) =>
+        !string.IsNullOrEmpty(path) &&
+        (path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase) ||
+         path.EndsWith(LegacyExtension, StringComparison.OrdinalIgnoreCase));
+
+    public static bool IsProjectPathOrdinal(string? path) =>
+        !string.IsNullOrEmpty(path) &&
+        (path.EndsWith(Extension, StringComparison.Ordinal) ||
+         path.EndsWith(LegacyExtension, StringComparison.Ordinal));
+
+    public static string StripProjectExtension(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        if (path.EndsWith(LegacyExtension, StringComparison.OrdinalIgnoreCase))
+            return path[..^LegacyExtension.Length];
+        if (path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase))
+            return path[..^Extension.Length];
+        return path;
+    }
     // RespectRequiredConstructorParameters: a run row missing a member is refused, never read as a zero (ADR-0011 §3).
     // Every pre-A3a member it now requires was already required by the Exact schema checks in Read.
     static readonly JsonSerializerOptions Options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true, NewLine = "\n", UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow, RespectRequiredConstructorParameters = true, Converters = { new RecoveryRowConverter() } };

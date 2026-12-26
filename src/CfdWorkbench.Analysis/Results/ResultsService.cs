@@ -20,7 +20,8 @@ public static class ResultsService
         string? caseRootDirectory = null,
         IParaViewLocator? paraViewLocator = null,
         string? paraViewOverridePath = null,
-        string? experimentTerminalReason = null)
+        string? experimentTerminalReason = null,
+        UnitPreferences? unitPreferences = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         var snapshot = session.Snapshot();
@@ -32,7 +33,7 @@ public static class ResultsService
         // 1. Project local VLM + strip / Estimator runs (never merged or averaged with CFD runs).
         foreach (var stored in runLedger.Runs)
         {
-            samples.Add(ProjectLocalRun(stored));
+            samples.Add(ProjectLocalRun(stored, unitPreferences));
         }
 
         // 2. Project Area 5 CFD runs + harvested FieldEvidenceRecords.
@@ -44,10 +45,10 @@ public static class ResultsService
         foreach (var stored in cfdLedger.Runs)
         {
             evidenceByRun.TryGetValue(stored.Run.RunId, out var runEvidence);
-            samples.Add(ProjectCfdRun(stored, runEvidence ?? [], caseRootDirectory));
+            samples.Add(ProjectCfdRun(stored, runEvidence ?? [], caseRootDirectory, unitPreferences));
         }
 
-        var smallMultiples = ResultsProjection.BuildSmallMultiples(samples);
+        var smallMultiples = ResultsProjection.BuildSmallMultiples(samples, unitPreferences);
         var ladder = CandidateLadder.RankCandidates(
             cfdLedger.Candidates,
             snapshot.AcceptedId,
@@ -245,7 +246,7 @@ public static class ResultsService
         return FieldEvidenceManifest.EvaluateAskAboutSeparation(sample.Manifest, question);
     }
 
-    private static UnifiedResultSample ProjectLocalRun(StoredRun stored)
+    private static UnifiedResultSample ProjectLocalRun(StoredRun stored, UnitPreferences? unitPreferences = null)
     {
         var run = stored.Run;
         bool intact = stored.Integrity == RunIntegrity.Intact;
@@ -310,10 +311,11 @@ public static class ResultsService
         double? rangeMin = tableEntries.Where(e => e.Value is not null).Select(e => e.Value).DefaultIfEmpty(null).Min();
         double? rangeMax = tableEntries.Where(e => e.Value is not null).Select(e => e.Value).DefaultIfEmpty(null).Max();
 
+        var prefs = unitPreferences ?? UnitPreferences.ScientificLegacy(Units.Metric);
         string methodLabel = run.Tier == "estimator"
             ? $"{Labels.EstimatorChip} ({run.Method.Id} {run.Method.Version})"
             : $"{Labels.VlmChip} ({run.Method.Id} {run.Method.Version})";
-        string depthBasis = ResultsProjection.FormatDepthBasis(run.Op.HRef, run.Op.Datum);
+        string depthBasis = ResultsProjection.FormatDepthBasis(run.Op.HRef, run.Op.Datum, unitPreferences);
         string evidenceLabel = !intact
             ? Labels.PayloadFailed
             : run.Outcome is RunOutcome.Failed f
@@ -325,7 +327,7 @@ public static class ResultsService
             unit: "dimensionless",
             rangeWithBasis: ProvenanceStrip.FormatRange(rangeMin, rangeMax, "sample-range"),
             methodTierAndVersion: methodLabel,
-            sourceRunAndSample: ResultsProjection.FormatRunSampleLabel(run.RunId, run.Op.AlphaDeg, run.Op.Speed),
+            sourceRunAndSample: ResultsProjection.FormatRunSampleLabel(run.RunId, run.Op.AlphaDeg, run.Op.Speed, unitPreferences),
             depthBasis: depthBasis,
             evidenceLabel: evidenceLabel,
             colormapNameAndVersion: ProvenanceStrip.BatlowCrameri,
@@ -335,7 +337,7 @@ public static class ResultsService
         SampleFieldData? cpData = completed && cpValues.Count > 0
             ? new SampleFieldData(
                 RunId: run.RunId,
-                SampleLabel: string.Create(CultureInfo.InvariantCulture, $"α {run.Op.AlphaDeg:0.0}° · V {run.Op.Speed:0.00} m/s"),
+                SampleLabel: string.Create(CultureInfo.InvariantCulture, $"α {run.Op.AlphaDeg:0.0}° · V {Labels.Speed(run.Op.Speed, prefs):0.00} {Labels.SpeedUnit(prefs)}"),
                 MeshHash: null,
                 Variable: "Cp",
                 Unit: "dimensionless",
@@ -374,7 +376,8 @@ public static class ResultsService
     private static UnifiedResultSample ProjectCfdRun(
         StoredCfdRun stored,
         IReadOnlyList<FieldEvidenceRecord> runEvidence,
-        string? caseRootDirectory)
+        string? caseRootDirectory,
+        UnitPreferences? unitPreferences = null)
     {
         var run = stored.Run;
         bool intact = stored.Integrity == CfdRecordIntegrity.Intact;
@@ -387,7 +390,7 @@ public static class ResultsService
             hasSpanwiseLoading: admitted && run.ResidualSummary is not null);
 
         string methodLabel = $"{run.BackendPin.Backend} {run.BackendPin.Version} ({run.BackendPin.Substrate})";
-        string depthBasis = ResultsProjection.FormatDepthBasis(run.Op.HRef, run.Op.Datum);
+        string depthBasis = ResultsProjection.FormatDepthBasis(run.Op.HRef, run.Op.Datum, unitPreferences);
         string? converged = admitted ? CfdRunStateMachine.FormatConvergedLabel(run.ResidualSummary, outputsComplete: true, run.MeshGate) : null;
         string stateDisplay = CfdRunStateMachine.DisplayString(run.CurrentState, run.Events[^1].Reason);
         string evidenceLabel = !intact
@@ -415,26 +418,27 @@ public static class ResultsService
         if (admitted && surfaceEv is not null)
         {
             var (diskCp, diskCf, diskLocs) = TryReadSurfaceRaw(caseRootDirectory, run.RunKey, surfaceEv.RelativePath);
+            string sampleLbl = ResultsProjection.FormatRunSampleLabel(run.RunId, run.Op.AlphaDeg, run.Op.Speed, unitPreferences);
             if (diskCp is { Count: > 0 })
             {
-                cpData = new SampleFieldData(run.RunId, ResultsProjection.FormatRunSampleLabel(run.RunId, run.Op.AlphaDeg, run.Op.Speed),
+                cpData = new SampleFieldData(run.RunId, sampleLbl,
                     run.MeshHash ?? surfaceEv.MeshHash, "Cp", "dimensionless", surfaceEv.Association, methodLabel, depthBasis, evidenceLabel, assocBasis, diskCp, diskLocs);
             }
             else if (cpRange is not null)
             {
-                cpData = new SampleFieldData(run.RunId, ResultsProjection.FormatRunSampleLabel(run.RunId, run.Op.AlphaDeg, run.Op.Speed),
+                cpData = new SampleFieldData(run.RunId, sampleLbl,
                     run.MeshHash ?? surfaceEv.MeshHash, "Cp", cpRange.Unit, surfaceEv.Association, methodLabel, depthBasis, evidenceLabel, assocBasis,
                     [cpRange.Min, 0.5 * (cpRange.Min + cpRange.Max), cpRange.Max], ["min", "mid", "max"]);
             }
 
             if (diskCf is { Count: > 0 })
             {
-                cfData = new SampleFieldData(run.RunId, ResultsProjection.FormatRunSampleLabel(run.RunId, run.Op.AlphaDeg, run.Op.Speed),
+                cfData = new SampleFieldData(run.RunId, sampleLbl,
                     run.MeshHash ?? surfaceEv.MeshHash, "Cf", "dimensionless", surfaceEv.Association, methodLabel, depthBasis, evidenceLabel, assocBasis, diskCf, diskLocs);
             }
             else if (cfRange is not null)
             {
-                cfData = new SampleFieldData(run.RunId, ResultsProjection.FormatRunSampleLabel(run.RunId, run.Op.AlphaDeg, run.Op.Speed),
+                cfData = new SampleFieldData(run.RunId, sampleLbl,
                     run.MeshHash ?? surfaceEv.MeshHash, "Cf", cfRange.Unit, surfaceEv.Association, methodLabel, depthBasis, evidenceLabel, assocBasis,
                     [cfRange.Min, 0.5 * (cfRange.Min + cfRange.Max), cfRange.Max], ["min", "mid", "max"]);
             }
@@ -468,7 +472,7 @@ public static class ResultsService
             unit: primaryUnit,
             rangeWithBasis: rangeWithBasis,
             methodTierAndVersion: methodLabel,
-            sourceRunAndSample: ResultsProjection.FormatRunSampleLabel(run.RunId, run.Op.AlphaDeg, run.Op.Speed),
+            sourceRunAndSample: ResultsProjection.FormatRunSampleLabel(run.RunId, run.Op.AlphaDeg, run.Op.Speed, unitPreferences),
             depthBasis: depthBasis,
             evidenceLabel: evidenceLabel,
             colormapNameAndVersion: cmap,

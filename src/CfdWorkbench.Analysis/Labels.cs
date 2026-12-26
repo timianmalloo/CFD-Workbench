@@ -121,11 +121,16 @@ public static class Labels
 
     /// <summary>COPY-280 form: "&lt;speed&gt; &lt;unit&gt; · &lt;water&gt; &lt;temperature&gt; °C · as the band", from the live conditions.</summary>
     public static string ConditionsSummary(double speedMetersPerSecond, WaterRecord water, Units units) =>
-        Number(units == Units.Imperial ? speedMetersPerSecond * KnotsPerMeterSecond : speedMetersPerSecond, "0.##") +
-        (units == Units.Imperial ? " kn" : " m/s") + " · " + (water.SalinityGPerKg > 0 ? "salt" : "fresh") + " " +
+        ConditionsSummary(speedMetersPerSecond, water, UnitPreferences.ScientificLegacy(units));
+
+    public static string ConditionsSummary(double speedMetersPerSecond, WaterRecord water, UnitPreferences prefs) =>
+        Number(Speed(speedMetersPerSecond, prefs), "0.##") +
+        " " + SpeedUnit(prefs) + " · " + (water.SalinityGPerKg > 0 ? "salt" : "fresh") + " " +
         Number(water.TemperatureC, "0.#") + " °C · as the band";
 
     public const double KnotsPerMeterSecond = 1.9438444924406;
+    public const double StandardGravity = 9.80665;
+    public const double KilogramsForcePerNewton = 1.0 / StandardGravity;
 
     public const string WingDragLabel ="Drag (Wing only)"; // COPY-354, Ruling 109
     public const string WingDragNote = "Wing only: induced (VLM + strip) plus profile (polar). Not a total."; // COPY-330
@@ -150,12 +155,37 @@ public static class Labels
     public const string AxisPlate = "x/c 0 → 1"; // COPY-409
     /// <summary>COPY-408: <paramref name="margin"/> is "clear of", "inside" or "at or past"; the speed is shown in the unit of <paramref name="units"/>.</summary>
     public static string ProfileCavitation(double sigma, double cpMin, string margin, double marginPercent, double vcritMetersPerSecond, Units units) =>
+        ProfileCavitation(sigma, cpMin, margin, marginPercent, vcritMetersPerSecond, UnitPreferences.ScientificLegacy(units));
+
+    public static string ProfileCavitation(double sigma, double cpMin, string margin, double marginPercent, double vcritMetersPerSecond, UnitPreferences prefs) =>
         "σ " + Number(sigma, "0.00") + " · −Cp_min " + Number(-cpMin, "0.00") + " · " + margin + " the " + Number(marginPercent, "0") +
-        " % margin · V_crit " + Number(Speed(vcritMetersPerSecond, units), "0.0") + " " + SpeedUnit(units);
+        " % margin · V_crit " + Number(Speed(vcritMetersPerSecond, prefs), "0.0") + " " + SpeedUnit(prefs);
+
     public static double Speed(double metersPerSecond, Units units) => units == Units.Imperial ? metersPerSecond * KnotsPerMeterSecond : metersPerSecond;
     public static string SpeedUnit(Units units) => units == Units.Imperial ? "kn" : "m/s";
+    public static double Speed(double metersPerSecond, UnitPreferences prefs) =>
+        (prefs.SpeedMode == SpeedUnitMode.Knots || prefs.System == Units.Imperial) ? metersPerSecond * KnotsPerMeterSecond : metersPerSecond;
+    public static string SpeedUnit(UnitPreferences prefs) =>
+        (prefs.SpeedMode == SpeedUnitMode.Knots || prefs.System == Units.Imperial) ? "kn" : "m/s";
+    public static double SpeedToMetersPerSecond(double shownSpeed, UnitPreferences prefs) =>
+        (prefs.SpeedMode == SpeedUnitMode.Knots || prefs.System == Units.Imperial) ? shownSpeed / KnotsPerMeterSecond : shownSpeed;
+
+    public static double Force(double newtons, Units units) => units == Units.Imperial ? newtons * LbfPerNewton : newtons;
+    public static string ForceUnit(Units units) => units == Units.Imperial ? "lbf" : "N";
+    public static double Force(double newtons, UnitPreferences prefs) => prefs.ForceMode == ForceUnitMode.WeightEquivalent
+        ? (prefs.System == Units.Imperial ? newtons * LbfPerNewton : newtons * KilogramsForcePerNewton)
+        : Force(newtons, prefs.System);
+    public static string ForceUnit(UnitPreferences prefs) => prefs.ForceMode == ForceUnitMode.WeightEquivalent
+        ? (prefs.System == Units.Imperial ? "lb" : "kg")
+        : ForceUnit(prefs.System);
+    public static double ForceToNewtons(double shownForce, UnitPreferences prefs) => prefs.ForceMode == ForceUnitMode.WeightEquivalent
+        ? (prefs.System == Units.Imperial ? shownForce / LbfPerNewton : shownForce * StandardGravity)
+        : (prefs.System == Units.Imperial ? shownForce / LbfPerNewton : shownForce);
+
     public static double Depth(double meters, Units units) => units == Units.Imperial ? meters / FeetPerMeter : meters;
     public static string DepthUnit(Units units) => units == Units.Imperial ? "ft" : "m";
+    public static double Depth(double meters, UnitPreferences prefs) => Depth(meters, prefs.System);
+    public static string DepthUnit(UnitPreferences prefs) => DepthUnit(prefs.System);
 
     /// <summary>Plain-English validation messages for operating-point input contract codes (F-29).</summary>
     public static string InputErrorMessage(string code) => code switch
@@ -363,11 +393,17 @@ public static class Labels
 
     // ---- SFV: Lift and Drag vectors on the Section profile (Rulings 127, 128, 130; the 16 approved labels, COPY-SF1..SF16) ----
     public const double LbfPerNewton = 1 / 4.4482216152605, FeetPerMeter = 0.3048;
-    /// <summary>The Units switch for a force per span: N/m to lbf/ft.</summary>
+    /// <summary>The Units switch for a force per span: N/m to lbf/ft (or kg/m to lb/ft under weight-equivalent force mode).</summary>
     public static double ForcePerSpan(double newtonsPerMeter, Units units) => units == Units.Imperial ? newtonsPerMeter * LbfPerNewton * FeetPerMeter : newtonsPerMeter;
+    public static double ForcePerSpan(double newtonsPerMeter, UnitPreferences prefs) => prefs.ForceMode == ForceUnitMode.WeightEquivalent
+        ? (prefs.System == Units.Imperial ? newtonsPerMeter * LbfPerNewton * FeetPerMeter : newtonsPerMeter * KilogramsForcePerNewton)
+        : ForcePerSpan(newtonsPerMeter, prefs.System);
     /// <summary>N·m/m to lbf·ft/ft. A moment per span has the dimension of a force, so 1 N·m/m = 0.224809 lbf·ft/ft (not 0.737562).</summary>
     public static double MomentPerSpan(double newtonMetersPerMeter, Units units) => units == Units.Imperial ? newtonMetersPerMeter * LbfPerNewton : newtonMetersPerMeter;
     public static string ForcePerSpanUnit(Units units) => units == Units.Imperial ? "lbf/ft" : "N/m";
+    public static string ForcePerSpanUnit(UnitPreferences prefs) => prefs.ForceMode == ForceUnitMode.WeightEquivalent
+        ? (prefs.System == Units.Imperial ? "lb/ft" : "kg/m")
+        : ForcePerSpanUnit(prefs.System);
     public static string MomentPerSpanUnit(Units units) => units == Units.Imperial ? "lbf·ft/ft" : "N·m/m";
 
     /// <summary>Three significant figures, trailing zeros kept so the precision reads (479, 0.230, 1230); a minus sign is U+2212.</summary>
@@ -477,7 +513,7 @@ public static class Labels
         "DOC-SAVE-PENDING" => SaveFailed("another save is still running", code, "Wait for it to finish, then Retry."), // COPY-416
         "DOC-CLOSED" => SaveFailed("this project was closed", code, "Open the project again."), // COPY-417
         "DOC-SIZE" => SaveFailed("the project is larger than CFD Workbench can save", code, "Save As won't help; remove content first."), // COPY-418
-        "DOC-TYPE" => SaveFailed("the file name must end in .cfdw.json", code, "Choose another name."), // COPY-419
+        "DOC-TYPE" => SaveFailed("the file name must end in .cfdw", code, "Choose another name."), // COPY-419
         "DSL-DRAFT-OWNED" or "DSL-INVALID-NUMERIC" => SaveFailed("a change is still in progress", code, "Finish or cancel the change, then Save."), // COPY-420
         "DOC-HASH" or "DOC-OPERATION" or "DOC-SAVE-CAPTURE" or "DOC-INTEGRITY" or "DOC-ID" or "DOC-EMPTY" =>
             SaveFailed("CFD Workbench's own check of the project data failed", code, "Retry; if it happens again, Save As and report it."), // COPY-422

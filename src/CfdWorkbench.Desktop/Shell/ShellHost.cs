@@ -721,30 +721,43 @@ public sealed class ShellHost : Grid
         if (applyingLoadedUnits) return;
         unitsChosen = true;
         if (Preferences is null) return;
-        string value = Controller.AnalysisUnits == CfdWorkbench.Analysis.Units.Imperial ? DisplayPreferences.Imperial : DisplayPreferences.Metric;
-        UnitsSaved = SaveUnitsAsync(Preferences, value);
+        var prefs = Controller.UnitPreferences;
+        string unitsValue = prefs.System == CfdWorkbench.Analysis.Units.Imperial ? DisplayPreferences.Imperial : DisplayPreferences.Metric;
+        string forceValue = prefs.ForceMode == CfdWorkbench.Analysis.ForceUnitMode.Scientific ? DisplayPreferences.ForceNewtons : DisplayPreferences.ForceMass;
+        string speedValue = prefs.SpeedMode == CfdWorkbench.Analysis.SpeedUnitMode.SystemDefault ? DisplayPreferences.SpeedMetersPerSecond : DisplayPreferences.SpeedKnots;
+        UnitsSaved = SaveUnitPreferencesAsync(Preferences, unitsValue, forceValue, speedValue);
     }
 
     /// <summary>
-    /// Applies the persisted units at startup: no write back. A choice made before the read finishes wins over it. The read of
-    /// the shared display file is recorded once, as <c>display.load</c>, by <see cref="LoadTextSizeAsync"/>.
+    /// Applies the persisted units (system + force mode + speed mode) at startup: no write back. A choice made before the read finishes wins over it.
+    /// The read of the shared display file is recorded once, as <c>display.load</c>, by <see cref="LoadTextSizeAsync"/>.
     /// </summary>
     private async Task LoadUnitsAsync(PreferenceStore preferences)
     {
-        var load = await preferences.LoadUnitsAsync(CancellationToken.None);
+        var load = await preferences.LoadUnitPreferencesAsync(CancellationToken.None);
         await OnUiThread(() =>
         {
             if (unitsChosen) return;
             applyingLoadedUnits = true;
-            try { Controller.AnalysisUnits = load.Units == DisplayPreferences.Imperial ? CfdWorkbench.Analysis.Units.Imperial : CfdWorkbench.Analysis.Units.Metric; }
+            try
+            {
+                var system = load.Units == DisplayPreferences.Imperial ? CfdWorkbench.Analysis.Units.Imperial : CfdWorkbench.Analysis.Units.Metric;
+                var forceMode = load.ForceUnit == DisplayPreferences.ForceNewtons
+                    ? CfdWorkbench.Analysis.ForceUnitMode.Scientific
+                    : CfdWorkbench.Analysis.ForceUnitMode.WeightEquivalent;
+                var speedMode = load.SpeedUnit == DisplayPreferences.SpeedMetersPerSecond
+                    ? CfdWorkbench.Analysis.SpeedUnitMode.SystemDefault
+                    : CfdWorkbench.Analysis.SpeedUnitMode.Knots;
+                Controller.UnitPreferences = new CfdWorkbench.Analysis.UnitPreferences(system, forceMode, speedMode);
+            }
             finally { applyingLoadedUnits = false; }
         });
     }
 
-    private async Task SaveUnitsAsync(PreferenceStore preferences, string units)
+    private async Task SaveUnitPreferencesAsync(PreferenceStore preferences, string units, string forceUnit, string speedUnit)
     {
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
-        var save = await preferences.SaveUnitsAsync(units, CancellationToken.None);
+        var save = await preferences.SaveUnitPreferencesAsync(units, forceUnit, speedUnit, CancellationToken.None);
         ShellEvents.Record("display.save", save.Outcome, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds,
             Guid.NewGuid().ToString("N"), code: save.Code, trigger: "units", publicationKnown: save.PublicationKnown,
             durabilityConfirmed: save.DurabilityConfirmed, retried: save.Retried);
@@ -848,7 +861,13 @@ public sealed class ShellHost : Grid
         var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "Open FoilDSL or CFD Workbench project",
-            AllowMultiple = false
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("CFD Workbench & FoilDSL files (*.cfdw, *.foil)") { Patterns = ["*.cfdw", "*.foil", "*.cfdw.json"] },
+                new FilePickerFileType("CFD Workbench project (*.cfdw)") { Patterns = ["*.cfdw", "*.cfdw.json"] },
+                new FilePickerFileType("FoilDSL geometry (*.foil)") { Patterns = ["*.foil"] }
+            ]
         });
         if (files.Count == 0) return;
         using var file = files[0];
@@ -1404,6 +1423,7 @@ public sealed class ShellHost : Grid
         {
             var dialog = new Assistant.AssistantSettingsDialog(Controller.Assistant)
             {
+                DataContext = Controller,
                 RequestedThemeVariant = owner.ActualThemeVariant
             };
             await dialog.ShowDialog(owner);

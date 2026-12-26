@@ -101,10 +101,11 @@ public static class SectionDisplay
 
     public static SectionView Build(AnalysisRun run, SectionTierResult tier, byte[]? source, double? selectedEta,
         string? revision = null, UnderreadSeam? underread = null, IReadOnlyList<ResultRow>? strip = null,
-        CancellationToken cancellation = default, Units units = Units.Metric)
+        CancellationToken cancellation = default, Units units = Units.Metric, UnitPreferences? unitPreferences = null)
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(tier);
+        var prefs = unitPreferences ?? UnitPreferences.ScientificLegacy(units);
         SectionStationResult governing = tier.Stations.MinBy(s => Math.Abs(s.Eta - tier.GoverningEta))!;
         SectionStationResult? picked = selectedEta is { } eta
             ? tier.Stations.Where(s => Math.Abs(s.Eta - Math.Abs(eta)) <= SelectionTolerance).MinBy(s => Math.Abs(s.Eta - Math.Abs(eta)))
@@ -147,7 +148,7 @@ public static class SectionDisplay
         string none = cav.Reason is { } why ? Labels.UnavailableBecause(why) : "";
         screen.Add(R(Labels.SigmaLabel, cav.Sigma is { } sigma ? N(sigma, "0.00") : none));
         screen.Add(R(Labels.CpMinLabel, cav.CpMin is { } cp ? N(-cp, "0.00") : none));
-        screen.Add(R(Labels.VcritLabel, cav.CriticalSpeed is { } vc ? N(Labels.Speed(vc, units), "0.##") : none, cav.CriticalSpeed is null ? null : Labels.SpeedUnit(units)));
+        screen.Add(R(Labels.VcritLabel, cav.CriticalSpeed is { } vc ? N(Labels.Speed(vc, prefs), "0.##") : none, cav.CriticalSpeed is null ? null : Labels.SpeedUnit(prefs)));
         screen.Add(R("Margin", N(100 * cav.MarginFraction, "0.#"), "%", Labels.MarginLabel));
         if (cav.GoverningDepth is { } depth && tier.Stations.Count > 0)
             screen.Add(R("Governing station", Labels.StationCavitationLine(tier.GoverningEta, depth, tier.JudgedCount)));
@@ -214,13 +215,13 @@ public static class SectionDisplay
             groups.Add(new("Polar", polar));
         }
 
-        var charts = Charts(run, tier, station, section, source, revision, cancellation, units);
+        var charts = Charts(run, tier, station, section, source, revision, cancellation, prefs);
         var table = tier.Stations.Where(s => s.PanelUnderread is not null || s.Eta == station.Eta || s.Eta == governing.Eta)
             .OrderBy(s => s.Eta).Select(s => new StationTableRow(s.Eta, "η " + N(s.Eta, "0.###"), N(s.AlphaEffDeg, "0.00"),
                 s.TipNotJudged ? Labels.NotJudged(s) : N(-s.Estimate.Panel.CpMin, "0.###"),
                 s.TipNotJudged ? Labels.NotJudged(s) : CavitationWord(s.Cavitation.State), s.Eta == station.Eta,
                 s.PanelUnderread is null ? Labels.UnderreadNotMeasured : null)).ToArray();
-        return new(station.Eta, isGoverning, name, groups, charts, solves, table, Profile(station, units, forces) with { ForcesNotJudged = notJudged },
+        return new(station.Eta, isGoverning, name, groups, charts, solves, table, Profile(station, prefs, forces) with { ForcesNotJudged = notJudged },
             Labels.StationsShown(table.Length, tier.JudgedCount)); // Ruling 147
     }
 
@@ -285,7 +286,7 @@ public static class SectionDisplay
         return (best, side);
     }
 
-    private static SectionProfile Profile(SectionStationResult station, Units units, SectionForces? forces)
+    private static SectionProfile Profile(SectionStationResult station, UnitPreferences prefs, SectionForces? forces)
     {
         PanelResult panel = station.Estimate.Panel;
         PanelCp[] outline = panel.Upper.Concat(panel.Lower).ToArray();
@@ -299,7 +300,7 @@ public static class SectionDisplay
                 CavitationState.Clear => "clear of",
                 CavitationState.InsideMargin => "inside",
                 _ => "at or past"
-            }, 100 * cav.MarginFraction, vcrit, units)
+            }, 100 * cav.MarginFraction, vcrit, prefs)
             : cav.Reason == Cavitation.DepthNotSet ? "σ " + Labels.DepthNotSet // the band's own state, COPY-45; no number without a depth
             : null;
         return new(outline, at, side, outline.Min(p => p.Cp), outline.Max(p => p.Cp), Labels.SectionCaption(station.Eta),
@@ -307,7 +308,7 @@ public static class SectionDisplay
     }
 
     private static IReadOnlyList<ChartModel> Charts(AnalysisRun run, SectionTierResult tier, SectionStationResult station,
-        NeuralFoilSection? section, byte[]? source, string? revision, CancellationToken cancellation, Units units)
+        NeuralFoilSection? section, byte[]? source, string? revision, CancellationToken cancellation, UnitPreferences prefs)
     {
         PanelResult panel = station.Estimate.Panel;
         (double cpX, _) = CpMinLocation(panel);
@@ -357,12 +358,12 @@ public static class SectionDisplay
             charts.Add(new("transition", "Transition", [tr], Labels.TransitionLegend(revision ?? run.Inputs.AcceptedId, station.Reynolds), Labels.PolarSurrogate));
         }
 
-        charts.Add(Bucket(run, tier, station, source, cancellation, units));
+        charts.Add(Bucket(run, tier, station, source, cancellation, prefs));
         return charts;
     }
 
     private static ChartModel Bucket(AnalysisRun run, SectionTierResult tier, SectionStationResult station, byte[]? source,
-        CancellationToken cancellation, Units units)
+        CancellationToken cancellation, UnitPreferences prefs)
     {
         string label = Labels.EstimatorLabelNoDepth;
         if (source is null || station.Depth is not { } depth || depth <= 0)
@@ -378,13 +379,13 @@ public static class SectionDisplay
             PanelResult r = prepared.Solve(a, cancellation);
             if (-r.CpMin <= 0 || !(numerator > 0)) continue;
             sigmaRequired.Add(new ChartPoint(r.Cl, -r.CpMin));
-            vCrit.Add(new ChartPoint(r.Cl, Labels.Speed(Math.Sqrt(2 * numerator / (run.Water.Rho * -r.CpMin)), units)));
+            vCrit.Add(new ChartPoint(r.Cl, Labels.Speed(Math.Sqrt(2 * numerator / (run.Water.Rho * -r.CpMin)), prefs)));
         }
         double sigma = numerator / (0.5 * run.Water.Rho * run.Op.Speed * run.Op.Speed);
         var s1 = new ChartPlot("σ required", "Cl", "σ required (−Cp_min)", false, [new("σ required", sigmaRequired, false, "dot", 0)],
             [new("operating σ", station.Estimate.Cl, sigma)]);
-        var s2 = new ChartPlot("V_crit", "Cl", "V_crit (" + Labels.SpeedUnit(units) + ")", false, [new("V_crit", vCrit, false, "dot", 0)],
-            [new("operating speed", station.Estimate.Cl, Labels.Speed(run.Op.Speed, units))]);
+        var s2 = new ChartPlot("V_crit", "Cl", "V_crit (" + Labels.SpeedUnit(prefs) + ")", false, [new("V_crit", vCrit, false, "dot", 0)],
+            [new("operating speed", station.Estimate.Cl, Labels.Speed(run.Op.Speed, prefs))]);
         return new("bucket", "Bucket", [s1, s2], Labels.BucketLegend + " · " + tier.Cavitation.ScreenText, label);
     }
 

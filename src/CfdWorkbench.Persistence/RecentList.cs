@@ -37,7 +37,7 @@ public static class RecentList
     {
         if (string.IsNullOrEmpty(path) || path.Contains('\0') || !(path.StartsWith('/') || OperatingSystem.IsWindows() && IsDriveAbsolute(path))) return false;
         if (Encoding.UTF8.GetByteCount(path) > MaxPathBytes) return false;
-        return path.EndsWith(".cfdw.json", StringComparison.Ordinal) || path.EndsWith(".foil", StringComparison.Ordinal);
+        return CfdWorkbench.Core.NativeProject.IsProjectPathOrdinal(path) || path.EndsWith(".foil", StringComparison.Ordinal);
     }
 
     // The Windows store admits drive-letter absolute paths only (WindowsProjectStore.ParsePath), so the list stores no other form there.

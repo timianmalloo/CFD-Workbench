@@ -1,10 +1,16 @@
 using System.Globalization;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Explain;
+using CfdWorkbench.Desktop.Common;
 using CfdWorkbench.Desktop.Shell;
+using CfdWorkbench.Desktop.Sweeps;
 using static CfdWorkbench.Desktop.Tests.PropertiesViewTests;
 
 namespace CfdWorkbench.Desktop.Tests;
@@ -23,7 +29,11 @@ public static class UnitsSwitchTests
         DesktopChecks.Check("Units_Switch_ChangesForceAndSpeed_KeysAndStoredValuesUnchanged", () =>
         {
             using var controller = Evaluated();
+            // Default RiderDefault: kg <-> lb forces, universal knots (kn) speeds in both Metric and Imperial.
             VerifySwitch(controller, units => controller.AnalysisUnits = units);
+            // ScientificLegacy override: N <-> lbf forces, m/s <-> kn speeds.
+            controller.UnitPreferences = UnitPreferences.ScientificLegacy(Units.Metric);
+            VerifyScientificSwitch(controller, units => controller.AnalysisUnits = units);
         });
     }
 
@@ -37,45 +47,79 @@ public static class UnitsSwitchTests
         return controller;
     }
 
-    /// <summary>GEO-09 / ANA-18: <paramref name="choose"/> switches the units; force and speed rows convert, nothing else moves.</summary>
+    /// <summary>GEO-09 / ANA-18 (Wave 6 RiderDefault): <paramref name="choose"/> switches Metric (kg, kn) &lt;-&gt; Imperial (lb, kn); force rows convert by 2.20462, universal kn speeds stay in kn, nothing else moves.</summary>
     private static void VerifySwitch(WorkbenchController controller, Action<Units> choose)
     {
+        var metric = Rows(controller);
+        string key = controller.AnalysisView.RunKey ?? throw new Exception("no run key");
+        double speed = controller.AnalysisOperatingPoint.Speed;
+        if (!metric.Any(row => row.Unit == "kg") || !metric.Any(row => row.Unit == "kn"))
+            throw new Exception("the RiderDefault Metric fixture shows no kg and kn rows");
+        choose(Units.Imperial);
+        var imperial = Rows(controller);
+        if (imperial.Count != metric.Count) throw new Exception($"{metric.Count} rows became {imperial.Count}");
+        int converted = 0;
+        const double lbPerKg = 9.80665 / 4.4482216152605;
+        for (int i = 0; i < metric.Count; i++)
         {
-            var metric = Rows(controller);
-            string key = controller.AnalysisView.RunKey ?? throw new Exception("no run key");
-            double speed = controller.AnalysisOperatingPoint.Speed;
-            if (!metric.Any(row => row.Unit == "N") || !metric.Any(row => row.Unit == "m/s"))
-                throw new Exception("the Metric fixture shows no N and m/s rows");
-            choose(Units.Imperial);
-            var imperial = Rows(controller);
-            if (imperial.Count != metric.Count) throw new Exception($"{metric.Count} rows became {imperial.Count}");
-            int converted = 0;
-            for (int i = 0; i < metric.Count; i++)
+            var (m, p) = (metric[i], imperial[i]);
+            if (m.Unit == "kg")
             {
-                var (m, p) = (metric[i], imperial[i]);
-                double factor = m.Unit == "N" ? 4.4482216152605 : m.Unit == "m/s" ? 1.9438444924406 : 0;
-                if (factor == 0)
-                {
-                    if (m != p) throw new Exception($"{m.Label} changed: {m} -> {p}");
-                    continue;
-                }
-                string unit = m.Unit == "N" ? "lbf" : "kn";
-                if (p.Unit != unit || m.Label != p.Label) throw new Exception($"{m.Label}: {m.Unit} -> {p.Unit}");
+                if (p.Unit != "lb" || m.Label != p.Label) throw new Exception($"{m.Label}: {m.Unit} -> {p.Unit}");
                 if (double.TryParse(m.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double was) &&
                     double.TryParse(p.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double now))
                 {
-                    bool metricIsNewtons = m.Unit == "N";
-                    double expected = metricIsNewtons ? was / factor : was * factor;
+                    double expected = was * lbPerKg;
                     if (Math.Abs(expected - now) > 0.011 + Math.Abs(expected) * 1e-3) throw new Exception($"{m.Label}: {m.Value} {m.Unit} -> {p.Value} {p.Unit}");
                 }
                 converted++;
+                continue;
             }
-            if (converted == 0) throw new Exception("no row was converted");
-            if (controller.AnalysisView.RunKey != key || controller.AnalysisOperatingPoint.Speed != speed)
-                throw new Exception($"run key '{key}' or stored speed {speed} changed: '{controller.AnalysisView.RunKey}' {controller.AnalysisOperatingPoint.Speed}");
-            choose(Units.Metric);
-            if (!Rows(controller).SequenceEqual(metric)) throw new Exception("Metric did not return the Metric rows");
+            if (m != p) throw new Exception($"{m.Label} changed unexpectedly: {m} -> {p}");
         }
+        if (converted == 0) throw new Exception("no force row was converted from kg to lb");
+        if (controller.AnalysisView.RunKey != key || controller.AnalysisOperatingPoint.Speed != speed)
+            throw new Exception($"run key '{key}' or stored speed {speed} changed: '{controller.AnalysisView.RunKey}' {controller.AnalysisOperatingPoint.Speed}");
+        choose(Units.Metric);
+        if (!Rows(controller).SequenceEqual(metric)) throw new Exception("Metric did not return the Metric rows");
+    }
+
+    private static void VerifyScientificSwitch(WorkbenchController controller, Action<Units> choose)
+    {
+        var metric = Rows(controller);
+        string key = controller.AnalysisView.RunKey ?? throw new Exception("no run key");
+        double speed = controller.AnalysisOperatingPoint.Speed;
+        if (!metric.Any(row => row.Unit == "N") || !metric.Any(row => row.Unit == "m/s"))
+            throw new Exception("the ScientificLegacy Metric fixture shows no N and m/s rows");
+        choose(Units.Imperial);
+        var imperial = Rows(controller);
+        if (imperial.Count != metric.Count) throw new Exception($"{metric.Count} rows became {imperial.Count}");
+        int converted = 0;
+        for (int i = 0; i < metric.Count; i++)
+        {
+            var (m, p) = (metric[i], imperial[i]);
+            double factor = m.Unit == "N" ? 4.4482216152605 : m.Unit == "m/s" ? 1.9438444924406 : 0;
+            if (factor == 0)
+            {
+                if (m != p) throw new Exception($"{m.Label} changed: {m} -> {p}");
+                continue;
+            }
+            string unit = m.Unit == "N" ? "lbf" : "kn";
+            if (p.Unit != unit || m.Label != p.Label) throw new Exception($"{m.Label}: {m.Unit} -> {p.Unit}");
+            if (double.TryParse(m.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double was) &&
+                double.TryParse(p.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double now))
+            {
+                bool metricIsNewtons = m.Unit == "N";
+                double expected = metricIsNewtons ? was / factor : was * factor;
+                if (Math.Abs(expected - now) > 0.011 + Math.Abs(expected) * 1e-3) throw new Exception($"{m.Label}: {m.Value} {m.Unit} -> {p.Value} {p.Unit}");
+            }
+            converted++;
+        }
+        if (converted == 0) throw new Exception("no row was converted");
+        if (controller.AnalysisView.RunKey != key || controller.AnalysisOperatingPoint.Speed != speed)
+            throw new Exception($"run key '{key}' or stored speed {speed} changed: '{controller.AnalysisView.RunKey}' {controller.AnalysisOperatingPoint.Speed}");
+        choose(Units.Metric);
+        if (!Rows(controller).SequenceEqual(metric)) throw new Exception("Metric did not return the Metric rows");
     }
 
     // A check that expects the units (or Text size) to survive a restart runs as written where the store works. Where it is
@@ -306,5 +350,181 @@ public static class UnitsSwitchTests
     {
         if (items[0].IsChecked != metric || items[1].IsChecked != imperial)
             throw new Exception($"{when}: Metric {items[0].IsChecked}, Imperial {items[1].IsChecked}");
+    }
+}
+
+public static class ShellWave6FoundationTests
+{
+    public static void Run()
+    {
+        DesktopChecks.Check("Wave6F0_StatusStripUnitsAlwaysVisible_AndControllerDefaultsToRiderKgAndKnots", () =>
+        {
+            using var controller = new WorkbenchController();
+            if (controller.UnitPreferences != UnitPreferences.RiderDefault(Units.Metric))
+                throw new InvalidOperationException($"Expected RiderDefault(Metric), got {controller.UnitPreferences}");
+
+            var host = new ShellHost(controller);
+            var window = new Window { Content = host, Width = 1280, Height = 800 };
+            try
+            {
+                window.Show();
+                Settle(window);
+
+                var unitsItem = host.StatusStrip.FindControl<Control>("UnitsItem")
+                    ?? throw new InvalidOperationException("UnitsItem missing");
+                var unitsBtn = host.StatusStrip.FindControl<Button>("UnitsButton")
+                    ?? throw new InvalidOperationException("UnitsButton missing");
+                if (!unitsItem.IsVisible || !Equals(unitsBtn.Content, "Metric"))
+                    throw new InvalidOperationException($"Expected visible UnitsItem 'Metric' before foil open, got visible={unitsItem.IsVisible}, content={unitsBtn.Content}");
+
+                string? tip = ToolTip.GetTip(unitsBtn) as string;
+                if (string.IsNullOrWhiteSpace(tip) || !tip.Contains("kg", StringComparison.Ordinal))
+                    throw new InvalidOperationException($"UnitsButton tooltip missing kg hint: '{tip}'");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+        DesktopChecks.Check("Wave6F0_InfeasibleGrillCard_AccessibleTooltips_SuggestedSelection_AndResidualBanner", () =>
+        {
+            var reports = new List<StatusReport>();
+            InfeasibleGrillAdjustment? committed = null;
+            var card = new InfeasibleGrillCard
+            {
+                OnStatusReported = r => reports.Add(r),
+                OnAdjustmentCommitted = a => committed = a
+            };
+
+            var window = new Window { Content = card, Width = 960, Height = 720 };
+            try
+            {
+                window.Show();
+                var input = new InfeasibleGrillInput(
+                    Discipline: "wingfoil-surf",
+                    RiderMassKg: 90.0,
+                    GearMassKg: 8.0,
+                    MaxSpanMm: 950.0,
+                    TargetAreaCm2: 680.0,
+                    MinAspectRatio: 8.5,
+                    MaxAspectRatio: 11.0,
+                    TakeoffSpeedKnots: 11.0,
+                    TopSpeedKnots: 21.0,
+                    TipTaperRatio: 0.22,
+                    FailureSummaries: ["outer tip lift negative at 21 kn"]);
+                card.BindSession(input, focusFirstOption: true);
+                Settle(window);
+
+                if (!card.IsVisible || card.Plan is null || card.Plan.Questions.Count < 3)
+                    throw new InvalidOperationException("InfeasibleGrillCard did not bind >= 3 tradeoff questions");
+                if (reports.Count == 0)
+                    throw new InvalidOperationException("InfeasibleGrillCard emitted no polite StatusReport announcement on bind");
+
+                foreach (var ctrl in card.GetVisualDescendants().Where(c => c is Button or RadioButton or TextBox).Cast<Control>())
+                {
+                    string? tip = ToolTip.GetTip(ctrl) as string;
+                    string? a11y = AutomationProperties.GetName(ctrl);
+                    if (string.IsNullOrWhiteSpace(tip) || string.IsNullOrWhiteSpace(a11y))
+                        throw new InvalidOperationException($"Grill control '{ctrl.Name}' missing tooltip ('{tip}') or AutomationProperties.Name ('{a11y}')");
+                    if (!Lab01CopyLint.CheckText(tip).Passed || !Lab01CopyLint.CheckText(a11y).Passed)
+                        throw new InvalidOperationException($"Grill control '{ctrl.Name}' failed LAB-01 copy check");
+                }
+
+                card.SelectAllSuggested();
+                Settle(window);
+                var applyBtn = card.FindControl<Button>("GrillApplyRerunButton")
+                    ?? throw new InvalidOperationException("GrillApplyRerunButton missing");
+                applyBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+
+                if (committed is null || !committed.WingSlashCommand.StartsWith("/wing council ", StringComparison.Ordinal))
+                    throw new InvalidOperationException("Clicking Apply choices & Re-run Design did not commit adjustment");
+
+                card.SetBusy(true, "Re-running design with updated parameters…");
+                if (!card.IsBusy || applyBtn.IsEnabled)
+                    throw new InvalidOperationException("SetBusy(true) did not disable GrillApplyRerunButton");
+
+                card.ShowResidualOutcome("Residual gap: top-speed cavitation still tight at 25 kn.");
+                Settle(window);
+                var warnBand = card.FindControl<Border>("GrillResidualWarningBand")
+                    ?? throw new InvalidOperationException("GrillResidualWarningBand missing");
+                if (card.IsBusy || !warnBand.IsVisible)
+                    throw new InvalidOperationException("ShowResidualOutcome did not unbusy card and show GrillResidualWarningBand");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+        DesktopChecks.Check("Wave6F0_PerformanceCurveChart_RendersDualAxisLiftAndDrag_AcrossAllThemes", () =>
+        {
+            var chart = new PerformanceCurveChart { Width = 720, Height = 360 };
+            var series = new[]
+            {
+                new SweepCurveSeries(
+                    "total-lift", "Total Lift (kg)", 2.0, "°", 0,
+                    [
+                        new SweepSeriesSegment([new SweepPlotPoint(0, 10.0, 62.0, null, "10 kn")]),
+                        new SweepSeriesSegment([new SweepPlotPoint(2, 18.0, 198.0, null, "18 kn")])
+                    ],
+                    [], [],
+                    [new SweepGapMarker(1, 14.0, "ANA-SOLVE", "Failed at 14 kn", "Case 2 failed")])
+                {
+                    UseSecondaryYAxis = false,
+                    ValueUnit = "kg"
+                },
+                new SweepCurveSeries(
+                    "total-drag", "Total Drag (kg)", 2.0, "°", 1,
+                    [
+                        new SweepSeriesSegment([new SweepPlotPoint(0, 10.0, 3.1, 3.4, "10 kn")]),
+                        new SweepSeriesSegment([new SweepPlotPoint(2, 18.0, 8.9, 9.5, "18 kn")])
+                    ],
+                    [], [], [])
+                {
+                    UseSecondaryYAxis = true,
+                    ValueUnit = "kg"
+                }
+            };
+            var data = new SweepChartData(
+                SweepCurveMetric.LiftAndDrag,
+                SweepXAxis.Speed,
+                "Total Lift & Drag vs Velocity (α 2°)",
+                "Left axis: Total Lift (kg) · Right axis: Total Drag (kg)",
+                "Velocity (kn)",
+                "Lift (kg)",
+                null,
+                series,
+                [],
+                null)
+            {
+                SecondaryYAxisLabel = "Drag (kg)",
+                AvailableAlphasDeg = [0.0, 2.0, 4.0],
+                SelectedAlphaDeg = 2.0
+            };
+
+            var window = new Window { Content = chart, Width = 760, Height = 400 };
+            try
+            {
+                window.Show();
+                chart.Update(data, selectedCaseIndex: 0);
+                foreach (var theme in new[] { Avalonia.Styling.ThemeVariant.Light, Avalonia.Styling.ThemeVariant.Dark, NativeReviewThemes.HighContrast })
+                {
+                    window.RequestedThemeVariant = theme;
+                    Settle(window);
+                    using var bmp = new Avalonia.Media.Imaging.RenderTargetBitmap(new Avalonia.PixelSize(720, 360));
+                    bmp.Render(chart);
+                    if (chart.RenderedSegmentCount != 4 || chart.RenderedGapCount != 1)
+                        throw new InvalidOperationException($"Theme {theme}: expected 4 segments & 1 gap, got {chart.RenderedSegmentCount} & {chart.RenderedGapCount}");
+                    if (chart.LastEndLabelPositions.Count != 2)
+                        throw new InvalidOperationException($"Theme {theme}: expected 2 direct end labels, got {chart.LastEndLabelPositions.Count}");
+                }
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
     }
 }

@@ -16,6 +16,9 @@ public sealed record TextSizeLoad(int Percent, string Outcome, IReadOnlyList<str
 
 public sealed record UnitsLoad(string Units, string Outcome, IReadOnlyList<string> Codes, bool NeverWrite, bool SessionOnly, string? DiskSha256);
 
+/// <summary>Full unit-preference triple (<c>units</c>, <c>forceUnit</c>, <c>speedUnit</c>) read from <c>cfdw-display</c> v1 (Wave 6 #1).</summary>
+public sealed record UnitPreferencesLoad(string Units, string ForceUnit, string SpeedUnit, string Outcome, IReadOnlyList<string> Codes, bool NeverWrite, bool SessionOnly, string? DiskSha256);
+
 public sealed record CombViewLoad(double? Scale, int Density, bool Visible, string Outcome, IReadOnlyList<string> Codes, bool NeverWrite, bool SessionOnly, string? DiskSha256);
 
 /// <summary>Studio's prompt/viewer split ratio and prompt layout ("inline" or "docked") as read from <c>cfdw-display</c>, with the load outcome.</summary>
@@ -56,6 +59,10 @@ public static class DisplayPreferences
     public const double MaxStudioSplitRatio = 0.75;
     public const string PromptLayoutInline = "inline";
     public const string PromptLayoutDocked = "docked";
+    public const string ForceMass = "mass";
+    public const string ForceNewtons = "newtons";
+    public const string SpeedKnots = "knots";
+    public const string SpeedMetersPerSecond = "mps";
 
     /// <summary>The split ratio a save writes: clamped to [0.25, 0.75]; a non-finite ratio is the default.</summary>
     public static double ClampStudioSplitRatio(double ratio) =>
@@ -65,7 +72,8 @@ public static class DisplayPreferences
 
     public sealed record DisplayParse(int TextSize, IReadOnlyList<string> Codes, bool NeverWrite, string Units = Metric,
         double? CombScale = null, int CombDensity = DefaultCombDensity, bool CombVisible = false,
-        double StudioSplitRatio = DefaultStudioSplitRatio, string StudioPromptLayout = PromptLayoutInline);
+        double StudioSplitRatio = DefaultStudioSplitRatio, string StudioPromptLayout = PromptLayoutInline,
+        string ForceUnit = ForceMass, string SpeedUnit = SpeedKnots);
 
     public static DisplayParse Parse(ReadOnlySpan<byte> bytes)
     {
@@ -81,7 +89,7 @@ public static class DisplayPreferences
             var names = new HashSet<string>(StringComparer.Ordinal);
             foreach (var property in doc.RootElement.EnumerateObject())
                 if (property.Name is not ("format" or "version" or "textSize" or "units" or "combScale" or "combDensity" or "combVisible"
-                        or "studioSplitRatio" or "studioPromptLayout")
+                        or "studioSplitRatio" or "studioPromptLayout" or "forceUnit" or "speedUnit")
                     || !names.Add(property.Name)) return Unreadable();
             if (!doc.RootElement.TryGetProperty("textSize", out var value)) return Unreadable();
             bool valueFault = false;
@@ -126,7 +134,21 @@ public static class DisplayPreferences
                 if (text is PromptLayoutInline or PromptLayoutDocked) layout = text;
                 else valueFault = true;
             }
-            return new DisplayParse(size, valueFault ? ["DISPLAY-SCHEMA"] : [], valueFault, units, scale, density, visible, split, layout);
+            string forceUnit = ForceMass;
+            if (doc.RootElement.TryGetProperty("forceUnit", out var forceValue))
+            {
+                string? text = forceValue.ValueKind == JsonValueKind.String ? forceValue.GetString() : null;
+                if (text is ForceMass or ForceNewtons) forceUnit = text;
+                else valueFault = true;
+            }
+            string speedUnit = SpeedKnots;
+            if (doc.RootElement.TryGetProperty("speedUnit", out var speedValue))
+            {
+                string? text = speedValue.ValueKind == JsonValueKind.String ? speedValue.GetString() : null;
+                if (text is SpeedKnots or SpeedMetersPerSecond) speedUnit = text;
+                else valueFault = true;
+            }
+            return new DisplayParse(size, valueFault ? ["DISPLAY-SCHEMA"] : [], valueFault, units, scale, density, visible, split, layout, forceUnit, speedUnit);
         }
         catch (Exception)
         {
@@ -137,13 +159,16 @@ public static class DisplayPreferences
     /// <summary>
     /// The document for the given settings. Written only when not default: <c>units</c> when imperial, <c>combScale</c> unless Auto
     /// (null), <c>combDensity</c> unless 32, <c>combVisible</c> only when true, <c>studioSplitRatio</c> unless 0.38, <c>studioPromptLayout</c>
-    /// unless inline. An out-of-set value is a caller defect and throws.
+    /// unless inline, <c>forceUnit</c> unless mass, <c>speedUnit</c> unless knots. An out-of-set value is a caller defect and throws.
     /// </summary>
     public static byte[] Serialize(int textSize, string units = Metric, double? combScale = null, int combDensity = DefaultCombDensity, bool combVisible = false,
-        double studioSplitRatio = DefaultStudioSplitRatio, string studioPromptLayout = PromptLayoutInline)
+        double studioSplitRatio = DefaultStudioSplitRatio, string studioPromptLayout = PromptLayoutInline,
+        string forceUnit = ForceMass, string speedUnit = SpeedKnots)
     {
         ArgumentOutOfRangeException.ThrowIfNotEqual(InStudioRange(studioSplitRatio), true, nameof(studioSplitRatio));
         ArgumentOutOfRangeException.ThrowIfNotEqual(studioPromptLayout is PromptLayoutInline or PromptLayoutDocked, true, nameof(studioPromptLayout));
+        ArgumentOutOfRangeException.ThrowIfNotEqual(forceUnit is ForceMass or ForceNewtons, true, nameof(forceUnit));
+        ArgumentOutOfRangeException.ThrowIfNotEqual(speedUnit is SpeedKnots or SpeedMetersPerSecond, true, nameof(speedUnit));
         ArgumentOutOfRangeException.ThrowIfNotEqual(units is Metric or Imperial, true, nameof(units));
         ArgumentOutOfRangeException.ThrowIfNotEqual(TextSizes.Contains(textSize), true, nameof(textSize));
         ArgumentOutOfRangeException.ThrowIfNotEqual(combScale is null || CombScales.Contains(combScale.Value), true, nameof(combScale));
@@ -161,6 +186,8 @@ public static class DisplayPreferences
             if (combVisible) writer.WriteBoolean("combVisible", true);
             if (studioSplitRatio != DefaultStudioSplitRatio) writer.WriteNumber("studioSplitRatio", studioSplitRatio);
             if (studioPromptLayout != PromptLayoutInline) writer.WriteString("studioPromptLayout", studioPromptLayout);
+            if (forceUnit != ForceMass) writer.WriteString("forceUnit", forceUnit);
+            if (speedUnit != SpeedKnots) writer.WriteString("speedUnit", speedUnit);
             writer.WriteEndObject();
         }
         return buffer.WrittenSpan.ToArray();
@@ -197,7 +224,9 @@ public sealed class PreferenceStore(string root, Func<IProjectStore> storeFactor
     private string? displayBlock;
     private int textSizeWanted = DisplayPreferences.DefaultTextSize;
     private string unitsWanted = DisplayPreferences.Metric;
-    private bool textSizeSet, unitsSet;
+    private string forceUnitWanted = DisplayPreferences.ForceMass;
+    private string speedUnitWanted = DisplayPreferences.SpeedKnots;
+    private bool textSizeSet, unitsSet, forceUnitSet, speedUnitSet;
     private double? combScaleWanted;
     private int combDensityWanted = DisplayPreferences.DefaultCombDensity;
     private bool combVisibleWanted;
@@ -599,6 +628,8 @@ public sealed class PreferenceStore(string root, Func<IProjectStore> storeFactor
         {
             if (!textSizeSet) textSizeWanted = parsed.TextSize;
             if (!unitsSet) unitsWanted = parsed.Units;
+            if (!forceUnitSet) forceUnitWanted = parsed.ForceUnit;
+            if (!speedUnitSet) speedUnitWanted = parsed.SpeedUnit;
             if (!combSet) (combScaleWanted, combDensityWanted, combVisibleWanted) = (parsed.CombScale, parsed.CombDensity, parsed.CombVisible);
             if (!studioSet) (studioSplitWanted, studioLayoutWanted) = (parsed.StudioSplitRatio, parsed.StudioPromptLayout);
         }
@@ -670,6 +701,8 @@ public sealed class PreferenceStore(string root, Func<IProjectStore> storeFactor
             // A value this session never set keeps what the file holds (a save issued before the startup read finished).
             if (!textSizeSet) textSizeWanted = parsed.TextSize;
             if (!unitsSet) unitsWanted = parsed.Units;
+            if (!forceUnitSet) forceUnitWanted = parsed.ForceUnit;
+            if (!speedUnitSet) speedUnitWanted = parsed.SpeedUnit;
             if (!combSet) (combScaleWanted, combDensityWanted, combVisibleWanted) = (parsed.CombScale, parsed.CombDensity, parsed.CombVisible);
             if (!studioSet) (studioSplitWanted, studioLayoutWanted) = (parsed.StudioSplitRatio, parsed.StudioPromptLayout);
         }
@@ -686,7 +719,7 @@ public sealed class PreferenceStore(string root, Func<IProjectStore> storeFactor
 
     private byte[] DisplayImage()
     {
-        lock (sync) return DisplayPreferences.Serialize(textSizeWanted, unitsWanted, combScaleWanted, combDensityWanted, combVisibleWanted, studioSplitWanted, studioLayoutWanted);
+        lock (sync) return DisplayPreferences.Serialize(textSizeWanted, unitsWanted, combScaleWanted, combDensityWanted, combVisibleWanted, studioSplitWanted, studioLayoutWanted, forceUnitWanted, speedUnitWanted);
     }
 
     /// <summary>
@@ -700,11 +733,45 @@ public sealed class PreferenceStore(string root, Func<IProjectStore> storeFactor
         return new UnitsLoad(load.Parse.Units, load.Text.Outcome, load.Text.Codes, load.Text.NeverWrite, load.Text.SessionOnly, load.Text.DiskSha256);
     }
 
+    /// <summary>Reads the full unit-preference triple (<c>units</c>, <c>forceUnit</c>, <c>speedUnit</c>) from <c>cfdw-display</c>.</summary>
+    public async Task<UnitPreferencesLoad> LoadUnitPreferencesAsync(CancellationToken ct)
+    {
+        var load = await LoadDisplayAsync(ct).ConfigureAwait(false);
+        return new UnitPreferencesLoad(
+            load.Parse.Units,
+            load.Parse.ForceUnit,
+            load.Parse.SpeedUnit,
+            load.Text.Outcome,
+            load.Text.Codes,
+            load.Text.NeverWrite,
+            load.Text.SessionOnly,
+            load.Text.DiskSha256);
+    }
+
     /// <summary>Writes the display units beside the Text size, with the outcomes and the latest-choice-wins rule of <see cref="SaveTextSizeAsync"/>.</summary>
     public async Task<PrefSave> SaveUnitsAsync(string units, CancellationToken ct)
     {
         if (units is not (DisplayPreferences.Metric or DisplayPreferences.Imperial)) return new PrefSave("rejected", "DISPLAY-SCHEMA", false, false, false, null);
         lock (sync) { unitsWanted = units; unitsSet = true; }
+        return await SaveDisplayAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Writes the full unit-preference triple (<c>units</c>, <c>forceUnit</c>, <c>speedUnit</c>) beside the other display settings.</summary>
+    public async Task<PrefSave> SaveUnitPreferencesAsync(string units, string forceUnit, string speedUnit, CancellationToken ct)
+    {
+        if (units is not (DisplayPreferences.Metric or DisplayPreferences.Imperial) ||
+            forceUnit is not (DisplayPreferences.ForceMass or DisplayPreferences.ForceNewtons) ||
+            speedUnit is not (DisplayPreferences.SpeedKnots or DisplayPreferences.SpeedMetersPerSecond))
+            return new PrefSave("rejected", "DISPLAY-SCHEMA", false, false, false, null);
+        lock (sync)
+        {
+            unitsWanted = units;
+            forceUnitWanted = forceUnit;
+            speedUnitWanted = speedUnit;
+            unitsSet = true;
+            forceUnitSet = true;
+            speedUnitSet = true;
+        }
         return await SaveDisplayAsync(ct).ConfigureAwait(false);
     }
 

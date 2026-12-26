@@ -76,6 +76,71 @@ internal static class PreferenceStoreTests
         Check("PrefStore_ForeignOwnedFolder_LeftUnchanged", ForeignOwnerLeftUnchanged);
         Check("PrefStore_ForeignOwnedFolder_LoadIsSessionOnly_NoWrite", ForeignOwnerLoad);
         Check("PrefStore_NewFolder_PrivateAtCreation", NewFolderPrivateAtCreation);
+        Check("Recent_Accepts_BothCfdwAndLegacyCfdwJson_RejectsPlainJson", () =>
+        {
+            string winPrefix = OperatingSystem.IsWindows() ? @"C:\Foils\" : "/foils/";
+            Equal(true, RecentList.Accepts(winPrefix + "wing.cfdw"));
+            Equal(true, RecentList.Accepts(winPrefix + "wing.cfdw.json"));
+            Equal(true, RecentList.Accepts(winPrefix + "wing.foil"));
+            Equal(false, RecentList.Accepts(winPrefix + "wing.json"));
+            Equal(false, RecentList.Accepts(winPrefix + "wing.txt"));
+
+            var list = RecentList.Apply([], new RecentOp.Add(winPrefix + "wing.cfdw"));
+            list = RecentList.Apply(list, new RecentOp.Add(winPrefix + "legacy.cfdw.json"));
+            Equal(2, list.Count);
+            var reparsed = RecentList.Parse(RecentList.Serialize(list));
+            Equal(2, reparsed.Entries.Count);
+            Equal(winPrefix + "legacy.cfdw.json", reparsed.Entries[0].Path);
+            Equal(winPrefix + "wing.cfdw", reparsed.Entries[1].Path);
+        });
+        Check("PrefStore_UnitPreferences_DefaultOmittedInBytes_NonDefaultRoundTrips", () =>
+        {
+            string defaultJson = Encoding.UTF8.GetString(DisplayPreferences.Serialize(100));
+            Equal(false, defaultJson.Contains("forceUnit", StringComparison.Ordinal));
+            Equal(false, defaultJson.Contains("speedUnit", StringComparison.Ordinal));
+
+            var defaultParsed = DisplayPreferences.Parse(Encoding.UTF8.GetBytes(defaultJson));
+            Equal(DisplayPreferences.ForceMass, defaultParsed.ForceUnit);
+            Equal(DisplayPreferences.SpeedKnots, defaultParsed.SpeedUnit);
+
+            byte[] customBytes = DisplayPreferences.Serialize(
+                125,
+                units: DisplayPreferences.Imperial,
+                forceUnit: DisplayPreferences.ForceNewtons,
+                speedUnit: DisplayPreferences.SpeedMetersPerSecond);
+            var customParsed = DisplayPreferences.Parse(customBytes);
+            Equal(125, customParsed.TextSize);
+            Equal(DisplayPreferences.Imperial, customParsed.Units);
+            Equal(DisplayPreferences.ForceNewtons, customParsed.ForceUnit);
+            Equal(DisplayPreferences.SpeedMetersPerSecond, customParsed.SpeedUnit);
+            Equal(false, customParsed.NeverWrite);
+
+            var invalidValue = DisplayPreferences.Parse("""{"format":"cfdw-display","version":1,"textSize":125,"forceUnit":"stones","speedUnit":"mps"}"""u8);
+            Equal(125, invalidValue.TextSize);
+            Equal(DisplayPreferences.ForceMass, invalidValue.ForceUnit);
+            Equal(DisplayPreferences.SpeedMetersPerSecond, invalidValue.SpeedUnit);
+            Equal(true, invalidValue.NeverWrite);
+            Equal("DISPLAY-SCHEMA", invalidValue.Codes[0]);
+
+            OrSessionOnly(() =>
+            {
+                string root = LayoutFileTests.Root();
+                var store = Prefs(root);
+                var saved = Wait(store.SaveUnitPreferencesAsync(
+                    DisplayPreferences.Imperial,
+                    DisplayPreferences.ForceNewtons,
+                    DisplayPreferences.SpeedMetersPerSecond,
+                    CancellationToken.None));
+                Equal("saved", saved.Outcome);
+
+                var reopened = Prefs(root);
+                var loaded = Wait(reopened.LoadUnitPreferencesAsync(CancellationToken.None));
+                Equal("restored", loaded.Outcome);
+                Equal(DisplayPreferences.Imperial, loaded.Units);
+                Equal(DisplayPreferences.ForceNewtons, loaded.ForceUnit);
+                Equal(DisplayPreferences.SpeedMetersPerSecond, loaded.SpeedUnit);
+            });
+        });
         RunView();
     }
 

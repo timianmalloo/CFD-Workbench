@@ -84,7 +84,7 @@ internal static class CauseCopyTests
             ("DOC-SAVE-PENDING", "Save failed: another save is still running (DOC-SAVE-PENDING)" + Kept + "Wait for it to finish, then Retry."),
             ("DOC-CLOSED", "Save failed: this project was closed (DOC-CLOSED)" + Kept + "Open the project again."),
             ("DOC-SIZE", "Save failed: the project is larger than CFD Workbench can save (DOC-SIZE)" + Kept + "Save As won't help; remove content first."),
-            ("DOC-TYPE", "Save failed: the file name must end in .cfdw.json (DOC-TYPE)" + Kept + "Choose another name."),
+            ("DOC-TYPE", "Save failed: the file name must end in .cfdw (DOC-TYPE)" + Kept + "Choose another name."),
             ("DSL-DRAFT-OWNED", "Save failed: a change is still in progress (DSL-DRAFT-OWNED)" + Kept + "Finish or cancel the change, then Save."),
             ("DSL-INVALID-NUMERIC", "Save failed: a change is still in progress (DSL-INVALID-NUMERIC)" + Kept + "Finish or cancel the change, then Save."),
             ("DOC-SAVE-UNCERTAIN", "Save not confirmed: CFD Workbench couldn't tell whether the file was fully written (DOC-SAVE-UNCERTAIN). Your changes are kept and still marked unsaved. Retry to check the file, or Save As."),

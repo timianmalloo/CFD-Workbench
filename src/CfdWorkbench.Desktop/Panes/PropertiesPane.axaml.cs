@@ -376,7 +376,7 @@ public partial class PropertiesPane : UserControl
                 Stations: controller.StationPanel,
                 TipCorners: controller.TipCorners,
                 ConditionsSummary: controller.IsAnalysis ? CfdWorkbench.Analysis.Labels.ConditionsSummary(
-                    controller.AnalysisOperatingPoint.Speed, controller.AnalysisWater, controller.AnalysisUnits) : null);
+                    controller.AnalysisOperatingPoint.Speed, controller.AnalysisWater, controller.UnitPreferences) : null);
             string key = SelectionKey(controller.Selection);
             // Ruling 119 (fix 7): a refused entry is stale once a gesture starts; its message and typed text go.
             if (controller.Gesture is GestureState.Pressed or GestureState.Dragging or GestureState.Nudging && (errors.Count > 0 || useValues.Count > 0))

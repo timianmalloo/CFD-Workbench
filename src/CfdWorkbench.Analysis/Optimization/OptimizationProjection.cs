@@ -44,9 +44,14 @@ public sealed record ParallelCoordsProjection(
 /// </summary>
 public static class OptimizationProjection
 {
-    public static ParetoProjection BuildPareto(OptimizationExperiment exp)
+    public static ParetoProjection BuildPareto(OptimizationExperiment exp) =>
+        BuildPareto(exp, unitPreferences: null);
+
+    public static ParetoProjection BuildPareto(OptimizationExperiment exp, UnitPreferences? unitPreferences)
     {
         ArgumentNullException.ThrowIfNull(exp);
+        var prefs = unitPreferences ?? UnitPreferences.ScientificLegacy(Units.Metric);
+        string speedUnit = Labels.SpeedUnit(prefs);
         var candByEval = exp.Candidates.ToDictionary(c => c.EvaluationIndex, c => c);
         var points = new List<ParetoPoint>();
         bool hasVc = false;
@@ -56,7 +61,8 @@ public static class OptimizationProjection
             if (!ev.Feasible || !ev.ObjectiveScalar.HasValue) continue;
             if (ev.MinCriticalSpeedMps.HasValue) hasVc = true;
             candByEval.TryGetValue(ev.EvaluationIndex, out var cand);
-            double negVc = ev.MinCriticalSpeedMps.HasValue ? -ev.MinCriticalSpeedMps.Value : 0.0;
+            double? shownVc = ev.MinCriticalSpeedMps is { } vcMps ? Labels.Speed(vcMps, prefs) : null;
+            double negVc = shownVc is { } svc ? -svc : 0.0;
             string tag = ev.EvaluationIndex == 0
                 ? "Baseline x0"
                 : cand is not null ? $"Candidate #{ev.EvaluationIndex}" : $"Eval #{ev.EvaluationIndex}";
@@ -75,12 +81,12 @@ public static class OptimizationProjection
         var frontier = points.Where(p => p.IsPareto).OrderBy(p => p.ObjectiveX).ToArray();
         var twinRows = new List<string>
         {
-            "Eval | Role | Σ w_k f_k | -V_cav,min (m/s) | A_cav"
+            $"Eval | Role | Σ w_k f_k | -V_cav,min ({speedUnit}) | A_cav"
         };
         foreach (var p in points.OrderBy(pt => pt.ObjectiveX))
         {
             string role = p.IsBaseline ? "Baseline" : p.IsPareto ? "Pareto" : "Feasible";
-            string vcStr = p.CriticalSpeedMps.HasValue ? (-p.CriticalSpeedMps.Value).ToString("0.00", CultureInfo.InvariantCulture) : "Unavailable";
+            string vcStr = p.CriticalSpeedMps.HasValue ? p.NegCriticalSpeedY.ToString("0.00", CultureInfo.InvariantCulture) : "Unavailable";
             string acStr = p.MaxCavitationArea.HasValue ? p.MaxCavitationArea.Value.ToString("0.00e+0", CultureInfo.InvariantCulture) : "Unavailable";
             twinRows.Add($"#{p.EvaluationIndex} | {role} | {p.ObjectiveX.ToString("0.0000", CultureInfo.InvariantCulture)} | {vcStr} | {acStr}");
         }
@@ -89,7 +95,7 @@ public static class OptimizationProjection
             ? "Weighted drag ratio Σ w_k D_k / D_k(x0) (lower is less drag)"
             : "Weighted dimensionless objective Σ w_k f_k (lower is better)";
         string yLabel = hasVc
-            ? "−V_cav,min (m/s · lower is higher cavitation margin)"
+            ? $"−V_cav,min ({speedUnit} · lower is higher cavitation margin)"
             : "−V_cav,min (Unavailable — depth unset or Estimator tier)";
         string basis = exp.Definition.Tier == SweepRecords.TierEstimator
             ? OptimizationCopy.EstimatorEnvelopeNote
@@ -98,9 +104,15 @@ public static class OptimizationProjection
         return new ParetoProjection(points, frontier, xLabel, yLabel, hasVc, basis, twinRows);
     }
 
-    public static ParallelCoordsProjection BuildParallelCoords(OptimizationExperiment exp)
+    public static ParallelCoordsProjection BuildParallelCoords(OptimizationExperiment exp) =>
+        BuildParallelCoords(exp, unitPreferences: null);
+
+    public static ParallelCoordsProjection BuildParallelCoords(OptimizationExperiment exp, UnitPreferences? unitPreferences)
     {
         ArgumentNullException.ThrowIfNull(exp);
+        var prefs = unitPreferences ?? UnitPreferences.ScientificLegacy(Units.Metric);
+        string forceUnit = Labels.ForceUnit(prefs);
+        string speedUnit = Labels.SpeedUnit(prefs);
         var feasible = exp.Evaluations.Where(e => e.Feasible && e.ObjectiveScalar.HasValue).ToList();
         var candByEval = exp.Candidates.ToDictionary(c => c.EvaluationIndex, c => c);
 
@@ -119,11 +131,11 @@ public static class OptimizationProjection
             var vals = feasible
                 .Select(e => e.PointMetrics.FirstOrDefault(p => p.PointId == op.Id)?.DragN)
                 .Where(v => v.HasValue)
-                .Select(v => v!.Value)
+                .Select(v => Labels.Force(v!.Value, prefs))
                 .ToArray();
             double min = vals.Length > 0 ? vals.Min() : 0;
             double max = vals.Length > 0 ? vals.Max() : 1;
-            axes.Add(new ParallelAxis($"drag:{op.Id}", $"{op.Id} Drag", min, max > min ? max : min + 1, "N"));
+            axes.Add(new ParallelAxis($"drag:{op.Id}", $"{op.Id} Drag", min, max > min ? max : min + 1, forceUnit));
         }
         {
             var objs = feasible.Select(e => e.ObjectiveScalar!.Value).ToArray();
@@ -132,10 +144,13 @@ public static class OptimizationProjection
             axes.Add(new ParallelAxis("obj", "Objective", min, max > min ? max : min + 1, "ratio"));
         }
         {
-            var vcs = feasible.Where(e => e.MinCriticalSpeedMps.HasValue).Select(e => e.MinCriticalSpeedMps!.Value).ToArray();
+            var vcs = feasible
+                .Where(e => e.MinCriticalSpeedMps.HasValue)
+                .Select(e => Labels.Speed(e.MinCriticalSpeedMps!.Value, prefs))
+                .ToArray();
             double min = vcs.Length > 0 ? vcs.Min() : 0;
             double max = vcs.Length > 0 ? vcs.Max() : 1;
-            axes.Add(new ParallelAxis("vcav", "V_cav,min", min, max > min ? max : min + 1, "m/s"));
+            axes.Add(new ParallelAxis("vcav", "V_cav,min", min, max > min ? max : min + 1, speedUnit));
         }
 
         var rows = new List<ParallelCoordsRow>(feasible.Count);
@@ -154,16 +169,18 @@ public static class OptimizationProjection
             }
             foreach (var op in exp.Definition.OperatingPoints)
             {
-                double? drag = ev.PointMetrics.FirstOrDefault(p => p.PointId == op.Id)?.DragN;
-                vals.Add(drag);
-                norms.Add(drag.HasValue ? Norm(drag.Value, axes[ax].Min, axes[ax].Max) : null);
+                double? dragN = ev.PointMetrics.FirstOrDefault(p => p.PointId == op.Id)?.DragN;
+                double? shownDrag = dragN.HasValue ? Labels.Force(dragN.Value, prefs) : null;
+                vals.Add(shownDrag);
+                norms.Add(shownDrag.HasValue ? Norm(shownDrag.Value, axes[ax].Min, axes[ax].Max) : null);
                 ax++;
             }
             vals.Add(ev.ObjectiveScalar);
             norms.Add(ev.ObjectiveScalar.HasValue ? Norm(ev.ObjectiveScalar.Value, axes[ax].Min, axes[ax].Max) : null);
             ax++;
-            vals.Add(ev.MinCriticalSpeedMps);
-            norms.Add(ev.MinCriticalSpeedMps.HasValue ? Norm(ev.MinCriticalSpeedMps.Value, axes[ax].Min, axes[ax].Max) : null);
+            double? shownVc = ev.MinCriticalSpeedMps.HasValue ? Labels.Speed(ev.MinCriticalSpeedMps.Value, prefs) : null;
+            vals.Add(shownVc);
+            norms.Add(shownVc.HasValue ? Norm(shownVc.Value, axes[ax].Min, axes[ax].Max) : null);
 
             candByEval.TryGetValue(ev.EvaluationIndex, out var cand);
             rows.Add(new ParallelCoordsRow(ev.EvaluationIndex, cand?.CandidateId, cand is not null, ev.EvaluationIndex == 0, vals, norms));
@@ -171,6 +188,16 @@ public static class OptimizationProjection
         }
 
         return new ParallelCoordsProjection(axes, rows, twin);
+    }
+
+    public static string FormatCandidateProvenance(OptimizationCandidate candidate, UnitPreferences prefs)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        if (candidate.MinCriticalSpeedMps is not { } vcMps || !double.IsFinite(vcMps))
+            return candidate.ProvenanceSummary;
+        string legacy = $"V_cav,min {vcMps.ToString("0.00", CultureInfo.InvariantCulture)} m/s";
+        string formatted = $"V_cav,min {Labels.Speed(vcMps, prefs).ToString("0.00", CultureInfo.InvariantCulture)} {Labels.SpeedUnit(prefs)}";
+        return candidate.ProvenanceSummary.Replace(legacy, formatted, StringComparison.Ordinal);
     }
 
     private static double Norm(double value, double min, double max) =>

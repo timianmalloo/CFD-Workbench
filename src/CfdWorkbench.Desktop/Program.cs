@@ -130,9 +130,9 @@ public sealed record NativeReviewOptions(string Persona, int Width, int Height, 
         if (motion is not ("0" or "1")) throw new ArgumentException("Review motion selector must be 0 or 1");
         var path = read("CFDW_REVIEW_PATH");
         if (state is "import" or "not-assessed" or "invalid-geometry" && (path is null || !path.EndsWith(".foil", StringComparison.OrdinalIgnoreCase)) ||
-            state == "recovery" && (path is null || !path.EndsWith(".cfdw.json", StringComparison.OrdinalIgnoreCase)) ||
+            state == "recovery" && (path is null || !NativeProject.IsProjectPath(path)) ||
             state == "file" && (path is null || !(path.EndsWith(".foil", StringComparison.OrdinalIgnoreCase) ||
-                path.EndsWith(".cfdw.json", StringComparison.OrdinalIgnoreCase))))
+                NativeProject.IsProjectPath(path))))
             throw new ArgumentException("Review state requires a matching real source path");
         if (persona == "dense" && state != "file") throw new ArgumentException("Dense review requires a real certified file");
         return new(persona, width, height, state, theme, motion == "1", path);

@@ -11,11 +11,14 @@ public sealed record ProjectionContext(IReadOnlyList<StripVerdict>? Verdicts = n
     IReadOnlySet<string>? HiddenLayers = null, IReadOnlyList<Loads.Vec>? StripNormals = null, string? FeedUnavailable = null,
     byte[]? Source = null, SectionTierResult? SectionTier = null,
     RevisionLabel? Revision = null, string? HistoricalText = null, string? SectionFailureCode = null,
-    bool RoundedTipCap = false, IReadOnlyList<TipBlendSpan>? TipBlends = null);
+    bool RoundedTipCap = false, IReadOnlyList<TipBlendSpan>? TipBlends = null,
+    UnitPreferences? UnitPreferences = null);
 
 /// <summary>What the Compare projection reads besides the two runs: freshness, units, the coefficient source, the outcome of recording.</summary>
 public sealed record CompareContext(CurrentInputs Current, Units Units, Func<AnalysisRun, Coefficients> Values, Func<string, int?> Ordinal)
 {
+    public UnitPreferences EffectiveUnitPreferences => UnitPreferences ?? Analysis.UnitPreferences.ScientificLegacy(Units);
+    public UnitPreferences? UnitPreferences { get; init; }
     /// <summary>The recorded or read record, when the pair was compared (null before, or when blocked).</summary>
     public Compare.CompareResult? Result { get; init; }
     /// <summary>How the stored record re-verified, when there is one.</summary>
@@ -118,9 +121,10 @@ public static class CompareProjection
         Add("Envelope", run => run.Settings.Envelope + (context.EnvelopeVerdict?.Invoke(run) is { } verdict ? " · " + verdict : ""));
         Add("Settings", run => run.SettingsHash[..12]);
         Add("Lattice", run => run.Tier == WingEstimator.TierId ? "none" : run.Settings.NSpanPerHalf + " × " + run.Settings.NChord);
-        Add("Speed", run => Num(Labels.Speed(run.Op.Speed, context.Units), "0.###") + " " + Labels.SpeedUnit(context.Units));
+        var prefs = context.EffectiveUnitPreferences;
+        Add("Speed", run => Num(Labels.Speed(run.Op.Speed, prefs), "0.###") + " " + Labels.SpeedUnit(prefs));
         Add("α", run => Num(run.Op.AlphaDeg, "0.##") + "°");
-        Add("Depth h_ref", run => run.Op.HRef is { } h ? Num(Labels.Depth(h, context.Units), "0.###") + " " + Labels.DepthUnit(context.Units) : "not set");
+        Add("Depth h_ref", run => run.Op.HRef is { } h ? Num(Labels.Depth(h, prefs), "0.###") + " " + Labels.DepthUnit(prefs) : "not set");
         Add("Datum", run => run.Op.Datum);
         Add("Water", run => Num(run.Water.TemperatureC, "0.##") + " °C · " + Num(run.Water.SalinityGPerKg, "0.###") + " g/kg");
         Add("ρ", run => Num(run.Water.Rho, "0.###") + " kg/m³");
@@ -166,8 +170,9 @@ public static class CompareProjection
     // L and D_i side by side with no delta: at a compatible pair they differ by the same fraction as CL and CDi (design 1.4).
     private static IEnumerable<CompareOutputRow> Loads(AnalysisRun a, AnalysisRun b, CompareContext context)
     {
-        string unit = context.Units == Units.Imperial ? "lbf" : "N";
-        double scale = context.Units == Units.Imperial ? LbfPerNewton : 1;
+        var prefs = context.EffectiveUnitPreferences;
+        string unit = Labels.ForceUnit(prefs);
+        double scale = Labels.Force(1.0, prefs);
         var first = Compare.Dimensional(a, context.Values(a));
         var second = Compare.Dimensional(b, context.Values(b));
         foreach (var (name, x, y) in new (string, double?, double?)[] { ("L", first.L, second.L), ("D_i", first.Di, second.Di) })
@@ -185,8 +190,9 @@ public static class CompareProjection
     {
         notices.Insert(0, Labels.DeltaBlockedReferenceDimensional(fields));
         bool estimator = a.Tier == WingEstimator.TierId || b.Tier == WingEstimator.TierId;
-        string unit = context.Units == Units.Imperial ? "lbf" : "N";
-        double scale = context.Units == Units.Imperial ? LbfPerNewton : 1;
+        var prefs = context.EffectiveUnitPreferences;
+        string unit = Labels.ForceUnit(prefs);
+        double scale = Labels.Force(1.0, prefs);
         Coefficients x = context.Values(a), y = context.Values(b);
         CompareOutputRow Coefficient(string quantity, double? first, double? second, string format) => new(quantity, Num(first, format), Num(second, format),
             Labels.ReferenceDiffersCell, estimator && quantity == "CDi" ? Labels.EstimatorCdiNote : null, quantity + ", blocked, reference differs", first, second, null);
@@ -300,6 +306,7 @@ public static class AnalysisProjection
             try { section = SectionTier.Derive(run, source); }
             catch (ContractError error) { sectionFailure = error.Code; }
         }
+        var prefs = context.UnitPreferences ?? UnitPreferences.ScientificLegacy(units);
         bool depth = run.Op.HRef.HasValue;
         double? shallowHc = ShallowDepthOverChord(run, context.Stations);
         bool shallow = shallowHc.HasValue;
@@ -310,23 +317,23 @@ public static class AnalysisProjection
             Row("Envelope", RunVerdict(context, run.Strips)),
             Row("CDi (Trefftz)", Val(cdi, "0.00000", inducedReason)),
             Row("e (computed)", Val(e, "0.000", "ANA-OSWALD-UNDEFINED"), note: EAdvisory(e, run.Settings)),
-            Force("Lift L", lift, units), Force("Induced drag", drag, units, reason: inducedReason),
-            WingDragRow(wing2, wing4, units, run.Settings.Polar is null, missingCd, LowStrips(run)),
+            Force("Lift L", lift, prefs), Force("Induced drag", drag, prefs, reason: inducedReason),
+            WingDragRow(wing2, wing4, prefs, run.Settings.Polar is null, missingCd, LowStrips(run)),
             WingRatioRow(lift, wing2, wing4, LowStrips(run)),
             Row("CL/CD", run.Settings.Polar is null ? Loads.TotalDragReason : Labels.TotalDragMissingWithProfile),
             Row("Basis", "b " + Num(run.Reference.BRef, "0.###") + " m · moment datum: " + run.Reference.MomentDatum + " · " + Labels.BodyAxes)
         ]));
         groups.Add(new("Conditions", [
-            Row("Speed", Num(units == Units.Imperial ? run.Op.Speed * 1.9438444924406 : run.Op.Speed, "0.00"), units == Units.Imperial ? "kn" : "m/s"),
+            Row("Speed", Num(Labels.Speed(run.Op.Speed, prefs), "0.00"), Labels.SpeedUnit(prefs)),
             Row("α", Num(run.Op.AlphaDeg, "0.00"), "°"),
             Row("q", Derived(derived.Q, "0.##"), "Pa"), Row("Re_ref", Derived(derived.ReRef, "0.###E+0")),
             Row("h/c", Derived(derived.DepthOverChord, "0.00")), Row("Fr_h", Derived(derived.FroudeDepth, "0.00")),
             Row("σ", Derived(derived.Sigma, "0.00")),
             Row("V_crit", section?.Cavitation.CriticalSpeed is { } vcrit
-                ? Num(units == Units.Imperial ? vcrit * 1.9438444924406 : vcrit, "0.###")
+                ? Num(Labels.Speed(vcrit, prefs), "0.###")
                 : section?.Cavitation.Reason == StripLoad.TipProvisionalReason ? Labels.TipNotJudged // Ruling 142: every station is a tip strip
                 : depth ? Labels.NoVcrit : "Unavailable — depth not set",
-                section?.Cavitation.CriticalSpeed is null ? null : units == Units.Imperial ? "kn" : "m/s",
+                section?.Cavitation.CriticalSpeed is null ? null : Labels.SpeedUnit(prefs),
                 section?.Cavitation.CriticalSpeed is null ? null : PanelMethod.ModelLabel +
                     (section.GoverningProvisional ? " · " + Labels.Provisional : "") +
                     Labels.NotJudgedSuffix(section))
@@ -363,14 +370,14 @@ public static class AnalysisProjection
         double? centre = CentreOfLift(run, a), rootMoment = RootBending(run);
         groups.Add(new("Loads", [
             Row("Safety", "Loads are hydrodynamic estimates. Not a structural assessment. Strength, stiffness and fatigue are not evaluated."),
-            Force("Lift (Wing only)", lift, units, "near field, Σ strips"),
+            Force("Lift (Wing only)", lift, prefs, "near field, Σ strips"),
             Row("Centre of lift, half span", Val(centre, "0.###", "ANA-CENTRE-OF-LIFT-UNDEFINED"), "m", "from the root plane"),
             Row("Root bending moment", Val(rootMoment, "0.###", "ANA-ROOT-MOMENT-MISSING-WIDTH"), "N·m", Labels.RootMoment),
             Row("Wing loading L/S_ref", run.Reference.SRef > 0 ? Num(lift / run.Reference.SRef / 1000, "0.###") : Labels.UnavailableBecause("ANA-REFERENCE-AREA-MISSING"), "kPa"),
             Row("Moment about attachment point", Loads.AttachmentReason),
-            DragBandRow("Profile drag", profile2, profile4, units, run.Settings.Polar is null ? Labels.NoPolar : null,
+            DragBandRow("Profile drag", profile2, profile4, prefs, run.Settings.Polar is null ? Labels.NoPolar : null,
                 Labels.ProfileDragNote + " · " + SurrogateLabel, null, run.Strips.Count(strip => strip.CdNcrit2.Value is null || strip.CdNcrit4.Value is null), LowStrips(run)),
-            WingDragRow(wing2, wing4, units, run.Settings.Polar is null, missingCd, LowStrips(run)),
+            WingDragRow(wing2, wing4, prefs, run.Settings.Polar is null, missingCd, LowStrips(run)),
             WingRatioRow(lift, wing2, wing4, LowStrips(run)),
             Row("Structural", "Structural: Not assessed", note: Labels.StructuralList),
             Row("t/c (root)", context.RootThicknessRatio.HasValue ? Num(context.RootThicknessRatio.Value * 100, "0.#") : Labels.ThicknessMissing,
@@ -400,9 +407,9 @@ public static class AnalysisProjection
         if (banner is not null) provenance.Add(Row("Changed since", banner));
         groups.Add(new("Provenance", provenance));
         return new(isCurrent ? RunState.Current : RunState.Historical, isCurrent ? "Analysis: Current" : "Analysis: Historical",
-            banner, null, groups, Layers(run, context, rootMoment, units), run.RunKey)
+            banner, null, groups, Layers(run, context, rootMoment, prefs), run.RunKey)
         {
-            Loading = Loading(run, cl, a), StripDetails = StripDetails(run, context, a, units),
+            Loading = Loading(run, cl, a), StripDetails = StripDetails(run, context, a, prefs),
             SectionTier = section, Run = run,
             PolarConsistency = section?.PolarConsistency,
             WingDragNcrit2 = wing2, WingDragNcrit4 = wing4,
@@ -509,24 +516,23 @@ public static class AnalysisProjection
     /// <summary>The one band formatter (Ruling 119): low to high, two decimals on both ends, e.g. "13.10–14.61".</summary>
     private static string Band(double a, double b) => Num(Math.Min(a, b), "0.00") + "–" + Num(Math.Max(a, b), "0.00");
 
-    private static ResultRow DragBandRow(string label, StripValue n2, StripValue n4, Units units,
+    private static ResultRow DragBandRow(string label, StripValue n2, StripValue n4, UnitPreferences prefs,
         string? legacyReason, string? tierNote = null, string? reasonLine = null, int missingCd = 0, int lowStrips = 0)
     {
         if (n2.Value is not { } low || n4.Value is not { } high)
             return Row(label, ReasonText(legacyReason ?? n2.UnavailableReason ?? n4.UnavailableReason ?? "ANA-DRAG-UNAVAILABLE", missingCd));
-        double factor = units == Units.Imperial ? 4.4482216152605 : 1;
         string flagNotes = FlagNotes([n2, n4], lowStrips);
         string? note = flagNotes.Length > 0
             ? string.Join(" · ", new[] { tierNote, flagNotes }.Where(part => part is not null))
             : tierNote;
         if (reasonLine is not null) note = note is null ? reasonLine : note + "\n" + reasonLine;
-        return Row(label, Band(low / factor, high / factor),
-            units == Units.Imperial ? "lbf" : "N", note);
+        return Row(label, Band(Labels.Force(low, prefs), Labels.Force(high, prefs)),
+            Labels.ForceUnit(prefs), note);
     }
 
     /// <summary>Ruling 109: the one Drag (Wing only) row (COPY-354..356). The craft total is never shown; CL/CD for the craft is Unavailable.</summary>
-    private static ResultRow WingDragRow(StripValue n2, StripValue n4, Units units, bool noPolar, int missingCd = 0, int lowStrips = 0) =>
-        DragBandRow(Labels.WingDragLabel, n2, n4, units, noPolar ? Loads.TotalDragReason : null,
+    private static ResultRow WingDragRow(StripValue n2, StripValue n4, UnitPreferences prefs, bool noPolar, int missingCd = 0, int lowStrips = 0) =>
+        DragBandRow(Labels.WingDragLabel, n2, n4, prefs, noPolar ? Loads.TotalDragReason : null,
             Labels.WingDragNote + " · " + SurrogateLabel, Labels.WingDragNotIncluded, missingCd, lowStrips);
 
     /// <summary>Shallowest h/c over the root reference chord and every station; null when depth is unset or every h/c is at least 5 (Ruling 101 3a).</summary>
@@ -558,7 +564,7 @@ public static class AnalysisProjection
         return new(Labels.StripHeader + " " + Num(nearest.Eta, "0.###"), nearest.Rows);
     }
 
-    private static IReadOnlyList<StripDetail> StripDetails(AnalysisRun run, ProjectionContext context, double alpha, Units units)
+    private static IReadOnlyList<StripDetail> StripDetails(AnalysisRun run, ProjectionContext context, double alpha, UnitPreferences prefs)
     {
         var details = new List<StripDetail>();
         foreach (var s in run.Strips)
@@ -568,8 +574,8 @@ public static class AnalysisProjection
             details.Add(new(s.Eta, [
                 Row("Cl_local", Num(s.ClLocal, "0.###")), Row("α_eff", Num(s.AlphaEff, "0.##"), "°"),
                 Row("Re_local", Num(s.ReLocal, "0.###E+0")),
-                Row("Lift / span", width > 0 ? Num(Labels.ForcePerSpan(localLift / width, units), "0.###") : Labels.StripWidthMissing,
-                    width > 0 ? Labels.ForcePerSpanUnit(units) : null),
+                Row("Lift / span", width > 0 ? Num(Labels.ForcePerSpan(localLift / width, prefs), "0.###") : Labels.StripWidthMissing,
+                    width > 0 ? Labels.ForcePerSpanUnit(prefs) : null),
                 Row("Envelope (this strip)", VerdictText(s, context),
                     note: s.ProvisionalReason == StripLoad.PanelUnderreadReason ? Labels.Provisional : null),
                 Row("Polar Re range", s.ProvisionalReason is StripLoad.TipProvisionalReason or StripLoad.BlendProvisionalReason ? Labels.NotJudged(s.ProvisionalReason) :
@@ -673,7 +679,7 @@ public static class AnalysisProjection
             run.Reference.CRef > 0 ? s.ClLocal * s.Chord / run.Reference.CRef : null,
             cl * 4 / Math.PI * Math.Sqrt(Math.Max(0, 1 - s.Eta * s.Eta)), s.AlphaEff,
             Width(run, s) > 0 ? (-s.Fx * Math.Sin(a) + s.Fz * Math.Cos(a)) / Width(run, s) : null)).ToArray();
-    private static IReadOnlyList<LayerData> Layers(AnalysisRun run, ProjectionContext context, double? rootMoment, Units units)
+    private static IReadOnlyList<LayerData> Layers(AnalysisRun run, ProjectionContext context, double? rootMoment, UnitPreferences prefs)
     {
         bool Shown(string id) => context.HiddenLayers?.Contains(id) != true;
         double max = run.Strips.Count == 0 ? 0 : run.Strips.Max(s => Math.Abs(s.Gamma));
@@ -687,7 +693,7 @@ public static class AnalysisProjection
                     { Verdict = VerdictText(s, context), YLow = s.YLow, YHigh = s.YHigh }).ToArray(),
                 Note = "Outside strips have dashed outlines and a text count."
             },
-            new LayerData("strip-lift", "Lift per strip", Shown("strip-lift"), "Lift per strip · " + Labels.ForcePerSpanUnit(units) + " · " + Labels.BodyAxes + " · " + Labels.VlmChip, "loads-table")
+            new LayerData("strip-lift", "Lift per strip", Shown("strip-lift"), "Lift per strip · " + Labels.ForcePerSpanUnit(prefs) + " · " + Labels.BodyAxes + " · " + Labels.VlmChip, "loads-table")
             {
                 Samples = run.Strips.Select(s => new LayerSample(s.Eta, s.Y,
                     Width(run, s) > 0 ? s.Fz / Width(run, s) : null,
@@ -719,6 +725,6 @@ public static class AnalysisProjection
         value.HasValue && double.IsFinite(value.Value) ? Num(value.Value, format) : Labels.UnavailableBecause(reason);
     private static string Num(double value, string format) => value.ToString(format, Inv);
     private static ResultRow Row(string label, string value, string? unit = null, string? note = null) => new(label, value, unit, note);
-    private static ResultRow Force(string label, double? value, Units units, string? note = null, string? reason = null) =>
-        Row(label, Val(value / (units == Units.Imperial ? 4.4482216152605 : 1), "0.###", reason ?? "ANA-FORCE-NOT-FINITE"), units == Units.Imperial ? "lbf" : "N", note);
+    private static ResultRow Force(string label, double? value, UnitPreferences prefs, string? note = null, string? reason = null) =>
+        Row(label, Val(value.HasValue ? Labels.Force(value.Value, prefs) : null, "0.###", reason ?? "ANA-FORCE-NOT-FINITE"), Labels.ForceUnit(prefs), note);
 }

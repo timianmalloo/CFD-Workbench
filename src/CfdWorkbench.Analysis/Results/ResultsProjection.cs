@@ -77,16 +77,21 @@ public sealed record ResultsWorkspaceModel(
 /// </summary>
 public static class ResultsProjection
 {
-    public static IReadOnlyList<SmallMultipleTile> BuildSmallMultiples(IReadOnlyList<UnifiedResultSample> samples)
+    public static IReadOnlyList<SmallMultipleTile> BuildSmallMultiples(
+        IReadOnlyList<UnifiedResultSample> samples,
+        UnitPreferences? unitPreferences = null)
     {
         ArgumentNullException.ThrowIfNull(samples);
+        var prefs = unitPreferences ?? UnitPreferences.ScientificLegacy(Units.Metric);
+        string speedUnit = Labels.SpeedUnit(prefs);
         var tiles = new List<SmallMultipleTile>(samples.Count);
 
         foreach (var sample in samples.OrderBy(s => s.Tier, StringComparer.Ordinal).ThenBy(s => s.SpeedMs).ThenBy(s => s.AlphaDeg))
         {
+            double shownSpeed = Labels.Speed(sample.SpeedMs, prefs);
             string label = string.Create(
                 CultureInfo.InvariantCulture,
-                $"{sample.Tier} · α {sample.AlphaDeg:0.#}° · V {sample.SpeedMs:0.##} m/s");
+                $"{sample.Tier} · α {sample.AlphaDeg:0.#}° · V {shownSpeed:0.##} {speedUnit}");
             tiles.Add(new SmallMultipleTile(
                 RunId: sample.RunId,
                 Tier: sample.Tier,
@@ -103,17 +108,23 @@ public static class ResultsProjection
         return tiles;
     }
 
-    public static string FormatDepthBasis(double? hRefMeters, string? datum)
+    public static string FormatDepthBasis(double? hRefMeters, string? datum, UnitPreferences? unitPreferences = null)
     {
         if (hRefMeters is not { } h || !double.IsFinite(h))
             return "depth not set · free surface not modelled";
+        var prefs = unitPreferences ?? UnitPreferences.ScientificLegacy(Units.Metric);
         string cleanDatum = string.IsNullOrWhiteSpace(datum) ? "root LE" : datum.Trim();
-        return string.Create(CultureInfo.InvariantCulture, $"h_ref = {h:0.00} m ({cleanDatum})");
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"h_ref = {Labels.Depth(h, prefs):0.00} {Labels.DepthUnit(prefs)} ({cleanDatum})");
     }
 
-    public static string FormatRunSampleLabel(string runId, double alphaDeg, double speedMs)
+    public static string FormatRunSampleLabel(string runId, double alphaDeg, double speedMs, UnitPreferences? unitPreferences = null)
     {
+        var prefs = unitPreferences ?? UnitPreferences.ScientificLegacy(Units.Metric);
         string shortId = runId.Length >= 12 ? runId[..12] : runId;
-        return string.Create(CultureInfo.InvariantCulture, $"run {shortId} · α {alphaDeg:0.0}° · V {speedMs:0.00} m/s");
+        double shownSpeed = Labels.Speed(speedMs, prefs);
+        string speedUnit = Labels.SpeedUnit(prefs);
+        return string.Create(CultureInfo.InvariantCulture, $"run {shortId} · α {alphaDeg:0.0}° · V {shownSpeed:0.00} {speedUnit}");
     }
 }

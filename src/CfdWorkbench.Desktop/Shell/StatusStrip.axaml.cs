@@ -110,6 +110,9 @@ public partial class StatusStrip : UserControl
         if (lastShownItems == nextItems) return;
         lastShownItems = nextItems;
         if ((string?)UnitsButton.Content != units) { UnitsButton.Content = units; itemWidths.Remove(UnitsItem); }
+        ToolTip.SetTip(UnitsButton, units == "Imperial"
+            ? "Display units: Imperial (lb, kn, ft). Click to switch to Metric."
+            : "Display units: Metric (kg, kn, m). Click to switch to Imperial.");
         string nextSel = selection ?? "";
         if (SelectionItemText.Text != nextSel) { SelectionItemText.Text = nextSel; itemWidths.Remove(SelectionItem); }
         string? selName = selection is null ? null : "Selection: " + selection;
@@ -178,7 +181,7 @@ public partial class StatusStrip : UserControl
     private (string? Selection, bool FoilOpen, bool Estimates, double TextScale, string Units)? lastShownItems;
     private (string? RevisionLabel, bool StudioActive)? lastRevisionState;
     private RunState? lastAnalysisState;
-    private (bool Selection, bool Units, bool Estimates, bool TextSize) wanted = (false, false, false, true);
+    private (bool Selection, bool Units, bool Estimates, bool TextSize) wanted = (false, true, false, true);
     private bool revisionWanted;
     private bool analysisWanted;
     private bool setupWanted;

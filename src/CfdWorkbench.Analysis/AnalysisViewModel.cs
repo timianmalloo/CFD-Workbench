@@ -26,6 +26,38 @@ public enum Units
     Imperial
 }
 
+/// <summary>Rider-intuitive weight-equivalent forces (<c>kg</c> / <c>lb</c>) vs scientific engineering forces (<c>N</c> / <c>lbf</c>).</summary>
+public enum ForceUnitMode
+{
+    WeightEquivalent = 0,
+    Scientific = 1
+}
+
+/// <summary>Universal maritime/foiling speed (<c>kn</c>) vs system-coupled speed (<c>m/s</c> in Metric, <c>kn</c> in Imperial).</summary>
+public enum SpeedUnitMode
+{
+    Knots = 0,
+    SystemDefault = 1
+}
+
+/// <summary>
+/// User display-unit preference triple (Wave 6 #1). Never enters any run key, surface hash, or durable numerical record.
+/// Interactive surfaces default to <see cref="RiderDefault"/> (<c>kg</c>/<c>lb</c> forces and universal <c>kn</c> speeds),
+/// while legacy <see cref="Units"/>-only projection overloads default to <see cref="ScientificLegacy"/>.
+/// </summary>
+public readonly record struct UnitPreferences(Units System, ForceUnitMode ForceMode, SpeedUnitMode SpeedMode)
+{
+    public static UnitPreferences RiderDefault(Units system = Units.Metric) =>
+        new(system, ForceUnitMode.WeightEquivalent, SpeedUnitMode.Knots);
+
+    public static UnitPreferences ScientificLegacy(Units system = Units.Metric) =>
+        new(system, ForceUnitMode.Scientific, SpeedUnitMode.SystemDefault);
+
+    public UnitPreferences WithSystem(Units nextSystem) => this with { System = nextSystem };
+    public UnitPreferences WithForceMode(ForceUnitMode nextForce) => this with { ForceMode = nextForce };
+    public UnitPreferences WithSpeedMode(SpeedUnitMode nextSpeed) => this with { SpeedMode = nextSpeed };
+}
+
 /// <summary>Everything the Analysis surfaces render for one selected run, already worded.</summary>
 public sealed record AnalysisViewModel(RunState State, string StatusText, string? Banner, string? ErrorCard,
     IReadOnlyList<ResultGroup> Groups, IReadOnlyList<LayerData> Layers, string? RunKey)

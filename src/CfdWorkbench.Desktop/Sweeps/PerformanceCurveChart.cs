@@ -211,35 +211,63 @@ public sealed class PerformanceCurveChart : Control
             return;
         }
 
-        double left = 58, right = Math.Max(left + 40, w - 88), top = 48, bottom = Math.Max(top + 40, h - 38);
+        bool hasSecondaryAxis = ChartData.Series.Any(s => s.UseSecondaryYAxis) &&
+                                !string.IsNullOrWhiteSpace(ChartData.SecondaryYAxisLabel);
+        double left = 62;
+        double right = hasSecondaryAxis
+            ? Math.Max(left + 60, w - 132)
+            : Math.Max(left + 40, w - 88);
+        double top = 56, bottom = Math.Max(top + 40, h - 38);
         var plot = new Rect(left, top, right - left, bottom - top);
 
-        // Compute bounds over all valid points & gaps
+        // Compute bounds over all valid points & gaps (separating primary vs secondary Y-axis scales when dual-axis is active)
         var allX = new List<double>();
-        var allY = new List<double>();
+        var leftY = new List<double>();
+        var rightY = new List<double>();
         foreach (var s in ChartData.Series)
         {
-            foreach (var seg in s.PrimarySegments) foreach (var p in seg.Points) { allX.Add(p.X); allY.Add(p.Y); }
-            foreach (var seg in s.BandUpperSegments) foreach (var p in seg.Points) { allX.Add(p.X); allY.Add(p.Y); }
-            foreach (var seg in s.SecondarySegments) foreach (var p in seg.Points) { allX.Add(p.X); allY.Add(p.Y); }
+            var targetY = hasSecondaryAxis && s.UseSecondaryYAxis ? rightY : leftY;
+            foreach (var seg in s.PrimarySegments) foreach (var p in seg.Points) { allX.Add(p.X); targetY.Add(p.Y); }
+            foreach (var seg in s.BandUpperSegments) foreach (var p in seg.Points) { allX.Add(p.X); targetY.Add(p.Y); }
+            foreach (var seg in s.SecondarySegments) foreach (var p in seg.Points) { allX.Add(p.X); targetY.Add(p.Y); }
             foreach (var g in s.Gaps) allX.Add(g.X);
         }
 
-        if (allX.Count == 0 || allY.Count == 0)
+        if (allX.Count == 0 || (leftY.Count == 0 && rightY.Count == 0))
         {
             DrawCenteredText(context, "No completed cases available for this curve.", muted, w, h);
             return;
         }
 
+        if (leftY.Count == 0) leftY.AddRange(rightY);
+        if (hasSecondaryAxis && rightY.Count == 0) rightY.AddRange(leftY);
+
         double xMin = allX.Min(), xMax = allX.Max();
         if (Math.Abs(xMax - xMin) < 1e-9) { xMin -= 1; xMax += 1; }
-        double yMin = allY.Min(), yMax = allY.Max();
-        double yPad = Math.Max(0.02, (yMax - yMin) * 0.12);
-        yMin -= yPad;
-        yMax += yPad;
+
+        double yMinLeft = leftY.Min(), yMaxLeft = leftY.Max();
+        double yPadLeft = Math.Max(0.02, (yMaxLeft - yMinLeft) * 0.12);
+        yMinLeft -= yPadLeft;
+        yMaxLeft += yPadLeft;
+
+        double yMinRight = hasSecondaryAxis ? rightY.Min() : yMinLeft;
+        double yMaxRight = hasSecondaryAxis ? rightY.Max() : yMaxLeft;
+        if (hasSecondaryAxis)
+        {
+            double yPadRight = Math.Max(0.02, (yMaxRight - yMinRight) * 0.12);
+            yMinRight -= yPadRight;
+            yMaxRight += yPadRight;
+        }
 
         double MapX(double x) => plot.Left + (x - xMin) / (xMax - xMin) * plot.Width;
-        double MapY(double y) => plot.Bottom - (y - yMin) / (yMax - yMin) * plot.Height;
+        double MapYLeft(double y) => plot.Bottom - (y - yMinLeft) / (yMaxLeft - yMinLeft) * plot.Height;
+        double MapYRight(double y) => plot.Bottom - (y - yMinRight) / (yMaxRight - yMinRight) * plot.Height;
+
+        // Render Y-axis unit titles above the vertical axes
+        if (!string.IsNullOrWhiteSpace(ChartData.YAxisLabel))
+            DrawText(context, ChartData.YAxisLabel, tickSize, FontWeight.SemiBold, ink, new Point(6, plot.Top - tickSize - 4));
+        if (hasSecondaryAxis && !string.IsNullOrWhiteSpace(ChartData.SecondaryYAxisLabel))
+            DrawText(context, ChartData.SecondaryYAxisLabel!, tickSize, FontWeight.SemiBold, SeriesBrush(1, ink), new Point(plot.Right + 6, plot.Top - tickSize - 4));
 
         // Grid and axes
         var gridPen = new Pen(line, 1);
@@ -248,8 +276,14 @@ public sealed class PerformanceCurveChart : Control
             double frac = t / 4.0;
             double gy = plot.Bottom - frac * plot.Height;
             context.DrawLine(gridPen, new Point(plot.Left, gy), new Point(plot.Right, gy));
-            double yVal = yMin + frac * (yMax - yMin);
-            DrawText(context, yVal.ToString("0.###", CultureInfo.InvariantCulture), tickSize, FontWeight.Normal, muted, new Point(6, gy - 6));
+            double yValLeft = yMinLeft + frac * (yMaxLeft - yMinLeft);
+            DrawText(context, yValLeft.ToString("0.###", CultureInfo.InvariantCulture), tickSize, FontWeight.Normal, muted, new Point(6, gy - 6));
+
+            if (hasSecondaryAxis)
+            {
+                double yValRight = yMinRight + frac * (yMaxRight - yMinRight);
+                DrawText(context, yValRight.ToString("0.##", CultureInfo.InvariantCulture), tickSize, FontWeight.Normal, muted, new Point(plot.Right + 6, gy - 6));
+            }
 
             double gx = plot.Left + frac * plot.Width;
             double xVal = xMin + frac * (xMax - xMin);
@@ -258,13 +292,16 @@ public sealed class PerformanceCurveChart : Control
 
         var axisPen = new Pen(ink, 1);
         context.DrawLine(axisPen, new Point(plot.Left, plot.Top), new Point(plot.Left, plot.Bottom));
+        if (hasSecondaryAxis)
+            context.DrawLine(axisPen, new Point(plot.Right, plot.Top), new Point(plot.Right, plot.Bottom));
         context.DrawLine(axisPen, new Point(plot.Left, plot.Bottom), new Point(plot.Right, plot.Bottom));
-        DrawText(context, ChartData.XAxisLabel, tickSize, FontWeight.SemiBold, ink, new Point(plot.Left + plot.Width / 2 - 20, h - 18));
+        DrawText(context, ChartData.XAxisLabel, tickSize, FontWeight.SemiBold, ink, new Point(plot.Left + plot.Width / 2 - 28, h - 18));
 
         // Plot each series: strictly intra-segment lines only (NEVER bridge across gaps!).
         var pendingLabels = new List<(string Label, IBrush Brush, double AnchorY)>();
         foreach (var s in ChartData.Series)
         {
+            Func<double, double> mapY = hasSecondaryAxis && s.UseSecondaryYAxis ? MapYRight : MapYLeft;
             var seriesBrush = SeriesBrush(s.StrokePatternIndex, ink);
             double[] dash = DashPatterns[s.StrokePatternIndex % DashPatterns.Length];
             var pen = dash.Length == 0 ? new Pen(seriesBrush, 2) : new Pen(seriesBrush, 2, new DashStyle(dash, 0));
@@ -277,11 +314,11 @@ public sealed class PerformanceCurveChart : Control
                 for (int i = 0; i < seg.Points.Count; i++)
                 {
                     var p = seg.Points[i];
-                    var pt = new Point(MapX(p.X), MapY(p.Y));
+                    var pt = new Point(MapX(p.X), mapY(p.Y));
                     if (i > 0)
                     {
                         var prev = seg.Points[i - 1];
-                        context.DrawLine(pen, new Point(MapX(prev.X), MapY(prev.Y)), pt);
+                        context.DrawLine(pen, new Point(MapX(prev.X), mapY(prev.Y)), pt);
                     }
                     DrawMarker(context, pt, s.StrokePatternIndex, seriesBrush, p.CaseIndex == SelectedCaseIndex ? focus : null);
                     hitTargets.Add((pt, p.CaseIndex));
@@ -292,15 +329,15 @@ public sealed class PerformanceCurveChart : Control
             foreach (var seg in s.BandUpperSegments)
             {
                 for (int i = 1; i < seg.Points.Count; i++)
-                    context.DrawLine(bandPen, new Point(MapX(seg.Points[i - 1].X), MapY(seg.Points[i - 1].Y)),
-                        new Point(MapX(seg.Points[i].X), MapY(seg.Points[i].Y)));
+                    context.DrawLine(bandPen, new Point(MapX(seg.Points[i - 1].X), mapY(seg.Points[i - 1].Y)),
+                        new Point(MapX(seg.Points[i].X), mapY(seg.Points[i].Y)));
             }
 
             foreach (var seg in s.SecondarySegments)
             {
                 for (int i = 1; i < seg.Points.Count; i++)
-                    context.DrawLine(secondaryPen, new Point(MapX(seg.Points[i - 1].X), MapY(seg.Points[i - 1].Y)),
-                        new Point(MapX(seg.Points[i].X), MapY(seg.Points[i].Y)));
+                    context.DrawLine(secondaryPen, new Point(MapX(seg.Points[i - 1].X), mapY(seg.Points[i - 1].Y)),
+                        new Point(MapX(seg.Points[i].X), mapY(seg.Points[i].Y)));
             }
 
             if (lastPoint is { } lp)
@@ -326,13 +363,14 @@ public sealed class PerformanceCurveChart : Control
             minLabelGap,
             plot.Top + 6.0,
             plot.Bottom - 6.0);
-        var labelX = Math.Min(plot.Right + 5, w - 82);
+        double labelOffset = hasSecondaryAxis ? 46.0 : 5.0;
+        var labelX = Math.Min(plot.Right + labelOffset, Math.Max(plot.Left + 8, w - 84));
         var recordedPositions = new List<(string Label, double Y)>(pendingLabels.Count);
         for (int i = 0; i < pendingLabels.Count; i++)
         {
             var (label, brush, anchorY) = pendingLabels[i];
             double y = separatedYs[i];
-            if (Math.Abs(y - anchorY) > 2.0)
+            if (!hasSecondaryAxis && Math.Abs(y - anchorY) > 2.0)
                 context.DrawLine(new Pen(brush, 1), new Point(plot.Right, anchorY), new Point(labelX - 2, y));
             DrawText(context, label, tickSize, FontWeight.SemiBold, brush, new Point(labelX, y - tickSize * 0.55));
             recordedPositions.Add((label, y));

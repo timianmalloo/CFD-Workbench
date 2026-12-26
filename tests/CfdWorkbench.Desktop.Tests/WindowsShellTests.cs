@@ -238,14 +238,17 @@ public static class WindowsShellTests
                 var thrown = Save(window, "foil.txt");
                 Settle(window);
                 string shown = StatusStripTests.Text(host).Text ?? "";
-                if (thrown?.Code != "DOC-TYPE" || shown != "Save failed: the file name must end in .cfdw.json (DOC-TYPE) — the previous file is intact and your changes are kept. Choose another name." || StatusStripTests.Kind(host) != "error")
+                if (thrown?.Code != "DOC-TYPE" || shown != "Save failed: the file name must end in .cfdw (DOC-TYPE) — the previous file is intact and your changes are kept. Choose another name." || StatusStripTests.Kind(host) != "error")
                     throw new InvalidOperationException($"A thrown save showed '{shown}' (kind {StatusStripTests.Kind(host)}); threw {thrown?.Code}");
-                // A relative path is what Windows hands the POSIX-only store (a drive path does not start with '/'): the store returns DOC-UNSUPPORTED-PERSISTENCE and the controller's own status reaches the strip.
-                var returned = Save(window, "foil.cfdw.json");
-                Settle(window);
-                shown = StatusStripTests.Text(host).Text ?? "";
-                if (returned is not null || shown != UnsupportedSaveText || StatusStripTests.Kind(host) == "info")
-                    throw new InvalidOperationException($"An unsupported-persistence save showed '{shown}' (kind {StatusStripTests.Kind(host)}); threw {returned?.Code}");
+                // Both .cfdw (new primary extension) and .cfdw.json (legacy extension) pass the extension gate and reach the store.
+                foreach (string relName in new[] { "foil.cfdw", "foil.cfdw.json" })
+                {
+                    var returned = Save(window, relName);
+                    Settle(window);
+                    shown = StatusStripTests.Text(host).Text ?? "";
+                    if (returned is not null || shown != UnsupportedSaveText || StatusStripTests.Kind(host) == "info")
+                        throw new InvalidOperationException($"An unsupported-persistence save for '{relName}' showed '{shown}' (kind {StatusStripTests.Kind(host)}); threw {returned?.Code}");
+                }
             }
             finally { window.Close(); }
         });

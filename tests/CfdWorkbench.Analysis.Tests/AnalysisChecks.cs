@@ -84,6 +84,7 @@ internal static class AnalysisChecks
             ("MeshHashInvariance", 300, MeshHashInvarianceTests.Run),
             ("SpaldingContingency", 50, SpaldingWallLawContingencyTests.Run),
             ("WingGoalSeeker", 1200, WingGoalSeekerTests.Run),
+            ("Wave6UnitsAndLiftDragChart", 40, Wave6UnitsAndLiftDragChartTests.Run),
         };
         // Stage B adds these suites independently. Assign the whole class to one part, like every other group.
         foreach (string name in new[] { "MultiModelRigorCouncil", "WingCouncilBenchmark" })

@@ -464,20 +464,29 @@ public sealed class WorkbenchController : IDisposable
     }
 
     private Units analysisUnits = Units.Metric;
+    private UnitPreferences unitPreferences = UnitPreferences.RiderDefault(Units.Metric);
 
-    /// <summary>The display units of the Analysis results and the conditions band (Ruling 101 3d): N and m/s, or lbf and kn.</summary>
-    public Units AnalysisUnits
+    /// <summary>Full display-unit preference triple (Wave 6 #1): defaults to <c>kg</c>/<c>lb</c> forces and universal <c>kn</c> speeds.</summary>
+    public UnitPreferences UnitPreferences
     {
-        get => analysisUnits;
+        get => unitPreferences;
         set
         {
-            if (analysisUnits == value) return;
-            analysisUnits = value;
+            if (unitPreferences == value) return;
+            unitPreferences = value;
+            analysisUnits = value.System;
             analysisProjectionKey = null;
             Sweeps.SetDisplayUnits(analysisUnits);
             LayersChanged?.Invoke();
             UnitsChanged?.Invoke();
         }
+    }
+
+    /// <summary>The display units of the Analysis results and the conditions band (Ruling 101 3d), coupled to <see cref="UnitPreferences"/>.</summary>
+    public Units AnalysisUnits
+    {
+        get => analysisUnits;
+        set => UnitPreferences = unitPreferences.WithSystem(value);
     }
 
     /// <summary>The display units changed (Ruling 115): the View ▸ Units items and the status-bar item follow it.</summary>
@@ -521,7 +530,7 @@ public sealed class WorkbenchController : IDisposable
             // The Analysis panel reads VLM + strip runs only: an estimator run (Compare) is shown in the Compare tab, never here as a VLM result.
             var vlmRuns = ReadRuns().Runs.Where(row => row.Run.Tier == "vlm-strip").ToArray();
             var selected = vlmRuns.LastOrDefault();
-            string key = Freshness.CurrentKey(current) + ":" + selected?.Run.RunId + ":" + selected?.Integrity + ":" + AnalysisRunning + ":" + analysisUnits;
+            string key = Freshness.CurrentKey(current) + ":" + selected?.Run.RunId + ":" + selected?.Integrity + ":" + AnalysisRunning + ":" + unitPreferences;
             if (analysisProjectionKey == key && analysisView is not null) return analysisView;
             var previous = selected?.Run.Outcome is RunOutcome.Failed
                 ? vlmRuns.Reverse().Skip(1).FirstOrDefault(row =>
@@ -545,7 +554,8 @@ public sealed class WorkbenchController : IDisposable
                     HistoricalText: selected is { Integrity: RunIntegrity.Intact } &&
                         selected.Run.Outcome is RunOutcome.Completed && RunRecord.RecomputedKey(selected.Run) != Freshness.CurrentKey(current)
                         ? HistoricalBanner(selected.Run, current) : null,
-                    RoundedTipCap: projectionFeed.RoundedTipCap, TipBlends: projectionFeed.TipBlends));
+                    RoundedTipCap: projectionFeed.RoundedTipCap, TipBlends: projectionFeed.TipBlends,
+                    UnitPreferences: unitPreferences));
             if (AnalysisRunning)
                 view = view with { State = RunState.Running, StatusText = "Analysis: Running", ErrorCard = null };   // a failed attempt's card is not shown while the next one runs
             LayerSet = view.Layers;
@@ -784,8 +794,9 @@ public sealed class WorkbenchController : IDisposable
                     ? RunRecord.RecomputedKey(run) == EstimatorCurrentKey(current)
                     : RunRecord.RecomputedKey(run) == Freshness.CurrentKey(current));
                 string tier = run.Tier == WingEstimator.TierId ? "estimator" : "VLM + strip";
-                return new CompareOption(run.RunId, Labels.PickerOption(ordinal(run.Inputs.AcceptedId) ?? 0, tier, run.Op.AlphaDeg, analysisUnits == Units.Imperial ? run.Op.Speed * 1.9438444924406 : run.Op.Speed,
-                    analysisUnits == Units.Imperial ? "kn" : "m/s", isCurrent), true, null);
+                return new CompareOption(run.RunId, Labels.PickerOption(ordinal(run.Inputs.AcceptedId) ?? 0, tier, run.Op.AlphaDeg,
+                    Labels.Speed(run.Op.Speed, unitPreferences),
+                    Labels.SpeedUnit(unitPreferences), isCurrent), true, null);
             })];
         }
     }
@@ -812,7 +823,9 @@ public sealed class WorkbenchController : IDisposable
         var current = Freshness.Current(ReadView(), analysisWater, ComparedOp, analysisMethod.Method, analysisMethod.Settings);
         return new CompareContext(current, analysisUnits, Compare.Derivation(session.AcceptedSourceOf), Compare.AcceptedOrdinal(session))
         {
-            EnvelopeVerdict = EnvelopeVerdictOf, EstimatorCurrentKey = EstimatorCurrentKey(current)
+            EnvelopeVerdict = EnvelopeVerdictOf,
+            EstimatorCurrentKey = EstimatorCurrentKey(current),
+            UnitPreferences = unitPreferences
         };
     }
 
@@ -4384,7 +4397,7 @@ public sealed class WorkbenchController : IDisposable
     public string? OpenedPath { get; private set; }
     // STATUS-CLOBBER: every write counts, so a background report replaces only the placeholder it wrote, never a newer message.
     public string Status { get => statusSlot.Text; private set => statusSlot.Write(value); }
-    private readonly StatusSlot statusSlot = new("Open Example or a .foil / .cfdw.json file.");
+    private readonly StatusSlot statusSlot = new("Open Example or a .foil / .cfdw file.");
 
     private void SetStatus(string text, ReportKind kind) => statusSlot.Write(text, kind);
 
@@ -4526,7 +4539,7 @@ public sealed class WorkbenchController : IDisposable
         if (cancellation.IsCancellationRequested)
             return new OpenOutcome.Cancelled();
 
-        bool isNative = path.EndsWith(".cfdw.json", StringComparison.OrdinalIgnoreCase);
+        bool isNative = NativeProject.IsProjectPath(path);
         bool isFoil = path.EndsWith(".foil", StringComparison.OrdinalIgnoreCase);
 
         if (!isNative && !isFoil)
@@ -4955,7 +4968,7 @@ public sealed class WorkbenchController : IDisposable
             Notify();
             throw new ContractError("DSL-DRAFT-OWNED");
         }
-        if (!path.EndsWith(".cfdw.json", StringComparison.OrdinalIgnoreCase)) throw new ContractError("DOC-TYPE");
+        if (!NativeProject.IsProjectPath(path)) throw new ContractError("DOC-TYPE");
         if (!draftInputValid) throw new ContractError("DSL-INVALID-NUMERIC");
         if (uncertainImage is not null) throw new ContractError("DOC-SAVE-UNCERTAIN");
         if (Interlocked.CompareExchange(ref saving, 1, 0) != 0) throw new ContractError("DOC-SAVE-PENDING");
