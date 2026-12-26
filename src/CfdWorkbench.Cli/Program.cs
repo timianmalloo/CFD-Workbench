@@ -67,29 +67,29 @@ public static class Cli
         if (args.Length == 3 && args[0] == "inspect" && args[2] == "--optimizations") return await OptimizeVerb.InspectOptimizationsAsync(args[1], output, cancellation);
         if (args.Length != 3 || args[0] != "inspect" || args[2] != "--json")
         {
-            await output.WriteLineAsync("Usage: cfd-workbench inspect <example|path.foil|path.cfdw.json> --json");
-            await output.WriteLineAsync("       cfd-workbench inspect <path.cfdw.json> --runs");
-            await output.WriteLineAsync("       cfd-workbench inspect <path.cfdw.json> --sweeps");
-            await output.WriteLineAsync("       cfd-workbench inspect <path.cfdw.json> --optimizations");
-            await output.WriteLineAsync("       cfd-workbench seed --preset <id|purpose> [options] [--acknowledge-flagged] [--out <path.cfdw.json>]");
-            await output.WriteLineAsync("       cfd-workbench analyse <example|path.foil|path.cfdw.json> --op <json>");
-            await output.WriteLineAsync("       cfd-workbench sweep preview|run <example|path.foil|path.cfdw.json> --grid <json> [--out <path.cfdw.json>]");
-            await output.WriteLineAsync("       cfd-workbench optimize preview|run <example|path.foil|path.cfdw.json> [--spec <json>] [--out <path.cfdw.json>]");
-            await output.WriteLineAsync("       cfd-workbench export <example|path.foil|path.cfdw.json> --format dat|stl|3mf|step|3dm --out <path> [options]");
+            await output.WriteLineAsync("Usage: cfd-workbench inspect <example|path.foil|path.cfdw> --json");
+            await output.WriteLineAsync("       cfd-workbench inspect <path.cfdw> --runs");
+            await output.WriteLineAsync("       cfd-workbench inspect <path.cfdw> --sweeps");
+            await output.WriteLineAsync("       cfd-workbench inspect <path.cfdw> --optimizations");
+            await output.WriteLineAsync("       cfd-workbench seed --preset <id|purpose> [options] [--acknowledge-flagged] [--out <path.cfdw>]");
+            await output.WriteLineAsync("       cfd-workbench analyse <example|path.foil|path.cfdw> --op <json>");
+            await output.WriteLineAsync("       cfd-workbench sweep preview|run <example|path.foil|path.cfdw> --grid <json> [--out <path.cfdw>]");
+            await output.WriteLineAsync("       cfd-workbench optimize preview|run <example|path.foil|path.cfdw> [--spec <json>] [--out <path.cfdw>]");
+            await output.WriteLineAsync("       cfd-workbench export <example|path.foil|path.cfdw> --format dat|stl|3mf|step|3dm --out <path> [options]");
             await output.WriteLineAsync("         (a wrong export command prints every option and exit code)");
             await output.WriteLineAsync("       cfd-workbench solver-setup survey|status|report [--store <dir>] [--route <id>] [--json]; solver-setup run|remove [--root <dir>] [--distro <name>] [--accept-terms] [--json]");
             await output.WriteLineAsync("       cfd-workbench cfd-run emit|status|harvest <input> [options] [--json]");
             await output.WriteLineAsync("       " + SolverTimeVerb.Usage);
             await output.WriteLineAsync("       cfd-workbench results inspect|candidates|paraview <input> [options] [--json]");
             await output.WriteLineAsync("       cfd-workbench assistant status|eval|preview|audit|profile|council [options] [--store <dir>] [--json]");
-            await output.WriteLineAsync("       cfd-workbench notebook inspect|validate <path.cfdw.json> [--json]");
-            await output.WriteLineAsync("       cfd-workbench studio cmd|parse-foilreq|compile-simreq|inspect [options] [--json]");
+            await output.WriteLineAsync("       cfd-workbench notebook inspect|validate <path.cfdw> [--json]");
+            await output.WriteLineAsync("       cfd-workbench studio cmd|parse-foilreq|compile-simreq|inspect|audit [options] [--json]");
             await output.WriteLineAsync("       cfd-workbench wing brief|strategize|goal-seek|council|explain [options] [--json]");
             return 2;
         }
         string input = args[1];
         bool example = input == "example";
-        bool native = input.EndsWith(".cfdw.json", StringComparison.OrdinalIgnoreCase);
+        bool native = NativeProject.IsProjectPath(input);
         if (!example && !native && !input.EndsWith(".foil", StringComparison.OrdinalIgnoreCase))
         {
             await output.WriteLineAsync("{\"code\":\"DOC-TYPE\"}");
@@ -228,7 +228,7 @@ public static class Cli
     internal static Task WriteAsync(TextWriter output, object value) => output.WriteLineAsync(JsonSerializer.Serialize(value, Json));
 
     /// <summary>
-    /// <c>analyse &lt;example|path.foil|path.cfdw.json&gt; --op &lt;json&gt;</c>: one evaluation of the accepted revision through
+    /// <c>analyse &lt;example|path.foil|path.cfdw&gt; --op &lt;json&gt;</c>: one evaluation of the accepted revision through
     /// the GUI's service and the GUI's operating-point builder, so the run key is the GUI's (CLI-01). Prints the run; the
     /// file is not written. <c>op</c> holds <c>speed</c> (m/s) and <c>alphaDeg</c>, optionally <c>hRef</c> (m) and
     /// <c>water</c> {<c>temperatureC</c>, <c>salinityGPerKg</c>}; any other member is refused (<c>ANA-INPUT-OP</c>).
@@ -254,12 +254,12 @@ public static class Cli
     }
 
     /// <summary>
-    /// <c>inspect &lt;path.cfdw.json&gt; --runs</c>: every stored run in document order with its key recomputed from the
+    /// <c>inspect &lt;path.cfdw&gt; --runs</c>: every stored run in document order with its key recomputed from the
     /// manifest (never the stored one), its integrity and its revision ordinal; and the tombstones retention left.
     /// </summary>
     private static async Task<int> InspectRunsAsync(string input, TextWriter output, CancellationToken cancellation)
     {
-        if (!input.EndsWith(".cfdw.json", StringComparison.OrdinalIgnoreCase))
+        if (!NativeProject.IsProjectPath(input))
         {
             await output.WriteLineAsync("{\"code\":\"DOC-TYPE\"}");
             return 2;
@@ -342,7 +342,7 @@ public static class Cli
         var session = new AuthoringSession();
         try
         {
-            if (input.EndsWith(".cfdw.json", StringComparison.OrdinalIgnoreCase))
+            if (NativeProject.IsProjectPath(input))
             {
                 using var store = new ProjectStore(session);
                 session.Reopen((await store.ReadAsync(input, cancellation)).Image);

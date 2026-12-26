@@ -7,7 +7,7 @@ using CfdWorkbench.Persistence;
 namespace CfdWorkbench.Cli;
 
 /// <summary>
-/// <c>cfd-workbench seed --preset &lt;id|purpose&gt; [options] [--acknowledge-flagged] [--out &lt;path.cfdw.json&gt;]</c>
+/// <c>cfd-workbench seed --preset &lt;id|purpose&gt; [options] [--acknowledge-flagged] [--out &lt;path.cfdw&gt;]</c>
 /// (docs/design/setup-seeding.md §1, §7 T13, Ruling 272, CLI-01). Uses the exact same
 /// <see cref="AuthoringSession.Seed"/>, <see cref="DisciplinePresets"/>, <see cref="RecipeSeeder"/>, and
 /// <see cref="WaterTable"/> code as the Desktop UI so <c>SurfaceHash</c> and <c>GoalStateVersion.ContentHash</c>
@@ -229,6 +229,6 @@ internal static class SeedVerb
 
     private static async Task PrintUsageAsync(TextWriter output)
     {
-        await output.WriteLineAsync("Usage: cfd-workbench seed --preset <id|purpose> [--max-span <m>] [--max-chord <m>] [--area <m2>] [--ar <ratio>] [--taper <ratio>] [--w-span <w>] [--w-chord <w>] [--w-area <w>] [--w-ar <w>] [--rider-kg <kg>] [--water salt|fresh] [--temp-c <C>] [--href <m>] [--mast-cm <cm>] [--thickness <ratio>] [--profile <id>] [--acknowledge-flagged] [--out <path.cfdw.json>]");
+        await output.WriteLineAsync("Usage: cfd-workbench seed --preset <id|purpose> [--max-span <m>] [--max-chord <m>] [--area <m2>] [--ar <ratio>] [--taper <ratio>] [--w-span <w>] [--w-chord <w>] [--w-area <w>] [--w-ar <w>] [--rider-kg <kg>] [--water salt|fresh] [--temp-c <C>] [--href <m>] [--mast-cm <cm>] [--thickness <ratio>] [--profile <id>] [--acknowledge-flagged] [--out <path.cfdw>]");
     }
 }

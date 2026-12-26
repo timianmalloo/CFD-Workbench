@@ -9,7 +9,7 @@ using System.Text;
 namespace CfdWorkbench.Cli;
 
 /// <summary>
-/// <c>export &lt;example|path.foil|path.cfdw.json&gt; --format dat|stl|3mf --out &lt;path&gt; [options]</c> (Export design 6.1, Ruling 194 (4)).
+/// <c>export &lt;example|path.foil|path.cfdw&gt; --format dat|stl|3mf --out &lt;path&gt; [options]</c> (Export design 6.1, Ruling 194 (4)).
 /// It drives the dialog's own <see cref="ExportSession"/>, so the writers, the file name rules, the summary rows and the
 /// hardened write path (symlink refused, exclusive flushed temp file, publish by rename, a forced extension never replaces)
 /// are the dialog's, not copies. It prints plain text; the exit codes are listed in <see cref="Usage"/>.
@@ -21,7 +21,7 @@ internal static class ExportVerb
         ExitMeshNotClosed = 7, ExitWouldReplace = 8;
 
     internal const string Usage =
-        "Usage: cfd-workbench export <example|path.foil|path.cfdw.json> --format dat|stl|3mf|step|3dm --out <path>\n" +
+        "Usage: cfd-workbench export <example|path.foil|path.cfdw> --format dat|stl|3mf|step|3dm --out <path>\n" +
         "         [--shape at|own] [--station root|tip|N] [--order selig|lednicer] [--points 61|101|201]   (dat only)\n" +
         "         [--scope whole|half] [--tolerance draft|print|fine]                                      (stl and 3mf)\n" +
         "         [--scope whole|half] [--step-variant closed|untrimmed]                                   (step; --scope only for 3dm)\n" +
@@ -136,7 +136,7 @@ internal static class ExportVerb
         var session = new AuthoringSession();
         try
         {
-            if (input.EndsWith(".cfdw.json", StringComparison.OrdinalIgnoreCase))
+            if (NativeProject.IsProjectPath(input))
             {
                 using var store = new CfdWorkbench.Persistence.ProjectStore(session);
                 session.Reopen((await store.ReadAsync(input, cancellation)).Image);

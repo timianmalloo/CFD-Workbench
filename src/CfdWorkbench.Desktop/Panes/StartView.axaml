@@ -84,7 +84,7 @@
                   AutomationProperties.Name="Open…">
             <StackPanel Spacing="{StaticResource StackGap1}" Margin="{StaticResource Space2}">
               <TextBlock Text="Open…" FontWeight="SemiBold" TextWrapping="Wrap" />
-              <TextBlock Text="A .foil or .cfdw.json file on this computer." Classes="caption" TextWrapping="Wrap" />
+              <TextBlock Text="A .foil or .cfdw file on this computer." Classes="caption" TextWrapping="Wrap" />
             </StackPanel>
           </Button>
         </Grid>

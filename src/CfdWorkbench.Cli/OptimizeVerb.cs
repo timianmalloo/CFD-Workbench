@@ -7,8 +7,8 @@ using CfdWorkbench.Persistence;
 namespace CfdWorkbench.Cli;
 
 /// <summary>
-/// <c>optimize preview|run &lt;example|path.foil|path.cfdw.json&gt; [--spec &lt;json&gt;] [--out &lt;path.cfdw.json&gt;]</c>
-/// and <c>inspect &lt;path.cfdw.json&gt; --optimizations</c> (docs/design/local-optimization.md §3, CLI-01).
+/// <c>optimize preview|run &lt;example|path.foil|path.cfdw&gt; [--spec &lt;json&gt;] [--out &lt;path.cfdw&gt;]</c>
+/// and <c>inspect &lt;path.cfdw&gt; --optimizations</c> (docs/design/local-optimization.md §3, CLI-01).
 /// Shares exact <see cref="OptimizationValidator"/>, <see cref="OptimizationService"/>, and <see cref="OptimizationProjection"/>
 /// code with the Desktop GUI.
 /// </summary>
@@ -169,7 +169,7 @@ internal static class OptimizeVerb
 
     internal static async Task<int> InspectOptimizationsAsync(string input, TextWriter output, CancellationToken cancellation)
     {
-        if (!input.EndsWith(".cfdw.json", StringComparison.OrdinalIgnoreCase))
+        if (!NativeProject.IsProjectPath(input))
         {
             await output.WriteLineAsync("{\"code\":\"DOC-TYPE\"}");
             return 2;
@@ -268,5 +268,5 @@ internal static class OptimizeVerb
     }
 
     private static Task PrintUsageAsync(TextWriter output) =>
-        output.WriteLineAsync("Usage: cfd-workbench optimize preview|run <example|path.foil|path.cfdw.json> [--spec <json>] [--out <path.cfdw.json>]");
+        output.WriteLineAsync("Usage: cfd-workbench optimize preview|run <example|path.foil|path.cfdw> [--spec <json>] [--out <path.cfdw>]");
 }

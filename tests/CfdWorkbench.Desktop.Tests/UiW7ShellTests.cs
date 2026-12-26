@@ -555,8 +555,9 @@ public static class UiW7ShellTests
         string text = string.Join(" ", openBtn.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? ""));
         if (string.IsNullOrEmpty(text))
             text = string.Join(" ", Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(openBtn).OfType<TextBlock>().Select(t => t.Text ?? ""));
-        if (!text.Contains(".foil", StringComparison.Ordinal) || !text.Contains(".cfdw.json", StringComparison.Ordinal))
-            throw new InvalidOperationException($"StartView Open card caption must mention both .foil and .cfdw.json: '{text}'");
+        if (!text.Contains(".foil", StringComparison.Ordinal) || !text.Contains(".cfdw", StringComparison.Ordinal) ||
+            text.Contains(".cfdw.json", StringComparison.Ordinal))
+            throw new InvalidOperationException($"StartView Open card caption must mention .foil and .cfdw (not .cfdw.json): '{text}'");
     }
 
     private static void CheckF36F42F43F44Hygiene()

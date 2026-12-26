@@ -6,7 +6,7 @@ using CfdWorkbench.Persistence;
 namespace CfdWorkbench.Cli;
 
 /// <summary>
-/// <c>sweep preview</c>, <c>sweep run [--out &lt;path.cfdw.json&gt;]</c>, and <c>inspect &lt;path.cfdw.json&gt; --sweeps</c>
+/// <c>sweep preview</c>, <c>sweep run [--out &lt;path.cfdw&gt;]</c>, and <c>inspect &lt;path.cfdw&gt; --sweeps</c>
 /// (docs/design/local-sweeps.md §4, Ruling 271, CLI-01). Shares exact <see cref="SweepSchedule"/>,
 /// <see cref="SweepService"/>, <see cref="SweepProjection"/>, and <see cref="RunRecord"/> code with the GUI.
 /// </summary>
@@ -143,7 +143,7 @@ internal static class SweepVerb
 
     internal static async Task<int> InspectSweepsAsync(string input, TextWriter output, AnalysisHost? analysis, CancellationToken cancellation)
     {
-        if (!input.EndsWith(".cfdw.json", StringComparison.OrdinalIgnoreCase))
+        if (!NativeProject.IsProjectPath(input))
         {
             await output.WriteLineAsync("{\"code\":\"DOC-TYPE\"}");
             return 2;
@@ -256,8 +256,8 @@ internal static class SweepVerb
 
     private static async Task PrintUsageAsync(TextWriter output)
     {
-        await output.WriteLineAsync("Usage: cfd-workbench sweep preview <example|path.foil|path.cfdw.json> --grid <json>");
-        await output.WriteLineAsync("       cfd-workbench sweep run <example|path.foil|path.cfdw.json> --grid <json> [--out <path.cfdw.json>]");
-        await output.WriteLineAsync("       cfd-workbench inspect <path.cfdw.json> --sweeps");
+        await output.WriteLineAsync("Usage: cfd-workbench sweep preview <example|path.foil|path.cfdw> --grid <json>");
+        await output.WriteLineAsync("       cfd-workbench sweep run <example|path.foil|path.cfdw> --grid <json> [--out <path.cfdw>]");
+        await output.WriteLineAsync("       cfd-workbench inspect <path.cfdw> --sweeps");
     }
 }
