@@ -25,6 +25,7 @@ public static class StaleConditionsTests
             try
             {
                 var band = Band(host);
+                string initialSpeed = band.FindControl<TextBox>("SpeedInput")!.Text!;
                 Same(host, controller, "Current", "Analysis: Current", false);
                 int solves = method.Solves;
                 string key = run.RunKey;
@@ -39,7 +40,7 @@ public static class StaleConditionsTests
                     bitmap.Save(capture);
                 }
                 Equal(solves, method.Solves, "an edit runs no solve");
-                band.FindControl<TextBox>("SpeedInput")!.Text = "5.14";
+                band.FindControl<TextBox>("SpeedInput")!.Text = initialSpeed;
                 Settle(host, window);
                 Same(host, controller, "Current", "Analysis: Current", false);
                 Equal(solves, method.Solves, "returning the input runs no solve");
@@ -60,7 +61,7 @@ public static class StaleConditionsTests
                     Equal(RunState.Historical, controller.AnalysisView.State, $"speed '{bad}' reads as changed");
                     Equal(true, controller.AnalysisView.Banner!.StartsWith("Historical — ", StringComparison.Ordinal), $"speed '{bad}' banner");
                 }
-                band.FindControl<TextBox>("SpeedInput")!.Text = "5.14";
+                band.FindControl<TextBox>("SpeedInput")!.Text = initialSpeed;
                 band.FindControl<TextBox>("AlphaInput")!.Text = "x";
                 Settle(host, window);
                 Equal(RunState.Historical, controller.AnalysisView.State, "malformed α reads as changed");
