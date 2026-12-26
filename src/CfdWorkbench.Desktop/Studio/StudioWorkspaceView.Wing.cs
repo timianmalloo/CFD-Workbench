@@ -27,6 +27,7 @@ namespace CfdWorkbench.Desktop.Studio;
 public partial class StudioWorkspaceView
 {
     private WingDesignBrief? activeWingBrief;
+    private WingBriefRequest? activeWingRequest;
     private WingStrategyReport? activeWingStrategy;
     private WingGoalSeekReport? activeWingGoalSeek;
     private WingCouncilReport? activeWingCouncil;
@@ -115,7 +116,7 @@ public partial class StudioWorkspaceView
         wingSource = source;
         if (report == null || source == null) return;
 
-        var pane = new WingCandidatePane(report, PreviewWingAsync);
+        var pane = new WingCandidatePane(report, PreviewWingAsync, DisplayUnits);
         wingPane = pane;
         pane.Promote.Click += async (_, _) =>
         {
@@ -193,6 +194,8 @@ public partial class StudioWorkspaceView
             actions.Add(new("Re-run with suggested feasible envelope", "Stage a trial with 12% more area. Review the command before submitting.",
                 () => StageCommand(relaxed)));
         }
+        actions.Add(new("Review parameter tradeoffs…", "Check this candidate and adjust its design limits",
+            () => { if (Current()) OpenWalkthrough(); }));
         actions.Add(SetupAction);
         actions.Add(CadAction);
         pane.NextActions.BindActions(actions, diagnosis);
@@ -386,12 +389,18 @@ public partial class StudioWorkspaceView
         bool applyDefaultMassWhenMissing = false)
     {
         var args = wing.Brief ?? new StudioWingBriefArgs();
-        WingBriefRequest request = BuildWingBriefRequest(args, applyDefaultMassWhenMissing);
+        WingBriefRequest request;
 
         WingDesignBrief compiled;
         try
         {
+            request = BuildWingBriefRequest(args, applyDefaultMassWhenMissing);
             compiled = WingBriefCompiler.Compile(request);
+            if (args.Taper == null && request.Taper is < 0.28 && compiled.OperatingTargets[0].EstimatedReTip < 55_000)
+            {
+                request = request with { Taper = 0.28 };
+                compiled = WingBriefCompiler.Compile(request);
+            }
             if (compiled.OperatingTargets.Count == 3)
                 compiled = BracketSteadyTrim(request, compiled);
         }
@@ -401,20 +410,25 @@ public partial class StudioWorkspaceView
             return RecordWingRefusal(rawCommand, "wing-brief", StudioCopy.WingBriefRefused(cleanReason), ex.Code);
         }
 
+        activeWingRequest = request;
         activeWingBrief = compiled;
         activeWingStrategy = null;
         activeWingCouncil = null;
         SetWingReport(null, null);
 
         string receipt = FormatWingBriefReceipt(compiled);
+        if (args.Taper is null && activeFoilReq?.FindConstraint("taper")?.Quantity is { } tip &&
+            tip.Value < compiled.EstimatedTaper)
+            receipt += FormattableString.Invariant($"\nTip taper raised from {tip.Value:0.###} to {compiled.EstimatedTaper:0.###} for screening because tip Reynolds fell below 55,000. Review the original tip limit.");
         if (!request.SpeedsKn.SequenceEqual(compiled.OperatingTargets.Select(t => t.SpeedKn)))
         {
-            receipt = FormattableString.Invariant($"Requested {request.SpeedsKn[0]:0.0}–{request.SpeedsKn[^1]:0.0} kn. ") +
+            receipt = FormattableString.Invariant($"Requested {KnotText(request.SpeedsKn[0])}–{KnotText(request.SpeedsKn[^1])}. ") +
                 "Steady 1g cruise points adjusted for lift and root Reynolds limits. Takeoff and top speed remain separate goals.\n" + receipt;
         }
         string shortHash = compiled.BriefBlake3.Length >= 8 ? compiled.BriefBlake3[..8] : compiled.BriefBlake3;
         AppendStreamEntry("slash-command", rawCommand, receipt, $"brief \u00B7 {shortHash}");
         PersistTurnToEnvelope("slash-command", rawCommand, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+        RecordDecision("wing-brief", "completed", rawCommand, receipt, sw.Elapsed.TotalMilliseconds);
         var outcome = new StudioCommandOutcome(true, false, "wing-brief", receipt);
         OnStatusReported?.Invoke(new StatusReport($"Compiled wing brief for {compiled.Discipline} ({compiled.OperatingTargets.Count} speed points)."));
         OnCommandExecuted?.Invoke(outcome);
@@ -487,6 +501,7 @@ public partial class StudioWorkspaceView
         string shortHash = report.StrategyBlake3.Length >= 8 ? report.StrategyBlake3[..8] : report.StrategyBlake3;
         AppendStreamEntry("slash-command", rawCommand, receipt, $"strategy \u00B7 {shortHash}");
         PersistTurnToEnvelope("slash-command", rawCommand, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+        RecordDecision("wing-strategize", "completed", rawCommand, receipt, sw.Elapsed.TotalMilliseconds);
         var outcome = new StudioCommandOutcome(true, false, "wing-strategize", receipt);
         OnStatusReported?.Invoke(new StatusReport($"Synthesized {report.Candidates.Count} multi-section wing archetypes."));
         OnCommandExecuted?.Invoke(outcome);
@@ -597,7 +612,7 @@ public partial class StudioWorkspaceView
                 .AppendLine("Partial results only · read-only. The wing is unchanged.");
             foreach (var trial in completed)
                 partial.AppendLine($"{trial.CandidateSlug} #{trial.Number} · " + (trial.WeightedDragN is { } drag
-                    ? FormattableString.Invariant($"{drag:0.00} N")
+                    ? ForceText(drag)
                     : WingUserText(trial.RefusalReason, "Screening failed.")));
             if (activeWingGoalSeek != null) partial.Append("The previous complete report remains active for /wing promote.");
             return RecordWingRefusal(rawCommand, "wing-goal-seek", partial.ToString().TrimEnd(), "WING-CANCELLED",
@@ -626,6 +641,7 @@ public partial class StudioWorkspaceView
             $"goal-seek \u00B7 {report.FeasibleCount}/{report.Candidates.Count} feasible");
         AppendStreamEntry("slash-command", rawCommand, receipt, tag);
         SetWingReport(report, source);
+        UpdateWalkthrough(report);
         // Submit returns to the tail. Reveal the decision above the station detail for this run only.
         Dispatcher.UIThread.Post(() =>
         {
@@ -633,6 +649,7 @@ public partial class StudioWorkspaceView
                 wingPane.RevealResults();
         }, DispatcherPriority.Background);
         PersistTurnToEnvelope("slash-command", rawCommand, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+        RecordDecision("wing-goal-seek", "completed", rawCommand, receipt, sw.Elapsed.TotalMilliseconds);
         var outcome = new StudioCommandOutcome(true, false, "wing-goal-seek", receipt);
         OnStatusReported?.Invoke(new StatusReport(
             string.Create(
@@ -777,7 +794,10 @@ public partial class StudioWorkspaceView
             executingStudioMutation = true;
             try
             {
+                var conversation = controller.ActiveSession.ReadStudioSession();
                 await controller.OpenFoilAsync(verifiedBytes, candidate.CandidateSlug);
+                if (conversation != null && controller.Inspection != null && controller.ActiveSession.ReadStudioSession() == null)
+                    controller.ActiveSession.RecordStudioSession(conversation);
                 lastStudioCommittedHash = controller.Inspection?.Authored.Binding.SurfaceHash;
             }
             catch (ContractError ex)
@@ -902,6 +922,9 @@ public partial class StudioWorkspaceView
             WatchWingRevision(undo, () => undo.IsVisible = CanRestore());
             block.Children.Add(undo);
         }
+        if (activeFoilReq is not null && controller.ActiveSession.ReadStudioSession()?.FoilReqs.Count is not > 0)
+            PersistFoilReqVersion(activeFoilReq);
+        RecordDecision("wing-promote", gapReview == null ? "promoted" : "review", rawCommand, promoteReceipt, sw.Elapsed.TotalMilliseconds, candidate);
         PersistTurnToEnvelope("slash-command", rawCommand, promoteReceipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: true);
         SyncFromController();
 
@@ -1027,8 +1050,8 @@ public partial class StudioWorkspaceView
         {
             massKg = riderMass.Quantity.Value;
         }
-        if (!kitKg.HasValue && extracted is { MatchedAnyField: true } &&
-            extracted.Document.Rider.Find("kit") is { Tag.Kind: "@stated" } riderKit &&
+        if (!loadN.HasValue && !kitKg.HasValue && doc != null &&
+            (doc.Rider.Find("kit") ?? doc.Rider.Find("foil_mass")) is { Tag.Kind: "@stated" } riderKit &&
             riderKit.Quantity.Value is >= 0.0 and <= 500.0)
         {
             kitKg = riderKit.Quantity.Value;
@@ -1068,11 +1091,20 @@ public partial class StudioWorkspaceView
             targetAreaM2 = QuantityToSquareMeters(arQ);
         }
 
-        if (maxSpanM is null && targetAreaM2 is > 0 && doc is not null)
+        if (targetAreaM2 is > 0 && extracted is { MatchedAnyField: true } && doc != null)
         {
-            var arBounds = doc.Envelope.Where(c => c is { Key: "target_ar", Tag.Kind: "@stated", Quantity: not null }).ToArray();
-            if (arBounds.Length == 2)
-                maxSpanM = Math.Sqrt(targetAreaM2.Value * arBounds.Average(c => c.Quantity!.Value));
+            var bounds = doc.Envelope.Where(c => c is { Key: "target_ar", Tag.Kind: "@stated", Quantity: not null }).ToArray();
+            double? min = bounds.FirstOrDefault(c => c.Comparator == ">=")?.Quantity?.Value;
+            double? max = bounds.FirstOrDefault(c => c.Comparator == "<=")?.Quantity?.Value;
+            double? target = min.HasValue && max.HasValue ? (min + max) / 2 : max ?? min ?? bounds.FirstOrDefault()?.Quantity?.Value;
+            if (target is > 0)
+            {
+                double arSpan = Math.Sqrt(targetAreaM2.Value * target.Value);
+                double span = Math.Min(maxSpanM ?? arSpan, arSpan);
+                if (min.HasValue && span * span / targetAreaM2.Value < min.Value - 1e-9)
+                    throw new ContractError("WING-BRIEF-INVALID", "Span and area cannot reach the minimum aspect ratio. Increase span or reduce area.");
+                maxSpanM = span;
+            }
         }
 
         double? depthM = args.DepthM;
@@ -1098,7 +1130,7 @@ public partial class StudioWorkspaceView
             TeFloorMm: args.TeFloorMm ?? 0.50,
             AllowThinTeOverride: args.AllowThinTeOverride,
             ThinTeOverrideReason: args.ThinTeOverrideReason,
-            Taper: args.Taper);
+            Taper: args.Taper ?? extracted?.Document.FindConstraint("taper")?.Quantity?.Value);
     }
 
     private static string NormalizeDisciplineForWingBrief(string? rawDiscipline)
@@ -1151,7 +1183,8 @@ public partial class StudioWorkspaceView
                 extracted.Document.Objectives.FirstOrDefault(o => o.Key == "cavitation_ceiling" && o.Tag.Kind == "@stated")?.Quantity?.Value;
             if (takeoff is >= 5.0 and <= 20.0 && top is > 10.0 and <= 35.0 && top > takeoff + 2.0)
             {
-                double mid = Math.Round(0.5 * (takeoff.Value + top.Value), 1);
+                var cruise = extracted.Document.FindObjective("cruise_speed")?.Quantity?.Value;
+                double mid = cruise > takeoff && cruise < top ? cruise.Value : Math.Round(0.5 * (takeoff.Value + top.Value), 1);
                 return [Math.Round(takeoff.Value, 1), mid, Math.Round(top.Value, 1)];
             }
         }
@@ -1206,7 +1239,7 @@ public partial class StudioWorkspaceView
         var sb = new StringBuilder();
         sb.AppendLine(string.Create(
             CultureInfo.InvariantCulture,
-            $"Wing brief | {brief.Discipline} | Load {brief.LoadN:0.0} N | Depth {brief.DepthM:0.00} m | Seawater 15 C"));
+            $"Wing brief | {brief.Discipline} | Load {ForceText(brief.LoadN)} | Depth {brief.DepthM:0.00} m | Seawater 15 C"));
         sb.AppendLine(string.Create(
             CultureInfo.InvariantCulture,
             $"Planform: span {brief.MaxSpanM * 1000.0:0} mm, area {brief.TargetAreaM2 * 1e4:0} cm2, AR {brief.AspectRatio:0.00}, root chord {brief.EstimatedRootChordM * 1e3:0.0} mm, tip chord {brief.EstimatedTipChordM * 1e3:0.0} mm, TE floor {brief.TeFloorMm:0.00} mm."));
@@ -1227,7 +1260,7 @@ public partial class StudioWorkspaceView
             string bounds = t.InsideAdmittedReBracket ? "inside admitted Re bounds" : "outside admitted Re bounds";
             sb.AppendLine(string.Create(
                 CultureInfo.InvariantCulture,
-                $"  {t.SpeedKn:0.0} kn | q {t.DynamicPressurePa:0} Pa | sigma {t.CavitationNumberSigma:0.00} | CL {t.RequiredCl:0.000} | Re root {t.EstimatedReRoot / 1e5:0.00}e5, tip {t.EstimatedReTip / 1e5:0.00}e5 ({bounds})"));
+                $"  {KnotText(t.SpeedKn)} | q {t.DynamicPressurePa:0} Pa | sigma {t.CavitationNumberSigma:0.00} | CL {t.RequiredCl:0.000} | Re root {t.EstimatedReRoot / 1e5:0.00}e5, tip {t.EstimatedReTip / 1e5:0.00}e5 ({bounds})"));
         }
 
         sb.Append("Next step: run /wing strategize to synthesize multi-section archetypes.");
@@ -1253,7 +1286,7 @@ public partial class StudioWorkspaceView
         return sb.ToString();
     }
 
-    private static string FormatWingGoalSeekReceipt(WingGoalSeekReport report)
+    private string FormatWingGoalSeekReceipt(WingGoalSeekReport report)
     {
         var sb = new StringBuilder();
         sb.AppendLine(string.Create(
@@ -1269,14 +1302,14 @@ public partial class StudioWorkspaceView
             if (c.Feasible)
             {
                 string vCrit = c.CriticalCavitationSpeedKn is { } vc
-                    ? string.Create(CultureInfo.InvariantCulture, $"{vc:0.0} kn")
+                    ? KnotText(vc)
                     : "n/a";
                 string defl = c.MaxDeflectionPercentSpan is { } d
                     ? string.Create(CultureInfo.InvariantCulture, $" | 1g tip deflection {d:0.00}% (sizing estimate)")
                     : "";
                 sb.AppendLine(string.Create(
                     CultureInfo.InvariantCulture,
-                    $"    Drag {c.WeightedDragN:0.00} N [Ncrit 2: {c.WeightedDragNcrit2N:0.00} .. Ncrit 4: {c.WeightedDragNcrit4N:0.00}] | Eff {c.EffectiveDragWithTrimN:0.00} N | Vcrit {vCrit}{defl}"));
+                    $"    Drag {ForceText(c.WeightedDragN)} [Ncrit 2: {ForceText(c.WeightedDragNcrit2N)} .. Ncrit 4: {ForceText(c.WeightedDragNcrit4N)}] | Eff {ForceText(c.EffectiveDragWithTrimN)} | Vcrit {vCrit}{defl}"));
                 sb.AppendLine(string.Create(
                     CultureInfo.InvariantCulture,
                     $"    Screening proxies: roll damping {c.Proxies.RollDampingClp:0.000}, tip depth/chord {c.Proxies.TipSubmergence25DegOverChord:0.00}, peak -Cp {c.Proxies.MaxSuctionNegCpAlpha0To6:0.00}"));
@@ -1334,6 +1367,7 @@ public partial class StudioWorkspaceView
         string? repairLabel = null)
     {
         string clean = SanitizeUserText(message);
+        RecordDecision(commandKind, refusalCode == "WING-CANCELLED" ? "cancelled" : "refused", rawCommand, clean, null);
         AppendStreamEntry(
             "refusal",
             rawCommand,
@@ -1519,7 +1553,9 @@ public partial class StudioWorkspaceView
         CouncilBatchConsent consent;
         try
         {
-            consent = await engine.PreviewAsync(brief, eligibleSeats, coordinator, seed, CancellationToken.None);
+            consent = engine is MultiModelRigorCouncil council
+                ? await council.PreviewAsync(brief, eligibleSeats, coordinator, seed, CancellationToken.None, PriorContext())
+                : await engine.PreviewAsync(brief, eligibleSeats, coordinator, seed, CancellationToken.None);
         }
         catch (ContractError ex)
         {
@@ -1701,13 +1737,20 @@ public partial class StudioWorkspaceView
         });
 
         WingCouncilReport? report = null;
+        WingGoalSeekCandidateResult? baseline = null;
         string? failureCode = null;
         string? failureCopy = null;
 
         try
         {
             var accepted = pending.Consent with { Accepted = true };
-            report = await pending.Engine.RunAsync(accepted, progress, councilCts.Token);
+            if (pending.Engine is MultiModelRigorCouncil council)
+            {
+                var run = await council.RunDetailedAsync(accepted, progress, councilCts.Token);
+                report = run.Report;
+                baseline = run.OfflineBaseline;
+            }
+            else report = await pending.Engine.RunAsync(accepted, progress, councilCts.Token);
         }
         catch (OperationCanceledException)
         {
@@ -1751,6 +1794,12 @@ public partial class StudioWorkspaceView
         activeWingCouncil = report;
         var projection = CouncilReportProjection.Build(report);
         string receiptLine = BuildCouncilReceiptSummary(report, projection);
+        if (baseline != null)
+        {
+            string comparison = $"{projection.OfflineBaselineSummary} · Drag {ForceText(baseline.WeightedDragN)}";
+            projection = projection with { OfflineBaselineSummary = comparison };
+            receiptLine += $"\n{StudioCopy.CouncilOfflineBaselineLabel} · {comparison}";
+        }
         string tag = projection.Outcome switch
         {
             "cancelled" => $"council \u00B7 stopped stage {projection.StageReached}",
@@ -1768,7 +1817,7 @@ public partial class StudioWorkspaceView
             report,
             projection,
             onPromoteSlug: slug => { _ = ExecuteUiSecondaryCommandAsync($"/wing promote {slug}"); },
-            onRerun: () => { _ = ExecuteUiSecondaryCommandAsync(pending.RawCommand); });
+            onRerun: () => { _ = ExecuteUiSecondaryCommandAsync(pending.RawCommand); }, units: DisplayUnits);
         activeCouncilConvergenceCard = card;
 
         if (StreamItemsPanel.Children.LastOrDefault() is StackPanel receiptBlock)
@@ -1779,6 +1828,8 @@ public partial class StudioWorkspaceView
         // Project council candidates into WingCandidatePane so Preview -> /wing promote <slug> -> Ctrl+Z Undo works identically!
         var projectedGoalSeek = ProjectCouncilToGoalSeekReport(pending.Brief, report, projection);
         SetWingReport(projectedGoalSeek, source, card);
+        RecordDecision("council", projection.Outcome, pending.RawCommand, receiptLine, sw.Elapsed.TotalMilliseconds);
+        if (projection.Outcome is "all-vetoed" or "converged") UpdateWalkthrough(projectedGoalSeek);
         WatchWingRevision(card, () => card.SetCurrent(ReferenceEquals(activeWingGoalSeek, projectedGoalSeek) && WingIsCurrent()));
 
         PersistTurnToEnvelope("slash-command", pending.RawCommand, receiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);

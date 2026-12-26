@@ -7,6 +7,8 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using CfdWorkbench.Analysis;
+using CfdWorkbench.Core;
 using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Desktop.Assistant;
 using CfdWorkbench.Desktop.Common;
@@ -544,6 +546,7 @@ internal sealed record CouncilReportProjection(
 internal sealed class CouncilConvergenceCard : Border
 {
     private readonly Border staleBanner;
+    private readonly UnitPreferences displayUnits;
     private readonly StackPanel provenancePanel;
     private readonly Button provenanceToggle;
 
@@ -557,8 +560,9 @@ internal sealed class CouncilConvergenceCard : Border
         WingCouncilReport report,
         CouncilReportProjection projection,
         Action<string> onPromoteSlug,
-        Action onRerun)
+        Action onRerun, UnitPreferences? units = null)
     {
+        displayUnits = units ?? UnitPreferences.RiderDefault();
         Projection = projection;
         Name = "CouncilConvergenceCard";
         Classes.Add("cli-inline-gate");
@@ -634,7 +638,7 @@ internal sealed class CouncilConvergenceCard : Border
         {
             root.Children.Add(Note(StudioCopy.CouncilAllVetoedNotice, "DangerBrush", bold: true));
             string baselineText = string.IsNullOrWhiteSpace(projection.OfflineBaselineSummary)
-                ? $"{StudioCopy.CouncilOfflineBaselineLabel}: local deterministic baseline preserved for comparison."
+                ? $"{StudioCopy.CouncilOfflineBaselineLabel}: No feasible measurement recorded."
                 : $"{StudioCopy.CouncilOfflineBaselineLabel}: {projection.OfflineBaselineSummary}";
             var baselineBlock = Note(baselineText);
             baselineBlock.Name = "CouncilOfflineBaselineRow";
@@ -794,7 +798,7 @@ internal sealed class CouncilConvergenceCard : Border
 
         string dragPart = FormatDragRange(c);
         string vcritPart = c.VcritKn is { } vc
-            ? string.Create(CultureInfo.InvariantCulture, $"Cavitation speed {vc:0.0} kn")
+            ? string.Create(CultureInfo.InvariantCulture, $"Cavitation speed {Labels.Speed(vc * DisciplinePresets.KnotsToMps, displayUnits):0.0} {Labels.SpeedUnit(displayUnits)}")
             : "Cavitation speed n/a";
         string tipPart = c.TipLiftTopSpeed is { } tl
             ? string.Create(CultureInfo.InvariantCulture, $" \u00B7 Tip lift {tl:+0.00;-0.00;0.00}")
@@ -846,16 +850,16 @@ internal sealed class CouncilConvergenceCard : Border
         provenancePanel.Children.Add(footprint);
     }
 
-    private static string FormatDragRange(CouncilCandidateView c)
+    private string FormatDragRange(CouncilCandidateView c)
     {
         if (c.DragN is { } d && c.DragNcrit2N is { } d2 && c.DragNcrit4N is { } d4)
         {
             double lo = Math.Min(d2, d4);
             double hi = Math.Max(d2, d4);
-            return string.Create(CultureInfo.InvariantCulture, $"Drag {d:0.0} N [{lo:0.0}\u2013{hi:0.0} N]");
+            return string.Create(CultureInfo.InvariantCulture, $"Drag {Labels.Force(d, displayUnits):0.##} {Labels.ForceUnit(displayUnits)} [{Labels.Force(lo, displayUnits):0.##}\u2013{Labels.Force(hi, displayUnits):0.##} {Labels.ForceUnit(displayUnits)}]");
         }
         if (c.DragN is { } only)
-            return string.Create(CultureInfo.InvariantCulture, $"Drag {only:0.0} N");
+            return string.Create(CultureInfo.InvariantCulture, $"Drag {Labels.Force(only, displayUnits):0.##} {Labels.ForceUnit(displayUnits)}");
         return "Drag screening pending";
     }
 

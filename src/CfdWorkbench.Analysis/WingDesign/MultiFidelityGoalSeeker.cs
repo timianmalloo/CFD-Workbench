@@ -611,6 +611,14 @@ public sealed class MultiFidelityGoalSeeker
             GuardVerdict: guardVerdict);
     }
 
+    // Preserve the measured geometry and guard verdict together. An offline comparison is never a council pick.
+    internal static WingGoalSeekCandidateResult? FeasibleBaseline(WingGoalSeekReport measured) =>
+        measured.Candidates.Where(c => c.Feasible)
+            .OrderBy(c => c.ParetoRank ?? int.MaxValue)
+            .ThenBy(c => c.EffectiveDragWithTrimN)
+            .ThenBy(c => c.CandidateSlug, StringComparer.Ordinal)
+            .FirstOrDefault();
+
     private static IReadOnlyList<WingGoalSeekCandidateResult> BuildRankedResults(ArchetypeSearchOutcome[] outcomes)
     {
         var feasibleOutcomes = outcomes.Where(o => o.Best.Feasible).ToList();

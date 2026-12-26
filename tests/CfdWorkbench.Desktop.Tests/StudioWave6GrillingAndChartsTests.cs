@@ -1,0 +1,185 @@
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using CfdWorkbench.Analysis;
+using CfdWorkbench.Analysis.Studio;
+using CfdWorkbench.Analysis.WingDesign;
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Core.WingDesign;
+using CfdWorkbench.Desktop.Common;
+using CfdWorkbench.Desktop.Studio;
+using CfdWorkbench.Desktop.Sweeps;
+using CfdWorkbench.Persistence;
+using static CfdWorkbench.Desktop.Tests.ExportTests;
+
+namespace CfdWorkbench.Desktop.Tests;
+
+public static class StudioWave6GrillingAndChartsTests
+{
+    private const string Surf = "/wing brief Wave riding, 90kg rider, board, wing and additional components weight less than 8kg, " +
+        "keep total span under 950mm, keep AR above 8.5 but no more than 11, target surface area between 600cm2 and 800 cm2, " +
+        "tip chord less than 25% of root chord, takeoff <= 11 kn, cruise 13..17 kn, top speed 22 kn";
+
+    public static void Run()
+    {
+        DesktopChecks.Check("Wave6Studio_RepairConsensus", Consensus);
+        DesktopChecks.Check("Wave6Studio_SurfBriefAndWalkthrough", Walkthrough);
+        DesktopChecks.Check("Wave6Studio_UnitsChartAndLedger", Chart);
+        DesktopChecks.Check("Wave6Studio_SessionRoundTripAndAudit", Session);
+    }
+
+    private static string Run(StudioWorkspaceView studio, string prompt)
+    {
+        var outcome = Wait(studio.ExecuteCommandAsync(prompt));
+        True(outcome.Succeeded, outcome.ReceiptLine);
+        return outcome.ReceiptLine;
+    }
+
+    private static StudioWorkspaceView Seed(WorkbenchController controller)
+    {
+        var studio = new StudioWorkspaceView();
+        studio.BindController(controller);
+        Run(studio, "/seed wingfoil-surf --acknowledge-flagged");
+        return studio;
+    }
+
+    private static void Accessible(Control control)
+    {
+        True(!string.IsNullOrWhiteSpace(AutomationProperties.GetName(control)), "Missing name " + control.Name);
+        True(!string.IsNullOrWhiteSpace(ToolTip.GetTip(control)?.ToString()), "Missing tip " + control.Name);
+    }
+
+    private static void Consensus()
+    {
+        var a = new CouncilRepairAction(CouncilRepairKind.SetWashout, -0.8);
+        var b = a with { Value = -0.5 };
+        Equal(-0.65, MultiModelRigorCouncil.MergeRepairs([b, a])!.Value!.Value);
+        Equal(-0.5, MultiModelRigorCouncil.MergeRepairs([a, b, b])!.Value!.Value);
+        True(MultiModelRigorCouncil.MergeRepairs([a, b with { Op = CouncilRepairKind.SetArchAngle }]) == null,
+            "Separate operations must conflict");
+        var channel = new CouncilRepairAction(CouncilRepairKind.ChannelDelta, 0.1, "twist");
+        True(MultiModelRigorCouncil.MergeRepairs([channel, channel with { Channel = "sweep" }]) == null,
+            "Separate channels must conflict");
+        var profile = new CouncilRepairAction(CouncilRepairKind.AssignProfile, Eta: 0.51, ProfileId: "one");
+        Equal(0.5, MultiModelRigorCouncil.MergeRepairs([profile, profile with { Eta = 0.49 }])!.Eta!.Value);
+        True(MultiModelRigorCouncil.MergeRepairs([profile, profile with { ProfileId = "two" }]) == null, "Separate profiles");
+    }
+
+    private static void Walkthrough()
+    {
+        using var controller = new WorkbenchController();
+        var studio = Seed(controller);
+        var receipt = Run(studio, Surf);
+        var brief = studio.ActiveWingBrief!;
+        True(Math.Abs(brief.LoadN - 98 * Labels.StandardGravity) < 0.01 && Math.Abs(brief.AspectRatio - 9.75) < 1e-6 &&
+             Math.Abs(brief.MaxSpanM - Math.Sqrt(0.07 * 9.75)) < 1e-6 && brief.EstimatedTaper == 0.25, receipt);
+        var card = studio.FindControl<InfeasibleGrillCard>("StudioInfeasibleGrillCard")!;
+        foreach (var prompt in new[] { "/analyze the issues with the current candidate and grill me", "analyze the issues with the current candidate",
+            "grill me on how to change the parameters", "/grill" })
+        {
+            card.Clear();
+            string analysis = Run(studio, prompt);
+            True(card.IsVisible && card.Plan != null && card.CurrentAdjustment != null, prompt);
+            True(analysis.Contains("Takeoff") && analysis.Contains("Cavitation margin") && analysis.Contains("Drag") &&
+                analysis.Contains("Lift") && analysis.Contains("taper"), analysis);
+        }
+        True(StudioSlashCommandParser.Parse(card.CurrentAdjustment!.WingSlashCommand).Command is
+            StudioSlashCommand.Wing { Brief.TargetAreaM2: > 0, Brief.KitKg: 8 }, "Adjusted command can be recalled from history");
+        card.CommitChoices();
+        Wait(studio.ActiveAdjustment);
+        True(controller.ActiveSession.ReadStudioSession()!.AuditEntries!.Any(e => e.Action == "grill.apply"), "Adjustment audit");
+        True(!card.IsBusy && studio.ActiveWingGoalSeek is { } report && card.IsVisible == (report.FeasibleCount == 0) &&
+            (!card.IsVisible || card.ResidualWarningBand.IsVisible), studio.StreamEntries[^1].Summary);
+        Run(studio, "/wing brief 90 kg rider, area 600 cm2, span under 950mm, tip chord 3% of root, speeds 10, 14, 18 kn");
+        True(studio.ActiveWingBrief!.EstimatedTaper == 0.28 && studio.StreamEntries[^1].Summary.Contains("55,000"), "Tip Reynolds disclosure");
+    }
+
+    private static void Chart()
+    {
+        using var controller = new WorkbenchController();
+        var studio = Seed(controller);
+        var window = new Window { Content = studio, Width = 1440, Height = 850 };
+        try
+        {
+            window.Show();
+            StudioDesktopTests.WaitIdle(controller, studio);
+            var chart = studio.FindControl<PerformanceCurveChart>("StudioLiftDragChart")!;
+            var picker = studio.FindControl<WrapPanel>("StudioAlphaSwitcherPanel")!;
+            var toggle = studio.FindControl<Button>("StudioUnitsToggleButton")!;
+            Accessible(toggle);
+            var data = chart.ChartData!;
+            True(double.IsFinite(studio.LatestLocalEvaluation!.ZeroLiftAlphaDeg), "Finite round-nose integral");
+            True(chart.IsVisible && data.TableRows.Count == 16 && data.Series[1].UseSecondaryYAxis &&
+                data.YAxisLabel.Contains("kg") && data.SecondaryYAxisLabel!.Contains("kg") && data.XAxisLabel.Contains("kn"), $"Dual axes visible {chart.IsVisible}, {data?.TableRows.Count} rows, {data?.YAxisLabel}, {data?.SecondaryYAxisLabel}, {data?.XAxisLabel}, local {studio.LatestLocalEvaluation != null}, {studio.UxState}");
+            True(data!.AvailableAlphasDeg.SequenceEqual(new double[] { 0, 2, 4, 6 }), "Angles");
+            foreach (var button in picker.Children.OfType<ToggleButton>()) Accessible(button);
+            picker.Children.OfType<ToggleButton>().Last().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Equal(6.0, chart.ChartData!.SelectedAlphaDeg!.Value);
+            toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Equal(Units.Imperial, controller.AnalysisUnits);
+            True(chart.ChartData!.YAxisLabel.Contains("lb") && chart.ChartData.SecondaryYAxisLabel!.Contains("lb") &&
+                chart.ChartData.XAxisLabel.Contains("kn") && chart.ChartData.SelectedAlphaDeg == 6, "Imperial readback");
+            var ledger = StudioOrchestrator.BuildLedger(studio.LatestLocalEvaluation, null, null);
+            foreach (string name in new[] { "lift", "drag", "load" })
+                foreach (string unit in new[] { "N", "kg", "lb" })
+                    True(ledger.Any(f => f.Name.StartsWith(name) && f.Unit == unit), $"{name} {unit}");
+            True(ledger.Any(f => f.Unit == "kn") && ledger.Any(f => f.Unit == "m/s"), "Speed facts");
+        }
+        finally { window.Close(); }
+    }
+
+    private static void Session()
+    {
+        string folder = TestTemp.NewDirectory("studio-history-");
+        string path = Path.Combine(folder, "surf.cfdw");
+        try
+        {
+            using (var controller = new WorkbenchController())
+            {
+                var studio = Seed(controller);
+                Run(studio, "/session new Surf");
+                True(Run(studio, "/explain your last decision").Contains("No decision"), "No decision fallback");
+                Run(studio, Surf);
+                Run(studio, "/edit washout -0.4deg");
+                Run(studio, "/solve");
+                Run(studio, "/session Maui surf");
+                True(Run(studio, "/session status").Contains("Maui surf"), "Title");
+                Equal("OK", Wait(controller.SaveAsync(path)).Code);
+            }
+            using var opened = new WorkbenchController();
+            True(Wait(opened.OpenAsync(path)) is OpenOutcome.Opened, "Open native project");
+            var saved = opened.ActiveSession.ReadStudioSession()!;
+            var view = new StudioWorkspaceView();
+            view.BindController(opened);
+            view.SyncFromController();
+            Equal(saved.Turns.Count, view.StreamEntries.Count);
+            Equal(saved.Turns.Count, view.FindControl<StackPanel>("StreamItemsPanel")!.Children.Count);
+            True(view.TerminalHistory.Count > 0 && view.ActiveFoilReq!.Rider.Find("foil_mass")?.Quantity.Value == 8, "Restore");
+            True(saved.Decisions?.Count >= 3 && saved.AuditEntries?.Count >= 4, "Preserve decisions and audit");
+            var badge = view.FindControl<TextBlock>("StudioSessionBadge")!;
+            Accessible(badge);
+            True(badge.Text!.Contains("Maui surf"), badge.Text);
+            foreach (var prompt in new[] { "/explain your last decision", "explain last decision", "why did the council veto this?" })
+                True(Run(view, prompt).Contains("solve"), "Follow-up after reopen");
+            True(Run(view, "/audit path").Contains(opened.AuditLog.ResolvedPath), "Audit path");
+            True(Run(view, "/audit tail 1").Contains("1 entry"), "Audit tail");
+            True(Run(view, "/audit area studio").Contains("studio/"), "Audit area");
+            True(Run(view, "/audit outcome applied").Contains("applied"), "Audit outcome");
+            True(Run(view, "/history").Contains("wing-brief"), "Project audit");
+            opened.ActiveSession.AppendStudioDecision(StudioRecords.CreateDecision("council", "converged", "review", "Compare tips",
+                "surf", "Gull", participatingProviders: ["A", "B"], standingVetoes: ["Tip lift"],
+                appliedRepairs: ["Washout"], keyMetrics: [new("Drag", 98.0665, "N", "screening"), new("Speed", 15, "kn", "brief")]));
+            opened.AnalysisUnits = Units.Imperial;
+            string decision = Run(view, "explain your last decision");
+            foreach (var token in new[] { "A, B", "surf", "Gull", "Tip lift", "Washout", "22.05 lb", "15 kn", "/grill" })
+                True(decision.Contains(token), decision);
+            Run(view, "/session new Next");
+            var fresh = opened.ActiveSession.ReadStudioSession()!;
+            True(fresh.SessionId != saved.SessionId && fresh.Turns.Count == 0 && fresh.Decisions is not { Count: > 0 } &&
+                fresh.AuditEntries?.Count == 1 && view.TerminalHistory.Count == 0, "New session isolation");
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+}

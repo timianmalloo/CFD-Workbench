@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.WingDesign;
@@ -31,6 +32,8 @@ internal sealed class WingCandidatePane : StackPanel
     private CancellationTokenSource? pending;
     private bool? current;
     private bool sorted;
+    private UnitPreferences units;
+    private readonly StackPanel table = new();
 
     internal AiNextActionsBar NextActions { get; } = new();
     internal Button Promote { get; } = new() { Name = "WingPromote", Content = "Promote", Classes = { "primary" } };
@@ -39,8 +42,9 @@ internal sealed class WingCandidatePane : StackPanel
     internal Task PreviewReady { get; private set; } = Task.CompletedTask;
 
     internal WingCandidatePane(WingGoalSeekReport report,
-        Func<WingGoalSeekCandidateResult, CancellationToken, Task<WingPreview>> preview)
+        Func<WingGoalSeekCandidateResult, CancellationToken, Task<WingPreview>> preview, UnitPreferences? display = null)
     {
+        units = display ?? UnitPreferences.RiderDefault();
         this.report = report;
         this.preview = preview;
         this.Bind(SpacingProperty, this.GetResourceObservable("StackGap2"));
@@ -59,8 +63,7 @@ internal sealed class WingCandidatePane : StackPanel
         };
         Children.Add(new WrapPanel { Classes = { "toolbar-wrap" }, Children = { sort, Rerun } });
         Children.Add(Note("Tier 2 · inferred proxies. Drag is weighted across speeds. Scroll right for confidence and trim."));
-        var table = new StackPanel();
-        table.Children.Add(Cells("Wing", "Ncrit=2 N", "Ncrit=4 N", "Vcrit kn", "Drag N", "Confidence", "Effective N"));
+        table.Children.Add(Header());
         table.Children.Add(candidates);
         Children.Add(Scroll(table));
         candidates.SelectionChanged += (_, _) => Select();
@@ -75,6 +78,20 @@ internal sealed class WingCandidatePane : StackPanel
         Children.Add(new WrapPanel { Classes = { "toolbar-wrap" }, Children = { inspect, Promote } });
         Children.Add(evidence);
         Children.Add(NextActions);
+        FillRows();
+    }
+
+    private Grid Header()
+    {
+        string force = Labels.ForceUnit(units);
+        return Cells("Wing", $"Ncrit=2 {force}", $"Ncrit=4 {force}", $"Vcrit {Labels.SpeedUnit(units)}", $"Drag {force}", "Confidence", $"Effective {force}");
+    }
+
+    internal void UpdateUnits(UnitPreferences display)
+    {
+        if (display == units) return;
+        units = display;
+        table.Children[0] = Header();
         FillRows();
     }
 
@@ -108,10 +125,12 @@ internal sealed class WingCandidatePane : StackPanel
             // Early refusals carry placeholder zeros. A final exploitation guard may have real measurements.
             bool measured = c.Feasible || c.WeightedDragN > 0;
             string Number(double? n, string format = "0.00") => measured ? F(n, format) : "—";
+            string Force(double n) => Number(Labels.Force(n, units));
+            string Speed(double? kn) => kn is double k ? Number(Labels.Speed(k * DisciplinePresets.KnotsToMps, units), "0.0") : "—";
             var content = new StackPanel();
-            content.Children.Add(Cells(rank, Number(c.WeightedDragNcrit2N), Number(c.WeightedDragNcrit4N),
-                Number(c.CriticalCavitationSpeedKn, "0.0"), Number(c.WeightedDragN),
-                Number(c.GuardVerdict.MinAnalysisConfidence, "0.000"), Number(c.EffectiveDragWithTrimN)));
+            content.Children.Add(Cells(rank, Force(c.WeightedDragNcrit2N), Force(c.WeightedDragNcrit4N),
+                Speed(c.CriticalCavitationSpeedKn), Force(c.WeightedDragN),
+                Number(c.GuardVerdict.MinAnalysisConfidence, "0.000"), Force(c.EffectiveDragWithTrimN)));
             var title = Note($"{c.CandidateSlug} · {c.ArchetypeTitle}");
             title.MaxWidth = 338;
             title.HorizontalAlignment = HorizontalAlignment.Left;
@@ -130,9 +149,11 @@ internal sealed class WingCandidatePane : StackPanel
             var row = new ListBoxItem { Tag = c, Content = content, Padding = default, BorderThickness = default };
             string description = $"{identity} · {c.ArchetypeTitle} · {reason}";
             if (measured)
-                description += $" Drag {Number(c.WeightedDragN)} N, Ncrit 2 {Number(c.WeightedDragNcrit2N)} N, " +
-                    $"Ncrit 4 {Number(c.WeightedDragNcrit4N)} N, critical speed {Number(c.CriticalCavitationSpeedKn, "0.0")} kn, " +
-                    $"confidence {Number(c.GuardVerdict.MinAnalysisConfidence, "0.000")}, effective drag {Number(c.EffectiveDragWithTrimN)} N";
+                description += $" Drag {Force(c.WeightedDragN)} {Labels.ForceUnit(units)}, Ncrit 2 {Force(c.WeightedDragNcrit2N)} {Labels.ForceUnit(units)}, " +
+                    $"Ncrit 4 {Force(c.WeightedDragNcrit4N)} {Labels.ForceUnit(units)}, critical speed {Speed(c.CriticalCavitationSpeedKn)} {Labels.SpeedUnit(units)}, " +
+                    $"confidence {Number(c.GuardVerdict.MinAnalysisConfidence, "0.000")}, effective drag {Force(c.EffectiveDragWithTrimN)} {Labels.ForceUnit(units)}";
+            if (measured && Labels.ForceUnit(units) != "N")
+                description += $" · SI equivalents: Ncrit 2 {F(c.WeightedDragNcrit2N)} N, Ncrit 4 {F(c.WeightedDragNcrit4N)} N";
             AutomationProperties.SetName(row, description);
             AutomationProperties.SetAutomationId(row, "WingCandidate_" + c.CandidateId);
             ToolTip.SetTip(row, description + "\n" + string.Join(", ", c.RuleCitations.Select(r => r.Title)));
@@ -261,10 +282,11 @@ internal sealed class WingCandidatePane : StackPanel
         var targets = report.Brief.OperatingTargets;
         var cruise = targets[targets.Count / 2];
         double? sigma = stations[0].ScalarSigma;
-        string limit = sigma.HasValue ? $"scalar σ {F(sigma)} at {F(targets[^1].SpeedKn, "0.0")} kn"
+        string SpeedLabel(double kn) => $"{F(Labels.Speed(kn * DisciplinePresets.KnotsToMps, units), "0.0")} {Labels.SpeedUnit(units)}";
+        string limit = sigma.HasValue ? $"scalar σ {F(sigma)} at {SpeedLabel(targets[^1].SpeedKn)}"
             : "σ unavailable in the brief";
         evidence.Children.Add(Note("Span evidence · sampled stations", bold: true));
-        evidence.Children.Add(Note($"Cruise Re at {F(cruise.SpeedKn, "0.0")} kn · range 50,000–1,000,000. " +
+        evidence.Children.Add(Note($"Cruise Re at {SpeedLabel(cruise.SpeedKn)} · range 50,000–1,000,000. " +
             $"Peak −Cp_min at 0–6° vs {limit}. Re, Cp and σ are dimensionless."));
 
         var plots = new Grid { Name = "WingPlots", ColumnDefinitions = new ColumnDefinitions("*,*"), RowDefinitions = new RowDefinitions("Auto,Auto") };

@@ -103,6 +103,7 @@ internal static class StudioCoreTests
     internal static void Run()
     {
         Check("CustomFormat_NoNonzeroDecimalDigitInSource", TestCustomFormat);
+        Check("Studio_Wave6SurfBrief", TestSurfBrief);
         Check("Studio_MauiBriefAndArch", TestMauiBriefAndArch);
         Check("Studio_FoilReq2_ParseFormatRoundTripAndHash", TestFoilReq2RoundTrip);
         Check("Studio_FoilReq2_StiffnessScopeAndTensionDetection", TestFoilReq2StiffnessValidation);
@@ -288,6 +289,61 @@ internal static class StudioCoreTests
             "    point p4 { intent: \"p4\"; speed: 18 kn @stated; trim: fixed_alpha(2 deg) @stated; depth_ref: 0.4 m @stated; }\n" +
             simReqText[closeBrace..];
         Must(!SimReqParser.Parse(badFour).IsValid, "SimReq with 4 scenario points must be refused");
+    }
+
+    private const string SurfBrief =
+        "Create a wing for wing foiling with the following focus:\r\n" +
+        "- Wave riding (waist high to double overhead waves as goal)\r\n" +
+        "- 90kg rider (advanced rider)\r\n" +
+        "- assume default board is 85L and 22 degree Celsius sea water (maui) - board, wing and additional components weight less than 8kg\r\n" +
+        "- wind range 12kts to 25kts\r\n" +
+        "- foiling velocity range 8kts to 25kts\r\n" +
+        "- optimize for the following\r\n" +
+        "  - pitch stability\r\n" +
+        "  - low stall speed\r\n" +
+        "  - acceleration over top-end velocity\r\n" +
+        "  - efficiency and glide over absolute low end\r\n" +
+        "  - maneuverability (roll and carve radius for tight radius wave riding and bump linking)\r\n" +
+        "  - keep total span under 950mm\r\n" +
+        "  - keep AR above 8.5 but no more than 11\r\n" +
+        "  - target surface area between 600cm2 and 800 cm2 the smaller the better\r\n" +
+        "- take inspiration from the following foils:\r\n" +
+        "  - F4 foils Orca \r\n" +
+        "  - F-one foils Sk8\r\n" +
+        "  - KT Atlas\r\n" +
+        "- I want you to focus on an optimized foil section first then the outline\r\n" +
+        "  - I am partial to Eppler pressure recovery foil sections - consider a derivative/evolution from that\r\n" +
+        "    - must consider range of motion and aoa etc for a wingfoil \r\n" +
+        "    - must consider pitch stability \r\n" +
+        "    - must optimize for ability to get maximal stiffness (manufacturing constraint.. will imply thickness constraints)\r\n" +
+        "    - i care less about pumpability and more about lift, drag, acceleration, control and overall efficiency \r\n" +
+        "- I want tapered outline with tip chord less than 25% of root chord\r\n" +
+        "    - consider sheered elliptical as a starting point for geometry but then evolve from there\r\n" +
+        "    - leading edge should have more rake and curve than the trailing edge\r\n" +
+        "    - trailing edge should be straighter than the leading edge\r\n" +
+        "    - trailing edge can taper in from root then inflect to be straighter to tip\r\n" +
+        "- Tip must be rounded at leading edge, can be rounded at trailing edge as well \r\n" +
+        "- I want a \"w\" or \"moustache\" in terms of dihedral start by thinking of an anhedral shape with the tip \"flipped\" up at the optimal distance from tip chord to help minimize ventilation - particularly on large tip breaches\r\n" +
+        "\r\n";
+
+    private static void TestSurfBrief()
+    {
+        var doc = StudioBriefExtractor.ExtractFromPlainText(SurfBrief).Document;
+        Must(doc.Rider.Find("mass")?.Quantity.Value == 90 && doc.Rider.Find("foil_mass")?.Quantity.Value == 8,
+            "Rider and equipment must be separate.");
+        Must(doc.FindConstraint("taper")?.Quantity?.Value == 0.25 &&
+            doc.FindConstraint("max_span")?.Quantity?.Value == 950 &&
+            doc.FindConstraint("target_area")?.Quantity?.Value == 700 &&
+            doc.Envelope.Count(c => c.Key == "target_ar") == 2, "Preserve planform limits.");
+        string dsl = FoilReq2Serializer.Format(doc);
+        Must(FoilReq2Parser.Parse(dsl).IsValid && !FoilReq2Parser.Parse(dsl.Replace("0.25", "0.25 mm")).IsValid,
+            "Only dimensionless taper ratios may round-trip.");
+        var goals = StudioBriefExtractor.ExtractFromPlainText(
+            "board and foil weigh 8 kg, tip chord 25% of root, takeoff <= 11 kn, cruise 13..17 kn, top speed 22 kn").Document;
+        Must(goals.Rider.Find("foil_mass")?.Quantity.Value == 8 && goals.FindConstraint("taper")?.Quantity?.Value == 0.25 &&
+            goals.FindObjective("cruise_speed")?.Quantity?.Value == 15 &&
+            goals.FindObjective("takeoff_speed")?.Quantity?.Value == 11 && goals.FindObjective("top_speed")?.Quantity?.Value == 22,
+            "Separate cruise, takeoff and top speed.");
     }
 
     private static void TestMauiBriefAndArch()
@@ -1440,6 +1496,21 @@ internal static class StudioCoreTests
                 Must(ai.Succeeded && off.Succeeded && ai.CommandKind == "explain" && off.CommandKind == "explain-offline",
                     "Explain.ForceOffline must perturb StudioCommandOutcome.CommandKind ('explain' vs 'explain-offline')");
             },
+            ["Analyze.FocusText"] = () => Must(StudioSlashCommandParser.Parse("/analyze speed").Command is
+                StudioSlashCommand.Analyze { FocusText: "speed" }, "Preserve the analysis request"),
+            ["Analyze.OpenGrill"] = () => Must(StudioSlashCommandParser.Parse("/analyze").Command is
+                StudioSlashCommand.Analyze { OpenGrill: true }, "Analysis opens the walkthrough"),
+            ["Grill"] = () => Must(StudioSlashCommandParser.Parse("/grill").Command is StudioSlashCommand.Grill,
+                "Direct walkthrough"),
+            ["Session.Action"] = () => Must(StudioSlashCommandParser.Parse("/session new").Command is
+                StudioSlashCommand.Session { Action: "new" }, "Create a clean session"),
+            ["Session.Title"] = () => Must(StudioSlashCommandParser.Parse("/session Maui surf").Command is
+                StudioSlashCommand.Session { Title: "Maui surf" }, "Preserve the title"),
+            ["Audit.Filter"] = () => Must(StudioSlashCommandParser.Parse("/history").Command is
+                StudioSlashCommand.Audit { Filter: "history" }, "History uses the project session"),
+            ["Audit.Value"] = () => Must(StudioSlashCommandParser.Parse("/audit tail 7").Command is
+                StudioSlashCommand.Audit { Value: "7" } && !StudioSlashCommandParser.Parse("/audit tail -1").IsValid,
+                "Audit tail must be positive"),
             ["Wing.Subcommand"] = () =>
             {
                 var h = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing help").Command!;

@@ -1,0 +1,250 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using CfdWorkbench.Analysis.Studio;
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Core.WingDesign;
+using CfdWorkbench.Desktop.Shell;
+using CfdWorkbench.Persistence;
+
+namespace CfdWorkbench.Desktop.Studio;
+
+public sealed partial class StudioWorkspaceView
+{
+    private string? renderedSessionId;
+    private string? renderedTail;
+
+    private void RestoreSession(WorkbenchController controller, StudioSessionRecord? persisted)
+    {
+        bool restore = ShouldRestoreTranscript(persisted);
+        if (persisted is not null)
+        {
+            if (persisted.FoilReqs.Count > 0)
+            {
+                var parsedReq = FoilReq2Parser.Parse(StudioRecords.JoinChunks(persisted.FoilReqs[^1].DslLines));
+                if (parsedReq.IsValid && parsedReq.Document is not null)
+                    activeFoilReq = parsedReq.Document;
+            }
+            if (restore)
+            {
+                var lastBrief = persisted.Decisions?.LastOrDefault(d => d.DecisionKind == "wing-brief" && d.Outcome == "completed");
+                if (lastBrief != null && StudioSlashCommandParser.Parse(StudioRecords.JoinChunks(lastBrief.PromptLines)).Command is
+                    StudioSlashCommand.Wing { Brief: { NaturalBriefText: null } args })
+                {
+                    // Only reconstruct explicit parameters. Never execute a stored command or replay a provider request.
+                    activeWingRequest = BuildWingBriefRequest(args);
+                }
+                foreach (var turn in persisted.Turns)
+                {
+                    string cmd = StudioRecords.JoinChunks(turn.BodyLines);
+                    terminalHistory.RecordSubmitted(cmd);
+                    var simSlots = turn.Kind == "sim-grill" ? StudioOrchestrator.DetectSimReqSlots(cmd) : null;
+                    streamEntries.Add(new StudioStreamEntry(
+                        turn.TurnId,
+                        turn.Kind,
+                        cmd,
+                        turn.ReceiptSummary ?? cmd,
+                        turn.SurfaceHash is { Length: >= 8 } h ? h[..8] : null,
+                        CanUndo: controller.CanUndo,
+                        AnsweredSimSlots: simSlots is { Count: > 0 } ? simSlots : null));
+                }
+            }
+        }
+
+        if (restore) RebuildStreamLog();
+        UpdateSessionBadge(persisted);
+    }
+
+    private void UpdateSessionBadge(StudioSessionRecord? record)
+    {
+        renderedSessionId = record?.SessionId;
+        renderedTail = record?.Turns.LastOrDefault()?.TurnId;
+        string label = $"Session: {record?.Title ?? "CFD Studio"} · {record?.Turns.Count ?? 0} turns";
+        StudioSessionBadge.Text = label;
+        ToolTip.SetTip(StudioSessionBadge, label + " · Use /session for details");
+        AutomationProperties.SetName(StudioSessionBadge, label);
+    }
+
+    private bool ShouldRestoreTranscript(StudioSessionRecord? record)
+    {
+        // Use the tail identity because a full turn buffer can advance without changing count.
+        bool changed = renderedSessionId != record?.SessionId;
+        if (!changed && renderedTail == record?.Turns.LastOrDefault()?.TurnId) return false;
+        if (changed && (renderedSessionId != null || record != null))
+        {
+            if (renderedSessionId != null) IsCouncilSessionAutoApproveEnabled = false;
+            activeFoilReq = DefaultFoilReq2.Value;
+            activeWingBrief = null;
+            activeWingRequest = null;
+            activeWingStrategy = null;
+            activeWingCouncil = null;
+            SetWingReport(null, null);
+            ClearCouncilConsentCard();
+            StudioInfeasibleGrillCard.Clear();
+            stage1History.Clear();
+            activeEditGrill = null;
+            lastObservedSurfaceHash = null;
+            localEvalCache.Clear();
+            latestLocalEval = null;
+        }
+        streamEntries.Clear();
+        terminalHistory = new();
+        return true;
+    }
+
+    private StudioCouncilPriorContext? PriorContext()
+    {
+        var record = controller?.ActiveSession.ReadStudioSession();
+        if (record == null) return null;
+        // The common extractor recognizes "command", while Studio's persisted transcript uses "slash-command".
+        return StudioRecords.ExtractCouncilPriorContext(record with
+        {
+            Turns = record.Turns.Select(t => t.Kind == "slash-command" ? t with { Kind = "command" } : t).ToArray()
+        });
+    }
+
+    private StudioCommandOutcome SessionReply(string prompt, string kind, string text, Stopwatch clock, bool persist = true)
+    {
+        AppendStreamEntry(kind, prompt, text);
+        if (persist) PersistTurnToEnvelope("slash-command", prompt, text, clock.Elapsed.TotalMilliseconds, false);
+        var result = new StudioCommandOutcome(true, false, kind, text);
+        OnCommandExecuted?.Invoke(result);
+        return result;
+    }
+
+    private StudioCommandOutcome ManageSession(StudioSlashCommand.Session command, Stopwatch clock)
+    {
+        if (controller == null) return new(false, false, "session", "Open a project first.");
+        var session = controller.ActiveSession;
+        var record = session.ReadStudioSession();
+        if (command.Action != "status")
+        {
+            if (Encoding.UTF8.GetByteCount(command.Title) > 512)
+                return SessionReply(command.RawCommand, "session", "Choose a shorter session title.", clock, false);
+            string title = string.IsNullOrWhiteSpace(command.Title) ? "CFD Studio Session" : command.Title;
+            if (command.Action == "new" || record == null)
+            {
+                // The envelope requires at least one fact. Bind the first audit fact to the new ID atomically.
+                string id = Guid.NewGuid().ToString("D");
+                var first = WorkbenchAuditLogStore.ScrubEntry(StudioRecords.CreateAuditEntry(
+                    id, controller.AuditLog.NextSequence(), "studio", "session.new", "applied", title));
+                record = session.RecordStudioSession(StudioRecords.FinalizeSession(new StudioSessionRecord(
+                    id, title, first.TimestampUtc, [], [], [], [], "", AuditEntries: [first])));
+                controller.AuditLog.TryAppend(first);
+                ShouldRestoreTranscript(record);
+                RebuildStreamLog();
+                SetUxState(controller.Inspection == null ? StudioUxState.Empty : StudioUxState.Candidate);
+            }
+            else
+            {
+                session.RecordStudioSession(StudioRecords.FinalizeSession(record with { Title = title }));
+                controller.RecordAudit("studio", "session.title", "applied", title, persistInProjectSession: true);
+                record = session.ReadStudioSession();
+            }
+            UpdateSessionBadge(record);
+            SyncFromController();
+        }
+        var selected = record?.Decisions?.LastOrDefault(d => d.SelectedCandidateSlug != null)?.SelectedCandidateSlug;
+        string status = record == null ? "No Studio session yet. Use /session new to start." :
+            $"{record.Title} · {record.SessionId}\n{record.Turns.Count} turns · {record.Decisions?.Count ?? 0} decisions · " +
+            $"{record.AuditEntries?.Count ?? 0} audit entries · Latest candidate {selected ?? "none"}";
+        return SessionReply(command.RawCommand, "session", status, clock, false);
+    }
+
+    private StudioCommandOutcome ReadAudit(StudioSlashCommand.Audit command, Stopwatch clock)
+    {
+        if (controller == null) return new(false, false, "audit", "Open Studio first.");
+        if (command.Filter == "path")
+            return SessionReply(command.RawCommand, "audit", controller.AuditLog.ResolvedPath, clock, false);
+        var record = controller.ActiveSession.ReadStudioSession();
+        bool history = command.Filter == "history";
+        var query = new WorkbenchAuditQuery(
+            SessionId: history ? record?.SessionId : null,
+            Area: command.Filter == "area" ? command.Value : null,
+            Outcome: command.Filter == "outcome" ? command.Value : null,
+            TailCount: command.Filter == "tail" ? int.Parse(command.Value, CultureInfo.InvariantCulture) : null);
+        var entries = (record?.AuditEntries ?? []).Concat(history && record == null ? [] : controller.AuditLog.Query(query))
+            .DistinctBy(e => e.EventId).OrderBy(e => e.TimestampUtc);
+        string report = WorkbenchAuditLogStore.FormatHumanReport(WorkbenchAuditLogStore.FilterEntries(entries, query));
+        if (history && record != null)
+            report = record.Title + "\n" + string.Join("\n", record.Turns.Select(t =>
+                $"{t.UtcTimestamp:u} · {StudioRecords.JoinChunks(t.BodyLines)} · {t.ReceiptSummary}")) + "\n" + report;
+        // A log read must never embed a copy of the log (or its machine-specific path) into the project.
+        return SessionReply(command.RawCommand, history ? "history" : "audit", report, clock, false);
+    }
+
+    private string LastDecisionText() => StudioExplainBuilder.ExplainLastDecision(
+        controller?.ActiveSession.ReadStudioSession()?.Decisions?.LastOrDefault(), FormatDecisionMetric);
+
+    private string FormatDecisionMetric(StudioExplainScalarFact fact) => fact.Unit switch
+        {
+            "N" => ForceText(fact.Value),
+            "kn" => KnotText(fact.Value),
+            "m/s" => SpeedText(fact.Value),
+            _ => FormattableString.Invariant($"{fact.Value:0.##} {fact.Unit}")
+        };
+
+    private void RecordDecision(string action, string outcome, string prompt, string summary, double? elapsed,
+        WingGoalSeekCandidateResult? selected = null, StudioSolvePlan? solvedPlan = null)
+    {
+        if (controller == null) return;
+        var session = controller.ActiveSession;
+        bool ran = outcome is not ("refused" or "cancelled");
+        var report = ran && action is ("council" or "wing-goal-seek" or "wing-promote") ? activeWingGoalSeek : null;
+        var council = ran && action is ("council" or "wing-promote") ? activeWingCouncil : null;
+        selected ??= report?.Candidates.FirstOrDefault(c => c.Feasible && c.ParetoRank == 1);
+        if (report?.FeasibleCount == 0 && outcome == "completed") outcome = "infeasible";
+        var vetoes = new List<string>();
+        var repairs = new List<string>();
+        static string? Field(JsonElement data, string key) =>
+            data.ValueKind == JsonValueKind.Object && data.TryGetProperty(key, out var field) ? field.ToString() : null;
+        var cleared = (council?.Facts ?? []).Where(f => f.Kind == "repair-check" && Field(f.Data, "verdict") == "UpheldRepaired")
+            .Select(f => Field(f.Data, "finding")).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        foreach (var fact in council?.Facts ?? [])
+        {
+            var data = fact.Data;
+            if (fact.Kind == "finding" && !cleared.Contains(Field(data, "finding") ?? "") &&
+                (Field(data, "effective") == "HardVeto" || (Field(data, "severity") == "HardVeto" && Field(data, "standing") == "True")))
+                vetoes.Add(CouncilReportProjection.SanitizeCouncilText($"{Field(data, "dimension")} · {Field(data, "rationale")}"));
+            if (fact.Kind == "repair" && Field(data, "op") is { } op)
+                repairs.Add(CouncilReportProjection.SanitizeCouncilText(op));
+        }
+        if (outcome == "all-vetoed" && vetoes.Count == 0)
+            vetoes.AddRange(report?.Candidates.Select(WingGuardReason) ?? []);
+        if (action == "grill.apply") repairs.Add(summary);
+
+        var metrics = new List<StudioExplainScalarFact>();
+        void Add(string name, double? value, string unit, string source)
+        {
+            if (value is double v && double.IsFinite(v)) metrics.Add(new(name, v, unit, source));
+        }
+        string? hash = solvedPlan?.SurfaceHash ?? controller.Inspection?.Authored.Binding.SurfaceHash;
+        if (ran && activeWingBrief is { } b && (action.StartsWith("wing", StringComparison.Ordinal) || action == "council"))
+        {
+            Add("Load", b.LoadN, "N", "brief");
+            Add("Cruise", b.OperatingTargets[b.OperatingTargets.Count / 2].SpeedKn, "kn", "screening");
+            Add("Aspect ratio", b.AspectRatio, "", "brief");
+            Add("Drag", selected?.WeightedDragN, "N", "screening");
+            Add("Cavitation speed", selected?.CriticalCavitationSpeedKn, "kn", "screening");
+        }
+        else if (latestLocalEval is { } local && local.SurfaceHash == hash)
+        {
+            Add("Lift", local.LiftNewtons, "N", "local");
+            Add("Drag", local.TotalDragNewtons, "N", "local");
+            Add("Takeoff", local.TakeoffKnots, "kn", "local");
+        }
+        var decision = StudioRecords.CreateDecision(action, outcome, prompt, summary, selected?.CandidateSlug,
+            selected?.ArchetypeTitle, solvedPlan?.AcceptedId ?? session.CurrentAcceptedId, hash,
+            report?.FeasibleCount, report?.EvaluationsRun, council?.Seats.Select(s => $"{s.ProviderKind} · {s.ModelId}").ToArray(),
+            vetoes, repairs, metrics);
+        try { UpdateSessionBadge(session.AppendStudioDecision(decision)); }
+        catch (ContractError) { OnStatusReported?.Invoke(new StatusReport("Decision could not be saved in this project.", ReportKind.Warning)); }
+        var entry = controller.RecordAudit("studio", action, outcome, summary, durationMs: elapsed,
+            promptOrCommand: prompt, findings: vetoes, metrics: metrics, persistInProjectSession: true);
+        if (controller.Inspection == null) session.AppendStudioAuditEntry(entry);
+    }
+}

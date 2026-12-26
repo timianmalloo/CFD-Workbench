@@ -62,6 +62,10 @@ public static class StudioBriefExtractor
         @"\b(?:reshape|re-?profile|sculpt|modify|adjust|tweak|refine|tune|thin|thicken|narrow|widen|flatten|camber|sweep|taper|twist|attach|add|remove)\b|\b(?:outer\s+(?:foil|wing|panel|span)|inner\s+(?:foil|wing)|wing-?tips?|mid-?span|root\s+section|tip\s+section)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    private static readonly Regex GearMassRegex = new(
+        @"\b(?:board(?:,\s*wing\s+and\s+additional\s+components|\s+and\s+foil)?|gear|kit|foil)\s+weigh(?:t|s)?\s*(?:less\s+than|under|below|<=?|:|=|of)?\s*(\d+(?:\.\d+)?)\s*kg\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private static readonly Regex FoilMassRegex = new(
         @"\b(?:total\s+)?foil\s+(?:mass|weight)\s*(?:less\s+than|under|below|<=?|:|=|of)?\s*(\d+(?:\.\d+)?)\s*kg\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -172,7 +176,9 @@ public static class StudioBriefExtractor
 
         // 2. Rider mass
         var riderFields = baseDoc.Rider.Fields.ToList();
-        if (FoilMassRegex.Match(text) is { Success: true } foil &&
+        var foil = FoilMassRegex.Match(text);
+        if (!foil.Success) foil = GearMassRegex.Match(text);
+        if (foil.Success &&
             TryParseDouble(foil.Groups[1].Value, out double foilKg) && foilKg is > 0 and <= 200)
         {
             var tag = Regex.IsMatch(foil.Value, @"less\s+than|under|below|<", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
@@ -182,7 +188,7 @@ public static class StudioBriefExtractor
             summaries.Add(foil.Value);
             matched = true;
         }
-        if (TryExtractRiderMassKg(FoilMassRegex.Replace(text, " "), out double riderKg))
+        if (TryExtractRiderMassKg(GearMassRegex.Replace(FoilMassRegex.Replace(text, " "), " "), out double riderKg))
         {
             ReplaceOrAdd(
                 riderFields,
@@ -291,6 +297,15 @@ public static class StudioBriefExtractor
             }
         }
 
+        var tip = Regex.Match(text, @"(?i)\btip\s+chord\s+(less\s+than\s+|<\s*)?(\d+(?:\.\d+)?)\s*%\s+of\s+(?:the\s+)?root\b");
+        if (tip.Success && TryParseDouble(tip.Groups[2].Value, out double percent) && percent is >= 2 and <= 100)
+        {
+            ReplaceOrAdd(envelope, c => c.Key == "taper", new FoilReqConstraint("taper",
+                tip.Groups[1].Success ? "<=" : "~", new FoilReqQty(percent / 100, null), false, new FoilReqPriority("soft", 0.85), stated));
+            summaries.Add(tip.Value);
+            matched = true;
+        }
+
         if (AspectRatioRangeRegex.Match(text) is { Success: true } arRange &&
             TryParseDouble(arRange.Groups[1].Value, out double arLo) &&
             TryParseDouble(arRange.Groups[2].Value, out double arHi) &&
@@ -384,6 +399,24 @@ public static class StudioBriefExtractor
                 new FoilReqObjective("takeoff_speed", "<=", new FoilReqQty(toKn, "kn"), null, false, new FoilReqPriority("high"), stated));
             matched = true;
             summaries.Add(string.Create(CultureInfo.InvariantCulture, $"takeoff <= {toKn:0.#} kn"));
+        }
+
+        var cruise = Regex.Match(text, @"(?i)\bcruise(?: speed)?\s*(\d+(?:\.\d+)?)\s*(?:to|-|\.\.|–)\s*(\d+(?:\.\d+)?)\s*(?:kn|kts?|knots?)\b");
+        if (cruise.Success && TryParseDouble(cruise.Groups[1].Value, out double low) &&
+            TryParseDouble(cruise.Groups[2].Value, out double high) && low > 0 && high > low && high <= 50)
+        {
+            ReplaceOrAdd(objectives, o => o.Key == "cruise_speed", new FoilReqObjective("cruise_speed", "~",
+                new FoilReqQty((low + high) / 2, "kn"), null, false, new FoilReqPriority("high"), stated));
+            summaries.Add(cruise.Value);
+            matched = true;
+        }
+        var top = Regex.Match(text, @"(?i)\btop\s+speed\s*(?:>=?|of)?\s*(\d+(?:\.\d+)?)\s*(?:kn|kts?|knots?)\b");
+        if (top.Success && TryParseDouble(top.Groups[1].Value, out double topKn) && topKn is > 0 and <= 50)
+        {
+            ReplaceOrAdd(objectives, o => o.Key == "top_speed", new FoilReqObjective("top_speed", ">=",
+                new FoilReqQty(topKn, "kn"), null, false, new FoilReqPriority("medium"), stated));
+            summaries.Add(top.Value);
+            matched = true;
         }
 
         if (WaveDropSpeedRegex.Match(text) is { Success: true } dropMatch &&

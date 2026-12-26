@@ -99,6 +99,11 @@ public abstract record StudioSlashCommand(string RawCommand)
         string Topic = "overview",
         bool ForceOffline = false) : StudioSlashCommand(RawCommand);
 
+    public sealed record Analyze(string RawCommand, string FocusText = "", bool OpenGrill = true) : StudioSlashCommand(RawCommand);
+    public sealed record Grill(string RawCommand) : StudioSlashCommand(RawCommand);
+    public sealed record Session(string RawCommand, string Action, string Title = "") : StudioSlashCommand(RawCommand);
+    public sealed record Audit(string RawCommand, string Filter, string Value = "") : StudioSlashCommand(RawCommand);
+
     public sealed record Revert(string RawCommand) : StudioSlashCommand(RawCommand);
 
     /// <summary>
@@ -275,6 +280,24 @@ public static class StudioSlashCommandParser
             "/solve" => ParseSolve(raw, tokens),
             "/flow" => ParseFlow(raw, tokens),
             "/compare" => ParseCompare(raw, tokens),
+            "/analyze" => Ok(new StudioSlashCommand.Analyze(raw, raw[8..].Trim())),
+            "/grill" when tokens.Count == 1 => Ok(new StudioSlashCommand.Grill(raw)),
+            "/session" => tokens.Skip(1).FirstOrDefault()?.ToLowerInvariant() switch
+            {
+                null or "status" => Ok(new StudioSlashCommand.Session(raw, "status")),
+                "new" => Ok(new StudioSlashCommand.Session(raw, "new", string.Join(" ", tokens.Skip(2)))),
+                _ => Ok(new StudioSlashCommand.Session(raw, "title", string.Join(" ", tokens.Skip(1))))
+            },
+            "/history" when tokens.Count == 1 => Ok(new StudioSlashCommand.Audit(raw, "history")),
+            "/audit" => tokens.Select(t => t.ToLowerInvariant()).ToArray() switch
+            {
+                [_] => Ok(new StudioSlashCommand.Audit(raw, "tail", "20")),
+                [_, "path"] => Ok(new StudioSlashCommand.Audit(raw, "path")),
+                [_, "tail", var n] when int.TryParse(n, out int count) && count is > 0 and <= 2000
+                    => Ok(new StudioSlashCommand.Audit(raw, "tail", n)),
+                [_, "area" or "outcome", var value] => Ok(new StudioSlashCommand.Audit(raw, tokens[1].ToLowerInvariant(), value)),
+                _ => Fail(SyntaxErrorCode, "Use /audit tail 20, /audit area studio, /audit outcome applied or /audit path.")
+            },
             "/explain" => ParseExplain(raw, tokens),
             "/undo" => ParseUndo(raw, tokens),
             "/wing" => ParseWing(raw, tokens),
@@ -708,7 +731,9 @@ public static class StudioSlashCommandParser
                 : Fail(SyntaxErrorCode, "Usage: /wing [help | <brief> | brief | strategize | council [stop] | goal-seek | promote <slug>]");
         }
 
-        if (sub is "run" or "auto" or "design")
+        // The parameter walkthrough emits a complete brief after /wing council.
+        if (sub is "run" or "auto" or "design" ||
+            (sub == "council" && tokens.Count > 2 && tokens[2].Equals("--discipline", StringComparison.OrdinalIgnoreCase)))
             return ParseWingBrief(raw, tokens, startIndex: 2, subcommand: "run");
 
         if (sub.StartsWith("--", StringComparison.Ordinal) ||
@@ -796,6 +821,11 @@ public static class StudioSlashCommandParser
                         sm < RecipeSeeder.MinSpanMeters || sm > RecipeSeeder.MaxSpanMeters)
                         return Fail(RangeErrorCode, $"Invalid span '{val}'. Expected a finite span in [0.10, 5.00] m.");
                     maxSpanM = sm;
+                    break;
+                case "--area-m2":
+                    if (!TryParsePositiveDouble(val, out double squareMeters) || squareMeters is < 0.005 or > 2)
+                        return Fail(RangeErrorCode, "Expected a wing area between 0.005 and 2 m².");
+                    areaM2 = squareMeters;
                     break;
                 case "--area-cm2":
                     if (!TryParsePositiveDouble(val, out double acm2) || acm2 < 50.0 || acm2 > 20_000.0)
