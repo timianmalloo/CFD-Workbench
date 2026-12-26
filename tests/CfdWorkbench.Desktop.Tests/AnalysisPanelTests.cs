@@ -431,10 +431,26 @@ public static class AnalysisPanelTests
                 Equal(true, texts.Contains("9.99 kn · salt 15 °C · as the band"), "COPY-280 summary on the collapsed Conditions group");
                 Equal(true, controller.AnalysisView.Groups.Single(g => g.Title == "Conditions").Rows.Single(r => r.Label == "Speed").Unit == "kn", "results are kn too");
                 var panel = host.AnalysisPanel;
-                Equal(true, panel.LoadingView.TwinCells.Count >= 5 && panel.LoadingView.TwinCells[4] == "L/span lbf/ft", "the loading twin header is lbf/ft under Imperial");
+                string LiftUnit() => controller.AnalysisView.Groups.Single(g => g.Title == "Loads")
+                    .Rows.Single(r => r.Label == "Lift (Wing only)").Unit ?? "";
+                Equal("lb", LiftUnit(), "Imperial rider lift");
+                Equal("L/span lb/ft", panel.LoadingView.TwinCells[4], "Imperial rider loading");
                 controller.AnalysisUnits = Units.Metric;
                 host.RefreshPanes();
                 Settle(window);
+                Equal("kn", band.FindControl<TextBlock>("SpeedUnit")!.Text, "Metric rider speed");
+                Equal("kg", LiftUnit(), "Metric rider lift");
+                Equal("L/span kg/m", panel.LoadingView.TwinCells[4], "Metric rider loading");
+                var speedInput = band.FindControl<TextBox>("SpeedInput")!;
+                string? shown = speedInput.Text;
+                speedInput.Text = "5.14";
+                Equal(RunState.Historical, controller.AnalysisView.State, "5.14 kn differs from 5.14 m/s");
+                speedInput.Text = shown;
+                Equal(RunState.Current, controller.AnalysisView.State, "returning the displayed knots restores the exact run");
+                controller.UnitPreferences = UnitPreferences.ScientificLegacy(Units.Metric);
+                host.RefreshPanes();
+                Settle(window);
+                Equal("N", LiftUnit(), "Scientific lift");
                 Equal("L/span N/m", panel.LoadingView.TwinCells[4], "the loading twin header is N/m under Metric");
                 Equal("m/s", band.FindControl<TextBlock>("SpeedUnit")!.Text, "Metric band unit");
                 Equal(true, Texts(host.Properties).Contains("5.14 m/s · salt 15 °C · as the band"), "Metric summary");
@@ -548,7 +564,8 @@ public static class AnalysisPanelTests
             var controller = shared.Value;
             if (!controller.IsAnalysis) controller.ToggleAnalysis();
             var projection = controller.CurrentProjection ?? throw new Exception("no projection");
-            controller.AnalysisUnits = Units.Imperial;
+            var previous = controller.UnitPreferences;
+            controller.UnitPreferences = UnitPreferences.ScientificLegacy(Units.Imperial);
             try
             {
                 var context = new PropertiesContext(controller.Planform, Analysis: controller.AnalysisView);
@@ -558,7 +575,7 @@ public static class AnalysisPanelTests
                 Equal("lbf/ft", lift.Unit, "the strip lift row reads lbf/ft");
                 Equal(false, model.Groups.SelectMany(item => item.Rows).Any(row => row.Unit is "N/m" or "N·m/m"), "no N/m or N·m/m row under Imperial");
             }
-            finally { controller.AnalysisUnits = Units.Metric; }
+            finally { controller.UnitPreferences = previous; }
         });
 
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();

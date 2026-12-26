@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:sweeps="using:CfdWorkbench.Desktop.Sweeps"
+             xmlns:common="using:CfdWorkbench.Desktop.Common"
              x:Class="CfdWorkbench.Desktop.Sweeps.OptimizeWorkspaceView">
   <!-- Area 4 Local Multipoint Optimization Loop (XS-02, XS-03, RES-05, CAND-01, COMMIT-01).
        Strict XS-03 / UX-17 separation: SetupPanel has ZERO Run button; Run lives strictly in RunPanel. -->
@@ -16,6 +17,9 @@
                         AutomationProperties.Name="Local optimization queue and run panel" />
           <ToggleButton x:Name="ModeResultsButton" ToolTip.Tip="Inspect tradeoffs between candidate designs" Content="Pareto &amp; Candidates"
                         AutomationProperties.Name="Pareto frontier, parallel coordinates, and candidates panel" />
+          <Button x:Name="OptimizeOpenGrillButton" Content="Review parameter tradeoffs…"
+                  ToolTip.Tip="Review conflicting targets and try changes in a local design run"
+                  AutomationProperties.Name="Review parameter tradeoffs" />
         </WrapPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource StackGap2}" VerticalAlignment="Center">
           <TextBlock Text="Optimization:" VerticalAlignment="Center" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}" />
@@ -192,6 +196,9 @@
           </Border>
         </Grid>
       </Grid>
+      <ScrollViewer x:Name="TradeoffScroll" IsVisible="False" VerticalScrollBarVisibility="Auto">
+        <common:InfeasibleGrillCard x:Name="OptimizeInfeasibleGrillCard" IsVisible="False" />
+      </ScrollViewer>
     </Panel>
 
     <TextBlock Grid.Row="2" x:Name="OptFooterText" FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}"

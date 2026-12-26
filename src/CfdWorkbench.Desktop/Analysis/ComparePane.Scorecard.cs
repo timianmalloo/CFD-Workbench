@@ -114,13 +114,16 @@ public partial class ComparePane
                     var drag = Loads.WingDrag(run, 4).Value;
                     if (drag is > 0) glide = lift / drag;
                     string depth = run.Op.HRef is { } h ? FormattableString.Invariant($"{h:0.###} m") : "depth unset";
+                    var prefs = controller.UnitPreferences;
                     evidence = FormattableString.Invariant(
-                        $"VLM + strip · {run.Op.Speed:0.###} m/s · α {run.Op.AlphaDeg:0.###}° · {run.Water.TemperatureC:0.#} °C · {run.Water.SalinityGPerKg:0.#} g/kg · {depth}");
+                        $"VLM + strip · {Labels.Speed(run.Op.Speed, prefs):0.###} {Labels.SpeedUnit(prefs)} · α {run.Op.AlphaDeg:0.###}° · {run.Water.TemperatureC:0.#} °C · {run.Water.SalinityGPerKg:0.#} g/kg · {depth}");
                 }
                 snapshots.Add(RevisionSnapshotInput.FromFoilBytes(revision.Source, label, evidence,
                     goals.RiderLoadNewtons, controller.AnalysisWater.Rho, cruiseGlideLd: glide));
             }
             RenderScorecard(RevisionGoalScorecard.Compare(goals, snapshots), snapshots);
+            if (goals.RiderLoadNewtons is { } load)
+                Note(FormattableString.Invariant($"Target load {Labels.Force(load, controller.UnitPreferences):0.##} {Labels.ForceUnit(controller.UnitPreferences)}"));
         }
         catch (ContractError error)
         {

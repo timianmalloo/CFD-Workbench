@@ -1,4 +1,3 @@
-using System.Globalization;
 using Avalonia.Controls;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Core;
@@ -60,10 +59,11 @@ public partial class LocalRunView : UserControl
         {
             int idx = c.CaseIndex;
             var rowGrid = new Grid { ColumnDefinitions = ColumnDefinitions.Parse("Auto,*,Auto,Auto"), ColumnSpacing = 12 };
-            string unit = Labels.SpeedUnit(controller.DisplayUnits);
+            var prefs = controller.UnitPreferences;
+            string speed = FormattableString.Invariant($"{Labels.Speed(c.SpeedMetersPerSecond, prefs):0.##} {Labels.SpeedUnit(prefs)}");
             string condText = c.AlphaDeg is double a
-                ? string.Create(CultureInfo.InvariantCulture, $"Case {idx + 1} · {Labels.Speed(c.SpeedMetersPerSecond, controller.DisplayUnits):0.##} {unit} · α {a:0.##}°")
-                : string.Create(CultureInfo.InvariantCulture, $"Case {idx + 1} · {c.Label ?? "Goal"} · {Labels.Speed(c.SpeedMetersPerSecond, controller.DisplayUnits):0.##} {unit}");
+                ? FormattableString.Invariant($"Case {idx + 1} · {speed} · α {a:0.##}°")
+                : $"Case {idx + 1} · {c.Label ?? "Goal"} · {speed}";
             string detail = c.State == SweepAttemptState.Completed
                 ? $"Completed (att {c.AttemptCount}) · key {c.RunKey?[..Math.Min(12, c.RunKey.Length)]}"
                 : c.FailureCode is not null

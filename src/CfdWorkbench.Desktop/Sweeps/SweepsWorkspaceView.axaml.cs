@@ -15,6 +15,13 @@ public partial class SweepsWorkspaceView : UserControl
     public SweepsWorkspaceView()
     {
         InitializeComponent();
+        SweepsUnitsToggleButton.Click += (_, _) =>
+        {
+            if (controller is null) return;
+            var next = controller.DisplayUnits == Units.Metric ? Units.Imperial : Units.Metric;
+            if (controller.Workbench is { } owner) owner.AnalysisUnits = next;
+            else controller.SetDisplayUnits(next);
+        };
         StudioButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.SwitchToStudio();
         CadButton.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.SwitchToManualArea(WorkbenchArea.Cad);
         VerifyButton.Click += (_, _) =>
@@ -45,6 +52,8 @@ public partial class SweepsWorkspaceView : UserControl
 
     public void Bind(SweepController? next)
     {
+        if (next is not null && this.FindAncestorOfType<ShellHost>()?.Controller is { } owner && owner.Sweeps == next)
+            next.BindWorkbench(owner);
         if (ReferenceEquals(controller, next)) { Refresh(); return; }
         if (controller is not null) controller.Changed -= OnControllerChanged;
         controller = next;
@@ -71,6 +80,7 @@ public partial class SweepsWorkspaceView : UserControl
     public void Refresh()
     {
         if (controller is null) return;
+        Analysis.ConditionsBand.UpdateUnitsButton(SweepsUnitsToggleButton, controller.UnitPreferences);
         SubTabSetupButton.IsChecked = controller.ActiveSubTab == SweepSubTab.ExperimentSetup;
         SubTabRunButton.IsChecked = controller.ActiveSubTab == SweepSubTab.LocalRun;
         SubTabResultsButton.IsChecked = controller.ActiveSubTab == SweepSubTab.Results;

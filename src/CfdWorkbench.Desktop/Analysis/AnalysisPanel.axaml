@@ -121,6 +121,9 @@
         <StackPanel x:Name="TabHeaderActions" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top"
                     Margin="{StaticResource Space1}" Spacing="{StaticResource StackGap2}">
           <ContentControl x:Name="LoadingLabelHelp" IsVisible="{Binding #LoadingTab.IsSelected}" />
+          <Button x:Name="AnalysisUnitsToggleButton" Classes="modebar-link"
+                  AutomationProperties.Name="Switch display units"
+                  ToolTip.Tip="Switch between metric and imperial display units" />
           <Button x:Name="SweepPolarButton" Classes="modebar-link" Content="Sweep Polar →"
                   AutomationProperties.Name="Open polar sweep in Experiment"
                   ToolTip.Tip="Carry current operating speed and fluid state into Experiment polar sweeps" />

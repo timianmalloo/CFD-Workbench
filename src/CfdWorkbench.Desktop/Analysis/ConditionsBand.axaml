@@ -16,6 +16,7 @@
         <TextBox x:Name="SpeedInput" ToolTip.Tip="Enter the foil speed in the displayed unit" Classes="cond-input" Text="5.14" Width="{StaticResource PropValueMinWidth}"
                  AutomationProperties.Name="Speed in metres per second" />
         <TextBlock x:Name="SpeedUnit" Text="m/s" VerticalAlignment="Center" />
+        <TextBlock x:Name="TargetLoad" Classes="cond-derived" IsVisible="False" VerticalAlignment="Center" />
         <ComboBox x:Name="WaterInput" ToolTip.Tip="Choose fresh or salt water at the displayed temperature" SelectedIndex="0" MinWidth="{StaticResource PropValueMinWidth}"
                   FontSize="{DynamicResource PropFontSize}"
                   AutomationProperties.Name="Water record">

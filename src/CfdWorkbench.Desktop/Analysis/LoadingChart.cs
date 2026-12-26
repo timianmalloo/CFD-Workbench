@@ -68,7 +68,10 @@ public sealed class LoadingChart : UserControl
     public IReadOnlyList<string> TwinCells => [.. table.Children.OfType<Grid>().SelectMany(row => row.Children.OfType<TextBlock>()).Select(cell => cell.Text ?? "")];
 
     /// <summary>Redraws the chart and refills the twin from the same points; the toggle and its focus are untouched.</summary>
-    public void Update(IReadOnlyList<LoadingPoint> loading, Units units = Units.Metric)
+    public void Update(IReadOnlyList<LoadingPoint> loading, Units units = Units.Metric) =>
+        Update(loading, UnitPreferences.ScientificLegacy(units));
+
+    public void Update(IReadOnlyList<LoadingPoint> loading, UnitPreferences units)
     {
         points = loading ?? throw new ArgumentNullException(nameof(loading));
         plot.Points = points;

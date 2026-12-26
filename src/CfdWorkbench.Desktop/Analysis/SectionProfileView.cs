@@ -25,6 +25,12 @@ public sealed class SectionProfileView : Control
         ActualThemeVariantChanged += (_, _) => InvalidateVisual();
     }
 
+    internal UnitPreferences? Preferences { get; set; }
+
+    private string LiftText(SectionForces f) => Preferences is { } prefs
+        ? $"L′ {Labels.Sig3(Labels.ForcePerSpan(f.LiftPerSpan, prefs))} {Labels.ForcePerSpanUnit(prefs)} (lattice)"
+        : Labels.LiftLabel(f.LiftPerSpan, f.Units);
+
     public SectionProfile? Model
     {
         get => model;
@@ -34,7 +40,7 @@ public sealed class SectionProfileView : Control
             AutomationProperties.SetName(this, value is null ? "Section profile" :
                 value.Caption + ", pressure coefficient on the profile; " + (value.TipNotJudged ? "Cp_min " + Labels.TipNotJudged :
                 "Cp_min " + Num(value.CpMinPanel.Cp) + " at x/c " + value.CpMinPanel.X.ToString("0.000", Inv) + " on the " + value.Side + " surface") +
-                (value.Forces is { } f ? ". " + Labels.LiftLabel(f.LiftPerSpan, f.Units) + ", " + (f.Anchor == ForceAnchor.CentreOfPressure ? Labels.AnchorCp(f.XcpOverC!.Value) : Labels.AnchorQuarterFor(f.MomentResolved)) +
+                (value.Forces is { } f ? ". " + LiftText(f) + ", " + (f.Anchor == ForceAnchor.CentreOfPressure ? Labels.AnchorCp(f.XcpOverC!.Value) : Labels.AnchorQuarterFor(f.MomentResolved)) +
                     ", " + Labels.FreeStream(f.AlphaGeoDeg) : ""));
             // the plate and the key under it need the room the mockup gives them; the Cp-only view keeps its height
             Height = value?.Forces is null ? 240 : ViewportHeightWithVectors + KeyHeight;
@@ -290,7 +296,11 @@ public sealed class SectionProfileView : Control
         Units u = f.Units;
         Place(Labels.FreeStream(f.AlphaGeoDeg), ox - 134, vEnd.Y - 38);
         Place2(Labels.LocalInflow(f.AlphaEffDeg), Labels.LocalInflowWhy, 8, oy + 16);
-        string liftText = Labels.LiftLabel(f.LiftPerSpan, u), scaleText = Labels.LiftScale(Labels.ForcePerSpan(f.LiftScale, u), u);
+        var prefs = Preferences ?? UnitPreferences.ScientificLegacy(u);
+        string unit = Labels.ForcePerSpanUnit(prefs);
+        string Force(double n) => Labels.Sig3(Labels.ForcePerSpan(n, prefs));
+        string liftText = LiftText(f);
+        string scaleText = $"1 c = {Labels.Number(Labels.ForcePerSpan(f.LiftScale, prefs), "0.###")} {unit}, fixed per run";
         bool shortLift = lpx < 40;
         Place2(liftText, scaleText, shortLift ? anchor.X - 6 : liftEnd.X + 14, shortLift ? anchor.Y - 100 : liftEnd.Y - 14);
         // Ruling 131: the CP and the couple labels carry the approved bias wording (COPY-SF17) on a second line
@@ -299,11 +309,13 @@ public sealed class SectionProfileView : Control
         // the couple label goes on the side of the chord away from the Cp_min plate
         if (!cp && f.MomentResolved) Place2(Labels.CoupleLabel(f.CouplePerSpan, f.CoupleScale, u), Labels.LatticeBias(f.NChord), anchor.X + 44, cpSide == "lower" ? anchor.Y - 62 : anchor.Y + 38);
         else if (!cp) Place(Labels.CoupleLabelNotResolved, anchor.X + 44, cpSide == "lower" ? anchor.Y - 46 : anchor.Y + 38);
-        Place(Labels.InducedDragLabel(f.InducedPerSpan, u, f.DragMultiple), imx - 14, oy + yI);
+        string suffix = $"{unit} · ×{f.DragMultiple}";
+        Place($"D′ induced, lifting-line share (lattice) {Force(f.InducedPerSpan)} {suffix}", imx - 14, oy + yI);
         if (f.ProfileLow is { } low && f.ProfileHigh is { } high)
         {
-            Place(Labels.ProfileDragLabel(low, high, u, f.DragMultiple, f.LowConfidence), pmx - 26, oy + yP);
-            Place(Labels.TotalDragLabel(f.TotalPerSpan, u, f.DragMultiple), pmx - 26, oy + yT);
+            Place($"D′ profile (polar, Ncrit 2–4) {Force(low)}–{Force(high)} {suffix}" +
+                (f.LowConfidence ? " " + Labels.LowConfidenceSuffix : ""), pmx - 26, oy + yP);
+            Place($"D′ profile + induced (band centre), free-stream axes {Force(f.TotalPerSpan)} {suffix}", pmx - 26, oy + yT);
         }
         else Place(Labels.ProfileDragRow + " " + Labels.UnavailableBecause(f.ProfileUnavailable ?? Labels.NoPolar), pmx - 26, oy + yP);
     }
