@@ -139,11 +139,21 @@ internal static class PreferenceStoreTests
             var all = store.Query();
             Equal(2, all.Count);
 
-            // Verify unisolated shared OS root (%TEMP% directly without a dedicated private subdirectory) fails closed without touching %TEMP% DACLs.
-            string unisolatedTempFile = Path.Combine(Path.GetTempPath(), $"cfdw-unisolated-audit-{Guid.NewGuid():N}.jsonl");
-            var unisolatedStore = new WorkbenchAuditLogStore(unisolatedTempFile);
-            Equal(false, unisolatedStore.TryAppend(e1));
-            Equal(false, File.Exists(unisolatedTempFile));
+            // Verify unisolated shared OS roots (e.g. %LOCALAPPDATA% or drive root directly without a dedicated private subdirectory) fail closed without touching shared DACLs.
+            string sharedAppDataRoot = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!string.IsNullOrWhiteSpace(sharedAppDataRoot))
+            {
+                string unisolatedSharedFile = Path.Combine(sharedAppDataRoot, $"cfdw-unisolated-audit-{Guid.NewGuid():N}.jsonl");
+                var unisolatedStore = new WorkbenchAuditLogStore(unisolatedSharedFile);
+                Equal(false, unisolatedStore.TryAppend(e1));
+                Equal(false, File.Exists(unisolatedSharedFile));
+            }
+            string? driveRoot = Path.GetPathRoot(root);
+            if (!string.IsNullOrWhiteSpace(driveRoot))
+            {
+                string unisolatedDriveFile = Path.Combine(driveRoot, $"cfdw-unisolated-root-{Guid.NewGuid():N}.jsonl");
+                Equal(false, new WorkbenchAuditLogStore(unisolatedDriveFile).TryAppend(e1));
+            }
 
             // Verify symlinked/junction parent directory is refused by both TryAppend and Query.
             if (OperatingSystem.IsWindows())

@@ -629,8 +629,7 @@ internal static class Wave6CfdwAndAuditCliTests
 
     private static async Task TestCfdRunStructuredRoundedTipReferenceStlAsync()
     {
-        string dir = Path.Combine(Path.GetTempPath(), "cfdw-wave6-rounded-cli-" + Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(dir);
+        string dir = TestTemp.NewDirectory("wave6-rounded-cli-");
         try
         {
             string projPath = Path.Combine(dir, "rounded-wing.cfdw");

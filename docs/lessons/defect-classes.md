@@ -4833,5 +4833,7 @@ checks every retained size against its log and matches each trace mesh to its wa
   before calling `EnsurePrivateDirectory(dir)`; memoize once-tightened private directories per store instance while
   continuing to verify non-reparse status and current-user ownership on every append; and place harness scratch audit
   logs inside dedicated `TestTemp.NewDirectory("cfdw-harness-audit-")` subdirectories.
-- **Prevent.** `PrefStore_WorkbenchAuditLog_AppendsScrubsSecretsAndFiltersQueries` asserts that a path directly inside
-  `Path.GetTempPath()` fails closed without creating a file or rewriting `%TEMP%` DACLs. Controlled.
+- **Prevent.** `PrefStore_WorkbenchAuditLog_AppendsScrubsSecretsAndFiltersQueries` asserts that paths directly inside
+  unisolated shared OS roots (`SpecialFolder.LocalApplicationData` and drive root) fail closed without creating a file
+  or rewriting shared DACLs, while `SelfLaunchTests.NoRawTempPath` forbids raw `GetTempPath` in `Core`, `Cli`, and
+  `Desktop` tests. Controlled.
