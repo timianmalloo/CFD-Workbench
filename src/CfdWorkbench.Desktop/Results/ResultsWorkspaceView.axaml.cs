@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CfdWorkbench.Analysis;
+using CfdWorkbench.Analysis.LiveGpu;
 using CfdWorkbench.Analysis.Results;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
@@ -765,7 +766,65 @@ public partial class ResultsWorkspaceView : UserControl
 
         if (activePreset != FlowVisualizationPreset.Custom && activeFlowBundle is not null)
         {
-            FieldCanvas.SetVisualizationPreset(activePreset, activeFlowBundle, sliceEta);
+            ApplyFlowBundleToFieldCanvas(activePreset, activeFlowBundle);
+        }
+    }
+
+    private LiveGpuFlowFrame? TryResolveFreshLiveGpuFrame(string? targetSurfaceHash)
+    {
+        if (string.IsNullOrEmpty(targetSurfaceHash) || controller?.LatestLiveGpuFrame is not { } frame)
+            return null;
+        return string.Equals(frame.Bundle.Provenance.SurfaceHash, targetSurfaceHash, StringComparison.Ordinal)
+            ? frame
+            : null;
+    }
+
+    private FlowArtifactBundle? TryLoadPersistedOpenFoamFlowBundle(UnifiedResultSample? sample, string targetSurfaceHash)
+    {
+        if (string.IsNullOrWhiteSpace(CaseRootDirectory) || !Directory.Exists(CaseRootDirectory))
+            return null;
+
+        string directFlowDir = Path.Combine(CaseRootDirectory, StudioFlowStore.FolderName);
+        if (Directory.Exists(directFlowDir))
+        {
+            FlowArtifactBundle? fallbackBundle = null;
+            foreach (string file in Directory.EnumerateFiles(directFlowDir, "*" + FlowArtifactExtractor.BundleExtension))
+            {
+                try
+                {
+                    var loaded = FlowArtifactExtractor.ReadBundle(file);
+                    if (sample is not null && string.Equals(loaded.Provenance.RunId, sample.RunId, StringComparison.Ordinal))
+                        return LocalFlowBundleSynthesizer.EnrichForPresets(loaded);
+                    fallbackBundle ??= loaded;
+                }
+                catch (Exception ex) when (ex is ContractError or IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+            if (fallbackBundle is not null)
+                return LocalFlowBundleSynthesizer.EnrichForPresets(fallbackBundle);
+        }
+
+        if (controller is not null)
+        {
+            var fromStore = StudioFlowStore.Newest(controller.ReadCfdLedger(), targetSurfaceHash, CaseRootDirectory);
+            if (fromStore is not null)
+                return LocalFlowBundleSynthesizer.EnrichForPresets(fromStore);
+        }
+
+        return null;
+    }
+
+    private void ApplyFlowBundleToFieldCanvas(FlowVisualizationPreset preset, FlowArtifactBundle? bundle)
+    {
+        if (bundle is { IsLiveGpuSimulation: true } &&
+            TryResolveFreshLiveGpuFrame(bundle.Provenance.SurfaceHash) is { } liveFrame)
+        {
+            FieldCanvas.SetLiveGpuFrame(liveFrame, preset, sliceEta);
+        }
+        else
+        {
+            FieldCanvas.SetVisualizationPreset(preset, bundle, sliceEta);
         }
     }
 
@@ -787,22 +846,31 @@ public partial class ResultsWorkspaceView : UserControl
         ResultsSliceEtaPanel.IsVisible = activePreset == FlowVisualizationPreset.StreamlinesAndSpanwiseSlices;
         ResultsSliceEtaValueText.Text = string.Create(CultureInfo.InvariantCulture, $"{sliceEta:+0.00;-0.00;+0.00}");
 
+        bool showingLiveGpu = activePreset != FlowVisualizationPreset.Custom && activeFlowBundle is { IsLiveGpuSimulation: true };
+        ResultsLiveGpuSnapshotNoteText.IsVisible = showingLiveGpu;
+        ResultsLiveGpuSnapshotNoteText.Text = showingLiveGpu
+            ? "Captured Live GPU LBM Explorer snapshot from CFD Studio (transient preview — run 3D OpenFOAM to verify)."
+            : "";
+
         if (activePreset == FlowVisualizationPreset.Custom || activeFlowBundle is null)
         {
             ResultsPresetTierBadgeText.Text = "Surface projection";
         }
         else
         {
-            ResultsPresetTierBadgeText.Text = activeFlowBundle.IsLocalSynthesis
-                ? ResultsFieldCanvas.LocalSynthesisBadgeLabel
-                : ResultsFieldCanvas.OpenFoamRansBadgeLabel;
+            ResultsPresetTierBadgeText.Text = ResultsFieldCanvas.ResolveTierBadge(activeFlowBundle);
         }
     }
 
     private FlowArtifactBundle? ResolveOrSynthesizeFlowBundle(UnifiedResultSample? sample)
     {
         if (FlowBundleOverride is not null)
-            return LocalFlowBundleSynthesizer.EnrichForPresets(FlowBundleOverride);
+        {
+            var enrichedOverride = LocalFlowBundleSynthesizer.EnrichForPresets(FlowBundleOverride);
+            return FlowBundleOverride.IsLiveGpuSimulation && !enrichedOverride.IsLiveGpuSimulation
+                ? enrichedOverride with { IsLiveGpuSimulation = true }
+                : enrichedOverride;
+        }
 
         if (controller is null || controller.Inspection is null)
             return null;
@@ -811,35 +879,20 @@ public partial class ResultsWorkspaceView : UserControl
         string targetSurfaceHash = sample?.SurfaceHash ?? snap.SurfaceHash;
 
         // 1. Prefer a persisted 3D OpenFOAM .cfdflow.json bundle when present in CaseRootDirectory / StudioFlowStore.
-        if (!string.IsNullOrWhiteSpace(CaseRootDirectory) && Directory.Exists(CaseRootDirectory))
-        {
-            string directFlowDir = Path.Combine(CaseRootDirectory, StudioFlowStore.FolderName);
-            if (Directory.Exists(directFlowDir))
-            {
-                FlowArtifactBundle? fallbackBundle = null;
-                foreach (string file in Directory.EnumerateFiles(directFlowDir, "*" + FlowArtifactExtractor.BundleExtension))
-                {
-                    try
-                    {
-                        var loaded = FlowArtifactExtractor.ReadBundle(file);
-                        if (sample is not null && string.Equals(loaded.Provenance.RunId, sample.RunId, StringComparison.Ordinal))
-                            return LocalFlowBundleSynthesizer.EnrichForPresets(loaded);
-                        fallbackBundle ??= loaded;
-                    }
-                    catch (Exception ex) when (ex is ContractError or IOException or UnauthorizedAccessException)
-                    {
-                    }
-                }
-                if (fallbackBundle is not null)
-                    return LocalFlowBundleSynthesizer.EnrichForPresets(fallbackBundle);
-            }
+        if (TryLoadPersistedOpenFoamFlowBundle(sample, targetSurfaceHash) is { } persistedOpenFoam)
+            return persistedOpenFoam;
 
-            var fromStore = StudioFlowStore.Newest(controller.ReadCfdLedger(), targetSurfaceHash, CaseRootDirectory);
-            if (fromStore is not null)
-                return LocalFlowBundleSynthesizer.EnrichForPresets(fromStore);
+        // 2. When no solved 3D OpenFOAM bundle overrides it, preserve CFD Studio's captured Live GPU snapshot for the matching revision.
+        bool isCfd3dSample = sample is not null && string.Equals(sample.Tier, "cfd-3d", StringComparison.OrdinalIgnoreCase);
+        if (!isCfd3dSample && TryResolveFreshLiveGpuFrame(targetSurfaceHash) is { } liveGpuFrame)
+        {
+            var enrichedLive = LocalFlowBundleSynthesizer.EnrichForPresets(liveGpuFrame.Bundle);
+            return enrichedLive.IsLiveGpuSimulation
+                ? enrichedLive
+                : enrichedLive with { IsLiveGpuSimulation = true };
         }
 
-        // 2. Synthesize a clearly badged local 3D VLM + 2D Panel FlowArtifactBundle from ActiveSession.
+        // 3. Synthesize a clearly badged local 3D VLM + 2D Panel FlowArtifactBundle from ActiveSession.
         const double knotsToMps = 0.5144444444444445;
         double speedKnots = sample is not null && double.IsFinite(sample.SpeedMs) && sample.SpeedMs > 0.5
             ? sample.SpeedMs / knotsToMps
@@ -880,7 +933,7 @@ public partial class ResultsWorkspaceView : UserControl
 
         activeFlowBundle = ResolveOrSynthesizeFlowBundle(sample);
         UpdatePresetButtonsVisualState();
-        FieldCanvas.SetVisualizationPreset(activePreset, activeFlowBundle, sliceEta);
+        ApplyFlowBundleToFieldCanvas(activePreset, activeFlowBundle);
         if (activeFlowBundle is not null)
             RenderPresetProvenance(activePreset, activeFlowBundle);
     }
@@ -921,14 +974,20 @@ public partial class ResultsWorkspaceView : UserControl
             _ => ("Cp", "dimensionless", ProvenanceStrip.VikCrameri, "Sample range")
         };
 
-        string methodText = bundle.IsLocalSynthesis
-            ? LocalFlowBundleSynthesizer.LocalSolverLabel
-            : $"3D OpenFOAM {prov.SolverVersion} ({prov.TurbulenceModel})";
-        string evidenceText = bundle.IsLocalSynthesis
-            ? "Local synthesis preview (3D VLM + 2D panel; not 3D OpenFOAM RANS)"
-            : $"3D OpenFOAM field bundle ({prov.TimeDirectory})";
+        string methodText = bundle.IsLiveGpuSimulation
+            ? $"{prov.SolverVersion} ({prov.TurbulenceModel})"
+            : bundle.IsLocalSynthesis
+                ? LocalFlowBundleSynthesizer.LocalSolverLabel
+                : $"3D OpenFOAM {prov.SolverVersion} ({prov.TurbulenceModel})";
+        string evidenceText = bundle.IsLiveGpuSimulation
+            ? LiveGpuProvenance.TierBadgeLabel
+            : bundle.IsLocalSynthesis
+                ? "Local synthesis preview (3D VLM + 2D panel; not 3D OpenFOAM RANS)"
+                : $"3D OpenFOAM field bundle ({prov.TimeDirectory})";
         string sampleLabel = ResultsProjection.FormatRunSampleLabel(prov.RunId, prov.AlphaDeg, prov.SpeedMps, prefs);
-        if (bundle.IsLocalSynthesis)
+        if (bundle.IsLiveGpuSimulation)
+            sampleLabel += " · live GPU preview";
+        else if (bundle.IsLocalSynthesis)
             sampleLabel += " · local synthesis";
 
         ProvVariableText.Text = $"Variable: {varName}";
@@ -939,9 +998,11 @@ public partial class ResultsWorkspaceView : UserControl
         ProvDepthBasisText.Text = $"Depth: {ResultsProjection.FormatDepthBasis(prov.DepthRefMeters, "root LE", prefs)}";
         ProvEvidenceLabelText.Text = $"Evidence: {evidenceText}";
         ProvColormapText.Text = $"Colormap: {colormap}";
-        ProvAssociationText.Text = bundle.IsLocalSynthesis
-            ? "Basis: steady local synthesis (3D VLM + 2D panel)"
-            : $"Basis: steady 3D RANS ({prov.TimeDirectory})";
+        ProvAssociationText.Text = bundle.IsLiveGpuSimulation
+            ? $"Basis: transient GPU D3Q19 LBM explorer ({prov.TimeDirectory})"
+            : bundle.IsLocalSynthesis
+                ? "Basis: steady local synthesis (3D VLM + 2D panel)"
+                : $"Basis: steady 3D RANS ({prov.TimeDirectory})";
     }
 
     private void RenderSelectedSample()
@@ -951,6 +1012,17 @@ public partial class ResultsWorkspaceView : UserControl
         {
             ActiveReplay = null;
             replayUnavailableReason = ResultsCopy.ReplayNoSampleNote;
+            if (controller?.Inspection is not null && activePreset == FlowVisualizationPreset.Custom)
+            {
+                string currentHash = controller.ActiveSession.Snapshot().SurfaceHash;
+                if (FlowBundleOverride is not { IsLiveGpuSimulation: false } &&
+                    TryLoadPersistedOpenFoamFlowBundle(null, currentHash) is null &&
+                    TryResolveFreshLiveGpuFrame(currentHash) is not null)
+                {
+                    activePreset = FlowVisualizationPreset.StreamlinesAndSpanwiseSlices;
+                }
+            }
+
             if (activePreset != FlowVisualizationPreset.Custom && controller?.Inspection is not null)
             {
                 ApplyActivePresetToCanvas();
@@ -1155,7 +1227,7 @@ public partial class ResultsWorkspaceView : UserControl
                 {
                     activeFlowBundle = ResolveOrSynthesizeFlowBundle(matched);
                     UpdatePresetButtonsVisualState();
-                    FieldCanvas.SetVisualizationPreset(activePreset, activeFlowBundle, sliceEta);
+                    ApplyFlowBundleToFieldCanvas(activePreset, activeFlowBundle);
                     if (activeFlowBundle is not null)
                         RenderPresetProvenance(activePreset, activeFlowBundle);
                 }

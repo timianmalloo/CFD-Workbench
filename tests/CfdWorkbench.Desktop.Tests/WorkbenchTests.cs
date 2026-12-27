@@ -168,6 +168,7 @@ internal static class DesktopHarness
             AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
             CfdWorkbench.Desktop.Tests.DesktopChecks.PrintScaleContext("studio-viewport");
             CfdWorkbench.Desktop.Tests.StudioViewportTests.Run();
+            CfdWorkbench.Desktop.Tests.LiveGpuStudioDesktopTests.Run();
             Environment.Exit(CfdWorkbench.Desktop.Tests.DesktopChecks.ExitCode);
         }
 

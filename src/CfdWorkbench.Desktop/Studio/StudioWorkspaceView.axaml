@@ -689,7 +689,7 @@
       <Border x:Name="ViewerPane" Grid.Column="2" Background="{DynamicResource ViewportBrush}">
         <Grid>
           <!-- Surface 1: Flow 3D -->
-          <Grid x:Name="Flow3DSurface" RowDefinitions="Auto,*,Auto">
+          <Grid x:Name="Flow3DSurface" RowDefinitions="Auto,Auto,*,Auto">
             <!-- Top Floating Overlay: Camera Presets + Layer Toggles -->
             <Border Grid.Row="0"
                     Background="{DynamicResource ViewportBrush}"
@@ -731,6 +731,11 @@
                         AutomationProperties.Name="Edit 2D Section at η" ToolTip.Tip="Open the section editor at the station nearest the slice" />
                 <Button x:Name="RunPolarSweepButton" Classes="viewport-chip" Content="Run Polar Sweep →"
                         AutomationProperties.Name="Run Polar Sweep" ToolTip.Tip="Open Experiments to configure a sweep over operating points" />
+                <ToggleButton x:Name="LiveGpuFlowToggleChip"
+                              Classes="viewport-chip"
+                              Content="Live Flow (GPU)"
+                              ToolTip.Tip="Run real-time GPU 3D Lattice Boltzmann fluid simulation on the active wing (/visualize)"
+                              AutomationProperties.Name="Live GPU fluid simulation" />
                 <!-- 1-Click Flow Visualization Presets -->
                 <ToggleButton x:Name="FlowPresetVelocityForcesChip"
                               Classes="viewport-chip"
@@ -801,8 +806,68 @@
               </WrapPanel>
             </Border>
 
+            <!-- Composable Live GPU Fluid Explorer Strip (visible while Live Flow (GPU) is active) -->
+            <Border x:Name="LiveGpuControlStrip"
+                    Grid.Row="1"
+                    IsVisible="False"
+                    Background="{DynamicResource PlanSoftBrush}"
+                    BorderBrush="{DynamicResource ViewportGridBrush}"
+                    BorderThickness="{StaticResource PropRuleBottom}"
+                    Padding="{StaticResource Space2}">
+              <WrapPanel Classes="toolbar-wrap" VerticalAlignment="Center">
+                <Button x:Name="LiveGpuPlayPauseButton"
+                        Classes="viewport-chip"
+                        Content="Pause"
+                        AutomationProperties.Name="Pause or resume live GPU fluid simulation"
+                        ToolTip.Tip="Pause or resume live GPU 3D fluid stepping" />
+                <Button x:Name="LiveGpuResetButton"
+                        Classes="viewport-chip"
+                        Content="Reset wake"
+                        AutomationProperties.Name="Reset live GPU fluid wake"
+                        ToolTip.Tip="Re-initialize fluid wake to uniform freestream equilibrium (/visualize reset)" />
+                <TextBlock Classes="caption" VerticalAlignment="Center" Text="Speed" />
+                <Slider x:Name="LiveGpuSpeedSlider"
+                        Minimum="6"
+                        Maximum="32"
+                        Value="16"
+                        Width="{StaticResource AssistantCapFieldWidth}"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="Live GPU flow speed in knots"
+                        ToolTip.Tip="Adjust live freestream water speed in knots without restarting the fluid domain" />
+                <TextBlock x:Name="LiveGpuSpeedText"
+                           Classes="caption"
+                           FontFamily="{StaticResource MonoFontFamily}"
+                           VerticalAlignment="Center"
+                           Text="16.0 kn" />
+                <TextBlock Classes="caption" VerticalAlignment="Center" Text="AoA" />
+                <Slider x:Name="LiveGpuAlphaSlider"
+                        Minimum="-4"
+                        Maximum="14"
+                        Value="3.5"
+                        Width="{StaticResource SetupFieldWidth}"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="Live GPU angle of attack in degrees"
+                        ToolTip.Tip="Adjust live angle of attack in degrees without restarting the fluid domain" />
+                <TextBlock x:Name="LiveGpuAlphaText"
+                           Classes="caption"
+                           FontFamily="{StaticResource MonoFontFamily}"
+                           VerticalAlignment="Center"
+                           Text="+3.5 deg" />
+                <Button x:Name="LiveGpuVerifySolveButton"
+                        Classes="viewport-chip"
+                        Content="Verify in OpenFOAM →"
+                        AutomationProperties.Name="Verify current operating point in 3D OpenFOAM"
+                        ToolTip.Tip="Prepare a 3D OpenFOAM verification solve at this operating speed" />
+                <TextBlock x:Name="LiveGpuHudText"
+                           Classes="caption"
+                           FontFamily="{StaticResource MonoFontFamily}"
+                           VerticalAlignment="Center"
+                           Text="" />
+              </WrapPanel>
+            </Border>
+
             <!-- Center: 3D Flow Viewport + Floating Section Slice Card | splitter | the side pane: live run curves and the pressure at the slice -->
-            <Grid x:Name="ViewerBodyGrid" Grid.Row="1" ColumnDefinitions="*,Auto,300">
+            <Grid x:Name="ViewerBodyGrid" Grid.Row="2" ColumnDefinitions="*,Auto,300">
               <GridSplitter x:Name="FlowSidePaneSplitter"
                             Grid.Column="1"
                             Classes="studio-split"
@@ -942,7 +1007,7 @@
             </Grid>
 
             <!-- Bottom Disclosure Footer -->
-            <Border Grid.Row="2"
+            <Border Grid.Row="3"
                     Background="{DynamicResource PlanSoftBrush}"
                     BorderBrush="{DynamicResource ViewportGridBrush}"
                     BorderThickness="{StaticResource HairlineTop}"

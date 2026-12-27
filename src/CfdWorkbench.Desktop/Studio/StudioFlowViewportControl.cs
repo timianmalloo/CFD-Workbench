@@ -9,6 +9,7 @@ using Avalonia.Platform;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
 using Avalonia.Threading;
+using CfdWorkbench.Analysis.LiveGpu;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Studio;
@@ -51,7 +52,9 @@ public sealed record StudioViewportRenderStats(
     int SeparationSegmentCount = 0,
     int SwirlRingSegmentCount = 0,
     int CavitationPocketCount = 0,
-    FlowVisualizationPreset ActivePreset = FlowVisualizationPreset.Custom);
+    FlowVisualizationPreset ActivePreset = FlowVisualizationPreset.Custom,
+    int LiveParticleTrailCount = 0,
+    int LiveIsoCloudSplatCount = 0);
 
 /// <summary>
 /// Hardware-accelerated SkiaSharp 2.88 3D flow &amp; structural sizing viewport (<c>ICustomDrawOperation</c> +
@@ -66,6 +69,9 @@ public sealed class StudioFlowViewportControl : Control
 {
     public static readonly StyledProperty<FlowArtifactBundle?> BundleProperty =
         AvaloniaProperty.Register<StudioFlowViewportControl, FlowArtifactBundle?>(nameof(Bundle));
+
+    public static readonly StyledProperty<LiveGpuFlowFrame?> LiveGpuFrameProperty =
+        AvaloniaProperty.Register<StudioFlowViewportControl, LiveGpuFlowFrame?>(nameof(LiveGpuFrame));
 
     public static readonly StyledProperty<SurfaceView?> CandidateSurfaceProperty =
         AvaloniaProperty.Register<StudioFlowViewportControl, SurfaceView?>(nameof(CandidateSurface));
@@ -226,6 +232,17 @@ public sealed class StudioFlowViewportControl : Control
         string Text,
         bool UseWarningAccent);
 
+    private readonly record struct ProjectedCometTrail2D(
+        SKPoint[] Points,
+        SKColor BaseColor,
+        SKColor HeadColor);
+
+    private readonly record struct ProjectedIsoSplat2D(
+        SKPoint Center,
+        float ScreenRadiusPx,
+        SKColor Color,
+        float Intensity);
+
     private sealed record BuiltFrame(
         StudioViewportRenderStats Stats,
         SliceHitGeometry? SliceHit,
@@ -271,6 +288,7 @@ public sealed class StudioFlowViewportControl : Control
         FlowVisualizationPreset ActivePreset,
         string? ProvenanceTierBadge,
         bool IsLocalSynthesisBadge,
+        bool IsLiveGpuBadge,
         string? PresetHudSummary,
         IReadOnlyList<ArrowGlyph2D> VelocityArrowGlyphs,
         IReadOnlyList<ArrowGlyph2D> ForceArrowGlyphs,
@@ -284,7 +302,9 @@ public sealed class StudioFlowViewportControl : Control
         SKPoint[] SliceContourIsoSegments,
         SKPoint[] SwirlRingSegments,
         IReadOnlyList<ArrowGlyph2D> SwirlArrowheads,
-        IReadOnlyList<PocketEnvelope2D> CavitationEnvelopes);
+        IReadOnlyList<PocketEnvelope2D> CavitationEnvelopes,
+        IReadOnlyList<ProjectedCometTrail2D> LiveCometTrails,
+        IReadOnlyList<ProjectedIsoSplat2D> LiveIsoSplats);
 
     private readonly DispatcherTimer animationTimer;
     private DragMode activeDrag;
@@ -298,6 +318,7 @@ public sealed class StudioFlowViewportControl : Control
     private volatile bool leaseMissing;
     private long nextFrameSequence;
     private StudioViewportRenderStats? lastRenderStats;
+    private string? lastProvenanceTierBadge;
     private SKColor[] lastUnshadedFillColors = [];
     private VersionedLegendSnapshot lastLegend = new(0, LegendRenderSnapshot.Empty);
 
@@ -315,6 +336,7 @@ public sealed class StudioFlowViewportControl : Control
     {
         AffectsRender<StudioFlowViewportControl>(
             BundleProperty,
+            LiveGpuFrameProperty,
             CandidateSurfaceProperty,
             StiffnessGhostProperty,
             SliceEtaProperty,
@@ -357,6 +379,7 @@ public sealed class StudioFlowViewportControl : Control
     }
 
     public FlowArtifactBundle? Bundle { get => GetValue(BundleProperty); set => SetValue(BundleProperty, value); }
+    public LiveGpuFlowFrame? LiveGpuFrame { get => GetValue(LiveGpuFrameProperty); set => SetValue(LiveGpuFrameProperty, value); }
     public SurfaceView? CandidateSurface { get => GetValue(CandidateSurfaceProperty); set => SetValue(CandidateSurfaceProperty, value); }
     public StiffnessSizingResult? StiffnessGhost { get => GetValue(StiffnessGhostProperty); set => SetValue(StiffnessGhostProperty, value); }
     public double SliceEta { get => GetValue(SliceEtaProperty); set => SetValue(SliceEtaProperty, value); }
@@ -377,6 +400,7 @@ public sealed class StudioFlowViewportControl : Control
 
     public StudioCamera3D Camera { get; private set; } = StudioCamera3D.FromPreset(StudioCameraPreset.Iso);
     public StudioViewportRenderStats? LastRenderStats => Volatile.Read(ref lastRenderStats);
+    public string? LastProvenanceTierBadge => Volatile.Read(ref lastProvenanceTierBadge);
 
     /// <summary>Unshaded fill colors from the last frame, one per surface sample, so a test can read the mapper without the lighting shade.</summary>
     public SKColor[] LastUnshadedFillColors => Volatile.Read(ref lastUnshadedFillColors);
@@ -424,6 +448,12 @@ public sealed class StudioFlowViewportControl : Control
 
         if (change.Property == BundleProperty)
         {
+            var oldBundle = change.OldValue as FlowArtifactBundle;
+            var newBundle = change.NewValue as FlowArtifactBundle;
+            bool sameLiveSurface = oldBundle is { IsLiveGpuSimulation: true } &&
+                                   newBundle is { IsLiveGpuSimulation: true } &&
+                                   string.Equals(oldBundle.Provenance.SurfaceHash, newBundle.Provenance.SurfaceHash, StringComparison.Ordinal);
+
             cachedBundle = null;
             cachedTopology = null;
             cachedEnrichedSource = null;
@@ -434,9 +464,12 @@ public sealed class StudioFlowViewportControl : Control
             if (bounds is not null)
             {
                 lastBounds3D = bounds;
-                Camera = Camera.FitToBounds(
-                    new FlowPoint3D(bounds.MinX, bounds.MinY, bounds.MinZ),
-                    new FlowPoint3D(bounds.MaxX, bounds.MaxY, bounds.MaxZ));
+                if (!sameLiveSurface)
+                {
+                    Camera = Camera.FitToBounds(
+                        new FlowPoint3D(bounds.MinX, bounds.MinY, bounds.MinZ),
+                        new FlowPoint3D(bounds.MaxX, bounds.MaxY, bounds.MaxZ));
+                }
             }
         }
         else if (change.Property == CandidateSurfaceProperty)
@@ -731,6 +764,7 @@ public sealed class StudioFlowViewportControl : Control
         lastSliceHit = built.SliceHit;
         lastHotspots = built.Hotspots;
         Volatile.Write(ref lastUnshadedFillColors, built.UnshadedFillColors);
+        Volatile.Write(ref lastProvenanceTierBadge, built.DrawData.ProvenanceTierBadge);
         Volatile.Write(ref lastRenderStats, built.Stats);
         return built.Stats;
     }
@@ -753,6 +787,7 @@ public sealed class StudioFlowViewportControl : Control
             lastSliceHit = built.SliceHit;
             lastHotspots = built.Hotspots;
             Volatile.Write(ref lastUnshadedFillColors, built.UnshadedFillColors);
+            Volatile.Write(ref lastProvenanceTierBadge, built.DrawData.ProvenanceTierBadge);
             Volatile.Write(ref lastRenderStats, built.Stats);
 
             if (size.Width > 0 && size.Height > 0)
@@ -1371,13 +1406,40 @@ public sealed class StudioFlowViewportControl : Control
             }
         }
 
-        // 8. 1-Click ParaView-grade 3D visualization preset layers & E10 provenance tier badge
+        // 8. 1-Click ParaView-grade 3D visualization preset layers, Live GPU LBM overlays & E10 provenance tier badge
         var activePreset = VisualizationPreset;
+        var liveFrame = LiveGpuFrame;
+        bool hasMatchingLiveGpu = liveFrame is not null &&
+            (Bundle is null ||
+             ReferenceEquals(Bundle, liveFrame.Bundle) ||
+             string.Equals(Bundle.Provenance.SurfaceHash, liveFrame.Bundle.Provenance.SurfaceHash, StringComparison.Ordinal));
+        bool isLiveGpuBundle = useFlowBundle && Bundle is not null &&
+            (Bundle.IsLiveGpuSimulation || (hasMatchingLiveGpu && ReferenceEquals(Bundle, liveFrame!.Bundle)));
         string? provenanceTierBadge = useFlowBundle && Bundle is not null
-            ? (Bundle.IsLocalSynthesis ? LocalSynthesisTierBadge : OpenFoamRansTierBadge)
+            ? (isLiveGpuBundle
+                ? LiveGpuTierBadge
+                : Bundle.IsLocalSynthesis
+                    ? LocalSynthesisTierBadge
+                    : OpenFoamRansTierBadge)
             : null;
-        bool isLocalSynthesisBadge = useFlowBundle && Bundle?.IsLocalSynthesis == true;
+        bool isLocalSynthesisBadge = useFlowBundle && Bundle?.IsLocalSynthesis == true && !isLiveGpuBundle;
         string? presetHudSummary = null;
+
+        var liveCometTrails = new List<ProjectedCometTrail2D>();
+        var liveIsoSplats = new List<ProjectedIsoSplat2D>();
+        if (hasMatchingLiveGpu && liveFrame is not null)
+        {
+            BuildLiveGpuOverlays(
+                liveFrame,
+                activePreset,
+                w,
+                h,
+                palette,
+                batlowStops,
+                fallbackColor,
+                liveCometTrails,
+                liveIsoSplats);
+        }
 
         var velocityArrowGlyphs = new List<ArrowGlyph2D>();
         var forceArrowGlyphs = new List<ArrowGlyph2D>();
@@ -1535,7 +1597,9 @@ public sealed class StudioFlowViewportControl : Control
             SeparationSegmentCount: separationSegmentCount,
             SwirlRingSegmentCount: swirlRingSegmentCount,
             CavitationPocketCount: cavitationPocketCount,
-            ActivePreset: activePreset);
+            ActivePreset: activePreset,
+            LiveParticleTrailCount: liveCometTrails.Count,
+            LiveIsoCloudSplatCount: liveIsoSplats.Count);
 
         var drawData = new ViewportFrameDrawData(
             Palette: palette,
@@ -1575,6 +1639,7 @@ public sealed class StudioFlowViewportControl : Control
             ActivePreset: activePreset,
             ProvenanceTierBadge: provenanceTierBadge,
             IsLocalSynthesisBadge: isLocalSynthesisBadge,
+            IsLiveGpuBadge: isLiveGpuBundle,
             PresetHudSummary: presetHudSummary,
             VelocityArrowGlyphs: velocityArrowGlyphs,
             ForceArrowGlyphs: forceArrowGlyphs,
@@ -1588,13 +1653,112 @@ public sealed class StudioFlowViewportControl : Control
             SliceContourIsoSegments: sliceContourIsoSegments,
             SwirlRingSegments: swirlRingSegments,
             SwirlArrowheads: swirlArrowheads,
-            CavitationEnvelopes: cavitationEnvelopes);
+            CavitationEnvelopes: cavitationEnvelopes,
+            LiveCometTrails: liveCometTrails,
+            LiveIsoSplats: liveIsoSplats);
 
         return new BuiltFrame(stats, sliceHit, hotspots, unshadedFillColors, drawData);
     }
 
     public const string LocalSynthesisTierBadge = "Local 3D VLM + 2D Panel preview";
     public const string OpenFoamRansTierBadge = "3D OpenFOAM RANS";
+    public const string LiveGpuTierBadge = LiveGpuProvenance.CompactBadgeLabel;
+
+    private void BuildLiveGpuOverlays(
+        LiveGpuFlowFrame frame,
+        FlowVisualizationPreset activePreset,
+        double w,
+        double h,
+        ViewportPalette palette,
+        SKColor[] batlowStops,
+        SKColor fallbackColor,
+        List<ProjectedCometTrail2D> cometTrails,
+        List<ProjectedIsoSplat2D> isoSplats)
+    {
+        bool showTrails = activePreset != FlowVisualizationPreset.Custom || ShowStreamlines;
+        if (showTrails && frame.ParticleTrails.Count > 0)
+        {
+            var headInk = palette.Ink ?? palette.Station ?? fallbackColor;
+            foreach (var trail in frame.ParticleTrails)
+            {
+                if (trail.Points.Count < 2)
+                    continue;
+                var pts = new List<SKPoint>(trail.Points.Count);
+                foreach (var p in trail.Points)
+                {
+                    var pr = Camera.Project(p, w, h);
+                    if (pr.IsInFront)
+                        pts.Add(new SKPoint((float)pr.ScreenX, (float)pr.ScreenY));
+                }
+                if (pts.Count < 2)
+                    continue;
+
+                double tSpeed = Math.Clamp((trail.SpeedRatio - 0.38) / 1.28, 0.0, 1.0);
+                var baseCol = SampleRamp(batlowStops, tSpeed, palette.Guided ?? fallbackColor);
+                var headCol = BlendColors(baseCol, headInk, 0.45f);
+                cometTrails.Add(new ProjectedCometTrail2D(pts.ToArray(), baseCol, headCol));
+            }
+        }
+
+        bool showVortexSplats =
+            activePreset is FlowVisualizationPreset.WingtipVortices or FlowVisualizationPreset.StreamlinesAndSpanwiseSlices ||
+            (activePreset == FlowVisualizationPreset.Custom && ShowTipVortex);
+        bool showCavitationSplats =
+            activePreset is FlowVisualizationPreset.Custom or FlowVisualizationPreset.Cavitation or FlowVisualizationPreset.SurfacePressureAndSeparation;
+
+        if ((showVortexSplats || showCavitationSplats) && frame.IsoCloudSplats.Count > 0)
+        {
+            var rawSplats = new List<(double EyeDepth, ProjectedIsoSplat2D Splat)>(frame.IsoCloudSplats.Count);
+            foreach (var s in frame.IsoCloudSplats)
+            {
+                if (s.IsCavitationPocket ? !showCavitationSplats : !showVortexSplats)
+                    continue;
+
+                var pr = Camera.Project(s.X, s.Y, s.Z, w, h);
+                if (!pr.IsInFront)
+                    continue;
+
+                double r3d = Math.Max(0.005, s.RadiusMeters);
+                var prEdge = Camera.Project(
+                    s.X + Camera.Right.X * r3d,
+                    s.Y + Camera.Right.Y * r3d,
+                    s.Z + Camera.Right.Z * r3d,
+                    w,
+                    h);
+                float screenRad = (float)Math.Clamp(
+                    double.Hypot(prEdge.ScreenX - pr.ScreenX, prEdge.ScreenY - pr.ScreenY),
+                    4.5,
+                    42.0);
+                float intensity = (float)Math.Clamp(double.IsFinite(s.Intensity) ? s.Intensity : 0.65, 0.25, 1.0);
+
+                SKColor splatCol;
+                if (s.IsCavitationPocket)
+                {
+                    splatCol = intensity >= 0.72f
+                        ? (palette.Danger ?? palette.Warning ?? fallbackColor)
+                        : (palette.Warning ?? palette.Danger ?? fallbackColor);
+                }
+                else
+                {
+                    var rampCol = SampleRamp(batlowStops, Math.Clamp(0.30 + 0.55 * intensity, 0.0, 1.0), fallbackColor);
+                    splatCol = palette.Guided is { } guided ? BlendColors(guided, rampCol, 0.35f) : rampCol;
+                }
+
+                rawSplats.Add((
+                    pr.EyeDepth,
+                    new ProjectedIsoSplat2D(
+                        new SKPoint((float)pr.ScreenX, (float)pr.ScreenY),
+                        screenRad,
+                        splatCol,
+                        intensity)));
+            }
+
+            // Back-to-front depth sort (farthest / smallest EyeDepth first, nearest last).
+            rawSplats.Sort((a, b) => a.EyeDepth.CompareTo(b.EyeDepth));
+            for (int i = 0; i < rawSplats.Count; i++)
+                isoSplats.Add(rawSplats[i].Splat);
+        }
+    }
 
     private FlowArtifactBundle? EnsureEnrichedBundle()
     {
@@ -1814,7 +1978,11 @@ public sealed class StudioFlowViewportControl : Control
             }
         }
 
-        string tierShort = enriched.IsLocalSynthesis ? "local preview" : "3D RANS";
+        string tierShort = enriched.IsLiveGpuSimulation
+            ? "live GPU preview"
+            : enriched.IsLocalSynthesis
+                ? "local preview"
+                : "3D RANS";
         if (enriched.Cl is { } cl && enriched.Cd is { } cd && double.IsFinite(cl) && double.IsFinite(cd))
         {
             string ldPart = cd > 1e-5
@@ -3564,6 +3732,68 @@ public sealed class StudioFlowViewportControl : Control
             foreach (var forceGlyph in d.ForceArrowGlyphs)
                 DrawArrowGlyph(canvas, forceGlyph);
 
+            // 5c. Live GPU volumetric 3D iso-cloud splats (depth-sorted back-to-front, concentric soft alpha 20..58)
+            if (d.LiveIsoSplats.Count > 0)
+            {
+                using var splatPaint = new SKPaint
+                {
+                    IsAntialias = true,
+                    Style = SKPaintStyle.Fill
+                };
+                foreach (var splat in d.LiveIsoSplats)
+                {
+                    float scale = 0.65f + 0.35f * splat.Intensity;
+                    byte outerAlpha = (byte)Math.Clamp((int)Math.Round(22f * scale), 20, 58);
+                    byte midAlpha = (byte)Math.Clamp((int)Math.Round(38f * scale), 20, 58);
+                    byte innerAlpha = (byte)Math.Clamp((int)Math.Round(56f * scale), 20, 58);
+
+                    splatPaint.Color = splat.Color.WithAlpha(outerAlpha);
+                    canvas.DrawCircle(splat.Center, splat.ScreenRadiusPx, splatPaint);
+
+                    splatPaint.Color = splat.Color.WithAlpha(midAlpha);
+                    canvas.DrawCircle(splat.Center, splat.ScreenRadiusPx * 0.64f, splatPaint);
+
+                    splatPaint.Color = splat.Color.WithAlpha(innerAlpha);
+                    canvas.DrawCircle(splat.Center, splat.ScreenRadiusPx * 0.34f, splatPaint);
+                }
+            }
+
+            // 5d. Live GPU 3D tapered particle comet trails (steady clean streaklines under ReducedMotion)
+            if (d.LiveCometTrails.Count > 0)
+            {
+                using var trailPaint = new SKPaint
+                {
+                    IsAntialias = true,
+                    IsStroke = true,
+                    StrokeCap = SKStrokeCap.Round
+                };
+                using var headPaint = new SKPaint
+                {
+                    IsAntialias = true,
+                    Style = SKPaintStyle.Fill
+                };
+                foreach (var trail in d.LiveCometTrails)
+                {
+                    int segCount = trail.Points.Length - 1;
+                    if (segCount < 1)
+                        continue;
+                    for (int s = 0; s < segCount; s++)
+                    {
+                        float frac = segCount == 1 ? 1.0f : (s + 1) / (float)segCount;
+                        trailPaint.StrokeWidth = 1.0f + 1.6f * frac;
+                        byte segAlpha = (byte)Math.Clamp((int)Math.Round(52f + 188f * frac), 48, 242);
+                        var segCol = frac > 0.72f
+                            ? BlendColors(trail.BaseColor, trail.HeadColor, (frac - 0.72f) / 0.28f)
+                            : trail.BaseColor;
+                        trailPaint.Color = segCol.WithAlpha(segAlpha);
+                        canvas.DrawLine(trail.Points[s], trail.Points[s + 1], trailPaint);
+                    }
+
+                    headPaint.Color = trail.HeadColor.WithAlpha(245);
+                    canvas.DrawCircle(trail.Points[^1], 2.4f, headPaint);
+                }
+            }
+
             // 6. 2g Deflected beam ghost overlay
             if (d.DeflectionGhostSegments.Length >= 2 && pal.Station is { } ghostCol)
             {
@@ -3780,9 +4010,11 @@ public sealed class StudioFlowViewportControl : Control
 
             if (d.ProvenanceTierBadge is not null)
             {
-                var badgeAccent = d.IsLocalSynthesisBadge
-                    ? (pal.Warning ?? pal.Station ?? SKColors.White)
-                    : (pal.Station ?? pal.Ink ?? SKColors.White);
+                var badgeAccent = d.IsLiveGpuBadge
+                    ? (pal.Guided ?? pal.Station ?? SKColors.White)
+                    : d.IsLocalSynthesisBadge
+                        ? (pal.Warning ?? pal.Station ?? SKColors.White)
+                        : (pal.Station ?? pal.Ink ?? SKColors.White);
                 var badgeBg = (pal.Soft ?? pal.Viewport ?? SKColors.Black).WithAlpha(228);
                 using var tfBadge = SKTypeface.FromFamilyName(d.MonoFontName ?? d.PropFontName, SKFontStyle.Bold);
                 using var badgeTextPaint = new SKPaint

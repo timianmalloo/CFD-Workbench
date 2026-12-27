@@ -68,8 +68,11 @@ public partial class StudioWorkspaceView
     {
         bool refused = entry.Kind == "refusal";
         bool declined = entry.Summary == StudioCopy.CouncilConsentDeclinedReceipt;
-        if (!refused && !declined && entry.Kind is not ("explain" or "assistant-explain" or "explain-offline" or "assistant-edit")
-            && !entry.CanUndo && !entry.CommandOrPrompt.StartsWith("/wing promote ", StringComparison.Ordinal)) return;
+        bool isSeedOrVisualize = entry.CommandOrPrompt.StartsWith("/seed", StringComparison.OrdinalIgnoreCase)
+            || entry.CommandOrPrompt.StartsWith("/visualize", StringComparison.OrdinalIgnoreCase)
+            || entry.CommandOrPrompt.StartsWith("/live", StringComparison.OrdinalIgnoreCase);
+        if (!refused && !declined && entry.Kind is not ("explain" or "assistant-explain" or "explain-offline" or "assistant-edit" or "assistant-seed" or "analyze" or "visualize")
+            && !entry.CanUndo && !isSeedOrVisualize && !entry.CommandOrPrompt.StartsWith("/wing promote ", StringComparison.Ordinal)) return;
         var bar = new AiNextActionsBar();
         if (refused || declined)
             bar.BindActions([new("Revise prompt", "Return this request to the prompt for editing", () => StageCommand(entry.CommandOrPrompt)),
@@ -77,6 +80,7 @@ public partial class StudioWorkspaceView
         else
             bar.BindActions([CadAction,
                 new("Edit 2D Section at η", "Open the section nearest the current slice", async () => await OpenSectionAsync()),
+                new("Visualize live flow (GPU)", "Run real-time GPU 3D fluid exploration on this wing (/visualize)", () => _ = ExecuteUiSecondaryCommandAsync("/visualize")),
                 new("Run polar sweep", "Choose operating points in Experiments", () => OpenManual(WorkbenchArea.Experiment)),
                 new("Verify in 3D Run", "Open Run to prepare a 3D check", () => OpenManual(WorkbenchArea.Run))]);
         block.Children.Add(bar);

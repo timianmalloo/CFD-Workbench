@@ -431,6 +431,22 @@ public sealed class WorkbenchController : IDisposable
 
     /// <summary>Typed CAD draft opened from Area 6 Candidate Ladder Accept as draft / Rebase (COMMIT-01; never mutates accepted geometry directly).</summary>
     public CandidateGeometryDraft? ActiveCandidateDraft { get; private set; }
+
+    /// <summary>Latest transient 3D frame emitted by CFD Studio's Live GPU D3Q19 LBM fluid explorer for cross-workspace continuity.</summary>
+    public CfdWorkbench.Core.Studio.LiveGpuFlowFrame? LatestLiveGpuFrame { get; private set; }
+
+    /// <summary>True when <see cref="LatestLiveGpuFrame"/> predates the active accepted geometry's surface hash.</summary>
+    public bool IsLatestLiveGpuFrameStale =>
+        LatestLiveGpuFrame is { } frame &&
+        Inspection?.Authored.Binding.SurfaceHash is { } currentHash &&
+        !string.Equals(frame.Bundle.Provenance.SurfaceHash, currentHash, StringComparison.Ordinal);
+
+    /// <summary>Records or clears the latest live GPU fluid frame for the active project session.</summary>
+    public void SetLatestLiveGpuFrame(CfdWorkbench.Core.Studio.LiveGpuFlowFrame? frame)
+    {
+        if (disposed && frame is not null) return;
+        LatestLiveGpuFrame = frame;
+    }
     /// <summary>Current accepted revision ordinal (1-based) when a foil is open, else 0.</summary>
     // One gesture frame's broadcast reads each kind of accepted state once (track Q); outside a frame these read the session.
     private readonly FrameReads frameReads = new();
@@ -5242,6 +5258,7 @@ public sealed class WorkbenchController : IDisposable
         isResults = false;
         isNotebook = false;
         ActiveCandidateDraft = null;
+        LatestLiveGpuFrame = null;
         Inspection = null;
         try { Setup.BindSession(session); }
         catch (ContractError err) when (err.Code == "DOC-EMPTY") { }
@@ -5438,6 +5455,7 @@ public sealed class WorkbenchController : IDisposable
         isResults = false;
         isNotebook = false;
         ActiveCandidateDraft = null;
+        LatestLiveGpuFrame = null;
         Setup.BindSession(session);
         Sweeps.BindSession(session);
         Sweeps.SetDisplayUnits(analysisUnits);
@@ -5680,6 +5698,7 @@ public sealed class WorkbenchController : IDisposable
         session.Dispose();
         Selection = new Selection.None();
         Estimates = null;
+        LatestLiveGpuFrame = null;
     }
 
     /// <summary>What the assistant component may reach in the controller (W4, E row item 1), and nothing more.</summary>

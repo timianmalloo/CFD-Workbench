@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using CfdWorkbench.Analysis.LiveGpu;
 using CfdWorkbench.Analysis.Results;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
@@ -22,6 +23,14 @@ public sealed class ResultsFieldCanvas : Control
 {
     public const string LocalSynthesisBadgeLabel = "Local 3D VLM + 2D Panel preview";
     public const string OpenFoamRansBadgeLabel = "3D OpenFOAM RANS";
+    public const string LiveGpuBadgeLabel = LiveGpuProvenance.CompactBadgeLabel;
+
+    public static string ResolveTierBadge(FlowArtifactBundle bundle) =>
+        bundle.IsLiveGpuSimulation
+            ? LiveGpuBadgeLabel
+            : bundle.IsLocalSynthesis
+                ? LocalSynthesisBadgeLabel
+                : OpenFoamRansBadgeLabel;
 
     private static readonly string[] VikBrushKeys =
     [
@@ -70,6 +79,9 @@ public sealed class ResultsFieldCanvas : Control
     public int RenderedVortexRibbonCount { get; private set; }
     public int RenderedSwirlRingSegmentCount { get; private set; }
     public int RenderedCavitationPocketCount { get; private set; }
+    public int RenderedLiveParticleTrailCount { get; private set; }
+    public int RenderedLiveIsoCloudSplatCount { get; private set; }
+    public LiveGpuFlowFrame? LiveGpuFrame { get; private set; }
     public string? LastProvenanceBadge { get; private set; }
 
     public string ActiveVariable =>
@@ -147,6 +159,7 @@ public sealed class ResultsFieldCanvas : Control
     {
         ActivePreset = FlowVisualizationPreset.Custom;
         presetBundle = null;
+        LiveGpuFrame = null;
         ResetPresetCounts();
         projection = surfaceProjection;
         differenceOverlay = null;
@@ -163,6 +176,7 @@ public sealed class ResultsFieldCanvas : Control
     {
         ActivePreset = FlowVisualizationPreset.Custom;
         presetBundle = null;
+        LiveGpuFrame = null;
         ResetPresetCounts();
         projection = baseProjection;
         differenceOverlay = diff;
@@ -171,6 +185,28 @@ public sealed class ResultsFieldCanvas : Control
         lockedMax = diff.ScaleMax;
         RecomputeCounts();
         InvalidateVisual();
+    }
+
+    /// <summary>
+    /// Binds a captured <see cref="LiveGpuFlowFrame"/> snapshot from CFD Studio into Area 6 Results,
+    /// rendering its 3D particle comet trails, volumetric iso-cloud splats, and <c>E10</c> tier provenance badge.
+    /// </summary>
+    public void SetLiveGpuFrame(
+        LiveGpuFlowFrame? frame,
+        FlowVisualizationPreset preset = FlowVisualizationPreset.StreamlinesAndSpanwiseSlices,
+        double sliceEta = 0.38)
+    {
+        LiveGpuFrame = frame;
+        if (frame is null)
+        {
+            SetVisualizationPreset(FlowVisualizationPreset.Custom, null, sliceEta);
+            return;
+        }
+
+        var effectivePreset = preset == FlowVisualizationPreset.Custom
+            ? FlowVisualizationPreset.StreamlinesAndSpanwiseSlices
+            : preset;
+        SetVisualizationPreset(effectivePreset, frame.Bundle, sliceEta);
     }
 
     /// <summary>
@@ -190,13 +226,24 @@ public sealed class ResultsFieldCanvas : Control
         if (preset == FlowVisualizationPreset.Custom || flowBundle is null)
         {
             presetBundle = null;
+            LiveGpuFrame = null;
             ResetPresetCounts();
             RecomputeCounts();
             InvalidateVisual();
             return;
         }
 
-        presetBundle = LocalFlowBundleSynthesizer.EnrichForPresets(flowBundle);
+        if (!flowBundle.IsLiveGpuSimulation ||
+            (LiveGpuFrame is { } cur &&
+             !string.Equals(cur.Bundle.Provenance.SurfaceHash, flowBundle.Provenance.SurfaceHash, StringComparison.Ordinal)))
+        {
+            LiveGpuFrame = null;
+        }
+
+        var enriched = LocalFlowBundleSynthesizer.EnrichForPresets(flowBundle);
+        presetBundle = flowBundle.IsLiveGpuSimulation && !enriched.IsLiveGpuSimulation
+            ? enriched with { IsLiveGpuSimulation = true }
+            : enriched;
         ComputePresetTelemetry(preset, presetBundle);
         InvalidateVisual();
     }
@@ -207,6 +254,7 @@ public sealed class ResultsFieldCanvas : Control
         projection = null;
         differenceOverlay = null;
         presetBundle = null;
+        LiveGpuFrame = null;
         ActivePreset = FlowVisualizationPreset.Custom;
         ResetPresetCounts();
         showSeparationOverlay = false;
@@ -227,8 +275,15 @@ public sealed class ResultsFieldCanvas : Control
         RenderedVortexRibbonCount = 0;
         RenderedSwirlRingSegmentCount = 0;
         RenderedCavitationPocketCount = 0;
+        RenderedLiveParticleTrailCount = 0;
+        RenderedLiveIsoCloudSplatCount = 0;
         LastProvenanceBadge = null;
     }
+
+    private static bool ShouldRenderLiveSplat(LiveIsoCloudSplat3D splat, FlowVisualizationPreset preset) =>
+        splat.IsCavitationPocket
+            ? preset is FlowVisualizationPreset.Custom or FlowVisualizationPreset.Cavitation or FlowVisualizationPreset.SurfacePressureAndSeparation
+            : preset is FlowVisualizationPreset.Custom or FlowVisualizationPreset.WingtipVortices or FlowVisualizationPreset.StreamlinesAndSpanwiseSlices;
 
     private void ComputePresetTelemetry(FlowVisualizationPreset preset, FlowArtifactBundle bundle)
     {
@@ -236,7 +291,14 @@ public sealed class ResultsFieldCanvas : Control
         bool hasPort = bundle.SurfaceSamples.Any(s => s.Eta < -1e-4 || s.Y < -1e-5);
         RenderedNodeCount = hasPort ? bundle.SurfaceSamples.Count : bundle.SurfaceSamples.Count * 2;
         RenderedIsolineCount = 5;
-        LastProvenanceBadge = bundle.IsLocalSynthesis ? LocalSynthesisBadgeLabel : OpenFoamRansBadgeLabel;
+        LastProvenanceBadge = ResolveTierBadge(bundle);
+        if (bundle.IsLiveGpuSimulation &&
+            LiveGpuFrame is { } lgf &&
+            string.Equals(lgf.Bundle.Provenance.SurfaceHash, bundle.Provenance.SurfaceHash, StringComparison.Ordinal))
+        {
+            RenderedLiveParticleTrailCount = lgf.ParticleTrails.Count(t => t.Points.Count >= 2);
+            RenderedLiveIsoCloudSplatCount = lgf.IsoCloudSplats.Count(s => ShouldRenderLiveSplat(s, preset));
+        }
         bool fieldTraced = bundle.FlowFieldSource is not null;
 
         switch (preset)
@@ -643,6 +705,58 @@ public sealed class ResultsFieldCanvas : Control
         if (preset == FlowVisualizationPreset.SurfacePressureAndSeparation)
             RenderedSeparationSegmentCount = Math.Max(RenderedSeparationSegmentCount, sepSegCount);
 
+        // Live GPU volumetric iso-cloud splats & 3D tapered particle comet trails (pure theme brushes + PushOpacity, zero Color.Parse)
+        if (bundle.IsLiveGpuSimulation &&
+            LiveGpuFrame is { } liveFrame &&
+            string.Equals(liveFrame.Bundle.Provenance.SurfaceHash, bundle.Provenance.SurfaceHash, StringComparison.Ordinal))
+        {
+            var sortedSplats = liveFrame.IsoCloudSplats
+                .Where(s => ShouldRenderLiveSplat(s, preset))
+                .Select(s =>
+                {
+                    var proj = Project3D(s.X, s.Y, s.Z);
+                    return (proj.Depth, proj.Screen, Splat: s);
+                })
+                .OrderBy(item => item.Depth)
+                .ToArray();
+
+            foreach (var item in sortedSplats)
+            {
+                double radPx = Math.Clamp(Math.Max(0.006, item.Splat.RadiusMeters) * scale, 4.5, 36.0);
+                double intensity = Math.Clamp(double.IsFinite(item.Splat.Intensity) ? item.Splat.Intensity : 0.65, 0.25, 1.0);
+                IBrush splatBrush = item.Splat.IsCavitationPocket
+                    ? (intensity >= 0.72 ? danger : warning)
+                    : guided;
+
+                using (context.PushOpacity(0.12 * intensity))
+                    context.DrawEllipse(splatBrush, null, item.Screen, radPx, radPx);
+                using (context.PushOpacity(0.18 * intensity))
+                    context.DrawEllipse(splatBrush, null, item.Screen, radPx * 0.62, radPx * 0.62);
+            }
+            RenderedLiveIsoCloudSplatCount = sortedSplats.Length;
+
+            int trailDrawn = 0;
+            foreach (var trail in liveFrame.ParticleTrails)
+            {
+                if (trail.Points.Count < 2)
+                    continue;
+                int bin = MapScalarToColormap(trail.SpeedRatio, 0.35, 1.65, isDiverging: false, batlow.Length).BinIndex;
+                var trailBrush = batlow[bin];
+                var pts = trail.Points.Select(p => Project3D(p.X, p.Y, p.Z).Screen).ToArray();
+                int segCount = pts.Length - 1;
+                for (int s = 0; s < segCount; s++)
+                {
+                    double frac = segCount == 1 ? 1.0 : (s + 1) / (double)segCount;
+                    double width = 1.0 + 1.5 * frac;
+                    using (context.PushOpacity(0.32 + 0.62 * frac))
+                        context.DrawLine(new Pen(trailBrush, width), pts[s], pts[s + 1]);
+                }
+                context.DrawEllipse(ink, new Pen(trailBrush, 1.2), pts[^1], 2.2, 2.2);
+                trailDrawn++;
+            }
+            RenderedLiveParticleTrailCount = trailDrawn;
+        }
+
         bool fieldTraced = bundle.FlowFieldSource is not null;
         string hudSummary = "";
 
@@ -921,9 +1035,9 @@ public sealed class ResultsFieldCanvas : Control
         };
         DrawText(context, $"{presetLabel} · {hudSummary}", boldTypeface, fontSize, ink, new Point(padLeft, 6));
 
-        string tierBadge = bundle.IsLocalSynthesis ? LocalSynthesisBadgeLabel : OpenFoamRansBadgeLabel;
+        string tierBadge = ResolveTierBadge(bundle);
         LastProvenanceBadge = tierBadge;
-        var badgeAccent = bundle.IsLocalSynthesis ? warning : station;
+        var badgeAccent = bundle.IsLiveGpuSimulation ? guided : bundle.IsLocalSynthesis ? warning : station;
         var badgeFt = new FormattedText(tierBadge, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, boldTypeface, fontSize, badgeAccent);
         double badgeW = badgeFt.Width + 14;
         double badgeH = badgeFt.Height + 6;

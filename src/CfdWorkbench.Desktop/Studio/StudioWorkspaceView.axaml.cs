@@ -95,6 +95,11 @@ public sealed partial class StudioWorkspaceView : UserControl
         new("/tweak", "/tweak sweep +2deg --rail leading", "Quick delta adjustment to a geometry parameter"),
         new("/grill", "/grill", "Review parameter tradeoffs"),
         new("/analyze", "/analyze", "Check the candidate against this brief"),
+        new("/visualize", "/visualize", "Run real-time GPU 3D Lattice Boltzmann fluid exploration (/live)"),
+        new("/visualize pause", "/visualize pause", "Pause live GPU 3D fluid stepping on the current frame"),
+        new("/visualize resume", "/visualize resume", "Resume live GPU 3D fluid stepping"),
+        new("/visualize reset", "/visualize reset", "Reset live GPU 3D wake to uniform freestream equilibrium"),
+        new("/visualize stop", "/visualize stop", "Stop live GPU 3D fluid exploration and restore static preview"),
         new("/session", "/session status", "Review, rename or start a Studio session"),
         new("/history", "/history", "Review the current session and its audit trail"),
         new("/audit", "/audit tail 20", "Filter the audit log by area or outcome"),
@@ -230,6 +235,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         BindStaticDisclosures();
         WireInteractions();
         WireWorkflow();
+        WireLiveGpu();
         WireSessionControls();
         var baseGrillCommit = StudioInfeasibleGrillCard.OnAdjustmentCommitted;
         StudioInfeasibleGrillCard.OnAdjustmentCommitted = adjustment => HandleInfeasibleGrillAdjustment(adjustment, baseGrillCommit);
@@ -246,6 +252,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         base.OnAttachedToVisualTree(e);
         SubscribeHub();
         RefreshEvalGate();
+        OnLiveGpuAttached();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -254,6 +261,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         CancelActiveStudioBusyOperation();
         busyHeartbeatTimer.Stop();
         StopLiveStream();
+        StopLiveGpuFlow(restoreStaticPreview: false);
         base.OnDetachedFromVisualTree(e);
     }
 
@@ -325,6 +333,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         var inspection = controller.Inspection;
         if (inspection is null)
         {
+            if (IsLiveGpuActive)
+                StopLiveGpuFlow(restoreStaticPreview: false);
             ProjectTitleText.Text = "CFD Studio";
             RevisionChipText.Text = "No wing";
             latestLocalEval = null;
@@ -348,6 +358,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         // FR-090: another foil (or the same one, reopened) shows its own solved flow, not the last foil's points.
         if (!ReferenceEquals(flowRestoredFor, controller.ActiveSession))
         {
+            if (IsLiveGpuActive)
+                StopLiveGpuFlow(restoreStaticPreview: false);
             flowRestoredFor = controller.ActiveSession;
             suppressedLocalPreviewSurfaceHash = null;
             restoreFlowInFlight = false;
@@ -382,9 +394,15 @@ public sealed partial class StudioWorkspaceView : UserControl
         bool hasCertified = inspection.Geometry.Status == GeometryStatus.Certified;
         latestProofState = StudioProofLedger.EvaluateGates(persisted, surfaceHash, hasCertified);
 
+        if (IsLiveGpuActive)
+            SyncLiveGpuWithActiveGeometry(surfaceHash);
+
         // Mark flow bundle stale if active geometry moved past the flow bundle's surface hash
-        bool bundleStale = latestFlowBundle is not null &&
-                           !string.Equals(latestFlowBundle.Provenance.SurfaceHash, surfaceHash, StringComparison.Ordinal);
+        bool bundleStale = !IsLiveGpuActive &&
+                           ((latestFlowBundle is not null &&
+                             !string.Equals(latestFlowBundle.Provenance.SurfaceHash, surfaceHash, StringComparison.Ordinal)) ||
+                            (FlowViewport.Bundle is { IsLiveGpuSimulation: true } shownGpu &&
+                             !string.Equals(shownGpu.Provenance.SurfaceHash, surfaceHash, StringComparison.Ordinal)));
         FlowViewport.IsFlowStale = bundleStale;
         FlowViewport.CandidateSurface = ResolveCandidateSurface(inspection.Authored.Binding.SourceHash, surfaceHash, ord);
 
@@ -442,10 +460,10 @@ public sealed partial class StudioWorkspaceView : UserControl
         EditGrillCard.IsVisible = activeEditGrill is not null && state is not (StudioUxState.Grilling or StudioUxState.CfdGrilling);
 
         FlowViewport.IsLoading = state == StudioUxState.Running;
-        FlowViewport.IsFlowStale = state == StudioUxState.Stale ||
+        FlowViewport.IsFlowStale = !IsLiveGpuActive && (state == StudioUxState.Stale ||
             (latestFlowBundle is not null &&
              controller?.Inspection is { } insp &&
-             !string.Equals(latestFlowBundle.Provenance.SurfaceHash, insp.Authored.Binding.SurfaceHash, StringComparison.Ordinal));
+             !string.Equals(latestFlowBundle.Provenance.SurfaceHash, insp.Authored.Binding.SurfaceHash, StringComparison.Ordinal)));
 
         StatusIndicatorText.Text = state switch
         {
@@ -523,6 +541,8 @@ public sealed partial class StudioWorkspaceView : UserControl
     public void LoadFlowBundle(FlowArtifactBundle bundle, StiffnessSizingResult? stiffness = null)
     {
         ArgumentNullException.ThrowIfNull(bundle);
+        if (IsLiveGpuActive && !bundle.IsLiveGpuSimulation)
+            StopLiveGpuFlow(restoreStaticPreview: false);
         latestFlowBundle = bundle;
         FlowViewport.Bundle = bundle;
         if (stiffness is not null)
@@ -923,6 +943,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             StudioSlashCommand.Slice slice => ExecuteSliceCommand(slice),
             StudioSlashCommand.Solve solve => ExecuteSolveCommand(solve),
             StudioSlashCommand.Flow flow => ExecuteFlowCommand(flow),
+            StudioSlashCommand.Visualize vis => await ExecuteVisualizeCommandAsync(vis),
             StudioSlashCommand.Compare cmp => ExecuteCompareCommand(cmp),
             _ => new StudioCommandOutcome(false, false, "unknown", "Unsupported command.")
         };
@@ -953,6 +974,13 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         if (parsed.Command is StudioSlashCommand.Edit or StudioSlashCommand.Tweak or StudioSlashCommand.Solve)
             RecordDecision(lowerVerb[1..], result.Succeeded ? "completed" : "refused", text, result.ReceiptLine, sw.Elapsed.TotalMilliseconds);
+        else if (parsed.Command is StudioSlashCommand.Visualize visRecorded)
+            RecordDecision(
+                "visualize",
+                result.Succeeded ? (string.Equals(visRecorded.Action, "stop", StringComparison.OrdinalIgnoreCase) ? "stopped" : "completed") : "refused",
+                text,
+                result.ReceiptLine,
+                sw.Elapsed.TotalMilliseconds);
         OnStatusReported?.Invoke(new StatusReport(
             SanitizeUserText(result.ReceiptLine),
             result.Succeeded ? ReportKind.Info : ReportKind.Warning));
@@ -1252,6 +1280,28 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         activeEditGrill = null;
         EditGrillCard.IsVisible = false;
+        if (IsLiveGpuActive)
+        {
+            double handoffSpeedKn = liveGpuSpeedKnots;
+            double handoffAlphaDeg = liveGpuAlphaDeg;
+            StopLiveGpuFlow(restoreStaticPreview: false);
+            stage2QuickAnswerOverride = BuildLiveGpuStage2QuickAnswer(handoffSpeedKn, handoffAlphaDeg);
+            if (solve.Points is null)
+            {
+                double roundedSpd = Math.Round(Math.Clamp(handoffSpeedKn, 4.0, 45.0), 1);
+                double roundedAlpha = Math.Round(Math.Clamp(handoffAlphaDeg, -8.0, 18.0), 1);
+                solve = solve with
+                {
+                    Points = [new StudioSolvePointSpec(new FoilReqQty(roundedSpd, "kn"), "fixed_alpha", new FoilReqQty(roundedAlpha, "deg"))],
+                    PointCount = 1,
+                    Experiment = solve.Experiment || roundedSpd > 25.0
+                };
+            }
+        }
+        else
+        {
+            stage2QuickAnswerOverride = null;
+        }
         string rev = $"r{Math.Max(1, controller.CurrentRevisionOrdinal)}";
         string hash = controller.Inspection.Authored.Binding.SurfaceHash ?? new string('0', 64);
         // The staged /solve --experiment keeps the answers given so far: only the flag is new.
@@ -3514,7 +3564,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         };
 
         Stage2QuickAnswerButton.Click += async (_, _) =>
-            await ExecuteUiSecondaryCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C");
+            await ExecuteUiSecondaryCommandAsync(stage2QuickAnswerOverride?.Command ?? DefaultStage2QuickAnswerCommand);
         Stage2ConfirmRunButton.Click += (_, _) =>
         {
             if (TryRejectWhileStudioBusy(out _))
@@ -5112,7 +5162,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             return;
         }
 
-        if (IsSolveRunning || confirmingSolve || IsLiveRunActive || restoreFlowInFlight)
+        if (IsSolveRunning || confirmingSolve || IsLiveRunActive || IsLiveGpuActive || restoreFlowInFlight)
             return;
 
         if (latestFlowBundle is not null || FlowViewport.Bundle is { IsLocalSynthesis: false })
@@ -5687,7 +5737,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private FlowSectionSlice? ResolveSlice(double eta)
     {
-        var activeBundle = ActiveFreshFlowBundle();
+        var activeBundle = ActiveLiveGpuDisplayBundle() ?? ActiveFreshFlowBundle();
         if (activeBundle is null) return null;
         if (activeBundle.SectionSlices.Count > 0)
         {
@@ -5741,6 +5791,11 @@ public sealed partial class StudioWorkspaceView : UserControl
     /// </summary>
     private void ShowSectionCp(FlowSectionSlice? slice)
     {
+        if (!IsSolveRunning && ActiveLiveGpuDisplayBundle() is { } liveFlow)
+        {
+            ShowLiveGpuSectionCp(liveFlow, slice);
+            return;
+        }
         var flow = ActiveFreshFlowBundle();
         string? waiting = latestFlowBundle is null ? SectionCpNoFlow
             : IsSolveRunning ? SectionCpWhileSolving
@@ -6034,6 +6089,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             Stage2DefaultsPanel.Children.Add(new TextBlock { Text = "• " + SanitizeUserText(defLine), Classes = { "pnl-note" } });
         }
 
+        Stage2QuickAnswerButton.Content = stage2QuickAnswerOverride?.Label ?? DefaultStage2QuickAnswerButtonLabel;
         Stage2ConfirmRunButton.IsEnabled = activeSimReqStep.Ready;
     }
 

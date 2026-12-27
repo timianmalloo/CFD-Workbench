@@ -25,8 +25,12 @@ public sealed class StudioLiveCurvesView : StackPanel
         new() { Name = "LiveCdChart", Height = 96 },
     ];
 
+    public const string LiveGpuInProgressLabel = "Live GPU LBM preview, in progress";
+    public const string LiveGpuPausedLabel = "Live GPU LBM preview, paused";
+
     private bool ended;
     private string? convergedLabel;
+    private string? customStatusLabel;
 
     public StudioLiveCurvesView()
     {
@@ -55,7 +59,22 @@ public sealed class StudioLiveCurvesView : StackPanel
     public void ApplyFrame(StudioStreamFrame frame)
     {
         ArgumentNullException.ThrowIfNull(frame);
+        customStatusLabel = null;
         Series = frame.Telemetry.Series;
+        Refresh();
+    }
+
+    /// <summary>
+    /// Plots transient GPU D3Q19 LBM residuals (<c>rho_rms</c>), <c>Cl</c>, and <c>Cd</c> by lattice step under an explicit
+    /// preview status label so transient GPU exploration is never confused with 3D OpenFOAM convergence gates.
+    /// </summary>
+    public void ShowLiveGpuSeries(FlowRunSeries series, string statusLabel)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        ended = false;
+        convergedLabel = null;
+        customStatusLabel = string.IsNullOrWhiteSpace(statusLabel) ? LiveGpuInProgressLabel : statusLabel;
+        Series = series;
         Refresh();
     }
 
@@ -64,6 +83,7 @@ public sealed class StudioLiveCurvesView : StackPanel
     {
         ended = true;
         convergedLabel = runConvergedLabel;
+        customStatusLabel = null;
         Refresh();
     }
 
@@ -72,13 +92,14 @@ public sealed class StudioLiveCurvesView : StackPanel
     {
         ended = false;
         convergedLabel = null;
+        customStatusLabel = null;
         Series = FlowRunSeries.Empty;
         Refresh();
     }
 
     private void Refresh()
     {
-        string label = StudioFlowCharts.LiveStatus(ended, convergedLabel);
+        string label = customStatusLabel ?? StudioFlowCharts.LiveStatus(ended, convergedLabel);
         status.Text = label;
         Models = StudioFlowCharts.LiveCurves(Series, label);
         for (int i = 0; i < charts.Length; i++) charts[i].Model = Models[i];

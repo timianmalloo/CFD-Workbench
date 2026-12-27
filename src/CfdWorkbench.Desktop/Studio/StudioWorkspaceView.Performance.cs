@@ -146,6 +146,17 @@ public sealed partial class StudioWorkspaceView
             lines.Add($"Takeoff {takeoff} · Cavitation margin at target top speed {margin}");
             lines.Add(FormattableString.Invariant($"AR {local.AspectRatio:0.##} · span {local.SpanMeters * 1000:0} mm"));
         }
+        string? activeSurfaceHash = controller?.Inspection?.Authored.Binding.SurfaceHash;
+        var liveGpuFrame = LatestLiveGpuFrame ?? controller?.LatestLiveGpuFrame;
+        if (liveGpuFrame is not null &&
+            !string.IsNullOrEmpty(activeSurfaceHash) &&
+            string.Equals(liveGpuFrame.Bundle.Provenance.SurfaceHash, activeSurfaceHash, StringComparison.Ordinal))
+        {
+            var tel = liveGpuFrame.Telemetry;
+            lines.Add(string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"Live GPU preview at {tel.SpeedKnots:0.0} kn, {tel.AlphaDeg:+0.0;-0.0;0.0} deg (step {tel.TotalSteps}) · Cl {tel.Cl:0.000} · Cd {tel.Cd:0.0000} · min Cp {tel.MinCp:0.00}"));
+        }
         if (wingPane?.Selected is { } selected && WingIsCurrent())
         {
             lines.Add($"{selected.CandidateSlug} · " + (selected.Feasible ? "feasible" : WingGuardReason(selected)));

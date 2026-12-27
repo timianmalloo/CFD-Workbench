@@ -138,6 +138,9 @@
                            FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource InkBrush}"
                            VerticalAlignment="Center" />
               </Grid>
+              <TextBlock x:Name="ResultsLiveGpuSnapshotNoteText" IsVisible="False"
+                         FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource MutedBrush}"
+                         TextWrapping="Wrap" />
             </StackPanel>
           </Border>
 
