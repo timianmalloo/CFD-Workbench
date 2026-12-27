@@ -42,6 +42,9 @@ public static class LiveGpuStudioDesktopTests
         DesktopChecks.Check(
             "StudioLiveGpu_CopyAndStopCleanup_DisposesAndRestoresPreview",
             CheckCopyAndStopCleanupDisposesAndRestoresPreview);
+        DesktopChecks.Check(
+            "StudioLiveGpu_VisibilityPauseStartFailureAndE10Labels",
+            CheckVisibilityPauseStartFailureAndE10Labels);
     }
 
     private static void CheckProgressionSeedAnalyzeVisualizeEditAndSolveHandoff()
@@ -51,7 +54,8 @@ public static class LiveGpuStudioDesktopTests
         {
             Width = 1280,
             Height = 820,
-            LiveGpuOptionsOverride = CompactTestOptions
+            LiveGpuOptionsOverride = CompactTestOptions,
+            SectionSolverFactory = (_, _) => Task.FromResult<(StudioFlowCharts.LocalSectionSolver?, string?)>((null, null))
         };
         var window = new Window { Content = studio, Width = 1280, Height = 820 };
         try
@@ -115,6 +119,16 @@ public static class LiveGpuStudioDesktopTests
                 throw new InvalidOperationException($"LiveCurves not populated during Live GPU flow (visible={liveCurves.IsVisible}, cl={liveCurves.Series.Cl is not null}).");
             if (liveCurves.StatusText != StudioLiveCurvesView.LiveGpuInProgressLabel)
                 throw new InvalidOperationException($"Expected LiveCurves status '{StudioLiveCurvesView.LiveGpuInProgressLabel}', got '{liveCurves.StatusText}'.");
+
+            // Verify E10 SectionCpPlot series labels use Live GPU preview (never "CFD, suction side").
+            var sectionCpPlot = studio.FindControl<StudioSectionCpPlotView>("SectionCpPlot")
+                ?? throw new InvalidOperationException("SectionCpPlot missing.");
+            var plottedNames = sectionCpPlot.Model?.Plots.SelectMany(p => p.Series).Select(s => s.Name).ToArray() ?? [];
+            if (!plottedNames.Contains(StudioFlowCharts.LiveGpuUpper, StringComparer.Ordinal) ||
+                plottedNames.Contains(StudioFlowCharts.CfdUpper, StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException($"SectionCpPlot mislabeled Live GPU pressure series: [{string.Join(", ", plottedNames)}].");
+            }
 
             // 3. Switch all 5 flow preset chips live while IsLiveGpuActive == true.
             string[] presetChips =
@@ -355,6 +369,70 @@ public static class LiveGpuStudioDesktopTests
         }
     }
 
+    private static void CheckVisibilityPauseStartFailureAndE10Labels()
+    {
+        // 1. Start failure disposes newly created simulator (0 VRAM/COM leaks) and returns clean refusal.
+        int failedStartDisposes = 0;
+        using var controller = new WorkbenchController();
+        var studio = new StudioWorkspaceView
+        {
+            Width = 1280,
+            Height = 800,
+            LiveGpuOptionsOverride = CompactTestOptions,
+            SectionSolverFactory = (_, _) => Task.FromResult<(StudioFlowCharts.LocalSectionSolver?, string?)>((null, null)),
+            LiveGpuSimulatorFactoryOverride = _ => new FailingStartLiveSimulator(() => Interlocked.Increment(ref failedStartDisposes))
+        };
+        var window = new Window { Content = studio, Width = 1280, Height = 800 };
+        try
+        {
+            window.Show();
+            studio.BindController(controller);
+            WaitIdle(controller, window);
+
+            PumpTask(studio.ExecuteCommandAsync("/seed wingfoil-freeride"));
+            var refusedStart = PumpTask(studio.ExecuteCommandAsync("/visualize 20kn 3deg"));
+            WaitIdle(controller, window);
+            if (refusedStart.Succeeded || studio.IsLiveGpuActive || Volatile.Read(ref failedStartDisposes) != 1)
+                throw new InvalidOperationException($"Failing start must refuse cleanly and dispose simulator (succeeded={refusedStart.Succeeded}, active={studio.IsLiveGpuActive}, disposes={failedStartDisposes}).");
+
+            // 2. Restore working factory; verify [4,45] kn & [-8,18] deg slider ranges, TableSurface Source tier badge, and Ctrl+\ visibility timer gating.
+            studio.LiveGpuSimulatorFactoryOverride = null;
+            var started = PumpTask(studio.ExecuteCommandAsync("/visualize 38kn 15deg"));
+            PumpTask(studio.PumpLiveGpuFrameOnceAsync());
+            WaitIdle(controller, window);
+            if (!started.Succeeded || !studio.IsLiveGpuActive || !studio.IsLiveGpuTimerRunning)
+                throw new InvalidOperationException("Expected /visualize 38kn 15deg to start and enable timer.");
+
+            var speedSlider = studio.FindControl<Slider>("LiveGpuSpeedSlider")!;
+            var alphaSlider = studio.FindControl<Slider>("LiveGpuAlphaSlider")!;
+            if (Math.Abs(speedSlider.Value - 38.0) > 1e-6 || Math.Abs(alphaSlider.Value - 15.0) > 1e-6)
+                throw new InvalidOperationException($"Slider values desynced from /visualize 38kn 15deg ({speedSlider.Value}, {alphaSlider.Value}).");
+
+            studio.SetRightSurface(StudioRightSurface.Table);
+            WaitIdle(controller, window);
+            bool hasLiveTierRow = studio.CollectRenderedCopy().Any(t => t.Contains(LiveGpuProvenance.CompactBadgeLabel, StringComparison.Ordinal));
+            if (!hasLiveTierRow)
+                throw new InvalidOperationException("TableSurface did not render explicit Live GPU Source tier disclosure.");
+            studio.SetRightSurface(StudioRightSurface.Flow3D);
+            WaitIdle(controller, window);
+
+            // Simulate Ctrl+\ hiding Studio -> timer must pause immediately while hidden, and resume on return.
+            studio.IsVisible = false;
+            WaitIdle(controller, window);
+            if (studio.IsLiveGpuTimerRunning)
+                throw new InvalidOperationException("Hiding StudioWorkspaceView (Ctrl+\\) must pause liveGpuTimer.");
+
+            studio.IsVisible = true;
+            WaitIdle(controller, window);
+            if (!studio.IsLiveGpuTimerRunning)
+                throw new InvalidOperationException("Re-showing StudioWorkspaceView must resume liveGpuTimer.");
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private static StudioViewportRenderStats RenderViewport(StudioFlowViewportControl viewport)
     {
         viewport.Measure(new Size(720, 480));
@@ -414,6 +492,39 @@ public static class LiveGpuStudioDesktopTests
             if (Interlocked.Exchange(ref disposed, 1) == 0)
                 onDispose();
             inner.Dispose();
+        }
+    }
+
+    private sealed class FailingStartLiveSimulator(Action onDispose) : ILiveGpuFlowSimulator
+    {
+        private int disposed;
+
+        public string AdapterName => "Failing Test Simulator";
+        public bool IsHardwareGpu => false;
+        public (int Nx, int Ny, int Nz) GridDimensions => (64, 48, 32);
+        public int TotalSteps => 0;
+        public int GeometryUpdates => 0;
+        public FlowRunSeries RunSeries => FlowRunSeries.Empty;
+
+        public void HotSwapOperatingState(
+            byte[] foilDslBytes,
+            string acceptedId,
+            string surfaceHash,
+            double speedKnots,
+            double alphaDeg,
+            WaterRecord? water = null,
+            CancellationToken cancellation = default) =>
+            throw new ContractError("ANA-TEST-REFUSED", "Simulated geometry hot-swap refusal.");
+
+        public void ResetFlow() { }
+
+        public LiveGpuFlowFrame StepFrame(int? subStepsOverride = null, bool isPaused = false, CancellationToken cancellation = default) =>
+            throw new InvalidOperationException("Not reachable.");
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref disposed, 1) == 0)
+                onDispose();
         }
     }
 }

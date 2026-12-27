@@ -196,6 +196,8 @@ public sealed partial class MainWindow : Window
             if (platformSettings is not null) platformSettings.ColorValuesChanged -= OnPlatformColorsChanged;
             workbench.Changed -= OnWorkbenchChanged;
             workbench.SelectionChanged -= OnWorkbenchChanged;
+            if (shellHost.HasStudioView)
+                shellHost.StudioView.StopLiveGpuFlow(restoreStaticPreview: false);
             workbench.Dispose();
         };
         Opened += async (_, _) =>

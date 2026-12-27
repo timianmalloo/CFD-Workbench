@@ -827,8 +827,8 @@
                         ToolTip.Tip="Re-initialize fluid wake to uniform freestream equilibrium (/visualize reset)" />
                 <TextBlock Classes="caption" VerticalAlignment="Center" Text="Speed" />
                 <Slider x:Name="LiveGpuSpeedSlider"
-                        Minimum="6"
-                        Maximum="32"
+                        Minimum="4"
+                        Maximum="45"
                         Value="16"
                         Width="{StaticResource AssistantCapFieldWidth}"
                         VerticalAlignment="Center"
@@ -841,8 +841,8 @@
                            Text="16.0 kn" />
                 <TextBlock Classes="caption" VerticalAlignment="Center" Text="AoA" />
                 <Slider x:Name="LiveGpuAlphaSlider"
-                        Minimum="-4"
-                        Maximum="14"
+                        Minimum="-8"
+                        Maximum="18"
                         Value="3.5"
                         Width="{StaticResource SetupFieldWidth}"
                         VerticalAlignment="Center"

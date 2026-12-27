@@ -122,6 +122,9 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
     private int stepsSinceChange;
     private double lastMlups = 120.0;
     private double lastResidualRms = 0.015;
+    private volatile int totalSteps;
+    private volatile int geometryUpdates;
+    private volatile FlowRunSeries runSeries = FlowRunSeries.Empty;
     private bool disposed;
 
     public LiveGpuLbmSimulator(LiveGpuSimulatorOptions? options = null)
@@ -130,18 +133,26 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         particleCount = Math.Clamp(this.options.ParticleCount, 64, 2048);
 
         D3d11ComputeContext.TryCreate(this.options.AllowHardwareGpu, out d3d, out _);
-
-        bool hw = d3d?.IsHardwareGpu ?? false;
-        (nx, ny, nz) = this.options.GridPreset switch
+        try
         {
-            LiveGpuGridPreset.Interactive => (128, 96, 64),
-            LiveGpuGridPreset.Compact => (64, 48, 32),
-            _ => hw ? (128, 96, 64) : (64, 48, 32)
-        };
-        nCells = nx * ny * nz;
+            bool hw = d3d?.IsHardwareGpu ?? false;
+            (nx, ny, nz) = this.options.GridPreset switch
+            {
+                LiveGpuGridPreset.Interactive => (128, 96, 64),
+                LiveGpuGridPreset.Compact => (64, 48, 32),
+                _ => hw ? (128, 96, 64) : (64, 48, 32)
+            };
+            nCells = checked(nx * ny * nz);
 
-        hostTrails = new Float4[particleCount * TrailLength];
-        hostMeta = new Float4[particleCount];
+            hostTrails = new Float4[particleCount * TrailLength];
+            hostMeta = new Float4[particleCount];
+        }
+        catch
+        {
+            d3d?.Dispose();
+            d3d = null;
+            throw;
+        }
 
         if (d3d is not null)
         {
@@ -221,9 +232,9 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
     public string AdapterName { get; }
     public bool IsHardwareGpu { get; }
     public (int Nx, int Ny, int Nz) GridDimensions { get; }
-    public int TotalSteps { get; private set; }
-    public int GeometryUpdates { get; private set; }
-    public FlowRunSeries RunSeries { get; private set; } = FlowRunSeries.Empty;
+    public int TotalSteps => totalSteps;
+    public int GeometryUpdates => geometryUpdates;
+    public FlowRunSeries RunSeries => runSeries;
 
     public void HotSwapOperatingState(
         byte[] foilDslBytes,
@@ -278,7 +289,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
                 currentVoxel = newVoxel;
                 currentGeoBasis = BuildGeometryAeroBasis(foilDslBytes, newVoxel, effectiveWater, options.DepthRefMeters, cancellation);
                 currentAero = EvaluateAeroFromBasis(currentGeoBasis, newVoxel, clampedSpeed, clampedAlpha, effectiveWater);
-                GeometryUpdates++;
+                geometryUpdates++;
                 stepsSinceChange = 0;
 
                 if (d3d is not null)
@@ -321,7 +332,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         {
             ObjectDisposedException.ThrowIf(disposed, this);
 
-            TotalSteps = 0;
+            totalSteps = 0;
             stepsSinceChange = 0;
             pendingWasSolidHeal = false;
             hasPreviousProbeRho = false;
@@ -329,7 +340,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
             residualHistory.Clear();
             clHistory.Clear();
             cdHistory.Clear();
-            RunSeries = FlowRunSeries.Empty;
+            runSeries = FlowRunSeries.Empty;
 
             if (currentVoxel is { } vox)
             {
@@ -374,7 +385,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
 
             if (!isPaused && steps > 0)
             {
-                TotalSteps += steps;
+                totalSteps += steps;
                 stepsSinceChange += steps;
                 double computeSec = computeSw.Elapsed.TotalSeconds;
                 if (computeSec > 1e-7)
@@ -1449,7 +1460,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         cdHistory.Add(cd);
 
         var iters = stepHistory.ToArray();
-        RunSeries = new FlowRunSeries(
+        runSeries = new FlowRunSeries(
             [new FlowSeriesLine("rho_rms", iters, residualHistory.ToArray())],
             new FlowSeriesLine("Cl", iters, clHistory.ToArray()),
             new FlowSeriesLine("Cd", iters, cdHistory.ToArray()));

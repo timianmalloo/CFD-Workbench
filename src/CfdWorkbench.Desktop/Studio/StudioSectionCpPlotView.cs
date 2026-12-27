@@ -38,11 +38,11 @@ public sealed class StudioSectionCpPlotView : StackPanel
     /// <summary>The legend under the plot as shown.</summary>
     public string LegendText => legend.Text ?? "";
 
-    /// <summary>Shows the slice: its CFD lines, and the local lines when <paramref name="local"/> is given (otherwise why not).</summary>
-    public void Show(FlowSectionSlice slice, PanelResult? local, string? localUnavailable = null)
+    /// <summary>Shows the slice: its CFD or Live GPU preview lines, and the local lines when <paramref name="local"/> is given (otherwise why not).</summary>
+    public void Show(FlowSectionSlice slice, PanelResult? local, string? localUnavailable = null, bool isLiveGpuPreview = false)
     {
         ArgumentNullException.ThrowIfNull(slice);
-        var model = StudioFlowCharts.SectionCp(slice, local, localUnavailable);
+        var model = StudioFlowCharts.SectionCp(slice, local, localUnavailable, isLiveGpuPreview);
         chart.Model = model;
         legend.Text = model.Legend;
         IsVisible = true;

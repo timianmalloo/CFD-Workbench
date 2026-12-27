@@ -1,4 +1,5 @@
 using System.Globalization;
+using Avalonia.Automation;
 using Avalonia.Controls.Primitives;
 using Avalonia.Threading;
 using CfdWorkbench.Analysis;
@@ -15,15 +16,26 @@ public sealed partial class StudioWorkspaceView
     private const string DefaultStage2QuickAnswerCommand = "25 kn holding 90 kg at 45 cm depth in salt water at 15 C";
     private const string DefaultStage2QuickAnswerButtonLabel = "Use 25 kn · 90 kg · 45 cm · salt 15 C";
 
+    private sealed record PendingLiveGpuHotSwap(
+        byte[] Source,
+        string AcceptedId,
+        string SurfaceHash,
+        double SpeedKnots,
+        double AlphaDeg,
+        WaterRecord Water,
+        long Generation);
+
     private readonly SemaphoreSlim liveGpuGate = new(1, 1);
     private DispatcherTimer? liveGpuTimer;
     private ILiveGpuFlowSimulator? liveGpuSimulator;
     private LiveGpuFlowFrame? latestLiveGpuFrame;
+    private PendingLiveGpuHotSwap? pendingLiveGpuHotSwap;
     private string? liveGpuBoundSurfaceHash;
     private bool isLiveGpuPaused;
     private double liveGpuSpeedKnots = 16.0;
     private double liveGpuAlphaDeg = 3.5;
     private int liveGpuTimerStepInFlight;
+    private int liveGpuHotSwapInFlight;
     private long liveGpuGeneration;
     private bool syncingLiveGpuControls;
     private (string Label, string Command)? stage2QuickAnswerOverride;
@@ -45,6 +57,9 @@ public sealed partial class StudioWorkspaceView
     /// <summary>True when Live GPU fluid stepping is paused on the current frame.</summary>
     public bool IsLiveGpuPaused => isLiveGpuPaused;
 
+    /// <summary>True while the background Live GPU frame pacing timer is actively ticking.</summary>
+    internal bool IsLiveGpuTimerRunning => liveGpuTimer?.IsEnabled == true;
+
     /// <summary>Most recent <see cref="LiveGpuFlowFrame"/> applied to the Studio 3D viewport.</summary>
     public LiveGpuFlowFrame? LatestLiveGpuFrame => latestLiveGpuFrame;
 
@@ -58,6 +73,12 @@ public sealed partial class StudioWorkspaceView
     {
         liveGpuTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(45) };
         liveGpuTimer.Tick += OnLiveGpuTimerTick;
+
+        FlowViewport.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == StudioFlowViewportControl.ReducedMotionProperty)
+                UpdateLiveGpuTimerState();
+        };
 
         LiveGpuFlowToggleChip.Click += async (_, _) =>
         {
@@ -113,6 +134,15 @@ public sealed partial class StudioWorkspaceView
         UpdateLiveGpuTimerState();
     }
 
+    private void OnStudioVisibilityChanged()
+    {
+        UpdateLiveGpuTimerState();
+        if (IsVisible && IsLiveGpuActive && controller?.Inspection?.Authored.Binding.SurfaceHash is { Length: > 0 } currentHash)
+        {
+            SyncLiveGpuWithActiveGeometry(currentHash);
+        }
+    }
+
     private void UpdateLiveGpuTimerState()
     {
         if (liveGpuTimer is null)
@@ -121,7 +151,7 @@ public sealed partial class StudioWorkspaceView
         bool reduced = FlowViewport.ReducedMotion || OsAccessibility.IsReducedMotion();
         liveGpuTimer.Interval = TimeSpan.FromMilliseconds(reduced ? 180 : 45);
 
-        if (IsLiveGpuActive && !isLiveGpuPaused && VisualRoot is not null)
+        if (IsLiveGpuActive && !isLiveGpuPaused && IsVisible && VisualRoot is not null)
         {
             if (!liveGpuTimer.IsEnabled)
                 liveGpuTimer.Start();
@@ -134,7 +164,7 @@ public sealed partial class StudioWorkspaceView
 
     private void OnLiveGpuTimerTick(object? sender, EventArgs e)
     {
-        if (!IsLiveGpuActive || isLiveGpuPaused || liveGpuSimulator is null)
+        if (!IsLiveGpuActive || isLiveGpuPaused || !IsVisible || VisualRoot is null || liveGpuSimulator is null)
         {
             liveGpuTimer?.Stop();
             return;
@@ -150,9 +180,9 @@ public sealed partial class StudioWorkspaceView
             {
                 await StepLiveGpuInternalAsync(capturedGen).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is ContractError or InvalidOperationException or ObjectDisposedException)
+            catch (Exception ex) when (ex is ContractError or InvalidOperationException or ObjectDisposedException or OperationCanceledException)
             {
-                // Transient geometry/disposal race is discarded without crashing the UI loop.
+                // Transient geometry/disposal/shutdown race is discarded without crashing the UI loop.
             }
             finally
             {
@@ -163,8 +193,9 @@ public sealed partial class StudioWorkspaceView
 
     /// <summary>
     /// Runs one deterministic single-flight <see cref="ILiveGpuFlowSimulator.StepFrame"/> off the UI thread
-    /// and applies the resulting <see cref="LiveGpuFlowFrame"/> to the Studio 3D viewport, side-pane curves,
-    /// section Cp plot, and shared <see cref="WorkbenchController"/> context.
+    /// (applying any queued geometry or operating-point hot-swap first) and applies the resulting
+    /// <see cref="LiveGpuFlowFrame"/> to the Studio 3D viewport, side-pane curves, section Cp plot,
+    /// and shared <see cref="WorkbenchController"/> context.
     /// </summary>
     public async Task<LiveGpuFlowFrame?> PumpLiveGpuFrameOnceAsync()
     {
@@ -186,6 +217,8 @@ public sealed partial class StudioWorkspaceView
             if (expectedGeneration != Volatile.Read(ref liveGpuGeneration) || liveGpuSimulator is not { } sim)
                 return null;
 
+            DrainPendingHotSwapInsideGate(sim, expectedGeneration);
+
             bool paused = isLiveGpuPaused;
             frame = await Task.Run(() => sim.StepFrame(isPaused: paused)).ConfigureAwait(false);
             series = sim.RunSeries;
@@ -200,7 +233,7 @@ public sealed partial class StudioWorkspaceView
 
         if (Dispatcher.UIThread.CheckAccess())
         {
-            if (expectedGeneration != Volatile.Read(ref liveGpuGeneration))
+            if (expectedGeneration != Volatile.Read(ref liveGpuGeneration) || !IsLiveGpuActive)
                 return null;
             ApplyLiveGpuFrame(frame, series);
         }
@@ -218,6 +251,99 @@ public sealed partial class StudioWorkspaceView
         }
 
         return frame;
+    }
+
+    private void DrainPendingHotSwapInsideGate(ILiveGpuFlowSimulator sim, long expectedGeneration)
+    {
+        var pending = Interlocked.Exchange(ref pendingLiveGpuHotSwap, null);
+        if (pending is null || pending.Generation != expectedGeneration)
+            return;
+
+        sim.HotSwapOperatingState(
+            pending.Source,
+            pending.AcceptedId,
+            pending.SurfaceHash,
+            pending.SpeedKnots,
+            pending.AlphaDeg,
+            pending.Water);
+    }
+
+    private void QueueLiveGpuHotSwap()
+    {
+        if (!IsLiveGpuActive || liveGpuSimulator is null || controller?.Inspection is null)
+            return;
+
+        SessionView snap;
+        try { snap = controller.ActiveSession.Snapshot(); }
+        catch (ContractError) { return; }
+
+        if (snap.Source is not { Length: > 0 } || string.IsNullOrEmpty(snap.SurfaceHash))
+            return;
+
+        long gen = Volatile.Read(ref liveGpuGeneration);
+        liveGpuBoundSurfaceHash = snap.SurfaceHash;
+        Volatile.Write(
+            ref pendingLiveGpuHotSwap,
+            new PendingLiveGpuHotSwap(
+                snap.Source,
+                snap.AcceptedId,
+                snap.SurfaceHash,
+                liveGpuSpeedKnots,
+                liveGpuAlphaDeg,
+                controller.AnalysisWater,
+                gen));
+
+        EnsurePendingLiveGpuHotSwapDraining(gen);
+    }
+
+    private void EnsurePendingLiveGpuHotSwapDraining(long expectedGeneration)
+    {
+        if (Interlocked.CompareExchange(ref liveGpuHotSwapInFlight, 1, 0) != 0)
+            return;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (Volatile.Read(ref pendingLiveGpuHotSwap) is not null &&
+                       expectedGeneration == Volatile.Read(ref liveGpuGeneration) &&
+                       IsLiveGpuActive)
+                {
+                    bool needPausedFrame = false;
+                    await liveGpuGate.WaitAsync().ConfigureAwait(false);
+                    try
+                    {
+                        if (expectedGeneration != Volatile.Read(ref liveGpuGeneration) || liveGpuSimulator is not { } sim)
+                            return;
+                        DrainPendingHotSwapInsideGate(sim, expectedGeneration);
+                        needPausedFrame = isLiveGpuPaused;
+                    }
+                    finally
+                    {
+                        liveGpuGate.Release();
+                    }
+
+                    if (needPausedFrame && Volatile.Read(ref pendingLiveGpuHotSwap) is null)
+                    {
+                        await StepLiveGpuInternalAsync(expectedGeneration).ConfigureAwait(false);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is ContractError or ArgumentException or InvalidOperationException or ObjectDisposedException or OperationCanceledException)
+            {
+                // Transient refused edit or shutdown race is discarded cleanly without faulting the UI dispatcher.
+            }
+            finally
+            {
+                Volatile.Write(ref liveGpuHotSwapInFlight, 0);
+                if (Volatile.Read(ref pendingLiveGpuHotSwap) is not null &&
+                    expectedGeneration == Volatile.Read(ref liveGpuGeneration) &&
+                    IsLiveGpuActive)
+                {
+                    EnsurePendingLiveGpuHotSwapDraining(expectedGeneration);
+                }
+            }
+        });
     }
 
     private void ApplyLiveGpuFrame(LiveGpuFlowFrame frame, FlowRunSeries series)
@@ -276,7 +402,7 @@ public sealed partial class StudioWorkspaceView
         FlowFieldNoteText.IsVisible = false;
 
         var (local, unavailable) = LocalSectionForLiveGpu(liveFlow, slice.Eta);
-        SectionCpPlot.Show(slice, local, unavailable);
+        SectionCpPlot.Show(slice, local, unavailable, isLiveGpuPreview: true);
         ShowPlottedValues();
     }
 
@@ -436,9 +562,16 @@ public sealed partial class StudioWorkspaceView
                         "Live GPU fluid exploration is not active. Run /visualize to start.",
                         RefusalCode: "STU-LIVE-INACTIVE");
 
-                liveGpuGate.Wait();
-                try { sim.ResetFlow(); }
-                finally { liveGpuGate.Release(); }
+                await liveGpuGate.WaitAsync();
+                try
+                {
+                    if (ReferenceEquals(sim, liveGpuSimulator))
+                        sim.ResetFlow();
+                }
+                finally
+                {
+                    liveGpuGate.Release();
+                }
 
                 LiveCurves.Reset();
                 await PumpLiveGpuFrameOnceAsync();
@@ -498,7 +631,7 @@ public sealed partial class StudioWorkspaceView
                         RefusalCode: "DOC-EMPTY");
                 }
 
-                if (IsSolveRunning || IsLiveRunActive)
+                if (IsSolveRunning || confirmingSolve || IsLiveRunActive || controller is { CfdRunInProgress: true })
                 {
                     SyncLiveGpuControls();
                     return new StudioCommandOutcome(
@@ -513,7 +646,20 @@ public sealed partial class StudioWorkspaceView
                 if (vis.Preset is { } requestedPreset)
                     ApplyFlowVisualizationPreset(requestedPreset);
 
-                var snap = controller.ActiveSession.Snapshot();
+                SessionView snap;
+                try { snap = controller.ActiveSession.Snapshot(); }
+                catch (ContractError ex)
+                {
+                    SyncLiveGpuControls();
+                    return new StudioCommandOutcome(
+                        false,
+                        false,
+                        "visualize",
+                        SanitizeUserText(ex.Reason ?? ex.Message),
+                        RefusalCode: ex.Code);
+                }
+
+                ILiveGpuFlowSimulator? activeSim;
                 if (!IsLiveGpuActive)
                 {
                     var (initSpeedKn, initAlphaDeg) = ResolveInitialLiveOperatingPoint(
@@ -525,22 +671,47 @@ public sealed partial class StudioWorkspaceView
 
                     var factory = LiveGpuSimulatorFactoryOverride ?? LiveGpuSimulatorFactory.Create;
                     var created = factory(LiveGpuOptionsOverride);
-                    created.HotSwapOperatingState(
-                        snap.Source,
-                        snap.AcceptedId,
-                        snap.SurfaceHash,
-                        liveGpuSpeedKnots,
-                        liveGpuAlphaDeg,
-                        controller.AnalysisWater);
+                    try
+                    {
+                        created.HotSwapOperatingState(
+                            snap.Source,
+                            snap.AcceptedId,
+                            snap.SurfaceHash,
+                            liveGpuSpeedKnots,
+                            liveGpuAlphaDeg,
+                            controller.AnalysisWater);
+                    }
+                    catch (Exception ex) when (ex is ContractError or ArgumentException or InvalidOperationException)
+                    {
+                        created.Dispose();
+                        SyncLiveGpuControls();
+                        string reason = ex is ContractError ce ? (ce.Reason ?? ce.Message) : ex.Message;
+                        string code = ex is ContractError ceCode ? ceCode.Code : "STU-LIVE-FAILED";
+                        return new StudioCommandOutcome(
+                            false,
+                            false,
+                            "visualize",
+                            SanitizeUserText(reason),
+                            RefusalCode: code);
+                    }
+                    catch
+                    {
+                        created.Dispose();
+                        SyncLiveGpuControls();
+                        throw;
+                    }
 
                     Interlocked.Increment(ref liveGpuGeneration);
+                    Volatile.Write(ref pendingLiveGpuHotSwap, null);
                     liveGpuSimulator = created;
+                    activeSim = created;
                     liveGpuBoundSurfaceHash = snap.SurfaceHash;
                     isLiveGpuPaused = false;
                     BeginSidePaneRun();
                 }
                 else
                 {
+                    activeSim = liveGpuSimulator;
                     if (vis.SpeedKnots is { } spd) liveGpuSpeedKnots = Math.Clamp(spd, 4.0, 45.0);
                     if (vis.AlphaDeg is { } alp) liveGpuAlphaDeg = Math.Clamp(alp, -8.0, 18.0);
                     isLiveGpuPaused = false;
@@ -550,8 +721,18 @@ public sealed partial class StudioWorkspaceView
                 SyncLiveGpuControls();
                 UpdateLiveGpuTimerState();
                 var initialFrame = await PumpLiveGpuFrameOnceAsync();
-                var grid = liveGpuSimulator?.GridDimensions ?? (64, 48, 32);
-                int steps = initialFrame?.Telemetry.TotalSteps ?? liveGpuSimulator?.TotalSteps ?? 0;
+                if (activeSim is null || !ReferenceEquals(liveGpuSimulator, activeSim))
+                {
+                    return new StudioCommandOutcome(
+                        false,
+                        false,
+                        "visualize",
+                        "Live GPU fluid exploration was stopped while starting.",
+                        RefusalCode: "STU-LIVE-CANCELLED");
+                }
+
+                var grid = activeSim.GridDimensions;
+                int steps = initialFrame?.Telemetry.TotalSteps ?? activeSim.TotalSteps;
                 string startReceipt = string.Create(
                     CultureInfo.InvariantCulture,
                     $"Live GPU fluid preview active ({grid.Nx}x{grid.Ny}x{grid.Nz} lattice, {liveGpuSpeedKnots:0.0} kn, {liveGpuAlphaDeg:+0.0;-0.0;0.0} deg, step {steps}).");
@@ -635,72 +816,12 @@ public sealed partial class StudioWorkspaceView
     }
 
     /// <summary>
-    /// Hot-swaps the active FoilDSL wing geometry into the running <see cref="ILiveGpuFlowSimulator"/> in place
-    /// (&lt; 10 ms) without resetting <see cref="ILiveGpuFlowSimulator.TotalSteps"/> or restarting the 3D fluid domain.
+    /// Queues a single-flight off-thread hot-swap of the active FoilDSL wing geometry into the running
+    /// <see cref="ILiveGpuFlowSimulator"/> without blocking the UI thread or resetting <see cref="ILiveGpuFlowSimulator.TotalSteps"/>.
     /// </summary>
-    public void HotSwapLiveGpuGeometry()
-    {
-        if (!IsLiveGpuActive || liveGpuSimulator is not { } sim || controller?.Inspection is null)
-            return;
+    public void HotSwapLiveGpuGeometry() => QueueLiveGpuHotSwap();
 
-        SessionView snap;
-        try { snap = controller.ActiveSession.Snapshot(); }
-        catch (ContractError) { return; }
-
-        if (snap.Source is not { Length: > 0 } || string.IsNullOrEmpty(snap.SurfaceHash))
-            return;
-
-        liveGpuGate.Wait();
-        try
-        {
-            if (!ReferenceEquals(sim, liveGpuSimulator))
-                return;
-            sim.HotSwapOperatingState(
-                snap.Source,
-                snap.AcceptedId,
-                snap.SurfaceHash,
-                liveGpuSpeedKnots,
-                liveGpuAlphaDeg,
-                controller.AnalysisWater);
-            liveGpuBoundSurfaceHash = snap.SurfaceHash;
-        }
-        finally
-        {
-            liveGpuGate.Release();
-        }
-    }
-
-    private void HotSwapLiveGpuOperatingPoint()
-    {
-        if (!IsLiveGpuActive || liveGpuSimulator is not { } sim || controller?.Inspection is null)
-            return;
-
-        SessionView snap;
-        try { snap = controller.ActiveSession.Snapshot(); }
-        catch (ContractError) { return; }
-
-        liveGpuGate.Wait();
-        try
-        {
-            if (!ReferenceEquals(sim, liveGpuSimulator))
-                return;
-            sim.HotSwapOperatingState(
-                snap.Source,
-                snap.AcceptedId,
-                snap.SurfaceHash,
-                liveGpuSpeedKnots,
-                liveGpuAlphaDeg,
-                controller.AnalysisWater);
-            liveGpuBoundSurfaceHash = snap.SurfaceHash;
-        }
-        finally
-        {
-            liveGpuGate.Release();
-        }
-
-        if (isLiveGpuPaused)
-            _ = PumpLiveGpuFrameOnceAsync();
-    }
+    private void HotSwapLiveGpuOperatingPoint() => QueueLiveGpuHotSwap();
 
     /// <summary>
     /// Cleanly stops the background Live GPU stepping timer, disposes the simulator, clears <c>FlowViewport.LiveGpuFrame</c>,
@@ -709,6 +830,7 @@ public sealed partial class StudioWorkspaceView
     public void StopLiveGpuFlow(bool restoreStaticPreview)
     {
         Interlocked.Increment(ref liveGpuGeneration);
+        Volatile.Write(ref pendingLiveGpuHotSwap, null);
         liveGpuTimer?.Stop();
 
         var sim = liveGpuSimulator;
@@ -716,6 +838,9 @@ public sealed partial class StudioWorkspaceView
         isLiveGpuPaused = false;
         liveGpuBoundSurfaceHash = null;
         latestLiveGpuFrame = null;
+        liveGpuSectionSolver = null;
+        liveGpuSectionLocal = null;
+        liveGpuSectionAsked = null;
 
         if (sim is not null)
         {
@@ -756,15 +881,14 @@ public sealed partial class StudioWorkspaceView
 
     private string BuildVerifyInOpenFoamSlashCommand()
     {
-        double spd = Math.Round(Math.Clamp(liveGpuSpeedKnots, 4.0, 45.0), 1);
+        double spd = Math.Round(Math.Clamp(liveGpuSpeedKnots, StudioSolvePlan.MinKnots, StudioSolvePlan.MaxKnots), 1);
         double alpha = Math.Round(Math.Clamp(liveGpuAlphaDeg, -8.0, 18.0), 1);
-        string expFlag = spd > 25.0 ? " --experiment" : "";
-        return string.Create(CultureInfo.InvariantCulture, $"/solve --points {spd:0.0}kn@{alpha:0.0}deg{expFlag}");
+        return string.Create(CultureInfo.InvariantCulture, $"/solve --points {spd:0.0}kn@{alpha:0.0}deg");
     }
 
     private (string Label, string Command) BuildLiveGpuStage2QuickAnswer(double speedKnots, double alphaDeg)
     {
-        double spd = Math.Round(Math.Clamp(speedKnots, 4.0, 45.0), 1);
+        double spd = Math.Round(Math.Clamp(speedKnots, StudioSolvePlan.MinKnots, StudioSolvePlan.MaxKnots), 1);
         double alpha = Math.Round(Math.Clamp(alphaDeg, -8.0, 18.0), 1);
         double depthCm = Math.Round((activeWingBrief?.DepthM ?? 0.45) * 100.0, 0);
         if (depthCm <= 0) depthCm = 45;
@@ -791,6 +915,9 @@ public sealed partial class StudioWorkspaceView
             LiveGpuFlowToggleChip.IsChecked = active;
             LiveGpuControlStrip.IsVisible = active;
             LiveGpuPlayPauseButton.Content = isLiveGpuPaused ? "Resume" : "Pause";
+            AutomationProperties.SetName(
+                LiveGpuPlayPauseButton,
+                isLiveGpuPaused ? "Resume live GPU fluid simulation" : "Pause live GPU fluid simulation");
             LiveGpuSpeedSlider.Value = Math.Clamp(liveGpuSpeedKnots, LiveGpuSpeedSlider.Minimum, LiveGpuSpeedSlider.Maximum);
             LiveGpuAlphaSlider.Value = Math.Clamp(liveGpuAlphaDeg, LiveGpuAlphaSlider.Minimum, LiveGpuAlphaSlider.Maximum);
             LiveGpuSpeedText.Text = FormatLiveGpuSpeed(liveGpuSpeedKnots);

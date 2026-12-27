@@ -255,6 +255,13 @@ public sealed partial class StudioWorkspaceView : UserControl
         OnLiveGpuAttached();
     }
 
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsVisibleProperty)
+            OnStudioVisibilityChanged();
+    }
+
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         UnsubscribeHub();
@@ -600,6 +607,8 @@ public sealed partial class StudioWorkspaceView : UserControl
     public async Task<StudioStreamResult> StartLiveStreamAsync(StudioStreamOptions options, CancellationToken externalCancellation = default)
     {
         ArgumentNullException.ThrowIfNull(options);
+        if (IsLiveGpuActive)
+            StopLiveGpuFlow(restoreStaticPreview: false);
         StopLiveStream();
         liveStreamCts = CancellationTokenSource.CreateLinkedTokenSource(externalCancellation);
         if (!IsSolveRunning) SetUxState(StudioUxState.Running);
@@ -1284,17 +1293,16 @@ public sealed partial class StudioWorkspaceView : UserControl
         {
             double handoffSpeedKn = liveGpuSpeedKnots;
             double handoffAlphaDeg = liveGpuAlphaDeg;
-            StopLiveGpuFlow(restoreStaticPreview: false);
+            StopLiveGpuFlow(restoreStaticPreview: true);
             stage2QuickAnswerOverride = BuildLiveGpuStage2QuickAnswer(handoffSpeedKn, handoffAlphaDeg);
             if (solve.Points is null)
             {
-                double roundedSpd = Math.Round(Math.Clamp(handoffSpeedKn, 4.0, 45.0), 1);
+                double roundedSpd = Math.Round(Math.Clamp(handoffSpeedKn, StudioSolvePlan.MinKnots, StudioSolvePlan.MaxKnots), 1);
                 double roundedAlpha = Math.Round(Math.Clamp(handoffAlphaDeg, -8.0, 18.0), 1);
                 solve = solve with
                 {
                     Points = [new StudioSolvePointSpec(new FoilReqQty(roundedSpd, "kn"), "fixed_alpha", new FoilReqQty(roundedAlpha, "deg"))],
-                    PointCount = 1,
-                    Experiment = solve.Experiment || roundedSpd > 25.0
+                    PointCount = 1
                 };
             }
         }
@@ -3301,9 +3309,14 @@ public sealed partial class StudioWorkspaceView : UserControl
         return null;
     }
 
-    /// <summary>The flow the verdict may be written from: of this revision, and not a picture of a run that is still solving.</summary>
+    /// <summary>The solved 3D OpenFOAM flow the verdict may be written from: strictly bound to this revision's SurfaceHash, never transient Live GPU or local synthesis, and not a run still solving.</summary>
     private FlowArtifactBundle? ActiveFreshFlowBundle() =>
-        latestFlowBundle is not null && !FlowViewport.IsFlowStale && !IsSolveRunning ? latestFlowBundle : null;
+        latestFlowBundle is { IsLiveGpuSimulation: false, IsLocalSynthesis: false } flow &&
+        !IsSolveRunning &&
+        controller?.Inspection?.Authored.Binding.SurfaceHash is { Length: > 0 } currentHash &&
+        string.Equals(flow.Provenance.SurfaceHash, currentHash, StringComparison.Ordinal)
+            ? flow
+            : null;
 
     // ---------------------------------------------------------------- Envelope.Studio persistence
 
@@ -5351,6 +5364,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         PersistTurnToEnvelope("sim-confirm", "/solve confirm", receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false, plan, null,
             [SolveGate(plan, StudioProofGateIds.P4, StudioProofStatus.Unstarted, StudioCopy.SolveGatePending), SolveGate(plan, StudioProofGateIds.P5, StudioProofStatus.Unstarted, StudioCopy.SolveGatePending)]);
         RecordDecision("solve.confirm", "started", "/solve confirm", receipt, sw.Elapsed.TotalMilliseconds);
+        if (IsLiveGpuActive)
+            StopLiveGpuFlow(restoreStaticPreview: false);
         BeginSidePaneRun();
         ActiveSolve = SolvePlanAsync(plan, choice.Substrate!, simReqId);
         RefreshAllSurfaces();
@@ -5738,6 +5753,11 @@ public sealed partial class StudioWorkspaceView : UserControl
     private FlowSectionSlice? ResolveSlice(double eta)
     {
         var activeBundle = ActiveLiveGpuDisplayBundle() ?? ActiveFreshFlowBundle();
+        return ResolveSliceFromBundle(activeBundle, eta);
+    }
+
+    private FlowSectionSlice? ResolveSliceFromBundle(FlowArtifactBundle? activeBundle, double eta)
+    {
         if (activeBundle is null) return null;
         if (activeBundle.SectionSlices.Count > 0)
         {
@@ -6096,9 +6116,11 @@ public sealed partial class StudioWorkspaceView : UserControl
     private void RefreshTableSurface()
     {
         TableBriefGoals.Text = StudioExplainBuilder.DescribeBriefContext(activeFoilReq);
-        // 1. Active Slice Station Readings
+        // 1. Active Slice Station Readings (prefer solved 3D OpenFOAM RANS when fresh on active revision; otherwise badge Live GPU preview explicitly per E10)
         TableSliceRows.Children.Clear();
-        var slice = ResolveSlice(FlowViewport.SliceEta);
+        var freshOpenFoam = ActiveFreshFlowBundle();
+        var tableFlowBundle = freshOpenFoam ?? ActiveLiveGpuDisplayBundle();
+        var slice = ResolveSliceFromBundle(tableFlowBundle, FlowViewport.SliceEta);
         if (slice is null)
         {
             if (TryDescribeCandidateStation(FlowViewport.SliceEta, out double candChordMm, out string candProfile, out double? candTcPct))
@@ -6119,6 +6141,10 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
         else
         {
+            string sourceTierLabel = tableFlowBundle is { IsLiveGpuSimulation: true }
+                ? CfdWorkbench.Analysis.LiveGpu.LiveGpuProvenance.CompactBadgeLabel
+                : "3D OpenFOAM RANS";
+            AddKeyValueRow(TableSliceRows, "Source tier", sourceTierLabel);
             AddKeyValueRow(TableSliceRows, "Normalized span η", string.Create(CultureInfo.InvariantCulture, $"{slice.Eta:+0.00;-0.00;0.00}"));
             AddKeyValueRow(TableSliceRows, "Span coordinate", string.Create(CultureInfo.InvariantCulture, $"{slice.SpanMeters * 1000.0:0.0} mm"));
             AddKeyValueRow(TableSliceRows, "Local chord", string.Create(CultureInfo.InvariantCulture, $"{slice.ChordMeters * 1000.0:0.0} mm"));

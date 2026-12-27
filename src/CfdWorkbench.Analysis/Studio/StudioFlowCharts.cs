@@ -50,15 +50,17 @@ public static class StudioFlowCharts
     /// station (local: the panel method, inviscid, at the angle the lattice gives that station), each side its own line. When the
     /// local curve cannot be computed, <paramref name="localUnavailable"/> says why and only the CFD lines are drawn.
     /// </summary>
-    public static ChartModel SectionCp(FlowSectionSlice slice, PanelResult? local, string? localUnavailable = null)
+    public static ChartModel SectionCp(FlowSectionSlice slice, PanelResult? local, string? localUnavailable = null, bool isLiveGpuPreview = false)
     {
         ArgumentNullException.ThrowIfNull(slice);
         static List<ChartPoint> Cfd(IEnumerable<FlowSurfaceSample> side) => side.OrderBy(s => s.XOverC).Select(s => new ChartPoint(s.XOverC, s.Cp)).ToList();
         static List<ChartPoint> Panel(IEnumerable<PanelCp> side) => side.OrderBy(p => p.X).Select(p => new ChartPoint(p.X, p.Cp)).ToList();
+        string upperLabel = isLiveGpuPreview ? LiveGpuUpper : CfdUpper;
+        string lowerLabel = isLiveGpuPreview ? LiveGpuLower : CfdLower;
         var series = new List<ChartSeries>
         {
-            new(CfdUpper, Cfd(slice.UpperSamples), false, "dot", 0),
-            new(CfdLower, Cfd(slice.LowerSamples), true, "dot", 0),
+            new(upperLabel, Cfd(slice.UpperSamples), false, "dot", 0),
+            new(lowerLabel, Cfd(slice.LowerSamples), true, "dot", 0),
         };
         if (local is not null)
         {
@@ -66,17 +68,23 @@ public static class StudioFlowCharts
             series.Add(new(LocalLower, Panel(local.Lower), true, "none", 1));
         }
         string title = string.Create(CultureInfo.InvariantCulture, $"Pressure at span {slice.Eta:0.00}"); // COPY-1192
-        string legend = local is not null ? SectionCpLegend : SectionCpLegend + " " + (localUnavailable ?? LocalNotComputed);
+        string baseLegend = isLiveGpuPreview ? LiveGpuSectionCpLegend : SectionCpLegend;
+        string legend = local is not null ? baseLegend : baseLegend + " " + (localUnavailable ?? LocalNotComputed);
         return new ChartModel("section-cp", title, [new ChartPlot(title, "x/c", "Cp (suction up)", true, series, [])], legend, slice.ProfileId);
     }
 
     public const string CfdUpper = "CFD, suction side"; // COPY-1186
     public const string CfdLower = "CFD, pressure side"; // COPY-1187
+    public const string LiveGpuUpper = "Live GPU preview, suction side";
+    public const string LiveGpuLower = "Live GPU preview, pressure side";
     public const string LocalUpper = "Local, suction side"; // COPY-1188
     public const string LocalLower = "Local, pressure side"; // COPY-1189
 
     private const string SectionCpLegend =
         "CFD is the solved wall pressure at the slice. Local is the panel method at the same station: no boundary layer, at the angle the lattice gives that station."; // COPY-1190
+
+    private const string LiveGpuSectionCpLegend =
+        "Live GPU preview is the transient Lattice Boltzmann wall pressure at the slice (not 3D OpenFOAM RANS). Local is the panel method at the same station: no boundary layer, at the angle the lattice gives that station.";
 
     private const string LocalNotComputed = "The local curve could not be computed for this wing."; // COPY-1191
 

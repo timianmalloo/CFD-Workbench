@@ -83,13 +83,13 @@ public static class LiveGpuSimulatorFactory
     public static void RegisterDefault(Func<LiveGpuSimulatorOptions, ILiveGpuFlowSimulator> provider)
     {
         ArgumentNullException.ThrowIfNull(provider);
-        registeredProvider = provider;
+        Volatile.Write(ref registeredProvider, provider);
     }
 
     public static ILiveGpuFlowSimulator Create(LiveGpuSimulatorOptions? options = null)
     {
         var effective = options ?? new LiveGpuSimulatorOptions();
-        if (registeredProvider is { } provider)
+        if (Volatile.Read(ref registeredProvider) is { } provider)
             return provider(effective);
         return new FallbackPreviewLiveSimulator(effective);
     }
@@ -99,6 +99,7 @@ public static class LiveGpuSimulatorFactory
     /// </summary>
     private sealed class FallbackPreviewLiveSimulator : ILiveGpuFlowSimulator
     {
+        private readonly object sync = new();
         private readonly LiveGpuSimulatorOptions options;
         private readonly List<double> stepHistory = [];
         private readonly List<double> residualHistory = [];
@@ -111,6 +112,9 @@ public static class LiveGpuSimulatorFactory
         private double currentAlphaDeg = 3.5;
         private WaterRecord? currentWater;
         private double phase;
+        private volatile int totalSteps;
+        private volatile int geometryUpdates;
+        private volatile FlowRunSeries runSeries = FlowRunSeries.Empty;
 
         public FallbackPreviewLiveSimulator(LiveGpuSimulatorOptions options)
         {
@@ -121,9 +125,9 @@ public static class LiveGpuSimulatorFactory
         public string AdapterName => "Managed Preview Fallback";
         public bool IsHardwareGpu => false;
         public (int Nx, int Ny, int Nz) GridDimensions { get; }
-        public int TotalSteps { get; private set; }
-        public int GeometryUpdates { get; private set; }
-        public FlowRunSeries RunSeries { get; private set; } = FlowRunSeries.Empty;
+        public int TotalSteps => totalSteps;
+        public int GeometryUpdates => geometryUpdates;
+        public FlowRunSeries RunSeries => runSeries;
 
         public void HotSwapOperatingState(
             byte[] foilDslBytes,
@@ -135,121 +139,130 @@ public static class LiveGpuSimulatorFactory
             CancellationToken cancellation = default)
         {
             ArgumentNullException.ThrowIfNull(foilDslBytes);
-            bool geomChanged = currentBytes is null || !string.Equals(currentSurfaceHash, surfaceHash, StringComparison.Ordinal);
-            currentBytes = foilDslBytes;
-            currentAcceptedId = string.IsNullOrWhiteSpace(acceptedId) ? "active" : acceptedId;
-            currentSurfaceHash = surfaceHash;
-            currentSpeedKnots = Math.Clamp(double.IsFinite(speedKnots) ? speedKnots : 16.0, 4.0, 45.0);
-            currentAlphaDeg = Math.Clamp(double.IsFinite(alphaDeg) ? alphaDeg : 3.5, -6.0, 16.0);
-            currentWater = water;
-            if (geomChanged) GeometryUpdates++;
+            lock (sync)
+            {
+                bool geomChanged = currentBytes is null || !string.Equals(currentSurfaceHash, surfaceHash, StringComparison.Ordinal);
+                currentBytes = foilDslBytes;
+                currentAcceptedId = string.IsNullOrWhiteSpace(acceptedId) ? "active" : acceptedId;
+                currentSurfaceHash = surfaceHash;
+                currentSpeedKnots = Math.Clamp(double.IsFinite(speedKnots) ? speedKnots : 16.0, 4.0, 45.0);
+                currentAlphaDeg = Math.Clamp(double.IsFinite(alphaDeg) ? alphaDeg : 3.5, -6.0, 16.0);
+                currentWater = water;
+                if (geomChanged) geometryUpdates++;
+            }
         }
 
         public void ResetFlow()
         {
-            TotalSteps = 0;
-            phase = 0;
-            stepHistory.Clear();
-            residualHistory.Clear();
-            clHistory.Clear();
-            cdHistory.Clear();
-            RunSeries = FlowRunSeries.Empty;
+            lock (sync)
+            {
+                totalSteps = 0;
+                phase = 0;
+                stepHistory.Clear();
+                residualHistory.Clear();
+                clHistory.Clear();
+                cdHistory.Clear();
+                runSeries = FlowRunSeries.Empty;
+            }
         }
 
         public LiveGpuFlowFrame StepFrame(int? subStepsOverride = null, bool isPaused = false, CancellationToken cancellation = default)
         {
-            if (currentBytes is null)
-                throw new InvalidOperationException("Call HotSwapOperatingState with active wing geometry before stepping.");
-
-            int steps = isPaused ? 0 : Math.Max(1, subStepsOverride ?? options.SubStepsPerFrame);
-            TotalSteps += steps;
-            if (!isPaused) phase += 0.14;
-
-            var synth = LocalFlowBundleSynthesizer.Synthesize(
-                currentBytes,
-                currentAcceptedId,
-                currentSurfaceHash,
-                currentSpeedKnots,
-                currentAlphaDeg,
-                targetLoadNewtons: null,
-                depthRefMeters: options.DepthRefMeters,
-                water: currentWater,
-                cancellation: cancellation);
-
-            var prov = synth.Provenance with
+            lock (sync)
             {
-                RunId = "live-gpu-" + synth.BundleId,
-                MeshHash = string.Create(CultureInfo.InvariantCulture, $"d3q19-{GridDimensions.Nx}x{GridDimensions.Ny}x{GridDimensions.Nz}"),
-                TimeDirectory = string.Create(CultureInfo.InvariantCulture, $"step-{TotalSteps}"),
-                SolverVersion = LiveGpuProvenance.SolverVersionLabel,
-                TurbulenceModel = LiveGpuProvenance.TurbulenceModelLabel,
-                IsInSituCheckpoint = true
-            };
+                if (currentBytes is null)
+                    throw new InvalidOperationException("Call HotSwapOperatingState with active wing geometry before stepping.");
 
-            var bundle = synth with
-            {
-                Provenance = prov,
-                FlowFieldSource = LiveGpuProvenance.FlowFieldSourcePrefix + ": fallback",
-                IsLocalSynthesis = false,
-                IsLiveGpuSimulation = true
-            };
+                int steps = isPaused ? 0 : Math.Max(1, subStepsOverride ?? options.SubStepsPerFrame);
+                totalSteps += steps;
+                if (!isPaused) phase += 0.14;
 
-            var trails = new List<LiveParticleTrail3D>(Math.Min(48, bundle.Streamlines.Count * 2));
-            foreach (var sl in bundle.Streamlines)
-            {
-                if (sl.Points.Count < 4) continue;
-                int offset = ((int)(phase * 4.0) + Math.Abs(sl.StreamlineId.GetHashCode())) % Math.Max(1, sl.Points.Count - 3);
-                int len = Math.Min(6, sl.Points.Count - offset);
-                var seg = new List<FlowPoint3D>(len);
-                for (int i = 0; i < len; i++) seg.Add(sl.Points[offset + i]);
-                trails.Add(new LiveParticleTrail3D(seg, 1.08, Math.Abs(sl.SeedEta) > 0.75 ? 0.65 : 0.18));
+                var synth = LocalFlowBundleSynthesizer.Synthesize(
+                    currentBytes,
+                    currentAcceptedId,
+                    currentSurfaceHash,
+                    currentSpeedKnots,
+                    currentAlphaDeg,
+                    targetLoadNewtons: null,
+                    depthRefMeters: options.DepthRefMeters,
+                    water: currentWater,
+                    cancellation: cancellation);
+
+                var prov = synth.Provenance with
+                {
+                    RunId = "live-gpu-" + synth.BundleId,
+                    MeshHash = string.Create(CultureInfo.InvariantCulture, $"d3q19-{GridDimensions.Nx}x{GridDimensions.Ny}x{GridDimensions.Nz}"),
+                    TimeDirectory = string.Create(CultureInfo.InvariantCulture, $"step-{totalSteps}"),
+                    SolverVersion = LiveGpuProvenance.SolverVersionLabel,
+                    TurbulenceModel = LiveGpuProvenance.TurbulenceModelLabel,
+                    IsInSituCheckpoint = true
+                };
+
+                var bundle = synth with
+                {
+                    Provenance = prov,
+                    FlowFieldSource = LiveGpuProvenance.FlowFieldSourcePrefix + ": fallback",
+                    IsLocalSynthesis = false,
+                    IsLiveGpuSimulation = true
+                };
+
+                var trails = new List<LiveParticleTrail3D>(Math.Min(48, bundle.Streamlines.Count * 2));
+                foreach (var sl in bundle.Streamlines)
+                {
+                    if (sl.Points.Count < 4) continue;
+                    int offset = ((int)(phase * 4.0) + Math.Abs(sl.StreamlineId.GetHashCode())) % Math.Max(1, sl.Points.Count - 3);
+                    int len = Math.Min(6, sl.Points.Count - offset);
+                    var seg = new List<FlowPoint3D>(len);
+                    for (int i = 0; i < len; i++) seg.Add(sl.Points[offset + i]);
+                    trails.Add(new LiveParticleTrail3D(seg, 1.08, Math.Abs(sl.SeedEta) > 0.75 ? 0.65 : 0.18));
+                }
+
+                var splats = new List<LiveIsoCloudSplat3D>();
+                foreach (var vr in bundle.VortexRibbons)
+                {
+                    foreach (var pt in vr.CenterlinePoints.Take(8))
+                        splats.Add(new LiveIsoCloudSplat3D(pt.X, pt.Y, pt.Z, Math.Max(0.008, vr.RadiusMeters * 1.4), 0.72, IsCavitationPocket: false));
+                }
+
+                double cl = bundle.Cl ?? 0.42;
+                double cd = bundle.Cd ?? 0.018;
+                double res = Math.Max(1e-4, 0.045 * Math.Exp(-totalSteps / 180.0));
+                if (!isPaused && totalSteps > 0)
+                {
+                    stepHistory.Add(totalSteps);
+                    residualHistory.Add(res);
+                    clHistory.Add(cl);
+                    cdHistory.Add(cd);
+                    runSeries = new FlowRunSeries(
+                        [new FlowSeriesLine("rho_rms", stepHistory.ToArray(), residualHistory.ToArray())],
+                        new FlowSeriesLine("Cl", stepHistory.ToArray(), clHistory.ToArray()),
+                        new FlowSeriesLine("Cd", stepHistory.ToArray(), cdHistory.ToArray()));
+                }
+
+                double speedMps = currentSpeedKnots * 0.5144444444444445;
+                double q = 0.5 * prov.WaterRhoKgPerM3 * speedMps * speedMps;
+                var telemetry = new LiveGpuSimulationTelemetry(
+                    AdapterName: AdapterName,
+                    IsHardwareGpu: false,
+                    Nx: GridDimensions.Nx,
+                    Ny: GridDimensions.Ny,
+                    Nz: GridDimensions.Nz,
+                    TotalSteps: totalSteps,
+                    GeometryUpdates: geometryUpdates,
+                    Mlups: 45.0,
+                    FrameComputeMs: 6.0,
+                    SpeedKnots: currentSpeedKnots,
+                    AlphaDeg: currentAlphaDeg,
+                    Cl: cl,
+                    Cd: cd,
+                    LiftNewtons: cl * q * 0.085,
+                    DragNewtons: cd * q * 0.085,
+                    MinCp: bundle.MinCp ?? -0.8,
+                    DensityResidualRms: res,
+                    IsPaused: isPaused);
+
+                return new LiveGpuFlowFrame(bundle, trails, splats, telemetry);
             }
-
-            var splats = new List<LiveIsoCloudSplat3D>();
-            foreach (var vr in bundle.VortexRibbons)
-            {
-                foreach (var pt in vr.CenterlinePoints.Take(8))
-                    splats.Add(new LiveIsoCloudSplat3D(pt.X, pt.Y, pt.Z, Math.Max(0.008, vr.RadiusMeters * 1.4), 0.72, IsCavitationPocket: false));
-            }
-
-            double cl = bundle.Cl ?? 0.42;
-            double cd = bundle.Cd ?? 0.018;
-            double res = Math.Max(1e-4, 0.045 * Math.Exp(-TotalSteps / 180.0));
-            if (!isPaused && TotalSteps > 0)
-            {
-                stepHistory.Add(TotalSteps);
-                residualHistory.Add(res);
-                clHistory.Add(cl);
-                cdHistory.Add(cd);
-                RunSeries = new FlowRunSeries(
-                    [new FlowSeriesLine("rho_rms", stepHistory.ToArray(), residualHistory.ToArray())],
-                    new FlowSeriesLine("Cl", stepHistory.ToArray(), clHistory.ToArray()),
-                    new FlowSeriesLine("Cd", stepHistory.ToArray(), cdHistory.ToArray()));
-            }
-
-            double speedMps = currentSpeedKnots * 0.5144444444444445;
-            double q = 0.5 * prov.WaterRhoKgPerM3 * speedMps * speedMps;
-            var telemetry = new LiveGpuSimulationTelemetry(
-                AdapterName: AdapterName,
-                IsHardwareGpu: false,
-                Nx: GridDimensions.Nx,
-                Ny: GridDimensions.Ny,
-                Nz: GridDimensions.Nz,
-                TotalSteps: TotalSteps,
-                GeometryUpdates: GeometryUpdates,
-                Mlups: 45.0,
-                FrameComputeMs: 6.0,
-                SpeedKnots: currentSpeedKnots,
-                AlphaDeg: currentAlphaDeg,
-                Cl: cl,
-                Cd: cd,
-                LiftNewtons: cl * q * 0.085,
-                DragNewtons: cd * q * 0.085,
-                MinCp: bundle.MinCp ?? -0.8,
-                DensityResidualRms: res,
-                IsPaused: isPaused);
-
-            return new LiveGpuFlowFrame(bundle, trails, splats, telemetry);
         }
 
         public void Dispose()

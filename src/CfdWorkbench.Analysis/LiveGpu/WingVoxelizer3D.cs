@@ -207,8 +207,8 @@ internal static class WingVoxelizer3D
         CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(foilDslBytes);
-        if (nx < 16 || ny < 16 || nz < 16)
-            throw new ArgumentOutOfRangeException(nameof(nx), "Grid dimensions must be at least 16x16x16.");
+        if (nx < 16 || ny < 16 || nz < 16 || nx > 512 || ny > 512 || nz > 512)
+            throw new ArgumentOutOfRangeException(nameof(nx), "Grid dimensions must lie within [16, 512] per axis.");
 
         var (_, rawHalfSpanM) = Placement.TipOf(foilDslBytes);
         double halfSpanM = Math.Max(0.05, rawHalfSpanM);
@@ -295,7 +295,7 @@ internal static class WingVoxelizer3D
         double originY = bounds.MinY;
         double originZ = bounds.MinZ;
 
-        int nCells = nx * ny * nz;
+        int nCells = checked(nx * ny * nz);
         uint[] mask = new uint[nCells];
         uint[]? prev = (previousMask is not null && previousMask.Length == nCells && keepLockedDomain) ? previousMask : null;
 

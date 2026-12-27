@@ -27,13 +27,14 @@ internal sealed unsafe class D3d11ComputeContext : IDisposable
     private const uint MiscBufferStructured = 0x40;
     private const uint MapRead = 1;
 
-    private static readonly ConcurrentDictionary<string, byte[]> CompiledBytecodeCache = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<(string Entrypoint, string Source), byte[]> CompiledBytecodeCache = new();
     private static readonly object CompileGate = new();
 
     private readonly object gate = new();
     private readonly List<IntPtr> trackedViews = [];
     private readonly List<IntPtr> trackedShaders = [];
     private readonly List<IntPtr> trackedBuffers = [];
+    private readonly Dictionary<IntPtr, (uint ByteWidth, uint BindFlags)> bufferMeta = [];
     private IntPtr device;
     private IntPtr immediateContext;
     private bool disposed;
@@ -62,11 +63,11 @@ internal sealed unsafe class D3d11ComputeContext : IDisposable
             return false;
         }
 
+        IntPtr dev = IntPtr.Zero;
+        IntPtr ctx = IntPtr.Zero;
         try
         {
             uint flIn = FeatureLevel11_0;
-            IntPtr dev = IntPtr.Zero;
-            IntPtr ctx = IntPtr.Zero;
             uint flOut = 0;
             int hr = -1;
             bool isWarp = false;
@@ -111,17 +112,24 @@ internal sealed unsafe class D3d11ComputeContext : IDisposable
             {
                 ComRelease(ctx);
                 ComRelease(dev);
+                dev = IntPtr.Zero;
+                ctx = IntPtr.Zero;
                 failureReason = $"D3D11CreateDevice failed with HRESULT 0x{hr:X8}.";
                 return false;
             }
 
             _ = flOut;
-            var (adapterName, vramBytes) = QueryAdapterInfo(dev, isWarp);
-            context = new D3d11ComputeContext(dev, ctx, isHardwareGpu: !isWarp, adapterName, vramBytes);
+            var (adapterName, vramBytes, isSoftwareAdapter) = QueryAdapterInfo(dev, isWarp);
+            context = new D3d11ComputeContext(dev, ctx, isHardwareGpu: !isWarp && !isSoftwareAdapter, adapterName, vramBytes);
             return true;
         }
         catch (Exception ex)
         {
+            if (context is null)
+            {
+                ComRelease(ctx);
+                ComRelease(dev);
+            }
             failureReason = ex.Message;
             return false;
         }
@@ -160,6 +168,7 @@ internal sealed unsafe class D3d11ComputeContext : IDisposable
 
     public IntPtr CreateConstantBuffer(uint byteWidth)
     {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(byteWidth, 65_536u);
         uint alignedWidth = (Math.Max(16u, byteWidth) + 15u) & ~15u;
         lock (gate)
         {
@@ -175,18 +184,21 @@ internal sealed unsafe class D3d11ComputeContext : IDisposable
             };
             IntPtr buffer = CreateBufferCore(&desc);
             trackedBuffers.Add(buffer);
+            bufferMeta[buffer] = (alignedWidth, BindConstantBuffer);
             return buffer;
         }
     }
 
     public IntPtr CreateStructuredBuffer(uint elementCount, uint elementStride, uint bindFlags)
     {
+        ArgumentOutOfRangeException.ThrowIfZero(elementStride);
+        uint byteWidth = checked(Math.Max(1u, elementCount) * elementStride);
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             var desc = new D3D11_BUFFER_DESC
             {
-                ByteWidth = Math.Max(1u, elementCount) * elementStride,
+                ByteWidth = byteWidth,
                 Usage = UsageDefault,
                 BindFlags = bindFlags,
                 CpuAccessFlags = 0,
@@ -195,18 +207,20 @@ internal sealed unsafe class D3d11ComputeContext : IDisposable
             };
             IntPtr buffer = CreateBufferCore(&desc);
             trackedBuffers.Add(buffer);
+            bufferMeta[buffer] = (byteWidth, bindFlags);
             return buffer;
         }
     }
 
     public IntPtr CreateStagingReadBuffer(uint byteWidth)
     {
+        uint effectiveWidth = Math.Max(16u, byteWidth);
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             var desc = new D3D11_BUFFER_DESC
             {
-                ByteWidth = Math.Max(16u, byteWidth),
+                ByteWidth = effectiveWidth,
                 Usage = UsageStaging,
                 BindFlags = 0,
                 CpuAccessFlags = CpuAccessRead,
@@ -215,6 +229,7 @@ internal sealed unsafe class D3d11ComputeContext : IDisposable
             };
             IntPtr buffer = CreateBufferCore(&desc);
             trackedBuffers.Add(buffer);
+            bufferMeta[buffer] = (effectiveWidth, 0u);
             return buffer;
         }
     }
@@ -257,18 +272,43 @@ internal sealed unsafe class D3d11ComputeContext : IDisposable
 
     public void UploadValue<T>(IntPtr dstBuffer, in T value) where T : unmanaged
     {
+        uint srcBytes = checked((uint)sizeof(T));
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            fixed (T* pVal = &value)
+            if (!bufferMeta.TryGetValue(dstBuffer, out var meta))
+                throw new ArgumentException("Unknown destination D3D11 buffer.", nameof(dstBuffer));
+            if (srcBytes > meta.ByteWidth)
+                throw new ArgumentOutOfRangeException(nameof(value), $"Payload size {srcBytes} B exceeds buffer size {meta.ByteWidth} B.");
+
+            var ctxVt = *(IntPtr**)immediateContext;
+            if (srcBytes == meta.ByteWidth)
             {
-                var ctxVt = *(IntPtr**)immediateContext;
+                fixed (T* pVal = &value)
+                {
+                    ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, IntPtr, IntPtr, uint, uint, void>)ctxVt[48])(
+                        immediateContext,
+                        dstBuffer,
+                        0,
+                        IntPtr.Zero,
+                        (IntPtr)pVal,
+                        0,
+                        0);
+                }
+                return;
+            }
+
+            Span<byte> padded = meta.ByteWidth <= 1024u ? stackalloc byte[(int)meta.ByteWidth] : new byte[meta.ByteWidth];
+            padded.Clear();
+            MemoryMarshal.Write(padded, in value);
+            fixed (byte* pPadded = padded)
+            {
                 ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, IntPtr, IntPtr, uint, uint, void>)ctxVt[48])(
                     immediateContext,
                     dstBuffer,
                     0,
                     IntPtr.Zero,
-                    (IntPtr)pVal,
+                    (IntPtr)pPadded,
                     0,
                     0);
             }
@@ -280,18 +320,59 @@ internal sealed unsafe class D3d11ComputeContext : IDisposable
         if (data.IsEmpty)
             return;
 
+        uint srcBytes = checked((uint)data.Length * (uint)sizeof(T));
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            fixed (T* pData = data)
+            if (!bufferMeta.TryGetValue(dstBuffer, out var meta))
+                throw new ArgumentException("Unknown destination D3D11 buffer.", nameof(dstBuffer));
+            if (srcBytes > meta.ByteWidth)
+                throw new ArgumentOutOfRangeException(nameof(data), $"Upload span {srcBytes} B exceeds buffer size {meta.ByteWidth} B.");
+
+            var ctxVt = *(IntPtr**)immediateContext;
+            if (srcBytes == meta.ByteWidth)
             {
-                var ctxVt = *(IntPtr**)immediateContext;
+                fixed (T* pData = data)
+                {
+                    ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, IntPtr, IntPtr, uint, uint, void>)ctxVt[48])(
+                        immediateContext,
+                        dstBuffer,
+                        0,
+                        IntPtr.Zero,
+                        (IntPtr)pData,
+                        0,
+                        0);
+                }
+                return;
+            }
+
+            if ((meta.BindFlags & BindConstantBuffer) != 0)
+            {
+                byte[] padded = new byte[meta.ByteWidth];
+                MemoryMarshal.AsBytes(data).CopyTo(padded);
+                fixed (byte* pPadded = padded)
+                {
+                    ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, IntPtr, IntPtr, uint, uint, void>)ctxVt[48])(
+                        immediateContext,
+                        dstBuffer,
+                        0,
+                        IntPtr.Zero,
+                        (IntPtr)pPadded,
+                        0,
+                        0);
+                }
+                return;
+            }
+
+            var box = new D3D11_BOX { Left = 0, Top = 0, Front = 0, Right = srcBytes, Bottom = 1, Back = 1 };
+            fixed (T* pSub = data)
+            {
                 ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, uint, IntPtr, IntPtr, uint, uint, void>)ctxVt[48])(
                     immediateContext,
                     dstBuffer,
                     0,
-                    IntPtr.Zero,
-                    (IntPtr)pData,
+                    (IntPtr)(&box),
+                    (IntPtr)pSub,
                     0,
                     0);
             }
@@ -436,9 +517,17 @@ internal sealed unsafe class D3d11ComputeContext : IDisposable
         if (destination.IsEmpty)
             return;
 
+        nuint byteCount = checked((nuint)destination.Length * (nuint)sizeof(T));
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
+            if (!bufferMeta.TryGetValue(stagingBuffer, out var stageMeta))
+                throw new ArgumentException("Unknown staging D3D11 buffer.", nameof(stagingBuffer));
+            if (!bufferMeta.TryGetValue(gpuSourceBuffer, out var srcMeta))
+                throw new ArgumentException("Unknown GPU source D3D11 buffer.", nameof(gpuSourceBuffer));
+            if (stageMeta.ByteWidth > srcMeta.ByteWidth || byteCount > stageMeta.ByteWidth)
+                throw new ArgumentOutOfRangeException(nameof(destination), $"Staging readback {byteCount} B exceeds staging/source buffer capacity ({stageMeta.ByteWidth}/{srcMeta.ByteWidth} B).");
+
             var ctxVt = *(IntPtr**)immediateContext;
 
             ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, void>)ctxVt[47])(
@@ -451,7 +540,8 @@ internal sealed unsafe class D3d11ComputeContext : IDisposable
 
             try
             {
-                nuint byteCount = (nuint)(destination.Length * sizeof(T));
+                if (mapped.RowPitch != 0 && byteCount > mapped.RowPitch)
+                    throw new InvalidOperationException($"Mapped staging row pitch {mapped.RowPitch} B is smaller than requested {byteCount} B.");
                 fixed (T* pDst = destination)
                 {
                     Buffer.MemoryCopy((void*)mapped.pData, pDst, byteCount, byteCount);
@@ -492,6 +582,7 @@ internal sealed unsafe class D3d11ComputeContext : IDisposable
             ReleaseList(trackedViews);
             ReleaseList(trackedShaders);
             ReleaseList(trackedBuffers);
+            bufferMeta.Clear();
 
             ComRelease(immediateContext);
             immediateContext = IntPtr.Zero;
@@ -516,12 +607,13 @@ internal sealed unsafe class D3d11ComputeContext : IDisposable
 
     private static byte[] GetOrCompileBytecode(string hlslSource, string entrypoint)
     {
-        if (CompiledBytecodeCache.TryGetValue(entrypoint, out byte[]? existing))
+        var cacheKey = (entrypoint, hlslSource);
+        if (CompiledBytecodeCache.TryGetValue(cacheKey, out byte[]? existing))
             return existing;
 
         lock (CompileGate)
         {
-            if (CompiledBytecodeCache.TryGetValue(entrypoint, out existing))
+            if (CompiledBytecodeCache.TryGetValue(cacheKey, out existing))
                 return existing;
 
             byte[] utf8 = Encoding.UTF8.GetBytes(hlslSource);
@@ -559,7 +651,7 @@ internal sealed unsafe class D3d11ComputeContext : IDisposable
                 nuint len = ((delegate* unmanaged[Stdcall]<IntPtr, nuint>)blobVt[4])(codeBlob);
                 byte[] managed = new byte[checked((int)len)];
                 Marshal.Copy(ptr, managed, 0, managed.Length);
-                CompiledBytecodeCache[entrypoint] = managed;
+                CompiledBytecodeCache[cacheKey] = managed;
                 return managed;
             }
             finally
@@ -569,10 +661,11 @@ internal sealed unsafe class D3d11ComputeContext : IDisposable
         }
     }
 
-    private static (string AdapterName, ulong DedicatedVramBytes) QueryAdapterInfo(IntPtr dev, bool isWarp)
+    private static (string AdapterName, ulong DedicatedVramBytes, bool IsSoftwareAdapter) QueryAdapterInfo(IntPtr dev, bool isWarp)
     {
         string fallback = isWarp ? "Microsoft Basic Render Driver (WARP)" : "Direct3D 11 Hardware GPU";
         ulong vram = 0;
+        bool softwareAdapter = isWarp;
 
         Guid iidDxgiDevice = new("54ec77fa-1377-44e6-8c32-88fd5f44c84c");
         var devVt = *(IntPtr**)dev;
@@ -591,9 +684,14 @@ internal sealed unsafe class D3d11ComputeContext : IDisposable
                         {
                             vram = desc.DedicatedVideoMemory;
                             string raw = (desc.Description ?? string.Empty).Trim('\0', ' ', '\t');
+                            if ((desc.VendorId == 0x1414 && desc.DeviceId == 0x008C) ||
+                                raw.Contains("Microsoft Basic Render Driver", StringComparison.OrdinalIgnoreCase))
+                            {
+                                softwareAdapter = true;
+                            }
                             if (!string.IsNullOrWhiteSpace(raw))
                             {
-                                fallback = isWarp && !raw.Contains("WARP", StringComparison.OrdinalIgnoreCase)
+                                fallback = softwareAdapter && !raw.Contains("WARP", StringComparison.OrdinalIgnoreCase)
                                     ? raw + " (WARP)"
                                     : raw;
                             }
@@ -611,7 +709,7 @@ internal sealed unsafe class D3d11ComputeContext : IDisposable
             }
         }
 
-        return (fallback, vram);
+        return (fallback, vram, softwareAdapter);
     }
 
     private static string BlobToAnsiString(IntPtr blob)
@@ -658,6 +756,17 @@ internal sealed unsafe class D3d11ComputeContext : IDisposable
         public IntPtr pData;
         public uint RowPitch;
         public uint DepthPitch;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct D3D11_BOX
+    {
+        public uint Left;
+        public uint Top;
+        public uint Front;
+        public uint Right;
+        public uint Bottom;
+        public uint Back;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

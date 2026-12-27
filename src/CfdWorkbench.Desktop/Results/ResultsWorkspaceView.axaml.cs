@@ -429,9 +429,10 @@ public partial class ResultsWorkspaceView : UserControl
             return;
         }
 
+        string? effectiveCaseRoot = !string.IsNullOrWhiteSpace(CaseRootDirectory) ? CaseRootDirectory : controller.FlowRunsRoot;
         workspace = ResultsService.ProjectWorkspace(
             controller.ActiveSession,
-            caseRootDirectory: CaseRootDirectory,
+            caseRootDirectory: effectiveCaseRoot,
             paraViewLocator: ParaViewLocatorOverride,
             unitPreferences: prefs);
         storedCandidates = controller.ReadCfdLedger().Candidates;
@@ -781,33 +782,38 @@ public partial class ResultsWorkspaceView : UserControl
 
     private FlowArtifactBundle? TryLoadPersistedOpenFoamFlowBundle(UnifiedResultSample? sample, string targetSurfaceHash)
     {
-        if (string.IsNullOrWhiteSpace(CaseRootDirectory) || !Directory.Exists(CaseRootDirectory))
-            return null;
-
-        string directFlowDir = Path.Combine(CaseRootDirectory, StudioFlowStore.FolderName);
-        if (Directory.Exists(directFlowDir))
+        if (!string.IsNullOrWhiteSpace(CaseRootDirectory) && Directory.Exists(CaseRootDirectory))
         {
-            FlowArtifactBundle? fallbackBundle = null;
-            foreach (string file in Directory.EnumerateFiles(directFlowDir, "*" + FlowArtifactExtractor.BundleExtension))
+            string directFlowDir = Path.Combine(CaseRootDirectory, StudioFlowStore.FolderName);
+            if (Directory.Exists(directFlowDir))
             {
-                try
+                FlowArtifactBundle? surfaceMatched = null;
+                FlowArtifactBundle? fallbackBundle = null;
+                foreach (string file in Directory.EnumerateFiles(directFlowDir, "*" + FlowArtifactExtractor.BundleExtension))
                 {
-                    var loaded = FlowArtifactExtractor.ReadBundle(file);
-                    if (sample is not null && string.Equals(loaded.Provenance.RunId, sample.RunId, StringComparison.Ordinal))
-                        return LocalFlowBundleSynthesizer.EnrichForPresets(loaded);
-                    fallbackBundle ??= loaded;
+                    try
+                    {
+                        var loaded = FlowArtifactExtractor.ReadBundle(file);
+                        if (sample is not null && string.Equals(loaded.Provenance.RunId, sample.RunId, StringComparison.Ordinal))
+                            return LocalFlowBundleSynthesizer.EnrichForPresets(loaded);
+                        if (string.Equals(loaded.Provenance.SurfaceHash, targetSurfaceHash, StringComparison.Ordinal))
+                            surfaceMatched ??= loaded;
+                        fallbackBundle ??= loaded;
+                    }
+                    catch (Exception ex) when (ex is ContractError or IOException or UnauthorizedAccessException)
+                    {
+                    }
                 }
-                catch (Exception ex) when (ex is ContractError or IOException or UnauthorizedAccessException)
-                {
-                }
+                var chosen = surfaceMatched ?? fallbackBundle;
+                if (chosen is not null)
+                    return LocalFlowBundleSynthesizer.EnrichForPresets(chosen);
             }
-            if (fallbackBundle is not null)
-                return LocalFlowBundleSynthesizer.EnrichForPresets(fallbackBundle);
         }
 
-        if (controller is not null)
+        string? effectiveCaseRoot = !string.IsNullOrWhiteSpace(CaseRootDirectory) ? CaseRootDirectory : controller?.FlowRunsRoot;
+        if (controller is not null && !string.IsNullOrWhiteSpace(effectiveCaseRoot) && Directory.Exists(effectiveCaseRoot))
         {
-            var fromStore = StudioFlowStore.Newest(controller.ReadCfdLedger(), targetSurfaceHash, CaseRootDirectory);
+            var fromStore = StudioFlowStore.Newest(controller.ReadCfdLedger(), targetSurfaceHash, effectiveCaseRoot);
             if (fromStore is not null)
                 return LocalFlowBundleSynthesizer.EnrichForPresets(fromStore);
         }
@@ -883,7 +889,10 @@ public partial class ResultsWorkspaceView : UserControl
             return persistedOpenFoam;
 
         // 2. When no solved 3D OpenFOAM bundle overrides it, preserve CFD Studio's captured Live GPU snapshot for the matching revision.
-        bool isCfd3dSample = sample is not null && string.Equals(sample.Tier, "cfd-3d", StringComparison.OrdinalIgnoreCase);
+        bool isCfd3dSample = sample is not null &&
+            (string.Equals(sample.SourceKind, "cfd", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(sample.Tier, ResultsPerformanceChartBuilder.TierCfd3d, StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(sample.Tier, "cfd-3d", StringComparison.OrdinalIgnoreCase));
         if (!isCfd3dSample && TryResolveFreshLiveGpuFrame(targetSurfaceHash) is { } liveGpuFrame)
         {
             var enrichedLive = LocalFlowBundleSynthesizer.EnrichForPresets(liveGpuFrame.Bundle);
