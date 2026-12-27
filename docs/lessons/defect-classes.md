@@ -4837,3 +4837,30 @@ checks every retained size against its log and matches each trace mesh to its wa
   unisolated shared OS roots (`SpecialFolder.LocalApplicationData` and drive root) fail closed without creating a file
   or rewriting shared DACLs, while `SelfLaunchTests.NoRawTempPath` forbids raw `GetTempPath` in `Core`, `Cli`, and
   `Desktop` tests. Controlled.
+
+## 2026-12-27 · MESH-NARROW-SWEPT-TIP
+
+- **Class.** Calibrating a structured 3D wing mesher (`StructuredWingMesh`) solely on `50–120 mm` linear-taper tips
+  (`|dX/dY| < 0.37`) breaks on high-taper (`< 25 mm`, e.g. `11.0 mm` / `7.34 %` taper) CAD-rounded high-rake tips
+  (`|dX/dY| = 3.17–3.50`, `72.5°–74.0°` over the last millimetres of span): (1) unbounded `1 / tip` trailing-edge
+  spacing amplification in `Options.ForWing` blows `TrailingEdgeSpacingChords` past `MaxSpacingChords` and collapses the
+  TE cluster; (2) packing `M = 16` core cells into a sub-millimetre physical tip half-thickness (`0.469 mm`) shrinks aft
+  seam cells to `0.10 um` (`MaxAspectRatio = 1689.6 > 1000`, `minLayers = 0`, `tip` `fractionAtLeast20 = 0.656 < 0.95`);
+  and (3) per-station `WakeStations` re-grading, `SmoothStep` C-line Z-overshoot on swept/anhedral noses, and steep outer
+  planform/thickness pinch across `y = const` station faces shear cells to `MaxNonOrthogonalityDeg = 89.42°` (`> 70.0°`).
+- **Sweep.** Swept `StructuredWingMesh.cs` (`Options.ForWing`, `ChordFractions`, `WingStations`, `BeyondStations`,
+  `TipSeams`, `CoreCellsFor`, `WakeStations`, C-line `SmoothStep` bend, and outer-span `PlacedSection` rail slopes),
+  `MeshGateEvaluator.cs` (R1–R5 thresholds including `1 %` area and `0.3 mm` box-axis limits), `PolyMeshProbe.cs`, and
+  all 11 pinned test wings in `StructuredWingMeshTests.cs`.
+- **Derive.** Gate narrow-tip (`tipChord < 0.048 m`) and steep outer-corner planform (`|dX/dY| > 0.55` in outer `10 %`
+  span) adaptations so all `>= 48 mm` linear-taper wings retain bit-identical `NodePins`: bound `te <= 2.6` so TE
+  clustering stays below `MaxSpacingChords`; scale `CoreCells`, `CapFineLayers`/`CapFineGrowth`, two-stage tip station
+  growth, and `MorphSpanMeters` to physical tip thickness/chord; map wing wake stations continuously from `tipWake`;
+  use a zero-overshoot monotonic-tangent C-line curve around the convex nose; and smoothly relax outer-corner planform
+  slope and sub-millimetre thickness pinch inside the authored `[minX, maxX]` and R5 `0.3 mm` / `1 %` tolerances.
+- **Prevent.** `StructuredWingMesh_NarrowTipOptions_IdentityAbove48Mm_BoundedTeAndCoreBelow` and
+  `StructuredWingMesh_HighTaperCornerRoundedTip_Foil1_PassesCheckMeshAndMeshGate` verify exact `ForWing` identity at
+  `>= 48 mm` alongside full `OpenFoamQuality.Measure`, `PolyMeshProbe.MeasureWallLayers`, R5 STL deviation, and
+  `MeshGateEvaluator` passage (`MaxAspectRatio < 950`, `MaxNonOrthogonalityDeg <= 68.5°`, `MaxSkewness <= 3.95`,
+  `tip` `fractionAtLeast20 >= 0.95` and `fractionAtLeast10 == 1.0`, zero face-tet/volume failures) on the exact
+  `foil-1.cfdw` geometry while all 11 existing `NodePins` checks remain untouched. Controlled.

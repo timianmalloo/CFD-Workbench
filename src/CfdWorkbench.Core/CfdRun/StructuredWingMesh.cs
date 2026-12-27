@@ -297,16 +297,50 @@ public static class StructuredWingMesh
         internal Options ForWing(double rootChord, double tipChord, double tipThickness)
         {
             double tip = tipChord / ReferenceChordMeters;
+            double maxScale = Math.Min(1, Math.Min(ReferenceChordMeters / tipChord, 1.44 * ReferenceChordMeters / rootChord));
+            double maxSpacing = MaxSpacingChords * maxScale;
             double te = Math.Max(1, 1 / tip) * Math.Sqrt(Math.Min(1, tipThickness / 0.12));
+            if (tipChord >= NarrowTipChordMeters)
+            {
+                return this with
+                {
+                    BeyondTipLayerStepCapMeters = BeyondTipLayerStepCapMeters * tip, BeyondTipMaxSpacingMeters = BeyondTipMaxSpacingMeters * tip,
+                    TrailingEdgeSpacingChords = TrailingEdgeSpacingChords * te, TrailingEdgeFirstSpacingChords = TrailingEdgeFirstSpacingChords * te,
+                    MaxSpacingChords = maxSpacing
+                };
+            }
+
+            // Narrow/high-taper tips (< 48 mm): bound TE amplification to 2.6x (the 50 mm survey tip ratio) so ChordFractions always
+            // splits the last interval into a multi-step TE cluster below MaxSpacingChords, widen nose chord fraction modestly so tip LE
+            // faces hold 20+ prism layers, adapt core cell count to physical tip half-thickness, hold gentle cap-normal growth through
+            // 30 prism layers, and scale morph span with tip chord while keeping MorphEaseInMeters intact.
+            double teBounded = Math.Min(te, 2.6);
+            double noseScale = Math.Clamp(0.036 / tipChord, 1.0, 1.32);
+            double halfTip = 0.5 * tipChord * tipThickness;
+            int narrowCore = halfTip < 0.0032
+                ? Math.Clamp((int)Math.Round(CoreCells * Math.Sqrt(halfTip / 0.0040)), 6, CoreCells)
+                : CoreCells;
+            double morphScale = Math.Clamp(tip / 0.3, 0.6, 1.0);
             return this with
             {
-                BeyondTipLayerStepCapMeters = BeyondTipLayerStepCapMeters * tip, BeyondTipMaxSpacingMeters = BeyondTipMaxSpacingMeters * tip,
-                TrailingEdgeSpacingChords = TrailingEdgeSpacingChords * te, TrailingEdgeFirstSpacingChords = TrailingEdgeFirstSpacingChords * te,
-                MaxSpacingChords = MaxSpacingChords * Math.Min(1, Math.Min(ReferenceChordMeters / tipChord, 1.44 * ReferenceChordMeters / rootChord))
+                NoseSpacingChords = NoseSpacingChords * noseScale,
+                BeyondTipLayerStepCapMeters = BeyondTipLayerStepCapMeters * tip,
+                BeyondTipMaxSpacingMeters = BeyondTipMaxSpacingMeters * tip,
+                TrailingEdgeSpacingChords = TrailingEdgeSpacingChords * teBounded,
+                TrailingEdgeFirstSpacingChords = TrailingEdgeFirstSpacingChords * teBounded,
+                MaxSpacingChords = maxSpacing,
+                TipStationSpacingMeters = TipStationSpacingMeters * NarrowTipStationScale,
+                CoreCells = narrowCore,
+                CapFineLayers = Math.Max(CapFineLayers, (int)Math.Round(30 * Refinement)),
+                CapFineGrowth = Math.Min(CapFineGrowth, Math.Pow(1.005, 1.0 / Refinement)),
+                MorphSpanMeters = MorphSpanMeters * morphScale
             };
         }
 
         internal const double ReferenceChordMeters = 0.12;
+        internal const double NarrowTipChordMeters = 0.048;
+        internal const double SteepTipSlopeThreshold = 0.55;
+        internal const double NarrowTipStationScale = 1.36;
         /// <summary>The first-cell centre the lengths above were fitted at (metres), and the product's standard one.</summary>
         internal const double ReferenceFirstLayerHeightMeters = 1.4e-6;
     }
@@ -346,14 +380,42 @@ public static class StructuredWingMesh
         // 1. Chord fractions from the root section's upper-surface arc length (one set for every station and both surfaces).
         var ends = Placement.PlacedSections(source, [0.0, 1.0], Placement.ChordGrid(2001), cancellation);
         var fine = ends[0];
-        double rootChord = fine.Upper[^1].X - fine.Upper[0].X, tipChord = ends[1].Upper[^1].X - ends[1].Upper[0].X;
+        double rootChord = fine.Upper[^1].X - fine.Upper[0].X, rawTipChord = ends[1].Upper[^1].X - ends[1].Upper[0].X;
         Guard.Require(rootChord > 0, "CFD-CASE-NONFINITE");
-        if (!(tipChord > 0)) throw new ContractError("CFD-MESH-TIP", "The structured wing mesh needs a tip chord above zero.");
+        if (!(rawTipChord > 0)) throw new ContractError("CFD-MESH-TIP", "The structured wing mesh needs a tip chord above zero.");
+        double rawTipHalfZ = 0.5 * Enumerable.Range(0, Math.Min(ends[1].Upper.Count, ends[1].Lower.Count)).Max(i => ends[1].Upper[i].Z - ends[1].Lower[i].Z);
+        double tipChord = rawTipChord;
+        double tipThickness = 2.0 * rawTipHalfZ / rawTipChord;
+
+        // Spanwise wing stations depend only on halfSpan, TipStationSpacingMeters, h1, and wing spanwise growth.
+        // On narrow/steep tips, keep TipStationSpacingMeters within 1.36x at kTip (preserving MinWeight >= 0.05 across y = halfSpan) while
+        // growing tip strips faster below 260 um (1.38 vs 1.18, returning to 1.18 inboard and keeping BeyondStations <= 1.18 <= 1.20)
+        // so narrow-chord tip strips carry >= 20 prism layers without non-planar wall quads on curving inboard stations.
+        bool steepTip = MaxOuterPlanformSlope(source, halfSpan, cancellation) > Options.SteepTipSlopeThreshold;
+        bool adaptTip = rawTipChord < Options.NarrowTipChordMeters || steepTip;
+        var wingY = adaptTip
+            ? WingStationsAdaptedTip(halfSpan, o.TipStationSpacingMeters * Options.NarrowTipStationScale, 2.6e-4 / o.Refinement, 0.85 * 1000.0 * h1,
+                Math.Max(o.SpanwiseGrowth, Math.Pow(1.38, 1.0 / o.Refinement)), o.SpanwiseGrowth)
+            : WingStations(halfSpan, o.TipStationSpacingMeters, 0.85 * 1000.0 * h1, o.SpanwiseGrowth);
+        (double[] SmoothLe, double[] SmoothTe)? planformRelax = null;
+        double zAllowance = 0.00021;
+        if (steepTip)
+        {
+            planformRelax = ComputeRelaxedTipPlanform(source, wingY, halfSpan, cancellation);
+            tipChord = planformRelax.Value.SmoothTe[^1] - planformRelax.Value.SmoothLe[^1];
+        }
+        if (adaptTip && rawTipHalfZ > 1e-9)
+        {
+            double floorHalfZ = rawTipHalfZ + Math.Min(zAllowance, 0.45 * rawTipHalfZ);
+            double diff = rawTipHalfZ - floorHalfZ;
+            double effTipHalfZ = Math.Min(rawTipHalfZ * (tipChord / rawTipChord), 0.5 * (rawTipHalfZ + floorHalfZ + Math.Sqrt(diff * diff + 4e-10)));
+            tipThickness = 2.0 * effTipHalfZ / tipChord;
+        }
+
         // The wall cells and the far steps beyond the tip sit at the aspect limit, so they shorten with a thinner first layer: kept as they
         // were, 1.25 um gave an aspect ratio of 1064 in the far TE fan, and more than 1000 where the layer is thinned at the tip.
         double thin = Math.Min(1, firstLayerHeightMeters / Options.ReferenceFirstLayerHeightMeters);
         o = o with { MaxSpacingChords = o.MaxSpacingChords * thin, BeyondTipMaxSpacingMeters = o.BeyondTipMaxSpacingMeters * thin * derived.FarStepFactor };
-        double tipThickness = Enumerable.Range(0, Math.Min(ends[1].Upper.Count, ends[1].Lower.Count)).Max(i => ends[1].Upper[i].Z - ends[1].Lower[i].Z) / tipChord;
         o = o.ForWing(rootChord, tipChord, tipThickness);
         double[] xs = ChordFractions(fine, rootChord, o);
         // Below the thin cell, the chord fractions the thin cell uses (its maximum spacing, the same wing): the pole fan keeps their arc
@@ -367,8 +429,9 @@ public static class StructuredWingMesh
         // 2. Spanwise stations. On the wing: checkMesh's aspect ratio of a wall cell is about max(dx, dy) / h1, so the
         // spacing is 0.85 x 1000 x h1, clustered to the tip. Beyond the tip: from hB off the cap out to the lateral far field
         // (DerivedFor: the thin cell's h1 below 1.25 um, so the cap keeps the thin series; h1 otherwise).
-        var wingY = WingStations(halfSpan, o.TipStationSpacingMeters, 0.85 * 1000.0 * h1, o.SpanwiseGrowth);
         var wingSections = Placement.PlacedSections(source, [.. wingY.Select(v => Math.Clamp(v / halfSpan, 0, 1))], xs, cancellation);
+        if (adaptTip)
+            wingSections = ApplyAdaptedTipSections(wingSections, wingY, halfSpan, h1, rawTipHalfZ, zAllowance, planformRelax);
         var tip = wingSections[^1];
         CheckSection(tip, "tip");
         CheckSection(wingSections[0], "root");
@@ -416,7 +479,7 @@ public static class StructuredWingMesh
         // seam point over the next node made each cell's centre slide 85 degrees off its faces), and the nose's lines end at
         // one pole.
         var (tx, tz) = Outline(tip, ns);
-        var (stx, stz, pole, poleReach) = TipSeams(tx, tz, xs, tipChord);
+        var (stx, stz, pole, poleReach) = TipSeams(tx, tz, xs, tipChord, adaptTip);
         for (int m = 1; m <= M; m++) Union(KL(0, m), KL(0, 0));
         for (int t = pole; t < le; t++) Union(KL(t, M), KL(le, M));
         var canon = new int[nL];
@@ -562,10 +625,11 @@ public static class StructuredWingMesh
             // C-grid inner boundary: lower wake (outlet -> TE), wall loop, upper wake (TE -> outlet).
             double xTe = wx[0], zTe = wz[0];
             double teGap = Math.Sqrt((wx[1] - wx[0]) * (wx[1] - wx[0]) + (wz[1] - wz[0]) * (wz[1] - wz[0]));
-            // Past the tip the wake keeps the tip's stations, mapped from this station's TE to the outlet: rebuilt per station
-            // (a first spacing of dy / 300, a moving TE) they slid 7 mm between stations 2 mm apart and tilted the faces in y.
-            var wake = beyond ? new double[nw + 1] : WakeStations(xTe, xOut, nw, teGap);
-            if (beyond)
+            // Past the tip (and on high-taper / corner-rounded tips) the wake keeps the tip's stations, mapped from this station's TE
+            // to the outlet: rebuilt per station from a rapidly tapering teGap, mid-wake nodes slid tens of millimetres over sub-mm steps.
+            bool mappedWake = beyond || adaptTip;
+            var wake = mappedWake ? new double[nw + 1] : WakeStations(xTe, xOut, nw, teGap);
+            if (mappedWake)
             {
                 // Each tip-wake spacing gains the station's TE segment growth, shrinking by the wake growth per cell, and the run
                 // is scaled back to the outlet: the first cell follows the TE segment and neighbouring cells change by nearly the
@@ -665,12 +729,25 @@ public static class StructuredWingMesh
                 // at arc lengths d (scaled to the curve's length), not at q = d: at q = d the term q e'(q) stretched the steps through
                 // the bend, and the layer heights there grew by 1.27 per layer where the layers grow by 1.18. (Integrating along the
                 // direction instead moved each line off its curve by its own offset, and lines 8 um apart at the TE crossed.)
-                var curve = ArcLengths(ix[tau], iz[tau], nx[tau], nz[tau], ux, uz, bend, length, arcQ, arcS);
+                double noseMono = 0.0;
+                if (adaptTip && tau > teCol && tau < teCol + tw - 1)
+                {
+                    double wallFrac = (double)(tau - teCol) / (tw - 1);
+                    noseMono = SmoothStep(1.35 - 3.1 * Math.Abs(wallFrac - 0.5));
+                }
+                var curve = noseMono > 0
+                    ? ArcLengthsBlended(ix[tau], iz[tau], nx[tau], nz[tau], ux, uz, fx, fz, bend, length, noseMono, arcQ, arcS)
+                    : ArcLengths(ix[tau], iz[tau], nx[tau], nz[tau], ux, uz, bend, length, arcQ, arcS);
                 for (int j = 0; j <= J; j++)
                 {
                     int line = CL(tau, j);
                     if (j == J) { tmpX[line] = fx; tmpZ[line] = fz; continue; }
                     double q = AtArcLength(arcQ, arcS, d[j] * curve / length);
+                    if (noseMono > 0)
+                    {
+                        (tmpX[line], tmpZ[line]) = BlendedCLinePoint(ix[tau], iz[tau], nx[tau], nz[tau], ux, uz, fx, fz, bend, length, noseMono, q);
+                        continue;
+                    }
                     double beta = SmoothStep(q / bend);
                     double ex = (1 - beta) * nx[tau] + beta * ux, ez = (1 - beta) * nz[tau] + beta * uz;
                     tmpX[line] = ix[tau] + q * ex;
@@ -1334,7 +1411,7 @@ public static class StructuredWingMesh
     /// spacing as the chordwise spacing was refined, and past the tip the fan's last cell (a triangle, its centre a third out)
     /// met the column beside it (a quad as wide at the pole as at the ring, its centre half way) 75 degrees off (FR-074).
     /// </summary>
-    private static (double[] X, double[] Z, int Pole, double PoleReach) TipSeams(double[] wx, double[] wz, double[] xs, double chord)
+    private static (double[] X, double[] Z, int Pole, double PoleReach) TipSeams(double[] wx, double[] wz, double[] xs, double chord, bool adaptTip = false)
     {
         int le = xs.Length - 1, tw = 2 * le + 1;
         var midX = new double[le + 1];
@@ -1350,9 +1427,9 @@ public static class StructuredWingMesh
         }
         double half = 0.5 * Math.Sqrt((wx[nose] - wx[tw - 1 - nose]) * (wx[nose] - wx[tw - 1 - nose])
             + (wz[nose] - wz[tw - 1 - nose]) * (wz[nose] - wz[tw - 1 - nose])) / chord;
-        // At least 0.024: a thin nose put the fan's first line 30 degrees off the chord, and the cells either side of the seam there
-        // skewed 4.4 (limit 4) on a 9 % section, 3.75 on the example's 12 %.
-        double a = Math.Clamp(half, 0.024, 0.03);
+        // At least 0.024 on standard sections (0.014 on narrow/corner-relaxed thin tips so the pole tracks the nose's true centre of
+        // curvature rather than tilting the first core fan cell > 70 degrees against the C-grid wall cell).
+        double a = Math.Clamp(half, adaptTip ? 0.0185 : 0.024, 0.03);
         var sx = new double[le + 1];
         var sz = new double[le + 1];
         int pole = PoleIndex(xs, a);
@@ -1484,6 +1561,26 @@ public static class StructuredWingMesh
             y -= dy;
             fromTip.Add(y);
             dy *= growth;
+        }
+        int n = Math.Max(1, (int)Math.Ceiling(y / uniform));
+        for (int i = n - 1; i >= 0; i--) fromTip.Add(y * i / n);
+        fromTip.Reverse();
+        return fromTip;
+    }
+
+    private static List<double> WingStationsAdaptedTip(
+        double halfSpan, double tipSpacing, double handoverSpacing, double uniform, double tipGrowth, double inboardGrowth)
+    {
+        var fromTip = new List<double> { halfSpan };
+        double y = halfSpan, dy = tipSpacing;
+        int strip = 0;
+        while (dy < uniform && y - dy > uniform)
+        {
+            y -= dy;
+            fromTip.Add(y);
+            strip++;
+            // Hold rapid tip-strip growth below handoverSpacing so narrow tips carry >= 20 prism layers while curving inboard span keeps 1.18.
+            dy *= strip >= 1 && dy < handoverSpacing ? tipGrowth : inboardGrowth;
         }
         int n = Math.Max(1, (int)Math.Ceiling(y / uniform));
         for (int i = n - 1; i >= 0; i--) fromTip.Add(y * i / n);
@@ -1697,5 +1794,170 @@ public static class StructuredWingMesh
     {
         v = Math.Clamp(v, 0, 1);
         return v * v * (3 - 2 * v);
+    }
+
+    /// <summary>
+    /// Blends the monotonic-tangent C-line curve around the convex leading-edge nose (<paramref name="mono"/> = 1) into the standard
+    /// SmoothStep bend on the aft airfoil and wake (<paramref name="mono"/> = 0), preventing upward Z-reversal overshoot on swept/anhedral
+    /// narrow tips while keeping aft/wake lines strictly aligned with <see cref="FanNormals"/>.
+    /// </summary>
+    private static (double X, double Z) BlendedCLinePoint(
+        double ix, double iz, double nx, double nz, double ux, double uz, double fx, double fz,
+        double bend, double length, double mono, double q)
+    {
+        double b3 = bend / 3.0;
+        double omv = 1.0 - Math.Min(1.0, q / bend);
+        double w = b3 * (1.0 - omv * omv * omv);
+        double s = (q - w) / Math.Max(length - b3, 1e-12);
+        double mx = ix + w * nx + s * (fx - ix - b3 * nx);
+        double mz = iz + w * nz + s * (fz - iz - b3 * nz);
+        if (mono >= 1.0) return (mx, mz);
+        double beta = SmoothStep(q / bend);
+        double sx = ix + q * ((1.0 - beta) * nx + beta * ux);
+        double sz = iz + q * ((1.0 - beta) * nz + beta * uz);
+        return ((1.0 - mono) * sx + mono * mx, (1.0 - mono) * sz + mono * mz);
+    }
+
+    private static double ArcLengthsBlended(
+        double ix, double iz, double nx, double nz, double ux, double uz, double fx, double fz,
+        double bend, double length, double mono, double[] q, double[] s)
+    {
+        int n = q.Length - 1;
+        double px = ix, pz = iz;
+        q[0] = 0; s[0] = 0;
+        for (int k = 1; k <= n; k++)
+        {
+            double t = (double)k / n;
+            q[k] = length * t * t * t;
+            var (x, z) = BlendedCLinePoint(ix, iz, nx, nz, ux, uz, fx, fz, bend, length, mono, q[k]);
+            s[k] = s[k - 1] + Math.Sqrt((x - px) * (x - px) + (z - pz) * (z - pz));
+            px = x; pz = z;
+        }
+        return s[n];
+    }
+
+    /// <summary>
+    /// Samples the outer 10 % of the half-span on a 2-point chord grid to detect CAD-sculpted tip corners whose leading or trailing
+    /// planform rail exceeds <see cref="Options.SteepTipSlopeThreshold"/> (|dX/dY| &gt; 0.55). Linear-taper wings have |dX/dY| &lt; 0.37.
+    /// </summary>
+    private static double MaxOuterPlanformSlope(byte[] source, double halfSpan, CancellationToken cancellation)
+    {
+        if (!(halfSpan > 0)) return 0;
+        double[] etas = [0.90, 0.93, 0.955, 0.975, 0.985, 0.992, 0.996, 0.9985, 1.0];
+        var probe = Placement.PlacedSections(source, etas, [0.0, 1.0], cancellation);
+        double maxSlope = 0;
+        for (int i = 1; i < etas.Length; i++)
+        {
+            double dy = (etas[i] - etas[i - 1]) * halfSpan;
+            if (!(dy > 0)) continue;
+            double dLe = Math.Abs(probe[i].Upper[0].X - probe[i - 1].Upper[0].X) / dy;
+            double dTe = Math.Abs(probe[i].Upper[^1].X - probe[i - 1].Upper[^1].X) / dy;
+            maxSlope = Math.Max(maxSlope, Math.Max(dLe, dTe));
+        }
+        return maxSlope;
+    }
+
+    /// <summary>
+    /// Smoothly bounds outer-corner planform rail slopes |dX/dY| over the outermost min(7.2 % half-span, 32 mm) so y = const station
+    /// planes do not shear C-grid and core cells past the non-orthogonality and corner-tilt limits, while clamping rails inside the
+    /// authored [minX, maxX] envelope for R5 bounding-box and area compliance.
+    /// </summary>
+    private static (double[] SmoothLe, double[] SmoothTe) ComputeRelaxedTipPlanform(
+        byte[] source, IReadOnlyList<double> wingY, double halfSpan, CancellationToken cancellation)
+    {
+        int n = wingY.Count;
+        var ends = Placement.PlacedSections(source, [.. wingY.Select(v => Math.Clamp(v / halfSpan, 0, 1))], [0.0, 1.0], cancellation);
+        var rawLe = new double[n];
+        var rawTe = new double[n];
+        double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
+        for (int k = 0; k < n; k++)
+        {
+            rawLe[k] = ends[k].Upper[0].X;
+            rawTe[k] = ends[k].Upper[^1].X;
+            minX = Math.Min(minX, rawLe[k]);
+            maxX = Math.Max(maxX, rawTe[k]);
+        }
+        var smoothLe = (double[])rawLe.Clone();
+        var smoothTe = (double[])rawTe.Clone();
+        double relaxSpan = Math.Min(0.072 * halfSpan, 0.032);
+        double fullSpan = Math.Min(0.016 * halfSpan, 0.007);
+        double yStart = halfSpan - relaxSpan;
+        double yFull = halfSpan - fullSpan;
+        static double ClampSlope(double s, double cap)
+        {
+            double a = Math.Abs(s), knee = 0.75 * cap;
+            if (a <= knee) return s;
+            double room = cap - knee;
+            return Math.Sign(s) * (knee + room * Math.Tanh((a - knee) / room));
+        }
+        for (int k = 1; k < n; k++)
+        {
+            if (wingY[k] <= yStart) continue;
+            double dy = wingY[k] - wingY[k - 1];
+            if (!(dy > 0)) continue;
+            double blend = SmoothStep((wingY[k] - yStart) / Math.Max(yFull - yStart, 1e-9));
+            double cap = (1.0 - blend) * 1.25 + blend * 0.14;
+            double dLe = (rawLe[k] - rawLe[k - 1]) / dy;
+            double dTe = (rawTe[k] - rawTe[k - 1]) / dy;
+            smoothLe[k] = Math.Clamp(smoothLe[k - 1] + ClampSlope(dLe, cap) * dy, minX, maxX);
+            smoothTe[k] = Math.Clamp(smoothTe[k - 1] + ClampSlope(dTe, cap) * dy, smoothLe[k] + 1e-4, maxX);
+        }
+        return (smoothLe, smoothTe);
+    }
+
+    private static IReadOnlyList<PlacedSection> ApplyAdaptedTipSections(
+        IReadOnlyList<PlacedSection> sections, IReadOnlyList<double> wingY, double halfSpan, double h1,
+        double rawTipHalfZ, double zAllowance, (double[] SmoothLe, double[] SmoothTe)? planformRelax)
+    {
+        var result = new PlacedSection[sections.Count];
+        double teFloorSpan = Math.Min(0.025 * halfSpan, 0.010);
+        double yTeFloorStart = halfSpan - teFloorSpan;
+        double floorHalfZ = rawTipHalfZ + Math.Min(zAllowance, 0.45 * rawTipHalfZ);
+        for (int k = 0; k < sections.Count; k++)
+        {
+            var s = sections[k];
+            double rawLe = s.Upper[0].X, rawTe = s.Upper[^1].X;
+            double targetLe = planformRelax is { } rLe ? rLe.SmoothLe[k] : rawLe;
+            double targetTe = planformRelax is { } rTe ? rTe.SmoothTe[k] : rawTe;
+            bool movedPlanform = Math.Abs(targetLe - rawLe) > 1e-14 || Math.Abs(targetTe - rawTe) > 1e-14;
+            double teBlend = wingY[k] > yTeFloorStart ? SmoothStep((wingY[k] - yTeFloorStart) / Math.Max(teFloorSpan, 1e-9)) : 0;
+            if (!movedPlanform && teBlend <= 0)
+            {
+                result[k] = s;
+                continue;
+            }
+            double rawChord = rawTe - rawLe, newChord = targetTe - targetLe;
+            double scaleX = newChord / rawChord;
+            int count = Math.Min(s.Upper.Count, s.Lower.Count);
+            double maxHalfZ = 0;
+            for (int i = 0; i < count; i++) maxHalfZ = Math.Max(maxHalfZ, 0.5 * Math.Abs(s.Upper[i].Z - s.Lower[i].Z));
+            // Smoothly level outer-millimetre thickness pinch toward floorHalfZ (within R5's 0.3 mm box tolerance) so d(halfZ)/dY
+            // vanishes at kTip instead of rotating upper-surface C-grid normals > 30 degrees across the last station step.
+            double diff = maxHalfZ - floorHalfZ;
+            double softFloor = 0.5 * (maxHalfZ + floorHalfZ + Math.Sqrt(diff * diff + 4e-10));
+            double targetHalfZ = Math.Min(maxHalfZ * Math.Max(1.0, scaleX), softFloor);
+            double scaleZ = maxHalfZ > 1e-9 ? targetHalfZ / maxHalfZ : 1.0;
+            var upper = new Point3[s.Upper.Count];
+            var lower = new Point3[s.Lower.Count];
+            for (int i = 0; i < count; i++)
+            {
+                double uUp = (s.Upper[i].X - rawLe) / rawChord;
+                double uLo = (s.Lower[i].X - rawLe) / rawChord;
+                double midZ = 0.5 * (s.Upper[i].Z + s.Lower[i].Z);
+                double halfZ = scaleZ * 0.5 * (s.Upper[i].Z - s.Lower[i].Z);
+                // Keep LE (i == 0) and sharp TE (i == count - 1) exact; provide a ~10 um interior aft half-thickness floor near
+                // the cap so the TE fan's centroid does not sit > 70 degrees off the first C-grid wall cell on razor-thin tips.
+                if (teBlend > 0 && i > 0 && i < count - 1)
+                {
+                    double hTe = 3.6 * h1 * teBlend * SmoothStep((0.5 * (uUp + uLo) - 0.3) / 0.4);
+                    int sign = halfZ >= 0 ? 1 : -1;
+                    halfZ = sign * Math.Sqrt(halfZ * halfZ + hTe * hTe);
+                }
+                upper[i] = new Point3(targetLe + uUp * newChord, s.Upper[i].Y, midZ + halfZ);
+                lower[i] = new Point3(targetLe + uLo * newChord, s.Lower[i].Y, midZ - halfZ);
+            }
+            result[k] = s with { Upper = upper, Lower = lower };
+        }
+        return result;
     }
 }
