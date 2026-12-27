@@ -213,7 +213,54 @@ public sealed record FlowArtifactBundle(
     /// <summary>True when synthesized locally from 3D VLM + strip + 2D PanelMethod before a 3D OpenFOAM solve has completed (omitted when false).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsLocalSynthesis { get; init; }
+
+    /// <summary>True when produced live by the transient GPU D3Q19 Lattice Boltzmann fluid explorer (omitted when false).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsLiveGpuSimulation { get; init; }
 }
+
+/// <summary>One GPU-advected 3D massless tracer particle comet trail shaded by local normalized speed <c>|U|/U_inf</c> and vorticity.</summary>
+public sealed record LiveParticleTrail3D(
+    IReadOnlyList<FlowPoint3D> Points,
+    double SpeedRatio,
+    double VorticityNorm);
+
+/// <summary>One 3D volumetric iso-cloud splat extracted from the GPU LBM grid (<c>Q</c>-criterion vortex plume or low-pressure cavitation pocket).</summary>
+public sealed record LiveIsoCloudSplat3D(
+    double X,
+    double Y,
+    double Z,
+    double RadiusMeters,
+    double Intensity,
+    bool IsCavitationPocket);
+
+/// <summary>Per-frame hardware and hydrodynamic telemetry emitted by the live GPU D3Q19 LBM explorer (IO1–IO12).</summary>
+public sealed record LiveGpuSimulationTelemetry(
+    string AdapterName,
+    bool IsHardwareGpu,
+    int Nx,
+    int Ny,
+    int Nz,
+    int TotalSteps,
+    int GeometryUpdates,
+    double Mlups,
+    double FrameComputeMs,
+    double SpeedKnots,
+    double AlphaDeg,
+    double Cl,
+    double Cd,
+    double LiftNewtons,
+    double DragNewtons,
+    double MinCp,
+    double DensityResidualRms,
+    bool IsPaused);
+
+/// <summary>Immutable visual and diagnostic frame emitted by the live GPU D3Q19 LBM fluid explorer.</summary>
+public sealed record LiveGpuFlowFrame(
+    FlowArtifactBundle Bundle,
+    IReadOnlyList<LiveParticleTrail3D> ParticleTrails,
+    IReadOnlyList<LiveIsoCloudSplat3D> IsoCloudSplats,
+    LiveGpuSimulationTelemetry Telemetry);
 
 /// <summary>Type-2 immutable <c>FoilReq 2.0</c> snapshot stored inside <c>Envelope.Studio</c> as <c>&lt;= 1,024 B</c> UTF-8 chunks (ADR-0015).</summary>
 public sealed record FoilReq2VersionRecord(

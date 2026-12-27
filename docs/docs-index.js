@@ -8272,7 +8272,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4c0d30ada5fb15bb0a336c23ae6a63400d2cbc43cee13c4d3147c8a62964e601"
+      "sourceSha256": "6052055e05949d7ffa6cc1ae47990cf2a7ccd095747f994c168aac690bb48afe"
     },
     {
       "id": "domain-experts",
@@ -10977,23 +10977,23 @@ window.DOCS_INDEX = {
       "type": "doc",
       "status": "proposed",
       "owner": "@neon-wave7-coordinator",
-      "phase": "proposal — /create-proposal (Horizon 1 shipped in Wave 7; Horizon 2 exploratory GPU LBM roadmap)",
+      "phase": "proposal — /create-proposal (Horizon 1 shipped in Wave 7; Horizon 2 Live GPU D3Q19 LBM Explorer shipped in Wave 7B)",
       "reviewBy": "2027-06-27",
       "reviewSuggested": [],
-      "summary": "Explains the four GPU architectural pillars behind Ansys Discovery Live's sub-second interactive 3D fluid visualizations (explicit GPU Lattice Boltzmann on immersed voxel grids, zero PCIe CPU-GPU readback via shared VRAM compute/render buffers, instant SDF solid-fraction updates on CAD edits, and shader-side particle/LIC/ray-march rendering) and defines a two-horizon architecture for CFD-Workbench on Windows x64 and Windows ARM64: Horizon 1 (<80 ms 3D VLM+Panel+BL field synthesis + 5 one-click ParaView-grade presets + 1 Hz in-situ OpenFOAM streaming, delivered in Wave 7) and Horizon 2 (cross-vendor DX12/Vulkan/WebGPU D3Q27 Cumulant LBM live GPU solver sharing textures directly with the viewport).",
+      "summary": "Explains the four GPU architectural pillars behind Ansys Discovery Live's sub-second interactive 3D fluid visualizations (explicit GPU Lattice Boltzmann on immersed voxel grids, GPU-resident compute-to-visual particle advection and iso-cloud harvesting without full-grid PCIe readback, instant SDF solid-mask hot-swaps on CAD/AoA edits, and 1-click shader/canvas visualization presets) and documents CFD-Workbench's two-horizon delivery on Windows x64 and Windows ARM64: Horizon 1 (<80 ms 3D VLM+Panel+BL field synthesis + 5 one-click ParaView-grade presets, Wave 7) and Horizon 2 (inbox Direct3D 11 DirectCompute cs_5_0 D3Q19 Smagorinsky LES Live GPU Fluid Explorer verified at 915.3 MLUPS on NVIDIA RTX Spark N1X with automatic WARP fallback, Wave 7B).",
       "tags": [
         "proposal",
         "gpu",
         "ansys-discovery-live",
         "lattice-boltzmann",
+        "directcompute",
+        "d3d11",
         "visualization",
         "paraview",
         "streamlines",
         "cavitation",
         "wingtip-vortex",
         "skia",
-        "vulkan",
-        "dx12",
         "arm64"
       ],
       "links": [
@@ -11022,10 +11022,10 @@ window.DOCS_INDEX = {
         {
           "kind": "flowchart",
           "title": "1. How Ansys Discovery Live achieves near-real-time GPU visualization while simulations run",
-          "mermaid": "flowchart LR\n    CAD[\"Live CAD B-Spline / B-Rep Edit\"] -->|\"1. < 5 ms GPU SDF Voxelization (No Body-Fitted Remesh)\"| VOX[\"GPU VRAM 3D Voxel Occupancy & Wall Distance Buffer\"]\n    VOX -->|\"2. Explicit D3Q19/D3Q27 LBM Compute Kernel (200-1,500 MLUPS)\"| FIELD[\"Shared GPU VRAM 3D Texture (U, p, Q-criterion, Cp)\"]\n    FIELD -->|\"3. Zero PCIe Readback (Compute-to-Render Interop)\"| SHADER[\"GPU Vertex/Fragment Shaders: RK2 Particle Advection, Ray-Marched Iso-Pockets, 3D Glyphs\"]\n    SHADER -->|\"60 FPS Framebuffer\"| SCREEN[\"Interactive 3D Viewport\"]"
+          "mermaid": "flowchart LR\n    CAD[\"Live CAD / Section / AoA / Speed Edit\"] -->|\"1. < 10 ms Immersed SDF Voxel Hot-Swap (No Body-Fitted Remesh)\"| VOX[\"GPU VRAM 3D Voxel SolidMask (Current + WasSolid + Wall Normal)\"]\n    VOX -->|\"2. Explicit D3Q19 Smagorinsky LES Compute Kernel (~915 MLUPS)\"| FIELD[\"GPU VRAM Macro Buffer (U, rho, Cp, Q-criterion)\"]\n    FIELD -->|\"3. GPU-Resident RK2 Comet Advection & Surface/Cloud Harvest (Zero Full-Grid Readback)\"| HARVEST[\"Compact Visual Packet: 3D Comet Trails + Iso-Clouds + Surface Cp/Cf + CL(t)/CD(t)\"]\n    HARVEST -->|\"25-30+ FPS Live Skia 3D Viewport\"| SCREEN[\"Interactive Studio & Results 3D Canvas\"]"
         }
       ],
-      "sourceSha256": "7370cc0091e38a0d811c31ff889fe70aa7a77281783c0504fc0d941c72479d9e"
+      "sourceSha256": "1257760aedbb7c08f236677004e87aa6089d2b92d15801679a4b5b4cf53964aa"
     },
     {
       "id": "proposal-multi-model-rigor-foil-design",
@@ -34850,5 +34850,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "552c1c03484ca97493035bd76296b7370ae13619dc8df85d19c283cd2df75448"
+  "graphSha256": "f1a08e27015de2c9a00200bbbd01fd29adc2419d1cff6d7e7a0618bc0b0a886b"
 };
