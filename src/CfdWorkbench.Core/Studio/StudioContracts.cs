@@ -28,6 +28,61 @@ public enum StudioProofStatus
 /// <summary>3D Cartesian point in body axes (metres, +x aft, +y starboard, +z up).</summary>
 public sealed record FlowPoint3D(double X, double Y, double Z);
 
+/// <summary>
+/// One-click ParaView-grade 3D flow visualization preset selectable in CFD Studio and Area 6 Results without manual filter setup.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum FlowVisualizationPreset
+{
+    Custom = 0,
+    VelocityVectorsAndForces = 1,
+    SurfacePressureAndSeparation = 2,
+    StreamlinesAndSpanwiseSlices = 3,
+    WingtipVortices = 4,
+    Cavitation = 5
+}
+
+/// <summary>One 3D off-body or boundary-layer-edge velocity vector glyph sample (<c>|U|/U_inf</c>) for the Velocity Vectors &amp; Forces preset.</summary>
+public sealed record FlowVelocityVector3D(
+    double X,
+    double Y,
+    double Z,
+    double Ux,
+    double Uy,
+    double Uz,
+    double SpeedRatio);
+
+/// <summary>One spanwise strip hydrodynamic force vector sample (Lift &amp; Drag vectors anchored at quarter-chord) for the Velocity Vectors &amp; Forces preset.</summary>
+public sealed record FlowSpanForceVector3D(
+    double Eta,
+    double X,
+    double Y,
+    double Z,
+    double LiftFx,
+    double LiftFy,
+    double LiftFz,
+    double DragFx,
+    double DragFy,
+    double DragFz,
+    double LiftPerMeterN,
+    double DragPerMeterN,
+    double LocalCl,
+    double LocalCd);
+
+/// <summary>One 3D cavitation risk / inception envelope pocket highlighting surface regions where <c>-Cp &gt;= sigma / 1.15</c>.</summary>
+public sealed record FlowCavitationPocket3D(
+    string PocketId,
+    bool IsUpper,
+    double EtaStart,
+    double EtaEnd,
+    double XOverCStart,
+    double XOverCEnd,
+    double PeakNegCp,
+    double SigmaRef,
+    double MinMarginRatio,
+    double? MinVCritKnots,
+    IReadOnlyList<FlowPoint3D> Polygon3D);
+
 /// <summary>One mapped wall-surface CFD sample on the wing surface for 3D flow rendering and 2D section slicing (ADR-0016).</summary>
 public sealed record FlowSurfaceSample(
     double Eta,
@@ -142,6 +197,22 @@ public sealed record FlowArtifactBundle(
     /// <summary>Why the streamlines or the tip-vortex core are not drawn, in plain words; null when both are drawn from the solved flow.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FlowFieldNote { get; init; }
+
+    /// <summary>Optional 3D velocity vector glyph samples for the 1-click Velocity Vectors &amp; Forces preset (omitted when null so older bundle hashes stay identical).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<FlowVelocityVector3D>? VelocityVectors { get; init; }
+
+    /// <summary>Optional spanwise Lift &amp; Drag force vector samples for the 1-click Velocity Vectors &amp; Forces preset (omitted when null).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<FlowSpanForceVector3D>? SpanForceVectors { get; init; }
+
+    /// <summary>Optional 3D cavitation risk iso-pockets for the 1-click Cavitation preset (omitted when null).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<FlowCavitationPocket3D>? CavitationPockets { get; init; }
+
+    /// <summary>True when synthesized locally from 3D VLM + strip + 2D PanelMethod before a 3D OpenFOAM solve has completed (omitted when false).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsLocalSynthesis { get; init; }
 }
 
 /// <summary>Type-2 immutable <c>FoilReq 2.0</c> snapshot stored inside <c>Envelope.Studio</c> as <c>&lt;= 1,024 B</c> UTF-8 chunks (ADR-0015).</summary>

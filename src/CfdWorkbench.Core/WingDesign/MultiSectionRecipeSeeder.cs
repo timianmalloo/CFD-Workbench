@@ -48,11 +48,21 @@ public static class MultiSectionRecipeSeeder
         var trail = new double[railX.Length];
         double x1 = railX[1];
         double denomSweep = 1.0 - x1;
+        bool straightMedian = spec.PlanformOutline == PlanformOutline.StraightMedian && Math.Abs(spec.SweepQuarterChordDeg) < 1e-6;
+        bool inflectedTip = spec.PlanformOutline is PlanformOutline.SweptInflectedSurf or PlanformOutline.MoustacheSurf;
         for (int i = 0; i < railX.Length; i++)
         {
             double chord = spec.RootChordMeters * g[i];
             double sweepFrac = i <= 1 ? 0.0 : (railX[i] - x1) / denomSweep;
-            double le = spec.RootChordMeters * (1.0 - g[i]) * 0.25 + halfSpan * sweepFrac * tanSweep;
+            double inflectionOffset = 0.0;
+            if (inflectedTip && sweepFrac > 0.72)
+            {
+                // Subtle outer-tip leading-edge inflection ("tip fence /moustache inflection") reducing tip pitch moment and breach air path.
+                double u = (sweepFrac - 0.72) / 0.28;
+                inflectionOffset = -0.10 * spec.RootChordMeters * taper * u * u;
+            }
+            double anchor = straightMedian ? 0.32 : 0.25;
+            double le = spec.RootChordMeters * (1.0 - g[i]) * anchor + halfSpan * sweepFrac * tanSweep + inflectionOffset;
             lead[i] = le;
             trail[i] = le + chord;
         }
@@ -275,15 +285,26 @@ public static class MultiSectionRecipeSeeder
         for (int i = 2; i < x.Length - 1; i++)
         {
             double t = (x[i] - x1) / denom;
+            double ell = Math.Sqrt(Math.Max(0.0, 1.0 - t * t));
             double factor = outline switch
             {
                 PlanformOutline.Tapered => 1.0 - t,
-                PlanformOutline.Elliptical => Math.Sqrt(Math.Max(0.0, 1.0 - t * t)),
+                PlanformOutline.Elliptical => ell,
                 // Prandtl bell-shifted outline: (1 - t)^(3/2) via repeated mul + sqrt (zero Math.Pow, Ruling 157).
                 PlanformOutline.Bell => (1.0 - t) * Math.Sqrt(Math.Max(0.0, 1.0 - t)),
+                // High-AR reflex glider (AR 14 class): fuller mid-chord plateau tapering cleanly near outer 22% span.
+                PlanformOutline.ReflexHighAspect => 0.68 * ell + 0.32 * (1.0 - t * t),
+                // Rear-balanced high-camber low-sweep glider (AR 10.6-12 class): sustained mid-span chord for low stall speed.
+                PlanformOutline.LowSweepHighCamber => Math.Sqrt(Math.Max(0.0, 1.0 - 0.90 * t * t)) * (1.0 - 0.12 * t * t),
+                // Swept inflected surf carver (AR 8.1-8.8 class): progressive surf taper with inflected tip fence retention.
+                PlanformOutline.SweptInflectedSurf => (1.0 - 0.72 * t * t - 0.28 * t * t * t),
+                // Straight-median high-speed/surf outline: symmetric elliptical-parabolic chord decay along zero-sweep median.
+                PlanformOutline.StraightMedian => 0.58 * ell + 0.42 * (1.0 - t),
+                // Moustache compound-arch pocket wave carver: fuller inner third transitioning to agile surf tip.
+                PlanformOutline.MoustacheSurf => (1.0 - t) * (0.42 + 0.58 * Math.Sqrt(Math.Max(0.0, 1.0 - t))),
                 _ => 1.0 - t
             };
-            g[i] = taper + (1.0 - taper) * factor;
+            g[i] = taper + (1.0 - taper) * Math.Clamp(factor, 0.0, 1.0);
         }
         g[^1] = taper;
         return g;
@@ -300,9 +321,29 @@ public static class MultiSectionRecipeSeeder
             ArchFamily.Dihedral => mag,
             ArchFamily.Anhedral => -mag,
             ArchFamily.Gull => -mag,
+            ArchFamily.Moustache => -mag,
             _ => angleDeg
         };
         double tipZ = halfSpan * Math.Tan(signedDeg * PlacementRule.RadiansPerDegree);
+
+        if (arch == ArchFamily.Moustache)
+        {
+            // Compound W / Moustache arch: G1-flat root rising gently to +28% |tipZ| around eta ~ 0.34,
+            // then inflecting smoothly downward into outer anhedral droop (tipZ < 0) at the wingtip.
+            var ym = new double[x.Length];
+            double absTip = Math.Abs(tipZ);
+            double x1 = x[1];
+            double denom = 1.0 - x1;
+            for (int i = 2; i < x.Length; i++)
+            {
+                double t = (x[i] - x1) / denom;
+                double hump = 1.85 * absTip * t * t * (1.0 - t) * (1.0 - t);
+                double droop = tipZ * t * t * t;
+                ym[i] = hump + droop;
+            }
+            ym[^1] = tipZ;
+            return ym;
+        }
 
         if (arch != ArchFamily.Gull)
             return SmoothRootChannel(x, tipZ);

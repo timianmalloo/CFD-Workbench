@@ -5,14 +5,20 @@ public enum ArchFamily
     Flat,
     Anhedral,
     Dihedral,
-    Gull
+    Gull,
+    Moustache
 }
 
 public enum PlanformOutline
 {
     Tapered,
     Elliptical,
-    Bell
+    Bell,
+    ReflexHighAspect,
+    LowSweepHighCamber,
+    SweptInflectedSurf,
+    StraightMedian,
+    MoustacheSurf
 }
 
 public sealed record SpanStationSpec(

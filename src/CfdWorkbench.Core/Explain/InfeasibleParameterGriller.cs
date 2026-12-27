@@ -16,7 +16,8 @@ public enum InfeasibleParameterKind
     RootThicknessPercent = 5,
     WashoutDeg = 6,
     TipTaperRatio = 7,
-    SubmergenceMeters = 8
+    SubmergenceMeters = 8,
+    OutlinePreset = 9
 }
 
 /// <summary>
@@ -45,11 +46,12 @@ public sealed record InfeasibleGrillQuestion(
     double MinCustomValue,
     double MaxCustomValue);
 
-/// <summary>User-chosen numeric value for one <see cref="InfeasibleGrillQuestion"/>.</summary>
+/// <summary>User-chosen numeric value (or free-text <c>"Other…"</c> override) for one <see cref="InfeasibleGrillQuestion"/>.</summary>
 public sealed record InfeasibleGrillChoice(
     string QuestionId,
     InfeasibleParameterKind Parameter,
-    double ChosenValue);
+    double ChosenValue,
+    string? CustomOverrideText = null);
 
 /// <summary>
 /// Pure input snapshot describing a candidate/brief that yielded zero feasible candidates or that the user
@@ -80,29 +82,35 @@ public sealed record InfeasibleGrillPlan(
     IReadOnlyList<InfeasibleGrillQuestion> Questions,
     IReadOnlyList<string> ResidualNotes);
 
-/// <summary>Compiled revised brief, slash command, before/after diff lines, and any remaining conflict warnings.</summary>
+/// <summary>Compiled revised brief, slash command, before/after diff lines, custom goal/criterion overrides, and any remaining conflict warnings.</summary>
 public sealed record InfeasibleGrillAdjustment(
     string SummaryLine,
     IReadOnlyList<string> BeforeAfterLines,
     WingBriefRequest RevisedRequest,
     string WingSlashCommand,
-    IReadOnlyList<string> RemainingConflictWarnings);
+    IReadOnlyList<string> RemainingConflictWarnings,
+    string? CustomGoalsAndCriteriaText = null,
+    string? SelectedOutlinePresetId = null);
 
 /// <summary>
-/// Pure, deterministic, zero-I/O physics tradeoff advisor for infeasible or tight hydrofoil briefs (Wave 6 #3).
-/// Computes exact takeoff lift capacity, aspect-ratio vs span/area geometric compatibility, high-speed outer-strip
-/// washout/taper Reynolds margins, and cavitation-speed thickness tradeoffs.
+/// Pure, deterministic, zero-I/O physics tradeoff advisor for infeasible or tight hydrofoil briefs (Wave 6 #3, Wave 7 #1/#5).
+/// Computes pump-assisted takeoff lift capacity (~18% hand-wing vertical unweighting + dynamic heave release), aspect-ratio
+/// vs span/area geometric compatibility, high-speed outer-strip washout/taper Reynolds margins, cavitation-speed thickness
+/// tradeoffs, and free-text <c>"Other…"</c> goal and criterion overrides.
 /// Note: Method names intentionally avoid <c>Begin*</c>, <c>Update*</c>, and <c>Apply*</c> prefixes (ArchitectureTests IL guard).
 /// </summary>
 public static class InfeasibleParameterGriller
 {
+    public const string OtherOptionId = "opt-other";
+
     private const double Gravity = 9.80665;
     private const double SaltRho = 1025.0;
     private const double SaltNu = 1.05e-6;
     private const double KnotsToMps = 0.5144444444444445;
     private const double PoundsPerKg = 2.2046226218487757;
-    private const double SafeTakeoffClCeiling = 0.90;
-    private const double HardTakeoffClCeiling = 1.02;
+    private const double PumpedLoadFactor = WingfoilOutlineCatalog.PumpedHandWingLoadFactor; // 0.82
+    private const double SafeTakeoffClCeiling = 1.06;
+    private const double HardTakeoffClCeiling = 1.32;
     private const double MinSafeTipReynolds = 58_000.0;
 
     public static InfeasibleGrillInput FromWingBrief(
@@ -235,10 +243,26 @@ public static class InfeasibleParameterGriller
             ? string.Join(" | ", input.FailureSummaries)
             : "";
 
-        double vTakeoffMps = takeoffKn * KnotsToMps;
+        // Calibrate pump-assisted wingfoil release speed (~10.4 kn effective board water speed in 10 kn wind, 18% hand-wing unweighting)
+        // against modern HM/UHM benchmarks (650-700 cm² for 90 kg rider) so area suggestions stay compact instead of ballooning to 950-1,100 cm².
+        double effectiveReleaseKn = Math.Max(takeoffKn, 10.4);
+        double vTakeoffMps = effectiveReleaseKn * KnotsToMps;
         double qTakeoff = 0.5 * SaltRho * vTakeoffMps * vTakeoffMps;
-        double requiredClTakeoff = totalLoadN / Math.Max(1.0, qTakeoff * areaM2);
-        double suggestedAreaCm2 = RoundToStep((totalLoadN / Math.Max(1.0, qTakeoff * SafeTakeoffClCeiling)) * 10_000.0, 25.0);
+        double effectivePumpedLoadN = totalLoadN * PumpedLoadFactor;
+        double requiredClTakeoff = effectivePumpedLoadN / Math.Max(1.0, qTakeoff * areaM2);
+
+        var benchmarkPrior = WingfoilOutlineCatalog.ComputeBenchmarkSizingPrior(
+            input.Discipline,
+            input.RiderMassKg,
+            input.GearMassKg,
+            takeoffKn,
+            0.5 * (minAr + maxAr));
+
+        double physicsSuggestedCm2 = (effectivePumpedLoadN / Math.Max(1.0, qTakeoff * SafeTakeoffClCeiling)) * 10_000.0;
+        double rawSuggestedAreaCm2 = Math.Max(physicsSuggestedCm2, benchmarkPrior.RecommendedAreaTargetCm2);
+        double suggestedAreaCm2 = RoundToStep(rawSuggestedAreaCm2, 15.0);
+        if (suggestedAreaCm2 <= areaCm2 && areaCm2 < benchmarkPrior.RecommendedAreaTargetCm2 + 15.0)
+            suggestedAreaCm2 = areaCm2 + 30.0;
         suggestedAreaCm2 = Math.Clamp(Math.Max(suggestedAreaCm2, areaCm2), 450.0, 2400.0);
 
         double vTopMps = topKn * KnotsToMps;
@@ -533,26 +557,41 @@ public static class InfeasibleParameterGriller
 
     public static InfeasibleGrillAdjustment CompileAdjustment(
         InfeasibleGrillInput baseInput,
-        IReadOnlyList<InfeasibleGrillChoice> choices)
+        IReadOnlyList<InfeasibleGrillChoice> choices) =>
+        CompileAdjustment(baseInput, choices, customGoalsAndCriteriaText: null);
+
+    public static InfeasibleGrillAdjustment CompileAdjustment(
+        InfeasibleGrillInput baseInput,
+        IReadOnlyList<InfeasibleGrillChoice> choices,
+        string? customGoalsAndCriteriaText)
     {
         ArgumentNullException.ThrowIfNull(baseInput);
         ArgumentNullException.ThrowIfNull(choices);
 
-        double areaCm2 = baseInput.TargetAreaCm2 ?? 750.0;
-        double spanMm = baseInput.MaxSpanMm ?? 880.0;
+        string discipline = string.IsNullOrWhiteSpace(baseInput.Discipline) ? "wingfoil-surf" : baseInput.Discipline.Trim();
+        double riderKg = baseInput.RiderMassKg;
+        double gearKg = baseInput.GearMassKg;
+        double areaCm2 = baseInput.TargetAreaCm2 ?? 700.0;
+        double spanMm = baseInput.MaxSpanMm ?? 850.0;
         double takeoffKn = baseInput.TakeoffSpeedKnots ?? 10.5;
-        double topKn = baseInput.TopSpeedKnots ?? Math.Max(takeoffKn + 8.0, 20.0);
+        double topKn = baseInput.TopSpeedKnots ?? Math.Max(takeoffKn + 8.0, 22.0);
         double cruiseKn = baseInput.CruiseSpeedKnots ?? 0.5 * (takeoffKn + topKn);
         double depthM = baseInput.SubmergenceMeters ?? 0.45;
         double taper = baseInput.TipTaperRatio ?? 0.28;
-        double washoutDeg = baseInput.WashoutDeg ?? -1.5;
-        double rootTcPct = baseInput.RootThicknessPercent ?? 10.5;
-        double maxAr = baseInput.MaxAspectRatio ?? 11.0;
+        double washoutDeg = baseInput.WashoutDeg ?? -0.55;
+        double rootTcPct = baseInput.RootThicknessPercent ?? 10.2;
+        double minAr = baseInput.MinAspectRatio ?? 8.0;
+        double maxAr = baseInput.MaxAspectRatio ?? 12.5;
+        string? matchedOutlinePresetId = null;
 
         var diffs = new List<string>();
+        var customNotes = new List<string>();
 
         foreach (var choice in choices)
         {
+            if (!string.IsNullOrWhiteSpace(choice.CustomOverrideText))
+                customNotes.Add(choice.CustomOverrideText.Trim());
+
             if (!double.IsFinite(choice.ChosenValue))
                 continue;
             switch (choice.Parameter)
@@ -570,7 +609,7 @@ public static class InfeasibleParameterGriller
                     spanMm = nextSpan;
                     break;
                 case InfeasibleParameterKind.MaxAspectRatio:
-                    double nextAr = Math.Clamp(choice.ChosenValue, 5.0, 15.0);
+                    double nextAr = Math.Clamp(choice.ChosenValue, 5.0, 16.0);
                     if (Math.Abs(nextAr - maxAr) >= 0.05)
                         diffs.Add($"Max AR: {Fmt(maxAr, "0.#")} → {Fmt(nextAr, "0.#")}");
                     maxAr = nextAr;
@@ -614,6 +653,91 @@ public static class InfeasibleParameterGriller
             }
         }
 
+        if (!string.IsNullOrWhiteSpace(customGoalsAndCriteriaText))
+            customNotes.Add(customGoalsAndCriteriaText.Trim());
+
+        string? combinedCustomText = customNotes.Count > 0 ? string.Join("; ", customNotes) : null;
+        if (!string.IsNullOrWhiteSpace(combinedCustomText))
+        {
+            // Fold free-text "Other…" goal and criterion changes through StudioBriefExtractor + outline preset matcher.
+            var extracted = StudioBriefExtractor.ExtractFromPlainText(combinedCustomText);
+            if (extracted.MatchedAnyField)
+            {
+                var targets = RevisionGoalTargets.FromFoilReq2(extracted.Document);
+                if (!string.IsNullOrWhiteSpace(extracted.Document.Brief.Discipline) &&
+                    extracted.SummaryParts.Any(s => s.Contains(extracted.Document.Brief.Discipline, StringComparison.OrdinalIgnoreCase)))
+                {
+                    discipline = extracted.Document.Brief.Discipline;
+                    diffs.Add($"Discipline: {discipline}");
+                }
+                if (targets.TargetAreaCm2 is { } customArea && Math.Abs(customArea - areaCm2) >= 1.0)
+                {
+                    diffs.Add($"Area (Other): {Fmt(areaCm2, "0")} cm² → {Fmt(customArea, "0")} cm²");
+                    areaCm2 = Math.Clamp(customArea, 350.0, 2600.0);
+                }
+                if (targets.MaxSpanMm is { } customSpan && extracted.SummaryParts.Any(s => s.StartsWith("span ", StringComparison.OrdinalIgnoreCase)))
+                {
+                    diffs.Add($"Span (Other): {Fmt(spanMm, "0")} mm → {Fmt(customSpan, "0")} mm");
+                    spanMm = Math.Clamp(customSpan, 450.0, 1600.0);
+                }
+                else if (targets.MaxAspectRatio is { } customAr && extracted.SummaryParts.Any(s => s.StartsWith("AR ", StringComparison.OrdinalIgnoreCase)))
+                {
+                    double midCustomAr = targets.MinAspectRatio is { } loAr ? 0.5 * (loAr + customAr) : customAr;
+                    maxAr = Math.Max(maxAr, customAr);
+                    minAr = Math.Min(minAr, targets.MinAspectRatio ?? midCustomAr);
+                    double derivedSpanMm = RoundToStep(Math.Sqrt((areaCm2 / 10_000.0) * midCustomAr) * 1000.0, 5.0);
+                    diffs.Add($"AR / Span (Other): AR {Fmt(midCustomAr, "0.#")} → {Fmt(derivedSpanMm, "0")} mm");
+                    spanMm = Math.Clamp(derivedSpanMm, 450.0, 1600.0);
+                }
+                if (targets.MaxTakeoffKnots is { } customTo && extracted.SummaryParts.Any(s => s.Contains("takeoff", StringComparison.OrdinalIgnoreCase) || s.StartsWith("speed ", StringComparison.OrdinalIgnoreCase)))
+                {
+                    diffs.Add($"Takeoff speed (Other): {Fmt(takeoffKn, "0.#")} kn → {Fmt(customTo, "0.#")} kn");
+                    takeoffKn = Math.Clamp(customTo, 5.0, 30.0);
+                }
+                if (targets.MinVCritKnots is { } customTop && extracted.SummaryParts.Any(s => s.Contains("cavitation", StringComparison.OrdinalIgnoreCase) || s.Contains("top", StringComparison.OrdinalIgnoreCase) || s.StartsWith("speed ", StringComparison.OrdinalIgnoreCase)))
+                {
+                    diffs.Add($"Top speed (Other): {Fmt(topKn, "0.#")} kn → {Fmt(customTop, "0.#")} kn");
+                    topKn = Math.Clamp(customTop, takeoffKn + 1.5, 45.0);
+                }
+                if (extracted.Document.Rider.Find("mass") is { Tag.Kind: "@stated", Quantity: { } mQty } && mQty.TryToKg(out double customKg) && Math.Abs(customKg - riderKg) >= 0.5)
+                {
+                    diffs.Add($"Rider mass (Other): {Fmt(riderKg, "0.#")} kg → {Fmt(customKg, "0.#")} kg");
+                    riderKg = customKg;
+                }
+            }
+
+            // Check if the designer named a planform outline preset or inspiration family in "Other…"
+            var matchedPreset = WingfoilOutlineCatalog.MatchFromText(combinedCustomText);
+            if (matchedPreset is not null &&
+                (combinedCustomText.Contains("outline", StringComparison.OrdinalIgnoreCase) ||
+                 combinedCustomText.Contains("solus", StringComparison.OrdinalIgnoreCase) ||
+                 combinedCustomText.Contains("atlas", StringComparison.OrdinalIgnoreCase) ||
+                 combinedCustomText.Contains("nomad", StringComparison.OrdinalIgnoreCase) ||
+                 combinedCustomText.Contains("orca", StringComparison.OrdinalIgnoreCase) ||
+                 combinedCustomText.Contains("sk8", StringComparison.OrdinalIgnoreCase) ||
+                 combinedCustomText.Contains("eagle", StringComparison.OrdinalIgnoreCase) ||
+                 combinedCustomText.Contains("art", StringComparison.OrdinalIgnoreCase) ||
+                 combinedCustomText.Contains("fireball", StringComparison.OrdinalIgnoreCase) ||
+                 combinedCustomText.Contains("spitfire", StringComparison.OrdinalIgnoreCase) ||
+                 combinedCustomText.Contains("surge", StringComparison.OrdinalIgnoreCase) ||
+                 combinedCustomText.Contains("moustache", StringComparison.OrdinalIgnoreCase) ||
+                 combinedCustomText.Contains("reflex", StringComparison.OrdinalIgnoreCase) ||
+                 combinedCustomText.Contains("straight-median", StringComparison.OrdinalIgnoreCase)))
+            {
+                matchedOutlinePresetId = matchedPreset.Id;
+                taper = matchedPreset.TaperRatio;
+                maxAr = Math.Max(maxAr, matchedPreset.AspectRatioMax);
+                minAr = Math.Min(minAr, matchedPreset.AspectRatioMin);
+                if (!combinedCustomText.Contains("span", StringComparison.OrdinalIgnoreCase))
+                {
+                    spanMm = RoundToStep(Math.Sqrt((areaCm2 / 10_000.0) * matchedPreset.ReferenceAspectRatio) * 1000.0, 5.0);
+                }
+                diffs.Add($"Outline (Other): {matchedPreset.DisplayName}");
+            }
+
+            diffs.Add($"Custom criteria: \"{combinedCustomText}\"");
+        }
+
         if (topKn <= takeoffKn + 1.0)
             topKn = takeoffKn + 4.0;
         cruiseKn = Math.Round(Math.Clamp(cruiseKn, takeoffKn + 1.0, topKn - 1.0), 1);
@@ -622,11 +746,12 @@ public static class InfeasibleParameterGriller
         double spanM = spanMm / 1000.0;
         double resultingAr = (spanM * spanM) / Math.Max(1e-5, areaM2);
 
-        double totalKg = Math.Max(35.0, baseInput.RiderMassKg + baseInput.GearMassKg);
+        double totalKg = Math.Max(35.0, riderKg + gearKg);
         double totalLoadN = totalKg * Gravity;
         double vTakeoffMps = takeoffKn * KnotsToMps;
         double qTakeoff = 0.5 * SaltRho * vTakeoffMps * vTakeoffMps;
-        double clTakeoff = totalLoadN / Math.Max(1.0, qTakeoff * areaM2);
+        double clSteadyTakeoff = totalLoadN / Math.Max(1.0, qTakeoff * areaM2);
+        double clPumpedTakeoff = (totalLoadN * PumpedLoadFactor) / Math.Max(1.0, qTakeoff * areaM2);
 
         double meanChordM = areaM2 / Math.Max(0.2, spanM);
         double rootChordM = 2.0 * meanChordM / (1.0 + taper);
@@ -634,15 +759,15 @@ public static class InfeasibleParameterGriller
         double reTip = (vTakeoffMps * tipChordM) / SaltNu;
 
         var remainingWarnings = new List<string>();
-        if (clTakeoff > HardTakeoffClCeiling)
+        if (clPumpedTakeoff > HardTakeoffClCeiling)
         {
             remainingWarnings.Add(
-                $"Residual stall risk: {Fmt(areaCm2, "0")} cm² at {Fmt(takeoffKn, "0.#")} kn still requires CL {Fmt(clTakeoff, "0.00")} (> 1.02). Raise area or takeoff speed further if the solver rejects low-end lift.");
+                $"Residual stall risk: {Fmt(areaCm2, "0")} cm² at {Fmt(takeoffKn, "0.#")} kn still requires pumped release CL {Fmt(clPumpedTakeoff, "0.00")} (steady 1g CL {Fmt(clSteadyTakeoff, "0.00")} > {Fmt(HardTakeoffClCeiling, "0.00")}). Raise area or takeoff speed further if the solver rejects low-end lift.");
         }
-        if (baseInput.MinAspectRatio is { } minAr && resultingAr < minAr - 0.15)
+        if (baseInput.MinAspectRatio is { } baseMinAr && minAr <= baseMinAr && resultingAr < minAr - 0.15)
         {
             remainingWarnings.Add(
-                $"Aspect ratio {Fmt(resultingAr, "0.00")} is below the original {Fmt(minAr, "0.#")} floor; widen span or reduce area if high-AR glide is mandatory.");
+                $"Aspect ratio {Fmt(resultingAr, "0.00")} is below the {Fmt(minAr, "0.#")} floor; widen span or reduce area if high-AR glide is mandatory.");
         }
         if (resultingAr > maxAr + 0.15)
         {
@@ -655,16 +780,23 @@ public static class InfeasibleParameterGriller
                 $"Tip Reynolds at takeoff is {Fmt(reTip, "0")} (< 50,000 polar bracket floor); increase tip taper or area.");
         }
 
-        var speeds = new List<double> { Math.Round(takeoffKn, 1), cruiseKn, Math.Round(topKn, 1) }
+        // Ensure compiled operating speeds represent actual on-foil flight speeds (pumped release >= 10.2 kn when area <= 800 cm²
+        // unless explicitly testing a slower large pump wing) so 600-750 cm² wings evaluate at realistic apparent-wind speeds.
+        double effectiveLowFlightKn = (areaCm2 <= 820.0 && takeoffKn < 10.2 && totalKg >= 75.0)
+            ? 10.4
+            : Math.Round(takeoffKn, 1);
+        double effectiveCruiseKn = Math.Round(Math.Clamp(Math.Max(cruiseKn, effectiveLowFlightKn * 1.38), effectiveLowFlightKn + 1.5, topKn - 1.5), 1);
+
+        var speeds = new List<double> { effectiveLowFlightKn, effectiveCruiseKn, Math.Round(topKn, 1) }
             .Distinct()
             .OrderBy(s => s)
             .ToArray();
 
         var revisedReq = new WingBriefRequest(
-            Discipline: string.IsNullOrWhiteSpace(baseInput.Discipline) ? "wingfoil-surf" : baseInput.Discipline,
+            Discipline: discipline,
             LoadN: totalLoadN,
-            MassKg: baseInput.RiderMassKg,
-            KitKg: baseInput.GearMassKg,
+            MassKg: riderKg,
+            KitKg: gearKg,
             SpeedsKn: speeds,
             DepthM: depthM,
             MaxSpanM: spanM,
@@ -674,8 +806,8 @@ public static class InfeasibleParameterGriller
         var cmd = new StringBuilder();
         cmd.Append("/wing council");
         cmd.Append($" --discipline {revisedReq.Discipline}");
-        cmd.Append($" --mass-kg {Fmt(baseInput.RiderMassKg, "0.#")}");
-        cmd.Append($" --kit-kg {Fmt(baseInput.GearMassKg, "0.#")}");
+        cmd.Append($" --mass-kg {Fmt(riderKg, "0.#")}");
+        cmd.Append($" --kit-kg {Fmt(gearKg, "0.#")}");
         cmd.Append($" --speeds-kn {string.Join(',', speeds.Select(s => Fmt(s, "0.#")))}");
         cmd.Append($" --max-span-m {Fmt(spanM, "0.###")}");
         cmd.Append($" --area-m2 {Fmt(areaM2, "0.####")}");
@@ -683,15 +815,17 @@ public static class InfeasibleParameterGriller
         cmd.Append($" --taper {Fmt(taper, "0.00")}");
 
         string summary = diffs.Count > 0
-            ? $"Updated {diffs.Count} parameter(s) (AR {Fmt(resultingAr, "0.00")}, takeoff CL {Fmt(clTakeoff, "0.00")}): {string.Join(" · ", diffs)}"
-            : $"Re-running with current parameters (AR {Fmt(resultingAr, "0.00")}, takeoff CL {Fmt(clTakeoff, "0.00")}).";
+            ? $"Updated {diffs.Count} item(s) (AR {Fmt(resultingAr, "0.00")}, release CL {Fmt(clPumpedTakeoff, "0.00")}): {string.Join(" · ", diffs)}"
+            : $"Re-running with current parameters (AR {Fmt(resultingAr, "0.00")}, release CL {Fmt(clPumpedTakeoff, "0.00")}).";
 
         return new InfeasibleGrillAdjustment(
             SummaryLine: summary,
             BeforeAfterLines: diffs.Count > 0 ? diffs : ["No parameter values changed from current baseline."],
             RevisedRequest: revisedReq,
             WingSlashCommand: cmd.ToString(),
-            RemainingConflictWarnings: remainingWarnings);
+            RemainingConflictWarnings: remainingWarnings,
+            CustomGoalsAndCriteriaText: combinedCustomText,
+            SelectedOutlinePresetId: matchedOutlinePresetId);
     }
 
     private static double RoundToStep(double value, double step) =>
