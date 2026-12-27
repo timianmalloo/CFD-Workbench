@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-27T16:38:11Z",
+  "generated": "2026-12-27T16:47:25Z",
   "audit": [
     {
       "actor": null,
@@ -57258,6 +57258,21 @@ window.AUDIT_DATA = {
       "datetime": "2026-12-27T16:38:11Z",
       "session": "prompt-log",
       "prompt": "do the ansys discovery live work in this round as well",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MAW6CPCA2JND5C9PN5SETC9H",
+      "shortname": "so per the proposal everything should compose - from the local physics t…",
+      "datetime": "2026-12-27T16:47:25Z",
+      "session": "prompt-log",
+      "prompt": "so per the proposal everything should compose - from the local physics to the real-time GPU fluid simulation to full simulation with open foam; augment existing workbench primitives (analyze -> visualize -> solve in same context) rather than parroting Discovery UI; go with suggested proposal open decisions",
       "summary": "prompt logged for reuse",
       "kind": "prompt",
       "skill": null,
