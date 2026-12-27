@@ -3,20 +3,26 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using CfdWorkbench.Analysis.Results;
+using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Results;
+using CfdWorkbench.Core.Studio;
 
 namespace CfdWorkbench.Desktop.Results;
 
 /// <summary>
-/// Surface Cp/Cf scalar field + isoline canvas for Area 6 ResultsWorkspaceView (docs/design/results-and-candidates.md §7.3).
+/// Surface Cp/Cf scalar field + isoline &amp; 1-click ParaView-grade 3D flow preset canvas for Area 6 ResultsWorkspaceView
+/// (docs/design/results-and-candidates.md §7.3).
 /// Honors ADR-0010 §Decision (4): receives placed starboard nodes from <c>Placement.Surface</c> and applies only a
 /// projection camera and <see cref="Point3.Port"/> symmetry (x, y, z) -&gt; (x, -y, z).
-/// Resolves every brush exclusively from existing theme/root resource keys (ZERO Color.Parse calls) and renders all text
-/// using <c>PropFontFamily</c> / <c>PropFontSize</c> (&gt;= 11 px; UI-CS-TOKEN 0 findings).
+/// Resolves every brush exclusively from existing theme/root resource keys (ZERO Color.Parse calls, PlanDangerBrush and
+/// PlanWarningBrush on graphite viewport) and renders all text using <c>PropFontFamily</c> / <c>PropFontSize</c> (&gt;= 11 px; UI-CS-TOKEN 0 findings).
 /// </summary>
 public sealed class ResultsFieldCanvas : Control
 {
+    public const string LocalSynthesisBadgeLabel = "Local 3D VLM + 2D Panel preview";
+    public const string OpenFoamRansBadgeLabel = "3D OpenFOAM RANS";
+
     private static readonly string[] VikBrushKeys =
     [
         "VikNeg2Brush",
@@ -37,6 +43,7 @@ public sealed class ResultsFieldCanvas : Control
 
     private SurfaceFieldProjection? projection;
     private DifferenceFloodResult? differenceOverlay;
+    private FlowArtifactBundle? presetBundle;
     private bool showSeparationOverlay;
     private bool showVortexCoreOverlay;
     private string? clearedFailureReason;
@@ -52,7 +59,30 @@ public sealed class ResultsFieldCanvas : Control
     public int RenderedNodeCount { get; private set; }
     public int RenderedIsolineCount { get; private set; }
     public bool IsClearedForFailedSample => clearedFailureReason is not null;
-    public string ActiveVariable => differenceOverlay is { Available: true } ? differenceOverlay.Variable : projection?.Variable ?? "";
+    public FlowVisualizationPreset ActivePreset { get; private set; } = FlowVisualizationPreset.Custom;
+    public double SliceEta { get; private set; } = 0.38;
+
+    public int RenderedVelocityVectorCount { get; private set; }
+    public int RenderedForceVectorCount { get; private set; }
+    public int RenderedSeparationSegmentCount { get; private set; }
+    public int RenderedStreamlineCount { get; private set; }
+    public bool RenderedSlicePlane { get; private set; }
+    public int RenderedVortexRibbonCount { get; private set; }
+    public int RenderedSwirlRingSegmentCount { get; private set; }
+    public int RenderedCavitationPocketCount { get; private set; }
+    public string? LastProvenanceBadge { get; private set; }
+
+    public string ActiveVariable =>
+        ActivePreset switch
+        {
+            FlowVisualizationPreset.SurfacePressureAndSeparation => "Cp",
+            FlowVisualizationPreset.VelocityVectorsAndForces => "|U|/U_inf & L'/D'",
+            FlowVisualizationPreset.StreamlinesAndSpanwiseSlices => "Cp",
+            FlowVisualizationPreset.WingtipVortices => "|Γ_core|",
+            FlowVisualizationPreset.Cavitation => "V_crit",
+            _ => differenceOverlay is { Available: true } ? differenceOverlay.Variable : projection?.Variable ?? ""
+        };
+
     public double LastRenderedFontSize { get; private set; } = CanvasTypography.MinimumFontSize;
     public string? LastLegendMaxLabel { get; private set; }
     public string? LastLegendMidLabel { get; private set; }
@@ -115,6 +145,9 @@ public sealed class ResultsFieldCanvas : Control
         double? rangeMin = null,
         double? rangeMax = null)
     {
+        ActivePreset = FlowVisualizationPreset.Custom;
+        presetBundle = null;
+        ResetPresetCounts();
         projection = surfaceProjection;
         differenceOverlay = null;
         showSeparationOverlay = showSeparation;
@@ -128,6 +161,9 @@ public sealed class ResultsFieldCanvas : Control
 
     public void ShowDifference(SurfaceFieldProjection? baseProjection, DifferenceFloodResult diff)
     {
+        ActivePreset = FlowVisualizationPreset.Custom;
+        presetBundle = null;
+        ResetPresetCounts();
         projection = baseProjection;
         differenceOverlay = diff;
         clearedFailureReason = diff.Available ? null : diff.UnavailableReason;
@@ -137,11 +173,42 @@ public sealed class ResultsFieldCanvas : Control
         InvalidateVisual();
     }
 
+    /// <summary>
+    /// Switches the Area 6 canvas into a 1-click ParaView-grade 3D flow visualization preset.
+    /// Enriches <paramref name="flowBundle"/> in memory and honors Ruling 333 D5 (<c>FlowFieldSource == null</c>).
+    /// </summary>
+    public void SetVisualizationPreset(
+        FlowVisualizationPreset preset,
+        FlowArtifactBundle? flowBundle,
+        double sliceEta = 0.38)
+    {
+        ActivePreset = preset;
+        SliceEta = double.IsFinite(sliceEta) ? Math.Clamp(sliceEta, -0.96, 0.96) : 0.38;
+        clearedFailureReason = null;
+        differenceOverlay = null;
+
+        if (preset == FlowVisualizationPreset.Custom || flowBundle is null)
+        {
+            presetBundle = null;
+            ResetPresetCounts();
+            RecomputeCounts();
+            InvalidateVisual();
+            return;
+        }
+
+        presetBundle = LocalFlowBundleSynthesizer.EnrichForPresets(flowBundle);
+        ComputePresetTelemetry(preset, presetBundle);
+        InvalidateVisual();
+    }
+
     /// <summary>Failed-sample pause &amp; clear invariant: clears displayed fields immediately before showing the failure banner.</summary>
     public void ClearForFailedSample(string failureReason)
     {
         projection = null;
         differenceOverlay = null;
+        presetBundle = null;
+        ActivePreset = FlowVisualizationPreset.Custom;
+        ResetPresetCounts();
         showSeparationOverlay = false;
         showVortexCoreOverlay = false;
         clearedFailureReason = string.IsNullOrWhiteSpace(failureReason) ? "Sample failed" : failureReason;
@@ -149,6 +216,68 @@ public sealed class ResultsFieldCanvas : Control
         RenderedIsolineCount = 0;
         InvalidateVisual();
     }
+
+    private void ResetPresetCounts()
+    {
+        RenderedVelocityVectorCount = 0;
+        RenderedForceVectorCount = 0;
+        RenderedSeparationSegmentCount = 0;
+        RenderedStreamlineCount = 0;
+        RenderedSlicePlane = false;
+        RenderedVortexRibbonCount = 0;
+        RenderedSwirlRingSegmentCount = 0;
+        RenderedCavitationPocketCount = 0;
+        LastProvenanceBadge = null;
+    }
+
+    private void ComputePresetTelemetry(FlowVisualizationPreset preset, FlowArtifactBundle bundle)
+    {
+        ResetPresetCounts();
+        bool hasPort = bundle.SurfaceSamples.Any(s => s.Eta < -1e-4 || s.Y < -1e-5);
+        RenderedNodeCount = hasPort ? bundle.SurfaceSamples.Count : bundle.SurfaceSamples.Count * 2;
+        RenderedIsolineCount = 5;
+        LastProvenanceBadge = bundle.IsLocalSynthesis ? LocalSynthesisBadgeLabel : OpenFoamRansBadgeLabel;
+        bool fieldTraced = bundle.FlowFieldSource is not null;
+
+        switch (preset)
+        {
+            case FlowVisualizationPreset.VelocityVectorsAndForces:
+                RenderedVelocityVectorCount = fieldTraced && bundle.VelocityVectors is not null
+                    ? bundle.VelocityVectors.Count(v => double.IsFinite(v.Ux) && double.IsFinite(v.Uy) && double.IsFinite(v.Uz))
+                    : 0;
+                RenderedForceVectorCount = bundle.SpanForceVectors is not null
+                    ? bundle.SpanForceVectors.Count * 2
+                    : 0;
+                break;
+
+            case FlowVisualizationPreset.SurfacePressureAndSeparation:
+                int sepSamples = bundle.SurfaceSamples.Count(IsSeparatedSample);
+                RenderedSeparationSegmentCount = sepSamples * (hasPort ? 2 : 4);
+                break;
+
+            case FlowVisualizationPreset.StreamlinesAndSpanwiseSlices:
+                RenderedStreamlineCount = fieldTraced
+                    ? bundle.Streamlines.Count(sl => sl.Points.Count >= 2)
+                    : 0;
+                RenderedSlicePlane = bundle.SurfaceSamples.Count >= 4;
+                break;
+
+            case FlowVisualizationPreset.WingtipVortices:
+                if (fieldTraced)
+                {
+                    RenderedVortexRibbonCount = bundle.VortexRibbons.Count(r => r.CenterlinePoints.Count >= 2);
+                    RenderedSwirlRingSegmentCount = RenderedVortexRibbonCount * 4 * 16;
+                }
+                break;
+
+            case FlowVisualizationPreset.Cavitation:
+                RenderedCavitationPocketCount = bundle.CavitationPockets?.Count(p => p.Polygon3D.Count >= 3) ?? 0;
+                break;
+        }
+    }
+
+    private static bool IsSeparatedSample(FlowSurfaceSample s) =>
+        double.IsFinite(s.CfX) && s.CfX <= 0.0 && s.XOverC >= 0.10 && Math.Abs(s.Eta) <= 0.98;
 
     private void RecomputeCounts()
     {
@@ -173,8 +302,14 @@ public sealed class ResultsFieldCanvas : Control
         var bg = ResolveBrush("ViewportBrush", Brushes.Black);
         var gridBrush = ResolveBrush("ViewportGridBrush", Brushes.Gray);
         var ink = ResolveBrush("ViewportInkBrush", Brushes.White);
+        var mute = ResolveBrush("PlanMuteBrush", ink);
+        var soft = ResolveBrush("PlanSoftBrush", bg);
         var danger = ResolveBrush("PlanDangerBrush", ink);
         var warning = ResolveBrush("PlanWarningBrush", ink);
+        var station = ResolveBrush("StationBrush", ink);
+        var foil = ResolveBrush("FoilBrush", ink);
+        var foilEdge = ResolveBrush("FoilEdgeBrush", ink);
+        var guided = ResolveBrush("GuidedPreviewBrush", station);
         var line = ResolveBrush("LineBrush", gridBrush);
 
         double fontSize = Math.Max(CanvasTypography.MinimumFontSize, CanvasTypography.ResolveFontSize(this));
@@ -187,6 +322,31 @@ public sealed class ResultsFieldCanvas : Control
         if (clearedFailureReason is not null)
         {
             DrawBanner(context, clearedFailureReason, warning, boldTypeface, fontSize, w, h);
+            return;
+        }
+
+        if (ActivePreset != FlowVisualizationPreset.Custom && presetBundle is not null && presetBundle.SurfaceSamples.Count >= 4)
+        {
+            Render3DPresetScene(
+                context,
+                presetBundle,
+                ActivePreset,
+                w,
+                h,
+                fontSize,
+                typeface,
+                boldTypeface,
+                gridBrush,
+                ink,
+                mute,
+                soft,
+                danger,
+                warning,
+                station,
+                foil,
+                foilEdge,
+                guided,
+                line);
             return;
         }
 
@@ -297,6 +457,503 @@ public sealed class ResultsFieldCanvas : Control
             $"{ActiveVariable} ({projection.Unit}) · {(isDiverging ? ProvenanceStrip.VikCrameri : ProvenanceStrip.BatlowCrameri)}");
         DrawText(context, header, boldTypeface, fontSize, ink, new Point(padLeft, 6));
 
+        DrawColorbar(context, palette, line, ink, typeface, boldTypeface, fontSize, w, padRight, padTop, plotH, isDiverging, valMin, valMax, maxAbs);
+        DrawText(context, "Port (-y) · Starboard (+y)", typeface, fontSize, ink, new Point(padLeft, h - fontSize - 6));
+    }
+
+    private void Render3DPresetScene(
+        DrawingContext context,
+        FlowArtifactBundle bundle,
+        FlowVisualizationPreset preset,
+        double w,
+        double h,
+        double fontSize,
+        Typeface typeface,
+        Typeface boldTypeface,
+        IBrush gridBrush,
+        IBrush ink,
+        IBrush mute,
+        IBrush soft,
+        IBrush danger,
+        IBrush warning,
+        IBrush station,
+        IBrush foil,
+        IBrush foilEdge,
+        IBrush guided,
+        IBrush line)
+    {
+        bool hasPort = bundle.SurfaceSamples.Any(s => s.Eta < -1e-4 || s.Y < -1e-5);
+        var samples = new List<FlowSurfaceSample>(hasPort ? bundle.SurfaceSamples.Count : bundle.SurfaceSamples.Count * 2);
+        samples.AddRange(bundle.SurfaceSamples);
+        if (!hasPort)
+        {
+            foreach (var s in bundle.SurfaceSamples)
+            {
+                if (Math.Abs(s.Eta) < 1e-5 && Math.Abs(s.Y) < 1e-6) continue;
+                samples.Add(s with { Eta = -s.Eta, Y = -s.Y });
+            }
+        }
+
+        double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
+        double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
+        double minZ = double.PositiveInfinity, maxZ = double.NegativeInfinity;
+        double maxAbsCp = 0.5;
+        double minVCrit = double.PositiveInfinity, maxVCrit = double.NegativeInfinity;
+
+        foreach (var s in samples)
+        {
+            if (s.X < minX) minX = s.X;
+            if (s.X > maxX) maxX = s.X;
+            if (s.Y < minY) minY = s.Y;
+            if (s.Y > maxY) maxY = s.Y;
+            if (s.Z < minZ) minZ = s.Z;
+            if (s.Z > maxZ) maxZ = s.Z;
+            if (double.IsFinite(s.Cp)) maxAbsCp = Math.Max(maxAbsCp, Math.Abs(s.Cp));
+            if (s.VCritKnots is { } vc && double.IsFinite(vc))
+            {
+                if (vc < minVCrit) minVCrit = vc;
+                if (vc > maxVCrit) maxVCrit = vc;
+            }
+        }
+        if (!double.IsFinite(minX)) { minX = -0.1; maxX = 0.1; minY = -0.5; maxY = 0.5; minZ = -0.05; maxZ = 0.05; }
+        if (!double.IsFinite(minVCrit)) { minVCrit = 14.0; maxVCrit = 34.0; }
+        double halfSpan = Math.Max(0.10, Math.Max(Math.Abs(minY), Math.Abs(maxY)));
+        double midX = 0.5 * (minX + maxX);
+        double midY = 0.5 * (minY + maxY);
+        double midZ = 0.5 * (minZ + maxZ);
+
+        // Isometric 3D camera basis (forward-starboard-elevated view so X, Y, and vertical Z forces/swirl/slices separate cleanly).
+        const double yawRad = -0.62;
+        const double pitchRad = 0.46;
+        double cosY = Math.Cos(yawRad), sinY = Math.Sin(yawRad);
+        double cosP = Math.Cos(pitchRad), sinP = Math.Sin(pitchRad);
+
+        double padLeft = 18;
+        double padRight = 92;
+        double padTop = 34;
+        double padBottom = 28;
+        double plotW = Math.Max(40, w - padLeft - padRight);
+        double plotH = Math.Max(40, h - padTop - padBottom);
+        double worldSpan = Math.Max(0.25, Math.Max(maxY - minY, (maxX - minX) * 2.1));
+        double scale = Math.Min(plotW / (worldSpan * 1.18), plotH / (worldSpan * 0.62));
+        double cx = padLeft + plotW * 0.50;
+        double cy = padTop + plotH * 0.56;
+
+        (Point Screen, double Depth) Project3D(double x, double y, double z)
+        {
+            double dx = x - midX;
+            double dy = y - midY;
+            double dz = z - midZ;
+            // Screen horizontal follows spanwise Y + oblique X; vertical follows Z - oblique depth.
+            double rx = dy * cosY - dx * sinY;
+            double ry = dy * sinY + dx * cosY;
+            double sy = dz * cosP - ry * sinP;
+            double depth = ry * cosP + dz * sinP;
+            return (new Point(cx + rx * scale, cy - sy * scale), depth);
+        }
+
+        context.DrawRectangle(null, new Pen(line, 1), new Rect(padLeft, padTop, plotW, plotH));
+
+        // 3D reference floor grid
+        var gridPen = new Pen(gridBrush, 1);
+        double floorZ = minZ - 0.14 * halfSpan;
+        for (int g = -2; g <= 2; g++)
+        {
+            double gy = g * 0.5 * halfSpan;
+            var a = Project3D(minX - 0.12 * halfSpan, gy, floorZ).Screen;
+            var b = Project3D(maxX + 0.35 * halfSpan, gy, floorZ).Screen;
+            context.DrawLine(gridPen, a, b);
+        }
+
+        IBrush[] vik = VikBrushKeys.Select(k => ResolveBrush(k, ink)).ToArray();
+        IBrush[] batlow = BatlowBrushKeys.Select(k => ResolveBrush(k, ink)).ToArray();
+        bool useCavRamp = preset == FlowVisualizationPreset.Cavitation;
+        IBrush[] surfPalette = useCavRamp ? batlow : vik;
+        double valMin = useCavRamp ? minVCrit : -maxAbsCp;
+        double valMax = useCavRamp ? maxVCrit : maxAbsCp;
+
+        // Build and painter-sort 3D surface quads across spanwise rows
+        var quads = new List<(double Depth, Point P0, Point P1, Point P2, Point P3, IBrush Fill, bool Separated)>();
+        int sepSegCount = 0;
+        foreach (bool isUpper in new[] { false, true })
+        {
+            var rows = samples
+                .Where(s => s.IsUpper == isUpper)
+                .GroupBy(s => Math.Round(s.Eta, 3))
+                .OrderBy(g => g.Key)
+                .Select(g => g.OrderBy(s => s.XOverC).ToArray())
+                .Where(r => r.Length >= 2)
+                .ToArray();
+
+            for (int r = 0; r + 1 < rows.Length; r++)
+            {
+                var rA = rows[r];
+                var rB = rows[r + 1];
+                int n = Math.Min(rA.Length, rB.Length);
+                for (int c = 0; c + 1 < n; c++)
+                {
+                    var s00 = rA[c];
+                    var s01 = rA[c + 1];
+                    var s11 = rB[c + 1];
+                    var s10 = rB[c];
+                    var p0 = Project3D(s00.X, s00.Y, s00.Z);
+                    var p1 = Project3D(s01.X, s01.Y, s01.Z);
+                    var p2 = Project3D(s11.X, s11.Y, s11.Z);
+                    var p3 = Project3D(s10.X, s10.Y, s10.Z);
+                    double depth = 0.25 * (p0.Depth + p1.Depth + p2.Depth + p3.Depth);
+
+                    double? scalar = useCavRamp
+                        ? s00.VCritKnots ?? s11.VCritKnots
+                        : 0.25 * (s00.Cp + s01.Cp + s11.Cp + s10.Cp);
+                    IBrush fill = scalar is { } sv && double.IsFinite(sv)
+                        ? surfPalette[MapScalarToColormap(sv, valMin, valMax, !useCavRamp, surfPalette.Length).BinIndex]
+                        : mute;
+                    bool sep = IsSeparatedSample(s00) || IsSeparatedSample(s01) || IsSeparatedSample(s11) || IsSeparatedSample(s10);
+                    quads.Add((depth, p0.Screen, p1.Screen, p2.Screen, p3.Screen, fill, sep));
+                }
+            }
+        }
+
+        quads.Sort((a, b) => a.Depth.CompareTo(b.Depth));
+        var edgePen = new Pen(foilEdge, 0.6);
+        var sepHatchPen = new Pen(danger, 1.8);
+        var sepBorderPen = new Pen(danger, 2.2);
+
+        foreach (var q in quads)
+        {
+            var geom = new StreamGeometry();
+            using (var gctx = geom.Open())
+            {
+                gctx.BeginFigure(q.P0, isFilled: true);
+                gctx.LineTo(q.P1);
+                gctx.LineTo(q.P2);
+                gctx.LineTo(q.P3);
+                gctx.EndFigure(isClosed: true);
+            }
+            context.DrawGeometry(q.Fill, edgePen, geom);
+
+            if (preset == FlowVisualizationPreset.SurfacePressureAndSeparation && q.Separated)
+            {
+                context.DrawLine(sepHatchPen, q.P0, q.P2);
+                context.DrawLine(sepBorderPen, LerpPt(q.P0, q.P1, 0.5), LerpPt(q.P3, q.P2, 0.5));
+                sepSegCount += 2;
+            }
+        }
+
+        if (preset == FlowVisualizationPreset.SurfacePressureAndSeparation)
+            RenderedSeparationSegmentCount = Math.Max(RenderedSeparationSegmentCount, sepSegCount);
+
+        bool fieldTraced = bundle.FlowFieldSource is not null;
+        string hudSummary = "";
+
+        if (preset == FlowVisualizationPreset.VelocityVectorsAndForces)
+        {
+            int velDrawn = 0;
+            if (fieldTraced && bundle.VelocityVectors is { Count: > 0 } velVecs)
+            {
+                double baseLen = Math.Clamp(0.14 * halfSpan, 0.020, 0.085);
+                foreach (var v in velVecs)
+                {
+                    double mag = Math.Sqrt(v.Ux * v.Ux + v.Uy * v.Uy + v.Uz * v.Uz);
+                    if (!double.IsFinite(mag) || mag < 1e-6) continue;
+                    double len = baseLen * Math.Clamp(0.45 + 0.55 * v.SpeedRatio, 0.35, 1.55);
+                    var tail = Project3D(v.X, v.Y, v.Z).Screen;
+                    var tip = Project3D(v.X + (v.Ux / mag) * len, v.Y + (v.Uy / mag) * len, v.Z + (v.Uz / mag) * len).Screen;
+                    int bin = MapScalarToColormap(v.SpeedRatio, 0.35, 1.65, isDiverging: false, batlow.Length).BinIndex;
+                    DrawArrow2D(context, tail, tip, batlow[bin], 1.7, 6.0);
+                    velDrawn++;
+                }
+            }
+            RenderedVelocityVectorCount = velDrawn;
+
+            int forceDrawn = 0;
+            if (bundle.SpanForceVectors is { Count: > 0 } forces)
+            {
+                double maxLift = Math.Max(1.0, forces.Max(f => Math.Abs(f.LiftPerMeterN)));
+                double maxDrag = Math.Max(0.1, forces.Max(f => Math.Abs(f.DragPerMeterN)));
+                double liftScale = 0.32 * halfSpan / maxLift;
+                double dragScale = 0.16 * halfSpan / maxDrag;
+
+                Point? prevAnchor = null;
+                Point? prevLiftTip = null;
+                foreach (var f in forces.OrderBy(x => x.Eta))
+                {
+                    var anchor = Project3D(f.X, f.Y, f.Z).Screen;
+                    var liftTip = Project3D(f.X + f.LiftFx * liftScale, f.Y + f.LiftFy * liftScale, f.Z + f.LiftFz * liftScale).Screen;
+                    var dragTip = Project3D(f.X + f.DragFx * dragScale, f.Y + f.DragFy * dragScale, f.Z + f.DragFz * dragScale).Screen;
+
+                    if (prevAnchor is { } pa && prevLiftTip is { } pl && Math.Abs(f.Eta) > 0.02)
+                        context.DrawLine(new Pen(station, 1.1), pl, liftTip);
+                    prevAnchor = anchor;
+                    prevLiftTip = liftTip;
+
+                    DrawArrow2D(context, anchor, liftTip, station, 2.3, 7.5);
+                    DrawArrow2D(context, anchor, dragTip, warning, 2.0, 6.5);
+                    forceDrawn += 2;
+                }
+            }
+            RenderedForceVectorCount = forceDrawn;
+            hudSummary = string.Create(CultureInfo.InvariantCulture,
+                $"CL {(bundle.Cl ?? 0):+0.000;-0.000;0.000} · CD {(bundle.Cd ?? 0):0.0000} · L' & D' vectors");
+        }
+        else if (preset == FlowVisualizationPreset.SurfacePressureAndSeparation)
+        {
+            hudSummary = RenderedSeparationSegmentCount > 0
+                ? string.Create(CultureInfo.InvariantCulture, $"Cp flood + {RenderedSeparationSegmentCount} separation segments (Cf,x <= 0)")
+                : "Cp flood · Cf,x > 0 attached across surface";
+        }
+        else if (preset == FlowVisualizationPreset.StreamlinesAndSpanwiseSlices)
+        {
+            int slDrawn = 0;
+            if (fieldTraced)
+            {
+                var glowPen = new Pen(foil, 3.2);
+                var corePen = new Pen(station, 1.6);
+                foreach (var sl in bundle.Streamlines)
+                {
+                    if (sl.Points.Count < 2) continue;
+                    var pts = sl.Points.Select(p => Project3D(p.X, p.Y, p.Z).Screen).ToArray();
+                    for (int i = 1; i < pts.Length; i++)
+                    {
+                        context.DrawLine(glowPen, pts[i - 1], pts[i]);
+                        context.DrawLine(corePen, pts[i - 1], pts[i]);
+                    }
+                    int arrowIdx = Math.Clamp((pts.Length * 2) / 3, 1, pts.Length - 1);
+                    DrawArrow2D(context, pts[arrowIdx - 1], pts[arrowIdx], station, 1.8, 6.5);
+                    slDrawn++;
+                }
+            }
+            RenderedStreamlineCount = slDrawn;
+
+            // Contoured spanwise η slice plane
+            double yCut = SliceEta * halfSpan;
+            double zBot = minZ - 0.14 * halfSpan;
+            double zTop = maxZ + 0.18 * halfSpan;
+            double xFront = minX - 0.08 * halfSpan;
+            double xAft = maxX + 0.10 * halfSpan;
+            var q0 = Project3D(xFront, yCut, zBot).Screen;
+            var q1 = Project3D(xAft, yCut, zBot).Screen;
+            var q2 = Project3D(xAft, yCut, zTop).Screen;
+            var q3 = Project3D(xFront, yCut, zTop).Screen;
+
+            var planeGeom = new StreamGeometry();
+            using (var gctx = planeGeom.Open())
+            {
+                gctx.BeginFigure(q0, isFilled: true);
+                gctx.LineTo(q1);
+                gctx.LineTo(q2);
+                gctx.LineTo(q3);
+                gctx.EndFigure(isClosed: true);
+            }
+            context.DrawGeometry( null, new Pen(station, 1.8), planeGeom);
+
+            // Off-body contoured field bands around nearest section row on the slice plane
+            double nearestEta = samples.MinBy(s => Math.Abs(s.Eta - SliceEta))?.Eta ?? 0.0;
+            var sliceSamples = samples.Where(s => Math.Abs(s.Eta - nearestEta) < 0.03).ToArray();
+            var upSlice = sliceSamples.Where(s => s.IsUpper).OrderBy(s => s.XOverC).ToArray();
+            var loSlice = sliceSamples.Where(s => !s.IsUpper).OrderByDescending(s => s.XOverC).ToArray();
+            var ring = upSlice.Concat(loSlice).ToArray();
+            if (ring.Length >= 4)
+            {
+                double sliceChord = Math.Max(0.02, ring.Max(s => s.X) - ring.Min(s => s.X));
+                double cX = ring.Average(s => s.X);
+                double cZ = ring.Average(s => s.Z);
+                double[] bandOffsets = [0.42 * sliceChord, 0.24 * sliceChord, 0.10 * sliceChord];
+                foreach (double offset in bandOffsets)
+                {
+                    for (int i = 0; i < ring.Length; i++)
+                    {
+                        var sA = ring[i];
+                        var sB = ring[(i + 1) % ring.Length];
+                        double nxA = sA.X - cX, nzA = sA.Z - cZ;
+                        double nLenA = Math.Max(1e-5, double.Hypot(nxA, nzA));
+                        double nxB = sB.X - cX, nzB = sB.Z - cZ;
+                        double nLenB = Math.Max(1e-5, double.Hypot(nxB, nzB));
+                        double cpBand = 0.5 * (sA.Cp + sB.Cp) * Math.Exp(-offset / (0.25 * sliceChord));
+                        int bin = MapScalarToColormap(cpBand, -maxAbsCp, maxAbsCp, isDiverging: true, vik.Length).BinIndex;
+                        var bA = Project3D(sA.X + (nxA / nLenA) * offset, yCut, sA.Z + (nzA / nLenA) * offset).Screen;
+                        var bB = Project3D(sB.X + (nxB / nLenB) * offset, yCut, sB.Z + (nzB / nLenB) * offset).Screen;
+                        var wA = Project3D(sA.X, yCut, sA.Z).Screen;
+                        var wB = Project3D(sB.X, yCut, sB.Z).Screen;
+                        var bandQuad = new StreamGeometry();
+                        using (var bctx = bandQuad.Open())
+                        {
+                            bctx.BeginFigure(wA, isFilled: true);
+                            bctx.LineTo(wB);
+                            bctx.LineTo(bB);
+                            bctx.LineTo(bA);
+                            bctx.EndFigure(isClosed: true);
+                        }
+                        context.DrawGeometry(vik[bin], null, bandQuad);
+                    }
+                }
+
+                var loopGeom = new StreamGeometry();
+                using (var lctx = loopGeom.Open())
+                {
+                    lctx.BeginFigure(Project3D(ring[0].X, yCut, ring[0].Z).Screen, isFilled: true);
+                    for (int i = 1; i < ring.Length; i++)
+                        lctx.LineTo(Project3D(ring[i].X, yCut, ring[i].Z).Screen);
+                    lctx.EndFigure(isClosed: true);
+                }
+                context.DrawGeometry(soft, new Pen(station, 2.2), loopGeom);
+            }
+
+            RenderedSlicePlane = true;
+            hudSummary = string.Create(CultureInfo.InvariantCulture, $"Streamlines + contoured slice η = {SliceEta:+0.00;-0.00;0.00}");
+        }
+        else if (preset == FlowVisualizationPreset.WingtipVortices)
+        {
+            int ribDrawn = 0;
+            int swirlSegs = 0;
+            double peakGamma = 0.0;
+            if (fieldTraced)
+            {
+                var tubePen = new Pen(guided, 5.2);
+                var innerPen = new Pen(ink, 1.5);
+                var swirlPen = new Pen(station, 1.6);
+                foreach (var rib in bundle.VortexRibbons)
+                {
+                    if (rib.CenterlinePoints.Count < 2) continue;
+                    peakGamma = Math.Max(peakGamma, Math.Abs(rib.CoreStrength));
+                    var corePts = rib.CenterlinePoints.Select(p => Project3D(p.X, p.Y, p.Z).Screen).ToArray();
+                    for (int i = 1; i < corePts.Length; i++)
+                    {
+                        context.DrawLine(tubePen, corePts[i - 1], corePts[i]);
+                        context.DrawLine(innerPen, corePts[i - 1], corePts[i]);
+                    }
+
+                    double baseR = Math.Clamp(Math.Max(0.012, rib.RadiusMeters * 1.6), 0.014, 0.12 * halfSpan);
+                    double rotSign = rib.CoreStrength >= 0 ? 1.0 : -1.0;
+                    foreach (double u in new[] { 0.18, 0.42, 0.66, 0.88 })
+                    {
+                        int idx = Math.Clamp((int)Math.Round(u * (rib.CenterlinePoints.Count - 1)), 0, rib.CenterlinePoints.Count - 1);
+                        var c = rib.CenterlinePoints[idx];
+                        double rLocal = baseR * (0.85 + 0.45 * Math.Sqrt(u));
+                        const int steps = 16;
+                        Point prev = default;
+                        for (int k = 0; k <= steps; k++)
+                        {
+                            double ang = (2.0 * Math.PI * k) / steps;
+                            var pt = Project3D(c.X, c.Y + rLocal * Math.Cos(ang), c.Z + rLocal * Math.Sin(ang)).Screen;
+                            if (k > 0)
+                            {
+                                context.DrawLine(swirlPen, prev, pt);
+                                swirlSegs++;
+                            }
+                            if (k == 4 || k == 12)
+                            {
+                                double nextAng = ang + rotSign * 0.32;
+                                var arrowTip = Project3D(c.X, c.Y + rLocal * Math.Cos(nextAng), c.Z + rLocal * Math.Sin(nextAng)).Screen;
+                                DrawArrow2D(context, pt, arrowTip, warning, 1.6, 5.5);
+                            }
+                            prev = pt;
+                        }
+                    }
+                    ribDrawn++;
+                }
+            }
+            RenderedVortexRibbonCount = ribDrawn;
+            RenderedSwirlRingSegmentCount = swirlSegs;
+            string gammaFmt = peakGamma >= 100.0
+                ? peakGamma.ToString("0.00e+0", CultureInfo.InvariantCulture)
+                : peakGamma.ToString("0.0000", CultureInfo.InvariantCulture);
+            hudSummary = ribDrawn > 0
+                ? $"|Γ_core| = {gammaFmt} m²/s (core circulation)"
+                : "No solved off-body velocity sample for vortex cores";
+        }
+        else if (preset == FlowVisualizationPreset.Cavitation)
+        {
+            int pocketsDrawn = 0;
+            FlowCavitationPocket3D? gov = null;
+            if (bundle.CavitationPockets is { Count: > 0 } pockets)
+            {
+                double liftZ = Math.Clamp(0.024 * halfSpan, 0.005, 0.016);
+                foreach (var pocket in pockets)
+                {
+                    if (pocket.Polygon3D.Count < 3) continue;
+                    if (gov is null || pocket.MinMarginRatio < gov.MinMarginRatio)
+                        gov = pocket;
+
+                    double dz = pocket.IsUpper ? liftZ : -liftZ;
+                    var capPts = pocket.Polygon3D.Select(p => Project3D(p.X, p.Y, p.Z + dz).Screen).ToArray();
+                    var basePts = pocket.Polygon3D.Select(p => Project3D(p.X, p.Y, p.Z).Screen).ToArray();
+                    var accent = pocket.MinMarginRatio < 1.0 ? danger : (pocket.MinMarginRatio < 1.25 ? warning : station);
+
+                    var capGeom = new StreamGeometry();
+                    using (var cctx = capGeom.Open())
+                    {
+                        cctx.BeginFigure(capPts[0], isFilled: true);
+                        for (int i = 1; i < capPts.Length; i++)
+                            cctx.LineTo(capPts[i]);
+                        cctx.EndFigure(isClosed: true);
+                    }
+                    context.DrawGeometry(soft, new Pen(accent, 2.4), capGeom);
+                    for (int i = 0; i < capPts.Length; i++)
+                        context.DrawLine(new Pen(accent, 1.3), basePts[i], capPts[i]);
+
+                    pocketsDrawn++;
+                }
+            }
+            RenderedCavitationPocketCount = pocketsDrawn;
+            hudSummary = gov is not null
+                ? string.Create(CultureInfo.InvariantCulture,
+                    $"σ/(-Cp) = {gov.MinMarginRatio:0.00} · V_crit = {(gov.MinVCritKnots ?? bundle.MinVCritKnots ?? 0):0.1} kn")
+                : string.Create(CultureInfo.InvariantCulture,
+                    $"V_crit min = {(bundle.MinVCritKnots ?? minVCrit):0.1} kn");
+        }
+
+        // Header, provenance tier badge, and colorbar
+        string presetLabel = preset switch
+        {
+            FlowVisualizationPreset.VelocityVectorsAndForces => "Velocity & Forces",
+            FlowVisualizationPreset.SurfacePressureAndSeparation => "Pressure & Separation",
+            FlowVisualizationPreset.StreamlinesAndSpanwiseSlices => "Streamlines & Slices",
+            FlowVisualizationPreset.WingtipVortices => "Wingtip Vortices",
+            FlowVisualizationPreset.Cavitation => "Cavitation (V_crit kn)",
+            _ => ActiveVariable
+        };
+        DrawText(context, $"{presetLabel} · {hudSummary}", boldTypeface, fontSize, ink, new Point(padLeft, 6));
+
+        string tierBadge = bundle.IsLocalSynthesis ? LocalSynthesisBadgeLabel : OpenFoamRansBadgeLabel;
+        LastProvenanceBadge = tierBadge;
+        var badgeAccent = bundle.IsLocalSynthesis ? warning : station;
+        var badgeFt = new FormattedText(tierBadge, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, boldTypeface, fontSize, badgeAccent);
+        double badgeW = badgeFt.Width + 14;
+        double badgeH = badgeFt.Height + 6;
+        var badgeRect = new Rect(Math.Max(padLeft, padLeft + plotW - badgeW - 6), padTop + 6, badgeW, badgeH);
+        context.FillRectangle(soft, badgeRect, 4f);
+        context.DrawRectangle(null, new Pen(badgeAccent, 1.2), badgeRect, 4f);
+        context.DrawText(badgeFt, new Point(badgeRect.X + 7, badgeRect.Y + 3));
+
+        if (!fieldTraced && preset is FlowVisualizationPreset.VelocityVectorsAndForces or FlowVisualizationPreset.StreamlinesAndSpanwiseSlices or FlowVisualizationPreset.WingtipVortices)
+        {
+            string note = bundle.FlowFieldNote ?? "No solved off-body velocity sample in this run; solve again to draw 3D off-body vectors and streamlines.";
+            DrawText(context, note, typeface, fontSize, warning, new Point(padLeft + 8, padTop + plotH - fontSize - 8));
+        }
+
+        double maxAbsScale = useCavRamp ? Math.Max(Math.Abs(valMin), Math.Abs(valMax)) : maxAbsCp;
+        DrawColorbar(context, surfPalette, line, ink, typeface, boldTypeface, fontSize, w, padRight, padTop, plotH, !useCavRamp, valMin, valMax, maxAbsScale);
+        DrawText(context, "3D Iso · Port (-y) · Starboard (+y)", typeface, fontSize, mute, new Point(padLeft, h - fontSize - 6));
+    }
+
+    private void DrawColorbar(
+        DrawingContext context,
+        IBrush[] palette,
+        IBrush line,
+        IBrush ink,
+        Typeface typeface,
+        Typeface boldTypeface,
+        double fontSize,
+        double w,
+        double padRight,
+        double padTop,
+        double plotH,
+        bool isDiverging,
+        double valMin,
+        double valMax,
+        double maxAbs)
+    {
         double barX = w - padRight + 12;
         double barW = 14;
         double segH = plotH / palette.Length;
@@ -329,7 +986,34 @@ public sealed class ResultsFieldCanvas : Control
             LastRenderedZeroTick = false;
         }
         DrawText(context, minLabel, typeface, fontSize, ink, new Point(barX + barW + 4, Math.Max(padTop + 14, padTop + plotH - fontSize - 2)));
-        DrawText(context, "Port (-y) · Starboard (+y)", typeface, fontSize, ink, new Point(padLeft, h - fontSize - 6));
+    }
+
+    private static Point LerpPt(Point a, Point b, double t) =>
+        new(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t);
+
+    private static void DrawArrow2D(DrawingContext ctx, Point tail, Point tip, IBrush brush, double strokeWidth, double headLength)
+    {
+        double dx = tip.X - tail.X;
+        double dy = tip.Y - tail.Y;
+        double len = double.Hypot(dx, dy);
+        if (len < 1.5) return;
+        double ux = dx / len;
+        double uy = dy / len;
+        double hl = Math.Min(headLength, len * 0.55);
+        double hw = hl * 0.52;
+
+        ctx.DrawLine(new Pen(brush, strokeWidth), tail, tip);
+        var b1 = new Point(tip.X - ux * hl - uy * hw, tip.Y - uy * hl + ux * hw);
+        var b2 = new Point(tip.X - ux * hl + uy * hw, tip.Y - uy * hl - ux * hw);
+        var head = new StreamGeometry();
+        using (var gctx = head.Open())
+        {
+            gctx.BeginFigure(tip, isFilled: true);
+            gctx.LineTo(b1);
+            gctx.LineTo(b2);
+            gctx.EndFigure(isClosed: true);
+        }
+        ctx.DrawGeometry(brush, null, head);
     }
 
     private static void DrawBanner(DrawingContext ctx, string text, IBrush brush, Typeface typeface, double fontSize, double w, double h)

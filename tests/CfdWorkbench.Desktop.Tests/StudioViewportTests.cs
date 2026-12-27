@@ -2,8 +2,11 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
@@ -13,6 +16,8 @@ using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Desktop.Results;
+using CfdWorkbench.Desktop.Shell;
 using CfdWorkbench.Desktop.Studio;
 
 namespace CfdWorkbench.Desktop.Tests;
@@ -56,6 +61,8 @@ public static class StudioViewportTests
         DesktopChecks.Check("StudioLiveCurves_StubbedLogTailDrivesCurves_LiveInProgressUntilTheGatePasses", CheckLiveCurvesFromStubbedLogTail);
         DesktopChecks.Check("StudioViewport_NoSolvedVelocity_DrawsNoStreamlineOrCoreAndSaysWhy", CheckNoSolvedVelocityDrawsNothing);
         DesktopChecks.Check("StudioSectionCp_PlotShowsCfdAndLocalAtTheSlice", CheckSectionCpPlotShowsCfdAndLocal);
+        DesktopChecks.Check("StudioViewport_FiveOneClickFlowPresets_RenderLocalSynthesisAndOpenFoamBundlesWithRuling333D5", CheckFiveOneClickFlowPresetsInViewport);
+        DesktopChecks.Check("ResultsWorkspaceView_FiveOneClickFlowPresets_LocalSynthesisAndOpenFoamSwitchWithWaitIdle", CheckResultsOneClickFlowPresets);
     }
 
     /// <summary>
@@ -1413,5 +1420,296 @@ public static class StudioViewportTests
             throw new Exception($"CandidateSurface without FlowBundle must not display a fake CFD colorbar ('{stats.ColorbarLabel}').");
         if (CountDistinctSampledColors(rtb) < 4)
             throw new Exception("CandidateSurface headless render appears visually blank.");
+    }
+
+    private static void CheckFiveOneClickFlowPresetsInViewport()
+    {
+        string examplePath = Path.Combine(AppContext.BaseDirectory, "Assets", "example.foil");
+        byte[] foilBytes = File.ReadAllBytes(examplePath);
+        string surfaceHash = Identity.Blake3(foilBytes);
+
+        // 1. Local synthesized bundle at elevated AoA (8.5 deg so separation onset Cf,x <= 0 is present alongside suction pockets)
+        var localBundle = LocalFlowBundleSynthesizer.Synthesize(
+            foilDslBytes: foilBytes,
+            acceptedId: "rev-w7-local",
+            surfaceHash: surfaceHash,
+            speedKnots: 18.0,
+            alphaDeg: 8.5);
+        if (!localBundle.IsLocalSynthesis)
+            throw new Exception("Synthesized bundle must mark IsLocalSynthesis=true.");
+
+        // 2. OpenFOAM RANS bundle (un-enriched on input; StudioFlowViewportControl enriches in memory without altering ContentHash)
+        var openFoamBundle = BuildSampleFlowBundle();
+        string originalHash = openFoamBundle.ContentHash;
+        if (openFoamBundle.IsLocalSynthesis || openFoamBundle.VelocityVectors is not null || openFoamBundle.CavitationPockets is not null)
+            throw new Exception("Sample OpenFOAM bundle fixture expected un-enriched IsLocalSynthesis=false state.");
+
+        foreach (var (label, bundle) in new[] { ("LocalSynthesis", localBundle), ("OpenFoamRans", openFoamBundle) })
+        {
+            var viewport = new StudioFlowViewportControl
+            {
+                Width = 800,
+                Height = 520,
+                Bundle = bundle,
+                SliceEta = 0.38
+            };
+            viewport.Measure(new Size(800, 520));
+            viewport.Arrange(new Rect(0, 0, 800, 520));
+
+            FlowVisualizationPreset? lastCallbackPreset = null;
+            viewport.OnVisualizationPresetChanged = p => lastCallbackPreset = p;
+
+            StudioViewportRenderStats RenderPreset(FlowVisualizationPreset preset, bool viaProperty)
+            {
+                if (viaProperty)
+                    viewport.VisualizationPreset = preset;
+                else
+                    viewport.SelectVisualizationPreset(preset);
+
+                using var rtb = new RenderTargetBitmap(new PixelSize(800, 520), new Vector(96, 96));
+                rtb.Render(viewport);
+                if (viewport.RenderError is not null)
+                    throw new Exception($"{label}/{preset} reported RenderError={viewport.RenderError}.");
+                if (CountDistinctSampledColors(rtb) < 5)
+                    throw new Exception($"{label}/{preset} rendered fewer than 5 distinct colors.");
+                return viewport.LastRenderStats
+                    ?? throw new Exception($"{label}/{preset} did not publish LastRenderStats.");
+            }
+
+            // Preset 1: VelocityVectorsAndForces
+            var sVel = RenderPreset(FlowVisualizationPreset.VelocityVectorsAndForces, viaProperty: false);
+            if (sVel.ActivePreset != FlowVisualizationPreset.VelocityVectorsAndForces ||
+                lastCallbackPreset != FlowVisualizationPreset.VelocityVectorsAndForces)
+                throw new Exception($"{label}: VelocityVectorsAndForces did not activate or fire callback.");
+            if (sVel.VelocityVectorCount < 10 || sVel.ForceVectorCount < 8)
+                throw new Exception($"{label}: VelocityVectorsAndForces counts too low: vel={sVel.VelocityVectorCount}, force={sVel.ForceVectorCount}.");
+
+            // Preset 2: SurfacePressureAndSeparation (via VisualizationPreset property setter to test T4 binding seam)
+            var sSep = RenderPreset(FlowVisualizationPreset.SurfacePressureAndSeparation, viaProperty: true);
+            if (sSep.ActivePreset != FlowVisualizationPreset.SurfacePressureAndSeparation ||
+                viewport.FieldMode != StudioFlowFieldMode.SurfaceCp ||
+                !viewport.ShowSurfaceField ||
+                !viewport.ShowHotspots)
+                throw new Exception($"{label}: SurfacePressureAndSeparation did not configure SurfaceCp + Hotspots.");
+            if (sSep.SeparationSegmentCount < 2)
+                throw new Exception($"{label}: SurfacePressureAndSeparation expected SeparationSegmentCount >= 2, got {sSep.SeparationSegmentCount}.");
+
+            // Preset 3: StreamlinesAndSpanwiseSlices
+            var sSlice = RenderPreset(FlowVisualizationPreset.StreamlinesAndSpanwiseSlices, viaProperty: false);
+            if (sSlice.ActivePreset != FlowVisualizationPreset.StreamlinesAndSpanwiseSlices ||
+                !viewport.ShowStreamlines ||
+                !viewport.ShowSlicePlane)
+                throw new Exception($"{label}: StreamlinesAndSpanwiseSlices did not enable streamlines and slice plane.");
+            if (sSlice.StreamlineCount < 2 || !sSlice.SlicePlaneRendered)
+                throw new Exception($"{label}: StreamlinesAndSpanwiseSlices expected streamlines >= 2 & SlicePlaneRendered, got sl={sSlice.StreamlineCount}, slice={sSlice.SlicePlaneRendered}.");
+
+            // Preset 4: WingtipVortices
+            var sVortex = RenderPreset(FlowVisualizationPreset.WingtipVortices, viaProperty: true);
+            if (sVortex.ActivePreset != FlowVisualizationPreset.WingtipVortices || !viewport.ShowTipVortex)
+                throw new Exception($"{label}: WingtipVortices did not enable ShowTipVortex.");
+            if (sVortex.VortexRibbonCount < 2 || sVortex.SwirlRingSegmentCount < 40)
+                throw new Exception($"{label}: WingtipVortices expected >= 2 ribbons and >= 40 swirl segments, got ribbons={sVortex.VortexRibbonCount}, swirlSegs={sVortex.SwirlRingSegmentCount}.");
+
+            // Preset 5: Cavitation
+            var sCav = RenderPreset(FlowVisualizationPreset.Cavitation, viaProperty: false);
+            if (sCav.ActivePreset != FlowVisualizationPreset.Cavitation ||
+                viewport.FieldMode != StudioFlowFieldMode.CavitationVCrit)
+                throw new Exception($"{label}: Cavitation did not switch FieldMode to CavitationVCrit.");
+            if (sCav.CavitationPocketCount < 1)
+                throw new Exception($"{label}: Cavitation expected CavitationPocketCount >= 1, got {sCav.CavitationPocketCount}.");
+        }
+
+        if (!string.Equals(openFoamBundle.ContentHash, originalHash, StringComparison.Ordinal))
+            throw new Exception("In-memory preset enrichment mutated OpenFOAM FlowArtifactBundle.ContentHash.");
+
+        // Ruling 333 D5 under presets: when FlowFieldSource is null, VelocityVectorCount == 0, StreamlineCount == 0,
+        // VortexRibbonCount == 0, SwirlRingSegmentCount == 0, and FlowFieldCaption == OlderFlowResultNote.
+        var unsampledOpenFoam = openFoamBundle with { FlowFieldSource = null };
+        var vpUnsampled = new StudioFlowViewportControl
+        {
+            Width = 720,
+            Height = 480,
+            Bundle = unsampledOpenFoam
+        };
+        vpUnsampled.Measure(new Size(720, 480));
+        vpUnsampled.Arrange(new Rect(0, 0, 720, 480));
+
+        vpUnsampled.SelectVisualizationPreset(FlowVisualizationPreset.VelocityVectorsAndForces);
+        using (var rtb1 = new RenderTargetBitmap(new PixelSize(720, 480), new Vector(96, 96)))
+            rtb1.Render(vpUnsampled);
+        var stUnsampledVel = vpUnsampled.LastRenderStats!;
+        if (stUnsampledVel.VelocityVectorCount != 0 ||
+            stUnsampledVel.StreamlineCount != 0 ||
+            stUnsampledVel.VortexRibbonCount != 0 ||
+            stUnsampledVel.FlowFieldCaption != StudioFlowViewportControl.OlderFlowResultNote)
+            throw new Exception($"Ruling 333 D5 violated in VelocityVectorsAndForces: vel={stUnsampledVel.VelocityVectorCount}, caption='{stUnsampledVel.FlowFieldCaption}'.");
+
+        vpUnsampled.SelectVisualizationPreset(FlowVisualizationPreset.WingtipVortices);
+        using (var rtb2 = new RenderTargetBitmap(new PixelSize(720, 480), new Vector(96, 96)))
+            rtb2.Render(vpUnsampled);
+        var stUnsampledVor = vpUnsampled.LastRenderStats!;
+        if (stUnsampledVor.VortexRibbonCount != 0 ||
+            stUnsampledVor.SwirlRingSegmentCount != 0 ||
+            stUnsampledVor.FlowFieldCaption != StudioFlowViewportControl.OlderFlowResultNote)
+            throw new Exception($"Ruling 333 D5 violated in WingtipVortices: ribbons={stUnsampledVor.VortexRibbonCount}, swirl={stUnsampledVor.SwirlRingSegmentCount}.");
+    }
+
+    private static void CheckResultsOneClickFlowPresets()
+    {
+        string caseDir = TestTemp.NewDirectory("w7-t3-results-presets-");
+        using var controller = new WorkbenchController();
+        var host = new ShellHost(controller);
+        var window = new Window { Content = host, Width = 1280, Height = 820 };
+        try
+        {
+            window.Show();
+            PropertiesViewTests.WaitIdle(controller, window);
+            PropertiesViewTests.Pump(controller.OpenExampleAsync());
+            PropertiesViewTests.WaitIdle(controller, window);
+
+            controller.EnterResults();
+            PropertiesViewTests.WaitIdle(controller, window);
+
+            var resultsView = host.ModelView.ResultsView;
+            var canvas = resultsView.FindControl<ResultsFieldCanvas>("FieldCanvas")
+                ?? throw new Exception("FieldCanvas missing in ResultsWorkspaceView.");
+            var btnPressure = resultsView.FindControl<Button>("ResultsPresetSurfacePressureButton")
+                ?? throw new Exception("ResultsPresetSurfacePressureButton missing.");
+            var btnVelocity = resultsView.FindControl<Button>("ResultsPresetVelocityForcesButton")
+                ?? throw new Exception("ResultsPresetVelocityForcesButton missing.");
+            var btnStreamlines = resultsView.FindControl<Button>("ResultsPresetStreamlinesSliceButton")
+                ?? throw new Exception("ResultsPresetStreamlinesSliceButton missing.");
+            var btnVortices = resultsView.FindControl<Button>("ResultsPresetWingtipVorticesButton")
+                ?? throw new Exception("ResultsPresetWingtipVorticesButton missing.");
+            var btnCavitation = resultsView.FindControl<Button>("ResultsPresetCavitationButton")
+                ?? throw new Exception("ResultsPresetCavitationButton missing.");
+            var slicePanel = resultsView.FindControl<Control>("ResultsSliceEtaPanel")
+                ?? throw new Exception("ResultsSliceEtaPanel missing.");
+            var sliceSlider = resultsView.FindControl<Slider>("ResultsSliceEtaSlider")
+                ?? throw new Exception("ResultsSliceEtaSlider missing.");
+            var tierBadgeText = resultsView.FindControl<TextBlock>("ResultsPresetTierBadgeText")
+                ?? throw new Exception("ResultsPresetTierBadgeText missing.");
+            var provMethodText = resultsView.FindControl<TextBlock>("ProvMethodText")
+                ?? throw new Exception("ProvMethodText missing.");
+            var provEvidenceText = resultsView.FindControl<TextBlock>("ProvEvidenceLabelText")
+                ?? throw new Exception("ProvEvidenceLabelText missing.");
+
+            foreach (Control ctrl in new Control[] { btnPressure, btnVelocity, btnStreamlines, btnVortices, btnCavitation, sliceSlider })
+            {
+                string? a11yName = AutomationProperties.GetName(ctrl);
+                string? tip = ToolTip.GetTip(ctrl) as string;
+                if (string.IsNullOrWhiteSpace(a11yName) || string.IsNullOrWhiteSpace(tip))
+                    throw new Exception($"Control '{ctrl.Name}' missing AutomationProperties.Name or ToolTip.Tip.");
+                string labelText = (ctrl as ContentControl)?.Content as string ?? "";
+                foreach (string s in new[] { a11yName, tip, labelText })
+                {
+                    if (string.IsNullOrEmpty(s)) continue;
+                    if (Lab01BannedRegex.IsMatch(s) || Fr020InternalIdRegex.IsMatch(s))
+                        throw new Exception($"Control '{ctrl.Name}' failed LAB-01 / FR-020 copy hygiene: \"{s}\".");
+                }
+            }
+
+            void ClickAndSettle(Button button)
+            {
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                PropertiesViewTests.WaitIdle(controller, window);
+            }
+
+            void RenderCanvas()
+            {
+                canvas.Measure(new Size(640, 320));
+                canvas.Arrange(new Rect(0, 0, 640, 320));
+                using var rtb = new RenderTargetBitmap(new PixelSize(640, 320), new Vector(96, 96));
+                rtb.Render(canvas);
+            }
+
+            // Phase 1: No OpenFOAM .cfdflow.json loaded -> auto-synthesizes LocalFlowBundleSynthesizer bundle & discloses local provenance!
+            ClickAndSettle(btnVelocity);
+            RenderCanvas();
+            if (resultsView.ActiveVisualizationPreset != FlowVisualizationPreset.VelocityVectorsAndForces ||
+                resultsView.ActiveFlowBundle is not { IsLocalSynthesis: true })
+                throw new Exception("Velocity & Forces preset did not auto-synthesize a local 3D preview bundle.");
+            if (canvas.RenderedVelocityVectorCount < 10 || canvas.RenderedForceVectorCount < 8)
+                throw new Exception($"ResultsFieldCanvas local Velocity & Forces counts too low: vel={canvas.RenderedVelocityVectorCount}, force={canvas.RenderedForceVectorCount}.");
+            if (tierBadgeText.Text != ResultsFieldCanvas.LocalSynthesisBadgeLabel ||
+                !(provMethodText.Text ?? "").Contains("Local 3D VLM", StringComparison.Ordinal) ||
+                !(provEvidenceText.Text ?? "").Contains("Local synthesis", StringComparison.OrdinalIgnoreCase))
+                throw new Exception($"Results provenance did not clearly disclose local synthesis: badge='{tierBadgeText.Text}', method='{provMethodText.Text}', evidence='{provEvidenceText.Text}'.");
+            if (slicePanel.IsVisible)
+                throw new Exception("ResultsSliceEtaPanel must stay hidden when Streamlines & Slices is not active.");
+
+            ClickAndSettle(btnStreamlines);
+            RenderCanvas();
+            if (!slicePanel.IsVisible || !canvas.RenderedSlicePlane || canvas.RenderedStreamlineCount < 4)
+                throw new Exception($"Results Streamlines & Slices failed: panelVisible={slicePanel.IsVisible}, slice={canvas.RenderedSlicePlane}, streamlines={canvas.RenderedStreamlineCount}.");
+            sliceSlider.Value = -0.44;
+            PropertiesViewTests.WaitIdle(controller, window);
+            if (Math.Abs(canvas.SliceEta - (-0.44)) > 1e-3)
+                throw new Exception($"ResultsSliceEtaSlider did not update FieldCanvas.SliceEta (got {canvas.SliceEta}).");
+
+            ClickAndSettle(btnVortices);
+            RenderCanvas();
+            if (slicePanel.IsVisible || canvas.RenderedVortexRibbonCount < 2 || canvas.RenderedSwirlRingSegmentCount < 30)
+                throw new Exception($"Results Wingtip Vortices failed: panelVisible={slicePanel.IsVisible}, ribbons={canvas.RenderedVortexRibbonCount}, swirl={canvas.RenderedSwirlRingSegmentCount}.");
+
+            ClickAndSettle(btnCavitation);
+            RenderCanvas();
+            if (canvas.RenderedCavitationPocketCount < 1)
+                throw new Exception($"Results Cavitation preset expected >= 1 pocket, got {canvas.RenderedCavitationPocketCount}.");
+
+            // Phase 2: Persisted 3D OpenFOAM .cfdflow.json bundle in CaseRootDirectory/flow -> switches to 3D OpenFOAM RANS provenance!
+            string flowDir = Path.Combine(caseDir, StudioFlowStore.FolderName);
+            Directory.CreateDirectory(flowDir);
+            FlowArtifactExtractor.WriteBundle(SealFlowBundleForDisk(BuildSampleFlowBundle()), flowDir);
+            resultsView.CaseRootDirectory = caseDir;
+
+            ClickAndSettle(btnPressure);
+            RenderCanvas();
+            if (resultsView.ActiveFlowBundle is not { IsLocalSynthesis: false } ||
+                tierBadgeText.Text != ResultsFieldCanvas.OpenFoamRansBadgeLabel ||
+                canvas.LastProvenanceBadge != ResultsFieldCanvas.OpenFoamRansBadgeLabel)
+                throw new Exception($"OpenFOAM bundle was not loaded or badged: local={resultsView.ActiveFlowBundle?.IsLocalSynthesis}, badge='{tierBadgeText.Text}'.");
+            if (canvas.RenderedSeparationSegmentCount < 2)
+                throw new Exception($"Results OpenFOAM Pressure & Separation expected >= 2 separation segments, got {canvas.RenderedSeparationSegmentCount}.");
+
+            ClickAndSettle(btnVelocity);
+            RenderCanvas();
+            if (canvas.RenderedVelocityVectorCount < 8 || canvas.RenderedForceVectorCount < 8)
+                throw new Exception($"Results OpenFOAM Velocity & Forces counts too low: vel={canvas.RenderedVelocityVectorCount}, force={canvas.RenderedForceVectorCount}.");
+
+            // Check visible text hygiene across ResultsWorkspaceView after preset renders
+            foreach (var tb in resultsView.GetLogicalDescendants().OfType<TextBlock>())
+            {
+                string txt = tb.Text ?? "";
+                if (string.IsNullOrWhiteSpace(txt)) continue;
+                if (Lab01BannedRegex.IsMatch(txt))
+                    throw new Exception($"LAB-01 violation in ResultsWorkspaceView TextBlock '{tb.Name}': \"{txt}\"");
+            }
+        }
+        finally
+        {
+            window.Close();
+            try
+            {
+                if (Directory.Exists(caseDir))
+                    Directory.Delete(caseDir, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    private static FlowArtifactBundle SealFlowBundleForDisk(FlowArtifactBundle draft)
+    {
+        string hash = Identity.Blake3(FlowArtifactExtractor.Serialize(draft with { BundleId = "", ContentHash = "", EstimatedDiskBytes = 0 }));
+        var sealedBundle = draft with { BundleId = "flow-" + hash[..24], ContentHash = hash };
+        long size = FlowArtifactExtractor.Serialize(sealedBundle).LongLength;
+        for (int pass = 0; pass < 4 && sealedBundle.EstimatedDiskBytes != size; pass++)
+        {
+            sealedBundle = sealedBundle with { EstimatedDiskBytes = size };
+            size = FlowArtifactExtractor.Serialize(sealedBundle).LongLength;
+        }
+        return sealedBundle;
     }
 }
