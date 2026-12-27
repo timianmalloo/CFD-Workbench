@@ -9,6 +9,7 @@ using Avalonia.Platform;
 using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
 using Avalonia.Threading;
+using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Studio;
 using SkiaSharp;
@@ -44,7 +45,13 @@ public sealed record StudioViewportRenderStats(
     string? DeflectionDisclosureCaption,
     int NoDataTriangleCount = 0,
     string? ColorbarLabel = null,
-    string? FlowFieldCaption = null);
+    string? FlowFieldCaption = null,
+    int VelocityVectorCount = 0,
+    int ForceVectorCount = 0,
+    int SeparationSegmentCount = 0,
+    int SwirlRingSegmentCount = 0,
+    int CavitationPocketCount = 0,
+    FlowVisualizationPreset ActivePreset = FlowVisualizationPreset.Custom);
 
 /// <summary>
 /// Hardware-accelerated SkiaSharp 2.88 3D flow &amp; structural sizing viewport (<c>ICustomDrawOperation</c> +
@@ -81,6 +88,11 @@ public sealed class StudioFlowViewportControl : Control
         AvaloniaProperty.Register<StudioFlowViewportControl, StudioFlowFieldMode>(
             nameof(FieldMode),
             defaultValue: StudioFlowFieldMode.SurfaceCp);
+
+    public static readonly StyledProperty<FlowVisualizationPreset> VisualizationPresetProperty =
+        AvaloniaProperty.Register<StudioFlowViewportControl, FlowVisualizationPreset>(
+            nameof(VisualizationPreset),
+            defaultValue: FlowVisualizationPreset.Custom);
 
     public static readonly StyledProperty<bool> ShowSurfaceFieldProperty =
         AvaloniaProperty.Register<StudioFlowViewportControl, bool>(nameof(ShowSurfaceField), defaultValue: true);
@@ -191,6 +203,29 @@ public sealed class StudioFlowViewportControl : Control
         SKColor?[] VikStops,
         SKColor?[] BatlowStops);
 
+    private readonly record struct ArrowGlyph2D(
+        SKPoint Tail,
+        SKPoint ShaftEnd,
+        SKPoint Tip,
+        SKPoint BaseLeft,
+        SKPoint BaseCenter,
+        SKPoint BaseRight,
+        SKColor Color,
+        float ShaftWidth);
+
+    private readonly record struct PocketEnvelope2D(
+        SKPoint[] TrianglePoints,
+        SKColor[] TriangleColors,
+        SKPoint[] OutlineLoop,
+        SKColor AccentColor,
+        SKPoint LabelAnchor,
+        string CalloutText);
+
+    private readonly record struct CanvasCallout2D(
+        SKPoint Anchor,
+        string Text,
+        bool UseWarningAccent);
+
     private sealed record BuiltFrame(
         StudioViewportRenderStats Stats,
         SliceHitGeometry? SliceHit,
@@ -232,7 +267,24 @@ public sealed class StudioFlowViewportControl : Control
         double AnimationPhase,
         bool AnimateMotion,
         bool IsCpField,
-        StudioFlowFieldMode FieldMode);
+        StudioFlowFieldMode FieldMode,
+        FlowVisualizationPreset ActivePreset,
+        string? ProvenanceTierBadge,
+        bool IsLocalSynthesisBadge,
+        string? PresetHudSummary,
+        IReadOnlyList<ArrowGlyph2D> VelocityArrowGlyphs,
+        IReadOnlyList<ArrowGlyph2D> ForceArrowGlyphs,
+        IReadOnlyList<SKPoint[]> LiftCurtainPolygons,
+        IReadOnlyList<CanvasCallout2D> OverlayCallouts,
+        SKPoint[] SeparationBoundarySegments,
+        SKPoint[] SeparationHatchSegments,
+        IReadOnlyList<ArrowGlyph2D> StreamlineArrowheads,
+        SKPoint[] SliceContourTrianglePoints,
+        SKColor[] SliceContourTriangleColors,
+        SKPoint[] SliceContourIsoSegments,
+        SKPoint[] SwirlRingSegments,
+        IReadOnlyList<ArrowGlyph2D> SwirlArrowheads,
+        IReadOnlyList<PocketEnvelope2D> CavitationEnvelopes);
 
     private readonly DispatcherTimer animationTimer;
     private DragMode activeDrag;
@@ -241,6 +293,7 @@ public sealed class StudioFlowViewportControl : Control
     private bool sliceDragging;
     private double animationPhase;
     private bool syncingPresetProperty;
+    private bool applyingVisualizationPreset;
     private bool renderFailureNotified;
     private volatile bool leaseMissing;
     private long nextFrameSequence;
@@ -250,6 +303,8 @@ public sealed class StudioFlowViewportControl : Control
 
     private FlowArtifactBundle? cachedBundle;
     private SurfaceMeshTopology? cachedTopology;
+    private FlowArtifactBundle? cachedEnrichedSource;
+    private FlowArtifactBundle? cachedEnrichedBundle;
     private SurfaceView? cachedCandidateSurface;
     private CandidateMeshTopology? cachedCandidateTopology;
     private SliceHitGeometry? lastSliceHit;
@@ -265,6 +320,7 @@ public sealed class StudioFlowViewportControl : Control
             SliceEtaProperty,
             CameraPresetProperty,
             FieldModeProperty,
+            VisualizationPresetProperty,
             ShowSurfaceFieldProperty,
             ShowStreamlinesProperty,
             ShowTipVortexProperty,
@@ -306,6 +362,7 @@ public sealed class StudioFlowViewportControl : Control
     public double SliceEta { get => GetValue(SliceEtaProperty); set => SetValue(SliceEtaProperty, value); }
     public StudioCameraPreset CameraPreset { get => GetValue(CameraPresetProperty); set => SetValue(CameraPresetProperty, value); }
     public StudioFlowFieldMode FieldMode { get => GetValue(FieldModeProperty); set => SetValue(FieldModeProperty, value); }
+    public FlowVisualizationPreset VisualizationPreset { get => GetValue(VisualizationPresetProperty); set => SetValue(VisualizationPresetProperty, value); }
     public bool ShowSurfaceField { get => GetValue(ShowSurfaceFieldProperty); set => SetValue(ShowSurfaceFieldProperty, value); }
     public bool ShowStreamlines { get => GetValue(ShowStreamlinesProperty); set => SetValue(ShowStreamlinesProperty, value); }
     public bool ShowTipVortex { get => GetValue(ShowTipVortexProperty); set => SetValue(ShowTipVortexProperty, value); }
@@ -357,6 +414,7 @@ public sealed class StudioFlowViewportControl : Control
     public Action<StudioCameraPreset>? OnCameraPresetChanged { get; set; }
     public Action? OnCameraViewChanged { get; set; }
     public Action<FlowHotspotPin?>? OnHotspotSelected { get; set; }
+    public Action<FlowVisualizationPreset>? OnVisualizationPresetChanged { get; set; }
     public Action<StudioViewportRenderStats>? OnFrameRendered { get; set; }
     public Action<Exception>? OnRenderFailed { get; set; }
 
@@ -368,6 +426,8 @@ public sealed class StudioFlowViewportControl : Control
         {
             cachedBundle = null;
             cachedTopology = null;
+            cachedEnrichedSource = null;
+            cachedEnrichedBundle = null;
             var bounds = EnsureTopology()?.Bounds3D ?? EnsureCandidateTopology()?.Bounds3D;
             if (bounds is not null)
             {
@@ -396,6 +456,20 @@ public sealed class StudioFlowViewportControl : Control
         else if (change.Property == CameraPresetProperty && !syncingPresetProperty)
         {
             Camera = Camera.WithPreset(CameraPreset);
+        }
+        else if (change.Property == VisualizationPresetProperty && !applyingVisualizationPreset)
+        {
+            applyingVisualizationPreset = true;
+            try
+            {
+                ApplyVisualizationPresetLayers(VisualizationPreset);
+            }
+            finally
+            {
+                applyingVisualizationPreset = false;
+            }
+            OnVisualizationPresetChanged?.Invoke(VisualizationPreset);
+            InvalidateVisual();
         }
         else if (change.Property == ReducedMotionProperty && ReducedMotion)
         {
@@ -439,6 +513,82 @@ public sealed class StudioFlowViewportControl : Control
     }
 
     public void ResetCamera() => SetCameraPreset(StudioCameraPreset.Iso);
+
+    /// <summary>
+    /// Configures 1-click ParaView-grade 3D visualization layers and field mode without manual filter setup.
+    /// </summary>
+    public void SelectVisualizationPreset(FlowVisualizationPreset preset)
+    {
+        bool changed = VisualizationPreset != preset;
+        applyingVisualizationPreset = true;
+        try
+        {
+            SetCurrentValue(VisualizationPresetProperty, preset);
+            ApplyVisualizationPresetLayers(preset);
+        }
+        finally
+        {
+            applyingVisualizationPreset = false;
+        }
+        if (changed)
+            OnVisualizationPresetChanged?.Invoke(preset);
+        InvalidateVisual();
+    }
+
+    private void ApplyVisualizationPresetLayers(FlowVisualizationPreset preset)
+    {
+        switch (preset)
+        {
+            case FlowVisualizationPreset.VelocityVectorsAndForces:
+                SetCurrentValue(FieldModeProperty, StudioFlowFieldMode.SurfaceCp);
+                SetCurrentValue(ShowSurfaceFieldProperty, true);
+                SetCurrentValue(ShowStreamlinesProperty, false);
+                SetCurrentValue(ShowTipVortexProperty, false);
+                SetCurrentValue(ShowHotspotsProperty, false);
+                SetCurrentValue(ShowSlicePlaneProperty, false);
+                break;
+
+            case FlowVisualizationPreset.SurfacePressureAndSeparation:
+                SetCurrentValue(FieldModeProperty, StudioFlowFieldMode.SurfaceCp);
+                SetCurrentValue(ShowSurfaceFieldProperty, true);
+                SetCurrentValue(ShowHotspotsProperty, true);
+                SetCurrentValue(ShowStreamlinesProperty, false);
+                SetCurrentValue(ShowTipVortexProperty, false);
+                SetCurrentValue(ShowSlicePlaneProperty, false);
+                break;
+
+            case FlowVisualizationPreset.StreamlinesAndSpanwiseSlices:
+                SetCurrentValue(FieldModeProperty, StudioFlowFieldMode.SurfaceCp);
+                SetCurrentValue(ShowSurfaceFieldProperty, true);
+                SetCurrentValue(ShowStreamlinesProperty, true);
+                SetCurrentValue(ShowSlicePlaneProperty, true);
+                SetCurrentValue(ShowTipVortexProperty, false);
+                SetCurrentValue(ShowHotspotsProperty, false);
+                break;
+
+            case FlowVisualizationPreset.WingtipVortices:
+                SetCurrentValue(FieldModeProperty, StudioFlowFieldMode.SurfaceCp);
+                SetCurrentValue(ShowSurfaceFieldProperty, true);
+                SetCurrentValue(ShowTipVortexProperty, true);
+                SetCurrentValue(ShowStreamlinesProperty, false);
+                SetCurrentValue(ShowHotspotsProperty, false);
+                SetCurrentValue(ShowSlicePlaneProperty, false);
+                break;
+
+            case FlowVisualizationPreset.Cavitation:
+                SetCurrentValue(FieldModeProperty, StudioFlowFieldMode.CavitationVCrit);
+                SetCurrentValue(ShowSurfaceFieldProperty, true);
+                SetCurrentValue(ShowHotspotsProperty, true);
+                SetCurrentValue(ShowStreamlinesProperty, false);
+                SetCurrentValue(ShowTipVortexProperty, false);
+                SetCurrentValue(ShowSlicePlaneProperty, false);
+                break;
+
+            case FlowVisualizationPreset.Custom:
+            default:
+                break;
+        }
+    }
 
     public void OrbitCamera(double deltaYawDeg, double deltaPitchDeg)
     {
@@ -882,14 +1032,16 @@ public sealed class StudioFlowViewportControl : Control
         var noDataColor = palette.Mute ?? palette.Grid ?? SKColors.Transparent;
 
         SKColor[] unshadedFillColors = [];
+        StudioProjectedPoint[]? projectedSurface = null;
+        var vikStops = ExtractValidStops(palette.VikStops);
+        var batlowStops = ExtractValidStops(palette.BatlowStops);
+        var fallbackColor = palette.Foil ?? SKColors.Transparent;
+
         if (topo is not null && ShowSurfaceField)
         {
-            var vikStops = ExtractValidStops(palette.VikStops);
-            var batlowStops = ExtractValidStops(palette.BatlowStops);
-            var fallbackColor = palette.Foil ?? SKColors.Transparent;
-
             int sampleCount = topo.Samples.Count;
             var projected = new StudioProjectedPoint[sampleCount];
+            projectedSurface = projected;
             var vertexColors = new SKColor[sampleCount];
             var vertexMissing = new bool[sampleCount];
             for (int i = 0; i < sampleCount; i++)
@@ -1089,24 +1241,29 @@ public sealed class StudioFlowViewportControl : Control
                 double radius = Math.Max(0.008, ribbon.RadiusMeters);
                 double tipSign = ribbon.CenterlinePoints[0].Y >= 0.0 ? 1.0 : -1.0;
                 const int helixSteps = 28;
-                var helix = new List<SKPoint>(helixSteps + 1);
-                for (int k = 0; k <= helixSteps; k++)
+                int strandCount = VisualizationPreset == FlowVisualizationPreset.WingtipVortices ? 2 : 1;
+                for (int strand = 0; strand < strandCount; strand++)
                 {
-                    double u = k / (double)helixSteps;
-                    var center = SamplePolyline(ribbon.CenterlinePoints, u);
-                    double localRad = radius * (0.65 + 0.85 * Math.Sqrt(u));
-                    double angle = tipSign * (k * 0.65 - phaseRad);
-                    var pr = Camera.Project(
-                        center.X,
-                        center.Y + localRad * Math.Cos(angle),
-                        center.Z + localRad * Math.Sin(angle),
-                        w,
-                        h);
-                    if (pr.IsInFront)
-                        helix.Add(new SKPoint((float)pr.ScreenX, (float)pr.ScreenY));
+                    double strandOffset = strand * Math.PI;
+                    var helix = new List<SKPoint>(helixSteps + 1);
+                    for (int k = 0; k <= helixSteps; k++)
+                    {
+                        double u = k / (double)helixSteps;
+                        var center = SamplePolyline(ribbon.CenterlinePoints, u);
+                        double localRad = radius * (0.65 + 0.85 * Math.Sqrt(u));
+                        double angle = tipSign * (k * 0.65 - phaseRad) + strandOffset;
+                        var pr = Camera.Project(
+                            center.X,
+                            center.Y + localRad * Math.Cos(angle),
+                            center.Z + localRad * Math.Sin(angle),
+                            w,
+                            h);
+                        if (pr.IsInFront)
+                            helix.Add(new SKPoint((float)pr.ScreenX, (float)pr.ScreenY));
+                    }
+                    if (helix.Count >= 2)
+                        vortexHelices.Add(helix.ToArray());
                 }
-                if (helix.Count >= 2)
-                    vortexHelices.Add(helix.ToArray());
             }
         }
 
@@ -1210,7 +1367,122 @@ public sealed class StudioFlowViewportControl : Control
             }
         }
 
-        // 8. Compact 3D orientation triad + camera HUD
+        // 8. 1-Click ParaView-grade 3D visualization preset layers & E10 provenance tier badge
+        var activePreset = VisualizationPreset;
+        string? provenanceTierBadge = useFlowBundle && Bundle is not null
+            ? (Bundle.IsLocalSynthesis ? LocalSynthesisTierBadge : OpenFoamRansTierBadge)
+            : null;
+        bool isLocalSynthesisBadge = useFlowBundle && Bundle?.IsLocalSynthesis == true;
+        string? presetHudSummary = null;
+
+        var velocityArrowGlyphs = new List<ArrowGlyph2D>();
+        var forceArrowGlyphs = new List<ArrowGlyph2D>();
+        var liftCurtainPolygons = new List<SKPoint[]>();
+        var overlayCallouts = new List<CanvasCallout2D>();
+        SKPoint[] separationBoundarySegments = [];
+        SKPoint[] separationHatchSegments = [];
+        var streamlineArrowheads = new List<ArrowGlyph2D>();
+        SKPoint[] sliceContourTrianglePoints = [];
+        SKColor[] sliceContourTriangleColors = [];
+        SKPoint[] sliceContourIsoSegments = [];
+        SKPoint[] swirlRingSegments = [];
+        var swirlArrowheads = new List<ArrowGlyph2D>();
+        var cavitationEnvelopes = new List<PocketEnvelope2D>();
+
+        int velocityVectorCount = 0;
+        int forceVectorCount = 0;
+        int separationSegmentCount = 0;
+        int swirlRingSegmentCount = 0;
+        int cavitationPocketCount = 0;
+
+        if (activePreset != FlowVisualizationPreset.Custom && useFlowBundle && Bundle is not null)
+        {
+            var enriched = EnsureEnrichedBundle()!;
+            switch (activePreset)
+            {
+                case FlowVisualizationPreset.VelocityVectorsAndForces:
+                    BuildVelocityAndForcePresetGeometry(
+                        enriched,
+                        fieldTraced,
+                        bounds3d,
+                        w,
+                        h,
+                        palette,
+                        batlowStops,
+                        fallbackColor,
+                        velocityArrowGlyphs,
+                        forceArrowGlyphs,
+                        liftCurtainPolygons,
+                        overlayCallouts,
+                        out velocityVectorCount,
+                        out forceVectorCount,
+                        out presetHudSummary);
+                    break;
+
+                case FlowVisualizationPreset.SurfacePressureAndSeparation:
+                    if (topo is not null)
+                    {
+                        var projPts = projectedSurface ?? ProjectSamples(topo.Samples, w, h);
+                        BuildSeparationPresetGeometry(
+                            topo,
+                            projPts,
+                            out separationBoundarySegments,
+                            out separationHatchSegments,
+                            out separationSegmentCount,
+                            out presetHudSummary);
+                    }
+                    break;
+
+                case FlowVisualizationPreset.StreamlinesAndSpanwiseSlices:
+                    BuildStreamlinesAndSlicePresetGeometry(
+                        enriched,
+                        topo,
+                        streamlines,
+                        fieldTraced,
+                        ClampEta(SliceEta),
+                        bounds3d,
+                        w,
+                        h,
+                        palette,
+                        vikStops,
+                        fallbackColor,
+                        streamlineArrowheads,
+                        out sliceContourTrianglePoints,
+                        out sliceContourTriangleColors,
+                        out sliceContourIsoSegments,
+                        out presetHudSummary);
+                    break;
+
+                case FlowVisualizationPreset.WingtipVortices:
+                    BuildWingtipVortexPresetGeometry(
+                        enriched,
+                        fieldTraced,
+                        bounds3d,
+                        w,
+                        h,
+                        palette,
+                        out swirlRingSegments,
+                        swirlArrowheads,
+                        overlayCallouts,
+                        out swirlRingSegmentCount,
+                        out presetHudSummary);
+                    break;
+
+                case FlowVisualizationPreset.Cavitation:
+                    BuildCavitationPresetGeometry(
+                        enriched,
+                        bounds3d,
+                        w,
+                        h,
+                        palette,
+                        cavitationEnvelopes,
+                        out cavitationPocketCount,
+                        out presetHudSummary);
+                    break;
+            }
+        }
+
+        // 9. Compact 3D orientation triad + camera HUD
         var triad = BuildOrientationTriad();
         string hudTitle = StudioCopy.CameraHudLabel(CameraPreset, Camera.IsFreeOrbit);
         string hudSub = string.Create(
@@ -1253,7 +1525,13 @@ public sealed class StudioFlowViewportControl : Control
             DeflectionDisclosureCaption: deflectionCaption,
             NoDataTriangleCount: noDataTriangleCount,
             ColorbarLabel: colorbarCaption,
-            FlowFieldCaption: flowFieldCaption);
+            FlowFieldCaption: flowFieldCaption,
+            VelocityVectorCount: velocityVectorCount,
+            ForceVectorCount: forceVectorCount,
+            SeparationSegmentCount: separationSegmentCount,
+            SwirlRingSegmentCount: swirlRingSegmentCount,
+            CavitationPocketCount: cavitationPocketCount,
+            ActivePreset: activePreset);
 
         var drawData = new ViewportFrameDrawData(
             Palette: palette,
@@ -1289,10 +1567,830 @@ public sealed class StudioFlowViewportControl : Control
             AnimationPhase: animationPhase,
             AnimateMotion: StreamlineAnimationActive && !ReducedMotion,
             IsCpField: FieldMode == StudioFlowFieldMode.SurfaceCp,
-            FieldMode: FieldMode);
+            FieldMode: FieldMode,
+            ActivePreset: activePreset,
+            ProvenanceTierBadge: provenanceTierBadge,
+            IsLocalSynthesisBadge: isLocalSynthesisBadge,
+            PresetHudSummary: presetHudSummary,
+            VelocityArrowGlyphs: velocityArrowGlyphs,
+            ForceArrowGlyphs: forceArrowGlyphs,
+            LiftCurtainPolygons: liftCurtainPolygons,
+            OverlayCallouts: overlayCallouts,
+            SeparationBoundarySegments: separationBoundarySegments,
+            SeparationHatchSegments: separationHatchSegments,
+            StreamlineArrowheads: streamlineArrowheads,
+            SliceContourTrianglePoints: sliceContourTrianglePoints,
+            SliceContourTriangleColors: sliceContourTriangleColors,
+            SliceContourIsoSegments: sliceContourIsoSegments,
+            SwirlRingSegments: swirlRingSegments,
+            SwirlArrowheads: swirlArrowheads,
+            CavitationEnvelopes: cavitationEnvelopes);
 
         return new BuiltFrame(stats, sliceHit, hotspots, unshadedFillColors, drawData);
     }
+
+    public const string LocalSynthesisTierBadge = "Local 3D VLM + 2D Panel preview";
+    public const string OpenFoamRansTierBadge = "3D OpenFOAM RANS";
+
+    private FlowArtifactBundle? EnsureEnrichedBundle()
+    {
+        var bundle = Bundle;
+        if (bundle is null)
+            return null;
+        if (ReferenceEquals(cachedEnrichedSource, bundle) && cachedEnrichedBundle is not null)
+            return cachedEnrichedBundle;
+
+        cachedEnrichedSource = bundle;
+        cachedEnrichedBundle = LocalFlowBundleSynthesizer.EnrichForPresets(bundle);
+        return cachedEnrichedBundle;
+    }
+
+    private StudioProjectedPoint[] ProjectSamples(IReadOnlyList<FlowSurfaceSample> samples, double w, double h)
+    {
+        var arr = new StudioProjectedPoint[samples.Count];
+        for (int i = 0; i < samples.Count; i++)
+        {
+            var s = samples[i];
+            arr[i] = Camera.Project(s.X, s.Y, s.Z, w, h);
+        }
+        return arr;
+    }
+
+    private static bool TryMakeArrowGlyph(
+        StudioProjectedPoint tailProj,
+        StudioProjectedPoint tipProj,
+        SKColor color,
+        float shaftWidth,
+        float maxHeadLen,
+        float minScreenLen,
+        out ArrowGlyph2D glyph)
+    {
+        glyph = default;
+        if (!tailProj.IsInFront || !tipProj.IsInFront)
+            return false;
+
+        double dx = tipProj.ScreenX - tailProj.ScreenX;
+        double dy = tipProj.ScreenY - tailProj.ScreenY;
+        double rawLen = double.Hypot(dx, dy);
+        if (!double.IsFinite(rawLen) || rawLen < 0.4)
+            return false;
+
+        double ux = dx / rawLen;
+        double uy = dy / rawLen;
+        double len = Math.Max(minScreenLen, rawLen);
+        var tail = new SKPoint((float)tailProj.ScreenX, (float)tailProj.ScreenY);
+        var tip = new SKPoint((float)(tailProj.ScreenX + ux * len), (float)(tailProj.ScreenY + uy * len));
+
+        double headLen = Math.Min(maxHeadLen, len * 0.46);
+        double headHalfW = headLen * 0.44;
+        double bx = tip.X - ux * headLen;
+        double by = tip.Y - uy * headLen;
+        var baseCenter = new SKPoint((float)bx, (float)by);
+        var baseLeft = new SKPoint((float)(bx - uy * headHalfW), (float)(by + ux * headHalfW));
+        var baseRight = new SKPoint((float)(bx + uy * headHalfW), (float)(by - ux * headHalfW));
+        glyph = new ArrowGlyph2D(tail, baseCenter, tip, baseLeft, baseCenter, baseRight, color, shaftWidth);
+        return true;
+    }
+
+    private static bool TryMakeScreenArrowhead(
+        SKPoint from,
+        SKPoint to,
+        SKColor color,
+        float headLen,
+        out ArrowGlyph2D glyph)
+    {
+        glyph = default;
+        double dx = to.X - from.X;
+        double dy = to.Y - from.Y;
+        double len = double.Hypot(dx, dy);
+        if (!double.IsFinite(len) || len < 1.5)
+            return false;
+
+        double ux = dx / len;
+        double uy = dy / len;
+        double hl = Math.Min(headLen, len * 0.85);
+        double hw = hl * 0.48;
+        double bx = to.X - ux * hl;
+        double by = to.Y - uy * hl;
+        var baseCenter = new SKPoint((float)bx, (float)by);
+        var baseLeft = new SKPoint((float)(bx - uy * hw), (float)(by + ux * hw));
+        var baseRight = new SKPoint((float)(bx + uy * hw), (float)(by - ux * hw));
+        glyph = new ArrowGlyph2D(baseCenter, baseCenter, to, baseLeft, baseCenter, baseRight, color, 0f);
+        return true;
+    }
+
+    private void BuildVelocityAndForcePresetGeometry(
+        FlowArtifactBundle enriched,
+        bool fieldTraced,
+        ViewportBounds3D bounds3d,
+        double w,
+        double h,
+        ViewportPalette palette,
+        SKColor[] batlowStops,
+        SKColor fallbackColor,
+        List<ArrowGlyph2D> velocityArrows,
+        List<ArrowGlyph2D> forceArrows,
+        List<SKPoint[]> liftCurtains,
+        List<CanvasCallout2D> callouts,
+        out int velocityCount,
+        out int forceCount,
+        out string hudSummary)
+    {
+        velocityCount = 0;
+        forceCount = 0;
+
+        // Honor Ruling 333 D5: 0 off-body velocity vectors when FlowFieldSource is null.
+        if (fieldTraced && enriched.VelocityVectors is { Count: > 0 } velVectors)
+        {
+            double baseLen = Math.Clamp(0.14 * bounds3d.HalfSpanMeters, 0.020, 0.092);
+            foreach (var v in velVectors)
+            {
+                double uMag = Math.Sqrt(v.Ux * v.Ux + v.Uy * v.Uy + v.Uz * v.Uz);
+                if (!double.IsFinite(uMag) || uMag < 1e-6)
+                    continue;
+                double len = baseLen * Math.Clamp(0.45 + 0.55 * v.SpeedRatio, 0.35, 1.55);
+                var pTail = Camera.Project(v.X, v.Y, v.Z, w, h);
+                var pTip = Camera.Project(
+                    v.X + (v.Ux / uMag) * len,
+                    v.Y + (v.Uy / uMag) * len,
+                    v.Z + (v.Uz / uMag) * len,
+                    w,
+                    h);
+                double tSpeed = Math.Clamp((v.SpeedRatio - 0.35) / 1.30, 0.0, 1.0);
+                var col = SampleRamp(batlowStops, tSpeed, fallbackColor);
+                if (TryMakeArrowGlyph(pTail, pTip, col, shaftWidth: 1.9f, maxHeadLen: 7.5f, minScreenLen: 6.0f, out var glyph))
+                {
+                    velocityArrows.Add(glyph);
+                    velocityCount++;
+                }
+            }
+        }
+
+        if (enriched.SpanForceVectors is { Count: > 0 } spanForces)
+        {
+            double maxLift = 1.0;
+            double maxDrag = 0.1;
+            for (int i = 0; i < spanForces.Count; i++)
+            {
+                double al = Math.Abs(spanForces[i].LiftPerMeterN);
+                double ad = Math.Abs(spanForces[i].DragPerMeterN);
+                if (double.IsFinite(al) && al > maxLift) maxLift = al;
+                if (double.IsFinite(ad) && ad > maxDrag) maxDrag = ad;
+            }
+
+            double liftWorldScale = (0.34 * bounds3d.HalfSpanMeters) / maxLift;
+            double dragWorldScale = (0.17 * bounds3d.HalfSpanMeters) / maxDrag;
+            var liftCol = palette.Station ?? fallbackColor;
+            var dragCol = palette.Warning ?? fallbackColor;
+
+            var ordered = spanForces.OrderBy(s => s.Eta).ToArray();
+            foreach (bool starboardSide in new[] { false, true })
+            {
+                var anchors = new List<SKPoint>();
+                var tips = new List<SKPoint>();
+                ArrowGlyph2D? peakLiftGlyph = null;
+                ArrowGlyph2D? peakDragGlyph = null;
+                double sidePeakLift = -1.0;
+
+                foreach (var f in ordered)
+                {
+                    if (starboardSide ? f.Eta < -1e-4 : f.Eta > 1e-4)
+                        continue;
+
+                    var pAnchor = Camera.Project(f.X, f.Y, f.Z, w, h);
+                    var pLift = Camera.Project(
+                        f.X + f.LiftFx * liftWorldScale,
+                        f.Y + f.LiftFy * liftWorldScale,
+                        f.Z + f.LiftFz * liftWorldScale,
+                        w,
+                        h);
+                    var pDrag = Camera.Project(
+                        f.X + f.DragFx * dragWorldScale,
+                        f.Y + f.DragFy * dragWorldScale,
+                        f.Z + f.DragFz * dragWorldScale,
+                        w,
+                        h);
+
+                    if (TryMakeArrowGlyph(pAnchor, pLift, liftCol, shaftWidth: 2.5f, maxHeadLen: 9.5f, minScreenLen: 7.0f, out var liftGlyph))
+                    {
+                        forceArrows.Add(liftGlyph);
+                        forceCount++;
+                        anchors.Add(liftGlyph.Tail);
+                        tips.Add(liftGlyph.Tip);
+                        if (Math.Abs(f.LiftPerMeterN) > sidePeakLift)
+                        {
+                            sidePeakLift = Math.Abs(f.LiftPerMeterN);
+                            peakLiftGlyph = liftGlyph;
+                        }
+                    }
+
+                    if (TryMakeArrowGlyph(pAnchor, pDrag, dragCol, shaftWidth: 2.1f, maxHeadLen: 8.0f, minScreenLen: 6.0f, out var dragGlyph))
+                    {
+                        forceArrows.Add(dragGlyph);
+                        forceCount++;
+                        if (Math.Abs(f.LiftPerMeterN) >= sidePeakLift)
+                            peakDragGlyph = dragGlyph;
+                    }
+                }
+
+                if (anchors.Count >= 2 && tips.Count == anchors.Count)
+                {
+                    var poly = new SKPoint[anchors.Count + tips.Count];
+                    for (int i = 0; i < anchors.Count; i++)
+                        poly[i] = anchors[i];
+                    for (int i = 0; i < tips.Count; i++)
+                        poly[anchors.Count + i] = tips[tips.Count - 1 - i];
+                    liftCurtains.Add(poly);
+                }
+
+                if (starboardSide && peakLiftGlyph is { } plg)
+                    callouts.Add(new CanvasCallout2D(new SKPoint(plg.Tip.X + 6f, plg.Tip.Y - 6f), "L' lift", UseWarningAccent: false));
+                if (starboardSide && peakDragGlyph is { } pdg)
+                    callouts.Add(new CanvasCallout2D(new SKPoint(pdg.Tip.X + 6f, pdg.Tip.Y + 12f), "D' drag", UseWarningAccent: true));
+            }
+        }
+
+        string tierShort = enriched.IsLocalSynthesis ? "local preview" : "3D RANS";
+        if (enriched.Cl is { } cl && enriched.Cd is { } cd && double.IsFinite(cl) && double.IsFinite(cd))
+        {
+            string ldPart = cd > 1e-5
+                ? string.Create(CultureInfo.InvariantCulture, $" \u00B7 L/D {cl / cd:0.0}")
+                : "";
+            hudSummary = string.Create(
+                CultureInfo.InvariantCulture,
+                $"CL {cl:+0.000;-0.000;0.000} \u00B7 CD {cd:0.0000}{ldPart} ({tierShort})");
+        }
+        else
+        {
+            hudSummary = $"Quarter-chord L' & D' vectors ({tierShort})";
+        }
+    }
+
+    private static void BuildSeparationPresetGeometry(
+        SurfaceMeshTopology topo,
+        StudioProjectedPoint[] projected,
+        out SKPoint[] boundarySegments,
+        out SKPoint[] hatchSegments,
+        out int totalSegmentCount,
+        out string hudSummary)
+    {
+        var boundary = new List<SKPoint>();
+        var hatch = new List<SKPoint>();
+        var samples = topo.Samples;
+        var tris = topo.Triangles;
+
+        static bool InSepDomain(FlowSurfaceSample s) =>
+            double.IsFinite(s.CfX) && s.XOverC >= 0.10 && Math.Abs(s.Eta) <= 0.98;
+
+        for (int t = 0; t < tris.Count; t++)
+        {
+            var (a, b, c) = tris[t];
+            var pa = projected[a];
+            var pb = projected[b];
+            var pc = projected[c];
+            if (!pa.IsInFront || !pb.IsInFront || !pc.IsInFront)
+                continue;
+
+            var sa = samples[a];
+            var sb = samples[b];
+            var sc = samples[c];
+            if (!double.IsFinite(sa.CfX) || !double.IsFinite(sb.CfX) || !double.IsFinite(sc.CfX))
+                continue;
+            if (!InSepDomain(sa) && !InSepDomain(sb) && !InSepDomain(sc))
+                continue;
+
+            bool sepA = InSepDomain(sa) && sa.CfX <= 0.0;
+            bool sepB = InSepDomain(sb) && sb.CfX <= 0.0;
+            bool sepC = InSepDomain(sc) && sc.CfX <= 0.0;
+            if (!sepA && !sepB && !sepC)
+                continue;
+
+            var skA = new SKPoint((float)pa.ScreenX, (float)pa.ScreenY);
+            var skB = new SKPoint((float)pb.ScreenX, (float)pb.ScreenY);
+            var skC = new SKPoint((float)pc.ScreenX, (float)pc.ScreenY);
+
+            if (sepA && sepB && sepC)
+            {
+                // Full recirculation pocket triangle: dual diagonal recirculation hatching
+                hatch.Add(LerpSk(skA, skB, 0.32f));
+                hatch.Add(LerpSk(skA, skC, 0.68f));
+                hatch.Add(LerpSk(skB, skA, 0.32f));
+                hatch.Add(LerpSk(skB, skC, 0.68f));
+            }
+            else
+            {
+                // Marching-triangle Cf,x = 0 boundary contour + partial pocket hatch
+                SKPoint cross0 = default;
+                SKPoint cross1 = default;
+                int crossCount = 0;
+
+                static bool TryCrossEdge(FlowSurfaceSample u, FlowSurfaceSample v, SKPoint pu, SKPoint pv, out SKPoint crossing)
+                {
+                    if ((u.CfX <= 0.0) == (v.CfX <= 0.0))
+                    {
+                        crossing = default;
+                        return false;
+                    }
+                    double denom = u.CfX - v.CfX;
+                    float frac = Math.Abs(denom) > 1e-12 ? (float)Math.Clamp(u.CfX / denom, 0.0, 1.0) : 0.5f;
+                    crossing = LerpSk(pu, pv, frac);
+                    return true;
+                }
+
+                if (TryCrossEdge(sa, sb, skA, skB, out var e0))
+                {
+                    cross0 = e0;
+                    crossCount = 1;
+                }
+                if (TryCrossEdge(sb, sc, skB, skC, out var e1))
+                {
+                    if (crossCount == 0) cross0 = e1;
+                    else cross1 = e1;
+                    crossCount++;
+                }
+                if (crossCount < 2 && TryCrossEdge(sc, sa, skC, skA, out var e2))
+                {
+                    if (crossCount == 0) cross0 = e2;
+                    else cross1 = e2;
+                    crossCount++;
+                }
+
+                if (crossCount >= 2)
+                {
+                    boundary.Add(cross0);
+                    boundary.Add(cross1);
+                    var isoMid = LerpSk(cross0, cross1, 0.5f);
+                    var sepCorner = sepA ? skA : (sepB ? skB : skC);
+                    hatch.Add(sepCorner);
+                    hatch.Add(isoMid);
+                }
+            }
+        }
+
+        boundarySegments = boundary.ToArray();
+        hatchSegments = hatch.ToArray();
+        totalSegmentCount = (boundarySegments.Length + hatchSegments.Length) / 2;
+        hudSummary = totalSegmentCount > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"Cp flood + Cf,x \u2264 0 separation contours ({totalSegmentCount} segments)")
+            : "Cp flood \u00B7 Cf,x > 0 attached across surface";
+    }
+
+    private void BuildStreamlinesAndSlicePresetGeometry(
+        FlowArtifactBundle enriched,
+        SurfaceMeshTopology? topo,
+        IReadOnlyList<SKPoint[]> projectedStreamlines,
+        bool fieldTraced,
+        double eta,
+        ViewportBounds3D bounds3d,
+        double w,
+        double h,
+        ViewportPalette palette,
+        SKColor[] vikStops,
+        SKColor fallbackColor,
+        List<ArrowGlyph2D> streamlineArrows,
+        out SKPoint[] sliceTriPoints,
+        out SKColor[] sliceTriColors,
+        out SKPoint[] sliceIsoSegments,
+        out string hudSummary)
+    {
+        var arrowCol = palette.Station ?? palette.Foil ?? fallbackColor;
+        if (fieldTraced && projectedStreamlines.Count > 0)
+        {
+            foreach (var poly in projectedStreamlines)
+            {
+                if (poly.Length < 4)
+                    continue;
+                int idx1 = Math.Clamp(poly.Length / 3, 1, poly.Length - 1);
+                int idx2 = Math.Clamp((poly.Length * 3) / 4, 1, poly.Length - 1);
+                if (TryMakeScreenArrowhead(poly[idx1 - 1], poly[idx1], arrowCol, 7.5f, out var a1))
+                    streamlineArrows.Add(a1);
+                if (idx2 != idx1 && TryMakeScreenArrowhead(poly[idx2 - 1], poly[idx2], arrowCol, 7.5f, out var a2))
+                    streamlineArrows.Add(a2);
+            }
+        }
+
+        var triPts = new List<SKPoint>();
+        var triCols = new List<SKColor>();
+        var isoSegs = new List<SKPoint>();
+
+        // Extract ordered section ring (X, Z, Cp) at SliceEta and build off-body color-contoured pressure bands on the slice plane.
+        var ringSamples = ExtractOrderedSectionRing(enriched, topo, eta);
+        if (ringSamples.Count >= 6)
+        {
+            double yCut = eta * bounds3d.HalfSpanMeters;
+            double minRx = double.PositiveInfinity, maxRx = double.NegativeInfinity;
+            double sumX = 0.0, sumZ = 0.0;
+            double maxAbsCp = topo?.MaxAbsCp ?? 1.0;
+            for (int i = 0; i < ringSamples.Count; i++)
+            {
+                var rs = ringSamples[i];
+                if (rs.X < minRx) minRx = rs.X;
+                if (rs.X > maxRx) maxRx = rs.X;
+                sumX += rs.X;
+                sumZ += rs.Z;
+                if (double.IsFinite(rs.Cp))
+                    maxAbsCp = Math.Max(maxAbsCp, Math.Abs(rs.Cp));
+            }
+
+            double cSlice = Math.Max(0.02, maxRx - minRx);
+            double cx3d = sumX / ringSamples.Count;
+            double cz3d = sumZ / ringSamples.Count;
+
+            double[] shellOffsets = [0.001 * cSlice, 0.08 * cSlice, 0.19 * cSlice, 0.34 * cSlice, 0.52 * cSlice];
+            byte[] shellAlphas = [185, 155, 120, 82, 46];
+            int n = ringSamples.Count;
+            var shellProj = new StudioProjectedPoint[shellOffsets.Length, n];
+            var shellCol = new SKColor[shellOffsets.Length, n];
+
+            for (int i = 0; i < n; i++)
+            {
+                var prev = ringSamples[(i - 1 + n) % n];
+                var cur = ringSamples[i];
+                var next = ringSamples[(i + 1) % n];
+
+                // Outward 2D section normal in (X, Z) slice plane
+                double tx = next.X - prev.X;
+                double tz = next.Z - prev.Z;
+                double nx = -tz;
+                double nz = tx;
+                double nLen = double.Hypot(nx, nz);
+                if (nLen < 1e-8)
+                {
+                    nx = cur.X - cx3d;
+                    nz = cur.Z - cz3d;
+                    nLen = Math.Max(1e-8, double.Hypot(nx, nz));
+                }
+                nx /= nLen;
+                nz /= nLen;
+                if (nx * (cur.X - cx3d) + nz * (cur.Z - cz3d) < 0.0)
+                {
+                    nx = -nx;
+                    nz = -nz;
+                }
+
+                double baseCp = double.IsFinite(cur.Cp) ? cur.Cp : 0.0;
+                for (int s = 0; s < shellOffsets.Length; s++)
+                {
+                    double d = shellOffsets[s];
+                    double px = Math.Clamp(cur.X + nx * d, bounds3d.SliceFrontX, bounds3d.SliceAftX);
+                    double pz = Math.Clamp(cur.Z + nz * d, bounds3d.SliceBottomZ, bounds3d.SliceTopZ);
+                    shellProj[s, i] = Camera.Project(px, yCut, pz, w, h);
+
+                    double decayedCp = baseCp * Math.Exp(-d / (0.24 * cSlice));
+                    double tVal = Math.Clamp(0.5 + 0.5 * (decayedCp / Math.Max(0.5, maxAbsCp)), 0.0, 1.0);
+                    shellCol[s, i] = SampleRamp(vikStops, tVal, fallbackColor).WithAlpha(shellAlphas[s]);
+                }
+            }
+
+            for (int s = 0; s + 1 < shellOffsets.Length; s++)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    int j = (i + 1) % n;
+                    var p00 = shellProj[s, i];
+                    var p01 = shellProj[s, j];
+                    var p11 = shellProj[s + 1, j];
+                    var p10 = shellProj[s + 1, i];
+                    if (!p00.IsInFront || !p01.IsInFront || !p11.IsInFront || !p10.IsInFront)
+                        continue;
+
+                    var sk00 = new SKPoint((float)p00.ScreenX, (float)p00.ScreenY);
+                    var sk01 = new SKPoint((float)p01.ScreenX, (float)p01.ScreenY);
+                    var sk11 = new SKPoint((float)p11.ScreenX, (float)p11.ScreenY);
+                    var sk10 = new SKPoint((float)p10.ScreenX, (float)p10.ScreenY);
+                    var c00 = shellCol[s, i];
+                    var c01 = shellCol[s, j];
+                    var c11 = shellCol[s + 1, j];
+                    var c10 = shellCol[s + 1, i];
+
+                    triPts.Add(sk00); triPts.Add(sk01); triPts.Add(sk11);
+                    triCols.Add(c00); triCols.Add(c01); triCols.Add(c11);
+
+                    triPts.Add(sk00); triPts.Add(sk11); triPts.Add(sk10);
+                    triCols.Add(c00); triCols.Add(c11); triCols.Add(c10);
+
+                    if (s > 0)
+                    {
+                        isoSegs.Add(sk00);
+                        isoSegs.Add(sk01);
+                    }
+                }
+            }
+        }
+
+        sliceTriPoints = triPts.ToArray();
+        sliceTriColors = triCols.ToArray();
+        sliceIsoSegments = isoSegs.ToArray();
+        hudSummary = string.Create(CultureInfo.InvariantCulture, $"3D streamlines + contoured slice \u03B7 = {eta:+0.00;-0.00;0.00}");
+    }
+
+    private static List<FlowSurfaceSample> ExtractOrderedSectionRing(FlowArtifactBundle bundle, SurfaceMeshTopology? topo, double eta)
+    {
+        var result = new List<FlowSurfaceSample>();
+        if (bundle.SectionSlices.Count > 0)
+        {
+            FlowSectionSlice? nearest = null;
+            double best = double.PositiveInfinity;
+            foreach (var sl in bundle.SectionSlices)
+            {
+                double d = Math.Abs(sl.Eta - eta);
+                if (d < best) { best = d; nearest = sl; }
+            }
+            if (nearest is not null && best <= 0.14 && nearest.UpperSamples.Count >= 3 && nearest.LowerSamples.Count >= 3)
+            {
+                result.AddRange(nearest.UpperSamples.OrderBy(s => s.XOverC));
+                result.AddRange(nearest.LowerSamples.OrderByDescending(s => s.XOverC));
+                return result;
+            }
+        }
+
+        var source = topo?.Samples ?? bundle.SurfaceSamples;
+        if (source.Count == 0)
+            return result;
+
+        double targetEta = source[0].Eta;
+        double bestDiff = double.PositiveInfinity;
+        for (int i = 0; i < source.Count; i++)
+        {
+            double diff = Math.Abs(source[i].Eta - eta);
+            if (diff < bestDiff) { bestDiff = diff; targetEta = source[i].Eta; }
+        }
+
+        var upper = new List<FlowSurfaceSample>();
+        var lower = new List<FlowSurfaceSample>();
+        for (int i = 0; i < source.Count; i++)
+        {
+            var s = source[i];
+            if (Math.Abs(s.Eta - targetEta) < 0.02)
+            {
+                if (s.IsUpper) upper.Add(s);
+                else lower.Add(s);
+            }
+        }
+        upper.Sort((a, b) => a.XOverC.CompareTo(b.XOverC));
+        lower.Sort((a, b) => b.XOverC.CompareTo(a.XOverC));
+        result.AddRange(upper);
+        result.AddRange(lower);
+        return result;
+    }
+
+    private void BuildWingtipVortexPresetGeometry(
+        FlowArtifactBundle enriched,
+        bool fieldTraced,
+        ViewportBounds3D bounds3d,
+        double w,
+        double h,
+        ViewportPalette palette,
+        out SKPoint[] swirlSegments,
+        List<ArrowGlyph2D> swirlArrows,
+        List<CanvasCallout2D> callouts,
+        out int swirlSegmentCount,
+        out string hudSummary)
+    {
+        var ringSegs = new List<SKPoint>();
+        swirlSegmentCount = 0;
+
+        if (!fieldTraced || enriched.VortexRibbons.Count == 0)
+        {
+            swirlSegments = [];
+            hudSummary = "No solved off-body velocity sample for vortex cores";
+            return;
+        }
+
+        double maxAbsGamma = 1e-6;
+        for (int i = 0; i < enriched.VortexRibbons.Count; i++)
+        {
+            double g = Math.Abs(enriched.VortexRibbons[i].CoreStrength);
+            if (double.IsFinite(g) && g > maxAbsGamma)
+                maxAbsGamma = g;
+        }
+
+        var swirlArrowCol = palette.Warning ?? palette.Station ?? SKColors.White;
+        double[] stationsU = [0.16, 0.38, 0.62, 0.86];
+
+        foreach (var ribbon in enriched.VortexRibbons)
+        {
+            if (ribbon.CenterlinePoints.Count < 2)
+                continue;
+
+            double absGamma = Math.Abs(ribbon.CoreStrength);
+            double normStrength = Math.Clamp(absGamma / maxAbsGamma, 0.35, 1.0);
+            double baseRad = Math.Clamp(
+                Math.Max(0.010, ribbon.RadiusMeters) * (1.35 + 0.55 * normStrength),
+                0.012,
+                0.13 * bounds3d.HalfSpanMeters);
+            double rotSign = ribbon.CoreStrength >= 0.0 ? 1.0 : -1.0;
+
+            foreach (double u in stationsU)
+            {
+                var center = SamplePolyline(ribbon.CenterlinePoints, u);
+                var pPrev = SamplePolyline(ribbon.CenterlinePoints, Math.Max(0.0, u - 0.04));
+                var pNext = SamplePolyline(ribbon.CenterlinePoints, Math.Min(1.0, u + 0.04));
+
+                double tx = pNext.X - pPrev.X, ty = pNext.Y - pPrev.Y, tz = pNext.Z - pPrev.Z;
+                double tLen = Math.Sqrt(tx * tx + ty * ty + tz * tz);
+                if (tLen < 1e-8) { tx = 1.0; ty = 0.0; tz = 0.0; tLen = 1.0; }
+                tx /= tLen; ty /= tLen; tz /= tLen;
+
+                // Orthonormal cross-flow plane basis (E1, E2) perpendicular to vortex core tangent T
+                double e1x = -ty, e1y = tx, e1z = 0.0;
+                double e1Len = Math.Sqrt(e1x * e1x + e1y * e1y + e1z * e1z);
+                if (e1Len < 1e-6) { e1x = 0.0; e1y = 1.0; e1z = 0.0; e1Len = 1.0; }
+                e1x /= e1Len; e1y /= e1Len; e1z /= e1Len;
+
+                double e2x = ty * e1z - tz * e1y;
+                double e2y = tz * e1x - tx * e1z;
+                double e2z = tx * e1y - ty * e1x;
+
+                double ringR = baseRad * (0.85 + 0.50 * Math.Sqrt(u));
+                const int ringSteps = 20;
+                StudioProjectedPoint? prevProj = null;
+
+                for (int k = 0; k <= ringSteps; k++)
+                {
+                    double ang = (2.0 * Math.PI * k) / ringSteps;
+                    double ca = Math.Cos(ang);
+                    double sa = Math.Sin(ang);
+                    double wx = center.X + ringR * (ca * e1x + sa * e2x);
+                    double wy = center.Y + ringR * (ca * e1y + sa * e2y);
+                    double wz = center.Z + ringR * (ca * e1z + sa * e2z);
+                    var curProj = Camera.Project(wx, wy, wz, w, h);
+
+                    if (prevProj is { IsInFront: true } pp && curProj.IsInFront)
+                    {
+                        ringSegs.Add(new SKPoint((float)pp.ScreenX, (float)pp.ScreenY));
+                        ringSegs.Add(new SKPoint((float)curProj.ScreenX, (float)curProj.ScreenY));
+                        swirlSegmentCount++;
+                    }
+
+                    if ((k == 4 || k == 14) && curProj.IsInFront)
+                    {
+                        double nextAng = ang + rotSign * 0.28;
+                        double cna = Math.Cos(nextAng);
+                        double sna = Math.Sin(nextAng);
+                        var tipProj = Camera.Project(
+                            center.X + ringR * (cna * e1x + sna * e2x),
+                            center.Y + ringR * (cna * e1y + sna * e2y),
+                            center.Z + ringR * (cna * e1z + sna * e2z),
+                            w,
+                            h);
+                        if (TryMakeArrowGlyph(curProj, tipProj, swirlArrowCol, shaftWidth: 1.4f, maxHeadLen: 6.5f, minScreenLen: 4.5f, out var swArrow))
+                            swirlArrows.Add(swArrow);
+                    }
+                    prevProj = curProj;
+                }
+            }
+
+            // Starboard on-canvas core circulation callout (Ruling 334 T4-3: core circulation only, never total strength)
+            if (ribbon.CenterlinePoints[0].Y >= 0.0)
+            {
+                var labelPos3D = SamplePolyline(ribbon.CenterlinePoints, 0.45);
+                var labelProj = Camera.Project(labelPos3D.X, labelPos3D.Y, labelPos3D.Z + baseRad * 1.35, w, h);
+                if (labelProj.IsInFront)
+                {
+                    string gText = FormatCoreCirculation(absGamma);
+                    callouts.Add(new CanvasCallout2D(
+                        new SKPoint((float)labelProj.ScreenX, (float)labelProj.ScreenY),
+                        $"|\u0393_core| = {gText} m\u00B2/s",
+                        UseWarningAccent: false));
+                }
+            }
+        }
+
+        swirlSegments = ringSegs.ToArray();
+        hudSummary = $"|\u0393_core| = {FormatCoreCirculation(maxAbsGamma)} m\u00B2/s (core circulation, Q > 0)";
+    }
+
+    private static string FormatCoreCirculation(double absGamma) =>
+        absGamma >= 100.0
+            ? absGamma.ToString("0.00e+0", CultureInfo.InvariantCulture)
+            : absGamma.ToString("0.0000", CultureInfo.InvariantCulture);
+
+    private void BuildCavitationPresetGeometry(
+        FlowArtifactBundle enriched,
+        ViewportBounds3D bounds3d,
+        double w,
+        double h,
+        ViewportPalette palette,
+        List<PocketEnvelope2D> envelopes,
+        out int pocketCount,
+        out string hudSummary)
+    {
+        pocketCount = 0;
+        FlowCavitationPocket3D? governing = null;
+
+        if (enriched.CavitationPockets is { Count: > 0 } pockets)
+        {
+            double liftMag = Math.Clamp(0.024 * bounds3d.HalfSpanMeters, 0.0045, 0.016);
+            foreach (var pocket in pockets)
+            {
+                int n = pocket.Polygon3D.Count;
+                if (n < 3)
+                    continue;
+
+                double dz = pocket.IsUpper ? liftMag : -liftMag;
+                var baseProj = new StudioProjectedPoint[n];
+                var capProj = new StudioProjectedPoint[n];
+                double cx = 0.0, cy = 0.0, cz = 0.0;
+                bool allFront = true;
+
+                for (int i = 0; i < n; i++)
+                {
+                    var p = pocket.Polygon3D[i];
+                    baseProj[i] = Camera.Project(p.X, p.Y, p.Z, w, h);
+                    capProj[i] = Camera.Project(p.X, p.Y, p.Z + dz, w, h);
+                    if (!baseProj[i].IsInFront || !capProj[i].IsInFront)
+                        allFront = false;
+                    cx += p.X;
+                    cy += p.Y;
+                    cz += p.Z + dz;
+                }
+                if (!allFront)
+                    continue;
+
+                cx /= n; cy /= n; cz = (cz / n) + 0.45 * dz;
+                var apexProj = Camera.Project(cx, cy, cz, w, h);
+                if (!apexProj.IsInFront)
+                    continue;
+
+                var accent = pocket.MinMarginRatio < 1.0
+                    ? (palette.Danger ?? SKColors.Red)
+                    : pocket.MinMarginRatio < 1.25
+                        ? (palette.Warning ?? SKColors.Orange)
+                        : (palette.Station ?? SKColors.Cyan);
+
+                var triPts = new List<SKPoint>(n * 9);
+                var triCols = new List<SKColor>(n * 9);
+                var outline = new SKPoint[n];
+                var skApex = new SKPoint((float)apexProj.ScreenX, (float)apexProj.ScreenY);
+
+                var topApexCol = accent.WithAlpha(138);
+                var topRimCol = ApplyShade(accent, 0.82f).WithAlpha(110);
+                var skirtTopCol = ApplyShade(accent, 0.72f).WithAlpha(92);
+                var skirtBaseCol = ApplyShade(accent, 0.50f).WithAlpha(58);
+
+                for (int i = 0; i < n; i++)
+                {
+                    int j = (i + 1) % n;
+                    var b0 = new SKPoint((float)baseProj[i].ScreenX, (float)baseProj[i].ScreenY);
+                    var b1 = new SKPoint((float)baseProj[j].ScreenX, (float)baseProj[j].ScreenY);
+                    var c0 = new SKPoint((float)capProj[i].ScreenX, (float)capProj[i].ScreenY);
+                    var c1 = new SKPoint((float)capProj[j].ScreenX, (float)capProj[j].ScreenY);
+                    outline[i] = c0;
+
+                    // Side skirt quad (2 triangles)
+                    triPts.Add(b0); triPts.Add(b1); triPts.Add(c1);
+                    triCols.Add(skirtBaseCol); triCols.Add(skirtBaseCol); triCols.Add(skirtTopCol);
+
+                    triPts.Add(b0); triPts.Add(c1); triPts.Add(c0);
+                    triCols.Add(skirtBaseCol); triCols.Add(skirtTopCol); triCols.Add(skirtTopCol);
+
+                    // Elevated dome cap fan triangle
+                    triPts.Add(skApex); triPts.Add(c0); triPts.Add(c1);
+                    triCols.Add(topApexCol); triCols.Add(topRimCol); triCols.Add(topRimCol);
+                }
+
+                string vCritLabel = pocket.MinVCritKnots is { } pvc
+                    ? string.Create(CultureInfo.InvariantCulture, $"{pvc:0.1} kn")
+                    : enriched.MinVCritKnots is { } bvc
+                        ? string.Create(CultureInfo.InvariantCulture, $"{bvc:0.1} kn")
+                        : "n/a";
+                string callout = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"\u03C3/(-Cp) {pocket.MinMarginRatio:0.00} \u00B7 V_crit {vCritLabel}");
+
+                if (governing is null || pocket.MinMarginRatio < governing.MinMarginRatio)
+                    governing = pocket;
+
+                // Show callout tag on starboard pockets to keep view uncluttered
+                string tag = pocket.EtaEnd >= 0.0 ? callout : "";
+                envelopes.Add(new PocketEnvelope2D(triPts.ToArray(), triCols.ToArray(), outline, accent, skApex, tag));
+                pocketCount++;
+            }
+        }
+
+        if (governing is not null)
+        {
+            string vcStr = governing.MinVCritKnots is { } vc
+                ? string.Create(CultureInfo.InvariantCulture, $"{vc:0.1} kn")
+                : enriched.MinVCritKnots is { } bvc
+                    ? string.Create(CultureInfo.InvariantCulture, $"{bvc:0.1} kn")
+                    : "n/a";
+            hudSummary = string.Create(
+                CultureInfo.InvariantCulture,
+                $"\u03C3/(-Cp) = {governing.MinMarginRatio:0.00} \u00B7 V_crit = {vcStr}");
+        }
+        else
+        {
+            string vcMin = enriched.MinVCritKnots is { } mvc
+                ? string.Create(CultureInfo.InvariantCulture, $"{mvc:0.1} kn")
+                : "n/a";
+            hudSummary = $"V_crit min = {vcMin}";
+        }
+    }
+
+    private static SKPoint LerpSk(SKPoint a, SKPoint b, float t) =>
+        new(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t);
 
     private bool UseFlowBundleTopology() =>
         Bundle is { SurfaceSamples.Count: >= 4 } && (!IsFlowStale || CandidateSurface is null);
@@ -2205,49 +3303,262 @@ public sealed class StudioFlowViewportControl : Control
                 canvas.DrawPoints(SKPointMode.Lines, d.EdgeSegments, edgePaint);
             }
 
-            // 4. 3D Streamlines
-            if (d.Streamlines.Count > 0 && pal.Foil is { } foilCol)
+            // 3b. Flow-separation boundary contours & diagonal recirculation hatching (SurfacePressureAndSeparation preset)
+            if ((d.SeparationHatchSegments.Length >= 2 || d.SeparationBoundarySegments.Length >= 2) && pal.Danger is { } sepCol)
             {
-                float dashPhase = d.AnimateMotion ? -(float)d.AnimationPhase : 0f;
-                using var dashEffect = SKPathEffect.CreateDash([12f, 7f], dashPhase);
-                using var slPaint = new SKPaint
+                if (d.SeparationHatchSegments.Length >= 2)
                 {
-                    IsAntialias = true,
-                    IsStroke = true,
-                    StrokeWidth = 1.3f,
-                    StrokeCap = SKStrokeCap.Round,
-                    Color = foilCol.WithAlpha(210),
-                    PathEffect = dashEffect
-                };
-                foreach (var poly in d.Streamlines)
-                    DrawPolyline(canvas, poly, slPaint);
+                    using var hatchPaint = new SKPaint
+                    {
+                        IsAntialias = true,
+                        IsStroke = true,
+                        StrokeWidth = 1.4f,
+                        StrokeCap = SKStrokeCap.Round,
+                        Color = sepCol.WithAlpha(215)
+                    };
+                    canvas.DrawPoints(SKPointMode.Lines, d.SeparationHatchSegments, hatchPaint);
+                }
+
+                if (d.SeparationBoundarySegments.Length >= 2)
+                {
+                    if (pal.Viewport is { } haloBg)
+                    {
+                        using var haloPaint = new SKPaint
+                        {
+                            IsAntialias = true,
+                            IsStroke = true,
+                            StrokeWidth = 3.6f,
+                            StrokeCap = SKStrokeCap.Round,
+                            Color = haloBg.WithAlpha(185)
+                        };
+                        canvas.DrawPoints(SKPointMode.Lines, d.SeparationBoundarySegments, haloPaint);
+                    }
+                    using var boundaryPaint = new SKPaint
+                    {
+                        IsAntialias = true,
+                        IsStroke = true,
+                        StrokeWidth = 2.2f,
+                        StrokeCap = SKStrokeCap.Round,
+                        Color = sepCol
+                    };
+                    canvas.DrawPoints(SKPointMode.Lines, d.SeparationBoundarySegments, boundaryPaint);
+                }
             }
 
-            // 5. Helical tip-vortex cores & filaments
+            // 3c. Translucent 3D cavitation risk / inception iso-pockets (Cavitation preset)
+            if (d.CavitationEnvelopes.Count > 0)
+            {
+                foreach (var env in d.CavitationEnvelopes)
+                {
+                    if (env.TrianglePoints.Length >= 3 && env.TriangleColors.Length == env.TrianglePoints.Length)
+                    {
+                        using var domeFill = new SKPaint { IsAntialias = true, Color = SKColors.White };
+                        using var domeVerts = SKVertices.CreateCopy(SKVertexMode.Triangles, env.TrianglePoints, null, env.TriangleColors);
+                        canvas.DrawVertices(domeVerts, SKBlendMode.Modulate, domeFill);
+                        GC.KeepAlive(domeVerts);
+                    }
+
+                    if (env.OutlineLoop.Length >= 3)
+                    {
+                        using var loopPath = new SKPath();
+                        loopPath.MoveTo(env.OutlineLoop[0]);
+                        for (int i = 1; i < env.OutlineLoop.Length; i++)
+                            loopPath.LineTo(env.OutlineLoop[i]);
+                        loopPath.Close();
+
+                        using var glowStroke = new SKPaint
+                        {
+                            IsAntialias = true,
+                            Style = SKPaintStyle.Stroke,
+                            StrokeWidth = 4.6f,
+                            Color = env.AccentColor.WithAlpha(88)
+                        };
+                        using var rimStroke = new SKPaint
+                        {
+                            IsAntialias = true,
+                            Style = SKPaintStyle.Stroke,
+                            StrokeWidth = 2.0f,
+                            Color = env.AccentColor.WithAlpha(245)
+                        };
+                        canvas.DrawPath(loopPath, glowStroke);
+                        canvas.DrawPath(loopPath, rimStroke);
+                    }
+
+                    if (!string.IsNullOrEmpty(env.CalloutText))
+                    {
+                        DrawCalloutPill(canvas, env.LabelAnchor, env.CalloutText, env.AccentColor, pal, d.MonoFontName ?? d.PropFontName, d.FontSize);
+                    }
+                }
+            }
+
+            // 4. 3D Streamlines (upgraded to glowing multi-width ribbons + arrowheads in StreamlinesAndSpanwiseSlices preset)
+            if (d.Streamlines.Count > 0 && pal.Foil is { } foilCol)
+            {
+                bool ribbonPreset = d.ActivePreset == FlowVisualizationPreset.StreamlinesAndSpanwiseSlices;
+                if (ribbonPreset)
+                {
+                    var ribCol = pal.Station ?? foilCol;
+                    using var glowPaint = new SKPaint
+                    {
+                        IsAntialias = true,
+                        IsStroke = true,
+                        StrokeWidth = 4.4f,
+                        StrokeCap = SKStrokeCap.Round,
+                        Color = foilCol.WithAlpha(58)
+                    };
+                    using var bodyPaint = new SKPaint
+                    {
+                        IsAntialias = true,
+                        IsStroke = true,
+                        StrokeWidth = 2.2f,
+                        StrokeCap = SKStrokeCap.Round,
+                        Color = ribCol.WithAlpha(225)
+                    };
+                    foreach (var poly in d.Streamlines)
+                    {
+                        DrawPolyline(canvas, poly, glowPaint);
+                        DrawPolyline(canvas, poly, bodyPaint);
+                    }
+                    if (pal.Ink is { } specCol)
+                    {
+                        using var specPaint = new SKPaint
+                        {
+                            IsAntialias = true,
+                            IsStroke = true,
+                            StrokeWidth = 0.9f,
+                            StrokeCap = SKStrokeCap.Round,
+                            Color = specCol.WithAlpha(140)
+                        };
+                        foreach (var poly in d.Streamlines)
+                            DrawPolyline(canvas, poly, specPaint);
+                    }
+                    foreach (var ah in d.StreamlineArrowheads)
+                        DrawArrowGlyph(canvas, ah);
+                }
+                else
+                {
+                    float dashPhase = d.AnimateMotion ? -(float)d.AnimationPhase : 0f;
+                    using var dashEffect = SKPathEffect.CreateDash([12f, 7f], dashPhase);
+                    using var slPaint = new SKPaint
+                    {
+                        IsAntialias = true,
+                        IsStroke = true,
+                        StrokeWidth = 1.3f,
+                        StrokeCap = SKStrokeCap.Round,
+                        Color = foilCol.WithAlpha(210),
+                        PathEffect = dashEffect
+                    };
+                    foreach (var poly in d.Streamlines)
+                        DrawPolyline(canvas, poly, slPaint);
+                }
+            }
+
+            // 5. Helical tip-vortex cores, filaments & 3D azimuthal swirl rings
             if (d.VortexCores.Count > 0 && pal.Guided is { } guidedCol)
             {
+                bool vortexPreset = d.ActivePreset == FlowVisualizationPreset.WingtipVortices;
+                if (vortexPreset)
+                {
+                    using var outerHalo = new SKPaint
+                    {
+                        IsAntialias = true,
+                        IsStroke = true,
+                        StrokeWidth = 10.5f,
+                        StrokeCap = SKStrokeCap.Round,
+                        Color = guidedCol.WithAlpha(52)
+                    };
+                    foreach (var core in d.VortexCores)
+                        DrawPolyline(canvas, core, outerHalo);
+                }
+
                 using var corePaint = new SKPaint
                 {
                     IsAntialias = true,
                     IsStroke = true,
-                    StrokeWidth = 6.0f,
+                    StrokeWidth = vortexPreset ? 5.2f : 6.0f,
                     StrokeCap = SKStrokeCap.Round,
-                    Color = guidedCol.WithAlpha(96)
+                    Color = guidedCol.WithAlpha(vortexPreset ? (byte)155 : (byte)96)
                 };
                 foreach (var core in d.VortexCores)
                     DrawPolyline(canvas, core, corePaint);
+
+                if (vortexPreset && pal.Ink is { } coreInk)
+                {
+                    using var axisFilament = new SKPaint
+                    {
+                        IsAntialias = true,
+                        IsStroke = true,
+                        StrokeWidth = 1.6f,
+                        StrokeCap = SKStrokeCap.Round,
+                        Color = coreInk.WithAlpha(210)
+                    };
+                    foreach (var core in d.VortexCores)
+                        DrawPolyline(canvas, core, axisFilament);
+                }
 
                 using var helixPaint = new SKPaint
                 {
                     IsAntialias = true,
                     IsStroke = true,
-                    StrokeWidth = 1.5f,
+                    StrokeWidth = vortexPreset ? 1.8f : 1.5f,
                     StrokeCap = SKStrokeCap.Round,
                     Color = guidedCol.WithAlpha(235)
                 };
                 foreach (var helix in d.VortexHelices)
                     DrawPolyline(canvas, helix, helixPaint);
+
+                if (d.SwirlRingSegments.Length >= 2)
+                {
+                    var ringCol = pal.Station ?? guidedCol;
+                    using var swirlPaint = new SKPaint
+                    {
+                        IsAntialias = true,
+                        IsStroke = true,
+                        StrokeWidth = 1.65f,
+                        StrokeCap = SKStrokeCap.Round,
+                        Color = ringCol.WithAlpha(220)
+                    };
+                    canvas.DrawPoints(SKPointMode.Lines, d.SwirlRingSegments, swirlPaint);
+                }
+
+                foreach (var swArrow in d.SwirlArrowheads)
+                    DrawArrowGlyph(canvas, swArrow);
             }
+
+            // 5b. 3D Velocity vector glyphs & spanwise Lift / Drag force vectors (VelocityVectorsAndForces preset)
+            if (d.LiftCurtainPolygons.Count > 0 && pal.Station is { } curtainCol)
+            {
+                using var curtainFill = new SKPaint
+                {
+                    IsAntialias = true,
+                    Style = SKPaintStyle.Fill,
+                    Color = curtainCol.WithAlpha(38)
+                };
+                using var curtainRim = new SKPaint
+                {
+                    IsAntialias = true,
+                    Style = SKPaintStyle.Stroke,
+                    StrokeWidth = 1.1f,
+                    Color = curtainCol.WithAlpha(135)
+                };
+                foreach (var poly in d.LiftCurtainPolygons)
+                {
+                    if (poly.Length < 3) continue;
+                    using var path = new SKPath();
+                    path.MoveTo(poly[0]);
+                    for (int i = 1; i < poly.Length; i++)
+                        path.LineTo(poly[i]);
+                    path.Close();
+                    canvas.DrawPath(path, curtainFill);
+                    canvas.DrawPath(path, curtainRim);
+                }
+            }
+
+            foreach (var velGlyph in d.VelocityArrowGlyphs)
+                DrawArrowGlyph(canvas, velGlyph);
+
+            foreach (var forceGlyph in d.ForceArrowGlyphs)
+                DrawArrowGlyph(canvas, forceGlyph);
 
             // 6. 2g Deflected beam ghost overlay
             if (d.DeflectionGhostSegments.Length >= 2 && pal.Station is { } ghostCol)
@@ -2281,6 +3592,32 @@ public sealed class StudioFlowViewportControl : Control
                     Color = stCol.WithAlpha(d.SliceActive ? (byte)52 : (byte)28)
                 };
                 canvas.DrawPath(quadPath, quadFill);
+
+                // Off-body contoured field bands on the spanwise η cutting plane (StreamlinesAndSpanwiseSlices preset)
+                if (d.SliceContourTrianglePoints.Length >= 3 &&
+                    d.SliceContourTriangleColors.Length == d.SliceContourTrianglePoints.Length)
+                {
+                    using var contourPaint = new SKPaint { IsAntialias = true, Color = SKColors.White };
+                    using var contourVerts = SKVertices.CreateCopy(
+                        SKVertexMode.Triangles,
+                        d.SliceContourTrianglePoints,
+                        null,
+                        d.SliceContourTriangleColors);
+                    canvas.DrawVertices(contourVerts, SKBlendMode.Modulate, contourPaint);
+                    GC.KeepAlive(contourVerts);
+                }
+
+                if (d.SliceContourIsoSegments.Length >= 2 && pal.Ink is { } isoCol)
+                {
+                    using var isoPaint = new SKPaint
+                    {
+                        IsAntialias = true,
+                        IsStroke = true,
+                        StrokeWidth = 0.9f,
+                        Color = isoCol.WithAlpha(95)
+                    };
+                    canvas.DrawPoints(SKPointMode.Lines, d.SliceContourIsoSegments, isoPaint);
+                }
 
                 using var sliceDash = SKPathEffect.CreateDash([5f, 4f], 0f);
                 using var quadStroke = new SKPaint
@@ -2321,6 +3658,17 @@ public sealed class StudioFlowViewportControl : Control
                     for (int i = 1; i < loop.Length; i++)
                         loopPath.LineTo(loop[i]);
                     loopPath.Close();
+
+                    if (d.SliceContourTrianglePoints.Length >= 3 && pal.Soft is { } foilCutFill)
+                    {
+                        using var cutFillPaint = new SKPaint
+                        {
+                            IsAntialias = true,
+                            Style = SKPaintStyle.Fill,
+                            Color = foilCutFill.WithAlpha(235)
+                        };
+                        canvas.DrawPath(loopPath, cutFillPaint);
+                    }
 
                     using var loopPaint = new SKPaint
                     {
@@ -2383,7 +3731,19 @@ public sealed class StudioFlowViewportControl : Control
                 }
             }
 
-            // 9. Compact orientation triad + Camera HUD (top-left)
+            // 8b. Preset on-canvas callout pills (L'/D' tags, |Γ_core| readout)
+            if (d.OverlayCallouts.Count > 0)
+            {
+                foreach (var callout in d.OverlayCallouts)
+                {
+                    var accent = callout.UseWarningAccent
+                        ? (pal.Warning ?? pal.Station ?? SKColors.White)
+                        : (pal.Station ?? pal.Ink ?? SKColors.White);
+                    DrawCalloutPill(canvas, callout.Anchor, callout.Text, accent, pal, d.MonoFontName ?? d.PropFontName, d.FontSize);
+                }
+            }
+
+            // 9. Compact orientation triad + Camera HUD (top-left) & E10 Provenance Tier Badge (top-right)
             if (d.TriadOriginAndEnds.Length == 4)
             {
                 var o = d.TriadOriginAndEnds[0];
@@ -2412,6 +3772,47 @@ public sealed class StudioFlowViewportControl : Control
                 using var subPaint = new SKPaint { IsAntialias = true, Color = muteCol, TextSize = Math.Max(11f, d.FontSize), Typeface = tfReg };
                 canvas.DrawText(d.CameraHudTitle, 62f, 22f, titlePaint);
                 canvas.DrawText(d.CameraHudSubtitle, 62f, 36f, subPaint);
+            }
+
+            if (d.ProvenanceTierBadge is not null)
+            {
+                var badgeAccent = d.IsLocalSynthesisBadge
+                    ? (pal.Warning ?? pal.Station ?? SKColors.White)
+                    : (pal.Station ?? pal.Ink ?? SKColors.White);
+                var badgeBg = (pal.Soft ?? pal.Viewport ?? SKColors.Black).WithAlpha(228);
+                using var tfBadge = SKTypeface.FromFamilyName(d.MonoFontName ?? d.PropFontName, SKFontStyle.Bold);
+                using var badgeTextPaint = new SKPaint
+                {
+                    IsAntialias = true,
+                    Color = badgeAccent,
+                    TextSize = Math.Max(11f, d.FontSize),
+                    Typeface = tfBadge
+                };
+                float textW = badgeTextPaint.MeasureText(d.ProvenanceTierBadge);
+                float pillW = textW + 18f;
+                float pillH = Math.Max(22f, badgeTextPaint.TextSize + 9f);
+                float rightEdge = (float)rect.Width - 12f;
+                var badgeRect = new SKRect(Math.Max(12f, rightEdge - pillW), 10f, rightEdge, 10f + pillH);
+
+                using var bgPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = badgeBg };
+                using var borderPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.25f, Color = badgeAccent.WithAlpha(215) };
+                canvas.DrawRoundRect(badgeRect, 4f, 4f, bgPaint);
+                canvas.DrawRoundRect(badgeRect, 4f, 4f, borderPaint);
+                canvas.DrawText(d.ProvenanceTierBadge, badgeRect.Left + 9f, badgeRect.MidY + badgeTextPaint.TextSize * 0.35f, badgeTextPaint);
+
+                if (!string.IsNullOrWhiteSpace(d.PresetHudSummary) && (pal.Ink ?? pal.Mute) is { } sumCol)
+                {
+                    using var tfSum = SKTypeface.FromFamilyName(d.MonoFontName ?? d.PropFontName, SKFontStyle.Normal);
+                    using var sumPaint = new SKPaint
+                    {
+                        IsAntialias = true,
+                        Color = sumCol,
+                        TextSize = Math.Max(11f, d.FontSize),
+                        TextAlign = SKTextAlign.Right,
+                        Typeface = tfSum
+                    };
+                    canvas.DrawText(d.PresetHudSummary, rightEdge, badgeRect.Bottom + sumPaint.TextSize + 5f, sumPaint);
+                }
             }
 
             // 10. Dynamic unit-bearing colorbar strip & Ruling 329 D1 deflection ghost caption (bottom-left)
@@ -2524,6 +3925,80 @@ public sealed class StudioFlowViewportControl : Control
             for (int i = 1; i < points.Length; i++)
                 path.LineTo(points[i]);
             canvas.DrawPath(path, paint);
+        }
+
+        private static void DrawArrowGlyph(SKCanvas canvas, ArrowGlyph2D g)
+        {
+            var shadowCol = ApplyShade(g.Color, 0.45f).WithAlpha(220);
+            if (g.ShaftWidth > 0.1f)
+            {
+                using var underShaft = new SKPaint
+                {
+                    IsAntialias = true,
+                    IsStroke = true,
+                    StrokeWidth = g.ShaftWidth + 1.3f,
+                    StrokeCap = SKStrokeCap.Round,
+                    Color = shadowCol
+                };
+                using var litShaft = new SKPaint
+                {
+                    IsAntialias = true,
+                    IsStroke = true,
+                    StrokeWidth = g.ShaftWidth,
+                    StrokeCap = SKStrokeCap.Round,
+                    Color = g.Color
+                };
+                canvas.DrawLine(g.Tail, g.ShaftEnd, underShaft);
+                canvas.DrawLine(g.Tail, g.ShaftEnd, litShaft);
+            }
+
+            // Shaded two-facet 3D cone arrowhead
+            using var leftFacet = new SKPath();
+            leftFacet.MoveTo(g.Tip);
+            leftFacet.LineTo(g.BaseLeft);
+            leftFacet.LineTo(g.BaseCenter);
+            leftFacet.Close();
+
+            using var rightFacet = new SKPath();
+            rightFacet.MoveTo(g.Tip);
+            rightFacet.LineTo(g.BaseCenter);
+            rightFacet.LineTo(g.BaseRight);
+            rightFacet.Close();
+
+            using var litCone = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = g.Color };
+            using var shadedCone = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = ApplyShade(g.Color, 0.68f) };
+            canvas.DrawPath(leftFacet, litCone);
+            canvas.DrawPath(rightFacet, shadedCone);
+        }
+
+        private static void DrawCalloutPill(
+            SKCanvas canvas,
+            SKPoint anchor,
+            string text,
+            SKColor accent,
+            ViewportPalette pal,
+            string? fontFamily,
+            float fontSize)
+        {
+            using var tf = SKTypeface.FromFamilyName(fontFamily, SKFontStyle.Bold);
+            using var textPaint = new SKPaint
+            {
+                IsAntialias = true,
+                Color = accent,
+                TextSize = Math.Max(11f, fontSize),
+                Typeface = tf
+            };
+            float tw = textPaint.MeasureText(text);
+            float pw = tw + 12f;
+            float ph = Math.Max(19f, textPaint.TextSize + 6f);
+            var rect = new SKRect(anchor.X, anchor.Y - ph * 0.5f, anchor.X + pw, anchor.Y + ph * 0.5f);
+            var bgCol = (pal.Soft ?? pal.Viewport ?? SKColors.Black).WithAlpha(222);
+
+            using var bgPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = bgCol };
+            using var rimPaint = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1.1f, Color = accent.WithAlpha(200) };
+            canvas.DrawRoundRect(rect, 3.5f, 3.5f, bgPaint);
+            canvas.DrawRoundRect(rect, 3.5f, 3.5f, rimPaint);
+            canvas.DrawText(text, rect.Left + 6f, rect.MidY + textPaint.TextSize * 0.35f, textPaint);
         }
     }
 }

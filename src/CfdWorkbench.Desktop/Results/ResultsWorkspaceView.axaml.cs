@@ -6,9 +6,11 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.Results;
+using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core.Results;
+using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Desktop.Common;
 using CfdWorkbench.Desktop.Shell;
 
@@ -34,6 +36,11 @@ public partial class ResultsWorkspaceView : UserControl
     private string activeChartTier = ResultsPerformanceChartBuilder.TierLocal;
     private double? selectedChartAlphaDeg;
     private string? lastChartAcceptedId;
+    private FlowVisualizationPreset activePreset = FlowVisualizationPreset.Custom;
+    private FlowArtifactBundle? activeFlowBundle;
+    private double sliceEta = 0.38;
+    private string? cachedSynthKey;
+    private FlowArtifactBundle? cachedSynthBundle;
     private bool syncing;
 
     public event Action<StatusReport>? StatusReported;
@@ -44,12 +51,16 @@ public partial class ResultsWorkspaceView : UserControl
     public IParaViewLocator? ParaViewLocatorOverride { get; set; }
     public IParaViewProcessStarter? ParaViewStarterOverride { get; set; }
     public string? CaseRootDirectory { get; set; }
+    public FlowArtifactBundle? FlowBundleOverride { get; set; }
 
     public ReplaySeries? ActiveReplay { get; private set; }
     public DifferenceFloodResult? ActiveDifference { get; private set; }
     public SweepChartData? ActiveLiftDragChart { get; private set; }
     public string ActiveChartTier => activeChartTier;
     public double? SelectedChartAlphaDeg => selectedChartAlphaDeg;
+    public FlowVisualizationPreset ActiveVisualizationPreset => activePreset;
+    public FlowArtifactBundle? ActiveFlowBundle => activeFlowBundle;
+    public double SliceEta => sliceEta;
 
     public ResultsWorkspaceView()
     {
@@ -82,6 +93,7 @@ public partial class ResultsWorkspaceView : UserControl
         LayerSurfaceCpToggle.Click += (_, _) =>
         {
             if (!LayerSurfaceCpToggle.IsEnabled) return;
+            activePreset = FlowVisualizationPreset.Custom;
             LayerSurfaceCpToggle.IsChecked = true;
             LayerSurfaceCfToggle.IsChecked = false;
             activeVariable = "Cp";
@@ -90,13 +102,33 @@ public partial class ResultsWorkspaceView : UserControl
         LayerSurfaceCfToggle.Click += (_, _) =>
         {
             if (!LayerSurfaceCfToggle.IsEnabled) return;
+            activePreset = FlowVisualizationPreset.Custom;
             LayerSurfaceCfToggle.IsChecked = true;
             LayerSurfaceCpToggle.IsChecked = false;
             activeVariable = "Cf";
             RenderSelectedSample();
         };
-        LayerSeparationToggle.Click += (_, _) => RenderSelectedSample();
-        LayerVortexCoreToggle.Click += (_, _) => RenderSelectedSample();
+        LayerSeparationToggle.Click += (_, _) =>
+        {
+            activePreset = FlowVisualizationPreset.Custom;
+            RenderSelectedSample();
+        };
+        LayerVortexCoreToggle.Click += (_, _) =>
+        {
+            activePreset = FlowVisualizationPreset.Custom;
+            RenderSelectedSample();
+        };
+
+        ResultsPresetSurfacePressureButton.Click += (_, _) => SelectVisualizationPreset(FlowVisualizationPreset.SurfacePressureAndSeparation);
+        ResultsPresetVelocityForcesButton.Click += (_, _) => SelectVisualizationPreset(FlowVisualizationPreset.VelocityVectorsAndForces);
+        ResultsPresetStreamlinesSliceButton.Click += (_, _) => SelectVisualizationPreset(FlowVisualizationPreset.StreamlinesAndSpanwiseSlices);
+        ResultsPresetWingtipVorticesButton.Click += (_, _) => SelectVisualizationPreset(FlowVisualizationPreset.WingtipVortices);
+        ResultsPresetCavitationButton.Click += (_, _) => SelectVisualizationPreset(FlowVisualizationPreset.Cavitation);
+        ResultsSliceEtaSlider.PropertyChanged += (_, args) =>
+        {
+            if (syncing || args.Property != Slider.ValueProperty) return;
+            SetSliceEta(ResultsSliceEtaSlider.Value);
+        };
 
         ReplayPlayButton.Click += (_, _) =>
         {
@@ -374,6 +406,8 @@ public partial class ResultsWorkspaceView : UserControl
             ActiveReplay = null;
             ActiveDifference = null;
             ActiveLiftDragChart = null;
+            activeFlowBundle = null;
+            activePreset = FlowVisualizationPreset.Custom;
             lastChartAcceptedId = null;
             userSelectedChartTier = null;
             selectedChartAlphaDeg = null;
@@ -385,6 +419,7 @@ public partial class ResultsWorkspaceView : UserControl
             ParaViewStatusText.Text = Labels.ParaViewNotFound;
             OpenParaViewButton.IsEnabled = false;
             FieldCanvas.UpdateField(null, showSeparation: false, showVortexCore: false);
+            UpdatePresetButtonsVisualState();
             RenderLiftDragChart();
             RenderProvenance(null);
             TableTwinList.ItemsSource = Array.Empty<string>();
@@ -671,6 +706,8 @@ public partial class ResultsWorkspaceView : UserControl
 
         var diff = ResultsService.ComputeDifferenceFlood(baseSample, targetSample, variable);
         ActiveDifference = diff;
+        activePreset = FlowVisualizationPreset.Custom;
+        UpdatePresetButtonsVisualState();
 
         if (!diff.Available)
         {
@@ -690,6 +727,223 @@ public partial class ResultsWorkspaceView : UserControl
         if (diff.TableTwin is not null) RenderTableTwin(diff.TableTwin);
     }
 
+    public void SelectVisualizationPreset(FlowVisualizationPreset preset)
+    {
+        activePreset = preset;
+        if (preset == FlowVisualizationPreset.Custom)
+        {
+            activeFlowBundle = null;
+            UpdatePresetButtonsVisualState();
+            RenderSelectedSample();
+            return;
+        }
+
+        ApplyActivePresetToCanvas();
+        controller?.RecordAudit(
+            area: "results",
+            action: "flow_preset.selected",
+            outcome: "ok",
+            summary: $"Selected 3D flow visualization preset {preset} in Results.",
+            persistInProjectSession: false);
+    }
+
+    public void SetSliceEta(double eta)
+    {
+        double clamped = double.IsFinite(eta) ? Math.Clamp(eta, -0.96, 0.96) : 0.38;
+        sliceEta = clamped;
+        syncing = true;
+        try
+        {
+            if (Math.Abs(ResultsSliceEtaSlider.Value - clamped) > 1e-4)
+                ResultsSliceEtaSlider.Value = clamped;
+            ResultsSliceEtaValueText.Text = string.Create(CultureInfo.InvariantCulture, $"{clamped:+0.00;-0.00;+0.00}");
+        }
+        finally
+        {
+            syncing = false;
+        }
+
+        if (activePreset != FlowVisualizationPreset.Custom && activeFlowBundle is not null)
+        {
+            FieldCanvas.SetVisualizationPreset(activePreset, activeFlowBundle, sliceEta);
+        }
+    }
+
+    private void UpdatePresetButtonsVisualState()
+    {
+        void SyncButton(Button btn, FlowVisualizationPreset target)
+        {
+            bool isSelected = activePreset == target;
+            btn.Classes.Set("primary", isSelected);
+            AutomationProperties.SetItemStatus(btn, isSelected ? "active" : null);
+        }
+
+        SyncButton(ResultsPresetSurfacePressureButton, FlowVisualizationPreset.SurfacePressureAndSeparation);
+        SyncButton(ResultsPresetVelocityForcesButton, FlowVisualizationPreset.VelocityVectorsAndForces);
+        SyncButton(ResultsPresetStreamlinesSliceButton, FlowVisualizationPreset.StreamlinesAndSpanwiseSlices);
+        SyncButton(ResultsPresetWingtipVorticesButton, FlowVisualizationPreset.WingtipVortices);
+        SyncButton(ResultsPresetCavitationButton, FlowVisualizationPreset.Cavitation);
+
+        ResultsSliceEtaPanel.IsVisible = activePreset == FlowVisualizationPreset.StreamlinesAndSpanwiseSlices;
+        ResultsSliceEtaValueText.Text = string.Create(CultureInfo.InvariantCulture, $"{sliceEta:+0.00;-0.00;+0.00}");
+
+        if (activePreset == FlowVisualizationPreset.Custom || activeFlowBundle is null)
+        {
+            ResultsPresetTierBadgeText.Text = "Surface projection";
+        }
+        else
+        {
+            ResultsPresetTierBadgeText.Text = activeFlowBundle.IsLocalSynthesis
+                ? ResultsFieldCanvas.LocalSynthesisBadgeLabel
+                : ResultsFieldCanvas.OpenFoamRansBadgeLabel;
+        }
+    }
+
+    private FlowArtifactBundle? ResolveOrSynthesizeFlowBundle(UnifiedResultSample? sample)
+    {
+        if (FlowBundleOverride is not null)
+            return LocalFlowBundleSynthesizer.EnrichForPresets(FlowBundleOverride);
+
+        if (controller is null || controller.Inspection is null)
+            return null;
+
+        var snap = controller.ActiveSession.Snapshot();
+        string targetSurfaceHash = sample?.SurfaceHash ?? snap.SurfaceHash;
+
+        // 1. Prefer a persisted 3D OpenFOAM .cfdflow.json bundle when present in CaseRootDirectory / StudioFlowStore.
+        if (!string.IsNullOrWhiteSpace(CaseRootDirectory) && Directory.Exists(CaseRootDirectory))
+        {
+            string directFlowDir = Path.Combine(CaseRootDirectory, StudioFlowStore.FolderName);
+            if (Directory.Exists(directFlowDir))
+            {
+                FlowArtifactBundle? fallbackBundle = null;
+                foreach (string file in Directory.EnumerateFiles(directFlowDir, "*" + FlowArtifactExtractor.BundleExtension))
+                {
+                    try
+                    {
+                        var loaded = FlowArtifactExtractor.ReadBundle(file);
+                        if (sample is not null && string.Equals(loaded.Provenance.RunId, sample.RunId, StringComparison.Ordinal))
+                            return LocalFlowBundleSynthesizer.EnrichForPresets(loaded);
+                        fallbackBundle ??= loaded;
+                    }
+                    catch (Exception ex) when (ex is ContractError or IOException or UnauthorizedAccessException)
+                    {
+                    }
+                }
+                if (fallbackBundle is not null)
+                    return LocalFlowBundleSynthesizer.EnrichForPresets(fallbackBundle);
+            }
+
+            var fromStore = StudioFlowStore.Newest(controller.ReadCfdLedger(), targetSurfaceHash, CaseRootDirectory);
+            if (fromStore is not null)
+                return LocalFlowBundleSynthesizer.EnrichForPresets(fromStore);
+        }
+
+        // 2. Synthesize a clearly badged local 3D VLM + 2D Panel FlowArtifactBundle from ActiveSession.
+        const double knotsToMps = 0.5144444444444445;
+        double speedKnots = sample is not null && double.IsFinite(sample.SpeedMs) && sample.SpeedMs > 0.5
+            ? sample.SpeedMs / knotsToMps
+            : 16.0;
+        double alphaDeg = sample is not null && double.IsFinite(sample.AlphaDeg)
+            ? sample.AlphaDeg
+            : 3.5;
+        var water = controller.AnalysisWater;
+        string cacheKey = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{snap.SurfaceHash}:{speedKnots:0.00}:{alphaDeg:0.00}:{water.Rho:0.00}");
+
+        if (!string.Equals(cachedSynthKey, cacheKey, StringComparison.Ordinal) || cachedSynthBundle is null)
+        {
+            cachedSynthBundle = LocalFlowBundleSynthesizer.Synthesize(
+                foilDslBytes: snap.Source,
+                acceptedId: snap.AcceptedId,
+                surfaceHash: snap.SurfaceHash,
+                speedKnots: speedKnots,
+                alphaDeg: alphaDeg,
+                water: water);
+            cachedSynthKey = cacheKey;
+        }
+        return cachedSynthBundle;
+    }
+
+    private void ApplyActivePresetToCanvas()
+    {
+        var sample = SelectedSample();
+        if (sample is { Admitted: false })
+        {
+            activeFlowBundle = null;
+            FieldCanvas.ClearForFailedSample(sample.StatusLabel);
+            UpdatePresetButtonsVisualState();
+            RenderProvenance(sample.Provenance);
+            return;
+        }
+
+        activeFlowBundle = ResolveOrSynthesizeFlowBundle(sample);
+        UpdatePresetButtonsVisualState();
+        FieldCanvas.SetVisualizationPreset(activePreset, activeFlowBundle, sliceEta);
+        if (activeFlowBundle is not null)
+            RenderPresetProvenance(activePreset, activeFlowBundle);
+    }
+
+    private void RenderPresetProvenance(FlowVisualizationPreset preset, FlowArtifactBundle bundle)
+    {
+        var prefs = controller?.UnitPreferences ?? UnitPreferences.RiderDefault(Units.Metric);
+        var prov = bundle.Provenance;
+        var (varName, unit, colormap, rangeText) = preset switch
+        {
+            FlowVisualizationPreset.VelocityVectorsAndForces => (
+                "Velocity & Spanwise Forces",
+                "m/s & N/m",
+                ProvenanceStrip.BatlowCrameri,
+                string.Create(CultureInfo.InvariantCulture, $"CL {(bundle.Cl ?? 0):+0.000;-0.000;0.000} · CD {(bundle.Cd ?? 0):0.0000}")),
+            FlowVisualizationPreset.SurfacePressureAndSeparation => (
+                "Cp & Cf,x separation",
+                "dimensionless",
+                ProvenanceStrip.VikCrameri,
+                string.Create(CultureInfo.InvariantCulture, $"min Cp {(bundle.MinCp ?? 0):0.00} · {(bundle.HasShearReversal ? "Cf,x <= 0 present" : "Cf,x > 0 attached")}")),
+            FlowVisualizationPreset.StreamlinesAndSpanwiseSlices => (
+                "Cp & 3D streamlines",
+                "dimensionless",
+                ProvenanceStrip.VikCrameri,
+                string.Create(CultureInfo.InvariantCulture, $"Slice η = {sliceEta:+0.00;-0.00;+0.00} · {bundle.Streamlines.Count} streamlines")),
+            FlowVisualizationPreset.WingtipVortices => (
+                "|Γ_core| tip vortex",
+                "m²/s",
+                ProvenanceStrip.VikCrameri,
+                bundle.VortexRibbons.Count > 0
+                    ? string.Create(CultureInfo.InvariantCulture, $"|Γ_core| = {bundle.VortexRibbons.Max(r => Math.Abs(r.CoreStrength)):0.0000} m²/s (core circulation)")
+                    : "No solved velocity sample"),
+            FlowVisualizationPreset.Cavitation => (
+                "V_crit & cavitation margin",
+                "kn",
+                ProvenanceStrip.BatlowCrameri,
+                string.Create(CultureInfo.InvariantCulture, $"min V_crit {(bundle.MinVCritKnots ?? 0):0.1} kn · {(bundle.CavitationPockets?.Count ?? 0)} pocket(s)")),
+            _ => ("Cp", "dimensionless", ProvenanceStrip.VikCrameri, "Sample range")
+        };
+
+        string methodText = bundle.IsLocalSynthesis
+            ? LocalFlowBundleSynthesizer.LocalSolverLabel
+            : $"3D OpenFOAM {prov.SolverVersion} ({prov.TurbulenceModel})";
+        string evidenceText = bundle.IsLocalSynthesis
+            ? "Local synthesis preview (3D VLM + 2D panel; not 3D OpenFOAM RANS)"
+            : $"3D OpenFOAM field bundle ({prov.TimeDirectory})";
+        string sampleLabel = ResultsProjection.FormatRunSampleLabel(prov.RunId, prov.AlphaDeg, prov.SpeedMps, prefs);
+        if (bundle.IsLocalSynthesis)
+            sampleLabel += " · local synthesis";
+
+        ProvVariableText.Text = $"Variable: {varName}";
+        ProvUnitText.Text = $"Unit: {unit}";
+        ProvRangeText.Text = $"Range: {rangeText}";
+        ProvMethodText.Text = $"Method: {methodText}";
+        ProvSourceRunText.Text = $"Sample: {sampleLabel}";
+        ProvDepthBasisText.Text = $"Depth: {ResultsProjection.FormatDepthBasis(prov.DepthRefMeters, "root LE", prefs)}";
+        ProvEvidenceLabelText.Text = $"Evidence: {evidenceText}";
+        ProvColormapText.Text = $"Colormap: {colormap}";
+        ProvAssociationText.Text = bundle.IsLocalSynthesis
+            ? "Basis: steady local synthesis (3D VLM + 2D panel)"
+            : $"Basis: steady 3D RANS ({prov.TimeDirectory})";
+    }
+
     private void RenderSelectedSample()
     {
         var sample = SelectedSample();
@@ -697,8 +951,17 @@ public partial class ResultsWorkspaceView : UserControl
         {
             ActiveReplay = null;
             replayUnavailableReason = ResultsCopy.ReplayNoSampleNote;
-            FieldCanvas.UpdateField(null, showSeparation: false, showVortexCore: false);
-            RenderProvenance(null);
+            if (activePreset != FlowVisualizationPreset.Custom && controller?.Inspection is not null)
+            {
+                ApplyActivePresetToCanvas();
+            }
+            else
+            {
+                activeFlowBundle = null;
+                FieldCanvas.UpdateField(null, showSeparation: false, showVortexCore: false);
+                UpdatePresetButtonsVisualState();
+                RenderProvenance(null);
+            }
             TableTwinList.ItemsSource = Array.Empty<string>();
             RenderReplayState();
             return;
@@ -711,7 +974,9 @@ public partial class ResultsWorkspaceView : UserControl
 
         if (!sample.Admitted)
         {
+            activeFlowBundle = null;
             FieldCanvas.ClearForFailedSample(sample.StatusLabel);
+            UpdatePresetButtonsVisualState();
             RenderProvenance(sample.Provenance);
             RenderTableTwin(sample.TableTwin);
             BuildReplayForSample(sample.SampleId, OsAccessibility.IsReducedMotion());
@@ -720,13 +985,22 @@ public partial class ResultsWorkspaceView : UserControl
 
         string effectiveVar = activeVariable == "Cf" && sample.SurfaceCfData is not null ? "Cf" : "Cp";
         var surfaceProj = controller.ProjectSurfaceField(sample, effectiveVar);
+        RenderTableTwin(surfaceProj.TableTwin);
+        BuildReplayForSample(sample.SampleId, OsAccessibility.IsReducedMotion());
+
+        if (activePreset != FlowVisualizationPreset.Custom)
+        {
+            ApplyActivePresetToCanvas();
+            return;
+        }
+
+        activeFlowBundle = null;
+        UpdatePresetButtonsVisualState();
         FieldCanvas.UpdateField(
             surfaceProj,
             showSeparation: sepAllowed && LayerSeparationToggle.IsChecked == true,
             showVortexCore: vortexAllowed && LayerVortexCoreToggle.IsChecked == true);
         RenderProvenance(surfaceProj.Provenance);
-        RenderTableTwin(surfaceProj.TableTwin);
-        BuildReplayForSample(sample.SampleId, OsAccessibility.IsReducedMotion());
     }
 
     private void ApplyManifestToLayerToggles(FieldEvidenceManifest manifest)
@@ -861,7 +1135,9 @@ public partial class ResultsWorkspaceView : UserControl
         if (!frame.Admitted || series.ActiveFailureReason is not null)
         {
             // Failed-sample pause & clear invariant: clear canvas and metrics BEFORE showing banner.
+            activeFlowBundle = null;
             FieldCanvas.ClearForFailedSample(series.ActiveFailureReason ?? "Sample failed");
+            UpdatePresetButtonsVisualState();
             ReplayFailureText.Text = $"Playback paused — {series.ActiveFailureReason ?? "Sample failed"}";
             ReplayFailureBanner.IsVisible = true;
             return;
@@ -874,14 +1150,25 @@ public partial class ResultsWorkspaceView : UserControl
             if (matched is not null)
             {
                 var proj = controller.ProjectSurfaceField(matched, activeVariable == "Cf" && matched.SurfaceCfData is not null ? "Cf" : "Cp");
-                FieldCanvas.UpdateField(
-                    proj,
-                    showSeparation: matched.Manifest.ResolveLayer(FieldLayerKind.Separation).Available && LayerSeparationToggle.IsChecked == true,
-                    showVortexCore: matched.Manifest.ResolveLayer(FieldLayerKind.VortexCoreCandidates).Available && LayerVortexCoreToggle.IsChecked == true,
-                    rangeMin: series.RangeLocked ? series.LockedScalarMin : null,
-                    rangeMax: series.RangeLocked ? series.LockedScalarMax : null);
-                RenderProvenance(proj.Provenance);
                 RenderTableTwin(proj.TableTwin);
+                if (activePreset != FlowVisualizationPreset.Custom)
+                {
+                    activeFlowBundle = ResolveOrSynthesizeFlowBundle(matched);
+                    UpdatePresetButtonsVisualState();
+                    FieldCanvas.SetVisualizationPreset(activePreset, activeFlowBundle, sliceEta);
+                    if (activeFlowBundle is not null)
+                        RenderPresetProvenance(activePreset, activeFlowBundle);
+                }
+                else
+                {
+                    FieldCanvas.UpdateField(
+                        proj,
+                        showSeparation: matched.Manifest.ResolveLayer(FieldLayerKind.Separation).Available && LayerSeparationToggle.IsChecked == true,
+                        showVortexCore: matched.Manifest.ResolveLayer(FieldLayerKind.VortexCoreCandidates).Available && LayerVortexCoreToggle.IsChecked == true,
+                        rangeMin: series.RangeLocked ? series.LockedScalarMin : null,
+                        rangeMax: series.RangeLocked ? series.LockedScalarMax : null);
+                    RenderProvenance(proj.Provenance);
+                }
             }
         }
     }

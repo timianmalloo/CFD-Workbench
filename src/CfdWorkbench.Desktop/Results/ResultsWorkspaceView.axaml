@@ -89,6 +89,58 @@
                        Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" />
           </Border>
 
+          <!-- 1-click ParaView-grade 3D Flow Visualization Presets bar -->
+          <Border x:Name="ResultsFlowPresetsBar" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
+                  BorderThickness="{StaticResource HairlineThickness}" CornerRadius="{StaticResource RoundedSm}"
+                  Padding="{StaticResource Space2}">
+            <StackPanel Spacing="{StaticResource StackGap1}">
+              <DockPanel>
+                <Border DockPanel.Dock="Right" Background="{DynamicResource SurfaceSoftBrush}" BorderBrush="{DynamicResource LineBrush}"
+                        BorderThickness="{StaticResource HairlineThickness}" Padding="{StaticResource ChipPadding}"
+                        CornerRadius="{StaticResource RoundedSm}">
+                  <TextBlock x:Name="ResultsPresetTierBadgeText" VerticalAlignment="Center" FontSize="{StaticResource CaptionSize}"
+                             Foreground="{DynamicResource InkBrush}" Text="Surface projection" />
+                </Border>
+                <TextBlock Text="3D Flow Visualization Presets" FontWeight="SemiBold"
+                           FontSize="{DynamicResource PropTitleSize}" Foreground="{DynamicResource InkBrush}"
+                           VerticalAlignment="Center" />
+              </DockPanel>
+              <WrapPanel Orientation="Horizontal" Classes="toolbar-wrap">
+                <Button x:Name="ResultsPresetSurfacePressureButton" Content="Pressure &amp; Separation"
+                        MinHeight="{StaticResource CompactTargetSize}" Padding="{StaticResource ChipPadding}"
+                        AutomationProperties.Name="Show Pressure and Separation 3D flow preset"
+                        ToolTip.Tip="Display 3D surface pressure coefficient flood with negative wall-shear separation contours and recirculation hatching" />
+                <Button x:Name="ResultsPresetVelocityForcesButton" Content="Velocity &amp; Forces"
+                        MinHeight="{StaticResource CompactTargetSize}" Padding="{StaticResource ChipPadding}"
+                        AutomationProperties.Name="Show Velocity and Forces 3D flow preset"
+                        ToolTip.Tip="Display 3D off-body velocity vector glyphs and spanwise quarter-chord lift and drag force arrows" />
+                <Button x:Name="ResultsPresetStreamlinesSliceButton" Content="Streamlines &amp; Slices"
+                        MinHeight="{StaticResource CompactTargetSize}" Padding="{StaticResource ChipPadding}"
+                        AutomationProperties.Name="Show Streamlines and Slices 3D flow preset"
+                        ToolTip.Tip="Display 3D steady streamlines with a color-contoured spanwise section cutting plane" />
+                <Button x:Name="ResultsPresetWingtipVorticesButton" Content="Wingtip Vortices"
+                        MinHeight="{StaticResource CompactTargetSize}" Padding="{StaticResource ChipPadding}"
+                        AutomationProperties.Name="Show Wingtip Vortices 3D flow preset"
+                        ToolTip.Tip="Display 3D helical trailing tip-vortex core tubes, azimuthal swirl rings, and core circulation readout" />
+                <Button x:Name="ResultsPresetCavitationButton" Content="Cavitation"
+                        MinHeight="{StaticResource CompactTargetSize}" Padding="{StaticResource ChipPadding}"
+                        AutomationProperties.Name="Show Cavitation 3D flow preset"
+                        ToolTip.Tip="Display critical inception speed flood with 3D low-pressure cavitation margin pockets" />
+              </WrapPanel>
+              <Grid x:Name="ResultsSliceEtaPanel" IsVisible="False" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="{StaticResource StackGap2}">
+                <TextBlock Grid.Column="0" Text="Slice η:" FontSize="{StaticResource CaptionSize}"
+                           Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                <Slider x:Name="ResultsSliceEtaSlider" Grid.Column="1" Minimum="-0.96" Maximum="0.96" Value="0.38"
+                        TickFrequency="0.04" MinWidth="{StaticResource SweepInputMinWidth}"
+                        AutomationProperties.Name="Spanwise slice station eta"
+                        ToolTip.Tip="Move the 3D spanwise section cutting plane between port tip (-0.96) and starboard tip (+0.96)" />
+                <TextBlock x:Name="ResultsSliceEtaValueText" Grid.Column="2" Text="+0.38"
+                           FontSize="{StaticResource CaptionSize}" Foreground="{DynamicResource InkBrush}"
+                           VerticalAlignment="Center" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
           <!-- Surface field canvas -->
           <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
                   BorderThickness="{StaticResource HairlineThickness}" Padding="{StaticResource Space1}">
