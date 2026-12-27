@@ -311,9 +311,9 @@
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="{StaticResource StackGap1}">
                     <TextBox x:Name="GrillCustomAnswerBox"
                              Grid.Column="0"
-                             Watermark="Or type a custom engineering answer…"
+                             Watermark="Other: specify custom goal, criterion, or engineering value…"
                              AutomationProperties.Name="Custom clarifying answer"
-                             ToolTip.Tip="Enter a custom engineering value or preference to resolve the current clarifying question" />
+                             ToolTip.Tip="Enter a custom riding goal, design criterion, or engineering value to resolve the current clarifying question" />
                     <Button x:Name="GrillCustomApplyButton"
                             Grid.Column="1"
                             Content="Apply"

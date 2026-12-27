@@ -1,3 +1,9 @@
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using CfdWorkbench.Persistence;
+
 namespace CfdWorkbench.Desktop.Studio;
 
 /// <summary>The side pane's three charts, one shown at a time (Ruling 350 B).</summary>
@@ -15,6 +21,20 @@ public enum SidePaneChart
 /// </summary>
 public partial class StudioWorkspaceView
 {
+    internal const double MinFlowViewportWidth = 260.0;
+    internal const double SidePaneKeyboardStepPx = 24.0;
+
+    private double studioSidePaneWidth = DisplayPreferences.DefaultStudioSidePaneWidth;
+
+    /// <summary>The requested Studio side-pane width in [220, 760] DIP.</summary>
+    public double StudioSidePaneWidth => studioSidePaneWidth;
+
+    /// <summary>The effective laid-out Studio side-pane width after dynamic viewport minimum-width clamping.</summary>
+    public double EffectiveStudioSidePaneWidth => ComputeEffectiveSidePaneWidth(studioSidePaneWidth);
+
+    /// <summary>Reports a Studio side-pane width change to persist in <c>cfdw-display</c>.</summary>
+    public Action<double>? OnStudioSidePaneWidthChanged { get; set; }
+
     /// <summary>The chart the side pane shows now.</summary>
     public SidePaneChart ShownSidePaneChart { get; private set; } = SidePaneChart.RunCurves;
 
@@ -30,6 +50,93 @@ public partial class StudioWorkspaceView
         SidePaneSpeedCurveButton.Click += (_, _) => SelectSidePaneChart(SidePaneChart.SpeedCurve, byDesigner: true);
         SidePanePressureButton.Click += (_, _) => SelectSidePaneChart(SidePaneChart.Pressure, byDesigner: true);
         SelectSidePaneChart(ShownSidePaneChart, byDesigner: false);
+    }
+
+    private void WireSidePaneSplitter()
+    {
+        FlowSidePaneSplitter.DragDelta += (_, _) =>
+        {
+            if (IsSidePaneCollapsed || ViewerBodyGrid.ColumnDefinitions.Count < 3) return;
+            var col = ViewerBodyGrid.ColumnDefinitions[2];
+            double dragged = col.Width.IsAbsolute ? col.Width.Value : col.ActualWidth;
+            if (dragged <= 0) return;
+            studioSidePaneWidth = DisplayPreferences.ClampStudioSidePaneWidth(dragged);
+            ApplyEffectiveSidePaneWidth();
+        };
+        FlowSidePaneSplitter.DragCompleted += (_, _) =>
+        {
+            if (IsSidePaneCollapsed || ViewerBodyGrid.ColumnDefinitions.Count < 3) return;
+            var col = ViewerBodyGrid.ColumnDefinitions[2];
+            double dragged = col.Width.IsAbsolute ? col.Width.Value : col.ActualWidth;
+            if (dragged <= 0) return;
+            SetStudioSidePaneWidth(dragged);
+        };
+        FlowSidePaneSplitter.DoubleTapped += (_, e) =>
+        {
+            ResetStudioSidePaneWidth();
+            e.Handled = true;
+        };
+        FlowSidePaneSplitter.AddHandler(KeyDownEvent, OnSidePaneSplitterKeyDown, RoutingStrategies.Tunnel);
+        ViewerBodyGrid.SizeChanged += (_, _) =>
+        {
+            if (!IsSidePaneCollapsed)
+                ApplyEffectiveSidePaneWidth();
+        };
+    }
+
+    private void OnSidePaneSplitterKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Home)
+        {
+            ResetStudioSidePaneWidth();
+            e.Handled = true;
+            return;
+        }
+        if (e.Key is not (Key.Left or Key.Right)) return;
+        double current = EffectiveStudioSidePaneWidth;
+        double next = e.Key == Key.Left ? current + SidePaneKeyboardStepPx : current - SidePaneKeyboardStepPx;
+        SetStudioSidePaneWidth(next);
+        e.Handled = true;
+    }
+
+    public void SetStudioSidePaneWidth(double width)
+    {
+        studioSidePaneWidth = DisplayPreferences.ClampStudioSidePaneWidth(width);
+        ApplyEffectiveSidePaneWidth();
+        OnStudioSidePaneWidthChanged?.Invoke(studioSidePaneWidth);
+    }
+
+    public void ResetStudioSidePaneWidth() =>
+        SetStudioSidePaneWidth(DisplayPreferences.DefaultStudioSidePaneWidth);
+
+    internal void ApplyRestoredSidePaneWidth(double width)
+    {
+        studioSidePaneWidth = DisplayPreferences.ClampStudioSidePaneWidth(width);
+        ApplyEffectiveSidePaneWidth();
+    }
+
+    private double ComputeEffectiveSidePaneWidth(double desired)
+    {
+        double clamped = DisplayPreferences.ClampStudioSidePaneWidth(desired);
+        double bodyWidth = ViewerBodyGrid.Bounds.Width;
+        if (bodyWidth <= 0) return clamped;
+
+        double splitterWidth = FlowSidePaneSplitter.Bounds.Width > 0 ? FlowSidePaneSplitter.Bounds.Width : 10.0;
+        double maxForViewport = bodyWidth - splitterWidth - MinFlowViewportWidth;
+        if (maxForViewport <= 0)
+            return DisplayPreferences.MinStudioSidePaneWidth;
+        if (maxForViewport < DisplayPreferences.MinStudioSidePaneWidth)
+            return Math.Max(120.0, maxForViewport);
+        return Math.Clamp(clamped, DisplayPreferences.MinStudioSidePaneWidth, Math.Min(DisplayPreferences.MaxStudioSidePaneWidth, maxForViewport));
+    }
+
+    private void ApplyEffectiveSidePaneWidth()
+    {
+        if (IsSidePaneCollapsed) return;
+        double effective = ComputeEffectiveSidePaneWidth(studioSidePaneWidth);
+        FlowSidePane.Width = effective;
+        if (ViewerBodyGrid.ColumnDefinitions.Count >= 3)
+            ViewerBodyGrid.ColumnDefinitions[2].Width = new GridLength(effective, GridUnitType.Pixel);
     }
 
     /// <summary>A run starts: the designer's earlier pick no longer holds, and each kind of data may select its chart again.</summary>
@@ -93,7 +200,11 @@ public partial class StudioWorkspaceView
         bool narrow = sidePaneAutoHidden ? width < StudioViewerReopenSideThreshold : width < StudioViewerCollapseSideThreshold;
         // Wide again, the automatic rule agrees with the designer's show, so the latch has nothing left to hold.
         if (!narrow) sidePaneUserShown = false;
-        if (narrow == sidePaneAutoHidden) return;
+        if (narrow == sidePaneAutoHidden)
+        {
+            if (!IsSidePaneCollapsed) ApplyEffectiveSidePaneWidth();
+            return;
+        }
         sidePaneAutoHidden = narrow;
         ApplySidePaneVisibility();
     }
@@ -102,9 +213,26 @@ public partial class StudioWorkspaceView
     {
         bool shown = !sidePaneUserHidden && (!sidePaneAutoHidden || sidePaneUserShown);
         FlowSidePane.IsVisible = shown;
+        FlowSidePaneSplitter.IsVisible = shown;
+        var cols = ViewerBodyGrid.ColumnDefinitions;
+        if (cols.Count >= 3)
+        {
+            if (shown)
+            {
+                double effective = ComputeEffectiveSidePaneWidth(studioSidePaneWidth);
+                FlowSidePane.Width = effective;
+                cols[1].Width = GridLength.Auto;
+                cols[2].Width = new GridLength(effective, GridUnitType.Pixel);
+            }
+            else
+            {
+                cols[1].Width = new GridLength(0, GridUnitType.Pixel);
+                cols[2].Width = new GridLength(0, GridUnitType.Pixel);
+            }
+        }
         SidePaneToggleChip.IsChecked = shown;
         string label = shown ? StudioCopy.SidePaneHide : StudioCopy.SidePaneShow;
         SidePaneToggleChip.Content = label;
-        Avalonia.Automation.AutomationProperties.SetName(SidePaneToggleChip, label);
+        AutomationProperties.SetName(SidePaneToggleChip, label);
     }
 }

@@ -232,6 +232,7 @@ internal static class PreferenceStoreTests
                 Equal(DisplayPreferences.SpeedMetersPerSecond, loaded.SpeedUnit);
             });
         });
+        Check("PrefStore_StudioSidePaneWidth_DefaultOmitted_ClampedAndRoundTrips", StudioSidePaneWidthTests);
         RunView();
     }
 
@@ -1637,6 +1638,95 @@ internal static class PreferenceStoreTests
         public Task<ReadResult> ReadAsync(string path, CancellationToken cancellation = default) => onRead();
         public Task<SaveResult> SaveAsync(string path, SaveRequest request, CancellationToken cancellation = default) =>
             Task.FromResult(new SaveResult("DOC-IO", null, false, false));
+    }
+
+    private static void StudioSidePaneWidthTests()
+    {
+        // Default 300 px is omitted so existing serialized bytes remain 100% unchanged.
+        string defaultJson = Encoding.UTF8.GetString(DisplayPreferences.Serialize(100));
+        Equal(false, defaultJson.Contains("studioSidePaneWidth", StringComparison.Ordinal));
+        string explicitDefaultJson = Encoding.UTF8.GetString(DisplayPreferences.Serialize(100, studioSidePaneWidth: DisplayPreferences.DefaultStudioSidePaneWidth));
+        Equal(defaultJson, explicitDefaultJson);
+
+        var defaultParsed = DisplayPreferences.Parse(Encoding.UTF8.GetBytes(defaultJson));
+        Equal(DisplayPreferences.DefaultStudioSidePaneWidth, defaultParsed.StudioSidePaneWidth);
+        Equal(false, defaultParsed.NeverWrite);
+
+        // Clamping helper bounds [220, 760] and defaults non-finite inputs to 300.
+        Equal(DisplayPreferences.MinStudioSidePaneWidth, DisplayPreferences.ClampStudioSidePaneWidth(120.0));
+        Equal(DisplayPreferences.MaxStudioSidePaneWidth, DisplayPreferences.ClampStudioSidePaneWidth(920.0));
+        Equal(DisplayPreferences.DefaultStudioSidePaneWidth, DisplayPreferences.ClampStudioSidePaneWidth(double.NaN));
+        Equal(DisplayPreferences.DefaultStudioSidePaneWidth, DisplayPreferences.ClampStudioSidePaneWidth(double.PositiveInfinity));
+        Equal(440.0, DisplayPreferences.ClampStudioSidePaneWidth(440.0));
+
+        // Out-of-range values throw on Serialize.
+        foreach (double badWidth in new[] { 180.0, 820.0, double.NaN })
+        {
+            bool threw = false;
+            try { DisplayPreferences.Serialize(100, studioSidePaneWidth: badWidth); }
+            catch (ArgumentOutOfRangeException) { threw = true; }
+            Equal(true, threw);
+        }
+
+        // Non-default width serializes and round-trips cleanly.
+        byte[] customBytes = DisplayPreferences.Serialize(
+            125,
+            studioSplitRatio: 0.45,
+            studioPromptLayout: DisplayPreferences.PromptLayoutDocked,
+            studioSidePaneWidth: 440.0);
+        string customJson = Encoding.UTF8.GetString(customBytes);
+        Equal(true, customJson.Contains("\"studioSidePaneWidth\": 440", StringComparison.Ordinal));
+        var customParsed = DisplayPreferences.Parse(customBytes);
+        Equal(125, customParsed.TextSize);
+        Equal(0.45, customParsed.StudioSplitRatio);
+        Equal(DisplayPreferences.PromptLayoutDocked, customParsed.StudioPromptLayout);
+        Equal(440.0, customParsed.StudioSidePaneWidth);
+        Equal(false, customParsed.NeverWrite);
+
+        // Value-class fault on studioSidePaneWidth defaults only that member while preserving sound siblings.
+        var valueFault = DisplayPreferences.Parse(
+            """{"format":"cfdw-display","version":1,"textSize":150,"studioSplitRatio":0.5,"studioSidePaneWidth":999}"""u8);
+        Equal(150, valueFault.TextSize);
+        Equal(0.5, valueFault.StudioSplitRatio);
+        Equal(DisplayPreferences.DefaultStudioSidePaneWidth, valueFault.StudioSidePaneWidth);
+        Equal(true, valueFault.NeverWrite);
+        Equal("DISPLAY-SCHEMA", valueFault.Codes[0]);
+
+        // PreferenceStore round-trip, preservation across 3-arg saves, clamping, and default omission.
+        OrSessionOnly(() =>
+        {
+            string root = LayoutFileTests.Root();
+            var absent = Wait(Prefs(root).LoadStudioLayoutAsync(CancellationToken.None));
+            Equal("absent", absent.Outcome);
+            Equal(DisplayPreferences.DefaultStudioSidePaneWidth, absent.SidePaneWidth);
+
+            var store = Prefs(root);
+            Wait(store.LoadStudioLayoutAsync(CancellationToken.None));
+            Equal("saved", Wait(store.SaveStudioLayoutAsync(0.48, DisplayPreferences.PromptLayoutDocked, CancellationToken.None, sidePaneWidth: 460.0)).Outcome);
+
+            var loaded = Wait(Prefs(root).LoadStudioLayoutAsync(CancellationToken.None));
+            Equal("restored", loaded.Outcome);
+            Equal(0.48, loaded.SplitRatio);
+            Equal(DisplayPreferences.PromptLayoutDocked, loaded.PromptLayout);
+            Equal(460.0, loaded.SidePaneWidth);
+
+            // Calling 3-arg SaveStudioLayoutAsync (sidePaneWidth: null) preserves previously persisted side-pane width.
+            var reopened = Prefs(root);
+            Wait(reopened.LoadStudioLayoutAsync(CancellationToken.None));
+            Equal("saved", Wait(reopened.SaveStudioLayoutAsync(0.42, DisplayPreferences.PromptLayoutInline, CancellationToken.None)).Outcome);
+            var afterSplitOnly = Wait(Prefs(root).LoadStudioLayoutAsync(CancellationToken.None));
+            Equal(0.42, afterSplitOnly.SplitRatio);
+            Equal(460.0, afterSplitOnly.SidePaneWidth);
+
+            // Clamping on save above MaxStudioSidePaneWidth.
+            Equal("saved", Wait(reopened.SaveStudioLayoutAsync(0.42, DisplayPreferences.PromptLayoutInline, CancellationToken.None, sidePaneWidth: 980.0)).Outcome);
+            Equal(DisplayPreferences.MaxStudioSidePaneWidth, Wait(Prefs(root).LoadStudioLayoutAsync(CancellationToken.None)).SidePaneWidth);
+
+            // Resetting to default 300 omits studioSidePaneWidth from display.json.
+            Equal("saved", Wait(reopened.SaveStudioLayoutAsync(DisplayPreferences.DefaultStudioSplitRatio, DisplayPreferences.PromptLayoutInline, CancellationToken.None, sidePaneWidth: DisplayPreferences.DefaultStudioSidePaneWidth)).Outcome);
+            string diskJson = ViewText(root);
+            Equal(false, diskJson.Contains("studioSidePaneWidth", StringComparison.Ordinal));
+        });
     }
 
     private static void ViewParseValueClass()

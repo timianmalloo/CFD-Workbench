@@ -190,6 +190,8 @@ public sealed partial class StudioWorkspaceView : UserControl
     private (string LabelA, byte[] BytesA, string SurfaceHashA, string LabelB, byte[] BytesB, string SurfaceHashB)? activeRevisionComparison;
     private StudioLocalEvaluation? latestLocalEval;
     private FlowArtifactBundle? latestFlowBundle;
+    private string? suppressedLocalPreviewSurfaceHash;
+    private bool restoreFlowInFlight;
 
     // The side pane's states (plan items 14 and 15): what each part waits for when it has nothing to show.
     internal const string LiveCurvesNoRun = "No run yet. The residuals, lift and drag show here while a solve runs."; // COPY-1121
@@ -229,6 +231,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         WireInteractions();
         WireWorkflow();
         WireSessionControls();
+        var baseGrillCommit = StudioInfeasibleGrillCard.OnAdjustmentCommitted;
+        StudioInfeasibleGrillCard.OnAdjustmentCommitted = adjustment => HandleInfeasibleGrillAdjustment(adjustment, baseGrillCommit);
         LiveCurvesEmptyText.Text = LiveCurvesNoRun;
         ShowSectionCp(null);
         activeFoilReq = DefaultFoilReq2.Value;
@@ -272,6 +276,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     public StudioUxState UxState { get; private set; } = StudioUxState.Empty;
     public StudioRightSurface ActiveRightSurface { get; private set; } = StudioRightSurface.Flow3D;
+    public FlowVisualizationPreset ActiveFlowVisualizationPreset { get; private set; } = FlowVisualizationPreset.Custom;
     public IReadOnlyList<StudioStreamEntry> StreamEntries => streamEntries;
     public StudioLocalEvaluation? LatestLocalEvaluation => latestLocalEval;
     public FlowArtifactBundle? LatestFlowBundle => latestFlowBundle;
@@ -344,6 +349,10 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (!ReferenceEquals(flowRestoredFor, controller.ActiveSession))
         {
             flowRestoredFor = controller.ActiveSession;
+            suppressedLocalPreviewSurfaceHash = null;
+            restoreFlowInFlight = false;
+            if (latestFlowBundle is null && FlowViewport.Bundle is { IsLocalSynthesis: true })
+                FlowViewport.Bundle = null;
             solvedPoints = [];
             shownPointNote = null;
             ShowSolvedPoints();
@@ -353,6 +362,8 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         bool hadPreviousHash = lastObservedSurfaceHash is not null;
         bool geometryChanged = !string.Equals(lastObservedSurfaceHash, surfaceHash, StringComparison.Ordinal);
+        if (geometryChanged)
+            suppressedLocalPreviewSurfaceHash = null;
         lastObservedSurfaceHash = surfaceHash;
 
         // UX-STU-2: when Manual Workbench mutates the foil while outside Studio, append a 1-line CLI receipt.
@@ -1466,6 +1477,19 @@ public sealed partial class StudioWorkspaceView : UserControl
         var step = StudioEditIntentExtractor.ResolveGrillStep(activeEditGrill, answerText);
         if (!step.Succeeded)
         {
+            var briefOverride = StudioBriefExtractor.ExtractFromPlainText(answerText, activeFoilReq ?? DefaultFoilReq2.Value);
+            if (briefOverride.MatchedAnyField)
+            {
+                AdoptRidingBrief(briefOverride.Document);
+                string briefReceipt = $"Updated design brief criteria ({string.Join(", ", briefOverride.SummaryParts)}).";
+                AppendStreamEntry("brief", answerText, briefReceipt);
+                PersistTurnToEnvelope("brief", answerText, briefReceipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+                OnStatusReported?.Invoke(new StatusReport(briefReceipt));
+                var briefOut = new StudioCommandOutcome(true, false, "edit-grill", briefReceipt);
+                OnCommandExecuted?.Invoke(briefOut);
+                return briefOut;
+            }
+
             string err = SanitizeUserText(step.ReceiptLine);
             AppendStreamEntry("refusal", answerText, err);
             OnStatusReported?.Invoke(new StatusReport(err, ReportKind.Warning));
@@ -2881,7 +2905,18 @@ public sealed partial class StudioWorkspaceView : UserControl
         string? answeredQuestion = null;
 
         var nextQ = activeFoilReq is not null ? StudioOrchestrator.NextFoilReqQuestion(activeFoilReq, stage1History) : null;
-        if (activeFoilReq is not null && nextQ is not null)
+        if (activeFoilReq is not null && nextQ is null)
+        {
+            var extracted = StudioBriefExtractor.ExtractFromPlainText(text, activeFoilReq);
+            if (extracted.MatchedAnyField)
+            {
+                activeFoilReq = extracted.Document;
+                PersistFoilReqVersion(activeFoilReq);
+                RefreshStage1GrillCard();
+                receipt = $"Updated design brief ({string.Join(", ", extracted.SummaryParts)}).";
+            }
+        }
+        else if (activeFoilReq is not null && nextQ is not null)
         {
             string trimmed = text.Trim();
             if (int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int choice) &&
@@ -3468,6 +3503,15 @@ public sealed partial class StudioWorkspaceView : UserControl
             await ExecuteUiSecondaryCommandAsync(seedCommand);
         };
         Stage1DismissButton.Click += (_, _) => SetUxState(controller?.Inspection is not null ? StudioUxState.Candidate : StudioUxState.Empty);
+        Stage1OtherApplyButton.Click += async (_, _) => await SubmitStage1OtherInputAsync();
+        Stage1OtherInputBox.KeyDown += async (_, args) =>
+        {
+            if (args.Key is Key.Enter or Key.Return && !args.Handled)
+            {
+                args.Handled = true;
+                await SubmitStage1OtherInputAsync();
+            }
+        };
 
         Stage2QuickAnswerButton.Click += async (_, _) =>
             await ExecuteUiSecondaryCommandAsync("25 kn holding 90 kg at 45 cm depth in salt water at 15 C");
@@ -3479,6 +3523,15 @@ public sealed partial class StudioWorkspaceView : UserControl
         };
 
         EditGrillCancelButton.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync("cancel");
+        EditGrillOtherApplyButton.Click += async (_, _) => await SubmitEditGrillOtherInputAsync();
+        EditGrillOtherInputBox.KeyDown += async (_, args) =>
+        {
+            if (args.Key is Key.Enter or Key.Return && !args.Handled)
+            {
+                args.Handled = true;
+                await SubmitEditGrillOtherInputAsync();
+            }
+        };
 
         StudioBusyCancelButton.Click += (_, _) => CancelActiveStudioBusyOperation();
         AddHandler(
@@ -3569,21 +3622,38 @@ public sealed partial class StudioWorkspaceView : UserControl
         LayerSurfaceCpToggle.Click += (_, _) =>
         {
             if (syncingControls) return;
+            ResetFlowPresetToCustom();
             ApplyFieldModeSelection(StudioFlowFieldMode.SurfaceCp, showSurface: LayerSurfaceCpToggle.IsChecked == true);
         };
         LayerWallShearToggle.Click += (_, _) =>
         {
             if (syncingControls) return;
+            ResetFlowPresetToCustom();
             ApplyFieldModeSelection(StudioFlowFieldMode.WallShear, showSurface: LayerWallShearToggle.IsChecked == true);
         };
         LayerYPlusWallToggle.Click += (_, _) =>
         {
             if (syncingControls) return;
+            ResetFlowPresetToCustom();
             ApplyFieldModeSelection(StudioFlowFieldMode.YPlusWall, showSurface: LayerYPlusWallToggle.IsChecked == true);
         };
-        LayerStreamlinesToggle.Click += (_, _) => FlowViewport.ShowStreamlines = LayerStreamlinesToggle.IsChecked == true;
-        LayerTipVortexToggle.Click += (_, _) => FlowViewport.ShowTipVortex = LayerTipVortexToggle.IsChecked == true;
+        LayerStreamlinesToggle.Click += (_, _) =>
+        {
+            if (!syncingControls) ResetFlowPresetToCustom();
+            FlowViewport.ShowStreamlines = LayerStreamlinesToggle.IsChecked == true;
+        };
+        LayerTipVortexToggle.Click += (_, _) =>
+        {
+            if (!syncingControls) ResetFlowPresetToCustom();
+            FlowViewport.ShowTipVortex = LayerTipVortexToggle.IsChecked == true;
+        };
         LayerDeflectionGhostToggle.Click += (_, _) => FlowViewport.ShowDeflectionGhost = LayerDeflectionGhostToggle.IsChecked == true;
+
+        FlowPresetVelocityForcesChip.Click += (_, _) => ToggleFlowPresetChip(FlowVisualizationPreset.VelocityVectorsAndForces, FlowPresetVelocityForcesChip);
+        FlowPresetPressureSepChip.Click += (_, _) => ToggleFlowPresetChip(FlowVisualizationPreset.SurfacePressureAndSeparation, FlowPresetPressureSepChip);
+        FlowPresetStreamlinesSliceChip.Click += (_, _) => ToggleFlowPresetChip(FlowVisualizationPreset.StreamlinesAndSpanwiseSlices, FlowPresetStreamlinesSliceChip);
+        FlowPresetTipVorticesChip.Click += (_, _) => ToggleFlowPresetChip(FlowVisualizationPreset.WingtipVortices, FlowPresetTipVorticesChip);
+        FlowPresetCavitationChip.Click += (_, _) => ToggleFlowPresetChip(FlowVisualizationPreset.Cavitation, FlowPresetCavitationChip);
 
         SliceRootButton.Click += (_, _) => SetSliceEta(0.00);
         SlicePeakButton.Click += (_, _) => SetSliceEta(0.38);
@@ -3900,12 +3970,14 @@ public sealed partial class StudioWorkspaceView : UserControl
     /// <summary>The prompt pane's share of the split, in [0.25, 0.75].</summary>
     public double StudioSplitRatio => studioSplitRatio;
 
-    /// <summary>Applies a restored split ratio and prompt layout without reporting them back.</summary>
-    public void ApplyStudioLayout(double splitRatio, string layout)
+    /// <summary>Applies a restored split ratio, prompt layout, and optional side-pane width without reporting them back.</summary>
+    public void ApplyStudioLayout(double splitRatio, string layout, double? sidePaneWidth = null)
     {
         ApplySplitRatio(DisplayPreferences.ClampStudioSplitRatio(splitRatio));
         if (layout is DisplayPreferences.PromptLayoutInline or DisplayPreferences.PromptLayoutDocked)
             ApplyPromptLayout(layout);
+        if (sidePaneWidth is { } width)
+            ApplyRestoredSidePaneWidth(width);
     }
 
     public void SetStudioSplitRatio(double ratio)
@@ -3947,6 +4019,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         PromptPaneSplitter.AddHandler(KeyDownEvent, OnColumnSplitterKeyDown, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         WidePromptButton.Click += (_, _) => ToggleWidePrompt();
         SidePaneToggleChip.Click += (_, _) => ToggleSidePane();
+        WireSidePaneSplitter();
         ViewerPane.SizeChanged += (_, e) => OnViewerWidthChanged(e.NewSize.Width);
         // FR-166: a shorter window re-clamps a set composer height, so the transcript keeps its readable minimum.
         PromptPaneGrid.SizeChanged += (_, _) => ApplyDockedRows();
@@ -4915,8 +4988,189 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
     }
 
+    private async Task SubmitStage1OtherInputAsync()
+    {
+        string raw = (Stage1OtherInputBox.Text ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(raw)) return;
+        var outcome = await ExecuteUiSecondaryCommandAsync(raw);
+        if (outcome.Succeeded)
+            Stage1OtherInputBox.Text = "";
+    }
+
+    private async Task SubmitEditGrillOtherInputAsync()
+    {
+        string raw = (EditGrillOtherInputBox.Text ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(raw)) return;
+        var outcome = await ExecuteUiSecondaryCommandAsync(raw);
+        if (outcome.Succeeded)
+            EditGrillOtherInputBox.Text = "";
+    }
+
+    private void ResetFlowPresetToCustom()
+    {
+        ActiveFlowVisualizationPreset = FlowVisualizationPreset.Custom;
+        SyncFlowPresetChips();
+    }
+
+    private void SyncFlowPresetChips()
+    {
+        syncingControls = true;
+        try
+        {
+            FlowPresetVelocityForcesChip.IsChecked = ActiveFlowVisualizationPreset == FlowVisualizationPreset.VelocityVectorsAndForces;
+            FlowPresetPressureSepChip.IsChecked = ActiveFlowVisualizationPreset == FlowVisualizationPreset.SurfacePressureAndSeparation;
+            FlowPresetStreamlinesSliceChip.IsChecked = ActiveFlowVisualizationPreset == FlowVisualizationPreset.StreamlinesAndSpanwiseSlices;
+            FlowPresetTipVorticesChip.IsChecked = ActiveFlowVisualizationPreset == FlowVisualizationPreset.WingtipVortices;
+            FlowPresetCavitationChip.IsChecked = ActiveFlowVisualizationPreset == FlowVisualizationPreset.Cavitation;
+        }
+        finally
+        {
+            syncingControls = false;
+        }
+    }
+
+    private void ToggleFlowPresetChip(FlowVisualizationPreset preset, ToggleButton chip)
+    {
+        if (syncingControls) return;
+        bool activate = chip.IsChecked == true && ActiveFlowVisualizationPreset != preset;
+        if (!activate && ActiveFlowVisualizationPreset == preset)
+        {
+            ApplyFlowVisualizationPreset(FlowVisualizationPreset.Custom);
+            return;
+        }
+        ApplyFlowVisualizationPreset(preset);
+    }
+
+    public void ApplyFlowVisualizationPreset(FlowVisualizationPreset preset)
+    {
+        ActiveFlowVisualizationPreset = preset;
+        SyncFlowPresetChips();
+
+        switch (preset)
+        {
+            case FlowVisualizationPreset.VelocityVectorsAndForces:
+                ApplyFieldModeSelection(StudioFlowFieldMode.SurfaceCp, showSurface: true);
+                SetFlowOverlayStates(streamlines: false, tipVortex: false, slicePlane: false);
+                break;
+            case FlowVisualizationPreset.SurfacePressureAndSeparation:
+                ApplyFieldModeSelection(StudioFlowFieldMode.WallShear, showSurface: true);
+                SetFlowOverlayStates(streamlines: false, tipVortex: false, slicePlane: false);
+                break;
+            case FlowVisualizationPreset.StreamlinesAndSpanwiseSlices:
+                ApplyFieldModeSelection(StudioFlowFieldMode.SurfaceCp, showSurface: true);
+                SetFlowOverlayStates(streamlines: true, tipVortex: false, slicePlane: true);
+                break;
+            case FlowVisualizationPreset.WingtipVortices:
+                ApplyFieldModeSelection(StudioFlowFieldMode.SurfaceCp, showSurface: true);
+                SetFlowOverlayStates(streamlines: false, tipVortex: true, slicePlane: false);
+                break;
+            case FlowVisualizationPreset.Cavitation:
+                ApplyFieldModeSelection(StudioFlowFieldMode.CavitationVCrit, showSurface: true);
+                SetFlowOverlayStates(streamlines: false, tipVortex: false, slicePlane: false);
+                break;
+            default:
+                ApplyFieldModeSelection(StudioFlowFieldMode.SurfaceCp, showSurface: true);
+                SetFlowOverlayStates(streamlines: true, tipVortex: true, slicePlane: true);
+                break;
+        }
+
+        if (preset != FlowVisualizationPreset.Custom)
+        {
+            suppressedLocalPreviewSurfaceHash = null;
+            RefreshLocalFlowPreview();
+        }
+    }
+
+    private void SetFlowOverlayStates(bool streamlines, bool tipVortex, bool slicePlane)
+    {
+        syncingControls = true;
+        try
+        {
+            LayerStreamlinesToggle.IsChecked = streamlines;
+            LayerTipVortexToggle.IsChecked = tipVortex;
+        }
+        finally
+        {
+            syncingControls = false;
+        }
+        FlowViewport.ShowStreamlines = streamlines;
+        FlowViewport.ShowTipVortex = tipVortex;
+        FlowViewport.ShowSlicePlane = slicePlane;
+    }
+
+    private void RefreshLocalFlowPreview()
+    {
+        if (controller?.Inspection is not { } inspection)
+        {
+            if (FlowViewport.Bundle is { IsLocalSynthesis: true })
+            {
+                FlowViewport.Bundle = null;
+                FlowViewport.IsFlowStale = false;
+            }
+            return;
+        }
+
+        if (IsSolveRunning || confirmingSolve || IsLiveRunActive || restoreFlowInFlight)
+            return;
+
+        if (latestFlowBundle is not null || FlowViewport.Bundle is { IsLocalSynthesis: false })
+            return;
+
+        string currentSurfaceHash = inspection.Authored.Binding.SurfaceHash ?? "";
+        if (string.IsNullOrEmpty(currentSurfaceHash))
+            return;
+
+        if (string.Equals(suppressedLocalPreviewSurfaceHash, currentSurfaceHash, StringComparison.Ordinal))
+            return;
+
+        if (FlowViewport.Bundle is { IsLocalSynthesis: true } existing &&
+            string.Equals(existing.Provenance.SurfaceHash, currentSurfaceHash, StringComparison.Ordinal))
+            return;
+
+        try
+        {
+            var snapshot = controller.ActiveSession.Snapshot();
+            if (snapshot.Source is not { Length: > 0 } || string.IsNullOrEmpty(snapshot.SurfaceHash))
+                return;
+
+            double speedKn = 16.0;
+            double alphaDeg = 3.5;
+            double? loadN = null;
+            double depthM = 0.45;
+
+            if (activeWingBrief is { } wb)
+            {
+                if (wb.OperatingTargets.Count > 0)
+                    speedKn = wb.OperatingTargets[wb.OperatingTargets.Count / 2].SpeedKn;
+                loadN = wb.LoadN;
+                depthM = wb.DepthM;
+            }
+            else if (latestLocalEval is { } local &&
+                     string.Equals(local.SurfaceHash, snapshot.SurfaceHash, StringComparison.Ordinal))
+            {
+                speedKn = local.SpeedMps / DisciplinePresets.KnotsToMps;
+                alphaDeg = local.AlphaDeg;
+            }
+
+            FlowViewport.Bundle = LocalFlowBundleSynthesizer.Synthesize(
+                snapshot.Source,
+                snapshot.AcceptedId,
+                snapshot.SurfaceHash,
+                speedKnots: speedKn,
+                alphaDeg: alphaDeg,
+                targetLoadNewtons: loadN,
+                depthRefMeters: depthM);
+            FlowViewport.IsFlowStale = false;
+        }
+        catch (Exception ex) when (ex is ContractError or ArgumentException or InvalidOperationException)
+        {
+            // Keep CandidateSurface 3D mesh fallback when transient geometry cannot be synthesized.
+        }
+    }
+
     private void RefreshAllSurfaces()
     {
+        RefreshLocalFlowPreview();
         RefreshPerformanceCurve();
         var shownProof = ShownProof();
         ProofSummaryText.Text = shownProof?.Headline ?? "0 of 5 proof gates settled";
@@ -4961,6 +5215,22 @@ public sealed partial class StudioWorkspaceView : UserControl
             btn.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync(num.ToString(CultureInfo.InvariantCulture));
             EditGrillOptionsPanel.Children.Add(btn);
         }
+
+        var otherBtn = new Button
+        {
+            Name = "EditGrillOtherOptionButton",
+            Content = "[Other] Enter custom geometry or target change…",
+            Classes = { "cli-term-action" },
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Left
+        };
+        Describe(otherBtn, "Reveal input to enter a custom geometry value or target change");
+        otherBtn.Click += (_, _) =>
+        {
+            EditGrillOtherInputRow.IsVisible = true;
+            Dispatcher.UIThread.Post(() => EditGrillOtherInputBox.Focus(), DispatcherPriority.Input);
+        };
+        EditGrillOptionsPanel.Children.Add(otherBtn);
     }
 
     private void UpdateCameraPresetButtons(StudioCameraPreset active)
@@ -5114,6 +5384,8 @@ public sealed partial class StudioWorkspaceView : UserControl
     private PointRun StartPoint(StudioSolvePlan plan, int index, CancellationToken stopped)
     {
         var point = new PointRun(StudioCopy.SolvePoint(plan, index), latestFlowBundle);
+        if (FlowViewport.Bundle is { IsLocalSynthesis: true })
+            FlowViewport.Bundle = latestFlowBundle;
         RunIterationText.Text = point.Label;
         RunResidualsText.Text = RunAeroTrendText.Text = RunYPlusText.Text = "";
         LiveCurves.Reset();
@@ -5184,6 +5456,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             solved.Add(new(result.Index, point.Label, ran.Run.RunId, result.Converged, result.Flow));
         if (result.Flow is { } flow)
         {
+            suppressedLocalPreviewSurfaceHash = null;
             var typing = UxState is StudioUxState.Grilling or StudioUxState.CfdGrilling ? UxState : (StudioUxState?)null;
             LoadFlowBundle(flow);
             SetRightSurface(StudioRightSurface.Flow3D);
@@ -5195,6 +5468,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             latestFlowBundle = point.FlowBefore;
             FlowViewport.Bundle = point.FlowBefore;
             FlowViewport.IsFlowStale = StateAfterRun() == StudioUxState.Stale;
+            if (point.FlowBefore is null)
+                suppressedLocalPreviewSurfaceHash = plan.SurfaceHash;
         }
         solvedPoints = solved.ToArray();
         ShowSolvedPoints();
@@ -5296,9 +5571,10 @@ public sealed partial class StudioWorkspaceView : UserControl
     {
         var ledger = controller!.ReadCfdLedger();
         if (ledger.Runs.Count == 0) return;
+        restoreFlowInFlight = true;
         string runsRoot = controller.FlowRunsRoot;
-        FlowArtifactBundle? flow;
-        IReadOnlyList<SolvedPoint>? studyPoints;
+        FlowArtifactBundle? flow = null;
+        IReadOnlyList<SolvedPoint>? studyPoints = null;
         try
         {
             (flow, studyPoints) = await Task.Run(() =>
@@ -5307,8 +5583,18 @@ public sealed partial class StudioWorkspaceView : UserControl
                 return (newest, newest is null ? null : StudyPoints(runsRoot, surfaceHash, newest));
             });
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }   // the runs folder cannot be read: no flow to show
-        if (flow is null || !ReferenceEquals(open, controller.ActiveSession) || IsSolveRunning || latestFlowBundle?.Provenance.SurfaceHash == surfaceHash) return;
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }   // the runs folder cannot be read: no flow to show
+        finally
+        {
+            if (ReferenceEquals(open, controller?.ActiveSession))
+                restoreFlowInFlight = false;
+        }
+        if (!ReferenceEquals(open, controller?.ActiveSession) || IsSolveRunning) return;
+        if (flow is null || latestFlowBundle?.Provenance.SurfaceHash == surfaceHash)
+        {
+            if (latestFlowBundle is null) RefreshLocalFlowPreview();
+            return;
+        }
         var typing = UxState is StudioUxState.Grilling or StudioUxState.CfdGrilling ? UxState : (StudioUxState?)null;
         shownPointNote = ShownPoint(ledger, flow.Provenance.RunId);
         LoadFlowBundle(flow);
@@ -5700,6 +5986,22 @@ public sealed partial class StudioWorkspaceView : UserControl
                 Stage1OptionsPanel.Children.Add(optBtn);
             }
         }
+
+        var otherBtn = new Button
+        {
+            Name = "Stage1OtherOptionButton",
+            Content = "[Other] Specify custom goal or criterion change…",
+            Classes = { "cli-term-action" },
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Left
+        };
+        Describe(otherBtn, "Reveal input to specify a custom riding goal, outline, or design criterion change");
+        otherBtn.Click += (_, _) =>
+        {
+            Stage1OtherInputRow.IsVisible = true;
+            Dispatcher.UIThread.Post(() => Stage1OtherInputBox.Focus(), DispatcherPriority.Input);
+        };
+        Stage1OptionsPanel.Children.Add(otherBtn);
     }
 
     private void RefreshStage2GrillCard()
