@@ -89,6 +89,17 @@ public abstract record StudioSlashCommand(string RawCommand)
         double? SliceEta = null,
         bool TableView = false) : StudioSlashCommand(RawCommand);
 
+    /// <summary>
+    /// <c>/visualize</c> (alias <c>/live</c>): controls the composable real-time GPU D3Q19 Lattice Boltzmann fluid explorer
+    /// between <c>/analyze</c> (local physics) and <c>/solve</c> (3D OpenFOAM RANS) in the shared session context.
+    /// </summary>
+    public sealed record Visualize(
+        string RawCommand,
+        string Action = "start",
+        double? SpeedKnots = null,
+        double? AlphaDeg = null,
+        FlowVisualizationPreset? Preset = null) : StudioSlashCommand(RawCommand);
+
     public sealed record Compare(
         string RawCommand,
         string? BaseRevision = null,
@@ -279,6 +290,7 @@ public static class StudioSlashCommandParser
             "/tweak" => ParseTweak(raw, tokens),
             "/solve" => ParseSolve(raw, tokens),
             "/flow" => ParseFlow(raw, tokens),
+            "/visualize" or "/live" => ParseVisualize(raw, tokens),
             "/compare" => ParseCompare(raw, tokens),
             "/analyze" => Ok(new StudioSlashCommand.Analyze(raw, raw[8..].Trim())),
             "/grill" when tokens.Count == 1 => Ok(new StudioSlashCommand.Grill(raw)),
@@ -716,6 +728,117 @@ public static class StudioSlashCommandParser
     {
         if (tokens.Count != 1) return Fail(SyntaxErrorCode, "Usage: /undo");
         return Ok(new StudioSlashCommand.Revert(raw));
+    }
+
+    private static StudioCommandParseResult ParseVisualize(string raw, List<string> tokens)
+    {
+        string action = "start";
+        double? speedKn = null;
+        double? alphaDeg = null;
+        FlowVisualizationPreset? preset = null;
+
+        int i = 1;
+        if (i < tokens.Count)
+        {
+            string first = tokens[i].ToLowerInvariant();
+            if (first is "start" or "pause" or "resume" or "reset" or "stop" or "status")
+            {
+                action = first;
+                i++;
+            }
+        }
+
+        for (; i < tokens.Count; i++)
+        {
+            string tok = tokens[i];
+            string lower = tok.ToLowerInvariant();
+            if (lower is "--speed" or "--speed-kn")
+            {
+                if (i + 1 >= tokens.Count)
+                    return Fail(SyntaxErrorCode, $"Missing value after '{tok}'.");
+                string val = tokens[++i];
+                if (!TryParseNumberAndUnit(val, out double spd, out string spdUnit, out _) || spd <= 0)
+                    return Fail(RangeErrorCode, $"Invalid speed '{val}'. Expected speed in [4, 45] kn.");
+                double kn = spdUnit == "m/s" || spdUnit == "mps" ? spd / 0.5144444444444445 : spd;
+                if (kn < 4.0 || kn > 45.0)
+                    return Fail(RangeErrorCode, $"Speed '{val}' must lie within [4, 45] kn.");
+                speedKn = kn;
+                continue;
+            }
+            if (lower is "--alpha" or "--aoa")
+            {
+                if (i + 1 >= tokens.Count)
+                    return Fail(SyntaxErrorCode, $"Missing value after '{tok}'.");
+                string val = tokens[++i];
+                if (!TryParseNumberAndUnit(val, out double aVal, out _, out _) || aVal < -8.0 || aVal > 18.0)
+                    return Fail(RangeErrorCode, $"Angle of attack '{val}' must lie within [-8, 18] deg.");
+                alphaDeg = aVal;
+                continue;
+            }
+            if (lower == "--preset")
+            {
+                if (i + 1 >= tokens.Count)
+                    return Fail(SyntaxErrorCode, $"Missing value after '{tok}'.");
+                string val = tokens[++i];
+                if (!TryParseVisualizationPreset(val, out var p))
+                    return Fail(SyntaxErrorCode, $"Unknown preset '{val}'. Expected velocity, pressure, streamlines, vortices, or cavitation.");
+                preset = p;
+                continue;
+            }
+
+            if (TryParseVisualizationPreset(lower, out var inlinePreset))
+            {
+                preset = inlinePreset;
+                continue;
+            }
+
+            if (TryParseNumberAndUnit(tok, out double num, out string unit, out _))
+            {
+                if (unit is "kn" or "kt" or "kts")
+                {
+                    if (num < 4.0 || num > 45.0)
+                        return Fail(RangeErrorCode, $"Speed '{tok}' must lie within [4, 45] kn.");
+                    speedKn = num;
+                    continue;
+                }
+                if (unit is "deg" or "°")
+                {
+                    if (num < -8.0 || num > 18.0)
+                        return Fail(RangeErrorCode, $"Angle '{tok}' must lie within [-8, 18] deg.");
+                    alphaDeg = num;
+                    continue;
+                }
+            }
+
+            return Fail(SyntaxErrorCode, $"Unknown /visualize argument '{tok}'. Usage: /visualize [start|pause|resume|reset|stop|status] [--speed <kn>] [--alpha <deg>] [--preset <velocity|pressure|streamlines|vortices|cavitation>]");
+        }
+
+        return Ok(new StudioSlashCommand.Visualize(raw, action, speedKn, alphaDeg, preset));
+    }
+
+    private static bool TryParseVisualizationPreset(string token, out FlowVisualizationPreset preset)
+    {
+        switch (token.ToLowerInvariant())
+        {
+            case "velocity" or "forces" or "velocity-forces":
+                preset = FlowVisualizationPreset.VelocityVectorsAndForces;
+                return true;
+            case "pressure" or "separation" or "pressure-separation" or "cp":
+                preset = FlowVisualizationPreset.SurfacePressureAndSeparation;
+                return true;
+            case "streamlines" or "slices" or "streamlines-slices":
+                preset = FlowVisualizationPreset.StreamlinesAndSpanwiseSlices;
+                return true;
+            case "vortices" or "vortex" or "tip-vortices" or "wingtip-vortices":
+                preset = FlowVisualizationPreset.WingtipVortices;
+                return true;
+            case "cavitation" or "vcrit":
+                preset = FlowVisualizationPreset.Cavitation;
+                return true;
+            default:
+                preset = FlowVisualizationPreset.Custom;
+                return false;
+        }
     }
 
     private static StudioCommandParseResult ParseWing(string raw, List<string> tokens)
