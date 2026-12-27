@@ -1578,6 +1578,31 @@ internal static class StudioCoreTests
                 var a = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing promote elliptical-gull-glide").Command!;
                 var b = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing promote bell-gull-endurance").Command!;
                 Must(a.PromoteSlug == "elliptical-gull-glide" && b.PromoteSlug == "bell-gull-endurance", "Wing.PromoteSlug must perturb candidate slug");
+            },
+            ["Visualize.Action"] = () =>
+            {
+                var a = (StudioSlashCommand.Visualize)StudioSlashCommandParser.Parse("/visualize").Command!;
+                var b = (StudioSlashCommand.Visualize)StudioSlashCommandParser.Parse("/visualize pause").Command!;
+                Must(a.Action == "start" && b.Action == "pause", "Visualize.Action must distinguish start vs pause");
+            },
+            ["Visualize.SpeedKnots"] = () =>
+            {
+                var a = (StudioSlashCommand.Visualize)StudioSlashCommandParser.Parse("/visualize 14kn").Command!;
+                var b = (StudioSlashCommand.Visualize)StudioSlashCommandParser.Parse("/visualize --speed 24").Command!;
+                Must(a.SpeedKnots == 14.0 && b.SpeedKnots == 24.0, "Visualize.SpeedKnots must perturb speed");
+            },
+            ["Visualize.AlphaDeg"] = () =>
+            {
+                var a = (StudioSlashCommand.Visualize)StudioSlashCommandParser.Parse("/visualize 2.5deg").Command!;
+                var b = (StudioSlashCommand.Visualize)StudioSlashCommandParser.Parse("/visualize --alpha 6.0").Command!;
+                Must(a.AlphaDeg == 2.5 && b.AlphaDeg == 6.0, "Visualize.AlphaDeg must perturb angle of attack");
+            },
+            ["Visualize.Preset"] = () =>
+            {
+                var a = (StudioSlashCommand.Visualize)StudioSlashCommandParser.Parse("/visualize vortices").Command!;
+                var b = (StudioSlashCommand.Visualize)StudioSlashCommandParser.Parse("/visualize --preset cavitation").Command!;
+                Must(a.Preset == FlowVisualizationPreset.WingtipVortices && b.Preset == FlowVisualizationPreset.Cavitation,
+                    "Visualize.Preset must perturb flow visualization preset");
             }
         };
 

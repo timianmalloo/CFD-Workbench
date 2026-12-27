@@ -3309,14 +3309,15 @@ public sealed partial class StudioWorkspaceView : UserControl
         return null;
     }
 
-    /// <summary>The solved 3D OpenFOAM flow the verdict may be written from: strictly bound to this revision's SurfaceHash, never transient Live GPU or local synthesis, and not a run still solving.</summary>
-    private FlowArtifactBundle? ActiveFreshFlowBundle() =>
-        latestFlowBundle is { IsLiveGpuSimulation: false, IsLocalSynthesis: false } flow &&
-        !IsSolveRunning &&
-        controller?.Inspection?.Authored.Binding.SurfaceHash is { Length: > 0 } currentHash &&
-        string.Equals(flow.Provenance.SurfaceHash, currentHash, StringComparison.Ordinal)
-            ? flow
-            : null;
+    /// <summary>The solved 3D OpenFOAM flow the verdict may be written from: strictly bound to this revision's SurfaceHash when a wing is open, never transient Live GPU or local synthesis, and not a run still solving.</summary>
+    private FlowArtifactBundle? ActiveFreshFlowBundle()
+    {
+        if (latestFlowBundle is not { IsLiveGpuSimulation: false, IsLocalSynthesis: false } flow || IsSolveRunning)
+            return null;
+        if (controller?.Inspection?.Authored.Binding.SurfaceHash is { Length: > 0 } currentHash)
+            return string.Equals(flow.Provenance.SurfaceHash, currentHash, StringComparison.Ordinal) ? flow : null;
+        return !FlowViewport.IsFlowStale ? flow : null;
+    }
 
     // ---------------------------------------------------------------- Envelope.Studio persistence
 

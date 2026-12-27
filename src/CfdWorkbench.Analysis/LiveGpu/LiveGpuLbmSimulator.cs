@@ -505,7 +505,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
 
     private void SeedParticlesOnHost(WingVoxelizationResult vox, double alphaDeg)
     {
-        double alphaRad = alphaDeg * (Math.PI / 180.0);
+        double alphaRad = VortexLattice.ToRadians(alphaDeg);
         double dirX = Math.Cos(alphaRad);
         double dirZ = Math.Sin(alphaRad);
         double segStep = 1.65 * Math.Min(vox.Dx, vox.Dz);
@@ -560,7 +560,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
 
     private void RebuildGpuParams(WingVoxelizationResult vox, double alphaDeg)
     {
-        double alphaRad = alphaDeg * (Math.PI / 180.0);
+        double alphaRad = VortexLattice.ToRadians(alphaDeg);
         float uInfX = (float)(LatticeU0 * Math.Cos(alphaRad));
         float uInfZ = (float)(LatticeU0 * Math.Sin(alphaRad));
 
@@ -629,7 +629,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         double q = 0.5 * currentWater.Rho * speedMps * speedMps;
         double deltaP = Math.Max(500.0, StandardAtmospherePa + currentWater.Rho * Gravity * depthM - currentWater.Pv);
         double sigmaRef = deltaP / Math.Max(1.0, q);
-        double alphaRad = currentAlphaDeg * (Math.PI / 180.0);
+        double alphaRad = VortexLattice.ToRadians(currentAlphaDeg);
 
         // 1. Compute true RMS density residual across all 8,594 GPU surface + 3D field probes.
         if (!isPaused)
