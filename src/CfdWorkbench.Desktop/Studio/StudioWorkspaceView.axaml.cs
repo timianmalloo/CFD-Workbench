@@ -5053,7 +5053,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 SetFlowOverlayStates(streamlines: false, tipVortex: false, slicePlane: false);
                 break;
             case FlowVisualizationPreset.SurfacePressureAndSeparation:
-                ApplyFieldModeSelection(StudioFlowFieldMode.WallShear, showSurface: true);
+                ApplyFieldModeSelection(StudioFlowFieldMode.SurfaceCp, showSurface: true);
                 SetFlowOverlayStates(streamlines: false, tipVortex: false, slicePlane: false);
                 break;
             case FlowVisualizationPreset.StreamlinesAndSpanwiseSlices:
@@ -5073,6 +5073,8 @@ public sealed partial class StudioWorkspaceView : UserControl
                 SetFlowOverlayStates(streamlines: true, tipVortex: true, slicePlane: true);
                 break;
         }
+
+        FlowViewport.SelectVisualizationPreset(preset);
 
         if (preset != FlowVisualizationPreset.Custom)
         {

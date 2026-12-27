@@ -109,6 +109,7 @@ public sealed class ShellHost : Grid
         studioView.BindController(Controller, Report, ToggleStudioMode);
         if (studioLayoutLoadedValue is { } loaded) ApplyLoadedStudioLayout(studioView, loaded);
         studioView.OnStudioLayoutChanged = OnStudioLayoutChanged;
+        studioView.OnStudioSidePaneWidthChanged = OnStudioSidePaneWidthChanged;
         return studioView;
     }
 
@@ -123,20 +124,34 @@ public sealed class ShellHost : Grid
 
     private bool studioLayoutChosen;
     private bool applyingLoadedStudioLayout;
-    private (double Ratio, string Layout)? studioLayoutLoadedValue;
-    private (double Ratio, string Layout) studioLayoutKept = (DisplayPreferences.DefaultStudioSplitRatio, DisplayPreferences.PromptLayoutInline);
+    private (double Ratio, string Layout, double SidePaneWidth)? studioLayoutLoadedValue;
+    private (double Ratio, string Layout, double SidePaneWidth) studioLayoutKept =
+        (DisplayPreferences.DefaultStudioSplitRatio, DisplayPreferences.PromptLayoutInline, DisplayPreferences.DefaultStudioSidePaneWidth);
 
-    /// <summary>A split or layout change in Studio is kept per user; an unchanged pair is not written again.</summary>
+    /// <summary>A split or layout change in Studio is kept per user; an unchanged triple is not written again.</summary>
     private void OnStudioLayoutChanged(double ratio, string layout)
     {
         if (applyingLoadedStudioLayout) return;
-        var now = (ratio, layout);
+        (double Ratio, string Layout, double SidePaneWidth) now = (ratio, layout, studioLayoutKept.SidePaneWidth);
         if (now == studioLayoutKept) return;
         studioLayoutKept = now;
         studioLayoutChosen = true;
         if (Preferences is null) return;
         StudioLayoutSavedCount++;
-        StudioLayoutSaved = SaveStudioLayoutAsync(Preferences, ratio, layout);
+        StudioLayoutSaved = SaveStudioLayoutAsync(Preferences, now.Ratio, now.Layout, now.SidePaneWidth);
+    }
+
+    private void OnStudioSidePaneWidthChanged(double sideWidth)
+    {
+        if (applyingLoadedStudioLayout) return;
+        double clamped = DisplayPreferences.ClampStudioSidePaneWidth(sideWidth);
+        (double Ratio, string Layout, double SidePaneWidth) now = (studioLayoutKept.Ratio, studioLayoutKept.Layout, clamped);
+        if (now == studioLayoutKept) return;
+        studioLayoutKept = now;
+        studioLayoutChosen = true;
+        if (Preferences is null) return;
+        StudioLayoutSavedCount++;
+        StudioLayoutSaved = SaveStudioLayoutAsync(Preferences, now.Ratio, now.Layout, now.SidePaneWidth);
     }
 
     /// <summary>
@@ -150,24 +165,25 @@ public sealed class ShellHost : Grid
         await OnUiThread(() =>
         {
             if (studioLayoutChosen) return;
-            studioLayoutLoadedValue = (load.SplitRatio, load.PromptLayout);
-            studioLayoutKept = (load.SplitRatio, load.PromptLayout);
-            if (studioView is not null) ApplyLoadedStudioLayout(studioView, (load.SplitRatio, load.PromptLayout));
+            var triple = (load.SplitRatio, load.PromptLayout, load.SidePaneWidth);
+            studioLayoutLoadedValue = triple;
+            studioLayoutKept = triple;
+            if (studioView is not null) ApplyLoadedStudioLayout(studioView, triple);
         });
     }
 
-    private void ApplyLoadedStudioLayout(StudioWorkspaceView view, (double Ratio, string Layout) loaded)
+    private void ApplyLoadedStudioLayout(StudioWorkspaceView view, (double Ratio, string Layout, double SidePaneWidth) loaded)
     {
         if (studioLayoutChosen) return;
         applyingLoadedStudioLayout = true;
-        try { view.ApplyStudioLayout(loaded.Ratio, loaded.Layout); }
+        try { view.ApplyStudioLayout(loaded.Ratio, loaded.Layout, loaded.SidePaneWidth); }
         finally { applyingLoadedStudioLayout = false; }
     }
 
-    private async Task SaveStudioLayoutAsync(PreferenceStore preferences, double ratio, string layout)
+    private async Task SaveStudioLayoutAsync(PreferenceStore preferences, double ratio, string layout, double sidePaneWidth)
     {
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
-        var save = await preferences.SaveStudioLayoutAsync(ratio, layout, CancellationToken.None);
+        var save = await preferences.SaveStudioLayoutAsync(ratio, layout, CancellationToken.None, sidePaneWidth);
         ShellEvents.Record("display.save", save.Outcome, System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds,
             Guid.NewGuid().ToString("N"), code: save.Code, trigger: "studio-layout", publicationKnown: save.PublicationKnown,
             durabilityConfirmed: save.DurabilityConfirmed, retried: save.Retried);
@@ -2728,12 +2744,61 @@ public sealed class ShellHost : Grid
             };
             dialog.Position = new PixelPoint(owner.Position.X + (int)owner.Bounds.Width - (int)dialog.Width, owner.Position.Y);
             await dialog.ShowDialog(owner);
+            if (dialog.SelectedOutlinePreset is { } selectedOutline)
+                await ApplyCatalogOutlinePresetAsync(selectedOutline);
             return;
         }
         string text = snapshot.Outcome == "CAT-UNAVAILABLE"
             ? "Catalog unavailable."
             : $"Catalog open: {snapshot.Choosable} sections.";
         Report(new StatusReport(text, snapshot.Outcome == "CAT-UNAVAILABLE" ? ReportKind.Warning : ReportKind.Info));
+    }
+
+    public async Task ApplyCatalogOutlinePresetAsync(CfdWorkbench.Core.WingDesign.WingfoilOutlinePreset preset)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        byte[]? existing = Controller.Inspection is not null ? Controller.ActiveSession.Snapshot().Source : null;
+        var seeded = CfdWorkbench.Core.WingDesign.WingfoilOutlineCatalog.SeedFromPreset(preset, existing);
+        if (Controller.Inspection is null)
+        {
+            await Controller.OpenFoilAsync(seeded.FoilDslBytes, preset.Id);
+            Report(new StatusReport($"Loaded planform outline {preset.DisplayName}."));
+            return;
+        }
+
+        if (Controller.IsAnalysis) Controller.ToggleAnalysis();
+        string baseAcceptedId = Controller.Inspection.Authored.Binding.AcceptedId
+            ?? Controller.ActiveSession.CurrentAcceptedId
+            ?? Guid.NewGuid().ToString("D");
+        var before = WingEstimates.From(existing!, "accepted", 0);
+        var after = WingEstimates.From(seeded.FoilDslBytes, "preview", 0);
+        var preview = new CfdWorkbench.Core.Assistant.CadEditPreview(
+            ProposalId: Guid.NewGuid().ToString("D"),
+            BaseAcceptedId: baseAcceptedId,
+            Succeeded: true,
+            BaseDriftDetected: false,
+            AcceptAllowed: true,
+            ErrorCode: null,
+            ErrorMessage: null,
+            MaxFeasibleLimitMm: null,
+            RepairDraft: null,
+            CandidateSourceBytes: seeded.FoilDslBytes,
+            CandidateSurfaceHash: seeded.SurfaceHash,
+            CandidateFoilDslVersion: null,
+            BeforeEstimates: before,
+            AfterEstimates: after,
+            ActiveHoldPolicy: null,
+            HoldPolicyOptions: [],
+            DiffRows: [],
+            Disclosures: [],
+            Operations: []);
+        var commit = await Controller.AssistantComponent.ApplyCadPreviewAsync(preview);
+        if (commit is CfdWorkbench.Desktop.CommitOutcome.Refused refused)
+        {
+            Report(new StatusReport(refused.Copy, ReportKind.Warning));
+            return;
+        }
+        Report(new StatusReport($"Applied planform outline {preset.DisplayName} (Ctrl+Z to undo)."));
     }
 
     private async Task SaveMineAsync()

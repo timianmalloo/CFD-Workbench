@@ -1775,10 +1775,10 @@ public static class AssistantValidators
             if (CheckGenProfile(root, "midProfileId", catalog, input.FallbackText, out string midProfileId) is { } mErr) return mErr;
             if (CheckGenProfile(root, "tipProfileId", catalog, input.FallbackText, out string tipProfileId) is { } tErr) return tErr;
 
-            if (!TryGetRequiredString(root, "planformOutline", out string outline) || outline is not ("Tapered" or "Elliptical" or "Bell"))
-                return Refused("invalid-field:planformOutline", "Proposal refused: planformOutline must be Tapered, Elliptical, or Bell.", input.FallbackText);
-            if (!TryGetRequiredString(root, "archFamily", out string archFamily) || archFamily is not ("Flat" or "Anhedral" or "Dihedral" or "Gull"))
-                return Refused("invalid-field:archFamily", "Proposal refused: archFamily must be Flat, Anhedral, Dihedral, or Gull.", input.FallbackText);
+            if (!TryGetRequiredString(root, "planformOutline", out string rawOutline) || !TryNormalizePlanformOutline(rawOutline, out string outline))
+                return Refused("invalid-field:planformOutline", "Proposal refused: planformOutline must be Tapered, Elliptical, Bell, ReflexHighAspect, LowSweepHighCamber, SweptInflectedSurf, StraightMedian, or MoustacheSurf.", input.FallbackText);
+            if (!TryGetRequiredString(root, "archFamily", out string rawArchFamily) || !TryNormalizeArchFamily(rawArchFamily, out string archFamily))
+                return Refused("invalid-field:archFamily", "Proposal refused: archFamily must be Flat, Anhedral, Dihedral, Gull, or Moustache.", input.FallbackText);
 
             if (!TryReadRequiredBoundedDouble(root, "archAngleDeg", -15.0, 15.0, out double archAngleDeg, out var ae))
                 return Refused(ae.Reason, ae.Msg, input.FallbackText);
@@ -1842,6 +1842,43 @@ public static class AssistantValidators
                 TriggersRun: false,
                 WingStrategy: proposal);
         }
+    }
+
+    private static bool TryNormalizePlanformOutline(string? raw, out string canonical)
+    {
+        canonical = "";
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        string key = raw.Trim().Replace("-", "", StringComparison.Ordinal).Replace("_", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal);
+        canonical = key.ToLowerInvariant() switch
+        {
+            "tapered" => "Tapered",
+            "elliptical" or "elliptic" => "Elliptical",
+            "bell" => "Bell",
+            "reflexhighaspect" or "reflexglider" or "reflex" => "ReflexHighAspect",
+            "lowsweephighcamber" or "highcamberglider" or "lowsweep" => "LowSweepHighCamber",
+            "sweptinflectedsurf" or "inflectedsurf" or "inflected" => "SweptInflectedSurf",
+            "straightmedian" or "zerosweep" => "StraightMedian",
+            "moustachesurf" or "moustache" => "MoustacheSurf",
+            _ => ""
+        };
+        return canonical.Length > 0;
+    }
+
+    private static bool TryNormalizeArchFamily(string? raw, out string canonical)
+    {
+        canonical = "";
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        string key = raw.Trim().Replace("-", "", StringComparison.Ordinal).Replace("_", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal);
+        canonical = key.ToLowerInvariant() switch
+        {
+            "flat" => "Flat",
+            "anhedral" => "Anhedral",
+            "dihedral" => "Dihedral",
+            "gull" => "Gull",
+            "moustache" or "warch" or "compoundgull" => "Moustache",
+            _ => ""
+        };
+        return canonical.Length > 0;
     }
 
     private static bool MatchesReviewShape(JsonElement value, ContractType type) => type.Kind switch
