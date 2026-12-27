@@ -8,6 +8,7 @@ internal static class Program
         {
             CfdWorkbench.Analysis.CfdRun.RealSolverGuard.Arm();
             GeminiTransportAndSettingsV2Tests.Run(rest);
+            Wave7WingfoilBenchmarksTests.Run(rest);
             return Task.FromResult(AnalysisChecks.Run(rest));
         }, SelfRegisteredExtensions.AddSelfRegisteredExtensions);
 }

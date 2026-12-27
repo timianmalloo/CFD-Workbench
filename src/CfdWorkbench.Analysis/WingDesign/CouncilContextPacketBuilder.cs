@@ -18,7 +18,7 @@ public static class CouncilStageTemplates
 
     public static IReadOnlyDictionary<string, string> Versions { get; } = new SortedDictionary<string, string>(StringComparer.Ordinal)
     {
-        [Open] = "council-open/1",
+        [Open] = "council-open/2",
         [Collaborate] = "council-collaborate/1",
         [Disconfirm] = "council-disconfirm/1",
         [Converge] = "council-converge/1"
@@ -28,7 +28,10 @@ public static class CouncilStageTemplates
     {
         Open => $"CFD-Workbench council stage OPEN, template {Versions[Open]}. Propose one multi-section hydrofoil wing " +
             "hypothesis as wing-strategy JSON. Echo packetBlake3 exactly. Give a thesis, assumptions and a failureEdge. " +
-            "Select only admitted active Gen catalog profile ids.",
+            "Select only admitted active Gen catalog profile ids. Multiply numeric section cells by sectionScale. " +
+            "Honor brief targets first. Use wingfoilBenchmarks.sizingPrior " +
+            "for compact HM/UHM sizing and wingfoilBenchmarks.outlineInventory for planform and arch choices with restrained " +
+            "washout (-0.3 to -0.8 deg). Rows: [id, outline, arch, arMin, arMax, areaCm2At90Kg, taper, sweepDeg, washoutDeg, [root, mid, tip]].",
         Collaborate => $"CFD-Workbench council stage COLLABORATE, template {Versions[Collaborate]}. Combine traits from the " +
             "blind Round-1 ledger into one hybrid wing-strategy. Echo packetBlake3 exactly. Cite every inherited trait with " +
             "its blind candidateId and a ledgerMetricCited receipt id from that candidate. Omit thesis, assumptions and failureEdge.",
@@ -50,7 +53,8 @@ public static class CouncilStageTemplates
 /// </summary>
 public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelopes)
 {
-    public const string PacketFormat = "cfdw-council-packet/1";
+    public const string PacketFormat = "cfdw-council-packet/2";
+    private const double SectionScale = 0.0001;
 
     private readonly CatalogEnvelopeEvaluator envelopes = envelopes ?? throw new ArgumentNullException(nameof(envelopes));
 
@@ -73,14 +77,15 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
         ArgumentNullException.ThrowIfNull(brief);
         ArgumentNullException.ThrowIfNull(baseline);
         ArgumentNullException.ThrowIfNull(baselineMeasurement);
-        // Columnar rows at four significant figures: the packet rides in every stage prompt beside the ledger, and
-        // per-row objects at full precision (22.5 KB measured for the Gen catalog) left no room under 32,768 bytes.
+        // Fixed-point section ratios leave room for the full three-seat ledger and veto evidence at convergence.
+        // Only the prompt projection is rounded. The solver and receipts use the original envelopes.
+        static object? Cell(double value) => Num(Math.Round(value / SectionScale));
         var sections = envelopes.EvaluateAll(cancellation)
             .Where(e => e.Computable)
             .Select(e => (object?)new List<object?>
             {
-                e.ProfileId, Sig(e.ThicknessRatio), Sig(e.XMaxThickness), Sig(e.MaxCamber), Sig(e.Cm0AtRe5e5Alpha0Ncrit4),
-                Sig(e.ClAtRe2e5Alpha2Ncrit4), Sig(e.NcritSpreadAtRe2e5Alpha2), Sig(e.MinAnalysisConfidenceAtRe2e5Alpha2)
+                e.ProfileId, Cell(e.ThicknessRatio), Cell(e.XMaxThickness), Cell(e.MaxCamber), Cell(e.Cm0AtRe5e5Alpha0Ncrit4),
+                Cell(e.ClAtRe2e5Alpha2Ncrit4), Cell(e.NcritSpreadAtRe2e5Alpha2), Cell(e.MinAnalysisConfidenceAtRe2e5Alpha2)
             })
             .ToList();
         var measuredBySlug = baselineMeasurement.Candidates.ToDictionary(c => c.CandidateSlug, StringComparer.Ordinal);
@@ -97,6 +102,14 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
                 ("refusalCode", m?.RefusalCode));
         }).ToList();
 
+        var prior = WingfoilOutlineCatalog.ComputeBenchmarkSizingPrior(brief.Discipline,
+            Math.Max(45.0, brief.LoadN / 9.80665 - 8.0), 8.0, brief.OperatingTargets[0].SpeedKn, brief.AspectRatio);
+        var outlines = WingfoilOutlineCatalog.All.Select(p => (object?)new List<object?>
+        {
+            p.Id, p.Outline.ToString(), p.Arch.ToString(), p.AspectRatioMin, p.AspectRatioMax,
+            p.ReferenceAreaCm2At90Kg, p.TaperRatio, p.SweepQuarterChordDeg, p.WashoutDeg,
+            new List<object?> { p.RootProfileId, p.MidProfileId, p.TipProfileId }
+        }).ToList();
         var packetFields = new List<(string Key, object? Value)>
         {
             ("format", PacketFormat),
@@ -110,8 +123,15 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
                     ("cavitationSigma", Sig(t.CavitationNumberSigma)), ("requiredCl", Sig(t.RequiredCl)))).ToList()))),
             ("rulebook", Map(("version", DesignPrincipleRulebook.RulebookVersion),
                 ("ruleIds", DesignPrincipleRulebook.GetAll().Select(r => (object?)r.RuleId).OrderBy(id => (string)id!, StringComparer.Ordinal).ToList()))),
+            ("sectionScale", SectionScale),
             ("sectionColumns", SectionColumns.Select(c => (object?)c).ToList()),
             ("sections", sections),
+            ("wingfoilBenchmarks", Map(
+                ("sizingPrior", Map(("areaMinCm2", prior.RecommendedAreaMinCm2),
+                    ("areaTargetCm2", prior.RecommendedAreaTargetCm2), ("areaMaxCm2", prior.RecommendedAreaMaxCm2),
+                    ("spanMm", prior.RecommendedSpanMm), ("pumpReleaseKn", prior.EstimatedPumpReleaseWaterSpeedKn),
+                    ("apparentWindCruiseKn", prior.EstimatedApparentWindCruiseKn), ("matchedPresetId", prior.MatchedPresetId))),
+                ("outlineInventory", outlines))),
             ("baseline", Map(("tier", "T1"), ("strategyBlake3", baseline.StrategyBlake3), ("candidates", baselineRows))),
             ("templates", templateVersions.OrderBy(kv => kv.Key, StringComparer.Ordinal)
                 .ToDictionary(kv => kv.Key, kv => (object?)kv.Value))

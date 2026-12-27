@@ -164,7 +164,10 @@ public sealed class OfflineWingStrategist
 
         var stations = BuildStations(stationCount, rootProfileId, midProfileId, tipProfileId, rootTc, midTc, tipTc);
         double rootChord = brief.EstimatedRootChordM;
-        double minTipChord = TipChord.MinimumMeters(rootChord);
+        double takeoffChord = 52_000 * brief.Water.Nu / brief.OperatingTargets[0].SpeedMps;
+        double minTipChord = Math.Max(TipChord.MinimumMeters(rootChord), takeoffChord);
+        if (minTipChord > rootChord)
+            throw new ContractError("WING-STRATEGY-INVALID", "The root chord cannot accommodate the minimum takeoff tip chord.");
         double tipChord = Math.Clamp(brief.EstimatedTipChordM * tipChordScale, minTipChord, rootChord);
 
         string slug = WingReportModels.SanitizeSlug(title);
@@ -282,14 +285,14 @@ public sealed class OfflineWingStrategist
                 "Elliptical downwind gull arch pairing a 34% c root spar section, cambered cruise bucket, and low-Re tip ramp.",
                 "cfdw-glide-root-115", "cfdw-surf-105", "cfdw-tip-ramp-084",
                 0.115, 0.100, 0.084,
-                PlanformOutline.Elliptical, ArchFamily.Gull, -4.0, 3.5, -0.2, 1.50,
+                PlanformOutline.Elliptical, ArchFamily.Gull, -4.0, 3.5, -0.30, 1.50,
                 ["K3D-SEC-01", "K3D-SEC-07", "K3D-PLAN-01", "K3D-ARCH-02", "K3D-MFG-01"]),
             new(
-                "Tapered Surf-Hybrid Glide",
-                "Tapered downwind planform with mild progressive anhedral, high-lift cruise mid-section, and gentle tip recovery.",
+                "Reflex Surf-Hybrid Glide",
+                "High-aspect reflex outline with mild anhedral, cambered mid-section and gentle tip recovery.",
                 "cfdw-surf-118", "cfdw-surf-105", "cfdw-tip-ramp-084",
                 0.118, 0.102, 0.084,
-                PlanformOutline.Tapered, ArchFamily.Anhedral, -3.5, 3.0, -0.4, 1.75,
+                PlanformOutline.ReflexHighAspect, ArchFamily.Anhedral, -3.5, 3.0, -0.4, 1.75,
                 ["K3D-SEC-02", "K3D-SEC-08", "K3D-PLAN-03", "K3D-ARCH-01", "K3D-TWIST-02"]),
             new(
                 "Bell Gull Endurance",
@@ -310,31 +313,31 @@ public sealed class OfflineWingStrategist
         [
             new(
                 "Surf Gull Carve",
-                "Elliptical surf-carving gull wing keeping tips deeper through banked turns with rounded suction-peak margin.",
+                "Swept surf wing with inflected tips and gull droop for banked turns.",
                 "cfdw-surf-118", "cfdw-surf-105", "cfdw-tip-ramp-084",
                 0.118, 0.102, 0.084,
-                PlanformOutline.Elliptical, ArchFamily.Gull, -6.0, 3.0, -1.4, 1.00,
+                PlanformOutline.SweptInflectedSurf, ArchFamily.Gull, -4.6, 4.8, -0.60, 1.00,
                 ["K3D-SEC-01", "K3D-SEC-09", "K3D-ARCH-02", "K3D-TWIST-01", "K3D-MFG-01"]),
             new(
-                "Bell Rail Carver",
-                "Bell-loaded surf planform with uniform anhedral for quick roll response and unloaded outboard tip.",
+                "Moustache Rail Carver",
+                "Compound surf arch with inboard dihedral and drooped tips for rail-to-rail turns.",
                 "cfdw-glide-root-115", "cfdw-dw-092", "cfdw-tip-ramp-084",
                 0.115, 0.094, 0.084,
-                PlanformOutline.Bell, ArchFamily.Anhedral, -5.0, 4.5, -1.6, 0.96,
+                PlanformOutline.MoustacheSurf, ArchFamily.Moustache, -4.5, 4.0, -0.55, 1.00,
                 ["K3D-SEC-07", "K3D-PLAN-02", "K3D-ARCH-01", "K3D-MFG-01"]),
             new(
                 "Tapered Pocket Cruiser",
                 "Tapered surf wing with flat arch and thicker mid section for smooth low-speed wave recovery.",
                 "cfdw-surf-118", "naca-63-412", "cfdw-dw-092",
                 0.118, 0.108, 0.092,
-                PlanformOutline.Tapered, ArchFamily.Flat, 0.0, 2.0, -1.2, 1.04,
+                PlanformOutline.Tapered, ArchFamily.Flat, 0.0, 2.0, -0.50, 1.04,
                 ["K3D-SEC-02", "K3D-SEC-05", "K3D-TWIST-01", "K3D-MFG-01"]),
             new(
                 "Fast Reef Point",
                 "Low-drag surf layout pairing 11.5% root spar section with 8.2% low-Cm0 mid section.",
                 "cfdw-glide-root-115", "cfdw-speed-082", "cfdw-race-085",
                 0.115, 0.084, 0.085,
-                PlanformOutline.Elliptical, ArchFamily.Anhedral, -4.0, 3.5, -1.0, 0.98,
+                PlanformOutline.Elliptical, ArchFamily.Anhedral, -4.0, 3.5, -0.40, 0.98,
                 ["K3D-SEC-08", "K3D-ARCH-01", "K3D-TWIST-02", "K3D-MFG-01"])
         ],
         "wingfoil-freeride" =>
@@ -344,28 +347,28 @@ public sealed class OfflineWingStrategist
                 "Balanced freeride gull wing combining forgiving takeoff lift, mid cruise bucket, and clean tip ramp.",
                 "cfdw-glide-root-115", "cfdw-surf-105", "cfdw-tip-ramp-084",
                 0.115, 0.102, 0.084,
-                PlanformOutline.Elliptical, ArchFamily.Gull, -4.0, 3.0, -1.4, 1.00,
+                PlanformOutline.LowSweepHighCamber, ArchFamily.Gull, -4.0, 2.0, -0.40, 1.00,
                 ["K3D-SEC-01", "K3D-SEC-02", "K3D-ARCH-02", "K3D-TWIST-01", "K3D-MFG-01"]),
             new(
                 "Dihedral Cruiser",
                 "Mild positive-dihedral freeride planform favoring steady roll tracking and predictable jibe transitions.",
                 "cfdw-surf-118", "cfdw-dw-092", "cfdw-tip-ramp-084",
                 0.118, 0.092, 0.084,
-                PlanformOutline.Tapered, ArchFamily.Dihedral, 2.5, 2.5, -1.5, 1.04,
+                PlanformOutline.Tapered, ArchFamily.Dihedral, 2.5, 2.5, -0.60, 1.04,
                 ["K3D-SEC-05", "K3D-ARCH-01", "K3D-TWIST-01", "K3D-MFG-01"]),
             new(
                 "Fast Bell Freeride",
                 "Bell-loaded freeride wing using low-Cm0 mid section and subtle outer anhedral for higher cruise speed.",
                 "cfdw-glide-root-115", "cfdw-speed-082", "cfdw-race-085",
                 0.115, 0.085, 0.085,
-                PlanformOutline.Bell, ArchFamily.Anhedral, -3.0, 4.0, -1.0, 0.96,
+                PlanformOutline.Bell, ArchFamily.Anhedral, -3.0, 4.0, -0.40, 0.96,
                 ["K3D-SEC-08", "K3D-PLAN-02", "K3D-TWIST-02", "K3D-MFG-01"]),
             new(
                 "Laminar Bucket Cruiser",
                 "NACA 63-series mid-span paired with clean-room root and bubble-ramp tip.",
                 "cfdw-dw-105", "naca-63-210", "cfdw-tip-ramp-084",
                 0.110, 0.098, 0.084,
-                PlanformOutline.Elliptical, ArchFamily.Flat, 0.0, 3.0, -1.2, 1.00,
+                PlanformOutline.Elliptical, ArchFamily.Flat, 0.0, 3.0, -0.50, 1.00,
                 ["K3D-SEC-02", "K3D-SEC-04", "K3D-SEC-07", "K3D-MFG-01"])
         ],
         "pump" =>
@@ -375,38 +378,38 @@ public sealed class OfflineWingStrategist
                 "Bell spanload pump wing reducing root bending while maintaining low-Re tip attachment at pumping cadence.",
                 "cfdw-glide-root-115", "cfdw-dw-105", "cfdw-tip-ramp-084",
                 0.118, 0.102, 0.084,
-                PlanformOutline.Bell, ArchFamily.Gull, -3.5, 3.0, -1.5, 0.96,
+                PlanformOutline.Bell, ArchFamily.Gull, -3.5, 3.0, -0.60, 0.96,
                 ["K3D-SEC-01", "K3D-SEC-07", "K3D-PLAN-02", "K3D-ARCH-02", "K3D-MFG-01"]),
             new(
-                "Elliptical Dock-Start",
-                "Elliptical high-lift pump foil pairing thick root spar section with moderate camber and mild washout.",
+                "Low-Sweep Dock-Start",
+                "Low-sweep pump foil pairing a thick root spar section with cambered mid-span and mild washout.",
                 "cfdw-surf-118", "cfdw-dw-092", "cfdw-tip-ramp-084",
                 0.118, 0.094, 0.084,
-                PlanformOutline.Elliptical, ArchFamily.Flat, 0.0, 2.0, -1.6, 1.02,
+                PlanformOutline.LowSweepHighCamber, ArchFamily.Flat, 0.0, 2.0, -0.45, 1.02,
                 ["K3D-SEC-01", "K3D-PLAN-01", "K3D-TWIST-01", "K3D-MFG-01"]),
             new(
                 "Low-Pitch-Trim Pump",
                 "Tapered pump layout lowering front-wing pitching moment to limit stabilizer trim drag on short fuselages.",
                 "cfdw-glide-root-115", "cfdw-speed-082", "cfdw-tip-ramp-084",
                 0.115, 0.088, 0.084,
-                PlanformOutline.Tapered, ArchFamily.Anhedral, -2.5, 3.5, -1.2, 1.00,
+                PlanformOutline.Tapered, ArchFamily.Anhedral, -2.5, 3.5, -0.50, 1.00,
                 ["K3D-SEC-08", "K3D-PLAN-03", "K3D-TWIST-02", "K3D-MFG-01"]),
             new(
                 "Swept Pump Endurance",
                 "Swept elliptical pump foil balancing root stiffness and steady mid-span efficiency.",
                 "cfdw-dw-105", "naca-64-210", "cfdw-tip-ramp-084",
                 0.112, 0.096, 0.084,
-                PlanformOutline.Elliptical, ArchFamily.Anhedral, -3.0, 5.0, -1.4, 0.98,
+                PlanformOutline.Elliptical, ArchFamily.Anhedral, -3.0, 5.0, -0.55, 0.98,
                 ["K3D-PLAN-04", "K3D-TWIST-03", "K3D-SEC-05", "K3D-MFG-01"])
         ],
         "wingfoil-race" =>
         [
             new(
-                "Low-Cm0 Speed Elliptic",
-                "High-speed elliptical foil pairing 11.5% root spar section with 8.2% low-Cm0 speed mid and tip.",
+                "Straight Median Speed",
+                "Zero-sweep race wing with an 11.5% spar section, 8.2% mid section and 7.5% tip.",
                 "cfdw-glide-root-115", "cfdw-speed-082", "cfdw-race-075",
                 0.115, 0.082, 0.075,
-                PlanformOutline.Elliptical, ArchFamily.Anhedral, -4.5, 3.5, -0.8, 1.00,
+                PlanformOutline.StraightMedian, ArchFamily.Anhedral, -2.5, 0.0, -0.35, 1.00,
                 ["K3D-SEC-01", "K3D-SEC-08", "K3D-TWIST-02", "K3D-PLAN-01", "K3D-MFG-01"]),
             new(
                 "Bell Race Anhedral",
@@ -420,7 +423,7 @@ public sealed class OfflineWingStrategist
                 "Course-racing gull arch combining flat mast root with outer anhedral and NACA 66-series cavitation margin.",
                 "cfdw-glide-root-115", "naca-66-209", "cfdw-speed-082",
                 0.112, 0.088, 0.082,
-                PlanformOutline.Tapered, ArchFamily.Gull, -4.0, 2.5, -0.8, 1.02,
+                PlanformOutline.Tapered, ArchFamily.Gull, -4.0, 2.5, -0.35, 1.02,
                 ["K3D-SEC-02", "K3D-SEC-09", "K3D-ARCH-02", "K3D-MFG-01"]),
             new(
                 "Pure Speed Taper",
@@ -437,28 +440,28 @@ public sealed class OfflineWingStrategist
                 "General three-station gull wing balancing 34% c root spar thickness, cruise bucket, and tip ramp.",
                 "cfdw-glide-root-115", "cfdw-dw-092", "cfdw-tip-ramp-084",
                 0.115, 0.092, 0.084,
-                PlanformOutline.Bell, ArchFamily.Gull, -4.5, 3.5, -1.4, 0.98,
+                PlanformOutline.Bell, ArchFamily.Gull, -4.5, 3.5, -0.55, 0.98,
                 ["K3D-SEC-01", "K3D-SEC-07", "K3D-ARCH-02", "K3D-MFG-01"]),
             new(
                 "Elliptical Speed Hybrid",
                 "Elliptical planform with low-Cm0 speed mid section and gentle anhedral.",
                 "cfdw-glide-root-115", "cfdw-speed-082", "cfdw-tip-ramp-084",
                 0.115, 0.084, 0.084,
-                PlanformOutline.Elliptical, ArchFamily.Anhedral, -3.5, 3.0, -1.0, 1.00,
+                PlanformOutline.Elliptical, ArchFamily.Anhedral, -3.5, 3.0, -0.40, 1.00,
                 ["K3D-SEC-02", "K3D-SEC-08", "K3D-PLAN-01", "K3D-TWIST-02"]),
             new(
                 "Tapered Flat All-Rounder",
                 "Straightforward tapered wing with flat arch and progressive washout for predictable handling.",
                 "cfdw-dw-105", "cfdw-surf-105", "cfdw-dw-092",
                 0.110, 0.100, 0.090,
-                PlanformOutline.Tapered, ArchFamily.Flat, 0.0, 3.0, -1.5, 1.02,
+                PlanformOutline.Tapered, ArchFamily.Flat, 0.0, 3.0, -0.60, 1.02,
                 ["K3D-SEC-05", "K3D-PLAN-03", "K3D-TWIST-01", "K3D-MFG-01"]),
             new(
                 "Swept NACA Bucket",
                 "Swept NACA 63-series wing balancing mid-span cavitation bucket and outer-panel lift margin.",
                 "cfdw-glide-root-115", "naca-63-210", "cfdw-race-085",
                 0.115, 0.098, 0.085,
-                PlanformOutline.Elliptical, ArchFamily.Anhedral, -3.0, 4.5, -1.2, 1.00,
+                PlanformOutline.Elliptical, ArchFamily.Anhedral, -3.0, 4.5, -0.50, 1.00,
                 ["K3D-SEC-02", "K3D-PLAN-04", "K3D-TWIST-02", "K3D-MFG-01"])
         ]
     };
