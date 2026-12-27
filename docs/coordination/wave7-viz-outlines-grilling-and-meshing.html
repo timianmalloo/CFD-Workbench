@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wave7 Viz Outlines Grilling And Meshing</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from wave7-viz-outlines-grilling-and-meshing.md</div><h1>Coordination plan — Wave 7 1-Click 3D Flow Presets, Modern Wingfoil Outlines, Always-Present <code>&quot;Other…&quot;</code> Grilling, Resizable Side-Panel &amp; <code>foil-1.cfdw</code> OpenFOAM Fix</h1>
+<h2>Seats &amp; governance (<code>CO-S1</code>)</h2>
+<ul><li><strong>Owner (`Carbon`):</strong> Approves <code>W7-F0</code> shared contract freeze, <code>COMMIT-02</code> clean-room parametric outline catalog boundaries, <code>NodePins</code> preservation on <code>StructuredWingMesh</code>, and Tier-1/Tier-3 provenance badge separation (<code>E10</code>).</li><li><strong>Coordinator (`Neon`):</strong> Owns integration branch <code>wave7/viz-outlines-grilling-meshing</code> (<code>D:\Projects\CFD-Workbench-wave7</code>), lands <code>W7-F0</code>, dispatches <code>T1..T4</code> across isolated per-track worktrees (<code>Antigravity</code> + <code>Codex CLI</code>), runs live WSL2 OpenFOAM v2512 proof on a scratch copy of <code>&quot;D:\test foils\foil-1.cfdw&quot;</code>, convenes the 4-lens adversary review, runs full test + readiness rings, and joins cleanly to <code>main</code>.</li></ul>
+<h2>Execution graph (<code>/optimize-graph</code>)</h2>
+<pre><code class="language-mermaid">flowchart TD
+    DOCS[&quot;Docs &amp; Grounding: KB + GPU Proposal + RCA + Coord Plan&quot;] --&gt; F0[&quot;Serial Seam W7-F0: WingfoilOutlineCatalog + FlowVisualizationPreset + LocalFlowBundleSynthesizer contracts + Grill &#x27;Other&#x27; contracts&quot;]
+    F0 --&gt; T1[&quot;Track T1 (Mesher): StructuredWingMesh narrow/swept-tip fix + Core.Tests quality&quot;]
+    F0 --&gt; T2[&quot;Track T2 (Physics &amp; Catalog): Pre-stall polar alpha fix + 90kg/10kn calibration + CatalogDialog Outlines tab + Council benchmark seeding&quot;]
+    F0 --&gt; T3[&quot;Track T3 (3D Viz): 5 one-click 3D presets in StudioFlowViewportControl &amp; ResultsWorkspaceView + velocity/force/cavitation rendering&quot;]
+    F0 --&gt; T4[&quot;Track T4 (UX &amp; Grilling): Always-present &#x27;Other...&#x27; across InfeasibleGrillCard/Studio/Notebook + Resizable FlowSidePaneSplitter&quot;]
+    T1 --&gt; WSL[&quot;Live WSL2 OpenFOAM v2512 E2E Proof on scratch copy of foil-1.cfdw&quot;]
+    T2 --&gt; JOIN[&quot;Integration Join + 4-Lens Adversary Review&quot;]
+    T3 --&gt; JOIN
+    T4 --&gt; JOIN
+    WSL --&gt; JOIN
+    JOIN --&gt; GATES[&quot;check-docs.py + run-tests.sh + readiness-ring.sh + Clean Worktrees + Release/Debug Build&quot;]</code></pre>
+<h2>Disjoint file ownership matrix (<code>0</code> write conflicts across <code>T1..T4</code>)</h2>
+<table><thead><tr><th>Track</th><th>Harness / Model</th><th>Exclusive write scope</th><th>Exit proof</th></tr></thead><tbody><tr><td><strong>`W7-F0`</strong></td><td>Coordinator (<code>Neon</code>)</td><td><code>src/CfdWorkbench.Core/WingDesign/WingfoilOutlineCatalog.cs</code>, <code>src/CfdWorkbench.Core/WingDesign/MultiSectionWingModels.cs</code>, <code>src/CfdWorkbench.Core/WingDesign/MultiSectionRecipeSeeder.cs</code>, <code>src/CfdWorkbench.Core/Studio/StudioContracts.cs</code>, <code>src/CfdWorkbench.Core/Explain/InfeasibleParameterGriller.cs</code>, <code>src/CfdWorkbench.Analysis/Studio/LocalFlowBundleSynthesizer.cs</code></td><td><code>dotnet build CFDWorkbench.slnx</code> (<code>0</code> errors, <code>0</code> warnings)</td></tr><tr><td><strong>`T1`</strong></td><td>Antigravity (<code>Neon</code> mesher specialist)</td><td><code>src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs</code>, <code>tests/CfdWorkbench.Core.Tests/StructuredWingMeshTests.cs</code>, <code>docs/lessons/defect-classes.md</code></td><td>All 10 existing <code>NodePins</code> unchanged + <code>foil-1.cfdw</code> passes <code>OpenFoamQuality.Measure</code> (<code>AR &lt; 1000</code>, <code>NonOrtho &lt; 70°</code>, <code>tip</code> layers <code>&gt;= 95%</code>) + live WSL2 <code>openfoam2512</code> solve</td></tr><tr><td><strong>`T2`</strong></td><td>Codex CLI (<code>gpt-6.3-astra</code>) / Antigravity (<code>Neon</code>)</td><td><code>src/CfdWorkbench.Analysis/IPolarSource.cs</code>, <code>src/CfdWorkbench.Analysis/WingDesign/OfflineWingStrategist.cs</code>, <code>src/CfdWorkbench.Analysis/WingDesign/ByokWingStrategist.cs</code>, <code>src/CfdWorkbench.Analysis/WingDesign/CouncilContextPacketBuilder.cs</code>, <code>src/CfdWorkbench.Core/Studio/StudioBriefExtractor.cs</code>, <code>src/CfdWorkbench.Desktop/CatalogDialog.axaml</code>, <code>src/CfdWorkbench.Desktop/CatalogDialog.axaml.cs</code>, <code>tests/CfdWorkbench.Analysis.Tests/*</code></td><td><code>650 cm²</code> KT Solus @ <code>90+ kg</code> / <code>10 kn</code> &amp; <code>wing foil prompt.txt</code> produce feasible candidates; <code>CatalogDialog</code> browses/applies 2D sections &amp; Planform Outlines; <code>CouncilContextPacket</code> &lt;= 32 KB</td></tr><tr><td><strong>`T3`</strong></td><td>Antigravity (<code>Neon</code> 3D graphics specialist)</td><td><code>src/CfdWorkbench.Desktop/Studio/StudioFlowViewportControl.cs</code>, <code>src/CfdWorkbench.Desktop/Results/ResultsFieldCanvas.cs</code>, <code>src/CfdWorkbench.Desktop/Results/ResultsWorkspaceView.axaml</code>, <code>src/CfdWorkbench.Desktop/Results/ResultsWorkspaceView.axaml.cs</code>, <code>tests/CfdWorkbench.Desktop.Tests/StudioViewportTests.cs</code></td><td>All 5 one-click ParaView-grade presets render non-empty 3D vectors/forces, $C_p$+separation, streamlines+$\eta$ slice, tip vortices, and cavitation pockets on both local VLM+Panel and OpenFOAM bundles; Ruling 333 D5 tests stay green</td></tr><tr><td><strong>`T4`</strong></td><td>Antigravity (<code>Neon</code> Studio/UX specialist)</td><td><code>src/CfdWorkbench.Desktop/Common/InfeasibleGrillCard.cs</code>, <code>src/CfdWorkbench.Desktop/PreferenceStore.cs</code>, <code>src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml</code>, <code>src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml.cs</code>, <code>src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.SidePane.cs</code>, <code>src/CfdWorkbench.Desktop/Notebook/NotebookWorkspaceView.axaml.cs</code>, <code>tests/CfdWorkbench.Desktop.Tests/*</code></td><td>Every grilling card has <code>&quot;Other…&quot;</code> free-text goal/criterion override compiling into brief/council; <code>FlowSidePaneSplitter</code> resizes via drag + keyboard + persists width + double-click resets</td></tr></tbody></table></main></body></html>

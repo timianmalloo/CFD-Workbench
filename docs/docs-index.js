@@ -10971,6 +10971,63 @@ window.DOCS_INDEX = {
       "sourceSha256": "baf40ad00f702d5b49c08c56b87bbe65c77b94500d798302152f5dd1be830832"
     },
     {
+      "id": "proposal-gpu-realtime-flow-visualization",
+      "path": "docs/proposals/gpu-realtime-flow-visualization.md",
+      "title": "Proposal: Ansys Discovery Live Near-Real-Time GPU Fluid Visualization Mechanics & Two-Horizon Architecture for CFD-Workbench",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@neon-wave7-coordinator",
+      "phase": "proposal — /create-proposal (Horizon 1 shipped in Wave 7; Horizon 2 exploratory GPU LBM roadmap)",
+      "reviewBy": "2027-06-27",
+      "reviewSuggested": [],
+      "summary": "Explains the four GPU architectural pillars behind Ansys Discovery Live's sub-second interactive 3D fluid visualizations (explicit GPU Lattice Boltzmann on immersed voxel grids, zero PCIe CPU-GPU readback via shared VRAM compute/render buffers, instant SDF solid-fraction updates on CAD edits, and shader-side particle/LIC/ray-march rendering) and defines a two-horizon architecture for CFD-Workbench on Windows x64 and Windows ARM64: Horizon 1 (<80 ms 3D VLM+Panel+BL field synthesis + 5 one-click ParaView-grade presets + 1 Hz in-situ OpenFOAM streaming, delivered in Wave 7) and Horizon 2 (cross-vendor DX12/Vulkan/WebGPU D3Q27 Cumulant LBM live GPU solver sharing textures directly with the viewport).",
+      "tags": [
+        "proposal",
+        "gpu",
+        "ansys-discovery-live",
+        "lattice-boltzmann",
+        "visualization",
+        "paraview",
+        "streamlines",
+        "cavitation",
+        "wingtip-vortex",
+        "skia",
+        "vulkan",
+        "dx12",
+        "arm64"
+      ],
+      "links": [
+        {
+          "to": "proposal-gpu-accelerated-simulation",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
+          "rel": "refines"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "kb-modern-wingfoil-benchmarks",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "1. How Ansys Discovery Live achieves near-real-time GPU visualization while simulations run",
+          "mermaid": "flowchart LR\n    CAD[\"Live CAD B-Spline / B-Rep Edit\"] -->|\"1. < 5 ms GPU SDF Voxelization (No Body-Fitted Remesh)\"| VOX[\"GPU VRAM 3D Voxel Occupancy & Wall Distance Buffer\"]\n    VOX -->|\"2. Explicit D3Q19/D3Q27 LBM Compute Kernel (200-1,500 MLUPS)\"| FIELD[\"Shared GPU VRAM 3D Texture (U, p, Q-criterion, Cp)\"]\n    FIELD -->|\"3. Zero PCIe Readback (Compute-to-Render Interop)\"| SHADER[\"GPU Vertex/Fragment Shaders: RK2 Particle Advection, Ray-Marched Iso-Pockets, 3D Glyphs\"]\n    SHADER -->|\"60 FPS Framebuffer\"| SCREEN[\"Interactive 3D Viewport\"]"
+        }
+      ],
+      "sourceSha256": "7370cc0091e38a0d811c31ff889fe70aa7a77281783c0504fc0d941c72479d9e"
+    },
+    {
       "id": "proposal-multi-model-rigor-foil-design",
       "path": "docs/proposals/multi-model-rigor-foil-design.md",
       "title": "Proposal: Google Gemini BYOK Integration and Multi-Model Rigor Council for Hybrid AI + Compute Foil Design",
@@ -13958,6 +14015,51 @@ window.DOCS_INDEX = {
       "sourceSha256": "3b23951897c1b6626e32c6748ba5c819e61d81afc9336648012ec6b01fd0581b"
     },
     {
+      "id": "investigation-foil1-meshing-and-wingfoil-sizing",
+      "path": "docs/investigations/inv-20261227-foil1-meshing-and-wingfoil-sizing.md",
+      "title": "Investigation: OpenFOAM StructuredWingMesh failure on foil-1.cfdw (11 mm swept tip) and false Infeasible / oversized recommendations on 650 cm² wingfoils",
+      "type": "investigation",
+      "status": "active",
+      "owner": "@neon-wave7-coordinator",
+      "phase": "investigate",
+      "reviewBy": "2027-03-27",
+      "reviewSuggested": [],
+      "summary": "Verified root causes and sibling sweep for two operator-reported Wave-7 defects: (1) StructuredWingMesh failing OpenFOAM checkMesh and MeshGateEvaluator on D:\\test foils\\foil-1.cfdw (11.01 mm swept rounded-corner tip chord -> MaxAspectRatio 1535.86 > 1000, MaxNonOrthogonality 89.42 deg > 70 deg, tip layer coverage 0.66 < 0.95); and (2) 650-700 cm² modern wingfoils for a 90+ kg rider in 10-12 kn wind being marked Infeasible and oversized to 850-1,050 cm² due to IPolarSource treating the advisory 6 deg alpha flag as a hard refusal, -1.5 deg default washout unloading tips negative at 22-25 kn, and un-pumped 1g steady lift equations applied to pump-release speeds.",
+      "tags": [
+        "openfoam",
+        "meshing",
+        "structured-mesh",
+        "checkmesh",
+        "non-orthogonality",
+        "aspect-ratio",
+        "wingfoil",
+        "feasibility",
+        "neuralfoil",
+        "washout",
+        "rca"
+      ],
+      "links": [
+        {
+          "to": "kb-modern-wingfoil-benchmarks",
+          "rel": "depends-on"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-ai-multi-section-wing-goal-seeking",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "573a9d47095633665f090189ff49e8bedbd48500f86e05d20a92c3703284dd43"
+    },
+    {
       "id": "investigation-held-drag-frame-cost",
       "path": "docs/investigations/held-drag-frame-cost.md",
       "title": "Investigation: the held-drag frame on the plan canvas costs 200 ms against a 16.7 ms budget",
@@ -15542,6 +15644,99 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "e369034ec7fc41f5aac86db9473f6754ecca1afa302501fa17fb329e22779f7b"
+    },
+    {
+      "id": "kb-modern-wingfoil-benchmarks",
+      "path": "docs/knowledge/modern-wingfoil-benchmarks/index.md",
+      "title": "Knowledge base: modern cutting-edge wingfoil front-wing benchmarks (KT, F4, F-One, AXIS), pump-takeoff sizing physics, and planform outline inventory",
+      "type": "knowledge",
+      "status": "active",
+      "owner": "@neon-wave7-coordinator",
+      "phase": "knowledge",
+      "reviewBy": "2027-06-27",
+      "reviewSuggested": [],
+      "summary": "Sourced, confidence-labeled engineering synthesis of 2025-2026 production high-modulus and ultra-high-modulus carbon wingfoil front wings across KT Foiling (Solus, Atlas, Nomad), F4 Foils (GP Orca), F-One (SK8, Eagle, Seven Seas), and AXIS Foils (Spitfire, ART v2, ART Pro, Fireball, Surge). Explains why experienced 90+ kg riders comfortably ride 600-700 cm² high-efficiency foils in 10-12 kn wind via hand-wing unweighting, dynamic pump release, and 1.35-1.85x apparent-wind cruise speed, and defines clean-room parametric planform outlines and AI Council sizing priors under COMMIT-02.",
+      "tags": [
+        "hydrofoil",
+        "wingfoil",
+        "benchmarks",
+        "kt-foiling",
+        "f4-foils",
+        "f-one",
+        "axis-foils",
+        "planform",
+        "outlines",
+        "aspect-ratio",
+        "pump-takeoff",
+        "council-seeding"
+      ],
+      "links": [
+        {
+          "to": "kb-hydrofoil-3d-wing-optimization",
+          "rel": "refines"
+        },
+        {
+          "to": "kb-hydrofoil-workbench",
+          "rel": "refines"
+        },
+        {
+          "to": "kb-hw-foil-section-catalog",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-multi-model-rigor-foil-design",
+          "rel": "relates-to"
+        },
+        {
+          "to": "investigation-foil1-meshing-and-wingfoil-sizing",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "dab26ab13c76d6a7a85a06da5502111324b2370532422d5786ccbc8f2f54ea91"
+    },
+    {
+      "id": "kb-mwb-benchmarks-outlines-and-sizing",
+      "path": "docs/knowledge/modern-wingfoil-benchmarks/benchmarks-outlines-and-sizing.md",
+      "title": "Modern wingfoil front-wing specifications (KT, F4, F-One, AXIS), 90+ kg @ 10 kn sizing mechanics, and clean-room outline inventory",
+      "type": "knowledge",
+      "status": "active",
+      "owner": "@neon-wave7-coordinator",
+      "phase": "knowledge",
+      "reviewBy": "2027-06-27",
+      "reviewSuggested": [],
+      "summary": "Detailed public specification tables for KT Foiling, F4 Foils, F-One, and AXIS Foils front wings; quantitative takeoff-vs-cruise hydrodynamic balance explaining 650 cm² foils under 90+ kg riders in 10 kn wind; and 9 clean-room parametric planform outline presets for CFD-Workbench's catalog and AI Council.",
+      "tags": [
+        "wingfoil",
+        "kt-solus",
+        "kt-atlas",
+        "kt-nomad",
+        "f4-orca",
+        "f-one-sk8",
+        "f-one-eagle",
+        "axis-art-pro",
+        "axis-fireball",
+        "axis-spitfire",
+        "axis-surge",
+        "outlines",
+        "sizing"
+      ],
+      "links": [
+        {
+          "to": "kb-modern-wingfoil-benchmarks",
+          "rel": "refines"
+        },
+        {
+          "to": "kb-hydrofoil-3d-wing-optimization",
+          "rel": "relates-to"
+        },
+        {
+          "to": "kb-hw-foil-section-catalog",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "017c2f97531042997fc6a1b2b0d301a11fc84810fad3ffaf87c97bce57863169"
     },
     {
       "id": "kb-visible-presentation",
@@ -17863,6 +18058,61 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "47eb7bec301a79f9e06bf47d5336b2ed74df8180c2e083f9d69aad52e84c9265"
+    },
+    {
+      "id": "coordination-wave7-viz-outlines-grilling-and-meshing",
+      "path": "docs/coordination/wave7-viz-outlines-grilling-and-meshing.md",
+      "title": "Coordination plan - Wave 7 Always-Present 'Other' Grilling, Resizable Run-Curves Pane, 1-Click ParaView-Grade 3D Flow Presets, Modern Wingfoil Outlines & StructuredWingMesh High-Taper Fix",
+      "type": "plan",
+      "status": "active",
+      "owner": "@neon-wave7-coordinator",
+      "phase": "",
+      "reviewBy": "2027-03-27",
+      "reviewSuggested": [],
+      "summary": "Coordinates Wave-7 delivery across a serial shared contract seam (W7-F0) and four zero-overlap parallel tracks (T1..T4): (T1) StructuredWingMesh narrow/high-rake tip adaptation proven end to end in WSL2 OpenFOAM v2512 on foil-1.cfdw; (T2) calibrated 90+ kg @ 10 kn wingfoil feasibility physics, pre-stall polar alpha availability fix, 9-preset Planform Outline Inventory in CatalogDialog, and AI Council benchmark seeding; (T3) LocalFlowBundleSynthesizer (<80 ms) and 5 one-click ParaView-grade 3D visualization presets across Studio and Area 6 Results; and (T4) always-present 'Other...' free-text goal/criterion overrides across all grilling surfaces plus a resizable Run curves / Speed curve side-panel in Studio.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "parallelism",
+        "visualization",
+        "paraview",
+        "ansys-discovery",
+        "outlines",
+        "wingfoil",
+        "grilling",
+        "structured-mesh",
+        "openfoam"
+      ],
+      "links": [
+        {
+          "to": "coordination-wave6-units-velocity-curves-grilling-and-cfdw",
+          "rel": "relates-to"
+        },
+        {
+          "to": "kb-modern-wingfoil-benchmarks",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-gpu-realtime-flow-visualization",
+          "rel": "depends-on"
+        },
+        {
+          "to": "investigation-foil1-meshing-and-wingfoil-sizing",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Execution graph (`/optimize-graph`)",
+          "mermaid": "flowchart TD\n    DOCS[\"Docs & Grounding: KB + GPU Proposal + RCA + Coord Plan\"] --> F0[\"Serial Seam W7-F0: WingfoilOutlineCatalog + FlowVisualizationPreset + LocalFlowBundleSynthesizer contracts + Grill 'Other' contracts\"]\n    F0 --> T1[\"Track T1 (Mesher): StructuredWingMesh narrow/swept-tip fix + Core.Tests quality\"]\n    F0 --> T2[\"Track T2 (Physics & Catalog): Pre-stall polar alpha fix + 90kg/10kn calibration + CatalogDialog Outlines tab + Council benchmark seeding\"]\n    F0 --> T3[\"Track T3 (3D Viz): 5 one-click 3D presets in StudioFlowViewportControl & ResultsWorkspaceView + velocity/force/cavitation rendering\"]\n    F0 --> T4[\"Track T4 (UX & Grilling): Always-present 'Other...' across InfeasibleGrillCard/Studio/Notebook + Resizable FlowSidePaneSplitter\"]\n    T1 --> WSL[\"Live WSL2 OpenFOAM v2512 E2E Proof on scratch copy of foil-1.cfdw\"]\n    T2 --> JOIN[\"Integration Join + 4-Lens Adversary Review\"]\n    T3 --> JOIN\n    T4 --> JOIN\n    WSL --> JOIN\n    JOIN --> GATES[\"check-docs.py + run-tests.sh + readiness-ring.sh + Clean Worktrees + Release/Debug Build\"]"
+        }
+      ],
+      "sourceSha256": "13aded723186202205045c264ab8364a4cf561c69008a539455c5fb593d90f47"
     },
     {
       "id": "coordination-wave8-remaining-w5-w6-w7-closure",
@@ -33701,6 +33951,14 @@ window.DOCS_INDEX = {
       "artifactId": "proposal-automated-teaser-vignette-recorder"
     },
     {
+      "id": "surface-knowledge-modern-wingfoil-benchmarks-benchmarks-outlines-and-sizing",
+      "path": "docs/knowledge/modern-wingfoil-benchmarks/benchmarks-outlines-and-sizing.html",
+      "title": "Benchmarks Outlines And Sizing",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "kb-mwb-benchmarks-outlines-and-sizing"
+    },
+    {
       "id": "surface-architecture-cad-export-kernel",
       "path": "docs/architecture/cad-export-kernel.html",
       "title": "Cad Export Kernel",
@@ -34017,6 +34275,14 @@ window.DOCS_INDEX = {
       "artifactId": "proposal-gpu-accelerated-simulation"
     },
     {
+      "id": "surface-proposals-gpu-realtime-flow-visualization",
+      "path": "docs/proposals/gpu-realtime-flow-visualization.html",
+      "title": "Gpu Realtime Flow Visualization",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proposal-gpu-realtime-flow-visualization"
+    },
+    {
       "id": "surface-coordination-gpu-wing-continuation-2026-12-17",
       "path": "docs/coordination/gpu-wing-continuation-2026-12-17.html",
       "title": "Gpu Wing Continuation 2026 12 17",
@@ -34055,6 +34321,22 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "investigation-held-drag-frame-cost"
+    },
+    {
+      "id": "surface-knowledge-modern-wingfoil-benchmarks-index",
+      "path": "docs/knowledge/modern-wingfoil-benchmarks/index.html",
+      "title": "Index",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "kb-modern-wingfoil-benchmarks"
+    },
+    {
+      "id": "surface-investigations-inv-20261227-foil1-meshing-and-wingfoil-sizing",
+      "path": "docs/investigations/inv-20261227-foil1-meshing-and-wingfoil-sizing.html",
+      "title": "Inv 20261227 Foil1 Meshing And Wingfoil Sizing",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "investigation-foil1-meshing-and-wingfoil-sizing"
     },
     {
       "id": "surface-reviews-local-sweeps-native",
@@ -34558,7 +34840,15 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "coordination-wave6-units-velocity-curves-grilling-and-cfdw"
+    },
+    {
+      "id": "surface-coordination-wave7-viz-outlines-grilling-and-meshing",
+      "path": "docs/coordination/wave7-viz-outlines-grilling-and-meshing.html",
+      "title": "Wave7 Viz Outlines Grilling And Meshing",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "b13f5aab9dee06937a54b5e8bcb6f098eb21f7271e691af001b9c8513fd500f9"
+  "graphSha256": "552c1c03484ca97493035bd76296b7370ae13619dc8df85d19c283cd2df75448"
 };
