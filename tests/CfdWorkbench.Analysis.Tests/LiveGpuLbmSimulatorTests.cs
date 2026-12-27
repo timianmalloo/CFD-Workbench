@@ -1,0 +1,413 @@
+using System.Globalization;
+using System.Text;
+using CfdWorkbench.Analysis.LiveGpu;
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.Studio;
+using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
+
+namespace CfdWorkbench.Analysis.Tests;
+
+internal static class LiveGpuLbmSimulatorTests
+{
+    internal static void Run(string[] args)
+    {
+        if (args.Length != 0 && !(args is [var part] && part.StartsWith("--part=1/", StringComparison.Ordinal)))
+            return;
+
+        Check("LiveGpu_HardwareAndWarpCreation_ExecutesRealD3Q19StepsWithZeroNaNs", HardwareAndWarpCreation);
+        Check("LiveGpu_PositiveLiftSlopeAndCavitationResponse", PositiveLiftSlopeAndCavitationResponse);
+        Check("LiveGpu_HotSwapGeometryAndAlpha_PreservesWakeWithoutReset", HotSwapGeometryAndAlphaPreservesWake);
+        Check("LiveGpu_AllFivePresetCollectionsAndSlashVisualizeParser", AllFivePresetCollectionsAndSlashVisualizeParser);
+        Check("LiveGpu_DeterministicDispose_IdempotentAndRejectsAfterDispose", DeterministicDispose);
+    }
+
+    private static void HardwareAndWarpCreation()
+    {
+        byte[] foil = MakeTestFoil(tipTwistDeg: -1.0, sweepTipMm: 18.0);
+        string hash = SurfaceHashOf(foil);
+
+        // 1. Default Hardware DirectCompute simulator via registered factory
+        using (var hwSim = LiveGpuSimulatorFactory.Create(new LiveGpuSimulatorOptions(
+            GridPreset: LiveGpuGridPreset.Auto,
+            SubStepsPerFrame: 12,
+            ParticleCount: 512,
+            AllowHardwareGpu: true)))
+        {
+            Require(hwSim is LiveGpuLbmSimulator, "Expected ModuleInitializer to register LiveGpuLbmSimulator.");
+            Require(!string.IsNullOrWhiteSpace(hwSim.AdapterName), "AdapterName must be non-empty.");
+            if (OperatingSystem.IsWindows())
+            {
+                string diag = (hwSim as LiveGpuLbmSimulator)?.D3dFallbackReason ?? "none";
+                Equal(true, hwSim.IsHardwareGpu, $"Expected hardware DirectCompute GPU on Windows, got adapter '{hwSim.AdapterName}' (diag: {diag}).");
+                Equal((128, 96, 64), hwSim.GridDimensions, "Hardware Auto grid preset");
+            }
+
+            hwSim.HotSwapOperatingState(foil, "r1", hash, speedKnots: 18.0, alphaDeg: 4.0);
+            Equal(1, hwSim.GeometryUpdates, "Initial geometry load count");
+
+            _ = hwSim.StepFrame();
+            _ = hwSim.StepFrame();
+            var measured = hwSim.StepFrame(subStepsOverride: 100);
+
+            Equal(124, hwSim.TotalSteps, "TotalSteps after 12 + 12 + 100 substeps");
+            Require(measured.Telemetry.Mlups > 10.0,
+                string.Create(CultureInfo.InvariantCulture, $"Expected Mlups > 10.0, got {measured.Telemetry.Mlups:0.00} on {hwSim.AdapterName}"));
+            AssertFrameAllFinite(measured, "Hardware-D3Q19");
+
+            Console.WriteLine(string.Create(
+                CultureInfo.InvariantCulture,
+                $"LIVEGPU-HW adapter=\"{hwSim.AdapterName}\" grid={hwSim.GridDimensions.Nx}x{hwSim.GridDimensions.Ny}x{hwSim.GridDimensions.Nz} mlups={measured.Telemetry.Mlups:0.00} frameMs={measured.Telemetry.FrameComputeMs:0.00}"));
+        }
+
+        // 2. Deterministic WARP fallback (AllowHardwareGpu: false)
+        using (var warpSim = LiveGpuSimulatorFactory.Create(new LiveGpuSimulatorOptions(
+            GridPreset: LiveGpuGridPreset.Auto,
+            SubStepsPerFrame: 6,
+            ParticleCount: 128,
+            AllowHardwareGpu: false)))
+        {
+            Equal(false, warpSim.IsHardwareGpu, "AllowHardwareGpu: false must select WARP / non-hardware tier.");
+            Require(!string.IsNullOrWhiteSpace(warpSim.AdapterName), "WARP AdapterName must be non-empty.");
+            Equal((64, 48, 32), warpSim.GridDimensions, "WARP Auto grid preset selects Compact 64x48x32");
+
+            warpSim.HotSwapOperatingState(foil, "r1", hash, speedKnots: 16.0, alphaDeg: 3.5);
+            var warpFrame = warpSim.StepFrame();
+            Equal(6, warpSim.TotalSteps, "WARP TotalSteps");
+            AssertFrameAllFinite(warpFrame, "WARP-D3Q19");
+        }
+    }
+
+    private static void PositiveLiftSlopeAndCavitationResponse()
+    {
+        byte[] foil = MakeTestFoil(tipTwistDeg: 0.0, sweepTipMm: 10.0);
+        string hash = SurfaceHashOf(foil);
+
+        using var sim = new LiveGpuLbmSimulator(new LiveGpuSimulatorOptions(
+            GridPreset: LiveGpuGridPreset.Compact,
+            SubStepsPerFrame: 15,
+            ParticleCount: 128,
+            AllowHardwareGpu: true));
+
+        double[] alphas = [-2.0, 0.0, 3.0, 6.0, 8.0];
+        var cls = new double[alphas.Length];
+        double minCp0 = 0.0;
+        double minCp6 = 0.0;
+
+        for (int i = 0; i < alphas.Length; i++)
+        {
+            sim.ResetFlow();
+            sim.HotSwapOperatingState(foil, "r1", hash, speedKnots: 16.0, alphaDeg: alphas[i]);
+            _ = sim.StepFrame();
+            var f = sim.StepFrame();
+            AssertFrameAllFinite(f, $"LiftSlope-alpha-{alphas[i]:0.0}");
+            cls[i] = f.Telemetry.Cl;
+            if (Math.Abs(alphas[i] - 0.0) < 1e-6) minCp0 = f.Telemetry.MinCp;
+            if (Math.Abs(alphas[i] - 6.0) < 1e-6) minCp6 = f.Telemetry.MinCp;
+        }
+
+        for (int i = 1; i < alphas.Length; i++)
+        {
+            Require(cls[i] > cls[i - 1],
+                string.Create(CultureInfo.InvariantCulture, $"Expected monotonic dCl/dAlpha > 0 between {alphas[i - 1]:0.0} deg (Cl={cls[i - 1]:0.000}) and {alphas[i]:0.0} deg (Cl={cls[i]:0.000})"));
+        }
+
+        Require(cls[3] > cls[1], "Expected Cl(6 deg) > Cl(0 deg).");
+        Require(minCp6 < minCp0,
+            string.Create(CultureInfo.InvariantCulture, $"Expected MinCp(6 deg)={minCp6:0.000} < MinCp(0 deg)={minCp0:0.000}."));
+
+        // High-speed cavitation response at 28 kn, 6 deg
+        sim.HotSwapOperatingState(foil, "r1", hash, speedKnots: 28.0, alphaDeg: 6.0);
+        var cavFrame = sim.StepFrame();
+        AssertFrameAllFinite(cavFrame, "Cavitation-28kn-6deg");
+        Require(cavFrame.Bundle.CavitationPockets is { Count: > 0 }, "Expected cavitation pockets at 28 kn, 6 deg.");
+        Require(cavFrame.IsoCloudSplats.Any(s => s.IsCavitationPocket), "Expected cavitation iso-cloud splats at 28 kn, 6 deg.");
+    }
+
+    private static void HotSwapGeometryAndAlphaPreservesWake()
+    {
+        byte[] foilA = MakeTestFoil(tipTwistDeg: 0.0, sweepTipMm: 0.0);
+        string hashA = SurfaceHashOf(foilA);
+
+        byte[] foilB = MakeTestFoil(tipTwistDeg: -2.5, sweepTipMm: 34.0);
+        string hashB = SurfaceHashOf(foilB);
+        Require(!string.Equals(hashA, hashB, StringComparison.Ordinal), "Fixture foils must produce distinct surface hashes.");
+
+        using var sim = new LiveGpuLbmSimulator(new LiveGpuSimulatorOptions(
+            GridPreset: LiveGpuGridPreset.Compact,
+            SubStepsPerFrame: 10,
+            ParticleCount: 192,
+            AllowHardwareGpu: true));
+
+        sim.HotSwapOperatingState(foilA, "r1", hashA, speedKnots: 16.0, alphaDeg: 3.5);
+        _ = sim.StepFrame();
+        var frame20 = sim.StepFrame();
+        Equal(20, sim.TotalSteps, "TotalSteps after 2 frames of 10 substeps");
+        Equal(1, sim.GeometryUpdates, "GeometryUpdates before hot-swap");
+        AssertFrameAllFinite(frame20, "BeforeGeometryHotSwap");
+
+        // Live CAD geometry hot-swap: re-voxelizes with WasSolid->Fluid healing without resetting TotalSteps!
+        sim.HotSwapOperatingState(foilB, "r2", hashB, speedKnots: 16.0, alphaDeg: 3.5);
+        Equal(20, sim.TotalSteps, "HotSwapOperatingState must NOT reset TotalSteps");
+        Equal(2, sim.GeometryUpdates, "GeometryUpdates incremented on new surfaceHash");
+
+        var frame30 = sim.StepFrame();
+        var frame40 = sim.StepFrame();
+        Equal(40, sim.TotalSteps, "TotalSteps preserved across geometry hot-swap (20 + 20 = 40)");
+        Equal(2, sim.GeometryUpdates, "GeometryUpdates remains 2");
+        AssertFrameAllFinite(frame30, "AfterGeometryHotSwap-Step30");
+        AssertFrameAllFinite(frame40, "AfterGeometryHotSwap-Step40");
+
+        // Operating-point-only hot-swap (speed & alpha change on same surfaceHash): zero re-voxelization, zero reset
+        var swAlpha = System.Diagnostics.Stopwatch.StartNew();
+        sim.HotSwapOperatingState(foilB, "r2", hashB, speedKnots: 20.0, alphaDeg: 5.5);
+        swAlpha.Stop();
+        Equal(2, sim.GeometryUpdates, "Speed/Alpha hot-swap must not increment GeometryUpdates");
+        Equal(40, sim.TotalSteps, "Speed/Alpha hot-swap must not reset TotalSteps");
+        Require(swAlpha.Elapsed.TotalMilliseconds < 15.0,
+            string.Create(CultureInfo.InvariantCulture, $"Expected instant operating-point hot-swap, took {swAlpha.Elapsed.TotalMilliseconds:0.000} ms"));
+        var frame50 = sim.StepFrame();
+        Equal(50, sim.TotalSteps, "TotalSteps advances to 50");
+        AssertFrameAllFinite(frame50, "AfterAlphaHotSwap-Step50");
+
+        //Paused frame holds TotalSteps fixed
+        var pausedFrame = sim.StepFrame(isPaused: true);
+        Equal(50, sim.TotalSteps, "Paused StepFrame must not advance TotalSteps");
+        Equal(true, pausedFrame.Telemetry.IsPaused, "Paused telemetry flag");
+
+        // ResetFlow clears TotalSteps and RunSeries
+        sim.ResetFlow();
+        Equal(0, sim.TotalSteps, "ResetFlow must reset TotalSteps to 0");
+        Equal(0, sim.RunSeries.Residuals.Count, "ResetFlow clears RunSeries.Residuals");
+        Equal(null, sim.RunSeries.Cl, "ResetFlow clears RunSeries.Cl");
+        Equal(null, sim.RunSeries.Cd, "ResetFlow clears RunSeries.Cd");
+    }
+
+    private static void AllFivePresetCollectionsAndSlashVisualizeParser()
+    {
+        byte[] foil = MakeTestFoil(tipTwistDeg: -1.2, sweepTipMm: 22.0);
+        string hash = SurfaceHashOf(foil);
+
+        using (var sim = LiveGpuSimulatorFactory.Create(new LiveGpuSimulatorOptions(
+            GridPreset: LiveGpuGridPreset.Compact,
+            SubStepsPerFrame: 12,
+            ParticleCount: 256,
+            AllowHardwareGpu: true)))
+        {
+            sim.HotSwapOperatingState(foil, "rev-live", hash, speedKnots: 18.0, alphaDeg: 4.5);
+            _ = sim.StepFrame();
+            var frame = sim.StepFrame();
+            var bundle = frame.Bundle;
+
+            Equal(true, bundle.IsLiveGpuSimulation, "IsLiveGpuSimulation");
+            Equal(false, bundle.IsLocalSynthesis, "IsLocalSynthesis must be false");
+            Require(bundle.FlowFieldSource is not null && bundle.FlowFieldSource.StartsWith(LiveGpuProvenance.FlowFieldSourcePrefix, StringComparison.Ordinal),
+                $"Unexpected FlowFieldSource '{bundle.FlowFieldSource}'");
+            Equal(LiveGpuProvenance.SolverVersionLabel, bundle.Provenance.SolverVersion, "SolverVersion");
+            Equal(LiveGpuProvenance.TurbulenceModelLabel, bundle.Provenance.TurbulenceModel, "TurbulenceModel");
+            Equal(true, bundle.Provenance.IsInSituCheckpoint, "IsInSituCheckpoint");
+
+            Require(frame.ParticleTrails.Count == 256, $"Expected 256 ParticleTrails, got {frame.ParticleTrails.Count}");
+            Require(frame.IsoCloudSplats.Count > 0, "Expected non-empty IsoCloudSplats");
+            Equal(WingVoxelizer3D.SurfaceProbeCount, bundle.SurfaceSamples.Count, "SurfaceSamples count");
+            Require(bundle.HotspotPins.Count > 0, "Expected non-empty HotspotPins");
+            Require(bundle.VelocityVectors is { Count: > 0 }, "Expected non-empty VelocityVectors");
+            Require(bundle.SpanForceVectors is { Count: > 0 }, "Expected non-empty SpanForceVectors");
+            Equal(3, bundle.SectionSlices.Count, "Expected 3 preset SectionSlices");
+            Require(bundle.Streamlines.Count >= 24, "Expected >= 24 Streamlines");
+            Equal(2, bundle.VortexRibbons.Count, "Expected starboard + port VortexRibbons");
+            Require(bundle.CavitationPockets is { Count: > 0 }, "Expected non-empty CavitationPockets envelope");
+            Require(sim.RunSeries.Cl is not null && sim.RunSeries.Cd is not null && sim.RunSeries.Residuals.Count == 1,
+                "Expected populated RunSeries Cl, Cd, and rho_rms residual");
+        }
+
+        // Slash parser tests for /visualize and /live
+        var pDefault = StudioSlashCommandParser.Parse("/visualize");
+        Equal(true, pDefault.IsValid, pDefault.ErrorMessage ?? "");
+        var vDefault = (StudioSlashCommand.Visualize)pDefault.Command!;
+        Equal("start", vDefault.Action);
+        Equal(null, vDefault.SpeedKnots);
+        Equal(null, vDefault.AlphaDeg);
+        Equal(null, vDefault.Preset);
+
+        var pInline = StudioSlashCommandParser.Parse("/visualize 18kn 4.5deg vortices");
+        Equal(true, pInline.IsValid, pInline.ErrorMessage ?? "");
+        var vInline = (StudioSlashCommand.Visualize)pInline.Command!;
+        Equal("start", vInline.Action);
+        Equal(18.0, vInline.SpeedKnots);
+        Equal(4.5, vInline.AlphaDeg);
+        Equal(FlowVisualizationPreset.WingtipVortices, vInline.Preset);
+
+        var pPause = StudioSlashCommandParser.Parse("/visualize pause");
+        Equal(true, pPause.IsValid);
+        Equal("pause", ((StudioSlashCommand.Visualize)pPause.Command!).Action);
+
+        var pStop = StudioSlashCommandParser.Parse("/visualize stop");
+        Equal(true, pStop.IsValid);
+        Equal("stop", ((StudioSlashCommand.Visualize)pStop.Command!).Action);
+
+        var pLive = StudioSlashCommandParser.Parse("/live --speed 22 --alpha 5 --preset cavitation");
+        Equal(true, pLive.IsValid, pLive.ErrorMessage ?? "");
+        var vLive = (StudioSlashCommand.Visualize)pLive.Command!;
+        Equal("start", vLive.Action);
+        Equal(22.0, vLive.SpeedKnots);
+        Equal(5.0, vLive.AlphaDeg);
+        Equal(FlowVisualizationPreset.Cavitation, vLive.Preset);
+
+        // Out-of-range and syntax refusals
+        var badLowSpeed = StudioSlashCommandParser.Parse("/visualize 2kn");
+        Equal(false, badLowSpeed.IsValid);
+        Equal(StudioSlashCommandParser.RangeErrorCode, badLowSpeed.ErrorCode);
+
+        var badHighSpeed = StudioSlashCommandParser.Parse("/live --speed 55");
+        Equal(false, badHighSpeed.IsValid);
+        Equal(StudioSlashCommandParser.RangeErrorCode, badHighSpeed.ErrorCode);
+
+        var badAlpha = StudioSlashCommandParser.Parse("/visualize 16kn 25deg");
+        Equal(false, badAlpha.IsValid);
+        Equal(StudioSlashCommandParser.RangeErrorCode, badAlpha.ErrorCode);
+
+        var badPreset = StudioSlashCommandParser.Parse("/live --preset invalid-mode");
+        Equal(false, badPreset.IsValid);
+        Equal(StudioSlashCommandParser.SyntaxErrorCode, badPreset.ErrorCode);
+    }
+
+    private static void DeterministicDispose()
+    {
+        byte[] foil = MakeTestFoil(tipTwistDeg: 0.0, sweepTipMm: 0.0);
+        string hash = SurfaceHashOf(foil);
+
+        var sim = LiveGpuSimulatorFactory.Create(new LiveGpuSimulatorOptions(
+            GridPreset: LiveGpuGridPreset.Compact,
+            SubStepsPerFrame: 4,
+            ParticleCount: 64,
+            AllowHardwareGpu: false));
+
+        sim.HotSwapOperatingState(foil, "r1", hash, speedKnots: 15.0, alphaDeg: 3.0);
+        _ = sim.StepFrame();
+
+        // Idempotent double-dispose must not throw
+        sim.Dispose();
+        sim.Dispose();
+
+        bool threwStep = false;
+        try
+        {
+            _ = sim.StepFrame();
+        }
+        catch (ObjectDisposedException)
+        {
+            threwStep = true;
+        }
+        Equal(true, threwStep, "StepFrame after Dispose must throw ObjectDisposedException");
+
+        bool threwHotSwap = false;
+        try
+        {
+            sim.HotSwapOperatingState(foil, "r1", hash, 15.0, 3.0);
+        }
+        catch (ObjectDisposedException)
+        {
+            threwHotSwap = true;
+        }
+        Equal(true, threwHotSwap, "HotSwapOperatingState after Dispose must throw ObjectDisposedException");
+    }
+
+    private static void AssertFrameAllFinite(LiveGpuFlowFrame frame, string label)
+    {
+        var t = frame.Telemetry;
+        Require(
+            double.IsFinite(t.Mlups) &&
+            double.IsFinite(t.FrameComputeMs) &&
+            double.IsFinite(t.Cl) &&
+            double.IsFinite(t.Cd) &&
+            double.IsFinite(t.LiftNewtons) &&
+            double.IsFinite(t.DragNewtons) &&
+            double.IsFinite(t.MinCp) &&
+            double.IsFinite(t.DensityResidualRms) &&
+            t.DensityResidualRms > 0.0,
+            $"{label}: non-finite telemetry scalar");
+
+        foreach (var s in frame.Bundle.SurfaceSamples)
+        {
+            Require(
+                double.IsFinite(s.X) && double.IsFinite(s.Y) && double.IsFinite(s.Z) &&
+                double.IsFinite(s.Eta) && double.IsFinite(s.XOverC) &&
+                double.IsFinite(s.Cp) && double.IsFinite(s.CfX) && double.IsFinite(s.TauW) &&
+                (s.VCritKnots is null || double.IsFinite(s.VCritKnots.Value)),
+                $"{label}: non-finite surface sample");
+        }
+
+        if (frame.Bundle.VelocityVectors is { } vecs)
+        {
+            foreach (var v in vecs)
+            {
+                Require(
+                    double.IsFinite(v.X) && double.IsFinite(v.Y) && double.IsFinite(v.Z) &&
+                    double.IsFinite(v.Ux) && double.IsFinite(v.Uy) && double.IsFinite(v.Uz) &&
+                    double.IsFinite(v.SpeedRatio),
+                    $"{label}: non-finite velocity vector");
+            }
+        }
+
+        foreach (var tr in frame.ParticleTrails)
+        {
+            Require(double.IsFinite(tr.SpeedRatio) && double.IsFinite(tr.VorticityNorm) && tr.Points.Count > 0,
+                $"{label}: invalid particle trail");
+            foreach (var pt in tr.Points)
+            {
+                Require(double.IsFinite(pt.X) && double.IsFinite(pt.Y) && double.IsFinite(pt.Z),
+                    $"{label}: non-finite particle trail point");
+            }
+        }
+
+        foreach (var sp in frame.IsoCloudSplats)
+        {
+            Require(
+                double.IsFinite(sp.X) && double.IsFinite(sp.Y) && double.IsFinite(sp.Z) &&
+                double.IsFinite(sp.RadiusMeters) && sp.RadiusMeters > 0.0 &&
+                double.IsFinite(sp.Intensity) && sp.Intensity > 0.0,
+                $"{label}: non-finite iso-cloud splat");
+        }
+    }
+
+    private static string SurfaceHashOf(byte[] foil) =>
+        FoilSource.Parse(foil).SurfaceHash ?? throw new InvalidOperationException("Expected non-null SurfaceHash.");
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition)
+            throw new InvalidOperationException(message);
+    }
+
+    private static byte[] MakeTestFoil(double tipTwistDeg, double sweepTipMm)
+    {
+        const string knots = "knots [0, 0, 0, 0, 0.25, 0.5, 0.75, 1, 1, 1, 1]";
+        string Fmt(double v) => v.ToString("0.######", CultureInfo.InvariantCulture);
+        string Tw(double eta) => Fmt(eta * tipTwistDeg);
+        string Le(double eta) => Fmt(eta * eta * sweepTipMm);
+        string Te(double eta, double baseChordMm) => Fmt(eta * eta * sweepTipMm + baseChordMm);
+
+        string text = "foildsl \"4.3\"\n"
+            + "foil \"Live GPU foil\" {\n"
+            + "  units mm\n"
+            + "  half_span 460 mm\n"
+            + "  evaluator \"cfdw-cv\" \"2\"\n"
+            + "  symmetry mirror_y\n"
+            + "  planform {\n"
+            + $"    leading cv {{ degree 3 {knots} points [(0, {Le(0)}), (0.1, {Le(0.1)}), (0.3, {Le(0.3)}), (0.5, {Le(0.5)}), (0.7, {Le(0.7)}), (0.9, {Le(0.9)}), (1, {Le(1)})] }}\n"
+            + $"    trailing cv {{ degree 3 {knots} points [(0, {Te(0, 120)}), (0.1, {Te(0.1, 115)}), (0.3, {Te(0.3, 105)}), (0.5, {Te(0.5, 95)}), (0.7, {Te(0.7, 85)}), (0.9, {Te(0.9, 75)}), (1, {Te(1, 70)})] }}\n"
+            + "  }\n"
+            + "  dihedral cv { degree 3 " + knots + " points [(0, 0), (0.1, 0), (0.3, 0), (0.5, 0), (0.7, 0), (0.9, 0), (1, 0)] }\n"
+            + "  twist cv { degree 3 " + knots + $" points [(0, {Tw(0)}), (0.1, {Tw(0.1)}), (0.3, {Tw(0.3)}), (0.5, {Tw(0.5)}), (0.7, {Tw(0.7)}), (0.9, {Tw(0.9)}), (1, {Tw(1)})] }}\n"
+            + "  thickness cv { degree 3 " + knots + " points [(0, 0.112), (0.1, 0.112), (0.3, 0.110), (0.5, 0.106), (0.7, 0.102), (0.9, 0.098), (1, 0.095)] }\n"
+            + "  profiles {\n"
+            + "    profile \"section-gpu\" {\n"
+            + "      upper cv { degree 5 knots [0, 0, 0, 0, 0, 0, 0.3333333333333333, 0.6666666666666666, 1, 1, 1, 1, 1, 1] points [(0, 0), (0, 0.025), (0.15, 0.058), (0.35, 0.068), (0.55, 0.052), (0.75, 0.031), (0.9, 0.011), (1, 0)] }\n"
+            + "      lower cv { degree 5 knots [0, 0, 0, 0, 0, 0, 0.3333333333333333, 0.6666666666666666, 1, 1, 1, 1, 1, 1] points [(0, 0), (0, -0.023), (0.15, -0.050), (0.35, -0.058), (0.55, -0.044), (0.75, -0.026), (0.9, -0.009), (1, 0)] }\n"
+            + "    }\n"
+            + "  }\n"
+            + "  sections { at root profile \"section-gpu\" at tip profile \"section-gpu\" }\n"
+            + "}\n";
+        return Encoding.UTF8.GetBytes(text);
+    }
+}
