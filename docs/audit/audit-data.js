@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-27T16:47:25Z",
+  "generated": "2026-12-27T19:13:13Z",
   "audit": [
     {
       "actor": null,
@@ -57281,6 +57281,62 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MAWEQMJK4EAY0QB3RY2B7VC4",
+      "shortname": "wave7b-live-gpu-d3q19-lbm",
+      "datetime": "2026-12-27T19:13:12Z",
+      "session": "ff3cb3a5-b0a6-415b-af2d-88b4e0dc6d40",
+      "prompt": "do the ansys discovery live work in this round as well; compose local physics -> real-time GPU fluid simulation -> full OpenFOAM simulation in existing workbench primitives and go with suggested proposal decisions",
+      "summary": "Delivered Horizon-2 inbox D3D11 DirectCompute cs_5_0 D3Q19 Smagorinsky LES Live GPU Fluid Explorer (1,213-1,244 MLUPS on NVIDIA RTX Spark N1X with WARP/managed fallback), <10ms SDF wing voxel hot-swap, GPU RK2 comet trails & iso-clouds, composable /analyze -> /visualize -> /solve Studio & Results UX, 4-lens adversary remediation, 3,545/3,545 tests green, and 104/104 readiness ring green",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Deliver composable Horizon-2 real-time GPU D3Q19 LBM fluid simulation and visualization across Studio and Results",
+      "done_when": "4-lens adversary review cleared, check-docs.py + run-tests.sh (3,545 green) + readiness-ring.sh (104 green) passed with 0 failures, joined to main with Release and Debug binaries built",
+      "tier": "T2",
+      "fan_out": 2,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-27T16:38:00Z",
+      "duration_seconds": 9312.0,
+      "persona_yield": [
+        {
+          "persona": "security-and-privacy",
+          "raised": 3,
+          "accepted": 3
+        },
+        {
+          "persona": "site-reliability-engineer",
+          "raised": 4,
+          "accepted": 4
+        },
+        {
+          "persona": "ux-and-accessibility",
+          "raised": 6,
+          "accepted": 6
+        },
+        {
+          "persona": "test-architect",
+          "raised": 2,
+          "accepted": 2
+        }
+      ],
+      "git": {
+        "sha": "1a55c29ba0777292ce189fd3289b4469a2385803",
+        "short": "1a55c29ba",
+        "branch": "main",
+        "pushed": false
+      }
     }
   ],
   "changes": [
