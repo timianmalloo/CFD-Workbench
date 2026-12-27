@@ -428,6 +428,8 @@ public sealed class StudioFlowViewportControl : Control
             cachedTopology = null;
             cachedEnrichedSource = null;
             cachedEnrichedBundle = null;
+            lastHotspots = [];
+            lastSliceHit = null;
             var bounds = EnsureTopology()?.Bounds3D ?? EnsureCandidateTopology()?.Bounds3D;
             if (bounds is not null)
             {
@@ -713,6 +715,8 @@ public sealed class StudioFlowViewportControl : Control
         if (string.IsNullOrWhiteSpace(pinId))
             return null;
         var built = BuildFrame(viewportSize);
+        lastSliceHit = built.SliceHit;
+        lastHotspots = built.Hotspots;
         foreach (var h in built.Hotspots)
         {
             if (string.Equals(h.Pin.PinId, pinId, StringComparison.Ordinal))
@@ -2351,9 +2355,9 @@ public sealed class StudioFlowViewportControl : Control
                 }
 
                 string vCritLabel = pocket.MinVCritKnots is { } pvc
-                    ? string.Create(CultureInfo.InvariantCulture, $"{pvc:0.1} kn")
+                    ? string.Create(CultureInfo.InvariantCulture, $"{pvc:0.0} kn")
                     : enriched.MinVCritKnots is { } bvc
-                        ? string.Create(CultureInfo.InvariantCulture, $"{bvc:0.1} kn")
+                        ? string.Create(CultureInfo.InvariantCulture, $"{bvc:0.0} kn")
                         : "n/a";
                 string callout = string.Create(
                     CultureInfo.InvariantCulture,
@@ -2372,9 +2376,9 @@ public sealed class StudioFlowViewportControl : Control
         if (governing is not null)
         {
             string vcStr = governing.MinVCritKnots is { } vc
-                ? string.Create(CultureInfo.InvariantCulture, $"{vc:0.1} kn")
+                ? string.Create(CultureInfo.InvariantCulture, $"{vc:0.0} kn")
                 : enriched.MinVCritKnots is { } bvc
-                    ? string.Create(CultureInfo.InvariantCulture, $"{bvc:0.1} kn")
+                    ? string.Create(CultureInfo.InvariantCulture, $"{bvc:0.0} kn")
                     : "n/a";
             hudSummary = string.Create(
                 CultureInfo.InvariantCulture,
@@ -2383,7 +2387,7 @@ public sealed class StudioFlowViewportControl : Control
         else
         {
             string vcMin = enriched.MinVCritKnots is { } mvc
-                ? string.Create(CultureInfo.InvariantCulture, $"{mvc:0.1} kn")
+                ? string.Create(CultureInfo.InvariantCulture, $"{mvc:0.0} kn")
                 : "n/a";
             hudSummary = $"V_crit min = {vcMin}";
         }

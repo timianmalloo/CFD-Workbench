@@ -904,9 +904,9 @@ public sealed class ResultsFieldCanvas : Control
             RenderedCavitationPocketCount = pocketsDrawn;
             hudSummary = gov is not null
                 ? string.Create(CultureInfo.InvariantCulture,
-                    $"σ/(-Cp) = {gov.MinMarginRatio:0.00} · V_crit = {(gov.MinVCritKnots ?? bundle.MinVCritKnots ?? 0):0.1} kn")
+                    $"σ/(-Cp) = {gov.MinMarginRatio:0.00} · V_crit = {(gov.MinVCritKnots ?? bundle.MinVCritKnots ?? 0):0.0} kn")
                 : string.Create(CultureInfo.InvariantCulture,
-                    $"V_crit min = {(bundle.MinVCritKnots ?? minVCrit):0.1} kn");
+                    $"V_crit min = {(bundle.MinVCritKnots ?? minVCrit):0.0} kn");
         }
 
         // Header, provenance tier badge, and colorbar

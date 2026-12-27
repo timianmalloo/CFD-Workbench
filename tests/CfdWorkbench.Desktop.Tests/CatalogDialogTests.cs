@@ -788,7 +788,7 @@ public static class CatalogDialogTests
                     "DetailLine must display selected outline geometry summary");
 
                 PressKey(outlinesList, Key.Enter);
-                Dispatcher.UIThread.RunJobs();
+                WaitFor(() => controller.Gesture == GestureState.Idle && dialog.SelectedOutlinePreset is not null && !dialog.IsVisible);
                 chosen = dialog.SelectedOutlinePreset;
                 Require(chosen is not null && chosen.Id == "moustache-wave-carver-ar85",
                     "Pressing Enter on OutlineList must select moustache-wave-carver-ar85");

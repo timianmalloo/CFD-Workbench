@@ -292,7 +292,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     public string ActiveSliceMetricsText => SliceMetricsText.Text ?? "";
     public string ActiveStatusIndicator => StatusIndicatorText.Text ?? "";
     public int Stage1ProvenanceCount => Stage1ProvenancePanel.Children.Count;
-    public int Stage1OptionCount => Stage1OptionsPanel.Children.Count;
+    public int Stage1OptionCount => Stage1OptionsPanel.Children.Count(c => c.Name != "Stage1OtherOptionButton");
     public bool IsWallShearSelected => LayerWallShearToggle.IsChecked == true;
 
     public void BindController(

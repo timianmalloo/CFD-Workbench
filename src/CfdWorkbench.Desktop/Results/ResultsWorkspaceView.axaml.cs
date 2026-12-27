@@ -917,7 +917,7 @@ public partial class ResultsWorkspaceView : UserControl
                 "V_crit & cavitation margin",
                 "kn",
                 ProvenanceStrip.BatlowCrameri,
-                string.Create(CultureInfo.InvariantCulture, $"min V_crit {(bundle.MinVCritKnots ?? 0):0.1} kn · {(bundle.CavitationPockets?.Count ?? 0)} pocket(s)")),
+                string.Create(CultureInfo.InvariantCulture, $"min V_crit {(bundle.MinVCritKnots ?? 0):0.0} kn · {(bundle.CavitationPockets?.Count ?? 0)} pocket(s)")),
             _ => ("Cp", "dimensionless", ProvenanceStrip.VikCrameri, "Sample range")
         };
 
