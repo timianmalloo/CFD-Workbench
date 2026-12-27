@@ -141,7 +141,7 @@ function render(){
       <span class="count r">Rejected <b>${c.reject}</b></span>
       <span class="count d">Deferred <b>${c.defer}</b></span>
     </div>
-    <button class="btn primary" id="exp" ${any?"":"disabled"} aria-disabled="${any?"false":"true"}>Export decisions</button>
+    <button class="btn primary" id="exp" ${any?"":"disabled"} aria-disabled="${any?"false":"true"}">Export decisions</button>
   </header>
   ${(D.proposals&&D.proposals.length)?bodyGrid():emptyBody()}
   ${any?drawer():""}`;

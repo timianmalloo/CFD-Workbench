@@ -1,0 +1,2 @@
+{"agent": "neon-eval4-20261223", "at": 1798048889.7418206, "kind": "session-start", "path": "-", "seq": 1, "session": "neon-eval4-20261223", "tree": "worktree", "wi": "WI-0", "worktree": "CFD-Workbench-feat-cross-provider-eval-resilience"}
+{"agent": "neon-eval4-20261223", "at": 1798051000.055461, "kind": "session-end", "path": "-", "seq": 2, "session": "neon-eval4-20261223", "wi": "WI-0", "worktree": "CFD-Workbench-feat-cross-provider-eval-resilience"}

@@ -1,0 +1,2 @@
+{"agent": "neon-oai-400-20261222", "at": 1797966573.3898156, "kind": "session-start", "path": "-", "seq": 1, "session": "neon-oai-400-20261222", "tree": "worktree", "wi": "WI-0", "worktree": "CFD-Workbench-feat-fix-openai-responses-json-input"}
+{"agent": "neon-oai-400-20261222", "at": 1797968424.1577961, "kind": "session-end", "path": "-", "seq": 2, "session": "neon-oai-400-20261222", "wi": "WI-0", "worktree": "CFD-Workbench-feat-fix-openai-responses-json-input"}

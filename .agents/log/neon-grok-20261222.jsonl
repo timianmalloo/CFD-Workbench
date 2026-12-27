@@ -1,0 +1,3 @@
+{"agent": "neon-grok-20261222", "at": 1797960650.2450314, "kind": "session-start", "path": "-", "seq": 1, "session": "neon-grok-20261222", "tree": "worktree", "wi": "WI-0", "worktree": "CFD-Workbench-feat-xai-grok-byok-council"}
+{"agent": "neon-grok-20261222", "at": 1797964041.4973826, "kind": "session-end", "path": "-", "seq": 2, "session": "neon-grok-20261222", "wi": "WI-0", "worktree": "CFD-Workbench"}
+{"agent": "neon-grok-20261222", "at": 1797964071.295074, "kind": "session-end", "path": "-", "seq": 3, "session": "neon-grok-20261222", "wi": "WI-0", "worktree": "CFD-Workbench-feat-xai-grok-byok-council"}

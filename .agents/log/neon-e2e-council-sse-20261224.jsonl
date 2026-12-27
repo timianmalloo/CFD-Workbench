@@ -1,0 +1,2 @@
+{"agent": "neon-e2e-council-sse-20261224", "at": 1798139431.9747705, "kind": "session-start", "path": "-", "seq": 1, "session": "neon-e2e-council-sse-20261224", "tree": "worktree", "wi": "WI-0", "worktree": "CFD-Workbench-feat-e2e-wing-council-sse-console"}
+{"agent": "neon-e2e-council-sse-20261224", "at": 1798147235.6923308, "kind": "session-end", "path": "-", "seq": 2, "session": "neon-e2e-council-sse-20261224", "wi": "WI-0", "worktree": "CFD-Workbench-feat-e2e-wing-council-sse-console"}

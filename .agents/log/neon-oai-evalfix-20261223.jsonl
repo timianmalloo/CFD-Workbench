@@ -1,0 +1,2 @@
+{"agent": "neon-oai-evalfix-20261223", "at": 1798053512.9471664, "kind": "session-start", "path": "-", "seq": 1, "session": "neon-oai-evalfix-20261223", "tree": "worktree", "wi": "WI-0", "worktree": "CFD-Workbench-feat-fix-casediff-validation-context-ids"}
+{"agent": "neon-oai-evalfix-20261223", "at": 1798054843.0449579, "kind": "session-end", "path": "-", "seq": 2, "session": "neon-oai-evalfix-20261223", "wi": "WI-0", "worktree": "CFD-Workbench-feat-fix-casediff-validation-context-ids"}

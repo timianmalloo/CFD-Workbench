@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-25T21:39:09Z",
+  "generated": "2026-12-27T13:54:22Z",
   "audit": [
     {
       "actor": null,
@@ -56942,6 +56942,299 @@ window.AUDIT_DATA = {
         "short": "4d4e43817",
         "branch": "wave5/seamless-ux-explain-vignettes",
         "pushed": null
+      }
+    },
+    {
+      "id": "al-01MAF9J5DQEJSZ94FMT6GRJ32Y",
+      "shortname": "1: this will either have to wait until mid-Jan when i am back home OR we…",
+      "datetime": "2026-12-22T16:32:42Z",
+      "session": "neon-dream-20261222",
+      "prompt": "1: this will either have to wait until mid-Jan when i am back home OR we look at running a VM in Azure... explore the right size vm, availability and cost options | 2: will do this today | 3: in the meantime /dream",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MAF9PSGQZ38HJFACMEWRFPFG",
+      "shortname": "capture-mitigation",
+      "datetime": "2026-12-22T16:35:14Z",
+      "session": "neon-dream-20261222",
+      "prompt": "dream.py capture-mitigation",
+      "summary": "Captured mit-0001 (red-green): Separate synchronous per-handle PowerClearRequest kernel proof from asynchronous umpo SystemExecutio",
+      "kind": "script",
+      "skill": "dream",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/lessons/mitigations.jsonl"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "started_at": "2026-12-22T16:32:43Z",
+      "duration_seconds": 151.0
+    },
+    {
+      "id": "al-01MAF9PSVZGS7Z31KDXBJJ6NK8",
+      "shortname": "capture-mitigation",
+      "datetime": "2026-12-22T16:35:14Z",
+      "session": "neon-dream-20261222",
+      "prompt": "dream.py capture-mitigation",
+      "summary": "Captured mit-0002 (red-green): Publish ICustomDrawOperation diagnostic snapshots atomically via monotonic CAS instead of multi-step",
+      "kind": "script",
+      "skill": "dream",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/lessons/mitigations.jsonl"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-22T16:27:53Z",
+      "duration_seconds": 441.0
+    },
+    {
+      "id": "al-01MAF9PT6PZ2WBC3J6VGT1MB15",
+      "shortname": "capture-mitigation",
+      "datetime": "2026-12-22T16:35:14Z",
+      "session": "neon-dream-20261222",
+      "prompt": "dream.py capture-mitigation",
+      "summary": "Captured mit-0003 (red-green): Parameterize future-schema never-write persistence checks on CurrentVersion + 1 instead of hardcoded",
+      "kind": "script",
+      "skill": "dream",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/lessons/mitigations.jsonl"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-22T02:35:43Z",
+      "duration_seconds": 50371.0
+    },
+    {
+      "id": "al-01MAF9PTHE3SFTNBEQJ4GA68CP",
+      "shortname": "capture-mitigation",
+      "datetime": "2026-12-22T16:35:15Z",
+      "session": "neon-dream-20261222",
+      "prompt": "dream.py capture-mitigation",
+      "summary": "Captured mit-0004 (red-green): Register new AssistantProposalKind contracts across both FR-054 CIL reader inventory counts and cano",
+      "kind": "script",
+      "skill": "dream",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/lessons/mitigations.jsonl"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-22T02:18:49Z",
+      "duration_seconds": 51386.0
+    },
+    {
+      "id": "al-01MAF9PTWBGM6KWRN8108K0KAF",
+      "shortname": "capture-mitigation",
+      "datetime": "2026-12-22T16:35:15Z",
+      "session": "neon-dream-20261222",
+      "prompt": "dream.py capture-mitigation",
+      "summary": "Captured mit-0005 (red-green): Check domain operating-envelope refusals (FirstSpeedRefusal -> STU-SOLVE-SPEED) before downstream st",
+      "kind": "script",
+      "skill": "dream",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/lessons/mitigations.jsonl"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-22T02:17:39Z",
+      "duration_seconds": 51456.0
+    },
+    {
+      "id": "al-01MAF9PWRQT2Q05XFYM55WW6B0",
+      "shortname": "dream-run",
+      "datetime": "2026-12-22T16:35:17Z",
+      "session": "neon-dream-20261222",
+      "prompt": "dream.py dream-run",
+      "summary": "Dream drm-0001: 9 proposals over last 30 days · 390 audit · 17 change · 5 mitigations · 60 markers",
+      "kind": "script",
+      "skill": "dream",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/dreams/drm-0001/index.html"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-22T01:47:07Z",
+      "duration_seconds": 53290.0
+    },
+    {
+      "id": "al-01MAF9PX4RTF9AGQZ4XH4P0166",
+      "shortname": "dream-drm-0001-waves1-4-consolidation",
+      "datetime": "2026-12-22T16:35:17Z",
+      "session": "neon-dream-20261222",
+      "prompt": "/dream offline consolidation pass over CFD-Workbench 30-day corpus (Waves 1-4, FR-160, Multi-Model Rigor Council)",
+      "summary": "Produced drm-0001 (13 proposals: 5 red-green confirmed mitigations, 5 REM corpus-abstracted classes/upgrades, and 4 deterministic PACK-O/CO-S0/marker-harvest proposals; 1 tainted/excluded) with interactive HTML review gate at docs/dreams/drm-0001/index.html; fixed missing aria-disabled quote in dream-review.template.html; stopped cleanly at human approval gate.",
+      "kind": "skill",
+      "skill": "dream",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/dreams/drm-0001/index.html",
+        "docs/dreams/drm-0001/dream.json",
+        "docs/dreams/DREAMS.md",
+        "docs/lessons/mitigations.jsonl"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Consolidate 30-day audit/change/defect-class/mitigation/marker corpus into a schema-valid, taint-scrubbed Dream review view without auto-promoting.",
+      "done_when": "docs/dreams/drm-0001/{dream.json,dream-data.js,index.html} and docs/dreams/DREAMS.{md,html} pass check-docs.py and 12/12 verify gates and stop for human review.",
+      "tier": "T1",
+      "fan_out": 0,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-22T00:55:11Z",
+      "duration_seconds": 56406.0
+    },
+    {
+      "id": "al-01MASSP7CT3XMSRRH7A76MQD9H",
+      "shortname": "Wave 6 smoke-test notes: #1 forces in kg/lb instead of N, general Metric…",
+      "datetime": "2026-12-26T18:26:57Z",
+      "session": "prompt-log",
+      "prompt": "Wave 6 smoke-test notes: #1 forces in kg/lb instead of N, general Metric/Imperial toggle, speeds universally in knots (incl. Experiment Setup) unless changed in Settings; #2 primary initial graph for both local solve and OpenFOAM with velocity range on X and Lift (kg/lb) + Drag (kg/lb) curves on Y with AoA switcher from sweep angles; #3 fix recurring infeasible candidates and add interactive parameter-tradeoff grilling session with quantified suggestions; #4 save project files as .cfdw without needing .json",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MASWFRBFNMY455AE11HQQV51",
+      "shortname": "a couple more things: - we need a Session that is persistent in chat and…",
+      "datetime": "2026-12-26T19:15:50Z",
+      "session": "neon-wave6-rider-ux-20261226",
+      "prompt": "a couple more things: - we need a Session that is persistent in chat and is context for the ai council so i can ask things like /explain your last decision or /analyze the issues with the current candidate and grill me on how to change the candidate or the parameters - there should be an audit log and history that can be used for audit but also for the AI coding agents to analyze in investigate steps or user acceptance and test steps",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MASX9AQFF6T3Q49DSY5964GB",
+      "shortname": "why does set up a solver say no api key configured when I have all 4 pro…",
+      "datetime": "2026-12-26T19:29:48Z",
+      "session": "prompt-log",
+      "prompt": "why does set up a solver say no api key configured when I have all 4 providers configured; also solver failed because of rounded wing tip",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MAT5R6Y4HAJ63AW7J3X7Z00C",
+      "shortname": "wave6-rider-ux-session-audit-solver-rounded-tip",
+      "datetime": "2026-12-26T21:57:45Z",
+      "session": "neon-wave6-rider-ux-20261226",
+      "prompt": "Wave-6 rider UX (#1-#4), persistent AI council Session (#5), zero-PII Audit Log (#6), 4-provider Solver Setup API-key detection (#7), and rounded wing-tip 3D OpenFOAM structured meshing (#8).",
+      "summary": "Delivered all 8 Wave-6 items on main (eb5d1ac2, 117 files changed, +9,592/-561): kg/lb forces + Metric/Imperial toggles + universal kn speeds; dual-axis Velocity vs Lift & Drag chart with AoA switcher across Studio, Sweeps, and 3D OpenFOAM Results; false-infeasible fixes + InfeasibleGrillCard walkthrough; native .cfdw save/open/CLI parity; persistent StudioSessionRecord decisions & redacted council context (/explain, /analyze, /session); zero-PII WorkbenchAuditLogStore (/audit, /history, Settings viewer, studio audit CLI); 4-provider Solver Setup key loading; and 5.02M-point rounded-tip structured OpenFOAM mesh + R5 reference STL.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": "antigravity+codex-cli",
+      "actor": "Gemini Neon (High)",
+      "artifacts": [
+        "docs/coordination/wave6-units-velocity-curves-grilling-and-cfdw.md",
+        "docs/lessons/defect-classes.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Deliver all 8 Wave-6 items (#1 kg/lb forces + Metric/Imperial toggle + universal kn speeds; #2 dual-axis Velocity vs Lift & Drag chart + AoA switcher; #3 false-infeasible fixes + interactive Parameter Walkthrough; #4 native .cfdw extension; #5 persistent chat/council Session with /explain & /analyze; #6 zero-PII audit log & history; #7 4-provider startup API-key detection in Solver Setup; #8 3D OpenFOAM structured meshing & R5 STL gate for rounded wing tips) verified across check-docs.py, run-tests.sh, and readiness-ring.sh on main.",
+      "done_when": "All 8 items merged to main (eb5d1ac2), 4-lens adversary council 4/4 PASS, check-docs.py + run-tests.sh (3,520 checks, 0 failed) + readiness-ring.sh (104/104 PASS, 0 failed) green, temporary worktrees removed, and fresh Release + Debug builds compiled.",
+      "tier": "T2",
+      "fan_out": 4,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "started_at": "2026-12-26T18:10:00Z",
+      "duration_seconds": 13665.0,
+      "git": {
+        "sha": "eb5d1ac27ce654e743b555813f76f7741be150e3",
+        "short": "eb5d1ac27",
+        "branch": "main",
+        "pushed": false
+      }
+    },
+    {
+      "id": "al-01MAVWFSK1AHYBVGCR1QWVRGZV",
+      "shortname": "commit and push all and clean up all stale work trees",
+      "datetime": "2026-12-27T13:54:20Z",
+      "session": "prompt-log",
+      "prompt": "commit and push all and clean up all stale work trees",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MAVWFTVGDPS7NRZ4ZQ6W75D8",
+      "shortname": "closeout-commit-push-and-worktree-cleanup",
+      "datetime": "2026-12-27T13:54:22Z",
+      "session": "neon-wave6-rider-ux-20261226",
+      "prompt": "commit and push all and clean up all stale work trees",
+      "summary": "Cleaned up all 4 remaining stale worktrees (e2e-live, e2e-t1-studio-loop, e2e-t5-cfd-validation, trial-studio-merge) under WT1-WT12 fail-safe verification, verified check-docs.py + audit-log.py verify, committed pending /dream (drm-0001), mitigations, coordination logs, and audit bundle, and pushed main to origin.",
+      "kind": "command",
+      "skill": null,
+      "tool": "antigravity",
+      "actor": "Gemini Neon (High)",
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Commit all pending /dream, audit, and coordination artifacts on main, pass check-docs.py, push main to origin, and clean up all stale git worktrees under WT1-WT12.",
+      "done_when": "All 4 stale non-primary worktrees removed and pruned, check-docs.py exits 0, git status is clean, and origin/main is up to date with local main.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-27T13:51:28Z",
+      "duration_seconds": 174.0,
+      "git": {
+        "sha": "eb5d1ac27ce654e743b555813f76f7741be150e3",
+        "short": "eb5d1ac27",
+        "branch": "main",
+        "pushed": false
       }
     }
   ],
