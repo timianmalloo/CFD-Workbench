@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Explain;
 using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
@@ -91,6 +92,33 @@ public partial class StudioWorkspaceView
         activeWingBrief ??= report.Brief;
         activeWingCouncil = councilReport;
         SetWingReport(report, CaptureWingSource(report.Brief, report.Seed, "/wing council"));
+    }
+
+    private void HandleInfeasibleGrillAdjustment(
+        InfeasibleGrillAdjustment adjustment,
+        Action<InfeasibleGrillAdjustment>? baseCommit)
+    {
+        ArgumentNullException.ThrowIfNull(adjustment);
+        if (TryRejectWhileStudioBusy(out _))
+            return;
+
+        if (!string.IsNullOrWhiteSpace(adjustment.CustomGoalsAndCriteriaText))
+        {
+            activeFoilReq ??= DefaultFoilReq2.Value;
+            var extracted = StudioBriefExtractor.ExtractFromPlainText(adjustment.CustomGoalsAndCriteriaText, activeFoilReq);
+            if (extracted.MatchedAnyField)
+                AdoptRidingBrief(extracted.Document);
+            else
+                PersistFoilReqVersion(activeFoilReq);
+
+            string cleanCustom = SanitizeUserText(adjustment.CustomGoalsAndCriteriaText.Trim());
+            string turnPrompt = $"Other goal/criterion override: {cleanCustom}";
+            AppendStreamEntry("brief", turnPrompt, adjustment.SummaryLine);
+            PersistTurnToEnvelope("brief", turnPrompt, adjustment.SummaryLine, 0.0, mutatedGeometry: false);
+            RecordDecision("grill.apply", "applied", turnPrompt, $"{turnPrompt} — {adjustment.SummaryLine}", null);
+        }
+
+        baseCommit?.Invoke(adjustment);
     }
 
     private WingSource CaptureWingSource(WingDesignBrief brief, int seed, string command) =>

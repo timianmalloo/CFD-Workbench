@@ -298,6 +298,24 @@
                              Text="Sizing estimate only: 1D beam deflection and bend-twist coupling are an inferred preliminary sizing estimate, never a structural sign-off." />
                   <StackPanel x:Name="Stage1OptionsPanel"
                               Spacing="{StaticResource StackGap1}" />
+                  <Grid x:Name="Stage1OtherInputRow"
+                        IsVisible="False"
+                        ColumnDefinitions="*,Auto"
+                        ColumnSpacing="{StaticResource StackGap1}">
+                    <TextBox x:Name="Stage1OtherInputBox"
+                             Grid.Column="0"
+                             Classes="cli-prompt"
+                             Watermark="Other: specify custom goal, outline, or design criterion…"
+                             AutomationProperties.Name="Custom Stage 1 goal or criterion override"
+                             ToolTip.Tip="Enter a custom riding goal, planform outline family, or design criterion change" />
+                    <Button x:Name="Stage1OtherApplyButton"
+                            Grid.Column="1"
+                            Classes="cli-term-action"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            Content="Apply"
+                            AutomationProperties.Name="Apply custom Stage 1 goal or criterion override"
+                            ToolTip.Tip="Submit your custom goal or design criterion change to the design brief" />
+                  </Grid>
                   <WrapPanel Classes="toolbar-wrap">
                     <Button x:Name="Stage1SeedFromBriefButton" ToolTip.Tip="Create a local wing from the current brief"
                             Classes="primary"
@@ -359,6 +377,24 @@
                              Text="Choose target value for comparative edit." />
                   <StackPanel x:Name="EditGrillOptionsPanel"
                               Spacing="{StaticResource StackGap1}" />
+                  <Grid x:Name="EditGrillOtherInputRow"
+                        IsVisible="False"
+                        ColumnDefinitions="*,Auto"
+                        ColumnSpacing="{StaticResource StackGap1}">
+                    <TextBox x:Name="EditGrillOtherInputBox"
+                             Grid.Column="0"
+                             Classes="cli-prompt"
+                             Watermark="Other: enter custom value with units or target change…"
+                             AutomationProperties.Name="Custom refinement geometry or target override"
+                             ToolTip.Tip="Enter a custom numeric value with units or target change for this refinement" />
+                    <Button x:Name="EditGrillOtherApplyButton"
+                            Grid.Column="1"
+                            Classes="cli-term-action"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            Content="Apply"
+                            AutomationProperties.Name="Apply custom refinement geometry or target override"
+                            ToolTip.Tip="Submit your custom geometry value or target change" />
+                  </Grid>
                   <TextBlock x:Name="EditGrillHintText"
                              Classes="pnl-note"
                              TextWrapping="Wrap"
@@ -695,6 +731,32 @@
                         AutomationProperties.Name="Edit 2D Section at η" ToolTip.Tip="Open the section editor at the station nearest the slice" />
                 <Button x:Name="RunPolarSweepButton" Classes="viewport-chip" Content="Run Polar Sweep →"
                         AutomationProperties.Name="Run Polar Sweep" ToolTip.Tip="Open Experiments to configure a sweep over operating points" />
+                <!-- 1-Click Flow Visualization Presets -->
+                <ToggleButton x:Name="FlowPresetVelocityForcesChip"
+                              Classes="viewport-chip"
+                              Content="Velocity &amp; Forces"
+                              ToolTip.Tip="Show 3D velocity vectors and spanwise lift and drag forces without filter setup"
+                              AutomationProperties.Name="Velocity vectors and forces view" />
+                <ToggleButton x:Name="FlowPresetPressureSepChip"
+                              Classes="viewport-chip"
+                              Content="Pressure &amp; Separation"
+                              ToolTip.Tip="Show surface pressure distribution and boundary-layer flow separation zones"
+                              AutomationProperties.Name="Surface pressure and flow separation view" />
+                <ToggleButton x:Name="FlowPresetStreamlinesSliceChip"
+                              Classes="viewport-chip"
+                              Content="Streamlines &amp; Slices"
+                              ToolTip.Tip="Show 3D flow streamlines paired with the interactive spanwise section slice"
+                              AutomationProperties.Name="Streamlines and spanwise slices view" />
+                <ToggleButton x:Name="FlowPresetTipVorticesChip"
+                              Classes="viewport-chip"
+                              Content="Wingtip Vortices"
+                              ToolTip.Tip="Show 3D helical trailing wingtip vortex cores and wake rollup"
+                              AutomationProperties.Name="Wingtip vortices view" />
+                <ToggleButton x:Name="FlowPresetCavitationChip"
+                              Classes="viewport-chip"
+                              Content="Cavitation"
+                              ToolTip.Tip="Show cavitation inception speed and low-pressure cavitation pockets"
+                              AutomationProperties.Name="Cavitation view" />
                 <!-- Flow & Structural Layer Toggles -->
                 <ToggleButton x:Name="LayerSurfaceCpToggle" ToolTip.Tip="Show pressure coefficient on the wing surface"
                               Classes="viewport-chip"
@@ -739,12 +801,24 @@
               </WrapPanel>
             </Border>
 
-            <!-- Center: 3D Flow Viewport + Floating Section Slice Card | the side pane: live run curves and the pressure at the slice -->
-            <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+            <!-- Center: 3D Flow Viewport + Floating Section Slice Card | splitter | the side pane: live run curves and the pressure at the slice -->
+            <Grid x:Name="ViewerBodyGrid" Grid.Row="1" ColumnDefinitions="*,Auto,300">
+              <GridSplitter x:Name="FlowSidePaneSplitter"
+                            Grid.Column="1"
+                            Classes="studio-split"
+                            Width="{StaticResource StudioSplitterWidth}"
+                            ResizeDirection="Columns"
+                            ResizeBehavior="PreviousAndNext"
+                            Background="{DynamicResource LineBrush}"
+                            Focusable="True"
+                            AutomationProperties.Name="Resize run curves and speed curve side panel"
+                            ToolTip.Tip="Drag or press Left and Right arrows to resize the run curves and speed curve side panel (double-click to reset)" />
+
               <!-- The side pane (US-6a, US-7a): each part says what it waits for when it has nothing to show -->
               <Border x:Name="FlowSidePane"
-                      Grid.Column="1"
+                      Grid.Column="2"
                       Width="{StaticResource StudioSidePaneWidth}"
+                      HorizontalAlignment="Stretch"
                       Background="{DynamicResource SurfaceBrush}"
                       BorderBrush="{DynamicResource ViewportGridBrush}"
                       BorderThickness="{StaticResource HairlineThickness}">
@@ -791,10 +865,12 @@
               </Border>
 
               <studio:StudioFlowViewportControl x:Name="FlowViewport"
+                                                Grid.Column="0"
                                                 MinHeight="{StaticResource ResultsFieldCanvasMinHeight}" />
 
               <!-- A clicked hotspot's tip beside its pin: what it is, its station in the foil file, and the command put in the command line -->
               <Border x:Name="HotspotTipCard"
+                      Grid.Column="0"
                       HorizontalAlignment="Left"
                       VerticalAlignment="Top"
                       MaxWidth="{StaticResource GuidedTipCardMaxWidth}"
@@ -816,6 +892,7 @@
 
               <!-- Floating Section Slice Card (Root / Peak / Tip + Bidirectional Slider) -->
               <Border x:Name="SectionSliceCard"
+                      Grid.Column="0"
                       HorizontalAlignment="Right"
                       VerticalAlignment="Bottom"
                       Margin="{StaticResource ToastInset}"

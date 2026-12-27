@@ -21,8 +21,8 @@ public sealed record UnitPreferencesLoad(string Units, string ForceUnit, string 
 
 public sealed record CombViewLoad(double? Scale, int Density, bool Visible, string Outcome, IReadOnlyList<string> Codes, bool NeverWrite, bool SessionOnly, string? DiskSha256);
 
-/// <summary>Studio's prompt/viewer split ratio and prompt layout ("inline" or "docked") as read from <c>cfdw-display</c>, with the load outcome.</summary>
-public sealed record StudioLayoutLoad(double SplitRatio, string PromptLayout, string Outcome, IReadOnlyList<string> Codes, bool NeverWrite, bool SessionOnly, string? DiskSha256);
+/// <summary>Studio's prompt/viewer split ratio, prompt layout ("inline" or "docked"), and side-pane width as read from <c>cfdw-display</c>, with the load outcome.</summary>
+public sealed record StudioLayoutLoad(double SplitRatio, string PromptLayout, string Outcome, IReadOnlyList<string> Codes, bool NeverWrite, bool SessionOnly, string? DiskSha256, double SidePaneWidth = DisplayPreferences.DefaultStudioSidePaneWidth);
 
 /// <summary>
 /// <c>cfdw-display</c> version 1 (DN-5): the view settings of one installation user. <c>textSize</c> is a whole percent in
@@ -57,6 +57,9 @@ public static class DisplayPreferences
     public const double DefaultStudioSplitRatio = 0.38;
     public const double MinStudioSplitRatio = 0.25;
     public const double MaxStudioSplitRatio = 0.75;
+    public const double DefaultStudioSidePaneWidth = 300.0;
+    public const double MinStudioSidePaneWidth = 220.0;
+    public const double MaxStudioSidePaneWidth = 760.0;
     public const string PromptLayoutInline = "inline";
     public const string PromptLayoutDocked = "docked";
     public const string ForceMass = "mass";
@@ -68,12 +71,18 @@ public static class DisplayPreferences
     public static double ClampStudioSplitRatio(double ratio) =>
         double.IsFinite(ratio) ? Math.Clamp(ratio, MinStudioSplitRatio, MaxStudioSplitRatio) : DefaultStudioSplitRatio;
 
+    /// <summary>The Studio side-pane width a save writes: clamped to [220, 760]; a non-finite width is the default (300).</summary>
+    public static double ClampStudioSidePaneWidth(double width) =>
+        double.IsFinite(width) ? Math.Clamp(width, MinStudioSidePaneWidth, MaxStudioSidePaneWidth) : DefaultStudioSidePaneWidth;
+
     private static bool InStudioRange(double ratio) => double.IsFinite(ratio) && ratio >= MinStudioSplitRatio && ratio <= MaxStudioSplitRatio;
+    private static bool InStudioSidePaneWidthRange(double width) => double.IsFinite(width) && width >= MinStudioSidePaneWidth && width <= MaxStudioSidePaneWidth;
 
     public sealed record DisplayParse(int TextSize, IReadOnlyList<string> Codes, bool NeverWrite, string Units = Metric,
         double? CombScale = null, int CombDensity = DefaultCombDensity, bool CombVisible = false,
         double StudioSplitRatio = DefaultStudioSplitRatio, string StudioPromptLayout = PromptLayoutInline,
-        string ForceUnit = ForceMass, string SpeedUnit = SpeedKnots);
+        string ForceUnit = ForceMass, string SpeedUnit = SpeedKnots,
+        double StudioSidePaneWidth = DefaultStudioSidePaneWidth);
 
     public static DisplayParse Parse(ReadOnlySpan<byte> bytes)
     {
@@ -89,7 +98,7 @@ public static class DisplayPreferences
             var names = new HashSet<string>(StringComparer.Ordinal);
             foreach (var property in doc.RootElement.EnumerateObject())
                 if (property.Name is not ("format" or "version" or "textSize" or "units" or "combScale" or "combDensity" or "combVisible"
-                        or "studioSplitRatio" or "studioPromptLayout" or "forceUnit" or "speedUnit")
+                        or "studioSplitRatio" or "studioPromptLayout" or "forceUnit" or "speedUnit" or "studioSidePaneWidth")
                     || !names.Add(property.Name)) return Unreadable();
             if (!doc.RootElement.TryGetProperty("textSize", out var value)) return Unreadable();
             bool valueFault = false;
@@ -148,7 +157,15 @@ public static class DisplayPreferences
                 if (text is SpeedKnots or SpeedMetersPerSecond) speedUnit = text;
                 else valueFault = true;
             }
-            return new DisplayParse(size, valueFault ? ["DISPLAY-SCHEMA"] : [], valueFault, units, scale, density, visible, split, layout, forceUnit, speedUnit);
+            double sidePaneWidth = DefaultStudioSidePaneWidth;
+            if (doc.RootElement.TryGetProperty("studioSidePaneWidth", out var sideWidthValue))
+            {
+                if (sideWidthValue.ValueKind == JsonValueKind.Number && sideWidthValue.TryGetDouble(out double px) && InStudioSidePaneWidthRange(px))
+                    sidePaneWidth = px;
+                else
+                    valueFault = true;
+            }
+            return new DisplayParse(size, valueFault ? ["DISPLAY-SCHEMA"] : [], valueFault, units, scale, density, visible, split, layout, forceUnit, speedUnit, sidePaneWidth);
         }
         catch (Exception)
         {
@@ -163,9 +180,11 @@ public static class DisplayPreferences
     /// </summary>
     public static byte[] Serialize(int textSize, string units = Metric, double? combScale = null, int combDensity = DefaultCombDensity, bool combVisible = false,
         double studioSplitRatio = DefaultStudioSplitRatio, string studioPromptLayout = PromptLayoutInline,
-        string forceUnit = ForceMass, string speedUnit = SpeedKnots)
+        string forceUnit = ForceMass, string speedUnit = SpeedKnots,
+        double studioSidePaneWidth = DefaultStudioSidePaneWidth)
     {
         ArgumentOutOfRangeException.ThrowIfNotEqual(InStudioRange(studioSplitRatio), true, nameof(studioSplitRatio));
+        ArgumentOutOfRangeException.ThrowIfNotEqual(InStudioSidePaneWidthRange(studioSidePaneWidth), true, nameof(studioSidePaneWidth));
         ArgumentOutOfRangeException.ThrowIfNotEqual(studioPromptLayout is PromptLayoutInline or PromptLayoutDocked, true, nameof(studioPromptLayout));
         ArgumentOutOfRangeException.ThrowIfNotEqual(forceUnit is ForceMass or ForceNewtons, true, nameof(forceUnit));
         ArgumentOutOfRangeException.ThrowIfNotEqual(speedUnit is SpeedKnots or SpeedMetersPerSecond, true, nameof(speedUnit));
@@ -188,6 +207,7 @@ public static class DisplayPreferences
             if (studioPromptLayout != PromptLayoutInline) writer.WriteString("studioPromptLayout", studioPromptLayout);
             if (forceUnit != ForceMass) writer.WriteString("forceUnit", forceUnit);
             if (speedUnit != SpeedKnots) writer.WriteString("speedUnit", speedUnit);
+            if (Math.Abs(studioSidePaneWidth - DefaultStudioSidePaneWidth) > 1e-6) writer.WriteNumber("studioSidePaneWidth", studioSidePaneWidth);
             writer.WriteEndObject();
         }
         return buffer.WrittenSpan.ToArray();
@@ -234,6 +254,8 @@ public sealed class PreferenceStore(string root, Func<IProjectStore> storeFactor
     private double studioSplitWanted = DisplayPreferences.DefaultStudioSplitRatio;
     private string studioLayoutWanted = DisplayPreferences.PromptLayoutInline;
     private bool studioSet;
+    private double studioSidePaneWidthWanted = DisplayPreferences.DefaultStudioSidePaneWidth;
+    private bool studioSidePaneWidthSet;
 
     private string LayoutDir => Path.Combine(root, "layout");
     private string RecentDir => Path.Combine(root, "recent");
@@ -632,6 +654,7 @@ public sealed class PreferenceStore(string root, Func<IProjectStore> storeFactor
             if (!speedUnitSet) speedUnitWanted = parsed.SpeedUnit;
             if (!combSet) (combScaleWanted, combDensityWanted, combVisibleWanted) = (parsed.CombScale, parsed.CombDensity, parsed.CombVisible);
             if (!studioSet) (studioSplitWanted, studioLayoutWanted) = (parsed.StudioSplitRatio, parsed.StudioPromptLayout);
+            if (!studioSidePaneWidthSet) studioSidePaneWidthWanted = parsed.StudioSidePaneWidth;
         }
         return (new TextSizeLoad(parsed.TextSize, "restored", [], false, false, read.DiskSha256), parsed);
     }
@@ -705,6 +728,7 @@ public sealed class PreferenceStore(string root, Func<IProjectStore> storeFactor
             if (!speedUnitSet) speedUnitWanted = parsed.SpeedUnit;
             if (!combSet) (combScaleWanted, combDensityWanted, combVisibleWanted) = (parsed.CombScale, parsed.CombDensity, parsed.CombVisible);
             if (!studioSet) (studioSplitWanted, studioLayoutWanted) = (parsed.StudioSplitRatio, parsed.StudioPromptLayout);
+            if (!studioSidePaneWidthSet) studioSidePaneWidthWanted = parsed.StudioSidePaneWidth;
         }
         var retry = await Write(DisplayPath, DisplayImage(), read.DiskSha256, ct).ConfigureAwait(false);
         if (retry.Code == "OK")
@@ -719,7 +743,7 @@ public sealed class PreferenceStore(string root, Func<IProjectStore> storeFactor
 
     private byte[] DisplayImage()
     {
-        lock (sync) return DisplayPreferences.Serialize(textSizeWanted, unitsWanted, combScaleWanted, combDensityWanted, combVisibleWanted, studioSplitWanted, studioLayoutWanted, forceUnitWanted, speedUnitWanted);
+        lock (sync) return DisplayPreferences.Serialize(textSizeWanted, unitsWanted, combScaleWanted, combDensityWanted, combVisibleWanted, studioSplitWanted, studioLayoutWanted, forceUnitWanted, speedUnitWanted, studioSidePaneWidthWanted);
     }
 
     /// <summary>
@@ -800,26 +824,36 @@ public sealed class PreferenceStore(string root, Func<IProjectStore> storeFactor
     }
 
     /// <summary>
-    /// Reads Studio's split ratio and prompt layout from the same <c>cfdw-display</c> file, with the outcomes of <see cref="LoadTextSizeAsync"/>.
-    /// An absent member, an absent file and an unreadable file read 0.38 and inline; a value fault defaults its own member only.
+    /// Reads Studio's split ratio, prompt layout, and side-pane width from the same <c>cfdw-display</c> file, with the outcomes of <see cref="LoadTextSizeAsync"/>.
+    /// An absent member, an absent file and an unreadable file read 0.38, inline, and 300; a value fault defaults its own member only.
     /// </summary>
     public async Task<StudioLayoutLoad> LoadStudioLayoutAsync(CancellationToken ct)
     {
         var load = await LoadDisplayAsync(ct).ConfigureAwait(false);
         var parse = load.Parse;
-        return new StudioLayoutLoad(parse.StudioSplitRatio, parse.StudioPromptLayout, load.Text.Outcome, load.Text.Codes, load.Text.NeverWrite, load.Text.SessionOnly, load.Text.DiskSha256);
+        return new StudioLayoutLoad(parse.StudioSplitRatio, parse.StudioPromptLayout, load.Text.Outcome, load.Text.Codes, load.Text.NeverWrite, load.Text.SessionOnly, load.Text.DiskSha256, parse.StudioSidePaneWidth);
     }
 
     /// <summary>
-    /// Writes Studio's split ratio (clamped to [0.25, 0.75]) and prompt layout beside the other display settings; members this session
-    /// never set keep what the file held. An unknown layout is <c>rejected</c>/<c>DISPLAY-SCHEMA</c>. Outcomes as <see cref="SaveTextSizeAsync"/>.
+    /// Writes Studio's split ratio (clamped to [0.25, 0.75]), prompt layout, and optional side-pane width (clamped to [220, 760]) beside the
+    /// other display settings; members this session never set keep what the file held. An unknown layout is <c>rejected</c>/<c>DISPLAY-SCHEMA</c>.
+    /// Outcomes as <see cref="SaveTextSizeAsync"/>.
     /// </summary>
-    public async Task<PrefSave> SaveStudioLayoutAsync(double splitRatio, string promptLayout, CancellationToken ct)
+    public async Task<PrefSave> SaveStudioLayoutAsync(double splitRatio, string promptLayout, CancellationToken ct, double? sidePaneWidth = null)
     {
         if (promptLayout is not (DisplayPreferences.PromptLayoutInline or DisplayPreferences.PromptLayoutDocked))
             return new PrefSave("rejected", "DISPLAY-SCHEMA", false, false, false, null);
         double clamped = DisplayPreferences.ClampStudioSplitRatio(splitRatio);
-        lock (sync) { (studioSplitWanted, studioLayoutWanted, studioSet) = (clamped, promptLayout, true); }
+        double? clampedWidth = sidePaneWidth.HasValue ? DisplayPreferences.ClampStudioSidePaneWidth(sidePaneWidth.Value) : null;
+        lock (sync)
+        {
+            (studioSplitWanted, studioLayoutWanted, studioSet) = (clamped, promptLayout, true);
+            if (clampedWidth is { } w)
+            {
+                studioSidePaneWidthWanted = w;
+                studioSidePaneWidthSet = true;
+            }
+        }
         return await SaveDisplayAsync(ct).ConfigureAwait(false);
     }
 

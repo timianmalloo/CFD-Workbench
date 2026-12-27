@@ -16,6 +16,7 @@ using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.Explain;
 using CfdWorkbench.Core.Notebook;
+using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Desktop.Assistant;
 using CfdWorkbench.Desktop.Common;
 using CfdWorkbench.Desktop.Shell;
@@ -349,9 +350,94 @@ public partial class NotebookWorkspaceView : UserControl
             PreferImperialDisplay: prefs.System == Units.Imperial);
     }
 
+    private static FoilReq2Document ToFoilReq2(FoilReqDocument doc) =>
+        new(
+            FoilReq2Document.CurrentVersion,
+            doc.Brief,
+            doc.Rider,
+            doc.Water,
+            doc.Envelope,
+            null,
+            doc.References,
+            doc.Objectives,
+            doc.Maneuvers,
+            doc.OpenQuestions);
+
+    private void PersistCustomCriteriaToStudioEnvelope(FoilReq2Document updatedDoc2, string customText, string summaryLine)
+    {
+        if (controller is null) return;
+        StudioSessionRecord? studioSession;
+        try { studioSession = controller.ActiveSession.ReadStudioSession(); }
+        catch (ContractError) { studioSession = null; }
+
+        studioSession ??= new StudioSessionRecord(
+            SessionId: Guid.NewGuid().ToString("D"),
+            Title: "Notebook brief",
+            CreatedUtc: DateTimeOffset.UtcNow,
+            FoilReqs: [],
+            SimReqs: [],
+            Turns: [],
+            ProofFacts: [],
+            ContentHash: "");
+        string contentHash = FoilReq2Serializer.ComputeContentHash(updatedDoc2);
+        var reqList = studioSession.FoilReqs.ToList();
+        string reqVerId;
+        var existing = reqList.LastOrDefault(r => string.Equals(r.ContentHash, contentHash, StringComparison.Ordinal));
+        if (existing is not null)
+        {
+            reqVerId = existing.ReqVersionId;
+        }
+        else
+        {
+            string? parentId = reqList.Count > 0 ? reqList[^1].ReqVersionId : null;
+            var created = StudioRecords.CreateFoilReqVersion(updatedDoc2, $"v2.{reqList.Count + 1}", parentId);
+            reqList.Add(created);
+            reqVerId = created.ReqVersionId;
+        }
+
+        string cleanNote = $"Other goal/criterion override: {customText.Trim()}";
+        var turn = StudioRecords.CreateTurn(
+            kind: "brief",
+            body: cleanNote,
+            reqVersionId: reqVerId,
+            acceptedId: controller.ActiveSession.CurrentAcceptedId,
+            surfaceHash: controller.Inspection?.Authored.Binding.SurfaceHash,
+            receiptSummary: summaryLine);
+        var decision = StudioRecords.CreateDecision(
+            decisionKind: "grill.apply",
+            outcome: "applied",
+            prompt: cleanNote,
+            rationale: summaryLine,
+            appliedRepairs: [cleanNote]);
+
+        var nextStudio = StudioRecords.FinalizeSession(studioSession with
+        {
+            FoilReqs = reqList,
+            Turns = [.. studioSession.Turns, turn],
+            Decisions = [.. (studioSession.Decisions ?? []), decision]
+        });
+        controller.ActiveSession.RecordStudioSession(nextStudio);
+    }
+
     private void HandleInfeasibleGrillAdjustment(InfeasibleGrillAdjustment adjustment)
     {
         ArgumentNullException.ThrowIfNull(adjustment);
+        if (!string.IsNullOrWhiteSpace(adjustment.CustomGoalsAndCriteriaText))
+        {
+            var baseDoc2 = currentDoc is not null
+                ? ToFoilReq2(currentDoc)
+                : StudioBriefExtractor.ExtractFromPlainText("").Document;
+            var extracted = StudioBriefExtractor.ExtractFromPlainText(adjustment.CustomGoalsAndCriteriaText, baseDoc2);
+            var updatedDoc2 = extracted.MatchedAnyField ? extracted.Document : baseDoc2;
+            AppendGrillMutation(
+                updatedDoc2.ToFoilReq1Document(),
+                questionId: "infeasible-other",
+                action: "other",
+                selectedOptionId: null,
+                customAnswer: adjustment.CustomGoalsAndCriteriaText.Trim());
+            PersistCustomCriteriaToStudioEnvelope(updatedDoc2, adjustment.CustomGoalsAndCriteriaText, adjustment.SummaryLine);
+        }
+
         PromptInputBox.Text = $"Apply parameter walkthrough choices: {adjustment.SummaryLine}";
         NotebookTradeoffHintText.Text = adjustment.SummaryLine;
         controller?.RecordAudit(
@@ -1097,6 +1183,18 @@ public partial class NotebookWorkspaceView : UserControl
         {
             GrillErrorText.IsVisible = false;
             var nextDoc = GrillTreeEngine.ResolveQuestion(currentDoc, activeQ.QuestionId, optionId, customAnswer);
+            if (!string.IsNullOrWhiteSpace(customAnswer))
+            {
+                var extracted = StudioBriefExtractor.ExtractFromPlainText(customAnswer, ToFoilReq2(nextDoc));
+                if (extracted.MatchedAnyField)
+                {
+                    nextDoc = extracted.Document.ToFoilReq1Document();
+                    PersistCustomCriteriaToStudioEnvelope(
+                        extracted.Document,
+                        customAnswer,
+                        $"Updated brief criteria ({string.Join(", ", extracted.SummaryParts)}).");
+                }
+            }
             AppendGrillMutation(nextDoc, activeQ.QuestionId, "answer", optionId, customAnswer);
             return true;
         }
@@ -1267,6 +1365,15 @@ public partial class NotebookWorkspaceView : UserControl
             {
                 if (AnswerActiveGrill(null, GrillCustomAnswerBox.Text))
                     GrillCustomAnswerBox.Text = "";
+            }
+        };
+        GrillCustomAnswerBox.KeyDown += (_, args) =>
+        {
+            if (args.Key == Key.Enter && !string.IsNullOrWhiteSpace(GrillCustomAnswerBox.Text))
+            {
+                if (AnswerActiveGrill(null, GrillCustomAnswerBox.Text))
+                    GrillCustomAnswerBox.Text = "";
+                args.Handled = true;
             }
         };
         GrillSkipButton.Click += (_, _) => SkipActiveGrill();
@@ -1915,6 +2022,33 @@ public partial class NotebookWorkspaceView : UserControl
             btn.Click += (_, _) => AnswerActiveGrill(optId);
             GrillOptionsPanel.Children.Add(btn);
         }
+
+        var otherTopGrid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var otherLabelTb = new TextBlock
+        {
+            Text = "Other — specify custom goal or criterion change…",
+            FontWeight = FontWeight.SemiBold,
+            TextWrapping = TextWrapping.Wrap
+        };
+        Grid.SetColumn(otherLabelTb, 0);
+        otherTopGrid.Children.Add(otherLabelTb);
+        var otherImpactTb = new TextBlock
+        {
+            Text = "Enter a custom riding goal, design criterion, or engineering value below.",
+            Classes = { "pnl-note" },
+            TextWrapping = TextWrapping.Wrap
+        };
+        var otherBtn = new Button
+        {
+            Name = "GrillOtherOptionButton",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = new StackPanel { Spacing = 2, Children = { otherTopGrid, otherImpactTb } }
+        };
+        AutomationProperties.SetName(otherBtn, "Other — specify custom goal or criterion change");
+        ToolTip.SetTip(otherBtn, "Focus the custom input box to specify a custom goal, criterion, or engineering value");
+        otherBtn.Click += (_, _) => Dispatcher.UIThread.Post(() => GrillCustomAnswerBox.Focus(), DispatcherPriority.Input);
+        GrillOptionsPanel.Children.Add(otherBtn);
     }
 
     private void RenderRefusedCard(bool isRefused)
