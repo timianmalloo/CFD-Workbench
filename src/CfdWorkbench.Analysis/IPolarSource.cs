@@ -27,10 +27,10 @@ public sealed record PolarResult(PolarSample Sample, IReadOnlyList<string> Outsi
     public bool SectionUnvalidated =>
         OutsideBracketReasons.Any(reason => reason.StartsWith("section ", StringComparison.Ordinal));
 
-    /// <summary>Stable availability code. Re takes priority when a low-Re tip is outside several axes. The section family is a flag, not a refusal.</summary>
+    /// <summary>Re takes priority. The ±6° validation flag stays advisory within the pre-stall interval.</summary>
     public string? AvailabilityCode =>
         OutsideBracketReasons.Any(reason => reason.StartsWith("Re ", StringComparison.Ordinal)) ? "ANA-POLAR-RE-OUTSIDE" :
-        OutsideBracketReasons.Any(reason => reason.StartsWith("alpha ", StringComparison.Ordinal)) ? "ANA-POLAR-ALPHA-OUTSIDE" :
+        Sample.AlphaDeg is < -12.0 or > 14.5 ? "ANA-POLAR-ALPHA-OUTSIDE" :
         OutsideBracketReasons.Any(reason => reason.StartsWith("Ncrit ", StringComparison.Ordinal)) ? "ANA-POLAR-NCRIT-OUTSIDE" :
         !Sample.Converged ? "ANA-POLAR-NOT-CONVERGED" : null;
 }

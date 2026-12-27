@@ -98,6 +98,10 @@ public static class StudioBriefExtractor
         @"(?:\bbetween\s+(\d+(?:\.\d+)?)\s*(?:cm2|cm\u00B2|m2|m\u00B2)?\s+and\s+(\d+(?:\.\d+)?)\s*(cm2|cm\u00B2|m2|m\u00B2)|\b(\d+(?:\.\d+)?)\s*(?:cm2|cm\u00B2|m2|m\u00B2)?\s*(?:to|-|\.\.|\u2013)\s*(\d+(?:\.\d+)?)\s*(cm2|cm\u00B2|m2|m\u00B2))(?![A-Za-z0-9_])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    private static readonly Regex CompactAreaRegex = new(
+        @"\b(?:smaller\s+is\s+better|compact|as\s+small\s+as)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private static readonly Regex AreaRegex = new(
         @"\b(\d+(?:\.\d+)?)\s*(cm2|cm\u00B2|m2|m\u00B2)(?![A-Za-z0-9_])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -131,7 +135,11 @@ public static class StudioBriefExtractor
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex TakeoffSpeedRegex = new(
-        @"\b(?:take-?off|stall|low-?end)\s*(?:speed|velocity)?[^0-9\n]{0,16}?(\d+(?:\.\d+)?)\s*(?:kn|kts|knots?)\b",
+        @"\b(?:take-?off|stall|low-?end)[\s_]*(?:speed|velocity)?[^0-9\n]{0,16}?(\d+(?:\.\d+)?)\s*(?:kn|kts?|knots?)\b(?!\s+of\s+(?:true\s+)?wind\b)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex WindSpeedRegex = new(
+        @"\b(\d+(?:\.\d+)?)\s*(?:kn|kts?|knots?)\s+of\s+(?:true\s+)?wind\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex WaveDropSpeedRegex = new(
@@ -260,10 +268,10 @@ public static class StudioBriefExtractor
                 continue;
             string rawUnit = unitTok.ToLowerInvariant();
             double factor = rawUnit.StartsWith('m') ? 10_000.0 : 1.0;
-            double midCm2 = 0.5 * (aMin + aMax) * factor;
-            if (midCm2 is >= 250.0 and <= 3500.0)
+            double targetCm2 = (CompactAreaRegex.IsMatch(text) ? aMin + 0.35 * (aMax - aMin) : 0.5 * (aMin + aMax)) * factor;
+            if (targetCm2 is >= 250.0 and <= 3500.0)
             {
-                var areaQty = new FoilReqQty(Math.Round(midCm2, 1), "cm2");
+                var areaQty = new FoilReqQty(Math.Round(targetCm2, 1), "cm2");
                 ReplaceOrAdd(
                     envelope,
                     c => c.Key == "target_area",
@@ -399,6 +407,21 @@ public static class StudioBriefExtractor
                 new FoilReqObjective("takeoff_speed", "<=", new FoilReqQty(toKn, "kn"), null, false, new FoilReqPriority("high"), stated));
             matched = true;
             summaries.Add(string.Create(CultureInfo.InvariantCulture, $"takeoff <= {toKn:0.#} kn"));
+        }
+        else if (baseDoc.FindObjective("takeoff_speed")?.Tag.Kind != "@stated" &&
+                 WindSpeedRegex.Match(text) is { Success: true } wind &&
+                 TryParseDouble(wind.Groups[1].Value, out double windKn) && windKn > 0)
+        {
+            double releaseKn = Math.Max(10.2, Math.Round(windKn * 1.04, 1));
+            double peakKn = Math.Round(Math.Max(21.0, windKn * 2.1), 1);
+            var inferred = new FoilReqTag("@inferred");
+            ReplaceOrAdd(objectives, o => o.Key == "takeoff_speed",
+                new FoilReqObjective("takeoff_speed", "<=", new FoilReqQty(releaseKn, "kn"), null, false, new FoilReqPriority("high"), inferred));
+            if (baseDoc.FindObjective("top_speed")?.Tag.Kind != "@stated")
+                ReplaceOrAdd(objectives, o => o.Key == "top_speed",
+                    new FoilReqObjective("top_speed", ">=", new FoilReqQty(peakKn, "kn"), null, false, new FoilReqPriority("medium"), inferred));
+            matched = true;
+            summaries.Add(string.Create(CultureInfo.InvariantCulture, $"takeoff <= {releaseKn:0.#} kn from {windKn:0.#} kn wind"));
         }
 
         var cruise = Regex.Match(text, @"(?i)\bcruise(?: speed)?\s*(\d+(?:\.\d+)?)\s*(?:to|-|\.\.|–)\s*(\d+(?:\.\d+)?)\s*(?:kn|kts?|knots?)\b");

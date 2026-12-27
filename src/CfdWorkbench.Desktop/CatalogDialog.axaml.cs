@@ -9,6 +9,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.WingDesign;
 using System.Globalization;
 
 namespace CfdWorkbench.Desktop;
@@ -25,6 +26,8 @@ public partial class CatalogDialog : Window
     private int countTicket;
     private bool replacing;
     private bool importing;
+    private string? otherSearch;
+    private readonly object? sectionSearchTip;
     private (string Hash, string Note)? pendingImportNote;
     // The row whose Enter arrived during its fit; the apply runs when that row's preview lands.
     private ListBoxItem? armedApply;
@@ -42,6 +45,12 @@ public partial class CatalogDialog : Window
             _ = Task.Delay(delay).ContinueWith(_ => Dispatcher.UIThread.Post(action), TaskScheduler.Default);
         });
         InitializeComponent();
+        sectionSearchTip = ToolTip.GetTip(SearchBox);
+        CatalogSectionsTabButton.Click += (_, _) => SwitchCatalog(false);
+        CatalogOutlinesTabButton.Click += (_, _) => SwitchCatalog(true);
+        OutlineList.SelectionChanged += (_, _) => ShowOutlineDetails();
+        OutlineList.KeyDown += OnListKeyDown;
+        ApplyOutlineButton.Click += (_, _) => ConfirmOutline();
         ImportDatButton.Content = Labels.CatalogImportDatButton;
         AutomationProperties.SetControlTypeOverride(SearchBox, AutomationControlType.ComboBox);
         AutomationProperties.SetControlTypeOverride(SectionList, AutomationControlType.List);
@@ -77,15 +86,92 @@ public partial class CatalogDialog : Window
 
     public int ActiveOption => SectionList.SelectedItem is ListBoxItem item ? options.IndexOf(item) : -1;
 
-    public void FlushMatchCount() => MatchCount.Text = $"{options.Count} sections match";
+    public WingfoilOutlinePreset? SelectedOutlinePreset { get; private set; }
+
+    public void FlushMatchCount() => MatchCount.Text = OutlineList.IsVisible
+        ? $"{OutlineList.ItemCount} outlines match" : $"{options.Count} sections match";
+
+    private void SwitchCatalog(bool outlines)
+    {
+        if (importing || replacing || !CatalogOutlinesTabButton.IsEnabled) outlines = OutlineList.IsVisible;
+        CatalogOutlinesTabButton.IsChecked = outlines;
+        CatalogSectionsTabButton.IsChecked = !outlines;
+        if (outlines == OutlineList.IsVisible) return;
+
+        OutlineList.IsVisible = ApplyOutlineButton.IsVisible = outlines;
+        SectionList.IsVisible = ReplaceButton.IsVisible = !outlines;
+        if (outlines)
+        {
+            DropArmedApply();
+            controller.ClearCatalogPreview();
+            UseSourceThickness.IsVisible = ChainButton.IsVisible = ImportDatButton.IsVisible = false;
+        }
+        Title = CatalogHeading.Text = outlines ? "Select a planform outline" : "Replace from catalog";
+        AutomationProperties.SetName(SearchBox, outlines ? "Search planform outlines" : "Search sections");
+        AutomationProperties.SetName(MatchCount, outlines ? "Outlines match count" : "Sections match count");
+        AutomationProperties.SetName(DetailLine, outlines ? "Selected outline details" : "Selected section details");
+        ToolTip.SetTip(SearchBox, outlines ? "Filter by outline, arch, discipline or section. Use arrows to browse and Enter to select." : sectionSearchTip);
+        (otherSearch, SearchBox.Text) = (SearchBox.Text, otherSearch);
+        Filter();
+        SearchBox.Focus();
+    }
+
+    private void FilterOutlines(string query)
+    {
+        OutlineList.Items.Clear();
+        foreach (var p in WingfoilOutlineCatalog.All)
+        {
+            string searchable = $"{p.DisplayName} {p.Id} {p.Discipline} {p.Outline} {p.Arch} {p.RootProfileId} {p.MidProfileId} {p.TipProfileId}";
+            if (!searchable.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
+            var item = new ListBoxItem { Content = p.DisplayName, Tag = p };
+            AutomationProperties.SetName(item, p.DisplayName);
+            ToolTip.SetTip(item, p.DisplayName);
+            item.DoubleTapped += (_, _) => { OutlineList.SelectedItem = item; ConfirmOutline(); };
+            OutlineList.Items.Add(item);
+        }
+        if (OutlineList.ItemCount > 0) OutlineList.SelectedIndex = 0;
+        ShowOutlineDetails();
+    }
+
+    private void ShowOutlineDetails()
+    {
+        if (OutlineList.SelectedItem is not ListBoxItem { Tag: WingfoilOutlinePreset p })
+        {
+            ApplyOutlineButton.IsEnabled = false;
+            DetailLine.Text = "No outlines match. Try an arch, discipline or section name.";
+            return;
+        }
+        ApplyOutlineButton.IsEnabled = true;
+        DetailLine.Text = string.Create(CultureInfo.InvariantCulture,
+            $"{p.DisplayName} · {p.Discipline}\n" +
+            $"At 90 kg · {p.ReferenceAreaCm2At90Kg} cm² · {p.ReferenceSpanMmAt90Kg} mm span · AR {p.AspectRatioMin}–{p.AspectRatioMax}\n" +
+            $"{p.Arch} {p.ArchAngleDeg}° · Taper {p.TaperRatio} · Sweep {p.SweepQuarterChordDeg}° · Washout {p.WashoutDeg}°\n" +
+            $"Root · {p.RootProfileId} · {p.RootThicknessRatio * 100:0.#}% t/c\n" +
+            $"55% · {p.MidProfileId} · {p.MidThicknessRatio * 100:0.#}% t/c\n" +
+            $"Tip · {p.TipProfileId} · {p.TipThicknessRatio * 100:0.#}% t/c");
+    }
+
+    private void ConfirmOutline()
+    {
+        if (!OutlineList.IsVisible || OutlineList.SelectedItem is not ListBoxItem { Tag: WingfoilOutlinePreset preset }) return;
+        SelectedOutlinePreset = preset;
+        Close();
+    }
 
     private void Filter()
     {
+        int ticket = ++countTicket;
+        schedule(TimeSpan.FromMilliseconds(300), () => { if (ticket == countTicket && IsVisible) FlushMatchCount(); });
+        string query = SearchBox.Text?.Trim() ?? "";
+        if (OutlineList.IsVisible)
+        {
+            FilterOutlines(query);
+            return;
+        }
         ClearActiveStatus();
         options.Clear();
         SectionList.SelectedItem = null;
         SectionList.Items.Clear();
-        string query = SearchBox.Text?.Trim() ?? "";
         if (!this.TryFindResource("CompactTargetSize", ActualThemeVariant, out var targetSize) || targetSize is not double rowHeight)
             throw new InvalidOperationException("CompactTargetSize token is missing");
         foreach (var (family, title) in new[]
@@ -133,8 +219,6 @@ public partial class CatalogDialog : Window
                     IsEnabled = false
                 });
         }
-        int ticket = ++countTicket;
-        schedule(TimeSpan.FromMilliseconds(300), () => { if (ticket == countTicket && IsVisible) FlushMatchCount(); });
         if (options.Count == 0)
         {
             controller.ClearCatalogPreview();
@@ -167,11 +251,7 @@ public partial class CatalogDialog : Window
             Move(args.Key == Key.Down ? 1 : -1);
             args.Handled = true;
         }
-        else if (args.Key is Key.Enter or Key.Return)
-        {
-            args.Handled = true;
-            _ = ApplyAsync(ReplaceScope.Draft);
-        }
+        else OnListKeyDown(sender, args);
     }
 
     private void OnListKeyDown(object? sender, KeyEventArgs args)
@@ -179,12 +259,20 @@ public partial class CatalogDialog : Window
         if (args.Key is Key.Enter or Key.Return)
         {
             args.Handled = true;
-            _ = ApplyAsync(ReplaceScope.Draft);
+            if (OutlineList.IsVisible) ConfirmOutline();
+            else _ = ApplyAsync(ReplaceScope.Draft);
         }
     }
 
     private void Move(int delta)
     {
+        if (OutlineList.IsVisible)
+        {
+            if (OutlineList.ItemCount == 0) return;
+            OutlineList.SelectedIndex = Math.Clamp(OutlineList.SelectedIndex + delta, 0, OutlineList.ItemCount - 1);
+            OutlineList.ScrollIntoView(OutlineList.SelectedIndex);
+            return;
+        }
         if (options.Count == 0) return;
         int next = Math.Clamp(ActiveOption + delta, 0, options.Count - 1);
         SectionList.SelectedItem = options[next];
@@ -232,6 +320,7 @@ public partial class CatalogDialog : Window
 
     private void OnPreviewChanged()
     {
+        if (OutlineList.IsVisible) return;
         if (SectionList.SelectedItem is not ListBoxItem { Tag: CatalogChoice choice } item) return;
         if (controller.CurrentPreview is { } preview && Equals(controller.PreviewChoice, choice))
         {
@@ -407,18 +496,23 @@ public partial class CatalogDialog : Window
                 landed.TrySetResult();
         }
         controller.PreviewChanged += Changed;
+        CatalogOutlinesTabButton.IsEnabled = false;
         try
         {
             controller.PreviewReplace(choice, ReplaceScope.BlendChain);
             await landed.Task;
             if (controller.CurrentPreview is not null) await ApplyAsync(ReplaceScope.BlendChain);
         }
-        finally { controller.PreviewChanged -= Changed; }
+        finally
+        {
+            controller.PreviewChanged -= Changed;
+            CatalogOutlinesTabButton.IsEnabled = true;
+        }
     }
 
     private async Task ApplyAsync(ReplaceScope scope)
     {
-        if (replacing || SectionList.SelectedItem is not ListBoxItem { Tag: CatalogChoice choice } item ||
+        if (OutlineList.IsVisible || replacing || SectionList.SelectedItem is not ListBoxItem { Tag: CatalogChoice choice } item ||
             choice is CatalogChoice.Catalog { Entry.DisabledReason: not null } or CatalogChoice.Damaged)
             return;
         if (controller.CurrentPreview is null)

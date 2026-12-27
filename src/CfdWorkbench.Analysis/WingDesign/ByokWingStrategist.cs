@@ -123,8 +123,8 @@ public sealed class ByokWingStrategist
         WingStrategyCandidateRecord byokCandidate;
         try
         {
-            if (!Enum.TryParse<PlanformOutline>(proposal.PlanformOutline, ignoreCase: true, out var outline) ||
-                !Enum.TryParse<ArchFamily>(proposal.ArchFamily, ignoreCase: true, out var arch))
+            if (!TryParseFamily(proposal.PlanformOutline, out PlanformOutline outline) ||
+                !TryParseFamily(proposal.ArchFamily, out ArchFamily arch))
             {
                 return FallbackReport(brief, candidateCount, stationCount, seed,
                     "BYOK returned unknown planform or arch family (WING-STRATEGY-INVALID).", cancellation);
@@ -235,6 +235,13 @@ public sealed class ByokWingStrategist
             ValidationContext: validationInput);
 
         return (request, validationInput);
+    }
+
+    internal static bool TryParseFamily<T>(string name, out T family) where T : struct, Enum
+    {
+        string normalized = name.Trim().Replace("-", "");
+        return Enum.TryParse(normalized, ignoreCase: true, out family) &&
+            normalized.Equals(Enum.GetName(family), StringComparison.OrdinalIgnoreCase);
     }
 
     private static string Signature(WingStrategyCandidateRecord c) =>
