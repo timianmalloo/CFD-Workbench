@@ -230,7 +230,7 @@ public static class LocalFlowBundleSynthesizer
 
         // Hotspot pins: peak suction & minimum Cf,x
         var pins = new List<FlowHotspotPin>(3);
-        var minCpSample = surfaceSamples.Where(s => s.Eta >= 0).MinBy(s => s.Cp);
+        var minCpSample = surfaceSamples.Where(s => IsFiniteSample(s) && s.Eta >= 0).MinBy(s => s.Cp);
         if (minCpSample is not null)
         {
             pins.Add(new FlowHotspotPin(
@@ -253,7 +253,7 @@ public static class LocalFlowBundleSynthesizer
             });
         }
 
-        var minCfSample = surfaceSamples.Where(s => s.Eta >= 0 && s.XOverC >= 0.15).MinBy(s => s.CfX);
+        var minCfSample = surfaceSamples.Where(s => IsFiniteSample(s) && double.IsFinite(s.CfX) && s.Eta >= 0 && s.XOverC >= 0.15).MinBy(s => s.CfX);
         if (minCfSample is not null && minCfSample.CfX <= 0.0005)
         {
             pins.Add(new FlowHotspotPin(
@@ -347,11 +347,15 @@ public static class LocalFlowBundleSynthesizer
         if (bundle.VelocityVectors is not null && bundle.SpanForceVectors is not null && bundle.CavitationPockets is not null)
             return bundle;
 
-        double speedMps = Math.Max(0.5, bundle.Provenance.SpeedMps);
-        double alphaRad = VortexLattice.ToRadians(bundle.Provenance.AlphaDeg);
-        double q = 0.5 * bundle.Provenance.WaterRhoKgPerM3 * speedMps * speedMps;
-        double depthM = bundle.Provenance.DepthRefMeters ?? 0.45;
-        double deltaP = Math.Max(500.0, StandardAtmospherePa + bundle.Provenance.WaterRhoKgPerM3 * Gravity * depthM - bundle.Provenance.WaterPvPa);
+        double rawSpeed = double.IsFinite(bundle.Provenance.SpeedMps) && bundle.Provenance.SpeedMps > 0 ? bundle.Provenance.SpeedMps : 8.0;
+        double speedMps = Math.Max(0.5, rawSpeed);
+        double alphaDeg = double.IsFinite(bundle.Provenance.AlphaDeg) ? bundle.Provenance.AlphaDeg : 3.0;
+        double alphaRad = VortexLattice.ToRadians(alphaDeg);
+        double rho = double.IsFinite(bundle.Provenance.WaterRhoKgPerM3) && bundle.Provenance.WaterRhoKgPerM3 > 0 ? bundle.Provenance.WaterRhoKgPerM3 : 1025.0;
+        double pv = double.IsFinite(bundle.Provenance.WaterPvPa) && bundle.Provenance.WaterPvPa >= 0 ? bundle.Provenance.WaterPvPa : 2_000.0;
+        double q = 0.5 * rho * speedMps * speedMps;
+        double depthM = bundle.Provenance.DepthRefMeters is { } dm && double.IsFinite(dm) && dm > 0 ? dm : 0.45;
+        double deltaP = Math.Max(500.0, StandardAtmospherePa + rho * Gravity * depthM - pv);
         double sigmaRef = deltaP / Math.Max(1.0, q);
 
         // Respect Ruling 333 D5: only derive off-body velocity vectors when FlowFieldSource is present;
@@ -483,12 +487,17 @@ public static class LocalFlowBundleSynthesizer
         return list;
     }
 
+    private static bool IsFiniteSample(FlowSurfaceSample s) =>
+        double.IsFinite(s.X) && double.IsFinite(s.Y) && double.IsFinite(s.Z) &&
+        double.IsFinite(s.Eta) && double.IsFinite(s.XOverC) && double.IsFinite(s.Cp);
+
     private static List<FlowVelocityVector3D> BuildVelocityVectorsFromSurfaceAndStreamlines(
         IReadOnlyList<FlowSurfaceSample> surfaceSamples,
         IReadOnlyList<FlowStreamline3D> streamlines,
         double uInf,
         double alphaRad)
     {
+        var finiteSurface = surfaceSamples.Where(IsFiniteSample).ToArray();
         var vectors = new List<FlowVelocityVector3D>(96);
 
         // 1. Sample tangent velocity vectors along 3D streamlines using Bernoulli speed ratio sqrt(max(0.05, 1 - Cp_nearest))
@@ -501,13 +510,14 @@ public static class LocalFlowBundleSynthesizer
                 var pPrev = sl.Points[i - 1];
                 var pCur = sl.Points[i];
                 var pNext = sl.Points[i + 1];
+                if (!double.IsFinite(pCur.X) || !double.IsFinite(pCur.Y) || !double.IsFinite(pCur.Z)) continue;
                 double dx = pNext.X - pPrev.X;
                 double dy = pNext.Y - pPrev.Y;
                 double dz = pNext.Z - pPrev.Z;
                 double len = Math.Sqrt(dx * dx + dy * dy + dz * dz);
-                if (len < 1e-6) continue;
+                if (!double.IsFinite(len) || len < 1e-6) continue;
 
-                double cpNear = NearestSurfaceCp(surfaceSamples, pCur, out double distM);
+                double cpNear = NearestSurfaceCp(finiteSurface, pCur, out double distM);
                 double decay = Math.Exp(-distM / 0.045);
                 double speedRatio = Math.Clamp(Math.Sqrt(Math.Max(0.08, 1.0 - cpNear * decay)), 0.25, 1.95);
                 double mag = uInf * speedRatio;
@@ -523,7 +533,7 @@ public static class LocalFlowBundleSynthesizer
         }
 
         // 2. If streamlines were sparse, add boundary-layer edge velocity vectors directly over surface stations
-        if (vectors.Count < 24 && surfaceSamples.Count > 0)
+        if (vectors.Count < 24 && finiteSurface.Length > 0)
         {
             double[] targetEtas = [-0.85, -0.55, -0.20, 0.20, 0.55, 0.85];
             double[] targetXocs = [0.15, 0.45, 0.80];
@@ -531,12 +541,12 @@ public static class LocalFlowBundleSynthesizer
             {
                 foreach (double xoc in targetXocs)
                 {
-                    var s = surfaceSamples
+                    var s = finiteSurface
                         .Where(p => p.IsUpper)
                         .MinBy(p => Math.Abs(p.Eta - eta) + Math.Abs(p.XOverC - xoc));
                     if (s is null) continue;
                     double speedRatio = Math.Clamp(Math.Sqrt(Math.Max(0.10, 1.0 - s.Cp)), 0.25, 1.95);
-                    double sign = s.CfX < 0 ? -0.35 : 1.0;
+                    double sign = double.IsFinite(s.CfX) && s.CfX < 0 ? -0.35 : 1.0;
                     double ux = uInf * speedRatio * sign * Math.Cos(alphaRad * 0.25);
                     double uz = uInf * speedRatio * Math.Sin(-alphaRad * 0.25);
                     vectors.Add(new FlowVelocityVector3D(s.X, s.Y, s.Z + 0.004, ux, 0.0, uz, speedRatio));
@@ -605,11 +615,12 @@ public static class LocalFlowBundleSynthesizer
         double q,
         double alphaRad)
     {
-        if (samples.Count == 0) return [];
+        var finite = samples.Where(IsFiniteSample).ToArray();
+        if (finite.Length == 0) return [];
         var list = new List<FlowSpanForceVector3D>();
         double sinA = Math.Sin(alphaRad);
         double cosA = Math.Cos(alphaRad);
-        var byEta = samples
+        var byEta = finite
             .GroupBy(s => Math.Round(s.Eta * 20.0) / 20.0)
             .OrderBy(g => g.Key)
             .ToArray();
@@ -638,11 +649,14 @@ public static class LocalFlowBundleSynthesizer
                 int li = Math.Min(i, lo.Length - 1);
                 double cpL = 0.5 * (lo[li].Cp + lo[Math.Max(0, li - 1)].Cp);
                 cn += (cpL - cpU) * dxoc;
-                cf += (0.5 * (Math.Abs(up[i].CfX) + Math.Abs(lo[li].CfX))) * dxoc;
+                double cfUp = double.IsFinite(up[i].CfX) ? Math.Abs(up[i].CfX) : 0.0;
+                double cfLo = double.IsFinite(lo[li].CfX) ? Math.Abs(lo[li].CfX) : 0.0;
+                cf += 0.5 * (cfUp + cfLo) * dxoc;
             }
 
             double liftPerM = q * chord * cn;
             double dragPerM = Math.Max(0.5, q * chord * (cf + 0.012 * cn * cn));
+            if (!double.IsFinite(liftPerM) || !double.IsFinite(dragPerM)) continue;
             list.Add(new FlowSpanForceVector3D(
                 Eta: eta,
                 X: qx,
@@ -666,18 +680,19 @@ public static class LocalFlowBundleSynthesizer
         IReadOnlyList<FlowSurfaceSample> samples,
         double sigmaRef)
     {
-        if (samples.Count == 0 || !double.IsFinite(sigmaRef) || sigmaRef <= 0)
+        var finite = samples.Where(IsFiniteSample).ToArray();
+        if (finite.Length == 0 || !double.IsFinite(sigmaRef) || sigmaRef <= 0)
             return [];
 
         // Highlight pockets inside the 1.25 * sigma cautionary margin (or the highest-suction peak envelope when clear so
         // the Cavitation view always shows where the lowest-pressure pocket lives and its exact margin ratio!).
         double thresholdNegCp = sigmaRef / 1.25;
-        var risky = samples.Where(s => (-s.Cp) >= thresholdNegCp).ToArray();
+        var risky = finite.Where(s => (-s.Cp) >= thresholdNegCp).ToArray();
         if (risky.Length == 0)
         {
-            double maxNegCp = samples.Max(s => -s.Cp);
-            if (maxNegCp <= 0.25) return [];
-            risky = samples.Where(s => (-s.Cp) >= maxNegCp * 0.86).ToArray();
+            double maxNegCp = finite.Max(s => -s.Cp);
+            if (!double.IsFinite(maxNegCp) || maxNegCp <= 0.25) return [];
+            risky = finite.Where(s => (-s.Cp) >= maxNegCp * 0.86).ToArray();
         }
 
         var pockets = new List<FlowCavitationPocket3D>(4);
@@ -696,14 +711,14 @@ public static class LocalFlowBundleSynthesizer
                 double xMax = Math.Max(xMin + 0.04, sidePts.Max(s => s.XOverC));
                 double peakNegCp = sidePts.Max(s => -s.Cp);
                 double marginRatio = sigmaRef / Math.Max(0.05, peakNegCp);
-                double? minVCrit = sidePts.Select(s => s.VCritKnots).Where(v => v.HasValue).Min();
+                double? minVCrit = sidePts.Select(s => s.VCritKnots).Where(v => v is { } vv && double.IsFinite(vv)).Min();
                 double normalLift = (upper ? 1.0 : -1.0) * 0.0028;
 
                 // Build clean 3D quad/hex pocket perimeter around the suction region
-                var c00 = NearestSample(samples, upper, etaMin, xMin);
-                var c01 = NearestSample(samples, upper, etaMin, xMax);
-                var c11 = NearestSample(samples, upper, etaMax, xMax);
-                var c10 = NearestSample(samples, upper, etaMax, xMin);
+                var c00 = NearestSample(finite, upper, etaMin, xMin);
+                var c01 = NearestSample(finite, upper, etaMin, xMax);
+                var c11 = NearestSample(finite, upper, etaMax, xMax);
+                var c10 = NearestSample(finite, upper, etaMax, xMin);
 
                 var poly = new List<FlowPoint3D>(4)
                 {

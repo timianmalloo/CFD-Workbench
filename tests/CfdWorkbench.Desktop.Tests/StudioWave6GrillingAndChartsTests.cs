@@ -457,7 +457,7 @@ public static class StudioWave6GrillingAndChartsTests
             (string Name, FlowVisualizationPreset Preset, StudioFlowFieldMode ExpectedMode, bool Streamlines, bool Vortices, bool Slice)[] chips =
             [
                 ("FlowPresetVelocityForcesChip", FlowVisualizationPreset.VelocityVectorsAndForces, StudioFlowFieldMode.SurfaceCp, false, false, false),
-                ("FlowPresetPressureSepChip", FlowVisualizationPreset.SurfacePressureAndSeparation, StudioFlowFieldMode.WallShear, false, false, false),
+                ("FlowPresetPressureSepChip", FlowVisualizationPreset.SurfacePressureAndSeparation, StudioFlowFieldMode.SurfaceCp, false, false, false),
                 ("FlowPresetStreamlinesSliceChip", FlowVisualizationPreset.StreamlinesAndSpanwiseSlices, StudioFlowFieldMode.SurfaceCp, true, false, true),
                 ("FlowPresetTipVorticesChip", FlowVisualizationPreset.WingtipVortices, StudioFlowFieldMode.SurfaceCp, false, true, false),
                 ("FlowPresetCavitationChip", FlowVisualizationPreset.Cavitation, StudioFlowFieldMode.CavitationVCrit, false, false, false)

@@ -34,7 +34,7 @@ public partial class CatalogDialog : Window
     private ListBoxItem? activeItem;
 
     public CatalogDialog(WorkbenchController controller, CatalogSnapshot snapshot, Control? returnFocus = null,
-        Action<TimeSpan, Action>? schedule = null, Func<Task<string?>>? pickDatFile = null)
+        Action<TimeSpan, Action>? schedule = null, Func<Task<string?>>? pickDatFile = null, bool startOnOutlines = false)
     {
         this.controller = controller;
         this.snapshot = snapshot;
@@ -81,7 +81,15 @@ public partial class CatalogDialog : Window
             returnFocus?.Focus();
         };
         controller.PreviewChanged += OnPreviewChanged;
-        Filter();
+        if (startOnOutlines || controller.Section is null)
+        {
+            CatalogSectionsTabButton.IsEnabled = controller.Section is not null;
+            SwitchCatalog(true);
+        }
+        else
+        {
+            Filter();
+        }
     }
 
     public int ActiveOption => SectionList.SelectedItem is ListBoxItem item ? options.IndexOf(item) : -1;

@@ -51,6 +51,7 @@ public static class CatalogDialogTests
         DesktopChecks.Check("CatalogDialog_ImportDatButton_VisibleOnlyOnDisabledVendAndLink", CheckImportDatButtonVisibility);
         DesktopChecks.Check("CatalogDialog_ImportDatButton_ImportsToMySectionsAndPreviews", CheckImportDatFlow);
         DesktopChecks.Check("CatalogDialog_ImportDatButton_CancelAndUnreadableKeepStateUnchanged", CheckImportDatCancelAndError);
+        DesktopChecks.Check("CatalogDialog_PlanformOutlines_TabSearchKeyboardAndShellApplyWithUndo", CheckPlanformOutlinesTabAndShellApply);
     }
 
     private static void CheckCatalog(string name)
@@ -751,5 +752,68 @@ public static class CatalogDialogTests
             finally { dialog.Close(); }
         }
         finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private static void CheckPlanformOutlinesTabAndShellApply()
+    {
+        using var controller = new WorkbenchController();
+        var host = new CfdWorkbench.Desktop.Shell.ShellHost(controller) { Width = 1280, Height = 820 };
+        var window = new Window { Width = 1280, Height = 820, Content = host };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            Wait(controller.OpenExampleAsync());
+            string originalHash = controller.Inspection!.Authored.Binding.SurfaceHash!;
+            Wait(controller.EnterSectionAsync(0, EntryOrigin.Palette));
+            Require(controller.Section is not null, "Section draft should be open before opening CatalogDialog");
+
+            var dialog = new CatalogDialog(controller, controller.OpenCatalog(), startOnOutlines: true);
+            dialog.Show();
+            Dispatcher.UIThread.RunJobs();
+            CfdWorkbench.Core.WingDesign.WingfoilOutlinePreset? chosen;
+            try
+            {
+                var outlinesList = Need<ListBox>(dialog, "OutlineList");
+                var search = Need<TextBox>(dialog, "SearchBox");
+                var detail = Need<TextBlock>(dialog, "DetailLine");
+                Require(outlinesList.IsVisible && outlinesList.ItemCount == 9, $"Expected 9 outlines visible, got {outlinesList.ItemCount}");
+
+                search.Text = "Moustache";
+                Dispatcher.UIThread.RunJobs();
+                dialog.FlushMatchCount();
+                Require(outlinesList.ItemCount == 1 && Need<TextBlock>(dialog, "MatchCount").Text == "1 outlines match",
+                    "Filtering for Moustache must match 1 outline");
+                Require(detail.Text != null && detail.Text.Contains("Moustache", StringComparison.Ordinal),
+                    "DetailLine must display selected outline geometry summary");
+
+                PressKey(outlinesList, Key.Enter);
+                Dispatcher.UIThread.RunJobs();
+                chosen = dialog.SelectedOutlinePreset;
+                Require(chosen is not null && chosen.Id == "moustache-wave-carver-ar85",
+                    "Pressing Enter on OutlineList must select moustache-wave-carver-ar85");
+            }
+            finally
+            {
+                if (dialog.IsVisible) dialog.Close();
+            }
+
+            // Apply chosen outline preset through ShellHost while Section mode was open (verifies DSL-DRAFT-OWNED is avoided)
+            Wait(host.ApplyCatalogOutlinePresetAsync(chosen!));
+            Dispatcher.UIThread.RunJobs();
+
+            Require(controller.Section is null, "Clean section draft must exit before applying planform outline");
+            string updatedHash = controller.Inspection!.Authored.Binding.SurfaceHash!;
+            Require(!string.Equals(originalHash, updatedHash, StringComparison.Ordinal),
+                "Applying planform outline must commit a new wing revision");
+
+            controller.Undo();
+            Dispatcher.UIThread.RunJobs();
+            WaitFor(() => string.Equals(originalHash, controller.Inspection!.Authored.Binding.SurfaceHash, StringComparison.Ordinal));
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 }

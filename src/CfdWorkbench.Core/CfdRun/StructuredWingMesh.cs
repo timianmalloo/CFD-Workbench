@@ -321,11 +321,12 @@ public static class StructuredWingMesh
                 ? Math.Clamp((int)Math.Round(CoreCells * Math.Sqrt(halfTip / 0.0040)), 6, CoreCells)
                 : CoreCells;
             double morphScale = Math.Clamp(tip / 0.3, 0.6, 1.0);
+            double beyondScale = Math.Max(tip, 0.04);
             return this with
             {
                 NoseSpacingChords = NoseSpacingChords * noseScale,
-                BeyondTipLayerStepCapMeters = BeyondTipLayerStepCapMeters * tip,
-                BeyondTipMaxSpacingMeters = BeyondTipMaxSpacingMeters * tip,
+                BeyondTipLayerStepCapMeters = BeyondTipLayerStepCapMeters * beyondScale,
+                BeyondTipMaxSpacingMeters = BeyondTipMaxSpacingMeters * beyondScale,
                 TrailingEdgeSpacingChords = TrailingEdgeSpacingChords * teBounded,
                 TrailingEdgeFirstSpacingChords = TrailingEdgeFirstSpacingChords * teBounded,
                 MaxSpacingChords = maxSpacing,
@@ -382,7 +383,7 @@ public static class StructuredWingMesh
         var fine = ends[0];
         double rootChord = fine.Upper[^1].X - fine.Upper[0].X, rawTipChord = ends[1].Upper[^1].X - ends[1].Upper[0].X;
         Guard.Require(rootChord > 0, "CFD-CASE-NONFINITE");
-        if (!(rawTipChord > 0)) throw new ContractError("CFD-MESH-TIP", "The structured wing mesh needs a tip chord above zero.");
+        if (!(rawTipChord >= 1e-3)) throw new ContractError("CFD-MESH-TIP", "The structured wing mesh needs a tip chord of at least 1 mm.");
         double rawTipHalfZ = 0.5 * Enumerable.Range(0, Math.Min(ends[1].Upper.Count, ends[1].Lower.Count)).Max(i => ends[1].Upper[i].Z - ends[1].Lower[i].Z);
         double tipChord = rawTipChord;
         double tipThickness = 2.0 * rawTipHalfZ / rawTipChord;
@@ -403,6 +404,7 @@ public static class StructuredWingMesh
         {
             planformRelax = ComputeRelaxedTipPlanform(source, wingY, halfSpan, cancellation);
             tipChord = planformRelax.Value.SmoothTe[^1] - planformRelax.Value.SmoothLe[^1];
+            if (!(tipChord >= 1e-4)) throw new ContractError("CFD-MESH-TIP", "The structured wing mesh needs a positive relaxed tip chord.");
         }
         if (adaptTip && rawTipHalfZ > 1e-9)
         {
@@ -1899,8 +1901,10 @@ public static class StructuredWingMesh
             double cap = (1.0 - blend) * 1.25 + blend * 0.14;
             double dLe = (rawLe[k] - rawLe[k - 1]) / dy;
             double dTe = (rawTe[k] - rawTe[k - 1]) / dy;
-            smoothLe[k] = Math.Clamp(smoothLe[k - 1] + ClampSlope(dLe, cap) * dy, minX, maxX);
-            smoothTe[k] = Math.Clamp(smoothTe[k - 1] + ClampSlope(dTe, cap) * dy, smoothLe[k] + 1e-4, maxX);
+            double maxLe = Math.Max(minX, maxX - 1e-4);
+            smoothLe[k] = Math.Clamp(smoothLe[k - 1] + ClampSlope(dLe, cap) * dy, minX, maxLe);
+            double minTe = smoothLe[k] + 1e-4;
+            smoothTe[k] = Math.Clamp(smoothTe[k - 1] + ClampSlope(dTe, cap) * dy, minTe, Math.Max(minTe, maxX));
         }
         return (smoothLe, smoothTe);
     }
@@ -1927,6 +1931,8 @@ public static class StructuredWingMesh
                 continue;
             }
             double rawChord = rawTe - rawLe, newChord = targetTe - targetLe;
+            if (!(rawChord > 1e-9 && newChord > 1e-9))
+                throw new ContractError("CFD-MESH-TIP", "The structured wing mesh encountered a degenerate interior section chord.");
             double scaleX = newChord / rawChord;
             int count = Math.Min(s.Upper.Count, s.Lower.Count);
             double maxHalfZ = 0;

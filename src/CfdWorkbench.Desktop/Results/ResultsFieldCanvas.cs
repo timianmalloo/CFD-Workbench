@@ -667,29 +667,35 @@ public sealed class ResultsFieldCanvas : Control
             RenderedVelocityVectorCount = velDrawn;
 
             int forceDrawn = 0;
-            if (bundle.SpanForceVectors is { Count: > 0 } forces)
+            if (bundle.SpanForceVectors is { Count: > 0 } rawForces)
             {
-                double maxLift = Math.Max(1.0, forces.Max(f => Math.Abs(f.LiftPerMeterN)));
-                double maxDrag = Math.Max(0.1, forces.Max(f => Math.Abs(f.DragPerMeterN)));
-                double liftScale = 0.32 * halfSpan / maxLift;
-                double dragScale = 0.16 * halfSpan / maxDrag;
-
-                Point? prevAnchor = null;
-                Point? prevLiftTip = null;
-                foreach (var f in forces.OrderBy(x => x.Eta))
+                var forces = rawForces.Where(f =>
+                    double.IsFinite(f.X) && double.IsFinite(f.Y) && double.IsFinite(f.Z) &&
+                    double.IsFinite(f.LiftPerMeterN) && double.IsFinite(f.DragPerMeterN)).ToArray();
+                if (forces.Length > 0)
                 {
-                    var anchor = Project3D(f.X, f.Y, f.Z).Screen;
-                    var liftTip = Project3D(f.X + f.LiftFx * liftScale, f.Y + f.LiftFy * liftScale, f.Z + f.LiftFz * liftScale).Screen;
-                    var dragTip = Project3D(f.X + f.DragFx * dragScale, f.Y + f.DragFy * dragScale, f.Z + f.DragFz * dragScale).Screen;
+                    double maxLift = Math.Max(1.0, forces.Max(f => Math.Abs(f.LiftPerMeterN)));
+                    double maxDrag = Math.Max(0.1, forces.Max(f => Math.Abs(f.DragPerMeterN)));
+                    double liftScale = 0.32 * halfSpan / maxLift;
+                    double dragScale = 0.16 * halfSpan / maxDrag;
 
-                    if (prevAnchor is { } pa && prevLiftTip is { } pl && Math.Abs(f.Eta) > 0.02)
-                        context.DrawLine(new Pen(station, 1.1), pl, liftTip);
-                    prevAnchor = anchor;
-                    prevLiftTip = liftTip;
+                    Point? prevAnchor = null;
+                    Point? prevLiftTip = null;
+                    foreach (var f in forces.OrderBy(x => x.Eta))
+                    {
+                        var anchor = Project3D(f.X, f.Y, f.Z).Screen;
+                        var liftTip = Project3D(f.X + f.LiftFx * liftScale, f.Y + f.LiftFy * liftScale, f.Z + f.LiftFz * liftScale).Screen;
+                        var dragTip = Project3D(f.X + f.DragFx * dragScale, f.Y + f.DragFy * dragScale, f.Z + f.DragFz * dragScale).Screen;
 
-                    DrawArrow2D(context, anchor, liftTip, station, 2.3, 7.5);
-                    DrawArrow2D(context, anchor, dragTip, warning, 2.0, 6.5);
-                    forceDrawn += 2;
+                        if (prevAnchor is { } pa && prevLiftTip is { } pl && Math.Abs(f.Eta) > 0.02)
+                            context.DrawLine(new Pen(station, 1.1), pl, liftTip);
+                        prevAnchor = anchor;
+                        prevLiftTip = liftTip;
+
+                        DrawArrow2D(context, anchor, liftTip, station, 2.3, 7.5);
+                        DrawArrow2D(context, anchor, dragTip, warning, 2.0, 6.5);
+                        forceDrawn += 2;
+                    }
                 }
             }
             RenderedForceVectorCount = forceDrawn;

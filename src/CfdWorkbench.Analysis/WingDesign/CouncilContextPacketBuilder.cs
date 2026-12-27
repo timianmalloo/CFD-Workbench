@@ -67,7 +67,7 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
         RegexOptions.CultureInvariant);
 
     private static readonly Regex UserHomePathRedactionRegex = new(
-        @"(?i)(?:[A-Z]:[/\\]Users[/\\][^/\\""'\s]+|(?:/mnt/[a-z]/Users/|/home/)[^/\\""'\s]+)",
+        @"(?i)(?:[A-Z]:[/\\][^\s""'<>|]+|(?:/mnt/[a-z]/Users/|/home/)[^\s""'<>|]+)",
         RegexOptions.CultureInvariant);
 
     public CouncilContextPacket Build(WingDesignBrief brief, WingStrategyReport baseline,

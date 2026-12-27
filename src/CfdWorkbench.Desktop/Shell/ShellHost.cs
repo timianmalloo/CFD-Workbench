@@ -2757,6 +2757,23 @@ public sealed class ShellHost : Grid
     public async Task ApplyCatalogOutlinePresetAsync(CfdWorkbench.Core.WingDesign.WingfoilOutlinePreset preset)
     {
         ArgumentNullException.ThrowIfNull(preset);
+        if (Controller.Section is { } activeSection)
+        {
+            if (activeSection.IsDirty)
+            {
+                if (!activeSection.CanFinish)
+                {
+                    Report(new StatusReport("Finish or cancel the active section edit before applying a planform outline.", ReportKind.Warning));
+                    return;
+                }
+                await Controller.FinishSectionAsync();
+            }
+            else
+            {
+                Controller.CancelSection();
+            }
+        }
+
         byte[]? existing = Controller.Inspection is not null ? Controller.ActiveSession.Snapshot().Source : null;
         var seeded = CfdWorkbench.Core.WingDesign.WingfoilOutlineCatalog.SeedFromPreset(preset, existing);
         if (Controller.Inspection is null)
