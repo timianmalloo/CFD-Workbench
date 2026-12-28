@@ -19,6 +19,7 @@ internal static class LiveGpuLbmSimulatorTests
         Check("LiveGpu_HotSwapGeometryAndAlpha_PreservesWakeWithoutReset", HotSwapGeometryAndAlphaPreservesWake);
         Check("LiveGpu_AllFivePresetCollectionsAndSlashVisualizeParser", AllFivePresetCollectionsAndSlashVisualizeParser);
         Check("LiveGpu_DeterministicDispose_IdempotentAndRejectsAfterDispose", DeterministicDispose);
+        Check("LiveGpu_PitchYawAttitudeAnd2DSliceForceVectors", PitchYawAttitudeAnd2DSliceForceVectors);
     }
 
     private static void HardwareAndWarpCreation()
@@ -309,6 +310,84 @@ internal static class LiveGpuLbmSimulatorTests
             threwHotSwap = true;
         }
         Equal(true, threwHotSwap, "HotSwapOperatingState after Dispose must throw ObjectDisposedException");
+    }
+
+    private static void PitchYawAttitudeAnd2DSliceForceVectors()
+    {
+        // 1. Slash command parser for /visualize 2d, --pitch, --yaw, and --eta
+        var parsed2D = StudioSlashCommandParser.Parse("/visualize 2d --speed 20 --alpha 4 --pitch 2.5 --yaw -10 --eta 0.45 --preset velocity");
+        Equal(true, parsed2D.IsValid, parsed2D.ErrorMessage ?? "");
+        var cmd2D = (StudioSlashCommand.Visualize)parsed2D.Command!;
+        Equal(true, cmd2D.View2DSlice);
+        Equal(20.0, cmd2D.SpeedKnots);
+        Equal(4.0, cmd2D.AlphaDeg);
+        Equal(2.5, cmd2D.PitchDeg);
+        Equal(-10.0, cmd2D.YawDeg);
+        Equal(0.45, cmd2D.SliceEta);
+        Equal(FlowVisualizationPreset.VelocityVectorsAndForces, cmd2D.Preset);
+
+        Equal(false, StudioSlashCommandParser.Parse("/visualize --pitch 25").IsValid);
+        Equal(false, StudioSlashCommandParser.Parse("/visualize --yaw 40").IsValid);
+        Equal(false, StudioSlashCommandParser.Parse("/visualize --eta 1.4").IsValid);
+
+        // 2. Live 3D D3Q19 GPU simulator pitch + yaw hot-swap and 2D slice force-vector harvesting
+        byte[] foil = MakeTestFoil(tipTwistDeg: -1.5, sweepTipMm: 36.0);
+        string hash = SurfaceHashOf(foil);
+
+        using var sim = new LiveGpuLbmSimulator(new LiveGpuSimulatorOptions(
+            GridPreset: LiveGpuGridPreset.Compact,
+            SubStepsPerFrame: 12,
+            ParticleCount: 160,
+            AllowHardwareGpu: true));
+
+        sim.HotSwapOperatingAttitude(foil, "r1", hash, speedKnots: 18.0, alphaDeg: 3.5, pitchDeg: -2.0, yawDeg: 0.0);
+        _ = sim.StepFrame();
+        var pitchDown = sim.StepFrame();
+        AssertFrameAllFinite(pitchDown, "PitchDown");
+        Equal(-2.0, pitchDown.Telemetry.PitchDeg);
+        Equal(1.5, pitchDown.Telemetry.EffectiveAlphaDeg);
+
+        int stepsBefore = sim.TotalSteps;
+        sim.HotSwapOperatingAttitude(foil, "r1", hash, speedKnots: 18.0, alphaDeg: 3.5, pitchDeg: +3.0, yawDeg: 0.0);
+        Equal(stepsBefore, sim.TotalSteps, "Pitch hot-swap must preserve evolving 3D wake without resetting TotalSteps.");
+        var pitchUp = sim.StepFrame();
+        AssertFrameAllFinite(pitchUp, "PitchUp");
+        Equal(3.0, pitchUp.Telemetry.PitchDeg);
+        Equal(6.5, pitchUp.Telemetry.EffectiveAlphaDeg);
+        Require(pitchUp.Telemetry.Cl > pitchDown.Telemetry.Cl,
+            string.Create(CultureInfo.InvariantCulture, $"Expected Cl(+3 deg pitch)={pitchUp.Telemetry.Cl:0.000} > Cl(-2 deg pitch)={pitchDown.Telemetry.Cl:0.000}"));
+
+        // Hot-swap non-zero Yaw (+12 deg sideslip) -> drives lateral crossflow SideForceNewtons and asymmetric port/starboard 2D slices
+        sim.HotSwapOperatingAttitude(foil, "r1", hash, speedKnots: 19.0, alphaDeg: 4.0, pitchDeg: 1.5, yawDeg: 12.0);
+        _ = sim.StepFrame();
+        var yawFrame = sim.StepFrame();
+        AssertFrameAllFinite(yawFrame, "Yaw12Deg");
+        Equal(12.0, yawFrame.Telemetry.YawDeg);
+        Require(Math.Abs(yawFrame.Telemetry.SideForceNewtons) > 1.0,
+            string.Create(CultureInfo.InvariantCulture, $"Expected non-zero lateral side force at +12 deg yaw, got {yawFrame.Telemetry.SideForceNewtons:0.00} N"));
+
+        var sliceStarboard = sim.SampleSlice2D(0.55)
+            ?? throw new InvalidOperationException("SampleSlice2D(0.55) returned null.");
+        var slicePort = sim.SampleSlice2D(-0.55)
+            ?? throw new InvalidOperationException("SampleSlice2D(-0.55) returned null.");
+        var sliceRoot = sim.SampleSlice2D(0.05)
+            ?? throw new InvalidOperationException("SampleSlice2D(0.05) returned null.");
+
+        Equal(true, sliceStarboard.IsLiveGpu);
+        Equal(LiveSlice2DSynthesizer.DefaultGridNx * LiveSlice2DSynthesizer.DefaultGridNz, sliceStarboard.GridCells.Count);
+        Require(sliceStarboard.Streamlines2D.Count >= 10, "Expected >= 10 2D streamlines on slice.");
+        Require(sliceStarboard.CometTrails2D.Count > 0, "Expected live 2D comet trails on slice.");
+        Require(sliceStarboard.WallPressureGlyphs.Count >= 20, "Expected >= 20 wall pressure normal glyphs on slice.");
+        Require(sliceRoot.ChordMeters > sliceStarboard.ChordMeters, "Root slice chord must exceed outboard slice chord on tapered wing.");
+        Require(sliceStarboard.Forces.LiftPerMeterN > 0.0 && sliceStarboard.Forces.DragPerMeterN > 0.0,
+            "Expected positive sectional Lift/m and Drag/m at +5.5 deg effective incidence.");
+        double hypot = Math.Sqrt(
+            sliceStarboard.Forces.LiftPerMeterN * sliceStarboard.Forces.LiftPerMeterN +
+            sliceStarboard.Forces.DragPerMeterN * sliceStarboard.Forces.DragPerMeterN);
+        Require(Math.Abs(sliceStarboard.Forces.ResultantPerMeterN - hypot) < 1e-4,
+            "ResultantPerMeterN must equal vector hypot(LiftPerMeterN, DragPerMeterN).");
+        Require(Math.Abs(sliceStarboard.Forces.LiftPerMeterN - slicePort.Forces.LiftPerMeterN) > 0.5,
+            "Swept wing under +12 deg yaw must show asymmetric port vs starboard 2D slice loading.");
     }
 
     private static void AssertFrameAllFinite(LiveGpuFlowFrame frame, string label)

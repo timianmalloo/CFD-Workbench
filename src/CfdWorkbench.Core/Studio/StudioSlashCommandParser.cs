@@ -98,7 +98,11 @@ public abstract record StudioSlashCommand(string RawCommand)
         string Action = "start",
         double? SpeedKnots = null,
         double? AlphaDeg = null,
-        FlowVisualizationPreset? Preset = null) : StudioSlashCommand(RawCommand);
+        FlowVisualizationPreset? Preset = null,
+        double? PitchDeg = null,
+        double? YawDeg = null,
+        bool? View2DSlice = null,
+        double? SliceEta = null) : StudioSlashCommand(RawCommand);
 
     public sealed record Compare(
         string RawCommand,
@@ -735,6 +739,10 @@ public static class StudioSlashCommandParser
         string action = "start";
         double? speedKn = null;
         double? alphaDeg = null;
+        double? pitchDeg = null;
+        double? yawDeg = null;
+        bool? view2DSlice = null;
+        double? sliceEta = null;
         FlowVisualizationPreset? preset = null;
 
         int i = 1;
@@ -746,12 +754,34 @@ public static class StudioSlashCommandParser
                 action = first;
                 i++;
             }
+            else if (first is "2d" or "slice" or "slice-2d")
+            {
+                action = "start";
+                view2DSlice = true;
+                i++;
+            }
+            else if (first is "3d" or "wing-3d")
+            {
+                action = "start";
+                view2DSlice = false;
+                i++;
+            }
         }
 
         for (; i < tokens.Count; i++)
         {
             string tok = tokens[i];
             string lower = tok.ToLowerInvariant();
+            if (lower is "--2d" or "--slice-2d" or "2d" or "slice")
+            {
+                view2DSlice = true;
+                continue;
+            }
+            if (lower is "--3d" or "3d")
+            {
+                view2DSlice = false;
+                continue;
+            }
             if (lower is "--speed" or "--speed-kn")
             {
                 if (i + 1 >= tokens.Count)
@@ -773,6 +803,36 @@ public static class StudioSlashCommandParser
                 if (!TryParseNumberAndUnit(val, out double aVal, out _, out _) || aVal < -8.0 || aVal > 18.0)
                     return Fail(RangeErrorCode, $"Angle of attack '{val}' must lie within [-8, 18] deg.");
                 alphaDeg = aVal;
+                continue;
+            }
+            if (lower is "--pitch" or "--pitch-deg")
+            {
+                if (i + 1 >= tokens.Count)
+                    return Fail(SyntaxErrorCode, $"Missing value after '{tok}'.");
+                string val = tokens[++i];
+                if (!TryParseNumberAndUnit(val, out double pVal, out _, out _) || pVal < -12.0 || pVal > 12.0)
+                    return Fail(RangeErrorCode, $"Pitch angle '{val}' must lie within [-12, 12] deg.");
+                pitchDeg = pVal;
+                continue;
+            }
+            if (lower is "--yaw" or "--yaw-deg" or "--sideslip")
+            {
+                if (i + 1 >= tokens.Count)
+                    return Fail(SyntaxErrorCode, $"Missing value after '{tok}'.");
+                string val = tokens[++i];
+                if (!TryParseNumberAndUnit(val, out double yVal, out _, out _) || yVal < -20.0 || yVal > 20.0)
+                    return Fail(RangeErrorCode, $"Yaw angle '{val}' must lie within [-20, 20] deg.");
+                yawDeg = yVal;
+                continue;
+            }
+            if (lower is "--eta" or "--slice")
+            {
+                if (i + 1 >= tokens.Count)
+                    return Fail(SyntaxErrorCode, $"Missing value after '{tok}'.");
+                string val = tokens[++i];
+                if (!TryParseNumberAndUnit(val, out double eVal, out _, out _) || eVal < -0.96 || eVal > 0.96)
+                    return Fail(RangeErrorCode, $"Slice span position '{val}' must lie within [-0.96, 0.96].");
+                sliceEta = eVal;
                 continue;
             }
             if (lower == "--preset")
@@ -810,10 +870,10 @@ public static class StudioSlashCommandParser
                 }
             }
 
-            return Fail(SyntaxErrorCode, $"Unknown /visualize argument '{tok}'. Usage: /visualize [start|pause|resume|reset|stop|status] [--speed <kn>] [--alpha <deg>] [--preset <velocity|pressure|streamlines|vortices|cavitation>]");
+            return Fail(SyntaxErrorCode, $"Unknown /visualize argument '{tok}'. Usage: /visualize [start|2d|3d|pause|resume|reset|stop|status] [--speed <kn>] [--alpha <deg>] [--pitch <deg>] [--yaw <deg>] [--eta <-0.96..0.96>] [--preset <velocity|pressure|streamlines|vortices|cavitation>]");
         }
 
-        return Ok(new StudioSlashCommand.Visualize(raw, action, speedKn, alphaDeg, preset));
+        return Ok(new StudioSlashCommand.Visualize(raw, action, speedKn, alphaDeg, preset, pitchDeg, yawDeg, view2DSlice, sliceEta));
     }
 
     private static bool TryParseVisualizationPreset(string token, out FlowVisualizationPreset preset)

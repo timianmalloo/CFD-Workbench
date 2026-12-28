@@ -253,7 +253,112 @@ public sealed record LiveGpuSimulationTelemetry(
     double DragNewtons,
     double MinCp,
     double DensityResidualRms,
-    bool IsPaused);
+    bool IsPaused)
+{
+    /// <summary>Board/fuselage pitch trim offset in degrees applied on top of angle of attack (omitted when 0).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double PitchDeg { get; init; }
+
+    /// <summary>Hydrodynamic yaw / sideslip angle in degrees driving 3D spanwise crossflow (omitted when 0).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double YawDeg { get; init; }
+
+    /// <summary>Total longitudinal incidence (AlphaDeg + PitchDeg) evaluated in the fluid domain.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double EffectiveAlphaDeg { get; init; }
+
+    /// <summary>Integrated lateral side force in Newtons induced by yaw/sideslip and dihedral/sweep coupling.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double SideForceNewtons { get; init; }
+}
+
+/// <summary>2D fluid visualization mode selectable on a spanwise section slice in CFD Studio.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum Slice2DVisualizationMode
+{
+    VelocityAndForces = 0,
+    PressureAndSeparation = 1,
+    StreamlinesAndComets = 2,
+    VorticityAndWakeShear = 3,
+    CavitationMargin = 4
+}
+
+/// <summary>One 2D fluid grid cell on an <c>(X, Z)</c> spanwise cutting plane at normalized span <c>η</c>.</summary>
+public sealed record LiveSlice2DCell(
+    double X,
+    double Z,
+    double UxRatio,
+    double UzRatio,
+    double UyCrossflowRatio,
+    double SpeedRatio,
+    double Cp,
+    double VorticityNorm,
+    double CavitationMargin,
+    bool IsInsideFoil);
+
+/// <summary>One 2D wall-normal pressure &amp; shear sample along the sliced hydrofoil perimeter.</summary>
+public sealed record LiveSlice2DPressureGlyph(
+    double X,
+    double Z,
+    double XOverC,
+    double Nx,
+    double Nz,
+    double Cp,
+    double CfX,
+    bool IsUpper);
+
+/// <summary>Sectional hydrodynamic force vectors and attitude breakdown at quarter-chord of a 2D spanwise slice.</summary>
+public sealed record LiveSlice2DForceBreakdown(
+    double AnchorX,
+    double AnchorZ,
+    double EffectiveAlphaDeg,
+    double PitchDeg,
+    double YawDeg,
+    double LocalTwistDeg,
+    double LocalDihedralDeg,
+    double LiftPerMeterN,
+    double DragPerMeterN,
+    double ResultantPerMeterN,
+    double CrossflowSidePerMeterN,
+    double LiftDirX,
+    double LiftDirZ,
+    double DragDirX,
+    double DragDirZ,
+    double LocalCl,
+    double LocalCd,
+    double GlideLd);
+
+/// <summary>Complete 2D fluid field, tracer trails, wall pressure curtain, and sectional force vectors for a spanwise slice.</summary>
+public sealed record LiveSlice2DFluidSnapshot(
+    double Eta,
+    double SpanMeters,
+    double ChordMeters,
+    double ThicknessRatio,
+    string ProfileId,
+    string ProvenanceBadge,
+    bool IsLiveGpu,
+    double SpeedKnots,
+    double AlphaDeg,
+    double PitchDeg,
+    double YawDeg,
+    double SigmaRef,
+    double MinCp,
+    double? MinVCritKnots,
+    bool HasSeparation,
+    double? SeparationStartXOverC,
+    IReadOnlyList<FlowPoint3D> UpperContour,
+    IReadOnlyList<FlowPoint3D> LowerContour,
+    int GridNx,
+    int GridNz,
+    double DomainMinX,
+    double DomainMaxX,
+    double DomainMinZ,
+    double DomainMaxZ,
+    IReadOnlyList<LiveSlice2DCell> GridCells,
+    IReadOnlyList<LiveParticleTrail3D> Streamlines2D,
+    IReadOnlyList<LiveParticleTrail3D> CometTrails2D,
+    IReadOnlyList<LiveSlice2DPressureGlyph> WallPressureGlyphs,
+    LiveSlice2DForceBreakdown Forces);
 
 /// <summary>Immutable visual and diagnostic frame emitted by the live GPU D3Q19 LBM fluid explorer.</summary>
 public sealed record LiveGpuFlowFrame(

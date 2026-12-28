@@ -22,6 +22,8 @@ public sealed partial class StudioWorkspaceView
         string SurfaceHash,
         double SpeedKnots,
         double AlphaDeg,
+        double PitchDeg,
+        double YawDeg,
         WaterRecord Water,
         long Generation);
 
@@ -29,11 +31,16 @@ public sealed partial class StudioWorkspaceView
     private DispatcherTimer? liveGpuTimer;
     private ILiveGpuFlowSimulator? liveGpuSimulator;
     private LiveGpuFlowFrame? latestLiveGpuFrame;
+    private LiveSlice2DFluidSnapshot? latestSlice2DSnapshot;
     private PendingLiveGpuHotSwap? pendingLiveGpuHotSwap;
     private string? liveGpuBoundSurfaceHash;
     private bool isLiveGpuPaused;
+    private bool isSlice2DViewActive;
     private double liveGpuSpeedKnots = 16.0;
     private double liveGpuAlphaDeg = 3.5;
+    private double liveGpuPitchDeg;
+    private double liveGpuYawDeg;
+    private double slice2DPhase;
     private int liveGpuTimerStepInFlight;
     private int liveGpuHotSwapInFlight;
     private long liveGpuGeneration;
@@ -69,6 +76,18 @@ public sealed partial class StudioWorkspaceView
     /// <summary>Active angle of attack (degrees) of the Live GPU fluid explorer.</summary>
     public double LiveGpuAlphaDeg => liveGpuAlphaDeg;
 
+    /// <summary>Active board/fuselage pitch trim angle (degrees) applied across 3D and 2D live GPU views.</summary>
+    public double LiveGpuPitchDeg => liveGpuPitchDeg;
+
+    /// <summary>Active hydrodynamic yaw / sideslip angle (degrees) applied across 3D and 2D live GPU views.</summary>
+    public double LiveGpuYawDeg => liveGpuYawDeg;
+
+    /// <summary>True when the right-hand Flow surface is displaying the 2D spanwise slice live GPU canvas.</summary>
+    public bool IsSlice2DViewActive => isSlice2DViewActive;
+
+    /// <summary>Most recent 2D spanwise slice fluid and force-vector snapshot rendered in <see cref="Slice2DCanvas"/>.</summary>
+    public LiveSlice2DFluidSnapshot? LatestSlice2DSnapshot => latestSlice2DSnapshot;
+
     private void WireLiveGpu()
     {
         liveGpuTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(45) };
@@ -77,7 +96,10 @@ public sealed partial class StudioWorkspaceView
         FlowViewport.PropertyChanged += (_, args) =>
         {
             if (args.Property == StudioFlowViewportControl.ReducedMotionProperty)
+            {
+                Slice2DViewport.ReducedMotion = FlowViewport.ReducedMotion;
                 UpdateLiveGpuTimerState();
+            }
         };
 
         LiveGpuFlowToggleChip.Click += async (_, _) =>
@@ -88,9 +110,33 @@ public sealed partial class StudioWorkspaceView
             SyncLiveGpuControls();
         };
 
+        Slice2DViewToggleChip.Click += async (_, _) =>
+        {
+            if (syncingLiveGpuControls || syncingControls) return;
+            bool want2D = Slice2DViewToggleChip.IsChecked == true;
+            await ToggleSlice2DViewFromUiAsync(want2D);
+        };
+
+        VisualizeSlice2DButton.Click += async (_, _) =>
+        {
+            if (syncingLiveGpuControls || syncingControls) return;
+            await ToggleSlice2DViewFromUiAsync(!isSlice2DViewActive);
+        };
+
+        ExplainSlice2DButton.Click += async (_, _) =>
+        {
+            string cmd = string.Create(CultureInfo.InvariantCulture, $"/explain section at eta {FlowViewport.SliceEta:0.00}");
+            await ExecuteUiSecondaryCommandAsync(cmd);
+        };
+
         LiveGpuPlayPauseButton.Click += async (_, _) =>
         {
-            if (!IsLiveGpuActive) return;
+            if (!IsLiveGpuActive)
+            {
+                if (controller?.Inspection is not null)
+                    await ExecuteUiSecondaryCommandAsync(isSlice2DViewActive ? "/visualize 2d" : "/visualize");
+                return;
+            }
             await ExecuteUiSecondaryCommandAsync(isLiveGpuPaused ? "/visualize resume" : "/visualize pause");
         };
 
@@ -106,6 +152,35 @@ public sealed partial class StudioWorkspaceView
             await ExecuteUiSecondaryCommandAsync(BuildVerifyInOpenFoamSlashCommand());
         };
 
+        LiveGpuZeroAttitudeButton.Click += (_, _) =>
+        {
+            if (syncingLiveGpuControls || syncingControls) return;
+            liveGpuPitchDeg = 0.0;
+            liveGpuYawDeg = 0.0;
+            SyncLiveGpuControls();
+            if (IsLiveGpuActive)
+                HotSwapLiveGpuOperatingPoint();
+            RefreshSlice2DIfVisible(FlowViewport.SliceEta);
+        };
+
+        Slice2DForceVectorsToggle.Click += (_, _) =>
+        {
+            if (syncingLiveGpuControls || syncingControls) return;
+            Slice2DViewport.ShowForceVectors = Slice2DForceVectorsToggle.IsChecked == true;
+        };
+
+        Slice2DWallCpToggle.Click += (_, _) =>
+        {
+            if (syncingLiveGpuControls || syncingControls) return;
+            Slice2DViewport.ShowWallPressureArrows = Slice2DWallCpToggle.IsChecked == true;
+        };
+
+        WireSlice2DModeChip(Slice2DModeVelocityChip, Slice2DVisualizationMode.VelocityAndForces);
+        WireSlice2DModeChip(Slice2DModePressureChip, Slice2DVisualizationMode.PressureAndSeparation);
+        WireSlice2DModeChip(Slice2DModeStreamlinesChip, Slice2DVisualizationMode.StreamlinesAndComets);
+        WireSlice2DModeChip(Slice2DModeVorticityChip, Slice2DVisualizationMode.VorticityAndWakeShear);
+        WireSlice2DModeChip(Slice2DModeCavitationChip, Slice2DVisualizationMode.CavitationMargin);
+
         LiveGpuSpeedSlider.PropertyChanged += (_, args) =>
         {
             if (syncingLiveGpuControls || syncingControls || args.Property != RangeBase.ValueProperty)
@@ -114,6 +189,7 @@ public sealed partial class StudioWorkspaceView
             LiveGpuSpeedText.Text = FormatLiveGpuSpeed(liveGpuSpeedKnots);
             if (IsLiveGpuActive)
                 HotSwapLiveGpuOperatingPoint();
+            RefreshSlice2DIfVisible(FlowViewport.SliceEta);
         };
 
         LiveGpuAlphaSlider.PropertyChanged += (_, args) =>
@@ -124,9 +200,173 @@ public sealed partial class StudioWorkspaceView
             LiveGpuAlphaText.Text = FormatLiveGpuAlpha(liveGpuAlphaDeg);
             if (IsLiveGpuActive)
                 HotSwapLiveGpuOperatingPoint();
+            RefreshSlice2DIfVisible(FlowViewport.SliceEta);
+        };
+
+        LiveGpuPitchSlider.PropertyChanged += (_, args) =>
+        {
+            if (syncingLiveGpuControls || syncingControls || args.Property != RangeBase.ValueProperty)
+                return;
+            liveGpuPitchDeg = Math.Round(LiveGpuPitchSlider.Value, 1);
+            LiveGpuPitchText.Text = FormatLiveGpuAlpha(liveGpuPitchDeg);
+            if (IsLiveGpuActive)
+                HotSwapLiveGpuOperatingPoint();
+            RefreshSlice2DIfVisible(FlowViewport.SliceEta);
+        };
+
+        LiveGpuYawSlider.PropertyChanged += (_, args) =>
+        {
+            if (syncingLiveGpuControls || syncingControls || args.Property != RangeBase.ValueProperty)
+                return;
+            liveGpuYawDeg = Math.Round(LiveGpuYawSlider.Value, 1);
+            LiveGpuYawText.Text = FormatLiveGpuAlpha(liveGpuYawDeg);
+            if (IsLiveGpuActive)
+                HotSwapLiveGpuOperatingPoint();
+            RefreshSlice2DIfVisible(FlowViewport.SliceEta);
         };
 
         SyncLiveGpuControls();
+    }
+
+    private void WireSlice2DModeChip(Avalonia.Controls.Primitives.ToggleButton chip, Slice2DVisualizationMode mode)
+    {
+        chip.Click += (_, _) =>
+        {
+            if (syncingLiveGpuControls || syncingControls) return;
+            SelectSlice2DVisualizationMode(mode);
+        };
+    }
+
+    public void SelectSlice2DVisualizationMode(Slice2DVisualizationMode mode)
+    {
+        Slice2DViewport.VisualizationMode = mode;
+        var mappedPreset = LiveSlice2DSynthesizer.PresetFromMode(mode);
+        if (ActiveFlowVisualizationPreset != mappedPreset)
+            ApplyFlowVisualizationPreset(mappedPreset);
+        else
+            SyncSlice2DModeChips();
+        Slice2DViewport.InvalidateVisual();
+    }
+
+    private void SyncSlice2DModeFromPreset(FlowVisualizationPreset preset)
+    {
+        if (preset != FlowVisualizationPreset.Custom)
+            Slice2DViewport.VisualizationMode = LiveSlice2DSynthesizer.ModeFromPreset(preset);
+        SyncSlice2DModeChips();
+    }
+
+    private void SyncSlice2DModeChips()
+    {
+        var mode = Slice2DViewport.VisualizationMode;
+        bool prev = syncingLiveGpuControls;
+        syncingLiveGpuControls = true;
+        try
+        {
+            Slice2DModeVelocityChip.IsChecked = mode == Slice2DVisualizationMode.VelocityAndForces;
+            Slice2DModePressureChip.IsChecked = mode == Slice2DVisualizationMode.PressureAndSeparation;
+            Slice2DModeStreamlinesChip.IsChecked = mode == Slice2DVisualizationMode.StreamlinesAndComets;
+            Slice2DModeVorticityChip.IsChecked = mode == Slice2DVisualizationMode.VorticityAndWakeShear;
+            Slice2DModeCavitationChip.IsChecked = mode == Slice2DVisualizationMode.CavitationMargin;
+        }
+        finally
+        {
+            syncingLiveGpuControls = prev;
+        }
+    }
+
+    private async Task ToggleSlice2DViewFromUiAsync(bool activate2D)
+    {
+        if (activate2D && controller?.Inspection is not null && !IsLiveGpuActive &&
+            !IsSolveRunning && !confirmingSolve && !IsLiveRunActive && controller is not { CfdRunInProgress: true })
+        {
+            await ExecuteUiSecondaryCommandAsync(string.Create(CultureInfo.InvariantCulture, $"/visualize 2d --eta {FlowViewport.SliceEta:0.00}"));
+            return;
+        }
+
+        SetSlice2DViewActive(activate2D);
+    }
+
+    public void SetSlice2DViewActive(bool active)
+    {
+        isSlice2DViewActive = active;
+        SetRightSurface(StudioRightSurface.Flow3D);
+        FlowViewport.IsVisible = !active;
+        Slice2DViewport.IsVisible = active;
+        if (active)
+        {
+            HotspotTipCard.IsVisible = false;
+            RefreshSlice2DSnapshot(FlowViewport.SliceEta);
+        }
+        SyncLiveGpuControls();
+        SyncSlice2DModeChips();
+    }
+
+    internal void RefreshSlice2DIfVisible(double eta)
+    {
+        Slice2DViewport.PreferImperialUnits = DisplayUnits.System == Units.Imperial;
+        if (isSlice2DViewActive)
+            RefreshSlice2DSnapshot(eta);
+    }
+
+    public LiveSlice2DFluidSnapshot? RefreshSlice2DSnapshot(double? etaOverride = null)
+    {
+        double eta = Math.Clamp(etaOverride ?? FlowViewport.SliceEta, -0.96, 0.96);
+        Slice2DViewport.PreferImperialUnits = DisplayUnits.System == Units.Imperial;
+        Slice2DViewport.ReducedMotion = FlowViewport.ReducedMotion || OsAccessibility.IsReducedMotion();
+
+        if (controller?.Inspection is null)
+        {
+            latestSlice2DSnapshot = null;
+            Slice2DViewport.Snapshot = null;
+            return null;
+        }
+
+        LiveSlice2DFluidSnapshot? snap = null;
+        if (IsLiveGpuActive && liveGpuSimulator is { } sim)
+        {
+            try { snap = sim.SampleSlice2D(eta); }
+            catch (Exception ex) when (ex is ContractError or ObjectDisposedException or InvalidOperationException) { snap = null; }
+        }
+
+        if (snap is null)
+        {
+            byte[] source;
+            try { source = controller.ActiveSession.Snapshot().Source; }
+            catch (ContractError) { return null; }
+            if (source is not { Length: > 0 })
+                return null;
+
+            var bundle = ActiveLiveGpuDisplayBundle() ?? ActiveFreshFlowBundle() ?? FlowViewport.Bundle;
+            string? profileHint = null;
+            if (TryDescribeCandidateStation(eta, out _, out string prof, out _))
+                profileHint = prof;
+            if (!isLiveGpuPaused)
+                slice2DPhase += 0.25;
+
+            snap = LiveSlice2DSynthesizer.Build(
+                foilDslBytes: source,
+                eta: eta,
+                speedKnots: liveGpuSpeedKnots,
+                alphaDeg: liveGpuAlphaDeg,
+                pitchDeg: liveGpuPitchDeg,
+                yawDeg: liveGpuYawDeg,
+                bundle: bundle,
+                trails3D: latestLiveGpuFrame?.ParticleTrails,
+                profileIdHint: profileHint,
+                phase: slice2DPhase,
+                waterOverride: controller.AnalysisWater,
+                depthRefMeters: activeWingBrief?.DepthM ?? 0.45);
+        }
+        else if (TryDescribeCandidateStation(eta, out _, out string stationProf, out _) &&
+                 !string.IsNullOrWhiteSpace(stationProf))
+        {
+            snap = snap with { ProfileId = stationProf };
+        }
+
+        latestSlice2DSnapshot = snap;
+        Slice2DViewport.Snapshot = snap;
+        Slice2DViewport.InvalidateVisual();
+        return snap;
     }
 
     private void OnLiveGpuAttached()
@@ -259,12 +499,14 @@ public sealed partial class StudioWorkspaceView
         if (pending is null || pending.Generation != expectedGeneration)
             return;
 
-        sim.HotSwapOperatingState(
+        sim.HotSwapOperatingAttitude(
             pending.Source,
             pending.AcceptedId,
             pending.SurfaceHash,
             pending.SpeedKnots,
             pending.AlphaDeg,
+            pending.PitchDeg,
+            pending.YawDeg,
             pending.Water);
     }
 
@@ -290,6 +532,8 @@ public sealed partial class StudioWorkspaceView
                 snap.SurfaceHash,
                 liveGpuSpeedKnots,
                 liveGpuAlphaDeg,
+                liveGpuPitchDeg,
+                liveGpuYawDeg,
                 controller.AnalysisWater,
                 gen));
 
@@ -365,6 +609,7 @@ public sealed partial class StudioWorkspaceView
 
         UpdateLiveGpuSectionCp(frame.Bundle);
         UpdateLiveGpuHudText(frame.Telemetry);
+        RefreshSlice2DIfVisible(FlowViewport.SliceEta);
         controller?.SetLatestLiveGpuFrame(frame);
     }
 
@@ -531,7 +776,11 @@ public sealed partial class StudioWorkspaceView
                 isLiveGpuPaused = false;
                 if (vis.SpeedKnots is { } spd) liveGpuSpeedKnots = Math.Clamp(spd, 4.0, 45.0);
                 if (vis.AlphaDeg is { } alp) liveGpuAlphaDeg = Math.Clamp(alp, -8.0, 18.0);
-                if (vis.SpeedKnots.HasValue || vis.AlphaDeg.HasValue)
+                if (vis.PitchDeg is { } pit) liveGpuPitchDeg = Math.Clamp(pit, -12.0, 12.0);
+                if (vis.YawDeg is { } yaw) liveGpuYawDeg = Math.Clamp(yaw, -20.0, 20.0);
+                if (vis.SliceEta is { } sEta) SetSliceEta(sEta);
+                if (vis.View2DSlice is { } v2d) SetSlice2DViewActive(v2d);
+                if (vis.SpeedKnots.HasValue || vis.AlphaDeg.HasValue || vis.PitchDeg.HasValue || vis.YawDeg.HasValue)
                     HotSwapLiveGpuOperatingPoint();
                 if (vis.Preset is { } preset)
                     ApplyFlowVisualizationPreset(preset);
@@ -643,6 +892,8 @@ public sealed partial class StudioWorkspaceView
                 }
 
                 SetRightSurface(StudioRightSurface.Flow3D);
+                if (vis.SliceEta is { } requestedEta)
+                    SetSliceEta(requestedEta);
                 if (vis.Preset is { } requestedPreset)
                     ApplyFlowVisualizationPreset(requestedPreset);
 
@@ -668,17 +919,21 @@ public sealed partial class StudioWorkspaceView
                         vis.AlphaDeg);
                     liveGpuSpeedKnots = initSpeedKn;
                     liveGpuAlphaDeg = initAlphaDeg;
+                    liveGpuPitchDeg = vis.PitchDeg.HasValue ? Math.Clamp(vis.PitchDeg.Value, -12.0, 12.0) : 0.0;
+                    liveGpuYawDeg = vis.YawDeg.HasValue ? Math.Clamp(vis.YawDeg.Value, -20.0, 20.0) : 0.0;
 
                     var factory = LiveGpuSimulatorFactoryOverride ?? LiveGpuSimulatorFactory.Create;
                     var created = factory(LiveGpuOptionsOverride);
                     try
                     {
-                        created.HotSwapOperatingState(
+                        created.HotSwapOperatingAttitude(
                             snap.Source,
                             snap.AcceptedId,
                             snap.SurfaceHash,
                             liveGpuSpeedKnots,
                             liveGpuAlphaDeg,
+                            liveGpuPitchDeg,
+                            liveGpuYawDeg,
                             controller.AnalysisWater);
                     }
                     catch (Exception ex) when (ex is ContractError or ArgumentException or InvalidOperationException)
@@ -714,9 +969,14 @@ public sealed partial class StudioWorkspaceView
                     activeSim = liveGpuSimulator;
                     if (vis.SpeedKnots is { } spd) liveGpuSpeedKnots = Math.Clamp(spd, 4.0, 45.0);
                     if (vis.AlphaDeg is { } alp) liveGpuAlphaDeg = Math.Clamp(alp, -8.0, 18.0);
+                    if (vis.PitchDeg is { } pit) liveGpuPitchDeg = Math.Clamp(pit, -12.0, 12.0);
+                    if (vis.YawDeg is { } yaw) liveGpuYawDeg = Math.Clamp(yaw, -20.0, 20.0);
                     isLiveGpuPaused = false;
                     HotSwapLiveGpuOperatingPoint();
                 }
+
+                if (vis.View2DSlice is { } view2D)
+                    SetSlice2DViewActive(view2D);
 
                 SyncLiveGpuControls();
                 UpdateLiveGpuTimerState();
@@ -731,11 +991,20 @@ public sealed partial class StudioWorkspaceView
                         RefusalCode: "STU-LIVE-CANCELLED");
                 }
 
+                if (isSlice2DViewActive)
+                    RefreshSlice2DSnapshot(FlowViewport.SliceEta);
+
                 var grid = activeSim.GridDimensions;
                 int steps = initialFrame?.Telemetry.TotalSteps ?? activeSim.TotalSteps;
+                string attitudeSuffix = (Math.Abs(liveGpuPitchDeg) > 1e-4 || Math.Abs(liveGpuYawDeg) > 1e-4)
+                    ? string.Create(CultureInfo.InvariantCulture, $", pitch {liveGpuPitchDeg:+0.0;-0.0;0.0} deg, yaw {liveGpuYawDeg:+0.0;-0.0;0.0} deg")
+                    : "";
+                string lensPrefix = isSlice2DViewActive
+                    ? string.Create(CultureInfo.InvariantCulture, $"2D slice (η {FlowViewport.SliceEta:+0.00;-0.00;0.00}) & ")
+                    : "";
                 string startReceipt = string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Live GPU fluid preview active ({grid.Nx}x{grid.Ny}x{grid.Nz} lattice, {liveGpuSpeedKnots:0.0} kn, {liveGpuAlphaDeg:+0.0;-0.0;0.0} deg, step {steps}).");
+                    $"{lensPrefix}Live GPU fluid preview active ({grid.Nx}x{grid.Ny}x{grid.Nz} lattice, {liveGpuSpeedKnots:0.0} kn, {liveGpuAlphaDeg:+0.0;-0.0;0.0} deg{attitudeSuffix}, step {steps}).");
                 return new StudioCommandOutcome(
                     true,
                     false,
@@ -836,8 +1105,12 @@ public sealed partial class StudioWorkspaceView
         var sim = liveGpuSimulator;
         liveGpuSimulator = null;
         isLiveGpuPaused = false;
+        isSlice2DViewActive = false;
+        liveGpuPitchDeg = 0.0;
+        liveGpuYawDeg = 0.0;
         liveGpuBoundSurfaceHash = null;
         latestLiveGpuFrame = null;
+        latestSlice2DSnapshot = null;
         liveGpuSectionSolver = null;
         liveGpuSectionLocal = null;
         liveGpuSectionAsked = null;
@@ -850,6 +1123,9 @@ public sealed partial class StudioWorkspaceView
         }
 
         FlowViewport.LiveGpuFrame = null;
+        FlowViewport.IsVisible = true;
+        Slice2DViewport.IsVisible = false;
+        Slice2DViewport.Snapshot = null;
         SyncLiveGpuControls();
 
         if (!IsSolveRunning && !IsLiveRunActive)
@@ -913,17 +1189,37 @@ public sealed partial class StudioWorkspaceView
         try
         {
             LiveGpuFlowToggleChip.IsChecked = active;
-            LiveGpuControlStrip.IsVisible = active;
-            LiveGpuPlayPauseButton.Content = isLiveGpuPaused ? "Resume" : "Pause";
+            Slice2DViewToggleChip.IsChecked = isSlice2DViewActive;
+            LiveGpuControlStrip.IsVisible = active || isSlice2DViewActive;
+            Slice2DModeBar.IsVisible = isSlice2DViewActive;
+            Slice2DForceVectorsToggle.IsVisible = isSlice2DViewActive;
+            Slice2DWallCpToggle.IsVisible = isSlice2DViewActive;
+            Slice2DForceVectorsToggle.IsChecked = Slice2DViewport.ShowForceVectors;
+            Slice2DWallCpToggle.IsChecked = Slice2DViewport.ShowWallPressureArrows;
+
+            VisualizeSlice2DButton.Content = isSlice2DViewActive ? "← Back to 3D Wing" : "Visualize in 2D";
+            AutomationProperties.SetName(
+                VisualizeSlice2DButton,
+                isSlice2DViewActive
+                    ? "Return from 2D slice view to 3D wing flow viewport"
+                    : "Visualize current spanwise slice in 2D live fluid view");
+
+            LiveGpuPlayPauseButton.Content = !active ? "Start Live GPU" : (isLiveGpuPaused ? "Resume" : "Pause");
             AutomationProperties.SetName(
                 LiveGpuPlayPauseButton,
-                isLiveGpuPaused ? "Resume live GPU fluid simulation" : "Pause live GPU fluid simulation");
+                !active
+                    ? "Start live GPU fluid simulation"
+                    : (isLiveGpuPaused ? "Resume live GPU fluid simulation" : "Pause live GPU fluid simulation"));
             LiveGpuSpeedSlider.Value = Math.Clamp(liveGpuSpeedKnots, LiveGpuSpeedSlider.Minimum, LiveGpuSpeedSlider.Maximum);
             LiveGpuAlphaSlider.Value = Math.Clamp(liveGpuAlphaDeg, LiveGpuAlphaSlider.Minimum, LiveGpuAlphaSlider.Maximum);
+            LiveGpuPitchSlider.Value = Math.Clamp(liveGpuPitchDeg, LiveGpuPitchSlider.Minimum, LiveGpuPitchSlider.Maximum);
+            LiveGpuYawSlider.Value = Math.Clamp(liveGpuYawDeg, LiveGpuYawSlider.Minimum, LiveGpuYawSlider.Maximum);
             LiveGpuSpeedText.Text = FormatLiveGpuSpeed(liveGpuSpeedKnots);
             LiveGpuAlphaText.Text = FormatLiveGpuAlpha(liveGpuAlphaDeg);
+            LiveGpuPitchText.Text = FormatLiveGpuAlpha(liveGpuPitchDeg);
+            LiveGpuYawText.Text = FormatLiveGpuAlpha(liveGpuYawDeg);
             if (!active)
-                LiveGpuHudText.Text = "";
+                LiveGpuHudText.Text = isSlice2DViewActive ? "2D Slice Preview (start Live GPU for transient advection)" : "";
         }
         finally
         {
@@ -935,9 +1231,12 @@ public sealed partial class StudioWorkspaceView
     {
         string backendTag = tel.IsHardwareGpu ? "GPU" : "CPU preview";
         string pausedSuffix = tel.IsPaused ? " · paused" : "";
+        string attitudePart = (Math.Abs(tel.PitchDeg) > 1e-4 || Math.Abs(tel.YawDeg) > 1e-4)
+            ? string.Create(CultureInfo.InvariantCulture, $" · pitch {tel.PitchDeg:+0.0;-0.0;0.0}° · yaw {tel.YawDeg:+0.0;-0.0;0.0}°")
+            : "";
         LiveGpuHudText.Text = string.Create(
             CultureInfo.InvariantCulture,
-            $"{backendTag} {tel.Nx}x{tel.Ny}x{tel.Nz} · step {tel.TotalSteps} · {tel.Mlups:0.0} MLUPS · Cl {tel.Cl:+0.000;-0.000;0.000} · Cd {tel.Cd:0.0000} · min Cp {tel.MinCp:0.00}{pausedSuffix}");
+            $"{backendTag} {tel.Nx}x{tel.Ny}x{tel.Nz} · step {tel.TotalSteps} · {tel.Mlups:0.0} MLUPS · Cl {tel.Cl:+0.000;-0.000;0.000} · Cd {tel.Cd:0.0000} · min Cp {tel.MinCp:0.00}{attitudePart}{pausedSuffix}");
     }
 
     private static string FormatLiveGpuSpeed(double speedKnots) =>

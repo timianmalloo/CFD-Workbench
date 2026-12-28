@@ -45,6 +45,9 @@ public static class LiveGpuStudioDesktopTests
         DesktopChecks.Check(
             "StudioLiveGpu_VisibilityPauseStartFailureAndE10Labels",
             CheckVisibilityPauseStartFailureAndE10Labels);
+        DesktopChecks.Check(
+            "StudioLiveGpu_Slice2DVisualizer_SpanDragAll5ModesForceVectorsAndPitchYawSliders",
+            CheckSlice2DVisualizerSpanDragModesForceVectorsAndPitchYaw);
     }
 
     private static void CheckProgressionSeedAnalyzeVisualizeEditAndSolveHandoff()
@@ -433,6 +436,181 @@ public static class LiveGpuStudioDesktopTests
         }
     }
 
+    private static void CheckSlice2DVisualizerSpanDragModesForceVectorsAndPitchYaw()
+    {
+        using var controller = new WorkbenchController();
+        var studio = new StudioWorkspaceView
+        {
+            Width = 1360,
+            Height = 860,
+            LiveGpuOptionsOverride = CompactTestOptions,
+            SectionSolverFactory = (_, _) => Task.FromResult<(StudioFlowCharts.LocalSectionSolver?, string?)>((null, null))
+        };
+        var window = new Window { Content = studio, Width = 1360, Height = 860 };
+        try
+        {
+            window.Show();
+            studio.BindController(controller);
+            WaitIdle(controller, window);
+
+            PumpTask(studio.ExecuteCommandAsync("/seed wingfoil-surf"));
+            WaitIdle(controller, window);
+
+            // Drag spanwise slicer to eta = 0.35 and click "Visualize in 2D" right on the SectionSliceCard
+            studio.SetSliceEta(0.35);
+            WaitIdle(controller, window);
+
+            var vis2DBtn = studio.FindControl<Button>("VisualizeSlice2DButton")
+                ?? throw new InvalidOperationException("VisualizeSlice2DButton missing on SectionSliceCard.");
+            var slice2DToggle = studio.FindControl<ToggleButton>("Slice2DViewToggleChip")
+                ?? throw new InvalidOperationException("Slice2DViewToggleChip missing.");
+            var pitchSlider = studio.FindControl<Slider>("LiveGpuPitchSlider")
+                ?? throw new InvalidOperationException("LiveGpuPitchSlider missing.");
+            var yawSlider = studio.FindControl<Slider>("LiveGpuYawSlider")
+                ?? throw new InvalidOperationException("LiveGpuYawSlider missing.");
+            var speedSlider = studio.FindControl<Slider>("LiveGpuSpeedSlider")!;
+            var alphaSlider = studio.FindControl<Slider>("LiveGpuAlphaSlider")!;
+            var zeroAttBtn = studio.FindControl<Button>("LiveGpuZeroAttitudeButton")
+                ?? throw new InvalidOperationException("LiveGpuZeroAttitudeButton missing.");
+            var forceVecToggle = studio.FindControl<ToggleButton>("Slice2DForceVectorsToggle")
+                ?? throw new InvalidOperationException("Slice2DForceVectorsToggle missing.");
+            var wallCpToggle = studio.FindControl<ToggleButton>("Slice2DWallCpToggle")
+                ?? throw new InvalidOperationException("Slice2DWallCpToggle missing.");
+
+            foreach (Control ctrl in new Control[]
+            {
+                vis2DBtn, slice2DToggle, pitchSlider, yawSlider, zeroAttBtn, forceVecToggle, wallCpToggle,
+                studio.FindControl<Button>("ExplainSlice2DButton")!,
+                studio.FindControl<ToggleButton>("Slice2DModeVelocityChip")!,
+                studio.FindControl<ToggleButton>("Slice2DModePressureChip")!,
+                studio.FindControl<ToggleButton>("Slice2DModeStreamlinesChip")!,
+                studio.FindControl<ToggleButton>("Slice2DModeVorticityChip")!,
+                studio.FindControl<ToggleButton>("Slice2DModeCavitationChip")!
+            })
+            {
+                if (string.IsNullOrWhiteSpace(Avalonia.Automation.AutomationProperties.GetName(ctrl)) ||
+                    string.IsNullOrWhiteSpace(ToolTip.GetTip(ctrl)?.ToString()))
+                {
+                    throw new InvalidOperationException($"Control '{ctrl.Name}' is missing AutomationProperties.Name or ToolTip.Tip.");
+                }
+            }
+
+            vis2DBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, vis2DBtn));
+            WaitIdle(controller, window);
+
+            if (!studio.IsSlice2DViewActive || !studio.IsLiveGpuActive || !studio.Slice2DCanvas.IsVisible || studio.Viewport.IsVisible)
+            {
+                throw new InvalidOperationException(
+                    $"Clicking VisualizeSlice2DButton must activate 2D Slice Live GPU canvas (slice2D={studio.IsSlice2DViewActive}, gpu={studio.IsLiveGpuActive}, canvasVis={studio.Slice2DCanvas.IsVisible}).");
+            }
+            if (!string.Equals(vis2DBtn.Content as string, "← Back to 3D Wing", StringComparison.Ordinal))
+                throw new InvalidOperationException($"Expected VisualizeSlice2DButton label '← Back to 3D Wing', got '{vis2DBtn.Content}'.");
+
+            // Render all 5 2D fluid visualization choices from the slicer card's 2D mode chips
+            (string ChipName, Slice2DVisualizationMode ExpectedMode)[] modes =
+            [
+                ("Slice2DModeVelocityChip", Slice2DVisualizationMode.VelocityAndForces),
+                ("Slice2DModePressureChip", Slice2DVisualizationMode.PressureAndSeparation),
+                ("Slice2DModeStreamlinesChip", Slice2DVisualizationMode.StreamlinesAndComets),
+                ("Slice2DModeVorticityChip", Slice2DVisualizationMode.VorticityAndWakeShear),
+                ("Slice2DModeCavitationChip", Slice2DVisualizationMode.CavitationMargin)
+            ];
+
+            foreach (var (chipName, expectedMode) in modes)
+            {
+                var chip = studio.FindControl<ToggleButton>(chipName)!;
+                chip.IsChecked = true;
+                chip.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, chip));
+                WaitIdle(controller, window);
+
+                var s2d = RenderSlice2D(studio.Slice2DCanvas);
+                if (s2d.Mode != expectedMode || s2d.FieldTriangleCount < 400 || s2d.ForceVectorCount != 3 || s2d.CometTrailCount <= 0)
+                {
+                    throw new InvalidOperationException(
+                        $"2D mode '{chipName}' render mismatch: mode={s2d.Mode}, tris={s2d.FieldTriangleCount}, forces={s2d.ForceVectorCount}, comets={s2d.CometTrailCount}.");
+                }
+            }
+
+            // Drag the spanwise slicer live from near-root (0.10) to near-tip (0.85) while in 2D Slice view
+            studio.SetSliceEta(0.10);
+            WaitIdle(controller, window);
+            var rootStats = RenderSlice2D(studio.Slice2DCanvas);
+
+            studio.SetSliceEta(0.85);
+            WaitIdle(controller, window);
+            var tipStats = RenderSlice2D(studio.Slice2DCanvas);
+
+            if (rootStats.LiftPerMeterN <= tipStats.LiftPerMeterN)
+            {
+                throw new InvalidOperationException(
+                    $"Expected inboard 2D slice Lift/m ({rootStats.LiftPerMeterN:0.0} N/m) > near-tip 2D slice Lift/m ({tipStats.LiftPerMeterN:0.0} N/m).");
+            }
+
+            // Adjust Speed, AoA, Pitch, and Yaw live via sliders and pump a frame -> drives both 2D slice and 3D GPU telemetry!
+            studio.SetSliceEta(0.38);
+            WaitIdle(controller, window);
+            int stepsBeforeAttitude = studio.LatestLiveGpuFrame!.Telemetry.TotalSteps;
+            double liftBeforePitch = RenderSlice2D(studio.Slice2DCanvas).LiftPerMeterN;
+
+            double baseSpeedKn = studio.LiveGpuSpeedKnots;
+            speedSlider.Value = Math.Min(42.0, baseSpeedKn + 3.5);
+            alphaSlider.Value = 5.0;
+            pitchSlider.Value = 2.5;
+            yawSlider.Value = -9.0;
+            WaitIdle(controller, window);
+
+            var attFrame = PumpTask(studio.PumpLiveGpuFrameOnceAsync());
+            WaitIdle(controller, window);
+            if (attFrame is null)
+                throw new InvalidOperationException("PumpLiveGpuFrameOnceAsync returned null after attitude scrub.");
+            if (attFrame.Telemetry.TotalSteps <= stepsBeforeAttitude)
+                throw new InvalidOperationException("Speed/AoA/Pitch/Yaw hot-swap must preserve evolving GPU wake steps.");
+            if (Math.Abs(attFrame.Telemetry.PitchDeg - 2.5) > 1e-4 || Math.Abs(attFrame.Telemetry.YawDeg - (-9.0)) > 1e-4)
+                throw new InvalidOperationException($"3D GPU telemetry did not receive Pitch/Yaw ({attFrame.Telemetry.PitchDeg}, {attFrame.Telemetry.YawDeg}).");
+
+            var afterAttStats = RenderSlice2D(studio.Slice2DCanvas);
+            if (afterAttStats.LiftPerMeterN <= liftBeforePitch ||
+                Math.Abs(afterAttStats.PitchDeg - 2.5) > 1e-4 ||
+                Math.Abs(afterAttStats.YawDeg - (-9.0)) > 1e-4)
+            {
+                throw new InvalidOperationException(
+                    $"2D slice did not reflect live Speed/AoA/Pitch/Yaw boost (liftBefore={liftBeforePitch:0.0}, liftAfter={afterAttStats.LiftPerMeterN:0.0}, pitch={afterAttStats.PitchDeg}, yaw={afterAttStats.YawDeg}).");
+            }
+
+            // Return seamlessly to 3D Wing view via VisualizeSlice2DButton while preserving live GPU attitude
+            vis2DBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, vis2DBtn));
+            WaitIdle(controller, window);
+            if (studio.IsSlice2DViewActive || !studio.Viewport.IsVisible || studio.Slice2DCanvas.IsVisible || !studio.IsLiveGpuActive)
+                throw new InvalidOperationException("Returning to 3D Wing must show FlowViewport and keep Live GPU running.");
+
+            zeroAttBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, zeroAttBtn));
+            WaitIdle(controller, window);
+            if (Math.Abs(studio.LiveGpuPitchDeg) > 1e-6 || Math.Abs(studio.LiveGpuYawDeg) > 1e-6)
+                throw new InvalidOperationException("Zero Pitch/Yaw button must reset Pitch and Yaw to 0.0 deg.");
+
+            foreach (string copy in studio.CollectRenderedCopy())
+            {
+                if (!StudioNarrativeBuilder.IsCopyClean(copy, out string? violation))
+                    throw new InvalidOperationException($"2D Slice Studio UI copy failed LAB-01 / FR-020 hygiene on '{violation}' in: \"{copy}\"");
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private static StudioSlice2DRenderStats RenderSlice2D(StudioSlice2DViewportControl canvas)
+    {
+        canvas.Measure(new Size(720, 480));
+        canvas.Arrange(new Rect(0, 0, 720, 480));
+        using var rtb = new RenderTargetBitmap(new PixelSize(720, 480), new Vector(96, 96));
+        rtb.Render(canvas);
+        if (canvas.RenderError is not null)
+            throw new InvalidOperationException("StudioSlice2DViewportControl render error: " + canvas.RenderError);
+        return canvas.LastRenderStats ?? throw new InvalidOperationException("StudioSlice2DViewportControl produced null LastRenderStats.");
+    }
+
     private static StudioViewportRenderStats RenderViewport(StudioFlowViewportControl viewport)
     {
         viewport.Measure(new Size(720, 480));
@@ -481,6 +659,20 @@ public static class LiveGpuStudioDesktopTests
             WaterRecord? water = null,
             CancellationToken cancellation = default) =>
             inner.HotSwapOperatingState(foilDslBytes, acceptedId, surfaceHash, speedKnots, alphaDeg, water, cancellation);
+
+        public void HotSwapOperatingAttitude(
+            byte[] foilDslBytes,
+            string acceptedId,
+            string surfaceHash,
+            double speedKnots,
+            double alphaDeg,
+            double pitchDeg,
+            double yawDeg,
+            WaterRecord? water = null,
+            CancellationToken cancellation = default) =>
+            inner.HotSwapOperatingAttitude(foilDslBytes, acceptedId, surfaceHash, speedKnots, alphaDeg, pitchDeg, yawDeg, water, cancellation);
+
+        public LiveSlice2DFluidSnapshot? SampleSlice2D(double eta) => inner.SampleSlice2D(eta);
 
         public void ResetFlow() => inner.ResetFlow();
 

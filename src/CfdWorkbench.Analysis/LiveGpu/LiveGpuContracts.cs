@@ -62,6 +62,35 @@ public interface ILiveGpuFlowSimulator : IDisposable
         WaterRecord? water = null,
         CancellationToken cancellation = default);
 
+    /// <summary>
+    /// Updates the immersed wing solid-mask occupancy and/or freestream speed, angle of attack, board pitch trim,
+    /// and yaw/sideslip attitude in place without resetting the evolving 3D lattice populations.
+    /// </summary>
+    void HotSwapOperatingAttitude(
+        byte[] foilDslBytes,
+        string acceptedId,
+        string surfaceHash,
+        double speedKnots,
+        double alphaDeg,
+        double pitchDeg,
+        double yawDeg,
+        WaterRecord? water = null,
+        CancellationToken cancellation = default) =>
+        HotSwapOperatingState(
+            foilDslBytes,
+            acceptedId,
+            surfaceHash,
+            speedKnots,
+            Math.Clamp(alphaDeg + pitchDeg, -8.0, 18.0),
+            water,
+            cancellation);
+
+    /// <summary>
+    /// Harvests a high-resolution 2D <c>(X, Z)</c> spanwise fluid &amp; force-vector snapshot at normalized span <paramref name="eta"/>
+    /// directly from the live 3D GPU LBM field (returns <c>null</c> when no geometry has been loaded yet).
+    /// </summary>
+    LiveSlice2DFluidSnapshot? SampleSlice2D(double eta) => null;
+
     /// <summary>Re-initializes all lattice populations to uniform freestream equilibrium and reseeds tracer particles.</summary>
     void ResetFlow();
 

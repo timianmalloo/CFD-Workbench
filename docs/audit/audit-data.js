@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-28T11:58:05Z",
+  "generated": "2026-12-28T12:27:54Z",
   "audit": [
     {
       "actor": null,
@@ -57510,6 +57510,40 @@ window.AUDIT_DATA = {
         "short": "d704c6c36",
         "branch": "main",
         "pushed": true
+      }
+    },
+    {
+      "id": "al-01MAY9Y7BKKYBV4NBS1CFYAMR8",
+      "shortname": "studio-2d-slice-live-gpu-and-attitude-controls",
+      "datetime": "2026-12-28T12:27:54Z",
+      "session": "ff3cb3a5",
+      "prompt": "one more thing in the studio view i should be able choose a slice and see 2D rich visualizatons (the live GPU visualiations) and force vectors for that slice; proposed ux... using the slicer to drag along the span, at any point choose visualize in 2D and see that section and the choices for fluid visualizations for that slice; also allow me to set velocity, pitch and yaw angles and angle of attack for both the 3D and 2D live gpu visualizations so i can have near real time exploration",
+      "summary": "Implemented LiveSlice2DSynthesizer, Skia hardware-accelerated StudioSlice2DViewportControl (5 2D fluid modes + Lift/Drag/Resultant/Wall-Cp force vectors), SectionSliceCard Visualize in 2D toggle, and real-time Speed/AoA/Pitch/Yaw 3D+2D GPU controls",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Analysis/LiveGpu/LiveSlice2DSynthesizer.cs",
+        "src/CfdWorkbench.Desktop/Studio/StudioSlice2DViewportControl.cs",
+        "src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs",
+        "src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.LiveGpu.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Deliver spanwise slicer Visualize in 2D live GPU fluid canvas with 5 selectable 2D fluid views, Lift/Drag/Resultant/Wall-Cp force vectors, and live Speed/AoA/Pitch/Yaw sliders across 3D and 2D",
+      "done_when": "LiveSlice2DSynthesizer, StudioSlice2DViewportControl, LiveGpuLbmSimulator Pitch/Yaw 3D crossflow, and Studio UI controls pass LiveGpu, --studio-viewport, readiness-ring.sh, and check-docs.py",
+      "tier": "T1",
+      "fan_out": 1,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-28T12:27:00Z",
+      "duration_seconds": 54.0,
+      "git": {
+        "sha": "3c2fb3832543b8112ad0a1d505b1da95ca9e6854",
+        "short": "3c2fb3832",
+        "branch": "main",
+        "pushed": false
       }
     }
   ],

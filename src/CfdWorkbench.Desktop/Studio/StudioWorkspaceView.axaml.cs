@@ -96,6 +96,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         new("/grill", "/grill", "Review parameter tradeoffs"),
         new("/analyze", "/analyze", "Check the candidate against this brief"),
         new("/visualize", "/visualize", "Run real-time GPU 3D Lattice Boltzmann fluid exploration (/live)"),
+        new("/visualize 2d", "/visualize 2d", "Inspect live 2D fluid flow and force vectors at the active spanwise slice"),
         new("/visualize pause", "/visualize pause", "Pause live GPU 3D fluid stepping on the current frame"),
         new("/visualize resume", "/visualize resume", "Resume live GPU 3D fluid stepping"),
         new("/visualize reset", "/visualize reset", "Reset live GPU 3D wake to uniform freestream equilibrium"),
@@ -277,6 +278,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     public Border TailRail => LiveTailRail;
     public StudioTerminalHistory TerminalHistory => terminalHistory;
     public StudioFlowViewportControl Viewport => FlowViewport;
+    public StudioSlice2DViewportControl Slice2DCanvas => Slice2DViewport;
     public Slider SliceSlider => SliceEtaSlider;
     public string PromptPrefix => PromptPrefixText.Text ?? "";
     public string TerminalStatus => TerminalStatusText.Text ?? "";
@@ -5160,6 +5162,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
 
         FlowViewport.SelectVisualizationPreset(preset);
+        SyncSlice2DModeFromPreset(preset);
+        RefreshSlice2DIfVisible(FlowViewport.SliceEta);
 
         if (preset != FlowVisualizationPreset.Custom)
         {
@@ -5740,6 +5744,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     {
         string sign = eta >= -0.004 ? "+" : "\u2212";
         SliceEtaValueText.Text = string.Create(CultureInfo.InvariantCulture, $"η {sign}{Math.Abs(eta):0.00}");
+        RefreshSlice2DIfVisible(eta);
 
         var slice = ResolveSlice(eta);
         ShowSectionCp(slice);
