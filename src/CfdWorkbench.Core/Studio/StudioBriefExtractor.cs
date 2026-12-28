@@ -87,11 +87,15 @@ public static class StudioBriefExtractor
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex MaxSpanAfterWordRegex = new(
-        @"\b(?:max(?:imum)?\s+)?(?:wing\s*)?span\b[^0-9\n.;]{0,32}?(?:(?:must\s+)?(?:be\s+|not\s+exceed\s+|stay\s+)?(?:under|below|less\s+than|no\s+more\s+than|at\s+most|up\s+to|max(?:imum)?|<=|<|:)\s*)?(\d+(?:\.\d+)?)\s*(mm|cm|m)\b(?!\s*(?:2|\u00B2|/s))",
+        @"\b(?:max(?:imum)?\s+)?(?:wing\s*)?span\b[^0-9\n.;]{0,32}?(?:(?:must\s+)?(?:be\s+|not\s+exceed\s+|stay\s+)?(?:under|below|less\s+than|no\s+more\s+than|at\s+most|up\s+to|around|about|of|max(?:imum)?|~|<=|<|:|=)\s*)?~?\s*(\d+(?:\.\d+)?)\s*(mm|cm|m)?\b(?!\s*(?:2|\u00B2|/s|%|kn|kts?|knots?|kg|deg))",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex MaxSpanTrailingWordRegex = new(
         @"\b(\d+(?:\.\d+)?)\s*(mm|cm|m)\s+(?:in\s+)?(?:max(?:imum)?\s+)?(?:wing\s*)?span\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex HigherAspectRatioCapRegex = new(
+        @"\b(?:higher|high)\s+(?:aspect\s+ratio|ar)\b[^0-9\n.;]{0,40}?\b(?:not\s+above|no\s+more\s+than|under|below|at\s+most|<=|<)\s*(\d+(?:\.\d+)?)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex AreaRangeRegex = new(
@@ -324,6 +328,17 @@ public static class StudioBriefExtractor
             envelope.Add(new FoilReqConstraint("target_ar", "<=", new FoilReqQty(arHi, null), false, new FoilReqPriority("hard"), stated));
             matched = true;
             summaries.Add(FormattableString.Invariant($"AR {arLo:0.##} to {arHi:0.##}"));
+        }
+        else if (HigherAspectRatioCapRegex.Match(text) is { Success: true } hiArCap &&
+                 TryParseDouble(hiArCap.Groups[1].Value, out double arCap) &&
+                 arCap is >= 4.0 and <= 22.0)
+        {
+            double preferredLo = Math.Round(Math.Max(3.5, arCap - 0.8), 2);
+            envelope.RemoveAll(c => c.Key == "target_ar");
+            envelope.Add(new FoilReqConstraint("target_ar", ">=", new FoilReqQty(preferredLo, null), false, new FoilReqPriority("soft", 0.9), stated));
+            envelope.Add(new FoilReqConstraint("target_ar", "<=", new FoilReqQty(Math.Round(arCap, 2), null), false, new FoilReqPriority("hard"), stated));
+            matched = true;
+            summaries.Add(FormattableString.Invariant($"AR {preferredLo:0.##} to {arCap:0.##}"));
         }
         else if (AspectRatioRegex.Match(text) is { Success: true } arMatch &&
                  TryParseDouble(arMatch.Groups[2].Value, out double arVal) &&
@@ -700,6 +715,13 @@ public static class StudioBriefExtractor
                     continue;
 
                 string unit = m.Groups[2].Value.ToLowerInvariant();
+                if (string.IsNullOrEmpty(unit))
+                {
+                    if (val is >= 350.0 and <= 2200.0)
+                        unit = "mm";
+                    else
+                        continue;
+                }
                 double meters = unit switch
                 {
                     "mm" => val * 0.001,

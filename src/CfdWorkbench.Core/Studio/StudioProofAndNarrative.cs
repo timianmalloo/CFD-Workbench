@@ -685,7 +685,7 @@ public static class StudioRecords
             .Where(t => t.Kind is "user" or "command" or "prompt" or "brief")
             .Select(t => JoinChunks(t.BodyLines).Replace('\n', ' ').Trim())
             .Where(s => s.Length > 0)
-            .Select(s => s.Length > 160 ? s[..160] + "…" : s)
+            .Select(s => s.Length > 600 ? s[..600] + "…" : s)
             .TakeLast(4)
             .ToArray();
 

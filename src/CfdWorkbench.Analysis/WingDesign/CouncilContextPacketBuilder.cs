@@ -54,6 +54,8 @@ public static class CouncilStageTemplates
 public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelopes)
 {
     public const string PacketFormat = "cfdw-council-packet/2";
+    public const int MaxUserPromptUtf8Bytes = 4_096;
+    private const string UserPromptTruncationMarker = "\n[TRUNCATED: userPrompt exceeded 4096 UTF-8 bytes]";
     private const double SectionScale = 0.0001;
 
     private readonly CatalogEnvelopeEvaluator envelopes = envelopes ?? throw new ArgumentNullException(nameof(envelopes));
@@ -63,12 +65,48 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
         RegexOptions.CultureInvariant);
 
     private static readonly Regex SecretRedactionRegex = new(
-        @"(?i)(?:bearer\s+[A-Za-z0-9._\-]{12,}|sk-[A-Za-z0-9_\-]{16,}|AIza[0-9A-Za-z_\-]{20,}|xai-[A-Za-z0-9_\-]{16,})",
+        @"(?i)(?:bearer\s+[A-Za-z0-9._\-]{12,}|sk-ant-[A-Za-z0-9_\-]{12,}|sk-[A-Za-z0-9_\-]{16,}|AIza[0-9A-Za-z_\-]{20,}|xai-[A-Za-z0-9_\-]{16,})",
         RegexOptions.CultureInvariant);
 
     private static readonly Regex UserHomePathRedactionRegex = new(
-        @"(?i)(?:[A-Z]:[/\\][^\s""'<>|]+|(?:/mnt/[a-z]/Users/|/home/)[^\s""'<>|]+)",
+        @"(?i)(?:(?<![A-Za-z0-9_])[A-Z]:[/\\](?![""]|(?:[nrtbf]|u[0-9a-fA-F]{4})(?:[^A-Za-z0-9_]|$))[^\s""'<>|]+|(?:/mnt/[a-z]/Users/|/Users/|/home/)[^\s""'<>|]+|\\\\[A-Za-z0-9._\-]+\\[^\s""'<>|]+)",
         RegexOptions.CultureInvariant);
+
+    private static readonly Regex DefaultWindowsHostRegex = new(
+        @"(?i)\b(?:(?:DESKTOP|LAPTOP)-[A-Z0-9]{7}|WIN-[A-Z0-9]{11})\b",
+        RegexOptions.CultureInvariant);
+
+    private static readonly Regex FenceTagRegex = new(
+        @"(?i)<<<END_CFDW_QUOTED_DATA>>>|<<<END_CFDW_QUOTED_DATA|<<<CFDW_QUOTED_DATA",
+        RegexOptions.CultureInvariant);
+
+    private static readonly Regex NonLineControlByteRegex = new(
+        @"[\x00-\x08\x0B\x0C\x0E-\x1F]",
+        RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Preserves the designer's verbatim raw prompt text (multi-line layout, riding goals, foil brand inspirations,
+    /// section preferences such as Eppler, outline/taper/inflection specs, tip rounding, and arch/moustache dihedral)
+    /// while scrubbing only actual secrets, local OS filesystem paths/hostnames, blind council model tokens, and fence breakouts.
+    /// </summary>
+    public static string SanitizeUserPrompt(string? rawUserPrompt)
+    {
+        if (string.IsNullOrWhiteSpace(rawUserPrompt))
+            return "";
+
+        string normalized = rawUserPrompt
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .Trim();
+        string s = SecretRedactionRegex.Replace(normalized, "[REDACTED_SECRET]");
+        s = UserHomePathRedactionRegex.Replace(s, "[REDACTED_PATH]");
+        s = DefaultWindowsHostRegex.Replace(s, "[REDACTED_HOST]");
+        s = ProviderRedactionRegex.Replace(s, "[MODEL]");
+        s = FenceTagRegex.Replace(s, "[NEUTRALIZED_DELIMITER]");
+        s = NonLineControlByteRegex.Replace(s, " ");
+        (string bounded, _) = PromptRedactor.TruncateUtf8RuneSafe(s, MaxUserPromptUtf8Bytes, UserPromptTruncationMarker);
+        return bounded;
+    }
 
     public CouncilContextPacket Build(WingDesignBrief brief, WingStrategyReport baseline,
         WingGoalSeekReport baselineMeasurement, int seed, IReadOnlyDictionary<string, string> templateVersions,
@@ -110,17 +148,32 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
             p.ReferenceAreaCm2At90Kg, p.TaperRatio, p.SweepQuarterChordDeg, p.WashoutDeg,
             new List<object?> { p.RootProfileId, p.MidProfileId, p.TipProfileId }
         }).ToList();
+        var briefFields = new List<(string Key, object? Value)>
+        {
+            ("briefBlake3", brief.BriefBlake3),
+            ("discipline", brief.Discipline),
+            ("loadN", Sig(brief.LoadN)),
+            ("depthM", Sig(brief.DepthM)),
+            ("maxSpanM", Sig(brief.MaxSpanM)),
+            ("targetAreaM2", Sig(brief.TargetAreaM2)),
+            ("aspectRatio", Sig(brief.AspectRatio)),
+            ("rootChordM", Sig(brief.EstimatedRootChordM)),
+            ("tipChordM", Sig(brief.EstimatedTipChordM)),
+            ("teFloorMm", Sig(brief.TeFloorMm)),
+            ("fuselageLengthMm", Sig(brief.FuselageLengthMm)),
+            ("operatingTargets", brief.OperatingTargets.Select(t => (object?)Map(("speedKn", Sig(t.SpeedKn)),
+                ("cavitationSigma", Sig(t.CavitationNumberSigma)), ("requiredCl", Sig(t.RequiredCl)))).ToList())
+        };
+        if (brief.TargetWashoutDeg is { } targetWashout)
+            briefFields.Add(("targetWashoutDeg", Sig(targetWashout)));
+        if (brief.TargetRootThicknessPercent is { } targetRootTc)
+            briefFields.Add(("targetRootThicknessPct", Sig(targetRootTc)));
+
         var packetFields = new List<(string Key, object? Value)>
         {
             ("format", PacketFormat),
             ("seed", seed),
-            ("brief", Map(("briefBlake3", brief.BriefBlake3), ("discipline", brief.Discipline), ("loadN", Sig(brief.LoadN)),
-                ("depthM", Sig(brief.DepthM)), ("maxSpanM", Sig(brief.MaxSpanM)), ("targetAreaM2", Sig(brief.TargetAreaM2)),
-                ("aspectRatio", Sig(brief.AspectRatio)), ("rootChordM", Sig(brief.EstimatedRootChordM)),
-                ("tipChordM", Sig(brief.EstimatedTipChordM)), ("teFloorMm", Sig(brief.TeFloorMm)),
-                ("fuselageLengthMm", Sig(brief.FuselageLengthMm)),
-                ("operatingTargets", brief.OperatingTargets.Select(t => (object?)Map(("speedKn", Sig(t.SpeedKn)),
-                    ("cavitationSigma", Sig(t.CavitationNumberSigma)), ("requiredCl", Sig(t.RequiredCl)))).ToList()))),
+            ("brief", Map(briefFields.ToArray())),
             ("rulebook", Map(("version", DesignPrincipleRulebook.RulebookVersion),
                 ("ruleIds", DesignPrincipleRulebook.GetAll().Select(r => (object?)r.RuleId).OrderBy(id => (string)id!, StringComparer.Ordinal).ToList()))),
             ("sectionScale", SectionScale),
@@ -137,6 +190,10 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
                 .ToDictionary(kv => kv.Key, kv => (object?)kv.Value))
         };
 
+        string cleanUserPrompt = SanitizeUserPrompt(brief.RawUserPrompt);
+        if (!string.IsNullOrWhiteSpace(cleanUserPrompt))
+            packetFields.Add(("userPrompt", cleanUserPrompt));
+
         if (priorSession is not null &&
             (priorSession.PriorTurnCount > 0 || priorSession.PriorStandingVetoes.Count > 0 || priorSession.PriorAppliedRepairs.Count > 0))
         {
@@ -144,15 +201,47 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
             {
                 string s = SecretRedactionRegex.Replace(text, "[REDACTED_SECRET]");
                 s = UserHomePathRedactionRegex.Replace(s, "[REDACTED_HOME]");
+                s = DefaultWindowsHostRegex.Replace(s, "[REDACTED_HOST]");
                 return ProviderRedactionRegex.Replace(s, "[MODEL]");
             }
-            packetFields.Add(("sessionContext", Map(
-                ("priorTurnCount", priorSession.PriorTurnCount),
-                ("lastOutcome", priorSession.LastOutcome is { } lo ? Scrub(lo) : null),
-                ("lastSelectedSlug", priorSession.LastSelectedCandidateSlug is { } slug ? Scrub(slug) : null),
-                ("priorStandingVetoes", priorSession.PriorStandingVetoes.Take(6).Select(v => (object?)Scrub(v)).ToList()),
-                ("priorAppliedRepairs", priorSession.PriorAppliedRepairs.Take(6).Select(r => (object?)Scrub(r)).ToList()),
-                ("recentPrompts", priorSession.RecentPromptSummaries.Take(3).Select(p => (object?)Scrub(p)).ToList()))));
+
+            string flatActivePrompt = cleanUserPrompt.Replace('\n', ' ').Trim();
+            var filteredRecent = priorSession.RecentPromptSummaries
+                .Select(Scrub)
+                .Where(p =>
+                {
+                    if (string.IsNullOrWhiteSpace(p)) return false;
+                    if (string.IsNullOrEmpty(flatActivePrompt)) return true;
+                    string prefix = p.EndsWith('…') ? p[..^1].TrimEnd() : p;
+                    return prefix.Length == 0 || !flatActivePrompt.StartsWith(prefix, StringComparison.Ordinal);
+                })
+                .Take(3)
+                .Select(p => (object?)p)
+                .ToList();
+
+            bool hasDistinctPriorEvidence =
+                string.IsNullOrEmpty(cleanUserPrompt) ||
+                priorSession.PriorStandingVetoes.Count > 0 ||
+                priorSession.PriorAppliedRepairs.Count > 0 ||
+                !string.IsNullOrWhiteSpace(priorSession.LastSelectedCandidateSlug) ||
+                filteredRecent.Count > 0;
+
+            static string ScrubBounded(string text, int maxChars = 220)
+            {
+                string s = Scrub(text).Replace('\n', ' ').Trim();
+                return s.Length > maxChars ? s[..maxChars] + "…" : s;
+            }
+
+            if (hasDistinctPriorEvidence)
+            {
+                packetFields.Add(("sessionContext", Map(
+                    ("priorTurnCount", priorSession.PriorTurnCount),
+                    ("lastOutcome", priorSession.LastOutcome is { } lo ? ScrubBounded(lo, 64) : null),
+                    ("lastSelectedSlug", priorSession.LastSelectedCandidateSlug is { } slug ? ScrubBounded(slug, 64) : null),
+                    ("priorStandingVetoes", priorSession.PriorStandingVetoes.Take(4).Select(v => (object?)ScrubBounded(v)).ToList()),
+                    ("priorAppliedRepairs", priorSession.PriorAppliedRepairs.Take(4).Select(r => (object?)ScrubBounded(r)).ToList()),
+                    ("recentPrompts", filteredRecent.Select(p => p is string ps ? (object?)ScrubBounded(ps, 260) : p).ToList()))));
+            }
         }
 
         var packet = Map(packetFields.ToArray());

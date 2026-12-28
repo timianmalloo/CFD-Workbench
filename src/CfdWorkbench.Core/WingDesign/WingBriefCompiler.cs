@@ -177,6 +177,17 @@ public static class WingBriefCompiler
             request.ThinTeOverrideReason,
             targets);
 
+        string? normalizedRawPrompt = string.IsNullOrWhiteSpace(request.RawUserPrompt)
+            ? null
+            : request.RawUserPrompt.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Trim();
+
+        double? targetWashoutDeg = request.TargetWashoutDeg is { } tw && double.IsFinite(tw)
+            ? Math.Clamp(Math.Round(tw, 2), -6.0, 2.0)
+            : null;
+        double? targetRootTcPct = request.TargetRootThicknessPercent is { } rtc && double.IsFinite(rtc)
+            ? Math.Clamp(Math.Round(rtc, 2), 6.0, 18.0)
+            : null;
+
         sw.Stop();
         return new WingDesignBrief(
             SchemaVersion: WingReportModels.CurrentSchemaVersion,
@@ -200,7 +211,10 @@ public static class WingBriefCompiler
             OperatingTargets: targets,
             InsideAdmittedReBracket: allInside,
             Warnings: warnings,
-            WallMs: sw.Elapsed.TotalMilliseconds);
+            WallMs: sw.Elapsed.TotalMilliseconds,
+            RawUserPrompt: normalizedRawPrompt,
+            TargetWashoutDeg: targetWashoutDeg,
+            TargetRootThicknessPercent: targetRootTcPct);
     }
 
     private static string ComputeBriefBlake3(

@@ -806,7 +806,14 @@ public sealed partial class StudioWorkspaceView : UserControl
                 acknowledgeFlagged: true);
 
             if (extracted.MatchedAnyField)
+            {
+                activeUserRawBriefPrompt = briefText.Trim();
                 AdoptRidingBrief(extracted.Document);
+            }
+            else if (requestsCreation)
+            {
+                activeUserRawBriefPrompt = briefText.Trim();
+            }
 
             if (IsGuidedByokReady())
                 return await StartAiInitialBriefDecompAsync(briefText, offlineSeedCommand);
@@ -1684,10 +1691,13 @@ public sealed partial class StudioWorkspaceView : UserControl
         activeFoilReq ??= DefaultFoilReq2.Value;
         var req1 = activeFoilReq.ToFoilReq1Document();
         string offlineSeedCommand = StudioBriefExtractor.BuildSeedCommand(activeFoilReq, acknowledgeFlagged: true);
+        string effectiveBriefPrompt = !string.IsNullOrWhiteSpace(pendingAiInitialBriefPrompt)
+            ? pendingAiInitialBriefPrompt
+            : (!string.IsNullOrWhiteSpace(activeUserRawBriefPrompt) ? activeUserRawBriefPrompt : triggerLabel);
 
         // Ensure Envelope.Notebook / in-memory session carries the active requirement version so HandoffNotebookCandidate resolves it!
         string reqVerId = EnsureNotebookRequirementVersionRecorded(req1);
-        return await PrepareInitialCandidateConsentAsync(triggerLabel, req1, reqVerId, offlineSeedCommand);
+        return await PrepareInitialCandidateConsentAsync(effectiveBriefPrompt, req1, reqVerId, offlineSeedCommand);
     }
 
     private string EnsureNotebookRequirementVersionRecorded(CfdWorkbench.Core.Notebook.FoilReqDocument req1)
@@ -2816,7 +2826,8 @@ public sealed partial class StudioWorkspaceView : UserControl
                 prepared = await orchestrator.PrepareExplainAsync(
                     report,
                     ledger,
-                    redaction: BuildStudioRedactionContext());
+                    redaction: BuildStudioRedactionContext(),
+                    rawUserQuestion: displayCommand);
             }
             finally
             {
@@ -3011,6 +3022,16 @@ public sealed partial class StudioWorkspaceView : UserControl
                     bool flaggedStillOpen = nextQ.QuestionId == GrillTreeEngine.StiffnessTensionId &&
                         activeFoilReq.OpenQuestions.Any(q => q.Id == GrillTreeEngine.StiffnessTensionId && q.State == "@skipped");
                     stage1History.Add(new GrillResolution(nextQ.QuestionId, flaggedStillOpen ? "skip" : "answer", null, text, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
+                    if (!string.IsNullOrWhiteSpace(trimmed))
+                    {
+                        string addendum = $"Clarification ({nextQ.QuestionId}): {trimmed}";
+                        pendingAiInitialBriefPrompt = string.IsNullOrWhiteSpace(pendingAiInitialBriefPrompt)
+                            ? (!string.IsNullOrWhiteSpace(activeUserRawBriefPrompt) ? $"{activeUserRawBriefPrompt}\n{addendum}" : addendum)
+                            : $"{pendingAiInitialBriefPrompt}\n{addendum}";
+                        activeUserRawBriefPrompt = string.IsNullOrWhiteSpace(activeUserRawBriefPrompt)
+                            ? addendum
+                            : $"{activeUserRawBriefPrompt}\n{addendum}";
+                    }
                     answeredQuestion = nextQ.QuestionId;
                     RefreshStage1GrillCard();
                     PersistFoilReqVersion(activeFoilReq);

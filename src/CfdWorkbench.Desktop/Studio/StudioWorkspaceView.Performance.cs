@@ -194,6 +194,9 @@ public sealed partial class StudioWorkspaceView
         if (TryRejectWhileStudioBusy(out _)) return;
         var card = StudioInfeasibleGrillCard;
         card.SetBusy(true, "Re-running design with updated parameter choices…");
+        applyingInfeasibleGrillAdjustment = true;
+        pendingGrillWashoutDeg = adjustment.RevisedRequest.TargetWashoutDeg;
+        pendingGrillRootTcPercent = adjustment.RevisedRequest.TargetRootThicknessPercent;
         try
         {
             RecordDecision("grill.apply", "applied", adjustment.WingSlashCommand, adjustment.SummaryLine, null);
@@ -208,6 +211,12 @@ public sealed partial class StudioWorkspaceView
             else if (IsCouncilConsentPending) card.ShowResidualOutcome("Review the council request to continue.");
         }
         catch (ContractError error) { card.ShowResidualOutcome(SanitizeUserText(error.Reason ?? "Review the adjusted brief and try again.")); }
-        finally { card.SetBusy(false); }
+        finally
+        {
+            applyingInfeasibleGrillAdjustment = false;
+            pendingGrillWashoutDeg = null;
+            pendingGrillRootTcPercent = null;
+            card.SetBusy(false);
+        }
     }
 }

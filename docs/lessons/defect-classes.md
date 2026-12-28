@@ -4864,3 +4864,62 @@ checks every retained size against its log and matches each trace mesh to its wa
   `MeshGateEvaluator` passage (`MaxAspectRatio < 950`, `MaxNonOrthogonalityDeg <= 68.5°`, `MaxSkewness <= 3.95`,
   `tip` `fractionAtLeast20 >= 0.95` and `fractionAtLeast10 == 1.0`, zero face-tet/volume failures) on the exact
   `foil-1.cfdw` geometry while all 11 existing `NodePins` checks remain untouched. Controlled.
+
+## 2026-12-28 · AI-RAW-PROMPT-DISTILLATION-LOSS
+
+- **Class.** Distilling a designer's rich natural-language prompt solely into a fixed numeric parameter record
+  (`WingBriefRequest` -> `WingDesignBrief`) and discarding the raw prompt prose (or echoing only a 160-character
+  truncated `sessionContext.recentPrompts` summary) strips domain-critical qualitative and geometric instructions —
+  named foil inspirations (`F4 Orca`, `F-One Sk8`, `KT Atlas`), section pressure-recovery character (`Eppler`),
+  sheared/inflected LE/TE planform directives, tip corner rounding, `"w"`/`"moustache"` anti-ventilation dihedral, and
+  post-grilling `"Other…"` overrides — before the outbound AI packet reaches backend models.
+- **Sweep.** Swept all outbound AI packet and prompt builders across Core, Analysis, CLI, and Desktop Studio:
+  `PromptRedactor.cs` (`GenericWinPathRegex` / `WinUserPathRegex` false-positive match on JSON-escaped `Characteristics:\n-`
+  matching trailing `s:\n-` as a fake Windows drive path without a leading word boundary),
+  `WingBriefModels.cs`, `WingBriefCompiler.cs`, `CouncilContextPacketBuilder.cs`, `MultiModelRigorCouncil.cs` (Stages
+  1–4), `ByokWingStrategist.cs`, `StudioOrchestrator.PrepareExplainAsync`, `StudioRecords.ExtractCouncilPriorContext`,
+  `WingGoalSeekVerb.cs` (`--prompt`), `StudioWorkspaceView.Wing.cs` (`BuildWingBriefRequest`,
+  `HandleInfeasibleGrillAdjustment`), `StudioWorkspaceView.Performance.cs` (`ApplyAdjustmentAsync`),
+  `StudioWorkspaceView.Session.cs`, and `StudioWorkspaceView.axaml.cs` (`StartAiCandidateSynthesisFromActiveBriefAsync`,
+  `HandleStage1CustomAnswer`, `ExecuteExplainSlashCommandAsync`).
+- **Derive.** Carry `RawUserPrompt` on `WingBriefRequest` and `WingDesignBrief` without altering physical
+  `BriefBlake3`; anchor Windows drive-letter path redaction in `PromptRedactor.cs` and `CouncilContextPacketBuilder.cs`
+  with `(?<![A-Za-z0-9_])` and JSON-escape lookaheads so multi-line headings (`Characteristics:\n-`) and `https://` tokens
+  are never mangled as fake drive letters; emit top-level `"userPrompt"` in `CouncilContextPacketBuilder.Build` scrubbing
+  *only* actual secrets, local OS paths/hostnames, blind model identity tokens, and fence breakouts (never stripping foil
+  brands, airfoil families, or design prose, and suppressing duplicate 160-char turn-1 echoes in `sessionContext`); inject
+  explicit stage-by-stage `Designer Directive` instructions in `MultiModelRigorCouncil` and `ByokWingStrategist` commanding
+  models to execute directly on `packet.userPrompt`; and preserve `activeUserRawBriefPrompt` (+ `"Other…"` grilling
+  overrides) across Studio brief, grilling, single-model synthesis, and `/explain` flows.
+- **Prevent.** `MultiModelRigorCouncil_RawUserPrompt_PreservedVerbatimAcrossPacketStagesAndByokWhileScrubbingSecretsAndPaths`
+  and `StudioDesktop_WingCouncil_ShowPacket_PreservesRawMultiLineWaveWingfoilPrompt_AndInfeasibleGrillOtherOverride`
+  feed a full 33-line wave-wingfoil brief (plus `"Other…"` grilling overrides and synthetic secret/path/host tokens)
+  through `MultiModelRigorCouncil`, `ByokWingStrategist`, and Studio's rendered `CouncilPacketPreviewBox` (`Show packet`),
+  asserting every designer requirement survives verbatim across all 4 council stages while secrets, paths, and hostnames
+  remain redacted. Controlled.
+
+## 2026-12-28 · GRILL-FALSE-CONFLICT-AND-DROPPED-LEVER
+
+- **Class.** An interactive parameter-tradeoff advisor (`InfeasibleParameterGriller`) (1) triggers low-speed takeoff-area
+  questions on unanchored substring `"lift"` inside high-speed cavitation rationales (`"low lift coeff"`, `"positive lift"`)
+  and emits self-contradictory `Suggested == Current` options (`Current: 950 cm²` -> `Raise target area to 950 cm²`),
+  (2) treats coupled geometric invariants ($AR = b^2 / S$) as independent per-question defaults or `if / else if` branches
+  (dropping `"higher AR ... not above 11"` when `"span of ~950"` is also present), (3) offers UI levers (`WashoutDeg`,
+  `RootThicknessPercent`, and pre-bracketed `TopSpeedKnots`) that are dropped before `WingBriefRequest` / `CouncilContextPacket`
+  and reset to hardcoded defaults on the next turn, and (4) allows unbounded multi-paragraph reviewer finding fences in
+  Stage 4 `Converge` to trip `WING-COUNCIL-PROMPT-OVERSIZE` (`> 32,768 B`) on multi-turn 4-seat runs.
+- **Sweep.** Swept `InfeasibleParameterGriller.cs`, `InfeasibleGrillCard.cs`, `StudioBriefExtractor.cs`,
+  `WingBriefModels.cs`, `WingBriefCompiler.cs`, `OfflineWingStrategist.cs`, `CouncilContextPacketBuilder.cs`,
+  `MultiModelRigorCouncil.cs`, `StudioWorkspaceView.Wing.cs`, and `StudioWorkspaceView.Performance.cs`.
+- **Derive.** Gate `q-area-takeoff` strictly on actual takeoff $C_L$ / low-end stall signals and require
+  `|Suggested - Current| >= stepTolerance` across every question; parse unitless `[350..2200]` span values as `mm` and
+  separated `"higher AR ... not above 11"` clauses in `StudioBriefExtractor`, solving $S = b^2 / AR$ when span and AR are
+  co-specified without an area override; carry `TargetWashoutDeg` and `TargetRootThicknessPercent` end-to-end on
+  `WingBriefRequest` / `WingDesignBrief` into `OfflineWingStrategist` and `CouncilContextPacket` while reading evaluated
+  `compiled.OperatingTargets` speeds in `FromWingBrief`; and bound `sessionContext` items and Stage-4 finding rationale
+  fences so 4-seat multi-turn councils stay comfortably below `32,768` UTF-8 bytes.
+- **Prevent.** `Wave8_InfeasibleParameterGriller_NoSelfContradictory950Cm2Loop_JointSpanArAndRoundTrippedLevers` in
+  `Wave6GrillerAndProjectExtTests.cs` and `StudioDesktop_WingCouncil_ShowPacket_PreservesRawMultiLineWaveWingfoilPrompt_AndInfeasibleGrillOtherOverride`
+  in `StudioWingCouncilTests.cs` reproduce the exact `2026-12-28` smoke-test sequence (`950 mm` span, `950 cm²` area,
+  cavitation rationales containing `"lift"`, `"higher AR ... not above 11, span ~950"`, washout/thickness propagation,
+  Stage-4 4-seat verbose findings byte budget, and in-situ model selection). Controlled.

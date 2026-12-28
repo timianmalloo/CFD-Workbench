@@ -60,6 +60,9 @@ public static class StudioWingCouncilTests
         DesktopChecks.Check(
             "StudioDesktop_WingCouncil_DefaultEndToEndBriefLoop_SessionAutoApprove_LiveConsole_AndSkipSlowSeat",
             CheckDefaultEndToEndBriefLoopSessionAutoApproveAndLiveConsole);
+        DesktopChecks.Check(
+            "StudioDesktop_WingCouncil_ShowPacket_PreservesRawMultiLineWaveWingfoilPrompt_AndInfeasibleGrillOtherOverride",
+            CheckShowPacketPreservesRawWaveWingfoilPromptAndGrillOverride);
     }
 
     private static void CheckSettingsMultiProviderAndCouncilRoster()
@@ -1176,6 +1179,192 @@ public static class StudioWingCouncilTests
             {
                 settingsDlg.Close();
             }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    private sealed class FastPreviewMeasurer : CfdWorkbench.Analysis.WingDesign.ICouncilMeasurer
+    {
+        public WingGoalSeekReport Measure(CfdWorkbench.Analysis.WingDesign.WingGoalSeekRequest request, CancellationToken cancellation)
+        {
+            var rows = request.Strategy.Candidates.Select((c, idx) => new WingGoalSeekCandidateResult(
+                ParetoRank: idx + 1,
+                Feasible: true,
+                RefusalCode: null,
+                RefusalReason: null,
+                CandidateSlug: c.CandidateSlug,
+                CandidateId: c.CandidateId,
+                ArchetypeTitle: c.ArchetypeTitle,
+                Stations: c.Stations,
+                PlanformOutline: c.PlanformOutline,
+                ArchFamily: c.ArchFamily,
+                WeightedDragN: 34.0 + idx,
+                WeightedDragNcrit2N: 33.4 + idx,
+                WeightedDragNcrit4N: 34.6 + idx,
+                EffectiveDragWithTrimN: 34.0 + idx,
+                CriticalCavitationSpeedKn: 25.5,
+                MaxDeflectionPercentSpan: 1.8,
+                Tier1Screens: [],
+                Proxies: new Tier2ProxyMetrics(-0.42, -0.08, 0.35, 1.15, 0.22, null, "Tier2ScreeningProxy"),
+                GuardVerdict: new ExploitationGuardVerdict(true, 0.92, 4.0, 0.22, 1.15, 1.45, [], []),
+                RuleCitations: c.RuleCitations,
+                SourceBlake3: c.SourceBlake3,
+                SurfaceHash: c.SurfaceHash,
+                FoilDslBase64Chunks: c.FoilDslBase64Chunks)).ToArray();
+
+            return new WingGoalSeekReport(
+                WingReportModels.CurrentSchemaVersion,
+                WingReportModels.GoalSeekArtifactKind,
+                WingReportModels.Unverified3dRansStatus,
+                request.Brief.BriefBlake3,
+                request.Strategy.StrategyBlake3,
+                request.Brief,
+                request.Seed,
+                request.MaxEvalsPerArchetype,
+                request.WallBudgetSeconds,
+                "completed",
+                rows.Length,
+                rows.Length,
+                DesignPrincipleRulebook.RulebookVersion,
+                rows,
+                1.0);
+        }
+    }
+
+    private static void CheckShowPacketPreservesRawWaveWingfoilPromptAndGrillOverride()
+    {
+        using var controller = new WorkbenchController
+        {
+            CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing)
+        };
+        var studio = new StudioWorkspaceView { Width = 1024, Height = 700 };
+        studio.BindController(controller);
+        var window = new Window { Content = studio, Width = 1024, Height = 700 };
+        window.Show();
+        DrainUi(window);
+        try
+        {
+            SeedThreeEvaluatedProviders(controller.Assistant);
+            studio.MultiModelRigorCouncil = new CfdWorkbench.Analysis.WingDesign.MultiModelRigorCouncil(
+                controller.Assistant.Service,
+                controller.Assistant.SettingsStore,
+                new CfdWorkbench.Analysis.WingDesign.CatalogEnvelopeEvaluator(),
+                new FastPreviewMeasurer());
+
+            string rawMultiLineBrief =
+                "Help me design a new front wing for wingfoiling with a focus on wave riding in waist high to double overhead waves.\n" +
+                "Here are my parameters and preferences\n" +
+                "- Rider: 95kg\n" +
+                "- Board: 85L\n" +
+                "- Speed range 10 to 25 kts\n" +
+                "- Riding in 22 degree Celsius sea water (maui)\n\n" +
+                "Characteristics:\n" +
+                "- good pitch stability\n" +
+                "- good carve radius in the speed range\n" +
+                "- favor acceleration over top speed\n" +
+                "- inspire the design from the F4 foils Orca, F-one foils Sk8, KT Atlas\n" +
+                "- I am partial to Eppler pressure recovery foil sections\n" +
+                "- make it maximally stiff\n" +
+                "- wing tip should be <25% of root\n" +
+                "- Outline, sheered elliptical, more rake/curve to the LE than the TE, TE should inflect and be straighter to the tip\n" +
+                "- tips should have rounded corners on both LE and TE\n" +
+                "- dihedral: should be \"w\" or \"moustache\" type where it is anhedral with a flipped up tip to help minimize ventilation in large breaches of the tip";
+
+            var outcome = Wait(studio.ExecuteCommandAsync(rawMultiLineBrief));
+            StudioDesktopTests.WaitIdle(controller, studio);
+            Require(outcome.Succeeded && studio.IsCouncilConsentPending,
+                $"Expected CouncilConsentCard pending after multi-line wave-wingfoil prompt, got {outcome.CommandKind}: {outcome.ReceiptLine}");
+            Require(studio.ActiveWingBrief?.RawUserPrompt == rawMultiLineBrief,
+                "ActiveWingBrief.RawUserPrompt must retain the user's exact verbatim multi-line prompt.");
+
+            var consentCard = studio.GetLogicalDescendants().OfType<CouncilConsentCard>().Single();
+            Click(consentCard.ShowPacketButton);
+            StudioDesktopTests.WaitIdle(controller, studio);
+            Require(consentCard.PacketPreviewBox.IsVisible, "Clicking Show packet must reveal CouncilPacketPreviewBox.");
+            string renderedPacket = consentCard.PacketPreviewBox.Text ?? "";
+
+            string[] verbatimClauses =
+            [
+                "\"userPrompt\":",
+                "F4 foils Orca, F-one foils Sk8, KT Atlas",
+                "Eppler pressure recovery foil sections",
+                "sheered elliptical, more rake/curve to the LE than the TE",
+                "rounded corners on both LE and TE",
+                "anhedral with a flipped up tip to help minimize ventilation in large breaches of the tip"
+            ];
+            foreach (string clause in verbatimClauses)
+            {
+                Require(renderedPacket.Contains(clause, StringComparison.Ordinal),
+                    $"Rendered CouncilPacketPreviewBox lost verbatim user clause '{clause}':\n{renderedPacket}");
+            }
+
+            // Decline before sending, then open the parameter walkthrough (/grill), enter an 'Other…' custom goal override,
+            // click Apply & Re-run, and verify CouncilPacketPreviewBox retains BOTH the original verbatim prompt AND the override!
+            studio.DeclineCouncilConsent();
+            DrainUi(window);
+
+            var grillOutcome = Wait(studio.ExecuteCommandAsync("/grill"));
+            StudioDesktopTests.WaitIdle(controller, studio);
+            Require(grillOutcome.Succeeded, $"Expected /grill to open StudioInfeasibleGrillCard, got {grillOutcome.ReceiptLine}");
+
+            var grillCard = Need<CfdWorkbench.Desktop.Common.InfeasibleGrillCard>(studio, "StudioInfeasibleGrillCard");
+            var otherBox = Need<TextBox>(grillCard, "GrillGlobalOtherInput");
+            otherBox.Text = "Keep moustache tip flip and cap top speed target at 23 kn for tighter bottom turns";
+            DrainUi(window);
+
+            Click(Need<Button>(grillCard, "GrillApplyRerunButton"));
+            Wait(studio.ActiveAdjustment);
+            StudioDesktopTests.WaitIdle(controller, studio);
+
+            Require(studio.IsCouncilConsentPending, "Applying InfeasibleGrillCard adjustment must prepare a fresh CouncilConsentCard.");
+            var secondCard = studio.GetLogicalDescendants().OfType<CouncilConsentCard>().Single();
+
+            // Verify in-situ backend model picker & coordinator selector right inside CouncilConsentCard (without opening Settings)!
+            var anthCheck = Need<CheckBox>(secondCard, "CouncilSeatCheck_Anthropic");
+            var oaiCheck = Need<CheckBox>(secondCard, "CouncilSeatCheck_OpenAiCompatible");
+            var gemCheck = Need<CheckBox>(secondCard, "CouncilSeatCheck_GoogleGemini");
+            var coordCombo = Need<ComboBox>(secondCard, "CouncilCoordinatorPicker");
+            Require(anthCheck.IsChecked == true && oaiCheck.IsChecked == true && gemCheck.IsChecked == true,
+                "All 3 evaluated providers must be checked in-situ on CouncilConsentCard.");
+            string hash3Seats = secondCard.CurrentConsent.ConsentId;
+            Equal(3, secondCard.CurrentConsent.Seats.Count);
+
+            // Uncheck OpenAI in-situ -> rebinds live to 2-seat council (Anthropic + Gemini) with new ConsentId and 7 logical calls!
+            oaiCheck.IsChecked = false;
+            DrainUi(window);
+            Equal(2, secondCard.CurrentConsent.Seats.Count);
+            Require(secondCard.CurrentConsent.ConsentId != hash3Seats && secondCard.ApproveButton.IsEnabled,
+                "Unchecking 1 of 3 seats in-situ must rebind ConsentId live and keep Send enabled at 2-seat quorum.");
+            Require((secondCard.SummaryControl.Text ?? "").Contains("7 model calls", StringComparison.Ordinal),
+                $"Expected 2-seat bound '7 model calls' after unchecking 1 seat, got '{secondCard.SummaryControl.Text}'");
+
+            // Unchecking a 2nd seat drops below 2-model quorum -> disables Send and displays calm quorum notice!
+            gemCheck.IsChecked = false;
+            DrainUi(window);
+            Require(!secondCard.ApproveButton.IsEnabled && secondCard.QuorumNoticeControl.IsVisible,
+                "Dropping below 2 checked models in-situ must disable CouncilApproveButton and show CouncilQuorumNoticeText.");
+
+            // Re-check Google Gemini and switch Coordinator in-situ to Google Gemini!
+            gemCheck.IsChecked = true;
+            DrainUi(window);
+            Require(secondCard.ApproveButton.IsEnabled && !secondCard.QuorumNoticeControl.IsVisible,
+                "Restoring 2 checked models must re-enable CouncilApproveButton.");
+            coordCombo.SelectedIndex = 1; // Google Gemini
+            DrainUi(window);
+            Equal(AssistantProviderKind.GoogleGemini, secondCard.CurrentConsent.CoordinatorProvider);
+            AssertCleanTextTree(secondCard, "CouncilConsentCard(InSituPicker)");
+
+            Click(secondCard.ShowPacketButton);
+            StudioDesktopTests.WaitIdle(controller, studio);
+            string secondPacket = secondCard.PacketPreviewBox.Text ?? "";
+            Require(secondPacket.Contains("Eppler pressure recovery foil sections", StringComparison.Ordinal) &&
+                    secondPacket.Contains("F4 foils Orca, F-one foils Sk8, KT Atlas", StringComparison.Ordinal) &&
+                    secondPacket.Contains("Keep moustache tip flip and cap top speed target at 23 kn for tighter bottom turns", StringComparison.Ordinal),
+                $"Post-grilling CouncilPacketPreviewBox must retain both original verbatim prompt and 'Other' custom override:\n{secondPacket}");
+            studio.DeclineCouncilConsent();
         }
         finally
         {

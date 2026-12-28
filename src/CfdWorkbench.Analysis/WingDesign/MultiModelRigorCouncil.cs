@@ -298,6 +298,50 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
             GoalSeekEvals, GoalSeekWall, specs.Length);
     }
 
+    /// <summary>
+    /// Rebinds an issued preview consent in-situ when the designer selects a subset/superset of eligible council seats
+    /// or switches the coordinator directly on <c>CouncilConsentCard</c> before approving the run (zero recomputation of T1 baseline).
+    /// </summary>
+    public CouncilBatchConsent RebindSeats(
+        CouncilBatchConsent existing,
+        IReadOnlyList<CouncilSeatSpec> selectedSeats,
+        AssistantProviderKind preferredCoordinator)
+    {
+        ArgumentNullException.ThrowIfNull(existing);
+        ArgumentNullException.ThrowIfNull(selectedSeats);
+        if (!issued.TryGetValue(existing.ConsentId, out var state))
+            throw new ContractError("WING-COUNCIL-CONSENT-MISMATCH", "Cannot rebind seats on an unknown consent preview.");
+        if (selectedSeats.Count is < 2 or > 4 || selectedSeats.Select(s => s.ProviderKind).Distinct().Count() != selectedSeats.Count)
+            throw new ContractError("WING-COUNCIL-BELOW-QUORUM", "Select between 2 and 4 distinct evaluated council models.");
+
+        var specs = selectedSeats.ToArray();
+        foreach (var s in specs)
+        {
+            int headroom = s.DailyRequestCap - s.DailyUsedUtc;
+            if (headroom < OrdinarySeatWorstCaseRequests)
+                throw new ContractError("ASSISTANT-DAILY-CAP", $"{ProviderLabel(s.ProviderKind)} has insufficient daily headroom.");
+        }
+
+        var designated = specs.FirstOrDefault(s => s.ProviderKind == preferredCoordinator &&
+            (s.DailyRequestCap - s.DailyUsedUtc) >= CoordinatorWorstCaseRequests);
+        designated ??= specs.FirstOrDefault(s => (s.DailyRequestCap - s.DailyUsedUtc) >= CoordinatorWorstCaseRequests)
+            ?? throw new ContractError("ASSISTANT-DAILY-CAP", "No selected model has the coordinator's worst-case daily headroom.");
+
+        string consentId = CouncilContextPacketBuilder.ConsentIdFor(
+            state.Consent.Packet,
+            specs,
+            designated.ProviderKind,
+            state.Consent.TemplateVersions);
+        var rebound = new CouncilBatchConsent(
+            consentId,
+            state.Consent.Packet,
+            specs,
+            designated.ProviderKind,
+            state.Consent.TemplateVersions);
+        issued[consentId] = state with { Consent = rebound };
+        return rebound;
+    }
+
     // ── Run ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
     public async Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted, IProgress<CouncilProgressUpdate>? progress = null,
@@ -575,10 +619,40 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         $"Stage: {stage}\npacketBlake3 = {run.Consent.Packet.PacketBlake3}\nTargets: " +
         string.Join(", ", targets.Select(t => t.Display));
 
+    private static string DesignerPromptDirective(Run run, string stage)
+    {
+        if (string.IsNullOrWhiteSpace(run.Brief.RawUserPrompt))
+            return "";
+
+        return stage switch
+        {
+            CouncilStageTemplates.Open =>
+                "\nDesigner Directive: Execute specifically on every requirement in packet.userPrompt (stated riding conditions, " +
+                "tradeoff priorities, named foil inspirations, section character such as pressure-recovery or camber, planform " +
+                "outline/taper/LE-TE inflection, tip treatment, and arch/moustache dihedral). Map those stated preferences onto " +
+                "the closest admitted Gen catalog profile ids, planformOutline (Tapered, Elliptical, Bell, ReflexHighAspect, " +
+                "LowSweepHighCamber, SweptInflectedSurf, StraightMedian, MoustacheSurf), and archFamily (Flat, Anhedral, Dihedral, " +
+                "Gull, Moustache) while satisfying brief physics targets.",
+            CouncilStageTemplates.Collaborate =>
+                "\nDesigner Directive: Combine Round-1 traits so the hybrid faithfully executes on packet.userPrompt while clearing " +
+                "or improving measured brief receipts.",
+            CouncilStageTemplates.Disconfirm =>
+                "\nDesigner Directive: Challenge target candidates on deterministic receipt thresholds and fidelity to " +
+                "packet.userPrompt (reserve HardVeto strictly for receipt threshold crossings; emit Major or Advisory findings " +
+                "with typed repairs when a candidate departs from packet.userPrompt).",
+            CouncilStageTemplates.Converge =>
+                "\nDesigner Directive: Adjudicate findings strictly against Veto Evidence, and among eligible feasible candidates " +
+                "rank highest the design that most faithfully executes on packet.userPrompt.",
+            _ => ""
+        };
+    }
+
     private static StagePrompt OpenPrompt(Run run)
     {
         string packet = run.Consent.Packet.CanonicalText;
-        string user = Header(run, CouncilStageTemplates.Open, []) + "\nPacket (canonical JSON): " + packet;
+        string user = Header(run, CouncilStageTemplates.Open, []) +
+            DesignerPromptDirective(run, CouncilStageTemplates.Open) +
+            "\nPacket (canonical JSON): " + packet;
         return new(AssistantProposalKind.WingStrategy, user, [], packet, null, []);
     }
 
@@ -586,7 +660,9 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
     {
         string ledger = LedgerText(round1);
         string packet = run.Consent.Packet.CanonicalText;
-        string user = Header(run, CouncilStageTemplates.Collaborate, round1) + "\nLedger (blind JSON): " + ledger +
+        string user = Header(run, CouncilStageTemplates.Collaborate, round1) +
+            DesignerPromptDirective(run, CouncilStageTemplates.Collaborate) +
+            "\nLedger (blind JSON): " + ledger +
             "\nPacket (canonical JSON): " + packet;
         if (round1.Count > 0 && round1.All(c => !c.Feasible))
         {
@@ -601,7 +677,9 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
     {
         string ledger = LedgerText(targets);
         string packet = run.Consent.Packet.CanonicalText;
-        string user = Header(run, CouncilStageTemplates.Disconfirm, targets) + "\nLedger (blind JSON): " + ledger +
+        string user = Header(run, CouncilStageTemplates.Disconfirm, targets) +
+            DesignerPromptDirective(run, CouncilStageTemplates.Disconfirm) +
+            "\nLedger (blind JSON): " + ledger +
             "\nPacket (canonical JSON): " + packet;
         return new(AssistantProposalKind.WingCouncilReview, user, Fences(targets), packet + "\n" + ledger,
             targets.Select(t => t.Blind).ToHashSet(), targets);
@@ -617,10 +695,15 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
             ("repair", f.Raw.Repair == null ? null : RepairText(f.Raw.Repair)), ("repairChild", f.Child?.Display),
             ("clearedOnChild", f.ClearedOnChild))).ToList());
         string packet = run.Consent.Packet.CanonicalText;
-        string user = Header(run, CouncilStageTemplates.Converge, pool) + "\nLedger (blind JSON): " + ledger +
+        string user = Header(run, CouncilStageTemplates.Converge, pool) +
+            DesignerPromptDirective(run, CouncilStageTemplates.Converge) +
+            "\nLedger (blind JSON): " + ledger +
             "\nFindings and Veto Evidence (JSON): " + evidence + "\nPacket (canonical JSON): " + packet;
-        var fences = Fences(pool).Concat(findings.Select(f => new UntrustedExcerpt("peer", f.Id + "-rationale",
-            Scrub(run, f.Raw.Rationale)))).ToArray();
+        var fences = Fences(pool).Concat(findings.Select(f =>
+        {
+            (string boundedRationale, _) = PromptRedactor.TruncateUtf8RuneSafe(Scrub(run, f.Raw.Rationale), 360, "…");
+            return new UntrustedExcerpt("peer", f.Id + "-rationale", boundedRationale);
+        })).ToArray();
         return new(AssistantProposalKind.WingCouncilReview, user, fences, packet + "\n" + ledger + "\n" + evidence,
             pool.Select(p => p.Blind).ToHashSet(), pool);
     }

@@ -29,6 +29,10 @@ public partial class StudioWorkspaceView
 {
     private WingDesignBrief? activeWingBrief;
     private WingBriefRequest? activeWingRequest;
+    private string? activeUserRawBriefPrompt;
+    private bool applyingInfeasibleGrillAdjustment;
+    private double? pendingGrillWashoutDeg;
+    private double? pendingGrillRootTcPercent;
     private WingStrategyReport? activeWingStrategy;
     private WingGoalSeekReport? activeWingGoalSeek;
     private WingCouncilReport? activeWingCouncil;
@@ -105,13 +109,17 @@ public partial class StudioWorkspaceView
         if (!string.IsNullOrWhiteSpace(adjustment.CustomGoalsAndCriteriaText))
         {
             activeFoilReq ??= DefaultFoilReq2.Value;
+            string rawCustom = adjustment.CustomGoalsAndCriteriaText.Trim();
+            activeUserRawBriefPrompt = string.IsNullOrWhiteSpace(activeUserRawBriefPrompt)
+                ? rawCustom
+                : $"{activeUserRawBriefPrompt}\n\nAdditional designer goal/criterion override:\n{rawCustom}";
             var extracted = StudioBriefExtractor.ExtractFromPlainText(adjustment.CustomGoalsAndCriteriaText, activeFoilReq);
             if (extracted.MatchedAnyField)
                 AdoptRidingBrief(extracted.Document);
             else
                 PersistFoilReqVersion(activeFoilReq);
 
-            string cleanCustom = SanitizeUserText(adjustment.CustomGoalsAndCriteriaText.Trim());
+            string cleanCustom = SanitizeUserText(rawCustom);
             string turnPrompt = $"Other goal/criterion override: {cleanCustom}";
             AppendStreamEntry("brief", turnPrompt, adjustment.SummaryLine);
             PersistTurnToEnvelope("brief", turnPrompt, adjustment.SummaryLine, 0.0, mutatedGeometry: false);
@@ -300,39 +308,74 @@ public partial class StudioWorkspaceView
     private async Task<(List<CouncilSeatSpec> Eligible, List<string> ExcludedSummaries, AssistantProviderKind PreferredCoordinator)>
         ResolveEligibleCouncilSeatsAsync(AssistantRuntimeHub hub)
     {
+        var (eligible, excluded, coord, _) = await ResolveAllCouncilSeatOptionsAsync(hub);
+        return (eligible, excluded, coord);
+    }
+
+    private async Task<(
+        List<CouncilSeatSpec> InitialEligible,
+        List<string> ExcludedSummaries,
+        AssistantProviderKind PreferredCoordinator,
+        List<CouncilInSituSeatOption> AllOptions)>
+        ResolveAllCouncilSeatOptionsAsync(AssistantRuntimeHub hub)
+    {
         var settings = hub.CurrentSettings;
-        var orderedProviders = settings.CouncilRoster.Count >= 2
-            ? settings.CouncilRoster.ToArray()
-            : settings.Providers.Where(p => p.Enabled).Select(p => p.ProviderKind).Distinct().ToArray();
+        var allProviders = new[]
+        {
+            AssistantProviderKind.Anthropic,
+            AssistantProviderKind.OpenAiCompatible,
+            AssistantProviderKind.GoogleGemini,
+            AssistantProviderKind.XaiGrok
+        };
 
-        var eligibleSeats = new List<CouncilSeatSpec>();
+        var rosterSet = settings.CouncilRoster.Count >= 2
+            ? settings.CouncilRoster.ToHashSet()
+            : settings.Providers.Where(p => p.Enabled).Select(p => p.ProviderKind).ToHashSet();
+
+        AssistantProviderKind preferredCoordinator = settings.CoordinatorProvider
+            ?? (settings.CouncilRoster.Count > 0 ? settings.CouncilRoster[0] : AssistantProviderKind.Anthropic);
+
+        var allEligible = new List<CouncilSeatSpec>();
         var excludedSummaries = new List<string>();
-        AssistantProviderKind preferredCoordinator = orderedProviders.Length > 0
-            ? (settings.CoordinatorProvider ?? orderedProviders[0])
-            : AssistantProviderKind.Anthropic;
+        var options = new List<CouncilInSituSeatOption>(allProviders.Length);
 
-        foreach (var kind in orderedProviders)
+        foreach (var kind in allProviders)
         {
             string providerLabel = AssistantCopy.ProviderDisplayName(kind);
+            var profile = settings.Providers.FirstOrDefault(p => p.ProviderKind == kind);
             if (!hub.Credentials.HasKey(kind))
             {
-                excludedSummaries.Add($"{providerLabel}: No key stored");
+                if (rosterSet.Contains(kind) || profile?.Enabled == true)
+                    excludedSummaries.Add($"{providerLabel}: No key stored");
+                options.Add(new CouncilInSituSeatOption(kind, providerLabel, null, false, "No key stored"));
                 continue;
             }
 
             int used = await hub.CountDailyRequestsUtcAsync(kind);
-            var profile = settings.Providers.FirstOrDefault(p => p.ProviderKind == kind);
             int minNeed = kind == preferredCoordinator ? 8 : 6;
             if (profile is not null && used + minNeed > profile.DailyRequestCap)
             {
-                excludedSummaries.Add(StudioCopy.CouncilDailyCapReached(providerLabel, used, profile.DailyRequestCap, minNeed));
+                string capMsg = StudioCopy.CouncilDailyCapReached(providerLabel, used, profile.DailyRequestCap, minNeed);
+                excludedSummaries.Add(capMsg);
+                options.Add(new CouncilInSituSeatOption(kind, providerLabel, null, false, "Daily limit reached"));
                 continue;
             }
 
+            // Allow in-situ activation of any keyed & evaluated provider even if its Settings toggle or roster box was previously off!
+            var candidateSettings = profile is { Enabled: false }
+                ? settings with
+                {
+                    Providers = settings.Providers
+                        .Select(p => p.ProviderKind == kind ? p with { Enabled = true } : p)
+                        .ToArray()
+                }
+                : settings;
+
             try
             {
-                var spec = CouncilSeatSpec.Resolve(settings, kind, used);
-                eligibleSeats.Add(spec);
+                var spec = CouncilSeatSpec.Resolve(candidateSettings, kind, used);
+                allEligible.Add(spec);
+                options.Add(new CouncilInSituSeatOption(kind, providerLabel, spec, rosterSet.Contains(kind)));
             }
             catch (ContractError ex)
             {
@@ -343,11 +386,26 @@ public partial class StudioWorkspaceView
                     "ASSISTANT-PROVIDER-DISABLED" => "Provider is disabled",
                     _ => CleanWingReason(ex.Reason, StudioCopy.CouncilSeatUnevaluated)
                 };
-                excludedSummaries.Add($"{providerLabel}: {reason}");
+                if (rosterSet.Contains(kind) || profile?.Enabled == true)
+                    excludedSummaries.Add($"{providerLabel}: {reason}");
+                options.Add(new CouncilInSituSeatOption(kind, providerLabel, null, false, reason));
             }
         }
 
-        return (eligibleSeats, excludedSummaries, preferredCoordinator);
+        // If fewer than 2 roster-checked models are eligible, but >= 2 evaluated models exist overall, pre-select all eligible models!
+        var initialSelected = options
+            .Where(o => o.EligibleSpec is not null && o.InitiallySelected)
+            .Select(o => o.EligibleSpec!)
+            .ToList();
+        if (initialSelected.Count < 2 && allEligible.Count >= 2)
+        {
+            initialSelected = allEligible.ToList();
+            options = options
+                .Select(o => o.EligibleSpec is not null ? o with { InitiallySelected = true } : o)
+                .ToList();
+        }
+
+        return (initialSelected, excludedSummaries, preferredCoordinator, options);
     }
 
     /// <summary>
@@ -1062,6 +1120,36 @@ public partial class StudioWorkspaceView
             : null;
         if (extracted is { MatchedAnyField: true })
             AdoptRidingBrief(extracted.Document);
+
+        string? rawUserPrompt;
+        if (!string.IsNullOrWhiteSpace(args.NaturalBriefText))
+        {
+            rawUserPrompt = args.NaturalBriefText.Trim();
+            activeUserRawBriefPrompt = rawUserPrompt;
+        }
+        else if (applyingInfeasibleGrillAdjustment)
+        {
+            rawUserPrompt = activeUserRawBriefPrompt;
+        }
+        else
+        {
+            bool hasExplicitNumericOrDisciplineOverride =
+                !string.IsNullOrWhiteSpace(args.Discipline) ||
+                args.LoadN.HasValue ||
+                args.MassKg.HasValue ||
+                args.KitKg.HasValue ||
+                args.SpeedsKn is not null ||
+                args.DepthM.HasValue ||
+                args.MaxSpanM.HasValue ||
+                args.TargetAreaM2.HasValue ||
+                args.FuselageMm.HasValue ||
+                args.TeFloorMm.HasValue ||
+                args.Taper.HasValue;
+            if (hasExplicitNumericOrDisciplineOverride)
+                activeUserRawBriefPrompt = null;
+            rawUserPrompt = activeUserRawBriefPrompt;
+        }
+
         FoilReq2Document? doc = activeFoilReq;
 
         string discipline = !string.IsNullOrWhiteSpace(args.Discipline)
@@ -1158,7 +1246,10 @@ public partial class StudioWorkspaceView
             TeFloorMm: args.TeFloorMm ?? 0.50,
             AllowThinTeOverride: args.AllowThinTeOverride,
             ThinTeOverrideReason: args.ThinTeOverrideReason,
-            Taper: args.Taper ?? extracted?.Document.FindConstraint("taper")?.Quantity?.Value);
+            Taper: args.Taper ?? extracted?.Document.FindConstraint("taper")?.Quantity?.Value,
+            RawUserPrompt: rawUserPrompt,
+            TargetWashoutDeg: applyingInfeasibleGrillAdjustment ? pendingGrillWashoutDeg : null,
+            TargetRootThicknessPercent: applyingInfeasibleGrillAdjustment ? pendingGrillRootTcPercent : null);
     }
 
     private static string NormalizeDisciplineForWingBrief(string? rawDiscipline)
@@ -1508,7 +1599,7 @@ public partial class StudioWorkspaceView
         }
 
         var settings = hub.CurrentSettings;
-        int keyedCount = settings.Providers.Count(p => p.Enabled && hub.Credentials.HasKey(p.ProviderKind));
+        int keyedCount = Enum.GetValues<AssistantProviderKind>().Count(k => hub.Credentials.HasKey(k));
         if (keyedCount == 0)
         {
             var refusal = RecordWingRefusal(
@@ -1535,7 +1626,7 @@ public partial class StudioWorkspaceView
             return refusal;
         }
 
-        var (eligibleSeats, excludedSummaries, preferredCoordinator) = await ResolveEligibleCouncilSeatsAsync(hub);
+        var (eligibleSeats, excludedSummaries, preferredCoordinator, inSituOptions) = await ResolveAllCouncilSeatOptionsAsync(hub);
 
         if (eligibleSeats.Count < 2)
         {
@@ -1609,13 +1700,46 @@ public partial class StudioWorkspaceView
             return await autoTask;
         }
 
+        CouncilBatchConsent? RebindCouncilSeatsInSitu(
+            IReadOnlyList<CouncilSeatSpec> selectedSeats,
+            AssistantProviderKind selectedCoordinator)
+        {
+            try
+            {
+                CouncilBatchConsent rebound;
+                if (engine is MultiModelRigorCouncil mmCouncil)
+                {
+                    rebound = mmCouncil.RebindSeats(consent, selectedSeats, selectedCoordinator);
+                }
+                else
+                {
+                    AssistantProviderKind coord = selectedSeats.Any(s => s.ProviderKind == selectedCoordinator)
+                        ? selectedCoordinator
+                        : selectedSeats[0].ProviderKind;
+                    string cid = CouncilContextPacketBuilder.ConsentIdFor(consent.Packet, selectedSeats, coord, consent.TemplateVersions);
+                    rebound = new CouncilBatchConsent(cid, consent.Packet, selectedSeats, coord, consent.TemplateVersions);
+                }
+
+                if (pendingCouncilConsent is { } currentPending)
+                    pendingCouncilConsent = currentPending with { Consent = rebound };
+                return rebound;
+            }
+            catch (ContractError)
+            {
+                return null;
+            }
+        }
+
         var card = new CouncilConsentCard(
             consent,
             excludedSummaries,
             onApprove: () => { activeCouncilRunTask = ApproveCouncilConsentAsync(); },
             onCancel: DeclineCouncilConsent,
             initialSessionAutoApprove: IsCouncilSessionAutoApproveEnabled,
-            onSessionAutoApproveChanged: enabled => IsCouncilSessionAutoApproveEnabled = enabled);
+            onSessionAutoApproveChanged: enabled => IsCouncilSessionAutoApproveEnabled = enabled,
+            inSituSeatOptions: inSituOptions,
+            onRebindSeats: RebindCouncilSeatsInSitu,
+            onOpenSettings: OnConfigureAssistant is not null ? () => OnConfigureAssistant.Invoke() : null);
         activeCouncilConsentCard = card;
         CouncilConsentHost.Children.Clear();
         CouncilConsentHost.Children.Add(card);
@@ -1693,6 +1817,30 @@ public partial class StudioWorkspaceView
         }
 
         var sw = Stopwatch.StartNew();
+        if (activeCouncilConsentCard is { } liveCard)
+            pending = pending with { Consent = liveCard.CurrentConsent };
+
+        // Persist any in-situ model / coordinator selection back into AssistantSettings so future council runs remember it!
+        if (controller?.Assistant is { } persistHub && pending.Consent.Seats.Count >= 2)
+        {
+            var curSettings = persistHub.CurrentSettings;
+            var chosenKinds = pending.Consent.Seats.Select(s => s.ProviderKind).ToArray();
+            bool rosterChanged = !curSettings.CouncilRoster.SequenceEqual(chosenKinds) ||
+                curSettings.CoordinatorProvider != pending.Consent.CoordinatorProvider;
+            if (rosterChanged && curSettings.LoadedSchemaVersion <= AssistantSettings.CurrentVersion)
+            {
+                var updatedProviders = curSettings.Providers
+                    .Select(p => chosenKinds.Contains(p.ProviderKind) && !p.Enabled ? p with { Enabled = true } : p)
+                    .ToArray();
+                _ = persistHub.SaveSettingsAsync(curSettings with
+                {
+                    Providers = updatedProviders,
+                    CouncilRoster = chosenKinds,
+                    CoordinatorProvider = pending.Consent.CoordinatorProvider
+                });
+            }
+        }
+
         ClearCouncilConsentCard();
         var source = CaptureWingSource(pending.Brief, pending.Seed, pending.RawCommand);
         var seatProviders = pending.Consent.Seats.Select(s => s.ProviderKind).ToArray();

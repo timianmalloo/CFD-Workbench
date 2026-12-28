@@ -154,6 +154,19 @@ public sealed class OfflineWingStrategist
         double rootTc = rootThicknessRatio > 0 ? rootThicknessRatio : Math.Clamp(rootEnv.ThicknessRatio, 0.06, 0.18);
         double midTc = midThicknessRatio > 0 ? midThicknessRatio : Math.Clamp(midEnv.ThicknessRatio, 0.06, 0.16);
         double tipTc = tipThicknessRatio > 0 ? tipThicknessRatio : Math.Clamp(tipEnv.ThicknessRatio, 0.055, 0.14);
+        if (brief.TargetRootThicknessPercent is { } targetRootTcPct && double.IsFinite(targetRootTcPct))
+        {
+            double requestedRootTc = Math.Clamp(targetRootTcPct / 100.0, 0.065, 0.16);
+            if (strategistTier == "T1" || rootThicknessRatio <= 0)
+            {
+                double scale = rootTc > 1e-4 ? requestedRootTc / rootTc : 1.0;
+                rootTc = requestedRootTc;
+                midTc = Math.Clamp(midTc * (0.5 + 0.5 * scale), 0.06, 0.15);
+            }
+        }
+        double effectiveWashoutDeg = strategistTier == "T1" && brief.TargetWashoutDeg is { } targetWashout && double.IsFinite(targetWashout)
+            ? Math.Clamp(targetWashout, -5.0, 1.0)
+            : washoutDeg;
 
         var rules = DesignPrincipleRulebook.ValidateCitations(citedRuleIds);
         if (rules.Count < 3)
@@ -180,7 +193,7 @@ public sealed class OfflineWingStrategist
             ArchFamily: archFamily,
             ArchAngleDeg: archAngleDeg,
             SweepQuarterChordDeg: sweepDeg,
-            WashoutDeg: washoutDeg,
+            WashoutDeg: effectiveWashoutDeg,
             Stations: stations,
             TeThicknessMm: brief.TeFloorMm,
             AllowThinTeOverride: brief.AllowThinTeOverride,
@@ -204,7 +217,7 @@ public sealed class OfflineWingStrategist
             TipChordMeters: tipChord,
             SweepQuarterChordDeg: sweepDeg,
             ArchAngleDeg: archAngleDeg,
-            WashoutDeg: washoutDeg,
+            WashoutDeg: effectiveWashoutDeg,
             TeThicknessMm: brief.TeFloorMm,
             ManufacturingProvenance: seeded.ManufacturingProvenance,
             ManufacturingCheck: seeded.ManufacturingCheck,

@@ -31,12 +31,32 @@ public sealed partial class StudioWorkspaceView
             }
             if (restore)
             {
-                var lastBrief = persisted.Decisions?.LastOrDefault(d => d.DecisionKind == "wing-brief" && d.Outcome == "completed");
-                if (lastBrief != null && StudioSlashCommandParser.Parse(StudioRecords.JoinChunks(lastBrief.PromptLines)).Command is
-                    StudioSlashCommand.Wing { Brief: { NaturalBriefText: null } args })
+                var lastNaturalBriefTurn = persisted.Turns.LastOrDefault(t =>
+                    t.Kind is "prompt" or "brief" ||
+                    (t.Kind is "slash-command" or "command" &&
+                     StudioRecords.JoinChunks(t.BodyLines) is { Length: > 0 } body &&
+                     !body.TrimStart().StartsWith('/')));
+                if (lastNaturalBriefTurn is not null)
                 {
-                    // Only reconstruct explicit parameters. Never execute a stored command or replay a provider request.
-                    activeWingRequest = BuildWingBriefRequest(args);
+                    string restoredPrompt = StudioRecords.JoinChunks(lastNaturalBriefTurn.BodyLines).Trim();
+                    if (!string.IsNullOrWhiteSpace(restoredPrompt))
+                        activeUserRawBriefPrompt = restoredPrompt;
+                }
+
+                var lastBrief = persisted.Decisions?.LastOrDefault(d => d.DecisionKind == "wing-brief" && d.Outcome == "completed");
+                if (lastBrief != null)
+                {
+                    string lastBriefPrompt = StudioRecords.JoinChunks(lastBrief.PromptLines);
+                    if (!string.IsNullOrWhiteSpace(lastBriefPrompt) && !lastBriefPrompt.TrimStart().StartsWith('/'))
+                    {
+                        activeUserRawBriefPrompt = lastBriefPrompt.Trim();
+                    }
+                    else if (StudioSlashCommandParser.Parse(lastBriefPrompt).Command is
+                        StudioSlashCommand.Wing { Brief: { NaturalBriefText: null } args })
+                    {
+                        // Only reconstruct explicit parameters. Never execute a stored command or replay a provider request.
+                        activeWingRequest = BuildWingBriefRequest(args);
+                    }
                 }
                 foreach (var turn in persisted.Turns)
                 {
@@ -80,6 +100,7 @@ public sealed partial class StudioWorkspaceView
             activeFoilReq = DefaultFoilReq2.Value;
             activeWingBrief = null;
             activeWingRequest = null;
+            activeUserRawBriefPrompt = null;
             activeWingStrategy = null;
             activeWingCouncil = null;
             SetWingReport(null, null);

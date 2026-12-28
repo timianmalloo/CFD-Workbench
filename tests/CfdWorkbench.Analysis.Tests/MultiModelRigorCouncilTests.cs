@@ -76,6 +76,146 @@ internal static class MultiModelRigorCouncilTests
         Check("MultiModelRigorCouncil_RealCompute_GoalSeekerFeedsReceiptsAndPacket", RealCompute);
         Check("MultiModelRigorCouncil_FourSeats_WithXaiGrokCoordinator_ConvergesBlindlyAndScrubsIdentity", FourSeatsWithXaiGrok);
         Check("MultiModelRigorCouncil_SkipSlowSeat_UnblocksStageEmitsFactSuccessionAndEnforcesTwoSeatFloor", SkipSlowSeatAndQuorumFloor);
+        Check("MultiModelRigorCouncil_RawUserPrompt_PreservedVerbatimAcrossPacketStagesAndByokWhileScrubbingSecretsAndPaths", RawUserPromptPreservedAcrossPacketStagesAndByok);
+    }
+
+    private static void RawUserPromptPreservedAcrossPacketStagesAndByok()
+    {
+        string syntheticSecret = "sk-" + "livetestsecret1234567890abcdef";
+        string syntheticPath = "D:" + "\\test-foils\\prompts\\wing-foil-prompt.txt";
+        string syntheticHost = "LAPTOP-" + "9X8Y7Z6";
+        string waveWingfoilPrompt =
+            "Help me design a new front wing for wingfoiling with a focus on wave riding in waist high to double overhead waves.\n" +
+            "Here are my parameters and preferences\n" +
+            "- Rider: 95kg\n" +
+            "- Board: 85L\n" +
+            "- Speed range 10 to 25 kts\n" +
+            "- Riding in 22 degree Celsius sea water (maui)\n\n" +
+            "Characteristics:\n" +
+            "- good pitch stability\n" +
+            "- good carve radius in the speed range\n" +
+            "- favor acceleration over top speed\n" +
+            "- inspire the design from the F4 foils Orca, F-one foils Sk8, KT Atlas\n" +
+            "- I am partial to Eppler pressure recovery foil sections\n" +
+            "- make it maximally stiff\n" +
+            "- wing tip should be <25% of root\n" +
+            "- Outline, sheered elliptical, more rake/curve to the LE than the TE, TE should inflect and be straighter to the tip\n" +
+            "- tips should have rounded corners on both LE and TE\n" +
+            "- dihedral: should be \"w\" or \"moustache\" type where it is anhedral with a flipped up tip to help minimize ventilation in large breaches of the tip\n" +
+            $"Local ref: {syntheticPath} on {syntheticHost} key {syntheticSecret}";
+
+        var rawBrief = WingBriefCompiler.Compile(new WingBriefRequest(
+            Discipline: "surf",
+            LoadN: null,
+            MassKg: 95.0,
+            KitKg: 8.0,
+            SpeedsKn: [10.0, 17.5, 25.0],
+            DepthM: 0.40,
+            MaxSpanM: 0.88,
+            TargetAreaM2: 0.082,
+            Taper: 0.24,
+            RawUserPrompt: waveWingfoilPrompt));
+
+        // Physical BriefBlake3 must depend strictly on physical envelope parameters, never changing when RawUserPrompt is attached.
+        var bareBrief = WingBriefCompiler.Compile(new WingBriefRequest(
+            Discipline: "surf",
+            LoadN: null,
+            MassKg: 95.0,
+            KitKg: 8.0,
+            SpeedsKn: [10.0, 17.5, 25.0],
+            DepthM: 0.40,
+            MaxSpanM: 0.88,
+            TargetAreaM2: 0.082,
+            Taper: 0.24));
+        Equal(bareBrief.BriefBlake3, rawBrief.BriefBlake3, "Physical BriefBlake3 must stay invariant when RawUserPrompt is attached.");
+
+        var fx = new Fixture();
+        fx.Measure = (_, _) => new(38.0, 26.0, TipSuction: 0.6);
+        var priorCtx = new CfdWorkbench.Core.Studio.StudioCouncilPriorContext(
+            SessionId: "sess-1",
+            PriorTurnCount: 1,
+            LastOutcome: null,
+            LastSelectedCandidateSlug: null,
+            PriorStandingVetoes: [],
+            PriorAppliedRepairs: [],
+            RecentPromptSummaries: [waveWingfoilPrompt[..160].Replace('\n', ' ') + "…"]);
+
+        var preview = fx.Council.PrepareBatchConsentAsync(rawBrief, fx.Seats, A, 42, default, priorCtx).GetAwaiter().GetResult();
+        string packetJson = preview.Consent.Packet.CanonicalText;
+        using var packetDoc = JsonDocument.Parse(packetJson);
+        Require(packetDoc.RootElement.TryGetProperty("userPrompt", out var userPromptEl) &&
+                userPromptEl.ValueKind == JsonValueKind.String,
+            "CouncilContextPacket must include top-level 'userPrompt' when RawUserPrompt is provided.");
+        string packetUserPrompt = userPromptEl.GetString()!;
+
+        string[] requiredClauses =
+        [
+            "waist high to double overhead waves",
+            "Board: 85L",
+            "22 degree Celsius sea water (maui)",
+            "F4 foils Orca, F-one foils Sk8, KT Atlas",
+            "Eppler pressure recovery foil sections",
+            "maximally stiff",
+            "wing tip should be <25% of root",
+            "sheered elliptical, more rake/curve to the LE than the TE, TE should inflect and be straighter to the tip",
+            "rounded corners on both LE and TE",
+            "\"w\" or \"moustache\" type where it is anhedral with a flipped up tip to help minimize ventilation in large breaches of the tip"
+        ];
+        foreach (string clause in requiredClauses)
+        {
+            Require(packetUserPrompt.Contains(clause, StringComparison.Ordinal),
+                $"Packet userPrompt stripped designer requirement '{clause}':\n{packetUserPrompt}");
+        }
+
+        // Security & PII floor: secret, path, and hostname must still be redacted!
+        Require(!packetJson.Contains(syntheticSecret, StringComparison.Ordinal) &&
+                packetUserPrompt.Contains("[REDACTED_SECRET]", StringComparison.Ordinal),
+            "API secret in userPrompt must be redacted.");
+        Require(!packetJson.Contains("wing-foil-prompt.txt", StringComparison.Ordinal) &&
+                packetUserPrompt.Contains("[REDACTED_PATH]", StringComparison.Ordinal),
+            "Filesystem path in userPrompt must be redacted.");
+        Require(!packetJson.Contains(syntheticHost, StringComparison.Ordinal) &&
+                packetUserPrompt.Contains("[REDACTED_HOST]", StringComparison.Ordinal),
+            "Windows hostname in userPrompt must be redacted.");
+        Require(!packetDoc.RootElement.TryGetProperty("sessionContext", out _),
+            "Turn-1 duplicate 160-char recentPrompts echo must be suppressed when sessionContext holds no distinct prior turn history.");
+
+        // Run all 4 stages (open, collaborate, disconfirm, converge) and verify every stage prompt carries Designer Directive + verbatim clauses.
+        var runResult = fx.Council.RunDetailedAsync(preview.Consent with { Accepted = true }).GetAwaiter().GetResult();
+        Equal(CouncilOutcome.Converged, runResult.Outcome, Why(runResult));
+        foreach (string stage in CouncilStageTemplates.Stages)
+        {
+            var stageReqs = fx.Handler.Seen.Where(r => r.Stage == stage).ToArray();
+            Require(stageReqs.Length > 0, $"Expected at least one outbound request for stage '{stage}'.");
+            foreach (var req in stageReqs)
+            {
+                Require(req.User.Contains("Designer Directive:", StringComparison.Ordinal) &&
+                        req.User.Contains("packet.userPrompt", StringComparison.Ordinal),
+                    $"Stage '{stage}' prompt missing Designer Directive referencing packet.userPrompt.");
+                string stagePacketJson = Line(req.User, "Packet (canonical JSON): ");
+                using var stageDoc = JsonDocument.Parse(stagePacketJson);
+                string stageUserPrompt = stageDoc.RootElement.GetProperty("userPrompt").GetString()!;
+                Equal(packetUserPrompt, stageUserPrompt);
+                foreach (string clause in requiredClauses)
+                {
+                    Require(stageUserPrompt.Contains(clause, StringComparison.Ordinal),
+                        $"Stage '{stage}' outbound model payload lost designer requirement '{clause}'.");
+                }
+            }
+        }
+
+        // Also verify T2 single-model ByokWingStrategist preserves brief.RawUserPrompt when caller passes a short command prompt.
+        var byokKeys = new AssistantServiceTests.InMemoryCredentialStore();
+        byokKeys.WriteKey(A, "sk-ant-council-test-key-0001");
+        var byokService = new AssistantService(byokKeys, new CouncilStore(Settings()), new ByokLlmTransport(fx.Handler), KnowledgeRetriever.LoadEmbedded());
+        var byok = new ByokWingStrategist(byokService, new OfflineWingStrategist(Envelopes));
+        var byokPreview = byok.PreparePreviewAsync(rawBrief, "Synthesize candidate wing archetype").GetAwaiter().GetResult();
+        Require(byokPreview.Allowed, $"Expected ByokWingStrategist preview allowed, got {byokPreview.BlockCode}: {byokPreview.Message}");
+        foreach (string clause in requiredClauses)
+        {
+            Require(byokPreview.Prepared.Payload.UserPrompt.Contains(clause, StringComparison.Ordinal),
+                $"ByokWingStrategist stripped designer requirement '{clause}' from Prepared.Payload.UserPrompt.");
+        }
     }
 
     private static void SkipSlowSeatAndQuorumFloor()

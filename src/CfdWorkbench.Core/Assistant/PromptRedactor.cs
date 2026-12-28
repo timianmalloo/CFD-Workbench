@@ -76,7 +76,7 @@ public static class PromptRedactor
         RegexOptions.CultureInvariant);
 
     private static readonly Regex WinUserPathRegex = new(
-        @"(?i)(?:[A-Za-z]:|/mnt/[a-z])(?:\\|/)+Users(?:\\|/)+[^\s""'<>|]+",
+        @"(?i)(?:(?<![A-Za-z0-9_])[A-Za-z]:|/mnt/[a-z])(?:\\|/)+Users(?:\\|/)+[^\s""'<>|]+",
         RegexOptions.CultureInvariant);
 
     private static readonly Regex UncPathRegex = new(
@@ -88,7 +88,7 @@ public static class PromptRedactor
         RegexOptions.CultureInvariant);
 
     private static readonly Regex GenericWinPathRegex = new(
-        @"[A-Za-z]:\\[^\s""'<>|]+",
+        @"(?<![A-Za-z0-9_])[A-Za-z]:\\(?![""]|(?:[nrtbf]|u[0-9a-fA-F]{4})(?:[^A-Za-z0-9_]|$))[^\s""'<>|]+",
         RegexOptions.CultureInvariant);
 
     private static readonly Regex DefaultWindowsHostRegex = new(

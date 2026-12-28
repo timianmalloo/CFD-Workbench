@@ -163,6 +163,80 @@ internal static class Wave6GrillerAndProjectExtTests
             Equal(7.8, fromReq.GearMassKg);
         });
 
+        Check("Wave8_InfeasibleParameterGriller_NoSelfContradictory950Cm2Loop_JointSpanArAndRoundTrippedLevers", () =>
+        {
+            // Exact reproduction of 2026-12-28 smoke-test sequences 3–8 (workbench-audit.jsonl):
+            // 1. After round-1 grilling applied Area = 950 cm2, Span = 950 mm, Taper = 0.28, TopSpeed = 18 kn,
+            //    cavitation rationales containing "low lift coeff" and "positive lift" MUST NOT re-trigger q-area-takeoff
+            //    or suggest "Raise target area to 950 cm2" when Current is already 950 cm2!
+            var postRound1Req = new WingBriefRequest(
+                Discipline: "surf",
+                LoadN: null,
+                MassKg: 90.0,
+                KitKg: 8.0,
+                SpeedsKn: [10.0, 17.5, 21.0],
+                DepthM: 0.40,
+                MaxSpanM: 0.95,
+                TargetAreaM2: 0.095,
+                Taper: 0.28,
+                TargetWashoutDeg: -0.8,
+                TargetRootThicknessPercent: 10.5);
+            var postRound1Compiled = WingBriefCompiler.Compile(postRound1Req with { SpeedsKn = [10.0, 14.0, 18.0] });
+            var cavFindingsWithLiftWord = new[]
+            {
+                "cavitation · The mid-span station margin at top speed is -0.02042 against 0 to cut peak suction at the low lift coeff.",
+                "cavitation · Tip cavitation margin violates zero threshold while outer panel still carries positive lift."
+            };
+
+            var round2Input = InfeasibleParameterGriller.FromWingBrief(postRound1Req, postRound1Compiled, cavFindingsWithLiftWord);
+            // Evaluated speeds from compiled.OperatingTargets (18 kn) and round-tripped WashoutDeg (-0.8) must win over pre-clamped 21 kn / hardcoded -1.5!
+            Equal(18.0, round2Input.TopSpeedKnots);
+            Equal(-0.8, round2Input.WashoutDeg);
+
+            var round2Plan = InfeasibleParameterGriller.BuildPlan(round2Input);
+            Equal(false, round2Plan.Questions.Any(q => q.Parameter == InfeasibleParameterKind.TargetAreaCm2),
+                "At 950 cm2 with cavitation-only failures containing 'lift', q-area-takeoff must NOT re-prompt area!");
+            var spanQ = round2Plan.Questions.Single(q => q.Parameter == InfeasibleParameterKind.MaxSpanMm);
+            Equal("span-keep", spanQ.DefaultOptionId);
+            Equal(true, round2Plan.Questions.Any(q => q.Parameter == InfeasibleParameterKind.RootThicknessPercent),
+                "Cavitation failure at sufficient area must offer RootThicknessPercent cavitation-relief question.");
+
+            // Every question whose DefaultOptionId != "*-keep" must propose a Suggested value strictly distinct from Current!
+            foreach (var q in round2Plan.Questions)
+            {
+                var suggestedOpt = q.Options.First(o => o.BadgeLabel == "Suggested");
+                if (!suggestedOpt.OptionId.EndsWith("-keep", StringComparison.Ordinal))
+                {
+                    var keepOpt = q.Options.FirstOrDefault(o => o.OptionId.EndsWith("-keep", StringComparison.Ordinal));
+                    if (keepOpt is not null && Math.Abs(suggestedOpt.NumericValue - keepOpt.NumericValue) < 1e-4)
+                        throw new InvalidOperationException($"Question {q.QuestionId} emitted self-contradictory Suggested == Current ({suggestedOpt.NumericValue}).");
+                }
+            }
+
+            // 2. Unitless span ("a span of ~950 would be ideal") + separated higher-AR cap ("higher AR if possible once not above 11")
+            //    must extract both 950 mm span AND AR ~10.6 (<= 11), adjusting Area = b^2 / AR (~850 cm2) so Span and AR do not conflict!
+            var base800 = new InfeasibleGrillInput(
+                Discipline: "surf",
+                RiderMassKg: 90.0,
+                GearMassKg: 8.0,
+                MaxSpanMm: 883.0,
+                TargetAreaCm2: 800.0,
+                MinAspectRatio: 8.5,
+                MaxAspectRatio: 11.0,
+                TakeoffSpeedKnots: 10.0,
+                TopSpeedKnots: 21.0,
+                TipTaperRatio: 0.28);
+            var jointAdj = InfeasibleParameterGriller.CompileAdjustment(
+                base800,
+                [],
+                "i would rather a higher AR if possible once not above 11, also a span of ~950 would be ideal");
+            Equal(true, Math.Abs(jointAdj.RevisedRequest.MaxSpanM!.Value - 0.95) < 1e-6,
+                $"Expected 0.95 m span from unitless 'span of ~950', got {jointAdj.RevisedRequest.MaxSpanM}");
+            double jointAr = (0.95 * 0.95) / jointAdj.RevisedRequest.TargetAreaM2!.Value;
+            Equal(true, jointAr >= 10.2 && jointAr <= 11.0,
+                $"Joint 'higher AR <= 11' + 'span ~950' must yield AR in [10.2, 11.0], got AR={jointAr:0.00} (area={jointAdj.RevisedRequest.TargetAreaM2 * 1e4:0} cm2)");
+        });
+
         Check("Wave6_StudioSession_DecisionsAndAuditEntries_RoundTripCfdwAndExtractPriorContext", () =>
         {
             using var session = new AuthoringSession();

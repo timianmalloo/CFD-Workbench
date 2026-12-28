@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace CfdWorkbench.Core.WingDesign;
 
 public sealed record WingBriefRequest(
@@ -13,7 +15,10 @@ public sealed record WingBriefRequest(
     double TeFloorMm = 0.50,
     bool AllowThinTeOverride = false,
     string? ThinTeOverrideReason = null,
-    double? Taper = null);
+    double? Taper = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RawUserPrompt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TargetWashoutDeg = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TargetRootThicknessPercent = null);
 
 public sealed record WingBriefWarning(
     string Code,
@@ -55,4 +60,7 @@ public sealed record WingDesignBrief(
     IReadOnlyList<WingOperatingTarget> OperatingTargets,
     bool InsideAdmittedReBracket,
     IReadOnlyList<WingBriefWarning> Warnings,
-    double WallMs);
+    double WallMs,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RawUserPrompt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TargetWashoutDeg = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? TargetRootThicknessPercent = null);

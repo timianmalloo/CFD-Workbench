@@ -25,7 +25,9 @@ public sealed record ByokWingPreviewResult(
 public sealed class ByokWingStrategist
 {
     private const string SystemPromptText =
-        "CFD-Workbench multi-section 3D hydrofoil strategist. Select only admitted active Gen catalog profile IDs " +
+        "CFD-Workbench multi-section 3D hydrofoil strategist. Execute specifically on the designer's verbatim prompt " +
+        "requirements (riding conditions, priorities, foil inspirations, section character, planform outline/taper, and " +
+        "arch/dihedral) alongside the structured brief context. Select only admitted active Gen catalog profile IDs " +
         "and typed scalar parameters matching the response contract below.";
 
     private readonly AssistantService assistantService;
@@ -219,19 +221,24 @@ public sealed class ByokWingStrategist
             $"area {brief.TargetAreaM2 * 1e4:0.#} cm2, AR {brief.AspectRatio:0.##}, root chord {brief.EstimatedRootChordM * 1e3:0.#} mm, " +
             $"tip chord {brief.EstimatedTipChordM * 1e3:0.#} mm, TE floor {brief.TeFloorMm:0.##} mm, speeds {speedsText} kn.");
 
+        string effectivePrompt = !string.IsNullOrWhiteSpace(brief.RawUserPrompt) &&
+            !userPrompt.Contains(brief.RawUserPrompt, StringComparison.Ordinal)
+            ? userPrompt.TrimEnd() + "\n\nDesigner verbatim brief:\n" + brief.RawUserPrompt
+            : userPrompt;
+
         var validationInput = new AssistantValidationInput(
             Area: AssistantArea.Setup,
             ProposalKind: AssistantProposalKind.WingStrategy,
             SharedContextText: sharedContext,
-            UserPrompt: userPrompt,
+            UserPrompt: effectivePrompt,
             FallbackText: "Falling back to deterministic offline wing strategist.");
 
         var request = new AssistantPreviewRequest(
             Area: AssistantArea.Setup,
             ProposalKind: AssistantProposalKind.WingStrategy,
             SystemPrompt: SystemPromptText,
-            UserPrompt: userPrompt,
-            KnowledgeQuery: $"{brief.Discipline} hydrofoil multi-section wing strategy {userPrompt}",
+            UserPrompt: effectivePrompt,
+            KnowledgeQuery: $"{brief.Discipline} hydrofoil multi-section wing strategy {effectivePrompt}",
             ValidationContext: validationInput);
 
         return (request, validationInput);

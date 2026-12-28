@@ -8272,7 +8272,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "6052055e05949d7ffa6cc1ae47990cf2a7ccd095747f994c168aac690bb48afe"
+      "sourceSha256": "94be859dcee4102ef6fdbf822f708df6cfa40f47c53516e2b870b4a7640fbc6c"
     },
     {
       "id": "domain-experts",
@@ -8625,6 +8625,45 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "a67325917405618785960aa40f8d95cf4537ea449afa3183e58896e325cbfd15"
+    },
+    {
+      "id": "investigation-infeasible-grilling-parameter-conflicts",
+      "path": "docs/investigations/infeasible-grilling-parameter-conflicts.md",
+      "title": "Investigation: Infeasible Council Grilling Self-Contradictory 950 cm2 Loop, Span/AR Desync, Dropped Levers & Stage-4 Oversize",
+      "type": "doc",
+      "status": "active",
+      "owner": "@neon-coordinator",
+      "phase": "investigation — /investigate + owner-approved remediation",
+      "reviewBy": "2027-06-28",
+      "reviewSuggested": [],
+      "summary": "Evidence-verified root-cause investigation of the 2026-12-28 live smoke-test council grilling failures (session fab3fa6b-0b33-4b8a-b7cc-49f6a199ed1f in workbench-audit.jsonl and assistant-audit.jsonl): proves five interacting causes behind the repeating \"Current: 950 cm2\" takeoff-area prompt, conflicting 950 mm span vs higher-AR recommendations, dropped washout/thickness levers, top-speed bracket desync, and turn-3 Stage-4 WING-COUNCIL-PROMPT-OVERSIZE, with a systemic 3-phase repair and regression suite.",
+      "tags": [
+        "investigation",
+        "rca",
+        "studio",
+        "grilling",
+        "council",
+        "wing-design",
+        "aspect-ratio",
+        "cavitation",
+        "prompt-oversize"
+      ],
+      "links": [
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        },
+        {
+          "to": "kb-modern-wingfoil-benchmarks",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "16719df60d9d84c0470fa76ff2b010f68ba1c6e42a7130a632971e8fdc8b3501"
     },
     {
       "id": "investigation-native-save-permissions",
@@ -10832,6 +10871,72 @@ window.DOCS_INDEX = {
       "sourceSha256": "80e72fbc7ce16054ec92485b99f544fd7dee7e18c1d0b1286490469051e8f154"
     },
     {
+      "id": "proposal-azure-ephemeral-validation-and-cloud-burst",
+      "path": "docs/proposals/azure-ephemeral-validation-and-cloud-burst.md",
+      "title": "Proposal: Azure Ephemeral Validation VMs, RDP Smoke-Test Workstations, Placement Score Probing & In-App OpenFOAM/GPU Cloud Burst",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@neon-coordinator",
+      "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
+      "reviewBy": "2027-06-28",
+      "reviewSuggested": [],
+      "summary": "Defines three complementary Azure capabilities for CFD-Workbench with zero repository secrets: (1) a repo-maintained automated multi-config ephemeral x64/GPU/HPC validation VM runner, (2) a repo-maintained Bastion/JIT-secured RDP workstation & smoke-test provisioner, both backed by live Azure Spot Placement Score + SKU Restriction + Quota REST probing and accounting for Azure's 0x80370102 nested-virtualization restriction on GPU SKUs, and (3) an in-app \"Burst in Azure\" architecture comparing Azure Functions, Container Apps Serverless GPUs, and scale-to-zero Azure Batch for local analysis, near-real-time fluid visualization, and full 3D OpenFOAM runs and polar sweeps.",
+      "tags": [
+        "proposal",
+        "azure",
+        "cloud-burst",
+        "openfoam",
+        "gpu",
+        "rdp",
+        "placement-score",
+        "batch",
+        "container-apps",
+        "wsl2",
+        "x64",
+        "validation",
+        "security"
+      ],
+      "links": [
+        {
+          "to": "proposal-gpu-accelerated-simulation",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-gpu-realtime-flow-visualization",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-solver-time",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "3. Global Availability Probing via Azure Placement Score, SKU & Quota APIs",
+          "mermaid": "flowchart LR\n    CRED[\"Local Entra Token (az account get-access-token / InteractiveBrowser, 0 repo secrets)\"] --> Q1[\"1. Spot Placement Score API: POST .../placementScores/spot/generate?api-version=2025-06-05\"]\n    CRED --> Q2[\"2. SKU Restrictions API: GET .../skus?api-version=2021-07-01 (Zone & Subscription capacity locks)\"]\n    CRED --> Q3[\"3. Regional vCPU Quota API: GET .../locations/{loc}/usages?api-version=2024-07-01 (Free family vCPUs)\"]\n    Q1 & Q2 & Q3 --> RANK[\"Ranked Global Deployment Table: (Region, Zone, SKU, PlacementScore, FreeQuota, Spot/PAYG $/hr)\"]\n    RANK --> PROV[\"Auto-Select Best Region+SKU or Prompt User\"]"
+        },
+        {
+          "kind": "flowchart",
+          "title": "6.2 Recommended Seamless Hybrid Architecture Across All Three Simulation Tiers",
+          "mermaid": "flowchart TB\n    subgraph Client[\"CFD-Workbench Desktop (Windows x64 / ARM64)\"]\n        AUTH[\"Settings -> Cloud Burst: Entra Browser Login / SP in OsCredentialStore (DPAPI)\"]\n        T1[\"Tier 1: /analyze (< 80 ms VLM + 2D Panel + Beam Flex)\"]\n        T2[\"Tier 2: /visualize (Live GPU D3Q19 LBM Fluid Explorer)\"]\n        T3[\"Tier 3: /solve & /solve sweep (3D OpenFOAM v2512 RANS)\"]\n        VIEW[\"Shared Studio 3D Viewport, LiveCurves, SectionCpPlot & Area 6 Results\"]\n    end\n\n    subgraph Azure[\"User's Azure Subscription (1-Click Auto-Provisioned RG: rg-cfdw-burst, $0 Idle)\"]\n        ACA[\"Optional Tier-2 Cloud GPU: Azure Container Apps Serverless GPU (T4 / A100) — High-Res 256x192x128 / VoF LBM\"]\n        BLOB[\"Private Azure Blob Storage (SAS-Scoped Case Uploads & 1 Hz In-Situ Telemetry / .cfdflow.json)\"]\n        BATCH[\"Tier-3 OpenFOAM Pool: Azure Batch (Scale 0 -> N Spot/Dedicated Ubuntu 24.04 HB120rs_v3 / D16s_v5 Nodes)\"]\n    end\n\n    T1 -->|\"Always 100% Local (35 ms < network RTT)\"| VIEW\n    T2 -->|\"Default: Local DirectCompute GPU (1,244 MLUPS, 0 ms RTT)\"| VIEW\n    T2 -.->|\"Opt-in 'Cloud High-Res GPU' over WebSocket (~120 KB/frame compact trails + splats)\"| ACA\n    ACA -.-> VIEW\n    T3 -->|\"1. Upload structured mesh/case (~8 MB) + submit 1..N tasks\"| BLOB\n    T3 -->|\"2. Submit Job\"| BATCH\n    BATCH <-->|\"3. Run openfoam2512 MPI; stream solverInfo, forceCoeffs & .cfdflow.json every 1-2 s\"| BLOB\n    BLOB -->|\"4. Live HTTPS RangeTail -> existing StudioInSituStreamer\"| VIEW"
+        }
+      ],
+      "sourceSha256": "68a0e5b5dc60265717a3791525e81b9d71ca567c82cc38eaad7e7bb9b800e180"
+    },
+    {
       "id": "proposal-cli-centric-cfd-experience",
       "path": "docs/proposals/cli-centric-cfd-experience.md",
       "title": "Proposal: Streamlined CLI-Centric, Spec- and Proof-Driven CFD Experience",
@@ -10902,6 +11007,109 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "48d1d2108b3aef5e8b8873a78e8dfef3896afc89227eb2ad06435a2800202486"
+    },
+    {
+      "id": "proposal-foil-3d-scanning-metrology-jig-build",
+      "path": "docs/proposals/foil-3d-scanning-metrology-jig-build.md",
+      "title": "Proposal: Reusable $60 20x40 mm Aluminum Extrusion Metrology Jig for Zero-Sticker 3D Laser Scanning of Hydrofoils",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@neon-coordinator",
+      "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
+      "reviewBy": "2027-06-28",
+      "reviewSuggested": [],
+      "summary": "Shop-ready fabrication and metrology proposal for a reusable ~$60 rigid 1,200 mm x 20x40 mm black-anodized 6063-T5 aluminum extrusion reference frame permanently populated with an aperiodic 4-face constellation of 160 6 mm retro-reflective markers and a central 50-70 mm fuselage-bolt stanchion. Captures 98%+ of any hydrofoil wing (KT, F4, F-One, AXIS, Armstrong, Sabfoil, North, Duotone) alongside 7-15 non-collinear frame markers inside a ~250x200 mm blue-laser scanner FOV in a single mount with zero stickers on the wing and <= 0.065 mm RSS structural-thermal frame error.",
+      "tags": [
+        "proposal",
+        "3d-scanning",
+        "metrology",
+        "hardware-jig",
+        "aluminum-extrusion",
+        "reverse-engineering",
+        "hydrofoil",
+        "foildsl",
+        "cad-import"
+      ],
+      "links": [
+        {
+          "to": "proposal-foil-import-3d-scanning-export-and-rider-verbatims",
+          "rel": "refines"
+        },
+        {
+          "to": "kb-modern-wingfoil-benchmarks",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0013-cad-export-kernel",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "6c898c3b45cf7ef95873f127fc5607adb1fdd6f07d7ecd6ab3febc1217b7c627"
+    },
+    {
+      "id": "proposal-foil-import-3d-scanning-export-and-rider-verbatims",
+      "path": "docs/proposals/foil-import-3d-scanning-export-and-rider-verbatims.md",
+      "title": "Proposal: Multi-CAD Foil Import, Economical 3D Laser Scanning Strategy, Shape3D/Fusion Export & Rider Verbatims Knowledge Base",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@neon-coordinator",
+      "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
+      "reviewBy": "2027-06-28",
+      "reviewSuggested": [],
+      "summary": "Explores an end-to-end physical-to-digital-to-manufacturing-to-water feedback loop for CFD-Workbench: (1) importing foils from STL, STEP, Rhino .3dm (via existing Rhino3dm 8.35.0), Shape3D .s3dx, Autodesk Fusion .f3d, and SolidWorks .sldprt into certified FoilDSL or direct-mesh analysis; (2) an accurate, economical (~$850-$1,250) blue-laser 3D scanning hardware & rigging strategy for thin dark-carbon hydrofoils; (3) extending existing STL/3MF/STEP/3DM exports with Shape3D .s3dx and parametric Fusion 360 .f3d generation; and (4) a DM1-DM18 dimensional + append-only fact database for plain-text rider \"verbatims\" paired with an LLM qualitative-to-hydrodynamic grounding pipeline.",
+      "tags": [
+        "proposal",
+        "cad-import",
+        "cad-export",
+        "stl",
+        "step",
+        "rhino3dm",
+        "fusion360",
+        "solidworks",
+        "shape3d",
+        "3d-scanning",
+        "reverse-engineering",
+        "verbatims",
+        "data-model",
+        "llm"
+      ],
+      "links": [
+        {
+          "to": "adr-0013-cad-export-kernel",
+          "rel": "refines"
+        },
+        {
+          "to": "kb-modern-wingfoil-benchmarks",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-gpu-realtime-flow-visualization",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "1. Vision: Closing the Physical ↔ Digital ↔ On-Water Foil Loop",
+          "mermaid": "flowchart LR\n    SCAN[\"1. Physical Wing or External CAD (.stl, .s3dx, .3dm, .step, .f3d, .sldprt)\"] -->|\"Reverse-Loft & Deviation Gate\"| DSL[\"Single Live FoilDSL Artifact (or Direct Mesh Twin)\"]\n    DSL -->|\"Analyze -> Live GPU Flow -> OpenFOAM\"| SIM[\"Multi-Fidelity Physics & AI Council\"]\n    DSL -->|\"Export (.stl, .s3dx, .step, .3dm, Fusion .f3d)\"| MFG[\"CNC Mold / 3D Print / Shaper / CAD Assembly\"]\n    MFG -->|\"On-Water Testing\"| VERB[\"4. Rider Verbatims Store (Plain Text + Rider Mass/Height/Skill + Conditions/Sport)\"]\n    VERB -->|\"LLM Feel-to-Physics Grounding\"| SIM"
+        },
+        {
+          "kind": "flowchart",
+          "title": "4.3 Turnkey Seamless Scanning Setup & Rigging SOP (`~$95` Accessory BOM)",
+          "mermaid": "flowchart TD\n    JIG[\"1. Mount Foil Vertically by Fuselage Saddle (Both Suction & Pressure Faces + LE/TE Exposed 360 deg)\"] --> BAR[\"2. Clamp Rigid 1,100 mm Aluminum 80/20 Extrusion 'Reference Spine' 60 mm Aft of TE with Permanent 6 mm Reflective Markers\"]\n    BAR --> SPRAY[\"3. Light Mist of AESUB Blue Sublimating Spray ONLY on Mirror-Gloss Clear-Coat (Zero Stickers on the Foil Surface Itself!)\"]\n    SPRAY --> PASS[\"4. Single 4-Minute Blue-Laser Cross-Line Pass (0.10-0.15 mm Point Pitch) Locking Onto the Reference Spine Markers\"]\n    PASS --> IMPORT[\"5. Drop .STL / .PLY into CFD-Workbench -> Auto-Crop Spine -> Fit FoilDSL + 3D Deviation Check -> Ready to Analyze / Visualize / Solve!\"]"
+        },
+        {
+          "kind": "er",
+          "title": "6.1 Data Model First (`DM1–DM18` Conceptual Aggregates, Dimensional History & Append-Only Facts)",
+          "mermaid": "erDiagram\n    FOIL_IDENTITY_DIM ||--o{ RIDER_VERBATIM_FACT : \"FoilSurfaceHash\"\n    RIDER_SNAPSHOT_DIM ||--o{ RIDER_VERBATIM_FACT : \"RiderSnapshotKey (Type-2 SCD)\"\n    SESSION_CONTEXT_DIM ||--o{ RIDER_VERBATIM_FACT : \"SessionContextKey\"\n    RIDER_VERBATIM_FACT ||--o{ VERBATIM_INTERPRETATION_FACT : \"VerbatimId (1:N by Model/Physics)\"\n    COHORT_INTERPRETATION_FACT ||--|{ COHORT_VERBATIM_BRIDGE : \"CohortInterpretationId\"\n    RIDER_VERBATIM_FACT ||--o{ COHORT_VERBATIM_BRIDGE : \"VerbatimId\"\n\n    FOIL_IDENTITY_DIM {\n        string FoilSurfaceHash PK \"64-hex BLAKE3 natural/immutable key\"\n        string ProjectAcceptedId \"Nullable Type-1 link to .cfdw revision\"\n        string OriginKind \"Immutable: authored | imported_cad | scanned_3d | benchmark\"\n        string DisplayName \"Type-1 label: e.g. KT Solus 650 Scan / Foil-1 r4\"\n        string BrandOrFamily \"Optional Type-1 brand/line tag\"\n    }\n\n    RIDER_SNAPSHOT_DIM {\n        string RiderSnapshotKey PK \"ULID surrogate key (Type-2 immutable row)\"\n        string RiderAliasId \"Pseudonymous natural handle (e.g. rider-1, 0 PII)\"\n        double HeightCm \"Non-additive physical stature (cm)\"\n        double BodyMassKg \"Non-additive across facts; horizontal part of TotalMassKg\"\n        double WetsuitAndGearKg \"Non-additive across facts; horizontal part of TotalMassKg\"\n        string RidingAbility \"Type-2: beginner | intermediate | advanced | pro\"\n        string StancePreference \"Type-2: regular | goofy | neutral_switch\"\n        string ValidFromUtc \"Type-2 interval start [ValidFromUtc\"\n        string ValidToUtc \"Nullable Type-2 interval end ValidToUtc)\"\n        boolean IsCurrent \"Deterministic: ValidToUtc IS NULL\"\n    }\n\n    SESSION_CONTEXT_DIM {\n        string SessionContextKey PK \"BLAKE3 content hash of normalized setup+conditions\"\n        string Sport \"surf_prone | sup_foil | wingfoil_freeride | wingfoil_wave | wingfoil_race | downwind | parawing | dock_pump | kitefoil | tow_in\"\n        double WindSpeedKnMin \"Non-additive nullable wind low (kn)\"\n        double WindSpeedKnMax \"Non-additive nullable wind high (kn)\"\n        double WaveHeightM \"Non-additive nullable wave face height (m)\"\n        double SwellPeriodSec \"Non-additive nullable swell period (s)\"\n        string WaterSurfaceState \"flat | light_chop | heavy_chop | rolling_swell | breaking_wave\"\n        string WaterKind \"salt | fresh\"\n        double BoardVolumeLiters \"Non-additive board volume (L)\"\n        double MastLengthMm \"Non-additive mast length (mm)\"\n        double FuselageLengthMm \"Non-additive nullable fuselage length (mm)\"\n        double StabilizerAreaCm2 \"Non-additive nullable tail wing area (cm2)\"\n        double StabilizerShimDeg \"Non-additive nullable tail shim angle (deg)\"\n    }\n\n    RIDER_VERBATIM_FACT {\n        string VerbatimId PK \"ULID natural fact id (append-only)\"\n        string RecordedUtc \"ISO-8601 UTC inside [ValidFromUtc, ValidToUtc)\"\n        string FoilSurfaceHash FK\n        string RiderSnapshotKey FK\n        string SessionContextKey FK\n        string VerbatimPlainText \"Capture-scrubbed UTF-8 rider narrative (0 PII)\"\n        string QuickSentimentTagsJson \"Optional chips: early-lift, stiff, loose-roll, tip-breach-safe\"\n        string ContentBlake3 \"BLAKE3(JCS) computed AFTER capture-time PII scrub\"\n    }\n\n    VERBATIM_INTERPRETATION_FACT {\n        string InterpretationId PK \"ULID (append-only single-verbatim grain)\"\n        string VerbatimId FK\n        string FoilSurfaceHash FK\n        string EvaluatedUtc \"ISO-8601 UTC\"\n        string ModelId \"e.g. claude-opus-4-6 / gemini-3.1-pro / gpt-5.4\"\n        string ContractVersion \"e.g. verbatim-eval/1\"\n        string PhysicsLedgerHash \"BLAKE3 of grounded local polar / .cfdflow.json ledger\"\n        string StructuredFindingsJson \"Grounded hydro/structural signals + confidence + /edit suggestions\"\n    }\n\n    COHORT_INTERPRETATION_FACT {\n        string CohortInterpretationId PK \"ULID (append-only multi-verbatim cohort grain)\"\n        string CohortHash \"BLAKE3 of sorted member (VerbatimId, FoilSurfaceHash, PhysicsLedgerHash)\"\n        string EvaluatedUtc \"ISO-8601 UTC\"\n        string ModelId \"Evaluated frontier model id\"\n        string ContractVersion \"e.g. verbatim-cohort/1\"\n        string StructuredComparisonJson \"Cross-foil / cross-rider synthesis\"\n    }\n\n    COHORT_VERBATIM_BRIDGE {\n        string CohortInterpretationId PK,FK\n        string VerbatimId PK,FK\n        string FoilSurfaceHash \"Member foil hash at evaluation\"\n        string PhysicsLedgerHash \"Member physics ledger hash at evaluation\"\n    }"
+        }
+      ],
+      "sourceSha256": "ea1fbca2d389daaf83c633e7841a40318210e87a38078568bf3da6663276510d"
     },
     {
       "id": "proposal-gpu-accelerated-simulation",
@@ -11025,7 +11233,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n    CAD[\"Live CAD / Section / AoA / Speed Edit\"] -->|\"1. < 10 ms Immersed SDF Voxel Hot-Swap (No Body-Fitted Remesh)\"| VOX[\"GPU VRAM 3D Voxel SolidMask (Current + WasSolid + Wall Normal)\"]\n    VOX -->|\"2. Explicit D3Q19 Smagorinsky LES Compute Kernel (~915 MLUPS)\"| FIELD[\"GPU VRAM Macro Buffer (U, rho, Cp, Q-criterion)\"]\n    FIELD -->|\"3. GPU-Resident RK2 Comet Advection & Surface/Cloud Harvest (Zero Full-Grid Readback)\"| HARVEST[\"Compact Visual Packet: 3D Comet Trails + Iso-Clouds + Surface Cp/Cf + CL(t)/CD(t)\"]\n    HARVEST -->|\"25-30+ FPS Live Skia 3D Viewport\"| SCREEN[\"Interactive Studio & Results 3D Canvas\"]"
         }
       ],
-      "sourceSha256": "1257760aedbb7c08f236677004e87aa6089d2b92d15801679a4b5b4cf53964aa"
+      "sourceSha256": "99b60f768187e304b1d887b67011413e19e0070221862337489dc1df711c1082"
     },
     {
       "id": "proposal-multi-model-rigor-foil-design",
@@ -33951,6 +34159,14 @@ window.DOCS_INDEX = {
       "artifactId": "proposal-automated-teaser-vignette-recorder"
     },
     {
+      "id": "surface-proposals-azure-ephemeral-validation-and-cloud-burst",
+      "path": "docs/proposals/azure-ephemeral-validation-and-cloud-burst.html",
+      "title": "Azure Ephemeral Validation And Cloud Burst",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proposal-azure-ephemeral-validation-and-cloud-burst"
+    },
+    {
       "id": "surface-knowledge-modern-wingfoil-benchmarks-benchmarks-outlines-and-sizing",
       "path": "docs/knowledge/modern-wingfoil-benchmarks/benchmarks-outlines-and-sizing.html",
       "title": "Benchmarks Outlines And Sizing",
@@ -34243,6 +34459,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-export"
     },
     {
+      "id": "surface-proposals-foil-import-3d-scanning-export-and-rider-verbatims",
+      "path": "docs/proposals/foil-import-3d-scanning-export-and-rider-verbatims.html",
+      "title": "Foil Import 3D Scanning Export And Rider Verbatims",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proposal-foil-import-3d-scanning-export-and-rider-verbatims"
+    },
+    {
       "id": "surface-specs-foildsl",
       "path": "docs/specs/foildsl.html",
       "title": "FoilDSL 4.0 — Language specification",
@@ -34329,6 +34553,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "kb-modern-wingfoil-benchmarks"
+    },
+    {
+      "id": "surface-investigations-infeasible-grilling-parameter-conflicts",
+      "path": "docs/investigations/infeasible-grilling-parameter-conflicts.html",
+      "title": "Infeasible Grilling Parameter Conflicts",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "investigation-infeasible-grilling-parameter-conflicts"
     },
     {
       "id": "surface-investigations-inv-20261227-foil1-meshing-and-wingfoil-sizing",
@@ -34496,6 +34728,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "mockup-property-grid-cells"
+    },
+    {
+      "id": "surface-proposals-foil-3d-scanning-metrology-jig-build",
+      "path": "docs/proposals/foil-3d-scanning-metrology-jig-build.html",
+      "title": "Proposal: Reusable $60 20x40 mm Aluminum Extrusion Metrology Jig for Zero-Sticker 3D Hydrofoil Scanning",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proposal-foil-3d-scanning-metrology-jig-build"
     },
     {
       "id": "surface-mockups-rail-comb",
@@ -34850,5 +35090,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "f1a08e27015de2c9a00200bbbd01fd29adc2419d1cff6d7e7a0618bc0b0a886b"
+  "graphSha256": "4c19706104dbaedb46e9abafb5fde9b8f0e3a4e4d095a1424381c6e81ad452a2"
 };

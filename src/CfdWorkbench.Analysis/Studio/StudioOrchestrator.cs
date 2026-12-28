@@ -954,7 +954,8 @@ public sealed class StudioOrchestrator
         IReadOnlyList<StudioGroundedFact> ledger,
         IReadOnlySet<string>? knowledgeIds = null,
         CancellationToken cancellation = default,
-        RedactionContext? redaction = null)
+        RedactionContext? redaction = null,
+        string? rawUserQuestion = null)
     {
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(ledger);
@@ -975,13 +976,18 @@ public sealed class StudioOrchestrator
             return new StudioExplainPrepared(report, shared, ledger, null, ExplainReply(report, report.ExplanationText, "offline", clock));
 
         const string question =
-            "Explain the requested aspect of the active hydrofoil design (quoted in the explain-topic excerpt below) in clear plain English. " +
+            "Answer the designer's exact question and explain the requested aspect of the active hydrofoil design (quoted in the excerpts below) in clear plain English. " +
             "Ground your explanation in the station section profiles, thickness, camber, planform geometry, rider brief, and evaluation facts in the shared context. " +
             "Quote only numbers that appear in the shared context, never invent or convert numbers, and never use superlatives.";
 
         var resolvedKnowledge = knowledgeIds ?? DefaultKnowledgeIds.Value;
-        var topicExcerpts = new[] { new UntrustedExcerpt("explain-topic", "topic-0", report.Topic) };
-        var prepared = await guided.PrepareAsync(GuidedAssistantService.Ask(question, shared, resolvedKnowledge, topicExcerpts), redaction, cancellation).ConfigureAwait(false);
+        var excerpts = new List<UntrustedExcerpt> { new("explain-topic", "topic-0", report.Topic) };
+        if (!string.IsNullOrWhiteSpace(rawUserQuestion) &&
+            !string.Equals(rawUserQuestion.Trim(), report.Topic.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            excerpts.Add(new UntrustedExcerpt("user-question", "question-0", rawUserQuestion.Trim()));
+        }
+        var prepared = await guided.PrepareAsync(GuidedAssistantService.Ask(question, shared, resolvedKnowledge, excerpts), redaction, cancellation).ConfigureAwait(false);
         if (prepared.Blocked is { } blocked)
         {
             string mode = blocked.State == GuidedCallState.NoKey ? "offline" : "fallback";

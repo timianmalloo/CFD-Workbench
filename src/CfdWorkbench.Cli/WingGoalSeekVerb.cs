@@ -97,13 +97,13 @@ internal static class WingGoalSeekVerb
             "Usage: cfd-workbench wing <subcommand> [options]",
             "  brief      --discipline <id> (--load-n <N> | --mass-kg <kg> [--kit-kg <kg>]) --speeds-kn <v1,v2[,v3]>",
             "             [--depth-m <h>] [--max-span-m <b>] [--area-cm2 <s>] [--fuselage-mm <L>] [--te-floor-mm <t>]",
-            "             [--allow-thin-te <reason>] [--taper <r>] [--out <brief.json>] [--json]",
+            "             [--allow-thin-te <reason>] [--taper <r>] [--prompt <text>] [--out <brief.json>] [--json]",
             "  strategize (--brief <brief.json> | <brief flags>) [--candidates 2..4] [--stations 3|4] [--seed <k>]",
             "             [--byok --prompt <text> [--confirm-payload-sha256 <hex>] [--store <dir>]] [--out <file>] [--out-dir <dir>] [--json]",
             "  goal-seek  (--strategy <strategy.json> | --brief <brief.json> | <brief flags>) [--candidates 2..4] [--max-evals <n>]",
             "             [--wall-budget-s <sec>] [--seed <k>] [--unfreeze-thickness --max-deflection-pct <p> [--laminate <id>]]",
             "             [--out <report.json>] [--out-dir <dir>] [--json]",
-            "  council    (--brief <brief.json> | --preset <id> | <brief flags>) [--seats <kinds>] [--coordinator <kind>]",
+            "  council    (--brief <brief.json> | --preset <id> | <brief flags>) [--prompt <text>] [--seats <kinds>] [--coordinator <kind>]",
             "             [--seed <k>] [--confirm-packet-blake3 <hex>] [--store <dir>] [--out <file.json>] [--out-dir <dir>] [--json]",
             "  explain    <report-or-strategy.json> [--candidate <slug>] [--json]",
             "Exit codes: 0 success, 2 invalid input/refusal, 4 geometry/budget limit, 5 file I/O (DOC-IO), 130 cancelled."
@@ -127,6 +127,7 @@ internal static class WingGoalSeekVerb
         public string? ThinTeReason;
         public double? Taper;
         public string? SpeedsRaw;
+        public string? RawUserPrompt;
         public bool HasAnyFlag;
 
         public bool TryConsume(string flag, string[] args, ref int index)
@@ -145,6 +146,7 @@ internal static class WingGoalSeekVerb
                 case "--te-floor-mm": TeFloorMm = ParseDoubleArg(NextArg(args, ref index, flag), flag); HasAnyFlag = true; return true;
                 case "--allow-thin-te": AllowThinTe = true; ThinTeReason = NextArg(args, ref index, flag); HasAnyFlag = true; return true;
                 case "--taper": Taper = ParseDoubleArg(NextArg(args, ref index, flag), flag); HasAnyFlag = true; return true;
+                case "--prompt": RawUserPrompt = NextArg(args, ref index, flag); return true;
                 default: return false;
             }
         }
@@ -172,7 +174,8 @@ internal static class WingGoalSeekVerb
                 TeFloorMm: TeFloorMm,
                 AllowThinTeOverride: AllowThinTe,
                 ThinTeOverrideReason: ThinTeReason,
-                Taper: Taper));
+                Taper: Taper,
+                RawUserPrompt: RawUserPrompt));
         }
     }
 
@@ -842,7 +845,10 @@ internal static class WingGoalSeekVerb
             {
                 throw new ContractError("WING-ARTIFACT-INVALID", "Input file is not a valid v1 wing-brief artifact.");
             }
-            return DeserializeStrict<WingDesignBrief>(root.GetRawText());
+            var loadedBrief = DeserializeStrict<WingDesignBrief>(root.GetRawText());
+            return !string.IsNullOrWhiteSpace(briefFlags.RawUserPrompt)
+                ? loadedBrief with { RawUserPrompt = briefFlags.RawUserPrompt.Trim() }
+                : loadedBrief;
         }
 
         return briefFlags.CompileBrief();
