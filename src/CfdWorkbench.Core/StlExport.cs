@@ -166,8 +166,108 @@ public static class StlExport
             if (a == b || b == c || a == c) return;
             triangles.Add(a); triangles.Add(b); triangles.Add(c);
         }
-        var sections = surface.Sections;
-        int n = sections[0].Upper.Count;
+        bool NonZeroFloatArea(int a, int b, int c)
+        {
+            if (a == b || b == c || a == c) return false;
+            int ia = 3 * a, ib = 3 * b, ic = 3 * c;
+            double ux = (double)vertices[ib] - vertices[ia], uy = (double)vertices[ib + 1] - vertices[ia + 1], uz = (double)vertices[ib + 2] - vertices[ia + 2];
+            double wx = (double)vertices[ic] - vertices[ia], wy = (double)vertices[ic + 1] - vertices[ia + 1], wz = (double)vertices[ic + 2] - vertices[ia + 2];
+            double nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+            return nx != 0 || ny != 0 || nz != 0;
+        }
+
+        static (uint X, uint Y, uint Z) Bits(Point3 p) =>
+            (BitConverter.SingleToUInt32Bits(Millimetres(p.X)),
+             BitConverter.SingleToUInt32Bits(Millimetres(p.Y)),
+             BitConverter.SingleToUInt32Bits(Millimetres(p.Z)));
+
+        static bool NonCollinearPoints(Point3 pa, Point3 pb, Point3 pc)
+        {
+            var ba = Bits(pa); var bb = Bits(pb); var bc = Bits(pc);
+            if (ba == bb || bb == bc || ba == bc) return false;
+            double ax = Millimetres(pa.X), ay = Millimetres(pa.Y), az = Millimetres(pa.Z);
+            double ux = Millimetres(pb.X) - ax, uy = Millimetres(pb.Y) - ay, uz = Millimetres(pb.Z) - az;
+            double wx = Millimetres(pc.X) - ax, wy = Millimetres(pc.Y) - ay, wz = Millimetres(pc.Z) - az;
+            double nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+            return nx != 0 || ny != 0 || nz != 0;
+        }
+
+        // 1. Filter interior chord columns where binary32 millimetre quantization pinches upper to lower (for example at j = N - 2 on a
+        // thin closed trailing edge displaced in Z by anhedral/gull dihedral, where 1 ULP of float32 Z at -33 mm exceeds the sub-um TE gap)
+        // or collapses adjacent chord columns into identical float32 vertices. Uniform zero-dihedral / thick-TE presets stay 100% untouched.
+        var rawSections = surface.Sections;
+        int rawN = rawSections[0].Upper.Count;
+        var cols = new List<int>(rawN) { 0 };
+        if (rawN > 1)
+        {
+            int prevCol = 0;
+            for (int j = 1; j < rawN - 1; j++)
+            {
+                bool validCol = true;
+                for (int sIdx = 0; sIdx < rawSections.Count; sIdx++)
+                {
+                    var sec = rawSections[sIdx];
+                    var bu = Bits(sec.Upper[j]);
+                    var bl = Bits(sec.Lower[j]);
+                    if (bu == bl ||
+                        bu == Bits(sec.Upper[prevCol]) || bl == Bits(sec.Lower[prevCol]) ||
+                        bu == Bits(sec.Upper[rawN - 1]) || bl == Bits(sec.Lower[rawN - 1]))
+                    {
+                        validCol = false;
+                        break;
+                    }
+                }
+                if (validCol)
+                {
+                    cols.Add(j);
+                    prevCol = j;
+                }
+            }
+            cols.Add(rawN - 1);
+        }
+
+        // 2. Filter interior spanwise station rows where high-order tip clustering (1 - (1 - start)*w^3 or SinPi at 161/321 rungs)
+        // places adjacent spanwise rows at identical binary32 Y or creates a collinear zero-area skin triangle against neighbors.
+        var sections = new List<PlacedSection>(rawSections.Count) { rawSections[0] };
+        if (rawSections.Count > 1)
+        {
+            var tipSec = rawSections[^1];
+            uint tipYBits = BitConverter.SingleToUInt32Bits(Millimetres(tipSec.Upper[0].Y));
+            var prevSec = rawSections[0];
+            uint prevYBits = BitConverter.SingleToUInt32Bits(Millimetres(prevSec.Upper[0].Y));
+
+            bool RowCleanAgainst(PlacedSection left, PlacedSection right)
+            {
+                for (int j = 0; j < cols.Count - 1; j++)
+                {
+                    int c0 = cols[j], c1 = cols[j + 1];
+                    var uA = left.Upper[c0]; var uB = left.Upper[c1]; var uC = right.Upper[c1]; var uD = right.Upper[c0];
+                    if (Bits(uA) != Bits(uB) && Bits(uB) != Bits(uC) && Bits(uA) != Bits(uC) && !NonCollinearPoints(uA, uB, uC)) return false;
+                    if (Bits(uA) != Bits(uC) && Bits(uC) != Bits(uD) && Bits(uA) != Bits(uD) && !NonCollinearPoints(uA, uC, uD)) return false;
+
+                    var lA = left.Lower[c0]; var lB = left.Lower[c1]; var lC = right.Lower[c1]; var lD = right.Lower[c0];
+                    if (Bits(lA) != Bits(lB) && Bits(lB) != Bits(lC) && Bits(lA) != Bits(lC) && !NonCollinearPoints(lA, lC, lB)) return false;
+                    if (Bits(lA) != Bits(lC) && Bits(lC) != Bits(lD) && Bits(lA) != Bits(lD) && !NonCollinearPoints(lA, lD, lC)) return false;
+                }
+                return true;
+            }
+
+            for (int i = 1; i < rawSections.Count - 1; i++)
+            {
+                var cand = rawSections[i];
+                uint yBits = BitConverter.SingleToUInt32Bits(Millimetres(cand.Upper[0].Y));
+                if (yBits != prevYBits && yBits != tipYBits &&
+                    RowCleanAgainst(prevSec, cand) && RowCleanAgainst(cand, tipSec))
+                {
+                    sections.Add(cand);
+                    prevSec = cand;
+                    prevYBits = yBits;
+                }
+            }
+            sections.Add(tipSec);
+        }
+
+        int n = cols.Count;
         bool roundedTip = surface.TipMode == "rounded";
         foreach (bool port in scope == StlScope.Half ? new[] { false } : new[] { false, true })
         {
@@ -176,14 +276,16 @@ public static class StlExport
             {
                 for (int j = 0; j < n - 1; j++)
                 {
-                    int a = V(P(sections[i].Upper[j])), b = V(P(sections[i].Upper[j + 1])), c = V(P(sections[i + 1].Upper[j + 1])), d = V(P(sections[i + 1].Upper[j]));
+                    int c0 = cols[j], c1 = cols[j + 1];
+                    int a = V(P(sections[i].Upper[c0])), b = V(P(sections[i].Upper[c1])), c = V(P(sections[i + 1].Upper[c1])), d = V(P(sections[i + 1].Upper[c0]));
                     if (!port) { T(a, b, c); T(a, c, d); } else { T(a, c, b); T(a, d, c); }
-                    a = V(P(sections[i].Lower[j])); b = V(P(sections[i].Lower[j + 1])); c = V(P(sections[i + 1].Lower[j + 1])); d = V(P(sections[i + 1].Lower[j]));
+                    a = V(P(sections[i].Lower[c0])); b = V(P(sections[i].Lower[c1])); c = V(P(sections[i + 1].Lower[c1])); d = V(P(sections[i + 1].Lower[c0]));
                     if (!port) { T(a, c, b); T(a, d, c); } else { T(a, b, c); T(a, c, d); }
                 }
                 // The trailing-edge strip: two triangles per cell when the edge is open, none once the welded ends coincide.
-                int u0 = V(P(sections[i].Upper[n - 1])), u1 = V(P(sections[i + 1].Upper[n - 1]));
-                int l0 = V(P(sections[i].Lower[n - 1])), l1 = V(P(sections[i + 1].Lower[n - 1]));
+                int lastCol = cols[n - 1];
+                int u0 = V(P(sections[i].Upper[lastCol])), u1 = V(P(sections[i + 1].Upper[lastCol]));
+                int l0 = V(P(sections[i].Lower[lastCol])), l1 = V(P(sections[i + 1].Lower[lastCol]));
                 if (!port) { T(u0, l0, l1); T(u0, l1, u1); } else { T(u0, l1, l0); T(u0, u1, l1); }
             }
             var tip = sections[^1];
@@ -191,7 +293,8 @@ public static class StlExport
             {
                 for (int j = 0; j < n - 1; j++)
                 {
-                    int a = V(P(tip.Upper[j])), b = V(P(tip.Upper[j + 1])), c = V(P(tip.Lower[j + 1])), d = V(P(tip.Lower[j]));
+                    int c0 = cols[j], c1 = cols[j + 1];
+                    int a = V(P(tip.Upper[c0])), b = V(P(tip.Upper[c1])), c = V(P(tip.Lower[c1])), d = V(P(tip.Lower[c0]));
                     if (port) { T(a, d, c); T(a, c, b); } else { T(a, c, d); T(a, b, c); }
                 }
             }
@@ -202,14 +305,23 @@ public static class StlExport
                 var ring = new int[n, nTheta + 1];
                 for (int j = 0; j < n; j++)
                 {
-                    var u = P(tip.Upper[j]);
-                    var l = P(tip.Lower[j]);
+                    int cj = cols[j];
+                    var u = P(tip.Upper[cj]);
+                    var l = P(tip.Lower[cj]);
                     int vu = V(u);
                     int vl = V(l);
                     var mid = TipCapMath.EvaluateCapPoint(u, l, 0.5, surface.TipCapRatio, port);
+                    float protrudeYMm = Math.Abs(Millimetres(mid.Y) - Millimetres(u.Y));
                     if (vu == vl || (V(mid) == vu && V(mid) == vl))
                     {
                         for (int k = 0; k <= nTheta; k++) ring[j, k] = vu;
+                    }
+                    else if (protrudeYMm < 5e-4f)
+                    {
+                        // Sub-0.5-um Y protrusion in binary32 would place distinct Z points onto a vertical collinear line;
+                        // step once at the cap crest from vu to vl so all boundary edges pair cleanly with zero collinear triangles.
+                        int split = nTheta / 2;
+                        for (int k = 0; k <= nTheta; k++) ring[j, k] = k <= split ? vu : vl;
                     }
                     else
                     {
@@ -217,6 +329,19 @@ public static class StlExport
                         ring[j, nTheta] = vl;
                         for (int k = 1; k < nTheta; k++)
                             ring[j, k] = V(TipCapMath.EvaluateCapPoint(u, l, k / (double)nTheta, surface.TipCapRatio, port));
+                    }
+                }
+                // Guard open-TE fan against any binary32 collinear quantization before emitting cap quads and fan triangles so
+                // both share the exact same collapsed edge without T-junctions.
+                if (ring[n - 1, 0] != ring[n - 1, nTheta])
+                {
+                    int teU = ring[n - 1, 0];
+                    for (int k = 1; k < nTheta; k++)
+                    {
+                        int p1 = ring[n - 1, k];
+                        int p2 = ring[n - 1, k + 1];
+                        if (p1 != teU && p2 != teU && p1 != p2 && !NonZeroFloatArea(teU, p2, p1))
+                            ring[n - 1, k] = p2 == ring[n - 1, nTheta] ? teU : p2;
                     }
                 }
                 for (int j = 0; j < n - 1; j++)
@@ -247,7 +372,8 @@ public static class StlExport
             var root = sections[0];
             for (int j = 0; j < n - 1; j++)
             {
-                int a = V(root.Upper[j]), b = V(root.Upper[j + 1]), c = V(root.Lower[j + 1]), d = V(root.Lower[j]);
+                int c0 = cols[j], c1 = cols[j + 1];
+                int a = V(root.Upper[c0]), b = V(root.Upper[c1]), c = V(root.Lower[c1]), d = V(root.Lower[c0]);
                 T(a, d, c); T(a, c, b);
             }
         }

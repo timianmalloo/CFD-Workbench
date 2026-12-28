@@ -54,8 +54,7 @@ public static class CouncilStageTemplates
 public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelopes)
 {
     public const string PacketFormat = "cfdw-council-packet/2";
-    public const int MaxUserPromptUtf8Bytes = 4_096;
-    private const string UserPromptTruncationMarker = "\n[TRUNCATED: userPrompt exceeded 4096 UTF-8 bytes]";
+    public const int MaxUserPromptUtf8Bytes = int.MaxValue;
     private const double SectionScale = 0.0001;
 
     private readonly CatalogEnvelopeEvaluator envelopes = envelopes ?? throw new ArgumentNullException(nameof(envelopes));
@@ -104,8 +103,7 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
         s = ProviderRedactionRegex.Replace(s, "[MODEL]");
         s = FenceTagRegex.Replace(s, "[NEUTRALIZED_DELIMITER]");
         s = NonLineControlByteRegex.Replace(s, " ");
-        (string bounded, _) = PromptRedactor.TruncateUtf8RuneSafe(s, MaxUserPromptUtf8Bytes, UserPromptTruncationMarker);
-        return bounded;
+        return s;
     }
 
     public CouncilContextPacket Build(WingDesignBrief brief, WingStrategyReport baseline,

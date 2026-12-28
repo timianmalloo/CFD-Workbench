@@ -105,22 +105,32 @@ internal static class AssistantDomainTests
         // M-CORE-1: Multi-byte UTF-8 emojis (4 UTF-8 bytes, 2 UTF-16 chars) & diacritics (2 UTF-8 bytes, 1 UTF-16 char).
         // 1,200 copies of "é🌊" = 3,600 UTF-16 chars (below 4,096 chars!) but 7,200 UTF-8 bytes (exceeds 4,096 B!).
         string multiByteExcerptText = string.Concat(Enumerable.Repeat("é🌊", 1_200));
-        Equal(true, multiByteExcerptText.Length < PromptRedactor.MaxExcerptUtf8Bytes);
-        Equal(true, Encoding.UTF8.GetByteCount(multiByteExcerptText) > PromptRedactor.MaxExcerptUtf8Bytes);
+        Equal(true, multiByteExcerptText.Length < 4_096);
+        Equal(true, Encoding.UTF8.GetByteCount(multiByteExcerptText) > 4_096);
 
-        var quoted = PromptRedactor.BuildQuotedExcerpt(
+        // Default BuildQuotedExcerpt imposes no artificial 4,096-byte cap; full multi-byte text is preserved intact.
+        var quotedFull = PromptRedactor.BuildQuotedExcerpt(
             new UntrustedExcerpt("dat-header", "line:1", multiByteExcerptText),
             RedactionContext.Empty);
+        Equal(false, quotedFull.Truncated);
+        Equal(false, quotedFull.Block.Contains(PromptRedactor.ExcerptTruncationMarker, StringComparison.Ordinal));
+        Equal(true, quotedFull.Block.EndsWith("<<<END_CFDW_QUOTED_DATA>>>", StringComparison.Ordinal));
+        AssertValidUtf8RoundTrip(quotedFull.Block);
+
+        // Explicit opt-in byte budget still truncates cleanly on UTF-8 rune boundaries.
+        var quoted = PromptRedactor.BuildQuotedExcerpt(
+            new UntrustedExcerpt("dat-header", "line:1", multiByteExcerptText),
+            RedactionContext.Empty,
+            maxExcerptUtf8Bytes: 4_096);
         Equal(true, quoted.Truncated);
-        Equal(true, Encoding.UTF8.GetByteCount(quoted.Block) <= PromptRedactor.MaxExcerptUtf8Bytes);
+        Equal(true, Encoding.UTF8.GetByteCount(quoted.Block) <= 4_096);
         Equal(true, quoted.Block.Contains(PromptRedactor.ExcerptTruncationMarker, StringComparison.Ordinal));
         Equal(true, quoted.Block.EndsWith("<<<END_CFDW_QUOTED_DATA>>>", StringComparison.Ordinal));
         AssertValidUtf8RoundTrip(quoted.Block);
 
-        // M-CORE-1 prompt-level 32,768 UTF-8 byte cap with multi-byte text (below 32,768 UTF-16 chars, above 32,768 UTF-8 B).
+        // Default RedactPayload imposes no artificial 32,768 UTF-8 byte cap: 55,000+ UTF-8 B prompt + large excerpts pass untruncated.
         string hugePromptUser = string.Concat(Enumerable.Repeat("αβγ🌊", 5_500)); // 27,500 UTF-16 chars, 55,000 UTF-8 bytes
-        Equal(true, hugePromptUser.Length < PromptRedactor.MaxPromptUtf8Bytes);
-        Equal(true, Encoding.UTF8.GetByteCount(hugePromptUser) > PromptRedactor.MaxPromptUtf8Bytes);
+        Equal(true, Encoding.UTF8.GetByteCount(hugePromptUser) > 32_768);
 
         var bigPayload = PromptRedactor.RedactPayload(
             "System header.",
@@ -131,12 +141,28 @@ internal static class AssistantDomainTests
             ],
             RedactionContext.Empty);
 
-        Equal(true, bigPayload.Summary.PromptTruncated);
-        Equal(2, bigPayload.Summary.TruncatedExcerptIds.Count);
-        Equal(true, bigPayload.PromptUtf8Bytes <= PromptRedactor.MaxPromptUtf8Bytes);
+        Equal(false, bigPayload.Summary.PromptTruncated);
+        Equal(0, bigPayload.Summary.TruncatedExcerptIds.Count);
+        Equal(true, bigPayload.PromptUtf8Bytes > 55_000);
         Equal(Encoding.UTF8.GetByteCount(bigPayload.CanonicalWirePreview), bigPayload.PromptUtf8Bytes);
-        Equal(true, bigPayload.CanonicalWirePreview.Contains(PromptRedactor.PromptTruncationMarker, StringComparison.Ordinal));
+        Equal(false, bigPayload.CanonicalWirePreview.Contains(PromptRedactor.PromptTruncationMarker, StringComparison.Ordinal));
         AssertValidUtf8RoundTrip(bigPayload.CanonicalWirePreview);
+
+        // Explicit opt-in prompt & excerpt byte budgets still enforce rune-safe truncation deterministically.
+        var explicitCappedPayload = PromptRedactor.RedactPayload(
+            "System header.",
+            hugePromptUser,
+            [
+                new UntrustedExcerpt("solver-log", "chunk:1", multiByteExcerptText),
+                new UntrustedExcerpt("knowledge-snippet", "kb:1", multiByteExcerptText)
+            ],
+            RedactionContext.Empty,
+            maxPromptUtf8Bytes: 32_768,
+            maxExcerptUtf8Bytes: 4_096);
+        Equal(true, explicitCappedPayload.Summary.PromptTruncated);
+        Equal(2, explicitCappedPayload.Summary.TruncatedExcerptIds.Count);
+        Equal(true, explicitCappedPayload.PromptUtf8Bytes <= 32_768);
+        AssertValidUtf8RoundTrip(explicitCappedPayload.CanonicalWirePreview);
     }
 
     private static void SetupSeedChecks()

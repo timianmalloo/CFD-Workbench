@@ -173,6 +173,11 @@ public sealed class StudioFlowViewportControl : Control
         public double SliceAftX => MaxX + Math.Max(0.04, 0.25 * (MaxX - MinX));
     }
 
+    private readonly record struct CandidateVertexParam(
+        double SignedEta,
+        double XOverC,
+        double UpperWeight);
+
     private sealed record SurfaceMeshTopology(
         IReadOnlyList<FlowSurfaceSample> Samples,
         IReadOnlyList<(int A, int B, int C)> Triangles,
@@ -184,10 +189,12 @@ public sealed class StudioFlowViewportControl : Control
         double MaxCfX,
         double MaxYPlus,
         double MinVCrit,
-        double MaxVCrit);
+        double MaxVCrit,
+        IReadOnlyList<(int A, int B)>? CustomEdgePairs = null);
 
     private sealed record CandidateMeshTopology(
         IReadOnlyList<Point3> Vertices,
+        IReadOnlyList<CandidateVertexParam> VertexParams,
         IReadOnlyList<(int A, int B, int C)> Triangles,
         IReadOnlyList<(int A, int B)> EdgePairs,
         ViewportBounds3D Bounds3D);
@@ -476,6 +483,7 @@ public sealed class StudioFlowViewportControl : Control
         {
             cachedCandidateSurface = null;
             cachedCandidateTopology = null;
+            cachedTopology = null;
             if (!UseFlowBundleTopology())
             {
                 var candTopo = EnsureCandidateTopology();
@@ -487,6 +495,10 @@ public sealed class StudioFlowViewportControl : Control
                         new FlowPoint3D(candTopo.Bounds3D.MaxX, candTopo.Bounds3D.MaxY, candTopo.Bounds3D.MaxZ));
                 }
             }
+        }
+        else if (change.Property == IsFlowStaleProperty)
+        {
+            cachedTopology = null;
         }
         else if (change.Property == CameraPresetProperty && !syncingPresetProperty)
         {
@@ -1154,8 +1166,21 @@ public sealed class StudioFlowViewportControl : Control
                 outIdx += 3;
             }
 
-            AppendPolylineSegments(edgeSegs, topo.LeadingEdgeIndices, projected);
-            AppendPolylineSegments(edgeSegs, topo.TrailingEdgeIndices, projected);
+            if (topo.CustomEdgePairs is { Count: > 0 } customEdges)
+            {
+                foreach (var (ea, eb) in customEdges)
+                {
+                    if (!projected[ea].IsInFront || !projected[eb].IsInFront)
+                        continue;
+                    edgeSegs.Add(new SKPoint((float)projected[ea].ScreenX, (float)projected[ea].ScreenY));
+                    edgeSegs.Add(new SKPoint((float)projected[eb].ScreenX, (float)projected[eb].ScreenY));
+                }
+            }
+            else
+            {
+                AppendPolylineSegments(edgeSegs, topo.LeadingEdgeIndices, projected);
+                AppendPolylineSegments(edgeSegs, topo.TrailingEdgeIndices, projected);
+            }
 
             colorbarCaption = FieldMode switch
             {
@@ -2583,7 +2608,15 @@ public sealed class StudioFlowViewportControl : Control
             return cachedTopology;
 
         cachedBundle = bundle;
-        cachedTopology = BuildTopology(bundle.SurfaceSamples);
+        if (!IsFlowStale && bundle.SurfaceSamples.Count >= 32 && EnsureCandidateTopology() is { } candTopo)
+        {
+            cachedTopology = ProjectBundleOntoCandidate(candTopo, bundle.SurfaceSamples)
+                ?? BuildTopology(bundle.SurfaceSamples);
+        }
+        else
+        {
+            cachedTopology = BuildTopology(bundle.SurfaceSamples);
+        }
         return cachedTopology;
     }
 
@@ -2614,15 +2647,19 @@ public sealed class StudioFlowViewportControl : Control
         if (chordCount < 2)
             return null;
 
-        var vertices = new List<Point3>(rowCount * chordCount * 4);
-        var triangles = new List<(int A, int B, int C)>(rowCount * chordCount * 8);
-        var edges = new List<(int A, int B)>(rowCount * 16);
+        var chordXs = Placement.ChordGrid(chordCount);
+        bool roundedTipCap = string.Equals(surface.TipMode, "rounded", StringComparison.Ordinal);
+
+        var vertices = new List<Point3>(rowCount * chordCount * 4 + 512);
+        var vertexParams = new List<CandidateVertexParam>(rowCount * chordCount * 4 + 512);
+        var triangles = new List<(int A, int B, int C)>(rowCount * chordCount * 8 + 1024);
+        var edges = new List<(int A, int B)>(rowCount * 16 + 256);
 
         double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
         double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
         double minZ = double.PositiveInfinity, maxZ = double.NegativeInfinity;
 
-        int AddVertex(Point3 p)
+        int AddVertex(Point3 p, double signedEta, double xOverC, double upperWeight)
         {
             if (p.X < minX) minX = p.X;
             if (p.X > maxX) maxX = p.X;
@@ -2632,23 +2669,27 @@ public sealed class StudioFlowViewportControl : Control
             if (p.Z > maxZ) maxZ = p.Z;
             int idx = vertices.Count;
             vertices.Add(p);
+            vertexParams.Add(new CandidateVertexParam(signedEta, xOverC, upperWeight));
             return idx;
         }
 
         foreach (bool mirrorPort in new[] { false, true })
         {
+            double signEta = mirrorPort ? -1.0 : 1.0;
             var upperIdx = new int[rowCount, chordCount];
             var lowerIdx = new int[rowCount, chordCount];
 
             for (int r = 0; r < rowCount; r++)
             {
                 var sec = surface.Sections[r];
+                double signedEta = sec.Eta == 0.0 ? 0.0 : signEta * sec.Eta;
                 for (int c = 0; c < chordCount; c++)
                 {
+                    double xoc = chordXs[c];
                     var pu = mirrorPort ? sec.Upper[c].Port() : sec.Upper[c];
                     var pl = mirrorPort ? sec.Lower[c].Port() : sec.Lower[c];
-                    upperIdx[r, c] = AddVertex(pu);
-                    lowerIdx[r, c] = AddVertex(pl);
+                    upperIdx[r, c] = AddVertex(pu, signedEta, xoc, 1.0);
+                    lowerIdx[r, c] = AddVertex(pl, signedEta, xoc, 0.0);
                 }
             }
 
@@ -2660,15 +2701,31 @@ public sealed class StudioFlowViewportControl : Control
                     int u01 = upperIdx[r, c + 1];
                     int u10 = upperIdx[r + 1, c];
                     int u11 = upperIdx[r + 1, c + 1];
-                    triangles.Add((u00, u10, u01));
-                    triangles.Add((u01, u10, u11));
+                    if (!mirrorPort)
+                    {
+                        triangles.Add((u00, u10, u01));
+                        triangles.Add((u01, u10, u11));
+                    }
+                    else
+                    {
+                        triangles.Add((u00, u01, u10));
+                        triangles.Add((u01, u11, u10));
+                    }
 
                     int l00 = lowerIdx[r, c];
                     int l01 = lowerIdx[r, c + 1];
                     int l10 = lowerIdx[r + 1, c];
                     int l11 = lowerIdx[r + 1, c + 1];
-                    triangles.Add((l00, l01, l10));
-                    triangles.Add((l01, l11, l10));
+                    if (!mirrorPort)
+                    {
+                        triangles.Add((l00, l01, l10));
+                        triangles.Add((l01, l11, l10));
+                    }
+                    else
+                    {
+                        triangles.Add((l00, l10, l01));
+                        triangles.Add((l01, l10, l11));
+                    }
                 }
 
                 // Spanwise leading & trailing edge silhouettes
@@ -2676,12 +2733,87 @@ public sealed class StudioFlowViewportControl : Control
                 edges.Add((upperIdx[r, chordCount - 1], upperIdx[r + 1, chordCount - 1]));
             }
 
-            // Close wingtip end-cap triangles between upper and lower tip curves
+            // Close wingtip end-cap: semi-elliptical 3D TipCapMath fairing when TipMode == "rounded" (matching CAD SurfaceRenderer), else flat end-wall
             int tipRow = rowCount - 1;
-            for (int c = 0; c + 1 < chordCount; c++)
+            if (roundedTipCap)
             {
-                triangles.Add((upperIdx[tipRow, c], lowerIdx[tipRow, c], upperIdx[tipRow, c + 1]));
-                triangles.Add((upperIdx[tipRow, c + 1], lowerIdx[tipRow, c], lowerIdx[tipRow, c + 1]));
+                var tipSec = surface.Sections[tipRow];
+                double maxHalfThickMm = TipCapMath.MaxHalfThicknessMeters(tipSec) * 1000.0;
+                int nTheta = Math.Clamp(TipCapMath.CapThetaSteps(maxHalfThickMm, surface.TipCapRatio, 0.08), TipCapMath.MinThetaSteps, 24);
+                int crestK = nTheta / 2;
+                double signedTipEta = signEta;
+                var ring = new int[chordCount, nTheta + 1];
+
+                for (int c = 0; c < chordCount; c++)
+                {
+                    int vu = upperIdx[tipRow, c];
+                    int vl = lowerIdx[tipRow, c];
+                    var u = mirrorPort ? tipSec.Upper[c].Port() : tipSec.Upper[c];
+                    var l = mirrorPort ? tipSec.Lower[c].Port() : tipSec.Lower[c];
+                    if (u == l)
+                    {
+                        for (int k = 0; k <= nTheta; k++)
+                            ring[c, k] = vu;
+                        continue;
+                    }
+                    ring[c, 0] = vu;
+                    ring[c, nTheta] = vl;
+                    double xoc = chordXs[c];
+                    for (int k = 1; k < nTheta; k++)
+                    {
+                        double thetaFrac = k / (double)nTheta;
+                        double upperWeight = 0.5 * (1.0 + double.CosPi(thetaFrac));
+                        var capPt = TipCapMath.EvaluateCapPoint(u, l, thetaFrac, surface.TipCapRatio, port: mirrorPort);
+                        ring[c, k] = AddVertex(capPt, signedTipEta, xoc, upperWeight);
+                    }
+                }
+
+                for (int c = 0; c + 1 < chordCount; c++)
+                {
+                    for (int k = 0; k < nTheta; k++)
+                    {
+                        int a = ring[c, k];
+                        int b = ring[c + 1, k];
+                        int c2 = ring[c + 1, k + 1];
+                        int d = ring[c, k + 1];
+                        if (a != b && b != c2 && a != c2)
+                            triangles.Add(mirrorPort ? (a, c2, b) : (a, b, c2));
+                        if (a != c2 && c2 != d && a != d)
+                            triangles.Add(mirrorPort ? (a, d, c2) : (a, c2, d));
+                    }
+                    if (ring[c, crestK] != ring[c + 1, crestK])
+                        edges.Add((ring[c, crestK], ring[c + 1, crestK]));
+                }
+
+                // Open trailing edge: close semi-elliptical TE end fan
+                int teLast = chordCount - 1;
+                if (ring[teLast, 0] != ring[teLast, nTheta])
+                {
+                    int teU = ring[teLast, 0];
+                    for (int k = 1; k < nTheta; k++)
+                    {
+                        int rNext = ring[teLast, k + 1];
+                        int rCur = ring[teLast, k];
+                        if (teU != rNext && rNext != rCur && teU != rCur)
+                            triangles.Add(mirrorPort ? (teU, rCur, rNext) : (teU, rNext, rCur));
+                    }
+                }
+            }
+            else
+            {
+                for (int c = 0; c + 1 < chordCount; c++)
+                {
+                    if (!mirrorPort)
+                    {
+                        triangles.Add((upperIdx[tipRow, c], lowerIdx[tipRow, c], upperIdx[tipRow, c + 1]));
+                        triangles.Add((upperIdx[tipRow, c + 1], lowerIdx[tipRow, c], lowerIdx[tipRow, c + 1]));
+                    }
+                    else
+                    {
+                        triangles.Add((upperIdx[tipRow, c], upperIdx[tipRow, c + 1], lowerIdx[tipRow, c]));
+                        triangles.Add((upperIdx[tipRow, c + 1], lowerIdx[tipRow, c + 1], lowerIdx[tipRow, c]));
+                    }
+                }
             }
 
             // Authored station ribs & wingtip outline loops
@@ -2706,7 +2838,230 @@ public sealed class StudioFlowViewportControl : Control
             return null;
 
         var bounds = new ViewportBounds3D(minX, maxX, minY, maxY, minZ, maxZ);
-        return new CandidateMeshTopology(vertices, triangles, edges, bounds);
+        return new CandidateMeshTopology(vertices, vertexParams, triangles, edges, bounds);
+    }
+
+    private readonly record struct SampledScalarQuad(double Cp, double CfX, double TauW, double? YPlus, double? VCritKnots);
+
+    private static SurfaceMeshTopology? ProjectBundleOntoCandidate(
+        CandidateMeshTopology candTopo,
+        IReadOnlyList<FlowSurfaceSample> rawSamples)
+    {
+        bool hasPort = false;
+        for (int i = 0; i < rawSamples.Count; i++)
+        {
+            var s = rawSamples[i];
+            if (s.Eta < -1e-4 || s.Y < -1e-5)
+            {
+                hasPort = true;
+                break;
+            }
+        }
+
+        var samples = new List<FlowSurfaceSample>(hasPort ? rawSamples.Count : rawSamples.Count * 2);
+        samples.AddRange(rawSamples);
+        if (!hasPort)
+        {
+            for (int i = 0; i < rawSamples.Count; i++)
+            {
+                var s = rawSamples[i];
+                if (Math.Abs(s.Eta) < 1e-5 && Math.Abs(s.Y) < 1e-6)
+                    continue;
+                samples.Add(s with { Eta = -s.Eta, Y = -s.Y });
+            }
+        }
+
+        double maxAbsCp = 1.0;
+        double minCfX = 0.0, maxCfX = 0.004;
+        double maxYPlus = 1.0;
+        double minVCrit = double.PositiveInfinity, maxVCrit = double.NegativeInfinity;
+
+        for (int i = 0; i < samples.Count; i++)
+        {
+            var s = samples[i];
+            if (double.IsFinite(s.Cp)) maxAbsCp = Math.Max(maxAbsCp, Math.Abs(s.Cp));
+            if (double.IsFinite(s.CfX))
+            {
+                minCfX = Math.Min(minCfX, s.CfX);
+                maxCfX = Math.Max(maxCfX, s.CfX);
+            }
+            if (s.YPlus is { } yp && double.IsFinite(yp))
+                maxYPlus = Math.Max(maxYPlus, yp);
+            if (s.VCritKnots is { } vc && double.IsFinite(vc))
+            {
+                minVCrit = Math.Min(minVCrit, vc);
+                maxVCrit = Math.Max(maxVCrit, vc);
+            }
+        }
+        if (!double.IsFinite(minVCrit)) { minVCrit = 15.0; maxVCrit = 35.0; }
+
+        static (double[] Etas, FlowSurfaceSample[][] Rows) BuildGrid(List<FlowSurfaceSample> all, bool upper)
+        {
+            var groups = all
+                .Where(s => s.IsUpper == upper)
+                .GroupBy(s => Math.Round(s.Eta, 4))
+                .OrderBy(g => g.Key)
+                .Select(g => g.OrderBy(s => s.XOverC).ToArray())
+                .Where(r => r.Length >= 2)
+                .ToArray();
+            var etas = new double[groups.Length];
+            for (int i = 0; i < groups.Length; i++)
+                etas[i] = groups[i][0].Eta;
+            return (etas, groups);
+        }
+
+        var (upperEtas, upperRows) = BuildGrid(samples, upper: true);
+        var (lowerEtas, lowerRows) = BuildGrid(samples, upper: false);
+        if (upperRows.Length < 2 || lowerRows.Length < 2)
+            return null;
+
+        int vertCount = candTopo.Vertices.Count;
+        var projected = new FlowSurfaceSample[vertCount];
+        for (int i = 0; i < vertCount; i++)
+        {
+            var pos = candTopo.Vertices[i];
+            var vp = candTopo.VertexParams[i];
+            double wUp = vp.UpperWeight;
+
+            SampledScalarQuad val;
+            if (wUp >= 0.999)
+            {
+                val = SampleGridBilinear(upperEtas, upperRows, vp.SignedEta, vp.XOverC);
+            }
+            else if (wUp <= 0.001)
+            {
+                val = SampleGridBilinear(lowerEtas, lowerRows, vp.SignedEta, vp.XOverC);
+            }
+            else
+            {
+                var uVal = SampleGridBilinear(upperEtas, upperRows, vp.SignedEta, vp.XOverC);
+                var lVal = SampleGridBilinear(lowerEtas, lowerRows, vp.SignedEta, vp.XOverC);
+                double wLo = 1.0 - wUp;
+                double cp = double.IsFinite(uVal.Cp) && double.IsFinite(lVal.Cp) ? (wUp * uVal.Cp + wLo * lVal.Cp) : double.NaN;
+                double cf = double.IsFinite(uVal.CfX) && double.IsFinite(lVal.CfX) ? (wUp * uVal.CfX + wLo * lVal.CfX) : double.NaN;
+                double tau = double.IsFinite(uVal.TauW) && double.IsFinite(lVal.TauW) ? (wUp * uVal.TauW + wLo * lVal.TauW) : double.NaN;
+                double? yp = (uVal.YPlus is { } uYp && lVal.YPlus is { } lYp && double.IsFinite(uYp) && double.IsFinite(lYp))
+                    ? (wUp * uYp + wLo * lYp)
+                    : (uVal.YPlus ?? lVal.YPlus);
+                double? vc = (uVal.VCritKnots is { } uVc && lVal.VCritKnots is { } lVc && double.IsFinite(uVc) && double.IsFinite(lVc))
+                    ? (wUp * uVc + wLo * lVc)
+                    : (uVal.VCritKnots ?? lVal.VCritKnots);
+                val = new SampledScalarQuad(cp, cf, tau, yp, vc);
+            }
+
+            projected[i] = new FlowSurfaceSample(
+                Eta: vp.SignedEta,
+                XOverC: vp.XOverC,
+                IsUpper: wUp >= 0.5,
+                X: pos.X,
+                Y: pos.Y,
+                Z: pos.Z,
+                Cp: val.Cp,
+                CfX: val.CfX,
+                TauW: val.TauW,
+                YPlus: val.YPlus,
+                VCritKnots: val.VCritKnots);
+        }
+
+        return new SurfaceMeshTopology(
+            projected,
+            candTopo.Triangles,
+            [],
+            [],
+            candTopo.Bounds3D,
+            maxAbsCp,
+            minCfX,
+            maxCfX,
+            maxYPlus,
+            minVCrit,
+            maxVCrit,
+            CustomEdgePairs: candTopo.EdgePairs);
+    }
+
+    private static SampledScalarQuad SampleGridBilinear(
+        double[] rowEtas,
+        FlowSurfaceSample[][] rows,
+        double targetEta,
+        double targetXoc)
+    {
+        int rLo = 0;
+        int rHi = rowEtas.Length - 1;
+        if (targetEta <= rowEtas[0])
+        {
+            rLo = rHi = 0;
+        }
+        else if (targetEta >= rowEtas[rHi])
+        {
+            rLo = rHi;
+        }
+        else
+        {
+            int lo = 0, hi = rHi;
+            while (hi - lo > 1)
+            {
+                int mid = (lo + hi) >> 1;
+                if (rowEtas[mid] <= targetEta) lo = mid;
+                else hi = mid;
+            }
+            rLo = lo;
+            rHi = hi;
+        }
+
+        var valLo = SampleRowLinear(rows[rLo], targetXoc);
+        if (rLo == rHi)
+            return valLo;
+
+        var valHi = SampleRowLinear(rows[rHi], targetXoc);
+        double span = rowEtas[rHi] - rowEtas[rLo];
+        double t = span > 1e-9 ? Math.Clamp((targetEta - rowEtas[rLo]) / span, 0.0, 1.0) : 0.0;
+        return LerpScalarQuad(valLo, valHi, t);
+    }
+
+    private static SampledScalarQuad SampleRowLinear(FlowSurfaceSample[] row, double xoc)
+    {
+        int last = row.Length - 1;
+        if (xoc <= row[0].XOverC)
+        {
+            var s = row[0];
+            return new SampledScalarQuad(s.Cp, s.CfX, s.TauW, s.YPlus, s.VCritKnots);
+        }
+        if (xoc >= row[last].XOverC)
+        {
+            var s = row[last];
+            return new SampledScalarQuad(s.Cp, s.CfX, s.TauW, s.YPlus, s.VCritKnots);
+        }
+
+        int lo = 0, hi = last;
+        while (hi - lo > 1)
+        {
+            int mid = (lo + hi) >> 1;
+            if (row[mid].XOverC <= xoc) lo = mid;
+            else hi = mid;
+        }
+
+        var a = row[lo];
+        var b = row[hi];
+        double dx = b.XOverC - a.XOverC;
+        double t = dx > 1e-9 ? Math.Clamp((xoc - a.XOverC) / dx, 0.0, 1.0) : 0.0;
+        return LerpScalarQuad(
+            new SampledScalarQuad(a.Cp, a.CfX, a.TauW, a.YPlus, a.VCritKnots),
+            new SampledScalarQuad(b.Cp, b.CfX, b.TauW, b.YPlus, b.VCritKnots),
+            t);
+    }
+
+    private static SampledScalarQuad LerpScalarQuad(SampledScalarQuad a, SampledScalarQuad b, double t)
+    {
+        double s = 1.0 - t;
+        double cp = double.IsFinite(a.Cp) && double.IsFinite(b.Cp) ? (s * a.Cp + t * b.Cp) : double.NaN;
+        double cf = double.IsFinite(a.CfX) && double.IsFinite(b.CfX) ? (s * a.CfX + t * b.CfX) : double.NaN;
+        double tau = double.IsFinite(a.TauW) && double.IsFinite(b.TauW) ? (s * a.TauW + t * b.TauW) : double.NaN;
+        double? yp = (a.YPlus is { } aYp && b.YPlus is { } bYp && double.IsFinite(aYp) && double.IsFinite(bYp))
+            ? (s * aYp + t * bYp)
+            : (t < 0.5 ? a.YPlus : b.YPlus);
+        double? vc = (a.VCritKnots is { } aVc && b.VCritKnots is { } bVc && double.IsFinite(aVc) && double.IsFinite(bVc))
+            ? (s * aVc + t * bVc)
+            : (t < 0.5 ? a.VCritKnots : b.VCritKnots);
+        return new SampledScalarQuad(cp, cf, tau, yp, vc);
     }
 
     private static SurfaceMeshTopology? BuildTopology(IReadOnlyList<FlowSurfaceSample> rawSamples)

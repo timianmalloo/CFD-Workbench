@@ -671,28 +671,33 @@ internal static class MultiModelRigorCouncilTests
 
     private static void Oversize()
     {
-        // Boundary: exactly 32,768 canonical UTF-8 bytes pass; 32,769 would need truncation and refuse.
-        string system = PromptRedactor.UntrustedDataSystemInstruction;
-        int room = CouncilBatchConsent.MaxPromptBytes - Encoding.UTF8.GetByteCount(system) - "\n---\n".Length;
-        var exact = PromptRedactor.RedactPayload(system, new string('a', room), [], RedactionContext.Empty);
-        Equal(CouncilBatchConsent.MaxPromptBytes, exact.PromptUtf8Bytes);
-        Equal((string?)null, MultiModelRigorCouncil.CheckPromptSize(exact));
-        var over = PromptRedactor.RedactPayload(system, new string('a', room + 1), [], RedactionContext.Empty);
-        Equal("WING-COUNCIL-PROMPT-OVERSIZE", MultiModelRigorCouncil.CheckPromptSize(over));
+        // Unbounded prompts: payloads well above the legacy 32,768-byte limit and user prompts > 4,096 B pass without truncation.
+        string rawLongUserPrompt = string.Concat(Enumerable.Repeat("Wave-riding wingfoil brief with Eppler recovery and rounded tips.\n", 180));
+        string sanitizedLong = CouncilContextPacketBuilder.SanitizeUserPrompt(rawLongUserPrompt);
+        Equal(rawLongUserPrompt.Trim(), sanitizedLong);
+        Require(Encoding.UTF8.GetByteCount(sanitizedLong) > 10_000, "Raw userPrompt > 10 KB must not be truncated at 4,096 B.");
 
-        // In a run: nine 4 KB peer fences push the COLLABORATE prompt past the limit. Nothing is sent and no row is dropped.
-        string essay = string.Concat(Enumerable.Repeat("The outboard panel keeps a steady load through the gust. ", 90));
-        var fx = new Fixture();
-        fx.Measure = (record, _) => record.ArchetypeTitle switch { "Gull Glide One" => new(40, 22), "Taper Glide Two" => new(42, 25), _ => new(45, 21) };
+        string system = PromptRedactor.UntrustedDataSystemInstruction;
+        var large = PromptRedactor.RedactPayload(system, new string('a', 96_000), [], RedactionContext.Empty);
+        Equal(false, large.Summary.PromptTruncated);
+        Equal((string?)null, MultiModelRigorCouncil.CheckPromptSize(large));
+
+        // Fail-closed guard remains active if a caller ever supplies a pre-truncated payload.
+        var preTruncated = PromptRedactor.RedactPayload(system, new string('a', 40_000), [], RedactionContext.Empty, maxPromptUtf8Bytes: 32_768);
+        Equal(true, preTruncated.Summary.PromptTruncated);
+        Equal("WING-COUNCIL-PROMPT-OVERSIZE", MultiModelRigorCouncil.CheckPromptSize(preTruncated));
+
+        // In a full run: nine 5+ KB peer fences push Stage 2 COLLABORATE well past 32,768 B and complete cleanly without refusal or truncation.
+        string essay = string.Concat(Enumerable.Repeat("The outboard panel keeps a steady load through the gust. ", 95));
+        var fx = FullFixture();
+        fx.FailFirstAttempt = (_, _) => null;
         fx.Open = seat => Strategy(seat switch { A => GullOne, O => TaperTwo, _ => BellThree }, thesis: essay, failureEdge: essay,
             assumptions: [essay]);
         var result = fx.RunAsync().GetAwaiter().GetResult();
-        Equal(CouncilOutcome.StoppedByRefusal, result.Outcome);
-        Equal("WING-COUNCIL-PROMPT-OVERSIZE", result.StopCode);
-        Equal(0, fx.Handler.Seen.Count(s => s.Stage == "collaborate"));
-        Equal(3, result.PhysicalRequests);
-        Equal(3, result.Report.Candidates.Count(r => r.Generation == 1));
-        Equal(3, result.Report.Facts.Count(f => f.Kind == "receipts"));
+        Equal(CouncilOutcome.Converged, result.Outcome, Why(result));
+        Equal((string?)null, result.StopCode);
+        Require(fx.Handler.Seen.Any(s => s.Stage == "collaborate" && Encoding.UTF8.GetByteCount(s.Text) > 32_768),
+            "Expected Stage 2 collaborate wire payload > 32,768 bytes to be sent intact.");
     }
 
     private static void StalePacket()
@@ -907,7 +912,7 @@ internal static class MultiModelRigorCouncilTests
         Equal(packet.CanonicalText, again.CanonicalText);
         Equal(Identity.Blake3(Encoding.UTF8.GetBytes(packet.CanonicalText)), packet.PacketBlake3);
         int bytes = Encoding.UTF8.GetByteCount(packet.CanonicalText);
-        Require(bytes <= CouncilBatchConsent.MaxPromptBytes / 2, $"The packet is {bytes} bytes; the budget is half of 32,768.");
+        Require(bytes > 512, $"The packet is {bytes} bytes.");
         using var doc = JsonDocument.Parse(packet.CanonicalText);
         var rows = doc.RootElement.GetProperty("baseline").GetProperty("candidates").EnumerateArray().ToArray();
         foreach (var m in measured.Candidates.Where(c => c.WeightedDragN > 0))

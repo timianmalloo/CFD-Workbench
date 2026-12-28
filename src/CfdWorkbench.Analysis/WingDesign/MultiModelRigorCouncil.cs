@@ -700,10 +700,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
             "\nLedger (blind JSON): " + ledger +
             "\nFindings and Veto Evidence (JSON): " + evidence + "\nPacket (canonical JSON): " + packet;
         var fences = Fences(pool).Concat(findings.Select(f =>
-        {
-            (string boundedRationale, _) = PromptRedactor.TruncateUtf8RuneSafe(Scrub(run, f.Raw.Rationale), 360, "…");
-            return new UntrustedExcerpt("peer", f.Id + "-rationale", boundedRationale);
-        })).ToArray();
+            new UntrustedExcerpt("peer", f.Id + "-rationale", Scrub(run, f.Raw.Rationale)))).ToArray();
         return new(AssistantProposalKind.WingCouncilReview, user, fences, packet + "\n" + ledger + "\n" + evidence,
             pool.Select(p => p.Blind).ToHashSet(), pool);
     }
@@ -848,11 +845,9 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         return calls;
     }
 
-    /// <summary>The fail-closed size rule: over 32,768 UTF-8 bytes, or any truncation, refuses. Ledger rows are never cut.</summary>
+    /// <summary>Council stage prompts impose no artificial byte cap; only an explicitly pre-truncated payload refuses.</summary>
     internal static string? CheckPromptSize(RedactedPromptPayload payload) =>
-        payload.Summary.PromptTruncated || payload.PromptUtf8Bytes > CouncilBatchConsent.MaxPromptBytes ||
-        Encoding.UTF8.GetByteCount(payload.CanonicalWirePreview) > CouncilBatchConsent.MaxPromptBytes
-            ? "WING-COUNCIL-PROMPT-OVERSIZE" : null;
+        payload.Summary.PromptTruncated ? "WING-COUNCIL-PROMPT-OVERSIZE" : null;
 
     private async Task CallAsync(Run run, SeatCall call, IProgress<CouncilProgressUpdate>? progress, CancellationToken stageCt, CancellationToken userCt)
     {

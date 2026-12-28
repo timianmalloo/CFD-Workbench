@@ -491,9 +491,15 @@ public sealed partial class StudioWorkspaceView : UserControl
             StatusIndicatorText.Text = StudioCopy.EvalRequiredStatus;
 
         if (state == StudioUxState.Grilling)
+        {
             RefreshStage1GrillCard();
+            Dispatcher.UIThread.Post(CliScrollViewer.ScrollToEnd, DispatcherPriority.Background);
+        }
         else if (state == StudioUxState.CfdGrilling)
+        {
             RefreshStage2GrillCard();
+            Dispatcher.UIThread.Post(CliScrollViewer.ScrollToEnd, DispatcherPriority.Background);
+        }
 
         UpdatePromptChrome();
         OnUxStateChanged?.Invoke(state);
@@ -3601,12 +3607,25 @@ public sealed partial class StudioWorkspaceView : UserControl
         };
 
         Stage2QuickAnswerButton.Click += async (_, _) =>
-            await ExecuteUiSecondaryCommandAsync(stage2QuickAnswerOverride?.Command ?? DefaultStage2QuickAnswerCommand);
+        {
+            var quick = ResolveEffectiveStage2QuickAnswer();
+            await ExecuteUiSecondaryCommandAsync(quick.Command);
+        };
         Stage2ConfirmRunButton.Click += (_, _) =>
         {
             if (TryRejectWhileStudioBusy(out _))
                 return;
             _ = ConfirmSimReqSetupAsync();
+        };
+        Stage2CancelButton.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync("no");
+        Stage2OtherApplyButton.Click += async (_, _) => await SubmitStage2OtherInputAsync();
+        Stage2OtherInputBox.KeyDown += async (_, args) =>
+        {
+            if (args.Key is Key.Enter or Key.Return && !args.Handled)
+            {
+                args.Handled = true;
+                await SubmitStage2OtherInputAsync();
+            }
         };
 
         EditGrillCancelButton.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync("cancel");
@@ -5962,7 +5981,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         try
         {
             var snap = controller.ActiveSession.Snapshot();
-            var built = Placement.Surface(snap.Source, string.IsNullOrEmpty(surfaceHash) ? "accepted" : surfaceHash, ordinal, CancellationToken.None, stations: 33, chordSamples: 51);
+            var built = Placement.Surface(snap.Source, string.IsNullOrEmpty(surfaceHash) ? "accepted" : surfaceHash, ordinal, CancellationToken.None, stations: 57, chordSamples: 81);
             if (!string.IsNullOrEmpty(surfaceHash))
             {
                 if (candidateSurfaceCache.Count >= 64) candidateSurfaceCache.Clear();
@@ -6108,6 +6127,57 @@ public sealed partial class StudioWorkspaceView : UserControl
         Stage1OptionsPanel.Children.Add(otherBtn);
     }
 
+    private (string Label, string Command) ResolveEffectiveStage2QuickAnswer()
+    {
+        if (stage2QuickAnswerOverride is { } ov)
+            return ov;
+
+        if (activeWingBrief is { } wb)
+        {
+            double cruiseKn = wb.OperatingTargets.Count > 0
+                ? Math.Round(Math.Clamp(wb.OperatingTargets[wb.OperatingTargets.Count / 2].SpeedKn, StudioSolvePlan.MinTargetKnots, StudioSolvePlan.MaxPlainKnots), 1)
+                : 16.0;
+            double massKg = Math.Round(Math.Clamp(wb.LoadN / 9.80665, 25.0, 220.0), 1);
+            double depthCm = Math.Round(Math.Clamp(wb.DepthM * 100.0, 10.0, 200.0), 0);
+            bool salt = wb.Water.SalinityGPerKg > 1.0;
+            double tempC = Math.Round(Math.Clamp(wb.Water.TemperatureC, 5.0, 24.0), 1);
+            string waterWord = salt ? "salt" : "fresh";
+            string answerText = string.Create(
+                CultureInfo.InvariantCulture,
+                $"{cruiseKn:0.#} kn, {massKg:0.#} kg, {depthCm:0} cm deep, {waterWord} water at {tempC:0.#} C");
+            string label = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Use brief: {cruiseKn:0.#} kn · {massKg:0.#} kg · {depthCm:0} cm · {waterWord} {tempC:0.#} C");
+            return (label, answerText);
+        }
+
+        return (DefaultStage2QuickAnswerButtonLabel, DefaultStage2QuickAnswerCommand);
+    }
+
+    private async Task SubmitStage2OtherInputAsync()
+    {
+        string custom = (Stage2OtherInputBox.Text ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(custom))
+            return;
+
+        Stage2OtherInputBox.Text = "";
+        Stage2OtherInputRow.IsVisible = false;
+        await ExecuteUiSecondaryCommandAsync(custom);
+    }
+
+    private void ReopenStage2Slot(string slot)
+    {
+        if (TryRejectWhileStudioBusy(out _))
+            return;
+        if (activeSimReqStep is null)
+            return;
+
+        activeSimReqStep = StudioOrchestrator.ReopenSimReqSlots(activeSimReqStep.Draft, [slot]);
+        Stage2OtherInputRow.IsVisible = false;
+        RefreshStage2GrillCard();
+        Dispatcher.UIThread.Post(CliScrollViewer.ScrollToEnd, DispatcherPriority.Background);
+    }
+
     private void RefreshStage2GrillCard()
     {
         if (activeSimReqStep is null)
@@ -6118,15 +6188,49 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
 
         Stage2QuestionText.Text = activeSimReqStep.Ready
-            ? "Simulation setup is ready to confirm. Type y to confirm or n to close."
-            : SanitizeUserText(activeSimReqStep.NextQuestion ?? "Enter simulation speed, trim, depth, and water temperature.");
+            ? "Simulation setup is complete. Click Confirm & start solve below, click any slot chip to adjust, or type y to run."
+            : SanitizeUserText(activeSimReqStep.NextQuestion ?? "Choose or enter simulation speed, trim, depth, and water temperature.");
 
         var d = activeSimReqStep.Draft;
+        string speedChipVal = d.Speeds.Count > 0 ? string.Join(", ", d.Speeds.Select(v => v.Format())) : "pending";
+        string trimChipVal = d.Trims.Count > 0
+            ? string.Join(", ", d.Trims.Select(t => t.Kind == "hold_load" ? $"hold {t.Value.Format()}" : $"AoA {t.Value.Format()}"))
+            : "pending";
+        string depthChipVal = d.DepthUnknown ? "unknown" : d.Depth?.Format() ?? "pending";
+        string waterChipVal = d.WaterKind is null
+            ? "pending"
+            : $"{(d.WaterKind == "ittc_seawater" ? "salt" : "fresh")}{(d.WaterTemp is { } wt ? " " + wt.Format() : "")}";
+
         Stage2DraftSummaryText.Text =
-            $"Speed: {(d.Speeds.Count > 0 ? string.Join(", ", d.Speeds.Select(v => v.Format())) : "pending")} · " +
-            $"Trim: {(d.Trims.Count > 0 ? string.Join(", ", d.Trims.Select(t => $"{t.Kind}({t.Value.Format()})")) : "pending")} · " +
-            $"Depth: {(d.DepthUnknown ? "unknown" : d.Depth?.Format() ?? "pending")} · " +
-            $"Water: {d.WaterKind ?? "pending"} {d.WaterTemp?.Format() ?? ""}".Trim();
+            $"Speed: {speedChipVal} · Trim: {trimChipVal} · Depth: {depthChipVal} · Water: {waterChipVal}";
+
+        // 1. Clickable 4-slot status pills so the designer can inspect or re-open any slot with 1 click
+        Stage2SlotChipsPanel.Children.Clear();
+        (string Key, string Title, string Value)[] slots =
+        [
+            ("speed", "1. Speed", speedChipVal),
+            ("trim", "2. Trim", trimChipVal),
+            ("depth", "3. Depth", depthChipVal),
+            ("water", "4. Water", waterChipVal)
+        ];
+        foreach (var (slotKey, slotTitle, slotVal) in slots)
+        {
+            bool isCurrent = string.Equals(activeSimReqStep.MissingSlot, slotKey, StringComparison.Ordinal);
+            var chip = new Button
+            {
+                Name = "Stage2SlotChip_" + slotKey,
+                Classes = { "cli-term-action" },
+                Content = $"{slotTitle}: {slotVal}" + (isCurrent ? " ◀" : ""),
+                FontWeight = isCurrent ? FontWeight.SemiBold : FontWeight.Normal
+            };
+            Describe(chip, $"Select or revise the {slotKey} simulation slot ({slotVal})");
+            string capturedSlot = slotKey;
+            chip.Click += (_, _) => ReopenStage2Slot(capturedSlot);
+            Stage2SlotChipsPanel.Children.Add(chip);
+        }
+
+        // 2. Interactive grilling choice buttons + "Other…" custom input for the active question
+        PopulateStage2InteractiveOptions(activeSimReqStep);
 
         Stage2DefaultsPanel.Children.Clear();
         foreach (string note in activeSimReqStep.Notes ?? [])
@@ -6136,8 +6240,164 @@ public sealed partial class StudioWorkspaceView : UserControl
             Stage2DefaultsPanel.Children.Add(new TextBlock { Text = "• " + SanitizeUserText(defLine), Classes = { "pnl-note" } });
         }
 
-        Stage2QuickAnswerButton.Content = stage2QuickAnswerOverride?.Label ?? DefaultStage2QuickAnswerButtonLabel;
+        var quick = ResolveEffectiveStage2QuickAnswer();
+        Stage2QuickAnswerButton.Content = quick.Label;
+        Stage2QuickAnswerButton.IsVisible = !activeSimReqStep.Ready;
         Stage2ConfirmRunButton.IsEnabled = activeSimReqStep.Ready;
+    }
+
+    private void PopulateStage2InteractiveOptions(StudioSimReqGrillStep step)
+    {
+        Stage2OptionsPanel.Children.Clear();
+
+        void AddChoice(string idSuffix, string label, string answerText, string tip)
+        {
+            var btn = new Button
+            {
+                Name = "Stage2Choice_" + idSuffix,
+                Classes = { "cli-term-action" },
+                Content = label,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left
+            };
+            Describe(btn, tip);
+            btn.Click += async (_, _) =>
+            {
+                Stage2OtherInputRow.IsVisible = false;
+                await ExecuteUiSecondaryCommandAsync(answerText);
+            };
+            Stage2OptionsPanel.Children.Add(btn);
+        }
+
+        string? slot = step.MissingSlot;
+        var wb = activeWingBrief;
+
+        if (slot == "speed")
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (wb is { OperatingTargets.Count: > 0 })
+            {
+                double cruiseKn = Math.Round(Math.Clamp(wb.OperatingTargets[wb.OperatingTargets.Count / 2].SpeedKn, StudioSolvePlan.MinTargetKnots, StudioSolvePlan.MaxPlainKnots), 1);
+                string cruiseAnswer = string.Create(CultureInfo.InvariantCulture, $"{cruiseKn:0.#} kn");
+                if (seen.Add(cruiseAnswer))
+                {
+                    AddChoice(
+                        "speed_brief_cruise",
+                        string.Create(CultureInfo.InvariantCulture, $"From brief cruise · {cruiseKn:0.#} kn (1 point)"),
+                        cruiseAnswer,
+                        "Run a single 3D OpenFOAM steady simulation at the active wing brief cruise speed");
+                }
+
+                var sweepKn = wb.OperatingTargets
+                    .Select(t => Math.Round(Math.Clamp(t.SpeedKn, StudioSolvePlan.MinTargetKnots, StudioSolvePlan.MaxPlainKnots), 1))
+                    .Distinct()
+                    .Take(StudioOrchestrator.MaxPoints)
+                    .ToArray();
+                if (sweepKn.Length >= 2)
+                {
+                    string sweepList = string.Join(", ", sweepKn.Select(v => v.ToString("0.#", CultureInfo.InvariantCulture))) + " kn";
+                    if (seen.Add(sweepList))
+                    {
+                        AddChoice(
+                            "speed_brief_sweep",
+                            $"From brief envelope · {sweepList} ({sweepKn.Length}-point sweep)",
+                            sweepList,
+                            "Run a multi-speed 3D OpenFOAM polar across your wing brief speed targets");
+                    }
+                }
+            }
+
+            if (seen.Add("16 kn"))
+                AddChoice("speed_16", "Mid-speed cruise check · 16 kn (1 point)", "16 kn", "Run a single 3D OpenFOAM point at 16 knots");
+            if (seen.Add("12, 16, 20 kn"))
+                AddChoice("speed_sweep_3pt", "3-point wingfoil polar · 12, 16, 20 kn", "12, 16, 20 kn", "Solve low, cruise, and high-speed points in one setup");
+            if (seen.Add("22 kn"))
+                AddChoice("speed_22", "High-speed cavitation check · 22 kn (1 point)", "22 kn", "Run a high-speed 22-knot check for suction and cavitation margin");
+
+            Stage2OtherInputBox.Watermark = "Enter 1–3 speeds in knots (6–25 kn), e.g. 14.5 kn or 11, 15, 19 kn…";
+        }
+        else if (slot == "trim")
+        {
+            double? briefKg = wb is not null ? Math.Round(Math.Clamp(wb.LoadN / 9.80665, 25.0, 220.0), 1) : null;
+            bool useLbs = DisplayUnits.System == Units.Imperial;
+            if (briefKg is { } bKg)
+            {
+                string unitHint = useLbs
+                    ? string.Create(CultureInfo.InvariantCulture, $"{bKg * 2.20462:0} lb / {bKg:0.#} kg")
+                    : string.Create(CultureInfo.InvariantCulture, $"{bKg:0.#} kg");
+                string loadAnswer = string.Create(CultureInfo.InvariantCulture, $"{bKg:0.#} kg");
+                AddChoice(
+                    "trim_brief_load",
+                    $"Hold brief rider + kit load · {unitHint} (auto-solves steady 1g trim angle)",
+                    loadAnswer,
+                    "Trim the wing automatically to support the active brief's rider and equipment weight at each speed");
+            }
+
+            if (briefKg is null || Math.Abs(briefKg.Value - 90.0) >= 1.5)
+            {
+                string label90 = useLbs ? "Hold 198 lb / 90 kg riding weight (steady 1g trim)" : "Hold 90 kg riding weight (steady 1g trim)";
+                AddChoice("trim_90kg", label90, "90 kg", "Trim the wing automatically to support a 90 kg load");
+            }
+
+            double curAlpha = Math.Round(Math.Clamp(liveGpuAlphaDeg, -4.0, 10.0), 1);
+            string curAlphaAnswer = string.Create(CultureInfo.InvariantCulture, $"{curAlpha:0.#} degrees");
+            AddChoice(
+                "trim_live_aoa",
+                string.Create(CultureInfo.InvariantCulture, $"Fixed angle of attack · {curAlpha:+0.#;-0.#;0.0}°"),
+                curAlphaAnswer,
+                "Run at the fixed geometric angle of attack currently set on the Studio explorer");
+            if (Math.Abs(curAlpha - 4.0) >= 0.4)
+                AddChoice("trim_4deg", "Fixed loaded carve / climb angle · +4.0°", "4.0 degrees", "Run at a fixed +4.0 degree angle of attack");
+            if (Math.Abs(curAlpha) >= 0.4)
+                AddChoice("trim_0deg", "Fixed zero-degree reference · 0.0°", "0.0 degrees", "Run at 0.0 degrees geometric angle of attack");
+
+            Stage2OtherInputBox.Watermark = "Enter load or angle, e.g. 95 kg or 3.2 deg…";
+        }
+        else if (slot == "depth")
+        {
+            double? briefCm = wb is not null ? Math.Round(Math.Clamp(wb.DepthM * 100.0, 10.0, 200.0), 0) : null;
+            if (briefCm is { } bCm && Math.Abs(bCm - 45.0) >= 2.0)
+            {
+                string depthAnswer = string.Create(CultureInfo.InvariantCulture, $"{bCm:0} cm deep");
+                AddChoice("depth_brief", string.Create(CultureInfo.InvariantCulture, $"From brief submergence · {bCm:0} cm deep"), depthAnswer, "Use the riding submergence depth from your active wing brief");
+            }
+
+            AddChoice("depth_45cm", "Mid-mast cruise submergence · 45 cm deep", "45 cm deep", "Standard mid-mast riding depth for cavitation pressure reference");
+            AddChoice("depth_25cm", "Shallow near-surface carve · 25 cm deep", "25 cm deep", "Shallow submergence check closer to the water surface");
+            AddChoice("depth_65cm", "Deep mast submersion · 65 cm deep", "65 cm deep", "Deeper submergence reference for swell riding");
+            AddChoice("depth_unknown", "Depth is unknown (skip depth-referenced cavitation)", "the depth is unknown", "Proceed without a free-surface depth reference");
+
+            Stage2OtherInputBox.Watermark = "Enter riding depth below surface, e.g. 35 cm or 0.5 m…";
+        }
+        else if (slot == "water")
+        {
+            AddChoice("water_salt_22", "Warm ocean seawater · salt water at 22 C", "salt water at 22 C", "ITTC seawater properties at 22 degrees Celsius");
+            AddChoice("water_salt_18", "Mild ocean seawater · salt water at 18 C", "salt water at 18 C", "ITTC seawater properties at 18 degrees Celsius");
+            AddChoice("water_salt_15", "Temperate ocean seawater · salt water at 15 C", "salt water at 15 C", "ITTC seawater properties at 15 degrees Celsius");
+            AddChoice("water_fresh_18", "Freshwater lake or river · fresh water at 18 C", "fresh water at 18 C", "ITTC freshwater properties at 18 degrees Celsius");
+
+            Stage2OtherInputBox.Watermark = "Enter salt or fresh water and temperature (0–24.5 C), e.g. salt water at 20 C…";
+        }
+        else
+        {
+            Stage2OtherInputBox.Watermark = "Revise any parameter in plain text, e.g. 18 kn, 95 kg, 40 cm deep, salt water at 22 C…";
+        }
+
+        var otherBtn = new Button
+        {
+            Name = "Stage2Choice_Other",
+            Classes = { "cli-term-action" },
+            Content = step.Ready ? "Other… (type a custom adjustment)" : "Other… (enter custom value)",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Left
+        };
+        Describe(otherBtn, "Open text box to enter a custom value for this simulation setup parameter");
+        otherBtn.Click += (_, _) =>
+        {
+            Stage2OtherInputRow.IsVisible = true;
+            Dispatcher.UIThread.Post(() => Stage2OtherInputBox.Focus(), DispatcherPriority.Input);
+        };
+        Stage2OptionsPanel.Children.Add(otherBtn);
     }
 
     private void RefreshTableSurface()

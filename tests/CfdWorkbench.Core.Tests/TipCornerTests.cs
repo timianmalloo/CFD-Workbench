@@ -28,6 +28,27 @@ internal static class TipCornerTests
         Check("TipCorner_05_StepAtLargestRadius60And120", T05_StepLargestRadius);
         Check("TipCorner_Perf_BlendBuildAndSearchesMeasured", TPerf);
         Check("TipCorner_11_ProbeReadsTheRoundedOutline", T11_Probe);
+        Check("TipCorner_12_SculptedBezierTipTurnClustersStations", T12_SculptedBezierTipTurn);
+    }
+
+    private static void T12_SculptedBezierTipTurn()
+    {
+        // A 7-CV tip-clustered / CAD-sculpted Bezier rounded tip (with Corners == Sharp and Points[^2].Eta = 0.9948 < 1.0)
+        // must still trigger HasTipTurn and cluster spanwise stations smoothly into [0.95, 1.00] rather than faceting on Δη = 0.025.
+        string sculptedLe = "degree 3 knots [0, 0, 0, 0, 0.578125, 0.875, 0.984375, 1, 1, 1, 1] points [(0, 0), (0.193, 0), (0.484, 8), (0.813, 22), (0.953, 31), (0.9948, 37), (1, 45)] ids [\"cv-0\", \"cv-1\", \"cv-2\", \"cv-3\", \"cv-4\", \"cv-5\", \"cv-6\"]";
+        string sculptedTe = "degree 3 knots [0, 0, 0, 0, 0.578125, 0.875, 0.984375, 1, 1, 1, 1] points [(0, 112.4), (0.193, 112.4), (0.484, 102), (0.813, 86), (0.953, 76), (0.9948, 71), (1, 64)] ids [\"cv-0\", \"cv-1\", \"cv-2\", \"cv-3\", \"cv-4\", \"cv-5\", \"cv-6\"]";
+        byte[] sculpted = Foil("4.3", null, leading: sculptedLe, trailing: sculptedTe);
+        byte[] plainSharp = Foil("4.3", null);
+
+        True(TipCornerMath.HasTipTurn(Parsed(sculpted)), "Bezier-sculpted outboard tip turn activates HasTipTurn");
+        True(!TipCornerMath.HasTipTurn(Parsed(plainSharp)), "Plain gentle taper stays uniform");
+
+        var sculptedSurf = Placement.Surface(sculpted, "accepted", 0, CancellationToken.None, stations: 41, chordSamples: 51);
+        var plainSurf = Placement.Surface(plainSharp, "accepted", 0, CancellationToken.None, stations: 41, chordSamples: 51);
+        int sculptedOutboard = sculptedSurf.Sections.Count(s => s.Eta > 0.95);
+        int plainOutboard = plainSurf.Sections.Count(s => s.Eta > 0.95);
+        True(sculptedOutboard >= 5 && sculptedOutboard > plainOutboard,
+            $"Expected >= 5 outboard stations in (0.95, 1.0] for sculpted tip, got {sculptedOutboard} vs plain {plainOutboard}");
     }
 
     /// <summary>

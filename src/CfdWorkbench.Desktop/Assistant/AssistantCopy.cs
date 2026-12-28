@@ -348,7 +348,7 @@ public static class AssistantCopy
     {
         string shortHash = sha256.Length >= 12 ? sha256[..12] : sha256;
         return string.Create(CultureInfo.InvariantCulture,
-            $"Endpoint: {origin} · Model: {modelId} · Payload: {bytes:N0} / {PromptRedactor.MaxPromptUtf8Bytes:N0} UTF-8 B · SHA-256: {shortHash}");
+            $"Endpoint: {origin} · Model: {modelId} · Payload: {bytes:N0} UTF-8 B · SHA-256: {shortHash}");
     }
 
     // COPY-898
@@ -358,7 +358,7 @@ public static class AssistantCopy
 
     // COPY-899
     public const string TruncationNotice =
-        "One or more excerpts exceeded the 4,096-byte cap and were truncated with a visible marker.";
+        "One or more excerpts exceeded an explicit byte budget and were truncated with a visible marker.";
 
     // COPY-900
     public const string SendToModelButton = "Send to model";

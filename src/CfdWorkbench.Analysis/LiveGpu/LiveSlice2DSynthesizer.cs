@@ -81,7 +81,7 @@ public static class LiveSlice2DSynthesizer
         double teZ = 0.5 * (sec.Upper[^1].Z + sec.Lower[^1].Z);
         double chordM = Math.Max(0.012, Math.Sqrt((teX - leX) * (teX - leX) + (teZ - leZ) * (teZ - leZ)));
 
-        double localTwistDeg = -Math.Atan2(teZ - leZ, Math.Max(1e-6, teX - leX)) * (180.0 / Math.PI);
+        double localTwistDeg = -Math.Atan2(teZ - leZ, Math.Max(1e-6, teX - leX)) / VortexLattice.ToRadians(1.0);
 
         double dyNeighbor = Math.Max(1e-4, (etaHi - etaLo) * halfSpanM);
         double qLoX = secLo.Upper[0].X + 0.25 * (secLo.Upper[^1].X - secLo.Upper[0].X);
@@ -91,7 +91,7 @@ public static class LiveSlice2DSynthesizer
         double sweepRad = Math.Atan2(qHiX - qLoX, dyNeighbor);
         double dihedralMagRad = Math.Atan2(qHiZ - qLoZ, dyNeighbor);
         double signedDihedralRad = (Math.Abs(clampedEta) < 0.01 ? 0.0 : etaSign) * dihedralMagRad;
-        double localDihedralDeg = signedDihedralRad * (180.0 / Math.PI);
+        double localDihedralDeg = signedDihedralRad / VortexLattice.ToRadians(1.0);
 
         double maxThickM = 0.0;
         double minZSec = double.PositiveInfinity;
@@ -120,16 +120,17 @@ public static class LiveSlice2DSynthesizer
         double clampedYawDeg = Math.Clamp(double.IsFinite(yawDeg) ? yawDeg : 0.0, -20.0, 20.0);
 
         double lonAlphaDeg = Math.Clamp(clampedAlphaDeg + clampedPitchDeg, -14.0, 22.0);
-        double betaRad = clampedYawDeg * (Math.PI / 180.0);
+        double betaRad = VortexLattice.ToRadians(clampedYawDeg);
         double cosBeta = Math.Cos(betaRad);
         double sinBeta = Math.Sin(betaRad);
 
         // Sideslip on a swept / dihedral / moustache wing induces asymmetric port-vs-starboard local angle of attack:
-        double yawInducedAlphaDeg = (-Math.Sin(signedDihedralRad) * sinBeta -
-                                     (Math.Abs(clampedEta) < 0.01 ? 0.0 : etaSign) * 0.35 * Math.Sin(sweepRad) * sinBeta) * (180.0 / Math.PI);
+        double yawInducedAlphaDeg =
+            (-Math.Sin(signedDihedralRad) * sinBeta -
+             (Math.Abs(clampedEta) < 0.01 ? 0.0 : etaSign) * 0.35 * Math.Sin(sweepRad) * sinBeta) / VortexLattice.ToRadians(1.0);
         double effectiveSectionAlphaDeg = Math.Clamp(lonAlphaDeg + yawInducedAlphaDeg, -14.0, 22.0);
-        double lonAlphaRad = lonAlphaDeg * (Math.PI / 180.0);
-        double effAlphaRad = effectiveSectionAlphaDeg * (Math.PI / 180.0);
+        double lonAlphaRad = VortexLattice.ToRadians(lonAlphaDeg);
+        double effAlphaRad = VortexLattice.ToRadians(effectiveSectionAlphaDeg);
 
         var water = waterOverride ?? WaterTable.At(18.0, 35.0);
         double rho = bundle?.Provenance.WaterRhoKgPerM3 ?? water.Rho;
@@ -797,7 +798,7 @@ public static class LiveSlice2DSynthesizer
 
     private static double FallbackAnalyticCp(double xoc, double alphaDeg, double tc, bool upper)
     {
-        double aRad = alphaDeg * (Math.PI / 180.0);
+        double aRad = VortexLattice.ToRadians(alphaDeg);
         double suction = 2.1 * aRad * Math.Sqrt(Math.Max(0.02, (1.0 - xoc) / Math.Max(0.04, xoc + 0.03)));
         double thickTerm = -1.65 * tc * Math.Sin(Math.PI * Math.Pow(Math.Clamp(xoc, 0.0, 1.0), 0.72));
         return upper ? Math.Clamp(thickTerm - suction, -4.2, 1.0) : Math.Clamp(thickTerm + 0.82 * suction, -3.0, 1.05);

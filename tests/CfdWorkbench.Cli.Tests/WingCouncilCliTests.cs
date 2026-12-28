@@ -173,7 +173,7 @@ internal static class WingCouncilCliTests
         await InvokeAsync(0, null, "wing", "brief", "--discipline", "downwind", "--speeds-kn", "9.5,14,19.5", "--out", brief);
         await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--store", dir, "--json");
         string text = await CouncilAsync(dir, engine, 0, "--seats", "anthropic,gemini", "--coordinator", "gemini", "--out", path);
-        Require(text.Contains(Hash) && text.Contains(AssistantSettings.DefaultGeminiEndpoint) && text.Contains("32768") &&
+        Require(text.Contains(Hash) && text.Contains(AssistantSettings.DefaultGeminiEndpoint) && text.Contains("no prompt byte cap") &&
             text.Contains("14") && text.Contains("7") && !File.Exists(path), "Incomplete preview");
         var preview = JsonSerializer.Deserialize<JsonElement>(await CouncilAsync(dir, engine, 0, "--json"));
         Require(preview.GetProperty("packetBlake3").GetString() == Hash && preview.GetProperty("seats").GetArrayLength() == 2 &&

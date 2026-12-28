@@ -48,17 +48,17 @@ public sealed record QuotedExcerptResult(
     int DelimitersNeutralized);
 
 /// <summary>
-/// Pure zero-I/O prompt redactor and UTF-8 byte-exact capper (docs/design/byok-assistants.md §2.2, C3, AI-04, A8.1).
+/// Pure zero-I/O prompt redactor (docs/design/byok-assistants.md §2.2, C3, AI-04).
 /// Takes an explicit <see cref="RedactionContext"/> supplied by callers (never inspects OS environment or files),
-/// scrubs secrets, DRC attributions, file paths, hostnames, and usernames, neutralizes quoted-data delimiter breakouts,
-/// and enforces rune-safe UTF-8 caps of 4,096 B per excerpt and 32,768 B per prompt inclusive of visible markers.
+/// scrubs secrets, DRC attributions, file paths, hostnames, and usernames, and neutralizes quoted-data delimiter breakouts
+/// without imposing artificial byte-truncation caps on user prompts, peer rationales, or council payloads.
 /// </summary>
 public static class PromptRedactor
 {
-    public const int MaxExcerptUtf8Bytes = 4_096;
-    public const int MaxPromptUtf8Bytes = 32_768;
-    public const string ExcerptTruncationMarker = "\n[TRUNCATED: excerpt exceeded 4096 UTF-8 bytes]";
-    public const string PromptTruncationMarker = "\n[TRUNCATED: prompt exceeded 32768 UTF-8 bytes]";
+    public const int MaxExcerptUtf8Bytes = int.MaxValue;
+    public const int MaxPromptUtf8Bytes = int.MaxValue;
+    public const string ExcerptTruncationMarker = "\n[TRUNCATED: excerpt exceeded explicit UTF-8 byte budget]";
+    public const string PromptTruncationMarker = "\n[TRUNCATED: prompt exceeded explicit UTF-8 byte budget]";
     public const string QuotedDataOpenPrefix = "<<<CFDW_QUOTED_DATA";
     public const string QuotedDataCloseTag = "<<<END_CFDW_QUOTED_DATA>>>";
     public const string UntrustedDataSystemInstruction =
@@ -107,7 +107,9 @@ public static class PromptRedactor
         string systemPrompt,
         string userPrompt,
         IReadOnlyList<UntrustedExcerpt>? excerpts,
-        RedactionContext context)
+        RedactionContext context,
+        int? maxPromptUtf8Bytes = null,
+        int? maxExcerptUtf8Bytes = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         string rawSystem = NormalizeLf(systemPrompt ?? "");
@@ -132,7 +134,7 @@ public static class PromptRedactor
             foreach (var excerpt in excerpts)
             {
                 if (excerpt is null) continue;
-                var quoted = BuildQuotedExcerpt(excerpt, context);
+                var quoted = BuildQuotedExcerpt(excerpt, context, maxExcerptUtf8Bytes);
                 counts.Paths += quoted.PathsRedacted;
                 counts.Users += quoted.UserNamesRedacted;
                 counts.Hosts += quoted.HostNamesRedacted;
@@ -157,19 +159,19 @@ public static class PromptRedactor
         int markerBytes = Encoding.UTF8.GetByteCount(PromptTruncationMarker);
 
         string canonical = finalSystem + separator + finalUser;
-        if (Encoding.UTF8.GetByteCount(canonical) > MaxPromptUtf8Bytes)
+        if (maxPromptUtf8Bytes is { } explicitCap && explicitCap > 0 && Encoding.UTF8.GetByteCount(canonical) > explicitCap)
         {
             int systemBytes = Encoding.UTF8.GetByteCount(finalSystem);
-            int maxSystemBudget = MaxPromptUtf8Bytes - separatorBytes - markerBytes - 64;
+            int maxSystemBudget = explicitCap - separatorBytes - markerBytes - 64;
             if (systemBytes > maxSystemBudget && maxSystemBudget > markerBytes)
             {
                 (finalSystem, _) = TruncateUtf8RuneSafe(finalSystem, maxSystemBudget, PromptTruncationMarker);
                 systemBytes = Encoding.UTF8.GetByteCount(finalSystem);
             }
 
-            int userBudget = Math.Max(0, MaxPromptUtf8Bytes - systemBytes - separatorBytes);
+            int userBudget = Math.Max(0, explicitCap - systemBytes - separatorBytes);
             (finalUser, bool userCut) = TruncateUtf8RuneSafe(finalUser, userBudget, PromptTruncationMarker);
-            promptTruncated = userCut || Encoding.UTF8.GetByteCount(canonical) > MaxPromptUtf8Bytes;
+            promptTruncated = userCut || Encoding.UTF8.GetByteCount(canonical) > explicitCap;
             canonical = finalSystem + separator + finalUser;
         }
 
@@ -193,7 +195,10 @@ public static class PromptRedactor
                 PromptTruncated: promptTruncated));
     }
 
-    public static QuotedExcerptResult BuildQuotedExcerpt(UntrustedExcerpt excerpt, RedactionContext context)
+    public static QuotedExcerptResult BuildQuotedExcerpt(
+        UntrustedExcerpt excerpt,
+        RedactionContext context,
+        int? maxExcerptUtf8Bytes = null)
     {
         ArgumentNullException.ThrowIfNull(excerpt);
         ArgumentNullException.ThrowIfNull(context);
@@ -207,10 +212,14 @@ public static class PromptRedactor
 
         string header = $"{QuotedDataOpenPrefix} kind=\"{safeKind}\" id=\"{safeId}\">>>\n";
         string footer = $"\n{QuotedDataCloseTag}";
-        int wrapperBytes = Encoding.UTF8.GetByteCount(header) + Encoding.UTF8.GetByteCount(footer);
-        int bodyBudget = Math.Max(0, MaxExcerptUtf8Bytes - wrapperBytes);
-
-        (string boundedBody, bool truncated) = TruncateUtf8RuneSafe(neutralizedBody, bodyBudget, ExcerptTruncationMarker);
+        string boundedBody = neutralizedBody;
+        bool truncated = false;
+        if (maxExcerptUtf8Bytes is { } explicitCap && explicitCap > 0)
+        {
+            int wrapperBytes = Encoding.UTF8.GetByteCount(header) + Encoding.UTF8.GetByteCount(footer);
+            int bodyBudget = Math.Max(0, explicitCap - wrapperBytes);
+            (boundedBody, truncated) = TruncateUtf8RuneSafe(neutralizedBody, bodyBudget, ExcerptTruncationMarker);
+        }
         string block = header + boundedBody + footer;
 
         return new QuotedExcerptResult(

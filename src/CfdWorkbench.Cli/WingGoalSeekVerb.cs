@@ -620,7 +620,7 @@ internal static class WingGoalSeekVerb
         await output.WriteLineAsync($"Council preview · coordinator {consent.CoordinatorProvider} · seed {consent.Packet.Seed}");
         foreach (var s in seats)
             await output.WriteLineAsync($"{s.providerKind} · {s.EndpointOrigin} · {s.frontierModelId} · eval v{AssistantEvalSuite.EvalThresholdsVersion} {s.EvaluatedAtUtc:O} · UTC {s.DailyUsedUtc}/{s.DailyRequestCap} ({s.dailyHeadroom} left) · {s.PerRequestMaxTokens} output tokens/request · {s.TimeoutSeconds}s timeout");
-        await output.WriteLineAsync($"At most {consent.MaxLogicalCalls} calls, {consent.MaxPhysicalRequests} requests including retries, {CouncilBatchConsent.MaxPromptBytes} UTF-8 bytes/request.");
+        await output.WriteLineAsync($"At most {consent.MaxLogicalCalls} calls, {consent.MaxPhysicalRequests} requests including retries, no prompt byte cap.");
         await output.WriteLineAsync("Templates: " + string.Join(", ", consent.TemplateVersions.Select(t => $"{t.Key} {t.Value}")));
         await output.WriteLineAsync($"No requests sent. Confirm with --confirm-packet-blake3 {consent.Packet.PacketBlake3}");
     }

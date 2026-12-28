@@ -29,6 +29,51 @@ internal static class StlExportTests
         Check("StlExport_TrailingEdge_LeastThicknessAndWhere", TrailingEdge);
         Check("StlExport_Check_RefusesASingleSectionWithNoSkin", Refuses);
         Check("StlExport_EdgeKey_HashSpreadsPackedNeighbours_HASH_FOLD_A", EdgeHash);
+        Check("StlExport_RoundedCornersAnd3DTipCap_PrintAndFinestRung_HalfAndWholeClosed", RoundedCornersAnd3DTipCapClosed);
+    }
+
+    private static void RoundedCornersAnd3DTipCapClosed()
+    {
+        var spec = new CfdWorkbench.Core.WingDesign.MultiSectionWingSpec(
+            WingName: "Surf Rounded Corners And Cap",
+            SpanMeters: 0.90,
+            RootChordMeters: 0.108,
+            TipChordMeters: 0.030,
+            SweepQuarterChordDeg: 6.0,
+            PlanformOutline: CfdWorkbench.Core.WingDesign.PlanformOutline.SweptInflectedSurf,
+            ArchFamily: CfdWorkbench.Core.WingDesign.ArchFamily.Gull,
+            ArchAngleDeg: 3.5,
+            WashoutDeg: -1.8,
+            TeThicknessMm: 0.50,
+            Stations:
+            [
+                new CfdWorkbench.Core.WingDesign.SpanStationSpec("root", 0.0, "cfdw-glide-root-115", 0.115),
+                new CfdWorkbench.Core.WingDesign.SpanStationSpec("55%", 0.55, "cfdw-dw-105", 0.105),
+                new CfdWorkbench.Core.WingDesign.SpanStationSpec("tip", 1.0, "cfdw-tip-ramp-084", 0.084)
+            ],
+            TipStyle: "rounded",
+            TipCapRatio: 1.0);
+        var seeded = CfdWorkbench.Core.WingDesign.MultiSectionRecipeSeeder.EmitFoilDsl(spec);
+
+        // 1. Gull-arch Bezier-sculpted + 3D rounded tip cap wing at PrintMm (/solve pipeline) and Finest rung (321x801)
+        var halfPrint = StlExport.Build(seeded.FoilDslBytes, "surf-round", 37, StlScope.Half, StlExport.PrintMm);
+        var checkHalfPrint = StlExport.Check(halfPrint.Bytes);
+        True(checkHalfPrint.Closed && checkHalfPrint.ZeroAreaTriangles == 0 && checkHalfPrint.UnpairedEdges == 0,
+            $"Half PrintMm STL must be closed (closed={checkHalfPrint.Closed}, zeroArea={checkHalfPrint.ZeroAreaTriangles}, unpaired={checkHalfPrint.UnpairedEdges})");
+
+        var fineSurf = Placement.Surface(seeded.FoilDslBytes, "accepted", 37, CancellationToken.None, 321, 801);
+        byte[] fineBytes = StlExport.Write(StlExport.Close(fineSurf, StlScope.Half, StlExport.FineMm), "surf-fine");
+        var checkFine = StlExport.Check(fineBytes);
+        True(checkFine.Closed && checkFine.ZeroAreaTriangles == 0 && checkFine.UnpairedEdges == 0,
+            $"Half 321x801 sculpted + 3D-cap STL must be closed (closed={checkFine.Closed}, zeroArea={checkFine.ZeroAreaTriangles}, unpaired={checkFine.UnpairedEdges})");
+
+        // 2. FoilDSL 4.3 G2 rounded planform corners + 3D rounded tip cap together at Finest rung (321x801)
+        byte[] cornerAndCap = TipCornerTests.Foil("4.3", "corners { leading 8 trailing 5 }", "tip rounded 1");
+        var cornerFineSurf = Placement.Surface(cornerAndCap, "accepted", 38, CancellationToken.None, 321, 801);
+        byte[] cornerFineBytes = StlExport.Write(StlExport.Close(cornerFineSurf, StlScope.Half, StlExport.FineMm), "corner-cap-fine");
+        var checkCornerFine = StlExport.Check(cornerFineBytes);
+        True(checkCornerFine.Closed && checkCornerFine.ZeroAreaTriangles == 0 && checkCornerFine.UnpairedEdges == 0,
+            $"Half 321x801 G2-corner + 3D-cap STL must be closed (closed={checkCornerFine.Closed}, zeroArea={checkCornerFine.ZeroAreaTriangles}, unpaired={checkCornerFine.UnpairedEdges})");
     }
 
     // HASH-FOLD-A: long.GetHashCode folds (a << 32 | b) to a ^ b, so neighbouring vertex pairs share buckets and a million-edge check

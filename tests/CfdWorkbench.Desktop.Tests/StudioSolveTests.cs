@@ -63,12 +63,78 @@ internal static partial class StudioSolveTests
         DesktopChecks.Check("StudioSweep_Consent_WholeOrderedListCountAndStopRule_NoDiscards_SingleConfirmRunsOnePoint", CheckSweepConsent);
         DesktopChecks.Check("StudioSweep_FR170_ReopenedStudy_PointChipsByRunId_EachSelectsItsOwnRun_MissingMiddleBundleIsANamedGap", CheckReopenedSweepChips);
         DesktopChecks.Check("StudioSimSetup_FR161_RevisedSpeed_VisibleEarlierSetupBand_GeometryUnchanged_FreshRunClears", CheckRevisedSetupStaleBand);
+        DesktopChecks.Check("StudioSolve_InteractiveStage2GrillCard_SlotChipsOptionButtonsAndOtherInput", CheckInteractiveStage2GrillCard);
         RunSbStudio();
         if (string.Equals(Environment.GetEnvironmentVariable("CFDW_LIVE_WSL_STUDIO"), "1", StringComparison.Ordinal) && OperatingSystem.IsWindows())
             DesktopChecks.Check("StudioSolve_LiveWing_StopThenConverge", CheckLive);
         else if (DesktopChecks.FirstPartOrWhole)   // --studio-desktop runs in parts: the SKIP is printed once across them
             Console.WriteLine("SKIP StudioSolve_LiveWing_StopThenConverge live-wsl-only, hours (set CFDW_LIVE_WSL_STUDIO=1)");
     }
+
+    private static void CheckInteractiveStage2GrillCard() => With((controller, studio, pump, root) =>
+    {
+        double halfSpan = Placement.TipOf(controller.ActiveSession.Snapshot().Source).HalfSpanMeters;
+        var solver = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+        {
+            OnSolveOutputs = dir => WriteFlow(dir, halfSpan)
+        };
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(solver);
+
+        // 1. Seed a wing brief first so /solve grilling picks up brief speeds, load, and depth
+        Require(Wait(studio.ExecuteCommandAsync("/wing brief --discipline surf --mass-kg 90 --kit-kg 8 --speeds-kn 11,15,19 --depth-m 0.40 --max-span-m 0.90 --area-m2 0.080")).Succeeded,
+            "wing brief succeeds");
+
+        // 2. Invoke /solve -> interactive Stage2GrillCard appears with clickable slot chips and speed option buttons
+        Require(Wait(studio.ExecuteCommandAsync("/solve")).Succeeded, "/solve opens interactive grilling");
+        var card = studio.FindControl<Border>("Stage2GrillCard")!;
+        var slotChips = studio.FindControl<WrapPanel>("Stage2SlotChipsPanel")!;
+        var optionsPanel = studio.FindControl<StackPanel>("Stage2OptionsPanel")!;
+        var otherRow = studio.FindControl<Grid>("Stage2OtherInputRow")!;
+        var otherBox = studio.FindControl<TextBox>("Stage2OtherInputBox")!;
+        var otherApply = studio.FindControl<Button>("Stage2OtherApplyButton")!;
+        var confirmBtn = studio.FindControl<Button>("Stage2ConfirmRunButton")!;
+
+        Require(card.IsVisible && studio.UxState == StudioUxState.CfdGrilling, "Stage2GrillCard visible");
+        Require(slotChips.Children.OfType<Button>().Count() == 4, "4 interactive slot chips rendered");
+
+        // Click brief cruise speed button
+        var briefSpeedBtn = optionsPanel.Children.OfType<Button>().First(b => b.Name == "Stage2Choice_speed_brief_cruise");
+        TriggerButton(briefSpeedBtn);
+        pump(() => studio.ActiveSimReqStep?.MissingSlot == "trim");
+
+        // Click brief rider+kit load button on trim slot
+        var briefTrimBtn = optionsPanel.Children.OfType<Button>().First(b => b.Name == "Stage2Choice_trim_brief_load");
+        TriggerButton(briefTrimBtn);
+        pump(() => studio.ActiveSimReqStep?.MissingSlot == "depth");
+
+        // Click "Other…" on depth slot and enter custom "38 cm deep"
+        var otherBtn = optionsPanel.Children.OfType<Button>().First(b => b.Name == "Stage2Choice_Other");
+        TriggerButton(otherBtn);
+        pump(() => otherRow.IsVisible);
+        otherBox.Text = "38 cm deep";
+        TriggerButton(otherApply);
+        pump(() => studio.ActiveSimReqStep?.MissingSlot == "water");
+
+        // Click warm ocean seawater 22 C option on water slot -> setup becomes Ready!
+        var waterBtn = optionsPanel.Children.OfType<Button>().First(b => b.Name == "Stage2Choice_water_salt_22");
+        TriggerButton(waterBtn);
+        pump(() => studio.ActiveSimReqStep?.Ready == true);
+        Require(confirmBtn.IsEnabled, "Confirm & start solve button enabled after interactive grilling");
+
+        // Re-open speed slot via slot chip and pick 16 kn
+        var speedChip = slotChips.Children.OfType<Button>().First(b => b.Name == "Stage2SlotChip_speed");
+        TriggerButton(speedChip);
+        pump(() => studio.ActiveSimReqStep?.MissingSlot == "speed" && !confirmBtn.IsEnabled);
+        var speed16Btn = optionsPanel.Children.OfType<Button>().First(b => b.Name == "Stage2Choice_speed_16");
+        TriggerButton(speed16Btn);
+        pump(() => studio.ActiveSimReqStep?.Ready == true && confirmBtn.IsEnabled);
+
+        // Confirm directly via Stage2ConfirmRunButton and verify solve completes (waiting through off-thread held-load trim + run)
+        TriggerButton(confirmBtn);
+        pump(() => studio.UxState == StudioUxState.Complete && !studio.IsSolveRunning && studio.ActiveSolve.IsCompleted);
+        var completedRun = controller.ReadCfdLedger().Runs.Single().Run;
+        Require(completedRun.CurrentState == CfdRunState.Completed, $"Interactive grilled solve completed ({completedRun.CurrentState})");
+    });
 
     private static void CheckConverged() => With((controller, studio, pump, root) =>
     {

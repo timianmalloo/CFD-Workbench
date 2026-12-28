@@ -30,8 +30,8 @@ public static class LocalFlowBundleSynthesizer
 
     private static readonly double[] DisplayEtas =
     [
-        -0.96, -0.85, -0.70, -0.55, -0.38, -0.20, 0.00,
-        0.20, 0.38, 0.55, 0.70, 0.85, 0.96
+        -0.996, -0.975, -0.94, -0.88, -0.78, -0.66, -0.52, -0.36, -0.18, 0.00,
+        0.18, 0.36, 0.52, 0.66, 0.78, 0.88, 0.94, 0.975, 0.996
     ];
 
     public static FlowArtifactBundle Synthesize(

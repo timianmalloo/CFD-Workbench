@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-28T12:27:54Z",
+  "generated": "2026-12-28T19:59:48Z",
   "audit": [
     {
       "actor": null,
@@ -57542,6 +57542,41 @@ window.AUDIT_DATA = {
       "git": {
         "sha": "3c2fb3832543b8112ad0a1d505b1da95ca9e6854",
         "short": "3c2fb3832",
+        "branch": "main",
+        "pushed": false
+      }
+    },
+    {
+      "id": "al-01MAZ3QKXRN1C9TDBVAFAKHB8R",
+      "shortname": "wave8b-tips-nolimits-solve-ig",
+      "datetime": "2026-12-28T19:58:40Z",
+      "session": "ff3cb3a5-b0a6-415b-af2d-88b4e0dc6d40",
+      "prompt": "Fix CAD vs Studio 3D rounded/sculpted wingtip parity, remove 32,768-byte council/prompt limits, fix /solve binary32 STL closure and add interactive Studio chat /solve grilling, and render 4-solver HTML + 1080x1350 Instagram JPG series to Downloads.",
+      "summary": "Activated SinPi tip clustering for 7-CV tip-clustered and Bezier-sculpted tips, tessellated 3D semi-elliptical tip caps and projected surface flow bundles onto full-span CandidateSurface in StudioFlowViewportControl, removed legacy 32,768B/4,096B/360B prompt and council byte limits while preserving redaction, fixed IEEE-754 binary32 closed-TE/tip vertex collisions in StlExport.Close, upgraded Studio /solve Stage2GrillCard with clickable slot chips/options/Other input, and rendered 12 1080x1350 Instagram JPGs to %USERPROFILE%\\Downloads.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Deliver CAD-Studio 3D rounded/sculpted tip parity, unbounded council prompts, watertight binary32 rounded-tip STL export + interactive Studio /solve grilling, and 12 Instagram 1080x1350 4:5 JPG slides in Downloads.",
+      "done_when": "All 4 test suites + readiness-ring (104/104) + check-docs pass (exit 0), Wave 8B is committed on main, and all 12 1080x1350 JPGs in Downloads are visually verified.",
+      "tier": "T1",
+      "fan_out": 2,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true,
+        "regression": false
+      },
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-28T19:58:11Z",
+      "duration_seconds": 29.0,
+      "git": {
+        "sha": "7b445210ebffebacf4553888f3d2b7ba6107a9b7",
+        "short": "7b445210e",
         "branch": "main",
         "pushed": false
       }

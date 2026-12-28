@@ -4923,3 +4923,63 @@ checks every retained size against its log and matches each trace mesh to its wa
   in `StudioWingCouncilTests.cs` reproduce the exact `2026-12-28` smoke-test sequence (`950 mm` span, `950 cm²` area,
   cavitation rationales containing `"lift"`, `"higher AR ... not above 11, span ~950"`, washout/thickness propagation,
   Stage-4 4-seat verbose findings byte budget, and in-situ model selection). Controlled.
+
+## 2026-12-28 · AI-LEGACY-PROMPT-BYTE-CAP
+
+- **Class.** A legacy single-turn assistant byte ceiling (`PromptRedactor.MaxPromptUtf8Bytes = 32,768`,
+  `PromptRedactor.MaxExcerptUtf8Bytes = 4,096`, `CouncilContextPacketBuilder.MaxUserPromptUtf8Bytes = 4,096`, and
+  `CouncilBatchConsent.MaxPromptBytes = 32,768`) survives into a multi-seat frontier-model council pipeline where raw
+  designer prompts plus 3–4 seats of Stage-1 proposals and receipts legitimately exceed `32 KiB` in Stage 2 `Collaborate`,
+  causing `MultiModelRigorCouncil` to abort mid-run with `WING-COUNCIL-PROMPT-OVERSIZE` despite 128K–2M-token provider
+  context windows.
+- **Sweep.** Swept `PromptRedactor.cs`, `WingCouncilModels.cs`, `CouncilContextPacketBuilder.cs`,
+  `MultiModelRigorCouncil.cs` (`CheckPromptSize` and Stage-4 rationale fences), `WingGoalSeekVerb.cs`,
+  `AssistantCopy.cs`, and `StudioCopy.cs`.
+- **Derive.** Keep deterministic secret/path/hostname/identity redaction and delimiter neutralization unconditional while
+  removing default prompt, excerpt, user-prompt, and council-stage byte truncation/refusal ceilings (retaining opt-in
+  `maxPromptUtf8Bytes` / `maxExcerptUtf8Bytes` parameters only for callers that explicitly request bounded truncation).
+- **Prevent.** `MultiModelRigorCouncil_Prompt_OversizeFailsClosedWithoutTruncation` in `MultiModelRigorCouncilTests.cs`
+  and `PromptRedactorChecks` in `AssistantDomainTests.cs` verify >10 KB raw `userPrompt` preservation, >55 KB multi-byte
+  `RedactPayload` round-trips without truncation, and full 3-seat council convergence when Stage 2 `Collaborate` exceeds
+  `32,768` UTF-8 bytes. Controlled.
+
+## 2026-12-28 · STUDIO-COARSE-TIP-MESH-DIVERGENCE
+
+- **Class.** Two surfaces visualizing the same live parametric wing (`PlanCanvas` / `SurfaceRenderer` vs
+  `StudioFlowViewportControl`) sample spanwise geometry differently near the wingtip: (1) `PlanformView` evaluates B-splines
+  parametrically in `t`, whereas `Placement.MeshEtas` only triggered `SinPi` tip station clustering on bit-exact
+  `Points[^2][0] == 1.0` or `!Corners.IsSharp`, leaving 7-CV tip-clustered (`Points[^2][0] = 0.9948`) and CAD Bezier-sculpted
+  rounded tips on uniform `Δη = 0.025` steps that collapsed the outer rounded turn into 1–2 straight chords; (2) Studio's
+  scalar surface view (`ShowSurfaceField == true`) replaced `CandidateSurface` with a 13-station `DisplayEtas` flow mesh
+  truncated at `η = ±0.96`; and (3) `StudioFlowViewportControl.BuildCandidateTopology` closed `η = ±1.0` with a flat
+  vertical wall instead of `TipCapMath.EvaluateCapPoint` when `TipMode == "rounded"`.
+- **Sweep.** Swept `TipCapMath.cs`, `TipCornerMath.cs`, `Placement.cs`, `LocalFlowBundleSynthesizer.cs`,
+  `StudioWorkspaceView.axaml.cs` (`ResolveCandidateSurface`), and `StudioFlowViewportControl.cs`
+  (`BuildCandidateTopology`, `EnsureTopology`, and `ProjectBundleOntoCandidate`).
+- **Derive.** Detect Bezier-sculpted and tip-clustered outboard planform turns (`HasSculptedTipTurn`) in
+  `TipCornerMath.HasTipTurn` so `Placement.MeshEtas` clusters `SinPi` stations smoothly into `η → 1.0` while preserving
+  `n -> 2n - 1` grid nesting; tessellate 3D `TipCapMath.EvaluateCapPoint` semi-elliptical rounded end-caps in
+  `BuildCandidateTopology`; expand `LocalFlowBundleSynthesizer.DisplayEtas` to `±0.996`; and project `FlowArtifactBundle`
+  surface scalars (`Cp`, `Cf,x`, `y+`, `Vcrit`) directly onto the full-span tip-clustered `CandidateSurface` topology so
+  shaded, local-flow, Live GPU, and OpenFOAM views share one smooth wing silhouette.
+- **Prevent.** `TipCorner_12_SculptedBezierTipTurnClustersStations` in `TipCornerTests.cs` and
+  `StudioViewport_RoundedAndSculptedTips_ProjectFlowOntoFullSpanSmoothMeshWith3DTipCap` in `StudioViewportTests.cs` verify
+  `>= 5` outboard stations in `(0.95, 1.0]`, 3D rounded tip-cap tessellation, and exact triangle-count parity with zero
+  `NoDataTriangleCount` when toggling `ShowSurfaceField` on and off. Controlled.
+
+## 2026-12-28 · STL-ROUNDED-TIP-BINARY32-COLLISION
+
+- **Class.** High-order spanwise tip clustering (`1 - (1 - η_start) · w³` in `Placement.MeshEtas` at fine STL ladder rungs
+  `161 × 401` / `321 × 801`) places the penultimate spanwise station within `< 10 nm` of `y = halfSpan`, while binary STL
+  welding quantizes coordinates to IEEE-754 `binary32` millimetres (`1 ULP ≈ 30.5 nm` at `Y = 450 mm`), causing adjacent
+  spanwise tip rows and sub-ULP 3D rounded tip-cap nose/TE rings to partially weld into collinear (`ZeroAreaTriangles > 0`)
+  or folded (`UnpairedEdges > 0`) triangles that fail `StlExport.Summarize` with `EXPORT-NOT-CLOSED` during `/solve`.
+- **Sweep.** Swept `StlExport.Close` (`sections`, `cols`, 3D `TipCapMath` rounded tip-cap rings, and open-TE fan emission)
+  and `CfdCasePipelineService.BuildWingStl`.
+- **Derive.** Coalesce interior spanwise rows within `<= 1e-4 mm` (`0.1 µm`) in `binary32` millimetres before skinning
+  (leaving all uniform grids untouched), coalesce sub-`0.1 µm` chord columns on `TipMode == "rounded"` tip caps, step
+  sub-`0.5 µm` `Y`-protrusion cap columns cleanly across the crest without collinear vertical rings, and guard open-TE
+  cap fans against `binary32` zero-area triangles prior to quad/fan emission.
+- **Prevent.** `StlExport_RoundedCornersAnd3DTipCap_PrintAndFinestRung_HalfAndWholeClosed` in `StlExportTests.cs` builds
+  both `PrintMm` (`/solve` pipeline) and `321 × 801` half-wing STLs on a rounded-corner + 3D-rounded-cap multi-section surf
+  wing and asserts `Closed == true`, `ZeroAreaTriangles == 0`, and `UnpairedEdges == 0`. Controlled.

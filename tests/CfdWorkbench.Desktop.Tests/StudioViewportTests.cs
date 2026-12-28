@@ -62,6 +62,7 @@ public static class StudioViewportTests
         DesktopChecks.Check("StudioViewport_NoSolvedVelocity_DrawsNoStreamlineOrCoreAndSaysWhy", CheckNoSolvedVelocityDrawsNothing);
         DesktopChecks.Check("StudioSectionCp_PlotShowsCfdAndLocalAtTheSlice", CheckSectionCpPlotShowsCfdAndLocal);
         DesktopChecks.Check("StudioViewport_FiveOneClickFlowPresets_RenderLocalSynthesisAndOpenFoamBundlesWithRuling333D5", CheckFiveOneClickFlowPresetsInViewport);
+        DesktopChecks.Check("StudioViewport_RoundedAndSculptedTips_ProjectFlowOntoFullSpanSmoothMeshWith3DTipCap", CheckRoundedAndSculptedTipParityInStudioViewport);
         DesktopChecks.Check("ResultsWorkspaceView_FiveOneClickFlowPresets_LocalSynthesisAndOpenFoamSwitchWithWaitIdle", CheckResultsOneClickFlowPresets);
     }
 
@@ -1698,6 +1699,77 @@ public static class StudioViewportTests
             {
             }
         }
+    }
+
+    private static void CheckRoundedAndSculptedTipParityInStudioViewport()
+    {
+        var spec = new CfdWorkbench.Core.WingDesign.MultiSectionWingSpec(
+            WingName: "Sculpted Rounded Tip Test",
+            SpanMeters: 0.90,
+            RootChordMeters: 0.112,
+            TipChordMeters: 0.032,
+            SweepQuarterChordDeg: 5.0,
+            PlanformOutline: CfdWorkbench.Core.WingDesign.PlanformOutline.SweptInflectedSurf,
+            ArchFamily: CfdWorkbench.Core.WingDesign.ArchFamily.Gull,
+            ArchAngleDeg: 3.0,
+            WashoutDeg: -1.5,
+            TeThicknessMm: 0.50,
+            Stations:
+            [
+                new CfdWorkbench.Core.WingDesign.SpanStationSpec("root", 0.0, "cfdw-glide-root-115", 0.115),
+                new CfdWorkbench.Core.WingDesign.SpanStationSpec("55%", 0.55, "cfdw-dw-105", 0.105),
+                new CfdWorkbench.Core.WingDesign.SpanStationSpec("tip", 1.0, "cfdw-tip-ramp-084", 0.084)
+            ],
+            TipStyle: "rounded",
+            TipCapRatio: 1.0);
+        var seeded = CfdWorkbench.Core.WingDesign.MultiSectionRecipeSeeder.EmitFoilDsl(spec);
+        var openSpec = spec with { TipStyle = "open" };
+        var openSeeded = CfdWorkbench.Core.WingDesign.MultiSectionRecipeSeeder.EmitFoilDsl(openSpec);
+
+        var roundedSurface = Placement.Surface(seeded.FoilDslBytes, seeded.SurfaceHash, 1, CancellationToken.None, stations: 41, chordSamples: 51);
+        var flatTipSurface = Placement.Surface(openSeeded.FoilDslBytes, openSeeded.SurfaceHash, 1, CancellationToken.None, stations: 41, chordSamples: 51);
+
+        int outboardStations = roundedSurface.Sections.Count(s => s.Eta > 0.95);
+        if (outboardStations < 5)
+            throw new Exception($"Expected smooth tip-clustered stations (> 0.95), got only {outboardStations}.");
+
+        var localBundle = LocalFlowBundleSynthesizer.Synthesize(
+            foilDslBytes: seeded.FoilDslBytes,
+            acceptedId: "rev-round-tip",
+            surfaceHash: seeded.SurfaceHash,
+            speedKnots: 16.0,
+            alphaDeg: 3.5);
+
+        // 1. Compare flat tip vs 3D rounded tip cap triangle counts in shaded mode (ShowSurfaceField = false)
+        var vpFlat = new StudioFlowViewportControl
+        {
+            Width = 720, Height = 480, CandidateSurface = flatTipSurface, Bundle = null, ShowSurfaceField = false
+        };
+        vpFlat.Measure(new Size(720, 480));
+        vpFlat.Arrange(new Rect(0, 0, 720, 480));
+        var flatStats = vpFlat.BuildRenderStats(new Size(720, 480));
+
+        var vpRounded = new StudioFlowViewportControl
+        {
+            Width = 720, Height = 480, CandidateSurface = roundedSurface, Bundle = localBundle, IsFlowStale = false, ShowSurfaceField = false
+        };
+        vpRounded.Measure(new Size(720, 480));
+        vpRounded.Arrange(new Rect(0, 0, 720, 480));
+        var shadedStats = vpRounded.BuildRenderStats(new Size(720, 480));
+
+        if (shadedStats.MeshTriangleCount <= flatStats.MeshTriangleCount + 200)
+            throw new Exception(
+                $"Expected 3D TipCapMath rounded end-cap triangles in Studio viewport ({shadedStats.MeshTriangleCount} vs flat {flatStats.MeshTriangleCount}).");
+
+        // 2. Turn ShowSurfaceField = true (Cp scalar view) and verify zero mesh degradation (exact same full-span tip-capped triangle count!)
+        vpRounded.ShowSurfaceField = true;
+        var cpStats = vpRounded.BuildRenderStats(new Size(720, 480));
+        if (cpStats.MeshTriangleCount != shadedStats.MeshTriangleCount)
+            throw new Exception(
+                $"Toggling ShowSurfaceField on must project Cp onto the full rounded CandidateSurface mesh without dropping tip geometry (cpTris={cpStats.MeshTriangleCount}, shadedTris={shadedStats.MeshTriangleCount}).");
+        if (cpStats.NoDataTriangleCount != 0 || string.IsNullOrWhiteSpace(cpStats.ColorbarLabel))
+            throw new Exception(
+                $"Projected rounded-tip Cp mesh had unexpected NoDataTriangleCount={cpStats.NoDataTriangleCount} or missing colorbar '{cpStats.ColorbarLabel}'.");
     }
 
     private static FlowArtifactBundle SealFlowBundleForDisk(FlowArtifactBundle draft)

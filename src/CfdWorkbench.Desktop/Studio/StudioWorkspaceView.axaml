@@ -336,28 +336,54 @@
                 <StackPanel Spacing="{StaticResource StackGap2}">
                   <TextBlock Classes="caption"
                              FontFamily="{StaticResource MonoFontFamily}"
-                             Text="STAGE 2 · SIMULATION SETUP" />
+                             Text="STAGE 2 · SIMULATION SETUP (INTERACTIVE GRILLING)" />
                   <TextBlock x:Name="Stage2QuestionText"
                              Classes="prop-title"
                              TextWrapping="Wrap"
                              Text="What speed should the simulation check? For example: 25 kn." />
+                  <WrapPanel x:Name="Stage2SlotChipsPanel"
+                             Classes="toolbar-wrap" />
                   <TextBlock x:Name="Stage2DraftSummaryText"
                              Classes="pnl-note"
                              FontFamily="{StaticResource MonoFontFamily}"
                              Text="" />
+                  <StackPanel x:Name="Stage2OptionsPanel"
+                              Spacing="{StaticResource StackGap1}" />
+                  <Grid x:Name="Stage2OtherInputRow"
+                        IsVisible="False"
+                        ColumnDefinitions="*,Auto"
+                        ColumnSpacing="{StaticResource StackGap1}">
+                    <TextBox x:Name="Stage2OtherInputBox"
+                             Grid.Column="0"
+                             Classes="cli-prompt"
+                             Watermark="Other: enter custom speed (kn), load (kg) / angle (deg), depth (cm), or water (e.g. salt 22 C)…"
+                             AutomationProperties.Name="Custom simulation setup answer"
+                             ToolTip.Tip="Enter a custom simulation speed, load or angle of attack, riding depth, or water condition" />
+                    <Button x:Name="Stage2OtherApplyButton"
+                            Grid.Column="1"
+                            Classes="cli-term-action"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            Content="Apply"
+                            AutomationProperties.Name="Apply custom simulation setup answer"
+                            ToolTip.Tip="Submit your custom simulation parameter answer" />
+                  </Grid>
                   <StackPanel x:Name="Stage2DefaultsPanel"
                               Spacing="{StaticResource StackGap1}" />
                   <run:RunsFolderPanel x:Name="Stage2RunsFolderPanel" />
                   <WrapPanel Classes="toolbar-wrap">
-                    <Button x:Name="Stage2QuickAnswerButton" ToolTip.Tip="Use the displayed answer for the current setup question"
+                    <Button x:Name="Stage2QuickAnswerButton" ToolTip.Tip="Fill all remaining simulation parameters using the displayed preset"
                             Classes="cli-term-action"
                             Content="Use 25 kn · 90 kg · 45 cm · salt 15 C" />
-                    <Button x:Name="Stage2ConfirmRunButton" ToolTip.Tip="Review and confirm the run setup"
+                    <Button x:Name="Stage2ConfirmRunButton" ToolTip.Tip="Review and start the 3D OpenFOAM simulation run"
                             Classes="primary"
                             IsEnabled="False"
                             Padding="{StaticResource ModeBarButtonPadding}"
                             MinHeight="{StaticResource CompactTargetSize}"
-                            Content="Confirm setup" />
+                            Content="Confirm &amp; start solve" />
+                    <Button x:Name="Stage2CancelButton" ToolTip.Tip="Close simulation setup and return to Studio"
+                            Classes="cli-term-action"
+                            MinHeight="{StaticResource CompactTargetSize}"
+                            Content="Close setup" />
                   </WrapPanel>
                 </StackPanel>
               </Border>

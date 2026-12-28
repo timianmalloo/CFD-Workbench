@@ -1603,6 +1603,30 @@ internal static class StudioCoreTests
                 var b = (StudioSlashCommand.Visualize)StudioSlashCommandParser.Parse("/visualize --preset cavitation").Command!;
                 Must(a.Preset == FlowVisualizationPreset.WingtipVortices && b.Preset == FlowVisualizationPreset.Cavitation,
                     "Visualize.Preset must perturb flow visualization preset");
+            },
+            ["Visualize.PitchDeg"] = () =>
+            {
+                var a = (StudioSlashCommand.Visualize)StudioSlashCommandParser.Parse("/visualize --pitch -2.5").Command!;
+                var b = (StudioSlashCommand.Visualize)StudioSlashCommandParser.Parse("/visualize --pitch 4.0").Command!;
+                Must(a.PitchDeg == -2.5 && b.PitchDeg == 4.0, "Visualize.PitchDeg must perturb pitch angle");
+            },
+            ["Visualize.YawDeg"] = () =>
+            {
+                var a = (StudioSlashCommand.Visualize)StudioSlashCommandParser.Parse("/visualize --yaw -6").Command!;
+                var b = (StudioSlashCommand.Visualize)StudioSlashCommandParser.Parse("/visualize --yaw 8.5").Command!;
+                Must(a.YawDeg == -6.0 && b.YawDeg == 8.5, "Visualize.YawDeg must perturb yaw/sideslip angle");
+            },
+            ["Visualize.SliceEta"] = () =>
+            {
+                var a = (StudioSlashCommand.Visualize)StudioSlashCommandParser.Parse("/visualize 2d --eta -0.40").Command!;
+                var b = (StudioSlashCommand.Visualize)StudioSlashCommandParser.Parse("/visualize 2d --eta 0.65").Command!;
+                Must(a.SliceEta == -0.40 && b.SliceEta == 0.65, "Visualize.SliceEta must perturb 2D slice spanwise eta");
+            },
+            ["Visualize.View2DSlice"] = () =>
+            {
+                var a = (StudioSlashCommand.Visualize)StudioSlashCommandParser.Parse("/visualize 2d").Command!;
+                var b = (StudioSlashCommand.Visualize)StudioSlashCommandParser.Parse("/visualize 3d").Command!;
+                Must(a.View2DSlice == true && b.View2DSlice == false, "Visualize.View2DSlice must distinguish 2D slice vs 3D tunnel view");
             }
         };
 

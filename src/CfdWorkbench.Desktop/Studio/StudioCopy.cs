@@ -627,7 +627,7 @@ public static class StudioCopy
 
     public static string CouncilPromptOversize(int stage) =>
         string.Create(CultureInfo.InvariantCulture,
-            $"Stage {stage} would have had to shorten shared results to fit the 32,768-byte limit, so it was not sent. Completed results are kept."); // COPY-1815
+            $"Stage {stage} received a pre-truncated prompt payload, so it was not sent. Completed results are kept."); // COPY-1815
 
     public const string CouncilStalePacket =
         "The design packet changed after you approved it, so nothing more was sent. Start the council again."; // COPY-1816

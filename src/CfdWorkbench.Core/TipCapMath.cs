@@ -185,6 +185,42 @@ public static class TipCapMath
         definition.Kind == "foil" &&
         (IsVerticalTip(definition.Curves["leading"]) || IsVerticalTip(definition.Curves["trailing"]));
 
+    /// <summary>
+    /// Detects a Bezier-sculpted or tip-clustered outboard planform turn where the penultimate control point sits near
+    /// <c>η → 1</c> (for example <c>0.9948</c> on 7-CV tip-clustered rails or a CAD-sculpted rounded tip with <c>Corners == Sharp</c>)
+    /// and turns chordwise steeply enough that uniform <c>Δη</c> steps would facet the wingtip into straight chords.
+    /// </summary>
+    internal static bool HasSculptedTipTurn(Curve curve)
+    {
+        if (curve.Effective || curve.Path is not ("leading" or "trailing") || curve.Points.Length < 4)
+            return false;
+        double prevEta = curve.Points[^2][0];
+        if (prevEta < 0.88 || prevEta >= 1.0)
+            return false;
+        double tipDx = Math.Abs(curve.Points[^1][1] - curve.Points[^2][1]);
+        if (prevEta >= 0.94)
+        {
+            if (tipDx >= 0.0002)
+                return true;
+            if (curve.Points.Length >= 5 && curve.Points[^3][0] >= 0.90 &&
+                Math.Abs(curve.Points[^1][1] - curve.Points[^3][1]) >= 0.0010)
+                return true;
+            return false;
+        }
+        if (tipDx < 0.0015)
+            return false;
+        double totalSpan = Math.Max(1e-6, 1.0 - curve.Points[0][0]);
+        double totalDx = Math.Abs(curve.Points[^1][1] - curve.Points[0][1]);
+        double tipDeta = Math.Max(1e-6, 1.0 - prevEta);
+        double avgSlope = totalDx / totalSpan;
+        double tipSlope = tipDx / tipDeta;
+        return tipSlope > 1.8 * Math.Max(0.01, avgSlope);
+    }
+
+    internal static bool HasSculptedTipTurn(Definition definition) =>
+        definition.Kind == "foil" &&
+        (HasSculptedTipTurn(definition.Curves["leading"]) || HasSculptedTipTurn(definition.Curves["trailing"]));
+
     private static (double[] KnotsV, double[] Alpha, double[] Beta) BuildCapCollocation()
     {
         var vParams = new double[CapCollocationCount];

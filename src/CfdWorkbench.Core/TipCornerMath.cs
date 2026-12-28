@@ -83,9 +83,11 @@ internal static class TipCornerMath
     internal static Curve Edge(this Definition definition, string path) =>
         path is "leading" or "trailing" && definition.Kind == "foil" ? Effective(definition).Edge(path) : definition.Curves[path];
 
-    /// <summary>The tip turns sharply enough to cluster spanwise stations: a legacy vertical tip tangent or any rounded corner.</summary>
+    /// <summary>The tip turns sharply enough to cluster spanwise stations: a legacy vertical tip tangent, a Bezier-sculpted outboard tip turn, or any rounded corner.</summary>
     internal static bool HasTipTurn(Definition definition) =>
-        TipCapMath.HasVerticalTip(definition) || definition.Kind == "foil" && !definition.Corners.IsSharp;
+        TipCapMath.HasVerticalTip(definition) ||
+        TipCapMath.HasSculptedTipTurn(definition) ||
+        (definition.Kind == "foil" && !definition.Corners.IsSharp);
 
     /// <summary>The effective planform, or null when the stored corners do not fit (the refusal Geometry.Assess reports).</summary>
     internal static EffectivePlanform? TryEffective(Definition definition)
