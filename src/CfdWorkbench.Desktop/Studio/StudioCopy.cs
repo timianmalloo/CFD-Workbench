@@ -705,4 +705,6 @@ public static class StudioCopy
     public const string NotRecorded = "not recorded"; // COPY-1912
 
     public const string YPlusPending = "y+ max pending"; // COPY-1913
+
+    public const string LocalSweepLabel = "Run local polar sweep \u2192"; // COPY-1919
 }
