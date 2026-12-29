@@ -32,7 +32,7 @@ review-suggested:
 
 # Architecture: CFD Studio v2 (`studio/v2-cli-centric`)
 
-- **Status:** Draft (submitted for independent Owner `Gemini 4 Carbon` & Architect Council Stage-4 gate)
+- **Status:** Accepted (Ruling 328, 2026-12-13; confirmed by Ruling 385, 2026-12-29)
 - **Tier:** T2
 - **Driving spec:** [`../specs/cli-centric-cfd-studio.md`](../specs/cli-centric-cfd-studio.md) (`STU-01`..`STU-08`, `UX-STU-1`..`UX-STU-6`)
 - **Author(s) / date:** Coordinator (`Gemini 4 Neon`) & Peer Council / 2026-12-12
@@ -216,6 +216,8 @@ flowchart TB
 
 ## 10. Status & Next Action
 
+**As built on 2026-12-29:** Ruling 328 held the Stage-4 gate and Ruling 330 signed off Waves 1 to 3 (`docs/notes/rulings.md:2380`). The table below is history.
+
 | | |
 |---|---|
 | **Completed** | Top-level architecture (`docs/architecture/cfd-studio.md`), Stage-3 runtime/numerical spikes (`docs/proof/cfd-studio-spikes.md`), load-bearing ADRs (`ADR-0015`, `ADR-0016`, `ADR-0017`), and 3-wave vertical delivery plan. |
@@ -224,7 +226,7 @@ flowchart TB
 
 ## As built
 
-Re-checked against source at commit `1a2cfc28`. The old `Verified` labels in §4 were prior claims, not evidence for this sweep. Note that the body header above still says `Draft` while frontmatter is `status: accepted`.
+Re-checked against source at commit `1a2cfc28`. The old `Verified` labels in §4 were prior claims, not evidence for this sweep.
 
 | Claim | Citation | Confidence |
 |---|---|---|
