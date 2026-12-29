@@ -17599,7 +17599,7 @@ window.DOCS_INDEX = {
       "phase": "",
       "reviewBy": "2027-01-28",
       "reviewSuggested": [],
-      "summary": "The division of work for the eight waves that follow forensic review rev3: eight path-owning tracks in three rounds, at most four writers of which two may build, with one join, one solver and one Desktop focus at a time. A Fable 5.2 Owner at xhigh rules every decision, an Opus 5.6 Coordinator verifies and orders joins, and tracks run on Claude Code, with Grok for physics and solver reads, Codex for measured reads only, behind a probe (Rulings 384, 387 and 388), and no new Antigravity work (Ruling 382). Ten items need the human and are handed back.",
+      "summary": "The division of work for the eight waves that follow forensic review rev3: eight path-owning tracks in three rounds, at most four writers of which two may build, with one join, one solver and one Desktop focus at a time. A Fable 5.2 Owner at xhigh rules every decision, an Opus 5.6 Coordinator verifies and orders joins, and tracks run on Claude Code, with Grok for physics and solver reads, Codex for measured reads only, behind a preflight (Rulings 384, 387, 388 and 394), and no new Antigravity work (Ruling 382). Ten items need the human and are handed back.",
       "tags": [
         "coordination",
         "worktrees",
@@ -17629,7 +17629,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "faee846611812c0c9f61bab3d2d34eab8c54cc8d5d2bbad36f7135c724b27ad4"
+      "sourceSha256": "7d8af3456dd786fac19250942c5295b05e204b5f443888e57b7c8c182ea69eb7"
     },
     {
       "id": "coordination-gpu-solver-time",
@@ -36523,5 +36523,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "81f831acea110b68e09b9ab3faa4a84d7a306fb6750ad37832605b3cd7f19816"
+  "graphSha256": "8c11a7263423ac50eb30a105ce1161337cede28359828d3e12a31314e7e19175"
 };
