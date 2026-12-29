@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T16:37:00Z",
+  "generated": "2026-12-29T17:02:09Z",
   "audit": [
     {
       "actor": null,
@@ -58098,6 +58098,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T16:33:49Z",
       "duration_seconds": 191.0
+    },
+    {
+      "id": "al-01MB1C1483PD7VY2NPD4C7VWYK",
+      "shortname": "xs-r2-azure-spec-pair",
+      "datetime": "2026-12-29T17:02:09Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/xs-r2-azure-spec-pair into main",
+      "summary": "Ruling 386 (J-08) and Ruling 387 (K-31, K-33): the Azure cloud burst spec and its architecture document join as draft, one commit from the final tree of the spec round, under a block that lists what is open: Part C is cleared before any UI build (six items), and two Majors as conditions on the design slice (Security: outbound traffic; Data: the store of the job and point mark), with the Test Architect veto recorded as not cleared. Seven non-author delta reads left no open must-fix; citation read zero wrong; the block was read against the reports (PASS). The source proposal gains its correction note. A second commit carries the one-line status note of the solver-resilience proposal. No Azure spend, no account, no build. recount_seconds=0 (docs_only=True).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Bring the Azure cloud burst spec pair to main as a reliable draft, with everything open stated at its top",
+      "done_when": "check-docs exits 0 on main with both documents at status draft and the open-items block present",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T16:58:40Z",
+      "duration_seconds": 209.0
     }
   ],
   "changes": [
