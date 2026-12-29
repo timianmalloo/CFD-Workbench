@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T18:32:56Z",
+  "generated": "2026-12-29T18:38:44Z",
   "audit": [
     {
       "actor": null,
@@ -58248,6 +58248,21 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB1HHZ1JAZCMS98SHHDH23AE",
+      "shortname": "yes that's what i meant by keep the shape [answer to: keep the general s…",
+      "datetime": "2026-12-29T18:38:44Z",
+      "session": "prompt-log",
+      "prompt": "yes that's what i meant by keep the shape [answer to: keep the general shape = scale the thickness about an unchanged camber line, with the position of maximum thickness kept] - also in section and side views I want to be able to see the projected camber line",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
@@ -63873,6 +63888,15 @@ window.AUDIT_DATA = {
       "to": "fable-owner-8w",
       "kind": "decision-request",
       "ref": "req-01MB1H34BY997VB0QDY7XV9ZYV",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1H7BTCV7S2HS4GMA19DMEC",
+      "ts": "2026-12-29T18:32:56Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1H7BSY4QBBVNNQ24VPKRTS",
       "session": "opus-coord-8w"
     }
   ]
