@@ -193,13 +193,12 @@ internal sealed record CouncilReportProjection(
                             if (GetBool(row, "crossed") == true && GetDouble(row, "threshold") is { } limit)
                             {
                                 string metric = (GetString(row, "metric") ?? dim).Replace('-', ' ').Replace('_', ' ');
-                                string unit = GetString(row, "unit") ?? "";
+                                string unit = GetString(row, "unit") is { Length: > 0 } u and not "1" ? " " + u : "";
                                 string comparison = GetString(row, "comparator") switch
                                 {
                                     "<" => "below", ">" => "above", _ => "against"
                                 };
-                                bag.Gaps.Add(SanitizeCouncilText(FormattableString.Invariant(
-                                    $"{metric} {v:0.####} {unit} {comparison} the limit of {limit:0.####} {unit}")));
+                                bag.Gaps.Add(SanitizeCouncilText($"{metric} {Measured(v, limit)}{unit} {comparison} the limit of {Limit(limit)}{unit}"));
                                 bag.Distance += Math.Abs(v - limit) / (limit == 0 ? 1 : Math.Abs(limit));
                             }
 
@@ -520,6 +519,25 @@ internal sealed record CouncilReportProjection(
             .Replace("\u03B4", "delta", StringComparison.Ordinal)
             .ToLowerInvariant();
         return Regex.Replace(slug, @"[^a-z0-9-]+", "-").Trim('-');
+    }
+
+    /// <summary>FR-220: three significant figures and a true minus; more figures only where three would read the same as the limit.</summary>
+    private static string Measured(double value, double limit)
+    {
+        int figures = 3;
+        while (figures < 6 && value != limit && RoundTo(value, figures) == RoundTo(limit, figures)) figures++;
+        double rounded = RoundTo(value, figures);
+        int decimals = rounded == 0 ? 0 : Math.Clamp(figures - 1 - (int)Math.Floor(Math.Log10(Math.Abs(rounded))), 0, 12);
+        return rounded.ToString("F" + decimals, CultureInfo.InvariantCulture).Replace('-', '\u2212');
+    }
+
+    private static string Limit(double limit) => limit.ToString("0.####", CultureInfo.InvariantCulture).Replace('-', '\u2212');
+
+    private static double RoundTo(double value, int figures)
+    {
+        if (value == 0 || !double.IsFinite(value)) return value;
+        double scale = Math.Pow(10, figures - 1 - Math.Floor(Math.Log10(Math.Abs(value))));
+        return Math.Round(value * scale) / scale;
     }
 
     private static string? GetString(JsonElement obj, string name) =>
