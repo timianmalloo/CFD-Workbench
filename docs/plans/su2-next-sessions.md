@@ -264,8 +264,9 @@ The refinement ratio is at least 1.3 and the wall spacing is scaled with the gri
 four things in advance:
 
 1. The y+ rule. Each code is judged on its own first point, and on the coarsest grid the p95 is at most 0.8 at SU2's first
-   node (Ruling 400, answer 2). It sets the first layer, and so the whole family of grids. The first mesh of SX-1 measures
-   that p95 first. The layer heights that follow from it are Flagged.
+   node (Ruling 400, answer 2). It sets the first layer, and so the whole family of grids. The first mesh of SX-1 gives
+   a first value of that p95 (Ruling 400), but the p95 that counts comes from a run that met a stop rule; the 10-iteration value is a
+   screen. That run is the first run of SX-3, on the coarsest grid, before its other three; SX-2 sizes its grids from the screen. The layer heights that follow from it are Flagged.
 2. How each uncertainty is computed, and what happens when one cannot be: the words "not quantified", and no comparison.
 3. The largest band that is still useful. Without that cap, a poor grid study gives a wide band that any result passes.
 4. That the band is never widened after a run, as in the earlier case.
@@ -375,7 +376,7 @@ Stage 2 would compute the gradient of a 3D wing. It is out of reach until all of
 
 ## 5. The x64 questions: handed back
 
-The x64 machine is outside this run. [Verified: `docs/coordination/eight-waves-rev3.md:441`]. Stage 0 sent it one message. [Verified: `docs/coordination/xmsg.jsonl:24`]. On
+The x64 machine is outside this run. [Verified: `docs/coordination/eight-waves-rev3.md:496`]. Stage 0 sent it one message. [Verified: `docs/coordination/xmsg.jsonl:24`]. On
 2026-12-29 the file holds no reply, and `docs/proof/su2-stage0/x64-answers.md` does not exist. This half stays handed back.
 
 | Question of the message | Answer |
@@ -453,8 +454,9 @@ A hold that is not passed ends the line. The proof folders stay as the record.
 [Verified: `docs/proposals/solver-resilience-and-council.md:97`, `:204`]
 
 **Recommendation: B.** The two steps are small beside stage 1b, and each can end the line before a comparison is paid for. SX-2 is useful
-without SU2, because it gives a grid uncertainty for the OpenFOAM section case, which has none. Before C, the Owner should also
-say whether D comes first. Answer 6 below lists what stays open until SX-4.
+without SU2, because it gives a grid uncertainty for the OpenFOAM section case, which has none: for the study's grids; the product's mesh stays
+not quantified. Before C, the Owner should also
+say whether D comes first. Answer 6 below lists what stays open before SX-4.
 
 **The six provisional answers of Ruling 400.** Each one is **provisional, Ruling 400; the Owner of the next plan may change it**.
 [Verified: `docs/notes/rulings.md:3473`, part D4]. The choice among options A to D stays open for the next Owner.
@@ -462,11 +464,11 @@ say whether D comes first. Answer 6 below lists what stays open until SX-4.
 | # | Question | Answer (provisional, Ruling 400; the Owner of the next plan may change it) |
 |---|---|---|
 | 1 | What is the acceptance band? | No band is set by a ruling, and 2 % and 5 % are not adopted. The rule: the SX-2 study on four grids, ratio at least 1.3, wall spacing scaled with the grid; the band is the root of the sum of the squares of the two grid uncertainties (Inferred; the CFD lens holds the veto on the label). The number is **left open**. Measured first: the grid uncertainty of the OpenFOAM section case |
-| 2 | Which height does the y+ rule count? | Each code is judged on its own first point. On the coarsest grid the p95 is at most 0.8 at SU2's first node. Written before SX-2 starts. Measured first: that p95 on the first mesh of SX-1. The layer heights stay Flagged |
+| 2 | Which height does the y+ rule count? | Each code is judged on its own first point. The coarsest mesh is sized for a p95 of at most 0.8 at the first node of SU2. Written before SX-2 starts. Measured first: that p95 on the first mesh of SX-1. The layer heights stay Flagged |
 | 3 | Which pin? | v8.5.0, for the emitter and the binary. It is the one pin with a measured adjoint. A needed fix that only a later version has reopens this |
 | 4 | What does Grok do? | The human's allocation, recorded and not ruled: Grok does the physics and solver work, and Claude checks it claim by claim. Two conditions: no track of Grok edits `src` or `tests`; no count and no claim of completeness by Grok stands without a recount by Claude |
 | 5 | Do the x64 binaries hold the AD tools? | **Left open**, handed back: Not recorded. No SX track needs it |
-| 6 | Are gradients of transition or of the cavitation margin needed? | Not for options A and B, and not for stage 1b. **Left open until before SX-4:** the design vector and its count, the measured cost ratio, and a read of the source at the pin on whether a cavitation objective can be written. Fixed now: stage 1b passes only on a finite-difference check on three variables and five steps, against a number written first; a fully turbulent drag gradient proposes a direction and never ranks a candidate; each step is scored again by the product tiers |
+| 6 | Are gradients of transition or of the cavitation margin needed? | Not for options A and B, and not for stage 1b. **Left open before SX-4:** the next Owner rules it with the design vector and its count, the measured cost ratio, and a read of the source at the pin on whether a cavitation objective can be written. Fixed now: stage 1b passes only on a finite-difference check on three variables and five steps, against a number written first; a fully turbulent drag gradient proposes a direction and never ranks a candidate; each step is scored again by the product tiers |
 
 Answer 6 asks for the measured cost ratio before SX-4, but this plan measures r in SX-4 (3.7). The next Owner settles that order.
 
