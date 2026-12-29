@@ -36,6 +36,7 @@ internal static class OptimizationEngineTests
         Check("OptimizationEngine_FrozenThickness_NothingSized_ResultsUnchanged", T_Fr204_FrozenUnchanged);
         Check("OptimizationEngine_FreeThicknessBesideDefaults_SofterCandidateNotReturned", T_Fr204_BesideDefaults);
         Check("OptimizationEngine_FreeThickness_NoSofterDesignAdmitted", T_Fr204_NoSofterAdmitted);
+        Check("OptimizationEngine_FreeThickness_SizedByTheLargestPointLoad", T_Fr204_LargestLoad);
     }
 
     /// <summary>Ruling 333 change 5: one angle limit. The optimizer finds the angle inside StudioSolvePlan's -4 to 10 degrees, as /solve
@@ -345,6 +346,26 @@ internal static class OptimizationEngineTests
             Require(!eval.Feasible && eval.ObjectiveScalar is null && eval.RefusalCode == "OPT-STIFFNESS-DEFLECTION",
                 $"the {tier.Tier} tier refuses it by name: feasible {eval.Feasible}, {eval.RefusalCode}");
         }
+    }
+
+    /// <summary>FR-204. Both sizings load the beam with the largest of the operating points' loads, whichever point it is.</summary>
+    private static void T_Fr204_LargestLoad()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var definition = FreeThickness(session, method);
+        definition = definition with
+        {
+            OperatingPoints = [definition.OperatingPoints[0] with { RequiredLoadN = 500 }, definition.OperatingPoints[1] with { RequiredLoadN = 900 }]
+        };
+        var loads = new List<double>();
+        var engine = new OptimizationEngine(method)
+        {
+            Size = (bytes, spec) => { loads.Add(spec.TotalLoadNewtons); return StiffnessSizingEngine.Evaluate(bytes, spec); }
+        };
+        engine.EvaluateVector(0, session.Snapshot().Source, definition, ThicknessAt(definition, v => v.BaselineValue), null, null, null);
+        Require(loads.Count == 2 && loads.All(n => n == 900), $"the starting wing and the design are loaded with 900 N: {string.Join(", ", loads)}");
     }
 
     /// <summary>FR-204. The gate is never skipped: a design the sizing refuses is not returned, and a starting wing it refuses ends the
