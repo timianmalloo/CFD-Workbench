@@ -1916,6 +1916,72 @@ window.DOCS_INDEX = {
       "sourceSha256": "d64ac931adfc43a7e47d2fbbd027c7c93f53c5a4e285a623124bcbe3a08ed464"
     },
     {
+      "id": "architecture-foil-import-and-rider-verbatims",
+      "path": "docs/architecture/foil-import-and-rider-verbatims.md",
+      "title": "Architecture: Foil import, 3D scan alignment, two new exports, and the rider notes store",
+      "type": "architecture",
+      "status": "draft",
+      "owner": "@opus-coord-8w",
+      "phase": "architecture: last fix round (Ruling 386) done; delta read pending",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "Architecture of spec-foil-import-and-rider-verbatims. Files become FoilDSL once, through a stated fit and a distance measured in both directions on the repository's fine grid; only 10 micrometres or less is a conversion. One import record for each accepted import. Rider notes have one authority on this computer; a tombstone comes first and every reader honours it; the project copy is optional; a model sees a note only with that rider's permission.",
+      "tags": [
+        "architecture",
+        "cad-import",
+        "cad-export",
+        "3d-scanning",
+        "foildsl",
+        "verbatims",
+        "data-model",
+        "privacy",
+        "bm25"
+      ],
+      "links": [
+        {
+          "to": "spec-foil-import-and-rider-verbatims",
+          "rel": "implements"
+        },
+        {
+          "to": "proposal-foil-import-3d-scanning-export-and-rider-verbatims",
+          "rel": "refines"
+        },
+        {
+          "to": "proposal-foil-3d-scanning-metrology-jig-build",
+          "rel": "refines"
+        },
+        {
+          "to": "architecture-cad-export-kernel",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0013-cad-export-kernel",
+          "rel": "relates-to"
+        },
+        {
+          "to": "kb-modern-wingfoil-benchmarks",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Components",
+          "mermaid": "flowchart TB\n  subgraph UI[\"Desktop and Studio\"]\n    IP[\"Import foil panel (new)\"]\n    EX[\"Export window, two new rows\"]\n    RN[\"Rider notes view (new)\"]\n  end\n  subgraph AN[\"Analysis\"]\n    IS[\"ImportSession (new)\"]\n    ES[\"ExportSession\"]\n    NS[\"RiderNotesService (new)\"]\n    NQ[\"NotesQuestionService (new)\"]\n  end\n  subgraph CO[\"Core, no file access\"]\n    PA[\"parsers: STL, PLY, 3MF, 3DM, STEP (new)\"]\n    JA[\"ScanAligner (new)\"]\n    FT[\"SurfaceFit (new)\"]\n    SD[\"SurfaceDistance (new)\"]\n    PL[\"Placement: the one authority\"]\n    IR[\"ImportRecord (new)\"]\n    CL[\"NoteCleaner (new) and NoteGuard (new)\"]\n    IX[\"note index in memory (new)\"]\n  end\n  subgraph PE[\"Persistence\"]\n    RD[\"bounded reader, refuses links\"]\n    PJ[\"project file\"]\n    NF[\"rider-notes.jsonl: the authority for notes\"]\n  end\n  LLM[\"model provider\"]\n  IP --> IS --> RD\n  IS --> PA --> JA --> FT --> PL\n  IS --> SD --> PL\n  IS --> IR --> PJ\n  EX --> ES --> PL\n  RN --> NS --> CL\n  NS --> IX\n  NS --> NF\n  NF -.->|copy, only if switched on| PJ\n  RN --> NQ -->|consent, permission| LLM\n  NQ --> NS"
+        },
+        {
+          "kind": "er",
+          "title": "Rider notes: data model",
+          "mermaid": "erDiagram\n  RIDER ||--o{ RIDER_STATE : \"RiderId\"\n  RIDER ||--o{ RIDER_NOTE : \"RiderId\"\n  RIDER_STATE ||--o{ RIDER_NOTE : \"RiderStateId\"\n  PHYSICAL_FOIL ||--o{ FOIL_GEOMETRY_LINK : \"FoilId\"\n  PHYSICAL_FOIL ||--o{ RIDER_NOTE : \"FoilId\"\n  RIDER_NOTE ||--o{ ANSWER_MEMBER : \"NoteId\"\n  NOTE_ANSWER ||--|{ ANSWER_MEMBER : \"AnswerId\""
+        }
+      ],
+      "sourceSha256": "42345c0770eb0ed9e474d11e0fb65dd27dad9622d2200723499e93a837b6b562"
+    },
+    {
       "id": "architecture-multi-model-rigor-council",
       "path": "docs/architecture/multi-model-rigor-council.md",
       "title": "Architecture: Google Gemini BYOK and the Multi-Model Rigor Council for Foil Design",
@@ -11585,7 +11651,7 @@ window.DOCS_INDEX = {
           "mermaid": "erDiagram\n    FOIL_IDENTITY_DIM ||--o{ RIDER_VERBATIM_FACT : \"FoilSurfaceHash\"\n    RIDER_SNAPSHOT_DIM ||--o{ RIDER_VERBATIM_FACT : \"RiderSnapshotKey (Type-2 SCD)\"\n    SESSION_CONTEXT_DIM ||--o{ RIDER_VERBATIM_FACT : \"SessionContextKey\"\n    RIDER_VERBATIM_FACT ||--o{ VERBATIM_INTERPRETATION_FACT : \"VerbatimId (1:N by Model/Physics)\"\n    COHORT_INTERPRETATION_FACT ||--|{ COHORT_VERBATIM_BRIDGE : \"CohortInterpretationId\"\n    RIDER_VERBATIM_FACT ||--o{ COHORT_VERBATIM_BRIDGE : \"VerbatimId\"\n\n    FOIL_IDENTITY_DIM {\n        string FoilSurfaceHash PK \"64-hex BLAKE3 natural/immutable key\"\n        string ProjectAcceptedId \"Nullable Type-1 link to .cfdw revision\"\n        string OriginKind \"Immutable: authored | imported_cad | scanned_3d | benchmark\"\n        string DisplayName \"Type-1 label: e.g. KT Solus 650 Scan / Foil-1 r4\"\n        string BrandOrFamily \"Optional Type-1 brand/line tag\"\n    }\n\n    RIDER_SNAPSHOT_DIM {\n        string RiderSnapshotKey PK \"ULID surrogate key (Type-2 immutable row)\"\n        string RiderAliasId \"Pseudonymous natural handle (e.g. rider-1, 0 PII)\"\n        double HeightCm \"Non-additive physical stature (cm)\"\n        double BodyMassKg \"Non-additive across facts; horizontal part of TotalMassKg\"\n        double WetsuitAndGearKg \"Non-additive across facts; horizontal part of TotalMassKg\"\n        string RidingAbility \"Type-2: beginner | intermediate | advanced | pro\"\n        string StancePreference \"Type-2: regular | goofy | neutral_switch\"\n        string ValidFromUtc \"Type-2 interval start [ValidFromUtc\"\n        string ValidToUtc \"Nullable Type-2 interval end ValidToUtc)\"\n        boolean IsCurrent \"Deterministic: ValidToUtc IS NULL\"\n    }\n\n    SESSION_CONTEXT_DIM {\n        string SessionContextKey PK \"BLAKE3 content hash of normalized setup+conditions\"\n        string Sport \"surf_prone | sup_foil | wingfoil_freeride | wingfoil_wave | wingfoil_race | downwind | parawing | dock_pump | kitefoil | tow_in\"\n        double WindSpeedKnMin \"Non-additive nullable wind low (kn)\"\n        double WindSpeedKnMax \"Non-additive nullable wind high (kn)\"\n        double WaveHeightM \"Non-additive nullable wave face height (m)\"\n        double SwellPeriodSec \"Non-additive nullable swell period (s)\"\n        string WaterSurfaceState \"flat | light_chop | heavy_chop | rolling_swell | breaking_wave\"\n        string WaterKind \"salt | fresh\"\n        double BoardVolumeLiters \"Non-additive board volume (L)\"\n        double MastLengthMm \"Non-additive mast length (mm)\"\n        double FuselageLengthMm \"Non-additive nullable fuselage length (mm)\"\n        double StabilizerAreaCm2 \"Non-additive nullable tail wing area (cm2)\"\n        double StabilizerShimDeg \"Non-additive nullable tail shim angle (deg)\"\n    }\n\n    RIDER_VERBATIM_FACT {\n        string VerbatimId PK \"ULID natural fact id (append-only)\"\n        string RecordedUtc \"ISO-8601 UTC inside [ValidFromUtc, ValidToUtc)\"\n        string FoilSurfaceHash FK\n        string RiderSnapshotKey FK\n        string SessionContextKey FK\n        string VerbatimPlainText \"Capture-scrubbed UTF-8 rider narrative (0 PII)\"\n        string QuickSentimentTagsJson \"Optional chips: early-lift, stiff, loose-roll, tip-breach-safe\"\n        string ContentBlake3 \"BLAKE3(JCS) computed AFTER capture-time PII scrub\"\n    }\n\n    VERBATIM_INTERPRETATION_FACT {\n        string InterpretationId PK \"ULID (append-only single-verbatim grain)\"\n        string VerbatimId FK\n        string FoilSurfaceHash FK\n        string EvaluatedUtc \"ISO-8601 UTC\"\n        string ModelId \"e.g. claude-opus-4-6 / gemini-3.1-pro / gpt-5.4\"\n        string ContractVersion \"e.g. verbatim-eval/1\"\n        string PhysicsLedgerHash \"BLAKE3 of grounded local polar / .cfdflow.json ledger\"\n        string StructuredFindingsJson \"Grounded hydro/structural signals + confidence + /edit suggestions\"\n    }\n\n    COHORT_INTERPRETATION_FACT {\n        string CohortInterpretationId PK \"ULID (append-only multi-verbatim cohort grain)\"\n        string CohortHash \"BLAKE3 of sorted member (VerbatimId, FoilSurfaceHash, PhysicsLedgerHash)\"\n        string EvaluatedUtc \"ISO-8601 UTC\"\n        string ModelId \"Evaluated frontier model id\"\n        string ContractVersion \"e.g. verbatim-cohort/1\"\n        string StructuredComparisonJson \"Cross-foil / cross-rider synthesis\"\n    }\n\n    COHORT_VERBATIM_BRIDGE {\n        string CohortInterpretationId PK,FK\n        string VerbatimId PK,FK\n        string FoilSurfaceHash \"Member foil hash at evaluation\"\n        string PhysicsLedgerHash \"Member physics ledger hash at evaluation\"\n    }"
         }
       ],
-      "sourceSha256": "ea1fbca2d389daaf83c633e7841a40318210e87a38078568bf3da6663276510d"
+      "sourceSha256": "1ce6fb488b6638c93af841c2477b6da9c2391395c35a434d2b257907d2849a0a"
     },
     {
       "id": "proposal-gpu-accelerated-simulation",
@@ -34276,6 +34342,91 @@ window.DOCS_INDEX = {
       "sourceSha256": "8693a91fd5406da1ea7727ac51a3a1258f2505daa912b3a704d3fa4bfc12afde"
     },
     {
+      "id": "spec-foil-import-and-rider-verbatims",
+      "path": "docs/specs/foil-import-and-rider-verbatims.md",
+      "title": "Spec: Foil import and export, 3D scan alignment with the metrology jig, and rider notes",
+      "type": "spec",
+      "status": "draft",
+      "owner": "@opus-coord-8w",
+      "phase": "specification: last fix round (Ruling 386) done; delta read pending",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "Three-layer specification of (1) import of a foil from STL, PLY, 3MF, 3DM and STEP into FoilDSL and two new exports, (2) alignment and fitting of a 3D scan taken on the metrology jig, and (3) rider notes tied to a foil. FoilDSL stays the only geometry authority. An import within 10 micrometres is a conversion; anything above is a draft that the person may take up as a new shape. Rider notes have one authority on this computer, erasure that wins everywhere, and leave for a language model only per rider and per send.",
+      "tags": [
+        "spec",
+        "cad-import",
+        "cad-export",
+        "3d-scanning",
+        "metrology-jig",
+        "foildsl",
+        "verbatims",
+        "privacy",
+        "data-model"
+      ],
+      "links": [
+        {
+          "to": "proposal-foil-import-3d-scanning-export-and-rider-verbatims",
+          "rel": "refines"
+        },
+        {
+          "to": "proposal-foil-3d-scanning-metrology-jig-build",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-0013-cad-export-kernel",
+          "rel": "relates-to"
+        },
+        {
+          "to": "architecture-cad-export-kernel",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-modern-wingfoil-benchmarks",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-language",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  s([\"Import foil or /import\"]) --> f{File kind}\n  f -->|.dat| dat([This is a section: Import to My sections])\n  f -->|.s3dx or other| ref([\"IMP-FORMAT-UNSUPPORTED: how to get STL or STEP; Choose another file\"])\n  f -->|.f3d or .sldprt| help[Export STEP from that program. For Fusion: Save the export script]\n  help -->|script fails in Fusion| hf([\"Fusion shows the reason; nothing changed here; use File, Export, STEP\"]) \n  help -->|have the STEP file| chk\n  f -->|the five kinds| chk{Checks of A2}\n  chk -->|refused| rc([\"Code, reason; Choose another file; project unchanged\"])\n  chk -->|ok| seen{Same file imported before?}\n  seen -->|yes| sq[\"Open that one, recommended; Import again; Cancel\"] -->|Import again| unit\n  sq -->|Open that one| op([The foil made from it opens])\n  sq -->|Cancel| can\n  seen -->|no| unit{Unit}\n  unit -->|none fits| rc\n  unit -->|one or more fit| uq[Confirm or choose the unit] --> half{One half only?}\n  half -->|yes| hq[Mirror it, or cancel] -->|Mirror| body\n  hq -->|Cancel| can\n  half -->|no| body{More than one body?}\n  body -->|yes| bq[Pick one] --> scan\n  body -->|no| scan{Mesh: is this a scan?}\n  scan -->|yes| F2([Flow F2])\n  scan -->|no| fit[\"Fit and measure; Cancel is possible\"]\n  fit -->|Cancel| can([Nothing changed])\n  fit -->|cannot be fitted| nf([\"Names the station and the reason; Choose another file\"])\n  fit -->|done| out{Outcome}\n  out -->|conversion| as[Import as]\n  out -->|draft| look[Distance, places, both halves] --> dq{What to do with the draft?}\n  dq -->|Discard| can\n  dq -->|Take up as a new shape| as\n  dq -->|Keep looking| look\n  as -->|New project, unsaved work open| un[Save, Do not save, Cancel]\n  un -->|Save or Do not save| ok\n  un -->|Save fails| as\n  un -->|Cancel| as\n  as -->|Cancel| can\n  as -->|New project| ok\n  as -->|New revision| ok([Done. Undo takes the import back in one step])"
+        },
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  s([A mesh that is a scan]) --> jig{Three marks found?}\n  jig -->|no| nj[Set the unit by hand, choose another file, or cancel]\n  nj -->|unit by hand| pose[\"Pose from the shape; pitch not known; twist not checked\"]\n  nj -->|another file| back([Back to the file step])\n  nj -->|cancel| can([Nothing changed])\n  jig -->|yes| len{Length against 1,100.0 mm}\n  len -->|more than 2.0 mm off| mis[IMP-JIG-FIDUCIAL-MISMATCH with the length found] --> nj\n  len -->|more than 0.15, up to 2.0 mm off| warn[\"Warning with the number; no scale applied\"] --> bar\n  len -->|within 0.15 mm| bar[Read the bar's twist from its faces]\n  bar -->|faces not visible| nt[Twist not checked, pitch not known] --> cut\n  bar -->|read| cut[\"Cut the jig away; align\"]\n  pose --> sym\n  cut --> sym{Halves differ?}\n  sym -->|yes| q[Average, Starboard or Port] --> root\n  sym -->|no| root[Mark the covered root as interpolated]\n  root --> fit[Fit and measure both halves]\n  fit -->|cannot be fitted| nf[Names the station, for example a hole at the nose] --> nx[Try another symmetry choice, another file, or cancel]\n  nx -->|symmetry| q\n  nx -->|another file| back\n  nx -->|cancel| can\n  fit -->|done| dr([Draft: continue at the draft question of F1])"
+        },
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  s([\"Rider notes, Add or Paste\"]) --> foil{A foil open?}\n  foil -->|no| pf[Pick a foil] --> w\n  foil -->|yes| w[Who? Rider 1 is me, another rider, or a new rider]\n  w -->|new rider| ag{Is it me, or did this rider agree to be recorded?}\n  ag -->|no| w\n  ag -->|yes, day stored| nr[Weight, gear, ability, from which day] --> pm[May the notes go to a model? No is recommended] --> t\n  rl([\"Riders\"]) --> rh[Riders list: change permission, add a weight, mark This is me]\n  rh -->|Erase rider| er5([Flow F5])\n  rh -->|Close| rc([Back to the notes])\n  w --> t[Session date, conditions, text]\n  t -->|Paste| sp[\"Split into notes; each asks for date and rider\"] --> cl\n  t -->|Save| cl[Clean, then show what was removed and what cannot be found]\n  cl -->|Edit| t\n  cl -->|Confirm| g{Guard}\n  g -->|finds something| gb[\"VERB-PII-BLOCKED: marks the place; text kept\"] --> t\n  g -->|a field is missing| gm[VERB-INVALID-INPUT: names the field] --> t\n  g -->|clean| sv[Save]\n  sv -->|cannot write| er[\"Reason; text kept; Try again\"] --> cl\n  sv -->|saved| ok([\"In the list; Correct or Erase\"])"
+        },
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  a([Ask about notes]) --> k{Provider key set?}\n  k -->|no| k0([\"Open the assistant settings; notes stay usable\"])\n  k -->|yes| p{Notes with permission?}\n  p -->|none| p0([\"No rider has agreed; open Riders\"])\n  p -->|some| c[\"Consent window: exact bytes; notes left out are counted\"]\n  c -->|too many| c1[More than 50 notes or 64 KB: choose fewer] --> c\n  c -->|Cancel| c0([Nothing was sent])\n  c -->|Send| m[Waiting, with Stop]\n  m -->|Stop| m0([Stopped. What was already sent stays with the provider])\n  m -->|no network, time-out or refused by the provider| m1[\"Reason; nothing saved; Try again or close\"] --> c\n  m -->|answer has a number not sent| m2([\"Withheld with the reason; Ask again\"])\n  m -->|answer cannot be read| m1\n  m -->|ok| r([\"Answer with the notes it used; Save or discard\"])"
+        },
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  e([Erase a note, or erase a rider]) --> cf[Says what goes, and lists what this app cannot reach]\n  cf -->|Cancel| z([Nothing changed])\n  cf -->|Erase| tb[Write the tombstone]\n  tb -->|cannot write| t0([\"Not erased; reason; Try again\"])\n  tb -->|written| hid[Gone from every view at once] --> cp[Rewrite the notes file]\n  cp -->|fails or the app stops| rd([Hidden, still on disk: finishes at the next start, or Finish now])\n  cp -->|ok| pr{Copy in the open project?}\n  pr -->|yes| sv[Save the project to finish]\n  sv -->|not saved| sn([Listed as unfinished until the project is saved])\n  sv -->|saved| bk\n  pr -->|no| bk{Unfinished file beside the project?}\n  bk -->|yes| bd[Names them: Remove them too, or keep] --> done\n  bk -->|no| done([Erased here. Not reached: closed projects until opened, other computers, shared files, git history, the model provider])\n  o([A project is opened]) --> ap[Apply tombstones first] --> nw{New rider notes inside?}\n  nw -->|yes| tk[Take them in, or leave them in the project only]\n  nw -->|no| o1([Open])\n  tk --> o1"
+        }
+      ],
+      "sourceSha256": "b3ec81f65426687dad5a66fa8730576c7f7d452e23451a94641d41b4603a9950"
+    },
+    {
       "id": "spec-foildsl",
       "path": "docs/specs/foildsl.md",
       "title": "FoilDSL 4.0 — canonical foil and section authoring language",
@@ -35473,6 +35624,22 @@ window.DOCS_INDEX = {
       "artifactId": "proposal-foil-import-3d-scanning-export-and-rider-verbatims"
     },
     {
+      "id": "surface-architecture-foil-import-and-rider-verbatims",
+      "path": "docs/architecture/foil-import-and-rider-verbatims.html",
+      "title": "Foil Import And Rider Verbatims",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "architecture-foil-import-and-rider-verbatims"
+    },
+    {
+      "id": "surface-specs-foil-import-and-rider-verbatims",
+      "path": "docs/specs/foil-import-and-rider-verbatims.html",
+      "title": "Foil Import And Rider Verbatims",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "spec-foil-import-and-rider-verbatims"
+    },
+    {
       "id": "surface-specs-foildsl",
       "path": "docs/specs/foildsl.html",
       "title": "FoilDSL 4.0 — Language specification",
@@ -36175,5 +36342,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "fb3807fb59acf99c482a16ce7cd4b05548c657eaa89fde5c8dc6b369a3cc8db1"
+  "graphSha256": "487cd0452aa74a3dd14520dd341d54a070bc13d3b6822118a0636d417ef149b4"
 };
