@@ -43,6 +43,8 @@ With J the determinant of the cell's trilinear map at each of the 27 positions:
 - It equals the quoted form wherever the position of the largest size is positive: 1 - (max - min) / max = min / max.
 - It differs for a cell whose largest value is negative. The quoted form gives a wholly inverted cell 1; ours gives -1, because the
   sign is taken from the mesh's own face normals (out of the owner). Both forms are negative for a partly inverted cell.
+- **The 27 samples are the measure, not a bound.** The determinant is quadratic in each of r, s and t (on a wedge, in t), so its true
+  minimum can lie between two samples, below the value given here.
 - Range -1 to 1. 1 for every parallelepiped: size, aspect ratio **and shear** do not change it. It measures how the map varies inside one
   cell (taper, twist, a corner pushed in). 0 or less: a corner is flat or inverted.
 
@@ -55,8 +57,9 @@ reading by purpose; which one the gate means is a decision, not a measurement.
 (`docs/design/cfd-run-pipeline.md` §5, `MeanStructuredDeterminant`) takes bulk as the **mean** above 0.30. A mean can pass with a large
 share of cells under 0.3. So the measurement gives the minimum, the mean and the count of cells under 0.15 and under 0.30.
 
-**Why it is not OpenFOAM's cell determinant.** `checkMesh` writes `mag(det(sum over the internal faces of (S / mean S) squared)) / 8`, a
-measure of how well face areas surround a cell. It falls with the aspect ratio: under 0.001 at about 27 to 1, whatever the shape
+**Why it is not OpenFOAM's cell determinant.** `checkMesh` writes `mag(det(sum over the internal faces of (S / mean S) squared)) / 8`
+(`cellDeterminant`, `primitiveMeshTools.C:945` at tag OpenFOAM-v2512, opened 2026-12-29; the cube is scaled to 1), a measure of how well
+face areas surround a cell. It falls with the aspect ratio: under 0.001 at about 27 to 1, whatever the shape
 (ADR-0012, DR-F3-1; [verdict](../spike-03/verdict.md), "a different measure from the Jacobian determinant"). A flat slab 1000 to 1
 has D = 1.
 
@@ -66,7 +69,7 @@ has D = 1.
 |---|---|---|
 | hexahedron | six quads, eight points | the 27 positions |
 | wedge | the core's cells at the trailing edge and in the pole fan, where one edge is merged | the wedge's own map at its corners and edge middles, 18 positions. **Read as a hexahedron with a collapsed edge it is 0 by the source's own words ("degenerate in one or more edges")**, so the reading matters: the wedges are reported apart |
-| cut hexahedron, cut wedge | a cell beside a finer column, whose sides carry the finer side's points | on its eight or six corners, found by following the edges between its two caps |
+| cut hexahedron, cut wedge | a cell beside a finer column, whose sides carry the finer side's points | on its eight or six corners, found by following the edges between its two caps. **A kink at a hanging node is not seen**, so these cells have their own rows |
 | other | no two caps found | counted, no value |
 
 ## 2. The code
@@ -77,7 +80,7 @@ polyMesh and returns one kind and two values per cell. Its hand values are in
 
 | mutation | what turns red |
 |---|---|
-| the plain determinant, no ratio | a cube of side 2 reads 8 |
+| the smallest determinant alone, times 8 so that it is the cell's volume for a box | the cube of side 2 reads its volume, 8. The plain determinant without the factor reads 1 there (and 1/8 on the unit cube), so it needs both cubes to be caught |
 | the absolute value | the cell with one corner pushed through reads 0.125, not -0.5 |
 | the eight corners only | a cell with its top turned by 90 degrees reads 1, not 0.5 |
 

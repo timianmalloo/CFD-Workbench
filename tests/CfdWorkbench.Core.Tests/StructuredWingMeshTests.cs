@@ -720,6 +720,10 @@ internal static class StructuredWingMeshTests
         Equal("Boundary openness|Open cells|Number of non-orthogonality errors|Error in face pyramids|Error in face tets"
             + "|Cells with small determinant (< 0.001)|Concave cells (using face planes)",
             string.Join('|', OpenFoamMeshLog.ParseCheckMesh(log).FailedCheckNames!), "failed checks by name");
+        // v2512 writes "number of open cells 21" (a stored log), other versions "number of cells: 21"; read as no open cell, the gate's own row passed.
+        string stored = File.ReadAllText(Path.Combine(PlacementTests.RepoRoot(), "docs", "proof", "spike-03", "receipts", "20261004T165903Z-spike03r3-m1a-ar8", "log.checkMesh"));
+        Equal(21, OpenFoamMeshLog.ParseCheckMesh(stored).OpenCells, "open cells in the stored v2512 log");
+        Equal(318, OpenFoamMeshLog.ParseCheckMesh(log.Replace("number of open cells 318", "number of cells: 318", StringComparison.Ordinal)).OpenCells, "open cells in the older wording");
     }
 
     /// <summary>Every limit the mesh fails, not only the first: checkMesh's, two tripwires, and R3 as the gate measures it.</summary>
