@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T17:02:09Z",
+  "generated": "2026-12-29T17:06:20Z",
   "audit": [
     {
       "actor": null,
@@ -58125,6 +58125,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T16:58:40Z",
       "duration_seconds": 209.0
+    },
+    {
+      "id": "al-01MB1C8S3FNWV3F43NTVZ8FF1Z",
+      "shortname": "xs-r2-foil-spec-pair",
+      "datetime": "2026-12-29T17:06:20Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/xs-r2-foil-spec-pair into main",
+      "summary": "Ruling 386 (J-08, exit ii) and Ruling 387 (K-32, K-33): the foil import and rider notes spec and its architecture document join as draft, one commit from the final tree of the spec round, under a block that lists what is open: five must-fix items with the veto of each lens stated (Test Architect F-R1; Computational Geometry a and b; Data and Persistence N1 in part; UX Researcher: the notes-copy switch has no home and no flow), Part C cleared before any UI build (nine items), and two Privacy Majors as conditions on the design slice. Each lens stated that its item is confined and the rest may be relied on as a draft. Citation read zero wrong; the block was read against the reports (PASS). Example rider weights are invented values. The source proposal gains its correction note. Direct analysis of an imported foil and rider height are not in version 1 (handed back to the human). recount_seconds=0 (docs_only=True).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Bring the foil import spec pair to main as a draft whose open items are stated at its top",
+      "done_when": "check-docs exits 0 on main with both documents at status draft and the open-items block present",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T17:02:59Z",
+      "duration_seconds": 201.0
     }
   ],
   "changes": [
