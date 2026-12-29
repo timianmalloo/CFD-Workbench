@@ -140,8 +140,6 @@ public static class StudioSweepQueue
                 var scan = await choice!.Substrate!.ScanOrphansAsync(c.Case.RunKey, ct).ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext);
                 if (!scan.Clean) return new StudioSweepRun(view, StudioSweepEnd.Refused, StudioStudyCopy.SolverLiveCode, StudioSweepCopy.SolverLive(c.Case, scan));
             }
-            // assume: an interrupted case restarts from its start, because FR-071 has not joined and resume does not continue a checkpoint
-            // (Ruling 347 item 6). Confirm when FR-071 joins: then this ends only a case resume chose not to continue (Ruling 348 (b)).
             foreach (var c in left)
             {
                 var a = c.Selected!;
