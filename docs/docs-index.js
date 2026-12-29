@@ -13944,7 +13944,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "12874876fb975a820b2501924947a9e6b936aeb489b31a89afcb79b04b147c0a"
+      "sourceSha256": "20d6cbc654280d5d5b524b34e2d665dfb837428a9ee9fe050e8eaf9a0342fa97"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -17102,7 +17102,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "83945995f9f4dd3afa7aba0395a078ad84e9ff581c14c2562282d99e0cd7f5da"
+      "sourceSha256": "d7ff6397492cd2115ee13930555238fda7450ed44d0336ed156673883374cbd2"
     },
     {
       "id": "coordination-gpu-solver-time",
@@ -35516,5 +35516,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "993cac3bc0a62812cec237c90196fdee779e7ae49282379440826aad69709150"
+  "graphSha256": "0445238920e02683df6c3bc65bee4e177cf6cd8d6cb82db10a9f76efcf23e110"
 };
