@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core.SolverSetup;
@@ -18,6 +20,8 @@ internal static class StructuredWingMeshTests
         Check("OpenFoamEmitter_Structured_MeshDictAndDecomposePar_NoMesherDicts_LintClean", Emitter);
         Check("SolverLauncher_MpiRun_ThroughOpenFoamWrapper", Launcher);
         Check("StructuredWingMesh_Write_StopsInsideAFile_WhenCancelled", WriteCancelled);
+        Check("StructuredWingMesh_CheckMeshLog_EveryFailedCheckKeepsItsName", FailedCheckNames);
+        Check("StructuredWingMesh_ContentHash_ChangesWithOneMovedNode_NotWithItsLastDigit", ContentHashSensitivity);
         Check("StructuredWingMesh_Example_PassesCheckMeshGeometryLimits_OpenFoamDefinitions", () => Quality("example", null));
         Check("StructuredWingMeshRefined_1_15_PassesCheckMeshGeometryLimits", () => Quality("example refined 1.15", 1.15));
         Check("StructuredWingMeshRefined_1_3225_PassesCheckMeshGeometryLimits", () => Quality("example refined 1.3225", 1.3225));
@@ -248,6 +252,7 @@ internal static class StructuredWingMeshTests
         byte[] source = System.Text.Encoding.UTF8.GetBytes(foilDsl);
         Equal(GeometryStatus.Certified, Geometry.Assess(FoilSource.Parse(source)).Status, $"{label} geometry certified");
         var mesh = StructuredWingMesh.Build(source, firstCell, domain);
+        Pinned(label, mesh);
         var (failed, q, wing, layers) = Limits(mesh, generatedWing: true);
         True(layers is not null, "wall-layer probe measured wing patch");
 
@@ -505,22 +510,28 @@ internal static class StructuredWingMeshTests
     /// <summary>
     /// Every node moves one of these sums, whichever option or line of the mesher moved it (FR-070), for every mesh this harness builds:
     /// the runs FR-077, FR-084, FR-086 and Ruling 342's limit rest on these settings, so a mesher change leaves each one (Ruling 347
-    /// item 9). The tolerance is for the last digits x64 and ARM64 may differ in.
+    /// item 9). The tolerance is for the last digits x64 and ARM64 may differ in; under it one node could still move 0.3 mm unseen, so each
+    /// pin also holds a content hash, and the edge its coordinates are rounded at (<see cref="ContentHash"/>, FR-201).
+    /// Renewed for revision 5: the counts and sums of the first eleven are revision 4's own, so no node of theirs moved.
     /// </summary>
-    private static readonly Dictionary<string, (int Revision, int Points, int Faces, int Cells, double X, double Y, double Z, double Squares)> NodePins = new()
+    private static readonly Dictionary<string, (int Revision, int Points, int Faces, int Cells, double X, double Y, double Z, double Squares, double Edge, string Hash)> NodePins = new()
     {
-        ["example"] = (4, 4921918, 14575000, 4826688, 984450.9428136193, 2088041.7365149448, 8500.940027037705, 3509658.8064340013),
-        ["example thin"] = (4, 5799086, 17179244, 5690234, 1117202.7259631015, 2564866.3505482366, 9904.764798939485, 4413535.361955348),
-        ["example refined 1.15"] = (4, 7673175, 22764029, 7545598, 1524947.716893911, 3317761.0704890303, 13282.768782666782, 5634226.42137048),
-        ["example refined 1.3225"] = (4, 11756252, 34929583, 11586863, 2293738.967874763, 5096076.491369819, 20454.878293491292, 8515138.8558862),
-        ["swept tapered dihedral"] = (4, 4971594, 14724550, 4876628, 1183826.4227440376, 2410746.9126109555, -73641.76898896629, 4492387.802264638),
-        ["long root"] = (4, 5353730, 15856558, 5251568, 1707321.5875803514, 2396278.137695945, 8318.257264471802, 6656442.8144063745),
-        ["thin section"] = (4, 5027226, 14889739, 4931408, 1261173.454365087, 2424678.3860538807, -43968.870412138946, 5208064.205186044),
-        ["long root thin"] = (4, 6200657, 18370668, 6085165, 1929347.0962889926, 2718034.431302537, 9402.297369971926, 7482773.251818127),
+        ["example"] = (5, 4921918, 14575000, 4826688, 984450.9428136193, 2088041.7365149448, 8500.940027037705, 3509658.8064340013, 0.0230082371563185, "9ae13d55a10c4936d1afb8e64020c03e83ceb039c98603b4f28d46095f45ab21"),
+        ["example thin"] = (5, 5799086, 17179244, 5690234, 1117202.7259631015, 2564866.3505482366, 9904.764798939485, 4413535.361955348, 0.7532939357115538, "6fd2ce0825fe933cd8df9811aa5d797f4479620c023d0d4d60a675586b4a1ecb"),
+        ["example refined 1.15"] = (5, 7673175, 22764029, 7545598, 1524947.716893911, 3317761.0704890303, 13282.768782666782, 5634226.42137048, 0.15385349079224397, "2b36d6df545cbd2b981db059aee9cbcdf1d1b59762ca4f8d15e59c65f03aabaa"),
+        ["example refined 1.3225"] = (5, 11756252, 34929583, 11586863, 2293738.967874763, 5096076.491369819, 20454.878293491292, 8515138.8558862, 0.47560744112615794, "4983d85c0fa388dc50a1a685b4a7131beacd1ba5410ece2a672a10e2573713cc"),
+        ["swept tapered dihedral"] = (5, 4971594, 14724550, 4876628, 1183826.4227440376, 2410746.9126109555, -73641.76898896629, 4492387.802264638, 0.02613026813196484, "1c11779b3f62835a5cefa33b0c2a1b8e3016234327d72c65f6bb6c3a32dfb831"),
+        ["long root"] = (5, 5353730, 15856558, 5251568, 1707321.5875803514, 2396278.137695945, 8318.257264471802, 6656442.8144063745, 0.6559833613646333, "970b89f1ad8dc306dda56e0d0fe1d8d0e1ef5c2962160eb1bb29ef050524d6c2"),
+        ["thin section"] = (5, 5027226, 14889739, 4931408, 1261173.454365087, 2424678.3860538807, -43968.870412138946, 5208064.205186044, 0.8373886596749571, "fb6e1c253e5b701b9eefc968f9e2ebfce2642fa872d581bfb42cf7f66f8615c4"),
+        ["long root thin"] = (5, 6200657, 18370668, 6085165, 1929347.0962889926, 2718034.431302537, 9402.297369971926, 7482773.251818127, 0.46607165595833067, "c400e07bbce9f5061bdf9d5538578c51fcb1867921a6b400b81739e25153f74d"),
         // FR-082's thinner cell (1.15 um, option B with the pole fix), captured 2026-12-16 in the pole-fan probe window.
-        ["example thinner"] = (4, 6396091, 18950791, 6277509, 1209047.6529907377, 2868457.8656845423, 10711.219781491469, 4984025.382432068),
-        ["long root thinner"] = (4, 6872390, 20363650, 6745794, 2096764.0138305153, 3052076.686309254, 11150.899981651477, 8323719.5524096135),
-        ["rounded tip wing"] = (4, 5025240, 14884004, 4929533, 1265715.295598771, 2423738.6913494063, -43872.44096617262, 5227980.075605284),
+        ["example thinner"] = (5, 6396091, 18950791, 6277509, 1209047.6529907377, 2868457.8656845423, 10711.219781491469, 4984025.382432068, 0.439765033468575, "2a3737f8a895c9a948ef7fc7c5268d5ea9ab66a7def67009f881e7c0b55b614f"),
+        ["long root thinner"] = (5, 6872390, 20363650, 6745794, 2096764.0138305153, 3052076.686309254, 11150.899981651477, 8323719.5524096135, 0.5091967028020008, "9ccedbbb306e1f4fd0355bdaa05739ec3655597393f50fbdedc193a1fec0b9bd"),
+        ["rounded tip wing"] = (5, 5025240, 14884004, 4929533, 1265715.295598771, 2423738.6913494063, -43872.44096617262, 5227980.075605284, 0.6220106595746984, "83347aec9ba87c3035bc8b7030b4824126bbb4996e10797738aa3c8b7f55e8f5"),
+        // The adapted tips (FR-201): no pin held one, so b821a87d moved their nodes at revision 4. First pinned at revision 5.
+        ["FOIL1"] = (5, 5881051, 17428828, 5774063, 1370580.007119164, 3679892.6927190633, -118732.42420746027, 7916727.7084484715, 0.75603434282948, "dd3a0f6d6bb6ef616f7f09df35310a9ac29e87d2f547429e090e43b40fb3079a"),
+        ["FOILR37"] = (5, 5880926, 17428327, 5773874, 1111983.7349542652, 3635154.808115013, -133579.47320196737, 6877879.786799765, 0.2512085451498933, "0bd1beba71da3b735b1abeb3da94c8acbff6ced1ff9af8517124b8cf3fd84235"),
+        ["FOILR37-115"] = (5, 7721365, 22895453, 7587235, 1393663.5855677638, 4963156.870272297, -172525.62312767465, 9491954.1279272, 0.5564581030416775, "2f10e5ca1e7ad9c76ed6304d74cc1af8deb32d031c4d20cb33595ca70e85a754"),
     };
 
     private static void Quality(string pin, double? refinement, byte[]? wingSource = null, double firstCell = 1.4e-6)
@@ -530,12 +541,7 @@ internal static class StructuredWingMeshTests
         var mesh = refinement is { } r
             ? StructuredWingMesh.Build(source, firstCell, new DomainExtents(), new StructuredWingMesh.Options().Refined(r))
             : StructuredWingMesh.Build(source, firstCell, new DomainExtents());
-        var now = (StructuredWingMesh.Revision, mesh.Points, mesh.Faces, mesh.Cells, X: mesh.X.Sum(), Y: mesh.Y.Sum(), Z: mesh.Z.Sum(),
-            Squares: mesh.X.Sum(v => v * v) + mesh.Y.Sum(v => v * v) + mesh.Z.Sum(v => v * v));
-        True(NodePins.TryGetValue(pin, out var held), $"no node pin for '{pin}' yet. Now: {now}");
-        bool Same(double a, double b) => Math.Abs(a - b) <= 1e-10 * held.Squares;
-        True((now.Revision, now.Points, now.Faces, now.Cells) == (held.Revision, held.Points, held.Faces, held.Cells) && Same(now.X, held.X) && Same(now.Y, held.Y)
-            && Same(now.Z, held.Z) && Same(now.Squares, held.Squares), $"the '{pin}' mesh is not its revision's: bump StructuredWingMesh.Revision, then renew the pin. Now: {now}");
+        Pinned(pin, mesh);
         Equal("wing:wall,symmetry:symmetryPlane,farfield:patch", string.Join(",", mesh.Patches.Select(p => p.Name + ":" + p.Type)), "patches");
         var (failed, q, wing, _) = Limits(mesh, generatedWing: wingSource is not null);
         True(failed.Count == 0, string.Join("; ", failed));
@@ -544,6 +550,109 @@ internal static class StructuredWingMeshTests
         for (int f = symmetry; f < symmetry + mesh.Patches.Single(p => p.Name == "symmetry").Count; f++)
             for (int i = mesh.FaceStart[f]; i < mesh.FaceStart[f + 1]; i++)
                 if (mesh.Y[mesh.FaceNodes[i]] != 0) throw new InvalidOperationException($"symmetry face {f} leaves y = 0");
+    }
+
+    /// <summary>The mesh is the one its pin holds at this revision: the counts, the sums, and the content hash.</summary>
+    private static void Pinned(string pin, StructuredWingMeshData mesh)
+    {
+        var now = (StructuredWingMesh.Revision, mesh.Points, mesh.Faces, mesh.Cells, X: mesh.X.Sum(), Y: mesh.Y.Sum(), Z: mesh.Z.Sum(),
+            Squares: mesh.X.Sum(v => v * v) + mesh.Y.Sum(v => v * v) + mesh.Z.Sum(v => v * v));
+        InvalidOperationException Refused(string what)
+        {
+            double edge = WidestGapEdge(mesh);
+            return new(FormattableString.Invariant($"{what} Now: {now}, edge {edge:R}, hash {ContentHash(mesh, edge).Hash}"));
+        }
+        if (!NodePins.TryGetValue(pin, out var held)) throw Refused($"no node pin for '{pin}' yet.");
+        bool Same(double a, double b) => Math.Abs(a - b) <= 1e-10 * held.Squares;
+        var (hash, margin) = ContentHash(mesh, held.Edge);
+        Console.WriteLine(FormattableString.Invariant($"MESH-PIN {pin}: revision {now.Revision}, points {now.Points}, faces {now.Faces}, cells {now.Cells}, hash {hash[..16]}, margin {margin:0.0E0} m"));
+        if ((now.Revision, now.Points, now.Faces, now.Cells) != (held.Revision, held.Points, held.Faces, held.Cells) || !Same(now.X, held.X) || !Same(now.Y, held.Y)
+            || !Same(now.Z, held.Z) || !Same(now.Squares, held.Squares) || hash != held.Hash)
+            throw Refused($"the '{pin}' mesh is not its revision's: bump StructuredWingMesh.Revision, then renew the pin.");
+        if (!(margin >= HashMargin))
+            throw Refused(FormattableString.Invariant($"a '{pin}' coordinate is {margin:0.0E0} m from a rounding edge (at least {HashMargin:0E0} m): renew the pin's edge and hash."));
+    }
+
+    /// <summary>
+    /// The content hash (FR-201) rounds each coordinate to 1 um, under half of the thinnest first cell. x64 and ARM64 differ by up to
+    /// 1.1e-15 m in a coordinate (five fixtures built on both, 2026-12-29), so a coordinate that close to a rounding edge would hash
+    /// differently. Each pin therefore puts the edges in the widest gap its own coordinates leave (<see cref="WidestGapEdge"/>), and the
+    /// check measures the distance to the nearest coordinate: at least <see cref="HashMargin"/>, 90 times that difference.
+    /// </summary>
+    private const double HashStepsPerMetre = 1e6, HashMargin = 1e-13;
+
+    /// <summary>SHA-256 over the counts, the patches, the connectivity and the rounded coordinates; and the least distance (m) from a coordinate to a rounding edge.</summary>
+    private static (string Hash, double Margin) ContentHash(StructuredWingMeshData mesh, double edge)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(System.Text.Encoding.UTF8.GetBytes(FormattableString.Invariant($"{mesh.Points} {mesh.Faces} {mesh.Cells} ")
+            + string.Join(' ', mesh.Patches.Select(p => FormattableString.Invariant($"{p.Name}:{p.Type}:{p.Start}:{p.Count}")))));
+        foreach (int[] part in new[] { mesh.FaceStart, mesh.FaceNodes, mesh.Owner, mesh.Neighbour }) hash.AppendData(MemoryMarshal.AsBytes<int>(part));
+        double nearest = 0.5;
+        foreach (double[] axis in new[] { mesh.X, mesh.Y, mesh.Z })
+        {
+            var steps = new long[axis.Length];
+            for (int i = 0; i < axis.Length; i++)
+            {
+                double at = axis[i] * HashStepsPerMetre - edge, step = Math.Floor(at);
+                nearest = Math.Min(nearest, Math.Min(at - step, step + 1 - at));
+                steps[i] = (long)step;
+            }
+            hash.AppendData(MemoryMarshal.AsBytes<long>(steps));
+        }
+        return (Convert.ToHexStringLower(hash.GetHashAndReset()), nearest / HashStepsPerMetre);
+    }
+
+    /// <summary>Where in a rounding step (0 to 1) the mesh's coordinates leave the widest gap: a new pin's edge.</summary>
+    private static double WidestGapEdge(StructuredWingMeshData mesh)
+    {
+        double[] at = [.. mesh.X.Concat(mesh.Y).Concat(mesh.Z).Select(v => v * HashStepsPerMetre).Select(v => v - Math.Floor(v))];
+        Array.Sort(at);
+        double gap = at[0] + 1 - at[^1], from = at[^1];
+        for (int i = 1; i < at.Length; i++) if (at[i] - at[i - 1] > gap) { gap = at[i] - at[i - 1]; from = at[i - 1]; }
+        return (from + gap / 2) % 1;
+    }
+
+    private static void ContentHashSensitivity()
+    {
+        static StructuredWingMeshData Mesh(double x = 0.02, int node = 2, int wing = 1) => new()
+        {
+            X = [0.01, x, 0.03], Y = [0, 0, 0], Z = [0, 0.001, 0], FaceStart = [0, 3], FaceNodes = [0, 1, node], Owner = [0], Neighbour = [],
+            Patches = [("wing", "wall", 0, wing)], Cells = 1, WingStations = 0, Stations = 0, WallNodesPerSection = 0, TipChordMeters = 0,
+            CellColumn = [], RadialCells = 0, CoreColumnStart = 0, CoreCells = 0
+        };
+        double edge = WidestGapEdge(Mesh());
+        string held = ContentHash(Mesh(), edge).Hash;
+        Equal(held, ContentHash(Mesh(x: 0.02 + 1.1e-15), edge).Hash, "the last digit x64 and ARM64 differ in");
+        foreach (var (what, moved) in new[] { ("a node moved by one step", Mesh(x: 0.02 + 1e-6)), ("a face with another node", Mesh(node: 0)), ("a patch with another count", Mesh(wing: 0)) })
+            True(ContentHash(moved, edge).Hash != held, $"{what} keeps the content hash");
+    }
+
+    /// <summary>
+    /// FR-216: a failed check whose line has neither "found", "detected" nor a comma lost its name. The lines are checkMesh's own
+    /// (OpenFOAM ESI v2512, from the logs quoted in docs/proof).
+    /// </summary>
+    private static void FailedCheckNames()
+    {
+        const string log = """
+                cells:            4826688
+                Overall domain bounding box (-1.44 0 -1.4472) (3 3.15 1.44874)
+             ***Boundary openness (-1.73031729945e-09 2.71195083544e-08 7.79212976446e-05) possible hole in boundary description.
+             ***Open cells found, max cell openness: 1, number of open cells 318
+                Min volume = 3.4e-16. Max volume = 0.01.
+                Mesh non-orthogonality Max: 68.3 average: 9.3
+             ***Number of non-orthogonality errors: 2.
+             ***Error in face pyramids: 4 faces are incorrectly oriented.
+                Max skewness = 3.67 OK.
+             ***Error in face tets: 32 faces with low quality or negative volume decomposition tets.
+             ***Cells with small determinant (< 0.001) found, number of cells: 7153
+                Cell determinant (wellposedness) : minimum: 1.1e-5 average: 0.6
+             ***Concave cells (using face planes) found, number of cells: 18757
+            Failed 7 mesh checks.
+            """;
+        Equal("Boundary openness|Open cells|Number of non-orthogonality errors|Error in face pyramids|Error in face tets"
+            + "|Cells with small determinant (< 0.001)|Concave cells (using face planes)",
+            string.Join('|', OpenFoamMeshLog.ParseCheckMesh(log).FailedCheckNames!), "failed checks by name");
     }
 
     /// <summary>Every limit the mesh fails, not only the first: checkMesh's, two tripwires, and R3 as the gate measures it.</summary>

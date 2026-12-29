@@ -167,7 +167,10 @@ public sealed record TypedCaseModel(
     /// Mesh identity hash over (SurfaceHash, ProfileHashes, Speed, WaterRecord, DomainExtents, MeshSettings, Bounds).
     /// Explicitly excludes AlphaDeg so every angle in a held-speed sweep shares one mesh hash.
     /// </summary>
-    public string ComputeMeshHash()
+    public string ComputeMeshHash() => MeshHashAt(MesherRevision(EffectiveMesh.Mesher));
+
+    /// <summary>The mesh hash of this case at a given <see cref="MesherRevision"/>: at an earlier one, what a run saved then recorded.</summary>
+    internal string MeshHashAt(int mesherRevision)
     {
         ValidateInputs();
         var dom = EffectiveDomain;
@@ -198,7 +201,7 @@ public sealed record TypedCaseModel(
                 ["lateralHalfSpans"] = dom.LateralHalfSpans,
                 ["verticalChords"] = dom.VerticalChords
             },
-            ["mesh"] = MeshManifest(mesh)
+            ["mesh"] = MeshManifest(mesh, mesherRevision)
         };
         if (Section is { } s) manifest["section"] = SectionManifest(s);
         return CfdRunRecords.Blake3Jcs(manifest);
@@ -226,7 +229,7 @@ public sealed record TypedCaseModel(
                 ["lateralHalfSpans"] = dom.LateralHalfSpans,
                 ["verticalChords"] = dom.VerticalChords
             },
-            ["mesh"] = MeshManifest(mesh),
+            ["mesh"] = MeshManifest(mesh, MesherRevision(mesh.Mesher)),
             ["reference"] = new Dictionary<string, object?>
             {
                 ["sRef"] = Reference.SRef,
@@ -275,7 +278,7 @@ public sealed record TypedCaseModel(
         _ => 1
     };
 
-    private static Dictionary<string, object?> MeshManifest(MeshSettings mesh)
+    private static Dictionary<string, object?> MeshManifest(MeshSettings mesh, int mesherRevision)
     {
         var m = new Dictionary<string, object?>
         {
@@ -287,7 +290,7 @@ public sealed record TypedCaseModel(
         };
         if (mesh.Mesher != MeshGenerator.SnappyHexMesh)
             m["mesher"] = mesh.Mesher switch { MeshGenerator.CfMesh => "cfMesh", MeshGenerator.Gmsh => "gmsh", MeshGenerator.Structured => "structured", _ => "section-cgrid" };
-        if (MesherRevision(mesh.Mesher) is > 1 and var revision) m["mesherRevision"] = revision;
+        if (mesherRevision > 1) m["mesherRevision"] = mesherRevision;
         if (mesh.Study?.FarFieldCells is { } far) m["farFieldCells"] = far;
         if (mesh.Study?.CoreCells is { } core) m["coreCells"] = core;
         if (mesh.Study?.TipStationSpacingMeters is { } tip) m["tipStationSpacingMeters"] = tip;

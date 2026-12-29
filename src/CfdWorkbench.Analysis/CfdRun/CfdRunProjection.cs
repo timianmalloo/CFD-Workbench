@@ -113,6 +113,10 @@ public static class CfdRunProjection
         return views;
     }
 
+    /// <summary>What to do about a refused mesh (FR-216). No route has a setting to tighten in the Run area: the mesher follows the wing and the point.</summary>
+    internal const string MeshGateNextStep =
+        "The mesh has no quality controls: it follows the wing's shape, the speed and the water. Change the shape, starting at the tip, or lower the speed, then choose Run. To check one section instead, choose 2D section (root station)."; // COPY-2050
+
     /// <summary>
     /// Deterministic offline key-free failure explainer (AI-01): maps failure code, MeshGate failures, and
     /// cited line numbers from a redacted log excerpt with zero network calls.
@@ -143,7 +147,7 @@ public static class CfdRunProjection
 
         string nextStep = code switch
         {
-            "MESH-GATE-FAIL" => "Tighten mesh settings (surface layers, non-orthogonality, or refinement level) and queue a new Draft version.",
+            "MESH-GATE-FAIL" => MeshGateNextStep,
             "CFD-NO-OUTPUTS" => "Inspect solver log excerpt for early abort and verify function-object output paths before retrying.",
             "CFD-HARVEST-COLUMNS" => "Verify solver postProcessing output format matches pinned backend version before retrying.",
             "CFD-CHECKPOINT-INVALID" => "Checkpoint is incomplete or mismatched; use Retry sample for a clean start.",
