@@ -14459,7 +14459,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0ebdd5578a54e3c53f97cf32161988d6b7c479f1f1215e9e77dc894aa3085106"
+      "sourceSha256": "625541326bc1a2ba6665f6eaba5238ee31f44a018311ec6060482a83147ba5d9"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -17599,7 +17599,7 @@ window.DOCS_INDEX = {
       "phase": "",
       "reviewBy": "2027-01-28",
       "reviewSuggested": [],
-      "summary": "The division of work for the eight waves that follow forensic review rev3: eight path-owning tracks in three rounds, at most four writers of which two may build, with one join, one solver and one Desktop focus at a time. A Fable 5.2 Owner at xhigh rules every decision, an Opus 5.6 Coordinator verifies and orders joins, and tracks run on Claude Code, with Grok for physics and solver reads, Codex for bounded authoring and two measured reads (Ruling 384), and no new Antigravity work (Ruling 382). Twelve items need the human and are handed back.",
+      "summary": "The division of work for the eight waves that follow forensic review rev3: eight path-owning tracks in three rounds, at most four writers of which two may build, with one join, one solver and one Desktop focus at a time. A Fable 5.2 Owner at xhigh rules every decision, an Opus 5.6 Coordinator verifies and orders joins, and tracks run on Claude Code, with Grok for physics and solver reads, Codex for measured reads only, behind a probe (Rulings 384, 387 and 388), and no new Antigravity work (Ruling 382). Thirteen items need the human and are handed back.",
       "tags": [
         "coordination",
         "worktrees",
@@ -17629,7 +17629,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2d6e84c81633165b5225c1eba458d57cf2233f1e2b583c08fb44395f385ad993"
+      "sourceSha256": "9b10b31b1e224937f0c186af0a3262a64e3b8256875df4f50744cdd721541d83"
     },
     {
       "id": "coordination-gpu-solver-time",
@@ -27793,7 +27793,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9182c10aed0598f82368632f1bae9ee542588569f4be0870508f3457537576a7"
+      "sourceSha256": "12c29dee10c6f89bf77ef006990e3653c8ce8e0c3ff731549113181480ce5889"
     },
     {
       "id": "proof-swp-old-build",
@@ -36467,5 +36467,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "ae1a241eb64f38c80b7a86e5b2902f2faedfdaa002bc10f498bdebc651248101"
+  "graphSha256": "7fbe843ab88e4d136b8bddd8bb6bdcf89824bf47a4695262b1f660ef8f7c344a"
 };
