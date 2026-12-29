@@ -120,30 +120,59 @@ The decision text above is unchanged. This amendment says which parts of it no l
 
 ### Part A — mesh route of a 3D wing
 
-**Authority:** the human's direction recorded in Ruling 378: "the structured mesh route stays, with no unstructured route
+**Authority:** the human's direction, relayed by the Coordinator and recorded in Ruling 378 Part A: "the structured mesh route stays, with no unstructured route
 for a wing and FR-083 inside the structured route".
 
 - The route of record for a 3D wing is the structured C-grid of `StructuredWingMesh` (FR-057).
 - For a wing, decision 3 (blockMesh and snappyHexMesh) and the sentence in Consequences that names Gmsh as the route of
   record no longer hold.
-- The unstructured routes failed the gate at the sharp trailing edge and at the tip edges. They are not revived for a wing.
+- On the recorded attempts the unstructured routes failed the gate, at the sharp trailing edge and at the tip edges. They
+  are not revived for a wing.
   FR-083 stays inside the structured route.
 - The CLI default and the gate's evaluator version are defined in the code lines below. Read them there. At this
   amendment's base commit `74e20f75` the CLI default is still an unstructured route; FR-231 tracks that.
 
-**Limits.** The gate judges one mesh. It is not a grid study. The route does not mesh every wing: at a first cell of
-1.40 µm, 20 of the 32 wings in the seed-82 survey passed. A rounded tip is meshed open until FR-200 is done.
+**Limits of the route.**
+
+- **What a case is.** Half a wing with a mirror plane, no water surface, fully turbulent, one mesh per case and no
+  independent reference (`RunCopy.WingCaseLabel`). The Context above asks for a comparison with an independent reference;
+  a 3D wing case has none. That text is accepted decision text and is left as it is. The gate judges one mesh. It is not a
+  grid study. The wall treatment is chosen by `StructuredWingMesh.RequiresSpaldingWallLaw`, and the y+ limit follows it
+  in `MeshGateEvaluator.YPlusP95LimitFor`.
+- **Which wings mesh.** Sizes here are first-cell centres; the cell is twice as thick. In the seed-82 survey 20, 17 and 16
+  of 32 wings passed the mesh limits at 1.40, 1.25 and 1.15 µm. The survey was mesh-only, on flat-tip wings, with no solve
+  and so no y+. The measuring build is `0689d6e2`; no later run at these heights is recorded. The mesher refuses a tip that is
+  neither open nor rounded, and a tip chord under 1 mm. The solved cases are in the proof folders, first
+  `docs/proof/fr077-speed-range` (two wings).
+- **What the gate does not judge.** The wake cut runs chordwise at every angle of attack; no measurement of its effect is
+  recorded. The far field is sized by the root chord and is the same at every station. The tip spacing is set by the aspect
+  and y+ limits, not by the tip vortex. The far-field size and the tip spacing were each changed once, on one wing at one
+  operating point (FR-063, FR-064). That is a sensitivity, not an uncertainty, and it does not show a resolved tip vortex.
+- **The tip.** The mesher caps the tip flat at the half span. The gate's reference surface is flattened the same way, so
+  the gate cannot see the difference from a rounded tip, and the move is not reported (FR-200).
+
 **This amendment claims no validation.**
 
 | Claim | Citation | Confidence |
 |---|---|---|
-| The human directed that the structured mesh route stays and that a wing gets no unstructured route | `docs/notes/rulings.md:3341` (`the structured mesh route stays, with no unstructured route for a wing and FR-083 inside the structured route`) | Verified |
+| Ruling 378 Part A records, as the human's direction relayed by the Coordinator, that the structured mesh route stays and that a wing gets no unstructured route; the ruling calls the relayed list Inferred | `docs/notes/rulings.md:3341` (`PART A, RECORDED, NOT RULED`); `docs/notes/rulings.md:3341` (`Inferred as to the list`); `docs/notes/rulings.md:3341` (`the structured mesh route stays, with no unstructured route for a wing and FR-083 inside the structured route`) | Verified |
 | `StructuredWingMesh` is the 3D wing's C-grid mesher (FR-057) | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:37` (`The structured mesh route for the 3D wing (FR-057)`); `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:44` (`C-grid`); `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:56` (`class StructuredWingMesh`) | Verified |
-| The unstructured routes (cfMesh, Gmsh, snappyHexMesh) failed the gate at the sharp trailing edge and the tip edges | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:37` (`The unstructured routes (cfMesh, Gmsh, snappyHexMesh) failed R1-R5`); `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:38` (`the sharp trailing edge and the tip edges`) | Verified |
+| On the recorded attempts, cfMesh and Gmsh (three configurations each) failed the gate R1-R5 at the sharp trailing edge and the tip edges | `docs/reviews/forensic-review-rev2.md:93` (`Every 3D meshing route tried so far fails the unchanged gate`); `docs/reviews/forensic-review-rev2.md:94` (`trailing edge and the tip edges.`); `docs/reviews/forensic-review-rev2.md:98` (`cfMesh (e), 3 configurations`); `docs/reviews/forensic-review-rev2.md:99` (`Gmsh config 1`); `docs/reviews/forensic-review-rev2.md:100` (`Gmsh config 2`); `docs/reviews/forensic-review-rev2.md:101` (`Gmsh config 3`) | Verified |
+| On the recorded attempts, snappyHexMesh failed the earlier layer rules: no layer coverage in the pipeline run, and 0 % full layers at the trailing edge and the tip in SPIKE-03 | `docs/proof/w6a-valid-case/HANDOFF.md:159` (`failed the mesh gate, as predicted`); `docs/proof/w6a-valid-case/HANDOFF.md:161` (`layer coverage 20+ = 0 and 10+ = 0`); `docs/proof/spike-03/verdict.md:121` (`TE 3 %: **0 %** · tip: **0 %**`) | Verified |
 | The CLI default mesher is defined in `CfdRunVerb` | `src/CfdWorkbench.Cli/CfdRunVerb.cs:57` (`mesherName`) | Verified |
 | The gate's evaluator version is defined in `MeshGateEvaluator` | `src/CfdWorkbench.Core/CfdRun/MeshGateEvaluator.cs:53` (`CurrentEvaluatorVersion`) | Verified |
-| The survey passed 20 of 32 wings at a first cell of 1.40 µm (read at `74e20f75`; not re-run here) | `docs/design/adaptive-structured-wing-spacing.md:19` (`20 / 17 / 16 / 11 of 32 passing`); `docs/design/adaptive-structured-wing-spacing.md:48` (`20 / 32`); `docs/reviews/forensic-review-rev3.md:171` (`20, 17, 16 and 11`) | Verified |
-| The mesher turns `tip rounded` into `tip open` before it lofts the tip | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:358` (`FlatTipLoftSource`); `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:363` (`PatchTipCap`) | Verified |
+| The seed-82 survey was mesh-only, on flat-tip wings, on build `0689d6e2`: 20, 17 and 16 of 32 wings passed every mesh limit at 1.40, 1.25 and 1.15 µm | `docs/proof/fr082-warm-water/design-thinner-cell.md:184` (`Mesh survey (Ruling 349 b): mesh only, in-process`); `docs/proof/fr082-warm-water/design-thinner-cell.md:187` (`32 random flat-tip wings from seed 82`); `docs/proof/fr082-warm-water/design-thinner-cell.md:517` (`on the build of 0689d6e2`); `docs/proof/fr082-warm-water/design-thinner-cell.md:521` (`20 of 32`); `docs/proof/fr082-warm-water/design-thinner-cell.md:522` (`17 of 32`); `docs/proof/fr082-warm-water/design-thinner-cell.md:523` (`16 of 32`) | Verified |
+| The sizes are first-cell centres; the first cell is twice as thick | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:345` (`The first-cell centre`); `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:1632` (`double h1 = 2.0 * firstLayerHeightMeters`) | Verified |
+| The mesher closes the loft with a flat cap at the half span; `FlatTipLoftSource` flattens a rounded tip in the gate's reference surface, not in the mesher | `src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs:72` (`which closes the wing loft at`); `src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs:73` (`with a flat hex cap`); `src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs:82` (`StructuredWingMesh.FlatTipLoftSource`); `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:434` (`Placement.PlacedSections`) | Verified |
+| The product's label of a 3D wing case names the half wing, the missing water surface, the fully turbulent flow, the one mesh and the missing reference | `src/CfdWorkbench.Desktop/Run/RunCopy.cs:83` (`WingCaseLabel`); `src/CfdWorkbench.Desktop/Run/RunCopy.cs:84` (`no water surface, no cavitation, fully turbulent, one mesh`); `src/CfdWorkbench.Desktop/Run/RunCopy.cs:84` (`No independent reference.`) | Verified |
+| The wall treatment and its y+ limit are defined in code | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:89` (`RequiresSpaldingWallLaw`); `src/CfdWorkbench.Core/CfdRun/MeshGateEvaluator.cs:74` (`YPlusP95LimitFor`) | Verified |
+| The wake cut leaves the trailing edge at constant height, and the angle of attack turns the inflow only | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:669` (`iz[i] = zTe`); `src/CfdWorkbench.Core/CfdRun/TypedCaseModel.cs:147` (`new Vector3D(Op.Speed * Math.Cos(rad), 0.0, Op.Speed * Math.Sin(rad))`) | Verified |
+| The far field is one shape for every plane, with a radius from the root chord | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:454` (`The far field (x-z), the same in every plane`); `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:459` (`domain.UpstreamChords * rootChord`) | Verified |
+| The station spacing follows the aspect limit, and the tip edge meets the y+ gate without being resolved | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:431` (`checkMesh's aspect ratio of a wall cell`); `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:218` (`This meets the gate; it does not resolve the edge`) | Verified |
+| The far-field size and the tip spacing were each varied in one run at one operating point, and the proof calls this no uncertainty and no resolved tip vortex | `docs/proof/fr057-structured-wing/README.md:66` (`far field 24 chords, 20 outer cells`); `docs/proof/fr057-structured-wing/README.md:67` (`tip station spacing 10 um (was 20)`); `docs/proof/fr057-structured-wing/README.md:176` (`The sensitivity runs refine single regions`); `docs/proof/fr057-structured-wing/README.md:182` (`that is not a resolved tip vortex`); `docs/proof/fr057-structured-wing/README.md:187` (`**One operating point.**`) | Verified |
+| No measurement of the wake cut's effect is recorded (a search of the FR proof folders for the wake finds none) | — | Inferred |
+| The mesher refuses a tip that is neither open nor rounded, and a tip chord under 1 mm | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:375` (`tipMode is not ("open" or "rounded")`); `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:386` (`a tip chord of at least 1 mm`) | Verified |
+| The FR-077 proof solved two wings | `docs/proof/fr077-speed-range/README.md:101` (`Two wings were solved`) | Verified |
 
 ### Part B — distro name
 
