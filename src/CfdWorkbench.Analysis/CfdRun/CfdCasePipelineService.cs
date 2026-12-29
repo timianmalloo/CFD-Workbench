@@ -257,6 +257,17 @@ public sealed class CfdCasePipelineService
                 null, events, [], killed);
         }
 
+        // 3b. Every mesh route ends in checkMesh, which prints the banner the solver prints: a changed build stops here, not after the solve
+        // (FR-213). The check after the solve stays.
+        var meshBanner = SolverLauncherPolicy.ParseMasterBanner(meshStep.StandardOutput, model.BackendPin.BuildId, !model.BackendPin.VerifiedInstall);
+        if (!meshBanner.Passed)
+        {
+            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), meshBanner.CauseCode ?? "smoke.banner", meshBanner.Reason);
+            return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
+                null, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
+                null, events, [], null);
+        }
+
         // 4. MeshGate (DR-F3-1 A / DR-F2-3 / DR-F2-6) — strictly fail-closed before Solving!
         events = CfdRunStateMachine.AppendEvent(events, CfdRunState.MeshGate, clock.GetUtcNow());
         Report(CfdRunState.MeshGate);
