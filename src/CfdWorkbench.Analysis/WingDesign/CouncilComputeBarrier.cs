@@ -174,6 +174,16 @@ public static class CouncilComputeBarrier
     }
 
     /// <summary>
+    /// The one rule for a crossed receipt that rules a wing out (§A7.1): it crossed, a deterministic comparator says so, and
+    /// its dimension has a sourced limit. roll-yaw proxies have no pass/fail threshold; stall margin has no sourced c_l,max
+    /// table (OPT-STALL-UNSOURCED); root bending has no active stiffness limit in a council run (D-W2).
+    /// </summary>
+    public static bool Blocks(string dimension, string comparator, bool? crossed) => crossed == true && HasThreshold(dimension, comparator);
+
+    private static bool HasThreshold(string dimension, string comparator) =>
+        dimension is not ("roll-yaw" or "stall-margin" or "root-bending") && comparator is not "none";
+
+    /// <summary>
     /// §A7.1 applied exactly. An unresolved citation is uncited Advisory; a HardVeto with no deterministic threshold is
     /// Major; a cited HardVeto stands only when its receipt shows the threshold crossed.
     /// </summary>
@@ -189,12 +199,10 @@ public static class CouncilComputeBarrier
         if (finding.Severity != CouncilSeverity.HardVeto)
             return new(finding.FindingId, finding.CandidateId, finding.Dimension, finding.Severity, finding.Severity,
                 StatusCited, receipt.ReceiptId, receipt.Crossed, "Cited finding below HardVeto; it cannot block a pick.");
-        // roll-yaw proxies have no pass/fail threshold; stall margin has no sourced c_l,max table (OPT-STALL-UNSOURCED);
-        // root bending has no active stiffness limit in a council run (D-W2).
-        if (finding.Dimension is "roll-yaw" or "stall-margin" or "root-bending" || receipt.Comparator is "none")
+        if (!HasThreshold(finding.Dimension, receipt.Comparator))
             return new(finding.FindingId, finding.CandidateId, finding.Dimension, finding.Severity, CouncilSeverity.Major,
                 StatusNoThreshold, receipt.ReceiptId, null, "No deterministic threshold exists for this dimension (§A7.1).");
-        if (receipt.Crossed == true)
+        if (Blocks(finding.Dimension, receipt.Comparator, receipt.Crossed))
             return new(finding.FindingId, finding.CandidateId, finding.Dimension, finding.Severity, CouncilSeverity.HardVeto,
                 StatusSupported, receipt.ReceiptId, true, "The cited receipt crosses its threshold.");
         return new(finding.FindingId, finding.CandidateId, finding.Dimension, finding.Severity, CouncilSeverity.Major,

@@ -66,8 +66,6 @@ public static class WingCouncilBenchmarkRunner
 
     public const int Seed = 42;
 
-    private static readonly HashSet<string> NoThresholdDimensions = new(StringComparer.Ordinal) { "roll-yaw", "stall-margin", "root-bending" };
-
     /// <summary>
     /// Five briefs, five distinct discipline presets: one control brief and four stress cases. assume: MRC-16 reads
     /// "one per discipline preset" as one brief per preset used (5 of the 10). Confirm with the Owner. If every preset
@@ -161,8 +159,7 @@ public static class WingCouncilBenchmarkRunner
     private static WingBenchmarkRow Scored(string briefId, string tier, string roster, string outcome, string pick, bool guard,
         IReadOnlyList<Receipt> receipts, double top, int caught, int claimed, int supported, int repairs, int cleared, int requests)
     {
-        // Mirrors CouncilComputeBarrier.Verify: a crossed row stands only with a deterministic threshold.
-        var standing = receipts.Where(r => r.Crossed == true && r.Comparator != "none" && !NoThresholdDimensions.Contains(r.Dimension))
+        var standing = receipts.Where(r => CouncilComputeBarrier.Blocks(r.Dimension, r.Comparator, r.Crossed))
             .Select(r => $"{r.Metric}.{r.Point}").ToArray();
         double? Value(string metric) => receipts.FirstOrDefault(r => r.Metric == metric)?.Value;
         double? Min(string metric) => receipts.Where(r => r.Metric == metric && r.Value is not null).Select(r => r.Value)

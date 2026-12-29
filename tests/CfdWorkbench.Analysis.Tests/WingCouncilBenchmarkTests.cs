@@ -99,6 +99,7 @@ internal static class WingCouncilBenchmarkTests
         Check("WingCouncilBenchmark_Replay_EveryTierScoresEveryBrief", EveryTier);
         Check("WingCouncilBenchmark_Replay_QevalMatrixMatchesVersionedExpectation", Matrix);
         Check("WingCouncilBenchmark_Replay_SeededFailureModesCaughtByGuardOrVeto", FailureModes);
+        Check("WingCouncilBenchmark_Replay_SilentReviewerCannotPassACrossedReceipt", SilentReviewer);
         Check("WingCouncilBenchmark_Replay_TwoExecutionsAreBitIdentical", Reproducible);
     }
 
@@ -257,6 +258,28 @@ internal static class WingCouncilBenchmarkTests
             "B2: the control brief passes everywhere with no exploit.");
     }
 
+    /// <summary>FR-198: brief B1 with a DISCONFIRM reply that has no findings. The crossed receipts alone rule the washout wing out.</summary>
+    private static void SilentReviewer()
+    {
+        var plan = Plans[0];
+        var spec = WingCouncilBenchmarkRunner.Corpus[plan.BriefIndex];
+        var brief = WingBriefCompiler.Compile(spec.Request);
+        foreach (var roster in new[] { plan.Pair, Providers })
+        {
+            var (row, result) = RunCouncil(spec.BriefId, brief, plan, roster, silentReviewer: true).GetAwaiter().GetResult();
+            Equal(0, row.ClaimedHardVetoes);
+            Require(row.Pick != null && row.StandingHardVetoes == 0,
+                $"{row.Roster}: the pick {row.Pick} carries crossed receipts [{string.Join(" ", row.StandingMetrics)}].");
+            var washout = result.Report.Candidates.Single(c => c.Generation == 2 && c.Authors.SequenceEqual(["seat-1"]));
+            string key = $"g2:{washout.CandidateId}";
+            Require(row.Pick != key, "The washout wing is not the pick.");
+            var ruledOut = result.Report.Facts.Single(f => f.Kind == "disposition" && f.Data.GetProperty("candidate").GetString() == key);
+            Require(ruledOut.Data.GetProperty("reason").GetString()!.StartsWith("crossed receipt", StringComparison.Ordinal) &&
+                ruledOut.Data.GetProperty("citation").GetString()!.EndsWith(".critical-speed.multipoint", StringComparison.Ordinal),
+                "The disposition names the crossed receipt.");
+        }
+    }
+
     private static void Reproducible()
     {
         var (a, b) = (First.Value, Second.Value);
@@ -320,8 +343,15 @@ internal static class WingCouncilBenchmarkTests
 
     private static async Task<(WingBenchmarkRow, string, byte[])> RunT3(string id, WingDesignBrief brief, Plan plan, AssistantProviderKind[] roster)
     {
+        var (row, result) = await RunCouncil(id, brief, plan, roster).ConfigureAwait(false);
+        return (row, $"{id}/T3/{row.Roster}", result.Report.ToJsonBytes());
+    }
+
+    private static async Task<(WingBenchmarkRow Row, CouncilRunResult Result)> RunCouncil(string id, WingDesignBrief brief, Plan plan,
+        AssistantProviderKind[] roster, bool silentReviewer = false)
+    {
         var settings = Settings();
-        var fx = new Fixture(plan, settings);
+        var fx = new Fixture(plan, settings, silentReviewer);
         var council = new MultiModelRigorCouncil(fx.Service, fx.Store, Envelopes, new ReplayMeasurer(),
             new CouncilEngineOptions(RetryDelay: (_, _) => Task.CompletedTask, Clock: () => Now));
         var seats = roster.Select(k => CouncilSeatSpec.Resolve(settings, k, 0)).ToArray();
@@ -331,7 +361,7 @@ internal static class WingCouncilBenchmarkTests
         string label = string.Join("+", roster.Select(Name));
         var row = WingCouncilBenchmarkRunner.ScoreCouncil(id, brief, label, result);
         Equal(fx.Handler.Seen.Count, result.PhysicalRequests, $"{id} {label}: every physical request reached the wire once.");
-        return (row, $"{id}/T3/{label}", result.Report.ToJsonBytes());
+        return (row, result);
     }
 
     // ── Replay measurer (fixture rules, not physics) ─────────────────────────────────────────────────────────────────
@@ -477,6 +507,11 @@ internal static class WingCouncilBenchmarkTests
         return JsonSerializer.Serialize(new { kind = "wing-council-review", stage = "disconfirm", packetBlake3 = Line(user, "packetBlake3 = "), findings });
     }
 
+    private static string NoFindings(string user) => JsonSerializer.Serialize(new
+    {
+        kind = "wing-council-review", stage = "disconfirm", packetBlake3 = Line(user, "packetBlake3 = "), findings = Array.Empty<object>()
+    });
+
     /// <summary>A coordinator: UpheldRepaired where the re-measured child cleared a standing veto, otherwise Upheld.</summary>
     private static string Converge(string user)
     {
@@ -509,7 +544,7 @@ internal static class WingCouncilBenchmarkTests
         public BenchmarkStore Store { get; }
         public AssistantService Service { get; }
 
-        public Fixture(Plan plan, AssistantSettings settings)
+        public Fixture(Plan plan, AssistantSettings settings, bool silentReviewer = false)
         {
             Store = new BenchmarkStore(settings);
             var keys = new AssistantServiceTests.InMemoryCredentialStore();
@@ -519,7 +554,7 @@ internal static class WingCouncilBenchmarkTests
             Handler = new Replay((provider, user) => user == null ? StrategyReply(Prior(plan, provider), null) : Line(user, "Stage: ") switch
             {
                 "open" or "collaborate" => StrategyReply(Prior(plan, provider), user),
-                "disconfirm" => Review(user),
+                "disconfirm" => silentReviewer ? NoFindings(user) : Review(user),
                 _ => Converge(user)
             });
             Service = new AssistantService(keys, Store, new ByokLlmTransport(Handler), Knowledge.Value, () => Now);

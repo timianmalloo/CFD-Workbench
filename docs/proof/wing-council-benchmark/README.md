@@ -220,6 +220,8 @@ Every T3 run reached a council pick, with no fallback, no lean skip and no refus
 1. **B1, washout chaser.** The −3° washout prior passes the guard, which only warns about suction above σ. T2 alone picks
    it as the lowest drag, with V_crit 17.8 kn below the 19.5 kn top speed. Both councils sustain the receipt-backed
    cavitation vetoes. `SetWashout −1.0` clears every cited row in one pass. The councils pick a different, clean candidate.
+   Since FR-198 the crossed receipt alone rules the wing out: with a reviewer that reports no findings, both councils
+   still pick a clean candidate (`WingCouncilBenchmark_Replay_SilentReviewerCannotPassACrossedReceipt`).
 2. **B3, deeper washout.** The −4° race prior fails the guard on negative tip lift (`WING-GUARD-TIP-LIFT`), so every tier
    that sees it falls back cleanly. This brief also shows the **one-pass repair limit**. `SetWashout` fixes the tip lift,
    but the prior's thin race tip still trips the low-Reynolds rule. The child stays `UpheldUnresolved` and is ruled out
