@@ -266,7 +266,8 @@ four things in advance:
 1. The y+ rule. Each code is judged on its own first point, and on the coarsest grid the p95 is at most 0.8 at SU2's first
    node (Ruling 400, answer 2). It sets the first layer, and so the whole family of grids. The first mesh of SX-1 gives
    a first value of that p95 (Ruling 400), but the p95 that counts comes from a run that met a stop rule; the 10-iteration value is a
-   screen. That run is the first run of SX-3, on the coarsest grid, before its other three; SX-2 sizes its grids from the screen. The layer heights that follow from it are Flagged.
+   screen. That run is the first run of SX-3, on the coarsest grid, before its other three; SX-2 sizes its grids from twice OpenFOAM's stationary p95
+   (0.4999 at 2.8 µm, Inferred); if the SX-3 run reads above 0.8, the grids and U_OF are redone. The layer heights that follow from it are Flagged.
 2. How each uncertainty is computed, and what happens when one cannot be: the words "not quantified", and no comparison.
 3. The largest band that is still useful. Without that cap, a poor grid study gives a wide band that any result passes.
 4. That the band is never widened after a run, as in the earlier case.
