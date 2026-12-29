@@ -329,3 +329,9 @@ path gets built. **Ruled A (Ruling 68).**
 |---|---|---|
 | Security & identity architect | **PASS WITH CONDITIONS** (hard veto cleared; 0 Blockers) | 4 Majors, all applied: banner on the master rank only (M2, D2 rule 2, §7.3); an existing install is not hash-checked (M8, DR-SEC-1); "wrote" undefined (M4); M5 cited a repo agent rule, not a product contract (now the A8.5 path policy, exclusive create, negative tests). 4 Minors applied: the emitter test covers every user-sourced field with the lint as oracle; the GPL controlDict option; quarantine removal is a refused step; Stop kill fallback and orphan reap (handed to SRE). 1 Nit applied: "paths" → "sources". It confirmed the reading of S-2, S-3, S-7 and S-8 against the logs and the v2512 source |
 | Simplifier | **BLOCK (soft)** on 1 Major → cleared by the fix | Major (same as security's first): banner on the master rank only, applied. Minors applied: build id compared in the banner read, not by a probe at app launch; one emitter test, not a port of 26 fixtures; no wall-clock cap; peak RSS is telemetry; core-based rank default; install 8 steps → 6; Windows marked pending; DR-SEC-1 raised; M6 reason restated; S-5 removed from the D2 evidence; the §9 timing bullet shortened. Not applied: delete the symlink clause. Security's hard veto covers the one irreversible harm, so it stays as one negative test (§3) |
+
+## Amendment 1 — a Stop sends no write-now signal (Ruling 383, 2026-12-29)
+
+A Stop ends the run and sends no write-now signal, so the app-owned control dictionary no longer sets that switch. The protection of
+M1 is unchanged: no system operations, and a home folder the app owns. The dictionary's text is `SolverLauncherPolicy.EmitUserControlDict`;
+this note copies no value from it.

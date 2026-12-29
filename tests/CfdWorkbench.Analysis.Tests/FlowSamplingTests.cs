@@ -21,6 +21,7 @@ internal static class FlowSamplingTests
     {
         Check("Pipeline_FlowSample_ConvergedWing_ReducedIntoTheBundle_RawSampleHeavyNotInFlow", ConvergedWingSampled);
         Check("Pipeline_FlowSample_Failed_LabelKept_FailureNamed_FlowSaysWhy", FailedSampleKeepsLabel);
+        Check("Pipeline_FlowSample_StoppedAtItsTimeLimit_IsKilled", TimedOutSampleIsKilled);
         Check("Pipeline_FlowSample_NotTakenForASectionOrAStoppedSolve", NotTaken);
         LiveMeasure8c31();
     }
@@ -156,6 +157,7 @@ internal static class FlowSamplingTests
                     .ExecuteAsync(CfdRunPipelineTests.BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
 
                 Must(substrate.SampleRequest is not null, $"exit {exitCode}: the step ran");
+                Must(!substrate.CancelCalled, $"exit {exitCode}: a step that ended by itself needs no kill");
                 Must(outcome.ConvergedLabel is { } label
                      && label == CfdRunStateMachine.FormatConvergedLabel(outcome.Run.ResidualSummary, true, outcome.Run.MeshGate)
                      && outcome.Run.CurrentState == CfdRunState.Completed, $"exit {exitCode}: the run keeps its state and its converged label");
@@ -171,6 +173,22 @@ internal static class FlowSamplingTests
             }
             finally { Directory.Delete(root, recursive: true); }
         }
+    }
+
+    /// <summary>G-05: a sampling step stopped at its time limit is ended inside the distro too; the runner's limit ends wsl.exe only.</summary>
+    private static void TimedOutSampleIsKilled()
+    {
+        string root = NewRoot();
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var substrate = new SamplingSubstrate(root, _ => new SubstrateProcessResult(-1, "", "", Cancelled: false, TimedOut: true, 50));
+            var outcome = new CfdCasePipelineService(session, substrate)
+                .ExecuteAsync(CfdRunPipelineTests.BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+            Must(outcome.FlowSample is { Succeeded: false } && outcome.ConvergedLabel is not null, "the sample failed and the run keeps its label: " + outcome.FlowSample);
+            Must(substrate.CancelCalled, "the sampling kill was issued");
+        }
+        finally { Directory.Delete(root, recursive: true); }
     }
 
     private static void NotTaken()
@@ -217,6 +235,7 @@ internal static class FlowSamplingTests
             { OnSolveOutputs = UseFixtureWallSample, SolveTimesOut = solveTimesOut, DistroCores = 16 };
 
         public string? CaseDirectory => inner.LastCaseDirectory;
+        public bool CancelCalled => inner.CancelCalled;
         public SubstrateStepRequest? SampleRequest { get; private set; }
 
         public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct) =>

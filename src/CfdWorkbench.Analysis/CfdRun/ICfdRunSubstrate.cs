@@ -115,20 +115,19 @@ public interface ICfdRunSubstrate
 /// </summary>
 public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
 {
-    /// <summary>How long a cancelled solve may take to write its last state and stop by itself before it is terminated.</summary>
-    // simplify: 2 s, so with the runner's 2 s grace the solver ends inside the spec's 5 s (cli-centric-cfd-studio.md, Stop Run). A large
-    // case may not finish its write in that time; raise it when a ruling lets a cancel take longer.
-    internal static readonly TimeSpan WriteNowWait = TimeSpan.FromSeconds(2);
+    /// <summary>The bounded wait of a Stop: for the host process to end after the kills, then for the run's processes before KILL (Ruling 385 D7).</summary>
+    public static readonly TimeSpan StopWait = TimeSpan.FromSeconds(2);
+
+    /// <summary>The longest a TERM call may hold up the host kill that follows it: a distro that does not answer must not keep the run alive.</summary>
+    private static readonly TimeSpan TermCallLimit = TimeSpan.FromSeconds(2);
 
     private readonly SolverLauncher launcher;
     private readonly IProcessRunner processRunner;
     private readonly SetupOs hostOs;
     private readonly string appDataRoot;
     private readonly string activationPathOrDistro;
-    private readonly ConcurrentDictionary<string, ActiveStep> activeRuns = new(StringComparer.Ordinal);
-
-    /// <summary>A step that is running: its cancel, and the task that completes when it has ended.</summary>
-    private sealed record ActiveStep(CancellationTokenSource Cancel, TaskCompletionSource Ended);
+    /// <summary>The runs whose stopped step already took a TERM, so the cancel that follows goes on to the wait and the scan.</summary>
+    private readonly ConcurrentDictionary<string, bool> termTaken = new(StringComparer.Ordinal);
 
     public LocalCfdRunSubstrate(
         string appDataRoot,
@@ -182,31 +181,23 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             throw new ContractError("CFD-BACKEND-UNSUPPORTED",
                 $"Backend {request.Backend} is not supported; the only backend is OpenFOAM ESI v2512 in WSL2 (ADR-0014).");
 
-        using var runCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var active = new ActiveStep(runCts, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
-        activeRuns[request.RunKey] = active;
         var watch = Stopwatch.StartNew();
         try
         {
             return request.Step switch
             {
-                SubstrateStepKind.Mesh => await MeshAsync(request, runCts.Token).ConfigureAwait(false),
-                SubstrateStepKind.CheckMesh => await CheckMeshAsync(request, [], runCts.Token).ConfigureAwait(false),
-                SubstrateStepKind.SampleFlow => await SampleFlowAsync(request, runCts.Token).ConfigureAwait(false),
+                SubstrateStepKind.Mesh => await MeshAsync(request, ct).ConfigureAwait(false),
+                SubstrateStepKind.CheckMesh => await CheckMeshAsync(request, [], ct).ConfigureAwait(false),
+                SubstrateStepKind.SampleFlow => await SampleFlowAsync(request, ct).ConfigureAwait(false),
                 _ => File.Exists(Path.Combine(request.CaseDirectory, StructuredCase.DecomposeParDictPath))
-                    ? await ParallelSolveAsync(request, runCts.Token).ConfigureAwait(false)
-                    : await RunSolverAsync(request, OpenFoamApp.SimpleFoam, request.TypedArgs, runCts.Token).ConfigureAwait(false)
+                    ? await ParallelSolveAsync(request, ct).ConfigureAwait(false)
+                    : await RunAppAsync(request, OpenFoamApp.SimpleFoam, request.TypedArgs, ct).ConfigureAwait(false)
             };
         }
         catch (OperationCanceledException)
         {
             // Cancelled while this process built or read the mesh: the step ends as it does when the solver's process is killed.
             return new SubstrateProcessResult(-1, "", "", Cancelled: true, TimedOut: false, watch.ElapsedMilliseconds);
-        }
-        finally
-        {
-            activeRuns.TryRemove(request.RunKey, out _);
-            active.Ended.SetResult();
         }
     }
 
@@ -338,7 +329,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             if (Failed(decompose)) return Combine(done, decompose);
         }
         string ranks = StructuredCase.Ranks.ToString(CultureInfo.InvariantCulture);
-        var solve = await RunSolverAsync(request with { Timeout = request.Timeout ?? StructuredCase.SolveTimeout }, OpenFoamApp.MpiRun,
+        var solve = await RunAppAsync(request with { Timeout = request.Timeout ?? StructuredCase.SolveTimeout }, OpenFoamApp.MpiRun,
             ["--allow-run-as-root", "-np", ranks, SolverLauncherPolicy.BinaryName(OpenFoamApp.SimpleFoam), "-parallel", .. request.TypedArgs ?? []],
             ct).ConfigureAwait(false);
         done.Add(solve);
@@ -354,44 +345,36 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     }
 
     /// <summary>
-    /// Runs the solver. A cancel first asks it to write its last state and stop (<see cref="AskToWriteAsync"/>) and gives it
-    /// <see cref="WriteNowWait"/> in all; only then is the process ended (FR-211).
+    /// Runs one process of a step. A Stop ends it in the order of Ruling 385 D7: TERM in the distro to the run key, then the host process
+    /// tree, which the runner kills and waits for. It asks for no write: a stopped run keeps its last complete periodic one.
     /// </summary>
-    private async Task<SubstrateProcessResult> RunSolverAsync(SubstrateStepRequest request, OpenFoamApp app, IReadOnlyList<string>? typedArgs, CancellationToken ct)
+    private async Task<ProcessRunResult> RunStoppableAsync(string runKey, ProcessRunRequest request, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        using var end = new CancellationTokenSource();
-        var running = RunAppAsync(request, app, typedArgs, end.Token);
-        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var registration = ct.Register(() => cancelled.TrySetResult());
-        if (await Task.WhenAny(running, cancelled.Task).ConfigureAwait(false) == running) return await running.ConfigureAwait(false);
-
-        var limit = Task.Delay(WriteNowWait, CancellationToken.None);
-        var asked = AskToWriteAsync(request.RunKey);
-        if (await Task.WhenAny(asked, limit).ConfigureAwait(false) == asked && await asked.ConfigureAwait(false))
-            await Task.WhenAny(running, limit).ConfigureAwait(false);
-        await end.CancelAsync().ConfigureAwait(false);
-        return await running.ConfigureAwait(false) with { Cancelled = true };
+        using var endHost = new CancellationTokenSource();
+        var running = processRunner.RunAsync(request, endHost.Token);
+        try { return await running.WaitAsync(ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            if (await SignalAsync(runKey, "TERM", TermCallLimit).ConfigureAwait(false)) termTaken[runKey] = true;
+            await endHost.CancelAsync().ConfigureAwait(false);
+            return await running.ConfigureAwait(false) with { Cancelled = true };
+        }
     }
 
     /// <summary>
-    /// Sends the run's stopAtWriteNowSignal to its simpleFoam processes: they write the current state and end. The pattern is anchored to
-    /// the process that is simpleFoam, because the signal ends mpirun and the wrappers, whose command lines hold the run key too.
-    /// False when no solver took it (none has started, or the distro did not answer).
+    /// Signals every process in the distro whose command line holds the run key; true when at least one took it. A call that throws is a
+    /// signal not sent: the steps after it (the host kill, the scan) still run (G-06).
     /// </summary>
-    private async Task<bool> AskToWriteAsync(string runKey)
+    private async Task<bool> SignalAsync(string runKey, string signal, TimeSpan? limit = null)
     {
         if (hostOs != SetupOs.Windows) return false;
         try
         {
-            var sent = await DistroAsync(["/usr/bin/pkill", "-" + SolverLauncherPolicy.StopAtWriteNowSignal.ToString(CultureInfo.InvariantCulture),
-                "-f", "--", "^([^ ]*/)?" + SolverLauncherPolicy.BinaryName(OpenFoamApp.SimpleFoam) + " .*" + runKey], CancellationToken.None).ConfigureAwait(false);
-            return sent.ExitCode == 0;
+            // pkill: 0 = signalled at least one process, 1 = none matched
+            return (await DistroAsync(["/usr/bin/pkill", "-" + signal, "-f", "--", runKey], CancellationToken.None, limit).ConfigureAwait(false)).ExitCode == 0;
         }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
-        {
-            return false;   // wsl.exe did not start: the cancel goes on to end the process
-        }
+        catch (Exception) { return false; }
     }
 
     /// <summary>FR-114: the solver ended cleanly and reconstructPar did not, so the record names reconstructPar, not the solver.</summary>
@@ -526,9 +509,9 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             stepArgs.Add(SolverLauncherPolicy.ToWslPath(request.CaseDirectory));
         }
         var cmd = SolverLauncherPolicy.BuildArgv(hostOs, activationPathOrDistro, app, stepArgs, wslHome, measurePeakRss: true);
-        var res = await processRunner.RunAsync(new ProcessRunRequest(
+        var res = await RunStoppableAsync(request.RunKey, new ProcessRunRequest(
             cmd.Executable, cmd.Arguments, request.CaseDirectory, CleanEnvironment(request.HomeDirectory),
-            request.Timeout ?? TimeSpan.FromMinutes(30), TimeSpan.FromSeconds(2)), ct).ConfigureAwait(false);
+            request.Timeout ?? TimeSpan.FromMinutes(30), StopWait), ct).ConfigureAwait(false);
         TryWriteLog(request.CaseDirectory, logName ?? SolverLauncherPolicy.BinaryName(app), res.StandardOutput + res.StandardError);
         return new SubstrateProcessResult(res.ExitCode, res.StandardOutput, res.StandardError, res.Cancelled, res.TimedOut, res.DurationMs,
             PeakRssBytes: OpenFoamMeshLog.ParsePeakRssBytes(res.StandardError));
@@ -547,35 +530,21 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     }
 
     /// <summary>
-    /// Cancel inside the distro. A step that still runs is cancelled and ends first (a solve is asked to write its last state, FR-211).
-    /// Then SIGTERM to every process whose command line holds the run key, a bounded wait, then SIGKILL to any survivor (<see cref="SubstrateCancelResult.TreeKillEscalated"/> is true only then), then a scan.
+    /// The end of a Stop or a time limit, after the step has ended: TERM in the distro unless the stopped step's own was taken, scans until
+    /// nothing holds the run key or the bounded wait is over, then KILL to any survivor (<see cref="SubstrateCancelResult.TreeKillEscalated"/>
+    /// is true only then) and scans again.
     /// </summary>
     public async Task<SubstrateCancelResult> CancelRunAsync(string runKey, TimeSpan boundedWait, CancellationToken ct)
     {
         SolverLauncherPolicy.ValidateRunKey(runKey);
         var sw = Stopwatch.StartNew();
-        bool killSent = false;
-        if (activeRuns.TryGetValue(runKey, out var active))
-        {
-            killSent = true;
-            try { await active.Cancel.CancelAsync().ConfigureAwait(false); }
-            catch (ObjectDisposedException) { }
-            await Task.WhenAny(active.Ended.Task, Task.Delay(WriteNowWait + boundedWait, ct)).ConfigureAwait(false);
-        }
-
-        if (hostOs != SetupOs.Windows)
-            return new SubstrateCancelResult(killSent, false, sw.ElapsedMilliseconds, new OrphanScanResult(runKey, [], ScanFailed: true));
-
-        var term = await DistroAsync(["/usr/bin/pkill", "-TERM", "-f", "--", runKey], ct).ConfigureAwait(false);
-        killSent |= term.ExitCode == 0;   // pkill: 0 = signalled at least one process, 1 = none matched
-
+        bool killSent = termTaken.TryRemove(runKey, out _) || await SignalAsync(runKey, "TERM").ConfigureAwait(false);
         var scan = await WaitForCleanAsync(runKey, boundedWait, ct).ConfigureAwait(false);
         bool escalated = false;
-        if (!scan.Clean && !scan.ScanFailed)
+        if (!scan.Clean)
         {
-            var kill = await DistroAsync(["/usr/bin/pkill", "-KILL", "-f", "--", runKey], ct).ConfigureAwait(false);
-            escalated = kill.ExitCode == 0;
-            scan = await WaitForCleanAsync(runKey, TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+            escalated = await SignalAsync(runKey, "KILL").ConfigureAwait(false);
+            scan = await WaitForCleanAsync(runKey, boundedWait, ct).ConfigureAwait(false);
         }
         sw.Stop();
         return new SubstrateCancelResult(killSent, escalated, sw.ElapsedMilliseconds, scan);
@@ -604,7 +573,9 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         SolverLauncherPolicy.ValidateRunKey(runKey);
         ct.ThrowIfCancellationRequested();
         if (hostOs != SetupOs.Windows) return new OrphanScanResult(runKey, [], ScanFailed: true);
-        var ps = await DistroAsync(["/usr/bin/ps", "-ww", "-eo", "pid,args"], ct).ConfigureAwait(false);
+        ProcessRunResult ps;
+        try { ps = await DistroAsync(["/usr/bin/ps", "-ww", "-eo", "pid,args"], ct).ConfigureAwait(false); }
+        catch (Exception) when (!ct.IsCancellationRequested) { return new OrphanScanResult(runKey, [], ScanFailed: true); }
         if (ps.ExitCode != 0) return new OrphanScanResult(runKey, [], ScanFailed: true);
         var pids = new List<int>();
         foreach (string line in ps.StandardOutput.Split('\n'))
@@ -627,13 +598,13 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         }
     }
 
-    private Task<ProcessRunResult> DistroAsync(IReadOnlyList<string> argv, CancellationToken ct)
+    private Task<ProcessRunResult> DistroAsync(IReadOnlyList<string> argv, CancellationToken ct, TimeSpan? limit = null)
     {
         var args = new List<string> { "-d", activationPathOrDistro, "-u", "root", "-e" };
         args.AddRange(argv);
         Directory.CreateDirectory(appDataRoot);
         return processRunner.RunAsync(new ProcessRunRequest("wsl.exe", args, appDataRoot, CleanEnvironment(appDataRoot),
-            TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(2)), ct);
+            limit ?? TimeSpan.FromSeconds(60), StopWait), ct);
     }
 
     private IReadOnlyDictionary<string, string> CleanEnvironment(string home)

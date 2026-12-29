@@ -55,6 +55,13 @@ public sealed class CfdCasePipelineService
     public const string SolverOutputLost =
         "The solver's output was not captured, so its build and its turbulence limits could not be checked. There is no result; the case files are kept."; // COPY-2000
 
+    /// <summary>The code of a run whose solver output was lost (G-04): not a setup fault, so not smoke.banner.</summary>
+    public const string OutputLostCode = "CFD-OUTPUT-LOST";
+
+    /// <summary>A mesh step stopped at its time limit; the argument is minutes.</summary>
+    public const string MeshTimeLimitFormat =
+        "The mesh was stopped at its time limit after {0:0.0} min, so nothing was solved; the case files are kept."; // COPY-2005
+
     /// <summary>A mesh step that ended with a code and no reason of its own.</summary>
     public const string MeshExitFormat =
         "The mesh could not be built (mesher code {0}), so nothing was solved. Open the Run area and choose Explain this failure."; // COPY-2001
@@ -62,6 +69,10 @@ public sealed class CfdCasePipelineService
     /// <summary>A solve step that ended with a code and no reason of its own.</summary>
     public const string SolveExitFormat =
         "The solver stopped before it finished (solver code {0}), so there is no result. Open the Run area and choose Explain this failure."; // COPY-2002
+
+    /// <summary>Added to the reason of a run whose processes could not be seen to end (G-06).</summary>
+    public const string KillNotConfirmed =
+        " The kill inside the solver's Linux system was not confirmed, so the solver may still be running."; // COPY-2004
 
     /// <summary>Where the staged case carries the wing surface that system/snappyHexMeshDict refers to.</summary>
     public const string WingStlPath = "constant/triSurface/wing.stl";
@@ -136,7 +147,8 @@ public sealed class CfdCasePipelineService
         string caseModelHash = model.ComputeCaseModelHash();
         string runKey = model.ComputeCaseKey();
         string meshHash = model.ComputeMeshHash();
-        TimeSpan waitCap = cancelBoundedWait ?? TimeSpan.FromSeconds(5);
+        TimeSpan waitCap = cancelBoundedWait ?? LocalCfdRunSubstrate.StopWait;
+        using var stop = new StopRequest(ct);
 
         // A run started past a setup refusal says so in its first event, so the record carries it (Ruling 345 item 2).
         IReadOnlyList<CfdRunStateEvent> events = [CfdRunStateMachine.CreatePending(runId, clock.GetUtcNow()) with { Code = startNote?.Code, Reason = startNote?.Reason }];
@@ -252,17 +264,19 @@ public sealed class CfdCasePipelineService
 
         if (meshStep.Cancelled || ct.IsCancellationRequested)
         {
-            var cancelRes = await ExecuteCancelEscalationAsync(runKey, waitCap);
-            events = CfdRunStateMachine.TransitionToCancelled(events, clock.GetUtcNow(), "Cancelled during meshing.");
+            var cancelRes = await ExecuteCancelEscalationAsync(runKey, waitCap, stop);
+            events = CfdRunStateMachine.TransitionToCancelled(events, clock.GetUtcNow(), "Cancelled during meshing." + Unconfirmed(cancelRes));
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                 null, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
                 null, events, [], cancelRes);
         }
         if (meshStep.ExitCode != 0 || meshStep.FailureReason is not null)
         {
-            var killed = meshStep.TimedOut ? await ExecuteCancelEscalationAsync(runKey, waitCap) : null;
+            var killed = meshStep.TimedOut ? await ExecuteCancelEscalationAsync(runKey, waitCap, stop) : null;
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-MESH-FAILED",
-                meshStep.FailureReason ?? string.Format(CultureInfo.InvariantCulture, MeshExitFormat, meshStep.ExitCode));
+                (meshStep.FailureReason ?? (meshStep.TimedOut
+                    ? string.Format(CultureInfo.InvariantCulture, MeshTimeLimitFormat, meshStep.DurationMs / 6e4)
+                    : string.Format(CultureInfo.InvariantCulture, MeshExitFormat, meshStep.ExitCode))) + Unconfirmed(killed));
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                 null, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
                 null, events, [], killed);
@@ -327,7 +341,7 @@ public sealed class CfdCasePipelineService
         return await ExecuteSolveAndHarvestAsync(
             model, capability, runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash,
             stage.CaseDirectory, stage.HomeDirectory, stage.ManifestHash, meshGate, meshStep.ObservedMeshMetrics, meshStep.CheckMesh?.Cells,
-            meshGateOptions, events, startFromLatestTime: false, waitCap, ct);
+            meshGateOptions, events, startFromLatestTime: false, waitCap, stop, ct);
     }
 
     /// <summary>
@@ -396,13 +410,14 @@ public sealed class CfdCasePipelineService
         events = CfdRunStateMachine.AppendEvent(events, CfdRunState.Readiness, clock.GetUtcNow());
 
         using var awake = StayAwake.Hold("A CFD run is in progress");
+        using var stop = new StopRequest(ct);
         caseDirectoryNow = caseDirectory;
         string homeDir = Path.Combine(caseDirectory, ".home");
         return await ExecuteSolveAndHarvestAsync(
             model, capability, runId, priorRun.RunId, priorRun.ExperimentId, priorRun.CaseIndex,
             runKey, model.ComputeCaseModelHash(), model.ComputeMeshHash(),
             caseDirectory, homeDir, validation.ManifestHash!, priorRun.MeshGate, null, priorRun.Resources.Cells, null,
-            events, startFromLatestTime: true, TimeSpan.FromSeconds(5), ct);
+            events, startFromLatestTime: true, LocalCfdRunSubstrate.StopWait, stop, ct);
     }
 
     /// <summary>App-quit / relaunch recovery scan (F7 node S3): checks any non-terminal stored runs for surviving orphans.</summary>
@@ -445,6 +460,7 @@ public sealed class CfdCasePipelineService
         IReadOnlyList<CfdRunStateEvent> events,
         bool startFromLatestTime,
         TimeSpan cancelBoundedWait,
+        StopRequest stop,
         CancellationToken ct)
     {
         events = CfdRunStateMachine.AppendEvent(events, CfdRunState.Solving, clock.GetUtcNow());
@@ -462,25 +478,38 @@ public sealed class CfdCasePipelineService
 
         if (solveStep.Cancelled || ct.IsCancellationRequested)
         {
-            var cancelRes = await ExecuteCancelEscalationAsync(runKey, cancelBoundedWait);
-            events = CfdRunStateMachine.TransitionToCancelled(events, clock.GetUtcNow(), "Cancelled by user request; partial outputs retained.");
+            var cancelRes = await ExecuteCancelEscalationAsync(runKey, cancelBoundedWait, stop);
+            events = CfdRunStateMachine.TransitionToCancelled(events, clock.GetUtcNow(), "Cancelled by user request; partial outputs retained." + Unconfirmed(cancelRes));
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                 preSolveMeshGate, null, resources, null, events, [], cancelRes);
         }
 
         // FR-211: the runner's time limit ends wsl.exe only; the run's processes are ended inside the distro.
-        var killed = solveStep.TimedOut ? await ExecuteCancelEscalationAsync(runKey, cancelBoundedWait) : null;
+        var killed = solveStep.TimedOut ? await ExecuteCancelEscalationAsync(runKey, cancelBoundedWait, stop) : null;
 
         // FR-210: a clean exit without the solver's output has no evaluated banner and no evaluated bounding, so it fails here. A step that
         // failed keeps its own reason (the time limit, a named step): a killed solver often leaves no output.
         bool outputLost = string.IsNullOrWhiteSpace(solveStep.StandardOutput);
-        if (capability.Backend == CfdBackendKind.OpenFoamEsi && (!outputLost || solveStep.ExitCode == 0))
+        if (capability.Backend == CfdBackendKind.OpenFoamEsi && outputLost && solveStep.ExitCode == 0)
+        {
+            session.RecordCfdEvent("solver.process", "output-lost", solveWatch.Elapsed.TotalMilliseconds, new CfdTelemetry
+            {
+                RunKey12 = runKey[..12],
+                Backend = model.BackendPin.Backend,
+                Ranks = resources.Ranks,
+                DurationMs = resources.WallMs,
+                Outcome = "output-lost"
+            });
+            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), OutputLostCode, SolverOutputLost);
+            return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
+                preSolveMeshGate, null, resources, null, events, [], null);
+        }
+        if (capability.Backend == CfdBackendKind.OpenFoamEsi && !outputLost)
         {
             var banner = SolverLauncherPolicy.ParseMasterBanner(solveStep.StandardOutput, model.BackendPin.BuildId, !model.BackendPin.VerifiedInstall);
             if (!banner.Passed)
             {
-                events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), banner.CauseCode ?? "smoke.banner",
-                    outputLost ? SolverOutputLost : banner.Reason);
+                events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), banner.CauseCode ?? "smoke.banner", banner.Reason);
                 return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                     preSolveMeshGate, null, resources, null, events, [], killed);
             }
@@ -489,7 +518,7 @@ public sealed class CfdCasePipelineService
         if (solveStep.ExitCode != 0)
         {
             string reason = solveStep.TimedOut
-                ? string.Create(CultureInfo.InvariantCulture, $"The solve was stopped at its time limit after {solveStep.DurationMs / 3.6e6:0.0} h; its partial outputs are kept.")
+                ? string.Create(CultureInfo.InvariantCulture, $"The solve was stopped at its time limit after {solveStep.DurationMs / 3.6e6:0.0} h; its partial outputs are kept.") + Unconfirmed(killed)
                 : solveStep.FailureReason is { Length: > 0 } named ? named : string.Format(CultureInfo.InvariantCulture, SolveExitFormat, solveStep.ExitCode);
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-SOLVE-FAILED", reason);
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
@@ -553,7 +582,7 @@ public sealed class CfdCasePipelineService
             ? CfdRunState.Completed
             : CfdRunState.CompletedResidualNotMet;
         events = CfdRunStateMachine.AppendEvent(events, terminalState, clock.GetUtcNow(),
-            reason: CfdRunStateMachine.CriterionShortfall(harvested.ResidualSummary));
+            reason: CfdRunStateMachine.CriterionShortfall(harvested.ResidualSummary, harvested.SolverLogReadTo));
 
         session.RecordCfdEvent("solver.process", terminalState == CfdRunState.Completed ? "completed" : "residual-not-met",
             solveWatch.Elapsed.TotalMilliseconds, new CfdTelemetry
@@ -587,7 +616,7 @@ public sealed class CfdCasePipelineService
         var sampling = now with { State = outcome.Run.CurrentState, Iteration = null, Cl = null, Cd = null, SamplingElapsed = TimeSpan.Zero };
         progress?.Report(sampling);
         var sampleWatch = Stopwatch.StartNew();
-        var sampled = SampleFlowAsync(runKey, caseDirectory, homeDirectory, capability.Backend, cancelBoundedWait, ct);
+        var sampled = SampleFlowAsync(runKey, caseDirectory, homeDirectory, capability.Backend, cancelBoundedWait, stop, ct);
         if (progress is not null)
             while (await Task.WhenAny(sampled, Task.Delay(ProgressInterval, CancellationToken.None)) != sampled)
                 progress.Report(sampling with { SamplingElapsed = sampleWatch.Elapsed });
@@ -599,7 +628,7 @@ public sealed class CfdCasePipelineService
     /// is returned by name (<see cref="FlowFieldSampling.FailedCode"/>, words that name the velocity sampling) and recorded as the
     /// <c>cfd.flow-sample</c> event; the flow view then keeps its reason that the run did not sample the velocity.
     /// </summary>
-    private async Task<CfdFlowSample> SampleFlowAsync(string runKey, string caseDirectory, string homeDirectory, CfdBackendKind backend, TimeSpan boundedWait, CancellationToken ct)
+    private async Task<CfdFlowSample> SampleFlowAsync(string runKey, string caseDirectory, string homeDirectory, CfdBackendKind backend, TimeSpan boundedWait, StopRequest stop, CancellationToken ct)
     {
         var watch = Stopwatch.StartNew();
         CfdFlowSample sample;
@@ -607,7 +636,7 @@ public sealed class CfdCasePipelineService
         {
             string time = await Task.Run(() => FlowFieldSampling.WriteDictionary(caseDirectory), CancellationToken.None);
             var step = await substrate.ExecuteStepAsync(new SubstrateStepRequest(runKey, caseDirectory, homeDirectory, backend, SubstrateStepKind.SampleFlow), ct);
-            if (step.TimedOut || step.Cancelled) await ExecuteCancelEscalationAsync(runKey, boundedWait);
+            if (step.TimedOut || step.Cancelled) await ExecuteCancelEscalationAsync(runKey, boundedWait, stop);
             sample = FlowFieldSampling.Judge(caseDirectory, time, step);
         }
         catch (ContractError e)
@@ -641,18 +670,42 @@ public sealed class CfdCasePipelineService
         }
     }
 
-    private async Task<SubstrateCancelResult> ExecuteCancelEscalationAsync(string runKey, TimeSpan boundedWait)
+    /// <summary>
+    /// Ends the run's processes in the distro. A substrate that throws counts as a kill that was not confirmed: the run still ends with its
+    /// record (G-06). The event's duration is the time from the user's request to the clean scan; without a request (a time limit) or a
+    /// clean scan it is null, Not recorded.
+    /// </summary>
+    private async Task<SubstrateCancelResult> ExecuteCancelEscalationAsync(string runKey, TimeSpan boundedWait, StopRequest stop)
     {
-        var cancelRes = await substrate.CancelRunAsync(runKey, boundedWait, CancellationToken.None);
+        SubstrateCancelResult cancelRes;
+        try { cancelRes = await substrate.CancelRunAsync(runKey, boundedWait, CancellationToken.None); }
+        catch (Exception) { cancelRes = new SubstrateCancelResult(false, false, 0, new OrphanScanResult(runKey, [], ScanFailed: true)); }
+        double? toClean = cancelRes.OrphanScan.Clean ? stop.ElapsedMs : null;
         session.RecordCfdEvent("cfd.cancel", cancelRes.OrphanScan.Clean ? "cancelled" : "orphans-remaining",
-            cancelRes.WaitDurationMs, new CfdTelemetry
+            toClean, new CfdTelemetry
             {
                 RunKey12 = runKey[..12],
-                DurationMs = cancelRes.WaitDurationMs,
+                DurationMs = toClean,
                 OrphansFound = cancelRes.OrphanScan.SurvivingPids.Count,
                 Outcome = cancelRes.OrphanScan.Clean ? "cancelled" : "orphans-remaining"
             });
         return cancelRes;
+    }
+
+    private static string Unconfirmed(SubstrateCancelResult? killed) => killed is { OrphanScan.Clean: false } ? KillNotConfirmed : "";
+
+    /// <summary>When the user asked for the Stop: the moment the run's token was cancelled.</summary>
+    private sealed class StopRequest : IDisposable
+    {
+        private readonly CancellationTokenRegistration registration;
+        private long requestedAt;
+
+        public StopRequest(CancellationToken ct) => registration = ct.Register(() => Volatile.Write(ref requestedAt, Stopwatch.GetTimestamp()));
+
+        /// <summary>Milliseconds since the request; null when there was none.</summary>
+        public double? ElapsedMs => Volatile.Read(ref requestedAt) is var at and not 0 ? Stopwatch.GetElapsedTime(at).TotalMilliseconds : null;
+
+        public void Dispose() => registration.Dispose();
     }
 
     private CfdPipelineOutcome PersistTerminal(
