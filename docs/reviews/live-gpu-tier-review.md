@@ -36,12 +36,12 @@ The tier is a D3Q19 lattice on a fixed 128×96×64 or 64×48×32 tunnel, with BG
 
 | Item | What the line does | Confidence |
 | --- | --- | --- |
-| Lattice | D3Q19 velocities, opposites, and weights `1/3`, `1/18`, `1/36` | Verified |
-| Lattice speed | `LatticeU0 = 0.085f`. Rebuild writes `UInfX/Y/Z` from this times angle, not from knots | Verified |
-| BGK rate | `LatticeOmegaBgk = 1.93f`, uploaded as `OmegaBgk` | Verified |
-| Smagorinsky constant | `LatticeCsSmag = 0.14f` | Verified |
-| Equilibrium | `W * rho * (1 + 3*cu + 4.5*cu*cu - 1.5*uu)` on the CPU and in `Feq` | Verified |
-| Grids | Auto on a hardware device is `128×96×64`. Compact, and Auto otherwise, is `64×48×32` | Verified |
+| Lattice | D3Q19 velocities, opposites, and weights `1/3`, `1/18`, `1/36` `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:33` (`C19X`) | Verified |
+| Lattice speed | `LatticeU0 = 0.085f`. Rebuild writes `UInfX/Y/Z` from this times angle, not from knots `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:18` (`LatticeU0`) | Verified |
+| BGK rate | `LatticeOmegaBgk = 1.93f`, uploaded as `OmegaBgk` `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:19` (`LatticeOmegaBgk`) | Verified |
+| Smagorinsky constant | `LatticeCsSmag = 0.14f` `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:20` (`LatticeCsSmag`) | Verified |
+| Equilibrium | `W * rho * (1 + 3*cu + 4.5*cu*cu - 1.5*uu)` on the CPU and in `Feq` `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2045` (`3.0f * cu`) | Verified |
+| Grids | Auto on a hardware device is `128×96×64`. Compact, and Auto otherwise, is `64×48×32` `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:144` (`Interactive`) | Verified |
 
 Citations: `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:33` (`C19X`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:37` (`W19`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:18` (`LatticeU0`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:661` (`uInfX`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:19` (`LatticeOmegaBgk`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:20` (`LatticeCsSmag`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2045` (`3.0f * cu`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2230` (`3.0f * cu`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:144` (`Interactive`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:145` (`Compact`).
 
@@ -49,8 +49,8 @@ The class comment and `TurbulenceModelLabel` say "Regularized Smagorinsky LES". 
 
 | Path | Collision line | Confidence |
 | --- | --- | --- |
-| CPU | `col = fq[q] - omega * (fq[q] - eq[q])` | Verified |
-| GPU | `collided = f[q3] - omega * (f[q3] - feqArr[q3])` | Verified |
+| CPU | `col = fq[q] - omega * (fq[q] - eq[q])` `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1909` (`col`) | Verified |
+| GPU | `collided = f[q3] - omega * (f[q3] - feqArr[q3])` `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2430` (`collided`) | Verified |
 
 Citations: `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuContracts.cs:14` (`TurbulenceModelLabel`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1903` (`tauEff`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1909` (`col`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2422` (`tauEff`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2430` (`collided`).
 
@@ -64,12 +64,12 @@ The steady estimate is a different model. `BuildGeometryAeroBasis` solves a prod
 
 | Step | Line | Confidence |
 | --- | --- | --- |
-| Dynamic pressure | `q = 0.5 * currentWater.Rho * speedMps * speedMps` | Verified |
-| Lattice Cp denominator | `cpDenom = 1.5f * LatticeU0 * LatticeU0` and the same in the harvest kernel | Verified |
-| Anchors | −4° with `includeViscousCoupling: false`, 0° and +6° with it true, reference 16 knots | Verified |
-| Extrapolation | `t = alphaDeg / 6.0` when `alphaDeg >= 0`, with no clamp | Verified |
-| Operating Re | `speedMps * chord / water.Nu`, floored at 25,000 | Verified |
-| Effective angle clamp | `Math.Clamp(currentAlphaDeg + currentPitchDeg, -12.0, 20.0)` | Verified |
+| Dynamic pressure | `q = 0.5 * currentWater.Rho * speedMps * speedMps` `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:727` (`q`) | Verified |
+| Lattice Cp denominator | `cpDenom = 1.5f * LatticeU0 * LatticeU0` and the same in the harvest kernel `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1971` (`cpDenom`) | Verified |
+| Anchors | −4° with `includeViscousCoupling: false`, 0° and +6° with it true, reference 16 knots `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1606` (`includeViscousCoupling: false`) | Verified |
+| Extrapolation | `t = alphaDeg / 6.0` when `alphaDeg >= 0`, with no clamp `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1711` (`t`) | Verified |
+| Operating Re | `speedMps * chord / water.Nu`, floored at 25,000 `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1740` (`reByEta`) | Verified |
+| Effective angle clamp | `Math.Clamp(currentAlphaDeg + currentPitchDeg, -12.0, 20.0)` `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:730` (`effectiveAlphaDeg`) | Verified |
 
 Citations: `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:31` (`KnotsToMps`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:727` (`q`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:741` (`invCsScale`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1971` (`cpDenom`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2542` (`cpDenom`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1592` (`refSpeedKnots`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1606` (`includeViscousCoupling: false`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1711` (`t`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1740` (`reByEta`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:730` (`effectiveAlphaDeg`).
 
@@ -111,13 +111,13 @@ At a few tens of cells per chord, D3Q19 on this stencil can carry a low-Mach (`M
 
 | Face or body | Treatment | Confidence |
 | --- | --- | --- |
-| Solid cell | Rest equilibrium, velocity 0, density 1 | Verified |
-| Newly uncovered cell (`mask & 3 == 2`) | One step filled from face-neighbor fluid, then the bit is cleared | Verified |
-| `x = 0` and the four side faces | Freestream equilibrium at `UInf`. The GPU comment says "slip-free". The assignment is a Dirichlet state, not a slip wall | Verified |
-| Last six `x` cells | Sponge `0.35 * (ix - (nx - 6)) / 6` toward freestream equilibrium | Verified |
-| Fluid cell whose source is solid | Opposite population (link bounce-back) | Verified |
-| Lattice speed cap | If `|u| > 0.23`, scale to 0.23 | Verified |
-| Density cap | `rho` clamped to `[0.78, 1.30]` | Verified |
+| Solid cell | Rest equilibrium, velocity 0, density 1 `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1821` (`CpuFeq`) | Verified |
+| Newly uncovered cell (`mask & 3 == 2`) | One step filled from face-neighbor fluid, then the bit is cleared `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2317` (`HealWasSolidFlag`) | Verified |
+| `x = 0` and the four side faces | Freestream equilibrium at `UInf`. The GPU comment says "slip-free". The assignment is a Dirichlet state, not a slip wall `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2362` (`id.x == 0u`) | Verified |
+| Last six `x` cells | Sponge `0.35 * (ix - (nx - 6)) / 6` toward freestream equilibrium `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1905` (`sponge`) | Verified |
+| Fluid cell whose source is solid | Opposite population (link bounce-back) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1869` (`Opp19`) | Verified |
+| Lattice speed cap | If `|u| > 0.23`, scale to 0.23 `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1881` (`0.23f`) | Verified |
+| Density cap | `rho` clamped to `[0.78, 1.30]` `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1878` (`0.78f`) | Verified |
 
 Citations: `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1821` (`CpuFeq`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2311` (`Feq`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1853` (`ix == 0`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2362` (`id.x == 0u`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1905` (`sponge`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2425` (`sponge`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1869` (`Opp19`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2384` (`OPP19`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1881` (`0.23f`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1878` (`0.78f`).
 
@@ -131,11 +131,54 @@ The collide-stream step is the same algorithm: same equilibrium, same BGK-plus-S
 
 | Difference | CPU | GPU | Confidence |
 | --- | --- | --- | --- |
-| Non-finite momentum | Only non-finite `rho` is replaced, by 1, before `u = mom/rho` | Non-finite `rho` or momentum is replaced by freestream | Verified |
-| Heal | Averages stored macro velocity. No extra 0.23 cap on the neighbors | Rebuilds each neighbor from populations and caps each at 0.23 before the average | Verified |
-| Surface probe if only the near sample is fluid | Falls through to freestream. No `4*h` sample | Uses the near sample. If both fail, samples at `4*h`, then freestream | Verified |
-| Field Q and vorticity | Writes the constants `0.12` and `0.20` | Computes `Q` and vorticity from velocity differences | Verified |
+| Non-finite momentum | Only non-finite `rho` is replaced, by 1, before `u = mom/rho` | Non-finite `rho` or momentum is replaced by freestream `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2391` (`Finite1`) | Verified |
+| Heal | Averages stored macro velocity. No extra 0.23 cap on the neighbors | Rebuilds each neighbor from populations and caps each at 0.23 before the average `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1843` (`rAvg`) | Verified |
+| Surface probe if only the near sample is fluid | Falls through to freestream. No `4*h` sample | Uses the near sample. If both fail, samples at `4*h`, then freestream `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1977` (`mNear.W`) | Verified |
+| Field Q and vorticity | Writes the constants `0.12` and `0.20` | Computes `Q` and vorticity from velocity differences `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2005` (`0.12f`) | Verified |
 
 Citations: `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1878` (`float.IsFinite(rho)`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2391` (`Finite1`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1843` (`rAvg`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2344` (`0.23f`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1977` (`mNear.W`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2569` (`mNear.w`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2005` (`0.12f`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2651` (`qCrit`).
 
 When both near and far surface samples are fluid, both paths blend velocity `0.55/0.45` and density `0.65/0.35` at `1.65*h` and `2.80*h`. Citations: `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1978` (`0.55f`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2561` (`0.55f`).
+
+The default water query is `WaterTable.At(18.0, 35.0)` at `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:118` (`WaterTable.At`). A caller can replace it. The 18 °C row itself is Not recorded, as stated above.
+
+## Every number and its readers
+
+A search of `docs/**/*.md` for `0.78`, `0.074`, `0.0090`, `CsSmag`, and `1.93f` found restatements of the lift blend and unrelated numerals. It found no derivation and no paper next to these weights. Recorded source below means a source in this repository other than the expression itself. "none found" means that search plus the opened comments.
+
+`wagner = 1 - 0.28 * exp(-max(1, stepsSinceChange) / 52)` (`src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:771` (`wagner`)). The name is a code identifier. No Wagner-function citation was found. It multiplies the steady part of Cl, the panel part of Cp, and the steady part of the spanwise local Cl.
+
+| Number | Where it is made | What is mixed in | Who can read it | What a person can wrongly take it to be | Recorded source | Confidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| Lift coefficient | `yawDynamicScale * wagner * (0.78 * aero.ClSteady + 0.22 * clLbmRaw)`, with `yawDynamicScale = max(0.75, cos^2 beta)` | 78% of the interpolated vortex-lattice Cl and 22% of the lattice pressure integral, then a startup factor and a yaw factor. Fallback if non-finite: the steady term without the 0.22 | HUD and `/visualize` status print it to three decimals. `FlowArtifactBundle.Cl` and the telemetry `Cl` carry it. Live curves append it | A lattice coefficient, or a solved coefficient, at the printed decimals | none found `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:874` (`0.78`) | Verified |
+| Drag coefficient | `max(0.0045, CdSteady * (1 + 0.14*exp(-steps/45)) + 0.06*clamp(\|form drag\|/(qS), 0, 0.05) + 0.005*sin^2 beta)` | Mostly the rebuilt steady Cd. The lattice form-drag term is capped at 0.003 of Cd. A yaw term is added | HUD prints four decimals. Bundle `Cd`, telemetry `Cd`, live curves | A viscous drag from the lattice | none found `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:875` (`cdTrans`) | Verified |
+| Side force, N | `-0.22 * sin(beta) * q * S * (0.35 + \|Cl\|)` | The blended Cl and the yaw angle. No lattice side-force integral | Telemetry `SideForceNewtons`. The 2D slice check reads a per-metre force that is a different field | A lattice side force | none found `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:881` (`sideForceN`) | Verified |
+| Surface Cp | `0.50 * cpLbm + 0.50 * wagner * (cpPanel ± yaw bias)`, clamped to `[−4.8, 1.15]` | Half the lattice probe Cp (itself clamped to `[−4.5, 1.15]`) and half the interpolated panel Cp, times startup, plus `yawPanelBias = -0.18 * eta * sin(beta)` (lower surface uses `0.8` times that bias) | Coloured surface, section plot, min Cp on the HUD, cavitation tests | The pressure the force integral used. The integral uses `cpLbm` only | none found `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:814` (`cpUp`) | Verified |
+| Skin friction `CfX` and `TauW` | `cfBase = 0.074 / max(30000, Re_local)^0.2`, then `cfBase * (0.62*ut + 0.62 - 1.38*rec)` on the upper side, with floors near the leading edge | A flat-plate-shaped expression, the lattice tangential-speed ratio, and a recovery term from the mixed Cp | `FlowSurfaceSample.CfX` and `TauW = \|Cf\| * q`. Spanwise local Cd adds these `CfX` values | A wall shear from a resolved boundary layer. `YPlus` is null | none found `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:788` (`cfBase`) | Verified |
+| Critical speed, knots | If `Cp < -0.05`, `sqrt(2 * deltaP / (rho * -Cp)) / KnotsToMps`. `deltaP` is atmosphere plus hydrostatic pressure minus vapour pressure, floored at 500 Pa | The mixed Cp, the water record, and the depth clamp | Sample `VCritKnots`. The minimum is `FlowArtifactBundle.MinVCritKnots` | A measured inception speed | The atmosphere constant `101325` and `g = 9.80665` are literals. No citation beside them `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:829` (`vCritUp`) | Verified |
+| Lift and drag, N | `Cl * q * S` and `Cd * q * S` | The mixed coefficients and dynamic pressure | Telemetry `LiftNewtons` and `DragNewtons` | A force balance on the lattice alone | Follows from the coefficients. The `q*S` floor inside `clLbmRaw` uses `max(1, q*S)`, which is a different floor `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:879` (`liftN`) | Verified |
+| Spanwise force per metre | `localCl = 0.55*cn + 0.45*wagner*LocalClByEta`, `localCd = max(0.005, cf + 0.010*localCl^2)`, then `q*chord*localCl`. Drag per metre is at least 0.25 N/m. Chord is at least 0.012 m | Integrated mixed Cp (`cn`) and the steady local Cl | `FlowSpanForceVector3D` on the bundle, drawn as force arrows | The same lift as the headline Cl | none found for 0.55, 0.45, 0.010, 0.25, or 0.012 `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1469` (`localCl`) | Verified |
+| Vortices | GPU field stores `clamp(Q*0.06, -1, 1)` and `clamp(\|curl\|*0.16, 0, 1)`. CPU field stores `0.12` and `0.20` for every fluid probe. If no iso-splat was chosen, two tip splats are inserted at `±0.96 * half-span` | A normalised kinematic quantity, or a constant, plus a planted tip marker | Iso-cloud splats and `FlowVortexRibbon3D` (the ribbon body was not opened line by line; the call is at the frame assembly) | A resolved tip-vortex core, and on the CPU path a computed Q | none found for 0.06, 0.16, 0.12, or 0.20 `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2654` (`qNorm`) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1058` (`splats.Count`) | Verified |
+| Cavitation pockets | A pocket where `-Cp >= sigma/1.25`. If none and the peak `-Cp` exceeds 0.32, pockets use 86% of that peak. Iso-clouds use `sigma/1.20` and stop at 48 splats | The mixed Cp and `sigma = deltaP / max(1, q)`. Not a vapor field | `FlowArtifactBundle.CavitationPockets` and iso-splats with `IsCavitationPocket: true` | A vapor volume or a cavitation-free judgement | none found for 1.25, 1.20, 0.32, or 0.86 `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1501` (`thresholdNegCp`) | Verified |
+| Residual | RMS of the change in probe density, clamped to `[1e-6, 0.5]`. Field density is rebuilt as `1 + 1.5*U0^2*Cp`. The field starts at `lastResidualRms = 0.015` | A frame-to-frame probe change. The first frame compares with density 1 | Telemetry `DensityResidualRms` and `FlowRunSeries` | A solver residual that has gone to a small value, or a stop test | The 0.015 initial value has none found `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:767` (`lastResidualRms`) | Verified |
+| MLUPS and frame time | After an unpaused step, `(steps * nCells / 1e6) / computeSeconds`. Before any such step the field is `120`. A non-finite value is replaced by `25`. Frame time is the whole assemble stopwatch, or `1` if non-finite | A wall-clock ratio of the step call, or the initial literal | HUD prints one decimal. Telemetry `Mlups` and `FrameComputeMs` | A recorded benchmark. The proposal's MLUPS sentence is not this field | The code computes a ratio. No log of that ratio is in this review. The literals 120 and 25 have none found `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:488` (`lastMlups`) | Verified |
+
+Citations for the rows, in order: `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:874` (`0.78`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:872` (`yawDynamicScale`), `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.LiveGpu.cs:1239` (`tel.Cl`), `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.LiveGpu.cs:854` (`f.Telemetry.Cl`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:941` (`Cl: cl`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:875` (`cdTrans`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:881` (`sideForceN`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:814` (`cpUp`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:811` (`yawPanelBias`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:788` (`cfBase`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:819` (`cfUp`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:829` (`vCritUp`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:29` (`StandardAtmospherePa`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:879` (`liftN`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1469` (`localCl`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1472` (`dragPerM`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2654` (`qNorm`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2005` (`0.12f`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1058` (`splats.Count`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:892` (`vortexRibbons`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1501` (`thresholdNegCp`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1071` (`cavThreshold`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:767` (`lastResidualRms`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:127` (`lastResidualRms`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:488` (`lastMlups`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:126` (`lastMlups`).
+
+The section plot's series names are `Live GPU preview, suction side` and `Live GPU preview, pressure side` (`src/CfdWorkbench.Analysis/Studio/StudioFlowCharts.cs:78` (`LiveGpuUpper`), `src/CfdWorkbench.Analysis/Studio/StudioFlowCharts.cs:79` (`LiveGpuLower`)). Those words say preview. They do not say that the curve is half panel and half lattice. The curve labels do not contain the word qualitative on this base.
+
+Steady Cl's own inputs, opened and not repeated as a second coefficient above: anchor profile drag starts at `0.0090 * q * S` and a missing strip Cd falls back to `0.0085` (`src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1639` (`profileDragN`), `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1647` (`0.0085`)). Anchor `cdSteady` divides `max(0.1, |induced| + profile)` by `q*S`. The `0.1` is a force floor in newtons, then divided (`src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1654` (`cdSteady`)). `EvaluateAeroFromBasis` then replaces that with `cdZero + kInd * (cl - cl0)^2`, with `kInd` at least `0.018` (`src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1723` (`kInd`)). Sources for 0.0090, 0.0085, 0.1 N, and 0.018: none found.
+
+## Where the numbers go
+
+Each answer is a command run in this worktree and the lines it printed.
+
+Stored in a run record. Command: `git grep -n "IsLiveGpuSimulation" -- src/CfdWorkbench.Core src/CfdWorkbench.Cli src/CfdWorkbench.Analysis/CfdRun src/CfdWorkbench.Analysis/Studio/FlowArtifactExtractor.cs`. Exit 0. The only line is `src/CfdWorkbench.Core/Studio/StudioContracts.cs:219` (`IsLiveGpuSimulation`), the property on the in-memory bundle. `RunRecord.cs` is under `src/CfdWorkbench.Core` and would have matched. It did not. `src/CfdWorkbench.Cli` and `src/CfdWorkbench.Analysis/CfdRun` printed nothing.
+
+Compared as equal to a solved value. The same command's single hit is a Boolean property, not a comparison of coefficients. A second command, `git grep -n -E "LiveGpu|IsLiveGpu" -- src/CfdWorkbench.Analysis/Optimization/OptimizationEngine.cs src/CfdWorkbench.Analysis/WingDesign/MultiModelRigorCouncil.cs src/CfdWorkbench.Analysis/Studio/FlowArtifactExtractor.cs src/CfdWorkbench.Core/RunRecord.cs`, exited 1 and printed nothing. No equality test against a solved coefficient was found in those roots.
+
+Exported. `FlowArtifactExtractor.cs` is in both commands and printed nothing. This review did not find a writer of a case file from the live bundle in those roots. The desktop Results view keeps the flag set when it enriches a live bundle (`src/CfdWorkbench.Desktop/Results/ResultsFieldCanvas.cs:244` (`IsLiveGpuSimulation`)). That is a display binding. It is not a run record.
+
+Read by the optimizer or the council. The second command's roots are `OptimizationEngine.cs` and `MultiModelRigorCouncil.cs`. Both printed nothing.
+
+The verdict bundle. `ActiveFreshFlowBundle` returns null unless `IsLiveGpuSimulation` is false (`src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml.cs:3344` (`IsLiveGpuSimulation: false`)). The comment on that method says the verdict is not written from transient Live GPU. The comment is evidence of the comment. The Boolean test is evidence of the exclusion.
