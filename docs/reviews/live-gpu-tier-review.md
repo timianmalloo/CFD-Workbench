@@ -242,3 +242,52 @@ Buffer sizes below are products of the preset and the strides. They are not a me
 | Compact macro | `98304 * 16 = 1572864` bytes | Inferred |
 
 The working set while a multi-rank solve runs in another process is Not recorded.
+
+## What is measured
+
+The step path computes a rate when a step runs and the stopwatch reads more than `1e-7` seconds: `(steps * nCells / 1e6) / computeSec` (`src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:488` (`lastMlups`)). That is a formula on the frame. This review did not run a step, and it did not find a committed log of that ratio.
+
+| Item | What was opened | Confidence |
+| --- | --- | --- |
+| Rate formula | Written from the step stopwatch when a step runs `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:488` (`lastMlups`) | Verified |
+| Field initializer | `lastMlups` starts at `120` before any timed step `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:126` (`lastMlups`) | Verified |
+| Comment on the grid | The grid comment states `~915 MLUPS`. A comment is evidence of the comment `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuContracts.cs:24` (`915`) | Verified |
+| Interface comment | The interface comment states `10 ms`. A comment is evidence of the comment `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuContracts.cs:40` (`10 ms`) | Verified |
+| Proposal figure | The proposal states `915.3 MLUPS` for one spike write-up. This review does not adopt that figure `docs/proposals/gpu-realtime-flow-visualization.md:93` (`915.3 MLUPS`) | Verified |
+| Test print | The hardware check formats adapter, grid, mlups, and frame time to stdout when it runs. The format is not a stored number `tests/CfdWorkbench.Analysis.Tests/LiveGpuLbmSimulatorTests.cs:63` (`mlups=`) | Verified |
+
+A search of `*.md`, `*.cs`, `*.json`, and `*.txt` for `SPIKE-GPU-D3D11-LBM` printed only `docs/proposals/gpu-realtime-flow-visualization.md`. No separate capture of that spike was in those roots.
+
+Not recorded, each one a gap a later backlog row can close. This review does not add the row.
+
+- Kinematic viscosity returned by `WaterTable.At(18, 35)`, the simulator's default water query. Operating Reynolds number for a named foil at that query.
+- A committed MLUPS or frame-time log from one named step, apart from the proposal prose and the grid comment.
+- Behaviour after the device is lost, once `TryCreate` has returned.
+- Working-set bytes while a multi-rank solve runs in another process.
+- A field of `tauEff` from a real step, and a numeric delta between CPU and GPU coefficients on one foil.
+- Whether WARP creation succeeds on ARM64.
+- Whether a tick still advances while `confirmingSolve` is set.
+- What an exception outside the four-type filter does to a solve.
+- Whether a hardware adapter was running during a CLI solve. The proposal already says that is Not recorded.
+
+## What the tests pin
+
+These checks were not executed this turn. The rows are what the source asserts. A "still passes" note is a reading of that assertion. It is not a run with a wrong force.
+
+| Check | What the opened assertion does | Confidence |
+| --- | --- | --- |
+| `LiveGpu_HardwareAndWarpCreation_ExecutesRealD3Q19StepsWithZeroNaNs` | Factory type, grid 128 or 64, `TotalSteps == 124`, MLUPS above 10 or 0.1, then WARP grid 64 and `TotalSteps == 6`, and a finite frame. The floor is a liveness bound in the test. It does not name a force `tests/CfdWorkbench.Analysis.Tests/LiveGpuLbmSimulatorTests.cs:55` (`TotalSteps`) `tests/CfdWorkbench.Analysis.Tests/LiveGpuLbmSimulatorTests.cs:56` (`minExpectedMlups`) | Verified |
+| `LiveGpu_PositiveLiftSlopeAndCavitationResponse` | On compact, alphas `-2, 0, 3, 6, 8`, `Telemetry.Cl` strictly increases, `Cl(6) > Cl(0)`, `MinCp(6) < MinCp(0)`, and at 28 kn a pocket count and an iso splat. The Cl value is telemetry, not the lattice term `tests/CfdWorkbench.Analysis.Tests/LiveGpuLbmSimulatorTests.cs:95` (`alphas`) `tests/CfdWorkbench.Analysis.Tests/LiveGpuLbmSimulatorTests.cs:114` (`cls[i]`) `tests/CfdWorkbench.Analysis.Tests/LiveGpuLbmSimulatorTests.cs:126` (`CavitationPockets`) | Verified |
+| `LiveGpu_HotSwapGeometryAndAlpha_PreservesWakeWithoutReset` | Step counts, geometry-update counts, pause does not advance steps, `ResetFlow` clears the series. No force bound `tests/CfdWorkbench.Analysis.Tests/LiveGpuLbmSimulatorTests.cs:175` (`IsPaused`) `tests/CfdWorkbench.Analysis.Tests/LiveGpuLbmSimulatorTests.cs:179` (`TotalSteps`) | Verified |
+| `LiveGpu_AllFivePresetCollectionsAndSlashVisualizeParser` | Bundle flags, probe and streamline counts, `VortexRibbons.Count == 2`, parser ranges. The ribbon line checks the count. This review did not open the ribbon builder body `tests/CfdWorkbench.Analysis.Tests/LiveGpuLbmSimulatorTests.cs:217` (`VortexRibbons.Count`) `tests/CfdWorkbench.Analysis.Tests/LiveGpuLbmSimulatorTests.cs:227` (`vDefault.Action`) | Verified |
+| `LiveGpu_DeterministicDispose_IdempotentAndRejectsAfterDispose` | Step and hot-swap after dispose throw. No force bound `tests/CfdWorkbench.Analysis.Tests/LiveGpuLbmSimulatorTests.cs:301` (`threwStep`) | Verified |
+| `LiveGpu_PitchYawAttitudeAnd2DSliceForceVectors` | Pitch changes `EffectiveAlphaDeg` and `Cl` increases. Absolute side force at yaw 12 deg is above 1 N. Root chord exceeds the outboard chord. Lift and drag per metre are positive and the resultant matches the hypotenuse. The side-force line does not read a lattice side force `tests/CfdWorkbench.Analysis.Tests/LiveGpuLbmSimulatorTests.cs:366` (`SideForceNewtons`) `tests/CfdWorkbench.Analysis.Tests/LiveGpuLbmSimulatorTests.cs:381` (`ChordMeters`) | Verified |
+| `StudioLiveGpu_Progression_SeedAnalyzeVisualizeEditAndSolveHandoff` | Real compact options, hardware off. Badge equals `CompactBadgeLabel`. Curves have a Cl series. Geometry updates and steps increase. The solve draft keeps 18 kn. No comparison of Cl to a known value `tests/CfdWorkbench.Desktop.Tests/LiveGpuStudioDesktopTests.cs:118` (`CompactBadgeLabel`) `tests/CfdWorkbench.Desktop.Tests/LiveGpuStudioDesktopTests.cs:179` (`GeometryUpdates`) `tests/CfdWorkbench.Desktop.Tests/LiveGpuStudioDesktopTests.cs:210` (`seededKn`) | Verified |
+| `StudioLiveGpu_ResultsHandoff_PreservesSnapshotAndE10ProvenanceBadge` | Real compact options. The controller keeps `LatestLiveGpuFrame`. The results badge is the compact label `tests/CfdWorkbench.Desktop.Tests/LiveGpuStudioDesktopTests.cs:243` (`LatestLiveGpuFrame`) `tests/CfdWorkbench.Desktop.Tests/LiveGpuStudioDesktopTests.cs:262` (`CompactBadgeLabel`) | Verified |
+| `StudioLiveGpu_CopyAndStopCleanup_DisposesAndRestoresPreview` | Wraps the real factory. Stop disposes once. The assertion is the dispose count, not a coefficient `tests/CfdWorkbench.Desktop.Tests/LiveGpuStudioDesktopTests.cs:303` (`DisposeTrackingLiveSimulator`) `tests/CfdWorkbench.Desktop.Tests/LiveGpuStudioDesktopTests.cs:346` (`disposeCount`) | Verified |
+| `StudioLiveGpu_VisibilityPauseStartFailureAndE10Labels` | A failing fake refuses the start. The override is then cleared and a real start checks the timer, the 38 kn and 15 deg sliders, and the badge text `tests/CfdWorkbench.Desktop.Tests/LiveGpuStudioDesktopTests.cs:386` (`FailingStartLiveSimulator`) `tests/CfdWorkbench.Desktop.Tests/LiveGpuStudioDesktopTests.cs:402` (`LiveGpuSimulatorFactoryOverride = null`) `tests/CfdWorkbench.Desktop.Tests/LiveGpuStudioDesktopTests.cs:406` (`IsLiveGpuTimerRunning`) | Verified |
+| `StudioLiveGpu_Slice2DVisualizer_SpanDragAll5ModesForceVectorsAndPitchYawSliders` | Real compact options. Inboard lift per metre exceeds the near-tip value, and lift per metre rises after a pitch change. The comparison is that inequality, not a lattice-only term `tests/CfdWorkbench.Desktop.Tests/LiveGpuStudioDesktopTests.cs:446` (`CompactTestOptions`) `tests/CfdWorkbench.Desktop.Tests/LiveGpuStudioDesktopTests.cs:543` (`LiftPerMeterN`) | Verified |
+
+`AssertFrameAllFinite` requires finite telemetry, including Cl, Cd, MinCp, and the residual. It does not bound them against a known solution (`tests/CfdWorkbench.Analysis.Tests/LiveGpuLbmSimulatorTests.cs:399` (`t.Cl`)).
+
+The monotonic Cl check can still pass if the lattice term is wrong, because the printed Cl is the blend in the earlier section and this assertion reads `Telemetry.Cl` only. That reading was not executed. The pocket count can still pass from the panel half of the coloured Cp, or from the peak fallback, for the same reason. The side-force floor can still pass from the algebraic side-force formula. Those three sentences are Inferred. The finite-frame checks pass whenever the numbers are finite. The count checks pass whenever the counts match. The two desktop checks that inject `DisposeTrackingLiveSimulator` or `FailingStartLiveSimulator` do not pin the lattice on those injected calls.
