@@ -3463,7 +3463,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "36f4140ad8227f371e8514b58ac7b42c846b73aab8b3ab334063ce1f8961a144"
+      "sourceSha256": "0ff7f396ce3bea45da0b371a96ec4eacc2e110d059d2fc11714c397c7ea1c70e"
     },
     {
       "id": "note-sweep-replay-semantics",
@@ -4618,7 +4618,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f38174981d869ecc82dc26706187d7f75a90252be20c000d2dd59210c656b0ec"
+      "sourceSha256": "acdef11b68407bccbdb160770c087efe82823484f281501ffc9084298d0809ce"
     },
     {
       "id": "design-compatible-fit",
@@ -5104,6 +5104,11 @@ window.DOCS_INDEX = {
           "by": "spec-cfd-workbench-v1",
           "on": "2026-10-04",
           "reason": "Spec 1.7.2 (draft; Ruling 69, Ruling 67 OD-1): guided solver setup, smoke-test scalar, Windows route, toggle shortcut"
+        },
+        {
+          "by": "note-solver-security-right-size",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 (Ruling 383): a Stop sends no write-now signal and the control dictionary no longer sets the switch."
         }
       ],
       "summary": "The design behind the guided-setup amendment. Model: the existing Backend environment and Backend check, plus three append-only facts (Host survey, Environment step, Install acceptance) and a product-published Route catalogue; the current step, the session state and Ready are derived, never stored, so resume after a restart is a re-derivation. Routes: macOS OpenFOAM.app v2512 (6 steps; the release zip, the inner disk image and the two launch scripts are hash-pinned, all Verified on this Mac today); Windows OpenFOAM in an app-owned WSL distribution (Ubuntu 24.04.5 image and OpenCFD apt packages pinned by sha256, 8 steps, one administrator prompt, one restart); Windows SU2 v8.5.0 native (win64-omp zip pinned, 4 steps, no prompt). Every Windows behaviour is Inferred until the operator's Windows run. Findings: the Homebrew cask the operator used strips the quarantine flag (a step M8 refuses), so the product never installs through Homebrew; the spec's smoke scalar (Cl on a cavity) cannot exist. DR-SETUP-1..6 are open.",
@@ -5181,7 +5186,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1b0e53f63d134ee04624d1cfe838edc307294ace8631ac51c8e90c2be19fc001"
+      "sourceSha256": "f73f6e5a4b190b7c33208075c96879fe176a02642921f145e51f03a5d4209b6f"
     },
     {
       "id": "design-local-optimization",
@@ -27787,6 +27792,38 @@ window.DOCS_INDEX = {
       "sourceSha256": "289c24ada6a054684276296258c253e11c378cd8848dba9201819e38a1713af3"
     },
     {
+      "id": "proof-stop-run-timing",
+      "path": "docs/proof/stop-run-timing/README.md",
+      "title": "Stop timing: how long a solver iteration, a write and a Stop take on the qualified WSL2 distro",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@pc-laptop-leader",
+      "phase": "rl-r1b",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Live times of the structured reference wing (4.83 M cells, 16 ranks) and the 2D section case: a wing iteration takes a median of 21 s, so a Stop cannot wait for a write; who holds the run key; and five live Stops, clean in at most 0.85 s.",
+      "tags": [
+        "wsl",
+        "arm64",
+        "openfoam",
+        "cancel",
+        "stop",
+        "timing"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "note-solver-security-right-size",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "472ae46f4481bc27615ce846e50b40bdb2645f67259422aded9b2543af3f98b9"
+    },
+    {
       "id": "proof-studio-live-solve",
       "path": "docs/proof/studio-live-solve/README.md",
       "title": "Studio console /solve on the product runs root: live proofs",
@@ -33344,6 +33381,11 @@ window.DOCS_INDEX = {
           "by": "spec-cfd-workbench-v1",
           "on": "2026-10-04",
           "reason": "Spec 1.7.2 (draft; Ruling 69, Ruling 67 OD-1): guided solver setup, smoke-test scalar, Windows route, toggle shortcut"
+        },
+        {
+          "by": "note-solver-security-right-size",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 (Ruling 383): a Stop sends no write-now signal and the control dictionary no longer sets the switch."
         }
       ],
       "summary": "Ruling 67 asks for an \"on rails\" solver install for a foil designer who is not a software engineer: Windows for him, macOS for the operator. This proposal adds flow F7a (guided solver setup) to the spec's UX layer: no setup prompt at first launch; three entry points; detect, then one recommended route per OS (macOS: OpenFOAM.app v2512; Windows: OpenFOAM in an app-owned WSL distribution, SU2 native as the other option); each step in plain words with the details one click away; the app does every step it can and hands the user one exact OS click path for the rest (administrator approval, restart, firmware virtualization, macOS Open Anyway); Ready only from the smoke-test fact; resume after a restart. The rails work with no key and no network model; the assistant only explains and may suggest one allowed step id. Amends RUN-01, AI-11, A5.10 (smoke scalar), A5.12 (Run entry name), COPY-75/76 and adds C2 rows for the four honest-limit strings. Windows behaviour is Inferred until the operator's Windows smoke test. Six decisions are open as DR-SETUP-1..6 in the design.",
@@ -33407,7 +33449,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\nL[App launch] --> L1{Open setup session?}\nL1 -->|No| L2[Normal start: no setup prompt. Status strip: Solver: not set up]\nL1 -->|Yes, last step asked for a restart| R0[Survey again] --> RS[Solver setup tab opens on the resumed step]\nL2 --> E1[Run area: Set up a solver]\nL2 --> E2[An analysis that needs a solver: Set up OpenFOAM]\nL2 --> E3[Status strip: Solver item]\nE1 --> S[Survey this computer: read-only, no consent]\nE2 --> S\nE3 --> S\nS --> F{Existing install of the pinned build?}\nF -->|Yes, hashes match| V[Verify: identify + smoke test]\nF -->|Yes, does not match| U[Unverified install: Use the tested build · Use mine anyway]\nU -->|Use the tested build| RT\nU -->|Use mine anyway: disclosure accepted| V\nF -->|No| RT{Route for this OS}\nRT -->|macOS arm64, 14+| MAC[OpenFOAM.app v2512: download · verify · place · identify]\nRT -->|Windows 10 2004+ / 11| WIN[OpenFOAM in WSL: enable WSL · restart · Linux base · OpenFOAM · identify]\nRT -->|Other options| SU2[Windows: SU2 v8.5.0: download · verify · place]\nRT -->|No route: Intel Mac, old OS| NR[No supported solver for this computer: reason · what still works]\nMAC --> STEP\nWIN --> STEP\nSU2 --> STEP\nSTEP[Step card: plain words · time · size · needs · Technical details] -->|Start this step| OSQ{Needs the OS?}\nOSQ -->|Admin approval| UAC[Windows asks: click Yes] --> RUN\nOSQ -->|Restart| RB[Restart needed: save, restart; the app reopens and continues] --> L\nOSQ -->|Firmware virtualization off| FW[Turn on virtualization in firmware: maker-specific click path] --> L\nOSQ -->|macOS blocked the app| OA[System Settings · Privacy and Security · Open Anyway] --> RUN\nOSQ -->|No| RUN[App runs the step]\nRUN -->|Succeeded| NEXT{More steps?}\nRUN -->|Failed: known cause| FC[Cause in plain words + one next step]\nRUN -->|Failed: unknown cause| UK[Explain this failure if a key · Copy a report always]\nFC --> STEP\nUK --> STEP\nNEXT -->|Yes| STEP\nNEXT -->|No| V\nV -->|Smoke passes: Backend check fact| RD[Ready: solver, build, test time · Back to my analysis]\nV -->|Smoke fails| SF[Not ready: cause + one next step]\nSF --> STEP"
         }
       ],
-      "sourceSha256": "22f04e75d82c392bf6e55fd9088ca341f1ce853066f053917f58d5c7dcb69e4f"
+      "sourceSha256": "471ccc518ea810ec7c7c4220dbc3cdff2051819c769939719a6544167a30ba5c"
     },
     {
       "id": "spec-amendment-local-sweeps",
@@ -33609,6 +33651,11 @@ window.DOCS_INDEX = {
           "by": "adr-0012-openfoam-backend-macos",
           "on": "2026-10-04",
           "reason": "ADR-0012 D2 right-sized and DR-SEC-1 A recorded (Ruling 68)"
+        },
+        {
+          "by": "note-solver-security-right-size",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 (Ruling 383): a Stop sends no write-now signal and the control dictionary no longer sets the switch."
         }
       ],
       "summary": "One small batch for the spec owner, approved in Ruling 68. Four amendments to cfd-workbench-v1 (A8.5 two, A5.10 two), each with the quoted before-text and the exact 1.7.1 text. They record the verified controlDict refusal, the right-sized launcher rules (ADR-0012 D2) and the install check, and make Run depend on the install smoke test showing Disallowing. Revision 1.7.1 carries them all; the change record is Appendix H, section H.1.",
@@ -33643,7 +33690,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e641848c00abc3c83c662f5ee4689086d7f796d2dee3ce4b1173f9294907de5b"
+      "sourceSha256": "a2c4361f4f6d5acca2f8821857abbfd14888f12033cf5f1e2f57f6b077d3523b"
     },
     {
       "id": "spec-amendments-1-7-10",
@@ -36221,6 +36268,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-spike-cad-01"
     },
     {
+      "id": "surface-proof-stop-run-timing-readme",
+      "path": "docs/proof/stop-run-timing/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-stop-run-timing"
+    },
+    {
       "id": "surface-proof-su2-stage0-readme",
       "path": "docs/proof/su2-stage0/README.html",
       "title": "Readme",
@@ -36378,6 +36433,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proposal-solver-resilience-and-council"
+    },
+    {
+      "id": "surface-notes-solver-security-right-size",
+      "path": "docs/notes/solver-security-right-size.html",
+      "title": "Solver Security Right Size",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "note-solver-security-right-size"
     },
     {
       "id": "surface-mockups-solver-setup",
@@ -36572,5 +36635,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "191ab438b87487af9cd3d98418739b78b85c25f32779b3d09a37802f334350bc"
+  "graphSha256": "b56bf023e18bb210d19b3984be655c8e43a5d8786fc6e09e3a35901c587a0c38"
 };
