@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """PARALLEL-BUILD-LOAD control: the Coordinator runs this before each build-track dispatch.
 
-Prints `GO load=<n>` (exit 0) or `WAIT load=<n> reason` (exit 1). Rule (docs/plans/test-cost.md): at most 2 build
-tracks at once, and dispatch waits while the 1-minute load is over 24 (the Ruling 81/84/87 gate). A load that cannot
-be read prints `WAIT load=not-recorded`: never a guess. `--running <n>` is the count of build tracks now running
-(default 0). `--self-test` checks the verdict function.
+Prints `GO load=<n>` (exit 0) or `WAIT load=<n> <reason>` (exit 1). Count rule (docs/plans/test-cost.md): at most
+2 build tracks at once. POSIX load rule: wait while the 1-minute load average is over 24 (the Ruling 81/84/87 gate).
+Windows load rule (Ruling 380 D1, provisional): reads a 1-second busy-processor sample (busy_share * cpu_count); with
+`--running 0`, wait when busy > cpu_count / 2; with `--running 1`, the load half is inactive and the line carries
+`load-gate=inactive`. On either platform, a load that cannot be read prints `WAIT load=not-recorded`: never a guess.
+`--running <n>` is the count of build tracks now running (default 0). `--self-test` checks the decision function.
 """
 
 import ctypes
@@ -66,10 +68,6 @@ def _read_windows_system_times():
 
 
 def read_windows_load(sample_fn=_read_windows_system_times, interval=1.0, cpu_count=None):
-    # assume: busy_share * os.cpu_count() is compared against LOAD_GATE = 24.0, which can never trigger on a Windows
-    # machine with fewer than 24 logical processors because busy share is bounded by 1.0 (unlike POSIX runnable-queue
-    # loadavg). Confirm via Owner ruling on whether Windows should keep LOAD_GATE = 24.0 (relying on MAX_BUILD_TRACKS = 2)
-    # or adopt a machine-scaled/queue-based threshold; if false, background load on <24-core hosts will not pause dispatch.
     try:
         first = sample_fn()
         if first is None:
@@ -95,16 +93,30 @@ def read_load():
     return None
 
 
-def verdict(load, running):
-    """(go, text) from the 1-minute load (None when unreadable) and the build tracks now running."""
+def decide(is_windows, load, cpu_count, running):
+    """(go, text) from platform, load or 1-second busy-processor sample (None when unreadable), cpu count, and running tracks."""
     shown = "not-recorded" if load is None else f"{load:.2f}"
     if running >= MAX_BUILD_TRACKS:
         return False, f"WAIT load={shown} {running} build tracks running (cap {MAX_BUILD_TRACKS})"
     if load is None:
         return False, "WAIT load=not-recorded"
+    if is_windows:
+        if running == 1:
+            return True, f"GO load={shown} load-gate=inactive"
+        if cpu_count is None or cpu_count <= 0:
+            return False, "WAIT load=not-recorded"
+        half = cpu_count / 2.0
+        if load > half:
+            return False, f"WAIT load={shown} over {half:.2f} (half of {cpu_count})"
+        return True, f"GO load={shown}"
     if load > LOAD_GATE:
         return False, f"WAIT load={shown} over {LOAD_GATE:.0f}"
     return True, f"GO load={shown}"
+
+
+def verdict(load, running):
+    """(go, text) for the POSIX 1-minute load average (None when unreadable) and the build tracks now running."""
+    return decide(False, load, None, running)
 
 
 def self_test():
@@ -113,6 +125,35 @@ def self_test():
     assert verdict(47.0, 1) == (False, "WAIT load=47.00 over 24")
     assert verdict(5.0, 2)[0] is False and "cap 2" in verdict(5.0, 2)[1]
     assert verdict(None, 0) == (False, "WAIT load=not-recorded")
+    failures = []
+    win_wait = decide(True, 12.0, 20, 0)
+    if win_wait[0] is not False or not win_wait[1].startswith("WAIT"):
+        failures.append(f"12/20 running=0 expected WAIT, got {win_wait}")
+    win_go = decide(True, 9.0, 20, 0)
+    if win_go[0] is not True or not win_go[1].startswith("GO"):
+        failures.append(f"9/20 running=0 expected GO, got {win_go}")
+    win_inactive = decide(True, 12.0, 20, 1)
+    if win_inactive[0] is not True or "load-gate=inactive" not in win_inactive[1]:
+        failures.append(f"12/20 running=1 expected GO with load-gate=inactive, got {win_inactive}")
+    win_none = decide(True, None, 20, 0)
+    if win_none != (False, "WAIT load=not-recorded"):
+        failures.append(f"None/20 running=0 expected WAIT load=not-recorded, got {win_none}")
+    win_cap = decide(True, 9.0, 20, 2)
+    if win_cap[0] is not False or "cap 2" not in win_cap[1]:
+        failures.append(f"9/20 running=2 expected WAIT cap 2, got {win_cap}")
+    win_nocpu = decide(True, 9.0, 0, 0)
+    if win_nocpu != (False, "WAIT load=not-recorded"):
+        failures.append(f"9/0 running=0 expected WAIT load=not-recorded, got {win_nocpu}")
+    posix_ok = decide(False, 24.0, 20, 0)
+    if posix_ok[0] is not True:
+        failures.append(f"POSIX 24.0 running=0 expected GO, got {posix_ok}")
+    posix_wait = decide(False, 25.0, 20, 1)
+    if posix_wait[0] is not False:
+        failures.append(f"POSIX 25.0 running=1 expected WAIT, got {posix_wait}")
+    if failures:
+        for line in failures:
+            print("FAIL:", line, flush=True)
+        sys.exit(1)
     assert load_from_system_times((100, 200, 100), (150, 270, 130), 16) == 8.0
     assert load_from_system_times((100, 200, 100), (200, 300, 100), 12) == 0.0
     assert load_from_system_times((100, 200, 100), (100, 240, 160), 20) == 20.0
@@ -134,7 +175,7 @@ def main():
         return 0
     running = int(arguments[arguments.index("--running") + 1]) if "--running" in arguments else 0
     load = read_load()
-    go, text = verdict(load, running)
+    go, text = decide(os.name == "nt", load, os.cpu_count(), running)
     print(text, flush=True)
     return 0 if go else 1
 
