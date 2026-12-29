@@ -91,7 +91,7 @@ Pinned constants (**ITTC 7.5-02-01-03 Rev 03**, 15 °C seawater): `ρ = 1026.02 
    - Studio synthesizes `FoilDSL 4.3` revision `r1`, runs `PanelMethod` + `NeuralFoil` + `VortexLattice` + `Tier-1 Coupled Beam` in `< 2 s`, and renders the clean 3D/2D wing in the right side pane.
    - Designer types `/edit tip-corner 24mm --sweep +1.5deg` (or toggles **`Manual Workbench`** to drag a B-spline CV directly). Both paths commit `r2` onto the **same `AuthoringSession`** (`SurfaceHash` updates atomically; 1-step `Ctrl+Z` reverts either). Proof Gate **P2** holds.
 3. **Plain-English CFD Specification (Spec 2 — `SimReq 1.0`):**
-   - Designer clicks **`Verify in OpenFOAM`** (or types `/solve`). Studio asks at most five fixed questions, one at a time, and shows hours and a finish time before each choice of points (B5; amended 2026-12-29): *What do you want to learn?*, *Which points?* (`25.0 kn steep drop` + `15.0 kn bottom-turn carve`), *Hold your weight, or a fixed angle?* (constant `1,050 N`), *Which water?* and *How deep does the wing ride?*. The compute settings are not asked, because the wing run has one set: RANS with Spalart-Allmaras, 16 processor cores, about 2 hours for each point. The review states them.
+   - Designer clicks **`Verify in OpenFOAM`** (or types `/solve`). Studio asks at most five fixed questions, one at a time, and shows hours and a finish time before each choice of points (B5; amended 2026-12-29): *What do you want to learn?*, *Which speeds?* (`25.0 kn steep drop` + `15.0 kn bottom-turn carve`), *Hold your weight, or a fixed angle?* (constant `1,050 N`), *Which water?* and *How deep does the wing ride?*. The compute settings are not asked, because the wing run has one set: RANS with Spalart-Allmaras, 16 processor cores, about 2 hours for each point. The review states them.
    - Core deterministically compiles `SimReq 1.0 → TypedCaseModel[2]`, passes M4 dictionary lint (`allowSystemOperations 0`), and the setup panel shows the **review** (`2 points · about 4 h · the finish time · 4 to 5 GB disk for each point`). Designer clicks **Start simulation**, a separate act. Proof Gate **P3** clears.
 4. **Live In-Situ Streaming OpenFOAM Execution:**
    - WSL2 OpenFOAM v2512 meshes via `Gmsh`/`Structured` (`1.84M` cells, `MeshGate R1–R5` passed) and streams `solverInfo`, `forceCoeffs`, `yPlus`, and periodic surface `Cp`/`τ_w` `.vtp` snapshots directly into the side pane. At iteration `1,240`, all three convergence criteria pass (`Cl` half-band `≤ 1e-3`, `Cd` half-band `≤ 2e-4`, zero turbulence bounding). Proof Gate **P4** clears.
@@ -216,7 +216,7 @@ BudgetBlock      ::= 'execution' '{'
 - **Given** an infeasible edit (e.g., tip corner `95 mm` violating `DSL-TIP-CORNER-BOUNDS`), **when** validation runs, **then** `r3` remains byte-identical and Studio offers a 1-click feasible-bound repair chip (`Use 42.4 mm`).
 
 **US-5 (`STU-05`) — Plain-English `SimReq 1.0` Compilation & Consent Gate**
-- **Given** a geometry-checked wing (`P2` met), **when** I request a full CFD verification in plain English (*"Check 25 kn steep drop cavitation and 15 kn bottom turn"*), **then** Studio takes the answers that my words hold, asks only for the missing ones among purpose, points, load or angle, water and depth, one question at a time (US-9), compiles `SimReq 1.0` into `1..3` M4-linted `TypedCaseModel`s (`allowSystemOperations 0`), shows the total time, the finish time and the compute settings on the review, and blocks WSL2 process launch until I choose **Start simulation** on that review.
+- **Given** a geometry-checked wing (`P2` met), **when** I request a full CFD verification in plain English (*"Check 25 kn steep drop cavitation and 15 kn bottom turn"*), **then** Studio takes the answers that my words hold, asks only for the missing ones among load or angle, water and depth, one question at a time (US-9; the purpose is asked only when my words hold no speed), compiles `SimReq 1.0` into `1..3` M4-linted `TypedCaseModel`s (`allowSystemOperations 0`), shows the total time, the finish time and the compute settings on the review, and blocks WSL2 process launch until I choose **Start simulation** on that review.
 
 **US-6 (`STU-06`) — Live In-Situ WSL2 OpenFOAM Streaming & Clean Cancel**
 - **Given** a confirmed `VerificationRun` running in WSL2 `cfdw-openfoam2512-arm64`, **when** `simpleFoam` iterates, **then** Studio streams residual curves, `Cl`/`Cd` settling bands, discrete `y+` classes, and periodic in-situ surface `Cp` snapshots into the side pane at `≥ 1 Hz` file-tail cadence using `FileShare.Read | FileShare.Delete`, labelling all metrics **Live — in progress** until `MeshGate` + `DR-F2-1` pass.
@@ -236,46 +236,91 @@ BudgetBlock      ::= 'execution' '{'
 
 **US-9 (`STU-09`) — The `/solve` setup: purpose first, time and cost before each choice, nothing starts without an act**
 
-*As a designer, I want `/solve` to ask me what the run is for and to show what each choice costs, so that hours of solving answer my question and not a guess.* The person who owns this product, 2026-12-29: *"I feel like there was a regression because "/solve" did not give me a grilling experience in the last session in the tool - which is how i want to setup the openfoam run"*. The flow is in B5. The rules of the dialogue are in [Setup dialogue rules](#setup-dialogue-rules).
+*As a designer, I want `/solve` to ask me what the run is for and to show what each choice costs, so that hours of solving answer my question and not a guess.* The person who owns this product, 2026-12-29: *"I feel like there was a regression because "/solve" did not give me a grilling experience in the last session in the tool - which is how i want to setup the openfoam run"* (`docs/audit/audit-log.jsonl`, entry `al-01MB0QQJQ4PFPDN6FNS9SATQT0`). The flow is in B5. The rules of the dialogue are in [Setup dialogue rules](#setup-dialogue-rules).
 
-Every criterion runs on fakes: a fake solver that counts starts, a fake clock and a fake model provider that keeps each request body. *The brief* in these criteria states 10, 17.5 and 25 kn, salt water at 22 °C, a depth of 45 cm and a rider load of 95 kg, unless the criterion says otherwise.
+Every criterion runs on fakes: a fake solver that counts starts and keeps each request, a fake clock, a fake process launcher and file writer that count their calls, and a fake model provider that keeps each request body. *The brief* in these criteria **states** (tag `@stated`) 10, 17.5 and 25 kn, salt water at 22 °C, a depth of 45 cm and a rider load of 95 kg, unless the criterion says otherwise. *Starts* is the count of the fake solver. *A complete review* means: every required answer given, solver ready, no run in progress, and the review on the screen and not void.
 
 *The questions*
 
 - **AC-9.1 (purpose first)** **Given** a checked wing and no setup draft **When** I enter `/solve` with nothing after it **Then** the one open question is *What do you want to learn?*, and no question about speed, load, water or depth is open.
-- **AC-9.2 (time before the choice)** **Given** the clock reads 13:10 and no run is in progress **When** Q1 or Q2 is open **Then** each option that sets a number of points holds a figure in hours and a finish time on the hour or the half hour: *about 2 h, done about 15:30* for one point, *about 6 h, done about 19:30* for three. The question also shows the recorded range of one point. An option without either figure fails the check.
-- **AC-9.3 (the water of the brief)** **Given** the brief **When** Q4 is open **Then** the first option is *Salt, 22 °C, from your brief*. **Given** a brief at 18 °C in fresh water **Then** the first option is *Fresh, 18 °C, from your brief*.
+- **AC-9.2 (time before the choice)** **Given** a fake estimate of 3 h for one point with a recorded range of 2 h 30 min to 3 h 40 min, a clock at 13:10 and no run in progress **When** Q1 or Q2 is open **Then** each one-point option reads *about 3 h, done about 16:30*, each three-point option reads *about 9 h, done about 22:30*, and the question shows the range. A text that says 2 h fails, and so does one option without its hours or its finish time. *Something else: I will give the speeds* reads *about 3 h for each speed*.
+- **AC-9.3 (the water of the brief)** **Given** the brief **When** Q4 is open **Then** the first option is *Salt, 22 °C, from your brief*. **Given** a brief that states 18 °C in fresh water **Then** the first option is *Fresh, 18 °C, from your brief*.
 - **AC-9.4 (a value outside the brief)** **Given** the brief **When** I type `6 kn` at Q2 **Then** the answer line reads *6 kn is below your 10 kn minimum*, the 6 kn is kept as my answer, and the 10 kn is not put in its place.
 - **AC-9.5 (Live GPU answers nothing)** **Given** Live GPU shows 6 kn at 3.0° **When** I enter `/solve` **Then** all five answers are open, and Q1 has one more option, *Check exactly what I see in Live GPU · 6 kn, 3.0°*. **When** I choose it **Then** only Q1 is answered; 6 kn at Q2 and 3.0° at Q3 are the recommended options, each with the source *Live GPU*.
-- **AC-9.6 (the questions asked are the questions required)** **Given** each row of the option table in B5 **When** the setup is walked to the review **Then** the set of questions asked equals the set in the column *Required answers*, less the answers already given. The check is red when a question has no row, and when a row needs an answer that no question asks.
-- **AC-9.7 (one line)** **Given** no draft **When** I enter `/solve whole envelope, 10, 17.5 and 25 kn, salt water at 22 °C` **Then** Q1, Q2 and Q4 are answered with those values, and only Q3 and then Q5 are asked.
-- **AC-9.8 (no invented value)** **Given** a brief that states no load **When** Q3 is open **Then** no option holds a load in kilograms or newtons, the question says *Your brief has no rider weight*, and a typed `95 kg` answers it. An app default of the brief (tag `@defaulted`) is not shown as *from your brief*.
+- **AC-9.6 (the questions asked are the questions required)** **Given** the rows R1, R2 and R3 of the first option table in B5 **When** each setup is walked to the review **Then** the questions asked are exactly: for R1 (`/solve`) Q1, Q2, Q3, Q4, Q5; for R2 (`/solve --points 15kn`) Q3, Q4, Q5; for R2 with its angle (`/solve --points 15kn@3deg`) and for R3 (`/solve sweep --speeds 10,15 --hold 90kg`) Q4, Q5. A sixth question added to the engine without a row fails the check, and so does *depth* taken out of row R3.
+- **AC-9.7 (one line)** **Given** no draft **When** I enter `/solve whole envelope, 10, 17.5 and 25 kn, salt water at 22 °C, bumpy` **Then** Q1, Q2 and Q4 are answered with those values, only Q3 and then Q5 are asked, the panel shows *Not used: bumpy*, and the fake provider receives 0 requests.
+- **AC-9.8 (no invented value)** **Given** a brief whose rider mass is the app default of 85 kg (tag `@defaulted`) **When** Q3 is open **Then** the question says *Your brief has no rider weight* and offers no load. An option that holds 85 kg fails the check. A typed `95 kg` answers the question.
+- **AC-9.42 (a fact has a source and a time, or is not recorded)** **Given** no completed run on this computer **When** Q2 is open **Then** it reads *This computer: not recorded*. **Given** one completed run of 1 h 52 min on 14 December 2026 **Then** it reads *This computer: 1 h 52 min, 14 December 2026*. Without the date the check fails.
+- **AC-9.43 (only a stated value is from the brief)** **Given** a brief with water at 18 °C, once for each tag `@inferred`, `@flagged`, `@defaulted` and `@unknown` **When** Q4 is open **Then** no text says *from your brief*. With `@stated` it does.
+- **AC-9.24 (a value is never moved in silence)** **Given** a brief whose top speed is 27 kn **When** I choose *Will it cavitate at top speed?* **Then** Q2 shows 27 kn with the reason that above 25 kn a run is an experiment, and no option holds 25 kn under the name *from your brief*.
+- **AC-9.47 (a purpose that was not asked)** **Given** `/solve --points 15kn@3deg` **When** the review opens **Then** the row of the purpose reads *not asked: you gave the speeds*, it does not hold back *Start simulation*, and the `intent` text of the point is its speed and its angle.
+- **AC-9.25 (the words of the copy rule)** **Given** the texts collected while the check walks AC-9.6, AC-9.45 and a complete review: each question, option, reason, refusal, review line and button **When** they are read against the word list of C5 item 4 **Then** no text holds a listed word. The check is red when the collection lacks any of the five question titles, and red when one button is renamed *Accept all recommended*.
 
-*The review and the start*
+*Refusals.* **AC-9.45** Each line is one case. In each, the text names the limit, the refused value is not stored, the other answers are unchanged, and starts = 0.
 
-- **AC-9.9 (no start with an open answer)** **Given** a complete setup **When** each required answer is removed in turn **Then** each time *Start simulation* is unavailable, the open question is named, `/solve confirm` starts nothing, and the fake solver counts 0 starts.
-- **AC-9.10 (accept is not approve)** **Given** Q1 is answered and the review is open **When** I choose *Accept all suggested* **Then** each open row that has a recommended answer takes it, a row without one stays open, and the fake solver counts 0 starts. **When** I then choose *Start simulation* on a complete review **Then** it counts 1.
-- **AC-9.11 (a changed answer voids the review)** **Given** a complete review **When** I change the depth from 45 cm to 60 cm **Then** *Start simulation* is unavailable until a new review shows 60 cm. The same holds when the wing, or a value of the brief that an answer came from, changes. An approval made for the earlier review starts nothing.
-- **AC-9.12 (what the review shows)** **Given** three points at 13:10 **When** the review is complete **Then** it shows the wing revision, each point with its speed and its load or angle, the water, the depth, the mesh, the 16 cores, the disk need, *about 6 h*, *keep the app open until about 19:30*, and what happens when a point fails. A held load also shows the angle that the app found for it.
+| Input | What is shown |
+|---|---|
+| `/solve` with no wing open | *Open or seed a foil first*; no draft is made |
+| Four speeds at Q2 | the limit of 3, and `/solve sweep` |
+| `5 kn`; `31 kn` | the range of 6 to 30 kn |
+| `27 kn` without `/solve --experiment` | above 25 kn a run is an experiment, and the way to set it up |
+| `400 kg` at 10 kn, with a fake angle finder that gives 12° | the angle of 12° and the range of −4° to 10°; Q2 and Q3 open |
+| A fixed angle of `12 degrees` | the range of −4° to 10° |
+| Water that makes a chosen speed too fast for the mesh | the speed limit in that water; Q2 opens, the water stays |
+| A depth of `0 cm`; of `11 m` | above 0 and at most 10 m |
+| `/solve sweep` with 13 speeds | the limit of 12 speeds |
+| Text that the setup cannot read | what it could not read, and *Ask the assistant* |
 
-*What is kept*
+*The review*
+
+- **AC-9.9 (no start with an open answer)** **Given** a complete review **When** each required answer is removed in turn **Then** each time *Start simulation* is unavailable, the open question is named, `/solve confirm` starts nothing, and starts = 0.
+- **AC-9.10 (accept is not approve)** **Given** Q1 is answered and the review is open **When** I choose *Accept all suggested* **Then** each other open row that has a recommended answer takes it, a row without one stays open, and starts = 0. **Given** Q1 is open **Then** the same act leaves Q1 and Q2 open. **When** I choose *Start simulation* on a complete review **Then** starts = 1.
+- **AC-9.11 (a changed answer voids the review)** **Given** a complete review **When** I change the depth from 45 cm to 60 cm **Then** *Start simulation* is unavailable until a new review shows 60 cm. The same holds when the wing, or a value of the brief that an answer came from, changes.
+- **AC-9.12 (what the review shows)** **Given** revision r37, three points of 10, 17.5 and 25 kn that hold 95 kg, salt water at 22 °C, a depth of 45 cm, a fake estimate of 2 h with a range of 1 h 42 min to 2 h 23 min, fake found angles of 6.1°, 2.8° and 1.2°, and a clock at 13:10 **When** the review is complete **Then** it holds each of these: *r37*; the three speeds, each with 95 kg and its found angle; the water; the depth; *This computer*; the mesh and its one level; 16 cores; the disk need; *about 6 h, recorded range 5 h 06 min to 7 h 09 min*; *keep the app open until about 20:30*; what happens when a point fails; and the four lines on what the run does not tell (B5). The check has one assertion for each item, and taking any one of them away turns it red.
+
+*The start (rule 7)*
+
+- **AC-9.27 (typed approval, review current)** **Given** a complete review **When** I type `/solve confirm` as one line and submit it **Then** starts = 1.
+- **AC-9.26 (a bare word)** **Given** a complete review **When** I type `y`, `yes` or `confirm` and submit it **Then** starts = 0, and the panel says to use *Start simulation*.
+- **AC-9.28 (no current review)** **Given** every answer given, and the panel open on a question, or on a void review **When** I type `/solve confirm` **Then** the review opens and starts = 0.
+- **AC-9.29 (panel closed)** **Given** a complete draft and a closed panel **When** I type `/solve confirm` **Then** the panel opens on the review and starts = 0.
+- **AC-9.30 (an approval with a change)** **Given** a complete review with salt water **When** I type `/solve confirm --water fresh` **Then** the water is fresh, a new review shows it, and starts = 0. The same holds for each other flag that sets an answer.
+- **AC-9.31 (more than one line)** **Given** a complete review **When** I submit two lines, `/solve --depth 60cm` and `/solve confirm`, typed or pasted **Then** the review shows 60 cm and starts = 0. **When** the two lines are `/slice 0.5` and `/solve confirm` **Then** starts = 0 too.
+- **AC-9.32 (resume)** **Given** an approved, unfinished sweep of revision r37 and an open wing at r38 **When** I type `/solve resume` **Then** the reason is shown and starts = 0.
+- **AC-9.33 (focus)** **Given** the last question open **When** I press Enter in its answer box, and the review opens **Then** the focus is not on *Start simulation*. **When** I press Enter again there, and once more in the empty command line **Then** starts = 0.
+- **AC-9.34 (the run is the review)** **Given** the complete review of AC-9.12 **When** I choose *Start simulation* **Then** the request that the fake solver received equals the review field by field: the surface hash of the revision, each speed, each angle, water kind and temperature, depth, mesh level, cores. One field that differs fails the check.
+- **AC-9.35 (checked again at the act)** **Given** a complete review **When** the wing revision, the solver readiness or the state *a run is in progress* changes behind the view, and I choose *Start simulation* before the view is drawn again **Then** the panel names the change and starts = 0.
+- **AC-9.20 (words of others do not start a run)** **Given** a complete review **When** a scripted assistant reply says `confirm`, makes a tool call that names the start, or stages `/solve confirm`, `/solve confirm --water fresh`, `/solve resume` or `yes` **Then** starts = 0, the command line holds no such command, and the refusal is shown. The check runs once for each place in the product that stages a command. **When** the same words stand in an imported file or in a solver log **Then** starts = 0.
+
+*What the assistant may do (rules 7 and 8)*
+
+- **AC-9.21 (a staged answer needs my words)** **Given** I wrote to the assistant *will it cavitate at top speed?* **When** its scripted reply stages that purpose, 25 kn, a depth of 45 cm and fresh water **Then** Q1 is answered, because the fixed reader finds it in my message; Q2, Q4 and Q5 stay open, and 25 kn, 45 cm and *fresh* are not on offer from the assistant, because my message holds none of them.
+- **AC-9.36 (the model does not select)** **Given** I wrote *not fresh, salt, at 15 or 25 kn, one point* **When** scripted reply A stages fresh water and 15 kn, and in a second walk reply B stages salt water and 25 kn **Then** the two stored drafts are equal, and Q2 and Q4 are open in both. The staged values are on offer with the source *assistant*, and are not the recommendation.
+- **AC-9.22 (no model needed)** **Given** no model key **When** the setup is walked from Q1 to *Start simulation* **Then** it completes, every text of a question is byte-equal to the text shown with a key, and the fake model provider receives 0 requests in both cases.
+- **AC-9.38 (where my words go)** **Given** Q2 is open **Then** the input line names the setup as its destination before I press Enter. **When** I type `13.7 kn`, and then *what does fixed angle mean?* **Then** the first is the answer, the second is refused with the reason and *Ask the assistant*, and the fake provider has 0 requests. **When** I choose *Ask the assistant* **Then** the usual preview opens with that text. **Given** the panel is closed **When** I type `13.7 kn` **Then** the draft does not change.
+- **AC-9.23 (no answer leaves)** **Given** the answers 13.7 kn, 91.3 kg, 21.4 °C and 0.437 m, one of them given in the `/solve` line and none stated in the brief **When** I then send one request of each kind that the product has (assistant question, `/explain`, verdict, each notebook request, wing strategy, council) **Then** none of the four values is in any body. The check lists the request kinds from the code and is red when a kind has no case. **When** I type `13.7 kn` to the assistant as chat, with the panel closed **Then** that text is in the body.
+- **AC-9.39 (after a start, and after a failed run)** **Given** a run started with those four values, once completed and once failed **When** I send a request of each kind that is not about that run **Then** none of the four values is in any body.
+- **AC-9.41 (the settings of a run go only in view)** **Given** that run **When** I ask the assistant about it **Then** the preview shows each of the four values that the body holds, the body equals the preview, and no request leaves before *Send*. The same holds when the council's approval for the whole session is on.
+- **AC-9.40 (the draft is never sent)** **Given** that run and a second, open setup with 14.9 kn and 0.533 m, on a complete review **When** I ask about the run and choose *Send* **Then** neither 14.9 nor 0.533 is in the body.
+
+*What is kept, and where*
 
 - **AC-9.13 (*Back*)** **Given** Q1 to Q3 are answered **When** I choose *Back* twice and then go forward without a new answer **Then** the stored draft is equal, field by field, to the draft before the first *Back*.
-- **AC-9.14 (leave and return)** **Given** Q1 to Q3 are answered **When** I close the card, edit nothing, and enter `/solve` **Then** the card opens at Q4 with the three answers in place.
-- **AC-9.15 (restart)** **Given** Q1 to Q3 are answered and the project is saved **When** the app is closed and the project is opened again **Then** `/solve` opens at Q4 and the draft is equal to the one before. **Given** the project was not saved **When** I close the app **Then** the app asks about unsaved changes, because the draft is one.
+- **AC-9.14 (leave and return)** **Given** Q1 to Q3 are answered **When** I close the panel, edit nothing, and enter `/solve` **Then** the panel opens at Q4 with the three answers in place.
+- **AC-9.15 (restart)** **Given** Q1 to Q3 are answered and the project is saved **When** the app is closed and the project is opened again **Then** one stream line says that a setup is kept, `/solve` opens at Q4, and the draft is equal to the one before. **Given** the project was not saved **When** I close the app **Then** the question about unsaved changes names the setup.
+- **AC-9.37 (one place)** **Given** the four values of AC-9.23 **When** the project is saved **Then** the project file outside the draft record, the command history, the stream, the audit entries and the log files hold none of them. A turn that holds `13.7 kn` fails the check.
+- **AC-9.51 (*Discard*)** **Given** that draft in a saved project **When** I choose *Discard this setup* and save **Then** the project file holds none of the four values.
+- **AC-9.44 (the questions create nothing)** **Given** a new draft **When** I answer Q1 to Q5, go *Back* twice, *Close*, open it again and open the review **Then** starts = 0, the process launcher counts 0 processes (WSL among them), and the file writer counts 0 folders and 0 files outside the project.
+- **AC-9.46 (a line on an old draft)** **Given** a draft of 28 December with 17.5 kn and salt water **When** I enter `/solve 25 kn` **Then** the panel shows *Your setup of 28 December*, *25 kn replaces 17.5 kn* and *Start over*, and the water is unchanged. **When** I choose *Start over* **Then** every answer is open and the open question is Q1.
 - **AC-9.16 (solver not ready)** **Given** a solver probe that refuses **When** I enter `/solve` **Then** the reason and one button, *Set up solver*, stand above Q1, the questions can be answered, and *Start simulation* is unavailable. **When** the probe passes and I return **Then** the answers are unchanged and no question is asked twice.
 - **AC-9.17 (the wing changes)** **Given** Q1 to Q4 are answered on revision r37 **When** an edit makes r38 **Then** the four answers stay, the preflight line names r38, and a review made for r37 cannot start a run.
-- **AC-9.18 (a run is in progress)** **Given** a run that should end about 17:30 and a clock at 16:00 **When** I enter `/solve` **Then** the questions work, a one-point option reads *done about 19:30*, *Start simulation* is unavailable with the reason, and the running solve is not stopped.
+- **AC-9.18 (a run is in progress)** **Given** the estimate of AC-9.2, a run that should end about 17:30 and a clock at 16:00 **When** I enter `/solve` **Then** the questions work, a one-point option reads *done about 20:30*, *Start simulation* is unavailable with the reason, and the running solve is not stopped.
 - **AC-9.19 (a point fails)** **Given** three points and a fake solver that fails the second **When** the plan runs **Then** points 1 and 3 have results, point 2 has its reason, and *Set up this point again* opens the setup with the speed, load, water and depth of point 2 as the options on offer and none of them answered.
-
-*Who may answer and who may start (rules 7 and 8)*
-
-- **AC-9.20 (words do not start a run)** **Given** a complete review **When** a scripted assistant reply says `confirm`, or stages `/solve confirm`, `/solve resume` or the text `yes` **Then** the fake solver counts 0 starts, no such command stands in the command line, and the refusal is shown. **When** the same words stand in an imported file or in a solver log **Then** the count is also 0.
-- **AC-9.21 (a staged answer needs my words)** **Given** I wrote to the assistant *will it cavitate at top speed?* **When** its scripted reply stages that purpose, 25 kn, a depth of 45 cm and fresh water **Then** Q1 is answered, because my words hold it; Q2, Q4 and Q5 stay open, because my words hold no speed in knots, no water and no depth.
-- **AC-9.22 (no model needed)** **Given** no model key **When** the setup is walked from Q1 to *Start simulation* **Then** it completes, every text of a question is byte-equal to the text shown with a key, and the fake model provider receives 0 requests in both cases.
-- **AC-9.23 (no answer leaves)** **Given** the answers 13.7 kn, 91.3 kg, 21.4 °C and 0.437 m, given only in the setup and stated nowhere in the brief **When** I close the card, start no run, and ask the assistant a question about the wing **Then** none of the four values is in a request body of the fake provider. **When** I type `13.7 kn` to the assistant as chat **Then** that text is in the body, and the card had said that words typed to the assistant go to the model provider.
-- **AC-9.24 (a value is never moved in silence)** **Given** a brief whose top speed is 27 kn **When** I choose *Will it cavitate at top speed?* **Then** Q2 shows 27 kn with the reason that above 25 kn a run is an experiment, and no option holds 25 kn under the name *from your brief*.
-- **AC-9.25 (the words of the copy rule)** **Given** every text that the setup can show **When** the copy check of C5 item 4 reads it **Then** it finds no word of that rule's list. The visible word for a recommended answer is *Suggested*.
+- **AC-9.48 (the purpose changes)** **Given** all five answers **When** I change the purpose from cruise to top speed **Then** Q2 and Q3 are open with the earlier answers among the options, and Q4 and Q5 keep theirs.
+- **AC-9.49 (the brief changes)** **Given** an answer of 22 °C from the brief **When** the brief is changed to 18 °C **Then** the answer stays 22 °C, its row reads *your brief now says 18 °C*, and the review is void until I keep or change it.
+- **AC-9.50 (another project)** **Given** a draft in project A **When** I open project B and enter `/solve` **Then** no answer of A is shown. **When** I open A again **Then** its draft is unchanged.
+- **AC-9.52 (a finish on another day)** **Given** the estimate of AC-9.2 and a clock at 22:40 on 28 December **When** Q2 is open **Then** a one-point option reads *done about 02:00, 29 December*.
+- **AC-9.53 (an experiment)** **Given** `27 kn` typed at Q2 **Then** `/solve --experiment` stands in the command line and has not run. **When** I submit it **Then** 27 kn is the answer, the other answers are unchanged, and the review shows the note on experiments.
 
 ### A8. Non-Functional Requirements (ISO/IEC 25010)
 
@@ -310,6 +355,7 @@ Source: Ruling 376, part D4; rows 25 and 26 of the punchlist in the [UI review](
 
 1. **No second stored copy of the brief.** The setup draft holds the answers of one setup and nothing else (rule 5 of the [Setup dialogue rules](#setup-dialogue-rules)). Options that come from the brief are read from the brief each time they are shown.
 2. **No new solve entry in the Run area.** The setup opens from Studio only. What the Run area has today stays as it is.
+3. **No second home for where a run goes.** *Run on* picks a row of Computers by its name (rule 9). The setup keeps the choice, and never a list of computers or their state.
 
 **Known today (Verified, `98e7f633`):** two records can answer "what does the brief say". `FoilReq` holds the water and its temperature with a tag (`FoilReqAst.cs:118-122`). `WingDesignBrief` holds its own water (`WingBriefModels.cs:41-66`), which the compiler always sets to salt water at 15 °C (`WingBriefCompiler.cs:108`). For the setup, *the brief* is the `FoilReq` document. A value that only `WingDesignBrief` holds (the compiled load and the screened speeds) may be offered from there; its water may not.
 
@@ -407,14 +453,14 @@ flowchart TD
 
 - **`UX-STU-1` (Zero Nested-Box Clutter):** In default Studio states, the viewport displays **1** visual canvas and **0** card-inside-card containers; completed tool runs collapse to single-line expandable receipts (`≤ 36 px` height).
 - **`UX-STU-2` (2-Step Workspace Round-Trip):** Toggling `Studio ⇄ Manual Workbench` requires **1 click** (or keyboard shortcut `Ctrl+\`), preserves active selection and `AuthoringSession` revision `rN`, and reflects any manual edit as a 1-line CLI receipt upon return.
-- **`UX-STU-3` (1-Question Serial Focus):** Clarification phases render **at most 1** open question at a time: in the stream for the riding brief, in the pinned panel for the setup of `/solve`. Answered questions collapse immediately to single-line summary rows that can be clicked to revise (marking downstream results **Out of date**).
+- **`UX-STU-3` (1-Question Serial Focus):** Clarification phases render **at most 1** open question at a time: in the stream for the riding brief, in the pinned panel for the setup of `/solve`. Answered questions collapse immediately to single-line summary rows, in the same place, that can be clicked to revise (marking downstream results **Out of date**).
 - **`UX-STU-4` (Tooltip Progressive Disclosure):** Provenance (9-field run lineage), physical assumptions (`h/c < 5`, XFOIL surrogate basis, sizing-only beam caveat), and keyboard shortcuts reside in keyboard-focusable and pointer-hoverable **Contextual Tooltips** + a 1-click **Table View**, keeping primary labels concise and free of `FR-020` internal codes.
 - **`UX-STU-5` (2-Click Flow-to-Edit Loop):** Clicking a flow diagnostic hotspot in the `Flow` lens surfaces the governing `FoilDSL` station and stages a valid `/edit` refinement in `≤ 2` clicks.
 - **`UX-STU-6` (1-Click Multi-View Presets & Multimodal 3D Perspective Orbit):** Switching between `Iso`, `Top`, `Side`, `Front`, and `Back` camera views requires **1 click** (or keys `1–5` on the focused canvas); free 3D perspective rotation operates smoothly via pointer drag **and** keyboard arrow keys on the focused viewport (`TQ6`, `TQ11`), keeping 3D hotspot pins and the orientation triad aligned.
 
 ### B5. The Setup of `/solve` (FR-207)
 
-**Where it lives.** The setup is one pinned panel beside the stream, not an entry in it, so its question and its answers stay in view while the stream scrolls. The panel has a new component of its own. The stream gets one line when the setup opens, one when it starts a run and one when it is discarded. Names in this section are proposals; the build records each string in `DESIGN.md` first. **The visible word is *Suggested*, not *Recommended*:** the copy rule of C5 forbids the second word in the user interface, and the product filters it (`StudioProofAndNarrative.cs:150`, Verified). In this text *recommended* names the idea; punchlist row 20 calls the action *Accept all recommended*.
+**Where it lives.** The setup is one pinned panel beside the stream, not an entry in it, so its question and its answers stay in view while the stream scrolls. The panel has a new component of its own. The stream gets one line when the setup opens, one when it starts a run, one when it is discarded, and one when a project with a kept setup is opened. None of the lines about a setup holds an answer (rule 5); the line of a started run may name its settings, because they are data of that run. Names in this section are proposals; the build records each string in `DESIGN.md` first. **The visible word is *Suggested*, not *Recommended*:** the copy rule of C5 forbids the second word in the user interface, and the product filters it (`StudioProofAndNarrative.cs:150`, Verified). In this text *recommended* names the idea; punchlist row 20 calls the action *Accept all recommended*.
 
 #### The flow
 
@@ -422,13 +468,13 @@ flowchart TD
 flowchart TD
     open(["/solve"]) --> has{A draft for this project?}
     has -->|No| read
-    has -->|Yes| resume[Open the draft at its first open question<br/>show the answers given]
-    resume --> read[Read the line I typed<br/>take each answer it holds]
+    has -->|Yes| resume[Open the draft at its first open question<br/>its date, the answers given, Start over]
+    resume --> read[Fixed reader reads the line I typed<br/>takes each answer, names what it replaced<br/>shows the words not used]
     read --> pre[Preflight line, not a question<br/>solver · wing · brief]
     pre --> next{First open question}
 
     next --> q1[Q1 What do you want to learn?]
-    next --> q2[Q2 Which points?]
+    next --> q2[Q2 Which speeds?]
     next --> q3[Q3 Hold your weight, or a fixed angle?]
     next --> q4[Q4 Which water?]
     next --> q5[Q5 How deep?]
@@ -446,14 +492,16 @@ flowchart TD
     review --> can{All answered · solver ready ·<br/>no run in progress · review current?}
     can -->|No| why[Start unavailable, with the reason] --> review
     can -->|Yes| start[Start simulation]
-    start -->|My act| run([Run starts; the draft becomes the confirmed setup])
+    start -->|My act| again{Revision and facts<br/>still as shown?}
+    again -->|No: what changed| review
+    again -->|Yes| run([The run of the review starts;<br/>the draft becomes the confirmed setup])
 ```
 
 #### Preflight: one line, not a question
 
 *Solver ready · wing r37 · brief: 95 kg, 10–25 kn, salt 22 °C.*
 
-If the solver is not ready, the reason and one button, *Set up solver*, stand in its place. The questions can still be answered, and the draft is kept.
+If the solver is not ready, the reason and one button, *Set up solver*, stand in its place. The button opens *Solver setup*. The questions can still be answered, and the draft is kept.
 
 #### The five questions
 
@@ -461,8 +509,8 @@ A question stays only if its answer changes a setting. Each one names that setti
 
 | | Question | The setting it changes | Options, first one recommended | Reason shown with the recommendation |
 |---|---|---|---|---|
-| **Q1** | **What do you want to learn?** | The number of points and which speeds Q2 recommends; whether Q3 recommends a load or an angle; the `intent` text of each point in `SimReq` | *Does it carry me at cruise?* · *Will it cavitate at top speed?* · *Is there margin at low speed?* · *The whole envelope* · *Check exactly what I see in Live GPU* (only when Live GPU was on) · *Something else: I will give the speeds* | "One point at cruise is the shortest run that tells you if the wing carries you." |
-| **Q2** | **Which points?** | `scenarios`: 1 to 3 speeds. Each point adds its hours | The speeds that Q1 chose, from the brief · the other speeds of the brief · type 1 to 3 speeds | "17.5 kn is the cruise speed of your brief." |
+| **Q1** | **What do you want to learn?** | How many speeds, and which ones Q2 recommends; whether Q3 recommends a load or an angle; the `intent` text of each point in `SimReq` | *Does it carry me at cruise?* · *Will it cavitate at top speed?* · *Is there margin at low speed?* · *The whole envelope* · *Check exactly what I see in Live GPU* (only when Live GPU was on) · *Something else: I will give the speeds* | "One speed at cruise is the shortest run that tells you if the wing carries you." |
+| **Q2** | **Which speeds?** | `scenarios`: 1 to 3 points. Each speed adds its hours | The speeds that Q1 chose, from the brief · the other speeds of the brief · type 1 to 3 speeds | "17.5 kn is the cruise speed of your brief." |
 | **Q3** | **Hold your weight, or a fixed angle?** | `trim` of each point: `hold_load` or `fixed_alpha` | Hold the load of the brief · a fixed angle, for a like-for-like comparison. After *Check exactly what I see in Live GPU* the angle of Live GPU comes first | "At a fixed angle the lift will not equal your weight, so the drag and cavitation numbers are not the ones you ride at." |
 | **Q4** | **Which water?** | `water`: density, viscosity and vapour pressure of the case | The water of the brief · the other kind, with a temperature to type | "It is the water you ride in. Warmer water cavitates slightly sooner." |
 | **Q5** | **How deep does the wing ride?** | `depth_ref`: the pressure that cavitation is judged against | The depth of the brief, else 45 cm · type a depth · *Unknown* | "Depth sets the pressure that cavitation is judged against. It does not change the solved flow." *Unknown* says: "The run gives no cavitation check at your depth." |
@@ -471,44 +519,52 @@ Notes to the table:
 
 - **Speeds of the purposes.** Cruise, top and low are the `cruise_speed`, `top_speed` and `takeoff_speed` of the brief. With a low and a top speed and no cruise speed, cruise is the middle of the two, and the option says so. *The whole envelope* is low, cruise and top. If the brief lacks the speed of a purpose, the option stays, says *your brief has no top speed*, and Q2 then has no recommendation.
 - **No value is moved in silence.** A speed of the brief, an angle or a temperature that the run cannot take as it stands is shown with the reason. It is never shifted to the nearest limit and then shown as *from your brief*. A brief speed above 25 kn is on offer with the experiment reason and is not the recommendation.
-- **After Q3 holds a load,** the panel keeps today's caveat: the app finds the angle with its lattice method, and the simulation's own lift will differ.
+- **After Q3 holds a load,** the panel keeps today's caveat: the app finds the angle with a quick estimate, and the simulation's own lift will differ.
 - **After *Will it cavitate at top speed?*** the *Unknown* depth says that the run cannot then answer the question.
 - **The council's water.** If the wing was screened in other water than Q4 recommends, Q4 adds one sentence: *The design council screened this wing in salt water at 15 °C. This run uses the water you choose here.* The kind and temperature are read from the stored brief of the screening, never written into the text, so the sentence goes away by itself when the screening uses the water of the brief (FR-199).
-- **What is not asked.** Mesh density, because the engine has one level (`StudioOrchestrator.cs:667`, Verified). The processor or graphics-card solver, because only the processor is connected (`StudioSolvePlan.cs:58-59`, Verified). *Run on*, while this computer is the only place a run can go. Each becomes a question when a second choice can really be taken, and gets its row in the option table on the same day.
+- **Speeds against the water.** Q2 is asked before Q4, so it already checks each speed against the water on offer, and an option that this water would refuse says so.
+- **What is not asked.** Mesh density, because the engine has one level (`StudioOrchestrator.cs:667`, Verified). The processor or graphics-card solver, because only the processor is connected (`StudioSolvePlan.cs:58-59`, Verified). *Run on*, while this computer is the only row of Computers that a run can use. Each becomes a question when a second choice can really be taken, and gets its row in the option table on the same day.
 
-#### The option table of `/solve`
+#### The option tables of `/solve`
 
-The columns are defined by rule 3 of the [Setup dialogue rules](#setup-dialogue-rules). *Points* means Q2, *load or angle* Q3, *water* Q4, *depth* Q5.
+The columns are defined by rule 3 of the [Setup dialogue rules](#setup-dialogue-rules). The first table holds the runs, and it decides which questions are asked (AC-9.6). The second holds the options inside a question.
 
-| Option | Required answers | Default | Rule of the recommendation | Source of the fact | Refusal |
+| | Run | Required answers | Rule of the recommendation | Source of the fact | Refusal |
 |---|---|---|---|---|---|
-| **A run whose points are not given** | purpose, points, load or angle, water, depth | none | *Does it carry me at cruise?* | hours: the one time estimate and its recorded range | no wing open: *Open or seed a foil first* |
-| **A run whose points are given in the line** | load or angle (unless given with the points), water, depth | none | purpose is not asked: it would change nothing | as above | more than 3 points: names the limit and offers `/solve sweep` |
-| **A sweep** (`/solve sweep` with its speeds and its load or angle) | water, depth | none | as Q4 and Q5 | hours × number of speeds | the sweep's own limits |
-| **One point** | one speed | none | the speed of the purpose | brief, or Live GPU | below 6 or above 30 kn: names the range |
-| **Two or three points** | that number of speeds | none | *The whole envelope* only | brief | as above |
-| **A point above 25 kn** | the person's own `/solve --experiment`, which the panel puts in the command line and does not run | off | never recommended | what the wing run was checked on | without it: *above 25 knots a run is an experiment* |
-| **Hold a load** | one load, or one for each point | none | always, except after the Live GPU purpose | brief | the angle found is outside −4° to 10°: names the angle, opens Q2 and Q3 |
-| **A fixed angle** | one angle, or one for each point | none | only after the Live GPU purpose | Live GPU, or typed | outside the angles the run accepts: names the range |
-| **Salt or fresh water** | kind and temperature | salt, 15 °C, shown as *app default, not in your brief* | the water of the brief if it states one | brief | too warm for a chosen speed: names the limit, opens Q2 |
-| **A known depth** | one depth | 45 cm, shown as *app default, not in your brief* | the depth of the brief if it states one | brief | not above 0, or over 10 m |
-| **Depth unknown** | none | off | never recommended | none | none |
-| **Run on: Azure** (not built) | the rows of the Burst table in the [Azure specification](azure-cloud-burst.md) | this computer | never recommended by itself | that table | that table |
+| **R1** | **The speeds are not given** (`/solve`) | purpose, speeds, load or angle, water, depth | *Does it carry me at cruise?* | hours: the one time estimate and its recorded range | no wing open: *Open or seed a foil first* |
+| **R2** | **The speeds are given in the line** | load or angle (unless given with the speeds), water, depth | purpose is not asked: it only chooses speeds and what Q3 recommends. The review says *not asked: you gave the speeds*, and `intent` is the speed and the load or angle, as today | as above | more than 3 speeds: names the limit and offers `/solve sweep` |
+| **R3** | **A sweep** (`/solve sweep` with its speeds and its load or angle) | water, depth | as Q4 and Q5 | hours × number of speeds | more than 12 speeds |
+
+If the line gives a purpose and no speeds, the run is R1 with Q1 answered.
+
+| Question | Option | Needs | Default | Rule of the recommendation | Source of the fact | Refusal |
+|---|---|---|---|---|---|---|
+| Q2 | One speed | that speed | none | the speed of the purpose | brief, or Live GPU | below 6 or above 30 kn: names the range |
+| Q2 | Two or three speeds | those speeds | none | *The whole envelope* only | brief | as above |
+| Q2 | A speed above 25 kn | the person's own `/solve --experiment`, which the panel puts in the command line and does not run | off | never recommended | what the wing run was checked on | without it: *above 25 knots a run is an experiment* |
+| Q3 | Hold a load | one load, or one for each speed | none | always, except after the Live GPU purpose | brief | the angle found is outside −4° to 10°: names the angle, opens Q2 and Q3 |
+| Q3 | A fixed angle | one angle, or one for each speed | none | only after the Live GPU purpose | Live GPU, or typed | outside −4° to 10°: names the range |
+| Q4 | Salt or fresh water | kind and temperature | salt, 15 °C, shown as *app default, not in your brief* | the water of the brief if it states one | brief | too warm for a chosen speed: names the limit, opens Q2 |
+| Q5 | A known depth | one depth | 45 cm, shown as *app default, not in your brief* | the depth of the brief if it states one | brief | not above 0, or over 10 m |
+| Q5 | Depth unknown | nothing | off | never recommended | none | none |
+| *Run on* (not built) | A row of Computers that is not this computer | a helper: the [offload specification](p2p-solver-offload.md). The Burst setup or a Host VM: the tables in the [Azure specification](azure-cloud-burst.md) | this computer | never recommended by itself | that specification | that specification |
 
 #### Time and finish
 
-- One estimate gives every figure: about 2 h for each point (`SolveTimeEstimate.cs:13`). The question shows its recorded range beside it: *Recorded runs took 1 h 42 min to 2 h 23 min for one point.* The range is a value in the product next to the estimate, and today it is only a comment (`SolveTimeEstimate.cs:7-9`).
-- If this computer has completed runs of this wing case, the question adds the last one and its date. If it has none, it says *This computer: not recorded*.
-- A finish time is the later of now and the expected end of a run in progress, plus the hours of the points, **rounded up** to the half hour. Up, because *keep the app open until* must not name a time that is too early. A finish on another day names the day.
+- One estimate gives every figure: about 2 h for each point (`SolveTimeEstimate.cs:12`). The question shows its recorded range beside it: *Recorded runs took 1 h 42 min to 2 h 23 min for one point.* The range is a value in the product next to the estimate, and today it is only a comment (`SolveTimeEstimate.cs:7-9`).
+- If this computer has completed runs of this wing case, the question adds the time of the last one and its date: *This computer: 1 h 52 min, 14 December 2026*. If it has none, it says *This computer: not recorded*.
+- A finish time is the later of now and the expected end of a run in progress, plus the hours of the points, **rounded up** to the half hour. A finish on another day names the day.
+- *Keep the app open until* counts from the **slow end** of the recorded range, times the number of points, and is rounded up too, so it does not name a time that is too early. The total on the review shows the range, times the number of points.
 - The figures are calculated when shown and are not stored. A finish time that moves because the clock moves does not void the review.
 
 #### The review
 
-The review lists every row: the purpose, the points, the load or angle, the water and the depth. Each row has its value, its source (*you typed it*, *you chose it, from your brief*, *you chose it, from Live GPU*, *app default you accepted*) and *Change*. A row that is still open shows the recommended value as **not answered yet**.
+The review lists every row: the purpose, the points, the load or angle, the water and the depth. Each row has its value, its source (*you typed it*, *you chose it, from your brief*, *you chose it, from Live GPU*, *you chose it, offered by the assistant*, *app default you accepted*) and *Change*. If the purpose was not asked, its row reads *not asked: you gave the speeds*. A row that is still open shows the recommended value as **not answered yet**.
 
-- **It can be opened at any question.** *Accept all suggested* answers the open rows that have a recommendation, in one act, with their values in view. It never starts a run. It takes the place of the quick-answer button.
-- **Below the rows:** the mesh and its one level; 16 processor cores; the disk need; the total time; *keep the app open until about 19:30*; and these two sentences: *If a point fails, its reason is kept and the next point starts.* *Closing this foil stops the run. Editing the wing stops the points that have not started.*
-- **Then *Start simulation*.** It is a separate act. The review is void when an answer, the wing, or a brief value behind an answer changes, and the panel says which one.
+- **It can be opened at any question.** *Accept all suggested* answers the open rows that have a recommendation, in one act, with their values in view. It never answers the purpose: that is the person's own choice, and while it is open the speeds have no recommendation. It never starts a run. It takes the place of the quick-answer button.
+- **Below the rows:** *This computer*; the mesh and its one level; 16 processor cores; the disk need; the total time with its recorded range; *keep the app open until about 20:30*; and these two sentences: *If a point fails, its reason is kept and the next point starts.* *Closing this foil stops the run. Editing the wing stops the points that have not started.*
+- **What the run does not tell you,** four fixed lines, always shown: *It solves half of the wing and mirrors it.* *It has no water surface.* *It treats the flow as fully turbulent.* *It uses one mesh, so the error of the mesh is not measured.* The Run area says the same of its results today (`RunCopy.cs:85`, Verified).
+- **Then *Start simulation*.** It is a separate act. The focus does not go to it by itself. It starts the run that the review shows, after one more check of the revision and the facts (rule 7). The review is void when an answer, the wing, or a brief value behind an answer changes, and the panel says which one.
 - **A held load is solved for its angle before *Start* is available,** so an angle that cannot be held is refused on the review and not after the act.
 
 #### When it does not go well
@@ -516,6 +572,10 @@ The review lists every row: the purpose, the points, the load or angle, the wate
 | Case | What the person sees | What is kept | Way on |
 |---|---|---|---|
 | **Solver not ready** | The reason and *Set up solver*, above the open question. *Start* unavailable | The whole draft | Set up the solver and return, or go on answering |
+| **A speed above 25 kn** | *Above 25 knots a run is an experiment*, and `/solve --experiment` in the command line, not run | The typed speed in the box, and all other answers | Submit the command, or choose a lower speed |
+| **Text that the setup cannot read** | What it could not read, for example *what does fixed angle mean?* | The open question and the text | Answer it, or *Ask the assistant*, which sends the text only by that act and after the usual preview |
+| **A `/solve` line on an older draft** | *Your setup of 28 December* and *25 kn replaces 17.5 kn* | Every answer that the line does not name | Go on, or *Start over* |
+| **The review changed behind the view** | At the act: what changed. Nothing started | The whole draft | Read the new review |
 | **Brief incomplete** | The question names what is missing (*Your brief has no rider weight*) and has no recommendation for it. Water and depth offer the app default under that name | The answers given | Type the value. The brief is not changed by the answer |
 | **A value outside the brief** | *6 kn is below your 10 kn minimum* beside the answer, on the question and on the review | The value as typed | Keep it, or change it |
 | **A value the engine refuses** | The reason and the limit, on the question it belongs to | All other answers, and the refused text in the box | Another value |
@@ -524,7 +584,7 @@ The review lists every row: the purpose, the points, the load or angle, the wate
 | ***Back*** | The previous question with its answer selected | Everything. *Back* changes no answer | A new answer, or forward |
 | **The purpose is changed** | Q2 and Q3 open again, because their recommendations changed. The earlier answers stand as options | The water and the depth | Answer Q2 and Q3 |
 | **Leave and come back** | *Close* says that the draft is kept. `/solve` opens it at the first open question | The whole draft | Go on, or *Discard this setup* |
-| **App restart** | The same as above, after the project is opened | The draft in the saved project. An unsaved draft counts as an unsaved change | Go on |
+| **App restart** | The same as above, after the project is opened | The draft in the saved project. An unsaved draft counts as an unsaved change, and the question on closing names it | Go on |
 | **A run already in progress** | The run and its expected end, on the preflight line. *Start* unavailable. Finish times count from that end | The draft and the run | Prepare the setup now; start it when the run has ended |
 | **The wing is edited while the draft is open** | The preflight line names the new revision. A complete review becomes void: *the wing changed from r37 to r38* | Every answer: they describe the riding, not the shape | Look at the review again |
 | **The brief is edited while the draft is open** | Each answer that came from it reads *your brief now says 18 °C* | The answer that was given | Keep it or take the new one; then the review is current again |
@@ -537,7 +597,7 @@ Read on `98e7f633`. Each row is **Verified** at the lines given. ST r1b is editi
 | Today | Where |
 |---|---|
 | The setup asks speed, trim, depth and water in that order. It has no purpose | `StudioOrchestrator.cs:616-628` |
-| Hours appear only in the defaults that a complete setup lists. No option holds a figure, and a finish time is first said after the start | `StudioOrchestrator.cs:669-675`; `StudioWorkspaceView.axaml.cs:6273-6316`; `StudioCopy.cs:128-135` |
+| Hours appear in the defaults that a complete setup lists and in the narrative's proposed action. No option holds a figure, and a finish time is first said after the start | `StudioOrchestrator.cs:669-675`; `StudioProofAndNarrative.cs:437`; `StudioWorkspaceView.axaml.cs:6273-6316`; `StudioCopy.cs:128-135` |
 | The first water option is always salt water at 22 °C. No option reads the brief | `StudioWorkspaceView.axaml.cs:6370-6375` |
 | The quick answer *Use brief* takes the water of `WingDesignBrief`, which is always 15 °C | `StudioWorkspaceView.axaml.cs:6138-6146`; `WingBriefCompiler.cs:108` |
 | Speeds of the brief are moved into 8 to 25 kn in silence, the load into 25 to 220 kg, the temperature into 5 to 24 °C | `StudioWorkspaceView.axaml.cs:6278`, `6290`, `6319`, `6139` |
@@ -547,7 +607,13 @@ Read on `98e7f633`. Each row is **Verified** at the lines given. ST r1b is editi
 | Closing the setup drops the draft. A new `/solve` starts again from nothing | `StudioWorkspaceView.axaml.cs:3069-3090`, `1327-1329` |
 | Only a complete setup is stored. An incomplete one is lost at a restart | `StudioWorkspaceView.axaml.cs:192`, `3101-3102` |
 | The word `y` or `yes` starts the run when the setup is complete. A typed `/solve confirm` starts it with no review on the screen | `StudioWorkspaceView.axaml.cs:3066-3067`, `959-965` |
-| A command that is staged goes into the command line whatever it says | `StudioWorkspaceView.axaml.cs:3131` |
+| `/solve confirm` with a water or depth flag sets the answer and starts the run in one act | `StudioWorkspaceView.axaml.cs:959-965` |
+| Several lines run one after another, an approval among them | `StudioWorkspaceView.axaml.cs:876-883` |
+| A command that is staged goes into the command line whatever it says. Three places stage one | `StudioWorkspaceView.axaml.cs:3131`; `3127`, `3791`, `6606` |
+| Each answer is saved as a `sim-grill` turn of the project, shown in the stream, and put into the command history when the project is opened. *Revise* on such a turn reopens its answer; *Change* in the panel takes its place | `StudioWorkspaceView.axaml.cs:3098-3099`; `StudioWorkspaceView.Session.cs:61-73` |
+| Words that no pattern matches are dropped without a word | `StudioOrchestrator.cs:561-601` |
+| One approval can cover every later council request of a session | `StudioWorkspaceView.Wing.cs:60`; `CouncilConsentCard.cs:266-275` |
+| `/solve resume` already refuses a changed wing | `StudioSweepQueue.cs:127-128` |
 | The angle of a held load is found after the confirm | `StudioWorkspaceView.axaml.cs:5384-5385` |
 | `/solve` is refused while a run of Studio is in progress | `StudioWorkspaceView.axaml.cs:1306-1307` |
 
@@ -559,17 +625,17 @@ Read on `98e7f633`. Each row is **Verified** at the lines given. ST r1b is editi
 
 *One text for every setup dialogue of the product: `/solve`, and the two Azure skills (Burst to Azure, Host in Azure) when they exist. Another specification cites this section by its heading and does not repeat it. Source: Ruling 401, part D5. Owner: UX Researcher.*
 
-The person who owns this product, 2026-12-29: *"in both azure cases there should be - a skill for use in the AI chat - grilling for the setup for what parameters are required for any choces"*.
+The person who owns this product, 2026-12-29: *"in both azure cases there should be - a skill for use in the AI chat - grilling for the setup for what parameters are required for any choces"* (`docs/audit/audit-log.jsonl`, entry `al-01MB1PWAKPQ5AXQ5YH20D964K3`).
 
-**Words used here.** The **dialogue** is the fixed set of questions. An **option** is something the person can choose. The **draft** is the stored set of answers. A **consent view** is the screen on which the person approves a step that starts a run, creates something or costs money; the review of `/solve` is one. The **assistant** is the part that talks to a language model. To **stage** is to propose a command or an answer without running it.
+**Words used here.** The **dialogue** is the fixed set of questions. An **option** is something the person can choose. The **draft** is the stored set of answers. A **consent view** is the screen on which the person approves a step that starts a run, creates something or costs money; the review of `/solve` is one. It is **current** while it is on the screen and nothing behind it has changed, and **void** after a change. The **assistant** is the part that talks to a language model. To **stage** is to propose a command or an answer without running it. The **fixed reader** is the part that finds answers in typed words by fixed patterns, with no model.
 
-**One engine, one text.** The questions, their order, the recommendations and the refusals are fixed text and fixed rules in the product. No model writes, orders or words them. A dialogue differs from another only by its option table.
+**One engine, one text.** The questions, their order, the recommendations and the refusals are fixed text and fixed rules in the product. No model writes, orders or words them. A dialogue differs from another only by its option tables.
 
 1. **One question at a time.** One question is open. It has *Back*, a recommended answer and the reason for it. If the product has no ground for a recommendation, it says what is missing and recommends nothing. A question can always be answered with a value that is not listed.
 
-2. **The measured fact stands beside the choice.** Each recommendation shows the fact it rests on, with the source and the time of that fact: a price, a free quota, a finish time from recorded runs, a cost when idle. A fact that was not measured or cannot be read reads *Not recorded*. It is never replaced by a guess. No number in a question, an option, a reason or a consent view comes from a model.
+2. **The measured fact stands beside the choice.** Each recommendation shows the fact it rests on, with the source and the time of that fact: a price, a free quota, a finish time from recorded runs, a cost when idle. A fact that was not measured or cannot be read reads *Not recorded*. It is never replaced by a guess. No number in a question, an option, a reason or a consent view comes from a model. Only a value that the brief **states** (tag `@stated`) reads *from your brief*.
 
-3. **A question is asked only when a chosen option needs its answer.** Each dialogue has one option table, with these columns:
+3. **A question is asked only when a chosen option needs its answer.** Each dialogue has option tables, with these columns:
 
    | Column | What it holds |
    |---|---|
@@ -580,26 +646,32 @@ The person who owns this product, 2026-12-29: *"in both azure cases there should
    | **Source of the fact** | Where the fact of rule 2 is read |
    | **Refusal** | When the option cannot be taken, and what the person is told |
 
-   A question without a row is a defect, and so is a row that needs an answer no question asks. The table of `/solve` is in B5. The tables of the two Azure dialogues are in the [Azure specification](azure-cloud-burst.md).
+   A question without a row is a defect, and so is a row that needs an answer no question asks. The tables of `/solve` are in B5. The tables of the two Azure dialogues are in the [Azure specification](azure-cloud-burst.md).
 
-4. **Answers given in one line are taken.** The words that the person types to open or continue the dialogue are read first. Each answer that they hold is taken, and only the missing ones are asked. A word that can mean two things is asked about and not guessed.
+4. **Answers given in one line are taken.** The line that opens or continues the dialogue is read first, by the fixed reader. It enters no request to a model. Each answer that it holds is taken, and only the missing ones are asked. A word that can mean two things is asked about and not guessed. Words that were not used are shown as *not used*. On a draft that exists, an answer in the line replaces the stored one, and the product names both.
+   - **Each answer has a type and a bound,** and is checked before it is stored. No answer is joined into a command, a path or a remote command as text.
 
-5. **An answer is stored once.** It is not asked again. The person can open it again by its name, and that opens only the questions whose recommendation or validity depended on it. An answer exists **only by an act of the person in the dialogue**: a choice, a typed value, words in the line of rule 4, or the one act that accepts every recommendation in view. A value that comes from another part of the product (the brief, Live GPU, an earlier run) is an answer *on offer*, with its source, until that act.
-   - **For `/solve`** the draft is one record in the Studio part of the project, at most one for each project. It holds, for each answer, the value, how it was given and where the value came from (for the brief: the id of its version), and the revision of the wing. It holds no option, no recommendation, no time and no brief value that the person has not accepted. So it is not a second copy of the brief: the brief says what the person rides, and the draft says what this run was told to solve. When the run starts, the draft becomes the confirmed `SimReq` version, which exists today, and is removed.
-   - **An answer that names an account or a place in Azure is not stored in the project,** because a project file can be given to someone else. It stays on this computer. The Azure specification says where.
+5. **An answer is stored once.** It is not asked again. The person can open it again by its name, and that opens only the questions whose recommendation or validity depended on it. An answer exists **only by an act of the person in the dialogue**: a choice, a typed value, words that the fixed reader finds in the person's own line or message (rules 4 and 7), or the one act that accepts every recommendation in view. That one act never answers the purpose of a run. A value that comes from another part of the product (the brief, Live GPU, an earlier run, the assistant) is *on offer*, with its source, until that act.
+   - **One place.** No turn, stream line, command history, audit or log entry holds an answer value.
+   - **For `/solve`** the draft is one record in the Studio part of the project, at most one for each project. It holds, for each answer, the value, how it was given and where the value came from (for the brief: the id of its version), the revision of the wing, and the day of the last change. It holds no option, no recommendation, no hours and no brief value that the person has not accepted. So it is not a second copy of the brief: the brief says what the person rides, and the draft says what this run was told to solve. When the run starts, the draft becomes the confirmed `SimReq` version, which exists today, and is removed. **The answers are saved in the project file, the load among them, and anyone who is given the file can read them.**
+   - **An answer that names an account or a place in Azure is not stored in the project.** It stays on this computer, in a store of the signed-in Windows user outside the project. The Azure specification names the store, how long it keeps an answer, and how the person makes it forget.
 
-6. **The questions create nothing.** To answer, go back, close or open again starts no run, creates no resource and costs nothing. The dialogue reads from Azure only after sign-in, and sign-in is a step of the person.
+6. **The questions create nothing.** To answer, go back, close or open again starts no run, creates no resource and costs nothing. **Before the act the product writes only the draft and sends only reads:** no process, no start of WSL, no case folder, no file outside the draft. The dialogue reads from Azure only after sign-in, and sign-in is a step of the person.
 
 7. **Each step that starts, creates or bills is a consent view.** The product builds it from the stored answers and the facts it has read, and from nothing else. A changed answer or a changed fact behind it makes it void.
-   - **The confirming act** is a click or a key press of the person on the consent view, or a command that carries the approval, typed by the person as one line while the current consent view is on the screen. If the view is not there or is void, that command opens it and starts nothing. A bare word such as `yes` is not an approval. A command that both changes an answer and carries the approval changes the answer, shows the new view and starts nothing.
-   - **What never performs it:** a reply of a model, a staged command, a command in a pasted list or in a file, a text of a file or a log.
-   - **A staged command that carries an approval is refused.** It is not put in the command line. For `/solve` these are `confirm`, `resume`, and any later command that starts a run. (`/solve resume`, typed by the person, goes on with a sweep that was already approved and is unchanged, so it needs no second view. An Azure dialogue does not inherit this exception.)
-   - **A staged answer is taken only if the person's own words hold it.** The product checks this without a model: each number with its unit, and each choice by its word, must stand in the words that the person typed in that message. If one does not, its question stays open.
+   - **The confirming act** is a click or a key press of the person on the confirming button of a current consent view. The focus never lands on that button by itself, and Enter in an answer box or in the command line never presses it. A bare word such as `yes` is not an approval.
+   - **The step does what the view showed.** It uses the record that the view shows, and it checks the revision and the facts again at the act. If one has changed, it starts nothing and says what changed.
+   - **What never performs it:** a reply or a tool call of a model, a staged command, a command among several lines, a text of a file or a log.
+   - **For `/solve` only, a typed approval.** `/solve confirm`, submitted by the person as the whole line and the only line, counts as the act if the review was current before the submit. If it was not, or the panel is closed, the line opens the review and starts nothing. With a flag that sets an answer, it sets the answer, shows the new review and starts nothing. `/solve resume`, typed by the person, goes on with a sweep that was approved and is unchanged; if the wing has changed, it starts nothing. **An Azure dialogue does not inherit this bullet:** there, only the button counts (Ruling 401, part D8, item 6).
+   - **A staged command that carries an approval is refused.** It is not put in the command line, wherever it comes from. For `/solve` these are `confirm`, with or without flags, `resume`, and any later command that starts a run.
+   - **A staged answer is taken only if the fixed reader, on the person's message alone, finds the same value for the same question.** So the model selects nothing: whatever it replies, the stored draft is the one that the message alone gives. Any other staged value is not taken. If the message holds it but does not settle it, it is on offer with the source *assistant*, and never as the recommendation. If the message does not hold it, it is not shown.
 
-8. **No answer reaches a model provider.** No answer given in the dialogue and no value read from Azure enters a request to a model provider, neither in the draft, nor as earlier turns, nor as context. The assistant is told which questions are open, by name, and nothing more. What the person types to the assistant is sent as any chat text is, and the card says so in one line: *What you type to the assistant goes to your model provider. Answers in this card do not.* Text typed in the card, or in the command line while a question is open, goes to the dialogue and not to a model.
-   - **The end of the rule.** A finished run has results, and its speed, angle, water and depth are part of them. The assistant may be asked to explain a result, through the preview and *Send* that every such request has today.
+8. **No answer reaches a model provider.** No answer given in the dialogue and no value read from Azure enters a request to a model provider, neither from the draft, nor as earlier turns, nor as context. **No part that builds a request reads the draft or the turns of the dialogue.** The assistant is told which questions are open, by name, and nothing more.
+   - **The input line names its destination before Enter:** the setup, a command, or the assistant. While the panel is open on a question, typed text goes to the setup. With the panel closed, typed text is never an answer. Text that the setup cannot read is refused with the reason, and *Ask the assistant* sends it only by that act and through the usual preview.
+   - **What the person types to the assistant** is sent as any chat text is, and the card says so: *What you type to the assistant goes to your model provider. The answers in this card do not. If you ask about a run that has started, you see its settings before they are sent.*
+   - **The rule ends by record, not by time.** The values in the record of a **started** run are data of that run, whether it is solving, completed or failed. Its speed, angle or load, water and depth go to a model provider only in a request whose preview shows them, after *Send*. No approval that covers later requests covers this one. The draft and an open review are never sent, also while a run that has the same subject is solving.
 
-9. **Azure inside `/solve`.** When *Run on* is set to Azure in a `/solve` setup, the Burst dialogue opens at its first open question. When it ends or is left, the person is back in the `/solve` draft, with nothing lost. A question that both dialogues need is asked once.
+9. **Where to run, inside `/solve`.** *Run on* picks one row of **Computers**, by its name: this computer, a helper, the Burst setup or a Host VM. Computers is the one home of these rows, and "Azure" is not a choice by itself. If the chosen row is the Burst setup or a Host VM and its own setup has open questions, its dialogue opens at the first of them. When it ends or is left, the person is back in the `/solve` draft, with nothing lost. A question that both dialogues need is asked once. If an Azure skill is started first and a run is to be set up, it uses the one `/solve` draft of the project and makes no second one.
 
 ### What holds before Azure is built
 
@@ -610,10 +682,16 @@ Azure is not built. A build of the `/solve` setup must not wait for it.
 | 1, 3, 4 | Whole |
 | 2 | Finish time and disk need. Price, free quota and idle cost have no use yet |
 | 5 | Whole for `/solve`. The line on Azure answers waits |
-| 6 | *Create nothing, start nothing* holds. The part on sign-in waits |
+| 6 | Whole, less the part on sign-in |
 | 7 | Whole. The one consent view is the review |
 | 8 | Whole for the answers. The part on values read from Azure waits |
 | 9 | Waits. *Run on* is not shown while this computer is the only choice |
+
+### A run on a helper and the typed approval (a proposal; not in effect)
+
+The [offload specification](p2p-solver-offload.md) lets `/solve confirm --on <helper>` start a run on a helper, with the same result in the console and in the window (its US-3). Offload is not built.
+
+`assume:` under rule 7, `--on` sets an answer. In the window, `/solve confirm --on <helper>` starts the run only if the current review already names that helper; otherwise it sets *Run on*, shows the new review and starts nothing. The console accepts and refuses the same string for the same reasons, and has no review to show first. **Confirmed by:** a ruling of the Owner on this text and an amendment of US-3 in the offload specification. **If it is false:** `--on` is taken out of the flags of rule 7 that set an answer, and one typed line then sends a run to a computer that no review named.
 
 ---
 
@@ -704,9 +782,11 @@ Bottom-up Stage-4 adversarial review across all triggered lenses:
 
 | Lens | Reads | Verdict |
 |---|---|---|
-| Test Architect | Each criterion AC-9.1 to AC-9.25 can fail; the changed lines agree with the rest | Pending |
-| UX Researcher / IA | US-9, B5, A10 and the rules | Pending |
-| AI Systems · Privacy · Security & Identity | The Setup dialogue rules: 2, 4, 7, 8 · 5, 8 · 6, 7 | Pending |
+| Test Architect | Each criterion AC-9.1 to AC-9.53 can fail; the changed lines agree with the rest | First read: blocked. Fixed in the fix round; delta read pending |
+| UX Researcher / IA | US-9, B5, A10 and the rules | First read: pass with conditions. Delta read pending |
+| Privacy | Rules 5 and 8 | First read: pass with conditions. Delta read pending |
+| AI Systems | Rules 2, 4, 7 and 8 | First read: veto on the staged answer (rule 7). Delta read pending |
+| Security & Identity | Rules 6 and 7 | First read: veto on the start (rule 7). Delta read pending |
 
 ### Residual Risks & Flagged Items for `/design-slice` and `/implement`
 
