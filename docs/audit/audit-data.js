@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T12:14:22Z",
+  "generated": "2026-12-29T12:26:20Z",
   "audit": [
     {
       "actor": null,
@@ -57819,6 +57819,33 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB0W837FKWN1M7V0Y0E1P09N",
+      "shortname": "join-proposal-solver-ai-resilience",
+      "datetime": "2026-12-29T12:26:20Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of proposal/solver-ai-resilience into main",
+      "summary": "Docs join of e1455c46: the proposal on solver posture, OpenFOAM trust and council convergence, unaltered and still proposed; the human directed parts of its sections 5 to 8 into plan eight-waves-rev3 (Ruling 378) recount_seconds=0 (docs_only=True).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The directed proposal is readable on main by every track and the docs graph",
+      "done_when": "Merge commit on main, docs checks and gates green, pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T12:23:57Z",
+      "duration_seconds": 143.0
     }
   ],
   "changes": [
@@ -63237,6 +63264,42 @@ window.AUDIT_DATA = {
       "to": "opus-coord-8w",
       "kind": "ruling",
       "ref": "req-01MB0V3K3F6Z2BPV0BXT2N4HZ0",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB0VK9TX2GSN1MCY8GGMM3B2",
+      "ts": "2026-12-29T12:14:59Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB0VK9TFY623S98CBKMJW696",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB0VSWRRZ4HY76M8Z9APNQK1",
+      "ts": "2026-12-29T12:18:35Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB0VSWR7QC311YPEAX75XMCN",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB0VTMNERP660CC98FYVXYFJ",
+      "ts": "2026-12-29T12:18:59Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB0VK9TFY623S98CBKMJW696",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB0VZ32VAM7QH94DK5C15C8Z",
+      "ts": "2026-12-29T12:21:25Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB0VSWR7QC311YPEAX75XMCN",
       "session": "fable-owner-8w"
     }
   ]
