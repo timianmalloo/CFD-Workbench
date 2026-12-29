@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>SU2 stage 0</h1>
+<p><strong>Bounds (Ruling 374 D3).</strong> This is a spike outside the product. No number here is a wing result, a speed claim, a label or an argument for a backend. No file under <code>src/</code> or <code>tests/</code> changes, SU2 stays an unsupported backend (Ruling 309 D2, <code>CFD-BACKEND-UNSUPPORTED</code>), and no SU2 source is patched to make a build pass. A value that was not measured reads <strong>Not recorded</strong>. Time box: one working day, four hours of compile and solver time together.</p>
+<h2>Answers</h2>
+<table><thead><tr><th>Question</th><th>Answer</th></tr></thead><tbody><tr><td>Does the OpenFOAM adjoint run here?</td><td>Not recorded</td></tr><tr><td>Does SU2 with AD build here?</td><td>Not recorded</td></tr><tr><td>Does the SU2 adjoint run here?</td><td>Not recorded</td></tr><tr><td>What is the memory per node?</td><td>Not recorded</td></tr></tbody></table>
+<h2>Method</h2>
+<p><code>su2-stage0.sh</code> in this folder, inside the WSL distro <code>cfdw-openfoam2512-arm64</code>, from the repository root:</p>
+<pre><code>wsl -d cfdw-openfoam2512-arm64 --cd &lt;repo&gt; --exec bash docs/proof/su2-stage0/su2-stage0.sh &lt;fetch|a|b|c&gt;</code></pre>
+<p>Sources, binaries and full logs stay in a scratch folder inside the distro (<code>/var/tmp/cfdw-xs-r1</code>), outside git.</p>
+<ul><li><strong>fetch</strong> (done). The distro has no tutorial files, so the script downloads <code>openfoam2512-tutorials</code> 2512.0-2 from the</li></ul>
+<p>distro&#x27;s existing OpenFOAM repository and unpacks it into scratch. Nothing is installed and no apt source changes. It also fetches SU2 <code>v8.5.0</code> (the pin in <code>Su2CaseEmitter.cs</code>), commit <code>12eb826f049ef7f67df974dfcb44cf36ee07c0f8</code>, with its submodules, and one case folder of <code>su2code/TestCases</code> at the same tag.</p>
+<ul><li><strong>a</strong>: stock case <code>shapeOptimisation/sbend/turbulent/SA/primalAdjoint</code>, run unchanged with its own <code>Allrun</code></li></ul>
+<p>(4 ranks).</p>
+<ul><li><strong>b</strong>: one attempt, <code>./meson.py setup build -Denable-autodiff=true --prefix=&lt;scratch&gt;</code>, then <code>ninja install</code>, at most</li></ul>
+<p>8 jobs. No option is added to get past a failure.</p>
+<ul><li><strong>c</strong>: stock regression case <code>disc_adj_incomp_rans/naca0012/turb_naca0012_sa.cfg</code>, unchanged, 4 ranks, one hour</li></ul>
+<p>limit. The SU2 tutorials repository at <code>v8.5.0</code> has no incompressible RANS SA adjoint case that we found, so this is the regression case that SU2 itself checks on aarch64 (<code>TestCases/parallel_regression_AD.py</code>).</p>
+<p>Peak memory is the summed resident set of the solver&#x27;s processes, sampled once a second; <code>/usr/bin/time -v</code> gives the wall time and the largest single process.</p>
+<h2>Prerequisites seen in the distro (before the attempt)</h2>
+<p>Present: git 2.43.0, gcc and g++ 13.3.0, GNU Make 4.3, Python 3.12.3, Open MPI 4.1.6, pkg-config 1.8.1, <code>/usr/bin/time</code>. Not present: cmake, system meson and ninja, swig. SU2 builds its own meson and ninja from submodules, and the options used here name no cmake or swig need (Inferred until the build runs).</p>
+<h2>x64 machine</h2>
+<p>Message <code>20261229T123003Z-arm64-4d89e4b1</code> in <code>docs/coordination/xmsg.jsonl</code> asks: do the installed 8.6.0 binaries include the AD executables, does the <code>INC_RANS</code> SA adjoint run on a shipped case, and what is the memory per node. Expected back here: <code>x64-answers.md</code>.</p></main></body></html>
