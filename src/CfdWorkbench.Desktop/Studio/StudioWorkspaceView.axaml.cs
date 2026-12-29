@@ -3336,7 +3336,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     }
 
     /// <summary>The solved 3D OpenFOAM flow the verdict may be written from: strictly bound to this revision's SurfaceHash when a wing is open, never transient Live GPU or local synthesis, and not a run still solving.</summary>
-    private FlowArtifactBundle? ActiveFreshFlowBundle()
+    internal FlowArtifactBundle? ActiveFreshFlowBundle()
     {
         if (latestFlowBundle is not { IsLiveGpuSimulation: false, IsLocalSynthesis: false } flow || IsSolveRunning)
             return null;

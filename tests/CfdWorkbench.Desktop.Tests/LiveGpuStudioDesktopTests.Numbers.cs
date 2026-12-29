@@ -47,6 +47,9 @@ public static partial class LiveGpuStudioDesktopTests
         DesktopChecks.Check("StudioLiveGpu_Results_NoLiftOrDrag_AndANullReadsNotRecorded", CheckResultsCoefficients);
         DesktopChecks.Check("StudioLiveGpu_StoredSession_HoldsOnlyTheLabelledSteadyLift", CheckStoredSession);
         DesktopChecks.Check("StudioLiveGpu_SolvedRun_KeepsItsCoefficientsAndResidualsChart", CheckSolvedRunKeepsItsNumbers);
+        DesktopChecks.Check("StudioLiveGpu_Guard_Assistant_GetsNoLiveGpuRow", CheckAssistantGetsNoLiveGpuRow);
+        DesktopChecks.Check("StudioLiveGpu_Guard_CouncilContext_HoldsNoLiveGpuReceipt", CheckCouncilContextHoldsNoReceipt);
+        DesktopChecks.Check("StudioLiveGpu_Guard_RecordsExportsCompareAndGates_DoNotNameTheTier", CheckNoOtherReaderNamesTheTier);
     }
 
     private static void OnStudio(Action<WorkbenchController, StudioWorkspaceView, Window> body)
@@ -177,6 +180,59 @@ public static partial class LiveGpuStudioDesktopTests
         var bad = files.SelectMany(f => SourceFaults(Path.GetFileName(f), File.ReadAllText(f))).ToArray();
         if (bad.Length > 0) throw new InvalidOperationException("source strings of the tier: " + string.Join(" | ", bad));
     });
+
+    /// <summary>Ruling 385 D4: with a Live GPU bundle in the place of a solved one, the assistant's evidence and the verdict hold no 3D number.</summary>
+    private static void CheckAssistantGetsNoLiveGpuRow() => OnStudio((controller, studio, window) =>
+    {
+        PumpTask(studio.ExecuteCommandAsync("/visualize 18kn 4deg"));
+        At(studio, controller, window, 4.0, 0.0, 0.0);
+        studio.LoadFlowBundle(studio.LatestLiveGpuFrame!.Bundle);
+        PumpTask(studio.ExecuteCommandAsync("/analyze"));
+        WaitIdle(controller, window);
+        var rows = StudioOrchestrator.BuildLedger(studio.LatestLocalEvaluation, studio.ActiveFreshFlowBundle(), null);
+        var simulated = rows.Where(f => f.Source == "3D simulation").Select(f => $"{f.Name} {f.Value}").ToArray();
+        if (rows.Count == 0 || simulated.Length > 0)
+            throw new InvalidOperationException($"the assistant's evidence has {rows.Count} rows and none from the Live GPU frame: {string.Join(" | ", simulated)}");
+    });
+
+    /// <summary>Ruling 385 D4: the council's prior context takes what the person asked, not the receipts, which hold the labelled steady lift.</summary>
+    private static void CheckCouncilContextHoldsNoReceipt() => OnStudio((controller, studio, window) =>
+    {
+        PumpTask(studio.ExecuteCommandAsync("/visualize 18kn 4deg"));
+        At(studio, controller, window, 4.0, 0.0, 0.0);
+        string receipt = Status(studio);
+        PumpTask(studio.ExecuteCommandAsync("/analyze"));
+        WaitIdle(controller, window);
+        string context = JsonSerializer.Serialize(studio.PriorContext());
+        if (!receipt.Contains(EstimateWords, StringComparison.Ordinal) || !context.Contains("/visualize status", StringComparison.Ordinal))
+            throw new InvalidOperationException($"the case is set up: the receipt holds the estimate and the context the command: {receipt} | {context}");
+        if (context.Contains("steady estimate", StringComparison.Ordinal) || context.Contains("Live GPU", StringComparison.Ordinal))
+            throw new InvalidOperationException("the council's context holds a Live GPU receipt: " + context);
+    });
+
+    /// <summary>Ruling 385 D4: no code of these readers names the tier or a flow bundle, so none can take a number from it. A new name here is a new path: give it a check of its own.</summary>
+    private static void CheckNoOtherReaderNamesTheTier()
+    {
+        string root = Path.GetFullPath(Path.Combine(SourceDirectory(), "..", "..", "src"));
+        var readers = new (string Reader, string[] Paths)[]
+        {
+            ("run record", ["CfdWorkbench.Core/CfdRun", "CfdWorkbench.Analysis/CfdRun"]),
+            ("optimisation record and optimiser input", ["CfdWorkbench.Core/OptimizationRecord.cs", "CfdWorkbench.Analysis/Optimization"]),
+            ("export and the command line", ["CfdWorkbench.Analysis/Export", "CfdWorkbench.Cli", "CfdWorkbench.Persistence", "CfdWorkbench.Desktop/ExportDialog.axaml.cs"]),
+            ("Compare", ["CfdWorkbench.Analysis/Compare.cs", "CfdWorkbench.Desktop/Analysis", "CfdWorkbench.Desktop/Notebook"]),
+            ("gates and decision records", ["CfdWorkbench.Core/Studio/StudioProofAndNarrative.cs", "CfdWorkbench.Desktop/Studio/StudioWorkspaceView.Session.cs"]),
+        };
+        var names = new Regex(@"LiveGpu|LiveSlice|FlowArtifactBundle");
+        var found = new List<string>();
+        foreach (var (reader, paths) in readers)
+            foreach (string path in paths.Select(p => Path.Combine(root, p)))
+            {
+                var files = Directory.Exists(path) ? Directory.GetFiles(path, "*.cs", SearchOption.AllDirectories).Where(f => !f.Split(Path.DirectorySeparatorChar).Contains("obj")).ToArray() : [path];
+                if (files.Length == 0) throw new InvalidOperationException($"{path} holds no source to read");
+                found.AddRange(files.Where(f => names.IsMatch(File.ReadAllText(f))).Select(f => $"{reader}: {Path.GetFileName(f)}"));
+            }
+        if (found.Count > 0) throw new InvalidOperationException("a new path from the Live GPU tier: " + string.Join(" | ", found));
+    }
 
     private static string SourceDirectory([CallerFilePath] string self = "") => Path.GetDirectoryName(self)!;
 

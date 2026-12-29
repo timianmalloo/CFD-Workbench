@@ -117,7 +117,7 @@ public sealed partial class StudioWorkspaceView
         return true;
     }
 
-    private StudioCouncilPriorContext? PriorContext()
+    internal StudioCouncilPriorContext? PriorContext()
     {
         var record = controller?.ActiveSession.ReadStudioSession();
         if (record == null) return null;
