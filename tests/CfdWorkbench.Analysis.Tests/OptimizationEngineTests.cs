@@ -37,6 +37,7 @@ internal static class OptimizationEngineTests
         Check("OptimizationEngine_FreeThicknessBesideDefaults_SofterCandidateNotReturned", T_Fr204_BesideDefaults);
         Check("OptimizationEngine_FreeThickness_NoSofterDesignAdmitted", T_Fr204_NoSofterAdmitted);
         Check("OptimizationEngine_FreeThickness_SizedByTheLargestPointLoad", T_Fr204_LargestLoad);
+        Check("OptimizationEngine_FreeThickness_StartingWingSizedOncePerRun", T_Fr204_SizedOnce);
     }
 
     /// <summary>Ruling 333 change 5: one angle limit. The optimizer finds the angle inside StudioSolvePlan's -4 to 10 degrees, as /solve
@@ -366,6 +367,26 @@ internal static class OptimizationEngineTests
         };
         engine.EvaluateVector(0, session.Snapshot().Source, definition, ThicknessAt(definition, v => v.BaselineValue), null, null, null);
         Require(loads.Count == 2 && loads.All(n => n == 900), $"the starting wing and the design are loaded with 900 N: {string.Join(", ", loads)}");
+    }
+
+    /// <summary>FR-204. A run sizes the starting wing once, not once for each design.</summary>
+    private static void T_Fr204_SizedOnce()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var definition = FreeThickness(session, method) with { MaxEvaluations = 6 };
+        byte[] baseline = session.Snapshot().Source;
+        int ofBaseline = 0, ofDesigns = 0;
+        new OptimizationEngine(method)
+        {
+            Size = (bytes, spec) =>
+            {
+                if (ReferenceEquals(bytes, baseline)) ofBaseline++; else ofDesigns++;
+                return StiffnessSizingEngine.Evaluate(bytes, spec);
+            }
+        }.Run(baseline, definition);
+        Require(ofBaseline == 1 && ofDesigns > 1, $"starting wing sized {ofBaseline} times beside {ofDesigns} designs");
     }
 
     /// <summary>FR-204. The gate is never skipped: a design the sizing refuses is not returned, and a starting wing it refuses ends the
