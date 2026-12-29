@@ -26,10 +26,13 @@ public sealed class GoalSeekCouncilMeasurer(MultiFidelityGoalSeeker? seeker = nu
 
 /// <summary>
 /// One measured row (<c>Candidate Compute Receipt</c>, spec §A5). <paramref name="Crossed"/> is null when the row has no
-/// threshold or its value was not measured; missing evidence never proves either side.
+/// threshold or its value was not measured; missing evidence never proves either side. <paramref name="Station"/> is the
+/// governing station of a per-speed cavitation row; it is not part of the point, so a repair whose governing station moves
+/// is still compared at the same speed. <paramref name="Reason"/> says why a per-speed row has no value.
 /// </summary>
 public sealed record CouncilComputeReceipt(string ReceiptId, string CandidateId, int Generation, string Dimension,
-    string Metric, string Point, double? Value, string Unit, double? Threshold, string Comparator, bool? Crossed);
+    string Metric, string Point, double? Value, string Unit, double? Threshold, string Comparator, bool? Crossed,
+    string? Station = null, string? Reason = null);
 
 /// <summary>The orchestrator's own check of one finding (<c>Veto Evidence</c>, spec §A5 and §A7.1).</summary>
 public sealed record CouncilVetoEvidence(string FindingId, BlindCandidateId CandidateId, string Dimension,
@@ -46,6 +49,8 @@ public sealed record CouncilVetoEvidence(string FindingId, BlindCandidateId Cand
 public static class CouncilComputeBarrier
 {
     public const double DominanceTolerance = 1e-12;
+    private const string FlownMetric = "cavitation-margin";
+    private const string EnvelopeMetric = "cavitation-envelope-0to6deg";
     public const string StatusSupported = "Supported";
     public const string StatusUncited = "Uncited";
     public const string StatusNoThreshold = "NoThreshold";
@@ -106,7 +111,7 @@ public static class CouncilComputeBarrier
         string display = Display(blind);
         var rows = new List<CouncilComputeReceipt>();
         void Add(string dimension, string metric, string point, double? value, string unit, double? threshold,
-            string comparator)
+            string comparator, string? station = null, string? reason = null)
         {
             double? v = value is { } x && double.IsFinite(x) ? x : null;
             bool? crossed = comparator switch
@@ -117,7 +122,7 @@ public static class CouncilComputeBarrier
                 _ => null
             };
             rows.Add(new($"{prefix}.{metric}.{point}", display, generation, dimension, metric, point, v, unit, threshold,
-                comparator, crossed));
+                comparator, crossed, station, reason));
         }
 
         var te = record.ManufacturingCheck;
@@ -138,16 +143,24 @@ public static class CouncilComputeBarrier
         Add("drag", "weighted-drag-ncrit2", "multipoint", measured.WeightedDragNcrit2N, "N", null, "none");
         Add("drag", "weighted-drag-ncrit4", "multipoint", measured.WeightedDragNcrit4N, "N", null, "none");
         Add("drag", "effective-drag", "multipoint", measured.EffectiveDragWithTrimN, "N", null, "none");
-        double topKn = brief.OperatingTargets[^1].SpeedKn;
-        Add("cavitation", "critical-speed", "multipoint", measured.CriticalCavitationSpeedKn, "kn", topKn, "<");
+        // One limit row for each speed the wing flies: sigma less suction at the trimmed effective angle and local depth.
+        foreach (var target in brief.OperatingTargets)
+        {
+            var flown = measured.SpeedCavitation?.FirstOrDefault(s => s.SpeedKn == target.SpeedKn);
+            Add("cavitation", FlownMetric, SpeedPoint(target.SpeedKn), flown?.Margin, "1", 0.0, "<", flown?.Station,
+                flown?.Margin is null ? flown?.Reason ?? "not recorded" : null);
+        }
+        // The lowest critical speed orders the wings. It has no limit: a flown crossing is already a per-speed row.
+        Add("cavitation", "critical-speed", "multipoint", measured.CriticalCavitationSpeedKn, "kn", null, "none");
         var guard = measured.GuardVerdict;
-        Add("cavitation", "cavitation-margin", "vmax", guard.MinSigmaAtVMax - guard.MaxSuctionNegCp, "1", 0.0, "<");
+        // Screens, not flown states: the suction peak over section angles 0 to 6 degrees against sigma at top speed.
+        Add("cavitation", EnvelopeMetric, "vmax", guard.MinSigmaAtVMax - guard.MaxSuctionNegCp, "1", null, "none");
         double sigma = brief.OperatingTargets[^1].CavitationNumberSigma;
         foreach (var screen in measured.Tier1Screens)
         {
             string station = StationToken(screen.StationLabel);
-            Add("cavitation", "cavitation-margin", station + "@vmax",
-                double.IsFinite(sigma) ? sigma - screen.MaxSuctionNegCp : null, "1", 0.0, "<");
+            Add("cavitation", EnvelopeMetric, station + "@vmax",
+                double.IsFinite(sigma) ? sigma - screen.MaxSuctionNegCp : null, "1", null, "none");
             Add("tip-re-lsb", "local-re", station + "@cruise", screen.LocalReynolds, "1", null, "outside");
             Add("tip-re-lsb", "analysis-confidence", station + "@cruise", screen.MinAnalysisConfidence, "1",
                 ExploitationGuard.ConfidenceFailThreshold, "<");
@@ -166,12 +179,32 @@ public static class CouncilComputeBarrier
         return rows;
     }
 
+    /// <summary>The point of a per-speed row. A receipt id is split on dots, so 9.5 kn is written 9p5kn.</summary>
+    internal static string SpeedPoint(double speedKn) =>
+        speedKn.ToString("0.######", CultureInfo.InvariantCulture).Replace('.', 'p') + "kn";
+
     private static string StationToken(string label)
     {
         string token = new((label ?? "").ToLowerInvariant().Replace("%", "pct", StringComparison.Ordinal)
             .Where(c => char.IsAsciiLetterOrDigit(c) || c == '-').ToArray());
         return token.Length > 0 ? token : "station";
     }
+
+    /// <summary>
+    /// The one rule for a crossed receipt that rules a wing out (§A7.1): it crossed, a deterministic comparator says so, and
+    /// its dimension has a sourced limit. roll-yaw proxies have no pass/fail threshold; stall margin has no sourced c_l,max
+    /// table (OPT-STALL-UNSOURCED); root bending has no active stiffness limit in a council run (D-W2).
+    /// </summary>
+    public static bool Blocks(string dimension, string comparator, bool? crossed) => crossed == true && HasThreshold(dimension, comparator);
+
+    /// <summary>
+    /// A flown speed with no cavitation value. It is not a crossing, but the wing is not shown to be clear at that speed, so
+    /// it rules the wing out too (Ruling 397 D1).
+    /// </summary>
+    public static bool LacksCavitationValue(string metric, double? value) => metric == FlownMetric && value is null;
+
+    private static bool HasThreshold(string dimension, string comparator) =>
+        dimension is not ("roll-yaw" or "stall-margin" or "root-bending") && comparator is not "none";
 
     /// <summary>
     /// §A7.1 applied exactly. An unresolved citation is uncited Advisory; a HardVeto with no deterministic threshold is
@@ -189,12 +222,10 @@ public static class CouncilComputeBarrier
         if (finding.Severity != CouncilSeverity.HardVeto)
             return new(finding.FindingId, finding.CandidateId, finding.Dimension, finding.Severity, finding.Severity,
                 StatusCited, receipt.ReceiptId, receipt.Crossed, "Cited finding below HardVeto; it cannot block a pick.");
-        // roll-yaw proxies have no pass/fail threshold; stall margin has no sourced c_l,max table (OPT-STALL-UNSOURCED);
-        // root bending has no active stiffness limit in a council run (D-W2).
-        if (finding.Dimension is "roll-yaw" or "stall-margin" or "root-bending" || receipt.Comparator is "none")
+        if (!HasThreshold(finding.Dimension, receipt.Comparator))
             return new(finding.FindingId, finding.CandidateId, finding.Dimension, finding.Severity, CouncilSeverity.Major,
-                StatusNoThreshold, receipt.ReceiptId, null, "No deterministic threshold exists for this dimension (§A7.1).");
-        if (receipt.Crossed == true)
+                StatusNoThreshold, receipt.ReceiptId, null, "The cited row has no deterministic threshold (§A7.1).");
+        if (Blocks(finding.Dimension, receipt.Comparator, receipt.Crossed))
             return new(finding.FindingId, finding.CandidateId, finding.Dimension, finding.Severity, CouncilSeverity.HardVeto,
                 StatusSupported, receipt.ReceiptId, true, "The cited receipt crosses its threshold.");
         return new(finding.FindingId, finding.CandidateId, finding.Dimension, finding.Severity, CouncilSeverity.Major,

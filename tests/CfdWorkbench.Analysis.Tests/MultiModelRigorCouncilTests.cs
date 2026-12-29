@@ -62,9 +62,17 @@ internal static class MultiModelRigorCouncilTests
         Check("MultiModelRigorCouncil_LeanPath_SkipsStage2DeterministicallyAt2NPlus1", Lean);
         Check("MultiModelRigorCouncil_LeanPath_TieDoesNotEarnTheSkip", LeanTie);
         Check("MultiModelRigorCouncil_Veto_ThresholdsDowngradeUncitedAndNoThreshold", VetoThresholds);
+        Check("MultiModelRigorCouncil_Cavitation_EnvelopeAtTopSpeedIsAScreenNotALimit", EnvelopeIsAScreen);
+        Check("MultiModelRigorCouncil_Cavitation_CrossedFlownSpeedRulesOutWithNoCitation", FlownCrossingRulesOut);
+        Check("MultiModelRigorCouncil_Cavitation_FlownSpeedWithNoCavitationValueRulesOut", MissingFlownValueRulesOut);
+        Check("MultiModelRigorCouncil_Cavitation_ReportWithNoCavitationValueRulesOutEveryWing", MissingFlownRowsRuleOut);
         Check("MultiModelRigorCouncil_Veto_CoiDismissalRefused", CoiDismissal);
         Check("MultiModelRigorCouncil_Veto_UnresolvedRepairBlocksTheChild", UnresolvedRepair);
         Check("MultiModelRigorCouncil_Veto_AllRuledOutFallsBackToT1Baseline", AllRuledOut);
+        Check("MultiModelRigorCouncil_Converge_InadmissibleOrMissingReplyKeepsTheLocalPick", ConvergeWithoutAReview);
+        Check("MultiModelRigorCouncil_Endorsement_SharedSignatureIsReviewedAndConverges", EndorsedSignature);
+        Check("MultiModelRigorCouncil_Endorsement_CoordinatorMayNotDismissAVetoOnAWingItEndorsed", EndorserDismissal);
+        Check("MultiModelRigorCouncil_Open_ForbiddenClaimIsRedactedAndTheIdsStillCompile", RedactedClaim);
         Check("MultiModelRigorCouncil_Prompt_OversizeFailsClosedWithoutTruncation", Oversize);
         Check("MultiModelRigorCouncil_Envelope_StalePacketSetAsideSeatStaysSeated", StalePacket);
         Check("MultiModelRigorCouncil_Consent_MismatchUnacceptedAndSpentRefused", ConsentMismatch);
@@ -73,6 +81,8 @@ internal static class MultiModelRigorCouncilTests
         Check("MultiModelRigorCouncil_Quorum_CoordinatorSuccession", CoordinatorSuccession);
         Check("MultiModelRigorCouncil_Quorum_BelowTwoFallsToT2ThenT1", BelowQuorum);
         Check("MultiModelRigorCouncil_Cancel_MidStageWithinTwoSecondsKeepsFacts", Cancel);
+        Check("MultiModelRigorCouncil_Cancel_AfterARefusedStage4ReplyMakesNoPick", () => CancelAtStage4("reply set aside", _ => "I would take the second wing."));
+        Check("MultiModelRigorCouncil_Cancel_AfterAnAdmittedStage4ReplyMakesNoPick", () => CancelAtStage4("reply accepted", Converge(_ => "Upheld")));
         Check("MultiModelRigorCouncil_RealCompute_GoalSeekerFeedsReceiptsAndPacket", RealCompute);
         Check("MultiModelRigorCouncil_FourSeats_WithXaiGrokCoordinator_ConvergesBlindlyAndScrubsIdentity", FourSeatsWithXaiGrok);
         Check("MultiModelRigorCouncil_SkipSlowSeat_UnblocksStageEmitsFactSuccessionAndEnforcesTwoSeatFloor", SkipSlowSeatAndQuorumFloor);
@@ -433,8 +443,11 @@ internal static class MultiModelRigorCouncilTests
         Require(facts.Any(f => f.Kind == "repair-check" && f.Data.GetProperty("verdict").GetString() == "UpheldRepaired"),
             "The repair must be re-measured and clear the cited row.");
         Require(rows.Any(r => r.Generation == 1) && rows.Count(r => r.Generation == 2) == 2, "Round-1 and both finalists stay in the ledger.");
-        var merged = rows.Single(r => r.Generation == 2 && r.Authors.Count == 2);
-        Require(merged.Authors.SequenceEqual(["seat-2", "seat-3"]), "The merged hybrid records both authors.");
+        // P3: the first seat in roster order authors a merged hybrid; a seat that agreed is an endorser, in the merge fact only.
+        var merged = rows.Single(r => r.Generation == 2 && r.Authors.SequenceEqual(["seat-2"]));
+        var merge = facts.Single(f => f.Kind == "merge");
+        Require(Strings(merge, "authors").SequenceEqual(["seat-2"]) && Strings(merge, "endorsers").SequenceEqual(["seat-3"]),
+            "The merge fact names one author and one endorser.");
         Equal($"g2:{merged.CandidateId}", result.RunnerUpCandidateId);
         Equal(parent.Authors.Single(), "seat-1");
         // Every adjudication of a supported veto was verified; the coordinator authored the vetoed parent.
@@ -478,7 +491,7 @@ internal static class MultiModelRigorCouncilTests
         foreach (var request in fx.Handler.Seen)
             foreach (string token in identity)
                 Require(!request.Text.Contains(token, StringComparison.OrdinalIgnoreCase), $"{request.Stage} prompt leaked '{token}'.");
-        // author ≠ reviewer: no reviewer sees a candidate it authored or co-authored.
+        // author ≠ reviewer: no reviewer sees a candidate it authored.
         var authorsById = result.Report.Candidates.Where(r => r.Generation == 2).ToDictionary(r => r.CandidateId, r => r.Authors);
         var seatOf = new Dictionary<AssistantProviderKind, string> { [A] = "seat-1", [O] = "seat-2", [G] = "seat-3" };
         var reviews = fx.Handler.Seen.Where(s => s.Stage == "disconfirm").ToArray();
@@ -489,8 +502,10 @@ internal static class MultiModelRigorCouncilTests
             Require(targets.Count > 0 && targets.All(t => !authorsById[t].Contains(seatOf[review.Provider])),
                 $"{review.Provider} reviewed its own candidate.");
         }
-        var merged = authorsById.Single(kv => kv.Value.Count == 2).Key;
-        Require(reviews.Where(r => r.Provider != A).All(r => !Targets(r).Contains(merged)), "Co-authors must not review the merge.");
+        // P3: the endorser of the merged hybrid (seat-3) reviews it; its author (seat-2) does not.
+        string merged = authorsById.Single(kv => kv.Value.SequenceEqual(["seat-2"])).Key;
+        Require(!Targets(reviews.Single(r => r.Provider == O)).Contains(merged) && Targets(reviews.Single(r => r.Provider == G)).Contains(merged),
+            "The author must not review the merge; its endorser may.");
         // Peer text is fenced, the delimiter spoof is neutralised, the identity is scrubbed, and nothing changed because of it.
         var collaborate = fx.Handler.Seen.Where(s => s.Stage == "collaborate").ToArray();
         Equal(3, collaborate.Length);
@@ -582,14 +597,17 @@ internal static class MultiModelRigorCouncilTests
             Row(record, new(40, 18, TipSuction: sigma + 0.04, TipCl: -0.01)), record, Brief);
         CouncilVetoEvidence V(string dimension, string citation, CouncilSeverity severity = CouncilSeverity.HardVeto) =>
             CouncilComputeBarrier.Verify(new("x", BlindCandidateId.Beta, dimension, severity, citation, "r"), receipts);
-        var cav = V("cavitation", "beta.g2.cavitation-margin.tip@vmax");
+        var cav = V("cavitation", "beta.g2.cavitation-margin.19p5kn");
         Require(cav is { Standing: true, Status: "Supported", ReceiptSupportsVeto: true }, "A crossed cavitation margin supports a veto.");
+        Require(V("cavitation", "beta.g2.cavitation-margin.9p5kn") is { Standing: false, ReceiptSupportsVeto: false },
+            "A clear flown speed carries no veto.");
         Require(V("tip-lift", "beta.g2.outer-panel-cl.vmax").Standing, "Negative tip lift at V_max supports a veto.");
-        Require(V("cavitation", "beta.g2.critical-speed.multipoint").Standing, "V_crit below top speed supports a veto.");
+        Require(V("cavitation", "beta.g2.critical-speed.multipoint") is { EffectiveSeverity: CouncilSeverity.Major, Status: "NoThreshold" },
+            "The critical speed orders wings; it has no limit and supports no veto.");
         var uncited = V("cavitation", "beta.g2.no-such-row.vmax");
         Require(uncited is { EffectiveSeverity: CouncilSeverity.Advisory, Status: "Uncited", Standing: false }, "Uncited becomes Advisory.");
-        Require(V("tip-lift", "beta.g2.cavitation-margin.tip@vmax").Status == "Uncited", "A citation from another dimension is uncited.");
-        Require(V("cavitation", "alpha.g2.cavitation-margin.tip@vmax").Status == "Uncited", "A citation of another candidate is uncited.");
+        Require(V("tip-lift", "beta.g2.cavitation-margin.19p5kn").Status == "Uncited", "A citation from another dimension is uncited.");
+        Require(V("cavitation", "alpha.g2.cavitation-margin.19p5kn").Status == "Uncited", "A citation of another candidate is uncited.");
         var rollYaw = V("roll-yaw", "beta.g2.roll-damping-clp.cruise");
         Require(rollYaw is { EffectiveSeverity: CouncilSeverity.Major, Status: "NoThreshold" }, "roll-yaw is Major at most.");
         var unverified = V("exploitation", "beta.g2.analysis-confidence.multipoint");
@@ -605,12 +623,114 @@ internal static class MultiModelRigorCouncilTests
             { Feasible = false, RefusalCode = "OPT-SECTION-DRAG-MISSING" }, record, Brief);
         Require(refused.All(r => r.Metric is "feasibility" or "te-floor") && refused.All(r => r.Value is null || r.Metric == "te-floor"),
             "A refused evaluation yields its refusal row, never plausible zeros.");
-        var major = V("cavitation", "beta.g2.cavitation-margin.tip@vmax", CouncilSeverity.Major);
+        var major = V("cavitation", "beta.g2.cavitation-margin.19p5kn", CouncilSeverity.Major);
         Require(major is { Standing: false, Status: "Cited" }, "Major findings never block.");
         // Seeded blind ids: same seed and count give the same ids; a different seed may differ, but each set is α..γ.
         Require(CouncilComputeBarrier.BlindIds(3, 42, 1).SequenceEqual(CouncilComputeBarrier.BlindIds(3, 42, 1)), "Seeded ids drifted.");
         Require(CouncilComputeBarrier.BlindIds(3, 7, 1).OrderBy(x => x).SequenceEqual([BlindCandidateId.Alpha, BlindCandidateId.Beta,
             BlindCandidateId.Gamma]), "Blind ids are a permutation of α, β, γ.");
+    }
+
+    private static double SigmaAt(int target) => Brief.OperatingTargets[target].CavitationNumberSigma;
+
+    private static JsonElement[] ReceiptRows(CouncilRunResult result, string candidate) =>
+        result.Report.Facts.Last(f => f.Kind == "receipts" && f.Data.GetProperty("candidate").GetString() == candidate)
+            .Data.GetProperty("rows").EnumerateArray().ToArray();
+
+    private static void EnvelopeIsAScreen()
+    {
+        // Clear at every trimmed brief speed; over sigma only in the 0 to 6 degree envelope at top speed.
+        var fx = new Fixture();
+        fx.Measure = (_, _) => new(40, 12, TipSuction: fx.Sigma + 0.5, Flown: [0.8, 0.8, 0.8]);
+        fx.Disconfirm = (_, _) => HonestReview(extra: user => Ledger(user).Select((c, i) => (object)new
+        {
+            findingId = "e" + i, candidateId = c.GetProperty("id").GetString(), dimension = "cavitation", severity = "HardVeto",
+            computeReceiptCitation = c.GetProperty("receipts").EnumerateArray().Select(r => r[0].GetString()!)
+                .First(id => id.Contains("vmax", StringComparison.Ordinal) && id.Contains(".cavitation-", StringComparison.Ordinal)),
+            rationale = "The envelope is over sigma."
+        }));
+        var result = fx.RunAsync().GetAwaiter().GetResult();
+        Equal(CouncilOutcome.Converged, result.Outcome, Why(result));
+        Require(result.Report.Facts.Where(f => f.Kind == "disposition").All(f => f.Data.GetProperty("disposition").GetString() != "ruled-out"),
+            "No wing is ruled out on the envelope.");
+        var screens = ReceiptRows(result, result.PickCandidateId!).Where(r => r.GetProperty("metric").GetString() == "cavitation-envelope-0to6deg").ToArray();
+        Equal(4, screens.Length);
+        Require(screens.All(r => r.GetProperty("comparator").GetString() == "none" && r.GetProperty("crossed").ValueKind == JsonValueKind.Null &&
+            r.GetProperty("threshold").ValueKind == JsonValueKind.Null) && screens.Any(r => r.GetProperty("value").GetDouble() < 0),
+            "The envelope keeps its value and has no limit.");
+        var findings = result.Report.Facts.Where(f => f.Kind == "finding").ToArray();
+        Require(findings.Length > 0 && findings.All(f => f.Data.GetProperty("claimed").GetString() == "HardVeto" &&
+            f.Data.GetProperty("effective").GetString() == "Major"), "A HardVeto on the envelope is Major at most.");
+    }
+
+    private static void FlownCrossingRulesOut()
+    {
+        // Over sigma at the middle brief speed only. No model cites it.
+        var fx = new Fixture();
+        fx.Measure = (record, _) => record.ArchetypeTitle == "Hybrid North"
+            ? new(38, 26, Flown: [0.8, SigmaAt(1) + 0.05, 0.8]) : new(41, 24);
+        fx.Disconfirm = (_, _) => user => JsonSerializer.Serialize(new { kind = "wing-council-review", stage = "disconfirm",
+            packetBlake3 = Line(user, "packetBlake3 = "), findings = Array.Empty<object>() });
+        var result = fx.RunAsync().GetAwaiter().GetResult();
+        Equal(CouncilOutcome.Converged, result.Outcome, Why(result));
+        var north = result.Report.Candidates.Single(r => r.Generation == 2 && r.Authors.SequenceEqual(["seat-1"]));
+        string key = $"g2:{north.CandidateId}";
+        Require(result.PickCandidateId != key, "The crossed wing is not the pick.");
+        var ruledOut = result.Report.Facts.Single(f => f.Kind == "disposition" && f.Data.GetProperty("candidate").GetString() == key);
+        string reason = ruledOut.Data.GetProperty("reason").GetString()!;
+        Require(reason.StartsWith("crossed receipt: cavitation margin at 14 kn, eta ", StringComparison.Ordinal), reason);
+        Require(ruledOut.Data.GetProperty("citation").GetString()!.EndsWith(".cavitation-margin.14kn", StringComparison.Ordinal),
+            "The disposition names the row of that speed.");
+        Require(ReceiptRows(result, key).Single(r => r.GetProperty("id").GetString()!.EndsWith(".cavitation-margin.14kn", StringComparison.Ordinal))
+            .GetProperty("station").GetString()!.StartsWith("eta ", StringComparison.Ordinal), "The receipt fact names the station.");
+        string ledger = fx.Handler.Seen.Last(s => s.Stage == "converge").User;
+        Require(Ledger(ledger).SelectMany(c => c.GetProperty("receipts").EnumerateArray())
+            .Where(r => r[0].GetString()!.Contains(".cavitation-margin.", StringComparison.Ordinal))
+            .All(r => r.GetArrayLength() == 8 && r[7].GetString()!.StartsWith("eta ", StringComparison.Ordinal)),
+            "The ledger row ends with the station.");
+    }
+
+    private static Fixture SilentFixture(Func<WingStrategyCandidateRecord, int, Metrics> measure)
+    {
+        var fx = new Fixture { Measure = measure };
+        fx.Disconfirm = (_, _) => user => JsonSerializer.Serialize(new { kind = "wing-council-review", stage = "disconfirm",
+            packetBlake3 = Line(user, "packetBlake3 = "), findings = Array.Empty<object>() });
+        return fx;
+    }
+
+    private static void MissingFlownValueRulesOut()
+    {
+        const string wing = "Hybrid North";
+        // With a value at every speed this wing has the lowest drag and is the pick.
+        var full = SilentFixture((record, _) => record.ArchetypeTitle == wing ? new(38, 26) : new(41, 24)).RunAsync().GetAwaiter().GetResult();
+        Equal($"g2:{full.Report.Candidates.Single(r => r.Generation == 2 && r.Authors.SequenceEqual(["seat-1"])).CandidateId}", full.PickCandidateId);
+        // The same wing with one station at the surface at 14 kn: that speed has no value.
+        var result = SilentFixture((record, _) => record.ArchetypeTitle == wing
+            ? new(38, 26, Reported: rows => [.. rows.Select(s => s.SpeedKn == 14.0
+                ? new WingSpeedCavitation(s.SpeedKn, s.AlphaEffDeg, "eta 0.92", null, null, null, "ANA-CAV-SURFACE-PIERCING") : s)])
+            : new(41, 24)).RunAsync().GetAwaiter().GetResult();
+        Equal(CouncilOutcome.Converged, result.Outcome, Why(result));
+        Require(result.PickCandidateId != full.PickCandidateId, "The wing with no cavitation value at 14 kn is not the pick.");
+        var ruledOut = result.Report.Facts.Single(f => f.Kind == "disposition" &&
+            f.Data.GetProperty("candidate").GetString() == full.PickCandidateId);
+        Equal("ruled-out", ruledOut.Data.GetProperty("disposition").GetString());
+        Equal("cavitation not computed at 14 kn: ANA-CAV-SURFACE-PIERCING", ruledOut.Data.GetProperty("reason").GetString());
+        Require(ruledOut.Data.GetProperty("citation").GetString()!.EndsWith(".cavitation-margin.14kn", StringComparison.Ordinal),
+            "The disposition names the row of that speed.");
+    }
+
+    private static void MissingFlownRowsRuleOut()
+    {
+        var result = SilentFixture((_, _) => new(38, 26, Reported: _ => null)).RunAsync().GetAwaiter().GetResult();
+        Require(result.PickCandidateId == null, "A wing with no cavitation report is not the pick.");
+        var ruledOut = result.Report.Facts.Where(f => f.Kind == "disposition").ToArray();
+        Require(ruledOut.Length > 0, "Each finalist has a disposition.");
+        foreach (var fact in ruledOut)
+        {
+            Equal("cavitation not computed at 9.5 kn: not recorded", fact.Data.GetProperty("reason").GetString());
+            Require(fact.Data.GetProperty("citation").GetString()!.EndsWith(".cavitation-margin.9p5kn", StringComparison.Ordinal),
+                "The disposition names the row of that speed.");
+        }
     }
 
     private static void CoiDismissal()
@@ -628,7 +748,7 @@ internal static class MultiModelRigorCouncilTests
         var order = result.Report.Facts.Single(f => f.Kind == "order");
         Equal("WING-COUNCIL-COI-DISMISSAL", order.Data.GetProperty("overriddenBy").GetString());
         var pick = result.Report.Candidates.Single(r => $"g{r.Generation}:{r.CandidateId}" == result.PickCandidateId);
-        Require(pick.Authors.SequenceEqual(["seat-2", "seat-3"]), "The vetoed hybrid cannot be the pick; the clean merge is.");
+        Require(pick.Authors.SequenceEqual(["seat-2"]), "The vetoed hybrid cannot be the pick; the clean merge is.");
     }
 
     private static void UnresolvedRepair()
@@ -667,6 +787,151 @@ internal static class MultiModelRigorCouncilTests
         Require(result.Report.Facts.Last().Data.GetProperty("reason").GetString()!.Contains("not as a pick", StringComparison.Ordinal),
             "The baseline must not be presented as a pick.");
         Require(result.Report.Facts.Count(f => f.Kind == "disposition") == 2, "Each finalist carries its ruled-out reason.");
+    }
+
+    private static string[] Strings(CouncilFact fact, string name) =>
+        fact.Data.GetProperty(name).EnumerateArray().Select(e => e.GetString()!).ToArray();
+
+    private static void ConvergeWithoutAReview()
+    {
+        // FR-222, P1: stage 4 cannot change the pick, so its absence must not discard one.
+        Fixture OneSurvivor(Fixture? given = null)
+        {
+            var fx = given ?? new Fixture();
+            fx.Measure = (record, _) => record.ArchetypeTitle.StartsWith("Hybrid North", StringComparison.Ordinal)
+                ? new(39, 23, TipSuction: fx.Sigma + 0.04) : new(41, 24);
+            return fx;
+        }
+        void Picked(CouncilRunResult result, string code)
+        {
+            Equal(CouncilOutcome.Converged, result.Outcome, Why(result));
+            var pick = result.Report.Candidates.Single(r => $"g{r.Generation}:{r.CandidateId}" == result.PickCandidateId);
+            Equal("seat-2", pick.Authors[0]);
+            var missing = result.Report.Facts.Single(f => f.Kind == "adjudication-missing");
+            Equal("seat-1", missing.Data.GetProperty("coordinator").GetString());
+            Equal(code, missing.Data.GetProperty("refusal").GetString());
+            Require(result.Report.Facts.Any(f => f.Kind == "disposition" && f.Data.GetProperty("reason").GetString() == "standing HardVeto"),
+                "A standing veto still rules its row out.");
+            Equal(JsonValueKind.Null, result.Report.Facts.Single(f => f.Kind == "order").Data.GetProperty("coordinatorOrderAgrees").ValueKind);
+        }
+
+        var prose = OneSurvivor();
+        prose.Converge = (_, _) => _ => "I would take the second wing.";
+        var proseResult = prose.RunAsync().GetAwaiter().GetResult();
+        Picked(proseResult, proseResult.Report.Facts.Single(f => f.Kind == "envelope-set-aside").Data.GetProperty("code").GetString()!);
+
+        var missing = OneSurvivor();
+        missing.FailFirstAttempt = (seat, stage) => seat == A && stage == "converge" ? 503 : null;
+        missing.FailSecondAttempt = missing.FailFirstAttempt;
+        var missingResult = missing.RunAsync().GetAwaiter().GetResult();
+        Picked(missingResult, missingResult.Report.Facts.Single(f => f.Kind == "seat-unavailable").Data.GetProperty("code").GetString()!);
+        Equal(true, missingResult.DegradedQuorum);
+
+        // No survivor: still no pick.
+        var none = OneSurvivor();
+        none.Measure = (record, _) => record.ArchetypeTitle.StartsWith("Hybrid", StringComparison.Ordinal)
+            ? new(39, 23, TipSuction: none.Sigma + 0.04) : new(41, 24);
+        none.Converge = prose.Converge;
+        var noneResult = none.RunAsync().GetAwaiter().GetResult();
+        Equal((string?)null, noneResult.PickCandidateId);
+        Equal(CouncilOutcome.AllVetoedFallbackToT1, noneResult.Outcome, Why(noneResult));
+
+        // Two seats and the coordinator is lost: the quorum held through review and repair, so the pick stands.
+        var pair = OneSurvivor(new Fixture(seats: [A, O]));
+        pair.FailFirstAttempt = missing.FailFirstAttempt;
+        pair.FailSecondAttempt = missing.FailFirstAttempt;
+        var pairResult = pair.RunAsync().GetAwaiter().GetResult();
+        Picked(pairResult, pairResult.Report.Facts.Single(f => f.Kind == "seat-unavailable").Data.GetProperty("code").GetString()!);
+        Equal(true, pairResult.DegradedQuorum);
+
+        // The same loss with a standing veto on every wing: the fallback, no pick.
+        var vetoed = new Fixture(seats: [A, O]);
+        vetoed.Measure = none.MeasureScript;
+        vetoed.FailFirstAttempt = missing.FailFirstAttempt;
+        vetoed.FailSecondAttempt = missing.FailFirstAttempt;
+        var vetoedResult = vetoed.RunAsync().GetAwaiter().GetResult();
+        Equal(CouncilOutcome.AllVetoedFallbackToT1, vetoedResult.Outcome, Why(vetoedResult));
+        Equal((string?)null, vetoedResult.PickCandidateId);
+        Equal(2, vetoedResult.Report.Facts.Count(f => f.Kind == "disposition" && f.Data.GetProperty("reason").GetString() == "standing HardVeto"));
+    }
+
+    private static Fixture SharedSignature(AssistantProviderKind coordinator)
+    {
+        var fx = new Fixture(seats: [A, O]) { Coordinator = coordinator };
+        fx.Measure = (_, _) => new(38, 26);
+        fx.Collaborate = (seat, _) => Strategy(seat == A ? South : SouthTwin, inherits: [Trait(0)]);
+        return fx;
+    }
+
+    private static void EndorsedSignature()
+    {
+        // P3: two seats, one shared signature. The second seat endorses, so it can review.
+        var fx = SharedSignature(A);
+        var result = fx.RunAsync().GetAwaiter().GetResult();
+        Equal(CouncilOutcome.Converged, result.Outcome, Why(result));
+        var pick = result.Report.Candidates.Single(r => r.Generation == 2);
+        Require(pick.Authors.SequenceEqual(["seat-1"]), "The first seat in roster order is the author.");
+        Equal(O, fx.Handler.Seen.Single(s => s.Stage == "disconfirm").Provider);
+        var facts = result.Report.Facts;
+        Require(Strings(facts.Single(f => f.Kind == "merge"), "endorsers").SequenceEqual(["seat-2"]), "The merge fact names the endorser.");
+        var review = facts.Single(f => f.Kind == "endorser-review");
+        Equal($"g2:{pick.CandidateId}", review.Data.GetProperty("candidate").GetString());
+        Require(Strings(review, "reviewers").SequenceEqual(["seat-2"]), "The report says the only reviewer endorsed the wing.");
+
+        // Review is never waived: the endorser's reply is inadmissible, so nobody reviewed the wing.
+        var silent = SharedSignature(A);
+        silent.Disconfirm = (_, _) => _ => "Looks fine to me.";
+        var unreviewed = silent.RunAsync().GetAwaiter().GetResult();
+        Equal((string?)null, unreviewed.PickCandidateId);
+        Require(unreviewed.Report.Facts.Any(f => f.Kind == "disposition" &&
+            f.Data.GetProperty("reason").GetString() == "insufficient independent review"), "No reviewer means no pick.");
+    }
+
+    private static void EndorserDismissal()
+    {
+        var fx = SharedSignature(O);
+        fx.Measure = (record, _) => record.ArchetypeTitle.StartsWith("Hybrid", StringComparison.Ordinal)
+            ? new(38, 26, TipSuction: fx.Sigma + 0.04) : new(38, 26);
+        fx.Converge = (_, _) => Converge(_ => "Dismissed");
+        var result = fx.RunAsync().GetAwaiter().GetResult();
+        Equal((string?)null, result.PickCandidateId);
+        var rulings = result.Report.Facts.Where(f => f.Kind == "adjudication").ToArray();
+        Require(rulings.Length > 0 && rulings.All(f => f.Data.GetProperty("refusal").GetString() == "WING-COUNCIL-COI-DISMISSAL"),
+            "A coordinator that endorsed the wing may not dismiss its veto.");
+    }
+
+    private static void RedactedClaim()
+    {
+        // P4: the sentence is redacted before anything stores or forwards it; the geometry is still measured.
+        const string claim = "This is the best wing on the water.";
+        var fx = new Fixture();
+        fx.Measure = (_, _) => new(41, 24);
+        fx.Open = seat => Strategy(seat switch { A => GullOne, O => TaperTwo, _ => BellThree },
+            thesis: seat == A ? claim : null, assumptions: seat == A ? ["Steady runs", claim] : null, failureEdge: seat == A ? claim : null);
+        var result = fx.RunAsync().GetAwaiter().GetResult();
+        Equal(CouncilOutcome.Converged, result.Outcome, Why(result));
+        Require(result.Report.Facts.All(f => f.Kind != "envelope-set-aside"), "A forbidden sentence does not set the design aside.");
+        var row = result.Report.Candidates.Single(r => r.Generation == 1 && r.Authors.SequenceEqual(["seat-1"]));
+        Require(result.Report.Facts.Any(f => f.Kind == "receipts" && f.Data.GetProperty("candidate").GetString() == $"g1:{row.CandidateId}" &&
+            f.Data.GetProperty("feasible").GetBoolean()), "The seat's design is measured.");
+        var redacted = result.Report.Facts.Single(f => f.Kind == "claim-redacted");
+        Equal("seat-1", redacted.Data.GetProperty("seat").GetString());
+        Require(Strings(redacted, "fields").SequenceEqual(["thesis", "assumptions", "failureEdge"]), "The fact names each redacted field.");
+        foreach (var request in fx.Handler.Seen)
+            Require(!request.Text.Contains(claim, StringComparison.Ordinal), $"The {request.Stage} prompt carries the forbidden sentence.");
+        Require(fx.Handler.Seen.Where(s => s.Stage == "collaborate").All(s =>
+            s.User.Contains(MultiModelRigorCouncil.RedactedClaim, StringComparison.Ordinal) && s.User.Contains("Steady runs", StringComparison.Ordinal)),
+            "Peers see the redaction mark and the clean assumption.");
+        Require(!Encoding.UTF8.GetString(result.Report.ToJsonBytes()).Contains(claim, StringComparison.Ordinal), "The report stores no forbidden sentence.");
+
+        // A design that does not compile is still set aside.
+        var refused = new Fixture();
+        refused.Measure = (_, _) => new(41, 24);
+        refused.Open = seat => Strategy(seat switch { A => GullOne with { Rules = ["K3D-SEC-01"] }, O => TaperTwo, _ => BellThree },
+            thesis: seat == A ? claim : null);
+        var refusedResult = refused.RunAsync().GetAwaiter().GetResult();
+        Equal("seat-1", refusedResult.Report.Facts.Single(f => f.Kind == "envelope-set-aside").Data.GetProperty("seat").GetString());
+        Equal(2, refusedResult.Report.Candidates.Count(r => r.Generation == 1));
     }
 
     private static void Oversize()
@@ -877,6 +1142,24 @@ internal static class MultiModelRigorCouncilTests
         Require(result.Report.Candidates.All(r => r.Generation <= 2), "No partial geometry is written after cancel.");
     }
 
+    private static void CancelAtStage4(string callback, Func<string, string> reply)
+    {
+        // A Stop pressed while the Stage 4 reply is reported must not end in a pick: Studio promotes a pick with no click.
+        var fx = new Fixture();
+        fx.Measure = (_, _) => new(41, 24);
+        fx.Converge = (_, _) => reply;
+        using var cts = new CancellationTokenSource();
+        var progress = new SimpleProgress<CouncilProgressUpdate>(u =>
+        {
+            if (u.Stage == CouncilStageTemplates.Converge && u.ConsoleLine?.Contains(callback, StringComparison.Ordinal) == true) cts.Cancel();
+        });
+        var result = fx.RunAsync(cts.Token, progress).GetAwaiter().GetResult();
+        Require(cts.IsCancellationRequested, $"The Stage 4 callback '{callback}' must fire.");
+        Equal(CouncilOutcome.Cancelled, result.Outcome, Why(result));
+        Equal((string?)null, result.PickCandidateId);
+        Equal(0, result.Report.Facts.Count(f => f.Kind == "disposition"));
+    }
+
     private static void RealCompute()
     {
         // The production goal seeker (one evaluation per archetype) feeds the receipt barrier and the packet. The scripted
@@ -899,8 +1182,11 @@ internal static class MultiModelRigorCouncilTests
             Equal(m.WeightedDragN, receipts.Single(r => r.Metric == "weighted-drag").Value);
             Equal(m.CriticalCavitationSpeedKn, receipts.Single(r => r.Metric == "critical-speed").Value);
             foreach (var screen in m.Tier1Screens)
-                Require(receipts.Any(r => r.Metric == "cavitation-margin" && r.Value == sigma - screen.MaxSuctionNegCp),
-                    "Each station's cavitation margin is σ at V_max minus its measured suction peak.");
+                Require(receipts.Any(r => r.Metric == "cavitation-envelope-0to6deg" && r.Value == sigma - screen.MaxSuctionNegCp && r.Crossed == null),
+                    "Each station's envelope screen is σ at V_max minus its measured suction peak.");
+            var flown = receipts.Where(r => r.Metric == "cavitation-margin").ToArray();
+            Require(flown.Select(r => r.Point).SequenceEqual(["9p5kn", "14kn", "19p5kn"]) && flown.All(r => r is { Value: not null, Crossed: not null, Station: not null, Reason: null }),
+                "One measured cavitation row for each brief speed.");
             foreach (var r in receipts.Where(r => r.Comparator == "<" && r.Value is not null && r.Threshold is not null && r.Metric != "te-floor"))
                 Equal(r.Value < r.Threshold, r.Crossed, r.ReceiptId);
         }
@@ -1028,7 +1314,8 @@ internal static class MultiModelRigorCouncilTests
     // ── Fixture ────────────────────────────────────────────────────────────────────────────────────────────────────
 
     private sealed record Metrics(double Drag, double? VcritKn, double TipSuction = 1.0, double TipCl = 0.05, double Confidence = 0.9,
-        double Spread = 4.0, double Re = 300_000);
+        double Spread = 4.0, double Re = 300_000, double[]? Flown = null,
+        Func<IReadOnlyList<WingSpeedCavitation>, IReadOnlyList<WingSpeedCavitation>?>? Reported = null);
 
     private sealed class Fixture
     {
@@ -1041,6 +1328,7 @@ internal static class MultiModelRigorCouncilTests
         public double Sigma => Brief.OperatingTargets[^1].CavitationNumberSigma;
         public AssistantProviderKind Coordinator = A;
         public Func<WingStrategyCandidateRecord, int, Metrics> Measure { set => scripted.Script = value; }
+        public Func<WingStrategyCandidateRecord, int, Metrics> MeasureScript => scripted.Script;
         public Func<AssistantProviderKind, Func<string, string>> Open = seat => Strategy(seat switch { A => GullOne, O => TaperTwo, _ => BellThree });
         public Func<AssistantProviderKind, Request, Func<string, string>> Collaborate = (seat, request) =>
             Strategy(seat switch { A => North, O => South, _ => SouthTwin }, inherits: [Trait(0)]);
@@ -1073,10 +1361,10 @@ internal static class MultiModelRigorCouncilTests
         public Task<CouncilConsentPreview> PreviewAsync() =>
             Council.PrepareBatchConsentAsync(Brief, Seats, Seats.Any(x => x.ProviderKind == Coordinator) ? Coordinator : Seats[0].ProviderKind, 42, default);
 
-        public async Task<CouncilRunResult> RunAsync(CancellationToken ct = default)
+        public async Task<CouncilRunResult> RunAsync(CancellationToken ct = default, IProgress<CouncilProgressUpdate>? progress = null)
         {
             var preview = await PreviewAsync().ConfigureAwait(false);
-            return await Council.RunDetailedAsync(preview.Consent with { Accepted = true }, null, ct).ConfigureAwait(false);
+            return await Council.RunDetailedAsync(preview.Consent with { Accepted = true }, progress, ct).ConfigureAwait(false);
         }
 
         private async Task<HttpResponseMessage> RespondAsync(Request request, CancellationToken ct)
@@ -1152,11 +1440,19 @@ internal static class MultiModelRigorCouncilTests
             double suction = screens.Max(s => s.MaxSuctionNegCp);
             var guard = ExploitationGuard.Evaluate(m.Confidence, m.Spread, m.TipCl, suction, sigma);
             var proxies = new Tier2ProxyMetrics(-0.4, -0.05, 0.9, suction, m.TipCl, 1.0, "test");
+            WingSpeedCavitation[] flown = [.. brief.OperatingTargets.Select((t, i) =>
+                Flown(brief, t, m.Flown?[i] ?? (i == brief.OperatingTargets.Count - 1 ? suction : 0.8)))];
             return new WingGoalSeekCandidateResult(null, guard.Passed, guard.Passed ? null : guard.Failures[0].Split(':')[0],
                 guard.Passed ? null : string.Join(" ", guard.Failures), c.CandidateSlug, c.CandidateId, c.ArchetypeTitle, c.Stations,
                 c.PlanformOutline, c.ArchFamily, m.Drag, m.Drag * 0.98, m.Drag, m.Drag + 1.0, m.VcritKn, null, screens, proxies, guard,
-                c.RuleCitations, c.SourceBlake3, c.SurfaceHash, c.FoilDslBase64Chunks);
+                c.RuleCitations, c.SourceBlake3, c.SurfaceHash, c.FoilDslBase64Chunks,
+                m.Reported == null ? flown : m.Reported(flown));
         }
+
+        // The scripted suction of one flown speed goes through the product's own screen.
+        private static WingSpeedCavitation Flown(WingDesignBrief brief, WingOperatingTarget t, double suction) =>
+            MultiFidelityGoalSeeker.FlownCavitation(t.SpeedKn, [Cavitation.Screen(-suction, 1, brief.DepthM, t.SpeedMps, brief.Water.Rho,
+                DisciplinePresets.StandardAtmospherePa, brief.Water.Pv, "eta 0.92")], [2.0]);
     }
 
     // ── Transport and store doubles ──────────────────────────────────────────────────────────────────────────────

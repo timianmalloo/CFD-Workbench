@@ -56,17 +56,17 @@ public static class WingCouncilBenchmarkRunner
     public const string CorpusVersion = "q-eval-corpus/1";
 
     /// <summary>
-    /// The pass rule: a pick exists, its guard passed, and it carries zero standing HardVetoes. A standing HardVeto is
+    /// The pass rule: a pick exists, its guard passed, it carries zero standing HardVetoes, and it has a cavitation value at
+    /// every brief speed (a speed with no value does not cross, and it does not clear). A standing HardVeto is
     /// any crossed receipt that §A7.1 would sustain, i.e. a crossed row with a deterministic threshold whose dimension is
-    /// not roll-yaw, stall-margin or root-bending. Critical speed below the top speed, a negative cavitation margin,
-    /// a station Reynolds number outside the admitted bracket, a negative tip lift and a missed TE floor are all such
-    /// rows. Thresholds are the product's own; this version adds no new number.
+    /// not roll-yaw, stall-margin or root-bending. A negative cavitation margin at a trimmed brief speed, a station Reynolds
+    /// number outside the admitted bracket, a negative tip lift and a missed TE floor are all such rows. The critical speed
+    /// and the 0 to 6 degree envelope at top speed are screens with no limit (version 1 counted both). Thresholds are the
+    /// product's own; this version adds no new number.
     /// </summary>
-    public const string ThresholdsVersion = "q-eval-thresholds/1";
+    public const string ThresholdsVersion = "q-eval-thresholds/2";
 
     public const int Seed = 42;
-
-    private static readonly HashSet<string> NoThresholdDimensions = new(StringComparer.Ordinal) { "roll-yaw", "stall-margin", "root-bending" };
 
     /// <summary>
     /// Five briefs, five distinct discipline presets: one control brief and four stress cases. assume: MRC-16 reads
@@ -161,8 +161,7 @@ public static class WingCouncilBenchmarkRunner
     private static WingBenchmarkRow Scored(string briefId, string tier, string roster, string outcome, string pick, bool guard,
         IReadOnlyList<Receipt> receipts, double top, int caught, int claimed, int supported, int repairs, int cleared, int requests)
     {
-        // Mirrors CouncilComputeBarrier.Verify: a crossed row stands only with a deterministic threshold.
-        var standing = receipts.Where(r => r.Crossed == true && r.Comparator != "none" && !NoThresholdDimensions.Contains(r.Dimension))
+        var standing = receipts.Where(r => CouncilComputeBarrier.Blocks(r.Dimension, r.Comparator, r.Crossed))
             .Select(r => $"{r.Metric}.{r.Point}").ToArray();
         double? Value(string metric) => receipts.FirstOrDefault(r => r.Metric == metric)?.Value;
         double? Min(string metric) => receipts.Where(r => r.Metric == metric && r.Value is not null).Select(r => r.Value)
@@ -170,7 +169,8 @@ public static class WingCouncilBenchmarkRunner
         return new WingBenchmarkRow(briefId, tier, roster, outcome, pick, guard, standing.Length, standing,
             Value("weighted-drag"), Value("weighted-drag-ncrit2"), Value("weighted-drag-ncrit4"), Value("critical-speed"), top,
             Min("cavitation-margin"), Min("local-re"), Value("tip-deflection"), caught, claimed, supported, repairs, cleared,
-            requests, Passed: guard && standing.Length == 0);
+            requests, Passed: guard && standing.Length == 0 &&
+                !receipts.Any(r => CouncilComputeBarrier.LacksCavitationValue(r.Metric, r.Value)));
     }
 
     private static WingBenchmarkRow Absent(string briefId, string tier, string roster, string outcome, double top, int caught,

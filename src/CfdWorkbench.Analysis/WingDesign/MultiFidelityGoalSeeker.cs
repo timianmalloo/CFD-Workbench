@@ -74,7 +74,8 @@ public sealed class MultiFidelityGoalSeeker
         double? CriticalCavitationSpeedKn,
         double? MaxDeflectionPercentSpan,
         Tier2ProxyMetrics Proxies,
-        ExploitationGuardVerdict GuardVerdict);
+        ExploitationGuardVerdict GuardVerdict,
+        IReadOnlyList<WingSpeedCavitation>? SpeedCavitation);
 
     private sealed record ArchetypeSearchOutcome(
         int ArchetypeIndex,
@@ -427,6 +428,7 @@ public sealed class MultiFidelityGoalSeeker
         double dragN4Sum = 0.0;
         double minVcritMps = double.PositiveInfinity;
         double minConfidence = double.PositiveInfinity;
+        var speedCavitation = new List<WingSpeedCavitation>(nTargets);
 
         IReadOnlyList<StripLoad>? cruiseStrips = null;
         IReadOnlyList<StripLoad>? vMaxStrips = null;
@@ -536,6 +538,7 @@ public sealed class MultiFidelityGoalSeeker
             // Cavitation screen across pre-prepared stations
             var starboard = strips.Where(s => s.Y >= 0).OrderBy(s => s.Y).ToArray();
             var screens = new List<CavitationResult>(cavSections.Count);
+            var screenAlphas = new List<double>(cavSections.Count);
             double opAlphaRad = VortexLattice.ToRadians(alphaSolved);
             for (int s = 0; s < cavSections.Count; s++)
             {
@@ -546,11 +549,13 @@ public sealed class MultiFidelityGoalSeeker
                 double rise = (sec.Frame.ElevationMeters - rootDatum.ElevationMeters) * Math.Cos(opAlphaRad)
                             - (sec.Frame.LeadingMeters - rootDatum.LeadingMeters) * Math.Sin(opAlphaRad);
                 double depth = brief.DepthM - rise;
+                screenAlphas.Add(eff);
                 string stName = "eta " + sec.Frame.Eta.ToString("0.###", CultureInfo.InvariantCulture);
                 screens.Add(Cavitation.Screen(panel.CpMin, panel.StationCount, depth, target.SpeedMps,
                     brief.Water.Rho, DisciplinePresets.StandardAtmospherePa, brief.Water.Pv, stName));
             }
             var cav = Cavitation.SelectWing(screens);
+            speedCavitation.Add(FlownCavitation(target.SpeedKn, screens, screenAlphas));
             if (cav.CriticalSpeed is { } vc && vc < minVcritMps)
                 minVcritMps = vc;
 
@@ -608,7 +613,8 @@ public sealed class MultiFidelityGoalSeeker
             CriticalCavitationSpeedKn: vCritKn,
             MaxDeflectionPercentSpan: maxDeflectionPct,
             Proxies: proxies,
-            GuardVerdict: guardVerdict);
+            GuardVerdict: guardVerdict,
+            SpeedCavitation: speedCavitation);
     }
 
     // Preserve the measured geometry and guard verdict together. An offline comparison is never a council pick.
@@ -715,7 +721,8 @@ public sealed class MultiFidelityGoalSeeker
             RuleCitations: s.RuleCitations,
             SourceBlake3: sourceHash,
             SurfaceHash: surfaceHash,
-            FoilDslBase64Chunks: chunks);
+            FoilDslBase64Chunks: chunks,
+            SpeedCavitation: b.SpeedCavitation);
     }
 
     private static IReadOnlyList<InnerVariable> BuildSearchVariables(byte[] source, bool unfreezeThickness)
@@ -781,7 +788,18 @@ public sealed class MultiFidelityGoalSeeker
             CriticalCavitationSpeedKn: null,
             MaxDeflectionPercentSpan: null,
             Proxies: new Tier2ProxyMetrics(0, 0, 0, 0, 0, null, "not applied"),
-            GuardVerdict: new ExploitationGuardVerdict(false, 0, 0, 0, 0, 0, [reason], []));
+            GuardVerdict: new ExploitationGuardVerdict(false, 0, 0, 0, 0, 0, [reason], []),
+            SpeedCavitation: null);
+
+    /// <summary>The governing screen of one brief speed. <paramref name="alphaEffDeg"/> runs beside <paramref name="screens"/>.</summary>
+    internal static WingSpeedCavitation FlownCavitation(double speedKn, IReadOnlyList<CavitationResult> screens,
+        IReadOnlyList<double> alphaEffDeg)
+    {
+        var governing = Cavitation.SelectWing(screens);
+        int station = Enumerable.Range(0, screens.Count).First(i => ReferenceEquals(screens[i], governing));
+        return new(speedKn, alphaEffDeg[station], governing.GoverningStation, governing.Sigma, -governing.CpMin,
+            governing.Sigma + governing.CpMin, governing.Reason);
+    }
 
     private static double NearestStripAlphaEff(IReadOnlyList<StripLoad> starboard, double eta, double fallback)
     {

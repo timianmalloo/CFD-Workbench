@@ -5,7 +5,8 @@ using System.Text;
 namespace CfdWorkbench.Core.WingDesign;
 
 /// <summary>
-/// Pure deterministic ITTC 15 C seawater operating-envelope brief compiler (<c>FR-148</c>).
+/// Pure deterministic operating-envelope brief compiler (<c>FR-148</c>) in the brief's own water; ITTC 15 °C standard
+/// seawater when the request names none (<c>FR-199</c>).
 /// </summary>
 public static class WingBriefCompiler
 {
@@ -105,7 +106,10 @@ public static class WingBriefCompiler
         double rootChordM = targetAreaM2 / (maxSpanM * kappa);
         double tipChordM = rootChordM * taper;
 
-        WaterRecord water = DisciplinePresets.DefaultSaltWater15C;
+        WaterRecord water = request.Water ?? DisciplinePresets.DefaultSaltWater15C;
+        if (!double.IsFinite(water.Rho) || water.Rho <= 0.0 || !double.IsFinite(water.Nu) || water.Nu <= 0.0 ||
+            !double.IsFinite(water.Pv) || water.Pv <= 0.0 || water.TableHash != DisciplinePresets.IttcTableHash)
+            throw new ContractError("WING-BRIEF-INVALID", "The brief's water must be a record from the bundled ITTC table.");
         double deltaP = DisciplinePresets.StandardAtmospherePa + water.Rho * GoalStateVersion.StandardGravity * depthM - water.Pv;
 
         var targets = new List<WingOperatingTarget>(request.SpeedsKn.Count);
@@ -175,7 +179,8 @@ public static class WingBriefCompiler
             teFloorMm,
             request.AllowThinTeOverride,
             request.ThinTeOverrideReason,
-            targets);
+            targets,
+            water);
 
         string? normalizedRawPrompt = string.IsNullOrWhiteSpace(request.RawUserPrompt)
             ? null
@@ -228,7 +233,8 @@ public static class WingBriefCompiler
         double teFloorMm,
         bool allowThinTeOverride,
         string? thinTeOverrideReason,
-        IReadOnlyList<WingOperatingTarget> targets)
+        IReadOnlyList<WingOperatingTarget> targets,
+        WaterRecord water)
     {
         var payload = new Dictionary<string, object?>
         {
@@ -246,6 +252,13 @@ public static class WingBriefCompiler
             ["thinTeOverrideReason"] = allowThinTeOverride ? thinTeOverrideReason?.Trim() : null,
             ["speedsKn"] = targets.Select(t => (object)t.SpeedKn).ToList()
         };
+        // The default water adds nothing, so a brief stored before FR-199 keeps its hash.
+        if (water != DisciplinePresets.DefaultSaltWater15C)
+            payload["water"] = new Dictionary<string, object?>
+            {
+                ["temperatureC"] = water.TemperatureC, ["salinityGPerKg"] = water.SalinityGPerKg,
+                ["rho"] = water.Rho, ["nu"] = water.Nu, ["pv"] = water.Pv, ["tableHash"] = water.TableHash
+            };
         return Identity.Blake3(Encoding.UTF8.GetBytes(Jcs.Write(payload)));
     }
 }
