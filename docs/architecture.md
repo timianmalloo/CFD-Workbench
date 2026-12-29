@@ -61,7 +61,7 @@ flowchart LR
 | `.NET` SDK pin is `10.0.402` with `rollForward: latestPatch` | `global.json:1` (`10.0.402`) | Verified |
 | `CfdWorkbench.Analysis` calls no `Core` edit verb or `ProfileAt` (enforced via PE metadata) (116 files, 39,734 lines) | `tests/CfdWorkbench.Analysis.Tests/ArchitectureTests.cs:11` (`ArchitectureTests`) | Verified |
 | `CfdWorkbench.Persistence` uses handle-relative Windows atomic rename without a `System.IO` fallback (14 files, 5,292 lines) | `src/CfdWorkbench.Persistence/WindowsProjectStore.cs:19` (`WindowsProjectStore`) | Verified |
-| `CfdWorkbench.Cli` (`6,001` lines across `14` files) shares `Analysis`, `Core`, and `Persistence` with `Desktop` | `src/CfdWorkbench.Cli/CfdRunVerb.cs:57` (`mesherName`) | Verified |
+| `CfdWorkbench.Cli` (`6,001` lines across `14` files) shares `Analysis`, `Core`, and `Persistence` with `Desktop` | `src/CfdWorkbench.Cli/CfdWorkbench.Cli.csproj:4` (`CfdWorkbench.Core.csproj`); `src/CfdWorkbench.Cli/CfdWorkbench.Cli.csproj:5` (`CfdWorkbench.Persistence.csproj`); `src/CfdWorkbench.Cli/CfdWorkbench.Cli.csproj:6` (`CfdWorkbench.Analysis.csproj`) | Verified |
 
 ## OpenFOAM
 
@@ -69,6 +69,7 @@ flowchart LR
 |---|---|---|
 | `CfdCasePipelineService` refuses any backend other than `OpenFoamEsi` with `CFD-BACKEND-UNSUPPORTED` | `src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs:142` (`CfdBackendKind.OpenFoamEsi`); `src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs:144` (`CFD-BACKEND-UNSUPPORTED`) | Verified |
 | `OpenFoamCaseEmitter` pins `Revision = 3`, `SpaldingRevision = 4`, and a 25-entry `TypesAllowed` set including `nutUSpaldingWallFunction` | `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:19` (`Revision = 3`); `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:21` (`SpaldingRevision = 4`); `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:33` (`nutUSpaldingWallFunction`) | Verified |
+| `OpenFoamCaseEmitter` emits `application simpleFoam;` and `TypedCaseModel` defaults to `SpalartAllmaras` turbulence (`OpenFoamCaseEmitter` maps `KOmegaSst` to `kOmegaSST` and `SpalartAllmaras` otherwise) | `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:347` (`simpleFoam`); `src/CfdWorkbench.Core/CfdRun/TypedCaseModel.cs:84` (`TurbulenceModelKind.SpalartAllmaras`); `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:92` (`SpalartAllmaras`) | Verified |
 | `StructuredWingMesh` is the pure-Core 3D structured C-grid wing mesher at `Revision = 4` | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:56` (`class StructuredWingMesh`); `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:68` (`Revision = 4`) | Verified |
 | `StructuredWingMesh.FlatTipLoftSource` normalizes `tip rounded` to `tip open` for the flat loft cap | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:358` (`FlatTipLoftSource`); `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:363` (`PatchTipCap`) | Verified |
 | `StructuredCase` fixes parallel wing solves at `Ranks = 16` | `src/CfdWorkbench.Core/CfdRun/StructuredCase.cs:22` (`Ranks = 16`) | Verified |
@@ -114,12 +115,12 @@ flowchart LR
 | Missing Stage-4 convergence reply seals the run as `StoppedByRefusal` | `src/CfdWorkbench.Analysis/WingDesign/MultiModelRigorCouncil.cs:579` (`StoppedByRefusal`) | Verified |
 | `Eligible` checks `Feasible`, `Reviewed`, and standing `HardVeto` findings rather than reading crossed receipts directly | `src/CfdWorkbench.Analysis/WingDesign/MultiModelRigorCouncil.cs:1376` (`Eligible`) | Verified |
 | `OsCredentialStore` stores BYOK keys in Windows Credential Manager (DPAPI) with zero plaintext fallback | `src/CfdWorkbench.Persistence/Assistant/OsCredentialStore.cs:21` (`class OsCredentialStore`) | Verified |
-| `AssistantService` mediates outbound BYOK calls; council telemetry emits eight `wing.council.*` instruments | `src/CfdWorkbench.Analysis/Assistant/AssistantService.cs:19` (`AssistantTelemetryEvent`); `src/CfdWorkbench.Analysis/WingDesign/MultiModelRigorCouncil.cs:73` (`wing.council.runs`) | Verified |
+| `AssistantService` mediates outbound BYOK calls; council telemetry emits eight `wing.council.*` instruments | `src/CfdWorkbench.Analysis/Assistant/AssistantService.cs:142` (`class AssistantService`); `src/CfdWorkbench.Analysis/Assistant/AssistantService.cs:536` (`transport.SendAsync`); `src/CfdWorkbench.Analysis/WingDesign/MultiModelRigorCouncil.cs:73` (`wing.council.runs`) | Verified |
 | Live council benefit over the T1 baseline has not been measured in this review | — | Flagged |
 
 ## Live GPU tier
 
-The Live GPU tier has **no ADR**. See Drift row 5 and the receipt's `DECISION NEEDED` section.
+The Live GPU tier has **no ADR**. See Drift row 3.
 
 | Claim | Citation | Confidence |
 |---|---|---|
