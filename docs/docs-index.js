@@ -17629,7 +17629,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7d8af3456dd786fac19250942c5295b05e204b5f443888e57b7c8c182ea69eb7"
+      "sourceSha256": "e9b7341170779ea7316b33a643fcab1c00426db62c68d45ace26da11e2e917f3"
     },
     {
       "id": "coordination-gpu-solver-time",
@@ -36566,5 +36566,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "964ed755077cd8d6f60406aa4f18d2d9d3d76f5446d5245d64a007df7342c93a"
+  "graphSha256": "edb91a6c7876a75006f9d2ab092f52bcd069a97fc69ce2cbba279dc60f34a244"
 };
