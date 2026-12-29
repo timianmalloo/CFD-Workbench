@@ -33,7 +33,7 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
     public const string ExperimentCommand = "/solve --experiment";
 
     /// <summary>The setup's defaults, and the only values the wing run has: they are part of the case, not settings of it.</summary>
-    public const int SurfaceInterval = 500, EstimatedMinutesPerPoint = 90;
+    public const int SurfaceInterval = 500, EstimatedMinutesPerPoint = SolveTimeEstimate.MinutesPerPoint;
 
     /// <summary>A load that needs an angle outside this is refused: the lattice that finds the angle has no stall.</summary>
     public const double MinHoldAlphaDeg = -4.0, MaxHoldAlphaDeg = 10.0;

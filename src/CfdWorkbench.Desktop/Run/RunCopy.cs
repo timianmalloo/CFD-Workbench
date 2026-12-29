@@ -1,6 +1,7 @@
 using System.Globalization;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Core.Studio;
 
 namespace CfdWorkbench.Desktop.CfdRun;
 
@@ -43,8 +44,8 @@ public static class RunCopy
     public const string SolverTimeAdvice = "Advisory comparison: use the solver-time CLI report for calibrated timings on the matching machine and workload.";
     public const string RunResourcesUnavailable = "Measured wall time: unavailable · CPU time: unavailable";
     public const string SectionCaseNote = "One cell deep, at the Analysis conditions. Estimated wall time: about 5 minutes."; // COPY-1060
-    public const string WingCaseNote =
-        "The half wing at the Analysis speed, angle and water; the depth is not used. Estimated wall time: about two hours on 16 processor cores. The screen stays on while it runs. Checked on the example wing from 6 to 30 knots, at 3° in salt water at 15 °C. It leaves out cavitation, which can start near the upper speeds. Other wings, angles or warmer water can fail the mesh check in the first minutes or the near-wall check at the end."; // COPY-1061
+    public static string WingCaseNote { get; } =
+        $"The half wing at the Analysis speed, angle and water; the depth is not used. Estimated wall time: {SolveTimeEstimate.Words} on 16 processor cores. The screen stays on while it runs. Checked on the example wing from 6 to 30 knots, at 3° in salt water at 15 °C. It leaves out cavitation, which can start near the upper speeds. Other wings, angles or warmer water can fail the mesh check in the first minutes or the near-wall check at the end."; // COPY-1061
 
     public static string RunResources(CfdRunResources resources)
     {

@@ -2,6 +2,7 @@ using System.Globalization;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Desktop.CfdRun;
 
 namespace CfdWorkbench.Desktop.Studio;
@@ -124,11 +125,13 @@ public static class StudioCopy
         return plan.Points.Count == 1 ? at : string.Create(CultureInfo.InvariantCulture, $"Point {index + 1} of {plan.Points.Count}, {at}");
     }
 
-    public static string SolveStarted(StudioSolvePlan plan)
+    public static string SolveStarted(StudioSolvePlan plan, DateTime startedAt)
     {
         string points = string.Join("; ", Enumerable.Range(0, plan.Points.Count).Select(i => SolvePoint(plan, i)));
         string angle = plan.Points.Any(p => p.AngleFromLoad) ? " The lattice method found the angle that holds the load; the simulation's own lift will differ." : "";
-        return $"Simulation started: {points}. Each point takes about two hours on 16 processor cores. Type /solve stop to cancel.{angle} {plan.CheckedOn()}";
+        string finish = SolveTimeEstimate.Finish(startedAt, plan.Points.Count).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        return $"Simulation started: {points}. Each point takes {SolveTimeEstimate.Words} on 16 processor cores, so expect it to finish about {finish}. " +
+            $"Keep this foil open: later points run, and results show, only while it is. Type /solve stop to cancel.{angle} {plan.CheckedOn()}";
     }
 
     /// <summary>How a point ended. Coefficients are shown only for a converged run, with what the case leaves out.</summary>

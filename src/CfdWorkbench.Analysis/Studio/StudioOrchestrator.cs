@@ -191,7 +191,7 @@ public sealed class StudioOrchestrator
     private static readonly Regex LoadText = new(Listed + @"(?<unit>kg|kilos?|N|newtons?)\b", RegexOptions.CultureInvariant);
     private static readonly Regex AlphaText = new(Listed + @"(?:deg(?:rees?)?\b(?!\s*C\b)|°(?!\s*C))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    /// <summary>The most points one setup solves: they run one after another, about two hours each.</summary>
+    /// <summary>The most points one setup solves: they run one after another, each for <see cref="SolveTimeEstimate.MinutesPerPoint"/>.</summary>
     public const int MaxPoints = 3;
     private static readonly Regex DepthBefore = new(@"(\d+(?:\.\d+)?)\s*(cm|mm|m)\b(?!/)\s*(?:deep|depth|down|below|under|submerg)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex DepthAfter = new(@"(?:depth|deep|submerg\w*)\D{0,20}?(\d+(?:\.\d+)?)\s*(cm|mm|m)\b(?!/)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -669,7 +669,7 @@ public sealed class StudioOrchestrator
             "Mesh: structured, standard density (default).",
             string.Create(CultureInfo.InvariantCulture, $"Wall resolution target: y+ 95th percentile at most {yPlusP95Max:0.0} (default)."),
             "Convergence: Cl within 0.001 and Cd within 0.0002, at most 2000 iterations (default).",
-            "Solver: 16 processor cores, about two hours for each point, one point after another; a flow picture every 500 iterations (default).", // COPY-1076
+            $"Solver: 16 processor cores, {SolveTimeEstimate.Words} for each point, one point after another; a flow picture every 500 iterations (default).", // COPY-1076
         ];
         string text = SimReqSerializer.Format(doc);
         var reparsed = SimReqParser.Parse(text);

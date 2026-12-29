@@ -5397,7 +5397,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             return FailSimReqConfirm(RunCopy.Refusal(choice.Refusal!.Value), "STU-SOLVER-UNAVAILABLE");
         }
 
-        string receipt = StudioCopy.SolveStarted(plan);
+        string receipt = StudioCopy.SolveStarted(plan, DateTime.Now);
         // Ruling 333 D6: the start of a run trimmed earlier runs, and the stream states it (the size freed, and what stays).
         if (choice.RetentionNote is { Length: > 0 } freed) AppendStreamEntry("retention", "/solve confirm", freed);
         AppendStreamEntry("sim-confirm", "/solve confirm", receipt);
