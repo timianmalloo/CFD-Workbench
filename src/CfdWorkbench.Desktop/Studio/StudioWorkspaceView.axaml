@@ -207,7 +207,7 @@
             <TextBlock x:Name="RunYPlusText"
                        Classes="pnl-cell"
                        FontFamily="{StaticResource MonoFontFamily}"
-                       Text="y+ p95 pending" />
+                       Text="{x:Static studio:StudioCopy.YPlusPending}" />
           </WrapPanel>
           <Button x:Name="StopRunButton" ToolTip.Tip="Request a stop and keep completed results"
                   Grid.Column="1"
@@ -337,6 +337,8 @@
                   <TextBlock Classes="caption"
                              FontFamily="{StaticResource MonoFontFamily}"
                              Text="STAGE 2 · SIMULATION SETUP (INTERACTIVE GRILLING)" />
+                  <studio:SolverNotReadyNotice x:Name="Stage2SolverNotice"
+                                               Spacing="{StaticResource StackGap1}" />
                   <TextBlock x:Name="Stage2QuestionText"
                              Classes="prop-title"
                              TextWrapping="Wrap"
@@ -356,7 +358,7 @@
                     <TextBox x:Name="Stage2OtherInputBox"
                              Grid.Column="0"
                              Classes="cli-prompt"
-                             Watermark="Other: enter custom speed (kn), load (kg) / angle (deg), depth (cm), or water (e.g. salt 22 C)…"
+                             Watermark="Other: enter custom speed (kn), load (kg) / angle (deg), depth (cm), or water (e.g. salt 22 °C)…"
                              AutomationProperties.Name="Custom simulation setup answer"
                              ToolTip.Tip="Enter a custom simulation speed, load or angle of attack, riding depth, or water condition" />
                     <Button x:Name="Stage2OtherApplyButton"
@@ -373,7 +375,7 @@
                   <WrapPanel Classes="toolbar-wrap">
                     <Button x:Name="Stage2QuickAnswerButton" ToolTip.Tip="Fill all remaining simulation parameters using the displayed preset"
                             Classes="cli-term-action"
-                            Content="Use 25 kn · 90 kg · 45 cm · salt 15 C" />
+                            Content="Use 25 kn · 90 kg · 45 cm · salt 15 °C" />
                     <Button x:Name="Stage2ConfirmRunButton" ToolTip.Tip="Review and start the 3D OpenFOAM simulation run"
                             Classes="primary"
                             IsEnabled="False"
@@ -755,7 +757,9 @@
                         AutomationProperties.Name="Fine-tune in CAD" ToolTip.Tip="Open the active revision in four-view CAD (Ctrl+\ switches workspaces)" />
                 <Button x:Name="EditSectionAtEtaButton" Classes="viewport-chip" Content="Edit 2D Section at η →"
                         AutomationProperties.Name="Edit 2D Section at η" ToolTip.Tip="Open the section editor at the station nearest the slice" />
-                <Button x:Name="RunPolarSweepButton" Classes="viewport-chip" Content="Run Polar Sweep →"
+                <Button x:Name="SolveIn3DButton" Classes="viewport-chip" Content="{x:Static studio:StudioCopy.SolveIn3DLabel}"
+                        ToolTip.Tip="{x:Static studio:StudioCopy.SolveIn3DTip}" />
+                <Button x:Name="RunPolarSweepButton" Classes="viewport-chip" Content="{x:Static studio:StudioCopy.LocalSweepLabel}"
                         AutomationProperties.Name="Run Polar Sweep" ToolTip.Tip="Open Experiments to configure a sweep over operating points" />
                 <ToggleButton x:Name="LiveGpuFlowToggleChip"
                               Classes="viewport-chip"
@@ -935,7 +939,7 @@
                         Classes="viewport-chip"
                         Content="Verify in OpenFOAM →"
                         AutomationProperties.Name="Verify current operating point in 3D OpenFOAM"
-                        ToolTip.Tip="Prepare a 3D OpenFOAM verification solve at this operating speed" />
+                        ToolTip.Tip="Set up a 3D OpenFOAM solve; this operating point is offered as the quick answer" />
                 <TextBlock x:Name="LiveGpuHudText"
                            Classes="caption"
                            FontFamily="{StaticResource MonoFontFamily}"

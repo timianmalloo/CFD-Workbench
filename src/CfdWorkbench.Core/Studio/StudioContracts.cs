@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using CfdWorkbench.Core.CfdRun;
 
 namespace CfdWorkbench.Core.Studio;
 
@@ -194,6 +195,10 @@ public sealed record FlowArtifactBundle(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FlowFieldSource { get; init; }
 
+    /// <summary>The wall treatment <see cref="YPlusP95"/> belongs to; null when it was not recorded (omitted when null so older bundle hashes stay identical).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), JsonConverter(typeof(JsonStringEnumConverter))]
+    public WallTreatmentKind? WallTreatment { get; init; }
+
     /// <summary>Why the streamlines or the tip-vortex core are not drawn, in plain words; null when both are drawn from the solved flow.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? FlowFieldNote { get; init; }
@@ -266,6 +271,12 @@ public sealed record LiveGpuSimulationTelemetry(
     /// <summary>Total longitudinal incidence (AlphaDeg + PitchDeg) evaluated in the fluid domain.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double EffectiveAlphaDeg { get; init; }
+
+    /// <summary>FR-206: the steady low-order estimate, the only lift and drag this tier writes out; <see cref="Cl"/> and <see cref="Cd"/> mix it with the lattice's. Null: not recorded.</summary>
+    public double? ClSteady { get; init; }
+
+    /// <inheritdoc cref="ClSteady"/>
+    public double? CdSteady { get; init; }
 
     /// <summary>Integrated lateral side force in Newtons induced by yaw/sideslip and dihedral/sweep coupling.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

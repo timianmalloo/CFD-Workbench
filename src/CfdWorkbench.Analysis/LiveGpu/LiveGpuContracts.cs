@@ -8,8 +8,8 @@ namespace CfdWorkbench.Analysis.LiveGpu;
 /// <summary>Shared provenance and display constants for the Horizon-2 Live GPU D3Q19 LBM fluid explorer (<c>E10</c> tier separation).</summary>
 public static class LiveGpuProvenance
 {
-    public const string TierBadgeLabel = "Live GPU LBM Explorer (transient voxel preview — not 3D OpenFOAM RANS)";
-    public const string CompactBadgeLabel = "Live GPU LBM Explorer (transient preview)";
+    public const string TierBadgeLabel = "Live GPU LBM Explorer (qualitative transient voxel preview — not 3D OpenFOAM RANS)";
+    public const string CompactBadgeLabel = "Live GPU LBM Explorer (qualitative transient preview)";
     public const string SolverVersionLabel = "Live GPU D3Q19 Smagorinsky LBM Explorer";
     public const string TurbulenceModelLabel = "D3Q19 Regularized Smagorinsky LES + Immersed SDF Wall";
     public const string FlowFieldSourcePrefix = "gpu-d3d11-d3q19/1";
@@ -288,7 +288,7 @@ public static class LiveGpuSimulatorFactory
                     DragNewtons: cd * q * 0.085,
                     MinCp: bundle.MinCp ?? -0.8,
                     DensityResidualRms: res,
-                    IsPaused: isPaused);
+                    IsPaused: isPaused) { ClSteady = bundle.Cl, CdSteady = bundle.Cd };
 
                 return new LiveGpuFlowFrame(bundle, trails, splats, telemetry);
             }

@@ -3011,6 +3011,37 @@ window.DOCS_INDEX = {
       "sourceSha256": "b83bc5e3e6cdbcc20f640488f2814339c69db2c1f7b86899910642e435b24f21"
     },
     {
+      "id": "note-20261229-live-gpu-tier-limits",
+      "path": "docs/notes/note-20261229-live-gpu-tier-limits.md",
+      "title": "Decision Note: what the Live GPU tier may say, and its limits",
+      "type": "decision-note",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "implementation — eight-waves round 1, FR-206",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "The Live GPU lattice is a qualitative picture. Studio's words give the steady low-order estimate as the lift and drag, to three decimals, and never the lattice's blended value. The tier's labels say \"qualitative\".",
+      "tags": [
+        "decision-note",
+        "live-gpu",
+        "lbm",
+        "provenance",
+        "studio"
+      ],
+      "links": [
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "refines"
+        },
+        {
+          "to": "note-20261212-studio-stack-and-flow-decisions",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "53f969a160822c101cfda0c72dd4ced4e5b9769b95faf7a2135b7e8b043dad5c"
+    },
+    {
       "id": "note-adr-0011-size-cap",
       "path": "docs/notes/adr-0011-size-cap.md",
       "title": "ADR-0011 amendment note: the native document size cap is 32,000,000 bytes",
@@ -34339,7 +34370,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    start([Launch CFD-Workbench<br/>Studio Default Workspace]) --> keyCheck{BYOK Key &<br/>Eval Gate Ready?}\n\n    keyCheck -->|No Key: Offline Mode| offline[Slash Commands + Inline Handles<br/>+ Manual Workbench + WSL2 OpenFOAM<br/>100% Active · Free-Text AI Disabled]\n    offline -->|Configure Key| keyCfg[Settings Popover: DPAPI Key + Eval] --> keyCheck\n\n    keyCheck -->|Ready| intake[Submit Riding + Stiffness Brief<br/>or /seed Command]\n    intake --> p1Check{FoilReq 2.0 Valid &<br/>Tensions Resolved?}\n\n    p1Check -->|Tension / Unit Flagged| clarify1[Render Single Inline Clarification<br/>1 Question at a Time · Collapses on Answer]\n    clarify1 -->|Answer or Skip+Flag| p1Check\n    p1Check -->|Invalid / Banned AI Output| withheld[Inline Withheld Notice + Retry/Manual Edit<br/>Zero Session Corruption]\n\n    p1Check -->|P1 Met| synth[Synthesize FoilDSL 4.3 Candidate rN<br/>Run Fast Hydro + Tier-0/1 Coupled Beam<br/>Focus Side Pane on Foil Lens]\n\n    synth --> refineChoice{Designer Action}\n    refineChoice -->|CLI /edit or NL Turn| compileEdit[Compile TypedCadOperation<br/>Validate Geometry & Tip Floors]\n    refineChoice -->|Inline Handle or<br/>Toggle Manual Workbench| directEdit[Direct B-Spline / Corner / Station Edit<br/>on Shared AuthoringSession]\n\n    compileEdit -->|Refused: Out of Bounds| refuseEdit[Keep rN Byte-Identical<br/>Offer 1-Click Max-Feasible Repair Chip]\n    refuseEdit -->|Accept Repair| compileEdit\n    compileEdit -->|Geometry Checked| commitRev[Commit rN+1 · 1-Step Undo<br/>Append 1-Line Receipt in CLI<br/>Mark Existing P3-P5 Out of Date]\n    directEdit --> commitRev\n    commitRev --> synth\n\n    refineChoice -->|Verify in OpenFOAM /solve| simClarify{SimReq 1.0 Complete?}\n    simClarify -->|Missing Scenario/Budget| clarify2[Single Plain-English CFD Prompt<br/>1-3 Points · Trim · CPU/GPU Arm] --> simClarify\n    simClarify -->|P3 Compiled & M4 Linted| consentGate{Explicit User<br/>Start Confirmation}\n    consentGate -->|Edit / Cancel| synth\n    consentGate -->|Confirmed| liveSolve[Launch WSL2 OpenFOAM v2512<br/>Stream Residuals, Cl/Cd, y+ & In-Situ .vtp]\n\n    liveSolve --> runEvent{Run Outcome}\n    runEvent -->|User Clicks Stop Run| cleanCancel[Terminate WSL2 Tree <= 5s<br/>Verify 0 Orphans · Keep Partial Logs] --> synth\n    runEvent -->|MeshGate or Convergence Failed| failedGate[Label Run Unconverged / Mesh Refused<br/>Offer Mesh/Domain Adjustment Chip] --> simClarify\n    runEvent -->|P4 Met: MeshGate + DR-F2-1| flowStudio[WSL2 Emits <=35 MB FlowArtifactBundle<br/>Auto-Reveal Flow Lens + Grounded Verdict]\n\n    flowStudio --> inspectFlow[Click Suction Peak or Shear Pocket<br/>Tooltip Shows Governing FoilDSL Station<br/>1-Click CLI Refinement Command] --> compileEdit"
         }
       ],
-      "sourceSha256": "8693a91fd5406da1ea7727ac51a3a1258f2505daa912b3a704d3fa4bfc12afde"
+      "sourceSha256": "7b644e816b81c53d57ef9ceff89ec94082972183cf002e879e54becf20166e77"
     },
     {
       "id": "spec-foil-import-and-rider-verbatims",
@@ -35855,6 +35886,14 @@ window.DOCS_INDEX = {
       "artifactId": "note-20261212-studio-stack-and-flow-decisions"
     },
     {
+      "id": "surface-notes-note-20261229-live-gpu-tier-limits",
+      "path": "docs/notes/note-20261229-live-gpu-tier-limits.html",
+      "title": "Note 20261229 Live Gpu Tier Limits",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "note-20261229-live-gpu-tier-limits"
+    },
+    {
       "id": "surface-investigations-notebook-schema-refusal",
       "path": "docs/investigations/notebook-schema-refusal.html",
       "title": "Notebook Schema Refusal",
@@ -36342,5 +36381,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "487cd0452aa74a3dd14520dd341d54a070bc13d3b6822118a0636d417ef149b4"
+  "graphSha256": "6918a11fdd422b11052c513c4db46eab727f05a16d10fa968e856307aa5401bc"
 };

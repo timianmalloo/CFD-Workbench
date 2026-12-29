@@ -349,7 +349,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             latestLocalEval = null;
             latestNarrative = null;
             lastObservedSurfaceHash = null;
-            FlowViewport.CandidateSurface = null;
+            FlowViewport.CandidateSurface = reviewSurface;
             latestProofState = StudioProofLedger.EvaluateGates(null, null, false);
             if (UxState is not (StudioUxState.Grilling or StudioUxState.Error or StudioUxState.Offline))
                 SetUxState(StudioUxState.Empty);
@@ -384,7 +384,10 @@ public sealed partial class StudioWorkspaceView : UserControl
         bool hadPreviousHash = lastObservedSurfaceHash is not null;
         bool geometryChanged = !string.Equals(lastObservedSurfaceHash, surfaceHash, StringComparison.Ordinal);
         if (geometryChanged)
+        {
             suppressedLocalPreviewSurfaceHash = null;
+            EndCandidateReview();
+        }
         lastObservedSurfaceHash = surfaceHash;
 
         // UX-STU-2: when Manual Workbench mutates the foil while outside Studio, append a 1-line CLI receipt.
@@ -413,7 +416,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                             (FlowViewport.Bundle is { IsLiveGpuSimulation: true } shownGpu &&
                              !string.Equals(shownGpu.Provenance.SurfaceHash, surfaceHash, StringComparison.Ordinal)));
         FlowViewport.IsFlowStale = bundleStale;
-        FlowViewport.CandidateSurface = ResolveCandidateSurface(inspection.Authored.Binding.SourceHash, surfaceHash, ord);
+        FlowViewport.CandidateSurface = reviewSurface ?? ResolveCandidateSurface(inspection.Authored.Binding.SourceHash, surfaceHash, ord);
 
         if (geometryChanged || latestLocalEval is null || !string.Equals(latestLocalEval.SurfaceHash, surfaceHash, StringComparison.Ordinal))
         {
@@ -559,6 +562,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (IsLiveGpuActive && !bundle.IsLiveGpuSimulation)
             StopLiveGpuFlow(restoreStaticPreview: false);
         latestFlowBundle = bundle;
+        EndCandidateReview();
         FlowViewport.Bundle = bundle;
         if (stiffness is not null)
             FlowViewport.StiffnessGhost = stiffness;
@@ -593,12 +597,13 @@ public sealed partial class StudioWorkspaceView : UserControl
             _ => "Cl / Cd pending"
         };
         RunYPlusText.Text = tel.YPlusMax is { } yMax
-            ? string.Create(CultureInfo.InvariantCulture, $"y+ max {yMax:0.00}")
-            : "y+ p95 pending";
+            ? string.Create(CultureInfo.InvariantCulture, $"y+ max {yMax:0.00} ({WallTreatmentText.Of(frame.WallTreatment)})")
+            : StudioCopy.YPlusPending;
 
         if (frame.Snapshot is { } snap)
         {
             latestFlowBundle = snap;
+            EndCandidateReview();
             FlowViewport.Bundle = snap;
             bool staleSnap = controller?.Inspection is { } insp &&
                              !string.Equals(snap.Provenance.SurfaceHash, insp.Authored.Binding.SurfaceHash, StringComparison.Ordinal);
@@ -708,6 +713,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (batchCommands.Count == 0)
             return new StudioCommandOutcome(false, false, "empty", "Enter a command or plain-English instruction.");
 
+        EndCandidateReview();
         var sw = Stopwatch.StartNew();
 
         // Cohesive plain-English brief, comparative edit grilling reply, or Stage 1 / Stage 2 inline reply.
@@ -1310,16 +1316,6 @@ public sealed partial class StudioWorkspaceView : UserControl
             double handoffAlphaDeg = liveGpuAlphaDeg;
             StopLiveGpuFlow(restoreStaticPreview: true);
             stage2QuickAnswerOverride = BuildLiveGpuStage2QuickAnswer(handoffSpeedKn, handoffAlphaDeg);
-            if (solve.Points is null)
-            {
-                double roundedSpd = Math.Round(Math.Clamp(handoffSpeedKn, StudioSolvePlan.MinKnots, StudioSolvePlan.MaxKnots), 1);
-                double roundedAlpha = Math.Round(Math.Clamp(handoffAlphaDeg, -8.0, 18.0), 1);
-                solve = solve with
-                {
-                    Points = [new StudioSolvePointSpec(new FoilReqQty(roundedSpd, "kn"), "fixed_alpha", new FoilReqQty(roundedAlpha, "deg"))],
-                    PointCount = 1
-                };
-            }
         }
         else
         {
@@ -1335,7 +1331,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         SetUxState(StudioUxState.CfdGrilling);
         RefreshStage2GrillCard();
         StageSimReqCommand(activeSimReqStep);
-        string receipt = SimReqReceipt(activeSimReqStep);
+        string receipt = (Stage2SolverNotice.Reason is { } notReady ? notReady + " " : "") + SimReqReceipt(activeSimReqStep);
         if (StudioSolvePlan.WaterEcho(solve.Fresh, solve.WaterTempC, solve.DepthMeters) is { } echo) receipt += " " + echo;
         return new StudioCommandOutcome(true, false, "solve", receipt, RequestedLens: "Sim");
     }
@@ -5220,7 +5216,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             return;
         }
 
-        if (IsSolveRunning || confirmingSolve || IsLiveRunActive || IsLiveGpuActive || restoreFlowInFlight)
+        if (IsSolveRunning || confirmingSolve || IsLiveRunActive || IsLiveGpuActive || restoreFlowInFlight || reviewSurface is not null)
             return;
 
         if (latestFlowBundle is not null || FlowViewport.Bundle is { IsLocalSynthesis: false })
@@ -5401,7 +5397,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             return FailSimReqConfirm(RunCopy.Refusal(choice.Refusal!.Value), "STU-SOLVER-UNAVAILABLE");
         }
 
-        string receipt = StudioCopy.SolveStarted(plan);
+        string receipt = StudioCopy.SolveStarted(plan, DateTime.Now);
         // Ruling 333 D6: the start of a run trimmed earlier runs, and the stream states it (the size freed, and what stays).
         if (choice.RetentionNote is { Length: > 0 } freed) AppendStreamEntry("retention", "/solve confirm", freed);
         AppendStreamEntry("sim-confirm", "/solve confirm", receipt);
@@ -6144,10 +6140,10 @@ public sealed partial class StudioWorkspaceView : UserControl
             string waterWord = salt ? "salt" : "fresh";
             string answerText = string.Create(
                 CultureInfo.InvariantCulture,
-                $"{cruiseKn:0.#} kn, {massKg:0.#} kg, {depthCm:0} cm deep, {waterWord} water at {tempC:0.#} C");
+                $"{cruiseKn:0.#} kn, {massKg:0.#} kg, {depthCm:0} cm deep, {waterWord} water at {tempC:0.#} °C");
             string label = string.Create(
                 CultureInfo.InvariantCulture,
-                $"Use brief: {cruiseKn:0.#} kn · {massKg:0.#} kg · {depthCm:0} cm · {waterWord} {tempC:0.#} C");
+                $"Use brief: {cruiseKn:0.#} kn · {massKg:0.#} kg · {depthCm:0} cm · {waterWord} {tempC:0.#} °C");
             return (label, answerText);
         }
 
@@ -6187,6 +6183,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             activeSimReqStep = StudioOrchestrator.StartSimReqGrill(rev, hash);
         }
 
+        // FR-213: Qualify only reads the last survey. Create would trim earlier runs.
+        Stage2SolverNotice.Show(controller?.CfdSubstrateFactory.Qualify());
         Stage2QuestionText.Text = activeSimReqStep.Ready
             ? "Simulation setup is complete. Click Confirm & start solve below, click any slot chip to adjust, or type y to run."
             : SanitizeUserText(activeSimReqStep.NextQuestion ?? "Choose or enter simulation speed, trim, depth, and water temperature.");
@@ -6199,7 +6197,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         string depthChipVal = d.DepthUnknown ? "unknown" : d.Depth?.Format() ?? "pending";
         string waterChipVal = d.WaterKind is null
             ? "pending"
-            : $"{(d.WaterKind == "ittc_seawater" ? "salt" : "fresh")}{(d.WaterTemp is { } wt ? " " + wt.Format() : "")}";
+            : $"{(d.WaterKind == "ittc_seawater" ? "salt" : "fresh")}{(d.WaterTemp is { } wt ? " " + WaterTemperatureText.Of(wt) : "")}";
 
         Stage2DraftSummaryText.Text =
             $"Speed: {speedChipVal} · Trim: {trimChipVal} · Depth: {depthChipVal} · Water: {waterChipVal}";
@@ -6371,16 +6369,16 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
         else if (slot == "water")
         {
-            AddChoice("water_salt_22", "Warm ocean seawater · salt water at 22 C", "salt water at 22 C", "ITTC seawater properties at 22 degrees Celsius");
-            AddChoice("water_salt_18", "Mild ocean seawater · salt water at 18 C", "salt water at 18 C", "ITTC seawater properties at 18 degrees Celsius");
-            AddChoice("water_salt_15", "Temperate ocean seawater · salt water at 15 C", "salt water at 15 C", "ITTC seawater properties at 15 degrees Celsius");
-            AddChoice("water_fresh_18", "Freshwater lake or river · fresh water at 18 C", "fresh water at 18 C", "ITTC freshwater properties at 18 degrees Celsius");
+            AddChoice("water_salt_22", "Warm ocean seawater · salt water at 22 °C", "salt water at 22 °C", "ITTC seawater properties at 22 degrees Celsius");
+            AddChoice("water_salt_18", "Mild ocean seawater · salt water at 18 °C", "salt water at 18 °C", "ITTC seawater properties at 18 degrees Celsius");
+            AddChoice("water_salt_15", "Temperate ocean seawater · salt water at 15 °C", "salt water at 15 °C", "ITTC seawater properties at 15 degrees Celsius");
+            AddChoice("water_fresh_18", "Freshwater lake or river · fresh water at 18 °C", "fresh water at 18 °C", "ITTC freshwater properties at 18 degrees Celsius");
 
-            Stage2OtherInputBox.Watermark = "Enter salt or fresh water and temperature (0–24.5 C), e.g. salt water at 20 C…";
+            Stage2OtherInputBox.Watermark = "Enter salt or fresh water and temperature (0–24.5 °C), e.g. salt water at 20 °C…";
         }
         else
         {
-            Stage2OtherInputBox.Watermark = "Revise any parameter in plain text, e.g. 18 kn, 95 kg, 40 cm deep, salt water at 22 C…";
+            Stage2OtherInputBox.Watermark = "Revise any parameter in plain text, e.g. 18 kn, 95 kg, 40 cm deep, salt water at 22 °C…";
         }
 
         var otherBtn = new Button

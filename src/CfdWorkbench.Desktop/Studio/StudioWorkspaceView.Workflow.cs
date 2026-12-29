@@ -43,6 +43,7 @@ public partial class StudioWorkspaceView
         StiffnessHeading.Children.Add(ExplainAt(this, "struct.cantilever-deflection"));
         FineTuneCadButton.Click += (_, _) => OpenManual(WorkbenchArea.Cad);
         EditSectionAtEtaButton.Click += async (_, _) => await OpenSectionAsync();
+        SolveIn3DButton.Click += async (_, _) => await ExecuteUiSecondaryCommandAsync("/solve");
         RunPolarSweepButton.Click += (_, _) => OpenManual(WorkbenchArea.Experiment);
     }
 

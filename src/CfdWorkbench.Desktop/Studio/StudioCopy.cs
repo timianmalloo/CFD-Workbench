@@ -2,6 +2,7 @@ using System.Globalization;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Desktop.CfdRun;
 
 namespace CfdWorkbench.Desktop.Studio;
@@ -124,11 +125,13 @@ public static class StudioCopy
         return plan.Points.Count == 1 ? at : string.Create(CultureInfo.InvariantCulture, $"Point {index + 1} of {plan.Points.Count}, {at}");
     }
 
-    public static string SolveStarted(StudioSolvePlan plan)
+    public static string SolveStarted(StudioSolvePlan plan, DateTime startedAt)
     {
         string points = string.Join("; ", Enumerable.Range(0, plan.Points.Count).Select(i => SolvePoint(plan, i)));
         string angle = plan.Points.Any(p => p.AngleFromLoad) ? " The lattice method found the angle that holds the load; the simulation's own lift will differ." : "";
-        return $"Simulation started: {points}. Each point takes about two hours on 16 processor cores. Type /solve stop to cancel.{angle} {plan.CheckedOn()}";
+        string finish = SolveTimeEstimate.Finish(startedAt, plan.Points.Count).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        return $"Simulation started: {points}. Each point takes {SolveTimeEstimate.Words} on 16 processor cores, so expect it to finish about {finish}. " +
+            $"Keep this foil open: if you close it, open another or close the app, the run stops and the point it is solving has no result. Type /solve stop to cancel.{angle} {plan.CheckedOn()}";
     }
 
     /// <summary>How a point ended. Coefficients are shown only for a converged run, with what the case leaves out.</summary>
@@ -673,4 +676,35 @@ public static class StudioCopy
 
     public static string CouncilSeatSkippedNotice(string providerName) =>
         $"Skipped {providerName}; continuing with the remaining council seats.";
+
+    /// <summary>FR-196: how the Live GPU speed offered as an answer misses the brief.</summary>
+    public static string BelowBriefSpeed(double minimumKnots) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $" \u00B7 below your {minimumKnots:0.#} kn minimum"); // COPY-1900
+
+    public static string AboveBriefSpeed(double maximumKnots) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $" \u00B7 above your {maximumKnots:0.#} kn maximum"); // COPY-1901
+
+    // FR-205: a candidate that failed its checks is shown, never opened.
+    public const string WingNoCandidateToShow = "No checked candidate to show. A local seed can be put in the command line instead."; // COPY-1902
+    public const string WingStageSeedLabel = "Put a local seed in the command line"; // COPY-1903
+
+    public static string WingShownForReview(string slug, string reason) =>
+        $"Shown for review only: {slug}. {reason} Your wing is unchanged; the next command shows it again."; // COPY-1904
+
+    public const string OpenSolverSetupLabel = "Open Solver setup"; // COPY-1905
+    public const string OpenSolverSetupTip = "Check this computer for a solver, or set one up"; // COPY-1918
+
+    /// <summary>FR-206: the lift and drag the Live GPU tier writes out. The lattice is a picture; its blended numbers are not written.</summary>
+    public static string LiveGpuSteadyEstimate(LiveGpuSimulationTelemetry telemetry) => telemetry is { ClSteady: { } cl, CdSteady: { } cd }
+        ? string.Create(CultureInfo.InvariantCulture, $"steady estimate Cl {cl:0.000}, Cd {cd:0.000}") // COPY-1906
+        : "steady estimate not recorded"; // COPY-1907
+
+    public const string SolveIn3DLabel = "Solve in 3D (OpenFOAM)"; // COPY-1910
+    public const string SolveIn3DTip = "Set up a 3D simulation of this wing (/solve). Nothing runs until you confirm it."; // COPY-1911
+
+    public const string NotRecorded = "not recorded"; // COPY-1912
+
+    public const string YPlusPending = "y+ max pending"; // COPY-1913
+
+    public const string LocalSweepLabel = "Run local polar sweep \u2192"; // COPY-1919
 }

@@ -29,6 +29,7 @@ public partial class StudioWorkspaceView
 {
     private WingDesignBrief? activeWingBrief;
     private WingBriefRequest? activeWingRequest;
+    private SurfaceView? reviewSurface;   // a candidate shown for review only, until the next command or edit
     private string? activeUserRawBriefPrompt;
     private bool applyingInfeasibleGrillAdjustment;
     private double? pendingGrillWashoutDeg;
@@ -201,23 +202,14 @@ public partial class StudioWorkspaceView
                 .FirstOrDefault(c => TryVerifyWingCandidateForPromotion(c.FoilDslBase64Chunks, c.SourceBlake3, c.SurfaceHash,
                     out _, out _, out _, out _));
             diagnosis = "Closest candidate — review constraint gap. " + (closest == null
-                ? "No checked candidate available. Load a local seed for inspection only."
+                ? StudioCopy.WingNoCandidateToShow
                 : $"{closest.CandidateSlug} · {WingGuardReason(closest)}");
-            actions.Add(new("Load closest candidate into 3D view", "Load geometry for review only. The failed checks still apply.", async () =>
-            {
-                if (!Current()) return;
-                if (closest == null)
-                {
-                    await ExecuteUiSecondaryCommandAsync(StudioBriefExtractor.BuildSeedCommand(activeFoilReq ?? DefaultFoilReq2.Value, acknowledgeFlagged: true));
-                }
-                else
-                {
-                    string command = $"Review constraint gap · {closest.CandidateSlug}";
-                    await ExecuteWingPromoteAsync(new StudioSlashCommand.Wing(command, "promote", PromoteSlug: closest.CandidateSlug),
-                        command, Stopwatch.StartNew(), closest);
-                }
-                SetRightSurface(StudioRightSurface.Flow3D);
-            }, true));
+            // FR-205: looking is not accepting. The preview touches no revision, and a seed waits in the command line for Enter.
+            actions.Add(closest is null
+                ? new(StudioCopy.WingStageSeedLabel, StudioCopy.VerdictActionStageTip,
+                    () => StageCommand(StudioBriefExtractor.BuildSeedCommand(activeFoilReq ?? DefaultFoilReq2.Value, acknowledgeFlagged: true)), true)
+                : new("Load closest candidate into 3D view", "Load geometry for review only. The failed checks still apply.",
+                    () => { if (Current()) ShowCandidateForReview(closest); }, true));
             var b = report.Brief;
             double relaxedCm2 = Math.Min(20000, b.TargetAreaM2 * 1e4 * 1.12);
             string speeds = string.Join(",", b.OperatingTargets.Select(t => t.SpeedKn.ToString("0.##", CultureInfo.InvariantCulture)));
@@ -745,6 +737,41 @@ public partial class StudioWorkspaceView
         return outcome;
     }
 
+    /// <summary>FR-205: shows a candidate that failed its checks in the 3D view. The open wing, its revisions and its results stay as they are.</summary>
+    private void ShowCandidateForReview(WingGoalSeekCandidateResult candidate)
+    {
+        string command = $"Review constraint gap · {candidate.CandidateSlug}";
+        if (!TryVerifyWingCandidateForPromotion(candidate.FoilDslBase64Chunks, candidate.SourceBlake3, candidate.SurfaceHash,
+                out byte[]? bytes, out _, out string? code, out string? copy) || bytes is null)
+        {
+            RecordWingRefusal(command, "wing-review", copy ?? StudioCopy.WingPromoteGenericRefused, code ?? "WING-ARTIFACT-INVALID");
+            return;
+        }
+        if (IsLiveGpuActive) StopLiveGpuFlow(restoreStaticPreview: false);
+        reviewSurface = Placement.Surface(bytes, candidate.SurfaceHash, 0, CancellationToken.None, stations: 57, chordSamples: 81);
+        FlowViewport.Bundle = null;
+        FlowViewport.StiffnessGhost = null;
+        FlowViewport.IsFlowStale = false;
+        FlowViewport.CandidateSurface = reviewSurface;
+        string receipt = StudioCopy.WingShownForReview(candidate.CandidateSlug, WingGuardReason(candidate));
+        AppendStreamEntry("slash-command", command, receipt);
+        PersistTurnToEnvelope("slash-command", command, receipt, 0.0, mutatedGeometry: false);
+        SetRightSurface(StudioRightSurface.Flow3D);
+        OnStatusReported?.Invoke(new StatusReport(receipt));
+    }
+
+    /// <summary>Puts the open wing, or an empty view, back in the 3D view after a review.</summary>
+    private void EndCandidateReview()
+    {
+        if (reviewSurface is null) return;
+        reviewSurface = null;
+        FlowViewport.Bundle ??= latestFlowBundle;
+        FlowViewport.StiffnessGhost = latestLocalEval?.Stiffness;
+        FlowViewport.CandidateSurface = controller?.Inspection?.Authored.Binding is { } own
+            ? ResolveCandidateSurface(own.SourceHash, own.SurfaceHash ?? "", Math.Max(1, controller.CurrentRevisionOrdinal)) : null;
+        RefreshAllSurfaces();
+    }
+
     private Task<WingPreview> PreviewWingAsync(WingGoalSeekCandidateResult candidate, CancellationToken token)
     {
         if (!WingIsCurrent() || controller == null || activeWingGoalSeek is not { } report)
@@ -802,8 +829,7 @@ public partial class StudioWorkspaceView
     private async Task<StudioCommandOutcome> ExecuteWingPromoteAsync(
         StudioSlashCommand.Wing wing,
         string rawCommand,
-        Stopwatch sw,
-        WingGoalSeekCandidateResult? gapReview = null)
+        Stopwatch sw)
     {
         if (activeWingGoalSeek is not { } goalSeek)
         {
@@ -836,7 +862,7 @@ public partial class StudioWorkspaceView
         }
 
         // A rejected evaluation can still carry the strategy's intact, certified bytes.
-        if (!candidate.Feasible && (!ReferenceEquals(candidate, gapReview) || goalSeek.Candidates.Any(c => c.Feasible)))
+        if (!candidate.Feasible)
             return RecordWingRefusal(rawCommand, "wing-promote",
                 $"Infeasible wing. {WingGuardReason(candidate)} Choose a feasible row or revise the brief and rerun.",
                 "WING-INFEASIBLE", "/wing goal-seek", "Rerun screening");
@@ -912,7 +938,6 @@ public partial class StudioWorkspaceView
             if (activeBytes.AsSpan().SequenceEqual(verifiedBytes))
             {
                 string sameMsg = StudioCopy.WingPromoteAlreadyActive(candidate.CandidateSlug);
-                if (gapReview != null) sameMsg += " Review constraint gap. " + WingGuardReason(candidate);
                 string activeHash = controller.Inspection.Authored.Binding.SurfaceHash ?? parsed.SurfaceHash;
                 string sameTag = activeHash.Length >= 8
                     ? $"r{Math.Max(1, controller.CurrentRevisionOrdinal)} \u00B7 {activeHash[..8]}"
@@ -991,8 +1016,6 @@ public partial class StudioWorkspaceView
         bool canRestore = wingSource?.AcceptedId != null && controller.CanUndo && committedId != null;
         string promoteReceipt = $"{WingRank(candidate)} · " + StudioCopy.WingPromoteSucceeded(
             candidate.CandidateSlug, revOrdinal, shortHash, canUndo: false);
-        if (gapReview != null)
-            promoteReceipt = $"Closest candidate — review constraint gap. {WingGuardReason(candidate)} " + promoteReceipt;
         if (canRestore) promoteReceipt += $" Undo restores {prior}.";
         string hashTag = $"r{revOrdinal} \u00B7 {shortHash}";
 
@@ -1010,7 +1033,7 @@ public partial class StudioWorkspaceView
         }
         if (activeFoilReq is not null && controller.ActiveSession.ReadStudioSession()?.FoilReqs.Count is not > 0)
             PersistFoilReqVersion(activeFoilReq);
-        RecordDecision("wing-promote", gapReview == null ? "promoted" : "review", rawCommand, promoteReceipt, sw.Elapsed.TotalMilliseconds, candidate);
+        RecordDecision("wing-promote", "promoted", rawCommand, promoteReceipt, sw.Elapsed.TotalMilliseconds, candidate);
         PersistTurnToEnvelope("slash-command", rawCommand, promoteReceipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: true);
         SyncFromController();
 
@@ -2067,7 +2090,7 @@ public partial class StudioWorkspaceView
         return idleOutcome;
     }
 
-    private static WingGoalSeekReport ProjectCouncilToGoalSeekReport(
+    internal static WingGoalSeekReport ProjectCouncilToGoalSeekReport(
         WingDesignBrief brief,
         WingCouncilReport report,
         CouncilReportProjection projection)
@@ -2092,7 +2115,8 @@ public partial class StudioWorkspaceView
             double n2 = c.DragNcrit2N ?? drag;
             double n4 = c.DragNcrit4N ?? drag;
             double eff = c.EffectiveDragN ?? drag;
-            double conf = c.Confidence ?? (feasible ? 0.90 : 0.40);
+            // P5: a confidence nobody recorded stays missing (NaN): it is shown as "not recorded" and ranks last, never as a stand-in number.
+            double conf = c.Confidence ?? double.NaN;
 
             candidates.Add(new WingGoalSeekCandidateResult(
                 ParetoRank: paretoRank,

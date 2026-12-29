@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.CfdRun;
+using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Desktop.Common;
@@ -587,7 +588,7 @@ public partial class RunWorkspaceView : UserControl
         MeshGateLayerCoverageText.Text = string.Create(CultureInfo.InvariantCulture,
             $"Layer coverage: >=20 on {gate.LayerCoverage20PlusFraction * 100:0.0}% / >=10 on {gate.LayerCoverage10PlusFraction * 100:0.0}%");
         MeshGateYPlusText.Text = gate.YPlusP95 is { } p95 && gate.YPlusMax is { } max
-            ? string.Create(CultureInfo.InvariantCulture, $"y+ (p95 / max): {p95:0.00} / {max:0.00} ({YPlusP95BasisWords(gate.YPlusP95Basis)})")
+            ? string.Create(CultureInfo.InvariantCulture, $"y+ (p95 / max): {p95:0.00} / {max:0.00} ({YPlusP95BasisWords(gate.YPlusP95Basis)}) · {WallTreatmentText.OfBranch(gate.Branch)}")
             : "y+ (p95 / max): Not recorded";
 
         if (gate.Failures.Count > 0)

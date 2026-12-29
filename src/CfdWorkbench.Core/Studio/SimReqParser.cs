@@ -666,7 +666,7 @@ public static class SimReqValidator
         if (!doc.Physics.WaterTemp.TryToCelsius(out double tempC) || tempC < 0.0 || tempC > 50.0)
         {
             blocking = true;
-            findings.Add(new(BoundsErrorCode, "error", "physics.water", "Water temperature must be in [0, 50] C."));
+            findings.Add(new(BoundsErrorCode, "error", "physics.water", "Water temperature must be in [0, 50] °C."));
         }
 
         if (!double.IsFinite(doc.Verification.YPlusP95Max) || doc.Verification.YPlusP95Max <= 0.0 || doc.Verification.YPlusP95Max > 5.0)
