@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T13:09:21Z",
+  "generated": "2026-12-29T13:38:30Z",
   "audit": [
     {
       "actor": null,
@@ -57873,6 +57873,36 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T12:49:47Z",
       "duration_seconds": 1174.0
+    },
+    {
+      "id": "al-01MB10A0SYKBK14Q9DS9PHXA8S",
+      "shortname": "fix the stale items (said after the status update that listed ADR-0014 s…",
+      "datetime": "2026-12-29T13:37:18Z",
+      "session": "prompt-log",
+      "prompt": "fix the stale items (said after the status update that listed ADR-0014 stale on the mesh route, the Live GPU tier with no ADR, and the 12-row drift table of the new architecture document)",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB10C6XCVZT687Z5CNSCQ56Y",
+      "shortname": "add an adr for the live gpu tier.. use grok cli as another worker, parti…",
+      "datetime": "2026-12-29T13:38:29Z",
+      "session": "prompt-log",
+      "prompt": "add an adr for the live gpu tier.. use grok cli as another worker, particular for physics and solvers; use grok for the ADR and overall live GPU tier review; choose the most powerful of grok models: grok 4.7 xhigh with whatever the max token count is for grok and this model",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
@@ -63328,6 +63358,33 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01MB0VSWR7QC311YPEAX75XMCN",
       "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB0YYNXF2EXFEMCBR1KXP9C5",
+      "ts": "2026-12-29T13:13:37Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB0YYNX3RW2SN5RMXH8GXME7",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB0Z33NQYEM7YVZ3SFK91CG9",
+      "ts": "2026-12-29T13:16:03Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB0YYNX3RW2SN5RMXH8GXME7",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB10A1JFJ25XJH8K94GYK9TE",
+      "ts": "2026-12-29T13:37:18Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB10A1J2WHFT796EKCK4BQEE",
+      "session": "opus-coord-8w"
     }
   ]
 };
