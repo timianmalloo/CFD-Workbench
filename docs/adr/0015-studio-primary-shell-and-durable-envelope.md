@@ -20,6 +20,8 @@ summary: >-
   CAD/Sweep/Export Dock shell as a 1-click complementary Manual Workbench toggle (Ctrl+\) over the
   same AuthoringSession, and persists Studio state as optional Type-2 append-only facts under
   Envelope.Studio without creating a second geometry authority.
+review-suggested:
+  - { by: adr-foildsl-authority, on: 2026-12-29, reason: "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code." }
 ---
 
 # ADR-0015: CFD Studio Primary Workspace Shell, Complementary Manual Workbench Toggle, and `Envelope.Studio` Durable Model

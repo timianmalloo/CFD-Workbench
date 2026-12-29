@@ -29,7 +29,8 @@ summary: >-
   fitting the richer onto the poorer fails (38 um). Fallback: copy knot changes to the neighbour (insertion exact,
   6e-17 chord). Both hit the certificate's 5-span blend capacity (DR-XPA-1); SetTangent Angle already breaks one
   profile's paired spacing (F-XPA-1).
-review-suggested: []
+review-suggested:
+  - { by: adr-foildsl-authority, on: 2026-12-29, reason: "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code." }
 ---
 
 # Design: cross-profile abscissa (Ruling 71 option 1)

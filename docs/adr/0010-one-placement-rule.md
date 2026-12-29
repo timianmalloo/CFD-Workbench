@@ -18,7 +18,8 @@ summary: >-
   an arithmetic domain. The certificate instantiates it over rational intervals (its output bits unchanged, proved by a
   golden master); every display instantiates it over binary64 and is bound to the certificate by a measured test (at
   most 1 nm outside the certified enclosure). Curve evaluation stays two paths, as note-20260926 ruled; placement is one.
-review-suggested: []
+review-suggested:
+  - { by: adr-foildsl-authority, on: 2026-12-29, reason: "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code." }
 ---
 
 # ADR-0010: one placement rule

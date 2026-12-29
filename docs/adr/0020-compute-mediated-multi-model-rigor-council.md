@@ -17,6 +17,8 @@ review-by: "2027-06-20"
 summary: >-
   A bounded four-stage council cross-examines wing proposals against local compute receipts.
   One scoped batch consent limits egress, and an immutable report preserves decisions and reconstructible FoilDSL.
+review-suggested:
+  - { by: adr-foildsl-authority, on: 2026-12-29, reason: "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code." }
 ---
 
 # ADR-0020 · Compute-mediated Multi-Model Rigor Council
