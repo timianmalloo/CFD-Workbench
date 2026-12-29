@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T23:38:20Z",
+  "generated": "2026-12-29T23:42:14Z",
   "audit": [
     {
       "actor": null,
@@ -58790,6 +58790,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T23:36:31Z",
       "duration_seconds": 109.0
+    },
+    {
+      "id": "al-01MB22XNSSGMDX82ZF3ARP0JEP",
+      "shortname": "xs-r5-azure-two-paths-spec",
+      "datetime": "2026-12-29T23:42:13Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/xs-r5-azure-two-paths-spec into main",
+      "summary": "Rulings 401 and 403: Burst to Azure is built first; a kept Host VM is deallocated between uses and a clean-machine session gets a new VM deleted at its end; the solver is a parameter of the Burst job; the setup dialogue asks only what a choice needs; console and repository entries show the cost and refuse; the helper path over a relay is not in effect until its spike; the spec stays a draft and nothing is created or spent recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Consider two Azure paths, Burst and Host, both driven from within the tool, each with a skill for the AI chat and grilling for the setup",
+      "done_when": "Security, AI Systems, UX, Data and the read of record clear the fix round, and the gate set passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T23:40:23Z",
+      "duration_seconds": 110.0
     }
   ],
   "changes": [
