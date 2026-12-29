@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T21:09:57Z",
+  "generated": "2026-12-29T21:15:08Z",
   "audit": [
     {
       "actor": null,
@@ -58578,6 +58578,24 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T20:50:34Z",
       "duration_seconds": 1163.0
+    },
+    {
+      "id": "al-01MB1TGAVRXG4E719MY55E86YV",
+      "shortname": "gv-r3b-b-join-recovery",
+      "datetime": "2026-12-29T21:15:08Z",
+      "session": "opus-coord-8w",
+      "prompt": "Finish the half-joined GV r3b part B after two verify gates failed at step 8 of the join",
+      "summary": "conductor-join stopped at step 8 (exit 8) with the merge d8333b01 and its chore commit ae85fb61 on local main: the Release ring had passed on the merged tree (Core 1305, Desktop 1419, Analysis 641, Cli 129, 0 failed), and two of twelve verify gates failed on lines the branch added (tools/check-docs.py:184 write_text without a fixed newline; tools/check-proof-pii.py:305 subprocess text mode without an encoding). The author fixed both in 7f41af1c (red then green). Recovery as the join tool advises for a stop after the commit, not --continue: the fix was merged by hand, then run-verify-gates (12 passed), check-docs, check-proof-pii with its self-test, check-architecture-docs and the Python tests all exited 0, and the hold was released. The C# ring was not run again: the fix changes two lines of two Python tools that no C# test reads (Inferred from the paths). Class and control: a branch that changes tools was read and trial-merged without the join's gate set; the Runner's trial merge now runs run-verify-gates. Goes to the Owner as a finding.",
+      "kind": "script",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-29T21:12:19Z",
+      "duration_seconds": 169.0
     }
   ],
   "changes": [
