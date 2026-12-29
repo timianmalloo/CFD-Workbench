@@ -553,7 +553,7 @@ only the full rings), and the 1-minute load reached 47-77. That caused the load-
 **Rule:** the Coordinator dispatches at most 2 build tracks at the same time, and dispatches no new one while the 1-minute load is
 over 24 (the Ruling 81/84/87 gate). Before each dispatch run `python3 tools/dispatch-gate.py --running <n>`: it prints `GO load=<n>`
 (exit 0) or `WAIT load=<n> <reason>` (exit 1); an unreadable load prints `WAIT load=not-recorded`. Its `--self-test` runs in
-`tools/check-docs.py`. Review and docs-only tracks are not build tracks. Class: PARALLEL-BUILD-LOAD in `docs/lessons/defect-classes.md`.
+`tools/check-docs.py`. On Windows (Ruling 380 D1, provisional), the 1-second busy-processor sample waits when `busy > cpu_count / 2` with `--running 0`, and marks `load-gate=inactive` with `--running 1` (count cap 2 unchanged). Review and docs-only tracks are not build tracks. Class: PARALLEL-BUILD-LOAD in `docs/lessons/defect-classes.md`.
 
 ### 9.11 Per-host Desktop child slots: how a host calibrates (track DTJ, 2026-10-13)
 
