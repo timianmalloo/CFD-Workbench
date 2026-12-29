@@ -11,7 +11,7 @@ links:
   - {to: adr-foildsl-authority, rel: refines}
   - {to: spec-foildsl, rel: implements}
   - {to: proof-application-spikes, rel: depends-on}
-review-by: 2026-12-23
+review-by: none while accepted
 summary: >-
   Selects C#/.NET with Avalonia for the conditional offline native milestone after actual candidate spikes.
   Retains lossless source snapshots and append-only project facts without a database or editable AST shadow;
