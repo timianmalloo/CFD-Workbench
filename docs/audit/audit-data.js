@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T19:50:28Z",
+  "generated": "2026-12-29T20:11:14Z",
   "audit": [
     {
       "actor": null,
@@ -58434,6 +58434,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T19:48:09Z",
       "duration_seconds": 139.0
+    },
+    {
+      "id": "al-01MB1PVB5R8N6GYFKY1BS0K76H",
+      "shortname": "ms-r1-mesh-identity-and-gate",
+      "datetime": "2026-12-29T20:11:14Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/ms-r1-mesh-identity-and-gate into main",
+      "summary": "Wave 3 (FR-201, FR-216, FR-231; Rulings 383, 388 L-14 to L-18): the structured wing mesher's Revision goes from 4 to 5 with no node moved, because several meshes had shared the revision-4 identity; fourteen fixtures are pinned by counts, sums and a content hash with a stated margin; the checkMesh reader keeps the name of each failed check; cfd-run uses the structured mesh when no mesher is given; harvest refuses a case folder that its options did not emit (CFD-HARVEST-CASE). The three Spalding pins were renewed on a lent seam after the old ones were shown green at revision 4. Author Opus 5.6. Reads: Fable 5.2 of record PASS-WITH-FOLLOW-UPS; the CFD lens PASS-WITH-CONDITIONS, veto not triggered, both must-fix items closed; a Grok grok-4.7 physics read, 12 of 15 claims confirmed by the lens, one of which became the harvest must-fix. Follow-ups are queued in MS r2 (the structured determinant floors are measured first; Ruling 393 widens the harvest item). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Give every structured mesh one identity and make a failed mesh check say which check failed",
+      "done_when": "The Release test ring passes on the merged tree with the fourteen pins and the harvest refusal check green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T19:51:41Z",
+      "duration_seconds": 1173.0
     }
   ],
   "changes": [
@@ -64231,6 +64258,42 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01MB1MFAXCKKN5AC57NG44V4YF",
       "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB1NNVDH9NKMVHHAY1GVJA39",
+      "ts": "2026-12-29T19:50:45Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1NNVD5K5Z12N9DVY12TWAH",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1P0BSAAV9GXH9GTPZ30VKR",
+      "ts": "2026-12-29T19:56:30Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1P0BRP26VW289ZXW3STPM2",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1P5QSKHFCFJPMAW3X47KHN",
+      "ts": "2026-12-29T19:59:26Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1P5QRZT5S6JAZC1MDY1Y71",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1P6Y32NF7B7B726AXJHCH4",
+      "ts": "2026-12-29T20:00:05Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1P6Y2EW7D0Z5JRBAETJZBB",
+      "session": "opus-coord-8w"
     }
   ]
 };
