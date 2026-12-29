@@ -32,6 +32,8 @@ internal static class CfdSubstrateHonestyTests
     {
         Check("CfdSubstrate_Pipeline_StagesWingStlFromProductTessellation", StagesWingStl);
         Check("CfdSubstrate_MeshStep_RunsSnappyAndParsesCheckMeshMetrics", MeshStepParsesMetrics);
+        Check("CfdSubstrate_DomainRows_InRootChords_SweptPasses_ShortDomainFails", DomainRowsInRootChords);
+        Check("CfdSubstrate_DomainRows_SectionCase_InItsOwnChord", DomainRowsSection);
         Check("CfdSubstrate_MeshStep_CfMesh_FeatureEdgesThenCartesianMeshThenCheckMesh", MeshStepCfMesh);
         Check("CfdSubstrate_MeshStep_CfMesh_TerminatedAtExitZero_IsAFailedMesh", MeshStepCfMeshTerminated);
         Check("CfdSubstrate_MeshStep_Gmsh_GmshThenGmshToFoamThenPatchTypesThenCheckMesh", MeshStepGmsh);
@@ -103,7 +105,7 @@ internal static class CfdSubstrateHonestyTests
             var stage = substrate.StageCaseAsync(model, OpenFoamCaseEmitter.EmitCaseFiles(model), CancellationToken.None).GetAwaiter().GetResult();
 
             var res = substrate.ExecuteStepAsync(new SubstrateStepRequest(model.ComputeCaseKey(), stage.CaseDirectory, stage.HomeDirectory,
-                CfdBackendKind.OpenFoamEsi, SubstrateStepKind.Mesh), CancellationToken.None).GetAwaiter().GetResult();
+                CfdBackendKind.OpenFoamEsi, SubstrateStepKind.Mesh, RootChordMeters: 0.12), CancellationToken.None).GetAwaiter().GetResult();
 
             string[] apps = [.. seen.Select(r => new[] { "blockMesh", "snappyHexMesh", "checkMesh" }.FirstOrDefault(a => r.Arguments.Contains(a)) ?? "?")];
             Equal("blockMesh,snappyHexMesh,checkMesh", string.Join(",", apps), "mesh step apps in order");
@@ -135,12 +137,131 @@ internal static class CfdSubstrateHonestyTests
             Equal(false, MeshGateEvaluator.EvaluateMeshGate(m, new MeshGateOptions()).Passed, "unmeasured layers fail the gate");
             string[] checkArgs = [.. seen.Single(r => r.Arguments.Contains("checkMesh")).Arguments];
             Equal(true, checkArgs.Contains("-writeFields") && checkArgs.Contains("(cellDeterminant)"), "checkMesh writes the determinant field");
-            // The fixture's boxes: domain x -1.44..3, wing patch x -2.44e-19..0.11877258 (chord 0.11877258 m), so
-            // upstream = 1.44 / c = 12.124 and downstream = (3 - 0.11877258) / c = 24.258 wing-patch chords.
-            Equal(true, Math.Abs(m.UpstreamChords - 12.124) < 0.005, $"upstream chords measured from the mesh: {m.UpstreamChords}");
-            Equal(true, Math.Abs(m.DownstreamChords - 24.258) < 0.005, $"downstream chords measured from the mesh: {m.DownstreamChords}");
+            // The fixture's boxes: domain x -1.44..3, wing patch x -2.44e-19..0.11877258; the wing's root chord is 0.12 m, so
+            // upstream = 1.44 / 0.12 = 12.000 and downstream = (3 - 0.11877258) / 0.12 = 24.010 root chords (Ruling 379).
+            Equal(true, Math.Abs(m.UpstreamChords - 12.0) < 0.005, $"upstream chords measured from the mesh: {m.UpstreamChords}");
+            Equal(true, Math.Abs(m.DownstreamChords - 24.010) < 0.005, $"downstream chords measured from the mesh: {m.DownstreamChords}");
         }
         finally { DeleteRoot(root); }
+    }
+
+    /// <summary>The gate's two domain rows for a domain and a wing patch box, and what the patch box's X extent gave as the chord before Ruling 379.</summary>
+    private static (double Up, double Down, double UpBefore, double DownBefore, List<MeshGateFailure> Failures) DomainRows(
+        string fixture, (double Min, double Max) domain, (double Min, double Max) wing, double? chord)
+    {
+        var summary = new CheckMeshSummary(1, 1e-12, 40, 1, 0.5, 0, 0, 0, 0, (domain.Min, 0, -1, domain.Max, 1, 1), (wing.Min, 0, -0.01, wing.Max, 0.4, 0.01));
+        var metrics = LocalCfdRunSubstrate.BuildMetrics(summary, null, null, chord);
+        var failures = MeshGateEvaluator.EvaluateMeshGate(metrics, new MeshGateOptions(WallTreatmentKind.WallResolved)).Failures
+            .Where(f => f.Measure is "UpstreamChords" or "DownstreamChords").ToList();
+        double extent = wing.Max - wing.Min;
+        var rows = (metrics.UpstreamChords, metrics.DownstreamChords, (wing.Min - domain.Min) / extent, (domain.Max - wing.Max) / extent, failures);
+        Console.WriteLine(FormattableString.Invariant(
+            $"DOMAIN_ROWS {fixture}: before {rows.Item3:R} / {rows.Item4:R}, after {rows.UpstreamChords:R} / {rows.DownstreamChords:R}, failed rows {failures.Count}"));
+        return rows;
+    }
+
+    /// <summary>
+    /// FR-202 (Rulings 375 and 379): the domain rows are the mesh's X gaps in root chords, the chord the mesher sizes the domain by. Sweep
+    /// moves a section aft and makes no chord longer, so the swept wing's 12 and 24 chord domain passes; a domain short in root chords
+    /// fails, even one long enough in mean chords.
+    /// </summary>
+    private static void DomainRowsInRootChords()
+    {
+        const double tolerance = 1e-6;   // chords; the wall nodes and the root chord come from one placement
+        static ((double, double) Domain, (double Min, double Max) Wing) Boxes(byte[] source, DomainExtents extents)
+        {
+            var mesh = StructuredWingMesh.Build(source, 1.4e-6, extents);
+            var wing = mesh.Patches.Single(p => p.Name == "wing");
+            var x = mesh.FaceNodes[mesh.FaceStart[wing.Start]..mesh.FaceStart[wing.Start + wing.Count]].Select(node => mesh.X[node]).ToArray();
+            return ((mesh.X.Min(), mesh.X.Max()), (x.Min(), x.Max()));
+        }
+        static double RootIsLargest(byte[] source)
+        {
+            double root = StructuredWingMesh.RootChordMeters(source);
+            double largest = Placement.PlacedSections(source, [.. Enumerable.Range(0, 101).Select(i => i / 100.0)], [0.0, 1.0]).Max(s => s.Upper[^1].X - s.Upper[0].X);
+            Equal(true, largest <= root * (1 + 1e-9), $"the largest chord {largest:R} is the root's {root:R}");
+            return root;
+        }
+
+        // (i) The swept fixture: its X extent is 1.267 root chords.
+        byte[] swept = Wing(120, 72, 80, -24, 0.12);
+        double chord = RootIsLargest(swept);
+        var (domain, wing) = Boxes(swept, new DomainExtents());
+        var rows = DomainRows("swept 120/72 sweep 80", domain, wing, chord);
+        Equal(0, rows.Failures.Count, "the swept wing's domain rows pass: " + string.Join("; ", rows.Failures.Select(f => f.Message)));
+        Equal(true, Math.Abs(rows.Up - 12) <= tolerance && Math.Abs(rows.Down - 24) <= tolerance, $"12 and 24 root chords: {rows.Up:R}, {rows.Down:R}");
+
+        // (ii) The gate keeps its teeth: just short on either side fails with the value and the limit.
+        var shortUp = DomainRows("swept, 9.9 upstream", (wing.Min - 9.9 * chord, wing.Max + 24 * chord), wing, chord).Failures;
+        Equal(true, shortUp is [{ Measure: "UpstreamChords", Threshold: MeshGateEvaluator.MinUpstreamChordsLimit } up] && Math.Abs(up.Observed - 9.9) < 1e-9, "9.9 upstream fails alone");
+        var shortDown = DomainRows("swept, 19.9 downstream", (wing.Min - 12 * chord, wing.Max + 19.9 * chord), wing, chord).Failures;
+        Equal(true, shortDown is [{ Measure: "DownstreamChords", Threshold: MeshGateEvaluator.MinDownstreamChordsLimit } down] && Math.Abs(down.Observed - 19.9) < 1e-9, "19.9 downstream fails alone");
+
+        // (iii) The unswept reference wing.
+        byte[] example = Example();
+        chord = RootIsLargest(example);
+        (domain, wing) = Boxes(example, new DomainExtents());
+        rows = DomainRows("example (unswept)", domain, wing, chord);
+        Equal(0, rows.Failures.Count, "the reference wing's domain rows pass");
+
+        // (iv) Tapered: 9.5 root chords upstream are more than 10 mean chords, and fail.
+        byte[] tapered = Wing(200, 100, 60, 0, 0.12);
+        chord = RootIsLargest(tapered);
+        (domain, wing) = Boxes(tapered, new DomainExtents(UpstreamChords: 9.5, VerticalChords: 9));
+        double inMeanChords = (wing.Min - domain.Item1) / ReferenceQuantities.From(tapered).CRef;
+        rows = DomainRows(FormattableString.Invariant($"tapered 200/100, {inMeanChords:0.000} mean chords upstream"), domain, wing, chord);
+        Equal(true, inMeanChords >= 10, $"at least 10 mean chords upstream: {inMeanChords:R}");
+        Equal(true, rows.Failures is [{ Measure: "UpstreamChords" }] && Math.Abs(rows.Up - 9.5) <= tolerance, $"9.5 root chords upstream fail: {rows.Up:R}");
+
+        // No chord, no measure: the gate refuses both rows.
+        foreach (double? none in new double?[] { null, 0, -1, double.NaN, double.PositiveInfinity })
+            Equal(2, DomainRows($"chord {none?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "absent"}", domain, wing, none).Failures.Count, "no usable chord refuses both rows");
+    }
+
+    /// <summary>FR-202 (v): a section case's rows are in that section's chord, which the pipeline hands to the mesh step; a wing's is its root chord.</summary>
+    private static void DomainRowsSection()
+    {
+        string root = NewRoot("section-rows");
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var model = SectionModel(session) with { Domain = CfdCaseModels.SectionDomain };
+            var section = model.Section!;
+            var substrate = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
+            new CfdCasePipelineService(session, substrate).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+            Equal<double?>(section.ChordMeters, substrate.MeshRootChordMeters, "the section's chord reaches the mesh step");
+
+            string dict = SectionCase.BuildBlockMeshDict(model);
+            string vertices = dict[(dict.IndexOf("vertices", StringComparison.Ordinal))..dict.IndexOf("blocks", StringComparison.Ordinal)];
+            double[] x = [.. System.Text.RegularExpressions.Regex.Matches(vertices, @"\((\S+) \S+ \S+\)").Select(v => double.Parse(v.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))];
+            var loop = section.Loop();
+            var rows = DomainRows("section (root)", (x.Min(), x.Max()), (loop.Min(p => p.X), loop.Max(p => p.X)), section.ChordMeters);
+            Equal(0, rows.Failures.Count, "the section's domain rows pass");
+            Equal(true, Math.Abs(rows.Up - rows.UpBefore) < 1e-9 && Math.Abs(rows.Down - rows.DownBefore) < 1e-9, "a section's patch extent is its chord: no change");
+
+            var wing = CfdRunPipelineTests.BuildSampleModel(session);
+            new CfdCasePipelineService(session, substrate).ExecuteAsync(wing, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+            Equal<double?>(StructuredWingMesh.RootChordMeters(session.Snapshot().Source), substrate.MeshRootChordMeters, "a wing's root chord reaches the mesh step");
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    private static byte[] Example() => File.ReadAllBytes(Path.Combine(StripFixtureTests.RepoRoot(), "src", "CfdWorkbench.Desktop", "Assets", "example.foil"));
+
+    /// <summary>The example wing with another planform (mm), as StructuredWingMeshTests.Wing makes it for the mesher's own checks.</summary>
+    private static byte[] Wing(double root, double tip, double sweep, double dihedral, double thickness)
+    {
+        double[] eta = [0, 0.1, 0.3, 0.5, 0.7, 0.9, 1];
+        static double Share(double e) => Math.Max(0, (e - 0.1) / 0.9);
+        string Points(Func<double, double> v) => "points [" + string.Join(", ", eta.Select(e => FormattableString.Invariant($"({e:0.####}, {v(e):0.####})"))) + "]";
+        string text = System.Text.Encoding.UTF8.GetString(Example());
+        foreach (var (curve, value) in new (string, Func<double, double>)[]
+            { ("leading cv", e => sweep * Share(e)), ("trailing cv", e => root + (sweep + tip - root) * Share(e)), ("dihedral cv", e => dihedral * Share(e)), ("thickness cv", _ => thickness) })
+        {
+            int at = text.IndexOf("points [", text.IndexOf(curve, StringComparison.Ordinal), StringComparison.Ordinal), end = text.IndexOf(']', at) + 1;
+            text = text[..at] + Points(value) + text[end..];
+        }
+        return System.Text.Encoding.UTF8.GetBytes(text);
     }
 
     private static void PeakRssInsideDistro()

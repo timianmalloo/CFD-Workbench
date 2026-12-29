@@ -22,6 +22,8 @@ public sealed record SubstrateStageResult(
     string? ErrorCode = null,
     string? ErrorReason = null);
 
+/// <summary>One step to run. <paramref name="RootChordMeters"/> is the chord a mesh step reports the domain extents in (Ruling 379); without
+/// it they are not measured and the gate refuses the mesh.</summary>
 public sealed record SubstrateStepRequest(
     string RunKey,
     string CaseDirectory,
@@ -30,7 +32,8 @@ public sealed record SubstrateStepRequest(
     SubstrateStepKind Step,
     IReadOnlyList<string>? TypedArgs = null,
     bool StartFromLatestTime = false,
-    TimeSpan? Timeout = null);
+    TimeSpan? Timeout = null,
+    double? RootChordMeters = null);
 
 /// <summary>
 /// One substrate step. <paramref name="PeakRssBytes"/> is read inside the distro (GNU time's ru_maxrss) and, like <paramref name="CpuSeconds"/>, is null when
@@ -427,10 +430,10 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         catch (ContractError) { return combined; }   // no parse -> no metrics -> the pipeline fails closed (MESH-GATE-FAIL)
 
         // Reading the mesh back only reads, so a cancel does not wait for it.
-        return await Task.Run(() => Measure(request.CaseDirectory, combined, summary), ct).WaitAsync(ct).ConfigureAwait(false);
+        return await Task.Run(() => Measure(request.CaseDirectory, combined, summary, request.RootChordMeters), ct).WaitAsync(ct).ConfigureAwait(false);
     }
 
-    private static SubstrateProcessResult Measure(string dir, SubstrateProcessResult combined, CheckMeshSummary summary)
+    private static SubstrateProcessResult Measure(string dir, SubstrateProcessResult combined, CheckMeshSummary summary, double? rootChord)
     {
         // Streamed from disk: read whole into strings, the 11.6 M-cell faces file (1.23 GB) threw an OverflowException (FR-074).
         PolyMeshData? poly = ReadPolyMesh(Path.Combine(dir, "constant", "polyMesh"));
@@ -442,7 +445,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             : null;
         return combined with
         {
-            ObservedMeshMetrics = BuildMetrics(summary, layers, geometry),
+            ObservedMeshMetrics = BuildMetrics(summary, layers, geometry, rootChord),
             CheckMesh = summary,
             WingLayers = layers,
             WingPatchAreaSquareMeters = area
@@ -468,15 +471,15 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     /// internal and boundary from the safe side), face weight and the failed checks by name. The mesh itself gives the
     /// layers, the measured expansion ratio (p95 over the wing's columns), the regions and the determinant split by layer
     /// and core cells (PolyMeshProbe); without the per-cell field the split is "not computed" and both stay NaN, never
-    /// the same global minimum. Domain extents are the domain box vs the wing patch box, in wing-patch chords. A missing
+    /// the same global minimum. Domain extents are the X gaps from the wing patch box to the domain
+    /// box, in root chords (Rulings 375 and 379): the patch box's X extent grows with sweep and is no chord. A missing
     /// measure is NaN or null, which the gate refuses.
     /// </summary>
-    internal static MeshMetrics BuildMetrics(CheckMeshSummary s, WallLayerReport? layers, WingGeometryDeviation? geometry)
+    internal static MeshMetrics BuildMetrics(CheckMeshSummary s, WallLayerReport? layers, WingGeometryDeviation? geometry, double? rootChord)
     {
         double upstream = double.NaN, downstream = double.NaN;
-        if (s.WingBounds is { } w && w.MaxX - w.MinX > 0)
+        if (s.WingBounds is { } w && rootChord is { } chord && double.IsFinite(chord) && chord > 0)
         {
-            double chord = w.MaxX - w.MinX;
             upstream = (w.MinX - s.DomainBounds.MinX) / chord;
             downstream = (s.DomainBounds.MaxX - w.MaxX) / chord;
         }

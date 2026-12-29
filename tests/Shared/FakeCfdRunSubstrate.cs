@@ -25,6 +25,7 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
     public string RootDir { get; }
     public string? LastCaseDirectory { get; private set; }
     public bool MeshStepExecuted { get; private set; }
+    public double? MeshRootChordMeters { get; private set; }
     public bool SolveStepExecuted { get; private set; }
     public bool LastSolveStartFromLatestTime { get; private set; }
     public bool CancelCalled { get; private set; }
@@ -85,6 +86,7 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
         if (request.Step == SubstrateStepKind.Mesh)
         {
             MeshStepExecuted = true;
+            MeshRootChordMeters = request.RootChordMeters;
             return Task.FromResult(new SubstrateProcessResult(MeshExitCode, MeshOutput, "",
                 false, false, 40, Ranks: 2, PeakRssBytes: 128_000_000L, ObservedMeshMetrics: meshMetrics, CheckMesh: CheckMesh)
                 { CpuSeconds = StepsRecordCpu ? 0.08 : null });
