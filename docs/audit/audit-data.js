@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T15:11:00Z",
+  "generated": "2026-12-29T15:33:56Z",
   "audit": [
     {
       "actor": null,
@@ -58017,6 +58017,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T14:51:27Z",
       "duration_seconds": 1173.0
+    },
+    {
+      "id": "al-01MB16ZJRE0YG4FKG2ZE8AD256",
+      "shortname": "rl-r1-run-loop-fail-closed",
+      "datetime": "2026-12-29T15:33:56Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/rl-r1-run-loop-fail-closed into main",
+      "summary": "Ruling 383 D1: RL r1 joins as it is. FR-210 (a lost solver output no longer reads Converged: total loss closed, partial loss open as G-02 for RL r1b), FR-211 (a timed-out step is killed inside the distro before the banner check; the write at Stop is withdrawn by Ruling 383 D2 and removed in RL r1b), FR-213 banner half, punchlist 15, FR-202 (mesh gate domain rows in root chords, evaluator version 4). Read by Fable (PASS), the CFD lens (PASS for the join) and a Grok physics read confirmed 20 of 24 by Claude. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Make the OpenFOAM run loop fail closed on lost output, timeouts and a too-small domain",
+      "done_when": "The branch is on main with the readiness ring green and the dispatch gate line recorded at ring start",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T15:14:35Z",
+      "duration_seconds": 1161.0
     }
   ],
   "changes": [
@@ -63562,6 +63589,24 @@ window.AUDIT_DATA = {
       "kind": "decision-request",
       "ref": "req-01MB159WGQ2GJQAZBRBDJEXTSP",
       "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB15Q2SS3135SBYTJTRXXFDY",
+      "ts": "2026-12-29T15:11:49Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB132HDWSCXF7KPGQB9TP8JN",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB15Q7JV3K1KWR2QB9J1S2SR",
+      "ts": "2026-12-29T15:11:53Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB13PZ6ZSVJTVGAPCP5D51SD",
+      "session": "fable-owner-8w"
     }
   ]
 };
