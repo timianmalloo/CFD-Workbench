@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T14:03:25Z",
+  "generated": "2026-12-29T14:03:52Z",
   "audit": [
     {
       "actor": null,
@@ -57930,6 +57930,51 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T13:43:32Z",
       "duration_seconds": 1193.0
+    },
+    {
+      "id": "al-01MB11TMPRR6JQ6SSNSVZR0283",
+      "shortname": "make sure the owner is always reviewing and queing fixes for these issue…",
+      "datetime": "2026-12-29T14:03:51Z",
+      "session": "prompt-log",
+      "prompt": "make sure the owner is always reviewing and queing fixes for these issues you are spotting from the other harnesses",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB11TN36B7WGRWTGNMVA3TKJ",
+      "shortname": "given what we are experiencing should we avoid agy for tasks / use grok …",
+      "datetime": "2026-12-29T14:03:51Z",
+      "session": "prompt-log",
+      "prompt": "given what we are experiencing should we avoid agy for tasks / use grok for physics and solver related tasks / stay with claude and anthropic models for other stuff",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB11TNF76VHREPN88DJXXPG8",
+      "shortname": "my take is a different claude model plus the named reviewers / rely on c…",
+      "datetime": "2026-12-29T14:03:52Z",
+      "session": "prompt-log",
+      "prompt": "my take is a different claude model plus the named reviewers / rely on claude (with model diversity) as the authority in this session / outsource to grok for its supposed strength which is scientific and physics domains",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
