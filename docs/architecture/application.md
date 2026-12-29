@@ -20,7 +20,7 @@ links:
   - {to: adr-0008-section-library, rel: depends-on}
   - {to: adr-0009-cad-first-shell, rel: depends-on}
   - {to: review-ui-workbench-v10, rel: relates-to}
-review-by: 2026-12-23
+review-by: 2027-06-27
 summary: >-
   Defines the accepted native modular monolith with one deterministic source-authoring core and GUI/CLI adapters.
   Defines the whole application's boundaries, durable source/history invariants and vertical delivery;
@@ -67,7 +67,7 @@ Where §10 and an earlier section differ, §10 names the change; nothing in §1�
 M1 is an offline native workbench and CLI sharing one deterministic core: Example or source/project Open →
 validate → accepted lossless source and geometry → section/viewport inspection → one independent LE or TE
 numeric edit → Preview/Apply/Cancel → Undo/Redo → atomic Save/Reopen, with invalid drafts recoverable.
-Analysis reads **Unavailable — no method implemented**. There is no fabricated solver output.
+Analysis reads **Unavailable — no method implemented**. There is no fabricated solver output. *(Dated 2026-09-23 M1 rule; as built at `1a2cfc28`, Analysis, SolverSetup, Assistant, Export, Studio, WingDesign, and LiveGpu are implemented — see [As built](#as-built) and [docs/architecture.md](../architecture.md).)*
 
 Grounding traversed `spec-cfd-workbench-v1 → spec-foildsl → adr-foildsl-authority`, and
 `spec-cfd-workbench-v1 → mockup-workbench-v7 → design-authoring-decisions`, then
@@ -141,7 +141,7 @@ flowchart LR
   Store --> Bytes[Immutable source snapshots and history facts]
   Kernel --> View[Derived viewport and section projection]
   View --> GUI
-  Session --> Unavailable[Analysis unavailable in M1]
+  Session --> Unavailable["Analysis unavailable in M1 (dated 2026-09-23)"]
 ```
 
 Composition root alone wires core, store, diagnostics and UI. Core has no Avalonia, filesystem, subprocess,
@@ -153,7 +153,7 @@ Whole-application seams, not implementation authorizations: Setup creates typed 
 CAD owns accepted shape; Analysis owns immutable method results; Experiment setup owns definitions;
 Run owns queued execution and consent; Results reads pinned artifacts; Export reads accepted certified
 geometry and reports conversion residual. Optional assistance proposes typed intents through the same
-validation/Apply boundary. Future solver/assistant/export adapters are absent in M1 and cannot be invoked.
+validation/Apply boundary. *(Dated 2026-09-23 M1 baseline: future solver/assistant/export adapters were absent in M1 and could not be invoked. As built at `1a2cfc28`, OpenFOAM/WSL2, BYOK Assistant, and Export adapters exist — see [As built](#as-built) and [docs/architecture.md](../architecture.md).)*
 
 ### 4.1 Container view (C4 level 2): the five projects
 
@@ -269,9 +269,9 @@ their store; injected rings remain caller-owned. Telemetry disposal cannot falsi
 
 | Increment | Real end-to-end behavior | Human and automated proof | Unblocks |
 |---|---|---|---|
-| M1 walking skeleton | Native+CLI Example/Open, one rail transaction, source/history, save/reopen, recovery; Analysis Unavailable on macOS | Same source/hash and diagnostics through both adapters; real numeric/keyboard/draft/save UI; fault and identity suite. On-screen timing is not an M1 gate and Windows x64 runtime qualification is deferred — see the [D1/D2 decision revision](../notes/m1-scope-decision.md#revision--2026-09-25) | A measured offline editor, then broader language |
+| M1 walking skeleton | *(Historical 2026-09-23 plan)* Native+CLI Example/Open, one rail transaction, source/history, save/reopen, recovery; Analysis Unavailable on macOS (macOS later removed by Ruling 310 D1; Windows x64 and ARM64 are the only targets) | Same source/hash and diagnostics through both adapters; real numeric/keyboard/draft/save UI; fault and identity suite. On-screen timing is not an M1 gate and Windows x64 runtime qualification is deferred — see the [D1/D2 decision revision](../notes/m1-scope-decision.md#revision--2026-09-25) | A measured offline editor, then broader language |
 | M1.1 section authoring | Full section editor with persistent station entry, standalone upper/lower profile controls, shared/independent scope, constraints, thickness intent, blends and accepted-source history | Detailed multi-profile design plus scientific, Data, UX and Test review before authoring; native editing, continuous geometry certificate, exact source/Save/Reopen/Undo/Redo and accessible interaction proof | Product section authoring; not an M1 acceptance shortcut |
-| M1.2 CAD-first (spec 1.6) | Five vertical slices, M1.2a–e, in [§10.6](#106-vertical-delivery-m12) | Per slice, §10.6 | The v10 CAD-first product on macOS |
+| M1.2 CAD-first (spec 1.6) | *(Historical 2026-09-26 plan)* Five vertical slices, M1.2a–e, in [§10.6](#106-vertical-delivery-m12) | Per slice, §10.6 | The v10 CAD-first product (originally planned on macOS; macOS removed by Ruling 310 D1) |
 | M2 geometry breadth | Remaining profiles/assets and certified blend/promotion beyond M1.1 section authoring | Independent bases, closure and fit residuals; exact-operation gates for remaining CAD breadth | Further product CAD breadth |
 | M3 admitted local analysis | Real 2D/3D method adapter and immutable run manifests | Product numerical fixture ladder and freshness; no mock science | Experiment/results path |
 | M4 experiments/backend/export | Thin task-specific run/export slices | Consent, process failure, artifact provenance and CAM measurements | Full seven-area workflows |
@@ -419,9 +419,8 @@ byte-identical golden master; the rational certificate path is excluded ([note](
 
 ### 10.6 Vertical delivery (M1.2)
 
-**Entry gate:** M1.2 builds on M1.1 as merged and needs the native rendering/AX proof that Owner Ruling 25 still blocks
-(§ header: `cgWindowNotFound`); M1.2a is the first slice that must pass it. Every slice is macOS, end to end,
-demonstrable from the packaged `.app` (unsigned until the release gate) and test-validated. Windows stays deferred (§8).
+**Entry gate (historical 2026-09-26 text; macOS removed by Ruling 310 D1):** M1.2 builds on M1.1 as merged and needs the native rendering/AX proof that Owner Ruling 25 still blocks
+(§ header: `cgWindowNotFound`); M1.2a is the first slice that must pass it. Every slice was originally specified for macOS (`.app`), with Windows deferred (§8); today Windows x64 and Windows ARM64 are the only targets (Ruling 310 D1).
 
 | Slice | User-visible capability | Real vs mocked | Human demo | Automated proof | Unblocks |
 |---|---|---|---|---|---|
@@ -476,3 +475,18 @@ advisory and their findings were folded in without a second pass.
 - Projects touched by 1.6 features cannot be opened by earlier builds (the file is never changed).
 - Dock's 11.x line is frozen; an Avalonia 12 migration is the only route to Dock fixes.
 - Windows, mixed-DPI, owned-float and screen-reader behaviour is unverified (S1–S7).
+
+## As built
+
+Reconciled against source at commit `1a2cfc28` (see [docs/architecture.md](../architecture.md) for the full cross-system view and drift table). Domain invariants in §2, §5, §6, and §7 remain unchanged.
+
+| Claim | Citation | Confidence |
+|---|---|---|
+| Core stays dependency-free across projects (`Blake3` `2.2.1` and `Rhino3dm` `8.35.0` pinned) | `src/CfdWorkbench.Core/CfdWorkbench.Core.csproj:9` (`Blake3`); `src/CfdWorkbench.Core/CfdWorkbench.Core.csproj:10` (`Rhino3dm`) | Verified |
+| Desktop uses `Avalonia.Desktop` `11.3.14` and `Dock.Avalonia` `11.3.12.1` on `.NET` SDK `10.0.402` | `src/CfdWorkbench.Desktop/CfdWorkbench.Desktop.csproj:14` (`Avalonia.Desktop`); `src/CfdWorkbench.Desktop/CfdWorkbench.Desktop.csproj:16` (`Dock.Avalonia`); `global.json:1` (`10.0.402`) | Verified |
+| `Envelope` persists optional `Analysis` and `Studio` records alongside the M1 source/history envelope | `src/CfdWorkbench.Core/AuthoringSession.cs:30` (`AnalysisRecords? Analysis`); `src/CfdWorkbench.Core/AuthoringSession.cs:48` (`StudioSessionRecord? Studio`) | Verified |
+| `WindowsProjectStore` enforces handle-relative atomic rename on Windows x64 and ARM64 only (Ruling 310 D1) | `src/CfdWorkbench.Persistence/WindowsProjectStore.cs:19` (`WindowsProjectStore`); `src/CfdWorkbench.Persistence/WindowsProjectStore.cs:29` (`Architecture.X64 or Architecture.Arm64`) | Verified |
+| Analysis, SolverSetup, OpenFOAM/WSL2, BYOK Assistant, Export (`StepAp203Export`, `Rhino3dmExport`, `ExportSession`), Studio, WingDesign, and LiveGpu adapters now exist in `src/` | `src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs:142` (`CfdBackendKind.OpenFoamEsi`); `src/CfdWorkbench.Analysis/Assistant/AssistantService.cs:19` (`AssistantTelemetryEvent`); `src/CfdWorkbench.Analysis/Export/ExportSession.cs:21` (`ExportFormat`); `src/CfdWorkbench.Core/StepAp203Export.cs:12` (`class StepAp203Export`); `src/CfdWorkbench.Core/Rhino3dmExport.cs:48` (`class Rhino3dmExport`) | Verified |
+| `Analysis` calls no `Core` edit verb or `ProfileAt` (PE-metadata test) | `tests/CfdWorkbench.Analysis.Tests/ArchitectureTests.cs:11` (`ArchitectureTests`) | Verified |
+| STEP export release remains gated by `CadExportReleaseGate` until external open-and-measure fixtures pass | `src/CfdWorkbench.Analysis/Export/CadExportReleaseGate.cs:24` (`class CadExportReleaseGate`) | Verified |
+| Windows x64/ARM64 UIA, mixed-DPI, and full Desktop harness results were not run in this docs sweep | — | Flagged |
