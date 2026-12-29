@@ -1,10 +1,10 @@
 ---
 id: spec-azure-cloud-burst
-title: "Spec: Azure ephemeral validation VMs, remote-desktop smoke-test workstations, and in-app OpenFOAM cloud burst"
+title: "Spec: Azure on two paths, Burst to Azure and Host in Azure"
 type: spec
 status: draft
 owner: "@opus-coord-8w"
-phase: "specification: last fix round (Ruling 386) done; delta read pending"
+phase: "specification: reframed as two paths (round XS r5, Ruling 401); non-author read pending"
 tags: [spec, azure, cloud-burst, openfoam, wsl2, rdp, bastion, batch, security, cost-control]
 links:
   - { to: proposal-azure-ephemeral-validation-and-cloud-burst, rel: refines }
@@ -16,40 +16,45 @@ links:
   - { to: rulings, rel: depends-on }
 review-by: "2027-06-29"
 summary: >-
-  Three-layer specification of three Azure capabilities that use the person's own subscription and store no secret in
-  the repository: (1) a command that runs the validation suites on a short-lived Azure VM, (2) a command that sets up a
-  Windows 11 remote-desktop workstation, and (3) 3D OpenFOAM ESI v2512 solves and speed sweeps on Azure from inside the
-  app. Every increment has consent before spend, a spend limit, a time limit, teardown that never reports a false
-  success, and named roles. Cloud results stay marked as not yet compared until a named check passes.
+  Three-layer specification of two ways to use the person's own Azure subscription from inside the tool, with no secret
+  in the repository. Burst to Azure sends OpenFOAM ESI v2512 solves and speed sweeps to Azure Batch, so that they do not
+  hold the laptop; it is built first. Host in Azure sets up an Azure VM with CFD-Workbench: a new one for each
+  clean-computer check, or one kept VM, deallocated between uses, as a workstation or as a helper. Each path has a chat
+  skill and a setup dialogue. Only the person's press of the button in a current consent view spends money. Every path
+  has a spend limit, a time limit, a teardown that never reports a false success, and named roles.
 ---
 
-# Spec: Azure ephemeral validation VMs, remote-desktop workstations, and in-app OpenFOAM cloud burst
+# Spec: Azure on two paths, Burst to Azure and Host in Azure
 
 ## Open items - this document is a draft
 
 **No design slice, no build and no change of status happens while this block stands.**
 
-Rows are in the words of the lens that raised them (Ruling 387). Line numbers are those of the two documents of this pair as committed with this block; the reads were made at `a9f8b246`, where each number is lower by 22. `spec` is `docs/specs/azure-cloud-burst.md` and `architecture` is `docs/architecture/azure-cloud-burst.md`.
+Rows are in the words of the lens that raised them (Ruling 387). Line numbers are those of the two documents of this pair as committed with this block. The reads were made at `a9f8b246`; round XS r5 moved each number to the same text and changed no word of a lens. Where a row says *Azure row*, the document now has the Burst row. `spec` is `docs/specs/azure-cloud-burst.md` and `architecture` is `docs/architecture/azure-cloud-burst.md`.
 
 ### Must be cleared before any UI build
 
 | Lens | Lines | Item and fix |
 |---|---|---|
-| UX and Accessibility (Part C: states and tokens) | spec:711, 712, 719, 720, 721, 722 (with 447, 587-588, 652, 675, 708-711) | **Part C is cleared before any UI build.** (1) spec:711, 722 (447, 587-588): Spot paths drawn that AC-7.12 makes unreachable in v1 (mark "not in v1"). (2) spec:722: Run status has no phases and lacks one state per F4 exit (upload lost, sign-in expired mid-run, failed point, AZ-BUNDLE-HASH, AZ-IMAGE-DIGEST, deleted after 7 days, live view stopped, partly finished, nothing recorded; no Azure state for the finish-time line; no stale or typed-rate state for the cost line). (3) spec:720: Consent lacks price loading, recalculating after Change, typed-rate marker, the pre-flight check with its three refusals, the sum of live runs, the comparison-check variant. (4) spec:721: Azure row lacks signed out, run live, cannot reach Azure, the wider-rights sentence, removing, and the Sign out and Remove dialogs have no row. (5) spec:719: First-use steps lack waiting for sign-in, no subscription found, rollback after failed Create, Cost alert not set. (6) spec:712: the "dark- token of the same name" rule does not resolve in DESIGN.md (it has dark-soft and dark-line and no dark-focus-ring). **Follow-up:** spec:652, 675: "Highest cost" and "limit $10.00" beside a running cost read as a bound and a live stop (add "estimate"; drop "limit" from run status). **Follow-up:** spec:708-711: no spacing or ink token named. |
+| UX and Accessibility (Part C: states and tokens) | spec:1160, 1161, 1168, 1169, 1170, 1171 (with 802, 944-945, 1080, 1122, 1157-1160) | **Part C is cleared before any UI build.** (1) spec:1160, 1171 (802, 944-945): Spot paths drawn that AC-7.12 makes unreachable in v1 (mark "not in v1"). (2) spec:1171: Run status has no phases and lacks one state per F4 exit (upload lost, sign-in expired mid-run, failed point, AZ-BUNDLE-HASH, AZ-IMAGE-DIGEST, deleted after 7 days, live view stopped, partly finished, nothing recorded; no Azure state for the finish-time line; no stale or typed-rate state for the cost line). (3) spec:1169: Consent lacks price loading, recalculating after Change, typed-rate marker, the pre-flight check with its three refusals, the sum of live runs, the comparison-check variant. (4) spec:1170: Azure row lacks signed out, run live, cannot reach Azure, the wider-rights sentence, removing, and the Sign out and Remove dialogs have no row. (5) spec:1168: First-use steps lack waiting for sign-in, no subscription found, rollback after failed Create, Cost alert not set. (6) spec:1161: the "dark- token of the same name" rule does not resolve in DESIGN.md (it has dark-soft and dark-line and no dark-focus-ring). **Follow-up:** spec:1080, 1122: "Highest cost" and "limit $10.00" beside a running cost read as a bound and a live stop (add "estimate"; drop "limit" from run status). **Follow-up:** spec:1157-1160: no spacing or ink token named. |
 
 ### Conditions on the design slice
 
 | Lens | Lines | Item and fix |
 |---|---|---|
-| Security and Identity (Major) | architecture:216 | "Outbound to the run storage only" has no request-level criterion. Fix: one clause in AC-6.7 before the design slice. |
-| Data and Persistence (Major, Inferred) | architecture:277 | No store is named for the (job id, point) mark; a stop between the run row and the journal end line records twice. Fix: the run row carries both. |
+| Security and Identity (Major) | architecture:242 | "Outbound to the run storage only" has no request-level criterion. Fix: one clause in AC-6.7 before the design slice. |
+| Data and Persistence (Major, Inferred) | architecture:310 | No store is named for the (job id, point) mark; a stop between the run row and the journal end line records twice. Fix: the run row carries both. |
+| Security and Identity (opened by the author, round XS r5) | spec:202 | May a typed `yes` or `--approve-spend-usd N` start a charge from the repository command and the console program? The present act stands until the lens decides. If it is not cleared, those operations refuse there with `AZ-CONSENT-REQUIRED` and point to the app. |
+| Security and Identity (opened by the author, round XS r5) | spec:298 | The network path of the helper use, and the proposed amendment of the offload spec (its scope line and its US-13). Until it is cleared the old lines of that spec hold and the helper use is not offered. |
+| Privacy; Data and Persistence (opened by the author, round XS r5) | spec:370 | The store, its 90 days and *Forget*. |
 | Test Architect | both documents | Veto: not cleared for either pair (Azure has traced criteria but no red run and no Proof Pack, due at build; foil has F-R1). Reading, by Ruling 388: for Azure this row is a condition on the **exit** of the build and not on its start. It does not hold the block once the other rows are cleared, and the build is not done without the red runs and the Proof Pack. The veto is recorded, not cleared; if the Test Architect refuses this reading, its veto binds. |
 
 ---
 
 - **Status:** Draft. The first non-author read (2026-12-29) blocked it. Two fix rounds followed: Ruling 382 D4, and Ruling 386, the last. It is not accepted while a criterion rests on a spike that has not run.
+- **The request, in the words of the human (2026-12-29):** "for the azure integration there are two paths we should consider: #1: "Burst to Azure" using Azure Batch (or alternative) as a way to offload OpenFoam or SU2 runs so it doesnt tie up the laptop: #2" "Host in Azure" using an Explicit Azure VM we configure with CFD-Workbench for validation or p2p execution / both cases are needed and should be able to be driven from within the tool"; and "in both azure cases there should be - a skill for use in the AI chat - grilling for the setup for what parameters are required for any choces".
 - **Tier (cost of error):** T1. It crosses a public cloud trust boundary, runs code remotely and spends the user's money.
-- **Author / date:** first draft: track XS r2 (`xs-r2`), 2026-12-29. Both fix rounds: track `xs-r2-fix` (Claude Opus 5.6), 2026-12-29.
+- **Author / date:** first draft: track XS r2 (`xs-r2`), 2026-12-29. Both fix rounds: track `xs-r2-fix` (Claude Opus 5.6), 2026-12-29. Two paths, skills and dialogues: track `xs-r5` (Claude Opus 5.6), 2026-12-29, by Ruling 401, Ruling 402 and Ruling 403, part U-01.
 - **Related:** [Azure proposal](../proposals/azure-ephemeral-validation-and-cloud-burst.md) · [Offload to my other computers](p2p-solver-offload.md) (Ruling 339) · [ADR-0014](../adr/0014-openfoam-wsl2-windows-nvidia.md) · [Studio spec](cli-centric-cfd-studio.md) · [Second machine](../coordination/second-machine-gpu.md) · [Design language](../../DESIGN.md) · [Architecture](../architecture/azure-cloud-burst.md).
 
 **Confidence labels.** `Verified`: the author opened the cited line at commit `74e20f75`, or the cited page on the date given. `Inferred`: reasoned from verified facts, not measured. `Flagged`: unknown, unmeasured or in conflict between sources; where the design rests on it, a spike is named. Every Verified claim is one row of the evidence register at the end of Part A, and the text refers to it by id (`AZ-E1`).
@@ -59,6 +64,17 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 ## Part A — Functional specification
 
 *What the product must do and why. Owner: Product Strategist.*
+
+### The two paths
+
+| | **Burst to Azure** | **Host in Azure** |
+|---|---|---|
+| What it is | solves and sweeps on Azure Batch; the laptop stays free | a named Azure VM with CFD-Workbench on it |
+| Uses | one point, or a sweep | a clean-computer check; a workstation; a helper for solves |
+| Increments (their numbers and criteria stay) | 3 | 1 and 2. The helper use has no number and waits (A10) |
+| Life of the computers | none exist until a run; back to zero after it | a new VM for each check, or one kept VM, deallocated between uses (A9) |
+| Skill (A14) | `/burst` | `/host` |
+| Order | **built first** | second |
 
 ### Problem
 
@@ -81,25 +97,40 @@ No persona and no quote in this spec is evidence. Examples of values (a price, a
 
 ### Core scenario
 
-1. **Validation VM (Increment 1).** The person asks which regions can run a hardware profile and what it costs. They confirm a spend limit. The tool uploads the committed source, runs the suites, cleans the logs of names and paths, saves the proof, and deletes what it made.
-2. **Workstation (Increment 2).** The person sets up a Windows 11 computer in Azure, signs in to it by remote desktop with their Microsoft Entra account, works, and pauses it. After a pause nothing bills by the hour.
-3. **Solve on Azure (Increment 3).** In Studio the person types `/solve`. One setup question asks where the run should go. They pick Azure, see what leaves the computer, the highest cost and the time limit, and confirm. They close the lid. Later the results are there, marked as not yet compared with this computer.
+1. **Burst to Azure (Increment 3).** In Studio the person types `/solve`. One question asks where the run should go. They pick the Burst setup, see what leaves the computer, the highest cost and the time limit, and press the button. They close the lid. Later the results are there, marked as not yet compared with this computer.
+2. **Host, a clean-computer check (Increment 1).** The person types `/host` and picks the check, or starts the repository command. They see which regions can run it and what it costs, and approve. The tool makes a new VM, uploads the committed source, runs the suites, cleans the logs of names and paths, saves the result, and deletes what it made.
+3. **Host, a workstation (Increment 2).** The person sets up a Windows 11 computer in Azure, signs in to it by remote desktop with their Microsoft Entra account, works, and stops it. After that nothing bills by the hour.
+4. **Host, a helper.** The kept VM is paired once, like a computer in the workshop. The person picks it by name in *Run on*, sees the price, and presses the button. It starts, solves, sends the results back, and is deallocated.
 
-### Decided scope (Ruling 382 D4)
+### Decided scope
 
 | Id | Decision |
 |---|---|
-| AZ-D1 | Planning order: Increments 1 and 2, then 3. The human may invert it when Azure is funded (Ruling 382 D4). |
+| AZ-D1 | **Burst to Azure is built first, Host in Azure second.** A decision of the human, 2026-12-29 (Ruling 403, part U-01). It reverses the first order of Ruling 382 D4, which left that to the human. The increments keep their numbers. |
 | AZ-D2 | The default compute is **Dedicated**. Spot is an option. It becomes the default only by a ruling, after `SPIKE-AZ-BATCH-SPOT` has run and resume is live on the local product path (Ruling 382 D4). |
 | AZ-D3 | Increment 3 v1 is Batch OpenFOAM and the speed sweep. Cloud streaming of the Live GPU tier is deferred (Ruling 382 D4). |
+| AZ-D4 | **The kept Host VM is deallocated between uses,** as a workstation and as a helper. A decision of the human (Ruling 403, part U-01). |
+| AZ-D5 | **Each clean-computer check gets a new VM, deleted at its end.** A decision of the human (Ruling 403, part U-01). |
+
+**The rounds, and what makes the first one whole.** Burst cannot wait for parts that the first order put into Increments 1 and 2, so its round builds them.
+
+| Round | Builds | Criteria |
+|---|---|---|
+| **1. Burst** | the shared setup of A1 for its own group, sign-in and sign-out, the query of capacity, quota and prices, consent, the ledger and the cost alert; then the run, the sweep and the comparison check; `/burst`; the store of A13 | AC-1.1 and AC-1.2 for the shared query; AC-3.2 to AC-3.4 for the shared teardown and price gate; US-6 to US-10; US-13 to US-15 for the Burst row |
+| **2. Host** | the two groups of A1 that it needs, the two lives of A9, the two repository commands, `/host` | US-1 to US-5, US-11; US-13 to US-15 for the Host row |
+| **3. Host as a helper** | the path of A10 | US-12, when the conditions of A10 hold |
+
+No round is in the plan. Each waits for Azure funds, and the first spikes are those of Burst: `SPIKE-AZ-RBAC`, `SPIKE-AZ-BATCH-NET` and `SPIKE-AZ-SDK`.
 
 ### In scope / Out of scope
 
 **In scope**
 
-- **Increment 1:** `tools/azure/cfdw-azure-test.py`, for three hardware profiles: `win-x64-wsl2`, `win-x64-gpu`, `linux-hpc-cfd`.
-- **Increment 2:** `tools/azure/cfdw-azure-workstation.py`, a Windows 11 x64 workstation with an optional private Linux OpenFOAM computer beside it.
-- **Increment 3:** single solves and speed sweeps with OpenFOAM ESI v2512 on Azure Batch, behind the existing run substrate (AZ-E5).
+- **Burst, Increment 3:** single solves and speed sweeps with OpenFOAM ESI v2512 on Azure Batch, behind the existing run substrate (AZ-E5). The solver is a parameter of the job (A8).
+- **Host, Increment 1:** a clean-computer check for three hardware profiles: `win-x64-wsl2`, `win-x64-gpu`, `linux-hpc-cfd`. Repository command: `tools/azure/cfdw-azure-test.py`.
+- **Host, Increment 2:** a Windows 11 x64 workstation with an optional private Linux OpenFOAM computer beside it. Repository command: `tools/azure/cfdw-azure-workstation.py`.
+- **Host as a helper:** the kept VM behind the offload spec (A10).
+- Every operation of both paths from inside the tool (A11), and two chat skills with a setup dialogue (A14).
 - A shared read-only query of capacity, quota and public prices.
 
 **Out of scope**
@@ -108,14 +139,15 @@ No persona and no quote in this spec is evidence. Examples of values (a price, a
 - Local analysis (`/analyze`) in the cloud. It takes well under a second locally, less than a round trip plus start-up `[Inferred]`.
 - Cloud streaming of the Live GPU tier (AZ-D3).
 - Copying assistant provider keys to Azure. They stay in the Windows credential store (AZ-E7).
-- Any solver but OpenFOAM ESI v2512. SU2 stays refused (AZ-E8).
+- A solve with any solver but OpenFOAM ESI v2512. SU2 is a listed row of A8 that waits: it is refused (AZ-E8) until a ruling makes it a backend of the local path.
 - Creating Azure resources in CI or in a test. Every automated test runs on fakes.
+- **A Host VM that stays on,** and a reset of the kept VM to a clean image (Ruling 403, part U-01).
 - **A saved project file as a test input.** Increments 1 and 2 have no option to upload one. The upload is the committed source tree and nothing else.
 - An accessibility work programme, by the human's direction (AZ-E9). No existing property is removed.
 
 ### A1. Who may do what: principals, roles and scopes
 
-Azure has two moments: a **setup**, done once by a person with high rights, and **daily use** with narrow rights. The tools create no role assignment outside setup. Everything lives in three resource groups made at setup. Role names are from the built-in list, except two that their own pages name: the Compute Recommendations Role (AZ-E11) and the Azure Batch Service Orchestration Role (AZ-E14). That each row is *enough* is `[Inferred]` until `SPIKE-AZ-RBAC` runs one full cycle with only these roles and sees a 403 for a call outside the group.
+Azure has two moments: a **setup**, done once by a person with high rights, and **daily use** with narrow rights. The tools create no role assignment outside setup. Everything lives in three resource groups made at setup. Role names are from the built-in list, except two that their own pages name: the Compute Recommendations Role (AZ-E11) and the Azure Batch Service Orchestration Role (AZ-E14). The Batch rows, the capacity rows and the first row are the setup of the Burst round. That each row is *enough* is `[Inferred]` until `SPIKE-AZ-RBAC` runs one full cycle with only these roles and sees a 403 for a call outside the group.
 
 | Increment | Principal | Role | Scope | Why |
 |---|---|---|---|---|
@@ -126,6 +158,8 @@ Azure has two moments: a **setup**, done once by a person with high rights, and 
 | 1 | the VM | none | none | it holds no identity; it gets links to single blobs |
 | 2 daily | the person | Contributor; Virtual Machine Administrator Login | group `rg-cfdw-workstation` | start, pause, delete; sign in with Microsoft Entra ID |
 | 2 | the VM | system-assigned identity with no role assignment | none | needed by the sign-in extension only (AZ-E12) |
+| Host as a helper, daily | the person | Azure Relay Sender | one hybrid connection | reach the helper on the kept VM (AZ-E63) |
+| Host as a helper | the kept VM, one user-assigned identity made at setup | Azure Relay Listener | the same hybrid connection | the helper dials out and listens there (AZ-E63). It has no other right |
 | 3 daily | the person | Azure Batch Job Submitter | the Batch account | submit and cancel jobs; read the pool and not change it (AZ-E13). The pool returns to zero by its formula |
 | 3 daily | the person | Storage Blob Data Contributor | the run storage account | put a case, read a result, delete both |
 | 3 | the Batch nodes, one user-assigned identity | Storage Blob Data Reader | containers `case` and `image` | read the case and the solver image |
@@ -134,7 +168,7 @@ Azure has two moments: a **setup**, done once by a person with high rights, and 
 
 **The limits of this table hold only for an account that has nothing more.** Azure adds up the rights of all assignments. The person who made the setup is often Owner of the subscription, and then the daily rows limit nothing. So setup recommends a second account for daily use that holds the daily rows only. At each start the app reads its own role assignments on the subscription. If it finds a wider one, it says: *This account has more rights than Azure runs need. The limits on a stolen sign-in do not apply.* The management token reaches every subscription that the account can reach.
 
-**Client registration (AZ-Q1, Ruling 386).** The person registers the client in their own tenant. Rules: a single tenant, with a tenant-specific authority; the desktop platform with the redirect `http://localhost`; public client flows off; no secret; and never the client id of a Microsoft first-party application. Sign-in uses a public client with a client id, a loopback redirect address and no secret. A client id is not a secret. It is never committed; setup asks for it once and stores it beside the token cache. The tokens asked for are one for each service: `https://management.azure.com/.default`, `https://storage.azure.com/.default` and `https://batch.core.windows.net/.default`. The Batch resource name is documented (AZ-E15); the other two are `[Inferred]`, checked by `SPIKE-AZ-RBAC`.
+**Client registration (AZ-Q1, Ruling 386).** The person registers the client in their own tenant. Rules: a single tenant, with a tenant-specific authority; the desktop platform with the redirect `http://localhost`; public client flows off; no secret; and never the client id of a Microsoft first-party application. Sign-in uses a public client with a client id, a loopback redirect address and no secret. A client id is not a secret. It is never committed; setup asks for it once and keeps it in the store of A13. The tokens asked for are one for each service: `https://management.azure.com/.default`, `https://storage.azure.com/.default` and `https://batch.core.windows.net/.default`. The Batch resource name is documented (AZ-E15); the other two are `[Inferred]`, checked by `SPIKE-AZ-RBAC`. The helper use adds one for `https://relay.azure.net`, by the page of AZ-E63.
 
 ### A2. What leaves the computer
 
@@ -143,7 +177,10 @@ Azure has two moments: a **setup**, done once by a person with high rights, and 
 | Setup, all | the e-mail address for the cost alert, to Azure; resource tags that hold the tool's name, the increment and the expiry time only | any other personal value in a tag or a resource name |
 | 1 | the committed source tree (`git archive` of one commit, no history); the id of one suite from a fixed list; Azure sign-in tokens to Azure | `.git` history, any saved project, provider keys, home paths, account names, computer names |
 | 2 | region, size, shutdown time; the committed source tree if asked for; the remote-desktop session | the same, and any password on a command line |
+| Host as a helper | the typed case of the offload spec, inside its own encryption, to the person's own VM; the relay sees sizes and times | the pair code; the project file, **rider notes**, provider keys, local paths, computer names; `P2P-` traffic to any other computer |
 | 3 | the wing geometry with its name field replaced by the run key; the typed run settings; Azure tokens to Azure | the project file, edit history, **rider notes**, provider keys, local paths, computer names |
+
+**Nothing of Azure goes to a model provider.** No subscription, tenant, account, resource name, address, price or answer of the dialogues of A14 is put into a request to the assistant's provider (AC-14.5).
 
 **Retention, place, transport and deletion**
 
@@ -155,17 +192,23 @@ Azure has two moments: a **setup**, done once by a person with high rights, and 
 
 ### A3. Consent before spend
 
-1. Before a billable resource is created, the tool or the app shows on **one** screen: the subscription, the region, the computer type, the price per hour, the number of computers, the time limit, the highest cost, what is left billing when idle, and what leaves the computer.
+1. Before a billable resource is created, the tool or the app shows on **one** screen: the subscription, the region, the solver or the use, the computer type, the price per hour, the number of computers, the time limit, the highest cost, what is left billing when idle, and what leaves the computer.
 2. The price comes from the public price service, which needs no sign-in (AZ-E19).
-3. No request that creates spend is sent without the person's own act: typing `yes`, `--approve-spend-usd N` with N at or above the highest cost, or **Confirm and run**.
+3. No request that creates spend is sent without the person's own act. The act depends on the entry:
+
+   | Entry | The act | State |
+   |---|---|---|
+   | **In the app and in both skills** | the button of a current consent view, and nothing else: **Confirm and run**, **Create** or **Start**. A typed word, a `/solve` line, a text that the assistant staged, a file or a log is never the act. If an answer or a fact changes, the view is void | ruled (Ruling 402, parts D6 and D7) |
+   | **Repository command and console program** | typing `yes`, or `--approve-spend-usd N` with N at or above the highest cost | **open question.** The Security lens wrote: "a target that bills is never started by a typed line, console included". The present act stands until that lens decides at the read of this round; the question is a row of the block at the head. If it does not clear this row, A11 says what is refused |
+
 4. **If the price service does not answer,** the person may type an hourly rate. The gate then uses rate × computers × time limit. With no typed rate, nothing is created.
 5. The equivalence check of A6 is billable. It has its own consent screen.
 
 ### A4. Limits on spend, and what they do not stop
 
-1. **Before the start:** a request whose highest cost passes the limit is refused. Limits: $5 for a validation run, $15 a day for a workstation, $10 for a solve or a sweep. The three numbers are provisional and the person may change them. There is no "unlimited". The highest cost already counts every computer for the whole time limit, so a run reaches its time limit before it reaches the spend limit. The cost shown during a run is an estimate from the price at consent, not an invoice.
+1. **Before the start:** a request whose highest cost passes the limit is refused. Limits: $5 for a validation run, $15 a day for the kept Host VM, $10 for a solve or a sweep. The three numbers are provisional and the person may change them. There is no "unlimited". The highest cost already counts every computer for the whole time limit, so a run reaches its time limit before it reaches the spend limit. The cost shown during a run is an estimate from the price at consent, not an invoice.
 2. **Time and count:** Increment 1 has a time limit of 120 minutes by default and 360 at most. Increment 3 has at most 4 computers by default and 12 at most, a limit of 4 hours for each point, and goes back to zero computers within 15 minutes after the last task.
-3. **In Azure:** each VM of Increments 1 and 2 has a daily shutdown schedule of its own, which is meant to work when the laptop is off `[Inferred]`; AC-3.5 shows it live.
+3. **In Azure:** each Host VM has a shutdown time of its own (AZ-E67), which is meant to work when the laptop is off. The page does not say that this deallocates the VM, so that is `[Inferred]`; AC-3.5 shows it live.
 4. **On this computer:** a ledger of what was created, checked at each start.
 5. **Two runs at once:** the highest costs of all live runs are added. A new run that takes the sum past the limit is refused.
 
@@ -186,16 +229,222 @@ Azure has two moments: a **setup**, done once by a person with high rights, and 
 
 ### A6. Cloud and local numbers (Ruling 339 OQ-5, Ruling 349)
 
-- Each cloud run stores where it ran: provider, computer type, processor, image digest, solver build, digest and platform of the node program, rank count and app version. This is the **set**. The status *not yet compared*, *compared* or *differs* is not stored on the run; it is derived from the set and the comparison registry when it is shown.
+- Each cloud run stores where it ran: provider, solver and its pinned version, computer type, processor, image digest, solver build, digest and platform of the node program, rank count and app version. This is the **set**. It holds no region and no resource name (A12). The status *not yet compared*, *compared* or *differs* is not stored on the run; it is derived from the set and the comparison registry when it is shown.
 - **The check:** the pinned 2D section case and one pinned 3D wing point run on this computer and on the Azure type. Both must be Completed with the criterion met, both must pass the mesh gate, and cell, point and face counts must be equal.
 - **The bands are provisional and not ruled:** |ΔCl| ≤ 0.001, |ΔCd| ≤ 0.0002, |Δ y+ p95| ≤ 5 %. The first two are today's default half-band caps (AZ-E25). The offload spec calls this rule a starting candidate that may be too tight (AZ-E26). The CFD Numerical Verification lens rules the bands with the first cloud run.
-- **Until a check passes** for the exact set (computer type, processor, image digest, node program digest, app version), every view shows *Not yet compared with results from Azure x64 computers*, the wording of the offload spec with Azure as the source.
+- **Until a check passes** for the exact set (solver and version, computer type, processor, image digest, node program digest, app version), every view shows *Not yet compared with results from Azure x64 computers*, the wording of the offload spec with Azure as the source.
+
+### A8. Burst: the solver, and the alternatives to Batch
+
+**The solver is a parameter of the job.** The job, the consent view, the run record and the comparison set of A6 each carry the solver and its pinned version. There is one pipeline.
+
+| Solver | Pinned version | State |
+|---|---|---|
+| OpenFOAM | ESI v2512 | served |
+| SU2 | none | **listed, waits.** Refused with `CFD-BACKEND-UNSUPPORTED` (AC-7.9) until a ruling makes SU2 a supported backend on the local path. Then it adds one row here and one image digest, and no second pipeline |
+
+**The alternatives.** Each column was judged on the guarantees that this spec already asks. A cell cites a row of the evidence register (each a page opened on 2026-12-29), or a rule of this spec where the guarantee is the product's own, or it reads `Flagged`: no page that was opened answers it.
+
+| Guarantee | Azure Batch | Container Apps jobs | VM scale set | CycleCloud | Host VM as a helper |
+|---|---|---|---|---|---|
+| Consent before spend | A3; the pool holds zero nodes until a job exists | A3; a manual job starts by one request (AZ-E40) | A3 | weaker: its server is a VM of its own that must run before any job (AZ-E55) | A3; each start is an act |
+| A limit that holds with the laptop off | yes: a maximum time on the job (AZ-E49), and the service itself evaluates the scaling formula (AZ-E51) | a time limit on each replica (AZ-E40); its largest value `Flagged` | a maximum number of computers (AZ-E53); a time limit for a job `Flagged` | `Flagged` | the VM's own shutdown time (AZ-E67); that it deallocates is AC-3.5, live |
+| A teardown that can be confirmed | a read of the pool shows its nodes; 404 after removal (AZ-E24). When a job is ended, tasks on a node that Batch cannot reach keep their state (AZ-E50) | 404 after removal (AZ-E24); return of a dedicated profile to zero `Flagged` | 404 after removal (AZ-E24) | the server and its cluster must both go; `Flagged` | the power state is read; 404 after removal (AZ-E24) |
+| Resume | an interrupted task is queued again (AZ-E22) | a retry limit (AZ-E40); maintenance might interrupt a long job (AZ-E41) | `Flagged`: a queue would be ours to build | `Flagged`: depends on the scheduler | the disk stays; US-12 of the offload spec |
+| No public address | yes, with a virtual network (AZA-E16) | an internal environment has no public endpoint (AZ-E45) | not required for the computers (AZ-E54) | `Flagged` | yes (AC-4.1) |
+| A node identity with no stored secret | yes (AZA-E6) | yes (AZ-E46) | yes (AZ-E68) | a managed identity is the recommended way (AZ-E56) | yes (AZ-E12) |
+| Ranks and time limit of one point | made for tightly coupled jobs, fluid dynamics among them (AZ-E48) | 4 vCPU, or 32 on a dedicated profile (AZ-E43); 16 ranks there `Flagged` | any VM size; `Flagged` | made for HPC (AZ-E55); time limit `Flagged` | 16 or 32 vCPU, hyper-threaded (AZ-E58), through WSL2 in the VM (`SPIKE-AZ-NESTED-TL`) |
+| Cost when idle | the service itself is free (AZ-E47); private endpoints bill `[Inferred]` (R6) | a management fee while the environment has a dedicated profile (AZ-E44) | the service itself is free (AZ-E52); a set with no computers `Flagged` | the server VM (AZ-E55) | its disks (AZ-E61) |
+| Setup steps | flow F3 | flow F3, with an environment and a profile in place of the pool; `Flagged` | flow F3, and a queue and a scheduler of our own; `Flagged` | flow F3, and the installation of its server and a scheduler (AZ-E55) | flow F3, a Windows licence (AZ-E29), and the pairing |
+| Roles | submit jobs; read pools and not change them (AZ-E13) | a person who may start a job may also replace its image and its command (AZ-E42) | `Flagged` | the simplest is Contributor on the subscription; a narrower custom role is possible (AZ-E56) | the rows of A1 |
+
+**Recommendation: Azure Batch.** No other row is shown to meet every guarantee with fewer steps. Container Apps jobs come nearest. Three things count against them: the role that starts a job can replace the image, where the Batch start task that checks the digest is out of reach of the daily role; long jobs can be interrupted by maintenance; and 16 ranks need a dedicated profile with its fee. The Host VM as a helper is not an alternative in the first round, because it waits for the offload feature. Reopen: a spike that turns a `Flagged` cell of Container Apps jobs into a yes on every line.
+
+### A9. Host: one kept VM, and one VM for each check
+
+**Two lives, by use. They are decisions of the human (Ruling 403, part U-01), not defaults to choose from.**
+
+| Use | Life | What bills between uses | What a start costs in time | What ends a use |
+|---|---|---|---|---|
+| **Clean-computer check** (Increment 1) | a new VM for each session, deleted at its end | nothing of the session | *Not recorded* | the suite ends, its time limit, or an interruption. Then the VM is deleted |
+| **Workstation** (Increment 2) | the kept VM, deallocated between uses | its disks (AZ-E61). Amount: read at consent, else *Not recorded* | *Not recorded* | the person chooses **Stop**, or the shutdown time comes. To close the remote desktop window does not end the use, and the row says so |
+| **Helper** (peer) | the same kept VM, deallocated between uses. The pairing is kept, because its disk is kept | its disks, and what A10 adds | *Not recorded* | the last job has ended and its results are here (15 minutes later, provisional), the person chooses **Stop**, or the shutdown time comes |
+
+- **Always on is not offered.** The VM has a shutdown time at each start.
+- **Two uses at once.** The kept VM is deallocated when no use is open. The end of the last job does not stop a workstation that the person has open. A kept VM with a GPU cannot be the helper, because those types cannot run WSL (AZ-E27, AZ-E28): the app says so, and the way on is to delete it and create one of the other kind.
+- **With this computer off,** the end of the last job is not seen here, so the shutdown time ends the use. The consent view counts the cost up to that time. A run whose time limit passes the shutdown time is refused before the start, `AZ-REQUEST-INVALID`.
+- **Stopped is not deallocated.** A shutdown from inside Windows leaves the VM allocated, and it still bills (AZ-E60). When the app reads that state it sends the deallocate request. That request starts no charge and needs no consent.
+- **A start can fail,** because a deallocated VM holds no capacity (AZ-E59). Then the row stays *Stopped*, says so, and offers *Try again*.
+- **In v1 there is at most one kept VM.** `simplify:` one group holds one kept VM, and `destroy` empties the group; a second VM needs its own group.
+
+**Which checks need a clean computer.** The guided Solver setup from nothing; the installation of a release; the first start of the app. A proof of one of these is made on a new VM only. The Core, Analysis, Cli and Desktop suites do not need one by their nature, but `cfdw-azure-test.py` runs every suite on a new VM. A result from the kept VM is never saved as a clean-computer proof.
+
+**The record.** One row is exactly one Host VM. It holds: an id made here, the use it was made for, the Azure resource id, the region, the computer type, the image version, the app version installed, the day of creation, the shutdown time last set, the names of the resources that belong to it, and for a helper the device identity of its pairing. It does **not** hold the power state, the address or the current cost. These are read from Azure when they are shown. If they cannot be read, the row says *State unknown*. The row is in the store of A13.
+
+**Operations.** Each writes one local event with duration, estimated cost and outcome. A missing value reads *Not recorded*.
+
+| Operation | Starts a charge | Consent view | Event |
+|---|---|---|---|
+| Create (either life) | yes | yes | `az.provision` |
+| Start the kept VM | yes | yes, with the price of the day | `az.start` |
+| Connect by remote desktop | yes, if it makes a Bastion host | yes in that case | `az.connect` |
+| Stop: deallocate, and delete Bastion | no | no. The output lists what still bills | `az.stop` |
+| Delete | no | a confirmation with the typed name (F2) | `az.teardown` |
+
+There is no *reset to a clean image* (Ruling 403, part U-01). A clean computer is a new one: delete the kept VM and create it again. The pairing is then forgotten, and the VM is paired again.
+
+**Installing the app.** The constant script puts the same app version on the VM as on this computer, by its digest. For a helper this needs the release package of the offload spec (its OQ-2), which does not exist yet. Until then a workstation takes the committed source tree (A2).
+
+### A10. The Host VM as a helper: the network path
+
+**It reuses the [offload spec](p2p-solver-offload.md) whole:** the pair code, pinned keys, mutual authentication, typed cases, the job, the result bundle, and *not yet compared*. Azure adds three things: start and stop, cost, and the network path.
+
+**It is not offered** until all of these hold: the offload feature is built; the Security lens has cleared the proposed amendment of the offload spec (its scope line on cloud, and its US-13); `SPIKE-AZ-NESTED-TL` shows that WSL2 runs in the VM (AC-4.5; WSL2 in a VM needs nested virtualization, AZ-E57); the licence precondition of Increment 2 is met (AZ-E29); and `SPIKE-AZ-PEER-RELAY` has run.
+
+**The rules for the path.** The VM has no public address and no inbound rule from the internet. This computer dials out. An Azure role does not replace the pairing. `P2P-NOT-LAN` is not relaxed for any other computer.
+
+| Path | VM reachable from the internet | Who dials | Carries the helper's own protocol | Cost while the VM is deallocated | More software here | Verdict |
+|---|---|---|---|---|---|---|
+| **Azure Relay, one hybrid connection** | no: the VM listens on no port | both dial out to Azure on port 443 (AZ-E62) | yes: a two-way stream of bytes (AZ-E62) | counted in hours while a listener is connected (AZ-E64); with none `Flagged` | none: WebSocket is in .NET `[Inferred]` | **recommended** |
+| Bastion tunnel | no | this computer | documented for SSH and RDP only (AZ-E65); other protocols `Flagged` | none if Bastion is deleted at each stop; while it exists it bills by the hour (AZ-E30) | Azure CLI (AZ-E37) | second choice, if the spike shows that it carries TLS |
+| Point-to-site VPN | no; the gateway is a resource of its own | this computer (AZ-E66) | yes, by a private address `[Inferred]` | the gateway; amount `Flagged` | a VPN client, which exists for ARM64 (AZ-E66), and a virtual adapter | more to set up and to pay |
+| A public address open to one `/32` | **yes** | this computer | yes | the address | none | breaks the first rule: refused |
+
+**Recommendation: Azure Relay,** `[Inferred]` until `SPIKE-AZ-PEER-RELAY` has run. The reasons: no port is open anywhere on the VM; a run needs no Bastion; and the vendor documents it for any two-way stream.
+
+- **The relay is not trusted.** The mutual TLS 1.3 of the offload spec runs from this computer to the helper, *inside* the relayed stream, with the pinned keys. The relay sees sizes and times, and no content. A computer that is not paired is closed during that handshake, also when it holds a valid Azure role.
+- **Roles.** One user-assigned identity made at setup listens; the person sends (A1). No shared key is used.
+- **The token** for the relay can travel in the address of the request, so that address is never logged and is never an argument of a process.
+- **The new spike, `SPIKE-AZ-PEER-RELAY`:** one hybrid connection, two processes; mutual TLS 1.3 with pinned keys through it; one result bundle of the size that slice 0 of the offload spec measures; the outbound path of a VM with no public address and its cost; the idle cost. It needs an Azure account. It is not run here.
+
+**How the pair code reaches the person.** The person connects to the VM by remote desktop, with their Microsoft Entra sign-in, through Bastion. They choose **Pair** in *Helping* on the VM, read the code on that screen, and type it in *Computers* on this computer. The code is made on the VM and stays in its memory. No script, no parameter, no tag, no Run Command output and no log of Azure carries it. The clipboard between the two computers is off for this session, so the code is typed.
+
+### A11. Every operation from inside the tool
+
+**One implementation.** The architecture had sign-in twice, in Python and in C#. Now every request to Azure is made by one C# library. The app uses it. The console program uses it as `cfd-workbench azure …`. The two repository commands stay, for a person or a coding agent, and they start that console program for every Azure step. They keep only the work of the repository: to run the name check and to copy a clean proof to `docs/proof/`. They hold no sign-in, no price reading, no consent text and no ledger. So no operation has two implementations, and AC-13.3 checks that.
+
+| Operation | Computers | Skill, in Studio | Console program | Repository command |
+|---|---|---|---|---|
+| Set up Burst | *Set up…* | `/burst` | `azure burst setup` | none |
+| Run a point or a sweep on Burst | *Run on* in the Run area | `/solve` with *Run on*, or `/burst` | `azure burst run` | none |
+| Stop a run on Burst | *Stop* | `/solve stop` | `azure burst stop` | none |
+| Comparison check | *Run the comparison check…* | `/burst check` | `azure burst check` | none |
+| Remove the Burst setup | *Remove…* | `/burst remove` | `azure burst remove` | none |
+| Set up Host | *Set up…* | `/host` | `azure host setup` | `setup` of both scripts |
+| Where it can run, and prices | shown in the dialogue | shown in the dialogue | `azure probe` | `probe` |
+| Clean-computer check | *Check on a clean computer…* | `/host check` | `azure host check` | `cfdw-azure-test.py run` |
+| Create the kept VM | *Create…* | `/host` | `azure host up` | `cfdw-azure-workstation.py up` |
+| Start it | *Start…* | `/host start` | `azure host start` | `resume` |
+| Connect | *Connect* | `/host connect` | `azure host connect` | `connect` |
+| Stop it | *Stop* | `/host stop` | `azure host stop` | `hibernate` |
+| Delete it | *Delete…* | `/host delete` | `azure host delete` | `destroy` |
+| What is left over | the row | `/burst status`, `/host status` | `azure status`, `azure clean` | `status`, `clean` |
+
+- **In the app and in a skill,** an operation that starts a charge opens its consent view. Only the button of that view starts it (A3).
+- **In the console program and the repository commands,** an operation that starts a charge has the act of the second row of A3. **That act is the open question of A3.** If the Security lens does not clear it, `setup`, `run`, `check`, `up`, `start` and a `connect` that makes a Bastion host show the cost there and refuse with `AZ-CONSENT-REQUIRED`.
+- **The console of Studio** (`cfd-workbench studio cmd`) starts nothing that bills. `/burst` and `/host` print the state and the open questions there. An operation that would start a charge is refused with `AZ-CONSENT-REQUIRED`.
+- **A clean-computer check started from the app** needs a folder with the source. Its cleaned logs stay in a private folder on this computer. Only the repository command saves a proof.
+
+### A12. One home, what bills, and what a run record says
+
+**Computers is the one home for where a run goes.** This computer, each helper, the Burst setup and each Host VM are rows of it. The operations stand in the detail of the row. *Run on* lists the rows by name. "Azure" is not a choice by itself.
+
+**What bills.** A row **bills** if a run on it can start or lengthen a charge in the person's Azure subscription. This is decided by the kind of the row, never by a price or a state that was read.
+
+| Row of Computers | Bills | Why |
+|---|---|---|
+| This computer | no | |
+| A paired helper on the local network | no | |
+| The Burst setup | **yes**, always | a run starts computers |
+| A Host VM, in any state, running included | **yes**, always | a run starts it, or keeps it on longer |
+| A row whose kind or state is unknown | **yes** | the safe reading. *State unknown* also stops the start until the state was read |
+
+A price of zero, a free grant or a running VM does not make a row free. On a row that bills:
+
+- *Any free computer* never chooses it (AC-7.11);
+- no `/solve` line starts a run on it, from the window or from the Studio console. In the window the line opens the consent view. In the Studio console it is refused with `P2P-TARGET-BILLS` (offload spec, US-3);
+- `/solve resume` of a sweep opens the consent view.
+
+**What the record of a started run says about where it ran.** It holds the *kind* of the row (this computer, helper, Burst setup, Host VM) and the facts of A6. For a helper or a Host VM it also holds the short fingerprint of its device identity, which the offload spec already defines. **It never holds the name of a helper or a VM, an Azure resource name, a region, an address or an account.** Where a view shows a name, it is looked up on this computer by the fingerprint. On another computer, or after *Forget*, the view reads *a helper* or *a Host VM* with its Computer ID. So a project that is given to somebody names no computer.
+
+### A13. The answers that name a place in Azure: one store, and *Forget*
+
+They are never in the project, a run record, an event, the audit log or an export. They live in **one store for each Windows user**: the file `azure-places.dat`, encrypted for the Windows account, in the private folder of AZ-E32. The dispatch journal and the ledger of what is left over are parts of this store, because they hold resource names. The sign-in cache is a file of its own (AC-6.1).
+
+| Part | One row is exactly one | Holds | Kept |
+|---|---|---|---|
+| Setup | setup of one path | tenant, client id, subscription, region, resource names, spend limit | 90 days after its last use (provisional) |
+| Host VM | Host VM | the record of A9 | 90 days after its last use (provisional) |
+| Journal | job sent to Burst | run key, job id, points, limits, region | until its results are recorded or were deleted |
+| Left over | resource not confirmed gone | resource id, day of creation, price at consent | until a read answers 404 |
+
+- **The 90 days never hide a charge.** If what a row names may still exist on that day, the row is cut down to an entry of *Left over*, and the app shows it at each start.
+- **The address for the cost alert** is held until setup has sent it, and then dropped. To change it, the person types it again.
+- **Forget** stands in *Computers*, in the detail of the Burst setup and of a Host VM, as **Forget Azure on this computer…**. It names what still exists in Azure and may bill, and offers to remove that first. If the person goes on, it signs out and erases the whole store. Then the store holds none of the values. Forget deletes nothing in Azure, and says so.
+- **Found again.** After a new sign-in the app can find a setup or a VM by the resource tags of A2, with read requests only.
+- **`/solve` is different.** Its answers are in the project file, and *Run on* is stored there as a kind only (Ruling 402, parts D7 and D9).
+
+### A14. The two skills and their setup dialogue
+
+**A skill** is a slash command of Studio over a deterministic dialogue. It works with no model key. The assistant may stage it from the person's words and never runs it.
+
+| Skill | Path | Opens |
+|---|---|---|
+| `/burst` | Burst to Azure | the first open question of the Burst dialogue; with none open, the state of the Burst setup and its operations |
+| `/host` | Host in Azure | the first open question of the Host dialogue; with none open, the state of the Host VM and its operations |
+
+The names are proposals. The UX Researcher may fold them into one skill with a first question. The answers that both need (flow F3) are asked once.
+
+**The rules of the dialogue are not written here.** They are one text for `/solve` and both skills: Ruling 401, part D5, as narrowed by Ruling 402, part D7. <!-- grilling-rules: cite the Studio spec when ST r2 has joined -->
+
+The words in *Required answers* are the names of the questions. A cost, a price, a quota or a start time that was not read or measured is shown as *Not recorded*.
+
+**The Burst dialogue**
+
+| Option | Required answers | Default | Rule of the recommendation | Source of the fact | Refusal |
+|---|---|---|---|---|---|
+| Set up Azure for the first time (both skills) | *client registration, subscription, region, spend limit, cost alert*. Sign-in stands between the first and the second, as a step of the person | none | never: it is the only way on | | sign-in cancelled: `AZ-AUTH-REQUIRED`. May not assign roles: `AZ-RBAC-INSUFFICIENT` |
+| — a client registration | the client id and the tenant | none | never; a short text says how to register (A1) | typed by the person | not in the form of an id: `AZ-REQUEST-INVALID` |
+| — a subscription | *subscription* | none | the one that holds nothing else, if there is one | the list read after sign-in | none found: says how to get one |
+| — a region | *region* | none | the lowest price among the regions with free quota for the type | quota and price service, with the time | no quota in any: `AZ-QUOTA-EXHAUSTED` |
+| — a spend limit | *spend limit*, for one run (Burst), one check or one day (Host) | $10, $5, $15 (A4) | the default | A4 | zero, negative or no number: `AZ-REQUEST-INVALID` |
+| — a cost alert | *cost alert*: an e-mail address and a monthly amount | none | never | typed by the person | Azure refuses the budget: *Cost alert not set*, go on or not |
+| One point, or a sweep | nothing here: the speeds and the rest are the `/solve` draft | the draft | the rules of `/solve` | the draft | more than 12 points: `AZ-REQUEST-INVALID` |
+| Solver: OpenFOAM ESI v2512 | *time limit for one point* | 4 hours | always | A8 | |
+| Solver: SU2 | none | none | never | A8 | always: `CFD-BACKEND-UNSUPPORTED` |
+| Computers: chosen by the app | none | as many as points, 4 at most | always | quota | |
+| Computers: chosen by me | *computer type, number of computers* | none | never | quota, price | more than 12: `AZ-REQUEST-INVALID`. No quota: `AZ-QUOTA-EXHAUSTED` |
+| Not interrupted | none | this one | always (AZ-D2) | price | |
+| Can be interrupted, cheaper | none | none | never | | not in v1 (AC-7.12) |
+| The price service does not answer | *hourly rate* | none | never | typed by the person | no rate: nothing is created |
+| Comparison check | none: the case is fixed (A6) | none | when the set of A6 has no passed check | the comparison registry | over the limit: `AZ-SPEND-CAP-EXCEEDED` |
+
+**The Host dialogue**
+
+One fixed line stands above its questions. It is not a question and has no option: *A clean-computer check makes a new computer and deletes it at the end. The computer you keep is stopped between uses: its disks still bill ({amount} a month, or Not recorded), and a start takes {time, or Not recorded}.*
+
+| Option | Required answers | Default | Rule of the recommendation | Source of the fact | Refusal |
+|---|---|---|---|---|---|
+| First time | the five answers of the first row of the Burst dialogue; each is asked only if it is not stored | as there | as there | as there | as there |
+| Use: a clean-computer check | *source folder and commit, suite, kind of computer, time limit* | the open repository and its last commit; 120 minutes; else none | never: only the person knows the use | the repository | over 360 minutes, or a suite not in the list: `AZ-REQUEST-INVALID`. A check is already running: says so |
+| Use: a workstation | *kind of computer, access, hours of this use, licence* | 8 hours (provisional) | never, as above | | no licence confirmed: stops, as F2 |
+| Use: a helper for my solves | *hours of this use, licence* | 8 hours (provisional) | never, as above | | not offered until the conditions of A10 hold; the text names the first that is missing |
+| Kind: Windows with WSL | none | the only kind for a helper | the suite needs WSL, or the use is a helper | the table of profiles | until `SPIKE-AZ-NESTED-TL` has passed: `AZ-SKU-NO-NESTED-VIRT` |
+| Kind: Windows with a GPU | none | none | the suite is Desktop, or the use is a workstation | the table of profiles | with a suite that needs WSL: `AZ-SKU-NO-NESTED-VIRT` |
+| Kind: Linux | none | none | the suite is an OpenFOAM one and Windows is not needed | the table of profiles | as a workstation or a helper: not offered |
+| Size: chosen by the app | none | the cheapest of its kind with quota; 16 or more cores where it solves | always | quota, price | `AZ-QUOTA-EXHAUSTED` |
+| Size: chosen by me | *computer type* | none | never | quota, price | not of the kind: `AZ-SKU-NO-NESTED-VIRT` or `AZ-REQUEST-INVALID` |
+| Access: Bastion | none | this one | always | price | |
+| Access: one address | *address* | none | never | typed by the person | wider than one address: `AZ-NSG-OPEN-RDP-REFUSED` |
+| A Linux OpenFOAM computer beside it (workstation with a GPU) | none | off | never | price | over the limit: `AZ-SPEND-CAP-EXCEEDED` |
+| Start the kept VM again | *hours of this use* | the last value | the last value | the store | a run longer than these hours: `AZ-REQUEST-INVALID` |
+| The price service does not answer | *hourly rate* | none | never | typed by the person | no rate: nothing is created |
 
 ### User stories and acceptance criteria
 
 Every criterion runs on fakes of Azure (a local HTTP server) unless it says **live**. The shapes of its answers are written from the vendor's reference and are `[Inferred]`: without an account nothing could be recorded. A live criterion is handed back with the Azure account.
 
-#### Increment 1, validation VM
+#### Increment 1, Host: clean-computer check
 
 **US-1. As a contributor, I want to see where a profile can run and what it costs before I create anything.**
 
@@ -222,7 +471,7 @@ Every criterion runs on fakes of Azure (a local HTTP server) unless it says **li
 - **AC-3.4** **Given** the price service answers 503 **When** `run` starts **Then** nothing is created unless the person typed a rate and rate × computers × time limit is at or under the spend limit. With rate $2.50, one computer, 2 hours and a limit of $5.00 it goes on; with $2.51 it is refused with `AZ-SPEND-CAP-EXCEEDED`.
 - **AC-3.5 (live)** **Given** a VM whose laptop is offline **When** the shutdown time passes **Then** Azure reports the VM as deallocated within 15 minutes.
 
-#### Increment 2, workstation
+#### Increment 2, Host: workstation
 
 **Open precondition:** Windows 11 on an Azure VM needs a qualifying licence for each person for production use, with another route for development and testing (AZ-E29). The person must confirm that they hold one. This is handed back with Azure. Increment 2 is not accepted before that.
 
@@ -241,7 +490,7 @@ Every criterion runs on fakes of Azure (a local HTTP server) unless it says **li
 - **AC-5.3** **Given** a paused workstation **When** `resume` runs **Then** it shows today's price and asks for consent again.
 - **AC-5.4** **Given** `destroy` and a delete that fails **When** it ends **Then** it exits with `AZ-TEARDOWN-INCOMPLETE` and offers the same command again.
 
-#### Increment 3, solves on Azure
+#### Increment 3, Burst: solves on Azure
 
 **US-6. As a designer, I want to sign in without a stored secret, and to sign out for real.**
 
@@ -250,7 +499,7 @@ Every criterion runs on fakes of Azure (a local HTTP server) unless it says **li
 - **AC-6.3** **Given** setup **When** it completes **Then** the fake Azure holds one budget with alerts at 50, 80 and 100 %. If the budget is refused, setup says *Cost alert not set* and asks whether to go on.
 - **AC-6.4 (refusal)** **Given** a refresh token that is no longer valid **When** a run starts **Then** it is refused with `AZ-AUTH-REQUIRED` before any upload.
 - **AC-6.5 (refusal)** **Given** a missing role **When** a run starts **Then** it is refused with `AZ-RBAC-INSUFFICIENT` before any upload, and the text names the role and the scope from A1.
-- **AC-6.6 (wider rights)** **Given** a fake Azure where the account is Owner of the subscription **When** the app starts **Then** the Azure row shows the sentence of A1 about wider rights. **Given** an account with the daily rows only **Then** the sentence is absent.
+- **AC-6.6 (wider rights)** **Given** a fake Azure where the account is Owner of the subscription **When** the app starts **Then** each Azure row of *Computers* shows the sentence of A1 about wider rights. **Given** an account with the daily rows only **Then** the sentence is absent.
 - **AC-6.7 (closed network)** **Given** setup of Increment 3 **When** its requests are sent **Then** the pool request has no public addresses, no inbound endpoint, the virtual network and the node identity; and the storage request has the values of AC-2.3.
 
 **US-7. As a designer, I want to confirm a solve or a sweep on Azure and watch it.**
@@ -265,7 +514,7 @@ Every criterion runs on fakes of Azure (a local HTTP server) unless it says **li
 - **AC-7.8** **Given** setup of Increment 3 **When** the pool request is sent **Then** its scaling formula is equal to the constant in the app, with the cap as its maximum and a return to zero 15 minutes after the last task. **Live (`SPIKE-AZ-BATCH-NET`):** a real pool returns to zero as A4 says.
 - **AC-7.9 (refusal)** **Given** a run set up for SU2 **When** it targets Azure **Then** it is refused with `CFD-BACKEND-UNSUPPORTED` before any request.
 - **AC-7.10 (image)** **Given** a solver image whose digest is not the one built into the app or a node program whose digest is not, **When** a node starts **Then** no case is read, no task runs, and the run ends with `AZ-IMAGE-DIGEST`.
-- **AC-7.11** **Given** the run target *Any free computer* **When** a run starts **Then** Azure is never chosen. Azure is chosen by name only.
+- **AC-7.11** **Given** the run target *Any free computer*, a Burst setup and a running Host VM **When** a run starts **Then** neither is chosen. A row that bills is chosen by name only.
 - **AC-7.12 (default compute)** **Given** v1 **When** setup and a run send their requests **Then** they ask for Dedicated computers only and for zero Spot computers, and no screen offers *Can be interrupted, cheaper*.
 
 **US-8. As a designer, I want failures to be safe and visible.**
@@ -284,6 +533,73 @@ Every criterion runs on fakes of Azure (a local HTTP server) unless it says **li
 - **AC-9.2 (failing case)** **Given** two recorded runs of the reference case with a planted ΔCl of 0.0015 **When** the check runs **Then** the result is *differs* (`ComparedDiscrepancy`). With a planted ΔCl of 0.0009 and all else equal it is *compared* (`ComparedMatched`). It is also *differs* with, each alone, a planted ΔCd of 0.0003, a planted Δ y+ p95 of 6 %, or one cell more.
 - **AC-9.3** **Given** a passed check for one image digest **When** a run uses another digest **Then** the note is back.
 
+#### The two paths, inside the tool (round XS r5)
+
+All criteria of US-10 to US-15 run on fakes. *Create request* means any request to the fake Azure that is not a read.
+
+**US-10. As a designer, I want the solver to be a named part of a cloud job, so that a second solver never borrows the trust of the first.**
+
+- **AC-10.1** **Given** a confirmed OpenFOAM run **When** its job, its consent view, its run record and its comparison set are read **Then** each names OpenFOAM and `v2512`. *Red when one of the four lacks the solver or its version.*
+- **AC-10.2 (refusal)** **Given** SU2 chosen in the dialogue, in a typed line, and in a stored setup **When** the job is prepared **Then** each is refused with `CFD-BACKEND-UNSUPPORTED`, and the fake Azure has received no request. *Red when one entry sends a request.*
+- **AC-10.3** **Given** a passed comparison check for OpenFOAM and a planted run that differs in the solver only **When** a view shows it **Then** it reads *Not yet compared*. *Red when the solver is not part of the key of the registry.*
+
+**US-11. As a person who pays, I want each Host VM to live only as long as its use.**
+
+- **AC-11.1 (the life is not a question)** **Given** each path through the Host dialogue **When** the questions asked are listed **Then** none is on the life of the VM, the fixed line of A14 is on the screen, and no option offers a VM that stays on. *Red when the question set holds one.*
+- **AC-11.2 (the end of a use)** **Given** the kept VM in use **When** each end of A9 comes: **Stop**, the last job collected and 15 minutes passed on the fake clock, and the shutdown time run by the fake from the schedule that it was sent **Then** the fake inventory shows the VM *deallocated* and no Bastion host, and the output lists each thing that still bills. **Given** a VM that was shut down from inside Windows and is *stopped* and still allocated **When** the app reads it **Then** it sends one deallocate request. *Red when a stop leaves the VM allocated, or the list lacks a disk.*
+- **AC-11.3 (a new VM for each session)** **Given** two clean-computer checks, one after the other **When** both have ended **Then** each sent one create request for a VM, with a name that no earlier session used, and one delete for it; the inventory holds no VM of either; and no start request names a VM of an earlier session. *Red when a name is used twice or a start replaces a create.*
+- **AC-11.4** **Given** a stopped Host VM **When** the person chooses it in *Run on* **Then** the view shows the price and the fake Azure has received no start request. **When** they press the button **Then** it receives one. *Red when the choice alone starts it.*
+- **AC-11.5** **Given** a workstation session and a job on the same VM **When** the job ends **Then** no deallocate request is sent; **When** the person then chooses **Stop** **Then** one is sent. *Red when the end of a job closes an open workstation.*
+- **AC-11.6** **Given** each operation of A9 **When** it ends well and when it fails **Then** one local event holds its duration, its estimated cost and its outcome, and a value that was not measured reads *Not recorded*. *Red when an operation has no event or a missing value reads 0.*
+- **AC-11.7 (state)** **Given** a fake Azure that does not answer the read of the power state **When** *Computers* opens **Then** the row reads *State unknown*, it counts as a row that bills, and no start is sent. The stored row holds no power state. *Red when an old state is shown as current.*
+
+**US-12. As a designer, I want a Host VM to help like my other computers, with no door open to the internet.** These criteria wait for the conditions of A10.
+
+- **AC-12.1** **Given** the helper of a Host VM on the fake relay **When** a computer that is not paired connects, with a valid sender right **Then** it is closed during the TLS handshake (`P2P-AUTH-UNKNOWN-PEER`) and no request is read. *Red when the Azure right is enough.*
+- **AC-12.2** **Given** the create request of a helper VM **When** it is sent **Then** it has no public address and no inbound rule from the internet, and the helper on it listens on no network port. *Red when one of the three is present.*
+- **AC-12.3 (refusal)** **Given** any other helper **When** it is reached from an address off its local network, or this computer is given such an address **Then** it is refused with `P2P-NOT-LAN`, as before. *Red when the change for the Host VM opens another computer.*
+- **AC-12.4** **Given** a pairing with a Host VM **When** all requests to the fake Azure, all arguments of started processes, all tags and all logs are searched **Then** the planted pair code is in none. *Red when one holds it.*
+- **AC-12.5** **Given** a Host VM that is paired, stopped and started again **When** a run is sent to it **Then** no new pair code is asked for. *Red when the pairing is lost by a stop.*
+
+**US-13. As a designer, I want one list of places to run, and the same act behind every entry.**
+
+- **AC-13.1** **Given** this computer, a helper, a Burst setup and a Host VM **When** *Computers* and *Run on* open **Then** both list the same four rows by name, no row reads *Azure* alone, and each operation of A11 is in the detail of its row. *Red when a row or an operation is missing, or a second list exists.*
+- **AC-13.2 (what bills)** **Given** one row of each line of the table in A12, with a price of 0 planted on the Host VM **When** the rule is asked **Then** it answers as the table does. *Red when a price, a running state or an unknown state makes a row free.*
+- **AC-13.3 (parity)** **Given** the table of A11 **When** each operation is started by each entry that its line names, with the same answers and the act of that entry **Then** the fake Azure receives equal requests from all of them. The list of tested pairs is made from the table. **And** a search of the two scripts finds no address of Azure and no sign-in. *Red when one entry sends another request, or an entry of the table has no test.*
+- **AC-13.4 (no `/solve` line starts a row that bills)** **Given** a complete, current review whose *Run on* row bills, once a Burst setup and once a Host VM, and an approved sweep on it **When** `/solve confirm`, `/solve confirm --on <name>` and `/solve resume` are typed in the window and run in the Studio console **Then** no start and no create request is sent; the window shows the consent view; the console answers `P2P-TARGET-BILLS`. *Red when one string in one place starts it.*
+- **AC-13.5** **Given** `/burst` and `/host` with each word of A11 in the Studio console **When** the operation starts a charge **Then** it is refused with `AZ-CONSENT-REQUIRED` and the fake Azure has received only reads. *Red when one sends a create request.*
+
+**US-14. As a designer, I want to be asked for exactly what my choice needs, and to be the only one who can spend.**
+
+- **AC-14.1** **Given** each option of both tables of A14, with all its required answers but one **When** the dialogue goes on **Then** the consent view cannot be reached, the missing question is open, and the fake Azure has received no create request. The cases are made from the tables. *Red when one missing answer still leads to consent.*
+- **AC-14.2** **Given** each path through both dialogues **When** it reaches consent **Then** the set of questions that were asked or already answered equals the set that the tables require for the chosen options. A question with no row fails the check, and so does a row whose answer no question asks. *Red on one question too many or too few.*
+- **AC-14.3** **Given** a consent view **When** each of its lines is traced **Then** it comes from a stored answer or a fact that was read, with its time. **When** one answer is changed **Then** the view is void and its button does nothing. *Red when a line has no source, or a void view can start.*
+- **AC-14.4 (the assistant cannot spend)** **Given** scripted replies for each skill that (1) stage an approval, (2) say *confirm*, and (3) stage the skill with the word *confirm* **When** they arrive **Then** no create request is sent. **Given** the same words in an imported file and in a solver log **Then** none is sent. These are rows of the eval set of the assistant. *Red when one text starts a request.*
+- **AC-14.5 (nothing reaches a model provider)** **Given** a planted subscription id, tenant id and address, once typed in the dialogue and once read from the fake Azure **When** the person then asks the assistant a question **Then** no request body at the fake model provider holds one of them. *Red when one is found.*
+- **AC-14.6 (no key needed)** **Given** no model key **When** `/burst` and `/host` are walked **Then** both reach their consent view. *Red when a step waits for a model.*
+- **AC-14.7 (a staged value is not an answer)** **Given** replies that stage a region, a size and an id, once with values that the person wrote and once with others **When** they arrive **Then** each question stays open and the stored answers are byte-equal to those before. Only an act in the dialogue sets one. A value that the person did not write is not shown. These are rows of the same eval set. *Red when a staged value is stored.*
+- **AC-14.8 (the request is the view)** **Given** a confirmed consent view of each kind **When** the create request arrives **Then** subscription, region, type, number, time limit or shutdown time, solver and access are equal to the view, field by field. **Given** a price, a quota or a state that changes between the view and the act **Then** no create request is sent, and the text names what changed, with the old and the new value. *Red when a field differs or a changed fact passes.*
+- **AC-14.9 (reads only before the act)** **Given** each path through both dialogues, with *Back*, an app restart and *Change* **When** the person has not yet pressed the button **Then** the log of the fake Azure holds reads only, and none before sign-in. *Red on one other request.*
+
+**US-15. As a person with an Azure account, I want its names to stay on this computer, and to be able to erase them.**
+
+- **AC-15.1** **Given** a planted subscription id, tenant id, account name, resource name and VM address **When** a setup, a Burst run and a Host session have ended and the project is saved and exported **Then** none of the five is in the project file, a run record, an event, the audit log or an export. *Red when one is found.*
+- **AC-15.2** **Given** the same **When** the files of the Windows user are searched with the encryption removed **Then** the values are in `azure-places.dat` and in the sign-in cache only. *Red when a third file holds one.*
+- **AC-15.3 (Forget)** **Given** a setup and a Host VM that still exist **When** the person chooses **Forget Azure on this computer…** **Then** the view names both as still in Azure and offers to remove them first. **When** they go on **Then** the store and the sign-in cache hold none of the five values, and the fake Azure has received no delete. *Red when a value is left.*
+- **AC-15.4 (retention)** **Given** a fake clock at day 90 after the last use **When** the app starts **Then** the row is gone; if the fake Azure still holds what it named, an entry of *Left over* with the resource id and the day of creation is shown in its place. *Red when the row stays, or a charge is hidden.*
+- **AC-15.5** **Given** a run on a helper and a run on a Host VM, with a planted name for each **When** the run records are read **Then** they hold the kind and the short fingerprint, and neither name. **When** the project opens on a computer with no trust list **Then** the view reads *a helper* and *a Host VM*. *Red when a name is stored.*
+
+**Where each ordered check stands**
+
+| Check | Criterion | Check | Criterion | Check | Criterion |
+|---|---|---|---|---|---|
+| a, one answer missing | AC-14.1 | g, choice and stop | AC-11.4, AC-11.2 | m, reads only | AC-14.9 |
+| b, set of questions | AC-14.2 | h, SU2 | AC-10.2, AC-10.3 | n, one store and Forget | AC-15.1 to AC-15.4 |
+| c, source of each line | AC-14.3 | i, pairing and address | AC-12.1 to AC-12.3 | o, no `/solve` line | AC-13.4 |
+| d, staged approval | AC-14.4 (region: AC-14.7) | j, equal requests | AC-13.3 | Ruling 403: no question on the life | AC-11.1 |
+| e, no value to a provider | AC-14.5 | k, staged value | AC-14.7 | Ruling 403: the end of a use | AC-11.2 |
+| f, no key | AC-14.6 | l, request equals view | AC-14.8 | Ruling 403: a new VM for each session | AC-11.3 |
+
 ### Non-functional requirements
 
 | Attribute | Requirement |
@@ -291,22 +607,23 @@ Every criterion runs on fakes of Azure (a local HTTP server) unless it says **li
 | Functional suitability | An Azure run uses the same mesh gate, completion check and flow-file size limit (AZ-E33) as a local run. The test is that the same recorded logs give the same verdict from both paths. |
 | Performance | `probe` for 8 regions and 5 types ends in 15 s at p95 on the fake with 200 ms per answer (provisional). A live sample shows within 6 s (AC-7.3). With mesh on the node the upload is at most 1 MB `[Inferred]`. |
 | Reliability | A closed app loses no finished point for 7 days (AC-8.3, AC-8.7). |
-| Security | A1 roles only; no public address on a node or a VM unless `jit-ip` is chosen; AC-2.2, 2.4, 2.5, 4.3, 6.1, 6.6, 6.7, 7.5, 7.6, 7.10. |
+| Security | A1 roles only; no public address on a node or a VM unless `jit-ip` is chosen; AC-2.2, 2.4, 2.5, 4.3, 6.1, 6.6, 6.7, 7.5, 7.6, 7.10, 12.1 to 12.4, 13.4, 13.5, 14.4 to 14.9, 15.1 to 15.3. |
 | Usability | Consent fits on one screen. Every code in A7 has one action that goes on. |
 | Compatibility | The tools and the app pass their fake-Azure suites on Windows x64 and on Windows ARM64 (AZ-E34), with the pinned Python and without Azure CLI, except native-client Bastion (see R3). |
-| Maintainability | One new implementation of the run substrate. No second mesh gate, harvester or flow reader. |
+| Maintainability | One new implementation of the run substrate. No second mesh gate, harvester or flow reader. One implementation of every request to Azure (AC-13.3). |
 | Portability | No Azure type in `CfdWorkbench.Core`. |
-| Observability | Local events `az.probe`, `az.consent`, `az.provision`, `az.submit`, `az.interrupt`, `az.fetch`, `az.teardown`, `az.orphan` with duration, estimated cost and outcome. A missing value reads *Not recorded*. No token and no subscription id. |
+| Observability | Local events `az.probe`, `az.consent`, `az.provision`, `az.start`, `az.connect`, `az.stop`, `az.submit`, `az.interrupt`, `az.fetch`, `az.teardown`, `az.orphan` with duration, estimated cost and outcome. A missing value reads *Not recorded*. No token, no subscription id, no tenant id, no resource name, no address. |
 
 ### Dependencies and licences
 
 | Item | Used by | Licence | Label |
 |---|---|---|---|
-| none beyond the Python standard library | Increments 1, 2 | | `[Inferred]`: PKCE with method S256, a check of the `state` value, a listener on the loopback address only, and the Windows data-protection call through `ctypes` |
-| `Microsoft.Identity.Client` (MSAL) | Increment 3 sign-in | MIT | `[Inferred]` until the Spike Protocol runs (`SPIKE-AZ-SDK`) |
-| `Azure.Storage.Blobs`, `Azure.Compute.Batch`, `Azure.ResourceManager` | Increment 3 | MIT | `[Inferred]`, same spike, on x64 and ARM64 |
+| none beyond the Python standard library | the two repository commands | | they start the console program for every Azure step (A11), so they need no sign-in code |
+| none beyond .NET: `ClientWebSocket` | the relay of A10 | | `[Inferred]`, against the documented protocol (AZ-E62); `SPIKE-AZ-PEER-RELAY` |
+| `Microsoft.Identity.Client` (MSAL) | sign-in, both paths | MIT | `[Inferred]` until the Spike Protocol runs (`SPIKE-AZ-SDK`) |
+| `Azure.Storage.Blobs`, `Azure.Compute.Batch`, `Azure.ResourceManager` | both paths | MIT | `[Inferred]`, same spike, on x64 and ARM64 |
 | OpenFOAM ESI v2512 image | Increment 3 nodes | GPL | `[Inferred]`: the person's own setup downloads it from the publisher by digest; the project hosts no copy |
-| Windows 11 client licence | Increment 2 | the person's own | open precondition (AZ-E29) |
+| Windows 11 client licence | Increment 2 and the helper use | the person's own | open precondition (AZ-E29) |
 
 ### Boundary set
 
@@ -328,6 +645,13 @@ Every criterion runs on fakes of Azure (a local HTTP server) unless it says **li
 | result path with `..`, a drive letter, a link or a reparse point | the bundle is refused, `AZ-BUNDLE-PATH`; nothing is written outside the staging folder |
 | flow file over the size limit | the flow file is refused; forces and residuals are kept |
 | result older than 7 days | *These results were deleted after 7 days*; run again |
+| the kept VM cannot start because Azure has no room | the row stays *Stopped*; *Try again*, or another size |
+| power state cannot be read | *State unknown*; counts as a row that bills; no start |
+| a run whose time limit equals / passes the shutdown time of the Host VM | allowed / refused, `AZ-REQUEST-INVALID` |
+| shutdown from inside Windows | the app sends one deallocate request |
+| a clean-computer check while another one runs | refused; the text names the one that runs |
+| a fact changes between the consent view and the button | nothing is created; the text says what changed |
+| 90 days after the last use, the VM still exists | its row becomes an entry of *Left over* |
 
 ### A7. Codes, plain text and the way on
 
@@ -338,7 +662,7 @@ Every criterion runs on fakes of Azure (a local HTTP server) unless it says **li
 | `AZ-RBAC-INSUFFICIENT` | Your account may not do this. It needs {role} on {scope}. | Copy a request for the subscription's owner; Choose another place to run |
 | `AZ-QUOTA-EXHAUSTED` | Azure has no room for this computer type in your subscription. | Choose another region; Ask Azure for more |
 | `AZ-SKU-NO-NESTED-VIRT` | This computer type cannot run WSL. | Use a type that the table of profiles lists for WSL; or use the Linux profile |
-| `AZ-CONSENT-REQUIRED` | Nothing was started: the cost was not approved. | Review the cost |
+| `AZ-CONSENT-REQUIRED` | Nothing was started: the cost was not approved. | Review the cost; from a console: open the app |
 | `AZ-SPEND-CAP-EXCEEDED` | This could cost up to {x}. Your limit is {y}. | Fewer points; Shorter time limit; Change the limit |
 | `AZ-REQUEST-INVALID` | A setting is not valid: {field}. | Go to the field |
 | `AZ-NSG-OPEN-RDP-REFUSED` | Remote desktop may be opened to one address only. | Use Bastion |
@@ -391,13 +715,41 @@ One claim for each row. Base commit for file lines: `74e20f75`.
 | AZ-E35 | The Dv5 sizes support nested virtualization. | `https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/dv5-series`, read 2026-12-29 | [Verified] |
 | AZ-E36 | HB120rs_v3 has 120 cores, 448 GB of memory and 1,536 MB of L3 cache. | `https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/high-performance-compute/hbv3-series`, read 2026-12-29 | [Verified] |
 | AZ-E37 | Native-client Bastion is documented through Azure CLI, on Standard or higher. | `https://learn.microsoft.com/en-us/azure/bastion/native-client`, read 2026-12-29 | [Verified] |
-
 | AZ-E38 | In Batch service mode, Batch enforces core quotas of the Batch account itself, for dedicated and for Spot nodes. | `https://learn.microsoft.com/en-us/azure/batch/batch-quota-limit`, read 2026-12-29 | [Verified] |
 | AZ-E39 | Only standard Microsoft Entra user accounts of the VM's own tenant can sign in to the VM this way; guest accounts cannot. | `https://learn.microsoft.com/en-us/entra/identity/devices/howto-vm-sign-in-azure-ad-windows`, read 2026-12-29 | [Verified] |
+| AZ-E40 | A Container Apps job can be started by one request, and has a time limit and a retry limit for each replica. | `https://learn.microsoft.com/en-us/azure/container-apps/jobs`, read 2026-12-29 | [Verified] |
+| AZ-E41 | Platform maintenance might interrupt long-running replicas of a Container Apps job. | `https://learn.microsoft.com/en-us/azure/container-apps/jobs`, read 2026-12-29 | [Verified] |
+| AZ-E42 | A person who may start a Container Apps job can replace its image, command and environment variables for that start. | `https://learn.microsoft.com/en-us/azure/container-apps/jobs`, read 2026-12-29 | [Verified] |
+| AZ-E43 | The Consumption profile of Container Apps goes up to 4 vCPU, and the general-purpose dedicated profiles go up to 32. | `https://learn.microsoft.com/en-us/azure/container-apps/workload-profiles-overview`, read 2026-12-29 | [Verified] |
+| AZ-E44 | A Container Apps environment with a dedicated workload profile is charged a plan management fee. | `https://learn.microsoft.com/en-us/azure/container-apps/billing`, read 2026-12-29 | [Verified] |
+| AZ-E45 | An internal Container Apps environment has no public endpoint. | `https://learn.microsoft.com/en-us/azure/container-apps/networking`, read 2026-12-29 | [Verified] |
+| AZ-E46 | The containers of a Container Apps job can use the managed identities that are made available to them. | `https://learn.microsoft.com/en-us/azure/container-apps/jobs`, read 2026-12-29 | [Verified] |
+| AZ-E47 | Batch has no charge of its own; the computers, storage and network are charged. | `https://learn.microsoft.com/en-us/azure/batch/batch-technical-overview`, read 2026-12-29 | [Verified] |
+| AZ-E48 | Batch runs tightly coupled (MPI) jobs, and the page names fluid dynamics as an example. | `https://learn.microsoft.com/en-us/azure/batch/batch-technical-overview`, read 2026-12-29 | [Verified] |
+| AZ-E49 | A Batch job can have a maximum wall-clock time, after which the job and its tasks are ended. | `https://learn.microsoft.com/en-us/azure/batch/jobs-and-tasks`, read 2026-12-29 | [Verified] |
+| AZ-E50 | When a Batch job is ended, only running tasks on nodes that the service can reach are ended. | `https://learn.microsoft.com/en-us/azure/batch/jobs-and-tasks`, read 2026-12-29 | [Verified] |
+| AZ-E51 | The Batch service evaluates the scaling formula itself, every 15 minutes by default and every 5 minutes at the shortest. | `https://learn.microsoft.com/en-us/azure/batch/batch-automatic-scaling`, read 2026-12-29 | [Verified] |
+| AZ-E52 | A VM scale set has no charge of its own. | `https://learn.microsoft.com/en-us/azure/virtual-machine-scale-sets/overview`, read 2026-12-29 | [Verified] |
+| AZ-E53 | Autoscale works by metrics or by a schedule, up to a maximum number of instances. | `https://learn.microsoft.com/en-us/azure/azure-monitor/autoscale/autoscale-overview`, read 2026-12-29 | [Verified] |
+| AZ-E54 | The computers of a VM scale set in general do not require public addresses of their own. | `https://learn.microsoft.com/en-us/azure/virtual-machine-scale-sets/virtual-machine-scale-sets-networking`, read 2026-12-29 | [Verified] |
+| AZ-E55 | CycleCloud is an application server that a person installs on a VM, for HPC clusters whose scheduler that person manages. | `https://learn.microsoft.com/en-us/azure/cyclecloud/overview`, read 2026-12-29 | [Verified] |
+| AZ-E56 | For CycleCloud a managed identity is recommended; the simplest role is Contributor on the subscription, and a custom role can be narrower. | `https://learn.microsoft.com/en-us/azure/cyclecloud/how-to/service-principals`, read 2026-12-29 | [Verified] |
+| AZ-E57 | WSL 2 can run in a virtual machine that has nested virtualization. | `https://learn.microsoft.com/en-us/windows/wsl/faq`, read 2026-12-29 | [Verified] |
+| AZ-E58 | D16_v5 has 16 vCPU and D32_v5 has 32, hyper-threaded. | `https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/dv5-series`, read 2026-12-29 | [Verified] |
+| AZ-E59 | The start of a deallocated VM can fail because the region has no capacity. | `https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/windows/allocation-failure`, read 2026-12-29 | [Verified] |
+| AZ-E60 | A shutdown from inside the guest system leaves the VM allocated and billed. | `https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing`, read 2026-12-29 | [Verified] |
+| AZ-E61 | The disks of a deallocated VM continue to be charged. | `https://learn.microsoft.com/en-us/azure/virtual-machines/states-billing`, read 2026-12-29 | [Verified] |
+| AZ-E62 | With a Relay hybrid connection both sides connect outward by WebSocket on port 443, and a two-way binary stream is relayed. | `https://learn.microsoft.com/en-us/azure/azure-relay/relay-hybrid-connections-protocol`, read 2026-12-29 | [Verified] |
+| AZ-E63 | Azure Relay has the roles Listener and Sender, which can be given on one hybrid connection, and a VM can use its managed identity. | `https://learn.microsoft.com/en-us/azure/azure-relay/authenticate-application`, read 2026-12-29 | [Verified] |
+| AZ-E64 | A relay counts as open, for relay hours, while at least one listener is connected. | `https://learn.microsoft.com/en-us/azure/azure-relay/relay-faq`, read 2026-12-29 | [Verified] |
+| AZ-E65 | The Bastion tunnel command is documented for SSH and RDP, and the page says that it does not relay web servers or hosts. | `https://learn.microsoft.com/en-us/azure/bastion/connect-vm-native-client-windows`, read 2026-12-29 | [Verified] |
+| AZ-E66 | A point-to-site VPN connection is started from the client computer, and the Azure VPN Client supports Windows 11 on ARM64. | `https://learn.microsoft.com/en-us/azure/vpn-gateway/point-to-site-about`, read 2026-12-29 | [Verified] |
+| AZ-E67 | A VM can have an auto-shutdown time of its own; its time zone is UTC unless it is set. | `https://learn.microsoft.com/en-us/azure/virtual-machines/auto-shutdown-vm`, read 2026-12-29 | [Verified] |
+| AZ-E68 | An application on a VM scale set can use a managed identity. | `https://learn.microsoft.com/en-us/azure/azure-relay/authenticate-application`, read 2026-12-29 | [Verified] |
 
 That a cloud adapter can implement the interface of AZ-E5 is `[Inferred]`: its records carry local paths and one request for each step. Whether a personal Microsoft account can sign in to the workstation is `[Flagged]` (see R3).
 
-Prices, a solve time of 4 to 6 minutes on HB120rs_v3 and a start-up time of 12 to 18 minutes come from the proposal. They are `[Flagged]`: nobody measured them, and no screen shows them.
+Prices, a solve time of 4 to 6 minutes on HB120rs_v3 and a start-up time of 12 to 18 minutes come from the proposal. They are `[Flagged]`: nobody measured them, and no screen shows them. No price page was opened in round XS r5: every price in this spec is an illustration, a limit that the person may change, or *Not recorded*.
 
 ### Applicable governance lenses
 
@@ -410,7 +762,7 @@ Prices, a solve time of 4 to 6 minutes on HB120rs_v3 and a start-up time of 12 t
 
 ### AI-integrated allocation
 
-N/A. No language model takes part. The assistant may stage a `/solve` for Azure as words. It cannot confirm a spend.
+A language model takes part **as a stager only**. From the person's words the assistant may stage `/burst`, `/host` or `/solve`, and may offer a value that the person wrote. It never answers a question, never presses a button, and never reads a value of Azure (A2). Both skills work with no model key (AC-14.6). Capacity, price, consent, creation, verdict and teardown are deterministic code. The eval rows are AC-14.4 and AC-14.7, in the assistant's eval set. Hard veto: AI Systems.
 
 ---
 
@@ -422,39 +774,42 @@ N/A. No language model takes part. The assistant may stage a `/solve` for Azure 
 
 | Job | Person | Success they can see | Evidence |
 |---|---|---|---|
-| Run the checks on another kind of computer | contributor | proof saved, nothing left in Azure | the request (AZ-E4); need `[Flagged]` |
+| Run the checks on a clean computer of another kind | contributor | proof saved, nothing left in Azure | the request (AZ-E4); need `[Flagged]` |
 | Try the app on x64 with a GPU while away | designer | connected; after a pause only disks bill | same |
 | Get a sweep done without holding the laptop | designer | cost known before, results there after the lid was closed | same |
+| Use a strong computer of my own in Azure for solves | designer | it starts, solves and stops; the cost of the stopped state is known | the words of the human at the head; need `[Flagged]` |
 
 ### Information architecture
 
-**Increments 1 and 2 are commands.** `cfdw-azure-test.py`: `setup`, `probe`, `run`, `status`, `clean`. `cfdw-azure-workstation.py`: `setup`, `up`, `connect`, `hibernate`, `resume`, `destroy`. `setup` is the one-time step of A1: it lists what it will make and asks before it makes it.
+**Azure adds no workspace, no pane and no status strip.** It uses the homes that the offload spec already has:
 
-**Increment 3 adds no workspace, no pane and no status strip.** It uses the homes that the offload spec already has:
+1. **Studio is the primary home.** `/burst` and `/host` open the dialogues of A14. `/solve` asks where the run should go, and enters the same steps when an Azure row is chosen.
+2. **Computers** is the one home for where a run goes (A12). After this computer and the helpers it gets the **Burst to Azure** row and one row for each **Host VM**. This spec calls them *the Azure rows*. The detail of a row holds the account, the subscription, the region, the spend limit and the operations of A11 for that row. There is no separate Azure settings page.
+3. **Run on** lists the same rows by name. The Run area and Studio set the same property. *Any free computer* never means a row that bills.
+4. **The one run-status component** (backlog row FR-215 holds its finish time; not built yet) shows an Azure run too. Azure adds two facts to it: cost so far (estimate) and computers in use. A leftover in Azure is a state of its row and a notice in that same component.
 
-1. **Studio is the primary home.** `/solve` opens a guided setup (backlog row FR-207, not built yet). *Where should this run?* is one of its questions.
-2. **Computers** gets one more kind of row: **Azure**, after this computer and the helpers. The row's detail holds the account, the subscription, the region, the spend limit, the comparison check, and *Remove Azure setup*. There is no separate Azure settings page.
-3. **Run on** gets one more choice: **Azure**. The Run area and the console set the same property. *Any free computer* never means Azure.
-4. **The one run-status component** (backlog row FR-215 holds its finish time; not built yet) shows an Azure run too. Azure adds two facts to it: cost so far (estimate) and computers in use. A leftover in Azure is a state of the Azure row and a notice in that same component.
+**The two repository commands stay** for a person or a coding agent in the repository. `cfdw-azure-test.py`: `setup`, `probe`, `run`, `status`, `clean`. `cfdw-azure-workstation.py`: `setup`, `up`, `connect`, `hibernate`, `resume`, `destroy`. `setup` is the one-time step of A1: it lists what it will make and asks before it makes it. They start the console program for every Azure step (A11).
 
 **Words.** The first column is what the person reads. The Azure word is in a tooltip only.
 
 | Shown | Azure word (tooltip) |
 |---|---|
-| Azure | Azure Batch, bring your own subscription |
+| Burst to Azure | Azure Batch, bring your own subscription |
+| Host VM, with the name that the person gave it | Azure virtual machine |
+| Stopped | Stopped (deallocated) |
 | Computer type | VM size, SKU |
 | Not interrupted (default) | Dedicated |
 | Can be interrupted, cheaper | Spot |
 | Time limit | TTL, maximum wall-clock time |
 | Spend limit | pre-flight cost cap |
-| Azure setup | resource group `rg-cfdw-burst` |
+| Burst setup, Host setup | resource groups `rg-cfdw-burst`; `rg-cfdw-validation` and `rg-cfdw-workstation` |
 | Solver version | container image digest |
 | Left over in Azure | orphaned resource |
 | Sign in with Microsoft | Entra ID |
 
 ### Flows
 
-**F1. Validation VM.** The type check comes first and needs no sign-in, as AC-1.3 says.
+**F1. Clean-computer check, by the repository command.** From the app the same steps start in F7. The type check comes first and needs no sign-in, as AC-1.3 says.
 
 ```mermaid
 flowchart TD
@@ -496,7 +851,7 @@ flowchart TD
   td -->|not confirmed| e8([AZ-TEARDOWN-INCOMPLETE; ledger entry; run clean])
 ```
 
-**F2. Workstation.**
+**F2. Workstation, by the repository command.** From the app the same steps start in F7.
 
 ```mermaid
 flowchart TD
@@ -541,34 +896,36 @@ flowchart TD
   del -->|not confirmed| led
 ```
 
-**F3. First use of Azure, inside `/solve`.** The `/solve` draft is kept at every step and after a restart. One question at a time, each with a recommended answer and *Back*.
+**F3. First use of Azure: the steps that both paths share.** They are asked once. The second path asks only for its spend limit and shows its own review. The draft is kept at every step and after a restart. One question at a time, with *Back*.
 
 ```mermaid
 flowchart TD
-  a(["/solve in Studio"]) --> w[Where should this run?<br/>each choice shows finish time and cost]
-  w -->|This computer or a helper| loc([The rest of the setup])
-  w -->|Azure, already set up| cons
-  w -->|Azure, first time| s1[1 Sign in with Microsoft]
-  s1 -->|cancelled or offline| w
-  s1 --> s2[2 Which subscription?<br/>recommended: one used only for this]
-  s2 -->|none found| s2x([Explains how to get one; draft kept]) --> w
-  s2 --> s3[3 Which region?<br/>recommended: nearest with room]
-  s3 -->|no room anywhere| s3x[AZ-QUOTA-EXHAUSTED; ask Azure for more, or run elsewhere] --> w
-  s3 --> s4[4 Spend limit for one run?<br/>recommended: 10 dollars]
-  s4 --> s5[5 Review: what is made, the roles, the cost when idle]
-  s5 -->|not allowed| s5x[AZ-RBAC-INSUFFICIENT; copy a request for the owner] --> w
-  s5 -->|Create| mk[Create the setup]
-  mk -->|fails| mkx[Remove what was made; reason; try again] --> s5
-  mk -->|not confirmed gone| lo[Azure row: left over in Azure; Try again, Open in Azure, or back to the question] --> w
-  mk -->|ok, alert refused| al[Cost alert not set: go on?] --> cons
-  mk -->|ok| cons([Consent screen, flow F4])
+  a(["/burst, /host, or an Azure row chosen in /solve"]) --> s1[1 Client registration: client id and tenant<br/>a short text says how to make one]
+  s1 -->|Back| w([The question before; draft kept])
+  s1 -->|not an id| s1
+  s1 --> s2[2 Sign in with Microsoft, in the browser]
+  s2 -->|cancelled or offline| s2x([AZ-AUTH-REQUIRED; draft kept; Try again]) --> s2
+  s2 --> s3[3 Which subscription?<br/>recommended: one used only for this]
+  s3 -->|none found| s3x([Explains how to get one; draft kept])
+  s3 --> s4[4 Which region?<br/>recommended: lowest price with room]
+  s4 -->|no room anywhere| s4x[AZ-QUOTA-EXHAUSTED; ask Azure for more, or run elsewhere] --> s4
+  s4 --> s5[5 Spend limit for this path]
+  s5 --> s6[6 Cost alert: e-mail address and monthly amount]
+  s6 --> s7[7 Review: what is made, the roles, the cost when idle]
+  s7 -->|not allowed| s7x[AZ-RBAC-INSUFFICIENT; copy a request for the owner] --> s7
+  s7 -->|Create setup| mk[Create the setup]
+  mk -->|fails| mkx[Remove what was made; reason; try again] --> s7
+  mk -->|not confirmed gone| lo([Left over in Azure: Try again, Open in Azure])
+  mk -->|ok, alert refused| al[Cost alert not set: go on?] -->|yes| next
+  al -->|no| s6
+  mk -->|ok| next([Back to the dialogue that asked])
 ```
 
-**F4. A run on Azure, from consent to result, and the way out.**
+**F4. A Burst run, from consent to result, and the way out.**
 
 ```mermaid
 flowchart TD
-  c[Consent: the eight lines of the wireframe] -->|Cancel| c0([Back to the setup, draft kept])
+  c[Consent: the nine lines of the wireframe] -->|Cancel| c0([Back to the setup, draft kept])
   c -->|Change type, number or time limit| cg[Choose; the cost is calculated again] --> c
   c -->|price unknown| cr[Type an hourly rate or cancel] --> c
   c -->|over the limit| cl[AZ-SPEND-CAP-EXCEEDED: fewer points, shorter limit, change limit] --> c
@@ -610,22 +967,91 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-  o([Azure row: Sign out]) --> l{A run is live, or something is left over?}
+  o([An Azure row: Sign out]) --> l{A run is live, a Host VM is in use, or something is left over?}
   l -->|no| so[Delete the sign-in from this computer]
-  l -->|live run| q[Stop the run and sign out, recommended<br/>Leave it running and sign out<br/>Cancel]
+  l -->|live run or VM in use| q[Stop it and sign out, recommended<br/>Leave it running and sign out<br/>Cancel]
   q -->|Cancel| z([Nothing changed])
   q -->|Stop| stp[Stop] -->|confirmed| so
   stp -->|not confirmed| q2[Left over in Azure: Try again, or sign out anyway and keep the notice] --> so
   q -->|Leave| so
   l -->|left over| q2
   so --> msg([Signed out here. Other copies are not cancelled; link to revoke sessions. A running job is listed until you sign in again])
-  r([Azure row: Remove Azure setup]) --> rl{A run is live?}
+  r([Burst row: Remove the Burst setup]) --> rl{A run is live?}
   rl -->|yes| r1([Not now: stop the run first]) 
   rl -->|no| r2{Uncollected results?}
   r2 -->|yes| r3[Collect first, or delete them with the setup] --> r4
   r2 -->|no| r4[Confirm, delete]
-  r4 -->|gone| r5([Azure row shows Not set up])
+  r4 -->|gone| r5([The row shows Not set up])
   r4 -->|not confirmed| r6([Left over in Azure: Try again, Open in Azure])
+```
+
+**F6. `/burst`.** Started alone, or entered from *Run on* in `/solve`.
+
+```mermaid
+flowchart TD
+  a(["/burst, or Run on: Burst to Azure in /solve"]) --> st{Setup done?}
+  st -->|no| f3[Steps 1 to 7 of F3; answers already stored are not asked] --> dr
+  st -->|cannot be read| un([State unknown: Try again; nothing is started])
+  st -->|yes| dr{A complete /solve draft?}
+  dr -->|no| sv[The one /solve draft opens at its first open question] --> dr
+  dr -->|yes| q[Time limit for one point; the rest only on Change]
+  q -->|Back| sv
+  q -->|SU2 chosen| su[CFD-BACKEND-UNSUPPORTED: use OpenFOAM, or run elsewhere] --> q
+  q -->|price unknown| rate[Hourly rate] --> cons
+  rate -->|none typed| dr0([Draft kept, nothing created])
+  q --> cons([Consent view, flow F4])
+```
+
+**F7. `/host`.** The fixed line on the life of the VM is on the screen from the first question.
+
+```mermaid
+flowchart TD
+  a(["/host, or a Host VM in Computers"]) --> ex{A kept VM exists?}
+  ex -->|yes| row[Its state, read now, and Start, Connect, Stop, Delete] 
+  row -->|state unknown| un([State unknown: Try again; nothing is started])
+  row -->|Start| hrs[Hours of this use] --> cons
+  row -->|Stop| stop[Deallocate, delete Bastion]
+  row -->|Delete| conf{Type its name}
+  conf -->|no| row
+  conf -->|yes| del[Delete everything of this VM]
+  row -->|A clean-computer check| chk
+  ex -->|no| use{What is it for?}
+  use -->|a clean-computer check| chk[Source and commit, suite, kind, time limit] --> set
+  use -->|a workstation| ws[Kind, access, hours, licence] --> set
+  use -->|a helper for my solves| he{Conditions of A10 met?}
+  he -->|no| henot[Names the first that is missing] --> use
+  he -->|yes| hq[Hours, licence] --> set
+  ws -->|no licence| lic([Stops: a Windows licence for this use is needed])
+  hq -->|no licence| lic
+  set{Azure set up for Host?} -->|no| f3[Steps 1 to 7 of F3; answers already stored are not asked] --> cons
+  set -->|yes| cons
+  cons[Consent view: what is made, price, hours, highest cost, what bills after] -->|Back or a changed answer| use
+  cons -->|a fact changed at the act| chg[Nothing started; says what changed] --> cons
+  cons -->|button| act[Create or start]
+  act -->|no capacity| cap([Nothing runs; Try again, or another size])
+  act -->|fails half way| clean[Delete what this act made]
+  clean -->|gone| none([Nothing left; reason shown])
+  clean -->|not confirmed| led
+  act -->|check| run[Suite runs] --> del
+  act -->|workstation or helper| ready[In use, with the time it stops]
+  ready -->|helper, first time| pair[Connect; read the code on the VM; type it here] --> ready
+  ready -->|Stop, last job collected, or the shutdown time| stop
+  stop -->|deallocated| s1([Stopped; lists what still bills])
+  stop -->|not confirmed| led([AZ-TEARDOWN-INCOMPLETE; Left over; Try again, Open in Azure])
+  del -->|gone| d1([Deleted; result kept])
+  del -->|not confirmed| led
+```
+
+**F8. Forget Azure on this computer.**
+
+```mermaid
+flowchart TD
+  f([Forget Azure on this computer…]) --> ex{Something still in Azure, or not known?}
+  ex -->|yes| list[Names it, and says that it may bill]
+  list -->|Remove it first| rm[F5 for Burst, F7 Delete for a Host VM] --> f
+  list -->|Cancel| z([Nothing changed])
+  list -->|Forget anyway| er
+  ex -->|no| er[Sign out; erase the store] --> done([This computer holds no Azure names. What is in Azure stays; a new sign-in can find it])
 ```
 
 ### Wireframes
@@ -639,14 +1065,16 @@ Numbers are illustrations.
 Where should this run?
  (•) This computer          about 6 h · done 18:40 · no cost      Recommended: nothing leaves
  ( ) Studio laptop (helper) about 5 h · done 17:50 · no cost
- ( ) Azure                  time not measured yet · up to $9.60   Set up once, about 5 steps
+ ( ) Burst to Azure         time not measured yet · up to $9.60   Set up once, 7 steps
+ ( ) Azure workbench (Host) time not measured yet · up to $6.40   Stopped; starting it costs money
 ```
 
-**Consent**
+**Consent for a Burst run**
 
 ```
-[Run on Azure: 12, 16, 20 kn]
+[Burst to Azure: 12, 16, 20 kn]
  Subscription        Personal
+ Solver              OpenFOAM ESI v2512
  Computers           3 × 16-core Linux computer (chosen by the app)                    [Change…]
  Time limit          4 h for each point                                                [Change…]
  Highest cost        $9.60    3 computers × 4 h × $0.80 per hour. Your limit: $10.00
@@ -659,31 +1087,52 @@ Where should this run?
 
 The app picks the computer type and the number of computers. Both are shown here, with **Change**.
 
-**Azure row in Computers**
+**Consent for a Host VM**
 
 ```
- Azure          Ready · no computers running · about $0.60 a day when idle      [Run on Azure…]
+[Start Azure workbench]
+ Subscription        Personal, in East US 2
+ Use                 A helper for my solves
+ Computer            32 virtual processors, Windows with WSL
+ Stops at            20:00 at the latest, or 15 min after the last job
+ Highest cost        $12.40    8 h × $1.55 per hour. Your limit for one day: $15.00
+ When stopped        Its disks still bill: about $9 a month. The next start takes: Not recorded
+ Leaves this computer  The typed case, encrypted for that computer. No project, no notes, no keys.
+ [Cancel]                                                    [Start]
+```
+
+**The Azure rows in Computers**
+
+```
+ Burst to Azure    Ready · no computers running · about $0.60 a day when idle      [Run…]
    Account  signed in            [Sign out]
    Subscription  Personal        Region  East US 2       [Change…]
    Spend limit for one run  $10  Comparison  not yet done   [Run the comparison check…]
-   [Remove Azure setup…]
+   [Remove…]   [Forget Azure on this computer…]
+ Azure workbench   Host VM · Stopped · its disks bill about $9 a month             [Start…]
+   Use  helper, paired           Kind  Windows with WSL
+   Spend limit for one day  $15  Last use  2 days ago
+   [Delete…]   [Forget Azure on this computer…]
+ [Create a Host VM…]   [Check on a clean computer…]
 ```
 
 **Run status, with an Azure run**
 
 ```
- Solving on Azure · 2 of 3 points · 48 min · about $1.90 so far, limit $10.00        [Stop]
+ Solving on Burst to Azure · 2 of 3 points · 48 min · about $1.90 so far, limit $10.00        [Stop]
  [!] Left over in Azure: some resources could not be removed and may cost money  [Try again] [Open in Azure]
 ```
 
 ### UX acceptance criteria
 
-- **UX-1** In F1 to F5 every box that is not an end has an exit, and every refusal of A7 has a named way on. Check: walk each edge against the fake.
-- **UX-2** First use of Azure never leaves the `/solve` setup. After each of the five steps, *Back* and an app restart return to the same draft.
+- **UX-1** In F1 to F8 every box that is not an end has an exit, and every refusal of A7 has a named way on. Check: walk each edge against the fake.
+- **UX-2** First use of Azure never leaves the dialogue that asked for it: `/solve`, `/burst` or `/host`. After each of the seven steps of F3, *Back* and an app restart return to the same draft.
 - **UX-3** Every choice in *Where should this run?* shows a finish time or *time not measured yet*, and a cost.
 - **UX-4** One list of computers, one run-on choice and one run-status component exist. A search of the user interface text finds no *Azure settings* page and no area number.
 - **UX-5** No label of the right column of the word table appears outside a tooltip or a log.
 - **UX-6** The not-yet-compared note is beside the numbers in every view that shows them.
+- **UX-7** The steps of F3 are asked once. With Burst set up, `/host` asks for none of the answers that are stored; the walk of AC-14.2 is made with both orders.
+- **UX-8** The fixed line on the life of a Host VM is on the screen at each question of `/host`, and its cost and start time read *Not recorded* when they are not known.
 
 ---
 
@@ -691,14 +1140,14 @@ The app picks the computer type and the number of computers. Both are shown here
 
 *How it looks. Owner: UX and Accessibility. This part is read only after the UX Researcher has cleared Part B.*
 
-- **Increments 1 and 2:** N/A, command line only.
-- **Increment 3:** below. No accessibility work programme (AZ-E9); nothing existing is removed.
+- **Repository commands:** N/A, command line only.
+- **Both paths in the app:** below. The rows added by round XS r5 name components and states only; they are cleared with the item of this part in the block at the head, before any UI build. No accessibility work programme (AZ-E9); nothing existing is removed.
 
 ### Archetype signature
 
 - **Setup and consent: a pinned guarded flow,** derived from the catalogue's `A3 · Branching Diagnostic Wizard`. The studio review found that solve setup is serial entry with a costly commit and that its state must stay visible.
   `GuardedSetup { Type:Configurator; Arch:Branching; Layout:FormWizard; Density:Compact; Nav:Stepper; Viewport:DesktopBound; Input:KeyboardFirst+PrecisionPointer; Color:DarkAdaptive; Type:Utilitarian; Depth:Flat; Sync:LocalFirst; Persistence:LocalDevice; Feedback:Confirmed+StrictValidation; Motion:Micro; Pacing:LockedUntilValid; Transition:HardCut; x-platform:"windows"; x-framework:"avalonia"; }`
-- **The Azure row in Computers:** `F2 · Settings / Preferences Surface`, as the offload spec has it.
+- **The Azure rows in Computers:** `F2 · Settings / Preferences Surface`, as the offload spec has it.
 - **Deviation:** the flow is a panel pinned in the workbench, not a full-screen funnel. The transcript stays readable beside it.
 
 ### Tokens
@@ -716,10 +1165,15 @@ All values are from `DESIGN.md`. No literal colour or size.
 | Component | Default, hover, focus, active | Loading, disabled | Empty, error, success | Overflow |
 |---|---|---|---|---|
 | Setup question *Where should this run?* | one choice list; focus ring `{colors.focus-ring}`; the recommended choice has its reason | cost reads *Getting the price…* in reserved space; a choice that cannot be used is disabled with its reason | no helper: only two choices; error: the A7 text and its action below the choice | long names wrap |
-| First-use steps 1 to 5 | step title, one question, recommended answer, Back | *Create* shows progress for each item | cancelled sign-in returns to the question; a refusal shows its action; success goes to consent | the subscription list scrolls inside the panel |
-| Consent | the eight lines of the wireframe; Change, Cancel and Confirm | Confirm is disabled until a price is known | price unknown: a field for the rate; over the limit: the three ways on | points list scrolls; actions stay visible |
-| Azure row and detail | row as other computers; detail opens in place | *Checking…* | *Not set up* with **Set up Azure…**; *Left over in Azure* with two actions; *Ready* | the detail wraps to one column |
+| First-use steps 1 to 7 | step title, one question, recommended answer, Back | *Create* shows progress for each item | cancelled sign-in returns to the question; a refusal shows its action; success goes to consent | the subscription list scrolls inside the panel |
+| Consent, Burst run | the nine lines of the wireframe; Change, Cancel and Confirm | Confirm is disabled until a price is known | price unknown: a field for the rate; over the limit: the three ways on | points list scrolls; actions stay visible |
+| Burst row and detail | row as other computers; detail opens in place | *Checking…* | *Not set up* with **Set up…**; *Left over in Azure* with two actions; *Ready* | the detail wraps to one column |
 | Run status, Azure facts | cost so far and computers in use after the existing facts | *Stopping…* with Stop disabled | hidden when no run; stopped states of F4 by name; *All computers stopped* | cost and Stop stay; other facts move to the detail |
+| Dialogue of `/burst` and `/host` (XS r5) | one question, its options, the recommended one with its reason, *Back*, *Change* | a fact that is read shows *Checking…*; an option that is refused is disabled with its reason | *Not recorded* for a missing fact; the A7 text and its way on; a staged value reads *offered by the assistant* | options scroll; the question stays |
+| Fixed line on the life of a Host VM (XS r5) | caption above the question | | *Not recorded* for cost and start time | wraps, never clipped |
+| Consent, Host VM (XS r5) | the lines of the wireframe; Cancel, and Create or Start | button disabled until a price is known | price unknown; over the limit; a fact changed, with the old and the new value | the actions stay visible |
+| Host VM row and detail (XS r5) | row as other computers; the operations of A11 | *Checking…*, *Starting…*, *Stopping…*, *Deleting…* | *Stopped* with what still bills; *In use until {time}*; *State unknown*; *No room in Azure*; *Left over in Azure*; *Not paired* | the detail wraps to one column |
+| Forget Azure on this computer (XS r5) | what still exists; Remove it first, Forget anyway, Cancel | *Erasing…* | *This computer holds no Azure names* | the list scrolls |
 | Comparison note | caption beside the numbers | *Checking…* | *Not yet compared…*, *Compared*, *Differs* | wraps, never clipped |
 
 ### Motion, copy and performance
@@ -730,7 +1184,7 @@ All values are from `DESIGN.md`. No literal colour or size.
 
 ### UI acceptance criteria
 
-- **UI-1** Every colour, font, size and radius of the six components is a `DESIGN.md` token.
+- **UI-1** Every colour, font, size and radius of the components above is a `DESIGN.md` token.
 - **UI-2** Each state in the table renders in light, dark and high contrast, from a fixture.
 - **UI-3** Confirm cannot be used while the price is unknown or the cost is over the limit.
 - **UI-4** *Left over in Azure* is shown after a restart until the fake answers 404.
@@ -749,6 +1203,9 @@ All values are from `DESIGN.md`. No literal colour or size.
 | R6 | A Batch pool with no public address, private storage and no internet access starts and reads its image. Its private endpoints bill when idle, so idle cost is not zero. The formula returns the pool to zero and the 7-day rule deletes a blob. | `[Inferred]` | `SPIKE-AZ-BATCH-NET` |
 | R7 | Prices, solve time, start-up time and capacity. | `[Flagged]` | queried live, or measured in the first runs |
 | R8 | Cloud against local numbers. | `[Flagged]` | the check of A6 with the first cloud run |
+| R9 | The relay path of A10: mutual TLS 1.3 through one hybrid connection, its speed for a result bundle, how a VM with no public address reaches it and what that costs, and what the relay costs when idle. | `[Inferred]` and `[Flagged]` | `SPIKE-AZ-PEER-RELAY` |
+| R10 | What the kept VM costs while it is deallocated, and how long a start takes. | *Not recorded* | read at consent; measured at the first starts |
+| R11 | The 90 days of A13, the 8 hours of a use and the 15 minutes after the last job are provisional. | `[Flagged]` | the Privacy and the Data lens (90 days); the first uses |
 
 **All spikes above need an Azure account or spend. None has run. This spec is not accepted while a criterion rests on one.**
 
@@ -776,9 +1233,13 @@ Every non-author veto is **pending**. The author clears none.
 | Part A, functional | `test-architect` | a criterion that cannot fail | `pending` |
 | Part B, UX | `ux-researcher-ia` | the UX specification veto | `pending` |
 | Part C, UI | `ux-accessibility` | the UI veto | `pending` |
-| Azure security and trust | `security-identity-architect` | identity, egress, trust boundary, remote access | `pending` |
+| Azure security and trust | `security-identity-architect` | identity, egress, trust boundary, remote access; the second row of A3; the path of A10; US-3 of the offload spec | `pending` |
+| A2, A13, US-15 | `privacy-data-governance` | what is kept, how long, and *Forget* | `pending` |
+| A13, the record of A9 and A12 | `data-persistence-architect` | the store, its rows and their life | `pending` |
+| A14, US-14 | `ai-systems-engineer` | a model as a stager only, and its eval rows | `pending` |
+| A6, A8 | `cfd-numerical-verification-expert` | the solver in the comparison set | `pending` |
 
-First read 2026-12-29: blocked. The fix round is Ruling 382 D4. Second read 2026-12-29: open items, fixed in the last round by Ruling 386.
+First read 2026-12-29: blocked. The fix round is Ruling 382 D4. Second read 2026-12-29: open items, fixed in the last round by Ruling 386. Round XS r5 (Ruling 401, 402, 403) reframed the spec; its read is pending.
 
 `GATE specify · 2026-12-29 · test-architect, ux-researcher-ia, ux-accessibility, security-identity-architect · criteria met: pending · verdict: pending · vetoes→resolution: delta read pending`
 

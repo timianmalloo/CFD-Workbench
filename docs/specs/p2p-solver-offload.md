@@ -123,6 +123,10 @@ If this works end to end, the feature is worth building.
   - The same verbs in Studio, the Run area and the console.
 - **Out (non-goals):**
   - Internet, cloud or cross-site offload; any relay, port mapping or rendezvous server (ADR-0003: no egress).
+    > **Proposed amendment, NOT IN EFFECT until the Security lens clears it (Ruling 401; round XS r5).** Add: "except one
+    > helper that runs on the person's own Azure VM (a *Host VM*), reached through one Azure Relay hybrid connection in the
+    > person's own subscription, as the [Azure spec](azure-cloud-burst.md), A10, says." Until then the line above holds as it
+    > stands, and a Host VM is not offered as a helper.
   - Sharing projects or results between people. A helper never holds the project.
   - One solve split across computers (MPI across machines), or mesh on one computer and solve on another.
   - macOS or Linux computers (Ruling 310 D1).
@@ -243,12 +247,27 @@ processor, so that I never build, pick or match anything by hand.** (P-PORT)
 
 **US-3 — As the designer, I want to choose where a run goes with the same words in Studio, the Run area and the console,
 so that a run on a helper starts the way a local one does.**
-- **Given** a paired, compatible, idle helper **When** the designer confirms a run with that helper as the run target, by
-  `/solve confirm --on <helper>` in Studio, by **Run on** in the Run area, or in the console by the same string through
-  `cfd-workbench studio cmd <foil> --exec "/solve confirm --on <helper>"` (with `cfd-run run --on <helper>` as an alias)
-  **Then** the helper accepts the job and the run view says *Running on <helper> (<processor>)*.
-- **Given** the same command string **When** it is entered in the console and in Studio's window **Then** both accept it or
-  both refuse it with the same reason (Ruling 338 item 7).
+- *(The bullets from here to US-3.P3 were amended by round XS r5, by Ruling 402, parts D7 and D8.)*
+- **Given** a paired, compatible, idle helper **When** the designer confirms a run with that helper as the run target
+  **Then** the helper accepts the job and the run view says *Running on <helper> (<processor>)*. The designer confirms by the
+  act in Studio's review; by **Run on** and the start button in the Run area; or in the console by
+  `cfd-workbench studio cmd <foil> --exec "/solve confirm --on <helper>"` (with `cfd-run run --on <helper>` as an alias).
+- **In the window a flag never starts a run.** **Given** any `/solve confirm` with a flag, `--on <helper>` included, typed in
+  Studio's window **When** it is entered **Then** it sets the answer where it differs, shows the review and waits for the act,
+  and no job is sent. `/solve confirm` with no flag, on a current review whose row does not bill, is the act.
+- **In the Studio console,** which has no review, the same string is the typed act for this computer and for a helper.
+  **Given** a target that bills (a Burst setup or a Host VM of the
+  [Azure spec](azure-cloud-burst.md), or a row whose kind or state is unknown) **When** the string runs there **Then** it is
+  refused with `P2P-TARGET-BILLS`, nothing is sent, and the text says to open the app to see the cost.
+- **The name binds the computer.** **Given** `--on <name>` **When** the name is resolved **Then** it is bound to the device
+  identity of one paired helper, and the review shows the name and the Computer ID. **Given** an identity that differs at the
+  act, for example because the name was given to another helper after the review **Then** nothing starts and the review is
+  shown again.
+- **Parity (Ruling 338 item 7), three assertions over the same list of strings:**
+  - **US-3.P1** Where both places refuse a string for the same cause, both give the same code. *Red when the codes differ.*
+  - **US-3.P2** A string that the console takes is never refused in the window. *Red when the window refuses one.*
+  - **US-3.P3** Where the console starts a run, the window shows the review of that run, and has sent no job. *Red when the
+    window starts, or shows no review.*
 - **Given** the run target is a helper that is not compatible (OQ-1 version rule, solver build, cores, disk) **When** the
   designer confirms **Then** the run is refused before anything is sent, with the reason and the one action that fixes it.
 - **Given** a run on a helper starts **When** retention trimmed files on the helper or the design computer **Then** the run's
@@ -381,6 +400,13 @@ on my local network, so that helping cannot harm it.**
   close within 5 s.
 - **Given** the design computer connects to a helper, by discovery or by a typed address **When** the address is not on the
   subnet of one of its own Private physical adapters **Then** it does not connect.
+  > **Proposed amendment of the listening, profile and connecting bullets above, NOT IN EFFECT until the Security lens
+  > clears it (Ruling 401; round XS r5).** Add one exception for a helper that was paired as a Host VM:
+  > (1) it listens on no network adapter and no port; it dials out to one hybrid connection and takes its sessions from
+  > there; (2) the design computer reaches it only through the hybrid connection that is stored with that pairing, never by an
+  > address; (3) the TLS handshake, the pinned keys and `P2P-AUTH-UNKNOWN-PEER` are the same inside that stream, and a right
+  > in Azure is not a pairing; (4) the pair code is read on the screen of the VM and typed here. For every other computer
+  > `P2P-NOT-LAN` holds as it stands. If the lens does not clear this, the bullets above stay as they are.
 - **Given** no physical adapter is on the Private profile **When** helping is on **Then** the helper neither listens nor advertises,
   the switch says why, and it offers one action that opens the Windows network profile setting. The app never changes the
   profile itself (OQ-10, Ruling 339). `assume:` a home network can be on the Public profile; confirm on the helper laptops;
