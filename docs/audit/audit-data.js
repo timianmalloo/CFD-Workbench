@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T18:19:29Z",
+  "generated": "2026-12-29T18:21:29Z",
   "audit": [
     {
       "actor": null,
@@ -58206,6 +58206,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T18:00:22Z",
       "duration_seconds": 1147.0
+    },
+    {
+      "id": "al-01MB1GJC3136F25CRJJEFQDHPV",
+      "shortname": "lg-r1-live-gpu-adr",
+      "datetime": "2026-12-29T18:21:29Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/lg-r1-live-gpu-adr into main",
+      "summary": "The human's direction of 2026-12-29 (an ADR for the Live GPU tier, written and reviewed on Grok) and Rulings 382, 385 and 387: ADR-0021 records the Live GPU D3Q19 preview tier as a qualitative transient preview whose numbers are never stored, ranked, compared or given to the council, at status proposed (its acceptance is for a later ruling, after ST r1b and LG r2); the tier review lists what the tier computes and what it must not claim. Author: Grok grok-4.7 xhigh, one draft, one fix round and one closing edit; read by Claude Opus (citations: zero wrong of 28 cited lines after the closing edit) and by the CFD and hydrodynamics lenses. Follow-ups for LG r2 are in Ruling 387 (K-20). recount_seconds=0 (docs_only=True).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Record the Live GPU preview tier in an ADR and review the tier end to end",
+      "done_when": "check-docs and the ADR status gate exit 0 on main with ADR-0021 at status proposed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T18:19:40Z",
+      "duration_seconds": 109.0
     }
   ],
   "changes": [
