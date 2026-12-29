@@ -588,7 +588,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8363494e658b1557b47a76487470a21d8988e8c2952d9bda978a5b9ac1071828"
+      "sourceSha256": "66bf1e4bcd29bc4c205e359cd7ec859b1b1d9d83bca3e1c03a285a56e4e429f0"
     },
     {
       "id": "adr-0010-one-placement-rule",
@@ -819,7 +819,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f9ebb5ba4dd7780f60c7e9c73c22ecb19b7d2cd28f72fa68db907dd422859e89"
+      "sourceSha256": "c71331eef68e0f1f1cef86ce66fca63a2b7906621662900b08fca806909e9878"
     },
     {
       "id": "adr-0014-openfoam-wsl2-windows-nvidia",
@@ -868,7 +868,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f920af1bcb2ab034ccec55952f6b643a4baed2fe89a4ba4652b95ca7ff0953b2"
+      "sourceSha256": "eaf53617c651e4aab55c8d2815f0b93a20b69b41df79d55764989cca0c4ca9a9"
     },
     {
       "id": "adr-0015-studio-primary-shell-and-durable-envelope",
@@ -1385,7 +1385,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e9ec2ddff2fba1a1b6c65e45442e898e7748b279eb541eef8398c75b107086e6"
+      "sourceSha256": "b46a8fdb0b785cadc033e545449f9293675dfb8a21b90bac06651a5f35e8ba22"
     },
     {
       "id": "adr-gpu-solver-time",
@@ -1620,7 +1620,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  subgraph Desktop\n    Shell[Shell: Dock host, workspaces, NativeMenu] --> Cmd[Command table]\n    Cmd --> Ctl[WorkbenchController: selection, modes, gestures]\n    Ctl --> Props[Properties / Points / Messages / Browser panes]\n    Ctl --> Views[Plan · 3D · Side · Front · Section canvas]\n  end\n  subgraph Core\n    Session[Authoring session: drafts, section steps, ApplyDimension] --> Parser[FoilDSL 4.0/4.1 parser and patcher]\n    Session --> Fit[ConstrainedFit and import fit]\n    Session --> Kernel[Rational certificate: Geometry.Assess]\n    Basis[SplineBasis, binary64] --> Est[WingEstimates]\n    Points[Point model: derived type, tangent rows] --> Session\n    Catalog[Profile catalog, read-only]\n  end\n  subgraph Persistence\n    Store[Native project store]\n    Lib[Section library folder store]\n    Prefs[Layout preference store]\n  end\n  Ctl --> Session\n  Ctl --> Est\n  Ctl --> Catalog\n  Ctl --> Lib\n  Shell --> Prefs\n  Session --> Store"
         }
       ],
-      "sourceSha256": "8b3d35b0c8ffa84fef56bca4bee5b08d2c85f42831df39a2ff9d2dc6289115e2"
+      "sourceSha256": "1c95b835d24a95365cd3940124ae4e33ad10d522fe7d268114c7fd4112d48b90"
     },
     {
       "id": "architecture-azure-cloud-burst",
@@ -1674,7 +1674,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TB\n  subgraph L[\"This computer (Windows x64 or ARM64)\"]\n    CLI1[\"cfdw-azure-test.py\"]\n    CLI2[\"cfdw-azure-workstation.py\"]\n    PY[\"shared Python: sign-in, capacity, prices, ledger\"]\n    SCR[\"log cleaner + check-proof-pii.py\"]\n    APP[\"AzureRunSubstrate (new) : ICfdRunSubstrate\"]\n    JR[\"dispatch journal + leftover ledger\"]\n    STG[\"local staging folder\"]\n    VER[\"mesh gate, completion check, harvester\"]\n    KEYS[\"provider keys (never read here)\"]\n  end\n  subgraph M[\"Microsoft public\"]\n    ENT[\"Entra ID\"]\n    PRI[\"Retail prices, no sign-in\"]\n  end\n  subgraph S[\"The person's subscription\"]\n    ARM[\"Resource Manager\"]\n    subgraph G1[\"rg-cfdw-validation\"]\n      VM1[\"validation VM, no public address\"]\n      B1[\"storage of one run\"]\n    end\n    subgraph G2[\"rg-cfdw-workstation\"]\n      WS[\"Windows 11 VM, Secure Boot on\"]\n      BAS[\"Bastion\"]\n      SC[\"Linux sidecar\"]\n    end\n    subgraph G3[\"rg-cfdw-burst\"]\n      BA[\"Batch pool, 0 to cap, no public address\"]\n      B3[\"storage: case, image, out\"]\n    end\n  end\n  PUB[\"OpenFOAM publisher's registry\"]\n  CLI1 & CLI2 --> PY\n  PY & APP --> ENT\n  PY & APP --> PRI\n  PY --> ARM\n  ARM --> VM1 & WS & BAS & SC\n  CLI1 -->|source, one link| B1\n  VM1 -->|logs, two links| B1\n  B1 --> SCR\n  CLI2 --> BAS --> WS --> SC\n  APP -->|case| B3\n  APP -->|submit, cancel| BA\n  PUB -->|setup only: image by digest| B3\n  B3 -->|case, image: read| BA\n  BA -->|raw logs, checkpoints, result| B3\n  B3 --> STG --> VER\n  APP --- JR"
         }
       ],
-      "sourceSha256": "8ae205994c025a6b5999e43e6c93f58bc2245d05f155ca486e83c4c7914ed476"
+      "sourceSha256": "af88a55097cffbf8328bd60d4134edd6befda48c8e5c75682adb23ae2c8e1245"
     },
     {
       "id": "architecture-cad-export-kernel",
@@ -1763,7 +1763,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  UI[\"ExportDialog (Desktop)\"] --> Session[\"ExportSession (Analysis)\"]\n  CLI[\"ExportVerb (Cli)\"] --> Session\n  Session --> Gate[\"Certified Geometry Gate (H2)\"]\n  Gate --> Extract[\"Core CadExportExtractor (Placement.cs / FoilDSL §6)\"]\n  Extract --> Payload[\"CadExportSectionPayload (mm, no PII)\"]\n  Payload --> StepAdapter[\"ICadStepExporter (contract seam)\"]\n  Payload --> ThreeDmAdapter[\"ICad3dmExporter (contract seam)\"]\n  StepAdapter -. \"Option A: argv subprocess\" .-> OcctWorker[\"cfdw-step-worker (OCCT LGPL-2.1, isolated)\"]\n  StepAdapter -. \"Option B: in-process if spike wins\" .-> PureStep[\"Pure-C# NURBS + STEP AP203 Writer\"]\n  ThreeDmAdapter --> OpenNurbs[\"rhino3dm / openNURBS (MIT)\"]\n  OcctWorker --> Verify[\"Core Verification (A-vs-B <= 10 um, PII scan, B-Rep valid)\"]\n  PureStep --> Verify\n  OpenNurbs --> Verify\n  Verify --> Atomic[\"ExportSession.WriteAtomicAsync (Ruling 198)\"]\n  Atomic --> Disk[\"User-chosen .step / .3dm\"]\n  Session --> Ring[\"ExportTelemetry Ring (zero PII)\"]"
         }
       ],
-      "sourceSha256": "71ad0c0e04f469a6069597e24289fff4ad666c5b6b448fcbe5b0ba7583d1eded"
+      "sourceSha256": "bb5dc6811f8bdb07782cb850859fb139c52cd18ab535e596dfb99680ccdc084c"
     },
     {
       "id": "architecture-cfd-studio",
@@ -1854,7 +1854,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TB\n    subgraph Desktop[\"CfdWorkbench.Desktop (Avalonia 11.3.14 + SkiaSharp 2.88)\"]\n        Toolbar[\"StudioTopToolbar (44 px)\\nProject/Rev · Proof Pill · Studio <-> Manual Toggle (Ctrl+\\\\)\"]\n        CliPane[\"StudioCliStreamView\\nBorderless Turns · 1-Line Receipts · Focal Gate · / Palette\"]\n        SidePane[\"StudioSidePaneView (#17272c Invariant Viewport)\\nLens Tabs: Foil | Polars | Sim | Flow | Verdict\"]\n        Viewport3D[\"StudioFlowViewportControl (Skia DrawVertices)\\nIso·Top·Side·Front·Back (1-5) · Free Orbit · Direct 3D ⇄ Slice η Drag\"]\n        ManualWB[\"Existing 7-Area Manual Workbench (DockHost + ActivityRail)\"]\n    end\n\n    subgraph Analysis[\"CfdWorkbench.Analysis (Read-Only Compute & Orchestration)\"]\n        Orch[\"Studio/StudioOrchestrator\\nBYOK AI-03..06 + Local Hydro + Live Solve Loop\"]\n        Streamer[\"Studio/StudioInSituStreamer\\n1 Hz FileShare.Read|Delete WSL2 Tailer\"]\n        Extractor[\"Studio/FlowArtifactExtractor\\nwingSurface .raw -> 3D Cp/Cf,x + RK4 Streamlines + Q Helices + Pins\"]\n        ExistingAna[\"ProductWingMethod · PanelMethod · NeuralFoil · CfdCasePipelineService · AssistantService\"]\n    end\n\n    subgraph Core[\"CfdWorkbench.Core (Pure Zero-I/O STORE-SUBSET)\"]\n        AuthSess[\"AuthoringSession (FoilDSL 4.3 Sole Authority)\"]\n        Grammars[\"Studio/FoilReq2Parser + SimReqParser + StudioSlashCommandParser\"]\n        Beam[\"Studio/StiffnessSizingEngine (Tier-0 Polygon + Tier-1 20-Elem Coupled Beam)\"]\n        Ledger[\"Studio/StudioProofLedger (P1-P5) + StudioNarrativeBuilder (LAB-01/FR-020 Clean)\"]\n        CaseEmit[\"CfdRun/OpenFoamCaseEmitter + MeshGateEvaluator + CfdRunStateMachine\"]\n    end\n\n    subgraph Persistence[\"CfdWorkbench.Persistence & WSL2\"]\n        Store[\"WindowsProjectStore (.cfdw.json Envelope.Studio?) + OsCredentialStore (DPAPI)\"]\n        Wsl[\"WSL2 cfdw-openfoam2512-arm64 (env -i, allowSystemOperations 0, simpleFoam)\"]\n    end\n\n    Toolbar --> ManualWB\n    Toolbar --> CliPane\n    CliPane --> Orch\n    CliPane --> AuthSess\n    ManualWB --> AuthSess\n    SidePane --> Viewport3D\n    Orch --> Grammars\n    Orch --> Beam\n    Orch --> Ledger\n    Orch --> ExistingAna\n    Orch --> Streamer\n    Streamer --> Extractor\n    ExistingAna --> CaseEmit\n    ExistingAna --> Wsl\n    AuthSess --> Store"
         }
       ],
-      "sourceSha256": "e873684781a940e8da87746174ad5ca8c6b5457fde7b68ad7807380f1594b1d8"
+      "sourceSha256": "8630278b8f5f95893efb3142ef9e4e08b064db0e91cbb45e5bc0972b0d489f6b"
     },
     {
       "id": "architecture-entry",
@@ -1948,7 +1948,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  user([Foil designer]) --> desktop[\"Desktop (WinExe, Avalonia 11.3.14)\"]\n  user --> cli[\"Cli (Exe)\"]\n  desktop --> cli\n  desktop --> analysis[\"Analysis (library)\"]\n  cli --> analysis\n  cli --> persistence[\"Persistence (library)\"]\n  cli --> core[\"Core (library)\"]\n  analysis --> core\n  persistence --> core\n  analysis --> wsl[\"WSL2: OpenFOAM ESI v2512\"]\n  analysis --> byok[\"HTTPS BYOK providers\"]\n  analysis --> d3d[\"D3D11 DirectCompute (Live GPU)\"]\n  persistence --> cred[\"Windows Credential Manager\"]"
         }
       ],
-      "sourceSha256": "d64ac931adfc43a7e47d2fbbd027c7c93f53c5a4e285a623124bcbe3a08ed464"
+      "sourceSha256": "c1204ddd1c1dcc5a70755ecf80f9bb2597198aa7e01bb7f6a730885a95ea7e35"
     },
     {
       "id": "architecture-foil-import-and-rider-verbatims",
@@ -2014,7 +2014,7 @@ window.DOCS_INDEX = {
           "mermaid": "erDiagram\n  RIDER ||--o{ RIDER_STATE : \"RiderId\"\n  RIDER ||--o{ RIDER_NOTE : \"RiderId\"\n  RIDER_STATE ||--o{ RIDER_NOTE : \"RiderStateId\"\n  PHYSICAL_FOIL ||--o{ FOIL_GEOMETRY_LINK : \"FoilId\"\n  PHYSICAL_FOIL ||--o{ RIDER_NOTE : \"FoilId\"\n  RIDER_NOTE ||--o{ ANSWER_MEMBER : \"NoteId\"\n  NOTE_ANSWER ||--|{ ANSWER_MEMBER : \"AnswerId\""
         }
       ],
-      "sourceSha256": "42345c0770eb0ed9e474d11e0fb65dd27dad9622d2200723499e93a837b6b562"
+      "sourceSha256": "fede6f262142261ae142419db4c3c4dc15b1eba312a3a093225b0769e0201fb7"
     },
     {
       "id": "architecture-multi-model-rigor-council",
@@ -3930,7 +3930,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "911f50444f16f10610bb184769ac31e79b484279c317a79641be79ce29ca615a"
+      "sourceSha256": "c2091c76d194a296bc199fb34e75f4b6e92f53d6aef7f857a06a9bc0d4c91121"
     },
     {
       "id": "design-add-station",
@@ -4435,7 +4435,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f13383870e7b2db3f3bdf6fb439eaaa647d8fafbb9c4410201ad8329a4b5532a"
+      "sourceSha256": "68a2ceef8cb81b87b3758d89251b221b0a2a2ed2856a462e81924e55ee8a6da4"
     },
     {
       "id": "design-authoring-decisions",
@@ -4618,7 +4618,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "421d831e6b304dbda4c3b833815512c1b2775a9aa815ecd0a1880f8ef2996cb4"
+      "sourceSha256": "f38174981d869ecc82dc26706187d7f75a90252be20c000d2dd59210c656b0ec"
     },
     {
       "id": "design-compatible-fit",
@@ -4892,7 +4892,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "dc6992c1489a1e3a339a639d5fe251f16538d99de6961df297018f748b4a6363"
+      "sourceSha256": "4210c7fc7b9b14be1981023a13a2b89495f1a77c7c42634049122e919d5a9b91"
     },
     {
       "id": "design-export-step-3dm",
@@ -6371,7 +6371,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f8ee8505600f3c24f427a5a4ee8ab19ff8b6530892e8287a6a3c53c28f69469f"
+      "sourceSha256": "379285ee2878454a00e6f90a025bf01ec74fbd7be75f27e9d82196ec0e68f635"
     },
     {
       "id": "design-solver-time",
@@ -8689,7 +8689,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c5d0b7b4e1e3828d2b5589964b28c2ce987e2ad814c63ae958496294d11e2b56"
+      "sourceSha256": "66d774408080ba6547f6a1e12a524b6c72dd4f2cd335c815681c0724993b8a93"
     },
     {
       "id": "domain-experts",
@@ -9048,7 +9048,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5ee0df93ad6dfc9b124eabe61be62870cb183e458f1c45ae5f701942c6531cd0"
+      "sourceSha256": "8ce34b1b0f2b56036b22cc1554cb0dc9a02a696a78a85729e8d613514bb014e9"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -14459,7 +14459,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0ebdd5578a54e3c53f97cf32161988d6b7c479f1f1215e9e77dc894aa3085106"
+      "sourceSha256": "4c67b49e2915ec37c828c654c417fc72fd68a02fa3a4f52aa1a25545eebad116"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -17599,7 +17599,7 @@ window.DOCS_INDEX = {
       "phase": "",
       "reviewBy": "2027-01-28",
       "reviewSuggested": [],
-      "summary": "The division of work for the eight waves that follow forensic review rev3: eight path-owning tracks in three rounds, at most four writers of which two may build, with one join, one solver and one Desktop focus at a time. A Fable 5.2 Owner at xhigh rules every decision, an Opus 5.6 Coordinator verifies and orders joins, and tracks run on Claude Code, with Grok for physics and solver reads, Codex for bounded authoring and two measured reads (Ruling 384), and no new Antigravity work (Ruling 382). Twelve items need the human and are handed back.",
+      "summary": "The division of work for the eight waves that follow forensic review rev3: eight path-owning tracks in three rounds, at most four writers of which two may build, with one join, one solver and one Desktop focus at a time. A Fable 5.2 Owner at xhigh rules every decision, an Opus 5.6 Coordinator verifies and orders joins, and tracks run on Claude Code, with Grok for physics and solver reads, Codex for measured reads only, behind a preflight (Rulings 384, 387, 388 and 394), and no new Antigravity work (Ruling 382). Ten items need the human and are handed back.",
       "tags": [
         "coordination",
         "worktrees",
@@ -17629,7 +17629,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2d6e84c81633165b5225c1eba458d57cf2233f1e2b583c08fb44395f385ad993"
+      "sourceSha256": "7d8af3456dd786fac19250942c5295b05e204b5f443888e57b7c8c182ea69eb7"
     },
     {
       "id": "coordination-gpu-solver-time",
@@ -19538,6 +19538,54 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "6bf6faeb5edc5bcf6cbfb66014bf1eac12b194fa794531bd961c4ea868c683e7"
+    },
+    {
+      "id": "plan-su2-next-sessions",
+      "path": "docs/plans/su2-next-sessions.md",
+      "title": "SU2 in the next sessions: one matched section case, then one gradient check",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@xs-r1c",
+      "phase": "planning",
+      "reviewBy": "2027-01-28",
+      "reviewSuggested": [],
+      "summary": "What SU2 work could run after stage 0, for the next Owner to rule. First a mesh route and a sourced band rule with OpenFOAM's half of the band; then stage 1a, SU2 against the existing OpenFOAM section case; then stage 1b, one gradient against central differences. Recommended: fund only those first two steps, then rule again. SU2 stays an unsupported backend.",
+      "tags": [
+        "su2",
+        "openfoam",
+        "adjoint",
+        "section",
+        "verification",
+        "plan"
+      ],
+      "links": [
+        {
+          "to": "proof-su2-stage0",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-solver-resilience-and-council",
+          "rel": "refines"
+        },
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-w6a-valid-case-receipts",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-solver-time",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "d1478053e4bbe44b9f2e94ab6080a856a319d9e58cf8ee2ad2c26ce859fabf3c"
     },
     {
       "id": "plan-win-openfoam-gpu-qualification",
@@ -27793,7 +27841,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9182c10aed0598f82368632f1bae9ee542588569f4be0870508f3457537576a7"
+      "sourceSha256": "a13e97eb4cccbd9f573661362aae0e11dec9bed9f5b7b39f061c781f34fda3c5"
     },
     {
       "id": "proof-swp-old-build",
@@ -34018,7 +34066,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  o([Azure row: Sign out]) --> l{A run is live, or something is left over?}\n  l -->|no| so[Delete the sign-in from this computer]\n  l -->|live run| q[Stop the run and sign out, recommended<br/>Leave it running and sign out<br/>Cancel]\n  q -->|Cancel| z([Nothing changed])\n  q -->|Stop| stp[Stop] -->|confirmed| so\n  stp -->|not confirmed| q2[Left over in Azure: Try again, or sign out anyway and keep the notice] --> so\n  q -->|Leave| so\n  l -->|left over| q2\n  so --> msg([Signed out here. Other copies are not cancelled; link to revoke sessions. A running job is listed until you sign in again])\n  r([Azure row: Remove Azure setup]) --> rl{A run is live?}\n  rl -->|yes| r1([Not now: stop the run first]) \n  rl -->|no| r2{Uncollected results?}\n  r2 -->|yes| r3[Collect first, or delete them with the setup] --> r4\n  r2 -->|no| r4[Confirm, delete]\n  r4 -->|gone| r5([Azure row shows Not set up])\n  r4 -->|not confirmed| r6([Left over in Azure: Try again, Open in Azure])"
         }
       ],
-      "sourceSha256": "bb53847f5126900a1151c900e9aa12287f6fd34ff79d82c1f4ac646d6e01603f"
+      "sourceSha256": "c2d6a150c57a005b140bc8ddd45d6463cd65b11cce0cfb9dc8580eccf7410a58"
     },
     {
       "id": "spec-cfd-workbench",
@@ -34525,7 +34573,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  e([Erase a note, or erase a rider]) --> cf[Says what goes, and lists what this app cannot reach]\n  cf -->|Cancel| z([Nothing changed])\n  cf -->|Erase| tb[Write the tombstone]\n  tb -->|cannot write| t0([\"Not erased; reason; Try again\"])\n  tb -->|written| hid[Gone from every view at once] --> cp[Rewrite the notes file]\n  cp -->|fails or the app stops| rd([Hidden, still on disk: finishes at the next start, or Finish now])\n  cp -->|ok| pr{Copy in the open project?}\n  pr -->|yes| sv[Save the project to finish]\n  sv -->|not saved| sn([Listed as unfinished until the project is saved])\n  sv -->|saved| bk\n  pr -->|no| bk{Unfinished file beside the project?}\n  bk -->|yes| bd[Names them: Remove them too, or keep] --> done\n  bk -->|no| done([Erased here. Not reached: closed projects until opened, other computers, shared files, git history, the model provider])\n  o([A project is opened]) --> ap[Apply tombstones first] --> nw{New rider notes inside?}\n  nw -->|yes| tk[Take them in, or leave them in the project only]\n  nw -->|no| o1([Open])\n  tk --> o1"
         }
       ],
-      "sourceSha256": "b3ec81f65426687dad5a66fa8730576c7f7d452e23451a94641d41b4603a9950"
+      "sourceSha256": "5129224f965e7d9c5a8e375b054c6e1fd1c7598148a80eae2c8a98a109c5a97d"
     },
     {
       "id": "spec-foildsl",
@@ -36307,6 +36355,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-status-bar"
     },
     {
+      "id": "surface-plans-su2-next-sessions",
+      "path": "docs/plans/su2-next-sessions.html",
+      "title": "Su2 Next Sessions",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "plan-su2-next-sessions"
+    },
+    {
       "id": "surface-plans-t21-harness-hygiene",
       "path": "docs/plans/t21-harness-hygiene.html",
       "title": "T21 Harness Hygiene",
@@ -36467,5 +36523,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "ae1a241eb64f38c80b7a86e5b2902f2faedfdaa002bc10f498bdebc651248101"
+  "graphSha256": "654f4f48be47c0604e7032b732bb4f3b9bfddda159bdb414ba99a817b8bbf423"
 };
