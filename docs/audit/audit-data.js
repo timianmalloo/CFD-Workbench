@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T20:32:03Z",
+  "generated": "2026-12-29T21:41:30Z",
   "audit": [
     {
       "actor": null,
@@ -58551,6 +58551,27 @@ window.AUDIT_DATA = {
       "duration_source": "session-start-hook",
       "started_at": "2026-12-29T20:31:08Z",
       "duration_seconds": 55.0
+    },
+    {
+      "id": "al-01MB1W0MJ2DDP8T37DZ2M3FHEE",
+      "shortname": "op-r1-thickness-gate",
+      "datetime": "2026-12-29T21:41:30Z",
+      "session": "op-r1",
+      "prompt": "Track round OP r1 (plan eight-waves-rev3): the thickness gate, backlog rows FR-204 and FR-224, under contracts r1/op.md and r7/op-r1.md.",
+      "summary": "FR-204: with thickness free, the optimizer sizes the starting wing and each design and does not return one that bends more at 1g. FR-224: a search candidate's rung is vlm-strip-evaluated; stored vlm-checked still opens unrewritten. Release: Analysis 644 passed, 9 skipped, 0 failed; Core 1286 passed, 4 skipped, 0 failed.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The optimizer cannot win by making the wing thinner and softer, and a candidate's label names the check that ran.",
+      "done_when": "Both rows have their check seen red then green, or are reported not done with the reason.",
+      "tier": "T1",
+      "started_at": "2026-12-29T20:37:51Z",
+      "duration_seconds": 3819.0
     }
   ],
   "changes": [
