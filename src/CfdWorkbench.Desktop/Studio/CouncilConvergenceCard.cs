@@ -181,46 +181,37 @@ internal sealed record CouncilReportProjection(
                     if (GetString(d, "refusalReason") is { Length: > 0 } refusal)
                         bag.Reason = SanitizeCouncilText(refusal);
 
-                    // Parse real MultiModelRigorCouncil receipts rows array: [{ id, dimension, value, unit, threshold, crossed }]
+                    // The council's receipts fact: [{ id, dimension, metric, value, unit, threshold, comparator, crossed }]
                     if (d.TryGetProperty("rows", out var rowsEl) && rowsEl.ValueKind == JsonValueKind.Array)
                     {
                         foreach (var row in rowsEl.EnumerateArray())
                         {
                             if (row.ValueKind != JsonValueKind.Object) continue;
-                            string rowId = (GetString(row, "id") ?? "").ToLowerInvariant();
-                            string dim = (GetString(row, "dimension") ?? GetString(row, "metric") ?? "").ToLowerInvariant();
-                            double? val = GetDouble(row, "value");
-                            if (val is not { } v) continue;
+                            if (GetDouble(row, "value") is not { } v || GetString(row, "metric") is not { } metric) continue;
 
                             if (GetBool(row, "crossed") == true && GetDouble(row, "threshold") is { } limit)
                             {
-                                string metric = (GetString(row, "metric") ?? dim).Replace('-', ' ').Replace('_', ' ');
                                 string unit = GetString(row, "unit") is { Length: > 0 } u and not "1" ? " " + u : "";
                                 string comparison = GetString(row, "comparator") switch
                                 {
                                     "<" => "below", ">" => "above", _ => "against"
                                 };
-                                bag.Gaps.Add(SanitizeCouncilText($"{metric} {Measured(v, limit)}{unit} {comparison} the limit of {Limit(limit)}{unit}"));
+                                bag.Gaps.Add(SanitizeCouncilText($"{metric.Replace('-', ' ')} {Measured(v, limit)}{unit} {comparison} the limit of {Limit(limit)}{unit}"));
                                 bag.Distance += Math.Abs(v - limit) / (limit == 0 ? 1 : Math.Abs(limit));
                             }
 
-                            if (dim.Contains("effective", StringComparison.Ordinal) && dim.Contains("drag", StringComparison.Ordinal))
-                                bag.EffectiveDragN = v;
-                            else if (rowId.Contains("ncrit2", StringComparison.Ordinal) || dim.Contains("ncrit2", StringComparison.Ordinal) || GetInt(row, "ncrit") == 2)
-                                bag.DragNcrit2N = v;
-                            else if (rowId.Contains("ncrit4", StringComparison.Ordinal) || dim.Contains("ncrit4", StringComparison.Ordinal) || GetInt(row, "ncrit") == 4)
-                                bag.DragNcrit4N = v;
-                            else if (dim is "drag" or "weighted_drag" or "weighteddrag" || dim.Contains("weighted_drag", StringComparison.Ordinal))
-                                bag.DragN = v;
-                            else if (GetString(row, "metric") == "critical-speed" || dim.Contains("vcrit", StringComparison.Ordinal) || dim.Contains("cavitation_speed", StringComparison.Ordinal))
-                                bag.VcritKn = v;
-                            else if (dim.Contains("confidence", StringComparison.Ordinal))
-                                bag.Confidence = bag.Confidence.HasValue ? Math.Min(bag.Confidence.Value, v) : v;
-                            else if (dim.Contains("tip_lift", StringComparison.Ordinal) || dim.Contains("outer_panel_lift", StringComparison.Ordinal))
-                                bag.TipLiftTopSpeed = v;
+                            // By the exact metric, and by the point where a metric repeats: the stations have an analysis confidence each.
+                            switch (metric)
+                            {
+                                case "weighted-drag": bag.DragN = v; break;
+                                case "weighted-drag-ncrit2": bag.DragNcrit2N = v; break;
+                                case "weighted-drag-ncrit4": bag.DragNcrit4N = v; break;
+                                case "effective-drag": bag.EffectiveDragN = v; break;
+                                case "critical-speed" when Point(row) == "multipoint": bag.VcritKn = v; break;
+                                case "analysis-confidence" when Point(row) == "multipoint": bag.Confidence = v; break;
+                                case "outer-panel-cl": bag.TipLiftTopSpeed = v; break;
+                            }
                         }
-                        if (bag.DragN is null && bag.DragNcrit2N is { } n2 && bag.DragNcrit4N is { } n4)
-                            bag.DragN = 0.5 * (n2 + n4);
                     }
                 }
             }
@@ -529,6 +520,9 @@ internal sealed record CouncilReportProjection(
     private static bool? GetBool(JsonElement obj, string name) =>
         obj.TryGetProperty(name, out var prop) && prop.ValueKind is JsonValueKind.True or JsonValueKind.False
             ? prop.GetBoolean() : null;
+
+    /// <summary>The operating point of a receipt row, which the fact carries only in its id: <c>{wing}.g{round}.{metric}.{point}</c>.</summary>
+    private static string? Point(JsonElement row) => GetString(row, "id")?.Split('.') is [_, _, _, var point] ? point : null;
 
     private static int? GetInt(JsonElement obj, string name) =>
         obj.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.Number && prop.TryGetInt32(out int v)

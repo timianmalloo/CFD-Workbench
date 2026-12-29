@@ -29,6 +29,8 @@ internal static partial class StudioSolveTests
         DesktopChecks.Check("StudioWing_QuorumLostInReview_OffersNothingAndPromotesNothing", CheckQuorumLostInReview);
         DesktopChecks.Check("StudioWing_PickAndNoRunnerUp_ShowsOnePromote", CheckPickAndNoRunnerUp);
         DesktopChecks.Check("StudioWing_CardPick_IsTheEnginesWing", CheckCardPickIsTheEngines);
+        DesktopChecks.Check("StudioWing_ProductionReceipts_ProjectTheMeasuredValues", CheckProductionReceipts);
+        DesktopChecks.Check("StudioWing_ProductionReceipts_ConfidenceBreaksATie", CheckConfidenceBreaksATie);
     }
 
     private static void CheckQuorumLostInReview() => With((controller, studio, pump, _) =>
@@ -138,6 +140,42 @@ internal static partial class StudioSolveTests
         Require(controller.CurrentRevisionOrdinal == before + 1 && controller.ActiveSession.Snapshot().SurfaceHash == pick!.Row.SurfaceHash, "the loop promotes that wing");
     });
 
+    /// <summary>K-23: <see cref="CouncilComputeBarrier.Receipts"/> writes the rows, the engine puts them in its fact, the card reads them back.</summary>
+    private static void CheckProductionReceipts() => With((controller, studio, pump, _) =>
+    {
+        var measured = new Measured(40, 23.5, TipCl: 0.061, StationConfidence: 0.71, Confidence: 0.87);
+        RunCouncilLoop(studio, controller, new ScriptedSeats { Script = _ => measured });
+        foreach (var view in Shown<CouncilConvergenceCard>(studio).Projection.AllCandidates)
+        {
+            (string Name, double? Shown, double Measured)[] values =
+            [
+                ("confidence", view.Confidence, 0.87), ("drag", view.DragN, 40), ("drag at Ncrit 2", view.DragNcrit2N, 40 * 0.98), ("drag at Ncrit 4", view.DragNcrit4N, 40 * 1.02),
+                ("effective drag", view.EffectiveDragN, 41), ("critical speed", view.VcritKn, 23.5), ("tip lift", view.TipLiftTopSpeed, 0.061)
+            ];
+            string all = string.Join("; ", values.Select(v => FormattableString.Invariant($"{v.Name} {v.Shown?.ToString("0.####") ?? "none"} (measured {v.Measured:0.####})")));
+            Console.WriteLine($"INFO production receipts, {view.Slug}: {all}");
+            Require(values.Select(v => v.Measured).Distinct().Count() == values.Length && values.All(v => v.Shown is { } s && Math.Abs(s - v.Measured) < 1e-9), $"{view.Slug} shows what was measured: {all}");
+        }
+    });
+
+    private static void CheckConfidenceBreaksATie()
+    {
+        foreach (string best in new[] { "Hybrid North", "Hybrid South", "Gull Glide One" })
+            With((controller, studio, pump, _) =>
+            {
+                RunCouncilLoop(studio, controller, new ScriptedSeats
+                {
+                    Fails = (kind, stage) => kind == Gemini && stage == "disconfirm",
+                    // The ledger keeps no title: the tip lift says which wing is which, and nothing ranks by it.
+                    Script = title => new(40, 15, TipCl: title == best ? 0.053 : 0.051, Confidence: title == best ? 0.83 : 0.72)
+                });
+                var wings = Shown<CouncilConvergenceCard>(studio).Projection.AllCandidates;
+                string slug = wings.Single(v => v.TipLiftTopSpeed == 0.053).Slug;
+                string closest = CardText(Shown<WingCandidatePane>(studio).NextActions);
+                Require(closest.Contains(slug + " \u00B7", StringComparison.Ordinal), $"of wings that differ only in confidence, {best} ({slug}) is the closest: {closest}");
+            });
+    }
+
     // ---------------------------------------------------------------- The production engine with scripted seats
 
     private static string? Text(CouncilFact fact, string name) =>
@@ -183,7 +221,7 @@ internal static partial class StudioSolveTests
     }
 
     /// <summary>What one wing measures. The guard fails on a negative tip lift; a weak station or a low critical speed only crosses a receipt.</summary>
-    private sealed record Measured(double Drag, double VcritKn, double TipCl = 0.05, double StationConfidence = 0.9);
+    private sealed record Measured(double Drag, double VcritKn, double TipCl = 0.05, double StationConfidence = 0.9, double Confidence = 0.9);
 
     /// <summary>Two provider replies and the measured values; every other step is the engine's.</summary>
     private sealed class ScriptedSeats : HttpMessageHandler, ICouncilMeasurer
@@ -265,7 +303,7 @@ internal static partial class StudioSolveTests
         {
             var screens = c.Stations.Select((s, i) => new Tier1StationScreenResult(s.StationLabel, i / Math.Max(1.0, c.Stations.Count - 1), s.ProfileId, 300_000, 0.4, 0.008, 0.0085, 4.0,
                 i == c.Stations.Count - 1 ? m.StationConfidence : 0.9, 0.3, true, [])).ToArray();
-            var guard = ExploitationGuard.Evaluate(0.9, 4.0, m.TipCl, 0.3, sigma);
+            var guard = ExploitationGuard.Evaluate(m.Confidence, 4.0, m.TipCl, 0.3, sigma);
             return new(null, guard.Passed, guard.Passed ? null : "WING-GUARD-TIP-LIFT", guard.Passed ? null : string.Join(" ", guard.Failures), c.CandidateSlug, c.CandidateId, c.ArchetypeTitle,
                 c.Stations, c.PlanformOutline, c.ArchFamily, m.Drag, m.Drag * 0.98, m.Drag * 1.02, m.Drag + 1.0, m.VcritKn, null, screens,
                 new Tier2ProxyMetrics(-0.4, -0.05, 0.9, 0.3, m.TipCl, 1.0, "test"), guard, c.RuleCitations, c.SourceBlake3, c.SurfaceHash, c.FoilDslBase64Chunks);
