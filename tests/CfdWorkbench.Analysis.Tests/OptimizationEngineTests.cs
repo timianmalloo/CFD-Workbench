@@ -34,6 +34,8 @@ internal static class OptimizationEngineTests
         Check("OptimizationEngine_FreeThickness_SofterCandidateNotReturned", T_Fr204_SofterNotReturned);
         Check("OptimizationEngine_FreeThickness_SizingRefused_DesignOrRunNotReturned", T_Fr204_SizingRefused);
         Check("OptimizationEngine_FrozenThickness_NothingSized_ResultsUnchanged", T_Fr204_FrozenUnchanged);
+        Check("OptimizationEngine_FreeThicknessBesideDefaults_SofterCandidateNotReturned", T_Fr204_BesideDefaults);
+        Check("OptimizationEngine_FreeThickness_NoSofterDesignAdmitted", T_Fr204_NoSofterAdmitted);
     }
 
     /// <summary>Ruling 333 change 5: one angle limit. The optimizer finds the angle inside StudioSolvePlan's -4 to 10 degrees, as /solve
@@ -243,13 +245,14 @@ internal static class OptimizationEngineTests
         return FoilSource.PatchControlValues(source, edits);
     }
 
-    /// <summary>The example wing with every thickness control free and every other control frozen, under the default constraints (the
-    /// root bending proxy, which does not see thickness).</summary>
-    private static OptimizationDefinition FreeThickness(AuthoringSession session, IWingMethod method)
+    /// <summary>The example wing with every thickness control free, under the default constraints (the root bending proxy, which does
+    /// not see thickness). Every other control is frozen, or, <paramref name="besideDefaults"/>, as the default variables have it, which
+    /// is what the Desktop's "unfreeze thickness" asks for.</summary>
+    private static OptimizationDefinition FreeThickness(AuthoringSession session, IWingMethod method, bool besideDefaults = false)
     {
         var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
         var variables = OptimizationValidator.BuildDefaultVariables(session.Snapshot().Source)
-            .Select(v => v with { Frozen = v.Channel != "thickness" }).ToArray();
+            .Select(v => v with { Frozen = v.Channel != "thickness" && (!besideDefaults || v.Frozen) }).ToArray();
         var preview = OptimizationValidator.BuildPreview(session, method, Request(water, pts, OptimizationValidator.BuildDefaultConstraints(), session)
             with { Variables = variables, MaxEvaluations = 10, WallBudgetSeconds = 600.0 });
         Require(preview.CanQueue && preview.Definition is not null, $"preview refused: {preview.RefusalMessage}");
@@ -258,6 +261,57 @@ internal static class OptimizationEngineTests
 
     private static byte[] Thinnest(byte[] source, OptimizationDefinition definition) => FoilSource.PatchControlValues(source,
         definition.Variables.Where(v => !v.Frozen).Select(v => (v.Channel, v.VertexId, v.LowerBound)).ToList());
+
+    /// <summary>The starting vector with each free thickness control moved to <paramref name="value"/>; every other control unmoved.</summary>
+    private static double[] ThicknessAt(OptimizationDefinition definition, Func<OptimizationVariable, double> value) =>
+        definition.Variables.Select(v => !v.Frozen && v.Channel == "thickness" ? value(v) : v.BaselineValue).ToArray();
+
+    private static byte[] Patched(byte[] source, OptimizationDefinition definition, double[] vector) => FoilSource.PatchControlValues(source,
+        definition.Variables.Select((v, i) => (v, i)).Where(p => !p.v.Frozen).Select(p => (p.v.Channel, p.v.VertexId, vector[p.i])).ToList());
+
+    /// <summary>FR-204 as the Desktop and the CLI run it: thickness free beside twist and the trailing edge. The gate does not depend on
+    /// thickness being the only free control.</summary>
+    private static void T_Fr204_BesideDefaults()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var definition = FreeThickness(session, method, besideDefaults: true) with { MaxEvaluations = 16 };
+        Require(definition.Variables.Any(v => !v.Frozen && v.Channel != "thickness"), "fixture: other controls are free too");
+        byte[] baseline = session.Snapshot().Source;
+        var engine = new OptimizationEngine(method);
+        double limit = TipDeflectionPercent(baseline, definition);
+
+        var result = engine.Run(baseline, definition);
+        double[] returned = result.Candidates.Select(c => TipDeflectionPercent(OptimizationRecords.DecodeChunks(c.FoilDslBase64Chunks), definition)).ToArray();
+        Require(returned.Length > 0 && returned.All(d => d <= limit * (1 + 1e-9)),
+            $"no returned design is softer: {string.Join(", ", returned.Select(d => d.ToString("0.0000")))} % against {limit:0.0000} %");
+
+        double[] thinned = ThicknessAt(definition, v => v.LowerBound);
+        double softer = TipDeflectionPercent(Patched(baseline, definition, thinned), definition);
+        Require(softer > limit, $"fixture: the thinned design bends more, {softer:0.0000} % against {limit:0.0000} %");
+        var (eval, _) = engine.EvaluateVector(1, baseline, definition, thinned, null, null, null);
+        Require(!eval.Feasible && eval.RefusalCode == "OPT-STIFFNESS-DEFLECTION", $"and is refused by name: feasible {eval.Feasible}, {eval.RefusalCode}");
+    }
+
+    /// <summary>FR-204. The gate refuses only the softer design: a thicker one, which bends less, is admitted and scored.</summary>
+    private static void T_Fr204_NoSofterAdmitted()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var definition = FreeThickness(session, method);
+        byte[] baseline = session.Snapshot().Source;
+        double limit = TipDeflectionPercent(baseline, definition);
+        double[] thicker = ThicknessAt(definition, v => v.BaselineValue + 0.2 * (v.UpperBound - v.BaselineValue));
+        double stiffer = TipDeflectionPercent(Patched(baseline, definition, thicker), definition);
+        Require(stiffer < limit, $"fixture: the thicker design bends less, {stiffer:0.0000} % against {limit:0.0000} %");
+        foreach (var tier in new[] { definition, definition with { Tier = SweepRecords.TierEstimator } })
+        {
+            var (eval, _) = new OptimizationEngine(method).EvaluateVector(1, baseline, tier, thicker, null, null, null);
+            Require(eval.Feasible && eval.ObjectiveScalar is not null, $"the {tier.Tier} tier admits it: {eval.RefusalCode}");
+        }
+    }
 
     /// <summary>The 1g tip deflection by the same construction, laminate and load for every design it is asked for.</summary>
     private static double TipDeflectionPercent(byte[] source, OptimizationDefinition definition) => StiffnessSizingEngine.Evaluate(source,
