@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T22:49:04Z",
+  "generated": "2026-12-29T22:53:00Z",
   "audit": [
     {
       "actor": null,
@@ -58680,6 +58680,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T22:47:18Z",
       "duration_seconds": 106.0
+    },
+    {
+      "id": "al-01MB203HP9FV6QSE66599CHFHS",
+      "shortname": "xs-r4a-stage2-fixtures",
+      "datetime": "2026-12-29T22:53:00Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/xs-r4a-stage2-fixtures into main",
+      "summary": "Rulings 398 and 400 D1: the FoilDSL expressiveness study measures a loft, a closing tip and an arch against made source shapes; every number reproduced by two readers; the candidates table carries the geometry lens's class for each extension recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Measure how well imported foil shapes fit FoilDSL before any extension is ruled",
+      "done_when": "Both readers pass it, the register check fails on planted faults, and the gate set passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T22:51:03Z",
+      "duration_seconds": 117.0
     }
   ],
   "changes": [
