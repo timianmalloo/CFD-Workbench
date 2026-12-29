@@ -1174,10 +1174,10 @@ public sealed partial class StudioWorkspaceView
         return (label, command);
     }
 
-    /// <summary>How a speed misses the brief, or "". The stated speeds are read before the brief's targets, which screening may narrow.</summary>
+    /// <summary>How a speed misses the brief, or "". The stated speeds are read before the brief's targets, which screening may narrow and a reopened foil does not have.</summary>
     private string BriefSpeedConflict(double speedKnots)
     {
-        var asked = activeWingBrief is null ? null : activeWingRequest?.SpeedsKn ?? activeWingBrief.OperatingTargets.Select(t => t.SpeedKn).ToArray();
+        var asked = activeWingRequest?.SpeedsKn ?? activeWingBrief?.OperatingTargets.Select(t => t.SpeedKn).ToArray();
         if (asked is not { Count: > 0 }) return "";
         double low = asked.Min(), high = asked.Max();
         return speedKnots < low ? StudioCopy.BelowBriefSpeed(low) : speedKnots > high ? StudioCopy.AboveBriefSpeed(high) : "";

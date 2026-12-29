@@ -2091,7 +2091,7 @@ The primary CFD Studio left plane embodies an authentic **continuous multi-line 
 | `COPY-STU-STATUS-DRAFT-N` | `<n> lines · <chars> chars · Enter run · Shift+Enter newline · Esc clear` |
 | `COPY-STU-SESSION-HEADER` | `Type or paste a multi-line riding brief below, press Shift+Enter for new lines, or run a slash command:` |
 | `COPY-STU-JUMP-TAIL` | `↓ Active prompt` |
-| `COPY-STU-SOLVE-STARTED` | `Simulation started: <points>. Each point takes about 2 hours on 16 processor cores, so expect it to finish about <yyyy-MM-dd HH:mm>. Keep this foil open: later points run, and results show, only while it is. Type /solve stop to cancel.` then, when an angle was found from a load, `The lattice method found the angle that holds the load; the simulation's own lift will differ.`, then COPY-1073 or COPY-1074 |
+| `COPY-STU-SOLVE-STARTED` | `Simulation started: <points>. Each point takes about 2 hours on 16 processor cores, so expect it to finish about <yyyy-MM-dd HH:mm>. Keep this foil open: if you close it, open another or close the app, the run stops and the point it is solving has no result. Type /solve stop to cancel.` then, when an angle was found from a load, `The lattice method found the angle that holds the load; the simulation's own lift will differ.`, then COPY-1073 or COPY-1074 |
 | `COPY-STU-SOLVE-POINT` | `<speed> knots at <angle>°`, or `Point <n> of <count>, <speed> knots at <angle>°` |
 | `COPY-STU-SOLVE-BUSY` | `A simulation is already running. Type /solve stop to cancel it first.` |
 | `COPY-STU-SOLVE-ELSEWHERE` | `A simulation started in the Run area is still running. Stop it there, or wait for it to end.` |

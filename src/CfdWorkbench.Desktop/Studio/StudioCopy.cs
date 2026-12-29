@@ -131,7 +131,7 @@ public static class StudioCopy
         string angle = plan.Points.Any(p => p.AngleFromLoad) ? " The lattice method found the angle that holds the load; the simulation's own lift will differ." : "";
         string finish = SolveTimeEstimate.Finish(startedAt, plan.Points.Count).ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
         return $"Simulation started: {points}. Each point takes {SolveTimeEstimate.Words} on 16 processor cores, so expect it to finish about {finish}. " +
-            $"Keep this foil open: later points run, and results show, only while it is. Type /solve stop to cancel.{angle} {plan.CheckedOn()}";
+            $"Keep this foil open: if you close it, open another or close the app, the run stops and the point it is solving has no result. Type /solve stop to cancel.{angle} {plan.CheckedOn()}";
     }
 
     /// <summary>How a point ended. Coefficients are shown only for a converged run, with what the case leaves out.</summary>

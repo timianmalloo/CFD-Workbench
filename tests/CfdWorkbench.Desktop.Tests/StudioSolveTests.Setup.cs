@@ -26,9 +26,11 @@ internal static partial class StudioSolveTests
     {
         DesktopChecks.Check("StudioSetup_LiveGpuHandOff_AsksSpeedFirst_QuickAnswerNamesTheConflict", () => CheckLiveGpuHandOff(byButton: false));
         DesktopChecks.Check("StudioSetup_LiveGpuHandOff_VerifyButton_AsksSpeedFirst_QuickAnswerNamesTheConflict", () => CheckLiveGpuHandOff(byButton: true));
+        DesktopChecks.Check("StudioSetup_LiveGpuHandOff_ReopenedSession_QuickAnswerNamesTheConflict", CheckReopenedConflict);
         DesktopChecks.Check("StudioSetup_SolverNotReady_SaidBeforeTheFirstQuestion_WithAnActionButton", CheckSolverNotReadyFirst);
         DesktopChecks.Check("StudioSetup_ViewerToolbar_SolveIn3D_SendsBareSolve_LiveGpuOff", CheckToolbarSolve);
         DesktopChecks.Check("StudioCopy_OneTimeEstimate_StartReceiptHoldsAFinishTime", CheckTimeEstimate);
+        DesktopChecks.Check("StudioCopy_StartReceipt_SaysClosingTheFoilStopsTheRun_AndItDoes", CheckStartReceiptClose);
         DesktopChecks.Check("StudioCopy_CouncilReceipt_NoUnitOne_ThreeFigures_TrueMinus", CheckCouncilReceipt);
         DesktopChecks.Check("StudioCopy_LiveGpuStatus_SteadyEstimateOnly_TierLabelQualitative", CheckLiveGpuStatus);
         DesktopChecks.Check("StudioCopy_LocalSweepButton_SaysLocal", CheckLocalSweepLabel);
@@ -73,6 +75,30 @@ internal static partial class StudioSolveTests
         Require(studio.ActiveSimReqStep!.Draft.Speeds is [{ Value: 12 }], "the quick answer still answers every question");
     });
 
+    /// <summary>FR-196: a reopened foil keeps the brief's stated speeds, so the quick answer still names the conflict.</summary>
+    private static void CheckReopenedConflict() => With((controller, studio, pump, root) =>
+    {
+        Require(Wait(studio.ExecuteCommandAsync(WideBrief)).Succeeded, "the brief is read");
+        string project = Path.Combine(root, "reopened-brief.cfdw.json");
+        Require(Wait(controller.SaveAsync(project)).Code == "OK", "the foil is saved");
+        using var again = new WorkbenchController { CfdSubstrateFactory = new ThrowingSubstrateFactory() };
+        var reopened = new StudioWorkspaceView { LiveGpuOptionsOverride = new LiveGpuSimulatorOptions(LiveGpuGridPreset.Compact, SubStepsPerFrame: 4, ParticleCount: 96, AllowHardwareGpu: false) };
+        var window = new Window { Width = 1440, Height = 900, Content = reopened };
+        try
+        {
+            window.Show();
+            Require(Wait(again.OpenAsync(project)) is OpenOutcome.Opened, "the foil opens again");
+            reopened.BindController(again);
+            Require(Wait(reopened.ExecuteCommandAsync("/visualize 6kn 3deg")).Succeeded, "Live GPU runs at 6 kn");
+            Require(Wait(reopened.ExecuteCommandAsync("/solve")).Succeeded, "the setup opens");
+            pump(() => reopened.UxState == StudioUxState.CfdGrilling);
+            string label = (string)reopened.FindControl<Button>("Stage2QuickAnswerButton")!.Content!;
+            Require(label.Contains("6.0 kn", StringComparison.Ordinal) && label.Contains("below your 10 kn minimum", StringComparison.Ordinal),
+                "the quick answer names the conflict after a reopen: " + label);
+        }
+        finally { window.Close(); }
+    });
+
     /// <summary>FR-213: a solver that is not ready is said when the setup opens, not after the last answer; the probe never trims runs.</summary>
     private static void CheckSolverNotReadyFirst() => With((controller, studio, pump, root) =>
     {
@@ -103,28 +129,60 @@ internal static partial class StudioSolveTests
         TriggerButton(button);
         pump(() => studio.UxState == StudioUxState.CfdGrilling);
         Require(studio.StreamEntries[^1].CommandOrPrompt == "/solve" && studio.ActiveSimReqStep!.MissingSlot == "speed", "it sends a bare /solve: " + studio.StreamEntries[^1].CommandOrPrompt);
+        string question = studio.FindControl<TextBlock>("Stage2QuestionText")!.Text!;
+        Require(studio.FindControl<Border>("Stage2GrillCard")!.IsVisible && question.Contains("What speed", StringComparison.Ordinal), "the person is asked the speed: " + question);
+
+        var solver = new GatedStagingSubstrate();
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(solver);
+        Require(Confirm(studio, Answer).Succeeded, "a run starts");
+        pump(() => solver.Entered.Task.IsCompleted);
+        TriggerButton(button);
+        pump(() => studio.StreamEntries[^1].CommandOrPrompt == "/solve");
+        string refusal = studio.StreamEntries[^1].Summary;
+        Wait(studio.ExecuteCommandAsync("/solve stop"));
+        pump(() => studio.ActiveSolve.IsCompleted);
+        Require(refusal == "A simulation is already running. Type /solve stop to cancel it first.", "a click during a run is refused in the log: " + refusal);
     });
 
     /// <summary>FR-215: one constant says how long a point takes; the start receipt says when the run should end.</summary>
     private static void CheckTimeEstimate() => With((controller, studio, pump, _) =>
     {
         var literal = SourceFiles("CfdWorkbench.Core", "CfdWorkbench.Analysis", "CfdWorkbench.Desktop", "CfdWorkbench.Cli")
-            .Where(f => Regex.IsMatch(File.ReadAllText(f), "two hours|2 hours|90 minutes", RegexOptions.IgnoreCase)).Select(Path.GetFileName).ToArray();
+            .Where(f => Path.GetFileName(f) != "SolveTimeEstimate.cs" &&
+                Regex.IsMatch(File.ReadAllText(f), @"\b(two|2|1\.5|one and a half)[ -]?h(ours?|rs?)?\b|\b(90|120)[ -]?min(utes?|s)?\b", RegexOptions.IgnoreCase)).Select(Path.GetFileName).ToArray();
         Require(literal.Length == 0, "no file writes the time out: " + string.Join(", ", literal));
 
         var solver = new GatedStagingSubstrate();
         controller.CfdSubstrateFactory = new StubSubstrateFactory(solver);
         var before = DateTime.Now;
-        string said = Confirm(studio, TwoPoints).ReceiptLine;
+        Wait(studio.ExecuteCommandAsync("/solve"));
+        Wait(studio.ExecuteCommandAsync(TwoPoints));
+        var plan = StudioSolvePlan.From(controller.ActiveSession, studio.ActiveSimReqStep!.Document!, false);
+        string shown = StudioCopy.SolveStarted(plan, new DateTime(2026, 12, 29, 12, 0, 0));
+        Require(shown.Contains("Each point takes about 2 hours on 16 processor cores, so expect it to finish about 2026-12-29 16:00.", StringComparison.Ordinal), "two points from noon: " + shown);
+        string said = Wait(studio.ConfirmSimReqSetupAsync()).ReceiptLine;
         pump(() => solver.Entered.Task.IsCompleted);
         Wait(studio.ExecuteCommandAsync("/solve stop"));
         pump(() => studio.ActiveSolve.IsCompleted);
         var time = Regex.Match(said, @"finish(?:es)? about (\d{4}-\d{2}-\d{2} \d{2}:\d{2})");
         Require(time.Success, "the start receipt holds a finish time: " + said);
         var finish = DateTime.ParseExact(time.Groups[1].Value, "yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
-        double minutes = (finish - before).TotalMinutes, expected = 2 * StudioSolvePlan.EstimatedMinutesPerPoint;
+        double minutes = (finish - before).TotalMinutes, expected = 240;
         Require(Math.Abs(minutes - expected) < 2, $"two points end after twice the estimate ({minutes:0} min, {expected} min)");
-        Require(said.Contains("Keep this foil open", StringComparison.Ordinal), "and says what would stop it: " + said);
+    });
+
+    /// <summary>FR-215: closing the foil stops the point that is solving, not only the later ones, and the start receipt says so.</summary>
+    private static void CheckStartReceiptClose() => With((controller, studio, pump, _) =>
+    {
+        var solver = new GatedStagingSubstrate();
+        controller.CfdSubstrateFactory = new StubSubstrateFactory(solver);
+        string said = Confirm(studio, TwoPoints).ReceiptLine;
+        pump(() => solver.Entered.Task.IsCompleted);
+        controller.CloseFoil();
+        pump(() => studio.ActiveSolve.IsCompleted);
+        Require(!solver.Release.Task.IsCompleted, "the point was still solving when the close ended it");
+        Require(said.Contains("the run stops and the point it is solving has no result", StringComparison.Ordinal) && !said.Contains("later points", StringComparison.Ordinal),
+            "the receipt says what closing the foil does: " + said);
     });
 
     private static CouncilReportProjection Council(object[] rows, bool feasible, WingStrategyReport strategy, out WingCouncilReport report)
@@ -252,6 +310,11 @@ internal static partial class StudioSolveTests
     private static void CheckMissingConfidenceEveryUse() => With((controller, studio, pump, root) =>
     {
         var strategy = Strategy(studio);
+        void ShowsNotRecorded(string row)
+        {
+            string text = string.Join(" | ", Pane().GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+            Require(text.Contains("not recorded", StringComparison.Ordinal) && !Regex.IsMatch(text, @"\b0\.[49]00\b"), $"the {row} row shows no stand-in confidence: {text}");
+        }
         WingCandidatePane Pane() => studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single();
         object[] rows = [new { dimension = "drag", metric = "weighted-drag", value = 31.6, unit = "N", crossed = false }];
 
@@ -259,12 +322,13 @@ internal static partial class StudioSolveTests
         var gap = StudioWorkspaceView.ProjectCouncilToGoalSeekReport(strategy.Brief, refusedReport, refused);
         var missing = gap.Candidates.Single() with { CandidateSlug = "missing" };
         Require(!missing.Feasible && missing.WeightedDragN == 31.6, "a failed row with a drag and no confidence");
-        var recorded = missing with { CandidateSlug = "recorded", CandidateId = "recorded", GuardVerdict = missing.GuardVerdict with { MinAnalysisConfidence = 0.6 } };
+        var recorded = missing with { CandidateSlug = "recorded", CandidateId = "recorded", GuardVerdict = missing.GuardVerdict with { MinAnalysisConfidence = 0.3 } };
         studio.ReplaceWingCouncilGoalSeekForTesting(gap with { Candidates = [missing, recorded] }, refusedReport);
         string closest = string.Join(" | ", Pane().NextActions.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
         Require(closest.Contains("recorded \u00B7", StringComparison.Ordinal) && !closest.Contains("missing \u00B7", StringComparison.Ordinal), "a missing confidence ranks after a recorded one: " + closest);
 
         studio.ReplaceWingCouncilGoalSeekForTesting(gap with { Candidates = [missing] }, refusedReport);
+        ShowsNotRecorded("failed");
         var load = Pane().NextActions.ActionButtons[0];
         load.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, load));
         pump(() => studio.StreamEntries[^1].Summary.Contains("Your wing is unchanged", StringComparison.Ordinal));
@@ -272,6 +336,7 @@ internal static partial class StudioSolveTests
         var picked = Council(rows, true, strategy, out var pickedReport);
         var report = StudioWorkspaceView.ProjectCouncilToGoalSeekReport(strategy.Brief, pickedReport, picked);
         studio.ReplaceWingCouncilGoalSeekForTesting(report, pickedReport);
+        ShowsNotRecorded("picked");
         Wait(Pane().PreviewReady);
         var promoted = Wait(studio.ExecuteCommandAsync("/wing promote " + report.Candidates.Single().CandidateSlug));
         Require(promoted is { Succeeded: true, MutatedGeometry: true }, "the wing is promoted: " + promoted.ReceiptLine);
