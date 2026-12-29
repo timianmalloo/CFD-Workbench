@@ -482,7 +482,7 @@ Reconciled against source at commit `1a2cfc28` (see [docs/architecture.md](../ar
 
 | Claim | Citation | Confidence |
 |---|---|---|
-| Core references no other project; it pins two packages, `Blake3` `2.2.1` and `Rhino3dm` `8.35.0` | `src/CfdWorkbench.Core/CfdWorkbench.Core.csproj:9` (`Blake3`); `src/CfdWorkbench.Core/CfdWorkbench.Core.csproj:10` (`Rhino3dm`) | Verified |
+| Core references no other project (a search of its project file for `ProjectReference` finds none); it pins two packages, `Blake3` `2.2.1` and `Rhino3dm` `8.35.0` | `src/CfdWorkbench.Core/CfdWorkbench.Core.csproj:9` (`Blake3`); `src/CfdWorkbench.Core/CfdWorkbench.Core.csproj:10` (`Rhino3dm`) | Verified |
 | Desktop uses `Avalonia.Desktop` `11.3.14` and `Dock.Avalonia` `11.3.12.1` on `.NET` SDK `10.0.402` | `src/CfdWorkbench.Desktop/CfdWorkbench.Desktop.csproj:14` (`Avalonia.Desktop`); `src/CfdWorkbench.Desktop/CfdWorkbench.Desktop.csproj:16` (`Dock.Avalonia`); `global.json:1` (`10.0.402`) | Verified |
 | `Envelope` persists optional `Analysis` and `Studio` records alongside the M1 source/history envelope | `src/CfdWorkbench.Core/AuthoringSession.cs:30` (`AnalysisRecords? Analysis`); `src/CfdWorkbench.Core/AuthoringSession.cs:48` (`StudioSessionRecord? Studio`) | Verified |
 | `WindowsProjectStore` enforces handle-relative atomic rename on Windows x64 and ARM64 only (Ruling 310 D1) | `src/CfdWorkbench.Persistence/WindowsProjectStore.cs:14` (`FileRenameInformationEx`); `src/CfdWorkbench.Persistence/WindowsProjectStore.cs:29` (`Architecture.X64 or Architecture.Arm64`) | Verified |
