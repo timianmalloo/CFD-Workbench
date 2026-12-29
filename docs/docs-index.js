@@ -14027,7 +14027,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4b1262b7ee14aa031992cd9e3121ec751c29e76827ecd5841e3662f8434cdf13"
+      "sourceSha256": "aa8d80e950832ee12994c6ea6c4a4f19c570e846fa7bdd1c1ee8ba0b7d67d2ab"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -17155,7 +17155,7 @@ window.DOCS_INDEX = {
       "phase": "",
       "reviewBy": "2027-01-28",
       "reviewSuggested": [],
-      "summary": "The division of work for the eight waves that follow forensic review rev3: seven path-owning tracks in three rounds, at most four writers of which two may build, with one join, one solver and one Desktop focus at a time. A Fable 5.2 Owner at xhigh rules every decision, an Opus 5.6 Coordinator verifies and orders joins, and tracks run on Claude Code and on Antigravity with Gemini Neon and Helium. Seven items need the human and are handed back.",
+      "summary": "The division of work for the eight waves that follow forensic review rev3: eight path-owning tracks in three rounds, at most four writers of which two may build, with one join, one solver and one Desktop focus at a time. A Fable 5.2 Owner at xhigh rules every decision, an Opus 5.6 Coordinator verifies and orders joins, and tracks run on Claude Code, with Grok for physics and solver reads and no new Antigravity work (Ruling 382). Eight items need the human and are handed back.",
       "tags": [
         "coordination",
         "worktrees",
@@ -17185,7 +17185,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d7ff6397492cd2115ee13930555238fda7450ed44d0336ed156673883374cbd2"
+      "sourceSha256": "f7f8ea42e22a52685a5403d7a2895db8f5b07527c1b8693e28e15693a6750f2a"
     },
     {
       "id": "coordination-gpu-solver-time",
@@ -35631,5 +35631,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "bfae14cae164d33ccc39b1d0cd7d26a1f861bbcaeef6208206169dc69ab5c56a"
+  "graphSha256": "3336e64eaec3586cfdc1c3f4002df0014c40c97cce5fabf1b12044982a1b952b"
 };

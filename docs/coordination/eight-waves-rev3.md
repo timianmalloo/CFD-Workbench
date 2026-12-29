@@ -12,15 +12,16 @@ links:
   - { to: coordination-continuation-2026-12-29, rel: relates-to }
 review-by: "2027-01-28"
 summary: >-
-  The division of work for the eight waves that follow forensic review rev3: seven path-owning tracks in three
+  The division of work for the eight waves that follow forensic review rev3: eight path-owning tracks in three
   rounds, at most four writers of which two may build, with one join, one solver and one Desktop focus at a time.
   A Fable 5.2 Owner at xhigh rules every decision, an Opus 5.6 Coordinator verifies and orders joins, and tracks
-  run on Claude Code and on Antigravity with Gemini Neon and Helium. Seven items need the human and are handed back.
+  run on Claude Code, with Grok for physics and solver reads and no new Antigravity work (Ruling 382). Eight items
+  need the human and are handed back.
 ---
 
 # Coordination plan: the eight waves after forensic review rev3
 
-**Result first.** Seven tracks, three rounds (four for Studio). At most four writers, of which at most two build
+**Result first.** Eight tracks (LG added by Ruling 381), three rounds (four for Studio). At most four writers, of which at most two build
 or test. The honest shape is *not* eight parallel waves: the waves in the review are a priority order, and most of
 them share files. The tracks are cut on file ownership. Joins, the 16-rank solver and the Desktop focus are each
 one-at-a-time, so they are the critical path whatever the width: about 13 code joins at 17 to 19 minutes each is
@@ -44,7 +45,7 @@ unaltered; its frontmatter stays `proposed`, and XS adds one status line.
 |---|---|---|---|---|
 | Owner | Claude Fable 5.2, effort xhigh (a sub-agent of the runner) | `fable-owner-8w` | Rules every decision request into `docs/notes/rulings.md`, from Ruling 373. Sets acceptance bands. Decides scope cuts and hand-backs | Author track work; clear its own veto |
 | Coordinator | Claude Opus 5.6 (a sub-agent of the runner, one per round) | `opus-coord-8w` | Writes each track's delegation contract from this plan. Verifies returned exit evidence by reading the diff and the state. Orders joins. Arbitrates seams. Raises decision requests | Author track work; rule on its own request |
-| Runner | the invoking Claude Code session | acts as `opus-coord-8w` | Mechanics only: opens worktrees, spawns the agents the Coordinator orders, launches Antigravity processes, runs `conductor-join.py`, relays messages | Decide anything. A choice goes to the Coordinator; a decision goes to the Owner |
+| Runner | the invoking Claude Code session | acts as `opus-coord-8w` | Mechanics only: opens worktrees, spawns the agents the Coordinator orders, launches Grok CLI processes (no new Antigravity work, Ruling 382), runs `conductor-join.py`, relays messages | Decide anything. A choice goes to the Coordinator; a decision goes to the Owner |
 | Track agents | see **Tracks** | `<track>-r<round>` | Author inside their owned paths, in their own worktree | Edit outside owned paths; call `EnterWorktree`; rule |
 
 The human asked for no human in the loop. The rule is: **the Owner decides everything a ruling can decide.** The
@@ -67,7 +68,8 @@ Measured on 2026-12-29 with `coord-core.py doctor`, `pack-doctor.py --json`, `gi
 | worktrees | the primary only. A second tree existed from 03:41 to about 03:56 PST and is gone; its branch `proposal/solver-ai-resilience` is on `origin` at `e1455c46` | another session of the human is active on this repo today. If `main` moves, downstream tracks rebase |
 | build load gate | `tools/dispatch-gate.py` prints `WAIT load=not-recorded` on this machine: it cannot read a load on Windows | the gate's count half applies (at most 2 build tracks); the load half is **not recorded**. Fixing the reader is a GV r1 row |
 | harness: Claude Code | edit boundary `enforcing` (spike S5; not re-measured). Nested `Agent` spawn exercised today: works, result arrives as a later notification | qualified for `--agents` |
-| harness: Antigravity | `agy` 1.6.5. A headless prompt on `gemini-4-neon-high` answered in 6.5 s today. Models listed: Neon high/xhigh, Helium high/xhigh. Hooks `observed-only`. Edit boundary not measured | **observed-only**: an Antigravity track is contained by its worktree and by the diff check at the join, not by a hook |
+| harness: Antigravity | `agy` 1.6.5. A headless prompt on `gemini-4-neon-high` answered in 6.5 s today. Models listed: Neon high/xhigh, Helium high/xhigh. Hooks `observed-only`. Edit boundary not measured | **observed-only**: an Antigravity track is contained by its worktree and by the diff check at the join, not by a hook. **No new work, reads included (Ruling 382 D1).** Its cost is Not recorded |
+| harness: Grok | CLI 1.0.122, model `grok-4.7` at effort xhigh. Headless run with JSON output that carries token and cost figures. Probe passed on 2026-12-29 (one turn, 4.2 s, 18,498 tokens, $0.012). Edit boundary not measured | a specialist for scientific and physics work, never the gate (Ruling 382 D1). Read-only on `src` and `tests`, contained by its worktree and by the diff check at the join |
 
 The layer is installed **once, in the primary checkout**. Every worktree this plan opens **inherits** it;
 `coord doctor` is run in each new tree to read the inherited state back, and `coord install` is never run there.
@@ -104,8 +106,9 @@ compacts; it does not push on. A budget that fires is a defect signal to the Coo
 | **MS** Mesher | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs`, `StructuredCase.cs`, `TypedCaseModel.cs`, `OpenFoamMeshLog.cs`, `MeshGateEvaluator.cs`, `src/CfdWorkbench.Analysis/CfdRun/CfdRunProjection.cs`, `src/CfdWorkbench.Cli/CfdRunVerb.cs` (round 1 only), `tests/CfdWorkbench.Core.Tests/StructuredWingMesh*`, `tests/CfdWorkbench.Analysis.Tests/MeshHashInvarianceTests.cs`, `tests/CfdWorkbench.Cli.Tests/CfdRunCliTests.cs` (round 1 only), `docs/design/adaptive-structured-wing-spacing.md`, `COPY-2050..2099` | r1: none. r2: MS r1 joined (FR-201 before any node moves) **and RL r2 joined** (the pre-check call). r3: MS r2 joined | T1 (r1), T2 (r2, r3) | 2 reviewers | 350 calls, 400k, 8 h plus solver time | see **Backlog assignment** | Claude Code, Opus 5.6 |
 | **CN** Council | `src/CfdWorkbench.Analysis/WingDesign/**`, `src/CfdWorkbench.Core/WingDesign/**`, `src/CfdWorkbench.Analysis/Assistant/**`, `src/CfdWorkbench.Core/Assistant/**`, matching tests, `tests/CfdWorkbench.Desktop.Tests/StudioWingCouncilTests.cs`, `docs/proof/wing-council-benchmark/**`, `COPY-2100..2149` | r1: none. r2: CN r1 joined | T1 | 2 reviewers | 250 calls, 400k, 5 h | see **Backlog assignment** | Claude Code, Opus 5.6 |
 | **OP** Candidates | `src/CfdWorkbench.Analysis/Optimization/**`, `src/CfdWorkbench.Core/Results/**`, `src/CfdWorkbench.Core/OptimizationRecord.cs`, `src/CfdWorkbench.Core/DiscrepancyRecord.cs` (new), `src/CfdWorkbench.Analysis/Compare.cs`, matching tests, `COPY-2150..2179` | r1: none. r2: RL r2 joined (FR-209 hooks the terminal record) | T1 | 1 reviewer | 200 calls, 300k, 4 h | see **Backlog assignment** | Claude Code, Sonnet 5.6 |
-| **GV** Governance and documents | `tools/check-proof-pii.py`, `tools/check-docs.py`, `tools/dispatch-gate.py`, `docs/proof/win-smoke-reverify/*.json` (scrub), `docs/backlog/**`, `docs/coordination/continuation-*.md`, `docs/architecture/**` except `azure-*.md` and `foil-import-*.md`, `docs/architecture.md`, `src/CfdWorkbench.Analysis/Studio/StudioSweepQueue.cs` (one line), in r2 one line of `docs/plans/test-cost.md` and the `review-by` line of accepted ADRs past review (Ruling 380), and in r3 only: `Directory.Packages.props` (new), every `.csproj`, lock files, `THIRD-PARTY-NOTICES.md`, `.github/workflows/tests.yml` | r1: none. r2: GV r1 joined **and reviewed clean** (the Antigravity qualification gate). r3: **no code track open** | T1 | 1 reviewer | 250 calls, 400k, 5 h | see **Backlog assignment** | **Antigravity**: Gemini Neon high (r1, r3), Gemini Helium xhigh (r2 documentation sweep) |
-| **XS** Specs and spikes | `docs/proof/su2-stage0/**`, `docs/proof/polar-smoke-2026-12/**`, `docs/specs/azure-*.md`, `docs/specs/foil-import-*.md`, `docs/architecture/azure-*.md`, `docs/architecture/foil-import-*.md` (Ruling 380 D3), `docs/proposals/**` status lines | r1 (SU2): Ruling 374. r2 (specs): GV r1 clean. r3 (polar): ST r1, RL r2 and MS r1 joined | T1 | 2 reviewers | 200 calls, 400k, 6 h plus solver time | see **Backlog assignment** | r1, r3: Claude Code, Sonnet 5.6. r2: **Antigravity**, Gemini Neon xhigh. XS r2 yields its slot first when slots are short. Per Ruling 374 D4 the SU2 compile takes a builder slot and the tutorial runs take `SOLVER-BUSY` |
+| **GV** Governance and documents | `tools/check-proof-pii.py`, `tools/check-docs.py`, `tools/dispatch-gate.py`, `tools/check-architecture-docs.py` and `tools/check-proof-size.py` with its list (Ruling 382), `docs/lessons/defect-classes.md` (r3), `docs/proof/win-smoke-reverify/*.json` (scrub), `docs/backlog/**`, `docs/coordination/continuation-*.md`, `docs/architecture/**` except `azure-*.md` and `foil-import-*.md`, `docs/architecture.md`, `src/CfdWorkbench.Analysis/Studio/StudioSweepQueue.cs` (one line), in r2 one line of `docs/plans/test-cost.md` and the `review-by` line of accepted ADRs past review (Ruling 380), in r2b (Ruling 381) `docs/adr/` 0012 (frontmatter), 0014, 0015, 0016, 0017 and `gpu-solver-time.md`, with 0002 read only, and 0003 and 0004 only to restore a removed line (Ruling 382 D6), in r3 the FR-206 note's status, and in r3 only: `Directory.Packages.props` (new), every `.csproj`, lock files, `THIRD-PARTY-NOTICES.md`, `.github/workflows/tests.yml` | r1: none. r2: GV r1 joined **and reviewed clean** (the Antigravity qualification gate). r2b: GV r2 joined (Ruling 381). r3: **no code track open**; CN r2 and OP r2 joined, for the two council and wing architecture documents (Ruling 381 D4) | T1 | 1 reviewer | 250 calls, 400k, 5 h | see **Backlog assignment** | r1, r2: Antigravity, Gemini Neon high and Helium xhigh (both joined). r2b, r3: Claude Code, Opus 5.6 (Ruling 382) |
+| **XS** Specs and spikes | `docs/proof/su2-stage0/**`, `docs/proof/polar-smoke-2026-12/**`, `docs/specs/azure-*.md`, `docs/specs/foil-import-*.md`, `docs/architecture/azure-*.md`, `docs/architecture/foil-import-*.md` (Ruling 380 D3), `docs/proposals/**` status lines and, in the r2 fix round, one dated correction note under each status (Ruling 382, F-16) | r1 (SU2): Ruling 374; no part runs before the script carries Ruling 382 D3. r2 (specs): GV r1 clean. r2 fix round: the six reports and Ruling 382 D4. r3 (polar): ST r1, RL r2 and MS r1 joined | T1 | 2 reviewers | 200 calls, 400k, 6 h plus solver time | see **Backlog assignment** | r1, r3: Claude Code, Sonnet 5.6. r2: Antigravity, Gemini Neon xhigh (blocked at its gate). r2 fix round: Claude Code, Opus 5.6 (Ruling 382). XS r2 yields its slot first when slots are short. Per Ruling 374 D4 the SU2 compile takes a builder slot and the tutorial runs take `SOLVER-BUSY` |
+| **LG** Live GPU decision record (Ruling 381 D5) | `docs/adr/0021-live-gpu-preview-tier.md`, `docs/reviews/live-gpu-tier-review.md` and their views. Read-only on all of `src/**` and `tests/**`; no build, no lock, no solver | r1: none. The request to accept the ADR: ST r1 joined, the as-built lines checked again, and the three reads done | T2 | 3 readers | 150 calls, 3 h, one headless run | see **Backlog assignment** | Grok CLI, `grok-4.7` at xhigh |
 
 ### Files lent by seam
 
@@ -118,8 +121,9 @@ compacts; it does not push on. A budget that fires is a defect signal to the Coo
 | `CfdCasePipelineService.cs` (RL) | nobody: RL adds the one call | FR-083 step 0 pre-check supplied by MS in Core; FR-200's record field | RL r2 exposes the call site; MS r2 fills it |
 | `CfdRunRecords.cs` (RL) | MS | FR-200's deviation field | round 3 |
 | `Cli/CfdRunVerb.cs` (MS in round 1) | RL | FR-212, FR-226 | round 2 on |
-| `StudioWorkspaceView.Wing.cs:1373` (ST) | nobody: ST deletes the seawater sentence | FR-199 | ST r3, after CN r1 joined |
+| `StudioWorkspaceView.Wing.cs:1373` (ST) | nobody: ST deletes the seawater sentence, in the commit that passes the brief's water and not before (Ruling 382, F-21) | FR-199 | ST r3, after CN r1 joined |
 | the FR-206 decision note under `docs/notes/`; the `DESIGN.md` section 7 rows of strings ST changes | ST | FR-206; changed strings keep their existing row | round 1 |
+| the FR-206 decision note (ST) | GV | marked promoted, so the limits have one home (Ruling 381 D5) | GV r3, after ADR-0021 is accepted |
 | `CaseRevisionTests.cs:55` | MS | FR-201's revision pin | round 1 |
 | `WingGoalSeekVerb.cs:335`; the council spec rows that P1, P3 and P4 change | CN | the shared evaluation default; the spec follows the code | round 1 |
 | `StudioWorkspaceView.Wing.cs:1236` and `:626` (ST) | nobody: ST passes the brief's water and uses the shared evaluation default | FR-199, FR-223 (a CN to ST seam) | ST r3, after CN r1 joined |
@@ -130,11 +134,31 @@ compacts; it does not push on. A budget that fires is a defect signal to the Coo
 | principle | weight | applied as |
 |---|---|---|
 | A wrong answer here is silent (numerics, concurrency, eligibility rules) | highest | Claude Opus 5.6 authors ST, RL, MS, CN. Evidence: the 2026-12-15 wave ran Opus executors on these same areas to green joins |
-| The author and its reviewer should not share a blind spot | high | every Claude-authored branch is read by a Gemini Neon xhigh reviewer in read-only mode before its join; every Antigravity-authored branch is read by a Claude Opus reviewer. Findings go to the Coordinator, not into the author's context |
+| The author and its reviewer should not share a blind spot | high | every branch is read before its join by a fresh, read-only Claude session on a model other than the author's, by the table **Who writes and who reads** (Ruling 382 D1). Findings go to the Coordinator, not into the author's context |
 | Small, red-first, well-bounded changes do not need the largest model | medium | Sonnet 5.6 for OP and the XS machine work |
-| Long reading over many documents | medium | Gemini Helium xhigh for the documentation sweep, Neon xhigh for the two specs. **assume:** these Gemini tiers hold a whole documentation bundle in context. *Confirms:* GV r1 and the first spec return complete receipts. *Breaks if false:* the track returns partial work; the fallback is to split by document or move it to Claude |
-| An unmeasured harness earns trust one join at a time | gate | Antigravity starts with GV r1, the lowest blast radius. Its share widens only after that branch joins with a clean cross-review. If it does not, GV and XS r2 run on Claude |
+| Long reading over many documents | medium | Claude Opus 5.6 for GV r2b, GV r3 and the XS r2 fix round (Ruling 382). The first drafts ran on Gemini: GV r2 joined after one block; the two specs were blocked by all six lenses that read them |
+| An unmeasured harness earns trust one join at a time | gate | Antigravity started with GV r1 and gets no new work (Ruling 382). Grok authors only LG's two documents and adds physics reads; widening that needs a ruling, after LG r1 has joined clean |
 | Owner and Coordinator are different models from most authors | fixed by the human | Fable 5.2 xhigh rules; Opus 5.6 coordinates |
+
+### Who writes and who reads
+
+Ruling 382 D1. It amends the cross-vendor read of Ruling 373 D1 and Ruling 381 D5 (e) and D7. The reader gets the
+diff, the contract and the named checks, and not the author's transcript.
+
+| author | tracks | the read before a join | physics read by Grok, beside it and never in its place |
+|---|---|---|---|
+| Opus 5.6 | ST, RL, MS, CN, GV r2b, GV r3, the XS r2 fix round | Fable 5.2, from ST r1 and RL r1 on | MS branches; RL branches that touch the gate, the solver launch, resume or mesh reuse; FR-199 in CN r1; the ADR-0014 amendment in GV r2b; the `polyMesh` reuse slice (P9) |
+| Sonnet 5.6 | OP, XS r1, XS r3 | Opus 5.6 | XS r3's polar note |
+| Grok (`grok-4.7`) | LG | Opus 5.6 opens every citation; `cfd-numerical-verification-expert` and `hydrofoil-hydrodynamicist` run on Claude, each with its own veto | none |
+
+- A persona that holds a hard veto runs on the reader's model. An advisory persona runs on Sonnet 5.6, or on Opus 5.6 when
+  the author is Sonnet.
+- Where a CFD read is a condition, the `cfd-numerical-verification-expert` lens run on Claude is the condition of record.
+- A Claude session opens the code and confirms each Grok finding before it reaches an author. The Coordinator records the
+  findings confirmed and not confirmed for each read: that count is the measure of the harness.
+- A join waits for a dispatched Grok read through one retry. After that the read is recorded as not delivered, and late
+  findings enter the next batch.
+- Residual risk (Flagged): readers of one vendor share more blind spots than two vendors did.
 
 ## Backlog assignment
 
@@ -144,7 +168,8 @@ Every row has one track and one round, or a hand-back. The check is the exit evi
 |---|---|---|
 | FR-196 | ST r1 | Desktop: Live GPU at 6.0 kn, brief 10 to 25 kn, `/solve`: the speed slot is empty, the first question is speed, the quick answer names the conflict |
 | FR-205 | ST r1 | Desktop: after "Load closest candidate" the revision count is unchanged |
-| FR-206 | ST r1 | copy check: the status format holds no blended coefficient; the tier label contains "qualitative". A decision note records the tier's limits |
+| FR-206 | ST r1; GV r3 (the note) | copy check: the status format holds no blended coefficient; the tier label contains "qualitative". A decision note records the tier's limits. GV r3 marks the note promoted after ADR-0021 is accepted (Ruling 381 D5) |
+| Live GPU tier: ADR-0021 and the tier review | LG r1 (Ruling 381 D5) | the citation self-check exits 0 on both documents and was seen red on a planted wrong line; the ADR claims no accuracy, validation or speed; nothing under `src` or `tests` changed. The Opus reader opens every citation and the two domain lenses clear their own vetoes. Findings become proposed rows that GV numbers. Acceptance only by a ruling, after ST r1 joined |
 | FR-213 (UI half) | ST r1 | Desktop: with a not-ready probe, `/solve` reports it before the first question, with an action button |
 | FR-215 | ST r1 | copy check: no literal "two hours" outside one constant, which lives in Core and feeds `StudioCopy.cs`, `StudioProofAndNarrative.cs:437` and `RunCopy.cs:47`; the start receipt holds a finish time |
 | FR-220 | ST r1 | copy check: no receipt matches a number followed by " 1 " |
@@ -166,7 +191,7 @@ Every row has one track and one round, or a hand-back. The check is the exit evi
 | FR-083 adaptive spacing | MS r3 | the survey count is above the number MS r2 recorded; both reference wings pass `checkMesh` live |
 | FR-200 | MS r3 | the run record of an adapted-tip wing carries the flag and a measured deviation in millimetres |
 | FR-198 | CN r1 | replay test: brief B1 with an empty DISCONFIRM reply does not pick the washout wing |
-| FR-199 | CN r1 | test: a 22 °C brief gives a receipt whose vapour pressure is the 22 °C value |
+| FR-199 | CN r1 (engine and CLI), ST r3 (Studio) | test: a 22 °C brief gives a receipt whose vapour pressure is the 22 °C value. ST r3: the same through the Studio call site, and the seawater sentence goes in that commit. Between the two joins the row reads engine and CLI done, Studio open, and no receipt or note says that the Studio council screens at the brief's water (Ruling 382, F-21) |
 | FR-222 | CN r1 | test: a run whose stage-4 reply is missing still returns the deterministic pick |
 | FR-223 | CN r1 | on the benchmark briefs the default run finds a feasible candidate wherever a 200-evaluation run finds one |
 | FR-208 | CN r2 | the replay report asserts both picks, their drag and the wall time for each brief; the live mode is built behind an explicit flag. The live run is handed back |
@@ -175,16 +200,18 @@ Every row has one track and one round, or a hand-back. The check is the exit evi
 | FR-204 | OP r1 | test: with thickness free and tip deflection above the baseline's, that candidate is not returned |
 | FR-224 | OP r1 | the rung name matches the check that ran; **the reader still accepts the stored value `vlm-checked`**, shown by a test that opens an old file |
 | FR-209 | OP r2 | pipeline test: after a `Converged` run, one predicted-against-solved row exists with the run key |
-| FR-218 | GV r1 | the PII gate is red on the unscrubbed tree and green after the scrub. History is handed back |
-| FR-219 | GV r1 | `check-docs.py` is red on a row whose kind and status disagree; the 12-17 continuation is superseded |
+| FR-218 | GV r1; GV r2b (three missed shapes, Ruling 382, F-02) | the PII gate is red on the unscrubbed tree and green after the scrub. History is handed back. r2b: the glued lower-case drive, the Git bash form and the cygdrive form of a Windows home are self-test offenders, seen missed first and caught after; a Git bash path with no Users directory and a POSIX home stay clean; the live gate stays at 0 hits; the pass time is reported |
+| FR-219 | GV r1; GV r3 (the rev2 status cells, Ruling 382, F-03) | `check-docs.py` is red on a row whose kind and status disagree; the 12-17 continuation is superseded. r3: each repaired rev2 row ends in one status; the close-out check fails on a status cell that holds done beside a second status word, seen red on these rows first |
 | FR-232 | GV r1 | the stale `assume:` line is gone |
 | dispatch gate on Windows | GV r1 (the reader), GV r2 (the rule, Ruling 380 D1) | r1: `dispatch-gate.py --running 0` prints `GO` or `WAIT` with a number on this machine; its self-test covers the new reader. r2: on Windows, with no build track running, `WAIT` above half the logical processors busy; with one running the load half is inactive and the line says so; self-test cases seen red first: 12 of 20 none running `WAIT`, 9 of 20 none running `GO`, 12 of 20 one running `GO` with the marker, unreadable `WAIT load=not-recorded` |
-| FR-229 | GV r2 | the architecture names OpenFOAM, WSL, Studio, the council and the Live GPU tier, every claim labelled; no load-bearing document (type architecture, adr or spec with status accepted) is past review. An accepted ADR carries `none while accepted`; open `review-suggested` flags are reported, not cleared; a stale ADR decision is a decision request, never a date change (Ruling 380 D2) |
+| FR-229 | GV r2, GV r2b, GV r3 | the architecture names OpenFOAM, WSL, Studio, the council and the Live GPU tier, every claim labelled; no load-bearing document (type architecture, adr or spec with status accepted) is past review. An accepted ADR carries `none while accepted`; open `review-suggested` flags are reported, not cleared; a stale ADR decision is a decision request, never a date change (Ruling 380 D2). **r2b (Rulings 381 and 382 D6):** a dated amendment on ADR-0014 (mesh route, distro name) and ADR-0016 (allowlist, write cadence), each naming its authority, with no line of decision text changed; body status lines match the frontmatter; as-built sections on `cad-export-kernel.md`, `solver-time.md` and `gpu-solver-time.md`; ADR-0012's review date emptied; a request on ADR-0002; every `Verified` claim of the architecture sweep read as supports, imprecise or wrong, and the wrong ones fixed; every line that GV r1 and r2 removed from an accepted document restored or tied to a ruling. **r3:** the two council and wing architecture documents brought to as built; the citation tool's listing mode, and its tolerant mode run by `check-docs.py` on every push, self-tests seen red first; the strict check exits 0 at the exit (Ruling 382, F-06 and F-08) |
 | FR-234 | GV r2 | a size check fails on a new tracked file above 1 MiB under `docs/proof` (provisional limit, Ruling 376 D7); files already above it are on a generated list that may only shrink; the receipt reports the counts above 1 MiB and above 256 KiB. Moving existing files is handed back |
 | FR-029, FR-030 | GV r3 | a locked restore passes; the notices check fails on a missing package; actions are pinned by hash |
 | backlog close-out | GV r3 | a check fails when a row's status has no join commit or ruling |
-| FR-228 | XS r1 | the stage 0 proof folder, bounded by Ruling 374: (i) the stock `adjointOptimisationFoam` tutorial run, with terminal state, wall time and peak memory; (ii) one SU2 aarch64 build attempt at the emitter's pin v8.5.0, no source patched; (iii) only if (ii) builds, one stock SU2 incompressible RANS SA adjoint tutorial; (iv) an `xmsg` to `x64-gpu`. Four hours of compile and solver time. No number is used as a wing result |
-| Azure and foil-import specs | XS r2 | two specs with Parts A to C and one architecture each; each veto cleared by a named non-author |
+| defect classes of findings batch 01 | GV r3 (Ruling 382 D6) | `docs/lessons/defect-classes.md` holds three classes, each with its control: a citation that proves presence and not support; invented evidence in a spec; step limits that sum above a ruled box |
+| new rows for F-07, F-18 and F-20 | GV, its next round (Ruling 382) | GV numbers one row for F-07 (a ratchet for proof folders with no script, P3) and one row per spike of F-18, each checked by a proof folder with note and script; F-20 gets a row only if ST r1 shows that the council report reaches no writer. None is built in this plan |
+| FR-228 | XS r1 | the stage 0 proof folder, bounded by Ruling 374: (i) the stock `adjointOptimisationFoam` tutorial run, with terminal state, wall time and peak memory; (ii) one SU2 aarch64 build attempt at the emitter's pin v8.5.0, no source patched; (iii) only if (ii) builds, one stock SU2 incompressible RANS SA adjoint tutorial; (iv) an `xmsg` to `x64-gpu`. Four hours of compile and solver time. No number is used as a wing result. **Ruling 382 D3, before any part runs:** (iii) may be an upstream regression case, and stops unless its cfg shows incompressible RANS, SA and the discrete adjoint; a build stopped by a missing tool is an environment result, not a no; one ledger holds all timed steps inside the four hours, and a second step is seen refused; part a fails if the tutorials package is installed; a check verb fails unless each of the four answers is yes, no or Not recorded with its log and exit code, seen red once |
+| Azure and foil-import specs | XS r2, then one fix round (Ruling 382 D4) | two specs with Parts A to C and one architecture each; each veto cleared by a named non-author. **Fix round:** all 44 must-fix items of the six reports, F-14 to F-17, and the dated correction notes on the proposals. The same six lenses read again, on Fable 5.2, and a reader opens every `Verified` claim, external pages included. **Exit, each pair judged alone:** no open must-fix, and the pair joins as draft; a must-fix that paper can settle, and that pair stays while the clear pair joins and a request goes to the Owner; Azure only, an item open solely because it needs an account or spend, as the Security lens judges, and the pair may join as draft with the veto recorded open. No second fix round without a ruling |
 | 3-point polar on `foil.cfdw` | XS r3 | a held-load polar at 12, 16 and 20 kn on a **copy** of the project; each point's terminal state and receipt recorded |
 | FR-007 | handed back (Ruling 376 D2) | the readiness ring at every join is the control inside this plan; a push made outside a join is not closed here |
 | FR-014 | deferred to the next plan (Ruling 376 D3) | reopens when ST r4 has joined; ST receipts carry the line counts meanwhile |
@@ -200,7 +227,7 @@ Rows are those of the UI critique's section 10.
 | 18 | ST r1 | copy check: the local sweep button's label contains "local" |
 | 27 | ST r1 | copy check: one label for y+; "°C" in every temperature string |
 | 31 | ST r1 | `DESIGN.md` names the colormaps the build uses and the Run view as built |
-| 7 | CN r1 then ST r3 | FR-199's test; then the seawater sentence is gone and the water question leads with the brief's value |
+| 7 | CN r1 then ST r3 | FR-199's test; then the seawater sentence is gone, in the commit that passes the brief's water (Ruling 382, F-21), and the water question leads with the brief's value |
 | 8, 10, 14, 20 | ST r3 | FR-207's checks; the setup card is a pinned panel outside the stream. The accessibility halves are not in this plan |
 | 9 | ST r3 | Desktop: on a no-pick report, the card names the binding limit that CN r2's pre-check returns |
 | 11 | ST r3 | one run-status component is used by the Studio strip and the Run view: iteration of maximum, elapsed, remaining as "Not recorded" |
@@ -230,11 +257,11 @@ ruled-out wing is never called a pick. The Coordinator placed each row by file o
 | P2 | Conflicting repairs are tried one at a time; still one child, today's clearance check | CN r2 | `SetWashout` plus `AssignProfile` on one parent gives one child and a `repair-check` receipt |
 | P3 | An endorsement is not authorship, so another seat can review. An endorser may review a wing but may not dismiss a veto on it as coordinator | CN r1 | two seats, one shared signature, guard pass, no findings: a review happened and `Converged` is possible |
 | P4 | Lint the sentence that is shown; compile the geometry | CN r1 | a thesis that fails the lint, with valid ids, gives a measured candidate and a redacted sentence |
-| P5 | A missing confidence reads "not recorded", never 0.90 (`StudioWorkspaceView.Wing.cs:2095`) | ST r1 | a feasible projection with null confidence renders the words |
+| P5 | A missing confidence reads "not recorded", never 0.90 (`StudioWorkspaceView.Wing.cs:2095`) | ST r1 | a feasible projection with null confidence renders the words. Before ST r1 joins (Ruling 382, F-20): a projection with no confidence goes through every use Studio makes of the report; nothing throws and no number stands in; a cited search shows that the report reaches no JSON writer, or a test shows that the value is written as absent |
 | P6 | The closest ruled-out wing is shown with its uncleared receipt | CN r2 (data), ST r3 (card, with punchlist 9) | the near-miss row exists on a no-pick run and no string calls it a pick |
 | P7 | FR-197 calls the existing resume on the product path when `CfdResumeGate` passes; the typed refusal otherwise | RL r2 | a changed first-cell height and a changed `polyMesh` digest still refuse |
 | P8 | Retention never deletes a mesh that belongs to an unfinished study | RL r2 | a finished point of a running study keeps its mesh |
-| P9 | `polyMesh` is reused only when two cases agree bit for bit on surface hash, resolved first-cell height, domain extents, mesher revision and every other resolved input the mesher reads, the earlier mesh passed the gate under the current evaluator version, and the digest on disk equals the recorded one (Ruling 378 D3) | RL r2: a design slice, with the Data and Persistence and CFD lenses. RL r3: the build, if the slice clears. A change in `TypedCaseModel.cs` or `StructuredWingMesh.cs` is a seam to MS after FR-201 | two refusal tests (changed first-cell height; changed `polyMesh` digest); two equal cases give byte-identical mesher output; a different angle at equal identity reuses the mesh and rewrites only the inflow |
+| P9 | `polyMesh` is reused only when two cases agree bit for bit on surface hash, resolved first-cell height, domain extents, mesher revision and every other resolved input the mesher reads, the earlier mesh passed the gate under the current evaluator version, and the digest on disk equals the recorded one (Ruling 378 D3) | RL r2: a design slice, with the Data and Persistence and CFD lenses, both on Claude, and a Grok physics read beside them (Ruling 382 D1). RL r3: the build, if the slice clears. A change in `TypedCaseModel.cs` or `StructuredWingMesh.cs` is a seam to MS after FR-201 | two refusal tests (changed first-cell height; changed `polyMesh` digest); two equal cases give byte-identical mesher output; a different angle at equal identity reuses the mesh and rewrites only the inflow |
 | P10 | The mesh route is left alone: the structured C-grid is the wing route. FR-083 stays inside it | MS r1 to r3 (a not-in-scope clause) | FR-231's check; no unstructured wing route appears in a diff |
 | P11 | Every Cl or Cd receipt keeps the published label: half wing, no water surface, fully turbulent, one mesh, no independent reference | ST r3, with punchlist 13; seams to `StudioSweepQueue.cs:314` (GV) and `StudioSolveConsole.cs` (RL) | a copy check fails on a coefficient receipt without the label |
 | P12 | The wall treatment is named beside y+ | ST r1, with punchlist 27 (the value is already on the run record) | copy check: "wall-resolved" or "Spalding" beside every y+ value |
@@ -251,7 +278,7 @@ stays unfunded and outside this plan.
 | round | running (cap 4 writers, 2 building) | waves of the review it covers |
 |---|---|---|
 | 1 | builders, two at a time: ST r1 and RL r1; then MS r1 and CN r1; then OP r1 beside XS r1's SU2 compile. Beside them: GV r1, and XS r1's non-build steps | wave 1 whole; the cheap, independent rows of waves 3, 5, 6 and 8 |
-| 2 | builders: RL r2 and CN r2; then MS r2. Beside them: ST r2 (spec), GV r2, XS r2 | wave 2; wave 3's probe and gate; wave 4's spec; wave 5's harness and pre-check; wave 7's specs; wave 8's documents |
+| 2 | builders: RL r2 and CN r2; then MS r2. Beside them: ST r2 (spec), GV r2, GV r2b, LG r1 (Ruling 381), XS r2 and its fix round (Ruling 382) | wave 2; wave 3's probe and gate; wave 4's spec; wave 5's harness and pre-check; wave 7's specs; wave 8's documents |
 | 3 | builders: ST r3 and MS r3; then OP r2 and RL r3; then ST r4. Then XS r3 (solver), GV r3 alone | wave 3's adaptive spacing; wave 4's build; wave 5's feedback row; wave 7's polar; wave 8's close-out |
 
 ## Serial spine
@@ -260,7 +287,9 @@ stays unfunded and outside this plan.
 |---|---|---|
 | Joins | `conductor-join.py` runs the join ring (build, four test projects) and the readiness ring (the Release Desktop harness). Two joins cannot both hold `main`. Plan 17 to 19 minutes for a code join | Coordinator orders, Runner executes |
 | The join protocol, one of them | Before a join the Runner writes `D:/Projects/CFD-Workbench/.tmp-cfd/JOIN-HOLD`; tracks start no build or harness while it exists. The Runner does not start a join while `SOLVER-BUSY` exists. The join script reads neither file: this is Runner discipline, written into every contract. `join-when-quiet.sh` is not used | Runner |
-| Push and CI | `check-main-ci.py` blocks a join while the newest `main` CI run is pending or red. So joins in a batch run with `--no-push`; the batch's last join pushes; the next batch waits for green CI | Runner |
+| Push and CI | `check-main-ci.py` blocks a join while the newest `main` CI run is pending or red. So joins in a batch run with `--no-push`; the batch's last join pushes; the next batch waits for green CI. Until GV r2b joins, the Runner searches the tree for the Git bash form of a Windows home before each push, and does not push on a hit (Ruling 382, F-02) | Runner |
+| Citation read before a document join (Ruling 382, F-06) | for a branch that adds or changes a claim labelled Verified in a document of type architecture, adr or spec, the reader opens every such citation, not a sample, and records supports, imprecise or wrong. The join needs zero wrong; an imprecise one is fixed or relabelled in the same round. The tool proves only that the symbol is on the line | the reader; the Runner compares the count with the added Verified lines in the diff |
+| The live architecture check (Ruling 382, F-08) | `tools/check-architecture-docs.py` with no flag runs at each round close and before each join of a branch that touches `docs/architecture.md`, `docs/architecture` or `docs/adr`, and its exit status is recorded. A failure is a seam request to GV for its next round and does not hold a code join | Runner |
 | The 16-rank solver | one machine. A track takes `D:/Projects/CFD-Workbench/.tmp-cfd/SOLVER-BUSY` with noclobber before any `mpirun` and removes it after | the track that holds the lock |
 | Desktop focus | a Desktop check samples pixels and focus. A track takes `D:/Projects/CFD-Workbench/.tmp-cfd/DESKTOP-BUSY` with noclobber for one check. Nothing else reads this file: it holds only because every contract states it | the track that holds the lock |
 | Builders | at most two tracks build or test at once (`docs/plans/test-cost.md`, the PARALLEL-BUILD-LOAD control) | Runner counts |
@@ -268,8 +297,8 @@ stays unfunded and outside this plan.
 | FR-197 before FR-209, FR-226 after FR-201 | FR-209 writes at the terminal record that FR-197 reshapes; FR-226 keys on the mesh identity that FR-201 repairs | RL, OP, MS |
 | RL r2 before MS r2 | the pre-check's call site is in RL's pipeline file | RL, MS |
 | FR-207: spec, ruling, then build | the build's shape is the spec's decision. A UX veto sits between | ST, Owner |
-| GV r1 before any wider Antigravity round | the qualification gate | Coordinator |
-| GV r3 alone | it edits every `.csproj` | Runner |
+| GV r1 before any wider Antigravity round | the qualification gate. Closed: GV r1 passed, and no new Antigravity work follows (Ruling 382) | Coordinator |
+| GV r3 alone | it edits every `.csproj`. It also needs CN r2 and OP r2 joined, for the two architecture documents (Ruling 381 D4) | Runner |
 | The first join of the plan | it proves the merge drivers and both rings on this plan's shape before more tracks rely on them. Done: GV r1, `1a2cfc28`. Its lesson: a branch that changes a document's frontmatter leaves `docs/docs-index.js` stale and the join's docs check fails, so a docs track regenerates and commits the index as its last step | Runner |
 
 ## Seams
@@ -281,6 +310,7 @@ stays unfunded and outside this plan.
 | ST -> RL | FR-213: ST calls `CfdSubstrateFactory.Create()` as the confirm path does today. A new method, if needed, is a seam request | RL, round 1 |
 | RL -> ST | FR-197's start-up call sits in ST's `WorkbenchController.cs` and `MainWindow.axaml.cs` | lent for round 2 |
 | OP -> RL | FR-209: the row is written where RL records a terminal state | RL exposes one hook in round 2; OP uses it in round 3 |
+| LG -> ST, GV | the tier review's findings: a needed code change is a seam request to ST; the rest are proposed backlog rows. LG edits neither (Ruling 381 D5) | the Coordinator routes them; GV numbers the rows |
 | any track -> GV | a backlog status change | the track writes it in its receipt; GV applies it in round 3 |
 | any track -> Owner | a decision: an acceptance band, a scope cut, a boundary correction that outlives the round | `coord decide request --to fable-owner-8w`; the Owner rules into `docs/notes/rulings.md` |
 
@@ -310,7 +340,8 @@ A ruling cannot decide these. Each is built up to the point where the human's ac
 |---|---|---|
 | Rewriting public git history for the six leaked home paths (FR-218) | destructive on a public repository | the gate fix and the scrub of the head tree |
 | The live council comparison (FR-208) and the live set-aside rate (FR-221) | they spend the human's money and use their stored keys | the harness and the recorder, proven on replay fixtures, with a live flag and the exact command |
-| Azure provisioning and cloud burst runs | credentials and spend | the spec and the architecture |
+| Azure provisioning and cloud burst runs; the Azure spikes, `SPIKE-AZ-BATCH-SPOT` among them; the Windows 11 client licence for a cloud workstation (Ruling 382) | credentials, spend and a licence | the spec and the architecture, with each spike named and the licence as an open precondition of Increment 2. The cloud equivalence bands are ruled with the first cloud run |
+| Real rider notes (Ruling 382 D4) | only the human can supply them; an invented quote is not evidence | the rider notes part of the foil-import spec as a draft, with the need Flagged. It is not accepted until the notes exist |
 | The x64 half of the SU2 spike | the machine is not this one | an `xmsg` to `x64-gpu` with the questions and the proof-folder shape |
 | FR-007 (Desktop harness in CI) | hosted runners have no display; a self-hosted runner is the human's machine and account | unchanged; the readiness ring runs it at every join. A push made outside a join is not covered |
 | Moving existing large proof captures out of the tree (FR-234) | the storage destination is the human's; a clone only shrinks with the history rewrite | the size check and the list with sizes, and for each proof folder whether a reproducing script exists |
@@ -327,7 +358,7 @@ A ruling cannot decide these. Each is built up to the point where the human's ac
 | 4 | Spawn the round 1 Coordinator; it writes the contracts for ST r1, RL r1, GV r1, XS r1 | one Coordinator turn | dispatch needs contracts, not topics |
 | 5 | Open worktrees with `coord worktree new`; `coord doctor` in each | minutes | one tree per session |
 | 6 | Dispatch ST r1 and RL r1 (Claude, builders), GV r1 (Antigravity), XS r1 (Claude) | the fan-out | independent by path; two builders |
-| 7 | As each returns: Coordinator verifies, cross-vendor review, then `conductor-join.py --no-push`. The first join is watched end to end | one ring per join | serial spine |
+| 7 | As each returns: Coordinator verifies, the read of **Who writes and who reads** (Ruling 382), then `conductor-join.py --no-push`. The first join is watched end to end | one ring per join | serial spine |
 | 8 | As builder slots free: MS r1 and CN r1, then OP r1. Push at the end of the batch; wait for green CI | | cap 2 builders |
 | 9 | Round 2, then round 3, by the same loop. A new Coordinator agent per round | | context hygiene |
 | 10 | Close: `coord worktree cleanup`, planned against actual, the status table | | the report is the input to the next plan |
@@ -347,7 +378,7 @@ all three lenses with 19 corrections. All 19 are applied above: the two assignme
 two-builder cap, the absolute lock paths, the push rule, the epoch rule, the two added rulings and the hardened
 exit evidence. Ruling 373 accepted the revised plan with named corrections; Rulings 374 to 377 fixed the five rows it
 left open, and those rows are edited above. Ruling 373 D3(b): a track that compiles third-party code or runs a solver
-counts as a builder for that step.
+counts as a builder for that step. Rulings 378 to 382 changed later rows; each changed cell names its ruling.
 
 ## Status
 
