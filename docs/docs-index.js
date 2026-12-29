@@ -842,7 +842,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "68ea415c68b5f29893ba0e5cbb8acffc059a1eb478f542e5f397bc8eb10f748b"
+      "sourceSha256": "5e3ad652c580f008aec04860dfcfd02616c197a681349ee35f8cec06f41d1d42"
     },
     {
       "id": "adr-0015-studio-primary-shell-and-durable-envelope",
@@ -946,7 +946,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b57e4f576acd3919884f33fc63f3abe4e6cdce911202f1923e5bebcdaf8bf586"
+      "sourceSha256": "f82f954cb8140010c003f18ab4440c4ee9c075cc145301db90a9fea46a3fbc6f"
     },
     {
       "id": "adr-0017-tier1-coupled-composite-beam-stiffness-sizing",
@@ -1342,7 +1342,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2db9d4fc0cab67391c9fa27e693e57652f3eda7476578069876e9c96a6efc26d"
+      "sourceSha256": "d0373d5395e29a3377ecd82eb0e79e115a54cfc4b7a15ebb446cf21ea4fcffce"
     },
     {
       "id": "architecture-ai-multi-section-wing-goal-seeking",
@@ -1530,7 +1530,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  subgraph Desktop\n    Shell[Shell: Dock host, workspaces, NativeMenu] --> Cmd[Command table]\n    Cmd --> Ctl[WorkbenchController: selection, modes, gestures]\n    Ctl --> Props[Properties / Points / Messages / Browser panes]\n    Ctl --> Views[Plan · 3D · Side · Front · Section canvas]\n  end\n  subgraph Core\n    Session[Authoring session: drafts, section steps, ApplyDimension] --> Parser[FoilDSL 4.0/4.1 parser and patcher]\n    Session --> Fit[ConstrainedFit and import fit]\n    Session --> Kernel[Rational certificate: Geometry.Assess]\n    Basis[SplineBasis, binary64] --> Est[WingEstimates]\n    Points[Point model: derived type, tangent rows] --> Session\n    Catalog[Profile catalog, read-only]\n  end\n  subgraph Persistence\n    Store[Native project store]\n    Lib[Section library folder store]\n    Prefs[Layout preference store]\n  end\n  Ctl --> Session\n  Ctl --> Est\n  Ctl --> Catalog\n  Ctl --> Lib\n  Shell --> Prefs\n  Session --> Store"
         }
       ],
-      "sourceSha256": "ff2583de17a0c75a533bb01546ce2d6c9ef8b1fea99c6e804fc37af9306944c4"
+      "sourceSha256": "8b3d35b0c8ffa84fef56bca4bee5b08d2c85f42831df39a2ff9d2dc6289115e2"
     },
     {
       "id": "architecture-cad-export-kernel",
@@ -1799,7 +1799,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  user([Foil designer]) --> desktop[\"Desktop (WinExe, Avalonia 11.3.14)\"]\n  user --> cli[\"Cli (Exe)\"]\n  desktop --> cli\n  desktop --> analysis[\"Analysis (library)\"]\n  cli --> analysis\n  cli --> persistence[\"Persistence (library)\"]\n  cli --> core[\"Core (library)\"]\n  analysis --> core\n  persistence --> core\n  analysis --> wsl[\"WSL2: OpenFOAM ESI v2512\"]\n  analysis --> byok[\"HTTPS BYOK providers\"]\n  analysis --> d3d[\"D3D11 DirectCompute (Live GPU)\"]\n  persistence --> cred[\"Windows Credential Manager\"]"
         }
       ],
-      "sourceSha256": "ff9ff3bbf6aab788ef3d9ef287aafed61ba773f7263c003a850ddcdc877baa24"
+      "sourceSha256": "18b70a0957fe4b63e293bc4c419bd3dc83244411da51cd5153a969980c07fa58"
     },
     {
       "id": "architecture-multi-model-rigor-council",
@@ -35851,5 +35851,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "bd1d4b4a5e270a71f571a7dbe96093ae225a65537cdad573d407c79874695d07"
+  "graphSha256": "06cbe72fccb12852f74ec6ee3e31a316c7c7c05352384efb2d512245589b2d17"
 };
