@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T20:11:14Z",
+  "generated": "2026-12-29T20:11:46Z",
   "audit": [
     {
       "actor": null,
@@ -58461,6 +58461,51 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T19:51:41Z",
       "duration_seconds": 1173.0
+    },
+    {
+      "id": "al-01MB1PW9BB809YN3CPE1J60V4E",
+      "shortname": ">>>promises at most 32,768 bytes per request. The engine applies no boun…",
+      "datetime": "2026-12-29T20:11:45Z",
+      "session": "prompt-log",
+      "prompt": ">>>promises at most 32,768 bytes per request. The engine applies no bound, / i expliictly ask gemini in the prior session to remove any limit, 32k seems arbitrary and i dont see why we need a limit",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB1PW9Z6XA1W3TEQYD2QCTYF",
+      "shortname": "for the azure integration there are two paths we should consider: / #1: …",
+      "datetime": "2026-12-29T20:11:46Z",
+      "session": "prompt-log",
+      "prompt": "for the azure integration there are two paths we should consider: / #1: \"Burst to Azure\" using Azure Batch (or alternative) as a way to offload OpenFoam or SU2 runs so it doesnt tie up the laptop: / #2\" \"Host in Azure\" using an Explicit Azure VM we configure with CFD-Workbench for validation or p2p execution / both cases are needed and should be able to be driven from within the tool",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB1PWAKPQ5AXQ5YH20D964K3",
+      "shortname": "in both azure cases there should be / - a skill for use in the AI chat /…",
+      "datetime": "2026-12-29T20:11:46Z",
+      "session": "prompt-log",
+      "prompt": "in both azure cases there should be / - a skill for use in the AI chat / - grilling for the setup for what parameters are required for any choces",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
