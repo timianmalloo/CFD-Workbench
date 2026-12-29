@@ -58,6 +58,9 @@ def run_lesson_controls():
         ("check-text-mode-hash.py", ()),
         ("check-proof-pii.py", ("--self-test",)),
         ("check-proof-pii.py", ()),
+        ("check-proof-size.py", ("--self-test",)),
+        ("check-proof-size.py", ()),
+        ("check-architecture-docs.py", ("--self-test",)),  # FR-229: live check stays out of joins (line numbers move).
         ("post-github-comment.py", ("--self-test",)),  # PII-OUTSIDE-THE-TREE; fast ring, ~0.2 s measured
         ("scan-github-text.py", ("--self-test",)),  # PII-OUTSIDE-THE-TREE; fast ring, ~0.2 s measured; live scan is on demand
         ("check-reader-sharing.py", ("--self-test",)),

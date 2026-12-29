@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>0003 Application Stack</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from 0003-application-stack.md</div><h1>ADR 0003: native offline composition</h1>
+<p><strong>Accepted for the conditional first offline milestone, 2026-09-23.</strong> <strong>Amended by [Ruling 310](../notes/rulings.md) D1:</strong> the targets are Windows x64 and Windows ARM64 (runtime identifiers <code>win-x64</code> and <code>win-arm64</code>). macOS is not a target; the macOS evidence below is history. The decision (C#/.NET 10, Avalonia) and this ADR&#x27;s status are unchanged. <a href="../notes/rulings.md#ruling-13--g3-serial-first-core-implementation-freeze">Owner Ruling 13</a> authorizes the serial core implementation after worker preflight. Independent review and the named product gates remain required; acceptance does not claim a delivered application.</p>
+<h2>Decision</h2>
+<ol><li>Select a native modular monolith with C#/.NET 10 and Avalonia 11.3.14 for the first offline editor,</li></ol>
+<p>with one UI-free deterministic core consumed by native GUI and CLI. Pin .NET SDK 10.0.203 for the observed spike; release support/security updates require explicit maintenance review. Do not float packages. <em>Amended 2026-10-16 by Ruling 239 (the maintenance review): `global.json` pins 10.0.402 with `rollForward: latestPatch`.</em></p>
+<ol><li>Retain ADR-0002 source snapshot history in a versioned <code>.cfdw.json</code> envelope, no database, no second writable</li></ol>
+<p>AST. Store exact source bytes, immutable accepted-revision references and append-only cursor facts; store invalid recovery separately. Parsed geometry is a derived projection.</p>
+<ol><li>Admit only the conservative certificate subset in architecture §5 for M1. Valid-but-unproved definitions</li></ol>
+<p>return Not assessed/Unsupported and cannot Apply; no weakening to sampled validation.</p>
+<ol><li>Treat native files as cooperative single-writer documents, with hash conflict detection and explicit</li></ol>
+<p>Save As for external conflicts. Make any guarantee against arbitrary uncooperative writers a separate required OS-specific contract before shipping overwrite. Do not claim hash-check-then-replace is CAS.</p>
+<p>These decisions are coupled because serialization, GUI state and accepted geometry share one invariant. <a href="0004-application-project-contract.md">ADR 0004</a> supplies the reviewed native document contract. <a href="0014-openfoam-wsl2-windows-nvidia.md">ADR-0014</a> selects OpenFOAM ESI v2512 in WSL2 as the primary 3D RANS backend. The <a href="../architecture/cad-export-kernel.md">Area 7 export architecture</a> covers STEP and 3DM and their separate release gates.</p>
+<h2>Evidence before recommendation</h2>
+<p>SDK 10.0.203 and osx-arm64 runtime observed. Avalonia.Desktop/Fluent 11.3.14 and Blake3 2.2.1 restored and compiled with zero warnings. The self-contained macOS app launched and rendered its custom viewport. Native AX exposed the numeric field and Open button; a real native file sheet opened and Cancel retained the input/focus. Root independently repeated input/Tab/Return/Escape. The viewport&#x27;s generic AX role is <strong>unknown</strong>, so a custom semantic peer and station/value child controls are a product gate, not a passed accessibility requirement. See <a href="../proof/application-spikes.md">evidence and sources</a>.</p>
+<p>The stack recommendation is strongest on one-language identity/transaction ownership and actual native window/file integration. It is weakest on the as-yet-unproven production evaluator, native accessibility breadth and Windows live behavior. Package availability and compiler success do not establish these.</p>
+<h2>Alternatives</h2>
+<p>WebView + IPC could reuse HTML skills, but adds another precision/serialization/AX boundary and its actual contract was not exercised. Native + local worker buys failure isolation but adds transport/lifecycle before a measured need. A database buys indexes beyond the bounded document but introduces schema/locking and a portable-project export path; neither is needed for M1. Independently persisted AST is rejected outright.</p>
+<p>The package choice is deliberately bounded to a spiked stable 11.x API rather than asserting compatibility with the newer 12.x search result. Upgrading is a new version-sensitive spike, not a hidden incidental change. Blake3.NET&#x27;s BSD-2-Clause package is a candidate native hashing adapter; Python libraries are development oracles only. Avalonia and Fluent are MIT. Resolved transitive notices, SBOM and native library provenance must be pinned before distribution; the spike package manifest is not a complete license audit.</p>
+<h2>Consequences and reversibility</h2>
+<p>Desktop UI stays outside the core; a future UI replacement retains language, project and CLI contracts. Source-preserving parser and JCS need exact tests; generic JSON or <code>.ToString(&quot;R&quot;)</code> is insufficient. Source snapshot growth is bounded by the 8 MB M1 envelope; Save overflow retains the dirty session and last complete saved file. Save As of the same oversized envelope cannot resolve the cap. No history is pruned. Explicit shape-only source export, if implemented and clearly labelled, or a future expanded format are recovery options. ADR 0004 requires prospective size admission before Apply or recovery mutation; refusal retains the draft and prior complete file. Future format expansion preserves original files and has rollback tests. No branch is allowed to change the same aggregate through another authority. Local metadata telemetry has no egress. Rendering and validation have separate statuses and budgets.</p>
+<h2>Owner disposition and remaining gates</h2>
+<ul><li>Ruling 13 accepts the conditional M1 direction.</li><li>Reconcile product A4.12/A8.4/A8.5 older proposed kernel/library wording with the selected M1 scope without</li></ul>
+<p>silently deleting future manufacturing/numerical obligations. This author does not own those files.</p>
+<ul><li>ADR 0004 and Rulings 9–12 settle external-writer semantics, line-cap admission and the bounded contract gate.</li><li>B→C remains serial until the production core passes independent review; a compiling type sketch is not a completed core.</li><li>Owner Ruling 5 extends the author&#x27;s lease to the two security/privacy rollup files. The author writes</li></ul>
+<p>their dispositions from the design tables; Coordinator only regenerates derived surfaces at join.</p>
+<p>The <a href="../reviews/application-architecture.md">independent architecture review</a> and <a href="../reviews/application-contracts.md">contract review</a> record their bounded dispositions. Independent Data, Geometry, Security, Test and UX product gates remain; the architecture author has not cleared its own veto or claimed production acceptance.</p></main></body></html>
