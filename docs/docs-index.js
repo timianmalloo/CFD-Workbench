@@ -1588,6 +1588,60 @@ window.DOCS_INDEX = {
       "sourceSha256": "8b3d35b0c8ffa84fef56bca4bee5b08d2c85f42831df39a2ff9d2dc6289115e2"
     },
     {
+      "id": "architecture-azure-cloud-burst",
+      "path": "docs/architecture/azure-cloud-burst.md",
+      "title": "Architecture: Azure ephemeral validation VMs, remote-desktop workstations, and in-app OpenFOAM cloud burst",
+      "type": "architecture",
+      "status": "draft",
+      "owner": "@opus-coord-8w",
+      "phase": "architecture: last fix round (Ruling 386) done; delta read pending",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "Architecture of spec-azure-cloud-burst. The client talks straight to the person's own Azure subscription, with no service in between. A one-time setup holds the high rights; daily use has narrow roles. Remote commands are constant and data travels only in typed files. The client, not the node, decides the verdict from the raw logs. Seven trust boundaries, one link per blob, spend and time limits, and a teardown that never reports a false success.",
+      "tags": [
+        "architecture",
+        "azure",
+        "cloud-burst",
+        "openfoam",
+        "batch",
+        "bastion",
+        "dpapi",
+        "security",
+        "cost-control",
+        "teardown"
+      ],
+      "links": [
+        {
+          "to": "spec-azure-cloud-burst",
+          "rel": "implements"
+        },
+        {
+          "to": "proposal-azure-ephemeral-validation-and-cloud-burst",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-p2p-solver-offload",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Components",
+          "mermaid": "flowchart TB\n  subgraph L[\"This computer (Windows x64 or ARM64)\"]\n    CLI1[\"cfdw-azure-test.py\"]\n    CLI2[\"cfdw-azure-workstation.py\"]\n    PY[\"shared Python: sign-in, capacity, prices, ledger\"]\n    SCR[\"log cleaner + check-proof-pii.py\"]\n    APP[\"AzureRunSubstrate (new) : ICfdRunSubstrate\"]\n    JR[\"dispatch journal + leftover ledger\"]\n    STG[\"local staging folder\"]\n    VER[\"mesh gate, completion check, harvester\"]\n    KEYS[\"provider keys (never read here)\"]\n  end\n  subgraph M[\"Microsoft public\"]\n    ENT[\"Entra ID\"]\n    PRI[\"Retail prices, no sign-in\"]\n  end\n  subgraph S[\"The person's subscription\"]\n    ARM[\"Resource Manager\"]\n    subgraph G1[\"rg-cfdw-validation\"]\n      VM1[\"validation VM, no public address\"]\n      B1[\"storage of one run\"]\n    end\n    subgraph G2[\"rg-cfdw-workstation\"]\n      WS[\"Windows 11 VM, Secure Boot on\"]\n      BAS[\"Bastion\"]\n      SC[\"Linux sidecar\"]\n    end\n    subgraph G3[\"rg-cfdw-burst\"]\n      BA[\"Batch pool, 0 to cap, no public address\"]\n      B3[\"storage: case, image, out\"]\n    end\n  end\n  PUB[\"OpenFOAM publisher's registry\"]\n  CLI1 & CLI2 --> PY\n  PY & APP --> ENT\n  PY & APP --> PRI\n  PY --> ARM\n  ARM --> VM1 & WS & BAS & SC\n  CLI1 -->|source, one link| B1\n  VM1 -->|logs, two links| B1\n  B1 --> SCR\n  CLI2 --> BAS --> WS --> SC\n  APP -->|case| B3\n  APP -->|submit, cancel| BA\n  PUB -->|setup only: image by digest| B3\n  B3 -->|case, image: read| BA\n  BA -->|raw logs, checkpoints, result| B3\n  B3 --> STG --> VER\n  APP --- JR"
+        }
+      ],
+      "sourceSha256": "8ae205994c025a6b5999e43e6c93f58bc2245d05f155ca486e83c4c7914ed476"
+    },
+    {
       "id": "architecture-cad-export-kernel",
       "path": "docs/architecture/cad-export-kernel.md",
       "title": "Architecture: Area 7 CAD Export Kernel (STEP AP203 & Rhino 3DM)",
@@ -11350,7 +11404,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TB\n    subgraph Client[\"CFD-Workbench Desktop (Windows x64 / ARM64)\"]\n        AUTH[\"Settings -> Cloud Burst: Entra Browser Login / SP in OsCredentialStore (DPAPI)\"]\n        T1[\"Tier 1: /analyze (< 80 ms VLM + 2D Panel + Beam Flex)\"]\n        T2[\"Tier 2: /visualize (Live GPU D3Q19 LBM Fluid Explorer)\"]\n        T3[\"Tier 3: /solve & /solve sweep (3D OpenFOAM v2512 RANS)\"]\n        VIEW[\"Shared Studio 3D Viewport, LiveCurves, SectionCpPlot & Area 6 Results\"]\n    end\n\n    subgraph Azure[\"User's Azure Subscription (1-Click Auto-Provisioned RG: rg-cfdw-burst, $0 Idle)\"]\n        ACA[\"Optional Tier-2 Cloud GPU: Azure Container Apps Serverless GPU (T4 / A100) — High-Res 256x192x128 / VoF LBM\"]\n        BLOB[\"Private Azure Blob Storage (SAS-Scoped Case Uploads & 1 Hz In-Situ Telemetry / .cfdflow.json)\"]\n        BATCH[\"Tier-3 OpenFOAM Pool: Azure Batch (Scale 0 -> N Spot/Dedicated Ubuntu 24.04 HB120rs_v3 / D16s_v5 Nodes)\"]\n    end\n\n    T1 -->|\"Always 100% Local (35 ms < network RTT)\"| VIEW\n    T2 -->|\"Default: Local DirectCompute GPU (1,244 MLUPS, 0 ms RTT)\"| VIEW\n    T2 -.->|\"Opt-in 'Cloud High-Res GPU' over WebSocket (~120 KB/frame compact trails + splats)\"| ACA\n    ACA -.-> VIEW\n    T3 -->|\"1. Upload structured mesh/case (~8 MB) + submit 1..N tasks\"| BLOB\n    T3 -->|\"2. Submit Job\"| BATCH\n    BATCH <-->|\"3. Run openfoam2512 MPI; stream solverInfo, forceCoeffs & .cfdflow.json every 1-2 s\"| BLOB\n    BLOB -->|\"4. Live HTTPS RangeTail -> existing StudioInSituStreamer\"| VIEW"
         }
       ],
-      "sourceSha256": "2d6f284d491873b0cc0931d5caa0902e9761b96a51b8df1764020653054780dd"
+      "sourceSha256": "7ddb821617c9bcdc8c2e3f7cddc1067402d9984f1539c9b908176f06991a46f1"
     },
     {
       "id": "proposal-cli-centric-cfd-experience",
@@ -33718,6 +33772,88 @@ window.DOCS_INDEX = {
       "sourceSha256": "69f69af1bb2bccd372973e1739ea4504f505de2e04ceeb709792849b0052aad3"
     },
     {
+      "id": "spec-azure-cloud-burst",
+      "path": "docs/specs/azure-cloud-burst.md",
+      "title": "Spec: Azure ephemeral validation VMs, remote-desktop smoke-test workstations, and in-app OpenFOAM cloud burst",
+      "type": "spec",
+      "status": "draft",
+      "owner": "@opus-coord-8w",
+      "phase": "specification: last fix round (Ruling 386) done; delta read pending",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "Three-layer specification of three Azure capabilities that use the person's own subscription and store no secret in the repository: (1) a command that runs the validation suites on a short-lived Azure VM, (2) a command that sets up a Windows 11 remote-desktop workstation, and (3) 3D OpenFOAM ESI v2512 solves and speed sweeps on Azure from inside the app. Every increment has consent before spend, a spend limit, a time limit, teardown that never reports a false success, and named roles. Cloud results stay marked as not yet compared until a named check passes.",
+      "tags": [
+        "spec",
+        "azure",
+        "cloud-burst",
+        "openfoam",
+        "wsl2",
+        "rdp",
+        "bastion",
+        "batch",
+        "security",
+        "cost-control"
+      ],
+      "links": [
+        {
+          "to": "proposal-azure-ephemeral-validation-and-cloud-burst",
+          "rel": "refines"
+        },
+        {
+          "to": "spec-p2p-solver-offload",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-language",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  start([Run cfdw-azure-test.py]) -->|probe, run, status, clean| compat{Profile and type fit?}\n  start -->|setup| sv[Lists what it will make and asks]\n  sv -->|no| sv0([Nothing created])\n  sv -->|yes| sv1([Setup done, or AZ-RBAC-INSUFFICIENT with nothing left behind])\n  compat -->|no| e1([AZ-SKU-NO-NESTED-VIRT, no request sent; names the types listed for WSL])\n  compat -->|yes| setup{Setup done?}\n  setup -->|no| e0([AZ-SETUP-MISSING; run setup once])\n  setup -->|yes| auth{Signed in?}\n  auth -->|no| login[Sign in with Microsoft in the browser]\n  login -->|cancelled| e2([AZ-AUTH-REQUIRED; nothing created; run again])\n  login -->|ok| left\n  auth -->|yes| left{Something left over from before?}\n  left -->|yes, cannot delete| warn[Print AZ-TEARDOWN-INCOMPLETE and the cleanup command] --> verb\n  left -->|no, or deleted now| verb{Command}\n  verb -->|status or clean| cl([List or delete what is left])\n  verb -->|probe or run| q[Read capacity, quota, prices]\n  q -->|403| e3([AZ-RBAC-INSUFFICIENT; names role and scope])\n  q -->|no quota| e4([AZ-QUOTA-EXHAUSTED; names family and region])\n  q -->|prices down| rate[Ask for an hourly rate] -->|none typed| e5([Nothing created])\n  rate -->|typed| table\n  q -->|ok| table[Ranked table] --> isrun{run?}\n  isrun -->|no| done1([Exit 0])\n  isrun -->|yes| cap{Within the limit?}\n  cap -->|no| e6([AZ-SPEND-CAP-EXCEEDED])\n  cap -->|yes| yes{Consent?}\n  yes -->|no| e7([AZ-CONSENT-REQUIRED])\n  yes -->|yes| make[Create VM and storage, upload, run the constant script]\n  make -->|creation fails half way| td\n  make -->|interrupted| part[Collect the logs that exist] --> td\n  make -->|time limit| part\n  make -->|laptop offline| off[Shutdown schedule ends the VM; next command finds the ledger entry] --> td\n  make -->|done or suite failed| scrub[Clean the logs, run the name check]\n  scrub -->|name found| quar[Quarantine, AZ-HARVEST-PII-BLOCKED] --> td\n  scrub -->|clean| proof[Save the proof] --> td\n  td[Delete, up to three tries] -->|gone| fin([Exit with the suite's code, or with AZ-HARVEST-PII-BLOCKED if a name was found])\n  td -->|not confirmed| e8([AZ-TEARDOWN-INCOMPLETE; ledger entry; run clean])"
+        },
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  s([Run cfdw-azure-workstation.py]) --> cmd{Command}\n  cmd -->|setup| sv[Lists what it will make and asks]\n  sv -->|no| sv0([Nothing created])\n  sv -->|yes| sv1([Setup done, or AZ-RBAC-INSUFFICIENT with nothing left behind])\n  cmd -->|up| su{Setup done?}\n  su -->|no| su0([AZ-SETUP-MISSING; run setup once])\n  su -->|yes| lic{Licence confirmed?}\n  lic -->|no| l0([Stop: a Windows licence for this use is needed])\n  lic -->|yes| net{Access}\n  net -->|wider than one address| n1([AZ-NSG-OPEN-RDP-REFUSED])\n  net -->|one address| warn[Warn: a hotel network can share this address] --> pr\n  net -->|Bastion| pr[Prices and quota]\n  pr -->|no room, no role or over the limit| p1([Refused with its code; nothing created])\n  pr -->|ok| c{Consent to VM and Bastion?}\n  c -->|no| c0([AZ-CONSENT-REQUIRED])\n  c -->|yes| dep[Create] -->|fails half way| tdu[Delete what was made]\n  tdu -->|gone| tdu1([Nothing left; reason shown])\n  tdu -->|not confirmed| led\n  dep -->|ok| ready([Ready; prints the connect command])\n  cmd -->|connect| st{State}\n  st -->|paused| st0([Paused: run resume])\n  st -->|not found| st1([No workstation: run up])\n  st -->|running| rdp[Open remote desktop; sign in with Microsoft]\n  rdp -->|sign-in refused| rd1([Names the missing login role])\n  rdp -->|computer taken back| ev[Offer hibernate or destroy]\n  ev --> hib\n  ev --> conf\n  cmd -->|hibernate| hib[Deallocate, delete Bastion and its address]\n  hib -->|all gone| h1([Lists the disks that still bill])\n  hib -->|not confirmed| led([AZ-TEARDOWN-INCOMPLETE; ledger entry; same command again])\n  cmd -->|resume| re{Today's price accepted?}\n  re -->|no| re0([Stays paused])\n  re -->|yes| up2[Start VM, make Bastion] --> ready\n  up2 -->|no capacity| re1([Stays paused; try later or another region])\n  cmd -->|destroy| conf{Type the name to delete disks too}\n  conf -->|no| conf0([Nothing changed])\n  conf -->|yes| del[Delete everything]\n  del -->|gone| d1([Destroyed])\n  del -->|not confirmed| led"
+        },
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  a([\"/solve in Studio\"]) --> w[Where should this run?<br/>each choice shows finish time and cost]\n  w -->|This computer or a helper| loc([The rest of the setup])\n  w -->|Azure, already set up| cons\n  w -->|Azure, first time| s1[1 Sign in with Microsoft]\n  s1 -->|cancelled or offline| w\n  s1 --> s2[2 Which subscription?<br/>recommended: one used only for this]\n  s2 -->|none found| s2x([Explains how to get one; draft kept]) --> w\n  s2 --> s3[3 Which region?<br/>recommended: nearest with room]\n  s3 -->|no room anywhere| s3x[AZ-QUOTA-EXHAUSTED; ask Azure for more, or run elsewhere] --> w\n  s3 --> s4[4 Spend limit for one run?<br/>recommended: 10 dollars]\n  s4 --> s5[5 Review: what is made, the roles, the cost when idle]\n  s5 -->|not allowed| s5x[AZ-RBAC-INSUFFICIENT; copy a request for the owner] --> w\n  s5 -->|Create| mk[Create the setup]\n  mk -->|fails| mkx[Remove what was made; reason; try again] --> s5\n  mk -->|not confirmed gone| lo[Azure row: left over in Azure; Try again, Open in Azure, or back to the question] --> w\n  mk -->|ok, alert refused| al[Cost alert not set: go on?] --> cons\n  mk -->|ok| cons([Consent screen, flow F4])"
+        },
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  c[Consent: the eight lines of the wireframe] -->|Cancel| c0([Back to the setup, draft kept])\n  c -->|Change type, number or time limit| cg[Choose; the cost is calculated again] --> c\n  c -->|price unknown| cr[Type an hourly rate or cancel] --> c\n  c -->|over the limit| cl[AZ-SPEND-CAP-EXCEEDED: fewer points, shorter limit, change limit] --> c\n  c -->|Confirm and run| ck{Sign-in, role and settings good?}\n  ck -->|no| ckx[AZ-AUTH-REQUIRED, AZ-RBAC-INSUFFICIENT or AZ-REQUEST-INVALID with its action; nothing uploaded] --> c\n  ck -->|yes| up[Upload]\n  up -->|network lost| upx[Try again or cancel; no job exists] -->|Try again| up\n  upx -->|Cancel| c0\n  up --> run[Solving; run status shows phase, points, cost so far]\n  run -->|lid closed or app closed| back[On return: read the journal]\n  back -->|sign-in expired| si[Sign in again; the run goes on meanwhile] --> run\n  back -->|older than 7 days| old([Results were deleted; run again])\n  back --> run\n  run -->|a point fails| pf[Point shown as failed with its reason; others go on] --> run\n  run -->|time limit| tl[Stopped at its time limit] --> part\n  run -->|interrupted, first or second time| run\n  run -->|interrupted, third time| ev[Stopped after three interruptions] --> evc[Run this point not interrupted: new consent, or keep the rest] --> part\n  run -->|Stop| st[Stop the job, zero computers]\n  st -->|confirmed| part\n  st -->|not confirmed| lo[Left over in Azure: Try again, Open in Azure] --> part\n  run -->|all points done| col[Collect and check each file]\n  col -->|bad twice| bad[AZ-BUNDLE-HASH: Collect again, or run this point again] --> part\n  col -->|good| ver[This computer decides the verdict from the raw logs] --> rec[Record; delete the blobs]\n  part{Any good point?} -->|yes| pp([Partly finished sweep: good points kept, gaps shown, Run the missing points])\n  part -->|no| pn([Nothing recorded as a result; reason; Run again])\n  rec --> all{Every point good?}\n  all -->|no| pp\n  all -->|yes| cmp{Compared with this computer?}\n  cmp -->|yes| ok([Result with its source])\n  cmp -->|not yet| nc([Result with the note, and Run the comparison check])\n  nc --> eq[Comparison check: own consent screen, own cost]\n  eq -->|declined| nc\n  eq -->|agrees| ok\n  eq -->|differs| df([Marked: differs from this computer])\n  eq -->|a check run fails| nc"
+        },
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  o([Azure row: Sign out]) --> l{A run is live, or something is left over?}\n  l -->|no| so[Delete the sign-in from this computer]\n  l -->|live run| q[Stop the run and sign out, recommended<br/>Leave it running and sign out<br/>Cancel]\n  q -->|Cancel| z([Nothing changed])\n  q -->|Stop| stp[Stop] -->|confirmed| so\n  stp -->|not confirmed| q2[Left over in Azure: Try again, or sign out anyway and keep the notice] --> so\n  q -->|Leave| so\n  l -->|left over| q2\n  so --> msg([Signed out here. Other copies are not cancelled; link to revoke sessions. A running job is listed until you sign in again])\n  r([Azure row: Remove Azure setup]) --> rl{A run is live?}\n  rl -->|yes| r1([Not now: stop the run first]) \n  rl -->|no| r2{Uncollected results?}\n  r2 -->|yes| r3[Collect first, or delete them with the setup] --> r4\n  r2 -->|no| r4[Confirm, delete]\n  r4 -->|gone| r5([Azure row shows Not set up])\n  r4 -->|not confirmed| r6([Left over in Azure: Try again, Open in Azure])"
+        }
+      ],
+      "sourceSha256": "bb53847f5126900a1151c900e9aa12287f6fd34ff79d82c1f4ac646d6e01603f"
+    },
+    {
       "id": "spec-cfd-workbench",
       "path": "docs/specs/cfd-workbench.md",
       "title": "CFD-Workbench — product specification",
@@ -34997,6 +35133,22 @@ window.DOCS_INDEX = {
       "artifactId": "proposal-automated-teaser-vignette-recorder"
     },
     {
+      "id": "surface-architecture-azure-cloud-burst",
+      "path": "docs/architecture/azure-cloud-burst.html",
+      "title": "Azure Cloud Burst",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "architecture-azure-cloud-burst"
+    },
+    {
+      "id": "surface-specs-azure-cloud-burst",
+      "path": "docs/specs/azure-cloud-burst.html",
+      "title": "Azure Cloud Burst",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "spec-azure-cloud-burst"
+    },
+    {
       "id": "surface-proposals-azure-ephemeral-validation-and-cloud-burst",
       "path": "docs/proposals/azure-ephemeral-validation-and-cloud-burst.html",
       "title": "Azure Ephemeral Validation And Cloud Burst",
@@ -36023,5 +36175,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "0d590dafcd169bd8bd81d9c1e253e7509449c9737380eefba331ce492f8113a1"
+  "graphSha256": "ab43db3535ee981a0cb42f15e920f437d7aa6b62547a4ed5d75c467a6a479b48"
 };
