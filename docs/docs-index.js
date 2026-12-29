@@ -11449,6 +11449,52 @@ window.DOCS_INDEX = {
       "sourceSha256": "7f81433d57b4d24ea304f1123d586074233e36919deb7594d163f2d4f5d7748d"
     },
     {
+      "id": "proposal-solver-resilience-and-council",
+      "path": "docs/proposals/solver-resilience-and-council.md",
+      "title": "Proposal: Solver posture, OpenFOAM trust, and council convergence",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@malla",
+      "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "Exploratory proposal (not an accepted specification) on what each solver in CFD-Workbench may decide, why SU2 stays off the production claim, and the smallest changes that make OpenFOAM runs more reliable and the design council more likely to name one admissible foil.",
+      "tags": [
+        "proposal",
+        "openfoam",
+        "su2",
+        "meshing",
+        "council",
+        "resilience",
+        "ai",
+        "hydrofoil"
+      ],
+      "links": [
+        {
+          "to": "proposal-gpu-accelerated-simulation",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-solver-time",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-multi-model-rigor-foil-design",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0020-compute-mediated-multi-model-rigor-council",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b0d673764205efd94d29a9d98c91ded3104190437954d0df8d3caa9f78a36fee"
+    },
+    {
       "id": "receipt-windows-store-implementation",
       "path": "docs/proof/win-store-implementation/receipt.md",
       "title": "Frozen B2 native qualification failure receipt",
@@ -34967,6 +35013,13 @@ window.DOCS_INDEX = {
       "artifactId": "proof-wsl-area5-build"
     },
     {
+      "id": "surface-proposals-solver-resilience-and-council-interactive",
+      "path": "docs/proposals/solver-resilience-and-council-interactive.html",
+      "title": "Review: solver posture, OpenFOAM trust, and council convergence",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact."
+    },
+    {
       "id": "surface-investigations-rounded-tip-not-applied",
       "path": "docs/investigations/rounded-tip-not-applied.html",
       "title": "Rounded Tip Not Applied",
@@ -35029,6 +35082,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proposal-solve-sweeps-and-optimization"
+    },
+    {
+      "id": "surface-proposals-solver-resilience-and-council",
+      "path": "docs/proposals/solver-resilience-and-council.html",
+      "title": "Solver Resilience And Council",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proposal-solver-resilience-and-council"
     },
     {
       "id": "surface-mockups-solver-setup",
@@ -35199,5 +35260,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "5455f60b6e2821e07e437304330b28d6035b1a786851fcf7dfb5d483ef363f19"
+  "graphSha256": "39755d4e739d8f0e4458927538d359ee5792b803ad90ce6308408c5ed8446de4"
 };
