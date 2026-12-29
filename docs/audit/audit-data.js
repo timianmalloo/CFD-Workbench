@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T15:33:56Z",
+  "generated": "2026-12-29T15:37:09Z",
   "audit": [
     {
       "actor": null,
@@ -58044,6 +58044,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T15:14:35Z",
       "duration_seconds": 1161.0
+    },
+    {
+      "id": "al-01MB175EJA9NDS407ZYG7QXXPC",
+      "shortname": "xs-r1-su2-stage0",
+      "datetime": "2026-12-29T15:37:08Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/xs-r1-su2-stage0 into main",
+      "summary": "Ruling 383 D1 and D6: XS r1 joins as it is. FR-228 stage 0: the OpenFOAM adjoint tutorial ran (54 s); SU2 v8.5.0 with AD built unpatched on ARM64 (416 s); the incompressible RANS SA discrete adjoint regression case converged by its own criterion and matched upstream at iteration 10; 530 of 14,400 s used. Read by Opus (PASS; X-1 to X-10 queued for XS r1b). SU2 work stops at stage 0 in this plan; XS r1c writes the plan for the next sessions. recount_seconds=0 (docs_only=True).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Answer whether SU2 with the discrete adjoint builds and runs on this ARM64 machine, inside one time box",
+      "done_when": "The proof note and its script are on main and check-docs exits 0",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T15:35:21Z",
+      "duration_seconds": 107.0
     }
   ],
   "changes": [

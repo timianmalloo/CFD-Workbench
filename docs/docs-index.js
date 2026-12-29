@@ -4356,7 +4356,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "fbc555bbcdca6a361c23dd20b0c59ac9cdff1a0c8830be8efe5dd448d74d36a3"
+      "sourceSha256": "421d831e6b304dbda4c3b833815512c1b2775a9aa815ecd0a1880f8ef2996cb4"
     },
     {
       "id": "design-compatible-fit",
@@ -14125,7 +14125,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "aa8d80e950832ee12994c6ea6c4a4f19c570e846fa7bdd1c1ee8ba0b7d67d2ab"
+      "sourceSha256": "d066ef6f9f59e992ac502bcf5ed9881dcddf584708a6682d8d8402787cdecb7b"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -27430,6 +27430,38 @@ window.DOCS_INDEX = {
       "sourceSha256": "e4a37b5d1c8b40c748289034dab9dfde3fb4b3a2715160a873d4756bdd4678de"
     },
     {
+      "id": "proof-su2-stage0",
+      "path": "docs/proof/su2-stage0/README.md",
+      "title": "SU2 stage 0: do the adjoint tools exist and run? (off-product spike)",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@xs-r1",
+      "phase": "spike",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Bounded spike for FR-228 (Ruling 374 option A, Ruling 382 D3): OpenFOAM's adjoint tutorial, one SU2 v8.5.0 AD build on aarch64, one SU2 adjoint regression case, and questions to the x64 machine. Run on 2026-12-29: both adjoints ran here and SU2 v8.5.0 with AD built on the first attempt.",
+      "tags": [
+        "su2",
+        "openfoam",
+        "adjoint",
+        "arm64",
+        "wsl",
+        "spike"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-wsl-preflight",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "9182c10aed0598f82368632f1bae9ee542588569f4be0870508f3457537576a7"
+    },
+    {
       "id": "proof-swp-old-build",
       "path": "docs/proof/swp-old-build/README.md",
       "title": "SWP old-build receipt: a cfdw-project-2 file carrying experiments opened by the pre-SWP build",
@@ -35516,6 +35548,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-spike-cad-01"
     },
     {
+      "id": "surface-proof-su2-stage0-readme",
+      "path": "docs/proof/su2-stage0/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-su2-stage0"
+    },
+    {
       "id": "surface-proof-track-aa-section-release-readme",
       "path": "docs/proof/track-aa-section-release/README.html",
       "title": "Readme",
@@ -35851,5 +35891,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "4291e3c96e11aaa54278effd812175142296b431e93b45365af41e10ab16f7f0"
+  "graphSha256": "e368fbcd01aacc74a248d8607222d0ce946f95917ba7015785a955aa17003ad2"
 };
