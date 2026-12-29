@@ -62,6 +62,9 @@ public static class GroupDragTests
     {
         var input = new System.Text.RegularExpressions.Regex(
             @"(Button|MenuItem)\.ClickEvent|Key\.(Enter|Return)\b|(?<![\w.])(Click|TriggerButton|ClickSidePane)\((?!rig\b)|\bCommand!?\.Execute\(");
+        // Every harness process runs the scan: a plain text look keeps the patterns off the lines that can hold no input.
+        bool Input(string line) => (line.Contains("Click", StringComparison.Ordinal) || line.Contains("TriggerButton", StringComparison.Ordinal) ||
+            line.Contains("Key.", StringComparison.Ordinal) || line.Contains("Command", StringComparison.Ordinal)) && input.IsMatch(line);
         var anyWait = new System.Text.RegularExpressions.Regex(
             @"\b(Pump|WaitIdle|U2WaitIdle|WaitGesture|TypeInto|WaitFor|WaitUntil|PumpUntil|PumpToCompletion|StationWait|Await|SpinUntil|pump)\(|\bClick\(rig\b|// settle-only: \S");
         var proxy = new System.Text.RegularExpressions.Regex(@"\b(Pump|pump|WaitFor|WaitUntil|PumpUntil|StationWait|SpinUntil)\([^;]*=>");
@@ -81,16 +84,17 @@ public static class GroupDragTests
             string[] lines = File.ReadAllLines(path);
             for (int i = 0; i < lines.Length; i++)
             {
-                if (helper.Match(lines[i]) is { Success: true } named && !lines[i].TrimStart().StartsWith("//", StringComparison.Ordinal))
+                if (lines[i].Contains("=>", StringComparison.Ordinal) && (Input(lines[i]) || i + 1 < lines.Length && Input(lines[i + 1])) &&
+                    helper.Match(lines[i]) is { Success: true } named && !lines[i].TrimStart().StartsWith("//", StringComparison.Ordinal))
                 {
                     string body = named.Groups[2].Value.Trim() is { Length: > 0 } same ? same : i + 1 < lines.Length ? lines[i + 1] : "";
-                    if (input.IsMatch(body) && !Wait(body) && !input.IsMatch(named.Groups[1].Value + "("))
+                    if (Input(body) && !Wait(body) && !input.IsMatch(named.Groups[1].Value + "("))
                         sites.Add($"{Path.GetFileName(path)}:{i + 1} {named.Groups[1].Value} raises an input and the scan does not know its name");
                 }
-                if (!input.IsMatch(lines[i]) || lines[i].TrimStart().StartsWith("//", StringComparison.Ordinal) || Wait(lines[i]) ||
+                if (!Input(lines[i]) || lines[i].TrimStart().StartsWith("//", StringComparison.Ordinal) || Wait(lines[i]) ||
                     declaration.IsMatch(lines[i])) continue;
                 int next = i + 1;
-                while (next < lines.Length && !Wait(lines[next]) && !input.IsMatch(lines[next]) && !assertion.IsMatch(lines[next]) &&
+                while (next < lines.Length && !Wait(lines[next]) && !Input(lines[next]) && !assertion.IsMatch(lines[next]) &&
                     !boundary.IsMatch(lines[next])) next++;
                 if (next < lines.Length && assertion.IsMatch(lines[next]) && !Wait(lines[next]) && !boundary.IsMatch(lines[next]))
                     sites.Add($"{Path.GetFileName(path)}:{i + 1} {lines[i].Trim()}");
@@ -107,7 +111,7 @@ public static class GroupDragTests
     {
         var note = new System.Text.RegularExpressions.Regex(@"//\s*settle-only:\s*\S");
         return Directory.GetFiles(directory, "*.cs").SelectMany(File.ReadLines)
-            .Count(line => note.IsMatch(line) && !line.TrimStart().StartsWith("///", StringComparison.Ordinal) && !line.Contains("@\"", StringComparison.Ordinal));
+            .Count(line => line.Contains("settle-only", StringComparison.Ordinal) && note.IsMatch(line) && !line.TrimStart().StartsWith("///", StringComparison.Ordinal) && !line.Contains("@\"", StringComparison.Ordinal));
     }
 
     /// <summary>The scan as every harness process runs it (<see cref="DesktopChecks.SettleGuard"/>), over the tests or a planted folder, which holds no reviewed note.</summary>
