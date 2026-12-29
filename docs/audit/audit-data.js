@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T18:51:00Z",
+  "generated": "2026-12-29T18:55:33Z",
   "audit": [
     {
       "actor": null,
@@ -58278,6 +58278,33 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB1JGRR2HV6YBCG81X3A4NRM",
+      "shortname": "gv-register-limit",
+      "datetime": "2026-12-29T18:55:33Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/gv-register-limit into main",
+      "summary": "Ruling 389 D1 (findings batch 07, M-01): docs/notes/rulings.md passed 1 MiB with Ruling 388, the docs graph refused any Markdown source over 1,048,576 bytes, and docs-graph.py derive, which every join runs at its step 6, exited 1. One line: fileBytes goes from 1 MiB to 4 MiB as a marked repo-local deviation; rotation of the register is a backlog row, due at 2 MiB; the headroom check GRAPH-SOURCE-HEADROOM follows in GV r3b part B. Author Opus 5.6: derive exit 1 on main, exit 0 on the branch. Read by Fable 5.2: PASS, no other bound assumes 1 MiB (two notes: the Docs Explorer page caps source reads at 1 MiB and shows the register as too large; a context traversal that includes the register stops near 2.7 MB). The Runner ran derive and check-docs on the merged tree in a scratch worktree: both exit 0. recount_seconds=0 (docs_only=True).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Let the docs index be derived again so that joins can run",
+      "done_when": "docs-graph.py derive and check-docs exit 0 on main",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T18:52:18Z",
+      "duration_seconds": 195.0
     }
   ],
   "changes": [
@@ -63949,6 +63976,24 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01MB1HHZKRM09F29TP38GYZSC2",
       "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB1J8F37W0PY9Q7169QRRH30",
+      "ts": "2026-12-29T18:51:01Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1J8F2JBAK8CPMH8TE19RC0",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1JBFK2M3RKKQM4939VPPTJ",
+      "ts": "2026-12-29T18:52:40Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1JBFJG129YZW00AAFT7DR7",
+      "session": "opus-coord-8w"
     }
   ]
 };
