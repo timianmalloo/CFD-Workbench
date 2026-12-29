@@ -19,6 +19,8 @@ summary: >-
   hash-bound FlowArtifactBundle (<= 35 MB), and renders 5-preset (Iso, Top, Side, Front, Back) + free 3D
   perspective orbit + direct draggable 3D section slicing via Avalonia's locked SkiaSharp 2.88 DrawVertices
   pipeline with zero new NuGet packages. Amendment 1 updates the type allowlist and the surface write cadence.
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
 ---
 
 # ADR-0016: ParaView-Free WSL2 OpenFOAM Flow Extraction and Locked Skia 3D Multi-View Viewport
@@ -75,4 +77,4 @@ and Studio reads those files, so a picture costs no write of its own. The interv
 |---|---|---|
 | Ruling 363 authorised the activation, with its allowlist parity | `docs/notes/rulings.md:3032` (`nutUSpaldingWallFunction`); `docs/notes/rulings.md:3032` (`TYPES_ALLOWED`) | Verified |
 | `TypesAllowed` is the allowlist and holds `nutUSpaldingWallFunction` | `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:26` (`TypesAllowed`); `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:33` (`nutUSpaldingWallFunction`) | Verified |
-| The surface fields are written with the checkpoints, and a different interval is refused | `docs/architecture/cfd-studio.md:209` (`The wing run writes its surface fields every 500 iterations, with its checkpoints`); `src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs:36` (`SurfaceInterval`); `src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs:80` (`InSituInterval != SurfaceInterval`) | Verified |
+| The surface fields are written with the checkpoints, and a different interval is refused | `docs/architecture/cfd-studio.md:212` (`The wing run writes its surface fields every 500 iterations, with its checkpoints`); `src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs:36` (`SurfaceInterval`); `src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs:80` (`InSituInterval != SurfaceInterval`) | Verified |

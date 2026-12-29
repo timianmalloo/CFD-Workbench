@@ -25,6 +25,9 @@ summary: >-
   3D slice drag) side viewport, Tier-0/1 coupled composite-beam stiffness sizing, live WSL2 OpenFOAM
   v2512 ParaView-free flow extraction, five deterministic proof gates (P1-P5), and a 1-click Manual
   Workbench toggle over one shared FoilDSL 4.3 AuthoringSession, delivered in three vertical waves.
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
+  - { by: adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport, on: 2026-12-29, reason: "Amendment 1: the type allowlist and the surface write cadence follow Ruling 363 and cfd-studio section 9." }
 ---
 
 # Architecture: CFD Studio v2 (`studio/v2-cli-centric`)
@@ -227,8 +230,8 @@ Re-checked against source at commit `1a2cfc28`. The old `Verified` labels in §4
 |---|---|---|
 | `Envelope.Studio` holds optional `StudioSessionRecord` (`FoilReqs`, `SimReqs`) | `src/CfdWorkbench.Core/AuthoringSession.cs:48` (`StudioSessionRecord? Studio`); `src/CfdWorkbench.Core/Studio/StudioContracts.cs:498` (`StudioSessionRecord`) | Verified |
 | `Analysis` calls no `Core` edit verb or `ProfileAt` (PE metadata check) | `tests/CfdWorkbench.Analysis.Tests/ArchitectureTests.cs:14` (`BannedPrefixes`); `tests/CfdWorkbench.Analysis.Tests/ArchitectureTests.cs:13` (`ProfileAt`); `tests/CfdWorkbench.Analysis.Tests/ArchitectureTests.cs:17` (`Architecture_AnalysisAssembly_NoEditVerbsNoProfileAt`) | Verified |
-| `OpenFoamCaseEmitter.TypesAllowed` has 25 entries including `nutUSpaldingWallFunction` (ADR-0016 says 24-type) | `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:9` (`25-entry TYPES_ALLOWED`); `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:33` (`nutUSpaldingWallFunction`) | Verified |
-| `StudioSolvePlan.SurfaceInterval` is fixed at `500` iterations (matching §9, contradicting ADR-0016 `100–250`) | `src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs:36` (`SurfaceInterval = 500`); `src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs:80` (`InSituInterval != SurfaceInterval`) | Verified |
+| `OpenFoamCaseEmitter.TypesAllowed` has 25 entries including `nutUSpaldingWallFunction` (ADR-0016 Amendment 1 names the entry; its Context keeps the older 24-type count) | `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:9` (`25-entry TYPES_ALLOWED`); `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:33` (`nutUSpaldingWallFunction`) | Verified |
+| `StudioSolvePlan.SurfaceInterval` is fixed at `500` iterations (matching §9; ADR-0016 Amendment 1 replaces the `100–250` range of its decision 1) | `src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs:36` (`SurfaceInterval = 500`); `src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs:80` (`InSituInterval != SurfaceInterval`) | Verified |
 | `StudioInSituStreamer` defaults to a 1-second poll interval over OpenFOAM `postProcessing` files | `src/CfdWorkbench.Analysis/Studio/StudioInSituStreamer.cs:15` (`TimeSpan.FromSeconds(1)`); `src/CfdWorkbench.Analysis/Studio/StudioInSituStreamer.cs:66` (`FlowArtifactExtractor.ReadTelemetry`); `src/CfdWorkbench.Analysis/Studio/FlowArtifactExtractor.cs:81` (`postProcessing`) | Verified |
 | `FlowArtifactExtractor` exists in `Analysis/Studio` | `src/CfdWorkbench.Analysis/Studio/FlowArtifactExtractor.cs:88` (`class FlowArtifactExtractor`) | Verified |
 | `StiffnessSizingEngine` uses `ElementCount = 20` in pure `Core/Studio` | `src/CfdWorkbench.Core/Studio/StiffnessSizingEngine.cs:12` (`ElementCount = 20`) | Verified |
