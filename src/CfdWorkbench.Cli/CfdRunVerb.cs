@@ -17,14 +17,15 @@ namespace CfdWorkbench.Cli;
 internal static class CfdRunVerb
 {
     internal const string Usage =
-        "Usage: cfd-workbench cfd-run emit <example|path.foil|path.cfdw> --backend openfoam|su2 --out <dir> [--mesher gmsh|cfmesh|snappy|structured] [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--water salt|fresh] [--water-temp <C>] [--beyond-checked-limit] [--wall-treatment wall-resolved|spalding] [--json]\n" +
+        "Usage: cfd-workbench cfd-run emit <example|path.foil|path.cfdw> --backend openfoam|su2 --out <dir> [--mesher structured|gmsh|cfmesh|snappy] [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--water salt|fresh] [--water-temp <C>] [--beyond-checked-limit] [--wall-treatment wall-resolved|spalding] [--json]\n" +
         "       cfd-workbench cfd-run status <path.cfdw> [--json]\n" +
         "       cfd-workbench cfd-run harvest <path.cfdw> --case <dir> --run-id <uuid> [--backend openfoam|su2] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
-        "       cfd-workbench cfd-run run <example|path.foil|path.cfdw> --out <path.cfdw> --runs <dir> [--distro <name>] [--mesher gmsh|cfmesh|snappy|structured] [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--water salt|fresh] [--water-temp <C>] [--wall-treatment wall-resolved|spalding] [--json]\n" +
+        "       cfd-workbench cfd-run run <example|path.foil|path.cfdw> --out <path.cfdw> --runs <dir> [--distro <name>] [--mesher structured|gmsh|cfmesh|snappy] [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--water salt|fresh] [--water-temp <C>] [--wall-treatment wall-resolved|spalding] [--json]\n" +
         "         emit and run: [--first-cell <height>] sets the first cell centre distance from the wall (metres, or suffix m, um or µm, range 0.5 to 100 um). Requires --experiment [<label>] or --beyond-checked-limit. The optional label appears in the JSON receipt.\n" +
         "         --water, --water-temp: the water the case is solved in (salt water at 15 C unless stated); a temperature outside the ITTC table (0 to 50 C) is refused as ANA-INPUT-WATER\n" +
+        "         --mesher: the 3D wing's mesh, the product's own structured mesh unless stated; harvest takes the --mesher the case was emitted with\n" +
         "         --section: the 2D-section case (Ruling 317) of that station: the product .dat extruded one cell deep, a C-grid; labelled a 2D section case, never the wing\n" +
-        "         grid study (run, --mesher structured only): [--vertical-chords <n>] [--far-cells <n>] [--core-cells <n>] [--tip-spacing <m>] [--beyond-tip-aspect <n>] [--beyond-tip-step <m>] | [--refine <r>]; each is part of the mesh hash\n" +
+        "         grid study (run, on the structured mesh only): [--vertical-chords <n>] [--far-cells <n>] [--core-cells <n>] [--tip-spacing <m>] [--beyond-tip-aspect <n>] [--beyond-tip-step <m>] | [--refine <r>]; each is part of the mesh hash\n" +
         "         [--cl-band <v>] [--cd-band <v>]: the Cl and Cd half-band caps the stop rule and the criterion use (defaults 1e-3, 2e-4)\n" +
         "         [--max-iterations <n>]: the SIMPLE iteration limit (default 2000); a run that reaches it is never labelled Converged\n" +
         "         run: the product pipeline (CfdCasePipelineService + LocalCfdRunSubstrate) in the WSL2 distro (default: the first of " + RouteCatalogue.WslDistroName + ", then " + RouteCatalogue.LegacyArm64WslDistroName + " that Solver setup's survey lists as WSL 2); the run record is saved in --out\n" +
@@ -54,8 +55,7 @@ internal static class CfdRunVerb
         string? runId = null;
         string? runsRoot = null;
         string? distro = null;
-        string mesherName = "gmsh";
-        bool mesherSpecified = false;
+        string? mesherName = null;
         string? sectionName = null;
         double alphaDeg = 3.0;
         double speedMs = 7.0;
@@ -100,7 +100,7 @@ internal static class CfdRunVerb
                 case "--run-id": runId = args[++i]; break;
                 case "--runs": runsRoot = args[++i]; break;
                 case "--distro": distro = args[++i]; break;
-                case "--mesher": mesherName = args[++i].ToLowerInvariant(); mesherSpecified = true; break;
+                case "--mesher": mesherName = args[++i].ToLowerInvariant(); break;
                 case "--section": sectionName = args[++i]; break;
                 case "--wall-treatment": wallTreatmentName = args[++i].ToLowerInvariant(); break;
                 case "--water" when args[i + 1] is "salt" or "fresh": freshWater = args[++i] == "fresh"; break;
@@ -128,6 +128,8 @@ internal static class CfdRunVerb
                     return 2;
             }
         }
+        // FR-231: the mesh route the product uses. SU2 does not run on it, so a grid study there stays refused.
+        mesherName ??= backendName == "su2" ? "gmsh" : "structured";
         if (firstCellMeters is not null && !experiment && !beyondLimit)
         {
             await Cli.WriteAsync(output, new { code = "CFD-FIRST-CELL-OVERRIDE", reason = "Use --experiment or --beyond-checked-limit with --first-cell." });
@@ -200,7 +202,7 @@ internal static class CfdRunVerb
             if (sub == "emit")
             {
                 if (string.IsNullOrWhiteSpace(outDir)) { await output.WriteLineAsync(Usage); return 2; }
-                return await EmitAsync(input, backend, outDir, mesherSpecified ? mesher : null, sectionName, alphaDeg, speedMs, conditions, overrides, output, cancellation);
+                return await EmitAsync(input, backend, outDir, mesher.Value, sectionName, alphaDeg, speedMs, conditions, overrides, output, cancellation);
             }
 
             if (string.IsNullOrWhiteSpace(caseDir) || string.IsNullOrWhiteSpace(runId))
@@ -208,7 +210,7 @@ internal static class CfdRunVerb
                 await output.WriteLineAsync(Usage);
                 return 2;
             }
-            return await HarvestAsync(input, backend, caseDir, runId, alphaDeg, speedMs, conditions, output, cancellation);
+            return await HarvestAsync(input, backend, mesher.Value, caseDir, runId, alphaDeg, speedMs, conditions, output, cancellation);
         }
         catch (OperationCanceledException) { await output.WriteLineAsync("{\"code\":\"DOC-CANCELLED\"}"); return 130; }
         catch (ContractError error)
@@ -248,7 +250,7 @@ internal static class CfdRunVerb
         string input,
         CfdBackendKind backend,
         string outDir,
-        MeshGenerator? explicitMesher,
+        MeshGenerator mesher,
         string? sectionName,
         double alphaDeg,
         double speedMs,
@@ -260,9 +262,7 @@ internal static class CfdRunVerb
         using var session = await Cli.OpenAsync(input, cancellation);
         var model = sectionName is not null
             ? BuildSectionModel(session, sectionName, alphaDeg, speedMs, water)
-            : explicitMesher is { } m && backend == CfdBackendKind.OpenFoamEsi
-                ? BuildRunModel(session, alphaDeg, speedMs, m, water).Model
-                : BuildModelFromSession(session, backend, alphaDeg, speedMs, water);
+            : BuildModelFromSession(session, backend, mesher, alphaDeg, speedMs, water);
         model = overrides.Apply(model);
         var files = backend == CfdBackendKind.OpenFoamEsi
             ? OpenFoamCaseEmitter.EmitCaseFiles(model)
@@ -329,6 +329,7 @@ internal static class CfdRunVerb
     private static async Task<int> HarvestAsync(
         string input,
         CfdBackendKind backend,
+        MeshGenerator mesher,
         string caseDir,
         string runId,
         double alphaDeg,
@@ -338,7 +339,7 @@ internal static class CfdRunVerb
         CancellationToken cancellation)
     {
         using var session = await Cli.OpenAsync(input, cancellation);
-        var model = BuildModelFromSession(session, backend, alphaDeg, speedMs, water);
+        var model = BuildModelFromSession(session, backend, mesher, alphaDeg, speedMs, water);
         string meshHash = model.ComputeMeshHash();
         string runKey = model.ComputeCaseKey();
         string caseModelHash = model.ComputeCaseModelHash();
@@ -382,13 +383,16 @@ internal static class CfdRunVerb
     private static (OperatingPoint Op, WaterRecord Water) Conditions(double alphaDeg, double speedMs, WaterChoice water) =>
         (OperatingPoints.Custom(speedMs, alphaDeg, hRef: 0.5), WaterTable.At(water.TemperatureC, water.SalinityGPerKg));
 
+    /// <summary>The 3D wing case emit writes and harvest reads back: the run's own on OpenFOAM, and the plain wing model on SU2, whose mesh is not ours.</summary>
     private static TypedCaseModel BuildModelFromSession(
         AuthoringSession session,
         CfdBackendKind backend,
+        MeshGenerator mesher,
         double alphaDeg,
         double speedMs,
         WaterChoice choice)
     {
+        if (backend == CfdBackendKind.OpenFoamEsi) return BuildRunModel(session, alphaDeg, speedMs, mesher, choice).Model;
         var (op, water) = Conditions(alphaDeg, speedMs, choice);
         return CfdCaseModels.Wing(session, backend, op, water);
     }

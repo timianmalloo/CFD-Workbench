@@ -20,6 +20,7 @@ internal static class CfdRunCliTests
         failures += await RunCheckAsync("Cli_CfdRun_EmitStatusHarvest_ParityWithCore", EmitStatusHarvest_ParityWithCoreAsync);
         failures += await RunCheckAsync("Cli_CfdRun_WallTreatmentOverride_R1DefaultPreserved_And_SpaldingOptIn", WallTreatmentOverrideAsync);
         failures += await RunCheckAsync("Cli_CfdRun_FirstCell_RefusesUnflaggedAndInvalid", FirstCellRefusalsAsync);
+        failures += await RunCheckAsync("Cli_CfdRun_NoMesherFlag_UsesStructuredRoute", NoMesherFlagAsync);
         failures += await RunCheckAsync("Cli_CfdRun_FirstCell_30Kn_EmittedAndStagedKeys", FirstCellOverrideAsync);
         return failures;
     }
@@ -182,6 +183,52 @@ internal static class CfdRunCliTests
         }
     }
 
+    /// <summary>FR-231: with no --mesher the wing is meshed on the product's structured route; a section and an SU2 case are as before.</summary>
+    private static async Task NoMesherFlagAsync()
+    {
+        string root = TestTemp.NewDirectory("cfdrun-no-mesher-");
+        try
+        {
+            async Task<(int Exit, string Text, string Dir)> Run(string verb, params string[] options)
+            {
+                var output = new StringWriter();
+                string dir = Path.Combine(root, Guid.NewGuid().ToString("N"));
+                string[] paths = verb == "emit" ? ["--out", dir] : ["--out", Path.Combine(root, "run.cfdw.json"), "--runs", dir];
+                return (await Cli.RunAsync(["cfd-run", verb, "example", .. paths, "--json", .. options], output), output.ToString(), dir);
+            }
+            async Task<(string Key, string Mesh, string Dir)> Emit(params string[] options)
+            {
+                var (exit, text, dir) = await Run("emit", options);
+                if (exit != 0) throw new Exception($"emit {string.Join(' ', options)} returned {exit}: {text}");
+                using var doc = JsonDocument.Parse(text);
+                return (doc.RootElement.GetProperty("runKey").GetString()!, doc.RootElement.GetProperty("meshHash").GetString()!, dir);
+            }
+
+            var bare = await Emit();
+            if (!File.Exists(Path.Combine(bare.Dir, StructuredCase.DictPath))) throw new Exception("emit with no --mesher wrote no structuredMeshDict");
+            if (bare.Key != (await Emit("--mesher", "structured")).Key) throw new Exception("emit with no --mesher is not the structured case");
+            if (bare.Key == (await Emit("--mesher", "gmsh")).Key) throw new Exception("--mesher gmsh no longer selects gmsh");
+
+            // run: a grid study belongs to the structured route, so it is refused on another one, before the speed is looked at.
+            var study = await Run("run", "--refine", "1.15", "--speed", "40");
+            if (!study.Text.Contains("CFD-SETUP-SPEED", StringComparison.Ordinal)) throw new Exception($"run with no --mesher is not on the structured route: {study.Text}");
+
+            // A section case has its own mesher, and SU2 its own model: neither takes the default.
+            using var session = new AuthoringSession();
+            session.Open(Cli.ExampleBytes(), Guid.NewGuid().ToString("D"), true);
+            var (op, water) = (OperatingPoints.Custom(7.0, 3.0, 0.5), WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg));
+            if ((await Emit("--section", "root")).Mesh != CfdCaseModels.Section(session, 0, op, water).ComputeMeshHash()) throw new Exception("--section changed its case");
+            if ((await Emit("--backend", "su2")).Mesh != CfdCaseModels.Wing(session, CfdBackendKind.Su2, op, water).ComputeMeshHash()) throw new Exception("--backend su2 changed its case");
+            foreach (string[] other in new[] { new[] { "--section", "root" }, ["--backend", "su2"] })
+            {
+                var refused = await Run("run", ["--refine", "1.15", .. other]);
+                if (refused.Exit != 2 || !refused.Text.Contains("CFD-CASE-STUDY", StringComparison.Ordinal))
+                    throw new Exception($"a grid study with {string.Join(' ', other)} returned {refused.Exit}: {refused.Text}");
+            }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     private static async Task FirstCellOverrideAsync()
     {
         string root = TestTemp.NewDirectory("cfdrun-first-cell-");
@@ -300,7 +347,7 @@ internal static class CfdRunCliTests
             // 4. `cfd-run run` with --beyond-checked-limit --wall-treatment spalding stages R1_spalding with exact matching runKey!
             string runsDir = Path.Combine(tempRoot, "runs"), outProj = Path.Combine(tempRoot, "r1sp.cfdw.json");
             output.GetStringBuilder().Clear();
-            exit = await Cli.RunAsync(["cfd-run", "run", "example", "--out", outProj, "--runs", runsDir, "--mesher", "structured",
+            exit = await Cli.RunAsync(["cfd-run", "run", "example", "--out", outProj, "--runs", runsDir,   // no --mesher: the default is the structured route (FR-231)
                 "--speed", "12.861111", "--alpha", "3", "--water", "salt", "--water-temp", "25",
                 "--distro", "cfdw-nosuch-distro-test", "--beyond-checked-limit", "--wall-treatment", "spalding", "--json"], output);
             using (var runDoc = JsonDocument.Parse(output.ToString()))
