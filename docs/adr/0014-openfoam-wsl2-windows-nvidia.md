@@ -146,7 +146,7 @@ for a wing and FR-083 inside the structured route".
   `docs/proof/fr077-speed-range` (two wings).
 - **What the gate does not judge.** The wake cut runs chordwise at every angle of attack; no measurement of its effect is
   recorded. The far field is sized by the root chord and is the same at every station. The tip spacing is set by the aspect
-  and y+ limits, not by the tip vortex. The far-field size and the tip spacing were each changed once, on one wing at one
+  and y+ limits, not by the tip vortex. The far-field size and the tip spacing were each changed once, on an earlier mesh revision (2; commit `df21d9f1`), on one wing at one
   operating point (FR-063, FR-064). That is a sensitivity, not an uncertainty, and it does not show a resolved tip vortex.
 - **The tip.** The mesher caps the tip flat at the half span. The gate's reference surface is flattened the same way, so
   the gate cannot see the difference from a rounded tip, and the move is not reported (FR-200).
