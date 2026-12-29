@@ -49,8 +49,9 @@ public static class MeshGateEvaluator
     /// <summary>
     /// Explicit positive version of the mesh-gate rule set (FR-122). Version 0 denotes legacy records saved before
     /// evaluator versioning; version 2 covered Ruling 315 R1-R5; version 3 adds Ruling 363 SpaldingAllYPlus stationary y+ thresholds.
+    /// Version 4 takes the domain extents in root chords, not in wing patch X extents (Rulings 375 and 379).
     /// </summary>
-    public const int CurrentEvaluatorVersion = 3;
+    public const int CurrentEvaluatorVersion = 4;
 
     /// <summary>Alias for <see cref="CurrentEvaluatorVersion"/>.</summary>
     public const int EvaluatorVersion = CurrentEvaluatorVersion;

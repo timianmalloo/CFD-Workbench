@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.Text;
 using CfdWorkbench.Analysis.CfdRun;
+using CfdWorkbench.Analysis.SolverSetup;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Core.SolverSetup;
 using CfdWorkbench.Tests.Shared;
 using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
 
@@ -109,6 +111,11 @@ internal static class CfdRunPipelineTests
         Check("Pipeline_ResumeRefusesAlteredPolyMesh_And_OlderMeshGateEvaluatorVersion", ResumeRefusesAlteredPolyMesh_And_OlderGateVersion);
         Check("Pipeline_ExitZeroMissingOutputs_FailedNoOutputs", ExitZeroMissingOutputs_FailedNoOutputs);
         Check("Pipeline_SolveReachesItsTimeLimit_FailedNamingTheLimit", SolveTimedOut_NamesTheLimit);
+        Check("Pipeline_LostSolverOutput_CompleteFiles_NotConverged", LostSolverOutput_NotConverged);
+        Check("Pipeline_TimedOutSolver_IsKilledInTheDistro", TimedOutSolver_IsKilledInTheDistro);
+        Check("Pipeline_UserCancel_AsksTheSolverToWriteBeforeTerm", UserCancel_WritesBeforeTerm);
+        Check("Pipeline_ChangedBuild_FailsBeforeTheSolve", ChangedBuild_FailsBeforeTheSolve);
+        Check("Pipeline_ExitCodeCopy_SaysWhatDidNotHappen", ExitCodeCopy_SaysWhatDidNotHappen);
         Check("Pipeline_MeshGateFail_StopsBeforeSolving", MeshGateFail_StopsBeforeSolving);
         Check("Pipeline_Resources_CellsMeasured_CpuNotRecorded", Resources_CellsMeasured_CpuNotRecorded);
         Check("Pipeline_MissingMeshMetrics_FailsClosedBeforeSolving", MissingMeshMetrics_FailsClosedBeforeSolving);
@@ -441,6 +448,205 @@ internal static class CfdRunPipelineTests
         finally
         {
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static CfdPipelineOutcome RunFake(Func<string, FakeCfdRunSubstrate> fake, out FakeCfdRunSubstrate substrate)
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-closed-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = OpenDefault();
+            substrate = fake(root);
+            return new CfdCasePipelineService(session, substrate)
+                .ExecuteAsync(BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>FR-210: with the solver's output lost, its build and its turbulence bounding were not evaluated, so complete files do not
+    /// make a converged run. A step that failed for its own reason still names that reason.</summary>
+    private static void LostSolverOutput_NotConverged()
+    {
+        var good = RunFake(root => new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true), out _);
+        Equal(true, good.ConvergedLabel is not null, "control: the same files with the solver's output carry Converged");
+
+        foreach (string lost in new[] { "", " \n" })
+        {
+            var outcome = RunFake(root => new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { SolveOutput = lost }, out _);
+            Equal<string?>(null, outcome.ConvergedLabel, "no Converged label without the solver's output");
+            Equal(CfdRunState.Failed, outcome.Run.CurrentState);
+            Equal("smoke.banner", outcome.Run.Events[^1].Code, "the banner check counts as failed");
+            Equal(CfdCasePipelineService.SolverOutputLost, outcome.Run.Events[^1].Reason, "the record says what was not checked");
+        }
+
+        var limit = RunFake(root => new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { SolveTimesOut = true, SolveOutput = "" }, out _);
+        Equal(true, limit.Run.Events[^1].Reason?.Contains("time limit", StringComparison.Ordinal) == true, "a killed solve with no output still names its limit");
+    }
+
+    /// <summary>FR-213: checkMesh prints the solver's build, so a changed build ends the run before the solve.</summary>
+    private static void ChangedBuild_FailsBeforeTheSolve()
+    {
+        var outcome = RunFake(root => new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+            { MeshOutput = "Build  : _other-20260301\nDisallowing user-supplied system call operations\n" }, out var substrate);
+        Equal(true, substrate.MeshStepExecuted, "the mesh step ran");
+        Equal(false, substrate.SolveStepExecuted, "the solve did not start");
+        Equal(CfdRunState.Failed, outcome.Run.CurrentState);
+        Equal("smoke.build-mismatch", outcome.Run.Events[^1].Code);
+
+        // The check after the solve stays: a build that changed in between is still refused.
+        var after = RunFake(root => new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+            { SolveOutput = "Build  : _other-20260301\nDisallowing user-supplied system call operations\nEnd\n" }, out _);
+        Equal("smoke.build-mismatch", after.Run.Events[^1].Code, "the check after the solve");
+    }
+
+    /// <summary>Punchlist 15: a message that gives an exit code says what did not happen.</summary>
+    private static void ExitCodeCopy_SaysWhatDidNotHappen()
+    {
+        var mesh = RunFake(root => new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { MeshExitCode = 7 }, out _);
+        Equal("The mesh could not be built (mesher code 7), so nothing was solved. Open the Run area and choose Explain this failure.",
+            mesh.Run.Events[^1].Reason);
+        var solve = RunFake(root => new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { SolveExitCode = 9 }, out _);
+        Equal("The solver stopped before it finished (solver code 9), so there is no result. Open the Run area and choose Explain this failure.",
+            solve.Run.Events[^1].Reason);
+
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-copy-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var launcher = new SolverLauncher(root, new SolverLauncherSecurityTests.FakeProcessRunner(5, "Build  : b\nDisallowing\n", ""));
+            var test = launcher.RunOpenFoamSmokeAsync(SetupOs.Windows, RouteCatalogue.WslDistroName, "copy-smoke", "b").GetAwaiter().GetResult();
+            Equal("The test run stopped before it finished (solver code 5), so the solver is not verified.", test.Reason);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>FR-211: the runner's timeout kills only wsl.exe, so the run's processes are ended inside the distro.</summary>
+    private static void TimedOutSolver_IsKilledInTheDistro()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-kill-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = OpenDefault();
+            var model = BuildSampleModel(session);
+            var distro = new FakeDistro(solve: (_, _) => Task.FromResult(new ProcessRunResult(-1, "", "", Cancelled: false, TimedOut: true, DurationMs: 28_800_000)));
+            var outcome = new CfdCasePipelineService(session, new LocalSolve(root, distro))
+                .ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+
+            Equal("CFD-SOLVE-FAILED", outcome.Run.Events[^1].Code);
+            Equal(true, outcome.Run.Events[^1].Reason?.Contains("time limit", StringComparison.Ordinal) == true, "the record names the limit");
+            string kill = $"wsl.exe -d {RouteCatalogue.WslDistroName} -u root -e /usr/bin/pkill -TERM -f -- {model.ComputeCaseKey()}";
+            Console.WriteLine("KILL_COMMAND " + (distro.Commands.FirstOrDefault(c => c.Contains("-TERM", StringComparison.Ordinal)) ?? "(none)"));
+            Equal(true, distro.Commands.Contains(kill), "the in-distro kill reached the runner: " + string.Join(" | ", distro.Commands));
+            Equal(true, outcome.CancelResult is { SubstrateKillSent: true, OrphanScan.Clean: true }, "the outcome carries the kill and the scan");
+
+            // A timed-out solver whose output fails the banner check is ended too.
+            var wrong = new FakeDistro(solve: (_, _) => Task.FromResult(new ProcessRunResult(-1, "Build  : _other-20260301\n", "", Cancelled: false, TimedOut: true, DurationMs: 5)));
+            new CfdCasePipelineService(session, new LocalSolve(root + "-wrong", wrong))
+                .ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+            Equal(true, wrong.Commands.Contains(kill), "the kill does not depend on the banner: " + string.Join(" | ", wrong.Commands));
+        }
+        finally
+        {
+            foreach (string dir in new[] { root, root + "-wrong" })
+                if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// FR-211: a user's cancel first asks the solver itself to write and stop (signal 30, the app's stopAtWriteNowSignal), and only then is
+    /// the run terminated. The signal goes to simpleFoam alone: it ends any other process that holds the run key.
+    /// </summary>
+    private static void UserCancel_WritesBeforeTerm()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-write-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = OpenDefault();
+            var model = BuildSampleModel(session);
+            using var cancel = new CancellationTokenSource();
+            var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            bool wroteItself = false;
+            var distro = new FakeDistro(
+                solve: async (_, ct) =>
+                {
+                    cancel.CancelAfter(20);
+                    try { await asked.Task.WaitAsync(TimeSpan.FromSeconds(20), ct); wroteItself = true; }
+                    catch (OperationCanceledException) { return new ProcessRunResult(-1, "", "", Cancelled: true, TimedOut: false, DurationMs: 5); }
+                    return new ProcessRunResult(0, "Build  : _bd2b6720-20260127\nDisallowing\nEnd\n", "", false, false, 5);
+                },
+                onCommand: c => { if (c.Contains("pkill -30", StringComparison.Ordinal)) asked.TrySetResult(); });
+            var outcome = new CfdCasePipelineService(session, new LocalSolve(root, distro))
+                .ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512, ct: cancel.Token).GetAwaiter().GetResult();
+
+            Equal(CfdRunState.Cancelled, outcome.Run.CurrentState);
+            int write = distro.Commands.FindIndex(c => c.Contains("pkill -30 ", StringComparison.Ordinal));
+            int term = distro.Commands.FindIndex(c => c.Contains("pkill -TERM ", StringComparison.Ordinal));
+            Console.WriteLine("WRITE_NOW_COMMAND " + (write < 0 ? "(none)" : distro.Commands[write]));
+            Equal(true, write >= 0 && term > write, "write-now is sent before TERM: " + string.Join(" | ", distro.Commands));
+            Equal(true, wroteItself, "the solver ended by its own write, not by the runner's kill");
+
+            string pattern = distro.Commands[write][(distro.Commands[write].IndexOf(" -- ", StringComparison.Ordinal) + 4)..];
+            string args = $"-parallel -case /mnt/c/runs/{model.ComputeCaseKey()}";
+            Equal(true, System.Text.RegularExpressions.Regex.IsMatch("simpleFoam " + args, pattern), "a rank gets the signal");
+            Equal(false, System.Text.RegularExpressions.Regex.IsMatch("mpirun --allow-run-as-root -np 16 simpleFoam " + args, pattern), "mpirun does not");
+            Equal(false, System.Text.RegularExpressions.Regex.IsMatch("/usr/bin/time -v /usr/bin/openfoam2512 simpleFoam " + args, pattern), "nor does the wrapper");
+
+            // No solver to ask (pkill matches nothing): the cancel does not wait for a write.
+            using var cancelNone = new CancellationTokenSource();
+            var waited = new Stopwatch();
+            var none = new FakeDistro(solve: async (_, ct) =>
+            {
+                cancelNone.CancelAfter(20);
+                try { await Task.Delay(Timeout.Infinite, ct); } catch (OperationCanceledException) { waited.Stop(); }
+                return new ProcessRunResult(-1, "", "", Cancelled: true, TimedOut: false, DurationMs: 5);
+            }, onCommand: c => { if (c.Contains("pkill -30", StringComparison.Ordinal)) waited.Start(); }) { SolverMatches = false };
+            new CfdCasePipelineService(session, new LocalSolve(root + "-none", none))
+                .ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512, ct: cancelNone.Token).GetAwaiter().GetResult();
+            Equal(true, waited.ElapsedTicks > 0 && waited.Elapsed < LocalCfdRunSubstrate.WriteNowWait, $"no wait without a solver to ask ({waited.ElapsedMilliseconds} ms)");
+        }
+        finally
+        {
+            foreach (string dir in new[] { root, root + "-none" })
+                if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>The product's WSL substrate over a fake runner, with the shared fake's good mesh step in place of a real mesher.</summary>
+    private sealed class LocalSolve(string root, IProcessRunner runner) : ICfdRunSubstrate
+    {
+        private readonly FakeCfdRunSubstrate mesher = new(root + "-mesh", cancelDuringSolve: false, writeValidOutputsOnSolve: false);
+        private readonly LocalCfdRunSubstrate local = new(root, runner, SetupOs.Windows, RouteCatalogue.WslDistroName);
+
+        public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct) =>
+            local.StageCaseAsync(model, files, ct);
+        public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files,
+            IReadOnlyDictionary<string, byte[]> binaryFiles, CancellationToken ct) => local.StageCaseAsync(model, files, binaryFiles, ct);
+        public Task<SubstrateProcessResult> ExecuteStepAsync(SubstrateStepRequest request, CancellationToken ct) =>
+            request.Step == SubstrateStepKind.Mesh ? mesher.ExecuteStepAsync(request, ct) : local.ExecuteStepAsync(request, ct);
+        public Task<SubstrateCancelResult> CancelRunAsync(string runKey, TimeSpan boundedWait, CancellationToken ct) => local.CancelRunAsync(runKey, boundedWait, ct);
+        public Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct) => local.ScanOrphansAsync(runKey, ct);
+    }
+
+    /// <summary>Records every command that reaches the runner. The solver is the test's; pkill succeeds and ps finds nothing left.</summary>
+    private sealed class FakeDistro(Func<ProcessRunRequest, CancellationToken, Task<ProcessRunResult>> solve, Action<string>? onCommand = null) : IProcessRunner
+    {
+        public List<string> Commands { get; } = [];
+        public bool SolverMatches { get; init; } = true;
+
+        public Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken)
+        {
+            string command = request.Executable + " " + string.Join(' ', request.Arguments);
+            lock (Commands) Commands.Add(command);
+            onCommand?.Invoke(command);
+            if (request.Arguments.Contains("/usr/bin/openfoam2512")) return solve(request, cancellationToken);
+            int exit = request.Arguments.Contains("-30") && !SolverMatches ? 1 : 0;
+            return Task.FromResult(new ProcessRunResult(exit, "", "", false, false, 1));
         }
     }
 

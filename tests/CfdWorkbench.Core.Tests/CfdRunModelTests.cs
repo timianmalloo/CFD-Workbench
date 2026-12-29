@@ -38,7 +38,7 @@ internal static class CfdRunModelTests
         Check("MeshGate_DrF31A_And_DrF23_ExactBoundaries", MeshGate_ExactBoundaries);
         Check("MeshGate_YPlusP95Basis_CarriedToTheRecord_AbsentWhenUnknown", MeshGate_YPlusP95Basis);
         Check("MeshGate_EvaluatorVersion_RecordedAndLegacyJsonReadsAsZero", MeshGate_EvaluatorVersion);
-        Check("MeshGate_SpaldingAllYPlus_Thresholds_T245A10Probe_And_EvaluatorVersion3", MeshGate_SpaldingAllYPlus);
+        Check("MeshGate_SpaldingAllYPlus_Thresholds_T245A10Probe_And_EvaluatorVersion4", MeshGate_SpaldingAllYPlus);
         Check("StructuredCase_CoreRefusal_NamesBothCounts_NullWhenEnoughOrUnknown", StructuredCase_CoreRefusal);
         Check("StateMachine_ElevenStates_And_DrF21_ThreePartCriterion", StateMachine_And_DrF21);
         Check("Criterion_ForcesStillDrifting_NotMet_SettledOnesMet", ForcesStillDrifting_NotMet);
@@ -536,10 +536,10 @@ internal static class CfdRunModelTests
         Equal(true, JsonSerializer.Serialize(hashedCp, camel).Contains("\"polyMeshHash\":", StringComparison.Ordinal));
     }
 
-    /// <summary>Ruling 363 §2.2: SpaldingAllYPlus gates stationary y+ at p95 &lt;= 2.0 and max &lt;= 3.5 with EvaluatorVersion = 3, keeping all geometric rules 1-5 unchanged.</summary>
+    /// <summary>Ruling 363 §2.2: SpaldingAllYPlus gates stationary y+ at p95 &lt;= 2.0 and max &lt;= 3.5 (EvaluatorVersion 3 on; 4 since Ruling 379), keeping all geometric rules 1-5 unchanged.</summary>
     private static void MeshGate_SpaldingAllYPlus()
     {
-        Equal(3, MeshGateEvaluator.CurrentEvaluatorVersion, "Ruling 363 bumps CurrentEvaluatorVersion to 3");
+        Equal(4, MeshGateEvaluator.CurrentEvaluatorVersion, "Ruling 379 bumps CurrentEvaluatorVersion to 4");
         Equal(2.0, MeshGateEvaluator.SpaldingYPlusP95Limit);
         Equal(3.5, MeshGateEvaluator.SpaldingYPlusMaxLimit);
 
@@ -565,7 +565,7 @@ internal static class CfdRunModelTests
         Equal(true, spGate.Passed, "t245_a10 passes SpaldingAllYPlus");
         Equal("spalding-all-yplus", spGate.Branch);
         Equal(false, spGate.IsScreenOnly);
-        Equal(3, spGate.EvaluatorVersion);
+        Equal(4, spGate.EvaluatorVersion);
         Equal(0, spGate.Failures.Count);
 
         // Exact upper boundaries (2.0, 3.5) pass; (2.001, 3.5) and (2.0, 3.501) and missing values fail closed.

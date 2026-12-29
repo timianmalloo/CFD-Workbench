@@ -286,7 +286,9 @@ internal static class StructuredWingMeshTests
             Math.Abs(maxX - stl.MaxX), Math.Abs(maxY - stl.MaxY), Math.Abs(maxZ - stl.MaxZ)
         }.Max();
         var geometry = new WingGeometryDeviation(patchArea, stl.HalfWettedAreaSquareMeters, areaDev, boxDev);
-        double wingChord = maxX - minX;
+        double rootChord = StructuredWingMesh.RootChordMeters(source);
+        double largest = Placement.PlacedSections(source, [.. Enumerable.Range(0, 101).Select(i => i / 100.0)], [0.0, 1.0]).Max(s => s.Upper[^1].X - s.Upper[0].X);
+        True(largest <= rootChord * (1 + 1e-9), $"{label}: the largest chord {largest:R} is at the root {rootChord:R} (Ruling 379)");
         int failedCheckMesh = (q.NonPositiveVolumes > 0 ? 1 : 0) + (q.FaceTetFailures > 0 ? 1 : 0)
             + (q.MaxAspectRatio > 1000.0 ? 1 : 0) + (q.MaxNonOrthogonality > 70.0 ? 1 : 0) + (q.MaxSkewness > 4.0 ? 1 : 0);
         var metrics = new MeshMetrics(
@@ -302,8 +304,8 @@ internal static class StructuredWingMeshTests
             MinCellDeterminantCore: double.NaN,
             MinStructuredDeterminant: null,
             MeanStructuredDeterminant: null,
-            UpstreamChords: (minX - dMinX) / wingChord,
-            DownstreamChords: (dMaxX - maxX) / wingChord,
+            UpstreamChords: (minX - dMinX) / rootChord,
+            DownstreamChords: (dMaxX - maxX) / rootChord,
             LayerExpansionRatio: layers!.ExpansionRatioP95,
             LayerCoverage20PlusFraction: layers.AtLeast20Fraction,
             LayerCoverage10PlusFraction: layers.AtLeast10Fraction,

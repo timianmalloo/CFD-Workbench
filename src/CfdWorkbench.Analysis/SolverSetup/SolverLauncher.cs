@@ -417,7 +417,7 @@ public sealed class SolverLauncher
         if (result.ExitCode != 0)
         {
             return new SolverLaunchResult(false, result.ExitCode, banner.BannerStatus, banner.BuildId, null,
-                "unknown", $"Solver exited with code {result.ExitCode}.", excerpt, result.DurationMs);
+                "unknown", $"The test run stopped before it finished (solver code {result.ExitCode}), so the solver is not verified.", excerpt, result.DurationMs);
         }
 
         double? courant = SolverLauncherPolicy.ParseFinalCourantMean(combined);

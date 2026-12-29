@@ -51,6 +51,18 @@ public sealed class CfdCasePipelineService
         this.clock = clock ?? TimeProvider.System;
     }
 
+    /// <summary>FR-210: the solver ended cleanly, but its output (the build banner and the bounding messages) was not captured.</summary>
+    public const string SolverOutputLost =
+        "The solver's output was not captured, so its build and its turbulence limits could not be checked. There is no result; the case files are kept."; // COPY-2000
+
+    /// <summary>A mesh step that ended with a code and no reason of its own.</summary>
+    public const string MeshExitFormat =
+        "The mesh could not be built (mesher code {0}), so nothing was solved. Open the Run area and choose Explain this failure."; // COPY-2001
+
+    /// <summary>A solve step that ended with a code and no reason of its own.</summary>
+    public const string SolveExitFormat =
+        "The solver stopped before it finished (solver code {0}), so there is no result. Open the Run area and choose Explain this failure."; // COPY-2002
+
     /// <summary>Where the staged case carries the wing surface that system/snappyHexMeshDict refers to.</summary>
     public const string WingStlPath = "constant/triSurface/wing.stl";
 
@@ -157,6 +169,7 @@ public sealed class CfdCasePipelineService
         OpenFoamCaseEmitter.ValidateNoUnsafeTokens(files);
         var geometry = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         byte[] wingStl = [];
+        double rootChord;
         if (model.Section is { } section)
         {
             // The 2D-section case (Ruling 317): the section is rebuilt from the accepted revision and must be the model's; the
@@ -172,6 +185,7 @@ public sealed class CfdCasePipelineService
             }
             geometry[WingStlPath] = SectionCase.BuildRibbonStl(section);
             geometry[SectionCase.DatPath] = built.Dat;
+            rootChord = section.ChordMeters;
         }
         else
         {
@@ -180,6 +194,7 @@ public sealed class CfdCasePipelineService
                 () => (structuredRef ? BuildStructuredReferenceWingStl(session) : BuildWingStl(session)).Bytes,
                 CancellationToken.None);   // off the app's window thread
             geometry[WingStlPath] = wingStl;
+            rootChord = StructuredWingMesh.RootChordMeters(session.Snapshot().Source);
         }
         if (model.EffectiveMesh.Mesher == MeshGenerator.Gmsh)
         {
@@ -230,7 +245,7 @@ public sealed class CfdCasePipelineService
         Report(CfdRunState.Meshing);
         var meshWatch = Stopwatch.StartNew();
         var meshStep = await substrate.ExecuteStepAsync(
-            new SubstrateStepRequest(runKey, stage.CaseDirectory, stage.HomeDirectory, capability.Backend, SubstrateStepKind.Mesh),
+            new SubstrateStepRequest(runKey, stage.CaseDirectory, stage.HomeDirectory, capability.Backend, SubstrateStepKind.Mesh, RootChordMeters: rootChord),
             ct);
         meshWatch.Stop();
         lastMeshStep = meshStep;
@@ -245,8 +260,20 @@ public sealed class CfdCasePipelineService
         }
         if (meshStep.ExitCode != 0 || meshStep.FailureReason is not null)
         {
+            var killed = meshStep.TimedOut ? await ExecuteCancelEscalationAsync(runKey, waitCap) : null;
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-MESH-FAILED",
-                meshStep.FailureReason ?? $"Meshing exited with code {meshStep.ExitCode}.");
+                meshStep.FailureReason ?? string.Format(CultureInfo.InvariantCulture, MeshExitFormat, meshStep.ExitCode));
+            return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
+                null, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
+                null, events, [], killed);
+        }
+
+        // 3b. Every mesh route ends in checkMesh, which prints the banner the solver prints: a changed build stops here, not after the solve
+        // (FR-213). The check after the solve stays.
+        var meshBanner = SolverLauncherPolicy.ParseMasterBanner(meshStep.StandardOutput, model.BackendPin.BuildId, !model.BackendPin.VerifiedInstall);
+        if (!meshBanner.Passed)
+        {
+            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), meshBanner.CauseCode ?? "smoke.banner", meshBanner.Reason);
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                 null, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
                 null, events, [], null);
@@ -441,14 +468,21 @@ public sealed class CfdCasePipelineService
                 preSolveMeshGate, null, resources, null, events, [], cancelRes);
         }
 
-        if (capability.Backend == CfdBackendKind.OpenFoamEsi && !string.IsNullOrWhiteSpace(solveStep.StandardOutput))
+        // FR-211: the runner's time limit ends wsl.exe only; the run's processes are ended inside the distro.
+        var killed = solveStep.TimedOut ? await ExecuteCancelEscalationAsync(runKey, cancelBoundedWait) : null;
+
+        // FR-210: a clean exit without the solver's output has no evaluated banner and no evaluated bounding, so it fails here. A step that
+        // failed keeps its own reason (the time limit, a named step): a killed solver often leaves no output.
+        bool outputLost = string.IsNullOrWhiteSpace(solveStep.StandardOutput);
+        if (capability.Backend == CfdBackendKind.OpenFoamEsi && (!outputLost || solveStep.ExitCode == 0))
         {
             var banner = SolverLauncherPolicy.ParseMasterBanner(solveStep.StandardOutput, model.BackendPin.BuildId, !model.BackendPin.VerifiedInstall);
             if (!banner.Passed)
             {
-                events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), banner.CauseCode ?? "smoke.banner", banner.Reason);
+                events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), banner.CauseCode ?? "smoke.banner",
+                    outputLost ? SolverOutputLost : banner.Reason);
                 return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
-                    preSolveMeshGate, null, resources, null, events, [], null);
+                    preSolveMeshGate, null, resources, null, events, [], killed);
             }
         }
 
@@ -456,10 +490,10 @@ public sealed class CfdCasePipelineService
         {
             string reason = solveStep.TimedOut
                 ? string.Create(CultureInfo.InvariantCulture, $"The solve was stopped at its time limit after {solveStep.DurationMs / 3.6e6:0.0} h; its partial outputs are kept.")
-                : solveStep.FailureReason is { Length: > 0 } named ? named : $"Solver exited with code {solveStep.ExitCode}.";
+                : solveStep.FailureReason is { Length: > 0 } named ? named : string.Format(CultureInfo.InvariantCulture, SolveExitFormat, solveStep.ExitCode);
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-SOLVE-FAILED", reason);
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
-                preSolveMeshGate, null, resources, null, events, [], null);
+                preSolveMeshGate, null, resources, null, events, [], killed);
         }
 
         // Harvesting & completion oracle (COMMIT-05, RUN-03): exit 0 alone NEVER promotes to Completed!
@@ -553,7 +587,7 @@ public sealed class CfdCasePipelineService
         var sampling = now with { State = outcome.Run.CurrentState, Iteration = null, Cl = null, Cd = null, SamplingElapsed = TimeSpan.Zero };
         progress?.Report(sampling);
         var sampleWatch = Stopwatch.StartNew();
-        var sampled = SampleFlowAsync(runKey, caseDirectory, homeDirectory, capability.Backend, ct);
+        var sampled = SampleFlowAsync(runKey, caseDirectory, homeDirectory, capability.Backend, cancelBoundedWait, ct);
         if (progress is not null)
             while (await Task.WhenAny(sampled, Task.Delay(ProgressInterval, CancellationToken.None)) != sampled)
                 progress.Report(sampling with { SamplingElapsed = sampleWatch.Elapsed });
@@ -565,7 +599,7 @@ public sealed class CfdCasePipelineService
     /// is returned by name (<see cref="FlowFieldSampling.FailedCode"/>, words that name the velocity sampling) and recorded as the
     /// <c>cfd.flow-sample</c> event; the flow view then keeps its reason that the run did not sample the velocity.
     /// </summary>
-    private async Task<CfdFlowSample> SampleFlowAsync(string runKey, string caseDirectory, string homeDirectory, CfdBackendKind backend, CancellationToken ct)
+    private async Task<CfdFlowSample> SampleFlowAsync(string runKey, string caseDirectory, string homeDirectory, CfdBackendKind backend, TimeSpan boundedWait, CancellationToken ct)
     {
         var watch = Stopwatch.StartNew();
         CfdFlowSample sample;
@@ -573,6 +607,7 @@ public sealed class CfdCasePipelineService
         {
             string time = await Task.Run(() => FlowFieldSampling.WriteDictionary(caseDirectory), CancellationToken.None);
             var step = await substrate.ExecuteStepAsync(new SubstrateStepRequest(runKey, caseDirectory, homeDirectory, backend, SubstrateStepKind.SampleFlow), ct);
+            if (step.TimedOut || step.Cancelled) await ExecuteCancelEscalationAsync(runKey, boundedWait);
             sample = FlowFieldSampling.Judge(caseDirectory, time, step);
         }
         catch (ContractError e)
