@@ -757,6 +757,8 @@
                         AutomationProperties.Name="Fine-tune in CAD" ToolTip.Tip="Open the active revision in four-view CAD (Ctrl+\ switches workspaces)" />
                 <Button x:Name="EditSectionAtEtaButton" Classes="viewport-chip" Content="Edit 2D Section at η →"
                         AutomationProperties.Name="Edit 2D Section at η" ToolTip.Tip="Open the section editor at the station nearest the slice" />
+                <Button x:Name="SolveIn3DButton" Classes="viewport-chip" Content="{x:Static studio:StudioCopy.SolveIn3DLabel}"
+                        ToolTip.Tip="{x:Static studio:StudioCopy.SolveIn3DTip}" />
                 <Button x:Name="RunPolarSweepButton" Classes="viewport-chip" Content="Run Polar Sweep →"
                         AutomationProperties.Name="Run Polar Sweep" ToolTip.Tip="Open Experiments to configure a sweep over operating points" />
                 <ToggleButton x:Name="LiveGpuFlowToggleChip"

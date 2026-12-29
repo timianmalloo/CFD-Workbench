@@ -697,4 +697,7 @@ public static class StudioCopy
     public static string LiveGpuSteadyEstimate(LiveGpuSimulationTelemetry telemetry) => telemetry is { ClSteady: { } cl, CdSteady: { } cd }
         ? string.Create(CultureInfo.InvariantCulture, $"steady estimate Cl {cl:0.000}, Cd {cd:0.000}") // COPY-1906
         : "steady estimate not recorded"; // COPY-1907
+
+    public const string SolveIn3DLabel = "Solve in 3D (OpenFOAM)"; // COPY-1910
+    public const string SolveIn3DTip = "Set up a 3D simulation of this wing (/solve). Nothing runs until you confirm it."; // COPY-1911
 }
