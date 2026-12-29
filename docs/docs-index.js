@@ -868,7 +868,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "eaf53617c651e4aab55c8d2815f0b93a20b69b41df79d55764989cca0c4ca9a9"
+      "sourceSha256": "2cce6c3275e7ac2933f528a97aaaa740b84f8fe3c428ec2abcedfe9b53d2bdd8"
     },
     {
       "id": "adr-0015-studio-primary-shell-and-durable-envelope",
@@ -1948,7 +1948,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  user([Foil designer]) --> desktop[\"Desktop (WinExe, Avalonia 11.3.14)\"]\n  user --> cli[\"Cli (Exe)\"]\n  desktop --> cli\n  desktop --> analysis[\"Analysis (library)\"]\n  cli --> analysis\n  cli --> persistence[\"Persistence (library)\"]\n  cli --> core[\"Core (library)\"]\n  analysis --> core\n  persistence --> core\n  analysis --> wsl[\"WSL2: OpenFOAM ESI v2512\"]\n  analysis --> byok[\"HTTPS BYOK providers\"]\n  analysis --> d3d[\"D3D11 DirectCompute (Live GPU)\"]\n  persistence --> cred[\"Windows Credential Manager\"]"
         }
       ],
-      "sourceSha256": "c1204ddd1c1dcc5a70755ecf80f9bb2597198aa7e01bb7f6a730885a95ea7e35"
+      "sourceSha256": "a77a7764337dddec1db9826a0b83dffcab5e2e5100819c991f51fbd5e892da3e"
     },
     {
       "id": "architecture-foil-import-and-rider-verbatims",
@@ -9048,7 +9048,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8ce34b1b0f2b56036b22cc1554cb0dc9a02a696a78a85729e8d613514bb014e9"
+      "sourceSha256": "e93b557efc1022427890bb450811893fa17d707633f1016b0d1fae16d46bd867"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -36523,5 +36523,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "654f4f48be47c0604e7032b732bb4f3b9bfddda159bdb414ba99a817b8bbf423"
+  "graphSha256": "2b0cb51e232cedb801788465039e94d5541d67ba404cafc5043d9cfa3e0f2024"
 };
