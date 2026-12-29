@@ -5094,4 +5094,5 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Derive.** Raise the limit once (Ruling 389), measure the headroom on every run, and rotate the register before the next raise.
 - **Prevent.** GRAPH-SOURCE-HEADROOM in `tools/check-docs.py` (Ruling 389, D1). It takes the limit and the file walk from the
   script, fails over nine tenths, prints a notice from one half, and fails when the limit cannot be read. It is not in the managed
-  script, so a pack update that puts the old limit back turns it red. Rotation is FR-291. Controlled.
+  script, so a pack update that puts the old limit back turns it red. The limit is the smallest among all readers of a source: the
+  script, the Explorer page and the template of that page (Ruling 393, D4). Rotation is FR-291. Controlled.
