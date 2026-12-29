@@ -21,6 +21,7 @@ internal static class WingGoalSeekerTests
     {
         Check("WingGoalSeeker_Progress_OrderedAndCancellable", Progress);
         Check("WingGoalSeeker_Evidence_SelectedBytesAndThresholds", Evidence);
+        Check("WingGoalSeeker_Water_WarmBriefReachesTheCavitationReceipt", WarmBrief);
         Check("WingDesign_CatalogEnvelopeEvaluator_RebuildEqualityAndNewGenMetrics", CatalogEnvelopeRebuildAndMetrics);
         Check("WingDesign_CatalogEnvelopeEvaluator_CancellationDoesNotPoisonCache", CatalogEnvelopeCancellationSafety);
         Check("WingDesign_OfflineStrategist_SynthesizesDistinctCertifiedLab01Clean", OfflineStrategistAllDisciplines);
@@ -325,6 +326,25 @@ internal static class WingGoalSeekerTests
         var airDamWarn = ExploitationGuard.Evaluate(0.90, 5.0, 0.08, 2.5, 2.02);
         Equal(true, airDamWarn.Passed);
         Require(airDamWarn.Warnings.Any(w => w.Contains("K3D-SEC-09", StringComparison.Ordinal)), "Expected K3D-SEC-09 air-dam warning");
+    }
+
+    private static void WarmBrief()
+    {
+        // FR-199. IttcWater.csv row 22 °C at 35.16504 g/kg: 1024.2656 kg/m³, 1.0027e-6 m²/s, 2591.2 Pa. Speeds stay inside the admitted Re band.
+        var request = new WingBriefRequest("downwind", 1050.0, null, null, [9.5, 14.0, 16.0], DepthM: 0.45, MaxSpanM: 1.10, TargetAreaM2: 0.106);
+        var warm = WingBriefCompiler.Compile(request with { Water = WaterTable.At(22.0, OperatingPoints.SaltSalinityGPerKg) });
+        var strategy = new OfflineWingStrategist(new CatalogEnvelopeEvaluator()).Strategize(warm, 2);
+        var record = strategy.Candidates[0];
+        var report = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(warm, strategy with { Candidates = [record] }, MaxEvalsPerArchetype: 1));
+        Equal(2591.2, report.Brief.Water.Pv);
+        var measured = report.Candidates.Single();
+        Require(measured.WeightedDragN > 0, $"The warm brief must measure: {measured.RefusalCode} {measured.RefusalReason}");
+        double v = 16.0 * 0.514444;
+        double sigma = (101325.0 + 1024.2656 * 9.80665 * 0.45 - 2591.2) / (0.5 * 1024.2656 * v * v);
+        var margin = CouncilComputeBarrier.Receipts(BlindCandidateId.Alpha, 1, measured, record, warm)
+            .Single(r => r.Metric == "cavitation-margin" && r.Point == "vmax");
+        Require(Math.Abs(margin.Value!.Value + measured.GuardVerdict.MaxSuctionNegCp - sigma) < 1e-9,
+            $"The receipt's cavitation number {margin.Value + measured.GuardVerdict.MaxSuctionNegCp} is not the 22 °C value {sigma}.");
     }
 
     private static void GoalSeeker19_5KnHappyPath()
