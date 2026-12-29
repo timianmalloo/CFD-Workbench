@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T12:26:20Z",
+  "generated": "2026-12-29T13:09:21Z",
   "audit": [
     {
       "actor": null,
@@ -57846,6 +57846,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T12:23:57Z",
       "duration_seconds": 143.0
+    },
+    {
+      "id": "al-01MB0YPV14F7BVCZZ90ZGQJFJZ",
+      "shortname": "join-gv-r1-governance",
+      "datetime": "2026-12-29T13:09:21Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/gv-r1-governance into main",
+      "summary": "GV r1 (Antigravity, Gemini Neon high), cross-reviewed PASS by Claude Opus: check-proof-pii catches a glued upper-case drive letter and the six proof files are scrubbed in the head tree (FR-218); check-docs fails a backlog row whose kind is a status, ten rev2 rows repaired, the 12-17 continuation superseded (FR-219); a stale assume comment removed (FR-232); dispatch-gate reads a load on Windows. History rewrite handed back. The first attempt stopped at check-docs on a stale docs index; the index was regenerated and the join resumed. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "GV round 1 rows are on main with their checks green",
+      "done_when": "Merge on main; join ring, readiness ring and gates green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T12:49:47Z",
+      "duration_seconds": 1174.0
     }
   ],
   "changes": [
