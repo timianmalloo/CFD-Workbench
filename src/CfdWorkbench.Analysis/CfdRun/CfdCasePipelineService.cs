@@ -55,6 +55,14 @@ public sealed class CfdCasePipelineService
     public const string SolverOutputLost =
         "The solver's output was not captured, so its build and its turbulence limits could not be checked. There is no result; the case files are kept."; // COPY-2000
 
+    /// <summary>A mesh step that ended with a code and no reason of its own.</summary>
+    public const string MeshExitFormat =
+        "The mesh could not be built (mesher code {0}), so nothing was solved. Open the Run area and choose Explain this failure."; // COPY-2001
+
+    /// <summary>A solve step that ended with a code and no reason of its own.</summary>
+    public const string SolveExitFormat =
+        "The solver stopped before it finished (solver code {0}), so there is no result. Open the Run area and choose Explain this failure."; // COPY-2002
+
     /// <summary>Where the staged case carries the wing surface that system/snappyHexMeshDict refers to.</summary>
     public const string WingStlPath = "constant/triSurface/wing.stl";
 
@@ -251,7 +259,7 @@ public sealed class CfdCasePipelineService
         {
             var killed = meshStep.TimedOut ? await ExecuteCancelEscalationAsync(runKey, waitCap) : null;
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-MESH-FAILED",
-                meshStep.FailureReason ?? $"Meshing exited with code {meshStep.ExitCode}.");
+                meshStep.FailureReason ?? string.Format(CultureInfo.InvariantCulture, MeshExitFormat, meshStep.ExitCode));
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                 null, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
                 null, events, [], killed);
@@ -478,7 +486,7 @@ public sealed class CfdCasePipelineService
             var killed = solveStep.TimedOut ? await ExecuteCancelEscalationAsync(runKey, cancelBoundedWait) : null;
             string reason = solveStep.TimedOut
                 ? string.Create(CultureInfo.InvariantCulture, $"The solve was stopped at its time limit after {solveStep.DurationMs / 3.6e6:0.0} h; its partial outputs are kept.")
-                : solveStep.FailureReason is { Length: > 0 } named ? named : $"Solver exited with code {solveStep.ExitCode}.";
+                : solveStep.FailureReason is { Length: > 0 } named ? named : string.Format(CultureInfo.InvariantCulture, SolveExitFormat, solveStep.ExitCode);
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-SOLVE-FAILED", reason);
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                 preSolveMeshGate, null, resources, null, events, [], killed);
