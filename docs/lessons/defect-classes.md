@@ -5083,3 +5083,15 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Derive.** A citation carries the quoted words beside the line, or names the heading. The words find the line again.
 - **Prevent.** Not built: FR-280 lists the citations that give a line and no words, on a list that may only shrink. Until then each
   round that flags a document opens the citations into it. Not controlled.
+
+## 2026-12-29 · APPEND-ONLY-SOURCE-MEETS-A-FIXED-LIMIT
+
+- **Class.** A register only grows, and a tool reads it through a fixed limit. No check compares the two. On the day that the
+  register passes the limit the tool stops, and with it every step that needs the tool: `docs-graph.py derive` stopped on
+  `docs/notes/rulings.md` at 1 MiB, and `check-docs.py` stayed green because it runs `validate` and not `derive`.
+- **Sweep.** The size of every Markdown source of the graph against the limit of the script. One was over. The next largest is
+  this register, at 72 % of the old limit.
+- **Derive.** Raise the limit once (Ruling 389), measure the headroom on every run, and rotate the register before the next raise.
+- **Prevent.** GRAPH-SOURCE-HEADROOM in `tools/check-docs.py` (Ruling 389, D1). It takes the limit and the file walk from the
+  script, fails over nine tenths, prints a notice from one half, and fails when the limit cannot be read. It is not in the managed
+  script, so a pack update that puts the old limit back turns it red. Rotation is FR-291. Controlled.
