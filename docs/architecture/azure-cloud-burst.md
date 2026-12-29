@@ -40,7 +40,7 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 |---|---|---|
 | Security and Identity (Major) | architecture:216 | "Outbound to the run storage only" has no request-level criterion. Fix: one clause in AC-6.7 before the design slice. |
 | Data and Persistence (Major, Inferred) | architecture:277 | No store is named for the (job id, point) mark; a stop between the run row and the journal end line records twice. Fix: the run row carries both. |
-| Test Architect | both documents | Veto: not cleared for either pair (Azure has traced criteria but no red run and no Proof Pack, due at build; foil has F-R1). |
+| Test Architect | both documents | Veto: not cleared for either pair (Azure has traced criteria but no red run and no Proof Pack, due at build; foil has F-R1). Reading, by Ruling 388: for Azure this row is a condition on the **exit** of the build and not on its start. It does not hold the block once the other rows are cleared, and the build is not done without the red runs and the Proof Pack. The veto is recorded, not cleared; if the Test Architect refuses this reading, its veto binds. |
 
 ---
 

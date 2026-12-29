@@ -969,7 +969,7 @@ seam request**; it does not edit the file.
 | **S-A1** `Placement.cs` | PRE lands the `SectionSample` record and a throwing `Sections` signature; COR owns the file after PRE | — |
 | **S-A2** `AuthoringSession.cs` with planform PVC | STO edits `NativeProject`, `Envelope`, the two `Envelope` constructions, its new region, and adds one **non-positional** member to `SessionEvent` (S-6 shape). PVC edits the point-command region, `EditReference`, the replay guard and `Run` events (S-PV-1) | the second to merge rebases; a conflict outside those regions stops both for the Coordinator |
 | **S-A3** `RunRecord.cs` | PRE lands the shape; STO owns bodies; VLM, STP, SVC and PRJ read it and never add members | a missing field is a seam request to STO |
-| **S-A4** `Program.cs` | SVC adds `analyse` and `inspect --runs` only; `inspect --json` is untouched (PVC leaves the CLI unchanged, `planform-point-verbs.md`:516) | — |
+| **S-A4** `Program.cs` | SVC adds `analyse` and `inspect --runs` only; `inspect --json` is untouched (PVC leaves the CLI unchanged, `planform-point-verbs.md`:517) | — |
 | **S-A5** `DESIGN.md` | PRJ appends §7 rows COPY-206…239 only. M1.2c reserved 172…189 and planform 190…205 (P-2). AUX owns the rest of the file after PRJ. PVX may be writing 190…205 at the same time | append conflicts only; the second to merge rebases |
 | **S-A6** view hooks | LAY adds one layer hook (≤ 15 lines) per view file and draws everything in its own files | if PVU is still open, LAY waits — never edits a PVU-owned file in flight |
 | **S-A7** `PropertiesView.cs` | TGL edits the `ShellMode` enum block only (add `Analysis`; the duplicate `Mode` and its cast at :551 stay — G-5 finding); PNA owns the file after TGL | — |
