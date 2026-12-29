@@ -7,7 +7,7 @@
 # b      one SU2 v8.5.0 build attempt with AD (compile load); one retry only, after a tool is put in <scratch>/tools
 # c      the ruled SU2 incompressible RANS SA adjoint regression case (solver load; needs b)
 # check  validates the note's four answers, bounds and seconds used: check [note]
-# pkg <name> | regime <cfg> | stub <seconds>   run one guard alone (no solver, no compile)
+# pkg <name> | regime <cfg> | match <log> | stub <seconds>   run one guard alone (no solver, no compile)
 set -eo pipefail
 
 W=${W:-/var/tmp/cfdw-xs-r1}
@@ -183,8 +183,15 @@ reference() {
     copy_su2_case "$W/run-su2-ref"
     sed -i -E 's/^ITER *=.*/ITER= 11/' "$W/run-su2-ref/$SU2_CFG"
     (cd "$W/run-su2-ref" && timed su2-reference SU2_CFD_AD 1600 mpirun -n 2 "$1" "$SU2_CFG") || status=$?
-    got=$(awk -F'|' 'NF == 7 && $2 + 0 == 10 && $2 ~ /^ *10 *$/ { print $3 + 0, $4 + 0, $5 + 0, $6 + 0 }' "$LOGS/su2-reference.log" 2>/dev/null | head -1)
-    if ((status != 0)) || [ -z "$got" ]; then echo "upstream reference: Not recorded"; return 0; fi
+    if ((status != 0)); then echo "upstream reference: Not recorded"; return 0; fi
+    reference_match "$LOGS/su2-reference.log"
+}
+
+# Compares the iteration 10 screen row (its four columns, the iteration number first) with upstream's values.
+reference_match() {
+    local got
+    got=$(awk -F'|' 'NF == 6 && $2 ~ /^ *10 *$/ { print $2 + 0, $3 + 0, $4 + 0, $5 + 0; exit }' "$1" 2>/dev/null) || got=
+    if [ -z "$got" ]; then echo "upstream reference: Not recorded"; return 0; fi
     echo "$got" | awk -v ref="$SU2_REFERENCE" '{ split(ref, r, " "); m = "match"
         for (i = 1; i <= 4; i++) { d = $i - r[i]; if (d < 0) d = -d; if (d > 0.00001) m = "differ" }
         print "upstream reference: " m "; got " $0 "; upstream " ref }'
@@ -253,6 +260,7 @@ case ${1:-} in
     check) check "${2:-$NOTE}" ;;
     pkg) not_installed "$2" ;;
     regime) regime "$2" ;;
+    match) reference_match "$2" ;;
     stub) timed stub sleep 60 sleep "$2" ;;
-    *) echo "usage: $0 fetch|a|b|c|check [note]|pkg <name>|regime <cfg>|stub <seconds>" >&2; exit 2 ;;
+    *) echo "usage: $0 fetch|a|b|c|check [note]|pkg <name>|regime <cfg>|match <log>|stub <seconds>" >&2; exit 2 ;;
 esac

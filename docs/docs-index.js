@@ -27173,6 +27173,38 @@ window.DOCS_INDEX = {
       "sourceSha256": "e4a37b5d1c8b40c748289034dab9dfde3fb4b3a2715160a873d4756bdd4678de"
     },
     {
+      "id": "proof-su2-stage0",
+      "path": "docs/proof/su2-stage0/README.md",
+      "title": "SU2 stage 0: do the adjoint tools exist and run? (off-product spike)",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@xs-r1",
+      "phase": "spike",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Bounded spike for FR-228 (Ruling 374 option A, Ruling 382 D3): OpenFOAM's adjoint tutorial, one SU2 v8.5.0 AD build on aarch64, one SU2 adjoint regression case, and questions to the x64 machine. Run on 2026-12-29: both adjoints ran here and SU2 v8.5.0 with AD built on the first attempt.",
+      "tags": [
+        "su2",
+        "openfoam",
+        "adjoint",
+        "arm64",
+        "wsl",
+        "spike"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-wsl-preflight",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "9182c10aed0598f82368632f1bae9ee542588569f4be0870508f3457537576a7"
+    },
+    {
       "id": "proof-swp-old-build",
       "path": "docs/proof/swp-old-build/README.md",
       "title": "SWP old-build receipt: a cfdw-project-2 file carrying experiments opened by the pre-SWP build",
@@ -35143,6 +35175,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-spike-cad-01"
     },
     {
+      "id": "surface-proof-su2-stage0-readme",
+      "path": "docs/proof/su2-stage0/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-su2-stage0"
+    },
+    {
       "id": "surface-proof-track-aa-section-release-readme",
       "path": "docs/proof/track-aa-section-release/README.html",
       "title": "Readme",
@@ -35455,5 +35495,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "3a681a60eab02079e4571e91ec017a01605108ec1910e3408b8c13c15145819e"
+  "graphSha256": "525c84e917ebc6c8f1eb935520a71ac9081d5f1afef60b0b6c1ec14aaf1659f1"
 };

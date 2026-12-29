@@ -2,8 +2,8 @@
 id: proof-su2-stage0
 title: "SU2 stage 0: do the adjoint tools exist and run? (off-product spike)"
 type: proof-pack
-summary: "Bounded spike for FR-228 (Ruling 374 option A, Ruling 382 D3): OpenFOAM's adjoint tutorial, one SU2 v8.5.0 AD build on aarch64, one SU2 adjoint regression case, and questions to the x64 machine. Prepared; no solver or build run yet."
-status: draft
+summary: "Bounded spike for FR-228 (Ruling 374 option A, Ruling 382 D3): OpenFOAM's adjoint tutorial, one SU2 v8.5.0 AD build on aarch64, one SU2 adjoint regression case, and questions to the x64 machine. Run on 2026-12-29: both adjoints ran here and SU2 v8.5.0 with AD built on the first attempt."
+status: active
 owner: "@xs-r1"
 phase: spike
 tags: [su2, openfoam, adjoint, arm64, wsl, spike]
@@ -23,10 +23,10 @@ measured reads **Not recorded**. Time box: one working day, 14,400 s of compile 
 
 | Question | Answer | Log and exit code |
 |---|---|---|
-| Does the OpenFOAM adjoint run here? | Not recorded | |
-| Does SU2 with AD build here? | Not recorded | |
-| Does the SU2 adjoint run here? | Not recorded | |
-| What is the memory per node? | Not recorded | |
+| Does the OpenFOAM adjoint run here? | yes | `openfoam-adjoint.log`, exit 0 |
+| Does SU2 with AD build here? | yes | `su2-configure-1.log`, exit 0; `su2-build-1.log`, exit 0 |
+| Does the SU2 adjoint run here? | yes | `su2-adjoint.log`, exit 0 |
+| What is the memory per node? | yes | `su2-adjoint.log`, exit 0: 30.73 KiB (447,972 KiB / 14,576 nodes, 4 ranks) |
 
 A `yes` or `no` names its log and exit code, for example `` `su2-adjoint.log`, exit 0 ``. For the memory question,
 `yes` means measured; the number is in the SU2 adjoint facts below. `check` enforces this table.
@@ -43,7 +43,7 @@ Sources, binaries and full logs stay in a scratch folder inside the distro (`/va
 Every timed step draws on one ledger there; a step's limit is the smaller of its own and what is left, and at zero it
 prints `Not run: time box`. `fetch` does not count.
 
-- **fetch** (done). **The product's distro ships no tutorials.** The script downloads the package
+- **fetch**. **The product's distro ships no tutorials.** The script downloads the package
   `openfoam2512-tutorials` version `2512.0-2`, sha256
   `4c87494c17a1381853af8a828e8df3a741d9cde5e06bb0212f3fc6940d889473`, from the distro's existing OpenFOAM repository
   and unpacks it into scratch. Nothing is installed and no apt source changes; after `a` the script fails if the
@@ -78,21 +78,57 @@ wall time and the largest single process.
 | Cfg lines read | `SOLVER= INC_RANS`, `KIND_TURB_MODEL= SA`, `MATH_PROBLEM= DISCRETE_ADJOINT` |
 | Primal solution | read from the case folder (`solution_flow_sa.dat`), not computed here |
 | Mesh | `n0012_225-65.su2`, NPOIN 14576, NELEM 14336 |
-| Ranks | Not recorded |
-| Iterations reached | Not recorded |
-| Adjoint residual, first and last | Not recorded |
-| Terminal state | Not recorded. One of: converged by the case's own criterion; stopped by the time limit at iteration N; failed, with the last log lines |
-| Memory per node | Not recorded (peak summed resident set over NPOIN, both numbers) |
-| Upstream reference match | Not recorded |
+| Ranks | 4 (the reference comparison: 2) |
+| Iterations reached | history `Inner_Iter` 9831, the last row (counted from 0); limit in the cfg 99999 |
+| Adjoint residual, first and last | `rms[A_P]` (log10): -3.268919838, then -14.00048233 |
+| Terminal state | converged by the case's own criterion (`rms[A_P]` < -14) |
+| Memory per node | 447,972 KiB peak summed resident set / 14,576 NPOIN = 30.73 KiB (shared pages count once per rank) |
+| Upstream reference match | match at iteration 10 (tolerance 1e-5): got 10, -3.846020, -1.023517, 0; upstream 10.000000, -3.846020, -1.023517, 0.000000 |
 
 **What this is not:** no wing, no 3D case, no product mesh, no gradient checked against finite differences, and no
 timing for a product case.
+
+Extrapolation to 5.8 million nodes: about 170 GiB (**Inferred**). Model: 30.73 KiB per node times 5.8e6, linear. The
+measured case is 2D with 14,576 nodes and 4 ranks; a 3D stencil and a fixed per-rank overhead push the figure in
+opposite directions, so neither its size nor the sign of its error is known.
+
+## Results, arm64, 2026-12-29
+
+| Step | Exit | Wall time | Peak summed resident set | Largest single process |
+|---|---|---|---|---|
+| a: OpenFOAM tutorial, 4 ranks | 0 | 52.57 s | 421,332 KiB | 142,528 KiB |
+| b: SU2 configure | 0 | 73.41 s | 2,028,260 KiB (`cc1plus` only) | 266,172 KiB |
+| b: SU2 build, 8 jobs | 0 | 285.39 s | 6,332,320 KiB (`cc1plus` only) | 1,519,712 KiB |
+| c: SU2 adjoint, 4 ranks | 0 | 110.27 s | 447,972 KiB | 115,320 KiB |
+| c: reference run, 2 ranks | 0 | 0.84 s | Not recorded (ended before a sample) | 193,600 KiB |
+
+Box used: 530 of 14,400 s. AD executables installed: `SU2_CFD_AD`, `SU2_DOT_AD`. The SU2 tree was unpatched, no
+option beyond `-Denable-autodiff=true` and the prefix was added, and no tool was put in scratch.
+
+After **a**: `package state of openfoam2512-tutorials: not-installed`. Log excerpts:
+
+```
+p1 solution converged in 1213 iterations
+as1 solution converged in 2699 iterations
+***Reached adjoint eikonal convergence limit, iteration 50***
+End
+```
+
+The eikonal line is part of the stock tutorial's run; the primal and adjoint solutions converged.
+
+```
+|                    rms[A_P]|      -14.0005|         < -14|         Yes|
+All convergence criteria satisfied.
+```
+
+The reference comparison was first printed as `Not recorded` because the script expected five screen columns and this
+case prints four. The parser was fixed and re-read the same log (`match` verb); nothing was run again.
 
 ## Prerequisites seen in the distro (before the attempt)
 
 Present: git 2.43.0, gcc and g++ 13.3.0, GNU Make 4.3, Python 3.12.3, Open MPI 4.1.6, pkg-config 1.8.1,
 `/usr/bin/time`. Not present: cmake, system meson and ninja, swig. SU2 builds its own meson and ninja from submodules,
-and the options used here name no cmake or swig need (Inferred until the build runs).
+and the build with these options needed neither cmake nor swig.
 
 ## x64 machine
 
