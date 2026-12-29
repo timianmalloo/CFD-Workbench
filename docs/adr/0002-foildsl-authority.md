@@ -2,22 +2,22 @@
 id: adr-foildsl-authority
 title: FoilDSL is the authored surface definition
 type: adr
-status: in-review
+status: accepted
 owner: "@timianmalloo"
 tags: [foildsl, geometry, persistence, authority]
 links:
   - {to: spec-cfd-workbench-v1, rel: refines}
   - {to: decision-parametric-authority, rel: supersedes}
   - {to: control-vertex-workspace, rel: relates-to}
-review-by: 2026-12-22
-summary: Proposed adoption of a versioned FoilDSL control-vertex language as the sole authored shape representation, with concrete source preservation, deterministic semantic identity and append-only project revisions.
+review-by: "none while accepted"
+summary: Accepted by Ruling 385, with Amendment 1 on the carrier, the language versions and the delivery. A versioned FoilDSL control-vertex language is the sole authored shape representation, with concrete source preservation, deterministic semantic identity and append-only project revisions.
 review-suggested:
   - { by: spec-cfd-workbench-v1, on: 2026-09-22, reason: "Revision 1.5 adds explicit section scope, draft-safe inspection, design alternatives and geometry intent; reconciles full thickness, equal-x Rule A and native versus shape opening. Review affected neighbors." }
 ---
 
 # ADR 0002: FoilDSL is the authored surface definition
 
-**Status: proposed for human review.** This decision replaces the representation ambiguity in the
+**Status: accepted (Ruling 385, 2026-12-29), with Amendment 1.** This decision replaces the representation ambiguity in the
 earlier parametric-authority note; it preserves control-vertex and section editing while its five channels
 are independent leading/trailing rails, elevation, twist and effective thickness. Chord is derived.
 It does not select an application language, toolkit, database, geometry kernel or simulation backend.
