@@ -16507,6 +16507,61 @@ window.DOCS_INDEX = {
       "sourceSha256": "ea8b344f10d4404ed529185ee2afa571a52725c6c6259a680f7bc0547932e149"
     },
     {
+      "id": "coordination-continuation-2026-12-29",
+      "path": "docs/coordination/continuation-2026-12-29.md",
+      "title": "Continuation summary - Wave 7B/8A/8B/8C Studio, Live GPU, Council & OpenFOAM v2512 E2E (restart pause 2026-12-29)",
+      "type": "plan",
+      "status": "active",
+      "owner": "@neon-coordinator",
+      "phase": "coordination — post-restart continuation handoff",
+      "reviewBy": "2027-02-15",
+      "reviewSuggested": [],
+      "summary": "Clean restart handoff on main (2026-12-29) after landing Waves 7B, 8A, 8B, and 8C, proving full 16-rank WSL2 OpenFOAM ESI v2512 convergence on \"Pressure-Recovery Gull Surf Carver\" (foil.cfdw r37), rebuilding Release and Debug binaries in place, passing all 3,467 C# tests + 88 Python tests + 104/104 readiness ring + check-docs.py, and pushing main to origin. Lists post-update preflight checks and prioritized next tracks.",
+      "tags": [
+        "coordination",
+        "continuation",
+        "studio",
+        "live-gpu",
+        "council",
+        "structured-mesh",
+        "openfoam",
+        "azure",
+        "cad-import"
+      ],
+      "links": [
+        {
+          "to": "coordination-continuation-2026-12-17",
+          "rel": "relates-to"
+        },
+        {
+          "to": "investigation-sculpted-gull-corner-openfoam-run",
+          "rel": "depends-on"
+        },
+        {
+          "to": "investigation-infeasible-grilling-parameter-conflicts",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-azure-ephemeral-validation-and-cloud-burst",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-foil-import-3d-scanning-export-and-rider-verbatims",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-foil-3d-scanning-metrology-jig-build",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "4a33a3fe1986fe1ebe163d47d829ee25a26530d493de580f8c61e69a57dab11a"
+    },
+    {
       "id": "coordination-contract-b-core",
       "path": "docs/coordination/contract-b-core.md",
       "title": "Proposed first production core author assignment",
@@ -34450,6 +34505,14 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-continuation-2026-12-17"
     },
     {
+      "id": "surface-coordination-continuation-2026-12-29",
+      "path": "docs/coordination/continuation-2026-12-29.html",
+      "title": "Continuation 2026 12 29",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-continuation-2026-12-29"
+    },
+    {
       "id": "surface-investigations-cross-provider-live-eval-resilience",
       "path": "docs/investigations/cross-provider-live-eval-resilience.html",
       "title": "Cross Provider Live Eval Resilience",
@@ -35136,5 +35199,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "304059aead33b1e15ac586e037b0f0c3fc7308e5b7c9b8f6f8faba748450fa64"
+  "graphSha256": "5455f60b6e2821e07e437304330b28d6035b1a786851fcf7dfb5d483ef363f19"
 };

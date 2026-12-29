@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T00:42:52Z",
+  "generated": "2026-12-29T10:37:15Z",
   "audit": [
     {
       "actor": null,
@@ -57609,6 +57609,31 @@ window.AUDIT_DATA = {
       "duration_source": "session-start-hook",
       "started_at": "2026-12-29T00:40:54Z",
       "duration_seconds": 118.0
+    },
+    {
+      "id": "al-01MB0P0B3HEK45DEGDQFNS1V2Y",
+      "shortname": "continuation-summary-2026-12-29-push",
+      "datetime": "2026-12-29T10:37:15Z",
+      "session": "ff3cb3a5-b0a6-415b-af2d-88b4e0dc6d40",
+      "prompt": "commit and push all then save a continuation summary as I will restart to do updates etc",
+      "summary": "Committed docs/coordination/continuation-2026-12-29.{md,html} capturing clean Wave 7B-8C state, verified 5.77M-cell 16-rank WSL2 OpenFOAM v2512 run on foil.cfdw r37, post-update preflight checklist, and next-session Azure Cloud Burst + Multi-CAD/3D-Scan/Verbatims queue, and pushed main to origin.",
+      "kind": "manual",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/continuation-2026-12-29.md",
+        "docs/coordination/continuation-2026-12-29.html"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "goal": "Author and commit a post-restart continuation summary (.md + .html + artifact), pass check-docs.py, and push main to origin.",
+      "done_when": "continuation-2026-12-29.{md,html} is indexed in docs-index.js, check-docs.py exits 0, working tree is clean, and main equals origin/main.",
+      "tier": "T0",
+      "fan_out": 0,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-29T10:34:53Z",
+      "duration_seconds": 142.0
     }
   ],
   "changes": [
