@@ -33,6 +33,7 @@ internal sealed record CouncilCandidateView(
     bool IsPick,
     bool IsRunnerUp,
     bool IsRuledOut,
+    bool IsOffered,
     string? BlockingReason,
     string? CitedRow,
     double Gap = double.PositiveInfinity);
@@ -101,8 +102,9 @@ internal sealed record CouncilReportProjection(
 
         var metricsByKey = new Dictionary<string, CandidateMetricBag>(StringComparer.Ordinal);
         var ruledOutByKey = new Dictionary<string, (string Reason, string? CitedRow)>(StringComparer.Ordinal);
+        var offeredKeys = new HashSet<string>(StringComparer.Ordinal);
+        var lostSeats = new HashSet<string>(StringComparer.Ordinal);
         var reviewersByKey = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        var findingTargetById = new Dictionary<string, string>(StringComparer.Ordinal);
         var provenance = new List<CouncilProvenanceRow>();
 
         foreach (var fact in report.Facts)
@@ -149,6 +151,7 @@ internal sealed record CouncilReportProjection(
             else if (kind.Contains("unavailable", StringComparison.Ordinal) || kind == "seat-degraded")
             {
                 degraded = true;
+                if (GetString(d, "seat") is { Length: > 0 } lost) lostSeats.Add(lost);
             }
             else if (kind.Contains("lean", StringComparison.Ordinal) || kind == "stage2-skipped")
             {
@@ -175,7 +178,6 @@ internal sealed record CouncilReportProjection(
                     bag.VcritKn = GetDouble(d, "criticalCavitationSpeedKn") ?? GetDouble(d, "vcritKn") ?? bag.VcritKn;
                     bag.Confidence = GetDouble(d, "minAnalysisConfidence") ?? GetDouble(d, "confidence") ?? bag.Confidence;
                     bag.TipLiftTopSpeed = GetDouble(d, "tipLiftTopSpeed") ?? bag.TipLiftTopSpeed;
-                    if (GetBool(d, "feasible") is { } f) bag.Feasible = f;
                     if (GetString(d, "refusalReason") is { Length: > 0 } refusal)
                         bag.Reason = SanitizeCouncilText(refusal);
 
@@ -228,6 +230,7 @@ internal sealed record CouncilReportProjection(
                 string? disp = GetString(d, "disposition")?.ToLowerInvariant();
                 if (!string.IsNullOrWhiteSpace(cid) && !string.IsNullOrWhiteSpace(disp))
                 {
+                    if (disp is "pick" or "runner-up" or "eligible") offeredKeys.Add(cid);
                     if (disp == "pick") pickRef = cid;
                     else if (disp == "runner-up") runnerUpRef = cid;
                     else if (disp == "ruled-out")
@@ -257,11 +260,8 @@ internal sealed record CouncilReportProjection(
             }
             else if (kind.Contains("finding", StringComparison.Ordinal) || kind.Contains("veto", StringComparison.Ordinal) || kind.Contains("disconfirm", StringComparison.Ordinal))
             {
-                string? fid = GetString(d, "finding") ?? GetString(d, "findingId");
                 string actor = ResolveSeat(GetString(d, "reviewer") ?? GetString(d, "reviewerSeatId") ?? GetString(d, "seatId"), seatMap);
                 string target = GetString(d, "candidate") ?? GetString(d, "candidateId") ?? "";
-                if (!string.IsNullOrWhiteSpace(fid) && !string.IsNullOrWhiteSpace(target))
-                    findingTargetById[fid] = target;
                 if (!string.IsNullOrWhiteSpace(target) && !string.IsNullOrWhiteSpace(actor))
                 {
                     if (!reviewersByKey.TryGetValue(target, out var set))
@@ -284,9 +284,6 @@ internal sealed record CouncilReportProjection(
                 string detail = string.IsNullOrWhiteSpace(repairNote)
                     ? $"{sevLabel}: {rationale}"
                     : $"{sevLabel}: {rationale} \u00B7 Repair: {SanitizeCouncilText(repairNote)}";
-
-                if (isBlocking && !uncited && GetBool(d, "standing") != false && !string.IsNullOrWhiteSpace(target))
-                    ruledOutByKey[target] = (rationale, cited);
 
                 provenance.Add(new("Stage 3 \u00B7 Cross-checking designs", actor, target, detail,
                     uncited ? StudioCopy.CouncilUncitedFindingLabel : cited, null, uncited, isBlocking && !uncited));
@@ -312,15 +309,6 @@ internal sealed record CouncilReportProjection(
                     _ => SanitizeCouncilText(verdict, "Recorded")
                 };
 
-                bool vetoStands = GetBool(d, "vetoStands") ?? (string.Equals(verdict, "Upheld", StringComparison.OrdinalIgnoreCase) || coiRefused);
-                if (!vetoStands)
-                {
-                    if (GetString(d, "clearedCandidateId") is { Length: > 0 } cleared)
-                        ruledOutByKey.Remove(cleared);
-                    else if (!string.IsNullOrWhiteSpace(fid) && findingTargetById.TryGetValue(fid, out var mappedTarget))
-                        ruledOutByKey.Remove(mappedTarget);
-                }
-
                 provenance.Add(new("Stage 4 \u00B7 Deciding", actor, target, reason, evidenceRow, verdictLabel, false, false));
             }
         }
@@ -332,15 +320,22 @@ internal sealed record CouncilReportProjection(
             .ThenBy(c => c.CandidateId, StringComparer.Ordinal)
             .ToArray();
 
+        // The engine's fallback fact names no model: the single model is the one seat that was not lost.
+        if (outcome == "fallback-t2" && fallbackModel is null && report.Seats.Where(s => !lostSeats.Contains(s.SeatId)).ToArray() is [var alone])
+            (fallbackProvider, fallbackModel) = (ProviderShort(alone.ProviderKind), alone.ModelId);
+
+        // Ruling 388 D2: the engine decides, Studio shows. A wing is ruled out or offered only by its disposition; without one it is not decided.
+        bool ended = outcome is "all-vetoed" or "cancelled" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch";
         var views = new List<CouncilCandidateView>(report.Candidates.Count);
         foreach (var c in orderedRows)
         {
             string key = KeyOf(c);
             CandidateMetricBag? bag = TryLookup(metricsByKey, key, c.CandidateId);
-            bool hasBlock = TryLookupBlock(ruledOutByKey, key, c.CandidateId, out var blockInfo);
-            bool ruledOut = hasBlock || bag?.Feasible == false || outcome == "all-vetoed";
-            string reason = !string.IsNullOrWhiteSpace(bag?.Reason) ? bag.Reason :
-                blockInfo.Reason ?? "The required trim or physical limits could not be confirmed.";
+            bool ruledOut = TryLookupBlock(ruledOutByKey, key, c.CandidateId, out var blockInfo);
+            bool offered = !ended && !ruledOut && (offeredKeys.Contains(key) || offeredKeys.Contains(c.CandidateId));
+            string open = outcome == "cancelled" ? "Run stopped early \u2014 partial results only." : StudioCopy.CouncilNotDecidedReason;
+            string reason = string.IsNullOrWhiteSpace(bag?.Reason) ? (ruledOut ? blockInfo.Reason : open)
+                : ruledOut ? bag.Reason : $"{bag.Reason} {open}";
             if (bag is { Gaps.Count: > 0 })
                 reason = string.Join(". ", bag.Gaps.Take(3)) + ". " + reason;
 
@@ -374,26 +369,16 @@ internal sealed record CouncilReportProjection(
                 IsPick: false,
                 IsRunnerUp: false,
                 IsRuledOut: ruledOut,
-                BlockingReason: ruledOut ? reason : null,
+                IsOffered: offered,
+                BlockingReason: offered ? null : reason,
                 CitedRow: ruledOut ? blockInfo.CitedRow : null,
                 Gap: bag is { Gaps.Count: > 0 } ? bag.Distance : double.PositiveInfinity));
         }
 
-        CouncilCandidateView? pick = null;
-        CouncilCandidateView? runnerUp = null;
-        if (outcome is not ("all-vetoed" or "cancelled" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch"))
-        {
-            var eligible = views.Where(v => !v.IsRuledOut).ToList();
-            if (pickRef is not null)
-                pick = eligible.FirstOrDefault(v => MatchesCandidateRef(v, pickRef));
-            pick ??= eligible.OrderBy(v => v.EffectiveDragN ?? double.MaxValue).FirstOrDefault();
-
-            if (runnerUpRef is not null)
-                runnerUp = eligible.FirstOrDefault(v => !ReferenceEquals(v, pick) && MatchesCandidateRef(v, runnerUpRef));
-            runnerUp ??= eligible.Where(v => !ReferenceEquals(v, pick))
-                .OrderBy(v => v.EffectiveDragN ?? double.MaxValue)
-                .FirstOrDefault();
-        }
+        CouncilCandidateView? Named(string? candidateRef) =>
+            ended || candidateRef is null ? null : views.FirstOrDefault(v => !v.IsRuledOut && MatchesCandidateRef(v, candidateRef));
+        var pick = Named(pickRef);
+        var runnerUp = Named(runnerUpRef);
 
         var finalViews = views
             .Select(v => v with
@@ -403,6 +388,7 @@ internal sealed record CouncilReportProjection(
             })
             .OrderByDescending(v => v.IsPick)
             .ThenByDescending(v => v.IsRunnerUp)
+            .ThenByDescending(v => v.IsOffered)
             .ThenBy(v => v.IsRuledOut)
             .ThenBy(v => v.EffectiveDragN ?? double.MaxValue)
             .ToArray();
@@ -478,24 +464,21 @@ internal sealed record CouncilReportProjection(
         public double? VcritKn;
         public double? Confidence;
         public double? TipLiftTopSpeed;
-        public bool? Feasible;
         public string? Reason;
         public List<string> Gaps { get; } = [];
         public double Distance;
     }
 
-    private static string FormatSeatLabel(CouncilSeatSnapshot s)
+    private static string FormatSeatLabel(CouncilSeatSnapshot s) => $"{ProviderShort(s.ProviderKind)} {s.ModelId}";
+
+    private static string ProviderShort(string kind) => kind switch
     {
-        string provider = s.ProviderKind switch
-        {
-            "Anthropic" or "anthropic" => AssistantCopy.ProviderAnthropicShort,
-            "OpenAiCompatible" or "openai-compatible" or "openai" => AssistantCopy.ProviderOpenAiShort,
-            "GoogleGemini" or "google-gemini" or "gemini" => AssistantCopy.ProviderGoogleGeminiShort,
-            "XaiGrok" or "xai-grok" or "grok" or "xai" => AssistantCopy.ProviderXaiGrokShort,
-            _ => s.ProviderKind
-        };
-        return $"{provider} {s.ModelId}";
-    }
+        "Anthropic" or "anthropic" => AssistantCopy.ProviderAnthropicShort,
+        "OpenAiCompatible" or "openai-compatible" or "openai" => AssistantCopy.ProviderOpenAiShort,
+        "GoogleGemini" or "google-gemini" or "gemini" => AssistantCopy.ProviderGoogleGeminiShort,
+        "XaiGrok" or "xai-grok" or "grok" or "xai" => AssistantCopy.ProviderXaiGrokShort,
+        _ => kind
+    };
 
     private static string ResolveSeat(string? id, Dictionary<string, string> seatMap) =>
         string.IsNullOrWhiteSpace(id) ? "Council seat"
@@ -652,7 +635,7 @@ internal sealed class CouncilConvergenceCard : Border
         {
             root.Children.Add(Note(StudioCopy.CouncilCancelledNotice(projection.StageReached), "WarningBrush", bold: true));
         }
-        else if (projection.Outcome == "all-vetoed" || (projection.Pick is null && projection.RuledOut.Count > 0))
+        else if (projection.Outcome == "all-vetoed")
         {
             root.Children.Add(Note(StudioCopy.CouncilAllVetoedNotice, "DangerBrush", bold: true));
             string baselineText = string.IsNullOrWhiteSpace(projection.OfflineBaselineSummary)
@@ -737,7 +720,7 @@ internal sealed class CouncilConvergenceCard : Border
 
         // Next steps & actions
         var actionsWrap = new WrapPanel { Classes = { "toolbar-wrap" } };
-        if (projection.Pick is { } p)
+        if (projection.Pick is { IsOffered: true } p)
         {
             root.Children.Add(Note($"Next: /wing promote {p.Slug} \u00B7 then /solve to check this wing in 3D"));
             PromotePickButton = new Button
@@ -752,7 +735,7 @@ internal sealed class CouncilConvergenceCard : Border
             actionsWrap.Children.Add(PromotePickButton);
         }
 
-        if (projection.RunnerUp is { } ru)
+        if (projection.RunnerUp is { IsOffered: true } ru)
         {
             PromoteRunnerUpButton = new Button
             {

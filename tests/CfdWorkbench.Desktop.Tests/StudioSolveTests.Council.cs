@@ -1,0 +1,274 @@
+using System.Net;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using Avalonia.Controls;
+using Avalonia.LogicalTree;
+using CfdWorkbench.Analysis.Assistant;
+using CfdWorkbench.Analysis.WingDesign;
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Core.WingDesign;
+using CfdWorkbench.Desktop.Studio;
+
+namespace CfdWorkbench.Desktop.Tests;
+
+/// <summary>
+/// Studio shows what the council engine decided and names no pick of its own (Ruling 388 D2). The reports are made by the
+/// production <see cref="MultiModelRigorCouncil"/> behind the product's consent and end-to-end loop: only the provider replies
+/// and the measured values are scripted, so compile, receipts, dispositions and the terminal fact are the product's.
+/// </summary>
+internal static partial class StudioSolveTests
+{
+    private const AssistantProviderKind Claude = AssistantProviderKind.Anthropic, Gemini = AssistantProviderKind.GoogleGemini;
+    private const string CouncilRun = "/wing run --discipline downwind --load-n 1050 --speeds-kn 9.5,14,19.5 --depth-m 0.45 --max-span-m 1.10 --area-m2 0.106 --fuselage-mm 640 --taper 0.5";
+
+    private static void RunCouncil()
+    {
+        DesktopChecks.Check("StudioWing_QuorumLostInReview_OffersNothingAndPromotesNothing", CheckQuorumLostInReview);
+        DesktopChecks.Check("StudioWing_PickAndNoRunnerUp_ShowsOnePromote", CheckPickAndNoRunnerUp);
+        DesktopChecks.Check("StudioWing_CardPick_IsTheEnginesWing", CheckCardPickIsTheEngines);
+    }
+
+    private static void CheckQuorumLostInReview() => With((controller, studio, pump, _) =>
+    {
+        // Every wing is measured under its top speed and with one weak station: crossed receipts with limits. The second seat's
+        // round-1 wing also fails the guard, so a reader that marks rows itself would call it ruled out.
+        var seats = new ScriptedSeats
+        {
+            Fails = (kind, stage) => kind == Gemini && stage == "disconfirm",
+            Script = title => title == "Taper Glide Two" ? new(41, 15, TipCl: -0.05, StationConfidence: 0.4) : new(39, 15, StationConfidence: 0.4)
+        };
+        int before = controller.CurrentRevisionOrdinal;
+        string surface = controller.ActiveSession.Snapshot().SurfaceHash!;
+        var outcome = RunCouncilLoop(studio, controller, seats);
+        var report = studio.ActiveWingCouncil!;
+        var terminal = report.Facts.Single(f => f.Kind == "terminal");
+        Console.WriteLine($"INFO quorum lost in review: outcome {Text(terminal, "outcome")}, stage {Text(terminal, "stage")}, pick {Text(terminal, "pick") ?? "null"}, dispositions [{Dispositions(report)}], stages asked {string.Join(",", seats.Asked.Distinct())}");
+        Require(Text(terminal, "outcome") == "FellBackToT2" && Text(terminal, "stage") == "disconfirm" && Text(terminal, "pick") is null && Dispositions(report).Length == 0,
+            "the engine lost the quorum in review, named no pick and disposed no wing");
+        Require(report.Facts.Any(f => f.Kind == "receipts" && Text(f, "candidate")!.StartsWith("g1:", StringComparison.Ordinal) && f.Data.GetProperty("feasible").GetBoolean() &&
+            f.Data.GetProperty("rows").EnumerateArray().Any(r => r.GetProperty("crossed").ValueKind == JsonValueKind.True && r.GetProperty("threshold").ValueKind == JsonValueKind.Number)),
+            "a round-1 wing passes the guard and holds a crossed receipt with a limit");
+
+        var card = Shown<CouncilConvergenceCard>(studio);
+        Require(card.Projection is { Outcome: "fallback-t2", Pick: null, RunnerUp: null }, $"the projection names no wing: pick {card.Projection.Pick?.CandidateKey}, runner-up {card.Projection.RunnerUp?.CandidateKey}");
+        string shown = CardText(card);
+        Require(card.PromotePickButton is null && card.PromoteRunnerUpButton is null && !shown.Contains(StudioCopy.CouncilPickLabel, StringComparison.Ordinal) &&
+            !shown.Contains(StudioCopy.CouncilRunnerUpLabel, StringComparison.Ordinal) && !shown.Contains("Promote", StringComparison.Ordinal), "the card has no pick row, no runner-up row and no Promote: " + shown);
+        Require(shown.Contains("designed alone. The council did not run.", StringComparison.Ordinal), "the card says what happened: " + shown);
+
+        var pane = Shown<WingCandidatePane>(studio);
+        var list = pane.GetLogicalDescendants().OfType<ListBox>().Single(l => l.Name == "WingCandidates");
+        Require(list.Items.Count == report.Candidates.Count && studio.ActiveWingGoalSeek!.FeasibleCount == 0, "every ledger wing is listed and none is offered");
+        for (int i = 0; i < list.Items.Count; i++)
+        {
+            list.SelectedIndex = i;
+            Wait(pane.PreviewReady);
+            Require(!pane.Promote.IsEnabled, "row " + i + " is not offered for promotion");
+        }
+        string rows = CardText(pane);
+        Require(rows.Contains("Not decided", StringComparison.Ordinal) && !rows.Contains("Infeasible", StringComparison.Ordinal) && !rows.Contains("No feasible wings", StringComparison.Ordinal) &&
+            !rows.Contains("Promote selected wing", StringComparison.Ordinal), "a wing nobody decided on reads so: " + rows);
+        Require(rows.Contains("analysis confidence 0.400 below the limit of 0.5", StringComparison.Ordinal), "with its measured gaps: " + rows);
+
+        Require(controller.CurrentRevisionOrdinal == before && controller.ActiveSession.Snapshot().SurfaceHash == surface && !outcome.MutatedGeometry, "the loop left the foil as it was");
+        string receipt = studio.StreamEntries.Last(e => e.Summary.Contains("designed alone", StringComparison.Ordinal)).Summary;
+        Console.WriteLine("INFO card: " + shown.ReplaceLineEndings(" / "));
+        Console.WriteLine("INFO receipt: " + receipt.ReplaceLineEndings(" / "));
+        Require(receipt.Contains("No wing was promoted: the council named no pick.", StringComparison.Ordinal), "the receipt says that no wing was promoted, and why: " + receipt);
+
+        var refused = Wait(studio.ExecuteCommandAsync("/wing promote " + studio.ActiveWingGoalSeek!.Candidates[0].CandidateSlug));
+        Require(!refused.Succeeded && refused.RefusalCode == "WING-NOT-DECIDED" && !refused.ReceiptLine.Contains("nfeasible", StringComparison.Ordinal), "a typed promote is refused with the true reason: " + refused.ReceiptLine);
+
+        // One ruled-out row does not turn a fallback into "every candidate has a blocking issue".
+        foreach (var (outcomeName, words) in new[] { ("FellBackToT2", "designed alone. The council did not run."), ("FellBackToT1", StudioCopy.CouncilFallbackOffline) })
+        {
+            var ruled = report with
+            {
+                Facts = [.. report.Facts.Where(f => f.Kind != "terminal"),
+                    new("x1", "disposition", "converge", JsonSerializer.SerializeToElement(new { candidate = CouncilReportProjection.KeyOf(report.Candidates[0]), disposition = "ruled-out", reason = "standing HardVeto" })),
+                    new("x2", "terminal", "disconfirm", JsonSerializer.SerializeToElement(new { outcome = outcomeName, stage = "disconfirm" }))]
+            };
+            var projection = CouncilReportProjection.Build(ruled);
+            string text = CardText(new CouncilConvergenceCard(ruled, projection, _ => { }, () => { })), summary = StudioWorkspaceView.BuildCouncilReceiptSummary(ruled, projection);
+            Require(projection.RuledOut.Count == 1 && text.Contains(words, StringComparison.Ordinal) && summary.Contains(words, StringComparison.Ordinal), $"{outcomeName}: the fallback words show: {text} | {summary}");
+            Require(!text.Contains(StudioCopy.CouncilAllVetoedNotice, StringComparison.Ordinal) && !summary.Contains(StudioCopy.CouncilAllVetoedNotice, StringComparison.Ordinal), $"{outcomeName}: not every candidate has a blocking issue: {text} | {summary}");
+        }
+    });
+
+    private static void CheckPickAndNoRunnerUp() => With((controller, studio, pump, _) =>
+    {
+        // Both round-1 wings pass; of the two finalists one fails the guard, so the engine disposes one pick and one ruled-out wing.
+        var seats = new ScriptedSeats { Script = title => title == "Hybrid South" ? new(41, 23, TipCl: -0.05) : new(title == "Hybrid North" ? 39 : 40, 24) };
+        RunCouncilLoop(studio, controller, seats);
+        var report = studio.ActiveWingCouncil!;
+        var terminal = report.Facts.Single(f => f.Kind == "terminal");
+        Console.WriteLine($"INFO one survivor: outcome {Text(terminal, "outcome")}, pick {Text(terminal, "pick")}, runner-up {Text(terminal, "runnerUp") ?? "null"}, dispositions [{Dispositions(report)}]");
+        Require(Text(terminal, "outcome") == "Converged" && Text(terminal, "pick") is not null && Text(terminal, "runnerUp") is null, "the engine names a pick and no runner-up");
+        var open = report.Candidates.Where(c => !Dispositions(report).Contains(CouncilReportProjection.KeyOf(c) + "=", StringComparison.Ordinal)).ToArray();
+        Require(open.Length > 0, "a ledger wing has no disposition");
+
+        var card = Shown<CouncilConvergenceCard>(studio);
+        Require(card.Projection.Pick?.CandidateKey == Text(terminal, "pick") && card.Projection.RunnerUp is null, "the card names the engine's pick and no runner-up: " + card.Projection.RunnerUp?.CandidateKey);
+        // The candidate table and its next actions stand inside the card and have buttons of their own for the selected row.
+        var promotes = card.GetLogicalDescendants().OfType<Button>().Where(b => !b.GetLogicalAncestors().Any(a => a is WingCandidatePane or CfdWorkbench.Desktop.Common.AiNextActionsBar) && (b.Content as string)?.StartsWith("Promote", StringComparison.Ordinal) == true).ToArray();
+        Require(promotes is [var only] && ReferenceEquals(only, card.PromotePickButton) && card.PromoteRunnerUpButton is null, "one Promote button: " + string.Join(", ", promotes.Select(b => b.Content)));
+        foreach (var wing in open)
+        {
+            var row = studio.ActiveWingGoalSeek!.Candidates.Single(c => c.CandidateSlug == wing.Slug);
+            Require(!row.Feasible && StudioWorkspaceView.WingRank(row) == "Not decided", $"{wing.Slug} is not offered: {StudioWorkspaceView.WingRank(row)}");
+        }
+    });
+
+    private static void CheckCardPickIsTheEngines() => With((controller, studio, pump, _) =>
+    {
+        // The round-1 wings have less drag than either finalist, so a card that ranks by drag names another wing.
+        var seats = new ScriptedSeats { Script = title => new(title switch { "Hybrid North" => 39, "Hybrid South" => 41, _ => 30 }, title == "Hybrid South" ? 25 : 24) };
+        int before = controller.CurrentRevisionOrdinal;
+        RunCouncilLoop(studio, controller, seats);
+        var report = studio.ActiveWingCouncil!;
+        var terminal = report.Facts.Single(f => f.Kind == "terminal");
+        var card = Shown<CouncilConvergenceCard>(studio);
+        Console.WriteLine($"INFO converged: outcome {Text(terminal, "outcome")}, pick {Text(terminal, "pick")}, runner-up {Text(terminal, "runnerUp")}, dispositions [{Dispositions(report)}]");
+        var pick = card.Projection.Pick;
+        Require(pick?.CandidateKey == Text(terminal, "pick") && card.Projection.RunnerUp?.CandidateKey == Text(terminal, "runnerUp"), "the card's pick and runner-up are the engine's: " + pick?.CandidateKey);
+        Require(card.Projection.AllCandidates.Any(c => c.EffectiveDragN < pick!.EffectiveDragN), "and the pick is not the wing of least drag");
+        Require(controller.CurrentRevisionOrdinal == before + 1 && controller.ActiveSession.Snapshot().SurfaceHash == pick!.Row.SurfaceHash, "the loop promotes that wing");
+    });
+
+    // ---------------------------------------------------------------- The production engine with scripted seats
+
+    private static string? Text(CouncilFact fact, string name) =>
+        fact.Data.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static string Dispositions(WingCouncilReport report) =>
+        string.Join(", ", report.Facts.Where(f => f.Kind == "disposition").Select(f => $"{Text(f, "candidate")}={Text(f, "disposition")}"));
+
+    private static T Shown<T>(StudioWorkspaceView studio) where T : Control => studio.GetLogicalDescendants().OfType<T>().Single();
+
+    private static string CardText(Control control) => string.Join("\n", control.GetLogicalDescendants().Select(c => c switch
+    {
+        TextBlock t => t.Text,
+        Button { Content: string b } => b,
+        _ => null
+    }).Where(t => !string.IsNullOrWhiteSpace(t)));
+
+    /// <summary>Two evaluated seats, the session's consent given, then <c>/wing run</c>: brief, council, promote.</summary>
+    private static StudioCommandOutcome RunCouncilLoop(StudioWorkspaceView studio, WorkbenchController controller, ScriptedSeats seats)
+    {
+        var hub = controller.Assistant;
+        hub.SaveKey(Claude, "sk-ant-council-test-key-0001");
+        hub.SaveKey(Gemini, "AIzaCouncilGeminiTestKey000000003");
+        var items = AssistantEvalSuite.GetSuiteDefinition().Select(d => d.Reserved
+            ? new AssistantEvalItemResult(d.ItemId, d.Title, 0, 0, 0.0, d.Threshold, true, false)
+            : new AssistantEvalItemResult(d.ItemId, d.Title, d.Cases.Count, d.Cases.Count, 1.0, d.Threshold, false, true)).ToArray();
+        ProviderProfile[] profiles =
+        [
+            new(Claude, true, AssistantSettings.DefaultAnthropicEndpoint, FrontierModelId.DefaultFor(Claude)),
+            new(Gemini, true, AssistantSettings.DefaultGeminiEndpoint, FrontierModelId.DefaultFor(Gemini)),
+        ];
+        Require(Wait(hub.SaveSettingsAsync(new AssistantSettings(AssistantSettings.FormatId, AssistantSettings.CurrentVersion, profiles, Claude, [Claude, Gemini], Claude,
+            profiles.Select(p => AssistantEvalSuite.BuildReceipt(p.ProviderKind, p.EndpointUrl, p.FrontierModelId, DateTimeOffset.UtcNow, items, AssistantEvalMode.Live)).ToArray()))).Succeeded, "two evaluated seats");
+        // The transport's handler seam is internal to Analysis, which this assembly is no friend of; the product's own constructor would send.
+        var transport = (ByokLlmTransport)Activator.CreateInstance(typeof(ByokLlmTransport), BindingFlags.Instance | BindingFlags.NonPublic, null, [seats, false], null)!;
+        var service = new AssistantService(hub.Credentials, hub.SettingsStore, transport);
+        studio.MultiModelRigorCouncil = new MultiModelRigorCouncil(service, hub.SettingsStore, measurer: seats, options: new CouncilEngineOptions(RetryDelay: (_, _) => Task.CompletedTask));
+        studio.IsCouncilSessionAutoApproveEnabled = true;
+        var outcome = Wait(studio.ExecuteCommandAsync(CouncilRun));
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Require(studio.ActiveWingCouncil is not null, "the council ran: " + outcome.ReceiptLine);
+        return outcome;
+    }
+
+    /// <summary>What one wing measures. The guard fails on a negative tip lift; a weak station or a low critical speed only crosses a receipt.</summary>
+    private sealed record Measured(double Drag, double VcritKn, double TipCl = 0.05, double StationConfidence = 0.9);
+
+    /// <summary>Two provider replies and the measured values; every other step is the engine's.</summary>
+    private sealed class ScriptedSeats : HttpMessageHandler, ICouncilMeasurer
+    {
+        public Func<AssistantProviderKind, string, bool> Fails { get; init; } = (_, _) => false;
+        public required Func<string, Measured> Script { get; init; }
+        public List<string> Asked { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage message, CancellationToken ct)
+        {
+            using var doc = JsonDocument.Parse(await message.Content!.ReadAsStringAsync(ct).ConfigureAwait(false));
+            var kind = message.RequestUri!.AbsolutePath.EndsWith("/v1/messages", StringComparison.Ordinal) ? Claude : Gemini;
+            string user = Strings(doc.RootElement).First(s => s.StartsWith("Stage: ", StringComparison.Ordinal)), stage = Line(user, "Stage: ");
+            lock (Asked) Asked.Add(stage);
+            if (Fails(kind, stage)) return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{\"error\":\"busy\"}") };
+            string packet = Line(user, "packetBlake3 = ");
+            string reply = stage switch
+            {
+                "open" => kind == Claude ? Wing(user, "Gull Glide One", "cfdw-glide-root-115", "cfdw-surf-105", "Elliptical", "Gull", -4.0)
+                    : Wing(user, "Taper Glide Two", "cfdw-surf-118", "cfdw-surf-105", "Tapered", "Anhedral", -3.5),
+                "collaborate" => kind == Claude ? Wing(user, "Hybrid North", "cfdw-glide-root-115", "cfdw-dw-092", "Bell", "Gull", -5.0)
+                    : Wing(user, "Hybrid South", "cfdw-surf-118", "cfdw-dw-105", "Tapered", "Anhedral", -3.0),
+                "disconfirm" => JsonSerializer.Serialize(new { kind = "wing-council-review", stage, packetBlake3 = packet, findings = Array.Empty<object>() }),
+                _ => JsonSerializer.Serialize(new { kind = "wing-council-review", stage, packetBlake3 = packet, adjudications = Array.Empty<object>(),
+                    proposedOrder = Ledger(user).Select(c => c.GetProperty("id").GetString()).ToArray() }),
+            };
+            object body = kind == Claude
+                ? new { id = "m", type = "message", content = new[] { new { type = "text", text = reply } }, usage = new { input_tokens = 100, output_tokens = 50 } }
+                : new { candidates = new[] { new { finishReason = "STOP", content = new { parts = new[] { new { text = reply } } } } }, usageMetadata = new { promptTokenCount = 100, candidatesTokenCount = 50 } };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json") };
+        }
+
+        private static IEnumerable<string> Strings(JsonElement e) => e.ValueKind switch
+        {
+            JsonValueKind.String => [e.GetString()!],
+            JsonValueKind.Object => e.EnumerateObject().SelectMany(p => Strings(p.Value)),
+            JsonValueKind.Array => e.EnumerateArray().SelectMany(Strings),
+            _ => []
+        };
+
+        private static string Line(string user, string prefix) => user.Split('\n').First(l => l.StartsWith(prefix, StringComparison.Ordinal))[prefix.Length..];
+
+        private static JsonElement[] Ledger(string user) => [.. JsonDocument.Parse(Line(user, "Ledger (blind JSON): ")).RootElement.EnumerateArray()];
+
+        private static string Wing(string user, string title, string root, string mid, string outline, string arch, double archAngle)
+        {
+            var reply = new Dictionary<string, object?>
+            {
+                ["kind"] = "wing-strategy", ["packetBlake3"] = Line(user, "packetBlake3 = "), ["archetypeTitle"] = title, ["summary"] = "Downwind glide wing for the shared brief.",
+                ["rootProfileId"] = root, ["midProfileId"] = mid, ["tipProfileId"] = "cfdw-tip-ramp-084", ["planformOutline"] = outline, ["archFamily"] = arch, ["archAngleDeg"] = archAngle,
+                ["sweepQuarterChordDeg"] = 3.5, ["washoutDeg"] = -0.4, ["citedRuleIds"] = new[] { "K3D-SEC-01", "K3D-ARCH-01", "K3D-ARCH-02", "K3D-MFG-01" },
+                ["provenance"] = new[] { new { fieldName = "rootProfileId", tag = "Inferred", valueDisplay = root, reason = "Root spar section" } }
+            };
+            if (Line(user, "Stage: ") == "open")
+            {
+                reply["thesis"] = title + " keeps the outboard panel loaded.";
+                reply["assumptions"] = new[] { "Steady downwind runs" };
+                reply["failureEdge"] = "Gusts at top speed.";
+            }
+            else
+            {
+                var first = Ledger(user)[0];
+                string receipt = first.GetProperty("receipts").EnumerateArray().Select(r => r[0].GetString()!).First(id => id.Contains(".effective-drag.", StringComparison.Ordinal));
+                reply["inheritsFrom"] = new[] { new { candidateId = first.GetProperty("id").GetString(), trait = "root section and planform", ledgerMetricCited = receipt } };
+            }
+            return JsonSerializer.Serialize(reply);
+        }
+
+        public WingGoalSeekReport Measure(WingGoalSeekRequest request, CancellationToken cancellation)
+        {
+            double sigma = request.Brief.OperatingTargets[^1].CavitationNumberSigma;
+            var rows = request.Strategy.Candidates.Select(c => Row(c, Script(c.ArchetypeTitle), sigma)).ToArray();
+            return new(WingReportModels.CurrentSchemaVersion, WingReportModels.GoalSeekArtifactKind, WingReportModels.Unverified3dRansStatus, request.Brief.BriefBlake3,
+                request.Strategy.StrategyBlake3, request.Brief, request.Seed, request.MaxEvalsPerArchetype, request.WallBudgetSeconds, "completed", rows.Length,
+                rows.Count(r => r.Feasible), DesignPrincipleRulebook.RulebookVersion, rows, 1.0);
+        }
+
+        internal static WingGoalSeekCandidateResult Row(WingStrategyCandidateRecord c, Measured m, double sigma)
+        {
+            var screens = c.Stations.Select((s, i) => new Tier1StationScreenResult(s.StationLabel, i / Math.Max(1.0, c.Stations.Count - 1), s.ProfileId, 300_000, 0.4, 0.008, 0.0085, 4.0,
+                i == c.Stations.Count - 1 ? m.StationConfidence : 0.9, 0.3, true, [])).ToArray();
+            var guard = ExploitationGuard.Evaluate(0.9, 4.0, m.TipCl, 0.3, sigma);
+            return new(null, guard.Passed, guard.Passed ? null : "WING-GUARD-TIP-LIFT", guard.Passed ? null : string.Join(" ", guard.Failures), c.CandidateSlug, c.CandidateId, c.ArchetypeTitle,
+                c.Stations, c.PlanformOutline, c.ArchFamily, m.Drag, m.Drag * 0.98, m.Drag * 1.02, m.Drag + 1.0, m.VcritKn, null, screens,
+                new Tier2ProxyMetrics(-0.4, -0.05, 0.9, 0.3, m.TipCl, 1.0, "test"), guard, c.RuleCitations, c.SourceBlake3, c.SurfaceHash, c.FoilDslBase64Chunks);
+        }
+    }
+}

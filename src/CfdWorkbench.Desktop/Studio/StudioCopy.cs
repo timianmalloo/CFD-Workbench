@@ -562,6 +562,10 @@ public static class StudioCopy
     public const string CouncilRunnerUpLabel = "Runner-up"; // COPY-1781
     public const string CouncilGeometryCheckedChip = "Geometry checked"; // COPY-1782
     public const string CouncilRuledOutLabel = "Ruled out"; // COPY-1783
+    public const string CouncilNotDecidedLabel = "Not decided"; // COPY-1920
+    public const string CouncilNotDecidedReason = "The council did not decide on this wing, so it cannot be promoted."; // COPY-1921
+    public const string CouncilNoWingPromoted = "No wing was promoted: the council named no pick."; // COPY-1922
+    public const string CouncilNothingOffered = "The council offered no wing to promote. Review the measured gaps, or run it again."; // COPY-1923
     public const string CouncilConsentHeader = "DESIGN COUNCIL \u00B7 BILLED TO YOUR KEYS"; // COPY-1784
 
     public static string CouncilConsentBody(int providerCount, int maxCalls, int maxRequests, int maxOutputTokens) =>

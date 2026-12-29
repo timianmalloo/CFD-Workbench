@@ -195,7 +195,8 @@ internal static partial class StudioSolveTests
         report = new WingCouncilReport("run", "consent", "packet", strategy.BriefBlake3, 42, new Dictionary<string, string>(), [],
             [new CouncilCandidateLedgerRow("a", ["seat"], c.FoilDslBase64Chunks, c.SourceBlake3, c.SurfaceHash, Slug: c.CandidateSlug)],
             [new("one", "receipts", "open", JsonSerializer.SerializeToElement(new { candidate = "g1:a", feasible, rows })),
-             new("two", "terminal", "converge", JsonSerializer.SerializeToElement(new { outcome = feasible ? "Converged" : "NoFeasibleCandidate", pick = feasible ? "g1:a" : null }))]);
+             new("two", "disposition", "converge", JsonSerializer.SerializeToElement(new { candidate = "g1:a", disposition = feasible ? "pick" : "ruled-out", reason = feasible ? "FR-150 guarded Pareto order" : "standing HardVeto" })),
+             new("three", "terminal", "converge", JsonSerializer.SerializeToElement(new { outcome = feasible ? "Converged" : "NoFeasibleCandidate", pick = feasible ? "g1:a" : null }))]);
         return CouncilReportProjection.Build(report);
     }
 

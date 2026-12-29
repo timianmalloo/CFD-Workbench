@@ -151,7 +151,11 @@ public static class StudioWave5SeamlessUxTests
                         candidate = "g1:a", feasible, refusalReason = feasible ? "" : "Lift exceeds the steady limit",
                         rows = new[] { new { dimension = "lift", value = 1.45, unit = "CL", threshold = 0.82, comparator = ">", crossed = !feasible } }
                     })),
-                    new("two", "terminal", "converge", JsonSerializer.SerializeToElement(new
+                    new("two", "disposition", "converge", JsonSerializer.SerializeToElement(new
+                    {
+                        candidate = "g1:a", disposition = feasible ? "pick" : "ruled-out", reason = feasible ? "FR-150 guarded Pareto order" : "standing HardVeto"
+                    })),
+                    new("three", "terminal", "converge", JsonSerializer.SerializeToElement(new
                     {
                         outcome = feasible ? "Converged" : "NoFeasibleCandidate", pick = feasible ? "g1:a" : null
                     }))]);

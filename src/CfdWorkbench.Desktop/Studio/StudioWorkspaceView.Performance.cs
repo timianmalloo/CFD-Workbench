@@ -100,7 +100,7 @@ public sealed partial class StudioWorkspaceView
     private InfeasibleGrillInput WalkthroughInput()
     {
         var previous = controller?.ActiveSession.ReadStudioSession()?.Decisions?.LastOrDefault(d => d.StandingVetoes?.Count > 0);
-        var failures = (activeWingGoalSeek?.Candidates.Where(c => !c.Feasible).Select(WingGuardReason) ?? [])
+        var failures = (activeWingGoalSeek?.Candidates.Where(c => !c.Feasible && !IsNotDecided(c)).Select(WingGuardReason) ?? [])
             .Concat(previous?.StandingVetoes ?? []).Distinct().ToArray();
         bool imperial = DisplayUnits.System == Units.Imperial;
         var doc = activeFoilReq ?? DefaultFoilReq2.Value;
@@ -180,7 +180,7 @@ public sealed partial class StudioWorkspaceView
 
     private void UpdateWalkthrough(WingGoalSeekReport report)
     {
-        if (report.FeasibleCount == 0 || report.TerminationReason == "all-vetoed")
+        if (report.TerminationReason == "all-vetoed" || (report.FeasibleCount == 0 && !report.Candidates.Any(IsNotDecided)))
         {
             bool rerun = StudioInfeasibleGrillCard.IsBusy;
             OpenWalkthrough();

@@ -236,7 +236,7 @@ public sealed partial class StudioWorkspaceView
                 repairs.Add(CouncilReportProjection.SanitizeCouncilText(op));
         }
         if (outcome == "all-vetoed" && vetoes.Count == 0)
-            vetoes.AddRange(report?.Candidates.Select(WingGuardReason) ?? []);
+            vetoes.AddRange(report?.Candidates.Where(c => !IsNotDecided(c)).Select(WingGuardReason) ?? []);
         if (action == "grill.apply") repairs.Add(summary);
 
         var metrics = new List<StudioExplainScalarFact>();
