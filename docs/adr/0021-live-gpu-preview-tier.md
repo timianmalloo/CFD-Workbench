@@ -37,7 +37,7 @@ The Live GPU path is a qualitative preview tier, separate from the OpenFOAM tier
 | Lattice | D3Q19 with BGK collision. `LatticeU0` is 0.085 and `LatticeOmegaBgk` is 1.93. Neither reads knots or chord `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:18` (`LatticeU0`) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:19` (`LatticeOmegaBgk`) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2430` (`collided`) | Verified |
 | Reported lift | `0.78` times the steady estimate plus `0.22` times the lattice integral, then scaled `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:874` (`0.78`) | Verified |
 | Coloured pressure | Half the lattice Cp and half a panel Cp. The force sum uses the lattice Cp `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:814` (`cpUp`) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:838` (`fxLbm`) | Verified |
-| Fallback | Windows only: hardware, then WARP. A null device allocates the managed arrays `src/CfdWorkbench.Analysis/LiveGpu/D3d11ComputeContext.cs:79` (`DriverTypeHardware`) `src/CfdWorkbench.Analysis/LiveGpu/D3d11ComputeContext.cs:99` (`DriverTypeWarp`) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:224` (`cpuFA`) | Verified |
+| Fallback | Windows only `src/CfdWorkbench.Analysis/LiveGpu/D3d11ComputeContext.cs:60` (`OperatingSystem.IsWindows`): hardware, then WARP. A null device allocates the managed arrays `src/CfdWorkbench.Analysis/LiveGpu/D3d11ComputeContext.cs:79` (`DriverTypeHardware`) `src/CfdWorkbench.Analysis/LiveGpu/D3d11ComputeContext.cs:99` (`DriverTypeWarp`) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:224` (`cpuFA`) | Verified |
 | Not the verdict bundle | `ActiveFreshFlowBundle` returns null unless `IsLiveGpuSimulation` is false `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml.cs:3344` (`IsLiveGpuSimulation: false`) | Verified |
 | Registration on load | `[ModuleInitializer]` calls `RegisterDefault` with `LiveGpuLbmSimulator` `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuModuleInitializer.cs:12` (`ModuleInitializer`) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuModuleInitializer.cs:15` (`RegisterDefault`) | Verified |
 
@@ -57,7 +57,7 @@ Only options a repository document already records. Deleting the blend is still 
 
 On this base the qualitative label is not what the strings do. The status line and the HUD print the blended Cl and Cd. Neither badge contains the word qualitative. That break is FR-new-LG-1 and FR-new-LG-6. The blend line itself is unchanged.
 
-The proposal's inventory sentence says the tier is stopped before a Studio confirm. The code writes the confirm, then stops the tier, then starts the solve task. That break is FR-new-LG-13.
+`/solve` stops the tier when the command opens, before a confirm (`src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml.cs:1311` (`StopLiveGpuFlow`)), and that stop disposes the simulator (`src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.LiveGpu.cs:1106` (`liveGpuSimulator = null`)). The proposal's inventory sentence says the tier is stopped before a Studio confirm. On the confirm path the code writes the confirm, then stops the tier only if it is active again, then calls `BeginSidePaneRun`. The solve task is the next line. That second stop matters only if the tier was restarted. That break is FR-new-LG-13.
 
 The turbulence label says regularized Smagorinsky LES and an immersed SDF wall. The opened collision is the BGK line in the table. That break is FR-new-LG-3.
 
