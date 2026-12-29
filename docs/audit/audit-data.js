@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T18:21:29Z",
+  "generated": "2026-12-29T18:32:56Z",
   "audit": [
     {
       "actor": null,
@@ -58233,6 +58233,21 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T18:19:40Z",
       "duration_seconds": 109.0
+    },
+    {
+      "id": "al-01MB1H7AWTT826T665MNJ505DD",
+      "shortname": "another thing i forgot to ask for - when I am in 'edit a section' i woul…",
+      "datetime": "2026-12-29T18:32:55Z",
+      "session": "prompt-log",
+      "prompt": "another thing i forgot to ask for - when I am in 'edit a section' i would like to be able to 'thicken' or 'thin' a foil... e.g. take a foil from the catalog and make it thicker but maintain the general shape... either by 'n' mm or by % of root chord. The properties shows thickness but it is not editable",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
@@ -63840,6 +63855,24 @@ window.AUDIT_DATA = {
       "to": "fable-owner-8w",
       "kind": "decision-request",
       "ref": "req-01MB1CMD7J7DB6CJVBA3ZZVKFY",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1GJS3HX2HA3BAPWY0E51PD",
+      "ts": "2026-12-29T18:21:42Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB1CMD7J7DB6CJVBA3ZZVKFY",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB1H34CAGFFAWXT012Y95FFE",
+      "ts": "2026-12-29T18:30:38Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1H34BY997VB0QDY7XV9ZYV",
       "session": "opus-coord-8w"
     }
   ]
