@@ -26,6 +26,8 @@ summary: >-
   GoalFeasibility evaluation with honest Unavailable polar cells, CLI seed & inspect --json hash parity,
   and non-modal Desktop Setup workspace (Setup | CAD | Analysis | Sweeps) covering all 6 hard states,
   no-key AI-02 slot (COPY-53), DESIGN.md COPY-728..749, and T1..T14 red-first verification.
+review-suggested:
+  - { by: adr-foildsl-authority, on: 2026-12-29, reason: "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code." }
 ---
 
 # Native implementation proof pack: Area 1 Setup & Goal State (`SET-BUILD`)

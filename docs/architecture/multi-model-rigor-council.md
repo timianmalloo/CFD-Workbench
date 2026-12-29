@@ -20,6 +20,8 @@ summary: >-
   Two or three evaluated frontier models propose and challenge wing designs. A local engine verifies
   every finding against measured results and preserves the evidence needed to reproduce a pick.
   Four delivery slices extend the existing assistant, CLI and Studio while keeping offline design available.
+review-suggested:
+  - { by: adr-foildsl-authority, on: 2026-12-29, reason: "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code." }
 ---
 
 # Multi-Model Rigor Council for foil design
