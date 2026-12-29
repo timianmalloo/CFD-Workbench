@@ -23427,7 +23427,7 @@ window.DOCS_INDEX = {
       "phase": "specification: stage 1 of XS r4a (Ruling 392 D1), documents only; the non-author read is pending",
       "reviewBy": "2027-06-29",
       "reviewSuggested": [],
-      "summary": "One row for each limit of FoilDSL and each named feature of a real foil: held, approached with more stations, or not held, with the line that decides it. Nothing was measured. The language holds the usual wing. It does not hold two different halves, an upright tip, a rational surface or a free tip cap. More stations help only the section shape, and the product certifies at most six different sections, far below the 4,096 of the language. A second table gives the smallest extension that would hold each open row.",
+      "summary": "One row for each limit of FoilDSL and each named feature of a real foil: held, approached with more stations, not held or not settled, with the line that decides it. Nothing was measured. \"Held\" is exact only for a shape that is already a spline of the language's degree and point count. The product stops earlier: its proof carries at most six profile definitions, and analysis refuses a tip chord under its minimum. A second table lists the extensions, with the author's class and the class of the computational-geometry lens.",
       "tags": [
         "foildsl",
         "cad-import",
@@ -23450,7 +23450,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "826c2956b1eeac8ec894ac4a499b668310fe5341c5d702204a47ddb5714e64ce"
+      "sourceSha256": "e56d6f719a499a6506fcaf89b68f5756d1476ca747b9f34395723d8a1b12a6dc"
     },
     {
       "id": "proof-fr057-structured-wing",
@@ -36510,5 +36510,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "1f2521c215eb30687fe2f07016bd7e2bb2d462d634eebceb5681531b7704bb49"
+  "graphSha256": "5deff962ae4f9b5a3cfcce1c91b9dfb17c9624e647ea77196399ccb1e148fe5f"
 };
