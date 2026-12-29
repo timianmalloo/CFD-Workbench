@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T14:03:52Z",
+  "generated": "2026-12-29T14:36:31Z",
   "audit": [
     {
       "actor": null,
@@ -57975,6 +57975,21 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB13PESKTZ1YW4S93FKPEN9Y",
+      "shortname": "add codex as a harness to delegate to / you can use gpt-6.3 Astra and gp…",
+      "datetime": "2026-12-29T14:36:31Z",
+      "session": "prompt-log",
+      "prompt": "add codex as a harness to delegate to / you can use gpt-6.3 Astra and gpt-6.2 sol for tasks",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
@@ -63474,6 +63489,24 @@ window.AUDIT_DATA = {
       "to": "fable-owner-8w",
       "kind": "decision-request",
       "ref": "req-01MB10Q9RRMWXBP983Y3KS9DA2",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB11VN8NWN4GTH25H5EQY6BY",
+      "ts": "2026-12-29T14:04:24Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB10Q9RRMWXBP983Y3KS9DA2",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB132HEBG9XJF4J2T4Q4A3D9",
+      "ts": "2026-12-29T14:25:38Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB132HDWSCXF7KPGQB9TP8JN",
       "session": "opus-coord-8w"
     }
   ]
