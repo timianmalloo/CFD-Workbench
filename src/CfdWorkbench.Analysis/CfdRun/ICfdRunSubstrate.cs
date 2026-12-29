@@ -116,7 +116,9 @@ public interface ICfdRunSubstrate
 public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
 {
     /// <summary>How long a cancelled solve may take to write its last state and stop by itself before it is terminated.</summary>
-    internal static readonly TimeSpan WriteNowWait = TimeSpan.FromSeconds(5);
+    // simplify: 2 s, so with the runner's 2 s grace the solver ends inside the spec's 5 s (cli-centric-cfd-studio.md, Stop Run). A large
+    // case may not finish its write in that time; raise it when a ruling lets a cancel take longer.
+    internal static readonly TimeSpan WriteNowWait = TimeSpan.FromSeconds(2);
 
     private readonly SolverLauncher launcher;
     private readonly IProcessRunner processRunner;
@@ -545,8 +547,8 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     }
 
     /// <summary>
-    /// Cancel inside the distro. A step that still runs is cancelled and ends first (a solve writes its last state, FR-211). Then SIGTERM to every process whose command line holds the run key, a bounded wait, then
-    /// SIGKILL to any survivor (<see cref="SubstrateCancelResult.TreeKillEscalated"/> is true only then), then a scan.
+    /// Cancel inside the distro. A step that still runs is cancelled and ends first (a solve is asked to write its last state, FR-211).
+    /// Then SIGTERM to every process whose command line holds the run key, a bounded wait, then SIGKILL to any survivor (<see cref="SubstrateCancelResult.TreeKillEscalated"/> is true only then), then a scan.
     /// </summary>
     public async Task<SubstrateCancelResult> CancelRunAsync(string runKey, TimeSpan boundedWait, CancellationToken ct)
     {

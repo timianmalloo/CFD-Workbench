@@ -468,6 +468,9 @@ public sealed class CfdCasePipelineService
                 preSolveMeshGate, null, resources, null, events, [], cancelRes);
         }
 
+        // FR-211: the runner's time limit ends wsl.exe only; the run's processes are ended inside the distro.
+        var killed = solveStep.TimedOut ? await ExecuteCancelEscalationAsync(runKey, cancelBoundedWait) : null;
+
         // FR-210: a clean exit without the solver's output has no evaluated banner and no evaluated bounding, so it fails here. A step that
         // failed keeps its own reason (the time limit, a named step): a killed solver often leaves no output.
         bool outputLost = string.IsNullOrWhiteSpace(solveStep.StandardOutput);
@@ -479,14 +482,12 @@ public sealed class CfdCasePipelineService
                 events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), banner.CauseCode ?? "smoke.banner",
                     outputLost ? SolverOutputLost : banner.Reason);
                 return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
-                    preSolveMeshGate, null, resources, null, events, [], null);
+                    preSolveMeshGate, null, resources, null, events, [], killed);
             }
         }
 
         if (solveStep.ExitCode != 0)
         {
-            // FR-211: the runner's time limit ends wsl.exe only; the run's processes are ended inside the distro.
-            var killed = solveStep.TimedOut ? await ExecuteCancelEscalationAsync(runKey, cancelBoundedWait) : null;
             string reason = solveStep.TimedOut
                 ? string.Create(CultureInfo.InvariantCulture, $"The solve was stopped at its time limit after {solveStep.DurationMs / 3.6e6:0.0} h; its partial outputs are kept.")
                 : solveStep.FailureReason is { Length: > 0 } named ? named : string.Format(CultureInfo.InvariantCulture, SolveExitFormat, solveStep.ExitCode);

@@ -544,10 +544,17 @@ internal static class CfdRunPipelineTests
             Console.WriteLine("KILL_COMMAND " + (distro.Commands.FirstOrDefault(c => c.Contains("-TERM", StringComparison.Ordinal)) ?? "(none)"));
             Equal(true, distro.Commands.Contains(kill), "the in-distro kill reached the runner: " + string.Join(" | ", distro.Commands));
             Equal(true, outcome.CancelResult is { SubstrateKillSent: true, OrphanScan.Clean: true }, "the outcome carries the kill and the scan");
+
+            // A timed-out solver whose output fails the banner check is ended too.
+            var wrong = new FakeDistro(solve: (_, _) => Task.FromResult(new ProcessRunResult(-1, "Build  : _other-20260301\n", "", Cancelled: false, TimedOut: true, DurationMs: 5)));
+            new CfdCasePipelineService(session, new LocalSolve(root + "-wrong", wrong))
+                .ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+            Equal(true, wrong.Commands.Contains(kill), "the kill does not depend on the banner: " + string.Join(" | ", wrong.Commands));
         }
         finally
         {
-            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            foreach (string dir in new[] { root, root + "-wrong" })
+                if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
     }
 
@@ -592,16 +599,16 @@ internal static class CfdRunPipelineTests
 
             // No solver to ask (pkill matches nothing): the cancel does not wait for a write.
             using var cancelNone = new CancellationTokenSource();
+            var waited = new Stopwatch();
             var none = new FakeDistro(solve: async (_, ct) =>
             {
                 cancelNone.CancelAfter(20);
-                try { await Task.Delay(Timeout.Infinite, ct); } catch (OperationCanceledException) { }
+                try { await Task.Delay(Timeout.Infinite, ct); } catch (OperationCanceledException) { waited.Stop(); }
                 return new ProcessRunResult(-1, "", "", Cancelled: true, TimedOut: false, DurationMs: 5);
-            }) { SolverMatches = false };
-            var watch = Stopwatch.StartNew();
+            }, onCommand: c => { if (c.Contains("pkill -30", StringComparison.Ordinal)) waited.Start(); }) { SolverMatches = false };
             new CfdCasePipelineService(session, new LocalSolve(root + "-none", none))
                 .ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512, ct: cancelNone.Token).GetAwaiter().GetResult();
-            Equal(true, watch.Elapsed < LocalCfdRunSubstrate.WriteNowWait, $"no wait without a solver to ask ({watch.ElapsedMilliseconds} ms)");
+            Equal(true, waited.ElapsedTicks > 0 && waited.Elapsed < LocalCfdRunSubstrate.WriteNowWait, $"no wait without a solver to ask ({waited.ElapsedMilliseconds} ms)");
         }
         finally
         {
