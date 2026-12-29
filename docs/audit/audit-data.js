@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T19:14:46Z",
+  "generated": "2026-12-29T19:15:20Z",
   "audit": [
     {
       "actor": null,
@@ -58347,6 +58347,21 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB1KN042NR6DFP8A1TN5F5NK",
+      "shortname": "also in edit section ... i should be able to modify the projected camber…",
+      "datetime": "2026-12-29T19:15:20Z",
+      "session": "prompt-log",
+      "prompt": "also in edit section ... i should be able to modify the projected camber line and that morphs the overal foil shape accordingly",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
@@ -64062,6 +64077,15 @@ window.AUDIT_DATA = {
       "to": "fable-owner-8w",
       "kind": "decision-request",
       "ref": "req-01MB1K6JPSXBAASBSXKWVTVPCN",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1KM2AWZYVY9PV0FHP2TM23",
+      "ts": "2026-12-29T19:14:50Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1KM2A95S40P6YF5J9W7SPN",
       "session": "opus-coord-8w"
     }
   ]
