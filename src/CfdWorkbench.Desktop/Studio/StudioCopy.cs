@@ -680,4 +680,11 @@ public static class StudioCopy
 
     public static string AboveBriefSpeed(double maximumKnots) =>
         string.Create(System.Globalization.CultureInfo.InvariantCulture, $" \u00B7 above your {maximumKnots:0.#} kn maximum"); // COPY-1901
+
+    // FR-205: a candidate that failed its checks is shown, never opened.
+    public const string WingNoCandidateToShow = "No checked candidate to show. A local seed can be put in the command line instead."; // COPY-1902
+    public const string WingStageSeedLabel = "Put a local seed in the command line"; // COPY-1903
+
+    public static string WingShownForReview(string slug, string reason) =>
+        $"Shown for review only: {slug}. {reason} Your wing is unchanged; the next command shows it again."; // COPY-1904
 }

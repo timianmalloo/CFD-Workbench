@@ -184,7 +184,8 @@ public static class StudioWave5SeamlessUxTests
             True(studio.CommandInput.Text!.Contains("784") && StudioSlashCommandParser.Parse(studio.CommandInput.Text).IsValid, studio.CommandInput.Text!);
             pane.NextActions.ActionButtons[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             PropertiesViewTests.WaitIdle(controller, window);
-            Equal(c.SurfaceHash, controller.Inspection?.Authored.Binding.SurfaceHash);
+            True(controller.Inspection is null && studio.StreamEntries[^1].Summary.Contains("Your wing is unchanged"),
+                "FR-205: a candidate that failed its checks is shown, not opened");
         }
         finally { window.Close(); }
     }

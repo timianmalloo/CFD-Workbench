@@ -349,7 +349,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             latestLocalEval = null;
             latestNarrative = null;
             lastObservedSurfaceHash = null;
-            FlowViewport.CandidateSurface = null;
+            FlowViewport.CandidateSurface = reviewSurface;
             latestProofState = StudioProofLedger.EvaluateGates(null, null, false);
             if (UxState is not (StudioUxState.Grilling or StudioUxState.Error or StudioUxState.Offline))
                 SetUxState(StudioUxState.Empty);
@@ -384,7 +384,10 @@ public sealed partial class StudioWorkspaceView : UserControl
         bool hadPreviousHash = lastObservedSurfaceHash is not null;
         bool geometryChanged = !string.Equals(lastObservedSurfaceHash, surfaceHash, StringComparison.Ordinal);
         if (geometryChanged)
+        {
             suppressedLocalPreviewSurfaceHash = null;
+            EndCandidateReview();
+        }
         lastObservedSurfaceHash = surfaceHash;
 
         // UX-STU-2: when Manual Workbench mutates the foil while outside Studio, append a 1-line CLI receipt.
@@ -413,7 +416,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                             (FlowViewport.Bundle is { IsLiveGpuSimulation: true } shownGpu &&
                              !string.Equals(shownGpu.Provenance.SurfaceHash, surfaceHash, StringComparison.Ordinal)));
         FlowViewport.IsFlowStale = bundleStale;
-        FlowViewport.CandidateSurface = ResolveCandidateSurface(inspection.Authored.Binding.SourceHash, surfaceHash, ord);
+        FlowViewport.CandidateSurface = reviewSurface ?? ResolveCandidateSurface(inspection.Authored.Binding.SourceHash, surfaceHash, ord);
 
         if (geometryChanged || latestLocalEval is null || !string.Equals(latestLocalEval.SurfaceHash, surfaceHash, StringComparison.Ordinal))
         {
@@ -559,6 +562,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (IsLiveGpuActive && !bundle.IsLiveGpuSimulation)
             StopLiveGpuFlow(restoreStaticPreview: false);
         latestFlowBundle = bundle;
+        EndCandidateReview();
         FlowViewport.Bundle = bundle;
         if (stiffness is not null)
             FlowViewport.StiffnessGhost = stiffness;
@@ -599,6 +603,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (frame.Snapshot is { } snap)
         {
             latestFlowBundle = snap;
+            EndCandidateReview();
             FlowViewport.Bundle = snap;
             bool staleSnap = controller?.Inspection is { } insp &&
                              !string.Equals(snap.Provenance.SurfaceHash, insp.Authored.Binding.SurfaceHash, StringComparison.Ordinal);
@@ -708,6 +713,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         if (batchCommands.Count == 0)
             return new StudioCommandOutcome(false, false, "empty", "Enter a command or plain-English instruction.");
 
+        EndCandidateReview();
         var sw = Stopwatch.StartNew();
 
         // Cohesive plain-English brief, comparative edit grilling reply, or Stage 1 / Stage 2 inline reply.
@@ -5210,7 +5216,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             return;
         }
 
-        if (IsSolveRunning || confirmingSolve || IsLiveRunActive || IsLiveGpuActive || restoreFlowInFlight)
+        if (IsSolveRunning || confirmingSolve || IsLiveRunActive || IsLiveGpuActive || restoreFlowInFlight || reviewSurface is not null)
             return;
 
         if (latestFlowBundle is not null || FlowViewport.Bundle is { IsLocalSynthesis: false })

@@ -249,7 +249,7 @@ public static class StudioWingReviewTests
                 var shown = viewport.CandidateSurface;
                 Require(shown != null && !ReferenceEquals(shown, shownBefore) && viewport.Bundle is null, "The candidate is not in the 3D view.");
                 Require(f.Studio.StreamEntries[^1].Summary.Contains("Your wing is unchanged"), "The receipt must say it is a preview: " + f.Studio.StreamEntries[^1].Summary);
-                f.Execute("/help");
+                f.Execute("/history");
                 Require(seed ? viewport.CandidateSurface is { } own && !ReferenceEquals(own, shown) : viewport.CandidateSurface is null,
                     "The next command shows the open wing again.");
             }

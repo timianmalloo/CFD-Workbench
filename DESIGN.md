@@ -1638,6 +1638,9 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-1823 | A request did not match what you approved, so it was not sent. Start the council again. — proposed — w4-4-desktop-ui, 2026-12-21 (FR-195 consent mismatch refusal; `StudioCopy.CouncilConsentMismatch`) |
 | COPY-1900 | · below your `<n>` kn minimum — proposed — st-r1, 2026-12-29 (FR-196: the end of the setup's quick answer when the Live GPU speed is under the brief's lowest speed; `StudioCopy.BelowBriefSpeed`) |
 | COPY-1901 | · above your `<n>` kn maximum — proposed — st-r1, 2026-12-29 (FR-196: the same, over the brief's highest speed; `StudioCopy.AboveBriefSpeed`) |
+| COPY-1902 | No checked candidate to show. A local seed can be put in the command line instead. — proposed — st-r1, 2026-12-29 (FR-205: the gap review when no candidate's geometry passes its integrity check; `StudioCopy.WingNoCandidateToShow`) |
+| COPY-1903 | Put a local seed in the command line — proposed — st-r1, 2026-12-29 (FR-205: its action; `StudioCopy.WingStageSeedLabel`) |
+| COPY-1904 | Shown for review only: `<slug>`. `<failed checks>` Your wing is unchanged; the next command shows it again. — proposed — st-r1, 2026-12-29 (FR-205: the receipt of "Load closest candidate into 3D view"; `StudioCopy.WingShownForReview`) |
 
 <!-- COPY-440 to COPY-457 are the ids Ruling 160 reserved for the Windows save-picker dialogs (`docs/mockups/w2-save-picker.md`). W-2 B2 built S2 (440, 442, 445), S3 (441, 443, 445; Ruling 253), the fail-closed dialog (454, 457) and the silent default folder `%USERPROFILE%\CFD Workbench`; 444, 446 to 449 and 455 stay reserved for the Clear unfinished save flow (Ruling 253); 450 to 453 and 456 are the picker-status lines, which are not built. Ruling 253 W2-Q2 adds a Windows save-refusal sentence later, on the next free id after the A3 build; COPY-31W is known to be false on Windows until then. -->
 
