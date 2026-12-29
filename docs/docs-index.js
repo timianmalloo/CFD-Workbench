@@ -14459,7 +14459,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "625541326bc1a2ba6665f6eaba5238ee31f44a018311ec6060482a83147ba5d9"
+      "sourceSha256": "5e276b138888747d758bddd12dd7fc665a92aa73cbce1721e99469bbea62e0a4"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -19538,6 +19538,54 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "6bf6faeb5edc5bcf6cbfb66014bf1eac12b194fa794531bd961c4ea868c683e7"
+    },
+    {
+      "id": "plan-su2-next-sessions",
+      "path": "docs/plans/su2-next-sessions.md",
+      "title": "SU2 in the next sessions: one matched section case, then one gradient check",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@xs-r1c",
+      "phase": "planning",
+      "reviewBy": "2027-01-28",
+      "reviewSuggested": [],
+      "summary": "What SU2 work could run after stage 0, for the next Owner to rule. First a mesh route and an acceptance band with a source; then stage 1a, SU2 against the existing OpenFOAM section case; then stage 1b, one gradient against central differences. Recommended: fund only the mesh route and the band, then rule again. SU2 stays an unsupported backend.",
+      "tags": [
+        "su2",
+        "openfoam",
+        "adjoint",
+        "section",
+        "verification",
+        "plan"
+      ],
+      "links": [
+        {
+          "to": "proof-su2-stage0",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-solver-resilience-and-council",
+          "rel": "refines"
+        },
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-w6a-valid-case-receipts",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-solver-time",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "5552091ba8b971a4ab469ff66c3a7805986e8112aed9642dd5fb2d228619409e"
     },
     {
       "id": "plan-win-openfoam-gpu-qualification",
@@ -27793,7 +27841,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "12c29dee10c6f89bf77ef006990e3653c8ce8e0c3ff731549113181480ce5889"
+      "sourceSha256": "a13e97eb4cccbd9f573661362aae0e11dec9bed9f5b7b39f061c781f34fda3c5"
     },
     {
       "id": "proof-swp-old-build",
@@ -36307,6 +36355,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-status-bar"
     },
     {
+      "id": "surface-plans-su2-next-sessions",
+      "path": "docs/plans/su2-next-sessions.html",
+      "title": "Su2 Next Sessions",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "plan-su2-next-sessions"
+    },
+    {
       "id": "surface-plans-t21-harness-hygiene",
       "path": "docs/plans/t21-harness-hygiene.html",
       "title": "T21 Harness Hygiene",
@@ -36467,5 +36523,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "7fbe843ab88e4d136b8bddd8bb6bdcf89824bf47a4695262b1f660ef8f7c344a"
+  "graphSha256": "324fcc6f43f26c4ccb571067d1fd3dab2e5670eac5e4835028f00f922d56758d"
 };
