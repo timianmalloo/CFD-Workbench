@@ -1146,6 +1146,41 @@ window.DOCS_INDEX = {
       "sourceSha256": "93bd946e42c7d7936313adce159d8da0b742bf427384bdd14e533658efdb0770"
     },
     {
+      "id": "adr-0021-live-gpu-preview-tier",
+      "path": "docs/adr/0021-live-gpu-preview-tier.md",
+      "title": "ADR-0021: Live GPU qualitative preview tier",
+      "type": "adr",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "review — Ruling 381 D5",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "The Live GPU path at commit 04eeca62 is a qualitative D3Q19 preview, separate from the OpenFOAM tier. FR-206 sets that every shown number carries that label. On this base the status line still prints the blended coefficients. The output is not a stored verdict.",
+      "tags": [
+        "adr",
+        "live-gpu",
+        "lbm",
+        "d3q19",
+        "preview"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
+          "rel": "depends-on"
+        },
+        {
+          "to": "live-gpu-tier-review",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "2f5d43432eb5e8bcf4b15e5ad8177fd723f95dcf3cc30fefa40b2f55f9289f2f"
+    },
+    {
       "id": "adr-application-project-contract",
       "path": "docs/adr/0004-application-project-contract.md",
       "title": "Native-v1 immutable receipts and bounded admission",
@@ -8906,6 +8941,41 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "94076f9b8475d3aed6705216cf7c3bace587fb93a77132f06e59eedcfdd5299d"
+    },
+    {
+      "id": "live-gpu-tier-review",
+      "path": "docs/reviews/live-gpu-tier-review.md",
+      "title": "Live GPU tier review (base 04eeca62)",
+      "type": "doc",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "review",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "Review of the Live GPU D3Q19 preview at commit 04eeca62. The printed lift mixes a steady low-order estimate with a lattice pressure integral. Lattice speed and relaxation do not follow the wing. CPU and GPU share the collide-stream step and differ in field harvest. No searched run, optimizer, council, or extractor root stores the tier as a solved result.",
+      "tags": [
+        "live-gpu",
+        "lbm",
+        "d3q19",
+        "preview",
+        "review"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev3",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-solver-resilience-and-council",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ae7f6f29df88c453ca57a1f9e7efb707094a28eba5a3e6357841423268c270fe"
     },
     {
       "id": "mockup-ai-guided-design-notebook",
@@ -34502,6 +34572,14 @@ window.DOCS_INDEX = {
       "artifactId": "adr-0020-compute-mediated-multi-model-rigor-council"
     },
     {
+      "id": "surface-adr-0021-live-gpu-preview-tier",
+      "path": "docs/adr/0021-live-gpu-preview-tier.html",
+      "title": "0021 Live Gpu Preview Tier",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "adr-0021-live-gpu-preview-tier"
+    },
+    {
       "id": "surface-knowledge-hydrofoil-workbench-06b-public-domain-and-parametric-hydrofoil-catalog",
       "path": "docs/knowledge/hydrofoil-workbench/06b-public-domain-and-parametric-hydrofoil-catalog.html",
       "title": "06B Public Domain And Parametric Hydrofoil Catalog",
@@ -35081,6 +35159,14 @@ window.DOCS_INDEX = {
       "artifactId": "investigation-foil1-meshing-and-wingfoil-sizing"
     },
     {
+      "id": "surface-reviews-live-gpu-tier-review",
+      "path": "docs/reviews/live-gpu-tier-review.html",
+      "title": "Live Gpu Tier Review",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "live-gpu-tier-review"
+    },
+    {
       "id": "surface-reviews-local-sweeps-native",
       "path": "docs/reviews/local-sweeps-native.html",
       "title": "Local Sweeps Native",
@@ -35631,5 +35717,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "bfae14cae164d33ccc39b1d0cd7d26a1f861bbcaeef6208206169dc69ab5c56a"
+  "graphSha256": "5390e99dd09e24ada2eeab25d8678f5e597b5914510edb7d38138ade51b2f25c"
 };
