@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T20:32:03Z",
+  "generated": "2026-12-29T21:09:57Z",
   "audit": [
     {
       "actor": null,
@@ -58551,6 +58551,33 @@ window.AUDIT_DATA = {
       "duration_source": "session-start-hook",
       "started_at": "2026-12-29T20:31:08Z",
       "duration_seconds": 55.0
+    },
+    {
+      "id": "al-01MB1T6VET7G4GGB88Z71DJXC7",
+      "shortname": "gv-r3b-governance-documents",
+      "datetime": "2026-12-29T21:09:57Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/gv-r3b-governance-documents into main",
+      "summary": "Wave 1 (Rulings 387 to 389, 393): part B of the governance round re-anchors the architecture document's citations after the Studio and Mesher joins, dates the drift rows that the code has since resolved, corrects eighteen line numbers in the claim tables of ADR-0014 (numbers only), and sets the backlog rows FR-201 and FR-216 to in part, naming what MS r1 did and what stays queued in MS r2. Author Opus 5.6. Reads: Fable 5.2 of record PASS (26 Verified rows sampled, three tools tested with mutations), then PASS-WITH-CONDITIONS on the delta after main was merged in, both status cells then completed; the CFD numerical verification lens PASS-WITH-CONDITIONS, its condition queued in GV r3c part A (Ruling 394). The architecture check does not read ADRs: a finding for the Owner. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Make the architecture document and the governance records true to the code on main",
+      "done_when": "The Release test ring and the document and architecture checks pass on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T20:50:34Z",
+      "duration_seconds": 1163.0
     }
   ],
   "changes": [
@@ -64392,6 +64419,24 @@ window.AUDIT_DATA = {
       "to": "opus-coord-8w",
       "kind": "ruling",
       "ref": "req-01MB1NNVD5K5Z12N9DVY12TWAH",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB1RJ8BBXR20S747TPDJRW9M",
+      "ts": "2026-12-29T20:41:13Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB1P0BRP26VW289ZXW3STPM2",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB1RJS65SGHQ9P77HW6S0F4V",
+      "ts": "2026-12-29T20:41:31Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB1P5QRZT5S6JAZC1MDY1Y71",
       "session": "fable-owner-8w"
     }
   ]
