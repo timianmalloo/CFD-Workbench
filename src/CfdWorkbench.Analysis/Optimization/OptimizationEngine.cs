@@ -881,7 +881,7 @@ public sealed class OptimizationEngine
         double? baseObj = evaluations.Count > 0 && evaluations[0].Feasible ? evaluations[0].ObjectiveScalar : null;
         string rung = definition.Tier == SweepRecords.TierEstimator
             ? OptimizationRecords.LadderRungSurrogateCandidate
-            : OptimizationRecords.LadderRungVlmChecked;
+            : OptimizationRecords.LadderRungVlmStripEvaluated;
 
         // Deduplicate by SurfaceHash keeping earliest evaluation index.
         var unique = new List<OptimizationEvaluation>();

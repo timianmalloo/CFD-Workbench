@@ -85,7 +85,9 @@ public static class OptimizationCopy
 
     public static string LadderRungLabel(string rung) => rung switch
     {
-        Core.OptimizationRecords.LadderRungVlmChecked => "vlm-checked (COMMIT-01 rung 2)",
+        // FR-224: the stored older value names the same check, so it reads the same; no COMMIT-01 rung was earned by it.
+        Core.OptimizationRecords.LadderRungVlmStripEvaluated or Core.OptimizationRecords.LadderRungVlmCheckedStored =>
+            "vlm-strip-evaluated (by the search itself; not re-checked)", // COPY-2150
         Core.OptimizationRecords.LadderRungSurrogateCandidate => "surrogate-candidate (COMMIT-01 rung 1)",
         _ => rung
     };
