@@ -1,0 +1,60 @@
+using System.Globalization;
+using CfdWorkbench.Core.Studio;
+
+namespace CfdWorkbench.Analysis.LiveGpu;
+
+/// <summary>
+/// What the Live GPU tier may write as a number (Ruling 385 D3 and D4, Ruling 387): the steady low-order lift, and the minimum Cp and
+/// critical speed as a screen, each with its words in the same string and only where the steady estimate holds. The lattice is a picture;
+/// none of its numbers is written. Never store, rank, compare or gate on any of them.
+/// </summary>
+public static class LiveGpuEstimate
+{
+    /// <summary>The range of effective angles (angle of attack plus pitch) that the panel anchors span; outside it the estimate extrapolates.</summary>
+    public const double MinAlphaDeg = -4.0, MaxAlphaDeg = 6.0;
+
+    public const string ScreenWords = "screen only, not a prediction; may read too safe"; // COPY-1925
+    public const string NotShown = "steady estimate not shown: it covers -4 to +6 degrees without yaw"; // COPY-1924
+    public const string ScreenNotShown = "minimum Cp, critical speed and shear reversal not shown: the screen covers -4 to +6 degrees without yaw"; // COPY-1926
+    public const string GridLimit = "The picture is computed on a grid that is not to scale along the span."; // COPY-1927
+    public const string DensityChange = "density change per step"; // COPY-1928
+    public const string ColoursOnly = "colours only, no scale"; // COPY-1929
+    public const string ReversalScreen = "screen: possible shear reversal, not a prediction"; // COPY-1930
+    public const string NoReversalScreen = "screen: no shear reversal found, not a prediction"; // COPY-1931
+    public const string SuctionPinTitle = "Screen: peak suction"; // COPY-1932
+    public const string ReversalPinTitle = "Screen: possible shear reversal"; // COPY-1933
+    public const string RecoveryPinTitle = "Screen: steep pressure recovery"; // COPY-1934
+
+    public static bool Covers(double effectiveAlphaDeg, double yawDeg) =>
+        effectiveAlphaDeg >= MinAlphaDeg - 1e-9 && effectiveAlphaDeg <= MaxAlphaDeg + 1e-9 && Math.Abs(yawDeg) < 1e-9;
+
+    /// <summary>The tier's one lift number, or the words that say why there is none.</summary>
+    public static string Headline(LiveGpuSimulationTelemetry telemetry)
+    {
+        ArgumentNullException.ThrowIfNull(telemetry);
+        return telemetry.ClSteady is not { } cl ? "steady estimate not recorded" // COPY-1907
+            : !Covers(telemetry.EffectiveAlphaDeg, telemetry.YawDeg) ? NotShown
+            : string.Create(CultureInfo.InvariantCulture, $"Cl {cl:0.00}, steady estimate, deep water, no stall"); // COPY-1906
+    }
+
+    /// <summary>True when a Live GPU bundle was assembled inside the screen's range: the simulator leaves its minimum Cp out elsewhere.</summary>
+    public static bool Screens(FlowArtifactBundle bundle) => bundle is { IsLiveGpuSimulation: true, MinCp: not null };
+
+    public static string Reversal(bool covered, bool found) => !covered ? ScreenNotShown : found ? ReversalScreen : NoReversalScreen;
+
+    public static string CriticalSpeed(bool covered, double? knots, double? depthMeters) =>
+        covered ? $"{Speed(knots, depthMeters)}, {ScreenWords}" : ScreenNotShown; // COPY-1935
+
+    public static string MinCp(bool covered, double? minCp) =>
+        covered && minCp is { } cp ? string.Create(CultureInfo.InvariantCulture, $"min Cp {cp:0.00}, {ScreenWords}") : ScreenNotShown; // COPY-1936
+
+    /// <summary>The minimum Cp and the critical speed in one string.</summary>
+    public static string Screen(bool covered, double? minCp, double? knots, double? depthMeters) =>
+        covered && minCp is { } cp ? string.Create(CultureInfo.InvariantCulture, $"min Cp {cp:0.00}, {Speed(knots, depthMeters)}, {ScreenWords}") : ScreenNotShown;
+
+    private static string Speed(double? knots, double? depthMeters)
+    {
+        string depth = depthMeters is { } m ? string.Create(CultureInfo.InvariantCulture, $"at {m * 100.0:0} cm depth") : "at a depth not recorded";
+        return knots is { } kn ? string.Create(CultureInfo.InvariantCulture, $"critical speed {kn:0} kn {depth}") : $"no critical speed found {depth}";
+    }
+}

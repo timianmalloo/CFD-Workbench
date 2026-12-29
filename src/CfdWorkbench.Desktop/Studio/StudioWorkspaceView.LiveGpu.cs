@@ -632,9 +632,11 @@ public sealed partial class StudioWorkspaceView
 
     private void ShowLiveGpuSectionCp(FlowArtifactBundle liveFlow, FlowSectionSlice? slice)
     {
-        if (slice is null)
+        // The chart's axis reads as the minimum Cp, so it follows that number's range.
+        bool screened = LiveGpuEstimate.Screens(liveFlow);
+        if (slice is null || !screened)
         {
-            SectionCpStateText.Text = SectionCpNoSection;
+            SectionCpStateText.Text = screened ? SectionCpNoSection : LiveGpuEstimate.ScreenNotShown;
             SectionCpStateText.IsVisible = true;
             SectionCpPlot.Clear();
             ShowPlottedValues();
@@ -849,11 +851,11 @@ public sealed partial class StudioWorkspaceView
                 var dims = sim.GridDimensions;
                 string stateWord = isLiveGpuPaused ? "paused" : "running";
                 string metricsPart = latestLiveGpuFrame is { } f
-                    ? " · " + StudioCopy.LiveGpuSteadyEstimate(f.Telemetry)
+                    ? " · " + LiveGpuEstimate.Headline(f.Telemetry)
                     : "";
                 string statusText = string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Live GPU preview {stateWord} ({dims.Nx}x{dims.Ny}x{dims.Nz}, step {sim.TotalSteps}, {liveGpuSpeedKnots:0.0} kn, {liveGpuAlphaDeg:+0.0;-0.0;0.0} deg){metricsPart}.");
+                    $"Live GPU preview {stateWord} ({dims.Nx}x{dims.Ny}x{dims.Nz}, step {sim.TotalSteps}, {liveGpuSpeedKnots:0.0} kn, {liveGpuAlphaDeg:+0.0;-0.0;0.0} deg){metricsPart}. {LiveGpuEstimate.GridLimit}");
                 return new StudioCommandOutcome(
                     true,
                     false,
@@ -1240,7 +1242,7 @@ public sealed partial class StudioWorkspaceView
             : "";
         LiveGpuHudText.Text = string.Create(
             CultureInfo.InvariantCulture,
-            $"{backendTag} {tel.Nx}x{tel.Ny}x{tel.Nz} · step {tel.TotalSteps} · {tel.Mlups:0.0} MLUPS · {StudioCopy.LiveGpuSteadyEstimate(tel)}{attitudePart}{pausedSuffix}");
+            $"{backendTag} {tel.Nx}x{tel.Ny}x{tel.Nz} · step {tel.TotalSteps} · {tel.Mlups:0.0} MLUPS · {LiveGpuEstimate.Headline(tel)}{attitudePart}{pausedSuffix}");
     }
 
     private static string FormatLiveGpuSpeed(double speedKnots) =>

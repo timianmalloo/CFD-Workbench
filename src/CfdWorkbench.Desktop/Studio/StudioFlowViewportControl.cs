@@ -326,6 +326,7 @@ public sealed class StudioFlowViewportControl : Control
     private long nextFrameSequence;
     private StudioViewportRenderStats? lastRenderStats;
     private string? lastProvenanceTierBadge;
+    private IReadOnlyList<string> lastDrawnText = [];
     private SKColor[] lastUnshadedFillColors = [];
     private VersionedLegendSnapshot lastLegend = new(0, LegendRenderSnapshot.Empty);
 
@@ -408,6 +409,14 @@ public sealed class StudioFlowViewportControl : Control
     public StudioCamera3D Camera { get; private set; } = StudioCamera3D.FromPreset(StudioCameraPreset.Iso);
     public StudioViewportRenderStats? LastRenderStats => Volatile.Read(ref lastRenderStats);
     public string? LastProvenanceTierBadge => Volatile.Read(ref lastProvenanceTierBadge);
+
+    /// <summary>The captions, callouts and legend of the last frame, for a check of what it says.</summary>
+    internal IReadOnlyList<string> LastDrawnText => Volatile.Read(ref lastDrawnText);
+
+    private static string[] DrawnText(ViewportFrameDrawData d) =>
+        new[] { d.ProvenanceTierBadge, d.PresetHudSummary, d.FlowFieldCaption, d.ColorbarCaption, d.StreamlineCaption, d.DeflectionCaption, d.StatusBanner, d.SlicePillLabel }
+            .Concat(d.OverlayCallouts.Select(c => (string?)c.Text)).Concat(d.CavitationEnvelopes.Select(e => (string?)e.CalloutText))
+            .OfType<string>().Where(t => t.Length > 0).ToArray();
 
     /// <summary>Unshaded fill colors from the last frame, one per surface sample, so a test can read the mapper without the lighting shade.</summary>
     public SKColor[] LastUnshadedFillColors => Volatile.Read(ref lastUnshadedFillColors);
@@ -777,6 +786,7 @@ public sealed class StudioFlowViewportControl : Control
         lastHotspots = built.Hotspots;
         Volatile.Write(ref lastUnshadedFillColors, built.UnshadedFillColors);
         Volatile.Write(ref lastProvenanceTierBadge, built.DrawData.ProvenanceTierBadge);
+        Volatile.Write(ref lastDrawnText, DrawnText(built.DrawData));
         Volatile.Write(ref lastRenderStats, built.Stats);
         return built.Stats;
     }
@@ -800,6 +810,7 @@ public sealed class StudioFlowViewportControl : Control
             lastHotspots = built.Hotspots;
             Volatile.Write(ref lastUnshadedFillColors, built.UnshadedFillColors);
             Volatile.Write(ref lastProvenanceTierBadge, built.DrawData.ProvenanceTierBadge);
+            Volatile.Write(ref lastDrawnText, DrawnText(built.DrawData));
             Volatile.Write(ref lastRenderStats, built.Stats);
 
             if (size.Width > 0 && size.Height > 0)
@@ -1184,6 +1195,8 @@ public sealed class StudioFlowViewportControl : Control
 
             colorbarCaption = FieldMode switch
             {
+                StudioFlowFieldMode.SurfaceCp or StudioFlowFieldMode.WallShear or StudioFlowFieldMode.CavitationVCrit when Bundle is { IsLiveGpuSimulation: true } =>
+                    $"{(FieldMode == StudioFlowFieldMode.SurfaceCp ? "Cp" : FieldMode == StudioFlowFieldMode.WallShear ? "Cf,x" : "Vcrit")}: {LiveGpuEstimate.ColoursOnly}",
                 StudioFlowFieldMode.SurfaceCp => StudioCopy.FormatColorbarRange(-topo.MaxAbsCp, topo.MaxAbsCp, "Cp"),
                 StudioFlowFieldMode.WallShear => StudioCopy.FormatColorbarRange(-ShearScale(topo.MinCfX, topo.MaxCfX), ShearScale(topo.MinCfX, topo.MaxCfX), "Cf,x"),
                 StudioFlowFieldMode.YPlusWall => StudioCopy.YPlusBandsLegend,
@@ -1521,6 +1534,8 @@ public sealed class StudioFlowViewportControl : Control
                             out separationHatchSegments,
                             out separationSegmentCount,
                             out presetHudSummary);
+                        if (enriched.IsLiveGpuSimulation)
+                            presetHudSummary = LiveGpuEstimate.Reversal(LiveGpuEstimate.Screens(enriched), separationSegmentCount > 0);
                     }
                     break;
 
@@ -2448,14 +2463,14 @@ public sealed class StudioFlowViewportControl : Control
                     string gText = FormatCoreCirculation(absGamma);
                     callouts.Add(new CanvasCallout2D(
                         new SKPoint((float)labelProj.ScreenX, (float)labelProj.ScreenY),
-                        $"|\u0393_core| = {gText} m\u00B2/s",
+                        $"|\u0393_core| = {gText} m\u00B2/s" + (enriched.IsLiveGpuSimulation ? ", steady estimate" : ""),
                         UseWarningAccent: false));
                 }
             }
         }
 
         swirlSegments = ringSegs.ToArray();
-        hudSummary = $"|\u0393_core| = {FormatCoreCirculation(maxAbsGamma)} m\u00B2/s (core circulation, Q > 0)";
+        hudSummary = $"|\u0393_core| = {FormatCoreCirculation(maxAbsGamma)} m\u00B2/s (core circulation, {(enriched.IsLiveGpuSimulation ? "steady estimate" : "Q > 0")})";
     }
 
     private static string FormatCoreCirculation(double absGamma) =>
@@ -2560,13 +2575,17 @@ public sealed class StudioFlowViewportControl : Control
                     governing = pocket;
 
                 // Show callout tag on starboard pockets to keep view uncluttered
-                string tag = pocket.EtaEnd >= 0.0 ? callout : "";
+                string tag = pocket.EtaEnd >= 0.0 && !enriched.IsLiveGpuSimulation ? callout : "";
                 envelopes.Add(new PocketEnvelope2D(triPts.ToArray(), triCols.ToArray(), outline, accent, skApex, tag));
                 pocketCount++;
             }
         }
 
-        if (governing is not null)
+        if (enriched.IsLiveGpuSimulation)
+        {
+            hudSummary = LiveGpuEstimate.CriticalSpeed(LiveGpuEstimate.Screens(enriched), enriched.MinVCritKnots, enriched.Provenance.DepthRefMeters);
+        }
+        else if (governing is not null)
         {
             string vcStr = governing.MinVCritKnots is { } vc
                 ? string.Create(CultureInfo.InvariantCulture, $"{vc:0.0} kn")

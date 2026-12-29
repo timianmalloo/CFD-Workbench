@@ -435,7 +435,10 @@ public static class LiveSlice2DSynthesizer
             Streamlines2D: streamlines2D,
             CometTrails2D: comets2D,
             WallPressureGlyphs: wallGlyphs,
-            Forces: forces);
+            Forces: forces)
+        {
+            DepthRefMeters = depthM
+        };
     }
 
     private static (double Ux, double Uz, double Uy, double Cp, double Vort) Evaluate2DFluidPoint(
@@ -548,7 +551,7 @@ public static class LiveSlice2DSynthesizer
             vort = Math.Clamp(Math.Max(vort, shearVort), 0.0, 1.0);
         }
 
-        // Couple live 3D GPU LBM harvested tensor when active (blending far/mid-field transient LBM waves & crossflow swirl!)
+        // Couple the velocity of the live 3D GPU LBM field when active; its pressure never enters the Cp or the cavitation margin (Ruling 385 D3) (blending far/mid-field transient LBM waves & crossflow swirl!)
         if (gpuFieldSampler is not null)
         {
             var g = gpuFieldSampler(x, sliceYM, z);
@@ -562,7 +565,6 @@ public static class LiveSlice2DSynthesizer
                 ux = (1.0 - wGpu) * ux + wGpu * g.Ux;
                 uz = (1.0 - wGpu) * uz + wGpu * g.Uz;
                 uy = (1.0 - wGpu) * uy + wGpu * g.Uy;
-                cp = (1.0 - wGpu * 0.6) * cp + (wGpu * 0.6) * g.Cp;
                 vort = Math.Clamp(Math.Max(vort * 0.85, g.VortNorm), 0.0, 1.0);
             }
         }

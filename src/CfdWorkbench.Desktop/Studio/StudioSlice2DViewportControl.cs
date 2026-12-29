@@ -9,6 +9,7 @@ using Avalonia.Rendering.SceneGraph;
 using Avalonia.Skia;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using CfdWorkbench.Analysis.LiveGpu;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Studio;
 using SkiaSharp;
@@ -148,6 +149,9 @@ public sealed class StudioSlice2DViewportControl : Control
     }
 
     public StudioSlice2DRenderStats? LastRenderStats { get; private set; }
+
+    /// <summary>The banner, legend and arrow labels of the last frame, for a check of what it says.</summary>
+    internal IReadOnlyList<string> LastDrawnText { get; private set; } = [];
     public string? RenderError { get; private set; }
     public Action<StudioSlice2DRenderStats>? OnFrameRendered { get; set; }
 
@@ -222,6 +226,8 @@ public sealed class StudioSlice2DViewportControl : Control
                 context.Custom(new Slice2DDrawOperation(new Rect(0, 0, size.Width, size.Height), drawData, this));
             }
             LastRenderStats = drawData.Stats;
+            LastDrawnText = new[] { drawData.HudHeadline, drawData.HudSubline, drawData.HudScreenLine, drawData.HudForcesLine, $"{drawData.ColorbarTitle}: {drawData.ColorbarLow} .. {drawData.ColorbarHigh}", drawData.InflowArrow?.Label }
+                .Concat(drawData.ForceVectors.Select(a => a.Label)).OfType<string>().Where(t => t.Length > 0).ToArray();
             OnFrameRendered?.Invoke(drawData.Stats);
         }
         catch (Exception ex)
@@ -272,6 +278,7 @@ public sealed class StudioSlice2DViewportControl : Control
         Arrow2D? InflowArrow,
         string HudHeadline,
         string HudSubline,
+        string HudScreenLine,
         string HudForcesLine,
         string ColorbarTitle,
         string ColorbarLow,
@@ -294,7 +301,7 @@ public sealed class StudioSlice2DViewportControl : Control
                 [], [], [], [], [], [], null, null,
                 "2D Section Slice Explorer",
                 "Open or seed a hydrofoil and drag the spanwise slicer to inspect live 2D fluid flow and force vectors.",
-                "", "", "", "", BatlowStops,
+                "", "", "", "", "", BatlowStops,
                 "Open or seed a hydrofoil to inspect live 2D section flow and force vectors.",
                 emptyStats);
         }
@@ -539,13 +546,14 @@ public sealed class StudioSlice2DViewportControl : Control
                 liftTip.X + (dragTip.X - acScreen.X),
                 liftTip.Y + (dragTip.Y - acScreen.Y));
 
-            string liftText = FormatLinearForce(f.LiftPerMeterN, PreferImperialUnits);
-            string dragText = FormatLinearForce(f.DragPerMeterN, PreferImperialUnits);
-            string resText = FormatLinearForce(f.ResultantPerMeterN, PreferImperialUnits);
+            // A Live GPU slice draws its forces as a picture: arrows without a number (Ruling 385 D3).
+            string liftText = snap.IsLiveGpu ? "" : " " + FormatLinearForce(f.LiftPerMeterN, PreferImperialUnits);
+            string dragText = snap.IsLiveGpu ? "" : " " + FormatLinearForce(f.DragPerMeterN, PreferImperialUnits);
+            string resText = snap.IsLiveGpu ? "" : string.Create(CultureInfo.InvariantCulture, $" {FormatLinearForce(f.ResultantPerMeterN, PreferImperialUnits)} (L/D {f.GlideLd:0.0})");
 
-            forceArrows.Add(MakeArrow(acScreen, liftTip, pal.Primary, 3.2f, headSize: 9.5f, label: $"Lift {liftText}"));
-            forceArrows.Add(MakeArrow(acScreen, dragTip, pal.Warning, 2.8f, headSize: 8.5f, label: $"Drag {dragText}"));
-            forceArrows.Add(MakeArrow(acScreen, resTip, pal.Station, 2.6f, headSize: 8.5f, label: $"Resultant {resText} (L/D {f.GlideLd:0.0})"));
+            forceArrows.Add(MakeArrow(acScreen, liftTip, pal.Primary, 3.2f, headSize: 9.5f, label: "Lift" + liftText));
+            forceArrows.Add(MakeArrow(acScreen, dragTip, pal.Warning, 2.8f, headSize: 8.5f, label: "Drag" + dragText));
+            forceArrows.Add(MakeArrow(acScreen, resTip, pal.Station, 2.6f, headSize: 8.5f, label: "Resultant" + resText));
             parallelogram = [liftTip, resTip, dragTip, resTip];
         }
 
@@ -563,26 +571,23 @@ public sealed class StudioSlice2DViewportControl : Control
             CultureInfo.InvariantCulture,
             $"2D Slice η {snap.Eta:+0.00;-0.00;0.00} ({snap.SpanMeters * 1000.0:+0;-0;0} mm) · {modeTitle} · {snap.ProvenanceBadge}");
 
-        string vCritPart = snap.MinVCritKnots is { } vc
-            ? string.Create(CultureInfo.InvariantCulture, $" · Vcrit {vc:0.0} kn")
-            : "";
-        string sepPart = snap.HasSeparation && snap.SeparationStartXOverC is { } sx
-            ? string.Create(CultureInfo.InvariantCulture, $" · reversal at {sx * 100.0:0}% c")
-            : " · attached boundary layer";
+        bool screened = LiveGpuEstimate.Covers(snap.AlphaDeg + snap.PitchDeg, snap.YawDeg);
+        string reversalPart = screened ? " · " + LiveGpuEstimate.Reversal(true, snap.HasSeparation) : "";
 
         string hudSubline = string.Create(
             CultureInfo.InvariantCulture,
-            $"Chord {snap.ChordMeters * 1000.0:0.0} mm · t/c {snap.ThicknessRatio * 100.0:0.0}% · {snap.ProfileId} · Speed {snap.SpeedKnots:0.0} kn · AoA {snap.AlphaDeg:+0.0;-0.0;0.0}° · Pitch {snap.PitchDeg:+0.0;-0.0;0.0}° · Yaw {snap.YawDeg:+0.0;-0.0;0.0}° · min Cp {snap.MinCp:0.00}{vCritPart}{sepPart}");
+            $"Chord {snap.ChordMeters * 1000.0:0.0} mm · t/c {snap.ThicknessRatio * 100.0:0.0}% · {snap.ProfileId} · Speed {snap.SpeedKnots:0.0} kn · AoA {snap.AlphaDeg:+0.0;-0.0;0.0}° · Pitch {snap.PitchDeg:+0.0;-0.0;0.0}° · Yaw {snap.YawDeg:+0.0;-0.0;0.0}°{reversalPart}");
 
-        string hudForcesLine = string.Create(
+        string hudScreenLine = LiveGpuEstimate.Screen(screened, snap.MinCp, snap.MinVCritKnots, snap.DepthRefMeters);
+        string hudForcesLine = snap.IsLiveGpu ? "" : string.Create(
             CultureInfo.InvariantCulture,
             $"Sectional Forces: Lift {FormatLinearForce(f.LiftPerMeterN, PreferImperialUnits)} (Cl {f.LocalCl:+0.000;-0.000;0.000}) · Drag {FormatLinearForce(f.DragPerMeterN, PreferImperialUnits)} (Cd {f.LocalCd:0.0000}) · L/D {f.GlideLd:0.0} · Crossflow {FormatLinearForce(f.CrossflowSidePerMeterN, PreferImperialUnits)}");
 
         (string cbTitle, string cbLow, string cbHigh, SKColor[] cbStops) = mode switch
         {
-            Slice2DVisualizationMode.PressureAndSeparation => ("Pressure coeff Cp", "-2.4 suction", "+1.0 stag", VikStops),
+            Slice2DVisualizationMode.PressureAndSeparation => ("Pressure coeff Cp", "suction", "stagnation", VikStops),
             Slice2DVisualizationMode.VorticityAndWakeShear => ("Shear & crossflow swirl", "0.0 calm", "1.0 core", BatlowStops),
-            Slice2DVisualizationMode.CavitationMargin => ("Cavitation margin (σ + Cp)", "0.0 vapor", string.Create(CultureInfo.InvariantCulture, $"+{snap.SigmaRef * 1.35:0.0} clear"), BatlowStops),
+            Slice2DVisualizationMode.CavitationMargin => ("Cavitation screen, " + LiveGpuEstimate.ColoursOnly, "low margin", "high margin", BatlowStops),
             _ => ("Local speed |U| / U_inf", "0.35x", "1.80x", BatlowStops)
         };
 
@@ -627,6 +632,7 @@ public sealed class StudioSlice2DViewportControl : Control
             inflowArrow,
             hudHeadline,
             hudSubline,
+            hudScreenLine,
             hudForcesLine,
             cbTitle,
             cbLow,
@@ -852,7 +858,7 @@ public sealed class StudioSlice2DViewportControl : Control
                 DrawArrow(canvas, inf, tfReg, 11.5f, pal.SurfaceCard);
 
             // 9. Top HUD Overlay Banner
-            var hudRect = new SKRect(10f, 8f, (float)Math.Max(220.0, rect.Width - 10.0), 68f);
+            var hudRect = new SKRect(10f, 8f, (float)Math.Max(220.0, rect.Width - 10.0), d.HudForcesLine.Length > 0 ? 85f : 68f);
             using (var hudBg = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Fill, Color = pal.SurfaceCard.WithAlpha(224) })
                 canvas.DrawRoundRect(hudRect, 6f, 6f, hudBg);
             using (var hudBorder = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1f, Color = pal.Grid })
@@ -862,7 +868,8 @@ public sealed class StudioSlice2DViewportControl : Control
             using var stationPaint = new SKPaint { IsAntialias = true, Color = pal.Station, TextSize = 12.0f, Typeface = tfBold };
             canvas.DrawText(d.HudHeadline, 18f, 25f, stationPaint);
             canvas.DrawText(d.HudSubline, 18f, 43f, inkPaint);
-            canvas.DrawText(d.HudForcesLine, 18f, 60f, inkPaint);
+            canvas.DrawText(d.HudScreenLine, 18f, 60f, inkPaint);
+            canvas.DrawText(d.HudForcesLine, 18f, 77f, inkPaint);
 
             // 10. Bottom-Left Colorbar Legend
             float cbX = 16f;

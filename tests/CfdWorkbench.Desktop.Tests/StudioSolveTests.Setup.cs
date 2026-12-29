@@ -251,8 +251,8 @@ internal static partial class StudioSolveTests
         string status = Wait(studio.ExecuteCommandAsync("/visualize status")).ReceiptLine;
         string hud = studio.FindControl<TextBlock>("LiveGpuHudText")!.Text!;
         foreach (string text in new[] { status, hud })
-            Require(text.Contains("steady estimate Cl ", StringComparison.Ordinal) && !text.Contains("min Cp", StringComparison.Ordinal) &&
-                !Regex.IsMatch(text, @"C[ld] [+-]?\d+\.\d{4}"), "only the steady estimate, to three decimals: " + text);
+            Require(Regex.IsMatch(text, @"Cl -?\d\.\d\d, steady estimate, deep water, no stall") && !text.Contains("min Cp", StringComparison.Ordinal) &&
+                !Regex.IsMatch(text, @"\bCd\b"), "only the steady lift, to two decimals, with its words: " + text);
         Require(File.Exists(Path.Combine(SourceRoot(), "docs", "notes", "note-20261229-live-gpu-tier-limits.md")), "a decision note records the tier's limits");
     });
 

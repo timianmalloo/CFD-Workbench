@@ -698,11 +698,6 @@ public static class StudioCopy
     public const string OpenSolverSetupLabel = "Open Solver setup"; // COPY-1905
     public const string OpenSolverSetupTip = "Check this computer for a solver, or set one up"; // COPY-1918
 
-    /// <summary>FR-206: the lift and drag the Live GPU tier writes out. The lattice is a picture; its blended numbers are not written.</summary>
-    public static string LiveGpuSteadyEstimate(LiveGpuSimulationTelemetry telemetry) => telemetry is { ClSteady: { } cl, CdSteady: { } cd }
-        ? string.Create(CultureInfo.InvariantCulture, $"steady estimate Cl {cl:0.000}, Cd {cd:0.000}") // COPY-1906
-        : "steady estimate not recorded"; // COPY-1907
-
     public const string SolveIn3DLabel = "Solve in 3D (OpenFOAM)"; // COPY-1910
     public const string SolveIn3DTip = "Set up a 3D simulation of this wing (/solve). Nothing runs until you confirm it."; // COPY-1911
 

@@ -20,6 +20,8 @@ internal static class LiveGpuLbmSimulatorTests
         Check("LiveGpu_AllFivePresetCollectionsAndSlashVisualizeParser", AllFivePresetCollectionsAndSlashVisualizeParser);
         Check("LiveGpu_DeterministicDispose_IdempotentAndRejectsAfterDispose", DeterministicDispose);
         Check("LiveGpu_PitchYawAttitudeAnd2DSliceForceVectors", PitchYawAttitudeAnd2DSliceForceVectors);
+        Check("LiveGpu_SteadyLift_SameAtStep1And400_NoLatticeCoefficient", SteadyLiftSameAtEveryStep);
+        Check("LiveGpu_ScreenValues_FromThePanelCpAlone_SliceCpIgnoresTheLattice", ScreenValuesFromThePanelAlone);
     }
 
     private static void HardwareAndWarpCreation()
@@ -104,9 +106,9 @@ internal static class LiveGpuLbmSimulatorTests
             _ = sim.StepFrame();
             var f = sim.StepFrame();
             AssertFrameAllFinite(f, $"LiftSlope-alpha-{alphas[i]:0.0}");
-            cls[i] = f.Telemetry.Cl;
-            if (Math.Abs(alphas[i] - 0.0) < 1e-6) minCp0 = f.Telemetry.MinCp;
-            if (Math.Abs(alphas[i] - 6.0) < 1e-6) minCp6 = f.Telemetry.MinCp;
+            cls[i] = f.Telemetry.ClSteady!.Value;
+            if (Math.Abs(alphas[i] - 0.0) < 1e-6) minCp0 = f.Bundle.MinCp!.Value;
+            if (Math.Abs(alphas[i] - 6.0) < 1e-6) minCp6 = f.Bundle.MinCp!.Value;
         }
 
         for (int i = 1; i < alphas.Length; i++)
@@ -216,8 +218,8 @@ internal static class LiveGpuLbmSimulatorTests
             Require(bundle.Streamlines.Count >= 24, "Expected >= 24 Streamlines");
             Equal(2, bundle.VortexRibbons.Count, "Expected starboard + port VortexRibbons");
             Require(bundle.CavitationPockets is { Count: > 0 }, "Expected non-empty CavitationPockets envelope");
-            Require(sim.RunSeries.Cl is not null && sim.RunSeries.Cd is not null && sim.RunSeries.Residuals.Count == 1,
-                "Expected populated RunSeries Cl, Cd, and rho_rms residual");
+            Require(sim.RunSeries.Cl is null && sim.RunSeries.Cd is null && sim.RunSeries.Residuals.Count == 1,
+                "Expected the rho_rms series alone: the tier has no lift or drag series");
         }
 
         // Slash parser tests for /visualize and /live
@@ -354,17 +356,17 @@ internal static class LiveGpuLbmSimulatorTests
         AssertFrameAllFinite(pitchUp, "PitchUp");
         Equal(3.0, pitchUp.Telemetry.PitchDeg);
         Equal(6.5, pitchUp.Telemetry.EffectiveAlphaDeg);
-        Require(pitchUp.Telemetry.Cl > pitchDown.Telemetry.Cl,
-            string.Create(CultureInfo.InvariantCulture, $"Expected Cl(+3 deg pitch)={pitchUp.Telemetry.Cl:0.000} > Cl(-2 deg pitch)={pitchDown.Telemetry.Cl:0.000}"));
+        Require(pitchUp.Telemetry.ClSteady > pitchDown.Telemetry.ClSteady,
+            string.Create(CultureInfo.InvariantCulture, $"Expected Cl(+3 deg pitch)={pitchUp.Telemetry.ClSteady:0.000} > Cl(-2 deg pitch)={pitchDown.Telemetry.ClSteady:0.000}"));
+        Require(pitchDown.Bundle.MinCp is not null && pitchUp.Bundle is { MinCp: null, MinVCritKnots: null, HotspotPins.Count: 0 } && pitchUp.Bundle.SurfaceSamples.All(s => s.VCritKnots is null),
+            "The screen covers 1.5 deg and leaves its numbers out at 6.5 deg.");
 
-        // Hot-swap non-zero Yaw (+12 deg sideslip) -> drives lateral crossflow SideForceNewtons and asymmetric port/starboard 2D slices
+        // Hot-swap non-zero Yaw (+12 deg sideslip) -> asymmetric port/starboard 2D slices
         sim.HotSwapOperatingAttitude(foil, "r1", hash, speedKnots: 19.0, alphaDeg: 4.0, pitchDeg: 1.5, yawDeg: 12.0);
         _ = sim.StepFrame();
         var yawFrame = sim.StepFrame();
         AssertFrameAllFinite(yawFrame, "Yaw12Deg");
         Equal(12.0, yawFrame.Telemetry.YawDeg);
-        Require(Math.Abs(yawFrame.Telemetry.SideForceNewtons) > 1.0,
-            string.Create(CultureInfo.InvariantCulture, $"Expected non-zero lateral side force at +12 deg yaw, got {yawFrame.Telemetry.SideForceNewtons:0.00} N"));
 
         var sliceStarboard = sim.SampleSlice2D(0.55)
             ?? throw new InvalidOperationException("SampleSlice2D(0.55) returned null.");
@@ -390,17 +392,65 @@ internal static class LiveGpuLbmSimulatorTests
             "Swept wing under +12 deg yaw must show asymmetric port vs starboard 2D slice loading.");
     }
 
+    /// <summary>Ruling 385 D3 (a): the tier's one lift number does not move with the step count, and its bundle carries no coefficient.</summary>
+    private static void SteadyLiftSameAtEveryStep()
+    {
+        byte[] foil = MakeTestFoil(tipTwistDeg: -1.0, sweepTipMm: 20.0);
+        string hash = SurfaceHashOf(foil);
+        var options = new LiveGpuSimulatorOptions(GridPreset: LiveGpuGridPreset.Compact, SubStepsPerFrame: 1, ParticleCount: 64, AllowHardwareGpu: false);
+        using var lattice = new LiveGpuLbmSimulator(options);
+        using var fallback = new LiveGpuSimulatorFactory.FallbackPreviewLiveSimulator(options);
+        foreach (ILiveGpuFlowSimulator sim in new ILiveGpuFlowSimulator[] { lattice, fallback })
+        {
+            sim.HotSwapOperatingState(foil, "r1", hash, speedKnots: 16.0, alphaDeg: 4.0);
+            var first = sim.StepFrame(1);
+            var last = sim.StepFrame(399);
+            Equal(1, first.Telemetry.TotalSteps);
+            Equal(400, last.Telemetry.TotalSteps);
+            Require(first.Telemetry.ClSteady is { } cl && double.IsFinite(cl) && last.Telemetry.ClSteady == cl,
+                $"{sim.AdapterName}: the steady Cl is one number at step 1 and step 400: {first.Telemetry.ClSteady}, {last.Telemetry.ClSteady}");
+            foreach (var frame in new[] { first, last })
+                Require(frame.Bundle.Cl is null && frame.Bundle.Cd is null,
+                    $"{sim.AdapterName}, step {frame.Telemetry.TotalSteps}: the bundle carries no Cl and no Cd, got {frame.Bundle.Cl} and {frame.Bundle.Cd}");
+            Require(sim.RunSeries.Cl is null && sim.RunSeries.Cd is null && sim.RunSeries.Residuals.Count == 1, $"{sim.AdapterName}: the series holds the density change alone");
+        }
+    }
+
+    /// <summary>Ruling 385 D3 (b): the minimum Cp and the critical speed are the panel's, computed here from its Cp, and a lattice Cp never enters the slice.</summary>
+    private static void ScreenValuesFromThePanelAlone()
+    {
+        const double Depth = 0.45, Knot = 0.5144444444444445;
+        byte[] foil = MakeTestFoil(tipTwistDeg: -1.0, sweepTipMm: 20.0);
+        string hash = SurfaceHashOf(foil);
+        using var sim = new LiveGpuLbmSimulator(new LiveGpuSimulatorOptions(GridPreset: LiveGpuGridPreset.Compact, SubStepsPerFrame: 1, ParticleCount: 64, DepthRefMeters: Depth, AllowHardwareGpu: false));
+        sim.HotSwapOperatingState(foil, "r1", hash, speedKnots: 16.0, alphaDeg: 4.0);
+        foreach (int steps in new[] { 1, 399 })
+        {
+            var bundle = sim.StepFrame(steps).Bundle;
+            double panelMin = sim.PanelCpForTesting.Min();
+            double head = 101_325.0 + bundle.Provenance.WaterRhoKgPerM3 * 9.80665 * Depth - bundle.Provenance.WaterPvPa;
+            double panelCritical = Math.Sqrt(2.0 * head / (bundle.Provenance.WaterRhoKgPerM3 * -panelMin)) / Knot;
+            Require(bundle.MinCp is { } cp && Math.Abs(cp - panelMin) < 1e-9 && bundle.MinVCritKnots is { } kn && Math.Abs(kn - panelCritical) < 0.01,
+                string.Create(CultureInfo.InvariantCulture, $"step {sim.TotalSteps}: min Cp {bundle.MinCp:0.0000} and critical speed {bundle.MinVCritKnots:0.00} kn are the panel's {panelMin:0.0000} and {panelCritical:0.00} kn"));
+        }
+
+        LiveSlice2DFluidSnapshot Slice(Func<double, double, double, (double, double, double, double, double, bool)>? sampler) =>
+            LiveSlice2DSynthesizer.Build(foil, eta: 0.38, speedKnots: 16.0, alphaDeg: 4.0, pitchDeg: 0.0, yawDeg: 0.0, gpuFieldSampler: sampler, depthRefMeters: Depth);
+        int asked = 0;
+        var off = Slice(null);
+        var on = Slice((_, _, _) => { asked++; return (0.9, 0.0, 0.1, -2.5, 0.3, true); });
+        Require(asked > 0 && on.GridCells.Zip(off.GridCells).Any(p => Math.Abs(p.First.UxRatio - p.Second.UxRatio) > 1e-3), "the lattice sampler is valid and moves the slice's velocity");
+        double worst = on.GridCells.Zip(off.GridCells).Max(p => Math.Abs(p.First.Cp - p.Second.Cp));
+        Require(worst < 1e-12, string.Create(CultureInfo.InvariantCulture, $"the Cp of the slice is the same with the lattice sampler on and off; it moves by up to {worst:0.000}"));
+    }
+
     private static void AssertFrameAllFinite(LiveGpuFlowFrame frame, string label)
     {
         var t = frame.Telemetry;
         Require(
             double.IsFinite(t.Mlups) &&
             double.IsFinite(t.FrameComputeMs) &&
-            double.IsFinite(t.Cl) &&
-            double.IsFinite(t.Cd) &&
-            double.IsFinite(t.LiftNewtons) &&
-            double.IsFinite(t.DragNewtons) &&
-            double.IsFinite(t.MinCp) &&
+            t.ClSteady is { } cl && double.IsFinite(cl) &&
             double.IsFinite(t.DensityResidualRms) &&
             t.DensityResidualRms > 0.0,
             $"{label}: non-finite telemetry scalar");

@@ -855,7 +855,7 @@ public partial class ResultsWorkspaceView : UserControl
         bool showingLiveGpu = activePreset != FlowVisualizationPreset.Custom && activeFlowBundle is { IsLiveGpuSimulation: true };
         ResultsLiveGpuSnapshotNoteText.IsVisible = showingLiveGpu;
         ResultsLiveGpuSnapshotNoteText.Text = showingLiveGpu
-            ? "Captured Live GPU LBM Explorer snapshot from CFD Studio (transient preview — run 3D OpenFOAM to verify)."
+            ? "Live GPU LBM Explorer snapshot from CFD Studio (qualitative preview — run 3D OpenFOAM to verify)."
             : "";
 
         if (activePreset == FlowVisualizationPreset.Custom || activeFlowBundle is null)
@@ -951,18 +951,21 @@ public partial class ResultsWorkspaceView : UserControl
     {
         var prefs = controller?.UnitPreferences ?? UnitPreferences.RiderDefault(Units.Metric);
         var prov = bundle.Provenance;
+        bool live = bundle.IsLiveGpuSimulation, screened = LiveGpuEstimate.Screens(bundle);
+        static string Recorded(double? value, string format) => value?.ToString(format, CultureInfo.InvariantCulture) ?? "not recorded";
         var (varName, unit, colormap, rangeText) = preset switch
         {
             FlowVisualizationPreset.VelocityVectorsAndForces => (
                 "Velocity & Spanwise Forces",
                 "m/s & N/m",
                 ProvenanceStrip.BatlowCrameri,
-                string.Create(CultureInfo.InvariantCulture, $"CL {(bundle.Cl ?? 0):+0.000;-0.000;0.000} · CD {(bundle.Cd ?? 0):0.0000}")),
+                live ? "L' & D' vectors, qualitative preview" : $"CL {Recorded(bundle.Cl, "+0.000;-0.000;0.000")} · CD {Recorded(bundle.Cd, "0.0000")}"),
             FlowVisualizationPreset.SurfacePressureAndSeparation => (
                 "Cp & Cf,x separation",
                 "dimensionless",
                 ProvenanceStrip.VikCrameri,
-                string.Create(CultureInfo.InvariantCulture, $"min Cp {(bundle.MinCp ?? 0):0.00} · {(bundle.HasShearReversal ? "Cf,x <= 0 present" : "Cf,x > 0 attached")}")),
+                live ? LiveGpuEstimate.MinCp(screened, bundle.MinCp) + (screened ? " · " + LiveGpuEstimate.Reversal(true, bundle.HasShearReversal) : "")
+                    : $"min Cp {Recorded(bundle.MinCp, "0.00")} · {(bundle.HasShearReversal ? "Cf,x <= 0 present" : "Cf,x > 0 attached")}"),
             FlowVisualizationPreset.StreamlinesAndSpanwiseSlices => (
                 "Cp & 3D streamlines",
                 "dimensionless",
@@ -973,13 +976,14 @@ public partial class ResultsWorkspaceView : UserControl
                 "m²/s",
                 ProvenanceStrip.VikCrameri,
                 bundle.VortexRibbons.Count > 0
-                    ? string.Create(CultureInfo.InvariantCulture, $"|Γ_core| = {bundle.VortexRibbons.Max(r => Math.Abs(r.CoreStrength)):0.0000} m²/s (core circulation)")
+                    ? string.Create(CultureInfo.InvariantCulture, $"|Γ_core| = {bundle.VortexRibbons.Max(r => Math.Abs(r.CoreStrength)):0.0000} m²/s (core circulation{(live ? ", steady estimate" : "")})")
                     : "No solved velocity sample"),
             FlowVisualizationPreset.Cavitation => (
                 "V_crit & cavitation margin",
                 "kn",
                 ProvenanceStrip.BatlowCrameri,
-                string.Create(CultureInfo.InvariantCulture, $"min V_crit {(bundle.MinVCritKnots ?? 0):0.0} kn · {(bundle.CavitationPockets?.Count ?? 0)} pocket(s)")),
+                live ? LiveGpuEstimate.CriticalSpeed(screened, bundle.MinVCritKnots, prov.DepthRefMeters)
+                    : $"min V_crit {(bundle.MinVCritKnots is null ? "not recorded" : Recorded(bundle.MinVCritKnots, "0.0") + " kn")} · {bundle.CavitationPockets?.Count ?? 0} pocket(s)"),
             _ => ("Cp", "dimensionless", ProvenanceStrip.VikCrameri, "Sample range")
         };
 
@@ -995,7 +999,7 @@ public partial class ResultsWorkspaceView : UserControl
                 : $"3D OpenFOAM field bundle ({prov.TimeDirectory})";
         string sampleLabel = ResultsProjection.FormatRunSampleLabel(prov.RunId, prov.AlphaDeg, prov.SpeedMps, prefs);
         if (bundle.IsLiveGpuSimulation)
-            sampleLabel += " · live GPU preview";
+            sampleLabel += " · live GPU, qualitative preview";
         else if (bundle.IsLocalSynthesis)
             sampleLabel += " · local synthesis";
 
@@ -1008,7 +1012,7 @@ public partial class ResultsWorkspaceView : UserControl
         ProvEvidenceLabelText.Text = $"Evidence: {evidenceText}";
         ProvColormapText.Text = $"Colormap: {colormap}";
         ProvAssociationText.Text = bundle.IsLiveGpuSimulation
-            ? $"Basis: transient GPU D3Q19 LBM explorer ({prov.TimeDirectory})"
+            ? $"Basis: GPU D3Q19 LBM explorer, qualitative preview ({prov.TimeDirectory})"
             : bundle.IsLocalSynthesis
                 ? "Basis: steady local synthesis (3D VLM + 2D panel)"
                 : $"Basis: steady 3D RANS ({prov.TimeDirectory})";

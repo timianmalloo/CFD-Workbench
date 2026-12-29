@@ -12,6 +12,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using CfdWorkbench.Analysis.LiveGpu;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.Assistant;
 using CfdWorkbench.Analysis.CfdRun;
@@ -5785,6 +5786,14 @@ public sealed partial class StudioWorkspaceView : UserControl
 
         var sb = new StringBuilder();
         sb.Append(CultureInfo.InvariantCulture, $"Station η {slice.Eta:+0.00;-0.00;0.00} · chord {slice.ChordMeters * 1000.0:0.0} mm · {slice.ProfileId}");
+        if (ActiveLiveGpuDisplayBundle() is { } live)
+        {
+            bool screened = LiveGpuEstimate.Screens(live);
+            sb.Append(" · ").Append(LiveGpuEstimate.Screen(screened, slice.MinCp, slice.MinVCritKnots, live.Provenance.DepthRefMeters));
+            if (screened) sb.Append(" · ").Append(LiveGpuEstimate.Reversal(true, slice.HasShearReversal));
+            SliceMetricsText.Text = sb.ToString();
+            return;
+        }
         if (slice.MinCp is { } minCp) sb.Append(CultureInfo.InvariantCulture, $" · min Cp {minCp:0.00}");
         if (slice.MinVCritKnots is { } vCrit) sb.Append(CultureInfo.InvariantCulture, $" · Vcrit {KnotText(vCrit)}");
         if (slice.MinCfX is { } cfx) sb.Append(CultureInfo.InvariantCulture, $" · min Cf,x {cfx:0.0000}");
@@ -6434,10 +6443,20 @@ public sealed partial class StudioWorkspaceView : UserControl
             AddKeyValueRow(TableSliceRows, "Span coordinate", string.Create(CultureInfo.InvariantCulture, $"{slice.SpanMeters * 1000.0:0.0} mm"));
             AddKeyValueRow(TableSliceRows, "Local chord", string.Create(CultureInfo.InvariantCulture, $"{slice.ChordMeters * 1000.0:0.0} mm"));
             AddKeyValueRow(TableSliceRows, "Governing profile", slice.ProfileId);
-            AddKeyValueRow(TableSliceRows, "Minimum Cp", slice.MinCp is { } cp ? string.Create(CultureInfo.InvariantCulture, $"{cp:0.000}") : "No data");
-            AddKeyValueRow(TableSliceRows, "Inception speed", slice.MinVCritKnots is { } vc ? KnotText(vc) : "No data");
-            AddKeyValueRow(TableSliceRows, "Minimum wall shear Cf,x", slice.MinCfX is { } cf ? string.Create(CultureInfo.InvariantCulture, $"{cf:0.0000}") : "No data");
-            AddKeyValueRow(TableSliceRows, "Shear reversal", slice.HasShearReversal ? "Detected" : "None behind the nose");
+            if (tableFlowBundle is { IsLiveGpuSimulation: true })
+            {
+                bool screened = LiveGpuEstimate.Screens(tableFlowBundle);
+                AddKeyValueRow(TableSliceRows, "Minimum Cp", LiveGpuEstimate.MinCp(screened, slice.MinCp));
+                AddKeyValueRow(TableSliceRows, "Inception speed", LiveGpuEstimate.CriticalSpeed(screened, slice.MinVCritKnots, tableFlowBundle.Provenance.DepthRefMeters));
+                AddKeyValueRow(TableSliceRows, "Shear reversal", LiveGpuEstimate.Reversal(screened, slice.HasShearReversal));
+            }
+            else
+            {
+                AddKeyValueRow(TableSliceRows, "Minimum Cp", slice.MinCp is { } cp ? string.Create(CultureInfo.InvariantCulture, $"{cp:0.000}") : "No data");
+                AddKeyValueRow(TableSliceRows, "Inception speed", slice.MinVCritKnots is { } vc ? KnotText(vc) : "No data");
+                AddKeyValueRow(TableSliceRows, "Minimum wall shear Cf,x", slice.MinCfX is { } cf ? string.Create(CultureInfo.InvariantCulture, $"{cf:0.0000}") : "No data");
+                AddKeyValueRow(TableSliceRows, "Shear reversal", slice.HasShearReversal ? "Detected" : "None behind the nose");
+            }
         }
 
         // 2. Causality Hotspot Pins
