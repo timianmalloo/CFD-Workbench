@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T15:37:09Z",
+  "generated": "2026-12-29T16:37:00Z",
   "audit": [
     {
       "actor": null,
@@ -58071,6 +58071,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T15:35:21Z",
       "duration_seconds": 107.0
+    },
+    {
+      "id": "al-01MB1AK2K8DKRWZV1CTY05H4S4",
+      "shortname": "gv-r3a-adr-0002-accepted",
+      "datetime": "2026-12-29T16:37:00Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/gv-r3a-adr-0002-accepted into main",
+      "summary": "Ruling 385 D1 (H-01, H-02, H-03) and Ruling 387 (K-21): ADR-0002 carries a dated Amendment 1 under unchanged decision text (the legacy extension, language versions 4.0 to 4.3, the envelope records, the slices as built with their limits, Windows only) and reads accepted; cfd-studio.md reads accepted in its body with a dated as-built line. Fable citation read: 16 rows, 72 citations opened, zero wrong; three imprecise rows reworded and confirmed (zero wrong, zero imprecise). 23 inbound neighbours flagged review-suggested. This join turns check-adr-status green again on main. recount_seconds=0 (docs_only=True).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Bring ADR-0002 and cfd-studio.md to the status Ruling 385 gives them, by a dated amendment and without editing decision text",
+      "done_when": "check-adr-status and check-docs exit 0 on main and the citation read of record finds zero wrong",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T16:33:49Z",
+      "duration_seconds": 191.0
     }
   ],
   "changes": [
@@ -63633,6 +63660,42 @@ window.AUDIT_DATA = {
       "to": "opus-coord-8w",
       "kind": "ruling",
       "ref": "req-01MB13PZ6ZSVJTVGAPCP5D51SD",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB175W55WH81RVG4BPVDHNBR",
+      "ts": "2026-12-29T15:37:22Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB159W1CT1EBNZQSBM6C2JVN",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB175X0PBJFCVPW3ZPB1X4XK",
+      "ts": "2026-12-29T15:37:23Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB159WGQ2GJQAZBRBDJEXTSP",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB18ER6FFYBH816K925028TD",
+      "ts": "2026-12-29T15:59:41Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB18ER63700RGHF5TZ9TX7K3",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1AB22SQ6ZZ8VXAWX0ENRWN",
+      "ts": "2026-12-29T16:32:37Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB18ER63700RGHF5TZ9TX7K3",
       "session": "fable-owner-8w"
     }
   ]
