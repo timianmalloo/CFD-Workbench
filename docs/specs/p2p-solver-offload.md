@@ -23,6 +23,8 @@ summary: >-
   (design computer, helper, pairing, job, result bundle, trust), the stories and falsifiable criteria, the UX flows and
   the UI intent. Governed by the user's principle: ease of use, and portability between architectures without anyone
   building or matching builds by hand. Its sixteen open questions are decided by Ruling 339.
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
 ---
 
 # Spec: run solves on my other computers

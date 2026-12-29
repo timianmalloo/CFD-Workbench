@@ -21,6 +21,8 @@ summary: >-
   streams progress. The controller fetches only the harvest set and keeps the run record. Covers discovery (DNS-SD), security
   (pairing, mTLS, STRIDE), the message contracts, cross-architecture equivalence, integration, UX, instrumentation and phasing.
   Nothing here is built.
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
 ---
 
 # Proposal: run solver jobs on other computers on the local network

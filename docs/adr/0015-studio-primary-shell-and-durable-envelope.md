@@ -24,7 +24,7 @@ summary: >-
 
 # ADR-0015: CFD Studio Primary Workspace Shell, Complementary Manual Workbench Toggle, and `Envelope.Studio` Durable Model
 
-- **Status:** Proposed
+- **Status:** Accepted (Ruling 328, 2026-12-13)
 - **Date:** 2026-12-12
 - **Deciders:** Owner (`Gemini 4 Carbon`), Coordinator (`Gemini 4 Neon`), Data & Persistence Architect, Enterprise Architect, UX & Accessibility
 - **Context spec/architecture:** [`../specs/cli-centric-cfd-studio.md`](../specs/cli-centric-cfd-studio.md) · [`../architecture/cfd-studio.md`](../architecture/cfd-studio.md)
