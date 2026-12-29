@@ -93,7 +93,7 @@ No speed figure is adopted. A grid comment and a proposal state throughput numbe
 
 These controls do not test tier behaviour. That is an open item before acceptance.
 
-`tools/check-architecture-docs.py` does not read this ADR or the review. It checks `docs/architecture.md` (`tools/check-architecture-docs.py:217` (`docs/architecture.md`)) and `ACCEPTED_ARCH_DOCS` (`tools/check-architecture-docs.py:43` (`ACCEPTED_ARCH_DOCS`)), which are `docs/architecture/application.md` and `docs/architecture/cfd-studio.md`. `main` runs `check_repo` or `--self-test` (`tools/check-architecture-docs.py:418` (`def main`)). `tools/check-docs.py` runs only that self-test (`tools/check-docs.py:63` (`--self-test`)).
+`tools/check-architecture-docs.py` does not read this ADR or the review. It checks `docs/architecture.md` (`tools/check-architecture-docs.py:217` (`docs/architecture.md`)) and `ACCEPTED_ARCH_DOCS` (`tools/check-architecture-docs.py:43` (`ACCEPTED_ARCH_DOCS`)), which are `docs/architecture/application.md` and `docs/architecture/cfd-studio.md`. `main` runs `check_repo` or `--self-test` (`tools/check-architecture-docs.py:418` (`def main`)). `tools/check-docs.py` runs only that self-test (`tools/check-docs.py:66` (`--self-test`)).
 
 What was run on these two documents is a one-off script, `.tmp-cfd/track/cite.py`. It calls `strip_code_fences` and `check_table_lines` from that tool. It is not a standing control. A Verified row in that one-off run has to name a symbol on the cited source line. That checks the citation. It does not run the lattice, and it does not compare a printed coefficient with a flow solution.
 
