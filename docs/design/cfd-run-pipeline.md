@@ -474,7 +474,7 @@ failing measure, observed value, and exact threshold.
 | **Internal skewness** | `MaxInternalSkewness` | `<= 4.0` | `DR-F3-1 A` (Ruling 68) |
 | **Boundary skewness** | `MaxBoundarySkewness` | `<= 20.0` | `DR-F3-1 A` (Ruling 68) |
 | **Cell determinant (OpenFOAM)** | `MinCellDeterminantLayer`, `MinCellDeterminantCore` | Both `>= 0.001` (reported separately for layer vs core) | `DR-F2-6` (Ruling 65) & `DR-F3-1 A` (Ruling 68) |
-| **Cell determinant (Structured only)** | `MinStructuredDeterminant`, `MeanStructuredDeterminant` | `>= 0.15` locally and `> 0.30` bulk (only when `MeshKind == Structured`) | `DR-F2-6` (Ruling 65) |
+| **Cell determinant (Structured only)** | `MinStructuredDeterminant`, `MeanStructuredDeterminant` | `>= 0.15` locally and `> 0.30` bulk (only when `MeshKind == Structured`). **As built, 2026-12-29 (Ruling 388):** stated, not applied on any path, not computed. No product code sets that kind, and both metrics are null. | `DR-F2-6` (Ruling 65) |
 | **Domain extents** | `UpstreamChords`, `DownstreamChords` | `>= 10.0` upstream AND `>= 20.0` downstream, in root chords: the X gap from the wing patch box to the domain box over the root section's X length (a section case: its chord) | ITTC 7.5-03-02-03 (spec A5.10:1117); the chord by Ruling 379 |
 | **Layer expansion ratio** | `LayerExpansionRatio` | `<= 1.2` | ITTC 7.5-03-02-03 (spec A5.10:1116) |
 | **Layer coverage (global + per-region)** | `LeadingEdge`, `MainSurface`, `TrailingEdge3Pct`, `Tip` | `>= 20` layers on `>= 95%` of wing faces AND `>= 10` layers on `100%` of wing faces (reported per region) | `DR-F2-3` (Ruling 65) |
