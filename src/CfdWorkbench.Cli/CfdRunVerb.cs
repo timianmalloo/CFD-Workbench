@@ -389,9 +389,15 @@ internal static class CfdRunVerb
         {
             if (rel is not ("cfdw-manifest.json" or GmshCase.GeoPath) && !rel.EndsWith("MeshDict", StringComparison.OrdinalIgnoreCase)) continue;
             string path = Path.Combine(caseDir, rel.Replace('/', Path.DirectorySeparatorChar));
-            if (!File.Exists(path) || await File.ReadAllTextAsync(path, cancellation) != content)
+            if (!File.Exists(path) || await ReadTextAsync(path, cancellation) != content)
                 throw new ContractError("CFD-HARVEST-CASE", string.Format(CultureInfo.InvariantCulture, HarvestCaseMismatch, rel));
         }
+    }
+
+    private static async Task<string> ReadTextAsync(string path, CancellationToken cancellation)
+    {
+        using var reader = new StreamReader(UserFile.OpenRead(path));
+        return await reader.ReadToEndAsync(cancellation);
     }
 
     private const string HarvestCaseMismatch =
