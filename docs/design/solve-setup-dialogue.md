@@ -54,7 +54,7 @@ summary: >-
 /solve sweep --speeds 15..25 --hold weight
 ```
 
-The line under it says what was left out, for example: *Left out: a step of 2.5 kn and a load of 95 kg. Your message gives no number for them.* Nothing is stored before Enter.
+The line under it says what was left out, for example: *Left out: a step and a load. Your message gives no number for them.* Nothing is stored before Enter.
 
 **The word *sweep* stays, because the message holds it.** It says how the runs are queued: up to 12 speeds, with pause and resume (`SWV.Sweep.cs:12-17`). Without it, four speeds are refused.
 
@@ -136,7 +136,7 @@ PromptPaneGrid
   row 1   SolveSetupPanel   new; its own height, up to what the other rows leave
             header   fixed     title, preflight line, Close
             body     scrolls   one question, or the rows of the review
-            footer   fixed     time and finish, one reason, the buttons
+            footer   fixed     time and finish, the four limits, one reason, the buttons
   row 2.. composer          as today, moved down one row
 ```
 
@@ -148,7 +148,7 @@ PromptPaneGrid
 
 The stream keeps its 120, which is ruled (Ruling 359), and the composer keeps its height, because `/solve confirm` is typed there.
 
-**Order of the body.** The five answers first. Then what the run takes. Then what happens on failure. Then the four lines on what the run does not tell. An open row is brought into view when the review opens.
+**Order of the body.** The five answers first. Then what the run takes. Then what happens on failure. Then the four lines on what the run does not tell. The footer names them in one line, *Half wing · no water surface · fully turbulent · one mesh*, which opens them. An open row is brought into view when the review opens.
 
 ### 2.2 The hard states
 
@@ -171,6 +171,7 @@ Widths are those of the narrow prompt pane. Words are proposals; each string get
 |-------------------------------------------------------------------|
 | About 2 h (1 h 42 min to 2 h 23 min), done about 16:00.           |
 | Keep the app open until then.                                     |
+| Half wing · no water surface · fully turbulent · one mesh         |
 | [ Start simulation ]                          Discard this setup  |
 ```
 
@@ -186,6 +187,7 @@ Widths are those of the narrow prompt pane. Words are proposals; each string get
 |-------------------------------------------------------------------|
 | About 16 h (13 h 36 min to 19 h 04 min), done about 08:30,        |
 | 30 December. Keep the app open until then.                        |
+| Half wing · no water surface · fully turbulent · one mesh         |
 | [ Start simulation ]                          Discard this setup  |
 ```
 
@@ -200,6 +202,7 @@ The figures of the angles are examples. With `--on-fail stop` the failure row re
 |-------------------------------------------------------------------|
 | Not ready: 400 kg at 10 kn needs an angle of 12°. The run takes   |
 | -4° to 10°. Give a higher speed or a lower load.                  |
+| Half wing · no water surface · fully turbulent · one mesh         |
 | [ Start simulation ]  unavailable             Discard this setup  |
 ```
 
@@ -209,6 +212,7 @@ The figures of the angles are examples. With `--on-fail stop` the failure row re
 | Wing      r38. This review was made for r37                       |
 |-------------------------------------------------------------------|
 | The wing changed from r37 to r38. Look at the review again.       |
+| Half wing · no water surface · fully turbulent · one mesh         |
 | [ Show the new review ]                       Discard this setup  |
 ```
 
@@ -225,6 +229,9 @@ The figures of the angles are examples. With `--on-fail stop` the failure row re
 |---------------------------|
 | About 2 h, done about     |
 | 16:00. Keep the app open. |
+| Half wing · no water      |
+| surface · fully turbulent |
+| · one mesh                |
 | [ Start simulation ]      |
 | Discard this setup        |
 ```
@@ -325,7 +332,7 @@ public sealed record SetupSweep(bool StopOnFail);
 | A project saved before this build | Opens unchanged, with the same content hash: the member is left out when null, as `Decisions` and `AuditEntries` are, and the hash covers the written record (`StudioProofAndNarrative.cs:718-728`) |
 | A bound is broken (13 speeds, an unknown unit, an unknown `Given` or `Source`) | The file is refused with `DOC-SCHEMA`, like every other record of the section |
 | `RunOn` | Checked by shape only (`^[a-z-]{1,32}$`), so a kind of a later build does not lock the project. A computer name with a capital or a space, or an address, does not pass |
-| First answer in a project with no Studio record | A record is made, as `AppendStudioDecision` does (`AuthoringSession.cs:4221-4229`). `CheckStore` counts the draft in its sum, or a record that holds only a draft is refused (`StudioProofAndNarrative.cs:748`) |
+| First answer in a project with no Studio record | A record is made, as `AppendStudioDecision` does (`AuthoringSession.cs:4221-4229`). `CheckStore` counts the draft in its sum, or a record that holds only a draft is refused (`StudioProofAndNarrative.cs:748`). `NativeProject.Read` counts the draft and allows `setupDraft` (`:5029`); T-07 reopens a draft-only project |
 | An answer | One write of the whole record through a new `AuthoringSession.RecordSetupDraft`, after the bound check. A failed write leaves the earlier draft and says so |
 | *Back*, *Close*, opening the review | No write |
 | Start | The confirmed `SimReqVersionRecord` is added and the draft removed in **one** write (section 7.3) |
@@ -372,7 +379,8 @@ public enum StagedFrom { Product, OwnWords, Assistant }
 
 1. **An approval is refused, whoever staged it.** Every line of the text is parsed, not only the first. `/solve confirm` with or without flags, and `/solve resume`, are refused, and so is a bare `yes`, `y` or `confirm`. The command line does not change, and one stream line says why. The list of approvals is one property of the parsed command (`StartsARun`), so a later command that starts a run is added in one place.
 2. **`Assistant` with a `/solve` line:** `SetupLine.Stage` of section 1.2 against the person's message.
-3. **Anything else** goes into the command line as today.
+3. **`Assistant` with any other line is refused;** `StageFromAssistant` takes the typed offer only.
+4. **Anything else** goes into the command line as today.
 
 **Values keep their source.** The function remembers the parts of an `Assistant` line until the line is submitted or cleared. On submit, a part that is still equal has the source *offered by the assistant*. A part that the person changed or added has *you typed it*.
 
@@ -495,14 +503,14 @@ New codes, proposed: `STU-SETUP-OPEN`, `STU-SETUP-VOID`, `STU-SETUP-WORD`, `STU-
 
 Round 1 is useful alone: the person gets the questions they asked for. Until round 2, `/solve 15 kn` is refused as today.
 
-**Open between the rounds:** what a request says about a run that has *started* stays as it is today until round 2 (AC-9.39 to 9.41). No answer of an open draft leaves in either round (AC-9.23, round 1).
+**Open between the rounds:** what a request says about a run that has *started* stays as it is today until round 2. Round 1 runs AC-9.39 and AC-9.41. If either is red, round 1 does not show the third sentence. No answer of an open draft leaves in either round (AC-9.23, round 1).
 
 ### 11.1 Which criterion runs where
 
 | Round | Criteria | Count |
 |---|---|---|
-| **1** | AC-9.1 to 9.6, 9.8 to 9.18, 9.20, 9.22 to 9.35, 9.37, 9.43 to 9.45, 9.47 to 9.54, 9.56 | 45 |
-| **2** | AC-9.7, 9.19, 9.21, 9.36, 9.38 to 9.42, 9.46, 9.55, 9.59, 9.60 | 13 |
+| **1** | AC-9.1 to 9.6, 9.8 to 9.18, 9.20, 9.22 to 9.35, 9.37, 9.39, 9.41, 9.43 to 9.45, 9.47 to 9.54, 9.56 | 47 |
+| **2** | AC-9.7, 9.19, 9.21, 9.36, 9.38, 9.40, 9.42, 9.46, 9.55, 9.59, 9.60 | 11 |
 | **Not run** | AC-9.57 and AC-9.58: no helper exists. The receipt lists them as **not run**, never as passed | 2 |
 
 Four criteria have a part in round 2: AC-9.6 (the walk of `/solve 15 kn`), AC-9.10 (the assistant's offer, T-04), AC-9.45 (the row *Text that the setup cannot read*, which names *Ask the assistant*), and AC-9.20 (the place that carries a reply). The receipt of round 1 names these four parts as not run. AC-9.56 runs on a fake row that bills.
@@ -532,7 +540,7 @@ Red first, each on the fakes that US-9 names. Pure rules in `CfdWorkbench.Analys
 **It shows that the purpose is missing. It does not show what the person met.** Two more red checks cover the two ways found today to a run with no question (section 13.2):
 
 - `setup-second-confirm-starts-nothing`: a run started and ended; then `/solve confirm`. Expected: the panel opens, starts stay at 1.
-- `setup-no-act-fills-every-answer`: from a new setup, no single act answers all the questions.
+- `setup-no-button-fills-every-answer`: from a bare `/solve`, no button answers every question: after *Accept all suggested* the purpose and the speeds are open.
 
 | # | Check | Red when |
 |---|---|---|
@@ -542,13 +550,13 @@ Red first, each on the fakes that US-9 names. Pure rules in `CfdWorkbench.Analys
 | **T-04** | AC-9.10, the added case: the brief states no depth of its own, the assistant offers a depth that the message holds, and the row has no recommendation. *Accept all suggested* | the row is answered. It must stay open, with the offer in view |
 | **T-05** | AC-9.12 has its disk figure: *needs about 12.4 GB* for 10, 17.5 and 25 kn in salt water at 22 °C, from `StudioStudyDisk` | another figure, or none. 3.8 GB for 10 and for 17.5 kn, and 4.8 GB for 25 kn, which takes the thinner first cell in that water (`StudioStudy.cs:596-599`; `StructuredWingMesh.cs:110-116`, `169`). Calculated by hand; the build confirms it |
 | **T-06** | A planted draft, then each of the five places that build the record again | the draft is gone after one of them |
-| **T-07** | A file with a draft is opened by the build of that day's `main` | the code is not `DOC-UNSUPPORTED-FIELD`, or one byte of the file changes. Also: a file of `main` opens in the new build with an equal content hash |
+| **T-07** | A file with a draft is opened by the build of that day's `main` | the code is not `DOC-UNSUPPORTED-FIELD`, or one byte of the file changes. Also: a file of `main` opens in the new build with an equal content hash, and a draft-only project reopens there with an equal draft |
 | **T-08** | The substrate refuses, then the write fails | the draft is gone, a confirmed version is stored, or starts > 0 |
 | **T-09** | `/solve confirm` on a void review, on a closed panel, and with a flag; then Enter | the command line holds the text again, or starts > 0 |
 | **T-10** | *Start simulation* twice in one frame; an answer changed while the angle is searched | starts = 2; the old angle is shown |
 | **T-11** | The five states of section 2.2, at 1024 × 700 and the default window, at 100 % and 200 % text. The start button, or the act in its place, is inside the pane before and after the body is scrolled to its end | its bounds leave the pane, the stream is below 120, or the body has no visible row |
 | **T-12** | A stored `helper`, `host-vm` and a kind from a later build, with this computer as the only row | *Run on* reads *This computer*, or the start is available |
-| **T-13** | The sentence of section 3 at the first question of an opening, and with *Ask the assistant*; the destination at the input line in each state | either is missing |
+| **T-13** | The sentence of section 3 at the first question of an opening, and with *Ask the assistant*; the destination at the input line in each state | either is missing. In round 1 the third sentence may be absent, if AC-9.39 or AC-9.41 is red |
 | **T-14** | The source check: every assignment to the command box and every call of `StageCommand` is in the list | a new one has no entry |
 | **T-15** | AC-9.60, project B, twice: B with a Studio record, and A and B both without a saved one | a recalled line holds 13.7 or 91.3. **The app stays open: a restart does not count** |
 | **T-16** | The console refuses each open form of section 1.3 with a code | it starts, or asks |
@@ -588,7 +596,7 @@ Red first, each on the fakes that US-9 names. Pure rules in `CfdWorkbench.Analys
 - **The words** are proposals until they stand in `DESIGN.md`.
 - **The offer in the reply** depends on the contract after CN r2. If the contract cannot take an optional object, round 2 ships the entry with scripted replies only, and says so.
 - **One estimate for every computer.** The 1 h 42 min to 2 h 23 min come from the project's own runs. Round 2 shows the last run of this computer beside them.
-- **Round 1 is large:** 45 criteria. If it does not fit one round, the place to cut is AC-9.16's way back from *Solver setup* and AC-9.48 to 9.49. The start gate and the draft are not to be cut.
+- **Round 1 is large:** 47 criteria. If it does not fit one round, the place to cut is AC-9.16's way back from *Solver setup* and AC-9.48 to 9.49. The start gate and the draft are not to be cut.
 
 ## Status and next action
 
