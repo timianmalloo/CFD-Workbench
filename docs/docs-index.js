@@ -3463,7 +3463,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "36f4140ad8227f371e8514b58ac7b42c846b73aab8b3ab334063ce1f8961a144"
+      "sourceSha256": "0ff7f396ce3bea45da0b371a96ec4eacc2e110d059d2fc11714c397c7ea1c70e"
     },
     {
       "id": "note-sweep-replay-semantics",
@@ -4618,7 +4618,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f38174981d869ecc82dc26706187d7f75a90252be20c000d2dd59210c656b0ec"
+      "sourceSha256": "acdef11b68407bccbdb160770c087efe82823484f281501ffc9084298d0809ce"
     },
     {
       "id": "design-compatible-fit",
@@ -5104,6 +5104,11 @@ window.DOCS_INDEX = {
           "by": "spec-cfd-workbench-v1",
           "on": "2026-10-04",
           "reason": "Spec 1.7.2 (draft; Ruling 69, Ruling 67 OD-1): guided solver setup, smoke-test scalar, Windows route, toggle shortcut"
+        },
+        {
+          "by": "note-solver-security-right-size",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 (Ruling 383): a Stop sends no write-now signal and the control dictionary no longer sets the switch."
         }
       ],
       "summary": "The design behind the guided-setup amendment. Model: the existing Backend environment and Backend check, plus three append-only facts (Host survey, Environment step, Install acceptance) and a product-published Route catalogue; the current step, the session state and Ready are derived, never stored, so resume after a restart is a re-derivation. Routes: macOS OpenFOAM.app v2512 (6 steps; the release zip, the inner disk image and the two launch scripts are hash-pinned, all Verified on this Mac today); Windows OpenFOAM in an app-owned WSL distribution (Ubuntu 24.04.5 image and OpenCFD apt packages pinned by sha256, 8 steps, one administrator prompt, one restart); Windows SU2 v8.5.0 native (win64-omp zip pinned, 4 steps, no prompt). Every Windows behaviour is Inferred until the operator's Windows run. Findings: the Homebrew cask the operator used strips the quarantine flag (a step M8 refuses), so the product never installs through Homebrew; the spec's smoke scalar (Cl on a cavity) cannot exist. DR-SETUP-1..6 are open.",
@@ -5181,7 +5186,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1b0e53f63d134ee04624d1cfe838edc307294ace8631ac51c8e90c2be19fc001"
+      "sourceSha256": "f73f6e5a4b190b7c33208075c96879fe176a02642921f145e51f03a5d4209b6f"
     },
     {
       "id": "design-local-optimization",
@@ -14459,7 +14464,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "dc4f270bf20962e8cfbf0a27805045d78e1ab51c41ed19d2a9db6050381bfdab"
+      "sourceSha256": "eac0fa16de3df60087b647139d199c25df50ebec06af602b5f9b432f69c2e562"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -17629,7 +17634,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5d867a8d04c923232e24ff33e12d48e4a9b2eb899b28d0a5938dc41b742df349"
+      "sourceSha256": "6306782b964ad718f7c28c777fe821ab5cfe1f0b46167ff461cbc82a094b31aa"
     },
     {
       "id": "coordination-gpu-solver-time",
@@ -23472,16 +23477,17 @@ window.DOCS_INDEX = {
       "type": "proof-pack",
       "status": "in-review",
       "owner": "@opus-coord-8w",
-      "phase": "specification: stage 1 of XS r4a (Ruling 392 D1), documents only; the non-author read is pending",
+      "phase": "specification: stages 1 and 2 of XS r4a (Rulings 392 D1 and 400 D1); the non-author read of stage 2 is pending",
       "reviewBy": "2027-06-29",
       "reviewSuggested": [],
-      "summary": "One row for each limit of FoilDSL and each named feature of a real foil: held, approached with more stations, not held or not settled, with the line that decides it. Nothing was measured. \"Held\" is exact only for a shape that is already a spline of the language's degree and point count. The product stops earlier: its proof carries at most six profile definitions, and analysis refuses a tip chord under its minimum. A second table lists the extensions, with the author's class and the class of the computational-geometry lens.",
+      "summary": "One row for each limit of FoilDSL and each named feature of a real foil: held, approached with more stations, not held or not settled, with the line that decides it. Stage 2 measured three made shapes through Placement: a smooth loft needs more than six sections for 0.010 mm, at most 8, where the product proves six; an elliptic tip closed to a point comes within 0.0002 mm, and one that ends at the minimum chord stays 0.034 to 0.241 mm off; an arch and a quarter-chord twist fit with 8 control points. No real foil was measured.",
       "tags": [
         "foildsl",
         "cad-import",
         "geometry",
         "expressiveness",
-        "ruling-392"
+        "ruling-392",
+        "ruling-400"
       ],
       "links": [
         {
@@ -23498,7 +23504,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e56d6f719a499a6506fcaf89b68f5756d1476ca747b9f34395723d8a1b12a6dc"
+      "sourceSha256": "4ced5eca069cfe5af54644744c4f2a18d3b82731219b4cc5b8d44313dd08e071"
     },
     {
       "id": "proof-fr057-structured-wing",
@@ -27784,6 +27790,38 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "289c24ada6a054684276296258c253e11c378cd8848dba9201819e38a1713af3"
+    },
+    {
+      "id": "proof-stop-run-timing",
+      "path": "docs/proof/stop-run-timing/README.md",
+      "title": "Stop timing: how long a solver iteration, a write and a Stop take on the qualified WSL2 distro",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@pc-laptop-leader",
+      "phase": "rl-r1b",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Live times of the structured reference wing (4.83 M cells, 16 ranks) and the 2D section case: a wing iteration takes a median of 21 s, so a Stop cannot wait for a write; who holds the run key; and five live Stops, clean in at most 0.85 s.",
+      "tags": [
+        "wsl",
+        "arm64",
+        "openfoam",
+        "cancel",
+        "stop",
+        "timing"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "note-solver-security-right-size",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "472ae46f4481bc27615ce846e50b40bdb2645f67259422aded9b2543af3f98b9"
     },
     {
       "id": "proof-studio-live-solve",
@@ -33343,6 +33381,11 @@ window.DOCS_INDEX = {
           "by": "spec-cfd-workbench-v1",
           "on": "2026-10-04",
           "reason": "Spec 1.7.2 (draft; Ruling 69, Ruling 67 OD-1): guided solver setup, smoke-test scalar, Windows route, toggle shortcut"
+        },
+        {
+          "by": "note-solver-security-right-size",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 (Ruling 383): a Stop sends no write-now signal and the control dictionary no longer sets the switch."
         }
       ],
       "summary": "Ruling 67 asks for an \"on rails\" solver install for a foil designer who is not a software engineer: Windows for him, macOS for the operator. This proposal adds flow F7a (guided solver setup) to the spec's UX layer: no setup prompt at first launch; three entry points; detect, then one recommended route per OS (macOS: OpenFOAM.app v2512; Windows: OpenFOAM in an app-owned WSL distribution, SU2 native as the other option); each step in plain words with the details one click away; the app does every step it can and hands the user one exact OS click path for the rest (administrator approval, restart, firmware virtualization, macOS Open Anyway); Ready only from the smoke-test fact; resume after a restart. The rails work with no key and no network model; the assistant only explains and may suggest one allowed step id. Amends RUN-01, AI-11, A5.10 (smoke scalar), A5.12 (Run entry name), COPY-75/76 and adds C2 rows for the four honest-limit strings. Windows behaviour is Inferred until the operator's Windows smoke test. Six decisions are open as DR-SETUP-1..6 in the design.",
@@ -33406,7 +33449,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\nL[App launch] --> L1{Open setup session?}\nL1 -->|No| L2[Normal start: no setup prompt. Status strip: Solver: not set up]\nL1 -->|Yes, last step asked for a restart| R0[Survey again] --> RS[Solver setup tab opens on the resumed step]\nL2 --> E1[Run area: Set up a solver]\nL2 --> E2[An analysis that needs a solver: Set up OpenFOAM]\nL2 --> E3[Status strip: Solver item]\nE1 --> S[Survey this computer: read-only, no consent]\nE2 --> S\nE3 --> S\nS --> F{Existing install of the pinned build?}\nF -->|Yes, hashes match| V[Verify: identify + smoke test]\nF -->|Yes, does not match| U[Unverified install: Use the tested build · Use mine anyway]\nU -->|Use the tested build| RT\nU -->|Use mine anyway: disclosure accepted| V\nF -->|No| RT{Route for this OS}\nRT -->|macOS arm64, 14+| MAC[OpenFOAM.app v2512: download · verify · place · identify]\nRT -->|Windows 10 2004+ / 11| WIN[OpenFOAM in WSL: enable WSL · restart · Linux base · OpenFOAM · identify]\nRT -->|Other options| SU2[Windows: SU2 v8.5.0: download · verify · place]\nRT -->|No route: Intel Mac, old OS| NR[No supported solver for this computer: reason · what still works]\nMAC --> STEP\nWIN --> STEP\nSU2 --> STEP\nSTEP[Step card: plain words · time · size · needs · Technical details] -->|Start this step| OSQ{Needs the OS?}\nOSQ -->|Admin approval| UAC[Windows asks: click Yes] --> RUN\nOSQ -->|Restart| RB[Restart needed: save, restart; the app reopens and continues] --> L\nOSQ -->|Firmware virtualization off| FW[Turn on virtualization in firmware: maker-specific click path] --> L\nOSQ -->|macOS blocked the app| OA[System Settings · Privacy and Security · Open Anyway] --> RUN\nOSQ -->|No| RUN[App runs the step]\nRUN -->|Succeeded| NEXT{More steps?}\nRUN -->|Failed: known cause| FC[Cause in plain words + one next step]\nRUN -->|Failed: unknown cause| UK[Explain this failure if a key · Copy a report always]\nFC --> STEP\nUK --> STEP\nNEXT -->|Yes| STEP\nNEXT -->|No| V\nV -->|Smoke passes: Backend check fact| RD[Ready: solver, build, test time · Back to my analysis]\nV -->|Smoke fails| SF[Not ready: cause + one next step]\nSF --> STEP"
         }
       ],
-      "sourceSha256": "22f04e75d82c392bf6e55fd9088ca341f1ce853066f053917f58d5c7dcb69e4f"
+      "sourceSha256": "471ccc518ea810ec7c7c4220dbc3cdff2051819c769939719a6544167a30ba5c"
     },
     {
       "id": "spec-amendment-local-sweeps",
@@ -33608,6 +33651,11 @@ window.DOCS_INDEX = {
           "by": "adr-0012-openfoam-backend-macos",
           "on": "2026-10-04",
           "reason": "ADR-0012 D2 right-sized and DR-SEC-1 A recorded (Ruling 68)"
+        },
+        {
+          "by": "note-solver-security-right-size",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 (Ruling 383): a Stop sends no write-now signal and the control dictionary no longer sets the switch."
         }
       ],
       "summary": "One small batch for the spec owner, approved in Ruling 68. Four amendments to cfd-workbench-v1 (A8.5 two, A5.10 two), each with the quoted before-text and the exact 1.7.1 text. They record the verified controlDict refusal, the right-sized launcher rules (ADR-0012 D2) and the install check, and make Run depend on the install smoke test showing Disallowing. Revision 1.7.1 carries them all; the change record is Appendix H, section H.1.",
@@ -33642,7 +33690,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e641848c00abc3c83c662f5ee4689086d7f796d2dee3ce4b1173f9294907de5b"
+      "sourceSha256": "a2c4361f4f6d5acca2f8821857abbfd14888f12033cf5f1e2f57f6b077d3523b"
     },
     {
       "id": "spec-amendments-1-7-10",
@@ -34520,10 +34568,15 @@ window.DOCS_INDEX = {
         {
           "kind": "flowchart",
           "title": "B3. User Flows (Happy, Alternate, Refusal, Offline, Cancel & Staleness Paths)",
-          "mermaid": "flowchart TD\n    start([Launch CFD-Workbench<br/>Studio Default Workspace]) --> keyCheck{BYOK Key &<br/>Eval Gate Ready?}\n\n    keyCheck -->|No Key: Offline Mode| offline[Slash Commands + Inline Handles<br/>+ Manual Workbench + WSL2 OpenFOAM<br/>100% Active · Free-Text AI Disabled]\n    offline -->|Configure Key| keyCfg[Settings Popover: DPAPI Key + Eval] --> keyCheck\n\n    keyCheck -->|Ready| intake[Submit Riding + Stiffness Brief<br/>or /seed Command]\n    intake --> p1Check{FoilReq 2.0 Valid &<br/>Tensions Resolved?}\n\n    p1Check -->|Tension / Unit Flagged| clarify1[Render Single Inline Clarification<br/>1 Question at a Time · Collapses on Answer]\n    clarify1 -->|Answer or Skip+Flag| p1Check\n    p1Check -->|Invalid / Banned AI Output| withheld[Inline Withheld Notice + Retry/Manual Edit<br/>Zero Session Corruption]\n\n    p1Check -->|P1 Met| synth[Synthesize FoilDSL 4.3 Candidate rN<br/>Run Fast Hydro + Tier-0/1 Coupled Beam<br/>Focus Side Pane on Foil Lens]\n\n    synth --> refineChoice{Designer Action}\n    refineChoice -->|CLI /edit or NL Turn| compileEdit[Compile TypedCadOperation<br/>Validate Geometry & Tip Floors]\n    refineChoice -->|Inline Handle or<br/>Toggle Manual Workbench| directEdit[Direct B-Spline / Corner / Station Edit<br/>on Shared AuthoringSession]\n\n    compileEdit -->|Refused: Out of Bounds| refuseEdit[Keep rN Byte-Identical<br/>Offer 1-Click Max-Feasible Repair Chip]\n    refuseEdit -->|Accept Repair| compileEdit\n    compileEdit -->|Geometry Checked| commitRev[Commit rN+1 · 1-Step Undo<br/>Append 1-Line Receipt in CLI<br/>Mark Existing P3-P5 Out of Date]\n    directEdit --> commitRev\n    commitRev --> synth\n\n    refineChoice -->|Verify in OpenFOAM /solve| simClarify{SimReq 1.0 Complete?}\n    simClarify -->|Missing Scenario/Budget| clarify2[Single Plain-English CFD Prompt<br/>1-3 Points · Trim · CPU/GPU Arm] --> simClarify\n    simClarify -->|P3 Compiled & M4 Linted| consentGate{Explicit User<br/>Start Confirmation}\n    consentGate -->|Edit / Cancel| synth\n    consentGate -->|Confirmed| liveSolve[Launch WSL2 OpenFOAM v2512<br/>Stream Residuals, Cl/Cd, y+ & In-Situ .vtp]\n\n    liveSolve --> runEvent{Run Outcome}\n    runEvent -->|User Clicks Stop Run| cleanCancel[Terminate WSL2 Tree <= 5s<br/>Verify 0 Orphans · Keep Partial Logs] --> synth\n    runEvent -->|MeshGate or Convergence Failed| failedGate[Label Run Unconverged / Mesh Refused<br/>Offer Mesh/Domain Adjustment Chip] --> simClarify\n    runEvent -->|P4 Met: MeshGate + DR-F2-1| flowStudio[WSL2 Emits <=35 MB FlowArtifactBundle<br/>Auto-Reveal Flow Lens + Grounded Verdict]\n\n    flowStudio --> inspectFlow[Click Suction Peak or Shear Pocket<br/>Tooltip Shows Governing FoilDSL Station<br/>1-Click CLI Refinement Command] --> compileEdit"
+          "mermaid": "flowchart TD\n    start([Launch CFD-Workbench<br/>Studio Default Workspace]) --> keyCheck{BYOK Key &<br/>Eval Gate Ready?}\n\n    keyCheck -->|No Key: Offline Mode| offline[Slash Commands + Inline Handles<br/>+ Manual Workbench + WSL2 OpenFOAM<br/>100% Active · Free-Text AI Disabled]\n    offline -->|Configure Key| keyCfg[Settings Popover: DPAPI Key + Eval] --> keyCheck\n\n    keyCheck -->|Ready| intake[Submit Riding + Stiffness Brief<br/>or /seed Command]\n    intake --> p1Check{FoilReq 2.0 Valid &<br/>Tensions Resolved?}\n\n    p1Check -->|Tension / Unit Flagged| clarify1[Render Single Inline Clarification<br/>1 Question at a Time · Collapses on Answer]\n    clarify1 -->|Answer or Skip+Flag| p1Check\n    p1Check -->|Invalid / Banned AI Output| withheld[Inline Withheld Notice + Retry/Manual Edit<br/>Zero Session Corruption]\n\n    p1Check -->|P1 Met| synth[Synthesize FoilDSL 4.3 Candidate rN<br/>Run Fast Hydro + Tier-0/1 Coupled Beam<br/>Focus Side Pane on Foil Lens]\n\n    synth --> refineChoice{Designer Action}\n    refineChoice -->|CLI /edit or NL Turn| compileEdit[Compile TypedCadOperation<br/>Validate Geometry & Tip Floors]\n    refineChoice -->|Inline Handle or<br/>Toggle Manual Workbench| directEdit[Direct B-Spline / Corner / Station Edit<br/>on Shared AuthoringSession]\n\n    compileEdit -->|Refused: Out of Bounds| refuseEdit[Keep rN Byte-Identical<br/>Offer 1-Click Max-Feasible Repair Chip]\n    refuseEdit -->|Accept Repair| compileEdit\n    compileEdit -->|Geometry Checked| commitRev[Commit rN+1 · 1-Step Undo<br/>Append 1-Line Receipt in CLI<br/>Mark Existing P3-P5 Out of Date]\n    directEdit --> commitRev\n    commitRev --> synth\n\n    refineChoice -->|Verify in OpenFOAM /solve| simClarify{Setup draft: every<br/>required answer given?}\n    simClarify -->|No| clarify2[One fixed question in the pinned panel, flow B5<br/>purpose · points · load or angle · water · depth] --> simClarify\n    simClarify -->|Yes: P3 Compiled & M4 Linted| consentGate{Review: time, finish, disk<br/>Start simulation?}\n    consentGate -->|Change an answer| simClarify\n    consentGate -->|Close, draft kept| synth\n    consentGate -->|Confirmed| liveSolve[Launch WSL2 OpenFOAM v2512<br/>Stream Residuals, Cl/Cd, y+ & In-Situ .vtp]\n\n    liveSolve --> runEvent{Run Outcome}\n    runEvent -->|User Clicks Stop Run| cleanCancel[Terminate WSL2 Tree <= 5s<br/>Verify 0 Orphans · Keep Partial Logs] --> synth\n    runEvent -->|MeshGate or Convergence Failed| failedGate[Label Run Unconverged / Mesh Refused<br/>Offer Mesh/Domain Adjustment Chip] --> simClarify\n    runEvent -->|P4 Met: MeshGate + DR-F2-1| flowStudio[WSL2 Emits <=35 MB FlowArtifactBundle<br/>Auto-Reveal Flow Lens + Grounded Verdict]\n\n    flowStudio --> inspectFlow[Click Suction Peak or Shear Pocket<br/>Tooltip Shows Governing FoilDSL Station<br/>1-Click CLI Refinement Command] --> compileEdit"
+        },
+        {
+          "kind": "flowchart",
+          "title": "The flow",
+          "mermaid": "flowchart TD\n    open([\"/solve\"]) --> has{A draft for this project?}\n    has -->|No| read\n    has -->|Yes| resume[Open the draft at its first open question<br/>its date, the answers given, Start over]\n    resume --> read[Fixed reader reads the line I typed<br/>takes each answer, names what it replaced<br/>shows the words not used]\n    read --> pre[Preflight line, not a question<br/>solver · wing · brief]\n    pre --> next{First open question}\n\n    next --> q1[Q1 What do you want to learn?]\n    next --> q2[Q2 Which speeds?]\n    next --> q3[Q3 Hold your weight, or a fixed angle?]\n    next --> q4[Q4 Which water?]\n    next --> q5[Q5 How deep?]\n    q1 & q2 & q3 & q4 & q5 -->|Answer| chk{Can the engine run it?}\n    q1 & q2 & q3 & q4 & q5 -->|Back| prev[Previous question, its answer still selected]\n    q1 & q2 & q3 & q4 & q5 -->|Review| review\n    q1 & q2 & q3 & q4 & q5 -->|Close| kept([Panel closed, draft kept])\n    chk -->|No: reason and nearest limit| next\n    chk -->|Yes: store it| next\n    prev --> next\n\n    next -->|None open| review[Review: every answer with its source,<br/>time, disk, finish, what a failed point does]\n    review -->|Change a row| next\n    review -->|Accept all suggested| review\n    review --> can{All answered · solver ready ·<br/>no run in progress · review current?}\n    can -->|No| why[Start unavailable, with the reason] --> review\n    can -->|Yes| start[Start simulation]\n    start -->|My act| again{Revision and facts<br/>still as shown?}\n    again -->|No: what changed| review\n    again -->|Yes| run([The run of the review starts;<br/>the draft becomes the confirmed setup])"
         }
       ],
-      "sourceSha256": "7b644e816b81c53d57ef9ceff89ec94082972183cf002e879e54becf20166e77"
+      "sourceSha256": "5d652afa5f05b9bd1feed951c42348359118ada965b6ca6312387dc3b4ea9147"
     },
     {
       "id": "spec-foil-import-and-rider-verbatims",
@@ -36215,6 +36268,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-spike-cad-01"
     },
     {
+      "id": "surface-proof-stop-run-timing-readme",
+      "path": "docs/proof/stop-run-timing/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-stop-run-timing"
+    },
+    {
       "id": "surface-proof-su2-stage0-readme",
       "path": "docs/proof/su2-stage0/README.html",
       "title": "Readme",
@@ -36372,6 +36433,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proposal-solver-resilience-and-council"
+    },
+    {
+      "id": "surface-notes-solver-security-right-size",
+      "path": "docs/notes/solver-security-right-size.html",
+      "title": "Solver Security Right Size",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "note-solver-security-right-size"
     },
     {
       "id": "surface-mockups-solver-setup",
@@ -36566,5 +36635,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "ab860e9c69abad6b56d6f3ab5e16c64856fe2da670e16504265260c38cfd3831"
+  "graphSha256": "43db9ee570f8e80b47e5c79e31cce6ef5b548824b9ff55af9b9a46441ed59317"
 };

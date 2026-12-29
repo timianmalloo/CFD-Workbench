@@ -243,7 +243,12 @@ internal static class SolverSetupSelectorTests
     {
         string ctrl = SolverLauncherPolicy.EmitUserControlDict();
         Equal(true, ctrl.Contains("allowSystemOperations 0;", StringComparison.Ordinal));
-        Equal(true, ctrl.Contains("stopAtWriteNowSignal 30;", StringComparison.Ordinal));
+        // Ruling 383: the text before it, less its stopAtWriteNowSignal line.
+        Equal("/*--------------------------------*- C++ -*----------------------------------*\\\n" +
+            "| CFD Workbench app-owned OpenFOAM controlDict (Ruling 68, M1)                |\n" +
+            "\\*---------------------------------------------------------------------------*/\n" +
+            "FoamFile\n{\n    version     2.0;\n    format      ascii;\n    class       dictionary;\n    object      controlDict;\n}\n\nInfoSwitches\n{\n    allowSystemOperations 0;\n    allowSpaceInFileName 1;\n}\n\nOptimisationSwitches\n{\n}\n",
+            ctrl);
 
         // M2 banner detection.
         string goodOut = "Build  : _87ed40d256-20251219 OPENFOAM=2512\nDisallowing user-supplied system call operations\nCourant Number mean: 0.222158 max: 0.852134\n";

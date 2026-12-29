@@ -34,6 +34,7 @@ summary: >-
   installs through Homebrew; the spec's smoke scalar (Cl on a cavity) cannot exist. DR-SETUP-1..6 are open.
 review-suggested:
   - { by: spec-cfd-workbench-v1, on: 2026-10-04, reason: "Spec 1.7.2 (draft; Ruling 69, Ruling 67 OD-1): guided solver setup, smoke-test scalar, Windows route, toggle shortcut" }
+  - { by: note-solver-security-right-size, on: 2026-12-29, reason: "Amendment 1 (Ruling 383): a Stop sends no write-now signal and the control dictionary no longer sets the switch." }
 ---
 
 # Design: guided solver setup

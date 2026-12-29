@@ -23,6 +23,25 @@ internal static class SolverLauncherSecurityTests
         Check("SolverLauncher_M2M3M6M7_BannerEnforced_CleanEnv_StopEscalation", M2M3M6M7_LauncherRuntime);
         Check("SolverLauncher_WindowsWsl_CleanEnvSystemRootAndLinuxHome_M1M6", WindowsWslCleanEnvAndSmoke);
         Check("SolverLauncher_M8_InstallIdentityHashCheck_DrSec1A", M8_InstallIdentityCheck);
+        Check("SolverLauncher_Runner_CancelKillsTheTreeBeforeItWaits", CancelKillsBeforeItWaits);
+    }
+
+    /// <summary>
+    /// Ruling 385 D7: a cancel kills the host tree and then waits. The process would end by itself with code 7 after about a second, inside
+    /// the wait; it must not get there.
+    /// </summary>
+    private static void CancelKillsBeforeItWaits()
+    {
+        var environment = new Dictionary<string, string> { ["SystemRoot"] = Environment.GetFolderPath(Environment.SpecialFolder.Windows) };
+        var request = new ProcessRunRequest(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+            ["/d", "/c", Path.Combine(Environment.SystemDirectory, "ping.exe"), "-n", "2", "127.0.0.1", "&", "exit", "7"],
+            Path.GetTempPath(), environment, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(2));
+        var alone = new SystemProcessRunner().RunAsync(request, CancellationToken.None).GetAwaiter().GetResult();
+        Equal(7, alone.ExitCode, "control: left alone, the process ends with its own code: " + alone.StandardOutput + alone.StandardError);
+
+        var stopped = new SystemProcessRunner().RunAsync(request, new CancellationToken(canceled: true)).GetAwaiter().GetResult();
+        Equal(true, stopped.Cancelled);
+        Equal(-1, stopped.ExitCode, "the process was killed; it did not end by itself in the wait");
     }
 
     private static void M1M5_ExclusiveRunDir()
@@ -43,7 +62,7 @@ internal static class SolverLauncherSecurityTests
 
             string ctrl = ReadTextShared(prepared.ControlDictPath);
             Equal(true, ctrl.Contains("allowSystemOperations 0;", StringComparison.Ordinal));
-            Equal(true, ctrl.Contains("stopAtWriteNowSignal 30;", StringComparison.Ordinal));
+            Equal(false, ctrl.Contains("stopAtWriteNowSignal", StringComparison.Ordinal), "a Stop asks for no write (Ruling 383)");
 
             // Pre-existing run directory refused exclusively (M5).
             AssertContractError("SETUP-RUN-EXISTS", () => launcher.PrepareExclusiveRunDirectory("smoke-run-01"));

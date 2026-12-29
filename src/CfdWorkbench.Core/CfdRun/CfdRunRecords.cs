@@ -93,7 +93,8 @@ public sealed record ResidualSummary(
     double ClHalfBandCap,
     double CdHalfBandCap,
     int AveragingWindowIterations,
-    int TurbulenceBoundingCountInWindow,
+    // Null: the solver log was not read to the run's last iteration, so what was bounded is not known (Ruling 383, G-02).
+    int? TurbulenceBoundingCountInWindow,
     bool RanToIterationLimit,
     bool CriterionMet,
     // How far Cl and Cd still are from the value they are settling to, with its margin (FR-075). Null: not settling, too short a
@@ -416,7 +417,7 @@ public static class CfdRunRecords
         {
             RequireFinite(rs.MaxInitialResidualRatio, rs.ClWindowMean, rs.CdWindowMean, rs.CmWindowMean,
                 rs.ClHalfBandUi, rs.CdHalfBandUi, rs.ClHalfBandCap, rs.CdHalfBandCap, rs.ClDriftToCome, rs.CdDriftToCome);
-            Guard.Require(rs.AveragingWindowIterations >= 0 && rs.TurbulenceBoundingCountInWindow >= 0, "DOC-SCHEMA");
+            Guard.Require(rs.AveragingWindowIterations >= 0 && rs.TurbulenceBoundingCountInWindow is null or >= 0, "DOC-SCHEMA");
         }
 
         if (run.Checkpoint is { } cp)

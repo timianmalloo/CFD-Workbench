@@ -24,9 +24,6 @@ public static class SolverLauncherPolicy
     private static readonly Regex BuildIdRegex = new(@"^Build\s*:\s*([^\s]+)", RegexOptions.Multiline | RegexOptions.CultureInvariant);
     private static readonly Regex CourantMeanRegex = new(@"Courant Number mean:\s*([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)", RegexOptions.CultureInvariant);
 
-    /// <summary>The signal at which a solver writes its current state and stops (stopAtWriteNowSignal in <see cref="EmitUserControlDict"/>).</summary>
-    public const int StopAtWriteNowSignal = 30;
-
     /// <summary>Gmsh from Ubuntu noble's signed archive (package gmsh 4.12.1+ds1-1.1build2 in the qualified distro).</summary>
     public const string GmshBinaryPath = "/usr/bin/gmsh";
 
@@ -85,7 +82,6 @@ public static class SolverLauncherPolicy
         "\n" +
         "OptimisationSwitches\n" +
         "{\n" +
-        $"    stopAtWriteNowSignal {StopAtWriteNowSignal};\n" +
         "}\n";
 
     /// <summary>
