@@ -9,6 +9,7 @@ using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.LiveGpu;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Desktop.CfdRun;
@@ -223,6 +224,16 @@ internal static partial class StudioSolveTests
         var bundle = StudioDesktopTests.BuildSampleFlowBundle(controller.ActiveSession.Snapshot().SurfaceHash) with { YPlusP95 = 0.9 };
         var fact = StudioOrchestrator.BuildLedger(null, bundle, null).Single(f => f.Name.StartsWith("y+", StringComparison.Ordinal));
         Require(fact.Name.Contains("wall treatment not recorded", StringComparison.Ordinal), "the evidence line says it too: " + fact.Name);
+
+        foreach (var (kind, words) in new[] { (WallTreatmentKind.WallResolved, "wall-resolved"), (WallTreatmentKind.SpaldingAllYPlus, "Spalding") })
+        {
+            studio.ApplyStreamFrame(YPlusFrame(1.2) with { WallTreatment = kind });
+            Require(strip.Text!.Contains(words, StringComparison.Ordinal), $"the strip names {kind}: {strip.Text}");
+            var known = StudioOrchestrator.BuildLedger(null, bundle with { WallTreatment = kind }, null).Single(f => f.Name.StartsWith("y+", StringComparison.Ordinal));
+            Require(known.Name.Contains(words, StringComparison.Ordinal), $"the evidence line names {kind}: {known.Name}");
+        }
+        string json = JsonSerializer.Serialize(bundle);
+        Require(!json.Contains("WallTreatment", StringComparison.OrdinalIgnoreCase), "a bundle without one writes no key, so older hashes hold");
     });
 
     /// <summary>P5: a council row whose confidence was never recorded says so; no number stands in for it.</summary>

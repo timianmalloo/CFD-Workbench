@@ -597,7 +597,7 @@ public sealed partial class StudioWorkspaceView : UserControl
             _ => "Cl / Cd pending"
         };
         RunYPlusText.Text = tel.YPlusMax is { } yMax
-            ? string.Create(CultureInfo.InvariantCulture, $"y+ max {yMax:0.00}")
+            ? string.Create(CultureInfo.InvariantCulture, $"y+ max {yMax:0.00} ({WallTreatmentText.Of(frame.WallTreatment)})")
             : StudioCopy.YPlusPending;
 
         if (frame.Snapshot is { } snap)

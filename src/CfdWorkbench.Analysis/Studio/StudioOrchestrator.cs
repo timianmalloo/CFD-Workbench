@@ -654,10 +654,12 @@ public sealed class StudioOrchestrator
             : "cpu_gamg";
         var armTag = draft.RequestedPressureArm is "gpu_petsc4foam" or "cpu_gamg" ? stated : defaulted;
 
-        double yPlusP95Max = water is not null && points.Any(p => p.Speed.TryToMps(out double mps) &&
+        var wallTreatment = water is not null && points.Any(p => p.Speed.TryToMps(out double mps) &&
             StructuredWingMesh.RequiresSpaldingWallLaw(mps, water.Nu, StudioSolvePlan.RefusalAlphaDeg(p.TrimKind, p.TrimValue.Value)))
-            ? MeshGateEvaluator.SpaldingYPlusP95Limit
-            : MeshGateEvaluator.WallResolvedYPlusP95Limit;
+            ? WallTreatmentKind.SpaldingAllYPlus
+            : WallTreatmentKind.WallResolved;
+        double yPlusP95Max = wallTreatment == WallTreatmentKind.SpaldingAllYPlus
+            ? MeshGateEvaluator.SpaldingYPlusP95Limit : MeshGateEvaluator.WallResolvedYPlusP95Limit;
 
         // The verification and execution settings the rider was not asked about: tagged @defaulted in the SimReq and listed for the reader.
         var doc = new SimReqDocument(SimReqDocument.CurrentVersion, new SimReqTarget(draft.Revision, draft.SurfaceHash), points,
@@ -667,7 +669,7 @@ public sealed class StudioOrchestrator
         string[] defaults =
         [
             "Mesh: structured, standard density (default).",
-            string.Create(CultureInfo.InvariantCulture, $"Wall resolution target: y+ 95th percentile at most {yPlusP95Max:0.0} (default)."),
+            string.Create(CultureInfo.InvariantCulture, $"Wall resolution target: y+ 95th percentile at most {yPlusP95Max:0.0}, {WallTreatmentText.Of(wallTreatment)} (default)."),
             "Convergence: Cl within 0.001 and Cd within 0.0002, at most 2000 iterations (default).",
             $"Solver: 16 processor cores, {SolveTimeEstimate.Words} for each point, one point after another; a flow picture every 500 iterations (default).", // COPY-1076
         ];
@@ -810,7 +812,7 @@ public sealed class StudioOrchestrator
             Add("3D lift-to-drag ratio", flow is { Cl: { } cl, Cd: { } cd } && cd > 0 ? cl / cd : null, "", source);
             Add("minimum Cp", flow.MinCp, "", source);
             Add("minimum inception speed", flow.MinVCritKnots, "kn", source);
-            Add("y+ 95th percentile", flow.YPlusP95, "", source);
+            Add($"y+ 95th percentile ({WallTreatmentText.Of(flow.WallTreatment)})", flow.YPlusP95, "", source);
             Add("3D speed", flow.Provenance.SpeedMps, "m/s", source);
             Add("3D angle of attack", flow.Provenance.AlphaDeg, "deg", source);
             Add("reference depth", flow.Provenance.DepthRefMeters, "m", source);

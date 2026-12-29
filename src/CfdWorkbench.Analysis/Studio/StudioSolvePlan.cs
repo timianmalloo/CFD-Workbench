@@ -196,7 +196,7 @@ public sealed record StudioSolvePlan(string AcceptedId, string SurfaceHash, Wate
     /// <summary>What reads <paramref name="model"/>'s flow from its case directory, while it solves and after.</summary>
     public FlowExtractionRequest FlowRequest(TypedCaseModel model, string runId, string caseDirectory) => new(
         caseDirectory, runId, AcceptedId, SurfaceHash, model.ComputeMeshHash(), HalfSpanMeters, model.Op.Speed, model.Op.AlphaDeg,
-        Water.Rho, Water.Pv, model.Op.HRef, MeshGateEvaluator.YPlusMaxLimitFor(model.WallTreatment), Stations, model.BackendPin.Version, "Spalart-Allmaras");
+        Water.Rho, Water.Pv, model.Op.HRef, MeshGateEvaluator.YPlusMaxLimitFor(model.WallTreatment), Stations, model.BackendPin.Version, "Spalart-Allmaras") { WallTreatment = model.WallTreatment };
 
     /// <summary>What the wing run has been checked on, beside the plan's points: always said, because the open foil is rarely one of the two reference wings (Ruling 372).</summary>
     public string CheckedOn()
