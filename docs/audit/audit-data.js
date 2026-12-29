@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T12:06:05Z",
+  "generated": "2026-12-29T12:14:22Z",
   "audit": [
     {
       "actor": null,
@@ -57804,6 +57804,21 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T12:04:26Z",
       "duration_seconds": 98.0
+    },
+    {
+      "id": "al-01MB0VJ66RZS80QJT3DA7T5YC1",
+      "shortname": "also i had grok do an analysis and proposal: proposal/solver-ai-resilien…",
+      "datetime": "2026-12-29T12:14:22Z",
+      "session": "prompt-log",
+      "prompt": "also i had grok do an analysis and proposal: proposal/solver-ai-resilience - consider that in our waves, in particular this recco: (2) make the council able to name a foil without weakening the veto; (3) use recovery that is already written; (4) leave the mesh route alone, keep the published label, name the wall law beside y+, show surface moves in millimetres. and again: dont focus on narrator or accessibility",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
@@ -63133,6 +63148,96 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01M9FZGPJK29RS7YFG2F9M4QWK",
       "session": "operator"
+    },
+    {
+      "id": "mail-01MB0V3HGQVAW4QJ5Y4PW7QG0X",
+      "ts": "2026-12-29T12:06:22Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB0V3HGB920HTHEZRQ0VQA75",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB0V3HX96ASHQEQ5G44YHG56",
+      "ts": "2026-12-29T12:06:23Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB0V3HWTTN9XGC6711HJ673G",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB0V3JAD3ZE6A8BZ7ZF9ZNY3",
+      "ts": "2026-12-29T12:06:23Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB0V3J9YQG2KYY9GWYY245SF",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB0V3JQBE6A15DBPDNFE7N88",
+      "ts": "2026-12-29T12:06:24Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB0V3JPNPB48CMK2EKV1K8DT",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB0V3K3YBB1VBGVJFXTMGHAX",
+      "ts": "2026-12-29T12:06:24Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB0V3K3F6Z2BPV0BXT2N4HZ0",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB0VCQBC23C4W05Z3A9R89WY",
+      "ts": "2026-12-29T12:11:23Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB0V3HGB920HTHEZRQ0VQA75",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB0VDNFGKQBFWBK78923QF0X",
+      "ts": "2026-12-29T12:11:54Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB0V3HWTTN9XGC6711HJ673G",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB0VFP2VSJWBV2WXX1F3QT18",
+      "ts": "2026-12-29T12:13:00Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB0V3J9YQG2KYY9GWYY245SF",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB0VGQ951RJXDDSNGSFH0K52",
+      "ts": "2026-12-29T12:13:34Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB0V3JPNPB48CMK2EKV1K8DT",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB0VGVTJTR0RP9291VMG62ET",
+      "ts": "2026-12-29T12:13:39Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB0V3K3F6Z2BPV0BXT2N4HZ0",
+      "session": "fable-owner-8w"
     }
   ]
 };

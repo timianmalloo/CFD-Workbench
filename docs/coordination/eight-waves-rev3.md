@@ -30,11 +30,13 @@ some four hours of serial spine before CI waits (Inferred from recorded join dur
 is either joined to `main` with its named check or handed back under an Owner ruling. *Done when:* the assignment
 tables below show a join commit or a ruling on every row; the final status table is emitted. *Not in scope:* a
 rewrite of public git history, spending money in Azure, live model calls on the human's API keys, hands on the
-x64 machine. *Tier:* T2. *Fan-out cap:* 4 writers, 2 building.
+x64 machine, and Narrator or accessibility work (the human's direction of 2026-12-29: "dont focus on narrator or
+accessibility"; tracks add no accessibility check and remove no existing accessibility property). *Tier:* T2. *Fan-out cap:* 4 writers, 2 building.
 
 **Inputs.** The rev3 backlog and UI critique. Also `docs/proposals/solver-resilience-and-council.md` on the branch
 `proposal/solver-ai-resilience` (`e1455c46`), written by another session of the human on the same day: the Owner
-and the RL, CN and XS tracks read it with `git show` as a statement of intent. This plan does not join that branch.
+and the RL, CN and XS tracks read it as a statement of intent. Ruling 378 D2 joins that commit docs-only and
+unaltered; its frontmatter stays `proposed`, and XS adds one status line.
 
 ## Seats
 
@@ -97,24 +99,30 @@ compacts; it does not push on. A budget that fires is a defect signal to the Coo
 
 | track | owns (authored) | depends on | tier | fan-out cap | budget | exit evidence | harness |
 |---|---|---|---|---|---|---|---|
-| **ST** Studio, setup and shell | `src/CfdWorkbench.Desktop/**` except `SolverSetup/**`, `Results/**`, `Notebook/**` and `Sweeps/**` (no track edits those four); this includes `Studio/**`, `Run/**`, `Styles.axaml`, `ActivityRail.axaml*`, `Panes/**`, `WorkbenchController.cs`, `MainWindow.axaml.cs`. `src/CfdWorkbench.Analysis/Studio/**` except `StudioPlanRunner.cs` and `StudioSweepQueue.cs`. `src/CfdWorkbench.Analysis/LiveGpu/**`, `src/CfdWorkbench.Core/Studio/**`. Tests: `tests/CfdWorkbench.Desktop.Tests/**` except `StudioWingCouncilTests.cs`; `tests/CfdWorkbench.Analysis.Tests/Studio*` and `LiveGpu*`. `docs/specs/cli-centric-cfd-studio.md`, `DESIGN.md` outside section 7, `COPY-1900..1999` | r1: none. r2: ST r1 joined. r3: a ruling on the FR-207 spec; CN r2 joined (row 9). r4: ST r3 joined | T1 (r1), T2 (r2 to r4) | 2 reviewers | 300 calls, 400k, 6 h | the checks named per row in **Punchlist assignment** and **Backlog assignment**, each red then green, each Desktop check run alone under the Desktop lock | Claude Code, Opus 5.6 |
+| **ST** Studio, setup and shell | `src/CfdWorkbench.Desktop/**` except `SolverSetup/**`, `Results/**`, `Notebook/**` and `Sweeps/**` (no track edits those four); this includes `Studio/**`, `Run/**`, `Styles.axaml`, `ActivityRail.axaml*`, `Panes/**`, `WorkbenchController.cs`, `MainWindow.axaml.cs`. `src/CfdWorkbench.Analysis/Studio/**` except `StudioPlanRunner.cs` and `StudioSweepQueue.cs`. `src/CfdWorkbench.Analysis/LiveGpu/**`, `src/CfdWorkbench.Core/Studio/**`. Tests: `tests/CfdWorkbench.Desktop.Tests/**` except `StudioWingCouncilTests.cs`; `tests/CfdWorkbench.Analysis.Tests/Studio*` and `LiveGpu*`. `docs/specs/cli-centric-cfd-studio.md`, `DESIGN.md` outside section 7, `COPY-1900..1999` | r1: none. r2: ST r1 joined. r3: a ruling on the FR-207 spec; CN r2 joined (row 9). r4: ST r3 joined | T1 (r1), T2 (r2 to r4) | 2 reviewers | 300 calls, 400k, 6 h | the checks named per row in **Punchlist assignment** and **Backlog assignment**, each red then green, each Desktop check run alone under the Desktop lock. Per Ruling 376 D3: each receipt records the line counts of `WorkbenchController.cs` and the `StudioWorkspaceView` files before and after; a new component (the pinned setup card, the run-status component, the first-run strip) is a new type in its own file | Claude Code, Opus 5.6 |
 | **RL** Run loop | `src/CfdWorkbench.Analysis/CfdRun/**` except `CfdRunProjection.cs`; `src/CfdWorkbench.Analysis/SolverSetup/**`, `src/CfdWorkbench.Core/SolverSetup/**`, `src/CfdWorkbench.Analysis/RunSetupRefusals.cs`, `src/CfdWorkbench.Core/CfdRun/CfdRunStateMachine.cs`, `CfdRunRecords.cs`, `src/CfdWorkbench.Analysis/Studio/StudioPlanRunner.cs`, `src/CfdWorkbench.Cli/StudioSolveConsole.cs`, `tests/Shared/FakeCfdRunSubstrate.cs`, matching tests in `tests/CfdWorkbench.Analysis.Tests` and `tests/CfdWorkbench.Core.Tests`, `COPY-2000..2049` | r1: Ruling 375 (the chord). r2: RL r1 **and MS r1** joined; Ruling 377 (the start record's home). r3: RL r2 joined | T1 (r1), T2 (r2) | 2 reviewers | 300 calls, 400k, 6 h | see **Backlog assignment** | Claude Code, Opus 5.6 |
 | **MS** Mesher | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs`, `StructuredCase.cs`, `TypedCaseModel.cs`, `OpenFoamMeshLog.cs`, `MeshGateEvaluator.cs`, `src/CfdWorkbench.Analysis/CfdRun/CfdRunProjection.cs`, `src/CfdWorkbench.Cli/CfdRunVerb.cs` (round 1 only), `tests/CfdWorkbench.Core.Tests/StructuredWingMesh*`, `tests/CfdWorkbench.Analysis.Tests/MeshHashInvarianceTests.cs`, `tests/CfdWorkbench.Cli.Tests/CfdRunCliTests.cs` (round 1 only), `docs/design/adaptive-structured-wing-spacing.md`, `COPY-2050..2099` | r1: none. r2: MS r1 joined (FR-201 before any node moves) **and RL r2 joined** (the pre-check call). r3: MS r2 joined | T1 (r1), T2 (r2, r3) | 2 reviewers | 350 calls, 400k, 8 h plus solver time | see **Backlog assignment** | Claude Code, Opus 5.6 |
 | **CN** Council | `src/CfdWorkbench.Analysis/WingDesign/**`, `src/CfdWorkbench.Core/WingDesign/**`, `src/CfdWorkbench.Analysis/Assistant/**`, `src/CfdWorkbench.Core/Assistant/**`, matching tests, `tests/CfdWorkbench.Desktop.Tests/StudioWingCouncilTests.cs`, `docs/proof/wing-council-benchmark/**`, `COPY-2100..2149` | r1: none. r2: CN r1 joined | T1 | 2 reviewers | 250 calls, 400k, 5 h | see **Backlog assignment** | Claude Code, Opus 5.6 |
 | **OP** Candidates | `src/CfdWorkbench.Analysis/Optimization/**`, `src/CfdWorkbench.Core/Results/**`, `src/CfdWorkbench.Core/OptimizationRecord.cs`, `src/CfdWorkbench.Core/DiscrepancyRecord.cs` (new), `src/CfdWorkbench.Analysis/Compare.cs`, matching tests, `COPY-2150..2179` | r1: none. r2: RL r2 joined (FR-209 hooks the terminal record) | T1 | 1 reviewer | 200 calls, 300k, 4 h | see **Backlog assignment** | Claude Code, Sonnet 5.6 |
 | **GV** Governance and documents | `tools/check-proof-pii.py`, `tools/check-docs.py`, `tools/dispatch-gate.py`, `docs/proof/win-smoke-reverify/*.json` (scrub), `docs/backlog/**`, `docs/coordination/continuation-*.md`, `docs/architecture/**` except `azure-*.md`, `docs/architecture.md`, `src/CfdWorkbench.Analysis/Studio/StudioSweepQueue.cs` (one line), and in r3 only: `Directory.Packages.props` (new), every `.csproj`, lock files, `THIRD-PARTY-NOTICES.md`, `.github/workflows/tests.yml` | r1: none. r2: GV r1 joined **and reviewed clean** (the Antigravity qualification gate). r3: **no code track open** | T1 | 1 reviewer | 250 calls, 400k, 5 h | see **Backlog assignment** | **Antigravity**: Gemini Neon high (r1, r3), Gemini Helium xhigh (r2 documentation sweep) |
-| **XS** Specs and spikes | `docs/proof/su2-stage0/**`, `docs/proof/polar-smoke-2026-12/**`, `docs/specs/azure-*.md`, `docs/specs/foil-import-*.md`, `docs/architecture/azure-*.md`, `docs/proposals/**` status lines | r1 (SU2): Ruling 374. r2 (specs): GV r1 clean. r3 (polar): ST r1, RL r2 and MS r1 joined | T1 | 2 reviewers | 200 calls, 400k, 6 h plus solver time | see **Backlog assignment** | r1, r3: Claude Code, Sonnet 5.6. r2: **Antigravity**, Gemini Neon xhigh. XS r2 yields its slot first when slots are short |
+| **XS** Specs and spikes | `docs/proof/su2-stage0/**`, `docs/proof/polar-smoke-2026-12/**`, `docs/specs/azure-*.md`, `docs/specs/foil-import-*.md`, `docs/architecture/azure-*.md`, `docs/proposals/**` status lines | r1 (SU2): Ruling 374. r2 (specs): GV r1 clean. r3 (polar): ST r1, RL r2 and MS r1 joined | T1 | 2 reviewers | 200 calls, 400k, 6 h plus solver time | see **Backlog assignment** | r1, r3: Claude Code, Sonnet 5.6. r2: **Antigravity**, Gemini Neon xhigh. XS r2 yields its slot first when slots are short. Per Ruling 374 D4 the SU2 compile takes a builder slot and the tutorial runs take `SOLVER-BUSY` |
 
 ### Files lent by seam
 
 | file | lent to | for | when |
 |---|---|---|---|
 | `Desktop/WorkbenchController.cs`, `MainWindow.axaml.cs` (ST) | RL | FR-197's start-up recovery call | round 2, while ST only writes a spec |
-| `ICfdRunSubstrate.cs:427-433` (RL) | nobody: RL authors the gate-side chord edit itself | FR-202 | round 1 |
+| `ICfdRunSubstrate.cs:417-433` (RL) | nobody: RL authors the gate-side chord edit itself | FR-202, gate side by Ruling 375 | round 1 |
+| `MeshGateEvaluator.cs:50-56` (MS) | RL | the evaluator version constant 3 to 4 and its comment (Ruling 375 D5) | round 1 |
+| `StructuredWingMesh.cs` (MS) | RL | only to expose the root chord, if needed; no node moves, shown by the mesh hash invariance tests (Ruling 379 D2) | round 1 |
 | `CfdCasePipelineService.cs` (RL) | nobody: RL adds the one call | FR-083 step 0 pre-check supplied by MS in Core; FR-200's record field | RL r2 exposes the call site; MS r2 fills it |
 | `CfdRunRecords.cs` (RL) | MS | FR-200's deviation field | round 3 |
 | `Cli/CfdRunVerb.cs` (MS in round 1) | RL | FR-212, FR-226 | round 2 on |
 | `StudioWorkspaceView.Wing.cs:1373` (ST) | nobody: ST deletes the seawater sentence | FR-199 | ST r3, after CN r1 joined |
+| the FR-206 decision note under `docs/notes/`; the `DESIGN.md` section 7 rows of strings ST changes | ST | FR-206; changed strings keep their existing row | round 1 |
+| `CaseRevisionTests.cs:55` | MS | FR-201's revision pin | round 1 |
+| `WingGoalSeekVerb.cs:335`; the council spec rows that P1, P3 and P4 change | CN | the shared evaluation default; the spec follows the code | round 1 |
+| `StudioWorkspaceView.Wing.cs:1236` and `:626` (ST) | nobody: ST passes the brief's water and uses the shared evaluation default | FR-199, FR-223 (a CN to ST seam) | ST r3, after CN r1 joined |
 | `CouncilComputeBarrier.cs` (CN) | nobody: CN keeps `"1"` as receipt data | FR-220 is fixed where it is printed, `CouncilConvergenceCard.cs:202` (ST) | round 1 |
 
 ### Model and harness choice
@@ -141,16 +149,16 @@ Every row has one track and one round, or a hand-back. The check is the exit evi
 | FR-215 | ST r1 | copy check: no literal "two hours" outside one constant, which lives in Core and feeds `StudioCopy.cs`, `StudioProofAndNarrative.cs:437` and `RunCopy.cs:47`; the start receipt holds a finish time |
 | FR-220 | ST r1 | copy check: no receipt matches a number followed by " 1 " |
 | FR-207 | ST r2 (spec), r3 (build) | r2: spec Part B with the question tree and its unhappy paths; the UX veto cleared by `ux-researcher-ia`, named. r3: a bare `/solve` asks purpose first; every point option holds an hours figure; the first water option equals the brief's water |
-| FR-230 | ST r3 | Desktop: a UI Automation dump asserts named live regions for banners, busy phase and receipts, and focus inside the setup card after each answer. The Narrator listen is handed back |
+| FR-230 | not in this plan | deferred by the human's direction of 2026-12-29; nothing is built and nothing is handed back |
 | FR-210 | RL r1 | test: empty captured stdout with complete `postProcessing` files does not carry `Converged` |
 | FR-211 | RL r1 | test with a fake runner that reports a timeout: the in-distro kill command was issued |
 | FR-213 (banner half) | RL r1 | test: a changed build fails before the solve step |
-| FR-202 | RL r1 if Ruling 375 picks the gate side; else MS r2 | the swept fixture's gate domain rows pass |
+| FR-202 | RL r1 (gate side, Ruling 375; the divisor is the root chord, from one definition shared with the mesher, Ruling 379) | (iv) a tapered fixture with at least 10 mean chords but under 10 root chords upstream fails; (v) a section case's two rows are reported before and after; (i) the swept fixture `Wing(120, 72, 80, -24, 0.12)` gives domain rows that pass, within a stated tolerance of 12 and 24; (ii) 9.9 chords upstream and 19.9 downstream still fail with the observed value and the limit (pinned); (iii) an unswept reference wing's two rows are reported before and after. Evaluator version 3 to 4. `CfdResumeGate` is not changed: a version 3 run gets the existing typed refusal when resume goes live (Ruling 379 D5). `docs/design/cfd-run-pipeline.md` lines 433 and 478 say root chord |
 | punchlist 15 | RL r1 | copy check: no "exited with code" message without what did not happen |
-| FR-197 | RL r2 | two fault-injection tests (log non-empty before exit with a start record; a seeded interrupted run is reported at start-up); one live kill on a short solve, with the log's last line and the restart listing recorded |
+| FR-197 | RL r2 | two fault-injection tests (log non-empty before exit with a start record; a seeded interrupted run is reported at start-up); one live kill on a short solve, with the log's last line and the restart listing recorded. By Ruling 377: the start record is an append-only file in the run folder; the start line is on disk before the fake runner's first output line; start-up names the design of an interrupted run also when that design is not in the open project; retention never removes a folder with a start line and no terminal line without the user's act. By Ruling 379: resuming a version 3 run on the product path shows the existing refusal and starts no process |
 | FR-212 | RL r2 | test: a second solve from another process is refused and names the first run |
 | FR-226 | RL r2 | test: a repeated point returns the stored result and starts no process |
-| FR-006 | RL r3, if Ruling 376 keeps it | test: a run writes its metrics to the run folder at the terminal state |
+| FR-006 | RL r3 (kept, Ruling 376 D1) | test: with one listener, a run writes its metrics file to the run folder at every terminal state, failed and cancelled included; a measure not taken reads "Not recorded", never zero |
 | FR-216 | MS r1 | test: `***Error in face tets` parses to its check name; the structured route's advice names only actions that exist |
 | FR-201 | MS r1 | mutation oracle: reverting one adapted-tip clamp from `b821a87d` fails a pin; a node change with `Revision` unchanged fails |
 | FR-231 | MS r1 | test: `cfd-run` with no mesher flag uses the structured route |
@@ -172,13 +180,14 @@ Every row has one track and one round, or a hand-back. The check is the exit evi
 | FR-232 | GV r1 | the stale `assume:` line is gone |
 | dispatch gate on Windows | GV r1 | `dispatch-gate.py --running 0` prints `GO` or `WAIT` with a number on this machine; its self-test covers the new reader |
 | FR-229 | GV r2 | the architecture names OpenFOAM, WSL, Studio, the council and the Live GPU tier, every claim labelled; no load-bearing document is past review |
-| FR-234 | GV r2 | a size check fails on a new tracked file above the limit under `docs/proof`; existing files are listed, not moved (moving them is Ruling 376's call) |
+| FR-234 | GV r2 | a size check fails on a new tracked file above 1 MiB under `docs/proof` (provisional limit, Ruling 376 D7); files already above it are on a generated list that may only shrink; the receipt reports the counts above 1 MiB and above 256 KiB. Moving existing files is handed back |
 | FR-029, FR-030 | GV r3 | a locked restore passes; the notices check fails on a missing package; actions are pinned by hash |
 | backlog close-out | GV r3 | a check fails when a row's status has no join commit or ruling |
-| FR-228 | XS r1 | the stage 0 proof folder: `adjointOptimisationFoam` tutorial run locally; an SU2 aarch64 build attempt recorded; an `xmsg` to `x64-gpu` with the x64 questions |
+| FR-228 | XS r1 | the stage 0 proof folder, bounded by Ruling 374: (i) the stock `adjointOptimisationFoam` tutorial run, with terminal state, wall time and peak memory; (ii) one SU2 aarch64 build attempt at the emitter's pin v8.5.0, no source patched; (iii) only if (ii) builds, one stock SU2 incompressible RANS SA adjoint tutorial; (iv) an `xmsg` to `x64-gpu`. Four hours of compile and solver time. No number is used as a wing result |
 | Azure and foil-import specs | XS r2 | two specs with Parts A to C and one architecture each; each veto cleared by a named non-author |
 | 3-point polar on `foil.cfdw` | XS r3 | a held-load polar at 12, 16 and 20 kn on a **copy** of the project; each point's terminal state and receipt recorded |
-| FR-007, FR-014 | Ruling 376 | default: hand back FR-007; defer FR-014 until ST r4 has joined |
+| FR-007 | handed back (Ruling 376 D2) | the readiness ring at every join is the control inside this plan; a push made outside a join is not closed here |
+| FR-014 | deferred to the next plan (Ruling 376 D3) | reopens when ST r4 has joined; ST receipts carry the line counts meanwhile |
 
 ## Punchlist assignment
 
@@ -192,26 +201,56 @@ Rows are those of the UI critique's section 10.
 | 27 | ST r1 | copy check: one label for y+; "°C" in every temperature string |
 | 31 | ST r1 | `DESIGN.md` names the colormaps the build uses and the Run view as built |
 | 7 | CN r1 then ST r3 | FR-199's test; then the seawater sentence is gone and the water question leads with the brief's value |
-| 8, 10, 14, 20 | ST r3 | FR-207's and FR-230's checks; the setup card is a pinned panel outside the stream |
+| 8, 10, 14, 20 | ST r3 | FR-207's checks; the setup card is a pinned panel outside the stream. The accessibility halves are not in this plan |
 | 9 | ST r3 | Desktop: on a no-pick report, the card names the binding limit that CN r2's pre-check returns |
 | 11 | ST r3 | one run-status component is used by the Studio strip and the Run view: iteration of maximum, elapsed, remaining as "Not recorded" |
 | 13 | ST r3 | copy check: every Cl and Cd receipt holds its iteration band |
 | 16 | ST r3 | check: the close guard is true while a council run is in flight |
-| 17 | ST r3 | check: "Confirm & start solve" has the control height; the focus adorner has a gap |
+| 17 | ST r3 | check: "Confirm & start solve" has the control height. The focus adorner half is not in this plan |
 | 19 | ST r4 | Desktop: a "Design council" action on the brief card stages `/wing council` |
 | 21, 22 | ST r4 | Desktop: the rail has three groups; a first-run strip shows three steps with their readiness |
 | 23 | ST r4 | copy check on the five named strings |
 | 24 | ST r4 | check: the Live GPU slider and the setup options read the one envelope in `RunSetupRefusals` |
-| 28, 30 | ST r4 | checks on the Run header groups and the high-contrast error mark |
-| 29 | Ruling 376 | the window minimum needs the human's panel; badge wrap goes with row 21 |
-| 25, 26 | Ruling 376 | default: a spec note in ST r2, no build |
-| 32 | struck at the review's gate | stays struck unless Ruling 376 reopens it |
+| 28 | ST r4 | check on the Run header groups |
+| 30 | not in this plan | an accessibility row; deferred by the human's direction |
+| 29 | ST r4 (badge wrap, Ruling 376 D5) | check: a rail badge label wraps and is not clipped. The window minimum is handed back |
+| 25, 26 | ST r2 (Ruling 376 D4) | a note inside the FR-207 spec: one home for the brief; Studio owns the solve, Run is history; no second stored copy of the brief and no new solve entry in the Run view. No build |
+| 32 | struck (Ruling 376 D6) | a headless capture would prove a second render path, not the product |
+
+## Proposal intake
+
+On 2026-12-29 the human directed the proposal `docs/proposals/solver-resilience-and-council.md` (branch
+`proposal/solver-ai-resilience`, `e1455c46`) into the waves, naming its council, recovery and mesh recommendations.
+These rows are scope by that direction. The strict veto stays: a model cannot clear a crossed receipt, and a
+ruled-out wing is never called a pick. The Coordinator placed each row by file ownership.
+
+| id | what | track · round | named check |
+|---|---|---|---|
+| P1 | An inadmissible Stage-4 reply is not a stop: the same disposition runs with no review; survivors get the Pareto pick; the record says the coordinator did not adjudicate | CN r1, with FR-222 | a prose converge reply with one feasible, reviewed, unvetoed candidate gives `Converged` and a refusal fact |
+| P2 | Conflicting repairs are tried one at a time; still one child, today's clearance check | CN r2 | `SetWashout` plus `AssignProfile` on one parent gives one child and a `repair-check` receipt |
+| P3 | An endorsement is not authorship, so another seat can review. An endorser may review a wing but may not dismiss a veto on it as coordinator | CN r1 | two seats, one shared signature, guard pass, no findings: a review happened and `Converged` is possible |
+| P4 | Lint the sentence that is shown; compile the geometry | CN r1 | a thesis that fails the lint, with valid ids, gives a measured candidate and a redacted sentence |
+| P5 | A missing confidence reads "not recorded", never 0.90 (`StudioWorkspaceView.Wing.cs:2095`) | ST r1 | a feasible projection with null confidence renders the words |
+| P6 | The closest ruled-out wing is shown with its uncleared receipt | CN r2 (data), ST r3 (card, with punchlist 9) | the near-miss row exists on a no-pick run and no string calls it a pick |
+| P7 | FR-197 calls the existing resume on the product path when `CfdResumeGate` passes; the typed refusal otherwise | RL r2 | a changed first-cell height and a changed `polyMesh` digest still refuse |
+| P8 | Retention never deletes a mesh that belongs to an unfinished study | RL r2 | a finished point of a running study keeps its mesh |
+| P9 | `polyMesh` is reused only when two cases agree bit for bit on surface hash, resolved first-cell height, domain extents, mesher revision and every other resolved input the mesher reads, the earlier mesh passed the gate under the current evaluator version, and the digest on disk equals the recorded one (Ruling 378 D3) | RL r2: a design slice, with the Data and Persistence and CFD lenses. RL r3: the build, if the slice clears. A change in `TypedCaseModel.cs` or `StructuredWingMesh.cs` is a seam to MS after FR-201 | two refusal tests (changed first-cell height; changed `polyMesh` digest); two equal cases give byte-identical mesher output; a different angle at equal identity reuses the mesh and rewrites only the inflow |
+| P10 | The mesh route is left alone: the structured C-grid is the wing route. FR-083 stays inside it | MS r1 to r3 (a not-in-scope clause) | FR-231's check; no unstructured wing route appears in a diff |
+| P11 | Every Cl or Cd receipt keeps the published label: half wing, no water surface, fully turbulent, one mesh, no independent reference | ST r3, with punchlist 13; seams to `StudioSweepQueue.cs:314` (GV) and `StudioSolveConsole.cs` (RL) | a copy check fails on a coefficient receipt without the label |
+| P12 | The wall treatment is named beside y+ | ST r1, with punchlist 27 (the value is already on the run record) | copy check: "wall-resolved" or "Spalding" beside every y+ value |
+| P13 | The millimetre deviation covers a flat tip cap as well as the adapted tip. No copy claims the sculpted-gull fix beyond `foil.cfdw` r37 at 1.40 and 1.15 µm | MS r3, with FR-200 | both records carry a deviation in mm; a copy check on the claim |
+
+Ruling 378 records the direction and rules the three choices it left open. "Stage 1 chooses inside the measured
+set" is a spec section in CN r2, in the council spec, with no build: the measured set is two to four offline rows, so
+selection would change what a council pick means, and a build needs a ruling on that spec. The branch is joined
+docs-only. P9 is a design slice first. Ruling 374 (SU2 stage 0) does not change: the proposal's matched section case
+stays unfunded and outside this plan.
 
 ## Rounds
 
 | round | running (cap 4 writers, 2 building) | waves of the review it covers |
 |---|---|---|
-| 1 | builders, two at a time: ST r1 and RL r1; then MS r1 and CN r1; then OP r1. Beside them: GV r1, XS r1 | wave 1 whole; the cheap, independent rows of waves 3, 5, 6 and 8 |
+| 1 | builders, two at a time: ST r1 and RL r1; then MS r1 and CN r1; then OP r1 beside XS r1's SU2 compile. Beside them: GV r1, and XS r1's non-build steps | wave 1 whole; the cheap, independent rows of waves 3, 5, 6 and 8 |
 | 2 | builders: RL r2 and CN r2; then MS r2. Beside them: ST r2 (spec), GV r2, XS r2 | wave 2; wave 3's probe and gate; wave 4's spec; wave 5's harness and pre-check; wave 7's specs; wave 8's documents |
 | 3 | builders: ST r3 and MS r3; then OP r2 and RL r3; then ST r4. Then XS r3 (solver), GV r3 alone | wave 3's adaptive spacing; wave 4's build; wave 5's feedback row; wave 7's polar; wave 8's close-out |
 
@@ -237,7 +276,7 @@ Rows are those of the UI critique's section 10.
 
 | from -> to | the request | resolved by |
 |---|---|---|
-| MS -> RL | FR-202: Ruling 375 picks the chord. Gate side: RL authors the edit in round 1. Mesh side: MS edits `StructuredWingMesh.cs` in round 2, after FR-201, because nodes move | Ruling 375 |
+| MS -> RL | FR-202: resolved gate side. RL authors the edit in round 1; the mesh does not move | Ruling 375 |
 | MS -> RL | FR-083 step 0 must refuse before staging, which happens in `CfdCasePipelineService.cs`. MS supplies a Core pre-check; RL adds the one call | RL r2 joins before MS r2 |
 | ST -> RL | FR-213: ST calls `CfdSubstrateFactory.Create()` as the confirm path does today. A new method, if needed, is a seam request | RL, round 1 |
 | RL -> ST | FR-197's start-up call sits in ST's `WorkbenchController.cs` and `MainWindow.axaml.cs` | lent for round 2 |
@@ -273,8 +312,8 @@ A ruling cannot decide these. Each is built up to the point where the human's ac
 | The live council comparison (FR-208) and the live set-aside rate (FR-221) | they spend the human's money and use their stored keys | the harness and the recorder, proven on replay fixtures, with a live flag and the exact command |
 | Azure provisioning and cloud burst runs | credentials and spend | the spec and the architecture |
 | The x64 half of the SU2 spike | the machine is not this one | an `xmsg` to `x64-gpu` with the questions and the proof-folder shape |
-| A person's Narrator listen (FR-230) | a recorded human pass is the acceptance | a UI Automation tree dump and a focus-order check in the Desktop harness |
-| FR-007 (Desktop harness in CI) | hosted runners have no display | unchanged; the readiness ring runs it at every join |
+| FR-007 (Desktop harness in CI) | hosted runners have no display; a self-hosted runner is the human's machine and account | unchanged; the readiness ring runs it at every join. A push made outside a join is not covered |
+| Moving existing large proof captures out of the tree (FR-234) | the storage destination is the human's; a clone only shrinks with the history rewrite | the size check and the list with sizes, and for each proof folder whether a reproducing script exists |
 | The window minimum on the human's panel (punchlist 29) | the panel is the measurement | badge wrap only |
 
 ## Order of operations
@@ -282,6 +321,7 @@ A ruling cannot decide these. Each is built up to the point where the human's ac
 | # | action | cost | why now |
 |---|---|---|---|
 | 1 | Commit the review, the backlog, the UI critique and this plan to `main` | one docs commit | a join refuses a dirty primary |
+| 1b | Join `proposal/solver-ai-resilience` (`e1455c46`) docs-only, unaltered (Ruling 378 D2) | one docs join | a directed input must be readable in the tree every reader works in |
 | 2 | Spawn the Owner. First rulings: 373 (this plan, the seats, the hand-backs), 374 (FR-228: allow stage 0), 375 (FR-202: which chord), 376 (FR-006, FR-007, FR-014, punchlist 25, 26, 29, 32, FR-234's files), 377 (FR-197: the start record's home). Commit them | one Owner turn | five rows wait on a ruling |
 | 3 | `coord leader pin opus-coord-8w`; reclaim before each join | seconds | CO-L |
 | 4 | Spawn the round 1 Coordinator; it writes the contracts for ST r1, RL r1, GV r1, XS r1 | one Coordinator turn | dispatch needs contracts, not topics |
@@ -305,7 +345,9 @@ tracks are independent by path, and a different model reads every branch before 
 The Coordinator attacked the first draft as Test Architect, ownership checker and Simplifier and returned BLOCK on
 all three lenses with 19 corrections. All 19 are applied above: the two assignment tables, the lent files, the
 two-builder cap, the absolute lock paths, the push rule, the epoch rule, the two added rulings and the hardened
-exit evidence. The Owner's Ruling 373 is the acceptance of the revised plan.
+exit evidence. Ruling 373 accepted the revised plan with named corrections; Rulings 374 to 377 fixed the five rows it
+left open, and those rows are edited above. Ruling 373 D3(b): a track that compiles third-party code or runs a solver
+counts as a builder for that step.
 
 ## Status
 
