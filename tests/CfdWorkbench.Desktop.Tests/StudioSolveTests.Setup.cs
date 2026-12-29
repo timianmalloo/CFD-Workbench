@@ -34,6 +34,7 @@ internal static partial class StudioSolveTests
         DesktopChecks.Check("StudioCopy_OneLabelForYPlus_DegreeSignInEveryTemperature", CheckYPlusAndDegrees);
         DesktopChecks.Check("StudioCopy_YPlusValue_NamesItsWallTreatment", CheckYPlusWallTreatment);
         DesktopChecks.Check("StudioWing_CandidateWithoutConfidence_SaysNotRecorded", CheckConfidenceNotRecorded);
+        DesktopChecks.Check("StudioWing_CandidateWithoutConfidence_RanksLast_LoadsPromotesAndSaves", CheckMissingConfidenceEveryUse);
         DesktopChecks.Check("StudioCopy_DesignRows_NameTheBuiltColormapsAndRunView", CheckDesignRows);
     }
 
@@ -247,6 +248,41 @@ internal static partial class StudioSolveTests
         string text = string.Join(" | ", pane.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
         Require(text.Contains("not recorded", StringComparison.Ordinal) && !text.Contains("0.900", StringComparison.Ordinal) && !text.Contains("0.400", StringComparison.Ordinal)
             && !text.Contains("Low confidence", StringComparison.Ordinal), "the row says not recorded: " + text);
+    });
+
+    /// <summary>F-20: the missing confidence passes the ranking, the load, the promote, the audit and the project file. Nothing throws and no number stands in.</summary>
+    private static void CheckMissingConfidenceEveryUse() => With((controller, studio, pump, root) =>
+    {
+        var strategy = Strategy(studio);
+        WingCandidatePane Pane() => studio.GetLogicalDescendants().OfType<WingCandidatePane>().Single();
+        object[] rows = [new { dimension = "drag", metric = "weighted-drag", value = 31.6, unit = "N", crossed = false }];
+
+        var refused = Council(rows, false, strategy, out var refusedReport);
+        var gap = StudioWorkspaceView.ProjectCouncilToGoalSeekReport(strategy.Brief, refusedReport, refused);
+        var missing = gap.Candidates.Single() with { CandidateSlug = "missing" };
+        Require(!missing.Feasible && missing.WeightedDragN == 31.6, "a failed row with a drag and no confidence");
+        var recorded = missing with { CandidateSlug = "recorded", CandidateId = "recorded", GuardVerdict = missing.GuardVerdict with { MinAnalysisConfidence = 0.6 } };
+        studio.ReplaceWingCouncilGoalSeekForTesting(gap with { Candidates = [missing, recorded] }, refusedReport);
+        string closest = string.Join(" | ", Pane().NextActions.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
+        Require(closest.Contains("recorded \u00B7", StringComparison.Ordinal) && !closest.Contains("missing \u00B7", StringComparison.Ordinal), "a missing confidence ranks after a recorded one: " + closest);
+
+        studio.ReplaceWingCouncilGoalSeekForTesting(gap with { Candidates = [missing] }, refusedReport);
+        var load = Pane().NextActions.ActionButtons[0];
+        load.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, load));
+        pump(() => studio.StreamEntries[^1].Summary.Contains("Your wing is unchanged", StringComparison.Ordinal));
+
+        var picked = Council(rows, true, strategy, out var pickedReport);
+        var report = StudioWorkspaceView.ProjectCouncilToGoalSeekReport(strategy.Brief, pickedReport, picked);
+        studio.ReplaceWingCouncilGoalSeekForTesting(report, pickedReport);
+        Wait(Pane().PreviewReady);
+        var promoted = Wait(studio.ExecuteCommandAsync("/wing promote " + report.Candidates.Single().CandidateSlug));
+        Require(promoted is { Succeeded: true, MutatedGeometry: true }, "the wing is promoted: " + promoted.ReceiptLine);
+        var decision = controller.ActiveSession.ReadStudioSession()!.Decisions![^1];
+        Require(decision.DecisionKind == "wing-promote" && decision.KeyMetrics!.Any(m => m.Name == "Drag") && decision.KeyMetrics!.All(m => double.IsFinite(m.Value) && !m.Name.Contains("onfidence", StringComparison.Ordinal)),
+            "the decision holds the drag and no confidence");
+
+        string path = Path.Combine(root, "missing-confidence.cfdw.json");
+        Require(Wait(controller.SaveAsync(path)).Code == "OK" && File.Exists(path), "the project saves");
     });
 
     private static void CheckDesignRows()
