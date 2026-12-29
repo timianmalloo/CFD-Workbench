@@ -978,6 +978,8 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
             PitchDeg = currentPitchDeg,
             YawDeg = currentYawDeg,
             EffectiveAlphaDeg = effectiveAlphaDeg,
+            ClSteady = aero.ClSteady,
+            CdSteady = aero.CdSteady,
             SideForceNewtons = sideForceN
         };
 

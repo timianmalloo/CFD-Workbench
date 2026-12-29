@@ -692,4 +692,9 @@ public static class StudioCopy
         $"Shown for review only: {slug}. {reason} Your wing is unchanged; the next command shows it again."; // COPY-1904
 
     public const string OpenSolverSetupLabel = "Open Solver setup"; // COPY-1905
+
+    /// <summary>FR-206: the lift and drag the Live GPU tier writes out. The lattice is a picture; its blended numbers are not written.</summary>
+    public static string LiveGpuSteadyEstimate(LiveGpuSimulationTelemetry telemetry) => telemetry is { ClSteady: { } cl, CdSteady: { } cd }
+        ? string.Create(CultureInfo.InvariantCulture, $"steady estimate Cl {cl:0.000}, Cd {cd:0.000}") // COPY-1906
+        : "steady estimate not recorded"; // COPY-1907
 }

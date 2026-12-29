@@ -849,9 +849,7 @@ public sealed partial class StudioWorkspaceView
                 var dims = sim.GridDimensions;
                 string stateWord = isLiveGpuPaused ? "paused" : "running";
                 string metricsPart = latestLiveGpuFrame is { } f
-                    ? string.Create(
-                        CultureInfo.InvariantCulture,
-                        $" · Cl {f.Telemetry.Cl:0.000} · Cd {f.Telemetry.Cd:0.0000} · min Cp {f.Telemetry.MinCp:0.00}")
+                    ? " · " + StudioCopy.LiveGpuSteadyEstimate(f.Telemetry)
                     : "";
                 string statusText = string.Create(
                     CultureInfo.InvariantCulture,
@@ -1239,7 +1237,7 @@ public sealed partial class StudioWorkspaceView
             : "";
         LiveGpuHudText.Text = string.Create(
             CultureInfo.InvariantCulture,
-            $"{backendTag} {tel.Nx}x{tel.Ny}x{tel.Nz} · step {tel.TotalSteps} · {tel.Mlups:0.0} MLUPS · Cl {tel.Cl:+0.000;-0.000;0.000} · Cd {tel.Cd:0.0000} · min Cp {tel.MinCp:0.00}{attitudePart}{pausedSuffix}");
+            $"{backendTag} {tel.Nx}x{tel.Ny}x{tel.Nz} · step {tel.TotalSteps} · {tel.Mlups:0.0} MLUPS · {StudioCopy.LiveGpuSteadyEstimate(tel)}{attitudePart}{pausedSuffix}");
     }
 
     private static string FormatLiveGpuSpeed(double speedKnots) =>

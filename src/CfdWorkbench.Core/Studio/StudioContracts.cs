@@ -267,6 +267,12 @@ public sealed record LiveGpuSimulationTelemetry(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double EffectiveAlphaDeg { get; init; }
 
+    /// <summary>FR-206: the steady low-order estimate, the only lift and drag this tier writes out; <see cref="Cl"/> and <see cref="Cd"/> mix it with the lattice's. Null: not recorded.</summary>
+    public double? ClSteady { get; init; }
+
+    /// <inheritdoc cref="ClSteady"/>
+    public double? CdSteady { get; init; }
+
     /// <summary>Integrated lateral side force in Newtons induced by yaw/sideslip and dihedral/sweep coupling.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double SideForceNewtons { get; init; }
