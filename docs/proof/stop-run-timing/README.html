@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>Stop timing</h1>
+<p><strong>Question (Ruling 383, G-01).</strong> How long can a Stop take, and can it wait for the solver to write first?</p>
+<p><strong>Answer.</strong> It cannot wait. A wing iteration takes a median of 21 s, and v2512 acts on a write-now signal at the end of an iteration (<strong>Inferred</strong> from the solver&#x27;s time loop, not timed here). The Stop limit is 5 s.</p>
+<p><strong>These are times of one machine under its load on one day. They are not a speed claim.</strong> Other test runs shared the 20 cores during the wing run.</p>
+<p><strong>Method.</strong> <code>stop_timing.py</code> takes the solver lease, records the dispatch gate and the distro&#x27;s package fingerprint, and starts <code>stop-timing.cs</code>. That program runs the example foil (7 m/s, 3°, 15 °C salt water) through the product&#x27;s own pipeline and times every process the product starts. Full logs stay in <code>.tmp-cfd/stop-timing/</code>, outside git; <code>wing-solver-log-excerpt.txt</code> is the head and the tail of the live wing log without its host, folder and date lines.</p>
+<pre><code>export CFDW_LOCKS=&lt;the shared lock folder&gt;
+py -3.15 docs/proof/stop-run-timing/stop_timing.py build
+py -3.15 docs/proof/stop-run-timing/stop_timing.py run wing-times wing 200 none --running 1
+py -3.15 docs/proof/stop-run-timing/stop_timing.py run section-times section 600 none --running 1</code></pre>
+<h2>Times before the change, 2026-12-29, arm64</h2>
+<p><code>ClockTime</code> in the solver log is in whole seconds, so each wall step below is ±1 s. Steps are over iterations 21 to the last one.</p>
+<table><thead><tr><th>#</th><th>Quantity</th><th>Wing</th><th>Section</th></tr></thead><tbody><tr><td></td><td>Case</td><td>structured, 4,826,688 cells, 16 ranks, 200 iterations</td><td>2D, 75,078 cells, 1 rank, 600 iterations</td></tr><tr><td></td><td>Run (UTC)</td><td>15:59:24 to 17:18:08</td><td>15:57:09 to 15:59:22</td></tr><tr><td>1</td><td>Dispatch gate</td><td><code>GO load=4.80 load-gate=inactive</code></td><td><code>GO load=3.96 load-gate=inactive</code></td></tr><tr><td>2, 5</td><td>Iteration, wall</td><td>median 21 s, p95 29 s, maximum 40 s (180 steps, ±1 s)</td><td>mean 0.198 s (±0.002 s); p95 and maximum: <strong>Not recorded</strong> (under 2 s)</td></tr><tr><td>2, 5</td><td>Iteration, processor time</td><td>median 21.1 s, p95 28.3 s, maximum 40.5 s</td><td>median 0.16 s, p95 0.34 s, maximum 0.59 s</td></tr><tr><td>2</td><td>Write iterations inside the span</td><td>50, 100, 150, 200</td><td>150, 300, 450, 600</td></tr><tr><td>3</td><td>Write, less the median step (±2 s)</td><td>table below</td><td><strong>Not recorded</strong> (under the clock&#x27;s resolution)</td></tr><tr><td>6</td><td>Mesh output has the build and the switch line</td><td>yes, both</td><td>yes, both</td></tr><tr><td>7</td><td>Package fingerprint, start and end</td><td>same</td><td>same</td></tr><tr><td>8</td><td>Longest loss of a Stop, <strong>derived</strong>: write interval × iteration</td><td>50 × 21 s = 17.5 min</td><td>150 × 0.198 s = 30 s</td></tr></tbody></table>
+<p><strong>Row 3, the wing&#x27;s writes.</strong> The log does not say on which side of a step&#x27;s <code>ClockTime</code> line the fields are written; the function objects run after it, so both the write step and the next one carry write time.</p>
+<table><thead><tr><th>Write at iteration</th><th>Step</th><th>Next step</th><th>Both, less two medians</th></tr></thead><tbody><tr><td>50</td><td>29 s</td><td>25 s</td><td>12 s</td></tr><tr><td>100</td><td>29 s</td><td>25 s</td><td>12 s</td></tr><tr><td>150</td><td>34 s</td><td>26 s</td><td>18 s</td></tr><tr><td>200</td><td>19 s</td><td>no next step</td><td>Not recorded</td></tr></tbody></table>
+<p>The plain steps reach 40 s, so these differences are not separated from the load. They do not show a write that fits in 2 s.</p>
+<p><strong>Row 4, who holds the run key</strong> (iteration 25 of the wing, <code>pgrep -f</code> with the pattern that TERM uses). 18 processes, all of them the run&#x27;s own: <code>/usr/bin/time -v /usr/bin/openfoam2512 mpirun … simpleFoam</code>, <code>mpirun --allow-run-as-root -np 16 simpleFoam -parallel -case &lt;run folder&gt;</code>, and 16 × <code>simpleFoam -parallel -case &lt;run folder&gt;</code>. In the section run: <code>/usr/bin/time … simpleFoam</code> and one <code>simpleFoam</code>. The pattern matched every one of them. <strong>Nothing foreign matched.</strong></p>
+<p><strong>Row 6, the mesh output&#x27;s lines</strong> (structured route and section route):</p>
+<pre><code>Build  : _bd2b6720-20260127 OPENFOAM=2512 version=2512
+allowSystemOperations : Disallowing user-supplied system call operations</code></pre>
+<p><strong>Row 7.</strong> 768 packages, sha256 of the sorted <code>dpkg-query -W</code> list <code>a1e30ed6f285b534836c26ea2c90589d1fe5a9766bb7e22f7024f3969c820436</code>, the same at both ends of both runs; last apt action 2026-12-29 06:16:02, before them.</p></main></body></html>
