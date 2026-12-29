@@ -1,8 +1,10 @@
 #:project ../../../src/CfdWorkbench.Core/CfdWorkbench.Core.csproj
 #:property PublishAot=false
 // Stage 2 of README.md: three shapes made from formulas, fitted with FoilDSL, evaluated by the product (Placement), measured
-// in both directions. The fitter reads points only, never a formula. Millimetres throughout. From the repository root:
-// dotnet run -c Release docs/proof/foildsl-expressiveness/fixtures.cs -- control | loft <points a side> <sections ...> | outline | arch | twist | both
+// in both directions. The fitter reads points, never a formula; for the outline case it is also told the angle of the ellipse
+// that spaces the points of the edges. Every case runs the control first and stops when it fails. Millimetres throughout.
+// dotnet run -c Release docs/proof/foildsl-expressiveness/fixtures.cs -- control | loft <points a side> <sections ...> |
+// loft-shifted <points a side> <sections ...> | outline | arch | twist | both
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -10,17 +12,20 @@ using CfdWorkbench.Core;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var clock = Stopwatch.StartNew();
-int exit = 0;
-switch (args.FirstOrDefault())
+Action? work = args.FirstOrDefault() switch
 {
-    case "control": exit = Run.Control(); break;
-    case "loft" when args.Length > 2: Run.Loft(int.Parse(args[1]), args.Skip(2).Select(int.Parse).ToArray()); break;
-    case "outline": Run.Outline(0.02); Run.Outline(0); break;
-    case "arch": Run.Arch("arch, no twist", true, 0); break;
-    case "twist": Run.Arch("twist, no arch", false, -4); break;
-    case "both": Run.Arch("arch and twist", true, -4); break;
-    default: Console.Error.WriteLine("control | loft <points a side> <sections ...> | outline | arch | twist | both"); exit = 2; break;
-}
+    "control" => () => { },
+    "loft" or "loft-shifted" when args.Length > 2 => () => Run.Loft(int.Parse(args[1]), args.Skip(2).Select(int.Parse).ToArray(), args[0] == "loft-shifted"),
+    "outline" => () => { Run.Outline(0.02); Run.Outline(0); },
+    "arch" => () => Run.Arch("arch, no twist", true, 0),
+    "twist" => () => Run.Arch("twist, no arch", false, -4),
+    "both" => () => Run.Arch("arch and twist", true, -4),
+    _ => null,
+};
+if (work is null) { Console.Error.WriteLine("control | loft <points a side> <sections ...> | loft-shifted <points a side> <sections ...> | outline | arch | twist | both"); return 2; }
+int exit = Run.Control();
+Console.WriteLine();
+if (exit == 0) work();
 Console.WriteLine($"\nRun time {clock.Elapsed.TotalSeconds:0} s.");
 return exit;
 
@@ -57,14 +62,14 @@ static class Run
     }
 
     // Fixture 1. The five channels are inside the language, and so is every single section: only the blend can cause a distance.
-    internal static void Loft(int side, int[] counts)
+    internal static void Loft(int side, int[] counts, bool shifted)
     {
         const int Channel = 8;
-        Console.WriteLine("| sections | copy residual (mm) | d (mm) | tangent jump (deg) | certificate | bound, all | bound, two | assess (ms) | proof work | one query (ms) | 129 sections (ms) |\n|---|---|---|---|---|---|---|---|---|---|---|");
+        Console.WriteLine("| sections | copy residual (mm) | d (mm) | tangent jump (deg) | at the mirror plane (deg) | certificate | bound, all | bound, two | assess (ms) | proof work | one query (ms) | 129 sections (ms) |\n|---|---|---|---|---|---|---|---|---|---|---|---|");
         foreach (int count in counts)
         {
             double[] stations = Even(count);
-            var fit = Fit.Foil(Shapes.Loft(), stations, Channel, side);
+            var fit = Fit.Foil(Shapes.Loft(), stations, Channel, side, shifted: shifted);
             var foil = Shapes.Placed(fit.Source, 400, stations, false);
             var d = Distance.Between(Shapes.Loft(), foil, 129);
             var parsed = FoilSource.Parse(fit.Source);
@@ -74,7 +79,7 @@ static class Run
             if (assessment.Certificate is { } certificate) bound += certificate.QueryFeasibility.RationalOperationsUpper == Bound(count, side, Channel) ? " (= product)" : " (NOT the product's number)";
             double query = Median(51, () => Placement.PlacedSections(fit.Source, [0.37], [0, 0.3, 1]));
             double surface = Median(3, () => Placement.Surface(fit.Source, "proof", 0, default, 129, 101));
-            Console.WriteLine($"| {count} | {Copy(fit.Source)} | {Text(d)} | {d.Jump:0.000} | {assessment.Status} {assessment.Code} | {bound} | {Bound(Math.Min(count, 2), side, Channel)} | {assess:0.0} | {assessment.ProofWork} | {query:0.00} | {surface:0} |");
+            Console.WriteLine($"| {count} | {Copy(fit.Source)} | {Text(d)} | {d.Jump:0.0000} | {d.Mirror:0.0000} | {assessment.Status} {assessment.Code} | {bound} | {Bound(Math.Min(count, 2), side, Channel)} | {assess:0.0} | {assessment.ProofWork} | {query:0.00} | {surface:0} |");
         }
     }
 
@@ -114,13 +119,14 @@ static class Run
     // Fixture 2. Sections square to a circular arch, turned about the quarter chord, cut again by planes of constant y.
     internal static void Arch(string name, bool arched, double twist)
     {
-        Console.WriteLine($"{name}\n\n| sections | channel points | side points | copy residual (mm) | d (mm) | tangent jump (deg) |\n|---|---|---|---|---|---|");
+        Console.WriteLine($"{name}\n\n| sections | channel points | side points | copy residual (mm) | d (mm) | tangent jump (deg) | at the mirror plane (deg) | certificate |\n|---|---|---|---|---|---|---|---|");
         var source = Shapes.Arch(arched, twist);
         foreach (var (count, channel, side) in new[] { (2, 16, 16), (3, 16, 16), (4, 16, 16), (5, 16, 16), (6, 16, 16), (12, 16, 16), (6, 8, 16), (6, 12, 16), (12, 8, 16), (12, 12, 16), (6, 16, 32) })
         {
             var fit = Fit.Foil(source, Even(count), channel, side);
             var d = Distance.Between(source, Shapes.Placed(fit.Source, 400, Even(count), false), 129);
-            Console.WriteLine($"| {count} | {channel} | {side} | {Copy(fit.Source)} | {Text(d)} | {d.Jump:0.0000} |");
+            var assessment = Geometry.Assess(FoilSource.Parse(fit.Source));
+            Console.WriteLine($"| {count} | {channel} | {side} | {Copy(fit.Source)} | {Text(d)} | {d.Jump:0.0000} | {d.Mirror:0.0000} | {assessment.Status} {assessment.Code} {assessment.Certificate?.QueryFeasibility.RationalOperationsUpper} |");
         }
     }
 
@@ -232,8 +238,10 @@ sealed record Fit(string Text)
     internal byte[] Source => With("open", 0);
     internal byte[] With(string tip, double ratio) => Encoding.UTF8.GetBytes(Text.Replace("TIP", Text.Contains("vertical") ? "point" : tip == "rounded" ? $"rounded {ratio:R}" : "open"));
 
+    /// <param name="shifted">Moves each section by a sixteenth of its second difference along the span, so that the blend errs to
+    /// both sides instead of one.</param>
     /// <param name="tipAngle">0 for a plain outline; else the angle of the ellipse that the edges reach, and 90 closes the tip to a point.</param>
-    internal static Fit Foil(Surface from, double[] stations, int channel, int side, double tipAngle = 0, double? halfSpan = null, int shiftStation = 0, double shift = 0)
+    internal static Fit Foil(Surface from, double[] stations, int channel, int side, double tipAngle = 0, double? halfSpan = null, int shiftStation = 0, double shift = 0, bool shifted = false)
     {
         double half = halfSpan ?? from.HalfSpan;
         double[] t = Enumerable.Range(0, Samples + 1).Select(i => i / (double)Samples).ToArray();
@@ -260,6 +268,7 @@ sealed record Fit(string Text)
 
         double[] sideKnots = Spline.Knots(5, side), abscissa = Spline.Square(sideKnots, side);
         var sections = Read(from, stations.Select(e => Math.Min(Scale(e), 1 - 1e-6 * (tipAngle == 90 ? 1 : 0))).ToArray(), t);
+        if (shifted) sections = Balance(sections);
         text.Append("profiles {\n");
         int used = tipAngle > 0 ? 1 : sections.Length; // the outline fixture has one section
         for (int k = 0; k < used; k++)
@@ -283,6 +292,25 @@ sealed record Fit(string Text)
         $"cv {{ degree {degree} knots [{string.Join(", ", knots.Select(v => v.ToString("R")))}] points [{string.Join(", ", x.Zip(y, (a, b) => $"({a:R}, {b:R})"))}] ids [{string.Join(", ", x.Select((_, i) => $"\"c{i}\""))}]{tail} }}";
 
     sealed record Frame(double X, double Z, double Chord, double Twist, double Ratio, double[] Upper, double[] Lower);
+
+    // Camber and unit thickness, the two shapes that the blend carries, less a sixteenth of their second difference. The root takes
+    // the mirrored neighbour, the tip the second difference of the station before it.
+    static Frame[] Balance(Frame[] at)
+    {
+        int n = at[0].Upper.Length, last = at.Length - 1;
+        double Camber(int k, int j) => (at[k].Upper[j] + at[k].Lower[j]) / 2;
+        double Unit(int k, int j) => (at[k].Upper[j] - at[k].Lower[j]) / at[k].Ratio;
+        double Moved(Func<int, int, double> f, int k, int j)
+        {
+            int i = last > 1 ? Math.Min(k, last - 1) : 0;
+            return f(k, j) - (f(Math.Abs(i - 1), j) - 2 * f(i, j) + f(i + 1, j)) / 16;
+        }
+        return at.Select((frame, k) => frame with
+        {
+            Upper = Enumerable.Range(0, n).Select(j => Moved(Camber, k, j) + frame.Ratio * Moved(Unit, k, j) / 2).ToArray(),
+            Lower = Enumerable.Range(0, n).Select(j => Moved(Camber, k, j) - frame.Ratio * Moved(Unit, k, j) / 2).ToArray(),
+        }).ToArray();
+    }
 
     // Reads each slice from its points: nose, chord line, and the height of both sides at x = t^2 in the frame of the chord.
     static Frame[] Read(Surface from, double[] etas, double[] t)
@@ -418,7 +446,7 @@ sealed class Distance
     const int Columns = 2001;
     static readonly double[] Chord = [.. Placement.ChordGrid(Columns)];
 
-    internal double ToFoil, ToFile, X, Y, Thickness, Trailing, Jump;
+    internal double ToFoil, ToFile, X, Y, Thickness, Trailing, Jump, Mirror;
     internal long Unmatched;
     internal double Largest => Math.Max(ToFoil, ToFile);
     internal double Worst => Math.Max(Largest, Math.Max(Thickness, Trailing));
@@ -433,7 +461,11 @@ sealed class Distance
         {
             result.ToFoil = Math.Max(result.ToFoil, result.OneWay(a[side], b[side], 5, from, to));
             result.ToFile = Math.Max(result.ToFile, result.OneWay(b[side], a[side], 1, from, to));
-            for (int k = 0; k + 1 < foil.Breaks.Length - 1; k++) result.Jump = Math.Max(result.Jump, Crease(b[side][k], b[side][k + 1]));
+            for (int k = 0; k + 1 < foil.Breaks.Length - 1; k++) result.Jump = Math.Max(result.Jump, Crease(j => b[side][k].Normal(b[side][k].Rows - 1, j), j => b[side][k + 1].Normal(0, j)));
+            // The port half is the mirror image, so its normal at the root has the opposite y.
+            var root = b[side][0];
+            Point3 Port(Point3 normal) => normal with { Y = -normal.Y };
+            result.Mirror = Math.Max(result.Mirror, Crease(j => Port(root.Normal(0, j)), j => root.Normal(0, j)));
         }
         double[] etas = foil.Breaks.Where(e => e < 1 || foil.Cap is not null || !foil.RoundTip).ToArray();
         foreach (var (one, two) in Fit.Gauges(file, etas.Select(e => e * foil.HalfSpan / file.HalfSpan).ToArray()).Zip(Fit.Gauges(foil, etas)))
@@ -519,12 +551,12 @@ sealed class Distance
     }
 
     // The angle between the normals on the two sides of a station.
-    static double Crease(Mesh left, Mesh right)
+    static double Crease(Func<int, Point3> left, Func<int, Point3> right)
     {
         double worst = 0;
         for (int j = 0; j < Columns - 1; j++)
         {
-            Point3 a = left.Normal(left.Rows - 1, j), b = right.Normal(0, j);
+            Point3 a = left(j), b = right(j);
             var c = Mesh.Cross(a, b);
             worst = Math.Max(worst, Math.Atan2(Math.Sqrt(Mesh.Dot(c, c)), Mesh.Dot(a, b)));
         }

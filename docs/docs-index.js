@@ -23475,7 +23475,7 @@ window.DOCS_INDEX = {
       "phase": "specification: stages 1 and 2 of XS r4a (Rulings 392 D1 and 400 D1); the non-author read of stage 2 is pending",
       "reviewBy": "2027-06-29",
       "reviewSuggested": [],
-      "summary": "One row for each limit of FoilDSL and each named feature of a real foil: held, approached with more stations, not held or not settled, with the line that decides it. Stage 2 measured three made shapes through Placement: a smooth loft needs 11 sections for 0.010 mm where the product proves six; an elliptic tip closed to a point comes within 0.0002 mm, and one that ends at the minimum chord stays 0.034 to 0.241 mm off; an arch and a quarter-chord twist fit with 8 control points. No real foil was measured.",
+      "summary": "One row for each limit of FoilDSL and each named feature of a real foil: held, approached with more stations, not held or not settled, with the line that decides it. Stage 2 measured three made shapes through Placement: a smooth loft needs more than six sections for 0.010 mm, at most 8, where the product proves six; an elliptic tip closed to a point comes within 0.0002 mm, and one that ends at the minimum chord stays 0.034 to 0.241 mm off; an arch and a quarter-chord twist fit with 8 control points. No real foil was measured.",
       "tags": [
         "foildsl",
         "cad-import",
@@ -23499,7 +23499,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "bf5934b78566d668ef32786a057ceabb6c577fec5f86e871c9b8a15f08857912"
+      "sourceSha256": "62d623d4a6e22cda845b538780ea1f057f7a86aff42b9d39e270c9e15f00a3cb"
     },
     {
       "id": "proof-fr057-structured-wing",
@@ -36567,5 +36567,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "eb1b486f36a10d731a213358f9635129d54f347cca7f7b04a26a8e37d42635b3"
+  "graphSha256": "2f95ff5088097c8599490f5fa31826e0466dc0f5a27cd10ac2235d76419196f4"
 };
