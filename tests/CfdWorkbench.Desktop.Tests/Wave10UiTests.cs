@@ -517,6 +517,19 @@ public static class Wave10UiTests
                 $"MeshGate non-orthogonality readout missing observed/threshold: '{nonOrtho}'");
             string clText = NeedText(runView, "ForcesClText");
             Require(clText.Contains("0.412", StringComparison.Ordinal), $"Forces CL readout missing value: '{clText}'");
+            // G-02 (Ruling 385): a count that was not recorded says so; it is neither blank nor 0.
+            Require(NeedText(runView, "TurbulenceBoundingText") == "Turbulence bounding: 0 event(s)",
+                $"a known count: '{NeedText(runView, "TurbulenceBoundingText")}'");
+            var unread = BuildCfdRunRecord(snap, meshHash, 2.0, 7.2, true, false, converged: false, null, null);
+            unread = CfdRunRecords.Seal(unread with { ResidualSummary = unread.ResidualSummary! with { TurbulenceBoundingCountInWindow = null } });
+            controller.RecordCfdRun(unread);
+            runView.RefreshFromController();
+            runView.SelectRun(unread.RunId);
+            Settle(window);
+            Require(NeedText(runView, "TurbulenceBoundingText") == "Turbulence bounding: Not recorded",
+                $"a count that was not recorded: '{NeedText(runView, "TurbulenceBoundingText")}'");
+            runView.SelectRun(convergedRun.RunId);
+            Settle(window);
             string driftText = NeedText(runView, "DriftToComeText");
             Require(driftText == "Drift to come: CL 2.4e-04 / CD 3.1e-05 (limits 1.0e-03 / 2.0e-04)", $"Drift readout (FR-075): '{driftText}'");
 

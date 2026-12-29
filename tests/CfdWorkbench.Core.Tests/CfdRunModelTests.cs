@@ -360,6 +360,18 @@ internal static class CfdRunModelTests
         // Part 3 fail: turbulence bounding > 0 inside window!
         Equal(false, CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(eqsPass, clWin, cdWin, cmWin, 30, TurbulenceBoundingCountInWindow: 1)).CriterionMet);
 
+        // G-02 (Ruling 383): a count that was not recorded is not zero, and it is kept as null; a record saved before keeps its number.
+        var unread = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(eqsPass, clWin, cdWin, cmWin, 30, TurbulenceBoundingCountInWindow: null));
+        Equal(false, unread.CriterionMet, "an unknown count does not meet the criterion");
+        Equal("the solver log was not read past iteration 300", CfdRunStateMachine.CriterionShortfall(unread, 300));
+        var camel = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        string json = JsonSerializer.Serialize(unread, camel);
+        Equal(true, json.Contains("\"turbulenceBoundingCountInWindow\":null", StringComparison.Ordinal), json);
+        Equal<int?>(null, JsonSerializer.Deserialize<ResidualSummary>(json, camel)!.TurbulenceBoundingCountInWindow);
+        string saved = JsonSerializer.Serialize(passSummary, camel);
+        Equal(true, saved.Contains("\"turbulenceBoundingCountInWindow\":0", StringComparison.Ordinal), "a known count is stored as before: " + saved);
+        Equal<int?>(0, JsonSerializer.Deserialize<ResidualSummary>(saved, camel)!.TurbulenceBoundingCountInWindow);
+
         // LAB-01 three-part Converged label.
         var passedGate = new MeshGateResult(true, "wall-resolved", 53.5, 1.57, 1.57, 6.8e-12, 1.1e-4, 2.2e-5, 1.0, 1.0, [], 0.92, 0.92, false, []);
         string? label = CfdRunStateMachine.FormatConvergedLabel(passSummary, outputsComplete: true, passedGate);

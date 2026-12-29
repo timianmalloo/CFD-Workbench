@@ -15,7 +15,9 @@ public sealed record HarvestResult(
     IReadOnlyList<FieldEvidenceRecord> FieldEvidence,
     string FinalTimeDirectory,
     int FilesParsed,
-    string? YPlusP95Basis = null);
+    string? YPlusP95Basis = null,
+    // The last iteration the solver log was read to, when that is short of the run's last one; null when the log covers the run.
+    int? SolverLogReadTo = null);
 
 public sealed record CheckpointValidationResult(
     bool Valid,
@@ -34,6 +36,11 @@ public static class CfdOutputHarvester
     private static readonly Regex BoundingRegex = new(
         @"\bbounding\s+(?:nuTilda|k|omega)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // simpleFoam prints "Time = N", solves (a bounded variable prints here), then "ExecutionTime = ...", then runs its function objects.
+    private static readonly Regex IterationRegex = new(
+        @"^(?:Time = (?<n>\d+)\s*$|ExecutionTime = )",
+        RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
     public static string ComputeFileBlake3(string path) => Identity.Blake3(ReadAllBytesShared(path));
 
@@ -60,13 +67,13 @@ public static class CfdOutputHarvester
         // 1. forceCoeffs
         string coeffPath = FindLatestPostProcessingFile(caseDir, "forceCoeffs", "coefficient.dat")
             ?? throw new ContractError("CFD-NO-OUTPUTS", "Missing postProcessing/forceCoeffs/<t>/coefficient.dat.");
-        var (clSeries, cdSeries, cmSeries) = ParseForceCoeffs(coeffPath);
+        var (clSeries, cdSeries, cmSeries, lastForceTime) = ParseForceCoeffs(coeffPath);
         filesParsed++;
 
         // 2. solverInfo
         string solverInfoPath = FindLatestPostProcessingFile(caseDir, "solverInfo", "solverInfo.dat")
             ?? throw new ContractError("CFD-NO-OUTPUTS", "Missing postProcessing/solverInfo/<t>/solverInfo.dat.");
-        var eqResiduals = ParseSolverInfo(solverInfoPath);
+        var (eqResiduals, lastResidualTime) = ParseSolverInfo(solverInfoPath);
         filesParsed++;
 
         // 3. yPlus
@@ -93,7 +100,7 @@ public static class CfdOutputHarvester
         }
 
         // 5. Evaluate the DR-F2-1 residual criterion over the whole force history
-        int boundingCount = CountTurbulenceBounding(solverLog);
+        var (boundingCount, logReadTo) = CountTurbulenceBounding(solverLog, Math.Max(lastForceTime, lastResidualTime));
 
         var summary = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(
             EquationInitialResiduals: eqResiduals,
@@ -119,7 +126,7 @@ public static class CfdOutputHarvester
         }
 
         // A run without the face sample keeps the max as its p95: it can only fail the gate (FR-069).
-        return new HarvestResult(summary, yP95 ?? yMax, yMax, yMin, hasWallShearStress, evidence, finalTimeDir, filesParsed, yP95Basis);
+        return new HarvestResult(summary, yP95 ?? yMax, yMax, yMin, hasWallShearStress, evidence, finalTimeDir, filesParsed, yP95Basis, logReadTo);
     }
 
     /// <summary>Harvests SU2 history.csv (and optional surface_flow.csv), failing closed on unknown column layout.</summary>
@@ -199,6 +206,8 @@ public static class CfdOutputHarvester
                 eqResiduals[name] = (firstVal, finalVal);
         }
 
+        // An SU2 log has no "Time = N" lines, so a log that is passed counts as not read: SU2 has no run route (ADR-0014).
+        var (boundingCount, logReadTo) = CountTurbulenceBounding(solverLog, clList.Count);
         var summary = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(
             EquationInitialResiduals: eqResiduals,
             ClSeries: clList,
@@ -208,7 +217,7 @@ public static class CfdOutputHarvester
             ResidualDropTarget: model.ResidualDropTarget,
             ClHalfBandCap: model.ClHalfBandCap,
             CdHalfBandCap: model.CdHalfBandCap,
-            TurbulenceBoundingCountInWindow: CountTurbulenceBounding(solverLog),
+            TurbulenceBoundingCountInWindow: boundingCount,
             RanToIterationLimit: clList.Count >= model.MaxIterations));
 
         string histHash = ComputeFileBlake3(historyPath);
@@ -236,7 +245,7 @@ public static class CfdOutputHarvester
             IsTransient: false,
             Timesteps: []));
 
-        return new HarvestResult(summary, null, null, null, false, [histEvidence], clList.Count.ToString(CultureInfo.InvariantCulture), 1);
+        return new HarvestResult(summary, null, null, null, false, [histEvidence], clList.Count.ToString(CultureInfo.InvariantCulture), 1, SolverLogReadTo: logReadTo);
     }
 
     /// <summary>
@@ -287,7 +296,7 @@ public static class CfdOutputHarvester
             new(false, null, null, "CFD-CHECKPOINT-INVALID", reason);
     }
 
-    private static (List<double> Cl, List<double> Cd, List<double> Cm) ParseForceCoeffs(string path)
+    private static (List<double> Cl, List<double> Cd, List<double> Cm, double LastTime) ParseForceCoeffs(string path)
     {
         var (headers, rows) = ParseWhitespaceTable(path, "coefficient.dat");
         int timeIdx = RequireColumn(headers, "Time", "coefficient.dat");
@@ -296,7 +305,7 @@ public static class CfdOutputHarvester
         int cmIdx = headers.TryGetValue("CmPitch", out int cmp) ? cmp
             : headers.TryGetValue("Cm", out int cmCol) ? cmCol
             : throw new ContractError("CFD-HARVEST-COLUMNS", "coefficient.dat missing required column 'CmPitch' or 'Cm'.");
-        _ = timeIdx;
+        double lastTime = 0;
 
         var cl = new List<double>(rows.Count);
         var cd = new List<double>(rows.Count);
@@ -307,16 +316,17 @@ public static class CfdOutputHarvester
             cd.Add(ParseDouble(row[cdIdx], "coefficient.dat", "Cd"));
             cl.Add(ParseDouble(row[clIdx], "coefficient.dat", "Cl"));
             cm.Add(ParseDouble(row[cmIdx], "coefficient.dat", "CmPitch"));
+            lastTime = ParseDouble(row[timeIdx], "coefficient.dat", "Time");
         }
         if (cl.Count == 0)
             throw new ContractError("CFD-NO-OUTPUTS", "coefficient.dat contains no numeric rows.");
-        return (cl, cd, cm);
+        return (cl, cd, cm, lastTime);
     }
 
-    private static Dictionary<string, (double First, double Final)> ParseSolverInfo(string path)
+    private static (Dictionary<string, (double First, double Final)> Residuals, double LastTime) ParseSolverInfo(string path)
     {
         var (headers, rows) = ParseWhitespaceTable(path, "solverInfo.dat");
-        RequireColumn(headers, "Time", "solverInfo.dat");
+        int timeIdx = RequireColumn(headers, "Time", "solverInfo.dat");
 
         // Require p_initial, p_final, p_converged and at least one velocity + turbulence initial/final pair.
         RequireColumn(headers, "p_initial", "solverInfo.dat");
@@ -355,7 +365,7 @@ public static class CfdOutputHarvester
             double finalInit = ParseDouble(lastRow[initIdx], "solverInfo.dat", eq + "_initial");
             result[eq] = (firstInit, finalInit);
         }
-        return result;
+        return (result, ParseDouble(lastRow[timeIdx], "solverInfo.dat", "Time"));
     }
 
     private static (double Min, double Max, double Mean, double? P95, double Time) ParseYPlus(string path)
@@ -535,10 +545,24 @@ public static class CfdOutputHarvester
     private static string[] SplitCsvLine(string line) =>
         line.Split(',').Select(part => part.Trim().Trim('"').Trim()).ToArray();
 
-    private static int CountTurbulenceBounding(string? solverLog)
+    /// <summary>
+    /// The bounding events of a solver log, or null and the last iteration it was read to when it stops short of the run's last iteration
+    /// in the files: a scan that did not cover the run cannot say that nothing was bounded (Ruling 383, G-02). An iteration counts as read
+    /// when its ExecutionTime line is there, because a bounding message comes before that line.
+    /// </summary>
+    internal static (int? Count, int? ReadTo) CountTurbulenceBounding(string? solverLog, double lastIteration)
     {
-        if (string.IsNullOrEmpty(solverLog)) return 0;
-        return BoundingRegex.Matches(solverLog).Count;
+        // simplify: no log passed keeps the count 0 until RL r2 (Ruling 383, G-03): only `cfd-run harvest` does that, and it gives no label.
+        if (solverLog is null) return (0, null);
+        int started = 0, finished = 0;
+        foreach (Match m in IterationRegex.Matches(solverLog))
+        {
+            if (!m.Groups["n"].Success) finished = started;
+            else if (!int.TryParse(m.Groups["n"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out started)) break;
+        }
+        return finished > 0 && started == finished && finished == lastIteration
+            ? (BoundingRegex.Matches(solverLog).Count, null)
+            : (null, finished);
     }
 
     private static string? FindLatestPositiveTimeDir(string caseDir)

@@ -32,7 +32,7 @@ public sealed record ResidualWindowInput(
     double ResidualDropTarget = 1e-3,
     double ClHalfBandCap = 1e-3,
     double CdHalfBandCap = 2e-4,
-    int TurbulenceBoundingCountInWindow = 0,
+    int? TurbulenceBoundingCountInWindow = 0,
     bool RanToIterationLimit = false);
 
 /// <summary>
@@ -164,7 +164,7 @@ public static class CfdRunStateMachine
     /// Pure DR-F2-1 residual criterion (Ruling 65, and FR-075's drift part; docs/design/cfd-run-pipeline.md §6.2):
     /// (1) max_e(r_final / r_first) &lt;= target (default 1e-3);
     /// (2) CL &amp; CD averaging-window half-bands U_I &lt;= caps over >= 20 iterations;
-    /// (3) zero turbulence bounding events inside the averaging window;
+    /// (3) zero turbulence bounding events, from a solver log read to the run's last iteration (a null count is not zero);
     /// (4) the drift CL &amp; CD still have to come &lt;= the same caps (<see cref="DriftToCome"/>).
     /// </summary>
     public static ResidualSummary EvaluateResiduals(ResidualWindowInput input)
@@ -177,7 +177,7 @@ public static class CfdRunStateMachine
         Guard.Require(double.IsFinite(input.ResidualDropTarget) && input.ResidualDropTarget > 0 &&
                       double.IsFinite(input.ClHalfBandCap) && input.ClHalfBandCap > 0 &&
                       double.IsFinite(input.CdHalfBandCap) && input.CdHalfBandCap > 0 &&
-                      input.TurbulenceBoundingCountInWindow >= 0, "CFD-RESIDUAL-INVALID");
+                      input.TurbulenceBoundingCountInWindow is null or >= 0, "CFD-RESIDUAL-INVALID");
 
         double maxRatio = 0.0;
         foreach (var (_, (first, final)) in input.EquationInitialResiduals!)
@@ -250,11 +250,18 @@ public static class CfdRunStateMachine
         return ratio < 0.9 ? DriftMargin * Math.Abs(step) * ratio / (1.0 - ratio) : null;
     }
 
-    /// <summary>Why a run that ended <see cref="CfdRunState.CompletedResidualNotMet"/> did, in the words its state shows; null when the criterion is met.</summary>
-    public static string? CriterionShortfall(ResidualSummary summary)
+    /// <summary>
+    /// Why a run that ended <see cref="CfdRunState.CompletedResidualNotMet"/> did, in the words its state shows; null when the criterion is
+    /// met. <paramref name="solverLogReadTo"/> is the iteration the harvester read the solver log to, when it stopped short.
+    /// </summary>
+    public static string? CriterionShortfall(ResidualSummary summary, int? solverLogReadTo = null)
     {
         ArgumentNullException.ThrowIfNull(summary);
         if (summary.CriterionMet) return null;
+        if (summary.TurbulenceBoundingCountInWindow is null)
+            return solverLogReadTo is { } last
+                ? string.Create(CultureInfo.InvariantCulture, $"the solver log was not read past iteration {last}")
+                : "the solver log was not read to its end";
         if (summary.RanToIterationLimit) return "ran to limit";
         if (summary.TurbulenceBoundingCountInWindow > 0) return "the turbulence variable was bounded";
         if (summary.ClHalfBandUi > summary.ClHalfBandCap || summary.CdHalfBandUi > summary.CdHalfBandCap) return "Cl or Cd not steady";

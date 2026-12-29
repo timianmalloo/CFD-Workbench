@@ -70,7 +70,7 @@ internal static class CfdHarvesterTests
             var model = CfdRunPipelineTests.BuildSampleModel(session, CfdBackendKind.OpenFoamEsi) with { MaxIterations = 500 };
             CfdRunFakes.WriteValidOpenFoamOutputs(ofDir, "500");
             var res = CfdOutputHarvester.HarvestOpenFoam(ofDir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), model,
-                solverLog: "Time = 499\nTime = 500\n\nEnd\n");
+                solverLog: FakeCfdRunSubstrate.SolverLog(500) + "End\n");
 
             Equal(true, res.ResidualSummary.RanToIterationLimit);
             Equal(false, res.ResidualSummary.CriterionMet);
@@ -134,7 +134,7 @@ internal static class CfdHarvesterTests
 
             // 1. Valid OpenFOAM outputs harvest cleanly.
             CfdRunFakes.WriteValidOpenFoamOutputs(ofDir, "500");
-            var ofResult = CfdOutputHarvester.HarvestOpenFoam(ofDir, runId, meshHash, ofModel, solverLog: "Iteration 500 clean\n");
+            var ofResult = CfdOutputHarvester.HarvestOpenFoam(ofDir, runId, meshHash, ofModel, solverLog: FakeCfdRunSubstrate.SolverLog(500));
             Equal(true, ofResult.ResidualSummary.CriterionMet);
             Equal(true, ofResult.HasWallShearStress);
             Equal(true, ofResult.YPlusP95 is <= 1.0);

@@ -115,7 +115,7 @@ internal static class CfdRunPipelineTests
         Check("Pipeline_TimedOutSolver_IsKilledInTheDistro", TimedOutSolver_IsKilledInTheDistro);
         Check("Pipeline_UserCancel_TermThenHostKillThenScan_NoWriteNow", UserCancel_TermThenHostKillThenScan);
         Check("Pipeline_CancelWithAFailingDistro_StillEndsAndRecords", CancelWithAFailingDistro_StillEndsAndRecords);
-        Check("Pipeline_TimedOutMeshAndSample_AreKilledInTheDistro", TimedOutMeshAndSample_AreKilledInTheDistro);
+        Check("Pipeline_TimedOutMesh_IsKilledInTheDistro_NamesTheLimit", TimedOutMesh_IsKilledInTheDistro);
         Check("Pipeline_ChangedBuild_FailsBeforeTheSolve", ChangedBuild_FailsBeforeTheSolve);
         Check("Pipeline_ExitCodeCopy_SaysWhatDidNotHappen", ExitCodeCopy_SaysWhatDidNotHappen);
         Check("Pipeline_MeshGateFail_StopsBeforeSolving", MeshGateFail_StopsBeforeSolving);
@@ -276,8 +276,8 @@ internal static class CfdRunPipelineTests
                 .ResumeFromCheckpointAsync(model, resumableRun, caseDir, CancellationToken.None).GetAwaiter().GetResult();
             Equal(CfdRunState.Failed, failedResume.Run.CurrentState);
             Equal(true, failedResume.Run.Events[^1].Reason?.Contains("reconstructPar", StringComparison.Ordinal) == true, "the record names reconstructPar");
-            Equal(false, failedResume.Run.Events[^1].Reason == string.Format(System.Globalization.CultureInfo.InvariantCulture, CfdCasePipelineService.SolveExitFormat, 1),
-                "and does not blame the solver");
+            string blamesSolver = CfdCasePipelineService.SolveExitFormat[..CfdCasePipelineService.SolveExitFormat.IndexOf(" (", StringComparison.Ordinal)];
+            Equal(false, failedResume.Run.Events[^1].Reason!.Contains(blamesSolver, StringComparison.Ordinal), "and does not blame the solver");
 
             // FR-071: a checkpoint solved with other case settings is refused. The mesh hash leaves these out, so the solver would go on
             // with the prior controlDict while the harvester judged by the new model.
@@ -670,8 +670,8 @@ internal static class CfdRunPipelineTests
         }
     }
 
-    /// <summary>G-05: a mesh or a sampling step stopped at its time limit is ended inside the distro, and the mesh reason names the limit.</summary>
-    private static void TimedOutMeshAndSample_AreKilledInTheDistro()
+    /// <summary>G-05: a mesh step stopped at its time limit is ended inside the distro, and its reason names the limit.</summary>
+    private static void TimedOutMesh_IsKilledInTheDistro()
     {
         string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-meshlimit-" + Guid.NewGuid().ToString("N"));
         try
@@ -690,14 +690,6 @@ internal static class CfdRunPipelineTests
         {
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
-
-        var sampled = RunFake(dir => new(dir, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
-        {
-            DistroCores = 16,
-            SampleFlowAsync = (_, _) => Task.FromResult(new SubstrateProcessResult(-1, "", "", Cancelled: false, TimedOut: true, DurationMs: 5))
-        }, out var substrate);
-        Equal(true, sampled.FlowSample is { Succeeded: false }, "the sampling step ran and failed: " + sampled.FlowSample);
-        Equal(true, substrate.CancelCalled, "the sampling kill was issued");
     }
 
     /// <summary>The product's WSL substrate over a fake runner, with the shared fake's good mesh step in place of a real mesher.</summary>

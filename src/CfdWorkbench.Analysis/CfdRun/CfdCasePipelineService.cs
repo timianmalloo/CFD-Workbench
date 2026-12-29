@@ -55,6 +55,13 @@ public sealed class CfdCasePipelineService
     public const string SolverOutputLost =
         "The solver's output was not captured, so its build and its turbulence limits could not be checked. There is no result; the case files are kept."; // COPY-2000
 
+    /// <summary>The code of a run whose solver output was lost (G-04): not a setup fault, so not smoke.banner.</summary>
+    public const string OutputLostCode = "CFD-OUTPUT-LOST";
+
+    /// <summary>A mesh step stopped at its time limit; the argument is minutes.</summary>
+    public const string MeshTimeLimitFormat =
+        "The mesh was stopped at its time limit after {0:0.0} min, so nothing was solved; the case files are kept."; // COPY-2005
+
     /// <summary>A mesh step that ended with a code and no reason of its own.</summary>
     public const string MeshExitFormat =
         "The mesh could not be built (mesher code {0}), so nothing was solved. Open the Run area and choose Explain this failure."; // COPY-2001
@@ -267,7 +274,9 @@ public sealed class CfdCasePipelineService
         {
             var killed = meshStep.TimedOut ? await ExecuteCancelEscalationAsync(runKey, waitCap, stop) : null;
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-MESH-FAILED",
-                meshStep.FailureReason ?? string.Format(CultureInfo.InvariantCulture, MeshExitFormat, meshStep.ExitCode));
+                (meshStep.FailureReason ?? (meshStep.TimedOut
+                    ? string.Format(CultureInfo.InvariantCulture, MeshTimeLimitFormat, meshStep.DurationMs / 6e4)
+                    : string.Format(CultureInfo.InvariantCulture, MeshExitFormat, meshStep.ExitCode))) + Unconfirmed(killed));
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                 null, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
                 null, events, [], killed);
@@ -481,13 +490,26 @@ public sealed class CfdCasePipelineService
         // FR-210: a clean exit without the solver's output has no evaluated banner and no evaluated bounding, so it fails here. A step that
         // failed keeps its own reason (the time limit, a named step): a killed solver often leaves no output.
         bool outputLost = string.IsNullOrWhiteSpace(solveStep.StandardOutput);
-        if (capability.Backend == CfdBackendKind.OpenFoamEsi && (!outputLost || solveStep.ExitCode == 0))
+        if (capability.Backend == CfdBackendKind.OpenFoamEsi && outputLost && solveStep.ExitCode == 0)
+        {
+            session.RecordCfdEvent("solver.process", "output-lost", solveWatch.Elapsed.TotalMilliseconds, new CfdTelemetry
+            {
+                RunKey12 = runKey[..12],
+                Backend = model.BackendPin.Backend,
+                Ranks = resources.Ranks,
+                DurationMs = resources.WallMs,
+                Outcome = "output-lost"
+            });
+            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), OutputLostCode, SolverOutputLost);
+            return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
+                preSolveMeshGate, null, resources, null, events, [], null);
+        }
+        if (capability.Backend == CfdBackendKind.OpenFoamEsi && !outputLost)
         {
             var banner = SolverLauncherPolicy.ParseMasterBanner(solveStep.StandardOutput, model.BackendPin.BuildId, !model.BackendPin.VerifiedInstall);
             if (!banner.Passed)
             {
-                events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), banner.CauseCode ?? "smoke.banner",
-                    outputLost ? SolverOutputLost : banner.Reason);
+                events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), banner.CauseCode ?? "smoke.banner", banner.Reason);
                 return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                     preSolveMeshGate, null, resources, null, events, [], killed);
             }
@@ -560,7 +582,7 @@ public sealed class CfdCasePipelineService
             ? CfdRunState.Completed
             : CfdRunState.CompletedResidualNotMet;
         events = CfdRunStateMachine.AppendEvent(events, terminalState, clock.GetUtcNow(),
-            reason: CfdRunStateMachine.CriterionShortfall(harvested.ResidualSummary));
+            reason: CfdRunStateMachine.CriterionShortfall(harvested.ResidualSummary, harvested.SolverLogReadTo));
 
         session.RecordCfdEvent("solver.process", terminalState == CfdRunState.Completed ? "completed" : "residual-not-met",
             solveWatch.Elapsed.TotalMilliseconds, new CfdTelemetry
