@@ -1948,7 +1948,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  user([Foil designer]) --> desktop[\"Desktop (WinExe, Avalonia 11.3.14)\"]\n  user --> cli[\"Cli (Exe)\"]\n  desktop --> cli\n  desktop --> analysis[\"Analysis (library)\"]\n  cli --> analysis\n  cli --> persistence[\"Persistence (library)\"]\n  cli --> core[\"Core (library)\"]\n  analysis --> core\n  persistence --> core\n  analysis --> wsl[\"WSL2: OpenFOAM ESI v2512\"]\n  analysis --> byok[\"HTTPS BYOK providers\"]\n  analysis --> d3d[\"D3D11 DirectCompute (Live GPU)\"]\n  persistence --> cred[\"Windows Credential Manager\"]"
         }
       ],
-      "sourceSha256": "a77a7764337dddec1db9826a0b83dffcab5e2e5100819c991f51fbd5e892da3e"
+      "sourceSha256": "56af4623d6567581870fa13c23f2eebf7c340349af57ea3895a3576a36dd63c7"
     },
     {
       "id": "architecture-foil-import-and-rider-verbatims",
@@ -9048,7 +9048,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e93b557efc1022427890bb450811893fa17d707633f1016b0d1fae16d46bd867"
+      "sourceSha256": "4bfc9c7590a3df47d2f5583895a20e43af0ccb04095166ff553098b2054b977b"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -36523,5 +36523,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "2b0cb51e232cedb801788465039e94d5541d67ba404cafc5043d9cfa3e0f2024"
+  "graphSha256": "780aad1f945c64d7df456f83e4e8104c29c6c22596ef0dbdb2701f63399c88cf"
 };
