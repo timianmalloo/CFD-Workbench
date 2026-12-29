@@ -182,3 +182,63 @@ Exported. `FlowArtifactExtractor.cs` is in both commands and printed nothing. Th
 Read by the optimizer or the council. The second command's roots are `OptimizationEngine.cs` and `MultiModelRigorCouncil.cs`. Both printed nothing.
 
 The verdict bundle. `ActiveFreshFlowBundle` returns null unless `IsLiveGpuSimulation` is false (`src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml.cs:3344` (`IsLiveGpuSimulation: false`)). The comment on that method says the verdict is not written from transient Live GPU. The comment is evidence of the comment. The Boolean test is evidence of the exclusion.
+
+## Lifecycle
+
+The inventory sentence names three items: stopped before a Studio confirm, not stored as the verdict bundle, and a viz failure is not a solve failure (`docs/proposals/solver-resilience-and-council.md:189` (`Studio confirm`)). It does not name registration on load. Registration is in the code.
+
+| Item | What the opened line does | Confidence |
+| --- | --- | --- |
+| Registration on load | `[ModuleInitializer]` calls `RegisterDefault` with `LiveGpuLbmSimulator` `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuModuleInitializer.cs:12` (`ModuleInitializer`) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuModuleInitializer.cs:15` (`RegisterDefault`) | Verified |
+| Inventory sentence | Names the stop, the verdict exclusion, and the viz-failure claim `docs/proposals/solver-resilience-and-council.md:189` (`Studio confirm`) | Verified |
+| Confirm is recorded first | `PersistTurnToEnvelope` writes `sim-confirm`, then `RecordDecision`, then `StopLiveGpuFlow` if the tier is active, then `BeginSidePaneRun` `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml.cs:5409` (`PersistTurnToEnvelope`) `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml.cs:5411` (`RecordDecision`) `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml.cs:5413` (`StopLiveGpuFlow`) `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml.cs:5414` (`BeginSidePaneRun`) | Verified |
+| Plan-making does not stop the tier | `confirmingSolve = true` wraps the plan and `PersistSimReqVersion`. The stop call is after that try `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml.cs:5385` (`confirmingSolve = true`) `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml.cs:5392` (`PersistSimReqVersion`) | Verified |
+| A new start is refused | While a solve, a confirm, a live run, or `CfdRunInProgress` is set, start returns `STU-SOLVE-BUSY` `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.LiveGpu.cs:883` (`IsSolveRunning`) `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.LiveGpu.cs:891` (`STU-SOLVE-BUSY`) | Verified |
+| A running tick is not stopped by the flag | The tick guard tests activity, pause, visibility, and a null simulator. `confirmingSolve` is not on that line `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.LiveGpu.cs:407` (`IsLiveGpuActive`) | Verified |
+| Verdict bundle | Returns null unless `IsLiveGpuSimulation` is false. The comment says never transient Live GPU `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml.cs:3344` (`IsLiveGpuSimulation: false`) `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml.cs:3341` (`never transient Live GPU`) | Verified |
+| Four exception types | The step task catches four types. The comment says they are discarded. The catch body does not set a solve flag `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.LiveGpu.cs:423` (`OperationCanceledException`) `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.LiveGpu.cs:425` (`discarded`) | Verified |
+| Window close | `Closed` stops the tier `src/CfdWorkbench.Desktop/MainWindow.axaml.cs:200` (`StopLiveGpuFlow`) | Verified |
+| `/solve` while the tier is on | Stops the tier, then keeps the live speed and angle `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml.cs:1311` (`StopLiveGpuFlow`) `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml.cs:1309` (`handoffSpeedKn`) | Verified |
+| Interface attitude default | Calls `HotSwapOperatingState` with `alpha + pitch` clamped to [-8, 18] and does not pass yaw `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuContracts.cs:79` (`HotSwapOperatingState`) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuContracts.cs:84` (`Math.Clamp`) | Verified |
+| Registered simulator | Overrides the attitude method and clamps yaw to [-20, 20] `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:252` (`HotSwapOperatingAttitude`) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:273` (`clampedYaw`) | Verified |
+| Unregistered fallback | `FallbackPreviewLiveSimulator` declares `HotSwapOperatingState` and no attitude method of its own, so the interface default applies `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuContracts.cs:129` (`FallbackPreviewLiveSimulator`) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuContracts.cs:161` (`HotSwapOperatingState`) | Verified |
+
+Flag against the inventory sentence. The stop at line 5413 is after the confirm record at line 5409 and before the solve task at line 5414. It is not before the confirm is written. While `confirmingSolve` is set, a new start is refused and an already running tick is not stopped by that flag. Whether a tick still advances during plan-making was not run. That timing is Inferred from the guard at line 407.
+
+The four-type filter does not make every visualisation failure a non-event. An exception outside those four types leaves the discarded `Task.Run`. This review did not open a process-wide handler for an unobserved task. What that exception does to a solve is Not recorded.
+
+A search of `void HotSwapOperatingAttitude` under `src/CfdWorkbench.Analysis/LiveGpu` printed the interface at line 69 and `LiveGpuLbmSimulator` at line 252. The fallback class is the line 129 type. Its opened method is line 161.
+
+## Compute route and failure modes
+
+| Item | What the opened line does | Confidence |
+| --- | --- | --- |
+| Windows gate | `TryCreate` returns false when the OS is not Windows `src/CfdWorkbench.Analysis/LiveGpu/D3d11ComputeContext.cs:60` (`OperatingSystem.IsWindows`) | Verified |
+| Device order | Hardware driver type, then WARP, feature level 11_0 `src/CfdWorkbench.Analysis/LiveGpu/D3d11ComputeContext.cs:79` (`DriverTypeHardware`) `src/CfdWorkbench.Analysis/LiveGpu/D3d11ComputeContext.cs:99` (`DriverTypeWarp`) `src/CfdWorkbench.Analysis/LiveGpu/D3d11ComputeContext.cs:70` (`FeatureLevel11_0`) | Verified |
+| Hardware bit | True only when the device is not WARP and not a software adapter `src/CfdWorkbench.Analysis/LiveGpu/D3d11ComputeContext.cs:123` (`isHardwareGpu`) | Verified |
+| One method for both targets | `TryCreate` is the creation method. A search of this file for `Architecture`, `ARM64`, and `RuntimeInformation` printed nothing `src/CfdWorkbench.Analysis/LiveGpu/D3d11ComputeContext.cs:55` (`TryCreate`) | Verified |
+| Grid | Interactive is 128×96×64. Compact is 64×48×32. Auto follows the hardware bit `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:144` (`Interactive`) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:145` (`Compact`) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:146` (`hw`) | Verified |
+| Creation failure | A buffer exception disposes the device and sets it null. The CPU arrays are then allocated `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:218` (`d3d = null`) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:224` (`cpuFA`) | Verified |
+| Step choice | A non-null device takes the GPU step. Null takes the managed step `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:471` (`d3d is not null`) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:477` (`ExecuteManagedFallbackStepAndHarvest`) | Verified |
+| Dispatch | The dispatch pointer returns void. The call does not store an HRESULT `src/CfdWorkbench.Analysis/LiveGpu/D3d11ComputeContext.cs:436` (`ctxVt[41]`) | Verified |
+| GPU non-finite values | Resets rho and momentum when either fails the finite test `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:2391` (`Finite1`) | Verified |
+| CPU non-finite rho | Replaces a non-finite rho with 1 and clamps it. The next line divides `mx` by rho with no finite test on `mx` `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1878` (`float.IsFinite(rho)`) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:1879` (`mx / rho`) | Verified |
+| HUD tag | WARP and the managed path share `CPU preview`, because the tag follows `IsHardwareGpu` `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.LiveGpu.cs:1232` (`IsHardwareGpu`) | Verified |
+| Axis guard | Rejects an axis outside 16 to 512 `src/CfdWorkbench.Analysis/LiveGpu/WingVoxelizer3D.cs:210` (`nx > 512`) | Verified |
+| Population buffers | `popCount` is `nCells * 19`. Two buffers use stride 4. The macro buffer uses stride 16 `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:174` (`popCount`) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:177` (`fABuf`) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:181` (`fBBuf`) `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:185` (`macroBuf`) | Verified |
+| CLI beside a solve | The proposal says a hardware adapter during a CLI solve is Not recorded, and it lists a lock file as not recommended `docs/proposals/solver-resilience-and-council.md:189` (`Not recorded`) `docs/proposals/solver-resilience-and-council.md:246` (`lock file`) | Verified |
+
+A search of `src/CfdWorkbench.Analysis/LiveGpu/D3d11ComputeContext.cs` for `GetDeviceRemovedReason` printed nothing. A device lost after `TryCreate` returns is not a named path in that file. Construction failure is the null-device path above. What a later lost device does is Not recorded.
+
+A search of `src/CfdWorkbench.Analysis/LiveGpu/*.cs` for `JOIN-HOLD`, `SOLVER-BUSY`, and `lock file` printed nothing. The opened stops are in-process: the confirm path and the `/solve` command. The stop lines do not name a rank count. A solve in another process is Not recorded. Whether WARP creation succeeds on ARM64 is Not recorded. An observed step with a non-finite momentum on the CPU path is Not recorded.
+
+Buffer sizes below are products of the preset and the strides. They are not a measured working set.
+
+| Preset | Product | Confidence |
+| --- | --- | --- |
+| Interactive populations | `128 * 96 * 64 = 786432` cells. `786432 * 19 * 4 * 2 = 119537664` bytes | Inferred |
+| Interactive macro | `786432 * 16 = 12582912` bytes | Inferred |
+| Compact populations | `64 * 48 * 32 = 98304` cells. `98304 * 19 * 4 * 2 = 14942208` bytes | Inferred |
+| Compact macro | `98304 * 16 = 1572864` bytes | Inferred |
+
+The working set while a multi-rank solve runs in another process is Not recorded.
