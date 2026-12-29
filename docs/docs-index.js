@@ -8546,7 +8546,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9ce5b62f2c3bf70281bc78debb2c39d9dd1fc802a6baa39fc601b5ded1d6cda3"
+      "sourceSha256": "d70b0efd8fd0f867cfa55ec0c7d0e46d7df18a0d1f3a85a91b5d731135b23fd2"
     },
     {
       "id": "forensic-review-rev3",
@@ -16693,7 +16693,7 @@ window.DOCS_INDEX = {
       "path": "docs/coordination/continuation-2026-12-17.md",
       "title": "Continuation plan - the CLI and solver end-to-end wave, paused 2026-12-17 for travel",
       "type": "plan",
-      "status": "active",
+      "status": "superseded",
       "owner": "@claude-e2e-coordinator",
       "phase": "",
       "reviewBy": "2027-01-15",
@@ -16724,7 +16724,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ea8b344f10d4404ed529185ee2afa571a52725c6c6259a680f7bc0547932e149"
+      "sourceSha256": "6bc03c9fddcc949e2bfe4d21923e08214d296d73e6070bb4ef77874f84310e25"
     },
     {
       "id": "coordination-continuation-2026-12-29",
@@ -16751,7 +16751,7 @@ window.DOCS_INDEX = {
       "links": [
         {
           "to": "coordination-continuation-2026-12-17",
-          "rel": "relates-to"
+          "rel": "supersedes"
         },
         {
           "to": "investigation-sculpted-gull-corner-openfoam-run",
@@ -16779,7 +16779,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4a33a3fe1986fe1ebe163d47d829ee25a26530d493de580f8c61e69a57dab11a"
+      "sourceSha256": "ae152722ac49af43d24544dcdb90ca6e368c29a3b9618d6affe134bc0e9a1012"
     },
     {
       "id": "coordination-contract-b-core",
@@ -35516,5 +35516,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "bb614df28fdbf1c9d145caf130fb543b4c7cf18e50e4af3a8f967ad91dc83d54"
+  "graphSha256": "993cac3bc0a62812cec237c90196fdee779e7ae49282379440826aad69709150"
 };
