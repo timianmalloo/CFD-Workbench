@@ -132,6 +132,9 @@ def self_test():
     win_go = decide(True, 9.0, 20, 0)
     if win_go[0] is not True or not win_go[1].startswith("GO"):
         failures.append(f"9/20 running=0 expected GO, got {win_go}")
+    win_half = decide(True, 10.0, 20, 0)
+    if win_half[0] is not True or not win_half[1].startswith("GO"):
+        failures.append(f"10/20 running=0 expected GO, got {win_half}")
     win_inactive = decide(True, 12.0, 20, 1)
     if win_inactive[0] is not True or "load-gate=inactive" not in win_inactive[1]:
         failures.append(f"12/20 running=1 expected GO with load-gate=inactive, got {win_inactive}")
