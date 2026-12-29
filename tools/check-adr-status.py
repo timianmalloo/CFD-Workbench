@@ -8,8 +8,8 @@ An accepted ADR must say `status: accepted`, or `status: superseded` when its su
 it with `rel: supersedes`, or a ruling sentence names it with "supersede". An ADR that is withheld, or that no ruling
 names so, is not checked here (acceptance may predate the rulings file).
 `--text <file>` reads the text of a ruling (its title line too) as if it stood at the end of the register, and prints
-how the gate will read each ADR; it exits 1 when the text accepts an ADR that the tree does not show as accepted, or
-decides on an ADR with no file.
+how the gate will read each ADR; it exits 1 when the text accepts an ADR that the tree does not show as accepted,
+withholds one that the tree shows as accepted, or decides on an ADR with no file.
 FR-055: once ADR-0014 is accepted, AGENTS.md and docs/adr/*.md must not call the backend unselected.
 Non-recursive over docs/adr/*.md (GO14a). Exit 1 with one line per mismatch.
 """
@@ -131,7 +131,8 @@ def check_text(ruling: str, root: Path = ROOT) -> int:
             why = "no file in docs/adr"
         else:
             reading += f"; the tree shows status: {adrs[key][1]}"
-            why = acceptance_error(adrs[key][1], key in superseded) if accepts else None
+            withheld_error = "the tree shows it accepted" if adrs[key][1] == "accepted" else None
+            why = acceptance_error(adrs[key][1], key in superseded) if accepts else withheld_error
         mismatched += why is not None
         print(f"{reading}; {'MISMATCH, ' + why if why else 'ok'}")
     print(f"ADR text: {len(decided)} ADRs decided, {mismatched} mismatched", flush=True)
@@ -164,6 +165,7 @@ def self_test() -> int:
     accepts, withholds = "Ruled. ADR-0001 is accepted.\n", "Ruled. ADR-0001 is not accepted.\n"
     order = {
         "accepted, then withheld": (accepts + withholds, 0),
+        "accepted, then withheld in capitals": (accepts + "ADR-0001 is NOT ACCEPTED.\n", 0),
         "accepted, withheld, accepted again": (accepts + withholds + accepts, 3),
         "withheld, then an ACCEPTED: line": (withholds + "ACCEPTED: a document not accepted before. ADR-0001.\n", 2),
     }
@@ -177,6 +179,8 @@ def self_test() -> int:
         "text withholds": ("proposed", withholds, 0),
         "text names no ADR": ("proposed", "The plan is accepted.\n", 0),
         "text accepts an accepted ADR": ("accepted", accepts, 0),
+        "text withholds an accepted ADR": ("accepted", withholds, 1),
+        "text accepts an ADR and names its successor": ("superseded", accepts + "ADR-0002 supersedes ADR-0001.\n", 0),
         "text names an ADR with no file": ("proposed", "ADR-0009 is not accepted.\n", 1),
     }
     # The register already accepts ADR-0001 here, so only the text can decide each result.
