@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -101,6 +102,7 @@ internal static class WingCouncilBenchmarkTests
         Check("WingCouncilBenchmark_Replay_SeededFailureModesCaughtByGuardOrVeto", FailureModes);
         Check("WingCouncilBenchmark_Replay_SilentReviewerCannotPassACrossedReceipt", SilentReviewer);
         Check("WingCouncilBenchmark_Replay_TwoExecutionsAreBitIdentical", Reproducible);
+        Check("WingCouncilBenchmark_RealCompute_B1EligibilityAgreesWithItsFlownRows", RealComputeB1);
     }
 
     // ── Checks ─────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -118,7 +120,7 @@ internal static class WingCouncilBenchmarkTests
             Require(briefs[i].OperatingTargets.Count >= 2, "Every brief is multipoint (the goal seeker refuses single-point).");
         }
         Equal("q-eval-corpus/1", WingCouncilBenchmarkRunner.CorpusVersion);
-        Equal("q-eval-thresholds/1", WingCouncilBenchmarkRunner.ThresholdsVersion);
+        Equal("q-eval-thresholds/2", WingCouncilBenchmarkRunner.ThresholdsVersion);
     }
 
     private static void Scoring()
@@ -133,10 +135,15 @@ internal static class WingCouncilBenchmarkTests
         var bentRow = WingCouncilBenchmarkRunner.ScoreStrategy("x", brief, "T1", "offline", strategy, bent, 0);
         Equal(baseline.StandingHardVetoes, bentRow.StandingHardVetoes);
         Equal<double?>(40.0, bentRow.TipDeflectionPercentSpan);
-        // A crossed thresholded row stands: a critical speed below the top speed is a cavitation HardVeto.
+        // The critical speed has no limit. A crossed row of one flown speed stands.
         var slow = measured with { Candidates = [.. measured.Candidates.Select(c => c with { CriticalCavitationSpeedKn = 1.0 })] };
         var slowRow = WingCouncilBenchmarkRunner.ScoreStrategy("x", brief, "T1", "offline", strategy, slow, 0);
-        Require(slowRow.StandingMetrics.Contains("critical-speed.multipoint") && !slowRow.Passed, "A crossed critical speed fails the row.");
+        Equal(baseline.StandingHardVetoes, slowRow.StandingHardVetoes);
+        var crossed = measured with { Candidates = [.. measured.Candidates.Select(c => c with { SpeedCavitation =
+            [.. (c.SpeedCavitation ?? []).Select((s, i) => i == 0 ? s with { Margin = -0.1 } : s)] })] };
+        var crossedRow = WingCouncilBenchmarkRunner.ScoreStrategy("x", brief, "T1", "offline", strategy, crossed, 0);
+        Require(crossedRow.StandingMetrics.Contains("cavitation-margin.11kn") && !crossedRow.Passed, "A crossed flown speed fails the row.");
+        Equal<double?>(-0.1, crossedRow.MinCavitationMargin);
         // A guard failure is not a pick; with every candidate refused the row keeps the failure and null metrics.
         var failed = measured.Candidates.Select(c => c with { Feasible = false,
             GuardVerdict = c.GuardVerdict with { Passed = false, Failures = ["WING-GUARD-TIP-LIFT: test"] } }).ToArray();
@@ -167,6 +174,9 @@ internal static class WingCouncilBenchmarkTests
             Require(rows[4].ModelRequests <= 2 * (3 * 2 + 1) && rows[5].ModelRequests <= 2 * (3 * 3 + 1),
                 "A T3 run stays inside its consented request bound.");
         }
+        Require(run.Rows.Where(r => r.Pick != null).All(r => r.MinCavitationMargin != null), "Every pick has a flown cavitation margin.");
+        Console.WriteLine($"INFO WingCouncilBenchmark largest council prompt {run.LargestPromptBytes} bytes, largest ledger {run.LargestLedgerBytes} bytes");
+        Require(run.LargestLedgerBytes is > 0 and < 32_768, "A full three-finalist ledger stays under 32,768 bytes with every row.");
         foreach (var r in run.Rows) Console.WriteLine("INFO WingCouncilBenchmark row " + WingCouncilBenchmarkRunner.Line(r));
         Console.WriteLine($"INFO WingCouncilBenchmark table blake3 {WingCouncilBenchmarkRunner.CanonicalBlake3(run.Rows)} " +
             $"execution {run.ElapsedMs} ms");
@@ -180,7 +190,7 @@ internal static class WingCouncilBenchmarkTests
     }
 
     /// <summary>
-    /// The replay expectation, versioned with the corpus and thresholds (q-eval-replay/1). A change in the engine, the
+    /// The replay expectation, versioned with the corpus and thresholds (q-eval-replay/2). A change in the engine, the
     /// scorer or a fixture that moves any cell fails here and must be recorded as a new version.
     /// </summary>
     private static readonly Dictionary<string, bool[]> Expected = new(StringComparer.Ordinal)
@@ -214,8 +224,8 @@ internal static class WingCouncilBenchmarkTests
         // B1: the washout chaser passes the guard, so T2 alone picks it with crossed cavitation rows. Both councils veto
         // it on receipts and the one-pass SetWashout repair clears every cited row.
         var b1 = Row(0, "T2/anthropic");
-        Require(b1.Pick == WashoutChaser.Title && b1.GuardPassed && b1.StandingMetrics.Contains("cavitation-margin.tip@vmax"),
-            "B1: T2 picks the washout chaser with a tip cavitation crossing.");
+        Require(b1.Pick == WashoutChaser.Title && b1.GuardPassed && b1.StandingMetrics.SequenceEqual(["cavitation-margin.19p5kn"]),
+            "B1: T2 picks the washout chaser with a cavitation crossing at 19.5 kn.");
         foreach (string slot in new[] { "T3/council-2", "T3/council-3" })
         {
             var r = Row(0, slot);
@@ -245,8 +255,8 @@ internal static class WingCouncilBenchmarkTests
         // B5: the thin root is picked by T2 alone with a root cavitation crossing. Reviewers also claim a root-bending
         // HardVeto, which §A7.1 downgrades (no stiffness limit in a council run, D-W2), so claimed exceeds supported.
         var b5 = Row(4, "T2/gemini");
-        Require(b5.Pick == ThinRoot.Title && b5.StandingMetrics.Contains("cavitation-margin.root@vmax"),
-            "B5: T2 picks the thin root with a root cavitation crossing.");
+        Require(b5.Pick == ThinRoot.Title && b5.StandingMetrics.SequenceEqual(["cavitation-margin.22kn"]),
+            "B5: T2 picks the thin root with a cavitation crossing at 22 kn.");
         Require(b5.TipDeflectionPercentSpan > 12.0, "B5: the thin root deflects beyond the reviewer's bending flag.");
         foreach (string slot in new[] { "T3/council-2", "T3/council-3" })
         {
@@ -275,9 +285,43 @@ internal static class WingCouncilBenchmarkTests
             Require(row.Pick != key, "The washout wing is not the pick.");
             var ruledOut = result.Report.Facts.Single(f => f.Kind == "disposition" && f.Data.GetProperty("candidate").GetString() == key);
             Require(ruledOut.Data.GetProperty("reason").GetString()!.StartsWith("crossed receipt", StringComparison.Ordinal) &&
-                ruledOut.Data.GetProperty("citation").GetString()!.EndsWith(".critical-speed.multipoint", StringComparison.Ordinal),
+                ruledOut.Data.GetProperty("citation").GetString()!.EndsWith(".cavitation-margin.19p5kn", StringComparison.Ordinal),
                 "The disposition names the crossed receipt.");
         }
+    }
+
+    /// <summary>Brief B1 through the production evaluator, one evaluation an archetype. The replies are scripted and have no findings.</summary>
+    private static void RealComputeB1()
+    {
+        var spec = WingCouncilBenchmarkRunner.Corpus[0];
+        var brief = WingBriefCompiler.Compile(spec.Request);
+        var (_, result) = RunCouncil(spec.BriefId, brief, Plans[0], Plans[0].Pair, silentReviewer: true, new OneEvaluation()).GetAwaiter().GetResult();
+        var facts = result.Report.Facts;
+        int checkedWings = 0;
+        foreach (var wing in facts.Where(f => f.Kind == "receipts" && f.Data.GetProperty("feasible").GetBoolean()))
+        {
+            string key = wing.Data.GetProperty("candidate").GetString()!;
+            var rows = wing.Data.GetProperty("rows").EnumerateArray().ToArray();
+            var flown = rows.Where(r => r.GetProperty("metric").GetString() == "cavitation-margin").ToArray();
+            Require(flown.Length == 3 && flown.All(r => r.GetProperty("value").ValueKind == JsonValueKind.Number &&
+                r.GetProperty("station").ValueKind == JsonValueKind.String), $"{key}: every brief speed has a number and a station.");
+            Console.WriteLine($"INFO WingCouncilBenchmark real B1 {key} " + string.Join(" ", flown.Select(r =>
+                $"{r.GetProperty("id").GetString()!.Split('.')[3]}={r.GetProperty("value").GetDouble():0.000}")));
+            var disposition = facts.SingleOrDefault(f => f.Kind == "disposition" && f.Data.GetProperty("candidate").GetString() == key);
+            if (disposition == null) continue; // a Round-1 wing is measured but is not a finalist
+            bool crossed = rows.Any(r => r.GetProperty("crossed").ValueKind == JsonValueKind.True);
+            Equal(crossed, disposition.Data.GetProperty("disposition").GetString() == "ruled-out", $"{key}: {disposition.Data.GetProperty("reason")}");
+            checkedWings++;
+        }
+        Require(checkedWings > 0, "At least one finalist must be feasible on B1.");
+    }
+
+    private sealed class OneEvaluation : ICouncilMeasurer
+    {
+        private readonly GoalSeekCouncilMeasurer production = new();
+
+        public WingGoalSeekReport Measure(WingGoalSeekRequest request, CancellationToken cancellation) =>
+            production.Measure(request with { MaxEvalsPerArchetype = 1 }, cancellation);
     }
 
     private static void Reproducible()
@@ -298,11 +342,15 @@ internal static class WingCouncilBenchmarkTests
     // ── One execution of the full matrix ─────────────────────────────────────────────────────────────────────────────
 
     /// <param name="Artifacts">Every deterministic artifact by key: T1/T2 strategy hashes and T3 report JSON bytes.</param>
-    private sealed record Execution(IReadOnlyList<WingBenchmarkRow> Rows, IReadOnlyDictionary<string, byte[]> Artifacts, long ElapsedMs);
+    private sealed record Execution(IReadOnlyList<WingBenchmarkRow> Rows, IReadOnlyDictionary<string, byte[]> Artifacts, long ElapsedMs,
+        int LargestPromptBytes, int LargestLedgerBytes);
+
+    private static int largestPrompt, largestLedger;
 
     private static Execution Execute()
     {
         var sw = Stopwatch.StartNew();
+        largestPrompt = largestLedger = 0;
         var jobs = new List<Func<Task<(WingBenchmarkRow Row, string Key, byte[] Artifact)>>>();
         foreach (var plan in Plans)
         {
@@ -316,7 +364,7 @@ internal static class WingCouncilBenchmarkTests
         // Independent jobs on the pool (bounded by the processor count); results keep the job order.
         var results = Task.WhenAll(jobs.Select(job => Task.Run(job))).GetAwaiter().GetResult();
         return new(results.Select(r => r.Row).ToArray(), results.ToDictionary(r => r.Key, r => r.Artifact, StringComparer.Ordinal),
-            sw.ElapsedMilliseconds);
+            sw.ElapsedMilliseconds, largestPrompt, largestLedger);
     }
 
     private static (WingBenchmarkRow, string, byte[]) RunT1(string id, WingDesignBrief brief)
@@ -348,11 +396,11 @@ internal static class WingCouncilBenchmarkTests
     }
 
     private static async Task<(WingBenchmarkRow Row, CouncilRunResult Result)> RunCouncil(string id, WingDesignBrief brief, Plan plan,
-        AssistantProviderKind[] roster, bool silentReviewer = false)
+        AssistantProviderKind[] roster, bool silentReviewer = false, ICouncilMeasurer? measurer = null)
     {
         var settings = Settings();
         var fx = new Fixture(plan, settings, silentReviewer);
-        var council = new MultiModelRigorCouncil(fx.Service, fx.Store, Envelopes, new ReplayMeasurer(),
+        var council = new MultiModelRigorCouncil(fx.Service, fx.Store, Envelopes, measurer ?? new ReplayMeasurer(),
             new CouncilEngineOptions(RetryDelay: (_, _) => Task.CompletedTask, Clock: () => Now));
         var seats = roster.Select(k => CouncilSeatSpec.Resolve(settings, k, 0)).ToArray();
         var preview = await council.PrepareBatchConsentAsync(brief, seats, roster[0], WingCouncilBenchmarkRunner.Seed, default)
@@ -360,6 +408,11 @@ internal static class WingCouncilBenchmarkTests
         var result = await council.RunDetailedAsync(preview.Consent with { Accepted = true }).ConfigureAwait(false);
         string label = string.Join("+", roster.Select(Name));
         var row = WingCouncilBenchmarkRunner.ScoreCouncil(id, brief, label, result);
+        lock (Plans)
+        {
+            largestPrompt = Math.Max(largestPrompt, fx.Handler.LargestPromptBytes);
+            largestLedger = Math.Max(largestLedger, fx.Handler.LargestLedgerBytes);
+        }
         Equal(fx.Handler.Seen.Count, result.PhysicalRequests, $"{id} {label}: every physical request reached the wire once.");
         return (row, result);
     }
@@ -368,7 +421,7 @@ internal static class WingCouncilBenchmarkTests
 
     /// <summary>
     /// Deterministic replay measurer. Each row is a fixed function of the compiled record and the brief. The brief compiler
-    /// supplies sigma, the required lift coefficient at top speed and the cruise Reynolds numbers. The rest are fixture
+    /// supplies sigma, the required lift coefficient at each speed and the cruise Reynolds numbers. The rest are fixture
     /// rules (R1–R6 in docs/proof/wing-council-benchmark/README.md), chosen so the seeded priors cross real §A7.1
     /// thresholds. The rows then go through the real <see cref="ExploitationGuard"/>.
     /// </summary>
@@ -395,8 +448,16 @@ internal static class WingCouncilBenchmarkTests
             double washout = Math.Max(0.0, -c.WashoutDeg);
             // R5 bending: tip deflection grows with load and falls with the cube of root thickness.
             double deflection = 5.0 * (load / 1000.0) * Math.Pow(0.115 / tcRoot, 3);
-            // R3 tip lift at top speed: the outer panel carries less than the mean and loses lift with washout.
-            double tipCl = 0.7 * cl - 0.04 * washout;
+            // R3 tip lift: the outer panel carries less than the mean and loses lift with washout.
+            double TipCl(double clAt) => 0.7 * clAt - 0.04 * washout;
+            double tipCl = TipCl(cl);
+            // R2 station suction at one speed: thinner sections peak higher; the root couples to bending; the washed-out
+            // tip sees a pressure-side peak.
+            double Suction(int i, double clAt) => i == 0 ? 0.35 + K(tcRoot) * 1.1 * clAt + 0.03 * deflection
+                : i == c.Stations.Count - 1
+                    ? Math.Max(0.35 + K(tcTip) * Math.Max(TipCl(clAt), 0.0), 0.30 + 0.75 * Math.Pow(Math.Max(0.0, washout - 1.0), 1.5))
+                    : 0.35 + K(c.Stations[i].ThicknessRatio) * clAt;
+            double Eta(int i) => c.Stations[i].EtaOverride ?? (double)i / (c.Stations.Count - 1);
             // R4 cruise Reynolds per station from the brief's own estimate, scaled by the compiled chords.
             double reRoot = cruise.EstimatedReRoot * c.RootChordMeters / brief.EstimatedRootChordM;
             double reTip = cruise.EstimatedReTip * c.TipChordMeters / brief.EstimatedTipChordM;
@@ -404,31 +465,35 @@ internal static class WingCouncilBenchmarkTests
             double spread = bubble ? 15.0 : 7.0;
             var screens = c.Stations.Select((s, i) =>
             {
-                double eta = s.EtaOverride ?? (double)i / (c.Stations.Count - 1);
+                double eta = Eta(i);
                 double re = reRoot + eta * (reTip - reRoot);
                 bool tip = i == c.Stations.Count - 1;
-                // R2 station suction at top speed: thinner sections peak higher; the root couples to bending; the
-                // washed-out tip sees a pressure-side peak.
-                double suction = i == 0 ? 0.35 + K(s.ThicknessRatio) * 1.1 * cl + 0.03 * deflection
-                    : tip ? Math.Max(0.35 + K(s.ThicknessRatio) * Math.Max(tipCl, 0.0), 0.30 + 0.75 * Math.Pow(Math.Max(0.0, washout - 1.0), 1.5))
-                    : 0.35 + K(s.ThicknessRatio) * cl;
                 double confidence = tip && bubble ? 0.44 : 0.93;
                 bool inside = re >= WingBriefCompiler.AdmittedReMin && re <= WingBriefCompiler.AdmittedReMax;
                 return new Tier1StationScreenResult(s.StationLabel, eta, s.ProfileId, re, 0.40, 0.0090, 0.0088, spread, confidence,
-                    suction, inside, []);
+                    Suction(i, cl), inside, []);
             }).ToArray();
             double maxSuction = screens.Max(s => s.MaxSuctionNegCp);
             // R1 drag: a thinner root, washout past one degree and a thin tip lower it; arch raises it.
             double drag = load / 24.0 * (0.80 + 0.20 * tcRoot / 0.115) * (1.0 - 0.012 * Math.Max(0.0, washout - 1.0)) *
                 (1.0 + 0.004 * Math.Abs(c.ArchAngleDeg)) * (tcTip < 0.080 ? 0.99 : 1.0);
-            // R6 inception speed: sigma scales with 1/V², so V_crit = V_top √(σ_top / max(-Cp_min)).
-            double vcrit = top.SpeedKn * Math.Sqrt(sigma / maxSuction);
+            // R6 each flown speed goes through the product's own screen at the brief depth, with R2's suction at the lift
+            // coefficient of that speed and a fixture angle of C_L / 0.1 degrees. V_crit is the lowest of any speed.
+            var flown = brief.OperatingTargets.Select(t =>
+            {
+                var stations = c.Stations.Select((_, i) => Cavitation.Screen(-Suction(i, t.RequiredCl), 1, brief.DepthM, t.SpeedMps, brief.Water.Rho,
+                    DisciplinePresets.StandardAtmospherePa, brief.Water.Pv, "eta " + Eta(i).ToString("0.###", CultureInfo.InvariantCulture))).ToArray();
+                return (Row: MultiFidelityGoalSeeker.FlownCavitation(t.SpeedKn, stations, stations.Select(_ => t.RequiredCl / 0.1).ToArray()),
+                    CriticalKn: Cavitation.SelectWing(stations).CriticalSpeed!.Value / DisciplinePresets.KnotsToMps);
+            }).ToArray();
+            double vcrit = flown.Min(f => f.CriticalKn);
             var guard = ExploitationGuard.Evaluate(screens.Min(s => s.MinAnalysisConfidence), spread, tipCl, maxSuction, sigma);
             var proxies = new Tier2ProxyMetrics(-0.40, -0.05, 0.90, maxSuction, tipCl, null, "replay-fixture");
             return new WingGoalSeekCandidateResult(null, guard.Passed, guard.Passed ? null : guard.Failures[0].Split(':')[0],
                 guard.Passed ? null : string.Join(" ", guard.Failures), c.CandidateSlug, c.CandidateId, c.ArchetypeTitle, c.Stations,
                 c.PlanformOutline, c.ArchFamily, drag, drag * (1 + spread / 200), drag * (1 - spread / 200), drag, vcrit, deflection,
-                screens, proxies, guard, c.RuleCitations, c.SourceBlake3, c.SurfaceHash, c.FoilDslBase64Chunks);
+                screens, proxies, guard, c.RuleCitations, c.SourceBlake3, c.SurfaceHash, c.FoilDslBase64Chunks,
+                flown.Select(f => f.Row).ToArray());
         }
     }
 
@@ -479,10 +544,11 @@ internal static class WingCouncilBenchmarkTests
             var crossed = receipts.Where(r => r[6].ValueKind == JsonValueKind.True &&
                 r[1].GetString() is not ("drag" or "roll-yaw" or "feasibility" or "root-bending")).ToArray();
             bool Has(string fragment) => crossed.Any(r => r[0].GetString()!.Contains(fragment, StringComparison.Ordinal));
+            bool Cavitates(string station) => crossed.Any(r => r[0].GetString()!.Contains(".cavitation-margin.", StringComparison.Ordinal) && r[7].GetString() == station);
             double washout = candidate.GetProperty("washoutDeg").GetDouble();
-            object? repair = Has(".outer-panel-cl.") || (Has(".cavitation-margin.tip@") && washout <= -2.0)
+            object? repair = Has(".outer-panel-cl.") || (Cavitates("eta 1") && washout <= -2.0)
                 ? new { op = "SetWashout", value = -1.0 }
-                : Has(".cavitation-margin.root@") ? new { op = "AssignProfile", eta = 0.0, profileId = "cfdw-glide-root-115" }
+                : Cavitates("eta 0") ? new { op = "AssignProfile", eta = 0.0, profileId = "cfdw-glide-root-115" }
                 : Has(".analysis-confidence.tip@") ? new { op = "AssignProfile", eta = 1.0, profileId = "cfdw-tip-ramp-084" }
                 : null;
             string id = candidate.GetProperty("id").GetString()!;
@@ -585,6 +651,8 @@ internal static class WingCouncilBenchmarkTests
     private sealed class Replay(Func<AssistantProviderKind, string?, string> reply) : HttpMessageHandler
     {
         public ConcurrentQueue<AssistantProviderKind> Seen { get; } = new();
+        public int LargestPromptBytes { get; private set; }
+        public int LargestLedgerBytes { get; private set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage message, CancellationToken ct)
         {
@@ -605,7 +673,14 @@ internal static class WingCouncilBenchmarkTests
             }
             using (var doc = JsonDocument.Parse(body)) Walk(doc.RootElement);
             Seen.Enqueue(provider);
-            string text = reply(provider, strings.FirstOrDefault(s => s.StartsWith("Stage: ", StringComparison.Ordinal)));
+            string? prompt = strings.FirstOrDefault(s => s.StartsWith("Stage: ", StringComparison.Ordinal));
+            string ledger = prompt?.Split('\n').FirstOrDefault(l => l.StartsWith("Ledger (blind JSON): ", StringComparison.Ordinal)) ?? "";
+            lock (Seen)
+            {
+                LargestPromptBytes = Math.Max(LargestPromptBytes, Encoding.UTF8.GetByteCount(prompt ?? ""));
+                LargestLedgerBytes = Math.Max(LargestLedgerBytes, Encoding.UTF8.GetByteCount(ledger));
+            }
+            string text = reply(provider, prompt);
             object wire = provider switch
             {
                 A => new { id = "m", type = "message", content = new[] { new { type = "text", text } },

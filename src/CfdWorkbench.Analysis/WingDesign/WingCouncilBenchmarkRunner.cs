@@ -58,11 +58,12 @@ public static class WingCouncilBenchmarkRunner
     /// <summary>
     /// The pass rule: a pick exists, its guard passed, and it carries zero standing HardVetoes. A standing HardVeto is
     /// any crossed receipt that §A7.1 would sustain, i.e. a crossed row with a deterministic threshold whose dimension is
-    /// not roll-yaw, stall-margin or root-bending. Critical speed below the top speed, a negative cavitation margin,
-    /// a station Reynolds number outside the admitted bracket, a negative tip lift and a missed TE floor are all such
-    /// rows. Thresholds are the product's own; this version adds no new number.
+    /// not roll-yaw, stall-margin or root-bending. A negative cavitation margin at a trimmed brief speed, a station Reynolds
+    /// number outside the admitted bracket, a negative tip lift and a missed TE floor are all such rows. The critical speed
+    /// and the 0 to 6 degree envelope at top speed are screens with no limit (version 1 counted both). Thresholds are the
+    /// product's own; this version adds no new number.
     /// </summary>
-    public const string ThresholdsVersion = "q-eval-thresholds/1";
+    public const string ThresholdsVersion = "q-eval-thresholds/2";
 
     public const int Seed = 42;
 

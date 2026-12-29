@@ -22,6 +22,8 @@ internal static class WingGoalSeekerTests
         Check("WingGoalSeeker_Progress_OrderedAndCancellable", Progress);
         Check("WingGoalSeeker_Evidence_SelectedBytesAndThresholds", Evidence);
         Check("WingGoalSeeker_Water_WarmBriefReachesTheCavitationReceipt", WarmBrief);
+        Check("WingGoalSeeker_Cavitation_PerSpeedValuesEqualTheProductionScreen", PerSpeedCavitation);
+        Check("WingGoalSeeker_Cavitation_OldStoredReportReadsNotRecorded", OldReport);
         Check("WingDesign_CatalogEnvelopeEvaluator_RebuildEqualityAndNewGenMetrics", CatalogEnvelopeRebuildAndMetrics);
         Check("WingDesign_CatalogEnvelopeEvaluator_CancellationDoesNotPoisonCache", CatalogEnvelopeCancellationSafety);
         Check("WingDesign_OfflineStrategist_SynthesizesDistinctCertifiedLab01Clean", OfflineStrategistAllDisciplines);
@@ -342,9 +344,91 @@ internal static class WingGoalSeekerTests
         double v = 16.0 * 0.514444;
         double sigma = (101325.0 + 1024.2656 * 9.80665 * 0.45 - 2591.2) / (0.5 * 1024.2656 * v * v);
         var margin = CouncilComputeBarrier.Receipts(BlindCandidateId.Alpha, 1, measured, record, warm)
-            .Single(r => r.Metric == "cavitation-margin" && r.Point == "vmax");
+            .Single(r => r.Metric == "cavitation-envelope-0to6deg" && r.Point == "vmax");
         Require(Math.Abs(margin.Value!.Value + measured.GuardVerdict.MaxSuctionNegCp - sigma) < 1e-9,
             $"The receipt's cavitation number {margin.Value + measured.GuardVerdict.MaxSuctionNegCp} is not the 22 °C value {sigma}.");
+    }
+
+    private static (WingDesignBrief Brief, WingStrategyCandidateRecord Record, WingGoalSeekReport Report) MeasureOne(double temperatureC)
+    {
+        var brief = WingBriefCompiler.Compile(new WingBriefRequest("downwind", 1050.0, null, null, [9.5, 14.0, 16.0], DepthM: 0.45,
+            MaxSpanM: 1.10, TargetAreaM2: 0.106) { Water = WaterTable.At(temperatureC, OperatingPoints.SaltSalinityGPerKg) });
+        var strategy = new OfflineWingStrategist(new CatalogEnvelopeEvaluator()).Strategize(brief, 2);
+        var one = strategy with { Candidates = [strategy.Candidates[0]] };
+        return (brief, one.Candidates[0], new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(brief, one, MaxEvalsPerArchetype: 1)));
+    }
+
+    /// <summary>
+    /// The trim, the station angles and the screen of one speed, computed here from the public solver. Nothing is read back
+    /// from the record under test except its geometry.
+    /// </summary>
+    private static CavitationResult ScreenAt(byte[] foil, WingDesignBrief brief, WingOperatingTarget target, double rho, double pv)
+    {
+        var method = MultiFidelityGoalSeeker.CreateDefaultTier2Method();
+        var reference = method.Reference(foil);
+        var lattice = Placement.Sections(foil, method.Settings.SectionEtas!, method.Settings.SectionXs!, default);
+        var sections = PanelMethod.SampleSections(foil, [0.0, 0.25, 0.50, 0.75, 0.92], PanelMethod.DefaultPanelCount, default);
+        double area = 0.5 * rho * target.SpeedMps * target.SpeedMps * reference.SRef;
+        var at = new OperatingPoint(target.SpeedMps, 101325.0, brief.DepthM, DisciplinePresets.RootLeadingEdgeDatum, 0.0, brief.LoadN);
+        double alpha = OperatingSearch.FindAlpha(a =>
+        {
+            double r = VortexLattice.ToRadians(a);
+            return new StripValue(method.Solve(lattice, at with { AlphaDeg = a }, brief.Water, default).Forces
+                .Sum(f => -f.Fx * Math.Sin(r) + f.Fz * Math.Cos(r)) / area, null);
+        }, brief.LoadN / area, -4.0, 10.0, "test", default).Value!.Value;
+        var trimmed = at with { AlphaDeg = alpha };
+        var strips = method.Couple(foil, lattice, method.Solve(lattice, trimmed, brief.Water, default), trimmed, brief.Water, default)
+            .Where(s => s.Y >= 0).OrderBy(s => s.Y).ToArray();
+        double rad = VortexLattice.ToRadians(alpha);
+        return Cavitation.SelectWing(sections.Select(s =>
+        {
+            var panel = PanelMethod.Solve(s, strips.MinBy(x => Math.Abs(x.Eta - s.Frame.Eta))!.AlphaEff, default);
+            double depth = brief.DepthM - (s.Frame.ElevationMeters - sections[0].Frame.ElevationMeters) * Math.Cos(rad) +
+                (s.Frame.LeadingMeters - sections[0].Frame.LeadingMeters) * Math.Sin(rad);
+            return Cavitation.Screen(panel.CpMin, panel.StationCount, depth, target.SpeedMps, rho, 101325.0, pv, "eta");
+        }).ToArray());
+    }
+
+    private static void PerSpeedCavitation()
+    {
+        // The two IttcWater.csv rows as literals: 22 °C is 1024.2656 kg/m³ and 2591.2 Pa; 15 °C is 1026.0210 and 1670.9.
+        foreach (var (temperature, rho, pv) in new[] { (22.0, 1024.2656, 2591.2), (15.0, 1026.0210, 1670.9) })
+        {
+            var (brief, record, report) = MeasureOne(temperature);
+            var measured = report.Candidates.Single();
+            Require(measured.WeightedDragN > 0, $"The brief must measure: {measured.RefusalCode} {measured.RefusalReason}");
+            byte[] foil = WingReportModels.VerifyAndDecodeFoilDsl(measured.FoilDslBase64Chunks, measured.SourceBlake3, measured.SurfaceHash).Bytes;
+            var rows = CouncilComputeBarrier.Receipts(BlindCandidateId.Alpha, 1, measured, record, brief)
+                .Where(r => r.Metric == "cavitation-margin").ToArray();
+            Equal(brief.OperatingTargets.Count, rows.Length);
+            for (int i = 0; i < rows.Length; i++)
+            {
+                var target = brief.OperatingTargets[i];
+                var screen = ScreenAt(foil, brief, target, rho, pv);
+                double expected = screen.Sigma!.Value + screen.CpMin!.Value;
+                Require(rows[i].Value is { } value && Math.Abs(value - expected) < 1e-9,
+                    $"{temperature} °C, {target.SpeedKn} kn: the row is {rows[i].Value}, the production screen gives {expected}.");
+                // Only the vapour pressure changes here, so the other water's value moves the margin by exactly Δp_v / q.
+                double other = pv == 1670.9 ? 2591.2 : 1670.9;
+                var shifted = ScreenAt(foil, brief, target, rho, other);
+                double shift = (pv - other) / (0.5 * rho * target.SpeedMps * target.SpeedMps);
+                Require(Math.Abs(shifted.Sigma!.Value + shifted.CpMin!.Value - rows[i].Value!.Value - shift) < 1e-9 && Math.Abs(shift) > 1e-3,
+                    $"{temperature} °C, {target.SpeedKn} kn: the vapour pressure must move the margin by {shift}.");
+            }
+        }
+    }
+
+    private static void OldReport()
+    {
+        // The strict options of the CLI reader. A report stored before the per-speed member has no such property.
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true, NewLine = "\n" };
+        var (brief, record, report) = MeasureOne(15.0);
+        Require(JsonSerializer.Serialize(report, options).Contains("\"speedCavitation\"", StringComparison.Ordinal), "A new report stores the per-speed values.");
+        string stored = JsonSerializer.Serialize(report with { Candidates = [.. report.Candidates.Select(c => c with { SpeedCavitation = null })] }, options);
+        Require(!stored.Contains("speedCavitation", StringComparison.Ordinal), "A null member is not written.");
+        var old = JsonSerializer.Deserialize<WingGoalSeekReport>(stored, options)!.Candidates.Single();
+        var rows = CouncilComputeBarrier.Receipts(BlindCandidateId.Alpha, 1, old, record, brief).Where(r => r.Metric == "cavitation-margin").ToArray();
+        Require(rows.Length == 3 && rows.All(r => r is { Value: null, Crossed: null, Reason: "not recorded" }), "An old report reads not recorded, never zero.");
     }
 
     private static void GoalSeeker19_5KnHappyPath()

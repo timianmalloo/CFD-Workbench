@@ -581,10 +581,8 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         Enter(run, CouncilStageTemplates.Converge, progress);
         var pool = finalists.Concat(repairs).ToList();
         var review = await ConvergeAsync(run, pool, findings, progress, ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested(); // a cancel during the reply callback ends the run before a pick exists
         string? missingCode = review.Review == null ? review.Code ?? "WING-COUNCIL-NO-CONVERGENCE" : null;
-        if (missingCode != null && QuorumLost(run))
-            return Seal(run, CouncilOutcome.StoppedByRefusal, null, missingCode,
-                "No admissible convergence reply. Completed evidence is kept.");
         return Adjudicate(run, pool, findings, review.Review, review.Coordinator, missingCode);
     }
 
@@ -725,7 +723,8 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
             {
                 r.ReceiptId, r.Dimension, CouncilContextPacketBuilder.Sig(r.Value), r.Unit, CouncilContextPacketBuilder.Sig(r.Threshold),
                 r.Comparator, r.Crossed
-            }).ToList()))).ToList());
+            }.Concat(r.Station == null && r.Reason == null ? [] : r.Reason == null ? [r.Station] : new object?[] { r.Station, r.Reason })
+                .ToList()).ToList()))).ToList());
 
     private static IReadOnlyList<UntrustedExcerpt> Fences(IEnumerable<Candidate> candidates) =>
         candidates.SelectMany(c => c.PeerText.Select(p => new UntrustedExcerpt("peer", $"{c.Ascii}-{p.Field}", p.Text))).ToArray();
@@ -760,9 +759,14 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
             : reason;
     }
 
-    private static string CrossedText(CouncilComputeReceipt r) => r.Threshold is { } limit
-        ? FormattableString.Invariant($"{r.Metric.Replace('-', ' ')} at {r.Point}: {r.Value:0.####} {r.Unit} {r.Comparator} {limit:0.####} {r.Unit}")
-        : FormattableString.Invariant($"{r.Metric.Replace('-', ' ')} at {r.Point}: {r.Value:0.####} {r.Unit} is outside the admitted range");
+    private static string CrossedText(CouncilComputeReceipt r)
+    {
+        // Only a per-speed row has a station; its point 9p5kn reads 9.5 kn.
+        string point = r.Station == null ? r.Point : $"{r.Point[..^2].Replace('p', '.')} kn, {r.Station}";
+        return r.Threshold is { } limit
+            ? FormattableString.Invariant($"{r.Metric.Replace('-', ' ')} at {point}: {r.Value:0.####} {r.Unit} {r.Comparator} {limit:0.####} {r.Unit}")
+            : FormattableString.Invariant($"{r.Metric.Replace('-', ' ')} at {point}: {r.Value:0.####} {r.Unit} is outside the admitted range");
+    }
 
     /// <summary>Strip provider and model identity from forwarded peer prose before it is fenced.</summary>
     private static string Scrub(Run run, string? text)
@@ -1152,7 +1156,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
                 ("refusalCode", m.RefusalCode), ("refusalReason", Scrub(run, m.RefusalReason)), ("sourceBlake3", c.Record.SourceBlake3),
                 ("rows", c.Receipts.Select(r => (object?)Map(("id", r.ReceiptId), ("dimension", r.Dimension), ("metric", r.Metric),
                     ("value", Num(r.Value)), ("unit", r.Unit), ("threshold", Num(r.Threshold)), ("comparator", r.Comparator),
-                    ("crossed", r.Crossed))).ToList())));
+                    ("crossed", r.Crossed), ("station", r.Station), ("reason", r.Reason))).ToList())));
         }
     }
 
