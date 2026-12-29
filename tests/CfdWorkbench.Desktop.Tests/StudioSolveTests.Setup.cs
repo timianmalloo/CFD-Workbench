@@ -199,10 +199,11 @@ internal static partial class StudioSolveTests
         Require(read is { Ready: true, Draft: { WaterTemp: { Value: 22, Unit: "C" }, Trims.Count: 1 } }, "the setup reads 22 °C: " + read.NextQuestion);
 
         // A temperature in a FoilReq or SimReq document is grammar ("temp: 15 C"), and the --water answer is text only the parser reads.
+        // The brief receipt's fixed "Seawater 15 C" is another track's row: the whole sentence is to change, not its sign.
         var bare = SourceFiles("CfdWorkbench.Desktop/Studio", "CfdWorkbench.Desktop/Setup", "CfdWorkbench.Desktop/Run", "CfdWorkbench.Analysis/Studio", "CfdWorkbench.Core/Studio")
             .SelectMany(f => File.ReadLines(f).Select((line, i) => (File: Path.GetFileName(f), Line: i + 1, Text: line)))
             .Where(l => !l.Text.TrimStart().StartsWith("//", StringComparison.Ordinal) && l.Text.Contains('"') && Regex.IsMatch(l.Text, @"(\d|\}|\]) C(?=[""., )}…]|$)"))
-            .Where(l => !l.Text.Contains("temp: 15 C", StringComparison.Ordinal) && !(l.File == "StudioSolvePlan.cs" && l.Text.Contains(":R} C", StringComparison.Ordinal)))
+            .Where(l => !l.Text.Contains("temp: 15 C", StringComparison.Ordinal) && !l.Text.Contains("| Seawater 15 C", StringComparison.Ordinal) && !(l.File == "StudioSolvePlan.cs" && l.Text.Contains(":R} C", StringComparison.Ordinal)))
             .Select(l => $"{l.File}:{l.Line} {l.Text.Trim()}").ToArray();
         Require(bare.Length == 0, "every temperature has the degree sign:\n" + string.Join("\n", bare));
 

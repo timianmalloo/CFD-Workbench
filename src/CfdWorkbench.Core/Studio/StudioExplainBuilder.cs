@@ -578,7 +578,7 @@ public static class StudioExplainBuilder
         if (foilReq.Rider.Find("foil_mass") is { } foil)
             parts.Add((foil.Tag.Rationale == "Upper limit" ? "foil mass limit " : "foil mass ") + foil.Quantity.Format());
         if (foilReq.Water is { TempTag.Kind: "@stated", Temp: { } temp })
-            parts.Add($"water {temp.Format()}");
+            parts.Add($"water {WaterTemperatureText.Of(temp)}");
         if (foilReq.FindConstraint("target_area")?.Quantity is { } area)
             parts.Add($"area {area.Format()}");
         foreach (var ar in foilReq.Envelope.Where(c => c.Key == "target_ar" && c.Quantity != null))

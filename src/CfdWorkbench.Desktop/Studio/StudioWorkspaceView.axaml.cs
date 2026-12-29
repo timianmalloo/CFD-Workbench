@@ -598,7 +598,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         };
         RunYPlusText.Text = tel.YPlusMax is { } yMax
             ? string.Create(CultureInfo.InvariantCulture, $"y+ max {yMax:0.00}")
-            : "y+ p95 pending";
+            : StudioCopy.YPlusPending;
 
         if (frame.Snapshot is { } snap)
         {
@@ -6140,10 +6140,10 @@ public sealed partial class StudioWorkspaceView : UserControl
             string waterWord = salt ? "salt" : "fresh";
             string answerText = string.Create(
                 CultureInfo.InvariantCulture,
-                $"{cruiseKn:0.#} kn, {massKg:0.#} kg, {depthCm:0} cm deep, {waterWord} water at {tempC:0.#} C");
+                $"{cruiseKn:0.#} kn, {massKg:0.#} kg, {depthCm:0} cm deep, {waterWord} water at {tempC:0.#} °C");
             string label = string.Create(
                 CultureInfo.InvariantCulture,
-                $"Use brief: {cruiseKn:0.#} kn · {massKg:0.#} kg · {depthCm:0} cm · {waterWord} {tempC:0.#} C");
+                $"Use brief: {cruiseKn:0.#} kn · {massKg:0.#} kg · {depthCm:0} cm · {waterWord} {tempC:0.#} °C");
             return (label, answerText);
         }
 
@@ -6197,7 +6197,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         string depthChipVal = d.DepthUnknown ? "unknown" : d.Depth?.Format() ?? "pending";
         string waterChipVal = d.WaterKind is null
             ? "pending"
-            : $"{(d.WaterKind == "ittc_seawater" ? "salt" : "fresh")}{(d.WaterTemp is { } wt ? " " + wt.Format() : "")}";
+            : $"{(d.WaterKind == "ittc_seawater" ? "salt" : "fresh")}{(d.WaterTemp is { } wt ? " " + WaterTemperatureText.Of(wt) : "")}";
 
         Stage2DraftSummaryText.Text =
             $"Speed: {speedChipVal} · Trim: {trimChipVal} · Depth: {depthChipVal} · Water: {waterChipVal}";
@@ -6369,16 +6369,16 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
         else if (slot == "water")
         {
-            AddChoice("water_salt_22", "Warm ocean seawater · salt water at 22 C", "salt water at 22 C", "ITTC seawater properties at 22 degrees Celsius");
-            AddChoice("water_salt_18", "Mild ocean seawater · salt water at 18 C", "salt water at 18 C", "ITTC seawater properties at 18 degrees Celsius");
-            AddChoice("water_salt_15", "Temperate ocean seawater · salt water at 15 C", "salt water at 15 C", "ITTC seawater properties at 15 degrees Celsius");
-            AddChoice("water_fresh_18", "Freshwater lake or river · fresh water at 18 C", "fresh water at 18 C", "ITTC freshwater properties at 18 degrees Celsius");
+            AddChoice("water_salt_22", "Warm ocean seawater · salt water at 22 °C", "salt water at 22 °C", "ITTC seawater properties at 22 degrees Celsius");
+            AddChoice("water_salt_18", "Mild ocean seawater · salt water at 18 °C", "salt water at 18 °C", "ITTC seawater properties at 18 degrees Celsius");
+            AddChoice("water_salt_15", "Temperate ocean seawater · salt water at 15 °C", "salt water at 15 °C", "ITTC seawater properties at 15 degrees Celsius");
+            AddChoice("water_fresh_18", "Freshwater lake or river · fresh water at 18 °C", "fresh water at 18 °C", "ITTC freshwater properties at 18 degrees Celsius");
 
-            Stage2OtherInputBox.Watermark = "Enter salt or fresh water and temperature (0–24.5 C), e.g. salt water at 20 C…";
+            Stage2OtherInputBox.Watermark = "Enter salt or fresh water and temperature (0–24.5 °C), e.g. salt water at 20 °C…";
         }
         else
         {
-            Stage2OtherInputBox.Watermark = "Revise any parameter in plain text, e.g. 18 kn, 95 kg, 40 cm deep, salt water at 22 C…";
+            Stage2OtherInputBox.Watermark = "Revise any parameter in plain text, e.g. 18 kn, 95 kg, 40 cm deep, salt water at 22 °C…";
         }
 
         var otherBtn = new Button

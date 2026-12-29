@@ -17,6 +17,7 @@ public sealed class SolverNotReadyNotice : StackPanel
     {
         IsVisible = false;
         var open = new Button { Content = StudioCopy.OpenSolverSetupLabel, Classes = { "cli-term-action" }, HorizontalAlignment = HorizontalAlignment.Left };
+        ToolTip.SetTip(open, StudioCopy.OpenSolverSetupTip);
         open.Click += (_, _) => this.FindAncestorOfType<ShellHost>()?.OpenSolverSetup();
         Children.Add(reason);
         Children.Add(open);

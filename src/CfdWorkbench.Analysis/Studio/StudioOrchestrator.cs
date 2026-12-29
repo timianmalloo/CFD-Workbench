@@ -266,7 +266,7 @@ public sealed class StudioOrchestrator
         else
         {
             tempC = 15.0;
-            assumptions.Add("No water temperature was given, so viscous drag and vapour pressure use 15 C.");
+            assumptions.Add("No water temperature was given, so viscous drag and vapour pressure use 15 °C.");
         }
         double salinity = request.FoilReq?.Water.Kind is { } wk
             ? (string.Equals(wk, "fresh", StringComparison.OrdinalIgnoreCase) ? 0.0 : OperatingPoints.SaltSalinityGPerKg)
@@ -623,7 +623,7 @@ public sealed class StudioOrchestrator
             : draft.Trims.Count != 1 && draft.Trims.Count != draft.Speeds.Count ? ("trim", string.Create(CultureInfo.InvariantCulture,
                 $"Give one angle or load for all {draft.Speeds.Count} points, or one for each, in the same order. For example: at 3 degrees.")) // COPY-1113
             : draft.Depth is null && !draft.DepthUnknown ? ("depth", "How deep does the wing ride below the surface? For example 45 cm, or say the depth is unknown.")
-            : draft.WaterKind is null || draft.WaterTemp is null ? ("water", "Salt or fresh water, and what temperature? For example: salt water at 15 C.")
+            : draft.WaterKind is null || draft.WaterTemp is null ? ("water", "Salt or fresh water, and what temperature? For example: salt water at 15 °C.")
             : null;
         if (missing is { } ask) return new StudioSimReqGrillStep(draft, ask.Slot, ask.Question, false, null, null, [], []);
 

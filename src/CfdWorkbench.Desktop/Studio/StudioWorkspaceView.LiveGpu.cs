@@ -13,8 +13,8 @@ namespace CfdWorkbench.Desktop.Studio;
 
 public sealed partial class StudioWorkspaceView
 {
-    private const string DefaultStage2QuickAnswerCommand = "25 kn holding 90 kg at 45 cm depth in salt water at 15 C";
-    private const string DefaultStage2QuickAnswerButtonLabel = "Use 25 kn · 90 kg · 45 cm · salt 15 C";
+    private const string DefaultStage2QuickAnswerCommand = "25 kn holding 90 kg at 45 cm depth in salt water at 15 °C";
+    private const string DefaultStage2QuickAnswerButtonLabel = "Use 25 kn · 90 kg · 45 cm · salt 15 °C";
 
     private sealed record PendingLiveGpuHotSwap(
         byte[] Source,
@@ -1167,10 +1167,10 @@ public sealed partial class StudioWorkspaceView
 
         string label = string.Create(
             CultureInfo.InvariantCulture,
-            $"Use {spd:0.0} kn · {alpha:+0.0;-0.0;0.0} deg · {depthCm:0} cm · {waterKind} {tempC:0} C") + BriefSpeedConflict(spd);
+            $"Use {spd:0.0} kn · {alpha:+0.0;-0.0;0.0} deg · {depthCm:0} cm · {waterKind} {tempC:0} °C") + BriefSpeedConflict(spd);
         string command = string.Create(
             CultureInfo.InvariantCulture,
-            $"{spd:0.0} kn at {alpha:0.0} deg at {depthCm:0} cm depth in {waterKind} water at {tempC:0} C");
+            $"{spd:0.0} kn at {alpha:0.0} deg at {depthCm:0} cm depth in {waterKind} water at {tempC:0} °C");
         return (label, command);
     }
 

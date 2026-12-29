@@ -207,7 +207,7 @@
             <TextBlock x:Name="RunYPlusText"
                        Classes="pnl-cell"
                        FontFamily="{StaticResource MonoFontFamily}"
-                       Text="y+ p95 pending" />
+                       Text="{x:Static studio:StudioCopy.YPlusPending}" />
           </WrapPanel>
           <Button x:Name="StopRunButton" ToolTip.Tip="Request a stop and keep completed results"
                   Grid.Column="1"
@@ -358,7 +358,7 @@
                     <TextBox x:Name="Stage2OtherInputBox"
                              Grid.Column="0"
                              Classes="cli-prompt"
-                             Watermark="Other: enter custom speed (kn), load (kg) / angle (deg), depth (cm), or water (e.g. salt 22 C)…"
+                             Watermark="Other: enter custom speed (kn), load (kg) / angle (deg), depth (cm), or water (e.g. salt 22 °C)…"
                              AutomationProperties.Name="Custom simulation setup answer"
                              ToolTip.Tip="Enter a custom simulation speed, load or angle of attack, riding depth, or water condition" />
                     <Button x:Name="Stage2OtherApplyButton"
@@ -375,7 +375,7 @@
                   <WrapPanel Classes="toolbar-wrap">
                     <Button x:Name="Stage2QuickAnswerButton" ToolTip.Tip="Fill all remaining simulation parameters using the displayed preset"
                             Classes="cli-term-action"
-                            Content="Use 25 kn · 90 kg · 45 cm · salt 15 C" />
+                            Content="Use 25 kn · 90 kg · 45 cm · salt 15 °C" />
                     <Button x:Name="Stage2ConfirmRunButton" ToolTip.Tip="Review and start the 3D OpenFOAM simulation run"
                             Classes="primary"
                             IsEnabled="False"

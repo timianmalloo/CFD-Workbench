@@ -692,6 +692,7 @@ public static class StudioCopy
         $"Shown for review only: {slug}. {reason} Your wing is unchanged; the next command shows it again."; // COPY-1904
 
     public const string OpenSolverSetupLabel = "Open Solver setup"; // COPY-1905
+    public const string OpenSolverSetupTip = "Check this computer for a solver, or set one up"; // COPY-1918
 
     /// <summary>FR-206: the lift and drag the Live GPU tier writes out. The lattice is a picture; its blended numbers are not written.</summary>
     public static string LiveGpuSteadyEstimate(LiveGpuSimulationTelemetry telemetry) => telemetry is { ClSteady: { } cl, CdSteady: { } cd }
@@ -702,4 +703,6 @@ public static class StudioCopy
     public const string SolveIn3DTip = "Set up a 3D simulation of this wing (/solve). Nothing runs until you confirm it."; // COPY-1911
 
     public const string NotRecorded = "not recorded"; // COPY-1912
+
+    public const string YPlusPending = "y+ max pending"; // COPY-1913
 }
