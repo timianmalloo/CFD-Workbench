@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T12:03:09Z",
+  "generated": "2026-12-29T12:06:05Z",
   "audit": [
     {
       "actor": null,
@@ -57777,6 +57777,33 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-29T11:48:25Z",
       "duration_seconds": 884.0
+    },
+    {
+      "id": "al-01MB0V2ZEPYZSXV81840C54MTB",
+      "shortname": "join-forensic-rev3-docs",
+      "datetime": "2026-12-29T12:06:04Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of docs/forensic-review-rev3-and-plan into main",
+      "summary": "Docs join: forensic review rev3 (33 new FR items, 9 P1), UI critique with punchlist, coordination plan eight-waves-rev3; rev2 superseded recount_seconds=0 (docs_only=True).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The review, critique and plan are on main so tracks can branch from them",
+      "done_when": "Merge commit on main, docs checks green, pushed",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T12:04:26Z",
+      "duration_seconds": 98.0
     }
   ],
   "changes": [
