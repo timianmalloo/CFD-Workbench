@@ -1,6 +1,7 @@
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.Optimization;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.Studio;
 using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
 
 namespace CfdWorkbench.Analysis.Tests;
@@ -30,6 +31,9 @@ internal static class OptimizationEngineTests
         Check("OptimizationValidator_Estimator_FreeThickness_UnjudgedBendingStated_StatedLimitRefused", T_EstimatorFreeThickness);
         Check("OptimizationEngine_StallMargin_BindsOnSourcedClMax", T_Fr092_StallMarginBinds);
         Check("OptimizationEngine_StallMargin_UnsourcedReynolds_RefusedByName", T_Fr092_UnsourcedReynolds);
+        Check("OptimizationEngine_FreeThickness_SofterCandidateNotReturned", T_Fr204_SofterNotReturned);
+        Check("OptimizationEngine_FreeThickness_SizingRefused_DesignOrRunNotReturned", T_Fr204_SizingRefused);
+        Check("OptimizationEngine_FrozenThickness_NothingSized_ResultsUnchanged", T_Fr204_FrozenUnchanged);
     }
 
     /// <summary>Ruling 333 change 5: one angle limit. The optimizer finds the angle inside StudioSolvePlan's -4 to 10 degrees, as /solve
@@ -237,6 +241,107 @@ internal static class OptimizationEngineTests
             .Select(p => ("trailing", p.t.VertexId, lead[p.i].Value + fraction * (p.t.Value - lead[p.i].Value))).ToList();
         Require(edits.Count > 0, "some trailing-edge controls are free to move");
         return FoilSource.PatchControlValues(source, edits);
+    }
+
+    /// <summary>The example wing with every thickness control free and every other control frozen, under the default constraints (the
+    /// root bending proxy, which does not see thickness).</summary>
+    private static OptimizationDefinition FreeThickness(AuthoringSession session, IWingMethod method)
+    {
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        var variables = OptimizationValidator.BuildDefaultVariables(session.Snapshot().Source)
+            .Select(v => v with { Frozen = v.Channel != "thickness" }).ToArray();
+        var preview = OptimizationValidator.BuildPreview(session, method, Request(water, pts, OptimizationValidator.BuildDefaultConstraints(), session)
+            with { Variables = variables, MaxEvaluations = 10, WallBudgetSeconds = 600.0 });
+        Require(preview.CanQueue && preview.Definition is not null, $"preview refused: {preview.RefusalMessage}");
+        return preview.Definition!;
+    }
+
+    private static byte[] Thinnest(byte[] source, OptimizationDefinition definition) => FoilSource.PatchControlValues(source,
+        definition.Variables.Where(v => !v.Frozen).Select(v => (v.Channel, v.VertexId, v.LowerBound)).ToList());
+
+    /// <summary>The 1g tip deflection by the same construction, laminate and load for every design it is asked for.</summary>
+    private static double TipDeflectionPercent(byte[] source, OptimizationDefinition definition) => StiffnessSizingEngine.Evaluate(source,
+        new StiffnessSpecInput(StiffnessConstructions.MonolithicSpar, "ud-sm-carbon-135", 0.0, definition.OperatingPoints.Max(p => p.RequiredLoadN)))
+        .OneG.TipDeflectionPercentSemispan;
+
+    /// <summary>FR-204. With thickness free, a design whose tip deflects more than the starting wing's is not returned: the search's
+    /// bending proxy reads strip loads only, so without the sizing a thinner, softer wing wins.</summary>
+    private static void T_Fr204_SofterNotReturned()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var definition = FreeThickness(session, method);
+        byte[] baseline = session.Snapshot().Source;
+        var engine = new OptimizationEngine(method);
+        double limit = TipDeflectionPercent(baseline, definition);
+
+        var result = engine.Run(baseline, definition);
+        double[] returned = result.Candidates.Select(c => TipDeflectionPercent(OptimizationRecords.DecodeChunks(c.FoilDslBase64Chunks), definition)).ToArray();
+        Require(returned.Length > 0, $"the starting wing at least is returned: {result.TerminationReason}");
+        Require(returned.All(d => d <= limit * (1 + 1e-9)),
+            $"a softer design is returned: tip deflection {string.Join(", ", returned.Select(d => d.ToString("0.0000")))} % of semispan against the baseline's {limit:0.0000} %");
+
+        var thinnest = definition.Variables.Select(v => v.Frozen ? v.BaselineValue : v.LowerBound).ToArray();
+        double softer = TipDeflectionPercent(Thinnest(baseline, definition), definition);
+        Require(softer > limit, $"fixture: the thinnest design bends more, {softer:0.0000} % against {limit:0.0000} %");
+        foreach (var tier in new[] { definition, definition with { Tier = SweepRecords.TierEstimator } })
+        {
+            var (eval, _) = engine.EvaluateVector(1, baseline, tier, thinnest, null, null, null);
+            Require(!eval.Feasible && eval.ObjectiveScalar is null && eval.RefusalCode == "OPT-STIFFNESS-DEFLECTION",
+                $"the {tier.Tier} tier refuses it by name: feasible {eval.Feasible}, {eval.RefusalCode}");
+        }
+    }
+
+    /// <summary>FR-204. The gate is never skipped: a design the sizing refuses is not returned, and a starting wing it refuses ends the
+    /// run with that reason and no candidate.</summary>
+    private static void T_Fr204_SizingRefused()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var definition = FreeThickness(session, method);
+        byte[] baseline = session.Snapshot().Source;
+        var values = definition.Variables.Select(v => v.BaselineValue).ToArray();
+        static StiffnessSizingResult Refuse() => throw new ContractError("STIFFNESS-POLYGON", "test");
+
+        var refusesDesigns = new OptimizationEngine(method)
+        {
+            Size = (bytes, spec) => ReferenceEquals(bytes, baseline) ? StiffnessSizingEngine.Evaluate(bytes, spec) : Refuse()
+        };
+        var (design, _) = refusesDesigns.EvaluateVector(1, baseline, definition, values, null, null, null);
+        Require(!design.Feasible && design.RefusalCode == "STIFFNESS-POLYGON", $"a design that cannot be sized is refused: {design.Feasible}, {design.RefusalCode}");
+
+        var refusesBaseline = new OptimizationEngine(method)
+        {
+            Size = (bytes, spec) => ReferenceEquals(bytes, baseline) ? Refuse() : StiffnessSizingEngine.Evaluate(bytes, spec)
+        };
+        var result = refusesBaseline.Run(baseline, definition);
+        Require(result.Candidates.Count == 0 && result.Evaluations.Count == 1 && result.TerminationReason == OptimizationEngine.StartingWingFailsReason,
+            $"no design is compared with a starting wing that cannot be sized: {result.Evaluations.Count} evaluations, {result.Candidates.Count} candidates, {result.TerminationReason}");
+        Require(result.Evaluations[0].RefusalCode == "STIFFNESS-POLYGON", $"and the reason is recorded: {result.Evaluations[0].RefusalCode}");
+    }
+
+    /// <summary>FR-204. With thickness frozen nothing is sized, so a run's results are those it had before the gate.</summary>
+    private static void T_Fr204_FrozenUnchanged()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        var definition = VlmPreview(session, method, water, pts, OptimizationValidator.BuildDefaultConstraints()).Definition! with { WallBudgetSeconds = 600.0 };
+        Require(definition.Variables.Any(v => !v.Frozen) && definition.Variables.All(v => v.Frozen || v.Channel != "thickness"), "fixture: thickness frozen");
+        byte[] baseline = session.Snapshot().Source;
+        int sizings = 0;
+        var watched = new OptimizationEngine(method)
+        {
+            Size = (_, _) => { sizings++; throw new ContractError("STIFFNESS-RANGE", "test"); }
+        }.Run(baseline, definition);
+        var plain = new OptimizationEngine(method).Run(baseline, definition);
+        Require(sizings == 0, $"nothing is sized: {sizings} sizing calls");
+        static string Facts(OptimizationSearchResult r) => string.Join(";", r.Evaluations.Select(e => $"{e.SurfaceHash} {e.Feasible} {e.RefusalCode} {e.ObjectiveScalar:R}"))
+            + "|" + string.Join(";", r.Candidates.Select(c => c.SurfaceHash)) + "|" + r.TerminationReason;
+        Require(plain.Candidates.Count > 0 && Facts(watched) == Facts(plain), $"the same evaluations and candidates: {Facts(watched)} against {Facts(plain)}");
     }
 
     private static void T_Opt02_SinglePointAndDrela()
