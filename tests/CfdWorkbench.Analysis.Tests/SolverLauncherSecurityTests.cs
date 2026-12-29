@@ -43,7 +43,7 @@ internal static class SolverLauncherSecurityTests
 
             string ctrl = ReadTextShared(prepared.ControlDictPath);
             Equal(true, ctrl.Contains("allowSystemOperations 0;", StringComparison.Ordinal));
-            Equal(true, ctrl.Contains("stopAtWriteNowSignal 30;", StringComparison.Ordinal));
+            Equal(false, ctrl.Contains("stopAtWriteNowSignal", StringComparison.Ordinal), "a Stop asks for no write (Ruling 383)");
 
             // Pre-existing run directory refused exclusively (M5).
             AssertContractError("SETUP-RUN-EXISTS", () => launcher.PrepareExclusiveRunDirectory("smoke-run-01"));

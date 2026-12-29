@@ -113,7 +113,9 @@ internal static class CfdRunPipelineTests
         Check("Pipeline_SolveReachesItsTimeLimit_FailedNamingTheLimit", SolveTimedOut_NamesTheLimit);
         Check("Pipeline_LostSolverOutput_CompleteFiles_NotConverged", LostSolverOutput_NotConverged);
         Check("Pipeline_TimedOutSolver_IsKilledInTheDistro", TimedOutSolver_IsKilledInTheDistro);
-        Check("Pipeline_UserCancel_AsksTheSolverToWriteBeforeTerm", UserCancel_WritesBeforeTerm);
+        Check("Pipeline_UserCancel_TermThenHostKillThenScan_NoWriteNow", UserCancel_TermThenHostKillThenScan);
+        Check("Pipeline_CancelWithAFailingDistro_StillEndsAndRecords", CancelWithAFailingDistro_StillEndsAndRecords);
+        Check("Pipeline_TimedOutMeshAndSample_AreKilledInTheDistro", TimedOutMeshAndSample_AreKilledInTheDistro);
         Check("Pipeline_ChangedBuild_FailsBeforeTheSolve", ChangedBuild_FailsBeforeTheSolve);
         Check("Pipeline_ExitCodeCopy_SaysWhatDidNotHappen", ExitCodeCopy_SaysWhatDidNotHappen);
         Check("Pipeline_MeshGateFail_StopsBeforeSolving", MeshGateFail_StopsBeforeSolving);
@@ -274,7 +276,8 @@ internal static class CfdRunPipelineTests
                 .ResumeFromCheckpointAsync(model, resumableRun, caseDir, CancellationToken.None).GetAwaiter().GetResult();
             Equal(CfdRunState.Failed, failedResume.Run.CurrentState);
             Equal(true, failedResume.Run.Events[^1].Reason?.Contains("reconstructPar", StringComparison.Ordinal) == true, "the record names reconstructPar");
-            Equal(true, failedResume.Run.Events[^1].Reason?.Contains("Solver exited", StringComparison.Ordinal) == false, "and does not blame the solver");
+            Equal(false, failedResume.Run.Events[^1].Reason == string.Format(System.Globalization.CultureInfo.InvariantCulture, CfdCasePipelineService.SolveExitFormat, 1),
+                "and does not blame the solver");
 
             // FR-071: a checkpoint solved with other case settings is refused. The mesh hash leaves these out, so the solver would go on
             // with the prior controlDict while the harvester judged by the new model.
@@ -479,8 +482,36 @@ internal static class CfdRunPipelineTests
             var outcome = RunFake(root => new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { SolveOutput = lost }, out _);
             Equal<string?>(null, outcome.ConvergedLabel, "no Converged label without the solver's output");
             Equal(CfdRunState.Failed, outcome.Run.CurrentState);
-            Equal("smoke.banner", outcome.Run.Events[^1].Code, "the banner check counts as failed");
+            Equal("CFD-OUTPUT-LOST", outcome.Run.Events[^1].Code, "a lost output has its own code: it is not a setup fault");
             Equal(CfdCasePipelineService.SolverOutputLost, outcome.Run.Events[^1].Reason, "the record says what was not checked");
+        }
+
+        // G-04: the loss is counted by default, under its own outcome.
+        string eventsRoot = Path.Combine(Path.GetTempPath(), "cfdw-cfd-lost-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = OpenDefault();
+            new CfdCasePipelineService(session, new FakeCfdRunSubstrate(eventsRoot, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { SolveOutput = "" })
+                .ExecuteAsync(BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+            Equal(1, session.ReadLocalEvents().Count(e => e.Operation == "solver.process" && e.Outcome == "output-lost"), "one output-lost event");
+        }
+        finally
+        {
+            if (Directory.Exists(eventsRoot)) Directory.Delete(eventsRoot, recursive: true);
+        }
+
+        // G-02: the files hold 500 iterations. A log with the banner and no iteration, one cut at 300, and one cut inside iteration 500
+        // were not read to the end, so what was bounded is not known: the run completes without the criterion and says why.
+        foreach (var (cut, last) in new[] { (FakeCfdRunSubstrate.SolverLog(0), 0), (FakeCfdRunSubstrate.SolverLog(300), 300),
+                     (FakeCfdRunSubstrate.SolverLog(499) + "Time = 500\n", 499) })
+        {
+            var partial = RunFake(root => new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { SolveOutput = cut }, out _);
+            Equal<string?>(null, partial.ConvergedLabel, $"no Converged label for a log read to {last} of 500");
+            Equal(false, partial.Run.ResidualSummary?.CriterionMet, $"the criterion is not met for a log read to {last}");
+            Equal<int?>(null, partial.Run.ResidualSummary?.TurbulenceBoundingCountInWindow, "the bounding count is not recorded");
+            Equal(CfdRunState.CompletedResidualNotMet, partial.Run.CurrentState);
+            Equal(true, partial.Run.Events[^1].Reason?.Contains($"the solver log was not read past iteration {last}", StringComparison.Ordinal) == true,
+                "the reason names the iteration: " + partial.Run.Events[^1].Reason);
         }
 
         var limit = RunFake(root => new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { SolveTimesOut = true, SolveOutput = "" }, out _);
@@ -559,62 +590,114 @@ internal static class CfdRunPipelineTests
     }
 
     /// <summary>
-    /// FR-211: a user's cancel first asks the solver itself to write and stop (signal 30, the app's stopAtWriteNowSignal), and only then is
-    /// the run terminated. The signal goes to simpleFoam alone: it ends any other process that holds the run key.
+    /// Ruling 385 D7: a Stop sends TERM in the distro, then kills the host tree, then scans; it asks for no write. The order is asserted,
+    /// never a clock. The event carries the time from the request to the clean scan; a time limit has no request, so it carries none.
     /// </summary>
-    private static void UserCancel_WritesBeforeTerm()
+    private static void UserCancel_TermThenHostKillThenScan()
     {
-        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-write-" + Guid.NewGuid().ToString("N"));
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-stop-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = OpenDefault();
+            using var cancel = new CancellationTokenSource();
+            var distro = new FakeDistro(solve: (_, _) => throw new InvalidOperationException("replaced"));
+            distro.Solve = distro.UntilHostKill(cancel);
+            var outcome = new CfdCasePipelineService(session, new LocalSolve(root, distro))
+                .ExecuteAsync(BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512, ct: cancel.Token).GetAwaiter().GetResult();
+
+            Equal(CfdRunState.Cancelled, outcome.Run.CurrentState);
+            string order = string.Join(" | ", distro.Commands.Select(FakeDistro.Name));
+            Console.WriteLine("STOP_COMMANDS " + order);
+            Equal("solve | TERM | host kill | scan", order, "the order of a Stop");
+            Equal(false, distro.Commands.Any(c => c.Contains("pkill -30", StringComparison.Ordinal)), "no write-now signal");
+            Equal(true, outcome.CancelResult is { SubstrateKillSent: true, TreeKillEscalated: false, OrphanScan.Clean: true }, "TERM was enough");
+            var stopped = session.ReadLocalEvents().Last(e => e.Operation == "cfd.cancel");
+            Equal(true, stopped.DurationMilliseconds > 0, "the time from the request to the clean scan");
+
+            // A process that outlives TERM: the scan finds it, KILL ends it, and a second scan is clean.
+            using var cancelTough = new CancellationTokenSource();
+            var tough = new FakeDistro(solve: (_, _) => throw new InvalidOperationException("replaced")) { SurvivesTerm = true };
+            tough.Solve = tough.UntilHostKill(cancelTough);
+            var killed = new CfdCasePipelineService(session, new LocalSolve(root + "-tough", tough))
+                .ExecuteAsync(BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512, cancelBoundedWait: TimeSpan.FromMilliseconds(1), ct: cancelTough.Token).GetAwaiter().GetResult();
+            Equal(true, string.Join(" | ", tough.Commands.Select(FakeDistro.Name)).EndsWith("scan | KILL | scan", StringComparison.Ordinal),
+                "KILL only after a scan that is not clean: " + string.Join(" | ", tough.Commands.Select(FakeDistro.Name)));
+            Equal(true, killed.CancelResult is { TreeKillEscalated: true, OrphanScan.Clean: true }, "KILL is recorded");
+
+            // The time limit: the host process is gone when TERM is sent, and no user asked for a Stop.
+            var limit = new FakeDistro(solve: (_, _) => Task.FromResult(new ProcessRunResult(-1, "", "", Cancelled: false, TimedOut: true, DurationMs: 5)));
+            new CfdCasePipelineService(session, new LocalSolve(root + "-limit", limit))
+                .ExecuteAsync(BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+            Equal(true, string.Join(" | ", limit.Commands.Select(FakeDistro.Name)).EndsWith("solve | TERM | scan", StringComparison.Ordinal), "a time limit: TERM, then the scan");
+            Equal<double?>(null, session.ReadLocalEvents().Last(e => e.Operation == "cfd.cancel").DurationMilliseconds, "no request time: Not recorded");
+        }
+        finally
+        {
+            foreach (string dir in new[] { root, root + "-tough", root + "-limit" })
+                if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// G-06: when TERM, KILL, the scan, or the substrate's whole cancel throws, a cancelled solve still ends its host process and writes a
+    /// Cancelled record that says the kill inside the distro was not confirmed.
+    /// </summary>
+    private static void CancelWithAFailingDistro_StillEndsAndRecords()
+    {
+        foreach (string fails in new[] { "TERM", "KILL", "scan", "all", "cancel" })
+        {
+            string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-fail-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                using var session = OpenDefault();
+                using var cancel = new CancellationTokenSource();
+                var distro = new FakeDistro(solve: (_, _) => throw new InvalidOperationException("replaced")) { Fails = fails, SurvivesTerm = fails == "KILL" };
+                distro.Solve = distro.UntilHostKill(cancel);
+                var outcome = new CfdCasePipelineService(session, new LocalSolve(root, distro) { CancelThrows = fails == "cancel" })
+                    .ExecuteAsync(BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512, cancelBoundedWait: TimeSpan.FromMilliseconds(1), ct: cancel.Token).GetAwaiter().GetResult();
+
+                Equal(CfdRunState.Cancelled, outcome.Run.CurrentState, fails + " throws: the run is recorded as cancelled");
+                Equal(true, distro.Commands.Contains("host kill"), fails + " throws: the host process was still ended");
+                // A TERM that throws with a clean scan after it is a confirmed end: nothing holds the run key.
+                Equal(fails != "TERM", outcome.Run.Events[^1].Reason!.EndsWith(
+                    " The kill inside the solver's Linux system was not confirmed, so the solver may still be running.", StringComparison.Ordinal),
+                    fails + " throws: the record says what was not confirmed: " + outcome.Run.Events[^1].Reason);
+            }
+            finally
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>G-05: a mesh or a sampling step stopped at its time limit is ended inside the distro, and the mesh reason names the limit.</summary>
+    private static void TimedOutMeshAndSample_AreKilledInTheDistro()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-meshlimit-" + Guid.NewGuid().ToString("N"));
         try
         {
             using var session = OpenDefault();
             var model = BuildSampleModel(session);
-            using var cancel = new CancellationTokenSource();
-            var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            bool wroteItself = false;
-            var distro = new FakeDistro(
-                solve: async (_, ct) =>
-                {
-                    cancel.CancelAfter(20);
-                    try { await asked.Task.WaitAsync(TimeSpan.FromSeconds(20), ct); wroteItself = true; }
-                    catch (OperationCanceledException) { return new ProcessRunResult(-1, "", "", Cancelled: true, TimedOut: false, DurationMs: 5); }
-                    return new ProcessRunResult(0, "Build  : _bd2b6720-20260127\nDisallowing\nEnd\n", "", false, false, 5);
-                },
-                onCommand: c => { if (c.Contains("pkill -30", StringComparison.Ordinal)) asked.TrySetResult(); });
-            var outcome = new CfdCasePipelineService(session, new LocalSolve(root, distro))
-                .ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512, ct: cancel.Token).GetAwaiter().GetResult();
-
-            Equal(CfdRunState.Cancelled, outcome.Run.CurrentState);
-            int write = distro.Commands.FindIndex(c => c.Contains("pkill -30 ", StringComparison.Ordinal));
-            int term = distro.Commands.FindIndex(c => c.Contains("pkill -TERM ", StringComparison.Ordinal));
-            Console.WriteLine("WRITE_NOW_COMMAND " + (write < 0 ? "(none)" : distro.Commands[write]));
-            Equal(true, write >= 0 && term > write, "write-now is sent before TERM: " + string.Join(" | ", distro.Commands));
-            Equal(true, wroteItself, "the solver ended by its own write, not by the runner's kill");
-
-            string pattern = distro.Commands[write][(distro.Commands[write].IndexOf(" -- ", StringComparison.Ordinal) + 4)..];
-            string args = $"-parallel -case /mnt/c/runs/{model.ComputeCaseKey()}";
-            Equal(true, System.Text.RegularExpressions.Regex.IsMatch("simpleFoam " + args, pattern), "a rank gets the signal");
-            Equal(false, System.Text.RegularExpressions.Regex.IsMatch("mpirun --allow-run-as-root -np 16 simpleFoam " + args, pattern), "mpirun does not");
-            Equal(false, System.Text.RegularExpressions.Regex.IsMatch("/usr/bin/time -v /usr/bin/openfoam2512 simpleFoam " + args, pattern), "nor does the wrapper");
-
-            // No solver to ask (pkill matches nothing): the cancel does not wait for a write.
-            using var cancelNone = new CancellationTokenSource();
-            var waited = new Stopwatch();
-            var none = new FakeDistro(solve: async (_, ct) =>
-            {
-                cancelNone.CancelAfter(20);
-                try { await Task.Delay(Timeout.Infinite, ct); } catch (OperationCanceledException) { waited.Stop(); }
-                return new ProcessRunResult(-1, "", "", Cancelled: true, TimedOut: false, DurationMs: 5);
-            }, onCommand: c => { if (c.Contains("pkill -30", StringComparison.Ordinal)) waited.Start(); }) { SolverMatches = false };
-            new CfdCasePipelineService(session, new LocalSolve(root + "-none", none))
-                .ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512, ct: cancelNone.Token).GetAwaiter().GetResult();
-            Equal(true, waited.ElapsedTicks > 0 && waited.Elapsed < LocalCfdRunSubstrate.WriteNowWait, $"no wait without a solver to ask ({waited.ElapsedMilliseconds} ms)");
+            var distro = new FakeDistro(solve: (_, _) => throw new InvalidOperationException("the solve must not run"));
+            var outcome = new CfdCasePipelineService(session, new LocalSolve(root, distro) { MeshTimesOut = true })
+                .ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+            Equal(CfdRunState.Failed, outcome.Run.CurrentState);
+            Equal(true, distro.Commands.Any(c => c.EndsWith("/usr/bin/pkill -TERM -f -- " + model.ComputeCaseKey(), StringComparison.Ordinal)),
+                "the mesh kill reached the distro: " + string.Join(" | ", distro.Commands));
+            Equal("The mesh was stopped at its time limit after 30.0 min, so nothing was solved; the case files are kept.", outcome.Run.Events[^1].Reason);
         }
         finally
         {
-            foreach (string dir in new[] { root, root + "-none" })
-                if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
+
+        var sampled = RunFake(dir => new(dir, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+        {
+            DistroCores = 16,
+            SampleFlowAsync = (_, _) => Task.FromResult(new SubstrateProcessResult(-1, "", "", Cancelled: false, TimedOut: true, DurationMs: 5))
+        }, out var substrate);
+        Equal(true, sampled.FlowSample is { Succeeded: false }, "the sampling step ran and failed: " + sampled.FlowSample);
+        Equal(true, substrate.CancelCalled, "the sampling kill was issued");
     }
 
     /// <summary>The product's WSL substrate over a fake runner, with the shared fake's good mesh step in place of a real mesher.</summary>
@@ -623,31 +706,64 @@ internal static class CfdRunPipelineTests
         private readonly FakeCfdRunSubstrate mesher = new(root + "-mesh", cancelDuringSolve: false, writeValidOutputsOnSolve: false);
         private readonly LocalCfdRunSubstrate local = new(root, runner, SetupOs.Windows, RouteCatalogue.WslDistroName);
 
+        public bool MeshTimesOut { get; init; }
+        public bool CancelThrows { get; init; }
+
         public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct) =>
             local.StageCaseAsync(model, files, ct);
         public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files,
             IReadOnlyDictionary<string, byte[]> binaryFiles, CancellationToken ct) => local.StageCaseAsync(model, files, binaryFiles, ct);
         public Task<SubstrateProcessResult> ExecuteStepAsync(SubstrateStepRequest request, CancellationToken ct) =>
-            request.Step == SubstrateStepKind.Mesh ? mesher.ExecuteStepAsync(request, ct) : local.ExecuteStepAsync(request, ct);
-        public Task<SubstrateCancelResult> CancelRunAsync(string runKey, TimeSpan boundedWait, CancellationToken ct) => local.CancelRunAsync(runKey, boundedWait, ct);
+            request.Step != SubstrateStepKind.Mesh ? local.ExecuteStepAsync(request, ct)
+            : MeshTimesOut ? Task.FromResult(new SubstrateProcessResult(-1, "", "", Cancelled: false, TimedOut: true, DurationMs: 1_800_000))
+            : mesher.ExecuteStepAsync(request, ct);
+        public Task<SubstrateCancelResult> CancelRunAsync(string runKey, TimeSpan boundedWait, CancellationToken ct) =>
+            CancelThrows ? throw new TimeoutException("the cancel failed") : local.CancelRunAsync(runKey, boundedWait, ct);
         public Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct) => local.ScanOrphansAsync(runKey, ct);
     }
 
-    /// <summary>Records every command that reaches the runner. The solver is the test's; pkill succeeds and ps finds nothing left.</summary>
-    private sealed class FakeDistro(Func<ProcessRunRequest, CancellationToken, Task<ProcessRunResult>> solve, Action<string>? onCommand = null) : IProcessRunner
+    /// <summary>
+    /// Records every command that reaches the runner, and the host kill. The solver is the test's; ps finds the run until it is ended.
+    /// </summary>
+    private sealed class FakeDistro(Func<ProcessRunRequest, CancellationToken, Task<ProcessRunResult>> solve) : IProcessRunner
     {
+        private bool ended;
+
         public List<string> Commands { get; } = [];
-        public bool SolverMatches { get; init; } = true;
+        public Func<ProcessRunRequest, CancellationToken, Task<ProcessRunResult>> Solve { get; set; } = solve;
+        /// <summary>The run's process ignores TERM and ends on KILL.</summary>
+        public bool SurvivesTerm { get; init; }
+        /// <summary>The call that throws: "TERM", "KILL", "scan", or "all" three.</summary>
+        public string? Fails { get; init; }
+
+        /// <summary>A solver that asks for the Stop once it runs, and ends only when the host tree is killed.</summary>
+        public Func<ProcessRunRequest, CancellationToken, Task<ProcessRunResult>> UntilHostKill(CancellationTokenSource stop) => async (_, ct) =>
+        {
+            stop.CancelAfter(20);
+            try { await Task.Delay(TimeSpan.FromSeconds(30), ct); }
+            catch (OperationCanceledException) { lock (Commands) Commands.Add("host kill"); }
+            return new ProcessRunResult(-1, "", "", Cancelled: true, TimedOut: false, DurationMs: 5);
+        };
+
+        public static string Name(string command) =>
+            command.Contains("pkill -", StringComparison.Ordinal) ? command.Split("pkill -")[1].Split(' ')[0]
+            : command.Contains("/usr/bin/ps", StringComparison.Ordinal) ? "scan"
+            : command.Contains("/usr/bin/openfoam2512", StringComparison.Ordinal) ? "solve" : command;
 
         public Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken)
         {
             string command = request.Executable + " " + string.Join(' ', request.Arguments);
             lock (Commands) Commands.Add(command);
-            onCommand?.Invoke(command);
-            if (request.Arguments.Contains("/usr/bin/openfoam2512")) return solve(request, cancellationToken);
-            int exit = request.Arguments.Contains("-30") && !SolverMatches ? 1 : 0;
-            return Task.FromResult(new ProcessRunResult(exit, "", "", false, false, 1));
+            string name = Name(command);
+            if (name == "solve") return Solve(request, cancellationToken);
+            if (name is "TERM" or "KILL" or "scan" && (Fails == name || Fails == "all")) throw new TimeoutException(name + " failed");
+            if (name == "KILL" || name == "TERM" && !SurvivesTerm) ended = true;
+            string ps = name == "scan" && SurvivesTerm && !ended ? "  PID COMMAND\n  700 simpleFoam -case /mnt/c/runs/" + RunKey + "\n" : "";
+            if (name == "TERM") RunKey = request.Arguments[^1];
+            return Task.FromResult(new ProcessRunResult(0, ps, "", false, false, 1));
         }
+
+        private string RunKey { get; set; } = "";
     }
 
     // CFD lens F3 (run f2ced503 review): the record carried cells 0 and CPU seconds 0. A count the mesh step measured is

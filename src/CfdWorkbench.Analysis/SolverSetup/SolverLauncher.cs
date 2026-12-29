@@ -29,7 +29,7 @@ public interface IProcessRunner
 
 /// <summary>
 /// Headless argv-only process runner (M3, M6, M7). Never uses shell execution or new console windows.
-/// Escalates cancellation/timeout to process-tree kill after the grace period.
+/// A cancel or a timeout kills the process tree, then waits up to the grace period for it to end.
 /// </summary>
 public sealed class SystemProcessRunner : IProcessRunner
 {
@@ -67,14 +67,14 @@ public sealed class SystemProcessRunner : IProcessRunner
         bool timedOut = false;
         try
         {
-            // Off the caller's thread: the kill below waits up to the grace period, and the app calls this from its window.
+            // Off the caller's thread: the wait after the kill takes up to the grace period, and the app calls this from its window.
             await proc.WaitForExitAsync(linked.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
             timedOut = timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested;
             cancelled = cancellationToken.IsCancellationRequested;
-            TryEscalateKillTree(proc, request.KillGracePeriod);
+            TryKillTree(proc, request.KillGracePeriod);
         }
 
         string stdout = await SafeReadAsync(stdoutTask);
@@ -85,15 +85,13 @@ public sealed class SystemProcessRunner : IProcessRunner
         return new ProcessRunResult(exitCode, stdout, stderr, cancelled, timedOut, sw.ElapsedMilliseconds);
     }
 
-    private static void TryEscalateKillTree(Process proc, TimeSpan grace)
+    private static void TryKillTree(Process proc, TimeSpan grace)
     {
         try
         {
             if (proc.HasExited) return;
-            if (grace > TimeSpan.Zero && proc.WaitForExit((int)Math.Min(grace.TotalMilliseconds, 2000)))
-                return;
-            if (!proc.HasExited)
-                proc.Kill(entireProcessTree: true);
+            proc.Kill(entireProcessTree: true);
+            proc.WaitForExit((int)Math.Min(grace.TotalMilliseconds, 2000));
         }
         catch
         {
