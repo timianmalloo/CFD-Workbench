@@ -87,6 +87,47 @@ def check_store_subset():
     print("store subset ok: umask partition holds statically", flush=True)
 
 
+def check_backlog_kinds():
+    """FR-219: fail when a forensic-review backlog row puts status text in the Kind column."""
+    allowed = frozenset({"issue", "risk", "todo", "defect", "gap", "feature", "verification"})
+    row_re = re.compile(r"^\| \**(FR-\d+)")
+
+    def find_bad(rel_path: str, text: str) -> list[tuple[str, int, str, str]]:
+        bad: list[tuple[str, int, str, str]] = []
+        for lineno, line in enumerate(text.splitlines(), 1):
+            m = row_re.match(line)
+            if not m:
+                continue
+            parts = line.split("|", 3)
+            raw_kind = parts[2].replace("*", "").strip() if len(parts) >= 3 else ""
+            first = raw_kind.split()[0] if raw_kind.split() else ""
+            word = re.sub(r"[^A-Za-z0-9]", "", first).lower()
+            if word not in allowed:
+                bad.append((rel_path, lineno, m.group(1), raw_kind))
+        return bad
+
+    planted_red = "| FR-999 | done 2026-12-19 (abc) | P1 | body | status |\n"
+    planted_green = (
+        "| FR-991 | todo (P1) | x | a \\| b |\n"
+        "| **FR-992** | **defect** | x | y |\n"
+        "| FR-993 | risk; FR-110's follow-up | x | y |\n"
+    )
+    if not find_bad("<planted-red>", planted_red):
+        raise SystemExit("FR-219 self-test failed: planted red backlog row was not caught.")
+    if find_bad("<planted-green>", planted_green):
+        raise SystemExit("FR-219 self-test failed: planted green backlog row was flagged.")
+
+    hits: list[tuple[str, int, str, str]] = []
+    for path in sorted((ROOT / "docs" / "backlog").glob("forensic-review-*.md")):
+        rel = path.relative_to(ROOT).as_posix()
+        hits.extend(find_bad(rel, path.read_text(encoding="utf-8")))
+    if hits:
+        for rel, lineno, fr_id, raw_kind in hits:
+            print(f"BACKLOG-KIND-STATUS FAIL: {rel}:{lineno}: {fr_id}: kind={raw_kind!r}", flush=True)
+        raise SystemExit(f"FR-219: {len(hits)} backlog row(s) have kind/status disagreement.")
+    print("backlog kind/status ok: 0 disagreements", flush=True)
+
+
 def check_python_pin():
     """PYTHON-PIN (Ruling 327 D3, FR-061): the gates run the interpreter CI runs. CI's setup-python reads .python-version;
     a local gate under another version would pass a stdlib API the pin lacks (the read_text(newline=) red on main)."""
@@ -102,6 +143,7 @@ def check_python_pin():
 def main():
     check_python_pin()
     check_store_subset()
+    check_backlog_kinds()
     run(ROOT / "tools" / "check-merge-bindings.py")
     run(ROOT / "tools" / "check-pack-hooks.py")
     run(ROOT / "tools" / "check-rollup-links.py")

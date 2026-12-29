@@ -7,7 +7,7 @@ owner: "@neon-coordinator"
 phase: "coordination — post-restart continuation handoff"
 tags: [coordination, continuation, studio, live-gpu, council, structured-mesh, openfoam, azure, cad-import]
 links:
-  - { to: coordination-continuation-2026-12-17, rel: relates-to }
+  - { to: coordination-continuation-2026-12-17, rel: supersedes }
   - { to: investigation-sculpted-gull-corner-openfoam-run, rel: depends-on }
   - { to: investigation-infeasible-grilling-parameter-conflicts, rel: relates-to }
   - { to: proposal-azure-ephemeral-validation-and-cloud-burst, rel: relates-to }

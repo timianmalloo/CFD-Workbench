@@ -12,7 +12,7 @@
     "y":  0,
     "endX":  0,
     "endY":  0,
-    "keys":  "^aC:\\Users\\malla\\AppData\\Local\\Temp\\w1b-valid.cfdw.json{ENTER}",
+    "keys":  "^aC:\\Users\\<user>\\AppData\\Local\\Temp\\w1b-valid.cfdw.json{ENTER}",
     "screenshot":  "32-save-valid.png",
     "focusedName":  "Evaluate",
     "focusedRuntimeId":  [

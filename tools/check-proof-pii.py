@@ -38,7 +38,7 @@ from gate_files import worktree_files
 
 # A drive-letter or /mnt/<x> prefix is what separates a Windows home from a POSIX one.
 WIN_USER = re.compile(
-    r"(?:\b[A-Za-z]:|/mnt/[a-z])(?:\\\\|\\|/)+Users(?:\\\\|\\|/)+([^\\/\s\"'`<>|*?:;,)\]}]+|<[^>\s]*>)",
+    r"(?:\b[A-Za-z]:|(?-i:[A-Z]):|/mnt/[a-z])(?:\\\\|\\|/)+Users(?:\\\\|\\|/)+([^\\/\s\"'`<>|*?:;,)\]}]+|<[^>\s]*>)",
     re.IGNORECASE,
 )
 SID = re.compile(r"S-1-5-21-\d+-\d+-\d+(?:-\d+)?")
@@ -250,11 +250,13 @@ def self_test() -> int:
         "forward": f"C:/{u}/{who}/.gitconfig",
         "wsl": f"/mnt/c/{u}/{who}/AppData",
         "lowercase": f"c:{bs}users{bs}{who}{bs}x",
+        "glued-drive": f"^aC:{bs}{u}{bs}{who}{bs}AppData",
         "sid": f"owner {sid}-1001",
         "sid-no-rid": sid,
     }
     clean = {
         "mac home": f"/{u}/mallalieut/projects/CFD-Workbench",
+        "file uri": f"file:///{u}/{who}/projects/CFD-Workbench",
         "userprofile": f"%USERPROFILE%{bs}AppData{bs}Local",
         "home": "$HOME/AppData/Local",  # machine-path-ok: clean-text fixture, a placeholder
         "name placeholder": f"C:{bs}{u}{bs}<name>{bs}x and C:{jbs}{u}{jbs}<user>{jbs}y",

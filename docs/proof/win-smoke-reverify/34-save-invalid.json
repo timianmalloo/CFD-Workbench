@@ -12,7 +12,7 @@
     "y":  0,
     "endX":  0,
     "endY":  0,
-    "keys":  "^aC:\\Users\\malla\\AppData\\Local\\Temp\\w1b-invalid.txt{ENTER}",
+    "keys":  "^aC:\\Users\\<user>\\AppData\\Local\\Temp\\w1b-invalid.txt{ENTER}",
     "screenshot":  "34-save-invalid.png",
     "focusedName":  "Evaluate",
     "focusedRuntimeId":  [
