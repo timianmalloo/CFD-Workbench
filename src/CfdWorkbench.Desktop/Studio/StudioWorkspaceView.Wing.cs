@@ -2115,7 +2115,8 @@ public partial class StudioWorkspaceView
             double n2 = c.DragNcrit2N ?? drag;
             double n4 = c.DragNcrit4N ?? drag;
             double eff = c.EffectiveDragN ?? drag;
-            double conf = c.Confidence ?? (feasible ? 0.90 : 0.40);
+            // P5: a confidence nobody recorded stays missing (NaN): it is shown as "not recorded" and ranks last, never as a stand-in number.
+            double conf = c.Confidence ?? double.NaN;
 
             candidates.Add(new WingGoalSeekCandidateResult(
                 ParetoRank: paretoRank,

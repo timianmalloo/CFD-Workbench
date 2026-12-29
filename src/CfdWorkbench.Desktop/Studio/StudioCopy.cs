@@ -700,4 +700,6 @@ public static class StudioCopy
 
     public const string SolveIn3DLabel = "Solve in 3D (OpenFOAM)"; // COPY-1910
     public const string SolveIn3DTip = "Set up a 3D simulation of this wing (/solve). Nothing runs until you confirm it."; // COPY-1911
+
+    public const string NotRecorded = "not recorded"; // COPY-1912
 }

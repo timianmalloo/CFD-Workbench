@@ -126,11 +126,13 @@ internal sealed class WingCandidatePane : StackPanel
             bool measured = c.Feasible || c.WeightedDragN > 0;
             string Number(double? n, string format = "0.00") => measured ? F(n, format) : "—";
             string Force(double n) => Number(Labels.Force(n, units));
+            string confidence = measured && double.IsNaN(c.GuardVerdict.MinAnalysisConfidence)
+                ? StudioCopy.NotRecorded : Number(c.GuardVerdict.MinAnalysisConfidence, "0.000");
             string Speed(double? kn) => kn is double k ? Number(Labels.Speed(k * DisciplinePresets.KnotsToMps, units), "0.0") : "—";
             var content = new StackPanel();
             content.Children.Add(Cells(rank, Force(c.WeightedDragNcrit2N), Force(c.WeightedDragNcrit4N),
                 Speed(c.CriticalCavitationSpeedKn), Force(c.WeightedDragN),
-                Number(c.GuardVerdict.MinAnalysisConfidence, "0.000"), Force(c.EffectiveDragWithTrimN)));
+                confidence, Force(c.EffectiveDragWithTrimN)));
             var title = Note($"{c.CandidateSlug} · {c.ArchetypeTitle}");
             title.MaxWidth = 338;
             title.HorizontalAlignment = HorizontalAlignment.Left;
@@ -151,7 +153,7 @@ internal sealed class WingCandidatePane : StackPanel
             if (measured)
                 description += $" Drag {Force(c.WeightedDragN)} {Labels.ForceUnit(units)}, Ncrit 2 {Force(c.WeightedDragNcrit2N)} {Labels.ForceUnit(units)}, " +
                     $"Ncrit 4 {Force(c.WeightedDragNcrit4N)} {Labels.ForceUnit(units)}, critical speed {Speed(c.CriticalCavitationSpeedKn)} {Labels.SpeedUnit(units)}, " +
-                    $"confidence {Number(c.GuardVerdict.MinAnalysisConfidence, "0.000")}, effective drag {Force(c.EffectiveDragWithTrimN)} {Labels.ForceUnit(units)}";
+                    $"confidence {confidence}, effective drag {Force(c.EffectiveDragWithTrimN)} {Labels.ForceUnit(units)}";
             if (measured && Labels.ForceUnit(units) != "N")
                 description += $" · SI equivalents: Ncrit 2 {F(c.WeightedDragNcrit2N)} N, Ncrit 4 {F(c.WeightedDragNcrit4N)} N";
             AutomationProperties.SetName(row, description);

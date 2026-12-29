@@ -1648,6 +1648,7 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-1909 | Live GPU LBM Explorer (qualitative transient voxel preview — not 3D OpenFOAM RANS) — proposed — st-r1, 2026-12-29 (FR-206: the tier's full label; `LiveGpuProvenance.TierBadgeLabel`) |
 | COPY-1910 | Solve in 3D (OpenFOAM) — proposed — st-r1, 2026-12-29 (punchlist 5: the viewer toolbar's 3D solve, there with Live GPU off; `StudioCopy.SolveIn3DLabel`) |
 | COPY-1911 | Set up a 3D simulation of this wing (/solve). Nothing runs until you confirm it. — proposed — st-r1, 2026-12-29 (punchlist 5: its tooltip; `StudioCopy.SolveIn3DTip`) |
+| COPY-1912 | not recorded — proposed — st-r1, 2026-12-29 (P5: the confidence of a council candidate whose run recorded none, in the wing table; `StudioCopy.NotRecorded`) |
 
 <!-- COPY-440 to COPY-457 are the ids Ruling 160 reserved for the Windows save-picker dialogs (`docs/mockups/w2-save-picker.md`). W-2 B2 built S2 (440, 442, 445), S3 (441, 443, 445; Ruling 253), the fail-closed dialog (454, 457) and the silent default folder `%USERPROFILE%\CFD Workbench`; 444, 446 to 449 and 455 stay reserved for the Clear unfinished save flow (Ruling 253); 450 to 453 and 456 are the picker-status lines, which are not built. Ruling 253 W2-Q2 adds a Windows save-refusal sentence later, on the next free id after the A3 build; COPY-31W is known to be false on Windows until then. -->
 
