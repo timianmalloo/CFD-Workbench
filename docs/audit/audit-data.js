@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T19:44:05Z",
+  "generated": "2026-12-29T19:50:28Z",
   "audit": [
     {
       "actor": null,
@@ -58407,6 +58407,33 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB1NNA6Y0262CKPYH6B1F7N4",
+      "shortname": "xs-r1c-su2-plan",
+      "datetime": "2026-12-29T19:50:28Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/xs-r1c-su2-plan into main",
+      "summary": "Wave 6 (FR-228; Rulings 383 D6, 388 D1, 389 D4): docs/plans/su2-next-sessions.md plans what SU2 work the next sessions may fund and recommends only a mesh route and a band study before a new ruling; every claim carries its label. The stage 0 proof script gains three checks (F-1 to F-3): the missing-history guard is self-tested, a log with no exit code fails the check, and the two README figures are compared with a run extract. Author Opus 5.6. Reads: Fable 5.2 of record PASS-WITH-FOLLOW-UPS (80 of 85 repository citations support, 0 wrong; each F item seen red and green); the CFD numerical verification lens and the design-optimization lens each returned must-fix text items, all closed in one fix round, both vetoes cleared; a Grok grok-4.7 solver read, 10 of 10 rows confirmed by the CFD lens. Six decisions and the follow-ups go to the Owner as findings. recount_seconds=0 (docs_only=True).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Give the next Owner one document from which to rule whether the SU2 work goes on",
+      "done_when": "The document checks pass on the merged tree and both lens vetoes are cleared",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T19:48:09Z",
+      "duration_seconds": 139.0
     }
   ],
   "changes": [
@@ -64176,6 +64203,33 @@ window.AUDIT_DATA = {
       "to": "opus-coord-8w",
       "kind": "ruling",
       "ref": "req-01MB1KM2A95S40P6YF5J9W7SPN",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB1N9RVV8KVV71VZJ1PC2X8Q",
+      "ts": "2026-12-29T19:44:10Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB1KN1Q1SZ38PA49P6D9XJAZ",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB1NA47NZPYT7NRFN98QBW29",
+      "ts": "2026-12-29T19:44:21Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB1M42XGCMM776MN5KE2F849",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB1NAA7DCC77HCYQH3DR59JQ",
+      "ts": "2026-12-29T19:44:27Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB1MFAXCKKN5AC57NG44V4YF",
       "session": "fable-owner-8w"
     }
   ]
