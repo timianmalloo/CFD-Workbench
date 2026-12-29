@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T23:15:09Z",
+  "generated": "2026-12-29T23:38:20Z",
   "audit": [
     {
       "actor": null,
@@ -58763,6 +58763,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T22:54:58Z",
       "duration_seconds": 1211.0
+    },
+    {
+      "id": "al-01MB22PJ7M7MZCCRYK891NGPXR",
+      "shortname": "xs-r1d-su2-plan-answers",
+      "datetime": "2026-12-29T23:38:20Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/xs-r1d-su2-plan-answers into main",
+      "summary": "Ruling 400 D4 and D5: the plan for the next SU2 sessions states the six provisional answers in the ruling's words, sizes the grids so that the y+ check comes from a run that met a stop rule, and recomputes three time boxes as estimates labelled Inferred; no funds are granted by it recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Plan the SU2 work so that it can be taken up in the next round of sessions",
+      "done_when": "The read of record, the CFD lens and the design-optimization lens clear it, and the gate set passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T23:36:31Z",
+      "duration_seconds": 109.0
     }
   ],
   "changes": [
@@ -64704,6 +64731,15 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01MB1YH9B9ZX8A7FBS2Y8MDJZX",
       "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB21SAEF4V3ES5E5RA9S3ZFS",
+      "ts": "2026-12-29T23:22:22Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB21SAE2HN84VNBDYNBB43F8",
+      "session": "opus-coord-8w"
     }
   ]
 };
