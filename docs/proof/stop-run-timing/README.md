@@ -17,7 +17,7 @@ links:
 **Question (Ruling 383, G-01).** How long can a Stop take, and can it wait for the solver to write first?
 
 **Answer.** It cannot wait. A wing iteration takes a median of 21 s, and v2512 acts on a write-now signal at the end of an
-iteration (**Inferred** from the solver's time loop, not timed here). The Stop limit is 5 s.
+iteration (**Inferred** from the solver's time loop, not timed here). The acceptance limit of a Stop is 5.0 s (Ruling 383); the code does not enforce it.
 
 **These are times of one machine under its load on one day. They are not a speed claim.** Other test runs shared the 20 cores during the
 wing run.
@@ -92,7 +92,7 @@ a fresh run in a fresh runs root. Times are from the cancel request, on the host
 | Wing, when the first write's folder appeared | 49 | 0.002 s | 0.25 s | **0.84 s** | no | time 50: complete in 0 of 16 folders |
 | Wing, between two writes | 60 | 0.003 s | 0.28 s | **0.85 s** | no | time 50: complete in 16 of 16 folders |
 
-**Measured bound: 0.85 s to a clean scan, the longest of five Stops. The limit is 5.0 s.** One Stop of each kind was measured, so
+**Measured bound: 0.85 s to a clean scan, the longest of five Stops.** Acceptance limit 5.0 s (Ruling 383). The code does not enforce it. A Stop that needs KILL can exceed it; that path was not measured. One Stop of each kind was measured, so
 this is the longest one seen, not a guarantee. A stubborn process adds up to 2 s before KILL; no live Stop needed it.
 
 "Complete" means that the newest time folder of each `processor*` folder has every file of the one before it, and that every file ends

@@ -630,16 +630,20 @@ public interface ICfdRunSubstrate
 - **Stop sequence (spec A5.10:1132–1135; Rulings 383 and 385 D7).** A Stop wins over the write: it asks for none, and the
   run keeps its last complete periodic write. A Stop during a write leaves that write cut (measured); a stopped run has no
   checkpoint record, so no resume reads it.
-  1. **TERM in the distro** to every process whose command line holds the run key (`pkill -TERM -f`), with a call limit of 2 s.
+  1. **TERM in the distro** to every process whose command line holds the run key (`pkill -TERM -f`). The TERM that stops a
+     running step has a call limit of 2 s. The TERM sent after a step has ended (a time limit, or when the first one was not taken)
+     has only the general limit of a distro call: it can hold the end of a Stop for 60 s when the distro does not answer (not measured).
   2. **Host tree kill:** `proc.Kill(entireProcessTree: true)`. It runs also when TERM threw or found nothing.
-  3. **Bounded wait:** 2 s for the host process to end, then up to 2 s of scans (`LocalCfdRunSubstrate.StopWait`).
-  4. **Orphan scan:** `ScanOrphansAsync(runKey)`. When it is not clean, KILL in the distro and scan again. A survivor is
+  3. **Bounded wait:** 2 s for the host process to end, then scans for up to 2 s (`LocalCfdRunSubstrate.StopWait`).
+     The 2 s say when the last scan may start. No scan call has a limit of its own: each can hold the end of a Stop for 60 s (not measured).
+  4. **Orphan scan:** `ScanOrphansAsync(runKey)`. When it is not clean, KILL in the distro and scan again for up to 2 s. The
+     KILL call has no limit of its own either: 60 s (not measured). RL r2 gives each of these calls a limit (Ruling 402). A survivor is
      reported in `OrphanScanResult.SurvivingPids`; a scan that failed is never reported as clean.
   5. Record `Cancelled`; keep logs and partial outputs; never promote them to `Completed`. When no scan was clean the reason says
      that the kill inside the distro was not confirmed, also when a call threw.
   - **Time limit:** the same sequence; the runner has already killed the host tree, so TERM comes second. The run is `Failed`.
   - **Measured bound:** 0.85 s from the request to the clean scan, the longest of five live Stops (wing on 16 ranks and the section case,
-    2026-12-29, one laptop under load); the limit is 5.0 s. Evidence and method: `docs/proof/stop-run-timing/`.
+    2026-12-29, one laptop under load). Acceptance limit 5.0 s (Ruling 383). The code does not enforce it. A Stop that needs KILL can exceed it; that path was not measured. Evidence and method: `docs/proof/stop-run-timing/`.
 - **Checkpoint Resume (RUN-04):**
   - `CfdOutputHarvester.ValidateCheckpoint(caseDir, manifestHash)` verifies that the latest numeric time directory
     contains complete, non-empty, header-valid fields (`U`, `p`, `nuTilda` or SU2 `restart_flow.dat`) and that
