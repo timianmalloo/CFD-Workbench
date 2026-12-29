@@ -102,7 +102,8 @@ it; the installer gives it the x64 build without asking. In the app on that lapt
 turns on **Let my other computers run solves here**, then chooses **Pair**. A code appears. On her design laptop she opens
 **Computers**, sees *Workshop laptop*, chooses **Pair**, types the code, and both screens say they are paired.
 
-In Studio she types `/solve confirm --on workshop`. The case goes to the workshop laptop in seconds. Studio's live curves
+In Studio she types `/solve confirm --on workshop`. The review opens with that laptop's name and Computer ID, and she presses
+**Start simulation**. The case goes to the workshop laptop in seconds. Studio's live curves
 move as they do for a local run, and the status line says where the run is happening. She closes her laptop's lid for
 lunch; the solve continues. When she opens it, the run view catches up. When the solve converges, the results come back,
 the flow pane fills, and the run record says it was solved on an x64 computer, with the solver build and app version.
@@ -263,11 +264,15 @@ so that a run on a helper starts the way a local one does.**
   identity of one paired helper, and the review shows the name and the Computer ID. **Given** an identity that differs at the
   act, for example because the name was given to another helper after the review **Then** nothing starts and the review is
   shown again.
-- **Parity (Ruling 338 item 7), three assertions over the same list of strings:**
+- **Parity (Ruling 338 item 7), three assertions over one list of strings.** The list holds at least: `/solve confirm`; one
+  `/solve confirm` for each flag that the parser takes, `--on this`, `--on any` and `--on <helper>` among them; and one string
+  for each cause of refusal: a name that no helper has, a helper that is not compatible, a row that bills, no complete setup.
+  The flags come from the parser. *A shorter or an empty list is red.*
   - **US-3.P1** Where both places refuse a string for the same cause, both give the same code. *Red when the codes differ.*
   - **US-3.P2** A string that the console takes is never refused in the window. *Red when the window refuses one.*
-  - **US-3.P3** Where the console starts a run, the window shows the review of that run, and has sent no job. *Red when the
-    window starts, or shows no review.*
+  - **US-3.P3** Where the console starts a run on a string **with a flag**, the window shows the review of that run and has
+    sent no job. `/solve confirm` with no flag, on a current review whose row does not bill, starts in both places. *Red when
+    the window starts on a flag or shows no review, or when the bare string starts in one place only.*
 - **Given** the run target is a helper that is not compatible (OQ-1 version rule, solver build, cores, disk) **When** the
   designer confirms **Then** the run is refused before anything is sent, with the reason and the one action that fixes it.
 - **Given** a run on a helper starts **When** retention trimmed files on the helper or the design computer **Then** the run's
@@ -575,8 +580,8 @@ writing. A measurement never resets a bound. Slice 0 and slice 1 measurements ma
 
 ### AI-integrated allocation
 
-N/A — no model is involved. The Assistant may stage `--on` in a command like any other flag; words never set a run
-target without the designer's confirmation (the existing Studio rule that words stage, never run).
+N/A — no model is involved. The Assistant may stage `--on` in a command, but a staged `/solve confirm` is refused, with or without
+flags (Ruling 402, part D7); words never set a run target without the designer's confirmation (the existing Studio rule that words stage, never run).
 
 ---
 
@@ -624,7 +629,7 @@ Strings: `/computers` · `/computers pair <code>` · `/computers name <helper> <
 `/helping on|off|pause` · `/solve confirm --on <helper|any|this>`. `cfd-run run --on <helper|this>` is an alias that maps to
 the same target rule. `/computers` and `/helping` belong to no project: in the console they run as
 `cfd-workbench studio cmd new --exec "<string>"`, the project argument being ignored, so a helper's owner needs no foil
-file. One parity test lists every string and runs it in both places.
+file. One parity test lists every string and runs it in both places; for `/solve confirm` it holds the three assertions of US-3.
 
 **Helper names.** A helper is named on the design computer after pairing (default *Helper <Computer ID>*); the name is the
 `--on` word; matching ignores case and accepts a unique prefix (US-2).
@@ -806,8 +811,9 @@ is not live. In Studio this is the Sim lens status pill.
 - UX-2: Every refusal in F1-F6 names its cause and offers at least one next action, or says plainly that the app cannot
   fix it and why; no flow ends in an unexplained state.
 - UX-3: Every flow has a specified recovery path from each of its error states (F1-F6 diagrams).
-- UX-4: Computers is reachable from Studio, the Run area and settings; every command string behaves the same in Studio's
-  window and through `studio cmd` in the console, checked by one parity test (Ruling 338 item 7).
+- UX-4: Computers is reachable from Studio, the Run area and settings; every command string is taken in Studio's
+  window and through `studio cmd` in the console, checked by one parity test (Ruling 338 item 7). `/solve confirm` with a flag
+  opens the review in the window and starts nothing there (US-3).
 - UX-5: A computer that cannot be used is shown with its reason and an action, never hidden.
 - UX-6: The person never sees a processor choice; processor family appears only as information.
 - UX-7: A run on a helper appears in every view on the named list (run list, run details, compare, sweep, Studio verdict,

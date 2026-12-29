@@ -4,7 +4,7 @@ title: "Architecture: Azure on two paths, Burst to Azure and Host in Azure"
 type: architecture
 status: draft
 owner: "@opus-coord-8w"
-phase: "architecture: reframed as two paths (round XS r5, Ruling 401); non-author read pending"
+phase: "architecture: reframed as two paths (round XS r5, Ruling 401); eight reads in, fix round done, delta read pending"
 tags: [architecture, azure, cloud-burst, openfoam, batch, bastion, dpapi, security, cost-control, teardown]
 links:
   - { to: spec-azure-cloud-burst, rel: implements }
@@ -34,18 +34,18 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 
 | Lens | Lines | Item and fix |
 |---|---|---|
-| UX and Accessibility (Part C: states and tokens) | spec:1160, 1161, 1168, 1169, 1170, 1171 (with 802, 944-945, 1080, 1122, 1157-1160) | **Part C is cleared before any UI build.** (1) spec:1160, 1171 (802, 944-945): Spot paths drawn that AC-7.12 makes unreachable in v1 (mark "not in v1"). (2) spec:1171: Run status has no phases and lacks one state per F4 exit (upload lost, sign-in expired mid-run, failed point, AZ-BUNDLE-HASH, AZ-IMAGE-DIGEST, deleted after 7 days, live view stopped, partly finished, nothing recorded; no Azure state for the finish-time line; no stale or typed-rate state for the cost line). (3) spec:1169: Consent lacks price loading, recalculating after Change, typed-rate marker, the pre-flight check with its three refusals, the sum of live runs, the comparison-check variant. (4) spec:1170: Azure row lacks signed out, run live, cannot reach Azure, the wider-rights sentence, removing, and the Sign out and Remove dialogs have no row. (5) spec:1168: First-use steps lack waiting for sign-in, no subscription found, rollback after failed Create, Cost alert not set. (6) spec:1161: the "dark- token of the same name" rule does not resolve in DESIGN.md (it has dark-soft and dark-line and no dark-focus-ring). **Follow-up:** spec:1080, 1122: "Highest cost" and "limit $10.00" beside a running cost read as a bound and a live stop (add "estimate"; drop "limit" from run status). **Follow-up:** spec:1157-1160: no spacing or ink token named. |
+| UX and Accessibility (Part C: states and tokens) | spec:1250, 1251, 1258, 1259, 1260, 1261 (with 868, 1024-1025, 1167, 1212, 1247-1250) | **Part C is cleared before any UI build.** (1) spec:1250, 1261 (868, 1024-1025): Spot paths drawn that AC-7.12 makes unreachable in v1 (mark "not in v1"). (2) spec:1261: Run status has no phases and lacks one state per F4 exit (upload lost, sign-in expired mid-run, failed point, AZ-BUNDLE-HASH, AZ-IMAGE-DIGEST, deleted after 7 days, live view stopped, partly finished, nothing recorded; no Azure state for the finish-time line; no stale or typed-rate state for the cost line). (3) spec:1259: Consent lacks price loading, recalculating after Change, typed-rate marker, the pre-flight check with its three refusals, the sum of live runs, the comparison-check variant. (4) spec:1260: Azure row lacks signed out, run live, cannot reach Azure, the wider-rights sentence, removing, and the Sign out and Remove dialogs have no row. (5) spec:1258: First-use steps lack waiting for sign-in, no subscription found, rollback after failed Create, Cost alert not set. (6) spec:1251: the "dark- token of the same name" rule does not resolve in DESIGN.md (it has dark-soft and dark-line and no dark-focus-ring). **Follow-up:** spec:1167, 1212: "Highest cost" and "limit $10.00" beside a running cost read as a bound and a live stop (add "estimate"; drop "limit" from run status). **Follow-up:** spec:1247-1250: no spacing or ink token named. |
 
 ### Conditions on the design slice
 
 | Lens | Lines | Item and fix |
 |---|---|---|
 | Security and Identity (Major) | architecture:242 | "Outbound to the run storage only" has no request-level criterion. Fix: one clause in AC-6.7 before the design slice. |
-| Data and Persistence (Major, Inferred) | architecture:310 | No store is named for the (job id, point) mark; a stop between the run row and the journal end line records twice. Fix: the run row carries both. |
-| Security and Identity (opened by the author, round XS r5) | spec:202 | May a typed `yes` or `--approve-spend-usd N` start a charge from the repository command and the console program? The present act stands until the lens decides. If it is not cleared, those operations refuse there with `AZ-CONSENT-REQUIRED` and point to the app. |
-| Security and Identity (opened by the author, round XS r5) | spec:298 | The network path of the helper use, and the proposed amendment of the offload spec (its scope line and its US-13). Until it is cleared the old lines of that spec hold and the helper use is not offered. |
-| Privacy; Data and Persistence (opened by the author, round XS r5) | spec:370 | The store, its 90 days and *Forget*. |
+| Data and Persistence (Major, Inferred) | architecture:314 | No store is named for the (job id, point) mark; a stop between the run row and the journal end line records twice. Fix: the run row carries both. |
+| Security and Identity (opened by the author, round XS r5) | spec:306 | The network path of the helper use, and the proposed amendment of the offload spec (its scope line and its US-13). Until it is cleared the old lines of that spec hold and the helper use is not offered. It clears when `SPIKE-AZ-PEER-RELAY` has shown the four things listed in A10. |
+| Privacy; Data and Persistence (opened by the author, round XS r5) | spec:390 | The store, how long a row is kept, the end of the last use, and *Forget*. The delta read of the fix round is pending. |
 | Test Architect | both documents | Veto: not cleared for either pair (Azure has traced criteria but no red run and no Proof Pack, due at build; foil has F-R1). Reading, by Ruling 388: for Azure this row is a condition on the **exit** of the build and not on its start. It does not hold the block once the other rows are cleared, and the build is not done without the red runs and the Proof Pack. The veto is recorded, not cleared; if the Test Architect refuses this reading, its veto binds. |
+
 ---
 
 - **Status:** Draft. Blocked at the first non-author read (2026-12-29). Two fix rounds followed: Ruling 382 D4, and Ruling 386, the last.
@@ -53,7 +53,7 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 - **Driving spec:** [Spec: Azure cloud burst](../specs/azure-cloud-burst.md) (`spec-azure-cloud-burst`).
 - **Author / date:** first draft: track XS r2 (`xs-r2`), 2026-12-29. Both fix rounds: track `xs-r2-fix` (Claude Opus 5.6), 2026-12-29. Two paths: track `xs-r5` (Claude Opus 5.6), 2026-12-29, by Ruling 401, Ruling 402 and Ruling 403, part U-01.
 
-**Confidence labels.** `Verified`: the author opened the cited line at commit `74e20f75`, or the cited page on the date given. `Inferred`: reasoned, not run. `Flagged`: unknown or in conflict; where the design rests on it, a spike is named. Ids `AZ-E…` point to the spec's evidence register. Rows `AZA-E…` are at the end of this document.
+**Confidence labels.** `Verified`: the author opened the cited line in the tree of this commit, or the cited page on the date given. `Inferred`: reasoned, not run. `Flagged`: unknown or in conflict; where the design rests on it, a spike is named. Ids `AZ-E…` point to the spec's evidence register. Rows `AZA-E…` are at the end of this document.
 
 ---
 
@@ -153,8 +153,8 @@ flowchart TB
 | Sign-in (`AzureSignInStore`, C# only) | code flow with PKCE, loopback redirect, system browser; one encrypted cache file for the Windows account | new |
 | Capacity and price query | SKUs, usages, prices; placement score for Spot only; the static table of type against profile, checked first | new |
 | Azure library, C# (new project; its name comes at the design slice) | every request to Azure: setup, prices, consent, create, start, stop, delete, teardown. No Azure type reaches `CfdWorkbench.Core` | new |
-| `cfd-workbench azure …` | the console entry to that library, one verb for each operation of the spec's A11, beside the verbs that exist (AZA-E21) | new |
-| `cfdw-azure-test.py`, `cfdw-azure-workstation.py` | thin entries for the repository: start the console program, run the name check, copy a clean proof. No sign-in, no price, no consent text, no ledger, no Azure address (AC-13.3) | new |
+| `cfd-workbench azure …` | the console entry to that library, one verb for each operation of the spec's A11, beside the verbs that exist (AZA-E21). For an operation that starts a charge it shows the cost and refuses with `AZ-CONSENT-REQUIRED`; it holds no way to approve | new |
+| `cfdw-azure-test.py`, `cfdw-azure-workstation.py` | thin entries for the repository, not written yet: start the console program, run the name check, copy a clean proof. No sign-in, no price, no consent text, no ledger, no Azure address (AC-13.3) | new |
 | Dialogues `/burst` and `/host` | the two option tables of the spec's A14 as data, over the one dialogue component that `/solve` uses. A question that the table does not hold cannot be asked | new; the component comes with `/solve` |
 | Host operations | the two lives of the spec's A9, and the end of a use | new |
 | Relay stream | gives the offload client and the helper one two-way stream in place of a socket; the TLS of the offload spec runs inside it | new, waits for the conditions of A10 |
@@ -163,7 +163,7 @@ flowchart TB
 | `ICloudSolverBackend` | **not made.** The first draft named it; no source file has it, and the substrate interface is enough | dropped |
 | Dispatch journal | one entry before each submit, one at the end; a part of `azure-places.dat` | new |
 | Leftover ledger | what was created and is not confirmed gone; a part of `azure-places.dat` | new |
-| Comparison registry | results of the check, keyed by solver and version, computer type, processor, image digest, node program digest, app version; the only home of the status, which a run never stores | new |
+| Comparison registry | results of the check, keyed by the whole set of the spec's A6, which is defined there only; the only home of the status, which a run never stores | new |
 | Mesh gate, completion check, harvester, flow extractor | verdict and result, on local files | existing, unchanged |
 
 The first draft put `CredWriteW` in the workstation tool. It is gone: sign-in to the workstation is by Microsoft Entra ID, so there is no password to store. The second draft had sign-in, prices and the ledger in Python as well as in C#. That is gone too: two implementations of a consent gate can differ, and one cannot.
@@ -241,7 +241,7 @@ Each link names **one blob**, HTTPS only, with the least rights and its own life
 | **TB-6** image publisher → the nodes | the solver image and the node program | a changed or false image | digest built into the app; see below |
 | **TB-7** the internet ↔ nodes and VMs | network traffic | scan, brute force, data out | no public address, no inbound rule, outbound to the run storage only (Increment 3) |
 | **TB-8** this computer ↔ the relay ↔ the kept VM | the offload protocol | a relay that reads or changes; a stranger with an Azure right; a leaked token | mutual TLS 1.3 with pinned keys inside the stream, so the relay sees sizes and times; an unpaired peer is closed in the handshake; one role on one hybrid connection for each side; the token is never logged; no listening port on the VM |
-| **TB-9** the assistant's text, a file or a log → an act that spends | words | a text that approves a cost | the act is a press of a button in a current consent view; staged text has no path to it (AC-14.4); staged values are not answers (AC-14.7) |
+| **TB-9** the assistant's text, a file or a log → an act that spends | words, typed by a person, a script or a coding agent | a text that approves a cost | the act is a press of a button in a current consent view; staged text has no path to it (AC-14.4); staged values are not answers (AC-14.7) |
 
 **TB-4, the client decides.** The node writes both the files and their hash list. So a right hash proves transport and nothing more.
 
@@ -270,7 +270,7 @@ Each link names **one blob**, HTTPS only, with the least rights and its own life
 | Sidecar | none | SSH from the workstation's subnet | package sources |
 | Batch nodes | none | nothing; no SSH and no remote desktop endpoint | private endpoints of the storage and of Batch node management |
 
-By default Batch gives nodes a public address (AZA-E15). The pool therefore sets *no public addresses*, which needs a virtual network and simplified node communication (AZA-E16). The proof that a pool starts in this form is `SPIKE-AZ-BATCH-NET`. Private endpoints and a NAT gateway are taken to bill by the hour `[Inferred]`, so the consent screen shows an idle cost and never says zero.
+By default Batch gives nodes a public address (AZA-E15). The pool therefore sets *no public addresses*, which is available in some regions only and needs a virtual network, simplified node communication and a private endpoint for node management (AZA-E16). The proof that a pool starts in this form is `SPIKE-AZ-BATCH-NET`. Private endpoints and a NAT gateway are taken to bill by the hour `[Inferred]`, so the consent screen shows an idle cost and never says zero.
 
 **Administrator password.** Windows needs one at creation. The tool makes 32 random characters in memory, sends them as a secure parameter, and drops them. They are not printed, logged, stored or put on a command line. Sign-in uses Microsoft Entra ID and the login role; Owner or Contributor alone is not enough to sign in (AZA-E17). If the person is locked out, they destroy the VM and make a new one.
 
@@ -294,7 +294,7 @@ By default Batch gives nodes a public address (AZA-E15). The pool therefore sets
 4. Up to three tries in 60 s. Then `AZ-TEARDOWN-INCOMPLETE`, the entry stays, and each start tries again.
 5. Each Host VM also has a shutdown time in Azure.
 
-**The end of a use of the kept VM.** The three ends are in the spec's A9. The steps: send the deallocate request, delete Bastion and its address, read the power state back. Only *deallocated* is success; *stopped* is not, because it bills (AZ-E60). If it is not confirmed, the steps of the teardown above hold: ledger entry, `AZ-TEARDOWN-INCOMPLETE`, a new try at each start. After the end of the last job the app waits 15 minutes and asks again that no use is open. When this computer is off, the shutdown time ends the use.
+**The end of a use of the kept VM.** The three ends are in the spec's A9. After *Stop* and after the last job the steps are: send the deallocate request, delete Bastion and its address, read the power state back. Only *deallocated* is success; *stopped* is not, because it bills (AZ-E60). If it is not confirmed, the steps of the teardown above hold: ledger entry, `AZ-TEARDOWN-INCOMPLETE`, a new try at each start. After the end of the last job the app waits 15 minutes and asks again that no use is open. When this computer is off, the shutdown time ends the use, and it deallocates the VM only. The Bastion host stays and bills. At its next start the app finds it, says since when it has billed, and offers its removal. In each case the app writes the end of the last use to the record of the VM.
 
 **A clean-computer check** has one VM name with a random suffix, made for that session and written to the ledger before the create request. No code path starts a VM of a session a second time.
 
@@ -303,6 +303,10 @@ Every step can be repeated without harm.
 **Blobs.** After the client has recorded a run it deletes the run's prefix in `case` and `out`. A lifecycle rule on both containers deletes anything 7 days after the last write. Soft delete, versioning and snapshots are off. Storage is locally redundant (LRS), so data has no copy in another region. `Remove Azure setup` deletes the group `rg-cfdw-burst` only.
 
 **Region.** One region, stored at setup, used for every resource. The placement query may name others; no create request may.
+
+**Before the act** the library sends only what the closed list of the spec (before US-10) allows. The list is one table in the library, by kind of request and target, and every request passes it. An operation that starts a charge needs a token that only the button of the consent view makes, for one view and one use.
+
+**The execution record.** Where a run was made is the member `execution` of the run record: the execution record of the offload spec with the fields that the spec's A12 adds. The solver stays in the backend pin. A record without the member reads *Not recorded*.
 
 ## Journal, resume and interruptions
 
@@ -374,7 +378,7 @@ Deterministic control plane. State that counts is in Azure; the local journal an
 | AZA-E2 | The docs check runs the name check on proof files. | `tools/check-docs.py:60` (`check-proof-pii.py`) | [Verified] |
 | AZA-E3 | ADR-0014 names OpenFOAM v2512. | `docs/adr/0014-openfoam-wsl2-windows-nvidia.md:40` (`v2512`) | [Verified] |
 | AZA-E4 | ADR-0014 sets `allowSystemOperations 0` in the controlDict of an app-owned HOME. | `docs/adr/0014-openfoam-wsl2-windows-nvidia.md:46` (`allowSystemOperations 0`) | [Verified] |
-| AZA-E5 | The live reader takes a case directory on this computer. | `src/CfdWorkbench.Analysis/Studio/StudioInSituStreamer.cs:13` (`StudioStreamOptions(string CaseDirectory`) | [Verified] |
+| AZA-E5 | The live reader takes a case directory on this computer. | `src/CfdWorkbench.Analysis/Studio/StudioInSituStreamer.cs:14` (`StudioStreamOptions(string CaseDirectory`) | [Verified] |
 | AZA-E6 | A pool with a user-assigned identity is created through the management plane. | `https://learn.microsoft.com/en-us/azure/batch/managed-identity-pools`, read 2026-12-29 | [Verified] |
 | AZA-E7 | PKCE is recommended for all application types. | `https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow`, read 2026-12-29 | [Verified] |
 | AZA-E8 | An entry of the provider-key store holds at most 2,560 bytes. | `src/CfdWorkbench.Persistence/Assistant/OsCredentialStore.cs:24` (`MaxCredentialBlobBytes = 2_560`) | [Verified] |
@@ -385,9 +389,9 @@ Deterministic control plane. State that counts is in Azure; the local journal an
 | AZA-E13 | The output and error blobs need an append-blob SAS with read, add, create and write. | `https://learn.microsoft.com/en-us/azure/virtual-machines/windows/run-command-managed`, read 2026-12-29 | [Verified] |
 | AZA-E14 | A user-delegation key is valid for seven days at most. | `https://learn.microsoft.com/en-us/rest/api/storageservices/create-user-delegation-sas`, read 2026-12-29 | [Verified] |
 | AZA-E15 | By default, Batch nodes get a public address. | `https://learn.microsoft.com/en-us/azure/batch/simplified-node-communication-pool-no-public-ip`, read 2026-12-29 | [Verified] |
-| AZA-E16 | A pool with no public addresses needs a virtual network and simplified node communication. | `https://learn.microsoft.com/en-us/azure/batch/simplified-node-communication-pool-no-public-ip`, read 2026-12-29 | [Verified] |
+| AZA-E16 | A pool with no public addresses is available in select regions, and needs a virtual network, simplified node communication and a private endpoint for node management. | `https://learn.microsoft.com/en-us/azure/batch/simplified-node-communication-pool-no-public-ip`, read 2026-12-29 | [Verified] |
 | AZA-E17 | Owner or Contributor on the VM does not give the right to sign in to it; a login role does. | `https://learn.microsoft.com/en-us/entra/identity/devices/howto-vm-sign-in-azure-ad-windows`, read 2026-12-29 | [Verified] |
-| AZA-E18 | The substrate interface has a step that stages a case. | `src/CfdWorkbench.Analysis/CfdRun/ICfdRunSubstrate.cs:74` (`StageCaseAsync`) | [Verified] |
+| AZA-E18 | The substrate interface has a step that stages a case. | `src/CfdWorkbench.Analysis/CfdRun/ICfdRunSubstrate.cs:77` (`StageCaseAsync`) | [Verified] |
 | AZA-E19 | The store of CFD runs refuses a second row with the same `RunId`. | `src/CfdWorkbench.Core/CfdRun/CfdRunRecords.cs:351` (`runIds.Add(run.RunId)`) | [Verified] |
 | AZA-E20 | Managed Run Command has a default time limit of 90 minutes, and the page's example sets 100 minutes. | `https://learn.microsoft.com/en-us/azure/virtual-machines/windows/run-command-managed`, read 2026-12-29 | [Verified] |
 | AZA-E21 | The console program chooses its work by a verb, `studio` among them. | `src/CfdWorkbench.Cli/Program.cs:59` (`args[0] == "studio"`) | [Verified] |
@@ -395,7 +399,7 @@ Deterministic control plane. State that counts is in Azure; the local journal an
 ## Open items
 
 - AZ-Q1 and AZ-Q2 are decided in the spec (Ruling 386). The check that compares mesh points across the three platforms is a backlog row and is not built in this plan.
-- What remains with a stolen sign-in, and with a node that is fully taken over, is written above. The Security lens judges both, and with them the act of the repository command (spec, A3) and the relay path (TB-8).
+- What remains with a stolen sign-in, and with a node that is fully taken over, is written above. The Security lens judges both, and with them the relay path (TB-8). The act of the repository command is decided: there is none (spec, A3).
 - The document is not accepted while a criterion of the spec rests on a spike that has not run.
 
 ---
@@ -412,7 +416,7 @@ Every non-author veto is **pending**. The author clears none.
 | The model as a stager only | `ai-systems-engineer` | a path from a model's text to an act that spends | `pending` |
 | Numbers and solver contract | `cfd-numerical-verification-expert` | cloud and local results mixed without the check | `pending` |
 
-First read 2026-12-29: blocked. The fix round is Ruling 382 D4. Second read 2026-12-29: open items, fixed in the last round by Ruling 386. Round XS r5 (Ruling 401, 402, 403) reframed the document; its read is pending.
+First read 2026-12-29: blocked. The fix round is Ruling 382 D4. Second read 2026-12-29: open items, fixed in the last round by Ruling 386. Round XS r5 (Ruling 401, 402, 403) reframed the document; its eight reads are in, one fix round followed, and the delta read is pending.
 
 `GATE define-architecture · 2026-12-29 · security-identity-architect, distributed-systems-architect, cfd-numerical-verification-expert · criteria met: pending · verdict: pending · vetoes→resolution: delta read pending`
 
