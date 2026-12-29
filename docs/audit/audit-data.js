@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T22:08:48Z",
+  "generated": "2026-12-29T22:09:15Z",
   "audit": [
     {
       "actor": null,
@@ -58623,6 +58623,36 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T21:48:36Z",
       "duration_seconds": 1212.0
+    },
+    {
+      "id": "al-01MB1XKDTRB9X1HXHQXMSGWSBV",
+      "shortname": "burst first, deallocate the host vm between uses",
+      "datetime": "2026-12-29T22:09:15Z",
+      "session": "prompt-log",
+      "prompt": "burst first, deallocate the host vm between uses",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB1XKEEDDXQG4Y3WP2GJAN7F",
+      "shortname": "clean-machine validation should use a fresh vm per session",
+      "datetime": "2026-12-29T22:09:15Z",
+      "session": "prompt-log",
+      "prompt": "clean-machine validation should use a fresh vm per session",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
