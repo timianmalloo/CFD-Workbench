@@ -149,7 +149,7 @@ public static class StudioWave5SeamlessUxTests
                     [new("one", "receipts", "open", JsonSerializer.SerializeToElement(new
                     {
                         candidate = "g1:a", feasible, refusalReason = feasible ? "" : "Lift exceeds the steady limit",
-                        rows = new[] { new { dimension = "lift", value = 1.45, unit = "CL", threshold = 0.82, comparator = ">", crossed = !feasible } }
+                        rows = new[] { new { dimension = "lift", metric = "lift", value = 1.45, unit = "CL", threshold = 0.82, comparator = ">", crossed = !feasible } }
                     })),
                     new("two", "disposition", "converge", JsonSerializer.SerializeToElement(new
                     {

@@ -26,7 +26,7 @@ internal static class DesktopHarness
     internal static readonly string[] SuiteModes =
     [
         "--wave11-ai --part=1/4", "--wave11-ai --part=2/4", "--wave11-ai --part=3/4", "--wave11-ai --part=4/4",
-        "--studio-desktop --part=1/4", "--studio-desktop --part=2/4", "--studio-desktop --part=3/4", "--studio-desktop --part=4/4",
+        "--studio-desktop --part=1/6", "--studio-desktop --part=2/6", "--studio-desktop --part=3/6", "--studio-desktop --part=4/6", "--studio-desktop --part=5/6", "--studio-desktop --part=6/6",
         "--wave6-ux --part=1/2", "--wave6-ux --part=2/2",
         "--shell-window --part=2/2", "--shell-window --part=1/2", "--controller-shell",
         "--plan-canvas --part=1/3", "--plan-canvas --part=2/3", "--plan-canvas --part=3/3",

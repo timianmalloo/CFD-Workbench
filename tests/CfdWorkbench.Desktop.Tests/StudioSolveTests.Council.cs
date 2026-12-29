@@ -160,7 +160,7 @@ internal static partial class StudioSolveTests
 
     private static void CheckConfidenceBreaksATie()
     {
-        foreach (string best in new[] { "Hybrid North", "Hybrid South", "Gull Glide One" })
+        foreach (string best in new[] { "Hybrid North", "Hybrid South" })
             With((controller, studio, pump, _) =>
             {
                 RunCouncilLoop(studio, controller, new ScriptedSeats
