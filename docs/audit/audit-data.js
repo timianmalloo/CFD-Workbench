@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T17:39:10Z",
+  "generated": "2026-12-29T18:19:29Z",
   "audit": [
     {
       "actor": null,
@@ -58179,6 +58179,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T17:19:27Z",
       "duration_seconds": 1183.0
+    },
+    {
+      "id": "al-01MB1GEQBS79VPZRGN3MGA4HYT",
+      "shortname": "st-r1-setup-quick-fixes",
+      "datetime": "2026-12-29T18:19:29Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/st-r1-setup-quick-fixes into main",
+      "summary": "Wave 1 (Ruling 387, K-23): the Studio setup and run quick fixes of the forensic review and the UI punchlist - /solve asks its questions again when opened from the Live GPU verify button, the quick answer names a conflict with the brief, the start receipt says what stops a run, a persistent Solve in 3D button, the solver is checked when /solve opens, the Live GPU steady estimate is labelled, wall treatment is named beside y+, a missing confidence reads not recorded and never a stand-in number, the estimate comes from one place. Fable read of record PASS after one fix round, each check shown to fail by mutation; a Codex second read gave 13 findings, 12 confirmed, queued by Ruling 387 into ST r1b (P5 first, the depth of the quick answer second) and ST r3. Main was merged into the branch first (one DESIGN.md conflict, both copy blocks kept). The first ring was red on one source-scan guard (a click followed by an assertion with no wait, in five places of the new tests); fixed in 299220c9 with the approved wait, no exemption. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Give /solve its setup questions back and make the Studio run surface say what is true",
+      "done_when": "The Release test ring passes on the merged tree and the named Studio checks are green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T18:00:22Z",
+      "duration_seconds": 1147.0
     }
   ],
   "changes": [
