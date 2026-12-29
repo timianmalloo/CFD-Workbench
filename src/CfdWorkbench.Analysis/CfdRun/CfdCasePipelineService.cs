@@ -249,11 +249,12 @@ public sealed class CfdCasePipelineService
         }
         if (meshStep.ExitCode != 0 || meshStep.FailureReason is not null)
         {
+            var killed = meshStep.TimedOut ? await ExecuteCancelEscalationAsync(runKey, waitCap) : null;
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-MESH-FAILED",
                 meshStep.FailureReason ?? $"Meshing exited with code {meshStep.ExitCode}.");
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                 null, null, new CfdRunResources(meshStep.CheckMesh?.Cells, meshStep.Ranks, meshWatch.Elapsed.TotalMilliseconds, meshStep.CpuSeconds, meshStep.PeakRssBytes),
-                null, events, [], null);
+                null, events, [], killed);
         }
 
         // 4. MeshGate (DR-F3-1 A / DR-F2-3 / DR-F2-6) — strictly fail-closed before Solving!
@@ -462,12 +463,14 @@ public sealed class CfdCasePipelineService
 
         if (solveStep.ExitCode != 0)
         {
+            // FR-211: the runner's time limit ends wsl.exe only; the run's processes are ended inside the distro.
+            var killed = solveStep.TimedOut ? await ExecuteCancelEscalationAsync(runKey, cancelBoundedWait) : null;
             string reason = solveStep.TimedOut
                 ? string.Create(CultureInfo.InvariantCulture, $"The solve was stopped at its time limit after {solveStep.DurationMs / 3.6e6:0.0} h; its partial outputs are kept.")
                 : solveStep.FailureReason is { Length: > 0 } named ? named : $"Solver exited with code {solveStep.ExitCode}.";
             events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), "CFD-SOLVE-FAILED", reason);
             return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
-                preSolveMeshGate, null, resources, null, events, [], null);
+                preSolveMeshGate, null, resources, null, events, [], killed);
         }
 
         // Harvesting & completion oracle (COMMIT-05, RUN-03): exit 0 alone NEVER promotes to Completed!
@@ -561,7 +564,7 @@ public sealed class CfdCasePipelineService
         var sampling = now with { State = outcome.Run.CurrentState, Iteration = null, Cl = null, Cd = null, SamplingElapsed = TimeSpan.Zero };
         progress?.Report(sampling);
         var sampleWatch = Stopwatch.StartNew();
-        var sampled = SampleFlowAsync(runKey, caseDirectory, homeDirectory, capability.Backend, ct);
+        var sampled = SampleFlowAsync(runKey, caseDirectory, homeDirectory, capability.Backend, cancelBoundedWait, ct);
         if (progress is not null)
             while (await Task.WhenAny(sampled, Task.Delay(ProgressInterval, CancellationToken.None)) != sampled)
                 progress.Report(sampling with { SamplingElapsed = sampleWatch.Elapsed });
@@ -573,7 +576,7 @@ public sealed class CfdCasePipelineService
     /// is returned by name (<see cref="FlowFieldSampling.FailedCode"/>, words that name the velocity sampling) and recorded as the
     /// <c>cfd.flow-sample</c> event; the flow view then keeps its reason that the run did not sample the velocity.
     /// </summary>
-    private async Task<CfdFlowSample> SampleFlowAsync(string runKey, string caseDirectory, string homeDirectory, CfdBackendKind backend, CancellationToken ct)
+    private async Task<CfdFlowSample> SampleFlowAsync(string runKey, string caseDirectory, string homeDirectory, CfdBackendKind backend, TimeSpan boundedWait, CancellationToken ct)
     {
         var watch = Stopwatch.StartNew();
         CfdFlowSample sample;
@@ -581,6 +584,7 @@ public sealed class CfdCasePipelineService
         {
             string time = await Task.Run(() => FlowFieldSampling.WriteDictionary(caseDirectory), CancellationToken.None);
             var step = await substrate.ExecuteStepAsync(new SubstrateStepRequest(runKey, caseDirectory, homeDirectory, backend, SubstrateStepKind.SampleFlow), ct);
+            if (step.TimedOut || step.Cancelled) await ExecuteCancelEscalationAsync(runKey, boundedWait);
             sample = FlowFieldSampling.Judge(caseDirectory, time, step);
         }
         catch (ContractError e)
