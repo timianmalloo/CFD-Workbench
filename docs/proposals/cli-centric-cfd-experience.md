@@ -26,6 +26,8 @@ summary: >-
   bidirectional CLI-shell and CAD Precision mutations over one FoilDSL 4.3 authority, live OpenFOAM
   streaming telemetry, superior in-app 3D flow visualization, formal proof gates across all stages,
   and progressive discoverable guidance built atop existing C#/.NET 10 primitives.
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
 ---
 
 # Proposal: Streamlined CLI-Centric, Spec- and Proof-Driven CFD Experience

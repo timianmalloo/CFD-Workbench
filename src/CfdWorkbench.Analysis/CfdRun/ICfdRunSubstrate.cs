@@ -22,6 +22,8 @@ public sealed record SubstrateStageResult(
     string? ErrorCode = null,
     string? ErrorReason = null);
 
+/// <summary>One step to run. <paramref name="RootChordMeters"/> is the chord a mesh step reports the domain extents in (Ruling 379); without
+/// it they are not measured and the gate refuses the mesh.</summary>
 public sealed record SubstrateStepRequest(
     string RunKey,
     string CaseDirectory,
@@ -30,7 +32,8 @@ public sealed record SubstrateStepRequest(
     SubstrateStepKind Step,
     IReadOnlyList<string>? TypedArgs = null,
     bool StartFromLatestTime = false,
-    TimeSpan? Timeout = null);
+    TimeSpan? Timeout = null,
+    double? RootChordMeters = null);
 
 /// <summary>
 /// One substrate step. <paramref name="PeakRssBytes"/> is read inside the distro (GNU time's ru_maxrss) and, like <paramref name="CpuSeconds"/>, is null when
@@ -112,12 +115,20 @@ public interface ICfdRunSubstrate
 /// </summary>
 public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
 {
+    /// <summary>How long a cancelled solve may take to write its last state and stop by itself before it is terminated.</summary>
+    // simplify: 2 s, so with the runner's 2 s grace the solver ends inside the spec's 5 s (cli-centric-cfd-studio.md, Stop Run). A large
+    // case may not finish its write in that time; raise it when a ruling lets a cancel take longer.
+    internal static readonly TimeSpan WriteNowWait = TimeSpan.FromSeconds(2);
+
     private readonly SolverLauncher launcher;
     private readonly IProcessRunner processRunner;
     private readonly SetupOs hostOs;
     private readonly string appDataRoot;
     private readonly string activationPathOrDistro;
-    private readonly ConcurrentDictionary<string, CancellationTokenSource> activeRuns = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, ActiveStep> activeRuns = new(StringComparer.Ordinal);
+
+    /// <summary>A step that is running: its cancel, and the task that completes when it has ended.</summary>
+    private sealed record ActiveStep(CancellationTokenSource Cancel, TaskCompletionSource Ended);
 
     public LocalCfdRunSubstrate(
         string appDataRoot,
@@ -172,7 +183,8 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
                 $"Backend {request.Backend} is not supported; the only backend is OpenFOAM ESI v2512 in WSL2 (ADR-0014).");
 
         using var runCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        activeRuns[request.RunKey] = runCts;
+        var active = new ActiveStep(runCts, new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        activeRuns[request.RunKey] = active;
         var watch = Stopwatch.StartNew();
         try
         {
@@ -183,7 +195,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
                 SubstrateStepKind.SampleFlow => await SampleFlowAsync(request, runCts.Token).ConfigureAwait(false),
                 _ => File.Exists(Path.Combine(request.CaseDirectory, StructuredCase.DecomposeParDictPath))
                     ? await ParallelSolveAsync(request, runCts.Token).ConfigureAwait(false)
-                    : await RunAppAsync(request, OpenFoamApp.SimpleFoam, request.TypedArgs, runCts.Token).ConfigureAwait(false)
+                    : await RunSolverAsync(request, OpenFoamApp.SimpleFoam, request.TypedArgs, runCts.Token).ConfigureAwait(false)
             };
         }
         catch (OperationCanceledException)
@@ -194,6 +206,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         finally
         {
             activeRuns.TryRemove(request.RunKey, out _);
+            active.Ended.SetResult();
         }
     }
 
@@ -325,7 +338,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             if (Failed(decompose)) return Combine(done, decompose);
         }
         string ranks = StructuredCase.Ranks.ToString(CultureInfo.InvariantCulture);
-        var solve = await RunAppAsync(request with { Timeout = request.Timeout ?? StructuredCase.SolveTimeout }, OpenFoamApp.MpiRun,
+        var solve = await RunSolverAsync(request with { Timeout = request.Timeout ?? StructuredCase.SolveTimeout }, OpenFoamApp.MpiRun,
             ["--allow-run-as-root", "-np", ranks, SolverLauncherPolicy.BinaryName(OpenFoamApp.SimpleFoam), "-parallel", .. request.TypedArgs ?? []],
             ct).ConfigureAwait(false);
         done.Add(solve);
@@ -338,6 +351,47 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         }
         long? peak = done.Any(s => s.PeakRssBytes is null) ? null : done.Max(s => s.PeakRssBytes);
         return solve with { DurationMs = done.Sum(s => s.DurationMs), PeakRssBytes = peak, Ranks = StructuredCase.Ranks };
+    }
+
+    /// <summary>
+    /// Runs the solver. A cancel first asks it to write its last state and stop (<see cref="AskToWriteAsync"/>) and gives it
+    /// <see cref="WriteNowWait"/> in all; only then is the process ended (FR-211).
+    /// </summary>
+    private async Task<SubstrateProcessResult> RunSolverAsync(SubstrateStepRequest request, OpenFoamApp app, IReadOnlyList<string>? typedArgs, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var end = new CancellationTokenSource();
+        var running = RunAppAsync(request, app, typedArgs, end.Token);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var registration = ct.Register(() => cancelled.TrySetResult());
+        if (await Task.WhenAny(running, cancelled.Task).ConfigureAwait(false) == running) return await running.ConfigureAwait(false);
+
+        var limit = Task.Delay(WriteNowWait, CancellationToken.None);
+        var asked = AskToWriteAsync(request.RunKey);
+        if (await Task.WhenAny(asked, limit).ConfigureAwait(false) == asked && await asked.ConfigureAwait(false))
+            await Task.WhenAny(running, limit).ConfigureAwait(false);
+        await end.CancelAsync().ConfigureAwait(false);
+        return await running.ConfigureAwait(false) with { Cancelled = true };
+    }
+
+    /// <summary>
+    /// Sends the run's stopAtWriteNowSignal to its simpleFoam processes: they write the current state and end. The pattern is anchored to
+    /// the process that is simpleFoam, because the signal ends mpirun and the wrappers, whose command lines hold the run key too.
+    /// False when no solver took it (none has started, or the distro did not answer).
+    /// </summary>
+    private async Task<bool> AskToWriteAsync(string runKey)
+    {
+        if (hostOs != SetupOs.Windows) return false;
+        try
+        {
+            var sent = await DistroAsync(["/usr/bin/pkill", "-" + SolverLauncherPolicy.StopAtWriteNowSignal.ToString(CultureInfo.InvariantCulture),
+                "-f", "--", "^([^ ]*/)?" + SolverLauncherPolicy.BinaryName(OpenFoamApp.SimpleFoam) + " .*" + runKey], CancellationToken.None).ConfigureAwait(false);
+            return sent.ExitCode == 0;
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            return false;   // wsl.exe did not start: the cancel goes on to end the process
+        }
     }
 
     /// <summary>FR-114: the solver ended cleanly and reconstructPar did not, so the record names reconstructPar, not the solver.</summary>
@@ -378,10 +432,10 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         catch (ContractError) { return combined; }   // no parse -> no metrics -> the pipeline fails closed (MESH-GATE-FAIL)
 
         // Reading the mesh back only reads, so a cancel does not wait for it.
-        return await Task.Run(() => Measure(request.CaseDirectory, combined, summary), ct).WaitAsync(ct).ConfigureAwait(false);
+        return await Task.Run(() => Measure(request.CaseDirectory, combined, summary, request.RootChordMeters), ct).WaitAsync(ct).ConfigureAwait(false);
     }
 
-    private static SubstrateProcessResult Measure(string dir, SubstrateProcessResult combined, CheckMeshSummary summary)
+    private static SubstrateProcessResult Measure(string dir, SubstrateProcessResult combined, CheckMeshSummary summary, double? rootChord)
     {
         // Streamed from disk: read whole into strings, the 11.6 M-cell faces file (1.23 GB) threw an OverflowException (FR-074).
         PolyMeshData? poly = ReadPolyMesh(Path.Combine(dir, "constant", "polyMesh"));
@@ -393,7 +447,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             : null;
         return combined with
         {
-            ObservedMeshMetrics = BuildMetrics(summary, layers, geometry),
+            ObservedMeshMetrics = BuildMetrics(summary, layers, geometry, rootChord),
             CheckMesh = summary,
             WingLayers = layers,
             WingPatchAreaSquareMeters = area
@@ -419,15 +473,15 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     /// internal and boundary from the safe side), face weight and the failed checks by name. The mesh itself gives the
     /// layers, the measured expansion ratio (p95 over the wing's columns), the regions and the determinant split by layer
     /// and core cells (PolyMeshProbe); without the per-cell field the split is "not computed" and both stay NaN, never
-    /// the same global minimum. Domain extents are the domain box vs the wing patch box, in wing-patch chords. A missing
+    /// the same global minimum. Domain extents are the X gaps from the wing patch box to the domain
+    /// box, in root chords (Rulings 375 and 379): the patch box's X extent grows with sweep and is no chord. A missing
     /// measure is NaN or null, which the gate refuses.
     /// </summary>
-    internal static MeshMetrics BuildMetrics(CheckMeshSummary s, WallLayerReport? layers, WingGeometryDeviation? geometry)
+    internal static MeshMetrics BuildMetrics(CheckMeshSummary s, WallLayerReport? layers, WingGeometryDeviation? geometry, double? rootChord)
     {
         double upstream = double.NaN, downstream = double.NaN;
-        if (s.WingBounds is { } w && w.MaxX - w.MinX > 0)
+        if (s.WingBounds is { } w && rootChord is { } chord && double.IsFinite(chord) && chord > 0)
         {
-            double chord = w.MaxX - w.MinX;
             upstream = (w.MinX - s.DomainBounds.MinX) / chord;
             downstream = (s.DomainBounds.MaxX - w.MaxX) / chord;
         }
@@ -493,19 +547,20 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     }
 
     /// <summary>
-    /// Cancel inside the distro: SIGTERM to every process whose command line holds the run key, a bounded wait, then
-    /// SIGKILL to any survivor (<see cref="SubstrateCancelResult.TreeKillEscalated"/> is true only then), then a scan.
+    /// Cancel inside the distro. A step that still runs is cancelled and ends first (a solve is asked to write its last state, FR-211).
+    /// Then SIGTERM to every process whose command line holds the run key, a bounded wait, then SIGKILL to any survivor (<see cref="SubstrateCancelResult.TreeKillEscalated"/> is true only then), then a scan.
     /// </summary>
     public async Task<SubstrateCancelResult> CancelRunAsync(string runKey, TimeSpan boundedWait, CancellationToken ct)
     {
         SolverLauncherPolicy.ValidateRunKey(runKey);
         var sw = Stopwatch.StartNew();
         bool killSent = false;
-        if (activeRuns.TryGetValue(runKey, out var cts))
+        if (activeRuns.TryGetValue(runKey, out var active))
         {
             killSent = true;
-            try { await cts.CancelAsync().ConfigureAwait(false); }
+            try { await active.Cancel.CancelAsync().ConfigureAwait(false); }
             catch (ObjectDisposedException) { }
+            await Task.WhenAny(active.Ended.Task, Task.Delay(WriteNowWait + boundedWait, ct)).ConfigureAwait(false);
         }
 
         if (hostOs != SetupOs.Windows)

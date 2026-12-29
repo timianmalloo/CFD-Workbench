@@ -404,3 +404,30 @@ Every implementation slice must record observed-red then observed-green receipts
 ## Gate Record
 
 `GATE define-architecture · 2026-11-19 · author w5-kernel-arch (Peer Mode) · independent Adversary review PENDING (w5-verifier: Enterprise Architect + Computational Geometry + Security) · verdict PENDING · hard vetoes (Security, Computational Geometry, Data & Persistence) NOT SELF-CLEARED.`
+
+## As built (2026-12-29)
+
+Read against source at commit `74e20f75`. This document is still `proposed`: this section records what exists, and accepts nothing.
+
+**Text above that is older than the code** (kept as the record of 2026-11-19):
+
+- §5, first paragraph: no product code until both spikes have run. `SPIKE-CAD-01` has run and the writers exist. `SPIKE-CAD-02` has not run.
+- §5.2: the two CAM systems are to be named by the operator. Ruling 273 named them.
+- §6.1, and the worker rows of §6.3 and §6.4: they describe the OCCT worker of Option A. It was not built.
+- §7.1 item 5: the CLI has one `--format step` with `--step-variant`, not a second format `step-surfaces`.
+- §7.3, Phases 1 to 3: the CLI formats and the dialog rows exist. The dialog keeps them closed behind the gate.
+
+The rule at the end of §5.2 still holds: no receipt, no STEP or 3DM in the dialog.
+
+| Claim | Citation | Confidence |
+|---|---|---|
+| Core has a pure C# STEP AP203 writer (Option B) | `src/CfdWorkbench.Core/StepAp203Export.cs:7` (`Pure-C# Option B`); `src/CfdWorkbench.Core/StepAp203Export.cs:12` (`class StepAp203Export`) | Verified |
+| Core has a Rhino 3DM writer on the `Rhino3dm` package | `src/CfdWorkbench.Core/Rhino3dmExport.cs:43` (`exporter`); `src/CfdWorkbench.Core/Rhino3dmExport.cs:48` (`class Rhino3dmExport`); `src/CfdWorkbench.Core/CfdWorkbench.Core.csproj:10` (`Rhino3dm`) | Verified |
+| The CLI writes both formats and picks the STEP variant with its own option | `src/CfdWorkbench.Cli/ExportVerb.cs:92` (`"step" => ExportFormat.Step`); `src/CfdWorkbench.Cli/ExportVerb.cs:93` (`"3dm" => ExportFormat.ThreeDm`); `src/CfdWorkbench.Cli/ExportVerb.cs:27` (`--step-variant closed`) | Verified |
+| Without a readable receipt, `CadExportReleaseGate` returns its closed state for STEP and 3DM | `src/CfdWorkbench.Analysis/Export/CadExportReleaseGate.cs:26` (`DefaultReceiptRelativePath`); `src/CfdWorkbench.Analysis/Export/CadExportReleaseGate.cs:41` (`StepUnlocked: false`); `src/CfdWorkbench.Analysis/Export/CadExportReleaseGate.cs:42` (`ThreeDmUnlocked: false`); `src/CfdWorkbench.Analysis/Export/CadExportReleaseGate.cs:55` (`candidate is null ? Gated`) | Verified |
+| The export dialog offers STEP and 3DM only when the gate is open | `src/CfdWorkbench.Desktop/ExportDialog.axaml.cs:48` (`session.CadGate.StepUnlocked`); `src/CfdWorkbench.Desktop/ExportDialog.axaml.cs:64` (`session.CadGate.ThreeDmUnlocked`) | Verified |
+| Ruling 270 keeps ADR-0013 proposed until both spikes have given their evidence | `docs/notes/rulings.md:2019` (`ADR-0013 remains proposed until SPIKE-CAD-01 and SPIKE-CAD-02 exit evidence`) | Verified |
+| Ruling 273 names the readers and keeps STEP closed until the receipt exists | `docs/notes/rulings.md:2037` (`governed by Autodesk Fusion, FreeCAD CAM (Path), and Vectric VCarve/Aspire, plus Rhino 8`); `docs/notes/rulings.md:2037` (`production STEP export stays behind COPY-481 until`) | Verified |
+| `SPIKE-CAD-02` is open: its runbook says that the receipt is absent on purpose, and no `cad-open-measure.json` is tracked in the repository (a search of the tracked files finds none); FR-018 tracks it | `docs/proof/cad-export-measure/README.md:18` (`intentionally absent`); `docs/backlog/forensic-review-rev1.md:69` (`FR-018`) | Verified |
+| No OCCT worker exists in the product (a search of `src/` for `cfdw-step-worker` finds none) | — | Inferred |
+| Fusion, the two CAM systems and Rhino 8 read the written files correctly | — | Flagged |

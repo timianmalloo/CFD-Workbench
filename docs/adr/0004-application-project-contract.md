@@ -12,7 +12,7 @@ links:
   - {to: proof-application-contracts, rel: tested-by}
   - {to: review-application-core, rel: tested-by}
   - {to: rulings, rel: depends-on}
-review-by: 2026-12-23
+review-by: none while accepted
 summary: >-
   Records Owner-approved unshipped native-v1 policy for durable rail edit receipts, bounded immutable history,
   exact numeric resource admission and fail-closed platform persistence. Independent executable-contract

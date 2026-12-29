@@ -86,3 +86,24 @@ validation of a hydrofoil.
 | Completed | Remaining | Best next action |
 |---|---|---|
 | Boundary, task model and policy | Execute and verify each slice | Review the shared fixture before parallel implementation |
+
+## As built (2026-12-29)
+
+Read against source at commit `74e20f75`. This document is still `proposed`: this section records what exists, and accepts nothing.
+
+The producer, the evidence contract and the CLI decision exist. The table at the end of the text above, which says that each
+slice is still to be executed, is older than they are. Measured times stay in their proof folders; none is repeated here.
+
+| Claim | Citation | Confidence |
+|---|---|---|
+| The producer has the actions probe, pilot and calibrate | `tools/solver_time/__main__.py:16` (`("probe", "pilot", "calibrate")`) | Verified |
+| The producer runs under an exclusive lease, which it takes by creating a file that must not exist | `tools/solver_time/campaign.py:122` (`runner.lease(lock)`); `tools/solver_time/runner.py:23` (`busy.open("x"`) | Verified |
+| A receipt never replaces an earlier one | `tools/solver_time/campaign.py:16` (`Never replace a previous receipt`); `tools/solver_time/campaign.py:18` (`temp.open("x"`); `tools/solver_time/campaign.py:23` (`os.link(temp, path)`) | Verified |
+| Producer and consumer share the packet version `cfdw.solver-time/1`, and the consumer refuses unknown members | `tools/solver_time/campaign.py:47` (`cfdw.solver-time/1`); `src/CfdWorkbench.Core/SolverTime/TimingEvidence.cs:57` (`cfdw.solver-time/1`); `src/CfdWorkbench.Core/SolverTime/TimingEvidence.cs:40` (`JsonUnmappedMemberHandling.Disallow`) | Verified |
+| The decision is a Core function, and the CLI verb `solver-time select` prints it | `src/CfdWorkbench.Core/SolverTime/SolverSelector.cs:22` (`Selection Select(`); `src/CfdWorkbench.Cli/SolverTime/SolverTimeVerb.cs:28` (`SolverSelector.Select`); `src/CfdWorkbench.Cli/Program.cs:54` (`SolverTimeVerb.RunAsync`) | Verified |
+| A solver requirement filters the set after the full campaign is admitted (S6) | `src/CfdWorkbench.Core/SolverTime/SolverSelector.cs:58` (`Only the competition is solver-specific`); `src/CfdWorkbench.Core/SolverTime/SolverSelector.cs:59` (`!r.Matches(requiredSolver)`) | Verified |
+| The section diagnostic does not rank routes, and the root-section proof is a separate tool | `tools/solver_time/section.py:1` (`Non-ranking NACA 0012 L6 diagnostic`); `tools/solver_time/root_section.py:1` (`Conditional proof for the one sealed Workbench root section`) | Verified |
+| The desktop Run area shows a fixed sentence that points to the CLI report | `src/CfdWorkbench.Desktop/Run/RunCopy.cs:43` (`SolverTimeAdvice`); `src/CfdWorkbench.Desktop/Run/RunWorkspaceView.axaml.cs:74` (`RunCopy.SolverTimeAdvice`) | Verified |
+| The product refuses every backend other than OpenFOAM with a typed code | `src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs:142` (`CfdBackendKind.OpenFoamEsi`); `src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs:144` (`CFD-BACKEND-UNSUPPORTED`) | Verified |
+| Ruling 309 D2 says that SU2 is not a supported backend, and Ruling 374 leaves it in force | `docs/notes/rulings.md:2253` (`SU2 is not a supported backend`); `docs/notes/rulings.md:3317` (`Ruling 309 D2 is not amended and stays in force for the product`) | Verified |
+| The exits of waves 1 to 3 were met; this read opened the code and not the receipts | — | Flagged |

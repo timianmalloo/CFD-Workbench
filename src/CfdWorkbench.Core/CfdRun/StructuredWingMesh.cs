@@ -364,6 +364,12 @@ public static class StructuredWingMesh
             : source;
     }
 
+    /// <summary>The root section's X length (m): the chord the domain is sized by and the mesh gate measures it in (Ruling 379).</summary>
+    public static double RootChordMeters(byte[] source) =>
+        RootChordMeters(Placement.PlacedSections(source, [0.0], Placement.ChordGrid(2001))[0]);
+
+    private static double RootChordMeters(PlacedSection root) => root.Upper[^1].X - root.Upper[0].X;
+
     public static StructuredWingMeshData Build(byte[] source, double firstLayerHeightMeters, DomainExtents domain, Options? options = null,
         CancellationToken cancellation = default)
     {
@@ -381,7 +387,7 @@ public static class StructuredWingMesh
         // 1. Chord fractions from the root section's upper-surface arc length (one set for every station and both surfaces).
         var ends = Placement.PlacedSections(source, [0.0, 1.0], Placement.ChordGrid(2001), cancellation);
         var fine = ends[0];
-        double rootChord = fine.Upper[^1].X - fine.Upper[0].X, rawTipChord = ends[1].Upper[^1].X - ends[1].Upper[0].X;
+        double rootChord = RootChordMeters(fine), rawTipChord = ends[1].Upper[^1].X - ends[1].Upper[0].X;
         Guard.Require(rootChord > 0, "CFD-CASE-NONFINITE");
         if (!(rawTipChord >= 1e-3)) throw new ContractError("CFD-MESH-TIP", "The structured wing mesh needs a tip chord of at least 1 mm.");
         double rawTipHalfZ = 0.5 * Enumerable.Range(0, Math.Min(ends[1].Upper.Count, ends[1].Lower.Count)).Max(i => ends[1].Upper[i].Z - ends[1].Lower[i].Z);

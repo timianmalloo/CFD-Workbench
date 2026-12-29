@@ -3,8 +3,8 @@
 
 Fails any tracked text file that carries
   * a Windows home path (a drive letter, a Users directory and an account name, in backslash,
-    JSON-escaped, forward-slash or /mnt/<drive> form) whose account is not a placeholder
-    (%USERPROFILE%, $HOME, <name>, <user>, ...), or
+    JSON-escaped, forward-slash, WSL /mnt/<drive>, Git bash /<drive> or /cygdrive/<drive> form) whose account
+    is not a placeholder (%USERPROFILE%, $HOME, <name>, <user>, ...), or
   * a machine SID (S-1-5-21-<n>-<n>-<n>, optional RID) -- write S-1-5-21-<machine>-<RID> instead, or
   * a machine hostname (Ruling 181 (5)): a Windows default name (DESKTOP-/LAPTOP- plus 7, WIN- plus 11),
     COMPUTERNAME=<name>, "MachineName": "<name>", a systeminfo "Host Name:" line, a UNC host prefix, or a
@@ -12,7 +12,9 @@ Fails any tracked text file that carries
     this machine's own name (socket.gethostname, its short form, platform.node, COMPUTERNAME on Windows),
     always checked with no setting, case-insensitively (rule hostname:own-host; Ruling 213).
     Write <host>, <machine> or %COMPUTERNAME% instead. Hits print the name masked (first two characters).
-A home with no drive prefix (/Users/<name>) is out of scope and never fires.
+A home with no drive prefix (/Users/<name>) is out of scope and never fires. A lower-case drive letter glued to a
+letter before it is caught only when a backslash follows the colon: its forward-slash form reads like the end of a URI
+scheme (file:///...), so it stays out. A Git bash form inside a longer path (src/c/...) does not fire.
 
 Ring: fast (every push), run from tools/check-docs.py. Reads tracked plus untracked, non-ignored files (GATE-BEFORE-ADD). Cost: one pass over `git ls-files`
 (measured and recorded in docs/proof/pii/red-first.md). Git history is not rewritten
@@ -36,9 +38,9 @@ from pathlib import Path
 
 from gate_files import worktree_files
 
-# A drive-letter or /mnt/<x> prefix is what separates a Windows home from a POSIX one.
+# A drive prefix (x:, /mnt/x, /cygdrive/x or a leading /x) is what separates a Windows home from a POSIX one.
 WIN_USER = re.compile(
-    r"(?:\b[A-Za-z]:|/mnt/[a-z])(?:\\\\|\\|/)+Users(?:\\\\|\\|/)+([^\\/\s\"'`<>|*?:;,)\]}]+|<[^>\s]*>)",
+    r"(?:\b[A-Za-z]:|(?-i:[A-Z]):|[a-z]:(?=\\)|(?:/mnt|/cygdrive|(?<![\w.~-]))/[a-z])(?:\\\\|\\|/)+Users(?:\\\\|\\|/)+([^\\/\s\"'`<>|*?:;,)\]}]+|<[^>\s]*>)",
     re.IGNORECASE,
 )
 SID = re.compile(r"S-1-5-21-\d+-\d+-\d+(?:-\d+)?")
@@ -148,9 +150,10 @@ def scan_text(text: str, literals: list[str] | None = None, own_hosts: list[str]
     for lit in own_hostnames() if own_hosts is None else own_hosts:
         if re.search(_TOK + re.escape(lit) + r"(?![A-Za-z0-9])", text, re.IGNORECASE):
             hits.append(f"hostname:own-host:{mask(lit)}")
-    for m in WIN_USER.finditer(text):
-        if not is_placeholder(m.group(1)):
-            hits.append(f"windows-user-path:{m.group(0)}")
+    if "users" in text.lower():  # cheap pre-filter: the pattern has no literal start
+        for m in WIN_USER.finditer(text):
+            if not is_placeholder(m.group(1)):
+                hits.append(f"windows-user-path:{m.group(0)}")
     for m in SID.finditer(text):
         hits.append(f"machine-sid:{m.group(0)}")
     return hits
@@ -250,11 +253,22 @@ def self_test() -> int:
         "forward": f"C:/{u}/{who}/.gitconfig",
         "wsl": f"/mnt/c/{u}/{who}/AppData",
         "lowercase": f"c:{bs}users{bs}{who}{bs}x",
+        "glued-drive": f"^aC:{bs}{u}{bs}{who}{bs}AppData",
+        "glued lower-case drive": f"^ac:{bs}{u}{bs}{who}{bs}AppData",
+        "glued lower-case drive json-escaped": f"^ac:{jbs}{u}{jbs}{who}{jbs}AppData",
+        "git bash": f"cd /c/{u}/{who}/AppData",
+        "git bash upper-case drive": f"cd /C/{u}/{who}/AppData",
+        "cygdrive": f"cd /cygdrive/c/{u}/{who}/AppData",
         "sid": f"owner {sid}-1001",
         "sid-no-rid": sid,
     }
     clean = {
-        "mac home": f"/{u}/mallalieut/projects/CFD-Workbench",
+        "mac home": f"/{u}/{who}/projects/CFD-Workbench",
+        "file uri": f"file:///{u}/{who}/projects/CFD-Workbench",
+        "git bash no users directory": "/c/Projects/CFD-Workbench/tools",
+        "posix home": f"/home/{who}/projects/CFD-Workbench",
+        "git bash placeholder": f"/c/{u}/<name>/AppData and /c/{u}/$USER/AppData",
+        "users directory inside a longer path": f"src/c/{u}/{who}/x and ./c/{u}/{who}/x and ~/c/{u}/{who}/x",
         "userprofile": f"%USERPROFILE%{bs}AppData{bs}Local",
         "home": "$HOME/AppData/Local",  # machine-path-ok: clean-text fixture, a placeholder
         "name placeholder": f"C:{bs}{u}{bs}<name>{bs}x and C:{jbs}{u}{jbs}<user>{jbs}y",

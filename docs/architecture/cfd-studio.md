@@ -25,11 +25,15 @@ summary: >-
   3D slice drag) side viewport, Tier-0/1 coupled composite-beam stiffness sizing, live WSL2 OpenFOAM
   v2512 ParaView-free flow extraction, five deterministic proof gates (P1-P5), and a 1-click Manual
   Workbench toggle over one shared FoilDSL 4.3 AuthoringSession, delivered in three vertical waves.
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
+  - { by: adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport, on: 2026-12-29, reason: "Amendment 1: the type allowlist and the surface write cadence follow Ruling 363 and cfd-studio section 9." }
+  - { by: adr-foildsl-authority, on: 2026-12-29, reason: "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code." }
 ---
 
 # Architecture: CFD Studio v2 (`studio/v2-cli-centric`)
 
-- **Status:** Draft (submitted for independent Owner `Gemini 4 Carbon` & Architect Council Stage-4 gate)
+- **Status:** Accepted (Ruling 328, 2026-12-13; confirmed by Ruling 385, 2026-12-29)
 - **Tier:** T2
 - **Driving spec:** [`../specs/cli-centric-cfd-studio.md`](../specs/cli-centric-cfd-studio.md) (`STU-01`..`STU-08`, `UX-STU-1`..`UX-STU-6`)
 - **Author(s) / date:** Coordinator (`Gemini 4 Neon`) & Peer Council / 2026-12-12
@@ -213,8 +217,30 @@ flowchart TB
 
 ## 10. Status & Next Action
 
+**As built on 2026-12-29:** Ruling 328 held the Stage-4 gate and Ruling 330 signed off Waves 1 to 3 (`docs/notes/rulings.md:2380`). The table below is history.
+
 | | |
 |---|---|
 | **Completed** | Top-level architecture (`docs/architecture/cfd-studio.md`), Stage-3 runtime/numerical spikes (`docs/proof/cfd-studio-spikes.md`), load-bearing ADRs (`ADR-0015`, `ADR-0016`, `ADR-0017`), and 3-wave vertical delivery plan. |
 | **Remaining** | Independent Owner (`Gemini 4 Carbon`) Stage-4 gate ruling → `/prepare-for-coordination` (`docs/coordination/cfd-studio-v2.md`) → `/execute-with-coordination` across Waves 1, 2, and 3. |
 | **Best next action** | Convene independent Owner (`Gemini 4 Carbon`) adversary review to clear Security, Distributed Systems, and Data & Persistence hard vetoes and accept `ADR-0015..0017`, then emit the coordination plan and dispatch Wave 1. |
+
+## As built
+
+Re-checked against source at commit `1a2cfc28`. The old `Verified` labels in §4 were prior claims, not evidence for this sweep.
+
+| Claim | Citation | Confidence |
+|---|---|---|
+| `Envelope.Studio` holds optional `StudioSessionRecord` (`FoilReqs`, `SimReqs`) | `src/CfdWorkbench.Core/AuthoringSession.cs:48` (`StudioSessionRecord? Studio`); `src/CfdWorkbench.Core/Studio/StudioContracts.cs:498` (`StudioSessionRecord`) | Verified |
+| `Analysis` calls no `Core` edit verb or `ProfileAt` (PE metadata check) | `tests/CfdWorkbench.Analysis.Tests/ArchitectureTests.cs:14` (`BannedPrefixes`); `tests/CfdWorkbench.Analysis.Tests/ArchitectureTests.cs:13` (`ProfileAt`); `tests/CfdWorkbench.Analysis.Tests/ArchitectureTests.cs:17` (`Architecture_AnalysisAssembly_NoEditVerbsNoProfileAt`) | Verified |
+| `OpenFoamCaseEmitter.TypesAllowed` has 25 entries including `nutUSpaldingWallFunction` (ADR-0016 Amendment 1 names the entry; its Context keeps the older 24-type count) | `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:9` (`25-entry TYPES_ALLOWED`); `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:33` (`nutUSpaldingWallFunction`) | Verified |
+| `StudioSolvePlan.SurfaceInterval` is fixed at `500` iterations (matching §9; ADR-0016 Amendment 1 replaces the `100–250` range of its decision 1) | `src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs:36` (`SurfaceInterval = 500`); `src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs:80` (`InSituInterval != SurfaceInterval`) | Verified |
+| `StudioInSituStreamer` defaults to a 1-second poll interval over OpenFOAM `postProcessing` files | `src/CfdWorkbench.Analysis/Studio/StudioInSituStreamer.cs:15` (`TimeSpan.FromSeconds(1)`); `src/CfdWorkbench.Analysis/Studio/StudioInSituStreamer.cs:66` (`FlowArtifactExtractor.ReadTelemetry`); `src/CfdWorkbench.Analysis/Studio/FlowArtifactExtractor.cs:81` (`postProcessing`) | Verified |
+| `FlowArtifactExtractor` exists in `Analysis/Studio` | `src/CfdWorkbench.Analysis/Studio/FlowArtifactExtractor.cs:88` (`class FlowArtifactExtractor`) | Verified |
+| `StiffnessSizingEngine` uses `ElementCount = 20` in pure `Core/Studio` | `src/CfdWorkbench.Core/Studio/StiffnessSizingEngine.cs:12` (`ElementCount = 20`) | Verified |
+| `StudioFlowViewportControl` renders via `SkiaSharp` under `Avalonia.Desktop` `11.3.14` | `src/CfdWorkbench.Desktop/Studio/StudioFlowViewportControl.cs:3815` (`canvas.DrawVertices`); `src/CfdWorkbench.Desktop/CfdWorkbench.Desktop.csproj:14` (`Avalonia.Desktop`) | Verified |
+| `ShellHost` exposes `ToggleStudioMode` and `SwitchToStudio` via `SetStudioMode` | `src/CfdWorkbench.Desktop/Shell/ShellHost.cs:1116` (`ToggleStudioMode`); `src/CfdWorkbench.Desktop/Shell/ShellHost.cs:1119` (`SwitchToStudio`) | Verified |
+| `RouteCatalogue.WslDistroName` is neutral `cfdw-openfoam2512`, with `cfdw-openfoam2512-arm64` kept only as legacy fallback (not the sole distro as §1/§4 say) | `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:30` (`WslDistroName`); `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:33` (`LegacyArm64WslDistroName`) | Verified |
+| `CfdWorkbench.Core.csproj` pins `Rhino3dm` `8.35.0`, so the "zero new NuGet packages" statement holds only for the SkiaSharp viewport, not the whole repo | `src/CfdWorkbench.Core/CfdWorkbench.Core.csproj:10` (`Rhino3dm`) | Verified |
+| `tools/check-event-subscribers.py` checks that every C# `event` declared under `src/` has a `<name> +=` subscriber under `src/` (ignoring test subscriptions) except the four entries in `ALLOWED`, and fails on stale `ALLOWED` entries | `tools/check-event-subscribers.py:2` (`every event declared in src/ has a subscriber in src/`); `tools/check-event-subscribers.py:38` (`ALLOWED`); `tools/check-event-subscribers.py:59` (`subscribed =`) | Verified |
+| Runtime latencies (`<= 200 ms` launch, `<= 50 ms` toggle, `0.09 ms` beam, `< 3%` I/O overhead) were not re-measured in this sweep | — | Flagged |

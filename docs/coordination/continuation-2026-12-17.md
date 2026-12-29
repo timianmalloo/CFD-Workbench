@@ -2,7 +2,7 @@
 id: coordination-continuation-2026-12-17
 title: "Continuation plan - the CLI and solver end-to-end wave, paused 2026-12-17 for travel"
 type: plan
-status: active
+status: superseded
 owner: "@claude-e2e-coordinator"
 tags: [coordination, continuation, cfd, studio]
 links:

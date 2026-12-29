@@ -14,6 +14,8 @@ review-by: "2027-01-15"
 summary: >-
   Keep local timing records as immutable evidence for one task and machine. A planning decision cannot
   grant a solver access to a design or alter the production backend.
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
 ---
 
 # Separate solver qualification evidence from production launch authority
@@ -51,3 +53,20 @@ a separate authority decision. A changed route build invalidates its own measure
 CPU allocation or power profile invalidates all relevant timings. Files can be deleted locally or retained for
 replay. The selector never trusts a supplied timing document as proof of safety. No SLA, cross-machine
 comparison or full-wing speed claim follows from installation.
+
+## As built (2026-12-29)
+
+Read against source at commit `74e20f75`. This decision is still `proposed`: this section records what exists, and accepts nothing.
+
+The code follows the shape that the decision describes. [solver-time.md](../architecture/solver-time.md#as-built-2026-12-29)
+lists the parts. ADR-0014 stays authoritative for production.
+
+| Claim | Citation | Confidence |
+|---|---|---|
+| The decision is a Core function with a CLI adapter | `src/CfdWorkbench.Core/SolverTime/SolverSelector.cs:16` (`static class SolverSelector`); `src/CfdWorkbench.Core/SolverTime/SolverSelector.cs:22` (`Selection Select(`); `src/CfdWorkbench.Cli/SolverTime/SolverTimeVerb.cs:28` (`SolverSelector.Select`) | Verified |
+| The current machine snapshot is an input of its own, separate from the recorded campaign | `src/CfdWorkbench.Core/SolverTime/SolverSelector.cs:25` (`TimingEvidence.Current(machine)`); `src/CfdWorkbench.Core/SolverTime/SolverSelector.cs:26` (`TimingEvidence.Profile(profile)`) | Verified |
+| Evidence from another machine cannot qualify a route | `src/CfdWorkbench.Core/SolverTime/SolverSelector.cs:36` (`Foreign evidence can neither qualify a timing nor veto a local fallback`); `src/CfdWorkbench.Core/SolverTime/SolverSelector.cs:114` (`Architecture changed.`) | Verified |
+| A changed route build or power profile invalidates the timing | `src/CfdWorkbench.Core/SolverTime/SolverSelector.cs:118` (`Power profile changed.`); `src/CfdWorkbench.Core/SolverTime/SolverSelector.cs:119` (`Route build changed or missing.`) | Verified |
+| A measurement counts only for the exact workload that was measured. With none, a cylinder task gets a CPU fallback marked `uncalibrated`, and every other task gets `unavailable` | `src/CfdWorkbench.Core/SolverTime/SolverSelector.cs:34` (`s.Workload == request`); `src/CfdWorkbench.Core/SolverTime/SolverSelector.cs:51` (`request.Task == "cylinder"`); `src/CfdWorkbench.Core/SolverTime/SolverSelector.cs:52` (`No matching calibration for this case and resource budget.`); `src/CfdWorkbench.Core/SolverTime/SolverSelector.cs:67` (`"unavailable" : "uncalibrated"`) | Verified |
+| The product refuses every backend other than OpenFOAM with a typed code | `src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs:142` (`CfdBackendKind.OpenFoamEsi`); `src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs:144` (`CFD-BACKEND-UNSUPPORTED`) | Verified |
+| Ruling 309 D2 says that SU2 is not a supported backend, and Ruling 374 leaves it in force | `docs/notes/rulings.md:2253` (`SU2 is not a supported backend`); `docs/notes/rulings.md:3317` (`Ruling 309 D2 is not amended and stays in force for the product`) | Verified |

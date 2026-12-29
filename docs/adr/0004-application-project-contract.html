@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>0004 Application Project Contract</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from 0004-application-project-contract.md</div><h1>ADR 0004: native project contract completion</h1>
+<p><strong>Accepted as an unshipped contract, 2026-09-23.</strong> Rulings 9 and 10 establish the design policy; Ruling 12 accepts the bounded executable contract gate following independent review. <a href="../notes/rulings.md#ruling-13--g3-serial-first-core-implementation-freeze">Ruling 13</a> authorizes serial core implementation after worker preflight. A supported native overwrite adapter, production geometry and application acceptance still require their own observed proof.</p>
+<p>Native-v1 retains exact UTF-8 source snapshots, immutable Design/accepted facts and append-only cursor facts. Add required <code>accepted.edit</code>: null only initial Open; every numeric rail Apply stores draft ID, generation, rail and vertex ID. Combined with parent/source/design/evaluator/Surface references, this reconstructs its durable retry binding. Same-Surface/source-only rail results still retain the receipt. Generic source editing requires a future discriminated receipt contract and is not admitted here. This is the smallest addition that makes target-sensitive operation identity durable; an in-memory registry alone fails after reopen.</p>
+<p>Persisted Open/Apply/Undo/Redo IDs never expire or get reused for another payload/action. Root Undo and empty Redo append nothing; their session-local retry IDs expire on reopen. No-op lifetime is explicit, not an exactly-once promise for an event that was never persisted. Replay derives active and redo state; no second active pointer or editable parsed geometry representation exists.</p>
+<p>The exact prospective serialized image must satisfy 8,000,000 bytes, 4096-byte native lines and every source&#x27;s 1,048,576 decoded-byte cap <strong>before</strong> mutation. Full immutable history is not silently pruned. Refusal retains draft/dirty/facts/file; Save As is not a size escape. Recovery replacement follows the same admission rule. Long legal FoilDSL IDs may be unrepresentable in this bounded native receipt; refuse transaction/recovery with <code>DOC-SIZE</code>, preserving work, rather than writing a file the reader rejects.</p>
+<p>Decimal work is bounded before BigInteger/powers: 4096-byte tokens and normalized nonzero decimal magnitude [-400,400], compensated spellings allowed, all-zero huge exponents shortcut to zero. Exact unit scaling then one nearest/ties-even binary64 rounding includes subnormal/underflow cases. Resource refusal is unsupported admission, not invalid language. The alternative of capping raw exponent was rejected because compensated finite spellings and zero are valid under the language&#x27;s exact-number contract.</p>
+<p>Missing curve IDs are deterministically inserted in a candidate before the final diff and explicit acceptance. Original bytes are retained unmodified at the import boundary. No source rewrite happens after acceptance.</p>
+<p>New-file publication requires atomic no-replace, preserving a competing creator. Cooperative overwrite requires verified handle-relative no-follow, selected-directory identity and platform conflict/fault evidence. Without those capabilities the adapter returns <code>DOC-UNSUPPORTED-PERSISTENCE</code>; no unsafe fallback exists. Hash-check-then-replace is not CAS against arbitrary noncooperating writers. Power-loss durability is a distinct reported outcome and remains unproven. OS-user ACL/cooperative-writer posture is accepted; same-user malicious process exposure remains explicit.</p>
+<p>No released format is migrated. Reversibility: amend this unshipped contract before implementation; future format changes require versioned forward/backward readers, preserved originals and tested rollback.</p>
+<h2>23 September evaluator and admission amendment</h2>
+<p>Owner Rulings 17–19 correct counterexamples found during independent implementation review. The current evaluator becomes <code>cfdw-cv/2</code>: canonical twist ordinates preserve parsed degree values while evaluation retains the exact degree spline followed by one rounded radians conversion. The native-v1 envelope shape is unchanged, but an unavailable <code>/1</code> evaluator refuses adoption with original bytes preserved. No saved history is silently rehashed, and no automatic migration is authorized. Certificates must also establish deterministic arithmetic/query feasibility across their declared domain; failed pre-admission proof is Not assessed, distinct from invalid geometry and environmental deadlines.</p>
+<p>Cooperative overwrite claims are directory-wide to prevent case/Unicode target aliases acquiring separate claims. This accepts false contention between different targets in one directory. Confirmed durability covers owned cleanup followed by final directory flush. Actual I/O events use the existing session ring; capture timing is not disk timing. These are amended contract decisions, not claims of completed production or Windows proof. See <a href="../reviews/application-core.md">independent evidence</a> and <a href="../notes/rulings.md">canonical rulings</a>.</p></main></body></html>

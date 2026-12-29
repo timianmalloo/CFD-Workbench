@@ -21,6 +21,8 @@ summary: >-
   session). Routes Owner rulings & architecture sign-off to Gemini 4 Carbon, Coordinator & primary
   C#/Skia tracks to Gemini 4 Neon, and parallel Beam/Analysis/Verifier tracks to Claude Sonnet 5.5
   and Claude Opus 5.5 across 100% file-disjoint share worktrees.
+review-suggested:
+  - { by: adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport, on: 2026-12-29, reason: "Amendment 1: the type allowlist and the surface write cadence follow Ruling 363 and cfd-studio section 9." }
 ---
 
 # Coordination Plan: CFD Studio v2 (`studio/v2-cli-centric`)

@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review: solver posture, OpenFOAM trust, and council convergence</title>
+<style>
+  :root {
+    --paper: #f4f1ea;
+    --ink: #1c1915;
+    --muted: #5c564c;
+    --line: #d9d2c5;
+    --card: #fffcf7;
+    --teal: #0c5c5c;
+    --teal-ink: #083f3f;
+    --amber: #8a4b08;
+    --good: #1d5c32;
+    --bad: #8d2b2b;
+    --focus: #0c5c5c;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { transition: none !important; }
+  }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 16px/1.5 "Segoe UI", Candara, sans-serif;
+  }
+  a { color: var(--teal-ink); }
+  a:focus, button:focus, select:focus, textarea:focus {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .skip {
+    position: absolute; left: -999px; top: 0;
+    background: var(--ink); color: white; padding: 8px 12px;
+  }
+  .skip:focus { left: 8px; top: 8px; z-index: 5; }
+  header.top {
+    background: var(--ink);
+    color: #f4f1ea;
+    padding: 28px 24px 22px;
+  }
+  header.top h1 { margin: 0 0 8px; font-size: 1.7rem; font-weight: 650; letter-spacing: -0.02em; }
+  header.top p { margin: 0; max-width: 68ch; color: #e4ddd0; }
+  .banner {
+    background: #efe4c4;
+    color: #3d2e08;
+    border-bottom: 1px solid #e0cf96;
+    padding: 10px 24px;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 24px 80px; }
+  .bar {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    position: sticky; top: 0; z-index: 2;
+    background: rgba(244, 241, 234, 0.95);
+    border-bottom: 1px solid var(--line);
+    padding: 10px 0;
+    margin-bottom: 16px;
+  }
+  button, .chip {
+    font: inherit;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--ink);
+    border-radius: 999px;
+    padding: 6px 12px;
+    cursor: pointer;
+  }
+  button[aria-pressed="true"] { background: var(--teal); color: white; border-color: var(--teal); }
+  .progress { margin-left: auto; color: var(--muted); font-size: 0.92rem; }
+  section { margin: 22px 0 28px; }
+  h2 { font-size: 1.25rem; margin: 0 0 8px; }
+  .lede { max-width: 72ch; color: var(--muted); margin: 0 0 12px; }
+  .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .choice {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .choice label { display: flex; gap: 8px; align-items: flex-start; font-weight: 650; }
+  .choice p { margin: 8px 0 0; color: var(--muted); font-size: 0.92rem; }
+  .choice.recommended { border-color: var(--teal); }
+  article.card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin: 10px 0;
+  }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .tag {
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    border-radius: 999px;
+    padding: 2px 8px;
+    background: #ece7dc;
+    color: var(--muted);
+  }
+  .tag.verified { background: #dcecde; color: var(--good); }
+  .tag.flagged { background: #f3e0c8; color: var(--amber); }
+  h3 { margin: 0 0 6px; font-size: 1.05rem; }
+  .card p { margin: 6px 0; }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  textarea {
+    width: 100%;
+    min-height: 64px;
+    margin-top: 8px;
+    font: inherit;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px;
+    background: #fff;
+    color: var(--ink);
+  }
+  table { width: 100%; border-collapse: collapse; background: var(--card); }
+  th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { font-size: 0.85rem; color: var(--muted); }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+  #export {
+    white-space: pre-wrap;
+    background: var(--ink);
+    color: #f4f1ea;
+    padding: 12px;
+    border-radius: 8px;
+    display: none;
+    max-height: 320px;
+    overflow: auto;
+  }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to review</a>
+<header class="top">
+  <h1>Solver posture, OpenFOAM trust, and council convergence</h1>
+  <p>Exploratory review at commit 0eb9f4ef. Your choices stay in this browser. They do not edit the proposal and they are not a specification.</p>
+</header>
+<p class="banner">Not an accepted specification. Production physics stays OpenFOAM, structured half wing, GAMG, until a later ruling. SU2 is not a launched backend.</p>
+<div class="wrap" id="main">
+  <div class="bar">
+    <button type="button" data-filter="all" aria-pressed="true">All</button>
+    <button type="button" data-filter="su2">SU2</button>
+    <button type="button" data-filter="council">Council</button>
+    <button type="button" data-filter="mesh">Mesh and trust</button>
+    <button type="button" data-filter="resilience">Resilience</button>
+    <button type="button" data-filter="ai">AI role</button>
+    <span class="progress" id="progress">0 of 0 reviewed</span>
+  </div>
+
+  <section>
+    <h2>Two decisions that change the shape</h2>
+    <p class="lede">The proposal recommends the marked option in each pair. Change one if you want <code>/specify</code> to take the other path.</p>
+    <h3>SU2 posture</h3>
+    <div class="choices" id="posture">
+      <div class="choice">
+        <label><input type="radio" name="posture" value="A"> A. Keep refused</label>
+        <p>No new physics. The emitter stays record-only. Reopen only with a new ruling.</p>
+      </div>
+      <div class="choice recommended">
+        <label><input type="radio" name="posture" value="B" checked> B. Sibling calibration</label>
+        <p>One matched 2D section against OpenFOAM, band written first. No wing label and no shape search until it agrees.</p>
+      </div>
+      <div class="choice">
+        <label><input type="radio" name="posture" value="C"> C. Peer backend</label>
+        <p>Not recommended. The production section has no SU2 time, and the cylinder table must not choose the wing.</p>
+      </div>
+    </div>
+    <h3>Council veto</h3>
+    <div class="choices" id="veto">
+      <div class="choice recommended">
+        <label><input type="radio" name="veto" value="strict" checked> Keep strict receipts</label>
+        <p>A standing hard veto still rules the candidate out. Show the closest ruled-out wing. Do not call it a pick.</p>
+      </div>
+      <div class="choice">
+        <label><input type="radio" name="veto" value="gaps"> Rank with gaps</label>
+        <p>Only a failed guard or an infeasible row blocks. Other crossed receipts stay on the card. This names more winners and weakens the screen.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Recommendations</h2>
+    <p class="lede">Pursue means “put this in the next specification”. Defer means “true, not now”. Reject means “do not do this”.</p>
+    <div id="cards"></div>
+  </section>
+
+  <section>
+    <h2>Questions <code>/specify</code> still has to settle</h2>
+    <table>
+      <thead><tr><th>Id</th><th>Question</th><th>Proposal recommendation</th><th>Your note</th></tr></thead>
+      <tbody id="questions"></tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>Export your review</h2>
+    <p class="lede">Copies a Markdown note of the choices in this browser. Nothing is uploaded.</p>
+    <div class="footer tools">
+      <button type="button" id="copy">Copy review Markdown</button>
+      <button type="button" id="clear">Clear this browser’s review</button>
+      <a href="solver-resilience-and-council.md">Open the proposal source</a>
+      <a href="solver-resilience-and-council.html">Open the static render</a>
+    </div>
+    <pre id="export" tabindex="0"></pre>
+    <p id="status" role="status"></p>
+  </section>
+</div>
+<script>
+const KEY = "cfdw-solver-proposal-review-v1";
+const cards = [
+  ["su2", "SU2-B", "Calibrate SU2 as a sibling, not a backend", "Verified", "One 2D section, same geometry, water, turbulence, transition state, reference area, and y+ band as OpenFOAM. Write the acceptance band first. Emitter pin and the binary pin must match. v8.5.0 is what the emitter writes. The timing table used 8.6.0."],
+  ["su2", "SU2-NOT-C", "Do not make SU2 a production solver", "Verified", "The substrate refuses every backend except OpenFOAM ESI. The cylinder campaign and the root-section timing do not contain a wing-scale SU2 agreement."],
+  ["su2", "GPU-HOLD", "Do not wire the GPU pressure arm from the numbers in hand", "Verified", "Studio refuses any arm other than cpu_gamg. PETSc CUDA lost on the cylinder sizes and on the root section. ADR-0014 keeps GAMG until a valid-case comparison exists."],
+  ["council", "CO-STAGE4", "An inadmissible Stage-4 reply still publishes the Pareto pick", "Verified", "Today a bad coordinator envelope seals StoppedByRefusal and never orders the pool. Standing vetoes still rule rows out. No review means no dismissal."],
+  ["council", "CO-REPAIR", "Try conflicting repairs one at a time, still one child", "Verified", "MergeRepairs returns null when the operations differ, so two honest findings cancel the fix. Keep the receipt clearance check. No second generation."],
+  ["council", "CO-FLOOR", "Stage 1 chooses inside the measured set", "Verified", "An invalid invention can currently wipe the pool and fall back to offline strategy with no pick. A coordinate reply stays refused."],
+  ["council", "CO-AUTHOR", "An endorsement is not authorship", "Verified", "A merged hybrid lists every agreeing seat as author, so nobody may review it. Do not waive review. Keep one author."],
+  ["council", "CO-LINT", "Lint the shown sentence. Compile the geometry", "Verified", "Lint on the thesis runs before compile and can discard a valid catalog wing. The card must not show a sentence that fails the lint."],
+  ["council", "CO-PROMPT", "Optional copy only: state the rank key", "Verified", "This does not change the pick. Pareto already ignores the coordinator’s order. Pursue only if you want the prompt to stop asking for a winner the code will not use."],
+  ["ai", "AI-CONF", "Show “not recorded” instead of confidence 0.90", "Verified", "A feasible council row with null confidence is projected as 0.90. That number was not computed."],
+  ["ai", "AI-EXPLAIN", "Explain failed gates with the existing assistant kinds", "Inventory", "Run-failure and case-diff kinds already exist and do not start a solve. The council does not call them. Do not add a model that chooses physics."],
+  ["mesh", "OF-LABEL", "Keep the one-mesh, fully turbulent, unbounded-water label on every coefficient", "Verified", "The wing label already says half wing, no water surface, no cavitation, fully turbulent, one mesh, no independent reference. The mesh gate is not a grid study."],
+  ["mesh", "OF-DEVIATION", "Show millimetres when the meshed surface moved", "Verified", "Sculpted gull corners are relaxed so quads do not become low-quality tets. A passed checkMesh is not the designed shape."],
+  ["mesh", "OF-WALL", "Name wall-resolved or Spalding beside y+", "Verified", "The first-cell height follows speed, viscosity, and angle. The two closures are not one drag method. y+ is a screen until the field is stationary."],
+  ["resilience", "OF-ORPHAN", "Persist a run before the first wsl.exe and recover orphans on launch", "Verified", "RecoverInterruptedRunsAsync has no caller. A crash leaves no ledger row."],
+  ["resilience", "OF-RESUME", "Call the existing resume only when its gate passes", "Verified", "ResumeFromCheckpointAsync is reached from tests. It already refuses a changed foil, mesh hash, gate version, or polyMesh digest."],
+  ["resilience", "OF-REUSE", "Reuse the mesh only when the surface and the first-cell height match", "Verified", "A speed or angle change rebuilds the case even when the height did not change. Never reuse across a height change."],
+  ["resilience", "OF-TRIM", "Do not delete meshes that belong to an unfinished study", "Inventory", "Probe the distro with the argv launcher before a delete. Keep the rule that a failed delete does not fail the new run."],
+  ["resilience", "OF-TIME", "Gap only: emit per-step duration for mesh check, decompose, and reconstruct", "Inventory", "Those steps use a 30 minute default. Do not invent a replacement number. This is not in the build sequence."],
+  ["resilience", "OF-STALL", "Gap only: a sleep stall is not on the event path", "Inventory", "StayAwake can fail open. Not a new power protocol in this proposal."],
+  ["resilience", "OF-EVENT", "Gap only: the solver event does not say the Converged label was withheld", "Verified", "The label rule stays. Putting GateOutcome on the event is not in the build sequence."]
+];
+const questions = [
+  ["Q1", "Fund one matched SU2 section, or leave SU2 refused?", "Fund posture B only after the honesty and recovery steps, if the same budget has to choose."],
+  ["Q2", "May a bad Stage-4 reply still publish the Pareto pick?", "Yes. No review means no dismissal."],
+  ["Q3", "May conflicting repairs be tried one at a time?", "Yes. One child. Today’s clearance check."],
+  ["Q4", "Is a three-mesh family in scope?", "Not in this proposal. Keep the one-mesh label."],
+  ["Q5", "Replace strict vetoes with rank-with-gaps?", "No."],
+  ["Q6", "Schedule a wing-scale GPU timing now?", "No. The existing GPU proposal already says measure first."]
+];
+
+const state = load();
+const root = document.getElementById("cards");
+cards.forEach(([group, id, title, tag, body]) => {
+  const el = document.createElement("article");
+  el.className = "card";
+  el.dataset.group = group;
+  el.dataset.id = id;
+  const decision = state.cards[id] || "";
+  el.innerHTML =
+    '<div class="meta"><span class="tag">' + group + "</span><span class=\"tag " +
+    (tag === "Verified" ? "verified" : tag === "Flagged" ? "flagged" : "") + "\">" + tag +
+    "</span><span class=\"tag\">" + id + "</span></div><h3>" + title + "</h3><p>" + body +
+    '</p><div class="acts" role="group" aria-label="Decision for ' + id + '">' +
+    button("pursue", "Pursue", decision) + button("defer", "Defer", decision) + button("reject", "Reject", decision) +
+    '</div><label>Note<textarea data-note="' + id + '">' + escapeText(state.notes[id] || "") + "</textarea></label>";
+  root.appendChild(el);
+});
+function button(value, label, decision) {
+  const pressed = decision === value ? "true" : "false";
+  return '<button type="button" data-decision="' + value + '" aria-pressed="' + pressed + '">' + label + "</button>";
+}
+function escapeText(s) {
+  return s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+}
+
+const qbody = document.getElementById("questions");
+questions.forEach(([id, q, rec]) => {
+  const tr = document.createElement("tr");
+  tr.innerHTML = "<td>" + id + "</td><td>" + q + "</td><td>" + rec +
+    '</td><td><textarea data-q="' + id + '">' + escapeText(state.questions[id] || "") + "</textarea></td>";
+  qbody.appendChild(tr);
+});
+
+document.querySelectorAll('input[name="posture"]').forEach(el => {
+  el.checked = el.value === state.posture;
+  el.addEventListener("change", () => { state.posture = el.value; save(); });
+});
+document.querySelectorAll('input[name="veto"]').forEach(el => {
+  el.checked = el.value === state.veto;
+  el.addEventListener("change", () => { state.veto = el.value; save(); });
+});
+document.getElementById("cards").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-decision]");
+  if (!button) return;
+  const card = button.closest("article");
+  card.querySelectorAll("button[data-decision]").forEach(b => b.setAttribute("aria-pressed", "false"));
+  button.setAttribute("aria-pressed", "true");
+  state.cards[card.dataset.id] = button.dataset.decision;
+  save();
+});
+document.addEventListener("input", (event) => {
+  const note = event.target.dataset.note;
+  const q = event.target.dataset.q;
+  if (note) state.notes[note] = event.target.value;
+  if (q) state.questions[q] = event.target.value;
+  save();
+});
+document.querySelectorAll(".bar button[data-filter]").forEach(button => {
+  button.addEventListener("click", () => {
+    document.querySelectorAll(".bar button[data-filter]").forEach(b => b.setAttribute("aria-pressed", "false"));
+    button.setAttribute("aria-pressed", "true");
+    const filter = button.dataset.filter;
+    document.querySelectorAll("#cards article").forEach(card => {
+      card.classList.toggle("hidden", filter !== "all" && card.dataset.group !== filter);
+    });
+  });
+});
+document.getElementById("copy").addEventListener("click", async () => {
+  const text = render();
+  const box = document.getElementById("export");
+  box.hidden = false;
+  box.style.display = "block";
+  box.textContent = text;
+  let message = "Review is in the box below.";
+  try {
+    await navigator.clipboard.writeText(text);
+    message = "Copied the review Markdown.";
+  } catch (err) {
+    message = "Clipboard was blocked. The review is in the box below.";
+  }
+  document.getElementById("status").textContent = message;
+});
+document.getElementById("clear").addEventListener("click", () => {
+  localStorage.removeItem(KEY);
+  location.reload();
+});
+
+function load() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(KEY) || "");
+    if (parsed && parsed.cards) return parsed;
+  } catch (err) { /* empty review */ }
+  return { posture: "B", veto: "strict", cards: {}, notes: {}, questions: {} };
+}
+function save() {
+  localStorage.setItem(KEY, JSON.stringify(state));
+  count();
+}
+function count() {
+  const visible = [...document.querySelectorAll("#cards article")].filter(el => !el.classList.contains("hidden"));
+  const done = visible.filter(el => state.cards[el.dataset.id]).length;
+  document.getElementById("progress").textContent = done + " of " + visible.length + " reviewed in this filter";
+}
+function render() {
+  const lines = [
+    "# Review notes — solver posture proposal",
+    "",
+    "Local notes only. Not a specification. Commit 0eb9f4ef.",
+    "",
+    "- SU2 posture: " + state.posture,
+    "- Council veto: " + state.veto,
+    ""
+  ];
+  cards.forEach(([, id, title]) => {
+    lines.push("- " + id + " " + (state.cards[id] || "unset") + " — " + title);
+    if (state.notes[id]) lines.push("  - " + state.notes[id].replace(/\n/g, " "));
+  });
+  lines.push("", "## Questions");
+  questions.forEach(([id, q]) => {
+    lines.push("- " + id + " " + q);
+    if (state.questions[id]) lines.push("  - " + state.questions[id].replace(/\n/g, " "));
+  });
+  return lines.join("\n");
+}
+count();
+</script>
+</body>
+</html>

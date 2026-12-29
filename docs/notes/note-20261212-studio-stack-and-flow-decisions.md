@@ -24,6 +24,8 @@ summary: >-
   delivering six hydrofoil-specific capabilities beyond ParaView; (4) ship Tier-0 polygon inertia
   plus in-process C# Tier-1 1D coupled composite beam sizing; and (5) run 1-3 point serial OpenFOAM
   queues with CPU GAMG default and measured >=250k-cell GPU petsc4Foam unlock.
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
 ---
 
 # Decision Note: Studio Stack (C#/.NET 10 vs. Rust) & WSL2 Flow Pipeline

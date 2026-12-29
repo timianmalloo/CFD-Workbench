@@ -19,6 +19,8 @@ summary: >-
   functionObjects under foam-dict-lint M4 allowlists, locked Avalonia 11.3.14 + SkiaSharp 2.88.0.0
   hardware-accelerated 3D vertex rendering, and 20-element 1D coupled composite beam solve accuracy
   (0.125% discretization error in 0.089 ms).
+review-suggested:
+  - { by: adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport, on: 2026-12-29, reason: "Amendment 1: the type allowlist and the surface write cadence follow Ruling 363 and cfd-studio section 9." }
 ---
 
 # CFD Studio v2 — Stage-3 Architecture Spike Evidence

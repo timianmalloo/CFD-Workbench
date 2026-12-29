@@ -22,6 +22,8 @@ summary: >-
   Azure's 0x80370102 nested-virtualization restriction on GPU SKUs, and (3) an in-app "Burst in Azure"
   architecture comparing Azure Functions, Container Apps Serverless GPUs, and scale-to-zero Azure Batch
   for local analysis, near-real-time fluid visualization, and full 3D OpenFOAM runs and polar sweeps.
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
 ---
 
 # Proposal: Azure Ephemeral Validation VMs, RDP Workstations & In-App Cloud Burst
@@ -29,6 +31,17 @@ summary: >-
 > [!IMPORTANT]
 > **Exploratory proposal (`/create-proposal`) — not yet an accepted specification.** Review the SKU matrix, security posture, and cloud-burst architecture options below; once approved, `/specify` and `/define-architecture` will lock the contracts before implementation.  
 > **Confidence labels:** **Verified** = observed in repository code (`file:line`) or official Microsoft Azure REST/SKU documentation; **Proposed** = target design under review; **Inferred** = runtime and hourly cost estimates modeled from public US-region Azure list rates and measured solver throughput.
+
+**Corrections, 2026-12-29 (Ruling 382, F-16).** The text below is unchanged. Every line was confirmed on 2026-12-29 by the citation reader of record, who opened the page (Ruling 386).
+
+| Where in this proposal | It says | The page says (read 2026-12-29) | State |
+|---|---|---|---|
+| section 2, HB120rs_v3 (profile `P3` and "Why `HB120rs_v3` is compelling") | 768 MB of L3 cache | 1,536 MB of L3 cache: `https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/high-performance-compute/hbv3-series` | confirmed 2026-12-29 by the citation reader |
+| profile `P3`, memory bandwidth of HB120rs_v3 and HB176rs_v4 | 350 to 580 GB/s | 350 GB/s for HBv3 (same page); 780 GB/s for HBv4: `https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/high-performance-compute/hbv4-series` | confirmed 2026-12-29 by the citation reader |
+| profile `P1` and the note above the table: nested virtualization needs `--security-type Standard` | Trusted Launch blocks it | one troubleshooting page says that Trusted Launch machines do not support nested virtualization: `https://learn.microsoft.com/en-us/troubleshoot/azure/virtual-machines/windows/troubleshoot-vm-by-use-nested-virtualization`. Nobody has tried it here | that the page says so: confirmed 2026-12-29 by the citation reader; that it holds in practice: `Flagged`, `SPIKE-AZ-NESTED-TL` |
+| comparison table, Azure Functions | "10–60 min" timeout; at most 4 vCPU and 14 GB | the limit depends on the plan: Consumption 5 minutes by default and 10 at most; Premium has no enforced maximum: `https://learn.microsoft.com/en-us/azure/azure-functions/functions-scale` | confirmed 2026-12-29 by the citation reader |
+| "Working-Tree Archive", Azure `RunCommand` | no limit is named | the action form keeps the last 4,096 bytes of output and stops after 90 minutes: `https://learn.microsoft.com/en-us/azure/virtual-machines/windows/run-command` | confirmed 2026-12-29 by the citation reader |
+| low-priority nodes of Azure Batch | no retirement date is named here; the first draft of the specification gave 2025-09-30 | no opened Batch page stated that date, among them `https://learn.microsoft.com/en-us/azure/batch/batch-spot-vms` | confirmed 2026-12-29 by the citation reader |
 
 ---
 

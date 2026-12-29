@@ -19,6 +19,8 @@ summary: >-
   and (2) 650-700 cm² modern wingfoils for a 90+ kg rider in 10-12 kn wind being marked Infeasible and oversized
   to 850-1,050 cm² due to IPolarSource treating the advisory 6 deg alpha flag as a hard refusal, -1.5 deg default
   washout unloading tips negative at 22-25 kn, and un-pumped 1g steady lift equations applied to pump-release speeds.
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
 ---
 
 # Investigation: `foil-1.cfdw` OpenFOAM meshing failure & `650 cm²` wingfoil false infeasibility

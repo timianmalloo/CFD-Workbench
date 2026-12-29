@@ -20,6 +20,9 @@ review-by: "2027-06-15"
 summary: >-
   Choose the physics and acceptance test first. Compare full elapsed time for interchangeable routes on the
   current device. Use separate budgets for isolated wing optimization, assembly checks and free-surface validation.
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
+  - { by: adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport, on: 2026-12-29, reason: "Amendment 1: the type allowlist and the surface write cadence follow Ruling 363 and cfd-studio section 9." }
 ---
 
 # When to use SU2 or OpenFOAM, and whether GPU offload saves time

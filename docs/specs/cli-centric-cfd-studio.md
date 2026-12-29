@@ -30,6 +30,8 @@ summary: >-
   stiffness sizing, bidirectional CLI and 7-area Manual Workbench mutations over one FoilDSL 4.3
   authority, live in-situ OpenFOAM streaming, and ParaView-free native 3D flow diagnostics inside an
   economical CLI + precision-toolbar + contextual-tooltip + single-focus side-pane workspace.
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
 ---
 
 # Spec: CFD Studio — Streamlined CLI-Centric Hydrofoil Design & Simulation

@@ -17,6 +17,8 @@ summary: >-
   HOME controlDict now sets allowSpaceInFileName 1; four checks, red before and green after, judge every path on every route.
   Live, under a runs folder with three spaces: a 2D section ran 100 iterations, and the 3D wing (4.83 M cells) passed the mesh
   gate and ran 20 iterations on 16 ranks.
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
 ---
 
 # Runs path with a space: product runs reach the solver

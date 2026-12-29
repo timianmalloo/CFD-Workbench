@@ -15,7 +15,7 @@ links:
   - { to: plan-fluids-round2, rel: depends-on }
   - { to: plan-fluids-round3, rel: relates-to }
   - { to: rulings, rel: depends-on }
-review-by: 2026-11-03
+review-by: ""
 summary: >-
   Pins only what fluids rounds 1 and 2 measured on macOS arm64. Substrate: OpenFOAM ESI v2512, the gerlero native app,
   by DMG sha256 and build id, launched by argv. Product launcher (right-sized, Ruling 68): six short rules for one trusted user on one laptop,

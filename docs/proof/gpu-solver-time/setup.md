@@ -15,6 +15,8 @@ review-by: "2027-01-15"
 summary: >-
   Reproduce a CPU-only comparison on Windows ARM64 or a five-route comparison on the x64 workstation.
   The second half records the exact installed versions and provenance of the x64 environment.
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
 ---
 
 # Run the comparison

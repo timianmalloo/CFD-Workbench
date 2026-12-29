@@ -25,6 +25,7 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
     public string RootDir { get; }
     public string? LastCaseDirectory { get; private set; }
     public bool MeshStepExecuted { get; private set; }
+    public double? MeshRootChordMeters { get; private set; }
     public bool SolveStepExecuted { get; private set; }
     public bool LastSolveStartFromLatestTime { get; private set; }
     public bool CancelCalled { get; private set; }
@@ -44,6 +45,14 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
     public bool SolveTimesOut { get; init; }
     /// <summary>Set: the solve step ends with code 1 and this reason, as the WSL substrate names a failed step after the solver (FR-114).</summary>
     public string? SolveFailureReason { get; init; }
+    /// <summary>What the solve step captured from the solver; empty is an output that was lost (FR-210).</summary>
+    public string SolveOutput { get; init; } = "Build  : _bd2b6720-20260127\nDisallowing user-supplied system call operations\nEnd\n";
+    /// <summary>What the mesh step captured; every mesh route ends in checkMesh, which prints the solver's build (FR-213).</summary>
+    public string MeshOutput { get; init; } = "Build  : _bd2b6720-20260127\nDisallowing user-supplied system call operations\n";
+    /// <summary>The mesh step's exit code.</summary>
+    public int MeshExitCode { get; init; }
+    /// <summary>The solve step's exit code.</summary>
+    public int SolveExitCode { get; init; }
     /// <summary>What <c>nproc</c> would print in the distro; null is a count that could not be read.</summary>
     public int? DistroCores { get; init; }
 
@@ -77,8 +86,8 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
         if (request.Step == SubstrateStepKind.Mesh)
         {
             MeshStepExecuted = true;
-            return Task.FromResult(new SubstrateProcessResult(0,
-                "Build  : _bd2b6720-20260127\nDisallowing user-supplied system call operations\n", "",
+            MeshRootChordMeters = request.RootChordMeters;
+            return Task.FromResult(new SubstrateProcessResult(MeshExitCode, MeshOutput, "",
                 false, false, 40, Ranks: 2, PeakRssBytes: 128_000_000L, ObservedMeshMetrics: meshMetrics, CheckMesh: CheckMesh)
                 { CpuSeconds = StepsRecordCpu ? 0.08 : null });
         }
@@ -100,7 +109,7 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
             }
             if (SolveTimesOut)
             {
-                return Task.FromResult(new SubstrateProcessResult(-1, "Build  : _bd2b6720-20260127\nDisallowing\nEnd\n", "",
+                return Task.FromResult(new SubstrateProcessResult(-1, SolveOutput, "",
                     Cancelled: false, TimedOut: true, DurationMs: 28_800_000, Ranks: 16));
             }
             if (writeValidOutputsOnSolve)
@@ -108,8 +117,7 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
                 CfdRunFakes.WriteValidOpenFoamOutputs(request.CaseDirectory, "500");
                 OnSolveOutputs?.Invoke(request.CaseDirectory);
             }
-            return Task.FromResult(new SubstrateProcessResult(0,
-                "Build  : _bd2b6720-20260127\nDisallowing user-supplied system call operations\nEnd\n", "",
+            return Task.FromResult(new SubstrateProcessResult(SolveExitCode, SolveOutput, "",
                 false, false, 120, Ranks: 4, PeakRssBytes: 512_000_000L) { CpuSeconds = StepsRecordCpu ? 0.45 : null });
         }
         return Task.FromResult(new SubstrateProcessResult(0, "Disallowing\n", "", false, false, 10, ObservedMeshMetrics: meshMetrics));

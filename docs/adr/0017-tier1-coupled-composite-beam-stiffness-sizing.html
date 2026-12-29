@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>0017 Tier1 Coupled Composite Beam Stiffness Sizing</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from 0017-tier1-coupled-composite-beam-stiffness-sizing.md</div><h1>ADR-0017: Tier-0 Polygon Inertia and Tier-1 1D Coupled Composite Beam Stiffness Sizing in <code>Core.Studio</code></h1>
+<ul><li><strong>Status:</strong> Accepted (Ruling 328, 2026-12-13)</li><li><strong>Date:</strong> 2026-12-12</li><li><strong>Deciders:</strong> Owner (<code>Gemini 4 Carbon</code>), Coordinator (<code>Gemini 4 Neon</code>), Structures &amp; Materials Engineer, Hydrodynamicist, Computational Geometry &amp; Numerical Analyst</li><li><strong>Context spec/architecture:</strong> <a href="../specs/cli-centric-cfd-studio.md">`../specs/cli-centric-cfd-studio.md`</a> (<code>STU-02</code>, <code>STU-03</code>, <code>FoilReq 2.0 StiffnessBlock</code>) · <a href="../architecture/cfd-studio.md">`../architecture/cfd-studio.md`</a></li></ul>
+<h2>Context</h2>
+<p>Designers specifying high-aspect-ratio hydrofoils face an immediate physical conflict between <strong>hydrodynamic cavitation ceiling</strong> (which favors thinner airfoil sections <code>t/c</code>) and <strong>structural bending/torsional stiffness</strong> (where section bending inertia scales cubically with thickness, <code>I_xx ∝ c · t^3</code>). Without a fast deterministic stiffness engine during <code>FoilReq 2.0</code> intake and <code>/edit</code> iteration, an assistant either ignores stiffness or guesses deflection numbers (<code>AI-03</code> violation). However, a 1D beam model does not model 3D ply drop-offs, core shear crushing, local skin buckling, fuselage bolt bearing, or fatigue, so presenting its output as structural certification would be physically dishonest (<code>KB 12</code>, <code>LAB-01</code>).</p>
+<h2>Decision</h2>
+<ol><li><strong>Pure `Core.Studio` Placement (`STORE-SUBSET` Zero-I/O):</strong> We will implement <code>StiffnessSizingEngine</code> inside <code>CfdWorkbench.Core.Studio</code> with zero filesystem/OS dependencies:</li></ol>
+<ul><li><strong>Tier-0 Cross-Section Properties:</strong> Exact Green&#x27;s-theorem closed-polygon area moments (<code>A</code>, <code>z_neutral</code>, <code>I_xx</code>, <code>I_zz</code>, and Saint-Venant / Bredt-Batho torsional constant <code>J</code> for <code>monolithic_spar</code> and <code>skin_over_core</code> constructions) evaluated across <code>21</code> span stations (<code>N = 20</code> beam elements) directly from the certified <code>FoilDSL 4.3</code> loft (<code>Placement</code>).</li><li><strong>Tier-1 Coupled Bend–Twist 1D Beam (`[EI, −K; −K, GJ]`):</strong> Admits five vetted <code>KB 12</code> material presets (<code>ud-hm-carbon-175</code>, <code>ud-sm-carbon-135</code>, <code>woven-carbon-70</code>, <code>e-glass-40</code>, <code>alu-6061-72</code>), enforces positive-definite compliance (<code>EI · GJ − K^2 &gt; 0</code>), and integrates spanwise bending moment <code>M(y)</code> and aerodynamic-to-elastic-axis torque <code>T(y)</code> under <code>load_factor · W / 2</code> (<code>1g</code> cruise and <code>2g</code> steep wave-drop envelope) with <code>KB 12</code> fiber-bias sign convention (<code>+fiber_bias_deg</code> toward LE → nose-down washout <code>θ_tip &lt; 0</code>).</li></ul>
+<ol><li><strong>Mandatory Sizing-Only Scope Boundary:</strong> <code>FoilReq 2.0</code> requires <code>scope : &quot;sizing-only-not-structural-signoff&quot;;</code> in every <code>StiffnessBlock</code>, and every Studio receipt, tooltip, 3D <code>2g</code> deflected ghost caption, and <code>Verdict</code> row carries the explicit sizing-only disclosure and never uses <code>LAB-01</code>-banned words (<code>certified</code>, <code>validated</code>, <code>safe</code>).</li></ol>
+<h2>Alternatives Considered</h2>
+<ul><li><strong>Full 3D Shell/Solid CalculiX / Code_Aster FEA in MVP:</strong> Rejected for interactive loop (<code>&gt; 10–60 s</code> per edit vs. <code>0.09 ms</code> for 1D beam, plus uncollected ply-schedule inputs); explicitly listed as a non-goal in <code>spec-cli-centric-cfd-studio §A4</code>.</li><li><strong>Empirical `AR^3 / (t/c)^3` Scalar Heuristic Without Section Polygon Integration:</strong> Rejected because it ignores real airfoil camber/thickness distribution, taper schedule, <code>skin_over_core</code> vs. <code>monolithic_spar</code> construction, and composite bend–twist washout coupling (<code>θ_tip</code>).</li></ul>
+<h2>Consequences</h2>
+<ul><li><strong>Positive:</strong> Sub-millisecond (<code>~0.09 ms</code>) physics-grounded thickness-vs-cavitation tension detection at <code>P1</code> and live <code>1g</code>/<code>2g</code> deflection + washout readouts &amp; 3D ghost overlay on every <code>/edit</code> or manual CAD drag (<code>P2</code>).</li><li><strong>Negative / Accepted Trade-Offs:</strong> Rigid-mesh OpenFOAM RANS runs in MVP do not feed <code>θ_tip</code> back into a multi-iteration fluid-structure loop (static <code>1g</code>/<code>2g</code> beam twist is reported alongside rigid-mesh CFD in <code>Verdict</code> per <code>STU-08</code>).</li><li><strong>Follow-Ups / New Risks:</strong> Pin unit tests against both closed-form cantilever analytical solutions (<code>&lt; 0.2%</code> error) and a <code>Ng et al. 2024</code> composite hydrofoil benchmark fixture (<code>≤ 1.5%</code> tolerance).</li></ul>
+<h2>Evidence</h2>
+<ul><li><code>docs/proof/cfd-studio-spikes.md</code> Spike S2B (<code>0.0892 ms</code> execution, <code>0.1250%</code> discretization error, positive-definite coupled compliance <code>[Verified]</code>).</li><li><code>docs/knowledge/hydrofoil-workbench/12-structures-materials-and-manufacturing.md</code> (<code>KB 12</code> material moduli, washout sign convention, and <code>Ng et al. 2024</code> benchmark).</li></ul></main></body></html>

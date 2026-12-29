@@ -19,6 +19,8 @@ summary: >-
   slash-command seeding and edits, 5-preset + free-orbit 3D flow viewport, direct on-plane 3D
   section-slice dragging, sub-5 ms Ctrl+\ Manual Workbench round-trips, Stage 2 SimReq 1.0 CFD
   setup, 3-part Verdict narratives, headless CLI verbs, and automated harness suites.
+review-suggested:
+  - { by: adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport, on: 2026-12-29, reason: "Amendment 1: the type allowlist and the surface write cadence follow Ruling 363 and cfd-studio section 9." }
 ---
 
 # CFD Studio v2 — Testing & Walkthrough Guide
