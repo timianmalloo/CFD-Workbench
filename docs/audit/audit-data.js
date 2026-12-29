@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T21:15:08Z",
+  "generated": "2026-12-29T22:18:03Z",
   "audit": [
     {
       "actor": null,
@@ -58596,6 +58596,35 @@ window.AUDIT_DATA = {
       "duration_source": "session-start-hook",
       "started_at": "2026-12-29T21:12:19Z",
       "duration_seconds": 169.0
+    },
+    {
+      "id": "al-01MB1Y3HKK5CE7G524EN6ZKCR0",
+      "shortname": "rl-r1b-stop-and-lost-output",
+      "datetime": "2026-12-29T22:18:03Z",
+      "session": "rl-r1b-fix",
+      "prompt": "RL r1b and its fix round (contracts r4/rl-r1b, r5/rl-r1b-addendum, r11/rl-r1b-fix; Rulings 383, 385 D7, 402): a Stop ends the run inside a measured limit, and a run whose solver log was not read to its end never reads as converged. Fix round: merge main, say that the code does not enforce the 5.0 s acceptance limit, and pin the four rules F1 to F4 of the read of record.",
+      "summary": "A Stop sends TERM in the distro, kills the host tree, waits, scans, and sends KILL when the scan is not clean; five live Stops were clean in at most 0.85 s. A solver log that stops short of the files leaves the bounding count null and the criterion unmet. Fix round: main merged at 80acc19a, the limit wording corrected, F1 to F4 pinned and each named mutation seen red. Not measured: the KILL path and a distro that does not answer.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/stop-run-timing/README.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "a Stop ends the run inside a measured limit, and a run whose solver log was not read to its end never reads as converged",
+      "done_when": "every row red then green or measured; F1 to F4 pinned; main merged; the gates pass",
+      "tier": "T1",
+      "started_at": "2026-12-29T21:43:48Z",
+      "duration_seconds": 2055.0,
+      "git": {
+        "sha": "b991a04bdd4000f603e5b671ce42592704bcfd1b",
+        "short": "b991a04bd",
+        "branch": "8w/rl-r1b-stop-and-lost-output",
+        "pushed": null
+      }
     }
   ],
   "changes": [
@@ -64455,6 +64484,24 @@ window.AUDIT_DATA = {
       "to": "opus-coord-8w",
       "kind": "ruling",
       "ref": "req-01MB1P5QRZT5S6JAZC1MDY1Y71",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB1TQK7EMV1BW9N18CBP6FWW",
+      "ts": "2026-12-29T21:19:05Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1TQK72YQN8B79D4GXT42AX",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1W3Q2CH8ZCYN6X443D7D38",
+      "ts": "2026-12-29T21:43:11Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB1TQK72YQN8B79D4GXT42AX",
       "session": "fable-owner-8w"
     }
   ]
