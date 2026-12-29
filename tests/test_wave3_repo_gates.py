@@ -13,6 +13,18 @@ import unittest
 from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1] / "tools"
+REGEN = ["python3", "docs/ai-forward-pack/scripts/coord-core.py", "regen"]
+RINGS = (["tools/join-ring.sh"], ["tools/readiness-ring.sh"])
+
+
+def gates_not_before_ring(contract):
+    """One line for each command of `gates` that does not also stand in `checks` between the regen entry and the first ring."""
+    checks = contract["checks"]
+    rings = [index for index, command in enumerate(checks) if command in RINGS]
+    if REGEN not in checks or not rings or not contract["gates"]:
+        return ["the contract has no regen entry, no ring or no gate"]
+    window = checks[checks.index(REGEN) + 1:rings[0]]
+    return [f"{'misplaced' if gate in checks else 'absent'}: {' '.join(gate)}" for gate in contract["gates"] if gate not in window]
 
 
 class RepoGateTests(unittest.TestCase):
@@ -50,6 +62,25 @@ class RepoGateTests(unittest.TestCase):
             for script in ("check-windows-only.py", "verify-xmsg-register.py"):
                 self.assertIn((script, "--self-test"), commands)
                 self.assertIn((script,), commands)
+
+    def test_each_gate_also_runs_before_the_first_ring(self):
+        """GATE-AFTER-FREEZE (Ruling 402 D1): a red gate stops the join at step 4, before the ring and the join commit."""
+        gate, ring, late_ring = ["python3", "gate.py"], *RINGS
+        for case, checks, expected in (
+            ("right", [REGEN, gate, ring, late_ring], []),
+            ("right, and once more after the ring", [REGEN, gate, ring, gate], []),
+            ("absent", [REGEN, ring], ["absent: python3 gate.py"]),
+            ("other arguments", [REGEN, gate + ["--skip", "x"], ring], ["absent: python3 gate.py"]),
+            ("too early", [gate, REGEN, ring], ["misplaced: python3 gate.py"]),
+            ("too late", [REGEN, ring, gate], ["misplaced: python3 gate.py"]),
+            ("between the two rings", [REGEN, late_ring, gate, ring], ["misplaced: python3 gate.py"]),
+            ("no ring", [REGEN, gate], ["the contract has no regen entry, no ring or no gate"]),
+        ):
+            with self.subTest(case=case):
+                self.assertEqual(gates_not_before_ring({"checks": checks, "gates": [gate]}), expected)
+        contract = TOOLS.parent / "docs" / "coordination" / "join.json"
+        with self.subTest(case="live contract"):
+            self.assertEqual(gates_not_before_ring(json.loads(contract.read_text(encoding="utf-8"))), [])
 
     def test_windows_only_overlapping_and_unused_entries(self):
         with tempfile.TemporaryDirectory() as directory:

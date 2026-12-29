@@ -222,3 +222,7 @@ FR-049 is the exception: it is `fixed`, because main's CI is the loop's own gate
 2. **Proof:** FR-054, FR-056, FR-053.
 3. **Product risk:** FR-057. It needs a ruling, and it is the W6 follow-up after the 2D case joins.
 4. **Hygiene:** FR-055, FR-052, FR-058, FR-059.
+
+## Correction note, 2026-12-29 (Rulings 388 and 393)
+
+On rows FR-082 and FR-160, which give a difference in Cd between runs with a first cell of 1.15 um. The mesh of a first cell under 1.25 um changed under revision 4 in the commits `21b65e32`, `f8f7ac5b`, `d356c714`, `6fc4d70c`, `0689d6e2` (2026-12-16) and `5faec03f` (2026-12-19), so the revision number alone does not name the mesh. Generator state not recorded in these rows. The notes at the end of `docs/proof/fr082-warm-water/README.md` and `docs/proof/fr160-envelope/README.md` say what is known. No number is withdrawn, and no line above is changed.

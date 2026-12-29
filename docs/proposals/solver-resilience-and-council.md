@@ -250,3 +250,7 @@ The following were considered and left out, so they do not look like recommendat
 - A new timeout number for `reconstructPar`. The gap is the missing per-step duration, not a guessed replacement for 30 minutes.
 - Reviving snappyHexMesh or cfMesh for the wing.
 - Quoting the historical "about two hours" and "90 minutes" copy as measurements. They are copy and constants, not timings from this session.
+
+## Correction note, 2026-12-29 (Rulings 388 and 393)
+
+On the coefficients of the sculpted gull foil (part 6, *The passing mesh can be a different shape*). The mesh of Cl 0.622608 and Cd 0.024436 is revision 4 as built at `b821a87d` by Ruling 388 (L-16); the run record was not opened. Its 5,773,874 cells equal the pin `FOILR37` of revision 5 (`tests/CfdWorkbench.Core.Tests/StructuredWingMeshTests.cs:533`). Earlier meshes of that wing carried the same revision number. No number is withdrawn, and no line above is changed.
