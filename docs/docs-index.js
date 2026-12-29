@@ -1155,7 +1155,7 @@ window.DOCS_INDEX = {
       "phase": "review — Ruling 381 D5",
       "reviewBy": "2027-06-29",
       "reviewSuggested": [],
-      "summary": "The Live GPU path at commit 04eeca62 is a qualitative D3Q19 preview, separate from the OpenFOAM tier. FR-206 sets that every shown number carries that label. On this base the status line still prints the blended coefficients. The output is not a stored verdict.",
+      "summary": "The Live GPU path at commit 04eeca62 is a qualitative D3Q19 preview, separate from the OpenFOAM tier. Ruling 381 D5 (c) sets that every shown number carries that label. FR-206 adds the word qualitative to the label. On this base the status line still prints the blended coefficients. The output is not a design authority or a stored verdict. Slash-command receipts in the Studio session record do hold the blended Cl and Cd. That record is not a run record.",
       "tags": [
         "adr",
         "live-gpu",
@@ -1178,7 +1178,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2f5d43432eb5e8bcf4b15e5ad8177fd723f95dcf3cc30fefa40b2f55f9289f2f"
+      "sourceSha256": "74ae9376fa444286eb13a3a045699c5334224b55389cd77395fdf8a91af63ef8"
     },
     {
       "id": "adr-application-project-contract",
@@ -8952,7 +8952,7 @@ window.DOCS_INDEX = {
       "phase": "review",
       "reviewBy": "2027-06-29",
       "reviewSuggested": [],
-      "summary": "Review of the Live GPU D3Q19 preview at commit 04eeca62. The printed lift mixes a steady low-order estimate with a lattice pressure integral. Lattice speed and relaxation do not follow the wing. CPU and GPU share the collide-stream step and differ in field harvest. No searched run, optimizer, council, or extractor root stores the tier as a solved result.",
+      "summary": "Review of the Live GPU D3Q19 preview at commit 04eeca62. The printed lift mixes a steady low-order estimate with a lattice pressure integral. Lattice speed and relaxation do not follow the wing. CPU and GPU share the collide-stream step and differ in field harvest. No searched run, optimizer, council, or extractor root stores the tier as a solved result. Slash-command receipts in the Studio session record do hold the blended Cl and Cd. That record is not a run record.",
       "tags": [
         "live-gpu",
         "lbm",
@@ -8975,7 +8975,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ae7f6f29df88c453ca57a1f9e7efb707094a28eba5a3e6357841423268c270fe"
+      "sourceSha256": "53a6d7cd3d9b0a49ca1ec637d93eb586b0b8f743e98eac440869b783b6d798c8"
     },
     {
       "id": "mockup-ai-guided-design-notebook",
@@ -35717,5 +35717,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "5390e99dd09e24ada2eeab25d8678f5e597b5914510edb7d38138ade51b2f25c"
+  "graphSha256": "e0acafc7040d17fb341719c58d83803c19d771770a084911c1a389a4bbdd8fe7"
 };
