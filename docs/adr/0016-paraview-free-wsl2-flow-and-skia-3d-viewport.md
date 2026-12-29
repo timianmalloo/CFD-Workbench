@@ -18,12 +18,12 @@ summary: >-
   postProcessing outputs (already allowlisted by foam-dict-lint M4) live via FileShare.Read|Delete into a
   hash-bound FlowArtifactBundle (<= 35 MB), and renders 5-preset (Iso, Top, Side, Front, Back) + free 3D
   perspective orbit + direct draggable 3D section slicing via Avalonia's locked SkiaSharp 2.88 DrawVertices
-  pipeline with zero new NuGet packages.
+  pipeline with zero new NuGet packages. Amendment 1 updates the type allowlist and the surface write cadence.
 ---
 
 # ADR-0016: ParaView-Free WSL2 OpenFOAM Flow Extraction and Locked Skia 3D Multi-View Viewport
 
-- **Status:** Proposed
+- **Status:** Accepted (Ruling 328, 2026-12-13)
 - **Date:** 2026-12-12
 - **Deciders:** Owner (`Gemini 4 Carbon`), Coordinator (`Gemini 4 Neon`), Hydrodynamicist & CFD Verification, Security & Identity Architect, UX & Accessibility
 - **Context spec/architecture:** [`../specs/cli-centric-cfd-studio.md`](../specs/cli-centric-cfd-studio.md) (`STU-06`, `STU-07`, `UX-STU-5`, `UX-STU-6`) · [`../architecture/cfd-studio.md`](../architecture/cfd-studio.md)
@@ -57,3 +57,22 @@ summary: >-
 ## Evidence
 
 - `docs/proof/cfd-studio-spikes.md` Spike S1 (`cfdw-openfoam2512-arm64` `libsampling.so` / `libfieldFunctionObjects.so` + `foam-dict-lint.py` `[Verified]`) & Spike S2A (`SkiaSharp 2.88.0.0` `DrawVertices` `[Verified]`).
+
+## Amendment 1 — type allowlist and surface write cadence (Ruling 381, 2026-12-29)
+
+The decision text above is unchanged. This amendment says which parts of it no longer hold.
+
+**Allowlist. Authority: Ruling 363.** The Context above gives the size of the M4 type allowlist as it was on 2026-12-12.
+Ruling 363 activated the Spalding wall law, and with it the allowlist entry `nutUSpaldingWallFunction`. Ruling 362 §1 had
+held the same emitter work unmerged. The list is `OpenFoamCaseEmitter.TypesAllowed`; read its content and its size there.
+The entry serves the wall law.
+
+**Cadence. Authority: `docs/architecture/cfd-studio.md` §9 item 1 (settled 2026-12-14).** Decision 1 gives a range for
+`in_situ_interval`. It no longer holds. The wing run writes its surface fields with its checkpoints, at one fixed interval,
+and Studio reads those files, so a picture costs no write of its own. The interval is `StudioSolvePlan.SurfaceInterval`. Any other value is refused at confirm.
+
+| Claim | Citation | Confidence |
+|---|---|---|
+| Ruling 363 authorised the activation, with its allowlist parity | `docs/notes/rulings.md:3032` (`nutUSpaldingWallFunction`); `docs/notes/rulings.md:3032` (`TYPES_ALLOWED`) | Verified |
+| `TypesAllowed` is the allowlist and holds `nutUSpaldingWallFunction` | `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:26` (`TypesAllowed`); `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:33` (`nutUSpaldingWallFunction`) | Verified |
+| The surface fields are written with the checkpoints, and a different interval is refused | `docs/architecture/cfd-studio.md:209` (`The wing run writes its surface fields every 500 iterations, with its checkpoints`); `src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs:36` (`SurfaceInterval`); `src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs:80` (`InSituInterval != SurfaceInterval`) | Verified |

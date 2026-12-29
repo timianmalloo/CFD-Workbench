@@ -21,7 +21,7 @@ summary: >-
 
 # ADR-0017: Tier-0 Polygon Inertia and Tier-1 1D Coupled Composite Beam Stiffness Sizing in `Core.Studio`
 
-- **Status:** Proposed
+- **Status:** Accepted (Ruling 328, 2026-12-13)
 - **Date:** 2026-12-12
 - **Deciders:** Owner (`Gemini 4 Carbon`), Coordinator (`Gemini 4 Neon`), Structures & Materials Engineer, Hydrodynamicist, Computational Geometry & Numerical Analyst
 - **Context spec/architecture:** [`../specs/cli-centric-cfd-studio.md`](../specs/cli-centric-cfd-studio.md) (`STU-02`, `STU-03`, `FoilReq 2.0 StiffnessBlock`) · [`../architecture/cfd-studio.md`](../architecture/cfd-studio.md)
