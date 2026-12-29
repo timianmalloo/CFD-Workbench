@@ -147,7 +147,7 @@ def graph_source_headroom(docs, script, pages):
         if type(limit) is not int or limit <= 0:
             raise ValueError(f"fileBytes is {limit!r}")
         candidates, problems = graph._markdown_candidates(str(docs))
-    except Exception as exc:  # fail closed on every way a changed script can miss: no file, no name, no key, no number
+    except (Exception, SystemExit) as exc:  # fail closed on every way a changed script can miss: no file, name, key or number, or an exit
         raise SystemExit(f"GRAPH-SOURCE-HEADROOM: the limit cannot be read from {Path(script).name}: {type(exc).__name__}: {exc}")
     for page in pages:
         found = re.findall(r"^\s*const SOURCE_MAX_BYTES = (.*?);", page.read_text(encoding="utf-8"), re.M) if page.is_file() else []
@@ -189,14 +189,16 @@ def check_graph_source_headroom():
             self_test_fails(f"one planted source is over nine tenths, got {failures}")
         if [n.split(":")[0] for n in notices] != ["docs/at-half.md", "docs/at-nine.md"]:
             self_test_fails(f"two planted sources are between one half and nine tenths, got {notices}")
-        for case, text in (("no limit", "CONTEXT_LIMITS = {}\n"), ("no number", 'CONTEXT_LIMITS = {"fileBytes": None}\n'), ("no script", None)):
+        for case, text in (("no limit", "CONTEXT_LIMITS = {}\n"), ("no number", 'CONTEXT_LIMITS = {"fileBytes": None}\n'),
+                           ("an exit at import", "raise SystemExit(0)\n"), ("no script", None)):
             changed = Path(directory) / f"{case.replace(' ', '-')}.py"
             if text is not None:
                 changed.write_text(text + "def _markdown_candidates(root):\n    return [], []\n", encoding="utf-8", newline="\n")
             try:
                 graph_source_headroom(docs, changed, ())
-            except SystemExit:
-                continue
+            except SystemExit as closed:
+                if changed.name in str(closed):  # a message, and so exit 1; the exit of the script itself may be 0
+                    continue
             self_test_fails(f"{case}: it did not fail closed")
 
         small = Path(directory) / "small"
