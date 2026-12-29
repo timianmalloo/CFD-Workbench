@@ -58,6 +58,7 @@ internal static partial class StudioSolveTests
         Require(Wait(studio.ExecuteCommandAsync("/visualize 6kn 3deg")).Succeeded && studio.IsLiveGpuActive, "Live GPU runs at 6 kn");
         if (byButton) TriggerButton(studio.FindControl<Button>("LiveGpuVerifySolveButton")!);
         else Require(Wait(studio.ExecuteCommandAsync("/solve")).Succeeded, "the setup opens");
+        StudioDesktopTests.WaitIdle(controller, studio);
         pump(() => studio.UxState == StudioUxState.CfdGrilling);
         var step = studio.ActiveSimReqStep!;
         Require(step.Draft.Speeds.Count == 0 && step.Draft.Trims.Count == 0 && step.MissingSlot == "speed",
@@ -71,6 +72,7 @@ internal static partial class StudioSolveTests
         Require(Wait(studio.ExecuteCommandAsync("/solve")).Succeeded, "the setup opens again");
         Require(!((string)quick.Content!).Contains("your", StringComparison.Ordinal), "a speed inside the brief has no conflict: " + quick.Content);
         TriggerButton(quick);
+        StudioDesktopTests.WaitIdle(controller, studio);
         pump(() => studio.ActiveSimReqStep is { Ready: true });
         Require(studio.ActiveSimReqStep!.Draft.Speeds is [{ Value: 12 }], "the quick answer still answers every question");
     });
@@ -127,6 +129,7 @@ internal static partial class StudioSolveTests
         Require(button is { IsEffectivelyVisible: true, IsEnabled: true } && !studio.IsLiveGpuActive, "the viewer toolbar offers the 3D solve with Live GPU off");
         Require(button!.Parent == studio.FindControl<Button>("RunPolarSweepButton")!.Parent, "beside the other viewer actions");
         TriggerButton(button);
+        StudioDesktopTests.WaitIdle(controller, studio);
         pump(() => studio.UxState == StudioUxState.CfdGrilling);
         Require(studio.StreamEntries[^1].CommandOrPrompt == "/solve" && studio.ActiveSimReqStep!.MissingSlot == "speed", "it sends a bare /solve: " + studio.StreamEntries[^1].CommandOrPrompt);
         string question = studio.FindControl<TextBlock>("Stage2QuestionText")!.Text!;
@@ -137,6 +140,7 @@ internal static partial class StudioSolveTests
         Require(Confirm(studio, Answer).Succeeded, "a run starts");
         pump(() => solver.Entered.Task.IsCompleted);
         TriggerButton(button);
+        StudioDesktopTests.WaitIdle(controller, studio);
         pump(() => studio.StreamEntries[^1].CommandOrPrompt == "/solve");
         string refusal = studio.StreamEntries[^1].Summary;
         Wait(studio.ExecuteCommandAsync("/solve stop"));
@@ -331,6 +335,7 @@ internal static partial class StudioSolveTests
         ShowsNotRecorded("failed");
         var load = Pane().NextActions.ActionButtons[0];
         load.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, load));
+        StudioDesktopTests.WaitIdle(controller, studio);
         pump(() => studio.StreamEntries[^1].Summary.Contains("Your wing is unchanged", StringComparison.Ordinal));
 
         var picked = Council(rows, true, strategy, out var pickedReport);
