@@ -117,3 +117,50 @@ Verified source conflicts and migration decisions are in the reconciliation note
 examples and independent gate define the review contract. Production cross-platform numeric identity,
 full constrained geometry validation, archive migration/crash recovery and native accessibility remain
 release gates. No solver or fabrication validity follows from accepting a language document.
+
+## Amendment 1 — carrier, language versions and delivery (Ruling 385, 2026-12-29)
+
+The decision text above is unchanged. This amendment says which carrier and delivery statements no longer hold, and
+points at the code that defines the present ones.
+
+**Extension. Authority: Ruling 385.** Line 64 names the project envelope by an extension that the code now keeps only as
+the legacy one. The present extension is `NativeProject.Extension`, the earlier one is `NativeProject.LegacyExtension`,
+and `NativeProject.IsProjectPath` recognises both. Read the values there.
+
+**Language versions. Authority: ADR-0001 Amendments 1 and 2 (Rulings 53 and 62) for 4.1, Ruling 385 for 4.2, Ruling 328
+for 4.3.** The versions that the parser accepts are defined in one line of `FoilSource.ReadDocument`. Any other version is
+refused.
+
+**Other records of the envelope. Authority: Ruling 385.** Beside the source history the envelope holds optional records.
+ADR-0015 is the authority for the Studio record, and it keeps the Notebook record readable. It does not decide the other
+records. For those, read the `Envelope` record and the authorities that its comments name. The envelope has no
+record for a profile asset; a profile is carried inline in the source.
+
+**Delivery. Authority: Ruling 385 for "built", Ruling 310 for the platform.** The heading "not implemented here" at line
+107 and the words "both OSes" at line 108 no longer hold. The slices are built, on Windows only, within these limits:
+
+- **Slice 1.** Open, validate, inspect, save and reopen are built. The labelled fake analysis was a stand-in; nothing is
+  claimed for it here.
+- **Slice 2.** Control-vertex edits go through one draft with Apply and Cancel, and Undo and Redo move the cursor. A hand
+  edit of the source text is not built: the Desktop shows the source read-only.
+- **Slice 3.** Built for sections carried inline in the source. The parser reads a section that is referenced by hash and
+  then refuses it. A run records the identity of each profile, and freshness compares it.
+
+**What this amendment does not claim.** It claims no human walkthrough and no complete set of end-to-end fixtures for the
+slices. It closes none of the release gates in "Evidence and remaining obligations". `docs/specs/foildsl.md` is still
+titled 4.0 and in review; bringing it up to date is a backlog item of Ruling 385.
+
+| Claim | Citation | Confidence |
+|---|---|---|
+| The extension that line 64 names is the legacy one in the code; the present one is defined beside it, and `IsProjectPath` accepts both | `docs/adr/0002-foildsl-authority.md:64` (`.cfdw.json`); `src/CfdWorkbench.Core/AuthoringSession.cs:4875` (`Extension`); `src/CfdWorkbench.Core/AuthoringSession.cs:4876` (`LegacyExtension = ".cfdw.json"`); `src/CfdWorkbench.Core/AuthoringSession.cs:4879` (`IsProjectPath`); `src/CfdWorkbench.Core/AuthoringSession.cs:4881` (`path.EndsWith(Extension`); `src/CfdWorkbench.Core/AuthoringSession.cs:4882` (`path.EndsWith(LegacyExtension`) | Verified |
+| One line of the parser defines the accepted language versions and refuses any other with `DSL-VERSION` | `src/CfdWorkbench.Core/FoilSource.cs:1736` (`version.String is not`); `src/CfdWorkbench.Core/FoilSource.cs:1736` (`throw Failure("DSL-VERSION"`) | Verified |
+| ADR-0001 amends the channel vertex range for documents that declare 4.1, by Rulings 53 and 62; Ruling 328 names 4.3 as the geometric authority; Ruling 385 records the extension and versions 4.1 and 4.2 as built where no earlier ruling is found | `docs/adr/0001-master-curve-degree.md:77` (`Ruling 53, DR-10`); `docs/adr/0001-master-curve-degree.md:80` (`foildsl "4.1"`); `docs/adr/0001-master-curve-degree.md:115` (`accepted by Ruling 62`); `docs/adr/0001-master-curve-degree.md:122` (`foildsl "4.1"`); `docs/notes/rulings.md:2370` (`FoilDSL 4.3 inside AuthoringSession remains the single geometric authority`); `docs/notes/rulings.md:3383` (`recording the extension and versions 4.1 and 4.2 as built where GV finds no earlier ruling`) | Verified |
+| The envelope holds the source history and seven optional records: analysis runs, sweep experiments, setup, CFD, notebook, optimizations and Studio; the reader admits no other top-level member | `src/CfdWorkbench.Core/AuthoringSession.cs:25` (`record Envelope(`); `src/CfdWorkbench.Core/AuthoringSession.cs:30` (`AnalysisRecords? Analysis`); `src/CfdWorkbench.Core/AuthoringSession.cs:33` (`IReadOnlyList<SweepExperiment>? Experiments`); `src/CfdWorkbench.Core/AuthoringSession.cs:36` (`SetupRecords? Setup`); `src/CfdWorkbench.Core/AuthoringSession.cs:39` (`CfdRecords? Cfd`); `src/CfdWorkbench.Core/AuthoringSession.cs:42` (`NotebookSessionRecord? Notebook`); `src/CfdWorkbench.Core/AuthoringSession.cs:45` (`IReadOnlyList<OptimizationExperiment>? Optimizations`); `src/CfdWorkbench.Core/AuthoringSession.cs:48` (`StudioSessionRecord? Studio`); `src/CfdWorkbench.Core/AuthoringSession.cs:4964` (`["analysis", "setup", "experiments", "cfd", "notebook", "optimizations", "studio"]`); `src/CfdWorkbench.Core/AuthoringSession.cs:4951` (`DOC-UNSUPPORTED-FIELD`) | Verified |
+| ADR-0015 decides the optional Studio record (decision 4) and keeps existing Notebook payloads readable (decision 3) | `docs/adr/0015-studio-primary-shell-and-durable-envelope.md:43` (`We will persist Studio history as an optional`); `docs/adr/0015-studio-primary-shell-and-durable-envelope.md:42` (`retains read compatibility for existing`) | Verified |
+| Slice 1: the session opens and inspects a foil, validates a draft of it, and saves and reopens it, and a test finds an earlier revision's bytes in the reopened image | `src/CfdWorkbench.Core/AuthoringSession.cs:439` (`Open(byte[] source`); `src/CfdWorkbench.Core/AuthoringSession.cs:234` (`InspectAccepted()`); `src/CfdWorkbench.Core/AuthoringSession.cs:683` (`SessionAssessment Validate(`); `src/CfdWorkbench.Core/AuthoringSession.cs:710` (`SaveImage()`); `src/CfdWorkbench.Core/AuthoringSession.cs:712` (`Reopen(byte[] image)`); `tests/CfdWorkbench.Core.Tests/AcceptedSourceTests.cs:38` (`AcceptedSourceOf_ReopenedImage_HoldsTheSavedHistory`); `tests/CfdWorkbench.Core.Tests/AcceptedSourceTests.cs:46` (`reopened.AcceptedSourceOf(firstId)`) | Verified |
+| Slice 2: a control-vertex edit begins a draft that is applied or cancelled; Undo and Redo append a cursor row, and a test finds the undone revision still held | `src/CfdWorkbench.Core/AuthoringSession.cs:440` (`SessionDraft BeginPointGesture(`); `src/CfdWorkbench.Core/AuthoringSession.cs:692` (`Apply(string operationId, SessionAssessment assessment)`); `src/CfdWorkbench.Core/AuthoringSession.cs:697` (`Cancel(string draftId)`); `src/CfdWorkbench.Core/AuthoringSession.cs:3020` (`UndoCore(string operationId) => Move(operationId, false)`); `src/CfdWorkbench.Core/AuthoringSession.cs:3021` (`RedoCore(string operationId) => Move(operationId, true)`); `src/CfdWorkbench.Core/AuthoringSession.cs:3036` (`cursors.Add(cursor)`); `tests/CfdWorkbench.Core.Tests/AcceptedSourceTests.cs:22` (`AcceptedSourceOf_AfterUndo_StillHoldsTheUndoneRevision`) | Verified |
+| The Desktop's text box for the foil source is read-only | `src/CfdWorkbench.Desktop/ModelArea.axaml:320` (`x:Name="SourceText"`); `src/CfdWorkbench.Desktop/ModelArea.axaml:321` (`IsReadOnly="True"`) | Verified |
+| Slice 3: the parser reads a profile given as `asset sha256` and then refuses every such profile with `DSL-REFERENCE` | `src/CfdWorkbench.Core/FoilSource.cs:1696` (`if (Optional("asset")) { Expect("sha256")`); `src/CfdWorkbench.Core/FoilSource.cs:1981` (`if (profile.Asset is not null) throw Failure("DSL-REFERENCE"`) | Verified |
+| Slice 3: a run's inputs hold the identity of each assigned profile, a run is current only when its recomputed key equals the current key, and a test finds a run historical after a surface edit | `src/CfdWorkbench.Core/RunRecord.cs:63` (`IReadOnlyList<string> ProfileHashes`); `src/CfdWorkbench.Analysis/Freshness.cs:27` (`assignment.ProfileIdentity`); `src/CfdWorkbench.Analysis/Freshness.cs:35` (`CurrentKey`); `src/CfdWorkbench.Analysis/Freshness.cs:49` (`RunRecord.RecomputedKey(stored.Run) == CurrentKey(current)`); `tests/CfdWorkbench.Analysis.Tests/FreshnessTests.cs:16` (`Freshness_SurfaceEdit_Historical`); `tests/CfdWorkbench.Analysis.Tests/FreshnessTests.cs:38` (`RunState.Historical`) | Verified |
+| Ruling 310 removes macOS as a target and leaves Windows x64 and Windows ARM64 as the only targets | `docs/notes/rulings.md:2259` (`macOS is removed as a target completely`); `docs/notes/rulings.md:2259` (`Windows x64 and Windows ARM64 are the only targets`) | Verified |
+| Searches on 2026-12-29 found no ruling before Ruling 385 for the present extension or for version 4.2, and no session method that takes hand-edited source text as a draft | — | Inferred |
