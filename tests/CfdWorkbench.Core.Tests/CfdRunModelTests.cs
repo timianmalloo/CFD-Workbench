@@ -371,6 +371,8 @@ internal static class CfdRunModelTests
         string saved = JsonSerializer.Serialize(passSummary, camel);
         Equal(true, saved.Contains("\"turbulenceBoundingCountInWindow\":0", StringComparison.Ordinal), "a known count is stored as before: " + saved);
         Equal<int?>(0, JsonSerializer.Deserialize<ResidualSummary>(saved, camel)!.TurbulenceBoundingCountInWindow);
+        foreach (string stored in new[] { saved, json })
+            Equal(stored, JsonSerializer.Serialize(JsonSerializer.Deserialize<ResidualSummary>(stored, camel), camel), "reading and writing keeps the bytes");
 
         // LAB-01 three-part Converged label.
         var passedGate = new MeshGateResult(true, "wall-resolved", 53.5, 1.57, 1.57, 6.8e-12, 1.1e-4, 2.2e-5, 1.0, 1.0, [], 0.92, 0.92, false, []);

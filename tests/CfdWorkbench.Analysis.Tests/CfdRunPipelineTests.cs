@@ -501,9 +501,11 @@ internal static class CfdRunPipelineTests
         }
 
         // G-02: the files hold 500 iterations. A log with the banner and no iteration, one cut at 300, and one cut inside iteration 500
-        // were not read to the end, so what was bounded is not known: the run completes without the criterion and says why.
+        // were not read to the end, so what was bounded is not known: the run completes without the criterion and says why. Nor is one that
+        // began iteration 501: what it bounded there is not in the log.
         foreach (var (cut, last) in new[] { (FakeCfdRunSubstrate.SolverLog(0), 0), (FakeCfdRunSubstrate.SolverLog(300), 300),
-                     (FakeCfdRunSubstrate.SolverLog(499) + "Time = 500\n", 499) })
+                     (FakeCfdRunSubstrate.SolverLog(499) + "Time = 500\n", 499),
+                     (FakeCfdRunSubstrate.SolverLog(500) + "Time = 501\n", 500) })
         {
             var partial = RunFake(root => new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { SolveOutput = cut }, out _);
             Equal<string?>(null, partial.ConvergedLabel, $"no Converged label for a log read to {last} of 500");
@@ -611,6 +613,7 @@ internal static class CfdRunPipelineTests
             Equal("solve | TERM | host kill | scan", order, "the order of a Stop");
             Equal(false, distro.Commands.Any(c => c.Contains("pkill -30", StringComparison.Ordinal)), "no write-now signal");
             Equal(true, outcome.CancelResult is { SubstrateKillSent: true, TreeKillEscalated: false, OrphanScan.Clean: true }, "TERM was enough");
+            Equal(TimeSpan.FromSeconds(2), distro.TermLimit, "the longest a silent distro may hold up the host kill");
             var stopped = session.ReadLocalEvents().Last(e => e.Operation == "cfd.cancel");
             Equal(true, stopped.DurationMilliseconds > 0, "the time from the request to the clean scan");
 
@@ -658,6 +661,9 @@ internal static class CfdRunPipelineTests
 
                 Equal(CfdRunState.Cancelled, outcome.Run.CurrentState, fails + " throws: the run is recorded as cancelled");
                 Equal(true, distro.Commands.Contains("host kill"), fails + " throws: the host process was still ended");
+                if (fails == "scan")
+                    Equal("solve | TERM | host kill | scan | KILL | scan", string.Join(" | ", distro.Commands.Select(FakeDistro.Name)),
+                        "a scan that failed is not clean, so KILL is sent");
                 // A TERM that throws with a clean scan after it is a confirmed end: nothing holds the run key.
                 Equal(fails != "TERM", outcome.Run.Events[^1].Reason!.EndsWith(
                     " The kill inside the solver's Linux system was not confirmed, so the solver may still be running.", StringComparison.Ordinal),
@@ -722,6 +728,8 @@ internal static class CfdRunPipelineTests
         private bool ended;
 
         public List<string> Commands { get; } = [];
+        /// <summary>The time limit the first TERM call was given.</summary>
+        public TimeSpan? TermLimit { get; private set; }
         public Func<ProcessRunRequest, CancellationToken, Task<ProcessRunResult>> Solve { get; set; } = solve;
         /// <summary>The run's process ignores TERM and ends on KILL.</summary>
         public bool SurvivesTerm { get; init; }
@@ -748,6 +756,7 @@ internal static class CfdRunPipelineTests
             lock (Commands) Commands.Add(command);
             string name = Name(command);
             if (name == "solve") return Solve(request, cancellationToken);
+            if (name == "TERM") TermLimit ??= request.Timeout;
             if (name is "TERM" or "KILL" or "scan" && (Fails == name || Fails == "all")) throw new TimeoutException(name + " failed");
             if (name == "KILL" || name == "TERM" && !SurvivesTerm) ended = true;
             string ps = name == "scan" && SurvivesTerm && !ended ? "  PID COMMAND\n  700 simpleFoam -case /mnt/c/runs/" + RunKey + "\n" : "";
