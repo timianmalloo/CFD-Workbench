@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T22:09:15Z",
+  "generated": "2026-12-29T22:49:04Z",
   "audit": [
     {
       "actor": null,
@@ -58653,6 +58653,33 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB1ZWBA4EEKNWWY7BPFNJZ68",
+      "shortname": "st-r2-solve-setup-spec",
+      "datetime": "2026-12-29T22:49:04Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/st-r2-solve-setup-spec into main",
+      "summary": "FR-207 (Rulings 402 D6 and D7, 403 U-02): the setup dialogue rules and 60 acceptance criteria for /solve; the regression that gave the human no questions is the first red check of the build round; a plain-words request that holds a speed becomes one /solve line sent with one Enter recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Specify the grilling experience the human asked for as the way to set up an OpenFOAM run",
+      "done_when": "Every reader veto is cleared (Test Architect, Security, AI Systems, UX Researcher; Privacy soft veto lifted) and the gate set passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T22:47:18Z",
+      "duration_seconds": 106.0
     }
   ],
   "changes": [
@@ -64540,6 +64567,60 @@ window.AUDIT_DATA = {
       "kind": "decision-request",
       "ref": "req-01MB1X16R0Q0EG1DSV4047EHFE",
       "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1XRE3D5GV2KBDCSP6VRF29",
+      "ts": "2026-12-29T22:11:59Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1XRE32RSA8CN0P2Y2HBBHT",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1YFBCERZ330GWQ3WZBHQ2F",
+      "ts": "2026-12-29T22:24:30Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB1XRE32RSA8CN0P2Y2HBBHT",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB1YH9BPGZH8SWHHQKFYP3BJ",
+      "ts": "2026-12-29T22:25:33Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1YH9B9ZX8A7FBS2Y8MDJZX",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1YM5A1QSZYZP4RM49DWHFN",
+      "ts": "2026-12-29T22:27:07Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1YM59MR73T3M2QRMC3KSJZ",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1YWM6DE8KFB5VZ6BJ4D46P",
+      "ts": "2026-12-29T22:31:45Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB1YM59MR73T3M2QRMC3KSJZ",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB1ZHD2TX5GH756J0EDA1DF6",
+      "ts": "2026-12-29T22:43:05Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB1YH9B9ZX8A7FBS2Y8MDJZX",
+      "session": "fable-owner-8w"
     }
   ]
 };
