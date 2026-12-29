@@ -2067,7 +2067,7 @@ public partial class StudioWorkspaceView
         return idleOutcome;
     }
 
-    private static WingGoalSeekReport ProjectCouncilToGoalSeekReport(
+    internal static WingGoalSeekReport ProjectCouncilToGoalSeekReport(
         WingDesignBrief brief,
         WingCouncilReport report,
         CouncilReportProjection projection)

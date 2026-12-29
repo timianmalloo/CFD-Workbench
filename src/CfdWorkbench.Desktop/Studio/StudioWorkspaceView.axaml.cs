@@ -1310,16 +1310,6 @@ public sealed partial class StudioWorkspaceView : UserControl
             double handoffAlphaDeg = liveGpuAlphaDeg;
             StopLiveGpuFlow(restoreStaticPreview: true);
             stage2QuickAnswerOverride = BuildLiveGpuStage2QuickAnswer(handoffSpeedKn, handoffAlphaDeg);
-            if (solve.Points is null)
-            {
-                double roundedSpd = Math.Round(Math.Clamp(handoffSpeedKn, StudioSolvePlan.MinKnots, StudioSolvePlan.MaxKnots), 1);
-                double roundedAlpha = Math.Round(Math.Clamp(handoffAlphaDeg, -8.0, 18.0), 1);
-                solve = solve with
-                {
-                    Points = [new StudioSolvePointSpec(new FoilReqQty(roundedSpd, "kn"), "fixed_alpha", new FoilReqQty(roundedAlpha, "deg"))],
-                    PointCount = 1
-                };
-            }
         }
         else
         {

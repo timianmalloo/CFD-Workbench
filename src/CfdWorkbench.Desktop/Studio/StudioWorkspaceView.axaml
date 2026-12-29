@@ -935,7 +935,7 @@
                         Classes="viewport-chip"
                         Content="Verify in OpenFOAM →"
                         AutomationProperties.Name="Verify current operating point in 3D OpenFOAM"
-                        ToolTip.Tip="Prepare a 3D OpenFOAM verification solve at this operating speed" />
+                        ToolTip.Tip="Set up a 3D OpenFOAM solve; this operating point is offered as the quick answer" />
                 <TextBlock x:Name="LiveGpuHudText"
                            Classes="caption"
                            FontFamily="{StaticResource MonoFontFamily}"

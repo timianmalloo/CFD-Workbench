@@ -673,4 +673,11 @@ public static class StudioCopy
 
     public static string CouncilSeatSkippedNotice(string providerName) =>
         $"Skipped {providerName}; continuing with the remaining council seats.";
+
+    /// <summary>FR-196: how the Live GPU speed offered as an answer misses the brief.</summary>
+    public static string BelowBriefSpeed(double minimumKnots) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $" \u00B7 below your {minimumKnots:0.#} kn minimum"); // COPY-1900
+
+    public static string AboveBriefSpeed(double maximumKnots) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $" \u00B7 above your {maximumKnots:0.#} kn maximum"); // COPY-1901
 }

@@ -197,7 +197,8 @@ public static class LiveGpuStudioDesktopTests
             if (!historyOut.Succeeded || !historyOut.ReceiptLine.Contains("/visualize 18kn 4deg", StringComparison.Ordinal))
                 throw new InvalidOperationException($"/history did not include /visualize turn:\n{historyOut.ReceiptLine}");
 
-            // 6. Click LiveGpuVerifySolveButton -> stops Live GPU cleanly and transitions into Stage-2 OpenFOAM setup pre-seeded at 18 kn.
+            // 6. Click LiveGpuVerifySolveButton -> stops Live GPU cleanly and opens the Stage-2 OpenFOAM setup, which asks the speed
+            // (FR-196: the old pre-seed at 18 kn answered a question the person was never asked). The 18 kn point is the quick answer.
             verifySolveBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, verifySolveBtn));
             WaitIdle(controller, window);
 
@@ -207,8 +208,9 @@ public static class LiveGpuStudioDesktopTests
                 throw new InvalidOperationException("LiveGpuVerifySolveButton did not stop and hide Live GPU controls.");
             if (studio.UxState != StudioUxState.CfdGrilling || !stage2Card.IsVisible)
                 throw new InvalidOperationException($"Expected transition into Stage-2 CfdGrilling, got UxState={studio.UxState}, cardVisible={stage2Card.IsVisible}.");
-            if (studio.ActiveSimReqStep?.Draft.Speeds is not [{ Value: var seededKn }] || Math.Abs(seededKn - 18.0) > 1e-6)
-                throw new InvalidOperationException("Stage-2 OpenFOAM setup draft was not pre-seeded with the active 18.0 kn Live GPU speed.");
+            if (studio.ActiveSimReqStep is not { MissingSlot: "speed", Draft.Speeds.Count: 0 } ||
+                studio.FindControl<Button>("Stage2QuickAnswerButton")?.Content is not string quick || !quick.Contains("18.0 kn", StringComparison.Ordinal))
+                throw new InvalidOperationException("Stage-2 OpenFOAM setup must ask the speed and offer the 18.0 kn Live GPU point as the quick answer.");
         }
         finally
         {
