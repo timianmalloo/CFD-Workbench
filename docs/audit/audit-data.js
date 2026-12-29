@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T21:15:08Z",
+  "generated": "2026-12-29T22:08:48Z",
   "audit": [
     {
       "actor": null,
@@ -58596,6 +58596,33 @@ window.AUDIT_DATA = {
       "duration_source": "session-start-hook",
       "started_at": "2026-12-29T21:12:19Z",
       "duration_seconds": 169.0
+    },
+    {
+      "id": "al-01MB1XJKGYR95FDG5RZEJ7CRH0",
+      "shortname": "cn-r1-council-local-rules",
+      "datetime": "2026-12-29T22:08:48Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/cn-r1-council-local-rules into main",
+      "summary": "Wave 4 (FR-192 to FR-198; Rulings 387, 397 D1): the council can name a wing without weakening the veto (the Pareto order runs after a bad convergence reply, repairs with different operations no longer cancel, a merged hybrid keeps a reviewer, a missing confidence is not shown as 0.90, the closest ruled-out wing is shown and is not called a pick), and the cavitation screen reads per flown speed: a speed that crosses blocks, and a speed with no value neither crosses nor clears, so it rules the wing out with a stated reason. Author Opus 5.6, two fix rounds, the second for H1 alone. Reads: the hydrodynamics lens, veto kept on H1 after round one and cleared after round two; Fable 5.2 of record on each round; a Grok grok-4.7 physics read on the branch and on fix round one, 7 of 7 rows confirmed by the lens. Follow-ups are queued in CN r2 (Rulings 397 D2, 399). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Let the council name a foil under the strict veto, and never treat a missing cavitation value as clear",
+      "done_when": "The Release test ring passes on the merged tree and the hydrodynamics lens veto is cleared",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T21:48:36Z",
+      "duration_seconds": 1212.0
     }
   ],
   "changes": [
@@ -64456,6 +64483,33 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01MB1P5QRZT5S6JAZC1MDY1Y71",
       "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB1TQK7EMV1BW9N18CBP6FWW",
+      "ts": "2026-12-29T21:19:05Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1TQK72YQN8B79D4GXT42AX",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1W3Q2CH8ZCYN6X443D7D38",
+      "ts": "2026-12-29T21:43:11Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB1TQK72YQN8B79D4GXT42AX",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB1X16REWP9YCAHTCMT3VZDZ",
+      "ts": "2026-12-29T21:59:18Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1X16R0Q0EG1DSV4047EHFE",
+      "session": "opus-coord-8w"
     }
   ]
 };

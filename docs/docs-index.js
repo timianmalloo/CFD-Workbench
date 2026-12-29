@@ -14459,7 +14459,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f71e0a1a2011f336ee3ed54499c16d3b882f6ccb7c03df5daec909bf9893cc36"
+      "sourceSha256": "dc4f270bf20962e8cfbf0a27805045d78e1ab51c41ed19d2a9db6050381bfdab"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -31316,7 +31316,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "fc94a74ed30a2f138803e77a3e05b94a33542987c8c80a39efb4e8e4d8dc0947"
+      "sourceSha256": "787c4d5cf7ae136740d7a24a3eb0c9fa15accf851f117f175167a83eabd47bbf"
     },
     {
       "id": "proof-wlk-red-first",
@@ -34806,7 +34806,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    R[\"Any stage running\"] --> Ev{\"Event\"}\n    Ev -- \"User chooses Cancel or types /wing council stop\" --> Cn[\"Stop new requests; abort in-flight; stop compute within 2 s\"]\n    Cn --> CnOut[\"Card: stopped at stage k; completed results kept; an aborted request may still be billed\"]\n    Ev -- \"Seat timeout, 429 or 5xx\" --> Rt{\"First failure of this call?\"}\n    Rt -- Yes --> Retry[\"Retry once, honouring retry-after 1-60 s\"]\n    Retry --> R\n    Rt -- No --> Un[\"Seat unavailable; its remaining calls not sent\"]\n    Un --> Qm{\"Seats left\"}\n    Qm -- \"2\" --> Deg[\"Continue; badge: 2-model council, 1 seat unavailable\"]\n    Qm -- \"1\" --> FB2[\"Fall back to single-model strategy\"]\n    Qm -- \"0\" --> FB1[\"Fall back to offline design rules\"]\n    Deg --> CoordQ{\"Was it the coordinator?\"}\n    CoordQ -- Yes --> Stand[\"Earliest remaining roster seat adjudicates; report names it\"]\n    CoordQ -- No --> R\n    Stand --> R\n    Ev -- \"Reply fails schema, copy lint or numeral check\" --> SetA[\"That seat's envelope set aside with its reason; seat stays seated\"]\n    SetA --> R\n    Ev -- \"Stage prompt would exceed 32,768 bytes\" --> Over[\"Run stops: not sent; completed results kept\"]\n    Ev -- \"Reply echoes a different packet hash\" --> Stale[\"Envelope refused as stale; seat's design set aside\"]\n    Stale --> R\n    Ev -- \"Model id or receipt changed in Settings\" --> Rev[\"Seat unavailable: Unevaluated on this model\"]\n    Rev --> Qm\n    Ev -- \"Brief or authoring revision changed after the run\" --> St[\"Card and pane show: Out of date, wing changed; Re-run action\"]"
         }
       ],
-      "sourceSha256": "1f4aca795917eaef0fdee60c9948b44d94d8da0f174c1e5cc97e62de010bae0c"
+      "sourceSha256": "f47d211daf585912e6720ba232d3ece3529fc79df51fd330b094471981ce2fbe"
     },
     {
       "id": "spec-p2p-solver-offload",
@@ -36566,5 +36566,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "edb91a6c7876a75006f9d2ab092f52bcd069a97fc69ce2cbba279dc60f34a244"
+  "graphSha256": "b218355a87aea42f2842fcdce6d757e9d677d628f263c3a7296fe4b7c95775ca"
 };
