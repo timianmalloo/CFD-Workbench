@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T19:15:20Z",
+  "generated": "2026-12-29T19:44:05Z",
   "audit": [
     {
       "actor": null,
@@ -58362,6 +58362,51 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB1N9J7Q3DH1MW028FB5DMHQ",
+      "shortname": "yes to this: One reading of mine to confirm, not blocking: I took \"morph…",
+      "datetime": "2026-12-29T19:44:03Z",
+      "session": "prompt-log",
+      "prompt": "yes to this: One reading of mine to confirm, not blocking: I took \"morphs the overall foil shape accordingly\" to mean the thickness distribution stays the same and both surfaces move with the camber line, with the leading and trailing edge points fixed",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB1N9K8K7C1W7PAZ41149GVX",
+      "shortname": "yes to this: One difference worth knowing: thicken/thin leaves the catal…",
+      "datetime": "2026-12-29T19:44:04Z",
+      "session": "prompt-log",
+      "prompt": "yes to this: One difference worth knowing: thicken/thin leaves the catalog section untouched (it changes the station's thickness ratio), but editing the camber line changes the section's own shape. So a catalog section edited this way becomes a draft you save as your own section, as with any point edit today. The Owner is confirming that against the code.",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB1N9MACVYFNRMYS8B4J60AP",
+      "shortname": "on FoilDSL, within reason, we should be extending the expressiveness of …",
+      "datetime": "2026-12-29T19:44:05Z",
+      "session": "prompt-log",
+      "prompt": "on FoilDSL, within reason, we should be extending the expressiveness of FoilDSL to support imported foils rather than failing on simple cases and claiming it doesnt map",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
@@ -64087,6 +64132,51 @@ window.AUDIT_DATA = {
       "kind": "decision-request",
       "ref": "req-01MB1KM2A95S40P6YF5J9W7SPN",
       "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1KN1QDFNB1D0X83P8J35PF",
+      "ts": "2026-12-29T19:15:22Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1KN1Q1SZ38PA49P6D9XJAZ",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1M42Y1RJ9E0V495R1P5XKG",
+      "ts": "2026-12-29T19:23:35Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1M42XGCMM776MN5KE2F849",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1MFAY70KWQX09NDXEKNYXJ",
+      "ts": "2026-12-29T19:29:43Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1MFAXCKKN5AC57NG44V4YF",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1N962HH6SWFS115KMVX5V9",
+      "ts": "2026-12-29T19:43:50Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB1K6JPSXBAASBSXKWVTVPCN",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB1N9JWHK4ZVVJN6EZ41YKWR",
+      "ts": "2026-12-29T19:44:03Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB1KM2A95S40P6YF5J9W7SPN",
+      "session": "fable-owner-8w"
     }
   ]
 };
