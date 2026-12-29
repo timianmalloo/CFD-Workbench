@@ -63,7 +63,8 @@ public static class StructuredWingMesh
     /// further at the tip's leading-edge corner (FR-077, for 6 to 25 knots on one mesh; above that see FirstLayerHeightFor), and the lengths follow
     /// the wing's chords (Options.ForWing: a tapered wing failed the gate). 5 (FR-201) moves no node. Under 4, c996191d first adapted a tip chord under 48 mm or a steep tip corner, 7af2334a
     /// changed very small ones (a chord under 4.8 mm, or relaxed to 0.1 mm) and b821a87d all of them, so one revision-4 hash names three meshes or more there; from 5 it names one. No other tip moved.
-    /// Not revisions: FR-082's thinner first cell (its height is in the hash) and FR-160's 1.00 um cell (keyed under 1.15 um, DerivedFor.HeldH1).
+    /// Not revisions: FR-082's thinner first cell (its height is in the hash) and FR-160's 1.00 um cell (keyed under 1.15 um, DerivedFor.HeldH1);
+    /// their commits changed the generator under revision 4 for first cells under 1.25 um.
     /// </summary>
     public const int Revision = 5;
 
