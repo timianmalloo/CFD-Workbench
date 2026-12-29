@@ -56,16 +56,16 @@ public sealed record StructuredWingMeshData
 public static class StructuredWingMesh
 {
     /// <summary>
-    /// Part of the mesh hash: runs with one mesh hash are compared sample by sample. Bump it on any change that moves a node.
-    /// 1 (no revision in the hash): e0922959. 2: the first cell thins at the tip edge (FR-068). 3: the seams beside the LE
-    /// pole are graded, the far points are the root's at every station, and the tip's coarse station group is a whole step
-    /// (FR-074: the mesh refines uniformly and passes the gate at every level). 4: the first cell thins further at the tip's
-    /// leading-edge corner (FR-077, for 6 to 25 knots on one mesh; above that see FirstLayerHeightFor), and the lengths follow the wing's chords (Options.ForWing: a
-    /// tapered wing failed the gate). FR-082's thinner first cell (FirstLayerHeightFor) is not a revision: the height is in the mesh hash,
-    /// and no node of an earlier height moves (the node pins in the Core harness). FR-160's 1.00 um cell is not one either: its changes key
-    /// on a requested cell under 1.15 um (DerivedFor.HeldH1). A change that moves a node of any height bumps it.
+    /// Part of the mesh hash: runs with one mesh hash are compared sample by sample. Bump it on any change that moves a node of any height.
+    /// The node pins in the Core harness hold each fixture's content hash at its revision. 1 (no revision in the hash): e0922959. 2: the first
+    /// cell thins at the tip edge (FR-068). 3: the seams beside the LE pole are graded, the far points are the root's at every station, and the
+    /// tip's coarse station group is a whole step (FR-074: the mesh refines uniformly and passes the gate at every level). 4: the first cell thins
+    /// further at the tip's leading-edge corner (FR-077, for 6 to 25 knots on one mesh; above that see FirstLayerHeightFor), and the lengths follow
+    /// the wing's chords (Options.ForWing: a tapered wing failed the gate). 5: b821a87d moved the nodes of an adapted tip (a tip chord under 48 mm
+    /// or a steep tip corner) and left this at 4, so two meshes shared one hash (FR-201); every other mesh has the nodes it had at 4.
+    /// Not revisions: FR-082's thinner first cell (its height is in the hash) and FR-160's 1.00 um cell (keyed under 1.15 um, DerivedFor.HeldH1).
     /// </summary>
-    public const int Revision = 4;
+    public const int Revision = 5;
 
     /// <summary>
     /// The first-cell centre of the product's wing mesh (metres) for a speed and a water: one mesh up to 25 knots in salt water at 15 C, and

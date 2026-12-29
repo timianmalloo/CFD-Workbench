@@ -52,7 +52,7 @@ internal static partial class CaseRevisionTests
             "CfMesh r1 0ef83ed3882c1bf2",
             "Gmsh r1 f18d4abd31cc34c9",
             "SectionCGrid r1 86aa5f58b1e332ee",
-            "Structured r4 a746d93787d088d6"
+            "Structured r5 a746d93787d088d6"
         ];
         var changed = found.Except(pinned).ToArray();
         if (changed.Length > 0)
