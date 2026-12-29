@@ -445,12 +445,16 @@ public sealed class CfdCasePipelineService
                 preSolveMeshGate, null, resources, null, events, [], cancelRes);
         }
 
-        if (capability.Backend == CfdBackendKind.OpenFoamEsi && !string.IsNullOrWhiteSpace(solveStep.StandardOutput))
+        // FR-210: a clean exit without the solver's output has no evaluated banner and no evaluated bounding, so it fails here. A step that
+        // failed keeps its own reason (the time limit, a named step): a killed solver often leaves no output.
+        bool outputLost = string.IsNullOrWhiteSpace(solveStep.StandardOutput);
+        if (capability.Backend == CfdBackendKind.OpenFoamEsi && (!outputLost || solveStep.ExitCode == 0))
         {
             var banner = SolverLauncherPolicy.ParseMasterBanner(solveStep.StandardOutput, model.BackendPin.BuildId, !model.BackendPin.VerifiedInstall);
             if (!banner.Passed)
             {
-                events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), banner.CauseCode ?? "smoke.banner", banner.Reason);
+                events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), banner.CauseCode ?? "smoke.banner",
+                    outputLost ? SolverOutputLost : banner.Reason);
                 return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
                     preSolveMeshGate, null, resources, null, events, [], null);
             }
