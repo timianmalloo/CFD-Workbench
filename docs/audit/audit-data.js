@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T23:42:14Z",
+  "generated": "2026-12-29T23:46:00Z",
   "audit": [
     {
       "actor": null,
@@ -58817,6 +58817,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T23:40:23Z",
       "duration_seconds": 110.0
+    },
+    {
+      "id": "al-01MB234K7DGXZCCTVN3WD586N6",
+      "shortname": "st-r3a-setup-design",
+      "datetime": "2026-12-29T23:46:00Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/st-r3a-setup-design into main",
+      "summary": "Rulings 402 D6 and D7 and 403: the design slice of the /solve setup dialogue settles the staged line of a sweep, the review layout, the draft stored only at an answer, one shared staging function that refuses an assistant line other than the typed offer, and the slicing into two build rounds; the first red check is that a bare /solve asks the purpose first; nothing was built or run recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The /solve command must give a grilling experience to set up the OpenFOAM run, and a run must be a snap of the finger",
+      "done_when": "The UX, Data, Privacy and AI Systems lenses and the read of record clear it, and the gate set passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T23:44:11Z",
+      "duration_seconds": 109.0
     }
   ],
   "changes": [

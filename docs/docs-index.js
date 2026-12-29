@@ -6379,6 +6379,59 @@ window.DOCS_INDEX = {
       "sourceSha256": "379285ee2878454a00e6f90a025bf01ec74fbd7be75f27e9d82196ec0e68f635"
     },
     {
+      "id": "design-solve-setup-dialogue",
+      "path": "docs/design/solve-setup-dialogue.md",
+      "title": "Design: the /solve setup dialogue - staged sweep line, review layout, setup draft, one start gate",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "design - documents only (ST r3a); the build is ST r3, in two rounds",
+      "reviewBy": "2027-06-27",
+      "reviewSuggested": [],
+      "summary": "The build-ready design of the /solve setup (US-9, FR-207). It settles which line is staged for a sweep in plain words, how Start simulation stays in view, where the sentence on the model provider stands, how Run on reads with no known row, the one draft record in the project file and what an older build does with it, one shared staging function, and a build in two rounds with a red-first test list.",
+      "tags": [
+        "studio",
+        "solve",
+        "setup",
+        "dialogue",
+        "simreq",
+        "draft",
+        "sweep",
+        "review",
+        "staging",
+        "persistence",
+        "privacy"
+      ],
+      "links": [
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "implements"
+        },
+        {
+          "to": "adr-0015-studio-primary-shell-and-durable-envelope",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "ui-review-studio-solve-and-shell",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "0ae64d1fa9391df9e6c79d334ba0a473b59a2f36f78f6b5e309ae9d45f93583c"
+    },
+    {
       "id": "design-solver-time",
       "path": "docs/design/solver-time.md",
       "title": "Solver timing slices and portable comparison contract",
@@ -35305,6 +35358,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-setup-seeding"
     },
     {
+      "id": "surface-design-solve-setup-dialogue",
+      "path": "docs/design/solve-setup-dialogue.html",
+      "title": "Solve Setup Dialogue",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-solve-setup-dialogue"
+    },
+    {
       "id": "surface-design-spalding-wall-law-fallback",
       "path": "docs/design/spalding-wall-law-fallback.html",
       "title": "Spalding Wall Law Fallback",
@@ -36650,5 +36711,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "1e1bbfa66a194b1c1e9367d4d7fb05870baaf3bc91743e9f025d4b914aff7108"
+  "graphSha256": "b9c0aba05c6cf7ed7c1291c4f5cdeec9edfb2af5c688155656d8efb92eaaae62"
 };
