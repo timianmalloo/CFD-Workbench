@@ -1518,7 +1518,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  subgraph Desktop\n    Shell[Shell: Dock host, workspaces, NativeMenu] --> Cmd[Command table]\n    Cmd --> Ctl[WorkbenchController: selection, modes, gestures]\n    Ctl --> Props[Properties / Points / Messages / Browser panes]\n    Ctl --> Views[Plan · 3D · Side · Front · Section canvas]\n  end\n  subgraph Core\n    Session[Authoring session: drafts, section steps, ApplyDimension] --> Parser[FoilDSL 4.0/4.1 parser and patcher]\n    Session --> Fit[ConstrainedFit and import fit]\n    Session --> Kernel[Rational certificate: Geometry.Assess]\n    Basis[SplineBasis, binary64] --> Est[WingEstimates]\n    Points[Point model: derived type, tangent rows] --> Session\n    Catalog[Profile catalog, read-only]\n  end\n  subgraph Persistence\n    Store[Native project store]\n    Lib[Section library folder store]\n    Prefs[Layout preference store]\n  end\n  Ctl --> Session\n  Ctl --> Est\n  Ctl --> Catalog\n  Ctl --> Lib\n  Shell --> Prefs\n  Session --> Store"
         }
       ],
-      "sourceSha256": "539a5ef17044e38a25f9b82a07d8af92ab9334d3fdbcecb33c392807f38d440d"
+      "sourceSha256": "8f6d9377f9dae8f754f4f3875f42e5a31f21cd37e58afedab5eecf9503ee54fa"
     },
     {
       "id": "architecture-cad-export-kernel",
@@ -1682,7 +1682,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TB\n    subgraph Desktop[\"CfdWorkbench.Desktop (Avalonia 11.3.14 + SkiaSharp 2.88)\"]\n        Toolbar[\"StudioTopToolbar (44 px)\\nProject/Rev · Proof Pill · Studio <-> Manual Toggle (Ctrl+\\\\)\"]\n        CliPane[\"StudioCliStreamView\\nBorderless Turns · 1-Line Receipts · Focal Gate · / Palette\"]\n        SidePane[\"StudioSidePaneView (#17272c Invariant Viewport)\\nLens Tabs: Foil | Polars | Sim | Flow | Verdict\"]\n        Viewport3D[\"StudioFlowViewportControl (Skia DrawVertices)\\nIso·Top·Side·Front·Back (1-5) · Free Orbit · Direct 3D ⇄ Slice η Drag\"]\n        ManualWB[\"Existing 7-Area Manual Workbench (DockHost + ActivityRail)\"]\n    end\n\n    subgraph Analysis[\"CfdWorkbench.Analysis (Read-Only Compute & Orchestration)\"]\n        Orch[\"Studio/StudioOrchestrator\\nBYOK AI-03..06 + Local Hydro + Live Solve Loop\"]\n        Streamer[\"Studio/StudioInSituStreamer\\n1 Hz FileShare.Read|Delete WSL2 Tailer\"]\n        Extractor[\"Studio/FlowArtifactExtractor\\nwingSurface .raw -> 3D Cp/Cf,x + RK4 Streamlines + Q Helices + Pins\"]\n        ExistingAna[\"ProductWingMethod · PanelMethod · NeuralFoil · CfdCasePipelineService · AssistantService\"]\n    end\n\n    subgraph Core[\"CfdWorkbench.Core (Pure Zero-I/O STORE-SUBSET)\"]\n        AuthSess[\"AuthoringSession (FoilDSL 4.3 Sole Authority)\"]\n        Grammars[\"Studio/FoilReq2Parser + SimReqParser + StudioSlashCommandParser\"]\n        Beam[\"Studio/StiffnessSizingEngine (Tier-0 Polygon + Tier-1 20-Elem Coupled Beam)\"]\n        Ledger[\"Studio/StudioProofLedger (P1-P5) + StudioNarrativeBuilder (LAB-01/FR-020 Clean)\"]\n        CaseEmit[\"CfdRun/OpenFoamCaseEmitter + MeshGateEvaluator + CfdRunStateMachine\"]\n    end\n\n    subgraph Persistence[\"CfdWorkbench.Persistence & WSL2\"]\n        Store[\"WindowsProjectStore (.cfdw.json Envelope.Studio?) + OsCredentialStore (DPAPI)\"]\n        Wsl[\"WSL2 cfdw-openfoam2512-arm64 (env -i, allowSystemOperations 0, simpleFoam)\"]\n    end\n\n    Toolbar --> ManualWB\n    Toolbar --> CliPane\n    CliPane --> Orch\n    CliPane --> AuthSess\n    ManualWB --> AuthSess\n    SidePane --> Viewport3D\n    Orch --> Grammars\n    Orch --> Beam\n    Orch --> Ledger\n    Orch --> ExistingAna\n    Orch --> Streamer\n    Streamer --> Extractor\n    ExistingAna --> CaseEmit\n    ExistingAna --> Wsl\n    AuthSess --> Store"
         }
       ],
-      "sourceSha256": "5c58b893fc8f6f53c4fcc9edad71e13f224989cbdd7ecda22ff3cea9e2bffc04"
+      "sourceSha256": "92c11f335c3e09f5badc55c0becd21eaee44ac7aa4cf7e6788ffd26c98db32a5"
     },
     {
       "id": "architecture-entry",
@@ -1765,7 +1765,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  user([Foil designer]) --> desktop[\"Desktop (WinExe, Avalonia 11.3.14)\"]\n  user --> cli[\"Cli (Exe)\"]\n  desktop --> cli\n  desktop --> analysis[\"Analysis (library)\"]\n  cli --> analysis\n  cli --> persistence[\"Persistence (library)\"]\n  cli --> core[\"Core (library)\"]\n  analysis --> core\n  persistence --> core\n  analysis --> wsl[\"WSL2: OpenFOAM ESI v2512\"]\n  analysis --> byok[\"HTTPS BYOK providers\"]\n  analysis --> d3d[\"D3D11 DirectCompute (Live GPU)\"]\n  persistence --> cred[\"Windows Credential Manager\"]"
         }
       ],
-      "sourceSha256": "a1b7070ca0a04694f77da7ead94560a14e4694dbee941e9b8fd4cbd2945683ee"
+      "sourceSha256": "d008451c458676b43fbc65fd1c42dd1da3fa7543e25b2d042bff71d0c0975c62"
     },
     {
       "id": "architecture-multi-model-rigor-council",
@@ -35631,5 +35631,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "7d6c4106dd6880de0e1a9ad0904ccf615b136e5c0e772c635a937dfc58cd1a72"
+  "graphSha256": "c2aefbea99c091df485a0ed986d0ddde1cd1c19cff8b0408d52730a6e4a1d1fd"
 };
