@@ -27,6 +27,7 @@ internal static partial class StudioSolveTests
         DesktopChecks.Check("StudioSetup_LiveGpuHandOff_AsksSpeedFirst_QuickAnswerNamesTheConflict", () => CheckLiveGpuHandOff(byButton: false));
         DesktopChecks.Check("StudioSetup_LiveGpuHandOff_VerifyButton_AsksSpeedFirst_QuickAnswerNamesTheConflict", () => CheckLiveGpuHandOff(byButton: true));
         DesktopChecks.Check("StudioSetup_LiveGpuHandOff_ReopenedSession_QuickAnswerNamesTheConflict", CheckReopenedConflict);
+        DesktopChecks.Check("StudioSetup_LiveGpuHandOff_ReopenedSession_KeepsTheBriefsDepth", CheckReopenedDepth);
         DesktopChecks.Check("StudioSetup_SolverNotReady_SaidBeforeTheFirstQuestion_WithAnActionButton", CheckSolverNotReadyFirst);
         DesktopChecks.Check("StudioSetup_ViewerToolbar_SolveIn3D_SendsBareSolve_LiveGpuOff", CheckToolbarSolve);
         DesktopChecks.Check("StudioCopy_OneTimeEstimate_StartReceiptHoldsAFinishTime", CheckTimeEstimate);
@@ -82,9 +83,23 @@ internal static partial class StudioSolveTests
     });
 
     /// <summary>FR-196: a reopened foil keeps the brief's stated speeds, so the quick answer still names the conflict.</summary>
-    private static void CheckReopenedConflict() => With((controller, studio, pump, root) =>
+    private static void CheckReopenedConflict() => Reopened(WideBrief, (_, _, label) =>
+        Require(label.Contains("6.0 kn", StringComparison.Ordinal) && label.Contains("below your 10 kn minimum", StringComparison.Ordinal),
+            "the quick answer names the conflict after a reopen: " + label));
+
+    /// <summary>K-24: a brief at 60 cm, saved and reopened, is offered and answered at 60 cm, not at the 45 cm that stands in for no brief.</summary>
+    private static void CheckReopenedDepth() => Reopened(WideBrief.Replace("--depth-m 0.45", "--depth-m 0.60", StringComparison.Ordinal), (again, reopened, label) =>
     {
-        Require(Wait(studio.ExecuteCommandAsync(WideBrief)).Succeeded, "the brief is read");
+        reopened.FindControl<Button>("Stage2QuickAnswerButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        StudioDesktopTests.WaitIdle(again, reopened);
+        double? depth = reopened.ActiveSimReqStep!.Draft.Depth?.Value;
+        Console.WriteLine($"INFO reopened brief at 0.60 m: label '{label}', the command's depth {depth}");
+        Require(label.Contains("60 cm", StringComparison.Ordinal) && depth is 0.6, $"the label and the command say the brief's depth: '{label}', {depth}");
+    });
+
+    private static void Reopened(string brief, Action<WorkbenchController, StudioWorkspaceView, string> read) => With((controller, studio, pump, root) =>
+    {
+        Require(Wait(studio.ExecuteCommandAsync(brief)).Succeeded, "the brief is read");
         string project = Path.Combine(root, "reopened-brief.cfdw.json");
         Require(Wait(controller.SaveAsync(project)).Code == "OK", "the foil is saved");
         using var again = new WorkbenchController { CfdSubstrateFactory = new ThrowingSubstrateFactory() };
@@ -98,9 +113,7 @@ internal static partial class StudioSolveTests
             Require(Wait(reopened.ExecuteCommandAsync("/visualize 6kn 3deg")).Succeeded, "Live GPU runs at 6 kn");
             Require(Wait(reopened.ExecuteCommandAsync("/solve")).Succeeded, "the setup opens");
             pump(() => reopened.UxState == StudioUxState.CfdGrilling);
-            string label = (string)reopened.FindControl<Button>("Stage2QuickAnswerButton")!.Content!;
-            Require(label.Contains("6.0 kn", StringComparison.Ordinal) && label.Contains("below your 10 kn minimum", StringComparison.Ordinal),
-                "the quick answer names the conflict after a reopen: " + label);
+            read(again, reopened, (string)reopened.FindControl<Button>("Stage2QuickAnswerButton")!.Content!);
         }
         finally { window.Close(); }
     });

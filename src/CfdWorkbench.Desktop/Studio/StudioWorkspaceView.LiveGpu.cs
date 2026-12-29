@@ -355,7 +355,7 @@ public sealed partial class StudioWorkspaceView
                 profileIdHint: profileHint,
                 phase: slice2DPhase,
                 waterOverride: controller.AnalysisWater,
-                depthRefMeters: activeWingBrief?.DepthM ?? 0.45);
+                depthRefMeters: BriefDepthMeters);
         }
         else if (TryDescribeCandidateStation(eta, out _, out string stationProf, out _) &&
                  !string.IsNullOrWhiteSpace(stationProf))
@@ -1153,12 +1153,15 @@ public sealed partial class StudioWorkspaceView
         }
     }
 
+    /// <summary>The depth of the brief, or of the request it was compiled from, which is all that a reopened foil has (K-24); 45 cm without either.</summary>
+    private double BriefDepthMeters => activeWingBrief?.DepthM ?? activeWingRequest?.DepthM ?? 0.45;
+
     // FR-196: the Live GPU point is offered as an answer, never given as one: what a person looked at is not what they asked to solve.
     private (string Label, string Command) BuildLiveGpuStage2QuickAnswer(double speedKnots, double alphaDeg)
     {
         double spd = Math.Round(Math.Clamp(speedKnots, StudioSolvePlan.MinKnots, StudioSolvePlan.MaxKnots), 1);
         double alpha = Math.Round(Math.Clamp(alphaDeg, -8.0, 18.0), 1);
-        double depthCm = Math.Round((activeWingBrief?.DepthM ?? 0.45) * 100.0, 0);
+        double depthCm = Math.Round(BriefDepthMeters * 100.0, 0);
         if (depthCm <= 0) depthCm = 45;
         string waterKind = string.Equals(activeFoilReq?.Water.Kind, "fresh", StringComparison.OrdinalIgnoreCase)
             ? "fresh"
