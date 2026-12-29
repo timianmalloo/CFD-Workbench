@@ -842,7 +842,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5e3ad652c580f008aec04860dfcfd02616c197a681349ee35f8cec06f41d1d42"
+      "sourceSha256": "f920af1bcb2ab034ccec55952f6b643a4baed2fe89a4ba4652b95ca7ff0953b2"
     },
     {
       "id": "adr-0015-studio-primary-shell-and-durable-envelope",
@@ -35851,5 +35851,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "06cbe72fccb12852f74ec6ee3e31a316c7c7c05352384efb2d512245589b2d17"
+  "graphSha256": "4291e3c96e11aaa54278effd812175142296b431e93b45365af41e10ab16f7f0"
 };
