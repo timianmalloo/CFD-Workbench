@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T20:30:46Z",
+  "generated": "2026-12-29T20:32:03Z",
   "audit": [
     {
       "actor": null,
@@ -58533,6 +58533,24 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T20:28:51Z",
       "duration_seconds": 115.0
+    },
+    {
+      "id": "al-01MB1R1EKSFTWSYDP10R4BX203",
+      "shortname": "ms-r1-join-first-green-ci",
+      "datetime": "2026-12-29T20:32:03Z",
+      "session": "opus-coord-8w",
+      "prompt": "Ruling 388 L-17 (4): record the first green CI run of main after the MS r1 join",
+      "summary": "Join note for MS r1 (db183a4b, dcc0a9e9). The first CI run of main after the join is run 52604397004 on head 83fe3829: job harnesses (windows-latest, x64) success and job harnesses (windows-11-arm, ARM64) success, each with CfdWorkbench.Core.Tests 1306 passed, 4 skipped, 0 failed (Verified: read from the run log). The CI log prints totals only, so that the fourteen structured-mesh pins are among the passed tests and not the skipped ones is Inferred from the source: StructuredWingMeshTests.cs holds no skip. The comment on emulation and CI is for MS r2 (Ruling 388 L-17).",
+      "kind": "script",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-29T20:31:08Z",
+      "duration_seconds": 55.0
     }
   ],
   "changes": [
