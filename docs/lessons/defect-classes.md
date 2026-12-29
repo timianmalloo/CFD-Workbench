@@ -4983,3 +4983,37 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Prevent.** `StlExport_RoundedCornersAnd3DTipCap_PrintAndFinestRung_HalfAndWholeClosed` in `StlExportTests.cs` builds
   both `PrintMm` (`/solve` pipeline) and `321 × 801` half-wing STLs on a rounded-corner + 3D-rounded-cap multi-section surf
   wing and asserts `Closed == true`, `ZeroAreaTriangles == 0`, and `UnpairedEdges == 0`. Controlled.
+
+## 2026-12-28 · MESH-SCULPTED-CORNER-QUAD-WARP
+
+- **Class.** On wings combining an authored quintic tip corner blend (`corners { leading ... }`, cube-root contact
+  `(halfSpan - Y)^(1/3)` with `d(rawChord)/dY -> -inf` at `Y = halfSpan`), a CAD-sculpted trailing-edge Bezier tip turn
+  (`rawTipChord = 8.7 mm`, `rawTipHalfZ = 0.37 mm`), and steep gull/anhedral elevation (`|dZ/dY| ~ 0.39`), relaxing
+  `newChord` in `X` and `halfZ` in thickness while (1) allowing `WingStationsAdaptedTip` to grow spanwise strips to
+  `dY = 358–498 um` inside the `1–2.5 mm` corner-pinch zone where `TipEdgeLayerFraction = 0.7` thins the first
+  boundary-layer half-cell to `0.92 um`, (2) leaving section camber/twist offset
+  `0.5 * (Upper.Z + Lower.Z) - zLe = rawChord * (camber * cos(theta) - u * sin(theta))` unscaled so `rawChord`'s
+  singular `(halfSpan - Y)^(-2/3)` collapse jumps `midZ` across `y = halfSpan`, (3) using a `20 um` `softFloor` knee
+  and un-eased outer-millimetre dihedral slope that tilts `j = 30..40` upper-nose C-grid cells to `38.9 deg` (`> 30 deg`),
+  and (4) leaving adapted-tip `TipStationSpacingMeters` and the `10 um` TE cap floor unscaled for `< 1.40 um`
+  warm-water/high-speed layers (harvested `assume:` marker at `StructuredWingMesh.cs:159`) produces `1.11–1.22 um > 0.92 um`
+  bilinear quad saddle warp (`8` OpenFOAM `lowQualityTetFaces` in `polyMeshTetDecomposition::checkFaceTets`).
+- **Sweep.** Swept `StructuredWingMesh.cs` (`Build`, `WingStationsAdaptedTip`, `ApplyAdaptedTipSections`, `TipSeams`,
+  teardrop `leArc` / `PoleFanLeArc`), `MeshGateEvaluator.cs` (R1–R5), `OpenFoamQuality.Measure` (`FaceTetsBad`,
+  `CornerTilt`, `OuterTipTilt`), and all 11 pinned `Revision = 4` meshes plus `foil-1.cfdw` and `foil.cfdw` (`r37`) in
+  `StructuredWingMeshTests.cs`.
+- **Derive.** Preserve 100% bit-identity on all `adaptTip == false` (`Revision = 4` node-pinned) meshes while in
+  `adaptTip == true`: cap spanwise station spacing `dy <= 175 um` across the outer `min(1.3 % halfSpan, 5.8 mm)` corner
+  zone so boundary-layer quad saddle warp stays `< 0.45 um << 0.92 um` (`0` `lowQualityTetFaces`); scale section
+  camber/twist `Z` offset homologously around `zLe` by `scaleZ = targetHalfZ / maxHalfZ` so `rawChord`'s cube-root
+  derivative cancels identically; widen the `softFloor` hyperbola transition (`150 um` knee) and ease outer-`6.5 mm`
+  dihedral slope within `<= 0.21 mm` (`R5 boxDev = 0.113 mm <= 0.30 mm`); preserve teardrop pole-fan arc when `TipSeams`
+  lowers `a` to `0.0150` (`7` pole lines); and scale adapted-tip `TipStationSpacingMeters` by `thin` (`minWeight = 0.0581`
+  at `1.15 um`) while holding the `10 um` physical TE cap floor below `1.40 um`.
+- **Prevent.** `StructuredWingMesh_SculptedGullCornerTip_UserFoilR37_PassesCheckMeshAndMeshGate` verifies
+  `OpenFoamQuality.Measure`, `Limits`, `PolyMeshProbe.MeasureWallLayers`, R5 STL deviation, and `MeshGateEvaluator` on
+  `foil.cfdw` `r37` at both `1.40 um` and `1.15 um` (`faceTets == 0`, `MaxNonOrthogonality = 66.35 deg / 68.96 deg`,
+  `CornerTilt = 27.6 deg`, `R5 boxDev = 0.113 mm`), alongside live WSL2 OpenFOAM ESI v2512 end-to-end 3D verification
+  (`runKey 814ce2a0ff1c`, `5,773,874` cells, 16 MPI ranks, converged at `Time = 1306` with `maxInitialResidualRatio = 4.20e-6`,
+  `Cl = 0.62261`, `Cd = 0.024436`, stationary `y+` `min = 0.114 / avg = 0.386 / max = 1.539 <= 2.0`, `reconstructPar`,
+  `CfdOutputHarvester`, and `FlowFieldSampling` `near_U.xy` + `tip_U.xy`). Controlled.

@@ -8272,7 +8272,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "94be859dcee4102ef6fdbf822f708df6cfa40f47c53516e2b870b4a7640fbc6c"
+      "sourceSha256": "c5d0b7b4e1e3828d2b5589964b28c2ce987e2ad814c63ae958496294d11e2b56"
     },
     {
       "id": "domain-experts",
@@ -8694,6 +8694,44 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "316f3457566f8e9d4a0c50e1ce02bb1b12a707e7a3dd40dfd4e7054a3de86125"
+    },
+    {
+      "id": "investigation-sculpted-gull-corner-openfoam-run",
+      "path": "docs/investigations/sculpted-gull-corner-openfoam-run.md",
+      "title": "Investigation: Sculpted Gull Corner-Blend Structured Wing Mesh lowQualityTetFaces & End-to-End OpenFOAM v2512 Verification",
+      "type": "doc",
+      "status": "active",
+      "owner": "@neon-coordinator",
+      "phase": "investigation — /investigate + end-to-end WSL2 OpenFOAM v2512 verification",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "Evidence-verified root-cause investigation and end-to-end WSL2 OpenFOAM ESI v2512 proof for the 2026-12-28 3-point polar failure on \"Pressure-Recovery Gull Surf Carver\" (foil.cfdw r37, surfaceHash 71a45bea): decodes all 8 failed lowQualityTetFaces in constant/polyMesh, identifies four interacting causes in adapted-tip structured meshing, preserves 100% bit-identity on all 11 Revision=4 node-pinned meshes, and proves full 16-rank simpleFoam convergence, y+ gate passage, and 3D velocity-field sampling.",
+      "tags": [
+        "investigation",
+        "rca",
+        "structured-mesh",
+        "openfoam",
+        "checkmesh",
+        "rounded-tips",
+        "gull-dihedral",
+        "y-plus"
+      ],
+      "links": [
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-fr082-thinner-cell",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "94076f9b8475d3aed6705216cf7c3bace587fb93a77132f06e59eedcfdd5299d"
     },
     {
       "id": "mockup-ai-guided-design-notebook",
@@ -34890,6 +34928,14 @@ window.DOCS_INDEX = {
       "artifactId": "rulings"
     },
     {
+      "id": "surface-investigations-sculpted-gull-corner-openfoam-run",
+      "path": "docs/investigations/sculpted-gull-corner-openfoam-run.html",
+      "title": "Sculpted Gull Corner Openfoam Run",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "investigation-sculpted-gull-corner-openfoam-run"
+    },
+    {
       "id": "surface-mockups-section-force-vectors",
       "path": "docs/mockups/section-force-vectors.html",
       "title": "Section force vectors",
@@ -35090,5 +35136,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "4c19706104dbaedb46e9abafb5fde9b8f0e3a4e4d095a1424381c6e81ad452a2"
+  "graphSha256": "304059aead33b1e15ac586e037b0f0c3fc7308e5b7c9b8f6f8faba748450fa64"
 };

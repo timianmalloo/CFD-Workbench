@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-28T19:59:48Z",
+  "generated": "2026-12-29T00:42:52Z",
   "audit": [
     {
       "actor": null,
@@ -57580,6 +57580,35 @@ window.AUDIT_DATA = {
         "branch": "main",
         "pushed": false
       }
+    },
+    {
+      "id": "al-01MAZM007NW7KYAJV0FBYH9F4N",
+      "shortname": "foil-cfdw-openfoam-e2e-fix",
+      "datetime": "2026-12-29T00:42:52Z",
+      "session": "ff3cb3a5-b0a6-415b-af2d-88b4e0dc6d40",
+      "prompt": "take my foil %USERPROFILE%\\\\CFD Workbench\\\\foil.cfdw, take the logs, ensure you can do the full run, investigate all issues and keep going until meshing and openfoam runs actually work",
+      "summary": "Decoded 8 lowQualityTetFaces on foil.cfdw r37 (1.11-1.22um bilinear quad saddle warp > 0.92um first-cell half-height across dY=358-498um corner strips + 38.7 deg camber/twist Z jump across cube-root corner blend + 1.15um weight/TE scaling); fixed StructuredWingMesh adapted-tip meshing with 100% NodePins bit-identity and proved full 5.77M-cell 16-rank WSL2 OpenFOAM v2512 convergence (runKey 814ce2a0ff1c, Time=1306, Cl=0.62261, Cd=0.024436, y+ max=1.539<=2.0, near_U.xy + tip_U.xy).",
+      "kind": "skill",
+      "skill": "investigate",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/investigations/sculpted-gull-corner-openfoam-run.md",
+        "docs/investigations/sculpted-gull-corner-openfoam-run.html",
+        "docs/lessons/defect-classes.md",
+        "src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs",
+        "tests/CfdWorkbench.Core.Tests/StructuredWingMeshTests.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Resolve all structured meshing, checkMesh, MeshGateEvaluator, and full WSL2 OpenFOAM ESI v2512 solve/harvest/y+/flow-sampling issues on foil.cfdw r37 and prove a real end-to-end 3D OpenFOAM run converges cleanly.",
+      "done_when": "StructuredWingMeshTests passes on FoilR37 (1.40um and 1.15um), Foil1, and all 11 NodePins; live 16-rank WSL2 OpenFOAM v2512 cfd-run run on foil.cfdw r37 reaches Completed/Converged with y+ gate and FlowFieldSampling passing; defect class and investigation doc pass check-docs.py and readiness-ring.sh.",
+      "tier": "T1",
+      "fan_out": 2,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-29T00:40:54Z",
+      "duration_seconds": 118.0
     }
   ],
   "changes": [
