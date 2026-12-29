@@ -19,11 +19,11 @@ internal static class CfdRunVerb
     internal const string Usage =
         "Usage: cfd-workbench cfd-run emit <example|path.foil|path.cfdw> --backend openfoam|su2 --out <dir> [--mesher structured|gmsh|cfmesh|snappy] [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--water salt|fresh] [--water-temp <C>] [--beyond-checked-limit] [--wall-treatment wall-resolved|spalding] [--json]\n" +
         "       cfd-workbench cfd-run status <path.cfdw> [--json]\n" +
-        "       cfd-workbench cfd-run harvest <path.cfdw> --case <dir> --run-id <uuid> [--backend openfoam|su2] [--alpha <deg>] [--speed <m/s>] [--json]\n" +
+        "       cfd-workbench cfd-run harvest <path.cfdw> --case <dir> --run-id <uuid> [--backend openfoam|su2] [--mesher structured|gmsh|cfmesh|snappy] [--alpha <deg>] [--speed <m/s>] [--water salt|fresh] [--water-temp <C>] [--json]\n" +
         "       cfd-workbench cfd-run run <example|path.foil|path.cfdw> --out <path.cfdw> --runs <dir> [--distro <name>] [--mesher structured|gmsh|cfmesh|snappy] [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--water salt|fresh] [--water-temp <C>] [--wall-treatment wall-resolved|spalding] [--json]\n" +
         "         emit and run: [--first-cell <height>] sets the first cell centre distance from the wall (metres, or suffix m, um or µm, range 0.5 to 100 um). Requires --experiment [<label>] or --beyond-checked-limit. The optional label appears in the JSON receipt.\n" +
         "         --water, --water-temp: the water the case is solved in (salt water at 15 C unless stated); a temperature outside the ITTC table (0 to 50 C) is refused as ANA-INPUT-WATER\n" +
-        "         --mesher: the 3D wing's mesh, the product's own structured mesh unless stated; harvest takes the --mesher the case was emitted with\n" +
+        "         --mesher: the 3D wing's mesh, the product's own structured mesh unless stated; harvest takes the --mesher the case was emitted with, and refuses a folder whose mesh files are not that case's\n" +
         "         --section: the 2D-section case (Ruling 317) of that station: the product .dat extruded one cell deep, a C-grid; labelled a 2D section case, never the wing\n" +
         "         grid study (run, on the structured mesh only): [--vertical-chords <n>] [--far-cells <n>] [--core-cells <n>] [--tip-spacing <m>] [--beyond-tip-aspect <n>] [--beyond-tip-step <m>] | [--refine <r>]; each is part of the mesh hash\n" +
         "         [--cl-band <v>] [--cd-band <v>]: the Cl and Cd half-band caps the stop rule and the criterion use (defaults 1e-3, 2e-4)\n" +
@@ -340,6 +340,7 @@ internal static class CfdRunVerb
     {
         using var session = await Cli.OpenAsync(input, cancellation);
         var model = BuildModelFromSession(session, backend, mesher, alphaDeg, speedMs, water);
+        await RequireSameMeshCaseAsync(backend, caseDir, model, cancellation);
         string meshHash = model.ComputeMeshHash();
         string runKey = model.ComputeCaseKey();
         string caseModelHash = model.ComputeCaseModelHash();
@@ -375,6 +376,26 @@ internal static class CfdRunVerb
         });
         return 0;
     }
+
+    /// <summary>
+    /// The hashes a harvest prints are the model's, so the folder must hold that model's mesh case (FR-231): the same file list, which differs by
+    /// mesher, and the same mesh dictionaries, which differ by the mesher's settings. The folder records no mesher revision: a structured case
+    /// emitted at an earlier one passes.
+    /// </summary>
+    private static async Task RequireSameMeshCaseAsync(CfdBackendKind backend, string caseDir, TypedCaseModel model, CancellationToken cancellation)
+    {
+        var files = backend == CfdBackendKind.OpenFoamEsi ? OpenFoamCaseEmitter.EmitCaseFiles(model) : Su2CaseEmitter.EmitConfigFiles(model);
+        foreach (var (rel, content) in files)
+        {
+            if (rel is not ("cfdw-manifest.json" or GmshCase.GeoPath) && !rel.EndsWith("MeshDict", StringComparison.OrdinalIgnoreCase)) continue;
+            string path = Path.Combine(caseDir, rel.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(path) || await File.ReadAllTextAsync(path, cancellation) != content)
+                throw new ContractError("CFD-HARVEST-CASE", string.Format(CultureInfo.InvariantCulture, HarvestCaseMismatch, rel));
+        }
+    }
+
+    private const string HarvestCaseMismatch =
+        "The case folder is not the case these options describe: {0} is missing or different. Use the design, --mesher, --speed and water that the case was emitted with. If they still do not match, emit the case again and solve it."; // COPY-2051
 
     /// <summary>The water a run states: its salinity (salt or fresh) and temperature, which <see cref="WaterTable"/> looks up and refuses out of range.</summary>
     internal readonly record struct WaterChoice(double SalinityGPerKg, double TemperatureC);

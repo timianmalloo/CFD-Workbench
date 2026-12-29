@@ -21,6 +21,7 @@ internal static class CfdRunCliTests
         failures += await RunCheckAsync("Cli_CfdRun_WallTreatmentOverride_R1DefaultPreserved_And_SpaldingOptIn", WallTreatmentOverrideAsync);
         failures += await RunCheckAsync("Cli_CfdRun_FirstCell_RefusesUnflaggedAndInvalid", FirstCellRefusalsAsync);
         failures += await RunCheckAsync("Cli_CfdRun_NoMesherFlag_UsesStructuredRoute", NoMesherFlagAsync);
+        failures += await RunCheckAsync("Cli_CfdRun_Harvest_RefusesACaseOfAnotherMesher", HarvestOfAnotherCaseAsync);
         failures += await RunCheckAsync("Cli_CfdRun_FirstCell_30Kn_EmittedAndStagedKeys", FirstCellOverrideAsync);
         return failures;
     }
@@ -225,6 +226,74 @@ internal static class CfdRunCliTests
                 if (refused.Exit != 2 || !refused.Text.Contains("CFD-CASE-STUDY", StringComparison.Ordinal))
                     throw new Exception($"a grid study with {string.Join(' ', other)} returned {refused.Exit}: {refused.Text}");
             }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>A harvest prints the identity it builds from its options, so it refuses a folder that those options did not emit.</summary>
+    private static async Task HarvestOfAnotherCaseAsync()
+    {
+        string root = TestTemp.NewDirectory("cfdrun-harvest-");
+        try
+        {
+            async Task<(int Exit, string Text)> Run(string verb, string dir, params string[] options)
+            {
+                var output = new StringWriter();
+                string[] paths = verb == "emit" ? ["--out", dir] : ["--case", dir, "--run-id", Guid.NewGuid().ToString("D")];
+                return (await Cli.RunAsync(["cfd-run", verb, "example", .. paths, "--json", .. options], output), output.ToString());
+            }
+            async Task<(string Dir, string Key)> Emit(params string[] options)
+            {
+                string dir = Path.Combine(root, Guid.NewGuid().ToString("N"));
+                var (exit, text) = await Run("emit", dir, options);
+                if (exit != 0) throw new Exception($"emit {string.Join(' ', options)} returned {exit}: {text}");
+                WriteValidOpenFoamOutputs(dir, "500");
+                using var doc = JsonDocument.Parse(text);
+                return (dir, doc.RootElement.GetProperty("runKey").GetString()!);
+            }
+            async Task Refused(string what, string dir, params string[] options)
+            {
+                var (exit, text) = await Run("harvest", dir, options);
+                if (exit != 2 || !text.Contains("CFD-HARVEST-CASE", StringComparison.Ordinal) || !Lab01CopyLint.CheckText(text).Passed)
+                    throw new Exception($"{what}: expected exit 2 and CFD-HARVEST-CASE, got {exit}: {text}");
+            }
+            async Task Harvested((string Dir, string Key) emitted, params string[] options)
+            {
+                var (exit, text) = await Run("harvest", emitted.Dir, options);
+                if (exit != 0) throw new Exception($"harvest {string.Join(' ', options)} of its own case returned {exit}: {text}");
+                using var doc = JsonDocument.Parse(text);
+                if (doc.RootElement.GetProperty("runKey").GetString() != emitted.Key) throw new Exception($"harvest {string.Join(' ', options)} changed the run key");
+            }
+
+            var gmsh = await Emit("--mesher", "gmsh");
+            await Refused("a gmsh case with no --mesher", gmsh.Dir);
+            await Harvested(gmsh, "--mesher", "gmsh");
+            var bare = await Emit();
+            await Harvested(bare);
+            await Refused("a structured case as gmsh", bare.Dir, "--mesher", "gmsh");
+
+            // What emit wrote with no --mesher before FR-231: snappyHexMesh with the model's own settings, which no --mesher value names now.
+            string old = Path.Combine(root, "old-default");
+            using (var session = new AuthoringSession())
+            {
+                session.Open(Cli.ExampleBytes(), Guid.NewGuid().ToString("D"), true);
+                var model = CfdCaseModels.Wing(session, CfdBackendKind.OpenFoamEsi, OperatingPoints.Custom(7.0, 3.0, 0.5),
+                    WaterTable.At(OperatingPoints.DefaultTemperatureC, OperatingPoints.SaltSalinityGPerKg));
+                foreach (var (rel, content) in OpenFoamCaseEmitter.EmitCaseFiles(model))
+                {
+                    string full = Path.Combine(old, rel);
+                    Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+                    await File.WriteAllTextAsync(full, content);
+                }
+            }
+            WriteValidOpenFoamOutputs(old, "500");
+            await Refused("a case of the old default with no --mesher", old);
+            await Refused("a case of the old default as snappy", old, "--mesher", "snappy");
+
+            // One route, another first cell; and a folder that says nothing about its case.
+            await Refused("a structured case of another speed", (await Emit("--speed", "15.433333")).Dir);
+            File.Delete(Path.Combine(bare.Dir, "cfdw-manifest.json"));
+            await Refused("a folder with no manifest", bare.Dir);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
