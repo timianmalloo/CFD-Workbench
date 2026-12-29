@@ -15,10 +15,10 @@ links:
 review-by: "2027-03-08"
 summary: >-
   The CFD backend is OpenFOAM ESI v2512 (signed arm64/x64 .deb from dl.openfoam.com) in a dedicated WSL2 distro
-  (cfdw-openfoam2512-arm64 on this ARM64 laptop), launched argv-only through wsl.exe with an app-owned HOME
+  (named by RouteCatalogue, Amendment 1), launched argv-only through wsl.exe with an app-owned HOME
   controlDict (Disallowing). The pressure solve can run on the NVIDIA GPU through petsc4Foam (PETSc 3.26 + CUDA);
   native CPU GAMG stays selectable and the default is chosen by measurement. SU2 is unsupported and refused with a
-  typed code. macOS is removed as a target (Ruling 310 D1), so ADR-0012 is superseded.
+  typed code. macOS is removed as a target (Ruling 310 D1), so ADR-0012 is superseded. Amendment 1: the structured C-grid is the 3D wing's mesh route of record.
 ---
 
 # ADR-0014: OpenFOAM ESI v2512 in WSL2 on Windows, NVIDIA GPU through petsc4Foam
@@ -113,3 +113,49 @@ It supersedes ADR-0012 (OpenFOAM on macOS), which Ruling 310 D1 retires with the
   or any other distro, and the product falls back to the not-ready Run state (no solver route).
 - The code change is additive behind `LocalCfdRunSubstrate`; reverting the W6a commits restores the stubbed substrate.
 - Re-provisioning is `tools/wsl-build-openfoam-cuda.sh` from the receipts in `docs/proof/wsl-area5-build/`.
+
+## Amendment 1 — mesh route and distro name (Ruling 381, 2026-12-29)
+
+The decision text above is unchanged. This amendment says which parts of it no longer hold.
+
+### Part A — mesh route of a 3D wing
+
+**Authority:** the human's direction recorded in Ruling 378: "the structured mesh route stays, with no unstructured route
+for a wing and FR-083 inside the structured route".
+
+- The route of record for a 3D wing is the structured C-grid of `StructuredWingMesh` (FR-057).
+- For a wing, decision 3 (blockMesh and snappyHexMesh) and the sentence in Consequences that names Gmsh as the route of
+  record no longer hold.
+- The unstructured routes failed the gate at the sharp trailing edge and at the tip edges. They are not revived for a wing.
+  FR-083 stays inside the structured route.
+- The CLI default and the gate's evaluator version are defined in the code lines below. Read them there. At this
+  amendment's base commit `74e20f75` the CLI default is still an unstructured route; FR-231 tracks that.
+
+**Limits.** The gate judges one mesh. It is not a grid study. The route does not mesh every wing: at a first cell of
+1.40 µm, 20 of the 32 wings in the seed-82 survey passed. A rounded tip is meshed open until FR-200 is done.
+**This amendment claims no validation.**
+
+| Claim | Citation | Confidence |
+|---|---|---|
+| The human directed that the structured mesh route stays and that a wing gets no unstructured route | `docs/notes/rulings.md:3341` (`the structured mesh route stays, with no unstructured route for a wing and FR-083 inside the structured route`) | Verified |
+| `StructuredWingMesh` is the 3D wing's C-grid mesher (FR-057) | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:37` (`The structured mesh route for the 3D wing (FR-057)`); `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:44` (`C-grid`); `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:56` (`class StructuredWingMesh`) | Verified |
+| The unstructured routes (cfMesh, Gmsh, snappyHexMesh) failed the gate at the sharp trailing edge and the tip edges | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:37` (`The unstructured routes (cfMesh, Gmsh, snappyHexMesh) failed R1-R5`); `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:38` (`the sharp trailing edge and the tip edges`) | Verified |
+| The CLI default mesher is defined in `CfdRunVerb` | `src/CfdWorkbench.Cli/CfdRunVerb.cs:57` (`mesherName`) | Verified |
+| The gate's evaluator version is defined in `MeshGateEvaluator` | `src/CfdWorkbench.Core/CfdRun/MeshGateEvaluator.cs:53` (`CurrentEvaluatorVersion`) | Verified |
+| The survey passed 20 of 32 wings at a first cell of 1.40 µm (read at `74e20f75`; not re-run here) | `docs/design/adaptive-structured-wing-spacing.md:19` (`20 / 17 / 16 / 11 of 32 passing`); `docs/design/adaptive-structured-wing-spacing.md:48` (`20 / 32`); `docs/reviews/forensic-review-rev3.md:171` (`20, 17, 16 and 11`) | Verified |
+| The mesher turns `tip rounded` into `tip open` before it lofts the tip | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:358` (`FlatTipLoftSource`); `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:363` (`PatchTipCap`) | Verified |
+
+### Part B — distro name
+
+**Authority:** Ruling 339, OQ-3: "when both distros exist, the neutral name is tried first and the first that qualifies is
+used; the name lives in one place in the code".
+
+Decision 1 names one distro and `LocalCfdRunSubstrate.DefaultDistro`. That constant no longer exists in `src/` (a search for
+the name finds nothing). The names now come from `RouteCatalogue`: the neutral name first, then the name of the distro that
+was installed by hand on the developer laptop.
+
+| Claim | Citation | Confidence |
+|---|---|---|
+| Ruling 339 sets the order of the names and one place for them | `docs/notes/rulings.md:2483` (`when both distros exist, the neutral name is tried first and the first that qualifies is used; the name lives in one place in the code`) | Verified |
+| The neutral name, the legacy name and their order are defined in `RouteCatalogue` | `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:30` (`WslDistroName`); `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:33` (`LegacyArm64WslDistroName`); `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:36` (`WslDistroCandidates`) | Verified |
+| `LocalCfdRunSubstrate` takes its default from `RouteCatalogue` | `src/CfdWorkbench.Analysis/CfdRun/ICfdRunSubstrate.cs:134` (`RouteCatalogue.WslDistroName`) | Verified |
