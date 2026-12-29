@@ -2,7 +2,7 @@
 id: proof-stop-run-timing
 title: "Stop timing: how long a solver iteration, a write and a Stop take on the qualified WSL2 distro"
 type: proof-pack
-summary: "Live times of the structured reference wing (4.83 M cells, 16 ranks) and the 2D section case: a wing iteration takes a median of 21 s, so a Stop cannot wait for a write; and who holds the run key."
+summary: "Live times of the structured reference wing (4.83 M cells, 16 ranks) and the 2D section case: a wing iteration takes a median of 21 s, so a Stop cannot wait for a write; who holds the run key; and five live Stops, clean in at most 0.85 s."
 status: active
 owner: "@pc-laptop-leader"
 phase: rl-r1b
@@ -78,3 +78,43 @@ allowSystemOperations : Disallowing user-supplied system call operations
 **Row 7.** 768 packages, sha256 of the sorted `dpkg-query -W` list
 `a1e30ed6f285b534836c26ea2c90589d1fe5a9766bb7e22f7024f3969c820436`, the same at both ends of both runs; last apt action 2026-12-29
 06:16:02, before them.
+
+## Stops after the change, 2026-12-29, arm64
+
+A Stop now sends TERM in the distro, kills the host tree, waits, and scans (`LocalCfdRunSubstrate`, Rulings 383 and 385 D7). Each row is
+a fresh run in a fresh runs root. Times are from the cancel request, on the host's clock (milliseconds).
+
+| Stop | Last iteration seen | TERM sent | TERM returned | Clean scan | KILL needed | Newest write, against the one before |
+|---|---|---|---|---|---|---|
+| Section, between two writes | 160 | 0.002 s | 0.17 s | **0.39 s** | no | time 150: complete in 1 of 1 folders |
+| Wing, 1 s into the solve step (`decomposePar` runs) | 0 | 0.002 s | 0.16 s | **0.31 s** | no | no write yet |
+| Wing, 1 s after the solver was started | 0 | 0.002 s | 0.23 s | **0.65 s** | no | no write yet |
+| Wing, when the first write's folder appeared | 49 | 0.002 s | 0.25 s | **0.84 s** | no | time 50: complete in 0 of 16 folders |
+| Wing, between two writes | 60 | 0.003 s | 0.28 s | **0.85 s** | no | time 50: complete in 16 of 16 folders |
+
+**Measured bound: 0.85 s to a clean scan, the longest of five Stops. The limit is 5.0 s.** One Stop of each kind was measured, so
+this is the longest one seen, not a guarantee. A stubborn process adds up to 2 s before KILL; no live Stop needed it.
+
+"Complete" means that the newest time folder of each `processor*` folder has every file of the one before it, and that every file ends
+with OpenFOAM's closing line. The solver reads the control dictionary with the empty `OptimisationSwitches` block without a warning, and
+no longer prints `sigStopAtWriteNow`.
+
+**A Stop on a write iteration leaves that write cut.** It came as the folder of iteration 50 appeared: each of the 16 folders holds one
+unfinished field (`nut`) and lacks `U`, `p` and `nuTilda`. There was no earlier write in that run, so nothing of it is left but the log
+and the per-iteration tables. A stopped run gets no checkpoint record, so no resume reads the cut folder.
+
+**What ran beside these runs.** Other tracks' test runs; the figures are not from a quiet machine. Documents-only joins (Python checks and
+git; no build, test or solver) ran inside `wing-times` (about 16:35 to 17:06 UTC) and inside `stop-wing-write` (18:52:14 to 18:59:38 UTC,
+before the Stop). `lg-r1-live-gpu-adr` (about 18:19 to 18:21 UTC) fell between runs.
+
+| Run | Began (UTC) | Ended (UTC) | Dispatch gate | Fingerprint, start and end |
+|---|---|---|---|---|
+| `stop-section` | 2026-12-29T18:28:30Z | 2026-12-29T18:29:33Z | `GO load=5.13 load-gate=inactive` | a1e30ed6f285, same |
+| `stop-wing-early` | 2026-12-29T18:29:40Z | 2026-12-29T18:31:13Z | `GO load=3.61 load-gate=inactive` | a1e30ed6f285, same |
+| `stop-wing-launch` | 2026-12-29T18:31:14Z | 2026-12-29T18:35:50Z | `GO load=6.16 load-gate=inactive` | a1e30ed6f285, same |
+| `stop-wing-write` | 2026-12-29T18:35:52Z | 2026-12-29T19:15:08Z | `GO load=5.89 load-gate=inactive` | a1e30ed6f285, same |
+| `stop-wing-between` | 2026-12-29T19:17:21Z | 2026-12-29T19:49:06Z | `GO load=7.00 load-gate=inactive` | a1e30ed6f285, same |
+
+```
+py -3.15 docs/proof/stop-run-timing/stop_timing.py run stop-wing-between wing 200 between --running 1
+```

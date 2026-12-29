@@ -64,7 +64,7 @@ Every repository claim below was **Verified** by direct file inspection in this 
 | `STORE-SUBSET` scan scope (`C1`) | `tools/store_subset.py:45-46` currently uses top-level `.glob("*.cs")` over `tests/CfdWorkbench.Core.Tests` and `src/CfdWorkbench.Core`, missing subdirectories such as `SolverSetup/`, `CfdRun/`, and `Results/`. Must widen to `.rglob("*.cs")` skipping `bin/` and `obj/`. | `tools/store_subset.py:45-46` | **Verified** |
 | `ArchitectureTests` Core naming guard (`C3`) | `Architecture_AnalysisAssembly_NoEditVerbsNoProfileAt` scans IL member references from `CfdWorkbench.Analysis` into `CfdWorkbench.Core` and fails on ANY called method named `ProfileAt`, `Cancel`, `Undo`, `Redo`, or prefixed `Begin*`, `Update*`, `Apply*`. | `tests/CfdWorkbench.Analysis.Tests/ArchitectureTests.cs:13-35` | **Verified** |
 | `foam-dict-lint.py` exact 24-entry `TYPES_ALLOWED` (`C2`) | Enforces 7 token-stream rules: no `#` directives, no quoted keywords, no `coded*`, no `*Libs`, no `REFUSED_WORDS` (`systemCall`, `InfoSwitches`, `OptimisationSwitches`, `DebugSwitches`, `DimensionSets`), `libs` bare names in `LIBS_ALLOWED` (`forces`, `utilityFunctionObjects`, `fieldFunctionObjects`, `sampling`), `runTimeModifiable false` required in `system/controlDict`, `cfdw-manifest.json` required at case root, every `type <v>` in exact 24-entry `TYPES_ALLOWED`, no `$`/`~`/`/` outside strings or `..` in strings. Exit 0 clean / exit 3 refused. | `cases/tools/foam-dict-lint.py:31-42, 66-159` | **Verified** |
-| M1 HOME `controlDict` separation | `SolverLauncher.PrepareExclusiveRunDirectory` creates `runs/<runKey>/.home/.OpenFOAM/2512/controlDict` with `InfoSwitches { allowSystemOperations 0; }` and `OptimisationSwitches { stopAtWriteNowSignal 30; }`, and rejects symlinks/junctions and pre-existing dirs. `SolverLauncherPolicy.BuildCleanEnvironment` sets `HOME` to that directory and strips `FOAM_CONTROLDICT`/`WM_*`. | `src/CfdWorkbench.Analysis/SolverSetup/SolverLauncher.cs:177-207`, `src/CfdWorkbench.Core/SolverSetup/SolverLauncherPolicy.cs:49-69, 255-270` | **Verified** |
+| M1 HOME `controlDict` separation | `SolverLauncher.PrepareExclusiveRunDirectory` creates `runs/<runKey>/.home/.OpenFOAM/2512/controlDict` with `InfoSwitches { allowSystemOperations 0; }`, and rejects symlinks/junctions and pre-existing dirs. `SolverLauncherPolicy.BuildCleanEnvironment` sets `HOME` to that directory and strips `FOAM_CONTROLDICT`/`WM_*`. | `src/CfdWorkbench.Analysis/SolverSetup/SolverLauncher.cs:176-206`, `src/CfdWorkbench.Core/SolverSetup/SolverLauncherPolicy.cs:65-85, 347-367` | **Verified** |
 | Right-sized M1–M8 & `DR-F3-1 A` | Ruling 68 fixes M1–M8 and `DR-F3-1` option A (`checkMesh` validity set + non-orthogonality $\le 70^\circ$ + skewness + determinant reported by layer/core); Ruling 65 fixes `DR-F2-1` (3-part residual criterion), `DR-F2-3` (wall-function feasibility + $y^+$ p95 $\le 1$ / max $\le 2$ + per-region layer coverage), and `DR-F2-6` (`cellDeterminant >= 0.001`). | `docs/notes/rulings.md:787-789, 805-807` | **Verified** |
 | Network constraint on live solver | Host TLS probe measured `dl.openfoam.com rc=28` and `sourceforge.net rc=60` (`net.proxy-tls`). Live WSL OpenFOAM execution is honestly struck; tests verify real `SolverLauncher`, real `foam-dict-lint.py`, real filesystem staging/harvesting, and injected `ICfdRunSubstrate`. | `docs/coordination/wave10-cfd-run-results-and-rail.md:59-62, 103` | **Verified** |
 
@@ -430,7 +430,7 @@ script against the written case directory (must exit `0` clean; hostile fixture 
 | `system/controlDict` | `application simpleFoam;`, `runTimeModifiable false;`, `functions`: `forceCoeffs` (`type forceCoeffs; libs (forces);`), `solverInfo` (`type solverInfo; libs (utilityFunctionObjects);`), `yPlus` (`type yPlus; libs (fieldFunctionObjects);`), `wallShearStress` (`type wallShearStress; libs (fieldFunctionObjects);`), `wingSurface` (`type surfaces; libs (sampling);` with surface sub-entry `type patch;`), `wingYPlus` (the same types: y+ per wall face with `formatOptions { raw { normal yes; } }`, FR-069) | Zero `"forces"` `type` (uses `forceCoeffs` with `libs (forces)`!). Zero unlisted `cuttingPlane` `type` — wing surface sampling uses `type patch;` (inside `TYPES_ALLOWED`); slice post-extraction stays in ParaView/harvester or an approved future lint amendment. |
 | `system/fvSchemes` | Steady-state `ddtSchemes { default steadyState; }`, bounded Gauss upwind/linearUpwind `divSchemes`, `Gauss linear` `laplacianSchemes` with `corrected` on the structured 3D wing and `limited corrected 0.5` on every other mesher (FR-077) | Zero `type` tokens; zero `#` directives |
 | `system/fvSolution` | `solvers` (`p` GAMG, `U`/`nuTilda` smoothSolver), `SIMPLE` (`nNonOrthogonalCorrectors 2;`, `residualControl`), `relaxationFactors` | Zero `type` tokens |
-| `system/blockMeshDict` | Domain box ($\ge 10$ root chords upstream, $\ge 20$ root chords downstream; Ruling 379), patches `farfield` (`type patch;`), `symmetry` (`type symmetryPlane;`) | Only `patch`, `symmetryPlane` |
+| `system/blockMeshDict` | Domain box, patches `farfield` (`type patch;`), `symmetry` (`type symmetryPlane;`). The **structured** route's own mesh has $\ge 10$ root chords upstream and $\ge 20$ downstream (Ruling 379); the other routes size this box by mean chord, so the mesh gate, which judges in root chords, can refuse a strongly tapered wing there | Only `patch`, `symmetryPlane` |
 | `system/snappyHexMeshDict` | `geometry`: `wing.stl` (`type triSurfaceMesh;`), `refinementBox` (`type box;`); `castellatedMeshControls`, `snapControls`, `addLayersControls` (`nSurfaceLayers 20; expansionRatio 1.18;`), `meshQualityControls` (`maxNonOrtho 65; maxBoundarySkewness 15; maxInternalSkewness 4; minVol 1e-13; minDeterminant 0.001;`) | Only `triSurfaceMesh`, `box` |
 | `constant/transportProperties` | `transportModel Newtonian;`, `nu [0 2 -1 0 0 0 0] <nu>;` | Zero `type` tokens |
 | `constant/turbulenceProperties` | `simulationType RAS;`, `RAS { RASModel SpalartAllmaras; turbulence on; printCoeffs on; }` (or `kOmegaSST`) | Zero `type` tokens |
@@ -627,14 +627,19 @@ public interface ICfdRunSubstrate
 - **Launcher execution (`M1–M8`):** Invokes `SolverLauncher` with app-owned HOME `controlDict` (`allowSystemOperations 0`),
   argv-only `BuildArgv`, clean environment `BuildCleanEnvironment`, and live master-rank `Disallowing` banner check
   (`ParseMasterBanner`). Any launch missing `Disallowing` stops immediately with `smoke.banner`.
-- **Cancel escalation sequence (spec A5.10:1132–1133):**
-  1. **Substrate kill:** Send substrate termination to the tagged run key (WSL process-group termination / native PID signal).
-  2. **Host tree kill:** `proc.Kill(entireProcessTree: true)` if still alive after grace tick.
-  3. **Bounded wait:** Wait up to `boundedWait` (default 5 s; wall duration measured and recorded in `cfd.cancel` telemetry).
-  4. **Orphan scan:** `ScanOrphansAsync(runKey)` verifies 0 surviving child processes for `runKey` (any lingering orphan
-     is reported in `OrphanScanResult.SurvivingPids` and surfaced honestly; never claims clean if orphans remain).
-  5. Record `Cancelled` terminal event via `CfdRunStateMachine.TransitionToCancelled`; retain logs and partial outputs on
-     disk; never promote partial outputs to `Completed`.
+- **Stop sequence (spec A5.10:1132–1135; Rulings 383 and 385 D7).** A Stop wins over the write: it asks for none, and the
+  run keeps its last complete periodic write. A Stop during a write leaves that write cut (measured); a stopped run has no
+  checkpoint record, so no resume reads it.
+  1. **TERM in the distro** to every process whose command line holds the run key (`pkill -TERM -f`), with a call limit of 2 s.
+  2. **Host tree kill:** `proc.Kill(entireProcessTree: true)`. It runs also when TERM threw or found nothing.
+  3. **Bounded wait:** 2 s for the host process to end, then up to 2 s of scans (`LocalCfdRunSubstrate.StopWait`).
+  4. **Orphan scan:** `ScanOrphansAsync(runKey)`. When it is not clean, KILL in the distro and scan again. A survivor is
+     reported in `OrphanScanResult.SurvivingPids`; a scan that failed is never reported as clean.
+  5. Record `Cancelled`; keep logs and partial outputs; never promote them to `Completed`. When no scan was clean the reason says
+     that the kill inside the distro was not confirmed, also when a call threw.
+  - **Time limit:** the same sequence; the runner has already killed the host tree, so TERM comes second. The run is `Failed`.
+  - **Measured bound:** 0.85 s from the request to the clean scan, the longest of five live Stops (wing on 16 ranks and the section case,
+    2026-12-29, one laptop under load); the limit is 5.0 s. Evidence and method: `docs/proof/stop-run-timing/`.
 - **Checkpoint Resume (RUN-04):**
   - `CfdOutputHarvester.ValidateCheckpoint(caseDir, manifestHash)` verifies that the latest numeric time directory
     contains complete, non-empty, header-valid fields (`U`, `p`, `nuTilda` or SU2 `restart_flow.dat`) and that
@@ -697,7 +702,7 @@ missing measurements strictly `null` (rendered `"Not recorded"`):
 | `mesh.generate` | `runKey12`, `backend`, `cells`, `durationMs`, `gateOutcome` (`passed`/`failed`/`screen-only`), `maxNonOrthoDeg`, `layerCoverage20Pct` |
 | `solver.process` | `runKey12`, `backend`, `cells`, `ranks`, `durationMs`, `cpuSeconds`, `peakRssBytes`, `yPlusP95`, `oracleOutcome`, `criterionMet` |
 | `cfd.harvest` | `runKey12`, `filesParsed`, `evidenceRows`, `durationMs`, `outcome` (`ok`/`CFD-NO-OUTPUTS`/`CFD-HARVEST-COLUMNS`) |
-| `cfd.cancel` | `runKey12`, `durationMs`, `orphansFound`, `outcome` (`cancelled`/`orphans-remaining`) |
+| `cfd.cancel` | `runKey12`, `durationMs` (from the user's Stop to the clean scan; null, Not recorded, for a time limit or without a clean scan), `orphansFound`, `outcome` (`cancelled`/`orphans-remaining`) |
 | `cfd.resume` | `runKey12`, `checkpointValidated`, `timeDirectory`, `outcome` (`resumed`/`CFD-CHECKPOINT-INVALID`) |
 
 ---

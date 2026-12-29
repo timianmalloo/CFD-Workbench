@@ -3,7 +3,7 @@
 
 Usage, from the repo root (Windows, the qualified WSL2 distro):
   py -3.15 docs/proof/stop-run-timing/stop_timing.py build
-  py -3.15 docs/proof/stop-run-timing/stop_timing.py run <name> <wing|section> <iterations> <none|early|between|write> --running <n>
+  py -3.15 docs/proof/stop-run-timing/stop_timing.py run <name> <wing|section> <iterations> <none|early|launch|between|write> --running <n>
   py -3.15 docs/proof/stop-run-timing/stop_timing.py read <name>
   py -3.15 docs/proof/stop-run-timing/stop_timing.py excerpt <name> <out file>
 
@@ -150,7 +150,7 @@ def read(name):
                                 "requestToCleanScan": round(scans[-1]["EndMs"] - t0) if scans and r["cancel"]["Clean"] else None,
                                 "requestToOutcome": round(r["endedMs"] - t0),
                                 "killNeeded": any("pkill -KILL" in c["Command"] for c in after), "scans": len(scans)}
-        show["cancel"] = r["cancel"]
+        show["cancel"], show["recordedCancelMs"] = r["cancel"], round(r["recordedCancelMs"] or 0) or None
         show["lastIterationSeen"], show["filesInFirstWriteAtRequest"] = r["lastIterationSeen"], r["filesInFirstWriteAtRequest"]
         show["commandsAfterRequest"] = [{"at": round(c["StartMs"] - t0), "end": round(c["EndMs"] - t0) if c["EndMs"] else None, "exit": c["ExitCode"],
                                          "command": c["Command"][:260]} for c in after]

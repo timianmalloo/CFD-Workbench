@@ -2,7 +2,8 @@
 #:property PublishAot=false
 // One live run of the Stop timing measurement (docs/proof/stop-run-timing/README.md), started by stop_timing.py under SOLVER-BUSY.
 // It runs the example foil through the product's own pipeline and LocalCfdRunSubstrate, and times every process the substrate starts.
-// Usage: stop-timing <wing|section> <iterations> <empty runs root> <none|early|between|write>
+// Usage: stop-timing <wing|section> <iterations> <empty runs root> <none|early|launch|between|write>
+// early: 1 s into the solve step (the wing's step starts with decomposePar); launch: 1 s after the solver itself was started.
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -14,7 +15,7 @@ using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core.SolverSetup;
 
-if (args is not [("wing" or "section") and var kind, var limit, var root, ("none" or "early" or "between" or "write") and var stop]) return 2;
+if (args is not [("wing" or "section") and var kind, var limit, var root, ("none" or "early" or "launch" or "between" or "write") and var stop]) return 2;
 if (Directory.Exists(root)) { Console.Error.WriteLine("The runs root exists; every run takes a fresh one."); return 2; }
 
 var survey = await new WindowsHostSurveyProbe().SurveyAsync(CancellationToken.None);
@@ -50,6 +51,7 @@ while (!running.IsCompleted)
 {
     await Task.WhenAny(running, Task.Delay(10));
     var solving = runner.Calls.LastOrDefault(c => c.Command.Contains(" " + solver + " ", StringComparison.Ordinal) && !c.Command.Contains("-postProcess", StringComparison.Ordinal));
+    if (stop == "early") solving = runner.Calls.FirstOrDefault(c => c.Command.Contains(" decomposePar ", StringComparison.Ordinal)) ?? solving;
     if (solving is null) continue;
     if (stop == "none" && holders is null && iteration >= 25)
         holders = new
@@ -62,7 +64,7 @@ while (!running.IsCompleted)
     string written = Path.Combine(caseDirectory, kind == "wing" ? "processor0" : "", firstWrite.ToString(CultureInfo.InvariantCulture));
     bool now = stop switch
     {
-        "early" => runner.Now - solving.StartMs >= 1000,
+        "early" or "launch" => runner.Now - solving.StartMs >= 1000,
         "between" => iteration >= firstWrite + 10,
         "write" => Directory.Exists(written),
         _ => false
@@ -84,6 +86,7 @@ Console.WriteLine(JsonSerializer.Serialize(new
     cancel = outcome.CancelResult is { } c
         ? new { c.SubstrateKillSent, c.TreeKillEscalated, c.WaitDurationMs, c.OrphanScan.Clean, c.OrphanScan.ScanFailed, Survivors = c.OrphanScan.SurvivingPids.Count }
         : null,
+    recordedCancelMs = session.ReadLocalEvents().LastOrDefault(e => e.Operation == "cfd.cancel")?.DurationMilliseconds,
     meshBanner = outcome.MeshStep?.StandardOutput.Split('\n').Select(l => l.TrimEnd('\r')).Where(l =>
         l.StartsWith("Build ", StringComparison.Ordinal) || l.StartsWith("allowSystemOperations", StringComparison.Ordinal)).Distinct().ToArray(),
     holders, calls = runner.Calls

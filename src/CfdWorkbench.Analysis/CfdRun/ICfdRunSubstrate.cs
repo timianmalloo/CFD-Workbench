@@ -346,7 +346,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
 
     /// <summary>
     /// Runs one process of a step. A Stop ends it in the order of Ruling 385 D7: TERM in the distro to the run key, then the host process
-    /// tree, which the runner kills and waits for. It asks for no write: a stopped run keeps its last periodic one.
+    /// tree, which the runner kills and waits for. It asks for no write: a stopped run keeps its last complete periodic one.
     /// </summary>
     private async Task<ProcessRunResult> RunStoppableAsync(string runKey, ProcessRunRequest request, CancellationToken ct)
     {
