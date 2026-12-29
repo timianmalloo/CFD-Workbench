@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T13:38:30Z",
+  "generated": "2026-12-29T14:03:25Z",
   "audit": [
     {
       "actor": null,
@@ -57903,6 +57903,33 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB11SVGHPTW0FR3RD6C0XCDY",
+      "shortname": "join-gv-r2-architecture-docs",
+      "datetime": "2026-12-29T14:03:25Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/gv-r2-architecture-docs into main",
+      "summary": "GV r2 (Antigravity, Gemini Helium xhigh), cross-reviewed by Claude Opus: first verdict BLOCK on two wrong citations and one deleted sentence, fixed by the author, second verdict PASS; 40 of 42 sampled architecture claims held before the fix. Adds docs/architecture.md with a 12-row drift table, as-built sections in application.md and cfd-studio.md, check-architecture-docs.py, check-proof-size.py with a shrinking allowlist of 28 files above 1 MiB, the Windows half-processor rule in dispatch-gate.py, and review-by none while accepted on ADR-0003 and ADR-0004. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "FR-229 and FR-234 rows are on main with their checks green",
+      "done_when": "Merge on main; join ring, readiness ring and gates green",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T13:43:32Z",
+      "duration_seconds": 1193.0
     }
   ],
   "changes": [
@@ -63384,6 +63411,24 @@ window.AUDIT_DATA = {
       "to": "fable-owner-8w",
       "kind": "decision-request",
       "ref": "req-01MB10A1J2WHFT796EKCK4BQEE",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB10K336R9MCWF6J8A0NS8W4",
+      "ts": "2026-12-29T13:42:15Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB10A1J2WHFT796EKCK4BQEE",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB10Q9S4YXP7ENZZ7QWDHFR4",
+      "ts": "2026-12-29T13:44:33Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB10Q9RRMWXBP983Y3KS9DA2",
       "session": "opus-coord-8w"
     }
   ]
