@@ -14459,7 +14459,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "625541326bc1a2ba6665f6eaba5238ee31f44a018311ec6060482a83147ba5d9"
+      "sourceSha256": "5e276b138888747d758bddd12dd7fc665a92aa73cbce1721e99469bbea62e0a4"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -23416,6 +23416,41 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "e69dd7c13a60ed21e352a98b34f038ce4ffbc3b49950b6d7fd97a0ee0c244583"
+    },
+    {
+      "id": "proof-foildsl-expressiveness",
+      "path": "docs/proof/foildsl-expressiveness/README.md",
+      "title": "FoilDSL expressiveness: which features of an imported foil the language holds",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@opus-coord-8w",
+      "phase": "specification: stage 1 of XS r4a (Ruling 392 D1), documents only; the non-author read is pending",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "One row for each limit of FoilDSL and each named feature of a real foil: held, approached with more stations, or not held, with the line that decides it. Nothing was measured. The language holds the usual wing. It does not hold two different halves, an upright tip, a rational surface or a free tip cap. More stations help only the section shape, and the product certifies at most six different sections, far below the 4,096 of the language. A second table gives the smallest extension that would hold each open row.",
+      "tags": [
+        "foildsl",
+        "cad-import",
+        "geometry",
+        "expressiveness",
+        "ruling-392"
+      ],
+      "links": [
+        {
+          "to": "spec-foildsl",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-foil-import-and-rider-verbatims",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "826c2956b1eeac8ec894ac4a499b668310fe5341c5d702204a47ddb5714e64ce"
     },
     {
       "id": "proof-fr057-structured-wing",
@@ -36100,6 +36135,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-cad-export-measure"
     },
     {
+      "id": "surface-proof-foildsl-expressiveness-readme",
+      "path": "docs/proof/foildsl-expressiveness/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-foildsl-expressiveness"
+    },
+    {
       "id": "surface-proof-fr137-dpi150-readme",
       "path": "docs/proof/fr137-dpi150/README.html",
       "title": "Readme",
@@ -36467,5 +36510,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "7fbe843ab88e4d136b8bddd8bb6bdcf89824bf47a4695262b1f660ef8f7c344a"
+  "graphSha256": "1f2521c215eb30687fe2f07016bd7e2bb2d462d634eebceb5681531b7704bb49"
 };
