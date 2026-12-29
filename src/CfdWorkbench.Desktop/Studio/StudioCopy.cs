@@ -687,4 +687,6 @@ public static class StudioCopy
 
     public static string WingShownForReview(string slug, string reason) =>
         $"Shown for review only: {slug}. {reason} Your wing is unchanged; the next command shows it again."; // COPY-1904
+
+    public const string OpenSolverSetupLabel = "Open Solver setup"; // COPY-1905
 }

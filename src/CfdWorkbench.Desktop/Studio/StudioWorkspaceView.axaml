@@ -337,6 +337,8 @@
                   <TextBlock Classes="caption"
                              FontFamily="{StaticResource MonoFontFamily}"
                              Text="STAGE 2 · SIMULATION SETUP (INTERACTIVE GRILLING)" />
+                  <studio:SolverNotReadyNotice x:Name="Stage2SolverNotice"
+                                               Spacing="{StaticResource StackGap1}" />
                   <TextBlock x:Name="Stage2QuestionText"
                              Classes="prop-title"
                              TextWrapping="Wrap"

@@ -1331,7 +1331,7 @@ public sealed partial class StudioWorkspaceView : UserControl
         SetUxState(StudioUxState.CfdGrilling);
         RefreshStage2GrillCard();
         StageSimReqCommand(activeSimReqStep);
-        string receipt = SimReqReceipt(activeSimReqStep);
+        string receipt = (Stage2SolverNotice.Reason is { } notReady ? notReady + " " : "") + SimReqReceipt(activeSimReqStep);
         if (StudioSolvePlan.WaterEcho(solve.Fresh, solve.WaterTempC, solve.DepthMeters) is { } echo) receipt += " " + echo;
         return new StudioCommandOutcome(true, false, "solve", receipt, RequestedLens: "Sim");
     }
@@ -6183,6 +6183,8 @@ public sealed partial class StudioWorkspaceView : UserControl
             activeSimReqStep = StudioOrchestrator.StartSimReqGrill(rev, hash);
         }
 
+        // FR-213: Qualify only reads the last survey. Create would trim earlier runs.
+        Stage2SolverNotice.Show(controller?.CfdSubstrateFactory.Qualify());
         Stage2QuestionText.Text = activeSimReqStep.Ready
             ? "Simulation setup is complete. Click Confirm & start solve below, click any slot chip to adjust, or type y to run."
             : SanitizeUserText(activeSimReqStep.NextQuestion ?? "Choose or enter simulation speed, trim, depth, and water temperature.");
