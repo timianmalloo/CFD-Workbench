@@ -14459,7 +14459,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ed584f469f0d329645a276b2f73584aa9b17239559860b835fb16cdff3cc604b"
+      "sourceSha256": "4c67b49e2915ec37c828c654c417fc72fd68a02fa3a4f52aa1a25545eebad116"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -23464,6 +23464,41 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "e69dd7c13a60ed21e352a98b34f038ce4ffbc3b49950b6d7fd97a0ee0c244583"
+    },
+    {
+      "id": "proof-foildsl-expressiveness",
+      "path": "docs/proof/foildsl-expressiveness/README.md",
+      "title": "FoilDSL expressiveness: which features of an imported foil the language holds",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@opus-coord-8w",
+      "phase": "specification: stage 1 of XS r4a (Ruling 392 D1), documents only; the non-author read is pending",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "One row for each limit of FoilDSL and each named feature of a real foil: held, approached with more stations, not held or not settled, with the line that decides it. Nothing was measured. \"Held\" is exact only for a shape that is already a spline of the language's degree and point count. The product stops earlier: its proof carries at most six profile definitions, and analysis refuses a tip chord under its minimum. A second table lists the extensions, with the author's class and the class of the computational-geometry lens.",
+      "tags": [
+        "foildsl",
+        "cad-import",
+        "geometry",
+        "expressiveness",
+        "ruling-392"
+      ],
+      "links": [
+        {
+          "to": "spec-foildsl",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-foil-import-and-rider-verbatims",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e56d6f719a499a6506fcaf89b68f5756d1476ca747b9f34395723d8a1b12a6dc"
     },
     {
       "id": "proof-fr057-structured-wing",
@@ -36148,6 +36183,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-cad-export-measure"
     },
     {
+      "id": "surface-proof-foildsl-expressiveness-readme",
+      "path": "docs/proof/foildsl-expressiveness/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-foildsl-expressiveness"
+    },
+    {
       "id": "surface-proof-fr137-dpi150-readme",
       "path": "docs/proof/fr137-dpi150/README.html",
       "title": "Readme",
@@ -36523,5 +36566,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "8c11a7263423ac50eb30a105ce1161337cede28359828d3e12a31314e7e19175"
+  "graphSha256": "b99f899fb212e16e55cb99cf427242db1a1ddb2daa2f476512d4cec988f5ea16"
 };

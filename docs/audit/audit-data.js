@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T20:11:46Z",
+  "generated": "2026-12-29T20:30:46Z",
   "audit": [
     {
       "actor": null,
@@ -58506,6 +58506,33 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB1QZ3BCSS1Z7BKZAGDC82BE",
+      "shortname": "xs-r4a-foildsl-expressiveness",
+      "datetime": "2026-12-29T20:30:46Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/xs-r4a-foildsl-expressiveness into main",
+      "summary": "Wave 6 (Rulings 392 D1, 398): docs/proof/foildsl-expressiveness/ classes 24 features of an imported foil as held, approached, not held or not settled, each with the deciding language line, and names for every gap the smallest extension, what it touches and its size. Nothing is measured yet: stage 2 has three fixtures. Two limits are the product's and not the language's: the blend certificate stops at six different sections, and a closing tip is refused. The register check fails on an empty register and a missing path, and the README says a green run proves only that each quoted text stands at its cited line. Author Opus 5.6. Reads: the computational-geometry lens PASS-WITH-CONDITIONS, veto cleared, conditions met in one fix round, and three disagreements settled for the author on the opened lines; Fable 5.2 of record PASS after the fix round (78 register rows; 23 new or changed, all support). The extension list is with the Owner (Ruling 398 D3). recount_seconds=0 (docs_only=True).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Give the Owner a row-by-row record from which to admit or refuse each FoilDSL extension",
+      "done_when": "The document checks pass on the merged tree and the geometry lens veto is cleared",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T20:28:51Z",
+      "duration_seconds": 115.0
     }
   ],
   "changes": [
@@ -64339,6 +64366,15 @@ window.AUDIT_DATA = {
       "kind": "decision-request",
       "ref": "req-01MB1P6Y2EW7D0Z5JRBAETJZBB",
       "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1PYYFJW9EWYQR7J5XMESDD",
+      "ts": "2026-12-29T20:13:12Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB1NNVD5K5Z12N9DVY12TWAH",
+      "session": "fable-owner-8w"
     }
   ]
 };
