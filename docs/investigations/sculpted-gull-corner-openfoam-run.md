@@ -73,4 +73,4 @@ Executed a full production 3D solve via `CfdWorkbench.Cli.exe cfd-run run --mesh
 
 ## Correction note, 2026-12-29 (Rulings 388 and 393)
 
-The mesh of Cl 0.622608 and Cd 0.024436 is revision 4 as built at `b821a87d`. Its 5,773,874 cells equal the pin `FOILR37` of revision 5 (`tests/CfdWorkbench.Core.Tests/StructuredWingMeshTests.cs:533`). Earlier meshes of that wing carried the same revision number. No number is withdrawn, and no line above is changed.
+The mesh of Cl 0.622608 and Cd 0.024436 is revision 4 as built at `b821a87d` by Ruling 388 (L-16); the run record was not opened. Its 5,773,874 cells equal the pin `FOILR37` of revision 5 (`tests/CfdWorkbench.Core.Tests/StructuredWingMeshTests.cs:533`). Earlier meshes of that wing carried the same revision number. No number is withdrawn, and no line above is changed.

@@ -5024,7 +5024,7 @@ checks every retained size against its log and matches each trace mesh to its wa
   (`runKey 814ce2a0ff1c`, `5,773,874` cells, 16 MPI ranks, converged at `Time = 1306` with `maxInitialResidualRatio = 4.20e-6`,
   `Cl = 0.62261`, `Cd = 0.024436`, stationary `y+` `min = 0.114 / avg = 0.386 / max = 1.539 <= 2.0`, `reconstructPar`,
   `CfdOutputHarvester`, and `FlowFieldSampling` `near_U.xy` + `tip_U.xy`). Controlled.
-- **Correction note, 2026-12-29 (Rulings 388 and 393).** The mesh of Cl 0.622608 and Cd 0.024436 is revision 4 as built at `b821a87d`. Its 5,773,874 cells equal the pin `FOILR37` of revision 5 (`tests/CfdWorkbench.Core.Tests/StructuredWingMeshTests.cs:533`). Earlier meshes of that wing carried the same revision number. No number is withdrawn, and no line above is changed.
+- **Correction note, 2026-12-29 (Rulings 388 and 393).** The mesh of Cl 0.622608 and Cd 0.024436 is revision 4 as built at `b821a87d` by Ruling 388 (L-16); the run record was not opened. Its 5,773,874 cells equal the pin `FOILR37` of revision 5 (`tests/CfdWorkbench.Core.Tests/StructuredWingMeshTests.cs:533`). Earlier meshes of that wing carried the same revision number. No number is withdrawn, and no line above is changed.
 
 ## 2026-12-29 · CITATION-PROVES-PRESENCE-NOT-SUPPORT
 
