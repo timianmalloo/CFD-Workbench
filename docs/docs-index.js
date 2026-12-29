@@ -19549,7 +19549,7 @@ window.DOCS_INDEX = {
       "phase": "planning",
       "reviewBy": "2027-01-28",
       "reviewSuggested": [],
-      "summary": "What SU2 work could run after stage 0, for the next Owner to rule. First a mesh route and an acceptance band with a source; then stage 1a, SU2 against the existing OpenFOAM section case; then stage 1b, one gradient against central differences. Recommended: fund only the mesh route and the band, then rule again. SU2 stays an unsupported backend.",
+      "summary": "What SU2 work could run after stage 0, for the next Owner to rule. First a mesh route and a sourced band rule with OpenFOAM's half of the band; then stage 1a, SU2 against the existing OpenFOAM section case; then stage 1b, one gradient against central differences. Recommended: fund only those first two steps, then rule again. SU2 stays an unsupported backend.",
       "tags": [
         "su2",
         "openfoam",
@@ -19585,7 +19585,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5552091ba8b971a4ab469ff66c3a7805986e8112aed9642dd5fb2d228619409e"
+      "sourceSha256": "d1478053e4bbe44b9f2e94ab6080a856a319d9e58cf8ee2ad2c26ce859fabf3c"
     },
     {
       "id": "plan-win-openfoam-gpu-qualification",
@@ -36523,5 +36523,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "324fcc6f43f26c4ccb571067d1fd3dab2e5670eac5e4835028f00f922d56758d"
+  "graphSha256": "b5e2203cfcd55dda0a769b995d63df141d00de52088ee5d440437f2efac690d6"
 };
