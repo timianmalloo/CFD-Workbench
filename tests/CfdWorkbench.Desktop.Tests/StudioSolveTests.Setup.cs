@@ -56,7 +56,11 @@ internal static partial class StudioSolveTests
         Require(Wait(studio.ExecuteCommandAsync(WideBrief)).Succeeded, "the brief is read");
         var quick = studio.FindControl<Button>("Stage2QuickAnswerButton")!;
         Require(Wait(studio.ExecuteCommandAsync("/visualize 6kn 3deg")).Succeeded && studio.IsLiveGpuActive, "Live GPU runs at 6 kn");
-        if (byButton) TriggerButton(studio.FindControl<Button>("LiveGpuVerifySolveButton")!);
+        if (byButton)
+        {
+            TriggerButton(studio.FindControl<Button>("LiveGpuVerifySolveButton")!);
+            StudioDesktopTests.WaitIdle(controller, studio);
+        }
         else Require(Wait(studio.ExecuteCommandAsync("/solve")).Succeeded, "the setup opens");
         StudioDesktopTests.WaitIdle(controller, studio);
         pump(() => studio.UxState == StudioUxState.CfdGrilling);

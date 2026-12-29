@@ -144,7 +144,7 @@ internal static class DesktopHarness
             CfdWorkbench.Desktop.Tests.DesktopChecks.PrintScaleContext("section-canvas");
             CfdWorkbench.Desktop.Tests.SectionCanvasTests.Run();
             Console.WriteLine("SectionCanvas tests passed.");
-            Environment.Exit(0);
+            Environment.Exit(CfdWorkbench.Desktop.Tests.DesktopChecks.ExitCode);
         }
 
         if (args.Contains("--catalog-dialog", StringComparer.Ordinal))
@@ -766,6 +766,7 @@ internal static class DesktopHarness
         // and section-editor now run as three parts each, and the order is longest first again. Full runs are Release; Debug
         // runs a suite at about 1.2-3x these and is for single checks and suites.
         if (themeEvidence) Environment.Exit(CfdWorkbench.Desktop.Tests.DesktopChecks.Spawn("--theme-matrix"));
+        CfdWorkbench.Desktop.Tests.DesktopChecks.SettleGuard();
         int spawnedExit = CfdWorkbench.Desktop.Tests.DesktopChecks.SpawnThenTail(SuiteModes, TailModes);
         // The in-process checks above fail the run too, not only the child suites.
         return spawnedExit != 0 ? spawnedExit : CfdWorkbench.Desktop.Tests.DesktopChecks.FailureCount > 0 ? 1 : 0;
@@ -1144,6 +1145,31 @@ namespace CfdWorkbench.Desktop.Tests
             throw new ArgumentException($"--part={value} is not k/n with 1 <= k <= n");
         }
 
+        /// <summary>The folder the settle scan reads instead of the tests' own, for the check that plants an offender.</summary>
+        public const string SettleRootArgument = "--settle-root=";
+
+        private static bool settleGuarded;
+
+        /// <summary>
+        /// Ruling 389 D3: the settle scan runs once in every process that runs named checks, whatever suite, part or selector was
+        /// named. It is no registered check: it moves no partition index and matches no selector. The process's own arguments are
+        /// part of its name, because a full run reads one name printed twice as two checks (TEST-NAME-DUPLICATE).
+        /// </summary>
+        public static void SettleGuard()
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            if (settleGuarded || args.Contains("--inflight-probe", StringComparer.Ordinal)) return;
+            settleGuarded = true;
+            string? planted = args.LastOrDefault(arg => arg.StartsWith(SettleRootArgument, StringComparison.Ordinal))?[SettleRootArgument.Length..];
+            string mode = string.Concat(args.Skip(1).Where(arg => arg.StartsWith("--", StringComparison.Ordinal) && arg != "--harness" && !arg.StartsWith(SettleRootArgument, StringComparison.Ordinal)));
+            string name = "SettleWait_SourceScan_InputThatCanCommit_WaitsBeforeItsAssertion" + mode;
+            long began = System.Diagnostics.Stopwatch.GetTimestamp();
+            string outcome = Outcome(name, () => GroupDragTests.RequireNoSettleOnlySites(planted));
+            if (outcome.StartsWith("FAIL", StringComparison.Ordinal)) failures++;
+            Console.WriteLine(outcome);
+            Console.WriteLine("COST " + name + " " + System.Diagnostics.Stopwatch.GetElapsedTime(began).TotalMilliseconds.ToString("F1", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
         /// <summary>
         /// The exit code of a named-check suite process: nonzero when any check failed, a selector prefix matched none, or
         /// a part of a split suite ran no check. A part also prints <c>PARTITION k/n of N checks</c> for Spawn to compare.
@@ -1152,6 +1178,7 @@ namespace CfdWorkbench.Desktop.Tests
         {
             get
             {
+                SettleGuard();
                 string[] unmatched = only is null ? [] : only.Length == 0 ? ["(empty selector)"] : only.Where(prefix => !matched.Contains(prefix)).ToArray();
                 foreach (string prefix in unmatched) Console.WriteLine("FAIL SELECTOR " + prefix + " matched no check");
                 ClearInFlight();   // a clean exit leaves no note, so only a killed child's note is ever read
@@ -1423,13 +1450,15 @@ namespace CfdWorkbench.Desktop.Tests
 
         /// <summary>Runs one mode as a child, killing its process tree after <paramref name="limit"/> seconds; after the child ends its
         /// output must reach end of file within <paramref name="drainSeconds"/>, or the DRAIN line names what still holds the pipe.</summary>
-        public static (List<(bool Error, string Text)> Lines, int ExitCode, double Seconds) RunBufferedWithin(string mode, int limit, int drainSeconds = 10)
+        /// <param name="only">The child's CFD_TEST_ONLY; null leaves this process's own, empty clears it.</param>
+        public static (List<(bool Error, string Text)> Lines, int ExitCode, double Seconds) RunBufferedWithin(string mode, int limit, int drainSeconds = 10, string? only = null)
         {
             string[] spec = mode.Split(' ');
             var info = SelfLaunch.StartInfo(spec[0]);
             string sidecar = TestTemp.Combine("cfdwb-inflight-" + Guid.NewGuid().ToString("N") + ".txt");
             info.Environment[InFlightVariable] = sidecar;
             if (spec[0] == "--inflight-probe") info.Environment.Remove("CFD_TEST_ONLY");   // the probe check must run under a one-check inner-loop selector
+            if (only is not null) info.Environment["CFD_TEST_ONLY"] = only.Length == 0 ? null : only;
             foreach (string argument in spec[1..]) info.ArgumentList.Add(argument);
             info.RedirectStandardOutput = true;
             info.RedirectStandardError = true;

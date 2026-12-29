@@ -120,6 +120,7 @@ internal static partial class StudioSolveTests
         // Click warm ocean seawater 22 C option on water slot -> setup becomes Ready!
         var waterBtn = optionsPanel.Children.OfType<Button>().First(b => b.Name == "Stage2Choice_water_salt_22");
         TriggerButton(waterBtn);
+        StudioDesktopTests.WaitIdle(controller, studio);
         pump(() => studio.ActiveSimReqStep?.Ready == true);
         Require(confirmBtn.IsEnabled, "Confirm & start solve button enabled after interactive grilling");
 
@@ -1040,7 +1041,7 @@ internal static partial class StudioSolveTests
             .Last(b => (b.Content as string) == StudioCopy.ReviseAction
                 && Avalonia.Automation.AutomationProperties.GetName(b) == StudioCopy.ReviseCommand("15 kn"));
         TriggerButton(speedRevise);
-        pump(() => true);
+        StudioDesktopTests.WaitIdle(controller, studio);
         Require(Gate(studio, StudioProofGateIds.P3) == StudioProofStatus.OutOfDate, "P3 out of date after the revision");
         string notice = studio.SetupStaleNotice ?? "";
         Require(notice.StartsWith(StudioCopy.SetupStaleTitle, StringComparison.Ordinal) && notice.Contains("geometry is unchanged", StringComparison.Ordinal)
