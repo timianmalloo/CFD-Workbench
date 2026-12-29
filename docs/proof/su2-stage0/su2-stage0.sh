@@ -7,13 +7,18 @@
 # b      one SU2 v8.5.0 build attempt with AD (compile load); one retry only, after a tool is put in <scratch>/tools
 # c      the ruled SU2 incompressible RANS SA adjoint regression case (solver load; needs b)
 # check  validates the note's four answers, bounds and seconds used: check [note]
-# pkg <name> | regime <cfg> | match <log> | stub <seconds>   run one guard alone (no solver, no compile)
+# pkg <name> | regime <cfg> | match <log> | pin <name> <value> | stub <seconds>   run one guard alone (no solver,
+# no compile)
 set -eo pipefail
 
 W=${W:-/var/tmp/cfdw-xs-r1}
 LOGS=$W/logs
 NOTE=$(dirname "$0")/README.md
 SU2_TAG=v8.5.0
+# What the run of 2026-12-29 fetched; fetch fails on anything else.
+SU2_COMMIT=12eb826f049ef7f67df974dfcb44cf36ee07c0f8
+TESTCASES_COMMIT=790c80ec5b543487b5f8ecf8bb0f0e4d2cc67f3f
+OF_PKG_SHA256=4c87494c17a1381853af8a828e8df3a741d9cde5e06bb0212f3fc6940d889473
 OF_VERSION=2512.0-2
 OF_PKG=openfoam2512-tutorials
 OF_TUT=$W/of-tut/usr/lib/openfoam/openfoam2512/tutorials
@@ -87,6 +92,18 @@ regime() {
     if ((bad)); then echo "Not run: not the ruled regime"; return 1; fi
 }
 
+# pin <su2|testcases|tutorials> <value>
+pin() {
+    local want
+    case $1 in
+        su2) want=$SU2_COMMIT ;;
+        testcases) want=$TESTCASES_COMMIT ;;
+        tutorials) want=$OF_PKG_SHA256 ;;
+        *) echo "FAIL: no recorded value for $1"; return 1 ;;
+    esac
+    if [ "$2" != "$want" ]; then echo "FAIL: $1 is $2; recorded $want"; return 1; fi
+}
+
 fetch() {
     mkdir -p "$W/deb"
     if [ ! -d "$OF_TUT" ]; then
@@ -94,12 +111,15 @@ fetch() {
         dpkg-deb -x "$W"/deb/"$OF_PKG"_*.deb "$W/of-tut"
     fi
     sha256sum "$W"/deb/*.deb
+    pin tutorials "$(sha256sum "$W"/deb/*.deb | awk '{ print $1 }')"
     [ -d "$W/SU2" ] || git clone -q --depth 1 --branch "$SU2_TAG" https://github.com/su2code/SU2.git "$W/SU2"
+    pin su2 "$(git -C "$W/SU2" rev-parse HEAD)"
     git -C "$W/SU2" submodule update --init --recursive
     if [ ! -d "$W/TestCases" ]; then
         git clone -q --depth 1 --filter=blob:none --sparse --branch "$SU2_TAG" https://github.com/su2code/TestCases.git "$W/TestCases"
     fi
     git -C "$W/TestCases" sparse-checkout set "$SU2_CASE"
+    pin testcases "$(git -C "$W/TestCases" rev-parse HEAD)"
     echo "SU2 $(git -C "$W/SU2" rev-parse HEAD)"
     echo "TestCases $(git -C "$W/TestCases" rev-parse HEAD)"
 }
@@ -151,6 +171,7 @@ part_b() {
 
 # history_cell <csv> <column name> <first|last>
 history_cell() {
+    [ -f "$1" ] || { echo "Not recorded"; return 0; }
     awk -F, -v want="$2" -v which="$3" '
         { gsub(/["\r ]/, "") }
         NR == 1 { for (i = 1; i <= NF; i++) if ($i == want) c = i; next }
@@ -209,7 +230,7 @@ part_c() {
     grep -E "^(NPOIN|NELEM)=" "$W"/run-su2/*.su2
     (cd "$W/run-su2" && timed su2-adjoint SU2_CFD_AD 3600 mpirun -n "$ranks" "$solver" "$SU2_CFG") || status=$?
     ((status != 3)) || return 3
-    history=$(ls "$W"/run-su2/history*.csv 2>/dev/null | head -1)
+    history=$(ls "$W"/run-su2/history*.csv 2>/dev/null | head -1) || history=
     echo "iterations reached (history Inner_Iter): $(history_cell "$history" Inner_Iter last)"
     echo "adjoint residual rms[A_P] first: $(history_cell "$history" 'rms[A_P]' first)"
     echo "adjoint residual rms[A_P] last: $(history_cell "$history" 'rms[A_P]' last)"
@@ -239,6 +260,7 @@ check() {
             gsub(/^ +| +$/, "", q); gsub(/^ +| +$/, "", a); rows++; seen[q]++
             if (a !~ /^(yes|no|Not recorded(: .+)?)$/) { print "FAIL: answer is not yes, no or Not recorded: " q; bad = 1 }
             else if (a ~ /^(yes|no)$/ && e !~ /`[^`]+\.log`.*exit [0-9]+/) { print "FAIL: no log and exit code: " q; bad = 1 }
+            else if (a == "yes" && e ~ /exit 0*[1-9]/) { print "FAIL: yes beside a failed exit code: " q; bad = 1 }
         }
         END {
             for (q in seen) distinct++
@@ -261,6 +283,7 @@ case ${1:-} in
     pkg) not_installed "$2" ;;
     regime) regime "$2" ;;
     match) reference_match "$2" ;;
+    pin) pin "$2" "$3" ;;
     stub) timed stub sleep 60 sleep "$2" ;;
-    *) echo "usage: $0 fetch|a|b|c|check [note]|pkg <name>|regime <cfg>|match <log>|stub <seconds>" >&2; exit 2 ;;
+    *) echo "usage: $0 fetch|a|b|c|check [note]|pkg <name>|regime <cfg>|match <log>|pin <name> <value>|stub <seconds>" >&2; exit 2 ;;
 esac
