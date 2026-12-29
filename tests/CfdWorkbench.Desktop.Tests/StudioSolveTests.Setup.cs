@@ -24,7 +24,8 @@ internal static partial class StudioSolveTests
 
     private static void RunSetup()
     {
-        DesktopChecks.Check("StudioSetup_LiveGpuHandOff_AsksSpeedFirst_QuickAnswerNamesTheConflict", CheckLiveGpuHandOff);
+        DesktopChecks.Check("StudioSetup_LiveGpuHandOff_AsksSpeedFirst_QuickAnswerNamesTheConflict", () => CheckLiveGpuHandOff(byButton: false));
+        DesktopChecks.Check("StudioSetup_LiveGpuHandOff_VerifyButton_AsksSpeedFirst_QuickAnswerNamesTheConflict", () => CheckLiveGpuHandOff(byButton: true));
         DesktopChecks.Check("StudioSetup_SolverNotReady_SaidBeforeTheFirstQuestion_WithAnActionButton", CheckSolverNotReadyFirst);
         DesktopChecks.Check("StudioSetup_ViewerToolbar_SolveIn3D_SendsBareSolve_LiveGpuOff", CheckToolbarSolve);
         DesktopChecks.Check("StudioCopy_OneTimeEstimate_StartReceiptHoldsAFinishTime", CheckTimeEstimate);
@@ -47,25 +48,22 @@ internal static partial class StudioSolveTests
                 !Regex.IsMatch(f, @"[\\/](obj|bin)[\\/]"));
 
     /// <summary>FR-196: the Live GPU speed never answers the setup's speed question; it stays a quick answer that says it misses the brief.</summary>
-    private static void CheckLiveGpuHandOff() => With((controller, studio, pump, _) =>
+    private static void CheckLiveGpuHandOff(bool byButton) => With((controller, studio, pump, _) =>
     {
         studio.LiveGpuOptionsOverride = new LiveGpuSimulatorOptions(LiveGpuGridPreset.Compact, SubStepsPerFrame: 4, ParticleCount: 96, AllowHardwareGpu: false);
         Require(Wait(studio.ExecuteCommandAsync(WideBrief)).Succeeded, "the brief is read");
         var quick = studio.FindControl<Button>("Stage2QuickAnswerButton")!;
-        foreach (bool byButton in new[] { false, true })
-        {
-            Require(Wait(studio.ExecuteCommandAsync("/visualize 6kn 3deg")).Succeeded && studio.IsLiveGpuActive, "Live GPU runs at 6 kn");
-            if (byButton) TriggerButton(studio.FindControl<Button>("LiveGpuVerifySolveButton")!);
-            else Require(Wait(studio.ExecuteCommandAsync("/solve")).Succeeded, "the setup opens");
-            pump(() => studio.UxState == StudioUxState.CfdGrilling);
-            var step = studio.ActiveSimReqStep!;
-            Require(step.Draft.Speeds.Count == 0 && step.Draft.Trims.Count == 0 && step.MissingSlot == "speed",
-                $"the speed is asked first (button {byButton}): {step.Draft.Speeds.Count} speeds, asks '{step.MissingSlot}'");
-            Require(studio.FindControl<TextBlock>("Stage2QuestionText")!.Text!.Contains("speed", StringComparison.Ordinal), "the first question is the speed");
-            string label = (string)quick.Content!;
-            Require(quick.IsVisible && label.Contains("6.0 kn", StringComparison.Ordinal) && label.Contains("below your 10 kn minimum", StringComparison.Ordinal),
-                "the quick answer names the conflict: " + label);
-        }
+        Require(Wait(studio.ExecuteCommandAsync("/visualize 6kn 3deg")).Succeeded && studio.IsLiveGpuActive, "Live GPU runs at 6 kn");
+        if (byButton) TriggerButton(studio.FindControl<Button>("LiveGpuVerifySolveButton")!);
+        else Require(Wait(studio.ExecuteCommandAsync("/solve")).Succeeded, "the setup opens");
+        pump(() => studio.UxState == StudioUxState.CfdGrilling);
+        var step = studio.ActiveSimReqStep!;
+        Require(step.Draft.Speeds.Count == 0 && step.Draft.Trims.Count == 0 && step.MissingSlot == "speed",
+            $"the speed is asked first (button {byButton}): {step.Draft.Speeds.Count} speeds, asks '{step.MissingSlot}'");
+        Require(studio.FindControl<TextBlock>("Stage2QuestionText")!.Text!.Contains("speed", StringComparison.Ordinal), "the first question is the speed");
+        string label = (string)quick.Content!;
+        Require(quick.IsVisible && label.Contains("6.0 kn", StringComparison.Ordinal) && label.Contains("below your 10 kn minimum", StringComparison.Ordinal),
+            "the quick answer names the conflict: " + label);
 
         Require(Wait(studio.ExecuteCommandAsync("/visualize 12kn 3deg")).Succeeded, "Live GPU runs inside the brief");
         Require(Wait(studio.ExecuteCommandAsync("/solve")).Succeeded, "the setup opens again");
