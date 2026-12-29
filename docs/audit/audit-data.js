@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T17:06:20Z",
+  "generated": "2026-12-29T17:39:10Z",
   "audit": [
     {
       "actor": null,
@@ -58152,6 +58152,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T17:02:59Z",
       "duration_seconds": 201.0
+    },
+    {
+      "id": "al-01MB1E4WWPN1C1T2EQYPA3KRJA",
+      "shortname": "gv-r3b-status-gate",
+      "datetime": "2026-12-29T17:39:10Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/gv-r3b-status-gate into main",
+      "summary": "Ruling 387 (D1, K-01): tools/check-adr-status.py now lets the last sentence in register order decide for each ADR, a sentence that says not accepted withholds, and a text mode reads a ruling text before it is ruled and exits 1 when the text would give an ADR a status that the tree does not show. Self-test 20 of 20; read of record on Fable (Test Architect lens): 14 mutations, all new cases can fail, PASS; the register reading of every ADR on main is unchanged except that ADR-0021 is withheld. Fail-open limits of withholding are recorded for the Owner (batch 06, L-13). This commit lets the Live GPU documents join with ADR-0021 at status proposed. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Stop a ruling that sets conditions for a later acceptance from turning the status gate red",
+      "done_when": "The gate exits 0 on main merged with the Live GPU branch and its self-test passes",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T17:19:27Z",
+      "duration_seconds": 1183.0
     }
   ],
   "changes": [
@@ -63751,6 +63778,15 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01MB18ER63700RGHF5TZ9TX7K3",
       "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB1CMD8JDNY3TN8R0HGV9ZRQ",
+      "ts": "2026-12-29T17:12:41Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1CMD7J7DB6CJVBA3ZZVKFY",
+      "session": "opus-coord-8w"
     }
   ]
 };
