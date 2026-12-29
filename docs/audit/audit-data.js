@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T18:38:44Z",
+  "generated": "2026-12-29T18:51:00Z",
   "audit": [
     {
       "actor": null,
@@ -58263,6 +58263,21 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB1J8E2AEZ1V67MQPT8NJ5M3",
+      "shortname": "Some answers: - Yes we should be able to analzyze foils that are importe…",
+      "datetime": "2026-12-29T18:51:00Z",
+      "session": "prompt-log",
+      "prompt": "Some answers: - Yes we should be able to analzyze foils that are imported AND i want to be able to save outlines and sections for reuse - Ideally when we import a foil we should be able to express it in terms of FoilDSL... if not we need to ask whether foil-DSL is sufficiently expressive - Rider height is not interesting to me right now - Example weights are fine... weights will be specific to a context and the target rider - in a background task attemtp to find the cause with codex",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
@@ -63898,6 +63913,42 @@ window.AUDIT_DATA = {
       "kind": "decision-request",
       "ref": "req-01MB1H7BSY4QBBVNNQ24VPKRTS",
       "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1HHZM5BCYB2Z56B489J5DF",
+      "ts": "2026-12-29T18:38:44Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1HHZKRM09F29TP38GYZSC2",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1HNZYNYSXWJSA09M2D0B2J",
+      "ts": "2026-12-29T18:40:56Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB1H34BY997VB0QDY7XV9ZYV",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB1HXZ8BN40DWBJ05BAGGTMT",
+      "ts": "2026-12-29T18:45:17Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB1H7BSY4QBBVNNQ24VPKRTS",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB1HY5A4AT24CPV2CS7022T4",
+      "ts": "2026-12-29T18:45:23Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB1HHZKRM09F29TP38GYZSC2",
+      "session": "fable-owner-8w"
     }
   ]
 };
