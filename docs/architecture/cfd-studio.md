@@ -218,3 +218,23 @@ flowchart TB
 | **Completed** | Top-level architecture (`docs/architecture/cfd-studio.md`), Stage-3 runtime/numerical spikes (`docs/proof/cfd-studio-spikes.md`), load-bearing ADRs (`ADR-0015`, `ADR-0016`, `ADR-0017`), and 3-wave vertical delivery plan. |
 | **Remaining** | Independent Owner (`Gemini 4 Carbon`) Stage-4 gate ruling → `/prepare-for-coordination` (`docs/coordination/cfd-studio-v2.md`) → `/execute-with-coordination` across Waves 1, 2, and 3. |
 | **Best next action** | Convene independent Owner (`Gemini 4 Carbon`) adversary review to clear Security, Distributed Systems, and Data & Persistence hard vetoes and accept `ADR-0015..0017`, then emit the coordination plan and dispatch Wave 1. |
+
+## As built
+
+Re-checked against source at commit `1a2cfc28`. The old `Verified` labels in §4 were prior claims, not evidence for this sweep. Note that the body header above still says `Draft` while frontmatter is `status: accepted`.
+
+| Claim | Citation | Confidence |
+|---|---|---|
+| `Envelope.Studio` holds optional `StudioSessionRecord` (`FoilReqs`, `SimReqs`) | `src/CfdWorkbench.Core/AuthoringSession.cs:48` (`StudioSessionRecord? Studio`); `src/CfdWorkbench.Core/Studio/StudioContracts.cs:498` (`StudioSessionRecord`) | Verified |
+| `Analysis` calls no `Core` edit verb or `ProfileAt` (PE metadata check) | `tests/CfdWorkbench.Analysis.Tests/ArchitectureTests.cs:11` (`ArchitectureTests`) | Verified |
+| `OpenFoamCaseEmitter.TypesAllowed` has 25 entries including `nutUSpaldingWallFunction` (ADR-0016 says 24-type) | `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:9` (`25-entry TYPES_ALLOWED`); `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:33` (`nutUSpaldingWallFunction`) | Verified |
+| `StudioSolvePlan.SurfaceInterval` is fixed at `500` iterations (matching §9, contradicting ADR-0016 `100–250`) | `src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs:36` (`SurfaceInterval = 500`); `src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs:80` (`InSituInterval != SurfaceInterval`) | Verified |
+| `StudioInSituStreamer` defaults to a 1-second poll interval over OpenFOAM `postProcessing` files | `src/CfdWorkbench.Analysis/Studio/StudioInSituStreamer.cs:15` (`TimeSpan.FromSeconds(1)`) | Verified |
+| `FlowArtifactExtractor` exists in `Analysis/Studio` | `src/CfdWorkbench.Analysis/Studio/FlowArtifactExtractor.cs:18` (`FlowExtractionRequest`) | Verified |
+| `StiffnessSizingEngine` uses `ElementCount = 20` in pure `Core/Studio` | `src/CfdWorkbench.Core/Studio/StiffnessSizingEngine.cs:12` (`ElementCount = 20`) | Verified |
+| `StudioFlowViewportControl` renders via `SkiaSharp` under `Avalonia.Desktop` `11.3.14` | `src/CfdWorkbench.Desktop/Studio/StudioFlowViewportControl.cs:16` (`SkiaSharp`); `src/CfdWorkbench.Desktop/CfdWorkbench.Desktop.csproj:14` (`Avalonia.Desktop`) | Verified |
+| `ShellHost` exposes `ToggleStudioMode` and `SwitchToStudio` via `SetStudioMode` | `src/CfdWorkbench.Desktop/Shell/ShellHost.cs:1116` (`ToggleStudioMode`) | Verified |
+| `RouteCatalogue.WslDistroName` is neutral `cfdw-openfoam2512`, with `cfdw-openfoam2512-arm64` kept only as legacy fallback (not the sole distro as §1/§4 say) | `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:30` (`WslDistroName`); `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:33` (`LegacyArm64WslDistroName`) | Verified |
+| `CfdWorkbench.Core.csproj` pins `Rhino3dm` `8.35.0`, so the "zero new NuGet packages" statement holds only for the SkiaSharp viewport, not the whole repo | `src/CfdWorkbench.Core/CfdWorkbench.Core.csproj:10` (`Rhino3dm`) | Verified |
+| §4's `tools/check-event-subscribers.py` claim was not re-opened or run in this sweep | — | Flagged |
+| Runtime latencies (`<= 200 ms` launch, `<= 50 ms` toggle, `0.09 ms` beam, `< 3%` I/O overhead) were not re-measured in this sweep | — | Flagged |
