@@ -13,8 +13,8 @@ namespace CfdWorkbench.Desktop.Studio;
 
 public sealed partial class StudioWorkspaceView
 {
-    private const string DefaultStage2QuickAnswerCommand = "25 kn holding 90 kg at 45 cm depth in salt water at 15 C";
-    private const string DefaultStage2QuickAnswerButtonLabel = "Use 25 kn · 90 kg · 45 cm · salt 15 C";
+    private const string DefaultStage2QuickAnswerCommand = "25 kn holding 90 kg at 45 cm depth in salt water at 15 °C";
+    private const string DefaultStage2QuickAnswerButtonLabel = "Use 25 kn · 90 kg · 45 cm · salt 15 °C";
 
     private sealed record PendingLiveGpuHotSwap(
         byte[] Source,
@@ -149,7 +149,7 @@ public sealed partial class StudioWorkspaceView
         LiveGpuVerifySolveButton.Click += async (_, _) =>
         {
             if (controller?.Inspection is null) return;
-            await ExecuteUiSecondaryCommandAsync(BuildVerifyInOpenFoamSlashCommand());
+            await ExecuteUiSecondaryCommandAsync("/solve");
         };
 
         LiveGpuZeroAttitudeButton.Click += (_, _) =>
@@ -849,9 +849,7 @@ public sealed partial class StudioWorkspaceView
                 var dims = sim.GridDimensions;
                 string stateWord = isLiveGpuPaused ? "paused" : "running";
                 string metricsPart = latestLiveGpuFrame is { } f
-                    ? string.Create(
-                        CultureInfo.InvariantCulture,
-                        $" · Cl {f.Telemetry.Cl:0.000} · Cd {f.Telemetry.Cd:0.0000} · min Cp {f.Telemetry.MinCp:0.00}")
+                    ? " · " + StudioCopy.LiveGpuSteadyEstimate(f.Telemetry)
                     : "";
                 string statusText = string.Create(
                     CultureInfo.InvariantCulture,
@@ -1155,13 +1153,7 @@ public sealed partial class StudioWorkspaceView
         }
     }
 
-    private string BuildVerifyInOpenFoamSlashCommand()
-    {
-        double spd = Math.Round(Math.Clamp(liveGpuSpeedKnots, StudioSolvePlan.MinKnots, StudioSolvePlan.MaxKnots), 1);
-        double alpha = Math.Round(Math.Clamp(liveGpuAlphaDeg, -8.0, 18.0), 1);
-        return string.Create(CultureInfo.InvariantCulture, $"/solve --points {spd:0.0}kn@{alpha:0.0}deg");
-    }
-
+    // FR-196: the Live GPU point is offered as an answer, never given as one: what a person looked at is not what they asked to solve.
     private (string Label, string Command) BuildLiveGpuStage2QuickAnswer(double speedKnots, double alphaDeg)
     {
         double spd = Math.Round(Math.Clamp(speedKnots, StudioSolvePlan.MinKnots, StudioSolvePlan.MaxKnots), 1);
@@ -1175,11 +1167,20 @@ public sealed partial class StudioWorkspaceView
 
         string label = string.Create(
             CultureInfo.InvariantCulture,
-            $"Use {spd:0.0} kn · {alpha:+0.0;-0.0;0.0} deg · {depthCm:0} cm · {waterKind} {tempC:0} C");
+            $"Use {spd:0.0} kn · {alpha:+0.0;-0.0;0.0} deg · {depthCm:0} cm · {waterKind} {tempC:0} °C") + BriefSpeedConflict(spd);
         string command = string.Create(
             CultureInfo.InvariantCulture,
-            $"{spd:0.0} kn at {alpha:0.0} deg at {depthCm:0} cm depth in {waterKind} water at {tempC:0} C");
+            $"{spd:0.0} kn at {alpha:0.0} deg at {depthCm:0} cm depth in {waterKind} water at {tempC:0} °C");
         return (label, command);
+    }
+
+    /// <summary>How a speed misses the brief, or "". The stated speeds are read before the brief's targets, which screening may narrow and a reopened foil does not have.</summary>
+    private string BriefSpeedConflict(double speedKnots)
+    {
+        var asked = activeWingRequest?.SpeedsKn ?? activeWingBrief?.OperatingTargets.Select(t => t.SpeedKn).ToArray();
+        if (asked is not { Count: > 0 }) return "";
+        double low = asked.Min(), high = asked.Max();
+        return speedKnots < low ? StudioCopy.BelowBriefSpeed(low) : speedKnots > high ? StudioCopy.AboveBriefSpeed(high) : "";
     }
 
     private void SyncLiveGpuControls()
@@ -1236,7 +1237,7 @@ public sealed partial class StudioWorkspaceView
             : "";
         LiveGpuHudText.Text = string.Create(
             CultureInfo.InvariantCulture,
-            $"{backendTag} {tel.Nx}x{tel.Ny}x{tel.Nz} · step {tel.TotalSteps} · {tel.Mlups:0.0} MLUPS · Cl {tel.Cl:+0.000;-0.000;0.000} · Cd {tel.Cd:0.0000} · min Cp {tel.MinCp:0.00}{attitudePart}{pausedSuffix}");
+            $"{backendTag} {tel.Nx}x{tel.Ny}x{tel.Nz} · step {tel.TotalSteps} · {tel.Mlups:0.0} MLUPS · {StudioCopy.LiveGpuSteadyEstimate(tel)}{attitudePart}{pausedSuffix}");
     }
 
     private static string FormatLiveGpuSpeed(double speedKnots) =>

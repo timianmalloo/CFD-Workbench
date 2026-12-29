@@ -38,7 +38,7 @@ public static class OpenFoamMeshLog
     private static readonly Regex ErrorFaces = new(@"\*\*\*Error in face pyramids: (\d+) faces", RegexOptions.CultureInvariant);
     private static readonly Regex Box = new(@"\(" + Num + " " + Num + " " + Num + @"\) \(" + Num + " " + Num + " " + Num + @"\)", RegexOptions.CultureInvariant);
     private static readonly Regex FaceWeight = new(@"Face interpolation weight : minimum: " + Num, RegexOptions.CultureInvariant);
-    private static readonly Regex FailedCheck = new(@"^\s*\*\*\*([^,\n]*?)(?: found| detected|,)[^\n]*$", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+    private static readonly Regex FailedCheck = new(@"^\s*\*\*\*([^\n]*?)(?: found| detected|[,:]| \(-?\d|\.?[ \t\r]*$)[^\n]*$", RegexOptions.Multiline | RegexOptions.CultureInvariant);
     private static readonly Regex Rss = new(@"Maximum resident set size \(kbytes\):\s*(\d+)", RegexOptions.CultureInvariant);
 
     /// <summary>Parses a checkMesh log. Refuses (CFD-CHECKMESH-UNREADABLE) a log without its geometry block or verdict.</summary>
@@ -65,7 +65,8 @@ public static class OpenFoamMeshLog
             ?? throw new ContractError("CFD-CHECKMESH-UNREADABLE", "checkMesh log has no domain bounding box.");
         var wing = PatchBox(log, "wing");
         double weight = FaceWeight.Match(log) is { Success: true } fw ? D(fw.Groups[1].Value) : double.NaN;
-        // The failed checks by name ("***Concave cells (using face planes) found, ..." -> "Concave cells (using face planes)").
+        // The failed checks by name ("***Concave cells (using face planes) found, ..." -> "Concave cells (using face planes)", "***Error in face
+        // tets: 32 faces ..." -> "Error in face tets"). A line with no known end of its name is its own name: a failed check always has one.
         string[] names = [.. FailedCheck.Matches(log).Select(m => m.Groups[1].Value.Trim()).Distinct(StringComparer.Ordinal)];
         return new CheckMeshSummary(cells, minVol, nonOrtho, skew, det, failed, zero, open, invalid, domain, wing, weight, names);
     }

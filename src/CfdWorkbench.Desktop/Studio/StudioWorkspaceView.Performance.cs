@@ -155,7 +155,7 @@ public sealed partial class StudioWorkspaceView
             var tel = liveGpuFrame.Telemetry;
             lines.Add(string.Create(
                 System.Globalization.CultureInfo.InvariantCulture,
-                $"Live GPU preview at {tel.SpeedKnots:0.0} kn, {tel.AlphaDeg:+0.0;-0.0;0.0} deg (step {tel.TotalSteps}) · Cl {tel.Cl:0.000} · Cd {tel.Cd:0.0000} · min Cp {tel.MinCp:0.00}"));
+                $"Live GPU preview at {tel.SpeedKnots:0.0} kn, {tel.AlphaDeg:+0.0;-0.0;0.0} deg (step {tel.TotalSteps}) · {StudioCopy.LiveGpuSteadyEstimate(tel)}"));
         }
         if (wingPane?.Selected is { } selected && WingIsCurrent())
         {

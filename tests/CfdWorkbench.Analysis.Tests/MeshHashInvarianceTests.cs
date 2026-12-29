@@ -12,15 +12,49 @@ namespace CfdWorkbench.Analysis.Tests;
 /// mesh: the hash leaves out the angle); the others are the code's hash at main e833e753, before FR-082's thinner cell, because their
 /// records were not found on this computer. The code at e833e753 gave every recorded hash too.
 /// The node-level half (the same settings give the same mesh) is the mesher's node pins in the Core harness.
+/// The pinned hashes are revision 4's (<see cref="RecordedRevision"/>), the revision of every run named here. Revision 5 (FR-201) voids all
+/// of them for a sample-by-sample comparison by identity: b821a87d moved the nodes of an adapted tip under revision 4, so a revision-4 hash
+/// does not say which mesh it is. The example and the tapered wing have no adapted tip, and their nodes did not move (the same pins).
 /// </summary>
 internal static class MeshHashInvarianceTests
 {
+    private const int RecordedRevision = 4;
+
     internal static void Run()
     {
         Check("MeshHash_CheckedWingCases_FirstCellAndHashUnchanged", CheckedCases);
         Check("MeshHash_FailedWarmRun_Def899b6_MovesToTheThinnerCell_Named", VoidedCase);
         Check("MeshHash_ThinCellSwitch_IsThe30KnotPointFromTheWaterTable", SwitchFromTable);
         Check("FirstLayerHeight_EnvelopeCorners_SpeedWaterAngle_Pinned", EnvelopeCorners);
+        Check("MeshGateFailure_StructuredRoute_AdviceNamesOnlyActionsThatExist", MeshAdvice);
+    }
+
+    /// <summary>FR-216: the advice offered surface layers, a refinement level and a "Draft version", none of which the structured wing case has.</summary>
+    private static void MeshAdvice()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-advice-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = new AuthoringSession();
+            session.Open(Foil("example.foil"), Guid.NewGuid().ToString("D"), true);
+            var model = CfdCaseModels.WingRun(session, OperatingPoints.Custom(7.0, 3, 0.5), WaterTable.At(15, Salt));
+            Equal(MeshGenerator.Structured, model.EffectiveMesh.Mesher, "the wing run's route");
+            var substrate = new CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: false, omitMeshMetrics: true);
+            var run = new CfdCasePipelineService(session, substrate).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512, ct: CancellationToken.None).GetAwaiter().GetResult().Run;
+            var explained = CfdRunProjection.ExplainFailure(run);
+            Equal("MESH-GATE-FAIL", explained.FailureCode, "the failure");
+            string advice = explained.SuggestedNextStep;
+            foreach (string absent in new[] { "mesh settings", "surface layer", "refinement", "non-orthogonality", "Draft" })
+                Equal(false, advice.Contains(absent, StringComparison.OrdinalIgnoreCase), $"the advice names '{absent}', which this route does not offer: {advice}");
+            // The controls it names are the Run area's own labels.
+            string labels = File.ReadAllText(Path.Combine(StripFixtureTests.RepoRoot(), "src", "CfdWorkbench.Desktop", "Run", "RunCopy.cs"));
+            foreach (string control in new[] { "Run", "2D section (root station)" })
+            {
+                Equal(true, advice.Contains("choose " + control, StringComparison.Ordinal), $"the advice names '{control}': {advice}");
+                Equal(true, labels.Contains($" = \"{control}\";", StringComparison.Ordinal), $"the Run area has '{control}'");
+            }
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
 
     // FR-160 (Ruling 358 §3): the first cell the wing run sizes at each corner of the envelope, 8 to 25 kn, 18 to 24.5 C, salt and
@@ -63,7 +97,7 @@ internal static class MeshHashInvarianceTests
         var model = Model(new("def899b6", "example.foil", 12.861111, 3, 25, null, 0, "", ""));
         Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, model.EffectiveMesh.FirstLayerHeightMeters, "def899b6's point takes the thinner cell");
         Equal(true, model.ComputeMeshHash() != Def899b6MeshHash, "and so a new mesh hash");
-        Equal(Def899b6MeshHash, (model with { Mesh = model.EffectiveMesh with { FirstLayerHeightMeters = 1.25e-6 } }).ComputeMeshHash(),
+        Equal(Def899b6MeshHash, (model with { Mesh = model.EffectiveMesh with { FirstLayerHeightMeters = 1.25e-6 } }).MeshHashAt(RecordedRevision),
             "its recorded hash is the thin cell's at the same settings");
     }
 
@@ -113,12 +147,14 @@ internal static class MeshHashInvarianceTests
 
     private static void CheckedCases()
     {
+        Equal(5, StructuredWingMesh.Revision, "a new revision voids the runs named here: say so in this file's summary");
         var wrong = new List<string>();
         foreach (var c in Cases)
         {
             var model = Model(c);
             double h = model.EffectiveMesh.FirstLayerHeightMeters;
-            string hash = model.ComputeMeshHash();
+            string hash = model.MeshHashAt(RecordedRevision);
+            Equal(false, hash == model.ComputeMeshHash(), $"{c.Name}: a run saved at revision {RecordedRevision} still matches a new mesh");
             Console.WriteLine($"MESH-HASH {c.Name}: first cell {h:R}, {hash} ({c.Source})");
             if (h != c.FirstCell || hash != c.MeshHash) wrong.Add($"{c.Name}: first cell {h:R} (pinned {c.FirstCell:R}), hash {hash} (pinned {c.MeshHash})");
         }

@@ -22,10 +22,12 @@ internal static class SpaldingWallLawContingencyTests
     private const string FixedAcceptedId = "00000000-0000-4000-8000-000000000084";
 
     // Pinned pre-change baseline digests on R1 (example.foil, 25 kn = 12.861111 m/s, 25 C salt, 3 deg, depth 0.5 m, 1.15 um)
-    // recorded on untouched WallResolved emitter (Commit 1, Revision = 3).
-    private const string R1MeshHashPin = "4ee3ada29933528f7ce8d93a3157c611c29d7608afc37b208ec5b902ef820345";
-    private const string R1WallResolvedCaseModelHashPin = "1ad770bd620232e6ddd3ba3ff9e84cbd9cca31958b4fa835939f1c604766c1d1";
-    private const string R1WallResolvedRunKeyPin = "e8dd3eb1cc63444b4677b3d5fa47df65103e414ef6522ddcb9aab92016907d04";
+    // recorded on untouched WallResolved emitter (Commit 1, Revision = 3). The mesh hash, case model hash and run key are renewed for mesh
+    // revision 5 (FR-201): only the revision in the hash changed, and the hash recorded at mesh revision 4 stays pinned beside them.
+    private const string R1MeshHashAtRevision4Pin = "4ee3ada29933528f7ce8d93a3157c611c29d7608afc37b208ec5b902ef820345";
+    private const string R1MeshHashPin = "fb9808db4e72e6abcb3152756eed29230c79dca45a93670f6079dface189dd68";
+    private const string R1WallResolvedCaseModelHashPin = "56c9e79c5505707c8b2e1c716bc0092f0416c09e0217bbaac40c217d918ccaa0";
+    private const string R1WallResolvedRunKeyPin = "d824f4cc2112ae34e02592999364a250ba96f3288b100f869310f8e83837c82e";
     private const string R1WallResolvedEmittedFilesBlake3Pin = "a0d87c63aa11787bf733b05bfd36a93fc52b797713cc24284d6a1ea3c3eb1627";
 
     private const string Expected3dSpaldingNut =
@@ -94,6 +96,7 @@ internal static class SpaldingWallLawContingencyTests
         string filesDigest = DigestFiles(files);
         Console.WriteLine($"R1-BASELINE mesh={meshHash} caseModel={caseModelHash} runKey={runKey} files={filesDigest}");
 
+        Equal(R1MeshHashAtRevision4Pin, r1.MeshHashAt(4), "R1 meshHash at mesh revision 4 moved");
         Equal(R1MeshHashPin, meshHash, "R1 meshHash moved");
         Equal(R1WallResolvedCaseModelHashPin, caseModelHash, "R1 WallResolved caseModelHash moved");
         Equal(R1WallResolvedRunKeyPin, runKey, "R1 WallResolved runKey moved");

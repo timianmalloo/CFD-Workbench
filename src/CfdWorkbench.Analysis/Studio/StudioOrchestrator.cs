@@ -191,7 +191,7 @@ public sealed class StudioOrchestrator
     private static readonly Regex LoadText = new(Listed + @"(?<unit>kg|kilos?|N|newtons?)\b", RegexOptions.CultureInvariant);
     private static readonly Regex AlphaText = new(Listed + @"(?:deg(?:rees?)?\b(?!\s*C\b)|°(?!\s*C))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    /// <summary>The most points one setup solves: they run one after another, about two hours each.</summary>
+    /// <summary>The most points one setup solves: they run one after another, each for <see cref="SolveTimeEstimate.MinutesPerPoint"/>.</summary>
     public const int MaxPoints = 3;
     private static readonly Regex DepthBefore = new(@"(\d+(?:\.\d+)?)\s*(cm|mm|m)\b(?!/)\s*(?:deep|depth|down|below|under|submerg)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex DepthAfter = new(@"(?:depth|deep|submerg\w*)\D{0,20}?(\d+(?:\.\d+)?)\s*(cm|mm|m)\b(?!/)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -266,7 +266,7 @@ public sealed class StudioOrchestrator
         else
         {
             tempC = 15.0;
-            assumptions.Add("No water temperature was given, so viscous drag and vapour pressure use 15 C.");
+            assumptions.Add("No water temperature was given, so viscous drag and vapour pressure use 15 °C.");
         }
         double salinity = request.FoilReq?.Water.Kind is { } wk
             ? (string.Equals(wk, "fresh", StringComparison.OrdinalIgnoreCase) ? 0.0 : OperatingPoints.SaltSalinityGPerKg)
@@ -623,7 +623,7 @@ public sealed class StudioOrchestrator
             : draft.Trims.Count != 1 && draft.Trims.Count != draft.Speeds.Count ? ("trim", string.Create(CultureInfo.InvariantCulture,
                 $"Give one angle or load for all {draft.Speeds.Count} points, or one for each, in the same order. For example: at 3 degrees.")) // COPY-1113
             : draft.Depth is null && !draft.DepthUnknown ? ("depth", "How deep does the wing ride below the surface? For example 45 cm, or say the depth is unknown.")
-            : draft.WaterKind is null || draft.WaterTemp is null ? ("water", "Salt or fresh water, and what temperature? For example: salt water at 15 C.")
+            : draft.WaterKind is null || draft.WaterTemp is null ? ("water", "Salt or fresh water, and what temperature? For example: salt water at 15 °C.")
             : null;
         if (missing is { } ask) return new StudioSimReqGrillStep(draft, ask.Slot, ask.Question, false, null, null, [], []);
 
@@ -654,10 +654,12 @@ public sealed class StudioOrchestrator
             : "cpu_gamg";
         var armTag = draft.RequestedPressureArm is "gpu_petsc4foam" or "cpu_gamg" ? stated : defaulted;
 
-        double yPlusP95Max = water is not null && points.Any(p => p.Speed.TryToMps(out double mps) &&
+        var wallTreatment = water is not null && points.Any(p => p.Speed.TryToMps(out double mps) &&
             StructuredWingMesh.RequiresSpaldingWallLaw(mps, water.Nu, StudioSolvePlan.RefusalAlphaDeg(p.TrimKind, p.TrimValue.Value)))
-            ? MeshGateEvaluator.SpaldingYPlusP95Limit
-            : MeshGateEvaluator.WallResolvedYPlusP95Limit;
+            ? WallTreatmentKind.SpaldingAllYPlus
+            : WallTreatmentKind.WallResolved;
+        double yPlusP95Max = wallTreatment == WallTreatmentKind.SpaldingAllYPlus
+            ? MeshGateEvaluator.SpaldingYPlusP95Limit : MeshGateEvaluator.WallResolvedYPlusP95Limit;
 
         // The verification and execution settings the rider was not asked about: tagged @defaulted in the SimReq and listed for the reader.
         var doc = new SimReqDocument(SimReqDocument.CurrentVersion, new SimReqTarget(draft.Revision, draft.SurfaceHash), points,
@@ -667,9 +669,9 @@ public sealed class StudioOrchestrator
         string[] defaults =
         [
             "Mesh: structured, standard density (default).",
-            string.Create(CultureInfo.InvariantCulture, $"Wall resolution target: y+ 95th percentile at most {yPlusP95Max:0.0} (default)."),
+            string.Create(CultureInfo.InvariantCulture, $"Wall resolution target: y+ 95th percentile at most {yPlusP95Max:0.0}, {WallTreatmentText.Of(wallTreatment)} (default)."),
             "Convergence: Cl within 0.001 and Cd within 0.0002, at most 2000 iterations (default).",
-            "Solver: 16 processor cores, about two hours for each point, one point after another; a flow picture every 500 iterations (default).", // COPY-1076
+            $"Solver: 16 processor cores, {SolveTimeEstimate.Words} for each point, one point after another; a flow picture every 500 iterations (default).", // COPY-1076
         ];
         string text = SimReqSerializer.Format(doc);
         var reparsed = SimReqParser.Parse(text);
@@ -810,7 +812,7 @@ public sealed class StudioOrchestrator
             Add("3D lift-to-drag ratio", flow is { Cl: { } cl, Cd: { } cd } && cd > 0 ? cl / cd : null, "", source);
             Add("minimum Cp", flow.MinCp, "", source);
             Add("minimum inception speed", flow.MinVCritKnots, "kn", source);
-            Add("y+ 95th percentile", flow.YPlusP95, "", source);
+            Add($"y+ 95th percentile ({WallTreatmentText.Of(flow.WallTreatment)})", flow.YPlusP95, "", source);
             Add("3D speed", flow.Provenance.SpeedMps, "m/s", source);
             Add("3D angle of attack", flow.Provenance.AlphaDeg, "deg", source);
             Add("reference depth", flow.Provenance.DepthRefMeters, "m", source);

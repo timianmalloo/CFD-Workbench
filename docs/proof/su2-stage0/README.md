@@ -28,20 +28,28 @@ measured reads **Not recorded**. Time box: one working day, 14,400 s of compile 
 | Does the SU2 adjoint run here? | yes | `su2-adjoint.log`, exit 0 |
 | What is the memory per node? | yes | `su2-adjoint.log`, exit 0: 30.73 KiB (447,972 KiB / 14,576 nodes, 4 ranks) |
 
-A `yes` or `no` names its log and exit code, for example `` `su2-adjoint.log`, exit 0 ``. For the memory question,
-`yes` means measured; the number is in the SU2 adjoint facts below. `check` enforces this table.
+A `yes` or `no` names its log and exit code (for example: `su2-adjoint.log`, exit 0). For the memory question,
+`yes` means measured; the number is in the SU2 adjoint facts below. `check` enforces this table: each log that
+a `yes` or `no` names carries its own exit code.
 
 ## Method
 
 `su2-stage0.sh` in this folder, inside the WSL distro `cfdw-openfoam2512-arm64`, from the repository root:
 
 ```
-wsl -d cfdw-openfoam2512-arm64 --cd <repo> --exec bash docs/proof/su2-stage0/su2-stage0.sh <fetch|a|b|c|check>
+wsl -d cfdw-openfoam2512-arm64 --cd <repo> --exec bash docs/proof/su2-stage0/su2-stage0.sh <fetch|a|b|c|check|selftest>
 ```
 
 Sources, binaries and full logs stay in a scratch folder inside the distro (`/var/tmp/cfdw-xs-r1`), outside git.
 Every timed step draws on one ledger there; a step's limit is the smaller of its own and what is left, and at zero it
 prints `Not run: time box`. `fetch` does not count.
+
+A second run needs a fresh scratch folder, because the build attempt and the seconds used are kept there. `fetch`
+fails if the two commits or the package sha256 differ from the values below. Give the folder with `W`:
+
+```
+wsl -d cfdw-openfoam2512-arm64 --cd <repo> --exec env W=/var/tmp/<new folder> bash docs/proof/su2-stage0/su2-stage0.sh fetch
+```
 
 - **fetch**. **The product's distro ships no tutorials.** The script downloads the package
   `openfoam2512-tutorials` version `2512.0-2`, sha256
@@ -80,17 +88,24 @@ wall time and the largest single process.
 | Mesh | `n0012_225-65.su2`, NPOIN 14576, NELEM 14336 |
 | Ranks | 4 (the reference comparison: 2) |
 | Iterations reached | history `Inner_Iter` 9831, the last row (counted from 0); limit in the cfg 99999 |
-| Adjoint residual, first and last | `rms[A_P]` (log10): -3.268919838, then -14.00048233 |
-| Terminal state | converged by the case's own criterion (`rms[A_P]` < -14) |
-| Memory per node | 447,972 KiB peak summed resident set / 14,576 NPOIN = 30.73 KiB (shared pages count once per rank) |
-| Upstream reference match | match at iteration 10 (tolerance 1e-5): got 10, -3.846020, -1.023517, 0; upstream 10.000000, -3.846020, -1.023517, 0.000000 |
+| Adjoint residual, first and last | `rms[A_P]` (log10): -3.268919838, then -14.00048233. The other adjoint residual, `rms[A_nu]`, ended at -9.216444939 (log10) |
+| Terminal state | converged by the case's own criterion (`rms[A_P]` < -14). That criterion is on `rms[A_P]` only |
+| Memory per node | 447,972 KiB peak summed resident set / 14,576 NPOIN = 30.73 KiB (shared pages count once per rank). This is a lower bound: the resident set was sampled once a second, and the peak came 0.105 s before the end, in the last sample, so a higher one may have been missed. Upper bound (**derived**): 4 ranks × 115,320 KiB (the largest single process) = 461,280 KiB, or 31.65 KiB per node |
+| Upstream reference match | match at iteration 10 (tolerance 1e-5): got 10, -3.846020, -1.023517, 0; upstream 10.000000, -3.846020, -1.023517, 0.000000. The fourth value is 0 against 0, so it is weak evidence |
+
+`run-extract.txt` holds the source of the iteration count, the residuals and the time of the peak sample: the header, the
+first row and the last row of the run's history, and two file times. `check` fails if a figure here differs from it; a
+figure with no source reads `not checked`. `selftest` runs the guards of `check` and of the missing-history case on stub
+input, with no solver.
 
 **What this is not:** no wing, no 3D case, no product mesh, no gradient checked against finite differences, and no
 timing for a product case.
 
 Extrapolation to 5.8 million nodes: about 170 GiB (**Inferred**). Model: 30.73 KiB per node times 5.8e6, linear. The
 measured case is 2D with 14,576 nodes and 4 ranks; a 3D stencil and a fixed per-rank overhead push the figure in
-opposite directions, so neither its size nor the sign of its error is known.
+opposite directions, so neither its size nor the sign of its error is known. It is arithmetic and not a sizing figure;
+no decision uses it; it leaves out the tape per 3D edge, preaccumulation, halo growth with the number of ranks, and
+the linear solver settings.
 
 ## Results, arm64, 2026-12-29
 
@@ -104,6 +119,10 @@ opposite directions, so neither its size nor the sign of its error is known.
 
 Box used: 530 of 14,400 s. AD executables installed: `SU2_CFD_AD`, `SU2_DOT_AD`. The SU2 tree was unpatched, no
 option beyond `-Denable-autodiff=true` and the prefix was added, and no tool was put in scratch.
+
+Time-box refusal, checked with no solver: the ledger was set to 2 s by hand to stand for a first step, then
+`W=<scratch> SU2_STAGE0_BOX=2 bash docs/proof/su2-stage0/su2-stage0.sh stub 5` printed
+`stub: Not run: time box (used 2 of 2 s)` and exited 3.
 
 After **a**: `package state of openfoam2512-tutorials: not-installed`. Log excerpts:
 
@@ -123,6 +142,9 @@ All convergence criteria satisfied.
 
 The reference comparison was first printed as `Not recorded` because the script expected five screen columns and this
 case prints four. The parser was fixed and re-read the same log (`match` verb); nothing was run again.
+The parser was corrected after the run; a separate read-only Claude Opus 5.6 session, not the author, derived the
+match again from the same log before the join, and the comparison is the one that upstream makes
+(`parallel_regression_AD.py:128-132` at `v8.5.0`).
 
 ## Prerequisites seen in the distro (before the attempt)
 

@@ -608,7 +608,7 @@ public static class Wave10UiTests
                 runView.SelectRun(runs[i].RunId);
                 Settle(window);
                 string shown = NeedText(runView, "MeshGateYPlusText");
-                Require(shown == $"y+ (p95 / max): 0.62 / 1.38 ({cases[i].Words})", $"basis {cases[i].Basis ?? "none"}: '{shown}'");
+                Require(shown == $"y+ (p95 / max): 0.62 / 1.38 ({cases[i].Words}) · wall-resolved", $"basis {cases[i].Basis ?? "none"}: '{shown}'");
             }
         }
         finally

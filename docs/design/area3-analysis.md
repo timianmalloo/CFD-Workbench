@@ -36,6 +36,7 @@ summary: >-
   contract, telemetry and fourteen decision requests.
 review-suggested:
   - { by: spec-cfd-workbench-v1, on: 2026-10-03, reason: "Spec 1.7 draft (pending owner approval of docs/specs/amendments/spec-1.7.md): 36 amendments - FoilDSL 4.1 vertex range 4-16 and Rebuild to N (A4.1/A4.2/A4.6/GEO-05/GEO-15), quarter-chord held line (A4.15/CAD-16), paired section point types (A4.15/CAD-15), CAD-04 slider clause, UI-36/37/40, Evaluate verb, panel Cp, depth-unset VLM label, ANA-04 lattice oracles, A5.10 residual criterion and mesh gate, TMR+GCI on pin change, no Messages pane and Points in the right side bar." }
+  - { by: adr-foildsl-authority, on: 2026-12-29, reason: "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code." }
 ---
 
 # Design: Area 3 — Analysis (local tiers)
@@ -968,7 +969,7 @@ seam request**; it does not edit the file.
 | **S-A1** `Placement.cs` | PRE lands the `SectionSample` record and a throwing `Sections` signature; COR owns the file after PRE | — |
 | **S-A2** `AuthoringSession.cs` with planform PVC | STO edits `NativeProject`, `Envelope`, the two `Envelope` constructions, its new region, and adds one **non-positional** member to `SessionEvent` (S-6 shape). PVC edits the point-command region, `EditReference`, the replay guard and `Run` events (S-PV-1) | the second to merge rebases; a conflict outside those regions stops both for the Coordinator |
 | **S-A3** `RunRecord.cs` | PRE lands the shape; STO owns bodies; VLM, STP, SVC and PRJ read it and never add members | a missing field is a seam request to STO |
-| **S-A4** `Program.cs` | SVC adds `analyse` and `inspect --runs` only; `inspect --json` is untouched (PVC leaves the CLI unchanged, `planform-point-verbs.md`:516) | — |
+| **S-A4** `Program.cs` | SVC adds `analyse` and `inspect --runs` only; `inspect --json` is untouched (PVC leaves the CLI unchanged, `planform-point-verbs.md`:517) | — |
 | **S-A5** `DESIGN.md` | PRJ appends §7 rows COPY-206…239 only. M1.2c reserved 172…189 and planform 190…205 (P-2). AUX owns the rest of the file after PRJ. PVX may be writing 190…205 at the same time | append conflicts only; the second to merge rebases |
 | **S-A6** view hooks | LAY adds one layer hook (≤ 15 lines) per view file and draws everything in its own files | if PVU is still open, LAY waits — never edits a PVU-owned file in flight |
 | **S-A7** `PropertiesView.cs` | TGL edits the `ShellMode` enum block only (add `Analysis`; the duplicate `Mode` and its cast at :551 stay — G-5 finding); PNA owns the file after TGL | — |

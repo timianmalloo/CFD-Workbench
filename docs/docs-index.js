@@ -289,6 +289,11 @@ window.DOCS_INDEX = {
           "by": "spec-cfd-workbench-v1",
           "on": "2026-10-03",
           "reason": "Spec 1.7 draft (pending owner approval of docs/specs/amendments/spec-1.7.md): 36 amendments - FoilDSL 4.1 vertex range 4-16 and Rebuild to N (A4.1/A4.2/A4.6/GEO-05/GEO-15), quarter-chord held line (A4.15/CAD-16), paired section point types (A4.15/CAD-15), CAD-04 slider clause, UI-36/37/40, Evaluate verb, panel Cp, depth-unset VLM label, ANA-04 lattice oracles, A5.10 residual criterion and mesh gate, TMR+GCI on pin change, no Messages pane and Points in the right side bar."
+        },
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
         }
       ],
       "summary": "Settles DR-5. A Point is a control vertex of the clamped non-rational B-spline of record. An interior vertex is an Anchor point exactly when one interior knot of multiplicity p sits at it, so point type is derived from the knot vector and never stored. Tangent kinds are editing intent in an optional FoilDSL 4.1 `tangents` block outside geometry identity. Every type change is measured and reported on the A4.5 oracle. On a section the two surfaces share one chord basis, so point types are paired across the surfaces (DR-11, default); the other surface's shape is exact on Anchor creation and refitted within 10 µm, reported, on Anchor removal.",
@@ -335,7 +340,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "cc9a6bca94cec16189d0b53033ff37eb6dcd8472d4dc68e4a893cdaeba8fbcfd"
+      "sourceSha256": "fcbd3c887049b846168322e3921fc970b81e8744970f53bcd379bbc01fc2242f"
     },
     {
       "id": "adr-0006-driving-dimensions",
@@ -356,6 +361,11 @@ window.DOCS_INDEX = {
           "by": "spec-cfd-workbench-v1",
           "on": "2026-10-03",
           "reason": "Spec 1.7 draft (pending owner approval of docs/specs/amendments/spec-1.7.md): 36 amendments - FoilDSL 4.1 vertex range 4-16 and Rebuild to N (A4.1/A4.2/A4.6/GEO-05/GEO-15), quarter-chord held line (A4.15/CAD-16), paired section point types (A4.15/CAD-15), CAD-04 slider clause, UI-36/37/40, Evaluate verb, panel Cp, depth-unset VLM label, ANA-04 lattice oracles, A5.10 residual criterion and mesh gate, TMR+GCI on pin change, no Messages pane and Points in the right side bar."
+        },
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
         }
       ],
       "summary": "Typed Span patches half_span only (exact). Typed Root or Tip chord refits the moved rail on its own knots and abscissae, ordinates only, with the typed end pinned exactly and every lock a hard row; the held line (DR-2) is one parameter and the quarter-chord option re-sets the frame. A spike shows the operator's linear chord blend cannot meet 10 µm on a rail with the default root-mirror lock (0.08–4 mm), so DR-9 asks which rule wins; until then A4.6 is strict and the residual against the operator's rule is always reported. Wing estimates are the FoilDSL metric definitions, computed by one pure Core function and never stored.",
@@ -396,7 +406,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e9783cdabab26f69b56f619d80a4be8bb48b7fe36a6b838f887d5483814b667d"
+      "sourceSha256": "41a5adfda5279aae1da4eea0bbe8e457866db8cdd6ee24e77313ab7dcc1febc6"
     },
     {
       "id": "adr-0007-edit-transactions",
@@ -417,6 +427,11 @@ window.DOCS_INDEX = {
           "by": "spec-cfd-workbench-v1",
           "on": "2026-10-03",
           "reason": "Spec 1.7 draft (pending owner approval of docs/specs/amendments/spec-1.7.md): 36 amendments - FoilDSL 4.1 vertex range 4-16 and Rebuild to N (A4.1/A4.2/A4.6/GEO-05/GEO-15), quarter-chord held line (A4.15/CAD-16), paired section point types (A4.15/CAD-15), CAD-04 slider clause, UI-36/37/40, Evaluate verb, panel Cp, depth-unset VLM label, ANA-04 lattice oracles, A5.10 residual criterion and mesh gate, TMR+GCI on pin change, no Messages pane and Points in the right side bar."
+        },
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
         }
       ],
       "summary": "The section editor holds one draft whose bytes advance through an ordered list of source-patch steps (moves, type changes, Replace, constructions); inner Undo pops a step, Cancel discards the draft, Finish applies it as exactly one accepted revision. A workspace point gesture (DR-6 default) is a draft opened at pointer-down and applied at release when certified. Catalog Replace (DR-4) reuses the as-built import fit as one draft step with its residual reported.",
@@ -454,7 +469,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "44a3028007a313c176afceaa854664804b0f86546d29edf19c791860ceaf8ef0"
+      "sourceSha256": "1761fd561d5cc275f661c3c483045a9beafb383c06a2f6bdde9b400e359fd40b"
     },
     {
       "id": "adr-0008-section-library",
@@ -470,6 +485,11 @@ window.DOCS_INDEX = {
           "by": "spec-cfd-workbench-v1",
           "on": "2026-10-03",
           "reason": "Spec 1.7 draft (pending owner approval of docs/specs/amendments/spec-1.7.md): 36 amendments - FoilDSL 4.1 vertex range 4-16 and Rebuild to N (A4.1/A4.2/A4.6/GEO-05/GEO-15), quarter-chord held line (A4.15/CAD-16), paired section point types (A4.15/CAD-15), CAD-04 slider clause, UI-36/37/40, Evaluate verb, panel Cp, depth-unset VLM label, ANA-04 lattice oracles, A5.10 residual criterion and mesh gate, TMR+GCI on pin change, no Messages pane and Points in the right side bar."
+        },
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
         }
       ],
       "summary": "Designs to the DR-8 default location. The catalog is a bundled, read-only set of GEN coordinate sets with generator and hash; VEND and LINK rows ship metadata only. My sections is a per-user folder of create-only standalone FoilDSL section documents named by their SHA-256, each carrying its own name and a flat provenance (origin plus a modified flag); the current library is a folder scan. Rights class is derived from the origin. A foil that uses an entry gets an inline copy — a stated deviation from the spec's content-addressed pin.",
@@ -510,7 +530,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "bdadf3b3425d218c7f8f0b3d56e78bf42065e03e91516bd9a7416889e6f14141"
+      "sourceSha256": "0f542de8374bc70528917fdb1489780380c236d7946b98017147946c622c4545"
     },
     {
       "id": "adr-0009-cad-first-shell",
@@ -568,7 +588,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8363494e658b1557b47a76487470a21d8988e8c2952d9bda978a5b9ac1071828"
+      "sourceSha256": "66bf1e4bcd29bc4c205e359cd7ec859b1b1d9d83bca3e1c03a285a56e4e429f0"
     },
     {
       "id": "adr-0010-one-placement-rule",
@@ -579,7 +599,13 @@ window.DOCS_INDEX = {
       "owner": "@timianmalloo",
       "phase": "design — M1.2b2 (3D view and elevations, Ruling 56)",
       "reviewBy": "none while accepted",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
+        }
+      ],
       "summary": "FoilDSL §6 (Rule A section blend and the twist/dihedral placement) is written once, as a generic Core function over an arithmetic domain. The certificate instantiates it over rational intervals (its output bits unchanged, proved by a golden master); every display instantiates it over binary64 and is bound to the certificate by a measured test (at most 1 nm outside the certified enclosure). Curve evaluation stays two paths, as note-20260926 ruled; placement is one.",
       "tags": [
         "geometry",
@@ -617,7 +643,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5b356c60a87c53f2b94e27acc981d9f74b42f7353b27900a8082f9cd15ff43f0"
+      "sourceSha256": "44f12761639e58e5fb7dbdca18cdcfeb04ff251a439bf3a70e0b620c9d9eb3a7"
     },
     {
       "id": "adr-0011-analysis-run-storage",
@@ -793,7 +819,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f9ebb5ba4dd7780f60c7e9c73c22ecb19b7d2cd28f72fa68db907dd422859e89"
+      "sourceSha256": "c71331eef68e0f1f1cef86ce66fca63a2b7906621662900b08fca806909e9878"
     },
     {
       "id": "adr-0014-openfoam-wsl2-windows-nvidia",
@@ -842,7 +868,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f920af1bcb2ab034ccec55952f6b643a4baed2fe89a4ba4652b95ca7ff0953b2"
+      "sourceSha256": "2cce6c3275e7ac2933f528a97aaaa740b84f8fe3c428ec2abcedfe9b53d2bdd8"
     },
     {
       "id": "adr-0015-studio-primary-shell-and-durable-envelope",
@@ -853,7 +879,13 @@ window.DOCS_INDEX = {
       "owner": "@timianmalloo",
       "phase": "architecture — CFD Studio v2 (studio/v2-cli-centric)",
       "reviewBy": "2027-06-12",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
+        }
+      ],
       "summary": "Establishes CFD Studio (sparse CLI stream + 44 px precision toolbar + single-focus 3D/polar/flow side viewport) as the primary default workspace in CfdWorkbench.Desktop while retaining the 7-area CAD/Sweep/Export Dock shell as a 1-click complementary Manual Workbench toggle (Ctrl+\\) over the same AuthoringSession, and persists Studio state as optional Type-2 append-only facts under Envelope.Studio without creating a second geometry authority.",
       "tags": [
         "adr",
@@ -893,7 +925,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "6d262e8a48cbf1197513e9fe1ba5bb3d06736808e88eb49ee25798f2130450fc"
+      "sourceSha256": "160516d57f24df605e65c2d19f09c23f4c3d99079fe7eba64d13315c2162bb2e"
     },
     {
       "id": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
@@ -946,7 +978,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f82f954cb8140010c003f18ab4440c4ee9c075cc145301db90a9fea46a3fbc6f"
+      "sourceSha256": "b26e30b6ccb246c3e0c92e7ad67e1bc69572e4662caa286dd8b4a57fcc322d12"
     },
     {
       "id": "adr-0017-tier1-coupled-composite-beam-stiffness-sizing",
@@ -1000,7 +1032,13 @@ window.DOCS_INDEX = {
       "owner": "@neon-foil-coord",
       "phase": "architecture — /define-architecture (Option C Hybrid; local Owner Carbon)",
       "reviewBy": "2027-06-17",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
+        }
+      ],
       "summary": "Settles the durable data representation, DM8-DM15 grain/additivity/SCD contract, and modular boundaries for Option C multi-section 3D wing goal-seeking: Section Capability Envelopes are per-section ConcurrentDictionary-cached derived projections (DM7/DM11), DesignPrincipleRulebook is an immutable versioned Core dimension, WingStrategyReport and WingGoalSeekReport are immutable schema-discriminated fact documents carrying <=1,024 B FoilDslBase64Chunks verified against SourceBlake3 + FoilSource.Parse + Geometry.Assess (ADR-0002, DATA-E), and BYOK integrates directly through AssistantService.",
       "tags": [
         "adr",
@@ -1049,7 +1087,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "fc316c7de3e12db7ee300c2887d4fab51ec175654408893c4fa21f9378f492f8"
+      "sourceSha256": "4e67de2274cc2780c4237180d81ebfc4120e941360278767a5bc782c6f9bd80f"
     },
     {
       "id": "adr-0019-google-gemini-byok-and-settings-v2",
@@ -1110,7 +1148,13 @@ window.DOCS_INDEX = {
       "owner": "@t28b-arch-multi-model-council",
       "phase": "architecture — /define-architecture (Wave 4, Ruling 370)",
       "reviewBy": "2027-06-20",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
+        }
+      ],
       "summary": "A bounded four-stage council cross-examines wing proposals against local compute receipts. One scoped batch consent limits egress, and an immutable report preserves decisions and reconstructible FoilDSL.",
       "tags": [
         "adr",
@@ -1149,7 +1193,42 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "93bd946e42c7d7936313adce159d8da0b742bf427384bdd14e533658efdb0770"
+      "sourceSha256": "da4eb04fa8b1b2ee4f1d5aff089203d887671ddad17a822ed44210b553bda344"
+    },
+    {
+      "id": "adr-0021-live-gpu-preview-tier",
+      "path": "docs/adr/0021-live-gpu-preview-tier.md",
+      "title": "ADR-0021: Live GPU qualitative preview tier",
+      "type": "adr",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "review — Ruling 381 D5",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "The Live GPU path at commit 04eeca62 is a qualitative D3Q19 preview, separate from the OpenFOAM tier. Ruling 381 D5 (c) sets that every shown number carries that label. FR-206 adds the word qualitative to the label. On this base the status line still prints the blended coefficients. The output is not a design authority or a stored verdict. Slash-command receipts in the Studio session record do hold the blended Cl and Cd. That record is not a run record.",
+      "tags": [
+        "adr",
+        "live-gpu",
+        "lbm",
+        "d3q19",
+        "preview"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
+          "rel": "depends-on"
+        },
+        {
+          "to": "live-gpu-tier-review",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "31f868aa5f16832556d5d2bca7cf0185c892e228b03d4cc17be5d24bc2056330"
     },
     {
       "id": "adr-application-project-contract",
@@ -1233,6 +1312,11 @@ window.DOCS_INDEX = {
           "by": "spec-foildsl",
           "on": "2026-09-23",
           "reason": "Ruling 15 clarifies diagnostic phase when numeric range depends on a trusted unit and role binding; review citations without changing accepted syntax."
+        },
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
         }
       ],
       "summary": "Selects C#/.NET with Avalonia for the conditional offline native milestone after actual candidate spikes. Retains lossless source snapshots and append-only project facts without a database or editable AST shadow; Owner Ruling 13 accepts the direction; named Windows x64 and ARM64, numerical and persistence product gates remain required.",
@@ -1261,17 +1345,17 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "62f14fe9b8aa7f5a73f56458d693436b7cc714a32e782a1419390931e0a80818"
+      "sourceSha256": "eebb4391df361a6a2dd327a6a4d92f78287fcf987e25604101925f1ea911dca2"
     },
     {
       "id": "adr-foildsl-authority",
       "path": "docs/adr/0002-foildsl-authority.md",
       "title": "FoilDSL is the authored surface definition",
       "type": "adr",
-      "status": "in-review",
+      "status": "accepted",
       "owner": "@timianmalloo",
       "phase": "",
-      "reviewBy": "2026-12-22",
+      "reviewBy": "none while accepted",
       "reviewSuggested": [
         {
           "by": "spec-cfd-workbench-v1",
@@ -1279,7 +1363,7 @@ window.DOCS_INDEX = {
           "reason": "Revision 1.5 adds explicit section scope, draft-safe inspection, design alternatives and geometry intent; reconciles full thickness, equal-x Rule A and native versus shape opening. Review affected neighbors."
         }
       ],
-      "summary": "Proposed adoption of a versioned FoilDSL control-vertex language as the sole authored shape representation, with concrete source preservation, deterministic semantic identity and append-only project revisions.",
+      "summary": "Accepted by Ruling 385, with Amendment 1 on the carrier, the language versions and the delivery. A versioned FoilDSL control-vertex language is the sole authored shape representation, with concrete source preservation, deterministic semantic identity and append-only project revisions.",
       "tags": [
         "foildsl",
         "geometry",
@@ -1301,7 +1385,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "92398ca5bc964c8c8eb81ff70ee0f089720e2943c5f07e9da764a6934112255c"
+      "sourceSha256": "b46a8fdb0b785cadc033e545449f9293675dfb8a21b90bac06651a5f35e8ba22"
     },
     {
       "id": "adr-gpu-solver-time",
@@ -1353,7 +1437,13 @@ window.DOCS_INDEX = {
       "owner": "@neon-foil-coord",
       "phase": "architecture — /define-architecture (Option C Hybrid)",
       "reviewBy": "2027-06-17",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
+        }
+      ],
       "summary": "Top-level architecture for Option C (Hybrid Knowledge-Grounded Multi-Section 3D Wing Strategy & CLI Goal-Seeking): pure-managed in-process .NET 10 modular slice (Core.WingDesign, Analysis.WingDesign, Cli WingGoalSeekVerb) under LOA Archetype C + E + D, with cancellable per-section derived CatalogSectionEnvelope caching, inner-loop stiffness/trim/exploitation-gated Tier-2 search, concrete AssistantService BYOK integration, hardened CLI I/O, and vertical delivery phasing starting with a real Phase-1 wing brief CLI walking skeleton.",
       "tags": [
         "architecture",
@@ -1407,7 +1497,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n    subgraph CLI[\"CfdWorkbench.Cli (Hardened File I/O)\"]\n        Verb[\"WingGoalSeekVerb\\nwing brief | strategize | goal-seek | explain\"]\n        IO[\"UserFile.OpenRead (<=4 MiB + Reparse Check)\\nAtomic Temp-Flush-Rename (IO-A) + LEX-D Slug\"]\n    end\n\n    subgraph CORE[\"CfdWorkbench.Core (Zero-I/O STORE-SUBSET)\"]\n        Cat[\"Catalog + CatalogGenerators\\n(+3 clean-room cfdw-cst/1 + .dat + catalog.tsv)\"]\n        Rules[\"DesignPrincipleRulebook\\n(20 K3D-* rules + confidence)\"]\n        Brief[\"WingBriefCompiler\\n(ITTC 15C q, sigma, CL, Re)\"]\n        Seeder[\"MultiSectionRecipeSeeder\\n(3/4-station FoilDSL 4.3, dedup profiles, TE/spar check)\"]\n        AsstC[\"Core.Assistant (WingStrategy ProposalKind\\nacross 4 contract files; V3 eval count intact)\"]\n        Stiff[\"StiffnessSizingEngine (Reused ADR-0017)\"]\n        Lint[\"Lab01CopyLint + FoilSource + Geometry.Assess\"]\n    end\n\n    subgraph ANALYSIS[\"CfdWorkbench.Analysis (Solvers, Telemetry & BYOK)\"]\n        Sec2D[\"Section2dEvaluator (Shared DM7 Helper)\\nNeuralFoil Ncrit={2,4} + PanelMethod alpha 0..6\"]\n        Env[\"CatalogEnvelopeEvaluator\\n(ConcurrentDictionary<EnvelopeCacheKey, ...>)\"]\n        Strat[\"OfflineWingStrategist (T1)\\n+ ByokWingStrategist (T2 via concrete AssistantService)\"]\n        T1[\"Tier1StationScreener (uses Section2dEvaluator)\"]\n        T2[\"MultiFidelityGoalSeeker\\n(Inner LHS/HJ + ProductWingMethod + Stiffness +\\nTier2ProxyCalculator + ExploitationGuard + Meter/Activity)\"]\n    end\n\n    subgraph SEAM[\"SEAM-WING-01 (arm64 Wave-2 Fenced)\"]\n        Studio[\"Desktop Studio UI (Deferred)\\nReconstructs & verifies FoilDslBase64Chunks\"]\n    end\n\n    Verb --> IO\n    Verb --> Brief\n    Verb --> Strat\n    Verb --> T2\n    Strat --> Rules\n    Strat --> Env\n    Strat --> Seeder\n    Strat --> AsstC\n    Strat --> Lint\n    Env --> Sec2D\n    T1 --> Sec2D\n    Env --> Cat\n    Seeder --> Cat\n    Seeder --> Lint\n    T2 --> T1\n    T2 --> Stiff\n    T2 -. \"WingGoalSeekReport DTO\" .-> Studio"
         }
       ],
-      "sourceSha256": "b1ffb0fc13dab00396c64dc22832e0c56b9adc64ca4355bffcfdaa75f5a53fa1"
+      "sourceSha256": "b8d28cc86a3ce0417bfb5196d47e7f6850d7c6c8e9bca3d8b21d3dde933ce305"
     },
     {
       "id": "architecture-application",
@@ -1530,7 +1620,61 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  subgraph Desktop\n    Shell[Shell: Dock host, workspaces, NativeMenu] --> Cmd[Command table]\n    Cmd --> Ctl[WorkbenchController: selection, modes, gestures]\n    Ctl --> Props[Properties / Points / Messages / Browser panes]\n    Ctl --> Views[Plan · 3D · Side · Front · Section canvas]\n  end\n  subgraph Core\n    Session[Authoring session: drafts, section steps, ApplyDimension] --> Parser[FoilDSL 4.0/4.1 parser and patcher]\n    Session --> Fit[ConstrainedFit and import fit]\n    Session --> Kernel[Rational certificate: Geometry.Assess]\n    Basis[SplineBasis, binary64] --> Est[WingEstimates]\n    Points[Point model: derived type, tangent rows] --> Session\n    Catalog[Profile catalog, read-only]\n  end\n  subgraph Persistence\n    Store[Native project store]\n    Lib[Section library folder store]\n    Prefs[Layout preference store]\n  end\n  Ctl --> Session\n  Ctl --> Est\n  Ctl --> Catalog\n  Ctl --> Lib\n  Shell --> Prefs\n  Session --> Store"
         }
       ],
-      "sourceSha256": "8b3d35b0c8ffa84fef56bca4bee5b08d2c85f42831df39a2ff9d2dc6289115e2"
+      "sourceSha256": "1c95b835d24a95365cd3940124ae4e33ad10d522fe7d268114c7fd4112d48b90"
+    },
+    {
+      "id": "architecture-azure-cloud-burst",
+      "path": "docs/architecture/azure-cloud-burst.md",
+      "title": "Architecture: Azure ephemeral validation VMs, remote-desktop workstations, and in-app OpenFOAM cloud burst",
+      "type": "architecture",
+      "status": "draft",
+      "owner": "@opus-coord-8w",
+      "phase": "architecture: last fix round (Ruling 386) done; delta read pending",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "Architecture of spec-azure-cloud-burst. The client talks straight to the person's own Azure subscription, with no service in between. A one-time setup holds the high rights; daily use has narrow roles. Remote commands are constant and data travels only in typed files. The client, not the node, decides the verdict from the raw logs. Seven trust boundaries, one link per blob, spend and time limits, and a teardown that never reports a false success.",
+      "tags": [
+        "architecture",
+        "azure",
+        "cloud-burst",
+        "openfoam",
+        "batch",
+        "bastion",
+        "dpapi",
+        "security",
+        "cost-control",
+        "teardown"
+      ],
+      "links": [
+        {
+          "to": "spec-azure-cloud-burst",
+          "rel": "implements"
+        },
+        {
+          "to": "proposal-azure-ephemeral-validation-and-cloud-burst",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-p2p-solver-offload",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Components",
+          "mermaid": "flowchart TB\n  subgraph L[\"This computer (Windows x64 or ARM64)\"]\n    CLI1[\"cfdw-azure-test.py\"]\n    CLI2[\"cfdw-azure-workstation.py\"]\n    PY[\"shared Python: sign-in, capacity, prices, ledger\"]\n    SCR[\"log cleaner + check-proof-pii.py\"]\n    APP[\"AzureRunSubstrate (new) : ICfdRunSubstrate\"]\n    JR[\"dispatch journal + leftover ledger\"]\n    STG[\"local staging folder\"]\n    VER[\"mesh gate, completion check, harvester\"]\n    KEYS[\"provider keys (never read here)\"]\n  end\n  subgraph M[\"Microsoft public\"]\n    ENT[\"Entra ID\"]\n    PRI[\"Retail prices, no sign-in\"]\n  end\n  subgraph S[\"The person's subscription\"]\n    ARM[\"Resource Manager\"]\n    subgraph G1[\"rg-cfdw-validation\"]\n      VM1[\"validation VM, no public address\"]\n      B1[\"storage of one run\"]\n    end\n    subgraph G2[\"rg-cfdw-workstation\"]\n      WS[\"Windows 11 VM, Secure Boot on\"]\n      BAS[\"Bastion\"]\n      SC[\"Linux sidecar\"]\n    end\n    subgraph G3[\"rg-cfdw-burst\"]\n      BA[\"Batch pool, 0 to cap, no public address\"]\n      B3[\"storage: case, image, out\"]\n    end\n  end\n  PUB[\"OpenFOAM publisher's registry\"]\n  CLI1 & CLI2 --> PY\n  PY & APP --> ENT\n  PY & APP --> PRI\n  PY --> ARM\n  ARM --> VM1 & WS & BAS & SC\n  CLI1 -->|source, one link| B1\n  VM1 -->|logs, two links| B1\n  B1 --> SCR\n  CLI2 --> BAS --> WS --> SC\n  APP -->|case| B3\n  APP -->|submit, cancel| BA\n  PUB -->|setup only: image by digest| B3\n  B3 -->|case, image: read| BA\n  BA -->|raw logs, checkpoints, result| B3\n  B3 --> STG --> VER\n  APP --- JR"
+        }
+      ],
+      "sourceSha256": "af88a55097cffbf8328bd60d4134edd6befda48c8e5c75682adb23ae2c8e1245"
     },
     {
       "id": "architecture-cad-export-kernel",
@@ -1619,7 +1763,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  UI[\"ExportDialog (Desktop)\"] --> Session[\"ExportSession (Analysis)\"]\n  CLI[\"ExportVerb (Cli)\"] --> Session\n  Session --> Gate[\"Certified Geometry Gate (H2)\"]\n  Gate --> Extract[\"Core CadExportExtractor (Placement.cs / FoilDSL §6)\"]\n  Extract --> Payload[\"CadExportSectionPayload (mm, no PII)\"]\n  Payload --> StepAdapter[\"ICadStepExporter (contract seam)\"]\n  Payload --> ThreeDmAdapter[\"ICad3dmExporter (contract seam)\"]\n  StepAdapter -. \"Option A: argv subprocess\" .-> OcctWorker[\"cfdw-step-worker (OCCT LGPL-2.1, isolated)\"]\n  StepAdapter -. \"Option B: in-process if spike wins\" .-> PureStep[\"Pure-C# NURBS + STEP AP203 Writer\"]\n  ThreeDmAdapter --> OpenNurbs[\"rhino3dm / openNURBS (MIT)\"]\n  OcctWorker --> Verify[\"Core Verification (A-vs-B <= 10 um, PII scan, B-Rep valid)\"]\n  PureStep --> Verify\n  OpenNurbs --> Verify\n  Verify --> Atomic[\"ExportSession.WriteAtomicAsync (Ruling 198)\"]\n  Atomic --> Disk[\"User-chosen .step / .3dm\"]\n  Session --> Ring[\"ExportTelemetry Ring (zero PII)\"]"
         }
       ],
-      "sourceSha256": "71ad0c0e04f469a6069597e24289fff4ad666c5b6b448fcbe5b0ba7583d1eded"
+      "sourceSha256": "bb5dc6811f8bdb07782cb850859fb139c52cd18ab535e596dfb99680ccdc084c"
     },
     {
       "id": "architecture-cfd-studio",
@@ -1640,6 +1784,11 @@ window.DOCS_INDEX = {
           "by": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
           "on": "2026-12-29",
           "reason": "Amendment 1: the type allowlist and the surface write cadence follow Ruling 363 and cfd-studio section 9."
+        },
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
         }
       ],
       "summary": "Top-level architecture for CFD Studio v2 on the studio/v2-cli-centric product fork: a single-process Windows x64/ARM64 C#/.NET 10 + Avalonia 11.3.14 modular monolith pairing a borderless spec-driven CLI stream with a hardware-accelerated Skia 3D multi-view (Iso/Top/Side/Front/Back + free orbit + direct 3D slice drag) side viewport, Tier-0/1 coupled composite-beam stiffness sizing, live WSL2 OpenFOAM v2512 ParaView-free flow extraction, five deterministic proof gates (P1-P5), and a 1-click Manual Workbench toggle over one shared FoilDSL 4.3 AuthoringSession, delivered in three vertical waves.",
@@ -1705,7 +1854,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TB\n    subgraph Desktop[\"CfdWorkbench.Desktop (Avalonia 11.3.14 + SkiaSharp 2.88)\"]\n        Toolbar[\"StudioTopToolbar (44 px)\\nProject/Rev · Proof Pill · Studio <-> Manual Toggle (Ctrl+\\\\)\"]\n        CliPane[\"StudioCliStreamView\\nBorderless Turns · 1-Line Receipts · Focal Gate · / Palette\"]\n        SidePane[\"StudioSidePaneView (#17272c Invariant Viewport)\\nLens Tabs: Foil | Polars | Sim | Flow | Verdict\"]\n        Viewport3D[\"StudioFlowViewportControl (Skia DrawVertices)\\nIso·Top·Side·Front·Back (1-5) · Free Orbit · Direct 3D ⇄ Slice η Drag\"]\n        ManualWB[\"Existing 7-Area Manual Workbench (DockHost + ActivityRail)\"]\n    end\n\n    subgraph Analysis[\"CfdWorkbench.Analysis (Read-Only Compute & Orchestration)\"]\n        Orch[\"Studio/StudioOrchestrator\\nBYOK AI-03..06 + Local Hydro + Live Solve Loop\"]\n        Streamer[\"Studio/StudioInSituStreamer\\n1 Hz FileShare.Read|Delete WSL2 Tailer\"]\n        Extractor[\"Studio/FlowArtifactExtractor\\nwingSurface .raw -> 3D Cp/Cf,x + RK4 Streamlines + Q Helices + Pins\"]\n        ExistingAna[\"ProductWingMethod · PanelMethod · NeuralFoil · CfdCasePipelineService · AssistantService\"]\n    end\n\n    subgraph Core[\"CfdWorkbench.Core (Pure Zero-I/O STORE-SUBSET)\"]\n        AuthSess[\"AuthoringSession (FoilDSL 4.3 Sole Authority)\"]\n        Grammars[\"Studio/FoilReq2Parser + SimReqParser + StudioSlashCommandParser\"]\n        Beam[\"Studio/StiffnessSizingEngine (Tier-0 Polygon + Tier-1 20-Elem Coupled Beam)\"]\n        Ledger[\"Studio/StudioProofLedger (P1-P5) + StudioNarrativeBuilder (LAB-01/FR-020 Clean)\"]\n        CaseEmit[\"CfdRun/OpenFoamCaseEmitter + MeshGateEvaluator + CfdRunStateMachine\"]\n    end\n\n    subgraph Persistence[\"CfdWorkbench.Persistence & WSL2\"]\n        Store[\"WindowsProjectStore (.cfdw.json Envelope.Studio?) + OsCredentialStore (DPAPI)\"]\n        Wsl[\"WSL2 cfdw-openfoam2512-arm64 (env -i, allowSystemOperations 0, simpleFoam)\"]\n    end\n\n    Toolbar --> ManualWB\n    Toolbar --> CliPane\n    CliPane --> Orch\n    CliPane --> AuthSess\n    ManualWB --> AuthSess\n    SidePane --> Viewport3D\n    Orch --> Grammars\n    Orch --> Beam\n    Orch --> Ledger\n    Orch --> ExistingAna\n    Orch --> Streamer\n    Streamer --> Extractor\n    ExistingAna --> CaseEmit\n    ExistingAna --> Wsl\n    AuthSess --> Store"
         }
       ],
-      "sourceSha256": "da64e098d0b3364976f53dfa84858edb667b0f7482941d6330c6ff3c03c01dcc"
+      "sourceSha256": "8630278b8f5f95893efb3142ef9e4e08b064db0e91cbb45e5bc0972b0d489f6b"
     },
     {
       "id": "architecture-entry",
@@ -1799,7 +1948,73 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  user([Foil designer]) --> desktop[\"Desktop (WinExe, Avalonia 11.3.14)\"]\n  user --> cli[\"Cli (Exe)\"]\n  desktop --> cli\n  desktop --> analysis[\"Analysis (library)\"]\n  cli --> analysis\n  cli --> persistence[\"Persistence (library)\"]\n  cli --> core[\"Core (library)\"]\n  analysis --> core\n  persistence --> core\n  analysis --> wsl[\"WSL2: OpenFOAM ESI v2512\"]\n  analysis --> byok[\"HTTPS BYOK providers\"]\n  analysis --> d3d[\"D3D11 DirectCompute (Live GPU)\"]\n  persistence --> cred[\"Windows Credential Manager\"]"
         }
       ],
-      "sourceSha256": "18b70a0957fe4b63e293bc4c419bd3dc83244411da51cd5153a969980c07fa58"
+      "sourceSha256": "56af4623d6567581870fa13c23f2eebf7c340349af57ea3895a3576a36dd63c7"
+    },
+    {
+      "id": "architecture-foil-import-and-rider-verbatims",
+      "path": "docs/architecture/foil-import-and-rider-verbatims.md",
+      "title": "Architecture: Foil import, 3D scan alignment, two new exports, and the rider notes store",
+      "type": "architecture",
+      "status": "draft",
+      "owner": "@opus-coord-8w",
+      "phase": "architecture: last fix round (Ruling 386) done; delta read pending",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "Architecture of spec-foil-import-and-rider-verbatims. Files become FoilDSL once, through a stated fit and a distance measured in both directions on the repository's fine grid; only 10 micrometres or less is a conversion. One import record for each accepted import. Rider notes have one authority on this computer; a tombstone comes first and every reader honours it; the project copy is optional; a model sees a note only with that rider's permission.",
+      "tags": [
+        "architecture",
+        "cad-import",
+        "cad-export",
+        "3d-scanning",
+        "foildsl",
+        "verbatims",
+        "data-model",
+        "privacy",
+        "bm25"
+      ],
+      "links": [
+        {
+          "to": "spec-foil-import-and-rider-verbatims",
+          "rel": "implements"
+        },
+        {
+          "to": "proposal-foil-import-3d-scanning-export-and-rider-verbatims",
+          "rel": "refines"
+        },
+        {
+          "to": "proposal-foil-3d-scanning-metrology-jig-build",
+          "rel": "refines"
+        },
+        {
+          "to": "architecture-cad-export-kernel",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0013-cad-export-kernel",
+          "rel": "relates-to"
+        },
+        {
+          "to": "kb-modern-wingfoil-benchmarks",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Components",
+          "mermaid": "flowchart TB\n  subgraph UI[\"Desktop and Studio\"]\n    IP[\"Import foil panel (new)\"]\n    EX[\"Export window, two new rows\"]\n    RN[\"Rider notes view (new)\"]\n  end\n  subgraph AN[\"Analysis\"]\n    IS[\"ImportSession (new)\"]\n    ES[\"ExportSession\"]\n    NS[\"RiderNotesService (new)\"]\n    NQ[\"NotesQuestionService (new)\"]\n  end\n  subgraph CO[\"Core, no file access\"]\n    PA[\"parsers: STL, PLY, 3MF, 3DM, STEP (new)\"]\n    JA[\"ScanAligner (new)\"]\n    FT[\"SurfaceFit (new)\"]\n    SD[\"SurfaceDistance (new)\"]\n    PL[\"Placement: the one authority\"]\n    IR[\"ImportRecord (new)\"]\n    CL[\"NoteCleaner (new) and NoteGuard (new)\"]\n    IX[\"note index in memory (new)\"]\n  end\n  subgraph PE[\"Persistence\"]\n    RD[\"bounded reader, refuses links\"]\n    PJ[\"project file\"]\n    NF[\"rider-notes.jsonl: the authority for notes\"]\n  end\n  LLM[\"model provider\"]\n  IP --> IS --> RD\n  IS --> PA --> JA --> FT --> PL\n  IS --> SD --> PL\n  IS --> IR --> PJ\n  EX --> ES --> PL\n  RN --> NS --> CL\n  NS --> IX\n  NS --> NF\n  NF -.->|copy, only if switched on| PJ\n  RN --> NQ -->|consent, permission| LLM\n  NQ --> NS"
+        },
+        {
+          "kind": "er",
+          "title": "Rider notes: data model",
+          "mermaid": "erDiagram\n  RIDER ||--o{ RIDER_STATE : \"RiderId\"\n  RIDER ||--o{ RIDER_NOTE : \"RiderId\"\n  RIDER_STATE ||--o{ RIDER_NOTE : \"RiderStateId\"\n  PHYSICAL_FOIL ||--o{ FOIL_GEOMETRY_LINK : \"FoilId\"\n  PHYSICAL_FOIL ||--o{ RIDER_NOTE : \"FoilId\"\n  RIDER_NOTE ||--o{ ANSWER_MEMBER : \"NoteId\"\n  NOTE_ANSWER ||--|{ ANSWER_MEMBER : \"AnswerId\""
+        }
+      ],
+      "sourceSha256": "fede6f262142261ae142419db4c3c4dc15b1eba312a3a093225b0769e0201fb7"
     },
     {
       "id": "architecture-multi-model-rigor-council",
@@ -1810,7 +2025,13 @@ window.DOCS_INDEX = {
       "owner": "@t28b-arch-multi-model-council",
       "phase": "architecture — /define-architecture (Wave 4, Ruling 370)",
       "reviewBy": "2027-06-20",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
+        }
+      ],
       "summary": "Two or three evaluated frontier models propose and challenge wing designs. A local engine verifies every finding against measured results and preserves the evidence needed to reproduce a pick. Four delivery slices extend the existing assistant, CLI and Studio while keeping offline design available.",
       "tags": [
         "architecture",
@@ -1858,7 +2079,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "edcd40e3ae2898ef07401b05bf2719be1d9f315cb60ccaaeecd16011b5ccd21c"
+      "sourceSha256": "63e859ad082312c9e478e2ccae6fe2ebd534a7900c64ce59b297feb08314e25b"
     },
     {
       "id": "architecture-solver-time",
@@ -2201,6 +2422,11 @@ window.DOCS_INDEX = {
           "by": "spec-foildsl",
           "on": "2026-09-22",
           "reason": "Revision 1.5 clarifies shared and independent profile edits, explicit t/c targets, draft-safe inspection, dimensional intent and project-level decisions without changing the shape grammar; review dependent artifacts."
+        },
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
         }
       ],
       "summary": "Defines visible section editing, shared-profile scope, draft-safe inspection, named design alternatives and explicit dimensional intent. Corrects thickness, interpolation and file-opening inconsistencies without adding a competing shape authority or a simulation implementation.",
@@ -2226,7 +2452,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8e8f167ff5a13afa1f66823b6c18e0b8e85e59841329f1fc3970b93ddef96199"
+      "sourceSha256": "b865ba72695f787d2d07f97d29683d18c125ba4e7c8605f89941303aab7a9b5d"
     },
     {
       "id": "decision-foildsl-reconciliation",
@@ -2818,6 +3044,37 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "b83bc5e3e6cdbcc20f640488f2814339c69db2c1f7b86899910642e435b24f21"
+    },
+    {
+      "id": "note-20261229-live-gpu-tier-limits",
+      "path": "docs/notes/note-20261229-live-gpu-tier-limits.md",
+      "title": "Decision Note: what the Live GPU tier may say, and its limits",
+      "type": "decision-note",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "implementation — eight-waves round 1, FR-206",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "The Live GPU lattice is a qualitative picture. Studio's words give the steady low-order estimate as the lift and drag, to three decimals, and never the lattice's blended value. The tier's labels say \"qualitative\".",
+      "tags": [
+        "decision-note",
+        "live-gpu",
+        "lbm",
+        "provenance",
+        "studio"
+      ],
+      "links": [
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "refines"
+        },
+        {
+          "to": "note-20261212-studio-stack-and-flow-decisions",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "53f969a160822c101cfda0c72dd4ced4e5b9769b95faf7a2135b7e8b043dad5c"
     },
     {
       "id": "note-adr-0011-size-cap",
@@ -3673,7 +3930,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "911f50444f16f10610bb184769ac31e79b484279c317a79641be79ce29ca615a"
+      "sourceSha256": "c2091c76d194a296bc199fb34e75f4b6e92f53d6aef7f857a06a9bc0d4c91121"
     },
     {
       "id": "design-add-station",
@@ -4078,6 +4335,11 @@ window.DOCS_INDEX = {
           "by": "spec-cfd-workbench-v1",
           "on": "2026-10-03",
           "reason": "Spec 1.7 draft (pending owner approval of docs/specs/amendments/spec-1.7.md): 36 amendments - FoilDSL 4.1 vertex range 4-16 and Rebuild to N (A4.1/A4.2/A4.6/GEO-05/GEO-15), quarter-chord held line (A4.15/CAD-16), paired section point types (A4.15/CAD-15), CAD-04 slider clause, UI-36/37/40, Evaluate verb, panel Cp, depth-unset VLM label, ANA-04 lattice oracles, A5.10 residual criterion and mesh gate, TMR+GCI on pin change, no Messages pane and Points in the right side bar."
+        },
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
         }
       ],
       "summary": "Detailed design of spec Area 3: Design revision + Operating point → Analysis run on the local tiers. The data model comes first: the Analysis run is an immutable fact (one evaluation of one Surface revision at one Operating point by one method version under one settings hash), Strip loads are its child facts, wing totals, Trefftz quantities and freshness are derived. Analysis reads the accepted revision by identity through the session snapshot and one new Core read built on the placement rule, never a draft. The estimator and VLM + strip tiers are own code in process; the polar tier is DR-ANA-1. Includes the fixture suite with mutants, rings and costs, a story-to-test matrix, the toggle contract, telemetry and fourteen decision requests.",
@@ -4173,7 +4435,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9338decd6b814249a2730ec74666ff8572f48e993f54616639274dd93c7339b7"
+      "sourceSha256": "68a2ceef8cb81b87b3758d89251b221b0a2a2ed2856a462e81924e55ee8a6da4"
     },
     {
       "id": "design-authoring-decisions",
@@ -4356,7 +4618,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4344cd8acb99702eb8dbf39f17b7230bfff4854b2026202985ad8e09547ebace"
+      "sourceSha256": "691be6499dc4262a86ba22ab4adca4edac19166b931857a3a19518f73f48f129"
     },
     {
       "id": "design-compatible-fit",
@@ -4420,7 +4682,13 @@ window.DOCS_INDEX = {
       "owner": "@timianmalloo",
       "phase": "design — Ruling 71 (operator 2026-10-04) and the operator's requirement change the same day; documents only; build after operator approval",
       "reviewBy": "2027-04-01",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
+        }
+      ],
       "summary": "After 'Make unique to Root', a step that changes Root's knots or control x leaves Root and Tip on different point spacings, so the blend cannot be certified. The operator then required that sections keep their own point counts. Primary design (compatible fit): every section stays as authored; the evaluator derives, never stores, one shared spacing for the wing (the richest station spacing plus every station's anchor positions) and a compatible copy of each section on it; the certificate and the placed surface both use those copies; each copy's deviation from its authored section is measured on the placed surface and admitted within 10 um, else the step is refused. Measured with the as-built Core: 6-point Tip on 10-point Root 1.5e-16 chord; 8-point Example section on 10-point NACA 5.7 um at 127 mm; fitting the richer onto the poorer fails (38 um). Fallback: copy knot changes to the neighbour (insertion exact, 6e-17 chord). Both hit the certificate's 5-span blend capacity (DR-XPA-1); SetTangent Angle already breaks one profile's paired spacing (F-XPA-1).",
       "tags": [
         "core",
@@ -4482,7 +4750,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "aa9802f6d721e3a4278285e29a3a349904eff21506879a94b7dac47756329798"
+      "sourceSha256": "3c6c6884bd06b63640a3f2ac88ec9d75912ee16fa938c7cac7f537567394eecd"
     },
     {
       "id": "design-durable-session-coordination",
@@ -4624,7 +4892,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "dc6992c1489a1e3a339a639d5fe251f16538d99de6961df297018f748b4a6363"
+      "sourceSha256": "4210c7fc7b9b14be1981023a13a2b89495f1a77c7c42634049122e919d5a9b91"
     },
     {
       "id": "design-export-step-3dm",
@@ -4698,6 +4966,11 @@ window.DOCS_INDEX = {
           "by": "design-language",
           "on": "2026-09-30",
           "reason": "M1.2b adds token warning-viewport (#efc576, 9.48:1 on the viewport), a Point (v10) component row superseding the v5 control-vertex row on the Plan view, and re-measures danger-viewport at 8.78:1."
+        },
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
         }
       ],
       "summary": "Keep the spatial CAD workbench and add a source document with explicit validation and shared transactions, drawing useful authoring ideas from the supplied JSX without importing its scrolling page or alternate geometry model.",
@@ -4726,7 +4999,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4194dc97f5d6fd7b6b4921a0e53ae92fd9dcb2e7c563c8aad18306c2d2b601bd"
+      "sourceSha256": "7fab16271eefd2f345a363af1db4c80c55e7d07e2d3881f044fbc806eb911cce"
     },
     {
       "id": "design-fr082-thinner-cell",
@@ -5199,6 +5472,11 @@ window.DOCS_INDEX = {
           "by": "spec-cfd-workbench-v1",
           "on": "2026-10-03",
           "reason": "Spec 1.7 draft (pending owner approval of docs/specs/amendments/spec-1.7.md): 36 amendments - FoilDSL 4.1 vertex range 4-16 and Rebuild to N (A4.1/A4.2/A4.6/GEO-05/GEO-15), quarter-chord held line (A4.15/CAD-16), paired section point types (A4.15/CAD-15), CAD-04 slider clause, UI-36/37/40, Evaluate verb, panel Cp, depth-unset VLM label, ANA-04 lattice oracles, A5.10 residual criterion and mesh gate, TMR+GCI on pin change, no Messages pane and Points in the right side bar."
+        },
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
         }
       ],
       "summary": "Detailed design of slice M1.2b2. FoilDSL §6 (Rule A and the twist/dihedral placement) is written once in Core and instantiated over the certificate's rational intervals (bits unchanged) and over binary64 for every display, bound by a measured test (at most 1 nm outside the certified enclosure). On that rule: a shaded or wireframe 3D view beside the Plan with orbit, pan, zoom, view cube and named cameras; Front and Side elevations drawing the placed foil with dihedral, t/c and twist lanes; and those three channels edited with M1.2b's point, handle and gesture model.",
@@ -5287,7 +5565,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "794566ca4595bd209d91c8b6934c15198ceb227dc49513a86e25cc98f8edd6c2"
+      "sourceSha256": "01f632fc97bf600975e535308db798a8bc3d96519a51a2db8e6324d5b0902d49"
     },
     {
       "id": "design-m12c-section-editor",
@@ -5303,6 +5581,11 @@ window.DOCS_INDEX = {
           "by": "spec-cfd-workbench-v1",
           "on": "2026-10-03",
           "reason": "Spec 1.7 draft (pending owner approval of docs/specs/amendments/spec-1.7.md): 36 amendments - FoilDSL 4.1 vertex range 4-16 and Rebuild to N (A4.1/A4.2/A4.6/GEO-05/GEO-15), quarter-chord held line (A4.15/CAD-16), paired section point types (A4.15/CAD-15), CAD-04 slider clause, UI-36/37/40, Evaluate verb, panel Cp, depth-unset VLM label, ANA-04 lattice oracles, A5.10 residual criterion and mesh gate, TMR+GCI on pin change, no Messages pane and Points in the right side bar."
+        },
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
         }
       ],
       "summary": "Detailed design of slice M1.2c. A station's section becomes editable as a CAD mode: Edit section (from Properties, the Plan, the Side view or the Browser) replaces the views with a 2D editor of the profile record, and every move, type change and construction is a step of one section draft (ADR-0007) that Finish commits as one undo step. Section points get Anchor/Control types per surface (DR-11), which needs the deferred B6 certificate restarted as a spike first; a paired fallback is pre-designed and tested. The slice also adds the Points pane and the Precision preset, resolves the planned Messages pane against DR-STATUS-1, and records the operator's rulings of 2026-10-03 (OD-1 A, OD-2 A, OD-3 B, OD-4 a). Gate: four lenses, one repair cycle.",
@@ -5402,7 +5685,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2055ed8f07942a1533818b99b6821ab3bee9261a3fb70e5555bda11c824faa42"
+      "sourceSha256": "01fb2bec796867ea87a8fe864d097b66cef4b3ba2b55b37ec4a035e74343e266"
     },
     {
       "id": "design-m12d-catalog",
@@ -5563,6 +5846,11 @@ window.DOCS_INDEX = {
           "by": "spec-cfd-workbench-v1",
           "on": "2026-10-03",
           "reason": "Spec 1.7 draft (pending owner approval of docs/specs/amendments/spec-1.7.md): 36 amendments - FoilDSL 4.1 vertex range 4-16 and Rebuild to N (A4.1/A4.2/A4.6/GEO-05/GEO-15), quarter-chord held line (A4.15/CAD-16), paired section point types (A4.15/CAD-15), CAD-04 slider clause, UI-36/37/40, Evaluate verb, panel Cp, depth-unset VLM label, ANA-04 lattice oracles, A5.10 residual criterion and mesh gate, TMR+GCI on pin change, no Messages pane and Points in the right side bar."
+        },
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
         }
       ],
       "summary": "Detailed design of the three planform-outline verbs of Ruling 62. Add point (double-click on a curve) inserts a vertex by exact Boehm knot insertion. Remove point (⌫) drops one knot and refits only the two replacement vertices, refused at the floor of 4 and on named, handle and anchor points with the reason; the change is measured and reported. Rebuild to N (4–10) previews the refit with the measured largest change in mm and the curvature-break count, and applies as one undo step. Each verb is a one-shot point command (one accepted row, a new receipt kind), on all five channels, gated on FoilDSL 4.1 for the lowered floor (ADR-0001 Amendment 2). Fit points is deferred with reasons.",
@@ -5642,7 +5930,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b1096c1d8eb37c088f639512d8bd15b384c442c8d791f75988767a697f9740fa"
+      "sourceSha256": "6d12265c03bfac057263ece193b626336da71257cc75c61a586307fa4b9555de"
     },
     {
       "id": "design-process-honesty-ci-cadence",
@@ -6023,7 +6311,13 @@ window.DOCS_INDEX = {
       "owner": "@timianmalloo",
       "phase": "design — documents and mockup only; no build until operator approves mockup and DR-SET-1..5",
       "reviewBy": "2026-12-19",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
+        }
+      ],
       "summary": "Build-ready /design-slice for Area 1 (Setup & Goal State: SET-01, SET-03, SET-04, GEO-01, GEO-04, CAT-03, CAT-04, GOAL-01, GOAL-02, plus AI-01/AI-02 no-key language slot). Defines the append-only SetupBriefVersion and GoalStateVersion data model inside NativeProject, aligns the immutable GoalStateVersion operating-point schema with Area 4 local sweeps (SWP), proves the exact 2D deterministic soft-target solver subject to TipChord.MinimumMeters (Ruling 93) and FoilDSL 4.1 one-way emission, specifies all nine discipline presets (8->9 purpose mapping, GEN fallbacks over CatalogData/catalog.tsv, Flagged acknowledgement gate, GWA/iQFOiL/Formula Kite/open-class DRC, sanity bounds, and verified GOAL-02 7-point arithmetic), and gives the E7 surface list, telemetry, red-first test plan with mutants, build slices, and five Decision Requests (DR-SET-1..5).",
       "tags": [
         "setup",
@@ -6082,7 +6376,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1ef42ece70a07abba220eefce126cd15b682aa2b88d562a0ceec7da836894512"
+      "sourceSha256": "379285ee2878454a00e6f90a025bf01ec74fbd7be75f27e9d82196ec0e68f635"
     },
     {
       "id": "design-solver-time",
@@ -8400,7 +8694,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c5d0b7b4e1e3828d2b5589964b28c2ce987e2ad814c63ae958496294d11e2b56"
+      "sourceSha256": "66d774408080ba6547f6a1e12a524b6c72dd4f2cd335c815681c0724993b8a93"
     },
     {
       "id": "domain-experts",
@@ -8759,7 +9053,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5ee0df93ad6dfc9b124eabe61be62870cb183e458f1c45ae5f701942c6531cd0"
+      "sourceSha256": "4bfc9c7590a3df47d2f5583895a20e43af0ccb04095166ff553098b2054b977b"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -8957,6 +9251,41 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "94076f9b8475d3aed6705216cf7c3bace587fb93a77132f06e59eedcfdd5299d"
+    },
+    {
+      "id": "live-gpu-tier-review",
+      "path": "docs/reviews/live-gpu-tier-review.md",
+      "title": "Live GPU tier review (base 04eeca62)",
+      "type": "doc",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "review",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "Review of the Live GPU D3Q19 preview at commit 04eeca62. The printed lift mixes a steady low-order estimate with a lattice pressure integral. Lattice speed and relaxation do not follow the wing. CPU and GPU share the collide-stream step and differ in field harvest. No searched run, optimizer, council, or extractor root stores the tier as a solved result. Slash-command receipts in the Studio session record do hold the blended Cl and Cd. That record is not a run record.",
+      "tags": [
+        "live-gpu",
+        "lbm",
+        "d3q19",
+        "preview",
+        "review"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev3",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-solver-resilience-and-council",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "0b82c4629e41e8329736bc93e6a50f5fcf9cbae4affb98ead2b43b6b868db53a"
     },
     {
       "id": "mockup-ai-guided-design-notebook",
@@ -11247,7 +11576,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TB\n    subgraph Client[\"CFD-Workbench Desktop (Windows x64 / ARM64)\"]\n        AUTH[\"Settings -> Cloud Burst: Entra Browser Login / SP in OsCredentialStore (DPAPI)\"]\n        T1[\"Tier 1: /analyze (< 80 ms VLM + 2D Panel + Beam Flex)\"]\n        T2[\"Tier 2: /visualize (Live GPU D3Q19 LBM Fluid Explorer)\"]\n        T3[\"Tier 3: /solve & /solve sweep (3D OpenFOAM v2512 RANS)\"]\n        VIEW[\"Shared Studio 3D Viewport, LiveCurves, SectionCpPlot & Area 6 Results\"]\n    end\n\n    subgraph Azure[\"User's Azure Subscription (1-Click Auto-Provisioned RG: rg-cfdw-burst, $0 Idle)\"]\n        ACA[\"Optional Tier-2 Cloud GPU: Azure Container Apps Serverless GPU (T4 / A100) — High-Res 256x192x128 / VoF LBM\"]\n        BLOB[\"Private Azure Blob Storage (SAS-Scoped Case Uploads & 1 Hz In-Situ Telemetry / .cfdflow.json)\"]\n        BATCH[\"Tier-3 OpenFOAM Pool: Azure Batch (Scale 0 -> N Spot/Dedicated Ubuntu 24.04 HB120rs_v3 / D16s_v5 Nodes)\"]\n    end\n\n    T1 -->|\"Always 100% Local (35 ms < network RTT)\"| VIEW\n    T2 -->|\"Default: Local DirectCompute GPU (1,244 MLUPS, 0 ms RTT)\"| VIEW\n    T2 -.->|\"Opt-in 'Cloud High-Res GPU' over WebSocket (~120 KB/frame compact trails + splats)\"| ACA\n    ACA -.-> VIEW\n    T3 -->|\"1. Upload structured mesh/case (~8 MB) + submit 1..N tasks\"| BLOB\n    T3 -->|\"2. Submit Job\"| BATCH\n    BATCH <-->|\"3. Run openfoam2512 MPI; stream solverInfo, forceCoeffs & .cfdflow.json every 1-2 s\"| BLOB\n    BLOB -->|\"4. Live HTTPS RangeTail -> existing StudioInSituStreamer\"| VIEW"
         }
       ],
-      "sourceSha256": "2d6f284d491873b0cc0931d5caa0902e9761b96a51b8df1764020653054780dd"
+      "sourceSha256": "7ddb821617c9bcdc8c2e3f7cddc1067402d9984f1539c9b908176f06991a46f1"
     },
     {
       "id": "proposal-cli-centric-cfd-experience",
@@ -11428,7 +11757,7 @@ window.DOCS_INDEX = {
           "mermaid": "erDiagram\n    FOIL_IDENTITY_DIM ||--o{ RIDER_VERBATIM_FACT : \"FoilSurfaceHash\"\n    RIDER_SNAPSHOT_DIM ||--o{ RIDER_VERBATIM_FACT : \"RiderSnapshotKey (Type-2 SCD)\"\n    SESSION_CONTEXT_DIM ||--o{ RIDER_VERBATIM_FACT : \"SessionContextKey\"\n    RIDER_VERBATIM_FACT ||--o{ VERBATIM_INTERPRETATION_FACT : \"VerbatimId (1:N by Model/Physics)\"\n    COHORT_INTERPRETATION_FACT ||--|{ COHORT_VERBATIM_BRIDGE : \"CohortInterpretationId\"\n    RIDER_VERBATIM_FACT ||--o{ COHORT_VERBATIM_BRIDGE : \"VerbatimId\"\n\n    FOIL_IDENTITY_DIM {\n        string FoilSurfaceHash PK \"64-hex BLAKE3 natural/immutable key\"\n        string ProjectAcceptedId \"Nullable Type-1 link to .cfdw revision\"\n        string OriginKind \"Immutable: authored | imported_cad | scanned_3d | benchmark\"\n        string DisplayName \"Type-1 label: e.g. KT Solus 650 Scan / Foil-1 r4\"\n        string BrandOrFamily \"Optional Type-1 brand/line tag\"\n    }\n\n    RIDER_SNAPSHOT_DIM {\n        string RiderSnapshotKey PK \"ULID surrogate key (Type-2 immutable row)\"\n        string RiderAliasId \"Pseudonymous natural handle (e.g. rider-1, 0 PII)\"\n        double HeightCm \"Non-additive physical stature (cm)\"\n        double BodyMassKg \"Non-additive across facts; horizontal part of TotalMassKg\"\n        double WetsuitAndGearKg \"Non-additive across facts; horizontal part of TotalMassKg\"\n        string RidingAbility \"Type-2: beginner | intermediate | advanced | pro\"\n        string StancePreference \"Type-2: regular | goofy | neutral_switch\"\n        string ValidFromUtc \"Type-2 interval start [ValidFromUtc\"\n        string ValidToUtc \"Nullable Type-2 interval end ValidToUtc)\"\n        boolean IsCurrent \"Deterministic: ValidToUtc IS NULL\"\n    }\n\n    SESSION_CONTEXT_DIM {\n        string SessionContextKey PK \"BLAKE3 content hash of normalized setup+conditions\"\n        string Sport \"surf_prone | sup_foil | wingfoil_freeride | wingfoil_wave | wingfoil_race | downwind | parawing | dock_pump | kitefoil | tow_in\"\n        double WindSpeedKnMin \"Non-additive nullable wind low (kn)\"\n        double WindSpeedKnMax \"Non-additive nullable wind high (kn)\"\n        double WaveHeightM \"Non-additive nullable wave face height (m)\"\n        double SwellPeriodSec \"Non-additive nullable swell period (s)\"\n        string WaterSurfaceState \"flat | light_chop | heavy_chop | rolling_swell | breaking_wave\"\n        string WaterKind \"salt | fresh\"\n        double BoardVolumeLiters \"Non-additive board volume (L)\"\n        double MastLengthMm \"Non-additive mast length (mm)\"\n        double FuselageLengthMm \"Non-additive nullable fuselage length (mm)\"\n        double StabilizerAreaCm2 \"Non-additive nullable tail wing area (cm2)\"\n        double StabilizerShimDeg \"Non-additive nullable tail shim angle (deg)\"\n    }\n\n    RIDER_VERBATIM_FACT {\n        string VerbatimId PK \"ULID natural fact id (append-only)\"\n        string RecordedUtc \"ISO-8601 UTC inside [ValidFromUtc, ValidToUtc)\"\n        string FoilSurfaceHash FK\n        string RiderSnapshotKey FK\n        string SessionContextKey FK\n        string VerbatimPlainText \"Capture-scrubbed UTF-8 rider narrative (0 PII)\"\n        string QuickSentimentTagsJson \"Optional chips: early-lift, stiff, loose-roll, tip-breach-safe\"\n        string ContentBlake3 \"BLAKE3(JCS) computed AFTER capture-time PII scrub\"\n    }\n\n    VERBATIM_INTERPRETATION_FACT {\n        string InterpretationId PK \"ULID (append-only single-verbatim grain)\"\n        string VerbatimId FK\n        string FoilSurfaceHash FK\n        string EvaluatedUtc \"ISO-8601 UTC\"\n        string ModelId \"e.g. claude-opus-4-6 / gemini-3.1-pro / gpt-5.4\"\n        string ContractVersion \"e.g. verbatim-eval/1\"\n        string PhysicsLedgerHash \"BLAKE3 of grounded local polar / .cfdflow.json ledger\"\n        string StructuredFindingsJson \"Grounded hydro/structural signals + confidence + /edit suggestions\"\n    }\n\n    COHORT_INTERPRETATION_FACT {\n        string CohortInterpretationId PK \"ULID (append-only multi-verbatim cohort grain)\"\n        string CohortHash \"BLAKE3 of sorted member (VerbatimId, FoilSurfaceHash, PhysicsLedgerHash)\"\n        string EvaluatedUtc \"ISO-8601 UTC\"\n        string ModelId \"Evaluated frontier model id\"\n        string ContractVersion \"e.g. verbatim-cohort/1\"\n        string StructuredComparisonJson \"Cross-foil / cross-rider synthesis\"\n    }\n\n    COHORT_VERBATIM_BRIDGE {\n        string CohortInterpretationId PK,FK\n        string VerbatimId PK,FK\n        string FoilSurfaceHash \"Member foil hash at evaluation\"\n        string PhysicsLedgerHash \"Member physics ledger hash at evaluation\"\n    }"
         }
       ],
-      "sourceSha256": "ea1fbca2d389daaf83c633e7841a40318210e87a38078568bf3da6663276510d"
+      "sourceSha256": "1ce6fb488b6638c93af841c2477b6da9c2391395c35a434d2b257907d2849a0a"
     },
     {
       "id": "proposal-gpu-accelerated-simulation",
@@ -11807,7 +12136,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8767088b05668486e943ac3e0f6e7edaa94f0209f2a8a847be6d4dcc45fbd2d5"
+      "sourceSha256": "91d264b35648523f3f5216d9d620628974f176b6a8c829d362713a0756401858"
     },
     {
       "id": "receipt-windows-store-implementation",
@@ -12138,6 +12467,11 @@ window.DOCS_INDEX = {
           "by": "spec-foildsl",
           "on": "2026-09-22",
           "reason": "Revision 1.5 clarifies shared and independent profile edits, explicit t/c targets, draft-safe inspection, dimensional intent and project-level decisions without changing the shape grammar; review dependent artifacts."
+        },
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
         }
       ],
       "summary": "Independent geometry, test and simplification gates for separately authored leading and trailing planform rails. Includes observed browser proof, resolved findings and bounded residual risks.",
@@ -12166,7 +12500,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "09bc219f3ec625d9029e88ced4f4253d3a6930b26739c8ef436214a076d3e6e2"
+      "sourceSha256": "fd150a213da86a7d45683e3a5fa12bda8a7000d3c30d3a1f308ade12c0445e7e"
     },
     {
       "id": "review-pr-1",
@@ -14130,7 +14464,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f0131efc511e1d12d37a77116bdac34edb64901eab7d36f5eb9a5b51bec8c43d"
+      "sourceSha256": "dc4f270bf20962e8cfbf0a27805045d78e1ab51c41ed19d2a9db6050381bfdab"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -17270,7 +17604,7 @@ window.DOCS_INDEX = {
       "phase": "",
       "reviewBy": "2027-01-28",
       "reviewSuggested": [],
-      "summary": "The division of work for the eight waves that follow forensic review rev3: eight path-owning tracks in three rounds, at most four writers of which two may build, with one join, one solver and one Desktop focus at a time. A Fable 5.2 Owner at xhigh rules every decision, an Opus 5.6 Coordinator verifies and orders joins, and tracks run on Claude Code, with Grok for physics and solver reads, Codex for bounded authoring and two measured reads (Ruling 384), and no new Antigravity work (Ruling 382). Eight items need the human and are handed back.",
+      "summary": "The division of work for the eight waves that follow forensic review rev3: eight path-owning tracks in three rounds, at most four writers of which two may build, with one join, one solver and one Desktop focus at a time. A Fable 5.2 Owner at xhigh rules every decision, an Opus 5.6 Coordinator verifies and orders joins, and tracks run on Claude Code, with Grok for physics and solver reads, Codex for measured reads only, behind a preflight (Rulings 384, 387, 388 and 394), and no new Antigravity work (Ruling 382). Ten items need the human and are handed back.",
       "tags": [
         "coordination",
         "worktrees",
@@ -17300,7 +17634,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "cd5128bf5cc8c74a876966ebd3045aa509c93033789c8b3be14b36d9ba7d19cb"
+      "sourceSha256": "e9b7341170779ea7316b33a643fcab1c00426db62c68d45ace26da11e2e917f3"
     },
     {
       "id": "coordination-gpu-solver-time",
@@ -19209,6 +19543,54 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "6bf6faeb5edc5bcf6cbfb66014bf1eac12b194fa794531bd961c4ea868c683e7"
+    },
+    {
+      "id": "plan-su2-next-sessions",
+      "path": "docs/plans/su2-next-sessions.md",
+      "title": "SU2 in the next sessions: one matched section case, then one gradient check",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@xs-r1c",
+      "phase": "planning",
+      "reviewBy": "2027-01-28",
+      "reviewSuggested": [],
+      "summary": "What SU2 work could run after stage 0, for the next Owner to rule. First a mesh route and a sourced band rule with OpenFOAM's half of the band; then stage 1a, SU2 against the existing OpenFOAM section case; then stage 1b, one gradient against central differences. Recommended: fund only those first two steps, then rule again. SU2 stays an unsupported backend.",
+      "tags": [
+        "su2",
+        "openfoam",
+        "adjoint",
+        "section",
+        "verification",
+        "plan"
+      ],
+      "links": [
+        {
+          "to": "proof-su2-stage0",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-solver-resilience-and-council",
+          "rel": "refines"
+        },
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-w6a-valid-case-receipts",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-solver-time",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "d1478053e4bbe44b9f2e94ab6080a856a319d9e58cf8ee2ad2c26ce859fabf3c"
     },
     {
       "id": "plan-win-openfoam-gpu-qualification",
@@ -23087,6 +23469,41 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "e69dd7c13a60ed21e352a98b34f038ce4ffbc3b49950b6d7fd97a0ee0c244583"
+    },
+    {
+      "id": "proof-foildsl-expressiveness",
+      "path": "docs/proof/foildsl-expressiveness/README.md",
+      "title": "FoilDSL expressiveness: which features of an imported foil the language holds",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@opus-coord-8w",
+      "phase": "specification: stage 1 of XS r4a (Ruling 392 D1), documents only; the non-author read is pending",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "One row for each limit of FoilDSL and each named feature of a real foil: held, approached with more stations, not held or not settled, with the line that decides it. Nothing was measured. \"Held\" is exact only for a shape that is already a spline of the language's degree and point count. The product stops earlier: its proof carries at most six profile definitions, and analysis refuses a tip chord under its minimum. A second table lists the extensions, with the author's class and the class of the computational-geometry lens.",
+      "tags": [
+        "foildsl",
+        "cad-import",
+        "geometry",
+        "expressiveness",
+        "ruling-392"
+      ],
+      "links": [
+        {
+          "to": "spec-foildsl",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-foil-import-and-rider-verbatims",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e56d6f719a499a6506fcaf89b68f5756d1476ca747b9f34395723d8a1b12a6dc"
     },
     {
       "id": "proof-fr057-structured-wing",
@@ -27496,7 +27913,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9182c10aed0598f82368632f1bae9ee542588569f4be0870508f3457537576a7"
+      "sourceSha256": "a13e97eb4cccbd9f573661362aae0e11dec9bed9f5b7b39f061c781f34fda3c5"
     },
     {
       "id": "proof-swp-old-build",
@@ -31903,7 +32320,13 @@ window.DOCS_INDEX = {
       "owner": "@timianmalloo",
       "phase": "implementation — Area 1 (Wave 6 SET-BUILD, Ruling 272)",
       "reviewBy": "2027-02-22",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
+        }
+      ],
       "summary": "Implementation proof pack for Wave 6 Track SET-BUILD (Nodes SET-1..4) authorized by Ruling 272: additive cfdw-project-2 setup persistence (SetupBriefVersion, GoalStateVersion, DrcExclusion) with BLAKE3(JCS) integrity and live AuthoringSession.CurrentGoalSweepSnapshot() seam into Area 4 Sweeps, exact 2D deterministic soft-target RecipeSeeder over kappa(lambda) = (3+lambda)/4 honoring TipChord.MinimumMeters (Ruling 93) and one-way FoilDSL 4.1 emission (GEO-04), all 9 discipline presets with wakefoil-to-surf Flagged disclosure and GEN catalog fallbacks, class-rule DRC (GWA/iQFOiL/Formula Kite/open class) and BLAKE3-pinned SanityBounds.json advisory bounds, exact GOAL-02 7-point + 0.3 m GoalFeasibility evaluation with honest Unavailable polar cells, CLI seed & inspect --json hash parity, and non-modal Desktop Setup workspace (Setup | CAD | Analysis | Sweeps) covering all 6 hard states, no-key AI-02 slot (COPY-53), DESIGN.md COPY-728..749, and T1..T14 red-first verification.",
       "tags": [
         "setup",
@@ -31950,7 +32373,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "70ab62ebcd22c8a4339cfa6446626b599f6587f12fc3667eb7c173bfd19115d2"
+      "sourceSha256": "11f1b178d15eda44fa3d2c9398f3a3ea90c9effc5ad5165c34590cdfaedbfee6"
     },
     {
       "id": "review-spec-v02-critique",
@@ -33646,6 +34069,88 @@ window.DOCS_INDEX = {
       "sourceSha256": "69f69af1bb2bccd372973e1739ea4504f505de2e04ceeb709792849b0052aad3"
     },
     {
+      "id": "spec-azure-cloud-burst",
+      "path": "docs/specs/azure-cloud-burst.md",
+      "title": "Spec: Azure ephemeral validation VMs, remote-desktop smoke-test workstations, and in-app OpenFOAM cloud burst",
+      "type": "spec",
+      "status": "draft",
+      "owner": "@opus-coord-8w",
+      "phase": "specification: last fix round (Ruling 386) done; delta read pending",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "Three-layer specification of three Azure capabilities that use the person's own subscription and store no secret in the repository: (1) a command that runs the validation suites on a short-lived Azure VM, (2) a command that sets up a Windows 11 remote-desktop workstation, and (3) 3D OpenFOAM ESI v2512 solves and speed sweeps on Azure from inside the app. Every increment has consent before spend, a spend limit, a time limit, teardown that never reports a false success, and named roles. Cloud results stay marked as not yet compared until a named check passes.",
+      "tags": [
+        "spec",
+        "azure",
+        "cloud-burst",
+        "openfoam",
+        "wsl2",
+        "rdp",
+        "bastion",
+        "batch",
+        "security",
+        "cost-control"
+      ],
+      "links": [
+        {
+          "to": "proposal-azure-ephemeral-validation-and-cloud-burst",
+          "rel": "refines"
+        },
+        {
+          "to": "spec-p2p-solver-offload",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-second-machine-gpu",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-language",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  start([Run cfdw-azure-test.py]) -->|probe, run, status, clean| compat{Profile and type fit?}\n  start -->|setup| sv[Lists what it will make and asks]\n  sv -->|no| sv0([Nothing created])\n  sv -->|yes| sv1([Setup done, or AZ-RBAC-INSUFFICIENT with nothing left behind])\n  compat -->|no| e1([AZ-SKU-NO-NESTED-VIRT, no request sent; names the types listed for WSL])\n  compat -->|yes| setup{Setup done?}\n  setup -->|no| e0([AZ-SETUP-MISSING; run setup once])\n  setup -->|yes| auth{Signed in?}\n  auth -->|no| login[Sign in with Microsoft in the browser]\n  login -->|cancelled| e2([AZ-AUTH-REQUIRED; nothing created; run again])\n  login -->|ok| left\n  auth -->|yes| left{Something left over from before?}\n  left -->|yes, cannot delete| warn[Print AZ-TEARDOWN-INCOMPLETE and the cleanup command] --> verb\n  left -->|no, or deleted now| verb{Command}\n  verb -->|status or clean| cl([List or delete what is left])\n  verb -->|probe or run| q[Read capacity, quota, prices]\n  q -->|403| e3([AZ-RBAC-INSUFFICIENT; names role and scope])\n  q -->|no quota| e4([AZ-QUOTA-EXHAUSTED; names family and region])\n  q -->|prices down| rate[Ask for an hourly rate] -->|none typed| e5([Nothing created])\n  rate -->|typed| table\n  q -->|ok| table[Ranked table] --> isrun{run?}\n  isrun -->|no| done1([Exit 0])\n  isrun -->|yes| cap{Within the limit?}\n  cap -->|no| e6([AZ-SPEND-CAP-EXCEEDED])\n  cap -->|yes| yes{Consent?}\n  yes -->|no| e7([AZ-CONSENT-REQUIRED])\n  yes -->|yes| make[Create VM and storage, upload, run the constant script]\n  make -->|creation fails half way| td\n  make -->|interrupted| part[Collect the logs that exist] --> td\n  make -->|time limit| part\n  make -->|laptop offline| off[Shutdown schedule ends the VM; next command finds the ledger entry] --> td\n  make -->|done or suite failed| scrub[Clean the logs, run the name check]\n  scrub -->|name found| quar[Quarantine, AZ-HARVEST-PII-BLOCKED] --> td\n  scrub -->|clean| proof[Save the proof] --> td\n  td[Delete, up to three tries] -->|gone| fin([Exit with the suite's code, or with AZ-HARVEST-PII-BLOCKED if a name was found])\n  td -->|not confirmed| e8([AZ-TEARDOWN-INCOMPLETE; ledger entry; run clean])"
+        },
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  s([Run cfdw-azure-workstation.py]) --> cmd{Command}\n  cmd -->|setup| sv[Lists what it will make and asks]\n  sv -->|no| sv0([Nothing created])\n  sv -->|yes| sv1([Setup done, or AZ-RBAC-INSUFFICIENT with nothing left behind])\n  cmd -->|up| su{Setup done?}\n  su -->|no| su0([AZ-SETUP-MISSING; run setup once])\n  su -->|yes| lic{Licence confirmed?}\n  lic -->|no| l0([Stop: a Windows licence for this use is needed])\n  lic -->|yes| net{Access}\n  net -->|wider than one address| n1([AZ-NSG-OPEN-RDP-REFUSED])\n  net -->|one address| warn[Warn: a hotel network can share this address] --> pr\n  net -->|Bastion| pr[Prices and quota]\n  pr -->|no room, no role or over the limit| p1([Refused with its code; nothing created])\n  pr -->|ok| c{Consent to VM and Bastion?}\n  c -->|no| c0([AZ-CONSENT-REQUIRED])\n  c -->|yes| dep[Create] -->|fails half way| tdu[Delete what was made]\n  tdu -->|gone| tdu1([Nothing left; reason shown])\n  tdu -->|not confirmed| led\n  dep -->|ok| ready([Ready; prints the connect command])\n  cmd -->|connect| st{State}\n  st -->|paused| st0([Paused: run resume])\n  st -->|not found| st1([No workstation: run up])\n  st -->|running| rdp[Open remote desktop; sign in with Microsoft]\n  rdp -->|sign-in refused| rd1([Names the missing login role])\n  rdp -->|computer taken back| ev[Offer hibernate or destroy]\n  ev --> hib\n  ev --> conf\n  cmd -->|hibernate| hib[Deallocate, delete Bastion and its address]\n  hib -->|all gone| h1([Lists the disks that still bill])\n  hib -->|not confirmed| led([AZ-TEARDOWN-INCOMPLETE; ledger entry; same command again])\n  cmd -->|resume| re{Today's price accepted?}\n  re -->|no| re0([Stays paused])\n  re -->|yes| up2[Start VM, make Bastion] --> ready\n  up2 -->|no capacity| re1([Stays paused; try later or another region])\n  cmd -->|destroy| conf{Type the name to delete disks too}\n  conf -->|no| conf0([Nothing changed])\n  conf -->|yes| del[Delete everything]\n  del -->|gone| d1([Destroyed])\n  del -->|not confirmed| led"
+        },
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  a([\"/solve in Studio\"]) --> w[Where should this run?<br/>each choice shows finish time and cost]\n  w -->|This computer or a helper| loc([The rest of the setup])\n  w -->|Azure, already set up| cons\n  w -->|Azure, first time| s1[1 Sign in with Microsoft]\n  s1 -->|cancelled or offline| w\n  s1 --> s2[2 Which subscription?<br/>recommended: one used only for this]\n  s2 -->|none found| s2x([Explains how to get one; draft kept]) --> w\n  s2 --> s3[3 Which region?<br/>recommended: nearest with room]\n  s3 -->|no room anywhere| s3x[AZ-QUOTA-EXHAUSTED; ask Azure for more, or run elsewhere] --> w\n  s3 --> s4[4 Spend limit for one run?<br/>recommended: 10 dollars]\n  s4 --> s5[5 Review: what is made, the roles, the cost when idle]\n  s5 -->|not allowed| s5x[AZ-RBAC-INSUFFICIENT; copy a request for the owner] --> w\n  s5 -->|Create| mk[Create the setup]\n  mk -->|fails| mkx[Remove what was made; reason; try again] --> s5\n  mk -->|not confirmed gone| lo[Azure row: left over in Azure; Try again, Open in Azure, or back to the question] --> w\n  mk -->|ok, alert refused| al[Cost alert not set: go on?] --> cons\n  mk -->|ok| cons([Consent screen, flow F4])"
+        },
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  c[Consent: the eight lines of the wireframe] -->|Cancel| c0([Back to the setup, draft kept])\n  c -->|Change type, number or time limit| cg[Choose; the cost is calculated again] --> c\n  c -->|price unknown| cr[Type an hourly rate or cancel] --> c\n  c -->|over the limit| cl[AZ-SPEND-CAP-EXCEEDED: fewer points, shorter limit, change limit] --> c\n  c -->|Confirm and run| ck{Sign-in, role and settings good?}\n  ck -->|no| ckx[AZ-AUTH-REQUIRED, AZ-RBAC-INSUFFICIENT or AZ-REQUEST-INVALID with its action; nothing uploaded] --> c\n  ck -->|yes| up[Upload]\n  up -->|network lost| upx[Try again or cancel; no job exists] -->|Try again| up\n  upx -->|Cancel| c0\n  up --> run[Solving; run status shows phase, points, cost so far]\n  run -->|lid closed or app closed| back[On return: read the journal]\n  back -->|sign-in expired| si[Sign in again; the run goes on meanwhile] --> run\n  back -->|older than 7 days| old([Results were deleted; run again])\n  back --> run\n  run -->|a point fails| pf[Point shown as failed with its reason; others go on] --> run\n  run -->|time limit| tl[Stopped at its time limit] --> part\n  run -->|interrupted, first or second time| run\n  run -->|interrupted, third time| ev[Stopped after three interruptions] --> evc[Run this point not interrupted: new consent, or keep the rest] --> part\n  run -->|Stop| st[Stop the job, zero computers]\n  st -->|confirmed| part\n  st -->|not confirmed| lo[Left over in Azure: Try again, Open in Azure] --> part\n  run -->|all points done| col[Collect and check each file]\n  col -->|bad twice| bad[AZ-BUNDLE-HASH: Collect again, or run this point again] --> part\n  col -->|good| ver[This computer decides the verdict from the raw logs] --> rec[Record; delete the blobs]\n  part{Any good point?} -->|yes| pp([Partly finished sweep: good points kept, gaps shown, Run the missing points])\n  part -->|no| pn([Nothing recorded as a result; reason; Run again])\n  rec --> all{Every point good?}\n  all -->|no| pp\n  all -->|yes| cmp{Compared with this computer?}\n  cmp -->|yes| ok([Result with its source])\n  cmp -->|not yet| nc([Result with the note, and Run the comparison check])\n  nc --> eq[Comparison check: own consent screen, own cost]\n  eq -->|declined| nc\n  eq -->|agrees| ok\n  eq -->|differs| df([Marked: differs from this computer])\n  eq -->|a check run fails| nc"
+        },
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  o([Azure row: Sign out]) --> l{A run is live, or something is left over?}\n  l -->|no| so[Delete the sign-in from this computer]\n  l -->|live run| q[Stop the run and sign out, recommended<br/>Leave it running and sign out<br/>Cancel]\n  q -->|Cancel| z([Nothing changed])\n  q -->|Stop| stp[Stop] -->|confirmed| so\n  stp -->|not confirmed| q2[Left over in Azure: Try again, or sign out anyway and keep the notice] --> so\n  q -->|Leave| so\n  l -->|left over| q2\n  so --> msg([Signed out here. Other copies are not cancelled; link to revoke sessions. A running job is listed until you sign in again])\n  r([Azure row: Remove Azure setup]) --> rl{A run is live?}\n  rl -->|yes| r1([Not now: stop the run first]) \n  rl -->|no| r2{Uncollected results?}\n  r2 -->|yes| r3[Collect first, or delete them with the setup] --> r4\n  r2 -->|no| r4[Confirm, delete]\n  r4 -->|gone| r5([Azure row shows Not set up])\n  r4 -->|not confirmed| r6([Left over in Azure: Try again, Open in Azure])"
+        }
+      ],
+      "sourceSha256": "c2d6a150c57a005b140bc8ddd45d6463cd65b11cce0cfb9dc8580eccf7410a58"
+    },
+    {
       "id": "spec-cfd-workbench",
       "path": "docs/specs/cfd-workbench.md",
       "title": "CFD-Workbench — product specification",
@@ -33774,6 +34279,11 @@ window.DOCS_INDEX = {
           "by": "design-language",
           "on": "2026-09-30",
           "reason": "M1.2b adds token warning-viewport (#efc576, 9.48:1 on the viewport), a Point (v10) component row superseding the v5 control-vertex row on the Plan view, and re-measures danger-viewport at 8.78:1."
+        },
+        {
+          "by": "adr-foildsl-authority",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code."
         }
       ],
       "summary": "The specification the product is built against. Seven discrete, complementary areas — Setup · CAD · Analysis · Experiment setup · Run · Results · Export — each with an AI prompt entry whose output is a typed, validated, previewed proposal. One explicit parametric definition whose payload reproduces its surface; an operating point that carries depth, water and a goal state; analysis tiers that may claim only what their fixtures earn; a catalog admitted by rights class; a sweep-or-optimize experiment driven end to end against OpenFOAM or SU2 with evidence by files; results as sequences of admitted samples with named bases; hard states and fixed copy for every honest limit. Revision 1.5 adds persistent section editing, shared-profile scope, draft-safe inspection, named design alternatives and explicit geometry-intent commands to FoilDSL authoring. Revision 1.6 makes the CAD area CAD-first (mockup v10): a start card, a workspace of views with a narrow left Properties pane and optional docks, per-point Anchor/Control types, typed Span/Root chord/Tip chord with always-visible derived Wing estimates (mean chord S/b, MAC, max t/c, AR, area), a section editor mode with Finish/Cancel, and Replace from catalog / Save to My sections; superseded 1.1a–1.5 wording is marked in place (Appendix G). Revision 1.7 applies one batch of 49 spec-owner amendments approved in Ruling 66, each traced to a ruling (Rulings 53–66, the property-grid and M1.2c rulings): the 4–16 vertex range under FoilDSL 4.1 with Add point, Remove point and Rebuild to N; paired section point types; the quarter-chord held line; the Evaluate verb, panel Cp, the depth-unset VLM label and the revised lattice oracles; the three-part residual criterion and the revised mesh gate; no Messages pane and Points in the right side bar; Add point and Remove point applying at once (Appendix H; the batch is amendments/spec-1.7.md). Revision 1.7.1 applies Ruling 68: the A8.5 backend-substrate row and the A5.10 readiness text take the verified controlDict refusal and the right-sized launcher rules, and Run is enabled when the install smoke test shows Disallowing (Appendix H.1; amendments/spec-1.7.1.md). Revision 1.7.2 applies Ruling 69 and Ruling 67 OD-1: one verb, Set up a solver, that works with no key (RUN-01, AI-11, flow F7a, stories SETUP-01–09); the smoke test reads the final-time mean Courant number, not a Cl that a cavity cannot have; the Windows default route is OpenFOAM in an app-owned WSL distribution (Inferred until the Windows run); the exact command moves under Technical details; and the CAD ↔ Analysis shortcut is ⇧⌘A (Appendix H.2; amendments/spec-1.7.2.md). Revision 1.7.3 applies Ruling 92 (with Rulings 86, 88 D3 and D16, and 79): the cavitation screen is governed by the station with the smallest σ_i/(−Cp_min,i), the v1 tip of record is the open planar end at the last authored station, and SPIKE-04 is code-to-code against CFL3D until an L3 grid triplet is admitted (Appendix H.3). Revision 1.7.4 applies Rulings 93, 94 and 95: a wing tip is always a finite chord (a tip point is out of scope for v1), the tip chord is never less than max(5 mm, 2 % of the root chord), the planform edits refuse an edit that would cross it, and the analysis refusal for older files names the same minimum (Appendix H.4).",
@@ -33962,7 +34472,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\nA[Workspace preset: Planform, Precision or Review] --> B[Pane in a dock]\nA -->|At launch a float's monitor is gone| L[Float clamped onto a connected monitor]\nL --> F\nB -->|Maximize| X[Pane fills the window; the rest inert]\nX -->|Escape or restore| B\nB -->|Close a pane| J2[Pane closed; Window menu Panes lists it to show again]\nJ2 --> B\nB -->|Move to, or drag to a drop zone| C[Pane in another dock or tab group]\nB -->|Float| F[Float over the model area]\nC --> B\nF -->|Escape or dock back| B\nF -->|Alt and arrows or Position menu| F\nF -->|A control under the float takes focus| G{A corner of the model area clears it?}\nG -->|Yes| H[Float moves to the nearest clear corner and says so]\nG -->|No| I[Float docks back where it came from and says so]\nH --> F\nI --> B\nB -->|Close the last pane of a dock| J[Dock closes; toggle shows it again]\nJ --> B\nB -->|Switch workspace| K[That workspace's remembered layout]\nK --> B\nB -->|Reset layout| A"
         }
       ],
-      "sourceSha256": "289c898f4e0108cce9c9dda43bd3a22479c00727eee1eb962d2f01c26ec2e984"
+      "sourceSha256": "0b021f23fefe31c576cfa66c15addd6251d864ac06fbf737b9d00f7d178b7f99"
     },
     {
       "id": "spec-cli-centric-cfd-studio",
@@ -34060,7 +34570,92 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    start([Launch CFD-Workbench<br/>Studio Default Workspace]) --> keyCheck{BYOK Key &<br/>Eval Gate Ready?}\n\n    keyCheck -->|No Key: Offline Mode| offline[Slash Commands + Inline Handles<br/>+ Manual Workbench + WSL2 OpenFOAM<br/>100% Active · Free-Text AI Disabled]\n    offline -->|Configure Key| keyCfg[Settings Popover: DPAPI Key + Eval] --> keyCheck\n\n    keyCheck -->|Ready| intake[Submit Riding + Stiffness Brief<br/>or /seed Command]\n    intake --> p1Check{FoilReq 2.0 Valid &<br/>Tensions Resolved?}\n\n    p1Check -->|Tension / Unit Flagged| clarify1[Render Single Inline Clarification<br/>1 Question at a Time · Collapses on Answer]\n    clarify1 -->|Answer or Skip+Flag| p1Check\n    p1Check -->|Invalid / Banned AI Output| withheld[Inline Withheld Notice + Retry/Manual Edit<br/>Zero Session Corruption]\n\n    p1Check -->|P1 Met| synth[Synthesize FoilDSL 4.3 Candidate rN<br/>Run Fast Hydro + Tier-0/1 Coupled Beam<br/>Focus Side Pane on Foil Lens]\n\n    synth --> refineChoice{Designer Action}\n    refineChoice -->|CLI /edit or NL Turn| compileEdit[Compile TypedCadOperation<br/>Validate Geometry & Tip Floors]\n    refineChoice -->|Inline Handle or<br/>Toggle Manual Workbench| directEdit[Direct B-Spline / Corner / Station Edit<br/>on Shared AuthoringSession]\n\n    compileEdit -->|Refused: Out of Bounds| refuseEdit[Keep rN Byte-Identical<br/>Offer 1-Click Max-Feasible Repair Chip]\n    refuseEdit -->|Accept Repair| compileEdit\n    compileEdit -->|Geometry Checked| commitRev[Commit rN+1 · 1-Step Undo<br/>Append 1-Line Receipt in CLI<br/>Mark Existing P3-P5 Out of Date]\n    directEdit --> commitRev\n    commitRev --> synth\n\n    refineChoice -->|Verify in OpenFOAM /solve| simClarify{SimReq 1.0 Complete?}\n    simClarify -->|Missing Scenario/Budget| clarify2[Single Plain-English CFD Prompt<br/>1-3 Points · Trim · CPU/GPU Arm] --> simClarify\n    simClarify -->|P3 Compiled & M4 Linted| consentGate{Explicit User<br/>Start Confirmation}\n    consentGate -->|Edit / Cancel| synth\n    consentGate -->|Confirmed| liveSolve[Launch WSL2 OpenFOAM v2512<br/>Stream Residuals, Cl/Cd, y+ & In-Situ .vtp]\n\n    liveSolve --> runEvent{Run Outcome}\n    runEvent -->|User Clicks Stop Run| cleanCancel[Terminate WSL2 Tree <= 5s<br/>Verify 0 Orphans · Keep Partial Logs] --> synth\n    runEvent -->|MeshGate or Convergence Failed| failedGate[Label Run Unconverged / Mesh Refused<br/>Offer Mesh/Domain Adjustment Chip] --> simClarify\n    runEvent -->|P4 Met: MeshGate + DR-F2-1| flowStudio[WSL2 Emits <=35 MB FlowArtifactBundle<br/>Auto-Reveal Flow Lens + Grounded Verdict]\n\n    flowStudio --> inspectFlow[Click Suction Peak or Shear Pocket<br/>Tooltip Shows Governing FoilDSL Station<br/>1-Click CLI Refinement Command] --> compileEdit"
         }
       ],
-      "sourceSha256": "8693a91fd5406da1ea7727ac51a3a1258f2505daa912b3a704d3fa4bfc12afde"
+      "sourceSha256": "7b644e816b81c53d57ef9ceff89ec94082972183cf002e879e54becf20166e77"
+    },
+    {
+      "id": "spec-foil-import-and-rider-verbatims",
+      "path": "docs/specs/foil-import-and-rider-verbatims.md",
+      "title": "Spec: Foil import and export, 3D scan alignment with the metrology jig, and rider notes",
+      "type": "spec",
+      "status": "draft",
+      "owner": "@opus-coord-8w",
+      "phase": "specification: last fix round (Ruling 386) done; delta read pending",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "Three-layer specification of (1) import of a foil from STL, PLY, 3MF, 3DM and STEP into FoilDSL and two new exports, (2) alignment and fitting of a 3D scan taken on the metrology jig, and (3) rider notes tied to a foil. FoilDSL stays the only geometry authority. An import within 10 micrometres is a conversion; anything above is a draft that the person may take up as a new shape. Rider notes have one authority on this computer, erasure that wins everywhere, and leave for a language model only per rider and per send.",
+      "tags": [
+        "spec",
+        "cad-import",
+        "cad-export",
+        "3d-scanning",
+        "metrology-jig",
+        "foildsl",
+        "verbatims",
+        "privacy",
+        "data-model"
+      ],
+      "links": [
+        {
+          "to": "proposal-foil-import-3d-scanning-export-and-rider-verbatims",
+          "rel": "refines"
+        },
+        {
+          "to": "proposal-foil-3d-scanning-metrology-jig-build",
+          "rel": "refines"
+        },
+        {
+          "to": "adr-0013-cad-export-kernel",
+          "rel": "relates-to"
+        },
+        {
+          "to": "architecture-cad-export-kernel",
+          "rel": "depends-on"
+        },
+        {
+          "to": "kb-modern-wingfoil-benchmarks",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-language",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  s([\"Import foil or /import\"]) --> f{File kind}\n  f -->|.dat| dat([This is a section: Import to My sections])\n  f -->|.s3dx or other| ref([\"IMP-FORMAT-UNSUPPORTED: how to get STL or STEP; Choose another file\"])\n  f -->|.f3d or .sldprt| help[Export STEP from that program. For Fusion: Save the export script]\n  help -->|script fails in Fusion| hf([\"Fusion shows the reason; nothing changed here; use File, Export, STEP\"]) \n  help -->|have the STEP file| chk\n  f -->|the five kinds| chk{Checks of A2}\n  chk -->|refused| rc([\"Code, reason; Choose another file; project unchanged\"])\n  chk -->|ok| seen{Same file imported before?}\n  seen -->|yes| sq[\"Open that one, recommended; Import again; Cancel\"] -->|Import again| unit\n  sq -->|Open that one| op([The foil made from it opens])\n  sq -->|Cancel| can\n  seen -->|no| unit{Unit}\n  unit -->|none fits| rc\n  unit -->|one or more fit| uq[Confirm or choose the unit] --> half{One half only?}\n  half -->|yes| hq[Mirror it, or cancel] -->|Mirror| body\n  hq -->|Cancel| can\n  half -->|no| body{More than one body?}\n  body -->|yes| bq[Pick one] --> scan\n  body -->|no| scan{Mesh: is this a scan?}\n  scan -->|yes| F2([Flow F2])\n  scan -->|no| fit[\"Fit and measure; Cancel is possible\"]\n  fit -->|Cancel| can([Nothing changed])\n  fit -->|cannot be fitted| nf([\"Names the station and the reason; Choose another file\"])\n  fit -->|done| out{Outcome}\n  out -->|conversion| as[Import as]\n  out -->|draft| look[Distance, places, both halves] --> dq{What to do with the draft?}\n  dq -->|Discard| can\n  dq -->|Take up as a new shape| as\n  dq -->|Keep looking| look\n  as -->|New project, unsaved work open| un[Save, Do not save, Cancel]\n  un -->|Save or Do not save| ok\n  un -->|Save fails| as\n  un -->|Cancel| as\n  as -->|Cancel| can\n  as -->|New project| ok\n  as -->|New revision| ok([Done. Undo takes the import back in one step])"
+        },
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  s([A mesh that is a scan]) --> jig{Three marks found?}\n  jig -->|no| nj[Set the unit by hand, choose another file, or cancel]\n  nj -->|unit by hand| pose[\"Pose from the shape; pitch not known; twist not checked\"]\n  nj -->|another file| back([Back to the file step])\n  nj -->|cancel| can([Nothing changed])\n  jig -->|yes| len{Length against 1,100.0 mm}\n  len -->|more than 2.0 mm off| mis[IMP-JIG-FIDUCIAL-MISMATCH with the length found] --> nj\n  len -->|more than 0.15, up to 2.0 mm off| warn[\"Warning with the number; no scale applied\"] --> bar\n  len -->|within 0.15 mm| bar[Read the bar's twist from its faces]\n  bar -->|faces not visible| nt[Twist not checked, pitch not known] --> cut\n  bar -->|read| cut[\"Cut the jig away; align\"]\n  pose --> sym\n  cut --> sym{Halves differ?}\n  sym -->|yes| q[Average, Starboard or Port] --> root\n  sym -->|no| root[Mark the covered root as interpolated]\n  root --> fit[Fit and measure both halves]\n  fit -->|cannot be fitted| nf[Names the station, for example a hole at the nose] --> nx[Try another symmetry choice, another file, or cancel]\n  nx -->|symmetry| q\n  nx -->|another file| back\n  nx -->|cancel| can\n  fit -->|done| dr([Draft: continue at the draft question of F1])"
+        },
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  s([\"Rider notes, Add or Paste\"]) --> foil{A foil open?}\n  foil -->|no| pf[Pick a foil] --> w\n  foil -->|yes| w[Who? Rider 1 is me, another rider, or a new rider]\n  w -->|new rider| ag{Is it me, or did this rider agree to be recorded?}\n  ag -->|no| w\n  ag -->|yes, day stored| nr[Weight, gear, ability, from which day] --> pm[May the notes go to a model? No is recommended] --> t\n  rl([\"Riders\"]) --> rh[Riders list: change permission, add a weight, mark This is me]\n  rh -->|Erase rider| er5([Flow F5])\n  rh -->|Close| rc([Back to the notes])\n  w --> t[Session date, conditions, text]\n  t -->|Paste| sp[\"Split into notes; each asks for date and rider\"] --> cl\n  t -->|Save| cl[Clean, then show what was removed and what cannot be found]\n  cl -->|Edit| t\n  cl -->|Confirm| g{Guard}\n  g -->|finds something| gb[\"VERB-PII-BLOCKED: marks the place; text kept\"] --> t\n  g -->|a field is missing| gm[VERB-INVALID-INPUT: names the field] --> t\n  g -->|clean| sv[Save]\n  sv -->|cannot write| er[\"Reason; text kept; Try again\"] --> cl\n  sv -->|saved| ok([\"In the list; Correct or Erase\"])"
+        },
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  a([Ask about notes]) --> k{Provider key set?}\n  k -->|no| k0([\"Open the assistant settings; notes stay usable\"])\n  k -->|yes| p{Notes with permission?}\n  p -->|none| p0([\"No rider has agreed; open Riders\"])\n  p -->|some| c[\"Consent window: exact bytes; notes left out are counted\"]\n  c -->|too many| c1[More than 50 notes or 64 KB: choose fewer] --> c\n  c -->|Cancel| c0([Nothing was sent])\n  c -->|Send| m[Waiting, with Stop]\n  m -->|Stop| m0([Stopped. What was already sent stays with the provider])\n  m -->|no network, time-out or refused by the provider| m1[\"Reason; nothing saved; Try again or close\"] --> c\n  m -->|answer has a number not sent| m2([\"Withheld with the reason; Ask again\"])\n  m -->|answer cannot be read| m1\n  m -->|ok| r([\"Answer with the notes it used; Save or discard\"])"
+        },
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  e([Erase a note, or erase a rider]) --> cf[Says what goes, and lists what this app cannot reach]\n  cf -->|Cancel| z([Nothing changed])\n  cf -->|Erase| tb[Write the tombstone]\n  tb -->|cannot write| t0([\"Not erased; reason; Try again\"])\n  tb -->|written| hid[Gone from every view at once] --> cp[Rewrite the notes file]\n  cp -->|fails or the app stops| rd([Hidden, still on disk: finishes at the next start, or Finish now])\n  cp -->|ok| pr{Copy in the open project?}\n  pr -->|yes| sv[Save the project to finish]\n  sv -->|not saved| sn([Listed as unfinished until the project is saved])\n  sv -->|saved| bk\n  pr -->|no| bk{Unfinished file beside the project?}\n  bk -->|yes| bd[Names them: Remove them too, or keep] --> done\n  bk -->|no| done([Erased here. Not reached: closed projects until opened, other computers, shared files, git history, the model provider])\n  o([A project is opened]) --> ap[Apply tombstones first] --> nw{New rider notes inside?}\n  nw -->|yes| tk[Take them in, or leave them in the project only]\n  nw -->|no| o1([Open])\n  tk --> o1"
+        }
+      ],
+      "sourceSha256": "5129224f965e7d9c5a8e375b054c6e1fd1c7598148a80eae2c8a98a109c5a97d"
     },
     {
       "id": "spec-foildsl",
@@ -34705,6 +35300,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-tip-corner-fillet"
     },
     {
+      "id": "surface-adr-0002-foildsl-authority",
+      "path": "docs/adr/0002-foildsl-authority.html",
+      "title": "0002 Foildsl Authority",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "adr-foildsl-authority"
+    },
+    {
       "id": "surface-adr-0003-application-stack",
       "path": "docs/adr/0003-application-stack.html",
       "title": "0003 Application Stack",
@@ -34783,6 +35386,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "adr-0020-compute-mediated-multi-model-rigor-council"
+    },
+    {
+      "id": "surface-adr-0021-live-gpu-preview-tier",
+      "path": "docs/adr/0021-live-gpu-preview-tier.html",
+      "title": "0021 Live Gpu Preview Tier",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "adr-0021-live-gpu-preview-tier"
     },
     {
       "id": "surface-knowledge-hydrofoil-workbench-06b-public-domain-and-parametric-hydrofoil-catalog",
@@ -34910,6 +35521,22 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proposal-automated-teaser-vignette-recorder"
+    },
+    {
+      "id": "surface-architecture-azure-cloud-burst",
+      "path": "docs/architecture/azure-cloud-burst.html",
+      "title": "Azure Cloud Burst",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "architecture-azure-cloud-burst"
+    },
+    {
+      "id": "surface-specs-azure-cloud-burst",
+      "path": "docs/specs/azure-cloud-burst.html",
+      "title": "Azure Cloud Burst",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "spec-azure-cloud-burst"
     },
     {
       "id": "surface-proposals-azure-ephemeral-validation-and-cloud-burst",
@@ -35236,6 +35863,22 @@ window.DOCS_INDEX = {
       "artifactId": "proposal-foil-import-3d-scanning-export-and-rider-verbatims"
     },
     {
+      "id": "surface-architecture-foil-import-and-rider-verbatims",
+      "path": "docs/architecture/foil-import-and-rider-verbatims.html",
+      "title": "Foil Import And Rider Verbatims",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "architecture-foil-import-and-rider-verbatims"
+    },
+    {
+      "id": "surface-specs-foil-import-and-rider-verbatims",
+      "path": "docs/specs/foil-import-and-rider-verbatims.html",
+      "title": "Foil Import And Rider Verbatims",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "spec-foil-import-and-rider-verbatims"
+    },
+    {
       "id": "surface-specs-foildsl",
       "path": "docs/specs/foildsl.html",
       "title": "FoilDSL 4.0 — Language specification",
@@ -35372,6 +36015,14 @@ window.DOCS_INDEX = {
       "artifactId": "investigation-foil1-meshing-and-wingfoil-sizing"
     },
     {
+      "id": "surface-reviews-live-gpu-tier-review",
+      "path": "docs/reviews/live-gpu-tier-review.html",
+      "title": "Live Gpu Tier Review",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "live-gpu-tier-review"
+    },
+    {
       "id": "surface-reviews-local-sweeps-native",
       "path": "docs/reviews/local-sweeps-native.html",
       "title": "Local Sweeps Native",
@@ -35449,6 +36100,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "note-20261212-studio-stack-and-flow-decisions"
+    },
+    {
+      "id": "surface-notes-note-20261229-live-gpu-tier-limits",
+      "path": "docs/notes/note-20261229-live-gpu-tier-limits.html",
+      "title": "Note 20261229 Live Gpu Tier Limits",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "note-20261229-live-gpu-tier-limits"
     },
     {
       "id": "surface-investigations-notebook-schema-refusal",
@@ -35569,6 +36228,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proof-cad-export-measure"
+    },
+    {
+      "id": "surface-proof-foildsl-expressiveness-readme",
+      "path": "docs/proof/foildsl-expressiveness/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-foildsl-expressiveness"
     },
     {
       "id": "surface-proof-fr137-dpi150-readme",
@@ -35794,6 +36461,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-status-bar"
     },
     {
+      "id": "surface-plans-su2-next-sessions",
+      "path": "docs/plans/su2-next-sessions.html",
+      "title": "Su2 Next Sessions",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "plan-su2-next-sessions"
+    },
+    {
       "id": "surface-plans-t21-harness-hygiene",
       "path": "docs/plans/t21-harness-hygiene.html",
       "title": "T21 Harness Hygiene",
@@ -35954,5 +36629,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "cd977c8cef2e4a9e361b1cf793f01a5338f26d478f18e41b98eea2e05f4aebcb"
+  "graphSha256": "00a88dc020004221433ad757257f648208c1d7f5a782a4cc5d22903c5ce04381"
 };

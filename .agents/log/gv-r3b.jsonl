@@ -1,0 +1,3 @@
+{"agent": "opus-coord-8w", "at": 1798563461.7428226, "kind": "session-start", "path": "-", "seq": 1, "session": "gv-r3b", "tree": "worktree", "wi": "WI-0", "worktree": "CFD-Workbench-8w-gv-r3b-status-gate"}
+{"agent": "opus-coord-8w", "at": 1798569381.691464, "kind": "session-start", "path": "-", "seq": 2, "session": "gv-r3b", "tree": "worktree", "wi": "WI-0", "worktree": "CFD-Workbench-8w-gv-r3b-governance-documents"}
+{"agent": "opus-coord-8w", "at": 1798569959.424854, "kind": "session-start", "path": "-", "seq": 3, "session": "gv-r3b", "tree": "worktree", "wi": "WI-0", "worktree": "CFD-Workbench-8w-gv-register-limit"}

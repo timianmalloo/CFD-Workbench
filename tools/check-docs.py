@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run the AI-Forward checks against a consuming repository, including a fresh install."""
 
+import importlib.util
 import json
 from pathlib import Path
 import re
@@ -131,6 +132,72 @@ def check_backlog_kinds():
     print("backlog kind/status ok: 0 disagreements", flush=True)
 
 
+def graph_source_headroom(docs, script):
+    """(limit, failures, notices) for the Markdown sources of the graph under `docs`. The limit and the walk are the graph
+    script's own, so the check reads the files that `derive` reads. Exits when the script gives no usable limit."""
+    try:
+        spec = importlib.util.spec_from_file_location("docs_graph_for_headroom", script)
+        graph = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(graph)
+        limit = graph.CONTEXT_LIMITS["fileBytes"]
+        if type(limit) is not int or limit <= 0:
+            raise ValueError(f"fileBytes is {limit!r}")
+        candidates, problems = graph._markdown_candidates(str(docs))
+    except Exception as exc:  # fail closed on every way a changed script can miss: no file, no name, no key, no number
+        raise SystemExit(f"GRAPH-SOURCE-HEADROOM: the limit cannot be read from {Path(script).name}: {type(exc).__name__}: {exc}")
+    failures = [f"{p['file']}: not measured: {p['problem']}" for p in problems]
+    notices = []
+    for path, rel in candidates:
+        size = Path(path).stat().st_size
+        if size * 10 > limit * 9:
+            failures.append(f"{rel}: {size} bytes, over nine tenths of the limit of {limit}")
+        elif size * 2 >= limit:
+            notices.append(f"{rel}: {size} bytes, {size * 100 // limit} % of the limit of {limit}")
+    return limit, failures, notices
+
+
+def check_graph_source_headroom():
+    """GRAPH-SOURCE-HEADROOM (Ruling 389 D1): `derive` stops on a source over the per-file limit, and no other check runs it.
+    This one goes red before that, and also when a pack update puts the pack's own limit back."""
+    script = SCRIPTS / "docs-graph.py"
+
+    def self_test_fails(case):
+        raise SystemExit(f"GRAPH-SOURCE-HEADROOM self-test failed: {case}")
+
+    with tempfile.TemporaryDirectory(prefix="cfd-workbench-headroom-") as directory:
+        docs = Path(directory) / "docs"
+        (docs / "ai-forward-pack").mkdir(parents=True)
+        limit = graph_source_headroom(docs, script)[0]
+        nine, half = limit * 9 // 10, (limit + 1) // 2
+        for name, size in (("over.md", nine + 1), ("at-nine.md", nine), ("at-half.md", half), ("under.md", half - 1),
+                           ("over.html", limit + 1), ("ai-forward-pack/over.md", limit + 1)):
+            with open(docs / name, "wb") as planted:
+                planted.truncate(size)
+        _, failures, notices = graph_source_headroom(docs, script)
+        if [f.split(":")[0] for f in failures] != ["docs/over.md"] or str(nine + 1) not in failures[0]:
+            self_test_fails(f"one planted source is over nine tenths, got {failures}")
+        if [n.split(":")[0] for n in notices] != ["docs/at-half.md", "docs/at-nine.md"]:
+            self_test_fails(f"two planted sources are between one half and nine tenths, got {notices}")
+        for case, text in (("no limit", "CONTEXT_LIMITS = {}\n"), ("no number", 'CONTEXT_LIMITS = {"fileBytes": None}\n'), ("no script", None)):
+            changed = Path(directory) / f"{case.replace(' ', '-')}.py"
+            if text is not None:
+                changed.write_text(text + "def _markdown_candidates(root):\n    return [], []\n", encoding="utf-8", newline="\n")
+            try:
+                graph_source_headroom(docs, changed)
+            except SystemExit:
+                continue
+            self_test_fails(f"{case}: it did not fail closed")
+
+    limit, failures, notices = graph_source_headroom(ROOT / "docs", script)
+    for notice in notices:
+        print(f"GRAPH-SOURCE-HEADROOM notice: {notice}", flush=True)
+    if failures:
+        for failure in failures:
+            print(f"GRAPH-SOURCE-HEADROOM FAIL: {failure}", flush=True)
+        raise SystemExit(f"GRAPH-SOURCE-HEADROOM: {len(failures)} graph source(s) without headroom.")
+    print(f"graph source headroom ok: limit {limit} bytes, {len(notices)} notice(s)", flush=True)
+
+
 def check_python_pin():
     """PYTHON-PIN (Ruling 327 D3, FR-061): the gates run the interpreter CI runs. CI's setup-python reads .python-version;
     a local gate under another version would pass a stdlib API the pin lacks (the read_text(newline=) red on main)."""
@@ -147,6 +214,7 @@ def main():
     check_python_pin()
     check_store_subset()
     check_backlog_kinds()
+    check_graph_source_headroom()
     run(ROOT / "tools" / "check-merge-bindings.py")
     run(ROOT / "tools" / "check-pack-hooks.py")
     run(ROOT / "tools" / "check-rollup-links.py")

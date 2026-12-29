@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Studio;
 
@@ -30,7 +31,11 @@ public sealed record StudioStreamFrame(
     FlowRunTelemetry Telemetry,
     FlowArtifactBundle? Snapshot,
     string? SnapshotNote,
-    string Summary);
+    string Summary)
+{
+    /// <summary>The followed case's wall treatment; null when the monitor was not told.</summary>
+    public WallTreatmentKind? WallTreatment { get; init; }
+}
 
 /// <summary>The end of a monitor run: how many frames were reported, for how long, and the last frame.</summary>
 public sealed record StudioStreamResult(int FramesReported, double ElapsedSeconds, string State, StudioStreamFrame? LastFrame);
@@ -85,7 +90,7 @@ public sealed class StudioInSituStreamer
         }
         bool running = telemetry.Iteration > 0 || telemetry.LatestSurfaceTime is not null;
         return new StudioStreamFrame(++sequence, clock.Elapsed.TotalSeconds, running ? "running" : "waiting", telemetry, snapshot, note,
-            Describe(telemetry, running));
+            Describe(telemetry, running, options.SnapshotRequest?.WallTreatment)) { WallTreatment = options.SnapshotRequest?.WallTreatment };
     }
 
     /// <summary>Polls every <see cref="StudioStreamOptions.PollInterval"/> until <paramref name="cancellation"/> fires, then returns the stopped result.</summary>
@@ -112,7 +117,7 @@ public sealed class StudioInSituStreamer
         return new StudioStreamResult(frames, started.Elapsed.TotalSeconds, "stopped", last);
     }
 
-    private static string Describe(FlowRunTelemetry telemetry, bool running)
+    private static string Describe(FlowRunTelemetry telemetry, bool running, WallTreatmentKind? treatment)
     {
         if (!running) return "Waiting for the solver to write its first results.";
         var text = new StringBuilder();
@@ -122,7 +127,7 @@ public sealed class StudioInSituStreamer
         if (telemetry.ClHalfBand is { } band) text.Append(CultureInfo.InvariantCulture, $" · Cl window ±{band:0.0000}");
         if (telemetry.ResidualDropOrders.Count > 0)
             text.Append(CultureInfo.InvariantCulture, $" · residuals down {telemetry.ResidualDropOrders.Values.Min():0.0} orders or more");
-        if (telemetry.YPlusMax is { } yMax) text.Append(CultureInfo.InvariantCulture, $" · y+ max {yMax:0.00}");
+        if (telemetry.YPlusMax is { } yMax) text.Append(CultureInfo.InvariantCulture, $" · y+ max {yMax:0.00} ({WallTreatmentText.Of(treatment)})");
         return text.Append('.').ToString();
     }
 }

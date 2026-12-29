@@ -25,6 +25,7 @@ public static class StudioWingReviewTests
         DesktopChecks.Check("StudioWing_SessionChange_RefusesOldReport", Stale);
         DesktopChecks.Check("StudioWing_MixedResults_SelectableTable", Table);
         DesktopChecks.Check("StudioWing_DominatedPreview_RevisionScopedUndo", Revision);
+        DesktopChecks.Check("StudioWing_LoadClosestCandidate_ShowsIt_AddsNoRevision", ClosestAddsNoRevision);
         DesktopChecks.Check("StudioWing_LocalScreening_StopRetainsTrialsAndPreviousReport", Stop);
     }
 
@@ -216,6 +217,43 @@ public static class StudioWingReviewTests
         KeyPress(list, Key.Down);
         Require(pane.Selected == rejected && !pane.Promote.IsEnabled && Text(pane).Contains("Tip lift failed.")
             && !Text(pane).Contains("Nearest sample") && f.Controller.Inspection == null, "A stale row or preview survived.");
+    }
+
+    /// <summary>FR-205: looking at a candidate that failed its checks changes no wing, with or without one open.</summary>
+    private static void ClosestAddsNoRevision()
+    {
+        foreach (bool seed in new[] { true, false })
+        {
+            using var f = new Fixture(seed, show: true);
+            var report = f.Report();
+            var failed = report.Candidates[0] with
+            {
+                Feasible = false, ParetoRank = null,
+                GuardVerdict = report.Candidates[0].GuardVerdict with { Passed = false, Failures = ["SEC-08: Suction exceeds limit."] }
+            };
+            var damaged = failed with { SourceBlake3 = new string('0', 64) };
+            var viewport = f.Studio.GetLogicalDescendants().OfType<StudioFlowViewportControl>().Single();
+            foreach (var candidate in new[] { failed, damaged })
+            {
+                f.Studio.ReplaceWingGoalSeekForTesting(report with { Candidates = [candidate], FeasibleCount = 0 });
+                f.WaitIdle();
+                var shownBefore = viewport.CandidateSurface;
+                int before = f.Controller.CurrentRevisionOrdinal;
+                string? accepted = f.Controller.ActiveSession.CurrentAcceptedId;
+                Click(f.Pane.NextActions.ActionButtons[0]);
+                f.WaitIdle();
+                Require(f.Controller.CurrentRevisionOrdinal == before && f.Controller.ActiveSession.CurrentAcceptedId == accepted
+                    && seed == (f.Controller.Inspection != null),
+                    $"Looking at a candidate added a revision (wing open {seed}, intact {candidate == failed}).");
+                if (candidate != failed) continue;
+                var shown = viewport.CandidateSurface;
+                Require(shown != null && !ReferenceEquals(shown, shownBefore) && viewport.Bundle is null, "The candidate is not in the 3D view.");
+                Require(f.Studio.StreamEntries[^1].Summary.Contains("Your wing is unchanged"), "The receipt must say it is a preview: " + f.Studio.StreamEntries[^1].Summary);
+                f.Execute("/history");
+                Require(seed ? viewport.CandidateSurface is { } own && !ReferenceEquals(own, shown) : viewport.CandidateSurface is null,
+                    "The next command shows the open wing again.");
+            }
+        }
     }
 
     private static void Revision()

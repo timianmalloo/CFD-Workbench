@@ -23,6 +23,8 @@ summary: >-
   per-section derived CatalogSectionEnvelope caching, inner-loop stiffness/trim/exploitation-gated
   Tier-2 search, concrete AssistantService BYOK integration, hardened CLI I/O, and vertical
   delivery phasing starting with a real Phase-1 wing brief CLI walking skeleton.
+review-suggested:
+  - { by: adr-foildsl-authority, on: 2026-12-29, reason: "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code." }
 ---
 
 # Architecture: Hybrid Knowledge-Grounded Multi-Section 3D Wing Strategy & CLI Goal-Seeking

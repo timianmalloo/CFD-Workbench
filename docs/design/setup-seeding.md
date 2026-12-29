@@ -27,6 +27,8 @@ summary: >-
   fallbacks over CatalogData/catalog.tsv, Flagged acknowledgement gate, GWA/iQFOiL/Formula Kite/open-class DRC,
   sanity bounds, and verified GOAL-02 7-point arithmetic), and gives the E7 surface list, telemetry, red-first test
   plan with mutants, build slices, and five Decision Requests (DR-SET-1..5).
+review-suggested:
+  - { by: adr-foildsl-authority, on: 2026-12-29, reason: "Amendment 1 and acceptance (Ruling 385): the envelope extension, the FoilDSL versions and the delivery text follow the code." }
 ---
 
 # Design: Area 1 — Setup & Goal State
@@ -55,8 +57,8 @@ Every type, constant, file path, and number below was opened directly in this ch
 | Wing estimates | `WingEstimates.From(source, basis, generation)` derives span, root chord, tip chord, mean chord `S/b`, MAC, max `t/c`, projected AR `b²/S`, area `S` by Gauss–Legendre / adaptive quadrature; never stored. | `src/CfdWorkbench.Core/WingEstimates.cs:12-48` | **Verified** |
 | Profile provenance | `Provenance.Parse` parses `gen:<id>`, `vend:<id>`, `dat:sha256:<hex>` plus optional ` modified`; rights class and chip text are derived. | `src/CfdWorkbench.Core/Provenance.cs:15-55` | **Verified** |
 | CLI verbs today | `inspect <...|path> --json`, `inspect <path> --runs`, `analyse ... --op <json>`, `export ...`. | `src/CfdWorkbench.Cli/Program.cs:49-63` | **Verified** |
-| Copy high-water & LAB-01 | `DESIGN.md` §7 high-water is `COPY-680` (`CLN` reserves `681..685`, `CF` reserves `686..705`). Forbidden product-copy words (`LAB-01`): `cavitation-free`, `ventilation-safe`, `validated`, `optimized`, `best`, `recommended`, `certified`. | `DESIGN.md:347-982`, `docs/specs/cfd-workbench-v1.md:206-207, 1229` | **Verified** |
-| GOAL-02 7-point arithmetic | Verified by Python execution (2026-11-19): all 7 points + `h_ref = 0.3 m` match `GOAL-02` to 3 decimals in `CL` and 2 decimals in `σ` for both `p_v = 1.671 kPa` and `1.6709 kPa`. | §4.5 below; `docs/specs/cfd-workbench-v1.md:1191` | **Verified by execution** |
+| Copy high-water & LAB-01 | `DESIGN.md` §7 high-water is `COPY-680` (`CLN` reserves `681..685`, `CF` reserves `686..705`). Forbidden product-copy words (`LAB-01`): `cavitation-free`, `ventilation-safe`, `validated`, `optimized`, `best`, `recommended`, `certified`. | `DESIGN.md:347-982`, `docs/specs/cfd-workbench-v1.md:207-208, 1232` | **Verified** |
+| GOAL-02 7-point arithmetic | Verified by Python execution (2026-11-19): all 7 points + `h_ref = 0.3 m` match `GOAL-02` to 3 decimals in `CL` and 2 decimals in `σ` for both `p_v = 1.671 kPa` and `1.6709 kPa`. | §4.5 below; `docs/specs/cfd-workbench-v1.md:1194` | **Verified by execution** |
 | SET-01 / GEO-01 / 9-preset solver | Verified by Python execution (2026-11-19): primary fixture, tight-span compromise, conflicting triple (`w_b = 1` → `b = 0.800000 m`), `GEO-01` (`b = 0.989949 m`), and all 9 discipline presets satisfy `TipChord.MinimumMeters` and A5.5 sanity bounds. | §3 and §4.1 below | **Verified by execution** |
 
 ---
@@ -450,7 +452,7 @@ Any value outside its band emits an `advisory` DRC finding using `COPY-49`: *"Ou
 
 ### 4.5 Exact `GOAL-02` 7-point arithmetic verification
 
-Pinned inputs (`docs/specs/cfd-workbench-v1.md:1191`): `1 kn = 0.514444 m/s`, `ρ = 1026.02 kg/m³`, `ν = 1.1892×10⁻⁶ m²/s`, `p_v = 1.671 kPa` (identical at 2 decimals to `IttcWater.csv`'s `1.6709 kPa`), `p_atm = 101.325 kPa`, `g = 9.80665 m/s²`, `W = 1050 N` (rider `90 kg` + board `5.5 kg` + foil `4.5 kg` + wing `2.4 kg` + kit `3.0 kg` = `105.4 kg`, `W_sys = 1033.6 N`, front-wing load `1050 N` with Flagged trim share).
+Pinned inputs (`docs/specs/cfd-workbench-v1.md:1194`): `1 kn = 0.514444 m/s`, `ρ = 1026.02 kg/m³`, `ν = 1.1892×10⁻⁶ m²/s`, `p_v = 1.671 kPa` (identical at 2 decimals to `IttcWater.csv`'s `1.6709 kPa`), `p_atm = 101.325 kPa`, `g = 9.80665 m/s²`, `W = 1050 N` (rider `90 kg` + board `5.5 kg` + foil `4.5 kg` + wing `2.4 kg` + kit `3.0 kg` = `105.4 kg`, `W_sys = 1033.6 N`, front-wing load `1050 N` with Flagged trim share).
 
 | Example wing | Point | `V` (kn / m/s) | `h_ref` (m) | `q` (Pa) | `CL_req` (3 dec) | `σ` (2 dec) | `Re_ref` | `h/c̄` | `Fr_h` | Spec `GOAL-02` oracle |
 |---|---|---|---|---|---|---|---|---|---|---|

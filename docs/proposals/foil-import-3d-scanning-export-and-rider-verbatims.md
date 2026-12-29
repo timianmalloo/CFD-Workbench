@@ -28,6 +28,14 @@ summary: >-
 > **Exploratory proposal (`/create-proposal`) — not yet an accepted specification.** It separates what already ships in `CFD-Workbench` today from proposed capabilities, compares concrete technical & hardware options, and models the rider-verbatims schema under `DM1–DM18` ahead of `/specify` and `/define-architecture`.  
 > **Confidence labels:** **Verified** = observed in repository code (`file:line`), CAD SDK documentation, or published 3D scanner metrological specs; **Proposed** = target CFD-Workbench design; **Inferred** = hydrodynamic sensitivity to scan tolerances and reverse-loft fit residuals.
 
+**Corrections, 2026-12-29 (Ruling 382, F-16).** The text below is unchanged.
+
+| Where in this proposal | It says | Corrected | Source, and who confirmed it |
+|---|---|---|---|
+| section 3.2, Step C | profile curves of degree 4 | profiles have degree 5 | `src/CfdWorkbench.Core/DatImport.cs:211, 224, 275` at `f76559a7`; confirmed by the Owner seat and the Test Architect |
+| "2D `.dat` Import & Export" | provenance `dat:sha256:...` | the format is `{format} sha256:{digest} points:{count}` | `src/CfdWorkbench.Core/DatImport.cs:669` at `f76559a7`; confirmed by the Owner seat and the Test Architect |
+| the format overview, the format table and the export table | Shape3D `.s3dx` is an open, documented XML format | a public description of the format: none found, 2026-12-29 | `Flagged`; `SPIKE-SHAPE3D-FORMAT`; not confirmed |
+
 ---
 
 ## 1. Vision: Closing the Physical ↔ Digital ↔ On-Water Foil Loop

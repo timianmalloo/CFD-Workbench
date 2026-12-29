@@ -5017,3 +5017,81 @@ checks every retained size against its log and matches each trace mesh to its wa
   (`runKey 814ce2a0ff1c`, `5,773,874` cells, 16 MPI ranks, converged at `Time = 1306` with `maxInitialResidualRatio = 4.20e-6`,
   `Cl = 0.62261`, `Cd = 0.024436`, stationary `y+` `min = 0.114 / avg = 0.386 / max = 1.539 <= 2.0`, `reconstructPar`,
   `CfdOutputHarvester`, and `FlowFieldSampling` `near_U.xy` + `tip_U.xy`). Controlled.
+
+## 2026-12-29 · CITATION-PROVES-PRESENCE-NOT-SUPPORT
+
+- **Class.** A row labelled Verified cites a file, a line and a symbol. The check proves that the symbol is on that line. It does
+  not prove that the line says what the claim says, so a wrong claim passes. Three reads found about one wrong in twenty
+  (Ruling 382, F-06; the reviewers' counts, Inferred).
+- **Sweep.** Ruling 382 ordered the read of every Verified citation in `docs/architecture.md`, `application.md` and
+  `cfd-studio.md`, and of every line that two rounds had removed from an accepted document.
+- **Derive.** Each citation is recorded as supports, imprecise or wrong by a reader who opens it. The join needs zero wrong.
+- **Prevent.** The full citation read before a document join (Ruling 382, F-06), a step for a reader and not a tool. The listing
+  mode that prints each Verified row added since a base is not built; the tool branch of GV r3 builds it. Partly controlled.
+
+## 2026-12-29 · INVENTED-EVIDENCE-IN-A-SPEC
+
+- **Class.** A spec presents an invented quote or persona as evidence of a need, and an acceptance criterion can then use it as
+  its oracle.
+- **Sweep.** The rider notes and persona parts of the foil-import spec, by the readers of XS r2 (Ruling 382, D4 (f)).
+- **Derive.** An invented quote is removed, or stands under a heading that says illustration, not evidence. The need reads
+  Flagged. No criterion uses an invented quote. Real rider notes come only from the human.
+- **Prevent.** The reader of a spec opens each quoted source; a quote with no source that opens is a finding. No tool does this:
+  the control is the read. Partly controlled.
+
+## 2026-12-29 · STEP-LIMITS-SUM-ABOVE-THE-BOX
+
+- **Class.** A ruling sets one time box for a job. The script gives each step its own limit, and the limits add up to more than
+  the box: 19,800 s against 14,400 s in the SU2 stage 0 script (Ruling 382, F-12). Each step obeys its limit and the job does not.
+- **Sweep.** The four timed steps of `docs/proof/su2-stage0/su2-stage0.sh`. No other script with a ruled box was searched for.
+- **Derive.** One ledger holds the seconds used. The limit of a step is the smaller of its own and what is left. At zero the step
+  prints `Not run: time box` and does not run.
+- **Prevent.** The ledger in `docs/proof/su2-stage0/su2-stage0.sh`, with the check of Ruling 382: a lowered box and a stub command,
+  and the second step refused. It holds for that script only; the next script with a box copies it. Controlled there.
+
+## 2026-12-29 · SAMPLED-REVIEW-PASSES-IMPRECISE-CITATIONS
+
+- **Class.** A review opens a sample of the citations, finds no wrong one and passes the text. The full read of the same text
+  found 26 that support their claim, 49 imprecise and 1 wrong, of 76. A sample says little about a rate of several percent, and
+  nothing about a kind of fault that it does not count.
+- **Sweep.** The documents of the round in question, read in full (Ruling 385, H-05).
+- **Derive.** Read every added or changed Verified citation. Record three outcomes, not two, so that imprecise is counted.
+- **Prevent.** The full read of Ruling 382, F-06, where the Runner compares the reader's count with the count of added Verified
+  lines. The listing mode gives that count by tool; it is not built, and the tool branch of GV r3 builds it. Partly controlled.
+
+## 2026-12-29 · RULING-TURNS-A-GATE-RED-BEFORE-ITS-CHANGE
+
+- **Class.** A ruling is itself an input of a gate. Its text says that an ADR is taken as accepted, or names the ADR beside that
+  word while it withholds the acceptance. The status gate reads the text at once, and the change of the ADR does not exist yet, so
+  the next join is red for a reason that is not in its branch. Seen twice (Ruling 387, K-01).
+- **Sweep.** Every sentence of `docs/notes/rulings.md` that names an ADR and holds the word: one was read against its meaning, the
+  one on ADR-0021.
+- **Derive.** Three rules of Ruling 387. (a) An acceptance is asked only for a final text on `main`, with a prepared docs-only
+  commit, and the ruling and that commit reach `main` as one commit. (b) A ruling that sets conditions writes the noun acceptance.
+  (c) The text mode runs on every ruling text before it is ruled.
+- **Prevent.** `tools/check-adr-status.py`: the last sentence decides, and `--text <file>` reads a ruling before it is written. A
+  withheld ADR whose file still says accepted fails too (Ruling 388, D5). Its self-test holds each case, and `check-docs.py` runs
+  it. No tool makes a seat run the text mode; that is rule (c). Controlled in the gate.
+
+## 2026-12-29 · FRONTMATTER-FLAG-MOVES-CITED-LINES
+
+- **Class.** `docs-graph.py flag` adds a `review-suggested` line to the frontmatter of a document. Every line of the body moves
+  down by one. A citation from another document that gives a line and no quoted words then points at the wrong line, and nothing
+  fails.
+- **Sweep.** The documents that GV r3a flagged, and the citations into them (Ruling 387, K-22). Records under
+  `docs/coordination` and `docs/investigations` are not edited.
+- **Derive.** A citation carries the quoted words beside the line, or names the heading. The words find the line again.
+- **Prevent.** Not built: FR-280 lists the citations that give a line and no words, on a list that may only shrink. Until then each
+  round that flags a document opens the citations into it. Not controlled.
+
+## 2026-12-29 · APPEND-ONLY-SOURCE-MEETS-A-FIXED-LIMIT
+
+- **Class.** A register only grows, and a tool reads it through a fixed limit. No check compares the two. On the day that the
+  register passes the limit the tool stops, and with it every step that needs the tool: `docs-graph.py derive` stopped on
+  `docs/notes/rulings.md` at 1 MiB, and `check-docs.py` stayed green because it runs `validate` and not `derive`.
+- **Sweep.** The size of every Markdown source of the graph against the limit of the script. One was over. The next largest is
+  this register, at 72 % of the old limit.
+- **Derive.** Raise the limit once (Ruling 389), measure the headroom on every run, and rotate the register before the next raise.
+- **Prevent.** GRAPH-SOURCE-HEADROOM in `tools/check-docs.py` (Ruling 389, D1). It takes the limit and the file walk from the
+  script, fails over nine tenths, prints a notice from one half, and fails when the limit cannot be read. It is not in the managed
+  script, so a pack update that puts the old limit back turns it red. Rotation is FR-291. Controlled.

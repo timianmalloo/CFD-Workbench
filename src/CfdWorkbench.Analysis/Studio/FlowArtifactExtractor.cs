@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using CfdWorkbench.Core.CfdRun;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Studio;
 
@@ -33,6 +34,9 @@ public sealed record FlowExtractionRequest(
     string TurbulenceModel)
 {
     public bool IsInSituCheckpoint { get; init; }
+
+    /// <summary>The case's wall treatment; null when the caller does not know it.</summary>
+    public WallTreatmentKind? WallTreatment { get; init; }
 
     /// <summary>The refusal size; it may be lowered (a tighter budget) but never raised above <see cref="FlowArtifactExtractor.MaxBundleBytes"/>.</summary>
     public long MaxBundleBytes { get; init; } = FlowArtifactExtractor.MaxBundleBytes;
@@ -163,7 +167,7 @@ public static class FlowArtifactExtractor
             request.SolverVersion, request.TurbulenceModel, request.SpeedMps, request.AlphaDeg, request.WaterRhoKgPerM3, request.WaterPvPa,
             request.DepthRefMeters, request.IsInSituCheckpoint);
         var draft = new FlowArtifactBundle("", "", provenance, 0, displaySamples, pins, slices, streamlines, ribbons, cl, telemetry.Cd,
-            YPlusP95(yPlusTable), rawMinCp, rawMinVcrit, rawHasShearReversal) { FlowFieldSource = fieldSource, FlowFieldNote = fieldNote };
+            YPlusP95(yPlusTable), rawMinCp, rawMinVcrit, rawHasShearReversal) { FlowFieldSource = fieldSource, FlowFieldNote = fieldNote, WallTreatment = request.WallTreatment };
         return Seal(draft, request.MaxBundleBytes);
     }
 
@@ -638,7 +642,7 @@ public static class FlowArtifactExtractor
         {
             pins.Add(Pin("pin-yplus-excursion-1", "yplus-excursion", "Wall resolution above target",
                 string.Create(CultureInfo.InvariantCulture,
-                    $"y+ reaches {wall.YPlus!.Value:0.00} at span {wall.Eta:0.00}, {wall.XOverC * 100:0}% chord, above the {request.YPlusLimit:0.0} target. {MeshNotFoil}"),
+                    $"y+ reaches {wall.YPlus!.Value:0.00} ({WallTreatmentText.Of(request.WallTreatment)}) at span {wall.Eta:0.00}, {wall.XOverC * 100:0}% chord, above the {request.YPlusLimit:0.0} target. {MeshNotFoil}"),
                 wall, wall.YPlus.Value, "y+", Governing(request.ProfileStations, wall.Eta), SliceCommand(wall.Eta)));
         }
         return pins;

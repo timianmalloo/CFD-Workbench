@@ -27,6 +27,7 @@ internal static partial class StudioSolveTests
 
     internal static void Run()
     {
+        RunSetup();
         DesktopChecks.Check("StudioSolve_Converged_LoadsFlow_RecordsRunAndProof", CheckConverged);
         DesktopChecks.Check("StudioSolve_Sampling_FailureKeepsForcesAndClearsPriorStreamlines", () => CheckHeldSampler(SampleEnd.Failure));
         DesktopChecks.Check("StudioSolve_Sampling_SuccessLoadsNewStreamlines", () => CheckHeldSampler(SampleEnd.Success));
@@ -553,7 +554,7 @@ internal static partial class StudioSolveTests
         var solveRow = panel.Children.OfType<Border>().FirstOrDefault(b => b.GetLogicalDescendants().OfType<TextBlock>().Any(t => t.Text == "/solve"));
         Require(solveRow is not null, "the verdict offers a solve");
         string rowText = string.Join(" ", solveRow!.GetLogicalDescendants().OfType<TextBlock>().Select(t => t.Text));
-        Require(rowText.Contains("about two hours a point", StringComparison.Ordinal) && !rowText.Contains("several minutes", StringComparison.Ordinal),
+        Require(rowText.Contains(SolveTimeEstimate.Words + " a point", StringComparison.Ordinal) && !rowText.Contains("several minutes", StringComparison.Ordinal),
             "the solve says how long it takes: " + rowText);
         foreach (var row in panel.Children.OfType<Border>().ToArray())
         {

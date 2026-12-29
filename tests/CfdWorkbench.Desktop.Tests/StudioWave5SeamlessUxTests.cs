@@ -66,7 +66,7 @@ public static class StudioWave5SeamlessUxTests
             Equal(2, controller.CurrentRevisionOrdinal);
             RunCommand(studio, "/edit washout -0.4deg");
             var answer = RunCommand(studio, "/explain section --offline");
-            True(answer.ReceiptLine.Contains("22 C") && answer.ReceiptLine.Contains("90 kg") && answer.ReceiptLine.Contains("25 kn"), answer.ReceiptLine);
+            True(answer.ReceiptLine.Contains("22 °C") && answer.ReceiptLine.Contains("90 kg") && answer.ReceiptLine.Contains("25 kn"), answer.ReceiptLine);
             studio.SetRightSurface(StudioRightSurface.Table);
             True(studio.FindControl<TextBlock>("TableBriefGoals")!.Text!.Contains("700 cm2"), "Table lost brief targets");
             studio.SetRightSurface(StudioRightSurface.Verdict);
@@ -184,7 +184,8 @@ public static class StudioWave5SeamlessUxTests
             True(studio.CommandInput.Text!.Contains("784") && StudioSlashCommandParser.Parse(studio.CommandInput.Text).IsValid, studio.CommandInput.Text!);
             pane.NextActions.ActionButtons[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             PropertiesViewTests.WaitIdle(controller, window);
-            Equal(c.SurfaceHash, controller.Inspection?.Authored.Binding.SurfaceHash);
+            True(controller.Inspection is null && studio.StreamEntries[^1].Summary.Contains("Your wing is unchanged"),
+                "FR-205: a candidate that failed its checks is shown, not opened");
         }
         finally { window.Close(); }
     }
