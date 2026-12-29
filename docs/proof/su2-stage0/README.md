@@ -26,7 +26,7 @@ measured reads **Not recorded**. Time box: one working day, 14,400 s of compile 
 | Does the OpenFOAM adjoint run here? | yes | `openfoam-adjoint.log`, exit 0 |
 | Does SU2 with AD build here? | yes | `su2-configure-1.log`, exit 0; `su2-build-1.log`, exit 0 |
 | Does the SU2 adjoint run here? | yes | `su2-adjoint.log`, exit 0 |
-| What is the memory per node? | yes | `su2-adjoint.log`, exit 0: 30.73 KiB (447,972 KiB / 14,576 nodes, 4 ranks) |
+| What is the memory per node? | yes | `su2-adjoint.log`, exit 0: 30.73 KiB, a lower bound (447,972 KiB / 14,576 nodes, 4 ranks) |
 
 A `yes` or `no` names its log and exit code (for example: `su2-adjoint.log`, exit 0). For the memory question,
 `yes` means measured; the number is in the SU2 adjoint facts below. `check` enforces this table: each log that
