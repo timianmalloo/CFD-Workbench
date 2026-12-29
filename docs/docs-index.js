@@ -1153,7 +1153,7 @@ window.DOCS_INDEX = {
       "status": "accepted",
       "owner": "@cfd-owner-20260923",
       "phase": "design",
-      "reviewBy": "2026-12-23",
+      "reviewBy": "none while accepted",
       "reviewSuggested": [
         {
           "by": "design-application-contracts",
@@ -1206,7 +1206,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e95a6df05d22c0140a448f08fa59bc8137d9913f7ff69c7e97970b049b70e404"
+      "sourceSha256": "20227cf991d0295fb1c71ee2d2ade227655a503f28b5a28d140c31cde1765dc3"
     },
     {
       "id": "adr-application-stack",
@@ -1216,7 +1216,7 @@ window.DOCS_INDEX = {
       "status": "accepted",
       "owner": "@cfd-owner-20260923",
       "phase": "architecture",
-      "reviewBy": "2026-12-23",
+      "reviewBy": "none while accepted",
       "reviewSuggested": [
         {
           "by": "architecture-application",
@@ -1255,7 +1255,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "33dcdebd4bb92bba98c65817e58fc0242ea442e3cfd72c370c51f08d889f81ca"
+      "sourceSha256": "62f14fe9b8aa7f5a73f56458d693436b7cc714a32e782a1419390931e0a80818"
     },
     {
       "id": "adr-foildsl-authority",
@@ -1405,7 +1405,7 @@ window.DOCS_INDEX = {
       "status": "accepted",
       "owner": "@cfd-owner-20260923",
       "phase": "architecture",
-      "reviewBy": "2026-12-23",
+      "reviewBy": "2027-06-27",
       "reviewSuggested": [
         {
           "by": "adr-application-stack",
@@ -1505,7 +1505,7 @@ window.DOCS_INDEX = {
         {
           "kind": "flowchart",
           "title": "4. Components and composition",
-          "mermaid": "flowchart LR\n  GUI[Native desktop adapter] --> Session[Authoring session commands]\n  CLI[Command line adapter] --> Session\n  Session --> Parser[Lossless source parser and patcher]\n  Parser --> Kernel[Deterministic geometry and interval validator]\n  Kernel --> Identity[Canonical identity]\n  Session --> Store[Native project store]\n  Store --> Bytes[Immutable source snapshots and history facts]\n  Kernel --> View[Derived viewport and section projection]\n  View --> GUI\n  Session --> Unavailable[Analysis unavailable in M1]"
+          "mermaid": "flowchart LR\n  GUI[Native desktop adapter] --> Session[Authoring session commands]\n  CLI[Command line adapter] --> Session\n  Session --> Parser[Lossless source parser and patcher]\n  Parser --> Kernel[Deterministic geometry and interval validator]\n  Kernel --> Identity[Canonical identity]\n  Session --> Store[Native project store]\n  Store --> Bytes[Immutable source snapshots and history facts]\n  Kernel --> View[Derived viewport and section projection]\n  View --> GUI\n  Session --> Unavailable[\"Analysis unavailable in M1 (dated 2026-09-23)\"]"
         },
         {
           "kind": "flowchart",
@@ -1518,7 +1518,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  subgraph Desktop\n    Shell[Shell: Dock host, workspaces, NativeMenu] --> Cmd[Command table]\n    Cmd --> Ctl[WorkbenchController: selection, modes, gestures]\n    Ctl --> Props[Properties / Points / Messages / Browser panes]\n    Ctl --> Views[Plan · 3D · Side · Front · Section canvas]\n  end\n  subgraph Core\n    Session[Authoring session: drafts, section steps, ApplyDimension] --> Parser[FoilDSL 4.0/4.1 parser and patcher]\n    Session --> Fit[ConstrainedFit and import fit]\n    Session --> Kernel[Rational certificate: Geometry.Assess]\n    Basis[SplineBasis, binary64] --> Est[WingEstimates]\n    Points[Point model: derived type, tangent rows] --> Session\n    Catalog[Profile catalog, read-only]\n  end\n  subgraph Persistence\n    Store[Native project store]\n    Lib[Section library folder store]\n    Prefs[Layout preference store]\n  end\n  Ctl --> Session\n  Ctl --> Est\n  Ctl --> Catalog\n  Ctl --> Lib\n  Shell --> Prefs\n  Session --> Store"
         }
       ],
-      "sourceSha256": "19a2505d18c6a856306d6b78cd8a0ad699220f2722aea5ca6d80e5d08efe1c92"
+      "sourceSha256": "539a5ef17044e38a25f9b82a07d8af92ab9334d3fdbcecb33c392807f38d440d"
     },
     {
       "id": "architecture-cad-export-kernel",
@@ -1682,7 +1682,90 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TB\n    subgraph Desktop[\"CfdWorkbench.Desktop (Avalonia 11.3.14 + SkiaSharp 2.88)\"]\n        Toolbar[\"StudioTopToolbar (44 px)\\nProject/Rev · Proof Pill · Studio <-> Manual Toggle (Ctrl+\\\\)\"]\n        CliPane[\"StudioCliStreamView\\nBorderless Turns · 1-Line Receipts · Focal Gate · / Palette\"]\n        SidePane[\"StudioSidePaneView (#17272c Invariant Viewport)\\nLens Tabs: Foil | Polars | Sim | Flow | Verdict\"]\n        Viewport3D[\"StudioFlowViewportControl (Skia DrawVertices)\\nIso·Top·Side·Front·Back (1-5) · Free Orbit · Direct 3D ⇄ Slice η Drag\"]\n        ManualWB[\"Existing 7-Area Manual Workbench (DockHost + ActivityRail)\"]\n    end\n\n    subgraph Analysis[\"CfdWorkbench.Analysis (Read-Only Compute & Orchestration)\"]\n        Orch[\"Studio/StudioOrchestrator\\nBYOK AI-03..06 + Local Hydro + Live Solve Loop\"]\n        Streamer[\"Studio/StudioInSituStreamer\\n1 Hz FileShare.Read|Delete WSL2 Tailer\"]\n        Extractor[\"Studio/FlowArtifactExtractor\\nwingSurface .raw -> 3D Cp/Cf,x + RK4 Streamlines + Q Helices + Pins\"]\n        ExistingAna[\"ProductWingMethod · PanelMethod · NeuralFoil · CfdCasePipelineService · AssistantService\"]\n    end\n\n    subgraph Core[\"CfdWorkbench.Core (Pure Zero-I/O STORE-SUBSET)\"]\n        AuthSess[\"AuthoringSession (FoilDSL 4.3 Sole Authority)\"]\n        Grammars[\"Studio/FoilReq2Parser + SimReqParser + StudioSlashCommandParser\"]\n        Beam[\"Studio/StiffnessSizingEngine (Tier-0 Polygon + Tier-1 20-Elem Coupled Beam)\"]\n        Ledger[\"Studio/StudioProofLedger (P1-P5) + StudioNarrativeBuilder (LAB-01/FR-020 Clean)\"]\n        CaseEmit[\"CfdRun/OpenFoamCaseEmitter + MeshGateEvaluator + CfdRunStateMachine\"]\n    end\n\n    subgraph Persistence[\"CfdWorkbench.Persistence & WSL2\"]\n        Store[\"WindowsProjectStore (.cfdw.json Envelope.Studio?) + OsCredentialStore (DPAPI)\"]\n        Wsl[\"WSL2 cfdw-openfoam2512-arm64 (env -i, allowSystemOperations 0, simpleFoam)\"]\n    end\n\n    Toolbar --> ManualWB\n    Toolbar --> CliPane\n    CliPane --> Orch\n    CliPane --> AuthSess\n    ManualWB --> AuthSess\n    SidePane --> Viewport3D\n    Orch --> Grammars\n    Orch --> Beam\n    Orch --> Ledger\n    Orch --> ExistingAna\n    Orch --> Streamer\n    Streamer --> Extractor\n    ExistingAna --> CaseEmit\n    ExistingAna --> Wsl\n    AuthSess --> Store"
         }
       ],
-      "sourceSha256": "6daff1b0b1ca94b2acbd24317d64e2b7ca08c353044b5d6f0eb87e79bd13b3c4"
+      "sourceSha256": "5c58b893fc8f6f53c4fcc9edad71e13f224989cbdd7ecda22ff3cea9e2bffc04"
+    },
+    {
+      "id": "architecture-entry",
+      "path": "docs/architecture.md",
+      "title": "CFD-Workbench architecture (as built at 1a2cfc28)",
+      "type": "architecture",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "architecture — FR-229 sweep",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "Entry architecture document recovered from source at commit 1a2cfc28 (Windows x64 and ARM64, .NET 10.0.402, Avalonia 11.3.14). Summarizes the five containers, OpenFOAM, WSL2, Studio, Multi-Model Rigor Council, Live GPU tier, and known document-vs-code drift.",
+      "tags": [
+        "architecture",
+        "openfoam",
+        "wsl2",
+        "studio",
+        "council",
+        "live-gpu",
+        "as-built"
+      ],
+      "links": [
+        {
+          "to": "architecture-application",
+          "rel": "relates-to"
+        },
+        {
+          "to": "architecture-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "architecture-ai-multi-section-wing-goal-seeking",
+          "rel": "relates-to"
+        },
+        {
+          "to": "architecture-cad-export-kernel",
+          "rel": "relates-to"
+        },
+        {
+          "to": "architecture-multi-model-rigor-council",
+          "rel": "relates-to"
+        },
+        {
+          "to": "architecture-solver-time",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0015-studio-primary-shell-and-durable-envelope",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0017-tier1-coupled-composite-beam-stiffness-sizing",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0018-hybrid-multi-section-wing-strategy-and-goal-seeking",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0019-google-gemini-byok-and-settings-v2",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0020-compute-mediated-multi-model-rigor-council",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Containers",
+          "mermaid": "flowchart LR\n  user([Foil designer]) --> desktop[\"Desktop (WinExe, Avalonia 11.3.14)\"]\n  user --> cli[\"Cli (Exe)\"]\n  desktop --> cli\n  desktop --> analysis[\"Analysis (library)\"]\n  cli --> analysis\n  cli --> persistence[\"Persistence (library)\"]\n  cli --> core[\"Core (library)\"]\n  analysis --> core\n  persistence --> core\n  analysis --> wsl[\"WSL2: OpenFOAM ESI v2512\"]\n  analysis --> byok[\"HTTPS BYOK providers\"]\n  analysis --> d3d[\"D3D11 DirectCompute (Live GPU)\"]\n  persistence --> cred[\"Windows Credential Manager\"]"
+        }
+      ],
+      "sourceSha256": "a1b7070ca0a04694f77da7ead94560a14e4694dbee941e9b8fd4cbd2945683ee"
     },
     {
       "id": "architecture-multi-model-rigor-council",
@@ -9819,7 +9902,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8efa381860ad4a9522a83916319269fe1d63ab721c9a7d98d40eef08cc35aeb7"
+      "sourceSha256": "08ccb40ccd3d053fee0c28e083adb0ec79b8eab1485e979acab8f6d035801913"
     },
     {
       "id": "plan-tip-handling",
@@ -34379,6 +34462,22 @@ window.DOCS_INDEX = {
       "artifactId": "design-tip-corner-fillet"
     },
     {
+      "id": "surface-adr-0003-application-stack",
+      "path": "docs/adr/0003-application-stack.html",
+      "title": "0003 Application Stack",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "adr-application-stack"
+    },
+    {
+      "id": "surface-adr-0004-application-project-contract",
+      "path": "docs/adr/0004-application-project-contract.html",
+      "title": "0004 Application Project Contract",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "adr-application-project-contract"
+    },
+    {
       "id": "surface-adr-0018-hybrid-multi-section-wing-strategy-and-goal-seeking",
       "path": "docs/adr/0018-hybrid-multi-section-wing-strategy-and-goal-seeking.html",
       "title": "0018 Hybrid Multi Section Wing Strategy And Goal Seeking",
@@ -34464,6 +34563,22 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "spec-ai-multi-section-wing-goal-seeking"
+    },
+    {
+      "id": "surface-architecture-application",
+      "path": "docs/architecture/application.html",
+      "title": "Application",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "architecture-application"
+    },
+    {
+      "id": "surface-architecture",
+      "path": "docs/architecture.html",
+      "title": "Architecture",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "architecture-entry"
     },
     {
       "id": "surface-mockups-setup-seeding",
@@ -35516,5 +35631,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "993cac3bc0a62812cec237c90196fdee779e7ae49282379440826aad69709150"
+  "graphSha256": "7d6c4106dd6880de0e1a9ad0904ccf615b136e5c0e772c635a937dfc58cd1a72"
 };
