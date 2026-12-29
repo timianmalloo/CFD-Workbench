@@ -35,6 +35,7 @@ internal static class StructuredWingMeshTests
         if (MeshSurvey.Cells is { Length: > 0 } survey)
             Check("StructuredWingMesh_Survey_OptIn", () => Survey(survey, MeshSurvey.Wings, MeshSurvey.Seed));
         else Console.WriteLine("SKIP StructuredWingMesh_Survey_OptIn set CFDW_MESH_SURVEY to the first cells in um (mesh only, needs its own machine window)");
+        StructuredWingMeshDeterminantTests.Run();
         Check("StructuredWingMesh_FirstLayerHeight_StandardTo25KnotsAt15C_ThinnerAbove", FirstLayerHeight);
         Check("StructuredWingMesh_DerivedSettings_Pinned_IdentityAt125AndAbove", DerivedSettings);
         Check("StructuredWingMesh_DerivedSettings_PoleFanArc_Pinned_IdentityAt125AndAbove", PoleFanArc);
