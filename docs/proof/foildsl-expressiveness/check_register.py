@@ -8,7 +8,7 @@ import pathlib
 import re
 import sys
 
-VERDICTS = {"held", "approached with more stations", "not held", "not settled"}
+VERDICTS = {"held", "approached with more stations", "approached with more control points", "not held", "not settled"}
 
 
 def cells_of(line: str) -> list[str]:

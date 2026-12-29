@@ -14459,7 +14459,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4c67b49e2915ec37c828c654c417fc72fd68a02fa3a4f52aa1a25545eebad116"
+      "sourceSha256": "f71e0a1a2011f336ee3ed54499c16d3b882f6ccb7c03df5daec909bf9893cc36"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -23472,16 +23472,17 @@ window.DOCS_INDEX = {
       "type": "proof-pack",
       "status": "in-review",
       "owner": "@opus-coord-8w",
-      "phase": "specification: stage 1 of XS r4a (Ruling 392 D1), documents only; the non-author read is pending",
+      "phase": "specification: stages 1 and 2 of XS r4a (Rulings 392 D1 and 400 D1); the non-author read of stage 2 is pending",
       "reviewBy": "2027-06-29",
       "reviewSuggested": [],
-      "summary": "One row for each limit of FoilDSL and each named feature of a real foil: held, approached with more stations, not held or not settled, with the line that decides it. Nothing was measured. \"Held\" is exact only for a shape that is already a spline of the language's degree and point count. The product stops earlier: its proof carries at most six profile definitions, and analysis refuses a tip chord under its minimum. A second table lists the extensions, with the author's class and the class of the computational-geometry lens.",
+      "summary": "One row for each limit of FoilDSL and each named feature of a real foil: held, approached with more stations, not held or not settled, with the line that decides it. Stage 2 measured three made shapes through Placement: a smooth loft needs 11 sections for 0.010 mm where the product proves six; an elliptic tip closed to a point comes within 0.0002 mm, and one that ends at the minimum chord stays 0.034 to 0.241 mm off; an arch and a quarter-chord twist fit with 8 control points. No real foil was measured.",
       "tags": [
         "foildsl",
         "cad-import",
         "geometry",
         "expressiveness",
-        "ruling-392"
+        "ruling-392",
+        "ruling-400"
       ],
       "links": [
         {
@@ -23498,7 +23499,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e56d6f719a499a6506fcaf89b68f5756d1476ca747b9f34395723d8a1b12a6dc"
+      "sourceSha256": "bf5934b78566d668ef32786a057ceabb6c577fec5f86e871c9b8a15f08857912"
     },
     {
       "id": "proof-fr057-structured-wing",
@@ -36566,5 +36567,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "b99f899fb212e16e55cb99cf427242db1a1ddb2daa2f476512d4cec988f5ea16"
+  "graphSha256": "eb1b486f36a10d731a213358f9635129d54f347cca7f7b04a26a8e37d42635b3"
 };
