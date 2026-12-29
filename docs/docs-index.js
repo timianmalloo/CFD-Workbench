@@ -670,7 +670,7 @@ window.DOCS_INDEX = {
       "status": "superseded",
       "owner": "@fluids-f1",
       "phase": "spike — fluids rounds 1 and 2 (Rulings 60, 65), round 3 planned",
-      "reviewBy": "2026-11-03",
+      "reviewBy": "",
       "reviewSuggested": [
         {
           "by": "spec-cfd-workbench-v1",
@@ -727,7 +727,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "16574e17c0e309ad61546395e916df33bbbb788a38c66c47317e75f4b0e886d6"
+      "sourceSha256": "a69d58f0c0fae4a6bb3a799cfd24677cc20bcee79ba8b74df83fa177ab63c191"
     },
     {
       "id": "adr-0013-cad-export-kernel",
@@ -805,7 +805,7 @@ window.DOCS_INDEX = {
       "phase": "W6 groundwork (Ruling 309 D2, Ruling 310 D1 and D6)",
       "reviewBy": "2027-03-08",
       "reviewSuggested": [],
-      "summary": "The CFD backend is OpenFOAM ESI v2512 (signed arm64/x64 .deb from dl.openfoam.com) in a dedicated WSL2 distro (cfdw-openfoam2512-arm64 on this ARM64 laptop), launched argv-only through wsl.exe with an app-owned HOME controlDict (Disallowing). The pressure solve can run on the NVIDIA GPU through petsc4Foam (PETSc 3.26 + CUDA); native CPU GAMG stays selectable and the default is chosen by measurement. SU2 is unsupported and refused with a typed code. macOS is removed as a target (Ruling 310 D1), so ADR-0012 is superseded.",
+      "summary": "The CFD backend is OpenFOAM ESI v2512 (signed arm64/x64 .deb from dl.openfoam.com) in a dedicated WSL2 distro (named by RouteCatalogue, Amendment 1), launched argv-only through wsl.exe with an app-owned HOME controlDict (Disallowing). The pressure solve can run on the NVIDIA GPU through petsc4Foam (PETSc 3.26 + CUDA); native CPU GAMG stays selectable and the default is chosen by measurement. SU2 is unsupported and refused with a typed code. macOS is removed as a target (Ruling 310 D1), so ADR-0012 is superseded. Amendment 1: the structured C-grid is the 3D wing's mesh route of record.",
       "tags": [
         "adr",
         "backend",
@@ -842,7 +842,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c7b735be9a15e1f7024a8bf4909008a7eb5207f16773b174e40859f18fd2dd1f"
+      "sourceSha256": "68ea415c68b5f29893ba0e5cbb8acffc059a1eb478f542e5f397bc8eb10f748b"
     },
     {
       "id": "adr-0015-studio-primary-shell-and-durable-envelope",
@@ -893,7 +893,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "3b85cb2733fa5be74f7da004417eb04ceebaffcbb13a8567d3fa3425c6daead4"
+      "sourceSha256": "6d262e8a48cbf1197513e9fe1ba5bb3d06736808e88eb49ee25798f2130450fc"
     },
     {
       "id": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
@@ -904,8 +904,14 @@ window.DOCS_INDEX = {
       "owner": "@timianmalloo",
       "phase": "architecture — CFD Studio v2 (studio/v2-cli-centric)",
       "reviewBy": "2027-06-12",
-      "reviewSuggested": [],
-      "summary": "Eliminates any ParaView runtime dependency by harvesting OpenFOAM ESI v2512 native surfaces/wallShearStress postProcessing outputs (already allowlisted by foam-dict-lint M4) live via FileShare.Read|Delete into a hash-bound FlowArtifactBundle (<= 35 MB), and renders 5-preset (Iso, Top, Side, Front, Back) + free 3D perspective orbit + direct draggable 3D section slicing via Avalonia's locked SkiaSharp 2.88 DrawVertices pipeline with zero new NuGet packages.",
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        }
+      ],
+      "summary": "Eliminates any ParaView runtime dependency by harvesting OpenFOAM ESI v2512 native surfaces/wallShearStress postProcessing outputs (already allowlisted by foam-dict-lint M4) live via FileShare.Read|Delete into a hash-bound FlowArtifactBundle (<= 35 MB), and renders 5-preset (Iso, Top, Side, Front, Back) + free 3D perspective orbit + direct draggable 3D section slicing via Avalonia's locked SkiaSharp 2.88 DrawVertices pipeline with zero new NuGet packages. Amendment 1 updates the type allowlist and the surface write cadence.",
       "tags": [
         "adr",
         "studio",
@@ -940,7 +946,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "2aeb92c926a811d0b2f039318c541ec8501a8aee52495564401767ee6b650e10"
+      "sourceSha256": "b57e4f576acd3919884f33fc63f3abe4e6cdce911202f1923e5bebcdaf8bf586"
     },
     {
       "id": "adr-0017-tier1-coupled-composite-beam-stiffness-sizing",
@@ -983,7 +989,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "53c5539a61cc78e58d7054d307c04288fec0f04e9194b61bc10ee16fce2674aa"
+      "sourceSha256": "20b5c3c9e469d3db3458b55e150d802d20461c36df4feba105f1414d1236d7b7"
     },
     {
       "id": "adr-0018-hybrid-multi-section-wing-strategy-and-goal-seeking",
@@ -1306,7 +1312,13 @@ window.DOCS_INDEX = {
       "owner": "@astra-ttc",
       "phase": "architecture",
       "reviewBy": "2027-01-15",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        }
+      ],
       "summary": "Keep local timing records as immutable evidence for one task and machine. A planning decision cannot grant a solver access to a design or alter the production backend.",
       "tags": [
         "gpu",
@@ -1330,7 +1342,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "247b3081621290806c5c5f8352103c32ab5e7cd63d6d53ee2ab97d818afddb9a"
+      "sourceSha256": "2db9d4fc0cab67391c9fa27e693e57652f3eda7476578069876e9c96a6efc26d"
     },
     {
       "id": "architecture-ai-multi-section-wing-goal-seeking",
@@ -1518,7 +1530,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  subgraph Desktop\n    Shell[Shell: Dock host, workspaces, NativeMenu] --> Cmd[Command table]\n    Cmd --> Ctl[WorkbenchController: selection, modes, gestures]\n    Ctl --> Props[Properties / Points / Messages / Browser panes]\n    Ctl --> Views[Plan · 3D · Side · Front · Section canvas]\n  end\n  subgraph Core\n    Session[Authoring session: drafts, section steps, ApplyDimension] --> Parser[FoilDSL 4.0/4.1 parser and patcher]\n    Session --> Fit[ConstrainedFit and import fit]\n    Session --> Kernel[Rational certificate: Geometry.Assess]\n    Basis[SplineBasis, binary64] --> Est[WingEstimates]\n    Points[Point model: derived type, tangent rows] --> Session\n    Catalog[Profile catalog, read-only]\n  end\n  subgraph Persistence\n    Store[Native project store]\n    Lib[Section library folder store]\n    Prefs[Layout preference store]\n  end\n  Ctl --> Session\n  Ctl --> Est\n  Ctl --> Catalog\n  Ctl --> Lib\n  Shell --> Prefs\n  Session --> Store"
         }
       ],
-      "sourceSha256": "8f6d9377f9dae8f754f4f3875f42e5a31f21cd37e58afedab5eecf9503ee54fa"
+      "sourceSha256": "ff2583de17a0c75a533bb01546ce2d6c9ef8b1fea99c6e804fc37af9306944c4"
     },
     {
       "id": "architecture-cad-export-kernel",
@@ -1607,7 +1619,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  UI[\"ExportDialog (Desktop)\"] --> Session[\"ExportSession (Analysis)\"]\n  CLI[\"ExportVerb (Cli)\"] --> Session\n  Session --> Gate[\"Certified Geometry Gate (H2)\"]\n  Gate --> Extract[\"Core CadExportExtractor (Placement.cs / FoilDSL §6)\"]\n  Extract --> Payload[\"CadExportSectionPayload (mm, no PII)\"]\n  Payload --> StepAdapter[\"ICadStepExporter (contract seam)\"]\n  Payload --> ThreeDmAdapter[\"ICad3dmExporter (contract seam)\"]\n  StepAdapter -. \"Option A: argv subprocess\" .-> OcctWorker[\"cfdw-step-worker (OCCT LGPL-2.1, isolated)\"]\n  StepAdapter -. \"Option B: in-process if spike wins\" .-> PureStep[\"Pure-C# NURBS + STEP AP203 Writer\"]\n  ThreeDmAdapter --> OpenNurbs[\"rhino3dm / openNURBS (MIT)\"]\n  OcctWorker --> Verify[\"Core Verification (A-vs-B <= 10 um, PII scan, B-Rep valid)\"]\n  PureStep --> Verify\n  OpenNurbs --> Verify\n  Verify --> Atomic[\"ExportSession.WriteAtomicAsync (Ruling 198)\"]\n  Atomic --> Disk[\"User-chosen .step / .3dm\"]\n  Session --> Ring[\"ExportTelemetry Ring (zero PII)\"]"
         }
       ],
-      "sourceSha256": "96c902a83fb6cf5c813d2695ed16781256d7f93d88ddead48c23b05c0678600b"
+      "sourceSha256": "71ad0c0e04f469a6069597e24289fff4ad666c5b6b448fcbe5b0ba7583d1eded"
     },
     {
       "id": "architecture-cfd-studio",
@@ -1618,7 +1630,18 @@ window.DOCS_INDEX = {
       "owner": "@timianmalloo",
       "phase": "architecture — CFD Studio v2 (studio/v2-cli-centric)",
       "reviewBy": "2027-06-12",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        },
+        {
+          "by": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the type allowlist and the surface write cadence follow Ruling 363 and cfd-studio section 9."
+        }
+      ],
       "summary": "Top-level architecture for CFD Studio v2 on the studio/v2-cli-centric product fork: a single-process Windows x64/ARM64 C#/.NET 10 + Avalonia 11.3.14 modular monolith pairing a borderless spec-driven CLI stream with a hardware-accelerated Skia 3D multi-view (Iso/Top/Side/Front/Back + free orbit + direct 3D slice drag) side viewport, Tier-0/1 coupled composite-beam stiffness sizing, live WSL2 OpenFOAM v2512 ParaView-free flow extraction, five deterministic proof gates (P1-P5), and a 1-click Manual Workbench toggle over one shared FoilDSL 4.3 AuthoringSession, delivered in three vertical waves.",
       "tags": [
         "architecture",
@@ -1682,7 +1705,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TB\n    subgraph Desktop[\"CfdWorkbench.Desktop (Avalonia 11.3.14 + SkiaSharp 2.88)\"]\n        Toolbar[\"StudioTopToolbar (44 px)\\nProject/Rev · Proof Pill · Studio <-> Manual Toggle (Ctrl+\\\\)\"]\n        CliPane[\"StudioCliStreamView\\nBorderless Turns · 1-Line Receipts · Focal Gate · / Palette\"]\n        SidePane[\"StudioSidePaneView (#17272c Invariant Viewport)\\nLens Tabs: Foil | Polars | Sim | Flow | Verdict\"]\n        Viewport3D[\"StudioFlowViewportControl (Skia DrawVertices)\\nIso·Top·Side·Front·Back (1-5) · Free Orbit · Direct 3D ⇄ Slice η Drag\"]\n        ManualWB[\"Existing 7-Area Manual Workbench (DockHost + ActivityRail)\"]\n    end\n\n    subgraph Analysis[\"CfdWorkbench.Analysis (Read-Only Compute & Orchestration)\"]\n        Orch[\"Studio/StudioOrchestrator\\nBYOK AI-03..06 + Local Hydro + Live Solve Loop\"]\n        Streamer[\"Studio/StudioInSituStreamer\\n1 Hz FileShare.Read|Delete WSL2 Tailer\"]\n        Extractor[\"Studio/FlowArtifactExtractor\\nwingSurface .raw -> 3D Cp/Cf,x + RK4 Streamlines + Q Helices + Pins\"]\n        ExistingAna[\"ProductWingMethod · PanelMethod · NeuralFoil · CfdCasePipelineService · AssistantService\"]\n    end\n\n    subgraph Core[\"CfdWorkbench.Core (Pure Zero-I/O STORE-SUBSET)\"]\n        AuthSess[\"AuthoringSession (FoilDSL 4.3 Sole Authority)\"]\n        Grammars[\"Studio/FoilReq2Parser + SimReqParser + StudioSlashCommandParser\"]\n        Beam[\"Studio/StiffnessSizingEngine (Tier-0 Polygon + Tier-1 20-Elem Coupled Beam)\"]\n        Ledger[\"Studio/StudioProofLedger (P1-P5) + StudioNarrativeBuilder (LAB-01/FR-020 Clean)\"]\n        CaseEmit[\"CfdRun/OpenFoamCaseEmitter + MeshGateEvaluator + CfdRunStateMachine\"]\n    end\n\n    subgraph Persistence[\"CfdWorkbench.Persistence & WSL2\"]\n        Store[\"WindowsProjectStore (.cfdw.json Envelope.Studio?) + OsCredentialStore (DPAPI)\"]\n        Wsl[\"WSL2 cfdw-openfoam2512-arm64 (env -i, allowSystemOperations 0, simpleFoam)\"]\n    end\n\n    Toolbar --> ManualWB\n    Toolbar --> CliPane\n    CliPane --> Orch\n    CliPane --> AuthSess\n    ManualWB --> AuthSess\n    SidePane --> Viewport3D\n    Orch --> Grammars\n    Orch --> Beam\n    Orch --> Ledger\n    Orch --> ExistingAna\n    Orch --> Streamer\n    Streamer --> Extractor\n    ExistingAna --> CaseEmit\n    ExistingAna --> Wsl\n    AuthSess --> Store"
         }
       ],
-      "sourceSha256": "92c11f335c3e09f5badc55c0becd21eaee44ac7aa4cf7e6788ffd26c98db32a5"
+      "sourceSha256": "da64e098d0b3364976f53dfa84858edb667b0f7482941d6330c6ff3c03c01dcc"
     },
     {
       "id": "architecture-entry",
@@ -1693,7 +1716,18 @@ window.DOCS_INDEX = {
       "owner": "@timianmalloo",
       "phase": "architecture — FR-229 sweep",
       "reviewBy": "2027-06-29",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        },
+        {
+          "by": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the type allowlist and the surface write cadence follow Ruling 363 and cfd-studio section 9."
+        }
+      ],
       "summary": "Entry architecture document recovered from source at commit 1a2cfc28 (Windows x64 and ARM64, .NET 10.0.402, Avalonia 11.3.14). Summarizes the five containers, OpenFOAM, WSL2, Studio, Multi-Model Rigor Council, Live GPU tier, and known document-vs-code drift.",
       "tags": [
         "architecture",
@@ -1765,7 +1799,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  user([Foil designer]) --> desktop[\"Desktop (WinExe, Avalonia 11.3.14)\"]\n  user --> cli[\"Cli (Exe)\"]\n  desktop --> cli\n  desktop --> analysis[\"Analysis (library)\"]\n  cli --> analysis\n  cli --> persistence[\"Persistence (library)\"]\n  cli --> core[\"Core (library)\"]\n  analysis --> core\n  persistence --> core\n  analysis --> wsl[\"WSL2: OpenFOAM ESI v2512\"]\n  analysis --> byok[\"HTTPS BYOK providers\"]\n  analysis --> d3d[\"D3D11 DirectCompute (Live GPU)\"]\n  persistence --> cred[\"Windows Credential Manager\"]"
         }
       ],
-      "sourceSha256": "d008451c458676b43fbc65fd1c42dd1da3fa7543e25b2d042bff71d0c0975c62"
+      "sourceSha256": "ff9ff3bbf6aab788ef3d9ef287aafed61ba773f7263c003a850ddcdc877baa24"
     },
     {
       "id": "architecture-multi-model-rigor-council",
@@ -1868,7 +1902,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  P[Local capability probe] --> M[Machine snapshot]\n  C[Bounded case generator] --> X[Exclusive local solver]\n  M --> X\n  X --> V[Observe logs, convergence and coefficients]\n  V --> F[Attempt facts]\n  F --> S[Core qualification policy]\n  M --> S\n  T[Workload request] --> S\n  S --> U[CLI decision and reasons]\n  U -. operator review .-> A[Existing authorized workflow]"
         }
       ],
-      "sourceSha256": "9578cef2bee8fe960b6471a3af8db18f048dfe8582430daf9f59e3c830d8013c"
+      "sourceSha256": "4066f6c367173892c7a9ae13aafc3d806311abca2fa6f8d36118fd91d3a91b54"
     },
     {
       "id": "cad-editing-views",
@@ -2731,7 +2765,13 @@ window.DOCS_INDEX = {
       "owner": "@timianmalloo",
       "phase": "specification — /specify session exhaust (V17)",
       "reviewBy": "2027-06-12",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        }
+      ],
       "summary": "Records five load-bearing product and technical decisions delegated by the operator during the 2026-12-12 CLI-Centric CFD Studio transition: (1) retain C#/.NET 10 + Avalonia + Silk.NET GPU over a full Rust port based on 214,746 verified repo LOC and licensing/accessibility constraints; (2) retire duplicate AI surfaces while keeping the 7-area Manual Workbench as a complementary workspace toggle; (3) run 100% ParaView-free flow reduction inside WSL2 OpenFOAM v2512 while delivering six hydrofoil-specific capabilities beyond ParaView; (4) ship Tier-0 polygon inertia plus in-process C# Tier-1 1D coupled composite beam sizing; and (5) run 1-3 point serial OpenFOAM queues with CPU GAMG default and measured >=250k-cell GPU petsc4Foam unlock.",
       "tags": [
         "decision-note",
@@ -2777,7 +2817,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "33c0ab05fdc08724d8552fe6f5bdb3ba61d1856466fb3f77c05008374d68cfc8"
+      "sourceSha256": "b83bc5e3e6cdbcc20f640488f2814339c69db2c1f7b86899910642e435b24f21"
     },
     {
       "id": "note-adr-0011-size-cap",
@@ -8714,7 +8754,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "eb65bf801d8616feceebbc1505f7f2beb01e3c2dc999c138a07b6e069bb39ebd"
+      "sourceSha256": "5ee0df93ad6dfc9b124eabe61be62870cb183e458f1c45ae5f701942c6531cd0"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -8725,7 +8765,13 @@ window.DOCS_INDEX = {
       "owner": "@timianmalloo",
       "phase": "",
       "reviewBy": "2027-06-12",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the type allowlist and the surface write cadence follow Ruling 363 and cfd-studio section 9."
+        }
+      ],
       "summary": "Step-by-step interactive testing guide and verification walkthrough for CFD Studio v2 on the studio/v2-cli-centric branch, covering Release build and launch, Stage 1 FoilReq 2.0 grilling, slash-command seeding and edits, 5-preset + free-orbit 3D flow viewport, direct on-plane 3D section-slice dragging, sub-5 ms Ctrl+\\ Manual Workbench round-trips, Stage 2 SimReq 1.0 CFD setup, 3-part Verdict narratives, headless CLI verbs, and automated harness suites.",
       "tags": [
         "studio",
@@ -8763,7 +8809,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "3ddc3765e467a2273ee23a714ca4b3d73dfb6c0d2493a1b33805514f52708db9"
+      "sourceSha256": "0e13e06f079cbdf8af90d43f050fa49fc3923a02c3d3b13420b7b2d0d857eea6"
     },
     {
       "id": "investigation-desktop-launch-abort",
@@ -10533,7 +10579,13 @@ window.DOCS_INDEX = {
       "owner": "@astra-ttc",
       "phase": "qualification",
       "reviewBy": "2027-01-15",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        }
+      ],
       "summary": "Reproduce a CPU-only comparison on Windows ARM64 or a five-route comparison on the x64 workstation. The second half records the exact installed versions and provenance of the x64 environment.",
       "tags": [
         "gpu",
@@ -10562,7 +10614,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "83c4a9ae5adbb4b68abe86a79c614c9190b7c06fe98ddb7c6723fd6b0e1bd0bf"
+      "sourceSha256": "5d8b29f4cd0c957032819b3597cdddee3bfbbd086eb8a1aea529eff5d37b4be7"
     },
     {
       "id": "proof-lsp-red-first",
@@ -11129,7 +11181,13 @@ window.DOCS_INDEX = {
       "owner": "@neon-coordinator",
       "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
       "reviewBy": "2027-06-28",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        }
+      ],
       "summary": "Defines three complementary Azure capabilities for CFD-Workbench with zero repository secrets: (1) a repo-maintained automated multi-config ephemeral x64/GPU/HPC validation VM runner, (2) a repo-maintained Bastion/JIT-secured RDP workstation & smoke-test provisioner, both backed by live Azure Spot Placement Score + SKU Restriction + Quota REST probing and accounting for Azure's 0x80370102 nested-virtualization restriction on GPU SKUs, and (3) an in-app \"Burst in Azure\" architecture comparing Azure Functions, Container Apps Serverless GPUs, and scale-to-zero Azure Batch for local analysis, near-real-time fluid visualization, and full 3D OpenFOAM runs and polar sweeps.",
       "tags": [
         "proposal",
@@ -11184,7 +11242,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TB\n    subgraph Client[\"CFD-Workbench Desktop (Windows x64 / ARM64)\"]\n        AUTH[\"Settings -> Cloud Burst: Entra Browser Login / SP in OsCredentialStore (DPAPI)\"]\n        T1[\"Tier 1: /analyze (< 80 ms VLM + 2D Panel + Beam Flex)\"]\n        T2[\"Tier 2: /visualize (Live GPU D3Q19 LBM Fluid Explorer)\"]\n        T3[\"Tier 3: /solve & /solve sweep (3D OpenFOAM v2512 RANS)\"]\n        VIEW[\"Shared Studio 3D Viewport, LiveCurves, SectionCpPlot & Area 6 Results\"]\n    end\n\n    subgraph Azure[\"User's Azure Subscription (1-Click Auto-Provisioned RG: rg-cfdw-burst, $0 Idle)\"]\n        ACA[\"Optional Tier-2 Cloud GPU: Azure Container Apps Serverless GPU (T4 / A100) — High-Res 256x192x128 / VoF LBM\"]\n        BLOB[\"Private Azure Blob Storage (SAS-Scoped Case Uploads & 1 Hz In-Situ Telemetry / .cfdflow.json)\"]\n        BATCH[\"Tier-3 OpenFOAM Pool: Azure Batch (Scale 0 -> N Spot/Dedicated Ubuntu 24.04 HB120rs_v3 / D16s_v5 Nodes)\"]\n    end\n\n    T1 -->|\"Always 100% Local (35 ms < network RTT)\"| VIEW\n    T2 -->|\"Default: Local DirectCompute GPU (1,244 MLUPS, 0 ms RTT)\"| VIEW\n    T2 -.->|\"Opt-in 'Cloud High-Res GPU' over WebSocket (~120 KB/frame compact trails + splats)\"| ACA\n    ACA -.-> VIEW\n    T3 -->|\"1. Upload structured mesh/case (~8 MB) + submit 1..N tasks\"| BLOB\n    T3 -->|\"2. Submit Job\"| BATCH\n    BATCH <-->|\"3. Run openfoam2512 MPI; stream solverInfo, forceCoeffs & .cfdflow.json every 1-2 s\"| BLOB\n    BLOB -->|\"4. Live HTTPS RangeTail -> existing StudioInSituStreamer\"| VIEW"
         }
       ],
-      "sourceSha256": "68a0e5b5dc60265717a3791525e81b9d71ca567c82cc38eaad7e7bb9b800e180"
+      "sourceSha256": "2d6f284d491873b0cc0931d5caa0902e9761b96a51b8df1764020653054780dd"
     },
     {
       "id": "proposal-cli-centric-cfd-experience",
@@ -11195,7 +11253,13 @@ window.DOCS_INDEX = {
       "owner": "@timianmalloo",
       "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
       "reviewBy": "2027-06-12",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        }
+      ],
       "summary": "Exploratory proposal (not an accepted specification) for evolving CFD-Workbench into a streamlined CLI-centric, split-pane hydrofoil design and simulation shell. Unifies two-stage Spec-Driven grilling (FoilReq 2.0 with Tier-0/Tier-1 stiffness sizing + plain-English SimReq 1.0 for OpenFOAM), bidirectional CLI-shell and CAD Precision mutations over one FoilDSL 4.3 authority, live OpenFOAM streaming telemetry, superior in-app 3D flow visualization, formal proof gates across all stages, and progressive discoverable guidance built atop existing C#/.NET 10 primitives.",
       "tags": [
         "proposal",
@@ -11256,7 +11320,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "48d1d2108b3aef5e8b8873a78e8dfef3896afc89227eb2ad06435a2800202486"
+      "sourceSha256": "3a6e687566ad34f371753f25b768d8f4aa8e9451860c8721bd0a3663f7f29772"
     },
     {
       "id": "proposal-foil-3d-scanning-metrology-jig-build",
@@ -11370,7 +11434,18 @@ window.DOCS_INDEX = {
       "owner": "@timianmalloo",
       "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
       "reviewBy": "2027-06-15",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        },
+        {
+          "by": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the type allowlist and the surface write cadence follow Ruling 363 and cfd-studio section 9."
+        }
+      ],
       "summary": "Choose the physics and acceptance test first. Compare full elapsed time for interchangeable routes on the current device. Use separate budgets for isolated wing optimization, assembly checks and free-surface validation.",
       "tags": [
         "proposal",
@@ -11426,7 +11501,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "baf40ad00f702d5b49c08c56b87bbe65c77b94500d798302152f5dd1be830832"
+      "sourceSha256": "100f56ccade5a6beae39de2d127f01117d272cf16f7782ac7861b139f1a70f44"
     },
     {
       "id": "proposal-gpu-realtime-flow-visualization",
@@ -11437,7 +11512,18 @@ window.DOCS_INDEX = {
       "owner": "@neon-wave7-coordinator",
       "phase": "proposal — /create-proposal (Horizon 1 shipped in Wave 7; Horizon 2 Live GPU D3Q19 LBM Explorer shipped in Wave 7B)",
       "reviewBy": "2027-06-27",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        },
+        {
+          "by": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the type allowlist and the surface write cadence follow Ruling 363 and cfd-studio section 9."
+        }
+      ],
       "summary": "Explains the four GPU architectural pillars behind Ansys Discovery Live's sub-second interactive 3D fluid visualizations (explicit GPU Lattice Boltzmann on immersed voxel grids, GPU-resident compute-to-visual particle advection and iso-cloud harvesting without full-grid PCIe readback, instant SDF solid-mask hot-swaps on CAD/AoA edits, and 1-click shader/canvas visualization presets) and documents CFD-Workbench's two-horizon delivery on Windows x64 and Windows ARM64: Horizon 1 (<80 ms 3D VLM+Panel+BL field synthesis + 5 one-click ParaView-grade presets, Wave 7) and Horizon 2 (inbox Direct3D 11 DirectCompute cs_5_0 D3Q19 Smagorinsky LES Live GPU Fluid Explorer verified at 915.3 MLUPS on NVIDIA RTX Spark N1X with automatic WARP fallback, Wave 7B).",
       "tags": [
         "proposal",
@@ -11483,7 +11569,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n    CAD[\"Live CAD / Section / AoA / Speed Edit\"] -->|\"1. < 10 ms Immersed SDF Voxel Hot-Swap (No Body-Fitted Remesh)\"| VOX[\"GPU VRAM 3D Voxel SolidMask (Current + WasSolid + Wall Normal)\"]\n    VOX -->|\"2. Explicit D3Q19 Smagorinsky LES Compute Kernel (~915 MLUPS)\"| FIELD[\"GPU VRAM Macro Buffer (U, rho, Cp, Q-criterion)\"]\n    FIELD -->|\"3. GPU-Resident RK2 Comet Advection & Surface/Cloud Harvest (Zero Full-Grid Readback)\"| HARVEST[\"Compact Visual Packet: 3D Comet Trails + Iso-Clouds + Surface Cp/Cf + CL(t)/CD(t)\"]\n    HARVEST -->|\"25-30+ FPS Live Skia 3D Viewport\"| SCREEN[\"Interactive Studio & Results 3D Canvas\"]"
         }
       ],
-      "sourceSha256": "99b60f768187e304b1d887b67011413e19e0070221862337489dc1df711c1082"
+      "sourceSha256": "19f5463141be2536409ef11559469ec2c875e63f24cc8ffc0e230877a838198d"
     },
     {
       "id": "proposal-multi-model-rigor-foil-design",
@@ -11572,7 +11658,13 @@ window.DOCS_INDEX = {
       "owner": "@timianmalloo",
       "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
       "reviewBy": "2027-06-15",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        }
+      ],
       "summary": "How one CFD-Workbench laptop could stay the place where you design and view results while other laptops on the same network, with the same CFD-Workbench version installed, run the 2-3 hour OpenFOAM solves. The workers may be x64 or ARM64. Recommends a controller-led star: workers are paired once with a typed code and then talk mutual TLS with pinned keys. The controller sends a typed case, never a command. The worker meshes and solves behind the existing ICfdRunSubstrate seam and streams progress. The controller fetches only the harvest set and keeps the run record. Covers discovery (DNS-SD), security (pairing, mTLS, STRIDE), the message contracts, cross-architecture equivalence, integration, UX, instrumentation and phasing. Nothing here is built.",
       "tags": [
         "proposal",
@@ -11612,7 +11704,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "bb2cf9698de32bb6eeadf5caccbc7eb33169b35395e1629133228153e792863f"
+      "sourceSha256": "f28fd0ea0cb2449a1a6178a184c95de95c2751d5e69edf4186f494b0d4eed6cf"
     },
     {
       "id": "proposal-solve-sweeps-and-optimization",
@@ -11669,7 +11761,13 @@ window.DOCS_INDEX = {
       "owner": "@malla",
       "phase": "proposal — /create-proposal (exploratory, not an accepted specification)",
       "reviewBy": "2027-06-29",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        }
+      ],
       "summary": "Exploratory proposal (not an accepted specification) on what each solver in CFD-Workbench may decide, why SU2 stays off the production claim, and the smallest changes that make OpenFOAM runs more reliable and the design council more likely to name one admissible foil.",
       "tags": [
         "proposal",
@@ -11704,7 +11802,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b0d673764205efd94d29a9d98c91ded3104190437954d0df8d3caa9f78a36fee"
+      "sourceSha256": "8767088b05668486e943ac3e0f6e7edaa94f0209f2a8a847be6d4dcc45fbd2d5"
     },
     {
       "id": "receipt-windows-store-implementation",
@@ -14572,7 +14670,13 @@ window.DOCS_INDEX = {
       "owner": "@neon-wave7-coordinator",
       "phase": "investigate",
       "reviewBy": "2027-03-27",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        }
+      ],
       "summary": "Verified root causes and sibling sweep for two operator-reported Wave-7 defects: (1) StructuredWingMesh failing OpenFOAM checkMesh and MeshGateEvaluator on D:\\test foils\\foil-1.cfdw (11.01 mm swept rounded-corner tip chord -> MaxAspectRatio 1535.86 > 1000, MaxNonOrthogonality 89.42 deg > 70 deg, tip layer coverage 0.66 < 0.95); and (2) 650-700 cm² modern wingfoils for a 90+ kg rider in 10-12 kn wind being marked Infeasible and oversized to 850-1,050 cm² due to IPolarSource treating the advisory 6 deg alpha flag as a hard refusal, -1.5 deg default washout unloading tips negative at 22-25 kn, and un-pumped 1g steady lift equations applied to pump-release speeds.",
       "tags": [
         "openfoam",
@@ -14606,7 +14710,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "573a9d47095633665f090189ff49e8bedbd48500f86e05d20a92c3703284dd43"
+      "sourceSha256": "3b20dc0ee1afe4384f9e9b25072baef5ae853f2d039ca0302d237e5fd3d2b546"
     },
     {
       "id": "investigation-held-drag-frame-cost",
@@ -16664,7 +16768,13 @@ window.DOCS_INDEX = {
       "owner": "@timianmalloo",
       "phase": "coordination — CFD Studio v2 (studio/v2-cli-centric)",
       "reviewBy": "2027-06-12",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the type allowlist and the surface write cadence follow Ruling 363 and cfd-studio section 9."
+        }
+      ],
       "summary": "Three-wave, five-track autonomous multi-model coordination plan delivering CFD Studio v2 on the studio/v2-cli-centric product fork without touching main (preserving isolation for the live Claude session). Routes Owner rulings & architecture sign-off to Gemini 4 Carbon, Coordinator & primary C#/Skia tracks to Gemini 4 Neon, and parallel Beam/Analysis/Verifier tracks to Claude Sonnet 5.5 and Claude Opus 5.5 across 100% file-disjoint share worktrees.",
       "tags": [
         "coordination",
@@ -16708,7 +16818,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "dc858b0dc113fb337fb36b0c1e61f966b5d363e4463b3c87b9e8576dad1bc938"
+      "sourceSha256": "187f624b949246e65ed1df802897fb811d6de95a0d4996d574c48a0ed29aacd7"
     },
     {
       "id": "coordination-channel-cache-followups",
@@ -21833,7 +21943,13 @@ window.DOCS_INDEX = {
       "owner": "@timianmalloo",
       "phase": "architecture — CFD Studio v2 (studio/v2-cli-centric)",
       "reviewBy": "2027-06-12",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the type allowlist and the surface write cadence follow Ruling 363 and cfd-studio section 9."
+        }
+      ],
       "summary": "Observed Stage-3 runtime and numerical spike measurements on Windows ARM64 (.NET 10.0.402, Python 3.15.3, WSL2 cfdw-openfoam2512-arm64) verifying ParaView-free OpenFOAM v2512 surface/wall-shear functionObjects under foam-dict-lint M4 allowlists, locked Avalonia 11.3.14 + SkiaSharp 2.88.0.0 hardware-accelerated 3D vertex rendering, and 20-element 1D coupled composite beam solve accuracy (0.125% discretization error in 0.089 ms).",
       "tags": [
         "proof",
@@ -21870,7 +21986,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c1d66a0ed81ff9541969ceba148aeed57de7dd376d598a239b02b826c17d59fb"
+      "sourceSha256": "1a103e1e04d4794c8fbb5d26860c268732d941c19a4b0e35a03ddb6fd8185505"
     },
     {
       "id": "proof-clx-red-first",
@@ -22976,7 +23092,13 @@ window.DOCS_INDEX = {
       "owner": "@w6-openfoam",
       "phase": "W6 (Ruling 327 D2)",
       "reviewBy": "2027-01-11",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        }
+      ],
       "summary": "One 3D half-wing case of the example design (4.8 M hexahedral cells) ran through the product pipeline: run 78ea94dc passed the unchanged R1-R5 gate and the y+ limits (area-weighted p95 0.513, max 1.478), stopped on the product's own rule at iteration 521 and carries the Converged label. Cl 0.1902, Cd 0.01342. Three sensitivity runs (far field, tip-edge spacing, the core beyond the tip) each moved Cl, Cd and the outer 5 % span load by under 0.5 % (FR-063, FR-064). A three-level grid study (FR-074) gives Cd 0.0133140 on 11.6 M cells with a grid uncertainty of +/- 3.7 % assuming second-order convergence, 7.9 % if first order governs; Cl's is not quantified (the three grids lie within 0.052 %, a spread, not an uncertainty). That study used the capped correction and mesh revision 3, not the current case (FR-086).",
       "tags": [
         "w6",
@@ -23002,7 +23124,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "3f2a1dafa7e5c178bd1b0e1e86b883de3d4033ec37643210e93161d49c340aca"
+      "sourceSha256": "c04d6b42350c810aac57264d1f788a01c1956ef10f38bf5b3db402bcfaf7c1c0"
     },
     {
       "id": "proof-fr060-ring-isolation",
@@ -26114,7 +26236,13 @@ window.DOCS_INDEX = {
       "owner": "@t7-runs-path",
       "phase": "CLI and solver end-to-end wave (Ruling 333)",
       "reviewBy": "2027-03-15",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        }
+      ],
       "summary": "T5 run 233f46f9 failed at checkMesh because the product runs root, %LOCALAPPDATA%\\CFD Workbench\\cfd-runs, holds a space: the distro's controlDict makes an invalid OpenFOAM fileName fatal, and every OpenFOAM app gets the case folder as its working directory, HOME and -case. No earlier run used that root (live proofs set CFDW_LIVE_RUNS_ROOT). The app-owned HOME controlDict now sets allowSpaceInFileName 1; four checks, red before and green after, judge every path on every route. Live, under a runs folder with three spaces: a 2D section ran 100 iterations, and the 3D wing (4.83 M cells) passed the mesh gate and ran 20 iterations on 16 ranks.",
       "tags": [
         "openfoam",
@@ -26135,7 +26263,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "070e2b58ae11f5752cea75142e7ad1826c466a0410cda42817d2705ebf9e297f"
+      "sourceSha256": "06a56149e923ee455f4d7f2f179189e3d9d62615bf66ebb832c6acf6fb274f0c"
     },
     {
       "id": "proof-sdg",
@@ -28865,7 +28993,13 @@ window.DOCS_INDEX = {
       "owner": "@w6-openfoam",
       "phase": "W6a groundwork (Ruling 309 D2, Ruling 310 D1 and D6)",
       "reviewBy": "2027-01-08",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        }
+      ],
       "summary": "Handoff for track C and C2 (session track-c-openfoam). Ruling 315's gate rules R1-R5 are in MeshGateEvaluator, red first, with the CFD lens's review findings F1, F2 and F4 fixed. Route (e) cfMesh ran three configurations through the pipeline; none passes the amended gate (inverted cells, then a stopped mesher, then missing trailing-edge layers). Route (b) Gmsh then ran three configurations through the pipeline (track C4); all three fail the unchanged gate (negative volumes, non-orthogonality 85-135 deg, skewness 22 at the sharp edges). Ruling 317 sends W6 to the 2D-section valid case (d). Tracks C5/C6: run f2ced503 passes R1-R5 and sits inside the lens band; lens F1-F4 are fixed red first; the GPU arm ran and CPU GAMG stays the default (median 87.8 s against 273.6 s).",
       "tags": [
         "w6a",
@@ -28890,7 +29024,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8bf02268191e2f20883d58992369186cebea80d4a76951ef1f7612ed3f0452c9"
+      "sourceSha256": "db1a2ad5f5338d51ffa508b981fa43c0ad1748e55166fc790fae98062a37cd53"
     },
     {
       "id": "proof-w6a-valid-case-receipts",
@@ -28901,7 +29035,13 @@ window.DOCS_INDEX = {
       "owner": "@w6-openfoam",
       "phase": "W6 (Ruling 310 D6, Ruling 315, Ruling 317)",
       "reviewBy": "2027-01-08",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        }
+      ],
       "summary": "The Ruling 317 2D section case (root station of the example design, one cell deep, C-grid, 40+ wall layers) ran through the product pipeline in cfdw-openfoam2512-arm64: run f2ced503 passed R1-R5, SIMPLE converged at iteration 1614 of 6000, Cl 0.32091 and Cd 0.012319 against XFOIL 6.99 tripped at 1 % c (Cl 0.3211, Cd 0.01216): -0.06 % and +1.31 %, inside the band the CFD lens fixed before the run (+-5 %, +-10 %). A 2D section case, single mesh; never the wing.",
       "tags": [
         "w6",
@@ -28927,7 +29067,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7d99271e925ae8c0902977108c7788986c6320609ba3203b2845004afad6f65b"
+      "sourceSha256": "68364b0f3458cb05d7cffce7eb2747541423784ffe8ed08f9585825f0eb42587"
     },
     {
       "id": "proof-w6d-run-from-product",
@@ -28938,7 +29078,13 @@ window.DOCS_INDEX = {
       "owner": "@w6-openfoam",
       "phase": "W6 round 3 (Ruling 310 D6 and D7, Ruling 317)",
       "reviewBy": "2027-01-08",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        }
+      ],
       "summary": "The Desktop Run area builds the production LocalCfdRunSubstrate through a factory (no test hook) and runs the Ruling 317 2D section case. Live run 4b49dbe1, launched by the real Run button, passed R1-R5 and converged at iteration 1614. Final iteration: Cl 0.320913, Cd 0.0123188 (f2ced503: 0.32091, 0.012319). 200-iteration window mean, which the record holds and the Run area shows: Cl 0.320809 (-0.09 % against XFOIL 6.99), Cd 0.01232117 (+1.33 %) (f2ced503: 0.32081, 0.012321). Inside the band the CFD lens fixed before the run. A 2D section case, single mesh; never the wing.",
       "tags": [
         "w6",
@@ -28964,7 +29110,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4cae0f0b8a62670ad3d7e75615b3bf72d01f392649143f94c353b36feec4bd0d"
+      "sourceSha256": "4d58053647a64d57be7cc2b136e12f961faa47b2bc1e978d7259806efefac4ca"
     },
     {
       "id": "proof-w6d-run-from-product-handoff",
@@ -33748,7 +33894,13 @@ window.DOCS_INDEX = {
       "owner": "@timianmalloo",
       "phase": "specification — /specify (Parts A, B, C) + /ui-design mockup & rubric review",
       "reviewBy": "2027-06-12",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        }
+      ],
       "summary": "Three-layer product specification (Functional + Conceptual Domain Model + FoilReq 2.0 & SimReq 1.0 grammars, UX Structure and Flows, and sparse Industrial UI Surface) for CFD-Workbench's primary CFD Studio experience on Windows x64 and ARM64 (C#/.NET 10 + Avalonia + Silk.NET GPU + WSL2 OpenFOAM v2512). Unifies conversational/slash-command design & CFD specification, Tier-0/1 hydroelastic stiffness sizing, bidirectional CLI and 7-area Manual Workbench mutations over one FoilDSL 4.3 authority, live in-situ OpenFOAM streaming, and ParaView-free native 3D flow diagnostics inside an economical CLI + precision-toolbar + contextual-tooltip + single-focus side-pane workspace.",
       "tags": [
         "spec",
@@ -33829,7 +33981,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    start([Launch CFD-Workbench<br/>Studio Default Workspace]) --> keyCheck{BYOK Key &<br/>Eval Gate Ready?}\n\n    keyCheck -->|No Key: Offline Mode| offline[Slash Commands + Inline Handles<br/>+ Manual Workbench + WSL2 OpenFOAM<br/>100% Active · Free-Text AI Disabled]\n    offline -->|Configure Key| keyCfg[Settings Popover: DPAPI Key + Eval] --> keyCheck\n\n    keyCheck -->|Ready| intake[Submit Riding + Stiffness Brief<br/>or /seed Command]\n    intake --> p1Check{FoilReq 2.0 Valid &<br/>Tensions Resolved?}\n\n    p1Check -->|Tension / Unit Flagged| clarify1[Render Single Inline Clarification<br/>1 Question at a Time · Collapses on Answer]\n    clarify1 -->|Answer or Skip+Flag| p1Check\n    p1Check -->|Invalid / Banned AI Output| withheld[Inline Withheld Notice + Retry/Manual Edit<br/>Zero Session Corruption]\n\n    p1Check -->|P1 Met| synth[Synthesize FoilDSL 4.3 Candidate rN<br/>Run Fast Hydro + Tier-0/1 Coupled Beam<br/>Focus Side Pane on Foil Lens]\n\n    synth --> refineChoice{Designer Action}\n    refineChoice -->|CLI /edit or NL Turn| compileEdit[Compile TypedCadOperation<br/>Validate Geometry & Tip Floors]\n    refineChoice -->|Inline Handle or<br/>Toggle Manual Workbench| directEdit[Direct B-Spline / Corner / Station Edit<br/>on Shared AuthoringSession]\n\n    compileEdit -->|Refused: Out of Bounds| refuseEdit[Keep rN Byte-Identical<br/>Offer 1-Click Max-Feasible Repair Chip]\n    refuseEdit -->|Accept Repair| compileEdit\n    compileEdit -->|Geometry Checked| commitRev[Commit rN+1 · 1-Step Undo<br/>Append 1-Line Receipt in CLI<br/>Mark Existing P3-P5 Out of Date]\n    directEdit --> commitRev\n    commitRev --> synth\n\n    refineChoice -->|Verify in OpenFOAM /solve| simClarify{SimReq 1.0 Complete?}\n    simClarify -->|Missing Scenario/Budget| clarify2[Single Plain-English CFD Prompt<br/>1-3 Points · Trim · CPU/GPU Arm] --> simClarify\n    simClarify -->|P3 Compiled & M4 Linted| consentGate{Explicit User<br/>Start Confirmation}\n    consentGate -->|Edit / Cancel| synth\n    consentGate -->|Confirmed| liveSolve[Launch WSL2 OpenFOAM v2512<br/>Stream Residuals, Cl/Cd, y+ & In-Situ .vtp]\n\n    liveSolve --> runEvent{Run Outcome}\n    runEvent -->|User Clicks Stop Run| cleanCancel[Terminate WSL2 Tree <= 5s<br/>Verify 0 Orphans · Keep Partial Logs] --> synth\n    runEvent -->|MeshGate or Convergence Failed| failedGate[Label Run Unconverged / Mesh Refused<br/>Offer Mesh/Domain Adjustment Chip] --> simClarify\n    runEvent -->|P4 Met: MeshGate + DR-F2-1| flowStudio[WSL2 Emits <=35 MB FlowArtifactBundle<br/>Auto-Reveal Flow Lens + Grounded Verdict]\n\n    flowStudio --> inspectFlow[Click Suction Peak or Shear Pocket<br/>Tooltip Shows Governing FoilDSL Station<br/>1-Click CLI Refinement Command] --> compileEdit"
         }
       ],
-      "sourceSha256": "f28ddc1cd9aba65833627d4dc18de921178cf3923bb1162c559d7f974c9fb6a5"
+      "sourceSha256": "8693a91fd5406da1ea7727ac51a3a1258f2505daa912b3a704d3fa4bfc12afde"
     },
     {
       "id": "spec-foildsl",
@@ -34038,7 +34190,13 @@ window.DOCS_INDEX = {
       "owner": "@timianmalloo",
       "phase": "specification: open questions decided by Ruling 339; adversarial gate run",
       "reviewBy": "2027-06-13",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        }
+      ],
       "summary": "What it means for a designer to send CFD solves from the laptop they design on to their other Windows laptops on the same home or office network, x64 or ARM64, and get the results back as if they ran locally. Specifies the domain (design computer, helper, pairing, job, result bundle, trust), the stories and falsifiable criteria, the UX flows and the UI intent. Governed by the user's principle: ease of use, and portability between architectures without anyone building or matching builds by hand. Its sixteen open questions are decided by Ruling 339.",
       "tags": [
         "spec",
@@ -34124,7 +34282,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  s([First run of the app on a computer]) --> q{Use this computer as a helper?}\n  q -->|later| app([Normal app; Helping stays in settings])\n  q -->|yes| f1[F1 from the start]\n  f1 --> tray[Notification-area icon shows Ready]\n  tray -->|a job arrives| solving[Icon shows Solving for the design computer]\n  solving -->|owner needs the laptop now| stop[Stop now: says the run on it will stop; confirm] --> tray\n  solving -->|Pause helping| paused[Finishes this run, then takes none] --> tray\n  tray -->|Open Helping| panel[Helping: switch, paired computers, Forget, Pair, Pause]\n  tray -->|sign out or switch off| gone([Not helping; starts at sign-in only while the switch is on])"
         }
       ],
-      "sourceSha256": "c6fddab8f1fbee7e8fe88ccc45c7e0c10e17069114911a38060286b35f779a58"
+      "sourceSha256": "e9b070c14c92b816f336cd81029158c976ddb4add6c244afaed6f70b585d02e1"
     },
     {
       "id": "spec-rounded-wing-tips",
@@ -34200,7 +34358,13 @@ window.DOCS_INDEX = {
       "owner": "@astra-ttc",
       "phase": "specification",
       "reviewBy": "2027-01-15",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "adr-0014-openfoam-wsl2-windows-nvidia",
+          "on": "2026-12-29",
+          "reason": "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue."
+        }
+      ],
       "summary": "Choose a compatible solver, execution device and resource setting for a task from local evidence. Show what was measured, what is uncertain and what the user can safely run when no comparison exists.",
       "tags": [
         "performance",
@@ -34236,7 +34400,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  A[Describe task and mesh] --> B[Check local capabilities]\n  B --> C{Compatible route?}\n  C -- no --> D[Name missing physics or resources]\n  D --> B\n  C -- yes --> E{Comparable campaign?}\n  E -- no --> F[Show CPU fallback if supported]\n  F --> G[Calibrate locally]\n  G --> H{Convergence and execution verified?}\n  H -- no --> I[Show failed attempt and remedy]\n  I --> G\n  H -- yes --> E\n  E -- yes --> J{Clear timed winner?}\n  J -- no --> K[Show uncertainty and conservative choice]\n  J -- yes --> L[Show winner and recommendation]\n  K --> M[Review scope before scheduling]\n  L --> M\n  M --> N[Regenerate and requalify changed design or validation stage]\n  N --> A"
         }
       ],
-      "sourceSha256": "affc4cb77f175ece736a254ef817640c21ffd4069ae7e21b65335e9b8f6b26ff"
+      "sourceSha256": "431d5f170d75e34788f88ba3226604830883516d02d1c4f4b30fe7c75e4cbd91"
     },
     {
       "id": "threat-model",
@@ -34476,6 +34640,46 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "adr-application-project-contract"
+    },
+    {
+      "id": "surface-adr-0012-openfoam-backend-macos",
+      "path": "docs/adr/0012-openfoam-backend-macos.html",
+      "title": "0012 Openfoam Backend Macos",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "adr-0012-openfoam-backend-macos"
+    },
+    {
+      "id": "surface-adr-0014-openfoam-wsl2-windows-nvidia",
+      "path": "docs/adr/0014-openfoam-wsl2-windows-nvidia.html",
+      "title": "0014 Openfoam Wsl2 Windows Nvidia",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "adr-0014-openfoam-wsl2-windows-nvidia"
+    },
+    {
+      "id": "surface-adr-0015-studio-primary-shell-and-durable-envelope",
+      "path": "docs/adr/0015-studio-primary-shell-and-durable-envelope.html",
+      "title": "0015 Studio Primary Shell And Durable Envelope",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "adr-0015-studio-primary-shell-and-durable-envelope"
+    },
+    {
+      "id": "surface-adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport",
+      "path": "docs/adr/0016-paraview-free-wsl2-flow-and-skia-3d-viewport.html",
+      "title": "0016 Paraview Free Wsl2 Flow And Skia 3D Viewport",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport"
+    },
+    {
+      "id": "surface-adr-0017-tier1-coupled-composite-beam-stiffness-sizing",
+      "path": "docs/adr/0017-tier1-coupled-composite-beam-stiffness-sizing.html",
+      "title": "0017 Tier1 Coupled Composite Beam Stiffness Sizing",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "adr-0017-tier1-coupled-composite-beam-stiffness-sizing"
     },
     {
       "id": "surface-adr-0018-hybrid-multi-section-wing-strategy-and-goal-seeking",
@@ -35017,6 +35221,14 @@ window.DOCS_INDEX = {
       "artifactId": "proposal-gpu-realtime-flow-visualization"
     },
     {
+      "id": "surface-adr-gpu-solver-time",
+      "path": "docs/adr/gpu-solver-time.html",
+      "title": "Gpu Solver Time",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "adr-gpu-solver-time"
+    },
+    {
       "id": "surface-coordination-gpu-wing-continuation-2026-12-17",
       "path": "docs/coordination/gpu-wing-continuation-2026-12-17.html",
       "title": "Gpu Wing Continuation 2026 12 17",
@@ -35463,6 +35675,14 @@ window.DOCS_INDEX = {
       "artifactId": "mockup-solver-setup"
     },
     {
+      "id": "surface-architecture-solver-time",
+      "path": "docs/architecture/solver-time.html",
+      "title": "Solver Time",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "architecture-solver-time"
+    },
+    {
       "id": "surface-mockups-status-bar",
       "path": "docs/mockups/status-bar.html",
       "title": "Status bar — where reports go",
@@ -35631,5 +35851,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "3336e64eaec3586cfdc1c3f4002df0014c40c97cce5fabf1b12044982a1b952b"
+  "graphSha256": "bd1d4b4a5e270a71f571a7dbe96093ae225a65537cdad573d407c79874695d07"
 };
