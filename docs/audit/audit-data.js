@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T14:36:31Z",
+  "generated": "2026-12-29T15:11:00Z",
   "audit": [
     {
       "actor": null,
@@ -57990,6 +57990,33 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB15NKBA4CM33EA511GX0HA5",
+      "shortname": "gv-r2b-stale-documents",
+      "datetime": "2026-12-29T15:11:00Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/gv-r2b-stale-documents into main",
+      "summary": "Ruling 382 D2 and D6: the proof PII gate now catches Git-bash home paths (25 caught, 28 clean); every Verified line of the earlier architecture documents re-read (76 rows: 26 supported, 49 imprecise, 1 wrong, all 50 fixed) and one removed decision line restored; ADR-0014 Amendment 1 (the structured C-grid is the wing route, with its limits and the survey counts at their real scope) and ADR-0016 Amendment 1; ADR-0015/0016/0017 body status lines; FR-235 to FR-240 opened. Read by a Fable citation reader (115 rows opened over two rounds, final PASS), the CFD lens (veto cleared) and a Grok physics read confirmed 23 of 24 by Claude. recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Fix the stale items the architecture documents list, and close the PII gate gap, with every Verified citation opened by a non-author",
+      "done_when": "The branch is on main with the readiness ring green, check-architecture-docs and check-docs exit 0, and no reader's must-fix open",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T14:51:27Z",
+      "duration_seconds": 1173.0
     }
   ],
   "changes": [
@@ -63507,6 +63534,33 @@ window.AUDIT_DATA = {
       "to": "fable-owner-8w",
       "kind": "decision-request",
       "ref": "req-01MB132HDWSCXF7KPGQB9TP8JN",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB13PZ7EQK8CT19HBNAYJTRB",
+      "ts": "2026-12-29T14:36:48Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB13PZ6ZSVJTVGAPCP5D51SD",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB159W1QKNTYHQ215FKDGHS6",
+      "ts": "2026-12-29T15:04:36Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB159W1CT1EBNZQSBM6C2JVN",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB159WH7D0PMB8N6CT2YH6VF",
+      "ts": "2026-12-29T15:04:36Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB159WGQ2GJQAZBRBDJEXTSP",
       "session": "opus-coord-8w"
     }
   ]
