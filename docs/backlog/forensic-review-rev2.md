@@ -16,6 +16,8 @@ summary: >-
   at main ebc1d036 (6 closed or struck, 13 partial, 4 in flight, 12 deferred, 13 open) and 11 new items, FR-049..FR-059
   (1 fixed, 3 P1, 5 P2, 2 P3). The largest new risk is FR-057: no 3D meshing route passes the gate at the wing's sharp
   trailing edge. New items are proposed until triage, except FR-049, which the loop fixed at 254ccf75.
+review-suggested:
+  - { by: forensic-review-rev2, on: 2026-12-29, reason: "superseded by forensic-review-rev3 (2026-12-29); its backlog rows are not a reliable status record (FR-219)" }
 ---
 
 # Backlog: forensic review rev2

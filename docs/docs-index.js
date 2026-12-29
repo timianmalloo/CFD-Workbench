@@ -8469,7 +8469,7 @@ window.DOCS_INDEX = {
       "path": "docs/reviews/forensic-review-rev2.md",
       "title": "Forensic review rev2 - where the Ruling 310 loop stood after the host reboot (main ebc1d036 to 254ccf75)",
       "type": "doc",
-      "status": "in-review",
+      "status": "superseded",
       "owner": "@timianmalloo",
       "phase": "review",
       "reviewBy": "2027-01-08",
@@ -8504,7 +8504,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "cf75be43575e56f8dc20d6c055d4523daa15db7c625e3d688bcd61200e5176f6"
+      "sourceSha256": "e58be3654835511dcff08a885d0b59610939c38e554475ffcf72e456b68ebd0b"
     },
     {
       "id": "forensic-review-rev2-backlog",
@@ -8515,7 +8515,13 @@ window.DOCS_INDEX = {
       "owner": "@timianmalloo",
       "phase": "review",
       "reviewBy": "2027-01-08",
-      "reviewSuggested": [],
+      "reviewSuggested": [
+        {
+          "by": "forensic-review-rev2",
+          "on": "2026-12-29",
+          "reason": "superseded by forensic-review-rev3 (2026-12-29); its backlog rows are not a reliable status record (FR-219)"
+        }
+      ],
       "summary": "The rev2 backlog, taken on 2026-12-09 after the host reboot. It holds the per-item status of rev1's FR-001..FR-048 at main ebc1d036 (6 closed or struck, 13 partial, 4 in flight, 12 deferred, 13 open) and 11 new items, FR-049..FR-059 (1 fixed, 3 P1, 5 P2, 2 P3). The largest new risk is FR-057: no 3D meshing route passes the gate at the wing's sharp trailing edge. New items are proposed until triage, except FR-049, which the loop fixed at 254ccf75.",
       "tags": [
         "backlog",
@@ -8540,7 +8546,92 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "71a468145ebe2f21e73ac7ea3d329f1f9112f9757acd3f82e6163a62dee5c35a"
+      "sourceSha256": "9ce5b62f2c3bf70281bc78debb2c39d9dd1fc802a6baa39fc601b5ded1d6cda3"
+    },
+    {
+      "id": "forensic-review-rev3",
+      "path": "docs/reviews/forensic-review-rev3.md",
+      "title": "Forensic review rev3 - the solver side, the council and the /solve setup (main 0eb9f4ef)",
+      "type": "doc",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "review",
+      "reviewBy": "2027-01-28",
+      "reviewSuggested": [],
+      "summary": "A forensic review of CFD-Workbench at main 0eb9f4ef, 812 commits after rev2, weighted to the solver side. The baseline is green, but the product does not yet meet the owner's bar of a snap-of-the-finger OpenFOAM run: the /solve setup skips questions after a Live GPU hand-off, a crash mid-solve leaves no log and no resume, and the mesher passes about half of ordinary wings. It records 33 new items in FR-196..FR-234, nine of them P1, ranks options for the AI council and for cutting RANS runs, and gives a staged SU2 plan that starts with a spike.",
+      "tags": [
+        "forensic-review",
+        "openfoam",
+        "meshing",
+        "council",
+        "optimization",
+        "su2",
+        "solve-setup",
+        "governance"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev2",
+          "rel": "supersedes"
+        },
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "plan-forensic-review-rev3-and-ui-critique",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2026-12-29",
+          "rel": "relates-to"
+        },
+        {
+          "to": "defect-classes",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "2. Recovered system map",
+          "mermaid": "flowchart LR\n  user([Foil designer]) --> desktop[Desktop: Avalonia shell, Studio, CAD, Run, Results]\n  user --> cli[Cli: studio cmd, cfd-run, optimize, solver-setup]\n  desktop --> analysis[Analysis: CfdRun, Studio, WingDesign, Optimization, NeuralFoil, LiveGpu, SolverSetup, Assistant]\n  cli --> analysis\n  analysis --> core[Core: FoilDSL, geometry, CfdRun case model, mesher, gates, Assistant contracts]\n  desktop --> persistence[Persistence: project store, credential store]\n  analysis --> persistence\n  analysis -->|wsl.exe, argv only| wsl[(WSL2 distro: OpenFOAM ESI v2512, 16 MPI ranks)]\n  analysis -->|HTTPS, BYOK| llm[(Anthropic, OpenAI, Google, xAI)]\n  persistence --> cred[(Windows Credential Manager)]"
+        }
+      ],
+      "sourceSha256": "3ba01a512ce99915a5b857af30cac11268d40c6f36d0a612fc558f1e1d1fda39"
+    },
+    {
+      "id": "forensic-review-rev3-backlog",
+      "path": "docs/backlog/forensic-review-rev3.md",
+      "title": "Forensic review rev3 backlog - FR-196..FR-234 (solver side, council, /solve setup)",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "review",
+      "reviewBy": "2027-01-28",
+      "reviewSuggested": [],
+      "summary": "The proposed backlog from forensic review rev3 at main 0eb9f4ef: 33 new items inside FR-196..FR-234, in four phases, nine at P1 and none at P0, after an adversarial gate merged six and demoted four. Each row carries its evidence, the smallest remediation, an acceptance check and its oracle, an owner and the next skill. Every row is proposed and waits for human triage.",
+      "tags": [
+        "forensic-review",
+        "backlog",
+        "openfoam",
+        "meshing",
+        "council",
+        "optimization",
+        "su2"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev3",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev2-backlog",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "eb65bf801d8616feceebbc1505f7f2beb01e3c2dc999c138a07b6e069bb39ebd"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -9416,6 +9507,44 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "d40fef2158e997b9ae4658dac9da63f9531003c95d4c51fff4123a022112df54"
+    },
+    {
+      "id": "plan-forensic-review-rev3-and-ui-critique",
+      "path": "docs/plans/forensic-review-rev3-and-ui-critique.md",
+      "title": "Execution graph - forensic review rev3 and the UI critique (2026-12-29)",
+      "type": "doc",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-31",
+      "reviewSuggested": [],
+      "summary": "The bounded execution graph for one turn that runs /forensicreview rev3 on main 0eb9f4ef and then a /ui-design critique. Six read-only reviewers fan out over loosely coupled subsystems, the /solve grilling trace stays with the lead, one adversarial gate attacks the draft, and the UI critique consumes the review.",
+      "tags": [
+        "execution-graph",
+        "forensic-review",
+        "ui-design",
+        "openfoam",
+        "council",
+        "su2"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev2",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2026-12-29",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Optimized graph",
+          "mermaid": "flowchart LR\n  N0 --> N1 & N2 & R1 & R2 & R3 & R4 & R5 & R6\n  N1 & N2 & R1 & R2 & R3 & R4 & R5 & R6 --> J1 --> G1 --> W1 --> U1 --> A1"
+        }
+      ],
+      "sourceSha256": "db0be49111c23544b341be7fcb361814cdafb2dac0216a105e13e31c20fda0b1"
     },
     {
       "id": "plan-gpu-solver-time",
@@ -13991,6 +14120,51 @@ window.DOCS_INDEX = {
       "sourceSha256": "426d90f6b43f8a45b114ad7493ea5c89470c88938543d88031149512c7e50eec"
     },
     {
+      "id": "ui-review-studio-solve-and-shell",
+      "path": "docs/reviews/ui-studio-solve-and-shell.md",
+      "title": "UI review - Studio, the /solve setup and the shell: usability, discovery and approachability",
+      "type": "doc",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "review",
+      "reviewBy": "2027-03-29",
+      "reviewSuggested": [],
+      "summary": "A source-based review of CFD Studio, the /solve setup and the shell at main 0eb9f4ef, grounded in one recorded session of the owner. Verdict BLOCK: the path from a brief to a 3D result has three dead ends, eight jobs have two or more homes, and two accessibility findings wait for a Narrator pass. The highest-leverage fix is that a Live GPU hand-off into the /solve setup answers no question. It ends in a 32-row punchlist.",
+      "tags": [
+        "ui-review",
+        "ux",
+        "accessibility",
+        "studio",
+        "solve-setup",
+        "council",
+        "punchlist"
+      ],
+      "links": [
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "documents"
+        },
+        {
+          "to": "mockup-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "forensic-review-rev3",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "66e804827d9f4fa3f8fbe2f86e77eedf19a8c2ba113e652deae016af0ed3cfbe"
+    },
+    {
       "id": "kb-hw-glossary",
       "path": "docs/knowledge/hydrofoil-workbench/glossary.md",
       "title": "Hydrofoil workbench glossary",
@@ -16841,6 +17015,48 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "e32d6a81b04806a3c400ea59b416efe3f8b0da24bf0cfd3da08814f969a65b2f"
+    },
+    {
+      "id": "coordination-eight-waves-rev3",
+      "path": "docs/coordination/eight-waves-rev3.md",
+      "title": "Coordination plan - the eight waves after forensic review rev3",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-28",
+      "reviewSuggested": [],
+      "summary": "The division of work for the eight waves that follow forensic review rev3: seven path-owning tracks in three rounds, at most four writers of which two may build, with one join, one solver and one Desktop focus at a time. A Fable 5.2 Owner at xhigh rules every decision, an Opus 5.6 Coordinator verifies and orders joins, and tracks run on Claude Code and on Antigravity with Gemini Neon and Helium. Seven items need the human and are handed back.",
+      "tags": [
+        "coordination",
+        "worktrees",
+        "parallelism",
+        "forensic-review",
+        "openfoam",
+        "meshing",
+        "council",
+        "su2"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "implements"
+        },
+        {
+          "to": "forensic-review-rev3",
+          "rel": "relates-to"
+        },
+        {
+          "to": "ui-review-studio-solve-and-shell",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2026-12-29",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "c73fb89f8acbfde68db405afde26171634118be4ee2d434c5c04fb8417f53e5d"
     },
     {
       "id": "coordination-gpu-solver-time",
@@ -34552,6 +34768,14 @@ window.DOCS_INDEX = {
       "artifactId": "dream-diary"
     },
     {
+      "id": "surface-coordination-eight-waves-rev3",
+      "path": "docs/coordination/eight-waves-rev3.html",
+      "title": "Eight Waves Rev3",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-eight-waves-rev3"
+    },
+    {
       "id": "surface-mockups-export",
       "path": "docs/mockups/export.html",
       "title": "Export Dialog",
@@ -34590,6 +34814,30 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "forensic-review-rev2"
+    },
+    {
+      "id": "surface-backlog-forensic-review-rev3",
+      "path": "docs/backlog/forensic-review-rev3.html",
+      "title": "Forensic Review Rev3",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "forensic-review-rev3-backlog"
+    },
+    {
+      "id": "surface-reviews-forensic-review-rev3",
+      "path": "docs/reviews/forensic-review-rev3.html",
+      "title": "Forensic Review Rev3",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "forensic-review-rev3"
+    },
+    {
+      "id": "surface-plans-forensic-review-rev3-and-ui-critique",
+      "path": "docs/plans/forensic-review-rev3-and-ui-critique.html",
+      "title": "Forensic Review Rev3 And Ui Critique",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "plan-forensic-review-rev3-and-ui-critique"
     },
     {
       "id": "surface-proposals-gpu-accelerated-simulation",
@@ -35143,6 +35391,14 @@ window.DOCS_INDEX = {
       "artifactId": "ui-review-seamless-workflow-explain"
     },
     {
+      "id": "surface-reviews-ui-studio-solve-and-shell",
+      "path": "docs/reviews/ui-studio-solve-and-shell.html",
+      "title": "Ui Studio Solve And Shell",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "ui-review-studio-solve-and-shell"
+    },
+    {
       "id": "surface-mockups-w2-save-picker",
       "path": "docs/mockups/w2-save-picker.html",
       "title": "W-2 Save Picker",
@@ -35199,5 +35455,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "5455f60b6e2821e07e437304330b28d6035b1a786851fcf7dfb5d483ef363f19"
+  "graphSha256": "3a681a60eab02079e4571e91ec017a01605108ec1910e3408b8c13c15145819e"
 };
