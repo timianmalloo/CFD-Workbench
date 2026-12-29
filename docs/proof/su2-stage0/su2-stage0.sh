@@ -6,14 +6,16 @@
 # a      OpenFOAM v2512 stock adjoint tutorial (solver load)
 # b      one SU2 v8.5.0 build attempt with AD (compile load); one retry only, after a tool is put in <scratch>/tools
 # c      the ruled SU2 incompressible RANS SA adjoint regression case (solver load; needs b)
-# check  validates the note's four answers, bounds and seconds used: check [note]
-# pkg <name> | regime <cfg> | match <log> | pin <name> <value> | stub <seconds>   run one guard alone (no solver,
-# no compile)
+# check  validates the note's four answers, bounds, seconds used and the figures in run-extract.txt: check [note] [extract]
+# selftest  runs the guards of cell and check on stub input (no solver, no compile, no scratch folder)
+# pkg <name> | regime <cfg> | match <log> | pin <name> <value> | cell <csv> <column> <first|last> | stub <seconds>
+#        run one guard alone (no solver, no compile)
 set -eo pipefail
 
 W=${W:-/var/tmp/cfdw-xs-r1}
 LOGS=$W/logs
 NOTE=$(dirname "$0")/README.md
+EXTRACT=$(dirname "$0")/run-extract.txt
 SU2_TAG=v8.5.0
 # What the run of 2026-12-29 fetched; fetch fails on anything else.
 SU2_COMMIT=12eb826f049ef7f67df974dfcb44cf36ee07c0f8
@@ -246,6 +248,29 @@ part_c() {
     return "$status"
 }
 
+# extract_value <extract> <key>: the text after "key: ", or Not recorded
+extract_value() { sed -n "s/^$2: //p" "$1" 2>/dev/null | tr -d "\r" | grep . || echo "Not recorded"; }
+
+# The figures of the note that come from the run's own files equal the committed extract, or read "not checked".
+figures() {
+    local note=$1 extract=$2 bad=0 csv label want row
+    csv=$(mktemp)
+    { extract_value "$extract" "history header"; extract_value "$extract" "history first row"
+      extract_value "$extract" "history last row"; } > "$csv"
+    while IFS='~' read -r label row want; do
+        row=$(grep -m1 -F "| $row |" "$note") || row=
+        if [[ $row == *"$label not checked"* ]]; then echo "$label: not checked"
+        elif [[ $want == *"Not recorded"* || $row != *"$label $want"* ]]; then
+            echo "FAIL: the note's \"$label\" is not the extract's: $want"; bad=1
+        fi
+    done <<< "history \`Inner_Iter\`~Iterations reached~$(history_cell "$csv" Inner_Iter last),
+\`rms[A_P]\` (log10):~Adjoint residual, first and last~$(history_cell "$csv" 'rms[A_P]' first), then $(history_cell "$csv" 'rms[A_P]' last).
+\`rms[A_nu]\`, ended at~Adjoint residual, first and last~$(history_cell "$csv" 'rms[A_nu]' last) (log10)
+the peak came~Memory per node~$(extract_value "$extract" "peak before end, s") s before the end"
+    rm -f "$csv"
+    return "$bad"
+}
+
 check() {
     local status=0
     awk '
@@ -259,8 +284,14 @@ check() {
             split($0, f, "|"); q = f[2]; a = f[3]; e = f[4]
             gsub(/^ +| +$/, "", q); gsub(/^ +| +$/, "", a); rows++; seen[q]++
             if (a !~ /^(yes|no|Not recorded(: .+)?)$/) { print "FAIL: answer is not yes, no or Not recorded: " q; bad = 1 }
-            else if (a ~ /^(yes|no)$/ && e !~ /`[^`]+\.log`.*exit [0-9]+/) { print "FAIL: no log and exit code: " q; bad = 1 }
-            else if (a == "yes" && e ~ /exit 0*[1-9]/) { print "FAIL: yes beside a failed exit code: " q; bad = 1 }
+            else if (a ~ /^(yes|no)$/) {
+                # Even parts are the code spans; the text after a log name, up to the next span, holds its exit code.
+                logs = 0; parts = split(e, s, "`")
+                for (i = 2; i <= parts; i += 2) if (s[i] ~ /\.log$/) { logs++
+                    if (s[i + 1] !~ /exit [0-9]+/) { print "FAIL: no exit code for " s[i] ": " q; bad = 1 } }
+                if (!logs) { print "FAIL: no log and exit code: " q; bad = 1 }
+            }
+            if (a == "yes" && e ~ /exit 0*[1-9]/) { print "FAIL: yes beside a failed exit code: " q; bad = 1 }
         }
         END {
             for (q in seen) distinct++
@@ -269,9 +300,38 @@ check() {
                 print "FAIL: the bounds are not in the first lines of the note"; bad = 1 }
             exit bad
         }' "$1" || status=1
+    figures "$1" "$2" || status=1
     echo "seconds used: $(cat "$LEDGER" 2>/dev/null || echo "Not recorded") of $BOX"
     if ((status == 0)); then echo "check: ok"; fi
     return "$status"
+}
+
+# expect <name> <wanted exit> <wanted text> <command...>
+expect() {
+    local name=$1 want=$2 text=$3 got status=0
+    shift 3
+    got=$("$@" 2>&1) || status=$?
+    if ((status == want)) && [[ $got == *"$text"* ]]; then echo "PASS: $name"; return 0; fi
+    echo "FAIL: $name: exit $status, wanted $want with \"$text\"; got: $got"
+    return 1
+}
+
+selftest() {
+    local bad=0 tmp
+    tmp=$(mktemp -d)
+    # Standard input stays open and sends nothing: without the guard in history_cell awk waits here, and exit 124 is the red.
+    expect "a missing history reads Not recorded with standard input open" 0 "Not recorded" \
+        timeout 5 bash "$0" cell "" Inner_Iter last < <(exec sleep 8) || bad=1
+    sed 's/`su2-build-1.log`, exit 0/`su2-build-1.log`/' "$NOTE" > "$tmp/no-code.md"
+    expect "a yes whose second log names no exit code fails" 1 "no exit code for su2-build-1.log: Does SU2 with AD build here?" \
+        bash "$0" check "$tmp/no-code.md" "$EXTRACT" || bad=1
+    sed 's/`su2-build-1.log`, exit 0/`su2-build-1.log`, exit 1/' "$NOTE" > "$tmp/failed.md"
+    expect "a yes beside a failed exit code fails" 1 "yes beside a failed exit code: Does SU2 with AD build here?" \
+        bash "$0" check "$tmp/failed.md" "$EXTRACT" || bad=1
+    expect "a missing extract fails" 1 "is not the extract's" bash "$0" check "$NOTE" "$tmp/absent.txt" || bad=1
+    expect "the note passes" 0 "check: ok" bash "$0" check "$NOTE" "$EXTRACT" || bad=1
+    rm -rf "$tmp"
+    return "$bad"
 }
 
 case ${1:-} in
@@ -279,11 +339,13 @@ case ${1:-} in
     a) part_a ;;
     b) part_b ;;
     c) part_c ;;
-    check) check "${2:-$NOTE}" ;;
+    check) check "${2:-$NOTE}" "${3:-$EXTRACT}" ;;
+    selftest) selftest ;;
+    cell) history_cell "$2" "$3" "$4" ;;
     pkg) not_installed "$2" ;;
     regime) regime "$2" ;;
     match) reference_match "$2" ;;
     pin) pin "$2" "$3" ;;
     stub) timed stub sleep 60 sleep "$2" ;;
-    *) echo "usage: $0 fetch|a|b|c|check [note]|pkg <name>|regime <cfg>|match <log>|pin <name> <value>|stub <seconds>" >&2; exit 2 ;;
+    *) echo "usage: $0 fetch|a|b|c|check [note] [extract]|selftest|pkg <name>|regime <cfg>|match <log>|pin <name> <value>|cell <csv> <column> <first|last>|stub <seconds>" >&2; exit 2 ;;
 esac
