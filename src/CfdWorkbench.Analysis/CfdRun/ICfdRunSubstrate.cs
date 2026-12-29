@@ -112,6 +112,9 @@ public interface ICfdRunSubstrate
 /// </summary>
 public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
 {
+    /// <summary>How long a cancelled solve may take to write its last state and stop by itself before it is terminated.</summary>
+    internal static readonly TimeSpan WriteNowWait = TimeSpan.FromSeconds(5);
+
     private readonly SolverLauncher launcher;
     private readonly IProcessRunner processRunner;
     private readonly SetupOs hostOs;

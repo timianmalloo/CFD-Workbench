@@ -51,6 +51,10 @@ public sealed class CfdCasePipelineService
         this.clock = clock ?? TimeProvider.System;
     }
 
+    /// <summary>FR-210: the solver ended cleanly, but its output (the build banner and the bounding messages) was not captured.</summary>
+    public const string SolverOutputLost =
+        "The solver's output was not captured, so its build and its turbulence limits could not be checked. There is no result; the case files are kept."; // COPY-2000
+
     /// <summary>Where the staged case carries the wing surface that system/snappyHexMeshDict refers to.</summary>
     public const string WingStlPath = "constant/triSurface/wing.stl";
 
