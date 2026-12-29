@@ -1,0 +1,148 @@
+---
+id: architecture-entry
+title: "CFD-Workbench architecture (as built at 1a2cfc28)"
+type: architecture
+status: in-review
+owner: "@timianmalloo"
+phase: architecture — FR-229 sweep
+tags: [architecture, openfoam, wsl2, studio, council, live-gpu, as-built]
+links:
+  - { to: architecture-application, rel: relates-to }
+  - { to: architecture-cfd-studio, rel: relates-to }
+  - { to: architecture-ai-multi-section-wing-goal-seeking, rel: relates-to }
+  - { to: architecture-cad-export-kernel, rel: relates-to }
+  - { to: architecture-multi-model-rigor-council, rel: relates-to }
+  - { to: architecture-solver-time, rel: relates-to }
+  - { to: adr-0014-openfoam-wsl2-windows-nvidia, rel: depends-on }
+  - { to: adr-0015-studio-primary-shell-and-durable-envelope, rel: depends-on }
+  - { to: adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport, rel: depends-on }
+  - { to: adr-0017-tier1-coupled-composite-beam-stiffness-sizing, rel: depends-on }
+  - { to: adr-0018-hybrid-multi-section-wing-strategy-and-goal-seeking, rel: depends-on }
+  - { to: adr-0019-google-gemini-byok-and-settings-v2, rel: depends-on }
+  - { to: adr-0020-compute-mediated-multi-model-rigor-council, rel: depends-on }
+review-by: 2027-06-29
+summary: >-
+  Entry architecture document recovered from source at commit 1a2cfc28 (Windows x64 and ARM64,
+  .NET 10.0.402, Avalonia 11.3.14). Summarizes the five containers, OpenFOAM, WSL2, Studio,
+  Multi-Model Rigor Council, Live GPU tier, and known document-vs-code drift.
+---
+
+# Architecture: CFD-Workbench (as built at `1a2cfc28`)
+
+- **Status:** In review (`FR-229`)
+- **Base commit read:** `1a2cfc284631de776d1a6c4a921bbd90ce471355` (`1a2cfc28`)
+- **Targets:** Windows x64 and Windows ARM64 only (Ruling 310 D1).
+- **Related architecture documents:** [application.md](architecture/application.md), [cfd-studio.md](architecture/cfd-studio.md), [ai-multi-section-wing-goal-seeking.md](architecture/ai-multi-section-wing-goal-seeking.md), [cad-export-kernel.md](architecture/cad-export-kernel.md), [multi-model-rigor-council.md](architecture/multi-model-rigor-council.md), [solver-time.md](architecture/solver-time.md).
+- **Related ADRs (0014–0020):** [ADR-0014](adr/0014-openfoam-wsl2-windows-nvidia.md), [ADR-0015](adr/0015-studio-primary-shell-and-durable-envelope.md), [ADR-0016](adr/0016-paraview-free-wsl2-flow-and-skia-3d-viewport.md), [ADR-0017](adr/0017-tier1-coupled-composite-beam-stiffness-sizing.md), [ADR-0018](adr/0018-hybrid-multi-section-wing-strategy-and-goal-seeking.md), [ADR-0019](adr/0019-google-gemini-byok-and-settings-v2.md), [ADR-0020](adr/0020-compute-mediated-multi-model-rigor-council.md).
+
+## Containers
+
+```mermaid
+flowchart LR
+  user([Foil designer]) --> desktop["Desktop (WinExe, Avalonia 11.3.14)"]
+  user --> cli["Cli (Exe)"]
+  desktop --> cli
+  desktop --> analysis["Analysis (library)"]
+  cli --> analysis
+  cli --> persistence["Persistence (library)"]
+  cli --> core["Core (library)"]
+  analysis --> core
+  persistence --> core
+  analysis --> wsl["WSL2: OpenFOAM ESI v2512"]
+  analysis --> byok["HTTPS BYOK providers"]
+  analysis --> d3d["D3D11 DirectCompute (Live GPU)"]
+  persistence --> cred["Windows Credential Manager"]
+```
+
+| Claim | Citation | Confidence |
+|---|---|---|
+| `CfdWorkbench.Core` references no project and pins `Blake3` `2.2.1` and `Rhino3dm` `8.35.0` (117 files, 59,113 lines) | `src/CfdWorkbench.Core/CfdWorkbench.Core.csproj:9` (`Blake3`); `src/CfdWorkbench.Core/CfdWorkbench.Core.csproj:10` (`Rhino3dm`) | Verified |
+| `CfdWorkbench.Desktop` pins `Avalonia.Desktop` `11.3.14` and `Dock.Avalonia` `11.3.12.1` (163 files, 81,597 lines) | `src/CfdWorkbench.Desktop/CfdWorkbench.Desktop.csproj:14` (`Avalonia.Desktop`); `src/CfdWorkbench.Desktop/CfdWorkbench.Desktop.csproj:16` (`Dock.Avalonia`) | Verified |
+| `.NET` SDK pin is `10.0.402` with `rollForward: latestPatch` | `global.json:1` (`10.0.402`) | Verified |
+| `CfdWorkbench.Analysis` calls no `Core` edit verb or `ProfileAt` (enforced via PE metadata) (116 files, 39,734 lines) | `tests/CfdWorkbench.Analysis.Tests/ArchitectureTests.cs:11` (`ArchitectureTests`) | Verified |
+| `CfdWorkbench.Persistence` uses handle-relative Windows atomic rename without a `System.IO` fallback (14 files, 5,292 lines) | `src/CfdWorkbench.Persistence/WindowsProjectStore.cs:19` (`WindowsProjectStore`) | Verified |
+| `CfdWorkbench.Cli` (`6,001` lines across `14` files) shares `Analysis`, `Core`, and `Persistence` with `Desktop` | `src/CfdWorkbench.Cli/CfdRunVerb.cs:57` (`mesherName`) | Verified |
+
+## OpenFOAM
+
+| Claim | Citation | Confidence |
+|---|---|---|
+| `CfdCasePipelineService` refuses any backend other than `OpenFoamEsi` with `CFD-BACKEND-UNSUPPORTED` | `src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs:142` (`CfdBackendKind.OpenFoamEsi`); `src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs:144` (`CFD-BACKEND-UNSUPPORTED`) | Verified |
+| `OpenFoamCaseEmitter` pins `Revision = 3`, `SpaldingRevision = 4`, and a 25-entry `TypesAllowed` set including `nutUSpaldingWallFunction` | `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:19` (`Revision = 3`); `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:21` (`SpaldingRevision = 4`); `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:33` (`nutUSpaldingWallFunction`) | Verified |
+| `StructuredWingMesh` is the pure-Core 3D structured C-grid wing mesher at `Revision = 4` | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:56` (`class StructuredWingMesh`); `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:68` (`Revision = 4`) | Verified |
+| `StructuredWingMesh.FlatTipLoftSource` normalizes `tip rounded` to `tip open` for the flat loft cap | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:358` (`FlatTipLoftSource`); `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:363` (`PatchTipCap`) | Verified |
+| `StructuredCase` fixes parallel wing solves at `Ranks = 16` | `src/CfdWorkbench.Core/CfdRun/StructuredCase.cs:22` (`Ranks = 16`) | Verified |
+| `MeshGateEvaluator` evaluates mesh metrics against gate options before solving | `src/CfdWorkbench.Core/CfdRun/MeshGateEvaluator.cs:47` (`class MeshGateEvaluator`); `src/CfdWorkbench.Core/CfdRun/MeshGateEvaluator.cs:88` (`EvaluateMeshGate`) | Verified |
+| `CfdRunStateMachine` requires residual drop, stationarity, zero turbulence bounding, settled drift, and `!RanToIterationLimit` | `src/CfdWorkbench.Core/CfdRun/CfdRunStateMachine.cs:218` (`CriterionMet`) | Verified |
+| `Su2CaseEmitter` exists in Core as a config emitter, unused on the active OpenFOAM pipeline | `src/CfdWorkbench.Core/CfdRun/Su2CaseEmitter.cs:11` (`class Su2CaseEmitter`) | Verified |
+| `CfdOutputHarvester.CountTurbulenceBounding` parses bounding counts from captured solver stdout; empty stdout skips the banner check in `CfdCasePipelineService` | `src/CfdWorkbench.Analysis/CfdRun/CfdOutputHarvester.cs:538` (`CountTurbulenceBounding`); `src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs:444` (`IsNullOrWhiteSpace`) | Verified |
+| `ResumeFromCheckpointAsync` and `RecoverInterruptedRunsAsync` have no callers outside their definitions in `src/` | `src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs:310` (`ResumeFromCheckpointAsync`); `src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs:382` (`RecoverInterruptedRunsAsync`) | Verified |
+| `StructuredWingMesh.cs` far-field geometry uses `rootChord` while `LocalCfdRunSubstrate.BuildMetrics` divides by `w.MaxX - w.MinX` | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:459` (`rootChord`); `src/CfdWorkbench.Analysis/CfdRun/ICfdRunSubstrate.cs:430` (`w.MaxX - w.MinX`) | Verified |
+
+## WSL
+
+| Claim | Citation | Confidence |
+|---|---|---|
+| `RouteCatalogue` sets neutral distro name `cfdw-openfoam2512` and keeps `cfdw-openfoam2512-arm64` as legacy fallback | `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:30` (`WslDistroName`); `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:33` (`LegacyArm64WslDistroName`) | Verified |
+| `SolverLauncherPolicy` writes `allowSystemOperations 0` and `stopAtWriteNowSignal 30` into the app-owned HOME `controlDict` | `src/CfdWorkbench.Core/SolverSetup/SolverLauncherPolicy.cs:79` (`allowSystemOperations 0`); `src/CfdWorkbench.Core/SolverSetup/SolverLauncherPolicy.cs:85` (`stopAtWriteNowSignal 30`) | Verified |
+| `LocalCfdRunSubstrate` stages cases exclusively under `runs/<runKey>/`, defaults to `RouteCatalogue.WslDistroName`, and writes step logs after the process exits | `src/CfdWorkbench.Analysis/CfdRun/ICfdRunSubstrate.cs:113` (`class LocalCfdRunSubstrate`); `src/CfdWorkbench.Analysis/CfdRun/ICfdRunSubstrate.cs:134` (`RouteCatalogue.WslDistroName`); `src/CfdWorkbench.Analysis/CfdRun/ICfdRunSubstrate.cs:478` (`TryWriteLog`) | Verified |
+| `CfdSubstrateQualification` requires Windows plus a WSL 2 distro entry matching the picked candidate | `src/CfdWorkbench.Analysis/CfdRun/CfdRunSubstrateFactory.cs:59` (`RunDistro`); `src/CfdWorkbench.Analysis/CfdRun/CfdRunSubstrateFactory.cs:72` (`Qualify`) | Verified |
+| `SystemProcessRunner` launches executables via `ProcessStartInfo` argv without shell execution | `src/CfdWorkbench.Analysis/SolverSetup/SolverLauncher.cs:34` (`class SystemProcessRunner`) | Verified |
+| `SolverLauncher.PrepareExclusiveRunDirectory` refuses symlinks and creates an owned run directory | `src/CfdWorkbench.Analysis/SolverSetup/SolverLauncher.cs:178` (`PrepareExclusiveRunDirectory`) | Verified |
+| `SolverSetupService` manages host surveys and setup execution under `Analysis/SolverSetup` | `src/CfdWorkbench.Analysis/SolverSetup/SolverSetupService.cs:15` (`class SolverSetupService`) | Verified |
+
+## Studio
+
+| Claim | Citation | Confidence |
+|---|---|---|
+| `Envelope` carries optional `Analysis` and `Studio` records inside the `.cfdw.json` project document | `src/CfdWorkbench.Core/AuthoringSession.cs:30` (`AnalysisRecords? Analysis`); `src/CfdWorkbench.Core/AuthoringSession.cs:48` (`StudioSessionRecord? Studio`) | Verified |
+| `StudioSessionRecord` stores Type-2 `FoilReq2VersionRecord` and `SimReqVersionRecord` snapshots | `src/CfdWorkbench.Core/Studio/StudioContracts.cs:498` (`StudioSessionRecord`) | Verified |
+| `StiffnessSizingEngine` evaluates a 20-element coupled bend–twist beam in pure Core | `src/CfdWorkbench.Core/Studio/StiffnessSizingEngine.cs:12` (`ElementCount = 20`) | Verified |
+| `StudioOrchestrator` drives the Studio workflow and four-slot `/solve` setup draft | `src/CfdWorkbench.Analysis/Studio/StudioOrchestrator.cs:171` (`class StudioOrchestrator`); `src/CfdWorkbench.Analysis/Studio/StudioOrchestrator.cs:613` (`Step`) | Verified |
+| `StudioSolvePlan` fixes `SurfaceInterval = 500` and `EstimatedMinutesPerPoint = 90` | `src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs:36` (`SurfaceInterval = 500`) | Verified |
+| `StudioInSituStreamer` defaults to a 1-second poll interval over OpenFOAM `postProcessing` files | `src/CfdWorkbench.Analysis/Studio/StudioInSituStreamer.cs:15` (`TimeSpan.FromSeconds(1)`) | Verified |
+| `FlowArtifactExtractor` reads OpenFOAM outputs into `FlowArtifactBundle` | `src/CfdWorkbench.Analysis/Studio/FlowArtifactExtractor.cs:18` (`FlowExtractionRequest`) | Verified |
+| `StudioWorkspaceView` and `StudioFlowViewportControl` (SkiaSharp) implement the Studio UI under `Desktop/Studio` | `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.axaml.cs:77` (`class StudioWorkspaceView`); `src/CfdWorkbench.Desktop/Studio/StudioFlowViewportControl.cs:16` (`SkiaSharp`) | Verified |
+| `ShellHost` toggles between Studio and the 7-area Manual Workbench via `SetStudioMode` | `src/CfdWorkbench.Desktop/Shell/ShellHost.cs:1116` (`ToggleStudioMode`) | Verified |
+
+## Council
+
+| Claim | Citation | Confidence |
+|---|---|---|
+| `MultiModelRigorCouncil` runs the four-barrier T3 council with bounded retries and `MaxGoalSeekEvals = 8`, `MaxGoalSeekWallSeconds = 300` | `src/CfdWorkbench.Analysis/WingDesign/MultiModelRigorCouncil.cs:92` (`class MultiModelRigorCouncil`); `src/CfdWorkbench.Analysis/WingDesign/MultiModelRigorCouncil.cs:96` (`MaxGoalSeekEvals = 8`) | Verified |
+| `CouncilComputeBarrier` builds measured receipts and checks thresholds deterministically (LOA-T0) | `src/CfdWorkbench.Analysis/WingDesign/CouncilComputeBarrier.cs:46` (`class CouncilComputeBarrier`) | Verified |
+| Missing Stage-4 convergence reply seals the run as `StoppedByRefusal` | `src/CfdWorkbench.Analysis/WingDesign/MultiModelRigorCouncil.cs:579` (`StoppedByRefusal`) | Verified |
+| `Eligible` checks `Feasible`, `Reviewed`, and standing `HardVeto` findings rather than reading crossed receipts directly | `src/CfdWorkbench.Analysis/WingDesign/MultiModelRigorCouncil.cs:1376` (`Eligible`) | Verified |
+| `OsCredentialStore` stores BYOK keys in Windows Credential Manager (DPAPI) with zero plaintext fallback | `src/CfdWorkbench.Persistence/Assistant/OsCredentialStore.cs:21` (`class OsCredentialStore`) | Verified |
+| `AssistantService` mediates outbound BYOK calls; council telemetry emits eight `wing.council.*` instruments | `src/CfdWorkbench.Analysis/Assistant/AssistantService.cs:19` (`AssistantTelemetryEvent`); `src/CfdWorkbench.Analysis/WingDesign/MultiModelRigorCouncil.cs:73` (`wing.council.runs`) | Verified |
+| Live council benefit over the T1 baseline has not been measured in this review | — | Flagged |
+
+## Live GPU tier
+
+The Live GPU tier has **no ADR**. See Drift row 5 and the receipt's `DECISION NEEDED` section.
+
+| Claim | Citation | Confidence |
+|---|---|---|
+| `LiveGpuLbmSimulator` implements a `D3Q19` Regularized Smagorinsky LES fluid explorer with a DirectCompute pipeline and CPU fallback | `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:16` (`class LiveGpuLbmSimulator`) | Verified |
+| `D3d11ComputeContext.TryCreate` creates the optional Direct3D 11 compute device | `src/CfdWorkbench.Analysis/LiveGpu/D3d11ComputeContext.cs:55` (`TryCreate`) | Verified |
+| `LiveGpuModuleInitializer` registers `LiveGpuLbmSimulator` as the default factory provider on assembly load | `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuModuleInitializer.cs:9` (`class LiveGpuModuleInitializer`) | Verified |
+| `LiveGpuLbmSimulator` blends `0.78 * aero.ClSteady + 0.22 * clLbmRaw` for reported `cl` | `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:874` (`0.78 * aero.ClSteady`) | Verified |
+| `StudioWorkspaceView.LiveGpu` prints `Cl` and `Cd` in the status line without the word `qualitative`, and its verify button runs `BuildVerifyInOpenFoamSlashCommand()` | `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.LiveGpu.cs:152` (`BuildVerifyInOpenFoamSlashCommand`); `src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.LiveGpu.cs:854` (`Cl {f.Telemetry.Cl:0.000}`) | Verified |
+| Whether the Live GPU tier should get an accepted ADR or be narrowed to visualization-only awaits an Owner decision | — | Flagged |
+
+## Drift
+
+| Area / Document | Claimed vs as built | Citation | Confidence |
+|---|---|---|---|
+| ADR-0014 mesh route | Decision 3 names `blockMesh` + `snappyHexMesh`, line 108 names `Gmsh` as route of record, `CfdRunVerb.cs` defaults to `"gmsh"`, and the structured wing route is `StructuredWingMesh` (FR-231; **DECISION NEEDED**) | `docs/adr/0014-openfoam-wsl2-windows-nvidia.md:108` (`Gmsh is the route of record`); `src/CfdWorkbench.Cli/CfdRunVerb.cs:57` (`"gmsh"`); `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:56` (`class StructuredWingMesh`) | Verified |
+| ADR-0014 distro name | Decision 1 names `LocalCfdRunSubstrate.DefaultDistro` (`cfdw-openfoam2512-arm64`), while code uses `RouteCatalogue.WslDistroName` (`"cfdw-openfoam2512"`) with `-arm64` legacy fallback | `docs/adr/0014-openfoam-wsl2-windows-nvidia.md:43` (`LocalCfdRunSubstrate.DefaultDistro`); `src/CfdWorkbench.Core/SolverSetup/RouteCatalogue.cs:30` (`WslDistroName`) | Verified |
+| Live GPU tier | No ADR exists for `Analysis/LiveGpu/**`, and the status line prints blended Cl/Cd without a qualitative label (FR-206; **DECISION NEEDED**) | `src/CfdWorkbench.Analysis/LiveGpu/LiveGpuLbmSimulator.cs:874` (`0.78 * aero.ClSteady`) | Verified |
+| ADR-0016 M4 allowlist and write cadence | ADR-0016 cites a 24-type allowlist and `100–250` iteration `in_situ_interval`; code has 25 `TypesAllowed` entries (with `nutUSpaldingWallFunction`) and fixes `SurfaceInterval = 500` (matching `cfd-studio.md` §9) | `docs/adr/0016-paraview-free-wsl2-flow-and-skia-3d-viewport.md:33` (`24-type`); `docs/adr/0016-paraview-free-wsl2-flow-and-skia-3d-viewport.md:37` (`100–250`); `src/CfdWorkbench.Core/CfdRun/OpenFoamCaseEmitter.cs:9` (`25-entry TYPES_ALLOWED`); `src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs:36` (`SurfaceInterval = 500`) | Verified |
+| `cfd-studio.md`, ADR-0015, ADR-0016, ADR-0017 status text | Frontmatter says `status: accepted`, while body headers still read `Draft` or `Proposed` | `docs/architecture/cfd-studio.md:32` (`Status:** Draft`); `docs/adr/0015-studio-primary-shell-and-durable-envelope.md:27` (`Status:** Proposed`); `docs/adr/0016-paraview-free-wsl2-flow-and-skia-3d-viewport.md:26` (`Status:** Proposed`); `docs/adr/0017-tier1-coupled-composite-beam-stiffness-sizing.md:24` (`Status:** Proposed`) | Verified |
+| `cad-export-kernel.md` (`status: proposed`) | Status header says writers exist awaiting `SPIKE-CAD-02`, while §5–§7 and ADR-0013 still read pre-spike; `StepAp203Export` (Option B pure C#) and `Rhino3dmExport` (`Rhino3dm 8.35.0`) exist in Core | `src/CfdWorkbench.Core/StepAp203Export.cs:12` (`class StepAp203Export`); `src/CfdWorkbench.Core/Rhino3dmExport.cs:48` (`class Rhino3dmExport`); `src/CfdWorkbench.Core/CfdWorkbench.Core.csproj:10` (`Rhino3dm`) | Verified |
+| `ai-multi-section-wing-goal-seeking.md` (`draft`) and `multi-model-rigor-council.md` (`draft`) | Architecture docs remain `draft` while ADR-0018, ADR-0019, and ADR-0020 are `accepted` and implemented in `Analysis/WingDesign` | `src/CfdWorkbench.Analysis/WingDesign/MultiModelRigorCouncil.cs:92` (`class MultiModelRigorCouncil`) | Verified |
+| `solver-time.md` (`proposed`) and `adr-gpu-solver-time` (`proposed`) | Calibration architecture remains `proposed`; `Su2CaseEmitter` exists while the active pipeline refuses non-OpenFOAM backends | `src/CfdWorkbench.Analysis/CfdRun/CfdCasePipelineService.cs:142` (`CfdBackendKind.OpenFoamEsi`) | Verified |
+| `application.md` historical text | Older text said Analysis unavailable, adapters absent, and macOS target (reconciled in `application.md` this sweep; §10.6 `⌘Z` and §10.7 `Show in Finder` remain dated historical text) | `docs/architecture/application.md:427` (`⌘Z`); `docs/architecture/application.md:453` (`Show in Finder`) | Verified |
+| `StudioOrchestrator` vs `StudioSolvePlan` duration | Copy says `"about two hours"` while `StudioSolvePlan.EstimatedMinutesPerPoint` is `90` (FR-215) | `src/CfdWorkbench.Analysis/Studio/StudioOrchestrator.cs:672` (`about two hours`); `src/CfdWorkbench.Analysis/Studio/StudioSolvePlan.cs:36` (`EstimatedMinutesPerPoint = 90`) | Verified |
+| `StructuredWingMesh` revision and rounded tip | `Revision = 4` holds while rounded tips are meshed open; `LocalCfdRunSubstrate.BuildMetrics` uses `MaxX - MinX` while far field uses `rootChord` (FR-200/201/202) | `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:68` (`Revision = 4`); `src/CfdWorkbench.Core/CfdRun/StructuredWingMesh.cs:358` (`FlatTipLoftSource`) | Verified |
+| `ADR-0002` and `ADR-0012` past `review-by` | `ADR-0002` is `in-review` (`2026-12-22`); `ADR-0012` is `superseded` (`2026-11-03`); left untouched per Ruling 380 D2 because neither is `accepted` | `docs/adr/0002-foildsl-authority.md:5` (`status: in-review`); `docs/adr/0012-openfoam-backend-macos.md:5` (`status: superseded`) | Verified |
