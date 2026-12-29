@@ -497,8 +497,8 @@ internal static class OptimizationEngineTests
             "at least one perturbed evaluation (index > 0) must be feasible with a distinct SurfaceHash");
         Require(r1.CandidateCount >= 1, "at least 1 Pareto candidate designated");
         var rungCandidate = r1.Experiment.Candidates[0];
-        Require(rungCandidate.LadderRung == "vlm-strip-evaluated", $"the rung names the check that ran: {rungCandidate.LadderRung}");
-        Require(OptimizationCopy.LadderRungLabel(rungCandidate.LadderRung) == "vlm-strip-evaluated (by the search itself; not re-checked)"
+        Require(rungCandidate.LadderRung == "vlm-strip-searched", $"the rung names the check that ran: {rungCandidate.LadderRung}");
+        Require(OptimizationCopy.LadderRungLabel(rungCandidate.LadderRung) == "vlm-strip-searched (by the search itself; not re-checked)"
             && OptimizationCopy.LadderRungLabel("vlm-checked") == OptimizationCopy.LadderRungLabel(rungCandidate.LadderRung), "and no rung number it did not earn, for old and new records");
 
         // P1-A3 regression guard: re-running an already executed optimization refuses with OPT-ALREADY-RUN.

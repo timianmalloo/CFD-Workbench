@@ -36,10 +36,10 @@ internal static class OptimizationStoreTests
         var cand = stored.Experiment.Candidates.Single();
         Require(cand.LadderRung == "vlm-checked", $"with its stored rung: {cand.LadderRung}");
         string saved = Encoding.UTF8.GetString(session.SaveImage());
-        Require(saved.Contains("\"vlm-checked\"", StringComparison.Ordinal) && !saved.Contains("\"vlm-strip-evaluated\"", StringComparison.Ordinal),
+        Require(saved.Contains("\"vlm-checked\"", StringComparison.Ordinal) && !saved.Contains("\"vlm-strip-searched\"", StringComparison.Ordinal),
             "the stored rung is not rewritten");
-        session.RecordOptimizationCandidates(stored.Experiment.Id, [cand with { LadderRung = "vlm-strip-evaluated" }]);
-        Require(session.ReadOptimizations().Single().Experiment.Candidates.Single().LadderRung == "vlm-strip-evaluated", "the new rung is admitted");
+        session.RecordOptimizationCandidates(stored.Experiment.Id, [cand with { LadderRung = "vlm-strip-searched" }]);
+        Require(session.ReadOptimizations().Single().Experiment.Candidates.Single().LadderRung == "vlm-strip-searched", "the new rung is admitted");
         RequireContractError(() => session.RecordOptimizationCandidates(stored.Experiment.Id, [cand with { LadderRung = "cfd-checked" }]), "DOC-SCHEMA");
     }
 
@@ -72,7 +72,7 @@ internal static class OptimizationStoreTests
         var chunks = OptimizationRecords.ChunkBytes(snap.Source);
         Require(chunks.All(c => c.Length <= 1024), "all Base64 chunks <= 1,024 chars");
         var cand = new OptimizationCandidate(
-            Guid.NewGuid().ToString("D"), 0, OptimizationRecords.LadderRungVlmStripEvaluated, "converged", 1,
+            Guid.NewGuid().ToString("D"), 0, OptimizationRecords.LadderRungVlmStripSearched, "converged", 1,
             snap.SurfaceHash, chunks, 1.0, 14.5, 1.2e-4, 0.0, "Eval #0 baseline");
         session.RecordOptimizationCandidates(exp.Id, [cand]);
 
@@ -179,7 +179,7 @@ internal static class OptimizationStoreTests
         session.RecordOptimizationEvaluation(exp.Id, eval0);
 
         string candId = Guid.NewGuid().ToString("D");
-        var cand = new OptimizationCandidate(candId, 0, OptimizationRecords.LadderRungVlmStripEvaluated, "converged", 1,
+        var cand = new OptimizationCandidate(candId, 0, OptimizationRecords.LadderRungVlmStripSearched, "converged", 1,
             mutatedParsed.SurfaceHash!, OptimizationRecords.ChunkBytes(mutatedBytes), 0.96, 15.0, 1.0e-4, -4.0, "Eval #0");
         session.RecordOptimizationCandidates(exp.Id, [cand]);
 
