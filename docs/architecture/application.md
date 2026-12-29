@@ -419,8 +419,8 @@ byte-identical golden master; the rational certificate path is excluded ([note](
 
 ### 10.6 Vertical delivery (M1.2)
 
-**Entry gate (historical 2026-09-26 text; macOS removed by Ruling 310 D1):** M1.2 builds on M1.1 as merged and needs the native rendering/AX proof that Owner Ruling 25 still blocks
-(§ header: `cgWindowNotFound`); M1.2a is the first slice that must pass it. Every slice was originally specified for macOS (`.app`), with Windows deferred (§8); today Windows x64 and Windows ARM64 are the only targets (Ruling 310 D1).
+**Entry gate:** M1.2 builds on M1.1 as merged and needs the native rendering/AX proof that Owner Ruling 25 still blocks (§ header: `cgWindowNotFound`); M1.2a is the first slice that must pass it.
+Every slice is macOS, end to end, demonstrable from the packaged `.app` (unsigned until the release gate) and test-validated. Windows stays deferred (§8). *(Dated 2026-09-26 M1.2 text; macOS was removed as a target by Ruling 310 D1, and Windows x64 and Windows ARM64 are now the only targets.)*
 
 | Slice | User-visible capability | Real vs mocked | Human demo | Automated proof | Unblocks |
 |---|---|---|---|---|---|
