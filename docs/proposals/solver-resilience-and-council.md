@@ -32,6 +32,7 @@ review-suggested:
 > A concurrent session has uncommitted review files in the primary checkout. This proposal does not use them and does not commit them.
 
 - **Status:** Proposed
+- **Directed parts:** On 2026-12-29 the human directed parts of sections 5 to 8 into the eight-waves plan; the directed list is in Ruling 378; the rest remains a proposal.
 - **Date:** 2026-12-29
 - **Companion views:** [Interactive review](solver-resilience-and-council-interactive.html) · [Static render](solver-resilience-and-council.html)
 - **Reads:** [SU2 and GPU time proposal](gpu-accelerated-simulation.md) · [ADR-0014](../adr/0014-openfoam-wsl2-windows-nvidia.md) · [Solver-time spec](../specs/solver-time.md) · [Council proposal](multi-model-rigor-foil-design.md) · [ADR-0020](../adr/0020-compute-mediated-multi-model-rigor-council.md)
