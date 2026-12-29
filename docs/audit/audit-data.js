@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T18:55:33Z",
+  "generated": "2026-12-29T18:59:22Z",
   "audit": [
     {
       "actor": null,
@@ -58305,6 +58305,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T18:52:18Z",
       "duration_seconds": 195.0
+    },
+    {
+      "id": "al-01MB1JQRGC614H75KN4S0CFFVJ",
+      "shortname": "xs-r1b-su2-stage0-followups",
+      "datetime": "2026-12-29T18:59:22Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/xs-r1b-su2-stage0-followups into main",
+      "summary": "Wave 6 (FR-228; Rulings 383, 388 D1 and 389 D4): nine follow-ups of the SU2 stage 0 proof folder - the time-box refusal line, a failed step reports its exit code and last log lines, check fails a yes beside a failed exit code, pin and fetch compare recorded hashes, the HTML view, and the note's figures and sentences as the readers asked. Author Claude Sonnet 5.6 (the round was first written for Codex, which could not start a shell in its sandbox). Read of record by Claude Opus 5.6: PASS-WITH-FOLLOW-UPS, nine of nine items red on the base and green on the head, three mutations red, only the three owned paths changed; three Minor follow-ups are queued in XS r1c by Ruling 389 D4. No solver ran. recount_seconds=0 (docs_only=True).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Make the SU2 stage 0 proof note and script honest about what was measured",
+      "done_when": "The proof script's check verb, check-proof-pii and check-docs exit 0 on main",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T18:56:02Z",
+      "duration_seconds": 200.0
     }
   ],
   "changes": [
