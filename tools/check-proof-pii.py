@@ -303,7 +303,7 @@ def self_test() -> int:
              "print(time.perf_counter() - start)")
     try:
         run = subprocess.run([sys.executable, "-c", child, str(Path(__file__).resolve())], capture_output=True, text=True,
-                             timeout=20, cwd=Path(__file__).resolve().parent)
+                             encoding="utf-8", errors="replace", timeout=20, cwd=Path(__file__).resolve().parent)
         slow = run.returncode != 0 or float(run.stdout) >= 1.0
     except subprocess.TimeoutExpired:
         slow = True

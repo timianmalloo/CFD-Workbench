@@ -181,7 +181,7 @@ def check_graph_source_headroom():
         for case, text in (("no limit", "CONTEXT_LIMITS = {}\n"), ("no number", 'CONTEXT_LIMITS = {"fileBytes": None}\n'), ("no script", None)):
             changed = Path(directory) / f"{case.replace(' ', '-')}.py"
             if text is not None:
-                changed.write_text(text + "def _markdown_candidates(root):\n    return [], []\n", encoding="utf-8")
+                changed.write_text(text + "def _markdown_candidates(root):\n    return [], []\n", encoding="utf-8", newline="\n")
             try:
                 graph_source_headroom(docs, changed)
             except SystemExit:
