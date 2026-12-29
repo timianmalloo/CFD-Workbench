@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T18:59:22Z",
+  "generated": "2026-12-29T19:14:46Z",
   "audit": [
     {
       "actor": null,
@@ -58332,6 +58332,21 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T18:56:02Z",
       "duration_seconds": 200.0
+    },
+    {
+      "id": "al-01MB1KKYV9N9KWJT21RYS6KRP3",
+      "shortname": "thickness: sorry i meant % of chord / side view camber line: selected st…",
+      "datetime": "2026-12-29T19:14:46Z",
+      "session": "prompt-log",
+      "prompt": "thickness: sorry i meant % of chord / side view camber line: selected station as default but there should be a way to look at a \"ship lines view\" of all the camber lines (including the dihedral effect on placement) as a new view that you can toggle in side view (in the single side view or 4 mode view not as section editor)",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
@@ -64020,6 +64035,33 @@ window.AUDIT_DATA = {
       "to": "fable-owner-8w",
       "kind": "decision-request",
       "ref": "req-01MB1JBFJG129YZW00AAFT7DR7",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB1K33M7D3B58P6KKMMMXFEP",
+      "ts": "2026-12-29T19:05:34Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB1J8F2JBAK8CPMH8TE19RC0",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB1K3DEQFCE9W4TXKZQQ76QC",
+      "ts": "2026-12-29T19:05:44Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB1JBFJG129YZW00AAFT7DR7",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB1K6JQFW2ZGKHHBY1E8TG18",
+      "ts": "2026-12-29T19:07:28Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB1K6JPSXBAASBSXKWVTVPCN",
       "session": "opus-coord-8w"
     }
   ]
