@@ -229,7 +229,7 @@ A `HardVeto` stands only on a dimension with a threshold that deterministic code
 
 | Finding dimension | Deterministic threshold (existing source) | Can be `HardVeto`? |
 |---|---|---|
-| `cavitation` | At any brief speed, the governing station's cavitation margin `σ − (−Cp_min) < 0`, with `σ` at that speed and the station's local depth and `−Cp_min` at its trimmed effective angle (`FR-150` §4, `K3D-SEC-09`). A speed with no screen reads not recorded and does not cross. Two rows are screens with no limit: the envelope over section angles 0° to 6° at top speed, and the critical speed | Yes on a brief-speed row; `Major` at most on a screen |
+| `cavitation` | At any brief speed, the governing station's cavitation margin `σ − (−Cp_min) < 0`, with `σ` at that speed and the station's local depth and `−Cp_min` at its trimmed effective angle (`FR-150` §4, `K3D-SEC-09`). A speed with no screen reads not recorded, does not cross and does not clear. Two rows are screens with no limit: the envelope over section angles 0° to 6° at top speed, and the critical speed | Yes on a brief-speed row; `Major` at most on a screen |
 | `tip-lift` (high-speed negative tip lift) | Outer-panel `Cl_tip(V_max) < 0.0` (`FR-150` §4, `K3D-TWIST-02`) | Yes |
 | `exploitation` | Any `ExploitationGuard` fail: `analysis_confidence < 0.50`; `Ncrit {2, 4}` weighted `CD` spread `> 12 %` (`FR-150` §4) | Yes |
 | `tip-re-lsb` | Any station `Re` outside `[5×10⁴, 1×10⁶]` (`OPT-SECTION-DRAG-MISSING`) or `analysis_confidence < 0.50` | Yes |

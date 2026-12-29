@@ -144,6 +144,12 @@ internal static class WingCouncilBenchmarkTests
         var crossedRow = WingCouncilBenchmarkRunner.ScoreStrategy("x", brief, "T1", "offline", strategy, crossed, 0);
         Require(crossedRow.StandingMetrics.Contains("cavitation-margin.11kn") && !crossedRow.Passed, "A crossed flown speed fails the row.");
         Equal<double?>(-0.1, crossedRow.MinCavitationMargin);
+        // A flown speed with no value is not a crossing, and the row does not pass.
+        var missing = measured with { Candidates = [.. measured.Candidates.Select(c => c with { SpeedCavitation =
+            [.. (c.SpeedCavitation ?? []).Select((s, i) => i == 0 ? s with { Margin = null } : s)] })] };
+        var missingRow = WingCouncilBenchmarkRunner.ScoreStrategy("x", brief, "T1", "offline", strategy, missing, 0);
+        Require(baseline.Passed && !missingRow.Passed, "A flown speed with no cavitation value fails the row.");
+        Equal(baseline.StandingHardVetoes, missingRow.StandingHardVetoes);
         // A guard failure is not a pick; with every candidate refused the row keeps the failure and null metrics.
         var failed = measured.Candidates.Select(c => c with { Feasible = false,
             GuardVerdict = c.GuardVerdict with { Passed = false, Failures = ["WING-GUARD-TIP-LIFT: test"] } }).ToArray();

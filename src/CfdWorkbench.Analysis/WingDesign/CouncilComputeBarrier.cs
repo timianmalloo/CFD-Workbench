@@ -49,6 +49,7 @@ public sealed record CouncilVetoEvidence(string FindingId, BlindCandidateId Cand
 public static class CouncilComputeBarrier
 {
     public const double DominanceTolerance = 1e-12;
+    private const string FlownMetric = "cavitation-margin";
     private const string EnvelopeMetric = "cavitation-envelope-0to6deg";
     public const string StatusSupported = "Supported";
     public const string StatusUncited = "Uncited";
@@ -146,7 +147,7 @@ public static class CouncilComputeBarrier
         foreach (var target in brief.OperatingTargets)
         {
             var flown = measured.SpeedCavitation?.FirstOrDefault(s => s.SpeedKn == target.SpeedKn);
-            Add("cavitation", "cavitation-margin", SpeedPoint(target.SpeedKn), flown?.Margin, "1", 0.0, "<", flown?.Station,
+            Add("cavitation", FlownMetric, SpeedPoint(target.SpeedKn), flown?.Margin, "1", 0.0, "<", flown?.Station,
                 flown?.Margin is null ? flown?.Reason ?? "not recorded" : null);
         }
         // The lowest critical speed orders the wings. It has no limit: a flown crossing is already a per-speed row.
@@ -195,6 +196,12 @@ public static class CouncilComputeBarrier
     /// table (OPT-STALL-UNSOURCED); root bending has no active stiffness limit in a council run (D-W2).
     /// </summary>
     public static bool Blocks(string dimension, string comparator, bool? crossed) => crossed == true && HasThreshold(dimension, comparator);
+
+    /// <summary>
+    /// A flown speed with no cavitation value. It is not a crossing, but the wing is not shown to be clear at that speed, so
+    /// it rules the wing out too (Ruling 397 D1).
+    /// </summary>
+    public static bool LacksCavitationValue(string metric, double? value) => metric == FlownMetric && value is null;
 
     private static bool HasThreshold(string dimension, string comparator) =>
         dimension is not ("roll-yaw" or "stall-margin" or "root-bending") && comparator is not "none";

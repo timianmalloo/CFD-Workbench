@@ -96,11 +96,13 @@ a fixed clock and fixed eval receipts.
 the order the council applies to its eligible pool. T3's pick is the council's own.
 
 **Score (`q-eval-thresholds/2`).** One rule scores every pick from its receipts: `CouncilComputeBarrier.Receipts` for
-T1/T2, and the sealed report's receipt facts for T3. A row **passes** when all three hold:
+T1/T2, and the sealed report's receipt facts for T3. A row **passes** when all four hold:
 
 1. a pick exists;
 2. its guard passed;
-3. it carries **zero standing HardVetoes**.
+3. it carries **zero standing HardVetoes**;
+4. it has a cavitation value at every brief speed. A speed with no value does not cross and does not clear, so the row
+   does not pass, as the council does not pick such a wing.
 
 A standing HardVeto is a crossed receipt with a deterministic threshold, outside roll-yaw, stall-margin and root-bending.
 This mirrors `CouncilComputeBarrier.Verify`. The rule covers a negative cavitation margin at any brief speed (sigma at

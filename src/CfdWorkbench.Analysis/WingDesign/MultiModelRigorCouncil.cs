@@ -759,10 +759,13 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
             : reason;
     }
 
+    /// <summary>The point of a per-speed row as text: 9p5kn reads 9.5 kn.</summary>
+    private static string SpeedText(string point) => point[..^2].Replace('p', '.') + " kn";
+
     private static string CrossedText(CouncilComputeReceipt r)
     {
-        // Only a per-speed row has a station; its point 9p5kn reads 9.5 kn.
-        string point = r.Station == null ? r.Point : $"{r.Point[..^2].Replace('p', '.')} kn, {r.Station}";
+        // Only a per-speed row has a station.
+        string point = r.Station == null ? r.Point : $"{SpeedText(r.Point)}, {r.Station}";
         return r.Threshold is { } limit
             ? FormattableString.Invariant($"{r.Metric.Replace('-', ' ')} at {point}: {r.Value:0.####} {r.Unit} {r.Comparator} {limit:0.####} {r.Unit}")
             : FormattableString.Invariant($"{r.Metric.Replace('-', ' ')} at {point}: {r.Value:0.####} {r.Unit} is outside the admitted range");
@@ -1412,7 +1415,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
 
         // Disposition follows evidence: guarded, independently reviewed, no standing veto; a child must clear every
         // supported veto of its parent at the same measurement coordinates. A crossed receipt rules a wing out whether or
-        // not a reviewer cited it (FR-198).
+        // not a reviewer cited it (FR-198). A flown speed with no cavitation value does the same.
         bool Eligible(Candidate c, out string reason, out string? citation)
         {
             reason = "eligible";
@@ -1427,6 +1430,11 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
             {
                 reason = "crossed receipt: " + CrossedText(crossed);
                 citation = crossed.ReceiptId;
+            }
+            else if (c.Receipts.FirstOrDefault(r => CouncilComputeBarrier.LacksCavitationValue(r.Metric, r.Value)) is { } missing)
+            {
+                reason = $"cavitation not computed at {SpeedText(missing.Point)}: {missing.Reason ?? "not recorded"}";
+                citation = missing.ReceiptId;
             }
             return reason == "eligible";
         }

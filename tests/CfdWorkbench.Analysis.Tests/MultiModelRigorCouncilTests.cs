@@ -64,6 +64,8 @@ internal static class MultiModelRigorCouncilTests
         Check("MultiModelRigorCouncil_Veto_ThresholdsDowngradeUncitedAndNoThreshold", VetoThresholds);
         Check("MultiModelRigorCouncil_Cavitation_EnvelopeAtTopSpeedIsAScreenNotALimit", EnvelopeIsAScreen);
         Check("MultiModelRigorCouncil_Cavitation_CrossedFlownSpeedRulesOutWithNoCitation", FlownCrossingRulesOut);
+        Check("MultiModelRigorCouncil_Cavitation_FlownSpeedWithNoCavitationValueRulesOut", MissingFlownValueRulesOut);
+        Check("MultiModelRigorCouncil_Cavitation_ReportWithNoCavitationValueRulesOutEveryWing", MissingFlownRowsRuleOut);
         Check("MultiModelRigorCouncil_Veto_CoiDismissalRefused", CoiDismissal);
         Check("MultiModelRigorCouncil_Veto_UnresolvedRepairBlocksTheChild", UnresolvedRepair);
         Check("MultiModelRigorCouncil_Veto_AllRuledOutFallsBackToT1Baseline", AllRuledOut);
@@ -688,6 +690,49 @@ internal static class MultiModelRigorCouncilTests
             "The ledger row ends with the station.");
     }
 
+    private static Fixture SilentFixture(Func<WingStrategyCandidateRecord, int, Metrics> measure)
+    {
+        var fx = new Fixture { Measure = measure };
+        fx.Disconfirm = (_, _) => user => JsonSerializer.Serialize(new { kind = "wing-council-review", stage = "disconfirm",
+            packetBlake3 = Line(user, "packetBlake3 = "), findings = Array.Empty<object>() });
+        return fx;
+    }
+
+    private static void MissingFlownValueRulesOut()
+    {
+        const string wing = "Hybrid North";
+        // With a value at every speed this wing has the lowest drag and is the pick.
+        var full = SilentFixture((record, _) => record.ArchetypeTitle == wing ? new(38, 26) : new(41, 24)).RunAsync().GetAwaiter().GetResult();
+        Equal($"g2:{full.Report.Candidates.Single(r => r.Generation == 2 && r.Authors.SequenceEqual(["seat-1"])).CandidateId}", full.PickCandidateId);
+        // The same wing with one station at the surface at 14 kn: that speed has no value.
+        var result = SilentFixture((record, _) => record.ArchetypeTitle == wing
+            ? new(38, 26, Reported: rows => [.. rows.Select(s => s.SpeedKn == 14.0
+                ? new WingSpeedCavitation(s.SpeedKn, s.AlphaEffDeg, "eta 0.92", null, null, null, "ANA-CAV-SURFACE-PIERCING") : s)])
+            : new(41, 24)).RunAsync().GetAwaiter().GetResult();
+        Equal(CouncilOutcome.Converged, result.Outcome, Why(result));
+        Require(result.PickCandidateId != full.PickCandidateId, "The wing with no cavitation value at 14 kn is not the pick.");
+        var ruledOut = result.Report.Facts.Single(f => f.Kind == "disposition" &&
+            f.Data.GetProperty("candidate").GetString() == full.PickCandidateId);
+        Equal("ruled-out", ruledOut.Data.GetProperty("disposition").GetString());
+        Equal("cavitation not computed at 14 kn: ANA-CAV-SURFACE-PIERCING", ruledOut.Data.GetProperty("reason").GetString());
+        Require(ruledOut.Data.GetProperty("citation").GetString()!.EndsWith(".cavitation-margin.14kn", StringComparison.Ordinal),
+            "The disposition names the row of that speed.");
+    }
+
+    private static void MissingFlownRowsRuleOut()
+    {
+        var result = SilentFixture((_, _) => new(38, 26, Reported: _ => null)).RunAsync().GetAwaiter().GetResult();
+        Require(result.PickCandidateId == null, "A wing with no cavitation report is not the pick.");
+        var ruledOut = result.Report.Facts.Where(f => f.Kind == "disposition").ToArray();
+        Require(ruledOut.Length > 0, "Each finalist has a disposition.");
+        foreach (var fact in ruledOut)
+        {
+            Equal("cavitation not computed at 9.5 kn: not recorded", fact.Data.GetProperty("reason").GetString());
+            Require(fact.Data.GetProperty("citation").GetString()!.EndsWith(".cavitation-margin.9p5kn", StringComparison.Ordinal),
+                "The disposition names the row of that speed.");
+        }
+    }
+
     private static void CoiDismissal()
     {
         // No repair is offered, so the coordinator (author of the vetoed hybrid) dismisses its own veto.
@@ -1269,7 +1314,8 @@ internal static class MultiModelRigorCouncilTests
     // ── Fixture ────────────────────────────────────────────────────────────────────────────────────────────────────
 
     private sealed record Metrics(double Drag, double? VcritKn, double TipSuction = 1.0, double TipCl = 0.05, double Confidence = 0.9,
-        double Spread = 4.0, double Re = 300_000, double[]? Flown = null);
+        double Spread = 4.0, double Re = 300_000, double[]? Flown = null,
+        Func<IReadOnlyList<WingSpeedCavitation>, IReadOnlyList<WingSpeedCavitation>?>? Reported = null);
 
     private sealed class Fixture
     {
@@ -1394,11 +1440,13 @@ internal static class MultiModelRigorCouncilTests
             double suction = screens.Max(s => s.MaxSuctionNegCp);
             var guard = ExploitationGuard.Evaluate(m.Confidence, m.Spread, m.TipCl, suction, sigma);
             var proxies = new Tier2ProxyMetrics(-0.4, -0.05, 0.9, suction, m.TipCl, 1.0, "test");
+            WingSpeedCavitation[] flown = [.. brief.OperatingTargets.Select((t, i) =>
+                Flown(brief, t, m.Flown?[i] ?? (i == brief.OperatingTargets.Count - 1 ? suction : 0.8)))];
             return new WingGoalSeekCandidateResult(null, guard.Passed, guard.Passed ? null : guard.Failures[0].Split(':')[0],
                 guard.Passed ? null : string.Join(" ", guard.Failures), c.CandidateSlug, c.CandidateId, c.ArchetypeTitle, c.Stations,
                 c.PlanformOutline, c.ArchFamily, m.Drag, m.Drag * 0.98, m.Drag, m.Drag + 1.0, m.VcritKn, null, screens, proxies, guard,
                 c.RuleCitations, c.SourceBlake3, c.SurfaceHash, c.FoilDslBase64Chunks,
-                brief.OperatingTargets.Select((t, i) => Flown(brief, t, m.Flown?[i] ?? (i == brief.OperatingTargets.Count - 1 ? suction : 0.8))).ToArray());
+                m.Reported == null ? flown : m.Reported(flown));
         }
 
         // The scripted suction of one flown speed goes through the product's own screen.

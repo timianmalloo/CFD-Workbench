@@ -19,7 +19,8 @@ foreach (var b in WingCouncilBenchmarkRunner.Corpus)
     var feasible = report.Candidates.Where(c => c.Feasible).ToArray();
     var rows = feasible.Select(c => CouncilComputeBarrier.Receipts(BlindCandidateId.Alpha, 1, c,
         strategy.Candidates.Single(r => r.CandidateSlug == c.CandidateSlug), brief)).ToArray();
-    var blocking = rows.Select(r => r.Where(x => CouncilComputeBarrier.Blocks(x.Dimension, x.Comparator, x.Crossed)).ToArray()).ToArray();
+    var blocking = rows.Select(r => r.Where(x => CouncilComputeBarrier.Blocks(x.Dimension, x.Comparator, x.Crossed) ||
+        CouncilComputeBarrier.LacksCavitationValue(x.Metric, x.Value)).ToArray()).ToArray();
     var eligible = Enumerable.Range(0, feasible.Length).Where(i => blocking[i].Length == 0).ToArray();
     // The order the council applies to its eligible pool.
     var order = CouncilComputeBarrier.ParetoOrder(eligible.Select(i => (feasible[i], feasible[i].CandidateSlug)).ToArray());

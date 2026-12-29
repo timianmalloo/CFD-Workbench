@@ -56,7 +56,8 @@ public static class WingCouncilBenchmarkRunner
     public const string CorpusVersion = "q-eval-corpus/1";
 
     /// <summary>
-    /// The pass rule: a pick exists, its guard passed, and it carries zero standing HardVetoes. A standing HardVeto is
+    /// The pass rule: a pick exists, its guard passed, it carries zero standing HardVetoes, and it has a cavitation value at
+    /// every brief speed (a speed with no value does not cross, and it does not clear). A standing HardVeto is
     /// any crossed receipt that §A7.1 would sustain, i.e. a crossed row with a deterministic threshold whose dimension is
     /// not roll-yaw, stall-margin or root-bending. A negative cavitation margin at a trimmed brief speed, a station Reynolds
     /// number outside the admitted bracket, a negative tip lift and a missed TE floor are all such rows. The critical speed
@@ -168,7 +169,8 @@ public static class WingCouncilBenchmarkRunner
         return new WingBenchmarkRow(briefId, tier, roster, outcome, pick, guard, standing.Length, standing,
             Value("weighted-drag"), Value("weighted-drag-ncrit2"), Value("weighted-drag-ncrit4"), Value("critical-speed"), top,
             Min("cavitation-margin"), Min("local-re"), Value("tip-deflection"), caught, claimed, supported, repairs, cleared,
-            requests, Passed: guard && standing.Length == 0);
+            requests, Passed: guard && standing.Length == 0 &&
+                !receipts.Any(r => CouncilComputeBarrier.LacksCavitationValue(r.Metric, r.Value)));
     }
 
     private static WingBenchmarkRow Absent(string briefId, string tier, string roster, string outcome, double top, int caught,
