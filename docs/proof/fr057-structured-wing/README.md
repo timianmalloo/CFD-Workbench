@@ -19,6 +19,8 @@ summary: >-
   three-level grid study (FR-074) gives Cd 0.0133140 on 11.6 M cells with a grid uncertainty of +/- 3.7 % assuming
   second-order convergence, 7.9 % if first order governs; Cl's is not quantified (the three grids lie within 0.052 %, a
   spread, not an uncertainty). That study used the capped correction and mesh revision 3, not the current case (FR-086).
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
 ---
 
 # FR-057: the 3D wing case

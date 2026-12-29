@@ -17,6 +17,8 @@ summary: >-
   Exploratory proposal (not an accepted specification) on what each solver in CFD-Workbench
   may decide, why SU2 stays off the production claim, and the smallest changes that make
   OpenFOAM runs more reliable and the design council more likely to name one admissible foil.
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
 ---
 
 # Proposal: Solver posture, OpenFOAM trust, and council convergence

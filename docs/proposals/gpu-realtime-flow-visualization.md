@@ -21,6 +21,9 @@ summary: >-
   delivery on Windows x64 and Windows ARM64: Horizon 1 (<80 ms 3D VLM+Panel+BL field synthesis + 5 one-click
   ParaView-grade presets, Wave 7) and Horizon 2 (inbox Direct3D 11 DirectCompute cs_5_0 D3Q19 Smagorinsky LES
   Live GPU Fluid Explorer verified at 915.3 MLUPS on NVIDIA RTX Spark N1X with automatic WARP fallback, Wave 7B).
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
+  - { by: adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport, on: 2026-12-29, reason: "Amendment 1: the type allowlist and the surface write cadence follow Ruling 363 and cfd-studio section 9." }
 ---
 
 # Proposal: Ansys Discovery Live Near-Real-Time GPU Visualization & CFD-Workbench Architecture

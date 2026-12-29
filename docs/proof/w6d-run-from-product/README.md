@@ -17,6 +17,8 @@ summary: >-
   Final iteration: Cl 0.320913, Cd 0.0123188 (f2ced503: 0.32091, 0.012319). 200-iteration window mean, which the record
   holds and the Run area shows: Cl 0.320809 (-0.09 % against XFOIL 6.99), Cd 0.01232117 (+1.33 %) (f2ced503: 0.32081,
   0.012321). Inside the band the CFD lens fixed before the run. A 2D section case, single mesh; never the wing.
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
 ---
 
 # W6 track R: the valid case runs from the product

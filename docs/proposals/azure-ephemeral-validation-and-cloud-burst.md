@@ -22,6 +22,8 @@ summary: >-
   Azure's 0x80370102 nested-virtualization restriction on GPU SKUs, and (3) an in-app "Burst in Azure"
   architecture comparing Azure Functions, Container Apps Serverless GPUs, and scale-to-zero Azure Batch
   for local analysis, near-real-time fluid visualization, and full 3D OpenFOAM runs and polar sweeps.
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
 ---
 
 # Proposal: Azure Ephemeral Validation VMs, RDP Workstations & In-App Cloud Burst

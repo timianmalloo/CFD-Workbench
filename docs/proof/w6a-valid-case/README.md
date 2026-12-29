@@ -16,6 +16,8 @@ summary: >-
   through the product pipeline in cfdw-openfoam2512-arm64: run f2ced503 passed R1-R5, SIMPLE converged at iteration 1614
   of 6000, Cl 0.32091 and Cd 0.012319 against XFOIL 6.99 tripped at 1 % c (Cl 0.3211, Cd 0.01216): -0.06 % and +1.31 %,
   inside the band the CFD lens fixed before the run (+-5 %, +-10 %). A 2D section case, single mesh; never the wing.
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
 ---
 
 # W6 valid case receipts: the 2D section case

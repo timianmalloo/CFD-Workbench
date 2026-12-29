@@ -15,6 +15,8 @@ review-by: "2027-01-15"
 summary: >-
   Choose a compatible solver, execution device and resource setting for a task from local evidence.
   Show what was measured, what is uncertain and what the user can safely run when no comparison exists.
+review-suggested:
+  - { by: adr-0014-openfoam-wsl2-windows-nvidia, on: 2026-12-29, reason: "Amendment 1: the structured C-grid is the 3D wing mesh route of record and the distro name comes from RouteCatalogue." }
 ---
 
 # Selecting a solver and device by time to an accepted result
