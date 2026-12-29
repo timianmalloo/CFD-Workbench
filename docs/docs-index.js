@@ -2,7 +2,7 @@
 window.DOCS_INDEX = {
   "schemaVersion": "docs-index/v2",
   "project": "CFD-Workbench",
-  "generator": "docs-graph.py flag",
+  "generator": "docs-graph.py derive",
   "rootId": "a3a-vlm3-red-first",
   "artifactTypes": [
     "knowledge",
@@ -978,7 +978,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f82f954cb8140010c003f18ab4440c4ee9c075cc145301db90a9fea46a3fbc6f"
+      "sourceSha256": "b26e30b6ccb246c3e0c92e7ad67e1bc69572e4662caa286dd8b4a57fcc322d12"
     },
     {
       "id": "adr-0017-tier1-coupled-composite-beam-stiffness-sizing",
@@ -1350,7 +1350,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "efac44381da4ce5e00b51087ddf6eebcb40d58b5401a56324e16236a9e711113"
+      "sourceSha256": "6b5732b1093b6d0939fb45e65bac5e8ab30e36dd1c65031f51c610829ecbdc69"
     },
     {
       "id": "adr-gpu-solver-time",
@@ -1859,7 +1859,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  user([Foil designer]) --> desktop[\"Desktop (WinExe, Avalonia 11.3.14)\"]\n  user --> cli[\"Cli (Exe)\"]\n  desktop --> cli\n  desktop --> analysis[\"Analysis (library)\"]\n  cli --> analysis\n  cli --> persistence[\"Persistence (library)\"]\n  cli --> core[\"Core (library)\"]\n  analysis --> core\n  persistence --> core\n  analysis --> wsl[\"WSL2: OpenFOAM ESI v2512\"]\n  analysis --> byok[\"HTTPS BYOK providers\"]\n  analysis --> d3d[\"D3D11 DirectCompute (Live GPU)\"]\n  persistence --> cred[\"Windows Credential Manager\"]"
         }
       ],
-      "sourceSha256": "18b70a0957fe4b63e293bc4c419bd3dc83244411da51cd5153a969980c07fa58"
+      "sourceSha256": "d64ac931adfc43a7e47d2fbbd027c7c93f53c5a4e285a623124bcbe3a08ed464"
     },
     {
       "id": "architecture-multi-model-rigor-council",
@@ -34782,6 +34782,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-tip-corner-fillet"
     },
     {
+      "id": "surface-adr-0002-foildsl-authority",
+      "path": "docs/adr/0002-foildsl-authority.html",
+      "title": "0002 Foildsl Authority",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "adr-foildsl-authority"
+    },
+    {
       "id": "surface-adr-0003-application-stack",
       "path": "docs/adr/0003-application-stack.html",
       "title": "0003 Application Stack",
@@ -36015,5 +36023,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "5f64f353c1eb473ff8a3eaa445585bf416612a9198e8bd7d067348da9aedfb1c"
+  "graphSha256": "4b4598fb998ff45743d92d4614b718b2d152552d48df6781329b3b64c9094d80"
 };
