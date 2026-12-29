@@ -2,7 +2,7 @@
 id: forensic-review-rev2
 title: "Forensic review rev2 - where the Ruling 310 loop stood after the host reboot (main ebc1d036 to 254ccf75)"
 type: doc
-status: in-review
+status: superseded
 owner: "@timianmalloo"
 phase: review
 tags: [forensic-review, coordination, reboot, baseline, ci, w4, w6, worktrees]
