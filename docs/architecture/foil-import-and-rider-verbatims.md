@@ -51,7 +51,7 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 | Lens | Lines | Item and fix |
 |---|---|---|
 | Privacy and Data Governance, P-1 (**Major, Verified; the Privacy veto is clear**) | spec:240, 352, 669-671; architecture:268, 305 (with spec:269) | Take-in saves another person riders on one answer, with no agreement confirm. `IsMe` is not cleared, so a sharer "me" rider skips the confirms of spec:240 and spec:269. AC-5.8 covers "a new rider" only. Fix, at architecture:305 and AC-5.8: a rider taken in is never "This is me" and is saved only after the same confirm, with its day. Confined to the lines named first: **YES**. |
-| Privacy and Data Governance, P-2 (**Major, Inferred; the Privacy veto is clear**) | spec:271, 369; architecture:334 | Spec:223 "None of them is calculated from a rider's weight" has no citation. The project setup holds a rider mass that makes the load (`SetupController.cs:53`, `DisciplinePresets.cs:696`). If a saved run speed or angle was solved for that load, area, speed and lift coefficient give it back exactly. AC-7.2 holds setup equal, so it cannot catch this. Fix: spec:271 names the setup mass, leaves out runs solved for a load, and reads Inferred until the run records are opened. Confined to the lines named: **YES**. |
+| Privacy and Data Governance, P-2 (**Major, Inferred; the Privacy veto is clear**) | spec:271, 369; architecture:334 | Spec:271 "None of them is calculated from a rider's weight" has no citation. The project setup holds a rider mass that makes the load (`SetupController.cs:53`, `DisciplinePresets.cs:696`). If a saved run speed or angle was solved for that load, area, speed and lift coefficient give it back exactly. AC-7.2 holds setup equal, so it cannot catch this. Fix: spec:271 names the setup mass, leaves out runs solved for a load, and reads Inferred until the run records are opened. Confined to the lines named: **YES**. |
 
 ---
 
@@ -153,16 +153,16 @@ flowchart TB
 
 **How the fit stops, and where the code becomes the label.**
 
-- After each step the fit asks for the next one: more channel points, more section points, or one more section. It asks the parser and the assessment, not a copy of their limits. A refusal gives a stable code. If `d` is above 0.010 mm and was still falling, that code is the limit that stopped the fit. How small a fall counts as *no longer falls* is set in the design slice. At 16 stations the fit stops by its own provisional rule; that is no refusal and has no code, so the *Draft* line applies.
+- After each step the fit asks for the next one: more channel points, more section points, or one more section. It asks the parser and the assessment, not a copy of their limits. A refusal gives a stable code. If `d` is above 0.010 mm and was still falling, that code is the limit that stopped the fit. How small a fall counts as *no longer falls* is set in the design slice. At 16 stations the fit stops by its own provisional rule; that is no refusal and has no code, so the *Draft* line applies, and names that cap if `d` still falls. When a further section and a further point are both refused, both codes are kept and named.
 - **`LimitOf(code)` (new) is the one place where a code becomes a label.** Each code has one kind, so the kind is never stored:
 
 | Code | Raised at | Kind | Words |
 |---|---|---|---|
 | `DSL-CURVE` | the parser (FI-E44, FI-E45) | language | *Does not fit* |
-| `GEOMETRY-QUERY-OPERATIONS` | the assessment (FI-E41) | product | *Not held yet*, while it is on the spec's list *Admitted and not built* |
+| `GEOMETRY-QUERY-OPERATIONS` | the assessment (FI-E41) | product | *Not held yet*, while it is on the spec's list *Admitted and not built*; off the list, the *Draft* line, with the label |
 | `DSL-TIP-CHORD-MIN` | the minimum tip chord (FIA-E25) | product | the *Draft* line, with the label |
 
-- The prefix of a code is no guide: `DSL-TIP-CHORD-MIN` is a limit of the product. A code that `LimitOf` does not know gives no label and no record; the outcome is the *Draft* line, and a test fails on it.
+- The prefix of a code is no guide: `DSL-TIP-CHORD-MIN` is a limit of the product. A code that `LimitOf` does not know gives no label and no record; the outcome is the *Draft* line, and AC-1.15 fails on it.
 - **Two more refusals have only the general code `DSL-GEOMETRY`:** a pointed tip, and a profile whose two sides differ in knots (FIA-E26). The fit writes neither, so an import does not meet them.
 
 ## Distance between file and result
@@ -239,8 +239,8 @@ Two exporters are new; both go through the existing session, with its refusals a
 |---|---|
 | `SourceDigest`, `DigestAlgorithm`, `FitterVersion` | the identity: the same file with the same fitter adds no second row |
 | `SourceKind` | `stl`, `ply`, `3mf`, `3dm`, `step`, `scan` |
-| `LimitCode` | the stable code of the refusal. **Required:** the writer refuses a row without it |
-| `LimitAsked` | what the fit had asked for: `channel-points`, `section-points`, `sections` or `folded-side`, with the number |
+| `LimitCode` | the stable code of the refusal; two when two limits bind. **Required:** the writer refuses a row without it |
+| `LimitAsked` | what the fit had asked for: `channel-points`, `section-points`, `sections` or `folded-side`, with the number; one for each code |
 | `MaxMm`, `MaxPerChord`, `MaxAtEta`, `MaxAtChord`, `MaxHalf` | `d`, and the place of the maximum |
 | `RecordedUtc` | the time |
 
@@ -410,7 +410,7 @@ Deterministic at the floor; the model is read-only and cannot change a foil. Rep
 
 ## Open items
 
-- FI-Q1 (direct analysis) and FI-Q2 (the rider's height) are closed on the word of the human of 2026-12-29 (Ruling 392): the raw file is never analysed, and height is not collected.
+- FI-Q1 (direct analysis) and FI-Q2 (the rider's height) are closed by Ruling 392. The raw file is never analysed: the Owner read the answer of the human so (part D1). Height is not collected, on the word of the human of 2026-12-29 (part D3).
 - A free tip cap has no refusal and no code (spec, *Refusals with no code of their own*).
 - Real rider notes are missing; only the human can supply them. Slices 5 and 6 cannot be accepted before.
 - All numbers called provisional wait for a measurement or for the owning lens.
