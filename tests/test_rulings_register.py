@@ -5,6 +5,7 @@ Every tree here is planted in a scratch folder. The real register is never read 
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -301,6 +302,47 @@ class Rejoin(Scratch):
     def test_rejoin_refuses_at_nine_tenths_of_the_limit(self):
         self.split("x" * 3775000)
         self.assert_refused_and_nothing_written("RULINGS-REJOIN-LIMIT")
+
+
+def files_naming_the_register(root):
+    """The scripts and tests that name the path of the register."""
+    found = set()
+    for top in ("tools", "docs/ai-forward-pack/scripts", "tests"):
+        for file in (Path(root) / top).rglob("*"):
+            if file.suffix in (".py", ".sh", ".ps1") and file.is_file():
+                if re.search(r"rulings\.md|\brulings-", file.read_text(encoding="utf-8", errors="replace")):
+                    found.add(file.relative_to(root).as_posix())
+    return found
+
+
+# Each reader of the register goes through coord_rulings and has its own missing-volume check above (the ring: in
+# readiness-ring.sh --self-test). Every other file that names the path needs a reason here.
+READERS = {
+    "docs/ai-forward-pack/scripts/coord-decide.py", "docs/ai-forward-pack/scripts/verify-ruling-citations.py",
+    "tools/check-adr-status.py", "tools/check-process-honesty-cadence.py", "tools/check-reader-sharing.py",
+    "tools/readiness-ring.sh", "tools/coord-owner/resume_drill.py",
+}
+NOT_READERS = {
+    "docs/ai-forward-pack/scripts/coord_rulings.py": "the one definition",
+    "docs/ai-forward-pack/scripts/docs-graph.py": "a comment on a limit; each volume is an ordinary source",
+    "tools/check-docs.py": "the graph headroom walk; each volume is an ordinary source",
+    "tests/test_fr051_coord_resume.py": "writes a fixture register",
+    "tests/test_wave3_repo_gates.py": "writes a fixture register",
+    "tests/test_rulings_register.py": "these checks",
+}
+
+
+class ReaderList(Scratch):
+    def test_no_script_names_the_register_without_being_listed(self):
+        self.assertEqual(set(), files_naming_the_register(ROOT) - READERS - set(NOT_READERS))
+        for reader in sorted(READERS):  # a listed reader that stopped using the function reads volume 1 alone
+            self.assertIn("coord_rulings", (ROOT / reader).read_text(encoding="utf-8"), reader)
+
+    def test_a_new_reader_of_volume_one_is_found(self):
+        planted = self.root / "tools" / "new_reader.py"
+        planted.parent.mkdir(parents=True)
+        planted.write_text('open("docs/notes/rulings.md")\n', encoding="utf-8")
+        self.assertEqual({"tools/new_reader.py"}, files_naming_the_register(self.root) - READERS - set(NOT_READERS))
 
 
 if __name__ == "__main__":
