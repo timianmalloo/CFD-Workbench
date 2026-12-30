@@ -809,10 +809,10 @@ public sealed partial class StudioWorkspaceView : UserControl
             {
                 return await ExecuteWingEndToEndLoopAsync(
                     new StudioSlashCommand.Wing(
-                        briefText,
+                        rawInput!,
                         "run",
                         Brief: new StudioWingBriefArgs(NaturalBriefText: rawInput)),
-                    briefText,
+                    rawInput!,
                     sw);
             }
 
@@ -859,7 +859,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                     repairCommand: offlineSeedCommand,
                     repairLabel: "Run offline preset",
                     showConfigureAssistant: true);
-                PersistTurnToEnvelope("prompt", briefText, briefOutcome.ReceiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+                PersistTurnToEnvelope("prompt", rawInput!, briefOutcome.ReceiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
                 RefreshAllSurfaces();
                 OnStatusReported?.Invoke(new StatusReport(briefOutcome.ReceiptLine));
                 OnCommandExecuted?.Invoke(briefOutcome);

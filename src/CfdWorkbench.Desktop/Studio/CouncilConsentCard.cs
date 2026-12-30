@@ -8,6 +8,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Desktop.Assistant;
@@ -253,6 +254,15 @@ internal sealed class CouncilConsentCard : Border
         AutomationProperties.SetName(hashText, $"Packet hash b3:{fullHash}");
         ToolTip.SetTip(hashText, $"Packet hash b3:{fullHash}");
         root.Children.Add(hashText);
+
+        root.Children.Add(new TextBlock
+        {
+            Name = "CouncilModeText",
+            Text = CouncilDesignReview.ModeText(consent.Mode) + (consent.UsesSourceReplies || string.IsNullOrWhiteSpace(originalTurn)
+                ? "" : ". Your written request is not sent."),
+            TextWrapping = TextWrapping.Wrap,
+            FontWeight = FontWeight.SemiBold
+        });
 
         if (consent.UsesSourceReplies)
         {

@@ -38,7 +38,7 @@ public sealed partial class StudioWorkspaceView
                      !body.TrimStart().StartsWith('/')));
                 if (lastNaturalBriefTurn is not null)
                 {
-                    string restoredPrompt = StudioRecords.JoinChunks(lastNaturalBriefTurn.BodyLines).Trim();
+                    string restoredPrompt = StudioRecords.JoinChunks(lastNaturalBriefTurn.BodyLines);
                     if (!string.IsNullOrWhiteSpace(restoredPrompt))
                         activeUserRawBriefPrompt = restoredPrompt;
                 }
@@ -49,13 +49,13 @@ public sealed partial class StudioWorkspaceView
                     string lastBriefPrompt = StudioRecords.JoinChunks(lastBrief.PromptLines);
                     if (!string.IsNullOrWhiteSpace(lastBriefPrompt) && !lastBriefPrompt.TrimStart().StartsWith('/'))
                     {
-                        activeUserRawBriefPrompt = lastBriefPrompt.Trim();
+                        activeUserRawBriefPrompt = lastBriefPrompt;
                     }
                     else if (StudioSlashCommandParser.Parse(lastBriefPrompt).Command is
-                        StudioSlashCommand.Wing { Brief: { NaturalBriefText: null } args })
+                        StudioSlashCommand.Wing { Brief: { NaturalBriefText: null } args } stored)
                     {
                         // Only reconstruct explicit parameters. Never execute a stored command or replay a provider request.
-                        activeWingRequest = BuildWingBriefRequest(args);
+                        activeWingRequest = BuildWingBriefRequest(args, keepWords: stored.StructuredOnly);
                     }
                 }
                 foreach (var turn in persisted.Turns)

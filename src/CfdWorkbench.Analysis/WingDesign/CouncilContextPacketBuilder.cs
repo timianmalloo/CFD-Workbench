@@ -102,7 +102,7 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
     }
 
     public CouncilContextPacket Build(WingDesignBrief brief, WingStrategyReport baseline,
-        WingGoalSeekReport baselineMeasurement, int seed, IReadOnlyDictionary<string, string> templateVersions,
+        WingGoalSeekReport baselineMeasurement, int seed, CouncilMode mode, IReadOnlyDictionary<string, string> templateVersions,
         CancellationToken cancellation, StudioCouncilPriorContext? priorSession = null)
     {
         ArgumentNullException.ThrowIfNull(brief);
@@ -165,6 +165,7 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
         var packetFields = new List<(string Key, object? Value)>
         {
             ("format", PacketFormat),
+            ("mode", mode.Wire()),
             ("seed", seed),
             ("brief", Map(briefFields.ToArray())),
             ("rulebook", Map(("version", DesignPrincipleRulebook.RulebookVersion),
@@ -184,7 +185,8 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
         };
 
         string cleanUserPrompt = SanitizeUserPrompt(brief.RawUserPrompt);
-        if (!string.IsNullOrWhiteSpace(cleanUserPrompt))
+        bool wordsHeldBack = mode == CouncilMode.StructuredOnly && !string.IsNullOrWhiteSpace(cleanUserPrompt);
+        if (mode == CouncilMode.NativeSource)
             packetFields.Add(("userPrompt", cleanUserPrompt));
 
         if (priorSession is not null &&
@@ -209,7 +211,7 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
                     string prefix = Flat(p.EndsWith('…') ? p[..^1] : p);
                     return prefix.Length == 0 || !flatActivePrompt.StartsWith(prefix, StringComparison.Ordinal);
                 })
-                .Take(3)
+                .Take(wordsHeldBack ? 0 : 3)
                 .Select(p => (object?)p)
                 .ToList();
 

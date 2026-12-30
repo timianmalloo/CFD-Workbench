@@ -229,11 +229,11 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
     // ── Preview (MRC-08): zero sends, exact terms, exclusions and succession ─────────────────────────────────────────────
 
     Task<CouncilBatchConsent> IMultiModelRigorCouncil.PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
-        AssistantProviderKind coordinator, int seed, CancellationToken ct) => PreviewAsync(brief, seats, coordinator, seed, ct);
+        AssistantProviderKind coordinator, int seed, CouncilMode mode, CancellationToken ct) => PreviewAsync(brief, seats, coordinator, seed, mode, ct);
 
     public async Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
-        AssistantProviderKind coordinator, int seed, CancellationToken ct, StudioCouncilPriorContext? priorSession = null) =>
-        (await PrepareBatchConsentAsync(brief, seats, coordinator, seed, ct, priorSession).ConfigureAwait(false)).Consent;
+        AssistantProviderKind coordinator, int seed, CouncilMode mode, CancellationToken ct, StudioCouncilPriorContext? priorSession = null) =>
+        (await PrepareBatchConsentAsync(brief, seats, coordinator, seed, mode, ct, priorSession).ConfigureAwait(false)).Consent;
 
     /// <summary>
     /// Re-resolves every roster seat against the current settings (frontier id, live v3.0 receipt, origin, limits), excludes
@@ -241,10 +241,12 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
     /// roster succession order, measures the T1 baseline and freezes the packet. Sends nothing.
     /// </summary>
     public async Task<CouncilConsentPreview> PrepareBatchConsentAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
-        AssistantProviderKind coordinator, int seed, CancellationToken ct, StudioCouncilPriorContext? priorSession = null)
+        AssistantProviderKind coordinator, int seed, CouncilMode mode, CancellationToken ct, StudioCouncilPriorContext? priorSession = null)
     {
         ArgumentNullException.ThrowIfNull(brief);
         ArgumentNullException.ThrowIfNull(seats);
+        if (mode == CouncilMode.NativeSource && string.IsNullOrWhiteSpace(brief.RawUserPrompt))
+            throw new ContractError("WING-COUNCIL-NO-WORDS", "A design review needs a written request.");
         if (seats.Count is < 2 or > 4 || seats.Any(s => s is null) ||
             seats.Select(s => s.ProviderKind).Distinct().Count() != seats.Count ||
             seats.All(s => s.ProviderKind != coordinator))
@@ -296,11 +298,11 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
 
         var baseline = offline.Strategize(brief, Math.Clamp(options.BaselineCandidateCount, 2, 4), options.StationCount, seed, ct);
         var baselineMeasured = measurer.Measure(new WingGoalSeekRequest(brief, baseline, 1, GoalSeekWall, seed), ct);
-        var templates = string.IsNullOrWhiteSpace(brief.RawUserPrompt) ? CouncilStageTemplates.Versions : SourceVersions;
-        var packet = packets.Build(brief, baseline, baselineMeasured, seed, templates, ct, priorSession);
+        var templates = TemplatesOf(mode);
+        var packet = packets.Build(brief, baseline, baselineMeasured, seed, mode, templates, ct, priorSession);
         var specs = admitted.Select(a => a.Spec).ToArray();
         string consentId = ConsentIdFor(packet, specs, designated.Spec.ProviderKind, templates);
-        var consent = new CouncilBatchConsent(consentId, packet, specs, designated.Spec.ProviderKind, templates);
+        var consent = new CouncilBatchConsent(consentId, packet, specs, designated.Spec.ProviderKind, templates, mode);
         issued[consentId] = new PreviewState(consent, brief, baseline, baselineMeasured);
         return new CouncilConsentPreview(consent, excluded, admitted.Select(a => a.Headroom).ToArray(), reassignedFrom,
             GoalSeekEvals, GoalSeekWall, specs.Length);
@@ -345,7 +347,8 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
             state.Consent.Packet,
             specs,
             designated.ProviderKind,
-            state.Consent.TemplateVersions);
+            state.Consent.TemplateVersions,
+            state.Consent.Mode);
         issued[consentId] = state with { Consent = rebound };
         return rebound;
     }
@@ -479,8 +482,11 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         return result;
     }
 
+    private static IReadOnlyDictionary<string, string> TemplatesOf(CouncilMode mode) =>
+        mode == CouncilMode.NativeSource ? SourceVersions : CouncilStageTemplates.Versions;
+
     private static bool SameTerms(CouncilBatchConsent a, CouncilBatchConsent b) =>
-        a.ConsentId == b.ConsentId && a.Packet == b.Packet && a.CoordinatorProvider == b.CoordinatorProvider &&
+        a.ConsentId == b.ConsentId && a.Mode == b.Mode && a.Packet == b.Packet && a.CoordinatorProvider == b.CoordinatorProvider &&
         a.Seats.SequenceEqual(b.Seats) && a.TemplateVersions.Count == b.TemplateVersions.Count &&
         a.TemplateVersions.All(kv => b.TemplateVersions.TryGetValue(kv.Key, out var v) && v == kv.Value);
 
@@ -488,13 +494,14 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
     {
         var consent = run.Consent;
         Fact(run, "consent", "consent", Map(("consentId", consent.ConsentId), ("packetBlake3", consent.Packet.PacketBlake3),
+            ("mode", consent.Mode.Wire()),
             ("coordinator", run.Seats.First(s => s.Coordinator).Id), ("maxLogicalCalls", consent.MaxLogicalCalls),
             ("maxPhysicalRequests", consent.MaxPhysicalRequests),
             ("templates", consent.TemplateVersions.OrderBy(kv => kv.Key, StringComparer.Ordinal)
                 .ToDictionary(kv => kv.Key, kv => (object?)kv.Value)),
             ("seats", run.Seats.Select(s => (object?)s.Id).ToList())));
 
-        if (!string.IsNullOrWhiteSpace(run.Brief.RawUserPrompt))
+        if (consent.UsesSourceReplies)
             return await SourceStagesAsync(run, progress, ct).ConfigureAwait(false);
 
         // Stage 1 · OPEN ──────────────────────────────────────────────────────────────────────────────────────────
@@ -799,7 +806,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
             var input = new AssistantValidationInput(AssistantArea.Setup, prompt.Kind, SharedContextText: prompt.Shared,
                 UserPrompt: prompt.User, FallbackText: FallbackText, PacketBlake3: run.Consent.Packet.PacketBlake3,
                 CouncilStage: stage, CouncilTargets: prompt.Targets);
-            string? challenge = string.IsNullOrWhiteSpace(run.Brief.RawUserPrompt) ? null : Guid.NewGuid().ToString("N");
+            string? challenge = run.Consent.UsesSourceReplies ? Guid.NewGuid().ToString("N") : null;
             string instructions = challenge == null ? CouncilStageTemplates.SystemPrompt(stage) :
                 SourceInstructions(stage, run.Consent.Packet.PacketBlake3, challenge);
             var request = new AssistantPreviewRequest(AssistantArea.Setup, prompt.Kind, instructions,
@@ -1037,8 +1044,8 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
     private static void CheckCoverage(Run run, SeatCall call)
     {
         var c = run.Consent;
-        bool source = !string.IsNullOrWhiteSpace(run.Brief.RawUserPrompt);
-        string version = (source ? SourceVersions : CouncilStageTemplates.Versions)[call.Stage];
+        bool source = c.UsesSourceReplies;
+        string version = TemplatesOf(c.Mode)[call.Stage];
         bool covered = c.Accepted && c.Seats.Contains(call.Seat.Spec) && call.Prepared.CouncilSeat == call.Seat.Spec &&
             c.TemplateVersions.TryGetValue(call.Stage, out var consented) && consented == version &&
             call.Prepared.Payload.SystemPrompt.Contains(version, StringComparison.Ordinal) &&
@@ -1555,7 +1562,8 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         {
             ["packet"] = CouncilContextPacketBuilder.PacketFormat,
             ["rulebook"] = DesignPrincipleRulebook.RulebookVersion,
-            ["engine"] = "council-engine/1"
+            ["engine"] = "council-engine/1",
+            ["mode"] = run.Consent.Mode.Wire()
         };
         foreach (var kv in run.Consent.TemplateVersions) versions["template." + kv.Key] = kv.Value;
         var rows = run.Ledger.Select(c => new CouncilCandidateLedgerRow(c.Display, c.Authors, c.Record.FoilDslBase64Chunks,

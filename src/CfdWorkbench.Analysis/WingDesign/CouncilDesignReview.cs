@@ -29,6 +29,14 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         }
     }
 
+    /// <summary>The mode line of the consent card, the result card and the CLI (COPY-2124..2126).</summary>
+    public static string ModeText(CouncilMode? mode) => mode switch
+    {
+        CouncilMode.NativeSource => "Mode: your written request, with full FoilDSL answers",
+        CouncilMode.StructuredOnly => "Mode: structured numbers only",
+        _ => "Mode: not recorded"
+    };
+
     /// <summary>The sentence for a review state (COPY-2117..2119 and 2123).</summary>
     internal static string Sentence(CouncilReview review, IReadOnlyList<CouncilSeatSnapshot> seats)
     {

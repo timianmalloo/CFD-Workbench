@@ -137,7 +137,8 @@ public abstract record StudioSlashCommand(string RawCommand)
         bool UnfreezeThickness = false,
         double? MaxDeflectionPercentSpan = null,
         string? LaminateId = null,
-        string? PromoteSlug = null) : StudioSlashCommand(RawCommand);
+        string? PromoteSlug = null,
+        bool StructuredOnly = false) : StudioSlashCommand(RawCommand);
 }
 
 public sealed record StudioCommandParseResult(
@@ -946,6 +947,7 @@ public static class StudioSlashCommandParser
         bool allowThinTe = false;
         string? thinTeReason = null;
         int? seed = null;
+        bool structuredOnly = false;
         var naturalWords = new List<string>();
 
         for (int i = startIndex; i < tokens.Count; i++)
@@ -958,6 +960,11 @@ public static class StudioSlashCommandParser
             }
 
             string flag = tok.ToLowerInvariant();
+            if (flag == "--structured-only" && subcommand == "run")
+            {
+                structuredOnly = true;
+                continue;
+            }
             if (i + 1 >= tokens.Count)
                 return Fail(SyntaxErrorCode, $"Missing value after '{tok}'.");
             string val = tokens[++i];
@@ -1071,12 +1078,13 @@ public static class StudioSlashCommandParser
             Taper: taper,
             NaturalBriefText: naturalText);
 
-        return Ok(new StudioSlashCommand.Wing(raw, subcommand, Brief: briefArgs, RngSeed: seed));
+        return Ok(new StudioSlashCommand.Wing(raw, subcommand, Brief: briefArgs, RngSeed: seed, StructuredOnly: structuredOnly));
     }
 
     private static StudioCommandParseResult ParseWingStrategyOptions(string raw, List<string> tokens, string sub)
     {
         int? candidates = null, stations = null, seed = null;
+        bool structuredOnly = false;
 
         for (int i = 2; i < tokens.Count; i++)
         {
@@ -1085,6 +1093,11 @@ public static class StudioSlashCommandParser
                 return Fail(SyntaxErrorCode, $"Unexpected argument '{tok}'. Usage: /wing {sub} [--candidates 2..4] [--stations 3|4] [--seed <n>]");
 
             string flag = tok.ToLowerInvariant();
+            if (flag == "--structured-only" && sub == "council")
+            {
+                structuredOnly = true;
+                continue;
+            }
             if (i + 1 >= tokens.Count)
                 return Fail(SyntaxErrorCode, $"Missing value after '{tok}'.");
             string val = tokens[++i];
@@ -1111,7 +1124,7 @@ public static class StudioSlashCommandParser
             }
         }
 
-        return Ok(new StudioSlashCommand.Wing(raw, sub, Candidates: candidates, Stations: stations, RngSeed: seed));
+        return Ok(new StudioSlashCommand.Wing(raw, sub, Candidates: candidates, Stations: stations, RngSeed: seed, StructuredOnly: structuredOnly));
     }
 
     private static StudioCommandParseResult ParseWingGoalSeek(string raw, List<string> tokens)

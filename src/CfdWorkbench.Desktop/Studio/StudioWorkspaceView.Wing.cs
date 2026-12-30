@@ -416,7 +416,9 @@ public partial class StudioWorkspaceView
         if (!briefOutcome.Succeeded)
             return briefOutcome;
 
-        if (await HasReadyCouncilQuorumAsync())
+        // Designer text always goes to the council, which refuses by name when it cannot run. The local loop below is for a
+        // brief of numbers, or for the person's own structured-only choice (Ruling 413 D7).
+        if (CouncilModes.For(activeWingBrief!, wing.StructuredOnly) == CouncilMode.NativeSource || await HasReadyCouncilQuorumAsync())
             return await ExecuteWingCouncilCoreAsync(wing, rawCommand, sw, autoPromoteWinner: true);
 
         var stratOutcome = await ExecuteWingStrategizeAsync(wing, rawCommand, sw);
@@ -474,7 +476,7 @@ public partial class StudioWorkspaceView
         WingDesignBrief compiled;
         try
         {
-            request = BuildWingBriefRequest(args, applyDefaultMassWhenMissing);
+            request = BuildWingBriefRequest(args, applyDefaultMassWhenMissing, wing.StructuredOnly);
             compiled = WingBriefCompiler.Compile(request);
             if (args.Taper == null && request.Taper is < 0.28 && compiled.OperatingTargets[0].EstimatedReTip < 55_000)
             {
@@ -1141,7 +1143,8 @@ public partial class StudioWorkspaceView
         return true;
     }
 
-    private WingBriefRequest BuildWingBriefRequest(StudioWingBriefArgs args, bool applyDefaultMassWhenMissing = false)
+    private WingBriefRequest BuildWingBriefRequest(StudioWingBriefArgs args, bool applyDefaultMassWhenMissing = false,
+        bool keepWords = false)
     {
         StudioBriefExtractionResult? extracted = !string.IsNullOrWhiteSpace(args.NaturalBriefText)
             ? StudioBriefExtractor.ExtractFromPlainText(args.NaturalBriefText, activeFoilReq)
@@ -1173,7 +1176,7 @@ public partial class StudioWorkspaceView
                 args.FuselageMm.HasValue ||
                 args.TeFloorMm.HasValue ||
                 args.Taper.HasValue;
-            if (hasExplicitNumericOrDisciplineOverride)
+            if (hasExplicitNumericOrDisciplineOverride && !keepWords)
                 activeUserRawBriefPrompt = null;
             rawUserPrompt = activeUserRawBriefPrompt;
         }
@@ -1634,6 +1637,23 @@ public partial class StudioWorkspaceView
                 repairLabel: "Run /wing strategize");
         }
 
+        var mode = CouncilModes.For(brief, wing.StructuredOnly);
+        if (mode == CouncilMode.NativeSource)
+        {
+            var (ready, excluded, _) = await ResolveEligibleCouncilSeatsAsync(hub);
+            if (ready.Count < 2 || ResolveCouncilEngine() is null)
+            {
+                // The command the person may choose instead: the same one, with their choice written into it.
+                string structured = wing.Subcommand == "run" && rawCommand.TrimStart().StartsWith('/')
+                    ? rawCommand.Trim() + " --structured-only" : "/wing run --structured-only";
+                var refusal = RecordWingRefusal(rawCommand, "wing-council",
+                    string.Join("\n", excluded.Prepend(StudioCopy.DesignerTextNeedsCouncil)), "WING-DESIGNER-TEXT-NEEDS-COUNCIL",
+                    repairCommand: structured, repairLabel: StudioCopy.StructuredOnlyLabel);
+                AttachConfigureKeysAction();
+                return refusal;
+            }
+        }
+
         var settings = hub.CurrentSettings;
         int keyedCount = Enum.GetValues<AssistantProviderKind>().Count(k => hub.Credentials.HasKey(k));
         if (keyedCount == 0)
@@ -1709,8 +1729,10 @@ public partial class StudioWorkspaceView
         try
         {
             consent = engine is MultiModelRigorCouncil council
-                ? await council.PreviewAsync(brief, eligibleSeats, coordinator, seed, CancellationToken.None, PriorContext())
-                : await engine.PreviewAsync(brief, eligibleSeats, coordinator, seed, CancellationToken.None);
+                ? await council.PreviewAsync(brief, eligibleSeats, coordinator, seed, mode, CancellationToken.None, PriorContext())
+                : await engine.PreviewAsync(brief, eligibleSeats, coordinator, seed, mode, CancellationToken.None);
+            if (consent.Mode != mode)
+                throw new ContractError("WING-COUNCIL-CONSENT-MISMATCH", StudioCopy.CouncilConsentMismatch);
         }
         catch (ContractError ex)
         {
@@ -1753,7 +1775,7 @@ public partial class StudioWorkspaceView
                         ? selectedCoordinator
                         : selectedSeats[0].ProviderKind;
                     string cid = CouncilContextPacketBuilder.ConsentIdFor(consent.Packet, selectedSeats, coord, consent.TemplateVersions);
-                    rebound = new CouncilBatchConsent(cid, consent.Packet, selectedSeats, coord, consent.TemplateVersions);
+                    rebound = new CouncilBatchConsent(cid, consent.Packet, selectedSeats, coord, consent.TemplateVersions, consent.Mode);
                 }
 
                 if (pendingCouncilConsent is { } currentPending)

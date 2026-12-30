@@ -9,6 +9,7 @@ using CfdWorkbench.Analysis.Assistant;
 using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
+using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
 using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
 
@@ -100,6 +101,7 @@ internal static class MultiModelRigorCouncilTests
         Check("CouncilSource_RefusalKeepsModeAndLedger", RefusalKeepsModeAndLedger);
         Check("CouncilSource_StoredStateMustMatchItsAnswers", StoredStateMustMatchItsAnswers);
         Check("CouncilMode_IsInThePacketTheConsentFactAndTheReport", ModeIsBoundAndStored);
+        Check("CouncilMode_ChangedModeIsStaleAndStructuredHoldsTheWordsBack", ChangedModeIsStale);
         Check("CouncilSource_Envelope_SwapsDuplicatesPrivacyAndAuthority", SourceEnvelope);
         Check("CouncilSource_DecorationExampleCanBeAssessed", () => Equal(true,
             CouncilSourceAssessment.Assess(CouncilSourceReply.Example, default).Certified));
@@ -109,7 +111,7 @@ internal static class MultiModelRigorCouncilTests
     {
         var fx = new Fixture(seats: [A, G]);
         var preview = fx.Council.PreviewAsync(Brief with { RawUserPrompt = "Discuss a radical foil. No presets." },
-            fx.Seats, A, 72, default).GetAwaiter().GetResult();
+            fx.Seats, A, 72, CouncilMode.NativeSource, default).GetAwaiter().GetResult();
         const string answer = "The local measurements do not settle the design.";
         fx.Handler.Respond = (req, _) => Task.FromResult(Replay.Wrap(req.Provider, JsonSerializer.Serialize(new
         {
@@ -134,7 +136,7 @@ internal static class MultiModelRigorCouncilTests
     {
         fx = new Fixture(seats: seats.Length == 0 ? [A, G] : seats);
         var preview = fx.Council.PreviewAsync(Brief with { RawUserPrompt = "Discuss a radical foil. No presets." },
-            fx.Seats, A, 72, default).GetAwaiter().GetResult();
+            fx.Seats, A, 72, CouncilMode.NativeSource, default).GetAwaiter().GetResult();
         fx.Handler.Respond = (req, _) => Task.FromResult(fault(req) is { } status
             ? new HttpResponseMessage(status) { Content = new StringContent("{}") }
             : Replay.Wrap(req.Provider, JsonSerializer.Serialize(new
@@ -203,7 +205,7 @@ internal static class MultiModelRigorCouncilTests
                 $"A request after the refusal at {from} left the native mode.");
             Require(run is { PickCandidateId: null, RunnerUpCandidateId: null, Fallback: null } && run.Report.Candidates.Count == 0 &&
                 !run.Report.Facts.Any(f => f.Kind is "fallback" or "candidate" or "disposition"), $"The refusal at {from} reached the promotion ledger.");
-            var again = fx.Council.PreviewAsync(brief, fx.Seats, A, 72, default).GetAwaiter().GetResult();
+            var again = fx.Council.PreviewAsync(brief, fx.Seats, A, 72, CouncilMode.NativeSource, default).GetAwaiter().GetResult();
             Require(again.UsesSourceReplies, $"The next preview after the refusal at {from} asks for recipes.");
         }
     }
@@ -257,6 +259,39 @@ internal static class MultiModelRigorCouncilTests
             Equal(mode, stored.Versions.GetValueOrDefault("mode"), "report");
             Equal(mode, stored.Facts.Single(f => f.Kind == "consent").Data.TryGetProperty("mode", out var agreed) ? agreed.GetString() : null, "consent fact");
         }
+    }
+
+    private static void ChangedModeIsStale()
+    {
+        const string words = "Discuss a radical foil. No presets.";
+        var brief = Brief with { RawUserPrompt = words };
+        var fx = new Fixture(seats: [A, G]);
+        CouncilBatchConsent Preview(CouncilMode mode) => fx.Council.PreviewAsync(brief, fx.Seats, A, 72, mode, default,
+            new StudioCouncilPriorContext("session", 2, "source-failed", null, [], [], [words, "An earlier written request."])).GetAwaiter().GetResult();
+        var native = Preview(CouncilMode.NativeSource);
+        var structured = Preview(CouncilMode.StructuredOnly);
+        Require(native.Packet.PacketBlake3 != structured.Packet.PacketBlake3 && native.ConsentId != structured.ConsentId,
+            "The mode is not bound into the packet digest.");
+        Equal("WING-COUNCIL-CONSENT-MISMATCH", CodeOf(() => fx.Council.RunDetailedAsync(
+            native with { Accepted = true, Mode = CouncilMode.StructuredOnly }).GetAwaiter().GetResult()));
+        Equal(0, fx.Handler.Seen.Count, "requests under a changed mode");
+        Require(!structured.Packet.CanonicalText.Contains(words) && !structured.Packet.CanonicalText.Contains("earlier written request") &&
+            native.Packet.CanonicalText.Contains(words), "Structured numbers only still sends the designer's words.");
+        Equal("WING-COUNCIL-NO-WORDS", CodeOf(() => fx.Council.PreviewAsync(Brief, fx.Seats, A, 72, CouncilMode.NativeSource, default).GetAwaiter().GetResult()));
+
+        // A stored mode that its template contradicts is refused; one that was never stored is not made up.
+        var report = SourceRun(_ => null, _ => false, out _).Report;
+        WingCouncilReport With(string? mode, string template) => report with
+        {
+            Candidates = [],
+            Facts = template == "council-source-open/1" ? report.Facts : [new CouncilFact("end", "terminal", "open", JsonSerializer.SerializeToElement(new { outcome = "Cancelled" }))],
+            Versions = new Dictionary<string, string>(mode == null ? [] : [new("mode", mode)]) { ["template.open"] = template }
+        };
+        Equal(CouncilMode.NativeSource, With(null, "council-source-open/1").RecordedMode());
+        Equal<CouncilMode?>(null, With(null, CouncilStageTemplates.Versions["open"]).RecordedMode());
+        With("structured-only", CouncilStageTemplates.Versions["open"]).VerifyArtifacts();
+        foreach (var (mode, template) in new[] { ("structured-only", "council-source-open/1"), ("native-source", CouncilStageTemplates.Versions["open"]), ("other", CouncilStageTemplates.Versions["open"]) })
+            Equal("WING-ARTIFACT-INVALID", CodeOf(() => With(mode, template).VerifyArtifacts()), $"{mode} on {template}");
     }
 
     private static void SourceEnvelope()
@@ -341,7 +376,7 @@ internal static class MultiModelRigorCouncilTests
             PriorAppliedRepairs: [],
             RecentPromptSummaries: [waveWingfoilPrompt[..160].Replace('\n', ' ') + "…"]);
 
-        var preview = fx.Council.PrepareBatchConsentAsync(rawBrief, fx.Seats, A, 42, default, priorCtx).GetAwaiter().GetResult();
+        var preview = fx.Council.PrepareBatchConsentAsync(rawBrief, fx.Seats, A, 42, CouncilMode.NativeSource, default, priorCtx).GetAwaiter().GetResult();
         string packetJson = preview.Consent.Packet.CanonicalText;
         using var packetDoc = JsonDocument.Parse(packetJson);
         Require(packetDoc.RootElement.TryGetProperty("userPrompt", out var userPromptEl) &&
@@ -1397,7 +1432,7 @@ internal static class MultiModelRigorCouncilTests
         var cappedPreview = capped.PreviewAsync().GetAwaiter().GetResult();
         Require(cappedPreview.Excluded.Single() is { ProviderKind: O, Reason: "Daily cap reached" }, "Daily cap exclusion is shown.");
         Equal(2, cappedPreview.Consent.Seats.Count);
-        Equal("WING-COUNCIL-ROSTER-INVALID", CodeOf(() => capped.Council.PrepareBatchConsentAsync(Brief, capped.Seats.Take(1).ToArray(), A, 42,
+        Equal("WING-COUNCIL-ROSTER-INVALID", CodeOf(() => capped.Council.PrepareBatchConsentAsync(Brief, capped.Seats.Take(1).ToArray(), A, 42, CouncilMode.StructuredOnly,
             default).GetAwaiter().GetResult()));
     }
 
@@ -1542,8 +1577,8 @@ internal static class MultiModelRigorCouncilTests
         // The packet over the real baseline: deterministic, hash-bound, numbers at four significant figures, and within
         // half the prompt cap, so the packet can never again crowd the ledger out of a stage prompt.
         var builder = new CouncilContextPacketBuilder(Envelopes);
-        var packet = builder.Build(Brief, baseline, measured, 42, CouncilStageTemplates.Versions, default);
-        var again = builder.Build(Brief, baseline, measured, 42, CouncilStageTemplates.Versions, default);
+        var packet = builder.Build(Brief, baseline, measured, 42, CouncilMode.StructuredOnly, CouncilStageTemplates.Versions, default);
+        var again = builder.Build(Brief, baseline, measured, 42, CouncilMode.StructuredOnly, CouncilStageTemplates.Versions, default);
         Equal(packet.CanonicalText, again.CanonicalText);
         Equal(Identity.Blake3(Encoding.UTF8.GetBytes(packet.CanonicalText)), packet.PacketBlake3);
         int bytes = Encoding.UTF8.GetByteCount(packet.CanonicalText);
@@ -1709,7 +1744,7 @@ internal static class MultiModelRigorCouncilTests
         }
 
         public Task<CouncilConsentPreview> PreviewAsync() =>
-            Council.PrepareBatchConsentAsync(Brief, Seats, Seats.Any(x => x.ProviderKind == Coordinator) ? Coordinator : Seats[0].ProviderKind, 42, default);
+            Council.PrepareBatchConsentAsync(Brief, Seats, Seats.Any(x => x.ProviderKind == Coordinator) ? Coordinator : Seats[0].ProviderKind, 42, CouncilMode.StructuredOnly, default);
 
         public async Task<CouncilRunResult> RunAsync(CancellationToken ct = default, IProgress<CouncilProgressUpdate>? progress = null)
         {

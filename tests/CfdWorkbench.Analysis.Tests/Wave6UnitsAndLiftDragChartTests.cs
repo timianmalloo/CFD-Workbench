@@ -200,7 +200,7 @@ internal static class Wave6UnitsAndLiftDragChartTests
                 PriorAppliedRepairs: [$"Grok applied SetWashout(-0.8) from {wslHome}/case and {nixHome}/run"],
                 RecentPromptSummaries: ["Bearer secretBearerToken1234567890 design with Claude and GPT"]);
 
-            var packet = builder.Build(brief, strategy, baseline, 42, CfdWorkbench.Analysis.WingDesign.CouncilStageTemplates.Versions, CancellationToken.None, prior);
+            var packet = builder.Build(brief, strategy, baseline, 42, CfdWorkbench.Core.WingDesign.CouncilMode.StructuredOnly, CfdWorkbench.Analysis.WingDesign.CouncilStageTemplates.Versions, CancellationToken.None, prior);
             string json = packet.CanonicalText;
             Equal(true, json.Contains("\"sessionContext\":", StringComparison.Ordinal));
             Equal(false, json.Contains("OpenAI", StringComparison.OrdinalIgnoreCase));

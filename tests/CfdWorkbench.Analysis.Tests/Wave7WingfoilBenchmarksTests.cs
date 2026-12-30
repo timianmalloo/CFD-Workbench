@@ -91,7 +91,7 @@ internal static class Wave7WingfoilBenchmarksTests
         var strategy = new OfflineWingStrategist(envelopes).Strategize(brief);
         var report = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(brief, strategy, MaxEvalsPerArchetype: 6));
         Equal(true, report.FeasibleCount >= 1, string.Join(" | ", report.Candidates.Select(c => $"{c.CandidateSlug} {c.RefusalCode} {c.RefusalReason}")));
-        var packet = new CouncilContextPacketBuilder(envelopes).Build(brief, strategy, report, 42, CouncilStageTemplates.Versions, default);
+        var packet = new CouncilContextPacketBuilder(envelopes).Build(brief, strategy, report, 42, CouncilMode.StructuredOnly, CouncilStageTemplates.Versions, default);
         int bytes = Encoding.UTF8.GetByteCount(packet.CanonicalText);
         Console.WriteLine($"BENCHMARK {discipline} feasible={report.FeasibleCount} packetBytes={bytes}");
         using var json = JsonDocument.Parse(packet.CanonicalText);

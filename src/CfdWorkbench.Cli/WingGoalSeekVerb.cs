@@ -424,7 +424,7 @@ internal static class WingGoalSeekVerb
 
         string? briefPath = null, preset = null, seatList = null, coordinator = null, confirm = null;
         string? storeDir = null, outPath = null, outDir = null;
-        bool json = false;
+        bool json = false, structuredOnly = false;
         int seed = 42;
         var flags = new BriefFlagAccumulator();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -435,6 +435,7 @@ internal static class WingGoalSeekVerb
             switch (flag)
             {
                 case "--json": json = true; break;
+                case "--structured-only": structuredOnly = true; break;
                 case "--brief": briefPath = NextArg(args, ref i, flag); break;
                 case "--preset": preset = NextArg(args, ref i, flag); break;
                 case "--seats": seatList = NextArg(args, ref i, flag); break;
@@ -487,7 +488,7 @@ internal static class WingGoalSeekVerb
 
         using var transport = council == null ? new ByokLlmTransport() : null;
         council ??= ResolveCouncil(new AssistantService(credStore, store, transport!), store);
-        var consent = await council.PreviewAsync(brief, seats, effectiveLeader, seed, ct);
+        var consent = await council.PreviewAsync(brief, seats, effectiveLeader, seed, CouncilModes.For(brief, structuredOnly), ct);
         if (consent.Packet.PacketBlake3.Length != 64 || !consent.Packet.PacketBlake3.All(Uri.IsHexDigit))
             throw new ContractError("WING-COUNCIL-STALE-PACKET", "Invalid preview packet hash.");
         if (confirm == null)
@@ -568,7 +569,7 @@ internal static class WingGoalSeekVerb
         var terms = new
         {
             day, consent.Packet.PacketBlake3, consent.Packet.BriefBlake3, consent.Packet.Seed,
-            consent.Seats, consent.CoordinatorProvider, consent.MaxLogicalCalls, consent.MaxPhysicalRequests,
+            consent.Seats, consent.CoordinatorProvider, consent.MaxLogicalCalls, consent.MaxPhysicalRequests, consent.Mode,
             templates = consent.TemplateVersions.OrderBy(t => t.Key, StringComparer.Ordinal)
         };
         byte[] packet = Convert.FromHexString(consent.Packet.PacketBlake3);
@@ -612,12 +613,13 @@ internal static class WingGoalSeekVerb
             await Cli.WriteAsync(output, new
             {
                 schemaVersion = 1, consentRequired = true, consent.ConsentId, consent.Packet.PacketBlake3, consent.Packet.Seed,
-                packetUtf8Bytes, seats, coordinatorProvider = consent.CoordinatorProvider.ToString(), consent.TemplateVersions,
+                mode = consent.Mode.Wire(), packetUtf8Bytes, seats, coordinatorProvider = consent.CoordinatorProvider.ToString(), consent.TemplateVersions,
                 consent.MaxLogicalCalls, consent.MaxPhysicalRequests
             });
             return;
         }
         await output.WriteLineAsync($"Council preview · coordinator {consent.CoordinatorProvider} · seed {consent.Packet.Seed}");
+        await output.WriteLineAsync(CouncilDesignReview.ModeText(consent.Mode));
         foreach (var s in seats)
             await output.WriteLineAsync($"{s.providerKind} · {s.EndpointOrigin} · {s.frontierModelId} · eval v{AssistantEvalSuite.EvalThresholdsVersion} {s.EvaluatedAtUtc:O} · UTC {s.DailyUsedUtc}/{s.DailyRequestCap} ({s.dailyHeadroom} left) · {s.PerRequestMaxTokens} output tokens/request · {s.TimeoutSeconds}s timeout");
         await output.WriteLineAsync($"At most {consent.MaxLogicalCalls} calls, {consent.MaxPhysicalRequests} requests including retries.");
@@ -657,13 +659,14 @@ internal static class WingGoalSeekVerb
             {
                 schemaVersion = 1, artifactKind = "wing-explain", sourceArtifactKind = report.ArtifactKind,
                 report.RunId, report.PacketBlake3, report.Seed, report.Seats, candidates, stages, decisions,
-                modelAnswers,
+                modelAnswers, mode = report.RecordedMode()?.Wire() ?? "not recorded",
                 outcome, stopCode, pick, runnerUp, verificationStatus = WingReportModels.Unverified3dRansStatus
             });
             return;
         }
         if (string.Equals(outcome, "Converged", StringComparison.OrdinalIgnoreCase)) outcome = "completed";
         await output.WriteLineAsync($"Council · {outcome ?? "outcome not recorded"} {stopCode}");
+        await output.WriteLineAsync(CouncilDesignReview.ModeText(report.RecordedMode()));
         if (CouncilDesignReview.StatusText(report) is { } status) await output.WriteLineAsync(status);
         foreach (var seat in report.Seats)
             await output.WriteLineAsync($"{seat.SeatId} · {seat.ProviderKind} · {seat.ModelId}{(seat.Coordinator ? " (coordinator)" : "")}");

@@ -660,6 +660,12 @@ public static class StudioCopy
 
     public const string CouncilStaleHeader = "Out of date \u2014 wing changed";
     public const string CouncilPreparingPacket = "Preparing council packet\u2026";
+    public const string DesignerTextNeedsCouncil =
+        "Your written request needs a design review by two ready models. Nothing was sent and nothing was applied. " +
+        "To screen the numbers of this brief without your words, choose structured numbers only."; // COPY-2127
+
+    public const string StructuredOnlyLabel = "Use structured numbers only"; // COPY-2128
+
     public const string CouncilConsentReadyReceipt =
         "Review the design council terms above, then choose Send council run. Nothing was sent.";
     public const string CouncilConsentDeclinedReceipt =

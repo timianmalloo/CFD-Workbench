@@ -172,9 +172,17 @@ internal static class WingCouncilCliTests
         string brief = Path.Combine(dir, "brief.json");
         await InvokeAsync(0, null, "wing", "brief", "--discipline", "downwind", "--speeds-kn", "9.5,14,19.5", "--out", brief);
         await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--store", dir, "--json");
+        await SeedAsync(Path.Combine(dir, "words"));
+        await SeedAsync(Path.Combine(dir, "numbers"));
         const string typed = "  Round the tip.\r\n  Keep my spacing.  ";
-        await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed, "--store", dir, "--json");
+        await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed, "--store", Path.Combine(dir, "words"), "--json");
         Require(engine.Brief?.RawUserPrompt == typed, "The CLI changed the designer's text.");
+        Require(engine.Mode == CouncilMode.NativeSource, "Written words must ask for a native review.");
+        string chosen = await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed, "--structured-only", "--store", Path.Combine(dir, "numbers"));
+        Require(engine.Mode == CouncilMode.StructuredOnly && chosen.Contains("Mode: structured numbers only"), "The structured-only choice is not taken or not shown.");
+        // The mode is a term of the pending preview: the same packet under the other mode is stale, and nothing is sent.
+        string stale = await InvokeAsync(2, engine, "wing", "council", "--brief", brief, "--prompt", typed, "--store", Path.Combine(dir, "numbers"), "--confirm-packet-blake3", Hash);
+        Require(stale.Contains("WING-COUNCIL-CONSENT-MISMATCH") && engine.Calls == 0, "A changed mode kept the consent.");
         string text = await CouncilAsync(dir, engine, 0, "--seats", "anthropic,gemini", "--coordinator", "gemini", "--out", path);
         Require(text.Contains(Hash) && text.Contains(AssistantSettings.DefaultGeminiEndpoint) && text.Contains($"The design packet is {PacketBytes:N0} bytes") &&
             text.Contains("sets no size limit") && !text.Contains("32,768") &&
@@ -336,14 +344,15 @@ internal static class WingCouncilCliTests
         public int Calls;
         public bool Cancel;
         public string? Source;
+        public CouncilMode? Mode;
         public WingDesignBrief? Brief;
 
         public Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief input, IReadOnlyList<CouncilSeatSpec> seats,
-            AssistantProviderKind coordinator, int seed, CancellationToken ct)
+            AssistantProviderKind coordinator, int seed, CouncilMode mode, CancellationToken ct)
         {
             Brief = input;
             return Task.FromResult(new CouncilBatchConsent("test", new(PacketText, Hash, "brief", seed), seats, coordinator,
-                new Dictionary<string, string> { ["open"] = "1" }));
+                new Dictionary<string, string> { ["open"] = "1" }, (CouncilMode)(Mode = mode)!));
         }
 
         public Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted, IProgress<CouncilProgressUpdate>? progress = null, CancellationToken ct = default)

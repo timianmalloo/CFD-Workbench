@@ -164,11 +164,11 @@ public static class StudioWingCouncilTests
         private static readonly Dictionary<string, string> Templates = new() { ["open"] = "council-source-open/1" };
 
         public Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
-            AssistantProviderKind coordinator, int seed, CancellationToken ct)
+            AssistantProviderKind coordinator, int seed, CouncilMode mode, CancellationToken ct)
         {
             string text = JsonSerializer.Serialize(new { userPrompt = brief.RawUserPrompt });
             return Task.FromResult(new CouncilBatchConsent("failed-review", new CouncilContextPacket(text,
-                Identity.Blake3(System.Text.Encoding.UTF8.GetBytes(text)), brief.BriefBlake3, seed), seats, coordinator, Templates));
+                Identity.Blake3(System.Text.Encoding.UTF8.GetBytes(text)), brief.BriefBlake3, seed), seats, coordinator, Templates, mode));
         }
 
         public Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted, IProgress<CouncilProgressUpdate>? progress = null,
@@ -637,7 +637,7 @@ public static class StudioWingCouncilTests
         public object? Options => options;
 
         public Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
-            AssistantProviderKind coordinator, int seed, CancellationToken ct) =>
+            AssistantProviderKind coordinator, int seed, CouncilMode mode, CancellationToken ct) =>
             throw new NotImplementedException();
 
         public Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted,
@@ -796,13 +796,14 @@ public static class StudioWingCouncilTests
             new CouncilContextPacket("{\"discipline\":\"downwind\"}", "abcdef1234567890", f.Studio.ActiveWingBrief.BriefBlake3, 42),
             consentSeats,
             AssistantProviderKind.GoogleGemini,
-            new Dictionary<string, string> { ["open"] = "1.0" });
+            new Dictionary<string, string> { ["open"] = "1.0" }, CouncilMode.StructuredOnly);
 
         const string words = "Round the leading corner.\nKeep the full FoilDSL.";
         const string prediction = "I predict 8.137% less drag. I could be wrong.";
         string source = System.Text.Encoding.UTF8.GetString(pickBytes);
         var sourceConsent = consent with
         {
+            Mode = CouncilMode.NativeSource,
             TemplateVersions = new Dictionary<string, string> { ["open"] = "council-source-open/1" },
             Packet = consent.Packet with { CanonicalText = JsonSerializer.Serialize(new { userPrompt = words }) }
         };
@@ -930,7 +931,7 @@ public static class StudioWingCouncilTests
     private sealed class SourceReviewCouncil(CouncilBatchConsent consent, WingCouncilReport report) : IMultiModelRigorCouncil
     {
         public Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
-            AssistantProviderKind coordinator, int seed, CancellationToken ct) => Task.FromResult(consent);
+            AssistantProviderKind coordinator, int seed, CouncilMode mode, CancellationToken ct) => Task.FromResult(consent with { Mode = mode });
 
         public Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted,
             IProgress<CouncilProgressUpdate>? progress = null, CancellationToken ct = default) => Task.FromResult(report);
@@ -1013,6 +1014,7 @@ public static class StudioWingCouncilTests
             IReadOnlyList<CouncilSeatSpec> seats,
             AssistantProviderKind coordinator,
             int seed,
+            CouncilMode mode,
             CancellationToken ct)
         {
             PreviewCalls++;
@@ -1020,7 +1022,7 @@ public static class StudioWingCouncilTests
             string packetHash = Identity.Blake3(System.Text.Encoding.UTF8.GetBytes(canonical));
             var packet = new CouncilContextPacket(canonical, packetHash, brief.BriefBlake3, seed);
             var versions = new Dictionary<string, string> { ["open"] = "1.0", ["collaborate"] = "1.0", ["disconfirm"] = "1.0", ["converge"] = "1.0", ["rulebook"] = "1.0" };
-            return Task.FromResult(new CouncilBatchConsent("consent-test-1", packet, seats, coordinator, versions, Accepted: false));
+            return Task.FromResult(new CouncilBatchConsent("consent-test-1", packet, seats, coordinator, versions, mode, Accepted: false));
         }
 
         public async Task<WingCouncilReport> RunAsync(
@@ -1306,7 +1308,7 @@ public static class StudioWingCouncilTests
             var busyConsole = Need<TextBox>(studio, "StudioBusyConsoleBox");
             Require(busyConsole.IsReadOnly, "StudioBusyConsoleBox must be read-only CLI console output.");
 
-            // 2. Greenfield session with >= 2 evaluated council providers: entering a natural-language wing brief
+            // 2. Greenfield session with >= 2 evaluated council providers: entering a wing brief of numbers
             //    automatically compiles the brief, opens one upfront CouncilConsentCard (with session auto-approve toggle),
             //    and upon Approve executes all 4 stages + Tier-2 screening AND auto-promotes the Council pick into Inspection (r1)!
             SeedThreeEvaluatedProviders(controller.Assistant);
@@ -1325,10 +1327,10 @@ public static class StudioWingCouncilTests
             studio.MultiModelRigorCouncil = fakeEngine;
 
             var nlOutcome = Wait(studio.ExecuteCommandAsync(
-                "Design a downwind wing for an 85 kg rider with 11 kg kit, speeds 10, 16, 22 kn, max span 1050 mm, area 1050 cm2"));
+                "/wing run --discipline downwind --mass-kg 85 --kit-kg 11 --speeds-kn 10,16,22 --max-span-m 1.05 --area-cm2 1050"));
             StudioDesktopTests.WaitIdle(controller, studio);
             Require(nlOutcome.Succeeded && studio.IsCouncilConsentPending && fakeEngine.PreviewCalls == 1 && fakeEngine.RunCalls == 0,
-                $"Natural-language wing brief with >=2 council seats must prepare CouncilConsentCard directly (got {nlOutcome.CommandKind}: {nlOutcome.ReceiptLine})");
+                $"A wing brief of numbers with >=2 council seats must prepare CouncilConsentCard directly (got {nlOutcome.CommandKind}: {nlOutcome.ReceiptLine})");
             Require(controller.Inspection is null, "Zero geometry mutation before CouncilConsentCard approval.");
 
             var consentCard = studio.GetLogicalDescendants().OfType<CouncilConsentCard>().Single();
