@@ -3,6 +3,7 @@
     ["git", "fetch", "origin", "main"],
     ["python3", "tools/check-main-ci.py"],
     ["python3", "docs/ai-forward-pack/scripts/coord-core.py", "regen"],
+    ["python3", "docs/ai-forward-pack/scripts/docs-graph.py", "derive"],
     ["python3", "docs/ai-forward-pack/scripts/conductor-join.py", "--self-test"],
     ["python3", "tools/check-docs.py"],
     ["python3", "docs/ai-forward-pack/scripts/run-verify-gates.py", "--skip", "verify-application-core.py", "verify-application-adapters.py"],

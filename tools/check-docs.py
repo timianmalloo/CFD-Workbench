@@ -89,9 +89,15 @@ def run_lesson_controls():
 
 
 FETCH = ["git", "fetch", "origin", "main"]
+REGEN = ["python3", "docs/ai-forward-pack/scripts/coord-core.py", "regen"]
+DERIVE = ["python3", "docs/ai-forward-pack/scripts/docs-graph.py", "derive"]
 # (reader, what it reads, the command that makes it): in `checks` of join.json the command stands before its reader.
 JOIN_READS = (
     ("tools/check-main-ci.py", "the head of origin/main", FETCH),
+    ("tools/check-docs.py", "the derived views of the merged tree", REGEN),
+    ("tools/check-docs.py", "docs/docs-index.js", DERIVE),
+    ("docs/ai-forward-pack/scripts/run-verify-gates.py", "every tracked file, the derived ones too", REGEN),
+    ("docs/ai-forward-pack/scripts/run-verify-gates.py", "every tracked file, the derived ones too", DERIVE),
 )
 
 
@@ -107,14 +113,20 @@ def join_order_problems(checks):
 
 def check_join_order():
     """JOIN-CHECK-BEFORE-REGEN (Ruling 408 D3 and D6): the join makes what its checks read before they read it."""
-    ci = ["python3", "tools/check-main-ci.py"]
+    ci, docs = ["python3", "tools/check-main-ci.py"], ["python3", "tools/check-docs.py"]
+    gates = ["python3", "docs/ai-forward-pack/scripts/run-verify-gates.py"]
     for case, checks, red in (
-        ("the right order", [FETCH, ci], []),
-        ("the fetch removed", [ci], ["tools/check-main-ci.py"]),
-        ("the fetch after the check", [ci, FETCH], ["tools/check-main-ci.py"]),
+        ("the right order", [FETCH, ci, REGEN, DERIVE, docs, gates], []),
+        ("the fetch removed", [ci, REGEN, DERIVE, docs, gates], [(ci, FETCH)]),
+        ("the fetch after the check", [ci, FETCH, REGEN, DERIVE, docs, gates], [(ci, FETCH)]),
+        ("the derive after check-docs", [FETCH, ci, REGEN, docs, DERIVE, gates], [(docs, DERIVE)]),
+        ("the derive removed", [FETCH, ci, REGEN, docs, gates], [(docs, DERIVE), (gates, DERIVE)]),
+        ("the regen removed", [FETCH, ci, DERIVE, docs, gates], [(docs, REGEN), (gates, REGEN)]),
+        ("the regen between the two readers", [FETCH, ci, DERIVE, docs, REGEN, gates], [(docs, REGEN)]),
     ):
-        found = [problem.split()[0] for problem in join_order_problems(checks)]
-        if found != red:
+        found = join_order_problems(checks)
+        red = [f"{reader[1]} reads .* and `{' '.join(maker)}` does not come before it" for reader, maker in red]
+        if len(found) != len(red) or not all(map(re.fullmatch, red, found)):
             raise SystemExit(f"JOIN-ORDER self-test failed: {case}: expected {red}, got {found}")
     problems = join_order_problems(json.loads(JOIN_CONTRACT.read_text(encoding="utf-8"))["checks"])
     if problems:
