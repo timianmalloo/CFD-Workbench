@@ -141,6 +141,19 @@ class NextNumber(Scratch):
         self.assertEqual({rulings.volume_rel(1), rulings.volume_rel(2), rulings.PAGE_REL.as_posix()},
                          set(record["commit"]) - {".agents/requests.jsonl"})
 
+    def test_a_number_of_a_closed_volume_is_defined(self):
+        self.split(1, 2)
+        code, out, _ = self.rule(number="1")
+        self.assertEqual(2, code, out)
+        self.assertIn("COORD-RULING-DEFINED", out)
+
+    def test_an_empty_newest_volume_gives_no_number(self):
+        rulings.fixture(self.root, rulings.fixture_volume(1, 1, 2), rulings.fixture_volume(2))
+        code, out, record = self.rule()
+        self.assertEqual(4, code, out)
+        self.assertIn("RULINGS-VOLUME-EMPTY", out)
+        self.assertEqual({}, record)
+
     def test_without_a_page_a_large_register_is_not_rotated(self):
         big = rulings.fixture_volume(1, 1).replace("id: rulings-1", "id: rulings").replace("text of 1", "x" * 1048576)
         (self.root / rulings.REGISTER_REL).write_text(big, encoding="utf-8", newline="\n")
