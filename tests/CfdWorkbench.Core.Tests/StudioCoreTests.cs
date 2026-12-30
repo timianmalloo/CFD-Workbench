@@ -128,6 +128,7 @@ internal static class StudioCoreTests
             TestCreateWingBriefResetAndGeometryEditSectionParity);
         Check("Studio_SlashWing_ParseBriefStrategizeGoalSeekPromoteHelpAndRefusals", TestSlashWingParsingAndRefusals);
         Check("StudioCore_WingCouncil_OptionsAndStop", TestWingCouncil);
+        Check("StudioCore_BriefWords_OutliveTheTurnBound", TestBriefWordsBound);
         Check("Studio_GrillTree_FR131_StiffnessTension_OfferedResolvedFlaggedAndReopened", TestGrillTreeStiffnessTension);
     }
 
@@ -1573,6 +1574,12 @@ internal static class StudioCoreTests
                 var b = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing goal-seek --laminate ud-hm-carbon-175").Command!;
                 Must(a.LaminateId == "ud-sm-carbon-135" && b.LaminateId == "ud-hm-carbon-175", "Wing.LaminateId must perturb laminate selection");
             },
+            ["Wing.StructuredOnly"] = () =>
+            {
+                var a = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing run").Command!;
+                var b = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing run --structured-only").Command!;
+                Must(!a.StructuredOnly && b.StructuredOnly, "Wing.StructuredOnly must perturb the person's choice of mode");
+            },
             ["Wing.PromoteSlug"] = () =>
             {
                 var a = (StudioSlashCommand.Wing)StudioSlashCommandParser.Parse("/wing promote elliptical-gull-glide").Command!;
@@ -1881,6 +1888,18 @@ internal static class StudioCoreTests
         Equal(GeometryEditOpKind.ChannelDelta, mixedPreview.Operations[4].Kind);
     }
 
+    private static void TestBriefWordsBound()
+    {
+        StudioTurnRecord[] turns = [];
+        void Add(string kind, string body) => turns = StudioRecords.AddTurn(turns, StudioRecords.CreateTurn(kind, body));
+        Add(StudioRecords.BriefWordsKind, "old words");
+        Add(StudioRecords.BriefWordsKind, "words that stand");
+        for (int i = 0; i < StudioRecords.MaxTurns + 5; i++) Add("slash-command", "/wing help " + i);
+        Must(turns.Length == StudioRecords.MaxTurns && StudioRecords.JoinChunks(turns[0].BodyLines) == "words that stand" &&
+             turns.Count(t => t.Kind == StudioRecords.BriefWordsKind) == 1 && StudioRecords.JoinChunks(turns[^1].BodyLines).EndsWith("254"),
+             "The last words of the brief outlive older turns, inside the bound");
+    }
+
     private static void TestWingCouncil()
     {
         static void Expect(StudioSlashCommand.Wing expected)
@@ -1893,6 +1912,8 @@ internal static class StudioCoreTests
         Expect(new("/wing council stop", "council-stop"));
         Expect(new("/wing COUNCIL STOP", "council-stop"));
         Expect(new("/wing council --seed -42", "council", RngSeed: -42));
+        Expect(new("/wing council --structured-only --seed 7", "council", RngSeed: 7, StructuredOnly: true));
+        Expect(new("/wing strategize --structured-only", "strategize", StructuredOnly: true));
         foreach (int candidates in new[] { 2, 3, 4 })
         foreach (int stations in new[] { 3, 4 })
         {
@@ -1975,6 +1996,7 @@ internal static class StudioCoreTests
             "/wing brief --bogus 1",
             "/wing brief --load-n 900 --mass-kg 85",
             "/wing strategize --bogus 1",
+            "/wing brief --structured-only",
             "/wing strategize stop",
             "/wing council stop --seed 1",
             "/wing council --seed 1 stop",

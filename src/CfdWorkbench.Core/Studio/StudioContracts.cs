@@ -492,10 +492,8 @@ public sealed record StudioCouncilPriorContext(
     string SessionId,
     int PriorTurnCount,
     string? LastOutcome,
-    string? LastSelectedCandidateSlug,
     IReadOnlyList<string> PriorStandingVetoes,
-    IReadOnlyList<string> PriorAppliedRepairs,
-    IReadOnlyList<string> RecentPromptSummaries);
+    IReadOnlyList<string> PriorAppliedRepairs);
 
 /// <summary>Aggregate root persisted optionally under <c>Envelope.Studio</c> (0..1 per <c>.cfdw</c> project; ADR-0015).</summary>
 // simplify: 0..1 StudioSessionRecord per .cfdw project in v2; ceiling: <= 250 turns, <= 50 specs, <= 100 decisions, <= 250 audit entries; upgrade trigger: multi-branch Studio sessions inside one project.
