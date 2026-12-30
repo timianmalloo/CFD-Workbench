@@ -22,6 +22,7 @@ internal static class LiveGpuLbmSimulatorTests
         Check("LiveGpu_PitchYawAttitudeAnd2DSliceForceVectors", PitchYawAttitudeAnd2DSliceForceVectors);
         Check("LiveGpu_SteadyLift_SameAtStep1And400_NoLatticeCoefficient", SteadyLiftSameAtEveryStep);
         Check("LiveGpu_ScreenValues_FromThePanelCpAlone_SliceCpIgnoresTheLattice", ScreenValuesFromThePanelAlone);
+        Check("LiveGpu_RecoveryPin_SaysItsPlaceAndNoWallShear", RecoveryPinSaysItsPlace);
     }
 
     private static void HardwareAndWarpCreation()
@@ -413,6 +414,17 @@ internal static class LiveGpuLbmSimulatorTests
                 Require(frame.Bundle.Cl is null && frame.Bundle.Cd is null,
                     $"{sim.AdapterName}, step {frame.Telemetry.TotalSteps}: the bundle carries no Cl and no Cd, got {frame.Bundle.Cl} and {frame.Bundle.Cd}");
             Require(sim.RunSeries.Cl is null && sim.RunSeries.Cd is null && sim.RunSeries.Residuals.Count == 1, $"{sim.AdapterName}: the series holds the density change alone");
+        }
+    }
+
+    /// <summary>Ruling 409 D1: the wall shear of the recovery pin comes from a formula with no source, so the pin says where and writes no Cf,x.</summary>
+    private static void RecoveryPinSaysItsPlace()
+    {
+        foreach (double cf in new[] { -0.0004, 0.0003 })
+        {
+            FlowSurfaceSample[] samples = [new(0.25, 0.10, true, 0, 0, 0, -1.2, 0.004, 1, null, null), new(0.62, 0.81, true, 0, 0, 0, -0.1, cf, 1, null, null)];
+            string detail = LiveGpuLbmSimulator.BuildHotspotPins(samples, 0.45).Single(p => p.PinId == "gpu-min-cfx").Detail;
+            Equal("at η = 0.62, x/c = 0.81, " + LiveGpuEstimate.ScreenWords, detail, "the recovery pin says its place, its screen words and no wall shear");
         }
     }
 

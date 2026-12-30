@@ -1330,7 +1330,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         return slices;
     }
 
-    private static List<FlowHotspotPin> BuildHotspotPins(IReadOnlyList<FlowSurfaceSample> surfaceSamples, double depthM)
+    internal static List<FlowHotspotPin> BuildHotspotPins(IReadOnlyList<FlowSurfaceSample> surfaceSamples, double depthM)
     {
         var pins = new List<FlowHotspotPin>(2);
         var minCpSample = surfaceSamples.Where(s => s.Eta >= 0).MinBy(s => s.Cp);
@@ -1366,7 +1366,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
                 Title: LiveGpuEstimate.RecoveryPinTitle,
                 Detail: string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Cf,x {minCfSample.CfX:0.0000} at η = {minCfSample.Eta:0.00}, x/c = {minCfSample.XOverC:0.00}, {LiveGpuEstimate.ScreenWords}"),
+                    $"at η = {minCfSample.Eta:0.00}, x/c = {minCfSample.XOverC:0.00}, {LiveGpuEstimate.ScreenWords}"),
                 Eta: minCfSample.Eta,
                 XOverC: minCfSample.XOverC,
                 X: minCfSample.X,
