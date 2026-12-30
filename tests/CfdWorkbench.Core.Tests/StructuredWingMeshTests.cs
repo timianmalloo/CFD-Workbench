@@ -643,8 +643,9 @@ internal static class StructuredWingMeshTests
     /// TipEdgeLayerFraction x TipCornerLayerFraction = 0.7 x 0.6 of it: 1.18 um as standard, 0.97 um at the 1.15 um centre, and 0.89 um at
     /// the 1.3225 refinement, the thinnest pinned and under one step. So the hash is sure to see one node moved by a whole step along an axis
     /// (any move of 1.73 um or more, whatever its direction); a shorter one shows only where it crosses a rounding edge.
-    /// x64 and ARM64 differ by up to 1.1e-15 m in a coordinate (five fixtures, x64 emulated on ARM64, 2026-12-29; CI builds every pin on
-    /// both), so a coordinate that close to a rounding edge would hash differently. Each pin therefore puts the edges in the widest gap its own coordinates leave (<see cref="WidestGapEdge"/>), and the
+    /// x64 and ARM64 differ by up to 1.1e-15 m in a coordinate (five fixtures, x64 emulated on ARM64, 2026-12-29; CI builds the pins on
+    /// both, but four pins are new and have not run in CI (Ruling 409, D3): "example 1.00 um", "example study options", "FOILR37 refined 1.15"
+    /// and "FOILR37 thin"), so a coordinate that close to a rounding edge would hash differently. Each pin therefore puts the edges in the widest gap its own coordinates leave (<see cref="WidestGapEdge"/>), and the
     /// check measures the distance to the nearest coordinate: at least <see cref="HashMargin"/>, 90 times that difference.
     /// </summary>
     private const double HashStepsPerMetre = 1e6, HashMargin = 1e-13;
