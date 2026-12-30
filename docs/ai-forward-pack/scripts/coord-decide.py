@@ -341,6 +341,16 @@ def cmd_request(args: argparse.Namespace, core: Any, mail: Any, core_path: Path,
 
 
 def cmd_rule(args: argparse.Namespace, core: Any, mail: Any, core_path: Path, root: Path, repo: Path, session: str) -> int:
+    """One exclusive lock from the reading of the register to the publication of the ruling."""
+    try:
+        with coord_rulings.register_lock(repo, "session {}".format(session)):
+            return _rule(args, core, mail, core_path, root, repo, session)
+    except coord_rulings.RegisterError as exc:
+        return refuse("COORD-RULING-LOCKED", str(exc), "two writers would give one number twice",
+                      "rule again when the other writer has ended", exit_code=EXIT_NOT_CHECKED)
+
+
+def _rule(args: argparse.Namespace, core: Any, mail: Any, core_path: Path, root: Path, repo: Path, session: str) -> int:
     register = _register_path(repo, args.register)
     paged = (repo / coord_rulings.PAGE_REL).is_file()
     if register is None:
@@ -353,6 +363,9 @@ def cmd_rule(args: argparse.Namespace, core: Any, mail: Any, core_path: Path, ro
                       "a heading with no text is a number with a reputation", "rule <n> --title T --text T --request <id>")
     try:
         found = coord_rulings.volumes(repo)
+        changed = coord_rulings.check_recorded(repo, found)
+        if changed:
+            raise coord_rulings.RegisterError(*changed[0].split("  ", 1))
     except coord_rulings.RegisterError as exc:
         return refuse("COORD-RULING-NOT-CHECKED", str(exc), "a number counted over a part of the register can be given"
                       " twice", "repair the register, then rule again", exit_code=EXIT_NOT_CHECKED)
@@ -476,7 +489,9 @@ def cmd_list(args: argparse.Namespace, core: Any, root: Path, repo: Path) -> int
     register = _register_path(repo, args.register) or (repo / REGISTER_REL)
     rulings, listed = None, str(register)
     try:
-        found = coord_rulings.volumes(repo) if register == (repo / REGISTER_REL).resolve() else []
+        found = coord_rulings.volumes(repo)  # validated first, whichever file was asked for
+        if register != (repo / REGISTER_REL).resolve():
+            found = []
         counted = [v.path for v in found] or ([register] if register.is_file() else [])
         if counted:
             rulings = [r for path in counted for r in parse_register(path)]

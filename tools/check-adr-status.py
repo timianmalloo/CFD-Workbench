@@ -237,6 +237,8 @@ def self_test() -> int:
         "accepted in volume 1, withheld in volume 2, the file proposed": (split("proposed", accepts, withholds), 0, ""),
         "accepted in volume 1, withheld in volume 2, the file accepted": (split("accepted", accepts, withholds), 1,
                                                                           "withheld by docs/notes/rulings-2.md:"),
+        "accepted in volume 1, volume 2 silent, the file proposed": (split("proposed", accepts, "Nothing.\n"), 1,
+                                                                     "accepted by docs/notes/rulings.md:"),
         "withheld in volume 1, accepted in volume 2, the file proposed": (split("proposed", withholds, accepts), 1,
                                                                           "accepted by docs/notes/rulings-2.md:"),
     }

@@ -46,6 +46,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -83,11 +84,11 @@ def _name(number: int, spellings: Dict[int, Set[str]]) -> str:
     return " / ".join(sorted(spellings.get(number) or {"Ruling {}".format(number)}, reverse=True))
 
 
-def definitions(root: Path, spellings: Dict[int, Set[str]] = None) -> Dict[int, List[int]]:
+def definitions(root: Path, spellings: Dict[int, Set[str]] = None, volumes: list = None) -> Dict[int, List[int]]:
     """number -> the register line numbers that define it (two lines = the collision). With a register page a
     collision raises RULINGS-DUPLICATE with both places, so these lines are the lines of one file."""
     found: Dict[int, List[int]] = {}
-    for volume in coord_rulings.volumes(root):
+    for volume in coord_rulings.volumes(root) if volumes is None else volumes:
         for match in DEFINITION.finditer(volume.text):
             line = volume.text.count("\n", 0, match.start()) + 1
             number, spelled = _number(match)
@@ -128,27 +129,30 @@ def citations(root: Path, spellings: Dict[int, Set[str]] = None) -> Dict[int, Se
     return found
 
 
-def unread_headings(root: Path) -> int:
+def unread_headings(root: Path, volumes: list = None) -> int:
     """How many level-2/3 register headings exist when NONE of them parsed as a definition (PACK-P):
     a register of headings in an unknown numbering is not an empty register, and must not read as one."""
-    text = "\n".join(volume.text for volume in coord_rulings.volumes(root))
+    text = "\n".join(v.text for v in (coord_rulings.volumes(root) if volumes is None else volumes))
     if DEFINITION.search(text):
         return 0
     return len(HEADING.findall(text))
 
 
-def check(root: Path) -> Tuple[List[str], Dict[int, List[int]], Dict[int, Set[str]]]:
+def check(root: Path, read: list = None) -> Tuple[List[str], Dict[int, List[int]], Dict[int, Set[str]]]:
     defined_as: Dict[int, Set[str]] = {}
     cited_as: Dict[int, Set[str]] = {}
     try:
-        files = ", ".join(v.rel for v in coord_rulings.volumes(root)) or REGISTER.as_posix()
-        closed = coord_rulings.changed_closed_rows(root)
+        volumes = coord_rulings.volumes(root)  # read once: every part below judges the same snapshot
+        files = ", ".join(v.rel for v in volumes) or REGISTER.as_posix()
+        if read is not None:
+            read += volumes
+        changed = coord_rulings.check_recorded(root, volumes)
     except coord_rulings.RegisterError as exc:
         return [str(exc)], {}, {}
-    defined = definitions(root, defined_as)
+    defined = definitions(root, defined_as, volumes)
     cited = citations(root, cited_as)
-    defects: List[str] = list(closed)
-    unread = unread_headings(root)
+    defects: List[str] = list(changed)
+    unread = unread_headings(root, volumes)
     if unread:
         defects.append("NOT CHECKED: {} has {} heading(s) and none is a ruling in a form this gate reads"
                        " (`## Ruling n` or `## R-n`). A register the gate cannot read is not an empty register"
@@ -229,13 +233,25 @@ def self_test() -> int:
             found, _, _ = check(root)
             if (expected is None and found) or (expected and not any(expected in d for d in found)):
                 failures.append("{}: expected {!r}, got {}".format(name, expected, found))
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        root = Path(tmp)
+        register = root / REGISTER
+        register.parent.mkdir(parents=True)
+        register.write_bytes(b"### Ruling 1 - one\n\nas recorded\n")
+        for args in (("init", "-q"), ("add", "-A"), ("-c", "user.email=t@t", "-c", "user.name=t", "-c",
+                     "commit.gpgsign=false", "commit", "-qm", "base")):
+            subprocess.run(["git", "-C", tmp, *args], check=True, capture_output=True)
+        register.write_bytes(b"### Ruling 1 - one\n\nas rewritten\n")
+        found, _, _ = check(root)
+        if not any(d.startswith("RULINGS-CHANGED") for d in found):
+            failures.append("a committed ruling rewritten: expected RULINGS-CHANGED, got {}".format(found))
     if failures:
         print("self-test FAILED: {} case(s).".format(len(failures)))
         for failure in failures:
             print("  - " + failure)
         return 1
     print("self-test: {} cases, the gate fires on each break and stays quiet when clean.".format(
-        len(cases) + len(split)))
+        len(cases) + len(split) + 1))
     return 0
 
 
@@ -250,14 +266,16 @@ def main(argv=None) -> int:
     if not root.is_dir():
         print("verify-ruling-citations: usage — --root is not a directory: {}".format(root), file=sys.stderr)
         return 2
-    defects, defined, cited = check(root)
+    read: list = []
+    defects, defined, cited = check(root, read)
+    files = ", ".join(v.rel for v in read) or REGISTER.as_posix()
     if defects:
         print("verify-ruling-citations: FAILED — {} defect(s) under {}.".format(len(defects), root))
         for defect in defects:
             print("  - " + defect)
         return 1
     print("verify-ruling-citations: OK — {} ruling(s) cited, {} defined by a heading in {} (root {}).".format(
-        len(cited), len(defined), ", ".join(v.rel for v in coord_rulings.volumes(root)) or REGISTER.as_posix(), root))
+        len(cited), len(defined), files, root))
     return 0
 
 

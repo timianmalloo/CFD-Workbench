@@ -17,7 +17,8 @@ review-by: 2027-06-27
 
 `py -3.15 docs/proof/rulings-rotation/open_branches.py <rotated ref>` answers conditions 2 and 3 of Ruling 409 D7.
 The rotated ref is `main` of that day with the rotation (design section 12, commit 5) committed on a local branch.
-The script builds its own scratch clone, stops at the first red result and removes the clone. It checks no other
+The script builds its own scratch clone, stops at the first red result and removes the clone. It also records two
+made-up rulings on the rotated register there and runs `rejoin` on it. It checks no other
 condition: 1 (commits 1 to 4 joined), 4 (the Owner seat's helpers) and 5 (the hold) stay with the Runner.
 
 The open track branches are the unmerged local branches that match `8w/*`. It prints the unmerged branches outside

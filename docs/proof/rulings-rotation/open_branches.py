@@ -9,6 +9,7 @@ citation check and check-docs. Exit 1 at the first red one. It writes only in th
 """
 import argparse
 import fnmatch
+import importlib.util
 import os
 import shutil
 import stat
@@ -50,6 +51,46 @@ def remove(folder):
     shutil.rmtree(folder, onexc=writable)
 
 
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def rejoin_of_this_register(clone, head):
+    """Two made-up rulings on the rotated register, then `rejoin`: the bytes must be those of a register that was
+    never split. Returns why not, or None. The clone is put back to `head`."""
+    scripts = clone / "docs" / "ai-forward-pack" / "scripts"
+    sys.path.insert(0, str(scripts))
+    decide = load("coord_decide_of_the_clone", scripts / "coord-decide.py")
+    number = max(r.number for r in decide.coord_rulings.rulings(clone)) + 1
+    unsplit = clone.parent / "unsplit.md"
+    unsplit.write_bytes(subprocess.run(["git", "show", head + "^:docs/notes/rulings.md"], cwd=clone, check=True,
+                                       capture_output=True).stdout)
+    target, _ = decide.open_next_volume(clone, number, "made up", "made-up text", "req-1", "rehearsal", 0)
+    decide.append_ruling(target, number + 1, "made up", "more made-up text", "req-2", "rehearsal", 0)
+    decide.append_ruling(unsplit, number, "made up", "made-up text", "req-1", "rehearsal", 0)
+    decide.append_ruling(unsplit, number + 1, "made up", "more made-up text", "req-2", "rehearsal", 0)
+    why = None
+    done = run([sys.executable, scripts / "coord_rulings.py", "--root", clone, "rejoin"], clone)
+    if done.returncode != 0:
+        why = done
+    elif (clone / "docs" / "notes" / "rulings.md").read_bytes() != unsplit.read_bytes():
+        done.returncode, done.stderr = 1, "the bytes are not those of the unsplit register"
+        why = done
+    else:
+        for what, step in STEPS[:2]:
+            done = run([sys.executable, *step], clone)
+            if done.returncode != 0:
+                why = done
+                break
+    git(clone, "checkout", "-q", "-f", "--detach", head)
+    git(clone, "clean", "-q", "-fdx")
+    return why
+
+
 def check(source, clone, rotated, pattern):
     git(source, "clone", "-q", "--no-hardlinks", source, clone)
     drivers = run(["git", "config", "--get-regexp", r"^merge\."], source).stdout.splitlines()
@@ -65,6 +106,10 @@ def check(source, clone, rotated, pattern):
     if done.returncode != 0:
         return red("check 8, the rejoin, on the rotated main", done)
     print("ok   check 8, the rejoin, on the rotated main {}".format(head[:8]))
+    why = rejoin_of_this_register(clone, head)
+    if why is not None:
+        return red("rejoin of this register after two made-up rulings", why)
+    print("ok   rejoin of this register after two made-up rulings: the unsplit bytes")
     branches = git(clone, "for-each-ref", "--no-merged", head, "--format=%(refname)", "refs/remotes/origin").splitlines()
     names = [ref[len("refs/remotes/origin/"):] for ref in branches]
     chosen = [name for name in names if fnmatch.fnmatch(name, pattern) and name != rotated]

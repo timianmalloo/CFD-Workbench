@@ -4,10 +4,20 @@
 
 Design: docs/design/rulings-register-rotation.md (FR-291). With no register page there is one volume,
 docs/notes/rulings.md, and nothing is judged here: each reader keeps its own checks. With a page
-(docs/notes/rulings-register.md, one row for each volume) every fault raises RegisterError.
+(docs/notes/rulings-register.md, one row for each volume) every fault raises RegisterError. A conflict marker in a
+volume raises it with or without a page.
+
+A RECORDED RULING DOES NOT CHANGE (Ruling 421). Every ruling of a base commit, heading included, is compared byte for
+byte with the tree; new text is only appended. A difference is red unless a line of docs/notes/rulings-exceptions.md
+allows it. One line is one allowed change of one ruling:
+  | <number> | <old SHA-256> | <new SHA-256> | <Ruling n, or: human, YYYY-MM-DD: what was directed> |
+The refusal prints both hashes. The file only grows. It may allow the removal of personal data or of a secret, with a
+placeholder and no other change, or a change that another ruling names; never a change of what was decided (a check
+cannot judge that: a correction or an addendum is a new ruling).
 
   coord_rulings.py [--root <repo>] has <n>     exit 0 n is a heading, 1 it is not, 4 the register cannot be read
   coord_rulings.py [--root <repo>] show <n>    the ruling, with its file and line (same exit statuses)
+  coord_rulings.py [--root <repo>] check       exit 0 the volumes can be read, 4 they cannot
   coord_rulings.py [--root <repo>] rejoin      one register again: the undo of the split after a new ruling (then
                                                one commit). Exit 4, nothing written, when it cannot be exact.
   coord_rulings.py --self-test                 one planted tree for each refusal code
@@ -17,10 +27,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.util
+import os
 import re
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional
 
@@ -34,6 +46,9 @@ for _stream in (sys.stdout, sys.stderr):
 NOTES = Path("docs") / "notes"
 REGISTER_REL = NOTES / "rulings.md"
 PAGE_REL = NOTES / "rulings-register.md"
+EXCEPTIONS_REL = NOTES / "rulings-exceptions.md"
+CONFLICT = re.compile(r"^(?:<<<<<<< |>>>>>>> |\|\|\|\|\|\|\| |=======$)", re.M)
+HUMAN = re.compile(r"^human, \d{4}-\d{2}-\d{2}\b.+")
 VOLUME_NAME = re.compile(r"^rulings-(\d+)\.md$")
 # `## Ruling n` or `## R-n`, where R-n ends the id (not R-2.3, R-3-4, R-12a). Four digits: the ruling after 999 is 1000.
 SHORT = r"R-(\d{1,4})(?!\w|[.-]\d)"
@@ -145,7 +160,7 @@ def volumes(root: Path) -> List[Volume]:
                 PAGE_REL.as_posix(), ", ".join(others) or "rulings.md has the id rulings-1"))
         if not first.is_file():
             return []
-        return [Volume(1, first, REGISTER_REL.as_posix(), first.read_text(encoding="utf-8", errors="replace"))]
+        return _unmarked([Volume(1, first, REGISTER_REL.as_posix(), first.read_text(encoding="utf-8", errors="replace"))])
     rows = parse_page(page.read_text(encoding="utf-8", errors="replace"))
     check_rows(rows)
     found = []
@@ -154,6 +169,7 @@ def volumes(root: Path) -> List[Volume]:
         if not path.is_file():
             raise RegisterError("RULINGS-VOLUME-MISSING", "{} is on the page and does not exist".format(row.file))
         found.append(Volume(row.volume, path, row.file, path.read_text(encoding="utf-8", errors="replace")))
+    _unmarked(found)
     unlisted = sorted(set(others) - {v.path.name for v in found})
     if unlisted:
         raise RegisterError("RULINGS-UNLISTED", "not on the page: {} - delete the file (its ruling was not given to"
@@ -167,6 +183,15 @@ def volumes(root: Path) -> List[Volume]:
             raise RegisterError("RULINGS-SEAL", "{} is closed: its first ruling is on line {} (the page: {}), seal {}"
                                 " (the page: {})".format(row.file, first_line_of(data), row.line,
                                                          seal_of(data)[:12], row.seal[:12]))
+    return found
+
+
+def _unmarked(found: List[Volume]) -> List[Volume]:
+    for volume in found:
+        match = CONFLICT.search(volume.text)
+        if match:
+            raise RegisterError("RULINGS-CONFLICT", "{}:{} is a conflict marker".format(
+                volume.rel, volume.text.count("\n", 0, match.start()) + 1))
     return found
 
 
@@ -198,8 +223,8 @@ def _rulings_of(volume: Volume) -> List[Ruling]:
                    volume.text.count("\n", 0, m.start()) + 1) for m, end in zip(matches, ends)]
 
 
-def rulings(root: Path) -> List[Ruling]:
-    return [r for volume in volumes(root) for r in _rulings_of(volume)]
+def rulings(root: Path, found: Optional[List[Volume]] = None) -> List[Ruling]:
+    return [r for volume in (volumes(root) if found is None else found) for r in _rulings_of(volume)]
 
 
 # --- the closed rows against the branch's base ------------------------------------------------
@@ -210,58 +235,186 @@ def _git(root: Path, *args: str) -> Optional[bytes]:
 
 
 def _bases(root: Path) -> List[str]:
-    """HEAD (an edit not yet committed), its parents (the main side of a join) and the fork point from main."""
-    # Ruling 420 accepts these as the base of the design. Not seen: a change committed two or more commits back
-    # directly on main (FR-353 adds the last pushed head of main as a base).
+    """HEAD (an edit not yet committed), its parents (the main side of a join), the fork point from main and the last
+    pushed head of main as this clone has it (no fetch; its fork point, so a branch behind it is not red)."""
+    # Ruling 420 accepts these as the base. Not seen: a change committed two or more commits back on main and pushed.
     line = _git(root, "rev-list", "--parents", "-n", "1", "HEAD")
     if line is None:
         return []
-    fork = _git(root, "merge-base", "HEAD", "main")
-    return list(dict.fromkeys(line.decode("ascii").split() + ([fork.decode("ascii").strip()] if fork else [])))
+    bases = line.decode("ascii").split()
+    for ref in ("main", "refs/remotes/origin/main"):
+        fork = _git(root, "merge-base", "HEAD", ref)
+        if fork:
+            bases.append(fork.decode("ascii").strip())
+    return list(dict.fromkeys(bases))
 
 
-def _blocks(files: List[bytes]) -> List[bytes]:
+class Recorded(NamedTuple):
+    number: int
+    rel: str
+    line: int
+    block: bytes  # exact, from the heading to the newline before the next heading
+
+
+def recorded(files: List[tuple]) -> List[Recorded]:
+    """The rulings of [(rel, bytes)] in order. In a file, the one newline before the next heading separates the two;
+    every other byte, a trailing newline too, belongs to the ruling before it."""
     out = []
-    for data in files:
-        starts = [m.start() for m in HEADING_BYTES.finditer(data)]
-        out += [data[s:e].rstrip(b"\n") for s, e in zip(starts, starts[1:] + [len(data)])]
+    for rel, data in files:
+        matches = list(HEADING_BYTES.finditer(data))
+        for index, match in enumerate(matches):
+            last = index + 1 == len(matches)
+            block = data[match.start():] if last else data[match.start():matches[index + 1].start()][:-1]
+            out.append(Recorded(number_of(match), rel, data.count(b"\n", 0, match.start()) + 1, block))
     return out
 
 
-def changed_closed_rows(root: Path) -> List[str]:
-    """One line for each base where a closed row changed and it is no `rejoin` or cut: those remove the row or change
-    its last ruling number, and keep the ruling blocks of the base, in order, as the first blocks of this tree. Known by
-    content, never by a commit message. Not seen: a change two or more commits back directly on main."""
-    root = Path(root)
-    page = root / PAGE_REL
-    now = parse_page(page.read_text(encoding="utf-8", errors="replace")) if page.is_file() else []
+class Exception_(NamedTuple):
+    number: int
+    old: str
+    new: str
+    by: str
+    line: str
+
+
+def parse_exceptions(data: Optional[bytes]) -> List[Exception_]:
+    out = []
+    for match in ROW.finditer((data or b"").decode("utf-8", errors="replace").replace("\r\n", "\n")):
+        cells = [c.strip() for c in match.group(0).strip().strip("|").split("|", 3)]
+        cells += [""] * (4 - len(cells))
+        out.append(Exception_(int(cells[0]), cells[1], cells[2], cells[3], match.group(0).strip()))
+    return out
+
+
+def _hash(block: bytes) -> str:
+    return hashlib.sha256(block).hexdigest()
+
+
+def excepted(lines: List[Exception_], number: int, old: str, new: str) -> bool:
+    """The one lookup: do the lines of this ruling lead from the old hash to the new one?"""
+    reached, frontier = {old}, [old]
+    while frontier:
+        at = frontier.pop()
+        for line in lines:
+            if line.number == number and line.old == at and line.new not in reached:
+                reached.add(line.new)
+                frontier.append(line.new)
+    return new in reached
+
+
+def _exception_defects(lines: List[Exception_], now: List[Recorded]) -> List[str]:
+    hashes = {entry.number: _hash(entry.block) for entry in now}
     defects = []
-    for base in _bases(root):
-        old = _git(root, "show", "{}:{}".format(base, PAGE_REL.as_posix()))
-        if old is None:
-            continue
-        rows = parse_page(old.decode("utf-8", errors="replace").replace("\r\n", "\n"))
-        changed = [r for r in rows if r.state == "closed" and r not in now]
-        if not changed:
-            continue
-        before = [_git(root, "show", "{}:{}".format(base, r.file)) for r in rows]
-        after = _blocks([v.path.read_bytes() for v in volumes(root)])
-        kept = None not in before and after[:len(_blocks(before))] == _blocks(before)
-        lasts = {r.volume: r.last for r in now}
-        same_last = [r.volume for r in changed if r.volume in lasts and lasts[r.volume] == r.last]
-        if not kept or same_last:
-            defects.append("RULINGS-SEAL  the closed row of volume {} differs from the base {} and this is no rejoin or cut:"
-                           " {}".format((same_last or [changed[0].volume])[0], base[:8],
-                                        "the rulings of that base are not the first rulings of this tree" if not kept
-                                        else "the row stays with the same last ruling"))
+    for line in lines:
+        cited = re.match(r"Ruling (\d{1,4})\b", line.by)
+        why = None
+        if line.number not in hashes or (cited and int(cited.group(1)) not in hashes):
+            why = "names a ruling with no heading"
+        elif not cited and not HUMAN.match(line.by):
+            why = "is allowed by neither a ruling nor a dated direction of the human"
+        elif line.new != hashes[line.number] and not any(
+                other.number == line.number and other.old == line.new for other in lines):
+            why = "does not fit: Ruling {} has the hash {}".format(line.number, hashes[line.number])
+        if why:
+            defects.append("RULINGS-EXCEPTION  {}: the line of Ruling {} {}".format(
+                EXCEPTIONS_REL.as_posix(), line.number, why))
     return defects
+
+
+def check_recorded(root: Path, found: Optional[List[Volume]] = None) -> List[str]:
+    """One line for each fault against the recorded text: a ruling of a base that changed, moved or went with nothing
+    to allow it, an exception line that does not hold, and a closed row that changed and is no `rejoin`, cut or allowed
+    edit. Known by content, never by a commit message."""
+    root = Path(root)
+    found = volumes(root) if found is None else found
+    page, exceptions = root / PAGE_REL, root / EXCEPTIONS_REL
+    rows = parse_page(page.read_text(encoding="utf-8", errors="replace")) if page.is_file() else []
+    now = recorded([(v.rel, v.path.read_bytes()) for v in found])
+    lines = parse_exceptions(exceptions.read_bytes() if exceptions.is_file() else None)
+    by_number: Dict[int, Recorded] = {}
+    for entry in now:
+        by_number.setdefault(entry.number, entry)
+    defects = _exception_defects(lines, now)
+    for base in _bases(root):
+        def at(rel: str) -> Optional[bytes]:
+            return _git(root, "show", "{}:{}".format(base, rel))
+
+        where = "the base {}".format(base[:8])
+        kept = {line.line for line in lines}
+        defects += ["RULINGS-EXCEPTION  {}: a line of {} was changed or removed: {}".format(
+            EXCEPTIONS_REL.as_posix(), where, line.line[:60])
+            for line in parse_exceptions(at(EXCEPTIONS_REL.as_posix())) if line.line not in kept]
+        old_page = at(PAGE_REL.as_posix())
+        old_rows = parse_page(old_page.decode("utf-8", errors="replace").replace("\r\n", "\n")) if old_page else []
+        rels = [r.file for r in old_rows] or [REGISTER_REL.as_posix()]
+        files = [(rel, at(rel)) for rel in rels]
+        if not old_rows and files[0][1] is None:
+            continue
+        missing = [rel for rel, data in files if data is None]
+        if missing:
+            defects.append("RULINGS-CHANGED  {} lists {} and does not hold it".format(where, ", ".join(missing)))
+            continue
+        before = recorded(files)
+        closed = {r.file for r in old_rows if r.state == "closed"}
+        allowed = set()
+        for entry in before:
+            new = by_number.get(entry.number)
+            if new is None:
+                defects.append("RULINGS-CHANGED  Ruling {} of {} is gone".format(entry.number, where))
+                continue
+            same = new.block == entry.block or (not entry.block.endswith(b"\n") and new.block == entry.block + b"\n")
+            if not same:
+                old_hash, new_hash = _hash(entry.block), _hash(new.block)
+                if excepted(lines, entry.number, old_hash, new_hash):
+                    allowed.add(entry.rel)
+                else:
+                    defects.append("RULINGS-CHANGED  Ruling {} at {}:{} differs from {}. A correction is a new ruling; a"
+                                   " removal of personal data needs the line | {} | {} | {} | <what allows it> |".format(
+                                       entry.number, new.rel, new.line, where, entry.number, old_hash, new_hash))
+            if entry.rel in closed and new.rel == entry.rel and new.line != entry.line:
+                defects.append("RULINGS-SEAL  Ruling {} of the closed {} moved from line {} to {} since {}".format(
+                    entry.number, entry.rel, entry.line, new.line, where))
+        numbers = [entry.number for entry in before]
+        if set(numbers) <= set(by_number) and [e.number for e in now][:len(numbers)] != numbers:
+            defects.append("RULINGS-CHANGED  the rulings of {} are not the first rulings of this tree: new text is only"
+                           " appended".format(where))
+        present = {r.volume: r for r in rows}
+        for row in old_rows:
+            current = present.get(row.volume)
+            if row.state != "closed" or current is None or current == row or current.last != row.last:
+                continue
+            if row.file not in allowed or current != row._replace(seal=current.seal):
+                defects.append("RULINGS-SEAL  the closed row of volume {} differs from {} and this is no rejoin, cut or"
+                               " allowed edit".format(row.volume, where))
+    return list(dict.fromkeys(defects))
+
+
+@contextmanager
+def register_lock(root: Path, holder: str):
+    """One writer at a time, from its first read to its last write. The lock is shared by every worktree of the clone
+    and is never released by age."""
+    common = _git(Path(root), "rev-parse", "--git-common-dir")
+    path = ((Path(root) / common.decode("utf-8").strip()) / "rulings-register.lock" if common
+            else Path(root) / NOTES / ".rulings-register.lock")
+    try:
+        handle = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        raise RegisterError("RULINGS-LOCKED", "{} is held by {} - nothing was written. It is not released by age: when"
+                            " that process has ended, delete the file".format(
+                                path, path.read_text(encoding="utf-8", errors="replace").strip() or "a writer"))
+    try:
+        os.write(handle, "{} pid {}\n".format(holder, os.getpid()).encode("utf-8"))
+        os.close(handle)
+        yield
+    finally:
+        path.unlink(missing_ok=True)
 
 
 # --- rejoin: the undo of the split (design section 10) ------------------------------------------
 
 ITEM = r"\d+(?:-\d+)?"
 LINE_CITATION = re.compile(r"(?<![\w-])((?:[\w./-]*/)?)rulings-(\d+)\.md:(" + ITEM + r"(?:(?:, ?| and )" + ITEM + r")*)")
-RECORDS = ("docs/audit/", ".agents/")  # records keep what they said; views (.html) and the index are derived
+RECORDS = ("docs/audit/", ".agents/")  # records keep what they said
 
 
 def moved_by(lines_before: int, first_line: int) -> int:
@@ -270,12 +423,23 @@ def moved_by(lines_before: int, first_line: int) -> int:
     return lines_before - (first_line - 2)
 
 
-def _byte_limit() -> int:
-    spec = importlib.util.spec_from_file_location("docs_graph_for_rejoin", Path(__file__).with_name("docs-graph.py"))
-    graph = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = graph
-    spec.loader.exec_module(graph)
-    return graph.CONTEXT_LIMITS["fileBytes"]
+def _sibling(name: str):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_") + "_for_rejoin",
+                                                  Path(__file__).with_name(name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _join(head: bytes, sources: List[bytes], numbers: List[int]):
+    """(the one register, volume -> (first moved line, the constant, its old lines))."""
+    joined, offsets = head + sources[0][HEADING_BYTES.search(sources[0]).start():], {}
+    for number, data in zip(numbers, sources[1:]):
+        first = first_line_of(data)
+        offsets[number] = (first - 1, moved_by(joined.count(b"\n"), first), data.split(b"\n"))
+        joined += data[HEADING_BYTES.search(data).start() - 1:]
+    return joined, offsets
 
 
 def _refuse(detail: str) -> "RegisterError":
@@ -286,6 +450,11 @@ def rejoin(root: Path) -> str:
     """Puts the rulings of the later volumes behind volume 1, gives rulings.md the frontmatter it had before the
     split, moves the line citations of the later volumes, and removes those files and the page."""
     root = Path(root)
+    with register_lock(root, "rejoin"):
+        return _rejoin(root)
+
+
+def _rejoin(root: Path) -> str:
     found = volumes(root)
     if not (root / PAGE_REL).is_file():
         raise _refuse("there is no register page, so there is nothing to join")
@@ -299,52 +468,66 @@ def rejoin(root: Path) -> str:
     if head.count(b"\n") != sources[0][:body_at].count(b"\n"):
         raise _refuse("the frontmatter from before the split has another number of lines: the citations of volume 1"
                       " would move")
-    joined, offsets = head + sources[0][body_at:], {}
-    for volume, data in zip(found[1:], sources[1:]):
-        first = first_line_of(data)
-        offsets[volume.number] = (first - 1, moved_by(joined.count(b"\n"), first), data.split(b"\n"))
-        joined += data[HEADING_BYTES.search(data).start() - 1:]
-    if len(joined) * 10 >= _byte_limit() * 9:
+    joined, offsets = _join(head, sources, [v.number for v in found[1:]])
+    if len(joined) * 10 >= _sibling("docs-graph").CONTEXT_LIMITS["fileBytes"] * 9:
         raise RegisterError("RULINGS-REJOIN-LIMIT", "one register would have {} bytes, nine tenths of the limit or"
                             " more - nothing was written".format(len(joined)))
-    if _blocks(sources) != _blocks([joined]):
+    split = recorded(list(zip((v.rel for v in found), sources)))
+    if [(e.number, e.block) for e in split] != [(e.number, e.block) for e in recorded([("", joined)])]:
         raise _refuse("the joined register does not hold the same ruling blocks")
-    rewrites, counts = _moved_citations(root, {v.rel for v in found}, offsets, joined.split(b"\n"))
+    gone = [v.path for v in found[1:]] + [root / PAGE_REL]
+    marker = _sibling("render-markdown").RENDERED_MARKER
+    for path in gone:
+        view = path.with_suffix(".html")
+        if view.is_file() and marker not in view.read_text(encoding="utf-8", errors="replace"):
+            raise _refuse("{} was not written by the renderer: move it first".format(view.name))
+    rewrites, counts = _moved_citations(root, found, offsets, joined.split(b"\n"))
     for path, data in rewrites.items():
         path.write_bytes(data)
     (root / REGISTER_REL).write_bytes(joined)
-    for gone in [v.path for v in found[1:]] + [root / PAGE_REL]:
-        gone.unlink()
-        gone.with_suffix(".html").unlink(missing_ok=True)
+    for path in gone:
+        path.unlink()
+        path.with_suffix(".html").unlink(missing_ok=True)
     return ("rejoined {} volumes; citations found {}, moved {}, left {}\nNow: docs-graph.py derive, render-markdown.py"
             " for each file that changed, verify-ruling-citations.py, check-docs.py, then one commit.".format(
                 len(found), *counts))
 
 
-def _moved_citations(root: Path, register: set, offsets: dict, new: List[bytes]):
-    """(path -> new bytes, [found, moved, left]). A cited place moves when every number of it is in the moved block;
-    the old text and the new text must then be equal. The text of a ruling is never edited."""
+def _moved_citations(root: Path, found: List[Volume], offsets: dict, new: List[bytes]):
+    """(path -> new bytes, [found, moved, left]) over the prose of the tree. A cited place moves when every number of
+    it is in the moved block; the old text and the new text must then be equal. The text of a ruling is never edited.
+    A reference that resolves today and would not afterwards stops the rejoin: a live line citation that cannot move,
+    a link or a graph link to a file that goes. A citation that resolves nowhere today is left."""
     listed = _git(root, "ls-files", "-z")
     if listed is None:
         raise _refuse("git does not list the files that may cite a line")
-    rewrites, counts = {}, [0, 0, 0]
+    register = {v.rel for v in found}
+    removed = {v.path.name for v in found[1:]} | {PAGE_REL.name}
+    link = re.compile(r"\]\([^)\s]*?(?:" + "|".join(re.escape(n) for n in removed) + r")(?=[)#\s])"
+                      r"|\bto:[ \t]*rulings-\d+\b")
+    goes = register - {REGISTER_REL.as_posix()} | {PAGE_REL.as_posix()}
+    rewrites, counts, stays = {}, [0, 0, 0], []
     for rel in listed.decode("utf-8").split("\0"):
         path = root / rel
-        if (not rel or rel.startswith(RECORDS) or rel.endswith((".html", "docs-index.js")) or not path.is_file()):
-            continue
-        data = path.read_bytes()
-        if b"rulings-" not in data:
+        if not rel.endswith((".md", ".txt")) or rel.startswith(RECORDS) or rel in goes or not path.is_file():
             continue
         try:
-            text = data.decode("utf-8")
+            text = path.read_bytes().decode("utf-8")
         except UnicodeDecodeError:
             continue
+        # rulings.md gets its old frontmatter back, so only the links in its rulings stay
+        body = text[HEADING.search(text).start():] if rel == REGISTER_REL.as_posix() and HEADING.search(text) else text
+        stays += ["{} links {}".format(rel, match.group(0)) for match in link.finditer(body)]
 
         def move(match: "re.Match[str]") -> str:
             places = [[int(n) for n in item.split("-")] for item in re.findall(ITEM, match.group(3))]
             counts[0] += len(places)
             start, offset, old = offsets.get(int(match.group(2)), (None, 0, []))
-            if rel in register or start is None or not all(start <= p[0] <= p[-1] <= len(old) for p in places):
+            movable = (rel not in register and start is not None
+                       and all(start <= p[0] <= p[-1] <= len(old) for p in places))
+            if not movable:
+                if any(p[0] <= len(old) for p in places):
+                    stays.append("{} cites {}".format(rel, match.group(0)))
                 counts[2] += len(places)
                 return match.group(0)
             for place in places:
@@ -357,16 +540,20 @@ def _moved_citations(root: Path, register: set, offsets: dict, new: List[bytes])
         changed = LINE_CITATION.sub(move, text)
         if changed != text:
             rewrites[path] = changed.encode("utf-8")
+    if stays:
+        raise _refuse("these references would no longer resolve: {}".format("; ".join(stays[:8])))
     return rewrites, counts
 
 
 # --- the command line -------------------------------------------------------------------------
 
-def cmd_find(root: Path, number: int, show: bool) -> int:
+def cmd_find(root: Path, number: Optional[int], show: bool) -> int:
     try:
         if not volumes(root):
             raise RegisterError("RULINGS-VOLUME-MISSING", "{} does not exist".format(REGISTER_REL.as_posix()))
         found = [r for r in rulings(root) if r.number == number]
+        if number is None:
+            return 0
     except (RegisterError, OSError) as exc:
         print(exc, file=sys.stderr)
         return 4
@@ -416,6 +603,98 @@ def _edit(root: Path, rel: str, old: str, new: str) -> None:
     path.write_bytes(text.replace(old, new, 1).encode("utf-8"))
 
 
+BASE_CASES = 16
+
+
+def _commit(root: Path, message: str) -> None:
+    for args in (("add", "-A"), ("-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false",
+                                 "commit", "-qm", message)):
+        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+
+
+def _base_cases() -> List[str]:
+    """Each plant against a committed split register (Rulings 420 and 421). The volumes are 1-2 and 3."""
+    v1, v2 = REGISTER_REL.as_posix(), volume_rel(2)
+
+    def digest(number: int, body: str = "") -> str:
+        block = "### Ruling {0} — title {0}\n\n{1}\n".format(number, body or "text of {}".format(number))
+        return hashlib.sha256(block.encode("utf-8")).hexdigest()
+
+    def lines(root: Path, *rows: tuple) -> None:
+        (root / NOTES / "rulings-exceptions.md").write_bytes(
+            "".join("| {} | {} | {} | {} |\n".format(*row) for row in rows).encode("utf-8"))
+
+    def byte(root: Path) -> None:
+        _edit(root, v2, "text of 3", "text of E")
+
+    good = (3, digest(3), digest(3, "text of E"), "Ruling 1")
+
+    def with_line(root: Path, row: tuple = good) -> None:
+        byte(root)
+        lines(root, row)
+
+    def scrub_closed(root: Path) -> None:
+        fixture(root, fixture_volume(1, 1, 2).replace("text of 2", "text of X"), fixture_volume(2, 3))
+        lines(root, (2, digest(2), digest(2, "text of X"), "human, 2026-12-30: a name is removed"))
+
+    def line_removed(root: Path) -> None:
+        with_line(root)
+        _commit(root, "an allowed change")
+        (root / NOTES / "rulings-exceptions.md").write_bytes(b"")
+        _edit(root, v2, "text of E", "text of 3")
+
+    def two_back(root: Path) -> None:
+        subprocess.run(["git", "-C", str(root), "update-ref", "refs/remotes/origin/main", "HEAD"], check=True)
+        byte(root)
+        _commit(root, "changed")
+        (root / "other.txt").write_text("x", encoding="utf-8", newline="\n")
+        _commit(root, "one more")
+
+    cases = [
+        ("the committed tree", lambda r: None, None),
+        ("a cut: Ruling 2 moves into volume 2",
+         lambda r: fixture(r, fixture_volume(1, 1), fixture_volume(2, 2, 3)), None),
+        ("a closed volume and its row changed together",
+         lambda r: fixture(r, fixture_volume(1, 1, 2).replace("text of 1", "text of l"), fixture_volume(2, 3)),
+         "RULINGS-SEAL"),
+        ("only the line of a closed row changed", lambda r: fixture(r, fixture_volume(1, 1, 2).replace(
+            "review-suggested: []", "review-suggested:\n  - x"), fixture_volume(2, 3)), "RULINGS-SEAL"),
+        ("one byte changed with no line", byte, "RULINGS-CHANGED"),
+        ("one byte changed with its line", with_line, None),
+        ("a line whose old hash does not fit", lambda r: with_line(r, (3, "0" * 64, good[2], good[3])),
+         "RULINGS-CHANGED"),
+        ("a line whose new hash does not fit", lambda r: with_line(r, (3, good[1], "0" * 64, good[3])),
+         "RULINGS-EXCEPTION"),
+        ("a committed line removed", line_removed, "RULINGS-EXCEPTION"),
+        ("a line that names a ruling with no heading", lambda r: with_line(r, good[:3] + ("Ruling 9",)),
+         "RULINGS-EXCEPTION"),
+        ("the last ruling removed", lambda r: fixture(r, fixture_volume(1, 1, 2), fixture_volume(2)), "RULINGS-"),
+        ("text added to the last ruling", lambda r: _edit(r, v2, "text of 3\n", "text of 3\nan addendum\n"),
+         "RULINGS-CHANGED"),
+        ("one newline added at the end", lambda r: _edit(r, v2, "text of 3\n", "text of 3\n\n"), "RULINGS-CHANGED"),
+        ("a new ruling appended", lambda r: _edit(r, v2, "text of 3\n",
+                                                   "text of 3\n\n### Ruling 4 — t\n\ntext of 4\n"), None),
+        ("a change two commits back, the pushed head holds the old text", two_back, "RULINGS-CHANGED"),
+        ("a name removed from a closed volume, with its line and its seal", scrub_closed, None),
+    ]
+    assert len(cases) == BASE_CASES
+    failures = []
+    for name, plant, code in cases:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            root = Path(tmp)
+            fixture(root, fixture_volume(1, 1, 2), fixture_volume(2, 3))
+            subprocess.run(["git", "init", "-q", "-b", "main", tmp], check=True, capture_output=True)
+            _commit(root, "base")
+            plant(root)
+            try:
+                found = check_recorded(root)
+            except RegisterError as exc:
+                found = [str(exc)]
+            if (code is None and found) or (code and not any(d.startswith(code) for d in found)):
+                failures.append("{}: expected {}, got {}".format(name, code, [d[:90] for d in found]))
+    return failures
+
+
 def self_test() -> int:
     v1, v2, page = REGISTER_REL.as_posix(), volume_rel(2), PAGE_REL.as_posix()
 
@@ -435,6 +714,8 @@ def self_test() -> int:
          lambda r: ((r / page).unlink(), (r / v2).unlink()), "RULINGS-PAGE-MISSING"),
         ("two open rows", lambda r: _edit(r, page, "| closed |", "| open |"), "RULINGS-PAGE"),
         ("a gap in the volumes", lambda r: _edit(r, page, "| 2 |", "| 3 |"), "RULINGS-PAGE"),
+        ("a conflict marker in a volume", lambda r: _edit(r, v2, "text of 3", "text of 3\n=======\n"),
+         "RULINGS-CONFLICT"),
         ("a row with other numbers", lambda r: _edit(r, page, "| 1 | 2 | closed", "| 1 | 9 | closed"), "RULINGS-PAGE"),
     ]
     seals = [
@@ -456,34 +737,8 @@ def self_test() -> int:
                 got = exc.code
             if got != code:
                 failures.append("{}: expected {}, got {}".format(name, code, got))
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        both(root)
-        for args in (("init", "-q"), ("add", "-A"), ("-c", "user.email=t@t", "-c", "user.name=t", "-c",
-                     "commit.gpgsign=false", "commit", "-qm", "base")):
-            subprocess.run(["git", "-C", tmp, *args], check=True, capture_output=True)
-        clean = changed_closed_rows(root)
-        fixture(root, fixture_volume(1, 1, 2).replace("text of 1", "text of l"), fixture_volume(2, 3))
-        together = changed_closed_rows(root)
-        if clean or not any(d.startswith("RULINGS-SEAL") for d in together):
-            failures.append("a closed volume and its row changed together, against the base: got {} then {}".format(
-                clean, together))
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        both(root)
-        for args in (("init", "-q"), ("add", "-A"), ("-c", "user.email=t@t", "-c", "user.name=t", "-c",
-                     "commit.gpgsign=false", "commit", "-qm", "base")):
-            subprocess.run(["git", "-C", tmp, *args], check=True, capture_output=True)
-        # A cut moves Ruling 2 into volume 2: the last number of the closed row changes.
-        fixture(root, fixture_volume(1, 1), fixture_volume(2, 2, 3))
-        cut = changed_closed_rows(root)
-        # The blocks stay; only the line of the first ruling moves, in the frontmatter and in the row.
-        fixture(root, fixture_volume(1, 1, 2).replace("review-suggested: []", "review-suggested:\n  - x"),
-                fixture_volume(2, 3))
-        moved = changed_closed_rows(root)
-        if cut or not any(d.startswith("RULINGS-SEAL") for d in moved):
-            failures.append("only the line of a closed row changed, against the base: got {} then {}".format(cut, moved))
-    total = len(cases) + len(seals) + 2
+    failures += _base_cases()
+    total = len(cases) + len(seals) + BASE_CASES
     for failure in failures:
         print("SELF-TEST FAIL " + failure)
     print("rulings register self-test: {} of {} cases as expected".format(total - len(failures), total))
@@ -498,6 +753,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     for name in ("has", "show"):
         sub.add_parser(name).add_argument("number", type=int)
     sub.add_parser("rejoin")
+    sub.add_parser("check")
     args = parser.parse_args(argv)
     if args.self_test:
         return self_test()
@@ -510,7 +766,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(exc, file=sys.stderr)
             return 4
         return 0
-    return cmd_find(Path(args.root), args.number, args.cmd == "show")
+    return cmd_find(Path(args.root), getattr(args, "number", None), args.cmd == "show")
 
 
 if __name__ == "__main__":

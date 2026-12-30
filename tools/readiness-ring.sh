@@ -41,6 +41,10 @@ readiness_known_names() {
 readiness_known_check() {
   local file="$1" root="$2" pin="$3" bad=0 count=0 line name reason track ruling extra py="" out rc
   if [ ! -f "$file" ]; then echo "READINESS-FAIL known-failures file missing: $file"; return 1; fi
+  # The register is validated first, whether the file has entries or none.
+  py=$(bash "$READINESS_HERE/ensure-python.sh" --check) || { echo "READINESS-FAIL $py"; return 1; }
+  out=$($py "$READINESS_HERE/../docs/ai-forward-pack/scripts/coord_rulings.py" --root "$root" check 2>&1) || {
+    echo "READINESS-FAIL the register cannot be read: $out"; return 1; }
   while IFS= read -r line; do
     count=$((count + 1))
     IFS='|' read -r name reason track ruling extra <<< "$line"
@@ -56,7 +60,6 @@ readiness_known_check() {
       *) echo "READINESS-FAIL known-failures line cites no ruling: $line"; bad=1; continue;;
     esac
     # coord_rulings reads every volume. Exit 1 is "not a heading"; anything else is "not checked", never read as 1.
-    [ -n "$py" ] || py=$(bash "$READINESS_HERE/ensure-python.sh" --check) || { echo "READINESS-FAIL $py"; return 1; }
     out=$($py "$READINESS_HERE/../docs/ai-forward-pack/scripts/coord_rulings.py" --root "$root" has "${ruling#Ruling }" 2>&1)
     rc=$?
     if [ "$rc" -eq 1 ]; then
@@ -226,6 +229,8 @@ readiness_self_test() {
   expect "a line without a clearing track fails" 1 "needs name | reason | clearing track" readiness_known_check "$dir/bad2" "$dir/root" 1
   expect "a line count off the pin fails" 1 "the pin (READINESS_KNOWN_PIN) is 0" readiness_known_check "$known" "$dir/root" 0
   r="$(cd "$READINESS_HERE/.." && pwd -P)"
+  rm -rf "$dir/split"; mkdir -p "$dir/split/docs/notes"; printf '%s\n' '# none' > "$dir/none"
+  expect "no entries: a register that cannot be read still fails" 1 "RULINGS-VOLUME-MISSING" readiness_known_check "$dir/none" "$dir/split" 0
   expect "the committed file's rulings exist and its count is the pin ($READINESS_KNOWN_PIN)" 0 "" \
     readiness_known_check "$r/tests/readiness-known-failures.txt" "$r" "$READINESS_KNOWN_PIN"
   # A register in volumes (RULINGS-READERS-CLOSED): a missing volume is named, never read as "not a heading".
@@ -323,7 +328,7 @@ c.fixture(Path(sys.argv[2]), c.fixture_volume(1, 297), c.fixture_volume(2, 298))
   READINESS_TIMEOUT_S="$saved_n"; READINESS_KNOWN_PIN="$saved_pin"
 
   rm -rf "$dir"
-  if [ "$total" -ne 43 ]; then echo "SELFTEST FAIL $total of 43 rows ran"; fails=$((fails + 1)); fi
+  if [ "$total" -ne 44 ]; then echo "SELFTEST FAIL $total of 44 rows ran"; fails=$((fails + 1)); fi
   echo "SELFTEST $total rows, $fails red"
   [ "$fails" -eq 0 ]
 }

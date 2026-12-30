@@ -86,6 +86,9 @@ class NextNumber(Scratch):
 
     def setUp(self):
         super().setUp()
+        self.prepare()
+
+    def prepare(self):
         git(self.root, "init", "-q", "-b", "main")
         (self.root / "docs" / "notes").mkdir(parents=True)
         self.env = dict(os.environ, AGENT_SESSION="owner-1", PYTHONIOENCODING="utf-8")
@@ -202,6 +205,56 @@ class NextNumber(Scratch):
             self.assertIn("COORD-RULING-REGISTER", out)
 
 
+class OneWriter(Scratch):
+    """One exclusive lock from the reading to the publication; no release by age."""
+
+    decide, request = NextNumber.decide, NextNumber.request
+    rule, split, text = NextNumber.rule, NextNumber.split, NextNumber.text
+
+    def setUp(self):
+        Scratch.setUp(self)
+        NextNumber.prepare(self)
+
+    def test_a_held_lock_refuses_by_name_and_writes_nothing(self):
+        self.split(1, 2)
+        request = self.request()
+        lock = self.root / ".git" / "rulings-register.lock"
+        lock.write_text("session other-writer pid 1\n", encoding="utf-8")
+        os.utime(lock, (0, 0))
+        before = self.text(2)
+        code, out, record = self.rule(request)
+        self.assertEqual(4, code, out)
+        self.assertIn("COORD-RULING-LOCKED", out)
+        self.assertIn("other-writer", out)
+        self.assertEqual(before, self.text(2))
+        self.assertTrue(lock.is_file())
+        with self.assertRaises(rulings.RegisterError):
+            rulings.rejoin(self.root)
+        lock.unlink()
+        code, out, record = self.rule(request)
+        self.assertEqual(0, code, out)
+        self.assertFalse(lock.exists())
+
+    def test_a_committed_ruling_rewritten_gives_no_number(self):
+        self.split(1, 2)
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "register")
+        second = self.root / rulings.volume_rel(2)
+        second.write_bytes(second.read_bytes().replace(b"text of 3", b"text of E"))
+        before = self.text(2)
+        code, out, _ = self.rule()
+        self.assertEqual(4, code, out)
+        self.assertIn("RULINGS-CHANGED", out)
+        self.assertEqual(before, self.text(2))
+
+    def test_list_of_a_volume_validates_first(self):
+        self.split(1, 2)
+        (self.root / rulings.volume_rel(1)).unlink()
+        code, out = self.decide("--register", rulings.volume_rel(2), "list")
+        self.assertIn("RULINGS-VOLUME-MISSING", out)
+        self.assertNotIn("ruling(s) in", out)
+
+
 class DrillAndSelfRead(Scratch):
     """The resume drill reports the newest ruling over all volumes, and never the older one of a broken register."""
 
@@ -270,7 +323,7 @@ class Rejoin(Scratch):
         self.cited = [(three, three), (four, four + 1), (three, three), (four, four)]
         self.plan = self.root / "docs" / "plan.md"
         self.plan.write_text("See docs/notes/rulings-2.md:{0}, rulings-2.md:{1}-{2} and [it](notes/rulings-2.md:{0}, {1}).\n"
-                             "Volume 1 is at rulings.md:11; the frontmatter at rulings-2.md:2 is left.\n".format(
+                             "Volume 1 is at rulings.md:11; rulings-2.md:999 never resolved and is left.\n".format(
                                  three, four, four + 1), encoding="utf-8", newline="\n")
         self.commit("three rulings")
 
@@ -285,7 +338,7 @@ class Rejoin(Scratch):
         self.assertIn("citations found 5, moved 4, left 1", out)
         plan = self.plan.read_text(encoding="utf-8")
         self.assertIn("rulings.md:11;", plan)
-        self.assertIn("rulings-2.md:2 is left", plan)
+        self.assertIn("rulings-2.md:999 never", plan)
         new = self.register.read_text(encoding="utf-8").split("\n")
         found = rulings.re.findall(r"rulings\.md:(\d+(?:-\d+)?(?:, \d+)*)", plan.split("\n")[0])
         places = [item.split("-") for match in found for item in match.split(", ")]
@@ -311,6 +364,35 @@ class Rejoin(Scratch):
             self.assert_refused_and_nothing_written("RULINGS-REJOIN")
         finally:
             rulings.moved_by = real
+
+    def assert_stays_unresolved(self, name, content):
+        self.split()
+        (self.root / "docs" / name).write_bytes(content)
+        self.commit("a reference")
+        self.assert_refused_and_nothing_written("RULINGS-REJOIN")
+
+    def test_rejoin_refuses_a_live_citation_that_cannot_move(self):
+        self.assert_stays_unresolved("live.md", b"The frontmatter is at rulings-2.md:2.\n")
+
+    def test_rejoin_refuses_a_link_to_a_file_it_removes(self):
+        self.assert_stays_unresolved("link.md", b"See [volume 2](notes/rulings-2.md).\n")
+
+    def test_rejoin_refuses_a_view_that_the_renderer_did_not_write(self):
+        self.assert_stays_unresolved("notes/rulings-2.html", b"<html>made by hand</html>\n")
+
+    def test_a_join_that_loses_a_byte_writes_nothing(self):
+        self.split()
+        real = rulings._join
+
+        def lossy(*args):
+            joined, offsets = real(*args)
+            return joined.replace(b"text of two", b"text of twp"), offsets
+
+        rulings._join = lossy
+        try:
+            self.assert_refused_and_nothing_written("RULINGS-REJOIN")
+        finally:
+            rulings._join = real
 
     def test_rejoin_refuses_at_nine_tenths_of_the_limit(self):
         self.split("x" * 3775000)
