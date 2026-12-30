@@ -579,9 +579,12 @@ internal static class LiveGpuLbmSimulatorTests
                         wrong.Add(string.Create(CultureInfo.InvariantCulture, $"{name}, {alpha:0} deg, span {etas[i]:0.00}: min Cp {shown:0.000} against {cp:0.000}, critical speed {ratio:0.000} of the direct one"));
                 }
             }
+            // The count that Ruling 103 sets for the governing station: the gap that stays is known and may not grow.
+            if (highFiner > 1.03)
+                wrong.Add(string.Create(CultureInfo.InvariantCulture, $"{name}: against 400 panels the critical speed reads {highFiner:0.000} of the direct one, more than 1.03"));
             Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"INFO screen peak: {name}: critical speed shown over direct, {low:0.000} to {high:0.000} on 200 panels, at most {highFiner:0.000} on 400"));
         }
-        Require(wrong.Count == 0, $"the critical speed reads no safer than the panel at the same point: {wrong.Count} points: " + string.Join("; ", wrong.Take(12)));
+        Require(wrong.Count == 0, $"the critical speed reads no safer than the panel at the same point: {wrong.Count} points: " + string.Join("; ", wrong.OrderBy(w => w.Contains("400 panels", StringComparison.Ordinal) ? 0 : 1).Take(12)));
     }
 
     /// <summary>Ruling 414, 4b: the steady estimate knows no yaw, so yaw changes no pressure, on either half.</summary>
