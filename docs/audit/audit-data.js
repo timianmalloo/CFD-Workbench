@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T16:11:32Z",
+  "generated": "2026-12-30T17:34:28Z",
   "audit": [
     {
       "actor": null,
@@ -59980,6 +59980,26 @@ window.AUDIT_DATA = {
       "actor": null,
       "artifacts": [
         "src/CfdWorkbench.Analysis/WingDesign/WingSourceEvaluator.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "tier": "T2",
+      "fan_out": 0
+    },
+    {
+      "id": "al-01MB4090PHKY7Z3P8NJSTKX6A3",
+      "shortname": "cn-r4-step-a-fixes",
+      "datetime": "2026-12-30T17:34:28Z",
+      "session": "cn-r4",
+      "prompt": "Fix round of step A after the Astra veto on dc1086e7: seven fixes, each red first",
+      "summary": "Lift residual, left-out strips, polar causes, derived numbers, one trailing-edge definition, exact joins (AD-01 closed), normal displacement. Correction: the earlier entry says 28 checks, the number was 27.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Analysis/WingDesign/WingRoundingCheck.cs"
       ],
       "tags": [],
       "outcome": "success",

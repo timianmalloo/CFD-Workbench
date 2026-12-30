@@ -213,13 +213,13 @@ Measured on this machine on December 30 (ARM64, 20 processors, Release, one slot
 | the measurement of part 2, one draft, three speeds, one thread | 5.6 to 6.9 s |
 | first evaluator, 8 drafts one by one / side by side | 6.0 s / 2.1 s |
 
-**As built** (step A, December 30, the same machine with every build slot held, median of three, at most 10 of 20 processors):
+**As built** (step A, December 30, the same machine at load 3.8, one waiting run beside it, median of three, at most 10 of 20 processors):
 
 | What a person waits for | Time |
 |---|---|
-| one draft at three speeds, rounding included | 1.9 s |
-| a round of three drafts | 4.2 s |
-| a round of eight drafts, the most that four seats can bring | 8.6 s |
+| one draft at three speeds, rounding included | 1.8 s |
+| a round of three drafts | 3.7 s |
+| a round of eight drafts, the most that four seats can bring | 8.4 s |
 
 Where the time of one draft goes, in one thread: the rounding check 1.6 s (0.5 s with six workers), the cavitation screen 0.7 s for each speed, the zero-lift angles 0.8 s before they were shared, the drag of the strips 0.3 s for each speed. A lattice solution takes 1 ms, so the search for the trim costs nothing.
 
@@ -316,18 +316,32 @@ The author of the base builds these now. The later steps use them and do not bui
 |---|---|
 | `WingRequestReader.cs` | speeds, limits, rounding, and the lines with a number that nothing checks |
 | `WingRoundingCheck.cs` | the joins and the surfaces of each corner |
+| `ExactCurve.cs` | the curves of the record in decimal arithmetic, for the rounding check alone |
 | `WingSourceEvaluator.cs` | `WingDraftSetup`, the measurement at every speed, `WingDraftAssessment` with its reasons |
 
 - **Place.** The reader is in `CfdWorkbench.Analysis/WingDesign`, not in Core, by the order for this step.
-- **Speeds.** `WingDraftSetup` refuses a brief whose speeds are not those of the request. So no caller can measure moved speeds.
+- **Speeds.** `WingDraftSetup` refuses a brief whose speeds are not those of the request. So no caller can measure moved speeds. It also compiles the brief again from its stated numbers and refuses one whose speed in m/s, pressure, lift coefficient or identity differs. The compiled one is measured.
 - **Reasons** are codes. The words come with the surfaces, in step C.
-- **Not yet connected.** `ICouncilMeasurer`, the engine and the split of `CouncilComputeBarrier.Receipts` wait for the base branch. `StlExport.TrailingEdge` is internal to Core, so its reading is repeated in one marked place.
+- **Not yet connected.** `ICouncilMeasurer`, the engine and the split of `CouncilComputeBarrier.Receipts` wait for the base branch. `StlExport.TrailingEdge` is public now and is the one definition of that thickness.
 - **Version.** It names the rules, the reader, the lattice method and the settings hash. The rule of the corner blend is internal to Core and is not named. The golden check covers it.
 
-**DECISION NEEDED AD-01, for the geometry lens. The curvature limit at a join refuses good small corners.**
-- Evidence: on the test foil the kernel's own trailing blend reads a curvature step of 9.9e-10 per m at 2 mm and 1.8e-9 at 1.5 mm. The limit is 1e-9 times the larger of 1 and the curvature. So trailing corners of 1.5 mm and less, and leading corners of 0.2 mm and less, read "join not smooth". The step grows as the control points come closer. It is rounding of the arithmetic, not a kink: the tangents agree within 3e-11 rad at every radius down to 0.01 mm.
-- Options: (a) keep the limit; a radius from 0.01 mm then does not count in practice, against Ruling 417 D7; (b) scale it by the blend: 1e-9 times the largest of 1, the curvature and one over the radius. At 1.5 mm that is 6.7e-7, at 0.01 mm 1e-4, and the largest step measured there is 1.1e-5.
-- Recommendation: (b). Fallback, and as built: (a). It refuses too much and passes nothing wrong.
+**The fix round after the read of `dc1086e7`** (Astra, veto in both fields). Each fix has its own check, and each was taken back once in a planted build.
+
+| Fix | Now | Check |
+|---|---|---|
+| lift | the final lift carries the load within 1 %, or the reason is "lift" | `CouncilDraft_LiftMustCarryTheLoad` |
+| strips | a strip that the lattice left out is named with its cause and refuses the speed. No cause is allowed: the only one that the lattice knows is a chord under 10 µm, and a tip chord is 5 mm or more | `CouncilDraft_LeftOutStripsBlock` |
+| unjudged strips | only the tip strip and the strips of a blend may stay unjudged | `CouncilDraft_OutsideTheEnvelopeBlocks` |
+| polar causes | above the range the polar itself is asked for its other causes | `CouncilDrag_OnlyTheUpperRangeIsExcused` |
+| derived numbers | made again from the stated ones | `CouncilSetup_DerivedNumbersAreMadeAgain` |
+| joins | see below | `CouncilRounding_JoinsAreSmooth`, `CouncilRounding_KernelFixturesPass` |
+| normal displacement | outline, twist and elevation come from the record by a reader of its own, and the nose must lie on the chord line | `CouncilRounding_IndependentSurfacePoints` |
+
+**The joins (this closes AD-01).** A curvature taken from the stored control points of a small blend is mostly rounding. So the check builds the points of an exact join from the authored edge, in 28 digits and in the axes of the join. The stored points must agree with them within 32 half-ulps of the largest coordinate, about 1.7e-15 m. Then the curvature step is read from the exact points, with the limit of 1e-9 times the larger of 1 per m and the edge curvature, and 1e-9 per m at the tip. Corners of 0.01, 0.2, 1.5, 2, 4, 8 and 50 mm pass. A second point moved along the normal by 1.25 (leg)² × 1e-6 / R is found at 0.01, 4 and 50 mm.
+
+**What the joins do not say.** The distance of the first and second point along the tangent is taken as stored: it changes the shape of the blend and not its smoothness. A break smaller than the rounding of the stored points cannot be seen by any check of those points. At 0.01 mm that is about 5e-4 per m (calculated from the bound), five billionths of the curvature of the corner. The stored points were at most 3.6e-17 m off in the probe, so the bound could be tighter.
+
+**What the surfaces do not say.** A displacement along the normal that is common to the points and the certificate and that starts behind the nose is not found by the inverse. The certificate finds it when it is in the points alone.
 
 ### Seams
 
