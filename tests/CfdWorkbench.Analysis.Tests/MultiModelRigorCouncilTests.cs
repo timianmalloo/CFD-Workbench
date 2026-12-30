@@ -76,6 +76,7 @@ internal static class MultiModelRigorCouncilTests
         Check("MultiModelRigorCouncil_Prompt_OversizeFailsClosedWithoutTruncation", Oversize);
         Check("MultiModelRigorCouncil_Prompt_NoTestHoldsAPromptOrLedgerUnderAByteFigure", NoByteBoundInTests);
         Check("MultiModelRigorCouncil_Consent_FactHasNoByteLimitMember", ConsentFactHasNoByteLimit);
+        Check("MultiModelRigorCouncil_Consent_NoCodeScreenOrDocumentPromisesAByteLimit", NoByteLimitInTexts);
         Check("MultiModelRigorCouncil_Report_StoredByOlderMainOpens", StoredReportOpens);
         Check("MultiModelRigorCouncil_Envelope_StalePacketSetAsideSeatStaysSeated", StalePacket);
         Check("MultiModelRigorCouncil_Consent_MismatchUnacceptedAndSpentRefused", ConsentMismatch);
@@ -987,6 +988,34 @@ internal static class MultiModelRigorCouncilTests
         for (int i = 0; i < lines.Length; i++)
             if (isFinding(lines[i]) && !OpenDesktopLines.Any(open => open.File == file && lines[i].Contains(open.Text, StringComparison.Ordinal)))
                 yield return $"{file}:{i + 1}: {lines[i].Trim()}";
+    }
+
+    private static void NoByteLimitInTexts()
+    {
+        string[] surfaces =
+        [
+            "src/CfdWorkbench.Core/WingDesign/WingCouncilModels.cs", "src/CfdWorkbench.Core/Assistant/PromptRedactor.cs",
+            "src/CfdWorkbench.Analysis/WingDesign/CouncilContextPacketBuilder.cs", "src/CfdWorkbench.Analysis/WingDesign/MultiModelRigorCouncil.cs",
+            "src/CfdWorkbench.Cli/WingGoalSeekVerb.cs", "src/CfdWorkbench.Cli/AssistantVerb.cs",
+            "src/CfdWorkbench.Desktop/Studio/StudioCopy.cs", "src/CfdWorkbench.Desktop/Studio/CouncilConsentCard.cs",
+            "docs/specs/multi-model-rigor-council.md", "docs/architecture/multi-model-rigor-council.md"
+        ];
+        // The figure itself, a constant or a JSON member that reads as a byte limit, and the limit in words. The preview of the
+        // BYOK strategist is checked here only: its verb reads the key store of the machine, so no test runs it.
+        bool Promise(string line) => Regex.IsMatch(line, OldByteFigure + @"|\b[Mm]ax\w*Bytes\s*=\s*(?:int\.MaxValue|PromptRedactor)|""max\w*Bytes""|\.Max\w*PromptBytes" +
+            "|byte(?:/| and )(?:output-)?token (?:bound|limit)|the byte limit");
+        var found = surfaces.SelectMany(file => FigureLines(file, Promise)).ToList();
+        // DESIGN.md: COPY-883 is an output-token limit; COPY-897 and COPY-1002 belong to the single assistant (Ruling 399 D8).
+        found.AddRange(FigureLines("DESIGN.md", line => Regex.IsMatch(line, OldByteFigure) && !Regex.IsMatch(line, @"^\| COPY-(883|897|1002) \|")));
+        // The decision text of an ADR is not rewritten. Its one sentence with the figure needs the amendment that withdraws it.
+        const string adr = "docs/adr/0020-compute-mediated-multi-model-rigor-council.md";
+        string adrText = File.ReadAllText(Path.Combine(StripFixtureTests.RepoRoot(), adr));
+        int amendment = adrText.IndexOf("\n## Amendment 1", StringComparison.Ordinal);
+        bool withdrawn = amendment > 0 && adrText[amendment..].Contains("6d6d9267", StringComparison.Ordinal) &&
+            adrText[amendment..].Contains("Ruling 399", StringComparison.Ordinal);
+        found.AddRange(FigureLines(adr, line => Regex.IsMatch(line, OldByteFigure) &&
+            !(withdrawn && line.StartsWith("Refuse an uncovered request with ", StringComparison.Ordinal))));
+        Require(found.Count == 0, $"{found.Count} lines promise a byte limit that the council does not have:\n" + string.Join('\n', found));
     }
 
     private static void NoByteBoundInTests()
