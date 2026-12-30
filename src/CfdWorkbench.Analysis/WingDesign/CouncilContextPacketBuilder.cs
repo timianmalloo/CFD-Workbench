@@ -54,7 +54,6 @@ public static class CouncilStageTemplates
 public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelopes)
 {
     public const string PacketFormat = "cfdw-council-packet/2";
-    public const int MaxUserPromptUtf8Bytes = int.MaxValue;
     private const double SectionScale = 0.0001;
 
     private readonly CatalogEnvelopeEvaluator envelopes = envelopes ?? throw new ArgumentNullException(nameof(envelopes));
@@ -257,7 +256,6 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
                 ("model", s.ModelId.Value), ("receipt", s.ReceiptId), ("cap", s.DailyRequestCap), ("used", s.DailyUsedUtc),
                 ("maxTokens", s.PerRequestMaxTokens), ("timeout", s.TimeoutSeconds))).ToList()),
             ("templates", templates.ToDictionary(kv => kv.Key, kv => (object?)kv.Value)),
-            ("maxPromptBytes", CouncilBatchConsent.MaxPromptBytes),
             ("maxLogicalCalls", 3 * seats.Count + 1), ("maxPhysicalRequests", 2 * (3 * seats.Count + 1)));
         return "cc-" + Identity.Blake3(Encoding.UTF8.GetBytes(Jcs.Write(terms)))[..32];
     }

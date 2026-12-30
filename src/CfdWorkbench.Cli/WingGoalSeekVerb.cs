@@ -288,7 +288,6 @@ internal static class WingGoalSeekVerb
                     modelId = preview.Prepared.ResolvedModelId,
                     payloadSha256 = preview.Prepared.Payload.PayloadSha256,
                     promptUtf8Bytes = preview.Prepared.Payload.PromptUtf8Bytes,
-                    maxPromptUtf8Bytes = PromptRedactor.MaxPromptUtf8Bytes,
                     canonicalWirePreview = preview.Prepared.Payload.CanonicalWirePreview,
                     telemetryEvents = telemetryCount
                 };
@@ -570,7 +569,7 @@ internal static class WingGoalSeekVerb
         {
             day, consent.Packet.PacketBlake3, consent.Packet.BriefBlake3, consent.Packet.Seed,
             consent.Seats, consent.CoordinatorProvider, consent.MaxLogicalCalls, consent.MaxPhysicalRequests,
-            CouncilBatchConsent.MaxPromptBytes, templates = consent.TemplateVersions.OrderBy(t => t.Key, StringComparer.Ordinal)
+            templates = consent.TemplateVersions.OrderBy(t => t.Key, StringComparer.Ordinal)
         };
         byte[] packet = Convert.FromHexString(consent.Packet.PacketBlake3);
         byte[] fingerprint = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(terms));
@@ -601,6 +600,7 @@ internal static class WingGoalSeekVerb
 
     private static async Task WriteConsentAsync(TextWriter output, CouncilBatchConsent consent, bool json)
     {
+        int packetUtf8Bytes = Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText);
         var seats = consent.Seats.Select(s => new
         {
             providerKind = s.ProviderKind.ToString(), s.EndpointOrigin, frontierModelId = s.ModelId.Value,
@@ -612,15 +612,17 @@ internal static class WingGoalSeekVerb
             await Cli.WriteAsync(output, new
             {
                 schemaVersion = 1, consentRequired = true, consent.ConsentId, consent.Packet.PacketBlake3, consent.Packet.Seed,
-                seats, coordinatorProvider = consent.CoordinatorProvider.ToString(), consent.TemplateVersions,
-                consent.MaxLogicalCalls, consent.MaxPhysicalRequests, CouncilBatchConsent.MaxPromptBytes
+                packetUtf8Bytes, seats, coordinatorProvider = consent.CoordinatorProvider.ToString(), consent.TemplateVersions,
+                consent.MaxLogicalCalls, consent.MaxPhysicalRequests
             });
             return;
         }
         await output.WriteLineAsync($"Council preview · coordinator {consent.CoordinatorProvider} · seed {consent.Packet.Seed}");
         foreach (var s in seats)
             await output.WriteLineAsync($"{s.providerKind} · {s.EndpointOrigin} · {s.frontierModelId} · eval v{AssistantEvalSuite.EvalThresholdsVersion} {s.EvaluatedAtUtc:O} · UTC {s.DailyUsedUtc}/{s.DailyRequestCap} ({s.dailyHeadroom} left) · {s.PerRequestMaxTokens} output tokens/request · {s.TimeoutSeconds}s timeout");
-        await output.WriteLineAsync($"At most {consent.MaxLogicalCalls} calls, {consent.MaxPhysicalRequests} requests including retries, no prompt byte cap.");
+        await output.WriteLineAsync($"At most {consent.MaxLogicalCalls} calls, {consent.MaxPhysicalRequests} requests including retries.");
+        await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
+            $"The design packet is {packetUtf8Bytes:N0} bytes. Later stages also send the designs, findings and results of earlier stages, so their requests are larger. The app sets no size limit."));
         await output.WriteLineAsync("Templates: " + string.Join(", ", consent.TemplateVersions.Select(t => $"{t.Key} {t.Value}")));
         await output.WriteLineAsync($"No requests sent. Confirm with --confirm-packet-blake3 {consent.Packet.PacketBlake3}");
     }

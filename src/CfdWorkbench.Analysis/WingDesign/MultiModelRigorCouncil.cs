@@ -484,7 +484,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         var consent = run.Consent;
         Fact(run, "consent", "consent", Map(("consentId", consent.ConsentId), ("packetBlake3", consent.Packet.PacketBlake3),
             ("coordinator", run.Seats.First(s => s.Coordinator).Id), ("maxLogicalCalls", consent.MaxLogicalCalls),
-            ("maxPhysicalRequests", consent.MaxPhysicalRequests), ("maxPromptBytes", CouncilBatchConsent.MaxPromptBytes),
+            ("maxPhysicalRequests", consent.MaxPhysicalRequests),
             ("templates", consent.TemplateVersions.OrderBy(kv => kv.Key, StringComparer.Ordinal)
                 .ToDictionary(kv => kv.Key, kv => (object?)kv.Value)),
             ("seats", run.Seats.Select(s => (object?)s.Id).ToList())));
@@ -718,7 +718,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
             ("archAngleDeg", Num(c.Record.ArchAngleDeg)), ("sweepDeg", Num(c.Record.SweepQuarterChordDeg)),
             ("washoutDeg", Num(c.Record.WashoutDeg)), ("feasible", c.Feasible),
             ("refusalCode", c.Measured?.RefusalCode),
-            // Compact rows keep a full three-finalist ledger under 32,768 bytes; no row is ever dropped to fit.
+            // Compact rows keep the ledger small. No row is ever dropped to save bytes.
             ("receipts", c.Receipts.Select(r => (object?)new List<object?>
             {
                 r.ReceiptId, r.Dimension, CouncilContextPacketBuilder.Sig(r.Value), r.Unit, CouncilContextPacketBuilder.Sig(r.Threshold),
@@ -815,7 +815,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
     private async Task<IReadOnlyList<SeatCall>> StageAsync(Run run, string stage, IReadOnlyList<(Seat Seat, StagePrompt Prompt)> plan,
         IProgress<CouncilProgressUpdate>? progress, CancellationToken ct)
     {
-        // Preflight every input before fan-out: an oversize prompt stops the run with zero sends in this stage.
+        // Preflight every input before fan-out: a prompt that was cut short stops the run with zero sends in this stage.
         var calls = new List<SeatCall>();
         foreach (var (seat, prompt) in plan)
         {
@@ -831,7 +831,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
                 continue;
             }
             if (CheckPromptSize(prepared.Payload) is { } oversize)
-                throw new CouncilStop(oversize, $"The {stage} prompt needs {prepared.Payload.PromptUtf8Bytes} bytes or truncation; nothing was sent.");
+                throw new CouncilStop(oversize, $"The {stage} prompt would have been cut short; nothing was sent.");
             calls.Add(new SeatCall(seat, stage, prepared, input, prompt.TargetCandidates));
         }
         if (run.Logical + calls.Count > run.Consent.MaxLogicalCalls)
@@ -1042,7 +1042,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         }
     }
 
-    /// <summary>Coverage (spec §A5): consented packet, template, seat, origin, model and byte bound, else refuse the send.</summary>
+    /// <summary>Coverage (spec §A5): consented packet, template, seat, origin and model, and a whole prompt, else refuse the send.</summary>
     private static void CheckCoverage(Run run, SeatCall call)
     {
         var c = run.Consent;

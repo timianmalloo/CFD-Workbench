@@ -94,7 +94,6 @@ internal static class Wave7WingfoilBenchmarksTests
         var packet = new CouncilContextPacketBuilder(envelopes).Build(brief, strategy, report, 42, CouncilStageTemplates.Versions, default);
         int bytes = Encoding.UTF8.GetByteCount(packet.CanonicalText);
         Console.WriteLine($"BENCHMARK {discipline} feasible={report.FeasibleCount} packetBytes={bytes}");
-        Equal(true, bytes < 32_768, $"Packet size {bytes}");
         using var json = JsonDocument.Parse(packet.CanonicalText);
         double scale = json.RootElement.GetProperty("sectionScale").GetDouble();
         Equal(.0001, scale);

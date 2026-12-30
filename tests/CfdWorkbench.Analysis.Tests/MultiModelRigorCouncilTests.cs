@@ -74,6 +74,9 @@ internal static class MultiModelRigorCouncilTests
         Check("MultiModelRigorCouncil_Endorsement_CoordinatorMayNotDismissAVetoOnAWingItEndorsed", EndorserDismissal);
         Check("MultiModelRigorCouncil_Open_ForbiddenClaimIsRedactedAndTheIdsStillCompile", RedactedClaim);
         Check("MultiModelRigorCouncil_Prompt_OversizeFailsClosedWithoutTruncation", Oversize);
+        Check("MultiModelRigorCouncil_Prompt_NoTestHoldsAPromptOrLedgerUnderAByteFigure", NoByteBoundInTests);
+        Check("MultiModelRigorCouncil_Consent_FactHasNoByteLimitMember", ConsentFactHasNoByteLimit);
+        Check("MultiModelRigorCouncil_Report_StoredByOlderMainOpens", StoredReportOpens);
         Check("MultiModelRigorCouncil_Envelope_StalePacketSetAsideSeatStaysSeated", StalePacket);
         Check("MultiModelRigorCouncil_Consent_MismatchUnacceptedAndSpentRefused", ConsentMismatch);
         Check("MultiModelRigorCouncil_Preview_ZeroSendNonFrontierCapAndCoordinator", PreviewExclusions);
@@ -963,6 +966,69 @@ internal static class MultiModelRigorCouncilTests
         Equal((string?)null, result.StopCode);
         Require(fx.Handler.Seen.Any(s => s.Stage == "collaborate" && Encoding.UTF8.GetByteCount(s.Text) > 32_768),
             "Expected Stage 2 collaborate wire payload > 32,768 bytes to be sent intact.");
+    }
+
+    // The human removed the byte limit of the council (6d6d9267, Ruling 399). The scans below keep the figure of that limit
+    // out of every surface of the council. An output-token limit and a cell count may have the same digits: they are not sizes in bytes.
+    private const string OldByteFigure = @"(?<![\d_]|\d,)32[,_]?768(?![\d_]|,\d)";
+
+    // Desktop lines that promise the limit and are still open, as (file, text on the line).
+    private static readonly (string File, string Text)[] OpenDesktopLines =
+    [
+        ("src/CfdWorkbench.Desktop/Studio/StudioCopy.cs", "// COPY-1785"),
+        ("DESIGN.md", "| COPY-1785 |"),
+        ("DESIGN.md", "| COPY-1815 |"),
+        ("tests/CfdWorkbench.Desktop.Tests/StudioWingCouncilTests.cs", "consentText.Contains(")
+    ];
+
+    private static IEnumerable<string> FigureLines(string file, Func<string, bool> isFinding)
+    {
+        string[] lines = File.ReadAllLines(Path.Combine(StripFixtureTests.RepoRoot(), file));
+        for (int i = 0; i < lines.Length; i++)
+            if (isFinding(lines[i]) && !OpenDesktopLines.Any(open => open.File == file && lines[i].Contains(open.Text, StringComparison.Ordinal)))
+                yield return $"{file}:{i + 1}: {lines[i].Trim()}";
+    }
+
+    private static void NoByteBoundInTests()
+    {
+        // An upper bound in code, or a text that states one. A lower bound (more than the figure) is allowed: it proves there is no limit.
+        const string upper = @"<=?\s*" + OldByteFigure + "|" + OldByteFigure + @"\s*>=?|(?<!!\w*(?:\.\w+)*\.?)Contains\(""[^""]*" + OldByteFigure +
+            @"|\b(?:under|exceeded|within|at most|up to)\s+" + OldByteFigure + @"[ -](?:UTF-8 )?(?:B\b|bytes?)";
+        (string File, string Text)[] allowed =
+        [
+            // The opt-in bound of the redactor, for a caller that asks for one (Ruling 402 D4).
+            ("tests/CfdWorkbench.Core.Tests/AssistantDomainTests.cs", "explicitCappedPayload.PromptUtf8Bytes"),
+            // The single assistant's size text. Track ST r2b removes the pin and this line (Ruling 399 D8).
+            ("tests/CfdWorkbench.Desktop.Tests/GuidedDesktopStoryTests.cs", "PayloadSizeText")
+        ];
+        string root = StripFixtureTests.RepoRoot();
+        var found = Directory.EnumerateFiles(Path.Combine(root, "tests"), "*.cs", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+            .Where(file => !file.Contains("/obj/", StringComparison.Ordinal) && !file.Contains("/bin/", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)
+            .SelectMany(file => FigureLines(file, line => Regex.IsMatch(line, upper) &&
+                !allowed.Any(a => a.File == file && line.Contains(a.Text, StringComparison.Ordinal))))
+            .ToList();
+        Require(found.Count == 0, $"{found.Count} test lines hold a prompt or a ledger under a byte figure:\n" + string.Join('\n', found));
+    }
+
+    private static void ConsentFactHasNoByteLimit()
+    {
+        var consent = Full.Value.Result.Report.Facts.Single(f => f.Kind == "consent");
+        string[] limits = [.. consent.Data.EnumerateObject().Select(p => p.Name).Where(n => Regex.IsMatch(n, "^max.*Bytes$", RegexOptions.IgnoreCase))];
+        Require(limits.Length == 0, "The consent fact has a byte limit: " + string.Join(", ", limits));
+        Equal(10, consent.Data.GetProperty("maxLogicalCalls").GetInt32());
+        Equal(20, consent.Data.GetProperty("maxPhysicalRequests").GetInt32());
+    }
+
+    private static void StoredReportOpens()
+    {
+        // Written by the code of main at 2fdf5c24, whose consent fact still has the member that this code no longer writes.
+        byte[] stored = File.ReadAllBytes(Path.Combine(StripFixtureTests.RepoRoot(),
+            "tests/CfdWorkbench.Analysis.Tests/Fixtures/council/council-report-2fdf5c24.json"));
+        var report = WingCouncilReport.Read(stored);
+        Require(report.Facts.Single(f => f.Kind == "consent").Data.TryGetProperty("maxPromptBytes", out _), "The stored member is kept.");
+        Require(report.ToJsonBytes().AsSpan().SequenceEqual(stored), "A stored report is not rewritten.");
     }
 
     private static void StalePacket()

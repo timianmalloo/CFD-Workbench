@@ -173,11 +173,14 @@ internal static class WingCouncilCliTests
         await InvokeAsync(0, null, "wing", "brief", "--discipline", "downwind", "--speeds-kn", "9.5,14,19.5", "--out", brief);
         await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--store", dir, "--json");
         string text = await CouncilAsync(dir, engine, 0, "--seats", "anthropic,gemini", "--coordinator", "gemini", "--out", path);
-        Require(text.Contains(Hash) && text.Contains(AssistantSettings.DefaultGeminiEndpoint) && text.Contains("no prompt byte cap") &&
+        Require(text.Contains(Hash) && text.Contains(AssistantSettings.DefaultGeminiEndpoint) && text.Contains($"The design packet is {PacketBytes:N0} bytes") &&
+            text.Contains("sets no size limit") && !text.Contains("32,768") &&
             text.Contains("14") && text.Contains("7") && !File.Exists(path), "Incomplete preview");
         var preview = JsonSerializer.Deserialize<JsonElement>(await CouncilAsync(dir, engine, 0, "--json"));
         Require(preview.GetProperty("packetBlake3").GetString() == Hash && preview.GetProperty("seats").GetArrayLength() == 2 &&
             preview.GetProperty("maxLogicalCalls").GetInt32() == 7 && preview.GetProperty("maxPhysicalRequests").GetInt32() == 14, "Preview bounds");
+        RequireNoByteLimit(preview, "council preview");
+        Require(preview.GetProperty("packetUtf8Bytes").GetInt32() == PacketBytes, "The preview does not show the size of the packet");
         string mismatch = await CouncilAsync(dir, engine, 2, "--confirm-packet-blake3", new string('b', 64));
         Require(mismatch.Contains("WING-COUNCIL-") && engine.Calls == 0, "Sent without consent");
         File.WriteAllText(path, "old");
@@ -202,6 +205,14 @@ internal static class WingCouncilCliTests
         Require((await InvokeAsync(2, null, "wing", "explain", path, "--candidate", "g1-alpha")).Contains("WING-ARTIFACT-TAMPERED"), "Hidden tamper");
         await CouncilAsync(dir, engine, 2, "--confirm-packet-blake3", Hash);
         Require(engine.Calls == 1, "Consent reused");
+    }
+
+    /// <summary>No member of a preview reads as a byte limit: the app has none (Ruling 399).</summary>
+    internal static void RequireNoByteLimit(JsonElement preview, string name)
+    {
+        var limits = preview.EnumerateObject().Select(p => p.Name).Where(n => n.StartsWith("max", StringComparison.OrdinalIgnoreCase) &&
+            n.EndsWith("Bytes", StringComparison.Ordinal)).ToArray();
+        Require(limits.Length == 0, $"The {name} has a byte limit: {string.Join(", ", limits)}");
     }
 
     private static async Task ChangedTermsAsync(string dir)
@@ -266,6 +277,10 @@ internal static class WingCouncilCliTests
         Require(result.Contains(hasEngine ? "packetBlake3" : "WING-COUNCIL-UNAVAILABLE"), "Unexpected default engine resolution");
     }
 
+    // Not ASCII, so a count of characters is not the count of UTF-8 bytes.
+    private const string PacketText = "privé · η";
+    private static readonly int PacketBytes = System.Text.Encoding.UTF8.GetByteCount(PacketText);
+
     private sealed class Replay : IMultiModelRigorCouncil
     {
         public int Calls;
@@ -274,7 +289,7 @@ internal static class WingCouncilCliTests
         public Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief input, IReadOnlyList<CouncilSeatSpec> seats,
             AssistantProviderKind coordinator, int seed, CancellationToken ct)
         {
-            return Task.FromResult(new CouncilBatchConsent("test", new("private", Hash, "brief", seed), seats, coordinator,
+            return Task.FromResult(new CouncilBatchConsent("test", new(PacketText, Hash, "brief", seed), seats, coordinator,
                 new Dictionary<string, string> { ["open"] = "1" }));
         }
 

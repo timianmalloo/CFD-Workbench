@@ -20,6 +20,12 @@ links:
 tables and byte-identical artifacts: 20 T1/T2 strategy hashes and 10 T3 council reports. Both table digests were
 `329a5447365ee7ccc487eb26085e50afd9870a62e374ea653ba608b2f9abd5bc` (2026-12-29). Pass counts are below.
 
+**The byte limit is gone (Ruling 399).** The constant that read as a limit left the consent id and the consent fact. The
+table digest did not move: it was `329a5447365ee7ccc487eb26085e50afd9870a62e374ea653ba608b2f9abd5bc` before the change and
+it is the same after it, because no scored column holds a consent id. The bytes of each council report did move. The
+largest council prompt of the replay is 46,228 bytes and the largest ledger is 9,672 bytes. Both are measurements; the
+app sets no limit on either.
+
 | Strategy | Q-eval pass | Standing HardVetoes on picks | Guard-caught exploits | Supported / claimed HardVeto findings | Repairs cleared / attempted |
 |---|---|---|---|---|---|
 | T1 offline | 5 / 5 | 0 | 1 | – | – |
@@ -101,8 +107,10 @@ T1/T2, and the sealed report's receipt facts for T3. A row **passes** when all f
 1. a pick exists;
 2. its guard passed;
 3. it carries **zero standing HardVetoes**;
-4. it has a cavitation value at every brief speed. A speed with no value does not cross and does not clear, so the row
-   does not pass, as the council does not pick such a wing.
+4. it has a cavitation value at every brief speed.
+
+A speed with no cavitation value does not cross and does not clear, so the row does not pass: the council does not pick
+such a wing either.
 
 A standing HardVeto is a crossed receipt with a deterministic threshold, outside roll-yaw, stall-margin and root-bending.
 This mirrors `CouncilComputeBarrier.Verify`. The rule covers a negative cavitation margin at any brief speed (sigma at
