@@ -1,0 +1,383 @@
+#!/usr/bin/env python3
+# repo-local deviation: a new file, the one definition of the ruling register and its volumes (FR-291), Ruling 409
+"""coord_rulings.py - the ruling register: its volumes in order, its rulings, and the refusals.
+
+Design: docs/design/rulings-register-rotation.md (FR-291). With no register page there is one volume,
+docs/notes/rulings.md, and nothing is judged here: each reader keeps its own checks. With a page
+(docs/notes/rulings-register.md, one row for each volume) every fault raises RegisterError.
+
+  coord_rulings.py [--root <repo>] has <n>     exit 0 n is a heading, 1 it is not, 4 the register cannot be read
+  coord_rulings.py [--root <repo>] show <n>    the ruling, with its file and line (same exit statuses)
+  coord_rulings.py --self-test                 one planted tree for each refusal code
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Dict, List, NamedTuple, Optional
+
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        try:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+        except (ValueError, OSError):
+            pass
+
+NOTES = Path("docs") / "notes"
+REGISTER_REL = NOTES / "rulings.md"
+PAGE_REL = NOTES / "rulings-register.md"
+VOLUME_NAME = re.compile(r"^rulings-(\d+)\.md$")
+# `## Ruling n` or `## R-n`, where R-n ends the id (not R-2.3, R-3-4, R-12a). Four digits: the ruling after 999 is 1000.
+SHORT = r"R-(\d{1,4})(?!\w|[.-]\d)"
+HEADING = re.compile(r"^#{2,3}[ \t]+(?:Ruling[ \t]+(\d{1,4})\b|" + SHORT + r")(.*)$", re.M)
+HEADING_BYTES = re.compile(HEADING.pattern.encode("ascii"), re.M)
+CITATION = re.compile(r"\bRulings?\s+(\d{1,4})\b|(?<![\w-])" + SHORT)
+ROW = re.compile(r"^\|[ \t]*\d+[ \t]*\|.*\|[ \t]*$", re.M)
+
+
+class RegisterError(Exception):
+    def __init__(self, code: str, detail: str):
+        super().__init__("{}  {}".format(code, detail))
+        self.code, self.detail = code, detail
+
+
+class Row(NamedTuple):
+    volume: int
+    file: str
+    first: Optional[int]
+    last: Optional[int]
+    state: str
+    line: Optional[int]
+    seal: str
+
+
+class Volume(NamedTuple):
+    number: int
+    path: Path
+    rel: str
+    text: str
+
+
+class Ruling(NamedTuple):
+    number: int
+    title: str
+    block: str
+    path: str
+    line: int
+
+
+def number_of(match: "re.Match[str]") -> int:
+    return int(match.group(1) or match.group(2))
+
+
+def volume_rel(number: int) -> str:
+    return (REGISTER_REL if number == 1 else NOTES / "rulings-{}.md".format(number)).as_posix()
+
+
+def seal_of(data: bytes) -> str:
+    """SHA-256 from the first ruling heading to the end; the frontmatter is outside (the graph may flag it)."""
+    match = HEADING_BYTES.search(data)
+    return hashlib.sha256(data[match.start():] if match else b"").hexdigest()
+
+
+def first_line_of(data: bytes) -> int:
+    match = HEADING_BYTES.search(data)
+    return data.count(b"\n", 0, match.start()) + 1 if match else 0
+
+
+def render_row(row: Row) -> str:
+    cells = [row.volume, "`{}`".format(row.file), row.first, row.last, row.state, row.line, row.seal]
+    return "|" + "|".join(" {} ".format("" if c is None else c) for c in cells) + "|"
+
+
+def parse_page(text: str) -> List[Row]:
+    rows = []
+    for match in ROW.finditer(text):
+        cells = [c.strip().strip("`") for c in match.group(0).strip().strip("|").split("|")]
+        try:
+            volume, file, first, last, state, line, seal = cells
+            rows.append(Row(int(volume), file, int(first) if first else None, int(last) if last else None,
+                            state, int(line) if line else None, seal))
+        except ValueError:
+            raise RegisterError("RULINGS-PAGE", "{}: a row does not have the seven cells: {}".format(
+                PAGE_REL.as_posix(), match.group(0)))
+    return rows
+
+
+def check_rows(rows: List[Row]) -> None:
+    where = PAGE_REL.as_posix()
+    if [r.volume for r in rows] != list(range(1, len(rows) + 1)) or not rows:
+        raise RegisterError("RULINGS-PAGE", "{}: the volumes are not 1, 2, 3 and so on: {}".format(
+            where, [r.volume for r in rows]))
+    for row in rows:
+        if row.file != volume_rel(row.volume):
+            raise RegisterError("RULINGS-PAGE", "{}: volume {} is the file {}, not {}".format(
+                where, row.volume, volume_rel(row.volume), row.file))
+        if row.state != ("open" if row is rows[-1] else "closed"):
+            raise RegisterError("RULINGS-PAGE", "{}: volume {} is {!r}; only the last row is open".format(
+                where, row.volume, row.state))
+        if row.state == "closed" and None in (row.first, row.last, row.line) or row.state == "closed" and not row.seal:
+            raise RegisterError("RULINGS-PAGE", "{}: the closed row of volume {} has an empty cell".format(where, row.volume))
+
+
+def _frontmatter_id(path: Path) -> str:
+    match = re.match(r"---\n(.*?)\n---", path.read_text(encoding="utf-8", errors="replace"), re.S)
+    found = re.search(r"^id:[ \t]*(\S+)", match.group(1), re.M) if match else None
+    return found.group(1) if found else ""
+
+
+def volumes(root: Path) -> List[Volume]:
+    """The volumes in order. Without a page: the one register, or nothing when it does not exist."""
+    root = Path(root)
+    page, first = root / PAGE_REL, root / REGISTER_REL
+    others = sorted(p.name for p in (root / NOTES).glob("rulings-*.md") if VOLUME_NAME.match(p.name))
+    if not page.is_file():
+        if others or (first.is_file() and _frontmatter_id(first) == "rulings-1"):
+            raise RegisterError("RULINGS-PAGE-MISSING", "{} is missing and the register is split ({})".format(
+                PAGE_REL.as_posix(), ", ".join(others) or "rulings.md has the id rulings-1"))
+        if not first.is_file():
+            return []
+        return [Volume(1, first, REGISTER_REL.as_posix(), first.read_text(encoding="utf-8", errors="replace"))]
+    rows = parse_page(page.read_text(encoding="utf-8", errors="replace"))
+    check_rows(rows)
+    found = []
+    for row in rows:
+        path = root / row.file
+        if not path.is_file():
+            raise RegisterError("RULINGS-VOLUME-MISSING", "{} is on the page and does not exist".format(row.file))
+        found.append(Volume(row.volume, path, row.file, path.read_text(encoding="utf-8", errors="replace")))
+    unlisted = sorted(set(others) - {v.path.name for v in found})
+    if unlisted:
+        raise RegisterError("RULINGS-UNLISTED", "not on the page: {} - delete the file (its ruling was not given to"
+                            " anybody) and rule again".format(", ".join(unlisted)))
+    _check_numbers(found, rows)
+    for row in rows:
+        if row.state != "closed":
+            continue
+        data = (root / row.file).read_bytes()
+        if seal_of(data) != row.seal or first_line_of(data) != row.line:
+            raise RegisterError("RULINGS-SEAL", "{} is closed: its first ruling is on line {} (the page: {}), seal {}"
+                                " (the page: {})".format(row.file, first_line_of(data), row.line,
+                                                         seal_of(data)[:12], row.seal[:12]))
+    return found
+
+
+def _check_numbers(found: List[Volume], rows: List[Row]) -> None:
+    seen: Dict[int, str] = {}
+    previous = None
+    for volume, row in zip(found, rows):
+        heads = _rulings_of(volume)
+        if not heads:
+            raise RegisterError("RULINGS-VOLUME-EMPTY", "{} has no ruling".format(volume.rel))
+        for ruling in heads:
+            place = "{}:{}".format(ruling.path, ruling.line)
+            if ruling.number in seen:
+                raise RegisterError("RULINGS-DUPLICATE", "Ruling {} is defined at {} and at {}".format(
+                    ruling.number, seen[ruling.number], place))
+            if previous is not None and ruling.number != previous + 1:
+                raise RegisterError("RULINGS-ORDER", "Ruling {} at {} comes after Ruling {}".format(
+                    ruling.number, place, previous))
+            seen[ruling.number], previous = place, ruling.number
+        if heads[0].number != row.first or (row.state == "closed" and heads[-1].number != row.last):
+            raise RegisterError("RULINGS-PAGE", "{} holds Rulings {} to {}; its row says {} to {}".format(
+                volume.rel, heads[0].number, heads[-1].number, row.first, row.last))
+
+
+def _rulings_of(volume: Volume) -> List[Ruling]:
+    matches = list(HEADING.finditer(volume.text))
+    ends = [m.start() for m in matches[1:]] + [len(volume.text)]
+    return [Ruling(number_of(m), m.group(3).strip(" \t—·:-"), volume.text[m.start():end].rstrip("\n"), volume.rel,
+                   volume.text.count("\n", 0, m.start()) + 1) for m, end in zip(matches, ends)]
+
+
+def rulings(root: Path) -> List[Ruling]:
+    return [r for volume in volumes(root) for r in _rulings_of(volume)]
+
+
+# --- the closed rows against the branch's base ------------------------------------------------
+
+def _git(root: Path, *args: str) -> Optional[bytes]:
+    done = subprocess.run(["git", "-C", str(root), *args], capture_output=True)
+    return done.stdout if done.returncode == 0 else None
+
+
+def _bases(root: Path) -> List[str]:
+    """HEAD (an edit not yet committed), its parents (the main side of a join) and the fork point from main."""
+    # assume: these commits are "the branch's base" of the design, which leaves the way to find it open; confirm with
+    # the Owner. A change committed two or more commits back directly on main is not seen.
+    line = _git(root, "rev-list", "--parents", "-n", "1", "HEAD")
+    if line is None:
+        return []
+    fork = _git(root, "merge-base", "HEAD", "main")
+    return list(dict.fromkeys(line.decode("ascii").split() + ([fork.decode("ascii").strip()] if fork else [])))
+
+
+def _blocks(files: List[bytes]) -> List[bytes]:
+    out = []
+    for data in files:
+        starts = [m.start() for m in HEADING_BYTES.finditer(data)]
+        out += [data[s:e].rstrip(b"\n") for s, e in zip(starts, starts[1:] + [len(data)])]
+    return out
+
+
+def changed_closed_rows(root: Path) -> List[str]:
+    """One line for each base where a closed row changed and it is no `rejoin` or cut: those keep the ruling blocks of
+    the base, in order, as the first blocks of this tree. Known by content, never by a commit message."""
+    root = Path(root)
+    page = root / PAGE_REL
+    now = parse_page(page.read_text(encoding="utf-8", errors="replace")) if page.is_file() else []
+    defects = []
+    for base in _bases(root):
+        old = _git(root, "show", "{}:{}".format(base, PAGE_REL.as_posix()))
+        if old is None:
+            continue
+        rows = parse_page(old.decode("utf-8", errors="replace").replace("\r\n", "\n"))
+        changed = [r.volume for r in rows if r.state == "closed" and r not in now]
+        if not changed:
+            continue
+        before = [_git(root, "show", "{}:{}".format(base, r.file)) for r in rows]
+        after = _blocks([v.path.read_bytes() for v in volumes(root)])
+        kept = None not in before and after[:len(_blocks(before))] == _blocks(before)
+        if not kept:
+            defects.append("RULINGS-SEAL  the closed row of volume {} differs from the base {} and the rulings of that base"
+                           " are not the first rulings of this tree".format(changed[0], base[:8]))
+    return defects
+
+
+# --- the command line -------------------------------------------------------------------------
+
+def cmd_find(root: Path, number: int, show: bool) -> int:
+    try:
+        if not volumes(root):
+            raise RegisterError("RULINGS-VOLUME-MISSING", "{} does not exist".format(REGISTER_REL.as_posix()))
+        found = [r for r in rulings(root) if r.number == number]
+    except (RegisterError, OSError) as exc:
+        print(exc, file=sys.stderr)
+        return 4
+    if not found:
+        return 1
+    if show:
+        for ruling in found:
+            print("{}:{}\n\n{}".format(ruling.path, ruling.line, ruling.block))
+    return 0
+
+
+# --- self-test --------------------------------------------------------------------------------
+
+def fixture_volume(number: int, *numbers: int) -> str:
+    """A volume of a planted tree: frontmatter, then one ruling for each number."""
+    head = "---\nid: rulings-{}\nreview-suggested: []\n---\n\n# Rulings\n".format(number)
+    return head + "".join("\n### Ruling {0} — title {0}\n\ntext of {0}\n".format(n) for n in numbers)
+
+
+def fixture(root: Path, *contents: str) -> None:
+    """A split register: the texts as volumes 1..n and a page with their rows, the last one open."""
+    (root / NOTES).mkdir(parents=True, exist_ok=True)
+    rows = []
+    for index, text in enumerate(contents, start=1):
+        data = text.encode("utf-8")
+        (root / volume_rel(index)).write_bytes(data)
+        numbers = [number_of(m) for m in HEADING.finditer(text)] or [0]
+        closed = index < len(contents)
+        rows.append(Row(index, volume_rel(index), numbers[0], numbers[-1] if closed else None,
+                        "closed" if closed else "open", first_line_of(data) if closed else None,
+                        seal_of(data) if closed else ""))
+    write_page(root, rows)
+
+
+def write_page(root: Path, rows: List[Row]) -> None:
+    links = "".join("  - {{ to: rulings-{}, rel: relates-to }}\n".format(r.volume) for r in rows)
+    (root / PAGE_REL).write_bytes(("---\nid: rulings\nlinks:\n" + links + "---\n\n# The volumes\n\n"
+                                   "| volume | file | first | last | state | line | seal |\n|---|---|---|---|---|---|---|\n"
+                                   + "".join(render_row(r) + "\n" for r in rows)).encode("utf-8"))
+
+
+def _edit(root: Path, rel: str, old: str, new: str) -> None:
+    path = root / rel
+    text = path.read_bytes().decode("utf-8")
+    if old not in text:
+        raise AssertionError("the plant {!r} does not apply to {}".format(old, rel))
+    path.write_bytes(text.replace(old, new, 1).encode("utf-8"))
+
+
+def self_test() -> int:
+    v1, v2, page = REGISTER_REL.as_posix(), volume_rel(2), PAGE_REL.as_posix()
+
+    def both(root: Path) -> None:
+        fixture(root, fixture_volume(1, 1, 2), fixture_volume(2, 3))
+
+    cases = [
+        ("the good split tree", lambda r: None, None),
+        ("a listed volume is missing", lambda r: (r / v2).unlink(), "RULINGS-VOLUME-MISSING"),
+        ("a volume with no ruling", lambda r: _edit(r, v2, "### Ruling 3", "### Note 3"), "RULINGS-VOLUME-EMPTY"),
+        ("a gap between the volumes", lambda r: _edit(r, v2, "### Ruling 3", "### Ruling 4"), "RULINGS-ORDER"),
+        ("a number in two volumes", lambda r: _edit(r, v2, "### Ruling 3", "### Ruling 2"), "RULINGS-DUPLICATE"),
+        ("an unlisted volume", lambda r: (r / volume_rel(3)).write_text(fixture_volume(3, 4), encoding="utf-8"),
+         "RULINGS-UNLISTED"),
+        ("the page is gone and a second volume is there", lambda r: (r / page).unlink(), "RULINGS-PAGE-MISSING"),
+        ("the page is gone and volume 1 has the id of a volume",
+         lambda r: ((r / page).unlink(), (r / v2).unlink()), "RULINGS-PAGE-MISSING"),
+        ("two open rows", lambda r: _edit(r, page, "| closed |", "| open |"), "RULINGS-PAGE"),
+        ("a gap in the volumes", lambda r: _edit(r, page, "| 2 |", "| 3 |"), "RULINGS-PAGE"),
+        ("a row with other numbers", lambda r: _edit(r, page, "| 1 | 2 | closed", "| 1 | 9 | closed"), "RULINGS-PAGE"),
+    ]
+    seals = [
+        ("one character of a closed volume changed", lambda r: _edit(r, v1, "text of 1", "text of l"), "RULINGS-SEAL"),
+        ("a line added to the frontmatter of a closed volume",
+         lambda r: _edit(r, v1, "review-suggested: []", "review-suggested:\n  - x"), "RULINGS-SEAL"),
+    ]
+    failures = []
+    for name, plant, code in cases + seals:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            both(root)
+            plant(root)
+            try:
+                got, numbers = None, [r.number for r in rulings(root)]
+                if code is None and numbers != [1, 2, 3]:
+                    got = numbers
+            except RegisterError as exc:
+                got = exc.code
+            if got != code:
+                failures.append("{}: expected {}, got {}".format(name, code, got))
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        both(root)
+        for args in (("init", "-q"), ("add", "-A"), ("-c", "user.email=t@t", "-c", "user.name=t", "-c",
+                     "commit.gpgsign=false", "commit", "-qm", "base")):
+            subprocess.run(["git", "-C", tmp, *args], check=True, capture_output=True)
+        clean = changed_closed_rows(root)
+        fixture(root, fixture_volume(1, 1, 2).replace("text of 1", "text of l"), fixture_volume(2, 3))
+        together = changed_closed_rows(root)
+        if clean or not any(d.startswith("RULINGS-SEAL") for d in together):
+            failures.append("a closed volume and its row changed together, against the base: got {} then {}".format(
+                clean, together))
+    total = len(cases) + len(seals) + 1
+    for failure in failures:
+        print("SELF-TEST FAIL " + failure)
+    print("rulings register self-test: {} of {} cases as expected".format(total - len(failures), total))
+    return 1 if failures else 0
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--root", default=".", help="the repository (default: the current folder)")
+    parser.add_argument("--self-test", action="store_true")
+    sub = parser.add_subparsers(dest="cmd")
+    for name in ("has", "show"):
+        sub.add_parser(name).add_argument("number", type=int)
+    args = parser.parse_args(argv)
+    if args.self_test:
+        return self_test()
+    if not args.cmd:
+        parser.error("a command is required")
+    return cmd_find(Path(args.root), args.number, args.cmd == "show")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
