@@ -254,10 +254,9 @@ public static class StudioNarrativeBuilder
         }
 
         var summarySb = new StringBuilder();
-        int metCount = rows.Count(r => r.Status == "Met");
-        int gapCount = rows.Count(r => r.Status is "Gap" or "Tight margin");
+        var counts = StudioTargetCounts.Of(rows);
         summarySb.Append(string.Create(CultureInfo.InvariantCulture,
-            $"Revision {input.RevisionLabel} ({input.SpanMeters * 1000.0:0} mm span, {input.AreaSquareMeters * 1e4:0} cm2, AR {input.AspectRatio:0.00}) meets {metCount} of {rows.Count} tracked targets"));
+            $"Revision {input.RevisionLabel} ({input.SpanMeters * 1000.0:0} mm span, {input.AreaSquareMeters * 1e4:0} cm2, AR {input.AspectRatio:0.00}) {counts.MetWords}"));
         if (input.HasShearReversal)
         {
             string spanWindow = (input.ShearReversalEtaStart is { } e0 && input.ShearReversalEtaEnd is { } e1)
@@ -265,9 +264,9 @@ public static class StudioNarrativeBuilder
                 : " near the outer tip";
             summarySb.Append($", with a localized trailing-edge wall-shear reversal pocket{spanWindow}");
         }
-        else if (gapCount > 0)
+        else if (counts.Gap > 0)
         {
-            summarySb.Append($", with {gapCount} tight margin or gap item(s) highlighted below");
+            summarySb.Append(", ").Append(counts.GapWords);
         }
         summarySb.Append('.');
         if (input.CfdGlideLd is not null && input.LocalGlideLd is not null)
@@ -317,7 +316,8 @@ public static class StudioNarrativeBuilder
             QualitativeAndQuantitativeSummary: qualQuantSummary,
             ProposedNextActions: actions,
             SizingOnlyDisclosure: sizingDisclosure,
-            FullPlainText: fullText);
+            FullPlainText: fullText,
+            Counts: counts);
     }
 
     /// <summary>Verifies user-facing copy carries zero <c>LAB-01</c> superlatives and zero <c>FR-020</c> internal IDs.</summary>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 using CfdWorkbench.Core.CfdRun;
 
@@ -539,7 +540,27 @@ public sealed record StudioAssessmentNarrative(
     string QualitativeAndQuantitativeSummary,
     IReadOnlyList<StudioProposedAction> ProposedNextActions,
     string? SizingOnlyDisclosure,
-    string FullPlainText);
+    string FullPlainText,
+    StudioTargetCounts Counts);
+
+/// <summary>The counts of goal rows that the verdict quotes, and the words it quotes them in. A count supports only itself, in those words.</summary>
+public sealed record StudioTargetCounts(int Met, int Gap, int Total)
+{
+    public static StudioTargetCounts Of(IReadOnlyList<StudioGoalEvaluationRow> rows) =>
+        new(rows.Count(r => r.Status == "Met"), rows.Count(r => r.Status is "Gap" or "Tight margin"), rows.Count);
+
+    public string MetWords => string.Create(CultureInfo.InvariantCulture, $"meets {Met} of {Total} tracked targets");
+
+    public string GapWords => string.Create(CultureInfo.InvariantCulture, $"with {Gap} tight margin or gap item(s) highlighted below");
+
+    /// <summary>The verdict without its own counts, once each: what is left must be supported by a result or by the table.</summary>
+    public string Without(string verdict)
+    {
+        foreach (string words in new[] { MetWords, GapWords })
+            if (verdict.IndexOf(words, StringComparison.Ordinal) is >= 0 and var at) verdict = verdict.Remove(at, words.Length);
+        return verdict;
+    }
+}
 
 /// <summary>Zero-PII structured telemetry payload for <c>studio.*</c> events recorded on <see cref="AuthoringSession"/> (IO1–IO12).</summary>
 public sealed record StudioTelemetry(

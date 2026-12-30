@@ -30,6 +30,7 @@ internal static partial class StudioSolveTests
         RunSetup();
         RunCouncil();
         DesktopChecks.Check("StudioSolve_Converged_LoadsFlow_RecordsRunAndProof", CheckConverged);
+        DesktopChecks.Check("StudioSolve_VerdictNumberThatNothingSupports_KeepsP5Clarifying_AlsoWhenItEqualsACount", CheckUnsupportedVerdictNumber);
         DesktopChecks.Check("StudioSolve_Sampling_FailureKeepsForcesAndClearsPriorStreamlines", () => CheckHeldSampler(SampleEnd.Failure));
         DesktopChecks.Check("StudioSolve_Sampling_SuccessLoadsNewStreamlines", () => CheckHeldSampler(SampleEnd.Success));
         DesktopChecks.Check("StudioSolve_Sampling_StopKeepsCompletedSolve", () => CheckHeldSampler(SampleEnd.Stop));
@@ -164,6 +165,23 @@ internal static partial class StudioSolveTests
             turn.ReceiptSummary.Contains("no cavitation", StringComparison.Ordinal), "the turn names the run, its result and what it leaves out: " + turn.ReceiptSummary);
         Require(studio.StreamEntries.All(e => StudioNarrativeBuilder.IsCopyClean(e.Summary, out _)), "the copy is clean");
         Require(studio.StreamEntries[^1].Summary == turn.ReceiptSummary, "the stream shows the same line: " + studio.StreamEntries[^1].Summary);
+    });
+
+    /// <summary>Ruling 409 D1: a count in the verdict supports that count alone, and no other number in the verdict.</summary>
+    private static void CheckUnsupportedVerdictNumber() => With((controller, studio, pump, root) =>
+    {
+        SolveOnce(controller, studio, pump, root);
+        VerdictWithLocalEstimate(studio, pump);
+        var field = typeof(StudioWorkspaceView).GetField("latestNarrative", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var written = studio.LatestNarrative!;
+        Require(Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Met, "P5 is met before the number is planted: " + GateText(studio, StudioProofGateIds.P5));
+        foreach (string number in new[] { "97.31", written.GoalEvaluations.Count.ToString(CultureInfo.InvariantCulture) })
+        {
+            field.SetValue(studio, written with { QualitativeAndQuantitativeSummary = written.QualitativeAndQuantitativeSummary + " " + number + " strips separate." });
+            Console.WriteLine("INFO planted " + number + ": " + GateText(studio, StudioProofGateIds.P5));
+            Require(Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Clarifying && GateText(studio, StudioProofGateIds.P5).Contains("The verdict quotes " + number + ",", StringComparison.Ordinal),
+                "the number " + number + ", which nothing supports, keeps P5 clarifying: " + GateText(studio, StudioProofGateIds.P5));
+        }
     });
 
     /// <summary>Waits for the verdict as it is written again when the local estimate at the run's own point is there.</summary>
