@@ -45,6 +45,7 @@ internal static class WingRequestReaderTests
             Equal("8s 10s 12s 14s 16s 18s", Speeds("speeds 8, 10, 12, 14, 16, and 18 knots"));
             Equal("8s 12s 16s 20s", Speeds("8kn/12kn/16kn/20kn"));
             Equal("10s 15s 20s", Speeds("10,15,20 kn"));
+            Equal("10s 15a 20s", Speeds("speeds 10..20 kn"));
             Equal("", Speeds("a wing for waves"));
         });
         Check("CouncilSpeeds_AddedAndWindAreNamed", () =>
@@ -74,9 +75,70 @@ internal static class WingRequestReaderTests
                 ("aspect ratio between 8 and 10", "AspectRatio AtLeast 8|AspectRatio AtMost 10"), ("AR 8 to 10", "AspectRatio AtLeast 8|AspectRatio AtMost 10"),
                 ("aspect ratio no less than 9", "AspectRatio AtLeast 9"), ("area 700 to 900 cm2", "Area AtLeast 700|Area AtMost 900"),
                 ("area at least 0.08 m2", "Area AtLeast 800"), ("tip chord below 25 mm", "TipChord Below 25"),
-                ("tip chord no more than 20 % of the root chord", "TipChordRatio AtMost 20")
+                ("tip chord no more than 20 % of the root chord", "TipChordRatio AtMost 20"),
+                ("tip chord under 20% and span under 950 mm", "TipChordRatio Below 20|Span Below 950"), ("tip chord under 20 %, root chord 115 mm", "TipChordRatio Below 20|RootChord About 115")
             })
                 Equal(expected, Limits(text), text);
+        });
+        Check("CouncilLimits_EachEndKeepsItsUnit", () =>
+        {
+            foreach (var (text, expected) in new[]
+            {
+                ("Span between 0.95 m and 1000 mm", "Span AtLeast 950|Span AtMost 1000"), ("span 95 cm to 1 m", "Span AtLeast 950|Span AtMost 1000"),
+                ("span between 1000 mm and 0.95 m", "Span AtLeast 950|Span AtMost 1000"), ("area 0.07 m2 to 900 cm2", "Area AtLeast 700|Area AtMost 900"),
+                ("area 700 cm² – 0.09 m²", "Area AtLeast 700|Area AtMost 900"), ("tip chord 2 cm-25 mm", "TipChord AtLeast 20|TipChord AtMost 25"), ("span 900..950 mm", "Span AtLeast 900|Span AtMost 950"),
+                ("0.95 m to 1000 mm span", "Span AtLeast 950|Span AtMost 1000"), ("700 to 900 cm2 area", "Area AtLeast 700|Area AtMost 900"),
+                ("root 115 mm, 900 to 950 mm span", "Span AtLeast 900|Span AtMost 950"),
+                ("span 0.95 m to 1.05", "Span AtLeast 950|Span AtMost 1050"), ("span between 0.95 m and 1.05, rounded tip", "Span AtLeast 950|Span AtMost 1050"),
+                ("span above 0.9 m but under 950 mm", "Span Above 900|Span Below 950"), ("span above 900 but under 950 mm", "Span Above 900|Span Below 950"),
+                ("area at least 700 cm2 and at most 900", "Area AtLeast 700|Area AtMost 900"), ("area above 700 and below 900 cm2", "Area Above 700|Area Below 900"),
+                ("above 900 and below 950 mm span", "Span Above 900|Span Below 950"),
+                ("tip chord between 15 and 20 % of the root chord", "TipChordRatio AtLeast 15|TipChordRatio AtMost 20"),
+                ("tip chord above 15 but under 20 % of the root chord", "TipChordRatio Above 15|TipChordRatio Below 20"),
+                ("span 0.95 m and 10 to 20 kn", "Span About 950"), ("span 0.95 m to 3 stations", "Span About 950"), ("span under 0.95 m - 90 kg rider", "Span Below 950")
+            })
+                Equal(expected, Limits(text), text);
+        });
+        Check("CouncilRequest_CommaNotation", () =>
+        {
+            foreach (var (text, expected) in new[]
+            {
+                ("span 0,95 m", "Span About 950"), ("span under 1,05 m", "Span Below 1050"), ("span under 1,000 mm", "Span Below 1000"),
+                ("span between 0,9 and 0,95 m", "Span AtLeast 900|Span AtMost 950"), ("span between 0,95 m and 1000 mm", "Span AtLeast 950|Span AtMost 1000"),
+                ("span 1,000 to 1,100 mm", "Span AtLeast 1000|Span AtMost 1100"), ("span 1,000 mm to 1,100", "Span AtLeast 1000|Span AtMost 1100"),
+                ("span 0,950 m", "Span About 950"), ("area at most 1,200 cm2", "Area AtMost 1200"), ("area at least 0,08 m2", "Area AtLeast 800"),
+                ("span under 1,000 mm, AR 8.5 to 11", "Span Below 1000|AspectRatio AtLeast 8.5|AspectRatio AtMost 11")
+            })
+                Equal(expected, Limits(text), text);
+            Equal("L>=0.5 T>=0.5", Rounding("rounded tip with a 0,5 mm radius"));
+            // The decimal comma of one number settles the short part of another.
+            Equal("L>=1.5 T>=1.5", Rounding("span under 0,95 m\nrounded tip with a 1,5 mm radius"));
+            var request = WingRequestReader.Read("22,5 °C sea water, span under 0,95 m");
+            Equal("22,5 LoadOrWater|0,95 Limit", string.Join('|', request.Numbers.Select(n => n.Text + " " + n.Use)));
+            Equal("22,5 °C sea water, span under 0,95 m", request.Limits[0].Quote);
+        });
+        Check("CouncilSpeeds_LabelledNumberIsNoSpeed", () =>
+        {
+            Equal("10s 15a 20s", Speeds("AR 9, 10 to 20 kn"));
+            Equal("AspectRatio About 9", Limits("AR 9, 10 to 20 kn"));
+            Equal("12s 16a 20s", Speeds("aspect ratio between 8 and 10, 12 to 20 kn"));
+            Equal("AspectRatio AtLeast 8|AspectRatio AtMost 10", Limits("aspect ratio between 8 and 10, 12 to 20 kn"));
+            Equal("10s 15s 20s", Speeds("AR at least 9, 10, 15 and 20 kn"));
+            Equal("AspectRatio AtLeast 9", Limits("AR at least 9, 10, 15 and 20 kn"));
+            Equal("10s 15a 20s", Speeds("rider 90, 10 to 20 kn"));
+            Equal("10s 15a 20s", Speeds("NACA 0012, 10 to 20 kn"));
+            Equal("10s 15a 20s", Speeds("water 22, 10 to 20 kn"));
+            Equal("rider 90, 10 to 20 kn", string.Join('|', WingRequestReader.Read("rider 90, 10 to 20 kn").NotChecked));
+            Equal("10s 15s 20s", Speeds("speeds 10, 15, 20 kn"));
+        });
+        Check("CouncilRounding_RadiusUnitsAndRanges", () =>
+        {
+            Equal("L>=2 T>=2", Rounding("rounded tip with a 0.2 cm radius"));
+            Equal("L>=2 T>=2", Rounding("rounded tip with a radius of 2 to 4 mm"));
+            Equal("L>=2 T>=2", Rounding("rounded tip with a 0.2 cm to 4 mm radius"));
+            Equal("L>=1 T>=1", Rounding("rounded tip, radius between 1 mm and 0.4 cm"));
+            // The upper end is no least radius, so its line stands in the list.
+            Equal("rounded tip with a radius of 2 to 4 mm", string.Join('|', WingRequestReader.Read("rounded tip with a radius of 2 to 4 mm").NotChecked));
         });
         Check("CouncilLimits_RoundingWords", () =>
         {
@@ -124,9 +186,14 @@ internal static class WingRequestReaderTests
         {
             foreach (var (text, words) in new[]
             {
-                ("fine line\nspan 0,95 m", "span 0,95 m"), ("span under 1,000 mm", "span under 1,000 mm"), ("cruise 9,5 kn", "cruise 9,5 kn"),
+                ("fine line\nspan 1,000 m", "span 1,000 m"), ("rounded tip with a 1,5 mm radius", "rounded tip with a 1,5 mm radius"), ("cruise 9,5 kn", "cruise 9,5 kn"),
+                // A comma has one meaning in one text, and beside a decimal comma a point can be a thousands mark.
+                ("rounded tip with a 1,5 mm radius\nspan 1,500 mm", "rounded tip with a 1,5 mm radius"), ("span 0,95 m\nroot chord 1,150 mm", "root chord 1,150 mm"),
+                ("tip chord 0,02 m\nspan under 1.000 mm", "span under 1.000 mm"), ("AR 8,5 to 11", "AR 8,5 to 11"), ("10,20 kn", "10,20 kn"), ("AR 9,10 to 20 kn", "AR 9,10 to 20 kn"),
+                ("30,000 hours", "30,000 hours"), ("6,5 kg kit", "6,5 kg kit"), ("root chord 115 to 20 mm", "root chord 115 to 20 mm"), ("span between 950 and 1 m", "span between 950 and 1 m"),
+                ("rounded tip with a 4 mm and 1 mm radius", "rounded tip with a 4 mm and 1 mm radius"),
                 ("speeds 0, 10 and 20 kn", "speeds 0, 10 and 20 kn"), ("speeds 10, 20 and 120 kn", "speeds 10, 20 and 120 kn"),
-                ("AR 9, 10 to 20 kn", "AR 9, 10 to 20 kn"),
+                ("AR 9 and 10 to 20 kn", "AR 9 and 10 to 20 kn"),
                 ("span 950, root 115, 8 and 16 kn", "span 950, root 115, 8 and 16 kn"), ("rounded tip with a 4 mm radius or a 1 mm radius", "rounded tip with a 4 mm radius or a 1 mm radius")
             })
             {
