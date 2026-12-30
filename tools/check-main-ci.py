@@ -6,7 +6,9 @@ Run live only before joining. The workflow itself may run --self-test only
 run, 2 when the result cannot be determined: no run, a newest run of another
 commit than the head of origin/main (both are printed), or a head that cannot be
 read. An offline reason passes the first two, unless that other run is completed
-and did not succeed (Ruling 408); an allowed run ID passes neither.
+and did not succeed (Ruling 408); an allowed run ID passes neither. An allowed run
+ID passes a completed run only, never one that still goes on (Ruling 410). A git
+older than LOWEST_GIT is refused with exit 2.
 The head is the local tracking ref: the join runs git fetch first, and an offline
 reason does not excuse a fetch that fails (Rulings 406 and 408).
 """
@@ -14,6 +16,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -24,6 +27,10 @@ HEAD_COMMAND = ["git", "rev-parse", "--verify", "refs/remotes/origin/main^{commi
 # them from here. Git ends it when the server sends under 1000 bytes a second for 30 s, and asks nobody for a password.
 FETCH = ["git", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=30", "-c", "credential.interactive=false",
          "fetch", "origin", "main"]
+# The lowest git that keeps the last promise. Git 2.46.2 ignores credential.interactive and starts the password program;
+# 2.47.0 does not (both measured with the self-test). No other option of the command line stops an older git: it takes an
+# environment variable, and a command of join.json has none.
+LOWEST_GIT = (2, 47)
 
 
 def read_runs(path):
@@ -40,6 +47,20 @@ def read_head():
     except (OSError, subprocess.SubprocessError):
         return None
     return head or None
+
+
+def git_problem():
+    """Why the git on this machine is too old for FETCH, or None. A version that cannot be read is no reason: the head of
+    origin/main then cannot be read either, and that has its own refusal."""
+    try:
+        said = subprocess.run(["git", "version"], capture_output=True, encoding="utf-8", check=True, timeout=30).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    version = re.match(r"git version (\d+)\.(\d+)", said)
+    if version is None or (int(version[1]), int(version[2])) >= LOWEST_GIT:
+        return None
+    return (f"{said} is older than {'.'.join(map(str, LOWEST_GIT))}, the lowest git that this tool supports: "
+            "an older one ignores credential.interactive=false, so the fetch of the join can wait for a password")
 
 
 def check(args):
@@ -91,6 +112,9 @@ def check_run(run, args):
         return unavailable(problem, args.offline_reason)
     if status == "completed" and conclusion == "success":
         return 0
+    if status != "completed":
+        print(f"Join blocked: run {run_id} is not completed, and an exception holds for a completed run only. Wait for its end.")
+        return 1
     if args.allow_ci_run == str(run_id) and args.reason.strip():
         print(f"Exception for run {run_id}: {args.reason}")
         return 0
@@ -218,11 +242,17 @@ def self_test():
         ([green], offline, {}, 0, other),
         ([pending], offline, {}, 0, other),
         ([red | {"conclusion": "cancelled"}], offline, {}, 2, other),
+        # An exception holds for a completed run only (Ruling 410): the exact id and a reason do not pass a run that goes on.
+        ([pending], allowed, {}, 1, head),
+        ([pending | {"status": "queued"}], [], {"CFDW_ALLOW_CI_RUN": "9876", "CFDW_ALLOW_CI_REASON": "repair"}, 1, head),
     ]
+    versions = {"git version 2.46.2.windows.1": 2, "git version 1.99.0": 2,
+                "git version 2.47.0.windows.1": 0, "git version 2.100.1": 0, "git version 3.0.0": 0}
+    tied = [(*case, "git version 2.47.0") for case in tied] + [([green], [], {}, code, head, text) for text, code in versions.items()]
     failed = 0
-    for number, (runs, argv, env, expected, main_head) in enumerate(tied, 1):
+    for number, (runs, argv, env, expected, main_head, version) in enumerate(tied, 1):
         def answer(command, **_):
-            stdout = json.dumps(runs) if command[0] == "gh" else main_head
+            stdout = json.dumps(runs) if command[0] == "gh" else version if command == ["git", "version"] else main_head
             if runs is None and command[0] == "gh" or stdout is None:
                 raise subprocess.CalledProcessError(1, command)
             return subprocess.CompletedProcess(command, 0, stdout=stdout)
@@ -231,7 +261,8 @@ def self_test():
         with (patch.dict(os.environ, env, clear=True), redirect_stdout(output),
               patch.object(subprocess, "run", side_effect=answer)):
             actual = main(argv)
-        named = {1: ["9876"], 2: [head, other] if main_head == other else []}.get(expected, [])
+        refused = [head, other] if main_head == other else [version, "2.47"] if versions.get(version) == 2 else []
+        named = {1: ["9876"], 2: refused}.get(expected, [])
         if actual != expected or any(word not in output.getvalue() for word in named):
             print(f"main CI self-test case {number} expected {expected}, got {actual}: {output.getvalue()}")
             failed = 1
@@ -255,6 +286,10 @@ def main(argv=None):
                         help="why joining without a CI result is necessary")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
+    problem = git_problem()
+    if problem:
+        print(f"main CI: {problem}")
+        return 2
     return self_test() if args.self_test else check(args)
 
 
