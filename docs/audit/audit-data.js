@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T12:34:40Z",
+  "generated": "2026-12-30T13:12:33Z",
   "audit": [
     {
       "actor": null,
@@ -59822,6 +59822,27 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB3H9E26WY5PKHGMVE47G4B0",
+      "shortname": "cn-review-states",
+      "datetime": "2026-12-30T13:12:33Z",
+      "session": "cn-full-grammar-2",
+      "prompt": "Take over CN on 8w/cn-full-grammar: report the red checks at c6cadebe, make failed, partial and complete reviews three states decided in one place (Ruling 413 D7), keep every draft, keep native mode, list the gaps against N1 to N8, merge main once, verify.",
+      "summary": "WingCouncilReport.ReviewOf decides the review state from the recorded facts; the engine seals it, the archive reader verifies it, Studio and the CLI read it. Partial names missing seats and stages; below quorum is failed. Native reviews offer no recipe action. Designer text is not trimmed in Studio or by --brief with --prompt. Five checks were red at c6cadebe and are green.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Failed, partial and complete design reviews cannot be confused on any surface",
+      "done_when": "Named checks red then green, whole Analysis and Cli harnesses run, gaps N1 to N8 listed",
+      "tier": "T2",
+      "started_at": "2026-12-30T12:35:54Z",
+      "duration_seconds": 2199.0
     }
   ],
   "changes": [
@@ -65955,6 +65976,42 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01MB3A36WTQSF36V1RN3YQ1WFM",
       "session": "astra-owner-1230"
+    },
+    {
+      "id": "mail-01MB3F546QWD4V5P0GF9M4YEST",
+      "ts": "2026-12-30T12:35:15Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3F54654D2M5QABJVQRD3MY",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3FWX2A1CSF8HFKWZR257B3",
+      "ts": "2026-12-30T12:48:14Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3F54654D2M5QABJVQRD3MY",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3GK2G3AMTD73D9TR0HD4YR",
+      "ts": "2026-12-30T13:00:20Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3GK2FJNEPSPAVCMHGH3CY8",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3GSGCJE2V582KG4PAN19A6",
+      "ts": "2026-12-30T13:03:51Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3GK2FJNEPSPAVCMHGH3CY8",
+      "session": "fable-owner-8w"
     }
   ]
 };
