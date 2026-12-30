@@ -47,8 +47,15 @@ public static class StructuredDeterminant
     /// <summary>A point of a cap of more than four points is on a side, not a corner, while the outline turns less than 45 degrees there.</summary>
     private static readonly double FlatCosine = Math.Cos(Math.PI / 4);
 
-    /// <summary>Every cell of the mesh, from the points and the connectivity the solver reads.</summary>
-    public static StructuredDeterminants Measure(PolyMeshData mesh, CancellationToken cancellation = default)
+    /// <summary>
+    /// Every cell of the mesh, from the points and the connectivity the solver reads. A cut hexahedron with a collapsed corner reads as a cut
+    /// wedge, near 1, and only its column tells the two apart: a cut wedge outside the core's first column is refused
+    /// (<c>CFD-MESH-DETERMINANT</c>), and so is every cut wedge where the caller gives no columns.
+    /// </summary>
+    /// <param name="mesh">The points, faces, owners and neighbours.</param>
+    /// <param name="columns">Each cell's column and the core's first (<see cref="StructuredWingMeshData.CellColumn"/>, <see cref="StructuredWingMeshData.CoreColumnStart"/>).</param>
+    /// <param name="cancellation">Stops the measurement.</param>
+    public static StructuredDeterminants Measure(PolyMeshData mesh, (int[] OfCell, int CoreStart)? columns = null, CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         var (points, faces, owner, neighbour) = (mesh.Points, mesh.Faces, mesh.Owner, mesh.Neighbour);
@@ -58,6 +65,7 @@ public static class StructuredDeterminant
         var start = new int[cells + 1];
         foreach (int c in owner) start[c + 1]++;
         foreach (int c in neighbour) if (c >= 0) start[c + 1]++;
+        Guard.Require(columns is null || columns.Value.OfCell.Length == cells, "CFD-MESH-DETERMINANT");
         for (int c = 0; c < cells; c++) start[c + 1] += start[c];
         var cellFaces = new int[start[cells]];
         var fill = start[..cells];
@@ -79,6 +87,12 @@ public static class StructuredDeterminant
             result.Kind[c] = kind;
             (result.Relative[c], result.Scaled[c]) = corners is null ? (double.NaN, double.NaN) : Values([.. corners.Select(i => At(points, i))]);
         });
+        for (int c = 0; c < cells; c++)
+        {
+            if (result.Kind[c] != StructuredCellKind.CutWedge || columns is var (ofCell, core) && ofCell[c] == core) continue;
+            string where = columns is { } at ? $"in column {at.OfCell[c]}, outside the core's first column {at.CoreStart}" : "and the mesh's columns were not given";
+            throw new ContractError("CFD-MESH-DETERMINANT", $"Cell {c} reads as a cut wedge {where}: a cut hexahedron with a collapsed corner reads the same.");
+        }
         return result;
     }
 
@@ -123,7 +137,7 @@ public static class StructuredDeterminant
     /// <summary>
     /// The six corners of a cell whose two caps are triangles with cut sides: the only two faces of more than four points, disjoint, three
     /// corners each. Null for every other cell. A four-sided cap with a corner within 45 degrees of straight would read as a triangle here;
-    /// the opt-in measurement in the tests refuses a mesh with one of these cells outside the core's first column; <see cref="Measure"/> does not.
+    /// <see cref="Measure"/> refuses one of these cells outside the core's first column.
     /// </summary>
     private static int[]? CutTriangle(int[][] faces, Dictionary<int, List<int>> edges, (double X, double Y, double Z)[] points)
     {
