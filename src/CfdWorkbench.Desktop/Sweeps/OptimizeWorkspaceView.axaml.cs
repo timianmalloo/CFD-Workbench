@@ -333,16 +333,8 @@ public partial class OptimizeWorkspaceView : UserControl
         try
         {
             var list = controller.Optimizations;
-            OptimizationPicker.Items.Clear();
-            string? selectedId = controller.SelectedOptimization?.Experiment.Id;
-            int selIdx = -1;
-            for (int i = 0; i < list.Count; i++)
-            {
-                var exp = list[i].Experiment;
-                OptimizationPicker.Items.Add(new ComboBoxItem { Content = $"{exp.Name} (v{exp.Version})", Tag = exp.Id });
-                if (exp.Id == selectedId) selIdx = i;
-            }
-            OptimizationPicker.SelectedIndex = selIdx;
+            OptimizationPicker.SelectedIndex = FillPicker(OptimizationPicker,
+                [.. list.Select(o => ($"{o.Experiment.Name} (v{o.Experiment.Version})", o.Experiment.Id))], controller.SelectedOptimization?.Experiment.Id);
             OptimizationPicker.IsEnabled = list.Count > 0 && !OptimizeInfeasibleGrillCard.IsBusy;
 
             OptNameBox.Text = controller.OptName;
@@ -366,6 +358,18 @@ public partial class OptimizeWorkspaceView : UserControl
         RefreshSetup();
         RefreshRun();
         RefreshResults();
+    }
+
+    /// <summary>Shows the rows and returns the index of <paramref name="selected"/>, or -1. Rows that did not change stay: a choice in the
+    /// picker comes back here while the picker is still raising it, and a list that is emptied then throws.</summary>
+    private static int FillPicker(ComboBox picker, IReadOnlyList<(string Text, string Id)> rows, string? selected)
+    {
+        if (!picker.Items.OfType<ComboBoxItem>().Select(i => ((string)i.Content!, (string)i.Tag!)).SequenceEqual(rows))
+        {
+            picker.Items.Clear();
+            foreach (var (text, id) in rows) picker.Items.Add(new ComboBoxItem { Content = text, Tag = id });
+        }
+        return rows.ToList().FindIndex(row => row.Id == selected);
     }
 
     private void RefreshSetup()
@@ -544,18 +548,8 @@ public partial class OptimizeWorkspaceView : UserControl
         syncingControls = true;
         try
         {
-            CandidatePicker.Items.Clear();
-            int selIdx = -1;
-            for (int i = 0; i < exp.Candidates.Count; i++)
-            {
-                var c = exp.Candidates[i];
-                CandidatePicker.Items.Add(new ComboBoxItem
-                {
-                    Content = $"Eval #{c.EvaluationIndex} · J={c.ObjectiveScalar.ToString("0.0000", CultureInfo.InvariantCulture)}",
-                    Tag = c.CandidateId
-                });
-                if (c.CandidateId == selectedCandidateId) selIdx = i;
-            }
+            int selIdx = FillPicker(CandidatePicker,
+                [.. exp.Candidates.Select(c => ($"Eval #{c.EvaluationIndex} · J={c.ObjectiveScalar.ToString("0.0000", CultureInfo.InvariantCulture)}", c.CandidateId))], selectedCandidateId);
             if (selIdx < 0 && exp.Candidates.Count > 0)
             {
                 selIdx = 0;

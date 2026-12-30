@@ -3,7 +3,7 @@ id: design-op-r2b-stated-stiffness-limit
 title: "OP r2b design: a stated stiffness limit, the stored rule, and the count of refused designs"
 type: design
 summary: "A person may state a tip deflection limit in percent of the semispan. It replaces the comparison with the starting wing. One optional member of the optimization definition names the rule. A build of the base refuses a project with that member (DOC-SCHEMA, shown as not recognised) and leaves the file unchanged. The optimizer and the goal seeker give the same value, bit for bit, for one wing, one load and one laminate."
-status: proposed
+status: active
 owner: "@pc-laptop-leader"
 phase: design
 tags: [optimizer, stiffness, fr-204, storage]
@@ -77,7 +77,8 @@ exclude no design, so the words show the starting wing's value beside the limit,
 `OPT-STIFFNESS-LIMIT-START` when the start is over the stated limit, and with the sizing code when it cannot be sized.
 So nothing is queued. The engine checks again, for a definition that did not come through the preview: over the limit it
 refuses the run with the same code and words, before any evaluation; a start that cannot be sized is refused as
-evaluation 0, as today. The preview is rebuilt when the person asks for it, so the build measures the cost of that sizing.
+evaluation 0, as today. One sizing takes about 3 ms (`example.foil`, median of 40 in a
+Release build; the first takes 21 ms), so neither the preview nor a reopened record keeps the value.
 
 A stated limit does **not** count as the structural row that free thickness requires (`OPT-THICKNESS-FROZEN`). That rule
 stays as it is.
@@ -236,6 +237,8 @@ decimal that does not. `{code}` is the sizing code.
 |---|---|
 | 2165 | Stiffness limit: a design that bends more than {L} % of the semispan at the tip is not returned (beam estimate: solid section, standard unidirectional carbon, a fixed load of {N} N spread as an ellipse). The starting wing bends {S} % in the same estimate. A person gave this limit for the run; the tool did not choose it and does not judge it. It replaces the comparison with the starting wing, so a design may bend more than the starting wing. |
 | 2178 | COPY-2166 without "of {L} % of the semispan"; only in the stored text of a candidate |
+| 2179 | This optimization was queued by an older version and does not record its stiffness rule. Queue it again as a new optimization to run it. |
+| 2180 | This optimization states its stiffness limit for {construction} in {laminate}. This version sizes only monolithic_spar in ud-sm-carbon-135, so it does not run it. |
 | 2166 | Thickness is free. A design that bends more at the tip than the stated limit of {L} % of the semispan is not returned (beam estimate, solid section, standard unidirectional carbon). It may bend more than the starting wing. Thickness at one station may still fall to its floor. Root bending and strength are not judged here. |
 | 2167 | The starting wing bends {S} % of the semispan at the tip, more than the limit you set, {L} % (beam estimate: solid section, standard unidirectional carbon, a fixed load of {N} N spread as an ellipse). The run did not start. Change or clear the limit, or start from a wing that bends less. |
 | 2168 | The starting wing cannot be sized for stiffness ({code}), so no design can be compared with it. Free only twist and dihedral, or start from a wing that can be sized. |
@@ -253,7 +256,8 @@ COPY-2174 is fixed help under the field. COPY-2175 stands in the preview, only a
 passes; COPY-2176 and then COPY-2177 follow it when thickness is free.
 
 **For the structures lens to confirm in the built read:** COPY-2177, which comes from the design-optimization lens;
-COPY-2178, which the data lens needs; and the later decimal of `{S}`.
+COPY-2178, which the data lens needs; COPY-2179 and COPY-2180, the two refusals of a stored rule; and the later decimal
+of `{S}`.
 
 ## 7. What the change reaches
 
@@ -278,6 +282,11 @@ COPY-2178, which the data lens needs; and the later decimal of `{S}`.
 | 9 (added) | An Estimator record with free thickness, evaluations and no stiffness code: the run line shows COPY-1164 then COPY-2164, and not COPY-1165. Fault: the definition alone. **Second arm:** a banner from run X, then record Y selected, shows the words of Y |
 | 10 (added) | A record whose member names another laminate or construction is refused at run, by name |
 | 11 (added) | `{S}` is rounded up: 1.4811 shows as 1.49, and 1.49 typed back is admitted |
+
+**Found on the way.** To choose another optimization or another candidate in the picker of the Optimize view threw
+`ArgumentOutOfRangeException`: the choice refreshed the view, and the refresh emptied the list that was raising the choice.
+So check 9 could not be reached by a person. The two pickers of that view now keep rows that did not change. The experiment
+picker of the Sweeps view has the same shape (`SweepsWorkspaceView.axaml.cs:98`, by reading) and is not changed here.
 
 **Residual risk.** No deflection is stored with an evaluation, so a record whose feasible design breaks its own rule cannot
 be seen as such. The Desktop's words for a refused file were read, not seen.

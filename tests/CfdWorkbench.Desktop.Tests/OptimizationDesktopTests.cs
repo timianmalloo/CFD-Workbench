@@ -334,6 +334,21 @@ public static class OptimizationDesktopTests
             Require(sweeps.SelectedOptimizationId == stored, "the picker selects Y");
             line = RunLine();
             Require(line == expected, $"arm 2, the banner of X beside Y: '{line}'");
+
+            // The candidate picker takes a choice too, while its own change refreshes the panel.
+            var source = sweeps.Optimizations.Single(o => o.Experiment.Id == ran).Experiment;
+            var pair = source with
+            {
+                Id = Guid.NewGuid().ToString("D"),
+                SeriesId = Guid.NewGuid().ToString("D"),
+                Candidates = [source.Candidates[0] with { CandidateId = Guid.NewGuid().ToString("D") }, source.Candidates[0] with { CandidateId = Guid.NewGuid().ToString("D") }]
+            };
+            controller.ActiveSession.RecordOptimization(pair);
+            sweeps.SelectOptimization(pair.Id);
+            var candidates = opt.FindControl<ComboBox>("CandidatePicker")!;
+            candidates.SelectedItem = candidates.Items.OfType<ComboBoxItem>().Last();
+            Flush();
+            Require(candidates.ItemCount == 2 && candidates.SelectedIndex == 1, $"the second candidate is chosen: {candidates.SelectedIndex} of {candidates.ItemCount}");
         }
         finally
         {
@@ -375,6 +390,7 @@ public static class OptimizationDesktopTests
         {
             window.Show();
             Flush();
+            sweeps.BindWorkbench(controller);   // the shell does this; the view alone in a window has no shell above it
             var opt = sweepsView.Optimize;
             sweeps.NewOptimizationDraft();
             opt.Refresh();
