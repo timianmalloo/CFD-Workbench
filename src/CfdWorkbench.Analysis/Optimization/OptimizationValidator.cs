@@ -114,6 +114,11 @@ public static class OptimizationValidator
     /// <summary>The id of the default bending row; a bending row with another id or limit is one the designer stated.</summary>
     public const string DefaultRootBendingRowId = "proxy-mroot";
 
+    /// <summary>FR-204: a free control of any channel but twist and dihedral may change a section's size, so the stiffness screen
+    /// runs. A new channel is screened by default.</summary>
+    public static bool IsStiffnessScreened(IEnumerable<OptimizationVariable> variables) =>
+        variables.Any(v => !v.Frozen && v.Channel is not ("twist" or "dihedral"));
+
     public static bool StallMarginInRange(double limit) => double.IsFinite(limit) && limit >= 0 && limit < 1;
 
     /// <summary>A limit on the root or integrated bending moment: both come from strip loads, which the Estimator does not have.</summary>

@@ -33,12 +33,61 @@ internal static class OptimizationEngineTests
         Check("OptimizationEngine_StallMargin_UnsourcedReynolds_RefusedByName", T_Fr092_UnsourcedReynolds);
         Check("OptimizationEngine_FreeThickness_SofterCandidateNotReturned", T_Fr204_SofterNotReturned);
         Check("OptimizationEngine_FreeThickness_SizingRefused_DesignOrRunNotReturned", T_Fr204_SizingRefused);
-        Check("OptimizationEngine_FrozenThickness_NothingSized_ResultsUnchanged", T_Fr204_FrozenUnchanged);
+        Check("OptimizationEngine_TwistOnly_NothingSized_ResultsUnchanged", T_Fr204_TwistOnlyUnchanged);
+        Check("OptimizationEngine_LeadingOrTrailingAlone_SofterDesignRefused", T_Fr204_PlanFormGated);
+        Check("OptimizationEngine_TwistOrDihedralAlone_DeflectionBitEqual_NothingSized", T_Fr204_TwistDihedralNotGated);
+        Check("OptimizationCopy_StiffnessScreen_WordsInBasisNoteAndEnvelopes", T_Fr204_Words);
+        Check("OptimizationProjection_StiffnessScreen_StoredEvidence", T_Fr204_StoredEvidence);
+        Check("OptimizationService_StiffnessRefusals_ExactCount", T_Fr204_ExactCount);
         Check("OptimizationEngine_FreeThicknessBesideDefaults_SofterCandidateNotReturned", T_Fr204_BesideDefaults);
         Check("OptimizationEngine_FreeThickness_NoSofterDesignAdmitted", T_Fr204_NoSofterAdmitted);
         Check("OptimizationEngine_FreeThickness_SizedByTheLargestPointLoad", T_Fr204_LargestLoad);
         Check("OptimizationEngine_FreeThickness_StartingWingSizedOncePerRun", T_Fr204_SizedOnce);
         Check("OptimizationEngine_FreeThickness_DeflectionNotANumber_Refused", T_Fr204_NotANumber);
+        Check("OptimizationProjection_ParetoBasis_BothTiers_SaysStructureNotAssessed", T_BasisSaysStructureNotAssessed);
+        Check("OptimizationEngine_DefaultRun_FrozenThickness_SofterCandidateNotReturned", T_Fr204_DefaultRunSofterNotReturned);
+    }
+
+    /// <summary>FR-204, Ruling 405 D4. A default run frees twist and the trailing edge: a shorter chord is a smaller section, so the
+    /// wing bends more although thickness is frozen. No returned design may be softer than the starting wing. The fixture is the one
+    /// whose default Estimator run returned such a wing (docs/proof/optimizer-frozen-stiffness).</summary>
+    private static void T_Fr204_DefaultRunSofterNotReturned()
+    {
+        using var session = new AuthoringSession();
+        byte[] tapered = File.ReadAllBytes(Path.Combine(StripFixtureTests.RepoRoot(), "docs", "proof", "fr077-speed-range", "tapered.foil"));
+        session.Open(FoilSource.MaterializeIds(FoilSource.Parse(tapered)), Guid.NewGuid().ToString("D"), false);
+        var method = new ProductWingMethod();
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        var preview = OptimizationValidator.BuildPreview(session, method, new OptimizationDraftRequest("default", SweepRecords.TierEstimator,
+            water, pts, OptimizationValidator.BuildDefaultObjectives(pts), OptimizationValidator.BuildDefaultConstraints(),
+            OptimizationValidator.BuildDefaultVariables(session.Snapshot().Source), "nominal", 12, 600.0, 42));
+        Require(preview.CanQueue && preview.Definition is not null, $"preview refused: {preview.RefusalMessage}");
+        var definition = preview.Definition!;
+        byte[] baseline = session.Snapshot().Source;
+        double limit = TipDeflectionPercent(baseline, definition);
+
+        var result = new OptimizationEngine(method).Run(baseline, definition);
+        double[] returned = result.Candidates.Select(c => TipDeflectionPercent(OptimizationRecords.DecodeChunks(c.FoilDslBase64Chunks), definition)).ToArray();
+        Require(returned.Length > 0, $"the starting wing at least is returned: {result.TerminationReason}");
+        Require(returned.All(d => d <= limit * (1 + 1e-9)),
+            $"a default run returns a softer wing: tip deflection {string.Join(", ", returned.Select(d => d.ToString("0.000000", System.Globalization.CultureInfo.InvariantCulture)))} % of semispan against the starting wing's {limit.ToString("0.000000", System.Globalization.CultureInfo.InvariantCulture)} %");
+    }
+
+    /// <summary>Ruling 408 (T-14): the basis note that stands under the Pareto plot says, in both tiers, that structure is not assessed.</summary>
+    private static void T_BasisSaysStructureNotAssessed()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        foreach (var tier in new[] { SweepRecords.TierVlmStrip, SweepRecords.TierEstimator })
+        {
+            var preview = OptimizationValidator.BuildPreview(session, method,
+                Request(water, pts, OptimizationValidator.BuildDefaultConstraints(), session) with { Tier = tier });
+            var queued = new OptimizationService(session, method).Queue(preview, "T-14 " + tier);
+            string basis = OptimizationProjection.BuildPareto(queued).BasisNote;
+            Require(basis.EndsWith(" Structure: not assessed.", StringComparison.Ordinal), $"the {tier} basis note says structure is not assessed: '{basis}'");
+        }
     }
 
     /// <summary>Ruling 333 change 5: one angle limit. The optimizer finds the angle inside StudioSolvePlan's -4 to 10 degrees, as /solve
@@ -448,15 +497,16 @@ internal static class OptimizationEngineTests
         Require(result.Evaluations[0].RefusalCode == "STIFFNESS-POLYGON", $"and the reason is recorded: {result.Evaluations[0].RefusalCode}");
     }
 
-    /// <summary>FR-204. With thickness frozen nothing is sized, so a run's results are those it had before the gate.</summary>
-    private static void T_Fr204_FrozenUnchanged()
+    /// <summary>FR-204. Twist changes no section's size: with twist alone free nothing is sized, so a run's results are those it had
+    /// before the gate.</summary>
+    private static void T_Fr204_TwistOnlyUnchanged()
     {
         using var session = new AuthoringSession();
         OpenExample(session);
         var method = FastVlmMethod();
         var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
         var definition = VlmPreview(session, method, water, pts, OptimizationValidator.BuildDefaultConstraints()).Definition! with { WallBudgetSeconds = 600.0 };
-        Require(definition.Variables.Any(v => !v.Frozen) && definition.Variables.All(v => v.Frozen || v.Channel != "thickness"), "fixture: thickness frozen");
+        Require(definition.Variables.Any(v => !v.Frozen) && definition.Variables.All(v => v.Frozen || v.Channel == "twist"), "fixture: twist alone is free");
         byte[] baseline = session.Snapshot().Source;
         int sizings = 0;
         var watched = new OptimizationEngine(method)
@@ -468,6 +518,154 @@ internal static class OptimizationEngineTests
         static string Facts(OptimizationSearchResult r) => string.Join(";", r.Evaluations.Select(e => $"{e.SurfaceHash} {e.Feasible} {e.RefusalCode} {e.ObjectiveScalar:R}"))
             + "|" + string.Join(";", r.Candidates.Select(c => c.SurfaceHash)) + "|" + r.TerminationReason;
         Require(plain.Candidates.Count > 0 && Facts(watched) == Facts(plain), $"the same evaluations and candidates: {Facts(watched)} against {Facts(plain)}");
+    }
+
+    /// <summary>The definition of a default run with the controls of one channel free and every other control frozen.</summary>
+    private static OptimizationDefinition OnlyFree(AuthoringSession session, IWingMethod method, string channel)
+    {
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        var variables = OptimizationValidator.BuildDefaultVariables(session.Snapshot().Source)
+            .Select(v => v with { Frozen = v.Channel != channel || !(v.LowerBound < v.UpperBound) }).ToArray();
+        Require(variables.Any(v => !v.Frozen), $"fixture: the example wing has a {channel} control to free");
+        var preview = OptimizationValidator.BuildPreview(session, method,
+            Request(water, pts, OptimizationValidator.BuildDefaultConstraints(), session) with { Variables = variables });
+        Require(preview.CanQueue && preview.Definition is not null, $"preview refused: {preview.RefusalMessage}");
+        return preview.Definition!;
+    }
+
+    /// <summary>The starting vector with each free control moved a fifth of the way to its lower bound, or to its upper: a small enough
+    /// step that the longer chord keeps its section drag.</summary>
+    private static double[] TowardBound(OptimizationDefinition definition, bool upper) =>
+        definition.Variables.Select(v => v.Frozen ? v.BaselineValue : v.BaselineValue + 0.2 * ((upper ? v.UpperBound : v.LowerBound) - v.BaselineValue)).ToArray();
+
+    /// <summary>FR-204. A shorter chord is a smaller section: with the leading or the trailing edge alone free, the design that bends
+    /// more is refused by name in both tiers, and the one that bends less is admitted.</summary>
+    private static void T_Fr204_PlanFormGated()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        byte[] baseline = session.Snapshot().Source;
+        foreach (string channel in new[] { "trailing", "leading" })
+        {
+            var definition = OnlyFree(session, method, channel);
+            double limit = TipDeflectionPercent(baseline, definition);
+            var bounds = new[] { TowardBound(definition, false), TowardBound(definition, true) }
+                .Select(v => (Vector: v, Deflection: TipDeflectionPercent(Patched(baseline, definition, v), definition))).OrderBy(b => b.Deflection).ToArray();
+            Require(bounds[0].Deflection < limit && bounds[1].Deflection > limit, $"fixture: one {channel} direction bends more and one less: {bounds[0].Deflection} and {bounds[1].Deflection} against {limit}");
+            foreach (var tier in new[] { definition, definition with { Tier = SweepRecords.TierEstimator } })
+            {
+                var engine = new OptimizationEngine(method);
+                var (softer, _) = engine.EvaluateVector(1, baseline, tier, bounds[1].Vector, null, null, null);
+                Require(!softer.Feasible && softer.RefusalCode == "OPT-STIFFNESS-DEFLECTION", $"{channel}, {tier.Tier}: the softer design is refused by name: feasible {softer.Feasible}, {softer.RefusalCode}");
+                var (stiffer, _) = engine.EvaluateVector(2, baseline, tier, bounds[0].Vector, null, null, null);
+                Require(stiffer.Feasible, $"{channel}, {tier.Tier}: the stiffer design is admitted: {stiffer.RefusalCode}");
+            }
+        }
+    }
+
+    /// <summary>FR-204. Twist and dihedral move a section and do not size it: with either alone free the sizing's deflection is the
+    /// starting wing's to the last bit, and the engine sizes nothing.</summary>
+    private static void T_Fr204_TwistDihedralNotGated()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        byte[] baseline = session.Snapshot().Source;
+        foreach (string channel in new[] { "twist", "dihedral" })
+        {
+            var definition = OnlyFree(session, method, channel);
+            double limit = TipDeflectionPercent(baseline, definition);
+            foreach (bool upper in new[] { false, true })
+            {
+                var vector = TowardBound(definition, upper);
+                byte[] design = Patched(baseline, definition, vector);
+                Require(!design.AsSpan().SequenceEqual(baseline), $"fixture: the {channel} design is not the starting wing");
+                double deflection = TipDeflectionPercent(design, definition);
+                Require(BitConverter.DoubleToInt64Bits(deflection) == BitConverter.DoubleToInt64Bits(limit), $"{channel}: the deflection is the starting wing's to the last bit: {deflection:R} against {limit:R}");
+                int sizings = 0;
+                new OptimizationEngine(method) { Size = (bytes, spec) => { sizings++; return StiffnessSizingEngine.Evaluate(bytes, spec); } }
+                    .EvaluateVector(1, baseline, definition, vector, null, null, null);
+                Require(sizings == 0, $"{channel} alone: nothing is sized: {sizings} sizing calls");
+            }
+        }
+    }
+
+    /// <summary>The words of the structures lens: the screen before the structure statement in the basis note, and only while the
+    /// screen runs; both envelopes name the deflection under load as omitted.</summary>
+    private static void T_Fr204_Words()
+    {
+        const string screen = "Stiffness screen: a design that bends more at the tip than the starting wing under the same fixed load is not returned (beam estimate, solid section). The starting wing itself is not judged.";
+        const string omitted = "and the wing's deflection under load (the flow sees a rigid wing).";
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        var defaults = OptimizationValidator.BuildDefaultVariables(session.Snapshot().Source);
+        foreach (var tier in new[] { SweepRecords.TierVlmStrip, SweepRecords.TierEstimator })
+        {
+            string Basis(IReadOnlyList<OptimizationVariable> variables)
+            {
+                var preview = OptimizationValidator.BuildPreview(session, method,
+                    Request(water, pts, OptimizationValidator.BuildDefaultConstraints(), session) with { Tier = tier, Variables = variables });
+                Require(preview.TierEnvelopeNote.Contains(omitted, StringComparison.Ordinal), $"the {tier} envelope names the omitted deflection: '{preview.TierEnvelopeNote}'");
+                return OptimizationProjection.BuildPareto(new OptimizationService(session, method).Queue(preview, "words " + tier)).BasisNote;
+            }
+            string screened = Basis(defaults);
+            Require(screened.EndsWith($" {screen} Structure: not assessed.", StringComparison.Ordinal), $"the {tier} basis note of a default run states the screen: '{screened}'");
+            string twistOnly = Basis(defaults.Select(v => v with { Frozen = v.Channel != "twist" }).ToArray());
+            Require(!twistOnly.Contains(screen, StringComparison.Ordinal), $"with twist alone free no screen runs and none is stated: '{twistOnly}'");
+        }
+    }
+
+    private static OptimizationExperiment StoredRun(string tier, params string?[] codes)
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        var request = Request(water, pts, OptimizationValidator.BuildDefaultConstraints(), session) with
+        {
+            Tier = tier, Variables = OptimizationValidator.BuildDefaultVariables(session.Snapshot().Source)
+        };
+        var queued = new OptimizationService(session, method).Queue(
+            OptimizationValidator.BuildPreview(session, method, request), "stored " + tier);
+        return queued with
+        {
+            Evaluations = codes.Select((code, index) => new OptimizationEvaluation(index, [], null, code is null, code,
+                code is null ? 1.0 : null, null, null, null, null, null, null, [], 0)).ToArray()
+        };
+    }
+
+    private static void T_Fr204_StoredEvidence()
+    {
+        const string unknown = "Stiffness screen: not recorded for this run. This record does not show whether its designs were compared with the starting wing for bending at the tip.";
+        foreach (var tier in new[] { SweepRecords.TierEstimator, SweepRecords.TierVlmStrip })
+        {
+            var run = StoredRun(tier, null, "OPT-SECTION-DRAG-MISSING");
+            string basis = OptimizationProjection.BuildPareto(run).BasisNote;
+            Require(basis.EndsWith($" {unknown} Structure: not assessed.", StringComparison.Ordinal) &&
+                !basis.Contains(OptimizationCopy.StiffnessScreenStatement, StringComparison.Ordinal),
+                $"an older {tier} record has no evidence of the screen: '{basis}'");
+            foreach (var code in new[] { "OPT-STIFFNESS-DEFLECTION", "STIFFNESS-POLYGON" })
+            {
+                var screened = run with { Evaluations = [run.Evaluations[0], run.Evaluations[1] with { RefusalCode = code }] };
+                string note = OptimizationProjection.BuildPareto(screened).BasisNote;
+                Require(note.EndsWith($" {OptimizationCopy.StiffnessScreenStatement} Structure: not assessed.", StringComparison.Ordinal) &&
+                    !note.Contains(unknown, StringComparison.Ordinal), $"{tier} reports the screen for {code}: '{note}'");
+            }
+            var twist = run with { Definition = run.Definition with
+                { Variables = run.Definition.Variables.Select(v => v with { Frozen = v.Channel != "twist" }).ToArray() } };
+            Require(!OptimizationProjection.BuildPareto(twist).BasisNote.Contains("Stiffness screen:", StringComparison.Ordinal),
+                $"the {tier} twist-only record needs no screen");
+        }
+    }
+
+    private static void T_Fr204_ExactCount()
+    {
+        var run = StoredRun(SweepRecords.TierEstimator, null, "OPT-STIFFNESS-DEFLECTION", "STIFFNESS-POLYGON", "OPT-SECTION-DRAG-MISSING");
+        var outcome = new OptimizationRunOutcome(run, "budget-exhausted", 4, 1, 0, false, false, 0, null);
+        Require(outcome.StiffnessRefusals == 2, $"expected two stiffness refusals, got {outcome.StiffnessRefusals}");
     }
 
     private static void T_Opt02_SinglePointAndDrela()
