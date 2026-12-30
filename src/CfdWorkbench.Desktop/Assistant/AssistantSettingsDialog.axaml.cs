@@ -411,7 +411,7 @@ public partial class AssistantSettingsDialog : Window
                 if (studioRec is not null)
                 {
                     hasProjectSession = true;
-                    projectTurns = studioRec.Turns.Count;
+                    projectTurns = StudioRecords.Transcript(studioRec).Count();
                     projectDecisions = studioRec.Decisions?.Count ?? 0;
                     var projAudit = studioRec.AuditEntries ?? [];
                     projectAuditCount = projAudit.Count;

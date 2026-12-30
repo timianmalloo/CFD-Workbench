@@ -578,12 +578,12 @@ public sealed class ByokLlmTransport : IDisposable
                 case AssistantProviderKind.GoogleGemini:
                     // Verified live 2026-12-22 on https://generativelanguage.googleapis.com (gemini-4-carbon eval v3.0 receipt f7173951, 0 failures).
                     writer.WriteStartObject("systemInstruction");
-                    Parts(request.Payload.SystemPrompt);
+                    WriteTextParts("parts", null, request.Payload.SystemPrompt, null);
                     writer.WriteEndObject();
                     writer.WriteStartArray("contents");
                     writer.WriteStartObject();
                     writer.WriteString("role", "user");
-                    Parts(request.Payload.UserPrompt);
+                    WriteTextParts("parts", null, request.Payload.UserPrompt, request.Payload.QuotedContext);
                     writer.WriteEndObject();
                     writer.WriteEndArray();
                     writer.WriteStartObject("generationConfig");
@@ -616,7 +616,7 @@ public sealed class ByokLlmTransport : IDisposable
                     writer.WriteStartArray("messages");
                     writer.WriteStartObject();
                     writer.WriteString("role", "user");
-                    writer.WriteString("content", request.Payload.UserPrompt);
+                    WriteUserContent("text");
                     writer.WriteEndObject();
                     writer.WriteEndArray();
                     break;
@@ -638,7 +638,7 @@ public sealed class ByokLlmTransport : IDisposable
                         writer.WriteEndObject();
                         writer.WriteStartObject();
                         writer.WriteString("role", "user");
-                        writer.WriteString("content", request.Payload.UserPrompt);
+                        WriteUserContent("input_text");
                         writer.WriteEndObject();
                         writer.WriteEndArray();
                         writer.WriteNumber("max_output_tokens", request.PerRequestMaxTokens);
@@ -674,7 +674,7 @@ public sealed class ByokLlmTransport : IDisposable
                         writer.WriteEndObject();
                         writer.WriteStartObject();
                         writer.WriteString("role", "user");
-                        writer.WriteString("content", request.Payload.UserPrompt);
+                        WriteUserContent("text");
                         writer.WriteEndObject();
                         writer.WriteEndArray();
                     }
@@ -703,7 +703,7 @@ public sealed class ByokLlmTransport : IDisposable
                     writer.WriteEndObject();
                     writer.WriteStartObject();
                     writer.WriteString("role", "user");
-                    writer.WriteString("content", request.Payload.UserPrompt);
+                    WriteUserContent("text");
                     writer.WriteEndObject();
                     writer.WriteEndArray();
                     break;
@@ -711,13 +711,28 @@ public sealed class ByokLlmTransport : IDisposable
                 default: throw new ContractError(AssistantSettings.UnknownProviderCode);
             }
 
-            void Parts(string text)
+            void WriteUserContent(string type)
             {
-                writer.WriteStartArray("parts");
+                if (request.Payload.QuotedContext is { } context)
+                    WriteTextParts("content", type, request.Payload.UserPrompt, context);
+                else
+                    writer.WriteString("content", request.Payload.UserPrompt);
+            }
+
+            void WriteTextParts(string property, string? type, string first, string? second)
+            {
+                writer.WriteStartArray(property);
+                WriteTextPart(first, type);
+                if (!string.IsNullOrEmpty(second)) WriteTextPart(second, type);
+                writer.WriteEndArray();
+            }
+
+            void WriteTextPart(string text, string? type)
+            {
                 writer.WriteStartObject();
+                if (type is not null) writer.WriteString("type", type);
                 writer.WriteString("text", text);
                 writer.WriteEndObject();
-                writer.WriteEndArray();
             }
 
             writer.WriteEndObject();
