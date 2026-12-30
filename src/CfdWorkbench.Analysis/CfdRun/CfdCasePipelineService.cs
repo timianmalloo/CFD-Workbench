@@ -19,13 +19,6 @@ public sealed record CfdPipelineOutcome(
     SubstrateProcessResult? MeshStep = null,
     CfdFlowSample? FlowSample = null);
 
-public sealed record InterruptedRunRecovery(
-    string RunId,
-    string RunKey,
-    OrphanScanResult OrphanScan,
-    bool CheckpointAvailable,
-    string RecommendedAction);
-
 /// <summary>
 /// Orchestrates Area 5 CFD runs through all 11 states: Readiness -> Meshing -> MeshGate -> Solving -> Harvesting ->
 /// append-only RecordCfdRun/RecordFieldEvidence, with substrate Cancel escalation, orphan scan, completion oracle,
@@ -39,6 +32,16 @@ public sealed class CfdCasePipelineService
     private readonly IProgress<CfdRunProgress>? progress;
     private SubstrateProcessResult? lastMeshStep;
     private string? caseDirectoryNow;
+    /// <summary>The run's own hold on its log, from before its start line until its last line is written.</summary>
+    private CfdRunLogHold? runLog;
+    /// <summary>The record of this run once it is sealed; the last line of the log copies its state.</summary>
+    private CfdRunRecord? sealedRun;
+    /// <summary>The step that ran last, and the scan made after it; null when none was made yet.</summary>
+    private string lastStep = "";
+    private OrphanScanResult? scanAfterLastStep;
+
+    /// <summary>How a line of the run log is written; a check replaces it to make the write or the flush fail.</summary>
+    internal Action<FileStream, byte[]>? RunLogWrite { get; init; }
 
     /// <summary>How often a running solve's force file is read for <see cref="CfdRunProgress"/>.</summary>
     internal TimeSpan ProgressInterval { get; init; } = TimeSpan.FromSeconds(2);
@@ -79,6 +82,10 @@ public sealed class CfdCasePipelineService
     /// <summary>Added to the reason of a run whose processes could not be seen to end (G-06).</summary>
     public const string KillNotConfirmed =
         " The kill inside the solver's Linux system was not confirmed, so the solver may still be running."; // COPY-2004
+
+    /// <summary>The start line could not be written; the argument is the cause.</summary>
+    public const string StartRecordFailedFormat =
+        "The run was not started, because its start record could not be written in the case folder ({0}). Nothing was solved. Check the disk, then choose Run again."; // COPY-2014
 
     /// <summary>Where the staged case carries the wing surface that system/snappyHexMeshDict refers to.</summary>
     public const string WingStlPath = "constant/triSurface/wing.stl";
@@ -133,7 +140,7 @@ public sealed class CfdCasePipelineService
         return (SectionCase.FromDat(dat, name, eta, frame.TwistDegrees), dat.Bytes);
     }
 
-    public async Task<CfdPipelineOutcome> ExecuteAsync(
+    public Task<CfdPipelineOutcome> ExecuteAsync(
         TypedCaseModel model,
         BackendCapability capability,
         string? experimentId = null,
@@ -142,7 +149,98 @@ public sealed class CfdCasePipelineService
         MeshGateOptions? meshGateOptions = null,
         TimeSpan? cancelBoundedWait = null,
         CfdRunStartNote? startNote = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        LoggedAsync(() => ExecuteRunAsync(model, capability, experimentId, caseIndex, priorRunId, meshGateOptions, cancelBoundedWait, startNote, ct));
+
+    /// <summary>
+    /// Runs <paramref name="run"/>, then writes the last line of its log and lets the log go. A run that ended without a sealed record was cut
+    /// off by a fault, so it gets no line and reads as interrupted. The line is written also when the project refused the record.
+    /// </summary>
+    private async Task<CfdPipelineOutcome> LoggedAsync(Func<Task<CfdPipelineOutcome>> run)
+    {
+        sealedRun = null;
+        try { return await run(); }
+        finally
+        {
+            if (runLog is { } hold)
+            {
+                runLog = null;
+                if (sealedRun is { } record) await EndRunLogAsync(hold, record);
+                hold.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The last line: <c>ended</c> only after a complete, clean scan for the run key, made after the last step, also after exit code 0;
+    /// else <c>unconfirmed</c> with the step, and the run stays interrupted. A write that fails is reported, and the result stands.
+    /// </summary>
+    private async Task EndRunLogAsync(CfdRunLogHold hold, CfdRunRecord record)
+    {
+        var watch = Stopwatch.StartNew();
+        OrphanScanResult scan;
+        try { scan = scanAfterLastStep ?? await substrate.ScanEndedRunAsync(record.RunKey, CancellationToken.None); }
+        catch (Exception) { scan = new OrphanScanResult(record.RunKey, [], ScanFailed: true); }
+        string outcome = scan.Clean ? "ended" : "unconfirmed";
+        try
+        {
+            await Task.Run(() =>
+            {
+                if (scan.Clean) hold.Ended(record.RunId, clock.GetUtcNow(), record.CurrentState.ToString(), record.Events[^1].Code);
+                else hold.Unconfirmed(record.RunId, clock.GetUtcNow(), lastStep);
+            }, CancellationToken.None);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ContractError) { outcome += "-not-written"; }
+        session.RecordCfdEvent("cfd.run-log", outcome, watch.Elapsed.TotalMilliseconds, new CfdTelemetry
+        {
+            RunKey12 = record.RunKey[..12],
+            DurationMs = watch.Elapsed.TotalMilliseconds,
+            OrphansFound = scan.SurvivingPids.Count,
+            Outcome = outcome
+        });
+    }
+
+    /// <summary>Writes the start line under <paramref name="held"/>, or under a hold on a new log. Returns why it could not, or null.</summary>
+    private async Task<string?> StartRunLogAsync(string caseDirectory, CfdRunLogHold? held, string runId, TypedCaseModel model)
+    {
+        string? name = session.InspectAccepted().Authored.Name;
+        try
+        {
+            await Task.Run(() =>
+            {
+                var hold = held ?? CfdRunLogHold.Create(caseDirectory, RunLogWrite);
+                try
+                {
+                    hold.Started(runId, clock.GetUtcNow(), model.ComputeCaseKey(), model.ComputeCaseModelHash(), model.ComputeMeshHash(),
+                        model.Inputs.AcceptedId, model.Inputs.SurfaceHash, substrate.DistroName, name);
+                }
+                catch { hold.Dispose(); throw; }
+                runLog = hold;
+            }, CancellationToken.None);
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ContractError)
+        {
+            return string.Format(CultureInfo.InvariantCulture, StartRecordFailedFormat, e is ContractError refused ? refused.Reason : e.GetType().Name);
+        }
+    }
+
+    private Task<SubstrateProcessResult> StepAsync(string name, SubstrateStepRequest request, CancellationToken ct)
+    {
+        (lastStep, scanAfterLastStep) = (name, null);
+        return substrate.ExecuteStepAsync(request, ct);
+    }
+
+    private async Task<CfdPipelineOutcome> ExecuteRunAsync(
+        TypedCaseModel model,
+        BackendCapability capability,
+        string? experimentId,
+        int caseIndex,
+        string? priorRunId,
+        MeshGateOptions? meshGateOptions,
+        TimeSpan? cancelBoundedWait,
+        CfdRunStartNote? startNote,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(capability);
@@ -265,12 +363,20 @@ public sealed class CfdCasePipelineService
                 null, null, new CfdRunResources(null, 0, 0, null, null), null, events, [], null);
         }
 
+        // The start line is on disk before the first step starts (Ruling 377; Ruling 414 exempts the core count above).
+        if (await StartRunLogAsync(stage.CaseDirectory, held: null, runId, model) is { } notStarted)
+        {
+            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), CfdRunLog.StartRecordCode, notStarted);
+            return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
+                null, null, new CfdRunResources(null, 0, 0, null, null), null, events, [], null);
+        }
+
         // 3. Meshing
         caseDirectoryNow = stage.CaseDirectory;
         events = CfdRunStateMachine.AppendEvent(events, CfdRunState.Meshing, clock.GetUtcNow());
         Report(CfdRunState.Meshing);
         var meshWatch = Stopwatch.StartNew();
-        var meshStep = await substrate.ExecuteStepAsync(
+        var meshStep = await StepAsync("mesh",
             new SubstrateStepRequest(runKey, stage.CaseDirectory, stage.HomeDirectory, capability.Backend, SubstrateStepKind.Mesh, RootChordMeters: gateChord),
             ct);
         meshWatch.Stop();
@@ -370,6 +476,24 @@ public sealed class CfdCasePipelineService
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(priorRun);
+        // The folder's log first, so that of two resumes one goes on: then every check, then the start line, then the solver.
+        using var held = await Task.Run(() => TakeForResume(caseDirectory), CancellationToken.None);
+        return await LoggedAsync(() => ResumeRunAsync(model, priorRun, caseDirectory, held, ct));
+    }
+
+    /// <summary>The hold on a folder's log for a resume; null when the folder has no log yet. Refuses a folder whose runs are not all over, or whose log takes no line.</summary>
+    private CfdRunLogHold? TakeForResume(string caseDirectory)
+    {
+        if (CfdRunLog.Read(caseDirectory).State == CfdRunLogState.NoRecord) return null;
+        var hold = CfdRunLogHold.TryTake(caseDirectory, RunLogWrite)
+            ?? throw new ContractError(CfdRunLog.InUseCode, "This case folder is in use by another run or program. Wait until it has ended, then try again.");
+        if (hold.Judge() is { Free: true, Torn: false }) return hold;
+        hold.Dispose();
+        throw new ContractError(CfdRunLog.UnusableCode, "An earlier run in this case folder was cut off, or its run log cannot take another line. Run the case again.");
+    }
+
+    private async Task<CfdPipelineOutcome> ResumeRunAsync(TypedCaseModel model, CfdRunRecord priorRun, string caseDirectory, CfdRunLogHold? held, CancellationToken ct)
+    {
 
         var backend = string.Equals(model.BackendPin.Backend, "su2", StringComparison.Ordinal)
             ? CfdBackendKind.Su2
@@ -415,6 +539,9 @@ public sealed class CfdCasePipelineService
             throw new ContractError(prereq.FailureCode!, prereq.FailureReason!);
         }
 
+        string runId = Guid.NewGuid().ToString("D");
+        if (await StartRunLogAsync(caseDirectory, held, runId, model) is { } notStarted) throw new ContractError(CfdRunLog.StartRecordCode, notStarted);
+
         session.RecordCfdEvent("cfd.resume", "resumed", 0, new CfdTelemetry
         {
             RunKey12 = runKey[..12],
@@ -423,7 +550,6 @@ public sealed class CfdCasePipelineService
             Outcome = "resumed"
         });
 
-        string runId = Guid.NewGuid().ToString("D");
         IReadOnlyList<CfdRunStateEvent> events = [CfdRunStateMachine.CreatePending(runId, clock.GetUtcNow())];
         events = CfdRunStateMachine.AppendEvent(events, CfdRunState.Readiness, clock.GetUtcNow());
 
@@ -436,26 +562,6 @@ public sealed class CfdCasePipelineService
             runKey, model.ComputeCaseModelHash(), model.ComputeMeshHash(),
             caseDirectory, homeDir, validation.ManifestHash!, priorRun.MeshGate, null, priorRun.Resources.Cells, null,
             events, startFromLatestTime: true, LocalCfdRunSubstrate.StopWait, stop, ct);
-    }
-
-    /// <summary>App-quit / relaunch recovery scan (F7 node S3): checks any non-terminal stored runs for surviving orphans.</summary>
-    public async Task<IReadOnlyList<InterruptedRunRecovery>> RecoverInterruptedRunsAsync(CancellationToken ct = default)
-    {
-        var ledger = session.ReadCfdLedger();
-        var recoveries = new List<InterruptedRunRecovery>();
-        foreach (var stored in ledger.Runs)
-        {
-            if (CfdRunStateMachine.IsTerminal(stored.Run.CurrentState)) continue;
-            var orphans = await substrate.ScanOrphansAsync(stored.Run.RunKey, ct);
-            bool hasCheckpoint = stored.Run.Checkpoint?.HarvesterValidated == true;
-            string action = !orphans.Clean
-                ? Labels.CfdOrphansRemaining(orphans.SurvivingPids.Count)
-                : hasCheckpoint
-                    ? "Interrupted run stopped cleanly — validated checkpoint available to Resume or Retry."
-                    : "Interrupted run stopped cleanly — use Retry sample.";
-            recoveries.Add(new InterruptedRunRecovery(stored.Run.RunId, stored.Run.RunKey, orphans, hasCheckpoint, action));
-        }
-        return recoveries;
     }
 
     private async Task<CfdPipelineOutcome> ExecuteSolveAndHarvestAsync(
@@ -485,7 +591,7 @@ public sealed class CfdCasePipelineService
         var now = new CfdRunProgress(runId, runKey, CfdRunState.Solving, caseDirectory, model.MaxIterations);
         progress?.Report(now);
         var solveWatch = Stopwatch.StartNew();
-        var solving = substrate.ExecuteStepAsync(
+        var solving = StepAsync("solve",
             new SubstrateStepRequest(runKey, caseDirectory, homeDirectory, capability.Backend, SubstrateStepKind.Solve, StartFromLatestTime: startFromLatestTime),
             ct);
         if (progress is not null) await FollowAsync(solving, now);
@@ -653,9 +759,11 @@ public sealed class CfdCasePipelineService
         try
         {
             string time = await Task.Run(() => FlowFieldSampling.WriteDictionary(caseDirectory), CancellationToken.None);
-            var step = await substrate.ExecuteStepAsync(new SubstrateStepRequest(runKey, caseDirectory, homeDirectory, backend, SubstrateStepKind.SampleFlow), ct);
-            if (step.TimedOut || step.Cancelled) await ExecuteCancelEscalationAsync(runKey, boundedWait, stop);
+            var step = await StepAsync("sample", new SubstrateStepRequest(runKey, caseDirectory, homeDirectory, backend, SubstrateStepKind.SampleFlow), ct);
+            var ended = step.TimedOut || step.Cancelled ? await ExecuteCancelEscalationAsync(runKey, boundedWait, stop) : null;
             sample = FlowFieldSampling.Judge(caseDirectory, time, step);
+            // The run's record is sealed already, so the run log keeps the warning (its unconfirmed line) and the outcome says it.
+            if (Unconfirmed(ended) is { Length: > 0 } warning) sample = sample with { Failure = sample.Failure + warning };
         }
         catch (ContractError e)
         {
@@ -698,6 +806,7 @@ public sealed class CfdCasePipelineService
         SubstrateCancelResult cancelRes;
         try { cancelRes = await substrate.CancelRunAsync(runKey, boundedWait, CancellationToken.None); }
         catch (Exception) { cancelRes = new SubstrateCancelResult(false, false, 0, new OrphanScanResult(runKey, [], ScanFailed: true)); }
+        scanAfterLastStep = cancelRes.OrphanScan;
         double? toClean = cancelRes.OrphanScan.Clean ? stop.ElapsedMs : null;
         session.RecordCfdEvent("cfd.cancel", cancelRes.OrphanScan.Clean ? "cancelled" : "orphans-remaining",
             toClean, new CfdTelemetry
@@ -748,6 +857,7 @@ public sealed class CfdCasePipelineService
             model.BackendPin, model.Inputs, model.Water, model.Op, model.Reference,
             meshGate, residualSummary, resources, checkpoint, events, model.Section?.Summary));
 
+        sealedRun = record;
         session.RecordCfdRun(record);
         foreach (var ev in evidence)
             session.RecordFieldEvidence(ev);

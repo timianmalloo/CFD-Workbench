@@ -1,0 +1,260 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.CfdRun;
+
+namespace CfdWorkbench.Analysis.CfdRun;
+
+/// <summary>What a case folder's run log says (docs/design/cfd-run-start-record.md, section 3). The first that fits, in this order.</summary>
+public enum CfdRunLogState
+{
+    /// <summary>The folder has no log: a run from before it was written.</summary>
+    NoRecord,
+    /// <summary>The log could not be opened or read, so nothing is known.</summary>
+    CannotTell,
+    /// <summary>Another handle owns the log: its run, or an act on the folder, goes on.</summary>
+    InFlight,
+    /// <summary>A line of a later schema version. Never written, never read as nothing.</summary>
+    Newer,
+    Damaged,
+    /// <summary>A run started and nothing says that its work ended.</summary>
+    Interrupted,
+    /// <summary>An interrupted run that the person acknowledged. Never shown as finished.</summary>
+    Closed,
+    Ended
+}
+
+/// <summary>One run as its lines tell it. <paramref name="DesignName"/>, <paramref name="EndState"/> and <paramref name="EndCode"/> are copies made when the line was written.</summary>
+public sealed record CfdLoggedRun(
+    string RunId, DateTimeOffset StartedAtUtc, string RunKey, string AcceptedId, string SurfaceHash, string? Distro, string? DesignName,
+    string? EndState = null, string? EndCode = null, string? UnconfirmedStep = null, bool Closed = false)
+{
+    public bool Interrupted => EndState is null && !Closed;
+}
+
+/// <param name="Torn">The last line has no line end: a write was cut off. Nothing is appended to such a log.</param>
+/// <param name="Problem">What is wrong with a log that is damaged, newer or cannot be read.</param>
+/// <param name="NothingStarted">The log holds no whole line, only the beginning of a first start line or nothing: no step had started.</param>
+public sealed record CfdRunLogReading(string CaseDirectory, CfdRunLogState State, IReadOnlyList<CfdLoggedRun> Runs, bool Torn = false, string? Problem = null, bool NothingStarted = false)
+{
+    /// <summary>Retention may trim the folder: it has no log, or every run in the log has ended or was closed.</summary>
+    public bool Free => State is CfdRunLogState.NoRecord or CfdRunLogState.Closed or CfdRunLogState.Ended;
+}
+
+/// <summary>
+/// The append-only log of the runs of one case folder (FR-197, Rulings 377 and 414; docs/design/cfd-run-start-record.md). One line is one
+/// lifecycle event of one run. The owner is the holder of one byte-range lock far past the end of the file: Windows drops it when the
+/// process ends. A reader takes no lock; it sees the owner because the read of the locked byte is refused.
+/// </summary>
+public static class CfdRunLog
+{
+    public const string FileName = "cfdw-run-log.jsonl";
+    public const int SchemaVersion = 1;
+    public const string StartRecordCode = "CFD-START-RECORD", InUseCode = "CFD-RUN-LOG-IN-USE", UnusableCode = "CFD-RUN-LOG-UNUSABLE";
+
+    internal const long LockOffset = 1L << 62;
+    private const int LockViolation = unchecked((int)0x80070021);
+    private static readonly Regex VersionStart = new(@"^\{""schemaVersion"":(\d+)", RegexOptions.CultureInvariant);
+
+    public static string PathOf(string caseDirectory) => Path.Combine(caseDirectory, FileName);
+
+    /// <summary>The case folders at or below <paramref name="root"/> that have a log, in ordinal order. Links and dot-folders are not entered.</summary>
+    public static IReadOnlyList<string> CaseFolders(string root)
+    {
+        var found = new List<string>();
+        void Walk(string dir, int depth)
+        {
+            if (File.Exists(PathOf(dir))) { found.Add(dir); return; }
+            if (depth >= 5 || Directory.Exists(Path.Combine(dir, "constant")) || Directory.Exists(Path.Combine(dir, "system"))) return;
+            foreach (string sub in Directory.EnumerateDirectories(dir))
+                if (!Path.GetFileName(sub).StartsWith('.') && !new DirectoryInfo(sub).Attributes.HasFlag(FileAttributes.ReparsePoint)) Walk(sub, depth + 1);
+        }
+        if (Directory.Exists(root)) Walk(root, 0);
+        found.Sort(StringComparer.Ordinal);
+        return found;
+    }
+
+    /// <summary>Reads the log of a case folder, taking no lock and blocking no writer. The answer is advice: an act judges again under its own hold.</summary>
+    public static CfdRunLogReading Read(string caseDirectory)
+    {
+        string path = PathOf(caseDirectory);
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+            bool owned = false;
+            try { _ = RandomAccess.Read(stream.SafeFileHandle, new byte[1], LockOffset); }
+            catch (IOException e) when (e.HResult == LockViolation) { owned = true; }
+            var judged = Judge(caseDirectory, ReadAll(stream));
+            return owned ? judged with { State = CfdRunLogState.InFlight, Problem = null } : judged;
+        }
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return new CfdRunLogReading(caseDirectory, CfdRunLogState.NoRecord, []); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new CfdRunLogReading(caseDirectory, CfdRunLogState.CannotTell, [], Problem: "the file cannot be read");
+        }
+    }
+
+    internal static byte[] ReadAll(FileStream stream)
+    {
+        byte[] bytes = new byte[RandomAccess.GetLength(stream.SafeFileHandle)];
+        int read = 0;
+        while (read < bytes.Length && RandomAccess.Read(stream.SafeFileHandle, bytes.AsSpan(read), read) is var n and > 0) read += n;
+        return bytes[..read];
+    }
+
+    /// <summary>The state of the lines alone, without who holds the file.</summary>
+    internal static CfdRunLogReading Judge(string caseDirectory, byte[] bytes)
+    {
+        string text = Encoding.UTF8.GetString(bytes);
+        string[] parts = text.Split('\n');
+        string[] whole = parts[..^1];
+        string rest = parts[^1];   // what follows the last line end: nothing, or a line that was cut off
+        bool torn = rest.Length > 0;
+        foreach (string line in parts)
+            if (VersionStart.Match(line) is { Success: true } v && (v.Groups[1].Length > 9 || int.Parse(v.Groups[1].ValueSpan, CultureInfo.InvariantCulture) > SchemaVersion))
+                return new CfdRunLogReading(caseDirectory, CfdRunLogState.Newer, [], torn, "a later version of the program wrote it");
+
+        var runs = new List<CfdLoggedRun>();
+        CfdRunLogReading Damaged(string what) => new(caseDirectory, CfdRunLogState.Damaged, runs, torn, what);
+        if (torn && !rest.StartsWith("{\"schemaVersion\":1,", StringComparison.Ordinal)) return Damaged("its last line is not one of its own");
+        foreach (string line in whole)
+            if (!Apply(runs, line, Path.GetFileName(Path.TrimEndingDirectorySeparator(caseDirectory)))) return Damaged($"line {Array.IndexOf(whole, line) + 1} cannot be read or is out of order");
+        if (runs.Count == 0) return Damaged("it has no whole start line") with { NothingStarted = true };
+        var state = runs.Any(r => r.Interrupted) ? CfdRunLogState.Interrupted : runs.Any(r => r.EndState is null) ? CfdRunLogState.Closed : CfdRunLogState.Ended;
+        return new CfdRunLogReading(caseDirectory, state, runs, torn);
+    }
+
+    /// <summary>Folds one whole line in; false when it is not a line of version 1, or breaks the order of a run's lines.</summary>
+    private static bool Apply(List<CfdLoggedRun> runs, string line, string folder)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(line);
+            var root = doc.RootElement;
+            string Text(string name) => root.GetProperty(name).GetString() is { Length: > 0 } value ? value : throw new JsonException(name);
+            string? Optional(string name) => root.GetProperty(name).GetString();
+            if (root.GetProperty("schemaVersion").GetInt32() != SchemaVersion) return false;
+            string kind = Text("event"), runId = Text("runId");
+            NativeProject.Uuid(runId);
+            var at = root.GetProperty("atUtc").GetDateTimeOffset();
+            int i = runs.FindIndex(r => r.RunId == runId);
+            if (kind == "started")
+            {
+                _ = Text("caseModelHash");
+                _ = Text("meshHash");
+                if (i >= 0 || Text("runKey") != folder) return false;
+                runs.Add(new CfdLoggedRun(runId, at, folder, Text("acceptedId"), Text("surfaceHash"), Optional("distro"), Optional("designName")));
+                return true;
+            }
+            if (i < 0 || runs[i].Closed) return false;
+            bool said = runs[i].EndState is not null || runs[i].UnconfirmedStep is not null;
+            if (kind != "closed" && said) return false;
+            runs[i] = kind switch
+            {
+                "ended" => runs[i] with { EndState = Text("state"), EndCode = Optional("code") },
+                "unconfirmed" => runs[i] with { UnconfirmedStep = Text("step") },
+                "closed" => runs[i] with { Closed = true },
+                _ => throw new JsonException(kind)
+            };
+            return true;
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or ContractError) { return false; }
+    }
+}
+
+/// <summary>
+/// The ownership of one case folder's log, held until disposed: by a run from before its start line to its last line, and by an act on the
+/// folder (a trim, a close, a deletion). Every line is one write of the whole line, then a flush to disk.
+/// </summary>
+public sealed class CfdRunLogHold : IDisposable
+{
+    private const int Tries = 10;
+    private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(100);
+    private readonly FileStream stream;
+    private readonly Action<FileStream, byte[]> write;
+
+    private CfdRunLogHold(string caseDirectory, FileStream stream, Action<FileStream, byte[]>? write)
+    {
+        CaseDirectory = caseDirectory;
+        this.stream = stream;
+        this.write = write ?? WriteAndFlush;
+    }
+
+    public string CaseDirectory { get; }
+
+    /// <summary>The whole line at the end of the file, then to the disk. A check replaces it to make either fail.</summary>
+    internal static void WriteAndFlush(FileStream stream, byte[] line)
+    {
+        RandomAccess.Write(stream.SafeFileHandle, line, RandomAccess.GetLength(stream.SafeFileHandle));
+        stream.Flush(flushToDisk: true);
+    }
+
+    /// <summary>Takes the one lock that says who owns the log. The product runs on Windows only; macOS has no such lock.</summary>
+    internal static void Own(FileStream stream)
+    {
+        if (OperatingSystem.IsMacOS()) throw new PlatformNotSupportedException();
+        stream.Lock(CfdRunLog.LockOffset, 1);
+    }
+
+    /// <summary>Takes a new log: the folder must have none.</summary>
+    internal static CfdRunLogHold Create(string caseDirectory, Action<FileStream, byte[]>? write = null)
+    {
+        // Shares read only: a reader never needs more, and a second writer is refused at the open.
+        var stream = new FileStream(CfdRunLog.PathOf(caseDirectory), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 1);
+        try
+        {
+            Own(stream);
+            return new CfdRunLogHold(caseDirectory, stream, write);
+        }
+        catch { stream.Dispose(); throw; }
+    }
+
+    /// <summary>Takes the log that is there. Null when it is owned, or a foreign program keeps it from being opened, for a second.</summary>
+    public static CfdRunLogHold? TryTake(string caseDirectory) => TryTake(caseDirectory, null);
+
+    internal static CfdRunLogHold? TryTake(string caseDirectory, Action<FileStream, byte[]>? write)
+    {
+        for (int i = 0; i < Tries; i++)
+        {
+            if (i > 0) Thread.Sleep(Pause);
+            FileStream? stream = null;
+            try
+            {
+                stream = new FileStream(CfdRunLog.PathOf(caseDirectory), FileMode.Open, FileAccess.ReadWrite, FileShare.Read, 1);
+                Own(stream);
+                return new CfdRunLogHold(caseDirectory, stream, write);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { stream?.Dispose(); }
+        }
+        return null;
+    }
+
+    /// <summary>The state of the folder's runs now, with this hold left out.</summary>
+    public CfdRunLogReading Judge() => CfdRunLog.Judge(CaseDirectory, CfdRunLog.ReadAll(stream));
+
+    internal void Started(string runId, DateTimeOffset at, string runKey, string caseModelHash, string meshHash, string acceptedId, string surfaceHash, string? distro, string? designName) =>
+        Append(new { schemaVersion = CfdRunLog.SchemaVersion, @event = "started", runId, atUtc = at.UtcDateTime, runKey, caseModelHash, meshHash, acceptedId, surfaceHash, distro, designName });
+
+    internal void Ended(string runId, DateTimeOffset at, string state, string? code) =>
+        Append(new { schemaVersion = CfdRunLog.SchemaVersion, @event = "ended", runId, atUtc = at.UtcDateTime, state, code });
+
+    internal void Unconfirmed(string runId, DateTimeOffset at, string step) =>
+        Append(new { schemaVersion = CfdRunLog.SchemaVersion, @event = "unconfirmed", runId, atUtc = at.UtcDateTime, step });
+
+    internal void Closed(string runId, DateTimeOffset at) =>
+        Append(new { schemaVersion = CfdRunLog.SchemaVersion, @event = "closed", runId, atUtc = at.UtcDateTime });
+
+    /// <summary>Appends one line, unless the log cannot take one or the result would break the order of the run's lines.</summary>
+    private void Append<T>(T line)
+    {
+        byte[] added = [.. JsonSerializer.SerializeToUtf8Bytes(line), (byte)'\n'];
+        // Judged with the line in place: after a line that was cut off, in a damaged or a newer log, or out of order, the whole does not read.
+        if (CfdRunLog.Judge(CaseDirectory, [.. CfdRunLog.ReadAll(stream), .. added]) is { State: CfdRunLogState.Damaged or CfdRunLogState.Newer } joined)
+            throw new ContractError(CfdRunLog.UnusableCode, "The run log cannot take another line: " + joined.Problem + ".");
+        write(stream, added);
+    }
+
+    public void Dispose() => stream.Dispose();
+}

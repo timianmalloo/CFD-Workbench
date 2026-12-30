@@ -63,6 +63,7 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
     public int? DistroCores { get; init; }
 
     public Task<int?> ReadCoreCountAsync(CancellationToken ct) => Task.FromResult(DistroCores);
+    public string? DistroName => "fake-distro";
 
     public async Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct)
     {

@@ -2,9 +2,9 @@
 id: design-cfd-run-start-record
 title: "Design: the start record of a CFD run (FR-197)"
 type: design
-status: proposed
+status: active
 owner: "@timianmalloo"
-phase: "design, revision 4 — waits for the read of the Data and Persistence lens (Astra); nothing is built"
+phase: "design, revision 5 — cleared with changes by the Data and Persistence lens (Astra, on 99ae21b2); built in RL r2, except the two calls in the app"
 tags: [cfd, run-loop, persistence, data-model, recovery, retention]
 links:
   - { to: design-cfd-run-pipeline, rel: refines }
@@ -148,14 +148,15 @@ Store `cfdw-run-log.jsonl` → `CfdRunLog` → pipeline, retention, recovery →
 2. A write that fails and a flush that fails each start no step.
 3. The processes started before the start line are `nproc` and nothing else.
 4. A child process that holds the lock reads as in flight; killed, as interrupted. A foreign handle that shares nothing reads as cannot tell; a foreign reader changes no answer. A writer starts beside a reader in a loop and is never blocked.
-5. Torn `started`, resumed `started`, `ended`, `closed` and a torn line of version 2: each gives its row of section 3, no append is made, and the file is the same byte for byte.
+5. Torn `started`, resumed `started`, `ended`, `unconfirmed`, `closed` and a torn line of version 2: each gives its row of section 3, no append is made, and the file is the same byte for byte.
 6. An interrupted run of a design in no open project is reported at start-up by name; one with no name gets its text.
 7. An interrupted folder older than the window, with the cap passed, is not trimmed, also when it became interrupted after the survey; after `closed` it is. One closed and one interrupted run in a file: kept.
 8. The **base build** on a root with a held, an interrupted and a version-2 file does what section 6 says; the receipt cites its code.
 9. `--close` and `--delete`, each with a planted live process, with a scan that fails and on a version-2 file: refused, same bytes, folder there. A closed interrupted run is not shown as finished. An `ended` after `closed` is refused.
+   An `unconfirmed` after `closed`, a repeated `unconfirmed`, and `ended` and `unconfirmed` in either order are refused by the writer and Damaged to the reader.
 10. A project with the accepted id and without the run id shows the line of point 2; after `closed` it does not; a project without that id shows nothing.
 11. Two resumes of one folder at once: one starts, one is refused. In step 6: two starts under one root, whatever their time stamps; an interrupted run with a planted live solver refuses a solve by name.
-12. An `ended` write that fails leaves the result in the ledger.
+12. An `ended` write that fails leaves the result in the ledger. A failed `unconfirmed` write leaves the run interrupted and protected, reports the write failure and preserves the sealed result.
 13. A Stop, a time limit and a stopped sample, each on a distro that answers no call: the ledger holds the sealed record, with the words that the end was not confirmed for the first two; the file holds an `unconfirmed` line with
     the step, for the sample too, and no `ended` line; retention with the cap passed keeps the folder, and a second
     solve is refused by name. Start-up names the step. The same three with a clean scan write `ended`.

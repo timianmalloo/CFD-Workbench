@@ -21,6 +21,7 @@ internal static class CfdRunCliTests
         failures += await RunCheckAsync("Cli_CfdRun_WallTreatmentOverride_R1DefaultPreserved_And_SpaldingOptIn", WallTreatmentOverrideAsync);
         failures += await RunCheckAsync("Cli_CfdRun_FirstCell_RefusesUnflaggedAndInvalid", FirstCellRefusalsAsync);
         failures += await RunCheckAsync("Cli_CfdRun_NoMesherFlag_UsesStructuredRoute", NoMesherFlagAsync);
+        failures += await RunCheckAsync("Cli_CfdRun_Interrupted_ListsAndRefusesWithoutAScan", InterruptedAsync);
         failures += await RunCheckAsync("Cli_CfdRun_EmitSu2Section_RefusedAndWritesNothing", EmitSu2SectionAsync);
         failures += await RunCheckAsync("Cli_CfdRun_Harvest_RefusesACaseOfAnotherMesher", HarvestOfAnotherCaseAsync);
         failures += await RunCheckAsync("Cli_CfdRun_Harvest_TakesTheIdentityFromTheFoldersRecord", HarvestIdentityAsync);
@@ -198,6 +199,39 @@ internal static class CfdRunCliTests
             foreach (string value in new[] { "0", "nan", "Infinity", "5mm", "0.499um", "100.001µm", "1,15um", "--json" })
                 await Refused("CFD-FIRST-CELL-INVALID", "--experiment", "--first-cell", value);
         }
+    }
+
+    /// <summary>FR-197: the list names the run by its design; no process may start in this harness, so each scan fails and each act is refused with the folder as it was.</summary>
+    private static async Task InterruptedAsync()
+    {
+        string root = TestTemp.NewDirectory("cfdrun-interrupted-");
+        try
+        {
+            string folder = Path.Combine(root, "runs", "key-1"), log = Path.Combine(folder, CfdRunLog.FileName), id = Guid.NewGuid().ToString("D"), hash = new string('a', 64);
+            Directory.CreateDirectory(folder);
+            string line = JsonSerializer.Serialize(new { schemaVersion = 1, @event = "started", runId = id, atUtc = new DateTime(2026, 12, 30, 14, 2, 0, DateTimeKind.Utc), runKey = "key-1", caseModelHash = hash, meshHash = hash, acceptedId = "a", surfaceHash = hash, distro = "d", designName = "Race 90" }) + "\n";
+            await File.WriteAllTextAsync(log, line);
+            async Task<(int Exit, string Text)> Run(params string[] options)
+            {
+                var output = new StringWriter();
+                return (await Cli.RunAsync(["cfd-run", "interrupted", .. options, "--json"], output), output.ToString());
+            }
+            var (exit, text) = await Run("--runs", root);
+            using (var doc = JsonDocument.Parse(text))
+            {
+                var run = doc.RootElement.GetProperty("runs").EnumerateArray().Single();
+                if (exit != 0 || run.GetProperty("runId").GetString() != id || run.GetProperty("liveProcesses").ValueKind != JsonValueKind.Null || !run.GetProperty("text").GetString()!.Contains("\"Race 90\"", StringComparison.Ordinal))
+                    throw new Exception($"the list returned {exit}: {text}");
+            }
+            foreach (string act in new[] { "--close", "--delete" })
+            {
+                (exit, text) = await Run("--runs", root, act, id);
+                if (exit != 2 || !text.Contains("CFD-RUN-ACT-REFUSED", StringComparison.Ordinal) || await File.ReadAllTextAsync(log) != line) throw new Exception($"{act} without a scan returned {exit}: {text}");
+            }
+            foreach (string[] wrong in new[] { new[] { "--runs", root, "--close", id, "--delete", id }, ["--close", id], ["--runs"], ["--runs", root, "--other", "x"] })
+                if ((await Run(wrong)).Exit != 2) throw new Exception("not refused: " + string.Join(' ', wrong));
+        }
+        finally { Directory.Delete(root, recursive: true); }
     }
 
     /// <summary>S-03a (Ruling 400): the SU2 emitter has no section case, so the pair is refused before the output folder is made; a wing still emits.</summary>

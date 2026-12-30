@@ -1694,6 +1694,24 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2011 | The solver would go on from a write that is not whole: `<what, by its path in the case>`. Nothing was started and nothing was removed. Run the case again. — proposed — rl-r2, 2026-12-30 (F6; `CFD-RESUME-RANKS`; `CfdResumeGate.RanksFormat`) |
 | COPY-2012 | The solver's output did not reach the app. Choose Retry sample. If it happens again, open Solver setup and check the solver. — proposed — rl-r2, 2026-12-30 (G-04: the advice for `CFD-OUTPUT-LOST`; `CfdRunProjection.ExplainFailure`) |
 | COPY-2013 | The output of cartesianMesh was not captured, so nothing says that its mesh is whole. — proposed — rl-r2, 2026-12-30 (a mesh step with code 0 and a lost output; `LocalCfdRunSubstrate.CfMeshOutputLost`) |
+| COPY-2014 | The run was not started, because its start record could not be written in the case folder (`<cause>`). Nothing was solved. Check the disk, then choose Run again. — proposed — rl-r2, 2026-12-30 (FR-197; `CFD-START-RECORD`; `CfdCasePipelineService.StartRecordFailedFormat`) |
+| COPY-2015 | Kept whole because nothing says that their work is over: `<n>`. — proposed — rl-r2, 2026-12-30 (FR-197: added to the trim statement, COPY-1141; `CfdRunRetention.Statement`) |
+| COPY-2016 | a foil named "`<name>`" when the run started / a foil with no name — proposed — rl-r2, 2026-12-30 (FR-197: a run's design in the lines below; `CfdRunRecovery`, as are 2017 to 2030) |
+| COPY-2017 | A CFD run of `<design>`, started `<time>`, was interrupted. Its files are in `<folder>`. — proposed — rl-r2, 2026-12-30 |
+| COPY-2018 | The end of a CFD run of `<design>`, started `<time>`, was not confirmed (step: `<step>`). Its files are in `<folder>`. — proposed — rl-r2, 2026-12-30 |
+| COPY-2019 | A process of this run is still alive in the solver's Linux system. / Whether a process of this run is still alive could not be checked. — proposed — rl-r2, 2026-12-30 (added to 2017 and 2018) |
+| COPY-2020 | The run log in `<folder>` cannot be used: `<why>`. The folder is kept. — proposed — rl-r2, 2026-12-30 |
+| COPY-2021 | A CFD run of `<design>`, started `<time>`: finished, absent from this project. Its files are in `<folder>`. — proposed — rl-r2, 2026-12-30 (Ruling 414 D2) |
+| COPY-2022 | No run log under this runs folder has that run or folder. / More than one folder has that name. Give the run id. — proposed — rl-r2, 2026-12-30 (2022 to 2030: why `cfd-run interrupted --close` or `--delete` did nothing) |
+| COPY-2023 | The folder is in use by a run or another program. Nothing was changed. / The run is closed already. — proposed — rl-r2, 2026-12-30 |
+| COPY-2024 | The run log cannot take another line, so the run cannot be closed. It can be deleted. — proposed — rl-r2, 2026-12-30 |
+| COPY-2025 | The solver's Linux system could not be checked for a process of this run. Nothing was changed. — proposed — rl-r2, 2026-12-30 |
+| COPY-2026 | A process of this run is still alive in the solver's Linux system. Nothing was changed. — proposed — rl-r2, 2026-12-30 |
+| COPY-2027 | A later version of the program wrote this run log. Use that version. Nothing was changed. — proposed — rl-r2, 2026-12-30 |
+| COPY-2028 | The run log is damaged, so it does not say where every run of this folder was started. Nothing was changed. — proposed — rl-r2, 2026-12-30 |
+| COPY-2029 | The run has finished. Its folder is under the normal size rule and is not deleted here. — proposed — rl-r2, 2026-12-30 |
+| COPY-2030 | Not every file could be deleted. The run log is kept until they are; try again. / The run log could not be written. Nothing was closed. — proposed — rl-r2, 2026-12-30 |
+| COPY-2031 | This removes the case folder and the results in it. — proposed — rl-r2, 2026-12-30 (`cfd-run interrupted --delete`, before it acts; `CfdRunVerb.InterruptedAsync`) |
 | COPY-2050 | The mesh has no quality controls: it follows the shape. Change the wing's shape, starting at the tip, then choose Run. — proposed — ms-r1, ms-r2, 2026-12-29 (FR-216: the next step after a wing's mesh is refused for its shape, shown by Explain this failure; `CfdRunProjection.MeshGateNextStep`) |
 | COPY-2051 | The case folder is not the case these options describe: {file} is missing or different. Use the design, --mesher, --speed and water that the case was emitted with. If they still do not match, emit the case again and solve it. — proposed — ms-r1, 2026-12-29 (FR-231: `cfd-run harvest` refuses another case's folder, `CFD-HARVEST-CASE`; `CfdRunVerb.HarvestCaseMismatch`) |
 | COPY-2052 | The case folder holds another case than these options describe. Different: {differences}. Use the design and the options that the case was emitted with, or emit the case again and solve it. — proposed — ms-r2, 2026-12-29 (FR-231: `cfd-run harvest` names what differs from the folder's own record; `CfdRunVerb.HarvestCaseDiffers`) |

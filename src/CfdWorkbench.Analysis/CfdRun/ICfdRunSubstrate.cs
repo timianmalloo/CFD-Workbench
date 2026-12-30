@@ -106,6 +106,12 @@ public interface ICfdRunSubstrate
     Task<SubstrateProcessResult> ExecuteStepAsync(SubstrateStepRequest request, CancellationToken ct);
     Task<SubstrateCancelResult> CancelRunAsync(string runKey, TimeSpan boundedWait, CancellationToken ct);
     Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct);
+
+    /// <summary>The scan after a run's last step, before its log says that it ended. The distro is warm then, so a product substrate gives it the limit of a Stop's call.</summary>
+    Task<OrphanScanResult> ScanEndedRunAsync(string runKey, CancellationToken ct) => ScanOrphansAsync(runKey, ct);
+
+    /// <summary>The distro the steps run in, which the start line of a run records; null for a substrate that has none.</summary>
+    string? DistroName => null;
 }
 
 /// <summary>
@@ -314,7 +320,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             return new SubstrateProcessResult(1, "", e.Message, false, false, watch.ElapsedMilliseconds, FailureReason: e.Message);
         }
         watch.Stop();
-        TryWriteLog(dir, "structuredMesh", summary);
+        TryWriteLog(dir, "log.structuredMesh", summary);
         var built = new SubstrateProcessResult(0, summary, "", false, false, watch.ElapsedMilliseconds);
         return await CheckMeshAsync(request, [built], ct).ConfigureAwait(false);
     }
@@ -518,10 +524,12 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             stepArgs.Add(SolverLauncherPolicy.ToWslPath(request.CaseDirectory));
         }
         var cmd = SolverLauncherPolicy.BuildArgv(hostOs, activationPathOrDistro, app, stepArgs, wslHome, measurePeakRss: true);
+        string log = "log." + (logName ?? SolverLauncherPolicy.BinaryName(app));
         var res = await RunStoppableAsync(request.RunKey, new ProcessRunRequest(
             cmd.Executable, cmd.Arguments, request.CaseDirectory, CleanEnvironment(request.HomeDirectory),
-            request.Timeout ?? TimeSpan.FromMinutes(30), StopWait), ct).ConfigureAwait(false);
-        TryWriteLog(request.CaseDirectory, logName ?? SolverLauncherPolicy.BinaryName(app), res.StandardOutput + res.StandardError);
+            request.Timeout ?? TimeSpan.FromMinutes(30), StopWait, Path.Combine(request.CaseDirectory, log)), ct).ConfigureAwait(false);
+        // The log arrived line by line; now it is written whole, with the error output. A lost output keeps what arrived, and the errors follow it.
+        TryWriteLog(request.CaseDirectory, log, res.StandardOutput + res.StandardError, append: res.StandardOutput.Length == 0);
         return new SubstrateProcessResult(res.ExitCode, res.StandardOutput, res.StandardError, res.Cancelled, res.TimedOut, res.DurationMs,
             PeakRssBytes: OpenFoamMeshLog.ParsePeakRssBytes(res.StandardError));
     }
@@ -582,6 +590,10 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     /// list arrived; an output that is lost or cut is a failed scan, never "no process".
     /// </summary>
     public Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct) => ScanOrphansAsync(runKey, limit: null, ct);
+
+    public Task<OrphanScanResult> ScanEndedRunAsync(string runKey, CancellationToken ct) => ScanOrphansAsync(runKey, StopCallLimit, ct);
+
+    public string? DistroName => activationPathOrDistro;
 
     /// <summary>The scan with a call limit of its own. Only a Stop has one: a recovery scan may meet a distro that is starting cold.</summary>
     private async Task<OrphanScanResult> ScanOrphansAsync(string runKey, TimeSpan? limit, CancellationToken ct)
@@ -674,9 +686,10 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         return reader.ReadToEnd();
     }
 
-    private static void TryWriteLog(string caseDirectory, string app, string text)
+    private static void TryWriteLog(string caseDirectory, string name, string text, bool append = false)
     {
-        try { File.WriteAllText(Path.Combine(caseDirectory, "log." + app), text); }
+        string path = Path.Combine(caseDirectory, name);
+        try { if (append) File.AppendAllText(path, text); else File.WriteAllText(path, text); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
     }

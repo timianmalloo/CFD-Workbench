@@ -132,6 +132,7 @@ internal static class CfdRunPipelineTests
         CfdSubstrateFactoryTests.Run();
         CfdRunPathTests.Run();
         CfdRunRetentionTests.Run();
+        CfdRunLogTests.Run();
         CfdRunProgressTests.Run();
         FlowSamplingTests.Run();
     }

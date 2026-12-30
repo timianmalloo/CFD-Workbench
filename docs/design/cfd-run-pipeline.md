@@ -681,8 +681,9 @@ public interface ICfdRunSubstrate
   - **What the list shows.** `CanResume` is what this gate reads in the record alone: a validated checkpoint, the current gate version and a
     mesh digest, on a run that is not `Completed`. The folder is judged at the resume.
   - **No product path calls the resume** (Ruling 416): a checkpoint at a Stop, and its caller, are a round of their own.
-- **App-quit recovery (F7 node `S3`):** On relaunch, `ScanOrphansAsync` checks any non-terminal `CfdRunRecord`; dead
-  processes close as `Failed("CFD-INTERRUPTED", ...)` with checkpoint inspection offered.
+- **App-quit recovery (F7 node `S3`, FR-197):** each case folder has an append-only run log (`CfdRunLog`), and `CfdRunRecovery` reads the logs of a
+  runs root: what was interrupted, by its design, and whether a process of it still lives. No stored `CfdRunRecord` is non-terminal, so the
+  project is not asked. The design is `docs/design/cfd-run-start-record.md`.
 
 - **The app's two cases (2026-12-13).** `CfdCaseRun` is the one path from the app: the root 2D section, or the 3D half wing on the
   structured mesh, built by the same `CfdCaseModels` builders the command line calls. A Retry is the prior run's case; when the
@@ -736,6 +737,7 @@ missing measurements strictly `null` (rendered `"Not recorded"`):
 | `mesh.generate` | `runKey12`, `backend`, `cells`, `durationMs`, `gateOutcome` (`passed`/`failed`/`screen-only`), `maxNonOrthoDeg`, `layerCoverage20Pct` |
 | `solver.process` | `runKey12`, `backend`, `cells`, `ranks`, `durationMs`, `cpuSeconds`, `peakRssBytes`, `yPlusP95`, `oracleOutcome`, `criterionMet` |
 | `cfd.harvest` | `runKey12`, `filesParsed`, `evidenceRows`, `durationMs`, `outcome` (`ok`/`CFD-NO-OUTPUTS`/`CFD-HARVEST-COLUMNS`) |
+| `cfd.run-log` | `runKey12`, `durationMs` (the scan after the last step, where one was made, and the write), `orphansFound`, `outcome` (`ended`/`unconfirmed`, each with `-not-written` when the last line of the run log could not be written) |
 | `cfd.cancel` | `runKey12`, `durationMs` (from the user's Stop to the clean scan; null, Not recorded, for a time limit or without a clean scan), `orphansFound`, `outcome` (`cancelled`/`orphans-remaining`) |
 | `cfd.resume` | `runKey12`, `checkpointValidated`, `timeDirectory`, `outcome` (`resumed`/`CFD-CHECKPOINT-INVALID`) |
 

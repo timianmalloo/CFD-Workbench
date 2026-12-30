@@ -14,7 +14,7 @@ using CfdWorkbench.Persistence;
 namespace CfdWorkbench.Cli;
 
 /// <summary>
-/// <c>cfd-workbench cfd-run emit|status|harvest --json</c> (docs/design/cfd-run-pipeline.md §7.3, CLI-01).
+/// <c>cfd-workbench cfd-run emit|status|harvest|run|interrupted --json</c> (docs/design/cfd-run-pipeline.md §7.3, CLI-01).
 /// Zero-PII JSON output with exact Core runKey/caseModelHash/meshHash/Converged-label parity.
 /// </summary>
 internal static class CfdRunVerb
@@ -24,6 +24,8 @@ internal static class CfdRunVerb
         "       cfd-workbench cfd-run status <path.cfdw> [--json]\n" +
         "       cfd-workbench cfd-run harvest <path.cfdw> --case <dir> --run-id <uuid> [--backend openfoam|su2] [--mesher structured|gmsh|cfmesh|snappy] [--alpha <deg>] [--speed <m/s>] [--water salt|fresh] [--water-temp <C>] [--json]\n" +
         "       cfd-workbench cfd-run run <example|path.foil|path.cfdw> --out <path.cfdw> --runs <dir> [--distro <name>] [--mesher structured|gmsh|cfmesh|snappy] [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--water salt|fresh] [--water-temp <C>] [--wall-treatment wall-resolved|spalding] [--json]\n" +
+        "       cfd-workbench cfd-run interrupted --runs <dir> [--close <run-id> | --delete <run-id or folder name>] [--json]\n" +
+        "         interrupted: lists every run under the folder whose end nothing confirms, and every run log that cannot be used. --close acknowledges one run; --delete removes its case folder with the results in it. Both look for a live process of the run first, and change nothing when there is one or when they cannot tell\n" +
         "         emit and run: [--first-cell <height>] sets the first cell centre distance from the wall (metres, or suffix m, um or µm, range 0.5 to 100 um). Requires --experiment [<label>] or --beyond-checked-limit. The optional label appears in the JSON receipt.\n" +
         "         --water, --water-temp: the water the case is solved in (salt water at 15 C unless stated); a temperature outside the ITTC table (0 to 50 C) is refused as ANA-INPUT-WATER\n" +
         "         --mesher: the 3D wing's mesh, the product's own structured mesh unless stated; harvest takes the --mesher the case was emitted with, and refuses a folder that holds another case; a folder that emit did not write has no identity record, and harvest then prints no hashes\n" +
@@ -45,6 +47,7 @@ internal static class CfdRunVerb
         }
 
         string sub = args[1];
+        if (sub == "interrupted") return await InterruptedAsync(args[2..], output, cancellation);
         string input = args[2];
         if (sub is not ("emit" or "status" or "harvest" or "run"))
         {
@@ -332,6 +335,62 @@ internal static class CfdRunVerb
             candidateCount = ledger.Candidates.Count
         });
         return 0;
+    }
+
+    /// <summary>The run logs under a runs folder (FR-197): the list, and the two acts of the person. An act that is refused exits 2 and changes nothing.</summary>
+    private static async Task<int> InterruptedAsync(string[] options, TextWriter output, CancellationToken cancellation)
+    {
+        string? runs = null, close = null, delete = null;
+        for (int i = 0; i < options.Length; i++)
+        {
+            if (options[i] == "--json") continue;
+            if (i + 1 >= options.Length || options[i + 1].StartsWith("--", StringComparison.Ordinal)) { await output.WriteLineAsync(Usage); return 2; }
+            switch (options[i])
+            {
+                case "--runs": runs = options[++i]; break;
+                case "--close": close = options[++i]; break;
+                case "--delete": delete = options[++i]; break;
+                default: await output.WriteLineAsync(Usage); return 2;
+            }
+        }
+        if (string.IsNullOrWhiteSpace(runs) || (close is not null && delete is not null)) { await output.WriteLineAsync(Usage); return 2; }
+        string root = Path.GetFullPath(runs);
+        try
+        {
+            var scan = CfdRunRecovery.DistroScan(root);
+            if ((close ?? delete) is { } target)
+            {
+                if (delete is not null) await Console.Error.WriteLineAsync("This removes the case folder and the results in it.");   // COPY-2031
+                string? refused = close is not null
+                    ? await CfdRunRecovery.CloseAsync(root, close, scan, ct: cancellation)
+                    : await CfdRunRecovery.DeleteAsync(root, target, scan, cancellation);
+                await Cli.WriteAsync(output, refused is null
+                    ? new { schemaVersion = 1, code = "OK", act = close is not null ? "closed" : "deleted", target, reason = (string?)null }
+                    : new { schemaVersion = 1, code = CfdRunRecovery.RefusedCode, act = "none", target, reason = (string?)refused });
+                return refused is null ? 0 : 2;
+            }
+            var found = await CfdRunRecovery.RecoverInterruptedRunsAsync(root, scan, cancellation);
+            await Cli.WriteAsync(output, new
+            {
+                schemaVersion = 1,
+                runs = found.Select(f => new
+                {
+                    folder = f.CaseDirectory,
+                    state = f.State.ToString(),
+                    runId = f.Run?.RunId,
+                    startedAtUtc = f.Run?.StartedAtUtc,
+                    designName = f.Run?.DesignName,
+                    distro = f.Run?.Distro,
+                    unconfirmedStep = f.Run?.UnconfirmedStep,
+                    liveProcesses = f.Scan is { ScanFailed: false } s ? s.SurvivingPids.Count : (int?)null,
+                    text = f.Text
+                }).ToArray()
+            });
+            return 0;
+        }
+        catch (OperationCanceledException) { await output.WriteLineAsync("{\"code\":\"DOC-CANCELLED\"}"); return 130; }
+        catch (IOException) { await output.WriteLineAsync("{\"code\":\"DOC-IO\"}"); return 5; }
+        catch (UnauthorizedAccessException) { await output.WriteLineAsync("{\"code\":\"DOC-IO\"}"); return 5; }
     }
 
     private static async Task<int> HarvestAsync(

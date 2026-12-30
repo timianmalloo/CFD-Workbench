@@ -1,10 +1,16 @@
 namespace CfdWorkbench.Analysis.Tests;
 
-/// <summary>`--harness …` runs the Analysis console harness; anything else is xunit (tests/HarnessTests.cs).</summary>
+/// <summary>`--hold-run-log &lt;folder&gt;` is the second process of a CfdRunLogTests check; `--harness …` runs the Analysis console harness; anything else is xunit (tests/HarnessTests.cs).</summary>
 internal static class Program
 {
-    private static Task<int> Main(string[] args) =>
-        CfdWorkbench.Tests.HarnessEntry.Run(args, rest =>
+    private static Task<int> Main(string[] args)
+    {
+        if (args is ["--hold-run-log", var folder])
+        {
+            CfdRunLogTests.HoldUntilKilled(folder);
+            return Task.FromResult(0);
+        }
+        return CfdWorkbench.Tests.HarnessEntry.Run(args, rest =>
         {
             CfdWorkbench.Analysis.CfdRun.RealSolverGuard.Arm();
             GeminiTransportAndSettingsV2Tests.Run(rest);
@@ -12,4 +18,5 @@ internal static class Program
             LiveGpuLbmSimulatorTests.Run(rest);
             return Task.FromResult(AnalysisChecks.Run(rest));
         }, SelfRegisteredExtensions.AddSelfRegisteredExtensions);
+    }
 }
