@@ -25289,7 +25289,7 @@ window.DOCS_INDEX = {
       "phase": "implementation",
       "reviewBy": "2027-01-31",
       "reviewSuggested": [],
-      "summary": "The critical speed of the Live GPU screen is blended between angles where the panels are solved. With -4, 0 and +6 degrees it read up to 24 % low near +3 degrees. With -1.5, +1.5 and +3.5 added, on 400 panels, it reads at most 3.4 % low on four wings, at every quarter degree, and never too safe.",
+      "summary": "The critical speed of the Live GPU screen is blended between angles where the panels are solved. With -4, 0 and +6 degrees it read up to 24 % low near +3 degrees. With -1.5, +1.5 and +3.5 added, on 400 panels, it reads at most 3.4 % low and never above the direct 400-panel solve, on four wings 6.7 to 17.9 % thick. This is about the blend, not water: 200 panels read 3.4 % above 400, so 400 may read above a finer solve.",
       "tags": [
         "live-gpu",
         "critical-speed",
@@ -25304,7 +25304,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b8a6d61234e8da8c0f8ea1bf8b4387b1344194ef4fb6d666fff25f3fda05d6a0"
+      "sourceSha256": "c596bcba1971ba5674380cec4e5a2256a8b036690a80f411d9c5117ebfc537c9"
     },
     {
       "id": "proof-live-sweep-pass-rule",
@@ -37859,5 +37859,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "e4cdd7742139ace2e7929e02617928f4b393fea7a6306b4411e7bf3bbcecb799"
+  "graphSha256": "40958a05be366509aef6174168a8a46b61a7ee93f5da6c24512a2e4c08cfe213"
 };
