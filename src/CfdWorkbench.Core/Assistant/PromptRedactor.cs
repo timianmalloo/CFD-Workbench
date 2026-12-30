@@ -35,7 +35,10 @@ public sealed record RedactedPromptPayload(
     string CanonicalWirePreview,
     int PromptUtf8Bytes,
     string PayloadSha256,
-    RedactionSummary Summary);
+    RedactionSummary Summary)
+{
+    public string? QuotedContext { get; init; }
+}
 
 public sealed record QuotedExcerptResult(
     string Block,
@@ -101,13 +104,29 @@ public static class PromptRedactor
         @"[\x00-\x08\x0B\x0C\x0E-\x1F]",
         RegexOptions.CultureInvariant);
 
+    public static RedactedPromptPayload RedactCouncilPayload(
+        string systemPrompt,
+        string userPrompt,
+        IReadOnlyList<UntrustedExcerpt>? excerpts,
+        RedactionContext context) => RedactParts(systemPrompt, userPrompt, excerpts, context, true, null, null);
+
     public static RedactedPromptPayload RedactPayload(
         string systemPrompt,
         string userPrompt,
         IReadOnlyList<UntrustedExcerpt>? excerpts,
         RedactionContext context,
         int? maxPromptUtf8Bytes = null,
-        int? maxExcerptUtf8Bytes = null)
+        int? maxExcerptUtf8Bytes = null) =>
+        RedactParts(systemPrompt, userPrompt, excerpts, context, false, maxPromptUtf8Bytes, maxExcerptUtf8Bytes);
+
+    private static RedactedPromptPayload RedactParts(
+        string systemPrompt,
+        string userPrompt,
+        IReadOnlyList<UntrustedExcerpt>? excerpts,
+        RedactionContext context,
+        bool separateContext,
+        int? maxPromptUtf8Bytes,
+        int? maxExcerptUtf8Bytes)
     {
         ArgumentNullException.ThrowIfNull(context);
         string rawSystem = NormalizeLf(systemPrompt ?? "");
@@ -118,14 +137,14 @@ public static class PromptRedactor
                 : rawSystem + "\n\n" + UntrustedDataSystemInstruction;
         }
 
-        string rawUser = NormalizeLf(userPrompt ?? "");
+        string rawUser = separateContext ? userPrompt ?? "" : NormalizeLf(userPrompt ?? "");
 
         var counts = new MutableCounts();
         string cleanSystem = ApplyRedactionPasses(rawSystem, context, counts);
         string cleanUser = ApplyRedactionPasses(rawUser, context, counts);
 
         var truncatedExcerptIds = new List<string>();
-        var userBuilder = new StringBuilder(cleanUser);
+        var userBuilder = new StringBuilder(separateContext ? "" : cleanUser);
 
         if (excerpts is { Count: > 0 })
         {
@@ -149,14 +168,17 @@ public static class PromptRedactor
         }
 
         string finalSystem = cleanSystem;
-        string finalUser = userBuilder.ToString();
+        string finalUser = separateContext ? cleanUser : userBuilder.ToString();
+        string? quotedContext = separateContext ? userBuilder.ToString() : null;
         bool promptTruncated = false;
 
         const string separator = "\n---\n";
         int separatorBytes = Encoding.UTF8.GetByteCount(separator);
         int markerBytes = Encoding.UTF8.GetByteCount(PromptTruncationMarker);
 
-        string canonical = finalSystem + separator + finalUser;
+        // Lengths frame the three native parts even when a designer types the same separators or role labels.
+        string canonical = quotedContext is null ? finalSystem + separator + finalUser :
+            FormattableString.Invariant($"system {Encoding.UTF8.GetByteCount(finalSystem)}\n{finalSystem}\nuser {Encoding.UTF8.GetByteCount(finalUser)}\n{finalUser}\ncontext {Encoding.UTF8.GetByteCount(quotedContext)}\n{quotedContext}");
         if (maxPromptUtf8Bytes is { } explicitCap && explicitCap > 0 && Encoding.UTF8.GetByteCount(canonical) > explicitCap)
         {
             int systemBytes = Encoding.UTF8.GetByteCount(finalSystem);
@@ -190,7 +212,7 @@ public static class PromptRedactor
                 SecretsRedacted: counts.Secrets,
                 DelimitersNeutralized: counts.Delimiters,
                 TruncatedExcerptIds: truncatedExcerptIds,
-                PromptTruncated: promptTruncated));
+                PromptTruncated: promptTruncated)) { QuotedContext = quotedContext };
     }
 
     public static QuotedExcerptResult BuildQuotedExcerpt(
