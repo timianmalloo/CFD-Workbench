@@ -968,8 +968,9 @@ Reused: COPY-117, COPY-119, COPY-122, COPY-123, COPY-124, and "Finish or cancel 
 
 #### 11.4.1 The thickness of a section at a station, and the camber line (delta of round ST r2b, 2026-12-30)
 
-*Authority: Rulings 390, 391, 394 (D2) and 395. Status: specified, not built. The UX Researcher read it on 2026-12-30:
-clear with changes. The changes are in the text; the ones that were not taken as written have their reason below.*
+*Authority: Rulings 390, 391, 394 (D2) and 395. Status: specified, not built. The UX Researcher and the
+marine-CAD lens read it on 2026-12-30: both clear with changes. The changes are in the text; the ones that were not taken as
+written have their reason below.*
 
 **What the person does.** In Section mode the person types a thickness for the edited station, or presses Thicken or
 Thin. The section gets thicker or thinner about an unchanged camber line, and its thickest place stays where it is.
@@ -982,14 +983,17 @@ scaled copy is made. This is one new kind of step in the section draft; it is un
 
 | Subject | Behaviour |
 |---|---|
-| **Field** | The edited station's row "t/c at <station>" becomes the field **"Thickness at <station>"**. It is a target: the t/c that the station will have. The other stations of the section keep their fact rows. "Own t/c" stays a fact |
+| **Field** | The edited station's row "t/c at <station>" becomes the field **"Thickness at <station>"**. It is a target: the t/c that the station will have. The other stations of the section keep their fact rows. "Own t/c" stays a fact. The field's help says that it is not a lock (COPY-1989) |
 | **Commit** | The commit rules of a section point's x. A valid entry is one step. Leaving the field unchanged makes no step. A t/c under 1 % is taken as typed, with the present note (COPY-169) |
-| **Unit** | A switch beside the field: **% chord** or **mm**. It starts at % chord, and the choice lasts until the app closes. mm = t/c × this station's chord (`StationChordMeters`). The field shows 0.01 in both units. A value that is typed with a unit is taken in that unit in either position: "15 mm" at % chord, "13 %" at mm. The switch does not move. Under the field, one fact line gives the other unit and the chord (COPY-1999). COPY-169 shows only for an entry in %. A section with no station, or a station with no chord, offers % only |
-| **Thicken, Thin** | Two buttons beside the field, and two rows in Section ▾, the Section menu and the command palette. One press is one step from the present value, not from the rounded one: 0.5 % of chord, or 0.5 mm when the switch is at mm. The rows in Section ▾, the Section menu and the palette name their step: "Thicken by 0.5 % chord" and "Thin by 0.5 % chord", or "Thicken by 0.5 mm" and "Thin by 0.5 mm" when the switch is at mm. The two buttons read "Thicken" and "Thin", with that sentence as their tooltip. Outside the mode the rows give the present reason, "Open a section first…" |
+| **Unit** | A switch beside the field: **% chord** or **mm**. It starts at % chord, and the choice lasts until the app closes. mm = t/c × this station's chord (`StationChordMeters`). The field shows 0.01 in both units. A value that is typed with a unit is taken in that unit in either position: "15 mm" at % chord, "13 %" at mm. The switch does not move by itself; changing it converts the shown value and makes no step. One fact row at the field gives the other unit and the chord (COPY-1999), as a handle's Length shows its % c. COPY-169 shows only for an entry in %. A section with no station, or a station with no chord, offers % only |
+| **Thicken, Thin** | Two buttons beside the field, and two rows in Section ▾, the Section menu and the command palette. One press is one step from the present value, not from the rounded one: 0.5 % of chord, or 0.5 mm when the switch is at mm. The rows in Section ▾, the Section menu and the palette name their step: "Thicken by 0.5 % chord" and "Thin by 0.5 % chord", or "Thicken by 0.5 mm" and "Thin by 0.5 mm" when the switch is at mm. The two buttons read "Thicken" and "Thin", with that sentence as their tooltip. `simplify:` one step size; typing is the fine channel. Upgrade when the human asks for another step, or when the field nudge is on for Windows. Outside the mode the rows give the present reason, "Open a section first…" |
 | **A change by n** | An entry in the field that starts with + or − is a change from the present value, in the unit typed or else the unit of the switch: "+2 mm", "−0.3". It is one step, with the receipt COPY-1984. The rule is under this table |
 | **Other stations** | **Every** other station of the foil holds its own t/c, stations of other sections included. Between stations the curve moves near the edited one, and the receipt names the span that moved |
 | **Station t/c is "From this section"** | The edit sets it to "From the Thickness curve" in the same step, and the receipt says so and gives the consequence (COPY-1985). The other stations of the section keep the t/c they have, and later edits of the section's points no longer change it. One Undo restores both the choice and the curve |
 | **LE radius, TE gap, TE wedge** | They follow the placement rule. The present rows show the own value and the value at the station; the second one changes |
+
+**The entry grammar.** The field takes the grammar that a section point's x takes (`SectionPoints.Parse`, `UnitEntry`): a
+number, + − × ÷ and brackets, with % or with mm, cm or m. "12 + 0.5" is 12.50 %. It adds one rule, for a leading sign.
 
 **The sign rule.** The first character of the entry decides, after spaces at the start. If it is +, - or −, the whole entry
 is a **change**; if not, the whole entry is a **target**. So "−0.3" at % chord is always "0.3 % thinner" and is never read as
@@ -1060,20 +1064,20 @@ flowchart TD
 
 | Subject | Behaviour |
 |---|---|
-| **Station outline** | When the station's t/c and the own t/c differ, the view also draws the section at the station's t/c: the camber plus and minus half the thickness, from Core's samples. It is not editable. Its label gives its t/c (COPY-1991). When they are equal there is one outline. The points stay on the own outline. The marine-CAD lens says which outline is the strong one; default: the own outline, since the points sit on it. The thumbnails do not change |
+| **Station outline** | When the station's t/c and the own t/c differ at the shown precision (0.01 %), the view also draws the section at the station's t/c: the camber plus and minus half the thickness, from Core's samples. It is not editable. Its label gives its t/c (COPY-1991). When they are equal there is one outline. The points stay on the own outline. The own outline is the strong one: the points, the control polygons and the comb belong to it, and it keeps its present weight. The station outline is reference geometry: a thinner solid line in the station colour, drawn under the own curves. It is never dashed; dashes mean the entry shape and the control polygon. The thumbnails do not change |
 | **Camber line** | The line halfway between the surfaces at one place along the chord. A toggle on the mode bar and in the View menu; **on** the first time Section mode opens after the app starts. After that the toggle keeps the person's last choice until the app closes, as the unit switch does. The two side toggles keep their state in the same way |
 | **Thickness ×2** | Moves the outlines and the camber line together. Values are never scaled |
-| **While a point is dragged** | From the first movement of the drag, and not from the press that selects the point, the camber line and the station outline hide, and return on release. A typed edit, a nudge by key, Thicken and Thin do not hide them |
-| **Max camber** | A fact row after "Own t/c": signed, % of chord, with its place in % of chord. The largest magnitude keeps its sign; a tie takes the forward place. A section with no camber reads "0.00 %" and gives no place |
+| **While a point moves** | While the canvas draws the moved points and not the step's bytes (a pointer drag, or a run of nudge keys), the camber line and the station outline hide. A press that only selects a point does not hide them. They return from the samples of the new step, never from those of the old one. `simplify:` a live line would need a second camber in the view (Ruling 391 D2). Ceiling: no camber feedback during a drag; the comb and the probe stay live. Upgrade when Core can sample for each frame inside the drag budget |
+| **Max camber** | A fact row after "Own t/c": signed, % of chord, with its place in % of chord. The largest magnitude keeps its sign; a tie takes the forward place. A positive value has no sign and a negative one has a true minus, as in the probe. When the magnitude rounds to 0.00 the row reads "0.00 %" with no sign and no place. The place is found on samples no coarser than those of Own t/c (4001 on the cosine spacing), so the two rows carry the same precision |
 
 **What the side view draws**
 
 | Subject | Behaviour |
 |---|---|
 | **Camber line in the side view** | A View toggle, **off** at first. It draws the placed camber line of the **selected station only**, with its height and its twist. It draws a line only when the selection is a station. With the foil, a slice or points selected, it draws nothing and the side pane shows COPY-1996. COPY-1996 does not show while "Camber lines of all stations" is on |
-| **Camber lines of all stations** | A second View toggle, **off** at first: the ship lines view. It draws the placed camber line of every authored station and of no station between them, dihedral and twist included. The selected station has full weight. It does not need the first toggle; with both on, nothing is drawn twice. With no station selected, every line has the same weight. The outlines stay, muted. No new labels: the station chips name the stations. The marine-CAD lens says how the outlines are muted, and names the view |
+| **Camber lines of all stations** | A second View toggle, **off** at first: the ship lines view. It draws the placed camber line of every authored station and of no station between them, dihedral and twist included. The selected station has full weight. It does not need the first toggle; with both on, nothing is drawn twice. With no station selected, every line has the same weight. No new labels: the station chips name the stations. In lines-plan terms this is a body plan: every authored station in one projection, at its true placement, through the view's camera and with no scale of its own. The outlines stay as reference geometry: solid, thinner and lower in contrast than every camber line, in the mute colour of the view, drawn under the lines. They are never dashed and never hidden, and a click still selects their station. The selected station's camber line has full weight; the others are thinner, in the same colour. While the lines hide for a drag, the outlines return to their usual weight. The palette also finds the row by "lines view", "ship lines" and "body plan" |
 | **Where** | The side view alone (One view) and the side view in Four views. With no side view shown, both rows are refused with COPY-1997. In Section mode both rows are refused with COPY-1998. In the View menu the section toggle reads "Camber line in the section view"; on the mode bar it reads "Camber line". Outside Section mode it is refused with the present reason, "Open a section first: select a station and choose Edit section….". Inside the mode the View row **runs**: it and the mode bar button change one state. It does not follow `view.thickness-x2`, whose row only says where its button is (`ShellHost.cs:2448`); a row that never runs is a dead control |
-| **While the foil is dragged** | While a drag changes the foil, the lines hide, and return on release. Pan, zoom and a change of camera keep them |
+| **While the foil is dragged** | While the view draws a foil that no finished edit holds yet, the lines hide. They return from the samples of the new foil, never from those of the old one. Pan, zoom and a change of camera keep them |
 
 No toggle and no unit choice is stored across a restart in this round. If Core refuses the foil, no line and no station
 outline is drawn; the last one is not kept. The samples are taken once for each foil and station, never for each frame.
@@ -1085,7 +1089,7 @@ drawn points. The samples come from the compatible form of the section, so on a 
 stored points by the fit residual. *assume: that difference is too small to see. The build measures the largest one and
 states it; if it can be seen, the camber line would not lie halfway between the drawn outlines.*
 
-**New copy** (COPY-1980 to COPY-1999 without 1989, proposed; the build commit adds the rows to DESIGN.md §7)
+**New copy** (COPY-1980 to COPY-1999, proposed; the build commit adds the rows to DESIGN.md §7)
 
 | ID | String | Where |
 |---|---|---|
@@ -1093,11 +1097,12 @@ states it; if it can be seen, the camber line would not lie halfway between the 
 | 1981 | "% chord" · "mm" | unit switch |
 | 1982 | "Thicken" · "Thicken by 0.5 % chord" · "Thicken by 0.5 mm" | button · its tooltip, Section ▾, menu, palette |
 | 1983 | "Thin" · "Thin by 0.5 % chord" · "Thin by 0.5 mm" | the same places |
-| 1984 | "Thickness at <station>: <a> % → <b> % of chord (<m0> → <m1> mm). The Thickness curve changed between <s0> and <s1> mm from the root; the other stations keep their t/c." | strip |
+| 1984 | "Thickness at <station>: <a> % → <b> % of chord (<m0> → <m1> mm). The Thickness curve changed between <s0> and <s1> mm from the root; the other stations keep their t/c. Max t/c <m> %." | strip |
 | 1985 | added to 1984: "Station t/c now comes from the Thickness curve, no longer from this section. Moving this section's points no longer changes it." | strip |
 | 1986 | "Station t/c now comes from the Thickness curve. The curve is as it was when this edit began, so the <t> % set at <station> is dropped. Undo steps back to it." After a recovery: "Station t/c now comes from the Thickness curve. The curve is as it was when this edit began." | strip |
 | 1987 | "<station> can't be set to <value>: <stations> could not keep their t/c. Nothing changed. To change them together, finish or cancel this section and edit the Thickness curve." | field, strip |
 | 1988 | "<station> can't be set to <value>: a lock or a limit on the Thickness curve holds it. Nothing changed. It is written in the .foil file, and this app can't change it." | field, strip |
+| 1989 | "Sets the Thickness curve at <station>. It is not a lock: a later edit of the Thickness curve can change it." | field help |
 | 1990 | "<station> can't be set to <value>: between the stations the Thickness curve would leave 0 % to 100 %. Nothing changed. Try a smaller change." | field, strip |
 | 1991 | "At <station>: <t> % t/c" | label of the station outline |
 | 1992 | "Max camber" · "<±c> % at <x> % c" | Section group |
@@ -1114,11 +1119,12 @@ states it; if it can be seen, the camber line would not lie halfway between the 
 | Text of the read | Here | Reason |
 |---|---|---|
 | 1987, "finish this section and edit the Thickness curve" | "finish or cancel" | Confirmed in code: the points of the Thickness curve can be dragged in the Front view, typed in Properties and picked in the Browser. But Finish is refused when the section has no change |
-| 1988, "To unlock it, … select the locked point" | "this app can't change it" | A dead end: no command removes a lock, and the source view is read-only (`ModelArea.axaml:320-321`) |
-| 1989, the limit with its two values | joined with 1988 | The same case for the person, and the app cannot reach it. The id stays unused |
+| 1988, "To unlock it, … select the locked point", and the CAD lens's "the lock on Thickness point <n>" | "this app can't change it", with no point named | A dead end: no command removes a lock, and the source view is read-only (`ModelArea.axaml:320-321`). A foil with a lock never reaches Section mode, so a named lock point cannot occur |
+| 1989, the limit with its two values | joined with 1988 | The same case for the person, and the app cannot reach it. The id now holds the field help |
 | 1990, "no point that can move it … add a point" | the curve would leave its range | The first case cannot occur without a lock: some points of the curve always act at a station. "Add point…" does work on this curve, but it is not the way out here. A smaller change is, since the curve moves in proportion to the change |
 | 1997, "choose Four views" (optional) | not taken | In a small window Four views falls back to One view (`ModelArea.axaml.cs:402`), so the advice could fail |
-| Nit n2, a tooltip on the other stations' t/c rows | not taken | The station strip in the editor already leads to each station; no id is left in the range |
+| Nit n2, a tooltip on the other stations' t/c rows | not taken | The station strip in the editor already leads to each station; the row would say the same |
+| T6, "a nudge by key … does not hide them" | a run of nudge keys hides them | The marine-CAD lens: the canvas then draws points that the step does not hold yet, so the line would be false |
 | Flowchart | three labels changed | They follow the rows above and the sign rule |
 
 "Should the other stations of the section follow?" is a question to the human. Until the answer, each station holds its own
@@ -1143,18 +1149,25 @@ t/c, as ruled.
 | `SectionThickness_LeadingSign_IsAChangeNeverATarget` | "+2 mm", "−0.3", "-0.3" and "−2 + 0.5" change the present value; no entry with a leading minus is read as a target; "2 − 5" is a target and is refused; "+0" makes no step; x and y keep their grammar |
 | `SectionThickness_FactLine_NamesTheOtherUnitAndTheChord` | COPY-1999 in both positions, before any commit |
 | `SectionThickness_UnitSwitch_KeepsItsChoiceUntilTheAppCloses` | the choice holds over two opens of the mode; a new shell starts at % chord |
-| `SectionThickness_MenuRows_NameTheirStep` | the rows and tooltips follow the switch; one press makes that step |
+| `SectionThickness_StepRows_NameTheStepInTheUnitOfTheSwitch` | buttons' tooltips, menu and palette rows, in both units; one press makes that step |
+| `SectionThickness_EntryGrammar_IsThatOfX` | "12 + 0.5" gives 12.50 % |
+| `SectionThickness_UnitSwitch_ConvertsAndMakesNoStep` | the shown value converts; generation and step count stay |
+| `SectionThickness_Receipt_MaxIsTheMaximumOfTheChannel` | on a foil with six stations, "Max t/c" equals Core's maximum of the curve |
+| `SectionThickness_Target_EverySurfaceShowsTheSameStationValue` | field, outline label, probe, station strip, and the LE and TE station rows agree after a step |
 | `SectionThickness_TwoFastPresses_AreTwoSteps` | with the first step held, a second press gives two steps and twice the change |
 | `SectionThickness_ButtonRefusal_ShowsAtTheField` | the refusal of a button at the field, of a menu row in the strip |
 | `SectionThickness_ImperialUnits_StayInMillimetres` | switch, step and receipt read mm with View ▸ Units at Imperial |
 | `SectionThickness_FromThisSection_BecomesCurveInOneStep` | choice and curve in one step, COPY-1985; one Undo restores both |
 | `SectionThickness_DetourThroughSource_ReceiptNamesTheDroppedTarget` | COPY-1986; the second Undo returns the target; the short form after a recovery |
 | `SectionView_StationOutline_FollowsTheTarget` | the outline is Core's samples transformed; the points do not move; the label gives the target |
-| `SectionView_Drag_HidesLinesFromFirstMovement` | a press alone keeps both lines; the first movement hides them; release returns them; a typed edit, a key nudge and Thicken keep them |
+| `SectionView_Drag_HidesLinesFromFirstMovement` | a press alone keeps both lines; the first movement and a run of nudge keys hide them; a typed edit and Thicken do not |
+| `CamberLine_AfterPointDrag_IsTheNewStepsSamples` | after the release the line is that of the new step |
+| `SectionView_StationOutline_IsReferenceGeometry` | thinner than the own curves, solid, under them; absent when the two t/c agree at 0.01 % |
 | `CamberLine_SymmetricSection_IsTheChordLine` | within 0.5 px of the chord line |
 | `CamberLine_SectionView_PointsAreCoreSamplesTransformed` | at ×1 and ×2 |
 | `CamberLine_AfterThicknessEdit_HasNotMoved` | the drawn points are equal before and after |
-| `CamberFact_KnownSection_GivesMaximumAndPosition` | an analytic NACA 4-digit camber line |
+| `CamberFact_KnownSection_GivesMaximumAndPosition` | an analytic NACA 4-digit camber line: the value within 0.05 % of chord, the place within 0.5 % of chord |
+| `CamberFact_ZeroAndSign_ReadAsTheProbe` | noise of 1e-10 reads "0.00 %" with no place; a negative camber has a true minus |
 | `CamberFact_CoreRefuses_ReadsUnavailable` | no number, and no line or station outline is drawn |
 | `CamberLine_Toggles_StartOnInSectionOffInSide` | the state at the first open; each toggle changes only its own view |
 | `CamberLine_SectionToggle_KeepsTheLastChoice` | off stays off at the next open; a new shell starts at on |
@@ -1163,6 +1176,8 @@ t/c, as ruled.
 | `CamberLine_SideView_WithTwist_IsTheProjectedPlacedCamber` | the points are the projected Core samples |
 | `CamberLine_SideRows_RefusedWithoutASideView` | COPY-1997 |
 | `ShipLines_Toggle_DrawsEveryAuthoredStation` | one line for each station; equal weight with no station selected; one line only for the selected station with both toggles on |
+| `ShipLines_Outlines_AreMutedAndStillSelect` | the outlines are thinner than every line and under them; a click selects the station |
+| `ShipLines_Palette_FindsTheRowByItsOtherNames` | "lines view", "ship lines", "body plan" |
 | `ShipLines_WithDihedralAndTwist_EachLineIsItsProjectedPlacedCamber` | the points are the projected Core samples |
 | `ShipLines_EachLine_LiesMidwayInItsDrawnOutline` | within 0.5 px |
 | `ShipLines_NotOfferedInTheSectionView` | both side rows refused with COPY-1998 |
