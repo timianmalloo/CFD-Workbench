@@ -85,18 +85,23 @@ internal static partial class StudioSolveTests
         var refused = Wait(studio.ExecuteCommandAsync("/wing promote " + studio.ActiveWingGoalSeek!.Candidates[0].CandidateSlug));
         Require(!refused.Succeeded && refused.RefusalCode == "WING-NOT-DECIDED" && !refused.ReceiptLine.Contains("nfeasible", StringComparison.Ordinal), "a typed promote is refused with the true reason: " + refused.ReceiptLine);
 
-        // One ruled-out row does not turn a fallback into "every candidate has a blocking issue".
+        // One ruled-out row does not turn a fallback into "every candidate has a blocking issue", and an eligible row is offered.
+        string eligible = CouncilReportProjection.KeyOf(report.Candidates[1]);
         foreach (var (outcomeName, words) in new[] { ("FellBackToT2", "designed alone. The council did not run."), ("FellBackToT1", StudioCopy.CouncilFallbackOffline) })
         {
             var ruled = report with
             {
                 Facts = [.. report.Facts.Where(f => f.Kind != "terminal"),
                     new("x1", "disposition", "converge", JsonSerializer.SerializeToElement(new { candidate = CouncilReportProjection.KeyOf(report.Candidates[0]), disposition = "ruled-out", reason = "standing HardVeto" })),
+                    new("x3", "disposition", "converge", JsonSerializer.SerializeToElement(new { candidate = eligible, disposition = "eligible", reason = "FR-150 guarded Pareto order" })),
                     new("x2", "terminal", "disconfirm", JsonSerializer.SerializeToElement(new { outcome = outcomeName, stage = "disconfirm" }))]
             };
             var projection = CouncilReportProjection.Build(ruled);
             string text = CardText(new CouncilConvergenceCard(ruled, projection, _ => { }, () => { })), summary = StudioWorkspaceView.BuildCouncilReceiptSummary(ruled, projection);
             Require(projection.RuledOut.Count == 1 && text.Contains(words, StringComparison.Ordinal) && summary.Contains(words, StringComparison.Ordinal), $"{outcomeName}: the fallback words show: {text} | {summary}");
+            var open = projection.AllCandidates.Single(c => c.CandidateKey == eligible);
+            var row = StudioWorkspaceView.ProjectCouncilToGoalSeekReport(studio.ActiveWingGoalSeek!.Brief, ruled, projection).Candidates.Single(c => c.CandidateSlug == open.Slug);
+            Require(open.IsOffered && row.Feasible && row.RefusalCode is null, $"{outcomeName}: the row that the engine disposed as eligible is offered: {StudioWorkspaceView.WingRank(row)}, {row.RefusalCode}");
             Require(!text.Contains(StudioCopy.CouncilAllVetoedNotice, StringComparison.Ordinal) && !summary.Contains(StudioCopy.CouncilAllVetoedNotice, StringComparison.Ordinal), $"{outcomeName}: not every candidate has a blocking issue: {text} | {summary}");
         }
     });
@@ -151,8 +156,9 @@ internal static partial class StudioSolveTests
 
     private static void CheckCardPickIsTheEngines() => With((controller, studio, pump, _) =>
     {
-        // The round-1 wings have less drag than either finalist, so a card that ranks by drag names another wing.
-        var seats = new ScriptedSeats { Script = title => new(title switch { "Hybrid North" => 39, "Hybrid South" => 41, _ => 30 }, title == "Hybrid South" ? 25 : 24) };
+        // The round-1 wings have less drag than either finalist, so a card that ranks by drag names another wing. No seat answers
+        // Stage 4: the local rules name the pick, and the card says so.
+        var seats = new ScriptedSeats { Script = title => new(title switch { "Hybrid North" => 39, "Hybrid South" => 41, _ => 30 }, title == "Hybrid South" ? 25 : 24), Fails = (_, stage) => stage == "converge" };
         int before = controller.CurrentRevisionOrdinal;
         RunCouncilLoop(studio, controller, seats);
         var report = studio.ActiveWingCouncil!;
@@ -162,6 +168,7 @@ internal static partial class StudioSolveTests
         var pick = card.Projection.Pick;
         Require(pick?.CandidateKey == Text(terminal, "pick") && card.Projection.RunnerUp?.CandidateKey == Text(terminal, "runnerUp"), "the card's pick and runner-up are the engine's: " + pick?.CandidateKey);
         Require(card.Projection.AllCandidates.Any(c => c.EffectiveDragN < pick!.EffectiveDragN), "and the pick is not the wing of least drag");
+        Require(CardText(card).Contains("The coordinator did not adjudicate. Local rules decided the pick.", StringComparison.Ordinal), "the card says that Stage 4 had no answer and who decided: " + CardText(card));
         Require(controller.CurrentRevisionOrdinal == before + 1 && controller.ActiveSession.Snapshot().SurfaceHash == pick!.Row.SurfaceHash, "the loop promotes that wing");
     });
 
@@ -170,6 +177,7 @@ internal static partial class StudioSolveTests
     {
         var measured = new Measured(40, 23.5, TipCl: 0.061, StationConfidence: 0.71, Confidence: 0.87);
         RunCouncilLoop(studio, controller, new ScriptedSeats { Script = _ => measured });
+        Console.WriteLine("INFO production receipts: " + Outcome(studio.ActiveWingCouncil!));
         foreach (var view in Shown<CouncilConvergenceCard>(studio).Projection.AllCandidates)
         {
             (string Name, double? Shown, double Measured)[] values =
@@ -194,6 +202,7 @@ internal static partial class StudioSolveTests
                     // The ledger keeps no title: the tip lift says which wing is which, and nothing ranks by it.
                     Script = title => new(40, 15, TipCl: title == best ? 0.053 : 0.051, Confidence: title == best ? 0.83 : 0.72)
                 });
+                Console.WriteLine($"INFO tie, {best} surer: " + Outcome(studio.ActiveWingCouncil!));
                 var wings = Shown<CouncilConvergenceCard>(studio).Projection.AllCandidates;
                 string slug = wings.Single(v => v.TipLiftTopSpeed == 0.053).Slug;
                 string closest = CardText(Shown<WingCandidatePane>(studio).NextActions);
@@ -208,6 +217,12 @@ internal static partial class StudioSolveTests
 
     private static string Dispositions(WingCouncilReport report) =>
         string.Join(", ", report.Facts.Where(f => f.Kind == "disposition").Select(f => $"{Text(f, "candidate")}={Text(f, "disposition")}"));
+
+    private static string Outcome(WingCouncilReport report)
+    {
+        var terminal = report.Facts.Single(f => f.Kind == "terminal");
+        return $"outcome {Text(terminal, "outcome")}, pick {Text(terminal, "pick") ?? "null"}, runner-up {Text(terminal, "runnerUp") ?? "null"}, dispositions [{Dispositions(report)}]";
+    }
 
     private static T Shown<T>(StudioWorkspaceView studio) where T : Control => studio.GetLogicalDescendants().OfType<T>().Single();
 
