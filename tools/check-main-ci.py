@@ -3,7 +3,10 @@
 
 Run live only before joining. The workflow itself may run --self-test only
 (Ruling 364). Exit 0 for success or a documented exception, 1 for a blocking
-run, 2 when the result cannot be determined.
+run, 2 when the result cannot be determined: no run, a newest run of another
+commit than the head of origin/main (both are printed), or a head that cannot be
+read. An offline reason passes the first two; an allowed run ID passes neither.
+The head is the local tracking ref: run git fetch first (Ruling 406).
 """
 import argparse
 import json
@@ -14,6 +17,7 @@ import sys
 
 COMMAND = ["gh", "run", "list", "--branch", "main", "--workflow", "tests.yml",
            "--limit", "1", "--json", "databaseId,headSha,status,conclusion,url"]
+HEAD_COMMAND = ["git", "rev-parse", "--verify", "refs/remotes/origin/main^{commit}"]
 
 
 def read_runs(path):
@@ -21,6 +25,15 @@ def read_runs(path):
         return path.read_text(encoding="utf-8")
     return subprocess.run(COMMAND, capture_output=True, encoding="utf-8",
                           check=True, timeout=30).stdout
+
+
+def read_head():
+    """The commit of origin/main in this checkout, or None when it cannot be read."""
+    try:
+        head = subprocess.run(HEAD_COMMAND, capture_output=True, encoding="utf-8", check=True, timeout=30).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return head or None
 
 
 def check(args):
@@ -60,6 +73,12 @@ def check_run(run, args):
         print("main CI: invalid run data")
         return 2
     print(f"main CI databaseId={run_id} status={status} conclusion={conclusion} headSha={sha}")
+    head = read_head()
+    if head is None:
+        print("main CI: the head of origin/main cannot be read, so the run is tied to no commit")
+        return 2
+    if sha != head:
+        return unavailable(f"the newest run is of {sha}, and origin/main is at {head}", args.offline_reason)
     if status == "completed" and conclusion == "success":
         return 0
     if args.allow_ci_run == str(run_id) and args.reason.strip():
