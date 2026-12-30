@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T02:04:27Z",
+  "generated": "2026-12-30T02:51:06Z",
   "audit": [
     {
       "actor": null,
@@ -59066,6 +59066,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T02:02:30Z",
       "duration_seconds": 117.0
+    },
+    {
+      "id": "al-01MB2DQGMFZGZCD7XRWVXHJWGG",
+      "shortname": "cn-r3a-candidate-tip-and-taper-design",
+      "datetime": "2026-12-30T02:51:06Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/cn-r3a-candidate-tip-and-taper-design into main",
+      "summary": "Ruling 407: the design slice for the finding of the human that no candidate carries a rounded tip and that a taper under 20 percent is built at or above it: a strict limit built at 95 percent and judged on the larger of corner chord and flat edge, two corner radii with the Notebook names, one tip Reynolds floor on the corner chord, one outcome row per request per candidate, fourteen candidate paths and sixteen clamps listed, seven red-first checks on the stored prompt; thirteen open points are listed for the Owner; nothing is built by this slice recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A tapered wing with a rounded tip from the canonical test prompt, or a named reason for each request that was not met",
+      "done_when": "The computational geometry, hydrodynamics, AI Systems and Data and Persistence lenses clear it after a Grok read of the floor, and the gate set passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T02:48:57Z",
+      "duration_seconds": 129.0
     }
   ],
   "changes": [
@@ -65052,6 +65079,15 @@ window.AUDIT_DATA = {
       "kind": "decision-request",
       "ref": "req-01MB287GCD29DCEP8QSAXYY645",
       "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB2CHDX7Z3PCA60G7BT8QKDN",
+      "ts": "2026-12-30T02:30:18Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB287GCD29DCEP8QSAXYY645",
+      "session": "fable-owner-8w"
     }
   ]
 };

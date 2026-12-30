@@ -6853,6 +6853,62 @@ window.DOCS_INDEX = {
       "sourceSha256": "0c9c50bc34953f9836b5799a7d265d18d9a7330bee5718e075b32362917c43b0"
     },
     {
+      "id": "design-wing-candidate-tip-and-taper",
+      "path": "docs/design/wing-candidate-tip-and-taper.md",
+      "title": "Design: a wing candidate answers the tip and the taper that the brief states",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "design - documents only (CN r3a); the build is CN r3b",
+      "reviewBy": "2027-06-27",
+      "reviewSuggested": [],
+      "summary": "The build-ready design that carries a stated taper limit, tip rounding, root chord and compact area from the prompt to every wing candidate, and gives each request one outcome in the report. It settles the seven rules of Ruling 407, one measuring function, one tip Reynolds floor, the order in which requests give way, versions, stored files, seven red-first checks and the build order.",
+      "tags": [
+        "wing",
+        "candidate",
+        "taper",
+        "tip",
+        "corner-radius",
+        "brief",
+        "council",
+        "recipes",
+        "report",
+        "persistence"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "implements"
+        },
+        {
+          "to": "design-tip-corner-fillet",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-rounded-wing-tips",
+          "rel": "depends-on"
+        },
+        {
+          "to": "architecture-multi-model-rigor-council",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-multi-model-rigor-council",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-ai-guided-design-notebook",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "5229b52a7601ce09eefdbe4fdc02c7321ec7ef4bc931963f570362a791b7fadd"
+    },
+    {
       "id": "mockup-a3d-compare",
       "path": "docs/mockups/a3d-compare.md",
       "title": "A3d Compare — the Compare tab of the Analysis panel",
@@ -14568,7 +14624,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a10ee4b38085742f5ac06b07da9e364447ce492b84d6e98800efefa04c193aba"
+      "sourceSha256": "877507f81efda00e58bc4cc56c2598db9ff75c8573ab84820f05fd2e0f9de29f"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -35468,6 +35524,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-tip-corner-fillet"
     },
     {
+      "id": "surface-design-wing-candidate-tip-and-taper",
+      "path": "docs/design/wing-candidate-tip-and-taper.html",
+      "title": "Wing Candidate Tip And Taper",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-wing-candidate-tip-and-taper"
+    },
+    {
       "id": "surface-adr-0002-foildsl-authority",
       "path": "docs/adr/0002-foildsl-authority.html",
       "title": "0002 Foildsl Authority",
@@ -36805,5 +36869,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "d3ff338a7f9c5302f01ead9ad315c6192fad12b7b33c717d810da97a067ac109"
+  "graphSha256": "7f661b7b46cd36944d8b0e047624e712e8623fb95589648586db42ee0224e867"
 };
