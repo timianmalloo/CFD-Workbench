@@ -7,7 +7,8 @@
 # harness once and reports every PASS/FAIL/SKIP line as one test, plus the harness's exit code. After one build Core and
 # Desktop run in parallel, then Analysis and Cli beside Core once Desktop ends; each writes its own log under .tmp-tests/.
 # A project that passes without one succeeded test fails: an exit code is not a result. Python suites under tests/test_*.py
-# run afterwards when any exist. Exit 0 when everything passed, 1 otherwise.
+# run afterwards when any exist. Exit 0 when everything passed, 75 when the start is refused because a join holds the
+# machine (Ruling 410 D1; the rows are in tools/join-ring.sh --self-test), 1 otherwise.
 #
 # TMPDIR is set to a directory under the repository because the store tests refuse symlinked paths and a temp root can be one.
 set -uo pipefail
@@ -22,6 +23,10 @@ for arg in "$@"; do
     *) echo "usage: run-tests.sh [Release|Debug] [--no-desktop]"; exit 64 ;;
   esac
 done
+. "$root/tools/join-ring.sh"
+# Before the first line that installs, deletes or builds. No child inherits the join's variable.
+if [ "${CFDW_JOIN_RUN:-}" != 1 ] && ! join_ring_no_hold "$root"; then exit 75; fi
+unset CFDW_JOIN_RUN
 . "$root/tools/py-resolve.sh"   # py: the pinned Python (.python-version), installed when missing (Ruling 327 D3)
 scratch="$root/.tmp-tests"
 rm -rf "$scratch"

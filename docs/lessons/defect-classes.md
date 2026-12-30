@@ -1481,6 +1481,16 @@ the running job and for load < 10, runs the join, releases on exit; `of-run.sh` 
 that starts jobs back to back cannot starve a join. Gap: a join started without the script still ignores the lock;
 upgrade trigger is a second collision.
 
+*Recurrence, 2026-12-30 (Ruling 410, V-01): a lock that only a sentence holds.* A signal existed, the file `JOIN-HOLD` of the
+primary checkout, but only the contracts of the tracks named it, and a build ran under the hold of a join. Signature, wider: a
+lock file that no program reads before the work that it forbids. Sweep: the programs that start a build or a test run are
+`tools/run-tests.sh`, `tools/join-ring.sh` and `tools/readiness-ring.sh`; none read it. A bare `dotnet build` and a harness that is
+started by hand still do not; the slot script (FR-349) waits for the hold there. Derive: the program that would do the work looks
+for the lock itself, before it deletes, installs or builds. Control: each of the three refuses a start from a worktree by name
+(`RUN-REFUSED join-hold`), and refuses too when it cannot find the primary checkout. The rows are in the self-tests of
+`join-ring.sh` and `readiness-ring.sh`, which `docs/coordination/join.json` runs. Planned until GV r3f is on main, controlled from
+then on.
+
 **PROC-MATCH-BY-CMDLINE · A process check by command-line text matches an unrelated shell.** A `pgrep -f
 'snappyHexMesh|...'` guard matched another agent's wait loop whose command line merely named the solver, so the join waited
 for the solver and the solver track waited for the join: a deadlock.
@@ -5154,3 +5164,18 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Prevent.** The brief, the marks and the output stand outside the folder that the run may write to; a missing or empty output is a
   void run, and the launcher says so. This is in force in the launcher, which is outside this repository, so nothing here tests it.
   Planned: a test of the narrower permission mode of the CLI, in place of approve-all. Open.
+
+## 2026-12-30 · TEXT-STATES-A-NUMBER-ITS-GUARD-DOES-NOT-KNOW
+
+- **Class.** A text of the product states a number that its own guard does not know.
+- **Signature.** A number is written in a sentence, and the check that judges such sentences, or the limit that the code applies, takes
+  its value from another place. The guard then refuses a true sentence, or a false one passes.
+- **Instances.** (1) Proof gate P5 of Studio: the verdict quoted its own count of met targets, the gate did not know that number, and it
+  went from met to clarifying about 5 s after a converged solve. (2) The body text at `KnowledgeCorpus.json:51` gives the polar Reynolds
+  envelope as 2e5 to 2e6; the guard is 50,000 to 1,000,000 (`NeuralFoilPolarSource.cs:38-39`).
+- **Near.** DISPLAY-QUANTITY-COMPOSED-PER-SURFACE (2026-10-23): there two surfaces compose one value. Here a sentence and its guard differ.
+- **Sweep.** Rulings 409 and 410 name the siblings: the count of met targets at two more callers (FR-340), and the sentence on the training
+  range (FR-332).
+- **Derive.** The sentence takes its number from the constant or the record that the guard reads.
+- **Prevent.** Instance 1 is controlled: `StudioSolveTests.cs:161` and `:177` on main (`6d6e327c`). The verdict hands its counts to the
+  gate, and a planted unsupported number still puts P5 back. Instance 2 is planned: the corpus check of CN r3b. Open until that is on main.
