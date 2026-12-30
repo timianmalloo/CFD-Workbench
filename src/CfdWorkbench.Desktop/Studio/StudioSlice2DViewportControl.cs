@@ -546,7 +546,8 @@ public sealed class StudioSlice2DViewportControl : Control
             $"2D Slice η {snap.Eta:+0.00;-0.00;0.00} ({snap.SpanMeters * 1000.0:+0;-0;0} mm) · {modeTitle} · {snap.ProvenanceBadge}");
 
         bool screened = LiveGpuEstimate.Covers(snap.AlphaDeg + snap.PitchDeg, snap.YawDeg);
-        string reversalPart = screened ? " · " + LiveGpuEstimate.Reversal(true, snap.HasSeparation) : "";
+        string reversalPart = IsSolved(snap) ? " · " + (snap.HasSeparation ? "the wall shear turns against the flow here" : "the wall shear stays with the flow here") // COPY-1952
+            : screened ? " · " + LiveGpuEstimate.Reversal(true, snap.HasSeparation) : "";
 
         string point = snap.IsLiveGpu
             ? string.Create(CultureInfo.InvariantCulture, $"Speed {snap.SpeedKnots:0.0} kn · AoA {snap.AlphaDeg:+0.0;-0.0;0.0}° · Pitch {snap.PitchDeg:+0.0;-0.0;0.0}° · Yaw {snap.YawDeg:+0.0;-0.0;0.0}°")
@@ -557,18 +558,19 @@ public sealed class StudioSlice2DViewportControl : Control
 
         string hudScreenLine = LiveGpuEstimate.Screen(screened, snap.MinCp, snap.MinVCritKnots, snap.DepthRefMeters)
             + (Math.Abs(snap.YawDeg) > 1e-9 ? " · " + LiveGpuEstimate.YawNotInPressure : "");
-        string hudForcesLine = snap.IsLiveGpu || !double.IsFinite(f.LocalCl) ? "" : string.Create(
+        string hudForcesLine = snap.IsLiveGpu ? "" : !double.IsFinite(f.LocalCl) ? "" : string.Create(
             CultureInfo.InvariantCulture,
             $"Section lift {FormatLinearForce(f.LiftPerMeterN, PreferImperialUnits)} (Cl {f.LocalCl:+0.000;-0.000;0.000})"); // COPY-1949
 
-        (string cbTitle, string cbLow, string cbHigh, SKColor[] cbStops) = mode switch
+        // The field around the section is made in this view, on a solved run too, so no bar has a scale.
+        (string cbName, string cbLow, string cbHigh, SKColor[] cbStops) = mode switch
         {
-            Slice2DVisualizationMode.PressureAndSeparation => ("Pressure coeff Cp", "suction", "stagnation", VikStops),
-            Slice2DVisualizationMode.VorticityAndWakeShear => ("Shear & crossflow swirl", snap.IsLiveGpu ? "calm" : "0.0 calm", snap.IsLiveGpu ? "core" : "1.0 core", BatlowStops),
-            Slice2DVisualizationMode.CavitationMargin => ("Cavitation screen, " + LiveGpuEstimate.ColoursOnly, "low margin", "high margin", BatlowStops),
-            _ when snap.IsLiveGpu => ("Local speed, " + LiveGpuEstimate.ColoursOnly, "slow", "fast", BatlowStops),
-            _ => ("Local speed |U| / U_inf", "0.35x", "1.80x", BatlowStops)
+            Slice2DVisualizationMode.PressureAndSeparation => ("Pressure", "suction", "stagnation", VikStops),
+            Slice2DVisualizationMode.VorticityAndWakeShear => ("Shear & crossflow swirl", "calm", "core", BatlowStops),
+            Slice2DVisualizationMode.CavitationMargin => ("Cavitation screen", "low margin", "high margin", BatlowStops),
+            _ => ("Local speed", "slow", "fast", BatlowStops)
         };
+        string cbTitle = cbName + ", " + LiveGpuEstimate.ColoursOnly; // COPY-1953
 
         sw.Stop();
         var stats = new StudioSlice2DRenderStats(

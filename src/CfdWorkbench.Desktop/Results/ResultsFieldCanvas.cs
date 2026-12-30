@@ -819,7 +819,7 @@ public sealed class ResultsFieldCanvas : Control
             }
             RenderedForceVectorCount = forceDrawn;
             hudSummary = bundle.IsLiveGpuSimulation ? LiveGpuEstimate.LiftVectors
-                : $"CL {Recorded(bundle.Cl, "+0.000;-0.000;0.000")} · CD {Recorded(bundle.Cd, "0.0000")} · L' & D' vectors";
+                : $"CL {Recorded(bundle.Cl, "+0.000;-0.000;0.000")} · CD {Recorded(bundle.Cd, "0.0000")} · {(bundle.IsLocalSynthesis ? "L' & D' vectors" : "L' vectors")}"; // COPY-1954
         }
         else if (preset == FlowVisualizationPreset.SurfacePressureAndSeparation)
         {
