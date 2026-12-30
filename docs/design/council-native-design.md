@@ -88,7 +88,7 @@ The first text used `MultiFidelityGoalSeeker.EvaluateCandidateVector`. The reads
 |---|---|---|
 | trim to the load | `OperatingSearch.FindAlpha` on `ProductWingMethod` | no trim. The lift is compared with the load again from the final solution |
 | method envelope, each strip | `MethodRecord.JudgeStrip`, zero-lift angle from `SectionEstimator` | a strip outside, or a value missing. The tip strip that the method does not judge is named, not passed |
-| cavitation | `SectionTier.Evaluate`: 129 stations, the tip and blend exclusions, the 400-panel refinement | no value, or a margin of zero or less. Inside the 15 % band: shown as "close" |
+| cavitation | `SectionTier.Evaluate`: 129 stations, the tip and blend exclusions, the 400-panel refinement | At each speed require the refined governing margin σ + Cp_min > 0. A missing value or equality blocks promotion. Inside the 15 % band: shown as "close" |
 | drag at Ncrit 2 and 4 | `Loads.WingDrag`, `IPolarSource` | see part 3 |
 | confidence and Ncrit spread | the rules of `ExploitationGuard` | over speeds with a drag only |
 | tip lift at top speed | `Tier2ProxyCalculator` | below zero, as today |
@@ -107,7 +107,7 @@ For each speed, every strip is read at both Ncrit values. `PolarResult.Availabil
 
 - Excused: every strip without drag is above the maximum. The speed then has no total drag.
 - Blocks: one strip below the minimum, outside the angles of the data, not converged, or without a cause.
-- At least two speeds must have a drag, and one of them must be stated. This reads Ruling 417 D1 by its own check: the test prompt states only 10 and 20 kn (AB-13).
+- Drag must be available at two distinct measured speeds, including an added midpoint, and at least one of them is stated. Only an upper Reynolds exceedance alone excuses missing drag.
 - Means, spread and confidence use the speeds with a drag. The number of speeds stands beside them.
 
 The words, the one copy id and the places are in the spec. The places read one projection, `CouncilDraftWords.MissingDrag`, so that they cannot differ.
@@ -133,9 +133,9 @@ Not checked, and listed: wind 15 to 25 kts, 85 L, 3 phase. The numbers are compa
 
 A corner counts as rounded when all of these hold for this draft:
 
-1. The radius is 0.01 mm or more, the step of the product (`TipCornerMath.MaxRadiusMeters` truncates to it). A radius that the person states is the limit instead. The card shows the radius, the length it takes from the tip edge and its share of the tip chord.
-2. At both ends of the blend, the position agrees within 1e-8 m, the tangent within 1e-8 rad, and the one-sided curvatures within 1e-9 relative to the larger of 1 and the curvature. On the tip line the curvature is zero within 1e-9. The curvature limits are those of `TipCornerTests.CheckBlend`. `assume:` the tangent limit is new here. The geometry lens confirms it, and the build measures it on the kernel fixtures before it is fixed.
-3. At seven stations in each blend, two of them within 1 % of the blend from its ends, placed upper and lower points agree within 1e-8 m with `Geometry.PointAt` of the certificate of this draft. The card shows the largest difference and says "sampled".
+1. The radius is 0.01 mm or more, the step of the product (`TipCornerMath.MaxRadiusMeters` truncates to it). Compare the unrounded radius against the greater of 0.01 mm and the stated minimum. The card shows the radius, the length it takes from the tip edge and its share of the tip chord.
+2. At both ends of the blend, the position agrees within 1e-8 m, the tangent within 1e-8 rad, and the one-sided curvatures within 1e-9 relative to the larger of 1 and the curvature. On the tip line the curvature is zero within 1e-9. The curvature limits are those of `TipCornerTests.CheckBlend`. Measure the angle between consistently oriented, nonzero one-sided physical-plan tangents using atan2 of absolute cross product and dot product. Require ≤1e−8 rad at both joins and verify on the kernel fixtures.
+3. At blend fractions 0.005, 0.1, 0.25, 0.5, 0.75, 0.9 and 0.995, check both surfaces at chord fractions 0, 0.5 and 1 against the certificate enclosure and independently recover the effective outline by inverse projection. A missing or failed comparison blocks rounding. The limit is 1e-8 m. The card shows the largest difference and says "sampled".
 
 `OutlineProjectionVerified` stays as a first check. It compares placement with a frame from the same reader, so it is no proof alone.
 
@@ -181,7 +181,7 @@ A seat that brings no draft may still review. A lost seat gives no review.
 
 - **run** — failed, cancelled or stopped. A partial review is no reason (Ruling 417 D5). The missing seats and stages are a statement on the card and the button.
 - **review** — no counted review of these bytes.
-- **saved** — the assessment was not made in this session, or by another version, or the review was read from a file (AB-12).
+- **saved** — the assessment was not made in this session, or by another version. A reopened review counts only when its complete report bytes match a trusted local digest recorded exclusively by Workbench at live sealing. Import, opening and saving cannot create that record. Revalidate run status, authorship, delivery, verdict and setup, and measure again locally. Otherwise the review is history only.
 - **request** — the active request in Studio is not the one of this run.
 
 A missing drag that is excused, and an objection, are not reasons. They are statements that go with "can be promoted", and the same function returns them.
@@ -232,8 +232,8 @@ Each check is red first, at the assertion that it names. Suites as they exist: `
 | A | evaluator | `CouncilDraft_OutsideTheEnvelopeBlocks` | a strip at cl 1.13, at 11° or at a sweep of 31° passes, or a missing verdict passes |
 | A | evaluator | `CouncilDraft_CavitationUsesTheRefinedScreen` | the 200-panel value decides, a tip station decides, or a margin of zero passes |
 | A | evaluator | `CouncilDraft_MissingValueIsNotAssessed` | a refused trim gives a number, zero or a dash |
-| A | drag | `CouncilDrag_OnlyTheUpperRangeIsExcused` | one strip under Re 50,000, outside the angles or not converged is excused, at either Ncrit |
-| A | drag | `CouncilDrag_TwoSpeedsAreNeeded` | a draft with drag at one speed can be promoted |
+| A | drag | `CouncilDrag_OnlyTheUpperRangeIsExcused` | one strip under Re 50,000, outside the angles, above the range and outside the angles at once, or not converged is excused, at either Ncrit |
+| A | drag | `CouncilDrag_TwoSpeedsAreNeeded` | a draft with drag at one speed, or at added speeds alone, can be promoted, or the test prompt at 22 °C cannot |
 | A | drag | `CouncilDrag_MeansUseAssessedSpeedsOnly` | a missing drag enters as zero, or the spread uses all speeds |
 | A | trailing edge | `CouncilDraft_TrailingEdgeIsShownNotJudged` | 0.000 mm blocks, a closed root and open tip read as closed, or the station is missing |
 | A | version | `CouncilDraft_VersionMovesWithTheNumbers` | a golden value moves under the same version |
@@ -242,9 +242,9 @@ Each check is red first, at the assertion that it names. Suites as they exist: `
 | A | limits | `CouncilLimits_BothTipValuesCount` | a short straight edge hides a long tip chord |
 | A | limits | `CouncilLimits_DerivedValuesAreNoLimits` | 883.2 mm or the default taper blocks |
 | A | limits | `CouncilLimits_AgreeWithTheExtractor` | span or aspect ratio differ on a prompt of the corpus |
-| A | rounding | `CouncilRounding_IndependentSurfacePoints` | a fault planted inside a blend, or 0.5 % from a join, on one surface passes |
+| A | rounding | `CouncilRounding_IndependentSurfacePoints` | a fault planted inside a blend, or 0.5 % from a join, on one surface or in the transform that both paths share, passes |
 | A | rounding | `CouncilRounding_JoinsAreSmooth` | a step in position, tangent or curvature at a join passes |
-| A | rounding | `CouncilRounding_FloorAndOtherForms` | 0.009 mm passes, a radius under the stated one passes, a cap or the other corner alone passes, or an edge-curved outline reads as sharp |
+| A | rounding | `CouncilRounding_FloorAndOtherForms` | 0.009 mm or 0.0096 mm passes, a radius under the stated one passes, a cap or the other corner alone passes, or an edge-curved outline reads as sharp |
 | A | run | `CouncilDraft_StopDuringTheCheck` | Stop waits for the end of a round, or a finished answer is lost |
 | B | sharing | `CouncilReview_WhoCanReview` | the counted reviews for two, three and four seats, or after a lost seat, differ from part 6 |
 | B | authorship | `CouncilReview_SentDraftsMakeAuthors` | A supplies the counted review of B's near copy after A's draft was sent to B. The same surface counts |
@@ -258,7 +258,7 @@ Each check is red first, at the assertion that it names. Suites as they exist: `
 | B | setup | `CouncilSetup_AllowedFieldsOnly` | the stored bytes hold the text before redaction |
 | B | project | `ProjectReviews_NoReviewKeepsItsBytes` | a project with no review changes by one byte |
 | B | project | `ProjectReviews_DamagedRowIsAlone` | a changed chunk, a wrong type or a missing member refuses the project, or damages a second review |
-| B | project | `ProjectReviews_AppendOnly` | a repeat adds a row, other bytes replace a row, or two rows are swapped unseen |
+| B | project | `ProjectReviews_AppendOnly` | a repeat adds a row, other bytes replace a row, or another order of the rows changes which review a turn opens |
 | B | project | `ProjectReviews_EveryWriterKeepsThem` | a Studio turn, a decision, the CLI writer or a new session drops a row |
 | B | project | `ProjectReviews_SizeIsCheckedWhole` | a review that does not fit blocks a later save |
 | B | store | `ProjectReviews_KeptFileIsExact` | with an old `.v1.bak`, an occupied name or a stopped save, the kept file is missing, replaced or different |
@@ -279,6 +279,7 @@ Each check is red first, at the assertion that it names. Suites as they exist: `
 | C | commit | `StudioDesktop_WingCouncil_EditAfterPreviewRefuses` | the edit is replaced |
 | C | run | `StudioDesktop_WingCouncil_NothingAppliesWithoutTheAct` | the wing or the solver changes before Promote |
 | C | whole loop | `StudioDesktop_WingCouncil_CanonicalPromptToWing`, `StudioDesktop_WingCouncil_NonPresetToWing` | a step from the typed text to Undo and restart fails, with a fake transport and the real functions |
+| C | reopened review | `CouncilReview_ReopenRequiresLocalSeal` | a substituted report, a missing note, a project from another computer or a changed row gives eligibility, or a review sealed here does not count after a restart |
 | D | consent card | `StudioDesktop_WingCouncil_OriginalBesideRedacted` | a redaction shows no original, or the original leaves the machine |
 | D | consent card | `StudioDesktop_WingCouncil_ConsentSaysWhatIsChecked` | a speed, the drag at 20 kn, an unchecked number, the load parts or the words on saving are missing |
 | D | CLI preview | `WingCouncilCli_PreviewPrintsApprovedText` | the text, limits or speeds are missing in the text or JSON form |
@@ -311,27 +312,32 @@ The non-preset check needs a new design. The custom test foil has a root of 125 
 | AB-07, AB-11 | step 0 of the build, one change, with its class in the defect register. The recipe row reads "declared, not measured" | 1 |
 | AB-08 | ST r1c, not here | — |
 | AB-09 | authors by what was sent. The table shows a counted review for every draft with two and three seats | 6 |
-| AB-10 | drag at two stated speeds or more, only the upper range excused, all else blocks in its own words | 3 |
+| AB-10 | drag at two distinct measured speeds, including an added midpoint, at least one of them stated. Only an upper Reynolds exceedance alone excuses missing drag | 3 |
 
 **Step 0** starts within a day of the join of ST r2f. If it cannot, it becomes a round of its own.
 
-**DECISION NEEDED AB-12 (new). Does a review that was read from a file count for a promotion after a restart?**
-- Options: (a) no: the draft can be read and its source copied, and a promotion needs a new run; (b) yes, when this computer has a note of the report digest that it wrote at the seal, in the assistant folder; (c) yes, always.
-- Evidence: the file is unsigned, and both AI reads and the Data read refuse (c). Under (a) a person who closes the project overnight pays for a new run.
-- Recommendation: (b), one line for each run, and no secret in it. Fallback: (a).
+### The two answers to batch 25
 
-**DECISION NEEDED AB-13 (new). Does an added speed count for the two speeds with a drag?**
-- Options: (a) yes; (b) no.
-- Evidence: Ruling 417 D1 says "at least two stated speeds have a drag", and its own check says that the test prompt at 22 °C can be promoted. The prompt states 10 and 20 kn. Its 15 kn is added by Workbench. Drag is known at 10 and 15 kn. So under (b) the check of the ruling fails.
-- Recommendation and fallback: (a): at least two measured speeds, one of them stated.
+**A reopened review** (the Owner, batch 25). A reopened review counts only when its complete report bytes match a trusted local digest recorded exclusively by Workbench at live sealing. Import, opening and saving cannot create that record. Revalidate run status, authorship, delivery, verdict and setup, and measure again locally. Otherwise the review is history only. On screen a review that does not count reads "Saved in this file, not received here." The note is one line for each run in the assistant folder, outside the project, with no secret in it. If it is lost, the review is history.
+
+**The two speeds with a drag** (the Owner, batch 25). At least two measured speeds have a drag, and at least one of them is stated. An added speed lies inside the stated range and is marked as added. Trim and the cavitation screen pass at every measured speed, stated or added.
 
 ### Taken in another form, or not taken
 
 - **A declared parent list, with a rule for a bad one** (AI). Not needed: the send log decides. The reply has no parent field.
 - **The nearest earlier draft by changed lines** (AI). Left out: under the send rule a near copy cannot get a wrong review.
 - **Angles outside ±6° block** (hydrodynamics). The product keeps ±6° as a note and refuses outside −12° to 14.5° (`IPolarSource.cs`). The envelope of 10° from zero lift blocks here as well. The note is shown.
-- **The session hash covers the ids of the rows** (Data). The other Data read asks for rows outside the hash. The row digest finds a swap, and the decision row finds a missing review.
+- **The session hash covers the ids of the rows** (Data). The other Data read asks for rows outside the hash. Row order carries no meaning. Resolve each review by run id and verify its report digest against the decision record. `ProjectReviews_AppendOnly` rejects replacement and proves that reordering never changes which review a turn opens.
 
 ### Not verified
 
 No product code was written, and no check of the table exists. The sharing rule, the time of the full check and the size of a review request are designed, not measured. No draft from a model was measured. `SectionTier` was run on recipe wings only. The words were not shown to a person.
+
+### For the build read
+
+The second reads asked for these. None blocks the design.
+
+- **AI Systems.** `CouncilReview_ReopenRequiresLocalSeal` covers substituted reports, missing notes and imported reviews. Replay hostile drafts that lead the only reviewer to answer `no-objection`.
+- **Data and Persistence.** A damaged row keeps its bytes over save and reopen. A first save with no file on the disk.
+- **Computational geometry.** Faults in the transform that both paths share. The least radius on x64 and on ARM64.
+- **Hydrodynamics.** A drag that is missing on one side only. Roots other than 115 mm.

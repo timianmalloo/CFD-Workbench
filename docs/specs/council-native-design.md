@@ -76,10 +76,10 @@ Use Studio typography, selectable wrapping text, existing status and warning bru
 | L9 | One function says whether a draft can be promoted, and why not. Every surface shows its reasons. | Two surfaces give different reasons. A number in a model's answer changes the result. |
 | L10 | The preview shows the change from the open wing. The promotion is a separate act of the person. It commits the previewed bytes as one revision. | A run, a consent or a preview changes the wing. Undo does not restore the earlier bytes. |
 | L11 | If the open wing changed after the preview, the promotion refuses and offers a new preview. | The edits made meanwhile are replaced without a new preview. |
-| L12 | A finished review is stored in the project and opens after a restart. Its numbers are shown as saved. A damaged review never stops the project from opening. | A changed number in the file makes a draft promotable. A damaged row locks the project. |
+| L12 | A finished review is stored in the project and opens after a restart. Its numbers are shown as saved. It counts for a promotion only on the computer that received it, after a new measurement. A damaged review never stops the project from opening. | A changed number in the file makes a draft promotable. A damaged row locks the project. |
 | L13 | The consent card shows the original text beside the redacted text when they differ. The CLI preview prints the approved text. A restored session keeps the text as it was written. | A person approves text that they could not compare. |
 | L14 | The run measures every speed that the person typed, as typed. Workbench does not move, drop or replace one. A speed that Workbench adds reads "added by Workbench". | The run holds 16 kn where 20 kn was typed. A typed speed has no row. An added speed reads "stated". |
-| L15 | A missing drag is excused only when every strip without drag is above the upper Reynolds limit of the drag data, and at least two speeds have a drag. It is then stated in one sentence at each place of the list below. | A strip under the range or outside its angles passes. A place shows "can be promoted" with no word on the drag. |
+| L15 | A missing drag is excused only when every strip without drag is above the upper Reynolds limit of the drag data, and at least two measured speeds have a drag, one of them stated. It is then stated in one sentence at each place of the list below. | A strip under the range or outside its angles passes. A place shows "can be promoted" with no word on the drag. |
 | L16 | At every speed the wing stays inside the limits of the method: 10° from zero lift, a local lift coefficient of 1.0, a sweep of 30°. | A strip outside a limit, or a limit that could not be read, passes. |
 | L17 | When no draft can be promoted, the top line says so, names the reason that most drafts share, and gives one next act. | The person must open each draft to learn why nothing can be promoted. |
 | L18 | A person can save a copy of the project without its reviews and can remove one review. | The only way to be rid of a review is an edit of the file. |
@@ -99,11 +99,11 @@ Stop works in steps 3 to 6 and keeps what is finished.
 
 ### What each speed shows, before sending and on every card and preview
 
-| Speed | Words for the test prompt |
+| Speed | Words for the test prompt, on the consent card. A card and a preview say "checked" |
 |---|---|
-| 10 kn | From your words "10kts to 20kts". Lift: checked. Cavitation: checked. Drag: checked. |
-| 15 kn | Added by Workbench, the middle of your range. Lift: checked. Cavitation: checked. Drag: checked. |
-| 20 kn | From your words "10kts to 20kts". Lift: checked. Cavitation: checked. Drag: not checked above 16.9 kn for a 115 mm root in 22 °C water. |
+| 10 kn | From your words "10kts to 20kts". Lift: will be checked. Cavitation: will be checked. Drag: will be checked. |
+| 15 kn | Added by Workbench, the middle of your range. Lift: will be checked. Cavitation: will be checked. Drag: will be checked. |
+| 20 kn | From your words "10kts to 20kts". Lift: will be checked. Cavitation: will be checked. Drag: will not be checked above 16.9 kn for a 115 mm root in 22 °C water. |
 | wind | "15kts to 25kts": wind. Not used as a foil speed. |
 
 The load line reads "90 kg rider + 8 kg gear, all carried by the front wing". A typed speed that cannot be measured reads "Not checked at all", with its cause. One typed speed is not enough: the card asks for a second one before anything is sent.
@@ -120,7 +120,7 @@ Under it, once on each card and preview:
 
 The detail line keeps the words of the hydrodynamics lens: "Re 1.18 million is above 1.0 million, the top of the checked range."
 
-It stands on the consent card, in the top line, in the 20 kn row of each card, in the preview for both wings, on the button, in the receipt, in the decision history, in a reopened review and in `wing explain`. It is never a tooltip or a closed row. No text says that a wing "passes at 20 kn". In the preview the change reads "No comparison at 20 kn: neither wing was checked there."
+It stands on the consent card, in the top line, in the 20 kn row of each card, in the preview for both wings, on the button, in the receipt, in the decision history, in a reopened review and in `wing explain`. It is never a tooltip or a closed row. No text says that a wing "passes at 20 kn". In the preview the change reads "Drag cannot be compared at 20 kn. Lift and cavitation were checked for both wings." The consent card uses the future tense: "will be checked".
 
 After the promotion, the wing's own readout shows a drag at another speed and angle. It names both, and shows no total when a strip has no drag (row AB-08, another round). Until that has joined, this readout does not stand beside a card or a preview.
 
@@ -143,6 +143,7 @@ After the promotion, the wing's own readout shows a drag at another speed and an
 | request changed | This review answers an earlier request. |
 | reopened | Saved review from `<date>`. Its values are shown as saved. |
 | saved by another version | Measured by an earlier version of Workbench. |
+| review from another computer | Saved in this file, not received here. |
 | damaged review | This review cannot be read. The project is not affected. |
 | not saved | This review was too large to save. It stays open until you close the project. |
 | stopped, incomplete, failed | the words of the present review states |

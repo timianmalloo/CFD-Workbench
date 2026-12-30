@@ -78,7 +78,7 @@ Eligibility and the state of a limit are derived at each read and never stored. 
 3. **Who may review** — Workbench, from its own log of what it sent. A model is never asked who its parents are.
 4. **Eligibility** — One pure function over one setup, one assessment and the counted reviews. A model can add an objection. It cannot add or remove a reason.
 5. **Promotion** — The person. `AuthoringSession` alone commits, over the revision that the preview named.
-6. **History** — The project file. It is unsigned. Neither a stored assessment nor, by default, a stored review gives authority (decision AB-12).
+6. **History** — The project file. It is unsigned. A stored assessment gives no authority. A stored review gives it only against the digest that this computer noted at the seal, outside the project.
 
 ### Authorship from what was sent
 
@@ -97,7 +97,7 @@ The packet may later hold a list `references`: a statement, its values and unit,
 The project gets a new optional top-level member `councils`: a list of rows with `runId`, `sessionId`, `turnId`, `savedUtc`, `reportBlake3`, the report bytes in base64 chunks, and `rowBlake3` over all of them.
 
 - **Outside the Studio record.** Several writers rebuild that record (`StudioWorkspaceView.axaml.cs`, `StudioVerb.cs`, session reset). A list beside it cannot be dropped by one of them. `AuthoringSession` owns it, as it owns the CFD runs. The session hash does not cover it.
-- **Append-only.** The same run and the same bytes again: no change. The same run with other bytes: refused. A new Studio session keeps the rows.
+- **Append-only.** The same run and the same bytes again: no change. The same run with other bytes: refused. A new Studio session keeps the rows. Row order carries no meaning. Resolve each review by run id and verify its report digest against the decision record. `ProjectReviews_AppendOnly` rejects replacement and proves that reordering never changes which review a turn opens.
 - **Isolation.** The reader takes the list as raw JSON and parses each row alone, with its own bounds and decoder. A row with a wrong shape, digest or chunk is "damaged", keeps its bytes at the next save, and never refuses the project. All other checks of the file stay as they are.
 - **Missing row.** The decision row of a council run names the run id and the report digest. If the row is gone, the turn says "This review is no longer in this file."
 - **What is stored.** Only the redacted, approved text, by a list of allowed fields. The brief request is never serialized, because it holds `RawUserPrompt` (`WingBriefModels.cs:19`).
@@ -119,5 +119,5 @@ The project gets a new optional top-level member `councils`: a list of rows with
 | The instruction text of a stage changes under the same version | The consent holds the digest of the text. A difference stops the send. |
 | A request is too large for a later round | The review reads incomplete, never "consent mismatch". The largest review request is measured in the build. |
 | Two windows, or an edit during the preview | The commit compares the accepted id under the session lock and refuses. |
-| A file from another person | Its numbers and reviews are history. |
+| A file from another person or computer | Its numbers and reviews are history. This computer holds no note of the seal. |
 | The limits reader or the compiler changes later | The stored rows are shown as they were read, with "Measured by an earlier version". They are not recomputed and not called damaged. |
