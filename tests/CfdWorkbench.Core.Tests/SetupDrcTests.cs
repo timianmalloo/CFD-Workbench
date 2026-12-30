@@ -139,7 +139,7 @@ internal static class SetupDrcTests
         Equal(decimal.Ceiling(wings.Max(w => w.Percent) * 100m) / 100m, (decimal)bound.Max);
         string spread = string.Create(CultureInfo.InvariantCulture,
             $"{wings.Length} published wings give thickness over root chord {Math.Round(wings.Min(w => w.Percent), 1, MidpointRounding.AwayFromZero)}-{Math.Round(wings.Max(w => w.Percent), 1, MidpointRounding.AwayFromZero)} %,");
-        Equal(true, bound.Source.Contains(spread, StringComparison.Ordinal));
+        Equal(true, Regex.IsMatch(bound.Source, "(?<![0-9])" + Regex.Escape(spread)));
         Equal(1, wings.Where(w => w.Percent > 12.2m).Select(w => w.Brand).Distinct().Count());
         Equal(true, bound.Source.Contains("all above 12.2 % one brand;", StringComparison.Ordinal));
         Equal("Inferred", bound.Confidence);

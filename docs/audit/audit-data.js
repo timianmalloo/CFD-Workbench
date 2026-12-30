@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T19:29:52Z",
+  "generated": "2026-12-30T19:33:02Z",
   "audit": [
     {
       "actor": null,
@@ -60077,6 +60077,26 @@ window.AUDIT_DATA = {
       "compiled": false,
       "goal": "The basis text reads as the lens ruled",
       "done_when": "red then green; check-docs and gates exit 0",
+      "tier": "T0",
+      "fan_out": 0
+    },
+    {
+      "id": "al-01MB4723FGC2EWFQ5BP5MVXTGV",
+      "shortname": "st-r5a-count-boundary",
+      "datetime": "2026-12-30T19:33:02Z",
+      "session": "st-r5a",
+      "prompt": "Astra condition: the table check accepts 144 published wings for 44",
+      "summary": "The count now needs a non-digit before it; red with a planted 144, green restored.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The check matches the whole count",
+      "done_when": "red with 144, green with 44",
       "tier": "T0",
       "fan_out": 0
     }
