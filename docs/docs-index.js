@@ -25542,14 +25542,14 @@ window.DOCS_INDEX = {
     {
       "id": "proof-optimizer-frozen-stiffness",
       "path": "docs/proof/optimizer-frozen-stiffness/README.md",
-      "title": "A default optimizer run with thickness frozen: how often it returns a softer wing, and what a gate with no slack would refuse",
+      "title": "A default optimizer run with thickness frozen: how often it returns a softer wing, and what the stiffness screen changes",
       "type": "proof-pack",
       "status": "active",
       "owner": "@pc-laptop-leader",
       "phase": "implement",
       "reviewBy": "",
       "reviewSuggested": [],
-      "summary": "On five fixtures in two tiers at the default 12 evaluations, one run of nine with a figure returns a softer wing (fr077-tapered, Estimator, tip deflection +4.37 %). A no-slack gate on the leading and trailing edges would refuse 21 of 99 sized evaluations and leaves no run with the starting wing alone.",
+      "summary": "Without the screen, one of nine default runs with a figure returns a softer wing (+4.37 %); with 48 Estimator or 24 VLM + strip evaluations, 19 of 25 returned candidates are softer, by up to 14.2 %. With the screen on a free leading or trailing edge, no run returns a softer wing and none ends with the starting wing alone.",
       "tags": [
         "optimizer",
         "stiffness",
@@ -25563,7 +25563,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ae519a9c94815db694074034fa9b275c22bf5eabe784ea671df1b702eb092259"
+      "sourceSha256": "d112ae13e4de06ceb3e56397539c8da4b90b4b2012e08a6e46aa687d940ae7f5"
     },
     {
       "id": "proof-p1-red-runs",
@@ -37009,5 +37009,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "b999677ca5500f43e364fdade9960da4e8653cb5b9f695cc8104903ba7d5da94"
+  "graphSha256": "872945d0c4c399a615d8073902df0f501af3d1cfe0edad523bc8434c4f96fc0f"
 };
