@@ -203,7 +203,7 @@ internal static class CfdRunLogTests
         }
     }
 
-    /// <summary>Ruling 414 D1: a second name here goes to the Owner, not into the list.</summary>
+    /// <summary>Ruling 414 D1 exempts nproc and Ruling 423 D1 the ps of the gate: a third name here goes to the Owner, not into the list.</summary>
     private static void ProcessesBeforeTheStartLine()
     {
         string root = NewRoot();

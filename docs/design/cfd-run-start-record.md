@@ -70,7 +70,7 @@ The record goes into the ledger first, as today, and `ended` follows when the wo
 the folder reads as interrupted: it is kept, not lost.
 
 **Before the start line** only `nproc` runs of the new run's own work (Ruling 414 D1): it reads, ends by its own limit, and runs before the case folder exists. A second name returns to the Owner.
-The gate's scan for an earlier run (section 4, point 7; Ruling 414 D4) also comes before it, and only when an earlier run is not known to be over.
+The gate's scan for an earlier run (section 4, point 7; Ruling 414 D4) also comes before it, and only when an earlier run is not known to be over. Its `ps` is exempt by name (Ruling 423 D1); a third name returns to the Owner.
 
 ## 3. Who holds the file, and what a reader may conclude
 **The owner is the holder of one byte-range lock** on the file, at a fixed offset far past its end. The writer opens the file for write, sharing read only, takes the lock before its first
