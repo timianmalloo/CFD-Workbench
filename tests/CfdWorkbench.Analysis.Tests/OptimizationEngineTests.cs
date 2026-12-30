@@ -1,7 +1,9 @@
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.Optimization;
+using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Studio;
+using CfdWorkbench.Core.WingDesign;
 using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
 
 namespace CfdWorkbench.Analysis.Tests;
@@ -39,6 +41,16 @@ internal static class OptimizationEngineTests
         Check("OptimizationCopy_StiffnessScreen_WordsInBasisNoteAndEnvelopes", T_Fr204_Words);
         Check("OptimizationProjection_StiffnessScreen_StoredEvidence", T_Fr204_StoredEvidence);
         Check("OptimizationService_StiffnessRefusals_ExactCount", T_Fr204_ExactCount);
+        Check("StiffnessScreen_Read_EveryRowInOrder_StoredApartFromInferred", T_Fr204_Reading);
+        Check("OptimizationEngine_StatedLimit_SofterThanTheStart_ReturnsWhatTheFloorRefuses", T_Fr204_LimitSofter);
+        Check("OptimizationEngine_StatedLimit_StifferThanTheStart_RefusesTheDesignAndTheRun", T_Fr204_LimitStiffer);
+        Check("OptimizationValidator_StatedLimit_RangeAndNotSizedRefusedInWords", T_Fr204_LimitRefusals);
+        Check("OptimizationEngine_StatedLimit_IsTheGoalSeekersValue", T_Fr204_OneValue);
+        Check("StiffnessScreen_BasisOne_PinsEveryInputOfTheSizing", T_Fr204_BasisPinned);
+        Check("OptimizationEngine_StoredRule_MissingOrOfAnotherLaminate_RunRefusedByName", T_Fr204_RuleRequired);
+        Check("OptimizationCopy_StatedLimit_WordsWithTheStartRoundedUp", T_Fr204_LimitWords);
+        Check("OptimizationCopy_StoredEstimatorRecord_NotJudgedFollowsTheEvidence", T_Fr204_StoredNotJudged);
+        Check("OptimizationValidator_StartingWingNotSized_RefusedBeforeQueue", T_Fr204_StartNotSizedPreview);
         Check("OptimizationEngine_FreeThicknessBesideDefaults_SofterCandidateNotReturned", T_Fr204_BesideDefaults);
         Check("OptimizationEngine_FreeThickness_NoSofterDesignAdmitted", T_Fr204_NoSofterAdmitted);
         Check("OptimizationEngine_FreeThickness_SizedByTheLargestPointLoad", T_Fr204_LargestLoad);
@@ -194,7 +206,7 @@ internal static class OptimizationEngineTests
         Require(estimator.CanQueue, $"the default limit lets the run go ahead: {estimator.RefusalCode}");
         Require(estimator.TierEnvelopeNote.Contains(held, StringComparison.Ordinal), $"and its setup carries the thickness statement: '{estimator.TierEnvelopeNote}'");
         var def = estimator.Definition!;
-        Require(OptimizationCopy.NotJudgedStatement(def.Tier, def.Constraints, def.Variables)?.Contains(held, StringComparison.Ordinal) == true,
+        Require(OptimizationCopy.StoredNotJudgedStatement(def)?.Contains(held, StringComparison.Ordinal) == true,
             "the result statement (progress, outcome, candidates) carries it too");
         var frozen = OptimizationValidator.BuildPreview(session, method, Request(water, pts, OptimizationValidator.BuildDefaultConstraints(), session) with { Tier = SweepRecords.TierEstimator });
         Require(!frozen.TierEnvelopeNote.Contains(held, StringComparison.Ordinal), "with thickness frozen there is nothing to state about it");
@@ -618,6 +630,7 @@ internal static class OptimizationEngineTests
         }
     }
 
+    /// <summary>A stored run as a build before OP r2b wrote it: its definition holds no stiffness rule.</summary>
     private static OptimizationExperiment StoredRun(string tier, params string?[] codes)
     {
         using var session = new AuthoringSession();
@@ -630,7 +643,7 @@ internal static class OptimizationEngineTests
         };
         var queued = new OptimizationService(session, method).Queue(
             OptimizationValidator.BuildPreview(session, method, request), "stored " + tier);
-        return queued with
+        return OptimizationRecords.Seal(queued with { Definition = queued.Definition with { StiffnessRule = null } }) with
         {
             Evaluations = codes.Select((code, index) => new OptimizationEvaluation(index, [], null, code is null, code,
                 code is null ? 1.0 : null, null, null, null, null, null, null, [], 0)).ToArray()
@@ -654,18 +667,300 @@ internal static class OptimizationEngineTests
                 Require(note.EndsWith($" {OptimizationCopy.StiffnessScreenStatement} Structure: not assessed.", StringComparison.Ordinal) &&
                     !note.Contains(unknown, StringComparison.Ordinal), $"{tier} reports the screen for {code}: '{note}'");
             }
-            var twist = run with { Definition = run.Definition with
-                { Variables = run.Definition.Variables.Select(v => v with { Frozen = v.Channel != "twist" }).ToArray() } };
+            var twist = OptimizationRecords.Seal(run with { Definition = run.Definition with
+                { Variables = run.Definition.Variables.Select(v => v with { Frozen = v.Channel != "twist" }).ToArray() } });
             Require(!OptimizationProjection.BuildPareto(twist).BasisNote.Contains("Stiffness screen:", StringComparison.Ordinal),
                 $"the {tier} twist-only record needs no screen");
         }
     }
 
+    /// <summary>OP r2b check 9. The run line of a stored Estimator record with free thickness: COPY-1165 says that softer designs are not
+    /// returned, so it stands only where a comparison is shown; a record made before the gate reads COPY-2164.</summary>
+    private static void T_Fr204_StoredNotJudged()
+    {
+        const string bending = "The bending limit is not judged in the Estimator tier, which has no strips: a design it keeps may bend the root more than the starting wing.";
+        const string compared = "Thickness is free. A design that bends more at the tip than the starting wing under the same load is not returned (beam estimate, solid section). Thickness at one station may still fall to its floor. Root bending and strength are not judged here.";
+        const string unknown = "Stiffness screen: not recorded for this run. This record does not show whether its designs were compared with the starting wing for bending at the tip.";
+        var frozen = StoredRun(SweepRecords.TierEstimator, null, "OPT-SECTION-DRAG-MISSING");
+        var free = OptimizationRecords.Seal(frozen with { Definition = frozen.Definition with
+            { Variables = frozen.Definition.Variables.Select(v => v.Channel == "thickness" ? v with { Frozen = false } : v).ToArray() } });
+        OptimizationExperiment Refused(string code) => free with { Evaluations = [free.Evaluations[0], free.Evaluations[1] with { RefusalCode = code }] };
+
+        void Reads(string expected, OptimizationExperiment record, string which)
+        {
+            string? line = OptimizationCopy.NotJudgedStatement(record);
+            Require(line == expected, $"{which}: '{line}'");
+        }
+        Reads($"{bending} {unknown}", free, "a record with no stiffness code shows no comparison");
+        Reads($"{bending} {compared}", Refused("OPT-STIFFNESS-DEFLECTION"), "a design refused as softer shows the comparison");
+        Reads($"{bending} {compared}", Refused("STIFFNESS-POLYGON"), "a design that could not be sized shows it too");
+        Reads($"{bending} {unknown}", free with { Evaluations = [] }, "a record not run yet has no rule either, and this build does not run it");
+        Reads($"{bending} {compared}", WithRule(free, Floor), "a stored relative floor needs no refusal to show the comparison");
+        Reads($"{bending} Thickness is free. A design that bends more at the tip than the stated limit of 2.5 % of the semispan is not returned (beam estimate, solid section, standard unidirectional carbon). It may bend more than the starting wing. Thickness at one station may still fall to its floor. Root bending and strength are not judged here.",
+            WithRule(free, Limit(2.5)), "a stated limit replaces the comparison (COPY-2166)");
+        Reads(bending, frozen, "with thickness frozen only the bending limit is named");
+    }
+
+    /// <summary>OP r2b check 5. A starting wing that cannot be sized is refused before it is queued, with its sizing code and both ways on
+    /// (COPY-2168). With twist and dihedral alone free nothing is sized, so that way on works.</summary>
+    private static void T_Fr204_StartNotSizedPreview()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        var defaults = OptimizationValidator.BuildDefaultVariables(session.Snapshot().Source);
+        int sized = 0;
+        OptimizationPreview Preview(IReadOnlyList<OptimizationVariable> variables) => OptimizationValidator.BuildPreview(session, method,
+            Request(water, pts, OptimizationValidator.BuildDefaultConstraints(), session) with { Variables = variables },
+            (_, _) => { sized++; throw new ContractError("STIFFNESS-POLYGON", "test"); });
+
+        var refused = Preview(defaults);
+        Require(!refused.CanQueue && refused.Definition is null && refused.RefusalCode == "STIFFNESS-POLYGON",
+            $"a starting wing that cannot be sized is not queued: {refused.CanQueue}, {refused.RefusalCode}");
+        Require(refused.RefusalMessage == "The starting wing cannot be sized for stiffness (STIFFNESS-POLYGON), so no design can be compared with it. Free only twist and dihedral, or start from a wing that can be sized.",
+            $"its words name the code and both ways on: '{refused.RefusalMessage}'");
+        sized = 0;
+        var twist = Preview(defaults.Select(v => v with { Frozen = v.Channel is not ("twist" or "dihedral") }).ToArray());
+        Require(twist.CanQueue && sized == 0, $"twist and dihedral alone need no sizing: {twist.RefusalCode}, sized {sized} times");
+    }
+
     private static void T_Fr204_ExactCount()
     {
-        var run = StoredRun(SweepRecords.TierEstimator, null, "OPT-STIFFNESS-DEFLECTION", "STIFFNESS-POLYGON", "OPT-SECTION-DRAG-MISSING");
-        var outcome = new OptimizationRunOutcome(run, "budget-exhausted", 4, 1, 0, false, false, 0, null);
-        Require(outcome.StiffnessRefusals == 2, $"expected two stiffness refusals, got {outcome.StiffnessRefusals}");
+        // Two of one kind and one of the other: neither a sum nor one number for both can pass.
+        var run = StoredRun(SweepRecords.TierEstimator, null, "OPT-STIFFNESS-DEFLECTION", "STIFFNESS-POLYGON", "OPT-SECTION-DRAG-MISSING", "OPT-STIFFNESS-DEFLECTION");
+        foreach (var (record, than) in new[] { (run, "the starting wing"), (WithRule(run, Floor), "the starting wing"), (WithRule(run, Limit(2.5)), "the stated limit") })
+        {
+            Require(StiffnessScreen.Count(record) == new StiffnessRefusals(2, 1), $"two over the rule and one not sized: {StiffnessScreen.Count(record)}");
+            string? words = OptimizationCopy.StiffnessRefusalStatement(record);
+            Require(words == $"Refused for stiffness: 2 bent more at the tip than {than}; 1 could not be sized.", $"in words: '{words}'");
+        }
+        var silent = run with { Evaluations = [run.Evaluations[0]] };
+        Require(StiffnessScreen.Count(silent) is null && OptimizationCopy.StiffnessRefusalStatement(silent) is null, "a record that shows no screen has no count, not a zero");
+        Require(StiffnessScreen.Count(WithRule(silent, Floor)) == new StiffnessRefusals(0, 0), "a stored rule with no refusal counts zero");
+    }
+
+    private static readonly OptimizationStiffnessRule Floor = new("relative-floor", "one-g-max-point-load/1");
+
+    private static OptimizationStiffnessRule Limit(double percent) => new("stated-limit", "one-g-max-point-load/1", percent, "monolithic_spar", "ud-sm-carbon-135");
+
+    private static OptimizationExperiment WithRule(OptimizationExperiment record, OptimizationStiffnessRule? rule) =>
+        OptimizationRecords.Seal(record with { Definition = record.Definition with { StiffnessRule = rule } });
+
+    /// <summary>OP r2b check 1c. The rows of the design, section 4, in their order; the stored rule is never the inferred one.</summary>
+    private static void T_Fr204_Reading()
+    {
+        var older = StoredRun(SweepRecords.TierEstimator, null, "OPT-SECTION-DRAG-MISSING");
+        var softer = older with { Evaluations = [older.Evaluations[0], older.Evaluations[1] with { RefusalCode = "OPT-STIFFNESS-DEFLECTION" }] };
+        OptimizationExperiment TwistOnly(OptimizationExperiment record) => OptimizationRecords.Seal(record with { Definition = record.Definition with
+            { Variables = record.Definition.Variables.Select(v => v with { Frozen = v.Channel != "twist" }).ToArray() } });
+        void Reads(OptimizationExperiment record, OptimizationStiffnessRule? stored, StiffnessScreenState state, string which)
+        {
+            var reading = StiffnessScreen.Read(record);
+            Require(reading == new StiffnessReading(stored, state), $"{which}: {reading}");
+        }
+        var limited = WithRule(softer, Limit(2.5));
+        Reads(limited with { Definition = limited.Definition with { StiffnessRule = Limit(9.5) } }, null, StiffnessScreenState.NotRecorded, "1, an edited rule is not stated");
+        Reads(WithRule(older, Floor), Floor, StiffnessScreenState.RelativeFloor, "2, a stored floor");
+        Reads(limited, Limit(2.5), StiffnessScreenState.StatedLimit, "3, a stored limit");
+        Reads(TwistOnly(softer), null, StiffnessScreenState.NotNeeded, "4, twist alone, whatever its codes");
+        Reads(softer, null, StiffnessScreenState.RelativeFloor, "5, inferred from a code, and not stored");
+        Reads(older, null, StiffnessScreenState.NotRecorded, "6, nothing shows it");
+    }
+
+    /// <summary>The default Estimator run of the wing whose search meets softer designs, with a limit or without.</summary>
+    private static OptimizationPreview TaperedPreview(AuthoringSession session, IWingMethod method, double? limit, bool freeThickness = false,
+        Func<byte[], StiffnessSpecInput, StiffnessSizingResult>? size = null)
+    {
+        byte[] tapered = File.ReadAllBytes(Path.Combine(StripFixtureTests.RepoRoot(), "docs", "proof", "fr077-speed-range", "tapered.foil"));
+        session.Open(FoilSource.MaterializeIds(FoilSource.Parse(tapered)), Guid.NewGuid().ToString("D"), false);
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        var variables = OptimizationValidator.BuildDefaultVariables(session.Snapshot().Source)
+            .Select(v => freeThickness && v.Channel == "thickness" ? v with { Frozen = false } : v).ToArray();
+        return OptimizationValidator.BuildPreview(session, method, new OptimizationDraftRequest("limit", SweepRecords.TierEstimator, water, pts,
+            OptimizationValidator.BuildDefaultObjectives(pts), OptimizationValidator.BuildDefaultConstraints(), variables, "nominal", 12, 600.0, 42,
+            MaxTipDeflectionPercentSemispan: limit), size ?? StiffnessSizingEngine.Evaluate);
+    }
+
+    /// <summary>OP r2b checks 1 and 2. A limit softer than the starting wing stands in place of the relative floor: the run returns a wing
+    /// that the floor refuses, inside the limit. The record names the rule, and the stored text of a candidate does not hold its value.</summary>
+    private static void T_Fr204_LimitSofter()
+    {
+        var method = new ProductWingMethod();
+        using var session = new AuthoringSession();
+        var preview = TaperedPreview(session, method, 0.0987);
+        Require(preview.CanQueue && preview.Definition!.StiffnessRule == Limit(0.0987), $"the definition names the stated limit: {preview.RefusalCode} {preview.Definition?.StiffnessRule}");
+        byte[] baseline = session.Snapshot().Source;
+        double start = TipDeflectionPercent(baseline, preview.Definition!);
+        var service = new OptimizationService(session, method);
+        var outcome = service.RunAsync(service.Queue(preview, "limit").Id).GetAwaiter().GetResult();
+        double[] returned = outcome.Experiment.Candidates.Select(c => TipDeflectionPercent(OptimizationRecords.DecodeChunks(c.FoilDslBase64Chunks), preview.Definition!)).ToArray();
+        Require(returned.Any(d => d > start * (1 + 1e-6)) && returned.All(d => d <= 0.0987), $"a softer wing inside the limit is returned: {string.Join(", ", returned)} % against the start's {start} %");
+        using var thick = new AuthoringSession();
+        var free = new OptimizationService(thick, method);
+        var stored = free.RunAsync(free.Queue(TaperedPreview(thick, method, 0.0987, freeThickness: true), "text").Id).GetAwaiter().GetResult().Experiment.Candidates;
+        Require(stored.Count > 0 && stored.All(c => c.ProvenanceSummary.Contains("than the stated limit is not returned", StringComparison.Ordinal)
+            && !c.ProvenanceSummary.Contains("0.0987", StringComparison.Ordinal)), $"the stored text names the rule and not its value: '{stored.FirstOrDefault()?.ProvenanceSummary}'");
+
+        using var plain = new AuthoringSession();
+        var floor = TaperedPreview(plain, method, null).Definition!;
+        Require(floor.StiffnessRule == Floor, $"with no limit the definition names the relative floor: {floor.StiffnessRule}");
+        var softest = outcome.Experiment.Candidates.MaxBy(c => TipDeflectionPercent(OptimizationRecords.DecodeChunks(c.FoilDslBase64Chunks), floor))!;
+        var (refused, _) = new OptimizationEngine(method).EvaluateVector(1, plain.Snapshot().Source, floor, outcome.Experiment.Evaluations[softest.EvaluationIndex].Vector, null, null, null);
+        Require(refused.RefusalCode == "OPT-STIFFNESS-DEFLECTION", $"the relative floor refuses that wing: {refused.RefusalCode}");
+    }
+
+    /// <summary>OP r2b checks 3 and 4. L &lt; d &lt; s: the relative floor admits the design d and the limit L refuses it. In a run such a
+    /// limit is under the starting wing s, so nothing is queued, and the engine evaluates nothing either.</summary>
+    private static void T_Fr204_LimitStiffer()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var definition = FreeThickness(session, method) with { Tier = SweepRecords.TierEstimator };
+        byte[] baseline = session.Snapshot().Source;
+        double[] thicker = ThicknessAt(definition, v => v.BaselineValue + 0.2 * (v.UpperBound - v.BaselineValue));
+        double s = TipDeflectionPercent(baseline, definition), d = TipDeflectionPercent(Patched(baseline, definition, thicker), definition), limit = d - (s - d) / 2;
+        Require(0 < limit && limit < d && d < s, $"fixture: {limit} < {d} < {s}");
+        var engine = new OptimizationEngine(method);
+        Require(engine.EvaluateVector(1, baseline, definition, thicker, null, null, null).Evaluation.Feasible, "the relative floor admits the design");
+        var limited = definition with { StiffnessRule = Limit(limit) };
+        var (refused, _) = engine.EvaluateVector(1, baseline, limited, thicker, null, null, null);
+        Require(!refused.Feasible && refused.RefusalCode == "OPT-STIFFNESS-DEFLECTION", $"the limit refuses it: {refused.Feasible}, {refused.RefusalCode}");
+
+        int evaluated = 0;
+        try
+        {
+            engine.Run(baseline, limited, _ => evaluated++);
+            throw new Exception("a starting wing over the limit was searched");
+        }
+        catch (ContractError ex) when (ex.Code == "OPT-STIFFNESS-LIMIT-START") { }
+        Require(evaluated == 0, $"nothing is evaluated: {evaluated}");
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        var preview = OptimizationValidator.BuildPreview(session, method, Request(water, pts, OptimizationValidator.BuildDefaultConstraints(), session) with
+            { Variables = definition.Variables, MaxTipDeflectionPercentSemispan = 0.25 });
+        Require(!preview.CanQueue && preview.Definition is null && preview.RefusalCode == "OPT-STIFFNESS-LIMIT-START", $"and nothing is queued: {preview.RefusalCode}");
+        Require(preview.RefusalMessage == "The starting wing bends 0.48 % of the semispan at the tip, more than the limit you set, 0.25 % (beam estimate: solid section, standard unidirectional carbon, a fixed load of 882.9 N spread as an ellipse). The run did not start. Change or clear the limit, or start from a wing that bends less.",
+            $"in words, with the start's 0.4744 rounded up: '{preview.RefusalMessage}'");
+        var admitted = OptimizationValidator.BuildPreview(session, method, Request(water, pts, OptimizationValidator.BuildDefaultConstraints(), session) with
+            { Variables = definition.Variables, MaxTipDeflectionPercentSemispan = 0.48 });
+        Require(admitted.CanQueue, $"the shown value typed back is admitted: {admitted.RefusalCode}");
+    }
+
+    /// <summary>OP r2b checks 5 and 7.</summary>
+    private static void T_Fr204_LimitRefusals()
+    {
+        var method = new ProductWingMethod();
+        foreach (double bad in new[] { 0.0, -1.0, double.NaN, double.PositiveInfinity })
+        {
+            using var session = new AuthoringSession();
+            var refused = TaperedPreview(session, method, bad, freeThickness: true);
+            Require(!refused.CanQueue && refused.RefusalCode == "OPT-STIFFNESS-LIMIT-RANGE" &&
+                refused.RefusalMessage == "The stiffness limit is a tip deflection in percent of the semispan. Enter a number above 0, or leave it empty.",
+                $"{bad} is no limit: {refused.RefusalCode} '{refused.RefusalMessage}'");
+            Require(!refused.TierEnvelopeNote.Contains("Thickness is free", StringComparison.Ordinal), $"and nothing is said of a rule: '{refused.TierEnvelopeNote}'");
+        }
+        using var unsized = new AuthoringSession();
+        var preview = TaperedPreview(unsized, method, 2.0, size: (_, _) => throw new ContractError("STIFFNESS-POLYGON", "test"));
+        Require(!preview.CanQueue && preview.RefusalCode == "STIFFNESS-POLYGON" &&
+            preview.RefusalMessage == "The starting wing cannot be sized for stiffness (STIFFNESS-POLYGON), so your limit cannot be checked. Clear the limit and free only twist and dihedral, or start from a wing that can be sized.",
+            $"a limit on a wing that cannot be sized: {preview.RefusalCode} '{preview.RefusalMessage}'");
+    }
+
+    /// <summary>OP r2b check 6. The goal seeker's stored value for a wing is the one that the optimizer compares with a limit, to the last
+    /// bit, for one load and one laminate.</summary>
+    private static void T_Fr204_OneValue()
+    {
+        var brief = WingBriefCompiler.Compile(new WingBriefRequest("downwind", 1050.0, null, null, [9.5, 14.0, 19.5], 0.45, 1.10, 0.106));
+        var report = new MultiFidelityGoalSeeker().Run(new WingGoalSeekRequest(brief, new OfflineWingStrategist().Strategize(brief, 2), 1, 300, 42, true, 1000.0));
+        var candidate = report.Candidates.First(c => c.MaxDeflectionPercentSpan is not null);
+        byte[] wing = OptimizationRecords.DecodeChunks([.. candidate.FoilDslBase64Chunks]);
+        using var session = new AuthoringSession();
+        session.Open(wing, Guid.NewGuid().ToString("D"), false);
+        double seeker = candidate.MaxDeflectionPercentSpan!.Value;
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        var points = pts.Select(p => p with { RequiredLoadN = brief.LoadN }).ToArray();
+        OptimizationPreview At(double limit) => OptimizationValidator.BuildPreview(session, FastVlmMethod(),
+            Request(water, points, OptimizationValidator.BuildDefaultConstraints(), session) with { MaxTipDeflectionPercentSemispan = limit });
+        Require(At(seeker).CanQueue, $"a limit of the seeker's value {seeker:R} admits its wing: {At(seeker).RefusalMessage}");
+        Require(At(Math.BitDecrement(seeker)).RefusalCode == "OPT-STIFFNESS-LIMIT-START", $"the next smaller number does not: {At(Math.BitDecrement(seeker)).RefusalCode}");
+    }
+
+    /// <summary>OP r2b, data lens C2. What the stored name one-g-max-point-load/1 stands for. If this fails, the basis needs a new value:
+    /// stored limits were stated for these inputs.</summary>
+    private static void T_Fr204_BasisPinned()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var definition = FreeThickness(session, method);
+        definition = definition with { OperatingPoints = [definition.OperatingPoints[0] with { RequiredLoadN = 500 }, definition.OperatingPoints[1] with { RequiredLoadN = 900 }] };
+        foreach (var rule in new[] { Floor, Limit(5.0) })
+        {
+            var specs = new List<StiffnessSpecInput>();
+            new OptimizationEngine(method) { Size = (bytes, spec) => { specs.Add(spec); return StiffnessSizingEngine.Evaluate(bytes, spec); } }
+                .EvaluateVector(0, session.Snapshot().Source, definition with { StiffnessRule = rule }, ThicknessAt(definition, v => v.BaselineValue), null, null, null);
+            Require(specs.Count > 0 && specs.All(s => s is { Construction: "monolithic_spar", LaminateId: "ud-sm-carbon-135", FiberBiasDeg: 0.0, TotalLoadNewtons: 900.0,
+                AerodynamicCenterFraction: 0.25, ElasticAxisFraction: 0.25, LoadShape: "elliptic" }), $"{rule.Rule}: {string.Join("; ", specs)}");
+        }
+        var sized = StiffnessSizingEngine.Evaluate(session.Snapshot().Source, new StiffnessSpecInput("monolithic_spar", "ud-sm-carbon-135", 0.0, 900.0));
+        Require(sized.OneG.LoadFactor == 1.0, $"load factor 1: {sized.OneG.LoadFactor}");
+    }
+
+    /// <summary>OP r2b check 10. The engine applies the stored rule and decides none: with a rule missing, or stated for another laminate or
+    /// construction, it refuses the run by name and evaluates nothing.</summary>
+    private static void T_Fr204_RuleRequired()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var definition = FreeThickness(session, method);
+        var service = new OptimizationService(session, method);
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        var queued = service.Queue(OptimizationValidator.BuildPreview(session, method, Request(water, pts, OptimizationValidator.BuildDefaultConstraints(), session)
+            with { Variables = definition.Variables }), "rule");
+        foreach (var (rule, code, words) in new (OptimizationStiffnessRule?, string, string)[]
+        {
+            (null, "OPT-STIFFNESS-RULE-MISSING", "This optimization was queued by an older version and does not record its stiffness rule. Queue it again as a new optimization to run it."),
+            (Limit(5.0) with { LaminateId = "e-glass-40" }, "OPT-STIFFNESS-BASIS", "This optimization states its stiffness limit for monolithic_spar in e-glass-40. This version sizes only monolithic_spar in ud-sm-carbon-135, so it does not run it."),
+            (Limit(5.0) with { Construction = "skin_over_core" }, "OPT-STIFFNESS-BASIS", "This optimization states its stiffness limit for skin_over_core in ud-sm-carbon-135. This version sizes only monolithic_spar in ud-sm-carbon-135, so it does not run it.")
+        })
+        {
+            var record = WithRule(queued, rule) with { Id = Guid.NewGuid().ToString("D"), SeriesId = Guid.NewGuid().ToString("D") };
+            session.RecordOptimization(record);
+            try
+            {
+                service.RunAsync(record.Id).GetAwaiter().GetResult();
+                throw new Exception($"{code}: the run went ahead");
+            }
+            catch (ContractError ex) when (ex.Code == code) { Require(ex.Reason == words, $"{code}: '{ex.Reason}'"); }
+            Require(session.ReadOptimizations().Single(o => o.Experiment.Id == record.Id).Experiment.Evaluations.Count == 0, $"{code}: nothing is evaluated");
+        }
+    }
+
+    /// <summary>OP r2b check 11 and the words of the structures lens: the setup, the basis note, and a record whose start cannot be derived.</summary>
+    private static void T_Fr204_LimitWords()
+    {
+        using var session = new AuthoringSession();
+        var method = new ProductWingMethod();
+        var preview = TaperedPreview(session, method, 0.5, freeThickness: true);
+        const string setup = " The starting wing bends 0.09 % in this estimate; your limit is 0.5 %. A design may bend up to the limit. Thickness is free. Under this limit it may fall to its floor. Individual sections may become thinner even when tip deflection stays unchanged.";
+        Require(preview.CanQueue && preview.TierEnvelopeNote.EndsWith(setup, StringComparison.Ordinal), $"the setup shows the start beside the limit: '{preview.TierEnvelopeNote}'");
+        Require(!preview.TierEnvelopeNote.Contains("than the starting wing under the same load is not returned", StringComparison.Ordinal), "COPY-1165 is not said under a stated limit");
+        using var other = new AuthoringSession();
+        Require(TaperedPreview(other, method, 0.5).TierEnvelopeNote.EndsWith("A design may bend up to the limit.", StringComparison.Ordinal), "with thickness frozen nothing is said of it");
+
+        var queued = new OptimizationService(session, method).Queue(preview, "words");
+        string Words(string start) => $" Stiffness limit: a design that bends more than 0.5 % of the semispan at the tip is not returned (beam estimate: solid section, standard unidirectional carbon, a fixed load of 882.9 N spread as an ellipse). {start} A person gave this limit for the run; the tool did not choose it and does not judge it. It replaces the comparison with the starting wing, so a design may bend more than the starting wing. Structure: not assessed.";
+        string basis = OptimizationProjection.BuildPareto(queued, null, session.AcceptedSourceOf).BasisNote;
+        Require(basis.EndsWith(Words("The starting wing bends 0.09 % in the same estimate."), StringComparison.Ordinal), $"the basis note: '{basis}'");
+        string without = OptimizationProjection.BuildPareto(queued, null, _ => null).BasisNote;
+        Require(without.EndsWith(Words("The starting wing's value in this estimate is not recorded."), StringComparison.Ordinal), $"no source, no value: '{without}'");
+
+        string Shown(double start, double limit) => OptimizationCopy.LimitPreviewStatement(start, limit, false).Split(' ')[4];
+        foreach (var (start, limit, shown) in new[] { (1.4811290080069264, 2.0, "1.49"), (1.48, 2.0, "1.48"), (1.10, 1.10, "1.10"), (1.4811290080069264, 1.485, "1.482"), (0.0012, 2.0, "0.01") })
+            Require(Shown(start, limit) == shown, $"{start} beside {limit} shows {shown}: {Shown(start, limit)}");
+        Require(double.Parse(Shown(1.4811290080069264, 1.4811290080069264), System.Globalization.CultureInfo.InvariantCulture) >= 1.4811290080069264, "never less than the wing");
     }
 
     private static void T_Opt02_SinglePointAndDrela()

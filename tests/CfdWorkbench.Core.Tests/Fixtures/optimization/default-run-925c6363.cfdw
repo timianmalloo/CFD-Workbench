@@ -1,0 +1,963 @@
+{
+  "format": "cfdw-project-2",
+  "projectId": "4cd6f901-e172-42e8-823a-0a74796b540b",
+  "sources": [
+    {
+      "id": "373a939f589354724f8b0a58d5c3707562831fe3fc0caf356a0990708c2bda64",
+      "utf8Base64Chunks": [
+        "Zm9pbGRzbCAiNC4wIgojIExhbmd1YWdlIGNvbmZvcm1hbmNlIGZpeHR1cmU6IGEgbWFudWZhY3R1cmVkIHNlY3Rpb24sIG5vdCBhIGNhdGFsb2cgTkFDQSBmb2lsLgpmb2lsICJCYXNpYyBmb2lsIiB7CiAgdW5pdHMgbW0KICBoYWxmX3NwYW4gNDUwIG1tCiAgZXZhbHVhdG9yICJjZmR3LWN2IiAiMiIKICBzeW1tZXRyeSBtaXJyb3JfeQogIHBsYW5mb3JtIHsKICAgIGxlYWRpbmcgY3YgeyBkZWdyZWUgMyBrbm90cyBbMCwgMCwgMCwgMCwgMC4yNSwgMC41LCAwLjc1LCAxLCAxLCAxLCAxXSBwb2ludHMgWygwLCAwKSwgKDAuMSwgMCksICgwLjMsIDApLCAoMC41LCAwKSwgKDAuNywgMCksICgwLjksIDApLCAoMSwgMCldIGlkcyBbImN2LTAiLCAiY3YtMSIsICJjdi0yIiwgImN2LTMiLCAiY3YtNCIsICJjdi01IiwgImN2LTYiXSB9CiAgICB0cmFpbGluZyBjdiB7IGRlZ3JlZSAzIGtub3RzIFswLCAwLCAwLCAwLCAwLjI1LCAwLjUsIDAuNzUsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDEyMCksICgwLjEsIDEyMCksICgwLjMsIDEyMCksICgwLjUsIDEyMCksICgwLjcsIDEyMCksICgwLjksIDEyMCksICgxLCAxMjApXSBpZHMgWyJjdi0wIiwgImN2LTEiLCAiY3YtMiIsICJjdi0zIiwgImN2LTQiLCAiY3YtNSIsICJjdi02Il0gfQogIH0KICBkaWhlZHJhbCBjdiB7IGRlZ3JlZSAzIGtub3RzIFswLCAwLCAwLCAwLCAwLjI1LCAwLjUsIDAuNzUsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDApLCAoMC4xLCAwKSwgKDAuMywgMCksICgwLjUsIDApLCAoMC43LCAwKSwgKDAuOSwgMCksICgxLCAwKV0gaWRzIFsiY3YtMCIsICJjdi0xIiwgImN2LTIiLCAiY3YtMyIsICJjdi00IiwgImN2LTUiLCAiY3YtNiJdIH0KICB0d2lzdCBjdiB7IGRlZ3JlZSAzIGtub3RzIFswLCAwLCAwLCAwLCAwLjI1LCAwLjUsIDAuNzUsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDApLCAoMC4xLCAwKSwgKDAuMywgLTAuMjUpLCAoMC41LCAtMC41KSwgKDAuNywgLTEpLCAoMC45LCAtMS41KSwgKDEsIC0yKV0gaWRzIFsiY3YtMCIsICJjdi0xIiwgImN2LTIiLCAiY3YtMyIsICJjdi00IiwgImN2LTUiLCAiY3YtNiJdIH0KICB0aGlja25lc3MgY3YgeyBkZWdyZWUgMyBrbm90cyBbMCwgMCwgMCwgMCwgMC4yNSwgMC41LCAwLjc1LCAxLCAxLCAxLCAxXSBwb2ludHMgWygwLCAwLjEyKSwgKDAuMSwgMC4xMiksICgwLjMsIDAuMTIpLCAoMC41LCAwLjEyKSwgKDAuNywgMC4xMiksICgwLjksIDAuMTIpLCAoMSwgMC4xMildIGlkcyBbImN2LTAiLCAiY3YtMSIsICJjdi0yIiwgImN2LTMiLCAiY3YtNCIsICJjdi01IiwgImN2LTYiXSB9CiAgcHJvZmlsZXMgewogICAgcHJvZmlsZSAic2VjdGlvbi1hIiB7CiAgICAgIHVwcGVyIGN2IHsgZGVncmVlIDUga25vdHMgWzAsIDAsIDAsIDAsIDAsIDAsIDAuMzMzMzMzMzMzMzMzMzMzMywgMC42NjY2NjY2NjY2NjY2NjY2LCAxLCAxLCAxLCAxLCAxLCAxXSBwb2ludHMgWygwLCAwKSwgKDAsIDAuMDI1KSwgKDAuMTUsIDAuMDU1KSwgKDAuMzUsIDAuMDY1KSwgKDAuNTUsIDAuMDUpLCAoMC43NSwgMC4wMyksICgwLjksIDAuMDEpLCAoMSwgMCldIGlkcyBbImN2LTAiLCAiY3YtMSIsICJjdi0yIiwgImN2LTMiLCAiY3YtNCIsICJjdi01IiwgImN2LTYiLCAiY3YtNyJdIH0KICAgICAgbG93ZXIgY3YgeyBkZWdyZWUgNSBrbm90cyBbMCwgMCwgMCwgMCwgMCwgMCwgMC4zMzMzMzMzMzMzMzMzMzMzLCAwLjY2NjY2NjY2NjY2NjY2NjYsIDEsIDEsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDApLCAoMCwgLTAuMDI1KSwgKDAuMTUsIC0wLjA1NSksICgwLjM1LCAtMC4wNjUpLCAoMC41NSwgLTAuMDUpLCAoMC43NSwgLTAuMDMpLCAoMC45LCAtMC4wMSksICgxLCAwKV0gaWRzIFsiY3YtMCIsICJjdi0xIiwgImN2LTIiLCAiY3YtMyIsICJjdi00IiwgImN2LTUiLCAiY3YtNiIsICJjdi03Il0gfQogICAgfQogIH0KICBzZWN0aW9ucyB7IGF0IHJvb3QgcHJvZmlsZSAic2VjdGlvbi1hIiBhdCB0aXAgcHJvZmlsZSAic2VjdGlvbi1hIiB9Cn0K"
+      ]
+    }
+  ],
+  "designs": [
+    {
+      "id": "2ae8872a-7ad4-4fb2-94e1-482a2914d99b",
+      "parent": null,
+      "surfaceHash": "f4181fe578502e1ad24c4a6d7935adc7a46710535f761b112157dddb2aaaf9ae",
+      "evaluator": "cfdw-cv/2"
+    }
+  ],
+  "accepted": [
+    {
+      "id": "0537f6ff-8fa9-4f86-9b6a-5d14dd1273a2",
+      "parent": null,
+      "sourceId": "373a939f589354724f8b0a58d5c3707562831fe3fc0caf356a0990708c2bda64",
+      "designId": "2ae8872a-7ad4-4fb2-94e1-482a2914d99b",
+      "operationId": "40a3133b-e1d3-4ecf-aed9-fce5e4bfd1e9",
+      "edit": null
+    }
+  ],
+  "cursors": [
+    {
+      "sequence": 0,
+      "target": "0537f6ff-8fa9-4f86-9b6a-5d14dd1273a2",
+      "reason": "open",
+      "operationId": "40a3133b-e1d3-4ecf-aed9-fce5e4bfd1e9"
+    }
+  ],
+  "recovery": null,
+  "optimizations": [
+    {
+      "id": "f555ba9b-422d-4b73-8d89-ef8e73897566",
+      "seriesId": "0405a040-79d7-41be-8df4-9329b19c19a1",
+      "version": 1,
+      "parentExperimentId": null,
+      "name": "CLI multipoint optimization",
+      "definitionHash": "d948ff6183e4977f1ea7eb5d27d7d889db039d807dec540fe3fcd6e6be8892ac",
+      "definition": {
+        "tier": "estimator",
+        "algorithm": "pattern-nelder-mead",
+        "designRef": {
+          "acceptedId": "0537f6ff-8fa9-4f86-9b6a-5d14dd1273a2",
+          "surfaceHash": "f4181fe578502e1ad24c4a6d7935adc7a46710535f761b112157dddb2aaaf9ae"
+        },
+        "goalStateRef": null,
+        "water": {
+          "temperatureC": 15,
+          "salinityGPerKg": 35.16504,
+          "rho": 1026.021,
+          "nu": 1.1892E-06,
+          "pv": 1670.9,
+          "source": "ITTC 7.5-02-01-03 Rev 03",
+          "tableHash": "fca86591cf575f50c0c17ca6de8dac6372d0c2baaa40f7711d184c2b6e154480"
+        },
+        "method": {
+          "id": "cfdw.estimator.wing",
+          "version": "1.0.0",
+          "order": 0
+        },
+        "settingsHash": "36b514a26c889fb9e9ea5d0d18f95e8e7da5044fbc8328492df44eb714696fdb",
+        "operatingPoints": [
+          {
+            "id": "P1",
+            "label": "Take-off (12.6 kn)",
+            "speedMetersPerSecond": 6.5,
+            "hRefMeters": 0.5,
+            "datum": "root LE",
+            "pAtm": 101325,
+            "requiredLoadN": 882.9
+          },
+          {
+            "id": "P2",
+            "label": "Cruise (18 kn)",
+            "speedMetersPerSecond": 9.26,
+            "hRefMeters": 0.5,
+            "datum": "root LE",
+            "pAtm": 101325,
+            "requiredLoadN": 882.9
+          }
+        ],
+        "objectives": [
+          {
+            "pointId": "P1",
+            "metric": "drag-ratio",
+            "weight": 0.5,
+            "basis": "Dimensionless D_k / D_k(x0) solved at required load (ANA-05)"
+          },
+          {
+            "pointId": "P2",
+            "metric": "drag-ratio",
+            "weight": 0.5,
+            "basis": "Dimensionless D_k / D_k(x0) solved at required load (ANA-05)"
+          }
+        ],
+        "constraints": [
+          {
+            "id": "cav-area",
+            "kind": "cavitation-area",
+            "limit": 0.0005,
+            "unit": "dimensionless (k=10)",
+            "provenance": "Inferred on the 2D strip-Cp basis; spike Q-A_cav",
+            "pointId": null
+          },
+          {
+            "id": "suction-cp-min",
+            "kind": "suction-cp-min",
+            "limit": 0,
+            "unit": "margin (sigma - (-Cp_min) \u003E= 0)",
+            "provenance": "Cavitation screening (sheet, by -Cp_min)",
+            "pointId": null
+          },
+          {
+            "id": "proxy-mroot",
+            "kind": "root-bending-moment",
+            "limit": 1,
+            "unit": "M_root / M_root(x0) \u003C= 1.0",
+            "provenance": "Structural proxy (Beam tier reserved)",
+            "pointId": null
+          }
+        ],
+        "variables": [
+          {
+            "id": "twist:cv-2",
+            "channel": "twist",
+            "vertexId": "cv-2",
+            "baselineValue": -0.25,
+            "lowerBound": -2.25,
+            "upperBound": 1.75,
+            "frozen": false
+          },
+          {
+            "id": "twist:cv-4",
+            "channel": "twist",
+            "vertexId": "cv-4",
+            "baselineValue": -1,
+            "lowerBound": -3,
+            "upperBound": 1,
+            "frozen": false
+          },
+          {
+            "id": "trailing:cv-2",
+            "channel": "trailing",
+            "vertexId": "cv-2",
+            "baselineValue": 0.12,
+            "lowerBound": 0.105,
+            "upperBound": 0.135,
+            "frozen": false
+          },
+          {
+            "id": "trailing:cv-4",
+            "channel": "trailing",
+            "vertexId": "cv-4",
+            "baselineValue": 0.12,
+            "lowerBound": 0.105,
+            "upperBound": 0.135,
+            "frozen": false
+          },
+          {
+            "id": "leading:cv-2",
+            "channel": "leading",
+            "vertexId": "cv-2",
+            "baselineValue": 0,
+            "lowerBound": -0.015,
+            "upperBound": 0.015,
+            "frozen": true
+          },
+          {
+            "id": "leading:cv-4",
+            "channel": "leading",
+            "vertexId": "cv-4",
+            "baselineValue": 0,
+            "lowerBound": -0.015,
+            "upperBound": 0.015,
+            "frozen": true
+          },
+          {
+            "id": "dihedral:cv-2",
+            "channel": "dihedral",
+            "vertexId": "cv-2",
+            "baselineValue": 0,
+            "lowerBound": -0.015,
+            "upperBound": 0.015,
+            "frozen": true
+          },
+          {
+            "id": "dihedral:cv-4",
+            "channel": "dihedral",
+            "vertexId": "cv-4",
+            "baselineValue": 0,
+            "lowerBound": -0.015,
+            "upperBound": 0.015,
+            "frozen": true
+          },
+          {
+            "id": "thickness:cv-2",
+            "channel": "thickness",
+            "vertexId": "cv-2",
+            "baselineValue": 0.12,
+            "lowerBound": 0.105,
+            "upperBound": 0.135,
+            "frozen": true
+          },
+          {
+            "id": "thickness:cv-4",
+            "channel": "thickness",
+            "vertexId": "cv-4",
+            "baselineValue": 0.12,
+            "lowerBound": 0.105,
+            "upperBound": 0.135,
+            "frozen": true
+          },
+          {
+            "id": "thickness:cv-6",
+            "channel": "thickness",
+            "vertexId": "cv-6",
+            "baselineValue": 0.12,
+            "lowerBound": 0.105,
+            "upperBound": 0.135,
+            "frozen": true
+          }
+        ],
+        "robustnessRule": "nominal",
+        "maxEvaluations": 12,
+        "wallBudgetSeconds": 60,
+        "seed": 42
+      },
+      "backendPin": {
+        "id": "local",
+        "substrate": "in-process",
+        "tier": "estimator",
+        "methodId": "cfdw.estimator.wing",
+        "methodVersion": "1.0.0",
+        "settingsHash": "36b514a26c889fb9e9ea5d0d18f95e8e7da5044fbc8328492df44eb714696fdb"
+      },
+      "events": [
+        {
+          "sequence": 0,
+          "kind": "queued",
+          "atUtc": "2026-12-30T12:47:10.6489289+00:00",
+          "reason": null,
+          "referenceId": null
+        }
+      ],
+      "evaluations": [
+        {
+          "evaluationIndex": 0,
+          "vector": [
+            -0.25,
+            -1,
+            0.12,
+            0.12,
+            0,
+            0,
+            0,
+            0,
+            0.12,
+            0.12,
+            0.12
+          ],
+          "surfaceHash": "f4181fe578502e1ad24c4a6d7935adc7a46710535f761b112157dddb2aaaf9ae",
+          "feasible": true,
+          "refusalCode": null,
+          "objectiveScalar": 1,
+          "minCriticalSpeedMps": null,
+          "maxCavitationArea": null,
+          "maxSuctionNegCp": null,
+          "rootBendingMomentNm": null,
+          "integratedBendingMomentNm": null,
+          "tipTwistDeg": 2,
+          "pointMetrics": [
+            {
+              "pointId": "P1",
+              "solvedAlphaDeg": 5.515625,
+              "cl": 0.3797085489392846,
+              "cdNcrit2": 0.006119129076046978,
+              "cdNcrit4": 0.006119129076046978,
+              "dragN": 14.324066781315898,
+              "liftToDrag": 62.05271113264052,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 1,
+              "feasible": true,
+              "refusalCode": null
+            },
+            {
+              "pointId": "P2",
+              "solvedAlphaDeg": 3.21875,
+              "cl": 0.18619420103111095,
+              "cdNcrit2": 0.0014713675225844177,
+              "cdNcrit4": 0.0014713675225844177,
+              "dragN": 6.990257088831806,
+              "liftToDrag": 126.54499856301423,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 1,
+              "feasible": true,
+              "refusalCode": null
+            }
+          ],
+          "wallMs": 2089.0594
+        },
+        {
+          "evaluationIndex": 1,
+          "vector": [
+            -0.6851317726239243,
+            0.6816674115516559,
+            0.11734588458312017,
+            0.10757321397893746,
+            0,
+            0,
+            0,
+            0,
+            0.12,
+            0.12,
+            0.12
+          ],
+          "surfaceHash": "11db34a63a340842b470c9eac95bc180fe6588f10716409ea741df6a735e3b19",
+          "feasible": false,
+          "refusalCode": "OPT-STIFFNESS-DEFLECTION",
+          "objectiveScalar": null,
+          "minCriticalSpeedMps": null,
+          "maxCavitationArea": null,
+          "maxSuctionNegCp": null,
+          "rootBendingMomentNm": null,
+          "integratedBendingMomentNm": null,
+          "tipTwistDeg": null,
+          "pointMetrics": [],
+          "wallMs": 18.0794
+        },
+        {
+          "evaluationIndex": 2,
+          "vector": [
+            -1.5758619404673553,
+            -1.2396890835710905,
+            0.12880969613502255,
+            0.11760244635054956,
+            0,
+            0,
+            0,
+            0,
+            0.12,
+            0.12,
+            0.12
+          ],
+          "surfaceHash": "2676f4f9b26ea86d524b5f888aa3a0e867f8317adc7408624234f83fd0c8051b",
+          "feasible": true,
+          "refusalCode": null,
+          "objectiveScalar": 0.9802544659840189,
+          "minCriticalSpeedMps": null,
+          "maxCavitationArea": null,
+          "maxSuctionNegCp": null,
+          "rootBendingMomentNm": null,
+          "integratedBendingMomentNm": null,
+          "tipTwistDeg": 2,
+          "pointMetrics": [
+            {
+              "pointId": "P1",
+              "solvedAlphaDeg": 5.625,
+              "cl": 0.37148108792979145,
+              "cdNcrit2": 0.005912853391372693,
+              "cdNcrit4": 0.005912853391372693,
+              "dragN": 13.973611450094712,
+              "liftToDrag": 62.82602718880378,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 0.9755338105740812,
+              "feasible": true,
+              "refusalCode": null
+            },
+            {
+              "pointId": "P2",
+              "solvedAlphaDeg": 3.3828125,
+              "cl": 0.18303913386896858,
+              "cdNcrit2": 0.0014355277672894167,
+              "cdNcrit4": 0.0014355277672894167,
+              "dragN": 6.8852293246470735,
+              "liftToDrag": 127.50650878358529,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 0.9849751213939566,
+              "feasible": true,
+              "refusalCode": null
+            }
+          ],
+          "wallMs": 1925.9566
+        },
+        {
+          "evaluationIndex": 3,
+          "vector": [
+            1.1066014664355985,
+            -2.9529082433411733,
+            0.11314137375827012,
+            0.13077196853969805,
+            0,
+            0,
+            0,
+            0,
+            0.12,
+            0.12,
+            0.12
+          ],
+          "surfaceHash": "584272a0075e8319cb5e61c3c0b37316589335df92346f528d83a5332b451390",
+          "feasible": false,
+          "refusalCode": "OPT-STIFFNESS-DEFLECTION",
+          "objectiveScalar": null,
+          "minCriticalSpeedMps": null,
+          "maxCavitationArea": null,
+          "maxSuctionNegCp": null,
+          "rootBendingMomentNm": null,
+          "integratedBendingMomentNm": null,
+          "tipTwistDeg": null,
+          "pointMetrics": [],
+          "wallMs": 12.7482
+        },
+        {
+          "evaluationIndex": 4,
+          "vector": [
+            -0.5758619404673553,
+            -1.2396890835710905,
+            0.12880969613502255,
+            0.11760244635054956,
+            0,
+            0,
+            0,
+            0,
+            0.12,
+            0.12,
+            0.12
+          ],
+          "surfaceHash": "91185679b1a0f7fe0ed3b297f7d38ab6f28d5edbc3c5d445292697c9c6ab47f1",
+          "feasible": true,
+          "refusalCode": null,
+          "objectiveScalar": 0.9895911568568156,
+          "minCriticalSpeedMps": null,
+          "maxCavitationArea": null,
+          "maxSuctionNegCp": null,
+          "rootBendingMomentNm": null,
+          "integratedBendingMomentNm": null,
+          "tipTwistDeg": 2,
+          "pointMetrics": [
+            {
+              "pointId": "P1",
+              "solvedAlphaDeg": 5.515625,
+              "cl": 0.37264403155734893,
+              "cdNcrit2": 0.005949932417749273,
+              "cdNcrit4": 0.005949932417749273,
+              "dragN": 14.061238839654234,
+              "liftToDrag": 62.629960374963694,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 0.9816513043624948,
+              "feasible": true,
+              "refusalCode": null
+            },
+            {
+              "pointId": "P2",
+              "solvedAlphaDeg": 3.2734375,
+              "cl": 0.18420207749652606,
+              "cdNcrit2": 0.0014538270374070193,
+              "cdNcrit4": 0.0014538270374070193,
+              "dragN": 6.972998209446327,
+              "liftToDrag": 126.7015076463708,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 0.9975310093511364,
+              "feasible": true,
+              "refusalCode": null
+            }
+          ],
+          "wallMs": 1954.1049
+        },
+        {
+          "evaluationIndex": 5,
+          "vector": [
+            -2.25,
+            -1.2396890835710905,
+            0.12880969613502255,
+            0.11760244635054956,
+            0,
+            0,
+            0,
+            0,
+            0.12,
+            0.12,
+            0.12
+          ],
+          "surfaceHash": "49e24c240e593f0eaea23acb3c260b9fcbc0ab16da9f77ef845e94e9c8f1d2d2",
+          "feasible": true,
+          "refusalCode": null,
+          "objectiveScalar": 0.9980512313717129,
+          "minCriticalSpeedMps": null,
+          "maxCavitationArea": null,
+          "maxSuctionNegCp": null,
+          "rootBendingMomentNm": null,
+          "integratedBendingMomentNm": null,
+          "tipTwistDeg": 2,
+          "pointMetrics": [
+            {
+              "pointId": "P1",
+              "solvedAlphaDeg": 5.734375,
+              "cl": 0.37369252097013084,
+              "cdNcrit2": 0.005983461560892826,
+              "cdNcrit4": 0.005983461560892826,
+              "dragN": 14.140476931237263,
+              "liftToDrag": 62.454236091786655,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 0.9871831196488062,
+              "feasible": true,
+              "refusalCode": null
+            },
+            {
+              "pointId": "P2",
+              "solvedAlphaDeg": 3.4921875,
+              "cl": 0.18525056690930797,
+              "cdNcrit2": 0.0014704246843494037,
+              "cdNcrit4": 0.0014704246843494037,
+              "dragN": 7.052605590126693,
+              "liftToDrag": 125.98439680796909,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 1.0089193430946195,
+              "feasible": true,
+              "refusalCode": null
+            }
+          ],
+          "wallMs": 1874.1482
+        },
+        {
+          "evaluationIndex": 6,
+          "vector": [
+            -1.5758619404673553,
+            -0.23968908357109053,
+            0.12880969613502255,
+            0.11760244635054956,
+            0,
+            0,
+            0,
+            0,
+            0.12,
+            0.12,
+            0.12
+          ],
+          "surfaceHash": "3d48e42219cb5e7f0392548b5025df280b4d7168141694b30d617a4c9ddbe330",
+          "feasible": true,
+          "refusalCode": null,
+          "objectiveScalar": 0.9923337535013569,
+          "minCriticalSpeedMps": null,
+          "maxCavitationArea": null,
+          "maxSuctionNegCp": null,
+          "rootBendingMomentNm": null,
+          "integratedBendingMomentNm": null,
+          "tipTwistDeg": 2,
+          "pointMetrics": [
+            {
+              "pointId": "P1",
+              "solvedAlphaDeg": 5.515625,
+              "cl": 0.3760691284011798,
+              "cdNcrit2": 0.006059810739011548,
+              "cdNcrit4": 0.006059810739011548,
+              "dragN": 14.320909909860026,
+              "liftToDrag": 62.05955014075616,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 0.9997796106717409,
+              "feasible": true,
+              "refusalCode": null
+            },
+            {
+              "pointId": "P2",
+              "solvedAlphaDeg": 3.21875,
+              "cl": 0.18303102911936125,
+              "cdNcrit2": 0.0014354006432664875,
+              "cdNcrit4": 0.0014354006432664875,
+              "dragN": 6.884619599032227,
+              "liftToDrag": 127.51215486628486,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 0.9848878963309728,
+              "feasible": true,
+              "refusalCode": null
+            }
+          ],
+          "wallMs": 2101.8601
+        },
+        {
+          "evaluationIndex": 7,
+          "vector": [
+            -1.5758619404673553,
+            -2.2396890835710908,
+            0.12880969613502255,
+            0.11760244635054956,
+            0,
+            0,
+            0,
+            0,
+            0.12,
+            0.12,
+            0.12
+          ],
+          "surfaceHash": "a307e0fd1255008d3348b070e3407d59ac35029c93c16206caa7b4dc4e3546b5",
+          "feasible": true,
+          "refusalCode": null,
+          "objectiveScalar": 0.9924640743706552,
+          "minCriticalSpeedMps": null,
+          "maxCavitationArea": null,
+          "maxSuctionNegCp": null,
+          "rootBendingMomentNm": null,
+          "integratedBendingMomentNm": null,
+          "tipTwistDeg": 2,
+          "pointMetrics": [
+            {
+              "pointId": "P1",
+              "solvedAlphaDeg": 5.84375,
+              "cl": 0.3760853379003945,
+              "cdNcrit2": 0.006060333135597166,
+              "cdNcrit4": 0.006060333135597166,
+              "dragN": 14.322144468951398,
+              "liftToDrag": 62.056875337651924,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 0.999865798422065,
+              "feasible": true,
+              "refusalCode": null
+            },
+            {
+              "pointId": "P2",
+              "solvedAlphaDeg": 3.546875,
+              "cl": 0.1830472386185759,
+              "cdNcrit2": 0.0014356548969413673,
+              "cdNcrit4": 0.0014356548969413673,
+              "dragN": 6.8858390772604245,
+              "liftToDrag": 127.50086320086689,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 0.9850623503192454,
+              "feasible": true,
+              "refusalCode": null
+            }
+          ],
+          "wallMs": 2395.864
+        },
+        {
+          "evaluationIndex": 8,
+          "vector": [
+            -1.5758619404673553,
+            -1.2396890835710905,
+            0.135,
+            0.11760244635054956,
+            0,
+            0,
+            0,
+            0,
+            0.12,
+            0.12,
+            0.12
+          ],
+          "surfaceHash": "a920c73a4cc0c23d07a58ef17e18063b3f4b99ffbbc66f955ca936ecc829203d",
+          "feasible": true,
+          "refusalCode": null,
+          "objectiveScalar": 0.9949662784487265,
+          "minCriticalSpeedMps": null,
+          "maxCavitationArea": null,
+          "maxSuctionNegCp": null,
+          "rootBendingMomentNm": null,
+          "integratedBendingMomentNm": null,
+          "tipTwistDeg": 2,
+          "pointMetrics": [
+            {
+              "pointId": "P1",
+              "solvedAlphaDeg": 5.625,
+              "cl": 0.3707747905362203,
+              "cdNcrit2": 0.005944274608363988,
+              "cdNcrit4": 0.005944274608363988,
+              "dragN": 14.176374947259344,
+              "liftToDrag": 62.37511134066983,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 0.9896892526185929,
+              "feasible": true,
+              "refusalCode": null
+            },
+            {
+              "pointId": "P2",
+              "solvedAlphaDeg": 3.3828125,
+              "cl": 0.18278029473339785,
+              "cdNcrit2": 0.0014445654199753235,
+              "cdNcrit4": 0.0014445654199753235,
+              "dragN": 6.991957848291851,
+              "liftToDrag": 126.52960690179069,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 1.00024330427886,
+              "feasible": true,
+              "refusalCode": null
+            }
+          ],
+          "wallMs": 2321.7191
+        },
+        {
+          "evaluationIndex": 9,
+          "vector": [
+            -1.5758619404673553,
+            -1.2396890835710905,
+            0.12130969613502254,
+            0.11760244635054956,
+            0,
+            0,
+            0,
+            0,
+            0.12,
+            0.12,
+            0.12
+          ],
+          "surfaceHash": "517b42b3ed132325ccba21676c8597f105c9a2e25ed1401dd4025d32e321abf6",
+          "feasible": true,
+          "refusalCode": null,
+          "objectiveScalar": 1.0111126418142637,
+          "minCriticalSpeedMps": null,
+          "maxCavitationArea": null,
+          "maxSuctionNegCp": null,
+          "rootBendingMomentNm": null,
+          "integratedBendingMomentNm": null,
+          "tipTwistDeg": 2,
+          "pointMetrics": [
+            {
+              "pointId": "P1",
+              "solvedAlphaDeg": 5.734375,
+              "cl": 0.3815551249037824,
+              "cdNcrit2": 0.006168762154065645,
+              "cdNcrit4": 0.006168762154065645,
+              "dragN": 14.416815079150451,
+              "liftToDrag": 61.85278591950752,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 1.0064749975862675,
+              "feasible": true,
+              "refusalCode": null
+            },
+            {
+              "pointId": "P2",
+              "solvedAlphaDeg": 3.4375,
+              "cl": 0.1879598319945679,
+              "cdNcrit2": 0.0014969715257244466,
+              "cdNcrit4": 0.0014969715257244466,
+              "dragN": 7.100355637489842,
+              "liftToDrag": 125.56005826737842,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 1.01575028604226,
+              "feasible": true,
+              "refusalCode": null
+            }
+          ],
+          "wallMs": 1920.563
+        },
+        {
+          "evaluationIndex": 10,
+          "vector": [
+            -1.5758619404673553,
+            -1.2396890835710905,
+            0.12880969613502255,
+            0.12510244635054957,
+            0,
+            0,
+            0,
+            0,
+            0.12,
+            0.12,
+            0.12
+          ],
+          "surfaceHash": "7032f0b68c05a1f6ee309d442a82cba79545cef38fc2eeb6479b49f0e744de63",
+          "feasible": true,
+          "refusalCode": null,
+          "objectiveScalar": 0.996556056388469,
+          "minCriticalSpeedMps": null,
+          "maxCavitationArea": null,
+          "maxSuctionNegCp": null,
+          "rootBendingMomentNm": null,
+          "integratedBendingMomentNm": null,
+          "tipTwistDeg": 2,
+          "pointMetrics": [
+            {
+              "pointId": "P1",
+              "solvedAlphaDeg": 5.625,
+              "cl": 0.3704382232892604,
+              "cdNcrit2": 0.00594486747343776,
+              "cdNcrit4": 0.00594486747343776,
+              "dragN": 14.204980074107032,
+              "liftToDrag": 62.312276084271694,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 0.9916862502090398,
+              "feasible": true,
+              "refusalCode": null
+            },
+            {
+              "pointId": "P2",
+              "solvedAlphaDeg": 3.3828125,
+              "cl": 0.1825382253517817,
+              "cdNcrit2": 0.0014435048265916937,
+              "cdNcrit4": 0.0014435048265916937,
+              "dragN": 7.000224234754755,
+              "liftToDrag": 126.45487703894878,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 1.0014258625678982,
+              "feasible": true,
+              "refusalCode": null
+            }
+          ],
+          "wallMs": 1838.8424
+        },
+        {
+          "evaluationIndex": 11,
+          "vector": [
+            -1.5758619404673553,
+            -1.2396890835710905,
+            0.12880969613502255,
+            0.11010244635054955,
+            0,
+            0,
+            0,
+            0,
+            0.12,
+            0.12,
+            0.12
+          ],
+          "surfaceHash": "faaf2cd385532bdeff0b55e2f77b12947a68fb007cc358b356674517cbe3eaa5",
+          "feasible": true,
+          "refusalCode": null,
+          "objectiveScalar": 0.9881655628953698,
+          "minCriticalSpeedMps": null,
+          "maxCavitationArea": null,
+          "maxSuctionNegCp": null,
+          "rootBendingMomentNm": null,
+          "integratedBendingMomentNm": null,
+          "tipTwistDeg": 2,
+          "pointMetrics": [
+            {
+              "pointId": "P1",
+              "solvedAlphaDeg": 5.6796875,
+              "cl": 0.37713656732626727,
+              "cdNcrit2": 0.006026716061888626,
+              "cdNcrit4": 0.006026716061888626,
+              "dragN": 14.08484373830659,
+              "liftToDrag": 62.577457350476514,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 0.983299223142317,
+              "feasible": true,
+              "refusalCode": null
+            },
+            {
+              "pointId": "P2",
+              "solvedAlphaDeg": 3.41015625,
+              "cl": 0.18584598028501964,
+              "cdNcrit2": 0.0014634900947877384,
+              "cdNcrit4": 0.0014634900947877384,
+              "dragN": 6.941548296924272,
+              "liftToDrag": 126.98820507697003,
+              "cpMin": null,
+              "criticalSpeedMps": null,
+              "cavitationArea": null,
+              "rootBendingMomentNm": null,
+              "integratedBendingMomentNm": null,
+              "objectiveValue": 0.9930319026484227,
+              "feasible": true,
+              "refusalCode": null
+            }
+          ],
+          "wallMs": 2269.5599
+        }
+      ],
+      "candidates": [
+        {
+          "candidateId": "6068281c-a9d2-46ba-87c1-9c2d5f23b71a",
+          "evaluationIndex": 2,
+          "ladderRung": "surrogate-candidate",
+          "terminationReason": "budget-exhausted",
+          "evaluationsUsed": 12,
+          "surfaceHash": "2676f4f9b26ea86d524b5f888aa3a0e867f8317adc7408624234f83fd0c8051b",
+          "foilDslBase64Chunks": [
+            "Zm9pbGRzbCAiNC4wIgojIExhbmd1YWdlIGNvbmZvcm1hbmNlIGZpeHR1cmU6IGEgbWFudWZhY3R1cmVkIHNlY3Rpb24sIG5vdCBhIGNhdGFsb2cgTkFDQSBmb2lsLgpmb2lsICJCYXNpYyBmb2lsIiB7CiAgdW5pdHMgbW0KICBoYWxmX3NwYW4gNDUwIG1tCiAgZXZhbHVhdG9yICJjZmR3LWN2IiAiMiIKICBzeW1tZXRyeSBtaXJyb3JfeQogIHBsYW5mb3JtIHsKICAgIGxlYWRpbmcgY3YgeyBkZWdyZWUgMyBrbm90cyBbMCwgMCwgMCwgMCwgMC4yNSwgMC41LCAwLjc1LCAxLCAxLCAxLCAxXSBwb2ludHMgWygwLCAwKSwgKDAuMSwgMCksICgwLjMsIDApLCAoMC41LCAwKSwgKDAuNywgMCksICgwLjksIDApLCAoMSwgMCldIGlkcyBbImN2LTAiLCAiY3YtMSIsICJjdi0yIiwgImN2LTMiLCAiY3YtNCIsICJjdi01IiwgImN2LTYiXSB9CiAgICB0cmFpbGluZyBjdiB7IGRlZ3JlZSAzIGtub3RzIFswLCAwLCAwLCAwLCAwLjI1LCAwLjUsIDAuNzUsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDEyMCksICgwLjEsIDEyMCksICgwLjMsIDEyOC44MDk2OTYxMzUwMjI1NTAwMDA5MjU4ODk0MzUxNjYwMjczOTY5MTczNDMxMzk2NDg0Mzc1KSwgKDAuNSwgMTIwKSwgKDAuNywgMTE3LjYwMjQ0NjM1MDU0OTU2MDk3MTY0MzM1OTE1Mjk0OTQxNTE0NzMwNDUzNDkxMjEwOTM3NSksICgwLjksIDEyMCksICgxLCAxMjApXSBpZHMgWyJjdi0wIiwgImN2LTEiLCAiY3YtMiIsICJjdi0zIiwgImN2LTQiLCAiY3YtNSIsICJjdi02Il0gfQogIH0KICBkaWhlZHJhbCBjdiB7IGRl",
+            "Z3JlZSAzIGtub3RzIFswLCAwLCAwLCAwLCAwLjI1LCAwLjUsIDAuNzUsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDApLCAoMC4xLCAwKSwgKDAuMywgMCksICgwLjUsIDApLCAoMC43LCAwKSwgKDAuOSwgMCksICgxLCAwKV0gaWRzIFsiY3YtMCIsICJjdi0xIiwgImN2LTIiLCAiY3YtMyIsICJjdi00IiwgImN2LTUiLCAiY3YtNiJdIH0KICB0d2lzdCBjdiB7IGRlZ3JlZSAzIGtub3RzIFswLCAwLCAwLCAwLCAwLjI1LCAwLjUsIDAuNzUsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDApLCAoMC4xLCAwKSwgKDAuMywgLTEuNTc1ODYxOTQwNDY3MzU1MjgyMTgwNTA2MDM3NTQ4MTg0Mzk0ODM2NDI1NzgxMjUpLCAoMC41LCAtMC41KSwgKDAuNywgLTEuMjM5Njg5MDgzNTcxMDkwNTMzMTk3ODg5MjcxODMyNTM2OTA2MDAzOTUyMDI2MzY3MTg3NSksICgwLjksIC0xLjUpLCAoMSwgLTIpXSBpZHMgWyJjdi0wIiwgImN2LTEiLCAiY3YtMiIsICJjdi0zIiwgImN2LTQiLCAiY3YtNSIsICJjdi02Il0gfQogIHRoaWNrbmVzcyBjdiB7IGRlZ3JlZSAzIGtub3RzIFswLCAwLCAwLCAwLCAwLjI1LCAwLjUsIDAuNzUsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDAuMTIpLCAoMC4xLCAwLjEyKSwgKDAuMywgMC4xMiksICgwLjUsIDAuMTIpLCAoMC43LCAwLjEyKSwgKDAuOSwgMC4xMiksICgxLCAwLjEyKV0gaWRzIFsiY3YtMCIsICJjdi0xIiwgImN2LTIiLCAiY3YtMyIsICJjdi00IiwgImN2LTUiLCAiY3YtNiJdIH0KICBwcm9maWxlcyB7CiAgICBwcm9maWxlICJz",
+            "ZWN0aW9uLWEiIHsKICAgICAgdXBwZXIgY3YgeyBkZWdyZWUgNSBrbm90cyBbMCwgMCwgMCwgMCwgMCwgMCwgMC4zMzMzMzMzMzMzMzMzMzMzLCAwLjY2NjY2NjY2NjY2NjY2NjYsIDEsIDEsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDApLCAoMCwgMC4wMjUpLCAoMC4xNSwgMC4wNTUpLCAoMC4zNSwgMC4wNjUpLCAoMC41NSwgMC4wNSksICgwLjc1LCAwLjAzKSwgKDAuOSwgMC4wMSksICgxLCAwKV0gaWRzIFsiY3YtMCIsICJjdi0xIiwgImN2LTIiLCAiY3YtMyIsICJjdi00IiwgImN2LTUiLCAiY3YtNiIsICJjdi03Il0gfQogICAgICBsb3dlciBjdiB7IGRlZ3JlZSA1IGtub3RzIFswLCAwLCAwLCAwLCAwLCAwLCAwLjMzMzMzMzMzMzMzMzMzMzMsIDAuNjY2NjY2NjY2NjY2NjY2NiwgMSwgMSwgMSwgMSwgMSwgMV0gcG9pbnRzIFsoMCwgMCksICgwLCAtMC4wMjUpLCAoMC4xNSwgLTAuMDU1KSwgKDAuMzUsIC0wLjA2NSksICgwLjU1LCAtMC4wNSksICgwLjc1LCAtMC4wMyksICgwLjksIC0wLjAxKSwgKDEsIDApXSBpZHMgWyJjdi0wIiwgImN2LTEiLCAiY3YtMiIsICJjdi0zIiwgImN2LTQiLCAiY3YtNSIsICJjdi02IiwgImN2LTciXSB9CiAgICB9CiAgfQogIHNlY3Rpb25zIHsgYXQgcm9vdCBwcm9maWxlICJzZWN0aW9uLWEiIGF0IHRpcCBwcm9maWxlICJzZWN0aW9uLWEiIH0KfQo="
+          ],
+          "objectiveScalar": 0.9802544659840189,
+          "minCriticalSpeedMps": null,
+          "maxCavitationArea": null,
+          "baselineObjectiveDeltaPercent": -1.9745534015981114,
+          "provenanceSummary": "Eval #2 \u00B7 estimator \u00B7 pattern-nelder-mead \u00B7 J=0.9803 \u00B7 V_cav,min Unavailable \u00B7 A_cav Unavailable \u00B7 budget-exhausted \u00B7 The bending limit is not judged in the Estimator tier, which has no strips: a design it keeps may bend the root more than the starting wing."
+        }
+      ]
+    }
+  ]
+}

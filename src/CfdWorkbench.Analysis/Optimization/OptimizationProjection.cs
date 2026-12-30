@@ -47,7 +47,9 @@ public static class OptimizationProjection
     public static ParetoProjection BuildPareto(OptimizationExperiment exp) =>
         BuildPareto(exp, unitPreferences: null);
 
-    public static ParetoProjection BuildPareto(OptimizationExperiment exp, UnitPreferences? unitPreferences)
+    /// <summary><paramref name="sourceOf"/> gives the source of an accepted revision; a stated stiffness limit is shown beside the starting
+    /// wing's own value, which is derived from it.</summary>
+    public static ParetoProjection BuildPareto(OptimizationExperiment exp, UnitPreferences? unitPreferences, Func<string, byte[]?>? sourceOf = null)
     {
         ArgumentNullException.ThrowIfNull(exp);
         var prefs = unitPreferences ?? UnitPreferences.ScientificLegacy(Units.Metric);
@@ -101,14 +103,7 @@ public static class OptimizationProjection
             ? OptimizationCopy.EstimatorEnvelopeNote
             : $"{OptimizationCopy.VlmEnvelopeNote} A_cav: {OptimizationCopy.CavitationAreaBasis}.";
 
-        // Until the screen rule is stored (OP r2b), a run without a stiffness refusal
-        // is indistinguishable from a pre-screen record with the same free variables.
-        var variables = exp.Definition.Variables;
-        string statement = OptimizationValidator.IsStiffnessScreened(variables) && exp.Evaluations.Count > 0 &&
-            !exp.Evaluations.Any(OptimizationRunOutcome.IsStiffnessRefusal)
-            ? $"{OptimizationCopy.StiffnessScreenNotRecorded} {OptimizationCopy.StructureNotAssessed}"
-            : OptimizationCopy.ResultStatement(variables);
-        return new ParetoProjection(points, frontier, xLabel, yLabel, hasVc, $"{basis} {statement}", twinRows);
+        return new ParetoProjection(points, frontier, xLabel, yLabel, hasVc, $"{basis} {OptimizationCopy.ScreenStatement(exp, sourceOf)}", twinRows);
     }
 
     public static ParallelCoordsProjection BuildParallelCoords(OptimizationExperiment exp) =>

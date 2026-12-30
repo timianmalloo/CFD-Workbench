@@ -492,6 +492,12 @@ public sealed class SweepController
     /// <summary>Set when the box is not empty and not a finite number greater than zero. The preview then refuses before launch.</summary>
     public string? OptRootBendingInputError { get; set; }
 
+    /// <summary>The tip deflection limit as typed, in percent of the semispan; null when the field is empty.</summary>
+    public double? OptTipDeflectionLimit { get; set; }
+
+    /// <summary>Set when the typed tip deflection limit is not a number. The preview refuses with these words.</summary>
+    public string? OptTipDeflectionInputError { get; set; }
+
     public const string RootBendingInputRefusal =
         "The root bending limit is a number greater than zero, such as 0.90. Leave the box empty for the default limit.";
 
@@ -534,6 +540,8 @@ public sealed class SweepController
 
     public void SelectOptimization(string experimentId)
     {
+        // The banner is the last action's; beside another record it would speak for the wrong run.
+        if (SelectedOptimization?.Experiment.Id != experimentId) OptimizationLastBanner = null;
         SelectedOptimizationId = experimentId;
         Notify();
     }
@@ -546,19 +554,21 @@ public sealed class SweepController
         OptRootBendingLimitStated = false;
         OptRootBendingLimit = null;
         OptRootBendingInputError = null;
+        OptTipDeflectionLimit = null;
+        OptTipDeflectionInputError = null;
         OptUnfreezeThickness = false;
         RefreshOptimizationPreview();
     }
 
     public void RefreshOptimizationPreview()
     {
-        if (OptRootBendingInputError is not null)
+        if ((OptRootBendingInputError ?? OptTipDeflectionInputError) is { } inputError)
         {
             OptPreview = new OptimizationPreview(
                 Definition: null,
                 CanQueue: false,
                 RefusalCode: null,
-                RefusalMessage: OptRootBendingInputError,
+                RefusalMessage: inputError,
                 AdvisoryCode: null,
                 AdvisoryMessage: null,
                 OperatingPointCount: 0,
@@ -596,7 +606,8 @@ public sealed class SweepController
                 MaxEvaluations: OptMaxEvaluations,
                 WallBudgetSeconds: OptWallBudgetSeconds,
                 Seed: OptSeed,
-                GoalStateRef: OptSinglePointMode ? null : goalRef);
+                GoalStateRef: OptSinglePointMode ? null : goalRef,
+                MaxTipDeflectionPercentSemispan: OptTipDeflectionLimit);
 
             OptPreview = OptimizationValidator.BuildPreview(session, method, req);
         }

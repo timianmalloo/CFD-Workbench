@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace CfdWorkbench.Analysis.Optimization;
 
 /// <summary>
@@ -27,11 +29,81 @@ public static class OptimizationCopy
     public const string StiffnessScreenStatement =
         "Stiffness screen: a design that bends more at the tip than the starting wing under the same fixed load is not returned (beam estimate, solid section). The starting wing itself is not judged."; // COPY-2161
 
-    /// <summary>What a result says it did and did not judge: the tier's own statement, the stiffness screen when it ran, and that
-    /// structure is not assessed.</summary>
-    public static string ResultStatement(IEnumerable<Core.OptimizationVariable> variables, string? notJudged = null) =>
-        string.Join(" ", new[] { notJudged, OptimizationValidator.IsStiffnessScreened(variables) ? StiffnessScreenStatement : null, StructureNotAssessed }
-            .Where(statement => statement is not null));
+    public const string StiffnessLimitRangeRefusal =
+        "The stiffness limit is a tip deflection in percent of the semispan. Enter a number above 0, or leave it empty."; // COPY-2170
+
+    public const string StiffnessRuleMissingRefusal =
+        "This optimization was queued by an older version and does not record its stiffness rule. Queue it again as a new optimization to run it."; // COPY-2179
+
+    private const string StatedLimitBasis = "beam estimate: solid section, standard unidirectional carbon, a fixed load of";
+
+    /// <summary>What a stored record shows of the stiffness screen, and that structure is not assessed.</summary>
+    public static string ScreenStatement(Core.OptimizationExperiment record, Func<string, byte[]?>? sourceOf = null) => Statement([], record, sourceOf);
+
+    /// <summary>What a stored record did and did not judge: the tier's own statement, the stiffness screen, and that structure is not
+    /// assessed. No sentence stands twice.</summary>
+    public static string RecordStatement(Core.OptimizationExperiment record, Func<string, byte[]?>? sourceOf = null) => Statement(NotJudged(record), record, sourceOf);
+
+    private static string Statement(IReadOnlyList<string> notJudged, Core.OptimizationExperiment record, Func<string, byte[]?>? sourceOf)
+    {
+        var reading = StiffnessScreen.Read(record);
+        string? screen = reading.State switch
+        {
+            StiffnessScreenState.RelativeFloor => StiffnessScreenStatement,
+            StiffnessScreenState.StatedLimit => StatedLimitStatement(reading.Stored!.MaxTipDeflectionPercentSemispan!.Value,
+                StiffnessScreen.LoadN(record.Definition.OperatingPoints), StiffnessScreen.StartPercent(record, sourceOf)),
+            StiffnessScreenState.NotRecorded => StiffnessScreenNotRecorded,
+            _ => null
+        };
+        return string.Join(" ", notJudged.Append(screen).Append(StructureNotAssessed).Where(sentence => sentence is not null).Distinct());
+    }
+
+    internal static string StatedLimitStatement(double limit, double loadN, double? start) =>
+        $"Stiffness limit: a design that bends more than {Number(limit)} % of the semispan at the tip is not returned ({StatedLimitBasis} {Load(loadN)} N spread as an ellipse). " +
+        (start is { } s ? $"The starting wing bends {StartingWing(s, limit)} % in the same estimate. " : "The starting wing's value in this estimate is not recorded. ") +
+        "A person gave this limit for the run; the tool did not choose it and does not judge it. It replaces the comparison with the starting wing, so a design may bend more than the starting wing."; // COPY-2165
+
+    /// <summary>The refusal of a starting wing that the stiffness sizing cannot size.</summary>
+    public static string StartingWingNotSizedRefusal(string sizingCode, bool limitStated) => limitStated
+        ? $"The starting wing cannot be sized for stiffness ({sizingCode}), so your limit cannot be checked. Clear the limit and free only twist and dihedral, or start from a wing that can be sized." // COPY-2169
+        : $"The starting wing cannot be sized for stiffness ({sizingCode}), so no design can be compared with it. Free only twist and dihedral, or start from a wing that can be sized."; // COPY-2168
+
+    public static string StartingWingOverLimitRefusal(double start, double limit, double loadN) =>
+        $"The starting wing bends {StartingWing(start, limit)} % of the semispan at the tip, more than the limit you set, {Number(limit)} % ({StatedLimitBasis} {Load(loadN)} N spread as an ellipse). " +
+        "The run did not start. Change or clear the limit, or start from a wing that bends less."; // COPY-2167
+
+    public static string StiffnessBasisRefusal(Core.OptimizationStiffnessRule rule) =>
+        $"This optimization states its stiffness limit for {rule.Construction} in {rule.LaminateId}. This version sizes only {StiffnessScreen.Construction} in {StiffnessScreen.LaminateId}, so it does not run it."; // COPY-2180
+
+    /// <summary>What the setup says once a valid limit is stated and the starting wing passes it.</summary>
+    internal static string LimitPreviewStatement(double start, double limit, bool thicknessFree) =>
+        $"The starting wing bends {StartingWing(start, limit)} % in this estimate; your limit is {Number(limit)} %. A design may bend up to the limit." + // COPY-2175
+        (thicknessFree
+            ? " Thickness is free. Under this limit it may fall to its floor." + // COPY-2176
+              " Individual sections may become thinner even when tip deflection stays unchanged." // COPY-2177
+            : "");
+
+    /// <summary>The count of refused designs in words; null when the record does not show that a screen ran.</summary>
+    public static string? StiffnessRefusalStatement(Core.OptimizationExperiment record) => StiffnessScreen.Count(record) is not { } count ? null
+        : $"Refused for stiffness: {count.OverRule} bent more at the tip than {(StiffnessScreen.Read(record).State == StiffnessScreenState.StatedLimit ? "the stated limit" : "the starting wing")}; {count.NotSized} could not be sized."; // COPY-2171, COPY-2172
+
+    // Rounded up, so that the value typed back as a limit admits the wing; with more decimals when two would put a passing wing over its limit.
+    private static string StartingWing(double percent, double limit)
+    {
+        if (percent is not (>= 0 and < 1e9)) return Number(percent);
+        for (int decimals = 2; decimals <= 12; decimals++)
+        {
+            decimal scale = (decimal)Math.Pow(10, decimals);
+            decimal shown = Math.Ceiling((decimal)percent * scale) / scale;
+            if ((double)shown < percent) shown += 1 / scale;
+            if (percent > limit || (double)shown <= limit) return shown.ToString("0.00##########", CultureInfo.InvariantCulture);
+        }
+        return Number(percent);
+    }
+
+    private static string Number(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+
+    private static string Load(double newtons) => newtons.ToString("0.##", CultureInfo.InvariantCulture);
 
     public const string FooterNote =
         "Local search evaluates VLM + strip or Estimator candidates in process; no candidate modifies accepted geometry until you select Accept into CAD.";
@@ -69,13 +141,39 @@ public static class OptimizationCopy
     public const string ThicknessNotHeldStatement =
         "Thickness is free. A design that bends more at the tip than the starting wing under the same load is not returned (beam estimate, solid section). Thickness at one station may still fall to its floor. Root bending and strength are not judged here."; // COPY-1165
 
-    /// <summary>Ruling 334 T3-4: the statement an Estimator setup or result carries while a bending limit is on; null otherwise.
-    /// Ruling 338 (b): with thickness free, the frozen-thickness rule rests on that unjudged limit, and the statement says so too.</summary>
-    public static string? NotJudgedStatement(string tier, IEnumerable<Core.OptimizationConstraintRow> constraints, IEnumerable<Core.OptimizationVariable> variables)
+    /// <summary>Ruling 334 T3-4: what the Estimator does not judge while a bending limit is on; null otherwise. Ruling 338 (b): with
+    /// thickness free, the frozen-thickness rule rests on that unjudged limit, and the statement says what holds it instead. COPY-1165 says
+    /// that softer designs are not returned, so it stands only where the record shows that they were compared.</summary>
+    public static string? NotJudgedStatement(Core.OptimizationExperiment record) => Sentences(NotJudged(record));
+
+    /// <summary>The same for a setup that is not stored yet.</summary>
+    internal static string? NotJudgedStatement(string tier, IReadOnlyList<Core.OptimizationConstraintRow> constraints,
+        IReadOnlyList<Core.OptimizationVariable> variables, Core.OptimizationStiffnessRule? rule) =>
+        Sentences(NotJudged(tier, constraints, variables, StiffnessScreen.StateOf(rule), rule?.MaxTipDeflectionPercentSemispan));
+
+    /// <summary>The same for the stored text of a candidate: it names a stated limit and never its value, whose one home is the rule.</summary>
+    internal static string? StoredNotJudgedStatement(Core.OptimizationDefinition definition) =>
+        Sentences(NotJudged(definition.Tier, definition.Constraints, definition.Variables, StiffnessScreen.StateOf(definition.StiffnessRule), null));
+
+    private static string? Sentences(IReadOnlyList<string> sentences) => sentences.Count == 0 ? null : string.Join(" ", sentences);
+
+    private static IReadOnlyList<string> NotJudged(Core.OptimizationExperiment record)
     {
-        if (tier != Core.SweepRecords.TierEstimator || !constraints.Any(OptimizationValidator.IsBendingRow)) return null;
-        bool thicknessFree = variables.Any(v => !v.Frozen && v.Channel == "thickness");
-        return thicknessFree ? $"{BendingNotJudgedStatement} {ThicknessNotHeldStatement}" : BendingNotJudgedStatement;
+        var reading = StiffnessScreen.Read(record);
+        return NotJudged(record.Definition.Tier, record.Definition.Constraints, record.Definition.Variables, reading.State, reading.Stored?.MaxTipDeflectionPercentSemispan);
+    }
+
+    private static IReadOnlyList<string> NotJudged(string tier, IReadOnlyList<Core.OptimizationConstraintRow> constraints,
+        IReadOnlyList<Core.OptimizationVariable> variables, StiffnessScreenState state, double? limit)
+    {
+        if (tier != Core.SweepRecords.TierEstimator || !constraints.Any(OptimizationValidator.IsBendingRow)) return [];
+        if (!OptimizationValidator.IsThicknessFree(variables)) return [BendingNotJudgedStatement];
+        return [BendingNotJudgedStatement, state switch
+        {
+            StiffnessScreenState.RelativeFloor => ThicknessNotHeldStatement,
+            StiffnessScreenState.StatedLimit => $"Thickness is free. A design that bends more at the tip than the stated limit{(limit is { } l ? $" of {Number(l)} % of the semispan" : "")} is not returned (beam estimate, solid section, standard unidirectional carbon). It may bend more than the starting wing. Thickness at one station may still fall to its floor. Root bending and strength are not judged here.", // COPY-2166, COPY-2178
+            _ => StiffnessScreenNotRecorded
+        }];
     }
 
     public static string DepthUnsetCavitationNote =>

@@ -30,6 +30,8 @@ public static class OptimizationDesktopTests
         DesktopChecks.Check("Desktop_Optimize_NoRunInSetup_Refusals_Themes_Lab01Clean", T_Opt09_StructureRefusalsAndLab01);
         DesktopChecks.Check("Desktop_Optimize_QueueRunParetoParallelAndAcceptIntoCad", T_Opt10_EndToEndParetoAndAccept);
         DesktopChecks.Check("Optimization_FR182_StatedRootBendingLimit_DistinctFromDefault_RefusesInvalidAndEstimator", T_Opt182_StatedRootBendingLimit);
+        DesktopChecks.Check("Optimization_FR204_RunLine_SpeaksForTheSelectedRecord", T_Fr204_RunLineOfTheSelectedRecord);
+        DesktopChecks.Check("Optimization_FR204_StatedLimit_TypedRefusedQueued_AndCountsShownApart", T_Fr204_StatedLimitAndCounts);
     }
 
     private static void T_Opt09_StructureRefusalsAndLab01()
@@ -266,6 +268,159 @@ public static class OptimizationDesktopTests
             Require(controller.Sweeps.OptPreview is { CanQueue: true }, "clearing the box returns to the default the Estimator can queue");
             Require(PreviewRows(opt).Contains(OptimizationCopy.BendingNotJudgedStatement, StringComparison.Ordinal) || (opt.FindControl<TextBlock>("OptTierEnvelopeText")!.Text ?? "").Contains(OptimizationCopy.BendingNotJudgedStatement, StringComparison.Ordinal),
                 "the cleared box is unjudged again");
+        }
+        finally
+        {
+            window.Close();
+            Flush();
+        }
+    }
+
+    /// <summary>OP r2b check 9. The run line speaks for the selected record. A free-thickness Estimator record with no stiffness code reads
+    /// COPY-1164 then COPY-2164, also when a run of another record has left its banner.</summary>
+    private static void T_Fr204_RunLineOfTheSelectedRecord()
+    {
+        var method = new ProductWingMethod(Settings.WithStations(Settings.Default with { NSpanPerHalf = 10, NChord = 2 }));
+        using var controller = new WorkbenchController(analysisMethod: method);
+        OpenExample(controller);
+        controller.EnterSweeps();
+        var sweeps = controller.Sweeps;
+        sweeps.SetSubTab(SweepSubTab.Optimize);
+        var sweepsView = new SweepsWorkspaceView();
+        sweepsView.Bind(sweeps);
+        var window = new Window { Width = 1280, Height = 820, Content = sweepsView };
+        try
+        {
+            window.Show();
+            Flush();
+            var opt = sweepsView.Optimize;
+            opt.SetPanelMode(OptimizePanelMode.Run);
+            string RunLine()
+            {
+                opt.Refresh();
+                Flush();
+                return opt.FindControl<TextBlock>("OptRunStatusText")!.Text ?? "";
+            }
+            string Queue(string name)
+            {
+                sweeps.OptName = name;
+                sweeps.OptTier = SweepRecords.TierEstimator;
+                sweeps.OptMaxEvaluations = 4;
+                sweeps.OptUnfreezeThickness = true;
+                sweeps.RefreshOptimizationPreview();
+                Require(sweeps.QueueOptimization(), $"{name} is queued: {sweeps.OptPreview?.RefusalMessage}");
+                return sweeps.SelectedOptimizationId!;
+            }
+            sweeps.NewOptimizationDraft();
+            // Record Y as a build before the gate left it: evaluated, and no stiffness code. The session's own store writes it.
+            Queue("Y");
+            string stored = StoreOlderRecord(controller, sweeps.SelectedOptimization!.Experiment, "OPT-SECTION-DRAG-MISSING");
+            string expected = $"1 evaluations · 0 feasible · 0 Pareto candidates. {OptimizationCopy.BendingNotJudgedStatement} {OptimizationCopy.StiffnessScreenNotRecorded}";
+
+            // Arm 1: no banner, as after the project is opened again.
+            sweeps.BindSession(controller.ActiveSession);
+            string line = RunLine();
+            Require(line == expected, $"arm 1, the stored record: '{line}'");
+
+            // Arm 2: record X runs and leaves its banner; then Y is chosen in the picker.
+            string ran = Queue("X");
+            Require(WaitTask(sweeps.RunSelectedOptimizationAsync()) is not null, "record X runs");
+            Require(RunLine() == sweeps.OptimizationLastBanner, "the banner of X stands beside X");
+            sweeps.SelectOptimization(ran);
+            Require(RunLine() == sweeps.OptimizationLastBanner, "to select X again keeps it");
+            var picker = opt.FindControl<ComboBox>("OptimizationPicker")!;
+            picker.SelectedItem = picker.Items.OfType<ComboBoxItem>().Single(i => (string?)i.Tag == stored);
+            Flush();
+            Require(sweeps.SelectedOptimizationId == stored, "the picker selects Y");
+            line = RunLine();
+            Require(line == expected, $"arm 2, the banner of X beside Y: '{line}'");
+        }
+        finally
+        {
+            window.Close();
+            Flush();
+        }
+    }
+
+    /// <summary>Stores a copy of a record as a build before OP r2b left it: no stiffness rule, and one refused evaluation for each code.</summary>
+    private static string StoreOlderRecord(WorkbenchController controller, OptimizationExperiment of, params string[] codes)
+    {
+        var older = OptimizationRecords.Seal(of with
+        {
+            Id = Guid.NewGuid().ToString("D"),
+            SeriesId = Guid.NewGuid().ToString("D"),
+            Definition = of.Definition with { StiffnessRule = null },
+            Evaluations = codes.Select((code, index) => new OptimizationEvaluation(index, of.Definition.Variables.Select(v => v.BaselineValue).ToArray(), null,
+                false, code, null, null, null, null, null, null, null, [], 1.0)).ToArray()
+        });
+        controller.ActiveSession.RecordOptimization(older);
+        return older.Id;
+    }
+
+    /// <summary>OP r2b. A person types a tip deflection limit: the field starts empty, a bad text is refused in words, a limit under the
+    /// starting wing is refused with the wing's own value, and a valid one reaches the queued record. Check 8: the result shows how many
+    /// designs were softer and how many could not be sized, each with its own number.</summary>
+    private static void T_Fr204_StatedLimitAndCounts()
+    {
+        var method = new ProductWingMethod(Settings.WithStations(Settings.Default with { NSpanPerHalf = 10, NChord = 2 }));
+        using var controller = new WorkbenchController(analysisMethod: method);
+        OpenExample(controller);
+        controller.EnterSweeps();
+        var sweeps = controller.Sweeps;
+        sweeps.SetSubTab(SweepSubTab.Optimize);
+        var sweepsView = new SweepsWorkspaceView();
+        sweepsView.Bind(sweeps);
+        var window = new Window { Width = 1280, Height = 820, Content = sweepsView };
+        try
+        {
+            window.Show();
+            Flush();
+            var opt = sweepsView.Optimize;
+            sweeps.NewOptimizationDraft();
+            opt.Refresh();
+            Flush();
+            var box = opt.FindControl<TextBox>("OptTipDeflectionLimitBox")!;
+            string Text(string name) => opt.FindControl<TextBlock>(name)!.Text ?? "";
+            void Type(string text)
+            {
+                box.Text = text;
+                Click(opt, "RefreshOptimizePreviewButton");
+                PropertiesViewTests.WaitIdle(controller, window);
+            }
+            Require(string.IsNullOrEmpty(box.Text), $"no limit is proposed: '{box.Text}'");
+            Require(Text("OptTipDeflectionHelpText").StartsWith("This is a beam estimate for comparing designs, not the deflection of a built wing.", StringComparison.Ordinal)
+                && Text("OptTipDeflectionHelpText").EndsWith("The tool does not suggest a limit and does not judge the one you give.", StringComparison.Ordinal), "the help under the field");
+            foreach (string bad in new[] { "abc", "NaN", "Infinity", "-1", "0" })
+            {
+                Type(bad);
+                Require(Text("OptRefusalText") == OptimizationCopy.StiffnessLimitRangeRefusal && !opt.FindControl<Button>("QueueOptimizeButton")!.IsEnabled,
+                    $"'{bad}' is refused: '{Text("OptRefusalText")}'");
+            }
+            Type("0.25");
+            Require(Text("OptRefusalText").StartsWith("The starting wing bends 0.48 % of the semispan at the tip, more than the limit you set, 0.25 %", StringComparison.Ordinal),
+                $"a limit under the starting wing: '{Text("OptRefusalText")}'");
+            Type("0.75");
+            Require(sweeps.OptPreview is { CanQueue: true } && box.Text == "0.75", $"a valid limit stays as typed and can queue: '{Text("OptRefusalText")}', '{box.Text}'");
+            Require(Text("OptTierEnvelopeText").Contains("The starting wing bends 0.48 % in this estimate; your limit is 0.75 %.", StringComparison.Ordinal), $"the setup: '{Text("OptTierEnvelopeText")}'");
+            Require(sweeps.QueueOptimization() && sweeps.SelectedOptimization!.Experiment.Definition.StiffnessRule is { Rule: "stated-limit", MaxTipDeflectionPercentSemispan: 0.75 },
+                "the queued record names the limit");
+            opt.SetPanelMode(OptimizePanelMode.Results);
+            Flush();
+            Require(Text("CandidateBasisText").Contains("The starting wing bends 0.48 % in the same estimate.", StringComparison.Ordinal), $"the basis note derives the start: '{Text("CandidateBasisText")}'");
+            Type("");
+            Require(sweeps.OptPreview is { CanQueue: true, Definition.StiffnessRule.Rule: "relative-floor" }, "an empty field returns to the relative floor");
+
+            var count = opt.FindControl<TextBlock>("OptStiffnessCountText")!;
+            string mixed = StoreOlderRecord(controller, sweeps.SelectedOptimization!.Experiment, "OPT-STIFFNESS-DEFLECTION", "STIFFNESS-POLYGON", "OPT-STIFFNESS-DEFLECTION", "OPT-SECTION-DRAG-MISSING");
+            string silent = StoreOlderRecord(controller, sweeps.SelectedOptimization!.Experiment, "OPT-SECTION-DRAG-MISSING");
+            sweeps.SelectOptimization(mixed);
+            opt.Refresh();
+            Flush();
+            Require(count.IsEffectivelyVisible && count.Text == "Refused for stiffness: 2 bent more at the tip than the starting wing; 1 could not be sized.", $"the count on the result: '{count.Text}', visible {count.IsEffectivelyVisible}");
+            sweeps.SelectOptimization(silent);
+            opt.Refresh();
+            Flush();
+            Require(!count.IsVisible, $"a record that shows no screen has no count: '{count.Text}'");
         }
         finally
         {

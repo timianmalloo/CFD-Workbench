@@ -86,6 +86,7 @@ public partial class OptimizeWorkspaceView : UserControl
         OptStructuralProxyCheck.IsCheckedChanged += (_, _) => OnDraftToggleChanged();
         OptUnfreezeThicknessCheck.IsCheckedChanged += (_, _) => OnDraftToggleChanged();
         OptRootBendingLimitBox.TextChanged += (_, _) => OnDraftToggleChanged();
+        OptTipDeflectionLimitBox.TextChanged += (_, _) => OnDraftToggleChanged();
 
         OptimizationPicker.SelectionChanged += (_, _) =>
         {
@@ -268,6 +269,18 @@ public partial class OptimizeWorkspaceView : UserControl
         controller.OptIncludeRootBendingProxy = OptStructuralProxyCheck.IsChecked == true;
         controller.OptUnfreezeThickness = OptUnfreezeThicknessCheck.IsChecked == true;
         ApplyRootBendingBox();
+        ApplyTipDeflectionBox();
+    }
+
+    /// <summary>An empty box states no limit. Text that is no number is refused here, and a number out of range by the preview, with the same
+    /// words; nothing is put in its place.</summary>
+    private void ApplyTipDeflectionBox()
+    {
+        if (controller is null) return;
+        string text = (OptTipDeflectionLimitBox.Text ?? "").Trim();
+        bool number = double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value);
+        controller.OptTipDeflectionLimit = number ? value : null;
+        controller.OptTipDeflectionInputError = number || text.Length == 0 ? null : OptimizationCopy.StiffnessLimitRangeRefusal;
     }
 
     /// <summary>An empty box keeps the default limit. A finite number above zero is the designer's stated ratio. Anything else refuses the launch.</summary>
@@ -345,6 +358,8 @@ public partial class OptimizeWorkspaceView : UserControl
                 OptRootBendingLimitBox.Text = controller.OptRootBendingLimitStated && controller.OptRootBendingLimit is { } statedLimit
                     ? statedLimit.ToString("0.00", CultureInfo.InvariantCulture)
                     : "";
+            if (controller.OptTipDeflectionInputError is null && !OptTipDeflectionLimitBox.IsFocused)
+                OptTipDeflectionLimitBox.Text = controller.OptTipDeflectionLimit?.ToString("R", CultureInfo.InvariantCulture) ?? "";
         }
         finally { syncingControls = false; }
 
@@ -452,7 +467,7 @@ public partial class OptimizeWorkspaceView : UserControl
             OptRunStatusText.Text = running
                 ? (controller.OptLiveProgress?.Message ?? "Running…")
                 : (controller.OptimizationLastBanner ?? $"{done} evaluations · {exp.Evaluations.Count(e => e.Feasible)} feasible · {exp.Candidates.Count} Pareto candidates" +
-                    (OptimizationCopy.NotJudgedStatement(exp.Definition.Tier, exp.Definition.Constraints, exp.Definition.Variables) is { } notJudged ? $". {notJudged}" : ""));
+                    (OptimizationCopy.NotJudgedStatement(exp) is { } notJudged ? $". {notJudged}" : ""));
         }
 
         OptEvalRowsHost.Children.Clear();
@@ -494,12 +509,16 @@ public partial class OptimizeWorkspaceView : UserControl
             CandidateRungText.Text = "";
             CandidateSummaryText.Text = OptimizationCopy.NoCandidatesText;
             CandidateBasisText.Text = OptimizationCopy.AcceptHintText;
+            OptStiffnessCountText.IsVisible = false;
             AcceptCandidateButton.IsEnabled = false;
             return;
         }
 
         var prefs = controller.UnitPreferences;
-        var pareto = OptimizationProjection.BuildPareto(exp, prefs);
+        var pareto = OptimizationProjection.BuildPareto(exp, prefs, id => controller.Workbench?.ActiveSession.AcceptedSourceOf(id));
+        string? stiffnessCount = OptimizationCopy.StiffnessRefusalStatement(exp);
+        OptStiffnessCountText.Text = stiffnessCount;
+        OptStiffnessCountText.IsVisible = stiffnessCount is not null;
         var parallel = OptimizationProjection.BuildParallelCoords(exp, prefs);
         ParetoPlot.Update(pareto, selectedEvalIndex);
         ParallelPlot.Update(parallel, selectedEvalIndex);
