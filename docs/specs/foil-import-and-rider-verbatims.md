@@ -476,7 +476,7 @@ One claim for each row. Base commit for file lines: `74e20f75`; from FI-E37 on: 
 | FI-E49 | The study measured the ellipse at the minimum chord, rounded, without camber, at 0.0343 mm. | `docs/proof/foildsl-expressiveness/README.md:317` (`0.0343`) | [Verified] |
 | FI-E50 | With shifted profiles the loft came to 0.0090 mm at 8 sections, and its jump stayed at 0.1452°. | `docs/proof/foildsl-expressiveness/README.md:285` (`**0.0090 at 8**`), `docs/proof/foildsl-expressiveness/README.md:286` (`0.1452° at 8`) | [Verified] |
 | FI-E51 | Without the shift the jump at the mirror plane is 0.1016° at 11 sections and 0.0924° at 12. | `docs/proof/foildsl-expressiveness/README.md:276` (`0.1016°`), `docs/proof/foildsl-expressiveness/README.md:277` (`0.0924°`) | [Verified] |
-| FI-E52 | The proof carries six different sections with up to 10 points a side, five with up to 25 and four with up to 32. | `docs/proof/foildsl-expressiveness/README.md:210` (`six up to 10 points a side, five up to 25, four up to 32`) | [Verified] |
+| FI-E52 | Before GE r1 (Ruling 406 D1), the proof carried six different sections with up to 10 points a side, five with up to 25 and four with up to 32. | `docs/proof/foildsl-expressiveness/README.md:210` (`six up to 10 points a side, five up to 25, four up to 32`) | [Verified] |
 
 Prices of scanners and of the jig, and fit times, come from the proposals and are `[Flagged]`. No decision rests on them.
 
