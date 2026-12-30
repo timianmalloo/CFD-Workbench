@@ -168,3 +168,7 @@ of the Ruling 342 limit goes back to the Owner with these results (Ruling 350 C 
 - **The console path.** The Studio console's run of this point (T2b's live proof) waits for the runs-folder fix and runs again then.
 - **Other temperatures.** The crossing near 24.8 C at 25 knots is Inferred from two runs, not measured.
 - **The fix.** A thinner first cell, or a gate change, is not tried here (FR-082's proposed slice).
+
+## Correction note, 2026-12-29 (Rulings 388 and 393)
+
+On the four runs with a 1.15 um first cell, R1 to R4 (`8444f0fa`, `fbf7c494`, `4d4a65af`, `a7310bbc`). The mesh of a first cell under 1.25 um changed under revision 4 in the commits `21b65e32`, `f8f7ac5b`, `d356c714`, `6fc4d70c`, `0689d6e2` (2026-12-16) and `5faec03f` (2026-12-19), so the revision number alone does not name the mesh. The run records that were opened, those of R3 and R4, name no commit of the generator: generator state not recorded. The text above gives the build of the command line: `86b9d343` for R1 and R2, where the last change of the generator is `0689d6e2`, and `2ac3a41c` for R3 and R4, where it is `5faec03f`. No number is withdrawn, and no line above is changed.

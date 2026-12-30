@@ -3,6 +3,7 @@
 
 import importlib.util
 import json
+import math
 from pathlib import Path
 import re
 import shutil
@@ -23,6 +24,7 @@ for _stream in (sys.stdout, sys.stderr):
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "docs" / "ai-forward-pack" / "scripts"
+EXPLORER_PAGES = (ROOT / "docs" / "index.html", ROOT / "docs" / "ai-forward-pack" / "templates" / "docs-explorer.template.html")
 
 
 def run(script, *arguments, capture=False):
@@ -132,9 +134,11 @@ def check_backlog_kinds():
     print("backlog kind/status ok: 0 disagreements", flush=True)
 
 
-def graph_source_headroom(docs, script):
-    """(limit, failures, notices) for the Markdown sources of the graph under `docs`. The limit and the walk are the graph
-    script's own, so the check reads the files that `derive` reads. Exits when the script gives no usable limit."""
+def graph_source_headroom(docs, script, pages):
+    """(limit, failures, notices) for the Markdown sources of the graph under `docs`. The walk is the graph script's own, so
+    the check reads the files that `derive` reads. The limit is the smallest among the readers of a source: the script and
+    each Explorer page (Ruling 393 D4). Exits when a reader gives no usable limit."""
+    reader = Path(script)
     try:
         spec = importlib.util.spec_from_file_location("docs_graph_for_headroom", script)
         graph = importlib.util.module_from_spec(spec)
@@ -143,16 +147,23 @@ def graph_source_headroom(docs, script):
         if type(limit) is not int or limit <= 0:
             raise ValueError(f"fileBytes is {limit!r}")
         candidates, problems = graph._markdown_candidates(str(docs))
-    except Exception as exc:  # fail closed on every way a changed script can miss: no file, no name, no key, no number
+    except (Exception, SystemExit) as exc:  # fail closed on every way a changed script can miss: no file, name, key or number, or an exit
         raise SystemExit(f"GRAPH-SOURCE-HEADROOM: the limit cannot be read from {Path(script).name}: {type(exc).__name__}: {exc}")
+    for page in pages:
+        found = re.findall(r"^\s*const SOURCE_MAX_BYTES = (.*?);", page.read_text(encoding="utf-8"), re.M) if page.is_file() else []
+        if len(found) != 1 or not re.fullmatch(r"[1-9]\d*( \* [1-9]\d*)*", found[0]):
+            raise SystemExit(f"GRAPH-SOURCE-HEADROOM: the limit cannot be read from {page.name}: SOURCE_MAX_BYTES is {found}")
+        page_limit = math.prod(int(factor) for factor in found[0].split(" * "))
+        if page_limit < limit:
+            limit, reader = page_limit, page
     failures = [f"{p['file']}: not measured: {p['problem']}" for p in problems]
     notices = []
     for path, rel in candidates:
         size = Path(path).stat().st_size
         if size * 10 > limit * 9:
-            failures.append(f"{rel}: {size} bytes, over nine tenths of the limit of {limit}")
+            failures.append(f"{rel}: {size} bytes, over nine tenths of the limit of {limit} in {reader.name}")
         elif size * 2 >= limit:
-            notices.append(f"{rel}: {size} bytes, {size * 100 // limit} % of the limit of {limit}")
+            notices.append(f"{rel}: {size} bytes, {size * 100 // limit} % of the limit of {limit} in {reader.name}")
     return limit, failures, notices
 
 
@@ -167,28 +178,55 @@ def check_graph_source_headroom():
     with tempfile.TemporaryDirectory(prefix="cfd-workbench-headroom-") as directory:
         docs = Path(directory) / "docs"
         (docs / "ai-forward-pack").mkdir(parents=True)
-        limit = graph_source_headroom(docs, script)[0]
+        limit = graph_source_headroom(docs, script, ())[0]
         nine, half = limit * 9 // 10, (limit + 1) // 2
         for name, size in (("over.md", nine + 1), ("at-nine.md", nine), ("at-half.md", half), ("under.md", half - 1),
                            ("over.html", limit + 1), ("ai-forward-pack/over.md", limit + 1)):
             with open(docs / name, "wb") as planted:
                 planted.truncate(size)
-        _, failures, notices = graph_source_headroom(docs, script)
+        _, failures, notices = graph_source_headroom(docs, script, ())
         if [f.split(":")[0] for f in failures] != ["docs/over.md"] or str(nine + 1) not in failures[0]:
             self_test_fails(f"one planted source is over nine tenths, got {failures}")
         if [n.split(":")[0] for n in notices] != ["docs/at-half.md", "docs/at-nine.md"]:
             self_test_fails(f"two planted sources are between one half and nine tenths, got {notices}")
-        for case, text in (("no limit", "CONTEXT_LIMITS = {}\n"), ("no number", 'CONTEXT_LIMITS = {"fileBytes": None}\n'), ("no script", None)):
+        for case, text in (("no limit", "CONTEXT_LIMITS = {}\n"), ("no number", 'CONTEXT_LIMITS = {"fileBytes": None}\n'),
+                           ("an exit at import", "raise SystemExit(0)\n"), ("no script", None)):
             changed = Path(directory) / f"{case.replace(' ', '-')}.py"
             if text is not None:
                 changed.write_text(text + "def _markdown_candidates(root):\n    return [], []\n", encoding="utf-8", newline="\n")
             try:
-                graph_source_headroom(docs, changed)
-            except SystemExit:
-                continue
+                graph_source_headroom(docs, changed, ())
+            except SystemExit as closed:
+                if changed.name in str(closed):  # a message, and so exit 1; the exit of the script itself may be 0
+                    continue
             self_test_fails(f"{case}: it did not fail closed")
 
-    limit, failures, notices = graph_source_headroom(ROOT / "docs", script)
+        small = Path(directory) / "small"
+        small.mkdir()
+        (small / "source.md").write_text("x" * 1000, encoding="utf-8", newline="\n")
+        page, template = Path(directory) / "page.html", Path(directory) / "page.template.html"
+        wide, narrow, missed = "const SOURCE_MAX_BYTES = 64 * 1024;", "const SOURCE_MAX_BYTES = 1024;", []
+        for case, page_text, template_text, binds in (
+            ("equal limits", wide, wide, None),
+            ("a page with a smaller limit than the script", narrow, narrow, page.name),
+            ("a template that differs from the page", wide, narrow, template.name),
+            ("a page with no limit", "", wide, "closed"),
+            ("a page with a limit that is no product of integers", "const SOURCE_MAX_BYTES = Infinity;", wide, "closed"),
+            ("a page with two limits", wide + "\n" + narrow, wide, "closed"),
+        ):
+            page.write_text(page_text + "\n", encoding="utf-8", newline="\n")
+            template.write_text(template_text + "\n", encoding="utf-8", newline="\n")
+            try:
+                failures = graph_source_headroom(small, script, (page, template))[1]
+                right = not failures if binds is None else len(failures) == 1 and failures[0].endswith(f"in {binds}")
+            except SystemExit as closed:
+                right = binds == "closed" and page.name in str(closed)
+            if not right:
+                missed.append(case)
+        if missed:
+            self_test_fails("; ".join(missed))
+
+    limit, failures, notices = graph_source_headroom(ROOT / "docs", script, EXPLORER_PAGES)
     for notice in notices:
         print(f"GRAPH-SOURCE-HEADROOM notice: {notice}", flush=True)
     if failures:

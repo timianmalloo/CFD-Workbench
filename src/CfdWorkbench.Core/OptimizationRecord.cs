@@ -208,7 +208,10 @@ public static class OptimizationRecords
     public const string ConstraintIntegratedBendingMoment = "integrated-bending-moment";
     public const string ConstraintTipTwist = "tip-twist";
 
-    public const string LadderRungVlmChecked = "vlm-checked";
+    /// <summary>A candidate of the VLM + strip search, stamped from that search's own evaluations: nothing re-checks it (FR-224).</summary>
+    public const string LadderRungVlmStripSearched = "vlm-strip-searched";
+    /// <summary>What runs before FR-224 stored for the same candidate. Read only: a stored record is never rewritten.</summary>
+    public const string LadderRungVlmCheckedStored = "vlm-checked";
     public const string LadderRungSurrogateCandidate = "surrogate-candidate";
 
     public static readonly string[] EditableChannels = ["leading", "trailing", "dihedral", "twist", "thickness"];
@@ -482,7 +485,7 @@ public static class OptimizationRecords
             Guard.Require(cand.EvaluationIndex >= 0 && cand.EvaluationIndex < exp.Evaluations.Count, "DOC-REFERENCE");
             var eval = exp.Evaluations[cand.EvaluationIndex];
             Guard.Require(eval.Feasible && eval.SurfaceHash == cand.SurfaceHash, "DOC-REFERENCE");
-            Guard.Require(cand.LadderRung is LadderRungVlmChecked or LadderRungSurrogateCandidate, "DOC-SCHEMA");
+            Guard.Require(cand.LadderRung is LadderRungVlmStripSearched or LadderRungVlmCheckedStored or LadderRungSurrogateCandidate, "DOC-SCHEMA");
             RequireHash(cand.SurfaceHash);
             RequireFinite(cand.ObjectiveScalar);
             RequireFinite(cand.MinCriticalSpeedMps, cand.MaxCavitationArea, cand.BaselineObjectiveDeltaPercent);

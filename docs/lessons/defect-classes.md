@@ -539,9 +539,16 @@ repair cap fired on gate-shaped work. The W0 pre-handoff rule never reached the 
 *Control:* in any PC track that changes `tools/`, `run-verify-gates.py` and `check-docs.py` run green, with output
 retained, **before** the self-test freeze and before any exact-hash review. The review receipt cites both outputs; a
 reviewer refuses a hash review without them. The Mac states gate lists in order: gates, then freeze, then review.
-Status: prose rule in Ruling 183 and the route text; the mechanical form (the receipt check requiring both outputs,
-timestamped before the review) is pending.
+Status: prose rule in Ruling 183 and the route text, a help and not the control. The mechanical form stands since 2026-12-29
+(Ruling 402, D1): each command of `gates` in `docs/coordination/join.json` also stands in `checks`, before the ring, and
+`test_each_gate_also_runs_before_the_first_ring` in `tests/test_wave3_repo_gates.py` fails when one does not. Controlled.
 *2026-10-11 (PR #31 join, GATE-AFTER-FREEZE recurrence).* The PC added `tools/check-powershell-exit-code.py` and pushed it through review without `run-verify-gates.py`. The leader's join stopped at step 8: `verify-portable-text-io.py` found no stdio reconfigure guard. The leader added the guard on top of the merge. The PC's own gate list (check-docs, proof-PII, manifests) passed, so the order rule held but the gate set was short. *Derive:* a PC track that changes `tools/` runs `run-verify-gates.py` itself, not only check-docs. *Control:* still the pending mechanical form (a receipt check requiring the run-verify-gates output).
+*2026-12-29 (join of GV r3b part B, GATE-AFTER-FREEZE, third instance).* A branch that changed two tools reached its join without a run
+of `run-verify-gates.py`. The join stopped at step 8, when the merge `d8333b01`, the ring and the join commit were already on the local
+`main`. `verify-portable-text-io.py` refused `tools/check-docs.py:184` (a text write with no `newline`), and `verify-subprocess-utf8.py`
+refused `tools/check-proof-pii.py:305` (text mode with no encoding). Repair `81a2982e`, recovery `dfa67db0`. *Derive:* the gates were the
+last step of the join, so every red came after the work that it should have stopped. A track also runs the set before it returns; that is
+a help, and prose had failed twice. *Control:* the entry in `checks`, which runs at step 4 before the ring, and the test named above.
 *2026-10-09 (WIG join, GATE-BEFORE-ADD).* A third ordering shape: the gate ran before the freeze, but before `git add`.
 - Track WIG ran check-docs green, then committed a new `tools/check-wsl-inline.py`.
 - `check-proof-pii.py` reads tracked files only (`git ls-files`), so it never saw the new file. Its fixture, a WSL home path with a one-letter account,
@@ -5017,6 +5024,7 @@ checks every retained size against its log and matches each trace mesh to its wa
   (`runKey 814ce2a0ff1c`, `5,773,874` cells, 16 MPI ranks, converged at `Time = 1306` with `maxInitialResidualRatio = 4.20e-6`,
   `Cl = 0.62261`, `Cd = 0.024436`, stationary `y+` `min = 0.114 / avg = 0.386 / max = 1.539 <= 2.0`, `reconstructPar`,
   `CfdOutputHarvester`, and `FlowFieldSampling` `near_U.xy` + `tip_U.xy`). Controlled.
+- **Correction note, 2026-12-29 (Rulings 388 and 393).** The mesh of Cl 0.622608 and Cd 0.024436 is revision 4 as built at `b821a87d` by Ruling 388 (L-16); the run record was not opened. Its 5,773,874 cells equal the pin `FOILR37` of revision 5 (`tests/CfdWorkbench.Core.Tests/StructuredWingMeshTests.cs:533`). Earlier meshes of that wing carried the same revision number. No number is withdrawn, and no line above is changed.
 
 ## 2026-12-29 · CITATION-PROVES-PRESENCE-NOT-SUPPORT
 
@@ -5094,4 +5102,20 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Derive.** Raise the limit once (Ruling 389), measure the headroom on every run, and rotate the register before the next raise.
 - **Prevent.** GRAPH-SOURCE-HEADROOM in `tools/check-docs.py` (Ruling 389, D1). It takes the limit and the file walk from the
   script, fails over nine tenths, prints a notice from one half, and fails when the limit cannot be read. It is not in the managed
-  script, so a pack update that puts the old limit back turns it red. Rotation is FR-291. Controlled.
+  script, so a pack update that puts the old limit back turns it red. The limit is the smallest among all readers of a source: the
+  script, the Explorer page and the template of that page (Ruling 393, D4). Rotation is FR-291. Controlled.
+
+## 2026-12-29 · CI-RESULT-OF-ANOTHER-COMMIT
+
+- **Class.** A gate takes the newest result of a remote and does not tie it to the commit that it guards. For a time after a push the
+  newest result is that of the commit before, and the gate reads green for a commit that nobody has checked.
+- **Instance.** 2026-12-29, the join of XS r1d. `tools/check-main-ci.py` read the newest run of `main` (`gh run list --limit 1`) and
+  printed its `headSha`, but compared it with nothing. Just after the push `50d189e3..a6f8f90f` it exited 0 on the run of
+  `50d189e3`. The join merged (`33d4fe28`). 64 s later its step 4 ran the same check, found the run of `a6f8f90f` in progress and
+  exited 1, with the merge already on the local `main`.
+- **Sweep.** Each command of `checks` and `gates` in `docs/coordination/join.json`, for a result that is read from a remote or from a
+  store and not computed from the tree (receipt of GV r3d).
+- **Derive.** A result is read together with the commit that it is about, and a result of another commit is no result.
+- **Prevent.** The tool compares the run with the head of `origin/main`, prints both and exits 2 when they differ (Ruling 406, D6). An
+  allowed run id does not pass that; an offline reason does. Rows 16 to 22 of its `--self-test`, which `check-docs.py` runs, fail
+  without the comparison. The head is the local tracking ref, so a caller fetches first. Controlled.
