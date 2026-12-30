@@ -120,6 +120,34 @@ internal static class WingRequestReaderTests
             Equal("L T", Rounding("rounded tip with a radius of 4 mm or less"));
             Equal("L>=4 T>=4", Rounding("rounded tip, radius 4 mm minimum"));
         });
+        // Lines of the earlier prompts of the human, as they stand in the Studio tests.
+        Check("CouncilRequest_EarlierPromptsAreRead", () =>
+        {
+            const string bump = """
+                create a new foil for wingfoiling in free-ride (bump and jump) and wave-riding
+                - 90KG rider
+                - wind speeds 12kts-30kts
+                - board/foil speeds (when at foil) 8kts to 20+ kts
+                - cavitation speed ~30kts
+                - Limit span to under 950mm
+                - AR > 8
+                - Area in range of 600-800 cm2
+                """;
+            Equal("8s 14a 20s", Speeds(bump));
+            Equal("Span Below 950|AspectRatio Above 8|Area AtLeast 600|Area AtMost 800", Limits(bump));
+            Equal("wind speeds 12kts-30kts|cavitation speed ~30kts", string.Join('|', WingRequestReader.Read(bump).NotChecked));
+            Equal("8s 14a 20s", Speeds("90KG rider, 8kts to 20+ kts, cavitation ~30kts"));
+            Equal("10s 15a 20s", Speeds("10 to 20 kn, 30 kn cavitation"));
+            Equal("10s 15a 20s", Speeds("foiling 10 to 20 kn, 25 kn of wind"));
+            Equal("", Speeds("15 kn to 25 kn of wind"));
+            Equal("TipChordRatio Below 50", Limits("I want tapered outline with tip chord less than 50% of max chord"));
+            Equal("Span AtMost 950", Limits("90 kg advanced wingfoil-surf brief with a 950 mm span cap."));
+            foreach (string text in new[] { "limit span to 950 mm", "span limit 950 mm", "span capped at 950 mm", "span within 950 mm", "upper bound of the span 950 mm" }) Equal("Span AtMost 950", Limits(text), text);
+            foreach (string text in new[] { "span capped at 950 mm or more", "lower bound of the span 900 mm" }) Refused(text, text);
+            Equal("22 LoadOrWater", string.Join('|', WingRequestReader.Read("water at 22 °C, about 1024 kg/m3").Numbers.Where(n => n.Use == WingNumberUse.LoadOrWater).Select(n => n.Text + " " + n.Use)));
+            Equal("", Limits("narrow the trailing edge at mid-span by 2 mm"));
+            WingRequestReader.Read("90kg rider in sea water at 0,000001 °C");
+        });
         // No comparison is turned round, and none is dropped: a word that nothing used refuses the line.
         Check("CouncilLimits_EveryComparisonIsHeard", () =>
         {
@@ -139,7 +167,7 @@ internal static class WingRequestReaderTests
                 ("span 950 mm, waves 2 m max", "Span About 950"), ("depth 0.25 m max, span 950 mm", "Span About 950"), ("0.25 m depth, 950 mm span", "Span About 950")
             })
                 Equal(expected, Limits(text), text);
-            foreach (string text in new[] { "span limit 950 mm", "span capped at 950 mm", "span within 950 mm", "span should not be 950 mm", "span 950 mm wide max", "max span at least 900 mm", "upper bound of the span 950 mm", "rounded tip, radius limit 4 mm",
+            foreach (string text in new[] { "span should not be 950 mm", "span 950 mm wide max", "max span at least 900 mm", "rounded tip, radius limit 4 mm",
                 "rounded tip with a 4 mm radius at the leading edge and a radius of at most 2 mm at the trailing edge" }) Refused(text, text);
             foreach (string text in new[] { "rounded tip, maximum radius 4 mm", "rounded tip, max tip radius of 4 mm", "rounded tip, radius must not exceed 4 mm", "rounded tip, radius no larger than 4 mm", "rounded tip, no larger than 4 mm radius" })
             {

@@ -1,9 +1,11 @@
 using System.Globalization;
 using System.Text.Json;
+using CfdWorkbench.Analysis.WingDesign;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using CfdWorkbench.Core.Explain;
+using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Desktop.Common;
@@ -79,6 +81,8 @@ public static class StudioBriefWalkTests
             StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
             {
                 StudioWingCouncilTests.SeedThreeEvaluatedProviders(controller.Assistant);
+                // The test prompt goes through the real council. The others share one baseline, which is no part of a brief.
+                if (n > 1) studio.MultiModelRigorCouncil = PacketOnly.Value;
                 // A slash command is one line.
                 var outcome = Wait(studio.ExecuteCommandAsync("/wing brief " + brief.Text.ReplaceLineEndings(" ")));
                 if (!outcome.Succeeded || studio.ActiveWingBrief is not { } compiled)
@@ -122,6 +126,31 @@ public static class StudioBriefWalkTests
             });
         }
         Require(wrong.Count == 0, $"{wrong.Count} stated values change in silence:\n  " + string.Join("\n  ", wrong));
+    }
+
+    private static readonly Lazy<PacketOnlyCouncil> PacketOnly = new(() => new());
+
+    /// <summary>The real packet of each brief over one measured baseline. The baseline costs 18 s in Debug and does not depend on the words.</summary>
+    private sealed class PacketOnlyCouncil : IMultiModelRigorCouncil
+    {
+        private readonly CouncilContextPacketBuilder builder;
+        private readonly WingStrategyReport baseline;
+        private readonly WingGoalSeekReport measured;
+
+        public PacketOnlyCouncil()
+        {
+            var envelopes = new CatalogEnvelopeEvaluator();
+            builder = new(envelopes);
+            var brief = WingBriefCompiler.Compile(new WingBriefRequest("downwind", 1050, null, null, [9.5, 14, 19.5]));
+            baseline = new OfflineWingStrategist(envelopes).Strategize(brief, candidateCount: 2);
+            measured = new GoalSeekCouncilMeasurer().Measure(new WingGoalSeekRequest(brief, baseline with { Candidates = [baseline.Candidates[0]] }, 1, 300, 42), default);
+        }
+
+        public Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats, AssistantProviderKind coordinator, int seed, CouncilMode mode, CancellationToken ct) =>
+            Task.FromResult(new CouncilBatchConsent("walk", builder.Build(brief, baseline, measured, seed, mode, CouncilStageTemplates.Versions, ct), seats, coordinator, CouncilStageTemplates.Versions, mode));
+
+        public Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted, IProgress<CouncilProgressUpdate>? progress = null, CancellationToken ct = default) =>
+            throw new InvalidOperationException("The walk sends nothing.");
     }
 
     /// <summary>The receipt names a value when one of its lines holds the words as typed and says what became of them.</summary>
@@ -235,10 +264,12 @@ public static class StudioBriefWalkTests
     private static void RefusedChangesNothing(Func<WorkbenchController, StudioWorkspaceView, string, string?> act)
     {
         var wrong = new List<string>();
-        foreach (string text in Refused)
-            StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+        // One Studio for the four texts: a refused one leaves it as it was, which is what this checks.
+        StudioWingCouncilTests.InGreenfieldStudio((controller, studio) =>
+        {
+            Require(Wait(studio.ExecuteCommandAsync("/seed wingfoil-race")).Succeeded, "Setup: /seed");
+            foreach (string text in Refused)
             {
-                Require(Wait(studio.ExecuteCommandAsync("/seed wingfoil-race")).Succeeded, "Setup: /seed");
                 Require(Wait(studio.ExecuteCommandAsync(Accepted)).Succeeded, "Setup: the accepted brief");
                 var before = State(controller, studio);
                 string? code = act(controller, studio, text);
@@ -248,7 +279,8 @@ public static class StudioBriefWalkTests
                 Require(Wait(studio.ExecuteCommandAsync("/wing brief --depth-m 0.5")).Succeeded, "the accepted brief compiles again");
                 if (studio.ActiveWingBrief!.Water is not { SalinityGPerKg: 0, TemperatureC: 18 } || studio.ActiveWingBrief.RawUserPrompt?.StartsWith("90kg rider in fresh water", StringComparison.Ordinal) != true)
                     wrong.Add($"\"{text}\": the next brief has the water {studio.ActiveWingBrief.Water.TemperatureC} °C and the words {JsonSerializer.Serialize(studio.ActiveWingBrief.RawUserPrompt)}");
-            });
+            }
+        });
         Require(wrong.Count == 0, "a refused brief changes words, numbers or documents:\n  " + string.Join("\n  ", wrong));
     }
 

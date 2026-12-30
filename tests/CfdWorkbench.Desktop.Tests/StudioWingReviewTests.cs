@@ -519,6 +519,9 @@ public static class StudioWingReviewTests
     {
         using var f = new Fixture(seed: false);
         f.Execute("/wing brief --discipline downwind --load-n 1050 --speeds-kn 9.5,14,19.5 --depth-m 0.45 --max-span-m 1.10 --area-cm2 1060");
+        // Rulings 417 D2 and 420 D5: these speeds are computed as typed. The hash of before belongs to the speeds that they were cut to.
+        Equal("76fdf739b880de79db2df6b983f126a6753ec14b2d0aaa85a0476c36d9007c10", f.Studio.ActiveWingBrief!.BriefBlake3);
+        f.Execute("/wing brief --discipline downwind --load-n 1050 --speeds-kn 9.5,14,19 --depth-m 0.45 --max-span-m 1.10 --area-cm2 1060");
         Equal("53b9b740c1de30bc7e1fb631aee341fcb895b49313b0d31e090a34511ffe7c6e", f.Studio.ActiveWingBrief!.BriefBlake3);
         // Salt water at 15 \u00B0C is the default row, so stating it changes no hash.
         f.Execute("/wing brief 90kg rider" + Root115);

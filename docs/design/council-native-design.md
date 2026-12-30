@@ -359,7 +359,7 @@ The author of the base builds these now. The later steps use them and do not bui
 |---|---|---|
 | "between 0.95 m and 1000 mm" | 950 to 1000 mm | each end of a range, or of two comparisons, keeps its unit. An end with no unit takes that of the other |
 | "between 1000 mm and 0.95 m" | 950 to 1000 mm | "between" holds in both orders. Without it a falling range is refused, because it can be a change along the wing |
-| "0,95 m", "22,5 °C", "0,5 mm" | 0.95, 22.5, 0.5 | one or two digits after the comma before m, m² or °C, one digit before kn or kg, or a zero before the comma of a length or an area |
+| "0,95 m", "22,5 °C", "0,5 mm" | 0.95, 22.5, 0.5 | one or two digits after the comma before m, m² or °C, any number of them before °C, one digit before kn or kg, or a zero before the comma of a length or an area |
 | ",700 m", ".700 m" | 0.7 m | a comma or a point that starts a number belongs to it |
 | "root chord 115 mm, 950 mm span" | root 115 mm, span 950 mm | a value that touches a name from the left belongs to it, when a comma, a full stop, "and" or the end follows the name |
 | "span 1.05 m max", "950 mm span or less", "area 700 cm2 min" | at most, at most, at least | a comparison behind a value counts as one before it. "950 mm max root chord 120 mm" can mean both and is refused |
@@ -369,7 +369,9 @@ The author of the base builds these now. The later steps use them and do not bui
 
 Refused, with the line: "1,000 m", "1,5 mm" (read when another number of the text has a decimal comma), "950 and 1 m", "AR 8,5", "8,9 and 10 kn" (a list as well), "115 mm root chord 950 mm" (a value on each side), "1 200 cm2", "1/2 m", and a text in which the comma has two meanings. The names before a number are a list of their own. The list for temperatures in `StudioBriefExtractor` holds "speed" and "wind" too, because "speeds 10, 15, 22 °C" ends a list of speeds, and here the same words begin one. Checks: `CouncilLimits_EachEndKeepsItsUnit`, `CouncilRequest_CommaNotation`, `CouncilSpeeds_LabelledNumberIsNoSpeed`, `CouncilRounding_RadiusUnitsAndRanges`, `CouncilLimits_ValueBeforeItsName`, `CouncilLimits_ComparisonAfterTheValue`, `CouncilRequest_NoNumberIsCut`.
 
-**No comparison is turned round or dropped** (fifth read). "Not under", "cannot exceed", "nor more than" and "or equal to" are read. When a comparison or a word such as "limit" or "within" stands beside a value and nothing used it, the line is refused. An upper limit of a radius is not measured: it stands in the list of what is not checked, and it cannot share a line with a least radius. A value belongs to the nearest name before it, so "depth 0.25 m max" behind a span is not one of the span. A speed has no direction: "at most 20 kn" is measured at 20 kn. Checks: `CouncilLimits_EveryComparisonIsHeard`, `CouncilLimits_TipRangeIsOne`.
+**No comparison is turned round or dropped** (fifth read). "Not under", "cannot exceed", "nor more than" and "or equal to" are read. A word such as "limit", "cap" or "within" makes an upper limit. When another comparison stands beside a value and nothing used it, the line is refused. An upper limit of a radius is not measured: it stands in the list of what is not checked, and it cannot share a line with a least radius. A value belongs to the nearest name before it, so "depth 0.25 m max" behind a span is not one of the span. A speed has no direction: "at most 20 kn" is measured at 20 kn. Checks: `CouncilLimits_EveryComparisonIsHeard`, `CouncilLimits_TipRangeIsOne`.
+
+**The earlier prompts of the human** (found by the Studio suites in step 0, after the reads). 847 texts of the tests were read by a probe. Now read: "Limit span to under 950mm", "950 mm span cap", "20+ kts", "less than 50% of max chord", and any number of digits before °C. A wind speed and a cavitation speed are no foil speeds: "wind speeds 12kts-30kts" gave foil speeds of 12 and 30 kn before, and "10 to 20 kn, 25 kn of wind" lost its first two. Check: `CouncilRequest_EarlierPromptsAreRead`.
 
 **The net under the values.** Every value that is read passes a plausible range before it is used. Outside it the request is refused: `"span 700 m". A span of 700000 mm is outside 350 to 2200 mm: check the unit.` The table is `WingRequestReader.Ranges`, with the source of each row. Check: `CouncilRequest_ImplausibleValueIsRefused`, with factors of 0.001 to 1000 for each quantity.
 
@@ -409,7 +411,7 @@ The last two are not limits here. They are looked at because the brief drops a v
 
 **The receipt.** A line `Stated "<words>": <what became of it>` stands for each value that the recipe does not use exactly as typed. A value without a line was used as typed. A speed outside the checked Reynolds range reads "drag not assessed" with the cause.
 
-**What it costs the recipe.** A stated 20 kn on a root of 115 mm in 22 °C water has no drag data. The recipe loop screens at that speed now and can refuse all of its wings, where it cut the speed before. The recipe workflow is out of scope of this round.
+**What it costs the recipe.** A stated 20 kn on a root of 115 mm in 22 °C water has no drag data. The recipe loop screens at every stated speed now and can refuse all of its wings, where it cut the speeds before. Measured on an earlier prompt of the human, 8 to 25 kn with 98 kg on 700 cm²: 0 of 2 recipe wings pass, "Could not trim to CL=1.880 at 8 kn". After the person types `/wing brief --speeds-kn 11.5,15,18`, a wing passes. The recipe workflow itself is out of scope of this round.
 
 **An old project** (point 6) reopens with the words that stood last, by their time: a brief that was accepted, or typed words that would be adopted as one.
 
@@ -421,7 +423,7 @@ The last two are not limits here. They are looked at because the brief drops a v
 | `WingBrief_OldProjectTakesTheLastWords`, `_command` | a project from before the words were stored reopens with older words |
 | `WingRecipe_DeclaredEdgeIsNoPass` | the thickness that was asked for reads "Verified", or the council row compares it with the floor |
 
-**Checks that held the old rule** and changed with it, by Rulings 417 D2 and D9 and 420 D5: `StudioWing_Water_TopSpeedCut_FollowsTheWater` (now `StudioWing_Water_DragCoverage_FollowsTheWater`), `StudioWing_Water_FirstSpeed_FollowsTheDensity` (now `StudioWing_Water_FirstLift_FollowsTheDensity`), the line on the taper of 0.28 in the grill check, and "Verified" in `WingDesign_MultiSectionSeeder_3And4StationAndDeduplicatesProfiles`.
+**Checks that held the old rule** and changed with it, by Rulings 417 D2 and D9 and 420 D5: `StudioWing_Water_TopSpeedCut_FollowsTheWater` (now `StudioWing_Water_DragCoverage_FollowsTheWater`), `StudioWing_Water_FirstSpeed_FollowsTheDensity` (now `StudioWing_Water_FirstLift_FollowsTheDensity`), the line on the taper of 0.28 in the grill check, "Verified" in `WingDesign_MultiSectionSeeder_3And4StationAndDeduplicatesProfiles`, the literal hash in `StudioWing_Water_NothingStated_KeepsTheBriefHash` (it belonged to the cut speeds and still holds for them), and two of Wave 5: `Wave5Studio_MauiTrimHistoryArchScorecardAndTooltips` (8 and 25 kn in place of a cut range) and `Wave5Studio_CouncilGapsAndRecovery` (below).
 
 ### Seams
 

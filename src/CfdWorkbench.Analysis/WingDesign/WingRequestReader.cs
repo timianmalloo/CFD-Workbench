@@ -79,7 +79,8 @@ public static class WingRequestReader
     private const string Compare = $@"\b(?:{Not}\s+(?:be\s+|go\s+|get\s+)?(?:{Than}|under|below|above|over|exceed(?:ing)?)|{Than}|at\s+(?:the\s+)?most|at\s+(?:the\s+)?least|" +
         @"up\s+to|down\s+to|exceed(?:s|ing)?|under|below|above|over|max(?:imum)?|min(?:imum)?|around|about|approximately|roughly)\b|<=|>=|≤|≥|<|>|~";
     // Words that say a limit. One of them that no value has used refuses the line.
-    private const string LimitWord = @"\b(?:max(?:imum)?|min(?:imum)?|at\s+(?:the\s+)?(?:most|least)|or\s+(?:less|fewer|smaller|lower|more|greater|larger|bigger|higher)|limit(?:ed|s)?|cap(?:ped)?|within|upper|lower|tops)\b";
+    private const string UpperWord = @"\b(?:limit(?:ed|s)?|cap(?:ped)?|within|upper|tops)\b";
+    private const string LimitWord = @"\b(?:max(?:imum)?|min(?:imum)?|at\s+(?:the\s+)?(?:most|least)|or\s+(?:less|fewer|smaller|lower|more|greater|larger|bigger|higher)|lower)\b|" + UpperWord;
     private const string To = @"\s*(?:(?:to|through)\b|-|–|—|\.\.)\s*";
     private const string RangeJoint = "(?<joint>" + To + @"|\s*and\b\s*)";
     /// <summary>"but no more than": joins two values that each have a comparison of their own.</summary>
@@ -89,16 +90,16 @@ public static class WingRequestReader
     private const string Closes = @"(?=\s*(?:$|[,:)]|\.(?!\d)|(?:and|but|with|for|at|in)\b))";
     private const string LengthUnit = @"\s*(?:mm|cm|m)\b";
     private const string Adjectives = @"\s*(?:(?<post>max(?:imum)?|min(?:imum)?)\s+)?" + Kinds + "$";
-    private const string Kinds = @"(?:(?:wing|total|surface|overall|allowed|allowable|permitted)\s*)*";
+    private const string Kinds = @"(?:(?:wing|total|surface|projected|overall|allowed|allowable|permitted)\s*)*";
     /// <summary>Stands in the text for a digit that a speed has used, so that no limit reads it again.</summary>
     private const char Taken = '\u0001';
 
     private static readonly Regex Clause = new(@"[^\r\n;]+", Options);
-    private static readonly Regex Quantity = new(@"\b(?:(?<other>(?:stabili[sz]er|tail|rear(?:\s+wing)?|mast)\s+(?:span|area|aspect\s+ratio|AR|root\s+chord|tip\s+chord))|(?<span>span)|(?<ar>aspect\s+ratio|AR)|(?<area>area)|(?<tip>tip\s+chord)|(?<root>root\s+chord)|(?<radius>radius)|" +
+    private static readonly Regex Quantity = new(@"\b(?:(?<other>(?:mid|semi|half)[\s-]*span|(?:stabili[sz]er|tail|rear(?:\s+wing)?|mast)\s+(?:span|area|aspect\s+ratio|AR|root\s+chord|tip\s+chord))|(?<span>span)|(?<ar>aspect\s+ratio|AR)|(?<area>area)|(?<tip>tip\s+chord)|(?<root>root\s+chord)|(?<radius>radius)|" +
         // Names that end the words of the name before them. "Of root" is the base of a ratio, and "tip to tip" is a span.
         @"(?<other>depth|deep|thickness|mast|fuselage|stabili[sz]er|board|waves?|swell|volume|(?<!of\s+(?:the\s+)?)root|(?<!to\s+)tip(?!\s+(?:to|radius|corner)\b)))\b", Options);
     // Every member of a list, in one match: the unit may stand after each of them and must stand after the last.
-    private static readonly Regex SpeedList = new($@"(?<n>{NumberStart}(?:\d+(?:\.\d+)?|\.\d+))(?:\s*(?:{SpeedUnit})?\s*(?:,\s*(?:and\b|or\b|to\b|then\b)?|/|&|\band\b|\bor\b|\bto\b|\bthen\b|\bthrough\b|-|–|—|\.\.)\s*(?<n>(?:\d+(?:\.\d+)?|\.\d+)))*\s*{SpeedUnit}", Options);
+    private static readonly Regex SpeedList = new($@"(?<n>{NumberStart}(?:\d+(?:\.\d+)?|\.\d+))\+?(?:\s*(?:{SpeedUnit})?\+?\s*(?:,\s*(?:and\b|or\b|to\b|then\b)?|/|&|\band\b|\bor\b|\bto\b|\bthen\b|\bthrough\b|-|–|—|\.\.)\s*(?<n>(?:\d+(?:\.\d+)?|\.\d+))\+?)*\s*{SpeedUnit}", Options);
     // "AR 9, 10 to 20 kn": a number, or two, behind the name of another quantity and before a comma and a space is no speed.
     // The list of labels in StudioBriefExtractor is another one: it stands before a temperature, where a list of speeds is
     // another quantity too, so it holds "speed" and "wind", and it lets a list run on over its commas.
@@ -109,13 +110,14 @@ public static class WingRequestReader
     // The same words before a number that a list of speeds has taken all the same.
     private const string Filler = $@"(?:\s*(?:[:=]|(?:of|is|be|should|must|between|from)\b|{Compare}))*\s*";
     private static readonly Regex LabelledSpeed = new($"^{Filler}{Taken}", Options);
-    private static readonly Regex SpeedWord = new(@"\b(?<wind>wind)\b|\b(?:foil(?:ing)?|speeds?|velocity|cruise|take-?off|top|stall|glide)\b", Options);
+    private static readonly Regex SpeedWord = new(@"\b(?<wind>wind|gusts?|cavitation)\b(?:\s+(?:speeds?|velocity)\b)?|\b(?:foil(?:ing)?|speeds?|velocity|cruise|take-?off|top|stall|glide)\b", Options);
+    private static readonly Regex ListBreak = new($@"{SpeedUnit}\+?\s*,", Options | RegexOptions.RightToLeft);
     private static readonly Regex Rounded = new(@"\btips?\b[^.\r\n;]{0,40}?\bround(?:ed|ing)?\b|\bround(?:ed)?\b[^.\r\n;]{0,16}?\btips?\b", Options);
     private static readonly Regex EdgeName = new(@"\b(?<edge>leading|trailing)\b(?:\s+edge\b)?", Options);
     private const string RadiusSize = $@"(?:(?:between\s+(?<lo>{Digits})(?<lou>{LengthUnit})?\s*and\s*|(?<lo>{Digits})(?<lou>{LengthUnit})?{To}))?(?<hi>{Digits})(?<hiu>{LengthUnit})";
     private static readonly Regex Radius = new($@"(?:(?<lead>{Compare})\s*(?:(?:corner|tip|edge|allowed|allowable|permitted)\s+)*)?\bradius\b(?:(?<cmp>\s+(?:{Compare}))|[^\d.,;]){{0,20}}?\s*{RadiusSize}|(?:(?<cmp>{Compare})\s*)?{Before}{RadiusSize}\s+(?:corner\s+|tip\s+)?(?<name>radius)\b", Options);
     private static readonly Regex OtherRadius = new($@"(?<n>{Digits})(?:{LengthUnit})?\s*(?:and\b|or\b|/)\s*(?:an?\s+)?$", Options);
-    private static readonly Regex Condition = new($@"{Number}\s*(?:kg\b|°|degrees?\b|celsius\b)", Options);
+    private static readonly Regex Condition = new($@"{Number}\s*(?:kg\b(?!\s*/)|°|degrees?\b|celsius\b)", Options);
     private static readonly Regex Celsius = new(@"\G[\d.]+\s*(?:(?:°|degrees?)\s*c(?:elsius)?|celsius)\b", Options);
     private static readonly Regex Depth = new($@"\bdepth\b{Filler}(?<n>{Digits})(?<unit>{LengthUnit})|(?<n>{Digits})(?<unit>{LengthUnit})\s+(?:deep|depth)\b", Options);
     private static readonly Regex Thickness = new($@"\b(?:thickness|t\s*/\s*c)\b{Filler}(?<n>{Digits})\s*%", Options);
@@ -139,7 +141,7 @@ public static class WingRequestReader
     private static readonly Regex NumberEnds = new(@"\d\s+$", Options);
     private static readonly Regex WholeNumberNext = new(@"\G\s*(?:(?:and|or)\b|,|/|&)\s*\d+(?:\.\d+)?(?![\d,])", Options);
     private static readonly Regex After = new(@"^\s*(?<sep>[,(])?\s*(?<post>max(?:imum)?|min(?:imum)?|at\s+most|at\s+least|or\s+(?:less|fewer|smaller|shorter|lower|under|below|more|greater|larger|bigger|longer|higher|over|above)|(?:no|not)\s+(?:more|greater|larger|bigger|longer|higher|less|smaller|shorter|lower)(?!\s+than))\b(?<close>\s*\))?", Options);
-    private static readonly Regex OfRoot = new(@"^\s*(?:of\s+)?(?:the\s+)?root(?:\s+chord)?\b", Options);
+    private static readonly Regex OfRoot = new(@"^\s*(?:of\s+)?(?:the\s+)?(?:root|max(?:imum)?(?=\s+chord))(?:\s+chord)?\b", Options);
     private static readonly Regex Closed = new(@"^\s*(?:$|[,:)]|\.(?!\d)|and\b)", Options);
     private static readonly Regex OnlyFiller = new($"^{Filler}$", Options);
     private static readonly Regex NoUnitName = new(@"\b(?:AR|ratio)\b[^\d\r\n]{0,20}$", Options);
@@ -226,7 +228,7 @@ public static class WingRequestReader
         static bool IsShort(string value) => Regex.IsMatch(value, @"^\d+,\d{1,2}$");
         // Two numbers "1,5 mm" are as good a reading as one, so a short part after the comma settles it only before m, m² and °C,
         // and one digit before kn and kg.
-        static bool Settles(string value, string unit) => value[0] == ',' ? unit is not "" : unit is "kn" or "kg" ? Regex.IsMatch(value, @"^\d+,\d$") :
+        static bool Settles(string value, string unit) => value[0] == ',' ? unit is not "" : unit is "kn" or "kg" ? Regex.IsMatch(value, @"^\d+,\d$") : unit.StartsWith('°') || unit.StartsWith("deg", StringComparison.Ordinal) || unit is "celsius" ? Regex.IsMatch(value, @"^\d+,\d+$") :
             (unit.StartsWith('m') || unit.StartsWith("cm", StringComparison.Ordinal)) && Regex.IsMatch(value, @"^0,\d+$") || unit is not ("" or "mm" or "cm" or "cm2") && IsShort(value);
         bool decimalComma = commas.Any(c => Settles(c.Value, c.Unit));
         foreach (var (index, value, unit) in commas)
@@ -295,10 +297,14 @@ public static class WingRequestReader
             if (start > token.Index) start = token.Index;
             string before = text[start..token.Index], after = text[(token.Index + token.Length)..];
             var word = SpeedWord.Matches(before).LastOrDefault();
-            // A wind is no foil speed. It stays in the list of what is not checked.
-            if (Regex.IsMatch(after, @"^\s*(?:of\s+)?(?:true\s+)?wind\b", Options) || word is { } w && w.Groups["wind"].Success) continue;
+            // A wind or a cavitation limit is no foil speed. It stays in the list of what is not checked.
+            if (word is { } w && w.Groups["wind"].Success) continue;
+            // "10 to 20 kn, 25 kn of wind": the word behind the list names what stands after its last comma.
+            int foreign = !Regex.IsMatch(after, @"^\s*(?:of\s+)?(?:true\s+)?(?:wind|cavitation)\b", Options) ? int.MaxValue
+                : ListBreak.Match(token.Value) is { Success: true } comma ? token.Index + comma.Index : token.Index;
             foreach (Capture member in token.Groups["n"].Captures)
             {
+                if (member.Index >= foreign) continue;
                 double value = Parse(member.Value);
                 Within(SpeedRange, value, LineAt(approvedText, member.Index));
                 use(AsGroup(text, member));
@@ -356,7 +362,8 @@ public static class WingRequestReader
                 int[] at = [.. found.Select(f => f.Number.Index + origin - clause.Index)];
                 int last = found.Max(f => f.Number.Index + f.Number.Length + (clause.Value[(f.Number.Index + f.Number.Length + origin - clause.Index)..].StartsWith(f.Unit, StringComparison.Ordinal) ? f.Unit.Length : 0)) + origin - clause.Index;
                 if (ratio) last += OfRoot.Match(clause.Value[last..]).Length;
-                RefuseUnheard(clause.Value, names, nameAt, at.Min(), last, quote);
+                if (RefuseUnheard(clause.Value, names, nameAt, at.Min(), last, quote))
+                    found = [.. found.Select(f => f with { Relation = Combined(f.Relation, found.Count == 1 ? "max" : "", quote) })];
             }
             foreach (var bound in found)
             {
@@ -392,7 +399,8 @@ public static class WingRequestReader
     /// Refuses a line in which a comparison stands beside a value and was not used for it: "span should not be 950 mm", "950 mm
     /// wide max". So a word that the lists above do not hold cannot weaken a limit or turn it round.
     /// </summary>
-    private static void RefuseUnheard(string clause, MatchCollection names, int i, int first, int last, string quote)
+    /// <returns>True when a word such as "limit" or "cap" makes an upper limit of the value.</returns>
+    private static bool RefuseUnheard(string clause, MatchCollection names, int i, int first, int last, string quote)
     {
         int name = names[i].Index, nameEnd = name + names[i].Length, begin = Math.Min(name, first), end = Math.Max(nameEnd, last);
         int from = i > 0 ? names[i - 1].Index + names[i - 1].Length : 0;
@@ -407,7 +415,11 @@ public static class WingRequestReader
         int next = i + 1 < names.Count && names[i + 1].Index >= end ? names[i + 1].Index - (clause.Length - right.Length) : right.Length;
         right = right[..Math.Clamp(next, 0, right.Length)];
         if (RightEnd.Match(right) is { Success: true } halt) right = right[..halt.Index];
+        bool upper = Regex.IsMatch(open + "|" + right, UpperWord, Options);
+        open = Regex.Replace(open, UpperWord, "", Options);
+        right = Regex.Replace(right, UpperWord, "", Options);
         if (Regex.IsMatch(open, $@"{Compare}|\b{Not}\b|{LimitWord}", Options) || Regex.IsMatch(right, LimitWord, Options)) throw UnreadableLine(quote);
+        return upper;
     }
 
     private static WingLimitKind KindOf(Match name) =>

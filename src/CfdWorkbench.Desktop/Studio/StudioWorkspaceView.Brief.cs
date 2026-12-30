@@ -48,7 +48,7 @@ public sealed partial class StudioWorkspaceView
 
     private static readonly Regex GroupGap = new(@"^\s*(?:°?\s*[\p{L}°²%]+\s*\d?\s*)?(?:,?\s*(?:to|through|and|or|but|then)\b|,|/|&|-|–|—|\.\.)\s*(?:(?:no|not|more|less|than|at|most|least|under|over|above|below|max|min|up|to|maximum|minimum)\s+)*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex WordsBefore = new(@"[,.;:()\r\n]|\b(?:and|but|with|for)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.RightToLeft);
-    private static readonly Regex UnitBehind = new(@"\G\s*(?:%(?:\s+of\s+(?:the\s+)?root(?:\s+chord)?)?|°\s*C?|degrees?(?:\s+c(?:elsius)?)?|[\p{L}²]+[23]?)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex UnitBehind = new(@"\G\s*(?:%(?:\s+of\s+(?:the\s+)?(?:root|max)(?:\s+chord)?)?|°\s*C?|degrees?(?:\s+c(?:elsius)?)?|[\p{L}²]+[23]?)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>
     /// One line for each stated value that the recipe does not use exactly as typed. A value that has no line was used as typed.
@@ -125,7 +125,10 @@ public sealed partial class StudioWorkspaceView
                 bool depth = group.Length == 1 && quote.Contains("dep", StringComparison.OrdinalIgnoreCase) && doc.Water is { DepthRefTag.Kind: "@stated", DepthRef: { } reference } &&
                     reference.TryToMeters(out double metres) && Near(metres, brief.DepthM);
                 bool span = group.Length == 1 && quote.Contains("span", StringComparison.OrdinalIgnoreCase) && Near(Value(group[0]), brief.MaxSpanM * 1000);
-                return depth && args.DepthM is null || span && args.MaxSpanM is null ? null : depth ? StudioCopy.WingBriefReplacedBy("--depth-m") : StudioCopy.WingBriefNotUsedByRecipe;
+                bool water = group.Length == 1 && UnitBehind.Match(words, group[0].Index + group[0].Text.Length).Value.Trim() == "C" && Near(Value(group[0]), brief.Water.TemperatureC);
+                bool area = group.Length == 1 && args.TargetAreaM2 is null && Regex.IsMatch(words[(group[0].Index + group[0].Text.Length)..], @"^\s*(?:c?m)\s*(?:2|²|\^2)") &&
+                    (Near(Value(group[0]), brief.TargetAreaM2 * 1e4) || Near(Value(group[0]), brief.TargetAreaM2));
+                return water || area || depth && args.DepthM is null || span && args.MaxSpanM is null ? null : depth ? StudioCopy.WingBriefReplacedBy("--depth-m") : StudioCopy.WingBriefNotUsedByRecipe;
         }
     }
 
