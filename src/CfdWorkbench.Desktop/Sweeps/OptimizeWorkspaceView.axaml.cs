@@ -11,6 +11,7 @@ using CfdWorkbench.Core;
 using CfdWorkbench.Core.Explain;
 using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Desktop.Shell;
+using CfdWorkbench.Desktop.Studio;
 
 namespace CfdWorkbench.Desktop.Sweeps;
 
@@ -169,14 +170,16 @@ public partial class OptimizeWorkspaceView : UserControl
         var request = new WingBriefRequest("wingfoil-surf", takeoff?.RequiredLoadN, null, null,
             points.Select(p => p.SpeedMetersPerSecond * Labels.KnotsPerMeterSecond).ToArray(),
             takeoff?.HRefMeters, wing?.OverallSpanMeters, wing?.AreaSquareMeters,
-            Taper: wing is { RootChordMeters: > 0 } ? wing.TipChordMeters / wing.RootChordMeters : null);
+            Taper: wing is { RootChordMeters: > 0 } ? wing.TipChordMeters / wing.RootChordMeters : null,
+            Water: exp?.Definition.Water ?? controller.OptPreview?.Definition?.Water);
         var failures = exp?.Evaluations.Where(e => !e.Feasible).Select(e => e.RefusalCode)
             .OfType<string>().Distinct().ToArray();
         var input = InfeasibleParameterGriller.FromWingBrief(request, failures: failures,
             preferImperialDisplay: controller.DisplayUnits == Units.Imperial);
         var plan = InfeasibleParameterGriller.BuildPlan(input);
         // WingBriefRequest carries taper, span, area and speeds. It cannot pin washout in a new design.
-        string scope = "Apply screens a new surf wing locally in Studio. This study and the accepted foil stay unchanged.";
+        string scope = "Apply screens a new surf wing locally in Studio. This study and the accepted foil stay unchanged. "
+            + StudioCopy.TradeoffWater(request.Water);
         if (plan.Questions.Any(q => q.Parameter == InfeasibleParameterKind.WashoutDeg))
             scope += " Washout is advisory. Studio chooses twist for each candidate.";
         reviewExperiment = controller.SelectedOptimizationId;

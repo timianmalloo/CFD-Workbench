@@ -5,6 +5,8 @@ using System.Text.RegularExpressions;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using CfdWorkbench.Analysis;
+using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
@@ -473,6 +475,7 @@ public partial class StudioWorkspaceView
         try
         {
             request = BuildWingBriefRequest(args, applyDefaultMassWhenMissing);
+            RequireWaterInTable(args.NaturalBriefText, activeFoilReq?.Water);
             compiled = WingBriefCompiler.Compile(request);
             if (args.Taper == null && request.Taper is < 0.28 && compiled.OperatingTargets[0].EstimatedReTip < 55_000)
             {
@@ -1275,7 +1278,38 @@ public partial class StudioWorkspaceView
             Taper: args.Taper ?? extracted?.Document.FindConstraint("taper")?.Quantity?.Value,
             RawUserPrompt: rawUserPrompt,
             TargetWashoutDeg: applyingInfeasibleGrillAdjustment ? pendingGrillWashoutDeg : null,
-            TargetRootThicknessPercent: applyingInfeasibleGrillAdjustment ? pendingGrillRootTcPercent : null);
+            TargetRootThicknessPercent: applyingInfeasibleGrillAdjustment ? pendingGrillRootTcPercent : null,
+            Water: StatedWater(doc?.Water));
+    }
+
+    private static bool IsStated(FoilReqTag? tag) => tag?.Kind == "@stated";
+
+    /// <summary>
+    /// FR-199: the water that the active brief states, from the water table. A value that is not stated is the default (salt, 15 °C).
+    /// Null when nothing is stated, so the brief keeps its default water and its hash, and when the table does not hold the stated
+    /// temperature: <see cref="RequireWaterInTable"/> refuses that one when a brief is compiled, and a reopened project does not fail on it.
+    /// </summary>
+    private static WaterRecord? StatedWater(FoilReqWater? water)
+    {
+        if (water is null || (!IsStated(water.KindTag) && !IsStated(water.TempTag))) return null;
+        return StudioSolvePlan.TryWater(
+            IsStated(water.KindTag) && water.Kind == "fresh" ? "ittc_freshwater" : "ittc_seawater",
+            IsStated(water.TempTag) ? water.Temp : new FoilReqQty(OperatingPoints.DefaultTemperatureC, "C"));
+    }
+
+    /// <summary>
+    /// Refuses a stated temperature outside the water table; it is never clamped. The words are read here too, because
+    /// <see cref="StudioBriefExtractor"/> passes over a number outside 0 to 50 °C and does not read a minus sign.
+    /// </summary>
+    private static void RequireWaterInTable(string? naturalBriefText, FoilReqWater? water)
+    {
+        var words = Regex.Match(naturalBriefText ?? "", @"(?<![\w.])([-−]?\d+(?:\.\d+)?)\s*(?:°\s*C|degrees?\s*C(?:elsius)?|celsius)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var stated = words.Success
+            ? new FoilReqQty(double.Parse(words.Groups[1].Value.Replace('−', '-'), NumberStyles.Float, CultureInfo.InvariantCulture), "C")
+            : IsStated(water?.TempTag) ? water!.Temp : null;
+        if (stated is not null && StudioSolvePlan.TryWater("ittc_seawater", stated) is null)
+            throw new ContractError("WING-BRIEF-INVALID", StudioCopy.WingWaterOutsideTable(stated));
     }
 
     private static string NormalizeDisciplineForWingBrief(string? rawDiscipline)
@@ -1368,7 +1402,7 @@ public partial class StudioWorkspaceView
         double low = first.SpeedKn;
         if (first.RequiredCl > 0.82)
         {
-            double minKn = Math.Sqrt(2 * brief.LoadN / (1025 * brief.TargetAreaM2 * 0.80)) / DisciplinePresets.KnotsToMps;
+            double minKn = Math.Sqrt(2 * brief.LoadN / (brief.Water.Rho * brief.TargetAreaM2 * 0.80)) / DisciplinePresets.KnotsToMps;
             low = Math.Max(low, Math.Ceiling(minKn * 2) / 2);
         }
         double high = last.EstimatedReRoot <= 950_000 ? last.SpeedKn :
@@ -1384,7 +1418,7 @@ public partial class StudioWorkspaceView
         var sb = new StringBuilder();
         sb.AppendLine(string.Create(
             CultureInfo.InvariantCulture,
-            $"Wing brief | {brief.Discipline} | Load {ForceText(brief.LoadN)} | Depth {brief.DepthM:0.00} m | Seawater 15 C"));
+            $"Wing brief | {brief.Discipline} | Load {ForceText(brief.LoadN)} | Depth {brief.DepthM:0.00} m | {StudioCopy.WingBriefWater(brief.Water, IsStated(activeFoilReq?.Water.KindTag), IsStated(activeFoilReq?.Water.TempTag))}"));
         sb.AppendLine(string.Create(
             CultureInfo.InvariantCulture,
             $"Planform: span {brief.MaxSpanM * 1000.0:0} mm, area {brief.TargetAreaM2 * 1e4:0} cm2, AR {brief.AspectRatio:0.00}, root chord {brief.EstimatedRootChordM * 1e3:0.0} mm, tip chord {brief.EstimatedTipChordM * 1e3:0.0} mm, TE floor {brief.TeFloorMm:0.00} mm."));
@@ -1395,8 +1429,6 @@ public partial class StudioWorkspaceView
                 $"Fuselage trim estimate: {fuseMm:0} mm (inferred)."));
         }
 
-        if (activeFoilReq?.Water is { TempTag.Kind: "@stated", Temp: { } temperature })
-            sb.AppendLine($"Brief water temperature {temperature.Format()}. Screening uses the fixed seawater model above.");
         if (brief.OperatingTargets[0].RequiredCl > 0.82 || brief.OperatingTargets[^1].EstimatedReRoot > 950_000)
             sb.AppendLine("The requested points exceed the steady lift or root Reynolds screen. Review area and speeds before screening.");
         sb.AppendLine("Steady 1g cruise trim points");

@@ -27,6 +27,16 @@ public static class StudioWingReviewTests
         DesktopChecks.Check("StudioWing_DominatedPreview_RevisionScopedUndo", Revision);
         DesktopChecks.Check("StudioWing_LoadClosestCandidate_ShowsIt_AddsNoRevision", ClosestAddsNoRevision);
         DesktopChecks.Check("StudioWing_LocalScreening_StopRetainsTrialsAndPreviousReport", Stop);
+        DesktopChecks.Check("StudioWing_Water_HumanPrompt_ReceiptNames22C", WaterReceipt);
+        DesktopChecks.Check("StudioWing_Water_HumanPrompt_ShownReceiptNames22C", WaterReceiptShown);
+        DesktopChecks.Check("StudioWing_Water_HumanPrompt_HoldsTheTableValuesAt22C", WaterValues);
+        DesktopChecks.Check("StudioWing_Water_TopSpeedCut_FollowsTheWater", WaterTopSpeed);
+        DesktopChecks.Check("StudioWing_Water_FirstSpeed_FollowsTheDensity", WaterFirstSpeed);
+        DesktopChecks.Check("StudioWing_Water_Fresh_IsComputedAtSalinityZero", WaterFresh);
+        DesktopChecks.Check("StudioWing_Water_OneValueStated_TheOtherIsMarkedDefault", WaterOneStated);
+        DesktopChecks.Check("StudioWing_Water_NothingStated_KeepsTheBriefHash", WaterHash);
+        DesktopChecks.Check("StudioWing_Water_OutsideTheTable_IsRefusedWithTheCompilersCode", WaterRefused);
+        DesktopChecks.Check("StudioWing_Water_StaysForABriefByFlags", WaterByFlags);
     }
 
     private sealed class Fixture : IDisposable
@@ -384,6 +394,122 @@ public static class StudioWingReviewTests
         using var stream = new MemoryStream();
         bitmap.Save(stream);
         return stream.ToArray();
+    }
+
+    // FR-199: the water that a brief states is the water that Studio computes in.
+    private const string Root115 = " --speeds-kn 10,15,20 --max-span-m 0.93 --area-cm2 895.70625 --taper 0.35";
+
+    private static string HumanPrompt([System.Runtime.CompilerServices.CallerFilePath] string self = "") =>
+        File.ReadAllText(Path.Combine(Path.GetDirectoryName(self)!, "..", "fixtures", "wing-brief", "human-prompt-2026-12-30.txt"));
+
+    // A slash command is one line: Studio reads each further line of the input as a command of its own.
+    private static string HumanBrief() => "/wing brief " + HumanPrompt().ReplaceLineEndings(" ");
+
+    private static double[] Speeds(Fixture f) => [.. f.Studio.ActiveWingBrief!.OperatingTargets.Select(t => t.SpeedKn)];
+
+    private static void WaterReceipt()
+    {
+        using var f = new Fixture(seed: false);
+        string receipt = f.Execute(HumanBrief()).ReceiptLine;
+        Require(receipt.Contains("Salt water (stated), 22 \u00B0C (stated)", StringComparison.Ordinal), "the receipt names the stated water: " + receipt);
+    }
+
+    private static void WaterReceiptShown()
+    {
+        using var f = new Fixture(seed: false, show: true);
+        // As a person does it with no assistant set up: the prompt as it stands, then the command.
+        Wait(f.Studio.ExecuteCommandAsync(HumanPrompt()));
+        f.Execute("/wing brief");
+        f.WaitIdle();
+        string shown = string.Join("\n", f.Studio.GetLogicalDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text));
+        Require(shown.Contains("Salt water (stated), 22 \u00B0C (stated)", StringComparison.Ordinal), "the shown receipt names 22 \u00B0C: " + shown);
+        Require(!shown.Contains("fixed seawater model", StringComparison.Ordinal), "the sentence on the fixed model is gone: " + shown);
+    }
+
+    private static void WaterValues()
+    {
+        using var f = new Fixture(seed: false);
+        f.Execute(HumanBrief());
+        // The 22 \u00B0C salt row of IttcWater.csv, as literals.
+        Require(f.Studio.ActiveWingBrief!.Water is { TemperatureC: 22, SalinityGPerKg: 35.16504, Rho: 1024.2656, Nu: 1.0027e-6, Pv: 2591.2 },
+            "the brief holds the 22 \u00B0C salt row: " + f.Studio.ActiveWingBrief.Water);
+    }
+
+    private static void WaterTopSpeed()
+    {
+        // docs/design/section-reynolds-range.md section 7: a root of 115 mm asked for 20 kn gets 16.0 kn at 22 \u00B0C and 19.0 kn at 15 \u00B0C.
+        foreach (var (celsius, top) in new[] { (15, 19.0), (22, 16.0) })
+        {
+            using var f = new Fixture(seed: false);
+            f.Execute($"/wing brief 90kg rider in {celsius} degree Celsius sea water" + Root115);
+            Require(Math.Abs(f.Studio.ActiveWingBrief!.EstimatedRootChordM - 0.115) < 1e-6, "the fixture has a root of 115 mm");
+            Require(Speeds(f)[^1] == top, $"at {celsius} \u00B0C the top speed is {top:0.0} kn: " + string.Join(", ", Speeds(f)));
+        }
+    }
+
+    private static void WaterFirstSpeed()
+    {
+        // 1165.4 N needs 10.95 kn at 1025 kg/m3 (11 on the half-knot grid) and 11.10 kn in fresh water at 22 \u00B0C (11.5).
+        using var f = new Fixture(seed: false);
+        f.Execute("/wing brief fresh water at 22 \u00B0C --load-n 1165.4 --speeds-kn 9,14,18 --max-span-m 0.93 --area-cm2 895.70625 --taper 0.35");
+        Require(Speeds(f)[0] == 11.5, "the first speed is from the density of the brief: " + string.Join(", ", Speeds(f)));
+    }
+
+    private static void WaterFresh()
+    {
+        using var f = new Fixture(seed: false);
+        string receipt = f.Execute("/wing brief 90kg rider in fresh water at 22 \u00B0C" + Root115).ReceiptLine;
+        Require(f.Studio.ActiveWingBrief!.Water is { SalinityGPerKg: 0, TemperatureC: 22, Rho: 997.7735 }, "fresh water has salinity 0: " + f.Studio.ActiveWingBrief.Water);
+        Require(receipt.Contains("Fresh water (stated), 22 \u00B0C (stated)", StringComparison.Ordinal), "and the receipt says fresh: " + receipt);
+    }
+
+    private static void WaterOneStated()
+    {
+        foreach (var (text, salinity, celsius, words) in new[]
+        {
+            ("90kg rider on a lake", 0.0, 15.0, "Fresh water (stated), 15 \u00B0C (default)"),
+            ("90kg rider at 22 \u00B0C", 35.16504, 22.0, "Salt water (default), 22 \u00B0C (stated)"),
+            ("90kg rider", 35.16504, 15.0, "Salt water (default), 15 \u00B0C (default)")
+        })
+        {
+            using var f = new Fixture(seed: false);
+            string receipt = f.Execute("/wing brief " + text + Root115).ReceiptLine;
+            Require(receipt.Contains(words, StringComparison.Ordinal), $"'{text}' reads '{words}': {receipt}");
+            Require(f.Studio.ActiveWingBrief!.Water.SalinityGPerKg == salinity && f.Studio.ActiveWingBrief.Water.TemperatureC == celsius,
+                $"'{text}' is computed in that water: {f.Studio.ActiveWingBrief.Water}");
+        }
+    }
+
+    private static void WaterHash()
+    {
+        using var f = new Fixture(seed: false);
+        f.Execute("/wing brief --discipline downwind --load-n 1050 --speeds-kn 9.5,14,19.5 --depth-m 0.45 --max-span-m 1.10 --area-cm2 1060");
+        Equal("53b9b740c1de30bc7e1fb631aee341fcb895b49313b0d31e090a34511ffe7c6e", f.Studio.ActiveWingBrief!.BriefBlake3);
+        // Salt water at 15 \u00B0C is the default row, so stating it changes no hash.
+        f.Execute("/wing brief 90kg rider" + Root115);
+        string unstated = f.Studio.ActiveWingBrief!.BriefBlake3;
+        f.Execute("/wing brief 90kg rider in sea water at 15 \u00B0C" + Root115);
+        Equal(unstated, f.Studio.ActiveWingBrief!.BriefBlake3);
+    }
+
+    private static void WaterRefused()
+    {
+        foreach (string stated in new[] { "60 \u00B0C", "-5 \u00B0C" })
+        {
+            using var f = new Fixture(seed: false);
+            var result = Wait(f.Studio.ExecuteCommandAsync($"/wing brief 90kg rider in sea water at {stated}" + Root115));
+            Require(!result.Succeeded && result.RefusalCode == "WING-BRIEF-INVALID", $"{stated} is refused: {result}");
+            Require(result.ReceiptLine.Contains(stated, StringComparison.Ordinal) && f.Studio.ActiveWingBrief is null, "with its value, and no brief: " + result.ReceiptLine);
+        }
+    }
+
+    private static void WaterByFlags()
+    {
+        using var f = new Fixture(seed: false);
+        f.Execute("/wing brief 90kg rider in fresh water at 22 \u00B0C" + Root115);
+        string receipt = f.Execute("/wing brief --mass-kg 80" + Root115).ReceiptLine;
+        Require(f.Studio.ActiveWingBrief!.Water is { SalinityGPerKg: 0, TemperatureC: 22 }, "the stated water stays: " + f.Studio.ActiveWingBrief.Water);
+        Require(receipt.Contains("Fresh water (stated), 22 \u00B0C (stated)", StringComparison.Ordinal), "and is shown: " + receipt);
     }
 
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));

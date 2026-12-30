@@ -21,6 +21,7 @@ public static class Wave6SweepsAndAnalysisChartsTests
         DesktopChecks.Check("Wave6T2_AnalysisUnitsAndPolarHandoff", AnalysisHandoff);
         DesktopChecks.Check("Wave6T2_SweepAxesAnglesTwinVersionAndAudit", SweepChart);
         DesktopChecks.Check("Wave6T2_OptimizationUnitsTradeoffsAndAudit", Optimization);
+        DesktopChecks.Check("Wave6T2_OptimizationTradeoffs_NameTheStudyWater", StudyWater);
     }
 
     private static void WithShell(Action<WorkbenchController, ShellHost> check, bool refuse = false)
@@ -157,5 +158,22 @@ public static class Wave6SweepsAndAnalysisChartsTests
             entries.Any(e => e.Action == "tradeoffs.screened") &&
             entries.Any(e => e.Action == "tradeoffs.opened" && e.Outcome == "infeasible") &&
             entries.Any(e => e.Action == "tradeoffs.opened" && e.Outcome == "requested"), "Both opening paths reach the audit log");
+    }, refuse: true);
+
+    // FR-199: the tradeoff request takes the study's water, and the panel says which water the Studio screen uses.
+    private static void StudyWater() => WithShell((owner, host) =>
+    {
+        owner.Setup.SelectPurpose("wingfoil-race");
+        owner.Setup.SetFlaggedAcknowledged(true);
+        owner.Setup.WaterTemperatureC = 22;
+        Require(owner.Setup.SeedDesign() is not null, "a goal in salt water at 22 \u00B0C: " + owner.Setup.ValidationError);
+        owner.EnterSweeps();
+        owner.Sweeps.SetSubTab(SweepSubTab.Optimize);
+        owner.Sweeps.NewOptimizationDraft();
+        var view = host.ModelView.SweepsView.Optimize;
+        Press(view.FindControl<Button>("OptimizeOpenGrillButton")!);
+        string words = view.FindControl<InfeasibleGrillCard>("OptimizeInfeasibleGrillCard")!.Plan!.DiagnosisSummary;
+        Require(words.Contains("This study is in salt water at 22 \u00B0C. The Studio screen uses the water of the Studio brief.", StringComparison.Ordinal),
+            "the panel names both waters: " + words);
     }, refuse: true);
 }
