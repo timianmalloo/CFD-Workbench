@@ -15,6 +15,7 @@ internal static class OptimizeCliTests
         failures += await CheckAsync("Cli_OptimizePreviewRunInspect_EndToEndParity", T_Opt08_PreviewRunInspectAsync);
         failures += await CheckAsync("Cli_OptimizeSinglePoint_RefusedWithSpecA59String", T_Opt08_SinglePointRefusedAsync);
         failures += await CheckAsync("Cli_OptimizeEstimator_BendingNotJudgedStated_StatedLimitRefusedByName", EstimatorBendingStatedAsync);
+        failures += await CheckAsync("Cli_OptimizeDefaultRun_StiffnessScreen_RefusalsCountedAndStated", StiffnessScreenStatedAsync);
         return failures;
     }
 
@@ -40,7 +41,8 @@ internal static class OptimizeCliTests
         using (var doc = JsonDocument.Parse(run.ToString()))
         {
             Require(doc.RootElement.GetProperty("feasibleCount").GetInt32() > 0, $"the run has feasible designs: {run}");
-            Require(doc.RootElement.GetProperty("notJudged").GetString() == statement, $"and its result says the limit was not judged: {run}");
+            string notJudged = doc.RootElement.GetProperty("notJudged").GetString()!;
+            Require(notJudged == $"{statement} {Screen} Structure: not assessed.", $"its result says the limit was not judged, the stiffness screen and that structure is not assessed: {run}");
         }
 
         var stated = new StringWriter();
@@ -51,6 +53,21 @@ internal static class OptimizeCliTests
             Require(doc.RootElement.GetProperty("code").GetString() == OptimizationValidator.StructuralUnmodelledCode, $"refused by name: {stated}");
             Require(doc.RootElement.GetProperty("reason").GetString() == OptimizationCopy.BendingNeedsStripsRefusal, "in words");
         }
+    }
+
+    // COPY-2161, word for word.
+    private const string Screen = "Stiffness screen: a design that bends more at the tip than the starting wing under the same fixed load is not returned (beam estimate, solid section). The starting wing itself is not judged.";
+
+    // FR-204 on the console: a default run of the wing whose default run returned a softer wing now refuses designs, counts them and says so.
+    private static async Task StiffnessScreenStatedAsync()
+    {
+        var host = new AnalysisHost(new ProductWingMethod(), WaterTable.At);
+        var run = new StringWriter();
+        Require(await Cli.RunAsync(["optimize", "run", "docs/proof/fr077-speed-range/tapered.foil", "--spec", """{"wallBudgetSeconds":600}"""], run, CancellationToken.None, host) == 0, $"default run: {run}");
+        using var doc = JsonDocument.Parse(run.ToString());
+        Require(doc.RootElement.TryGetProperty("stiffnessRefusals", out var refused) && refused.GetInt32() > 0, $"the result counts the designs refused as softer: {run}");
+        Require(doc.RootElement.GetProperty("candidateCount").GetInt32() > 0, $"at least the starting wing is returned: {run}");
+        Require(doc.RootElement.GetProperty("notJudged").GetString()!.EndsWith($"{Screen} Structure: not assessed.", StringComparison.Ordinal), $"the result says the screen is active and relative: {run}");
     }
 
     private static async Task T_Opt08_PreviewRunInspectAsync()
