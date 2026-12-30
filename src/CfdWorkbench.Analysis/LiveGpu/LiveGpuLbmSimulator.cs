@@ -1513,7 +1513,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
 
     /// <summary>
     /// The angles where the lattice and the panels are solved, once for a geometry; between them the screen is blended. They are chosen by
-    /// measurement (docs/proof/live-gpu-screen-anchors), and the two ends are the range where the tier shows its numbers: with -4, 0 and +6 alone the critical speed read up to 23 % low near +3 degrees.
+    /// measurement (docs/proof/live-gpu-screen-anchors), and the two ends are the range where the tier shows its numbers: with -4, 0 and +6 alone the critical speed read up to 24 % low near +3 degrees.
     /// </summary>
     private static readonly double[] AnchorAnglesDeg = [LiveGpuEstimate.MinAlphaDeg, -1.5, 0.0, 1.5, 3.5, LiveGpuEstimate.MaxAlphaDeg];
 
@@ -1533,8 +1533,8 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         var reference = wingMethod.Reference(foilDslBytes);
         var vlmSections = Placement.Sections(foilDslBytes, wingMethod.Settings.SectionEtas!, wingMethod.Settings.SectionXs!, cancellation);
         var posEtas = vox.PositiveDisplayEtas;
-        // One matrix for each station, solved at every anchor. 200 panels (Ruling 90): 64 read the peak at the nose too weak.
-        var panelSections = PanelMethod.SampleSections(foilDslBytes, posEtas, PanelMethod.DefaultPanelCount, cancellation);
+        // One matrix for each station, solved at every anchor. 400 panels, as at a governing station (Ruling 103): 200 read the peak at the nose of a cambered tip 3.4 % too safe.
+        var panelSections = PanelMethod.SampleSections(foilDslBytes, posEtas, PanelMethod.GoverningPanelCount, cancellation);
         var panels = new PanelMethod.Prepared[posEtas.Length];
         Parallel.For(0, panels.Length, new ParallelOptions { CancellationToken = cancellation }, i => panels[i] = PanelMethod.Prepare(panelSections[i], cancellation));
         var chordXs = Placement.ChordGrid(WingVoxelizer3D.SurfaceChordSampleCount);
