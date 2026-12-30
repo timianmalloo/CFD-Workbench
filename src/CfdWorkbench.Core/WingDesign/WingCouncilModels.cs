@@ -52,7 +52,6 @@ public sealed record CouncilBatchConsent(string ConsentId, CouncilContextPacket 
     IReadOnlyList<CouncilSeatSpec> Seats, AssistantProviderKind CoordinatorProvider,
     IReadOnlyDictionary<string, string> TemplateVersions, bool Accepted = false)
 {
-    public const int MaxPromptBytes = int.MaxValue;
     public int MaxLogicalCalls => 3 * Seats.Count + 1;
     public int MaxPhysicalRequests => 2 * MaxLogicalCalls;
 }

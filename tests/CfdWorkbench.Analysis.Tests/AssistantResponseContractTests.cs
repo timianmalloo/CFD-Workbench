@@ -254,7 +254,6 @@ internal static partial class AssistantServiceTests
             foreach (var variant in contract.Variants)
                 foreach (string field in variant.RootFieldNames)
                     Equal(true, wire.Contains("- " + field + " (", StringComparison.Ordinal), $"{kind}: field '{field}' missing from the wire payload");
-            Equal(true, prepared.Payload.PromptUtf8Bytes <= PromptRedactor.MaxPromptUtf8Bytes, $"{kind}: payload over the cap");
             Equal(false, wire.Contains(PromptRedactor.PromptTruncationMarker, StringComparison.Ordinal), $"{kind}: payload truncated");
         }
 

@@ -55,8 +55,6 @@ public sealed record QuotedExcerptResult(
 /// </summary>
 public static class PromptRedactor
 {
-    public const int MaxExcerptUtf8Bytes = int.MaxValue;
-    public const int MaxPromptUtf8Bytes = int.MaxValue;
     public const string ExcerptTruncationMarker = "\n[TRUNCATED: excerpt exceeded explicit UTF-8 byte budget]";
     public const string PromptTruncationMarker = "\n[TRUNCATED: prompt exceeded explicit UTF-8 byte budget]";
     public const string QuotedDataOpenPrefix = "<<<CFDW_QUOTED_DATA";

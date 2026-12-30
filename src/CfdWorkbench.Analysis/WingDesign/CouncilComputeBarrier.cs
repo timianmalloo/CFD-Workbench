@@ -28,7 +28,8 @@ public sealed class GoalSeekCouncilMeasurer(MultiFidelityGoalSeeker? seeker = nu
 /// One measured row (<c>Candidate Compute Receipt</c>, spec §A5). <paramref name="Crossed"/> is null when the row has no
 /// threshold or its value was not measured; missing evidence never proves either side. <paramref name="Station"/> is the
 /// governing station of a per-speed cavitation row; it is not part of the point, so a repair whose governing station moves
-/// is still compared at the same speed. <paramref name="Reason"/> says why a per-speed row has no value.
+/// is still compared at the same speed. <paramref name="Reason"/> says why a per-speed row has no value,
+/// or what a screen row is.
 /// </summary>
 public sealed record CouncilComputeReceipt(string ReceiptId, string CandidateId, int Generation, string Dimension,
     string Metric, string Point, double? Value, string Unit, double? Threshold, string Comparator, bool? Crossed,
@@ -51,6 +52,8 @@ public static class CouncilComputeBarrier
     public const double DominanceTolerance = 1e-12;
     private const string FlownMetric = "cavitation-margin";
     private const string EnvelopeMetric = "cavitation-envelope-0to6deg";
+    private const string EnvelopeReason = "a screen with no limit, section angles 0 to 6 degrees at top speed, not a flown state, " +
+        "at the brief depth, twist and induced angle not applied";
     public const string StatusSupported = "Supported";
     public const string StatusUncited = "Uncited";
     public const string StatusNoThreshold = "NoThreshold";
@@ -154,13 +157,13 @@ public static class CouncilComputeBarrier
         Add("cavitation", "critical-speed", "multipoint", measured.CriticalCavitationSpeedKn, "kn", null, "none");
         var guard = measured.GuardVerdict;
         // Screens, not flown states: the suction peak over section angles 0 to 6 degrees against sigma at top speed.
-        Add("cavitation", EnvelopeMetric, "vmax", guard.MinSigmaAtVMax - guard.MaxSuctionNegCp, "1", null, "none");
+        Add("cavitation", EnvelopeMetric, "vmax", guard.MinSigmaAtVMax - guard.MaxSuctionNegCp, "1", null, "none", reason: EnvelopeReason);
         double sigma = brief.OperatingTargets[^1].CavitationNumberSigma;
         foreach (var screen in measured.Tier1Screens)
         {
             string station = StationToken(screen.StationLabel);
             Add("cavitation", EnvelopeMetric, station + "@vmax",
-                double.IsFinite(sigma) ? sigma - screen.MaxSuctionNegCp : null, "1", null, "none");
+                double.IsFinite(sigma) ? sigma - screen.MaxSuctionNegCp : null, "1", null, "none", reason: EnvelopeReason);
             Add("tip-re-lsb", "local-re", station + "@cruise", screen.LocalReynolds, "1", null, "outside");
             Add("tip-re-lsb", "analysis-confidence", station + "@cruise", screen.MinAnalysisConfidence, "1",
                 ExploitationGuard.ConfidenceFailThreshold, "<");

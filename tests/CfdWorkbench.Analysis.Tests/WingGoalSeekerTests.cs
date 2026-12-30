@@ -24,6 +24,9 @@ internal static class WingGoalSeekerTests
         Check("WingGoalSeeker_Water_WarmBriefReachesTheCavitationReceipt", WarmBrief);
         Check("WingGoalSeeker_Cavitation_PerSpeedValuesEqualTheProductionScreen", PerSpeedCavitation);
         Check("WingGoalSeeker_Cavitation_OldStoredReportReadsNotRecorded", OldReport);
+        Check("WingGoalSeeker_Cavitation_ReportStoredByOlderMainReadsNotRecorded", ReportOfOlderMain);
+        Check("WingGoalSeeker_Cavitation_EveryBenchmarkSpeedFindsItsStoredRow", EverySpeedFindsItsRow);
+        Check("WingGoalSeeker_Cavitation_WingWithNoSuctionHasNoValueAndIsRuledOut", NoSuction);
         Check("WingDesign_CatalogEnvelopeEvaluator_RebuildEqualityAndNewGenMetrics", CatalogEnvelopeRebuildAndMetrics);
         Check("WingDesign_CatalogEnvelopeEvaluator_CancellationDoesNotPoisonCache", CatalogEnvelopeCancellationSafety);
         Check("WingDesign_OfflineStrategist_SynthesizesDistinctCertifiedLab01Clean", OfflineStrategistAllDisciplines);
@@ -429,6 +432,56 @@ internal static class WingGoalSeekerTests
         var old = JsonSerializer.Deserialize<WingGoalSeekReport>(stored, options)!.Candidates.Single();
         var rows = CouncilComputeBarrier.Receipts(BlindCandidateId.Alpha, 1, old, record, brief).Where(r => r.Metric == "cavitation-margin").ToArray();
         Require(rows.Length == 3 && rows.All(r => r is { Value: null, Crossed: null, Reason: "not recorded" }), "An old report reads not recorded, never zero.");
+    }
+
+    private static void ReportOfOlderMain()
+    {
+        // Written by the CLI of main at 80acc19a, before a report had per-speed cavitation values.
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var report = JsonSerializer.Deserialize<WingGoalSeekReport>(File.ReadAllText(Path.Combine(StripFixtureTests.RepoRoot(),
+            "tests/CfdWorkbench.Analysis.Tests/Fixtures/council/goal-seek-report-80acc19a.json")), options)!;
+        var strategy = new OfflineWingStrategist(new CatalogEnvelopeEvaluator()).Strategize(report.Brief, 2);
+        Require(report.Candidates.Count == 2 && report.Candidates.All(c => c.Feasible), "The stored wings are measured.");
+        foreach (var wing in report.Candidates)
+        {
+            var rows = CouncilComputeBarrier.Receipts(BlindCandidateId.Alpha, 1, wing, strategy.Candidates[0], report.Brief)
+                .Where(r => r.Metric == "cavitation-margin").ToArray();
+            Require(rows.Length == 3 && rows.All(r => r is { Value: null, Crossed: null, Reason: "not recorded" }), $"{wing.CandidateSlug}: a speed is not \"not recorded\".");
+        }
+    }
+
+    private static void NoSuction()
+    {
+        // Positive pressure at every station: a closed section cannot give it, so it is a failed solve and never a clear margin.
+        var (brief, record, report) = MeasureOne(15.0);
+        double speed = brief.OperatingTargets[0].SpeedKn;
+        CavitationResult[] screens = [.. new[] { 0.10, 0.05 }.Select((cp, i) => Cavitation.Screen(cp, 200, brief.DepthM,
+            brief.OperatingTargets[0].SpeedMps, brief.Water.Rho, 101325.0, brief.Water.Pv, "eta 0." + i))];
+        var flown = MultiFidelityGoalSeeker.FlownCavitation(speed, screens, [1.0, 1.0]);
+        Require(flown is { Margin: null, Reason.Length: > 0 }, $"No suction gives no margin and a reason, not {flown}.");
+        var measured = report.Candidates.Single();
+        measured = measured with { SpeedCavitation = [flown, .. measured.SpeedCavitation!.Skip(1)] };
+        var row = CouncilComputeBarrier.Receipts(BlindCandidateId.Alpha, 1, measured, record, brief).First(r => r.Metric == "cavitation-margin");
+        Equal(flown.Reason, row.Reason);
+        Require(row.Crossed == null && CouncilComputeBarrier.LacksCavitationValue(row.Metric, row.Value), "The wing is ruled out for the missing value.");
+    }
+
+    private static void EverySpeedFindsItsRow()
+    {
+        // The row of a speed is found by an equal double. The brief and the report both go through JSON, as two stored files do.
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        T Stored<T>(T value) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(value, options), options)!;
+        var (_, record, report) = MeasureOne(15.0);
+        foreach (var spec in WingCouncilBenchmarkRunner.Corpus)
+        {
+            var brief = WingBriefCompiler.Compile(spec.Request);
+            var measured = Stored(report.Candidates.Single() with { SpeedCavitation = [.. brief.OperatingTargets.Select((t, i) =>
+                new WingSpeedCavitation(t.SpeedKn, 1.0, "eta 0", 2.0, 1.0, 1.0 + i, null))] });
+            var rows = CouncilComputeBarrier.Receipts(BlindCandidateId.Alpha, 1, measured, record, Stored(brief))
+                .Where(r => r.Metric == "cavitation-margin").ToArray();
+            Require(rows.Length == spec.Request.SpeedsKn.Count && rows.Select((r, i) => r.Value == 1.0 + i).All(found => found),
+                $"{spec.BriefId}: a brief speed does not find its row: {string.Join(", ", rows.Select(r => $"{r.Point} {r.Value} {r.Reason}"))}");
+        }
     }
 
     private static void GoalSeeker19_5KnHappyPath()

@@ -74,6 +74,11 @@ internal static class MultiModelRigorCouncilTests
         Check("MultiModelRigorCouncil_Endorsement_CoordinatorMayNotDismissAVetoOnAWingItEndorsed", EndorserDismissal);
         Check("MultiModelRigorCouncil_Open_ForbiddenClaimIsRedactedAndTheIdsStillCompile", RedactedClaim);
         Check("MultiModelRigorCouncil_Prompt_OversizeFailsClosedWithoutTruncation", Oversize);
+        Check("MultiModelRigorCouncil_Prompt_NoTestHoldsAPromptOrLedgerUnderAByteFigure", NoByteBoundInTests);
+        Check("MultiModelRigorCouncil_Consent_FactHasNoByteLimitMember", ConsentFactHasNoByteLimit);
+        Check("MultiModelRigorCouncil_Consent_NoCodeScreenOrDocumentPromisesAByteLimit", NoByteLimitInTexts);
+        Check("MultiModelRigorCouncil_Report_StoredByOlderMainOpens", StoredReportOpens);
+        Check("MultiModelRigorCouncil_Provider_SizeRefusalNamesTheProviderAndIsSentOnce", SizeRefusal);
         Check("MultiModelRigorCouncil_Envelope_StalePacketSetAsideSeatStaysSeated", StalePacket);
         Check("MultiModelRigorCouncil_Consent_MismatchUnacceptedAndSpentRefused", ConsentMismatch);
         Check("MultiModelRigorCouncil_Preview_ZeroSendNonFrontierCapAndCoordinator", PreviewExclusions);
@@ -658,6 +663,9 @@ internal static class MultiModelRigorCouncilTests
         Require(screens.All(r => r.GetProperty("comparator").GetString() == "none" && r.GetProperty("crossed").ValueKind == JsonValueKind.Null &&
             r.GetProperty("threshold").ValueKind == JsonValueKind.Null) && screens.Any(r => r.GetProperty("value").GetDouble() < 0),
             "The envelope keeps its value and has no limit.");
+        foreach (var row in screens)
+            Equal("a screen with no limit, section angles 0 to 6 degrees at top speed, not a flown state, at the brief depth, twist and induced angle not applied",
+                row.GetProperty("reason").GetString(), $"The reason of {row.GetProperty("id")}");
         var findings = result.Report.Facts.Where(f => f.Kind == "finding").ToArray();
         Require(findings.Length > 0 && findings.All(f => f.Data.GetProperty("claimed").GetString() == "HardVeto" &&
             f.Data.GetProperty("effective").GetString() == "Major"), "A HardVeto on the envelope is Major at most.");
@@ -963,6 +971,130 @@ internal static class MultiModelRigorCouncilTests
         Equal((string?)null, result.StopCode);
         Require(fx.Handler.Seen.Any(s => s.Stage == "collaborate" && Encoding.UTF8.GetByteCount(s.Text) > 32_768),
             "Expected Stage 2 collaborate wire payload > 32,768 bytes to be sent intact.");
+    }
+
+    // The human removed the byte limit of the council (6d6d9267, Ruling 399). The scans below keep the figure of that limit
+    // out of every surface of the council. An output-token limit and a cell count may have the same digits: they are not sizes in bytes.
+    private const string OldByteFigure = @"(?<![\d_]|\d,)32[,_]?768(?![\d_]|,\d)";
+
+    private static IEnumerable<string> FigureLines(string file, Func<string, bool> isFinding)
+    {
+        string[] lines = File.ReadAllLines(Path.Combine(StripFixtureTests.RepoRoot(), file));
+        for (int i = 0; i < lines.Length; i++)
+            if (isFinding(lines[i]))
+                yield return $"{file}:{i + 1}: {lines[i].Trim()}";
+    }
+
+    private static void NoByteLimitInTexts()
+    {
+        string[] surfaces =
+        [
+            "src/CfdWorkbench.Core/WingDesign/WingCouncilModels.cs", "src/CfdWorkbench.Core/Assistant/PromptRedactor.cs",
+            "src/CfdWorkbench.Analysis/WingDesign/CouncilContextPacketBuilder.cs", "src/CfdWorkbench.Analysis/WingDesign/MultiModelRigorCouncil.cs",
+            "src/CfdWorkbench.Cli/WingGoalSeekVerb.cs", "src/CfdWorkbench.Cli/AssistantVerb.cs",
+            "src/CfdWorkbench.Desktop/Studio/StudioCopy.cs", "src/CfdWorkbench.Desktop/Studio/CouncilConsentCard.cs",
+            "docs/specs/multi-model-rigor-council.md", "docs/architecture/multi-model-rigor-council.md"
+        ];
+        // The figure itself, a constant or a JSON member that reads as a byte limit, and the limit in words. The preview of the
+        // BYOK strategist is checked here only: its verb reads the key store of the machine, so no test runs it. A default of
+        // null is the redactor's opt-in parameter: no bound.
+        bool Promise(string line) => Regex.IsMatch(line, OldByteFigure + @"|\bmax\w*Bytes\s*=(?!\s*null\b)|\bMax\w*Bytes\s*=\s*(?:int\.MaxValue|PromptRedactor)|""max\w*Bytes""|\.Max\w*PromptBytes" +
+            "|byte(?:/| and )(?:output-)?token (?:bound|limit)|the byte limit");
+        Require(Promise("                maxPromptUtf8Bytes = 65_536,"), "The scan does not see a planted maxPromptUtf8Bytes = 65_536");
+        var found = surfaces.SelectMany(file => FigureLines(file, Promise)).ToList();
+        // DESIGN.md: COPY-883 is an output-token limit.
+        found.AddRange(FigureLines("DESIGN.md", line => Regex.IsMatch(line, OldByteFigure) && !Regex.IsMatch(line, @"^\| COPY-883 \|")));
+        // The decision text of an ADR is not rewritten. Its one sentence with the figure needs the amendment that withdraws it.
+        const string adr = "docs/adr/0020-compute-mediated-multi-model-rigor-council.md";
+        string adrText = File.ReadAllText(Path.Combine(StripFixtureTests.RepoRoot(), adr));
+        int amendment = adrText.IndexOf("\n## Amendment 1", StringComparison.Ordinal);
+        bool withdrawn = amendment > 0 && adrText[amendment..].Contains("6d6d9267", StringComparison.Ordinal) &&
+            adrText[amendment..].Contains("Ruling 399", StringComparison.Ordinal);
+        found.AddRange(FigureLines(adr, line => Regex.IsMatch(line, OldByteFigure) &&
+            !(withdrawn && line.StartsWith("Refuse an uncovered request with ", StringComparison.Ordinal))));
+        Require(found.Count == 0, $"{found.Count} lines promise a byte limit that the council does not have:\n" + string.Join('\n', found));
+    }
+
+    private static void NoByteBoundInTests()
+    {
+        // An upper bound in code, or a text that states one. A lower bound (more than the figure) is allowed: it proves there is no limit.
+        const string upper = @"<=?\s*" + OldByteFigure + "|" + OldByteFigure + @"\s*>=?|(?<!!\w*(?:\.\w+)*\.?)Contains\(""[^""]*" + OldByteFigure +
+            @"|\b(?:under|exceeded|within|at most|up to)\s+" + OldByteFigure + @"[ -](?:UTF-8 )?(?:B\b|bytes?)";
+        (string File, string Text)[] allowed =
+        [
+            // The opt-in bound of the redactor, for a caller that asks for one (Ruling 402 D4).
+            ("tests/CfdWorkbench.Core.Tests/AssistantDomainTests.cs", "explicitCappedPayload.PromptUtf8Bytes")
+        ];
+        string root = StripFixtureTests.RepoRoot();
+        var found = Directory.EnumerateFiles(Path.Combine(root, "tests"), "*.cs", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(root, path).Replace('\\', '/'))
+            .Where(file => !file.Contains("/obj/", StringComparison.Ordinal) && !file.Contains("/bin/", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)
+            .SelectMany(file => FigureLines(file, line => Regex.IsMatch(line, upper) &&
+                !allowed.Any(a => a.File == file && line.Contains(a.Text, StringComparison.Ordinal))))
+            .ToList();
+        Require(found.Count == 0, $"{found.Count} test lines hold a prompt or a ledger under a byte figure:\n" + string.Join('\n', found));
+    }
+
+    private static void ConsentFactHasNoByteLimit()
+    {
+        var consent = Full.Value.Result.Report.Facts.Single(f => f.Kind == "consent");
+        string[] limits = [.. consent.Data.EnumerateObject().Select(p => p.Name).Where(n => Regex.IsMatch(n, "^max.*Bytes$", RegexOptions.IgnoreCase))];
+        Require(limits.Length == 0, "The consent fact has a byte limit: " + string.Join(", ", limits));
+        Equal(10, consent.Data.GetProperty("maxLogicalCalls").GetInt32());
+        Equal(20, consent.Data.GetProperty("maxPhysicalRequests").GetInt32());
+    }
+
+    private static void StoredReportOpens()
+    {
+        // Written by the code of main at 2fdf5c24, whose consent fact still has the member that this code no longer writes.
+        byte[] stored = File.ReadAllBytes(Path.Combine(StripFixtureTests.RepoRoot(),
+            "tests/CfdWorkbench.Analysis.Tests/Fixtures/council/council-report-2fdf5c24.json"));
+        var report = WingCouncilReport.Read(stored);
+        Require(report.Facts.Single(f => f.Kind == "consent").Data.TryGetProperty("maxPromptBytes", out _), "The stored member is kept.");
+        Require(report.ToJsonBytes().AsSpan().SequenceEqual(stored), "A stored report is not rewritten.");
+    }
+
+    private static void SizeRefusal()
+    {
+        // The marker stands after the 240 characters that the error text keeps, so the refusal must be read before the cut.
+        string pad = new('x', 300);
+        foreach (var (status, body, code) in new (int, string, string?)[]
+        {
+            (413, """{"error":{"type":"request_too_large","message":"Request exceeds the maximum size"}}""", "request_too_large"),
+            (400, """{"error":{"message":"PAD","type":"invalid_request_error","code":"context_length_exceeded"}}""".Replace("PAD", pad), "context_length_exceeded"),
+            (400, """{"error":{"message":"PAD This model's maximum context length is 8 tokens."}}""".Replace("PAD", pad), null),
+            (413, "<html>Payload Too Large</html>", null)
+        })
+        {
+            var (result, fx) = RefusedAtOpen(status, body);
+            var fact = result.Report.Facts.Single(f => f.Kind == "provider-size-refusal");
+            Equal("open", fact.Stage);
+            Equal("seat-2", fact.Data.GetProperty("seat").GetString());
+            Equal("OpenAiCompatible", fact.Data.GetProperty("provider").GetString());
+            Equal(fx.Seats[1].ModelId.Value, fact.Data.GetProperty("modelId").GetString());
+            Equal(status, fact.Data.GetProperty("httpStatus").GetInt32());
+            Equal(code ?? "Not recorded", fact.Data.GetProperty("providerCode").GetString());
+            var attempt = result.Report.Facts.Single(f => f.Kind == "attempt" && f.Stage == "open" && f.Data.GetProperty("seat").GetString() == "seat-2");
+            Equal(attempt.Data.GetProperty("promptUtf8Bytes").GetInt32(), fact.Data.GetProperty("promptUtf8Bytes").GetInt32());
+        }
+        var other = RefusedAtOpen(400, """{"error":{"message":"Unsupported parameter: seed","code":"unsupported_parameter"}}""").Result;
+        Require(other.Report.Facts.All(f => f.Kind != "provider-size-refusal"), "A 400 with no size marker is not a size refusal.");
+    }
+
+    private static (CouncilRunResult Result, Fixture Fx) RefusedAtOpen(int status, string body)
+    {
+        var fx = FullFixture();
+        fx.FailFirstAttempt = (_, _) => null;
+        fx.Refuse = (seat, stage) => seat == O && stage == "open" ? (status, body) : null;
+        var lines = new List<string>();
+        var result = fx.RunAsync(progress: new SimpleProgress<CouncilProgressUpdate>(u => { lock (lines) if (u.ConsoleLine is { } line) lines.Add(line); })).GetAwaiter().GetResult();
+        Equal(1, fx.Handler.Seen.Count(s => s.Provider == O && s.Stage == "open"));
+        Equal(CouncilOutcome.Converged, result.Outcome, Why(result));
+        Equal(2, result.Report.Candidates.Count(c => c.Generation == 1));
+        bool named = lines.Any(l => l.Contains("refused the request as too large for " + fx.Seats[1].ModelId.Value, StringComparison.Ordinal));
+        Equal(result.Report.Facts.Any(f => f.Kind == "provider-size-refusal"), named, string.Join('\n', lines));
+        return (result, fx);
     }
 
     private static void StalePacket()
@@ -1336,6 +1468,7 @@ internal static class MultiModelRigorCouncilTests
         public Func<AssistantProviderKind, Request, Func<string, string>> Converge = (_, request) => MultiModelRigorCouncilTests.Converge(_ => "Upheld");
         public Func<AssistantProviderKind, string, int?> FailFirstAttempt = (_, _) => null;
         public Func<AssistantProviderKind, string, int?> FailSecondAttempt = (_, _) => null;
+        public Func<AssistantProviderKind, string, (int Status, string Body)?> Refuse = (_, _) => null;
         public Func<AssistantProviderKind, string, CountdownEvent?> Hold = (_, _) => null;
         private readonly ScriptedMeasurer scripted = new();
         private readonly ConcurrentDictionary<(AssistantProviderKind, string), int> attempts = new();
@@ -1377,6 +1510,8 @@ internal static class MultiModelRigorCouncilTests
                 error.Headers.RetryAfter = new(TimeSpan.FromSeconds(status == 429 ? 2 : 70));
                 return error;
             }
+            if (Refuse(request.Provider, request.Stage) is { } refusal)
+                return new HttpResponseMessage((HttpStatusCode)refusal.Status) { Content = new StringContent(refusal.Body) };
             if (Hold(request.Provider, request.Stage) is { } hold)
             {
                 hold.Signal();
