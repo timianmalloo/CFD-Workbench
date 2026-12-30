@@ -23,6 +23,46 @@ internal static class WingSourceEvaluatorTests
             catch (ContractError error) { Equal("WING-BRIEF-INVALID", error.Code); return; }
             throw new InvalidOperationException("A brief with other speeds was measured.");
         });
+        Check("CouncilSetup_DerivedNumbersAreMadeAgain", () =>
+        {
+            var request = WingRequestReader.Read("fly it at 10 and 40 kn");
+            var brief = Brief([10, 20, 40], Warm);
+            request = request with { Speeds = [new(10, true, ""), new(20, false, null), new(40, true, "")] };
+            _ = new WingDraftSetup(brief, request);
+            WingDesignBrief With(Func<WingOperatingTarget, WingOperatingTarget> change) => brief with { OperatingTargets = [brief.OperatingTargets[0], brief.OperatingTargets[1], change(brief.OperatingTargets[2])] };
+            foreach (var (what, bad) in new (string, WingDesignBrief)[]
+            {
+                ("20 kn called 40", With(_ => brief.OperatingTargets[1] with { SpeedKn = 40 })), ("speed", With(t => t with { SpeedMps = t.SpeedMps / 2 })),
+                ("pressure", With(t => t with { DynamicPressurePa = t.DynamicPressurePa * 0.99 })), ("lift coefficient", With(t => t with { RequiredCl = t.RequiredCl * 0.99 })),
+                ("load", brief with { LoadN = brief.LoadN * 0.9 }), ("depth", brief with { DepthM = 2 }), ("water", brief with { Water = WaterTable.At(5, OperatingPoints.SaltSalinityGPerKg) })
+            })
+            {
+                try { _ = new WingDraftSetup(bad, request); }
+                catch (ContractError error) { Equal("WING-BRIEF-INVALID", error.Code, what); continue; }
+                throw new InvalidOperationException("A changed brief was accepted: " + what);
+            }
+        });
+        Check("CouncilDraft_LiftMustCarryTheLoad", () =>
+        {
+            var good = Measured.Value.Points[0];
+            string Codes(double? lift) => string.Join(',', WingSourceEvaluator.PointReasons(good with { LiftNewtons = lift }).Select(r => r.Code));
+            double load = good.RequiredLiftNewtons!.Value;
+            Equal(Setup().Brief.LoadN, load);
+            Equal("", Codes(load * 1.0099));
+            Equal("lift", Codes(load * 1.0101));
+            Equal("lift", Codes(load * 0.98));
+            Equal("lift", Codes(double.NaN));
+            Equal("lift", Codes(null));
+        });
+        Check("CouncilDraft_LeftOutStripsBlock", () =>
+        {
+            Equal(0, Measured.Value.Points.Sum(p => p.StripsLeftOut.Count));
+            foreach (string? cause in new[] { "strip η 0.99 excluded: control-point chord below 10 µm", null })
+            {
+                var short1 = new WingSourceEvaluator(new Dropping(cause)).Evaluate(Setup(OneSpeed), Wing.Value, 6, default);
+                Equal(true, short1.Reasons.Any(r => r.Code == "strips-left-out" && r.Detail!.Contains(cause ?? "without a cause", StringComparison.Ordinal)), string.Join(", ", short1.Reasons));
+            }
+        });
         Check("CouncilDraft_CanonicalPromptIsMeasuredAtEverySpeed", () =>
         {
             var a = Measured.Value;
@@ -78,7 +118,10 @@ internal static class WingSourceEvaluatorTests
             Equal(false, Judge(0.5, 11, 5).Inside, "angle");
             Equal(false, Judge(0.5, 5, 31).Inside, "sweep");
             Equal(false, Judge(0.5, 5, double.NaN).Inside, "a missing sweep");
-            Equal(false, WingSourceEvaluator.EnvelopeOf([Strip() with { Provisional = true }], _ => 0, _ => 0).Inside, "nothing judged");
+            WingEnvelopeReading Unjudged(string? reason, params StripLoad[] others) => WingSourceEvaluator.EnvelopeOf([Strip() with { Provisional = true, ProvisionalReason = reason, ClLocal = 1.5 }, .. others], _ => 0, _ => 0);
+            Equal(false, Unjudged(StripLoad.TipProvisionalReason).Inside, "nothing judged");
+            Equal((true, 1), (Unjudged(StripLoad.BlendProvisionalReason, Strip()).Inside, Unjudged(StripLoad.BlendProvisionalReason, Strip()).NotJudged));
+            Equal(false, Unjudged(null, Strip()).Inside, "unjudged without a reason");
             // The small recipe wing cannot carry the load at 10 kn inside the limits of the method.
             var small = Evaluator.Evaluate(Setup(OneSpeed), Recipe("tapered-pocket-cruiser"), 6, default);
             Equal(true, small.Reasons.Contains(new("envelope", 10)), string.Join(", ", small.Reasons));
@@ -112,7 +155,17 @@ internal static class WingSourceEvaluatorTests
             var good = Strip();
             StripLoad Missing(double reynolds, double alpha, string code, bool second = false) => good with
             { ReLocal = reynolds, AlphaEff = alpha, CdNcrit2 = second ? good.CdNcrit2 : new(null, code), CdNcrit4 = second ? new(null, code) : good.CdNcrit4 };
-            WingDragState State(params StripLoad[] strips) => WingSourceEvaluator.DragStateOf(strips).State;
+            // The polar as it answers: above the range it still reports its angle and whether it converged.
+            static PolarResult Polar(StripLoad strip, bool converged = true) => new(new PolarSample("", "", "", strip.ReLocal, 2, "clean", strip.AlphaEff, "", 0.4, 0.01, 0, 0, 0, null, null, 1, converged),
+                strip.ReLocal is > 1e6 or < 5e4 ? ["Re outside the validated 50000..1000000"] : [], false, 0, 0);
+            WingDragState State(params StripLoad[] strips) => WingSourceEvaluator.DragStateOf(strips, (s, _) => Polar(s)).State;
+            foreach (int failing in new[] { 2, 4 })
+            {
+                var both = Missing(1.2e6, 2, range) with { CdNcrit4 = new(null, range) };
+                var (state, causes) = WingSourceEvaluator.DragStateOf([good, both], (s, ncrit) => Polar(s, converged: ncrit != failing));
+                Equal((WingDragState.NotAssessed, true), (state, causes.Contains("ANA-POLAR-NOT-CONVERGED")), $"above the range and not converged at Ncrit {failing}");
+            }
+            Equal(WingDragState.NotAssessed, WingSourceEvaluator.DragStateOf([Missing(1.2e6, 2, range)], (_, _) => null).State, "no polar");
             Equal(WingDragState.Assessed, State(good, good));
             Equal(WingDragState.AboveRange, State(good, Missing(1.2e6, 2, range)));
             Equal(WingDragState.AboveRange, State(good, Missing(1.2e6, 2, range, second: true)));
@@ -127,7 +180,7 @@ internal static class WingSourceEvaluatorTests
                 Equal(WingDragState.NotAssessed, State(bad with { CdNcrit2 = good.CdNcrit2, CdNcrit4 = bad.CdNcrit2 }), what + " at Ncrit 4 only");
             }
             Equal(WingDragState.NotAssessed, State());
-            Equal("re-above-range,re-below-range", string.Join(',', WingSourceEvaluator.DragStateOf([Missing(1.2e6, 2, range), Missing(4e4, 2, range)]).Causes));
+            Equal("re-above-range,re-below-range", string.Join(',', WingSourceEvaluator.DragStateOf([Missing(1.2e6, 2, range), Missing(4e4, 2, range)], (s, _) => Polar(s)).Causes));
         });
         Check("CouncilDrag_TwoSpeedsAreNeeded", () =>
         {
@@ -165,6 +218,8 @@ internal static class WingSourceEvaluatorTests
         Check("CouncilDraft_TrailingEdgeIsShownNotJudged", () =>
         {
             var edge = Measured.Value.TrailingEdge!;
+            var shared = StlExport.TrailingEdge(Placement.Surface(Encoding.UTF8.GetBytes(Wing.Value), "test", 0, default));
+            Equal((shared.LeastMm, shared.LeastYMm, shared.GreatestMm), (edge.LeastMm, edge.LeastSpanMm, edge.GreatestMm));
             Equal(true, edge.LeastMm < 1e-9 && edge.SampledFromEta == 0 && edge.SampledToEta == 1, edge.ToString());
             Equal(false, Measured.Value.Reasons.Any(r => r.Code.Contains("edge", StringComparison.Ordinal)));
         });
@@ -185,7 +240,7 @@ internal static class WingSourceEvaluatorTests
         Check("CouncilDraft_VersionMovesWithTheNumbers", () =>
         {
             // When a number here moves, the version of the rules (WingSourceEvaluator.Rules) moves with it.
-            Equal("wing-draft/1", WingSourceEvaluator.Rules);
+            Equal("wing-draft/2", WingSourceEvaluator.Rules);
             var a = Measured.Value;
             Golden(GoldenDrag, a.MeanDragNcrit4Newtons!.Value, "mean drag");
             Golden(GoldenMargin, a.Points[2].CavitationMargin!.Value, "margin at 20 kn");
@@ -218,5 +273,24 @@ internal static class WingSourceEvaluatorTests
         const string end = "  }\n  dihedral cv";
         var wing = new OfflineWingStrategist().Strategize(Brief([10, 15, 20], Warm), candidateCount: 4).Candidates.Single(c => c.CandidateSlug == slug);
         return Encoding.UTF8.GetString(WingReportModels.DecodeChunks(wing.FoilDslBase64Chunks)).Replace(end, "    corners { leading 0.002 }\n" + end);
+    }
+
+    /// <summary>The product method, with its last strip gone from the answer.</summary>
+    private sealed class Dropping(string? cause) : IWingMethod
+    {
+        private readonly IWingMethod inner = MultiFidelityGoalSeeker.CreateDefaultTier2Method();
+        public RunMethod Method => inner.Method;
+        public RunSettings Settings => inner.Settings;
+        public double ReconciliationTolerance => inner.ReconciliationTolerance;
+        public RunReference Reference(byte[] source) => inner.Reference(source);
+        public LatticeSolution Solve(IReadOnlyList<SectionSample> sections, OperatingPoint op, WaterRecord water, CancellationToken cancellation)
+        {
+            var whole = inner.Solve(sections, op, water, cancellation);
+            return whole with { Strips = whole.Strips.SkipLast(1).ToArray(), Forces = whole.Forces.SkipLast(1).ToArray(), Exclusions = cause is null ? [] : [cause] };
+        }
+        public IReadOnlyList<StripLoad> Couple(IReadOnlyList<SectionSample> sections, LatticeSolution solution, OperatingPoint op, WaterRecord water, CancellationToken cancellation) =>
+            inner.Couple(sections, solution, op, water, cancellation);
+        public IReadOnlyList<StripLoad> Couple(byte[] source, IReadOnlyList<SectionSample> sections, LatticeSolution solution, OperatingPoint op, WaterRecord water, CancellationToken cancellation) =>
+            inner.Couple(source, sections, solution, op, water, cancellation);
     }
 }

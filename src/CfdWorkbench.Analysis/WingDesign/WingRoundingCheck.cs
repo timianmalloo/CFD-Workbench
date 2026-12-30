@@ -2,8 +2,13 @@ using CfdWorkbench.Core;
 
 namespace CfdWorkbench.Analysis.WingDesign;
 
-/// <summary>How one end of a corner blend joins on: metres, radians, and curvature in 1/m.</summary>
-public sealed record WingJoinReading(double PositionGapMeters, double TangentRadians, double CurvatureBefore, double CurvatureAfter);
+/// <summary>
+/// How one end of a corner blend joins on: metres, radians, and curvature in 1/m. <paramref name="ControlErrorMeters"/> is how
+/// far the stored control points are from the ones a smooth join needs, and <paramref name="RoundingBoundMeters"/> how far
+/// binary64 arithmetic alone can put them. When the stored points agree, the curvatures are those of the exact join.
+/// </summary>
+public sealed record WingJoinReading(double PositionGapMeters, double TangentRadians, double CurvatureBefore, double CurvatureAfter,
+    double ControlErrorMeters, double RoundingBoundMeters);
 
 /// <summary>
 /// One corner of a draft, measured. <see cref="Refusal"/> is null when the corner is rounded. A corner with no radius is not
@@ -14,8 +19,9 @@ public sealed record WingCornerCheck(string Rail, double RadiusMeters, double? B
 
 /// <summary>
 /// The rounding of a draft, measured on its own outline and on both placed surfaces (design-council-native-design, round r4,
-/// part 5). The placed points are compared with the certificate's enclosure and, because both use one transform, the outline
-/// is also recovered from them by an inverse that is written here and shares nothing with it.
+/// part 5). The placed points are compared with the certificate's enclosure. Both use one transform and one reader of the
+/// channels, so the outline and the chord line are also recovered from the points by an inverse that is written here, with
+/// outline, twist and elevation read from the record by <see cref="ExactCurve"/>.
 /// </summary>
 public static class WingRoundingCheck
 {
@@ -52,7 +58,7 @@ public static class WingRoundingCheck
             var curve = rail == "leading" ? view.Leading : view.Trailing;
             var outline = curve.Outline ?? curve;
             double length = Math.Abs(outline.Points[^1].Ordinate - curve.Points[^1].Ordinate);
-            var joins = Joins(outline);
+            var joins = Joins(curve, outline);
             double? error = null;
             string? refusal = blend.RadiusMeters < least ? RadiusTooSmall : null;
             if (joins is null) refusal ??= NotReadable;
@@ -61,14 +67,14 @@ public static class WingRoundingCheck
             try
             {
                 var placed = Placement.PlacedSections(source, etas, ChordFractions, cancellation);
+                var stations = Stations(source);
                 var errors = new double[placed.Count];
                 var refused = new ContractError?[placed.Count];
                 Parallel.For(0, placed.Count, new ParallelOptions { MaxDegreeOfParallelism = workers, CancellationToken = cancellation }, i =>
                 {
                     try
                     {
-                        errors[i] = SurfaceError([placed[i]], eta => Placement.Frame(source, eta), eta => (AftAt(view.Leading, eta), AftAt(view.Trailing, eta)),
-                            view.HalfSpanMeters, (eta, x, upper) => Geometry.PointAt(certificate, eta, x, upper, cancellationToken: cancellation));
+                        errors[i] = SurfaceError([placed[i]], stations, view.HalfSpanMeters, (eta, x, upper) => Geometry.PointAt(certificate, eta, x, upper, cancellationToken: cancellation));
                     }
                     catch (ContractError failure) { refused[i] = failure; }
                 });
@@ -86,69 +92,116 @@ public static class WingRoundingCheck
 
     /// <summary>True when position, tangent and curvature agree within the limits. NaN never agrees.</summary>
     internal static bool Smooth(WingJoinReading join) =>
-        join.PositionGapMeters <= PositionToleranceMeters && join.TangentRadians <= TangentToleranceRadians &&
+        join.PositionGapMeters <= PositionToleranceMeters && join.TangentRadians <= TangentToleranceRadians && join.ControlErrorMeters <= join.RoundingBoundMeters &&
         Math.Abs(join.CurvatureBefore - join.CurvatureAfter) <= CurvatureTolerance * Math.Max(1, Math.Abs(join.CurvatureBefore));
 
-    /// <summary>
-    /// The two ends of the blend, read from the control points of the effective outline in plan metres. The blend is its last
-    /// Bezier piece, so the end tangents are the end legs and the end curvature is (n-1)/n · (leg × next leg) / |leg|³.
-    /// Null when the outline has no such piece.
-    /// </summary>
-    internal static (WingJoinReading Edge, WingJoinReading Tip)? Joins(CurveView outline)
-    {
-        ArgumentNullException.ThrowIfNull(outline);
-        int degree = outline.Degree, join = outline.Points.Count - 1 - degree;
-        if (degree < 2 || join < degree) return null;
-        double knot = outline.Knots[join + 1];
-        for (int i = 1; i <= degree; i++)
-            if (outline.Knots[join + i] != knot) return null;
-        (double Y, double X) P(int i) => (outline.Points[i].SpanMeters, outline.Points[i].Ordinate);
-        (double Y, double X) Leg(int from) => (P(from + 1).Y - P(from).Y, P(from + 1).X - P(from).X);
-        double Curvature((double Y, double X) end, (double Y, double X) turnFrom, (double Y, double X) turnTo) =>
-            (degree - 1.0) / degree * Cross(turnFrom, turnTo) / Math.Pow(Math.Sqrt(Dot(end, end)), 3);
+    // Half an ulp for each of the few steps that make a control point: split, elevation, blend, division by the half span.
+    private const decimal RoundingSteps = 32;
+    private const decimal HalfUlp = 1.1102230246251565e-16m;
 
-        var before = Planform.CurvatureAt(outline, knot, CurveSide.Before);
-        var after = Planform.CurvatureAt(outline, knot, CurveSide.After);
-        double gap = Math.Sqrt(Math.Pow(before.SpanMeters - after.SpanMeters, 2) + Math.Pow(before.Aft - after.Aft, 2));
-        var arrive = Leg(join - 1);
-        var leave = Leg(join);
-        var edge = new WingJoinReading(gap, Angle(arrive, leave), Curvature(arrive, Leg(join - 2), arrive), Curvature(leave, leave, Leg(join + 1)));
+    /// <summary>
+    /// The two ends of the blend. A small blend has control legs of micrometres in coordinates of half a metre, and a curvature
+    /// taken from their difference is mostly rounding. So the control points of an exact join are built here from the authored
+    /// edge, in decimal arithmetic and in the axes of the join: position, tangent and curvature of the edge fix where the points
+    /// before the join and the distance of the second point after it from the tangent must be. The stored points must agree
+    /// within what binary64 can do to them. The curvatures are then read from the exact points. Null when the outline has no
+    /// blend piece.
+    /// </summary>
+    internal static (WingJoinReading Edge, WingJoinReading Tip)? Joins(CurveView authored, CurveView outline)
+    {
+        ArgumentNullException.ThrowIfNull(authored);
+        ArgumentNullException.ThrowIfNull(outline);
+        int degree = outline.Degree, join = outline.Points.Count - 1 - degree, last = outline.Points.Count - 1;
+        if (degree < 3 || join < degree || authored.Degree < 2) return null;
+        decimal halfSpan = ExactCurve.Exact(authored.Points[^1].SpanMeters);
+        var edge = ExactCurve.Of(authored, halfSpan);
+        var stored = ExactCurve.Of(outline, halfSpan);
+        for (int i = 1; i <= degree; i++)
+            if (stored.Knot(join + i) != stored.Knot(join + 1)) return null;
+        decimal knot = stored.Knot(join + 1), piece = knot - stored.Knot(join);
+        var (at, d1, d2) = edge.Jet(knot);
+        decimal speed = ExactCurve.Sqrt(Dot(d1, d1));
+        if (piece <= 0 || speed <= 0) return null;
+        (decimal U, decimal V) along = (d1.U / speed, d1.V / speed), across = (-along.V, along.U);
+        decimal curvature = Cross(along, (d2.U / speed, d2.V / speed)) / speed;
+
+        decimal scale = Math.Max(halfSpan, outline.Points.Max(q => Math.Abs(ExactCurve.Exact(q.Ordinate))));
+        decimal bound = RoundingSteps * HalfUlp * scale;
+        // Before the join the outline is the edge itself: 5 (Q0 - Q-1) / L = C' and 20 (Q0 - 2 Q-1 + Q-2) / L² = C''.
+        (decimal U, decimal V) near = (at.U - piece / degree * d1.U, at.V - piece / degree * d1.V);
+        decimal second = piece * piece / (degree * (degree - 1));
+        (decimal U, decimal V) far = (2 * near.U - at.U + second * d2.U, 2 * near.V - at.V + second * d2.V);
+        // After it, the first point lies on the tangent at any distance, and that distance fixes how far the second is from it.
+        var first = Minus(stored.Point(join + 1), at);
+        var next = Minus(stored.Point(join + 2), at);
+        decimal leg = Dot(first, along);
+        if (leg <= 0) return null;
+        decimal needed = curvature * leg * leg * degree / (degree - 1);
+        decimal error = new[]
+        {
+            Length(Minus(stored.Point(join - 1), near)), Length(Minus(stored.Point(join - 2), far)),
+            Math.Abs(Dot(first, across)), Math.Abs(Dot(next, across) - needed)
+        }.Max();
+        bool agree = error <= bound;
+        decimal offset = agree ? needed : Dot(next, across);
+        var edgeJoin = new WingJoinReading((double)Length(Minus(stored.Point(join), at)), Math.Atan2((double)Math.Abs(Dot(first, across)), (double)leg),
+            (double)EndCurvature(degree, Minus(at, near), Minus(near, far)), (double)-EndCurvature(degree, (leg, 0), (Dot(next, along) - leg, offset)),
+            (double)error, (double)bound);
 
         // The tip line runs along the chord. It has no curvature, and the blend must end on it in its direction.
-        int last = outline.Points.Count - 1;
-        var final = Leg(last - 1);
-        var tip = new WingJoinReading(Math.Abs(outline.Points[last].Eta - 1) * outline.Points[last].SpanMeters,
-            Angle(final, (0, Math.Sign(final.X))), Curvature(final, Leg(last - 2), final), 0);
-        return (edge, tip);
+        var final = Minus(stored.Point(last), stored.Point(last - 1));
+        decimal finalLeg = Length(final);
+        if (finalLeg <= 0) return null;
+        var tipJoin = new WingJoinReading((double)Math.Abs(stored.Point(last).U - halfSpan), Math.Atan2((double)Math.Abs(final.U), (double)Math.Abs(final.V)),
+            (double)EndCurvature(degree, final, Minus(stored.Point(last - 1), stored.Point(last - 2))), 0, 0, (double)bound);
+        return (edgeJoin, tipJoin);
     }
 
-    private static double Cross((double Y, double X) a, (double Y, double X) b) => a.Y * b.X - a.X * b.Y;
-    private static double Dot((double Y, double X) a, (double Y, double X) b) => a.Y * b.Y + a.X * b.X;
+    /// <summary>(n-1)/n · (inner leg × end leg) / |end leg|³, divided leg by leg so that no digits are lost.</summary>
+    private static decimal EndCurvature(int degree, (decimal U, decimal V) endLeg, (decimal U, decimal V) innerLeg)
+    {
+        decimal length = Length(endLeg);
+        return (degree - 1m) / degree * Cross((innerLeg.U / length, innerLeg.V / length), (endLeg.U / length, endLeg.V / length)) / length;
+    }
 
-    /// <summary>The angle between two directions. A zero leg has no direction and reads NaN.</summary>
-    private static double Angle((double Y, double X) a, (double Y, double X) b) =>
-        Dot(a, a) > 0 && Dot(b, b) > 0 ? Math.Atan2(Math.Abs(Cross(a, b)), Dot(a, b)) : double.NaN;
+    private static (decimal U, decimal V) Minus((decimal U, decimal V) a, (decimal U, decimal V) b) => (a.U - b.U, a.V - b.V);
+    private static decimal Cross((decimal U, decimal V) a, (decimal U, decimal V) b) => a.U * b.V - a.V * b.U;
+    private static decimal Dot((decimal U, decimal V) a, (decimal U, decimal V) b) => a.U * b.U + a.V * b.V;
+    private static decimal Length((decimal U, decimal V) a) => ExactCurve.Sqrt(Dot(a, a));
+
+    /// <summary>Outline, elevation and twist at any station, read from the record and not from the placement frame.</summary>
+    internal static Func<double, (double Leading, double Trailing, double Elevation, double TwistDegrees)> Stations(byte[] source)
+    {
+        var view = Planform.View(source, "draft", 0);
+        ExactCurve leading = ExactCurve.Of(view.Leading.Outline ?? view.Leading, 1), trailing = ExactCurve.Of(view.Trailing.Outline ?? view.Trailing, 1),
+            elevation = ExactCurve.Of(Channels.View(source, "dihedral", "draft", 0), 1), twist = ExactCurve.Of(Channels.View(source, "twist", "draft", 0), 1);
+        return eta =>
+        {
+            decimal at = ExactCurve.Exact(eta);
+            return ((double)leading.OrdinateAt(at), (double)trailing.OrdinateAt(at), (double)elevation.OrdinateAt(at), (double)twist.OrdinateAt(at));
+        };
+    }
 
     /// <summary>
     /// The largest distance of any placed point from the certificate's enclosure and from the outline that is recovered from
-    /// it. Infinity when the upper surface is not above the lower one at mid-chord.
+    /// it. Each profile starts at the origin of its chord line, so the nose must lie on that line: this is where a displacement
+    /// along the normal shows. Infinity when the upper surface is not above the lower one at mid-chord.
     /// </summary>
-    internal static double SurfaceError(IReadOnlyList<PlacedSection> placed, Func<double, StationFrame> frameAt,
-        Func<double, (double Leading, double Trailing)> outlineAt, double halfSpanMeters, Func<double, double, bool, PlacedPointEnclosure> certified)
+    internal static double SurfaceError(IReadOnlyList<PlacedSection> placed,
+        Func<double, (double Leading, double Trailing, double Elevation, double TwistDegrees)> stationAt, double halfSpanMeters, Func<double, double, bool, PlacedPointEnclosure> certified)
     {
         double worst = 0;
         void Take(double error) => worst = double.IsNaN(error) ? double.PositiveInfinity : Math.Max(worst, error);
         foreach (var section in placed)
         {
-            var frame = frameAt(section.Eta);
-            var (leading, trailing) = outlineAt(section.Eta);
-            double angle = frame.TwistDegrees * Math.PI / 180, sin = Math.Sin(angle), cos = Math.Cos(angle);
-            double Across(Point3 p) => (p.X - leading) * sin + (p.Z - frame.ElevationMeters) * cos;
+            var (leading, trailing, elevation, twist) = stationAt(section.Eta);
+            double angle = twist * Math.PI / 180, sin = Math.Sin(angle), cos = Math.Cos(angle);
+            double Across(Point3 p) => (p.X - leading) * sin + (p.Z - elevation) * cos;
             for (int i = 0; i < ChordFractions.Length; i++)
                 foreach (bool upper in new[] { true, false })
                 {
                     var p = (upper ? section.Upper : section.Lower)[i];
-                    double along = (p.X - leading) * cos - (p.Z - frame.ElevationMeters) * sin;
+                    double along = (p.X - leading) * cos - (p.Z - elevation) * sin;
                     Take(Math.Abs(along - ChordFractions[i] * (trailing - leading)));
                     Take(Math.Abs(p.Y - section.Eta * halfSpanMeters));
                     var box = certified(section.Eta, ChordFractions[i], upper);
@@ -156,16 +209,12 @@ public static class WingRoundingCheck
                     Take(Outside(p.Y, box.Y));
                     Take(Outside(p.Z, box.Z));
                 }
+            Take(Math.Abs(Across(section.Upper[0])));
+            Take(Math.Abs(Across(section.Lower[0])));
             if (!(Across(section.Upper[1]) > Across(section.Lower[1]))) Take(double.PositiveInfinity);
         }
         return worst;
     }
 
     private static double Outside(double value, EnclosedOrdinate box) => Math.Max(0, Math.Max(box.Lower - value, value - box.Upper));
-
-    private static double AftAt(CurveView curve, double eta)
-    {
-        var outline = curve.Outline ?? curve;
-        return Planform.CurvatureAt(outline, Planform.ParameterAtEta(outline, eta)).Aft;
-    }
 }
