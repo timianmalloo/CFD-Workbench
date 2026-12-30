@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T18:19:03Z",
+  "generated": "2026-12-30T19:26:15Z",
   "audit": [
     {
       "actor": null,
@@ -60017,6 +60017,28 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T17:54:22Z",
       "duration_seconds": 1480.0
+    },
+    {
+      "id": "al-01MB46NP8574KYXRJRCA2E7434",
+      "shortname": "st-r5a-root-thickness-band",
+      "datetime": "2026-12-30T19:26:15Z",
+      "session": "st-r5a",
+      "prompt": "ST r5a: root thickness advisory band says Verified 9-12 % while published wings reach 15.3 % (Ruling 419, AD-03)",
+      "summary": "Upper bound 15.25 % (table maximum), confidence Inferred with basis; three red-first checks; spec and knowledge lines moved. The band is advisory only: no gate, export or default reads it.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Root thickness band says what is known",
+      "done_when": "13 % wing no finding; 15.5 % wing finding with new words; bound equals table maximum; check-docs and verify gates run",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-30T19:19:41Z",
+      "duration_seconds": 394.0
     }
   ],
   "changes": [
