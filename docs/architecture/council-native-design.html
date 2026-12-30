@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Council Native Design</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from council-native-design.md</div><h1>Who controls a design</h1>
+<p><strong>Proposed amendment to ADR-0020 under Ruling 412.</strong> Permit implementation and offline verification. Preserve the accepted contract for historical recipe runs. The new mode may receive source at the proposal boundary. Only the human may transfer a locally eligible revision to authoring. A model cannot publish a measurement or grant a permission. No recipe expansion is needed.</p>
+<table><thead><tr><th>Bounded context</th><th>Authority and invariant</th><th>Outgoing reference</th></tr></thead><tbody><tr><td>Authoring</td><td>The designer owns intent, base revision, inspection, apply and undo. Never mutate on receipt.</td><td>Approved turn and explicitly included context</td></tr><tr><td>Consent</td><td>Workbench owns recipients, budget, packet and template identity. One accepted batch is spent once.</td><td>Immutable dispatch scope</td></tr><tr><td>Council</td><td>The AI experience coordinates stages, blind attribution, attempts, availability and responses. Delegates cannot broaden scope.</td><td>Immutable answer and optional source for a seat and stage</td></tr><tr><td>Evaluation</td><td>Workbench alone assesses exact source. New geometry or conditions require new receipts. A measurement only answers the question tested.</td><td>Source digest, geometry identity, setup, method and findings</td></tr><tr><td>Decision</td><td>Workbench enforces independence, thresholds, conflict rules and outstanding vetoes. The human chooses among eligible actions.</td><td>Reviewed revision or an explicit reason to withhold</td></tr></tbody></table>
+<h2>Record before projection</h2>
+<p>One run is one consent-bound aggregate. Freeze seat, endpoint, model, evaluator and template versions as historical dimensions. Each attempt is one request fact. Requests and tokens add across disjoint attempts. Wall times overlap and never sum to elapsed time. A response fact represents one accepted envelope per stage and seat. A local assessment belongs to one immutable source revision. A review concerns one reviewer and the exact submitted evidence, never a different revision. Digest, status, ratios, radii and findings are non-additive. Compute ratios and eligibility from their inputs. Never count a model&#x27;s prose as an observation. Missing cost is unrecorded.</p>
+<p>Extend the existing versioned fact stream with a separate identity for source mode. Store attributable plain text and exact source as inert data. Never populate a legacy promotion row with guessed recipe fields. Old records have no source-mode facts. No backfill. Check UTF-8 identity on reload and recompute any trusted geometry from the verified source before use. An unsigned report is a history view, never fresh authority. Reject incompatible, oversized or malformed archives without dropping a prior good record. Preserve original and successor as separate facts.</p>
+<h2>Authority at each boundary</h2>
+<ol><li>Freeze the sanitized turn in the existing consent packet. Extract it losslessly into its own user part. Send the rest as isolated untrusted data. Version all four templates and bind the exact stage, packet and scoped challenge. Retain request credits, audit hashes and cancellation checks at dispatch.</li><li>Use a small closed envelope around open content. The response can include any proposal the local language understands. A provider schema is a formatting aid. Local validation is mandatory. Never parse actions from narrative. Do not feed peer material into the system role.</li><li>Assess the exact bytes with the existing parser and geometry evaluator. Never run recipe fitting, goal-seeking or automatic repair on submitted bytes. Preserve failed or unsupported drafts without granting execution. A capability gap is a visible finding.</li><li>Route blind peer review separately from local evidence. Exclude the author and equivalent sources from independent review. A coordinator summary cannot invent a vote. Until measurement coverage and independent review are sufficient, return an inspectable report with no pick. Recheck identity at every transition to authoring.</li></ol>
+<h2>Choices and consequences</h2>
+<p>Adding fields for every corner would still exclude the next grammar feature. Accepting opaque prose as commands would cede the authority to act. Reusing existing transport, safety, parser and history boundaries keeps the variation inside the model&#x27;s answer and the artifact it proposes. New model features may improve answers without extending the request schema.</p>
+<p><strong>Failure analysis</strong> — Treat every source, model string and stored report as hostile input. Isolate peer prompt injection, withhold ambiguous envelopes, reject stale authority, scrub sensitive data, and escape output per surface. If a source cannot be shared losslessly, withhold that transfer and mark review incomplete. Check parser limits before expensive work. Cancellation prevents admission to later stages. Never hide a disagreement with local results. No stored key, private transcript, solver access or additional external service is needed.</p>
+<p><strong>Acceptance</strong> — Ruling 412 D2 requires a fresh model to reproduce decisive failures and planted faults. Record challenged criterion, revision, evidence and independent disposition. A missing or disputed result blocks activation. Leave ADR-0020&#x27;s accepted text in place until that review and the existing decision procedure complete.</p></main></body></html>

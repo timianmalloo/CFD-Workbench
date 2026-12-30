@@ -1,6 +1,6 @@
 ---
 id: architecture-entry
-title: "CFD-Workbench architecture (as built at 1a2cfc28)"
+title: "CFD-Workbench architecture • baseline 1a2cfc28, council trace b3f41186"
 type: architecture
 status: in-review
 owner: "@timianmalloo"
@@ -30,10 +30,12 @@ review-suggested:
   - { by: adr-0016-paraview-free-wsl2-flow-and-skia-3d-viewport, on: 2026-12-29, reason: "Amendment 1: the type allowlist and the surface write cadence follow Ruling 363 and cfd-studio section 9." }
 ---
 
-# Architecture: CFD-Workbench (as built at `1a2cfc28`)
+# Architecture of CFD-Workbench
+
+The baseline below dates to `1a2cfc28`. The [rev4 review](reviews/forensic-review-rev4.html) checked the project references and updated the council trace at `b3f41186`. Use its system map for the current release scope. The root README still describes an earlier platform and export layout.
 
 - **Status:** In review (`FR-229`)
-- **Base commit read:** `1a2cfc284631de776d1a6c4a921bbd90ce471355` (`1a2cfc28`)
+- The original baseline is commit `1a2cfc28`.
 - **Targets:** Windows x64 and Windows ARM64 only (Ruling 310 D1).
 - **Related architecture documents:** [application.md](architecture/application.md), [cfd-studio.md](architecture/cfd-studio.md), [ai-multi-section-wing-goal-seeking.md](architecture/ai-multi-section-wing-goal-seeking.md), [cad-export-kernel.md](architecture/cad-export-kernel.md), [multi-model-rigor-council.md](architecture/multi-model-rigor-council.md), [solver-time.md](architecture/solver-time.md).
 - **Related ADRs (0014–0020):** [ADR-0014](adr/0014-openfoam-wsl2-windows-nvidia.md), [ADR-0015](adr/0015-studio-primary-shell-and-durable-envelope.md), [ADR-0016](adr/0016-paraview-free-wsl2-flow-and-skia-3d-viewport.md), [ADR-0017](adr/0017-tier1-coupled-composite-beam-stiffness-sizing.md), [ADR-0018](adr/0018-hybrid-multi-section-wing-strategy-and-goal-seeking.md), [ADR-0019](adr/0019-google-gemini-byok-and-settings-v2.md), [ADR-0020](adr/0020-compute-mediated-multi-model-rigor-council.md).
@@ -121,6 +123,34 @@ flowchart LR
 | `OsCredentialStore` stores BYOK keys in Windows Credential Manager (DPAPI) with zero plaintext fallback | `src/CfdWorkbench.Persistence/Assistant/OsCredentialStore.cs:13` (`CRED_TYPE_GENERIC`); `src/CfdWorkbench.Persistence/Assistant/OsCredentialStore.cs:17` (`Zero plaintext file fallback`); `src/CfdWorkbench.Persistence/Assistant/OsCredentialStore.cs:21` (`class OsCredentialStore`) | Verified |
 | `AssistantService` mediates outbound BYOK calls; council telemetry emits eight `wing.council.*` instruments | `src/CfdWorkbench.Analysis/Assistant/AssistantService.cs:142` (`class AssistantService`); `src/CfdWorkbench.Analysis/Assistant/AssistantService.cs:536` (`transport.SendAsync`); `src/CfdWorkbench.Analysis/WingDesign/MultiModelRigorCouncil.cs:70` (`eight bounded-tag council instruments`); `src/CfdWorkbench.Analysis/WingDesign/MultiModelRigorCouncil.cs:73` (`wing.council.runs`) | Verified |
 | Live council benefit over the T1 baseline has not been measured in this review | — | Flagged |
+
+### What the council receives and can return
+
+**Verified at b3f41186.** The designer's text and the physical brief travel together. Their meanings diverge. The [local replay](proof/council-intent-rev4/README.html) measures one such case. The [response proposal](proposals/council-designer-intent.html) is exploratory.
+
+| Boundary | As built | Source |
+|---|---|---|
+| Input | Studio extracts quantities alongside text. The CLI accepts `--prompt`. The compiler normalizes line endings and trims. | StudioWorkspaceView.Wing.cs:1142–1176, WingGoalSeekVerb.cs:149 and 858–859, WingBriefCompiler.cs:185–187 |
+| Consent and wire | The canonical shared packet includes a scrubbed `userPrompt` when supplied. Stages add instructions, targets and sometimes a blind ledger or evidence. Provider adapters serialize the assembled request. | CouncilContextPacketBuilder.cs:90–105 and 173–192, MultiModelRigorCouncil.cs:656–708, ByokLlmTransport.cs:583–708 |
+| Response | The opening and hybrid contracts accept section IDs, outline and arch choices and scalars. Unknown fields fail. The assembler emits FoilDSL locally. | AssistantValidators.cs:165–183 and 1729–1735, CouncilComputeBarrier.cs:311–319, OfflineWingStrategist.cs:178–202 |
+| Judgment | Local evaluation checks a surface. Eligibility precedes deterministic selection. A model's proposed order is recorded separately. | MultiFidelityGoalSeeker.cs:365–382, MultiModelRigorCouncil.cs:1452–1471 |
+
+**Verified sequence and type relationships.** A replay checks one counterexample. Provider behavior on a live account remains unmeasured.
+
+```text
+Designer → Studio or CLI → WingBriefRequest → WingDesignBrief
+                                      │
+                         CouncilContextPacket → batch consent
+                                      ↓
+        MultiModelRigorCouncil → AssistantService → ByokLlmTransport → seat
+                                      ↑                               │
+                   AssistantValidators ←──────────────────────────────┘
+           WingStrategyProposal → MultiSectionWingSpec → FoilDSL
+                 → geometry checks → local screens → independent review
+                 → local disposition → report → Studio or CLI
+```
+
+**Security and privacy.** The packet preview is a shared disclosure. Actual stage bodies differ. A blind excerpt remains untrusted, and no provider may grant itself consent. The compiled source and the assessment must be checked again after a repair. See [ADR-0020](adr/0020-compute-mediated-multi-model-rigor-council.md) and its amendment on request size.
 
 ## Live GPU tier
 

@@ -4428,6 +4428,22 @@ checks every retained size against its log and matches each trace mesh to its wa
   of `RepeatedHoldAndRelease`, while all 20 tight cycles of
   `StayAwake_Dispose_ClearsImmediately_AndIsIdempotent` continue to assert synchronous per-handle
   `PowerClearRequest == false`, idempotent disposal, and `handle.IsClosed == true`. Controlled.
+- **Recurrence (2026-12-30).** CI run `52710124758` (`windows-latest`) failed `HeldAwakeDuringARun` on a correct
+  build: the bit was still on 250 ms after the run. The settle time covered a late answer, not another holder. That
+  another program held the bit there is Inferred, because nothing recorded who did. A second process that takes a
+  display request during the check reproduces the CI message in the pipeline check. The repeated check fails on
+  its own machine-wide assertion (Verified).
+- **Rule.** A check of our own release never asserts that a state of the whole machine is off. Prove the release on our
+  own request. Assert the machine's state only in the direction that another program cannot break: on, while we hold it.
+- **Sweep (2026-12-30).** A text search of `tests` for native calls, process lists, ports, free disk space and the
+  foreground window found this form only in the two display checks. The vignette checks compare the foreground window
+  before and after, but fail only when the new owner is our own process. Outside `tests`, `tools/runs-root-guard.sh`
+  has a related form: it asserts that the real run root did not change, so a run of the app during the suite makes it red.
+- **Prevent.** `StayAwake.Held` counts the requests that this process holds. The pipeline check asserts none before the
+  run, one during the solve and none after it; the repeated check keeps its proof on the handle. A bit that stays on
+  after the release prints a `NOTE` line. The pipeline check can prove release from its own count while another
+  program holds the display. On cycle 2 the repeated check clears a display request on its own handle before disposal
+  to verify which kind of request it held.
 
 ## 2026-12-22 · AVALONIA-COMPOSITION-TORN-RENDER-SNAPSHOT
 

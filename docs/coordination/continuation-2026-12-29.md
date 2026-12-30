@@ -2,7 +2,7 @@
 id: coordination-continuation-2026-12-29
 title: "Continuation summary - Wave 7B/8A/8B/8C Studio, Live GPU, Council & OpenFOAM v2512 E2E (restart pause 2026-12-29)"
 type: plan
-status: active
+status: superseded
 owner: "@neon-coordinator"
 phase: "coordination — post-restart continuation handoff"
 tags: [coordination, continuation, studio, live-gpu, council, structured-mesh, openfoam, azure, cad-import]
