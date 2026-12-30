@@ -30,7 +30,7 @@ public static class SanityBounds
     private const string ResourceName = "CfdWorkbench.Core.CatalogData.SanityBounds.json";
 
     // Pinned BLAKE3 of LF-normalized CatalogData/SanityBounds.json.
-    internal const string PinnedHash = "263dcef369f90336e79c3fafd5c141792b82e5e9abfa3829cbdfa2a1381063e6";
+    internal const string PinnedHash = "a0e00ad6ef8dbaf8cdbbcaaf13d54e9ef2ff2243936d0dd7b43904bd1741376e";
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
