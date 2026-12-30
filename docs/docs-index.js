@@ -25540,6 +25540,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "411ed7be048a52582a06afa9f21c0cc170ba90254050bd671e7d8b689c5a5fe1"
     },
     {
+      "id": "proof-optimizer-frozen-stiffness",
+      "path": "docs/proof/optimizer-frozen-stiffness/README.md",
+      "title": "A default optimizer run with thickness frozen: how often it returns a softer wing, and what a gate with no slack would refuse",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@pc-laptop-leader",
+      "phase": "implement",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "On five fixtures in two tiers at the default 12 evaluations, one run of nine with a figure returns a softer wing (fr077-tapered, Estimator, tip deflection +4.37 %). A no-slack gate on the leading and trailing edges would refuse 21 of 99 sized evaluations and leaves no run with the starting wing alone.",
+      "tags": [
+        "optimizer",
+        "stiffness",
+        "fr-204",
+        "measurement"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ae519a9c94815db694074034fa9b275c22bf5eabe784ea671df1b702eb092259"
+    },
+    {
       "id": "proof-p1-red-runs",
       "path": "docs/proof/p1-red-runs.md",
       "title": "P1 preferences red-first runs",
@@ -36600,6 +36626,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-notebook-schema-refusal"
     },
     {
+      "id": "surface-proof-optimizer-frozen-stiffness-readme",
+      "path": "docs/proof/optimizer-frozen-stiffness/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-optimizer-frozen-stiffness"
+    },
+    {
       "id": "surface-proof-spike-cad-01-readme",
       "path": "docs/proof/spike-cad-01/README.html",
       "title": "Readme",
@@ -36975,5 +37009,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "b71e3c313ab6a79a7b2f04b8fea391455439821e1901bda6afb41d192aaa9d83"
+  "graphSha256": "b999677ca5500f43e364fdade9960da4e8653cb5b9f695cc8104903ba7d5da94"
 };
