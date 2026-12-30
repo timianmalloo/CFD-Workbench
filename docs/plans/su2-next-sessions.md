@@ -298,8 +298,9 @@ written before the runs". No number exists today: Not recorded.
 **That band has no cap yet.** A wide spread would let any derivative pass. The next Owner sets the cap in the ruling that funds
 SX-4a, on the advice of the CFD lens and the design-optimization lens, and it stands under the same heading.
 
-**Four things are written before SX-4a starts:** the acceptance number, its cap, the five step sizes and the rule of the plateau.
-Otherwise a step could be chosen after the adjoint value is known (Ruling 406, part D3).
+**Five things are written before SX-4a starts:** the acceptance number, its cap, the five step sizes, the rule of the plateau, and the
+stop rule of the 30 direct runs (3.5). Otherwise a step could be chosen after the adjoint value is known (Ruling 406, part D3, for the
+first four).
 
 ### 3.4 Physics that the product may need and the incompressible discrete adjoint lacks
 
@@ -346,7 +347,9 @@ Each box is a cap on solver seconds and an **estimate**. It is not a prediction,
   - **The direct solution comes from SX-3.** An adjoint run starts from the direct solution of the same case, as the run of stage 0
     did. [Verified: `docs/proof/su2-stage0/README.md:87`]. So SX-4a uses the grid, the configuration and the kept restart file of
     one SX-3 run, and counts no direct run of its own. [Inferred: from that]. The record names that grid before SX-4a starts. If the restart file is missing or the configuration
-    differs, one more direct run is needed. It is not in the box, and SX-4a does not start.
+    differs, one more direct run is needed. The SX-3 run serves only if it met the stop rule of the 30 direct runs, written before
+    SX-4a; a looser stop needs the run continued first. Confirmed when the adjoint log repeats SX-3's Cl and Cd. Neither a new run nor
+    a continued one is in the box, and SX-4a does not start before it is done.
   - **The count holds no repeat on a second grid.** A pass speaks for one grid only.
 - **Option D, the screen (part 6), 10,800 s.** One variable and three steps. Six OpenFOAM direct runs at about 373 s, and two adjoint
   runs with a limit of 3,600 s each, come to about 9,440 s (Inferred). The time of such an adjoint run on this section is Not recorded.
@@ -444,7 +447,7 @@ Budgets are caps and estimates. A solver box is the one of part 3.
 | SX-1 | The mesh route with its five checks, and the full SU2 configuration | Claude | Another Claude model; Test Architect; Computational Geometry | `docs/proof/su2-section-mesh/` | 80 calls, 200k tokens, 1,800 s |
 | SX-2 | The band: the y+ rule and the band rule first, then U_OF from the OpenFOAM section grid study, and one run on the product's mesh, outside the fit | Grok | Claude, claim by claim; CFD numerical verification | `docs/proof/section-grid-study/` | 100 calls, 250k tokens, 12,600 s |
 | SX-3 | Stage 1a: the SU2 stop rule, U_SU2 on the same four grids, then the comparison. It keeps the restart file and the time of each run | Grok | Claude, claim by claim; CFD numerical verification; Hydrodynamicist | `docs/proof/su2-section-match/` | 100 calls, 250k tokens, 14,400 s |
-| SX-4a | Stage 1b, first part: the four things of 3.3 in writing, then the two adjoint runs, and the cost ratio r | Grok | Claude, claim by claim; Design Optimization; CFD numerical verification | `docs/proof/su2-section-gradient/` | 40 calls, 100k tokens, 7,200 s |
+| SX-4a | Stage 1b, first part: the five things of 3.3 in writing, then the two adjoint runs, and the cost ratio r | Grok | Claude, claim by claim; Design Optimization; CFD numerical verification | `docs/proof/su2-section-gradient/` | 40 calls, 100k tokens, 7,200 s |
 | SX-4b | Stage 1b, second part: the 30 direct runs, then the comparison of the derivatives | Grok | Claude, claim by claim; Design Optimization; CFD numerical verification | `docs/proof/su2-section-gradient/` | 80 calls, 200k tokens, 108,000 s |
 
 No track changes `src/` or `tests/`. Each solver step takes the `SOLVER-BUSY` lock.
@@ -476,7 +479,8 @@ A hold that is not passed ends the line. The proof folders stay as the record.
   second solver. The forensic review calls it the cheaper route to check first.
   [Verified: `docs/reviews/forensic-review-rev3.md:271`]. Stage 0 ran only its tutorial, and whether it suits this section
   is Not recorded. **Box, estimate:** 10,800 s (3.5). **Exit of the screen:** for one shape variable and three steps, the
-  derivatives of Cl and Cd passed the screen or did not, or the record names the setting that this adjoint cannot take. Either of
+  derivatives of Cl and Cd are inside or outside a band by the plateau rule of 3.3, against a number written before the runs, or the
+  record names the setting that this adjoint cannot take. Either of
   the last two ends D. A pass never says that a gradient is checked. **The form at the counts of 1b,** three variables and five
   steps, is the only form of D that may say so: about 18,400 s, an estimate (Inferred; 3.5). D says nothing about SU2.
 
