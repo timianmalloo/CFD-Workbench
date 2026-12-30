@@ -11,7 +11,8 @@ links:
 review-by: "2027-01-31"
 summary: >-
   The critical speed of the Live GPU screen is blended between angles where the panels are solved. With -4, 0 and +6 degrees it read up to
-  24 % low near +3 degrees. With -1.5, +1.5 and +3.5 added, on 400 panels, it reads at most 3.4 % low on four wings, at every quarter degree, and never too safe.
+  24 % low near +3 degrees. With -1.5, +1.5 and +3.5 added, on 400 panels,
+  it reads at most 3.4 % low and never above the direct 400-panel solve, on four wings 6.7 to 17.9 % thick. This is about the blend, not water: 200 panels read 3.4 % above 400, so 400 may read above a finer solve.
 ---
 
 # Live GPU screen: the anchor angles
