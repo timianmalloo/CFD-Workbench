@@ -681,22 +681,12 @@ public static class StudioRecords
             .Distinct(StringComparer.Ordinal)
             .TakeLast(8)
             .ToArray();
-        var recentPrompts = session.Turns
-            .Where(t => t.Kind is "user" or "command" or "prompt" or "brief")
-            .Select(t => JoinChunks(t.BodyLines).Replace('\n', ' ').Trim())
-            .Where(s => s.Length > 0)
-            .Select(s => s.Length > 600 ? s[..600] + "…" : s)
-            .TakeLast(4)
-            .ToArray();
-
         return new StudioCouncilPriorContext(
             SessionId: session.SessionId,
             PriorTurnCount: turnCount,
             LastOutcome: lastDec?.Outcome,
-            LastSelectedCandidateSlug: lastDec?.SelectedCandidateSlug,
             PriorStandingVetoes: vetoes,
-            PriorAppliedRepairs: repairs,
-            RecentPromptSummaries: recentPrompts);
+            PriorAppliedRepairs: repairs);
     }
 
     private static IReadOnlyList<string>? TrimBoundedList(IReadOnlyList<string>? items, int maxItems, int maxItemBytes)

@@ -805,7 +805,7 @@ public static class StudioWingCouncilTests
         {
             Mode = CouncilMode.NativeSource,
             TemplateVersions = new Dictionary<string, string> { ["open"] = "council-source-open/1" },
-            Packet = consent.Packet with { CanonicalText = JsonSerializer.Serialize(new { userPrompt = words }) }
+            Packet = consent.Packet with { CanonicalText = JsonSerializer.Serialize(new { sessionContext = new { }, userPrompt = words }) }
         };
         var sourceReport = realReport with
         {
@@ -829,6 +829,9 @@ public static class StudioWingCouncilTests
         {
             Require(disclosure.GetLogicalDescendants().OfType<TextBox>().SingleOrDefault(x => x.Name == "CouncilApprovedTurn")?.Text == words && !disclosure.AutoApproveSessionCheck.IsVisible,
                 "A new source disclosure needs visible native text and individual consent.");
+            foreach (string line in new[] { "go to the other providers in this council", "e-mail addresses and phone numbers that you type are not removed",
+                "does not cover full FoilDSL answers", "No earlier message is sent" })
+                Require(CollectText(disclosure).Contains(line, StringComparison.Ordinal), "The card does not say: " + line);
             Require(responses.GetLogicalDescendants().OfType<TextBox>().SingleOrDefault(x => x.Name == "CouncilModelAnswer1")?.Text == prediction &&
                 responses.GetLogicalDescendants().OfType<TextBox>().SingleOrDefault(x => x.Name == "CouncilDraftSource1")?.Text == source &&
                 responses.GetLogicalDescendants().OfType<TextBlock>().SingleOrDefault(x => x.Name == "CouncilLocalAssessment1")?.Text?.Contains("Workbench assessment") == true &&
@@ -861,7 +864,7 @@ public static class StudioWingCouncilTests
             ("SourceFailed", [every[0], RealFact("gone", "seat-unavailable", "open", new { seat = seats[1].SeatId, code = "ASSISTANT-AUTH-FAILED" }),
                 .. seats.Length > 2 ? [RealFact("gone2", "seat-unavailable", "open", new { seat = seats[2].SeatId, code = "ASSISTANT-AUTH-FAILED" })] : Array.Empty<CouncilFact>()],
                 "Design review failed. Fewer than two models remained. No design was applied.", false),
-            ("SourceComplete", every, "Design review complete. Inspect the model answers and Workbench assessments. No design was applied.", true)
+            ("SourceComplete", every, "Design review complete. Drafts received: 0. Drafts that passed the geometry check: 0. Inspect the model answers", true)
         })
         {
             f.Studio.MultiModelRigorCouncil = new SourceReviewCouncil(sourceConsent, sourceReport with

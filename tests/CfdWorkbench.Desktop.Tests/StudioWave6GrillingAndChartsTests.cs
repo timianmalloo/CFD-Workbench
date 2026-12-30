@@ -116,6 +116,17 @@ public static class StudioWave6GrillingAndChartsTests
         }
         True(StudioSlashCommandParser.Parse(card.CurrentAdjustment!.WingSlashCommand).Command is
             StudioSlashCommand.Wing { Brief.TargetAreaM2: > 0, Brief.KitKg: 8 }, "Adjusted command can be recalled from history");
+        // The brief is words and no council is ready: Apply is refused, and the numbers run only by the person's own choice.
+        card.CommitChoices();
+        WaitStudio(studio.ActiveAdjustment);
+        True(studio.ActiveWingGoalSeek is null && studio.StreamEntries[^1].RepairCommand?.EndsWith(" --structured-only", StringComparison.Ordinal) == true,
+            studio.StreamEntries[^1].Summary);
+        Run(studio, studio.StreamEntries[^1].RepairCommand!);
+        True(studio.ActiveWingGoalSeek is not null, "The structured-only choice runs the local screening");
+
+        // A brief of numbers has no words to lose: Apply screens it as before.
+        Run(studio, "/wing brief --discipline surf --mass-kg 90 --kit-kg 8 --area-cm2 700 --max-span-m 0.826 --taper 0.25 --speeds-kn 11,15,22");
+        Run(studio, "/grill");
         card.CommitChoices();
         WaitStudio(studio.ActiveAdjustment);
         True(controller.ActiveSession.ReadStudioSession()!.AuditEntries!.Any(e => e.Action == "grill.apply"), "Adjustment audit");
@@ -266,8 +277,7 @@ public static class StudioWave6GrillingAndChartsTests
             Equal(84.0, studio.ActiveFoilReq!.Rider.Find("mass")?.Quantity.Value);
             var priorCtx = StudioRecords.ExtractCouncilPriorContext(controller.ActiveSession.ReadStudioSession());
             True(priorCtx is not null &&
-                 (priorCtx.RecentPromptSummaries.Any(s => s.Contains("680 cm2", StringComparison.Ordinal)) ||
-                  priorCtx.PriorAppliedRepairs.Any(s => s.Contains("680 cm2", StringComparison.Ordinal))),
+                 priorCtx.PriorAppliedRepairs.Any(s => s.Contains("680 cm2", StringComparison.Ordinal)),
                  "AI Council prior context records custom goal/criterion alteration");
 
             // 2. Studio Stage1GrillCard explicit [Other] option + inline Stage1OtherInputBox

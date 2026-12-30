@@ -104,7 +104,10 @@ public enum CouncilReviewState { Failed, Partial, Complete }
 
 /// <param name="BelowQuorum">Failed although a model answered: fewer than two seats were left.</param>
 /// <param name="Missing">Each answer that a complete review needs and this one does not have.</param>
-public sealed record CouncilReview(CouncilReviewState State, bool BelowQuorum, IReadOnlyList<(string SeatId, string Stage)> Missing);
+/// <param name="Withheld">Each draft that the other models did not get to see: the privacy check took it out, or its blind
+/// copy would not have been exact. Such a review is never complete.</param>
+public sealed record CouncilReview(CouncilReviewState State, bool BelowQuorum, IReadOnlyList<(string SeatId, string Stage)> Missing,
+    IReadOnlyList<(string SeatId, string Stage)> Withheld);
 
 public sealed record WingCouncilReport(string RunId, string ConsentId, string PacketBlake3, string BriefBlake3,
     int Seed, IReadOnlyDictionary<string, string> Versions, IReadOnlyList<CouncilSeatSnapshot> Seats,
@@ -189,10 +192,13 @@ public sealed record WingCouncilReport(string RunId, string ConsentId, string Pa
             foreach (string stage in (string[])["open", "collaborate", "disconfirm", "converge"])
                 if (stage == "converge" ? seat.SeatId == closer && !answered.Any(a => a.Stage == stage) : !answered.Contains((seat.SeatId, stage)))
                     missing.Add((seat.SeatId, stage));
+        var withheld = facts.Where(f => f.Kind == "draft-withheld" || f.Kind == "model-answer" &&
+                f.Data.TryGetProperty("withheld", out var flag) && flag.ValueKind == JsonValueKind.True)
+            .Select(f => (SeatId: Text(f.Data, "seat")!, f.Stage)).ToArray();
         bool opened = answered.Any(a => a.Stage == "open");
         bool belowQuorum = opened && seats.Count(s => !lost.Contains(s.SeatId)) < 2;
-        return new(!opened || belowQuorum ? CouncilReviewState.Failed : missing.Count > 0 ? CouncilReviewState.Partial : CouncilReviewState.Complete,
-            belowQuorum, missing);
+        return new(!opened || belowQuorum ? CouncilReviewState.Failed : missing.Count + withheld.Length > 0 ? CouncilReviewState.Partial : CouncilReviewState.Complete,
+            belowQuorum, missing, withheld);
     }
 
     private static string? Text(JsonElement d, string name) =>
@@ -216,10 +222,15 @@ public sealed record WingCouncilReport(string RunId, string ConsentId, string Pa
                 Check(Text(d, "pick") == null && Text(d, "runnerUp") == null &&
                     (Text(d, "outcome") is "Cancelled" or "StoppedByRefusal" ||
                      Text(d, "outcome") == "Source" + ReviewOf(Seats, Facts).State));
-            if (fact.Kind is not ("model-answer" or "draft-assessment")) continue;
+            if (fact.Kind is not ("model-answer" or "draft-assessment" or "draft-withheld")) continue;
             string? seat = Text(d, "seat");
             Check(seat != null && Seats.Any(s => s.SeatId == seat));
             var key = (fact.Stage, seat!);
+            if (fact.Kind == "draft-withheld")
+            {
+                Check(seen.TryGetValue(key, out string? kept) && kept != null);
+                continue;
+            }
             if (fact.Kind == "draft-assessment")
             {
                 Check(seen.TryGetValue(key, out string? source) && source != null &&

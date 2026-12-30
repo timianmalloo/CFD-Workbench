@@ -206,8 +206,9 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         public bool? ClearedOnChild { get; set; }
     }
 
-    private sealed class Run(PreviewState state, CouncilBatchConsent consent, Seat[] seats)
+    private sealed class Run(PreviewState state, CouncilBatchConsent consent, Seat[] seats, RedactionContext redaction)
     {
+        public RedactionContext Redaction { get; } = redaction;
         public object Sync { get; } = new();
         public PreviewState State { get; } = state;
         public CouncilBatchConsent Consent { get; } = consent;
@@ -299,7 +300,8 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
         var baseline = offline.Strategize(brief, Math.Clamp(options.BaselineCandidateCount, 2, 4), options.StationCount, seed, ct);
         var baselineMeasured = measurer.Measure(new WingGoalSeekRequest(brief, baseline, 1, GoalSeekWall, seed), ct);
         var templates = TemplatesOf(mode);
-        var packet = packets.Build(brief, baseline, baselineMeasured, seed, mode, templates, ct, priorSession);
+        var packet = packets.Build(brief, baseline, baselineMeasured, seed, mode, templates, ct, priorSession,
+            mode == CouncilMode.NativeSource ? assistant.CouncilRedaction() : null);   // no words, no key read
         var specs = admitted.Select(a => a.Spec).ToArray();
         string consentId = ConsentIdFor(packet, specs, designated.Spec.ProviderKind, templates);
         var consent = new CouncilBatchConsent(consentId, packet, specs, designated.Spec.ProviderKind, templates, mode);
@@ -447,7 +449,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
             throw new ContractError("WING-COUNCIL-CONSENT-MISMATCH", "This consent was already spent. Preview again.");
 
         var seats = accepted.Seats.Select((s, i) => new Seat(i, s, s.ProviderKind == accepted.CoordinatorProvider)).ToArray();
-        var run = new Run(state, accepted, seats);
+        var run = new Run(state, accepted, seats, assistant.CouncilRedaction());
         activeRun = run;
         using var activity = WingDesignTelemetry.ActivitySource.StartActivity("wing.council");
         var sw = Stopwatch.StartNew();
@@ -812,7 +814,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
             var request = new AssistantPreviewRequest(AssistantArea.Setup, prompt.Kind, instructions,
                 prompt.User, prompt.Excerpts, KnowledgeQuery, ValidationContext: input, CouncilSeat: seat.Spec)
                 { SourceChallenge = challenge };
-            var preview = await assistant.PreparePreviewAsync(request, RedactionContext.Empty, ct).ConfigureAwait(false);
+            var preview = await assistant.PreparePreviewAsync(request, run.Redaction, ct).ConfigureAwait(false);
             if (!preview.Allowed || preview.Prepared is not { } prepared)
             {
                 MarkUnavailable(run, seat, preview.BlockCode ?? "ASSISTANT-BLOCKED");

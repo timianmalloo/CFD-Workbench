@@ -178,6 +178,19 @@ internal static class WingCouncilCliTests
         await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed, "--store", Path.Combine(dir, "words"), "--json");
         Require(engine.Brief?.RawUserPrompt == typed, "The CLI changed the designer's text.");
         Require(engine.Mode == CouncilMode.NativeSource, "Written words must ask for a native review.");
+        await SeedAsync(Path.Combine(dir, "shown"));
+        string offered = await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed, "--store", Path.Combine(dir, "shown"));
+        Require(offered.Contains("Privacy edits applied. Review your outgoing words.\n>   Round the tip.\n>   Path [REDACTED_PATH] · η") ||
+            offered.ReplaceLineEndings("\n").Contains("Privacy edits applied. Review your outgoing words.\n>   Round the tip.\n>   Path [REDACTED_PATH] · η"),
+            "The preview does not show the outgoing words: " + offered);
+        foreach (string line in new[] { "go to the other providers in this council", "e-mail addresses and phone numbers that you type are not removed",
+            "does not cover full FoilDSL answers", "No earlier message is sent" })
+            Require(offered.Contains(line), "The preview does not say: " + line);
+        await SeedAsync(Path.Combine(dir, "shown-json"));
+        var preview0 = JsonSerializer.Deserialize<JsonElement>(await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed,
+            "--store", Path.Combine(dir, "shown-json"), "--json"));
+        Require(preview0.GetProperty("outgoingWords").GetString() == "  Round the tip.\r\n  Path [REDACTED_PATH] · η" &&
+            preview0.GetProperty("privacyEditsApplied").GetBoolean() && preview0.GetProperty("disclosures").GetArrayLength() == 5, "The JSON preview hides the words.");
         string chosen = await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed, "--structured-only", "--store", Path.Combine(dir, "numbers"));
         Require(engine.Mode == CouncilMode.StructuredOnly && chosen.Contains("Mode: structured numbers only"), "The structured-only choice is not taken or not shown.");
         // The mode is a term of the pending preview: the same packet under the other mode is stale, and nothing is sent.
@@ -336,7 +349,7 @@ internal static class WingCouncilCliTests
     }
 
     // Not ASCII, so a count of characters is not the count of UTF-8 bytes.
-    private const string PacketText = "privé · η";
+    private const string PacketText = "{\"sessionContext\":{},\"userPrompt\":\"  Round the tip.\\r\\n  Path [REDACTED_PATH] · η\"}";
     private static readonly int PacketBytes = System.Text.Encoding.UTF8.GetByteCount(PacketText);
 
     private sealed class Replay : IMultiModelRigorCouncil
