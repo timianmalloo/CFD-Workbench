@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Design council · Studio review</title>
+<style>
+:root{color-scheme:light;--bg:#f0f2f1;--surface:#fbfcfb;--soft:#e8edeb;--ink:#1b2929;--muted:#526362;--line:#c9d3cf;--edge:#788d87;--key:#006c67;--on:#fff;--warn:#895900;--view:#17272c;--grid:#344b50;--teal:#66ddc8;--paper:#edf4f2;--foil:#85c9c4}
+:root[data-theme=dark]{color-scheme:dark;--bg:#172326;--surface:#1e2d31;--soft:#2a3d40;--ink:#ebf3f0;--muted:#b2c4bf;--line:#49605b;--edge:#79928c;--key:#88d8c6;--on:#172326;--warn:#efc576}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif}
+header,nav,.bar,footer,.row{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header{background:var(--view);color:var(--paper);padding:12px 4%}
+header svg{width:36px;color:var(--teal)}
+header span:last-child,.bar span{margin-left:auto}
+nav{background:var(--surface);border-bottom:1px solid var(--line);padding:12px 4%}
+nav label{display:flex;gap:8px;align-items:center;font-size:13px}
+main,footer{max-width:1240px;margin:auto;padding:24px 4%}
+main[data-size=compact]{max-width:590px}
+h1,h2,h3,p{margin:0}
+h1{font-size:24px;line-height:1.2;font-weight:600}
+h2{font-size:18px;font-weight:600}
+h3,summary,label strong{font-size:14px;font-weight:600}
+p{max-width:72ch}small,.muted,footer{color:var(--muted);font-size:13px}
+button,textarea,select{background:var(--surface);color:var(--ink);font:inherit;border:1px solid var(--edge);border-radius:4px;padding:6px 8px}
+button,summary,select{cursor:pointer;min-height:36px}
+button.primary{color:var(--on);background:var(--key);border-color:var(--key);padding-inline:16px;font-weight:600}
+button:hover,select:hover{outline:1px solid var(--key)}
+:focus-visible{outline:3px solid var(--key);outline-offset:3px}
+textarea{width:100%;min-height:138px;resize:vertical;padding:12px;line-height:1.5}
+section,article,.columns>*{min-width:0}
+.columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);margin-top:20px;border:1px solid var(--line);background:var(--surface)}
+section{padding:24px;display:flex;flex-direction:column;gap:16px}
+section+section{border-left:1px solid var(--line)}
+summary{padding:8px 0;color:var(--key)}
+details{border-top:1px solid var(--line);padding-top:4px}
+pre,.mono,output{font:13px/1.5 ui-monospace,monospace;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;white-space:pre-wrap}
+pre{margin:8px 0;padding:12px;background:var(--soft);max-height:260px;overflow:auto}
+.row{justify-content:space-between}
+.box{border-left:3px solid var(--key);padding:4px 16px}
+.box p{margin-top:4px}
+#status{color:var(--warn);font-weight:600}
+figure{margin:0;background:var(--view);color:var(--paper);padding:12px 16px}
+figure svg{width:100%;display:block}
+figcaption{font-size:12px;color:var(--paper)}
+dl{margin:0}
+dl div{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
+dd{margin:0;font-variant-numeric:tabular-nums;font-weight:600}
+a{color:var(--key)}
+footer{padding-top:0;justify-content:space-between}
+[hidden]{display:none!important}
+main[data-size=compact] .columns{grid-template-columns:1fr}
+main[data-size=compact] section+section{border-left:0;border-top:1px solid var(--line)}
+@media(max-width:860px){.columns{grid-template-columns:1fr}section{padding:16px}section+section{border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:450px){nav label{width:100%;justify-content:space-between}header span:last-child,.bar span{margin-left:0}}
+</style></head>
+<body>
+<header><svg viewBox="0 0 48 28" aria-hidden="true"><path d="M2 19Q7 1 44 16Q19 9 2 19M2 23L44 19" fill="none" stroke="currentColor" stroke-width="2"/></svg><strong>CFD Workbench</strong><span>Studio / Design council</span><span>Offline design study</span></header>
+<nav aria-label="Review controls">
+<label>Review as <select id="persona"><option>Designer</option><option>Technical reviewer</option></select></label>
+<label>State <select id="state"><option>Geometry checked</option><option>Awaiting answers</option><option>Incomplete</option><option>Draft refused</option><option>No valid answers</option><option>Cancelled</option></select></label>
+<label>Width <select id="size"><option value="wide">Fit window</option><option value="compact">Compact</option></select></label>
+<label>Theme <select id="theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label><input type="checkbox" checked id="motion"> Reduce motion</label>
+</nav>
+<main id="stage">
+<div class="bar"><h1>Maui front wing</h1><span id="status" role="status">Geometry checked · No pick</span></div>
+<div class="columns">
+<section><div class="row"><h2>Review your brief</h2><small>Step 1 of 2</small></div>
+<p class="muted">Edit the example to see the native message change. Nothing leaves this page. Redaction is illustrated by the product tests.</p>
+<label for="turn"><strong>Your words</strong></label>
+<textarea id="turn" spellcheck="false">Favor acceleration over top speed.
+
+I want a tapered outline with tip chord less than 20% of root chord.
+Tip must be rounded at leading edge, can be rounded at trailing edge as well.</textarea>
+<div class="row"><label for="provider">Inspect a recipient</label><select id="provider"><option>Anthropic</option><option>OpenAI Responses</option><option>OpenAI chat</option><option>Gemini</option><option>xAI</option></select></div>
+<article><div class="row"><h3>Native user message</h3><output id="count"></output></div><pre id="echo" tabindex="0"></pre><small id="shape"></small></article>
+<details id="context"><summary>Workbench context and instructions</summary>
+<p>Part two carries the quoted packet. Extracted preferences, examples and earlier answers are context. They cannot replace the request or authorize an edit.</p>
+<pre tabindex="0">Answer freely. Challenge assumptions and make predictions. For a design, supply complete supported FoilDSL. Return one JSON object with stage, packetBlake3, challenge, answer and foilDsl. Leave foilDsl empty for discussion.</pre>
+<p>The stage and challenge identify one request. They do not dictate a wing shape.</p></details>
+<div class="row"><button id="reset">Restore example</button><button class="primary" id="inspect">Inspect sample result</button></div>
+</section>
+<section aria-labelledby="result"><div class="row"><h2 id="result" tabindex="-1">Sample result</h2><small>Step 2 of 2</small></div>
+<p class="muted">A fixed example from the original brief. Changing the text on the left does not run a model.</p>
+<p id="notice" role="status"></p>
+<article id="claim" class="box"><h3>Model answer · Illustrative</h3><p>“I kept a 2 mm leading radius and a sharp trailing corner. I predict 8% less drag at 15 knots.”</p></article>
+<article id="geometry"><h3>Workbench assessment</h3>
+<figure><svg viewBox="0 0 410 154" role="img" aria-labelledby="title desc"><title id="title">Rounded leading corner in plan view</title><desc id="desc">The forward outline bends into a short flat edge. A dashed extension shows the unrounded corner. This diagram is schematic.</desc><defs><pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M0 20V0H20" stroke="var(--grid)" fill="none"/></pattern></defs><rect width="410" height="154" fill="url(#grid)"/>
+<path d="M22 19Q146 24 286 54L326 63V127L22 141Z" fill="var(--grid)"/>
+<path d="M22 19Q146 24 286 54Q326 62 326 84L326 127L22 141" fill="var(--view)" stroke="var(--foil)" stroke-width="2"/>
+<path d="M286 54L326 62V84" stroke="var(--paper)" stroke-dasharray="3 3" fill="none"/>
+<g fill="var(--teal)" font-size="13"><text x="192" y="20">2 mm radius</text><path d="M267 16L311 64" fill="none" stroke="var(--teal)"/><circle cx="311" cy="64" r="3"/>
+<path d="M345 84h9m-5 0v43m-4 0h9" fill="none" stroke="var(--teal)"/><text x="360" y="109">Flat</text></g><text fill="var(--paper)" x="45" y="93" font-size="13">Outer wing</text></svg><figcaption>Outline detail · Schematic, enlarged to show the corner</figcaption></figure>
+<dl><div><dt>Corner chord / root</dt><dd>19.6000%</dd></div><div><dt>Flat edge / root</dt><dd>18.7768%</dd></div><div><dt>Outline projection</dt><dd>Both surfaces sampled</dd></div><div><dt>Drag improvement</dt><dd>Unassessed</dd></div></dl></article>
+<details id="evidence"><summary>Inspect the control</summary><p>This clause appears inside the metre-based planform. It changes the outline. A thickness cap alone would fail this check.</p><pre>corners { leading 0.002 }</pre><a href="../proof/council-intent-rev4/README.html">Read the local replay</a></details>
+<p id="reason">A geometry certificate does not establish performance. Applying a revision and authorizing a solve are separate decisions.</p>
+</section></div></main>
+<footer><span>Local demonstration · No keys, model calls or edits</span><a href="../proposals/council-designer-intent.html">Read the proposal</a></footer>
+<script>
+const el=id=>document.getElementById(id),initial=el('turn').value;
+const shapes=['messages[].content[0].text','input[].content[0].text','messages[].content[0].text','contents[].parts[0].text','messages[].content[0].text'];
+const messages=['Both tip readings are below the strict 20% limit.','The first round is still open. No geometry has been assessed.','The final answer was refused. Earlier answers remain available.','The draft did not parse. The answer remains readable.','No opening answer matched this request. No later requests were made.','The review stopped. An earlier response is available.'];
+const statuses=['Geometry checked · No pick','Awaiting answers','Incomplete review','Unassessed draft','No valid answers','Cancelled'];
+function refresh(){
+ const turn=el('turn').value, i=el('state').selectedIndex,reviewer=el('persona').selectedIndex===1;
+ el('echo').textContent=turn||'Enter a brief to inspect it.';
+ el('count').textContent=new TextEncoder().encode(turn).length+' UTF-8 bytes';
+ el('shape').textContent=shapes[el('provider').selectedIndex];
+ el('stage').dataset.size=el('size').value;
+ document.documentElement.dataset.theme=el('theme').value;
+ el('notice').textContent=messages[i];el('status').textContent=statuses[i];
+ el('claim').hidden=i===1||i===4;
+ el('geometry').hidden=el('evidence').hidden=![0,2,5].includes(i);
+ el('reason').hidden=i===1||i===4;
+ el('context').open=el('evidence').open=reviewer;
+}
+el('turn').oninput=refresh;document.querySelectorAll('select').forEach(s=>s.onchange=refresh);
+el('reset').onclick=()=>{el('turn').value=initial;refresh();el('turn').focus()};
+el('inspect').onclick=()=>{el('result').focus({preventScroll:true});el('result').scrollIntoView({block:'nearest',behavior:el('motion').checked||matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})};
+refresh();
+</script></body></html>
