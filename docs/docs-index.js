@@ -25549,7 +25549,7 @@ window.DOCS_INDEX = {
       "phase": "implement",
       "reviewBy": "",
       "reviewSuggested": [],
-      "summary": "Without the screen, one of nine default runs with a figure returns a softer wing (+4.37 %); with 48 Estimator or 24 VLM + strip evaluations, 19 of 25 returned candidates are softer, by up to 14.2 %. With the screen on a free leading or trailing edge, no run returns a softer wing and none ends with the starting wing alone.",
+      "summary": "At the 60 s default, two of nine runs with a figure returned a softer wing without the screen (tip deflection, beam estimate). The largest increase was 4.37 %. With 48 Estimator or 24 VLM + strip evaluations, 19 of 25 candidates were softer, by up to 14.2 %. With the screen on a free leading or trailing edge, no measured run returned a softer wing or ended with the starting wing alone.",
       "tags": [
         "optimizer",
         "stiffness",
@@ -25563,7 +25563,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d112ae13e4de06ceb3e56397539c8da4b90b4b2012e08a6e46aa687d940ae7f5"
+      "sourceSha256": "dcebae032fca8b72bb8c71dfde3bd9a773f2f3fd55d69221f36439775eb7d0a3"
     },
     {
       "id": "proof-p1-red-runs",
@@ -37009,5 +37009,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "872945d0c4c399a615d8073902df0f501af3d1cfe0edad523bc8434c4f96fc0f"
+  "graphSha256": "252550f333a0b621b7a5d841c4516724ccfc3b0ecb27c60ba06c0a658871b4d5"
 };
