@@ -21,6 +21,7 @@ summary: >-
 review-suggested:
   - { by: spec-cfd-workbench-v1, on: 2026-10-04, reason: "Spec 1.7.1 (Ruling 68): A8.5 backend-substrate row and A5.10 readiness right-sized" }
   - { by: adr-0012-openfoam-backend-macos, on: 2026-10-04, reason: "ADR-0012 D2 right-sized and DR-SEC-1 A recorded (Ruling 68)" }
+  - { by: note-solver-security-right-size, on: 2026-12-29, reason: "Amendment 1 (Ruling 383): a Stop sends no write-now signal and the control dictionary no longer sets the switch." }
 ---
 
 # Spec 1.7.1 amendment batch

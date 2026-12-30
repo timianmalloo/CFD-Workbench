@@ -1,0 +1,15 @@
+# Extract of the SU2 adjoint run of 2026-12-29 (step c, 4 ranks), read on 2026-12-29 with head, tail and stat; no solver ran.
+# <scratch> is /var/tmp/cfdw-xs-r1 inside the distro cfdw-openfoam2512-arm64. "check" compares README.md with these lines.
+
+# head -n 2 and tail -n 1 of <scratch>/run-su2/history.csv
+history header: "Time_Iter","Outer_Iter","Inner_Iter",    "rms[A_P]"    ,    "rms[A_U]"    ,    "rms[A_V]"    ,    "rms[A_nu]"   ,    "Sens_Geo"    ,   "Sens_Press"   ,    "Sens_Temp"   ,    "Sens_Vin"    ,    "Sens_Pout"
+history first row:           0,           0,           0,      -3.268919838,      -3.266409426,      -2.568308193,      -1.282614939,                 0,                 0,                 0,                 0,                 0
+history last row:           0,           0,        9831,      -14.00048233,      -12.43237928,      -13.11676691,      -9.216444939,                 0,                 0,                 0,                 0,                 0
+
+# stat -c '%n %.9Y' (seconds since 1970, UTC)
+# The sampler writes su2-adjoint.peak-rss-kb only when the peak rises, so its modification time is the time of the peak sample.
+# /usr/bin/time writes su2-adjoint.time when the run ends.
+peak file modified, s: 1798554168.802744978
+time file modified, s: 1798554168.907324551
+# The difference is 0.104579573 s, here to the millisecond.
+peak before end, s: 0.105

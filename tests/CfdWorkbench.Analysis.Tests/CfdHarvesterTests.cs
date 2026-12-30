@@ -70,7 +70,7 @@ internal static class CfdHarvesterTests
             var model = CfdRunPipelineTests.BuildSampleModel(session, CfdBackendKind.OpenFoamEsi) with { MaxIterations = 500 };
             CfdRunFakes.WriteValidOpenFoamOutputs(ofDir, "500");
             var res = CfdOutputHarvester.HarvestOpenFoam(ofDir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), model,
-                solverLog: "Time = 499\nTime = 500\n\nEnd\n");
+                solverLog: FakeCfdRunSubstrate.SolverLog(500) + "End\n");
 
             Equal(true, res.ResidualSummary.RanToIterationLimit);
             Equal(false, res.ResidualSummary.CriterionMet);
@@ -134,7 +134,7 @@ internal static class CfdHarvesterTests
 
             // 1. Valid OpenFOAM outputs harvest cleanly.
             CfdRunFakes.WriteValidOpenFoamOutputs(ofDir, "500");
-            var ofResult = CfdOutputHarvester.HarvestOpenFoam(ofDir, runId, meshHash, ofModel, solverLog: "Iteration 500 clean\n");
+            var ofResult = CfdOutputHarvester.HarvestOpenFoam(ofDir, runId, meshHash, ofModel, solverLog: FakeCfdRunSubstrate.SolverLog(500));
             Equal(true, ofResult.ResidualSummary.CriterionMet);
             Equal(true, ofResult.HasWallShearStress);
             Equal(true, ofResult.YPlusP95 is <= 1.0);
@@ -191,10 +191,26 @@ internal static class CfdHarvesterTests
             CfdRunFakes.WriteValidOpenFoamOutputs(ofDir, "500", includeWallShearStress: false);
 
             // Turbulence bounding in solver log fails DR-F2-1 part 3!
-            string boundingLog = "Time = 490\nbounding nuTilda, min: -1e-6 max: 0.01 average: 0.001\nTime = 500\nEnd\n";
+            string boundingLog = "Time = 490\nbounding nuTilda, min: -1e-6 max: 0.01 average: 0.001\nExecutionTime = 9 s  ClockTime = 9 s\nTime = 500\nExecutionTime = 10 s  ClockTime = 10 s\nEnd\n";
             var res = CfdOutputHarvester.HarvestOpenFoam(ofDir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), model, boundingLog);
             Equal(false, res.ResidualSummary.CriterionMet);
             Equal(true, res.ResidualSummary.TurbulenceBoundingCountInWindow >= 1);
+
+            // G-02: the patterns against a live v2512 log of the reference wing (200 iterations, docs/proof/stop-run-timing).
+            string live = File.ReadAllText(Path.Combine(StripFixtureTests.RepoRoot(), "docs", "proof", "stop-run-timing", "wing-solver-log-excerpt.txt"));
+            foreach (string file in new[] { "forceCoeffs/0/coefficient.dat", "solverInfo/0/solverInfo.dat" })
+            {
+                string path = Path.Combine(ofDir, "postProcessing", file);
+                var rows = File.ReadAllLines(path);
+                rows[^1] = "200" + rows[^1][rows[^1].IndexOf('\t')..];
+                File.WriteAllLines(path, rows[..^1].Where(r => r.StartsWith('#') || double.Parse(r.Split('\t')[0], CultureInfo.InvariantCulture) < 200).Append(rows[^1]));
+            }
+            int? Count(string log) => CfdOutputHarvester.HarvestOpenFoam(ofDir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), model, log)
+                .ResidualSummary.TurbulenceBoundingCountInWindow;
+            Equal<int?>(0, Count(live), "the live log is read to iteration 200 and nothing was bounded");
+            Equal<int?>(1, Count(live.Replace("Time = 200\n", "Time = 200\nbounding nuTilda, min: -1e-6 max: 0.01 average: 0.001\n", StringComparison.Ordinal)), "a bounded iteration");
+            Equal<int?>(null, Count(live[..live.IndexOf("Time = 200\n", StringComparison.Ordinal)]), "the live log without its last iteration");
+            Equal<int?>(null, Count(""), "an empty log is not a log without bounding");
 
             // Missing wallShearStress.dat -> HasWallShearStress == false and SeparationCriterion == null (VIZ invariant!).
             Equal(false, res.HasWallShearStress);

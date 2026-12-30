@@ -32,7 +32,7 @@ review-suggested:
   Security (dependency)
 - **Context:** spec 1.6 B1 CAD area IA, B7 CAD-first window, F12, UX-30–UX-32, CAD-21; v9 review §5 item 2 (build
   conditions: OS-window floats, NativeMenu, per-workspace layout, clamping, Snap Layouts); ADR-0003 (Avalonia 11.x,
-  pinned, "do not float packages", `0003-application-stack.md`:35, `:69`).
+  pinned, "do not float packages", `0003-application-stack.md`:37, `:75`).
 
 ## Context
 

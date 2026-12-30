@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace CfdWorkbench.Core.WingDesign;
@@ -77,6 +78,20 @@ public sealed record ExploitationGuardVerdict(
     IReadOnlyList<string> Failures,
     IReadOnlyList<string> Warnings);
 
+/// <summary>
+/// The cavitation screen of one brief speed, a flown state: the governing station at its local depth and trimmed effective
+/// angle. <paramref name="Margin"/> is sigma less suction. It is null, with a <paramref name="Reason"/>, when the speed
+/// has no screen.
+/// </summary>
+public sealed record WingSpeedCavitation(
+    double SpeedKn,
+    double AlphaEffDeg,
+    string? Station,
+    double? Sigma,
+    double? Suction,
+    double? Margin,
+    string? Reason);
+
 public sealed record WingGoalSeekCandidateResult(
     int? ParetoRank,
     bool Feasible,
@@ -100,7 +115,8 @@ public sealed record WingGoalSeekCandidateResult(
     IReadOnlyList<DesignPrinciple> RuleCitations,
     string SourceBlake3,
     string SurfaceHash,
-    IReadOnlyList<string> FoilDslBase64Chunks);
+    IReadOnlyList<string> FoilDslBase64Chunks,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<WingSpeedCavitation>? SpeedCavitation = null);
 
 public sealed record WingGoalSeekReport(
     int SchemaVersion,

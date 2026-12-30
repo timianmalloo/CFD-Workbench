@@ -14,6 +14,7 @@ internal static class WingDesignTests
     {
         Check("WingDesign_Rulebook_HasAll20RulesAndRefusesUnknown", RulebookHasAll20RulesAndRefusesUnknown);
         Check("WingDesign_BriefCompiler_ExactIttc15CAndBoundaryWarnings", BriefCompilerExactIttc15CAndBoundaryWarnings);
+        Check("WingDesign_BriefCompiler_UsesTheBriefsOwnWater", BriefCompilerUsesTheBriefsOwnWater);
         Check("WingDesign_BriefCompiler_RefusesInvalidInputs", BriefCompilerRefusesInvalidInputs);
         Check("WingDesign_MultiSectionSeeder_3And4StationAndDeduplicatesProfiles", MultiSectionSeeder3And4StationAndDeduplicates);
         Check("WingDesign_MultiSectionSeeder_ArchAndOutlineVariantsCertify", ArchAndOutlineVariantsCertify);
@@ -127,6 +128,38 @@ internal static class WingDesignTests
             FuselageMm: null));
         Equal(true, Math.Abs(massBrief.LoadN - 107.07 * 9.80665) < 1e-9);
         Equal("not applied", massBrief.FuselageTrimProvenance);
+    }
+
+    private static void BriefCompilerUsesTheBriefsOwnWater()
+    {
+        // FR-199: IttcWater.csv rows 22 °C and 15 °C at 35.16504 g/kg.
+        var request = new WingBriefRequest("downwind", 1050.0, null, null, [9.5, 14.0, 19.5], DepthM: 0.45, MaxSpanM: 1.10, TargetAreaM2: 0.106);
+        var water22 = new WaterRecord(22.0, 35.16504, 1024.2656, 1.0027e-6, 2591.2, DisciplinePresets.IttcSource, DisciplinePresets.IttcTableHash);
+        var cold = WingBriefCompiler.Compile(request);
+
+        // The default brief keeps the hash and the request JSON it had before the field existed.
+        Equal("280f1980033f90d747cce35e406d78077c98ad2be3d2b16b3dc1b8f2e810564c", cold.BriefBlake3);
+        Equal(1670.9, cold.Water.Pv);
+        Equal(false, System.Text.Json.JsonSerializer.Serialize(request).Contains("Water", StringComparison.Ordinal));
+
+        var warm = WingBriefCompiler.Compile(request with { Water = water22 });
+        Equal(2591.2, warm.Water.Pv);
+        double v = 19.5 * 0.514444;
+        double sigma = (101325.0 + 1024.2656 * 9.80665 * 0.45 - 2591.2) / (0.5 * 1024.2656 * v * v);
+        Equal(true, Math.Abs(warm.OperatingTargets[2].CavitationNumberSigma - sigma) / sigma < 1e-12);
+        Equal(true, Math.Abs(warm.OperatingTargets[2].EstimatedReRoot - v * warm.EstimatedRootChordM / 1.0027e-6) < 1e-6);
+
+        // Other water is another brief; the default stated explicitly is the same brief.
+        Equal(cold.BriefBlake3, WingBriefCompiler.Compile(request with { Water = DisciplinePresets.DefaultSaltWater15C }).BriefBlake3);
+        Equal(false, cold.BriefBlake3 == warm.BriefBlake3);
+
+        foreach (var bad in new[] { water22 with { Pv = double.NaN }, water22 with { Rho = 0 }, water22 with { TableHash = "other" } })
+        {
+            string code = "(none)";
+            try { WingBriefCompiler.Compile(request with { Water = bad }); }
+            catch (ContractError e) { code = e.Code; }
+            Equal("WING-BRIEF-INVALID", code);
+        }
     }
 
     private static void BriefCompilerRefusesInvalidInputs()

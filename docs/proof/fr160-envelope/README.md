@@ -254,3 +254,7 @@ Following Ruling 363 (`t7b-spalding-activate` joined on `main` at `043c3515`), `
   retaining `cfd-run run --beyond-checked-limit` console override with `CFD-SETUP-BEYOND-LIMIT`).
 
 Raw solve directories stay outside git in `.tmp-cfd/fr160-runs/<case>`.
+
+## Correction note, 2026-12-29 (Rulings 388 and 393)
+
+On the runs with a first cell of 1.15 um or 1.00 um: probe 1 (`74c28e9a`), runs 1 to 10 of Wave-2b, and the values of R1, R3 and R4 that this note repeats. The mesh of a first cell under 1.25 um changed under revision 4 in the commits `21b65e32`, `f8f7ac5b`, `d356c714`, `6fc4d70c`, `0689d6e2` (2026-12-16) and `5faec03f` (2026-12-19), so the revision number alone does not name the mesh. The run records that were opened name no commit of the generator: generator state not recorded. For R1, R3 and R4 the note of `docs/proof/fr082-warm-water` says what is known. Run 11 (`f81c67d8`) has a first cell of 1.25 um and is not in question. No number is withdrawn, and no line above is changed.

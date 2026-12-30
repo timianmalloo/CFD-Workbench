@@ -30,6 +30,7 @@ summary: >-
   decisions are open as DR-SETUP-1..6 in the design.
 review-suggested:
   - { by: spec-cfd-workbench-v1, on: 2026-10-04, reason: "Spec 1.7.2 (draft; Ruling 69, Ruling 67 OD-1): guided solver setup, smoke-test scalar, Windows route, toggle shortcut" }
+  - { by: note-solver-security-right-size, on: 2026-12-29, reason: "Amendment 1 (Ruling 383): a Stop sends no write-now signal and the control dictionary no longer sets the switch." }
 ---
 
 # Spec amendment proposal: guided solver setup

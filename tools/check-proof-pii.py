@@ -14,7 +14,8 @@ Fails any tracked text file that carries
     Write <host>, <machine> or %COMPUTERNAME% instead. Hits print the name masked (first two characters).
 A home with no drive prefix (/Users/<name>) is out of scope and never fires. A lower-case drive letter glued to a
 letter before it is caught only when a backslash follows the colon: its forward-slash form reads like the end of a URI
-scheme (file:///...), so it stays out. A Git bash form inside a longer path (src/c/...) does not fire.
+scheme (file:///...), so it stays out. A Git bash form inside a longer path (src/c/...) does not fire; one glued to a
+one-letter flag (-I/c/...) does.
 
 Ring: fast (every push), run from tools/check-docs.py. Reads tracked plus untracked, non-ignored files (GATE-BEFORE-ADD). Cost: one pass over `git ls-files`
 (measured and recorded in docs/proof/pii/red-first.md). Git history is not rewritten
@@ -38,9 +39,11 @@ from pathlib import Path
 
 from gate_files import worktree_files
 
-# A drive prefix (x:, /mnt/x, /cygdrive/x or a leading /x) is what separates a Windows home from a POSIX one.
+# A drive prefix (x:, /mnt/x, /cygdrive/x or a leading /x) is what separates a Windows home from a POSIX one. A leading
+# /x may be glued to a one-letter flag (-I/x). One character class per separator run: an alternation of one and two
+# backslashes backtracks without end.
 WIN_USER = re.compile(
-    r"(?:\b[A-Za-z]:|(?-i:[A-Z]):|[a-z]:(?=\\)|(?:/mnt|/cygdrive|(?<![\w.~-]))/[a-z])(?:\\\\|\\|/)+Users(?:\\\\|\\|/)+([^\\/\s\"'`<>|*?:;,)\]}]+|<[^>\s]*>)",
+    r"(?:\b[A-Za-z]:|(?-i:[A-Z]):|[a-z]:(?=\\)|(?:/mnt|/cygdrive|(?<![\w.~-])|(?<=(?<![\w./~-])-[a-z]))/[a-z])[\\/]+Users[\\/]+([^\\/\s\"'`<>|*?:;,)\]}]+|<[^>\s]*>)",
     re.IGNORECASE,
 )
 SID = re.compile(r"S-1-5-21-\d+-\d+-\d+(?:-\d+)?")
@@ -258,6 +261,9 @@ def self_test() -> int:
         "glued lower-case drive json-escaped": f"^ac:{jbs}{u}{jbs}{who}{jbs}AppData",
         "git bash": f"cd /c/{u}/{who}/AppData",
         "git bash upper-case drive": f"cd /C/{u}/{who}/AppData",
+        "git bash glued to a flag letter": f"gcc -I/c/{u}/{who}/include",
+        "git bash glued to a flag letter at the line start": f"-L/c/{u}/{who}/lib",
+        "git bash after an equals sign": f"--dir=/c/{u}/{who}/x",
         "cygdrive": f"cd /cygdrive/c/{u}/{who}/AppData",
         "sid": f"owner {sid}-1001",
         "sid-no-rid": sid,
@@ -269,6 +275,7 @@ def self_test() -> int:
         "posix home": f"/home/{who}/projects/CFD-Workbench",
         "git bash placeholder": f"/c/{u}/<name>/AppData and /c/{u}/$USER/AppData",
         "users directory inside a longer path": f"src/c/{u}/{who}/x and ./c/{u}/{who}/x and ~/c/{u}/{who}/x",
+        "users directory inside a path with a hyphen": f"src-a/c/{u}/{who}/x and ./-a/c/{u}/{who}/x",
         "userprofile": f"%USERPROFILE%{bs}AppData{bs}Local",
         "home": "$HOME/AppData/Local",  # machine-path-ok: clean-text fixture, a placeholder
         "name placeholder": f"C:{bs}{u}{bs}<name>{bs}x and C:{jbs}{u}{jbs}<user>{jbs}y",
@@ -289,6 +296,20 @@ def self_test() -> int:
         if scan_text(text, host_literals, own_hosts=[]):
             print(f"SELF-TEST FAIL: clean text flagged: {label}: {scan_text(text, host_literals, own_hosts=[])}")
             bad += 1
+    # A run of separators must not backtrack. The scan runs in a child with a time limit, so a slow pattern fails here
+    # and does not hang the gate; the child times the scan alone, so its start-up does not count.
+    child = ("import runpy, sys, time; scan = runpy.run_path(sys.argv[1])['scan_text']; "
+             "text = 'C:' + chr(92) * 200 + ' Users'; start = time.perf_counter(); scan(text, [], []); "
+             "print(time.perf_counter() - start)")
+    try:
+        run = subprocess.run([sys.executable, "-c", child, str(Path(__file__).resolve())], capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", timeout=20, cwd=Path(__file__).resolve().parent)
+        slow = run.returncode != 0 or float(run.stdout) >= 1.0
+    except subprocess.TimeoutExpired:
+        slow = True
+    if slow:
+        print("SELF-TEST FAIL: a line of 200 backslashes is not scanned in under 1 s")
+        bad += 1
     own_cases = {
         "own host utf-8": f"raw output from {fake_own} today",
         "own host mixed case": f"HOST={fake_own.upper()[:4]}{fake_own[4:]}",

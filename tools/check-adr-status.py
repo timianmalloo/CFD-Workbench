@@ -5,8 +5,9 @@ A sentence of docs/notes/rulings.md that names `ADR-NNNN` and says accepted is a
 when it says "not accepted", else it accepts. The last such sentence in register order decides (Ruling 387). A line
 that starts with "ACCEPTED:" accepts every ADR it names (Ruling 52: "ACCEPTED: ... ADR-0006, ADR-0007 and ADR-0009").
 An accepted ADR must say `status: accepted`, or `status: superseded` when its successor is named: another ADR links to
-it with `rel: supersedes`, or a ruling sentence names it with "supersede". An ADR that is withheld, or that no ruling
-names so, is not checked here (acceptance may predate the rulings file).
+it with `rel: supersedes`, or a ruling sentence names it with "supersede". A withheld ADR must not say
+`status: accepted`: only a ruling whose commit also changes the status takes an acceptance back (Ruling 388). An ADR
+that no ruling names so is not checked here (acceptance may predate the rulings file).
 `--text <file>` reads the text of a ruling (its title line too) as if it stood at the end of the register, and prints
 how the gate will read each ADR; it exits 1 when the text accepts an ADR that the tree does not show as accepted,
 withholds one that the tree shows as accepted, or decides on an ADR with no file.
@@ -87,8 +88,10 @@ def read_tree(root: Path) -> tuple[dict[str, tuple[Path, str | None]], dict[str,
     return adrs, decided, superseded
 
 
-def acceptance_error(status: str | None, successor_named: bool) -> str | None:
-    """Why an ADR that a ruling accepts does not show it, or None when it does."""
+def status_error(status: str | None, successor_named: bool, accepts: bool) -> str | None:
+    """Why the status of an ADR contradicts the sentence that accepts or withholds it, or None when it does not."""
+    if not accepts:
+        return "status: accepted" if status == "accepted" else None
     if status == "accepted" or (status == "superseded" and successor_named):
         return None
     return "superseded but no successor names it" if status == "superseded" else f"status: {status}"
@@ -107,10 +110,13 @@ def main(root: Path = ROOT) -> int:
                 failures.append(f"ADR-STATUS {path.relative_to(root).as_posix()}:{number}: "
                                 "backend unselected claim contradicts accepted ADR-0014")
     for key, (path, status) in sorted(adrs.items()):
-        line, accepts = decided.get(key, (0, False))
-        why = acceptance_error(status, key in superseded) if accepts else None
+        if key not in decided:
+            continue
+        line, accepts = decided[key]
+        why = status_error(status, key in superseded, accepts)
         if why:
-            failures.append(f"ADR-STATUS {path.relative_to(root).as_posix()}: {why}; accepted by docs/notes/rulings.md:{line}")
+            failures.append(f"ADR-STATUS {path.relative_to(root).as_posix()}: {why}; "
+                            f"{'accepted' if accepts else 'withheld'} by docs/notes/rulings.md:{line}")
     for failure in failures:
         print(failure)
     accepted = sum(accepts for _, accepts in decided.values())
@@ -131,8 +137,7 @@ def check_text(ruling: str, root: Path = ROOT) -> int:
             why = "no file in docs/adr"
         else:
             reading += f"; the tree shows status: {adrs[key][1]}"
-            withheld_error = "the tree shows it accepted" if adrs[key][1] == "accepted" else None
-            why = acceptance_error(adrs[key][1], key in superseded) if accepts else withheld_error
+            why = status_error(adrs[key][1], key in superseded, accepts)
         mismatched += why is not None
         print(f"{reading}; {'MISMATCH, ' + why if why else 'ok'}")
     print(f"ADR text: {len(decided)} ADRs decided, {mismatched} mismatched", flush=True)
@@ -164,14 +169,16 @@ def self_test() -> int:
     # The last sentence decides, and a mismatch names its line (0: no mismatch).
     accepts, withholds = "Ruled. ADR-0001 is accepted.\n", "Ruled. ADR-0001 is not accepted.\n"
     order = {
-        "accepted, then withheld": (accepts + withholds, 0),
-        "accepted, then withheld in capitals": (accepts + "ADR-0001 is NOT ACCEPTED.\n", 0),
-        "accepted, withheld, accepted again": (accepts + withholds + accepts, 3),
-        "withheld, then an ACCEPTED: line": (withholds + "ACCEPTED: a document not accepted before. ADR-0001.\n", 2),
+        "accepted, then withheld": ("proposed", accepts + withholds, 0),
+        "accepted, then withheld in capitals": ("proposed", accepts + "ADR-0001 is NOT ACCEPTED.\n", 0),
+        "accepted, withheld, accepted again": ("proposed", accepts + withholds + accepts, 3),
+        "withheld, then an ACCEPTED: line": ("proposed", withholds + "ACCEPTED: a document not accepted before. ADR-0001.\n", 2),
+        "withheld, the file accepted": ("accepted", accepts + withholds, 2),
+        "no ruling names it, the file accepted": ("accepted", "Ruled. ADR-0002 is not accepted.\n", 0),
     }
-    for name, (rulings, line) in order.items():
+    for name, (status, rulings, line) in order.items():
         with contextlib.redirect_stdout(io.StringIO()) as output:
-            code = case("proposed", False, rulings)
+            code = case(status, False, rulings)
         if code != (1 if line else 0) or (line and f"rulings.md:{line}\n" not in output.getvalue()):
             wrong.append(name)
     texts = {

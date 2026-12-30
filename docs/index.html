@@ -623,7 +623,7 @@
         return;
       }
       const SOURCE_DEADLINE_MS = 5000;
-      const SOURCE_MAX_BYTES = 1024 * 1024;
+      const SOURCE_MAX_BYTES = 4 * 1024 * 1024; // repo-local deviation: raised from 1 MiB by Ruling 393 because docs/notes/rulings.md (an append-only register) passed 1 MiB; the same limit as fileBytes in docs-graph.py
       const narrow = () => matchMedia("(max-width: 720px)").matches;
       let state = core.decodeUrlState(new URLSearchParams(location.hash.slice(1)), index, { narrow: narrow() });
       let activeMatchIndex = 0;

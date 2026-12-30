@@ -6,10 +6,14 @@ Prints `GO load=<n>` (exit 0) or `WAIT load=<n> <reason>` (exit 1). Count rule (
 Windows load rule (Ruling 380 D1, provisional): reads a 1-second busy-processor sample (busy_share * cpu_count); with
 `--running 0`, wait when busy > cpu_count / 2; with `--running 1`, the load half is inactive and the line carries
 `load-gate=inactive`. On either platform, a load that cannot be read prints `WAIT load=not-recorded`: never a guess.
-`--running <n>` is the count of build tracks now running (default 0). `--self-test` checks the decision function.
+`--running <n>` is the count of build tracks now running (default 0). `--self-test` checks the decision function
+and the arguments. A wrong argument (an unknown flag; a missing, negative or non-numeric count) exits 2 with a message.
 """
 
+import argparse
+import contextlib
 import ctypes
+import io
 import os
 import sys
 import time
@@ -120,12 +124,17 @@ def verdict(load, running):
 
 
 def self_test():
-    assert verdict(12.0, 0) == (True, "GO load=12.00")
-    assert verdict(24.0, 1)[0] is True, "load at the gate dispatches"
-    assert verdict(47.0, 1) == (False, "WAIT load=47.00 over 24")
-    assert verdict(5.0, 2)[0] is False and "cap 2" in verdict(5.0, 2)[1]
-    assert verdict(None, 0) == (False, "WAIT load=not-recorded")
     failures = []
+
+    def check(holds, message):
+        if not holds:
+            failures.append(message)
+
+    check(verdict(12.0, 0) == (True, "GO load=12.00"), "POSIX 12.0 running=0 goes")
+    check(verdict(24.0, 1)[0] is True, "load at the gate dispatches")
+    check(verdict(47.0, 1) == (False, "WAIT load=47.00 over 24"), "POSIX 47.0 running=1 waits")
+    check(verdict(5.0, 2)[0] is False and "cap 2" in verdict(5.0, 2)[1], "POSIX 5.0 running=2 waits on the cap")
+    check(verdict(None, 0) == (False, "WAIT load=not-recorded"), "POSIX with no load waits")
     win_wait = decide(True, 12.0, 20, 0)
     if win_wait[0] is not False or not win_wait[1].startswith("WAIT"):
         failures.append(f"12/20 running=0 expected WAIT, got {win_wait}")
@@ -153,35 +162,65 @@ def self_test():
     posix_wait = decide(False, 25.0, 20, 1)
     if posix_wait[0] is not False:
         failures.append(f"POSIX 25.0 running=1 expected WAIT, got {posix_wait}")
+    check(load_from_system_times((100, 200, 100), (150, 270, 130), 16) == 8.0, "half busy of 16")
+    check(load_from_system_times((100, 200, 100), (200, 300, 100), 12) == 0.0, "idle")
+    check(load_from_system_times((100, 200, 100), (100, 240, 160), 20) == 20.0, "all busy of 20")
+    check(load_from_system_times((100, 200, 100), (100, 200, 100), 16) is None, "zero interval")
+    check(load_from_system_times((200, 300, 100), (100, 200, 100), 16) is None, "negative interval")
+    check(load_from_system_times((100, 200, 100), (250, 250, 100), 16) is None, "idle exceeds total")
+    check(load_from_system_times((0, 0, 0), (50, 70, 30), None) is None, "no processor count")
+    check(load_from_system_times((0, 0, 0), (50, 70, 30), 0) is None, "zero processors")
+    check(read_windows_load(sample_fn=lambda: None, interval=0.0, cpu_count=16) is None, "no sample")
+    samples = iter([(100, 200, 100), (150, 270, 130)])
+    check(read_windows_load(sample_fn=lambda: next(samples), interval=0.0, cpu_count=16) == 8.0, "a sampled load")
+    for arguments, code, shown in (
+        (["--running", "0"], 0, "GO load=1.00"),
+        ([], 0, "GO load=1.00"),
+        (["--running", "2"], 1, "WAIT load=1.00 2 build tracks running (cap 2)"),
+        (["--running=2"], 1, "WAIT load=1.00 2 build tracks running (cap 2)"),
+        (["--runing", "2"], 2, "unrecognized arguments: --runing 2"),
+        (["--run", "2"], 2, "unrecognized arguments: --run 2"),
+        (["2"], 2, "unrecognized arguments: 2"),
+        (["--running"], 2, "expected one argument"),
+        (["--running", "two"], 2, "'two' is not a count of build tracks"),
+        (["--running", "-1"], 2, "'-1' is not a count of build tracks"),
+        (["--running=-1"], 2, "'-1' is not a count of build tracks"),
+    ):
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
+            try:
+                got = main(arguments, lambda: 1.0)
+            except SystemExit as stopped:
+                got = stopped.code
+            except (IndexError, ValueError) as crashed:
+                got = type(crashed).__name__
+        check(got == code and shown in printed.getvalue(), f"main {arguments}: expected exit {code}, got {got}")
     if failures:
         for line in failures:
             print("FAIL:", line, flush=True)
-        sys.exit(1)
-    assert load_from_system_times((100, 200, 100), (150, 270, 130), 16) == 8.0
-    assert load_from_system_times((100, 200, 100), (200, 300, 100), 12) == 0.0
-    assert load_from_system_times((100, 200, 100), (100, 240, 160), 20) == 20.0
-    assert load_from_system_times((100, 200, 100), (100, 200, 100), 16) is None, "zero interval"
-    assert load_from_system_times((200, 300, 100), (100, 200, 100), 16) is None, "negative interval"
-    assert load_from_system_times((100, 200, 100), (250, 250, 100), 16) is None, "idle exceeds total"
-    assert load_from_system_times((0, 0, 0), (50, 70, 30), None) is None
-    assert load_from_system_times((0, 0, 0), (50, 70, 30), 0) is None
-    assert read_windows_load(sample_fn=lambda: None, interval=0.0, cpu_count=16) is None
-    samples = iter([(100, 200, 100), (150, 270, 130)])
-    assert read_windows_load(sample_fn=lambda: next(samples), interval=0.0, cpu_count=16) == 8.0
+        raise SystemExit(1)
     print("dispatch-gate self-test OK", flush=True)
 
 
-def main():
-    arguments = sys.argv[1:]
-    if "--self-test" in arguments:
+def track_count(value):
+    if not (value.isascii() and value.isdigit()):
+        raise argparse.ArgumentTypeError(f"{value!r} is not a count of build tracks")
+    return int(value)
+
+
+def main(arguments, read=read_load):
+    parser = argparse.ArgumentParser(description="Print GO or WAIT for one more build track.", allow_abbrev=False)
+    parser.add_argument("--running", type=track_count, default=0, metavar="N", help="build tracks now running (default 0)")
+    parser.add_argument("--self-test", action="store_true", help="check the decision and the arguments, then stop")
+    options = parser.parse_args(arguments)
+    if options.self_test:
         self_test()
         return 0
-    running = int(arguments[arguments.index("--running") + 1]) if "--running" in arguments else 0
-    load = read_load()
-    go, text = decide(os.name == "nt", load, os.cpu_count(), running)
+    load = read()
+    go, text = decide(os.name == "nt", load, os.cpu_count(), options.running)
     print(text, flush=True)
     return 0 if go else 1
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

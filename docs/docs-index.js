@@ -588,7 +588,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8363494e658b1557b47a76487470a21d8988e8c2952d9bda978a5b9ac1071828"
+      "sourceSha256": "66bf1e4bcd29bc4c205e359cd7ec859b1b1d9d83bca3e1c03a285a56e4e429f0"
     },
     {
       "id": "adr-0010-one-placement-rule",
@@ -819,7 +819,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f9ebb5ba4dd7780f60c7e9c73c22ecb19b7d2cd28f72fa68db907dd422859e89"
+      "sourceSha256": "c71331eef68e0f1f1cef86ce66fca63a2b7906621662900b08fca806909e9878"
     },
     {
       "id": "adr-0014-openfoam-wsl2-windows-nvidia",
@@ -868,7 +868,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f920af1bcb2ab034ccec55952f6b643a4baed2fe89a4ba4652b95ca7ff0953b2"
+      "sourceSha256": "2cce6c3275e7ac2933f528a97aaaa740b84f8fe3c428ec2abcedfe9b53d2bdd8"
     },
     {
       "id": "adr-0015-studio-primary-shell-and-durable-envelope",
@@ -1228,7 +1228,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "31f868aa5f16832556d5d2bca7cf0185c892e228b03d4cc17be5d24bc2056330"
+      "sourceSha256": "154358b3311aec7a66f2561335616c3cb5716e23d07ed12f4b8f6d5dba4408a8"
     },
     {
       "id": "adr-application-project-contract",
@@ -1385,7 +1385,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e9ec2ddff2fba1a1b6c65e45442e898e7748b279eb541eef8398c75b107086e6"
+      "sourceSha256": "b46a8fdb0b785cadc033e545449f9293675dfb8a21b90bac06651a5f35e8ba22"
     },
     {
       "id": "adr-gpu-solver-time",
@@ -1620,19 +1620,19 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  subgraph Desktop\n    Shell[Shell: Dock host, workspaces, NativeMenu] --> Cmd[Command table]\n    Cmd --> Ctl[WorkbenchController: selection, modes, gestures]\n    Ctl --> Props[Properties / Points / Messages / Browser panes]\n    Ctl --> Views[Plan · 3D · Side · Front · Section canvas]\n  end\n  subgraph Core\n    Session[Authoring session: drafts, section steps, ApplyDimension] --> Parser[FoilDSL 4.0/4.1 parser and patcher]\n    Session --> Fit[ConstrainedFit and import fit]\n    Session --> Kernel[Rational certificate: Geometry.Assess]\n    Basis[SplineBasis, binary64] --> Est[WingEstimates]\n    Points[Point model: derived type, tangent rows] --> Session\n    Catalog[Profile catalog, read-only]\n  end\n  subgraph Persistence\n    Store[Native project store]\n    Lib[Section library folder store]\n    Prefs[Layout preference store]\n  end\n  Ctl --> Session\n  Ctl --> Est\n  Ctl --> Catalog\n  Ctl --> Lib\n  Shell --> Prefs\n  Session --> Store"
         }
       ],
-      "sourceSha256": "8b3d35b0c8ffa84fef56bca4bee5b08d2c85f42831df39a2ff9d2dc6289115e2"
+      "sourceSha256": "1c95b835d24a95365cd3940124ae4e33ad10d522fe7d268114c7fd4112d48b90"
     },
     {
       "id": "architecture-azure-cloud-burst",
       "path": "docs/architecture/azure-cloud-burst.md",
-      "title": "Architecture: Azure ephemeral validation VMs, remote-desktop workstations, and in-app OpenFOAM cloud burst",
+      "title": "Architecture: Azure on two paths, Burst to Azure and Host in Azure",
       "type": "architecture",
       "status": "draft",
       "owner": "@opus-coord-8w",
-      "phase": "architecture: last fix round (Ruling 386) done; delta read pending",
+      "phase": "architecture: reframed as two paths (round XS r5, Ruling 401); eight reads in, fix round done, delta read pending",
       "reviewBy": "2027-06-29",
       "reviewSuggested": [],
-      "summary": "Architecture of spec-azure-cloud-burst. The client talks straight to the person's own Azure subscription, with no service in between. A one-time setup holds the high rights; daily use has narrow roles. Remote commands are constant and data travels only in typed files. The client, not the node, decides the verdict from the raw logs. Seven trust boundaries, one link per blob, spend and time limits, and a teardown that never reports a false success.",
+      "summary": "Architecture of spec-azure-cloud-burst. The client talks straight to the person's own Azure subscription, with no service in between, through one C# library that the app, the console program and the repository commands share. Burst to Azure (Batch) is built first, Host in Azure (a VM) second. A one-time setup holds the high rights; daily use has narrow roles. Remote commands are constant and data travels only in typed files. The client, not the node, decides the verdict from the raw logs. Nine trust boundaries, spend and time limits, and a teardown that never reports a false success.",
       "tags": [
         "architecture",
         "azure",
@@ -1671,10 +1671,10 @@ window.DOCS_INDEX = {
         {
           "kind": "flowchart",
           "title": "Components",
-          "mermaid": "flowchart TB\n  subgraph L[\"This computer (Windows x64 or ARM64)\"]\n    CLI1[\"cfdw-azure-test.py\"]\n    CLI2[\"cfdw-azure-workstation.py\"]\n    PY[\"shared Python: sign-in, capacity, prices, ledger\"]\n    SCR[\"log cleaner + check-proof-pii.py\"]\n    APP[\"AzureRunSubstrate (new) : ICfdRunSubstrate\"]\n    JR[\"dispatch journal + leftover ledger\"]\n    STG[\"local staging folder\"]\n    VER[\"mesh gate, completion check, harvester\"]\n    KEYS[\"provider keys (never read here)\"]\n  end\n  subgraph M[\"Microsoft public\"]\n    ENT[\"Entra ID\"]\n    PRI[\"Retail prices, no sign-in\"]\n  end\n  subgraph S[\"The person's subscription\"]\n    ARM[\"Resource Manager\"]\n    subgraph G1[\"rg-cfdw-validation\"]\n      VM1[\"validation VM, no public address\"]\n      B1[\"storage of one run\"]\n    end\n    subgraph G2[\"rg-cfdw-workstation\"]\n      WS[\"Windows 11 VM, Secure Boot on\"]\n      BAS[\"Bastion\"]\n      SC[\"Linux sidecar\"]\n    end\n    subgraph G3[\"rg-cfdw-burst\"]\n      BA[\"Batch pool, 0 to cap, no public address\"]\n      B3[\"storage: case, image, out\"]\n    end\n  end\n  PUB[\"OpenFOAM publisher's registry\"]\n  CLI1 & CLI2 --> PY\n  PY & APP --> ENT\n  PY & APP --> PRI\n  PY --> ARM\n  ARM --> VM1 & WS & BAS & SC\n  CLI1 -->|source, one link| B1\n  VM1 -->|logs, two links| B1\n  B1 --> SCR\n  CLI2 --> BAS --> WS --> SC\n  APP -->|case| B3\n  APP -->|submit, cancel| BA\n  PUB -->|setup only: image by digest| B3\n  B3 -->|case, image: read| BA\n  BA -->|raw logs, checkpoints, result| B3\n  B3 --> STG --> VER\n  APP --- JR"
+          "mermaid": "flowchart TB\n  subgraph L[\"This computer (Windows x64 or ARM64)\"]\n    CLI1[\"cfdw-azure-test.py\"]\n    CLI2[\"cfdw-azure-workstation.py\"]\n    CON[\"cfd-workbench azure (console program)\"]\n    UI[\"Computers, /burst, /host, consent view\"]\n    LIB[\"one C# library: sign-in, capacity, prices, consent, operations, ledger\"]\n    PL[\"azure-places.dat, encrypted\"]\n    SCR[\"log cleaner; check-proof-pii.py for a proof\"]\n    APP[\"AzureRunSubstrate (new) : ICfdRunSubstrate\"]\n    P2P[\"offload client: pinned keys, TLS 1.3\"]\n    STG[\"local staging folder\"]\n    VER[\"mesh gate, completion check, harvester\"]\n    KEYS[\"provider keys (never read here)\"]\n  end\n  subgraph M[\"Microsoft public\"]\n    ENT[\"Entra ID\"]\n    PRI[\"Retail prices, no sign-in\"]\n  end\n  subgraph S[\"The person's subscription\"]\n    ARM[\"Resource Manager\"]\n    subgraph G1[\"rg-cfdw-validation\"]\n      VM1[\"validation VM, no public address\"]\n      B1[\"storage of one run\"]\n    end\n    subgraph G2[\"rg-cfdw-workstation\"]\n      WS[\"the kept VM: Windows 11, Secure Boot on\"]\n      RL[\"Relay, one hybrid connection\"]\n      BAS[\"Bastion\"]\n      SC[\"Linux sidecar\"]\n    end\n    subgraph G3[\"rg-cfdw-burst\"]\n      BA[\"Batch pool, 0 to cap, no public address\"]\n      B3[\"storage: case, image, out\"]\n    end\n  end\n  PUB[\"OpenFOAM publisher's registry\"]\n  CLI1 & CLI2 --> CON --> LIB\n  UI --> LIB\n  UI --> APP --> LIB\n  LIB --> ENT\n  LIB --> PRI\n  LIB --> ARM\n  LIB --- PL\n  ARM --> VM1 & WS & BAS & SC & RL\n  LIB -->|source, one link| B1\n  VM1 -->|logs, two links| B1\n  B1 --> SCR\n  LIB --> BAS --> WS --> SC\n  P2P -->|typed case, encrypted end to end| RL\n  WS -->|dials out| RL\n  P2P --> STG\n  APP -->|case| B3\n  APP -->|submit, cancel| BA\n  PUB -->|setup only: image by digest| B3\n  B3 -->|case, image: read| BA\n  BA -->|raw logs, checkpoints, result| B3\n  B3 --> STG --> VER"
         }
       ],
-      "sourceSha256": "8ae205994c025a6b5999e43e6c93f58bc2245d05f155ca486e83c4c7914ed476"
+      "sourceSha256": "6019a12f51dd096e27120aa625ff311610895efdbe34c4d4a2dc6ad036550f1e"
     },
     {
       "id": "architecture-cad-export-kernel",
@@ -1763,7 +1763,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  UI[\"ExportDialog (Desktop)\"] --> Session[\"ExportSession (Analysis)\"]\n  CLI[\"ExportVerb (Cli)\"] --> Session\n  Session --> Gate[\"Certified Geometry Gate (H2)\"]\n  Gate --> Extract[\"Core CadExportExtractor (Placement.cs / FoilDSL §6)\"]\n  Extract --> Payload[\"CadExportSectionPayload (mm, no PII)\"]\n  Payload --> StepAdapter[\"ICadStepExporter (contract seam)\"]\n  Payload --> ThreeDmAdapter[\"ICad3dmExporter (contract seam)\"]\n  StepAdapter -. \"Option A: argv subprocess\" .-> OcctWorker[\"cfdw-step-worker (OCCT LGPL-2.1, isolated)\"]\n  StepAdapter -. \"Option B: in-process if spike wins\" .-> PureStep[\"Pure-C# NURBS + STEP AP203 Writer\"]\n  ThreeDmAdapter --> OpenNurbs[\"rhino3dm / openNURBS (MIT)\"]\n  OcctWorker --> Verify[\"Core Verification (A-vs-B <= 10 um, PII scan, B-Rep valid)\"]\n  PureStep --> Verify\n  OpenNurbs --> Verify\n  Verify --> Atomic[\"ExportSession.WriteAtomicAsync (Ruling 198)\"]\n  Atomic --> Disk[\"User-chosen .step / .3dm\"]\n  Session --> Ring[\"ExportTelemetry Ring (zero PII)\"]"
         }
       ],
-      "sourceSha256": "71ad0c0e04f469a6069597e24289fff4ad666c5b6b448fcbe5b0ba7583d1eded"
+      "sourceSha256": "bf0c01fa44f0ac6c40163aa86752fa114ccba8d6f79985bc976d314c970c63a2"
     },
     {
       "id": "architecture-cfd-studio",
@@ -1854,7 +1854,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TB\n    subgraph Desktop[\"CfdWorkbench.Desktop (Avalonia 11.3.14 + SkiaSharp 2.88)\"]\n        Toolbar[\"StudioTopToolbar (44 px)\\nProject/Rev · Proof Pill · Studio <-> Manual Toggle (Ctrl+\\\\)\"]\n        CliPane[\"StudioCliStreamView\\nBorderless Turns · 1-Line Receipts · Focal Gate · / Palette\"]\n        SidePane[\"StudioSidePaneView (#17272c Invariant Viewport)\\nLens Tabs: Foil | Polars | Sim | Flow | Verdict\"]\n        Viewport3D[\"StudioFlowViewportControl (Skia DrawVertices)\\nIso·Top·Side·Front·Back (1-5) · Free Orbit · Direct 3D ⇄ Slice η Drag\"]\n        ManualWB[\"Existing 7-Area Manual Workbench (DockHost + ActivityRail)\"]\n    end\n\n    subgraph Analysis[\"CfdWorkbench.Analysis (Read-Only Compute & Orchestration)\"]\n        Orch[\"Studio/StudioOrchestrator\\nBYOK AI-03..06 + Local Hydro + Live Solve Loop\"]\n        Streamer[\"Studio/StudioInSituStreamer\\n1 Hz FileShare.Read|Delete WSL2 Tailer\"]\n        Extractor[\"Studio/FlowArtifactExtractor\\nwingSurface .raw -> 3D Cp/Cf,x + RK4 Streamlines + Q Helices + Pins\"]\n        ExistingAna[\"ProductWingMethod · PanelMethod · NeuralFoil · CfdCasePipelineService · AssistantService\"]\n    end\n\n    subgraph Core[\"CfdWorkbench.Core (Pure Zero-I/O STORE-SUBSET)\"]\n        AuthSess[\"AuthoringSession (FoilDSL 4.3 Sole Authority)\"]\n        Grammars[\"Studio/FoilReq2Parser + SimReqParser + StudioSlashCommandParser\"]\n        Beam[\"Studio/StiffnessSizingEngine (Tier-0 Polygon + Tier-1 20-Elem Coupled Beam)\"]\n        Ledger[\"Studio/StudioProofLedger (P1-P5) + StudioNarrativeBuilder (LAB-01/FR-020 Clean)\"]\n        CaseEmit[\"CfdRun/OpenFoamCaseEmitter + MeshGateEvaluator + CfdRunStateMachine\"]\n    end\n\n    subgraph Persistence[\"CfdWorkbench.Persistence & WSL2\"]\n        Store[\"WindowsProjectStore (.cfdw.json Envelope.Studio?) + OsCredentialStore (DPAPI)\"]\n        Wsl[\"WSL2 cfdw-openfoam2512-arm64 (env -i, allowSystemOperations 0, simpleFoam)\"]\n    end\n\n    Toolbar --> ManualWB\n    Toolbar --> CliPane\n    CliPane --> Orch\n    CliPane --> AuthSess\n    ManualWB --> AuthSess\n    SidePane --> Viewport3D\n    Orch --> Grammars\n    Orch --> Beam\n    Orch --> Ledger\n    Orch --> ExistingAna\n    Orch --> Streamer\n    Streamer --> Extractor\n    ExistingAna --> CaseEmit\n    ExistingAna --> Wsl\n    AuthSess --> Store"
         }
       ],
-      "sourceSha256": "e873684781a940e8da87746174ad5ca8c6b5457fde7b68ad7807380f1594b1d8"
+      "sourceSha256": "4179ff4b470511d057d0f99f701bbb348869717fb7fa4693ee43aa1c1c4a9b84"
     },
     {
       "id": "architecture-entry",
@@ -1948,7 +1948,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  user([Foil designer]) --> desktop[\"Desktop (WinExe, Avalonia 11.3.14)\"]\n  user --> cli[\"Cli (Exe)\"]\n  desktop --> cli\n  desktop --> analysis[\"Analysis (library)\"]\n  cli --> analysis\n  cli --> persistence[\"Persistence (library)\"]\n  cli --> core[\"Core (library)\"]\n  analysis --> core\n  persistence --> core\n  analysis --> wsl[\"WSL2: OpenFOAM ESI v2512\"]\n  analysis --> byok[\"HTTPS BYOK providers\"]\n  analysis --> d3d[\"D3D11 DirectCompute (Live GPU)\"]\n  persistence --> cred[\"Windows Credential Manager\"]"
         }
       ],
-      "sourceSha256": "d64ac931adfc43a7e47d2fbbd027c7c93f53c5a4e285a623124bcbe3a08ed464"
+      "sourceSha256": "8dac239012bc4c86f3cd7e77a844336a4e9a61b8a411d9e8c9e99db593e4f08c"
     },
     {
       "id": "architecture-foil-import-and-rider-verbatims",
@@ -2014,7 +2014,7 @@ window.DOCS_INDEX = {
           "mermaid": "erDiagram\n  RIDER ||--o{ RIDER_STATE : \"RiderId\"\n  RIDER ||--o{ RIDER_NOTE : \"RiderId\"\n  RIDER_STATE ||--o{ RIDER_NOTE : \"RiderStateId\"\n  PHYSICAL_FOIL ||--o{ FOIL_GEOMETRY_LINK : \"FoilId\"\n  PHYSICAL_FOIL ||--o{ RIDER_NOTE : \"FoilId\"\n  RIDER_NOTE ||--o{ ANSWER_MEMBER : \"NoteId\"\n  NOTE_ANSWER ||--|{ ANSWER_MEMBER : \"AnswerId\""
         }
       ],
-      "sourceSha256": "42345c0770eb0ed9e474d11e0fb65dd27dad9622d2200723499e93a837b6b562"
+      "sourceSha256": "fede6f262142261ae142419db4c3c4dc15b1eba312a3a093225b0769e0201fb7"
     },
     {
       "id": "architecture-multi-model-rigor-council",
@@ -3463,7 +3463,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "36f4140ad8227f371e8514b58ac7b42c846b73aab8b3ab334063ce1f8961a144"
+      "sourceSha256": "0ff7f396ce3bea45da0b371a96ec4eacc2e110d059d2fc11714c397c7ea1c70e"
     },
     {
       "id": "note-sweep-replay-semantics",
@@ -3930,7 +3930,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "911f50444f16f10610bb184769ac31e79b484279c317a79641be79ce29ca615a"
+      "sourceSha256": "c2091c76d194a296bc199fb34e75f4b6e92f53d6aef7f857a06a9bc0d4c91121"
     },
     {
       "id": "design-add-station",
@@ -4435,7 +4435,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f13383870e7b2db3f3bdf6fb439eaaa647d8fafbb9c4410201ad8329a4b5532a"
+      "sourceSha256": "68a2ceef8cb81b87b3758d89251b221b0a2a2ed2856a462e81924e55ee8a6da4"
     },
     {
       "id": "design-authoring-decisions",
@@ -4618,7 +4618,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "421d831e6b304dbda4c3b833815512c1b2775a9aa815ecd0a1880f8ef2996cb4"
+      "sourceSha256": "c09ad52c828ff0f02e268b5dab834fc6e34fb8c4cfbcff72f604c3c8c52ff398"
     },
     {
       "id": "design-compatible-fit",
@@ -4892,7 +4892,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "dc6992c1489a1e3a339a639d5fe251f16538d99de6961df297018f748b4a6363"
+      "sourceSha256": "4210c7fc7b9b14be1981023a13a2b89495f1a77c7c42634049122e919d5a9b91"
     },
     {
       "id": "design-export-step-3dm",
@@ -5104,6 +5104,11 @@ window.DOCS_INDEX = {
           "by": "spec-cfd-workbench-v1",
           "on": "2026-10-04",
           "reason": "Spec 1.7.2 (draft; Ruling 69, Ruling 67 OD-1): guided solver setup, smoke-test scalar, Windows route, toggle shortcut"
+        },
+        {
+          "by": "note-solver-security-right-size",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 (Ruling 383): a Stop sends no write-now signal and the control dictionary no longer sets the switch."
         }
       ],
       "summary": "The design behind the guided-setup amendment. Model: the existing Backend environment and Backend check, plus three append-only facts (Host survey, Environment step, Install acceptance) and a product-published Route catalogue; the current step, the session state and Ready are derived, never stored, so resume after a restart is a re-derivation. Routes: macOS OpenFOAM.app v2512 (6 steps; the release zip, the inner disk image and the two launch scripts are hash-pinned, all Verified on this Mac today); Windows OpenFOAM in an app-owned WSL distribution (Ubuntu 24.04.5 image and OpenCFD apt packages pinned by sha256, 8 steps, one administrator prompt, one restart); Windows SU2 v8.5.0 native (win64-omp zip pinned, 4 steps, no prompt). Every Windows behaviour is Inferred until the operator's Windows run. Findings: the Homebrew cask the operator used strips the quarantine flag (a step M8 refuses), so the product never installs through Homebrew; the spec's smoke scalar (Cl on a cavity) cannot exist. DR-SETUP-1..6 are open.",
@@ -5181,7 +5186,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "1b0e53f63d134ee04624d1cfe838edc307294ace8631ac51c8e90c2be19fc001"
+      "sourceSha256": "f73f6e5a4b190b7c33208075c96879fe176a02642921f145e51f03a5d4209b6f"
     },
     {
       "id": "design-local-optimization",
@@ -6371,7 +6376,60 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f8ee8505600f3c24f427a5a4ee8ab19ff8b6530892e8287a6a3c53c28f69469f"
+      "sourceSha256": "379285ee2878454a00e6f90a025bf01ec74fbd7be75f27e9d82196ec0e68f635"
+    },
+    {
+      "id": "design-solve-setup-dialogue",
+      "path": "docs/design/solve-setup-dialogue.md",
+      "title": "Design: the /solve setup dialogue - staged sweep line, review layout, setup draft, one start gate",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "design - documents only (ST r3a); the build is ST r3, in two rounds",
+      "reviewBy": "2027-06-27",
+      "reviewSuggested": [],
+      "summary": "The build-ready design of the /solve setup (US-9, FR-207). It settles which line is staged for a sweep in plain words, how Start simulation stays in view, where the sentence on the model provider stands, how Run on reads with no known row, the one draft record in the project file and what an older build does with it, one shared staging function, and a build in two rounds with a red-first test list.",
+      "tags": [
+        "studio",
+        "solve",
+        "setup",
+        "dialogue",
+        "simreq",
+        "draft",
+        "sweep",
+        "review",
+        "staging",
+        "persistence",
+        "privacy"
+      ],
+      "links": [
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "implements"
+        },
+        {
+          "to": "adr-0015-studio-primary-shell-and-durable-envelope",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "ui-review-studio-solve-and-shell",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "0ae64d1fa9391df9e6c79d334ba0a473b59a2f36f78f6b5e309ae9d45f93583c"
     },
     {
       "id": "design-solver-time",
@@ -6459,7 +6517,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a8fd0a92cad313cb962b2c42abcc0a2c250009b2a8707f7191acda555212d9d9"
+      "sourceSha256": "e2491382beeca18aba92f0b7f5838cd32200d988bd83daa674843ffb18f2707f"
     },
     {
       "id": "design-tip-corner-fillet",
@@ -8689,7 +8747,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "c5d0b7b4e1e3828d2b5589964b28c2ce987e2ad814c63ae958496294d11e2b56"
+      "sourceSha256": "6c0f2673762fb552e1dedca63c2ba248060359735cca1ddb4628f1aabe2e3fcf"
     },
     {
       "id": "domain-experts",
@@ -8963,7 +9021,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d70b0efd8fd0f867cfa55ec0c7d0e46d7df18a0d1f3a85a91b5d731135b23fd2"
+      "sourceSha256": "680572d0aa44d2bc767b634584c990c7333dc5a5301ba37d7955a643da19502a"
     },
     {
       "id": "forensic-review-rev3",
@@ -9048,7 +9106,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5ee0df93ad6dfc9b124eabe61be62870cb183e458f1c45ae5f701942c6531cd0"
+      "sourceSha256": "e84b4bac9888aacfe9fbe38dcebcf1d96e86167024711a7725f27bc102585585"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -9245,7 +9303,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "94076f9b8475d3aed6705216cf7c3bace587fb93a77132f06e59eedcfdd5299d"
+      "sourceSha256": "451e1a277f4ca2fbf8ec0dde548e894cf916895af30a332e624c69a6b2d76e2a"
     },
     {
       "id": "live-gpu-tier-review",
@@ -12131,7 +12189,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "91d264b35648523f3f5216d9d620628974f176b6a8c829d362713a0756401858"
+      "sourceSha256": "503802be19468c5a57417143805a522939860887c7da8747f4d8802c957f1cf6"
     },
     {
       "id": "receipt-windows-store-implementation",
@@ -14459,7 +14517,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "625541326bc1a2ba6665f6eaba5238ee31f44a018311ec6060482a83147ba5d9"
+      "sourceSha256": "a10ee4b38085742f5ac06b07da9e364447ce492b84d6e98800efefa04c193aba"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -17599,7 +17657,7 @@ window.DOCS_INDEX = {
       "phase": "",
       "reviewBy": "2027-01-28",
       "reviewSuggested": [],
-      "summary": "The division of work for the eight waves that follow forensic review rev3: eight path-owning tracks in three rounds, at most four writers of which two may build, with one join, one solver and one Desktop focus at a time. A Fable 5.2 Owner at xhigh rules every decision, an Opus 5.6 Coordinator verifies and orders joins, and tracks run on Claude Code, with Grok for physics and solver reads, Codex for measured reads only, behind a probe (Rulings 384, 387 and 388), and no new Antigravity work (Ruling 382). Thirteen items need the human and are handed back.",
+      "summary": "The division of work for the eight waves that follow forensic review rev3: eight path-owning tracks in three rounds, at most four writers of which two may build, with one join, one solver and one Desktop focus at a time. A Fable 5.2 Owner at xhigh rules every decision, an Opus 5.6 Coordinator verifies and orders joins, and tracks run on Claude Code, with Grok for physics and solver reads, Codex for measured reads only, behind a preflight (Rulings 384, 387, 388 and 394), and no new Antigravity work (Ruling 382). Ten items need the human and are handed back.",
       "tags": [
         "coordination",
         "worktrees",
@@ -17629,7 +17687,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9b10b31b1e224937f0c186af0a3262a64e3b8256875df4f50744cdd721541d83"
+      "sourceSha256": "4df74539778977f04583868038a6329ce612bf25eb13b2de455c73c9a009e137"
     },
     {
       "id": "coordination-gpu-solver-time",
@@ -19538,6 +19596,54 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "6bf6faeb5edc5bcf6cbfb66014bf1eac12b194fa794531bd961c4ea868c683e7"
+    },
+    {
+      "id": "plan-su2-next-sessions",
+      "path": "docs/plans/su2-next-sessions.md",
+      "title": "SU2 in the next sessions: one matched section case, then one gradient check",
+      "type": "plan",
+      "status": "proposed",
+      "owner": "@xs-r1c",
+      "phase": "planning",
+      "reviewBy": "2027-01-28",
+      "reviewSuggested": [],
+      "summary": "What SU2 work could run after stage 0, for the next Owner to rule. First a mesh route and a sourced band rule with OpenFOAM's half of the band; then stage 1a, SU2 against the existing OpenFOAM section case; then stage 1b, one gradient against central differences. Recommended: fund only those first two steps, then rule again. SU2 stays an unsupported backend.",
+      "tags": [
+        "su2",
+        "openfoam",
+        "adjoint",
+        "section",
+        "verification",
+        "plan"
+      ],
+      "links": [
+        {
+          "to": "proof-su2-stage0",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proposal-solver-resilience-and-council",
+          "rel": "refines"
+        },
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-w6a-valid-case-receipts",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-gpu-solver-time",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "fbd047bf3e3f17cde5b1d142d54c90b3535f0d56a658450b936c5a0ebcf4237b"
     },
     {
       "id": "plan-win-openfoam-gpu-qualification",
@@ -22349,6 +22455,33 @@ window.DOCS_INDEX = {
       "sourceSha256": "87cda78ce3a37f639984c4e8759350dd3a44a736a106debb1ac3c684ae777901"
     },
     {
+      "id": "proof-codex-sandbox-shell",
+      "path": "docs/proof/codex-sandbox-shell/README.md",
+      "title": "Why Git Bash does not start in the Codex sandbox, and the preflight that shows what does",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@owner",
+      "phase": "preflight",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "The unelevated Windows sandbox of Codex runs commands under a restricted token that lacks the SID of the user, and the runtime of Git Bash cannot start under it. cmd.exe can. One preflight, with no model call, shows both.",
+      "tags": [
+        "codex",
+        "sandbox",
+        "windows",
+        "git-bash",
+        "preflight"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "05b10e3b649ce44378c6ca246854b7acda7eb789a97cbedbdc44013cc5505735"
+    },
+    {
       "id": "proof-copy-615-post-0b277815",
       "path": "docs/proof/copy-615-post-0b277815/README.md",
       "title": "Ruling 267 receipt: genuine post-0b277815 stored run compared under COPY-615",
@@ -23418,6 +23551,42 @@ window.DOCS_INDEX = {
       "sourceSha256": "e69dd7c13a60ed21e352a98b34f038ce4ffbc3b49950b6d7fd97a0ee0c244583"
     },
     {
+      "id": "proof-foildsl-expressiveness",
+      "path": "docs/proof/foildsl-expressiveness/README.md",
+      "title": "FoilDSL expressiveness: which features of an imported foil the language holds",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@opus-coord-8w",
+      "phase": "specification: stages 1 and 2 of XS r4a (Rulings 392 D1 and 400 D1); the non-author read of stage 2 is pending",
+      "reviewBy": "2027-06-29",
+      "reviewSuggested": [],
+      "summary": "One row for each limit of FoilDSL and each named feature of a real foil: held, approached with more stations, not held or not settled, with the line that decides it. Stage 2 measured three made shapes through Placement: a smooth loft needs more than six sections for 0.010 mm, at most 8, where the product proves six; an elliptic tip closed to a point comes within 0.0002 mm, and one that ends at the minimum chord stays 0.034 to 0.241 mm off; an arch and a quarter-chord twist fit with 8 control points. No real foil was measured.",
+      "tags": [
+        "foildsl",
+        "cad-import",
+        "geometry",
+        "expressiveness",
+        "ruling-392",
+        "ruling-400"
+      ],
+      "links": [
+        {
+          "to": "spec-foildsl",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-foil-import-and-rider-verbatims",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "4ced5eca069cfe5af54644744c4f2a18d3b82731219b4cc5b8d44313dd08e071"
+    },
+    {
       "id": "proof-fr057-structured-wing",
       "path": "docs/proof/fr057-structured-wing/README.md",
       "title": "FR-057: the 3D wing case through local OpenFOAM on the structured mesh",
@@ -23553,7 +23722,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0702e22d6f29d79154af1feba7ab69cbab386744881b887b6e5d3ca864bf6c2f"
+      "sourceSha256": "1fda592a0706ee2eca80458a59ed49fd6e2a73928fa54ceb558ba45160f3bf85"
     },
     {
       "id": "proof-fr084-angles",
@@ -23737,7 +23906,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "72c9b5e9926310edb07de929e236aa18bd49b49bd888a6c6ffb5219970f59857"
+      "sourceSha256": "32b9f127aa9f56c65f6ffb244ddaac0b862c2cb43d5740f0d3f65925dd44cf71"
     },
     {
       "id": "proof-frz-red-first",
@@ -27703,6 +27872,38 @@ window.DOCS_INDEX = {
       "sourceSha256": "289c24ada6a054684276296258c253e11c378cd8848dba9201819e38a1713af3"
     },
     {
+      "id": "proof-stop-run-timing",
+      "path": "docs/proof/stop-run-timing/README.md",
+      "title": "Stop timing: how long a solver iteration, a write and a Stop take on the qualified WSL2 distro",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@pc-laptop-leader",
+      "phase": "rl-r1b",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "Live times of the structured reference wing (4.83 M cells, 16 ranks) and the 2D section case: a wing iteration takes a median of 21 s, so a Stop cannot wait for a write; who holds the run key; and five live Stops, clean in at most 0.85 s.",
+      "tags": [
+        "wsl",
+        "arm64",
+        "openfoam",
+        "cancel",
+        "stop",
+        "timing"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "note-solver-security-right-size",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "472ae46f4481bc27615ce846e50b40bdb2645f67259422aded9b2543af3f98b9"
+    },
+    {
       "id": "proof-studio-live-solve",
       "path": "docs/proof/studio-live-solve/README.md",
       "title": "Studio console /solve on the product runs root: live proofs",
@@ -27793,7 +27994,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "12c29dee10c6f89bf77ef006990e3653c8ce8e0c3ff731549113181480ce5889"
+      "sourceSha256": "d5630d7d4d69b4d614cc3330f836bdf63e4e025038c3cee45cabe75f61d84cb0"
     },
     {
       "id": "proof-swp-old-build",
@@ -31233,7 +31434,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "fc94a74ed30a2f138803e77a3e05b94a33542987c8c80a39efb4e8e4d8dc0947"
+      "sourceSha256": "787c4d5cf7ae136740d7a24a3eb0c9fa15accf851f117f175167a83eabd47bbf"
     },
     {
       "id": "proof-wlk-red-first",
@@ -33260,6 +33461,11 @@ window.DOCS_INDEX = {
           "by": "spec-cfd-workbench-v1",
           "on": "2026-10-04",
           "reason": "Spec 1.7.2 (draft; Ruling 69, Ruling 67 OD-1): guided solver setup, smoke-test scalar, Windows route, toggle shortcut"
+        },
+        {
+          "by": "note-solver-security-right-size",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 (Ruling 383): a Stop sends no write-now signal and the control dictionary no longer sets the switch."
         }
       ],
       "summary": "Ruling 67 asks for an \"on rails\" solver install for a foil designer who is not a software engineer: Windows for him, macOS for the operator. This proposal adds flow F7a (guided solver setup) to the spec's UX layer: no setup prompt at first launch; three entry points; detect, then one recommended route per OS (macOS: OpenFOAM.app v2512; Windows: OpenFOAM in an app-owned WSL distribution, SU2 native as the other option); each step in plain words with the details one click away; the app does every step it can and hands the user one exact OS click path for the rest (administrator approval, restart, firmware virtualization, macOS Open Anyway); Ready only from the smoke-test fact; resume after a restart. The rails work with no key and no network model; the assistant only explains and may suggest one allowed step id. Amends RUN-01, AI-11, A5.10 (smoke scalar), A5.12 (Run entry name), COPY-75/76 and adds C2 rows for the four honest-limit strings. Windows behaviour is Inferred until the operator's Windows smoke test. Six decisions are open as DR-SETUP-1..6 in the design.",
@@ -33323,7 +33529,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\nL[App launch] --> L1{Open setup session?}\nL1 -->|No| L2[Normal start: no setup prompt. Status strip: Solver: not set up]\nL1 -->|Yes, last step asked for a restart| R0[Survey again] --> RS[Solver setup tab opens on the resumed step]\nL2 --> E1[Run area: Set up a solver]\nL2 --> E2[An analysis that needs a solver: Set up OpenFOAM]\nL2 --> E3[Status strip: Solver item]\nE1 --> S[Survey this computer: read-only, no consent]\nE2 --> S\nE3 --> S\nS --> F{Existing install of the pinned build?}\nF -->|Yes, hashes match| V[Verify: identify + smoke test]\nF -->|Yes, does not match| U[Unverified install: Use the tested build · Use mine anyway]\nU -->|Use the tested build| RT\nU -->|Use mine anyway: disclosure accepted| V\nF -->|No| RT{Route for this OS}\nRT -->|macOS arm64, 14+| MAC[OpenFOAM.app v2512: download · verify · place · identify]\nRT -->|Windows 10 2004+ / 11| WIN[OpenFOAM in WSL: enable WSL · restart · Linux base · OpenFOAM · identify]\nRT -->|Other options| SU2[Windows: SU2 v8.5.0: download · verify · place]\nRT -->|No route: Intel Mac, old OS| NR[No supported solver for this computer: reason · what still works]\nMAC --> STEP\nWIN --> STEP\nSU2 --> STEP\nSTEP[Step card: plain words · time · size · needs · Technical details] -->|Start this step| OSQ{Needs the OS?}\nOSQ -->|Admin approval| UAC[Windows asks: click Yes] --> RUN\nOSQ -->|Restart| RB[Restart needed: save, restart; the app reopens and continues] --> L\nOSQ -->|Firmware virtualization off| FW[Turn on virtualization in firmware: maker-specific click path] --> L\nOSQ -->|macOS blocked the app| OA[System Settings · Privacy and Security · Open Anyway] --> RUN\nOSQ -->|No| RUN[App runs the step]\nRUN -->|Succeeded| NEXT{More steps?}\nRUN -->|Failed: known cause| FC[Cause in plain words + one next step]\nRUN -->|Failed: unknown cause| UK[Explain this failure if a key · Copy a report always]\nFC --> STEP\nUK --> STEP\nNEXT -->|Yes| STEP\nNEXT -->|No| V\nV -->|Smoke passes: Backend check fact| RD[Ready: solver, build, test time · Back to my analysis]\nV -->|Smoke fails| SF[Not ready: cause + one next step]\nSF --> STEP"
         }
       ],
-      "sourceSha256": "22f04e75d82c392bf6e55fd9088ca341f1ce853066f053917f58d5c7dcb69e4f"
+      "sourceSha256": "471ccc518ea810ec7c7c4220dbc3cdff2051819c769939719a6544167a30ba5c"
     },
     {
       "id": "spec-amendment-local-sweeps",
@@ -33525,6 +33731,11 @@ window.DOCS_INDEX = {
           "by": "adr-0012-openfoam-backend-macos",
           "on": "2026-10-04",
           "reason": "ADR-0012 D2 right-sized and DR-SEC-1 A recorded (Ruling 68)"
+        },
+        {
+          "by": "note-solver-security-right-size",
+          "on": "2026-12-29",
+          "reason": "Amendment 1 (Ruling 383): a Stop sends no write-now signal and the control dictionary no longer sets the switch."
         }
       ],
       "summary": "One small batch for the spec owner, approved in Ruling 68. Four amendments to cfd-workbench-v1 (A8.5 two, A5.10 two), each with the quoted before-text and the exact 1.7.1 text. They record the verified controlDict refusal, the right-sized launcher rules (ADR-0012 D2) and the install check, and make Run depend on the install smoke test showing Disallowing. Revision 1.7.1 carries them all; the change record is Appendix H, section H.1.",
@@ -33559,7 +33770,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e641848c00abc3c83c662f5ee4689086d7f796d2dee3ce4b1173f9294907de5b"
+      "sourceSha256": "a2c4361f4f6d5acca2f8821857abbfd14888f12033cf5f1e2f57f6b077d3523b"
     },
     {
       "id": "spec-amendments-1-7-10",
@@ -33941,14 +34152,14 @@ window.DOCS_INDEX = {
     {
       "id": "spec-azure-cloud-burst",
       "path": "docs/specs/azure-cloud-burst.md",
-      "title": "Spec: Azure ephemeral validation VMs, remote-desktop smoke-test workstations, and in-app OpenFOAM cloud burst",
+      "title": "Spec: Azure on two paths, Burst to Azure and Host in Azure",
       "type": "spec",
       "status": "draft",
       "owner": "@opus-coord-8w",
-      "phase": "specification: last fix round (Ruling 386) done; delta read pending",
+      "phase": "specification: two paths (round XS r5, Ruling 401); eight reads in, fix round done, delta read pending",
       "reviewBy": "2027-06-29",
       "reviewSuggested": [],
-      "summary": "Three-layer specification of three Azure capabilities that use the person's own subscription and store no secret in the repository: (1) a command that runs the validation suites on a short-lived Azure VM, (2) a command that sets up a Windows 11 remote-desktop workstation, and (3) 3D OpenFOAM ESI v2512 solves and speed sweeps on Azure from inside the app. Every increment has consent before spend, a spend limit, a time limit, teardown that never reports a false success, and named roles. Cloud results stay marked as not yet compared until a named check passes.",
+      "summary": "Three-layer specification of two ways to use the person's own Azure subscription from inside the tool, with no secret in the repository. Burst to Azure sends OpenFOAM ESI v2512 solves and speed sweeps to Azure Batch, so that they do not hold the laptop; it is built first. Host in Azure sets up an Azure VM with CFD-Workbench: a new one for each clean-computer check, or one kept VM, deallocated between uses, as a workstation or as a helper. Each path has a chat skill and a setup dialogue. Only the person's press of the button in a current consent view spends money. Every path has a spend limit, a time limit, a teardown that never reports a false success, and named roles.",
       "tags": [
         "spec",
         "azure",
@@ -33995,30 +34206,45 @@ window.DOCS_INDEX = {
         {
           "kind": "flowchart",
           "title": "Flows",
-          "mermaid": "flowchart TD\n  start([Run cfdw-azure-test.py]) -->|probe, run, status, clean| compat{Profile and type fit?}\n  start -->|setup| sv[Lists what it will make and asks]\n  sv -->|no| sv0([Nothing created])\n  sv -->|yes| sv1([Setup done, or AZ-RBAC-INSUFFICIENT with nothing left behind])\n  compat -->|no| e1([AZ-SKU-NO-NESTED-VIRT, no request sent; names the types listed for WSL])\n  compat -->|yes| setup{Setup done?}\n  setup -->|no| e0([AZ-SETUP-MISSING; run setup once])\n  setup -->|yes| auth{Signed in?}\n  auth -->|no| login[Sign in with Microsoft in the browser]\n  login -->|cancelled| e2([AZ-AUTH-REQUIRED; nothing created; run again])\n  login -->|ok| left\n  auth -->|yes| left{Something left over from before?}\n  left -->|yes, cannot delete| warn[Print AZ-TEARDOWN-INCOMPLETE and the cleanup command] --> verb\n  left -->|no, or deleted now| verb{Command}\n  verb -->|status or clean| cl([List or delete what is left])\n  verb -->|probe or run| q[Read capacity, quota, prices]\n  q -->|403| e3([AZ-RBAC-INSUFFICIENT; names role and scope])\n  q -->|no quota| e4([AZ-QUOTA-EXHAUSTED; names family and region])\n  q -->|prices down| rate[Ask for an hourly rate] -->|none typed| e5([Nothing created])\n  rate -->|typed| table\n  q -->|ok| table[Ranked table] --> isrun{run?}\n  isrun -->|no| done1([Exit 0])\n  isrun -->|yes| cap{Within the limit?}\n  cap -->|no| e6([AZ-SPEND-CAP-EXCEEDED])\n  cap -->|yes| yes{Consent?}\n  yes -->|no| e7([AZ-CONSENT-REQUIRED])\n  yes -->|yes| make[Create VM and storage, upload, run the constant script]\n  make -->|creation fails half way| td\n  make -->|interrupted| part[Collect the logs that exist] --> td\n  make -->|time limit| part\n  make -->|laptop offline| off[Shutdown schedule ends the VM; next command finds the ledger entry] --> td\n  make -->|done or suite failed| scrub[Clean the logs, run the name check]\n  scrub -->|name found| quar[Quarantine, AZ-HARVEST-PII-BLOCKED] --> td\n  scrub -->|clean| proof[Save the proof] --> td\n  td[Delete, up to three tries] -->|gone| fin([Exit with the suite's code, or with AZ-HARVEST-PII-BLOCKED if a name was found])\n  td -->|not confirmed| e8([AZ-TEARDOWN-INCOMPLETE; ledger entry; run clean])"
+          "mermaid": "flowchart TD\n  start([The app, or cfdw-azure-test.py]) -->|probe, run, status, clean| compat{Profile and type fit?}\n  start -->|proof| pr[Name check on the kept logs of a finished check]\n  pr -->|clean| pr1([Copied to docs/proof])\n  pr -->|name found| pr2([Quarantine; AZ-HARVEST-PII-BLOCKED])\n  start -->|setup| sv{Entry?}\n  sv -->|repository command| e7\n  sv -->|the app| sv1([Flow F3])\n  compat -->|no| e1([AZ-SKU-NO-NESTED-VIRT, no request sent; names the types listed for WSL])\n  compat -->|yes| setup{Setup done?}\n  setup -->|no| e0([AZ-SETUP-MISSING; run setup once])\n  setup -->|yes| auth{Signed in?}\n  auth -->|no| login[Sign in with Microsoft in the browser]\n  login -->|cancelled| e2([AZ-AUTH-REQUIRED; nothing created; run again])\n  login -->|ok| left\n  auth -->|yes| left{Something left over from before?}\n  left -->|yes, cannot delete| warn[Print AZ-TEARDOWN-INCOMPLETE and the cleanup command] --> verb\n  left -->|no, or deleted now| verb{Command}\n  verb -->|status or clean| cl([List or delete what is left])\n  verb -->|probe or run| q[Read capacity, quota, prices]\n  q -->|403| e3([AZ-RBAC-INSUFFICIENT; names role and scope])\n  q -->|no quota| e4([AZ-QUOTA-EXHAUSTED; names family and region])\n  q -->|prices down| rate[Ask for an hourly rate] -->|none typed| e5([Nothing created])\n  rate -->|typed| table\n  q -->|ok| table[Ranked table] --> isrun{run?}\n  isrun -->|no| done1([Exit 0])\n  isrun -->|yes| cap{Within the limit?}\n  cap -->|no| e6([AZ-SPEND-CAP-EXCEEDED])\n  cap -->|yes| yes{Entry?}\n  yes -->|repository command or console program| e7([Shows the cost; AZ-CONSENT-REQUIRED; says where the button is in the app])\n  yes -->|the app| cv{Consent view}\n  cv -->|Cancel| e9([Nothing created])\n  cv -->|its button| make[Create VM and storage, upload, run the constant script]\n  make -->|creation fails half way| td\n  make -->|interrupted| part[Collect the logs that exist] --> td\n  make -->|time limit| part\n  make -->|laptop offline| off[Shutdown schedule ends the VM; next command finds the ledger entry] --> td\n  make -->|done or suite failed| scrub[Clean the logs, run the name check]\n  scrub -->|name found| quar[Quarantine, AZ-HARVEST-PII-BLOCKED] --> td\n  scrub -->|clean| proof[Keep the cleaned logs in the private folder] --> td\n  td[Delete, up to three tries] -->|gone| fin([Exit with the suite's code, or with AZ-HARVEST-PII-BLOCKED if a name was found])\n  td -->|not confirmed| e8([AZ-TEARDOWN-INCOMPLETE; ledger entry; run clean])"
         },
         {
           "kind": "flowchart",
           "title": "Flows",
-          "mermaid": "flowchart TD\n  s([Run cfdw-azure-workstation.py]) --> cmd{Command}\n  cmd -->|setup| sv[Lists what it will make and asks]\n  sv -->|no| sv0([Nothing created])\n  sv -->|yes| sv1([Setup done, or AZ-RBAC-INSUFFICIENT with nothing left behind])\n  cmd -->|up| su{Setup done?}\n  su -->|no| su0([AZ-SETUP-MISSING; run setup once])\n  su -->|yes| lic{Licence confirmed?}\n  lic -->|no| l0([Stop: a Windows licence for this use is needed])\n  lic -->|yes| net{Access}\n  net -->|wider than one address| n1([AZ-NSG-OPEN-RDP-REFUSED])\n  net -->|one address| warn[Warn: a hotel network can share this address] --> pr\n  net -->|Bastion| pr[Prices and quota]\n  pr -->|no room, no role or over the limit| p1([Refused with its code; nothing created])\n  pr -->|ok| c{Consent to VM and Bastion?}\n  c -->|no| c0([AZ-CONSENT-REQUIRED])\n  c -->|yes| dep[Create] -->|fails half way| tdu[Delete what was made]\n  tdu -->|gone| tdu1([Nothing left; reason shown])\n  tdu -->|not confirmed| led\n  dep -->|ok| ready([Ready; prints the connect command])\n  cmd -->|connect| st{State}\n  st -->|paused| st0([Paused: run resume])\n  st -->|not found| st1([No workstation: run up])\n  st -->|running| rdp[Open remote desktop; sign in with Microsoft]\n  rdp -->|sign-in refused| rd1([Names the missing login role])\n  rdp -->|computer taken back| ev[Offer hibernate or destroy]\n  ev --> hib\n  ev --> conf\n  cmd -->|hibernate| hib[Deallocate, delete Bastion and its address]\n  hib -->|all gone| h1([Lists the disks that still bill])\n  hib -->|not confirmed| led([AZ-TEARDOWN-INCOMPLETE; ledger entry; same command again])\n  cmd -->|resume| re{Today's price accepted?}\n  re -->|no| re0([Stays paused])\n  re -->|yes| up2[Start VM, make Bastion] --> ready\n  up2 -->|no capacity| re1([Stays paused; try later or another region])\n  cmd -->|destroy| conf{Type the name to delete disks too}\n  conf -->|no| conf0([Nothing changed])\n  conf -->|yes| del[Delete everything]\n  del -->|gone| d1([Destroyed])\n  del -->|not confirmed| led"
+          "mermaid": "flowchart TD\n  s([The app, or cfdw-azure-workstation.py]) --> cmd{Command}\n  cmd -->|setup| sv{Entry?}\n  sv -->|repository command| c0\n  sv -->|the app| sv1([Flow F3])\n  cmd -->|up| su{Setup done?}\n  su -->|no| su0([AZ-SETUP-MISSING; run setup once])\n  su -->|yes| lic{Licence confirmed?}\n  lic -->|no| l0([Stop: a Windows licence for this use is needed])\n  lic -->|yes| net{Access}\n  net -->|wider than one address| n1([AZ-NSG-OPEN-RDP-REFUSED])\n  net -->|one address| warn[Warn: a hotel network can share this address] --> pr\n  net -->|Bastion| pr[Prices and quota]\n  pr -->|no room, no role or over the limit| p1([Refused with its code; nothing created])\n  pr -->|ok| c{Entry?}\n  c -->|repository command or console program| c0([Shows the cost; AZ-CONSENT-REQUIRED; says where the button is in the app])\n  c -->|the app| cv{Consent view: VM and Bastion}\n  cv -->|Cancel| cv0([Nothing created])\n  cv -->|its button| dep[Create] -->|fails half way| tdu[Delete what was made]\n  tdu -->|gone| tdu1([Nothing left; reason shown])\n  tdu -->|not confirmed| led\n  dep -->|ok| ready([Ready; prints the connect command])\n  cmd -->|connect| st{State}\n  st -->|paused| st0([Paused: run resume])\n  st -->|not found| st1([No workstation: run up])\n  st -->|running| rdp[Open remote desktop; sign in with Microsoft]\n  rdp -->|sign-in refused| rd1([Names the missing login role])\n  rdp -->|computer taken back| ev[Offer hibernate or destroy]\n  ev --> hib\n  ev --> conf\n  cmd -->|hibernate| hib[Deallocate, delete Bastion and its address]\n  hib -->|all gone| h1([Lists what still bills: disks and networking])\n  hib -->|not confirmed| led([AZ-TEARDOWN-INCOMPLETE; ledger entry; same command again])\n  cmd -->|resume| re{Entry?}\n  re -->|repository command or console program| c0\n  re -->|the app| rv{Consent view with today's price}\n  rv -->|Cancel| re0([Stays paused])\n  rv -->|its button| up2[Start VM, make Bastion] --> ready\n  up2 -->|no capacity| re1([Stays paused; try later or another region])\n  cmd -->|destroy| conf{Type the name to delete disks too}\n  conf -->|no| conf0([Nothing changed])\n  conf -->|yes| del[Delete everything]\n  del -->|gone| d1([Destroyed])\n  del -->|not confirmed| led"
         },
         {
           "kind": "flowchart",
           "title": "Flows",
-          "mermaid": "flowchart TD\n  a([\"/solve in Studio\"]) --> w[Where should this run?<br/>each choice shows finish time and cost]\n  w -->|This computer or a helper| loc([The rest of the setup])\n  w -->|Azure, already set up| cons\n  w -->|Azure, first time| s1[1 Sign in with Microsoft]\n  s1 -->|cancelled or offline| w\n  s1 --> s2[2 Which subscription?<br/>recommended: one used only for this]\n  s2 -->|none found| s2x([Explains how to get one; draft kept]) --> w\n  s2 --> s3[3 Which region?<br/>recommended: nearest with room]\n  s3 -->|no room anywhere| s3x[AZ-QUOTA-EXHAUSTED; ask Azure for more, or run elsewhere] --> w\n  s3 --> s4[4 Spend limit for one run?<br/>recommended: 10 dollars]\n  s4 --> s5[5 Review: what is made, the roles, the cost when idle]\n  s5 -->|not allowed| s5x[AZ-RBAC-INSUFFICIENT; copy a request for the owner] --> w\n  s5 -->|Create| mk[Create the setup]\n  mk -->|fails| mkx[Remove what was made; reason; try again] --> s5\n  mk -->|not confirmed gone| lo[Azure row: left over in Azure; Try again, Open in Azure, or back to the question] --> w\n  mk -->|ok, alert refused| al[Cost alert not set: go on?] --> cons\n  mk -->|ok| cons([Consent screen, flow F4])"
+          "mermaid": "flowchart TD\n  a([\"/burst, /host, or an Azure row chosen in /solve\"]) --> s1[1 Client registration: client id and tenant<br/>a short text says how to make one]\n  s1 -->|Back| w([The question before; draft kept])\n  s1 -->|not an id| s1e[AZ-REQUEST-INVALID beside the box; nothing sent] --> s1\n  s1 --> s2[2 Sign in with Microsoft, in the browser]\n  s2 -->|cancelled or offline| s2x([AZ-AUTH-REQUIRED; draft kept; Try again])\n  s2 -->|registration not accepted| s2r([AZ-CLIENT-INVALID; both ids kept in the boxes; Change them, or Close])\n  s2 --> s3[3 Which subscription?<br/>suggested: one used only for this]\n  s3 -->|none found| s3x([Explains how to get one; draft kept])\n  s3 --> rt{May this account assign roles there?}\n  rt -->|no| rtx([AZ-RBAC-INSUFFICIENT; Copy a request for the owner; Another subscription; draft kept])\n  rt -->|yes, or not readable| s4[4 Which region?<br/>suggested: lowest price with room]\n  s4 -->|no room anywhere| s4x[AZ-QUOTA-EXHAUSTED; ask Azure for more, or run elsewhere] --> s4\n  s4 --> s5[5 Spend limit for this path]\n  s5 --> s6[6 Cost alert: e-mail address and monthly amount]\n  s6 --> s7[7 Review: what is made, the roles, the cost when idle]\n  s7 -->|not allowed| s7x[AZ-RBAC-INSUFFICIENT; copy a request for the owner] --> s7\n  s7 -->|Create setup| mk[Create the setup]\n  mk -->|fails| mkx[Remove what was made; reason; try again] --> s7\n  mk -->|not confirmed gone| lo([Left over in Azure: Try again, Open in Azure])\n  mk -->|ok, alert refused| al[Cost alert not set: go on?] -->|yes| next\n  al -->|no| s6\n  mk -->|ok| next([Back to the dialogue that asked])"
         },
         {
           "kind": "flowchart",
           "title": "Flows",
-          "mermaid": "flowchart TD\n  c[Consent: the eight lines of the wireframe] -->|Cancel| c0([Back to the setup, draft kept])\n  c -->|Change type, number or time limit| cg[Choose; the cost is calculated again] --> c\n  c -->|price unknown| cr[Type an hourly rate or cancel] --> c\n  c -->|over the limit| cl[AZ-SPEND-CAP-EXCEEDED: fewer points, shorter limit, change limit] --> c\n  c -->|Confirm and run| ck{Sign-in, role and settings good?}\n  ck -->|no| ckx[AZ-AUTH-REQUIRED, AZ-RBAC-INSUFFICIENT or AZ-REQUEST-INVALID with its action; nothing uploaded] --> c\n  ck -->|yes| up[Upload]\n  up -->|network lost| upx[Try again or cancel; no job exists] -->|Try again| up\n  upx -->|Cancel| c0\n  up --> run[Solving; run status shows phase, points, cost so far]\n  run -->|lid closed or app closed| back[On return: read the journal]\n  back -->|sign-in expired| si[Sign in again; the run goes on meanwhile] --> run\n  back -->|older than 7 days| old([Results were deleted; run again])\n  back --> run\n  run -->|a point fails| pf[Point shown as failed with its reason; others go on] --> run\n  run -->|time limit| tl[Stopped at its time limit] --> part\n  run -->|interrupted, first or second time| run\n  run -->|interrupted, third time| ev[Stopped after three interruptions] --> evc[Run this point not interrupted: new consent, or keep the rest] --> part\n  run -->|Stop| st[Stop the job, zero computers]\n  st -->|confirmed| part\n  st -->|not confirmed| lo[Left over in Azure: Try again, Open in Azure] --> part\n  run -->|all points done| col[Collect and check each file]\n  col -->|bad twice| bad[AZ-BUNDLE-HASH: Collect again, or run this point again] --> part\n  col -->|good| ver[This computer decides the verdict from the raw logs] --> rec[Record; delete the blobs]\n  part{Any good point?} -->|yes| pp([Partly finished sweep: good points kept, gaps shown, Run the missing points])\n  part -->|no| pn([Nothing recorded as a result; reason; Run again])\n  rec --> all{Every point good?}\n  all -->|no| pp\n  all -->|yes| cmp{Compared with this computer?}\n  cmp -->|yes| ok([Result with its source])\n  cmp -->|not yet| nc([Result with the note, and Run the comparison check])\n  nc --> eq[Comparison check: own consent screen, own cost]\n  eq -->|declined| nc\n  eq -->|agrees| ok\n  eq -->|differs| df([Marked: differs from this computer])\n  eq -->|a check run fails| nc"
+          "mermaid": "flowchart TD\n  c[The one consent view: the review of /solve with the Azure lines] -->|Cancel| c0([Back to the setup, draft kept])\n  c -->|Change type, number or time limit| cg[Choose; the cost is calculated again] --> c\n  c -->|price unknown| cr[Type an hourly rate or cancel] --> c\n  c -->|over the limit| cl[AZ-SPEND-CAP-EXCEEDED: fewer points, shorter limit, change limit] --> c\n  c -->|Confirm and run| ck{Sign-in, role and settings good?}\n  ck -->|no| ckx[AZ-AUTH-REQUIRED, AZ-RBAC-INSUFFICIENT or AZ-REQUEST-INVALID with its action; nothing uploaded] --> c\n  ck -->|yes| up[Upload]\n  up -->|network lost| upx[Try again or cancel; no job exists] -->|Try again| up\n  upx -->|Cancel| c0\n  up --> run[Solving; run status shows phase, points, cost so far]\n  run -->|lid closed or app closed| back[On return: read the journal]\n  back -->|sign-in expired| si[Sign in again; the run goes on meanwhile] --> run\n  back -->|older than 7 days| old([Results were deleted; run again])\n  back --> run\n  run -->|a point fails| pf[Point shown as failed with its reason; others go on] --> run\n  run -->|time limit| tl[Stopped at its time limit] --> part\n  run -->|interrupted, first or second time| run\n  run -->|interrupted, third time| ev[Stopped after three interruptions] --> evc[Run this point not interrupted: new consent, or keep the rest] --> part\n  run -->|Stop| st[Stop the job, zero computers]\n  st -->|confirmed| part\n  st -->|not confirmed| lo[Left over in Azure: Try again, Open in Azure] --> part\n  run -->|all points done| col[Collect and check each file]\n  col -->|bad twice| bad[AZ-BUNDLE-HASH: Collect again, or run this point again] --> part\n  col -->|good| ver[This computer decides the verdict from the raw logs] --> rec[Record; delete the blobs]\n  part{Any good point?} -->|yes| pp([Partly finished sweep: good points kept, gaps shown, Run the missing points])\n  part -->|no| pn([Nothing recorded as a result; reason; Run again])\n  rec --> all{Every point good?}\n  all -->|no| pp\n  all -->|yes| cmp{Compared with this computer?}\n  cmp -->|yes| ok([Result with its source])\n  cmp -->|not yet| nc([Result with the note, and Run the comparison check])\n  nc --> eq[Comparison check: own consent screen, own cost]\n  eq -->|declined| nc\n  eq -->|agrees| ok\n  eq -->|differs| df([Marked: differs from this computer])\n  eq -->|a check run fails| nc"
         },
         {
           "kind": "flowchart",
           "title": "Flows",
-          "mermaid": "flowchart TD\n  o([Azure row: Sign out]) --> l{A run is live, or something is left over?}\n  l -->|no| so[Delete the sign-in from this computer]\n  l -->|live run| q[Stop the run and sign out, recommended<br/>Leave it running and sign out<br/>Cancel]\n  q -->|Cancel| z([Nothing changed])\n  q -->|Stop| stp[Stop] -->|confirmed| so\n  stp -->|not confirmed| q2[Left over in Azure: Try again, or sign out anyway and keep the notice] --> so\n  q -->|Leave| so\n  l -->|left over| q2\n  so --> msg([Signed out here. Other copies are not cancelled; link to revoke sessions. A running job is listed until you sign in again])\n  r([Azure row: Remove Azure setup]) --> rl{A run is live?}\n  rl -->|yes| r1([Not now: stop the run first]) \n  rl -->|no| r2{Uncollected results?}\n  r2 -->|yes| r3[Collect first, or delete them with the setup] --> r4\n  r2 -->|no| r4[Confirm, delete]\n  r4 -->|gone| r5([Azure row shows Not set up])\n  r4 -->|not confirmed| r6([Left over in Azure: Try again, Open in Azure])"
+          "mermaid": "flowchart TD\n  o([An Azure row: Sign out]) --> l{A run is live, a Host VM is in use, or something is left over?}\n  l -->|no| so[Delete the sign-in from this computer]\n  l -->|live run or VM in use| q[Stop it and sign out, suggested<br/>Leave it running and sign out<br/>Cancel]\n  q -->|Cancel| z([Nothing changed])\n  q -->|Stop| stp[Stop] -->|confirmed| so\n  stp -->|not confirmed| q2[Left over in Azure: Try again, or sign out anyway and keep the notice] --> so\n  q -->|Leave| so\n  l -->|left over| q2\n  so --> msg([Signed out here. Other copies are not cancelled; link to revoke sessions. A running job is listed until you sign in again])\n  r([Burst row: Remove the Burst setup]) --> rl{A run is live?}\n  rl -->|yes| r1([Not now: stop the run first]) \n  rl -->|no| r2{Uncollected results?}\n  r2 -->|yes| r3[Collect first, or delete them with the setup] --> r4\n  r2 -->|no| r4[Confirm, delete]\n  r4 -->|gone| r5([The row shows Not set up])\n  r4 -->|not confirmed| r6([Left over in Azure: Try again, Open in Azure])"
+        },
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  a([\"/burst, or Run on: Burst to Azure in /solve\"]) --> st{Setup done?}\n  st -->|no| f3[Steps 1 to 7 of F3; answers already stored are not asked] --> dr\n  st -->|cannot be read| un([State unknown: Try again; nothing is started])\n  st -->|yes| dr{A complete /solve draft?}\n  dr -->|no| sv[The one /solve draft opens at its first open question] --> dr\n  dr -->|yes| q[Time limit for one point; the rest only on Change]\n  q -->|Back| sv\n  q -->|SU2 chosen| su[CFD-BACKEND-UNSUPPORTED: use OpenFOAM, or run elsewhere] --> q\n  q -->|price unknown| rate[Hourly rate] --> cons\n  rate -->|none typed| dr0([Draft kept, nothing created])\n  q --> cons([The one consent view: the review of /solve with the Azure lines, flow F4])"
+        },
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  a([\"/host, or a Host VM in Computers\"]) --> ex{A kept VM exists?}\n  ex -->|yes| row[Its state, read now, and Start, Connect, Stop, Delete] \n  row -->|state unknown| un([State unknown: Try again; nothing is started])\n  row -->|Start| hrs[Hours of this use] --> cons\n  row -->|Stop| stop[Deallocate, delete Bastion]\n  row -->|Delete| conf{Type its name}\n  conf -->|no| row\n  conf -->|yes| del[Delete everything of this VM]\n  row -->|A clean-computer check| chk\n  ex -->|no| use{What is it for?}\n  use -->|a clean-computer check| chk[Source and commit, suite, kind, time limit] --> set\n  use -->|a workstation| ws[Licence, kind, access, hours] --> set\n  use -->|a helper for my solves| he{Conditions of A10 met?}\n  he -->|no| henot[Names the first that is missing] --> use\n  he -->|yes| hq[Licence, hours] --> set\n  ws -->|no licence| lic[Says that a Windows licence for this use is needed] --> use\n  hq -->|no licence| lic\n  set{Azure set up for Host?} -->|no| f3[Steps 1 to 7 of F3; answers already stored are not asked] --> cons\n  set -->|yes| cons\n  cons[Consent view: what is made, price, hours, highest cost, what bills after] -->|Back or a changed answer| use\n  cons -->|a fact changed at the act| chg[Nothing started; says what changed] --> cons\n  cons -->|button| act[Create or start]\n  act -->|no capacity| cap([Nothing runs; Try again, or another size])\n  act -->|fails half way| clean[Delete what this act made]\n  clean -->|gone| none([Nothing left; reason shown])\n  clean -->|not confirmed| led\n  act -->|check| run[Suite runs] --> del\n  act -->|workstation or helper| ready[In use, with the time it stops]\n  ready -->|helper, first time| pair[Connect; read the code on the VM; type it here] --> ready\n  ready -->|Stop, last job collected, or the shutdown time with the app open| stop\n  stop -->|deallocated| s1([Stopped; lists what still bills])\n  ready -->|shutdown time, this computer off| late[Azure stops the VM only; at its next start the app names a Bastion host that still bills and offers to remove it] --> s1\n  stop -->|not confirmed| led([AZ-TEARDOWN-INCOMPLETE; Left over; Try again, Open in Azure])\n  del -->|gone| d1([Deleted; result kept])\n  del -->|not confirmed| led"
+        },
+        {
+          "kind": "flowchart",
+          "title": "Flows",
+          "mermaid": "flowchart TD\n  f([Forget Azure on this computer…]) --> ex{Something still in Azure, or not known?}\n  ex -->|yes| list[Names it, and says that it may bill]\n  list -->|Remove it first| rm[F5 for Burst, F7 Delete for a Host VM] --> f\n  list -->|Cancel| z([Nothing changed])\n  list -->|Forget anyway| er\n  ex -->|no| er[Sign out; erase the store] --> done([This computer holds no Azure names. What is in Azure stays; a new sign-in can find it])"
         }
       ],
-      "sourceSha256": "bb53847f5126900a1151c900e9aa12287f6fd34ff79d82c1f4ac646d6e01603f"
+      "sourceSha256": "f5d950eba10564d88322f4471997d0240c46939d4386bc5de46b227efa0fdc6d"
     },
     {
       "id": "spec-cfd-workbench",
@@ -34437,10 +34663,15 @@ window.DOCS_INDEX = {
         {
           "kind": "flowchart",
           "title": "B3. User Flows (Happy, Alternate, Refusal, Offline, Cancel & Staleness Paths)",
-          "mermaid": "flowchart TD\n    start([Launch CFD-Workbench<br/>Studio Default Workspace]) --> keyCheck{BYOK Key &<br/>Eval Gate Ready?}\n\n    keyCheck -->|No Key: Offline Mode| offline[Slash Commands + Inline Handles<br/>+ Manual Workbench + WSL2 OpenFOAM<br/>100% Active · Free-Text AI Disabled]\n    offline -->|Configure Key| keyCfg[Settings Popover: DPAPI Key + Eval] --> keyCheck\n\n    keyCheck -->|Ready| intake[Submit Riding + Stiffness Brief<br/>or /seed Command]\n    intake --> p1Check{FoilReq 2.0 Valid &<br/>Tensions Resolved?}\n\n    p1Check -->|Tension / Unit Flagged| clarify1[Render Single Inline Clarification<br/>1 Question at a Time · Collapses on Answer]\n    clarify1 -->|Answer or Skip+Flag| p1Check\n    p1Check -->|Invalid / Banned AI Output| withheld[Inline Withheld Notice + Retry/Manual Edit<br/>Zero Session Corruption]\n\n    p1Check -->|P1 Met| synth[Synthesize FoilDSL 4.3 Candidate rN<br/>Run Fast Hydro + Tier-0/1 Coupled Beam<br/>Focus Side Pane on Foil Lens]\n\n    synth --> refineChoice{Designer Action}\n    refineChoice -->|CLI /edit or NL Turn| compileEdit[Compile TypedCadOperation<br/>Validate Geometry & Tip Floors]\n    refineChoice -->|Inline Handle or<br/>Toggle Manual Workbench| directEdit[Direct B-Spline / Corner / Station Edit<br/>on Shared AuthoringSession]\n\n    compileEdit -->|Refused: Out of Bounds| refuseEdit[Keep rN Byte-Identical<br/>Offer 1-Click Max-Feasible Repair Chip]\n    refuseEdit -->|Accept Repair| compileEdit\n    compileEdit -->|Geometry Checked| commitRev[Commit rN+1 · 1-Step Undo<br/>Append 1-Line Receipt in CLI<br/>Mark Existing P3-P5 Out of Date]\n    directEdit --> commitRev\n    commitRev --> synth\n\n    refineChoice -->|Verify in OpenFOAM /solve| simClarify{SimReq 1.0 Complete?}\n    simClarify -->|Missing Scenario/Budget| clarify2[Single Plain-English CFD Prompt<br/>1-3 Points · Trim · CPU/GPU Arm] --> simClarify\n    simClarify -->|P3 Compiled & M4 Linted| consentGate{Explicit User<br/>Start Confirmation}\n    consentGate -->|Edit / Cancel| synth\n    consentGate -->|Confirmed| liveSolve[Launch WSL2 OpenFOAM v2512<br/>Stream Residuals, Cl/Cd, y+ & In-Situ .vtp]\n\n    liveSolve --> runEvent{Run Outcome}\n    runEvent -->|User Clicks Stop Run| cleanCancel[Terminate WSL2 Tree <= 5s<br/>Verify 0 Orphans · Keep Partial Logs] --> synth\n    runEvent -->|MeshGate or Convergence Failed| failedGate[Label Run Unconverged / Mesh Refused<br/>Offer Mesh/Domain Adjustment Chip] --> simClarify\n    runEvent -->|P4 Met: MeshGate + DR-F2-1| flowStudio[WSL2 Emits <=35 MB FlowArtifactBundle<br/>Auto-Reveal Flow Lens + Grounded Verdict]\n\n    flowStudio --> inspectFlow[Click Suction Peak or Shear Pocket<br/>Tooltip Shows Governing FoilDSL Station<br/>1-Click CLI Refinement Command] --> compileEdit"
+          "mermaid": "flowchart TD\n    start([Launch CFD-Workbench<br/>Studio Default Workspace]) --> keyCheck{BYOK Key &<br/>Eval Gate Ready?}\n\n    keyCheck -->|No Key: Offline Mode| offline[Slash Commands + Inline Handles<br/>+ Manual Workbench + WSL2 OpenFOAM<br/>100% Active · Free-Text AI Disabled]\n    offline -->|Configure Key| keyCfg[Settings Popover: DPAPI Key + Eval] --> keyCheck\n\n    keyCheck -->|Ready| intake[Submit Riding + Stiffness Brief<br/>or /seed Command]\n    intake --> p1Check{FoilReq 2.0 Valid &<br/>Tensions Resolved?}\n\n    p1Check -->|Tension / Unit Flagged| clarify1[Render Single Inline Clarification<br/>1 Question at a Time · Collapses on Answer]\n    clarify1 -->|Answer or Skip+Flag| p1Check\n    p1Check -->|Invalid / Banned AI Output| withheld[Inline Withheld Notice + Retry/Manual Edit<br/>Zero Session Corruption]\n\n    p1Check -->|P1 Met| synth[Synthesize FoilDSL 4.3 Candidate rN<br/>Run Fast Hydro + Tier-0/1 Coupled Beam<br/>Focus Side Pane on Foil Lens]\n\n    synth --> refineChoice{Designer Action}\n    refineChoice -->|CLI /edit or NL Turn| compileEdit[Compile TypedCadOperation<br/>Validate Geometry & Tip Floors]\n    refineChoice -->|Inline Handle or<br/>Toggle Manual Workbench| directEdit[Direct B-Spline / Corner / Station Edit<br/>on Shared AuthoringSession]\n\n    compileEdit -->|Refused: Out of Bounds| refuseEdit[Keep rN Byte-Identical<br/>Offer 1-Click Max-Feasible Repair Chip]\n    refuseEdit -->|Accept Repair| compileEdit\n    compileEdit -->|Geometry Checked| commitRev[Commit rN+1 · 1-Step Undo<br/>Append 1-Line Receipt in CLI<br/>Mark Existing P3-P5 Out of Date]\n    directEdit --> commitRev\n    commitRev --> synth\n\n    refineChoice -->|Verify in OpenFOAM /solve| simClarify{Setup draft: every<br/>required answer given?}\n    simClarify -->|No| clarify2[One fixed question in the pinned panel, flow B5<br/>purpose · points · load or angle · water · depth] --> simClarify\n    simClarify -->|Yes: P3 Compiled & M4 Linted| consentGate{Review: time, finish, disk<br/>Start simulation?}\n    consentGate -->|Change an answer| simClarify\n    consentGate -->|Close, draft kept| synth\n    consentGate -->|Confirmed| liveSolve[Launch WSL2 OpenFOAM v2512<br/>Stream Residuals, Cl/Cd, y+ & In-Situ .vtp]\n\n    liveSolve --> runEvent{Run Outcome}\n    runEvent -->|User Clicks Stop Run| cleanCancel[Terminate WSL2 Tree <= 5s<br/>Verify 0 Orphans · Keep Partial Logs] --> synth\n    runEvent -->|MeshGate or Convergence Failed| failedGate[Label Run Unconverged / Mesh Refused<br/>Offer Mesh/Domain Adjustment Chip] --> simClarify\n    runEvent -->|P4 Met: MeshGate + DR-F2-1| flowStudio[WSL2 Emits <=35 MB FlowArtifactBundle<br/>Auto-Reveal Flow Lens + Grounded Verdict]\n\n    flowStudio --> inspectFlow[Click Suction Peak or Shear Pocket<br/>Tooltip Shows Governing FoilDSL Station<br/>1-Click CLI Refinement Command] --> compileEdit"
+        },
+        {
+          "kind": "flowchart",
+          "title": "The flow",
+          "mermaid": "flowchart TD\n    open([\"/solve\"]) --> has{A draft for this project?}\n    has -->|No| read\n    has -->|Yes| resume[Open the draft at its first open question<br/>its date, the answers given, Start over]\n    resume --> read[Fixed reader reads the line I typed<br/>takes each answer, names what it replaced<br/>shows the words not used]\n    read --> pre[Preflight line, not a question<br/>solver · wing · brief]\n    pre --> next{First open question}\n\n    next --> q1[Q1 What do you want to learn?]\n    next --> q2[Q2 Which speeds?]\n    next --> q3[Q3 Hold your weight, or a fixed angle?]\n    next --> q4[Q4 Which water?]\n    next --> q5[Q5 How deep?]\n    q1 & q2 & q3 & q4 & q5 -->|Answer| chk{Can the engine run it?}\n    q1 & q2 & q3 & q4 & q5 -->|Back| prev[Previous question, its answer still selected]\n    q1 & q2 & q3 & q4 & q5 -->|Review| review\n    q1 & q2 & q3 & q4 & q5 -->|Close| kept([Panel closed, draft kept])\n    chk -->|No: reason and nearest limit| next\n    chk -->|Yes: store it| next\n    prev --> next\n\n    next -->|None open| review[Review: every answer with its source,<br/>time, disk, finish, what a failed point does]\n    review -->|Change a row| next\n    review -->|Accept all suggested| review\n    review --> can{All answered · solver ready ·<br/>no run in progress · review current?}\n    can -->|No| why[Start unavailable, with the reason] --> review\n    can -->|Yes| start[Start simulation]\n    start -->|My act| again{Revision and facts<br/>still as shown?}\n    again -->|No: what changed| review\n    again -->|Yes| run([The run of the review starts;<br/>the draft becomes the confirmed setup])"
         }
       ],
-      "sourceSha256": "7b644e816b81c53d57ef9ceff89ec94082972183cf002e879e54becf20166e77"
+      "sourceSha256": "5d652afa5f05b9bd1feed951c42348359118ada965b6ca6312387dc3b4ea9147"
     },
     {
       "id": "spec-foil-import-and-rider-verbatims",
@@ -34525,7 +34756,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  e([Erase a note, or erase a rider]) --> cf[Says what goes, and lists what this app cannot reach]\n  cf -->|Cancel| z([Nothing changed])\n  cf -->|Erase| tb[Write the tombstone]\n  tb -->|cannot write| t0([\"Not erased; reason; Try again\"])\n  tb -->|written| hid[Gone from every view at once] --> cp[Rewrite the notes file]\n  cp -->|fails or the app stops| rd([Hidden, still on disk: finishes at the next start, or Finish now])\n  cp -->|ok| pr{Copy in the open project?}\n  pr -->|yes| sv[Save the project to finish]\n  sv -->|not saved| sn([Listed as unfinished until the project is saved])\n  sv -->|saved| bk\n  pr -->|no| bk{Unfinished file beside the project?}\n  bk -->|yes| bd[Names them: Remove them too, or keep] --> done\n  bk -->|no| done([Erased here. Not reached: closed projects until opened, other computers, shared files, git history, the model provider])\n  o([A project is opened]) --> ap[Apply tombstones first] --> nw{New rider notes inside?}\n  nw -->|yes| tk[Take them in, or leave them in the project only]\n  nw -->|no| o1([Open])\n  tk --> o1"
         }
       ],
-      "sourceSha256": "b3ec81f65426687dad5a66fa8730576c7f7d452e23451a94641d41b4603a9950"
+      "sourceSha256": "5129224f965e7d9c5a8e375b054c6e1fd1c7598148a80eae2c8a98a109c5a97d"
     },
     {
       "id": "spec-foildsl",
@@ -34723,7 +34954,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    R[\"Any stage running\"] --> Ev{\"Event\"}\n    Ev -- \"User chooses Cancel or types /wing council stop\" --> Cn[\"Stop new requests; abort in-flight; stop compute within 2 s\"]\n    Cn --> CnOut[\"Card: stopped at stage k; completed results kept; an aborted request may still be billed\"]\n    Ev -- \"Seat timeout, 429 or 5xx\" --> Rt{\"First failure of this call?\"}\n    Rt -- Yes --> Retry[\"Retry once, honouring retry-after 1-60 s\"]\n    Retry --> R\n    Rt -- No --> Un[\"Seat unavailable; its remaining calls not sent\"]\n    Un --> Qm{\"Seats left\"}\n    Qm -- \"2\" --> Deg[\"Continue; badge: 2-model council, 1 seat unavailable\"]\n    Qm -- \"1\" --> FB2[\"Fall back to single-model strategy\"]\n    Qm -- \"0\" --> FB1[\"Fall back to offline design rules\"]\n    Deg --> CoordQ{\"Was it the coordinator?\"}\n    CoordQ -- Yes --> Stand[\"Earliest remaining roster seat adjudicates; report names it\"]\n    CoordQ -- No --> R\n    Stand --> R\n    Ev -- \"Reply fails schema, copy lint or numeral check\" --> SetA[\"That seat's envelope set aside with its reason; seat stays seated\"]\n    SetA --> R\n    Ev -- \"Stage prompt would exceed 32,768 bytes\" --> Over[\"Run stops: not sent; completed results kept\"]\n    Ev -- \"Reply echoes a different packet hash\" --> Stale[\"Envelope refused as stale; seat's design set aside\"]\n    Stale --> R\n    Ev -- \"Model id or receipt changed in Settings\" --> Rev[\"Seat unavailable: Unevaluated on this model\"]\n    Rev --> Qm\n    Ev -- \"Brief or authoring revision changed after the run\" --> St[\"Card and pane show: Out of date, wing changed; Re-run action\"]"
         }
       ],
-      "sourceSha256": "1f4aca795917eaef0fdee60c9948b44d94d8da0f174c1e5cc97e62de010bae0c"
+      "sourceSha256": "f47d211daf585912e6720ba232d3ece3529fc79df51fd330b094471981ce2fbe"
     },
     {
       "id": "spec-p2p-solver-offload",
@@ -34826,7 +35057,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  s([First run of the app on a computer]) --> q{Use this computer as a helper?}\n  q -->|later| app([Normal app; Helping stays in settings])\n  q -->|yes| f1[F1 from the start]\n  f1 --> tray[Notification-area icon shows Ready]\n  tray -->|a job arrives| solving[Icon shows Solving for the design computer]\n  solving -->|owner needs the laptop now| stop[Stop now: says the run on it will stop; confirm] --> tray\n  solving -->|Pause helping| paused[Finishes this run, then takes none] --> tray\n  tray -->|Open Helping| panel[Helping: switch, paired computers, Forget, Pair, Pause]\n  tray -->|sign out or switch off| gone([Not helping; starts at sign-in only while the switch is on])"
         }
       ],
-      "sourceSha256": "e9b070c14c92b816f336cd81029158c976ddb4add6c244afaed6f70b585d02e1"
+      "sourceSha256": "7533a47cd53f1507e618b95531a4678128cf2d15ada713f8d6c1ddac83bd9c44"
     },
     {
       "id": "spec-rounded-wing-tips",
@@ -35152,6 +35383,14 @@ window.DOCS_INDEX = {
       "kind": "design-preview",
       "description": "Inspect a rendered design or design-language preview.",
       "artifactId": "design-setup-seeding"
+    },
+    {
+      "id": "surface-design-solve-setup-dialogue",
+      "path": "docs/design/solve-setup-dialogue.html",
+      "title": "Solve Setup Dialogue",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-solve-setup-dialogue"
     },
     {
       "id": "surface-design-spalding-wall-law-fallback",
@@ -36100,6 +36339,22 @@ window.DOCS_INDEX = {
       "artifactId": "proof-cad-export-measure"
     },
     {
+      "id": "surface-proof-codex-sandbox-shell-readme",
+      "path": "docs/proof/codex-sandbox-shell/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-codex-sandbox-shell"
+    },
+    {
+      "id": "surface-proof-foildsl-expressiveness-readme",
+      "path": "docs/proof/foildsl-expressiveness/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-foildsl-expressiveness"
+    },
+    {
       "id": "surface-proof-fr137-dpi150-readme",
       "path": "docs/proof/fr137-dpi150/README.html",
       "title": "Readme",
@@ -36122,6 +36377,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proof-spike-cad-01"
+    },
+    {
+      "id": "surface-proof-stop-run-timing-readme",
+      "path": "docs/proof/stop-run-timing/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-stop-run-timing"
     },
     {
       "id": "surface-proof-su2-stage0-readme",
@@ -36283,6 +36546,14 @@ window.DOCS_INDEX = {
       "artifactId": "proposal-solver-resilience-and-council"
     },
     {
+      "id": "surface-notes-solver-security-right-size",
+      "path": "docs/notes/solver-security-right-size.html",
+      "title": "Solver Security Right Size",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "note-solver-security-right-size"
+    },
+    {
       "id": "surface-mockups-solver-setup",
       "path": "docs/mockups/solver-setup.html",
       "title": "Solver setup",
@@ -36305,6 +36576,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "mockup-status-bar"
+    },
+    {
+      "id": "surface-plans-su2-next-sessions",
+      "path": "docs/plans/su2-next-sessions.html",
+      "title": "Su2 Next Sessions",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "plan-su2-next-sessions"
     },
     {
       "id": "surface-plans-t21-harness-hygiene",
@@ -36467,5 +36746,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "7fbe843ab88e4d136b8bddd8bb6bdcf89824bf47a4695262b1f660ef8f7c344a"
+  "graphSha256": "ac04b00d4f1b67d1037090b46e5885578ff3e016ca34d5762b8b018a13eb68c2"
 };

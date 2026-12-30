@@ -1,0 +1,292 @@
+/*---------------------------------------------------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  2512                                  |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+Build  : _bd2b6720-20260127 OPENFOAM=2512 version=2512
+nProcs : 16
+Pstream initialized with:
+    node communication : off [type=host] (16 ranks, 1 nodes)
+    topology controls  : none
+    consensus exchange : 0 (tuning: 0)
+    exchange algorithm : 0
+    commsType          : nonBlocking
+    polling iterations : 0
+trapFpe: Floating point exception trapping enabled (FOAM_SIGFPE).
+memory pool : not available
+fileModificationChecking : Monitoring run-time modified files using timeStampMaster (fileModificationSkew 5, maxFileModificationPolls 20)
+allowSystemOperations : Disallowing user-supplied system call operations
+
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+Create time
+
+sigStopAtWriteNow : Enabling writing and stopping upon signal 30
+Create mesh for time = 0
+
+
+SIMPLE: no convergence criteria found. Calculations will run for 200 steps.
+
+Reading field p
+
+Reading field U
+
+Reading/calculating face flux field phi
+
+Selecting incompressible transport model Newtonian
+Selecting turbulence model type RAS
+Selecting RAS turbulence model SpalartAllmaras
+Selecting patchDistMethod meshWave
+ft2 term: inactive
+RAS
+{
+    RASModel        SpalartAllmaras;
+    turbulence      on;
+    printCoeffs     on;
+    sigmaNut        0.66666;
+    kappa           0.41;
+    Cb1             0.1355;
+    Cb2             0.622;
+    Cw2             0.3;
+    Cw3             2;
+    Cv1             7.1;
+    Cs              0.3;
+    ck              0.07;
+    ft2             false;
+    Ct3             1.2;
+    Ct4             0.5;
+}
+
+No MRF models present
+
+No finite volume options present
+
+Starting time loop
+
+forceCoeffs forceCoeffs:
+    rho: rhoInf
+    Freestream density (rhoInf) set to 1026.021
+    Not including porosity effects
+    magUInf: 7
+    lRef   : 0.12
+    Aref   : 0.054
+    rhoInf : 1026.021
+    Selecting all coefficients
+    - Drag force: Cd
+    - Drag force front: Cd(f)
+    - Drag force rear: Cd(r)
+    - Lift force: Cl
+    - Lift force front: Cl(f)
+    - Lift force rear: Cl(r)
+    - Pitch moment: CmPitch
+    - Roll moment: CmRoll
+    - Yaw moment: CmYaw
+    - Side force: Cs
+    - Side force front: Cs(f)
+    - Side force rear: Cs(r)
+
+
+wallShearStress wallShearStress:
+    processing (1) wall patches:
+        wing
+
+Sampled surface:
+    wing -> raw
+        sampledPatch: wing : patches:(wing)
+
+Sampled surface:
+    wing -> raw
+        sampledPatch: wing : patches:(wing)
+
+runTimeControl convergence:
+Selecting runTimeCondition equationInitialResidual
+Selecting runTimeCondition equationInitialResidual
+Selecting runTimeCondition equationInitialResidual
+Selecting runTimeCondition average
+Selecting runTimeCondition average
+
+Time = 1
+
+smoothSolver:  Solving for Ux, Initial residual = 0.99999952, Final residual = 0.052806517, No Iterations 2
+smoothSolver:  Solving for Uy, Initial residual = 1, Final residual = 0.070341548, No Iterations 2
+smoothSolver:  Solving for Uz, Initial residual = 0.99999977, Final residual = 0.051139603, No Iterations 2
+GAMG:  Solving for p, Initial residual = 1, Final residual = 0.0097345362, No Iterations 269
+GAMG:  Solving for p, Initial residual = 0.0028083536, Final residual = 2.7902025e-05, No Iterations 101
+GAMG:  Solving for p, Initial residual = 0.0005782565, Final residual = 5.7506618e-06, No Iterations 77
+time step continuity errors : sum local = 1.4376793e-05, global = -1.2992551e-06, cumulative = -1.2992551e-06
+smoothSolver:  Solving for nuTilda, Initial residual = 0.99999999, Final residual = 0.046288935, No Iterations 1
+ExecutionTime = 28.55 s  ClockTime = 35 s
+
+forceCoeffs forceCoeffs write:
+    Coefficient	Total	Pressure	Viscous	Internal
+    Cd:	0.69637118	0.41741323	0.27895796	0
+    Cd(f):	1.39047	1.2533712	0.13709889	0
+    Cd(r):	-0.69409887	-0.83595794	0.14185907	0
+    Cl:	0.6556962	0.65716328	-0.0014670835	0
+    Cl(f):	-0.031425398	-0.026443764	-0.0049816339	0
+    Cl(r):	0.6871216	0.68360705	0.0035145504	0
+    CmPitch:	-0.3592735	-0.35502541	-0.0042480922	0
+    CmRoll:	1.0422845	1.0446646	-0.0023800942	0
+    CmYaw:	-1.2926272	-0.76338493	-0.52924223	0
+    Cs:	-0.0015064122	-0.0015152116	8.7993764e-06	0
+    Cs(f):	-1.2933804	-0.76414254	-0.52923783	0
+    Cs(r):	1.291874	0.76262733	0.52924663	0
+
+    writing force and moment coefficient files.
+
+runTimeControl convergence output:
+    runTimeControl: ClSettled averages:
+        ClMean: 0.6556962, delta: 0
+
+    runTimeControl: CdSettled averages:
+        CdMean: 0.69637118, delta: 0
+
+    Conditions not met
+
+Time = 2
+
+smoothSolver:  Solving for Ux, Initial residual = 0.0053823386, Final residual = 0.00050361739, No Iterations 4
+smoothSolver:  Solving for Uy, Initial residual = 0.046623699, Final residual = 0.0037248896, No Iterations 5
+smoothSolver:  Solving for Uz, Initial residual = 0.023631497, Final residual = 0.0016063983, No Iterations 5
+GAMG:  Solving for p, Initial residual = 0.014480379, Final residual = 0.00014410996, No Iterations 131
+GAMG:  Solving for p, Initial residual = 0.0006412715, Final residual = 6.1730103e-06, No Iterations 97
+GAMG:  Solving for p, Initial residual = 0.00018350837, Final residual = 1.8078091e-06, No Iterations 78
+time step continuity errors : sum local = 5.4888147e-06, global = 3.4627083e-08, cumulative = -1.264628e-06
+smoothSolver:  Solving for nuTilda, Initial residual = 0.0066353966, Final residual = 0.0005655553, No Iterations 1
+ExecutionTime = 47.79 s  ClockTime = 53 s
+
+forceCoeffs forceCoeffs write:
+    Coefficient	Total	Pressure	Viscous	Internal
+    Cd:	0.59719264	0.45372549	0.14346716	0
+    Cd(f):	1.6210734	1.5590383	0.062035145	0
+    Cd(r):	-1.0238808	-1.1053128	0.081432012	0
+    Cl:	0.83053453	0.83654343	-0.0060089	0
+    Cl(f):	-0.029863745	-0.02656716	-0.0032965858	0
+    Cl(r):	0.86039828	0.86311059	-0.0027123141	0
+    CmPitch:	-0.44513101	-0.44483887	-0.00029213583	0
+    CmRoll:	1.3224771	1.3321755	-0.0096984335	0
+    CmYaw:	-1.1001944	-0.82741607	-0.27277836	0
+    Cs:	-0.0014376014	-0.0014574873	1.9885823e-05	0
+    Cs(f):	-1.1009132	-0.82814482	-0.27276841	0
+    Cs(r):	1.0994756	0.82668733	0.2727883	0
+
+    writing force and moment coefficient files.
+
+runTimeControl convergence output:
+    runTimeControl: ClSettled averages:
+        ClMean: 0.74311537, delta: 0.087419165
+
+    runTimeControl: CdSettled averages:
+        CdMean: 0.64678191, delta: 0.049589268
+
+    Conditions not met
+
+... (7770 lines in all; iterations 3 to 198 left out) ...
+Time = 199
+
+smoothSolver:  Solving for Ux, Initial residual = 3.0324979e-06, Final residual = 2.292621e-07, No Iterations 5
+smoothSolver:  Solving for Uy, Initial residual = 2.8214231e-05, Final residual = 1.917606e-06, No Iterations 5
+smoothSolver:  Solving for Uz, Initial residual = 6.3874825e-05, Final residual = 5.0529493e-06, No Iterations 5
+GAMG:  Solving for p, Initial residual = 0.00016915311, Final residual = 1.6729509e-06, No Iterations 53
+GAMG:  Solving for p, Initial residual = 6.4469076e-06, Final residual = 9.717811e-08, No Iterations 155
+GAMG:  Solving for p, Initial residual = 7.6783403e-07, Final residual = 9.8691898e-08, No Iterations 53
+time step continuity errors : sum local = 4.4849177e-08, global = -3.010264e-09, cumulative = -1.7334516e-06
+smoothSolver:  Solving for nuTilda, Initial residual = 4.1043845e-05, Final residual = 2.636402e-06, No Iterations 2
+ExecutionTime = 4250.08 s  ClockTime = 4281 s
+
+forceCoeffs forceCoeffs write:
+    Coefficient	Total	Pressure	Viscous	Internal
+    Cd:	0.013158616	0.003949535	0.0092090807	0
+    Cd(f):	0.29757005	0.29308688	0.0044831693	0
+    Cd(r):	-0.28441144	-0.28913735	0.0047259114	0
+    Cl:	0.18639171	0.18646009	-6.8374686e-05	0
+    Cl(f):	0.048978328	0.049026295	-4.7966935e-05	0
+    Cl(r):	0.13741339	0.13743379	-2.0407751e-05	0
+    CmPitch:	-0.044217529	-0.044203749	-1.3779592e-05	0
+    CmRoll:	0.29099075	0.29111212	-0.00012137104	0
+    CmYaw:	-0.023717323	-0.0062180767	-0.017499246	0
+    Cs:	0.0023633217	0.0023756189	-1.2297252e-05	0
+    Cs(f):	-0.022535662	-0.0050302672	-0.017505394	0
+    Cs(r):	0.024898983	0.0074058862	0.017493097	0
+
+    writing force and moment coefficient files.
+
+runTimeControl convergence output:
+    runTimeControl: ClSettled averages:
+        ClMean: 0.18265709, delta: 0.0037346242
+
+    runTimeControl: CdSettled averages:
+        CdMean: 0.022980812, delta: 0.0098221962
+
+    Conditions not met
+
+Time = 200
+
+smoothSolver:  Solving for Ux, Initial residual = 3.0018779e-06, Final residual = 2.2826083e-07, No Iterations 5
+smoothSolver:  Solving for Uy, Initial residual = 2.7717691e-05, Final residual = 1.8917519e-06, No Iterations 5
+smoothSolver:  Solving for Uz, Initial residual = 6.3039283e-05, Final residual = 5.029666e-06, No Iterations 5
+GAMG:  Solving for p, Initial residual = 0.00016813742, Final residual = 1.6219274e-06, No Iterations 53
+GAMG:  Solving for p, Initial residual = 6.3509602e-06, Final residual = 9.9740131e-08, No Iterations 151
+GAMG:  Solving for p, Initial residual = 7.5455168e-07, Final residual = 9.6964409e-08, No Iterations 53
+time step continuity errors : sum local = 4.4058149e-08, global = -2.9391223e-09, cumulative = -1.7363907e-06
+smoothSolver:  Solving for nuTilda, Initial residual = 4.0974854e-05, Final residual = 2.6338453e-06, No Iterations 2
+ExecutionTime = 4264.35 s  ClockTime = 4300 s
+
+forceCoeffs forceCoeffs write:
+    Coefficient	Total	Pressure	Viscous	Internal
+    Cd:	0.013160491	0.0039482552	0.0092122359	0
+    Cd(f):	0.29761201	0.29312753	0.0044844875	0
+    Cd(r):	-0.28445152	-0.28917927	0.0047277484	0
+    Cl:	0.18641387	0.18648241	-6.8542156e-05	0
+    Cl(f):	0.048978368	0.049026364	-4.7996153e-05	0
+    Cl(r):	0.13743551	0.13745605	-2.0546003e-05	0
+    CmPitch:	-0.044228569	-0.044214844	-1.3725075e-05	0
+    CmRoll:	0.29103177	0.2911534	-0.00012163046	0
+    CmYaw:	-0.023721204	-0.0062159001	-0.017505304	0
+    Cs:	0.002363237	0.0023754584	-1.2221353e-05	0
+    Cs(f):	-0.022539585	-0.0050281709	-0.017511415	0
+    Cs(r):	0.024902822	0.0074036293	0.017499193	0
+
+    writing force and moment coefficient files.
+
+yPlus yPlus write:
+    writing field yPlus
+    patch wing y+ : min = 0.033203969, max = 1.1454981, average = 0.38821533
+wallShearStress wallShearStress write:
+    writing field wallShearStress
+    min/max(wing) = (-0.75511782 -3.6180516 -0.82798919), (0.9092234 0.19387925 0.79828029)
+runTimeControl convergence output:
+    runTimeControl: ClSettled averages:
+        ClMean: 0.18267587, delta: 0.0037379996
+
+    runTimeControl: CdSettled averages:
+        CdMean: 0.02293171, delta: 0.0097712192
+
+    Conditions not met
+
+End
+
+Finalising parallel run
+	User time (seconds): 66547.80
+	System time (seconds): 1769.35
+	Percent of CPU this job got: 1587%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 1:11:42
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 717812
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 162
+	Minor (reclaiming a frame) page faults: 83285181
+	Voluntary context switches: 1113214
+	Involuntary context switches: 201581
+	Swaps: 0
+	File system inputs: 1700255
+	File system outputs: 352
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

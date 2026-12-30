@@ -136,7 +136,7 @@ ADR-0015 is the authority for the Studio record, and it keeps the Notebook recor
 records. For those, read the `Envelope` record and the authorities that its comments name. The envelope has no
 record for a profile asset; a profile is carried inline in the source.
 
-**Delivery. Authority: Ruling 385 for "built", Ruling 310 for the platform.** The heading "not implemented here" at line
+**Delivery. Authority: Ruling 385 for "built", Ruling 310 for the platform, Ruling 387 for the two limits (the source is read-only in the Desktop, slice 2; only inline sections are built, slice 3).** The heading "not implemented here" at line
 107 and the words "both OSes" at line 108 no longer hold. The slices are built, on Windows only, within these limits:
 
 - **Slice 1.** Open, validate, inspect, save and reopen are built. The labelled fake analysis was a stand-in; nothing is

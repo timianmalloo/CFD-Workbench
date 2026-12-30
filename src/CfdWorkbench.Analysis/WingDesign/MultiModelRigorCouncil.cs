@@ -96,6 +96,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
     public const int MaxGoalSeekEvals = 8;
     public const int MaxGoalSeekWallSeconds = 300;
     public const string Redacted = "[REDACTED_IDENTITY]";
+    public const string RedactedClaim = "[REDACTED_CLAIM]";
     private const string KnowledgeQuery = "hydrofoil multi-section wing design principles cavitation tip lift";
     private const string FallbackText = "The council could not use this reply.";
 
@@ -153,6 +154,8 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         public required BlindCandidateId Blind { get; init; }
         public required int Generation { get; init; }
         public required IReadOnlyList<string> Authors { get; init; }
+        /// <summary>Seats that proposed the same hybrid as its author. They may review it, but not dismiss a veto on it.</summary>
+        public IReadOnlyList<string> Endorsers { get; init; } = [];
         public required WingStrategyProposal Parameters { get; init; }
         public required WingStrategyCandidateRecord Original { get; init; }
         public required WingStrategyCandidateRecord Record { get; set; }
@@ -494,17 +497,13 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         var hypotheses = new List<(Seat Seat, WingStrategyProposal Proposal, WingStrategyCandidateRecord Record)>();
         foreach (var call in opened.OrderBy(c => c.Seat.Index))
         {
-            if (call.Validation?.WingStrategy is not { } proposal) continue;
-            string? code = LintPeer([proposal.Thesis, proposal.FailureEdge, .. proposal.Assumptions ?? []]);
-            WingStrategyCandidateRecord? record = null;
-            if (code == null)
+            if (call.Validation?.WingStrategy is not { } raw) continue;
+            var proposal = RedactClaims(run, call.Seat, raw);
+            WingStrategyCandidateRecord record;
+            try { record = CouncilComputeBarrier.Compile(offline, run.Brief, proposal, options.StationCount, ct); }
+            catch (ContractError e)
             {
-                try { record = CouncilComputeBarrier.Compile(offline, run.Brief, proposal, options.StationCount, ct); }
-                catch (ContractError e) { code = e.Code; }
-            }
-            if (code != null || record == null)
-            {
-                Fact(run, "envelope-set-aside", run.Stage, Map(("seat", call.Seat.Id), ("code", code)));
+                Fact(run, "envelope-set-aside", run.Stage, Map(("seat", call.Seat.Id), ("code", e.Code)));
                 continue;
             }
             hypotheses.Add((call.Seat, proposal, record));
@@ -551,7 +550,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
             ("maxWorkers", Math.Max(1, Environment.ProcessorCount / 2))));
         Measure(run, finalists, GoalSeekEvals, adoptMeasuredBytes: true, ct);
 
-        // Stage 3 · DISCONFIRM (author ≠ reviewer for every author and co-author) ────────────────────────────────────
+        // Stage 3 · DISCONFIRM (author ≠ reviewer; an endorser may review) ───────────────────────────────────────────
         Enter(run, CouncilStageTemplates.Disconfirm, progress);
         var reviewPlan = new List<(Seat, StagePrompt)>();
         foreach (var seat in run.Seats.Where(s => s.Available))
@@ -568,6 +567,13 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         var findings = CollectFindings(run, reviewed);
         foreach (var f in finalists.Where(f => !f.Reviewed))
             Fact(run, "insufficient-review", run.Stage, Map(("candidate", f.Key), ("reason", "No independent reviewer replied.")));
+        foreach (var f in finalists.Where(f => f.Reviewed))
+        {
+            string[] reviewers = [.. reviewed.Where(c => c.Validation?.WingCouncilReview != null && c.Targets.Contains(f)).Select(c => c.Seat.Id)];
+            if (reviewers.All(f.Endorsers.Contains))
+                Fact(run, "endorser-review", run.Stage, Map(("candidate", f.Key), ("reviewers", reviewers.Select(r => (object?)r).ToList()),
+                    ("reason", "Every reviewer of this wing also endorsed it.")));
+        }
         var repairs = Repair(run, finalists, findings, ct);
         if (QuorumLost(run)) return FallbackBelowQuorum(run, round1.Select(c => (SeatOf(run, c.Authors[0]), c.Original)).ToList());
 
@@ -575,10 +581,9 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         Enter(run, CouncilStageTemplates.Converge, progress);
         var pool = finalists.Concat(repairs).ToList();
         var review = await ConvergeAsync(run, pool, findings, progress, ct).ConfigureAwait(false);
-        if (review.Review == null)
-            return Seal(run, CouncilOutcome.StoppedByRefusal, null, review.Code ?? "WING-COUNCIL-NO-CONVERGENCE",
-                "No admissible convergence reply. Completed evidence is kept.");
-        return Adjudicate(run, pool, findings, review.Review, review.Coordinator);
+        ct.ThrowIfCancellationRequested(); // a cancel during the reply callback ends the run before a pick exists
+        string? missingCode = review.Review == null ? review.Code ?? "WING-COUNCIL-NO-CONVERGENCE" : null;
+        return Adjudicate(run, pool, findings, review.Review, review.Coordinator, missingCode);
     }
 
     private void Enter(Run run, string stage, IProgress<CouncilProgressUpdate>? progress, string? consoleLine = null)
@@ -718,7 +723,8 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
             {
                 r.ReceiptId, r.Dimension, CouncilContextPacketBuilder.Sig(r.Value), r.Unit, CouncilContextPacketBuilder.Sig(r.Threshold),
                 r.Comparator, r.Crossed
-            }).ToList()))).ToList());
+            }.Concat(r.Station == null && r.Reason == null ? [] : r.Reason == null ? [r.Station] : new object?[] { r.Station, r.Reason })
+                .ToList()).ToList()))).ToList());
 
     private static IReadOnlyList<UntrustedExcerpt> Fences(IEnumerable<Candidate> candidates) =>
         candidates.SelectMany(c => c.PeerText.Select(p => new UntrustedExcerpt("peer", $"{c.Ascii}-{p.Field}", p.Text))).ToArray();
@@ -739,7 +745,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
     {
         var crossed = c.Receipts.FirstOrDefault(r => r.Crossed == true && r.Value != null && r.Threshold != null);
         if (crossed != null)
-            return FormattableString.Invariant($"{crossed.Metric.Replace('-', ' ')} at {crossed.Point}: {crossed.Value:0.####} {crossed.Unit} {crossed.Comparator} {crossed.Threshold:0.####} {crossed.Unit}");
+            return CrossedText(crossed);
         // Keep free text out of the blind prompt, even when the solver has no measured row.
         if (forPrompt)
         {
@@ -753,6 +759,18 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
             : reason;
     }
 
+    /// <summary>The point of a per-speed row as text: 9p5kn reads 9.5 kn.</summary>
+    private static string SpeedText(string point) => point[..^2].Replace('p', '.') + " kn";
+
+    private static string CrossedText(CouncilComputeReceipt r)
+    {
+        // Only a per-speed row has a station.
+        string point = r.Station == null ? r.Point : $"{SpeedText(r.Point)}, {r.Station}";
+        return r.Threshold is { } limit
+            ? FormattableString.Invariant($"{r.Metric.Replace('-', ' ')} at {point}: {r.Value:0.####} {r.Unit} {r.Comparator} {limit:0.####} {r.Unit}")
+            : FormattableString.Invariant($"{r.Metric.Replace('-', ' ')} at {point}: {r.Value:0.####} {r.Unit} is outside the admitted range");
+    }
+
     /// <summary>Strip provider and model identity from forwarded peer prose before it is fenced.</summary>
     private static string Scrub(Run run, string? text)
     {
@@ -760,6 +778,22 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         foreach (var seat in run.Seats)
             s = s.Replace(seat.Spec.ModelId.Value, Redacted, StringComparison.OrdinalIgnoreCase);
         return IdentityRegex.Replace(s, Redacted);
+    }
+
+    /// <summary>
+    /// Replace each Stage 1 text that makes a forbidden claim before anything stores or forwards it (P4). The catalog ids are
+    /// not a claim, so the design still compiles. The whole text goes: the rest of it may rest on the claim.
+    /// </summary>
+    private static WingStrategyProposal RedactClaims(Run run, Seat seat, WingStrategyProposal p)
+    {
+        static string? Clean(string? text) => LintPeer([text]) == null ? text : RedactedClaim;
+        var fields = new List<object?>();
+        if (LintPeer([p.Thesis]) != null) fields.Add("thesis");
+        if (LintPeer(p.Assumptions ?? []) != null) fields.Add("assumptions");
+        if (LintPeer([p.FailureEdge]) != null) fields.Add("failureEdge");
+        if (fields.Count == 0) return p;
+        Fact(run, "claim-redacted", run.Stage, Map(("seat", seat.Id), ("code", "lab01-forbidden-claim"), ("fields", fields)));
+        return p with { Thesis = Clean(p.Thesis), FailureEdge = Clean(p.FailureEdge), Assumptions = p.Assumptions?.Select(a => Clean(a)!).ToArray() };
     }
 
     private static string? LintPeer(IEnumerable<string?> texts)
@@ -1125,7 +1159,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
                 ("refusalCode", m.RefusalCode), ("refusalReason", Scrub(run, m.RefusalReason)), ("sourceBlake3", c.Record.SourceBlake3),
                 ("rows", c.Receipts.Select(r => (object?)Map(("id", r.ReceiptId), ("dimension", r.Dimension), ("metric", r.Metric),
                     ("value", Num(r.Value)), ("unit", r.Unit), ("threshold", Num(r.Threshold)), ("comparator", r.Comparator),
-                    ("crossed", r.Crossed))).ToList())));
+                    ("crossed", r.Crossed), ("station", r.Station), ("reason", r.Reason))).ToList())));
         }
     }
 
@@ -1177,17 +1211,20 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
             }
             accepted.Add((call.Seat, p, record));
         }
-        // Identical hybrids merge (same section triple, outline and arch), recording every author in roster order.
+        // Identical hybrids merge (same section triple, outline and arch). The first seat in roster order is the author; the
+        // others endorse it, so an agreed wing still has somebody who may review it.
         var groups = accepted.GroupBy(a => Signature(a.Record)).ToList();
         var ids = CouncilComputeBarrier.BlindIds(groups.Count, run.Seed, 2);
         var hybrids = groups.Select((g, i) =>
         {
             var first = g.First();
-            if (g.Count() > 1)
-                Fact(run, "merge", run.Stage, Map(("signature", g.Key), ("authors", g.Select(x => (object?)x.Seat.Id).ToList())));
+            string[] endorsers = [.. g.Skip(1).Select(x => x.Seat.Id)];
+            if (endorsers.Length > 0)
+                Fact(run, "merge", run.Stage, Map(("signature", g.Key), ("authors", new List<object?> { first.Seat.Id }),
+                    ("endorsers", endorsers.Select(e => (object?)e).ToList())));
             return new Candidate
             {
-                Blind = ids[i], Generation = 2, Authors = g.Select(x => x.Seat.Id).Distinct().ToArray(), Parameters = first.Proposal,
+                Blind = ids[i], Generation = 2, Authors = [first.Seat.Id], Endorsers = endorsers, Parameters = first.Proposal,
                 Original = first.Record, Record = first.Record, PeerText = PeerTexts(run, first.Proposal)
             };
         }).OrderBy(c => c.Blind).ToList();
@@ -1344,18 +1381,23 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         return (null, coordinator, code);
     }
 
+    /// <param name="missingCode">Why there is no coordinator review; null when there is one. Local rules decide either way.</param>
     private CouncilRunResult Adjudicate(Run run, IReadOnlyList<Candidate> pool, IReadOnlyList<Finding> findings,
-        WingCouncilReviewProposal review, Seat? coordinator)
+        WingCouncilReviewProposal? review, Seat? coordinator, string? missingCode)
     {
-        var rulings = review.Adjudications ?? [];
+        if (missingCode != null)
+            Fact(run, "adjudication-missing", run.Stage, Map(("coordinator", coordinator?.Id), ("refusal", missingCode),
+                ("reason", "The coordinator did not adjudicate. Local rules decided the pick.")));
+        var rulings = review?.Adjudications ?? [];
         bool coi = false;
         foreach (var f in findings)
         {
             var ruling = rulings.FirstOrDefault(r => r.FindingId == f.Id);
             bool coordinatorIsAuthor = coordinator != null && f.Target.Authors.Contains(coordinator.Id);
+            bool conflicted = coordinatorIsAuthor || coordinator != null && f.Target.Endorsers.Contains(coordinator.Id);
             string? refusal = ruling == null
-                ? (f.Evidence.Standing ? "WING-COUNCIL-UNSUPPORTED-RULING" : null)
-                : CouncilReviewVerifier.RefusalFor(ruling, coordinatorIsAuthor, f.Evidence.ReceiptSupportsVeto, f.ClearedOnChild == true);
+                ? (f.Evidence.Standing ? missingCode ?? "WING-COUNCIL-UNSUPPORTED-RULING" : null)
+                : CouncilReviewVerifier.RefusalFor(ruling, conflicted, f.Evidence.ReceiptSupportsVeto, f.ClearedOnChild == true);
             coi |= refusal == "WING-COUNCIL-COI-DISMISSAL";
             Fact(run, "adjudication", run.Stage, Map(("finding", f.Id), ("verdict", ruling?.Verdict.ToString()),
                 ("accepted", ruling != null && refusal == null), ("refusal", refusal), ("coordinatorIsAuthor", coordinatorIsAuthor),
@@ -1372,31 +1414,44 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         }
 
         // Disposition follows evidence: guarded, independently reviewed, no standing veto; a child must clear every
-        // supported veto of its parent at the same measurement coordinates.
-        bool Eligible(Candidate c, out string reason)
+        // supported veto of its parent at the same measurement coordinates. A crossed receipt rules a wing out whether or
+        // not a reviewer cited it (FR-198). A flown speed with no cavitation value does the same.
+        bool Eligible(Candidate c, out string reason, out string? citation)
         {
             reason = "eligible";
+            citation = null;
             var reviewedBy = c.Parent ?? c;
             if (!c.Feasible) reason = "Steady trim or physical limit failed. " + FeasibilityGap(run, c);
             else if (!reviewedBy.Reviewed) reason = "insufficient independent review";
             else if (c.Parent == null && findings.Any(f => f.Target == c && f.Evidence.Standing)) reason = "standing HardVeto";
             else if (c.Parent != null && findings.Any(f => f.Target == c.Parent && f.Evidence.Standing && f.ClearedOnChild != true))
                 reason = "a parent HardVeto is not cleared";
+            else if (c.Receipts.FirstOrDefault(r => CouncilComputeBarrier.Blocks(r.Dimension, r.Comparator, r.Crossed)) is { } crossed)
+            {
+                reason = "crossed receipt: " + CrossedText(crossed);
+                citation = crossed.ReceiptId;
+            }
+            else if (c.Receipts.FirstOrDefault(r => CouncilComputeBarrier.LacksCavitationValue(r.Metric, r.Value)) is { } missing)
+            {
+                reason = $"cavitation not computed at {SpeedText(missing.Point)}: {missing.Reason ?? "not recorded"}";
+                citation = missing.ReceiptId;
+            }
             return reason == "eligible";
         }
         var eligible = new List<Candidate>();
         foreach (var c in pool)
         {
-            bool ok = Eligible(c, out string reason);
+            bool ok = Eligible(c, out string reason, out string? citation);
             if (ok) eligible.Add(c);
-            else Fact(run, "disposition", run.Stage, Map(("candidate", c.Key), ("disposition", "ruled-out"), ("reason", reason)));
+            else Fact(run, "disposition", run.Stage, Map(("candidate", c.Key), ("disposition", "ruled-out"), ("reason", reason),
+                ("citation", citation)));
         }
         var order = CouncilComputeBarrier.ParetoOrder(eligible.Select(c => (c.Measured!, c.Slug)).ToArray())
             .Select(i => eligible[i]).ToList();
-        var proposed = review.ProposedOrder?.Select(CouncilComputeBarrier.Display).ToList() ?? [];
+        var proposed = review?.ProposedOrder?.Select(CouncilComputeBarrier.Display).ToList() ?? [];
         Fact(run, "order", run.Stage, Map(("deterministic", order.Select(c => (object?)c.Display).ToList()),
             ("proposed", proposed.Select(p => (object?)p).ToList()),
-            ("coordinatorOrderAgrees", proposed.Take(order.Count).SequenceEqual(order.Select(c => c.Display))),
+            ("coordinatorOrderAgrees", review == null ? null : proposed.Take(order.Count).SequenceEqual(order.Select(c => c.Display))),
             ("overriddenBy", coi ? "WING-COUNCIL-COI-DISMISSAL" : null)));
         for (int i = 0; i < order.Count; i++)
             Fact(run, "disposition", run.Stage, Map(("candidate", order[i].Key),

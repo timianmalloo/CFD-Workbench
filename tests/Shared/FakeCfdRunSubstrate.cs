@@ -46,7 +46,13 @@ internal sealed class FakeCfdRunSubstrate : ICfdRunSubstrate
     /// <summary>Set: the solve step ends with code 1 and this reason, as the WSL substrate names a failed step after the solver (FR-114).</summary>
     public string? SolveFailureReason { get; init; }
     /// <summary>What the solve step captured from the solver; empty is an output that was lost (FR-210).</summary>
-    public string SolveOutput { get; init; } = "Build  : _bd2b6720-20260127\nDisallowing user-supplied system call operations\nEnd\n";
+    public string SolveOutput { get; init; } = SolverLog(500) + "End\n";
+
+    /// <summary>A v2512 solver log read up to an iteration: the banner, then each iteration's opening and closing line.</summary>
+    internal static string SolverLog(int iterations) =>
+        "Build  : _bd2b6720-20260127\nDisallowing user-supplied system call operations\n" + string.Concat(Enumerable.Range(1, iterations)
+            .Select(i => string.Create(CultureInfo.InvariantCulture, $"Time = {i}\n\nExecutionTime = {i} s  ClockTime = {i} s\n\n")));
+
     /// <summary>What the mesh step captured; every mesh route ends in checkMesh, which prints the solver's build (FR-213).</summary>
     public string MeshOutput { get; init; } = "Build  : _bd2b6720-20260127\nDisallowing user-supplied system call operations\n";
     /// <summary>The mesh step's exit code.</summary>

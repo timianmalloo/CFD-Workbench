@@ -12,7 +12,10 @@ if (args is not [("foam-cpu" or "foam-petsc-cpu" or "foam-gpu"), ("trace" or "fu
     || !Guid.TryParseExact(args[2], "N", out var token))
     return 2;
 
-const string Distro = "cfdw-openfoam2512";
+string Distro = CfdWorkbench.Core.SolverSetup.RouteCatalogue.QualifiedWslDistro(
+    (await new CfdWorkbench.Analysis.SolverSetup.WindowsHostSurveyProbe().SurveyAsync(CancellationToken.None)).WslDistros)
+    ?? throw new InvalidDataException("no qualified WSL 2 distro");
+Console.Error.WriteLine("distro " + Distro);
 const string ExpectedKey = "e6fe402c75538b22554da129d50ace3917d3676f53d66b3608d064790a927c70";
 const string ExpectedMesh = "aa85c0ded24393c56dc98a9802544e212de05e911fb870222858f2153fa8d0df";
 const string ExpectedModel = "fae7bcf77924e44f8b803c02e505d338ebd2e699f06baf289c8f99389ac324f8";
@@ -44,7 +47,7 @@ foreach (var (name, data) in geometry)
     Check(Identity.Blake3(await File.ReadAllBytesAsync(Path.Combine(path, name))) == Identity.Blake3(data), "geometry");
 
 var mesh = await substrate.ExecuteStepAsync(new SubstrateStepRequest(key, path, stage.HomeDirectory,
-    CfdBackendKind.OpenFoamEsi, SubstrateStepKind.Mesh), timer.Token);
+    CfdBackendKind.OpenFoamEsi, SubstrateStepKind.Mesh, RootChordMeters: section.ChordMeters), timer.Token);
 Check(mesh.ExitCode == 0 && !mesh.TimedOut && !mesh.Cancelled && mesh.CheckMesh?.Cells == 75078, "mesh");
 var observed = mesh.ObservedMeshMetrics ?? throw new InvalidDataException("missing observed metrics");
 var options = new MeshGateOptions(model.WallTreatment);

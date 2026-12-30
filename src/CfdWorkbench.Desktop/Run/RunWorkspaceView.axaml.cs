@@ -645,8 +645,9 @@ public partial class RunWorkspaceView : UserControl
             WindowUiText.Text = string.Create(CultureInfo.InvariantCulture,
                 $"Half-bands U_I: {(isSection ? "Cl" : "CL")} {summary.ClHalfBandUi:0.0e+00} / {(isSection ? "Cd" : "CD")} {summary.CdHalfBandUi:0.0e+00} (W={summary.AveragingWindowIterations})");
             DriftToComeText.Text = DriftToCome(summary, isSection);
-            TurbulenceBoundingText.Text = string.Create(CultureInfo.InvariantCulture,
-                $"Turbulence bounding: {summary.TurbulenceBoundingCountInWindow} event(s)");
+            TurbulenceBoundingText.Text = summary.TurbulenceBoundingCountInWindow is { } bounded
+                ? string.Create(CultureInfo.InvariantCulture, $"Turbulence bounding: {bounded} event(s)")
+                : "Turbulence bounding: Not recorded";
 
             if (!isSection && run is not null && run.Reference.SRef > 0 && double.IsFinite(run.Op.Speed) && run.Op.Speed > 0)
             {
