@@ -255,6 +255,17 @@ internal static class CfdRunVerb
     /// <summary>S-03a (Ruling 400): the SU2 emitter writes a wing case only.</summary>
     private const string Su2SectionRefused = "SU2 has no 2D section case here. Emit the section with --backend openfoam, or the wing with --backend su2."; // COPY-2009
 
+    /// <summary>The folder, then what a step wrote in it.</summary>
+    private const string EmitOverResults =
+        "The folder {0} holds the results of a run ({1}), and a new case beside them would take them for its own. Nothing was written. Name a new folder with --out."; // COPY-2041
+
+    /// <summary>The first thing in the folder that a mesh or a solve wrote, or null. Emit writes none of them.</summary>
+    private static string? ResultIn(string folder) => !Directory.Exists(folder) ? null : Directory.EnumerateFileSystemEntries(folder).Select(e => Path.GetFileName(e)!).Order(StringComparer.Ordinal)
+        .FirstOrDefault(name => name == "postProcessing" || name.StartsWith("processor", StringComparison.Ordinal) || name.StartsWith("log.", StringComparison.Ordinal)
+            || name is CfdRunLog.FileName or "history.csv" or "surface_flow.csv" or "restart_flow.dat"
+            || double.TryParse(name, NumberStyles.Float, CultureInfo.InvariantCulture, out double time) && time > 0)
+        ?? (Directory.Exists(Path.Combine(folder, "constant", "polyMesh")) ? "constant/polyMesh" : null);
+
     private static async Task<int> EmitAsync(
         string input,
         CfdBackendKind backend,
@@ -278,6 +289,7 @@ internal static class CfdRunVerb
             ? OpenFoamCaseEmitter.EmitCaseFiles(model)
             : Su2CaseEmitter.EmitConfigFiles(model);
 
+        if (ResultIn(outDir) is { } result) throw new ContractError("CFD-EMIT-RESULTS", string.Format(CultureInfo.InvariantCulture, EmitOverResults, Path.GetFullPath(outDir), result));
         Directory.CreateDirectory(outDir);
         foreach (var (rel, content) in files)
         {
@@ -410,7 +422,9 @@ internal static class CfdRunVerb
         (model, var identity) = await FolderCaseAsync(backend, caseDir, model, cancellation);
         string meshHash = model.ComputeMeshHash();
 
-        string logPath = Path.Combine(caseDir, "log.simpleFoam");
+        // The product solves a case with a decomposeParDict under mpirun, and a log has the name of its program. One solved by hand can have the other.
+        string logPath = Path.Combine(caseDir, "log.mpirun");
+        if (!File.Exists(logPath) || !File.Exists(Path.Combine(caseDir, StructuredCase.DecomposeParDictPath))) logPath = Path.Combine(caseDir, "log.simpleFoam");
         string? solverLog = File.Exists(logPath) ? await ReadTextAsync(logPath, cancellation) : null;
         var harvested = backend == CfdBackendKind.OpenFoamEsi
             ? CfdOutputHarvester.HarvestOpenFoam(caseDir, runId, meshHash, model, solverLog)

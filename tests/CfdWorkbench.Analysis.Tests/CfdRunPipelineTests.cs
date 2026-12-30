@@ -419,11 +419,13 @@ internal static class CfdRunPipelineTests
             var model = BuildSampleModel(session);
             var fresh = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { OnSolveOutputs = WriteSamplePolyMesh };
             var run = new CfdCasePipelineService(session, fresh).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
-            string caseDir = fresh.LastCaseDirectory!, rank0 = Path.Combine(caseDir, "processor0"), rank1 = Path.Combine(caseDir, "processor1");
+            string caseDir = fresh.LastCaseDirectory!, rank0 = Path.Combine(caseDir, "processor0"), rank1 = Path.Combine(caseDir, "processor1"), last = Path.Combine(caseDir, "processor" + (StructuredCase.Ranks - 1));
+            string[] ranks = [.. Enumerable.Range(0, StructuredCase.Ranks).Select(i => Path.Combine(caseDir, "processor" + i))];
 
             void Whole()
             {
-                foreach (string rank in new[] { rank0, rank1 })
+                foreach (string extra in Directory.GetDirectories(caseDir, "processor*").Except(ranks)) Directory.Delete(extra, recursive: true);
+                foreach (string rank in ranks)
                 {
                     if (Directory.Exists(rank)) Directory.Delete(rank, recursive: true);
                     CfdRunFakes.WriteValidOpenFoamCheckpoint(rank, "500");
@@ -459,17 +461,24 @@ internal static class CfdRunPipelineTests
             Refused("a cut file below the time directory", "processor0/500/uniform/time", () => Cut(Path.Combine(rank0, "500", "uniform", "time")));
             Refused("a field that one rank does not have", "processor1/500", () => File.Delete(Path.Combine(rank1, "500", "nuTilda")));
             Refused("a time that one rank does not have", "processor1", () => Directory.Delete(Path.Combine(rank1, "500"), recursive: true));
-            Refused("a newer whole time on every rank", "processor0", () => { foreach (string rank in new[] { rank0, rank1 }) CfdRunFakes.WriteValidOpenFoamCheckpoint(rank, "600"); });
-            Refused("a rank that is gone", "processor1", () => Directory.Move(rank1, Path.Combine(caseDir, "processor2")));
-            Directory.Delete(Path.Combine(caseDir, "processor2"), recursive: true);
+            Refused("a newer whole time on every rank", "processor0", () => { foreach (string rank in ranks) CfdRunFakes.WriteValidOpenFoamCheckpoint(rank, "600"); });
+            Refused("a rank that is gone", "processor1", () => Directory.Delete(rank1, recursive: true));
+            // The solver starts on the ranks the case was cut for, so the folders are counted against that and not against each other.
+            Refused("the last rank is gone", "16", () => Directory.Delete(last, recursive: true));
+            Refused("one rank too many", "16", () => CfdRunFakes.WriteValidOpenFoamCheckpoint(Path.Combine(caseDir, "processor16"), "500"));
+            Refused("the ranks in one folder", "16", () =>
+            {
+                foreach (string rank in ranks) Directory.Delete(rank, recursive: true);
+                Directory.CreateDirectory(Path.Combine(caseDir, "processors16"));
+            });
 
             Whole();
             var whole = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
             new CfdCasePipelineService(session, whole).ResumeFromCheckpointAsync(model, run, caseDir).GetAwaiter().GetResult();
-            Equal(true, whole.SolveStepExecuted, "two whole ranks resume");
+            Equal(true, whole.SolveStepExecuted, "whole ranks resume");
 
             // A case solved on one rank has no processor folders: the solver goes on from the case's own time directory.
-            foreach (string rank in new[] { rank0, rank1 }) Directory.Delete(rank, recursive: true);
+            foreach (string rank in ranks) Directory.Delete(rank, recursive: true);
             string p = Path.Combine(caseDir, "500", "p"), kept = File.ReadAllText(p);
             Cut(p);
             AssertContractError("CFD-RESUME-RANKS", () => new CfdCasePipelineService(session, whole).ResumeFromCheckpointAsync(model, run, caseDir).GetAwaiter().GetResult());

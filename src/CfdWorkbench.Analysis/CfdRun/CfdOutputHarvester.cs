@@ -45,12 +45,16 @@ public static class CfdOutputHarvester
     // simpleFoam's own last line, also when its runTimeControl stop rule ended it (seven stored v2512 logs). mpirun and GNU time write after it.
     private static readonly Regex EndRegex = new(@"^End\r?$", RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
-    /// <summary>The code of a case whose newest written time is older than its last force row (T-03c).</summary>
+    /// <summary>The code of a case whose newest written time is not the time its tables end at (T-03c).</summary>
     public const string StaleTimeCode = "CFD-HARVEST-STALE-TIME";
 
-    /// <summary>The newest written time, then the time of the last force row.</summary>
+    /// <summary>The newest written time, then what ends at another time, and that time.</summary>
     public const string StaleTimeFormat =
-        "The newest written time is {0}, but the forces go on to {1}: the solver stopped between two writes, so its fields and its forces are not one result. Run the case again."; // COPY-2010
+        "The newest written time is {0}, but the {1} end at {2}, so the files are not one result. Run the case again."; // COPY-2010
+
+    /// <summary>The field, by its path in the case.</summary>
+    public const string FinalFieldFormat =
+        "The solver's last written field {0} is missing or cut short, so there is no whole result. Run the case again."; // COPY-2040
 
     public static string ComputeFileBlake3(string path) => Identity.Blake3(ReadAllBytesShared(path));
 
@@ -73,25 +77,35 @@ public static class CfdOutputHarvester
             throw new ContractError("CFD-NO-OUTPUTS", Labels.CfdNoOutputs);
 
         int filesParsed = 0;
+        // A solve that ends by itself writes its last iteration, and every table ends there (47 whole stored v2512 cases, read 2026-12-30).
+        double finalTime = double.Parse(finalTimeDir, NumberStyles.Float, CultureInfo.InvariantCulture);
+        void EndsAtFinalTime(string what, double time)
+        {
+            if (time != finalTime) throw new ContractError(StaleTimeCode, string.Format(CultureInfo.InvariantCulture, StaleTimeFormat, finalTimeDir, what, time));
+        }
 
         // 1. forceCoeffs
         string coeffPath = FindLatestPostProcessingFile(caseDir, "forceCoeffs", "coefficient.dat")
             ?? throw new ContractError("CFD-NO-OUTPUTS", "Missing postProcessing/forceCoeffs/<t>/coefficient.dat.");
         var (clSeries, cdSeries, cmSeries, lastForceTime) = ParseForceCoeffs(coeffPath);
         filesParsed++;
-        if (double.Parse(finalTimeDir, NumberStyles.Float, CultureInfo.InvariantCulture) < lastForceTime)
-            throw new ContractError(StaleTimeCode, string.Format(CultureInfo.InvariantCulture, StaleTimeFormat, finalTimeDir, lastForceTime));
+        EndsAtFinalTime("forces", lastForceTime);
+        foreach (string field in model.TurbulenceModel == TurbulenceModelKind.KOmegaSst ? new[] { "U", "p", "k", "omega" } : ["U", "p", "nuTilda"])
+            if (Path.Combine(caseDir, finalTimeDir, field) is var written && !(HasValidFoamHeader(written) && CfdResumeGate.EndsAsWritten(written)))
+                throw new ContractError("CFD-NO-OUTPUTS", string.Format(CultureInfo.InvariantCulture, FinalFieldFormat, finalTimeDir + "/" + field));
 
         // 2. solverInfo
         string solverInfoPath = FindLatestPostProcessingFile(caseDir, "solverInfo", "solverInfo.dat")
             ?? throw new ContractError("CFD-NO-OUTPUTS", "Missing postProcessing/solverInfo/<t>/solverInfo.dat.");
         var (eqResiduals, lastResidualTime) = ParseSolverInfo(solverInfoPath);
+        EndsAtFinalTime("residuals", lastResidualTime);
         filesParsed++;
 
         // 3. yPlus
         string yPlusPath = FindLatestPostProcessingFile(caseDir, "yPlus", "yPlus.dat")
             ?? throw new ContractError("CFD-NO-OUTPUTS", "Missing postProcessing/yPlus/<t>/yPlus.dat.");
         var (yMin, yMax, yMean, yP95, yTime) = ParseYPlus(yPlusPath);
+        EndsAtFinalTime("y+ values", yTime);
         string yP95Basis = yP95 is null ? YPlusP95Bases.Max : YPlusP95Bases.Table;
         filesParsed++;
         if (yP95 is null && FindSurfaceSampleAt(caseDir, "wingYPlus", yTime) is { } yPlusFaces)
@@ -106,13 +120,13 @@ public static class CfdOutputHarvester
         bool hasWallShearStress = false;
         if (wssPath is not null)
         {
-            ValidateWallShearStress(wssPath);
+            EndsAtFinalTime("wall shear stresses", ParseWallShearStressTime(wssPath));
             hasWallShearStress = true;
             filesParsed++;
         }
 
         // 5. Evaluate the DR-F2-1 residual criterion over the whole force history
-        var (boundingCount, logReadTo) = CountTurbulenceBounding(solverLog, Math.Max(lastForceTime, lastResidualTime));
+        var (boundingCount, logReadTo) = CountTurbulenceBounding(solverLog, finalTime);
 
         var summary = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(
             EquationInitialResiduals: eqResiduals,
@@ -126,13 +140,14 @@ public static class CfdOutputHarvester
             TurbulenceBoundingCountInWindow: boundingCount,
             // Steady SIMPLE: time is the iteration. The last time, not the row count, says whether the solve hit endTime (lens F2).
             RanToIterationLimit: clSeries.Count >= model.MaxIterations ||
-                                 double.Parse(finalTimeDir, NumberStyles.Float, CultureInfo.InvariantCulture) >= model.MaxIterations));
+                                 finalTime >= model.MaxIterations));
 
         // 6. Harvest wingSurface .raw evidence if present: one record per file at the latest time, because v2512 writes one
         // file per field (p_wing.raw, wallShearStress_wing.raw) (CFD lens F4).
         var evidence = new List<FieldEvidenceRecord>();
         foreach (string surfaceFile in FindLatestSurfaceSamples(caseDir, "wingSurface"))
         {
+            EndsAtFinalTime("surface samples", double.Parse(Path.GetFileName(Path.GetDirectoryName(surfaceFile))!, NumberStyles.Float, CultureInfo.InvariantCulture));
             evidence.Add(ParseSurfaceSample(caseDir, surfaceFile, runId, meshHash, hasWallShearStress, model.TurbulenceModel == TurbulenceModelKind.KOmegaSst));
             filesParsed++;
         }
@@ -433,15 +448,16 @@ public static class CfdOutputHarvester
         return faces[^1].YPlus;
     }
 
-    private static void ValidateWallShearStress(string path)
+    private static double ParseWallShearStressTime(string path)
     {
         var (headers, rows) = ParseWhitespaceTable(path, "wallShearStress.dat");
-        RequireColumn(headers, "Time", "wallShearStress.dat");
+        int timeIdx = RequireColumn(headers, "Time", "wallShearStress.dat");
         RequireColumn(headers, "patch", "wallShearStress.dat");
         RequireColumn(headers, "min", "wallShearStress.dat");
         RequireColumn(headers, "max", "wallShearStress.dat");
         if (rows.Count == 0)
             throw new ContractError("CFD-NO-OUTPUTS", "wallShearStress.dat contains no data rows.");
+        return ParseDouble(rows[^1][timeIdx], "wallShearStress.dat", "Time");
     }
 
     private static FieldEvidenceRecord ParseSurfaceSample(

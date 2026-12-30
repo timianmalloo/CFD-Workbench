@@ -742,6 +742,9 @@ internal static class StructuredWingMeshTests
         // Every line of the kind must be read, and checkMesh writes one only where it found some.
         const string openLine = "number of open cells 21", pyramids = "***Error in face pyramids: 34 faces";
         Equal(34, OpenFoamMeshLog.ParseCheckMesh(stored).InvalidFaces, "face pyramids in the stored v2512 log");
+        const string zeroLine = "\n ***Zero or negative face area detected.  Minimum area: 0\n  <<Writing 12 zero area faces to set zeroAreaFaces\n";
+        Equal(0, OpenFoamMeshLog.ParseCheckMesh(stored).ZeroAreaFaces, "no zero-area face in the stored v2512 log");
+        Equal(12, OpenFoamMeshLog.ParseCheckMesh(stored + zeroLine).ZeroAreaFaces, "zero-area faces as v2512's source writes them");
         string withoutOpen = System.Text.RegularExpressions.Regex.Replace(stored, @"[^\n]*\*\*\*Open cells[^\n]*\n", "");
         foreach (var (what, text) in new[]
         {
@@ -750,6 +753,11 @@ internal static class StructuredWingMeshTests
             ("an open-cells line that says 0", stored.Replace(openLine, "number of open cells 0", StringComparison.Ordinal)),
             ("an open-cells line in another case", stored.Replace("***Open cells found, max", "***Open Cells found; max", StringComparison.Ordinal)),
             ("non closed cells written to a set and no open-cells line", withoutOpen),
+            // v2512 (primitiveMeshCheck.C:282, checkGeometry.C:662) gives the zero-area count in the line that names the set, never in the failure line.
+            ("zero-area faces with no count", stored + "\n ***Zero or negative face area detected.  Minimum area: 0\n"),
+            ("zero-area faces with a count of 0", stored + zeroLine.Replace("12", "0", StringComparison.Ordinal)),
+            ("zero-area faces with a count over int", stored + zeroLine.Replace("12", "99999999999", StringComparison.Ordinal)),
+            ("zero-area faces written to a set and no failure line", stored + "\n  <<Writing 12 zero area faces to set zeroAreaFaces\n"),
             ("a face-pyramid count that is a word", stored.Replace(pyramids, "***Error in face pyramids: some faces", StringComparison.Ordinal)),
             ("a face-pyramid count of 0", stored.Replace(pyramids, "***Error in face pyramids: 0 faces", StringComparison.Ordinal)),
             ("a face-pyramid count over int", stored.Replace(pyramids, "***Error in face pyramids: 99999999999 faces", StringComparison.Ordinal)),

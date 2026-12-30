@@ -22,6 +22,7 @@ internal static class CfdHarvesterTests
         Check("Harvester_DrF21_BoundingAndWallShearStressAbsence", Harvester_BoundingAndWssAbsence);
         Check("Harvester_NoLogOrNoEndLine_CriterionNotMet", Harvester_NoLogOrNoEndLine);
         Check("Harvester_NewestTimeOlderThanTheLastForceRow_Refused", Harvester_StaleTimeDirectory);
+        Check("Harvester_FinalFieldsNotWhole_OrATableOfAnotherTime_Refused", Harvester_FinalFieldsAndTimes);
         Check("Harvester_IterationLimit_NeverConverged", Harvester_IterationLimit_NeverConverged);
         Check("Harvester_Fr074History_StillDriftingAtTheOldStop_SettledAtTheNew", Harvester_DriftOnARealHistory);
         Check("Harvester_V2512SurfaceFiles_PressureAndWallShearStress", Harvester_V2512SurfaceFiles);
@@ -114,6 +115,63 @@ internal static class CfdHarvesterTests
         }
     }
 
+    /// <summary>
+    /// The completion oracle over the files: a log that says End and whole tables do not make a result of a final time whose fields are gone or cut
+    /// short, and every table ends at that time (47 whole stored v2512 cases do, read 2026-12-30).
+    /// </summary>
+    private static void Harvester_FinalFieldsAndTimes()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "cfdw-harv-final-" + Guid.NewGuid().ToString("N")), root = dir + "-run";
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var model = CfdRunPipelineTests.BuildSampleModel(session, CfdBackendKind.OpenFoamEsi);
+            string log = FakeCfdRunSubstrate.SolverLog(500) + "End\n";
+            string Answer(Action<string> damage)
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+                CfdRunFakes.WriteValidOpenFoamOutputs(dir, "500");
+                damage(dir);
+                try { return "criterion met: " + CfdOutputHarvester.HarvestOpenFoam(dir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), model, log).ResidualSummary.CriterionMet; }
+                catch (ContractError e) { return e.Code + " " + e.Reason; }
+            }
+            static void Empty(string d) { foreach (string file in Directory.GetFiles(Path.Combine(d, "500"))) File.Delete(file); }
+            static Action<string> EndsAt(string time, string table) => d =>
+            {
+                string path = Path.Combine(d, "postProcessing", table);
+                File.WriteAllText(path, File.ReadAllText(path).Replace("\n500\t", "\n" + time + "\t", StringComparison.Ordinal));
+            };
+            var wrong = new List<string>();
+            void Refused(string what, string code, string names, Action<string> damage)
+            {
+                string answer = Answer(damage);
+                if (!answer.StartsWith(code + " ", StringComparison.Ordinal) || !answer.Contains(names, StringComparison.Ordinal)) wrong.Add($"{what}: {answer}");
+            }
+            Equal("criterion met: True", Answer(_ => { }), "the whole files");
+            Refused("an empty final time", "CFD-NO-OUTPUTS", "500", Empty);
+            Refused("no pressure", "CFD-NO-OUTPUTS", "500/p", d => File.Delete(Path.Combine(d, "500", "p")));
+            Refused("no turbulence field of the model", "CFD-NO-OUTPUTS", "500/nuTilda", d => File.Move(Path.Combine(d, "500", "nuTilda"), Path.Combine(d, "500", "k")));
+            Refused("a velocity cut short", "CFD-NO-OUTPUTS", "500/U", d => File.WriteAllText(Path.Combine(d, "500", "U"), File.ReadAllText(Path.Combine(d, "500", "U"))[..^40]));
+            Refused("a written time after the last force", CfdOutputHarvester.StaleTimeCode, "550", d => CfdRunFakes.WriteValidOpenFoamCheckpoint(d, "550"));
+            Refused("residuals of another time", CfdOutputHarvester.StaleTimeCode, "400", EndsAt("400", "solverInfo/0/solverInfo.dat"));
+            Refused("y+ of another time", CfdOutputHarvester.StaleTimeCode, "400", EndsAt("400", "yPlus/0/yPlus.dat"));
+            Refused("wall shear stress of another time", CfdOutputHarvester.StaleTimeCode, "400", EndsAt("400", "wallShearStress/0/wallShearStress.dat"));
+            Refused("a surface sample of another time", CfdOutputHarvester.StaleTimeCode, "450",
+                d => Directory.Move(Path.Combine(d, "postProcessing", "wingSurface", "500"), Path.Combine(d, "postProcessing", "wingSurface", "450")));
+
+            // The product's own path: code 0, End in the log, whole tables, and nothing in the final time.
+            var run = new CfdCasePipelineService(session, new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { OnSolveOutputs = Empty })
+                .ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            if (run.CurrentState != CfdRunState.Failed || run.Events[^1].Code != "CFD-NO-OUTPUTS") wrong.Add($"the pipeline recorded {run.CurrentState} {run.Events[^1].Code}");
+            Equal("", string.Join(" | ", wrong), "what was taken for a result");
+        }
+        finally
+        {
+            foreach (string made in new[] { dir, root })
+                if (Directory.Exists(made)) Directory.Delete(made, recursive: true);
+        }
+    }
+
     // CFD lens F2 (run f2ced503 review): a solve that stops at its iteration limit ran out of iterations; it did not
     // converge, so it never gets the Converged label, even when the DR-F2-1 window looks clean.
     private static void Harvester_IterationLimit_NeverConverged()
@@ -158,8 +216,8 @@ internal static class CfdHarvesterTests
                 "Fixtures", "cfd", "forceCoeffs-fr074-medium-v2512.dat"));
             ResidualSummary StoppedAt(int iteration)
             {
+                CfdRunFakes.WriteValidOpenFoamOutputs(dir, iteration.ToString(CultureInfo.InvariantCulture));
                 File.WriteAllLines(Path.Combine(dir, "postProcessing", "forceCoeffs", "0", "coefficient.dat"), history.Take(2 + iteration));
-                CfdRunFakes.WriteValidOpenFoamCheckpoint(dir, iteration.ToString(CultureInfo.InvariantCulture));
                 return CfdOutputHarvester.HarvestOpenFoam(dir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), model,
                     FakeCfdRunSubstrate.SolverLog(iteration) + "End\n").ResidualSummary;
             }
@@ -256,13 +314,8 @@ internal static class CfdHarvesterTests
 
             // G-02: the patterns against a live v2512 log of the reference wing (200 iterations, docs/proof/stop-run-timing).
             string live = File.ReadAllText(Path.Combine(StripFixtureTests.RepoRoot(), "docs", "proof", "stop-run-timing", "wing-solver-log-excerpt.txt"));
-            foreach (string file in new[] { "forceCoeffs/0/coefficient.dat", "solverInfo/0/solverInfo.dat" })
-            {
-                string path = Path.Combine(ofDir, "postProcessing", file);
-                var rows = File.ReadAllLines(path);
-                rows[^1] = "200" + rows[^1][rows[^1].IndexOf('\t')..];
-                File.WriteAllLines(path, rows[..^1].Where(r => r.StartsWith('#') || double.Parse(r.Split('\t')[0], CultureInfo.InvariantCulture) < 200).Append(rows[^1]));
-            }
+            Directory.Delete(ofDir, recursive: true);
+            CfdRunFakes.WriteValidOpenFoamOutputs(ofDir, "200", includeWallShearStress: false);
             int? Count(string log) => CfdOutputHarvester.HarvestOpenFoam(ofDir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), model, log)
                 .ResidualSummary.TurbulenceBoundingCountInWindow;
             Equal<int?>(0, Count(live), "the live log is read to iteration 200 and nothing was bounded");

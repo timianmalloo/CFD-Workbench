@@ -33,7 +33,10 @@ public static class OpenFoamMeshLog
     private static readonly Regex Determinant = new(@"Cell determinant \(wellposedness\) : minimum: " + Num, RegexOptions.CultureInvariant);
     private static readonly Regex Failed = new(@"^Failed (\d+) mesh checks\.", RegexOptions.Multiline | RegexOptions.CultureInvariant);
     private static readonly Regex Ok = new(@"^Mesh OK\.", RegexOptions.Multiline | RegexOptions.CultureInvariant);
-    private static readonly Regex ZeroArea = new(@"\*\*\*Zero or negative face area detected\.\s+Minimum area: [^\n]*?(?:number of faces: (\d+))?", RegexOptions.CultureInvariant);
+    // v2512 gives no count in the failure line (primitiveMeshCheck.C:282), only in the line after it that names the set (checkGeometry.C:662).
+    private static readonly Regex ZeroAreaLine = new(@"\*\*\*Zero or negative face area", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex ZeroAreaCount = new(@"<<Writing (\d+) zero area faces to set", RegexOptions.CultureInvariant);
+    private static readonly Regex ZeroAreaSet = new(@"zero area faces to set", RegexOptions.CultureInvariant);
     private static readonly Regex OpenCellsRe = new(@"\*\*\*Open cells found, (?:max cell openness: [^,]*, )?number of (?:cells:|open cells) (\d+)[ \t\r]*$", RegexOptions.Multiline | RegexOptions.CultureInvariant);
     private static readonly Regex OpenCellsLine = new(@"\*\*\*Open cells", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex OpenCellsSet = new(@"<<Writing \S+ non closed cells to set", RegexOptions.CultureInvariant);
@@ -61,7 +64,8 @@ public static class OpenFoamMeshLog
         var cellsMatch = Cells.Match(log);
         long cells = !cellsMatch.Success ? -1
             : long.TryParse(cellsMatch.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out long n) ? n : throw Unreadable("cells");
-        int zero = ZeroArea.Match(log) is { Success: true } z ? (z.Groups[1].Success ? Count(z.Groups[1].Value, "zero-area faces") : 1) : 0;
+        int zero = CountFound(log, ZeroAreaLine, ZeroAreaCount, "Zero or negative face area");
+        if (zero == 0 && ZeroAreaSet.IsMatch(log)) throw Unreadable("Zero or negative face area");
         int open = CountFound(log, OpenCellsLine, OpenCellsRe, "Open cells");
         if (open == 0 && OpenCellsSet.IsMatch(log)) throw Unreadable("Open cells");
         int invalid = CountFound(log, ErrorFacesLine, ErrorFaces, "Error in face pyramids");

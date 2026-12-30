@@ -86,20 +86,22 @@ internal static class CfdResumeGate
     /// <summary>
     /// Null when the newest written time of every rank is <paramref name="timeDirectory"/> and is whole there: the same files on each rank,
     /// each ending as OpenFOAM ends a file. simpleFoam resumes from the ranks' own newest time, not from the case's reconstructed one, and
-    /// a Stop during a write leaves that write cut. A case with no processor folder was solved on one rank, the case folder itself.
+    /// a Stop during a write leaves that write cut. The rank folders are the ones mpirun starts on, <see cref="StructuredCase.Ranks"/> of them, not
+    /// only the ones that are there. A case with no processor folder was solved on one rank, the case folder itself.
     /// </summary>
     public static (string Code, string Reason)? RanksRefusal(string caseDirectory, string timeDirectory)
     {
         try
         {
-            int count = Directory.GetDirectories(caseDirectory, "processor*").Select(d => Path.GetFileName(d)["processor".Length..])
-                .Select(n => int.TryParse(n, NumberStyles.None, CultureInfo.InvariantCulture, out int rank) ? rank + 1 : 0).DefaultIfEmpty(0).Max();
-            string[] ranks = count == 0 ? [""] : [.. Enumerable.Range(0, count).Select(i => "processor" + i.ToString(CultureInfo.InvariantCulture) + "/")];
+            string[] there = [.. Directory.GetDirectories(caseDirectory, "processor*").Select(d => Path.GetFileName(d) + "/")];
+            string[] ranks = there.Length == 0 ? [""] : [.. Enumerable.Range(0, StructuredCase.Ranks).Select(i => string.Create(CultureInfo.InvariantCulture, $"processor{i}/"))];
+            if (there.Except(ranks, StringComparer.Ordinal).FirstOrDefault() is { } other) return Refused($"{other} is not one of the {StructuredCase.Ranks} ranks of the solve");
+            if (there.Length > 0 && ranks.Except(there, StringComparer.Ordinal).FirstOrDefault() is { } gone) return Refused($"{gone} is not there, and the solve has {StructuredCase.Ranks} ranks");
             string[]? first = null;
             foreach (string rank in ranks)
             {
                 string folder = Path.Combine(caseDirectory, rank);
-                string? newest = Directory.Exists(folder) ? CfdOutputHarvester.FindLatestPositiveTimeDir(folder) : null;
+                string? newest = CfdOutputHarvester.FindLatestPositiveTimeDir(folder);
                 if (newest != timeDirectory) return Refused($"{rank}{newest ?? "no written time"} is the newest there, not {timeDirectory}");
                 string written = Path.Combine(folder, timeDirectory);
                 string[] files = [.. Directory.GetFiles(written, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(written, f).Replace('\\', '/')).Order(StringComparer.Ordinal)];
@@ -119,7 +121,7 @@ internal static class CfdResumeGate
     /// The file ends with the line OpenFOAM writes last, so it was written to its end. v2512 ends each file of a time directory so: read on
     /// the 16 ranks of 44 stored cases, 2026-12-30.
     /// </summary>
-    private static bool EndsAsWritten(string path)
+    internal static bool EndsAsWritten(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         stream.Seek(-Math.Min(stream.Length, 256), SeekOrigin.End);

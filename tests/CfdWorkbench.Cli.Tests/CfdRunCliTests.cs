@@ -23,6 +23,8 @@ internal static class CfdRunCliTests
         failures += await RunCheckAsync("Cli_CfdRun_NoMesherFlag_UsesStructuredRoute", NoMesherFlagAsync);
         failures += await RunCheckAsync("Cli_CfdRun_Interrupted_ListsAndRefusesWithoutAScan", InterruptedAsync);
         failures += await RunCheckAsync("Cli_CfdRun_EmitSu2Section_RefusedAndWritesNothing", EmitSu2SectionAsync);
+        failures += await RunCheckAsync("Cli_CfdRun_EmitIntoAFolderWithResults_RefusedAndWritesNothing", EmitIntoResultsAsync);
+        failures += await RunCheckAsync("Cli_CfdRun_Harvest_ReadsTheLogOfTheParallelSolve", HarvestParallelLogAsync);
         failures += await RunCheckAsync("Cli_CfdRun_Harvest_RefusesACaseOfAnotherMesher", HarvestOfAnotherCaseAsync);
         failures += await RunCheckAsync("Cli_CfdRun_Harvest_TakesTheIdentityFromTheFoldersRecord", HarvestIdentityAsync);
         failures += await RunCheckAsync("Cli_CfdRun_FirstCell_30Kn_EmittedAndStagedKeys", FirstCellOverrideAsync);
@@ -251,6 +253,74 @@ internal static class CfdRunCliTests
             string wing = Path.Combine(root, "wing");
             exit = await Cli.RunAsync(["cfd-run", "emit", "example", "--backend", "su2", "--out", wing, "--json"], new StringWriter());
             if (exit != 0 || !File.Exists(Path.Combine(wing, "case.cfg"))) throw new Exception($"an SU2 wing returned {exit}");
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>A second emit would give the outputs of one case the identity of another, so a folder with anything a step wrote is refused, and no byte changes.</summary>
+    private static async Task EmitIntoResultsAsync()
+    {
+        string root = TestTemp.NewDirectory("cfdrun-emit-solved-");
+        try
+        {
+            async Task<(int Exit, string Text)> Run(string verb, string dir, params string[] options)
+            {
+                var output = new StringWriter();
+                string[] paths = verb == "emit" ? ["--out", dir] : ["--case", dir, "--run-id", Guid.NewGuid().ToString("D")];
+                return (await Cli.RunAsync(["cfd-run", verb, "example", .. paths, "--json", .. options], output), output.ToString());
+            }
+            static string Bytes(string dir) => string.Join("\n", Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).Select(f => f + " " + CfdOutputHarvester.ComputeFileBlake3(f)));
+
+            // The harm, end to end: solve at 7 m/s, emit 8 m/s over it, harvest 8 m/s.
+            string solved = Path.Combine(root, "solved");
+            if ((await Run("emit", solved)).Exit != 0) throw new Exception("the first emit failed");
+            WriteValidOpenFoamOutputs(solved, "500");
+            await File.WriteAllTextAsync(Path.Combine(solved, "log.simpleFoam"), CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate.SolverLog(500) + "End\n");
+            string before = Bytes(solved);
+            var second = await Run("emit", solved, "--speed", "8");
+            var harvested = await Run("harvest", solved, "--speed", "8");
+            if (second.Exit != 2 || !second.Text.Contains("CFD-EMIT-RESULTS", StringComparison.Ordinal) || !Lab01CopyLint.CheckText(second.Text).Passed || Bytes(solved) != before || harvested.Exit == 0)
+                throw new Exception($"a second case over a solved one returned {second.Exit}: {second.Text} and its harvest {harvested.Exit}: {harvested.Text}");
+
+            foreach (string made in new[] { "500/U", "postProcessing/forceCoeffs/0/coefficient.dat", "processor0/0/U", "constant/polyMesh/points", "log.checkMesh", CfdRunLog.FileName, "history.csv", "restart_flow.dat" })
+            {
+                string dir = Path.Combine(root, Guid.NewGuid().ToString("N")), file = Path.Combine(dir, made);
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                await File.WriteAllTextAsync(file, "x");
+                var (exit, text) = await Run("emit", dir);
+                if (exit != 2 || !text.Contains("CFD-EMIT-RESULTS", StringComparison.Ordinal) || Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Length != 1) throw new Exception($"a folder with {made} returned {exit}: {text}");
+            }
+
+            // A case that nothing was run in is emitted again, as before.
+            string fresh = Path.Combine(root, "fresh");
+            if ((await Run("emit", fresh)).Exit != 0 || (await Run("emit", fresh, "--speed", "8")).Exit != 0) throw new Exception("an unsolved case is not emitted again");
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>A wing is solved with mpirun and its log is named so; harvest reads that one, and the serial one where it is the only one.</summary>
+    private static async Task HarvestParallelLogAsync()
+    {
+        string root = TestTemp.NewDirectory("cfdrun-parallel-log-");
+        try
+        {
+            string whole = CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate.SolverLog(500) + "End\n", cut = CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate.SolverLog(400);
+            async Task Harvest(string what, bool met, string[] options, params (string Name, string Text)[] logs)
+            {
+                string dir = Path.Combine(root, Guid.NewGuid().ToString("N"));
+                var output = new StringWriter();
+                if (await Cli.RunAsync(["cfd-run", "emit", "example", "--out", dir, "--json", .. options], output) != 0) throw new Exception($"emit: {output}");
+                WriteValidOpenFoamOutputs(dir, "500");
+                foreach (var (name, text) in logs) await File.WriteAllTextAsync(Path.Combine(dir, name), text);
+                output.GetStringBuilder().Clear();
+                int exit = await Cli.RunAsync(["cfd-run", "harvest", "example", "--case", dir, "--run-id", Guid.NewGuid().ToString("D"), "--json", .. options], output);
+                using var doc = JsonDocument.Parse(output.ToString());
+                if (exit != 0 || doc.RootElement.GetProperty("state").GetString() != (met ? "Completed" : "CompletedResidualNotMet")) throw new Exception($"{what} returned {exit}: {output}");
+            }
+            await Harvest("a wing with its parallel log", true, [], ("log.mpirun", whole));
+            await Harvest("a wing whose parallel log was cut", false, [], ("log.mpirun", cut), ("log.simpleFoam", whole));
+            await Harvest("a wing solved by hand", true, [], ("log.simpleFoam", whole));
+            await Harvest("a serial case beside a parallel log", false, ["--mesher", "gmsh"], ("log.mpirun", whole));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -681,7 +751,7 @@ internal static class CfdRunCliTests
         string tPath = Path.Combine(caseDir, timeDir);
         Directory.CreateDirectory(tPath);
         foreach (string field in new[] { "U", "p", "nuTilda" })
-            File.WriteAllText(Path.Combine(tPath, field), $"FoamFile\n{{\n    version 2.0;\n    format ascii;\n    class volScalarField;\n    object {field};\n}}\ninternalField uniform 0;\n", Encoding.UTF8);
+            File.WriteAllText(Path.Combine(tPath, field), $"FoamFile\n{{\n    version 2.0;\n    format ascii;\n    class volScalarField;\n    object {field};\n}}\ninternalField uniform 0;\n\n{CfdWorkbench.Tests.Shared.CfdRunFakes.FoamFooter}\n", Encoding.UTF8);
 
         string fcDir = Path.Combine(caseDir, "postProcessing", "forceCoeffs", "0");
         Directory.CreateDirectory(fcDir);

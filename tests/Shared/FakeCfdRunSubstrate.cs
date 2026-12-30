@@ -201,7 +201,7 @@ internal static class CfdRunFakes
         {
             double cl = 0.412 + (i % 2 == 0 ? 1.0e-4 : -1.0e-4);
             double cd = 0.0184 + (i % 2 == 0 ? 2.0e-5 : -2.0e-5);
-            fc.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{i / 1.68:0.#####}\t{cd:G17}\t0.0\t{cl:G17}\t0.0\t-0.041\t0.0"));
+            fc.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{i * double.Parse(timeDir, CultureInfo.InvariantCulture) / 840:0.#####}\t{cd:G17}\t0.0\t{cl:G17}\t0.0\t-0.041\t0.0"));
         }
         File.WriteAllText(Path.Combine(fcDir, "coefficient.dat"), fc.ToString(), Encoding.UTF8);
 
@@ -212,7 +212,7 @@ internal static class CfdRunFakes
         si.AppendLine("# Solver information");
         si.AppendLine("# Time\tU_solver\tUx_initial\tUx_final\tUx_iters\tUy_initial\tUy_final\tUy_iters\tUz_initial\tUz_final\tUz_iters\tU_converged\tp_solver\tp_initial\tp_final\tp_iters\tp_converged\tnuTilda_solver\tnuTilda_initial\tnuTilda_final\tnuTilda_iters\tnuTilda_converged");
         si.AppendLine("1\tsmoothSolver\t0.8\t0.4\t5\t0.5\t0.2\t5\t0.6\t0.3\t5\tfalse\tGAMG\t0.5\t0.2\t10\tfalse\tsmoothSolver\t0.2\t0.1\t5\tfalse");
-        si.AppendLine("500\tsmoothSolver\t2.0e-4\t1.0e-4\t2\t1.0e-4\t5.0e-5\t2\t1.5e-4\t7.0e-5\t2\ttrue\tGAMG\t2.0e-4\t1.0e-4\t3\ttrue\tsmoothSolver\t4.0e-5\t2.0e-5\t2\ttrue");
+        si.AppendLine(timeDir + "\tsmoothSolver\t2.0e-4\t1.0e-4\t2\t1.0e-4\t5.0e-5\t2\t1.5e-4\t7.0e-5\t2\ttrue\tGAMG\t2.0e-4\t1.0e-4\t3\ttrue\tsmoothSolver\t4.0e-5\t2.0e-5\t2\ttrue");
         File.WriteAllText(Path.Combine(siDir, "solverInfo.dat"), si.ToString(), Encoding.UTF8);
 
         // yPlus
@@ -220,7 +220,7 @@ internal static class CfdRunFakes
         Directory.CreateDirectory(ypDir);
         File.WriteAllText(Path.Combine(ypDir, "yPlus.dat"),
             // The header as OpenFOAM v2512 writes it (run ee51b577, the 2D-section valid case): no p95 column.
-            "# y+ ()         \n# Time          \tpatch           \tmin             \tmax             \taverage         \n500\twing\t0.12\t0.95\t0.45\n",  // max 0.95: the harvester takes p95 from the max when no p95 column exists
+            "# y+ ()         \n# Time          \tpatch           \tmin             \tmax             \taverage         \n" + timeDir + "\twing\t0.12\t0.95\t0.45\n",  // max 0.95: the harvester takes p95 from the max when no p95 column exists
             Encoding.UTF8);
 
         // wallShearStress
@@ -230,7 +230,7 @@ internal static class CfdRunFakes
             Directory.CreateDirectory(wssDir);
             File.WriteAllText(Path.Combine(wssDir, "wallShearStress.dat"),
                 // The header as OpenFOAM v2512 writes it (run ee51b577): min and max only, no integral column.
-                "# Wall shear stress\n# Time          \tpatch           \tmin             \tmax             \n500\twing\t(-5 0 0)\t(20 0 0)\n",
+                "# Wall shear stress\n# Time          \tpatch           \tmin             \tmax             \n" + timeDir + "\twing\t(-5 0 0)\t(20 0 0)\n",
                 Encoding.UTF8);
         }
 

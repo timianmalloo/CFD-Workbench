@@ -610,9 +610,14 @@ All file reads in `CfdOutputHarvester` use `FileShare.Read | FileShare.Delete` (
 - **The solver's `End` line.** The bounding scan counts only when the log holds the files' last iteration and then the line `End`. simpleFoam
   writes it also when the case's `runTimeControl` rule stops it (seven stored v2512 logs, read 2026-12-30), so there is no second accepted
   ending. Without the line, or without a log, the count is not recorded, the criterion is not met and the reason says that the solver log
-  was not read to its end. `cfd-run harvest` reads `log.simpleFoam` in the case folder.
-- **One time for fields and forces.** A case whose newest written time is older than its last force row is refused with
-  `CFD-HARVEST-STALE-TIME`. The write interval divides the iteration limit, so a solve that ends by itself always writes its last iteration.
+  was not read to its end. `cfd-run harvest` reads the log of the program that solved: `log.mpirun` where the case has a `system/decomposeParDict`,
+  as every wing has, else `log.simpleFoam`. A decomposed case with no `log.mpirun` was solved by hand, and its `log.simpleFoam` is read.
+- **Whole final fields.** `U`, `p` and the model's turbulence fields (`nuTilda`, or `k` and `omega`) of the newest written time must be there and end
+  with the line that OpenFOAM writes last. Else the run fails with `CFD-NO-OUTPUTS`, which names the field.
+- **Emit writes into no solved folder.** `cfd-run emit` refuses a folder in which a mesh or a solve wrote anything (`CFD-EMIT-RESULTS`): the new
+  inputs and identity beside the old outputs would harvest as the new case.
+- **One time for fields and tables.** A case whose newest written time is not the last time of its forces, residuals, y+, wall shear stress and
+  surface samples is refused with `CFD-HARVEST-STALE-TIME`. The two were equal in each of the stored v2512 cases that were solved to their end (read 2026-12-30). The write interval divides the iteration limit, so a solve that ends by itself always writes its last iteration.
 - **A stored record** that met the criterion with no bounding count is refused at read (`DOC-SCHEMA`). A null count with the criterion not
   met opens. A stored 0 from before Ruling 383 may mean that the log was not read; nothing tells the two apart and nothing is filled in.
 
