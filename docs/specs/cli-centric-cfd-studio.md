@@ -258,18 +258,20 @@ Every criterion runs on fakes: a fake solver that counts starts and keeps each r
 - **AC-9.47 (a purpose that was not asked)** **Given** `/solve --points 15kn@3deg` **When** the review opens **Then** the row of the purpose reads *not asked: you gave the speeds*, it does not hold back *Start simulation*, and the `intent` text of the point is its speed and its angle.
 - **AC-9.25 (the words of the copy rule)** **Given** the texts collected while the check walks AC-9.6, AC-9.45 and a complete review: each question, option, reason, refusal, review line and button **When** they are read against the word list of C5 item 4 **Then** no text holds a listed word. The check is red when the collection lacks any of the five question titles, and red when one button is renamed *Accept all recommended*.
 
-*Refusals.* **AC-9.45** Each line is one case. In each, the text names the limit, the refused value is not stored, the other answers are unchanged, and starts = 0.
+*Refusals.* **AC-9.45** Each line is one case. In each, the text names the limit, the refused value is not stored, and starts = 0. An answer that the line names as opened is open, with its earlier value on offer; every other answer is equal, field by field, to the one before.
 
 | Input | What is shown |
 |---|---|
 | `/solve` with no wing open | *Open or seed a foil first*; no draft is made |
 | Four speeds at Q2 | the limit of 3, and `/solve sweep` |
-| `5 kn`; `31 kn` | the range of 6 to 30 kn |
+| `5 kn` | the range of 6 to 30 kn |
+| `31 kn` | the range of 6 to 30 kn |
 | `27 kn` without `/solve --experiment` | above 25 kn a run is an experiment, and the way to set it up |
 | `400 kg` at 10 kn, with a fake angle finder that gives 12° | the angle of 12° and the range of −4° to 10°; Q2 and Q3 open |
 | A fixed angle of `12 degrees` | the range of −4° to 10° |
 | Water that makes a chosen speed too fast for the mesh | the speed limit in that water; Q2 opens, the water stays |
-| A depth of `0 cm`; of `11 m` | above 0 and at most 10 m |
+| A depth of `0 cm` | above 0 and at most 10 m |
+| A depth of `11 m` | above 0 and at most 10 m |
 | `/solve sweep` with 13 speeds | the limit of 12 speeds |
 | Text that the setup cannot read | what it could not read, and *Ask the assistant* |
 
