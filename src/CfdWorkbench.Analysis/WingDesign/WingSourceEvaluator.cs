@@ -226,7 +226,7 @@ public sealed class WingSourceEvaluator
             d2 = Loads.WingDrag(run, 2);
             d4 = Loads.WingDrag(run, 4);
             if (d2.Value is not > 0 || d4.Value is not > 0)
-                (state, causes, d2, d4) = (WingDragState.NotAssessed, [d2.UnavailableReason ?? d4.UnavailableReason ?? "ANA-DRAG-NOT-POSITIVE"], new(null, null), new(null, null));
+                (state, causes, d2, d4) = (WingDragState.NotAssessed, [d2.UnavailableReason ?? d4.UnavailableReason ?? "drag-not-positive"], new(null, null), new(null, null));
             else
                 confidence = ConfidenceEtas.Min(eta =>
                 {
@@ -290,7 +290,7 @@ public sealed class WingSourceEvaluator
                 bool above = range && strip.ReLocal > WingBriefCompiler.AdmittedReMax;
                 // The Reynolds code hides every other refusal of the same point, so the point is asked again without it.
                 string? hidden = above ? RefusalWithoutReynolds(strip.AlphaEff) : null;
-                causes.Add(hidden ?? (above ? code + "-ABOVE" : range ? code + "-BELOW" : code));
+                causes.Add(hidden ?? (above ? "re-above-range" : range ? "re-below-range" : code));
                 excused &= above && hidden is null;
             }
         return causes.Count == 0 && strips.Count > 0 ? (WingDragState.Assessed, [])

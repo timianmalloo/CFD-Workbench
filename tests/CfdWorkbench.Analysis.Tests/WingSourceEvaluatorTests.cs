@@ -127,6 +127,7 @@ internal static class WingSourceEvaluatorTests
                 Equal(WingDragState.NotAssessed, State(bad with { CdNcrit2 = good.CdNcrit2, CdNcrit4 = bad.CdNcrit2 }), what + " at Ncrit 4 only");
             }
             Equal(WingDragState.NotAssessed, State());
+            Equal("re-above-range,re-below-range", string.Join(',', WingSourceEvaluator.DragStateOf([Missing(1.2e6, 2, range), Missing(4e4, 2, range)]).Causes));
         });
         Check("CouncilDrag_TwoSpeedsAreNeeded", () =>
         {
