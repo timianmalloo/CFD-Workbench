@@ -28,7 +28,8 @@ public sealed class GoalSeekCouncilMeasurer(MultiFidelityGoalSeeker? seeker = nu
 /// One measured row (<c>Candidate Compute Receipt</c>, spec §A5). <paramref name="Crossed"/> is null when the row has no
 /// threshold or its value was not measured; missing evidence never proves either side. <paramref name="Station"/> is the
 /// governing station of a per-speed cavitation row; it is not part of the point, so a repair whose governing station moves
-/// is still compared at the same speed. <paramref name="Reason"/> says why a per-speed row has no value.
+/// is still compared at the same speed. <paramref name="Reason"/> says why a per-speed row has no value,
+/// or what a screen row is.
 /// </summary>
 public sealed record CouncilComputeReceipt(string ReceiptId, string CandidateId, int Generation, string Dimension,
     string Metric, string Point, double? Value, string Unit, double? Threshold, string Comparator, bool? Crossed,
