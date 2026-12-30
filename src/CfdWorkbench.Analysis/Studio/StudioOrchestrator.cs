@@ -182,7 +182,6 @@ public sealed class StudioOrchestrator
         "Rewrite the Studio assessment in the shared context as short plain-English riding advice. Quote only numbers that appear in the " +
         "shared context, exactly as written there. Never add, round or convert numbers, and never use superlatives.";
 
-    private static readonly Regex Numeral = new(@"(?<![A-Za-z0-9_.])[-+]?(?:\d+(?:\.\d+)?|\.\d+)(?![0-9]|\.[0-9]|D\b)", RegexOptions.CultureInvariant);
     private static readonly Regex InternalParenthetical = new(@"\s*\([^()]*\b[A-Z]{2,}-\d[^()]*\)", RegexOptions.CultureInvariant);
 
     // A quantity, or a list of numbers that shares its unit ("15, 20 and 25 kn"): group list holds the leading numbers, last the final one.
@@ -850,18 +849,20 @@ public sealed class StudioOrchestrator
         string grounded = AssistantValidators.WithoutListMarks(groundedText ?? "");
         // A space stays where the words of a count stood: the texts on both sides must not become one new number.
         if (counts is not null) grounded = grounded.Replace(counts.MetWords, " ", StringComparison.Ordinal).Replace(counts.GapWords, " ", StringComparison.Ordinal);
-        var groundedTokens = Numeral.Matches(grounded).Select(m => m.Value.TrimStart('+', '-')).ToHashSet(StringComparer.Ordinal);
-        var ungrounded = new List<string>();
-        foreach (Match match in Numeral.Matches(prose ?? ""))
+        var groundedTokens = AssistantValidators.NumbersIn(grounded).Select(n => n.TrimStart('+', '-')).ToHashSet(StringComparer.Ordinal);
+        var names = AssistantValidators.NamesIn(grounded).Concat(ledger.SelectMany(f => AssistantValidators.NamesIn(f.Name + " " + f.Unit))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return AssistantValidators.UnsupportedNumbers(prose, names, Supported);
+
+        bool Supported(string number)
         {
-            string token = match.Value.TrimStart('+', '-');
-            if (groundedTokens.Contains(token)) continue;
+            string token = number.TrimStart('+', '-');
+            if (groundedTokens.Contains(token)) return true;
+            // An exponent is supported as it is written only: its digits do not say how precisely the value was rounded.
+            if (token.Contains('e', StringComparison.OrdinalIgnoreCase)) return false;
             int decimals = token.Contains('.') ? token.Length - token.IndexOf('.') - 1 : 0;
             double value = double.Parse(token, NumberStyles.Float, CultureInfo.InvariantCulture);
-            bool supported = ledger.Any(f => Math.Abs(Math.Round(Math.Abs(f.Value), decimals, MidpointRounding.AwayFromZero) - value) < 1e-9);
-            if (!supported) ungrounded.Add(match.Value);
+            return ledger.Any(f => Math.Abs(Math.Round(Math.Abs(f.Value), Math.Min(decimals, 15), MidpointRounding.AwayFromZero) - value) < 1e-9);
         }
-        return ungrounded;
     }
 
     private static readonly Lazy<IReadOnlySet<string>> DefaultKnowledgeIds = new(() =>

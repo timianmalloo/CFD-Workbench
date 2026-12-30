@@ -266,9 +266,17 @@ public static class AssistantValidators
     private static readonly Regex LineCitation = new(@"^line:(\d+)$", RegexOptions.CultureInvariant);
     private static readonly Regex LinesRangeCitation = new(@"^lines:(\d+)-(\d+)$", RegexOptions.CultureInvariant);
 
-    private static readonly Regex NumeralTokenRegex = new(
-        @"(?<![A-Za-z0-9_.-])-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?(?!(?:\.\d|[A-Za-z0-9_-]))",
-        RegexOptions.CultureInvariant);
+    /// <summary>A number in ASCII digits: a sign that follows no letter, digit or bracket, decimals, a leading point that ends no row of dots, an exponent.</summary>
+    private static readonly Regex NumberRegex = new(
+        @"(?:(?<![\p{L}\p{N})\]])[-+])?(?:[0-9]+(?:\.[0-9]+)?|(?<!\.)\.[0-9]+)(?:[eE][-+]?[0-9]+)?", RegexOptions.CultureInvariant);
+
+    /// <summary>A word that can hold digits and letters: a run id, a section id, a load case. It starts at no place inside a number.</summary>
+    private static readonly Regex WordRegex = new(
+        @"(?<![\p{L}\p{N}_.+-])[\p{L}\p{N}_]+(?:[-._][\p{L}\p{N}_]+)*", RegexOptions.CultureInvariant);
+
+    /// <summary>Our own names with a digit in them, and the units of area and volume. Every other name must stand in the supporting text.</summary>
+    private static readonly Regex OwnNameRegex = new(
+        @"(?<![\p{L}\p{N}])(?:[123]D|Ncrit [24])(?![\p{L}\p{N}])|(?<!\p{L})(?:mm|cm|m)[23\u00B2\u00B3](?![\p{L}\p{N}])", RegexOptions.CultureInvariant);
 
     private static readonly Regex ListMarkRegex = new(
         @"^(?<indent>[ \t]*)\d{1,2}(?:[.):](?=\s|$)|(?=[ \t\r]*$))",
@@ -1156,38 +1164,59 @@ public static class AssistantValidators
     /// </summary>
     public static string WithoutListMarks(string text) => ListMarkRegex.Replace(text, "${indent}\u2022");
 
+    /// <summary>The names in <paramref name="text"/>: its words with a digit and a letter that are no number.</summary>
+    public static IEnumerable<string> NamesIn(string? text) => WordRegex.Matches(text ?? "").Select(m => m.Value)
+        .Where(w => w.Any(char.IsLetter) && w.Any(char.IsNumber) && !(NumberRegex.Match(w) is { Success: true } n && n.Length == w.Length));
+
+    /// <summary>The numbers in <paramref name="text"/> as they are written, those inside a name left out.</summary>
+    public static IEnumerable<string> NumbersIn(string? text)
+    {
+        string said = (text ?? "").Replace('\u2212', '-');
+        foreach (string name in NamesIn(said).OrderByDescending(n => n.Length).ToArray()) said = said.Replace(name, new string(' ', name.Length), StringComparison.Ordinal);
+        return NumberRegex.Matches(said).Select(m => m.Value);
+    }
+
+    /// <summary>
+    /// The numbers of a text that is to be shown and that nothing supports. It is total: every character of a number category (Nd, Nl, No) lies
+    /// inside a number that was read and that <paramref name="supported"/> accepts, inside a name of <paramref name="names"/>, or inside one of our
+    /// own names. Any other such character is itself returned, and so is one beside a hidden character, which can join or split numbers.
+    /// </summary>
+    public static IReadOnlyList<string> UnsupportedNumbers(string? text, IReadOnlySet<string> names, Func<string, bool> supported)
+    {
+        string said = (text ?? "").Replace('\u2212', '-');
+        var read = new bool[said.Length];
+        var bad = new List<(int At, string Said)>();
+        foreach (Match m in WordRegex.Matches(said).Where(m => names.Contains(m.Value)).Concat(OwnNameRegex.Matches(said)))
+            Array.Fill(read, true, m.Index, m.Length);
+        foreach (Match m in NumberRegex.Matches(said))
+        {
+            if (Array.IndexOf(read, true, m.Index, m.Length) >= 0) continue; // a part of a name; what is outside of it is found below
+            Array.Fill(read, true, m.Index, m.Length);
+            if (!supported(m.Value)) bad.Add((m.Index, m.Value));
+        }
+        bool Hidden(int i) => i >= 0 && i < said.Length && char.GetUnicodeCategory(said, i) is UnicodeCategory.Format or UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark;
+        for (int i = 0; i < said.Length; i++)
+        {
+            if (char.IsLowSurrogate(said[i]) || char.GetUnicodeCategory(said, i) is not (UnicodeCategory.DecimalDigitNumber or UnicodeCategory.LetterNumber or UnicodeCategory.OtherNumber)) continue;
+            int length = char.IsHighSurrogate(said[i]) ? 2 : 1;
+            if (!read[i] || Hidden(i - 1) || Hidden(i + length)) bad.Add((i, said.Substring(i, length)));
+        }
+        return [.. bad.OrderBy(b => b.At).Select(b => b.Said)];
+    }
+
+    /// <summary>The first number of <paramref name="text"/> that the context, the excerpts and the cited lines do not hold as it is written, or null.</summary>
     public static string? FindUnsupportedNumeral(
         string text,
         string sharedContextText,
         IReadOnlyDictionary<int, string> excerptLines,
-        IReadOnlySet<int>? citedLines = null)
+        IReadOnlySet<int>? citedLines = null,
+        IEnumerable<string>? knownIds = null)
     {
-        var allowed = new HashSet<string>(StringComparer.Ordinal);
-        string normContext = (sharedContextText ?? "").Replace('\u2212', '-');
-        foreach (Match m in NumeralTokenRegex.Matches(normContext))
-            allowed.Add(m.Value);
-        if (excerptLines is not null)
-        {
-            foreach (var kv in excerptLines)
-            {
-                allowed.Add(kv.Key.ToString(CultureInfo.InvariantCulture));
-                foreach (Match m in NumeralTokenRegex.Matches((kv.Value ?? "").Replace('\u2212', '-')))
-                    allowed.Add(m.Value);
-            }
-        }
-        if (citedLines is not null)
-        {
-            foreach (int line in citedLines)
-                allowed.Add(line.ToString(CultureInfo.InvariantCulture));
-        }
-
-        string normText = (text ?? "").Replace('\u2212', '-');
-        foreach (Match m in NumeralTokenRegex.Matches(normText))
-        {
-            if (!allowed.Contains(m.Value))
-                return m.Value;
-        }
-        return null;
+        string support = string.Join("\n", (excerptLines?.Values ?? []).Prepend(sharedContextText));
+        var allowed = NumbersIn(support).Concat((excerptLines?.Keys ?? []).Concat(citedLines ?? new HashSet<int>()).Select(line => line.ToString(CultureInfo.InvariantCulture)))
+            .Select(n => n.TrimStart('+')).ToHashSet(StringComparer.Ordinal);
+        var names = NamesIn(support).Concat(knownIds ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return UnsupportedNumbers(text, names, number => allowed.Contains(number.TrimStart('+'))).FirstOrDefault();
     }
 
     private static AssistantResponseValidation ValidateSolverSetupFromInput(string rawJson, AssistantValidationInput input)
@@ -1224,7 +1253,9 @@ public static class AssistantValidators
             text,
             input.SharedContextText ?? "",
             input.ExcerptLines ?? new Dictionary<int, string>(),
-            citedLines);
+            citedLines,
+            (input.AllowedRunIds ?? new HashSet<string>()).Concat(input.KnownKnowledgeIds ?? new HashSet<string>()).Concat(input.AvailableLayerIds ?? new HashSet<string>())
+                .Concat(new[] { input.SampleRunId, input.FailedRunId, input.TargetExperimentId }.OfType<string>()));
         if (badNumeral is not null)
         {
             return Withheld(

@@ -57,6 +57,7 @@ internal static class StudioAnalysisTests
         Check("Studio_Orchestrator_ByokLoopbackWithholdsANumberThatOnlyACountOfTargetsHolds", OrchestratorByokCountIsNoEvidence);
         Check("Studio_Orchestrator_ByokLoopbackTakesListMarksOut_AndChecksWhatItShows", OrchestratorByokListMarks);
         Check("Studio_Numerals_ALeadingPointIsANumber_ReadOnce", NumeralWithALeadingPoint);
+        Check("Studio_Orchestrator_ByokLoopbackWithholdsEveryNumberSignThatWasNotRead", OrchestratorByokEveryNumberSignIsRead);
         Check("Studio_LocalEstimate_AStripWithoutSectionDrag_GivesNoTotalAndNoLiftToDrag_AndSaysWhy", LocalDragNeedsEveryStrip);
         Check("Studio_Orchestrator_ByokLoopbackPassesGroundedProse", OrchestratorByokGrounded);
         Check("Studio_Orchestrator_OfflineWithoutKeyUsesGroundedNarrative", OrchestratorOffline);
@@ -1349,9 +1350,35 @@ internal static class StudioAnalysisTests
         string?[] first = [.. new[] { "The tip moves .5 mm.", "It moves -.5 mm.", "It moves 0.5 mm.", "It moves 3.5 mm.", "Load tip.5 first." }
             .Select(t => AssistantValidators.FindUnsupportedNumeral(t, "", new Dictionary<int, string>()))];
         string studio = string.Join(" ", StudioOrchestrator.FindUngroundedNumerals("It moves .5 mm, -.5 mm, 0.5 mm, 3.5 mm. Load tip.5 first.", [], ""));
-        Must(first.SequenceEqual([".5", "-.5", "0.5", "3.5", null]) && studio == ".5 -.5 0.5 3.5",
+        Must(first.SequenceEqual([".5", "-.5", "0.5", "3.5", ".5"]) && studio == ".5 -.5 0.5 3.5 .5",
             $"each number is read once: the assistant's validator [{string.Join(",", first.Select(f => f ?? "none"))}], the Studio's check [{studio}]");
         Must(StudioOrchestrator.FindUngroundedNumerals("It moves .5 mm.", [new("tip deflection", 0.5, "mm", "test")], "").Count == 0, "the ledger's 0.5 supports .5");
+    }
+
+    /// <summary>V-26, the last AI Systems read: a character that is a number is inside a number that was read and is supported, or inside a name of ours.</summary>
+    private static void OrchestratorByokEveryNumberSignIsRead()
+    {
+        var (input, all) = GroundedInputs();
+        var ledger = all.Where(f => (int)Math.Round(Math.Abs(f.Value), MidpointRounding.AwayFromZero) is not (8 or 5 or 850)).ToArray();
+        double area = ledger.Single(f => f.Name == "area (cm2)").Value, span = ledger.Single(f => f.Name == "span (mm)").Value;
+        string A = area.ToString("G6", CultureInfo.InvariantCulture), S = span.ToString("G6", CultureInfo.InvariantCulture);
+        (string Said, bool Shown)[] cases =
+        [
+            ("Span (mm)........850", false), ("The span is \u2167 metres.", false), ("The span is \uFF18\uFF15\uFF10 mm.", false), ("The tip moves \u00BD mm.", false),
+            ("The span is 850mm.", false), ("The lift is 10\u2078 N.", false), ("The span is \U0001D7E0 metres.", false), ("See item \u2467 first.", false), ("The wing is an x850 type.", false), ("The span is S-850.", false),
+            ($"The span is {S[..1]}\u200B{S[1..]} mm.", false),
+            ($"The wing has {A} cm\u00B2 of area.", true), ($"The wing has {A} cm2 of area.", true), ($"Span (mm)........{S}", true), ($"The span is {S}mm.", true),
+            ("A 3D run says more than the 2D panels, and the 1D beam is a sizing estimate.", true), ("Ncrit 4 stands for clean water.", true),
+        ];
+        using var rig = StartByok("sk-ant-loopback-test-key-0001", [.. cases.Select(c => LoopbackReply.AnthropicText(QaJson(c.Said)))]);
+        var wrong = new List<string>();
+        foreach (var (said, shown) in cases)
+        {
+            var reply = RunConsented(rig.Orchestrator, input, ledger);
+            if (reply.Mode != (shown ? "assistant" : "withheld") || (shown && reply.Text != said))
+                wrong.Add($"'{said}' gives {reply.Mode} [{string.Join(",", reply.UngroundedNumerals)}] {reply.ErrorCode}");
+        }
+        Must(wrong.Count == 0, $"{wrong.Count} of {cases.Length} replies: " + string.Join("; ", wrong));
     }
 
     /// <summary>A drag total over a part of the wing reads too low: one strip without a section drag gives no total, and every text says so.</summary>
