@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T21:41:30Z",
+  "generated": "2026-12-30T00:31:44Z",
   "audit": [
     {
       "actor": null,
@@ -58572,6 +58572,27 @@ window.AUDIT_DATA = {
       "tier": "T1",
       "started_at": "2026-12-29T20:37:51Z",
       "duration_seconds": 3819.0
+    },
+    {
+      "id": "al-01MB25RABWWAC06Z6HY4YA5Z6M",
+      "shortname": "op-r1-fix-round",
+      "datetime": "2026-12-30T00:31:43Z",
+      "session": "op-r1",
+      "prompt": "OP r1 fix round ordered by Ruling 405 (D1 to D3): gate checks, rung word vlm-strip-searched, F3, F4, F6, F7, COPY-1165, design lines, Release totals.",
+      "summary": "Gate checks beside default variables and for admitted designs; rung word vlm-strip-searched; NaN deflection refused; COPY-1165 reworded. Release: Analysis 649 passed, 9 skipped, 0 failed; Core 1287, 4, 0; Cli 128, 2, 0.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The optimizer cannot win by making the wing thinner and softer, and a candidate's label names the check that ran.",
+      "done_when": "Ruling 405 D1 items 1 to 7 done, each behaviour seen red then green.",
+      "tier": "T1",
+      "started_at": "2026-12-29T22:45:05Z",
+      "duration_seconds": 6398.0
     }
   ],
   "changes": [
