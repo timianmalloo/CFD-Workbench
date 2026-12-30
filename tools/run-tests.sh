@@ -25,7 +25,7 @@ for arg in "$@"; do
 done
 . "$root/tools/join-ring.sh"
 # Before the first line that installs, deletes or builds. No child inherits the join's variable.
-if [ "${CFDW_JOIN_RUN:-}" != 1 ] && ! join_ring_no_hold "$root"; then exit 75; fi
+join_ring_may_start "$root" || exit 75
 unset CFDW_JOIN_RUN
 . "$root/tools/py-resolve.sh"   # py: the pinned Python (.python-version), installed when missing (Ruling 327 D3)
 scratch="$root/.tmp-tests"

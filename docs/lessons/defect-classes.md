@@ -1483,11 +1483,13 @@ upgrade trigger is a second collision.
 
 *Recurrence, 2026-12-30 (Ruling 410, V-01): a lock that only a sentence holds.* A signal existed, the file `JOIN-HOLD` of the
 primary checkout, but only the contracts of the tracks named it, and a build ran under the hold of a join. Signature, wider: a
-lock file that no program reads before the work that it forbids. Sweep: the programs that start a build or a test run are
-`tools/run-tests.sh`, `tools/join-ring.sh` and `tools/readiness-ring.sh`; none read it. A bare `dotnet build` and a harness that is
-started by hand still do not; the slot script (FR-349) waits for the hold there. Derive: the program that would do the work looks
-for the lock itself, before it deletes, installs or builds. Control: each of the three refuses a start from a worktree by name
-(`RUN-REFUSED join-hold`), and refuses too when it cannot find the primary checkout. The rows are in the self-tests of
+lock file that no program reads before the work that it forbids. Sweep: `tools/run-tests.sh`, `tools/join-ring.sh`,
+`tools/readiness-ring.sh` and `tools/track-ready.sh` start a build or a harness; none read it. (The first sweep missed the last one;
+the reader of record found it.) Four Python tools build too and still do not look (FR-351). Nor do a bare `dotnet build` and a harness
+that is started by hand; the slot script (FR-349) waits for the hold there. Derive: the program that would do the work looks
+for the lock itself, before it deletes, installs or builds. Control: each of the four scripts refuses a start by name
+(`RUN-REFUSED join-hold`), and refuses too when it cannot find the primary checkout. The join passes by its own variable together with
+the primary checkout, and by neither alone: the first form let any ring in the primary pass. The rows are in the self-tests of
 `join-ring.sh` and `readiness-ring.sh`, which `docs/coordination/join.json` runs. Planned until GV r3f is on main, controlled from
 then on.
 

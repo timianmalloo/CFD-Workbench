@@ -8,7 +8,8 @@ commit than the head of origin/main (both are printed), or a head that cannot be
 read. An offline reason passes the first two, unless that other run is completed
 and did not succeed (Ruling 408); an allowed run ID passes neither. An allowed run
 ID passes a completed run only, never one that still goes on (Ruling 410). A git
-older than LOWEST_GIT is refused with exit 2.
+older than LOWEST_GIT, or one whose version cannot be read, is refused with exit 2;
+--git-version checks that alone, and the join runs it before its fetch.
 The head is the local tracking ref: the join runs git fetch first, and an offline
 reason does not excuse a fetch that fails (Rulings 406 and 408).
 """
@@ -27,6 +28,8 @@ HEAD_COMMAND = ["git", "rev-parse", "--verify", "refs/remotes/origin/main^{commi
 # them from here. Git ends it when the server sends under 1000 bytes a second for 30 s, and asks nobody for a password.
 FETCH = ["git", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=30", "-c", "credential.interactive=false",
          "fetch", "origin", "main"]
+# The join runs this before the fetch: an old git would wait for a password there, before the check of the run refuses it.
+GIT_CHECK = ["python3", "tools/check-main-ci.py", "--git-version"]
 # The lowest git that keeps the last promise. Git 2.46.2 ignores credential.interactive and starts the password program;
 # 2.47.0 does not (both measured with the self-test). No other option of the command line stops an older git: it takes an
 # environment variable, and a command of join.json has none.
@@ -50,16 +53,18 @@ def read_head():
 
 
 def git_problem():
-    """Why the git on this machine is too old for FETCH, or None. A version that cannot be read is no reason: the head of
-    origin/main then cannot be read either, and that has its own refusal."""
+    """Why the git on this machine cannot run FETCH within its bound, or None. A version that cannot be read is refused."""
+    lowest = ".".join(map(str, LOWEST_GIT))
     try:
         said = subprocess.run(["git", "version"], capture_output=True, encoding="utf-8", check=True, timeout=30).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        return None
+    except (OSError, subprocess.SubprocessError) as error:
+        said = type(error).__name__
     version = re.match(r"git version (\d+)\.(\d+)", said)
-    if version is None or (int(version[1]), int(version[2])) >= LOWEST_GIT:
+    if version is None:
+        return f"the version of git cannot be read ({said}); this tool needs {lowest} or newer"
+    if (int(version[1]), int(version[2])) >= LOWEST_GIT:
         return None
-    return (f"{said} is older than {'.'.join(map(str, LOWEST_GIT))}, the lowest git that this tool supports: "
+    return (f"{said} is older than {lowest}, the lowest git that this tool supports: "
             "an older one ignores credential.interactive=false, so the fetch of the join can wait for a password")
 
 
@@ -247,7 +252,8 @@ def self_test():
         ([pending | {"status": "queued"}], [], {"CFDW_ALLOW_CI_RUN": "9876", "CFDW_ALLOW_CI_REASON": "repair"}, 1, head),
     ]
     versions = {"git version 2.46.2.windows.1": 2, "git version 1.99.0": 2,
-                "git version 2.47.0.windows.1": 0, "git version 2.100.1": 0, "git version 3.0.0": 0}
+                "git version 2.47.0.windows.1": 0, "git version 2.100.1": 0, "git version 3.0.0": 0,
+                "git version unknown": 2, "": 2, None: 2}   # None: git does not answer
     tied = [(*case, "git version 2.47.0") for case in tied] + [([green], [], {}, code, head, text) for text, code in versions.items()]
     failed = 0
     for number, (runs, argv, env, expected, main_head, version) in enumerate(tied, 1):
@@ -262,6 +268,7 @@ def self_test():
               patch.object(subprocess, "run", side_effect=answer)):
             actual = main(argv)
         refused = [head, other] if main_head == other else [version, "2.47"] if versions.get(version) == 2 else []
+        refused = [word for word in refused if word]
         named = {1: ["9876"], 2: refused}.get(expected, [])
         if actual != expected or any(word not in output.getvalue() for word in named):
             print(f"main CI self-test case {number} expected {expected}, got {actual}: {output.getvalue()}")
@@ -284,12 +291,15 @@ def main(argv=None):
                         help="why this specific run may be bypassed")
     parser.add_argument("--offline-reason", default=os.getenv("CFDW_OFFLINE_CI_REASON", ""),
                         help="why joining without a CI result is necessary")
+    parser.add_argument("--git-version", action="store_true", help="check the version of git only")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
     problem = git_problem()
     if problem:
         print(f"main CI: {problem}")
         return 2
+    if args.git_version:
+        return 0
     return self_test() if args.self_test else check(args)
 
 

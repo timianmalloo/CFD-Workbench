@@ -7,10 +7,10 @@
 # repair commits before the join chore commit), never from a flag. Fail safe: a HEAD with no unjoined first-parent
 # merge, or an unreadable range, runs the ring. A ring that is to run first waits until no Desktop harness is alive
 # (Ruling 408), and is refused by name when one stays alive or the process list cannot be read. While a join holds the
-# machine, the ring runs in the primary checkout only (Ruling 410 D1).
+# machine, only the join's own ring runs (join_ring_may_start).
 #
 #   tools/join-ring.sh              run, or skip, the ring for the current HEAD
-#   tools/join-ring.sh --self-test  planted merges, samples and holds in a scratch repo (ring: every join; cost: about 30 s
+#   tools/join-ring.sh --self-test  planted merges, samples and holds in a scratch repo (ring: every join; cost: about 40 s
 #                                   beside other work, seven groups of rows at once)
 # Bash 3.2-safe. Exit: the ring's own exit status, 1 when the ring is refused, else 0.
 
@@ -56,22 +56,23 @@ join_ring_primary() {
 }
 
 # repo. Ruling 410 (V-01): nothing builds or tests while a join holds the machine. The hold is a file of the primary checkout,
-# so it binds each worktree too. Returns 0 when there is none; otherwise it prints why the start is refused and returns 1.
-join_ring_no_hold() {
-  local primary
+# so it binds each worktree too. Returns 0 when the start may go on; otherwise it prints why it is refused and returns 1.
+# The join itself passes its hold by two things together: the Runner's join script sets CFDW_JOIN_RUN=1, and the start is in
+# the primary checkout. Neither passes alone.
+join_ring_may_start() {
+  local primary hold
   if ! primary=$(join_ring_primary "$1"); then
     echo "RUN-REFUSED join-hold-unreadable: git cannot name the primary checkout of $1, so the hold of a join cannot be ruled out"
     return 1
   fi
-  if [ -e "$primary/.tmp-cfd/JOIN-HOLD" ]; then
-    echo "RUN-REFUSED join-hold: $primary/.tmp-cfd/JOIN-HOLD exists, a join holds the machine; start again when it is gone"
-    return 1
-  fi
-}
-
-# repo. The join runs in the primary checkout, so a ring that starts there is the ring of the join and passes its own hold.
-join_ring_is_primary() {
-  [ "$(join_ring_primary "$1")" = "$(cd "$1" && pwd -P)" ]
+  hold="$primary/.tmp-cfd/JOIN-HOLD"
+  if [ ! -e "$hold" ]; then return 0; fi
+  if [ "${CFDW_JOIN_RUN:-}" = 1 ] && [ "$primary" -ef "$1" ]; then return 0; fi
+  echo "RUN-REFUSED join-hold: $hold exists, a join holds the machine; start again when it is gone"
+  echo "HOLD-OWNER $(head -1 "$hold" 2>/dev/null | tr -cd '[:print:]' | cut -c1-120)"
+  echo "HOLD-RELEASE only the Runner of that join removes it, also after a crash or a reboot, and never by its age:"
+  echo "HOLD-RELEASE first the join is continued to its end, or its unpushed merge is backed out; then the file is removed."
+  return 1
 }
 
 # Prints the Windows process ids of the live Desktop harnesses, joined by commas, or nothing when there is none. Fails when
@@ -148,8 +149,16 @@ join_ring_failed_checks() {
 
 # The way back after a stop behind the derive. It goes to stderr, because the join prints the last eight lines, stderr last.
 join_ring_recovery() {
-  echo "RECOVERY 1: the merge stands. The join may have derived docs/docs-index.js, and --continue refuses a modified file (exit 12, COORD-JOIN-DIRTY-PRIMARY)." >&2
+  echo "RECOVERY 1: in a join, the merge stands. The join may have derived docs/docs-index.js, and --continue refuses a modified file (exit 12, COORD-JOIN-DIRTY-PRIMARY)." >&2
   echo "RECOVERY 2: when docs/docs-index.js is the one modified file, run git checkout -- docs/docs-index.js, then the join with --continue." >&2
+}
+
+# command... Runs one step of the join behind the derive; a red one prints the way back and keeps its exit.
+join_ring_step() {
+  local code=0
+  "$@" || code=$?
+  if [ "$code" -ne 0 ]; then join_ring_recovery; fi
+  return "$code"
 }
 
 # Ruling 408 (T-24): no ring beside a live Desktop harness, because co-load turns its timing checks red. The ring has not
@@ -181,37 +190,34 @@ join_ring_wait_for_desktop() {  # repo
 }
 
 join_ring_main() {
-  local root verdict join= code=0
+  local root verdict code=0
   root="${JOIN_RING_ROOT:-$(cd "$(dirname "$0")/.." && pwd -P)}"
   verdict=$(join_ring_decide "$root")
   case "$verdict" in
     skip*) echo "RING-SKIPPED docs-only: ${verdict#skip }"; return 0;;
   esac
-  if join_ring_is_primary "$root"; then join=1; elif ! join_ring_no_hold "$root"; then return 1; fi
-  if ! join_ring_wait_for_desktop "$root"; then join_ring_recovery; return 1; fi
+  if ! join_ring_may_start "$root" || ! join_ring_wait_for_desktop "$root"; then return 1; fi
   cd "$root"
   # tools/run-tests.sh is the whole ring; nothing else runs here, so it
   # printed every rule as a COST-MISS and added nothing (docs/proof/rdh/readiness.md).
-  # CFDW_JOIN_RUN passes the hold of the join in run-tests.sh. Nothing else sets it.
-  CFDW_JOIN_RUN="$join" "${JOIN_RING_TESTS:-tools/run-tests.sh}" || code=$?
+  "${JOIN_RING_TESTS:-tools/run-tests.sh}" || code=$?
   if [ "$code" -ne 0 ]; then
     join_ring_log "$root" "ring-red exit=$code failed=$(join_ring_failed_checks "$root")"
-    join_ring_recovery
   fi
   return "$code"
 }
 
 join_ring_self_test() {
-  local dir base repo here work out groups=0 ended total fails
-  dir=$(mktemp -d "${TMPDIR:-/tmp}/join-ring-test.XXXXXX"); base="$dir"; repo="$base/repo"
+  local dir base repo here work out name wanted got other status total=0 fails=0
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/join-ring-test.XXXXXX") || return 1; base="$dir"; repo="$base/repo"
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
   result() {  # exit status of the row's test, label, what was expected and got
     if [ "$1" -eq 0 ]; then echo "SELFTEST PASS $2"; else echo "SELFTEST FAIL $2: $3"; fi
   }
   # The rows of a group share a copy of the scratch repo and the files of their stubs; the groups run side by side.
   group() {  # the function that holds the rows
-    groups=$((groups + 1)); mkdir "$base/$groups"
-    ( work="$base/$groups"; repo="$work/repo"; cp -r "$base/repo" "$repo"; "$1"; echo "GROUP-END" ) > "$base/$groups/out" 2>&1 &
+    mkdir "$base/$1"
+    ( work="$base/$1"; repo="$work/repo"; cp -r "$base/repo" "$repo"; "$1"; echo "GROUP-END $?" ) > "$base/$1/out" 2>&1 &
   }
   # All planted histories are branches of one scratch repo that one git fast-import writes: a git process for each planted
   # commit took most of the time of this self-test. No row reads the work tree, so HEAD moves by its file alone.
@@ -283,21 +289,21 @@ join_ring_self_test() {
     'if [ "$word" = alive ]; then echo "S   77002       1   77002       4242  pty0      197609 17:13:02 /d/w/bin/CfdWorkbench.Desktop.Tests"; fi' \
     'if [ "$word" = alive ]; then echo "    77003       0       0       4343  ?              0 17:13:02 D:\\w\\bin\\CfdWorkbench.Desktop.Tests.exe"; fi' \
     '[ "$word" != broken ]' > "$base/stub-ps.sh"
-  # The machine is 38.5 % busy, which is 7.70 of 20 CPUs. The word uneven prints one value more than names, as typeperf does.
+  # The machine is 38.5 % busy, which is 7.70 of 20 CPUs; _Total less Idle is 8.00, so a load of two columns is seen. The word uneven prints one value more than names, as typeperf does.
   printf '%s\n' '#!/usr/bin/env bash' 'seen="$LOOKS.load"; set -- ${LOADPLAN:-good}' "$word" \
     'machine=38.5; extra=' \
     'case "$word" in broken) exit 1;; negative) machine=-1;; blank) machine=" ";; uneven) extra=",\"-1\"";; esac' \
     'echo; printf "\"(PDH-CSV 4.0)\",\"\\\\\\\\host\\\\Processor(_Total)\\\\%% Processor Time\""' \
     'for name in Idle "a#1" dotnet "dotnet#1" b "Memory Compression" c d _Total; do printf ",\"\\\\\\\\host\\\\Process(%s)\\\\%% Processor Time\"" "$name"; done; printf "\r\n"' \
-    "printf '%s\r\n' '\"12/29/2026 20:29:32.832\",\"'\"\$machine\"'\",\"500.0\"'\"\$extra\"',\"120.0\",\"100.0\",\"150.0\",\"300.0\",\"50.0\",\"40.0\",\"10.0\",\"1270.0\"' 'Exiting, please wait...'" > "$base/stub-load.sh"
+    "printf '%s\r\n' '\"12/29/2026 20:29:32.832\",\"'\"\$machine\"'\",\"500.0\"'\"\$extra\"',\"120.0\",\"100.0\",\"150.0\",\"300.0\",\"50.0\",\"40.0\",\"10.0\",\"1300.0\"' 'Exiting, please wait...'" > "$base/stub-load.sh"
   printf '%s\n' '#!/usr/bin/env bash' 'mkdir -p .tmp-tests' 'echo "FAIL T_Slow: frame 9 wrote 0 values" > .tmp-tests/Desktop-harness.log' \
     'echo RING-RED; exit 3' > "$base/stub-red.sh"
   chmod +x "$base"/stub-*.sh
   ring_row() {  # label, branch, plan of the process list, a line the output holds (its start), expected exit, expected looks, one more line
     local out code looks nl=$'\n'; rm -f "$work/looks" "$work/looks.load" "$work/wait.log"; [ -z "$2" ] || on "$2"
     out=$(JOIN_RING_ROOT="${ROOT:-$repo}" JOIN_RING_TESTS="$base/${TESTS:-stub-tests.sh}" JOIN_RING_PROCESSES="$base/stub-ps.sh" \
-      JOIN_RING_LOAD="$base/stub-load.sh" JOIN_RING_CPUS=20 JOIN_RING_LOG="${WAITLOG:-$work/wait.log}" \
-      JOIN_RING_LOOK_SECONDS=0 JOIN_RING_LOOK_LIMIT=3 LOOKS="$work/looks" PLAN="$3" join_ring_main 2>&1); code=$?
+      JOIN_RING_LOAD="$base/stub-load.sh" JOIN_RING_CPUS=20 CFDW_JOIN_RUN="${JOIN:-}" JOIN_RING_LOG="${WAITLOG:-$work/wait.log}" \
+      JOIN_RING_LOOK_SECONDS=0 JOIN_RING_LOOK_LIMIT=3 LOOKS="$work/looks" PLAN="$3" join_ring_step join_ring_main 2>&1); code=$?
     looks=$(cat "$work/looks" 2>/dev/null || echo 0)
     case "$nl$out" in *"$nl$4"*"${7:+$nl$7}"*) [ "$code" -eq "$5" ] && [ "$looks" -eq "$6" ];; *) false;; esac
     result $? "$1" "expected '$4'${7:+ and '$7'}, exit $5, $6 look(s); got '$out', exit $code, $looks look(s)"
@@ -355,42 +361,60 @@ join_ring_self_test() {
   hold_rows() {
     local track="$work/track" hold="$repo/.tmp-cfd/JOIN-HOLD"
     git -C "$repo" worktree add -q --no-checkout --detach "$track" src-repair
-    mkdir -p "$track/tools" "$repo/.tmp-cfd" "$work/bin" "$work/no-git/tools"
-    cp "$here/run-tests.sh" "${BASH_SOURCE[0]}" "$track/tools/"; cp "$here/run-tests.sh" "${BASH_SOURCE[0]}" "$work/no-git/tools/"
-    echo 'py() { return 1; }' | tee "$track/tools/py-resolve.sh" > "$work/no-git/tools/py-resolve.sh"
+    mkdir -p "$repo/.tmp-cfd" "$work/bin"
+    for out in "$track" "$repo" "$work/no-git"; do
+      mkdir -p "$out/tools"; cp "$here/run-tests.sh" "$here/track-ready.sh" "${BASH_SOURCE[0]}" "$out/tools/"
+      echo 'py() { return 1; }' > "$out/tools/py-resolve.sh"; echo 'exit 1' > "$out/tools/runs-root-guard.sh"
+    done
     printf '%s\n' '#!/usr/bin/env bash' 'echo "DOTNET join=[${CFDW_JOIN_RUN:-}]"; exit 1' > "$work/bin/dotnet"; chmod +x "$work/bin/dotnet"
     start_row() {  # label, root, value of the join's variable, a line of the output (its start), expected exit, "kept" or "cleared"
       local out code kept=cleared nl=$'\n'; mkdir -p "$2/.tmp-tests"; echo x > "$2/.tmp-tests/earlier.log"
-      out=$(PATH="$work/bin:$PATH" CFDW_JOIN_RUN="$3" bash "$2/tools/run-tests.sh" 2>&1); code=$?
+      out=$(PATH="$work/bin:$PATH" CFDW_JOIN_RUN="$3" bash "$2/tools/${START:-run-tests.sh}" 2>&1); code=$?
       [ ! -f "$2/.tmp-tests/earlier.log" ] || kept=kept
       case "$nl$out" in *"$nl$4"*) [ "$code" -eq "$5" ] && [ "$kept" = "$6" ];; *) false;; esac
       result $? "$1" "expected '$4', exit $5, the earlier log $6; got '$out', exit $code, $kept"
     }
     start_row "no hold: a start of run-tests.sh from a worktree goes on" "$track" "" "DOTNET join=[]" 1 cleared
-    echo "join $$" > "$hold"
+    echo "runner-1 some-branch 2026-12-30T00:00:00Z" > "$hold"
     start_row "a hold of the primary: run-tests.sh in a worktree is refused before it deletes or builds" "$track" "" "RUN-REFUSED join-hold: " 75 kept
-    start_row "a hold and the join's variable: run-tests.sh goes on, and hands the variable to no child" "$track" 1 "DOTNET join=[]" 1 cleared
+    START=track-ready.sh start_row "a hold of the primary: track-ready.sh in a worktree is refused" "$track" "" "RUN-REFUSED join-hold: " 75 kept
+    start_row "a hold and an inherited variable: run-tests.sh in a worktree is refused" "$track" 1 "RUN-REFUSED join-hold: " 75 kept
+    start_row "a hold: run-tests.sh that nobody authorized is refused in the primary too" "$repo" "" "RUN-REFUSED join-hold: " 75 kept
+    start_row "a hold: the join's own run-tests.sh goes on, and hands the variable to no child" "$repo" 1 "DOTNET join=[]" 1 cleared
     start_row "no primary can be named: run-tests.sh is refused" "$work/no-git" "" "RUN-REFUSED join-hold-unreadable: " 75 kept
-    ROOT="$track" ring_row "a hold of the primary: the ring in a worktree is refused with no look" "" "gone" "RUN-REFUSED join-hold: " 1 0
-    ring_row "a hold of the primary: the join's own ring there goes on, with the variable" src-repair "gone" "RING-RUN join=[1]" 0 2
+    JOIN=1 ROOT="$track" ring_row "a hold: the ring in a worktree is refused with no look, and the text names who clears the hold" "" "gone" \
+      "RUN-REFUSED join-hold: " 1 0 "HOLD-OWNER runner-1 some-branch 2026-12-30T00:00:00Z"
+    ring_row "a hold: a ring that nobody authorized is refused in the primary too" src-repair "gone" "RUN-REFUSED join-hold: " 1 0 "$restore"
+    JOIN=1 ring_row "a hold: the join's own ring goes on, with the variable" src-repair "gone" "RING-RUN join=[1]" 0 2
     rm -f "$hold"
     ROOT="$track" ring_row "no hold: the ring in a worktree goes on, without the variable" "" "gone" "RING-RUN join=[]" 0 2
+    out=$(TMPDIR="$work/absent" bash "${BASH_SOURCE[0]}" --self-test 2>&1); status=$?
+    case "$status $out" in "1 "*"$restore"*) result 0 "a self-test that fails says how to restore the index";;
+      *) result 1 "a self-test that fails says how to restore the index" "expected exit 1 and '$restore'; got exit $status, '$out'";; esac
   }
-  for out in path_rows range_rows load_rows wait_rows refused_rows unreadable_rows hold_rows; do group "$out"; done
+  # Each group with the number of its rows: a row that does not run is a red, and so is a line that no row wrote.
+  local plan="path_rows:10 range_rows:5 load_rows:9 wait_rows:5 refused_rows:4 unreadable_rows:5 hold_rows:12"
+  for name in $plan; do group "${name%:*}"; done
   wait
-  out=$(cat "$base"/[0-9]*/out)
+  out=$(cat "$base"/*_rows/out)
+  for name in $plan; do
+    wanted=${name#*:}; name=${name%:*}; total=$((total + wanted))
+    got=$(grep -c '^SELFTEST ' "$base/$name/out"); fails=$((fails + $(grep -c '^SELFTEST FAIL ' "$base/$name/out")))
+    status=$(sed -n 's/^GROUP-END //p' "$base/$name/out"); other=$(grep -cv -e '^SELFTEST ' -e '^GROUP-END ' "$base/$name/out")
+    if [ "$got" -ne "$wanted" ] || [ "$status" != 0 ] || [ "$other" -ne 0 ]; then
+      out="$out"$'\n'"SELFTEST FAIL group $name: $got of $wanted rows, exit ${status:-none}, $other line(s) that are no row"
+      fails=$((fails + 1))
+    fi
+  done
   rm -rf "$dir"
   # The reds come last, because the join prints the last eight lines of a step.
   printf '%s\n' "$out" | grep '^SELFTEST PASS '
-  printf '%s\n' "$out" | grep -v -e '^SELFTEST PASS ' -e '^GROUP-END$'
-  total=$(printf '%s\n' "$out" | grep -c '^SELFTEST '); fails=$(printf '%s\n' "$out" | grep -c '^SELFTEST FAIL ')
-  ended=$(printf '%s\n' "$out" | grep -c '^GROUP-END$')
-  if [ "$ended" -ne "$groups" ]; then echo "SELFTEST FAIL only $ended of $groups groups of rows came to their end"; fails=$((fails + 1)); fi
-  echo "SELFTEST $((total - fails))/$total cases"
+  printf '%s\n' "$out" | grep -v -e '^SELFTEST PASS ' -e '^GROUP-END '
+  echo "SELFTEST $total rows, $fails red"
   [ "$fails" -eq 0 ]
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-  if [ "${1:-}" = "--self-test" ]; then join_ring_self_test; exit $?; fi
-  join_ring_main; exit $?
+  if [ "${1:-}" = "--self-test" ]; then join_ring_step join_ring_self_test; exit $?; fi
+  join_ring_step join_ring_main; exit $?
 fi
