@@ -157,6 +157,10 @@ The base's command line ran `optimize run example`, and the form was put in the 
 | constraint row of a new kind | exit 2, `DOC-SCHEMA` | exit 2, `DOC-SCHEMA` | unchanged |
 | text in the queued event's `reason` | exit 0, Intact | exit 0 | unchanged |
 
+**The same with files that this build wrote** (`optimize run example --out`, once with no limit and once with a limit of 0.75
+%): the base gives exit 2, `DOC-SCHEMA`, for `inspect --optimizations` and for `optimize preview`, and leaves both files
+unchanged. This build opens both, `Intact`.
+
 **The whole project does not open in an older build**, its designs included, and not only the optimization. The base
 Desktop classes `DOC-SCHEMA` as not recognised (`OpenOutcome.cs:143`) and says: "It isn't a foil or project file that CFD
 Workbench can read, or it is damaged. The file hasn't been changed." (`Panes/StartView.axaml.cs:113`; read, the window was
