@@ -1,4 +1,5 @@
 using CfdWorkbench.Analysis.WingDesign;
+using CfdWorkbench.Core;
 using CfdWorkbench.Core.Studio;
 using static CfdWorkbench.Analysis.Tests.AnalysisChecks;
 
@@ -40,6 +41,10 @@ internal static class WingRequestReaderTests
             Equal("12s 18s 24s", Speeds("Fly it at 12, 18 and 24 kn"));
             Equal("8s 13a 18s", Speeds("speeds 8-18 knots"));
             Equal("9.5s", Speeds("cruise 9.5 kn"));
+            Equal("1s 10s 15s 20s", Speeds("Fly it at 1, 10, 15 and 20 kn"));
+            Equal("8s 10s 12s 14s 16s 18s", Speeds("speeds 8, 10, 12, 14, 16, and 18 knots"));
+            Equal("8s 12s 16s 20s", Speeds("8kn/12kn/16kn/20kn"));
+            Equal("10s 15s 20s", Speeds("10,15,20 kn"));
             Equal("", Speeds("a wing for waves"));
         });
         Check("CouncilSpeeds_AddedAndWindAreNamed", () =>
@@ -55,7 +60,7 @@ internal static class WingRequestReaderTests
         {
             var request = WingRequestReader.Read(Canonical);
             Equal("Span Below 950|RootChord About 115|AspectRatio Above 8.5|AspectRatio AtMost 11|Area AtLeast 700|Area AtMost 900|TipChordRatio Below 20", Limits(Canonical));
-            Equal(new WingRoundingRequest(true, false, null, "Tip must be rounded at leading edge, can be rounded at trailing edge as well"), request.Rounding);
+            Equal(new WingRoundingRequest(true, false, null, null, "Tip must be rounded at leading edge, can be rounded at trailing edge as well"), request.Rounding);
             Equal(3, request.NotChecked.Count, string.Join(" / ", request.NotChecked));
             foreach (string open in new[] { "85L", "wind range", "3 phase" })
                 Equal(true, request.NotChecked.Any(line => line.Contains(open, StringComparison.Ordinal)), open);
@@ -75,11 +80,65 @@ internal static class WingRequestReaderTests
         });
         Check("CouncilLimits_RoundingWords", () =>
         {
-            Equal((true, true, (double?)null), Rounding("the tip must be rounded"));
-            Equal((true, true, (double?)4), Rounding("rounded tip with a corner radius of 4 mm"));
-            Equal((false, true, (double?)null), Rounding("tip rounded at the trailing edge"));
+            Equal("L T", Rounding("the tip must be rounded"));
+            Equal("L>=4 T>=4", Rounding("rounded tip with a corner radius of 4 mm"));
+            Equal("T", Rounding("tip rounded at the trailing edge"));
+            Equal("L>=4 (T>=1)", Rounding("Tip must be rounded at leading edge with a 4 mm radius, can be rounded at trailing edge with a 1 mm radius"));
+            Equal("L>=4 T>=1", Rounding("round the tip with a 4 mm radius at the leading edge and a 1 mm radius at the trailing edge"));
+            Equal("L>=4 (T>=1)", Rounding("Tip must be rounded at leading edge with a 4 mm radius\nTip can be rounded at trailing edge with a 1 mm radius"));
+            Equal("L>=4", Rounding("tip rounded at the leading edge, 4 mm radius\ntip rounded at the leading edge, 3 mm radius"));
+            Equal("L T", Rounding("rounded tip, radius under 5 mm"));
             Equal(null, WingRequestReader.Read("the tip must not be rounded").Rounding);
             Equal(null, WingRequestReader.Read("round the numbers").Rounding);
+        });
+        Check("CouncilRequest_NoNumberVanishes", () =>
+        {
+            string[] requests =
+            [
+                Canonical,
+                "Fly it at 1, 10, 15 and 20 kn, span under 900 mm, NACA 0012 at the root, 3 stations",
+                "85 kg rider, 6 kg kit, 18 °C lake water, speeds 9.5/14/19.5 kn, AR 8 to 10",
+                "area 750 cm2 or 800 cm2 or 850 cm2, 12 kn",
+                "wind 12 to 18 kn, foil speed 10 to 22 kn, 4 mm radius on the mast, tip rounded",
+                "tip chord less than 20% of root chord of 115mm, 2 wings, 14 m/s gusts",
+                "span 950, root 115\n8 and 16 kn",
+                "tip rounded at the leading edge with radius .5 mm, 10 kn to 20 kn, twist -1.5 degrees, version 1.2.3",
+                "between 700cm2 and 900 cm2 surface area 0.08 m2, AR above 8.5, at 10 to 20 kn",
+                "10kn 20kn 30 000 hours, span 0.9 m max 1 m or 2 m",
+                "no numbers at all"
+            ];
+            foreach (string text in requests)
+            {
+                var request = WingRequestReader.Read(text);
+                // Counted here without the reader: runs of digits and points, less the 2 of a square unit.
+                var seen = System.Text.RegularExpressions.Regex.Matches(System.Text.RegularExpressions.Regex.Replace(text, @"(?<=[cm]?m)2\b", " "), @"[\d.]*\d").Select(m => m.Value).ToArray();
+                Equal(string.Join('|', seen), string.Join('|', request.Numbers.Select(n => n.Text)), text);
+                double[] Of(WingNumberUse use) => request.Numbers.Where(n => n.Use == use).Select(n => double.Parse(n.Text, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                Equal(true, Of(WingNumberUse.Speed).ToHashSet().SetEquals(request.Speeds.Where(s => s.Stated).Select(s => s.SpeedKn)), "speeds of: " + text);
+                Equal(request.Limits.Count, Of(WingNumberUse.Limit).Length, "limits of: " + text);
+                foreach (var open in request.Numbers.Where(n => n.Use == WingNumberUse.NotChecked))
+                    Equal(true, request.NotChecked.Any(line => line.Contains(open.Text, StringComparison.Ordinal)), open.Text + " of: " + text);
+            }
+        });
+        Check("CouncilRequest_UnreadableIsRefusedByName", () =>
+        {
+            foreach (var (text, words) in new[]
+            {
+                ("fine line\nspan 0,95 m", "span 0,95 m"), ("span under 1,000 mm", "span under 1,000 mm"), ("cruise 9,5 kn", "cruise 9,5 kn"),
+                ("speeds 0, 10 and 20 kn", "speeds 0, 10 and 20 kn"), ("speeds 10, 20 and 120 kn", "speeds 10, 20 and 120 kn"),
+                ("AR 9, 10 to 20 kn", "AR 9, 10 to 20 kn"),
+                ("span 950, root 115, 8 and 16 kn", "span 950, root 115, 8 and 16 kn"), ("rounded tip with a 4 mm radius or a 1 mm radius", "rounded tip with a 4 mm radius or a 1 mm radius")
+            })
+            {
+                try { WingRequestReader.Read(text); }
+                catch (ContractError error)
+                {
+                    Equal(WingRequestReader.UnreadableCode, error.Code, text);
+                    Equal(true, error.Reason!.Contains('"' + words + '"', StringComparison.Ordinal), error.Reason);
+                    continue;
+                }
+                throw new InvalidOperationException("An unreadable request was accepted: " + text);
+            }
         });
         Check("CouncilLimits_AgreeWithTheExtractor", () =>
         {
@@ -97,5 +156,14 @@ internal static class WingRequestReaderTests
 
     private static string Speeds(string text) => string.Join(' ', WingRequestReader.Read(text).Speeds.Select(s => FormattableString.Invariant($"{s.SpeedKn}{(s.Stated ? 's' : 'a')}")));
     private static string Limits(string text) => string.Join('|', WingRequestReader.Read(text).Limits.Select(l => FormattableString.Invariant($"{l.Kind} {l.Relation} {l.Value}")));
-    private static (bool, bool, double?)? Rounding(string text) => WingRequestReader.Read(text).Rounding is { } r ? (r.Leading, r.Trailing, r.MinRadiusMm) : null;
+    private static string Rounding(string text)
+    {
+        var r = WingRequestReader.Read(text).Rounding!;
+        string Edge(string name, bool required, double? least)
+        {
+            string words = name + (least is { } mm ? FormattableString.Invariant($">={mm}") : "");
+            return required ? words : least is null ? "" : "(" + words + ")";
+        }
+        return (Edge("L", r.Leading, r.LeadingMinMm) + " " + Edge("T", r.Trailing, r.TrailingMinMm)).Trim();
+    }
 }

@@ -229,6 +229,12 @@ internal static class WingSourceEvaluatorTests
             string sharp = Wing.Value.Replace("    corners { leading 0.002 }\n", "");
             Equal(true, Evaluator.Evaluate(Setup(OneSpeed + "\nTip must be rounded at leading edge"), sharp, 6, default).Reasons.Contains(new("rounding", Detail: "leading:" + WingRoundingCheck.NoCornerRadius)));
         });
+        Check("CouncilRounding_EachEdgeKeepsItsRadius", () =>
+        {
+            // The passing wing has a leading radius of 2 mm. A smaller optional radius on the other edge must not lower the 4 mm.
+            var a = Evaluator.Evaluate(Setup(OneSpeed + "\nTip must be rounded at leading edge with a 4 mm radius, can be rounded at trailing edge with a 1 mm radius"), Wing.Value, 6, default);
+            Equal(true, a.Reasons.Contains(new("rounding", Detail: "leading:" + WingRoundingCheck.RadiusTooSmall)), string.Join(", ", a.Reasons));
+        });
         Check("CouncilDraft_StopDuringTheCheck", () =>
         {
             using var stop = new CancellationTokenSource(300);

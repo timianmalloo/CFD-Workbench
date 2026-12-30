@@ -82,11 +82,13 @@ internal static class WingRoundingCheckTests
             Equal(WingRoundingCheck.RadiusTooSmall, Refusal("corners { leading 3.9996 }", 0, 0.004), "under the stated radius");
             Equal("", Refusal("corners { leading 4 }", 0, 0.004), "at the stated radius");
             Equal("", Refusal("corners { leading 0.01 }", 0), "at the floor");
+            var apart = Measure(Foil("corners { leading 2 trailing 2 }"), 0.004, 0.001);
+            Equal((WingRoundingCheck.RadiusTooSmall, null), (apart[0].Refusal, apart[1].Refusal), "each edge has its own least radius");
         });
     }
 
-    private static IReadOnlyList<WingCornerCheck> Measure(byte[] source, double? least = null) =>
-        WingRoundingCheck.Measure(source, Geometry.Assess(FoilSource.Parse(source)).Certificate!, least, 3, default);
+    private static IReadOnlyList<WingCornerCheck> Measure(byte[] source, double? least = null, double? trailingLeast = null) =>
+        WingRoundingCheck.Measure(source, Geometry.Assess(FoilSource.Parse(source)).Certificate!, least, trailingLeast, 3, default);
 
     private static double Error(byte[] source, double eta, Func<PlacedSection, PlacedSection>? place = null, double certifiedShift = 0, bool shiftUpper = false, double certifiedLift = 0)
     {

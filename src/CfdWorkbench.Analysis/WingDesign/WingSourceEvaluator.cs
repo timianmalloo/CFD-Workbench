@@ -142,7 +142,7 @@ public sealed class WingSourceEvaluator
         // The rounding is the last item: exact arithmetic that needs none of the shared data.
         Parallel.For(0, points.Length + 1, new ParallelOptions { MaxDegreeOfParallelism = workers, CancellationToken = cancellation }, i =>
         {
-            if (i == points.Length) corners = WingRoundingCheck.Measure(source, certificate, setup.Request.Rounding?.MinRadiusMm / 1000, workers, cancellation);
+            if (i == points.Length) corners = WingRoundingCheck.Measure(source, certificate, setup.Request.Rounding?.LeadingMinMm / 1000, setup.Request.Rounding?.TrailingMinMm / 1000, workers, cancellation);
             else if (shared is not null)
                 try { (points[i], strips[i], confidence[i]) = MeasurePoint(setup, i, shared, cancellation); }
                 catch (ContractError error) { failed[i] = error.Code; }

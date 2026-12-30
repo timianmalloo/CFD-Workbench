@@ -39,17 +39,17 @@ public static class WingRoundingCheck
     private static readonly double[] BlendFractions = [0.005, 0.1, 0.25, 0.5, 0.75, 0.9, 0.995];
     private static readonly double[] ChordFractions = [0, 0.5, 1];
 
-    public static IReadOnlyList<WingCornerCheck> Measure(byte[] source, GeometryCertificate certificate, double? minRadiusMeters,
+    public static IReadOnlyList<WingCornerCheck> Measure(byte[] source, GeometryCertificate certificate, double? leadingMinMeters, double? trailingMinMeters,
         int workers, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(certificate);
         var view = Planform.View(source, "draft", 0);
         var blends = Planform.TipBlends(source).ToDictionary(b => b.Rail, StringComparer.Ordinal);
-        double least = Math.Max(MinRadiusMeters, minRadiusMeters ?? 0);
         var result = new List<WingCornerCheck>(2);
         foreach (string rail in new[] { "leading", "trailing" })
         {
+            double least = Math.Max(MinRadiusMeters, (rail == "leading" ? leadingMinMeters : trailingMinMeters) ?? 0);
             if (!blends.TryGetValue(rail, out var blend))
             {
                 result.Add(new(rail, 0, null, null, null, null, NoCornerRadius));
