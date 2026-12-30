@@ -737,7 +737,7 @@ public partial class PropertiesPane : UserControl
         box.IsVisible = true;
         SetError(box, invalidText is not null);
         AutomationProperties.SetName(box, row.AutomationName ?? row.Label);
-        ToolTip.SetTip(box, $"Edit {row.AutomationName ?? row.Label} (Enter to apply, Esc to cancel)");
+        ToolTip.SetTip(box, $"Edit {row.AutomationName ?? row.Label} (Enter to apply, Esc to cancel)" + (row.HelperText is { } helper ? "\n" + helper : ""));
         AutomationProperties.SetHelpText(box, HelpText(view));
         string modelText = Quantity.ForField(row.Value);
         box.Watermark = row.Placeholder;
@@ -753,6 +753,11 @@ public partial class PropertiesPane : UserControl
     /// </summary>
     private void RenderInline(RowView view, PropertyRow row)
     {
+        if (row.StationThicknessInMillimetres is { } millimetres)
+        {
+            RenderThicknessInline(view, millimetres);
+            return;
+        }
         bool valueRow = row.Group && row.Axis == RowAxis.Value, spanRow = row.Group && row.Axis == RowAxis.Span;
         if (!valueRow && !spanRow)
         {
@@ -798,6 +803,115 @@ public partial class PropertiesPane : UserControl
             AutomationProperties.SetHelpText(setToButton, row.Label + " entry mode");
             AutomationProperties.SetHelpText(moveByButton, row.Label + " entry mode");
         }
+    }
+
+    /// <summary>The station-thickness field's unit switch and its two steps (m12c §11.4.1), in the slot the group switch uses.</summary>
+    private void RenderThicknessInline(RowView view, bool millimetres)
+    {
+        if (view.Inline is null)
+        {
+            var units = new StackPanel { Orientation = Orientation.Horizontal };
+            var steps = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            foreach (bool inMillimetres in new[] { false, true })
+            {
+                var unit = new ToggleButton { Name = inMillimetres ? "ThicknessUnitMillimetres" : "ThicknessUnitPercent",
+                    Content = SectionThickness.Unit(inMillimetres), Tag = inMillimetres };
+                unit.Classes.Add("prop-seg");
+                unit.Click += (_, _) => ChooseThicknessUnit(inMillimetres);
+                units.Children.Add(unit);
+            }
+            foreach (bool thicken in new[] { true, false })
+            {
+                var step = new Button { Name = "Thickness" + SectionThickness.Verb(thicken), Content = SectionThickness.Verb(thicken), Tag = thicken,
+                    Padding = new Thickness(8, 0), VerticalContentAlignment = VerticalAlignment.Center };
+                step.Bind(MinHeightProperty, step.GetResourceObservable("PropRowInputHeight"));
+                step.Bind(HeightProperty, step.GetResourceObservable("PropRowInputHeight"));
+                step.Bind(FontSizeProperty, step.GetResourceObservable("PropFontSize"));
+                step.Click += (_, _) => TrackPending(StepThicknessAsync(view, thicken));
+                steps.Children.Add(step);
+            }
+            var box = new Border { Child = units };
+            box.Classes.Add("prop-seg-box");
+            var inline = new Border { Name = Part("ThicknessInline", view.Row.Key), HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center, Child = new WrapPanel { ItemSpacing = 8, LineSpacing = 4, Children = { box, steps } } };   // a narrow pane puts the steps on their own line
+            inline.SizeChanged += (_, change) => { if (change.WidthChanged) Layout(view); };
+            view.Inline = inline;
+            view.Grid.Children.Insert(0, inline);
+        }
+        foreach (var unit in Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(view.Inline).OfType<ToggleButton>())
+        {
+            unit.IsChecked = (bool)unit.Tag! == millimetres;
+            ToolTip.SetTip(unit, $"Show and enter the thickness in {unit.Content}");
+        }
+        foreach (var step in Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(view.Inline).OfType<Button>().Where(item => item is not ToggleButton))
+        {
+            ToolTip.SetTip(step, SectionThickness.StepTitle((bool)step.Tag!, millimetres));
+            AutomationProperties.SetName(step, SectionThickness.StepTitle((bool)step.Tag!, millimetres));
+        }
+    }
+
+    private void ChooseThicknessUnit(bool millimetres)
+    {
+        if (boundController is not { } controller) return;
+        errors.Remove(SectionThickness.RowKey);
+        messages.Remove(SectionThickness.RowKey);
+        controller.SectionThicknessInMillimetres = millimetres;
+        Bind(controller);
+    }
+
+    /// <summary>One press of Thicken or Thin. A press while a step applies waits in the controller's queue, so none is lost; a refusal shows at the field.</summary>
+    private async Task StepThicknessAsync(RowView view, bool thicken)
+    {
+        if (boundController is not { Section: { } mode } controller) return;
+        bool millimetres = controller.SectionThicknessInMillimetres;
+        double chord = Sections.Facts(mode.Draft.Bytes, mode.Draft.Assignment).StationChordMeters;
+        if (errors.Remove(view.Row.Key) && view.Input is { } box) box.Text = shown.GetValueOrDefault(box, Quantity.ForField(view.Row.Value));
+        messages.Remove(view.Row.Key);
+        string? refused = await ApplyThicknessAsync(controller, SectionThickness.Step(thicken, millimetres, chord), chord, millimetres);
+        if (refused is not null) messages[view.Row.Key] = new RowMessage(refused, MessageKind.Error);
+        Bind(controller);
+    }
+
+    /// <summary>Applies a station-thickness step; a refusal comes back as its sentence.</summary>
+    private async Task<string?> ApplyThicknessAsync(WorkbenchController controller, SectionStep.StationThickness step, double chord, bool millimetres)
+    {
+        using (Hold())
+        {
+            try { await controller.ApplySectionStepAsync(step); return null; }
+            catch (ContractError error)
+            {
+                return SectionThickness.Refusal(error, SectionPoints.StationName(controller.CurrentProjection!, controller.Section!.Draft.Assignment), chord, millimetres);
+            }
+        }
+    }
+
+    /// <summary>A typed station thickness (m12c §11.4.1): a target, or a change when it starts with + or −. One step, or a refusal at the field.</summary>
+    private async Task<bool> CommitThicknessAsync(RowView view, TextBox box)
+    {
+        // The field shows 0.01: Return on the text it shows is not an edit, or it would round the station's t/c.
+        if (boundController is not { Section: { } mode } controller || !Dirty(box) || !pendingControls.Add(box)) return false;
+        try
+        {
+            var facts = Sections.Facts(mode.Draft.Bytes, mode.Draft.Assignment);
+            string typed = box.Text ?? "";
+            if (SectionThickness.Parse(typed, view.Row.Label, facts.StationChordMeters, controller.SectionThicknessInMillimetres,
+                out var step, out bool millimetres, out var hint) is { } unread) return Refuse(view, box, unread);
+            if (step is not ({ Change: true, Ratio: 0 }))
+            {
+                string? refused = await ApplyThicknessAsync(controller, step!, facts.StationChordMeters, millimetres);
+                if (refused is not null)
+                {
+                    if (box.Text != typed) box.Text = typed;
+                    return Refuse(view, box, refused);
+                }
+            }
+            errors.Remove(view.Row.Key);
+            if (hint is null) messages.Remove(view.Row.Key); else messages[view.Row.Key] = hint;
+            MarkShown([view.Row.Key]);
+            Bind(controller);
+            return true;
+        }
+        finally { pendingControls.Remove(box); }
     }
 
     /// <summary>The inline warning icon beside the value (the mockup's state-only row); null hides it.</summary>
@@ -858,6 +972,7 @@ public partial class PropertiesPane : UserControl
         var parts = new List<string>();
         if (row.Nudge && PropertiesFieldNudge.Active && row.Unit is { } unit) parts.Add(PropertyCopy.NudgeHelp(unit));
         if (row.Description is { } description) parts.Add(description);
+        if (row.Kind == RowKind.Input && row.HelperText is { } helper) parts.Add(helper);
         if (errors.TryGetValue(row.Key, out var error)) parts.Add(error.Error);
         else if ((messages.GetValueOrDefault(row.Key) ?? row.Message) is { } message) parts.Add(message.Text);
         return string.Join(" ", parts);
@@ -1500,6 +1615,7 @@ public partial class PropertiesPane : UserControl
         if (view.Row.Key.StartsWith("w:", StringComparison.Ordinal) || view.Row.Key == "tip:corner-chord") return CommitWingAsync(view, box);
         if (view.Row.Key.StartsWith("tip:", StringComparison.Ordinal)) return CommitTipInputAsync(view, box);
         if (view.Row.Group) return CommitGroupAsync(view, box);
+        if (view.Row.Key == SectionThickness.RowKey) return CommitThicknessAsync(view, box);
         return CommitPointAsync(view, box);
     }
 

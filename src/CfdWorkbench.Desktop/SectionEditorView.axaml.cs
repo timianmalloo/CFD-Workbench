@@ -79,6 +79,7 @@ public partial class SectionEditorView : UserControl
         var thickness = new MenuItem { Header = "Station t/c" };
         ToolTip.SetTip(thickness, "Choose where the station gets its thickness ratio");
         MenuItem? makeUnique = null;
+        var steps = new List<(MenuItem Item, CommandRow Row)>();
         foreach (var row in CommandTable.Rows.Where(row => row.Menu == CommandTable.SectionMenu && !ModeBarRows.Contains(row.Id)))
         {
             bool stationThickness = row.Title.StartsWith(StationThicknessPrefix, StringComparison.Ordinal);
@@ -95,12 +96,15 @@ public partial class SectionEditorView : UserControl
             });
             item.Click += (_, _) => { if (this.FindAncestorOfType<ShellHost>() is { } host) _ = host.RunCommand(row.Id); };
             if (row.Id == "section.make-unique") makeUnique = item;
+            if (row.Id is "section.thicken" or "section.thin") steps.Add((item, row));
             (stationThickness ? thickness.Items : menu.Items).Add(item);
         }
         menu.Items.Add(thickness);
         // "Make unique to <station>" names the station being edited.
         menu.Opening += (_, _) =>
         {
+            foreach (var (item, row) in steps)
+                if (controller is not null) ToolTip.SetTip(item, item.Header = CommandTable.TitleOf(row.Id, row.Title, controller));
             if (makeUnique is null || controller?.Section is not { } mode || controller.Inspection is not { } inspection) return;
             int station = mode.Draft.Assignment;
             makeUnique.Header = "Make unique to " + ElevationView.StationName(station, inspection.Authored.Assignments[station].Eta);

@@ -577,6 +577,44 @@ internal static class SectionDraftTests
             Near(0.13, change.After, 1e-9);
             Equal(true, change.ChangedEtaStart < 0.4 && change.ChangedEtaEnd > 0.4 && !change.IntentChanged);
         });
+        Check("SectionThickness_OnePress_SucceedsAtEveryStationOfEveryExample", () =>
+        {
+            // Ruling 394 D2: the measured table. A refusal on an example fails; on the made foils it is information, and it names stations.
+            string examples = Path.Combine(PlacementTests.RepoRoot(), "docs", "examples", "foildsl");
+            var foils = Directory.GetFiles(examples, "foil-*.foil").Order(StringComparer.Ordinal)
+                .Append(Path.Combine(PlacementTests.RepoRoot(), "src", "CfdWorkbench.Desktop", "Assets", "example.foil"))
+                .Select(path => (Name: Path.GetFileName(path), Bytes: File.ReadAllBytes(path), Made: false)).ToList();
+            Equal(9, foils.Count);
+            foils.Add(("made: 4 stations, near even", Stations([0.33, 0.67]), true));
+            foils.Add(("made: 6 stations, even", Stations([0.2, 0.4, 0.6, 0.8]), true));
+            foils.Add(("made: 2 stations 0.05 apart", Stations([0.5, 0.55]), true));
+            foreach (var (name, bytes, made) in foils)
+            {
+                using var session = new AuthoringSession();
+                try { session.Open(bytes, Id(), true); }
+                catch (ContractError error) { Console.WriteLine($"TABLE | {name} | not admitted ({error.Code})"); continue; }
+                for (int assignment = 0; assignment < Definition(session.Snapshot().Source).Assignments.Length; assignment++)
+                {
+                    string Press(double step)
+                    {
+                        string id = Id();
+                        var begun = session.BeginSectionDraft(id, assignment);
+                        try
+                        {
+                            var view = session.ApplySectionStep(id, begun.Generation, new SectionStep.StationThickness(step, Change: true));
+                            var status = session.AssessSection(id, view.Generation, CancellationToken.None).Status;
+                            Equal(GeometryStatus.Certified, status);
+                            double[] ratios = Definition(view.Bytes).Curves["thickness"].Points.Select(point => point[1]).ToArray();
+                            return $"succeeds (curve points {ratios.Min() * 100:F2} to {ratios.Max() * 100:F2} %)";
+                        }
+                        catch (ContractError error) when (made) { return error.Reason ?? error.Code; }
+                        finally { session.Cancel(id); }
+                    }
+                    var item = Definition(session.Snapshot().Source).Assignments[assignment];
+                    Console.WriteLine($"TABLE | {name} | {StationNames.Of(assignment, item.Eta)} | {Press(0.005)} | {Press(-0.005)}");
+                }
+            }
+        });
         Check("SectionThickness_RecoveredDraft_KeepsTheTargetAndStoresNoStepKind", () =>
         {
             using var session = Opened();
@@ -611,7 +649,7 @@ internal static class SectionDraftTests
     internal static byte[] Stations(double[] etas)
     {
         using var session = Opened();
-        foreach (double eta in etas) session.AddStation(Id(), eta, (eta * 100).ToString("R", CultureInfo.InvariantCulture) + " %", approximate: true);
+        foreach (double eta in etas) session.AddStation(Id(), eta, ((decimal)eta * 100).ToString(CultureInfo.InvariantCulture) + " %", approximate: true);
         return session.Snapshot().Source;
     }
 

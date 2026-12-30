@@ -233,7 +233,15 @@ public static class NativeMenuBuilder
 
             foreach (var row in rows)
             {
-                menu.Add(Item(row));
+                var added = Item(row);
+                menu.Add(added);
+                // Thicken and Thin name their step in the unit of the thickness field's switch (m12c §11.4.1).
+                if (row.Id is "section.thicken" or "section.thin" && FindHost(window) is { } thicknessHost)
+                {
+                    void Name() => added.Header = CommandTable.TitleOf(row.Id, row.Title, thicknessHost.Controller);
+                    Name();
+                    thicknessHost.Controller.SectionThicknessUnitChanged += Name;
+                }
 
                 // Insert the Text size submenu after "view.zoom-out" (DN-5): Bigger, Smaller and the ladder as radio items.
                 if (row.Id == "view.zoom-out" && menuGroups.TryGetValue(CommandTable.TextSizeMenu, out var sizes))

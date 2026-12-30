@@ -65,6 +65,7 @@ public sealed record PropertyRow
     public bool Group { get; init; }                           // a typed value of several points on one curve (design group-move §3.6)
     public GroupValueMode EntryMode { get; init; }             // Group rows: Set to or Move by; the value row's inline switch shows the one chosen
     public string? Placeholder { get; init; }                  // the text a Group field shows while empty ("Mixed", "0")
+    public bool? StationThicknessInMillimetres { get; init; }  // the station-thickness field only: its unit switch's choice (m12c §11.4.1)
 
     public bool IsEditable => Kind is RowKind.Input or RowKind.Choice or RowKind.KindList;
 
@@ -133,7 +134,8 @@ public sealed record SectionContext(
     string Station,
     IReadOnlyList<(string Station, SectionFacts Facts)> Stations,
     IReadOnlyList<BlendMatch>? Matches = null,
-    string? BasisStation = null)
+    string? BasisStation = null,
+    bool ThicknessInMillimetres = false)
 {
     /// <summary>The context of the controller's open section, or null outside the mode.</summary>
     public static SectionContext? Of(WorkbenchController controller)
@@ -152,7 +154,7 @@ public sealed record SectionContext(
         if (matches.FirstOrDefault(item => item.Basis) is { Assignments.Count: > 0 } basis)
             basisStation = string.Join(" and ", basis.Assignments.Select(index => SectionPoints.StationName(projection, index)));
         return new SectionContext(mode, upper, lower, Sections.Facts(bytes, mode.Draft.Assignment),
-            SectionPoints.StationName(projection, mode.Draft.Assignment), stations, matches, basisStation);
+            SectionPoints.StationName(projection, mode.Draft.Assignment), stations, matches, basisStation, controller.SectionThicknessInMillimetres);
     }
 }
 
@@ -538,6 +540,78 @@ public static partial class UnitEntry
         private void Skip() { while (index < text.Length && char.IsWhiteSpace(text[index])) index++; }
         private char Peek => index < text.Length ? text[index] : '\0';
     }
+}
+
+/// <summary>
+/// The thickness of a section at the edited station (m12c §11.4.1): the entry grammar, the steps and the sentences that the field,
+/// the menus, the palette and the strip share. mm = t/c × the station's chord, in both unit systems, as every length in Properties.
+/// </summary>
+public static class SectionThickness
+{
+    public const string RowKey = "sec:thickness";
+
+    // simplify: one step size (Marine-CAD lens); typing is the fine channel. Upgrade when the human asks for another step, or when
+    // the field nudge is on for Windows.
+    private const double StepRatio = 0.005, StepMeters = 0.0005;
+
+    public static string Label(string station) => $"Thickness at {station}";                                                          // COPY-1980
+    public static string Unit(bool millimetres) => millimetres ? "mm" : "% chord";                                                    // COPY-1981
+    public static string Verb(bool thicken) => thicken ? "Thicken" : "Thin";                                                          // COPY-1982, COPY-1983
+    public static string StepTitle(bool thicken, bool millimetres) => $"{Verb(thicken)} by 0.5 {Unit(millimetres)}";                  // COPY-1982, COPY-1983
+    public static string Help(string station) =>
+        $"Sets the Thickness curve at {station}. It is not a lock: a later edit of the Thickness curve can change it.";               // COPY-1989
+    public static string Fact(double ratio, double chordMeters, bool millimetres, string station) => millimetres                      // COPY-1999
+        ? $"= {Quantity.Typed(ratio * 100)} % of {station}'s chord ({Quantity.TypedLength(chordMeters)} mm)"
+        : $"= {Quantity.TypedLength(ratio * chordMeters)} mm at {Quantity.TypedLength(chordMeters)} mm chord";
+
+    public static string Shown(double ratio, double chordMeters, bool millimetres) =>
+        millimetres ? Quantity.TypedLength(ratio * chordMeters) : Quantity.Typed(ratio * 100);
+
+    /// <summary>One press of Thicken or Thin: a change, so Core adds it to the t/c the station has when the step lands.</summary>
+    public static SectionStep.StationThickness Step(bool thicken, bool millimetres, double chordMeters) =>
+        new((thicken ? 1 : -1) * (millimetres ? StepMeters / chordMeters : StepRatio), Change: true);
+
+    /// <summary>
+    /// Parses an entry: the grammar of a section point's x, in the unit typed or else the switch's. An entry whose first character is
+    /// + or − is a change as a whole; any other is a target as a whole, so a leading minus is never a negative target. Returns the
+    /// refusal, or null with the step set.
+    /// </summary>
+    public static string? Parse(string? text, string label, double chordMeters, bool millimetres, out SectionStep.StationThickness? step,
+        out bool inMillimetres, out RowMessage? hint)
+    {
+        (step, hint) = (null, null);
+        string typed = (text ?? "").Trim();
+        bool length = SectionPoints.HasLengthUnit(typed);
+        inMillimetres = length || millimetres && !typed.Contains('%', StringComparison.Ordinal);
+        // A number with no unit goes through the plain arithmetic in either position; only a typed length needs the length grammar.
+        if (!UnitEntry.TryParse(typed, length ? UnitFamily.Length : UnitFamily.Percent, new Dictionary<string, double>(), out var entry))
+            return PropertyCopy.NotANumber(label);
+        bool change = typed[0] is '+' or '-' or Quantity.Minus;
+        step = new(inMillimetres ? entry.Value / 1000 / chordMeters : entry.Value / 100, change);
+        if (!change && !inMillimetres) hint = UnitEntry.Hint(entry, UnitFamily.Percent);
+        return null;
+    }
+
+    /// <summary>A refused step's sentence, with its target in the unit of the entry or else of the switch.</summary>
+    public static string Refusal(ContractError error, string station, double chordMeters, bool millimetres) =>
+        error.Data[StationThickness.TargetKey] is double target && error.Data[StationThickness.StationsKey] is IReadOnlyList<string> stations
+            ? StationThickness.Refusal(error.Code, station, $"{Shown(target, chordMeters, millimetres)} {(millimetres ? "mm" : "%")}", stations)
+            : error.Reason ?? error.Code;
+
+    /// <summary>COPY-1984, and COPY-1985 when the step also took the station t/c back from the section.</summary>
+    public static string Receipt(StationThicknessChange change, string station, double chordMeters, double halfSpanMeters) =>
+        $"{Label(station)}: {Quantity.Typed(change.Before * 100)} % → {Quantity.Typed(change.After * 100)} % of chord " +
+        $"({Quantity.TypedLength(change.Before * chordMeters)} → {Quantity.TypedLength(change.After * chordMeters)} mm). " +
+        $"The Thickness curve changed between {Quantity.TypedLength(change.ChangedEtaStart * halfSpanMeters)} and " +
+        $"{Quantity.TypedLength(change.ChangedEtaEnd * halfSpanMeters)} mm from the root; the other stations keep their t/c. " +
+        $"Max t/c {Quantity.MaxThickness(change.MaxThicknessRatio)} %." +
+        (change.IntentChanged ? " Station t/c now comes from the Thickness curve, no longer from this section. " +
+            "Moving this section's points no longer changes it." : "");
+
+    /// <summary>COPY-1986: the curve is back at the state it had when the edit began, and what that dropped.</summary>
+    public static string BackToCurve(double? dropped, string station) =>
+        "Station t/c now comes from the Thickness curve. The curve is as it was when this edit began" +
+        (dropped is double ratio ? $", so the {Quantity.Typed(ratio * 100)} % set at {station} is dropped. Undo steps back to it." : ".");
 }
 
 /// <summary>
@@ -1497,7 +1571,7 @@ public static class PropertiesView
             Prose("sec:own", "Own t/c", $"{Quantity.Typed(facts.OwnThickness * 100)} % at {Quantity.Typed(facts.OwnThicknessX * 100)}") with { Unit = "% c" }
         };
         foreach (var (name, station) in section.Stations)
-            rows.Add(new PropertyRow
+            rows.Add(name == section.Station ? ThicknessField(section) : new PropertyRow
             {
                 Key = "sec:tc-" + name, Label = "t/c at " + name, Kind = RowKind.Fact, Unit = "%", Family = UnitFamily.Percent,
                 Value = Quantity.PlacedPercent(station.StationThicknessRatio * 100)
@@ -1540,6 +1614,21 @@ public static class PropertiesView
             new PropertyGroup("sec-le", "Section", "", true, radius, [new RowMessage(leNote, MessageKind.Info)], Continues: true),
             new PropertyGroup("sec-te", "Section", "", true, rows, [], Continues: true)
         ];
+    }
+
+    // The edited station's t/c is the one editable value of the group (m12c §11.4.1): a target, in % of its chord or in mm.
+    private static PropertyRow ThicknessField(SectionContext section)
+    {
+        bool millimetres = section.ThicknessInMillimetres;
+        var (ratio, chord) = (section.Facts.StationThicknessRatio, section.Facts.StationChordMeters);
+        return new PropertyRow
+        {
+            Key = SectionThickness.RowKey, Label = SectionThickness.Label(section.Station), Kind = RowKind.Input,
+            Unit = millimetres ? "mm" : "% c", Family = millimetres ? UnitFamily.Length : UnitFamily.Percent,
+            Value = SectionThickness.Shown(ratio, chord, millimetres), StationThicknessInMillimetres = millimetres,
+            Description = SectionThickness.Fact(ratio, chord, millimetres, section.Station), DescriptionAlwaysVisible = true,
+            HelperText = SectionThickness.Help(section.Station), AutomationName = SectionThickness.Label(section.Station)
+        };
     }
 
     /// <summary>The recorded source's name for an already-parsed provenance, by the one Core lookup.</summary>

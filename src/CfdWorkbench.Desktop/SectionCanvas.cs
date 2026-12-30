@@ -10,6 +10,27 @@ using System.Globalization;
 
 namespace CfdWorkbench.Desktop;
 
+/// <summary>
+/// Core's samples of the section at one station (<see cref="Placement.Sections"/>), taken once for each source and station and never for
+/// a frame: the camber and the thickness that the station outline draws (m12c §11.4.1), on a cosine spacing. Null when Core refuses the
+/// source, and then nothing is drawn from it. 201 samples and not the 4001 of Own t/c: Core solves the camber slope at each sample of each
+/// profile, and 4001 took 1.1 s for a foil with six stations (Debug, 2026-12-30), which every step would wait for.
+/// </summary>
+internal static class StationSamples
+{
+    private const int Intervals = 200;
+    private static readonly double[] Abscissae = Enumerable.Range(0, Intervals + 1).Select(index => (1 - Math.Cos(Math.PI * index / Intervals)) / 2).ToArray();
+    // Keyed by the array instance, as the facts memo is: the next step's bytes are a new array and always miss.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], System.Collections.Concurrent.ConcurrentDictionary<int, SectionSample?>> Memo = new();
+
+    internal static SectionSample? Of(byte[] source, int assignment) =>
+        Memo.GetValue(source, static _ => new()).GetOrAdd(assignment, static (index, bytes) =>
+        {
+            try { return Placement.Sections(bytes, [FoilSource.Parse(bytes).Authored().Assignments[index].Eta], Abscissae, CancellationToken.None)[0]; }
+            catch (ContractError) { return null; }
+        }, source);
+}
+
 public class SectionCanvas : Control
 {
     public WorkbenchController? Controller { get; set; }
@@ -33,6 +54,9 @@ public class SectionCanvas : Control
     public double CombScale { get; private set; }
     /// <summary>The upper and lower curves the last section render drew, in canvas pixels.</summary>
     public IReadOnlyList<IReadOnlyList<Point>> DrawnCurves { get; private set; } = [];
+    /// <summary>The section at the station's t/c as drawn, upper then lower (m12c §11.4.1): empty when it agrees with the own outline, or while a point moves.</summary>
+    public IReadOnlyList<Point[]> DrawnStationOutline { get; private set; } = [];
+    public string? StationOutlineLabel { get; private set; }
     public (double X0, double X1)? CrossingInterval { get; private set; }
     /// <summary>Candidate outline; set from a landed preview and drawn above the current section.</summary>
     public ProfileView? PreviewProfile { get; set; }
@@ -517,6 +541,7 @@ public class SectionCanvas : Control
         }
         else { CombScale = 0; CombClippedCount = 0; CombTeeth = []; }
         ReportComb();
+        DrawStationOutline(context, mode, station, live);
         // At rest the curves are the Core display samples; during a drag, the same B-spline through the moved control net.
         DrawnCurves = live
             ? [LiveSamples(upper), LiveSamples(lower)]
@@ -592,6 +617,32 @@ public class SectionCanvas : Control
                 context.DrawText(new FormattedText(label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
                     CanvasTypography.ResolveTypeface(this), CanvasTypography.ResolveFontSize(this), danger), new Point(at.X - 40, at.Y + 28 > Bounds.Height - 64 ? at.Y - 44 : at.Y + 28));   // clear of the axis labels
         }
+    }
+
+    /// <summary>
+    /// The section as the station builds it: reference geometry under the own curves, which keep the points and the comb (m12c §11.4.1).
+    /// Drawn when the station's t/c and the own t/c differ as shown. It belongs to the step's bytes, so it hides while a point moves.
+    /// </summary>
+    private void DrawStationOutline(DrawingContext context, SectionMode mode, IBrush station, bool live)
+    {
+        DrawnStationOutline = [];
+        StationOutlineLabel = null;
+        if (live || Controller?.CurrentProjection is not { } projection) return;
+        var facts = Sections.Facts(mode.Draft.Bytes, mode.Draft.Assignment);
+        string ratio = Quantity.Typed(facts.StationThicknessRatio * 100);
+        if (ratio == Quantity.Typed(facts.OwnThickness * 100) || StationSamples.Of(mode.Draft.Bytes, mode.Draft.Assignment) is not { } sample) return;
+        Point[] Side(double sign) => Enumerable.Range(0, sample.X.Count)
+            .Select(index => ModelToScreen(sample.X[index], sample.Camber[index] + sign * sample.Thickness[index] / 2)).ToArray();
+        DrawnStationOutline = [Side(1), Side(-1)];
+        var pen = new Pen(station, 1);
+        foreach (var side in DrawnStationOutline) DrawPolyline(context, pen, side);
+        StationOutlineLabel = $"At {SectionPoints.StationName(projection, mode.Draft.Assignment)}: {ratio} % t/c";   // COPY-1991
+        var label = new FormattedText(StationOutlineLabel, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+            CanvasTypography.ResolveTypeface(this), CanvasTypography.ResolveFontSize(this), station);
+        // Under the lowest of the two lower curves at the thickest place, so it covers neither.
+        var peak = DrawnStationOutline[1].MaxBy(point => point.Y);
+        double own = ModelToScreen(0, Profile!.LowerCurve.Min(point => point.Y)).Y;
+        context.DrawText(label, new Point(peak.X, Math.Max(peak.Y, own) + 6));
     }
 
     // Per-bytes projections: a drag frame re-reads none of them (each Sections call re-parses the source).
