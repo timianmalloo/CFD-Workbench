@@ -340,7 +340,7 @@ public static partial class LiveGpuStudioDesktopTests
         PumpTask(studio.ExecuteCommandAsync("/analyze"));
         WaitIdle(controller, window);
         string stored = string.Join("\n", controller.ActiveSession.ReadStudioSession()!.Turns.Select(t => string.Concat(t.BodyLines) + " " + JsonSerializer.Serialize(t, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping })));
-        int labelled = Regex.Matches(stored, @"\bCL -?\d\.\d\d, " + EstimateWords).Count, all = Regex.Matches(stored, @"\bC[Ll]\b").Count;
+        int labelled = Regex.Matches(stored, @"\bCL -?\d\.\d\d, " + EstimateWords).Count, all = Regex.Matches(stored, @"(?<!\(wing )\bC[Ll]\b").Count; // "(wing CL" is the lift that the brief asks for, in the walkthrough
         if (Regex.IsMatch(stored, @"\bC[dD]\b") || labelled < 2 || labelled != all || !stored.Contains("not to scale along the span", StringComparison.Ordinal))
             throw new InvalidOperationException($"the stored session holds the labelled steady Cl alone ({labelled} of {all}) and the grid's limit: {stored}");
     });
