@@ -43,6 +43,12 @@ public sealed class CfdCasePipelineService
     /// <summary>How often a running solve's force file is read for <see cref="CfdRunProgress"/>.</summary>
     internal TimeSpan ProgressInterval { get; init; } = TimeSpan.FromSeconds(2);
 
+    /// <summary>
+    /// What says, before anything is staged and before any process starts, that a structured wing mesh of this case cannot pass (FR-083): the
+    /// code and reason the run fails with, or null to go on. It is asked off the caller's thread. MS r3 supplies it; until then no wing is refused here.
+    /// </summary>
+    internal Func<TypedCaseModel, byte[], CancellationToken, (string Code, string Reason)?> WingMeshPreCheck { get; init; } = (_, _, _) => null;
+
     public CfdCasePipelineService(AuthoringSession session, ICfdRunSubstrate substrate, TimeProvider? clock = null, IProgress<CfdRunProgress>? progress = null)
     {
         this.progress = progress;
@@ -223,6 +229,14 @@ public sealed class CfdCasePipelineService
             // cfMesh meshes one closed surface: the wing, the symmetry plane with the root cut out, and the far field (Ruling 315).
             var (xMin, xMax, yMax, zMin, zMax) = OpenFoamCaseEmitter.DomainBox(model);
             geometry[OpenFoamCaseEmitter.CfMeshSurfacePath] = Encoding.UTF8.GetBytes(CfMeshSurface.Build(wingStl, xMin, xMax, yMax, zMin, zMax));
+        }
+
+        if (model.EffectiveMesh.Mesher == MeshGenerator.Structured && model.Section is null
+            && await Task.Run(() => WingMeshPreCheck(model, geometry[StructuredCase.FoilPath], ct), CancellationToken.None) is { } hopeless)
+        {
+            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), hopeless.Code, hopeless.Reason);
+            return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
+                null, null, new CfdRunResources(null, 0, 0, null, null), null, events, [], null);
         }
 
         // FR-079: the wing case's rank count is part of the case, so a distro with fewer cores is refused before anything is staged.

@@ -360,6 +360,8 @@ others += _non_build_cs(ROOT / &quot;src/CfdWorkbench.Core&quot;)</code></pre>
 }</code></pre>
 <ul><li><strong>Case directory safety (`M5`):</strong> <code>runs/&lt;runKey&gt;/</code> validated by <code>SolverLauncherPolicy.ValidateRunKey(runKey)</code></li></ul>
 <p>(<code>^[A-Za-z0-9_-]{1,64}$</code>). Never derived from user text. Rejects symlinks/reparse points and pre-existing directories.</p>
+<ul><li><strong>Wing mesh pre-check (FR-083).</strong> <code>CfdCasePipelineService.WingMeshPreCheck</code> is asked about a structured wing before the core count and</li></ul>
+<p>before staging. A refusal ends the run as <code>Failed</code> with its code and reason; no folder is made and no process starts. RL r2 made the call; MS r3 supplies the check, and until then every wing goes on.</p>
 <ul><li><strong>Pre-flight lint (`M4`):</strong> Before launching meshing or solving on OpenFOAM, <code>CfdCasePipelineService</code> runs the same</li></ul>
 <p>strict token-stream lint invariant verified against <code>cases/tools/foam-dict-lint.py</code>.</p>
 <ul><li><strong>Launcher execution (`M1–M8`):</strong> Invokes <code>SolverLauncher</code> with app-owned HOME <code>controlDict</code> (<code>allowSystemOperations 0</code>),</li></ul>

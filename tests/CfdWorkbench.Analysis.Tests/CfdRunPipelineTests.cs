@@ -110,6 +110,7 @@ internal static class CfdRunPipelineTests
         Check("Pipeline_CancelEscalation_OrphanScan_And_ValidatedCheckpointResume", CancelEscalation_And_CheckpointResume);
         Check("Pipeline_ResumeRefusesAlteredPolyMesh_And_OlderMeshGateEvaluatorVersion", ResumeRefusesAlteredPolyMesh_And_OlderGateVersion);
         Check("Pipeline_ResumeRefusesATimeDirectoryCutOnOneRank_StartsNothing", ResumeRefusesACutRank);
+        Check("Pipeline_WingMeshPreCheck_RefusesBeforeStagingAndAnyProcess", WingMeshPreCheck_RefusesBeforeStaging);
         Check("Projection_CanResume_FollowsTheResumeGate", Projection_CanResumeFollowsTheGate);
         Check("Pipeline_ExitZeroMissingOutputs_FailedNoOutputs", ExitZeroMissingOutputs_FailedNoOutputs);
         Check("Pipeline_SolveReachesItsTimeLimit_FailedNamingTheLimit", SolveTimedOut_NamesTheLimit);
@@ -472,6 +473,36 @@ internal static class CfdRunPipelineTests
             Cut(p);
             AssertContractError("CFD-RESUME-RANKS", () => new CfdCasePipelineService(session, whole).ResumeFromCheckpointAsync(model, run, caseDir).GetAwaiter().GetResult());
             File.WriteAllText(p, kept);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>The call site for FR-083 (MS r3): a wing that the pre-check refuses is recorded with its reason, and nothing is staged or started.</summary>
+    private static void WingMeshPreCheck_RefusesBeforeStaging()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-precheck-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = OpenDefault();
+            var distro = new FakeDistro(solve: (_, _) => throw new InvalidOperationException("no solve here"));
+            var wing = CfdCaseModels.WingRun(session, OperatingPoints.Custom(7.0, 3, 0.5), WaterTable.At(15, OperatingPoints.SaltSalinityGPerKg));
+            byte[]? asked = null;
+            var refusing = new CfdCasePipelineService(session, new LocalCfdRunSubstrate(root, distro, SetupOs.Windows, RouteCatalogue.WslDistroName))
+                { WingMeshPreCheck = (_, foil, _) => { asked = foil; return ("CFD-MESH-HOPELESS", "the reason"); } };
+            var run = refusing.ExecuteAsync(wing, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            Equal(CfdRunState.Failed, run.CurrentState);
+            Equal("CFD-MESH-HOPELESS: the reason", run.Events[^1].Code + ": " + run.Events[^1].Reason);
+            Equal(true, asked is not null && asked.AsSpan().SequenceEqual(session.Snapshot().Source), "it is asked about the accepted revision");
+            Equal(0, distro.Commands.Count, "no process, not even the core count: " + string.Join(" | ", distro.Commands));
+            Equal(false, Directory.Exists(root), "nothing was staged");
+
+            // It is a wing question: a case of another mesher is not asked.
+            var other = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
+            var kept = new CfdCasePipelineService(session, other) { WingMeshPreCheck = (_, _, _) => ("CFD-MESH-HOPELESS", "the reason") };
+            Equal(CfdRunState.Completed, kept.ExecuteAsync(BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run.CurrentState);
         }
         finally
         {

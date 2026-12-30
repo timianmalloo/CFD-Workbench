@@ -630,6 +630,9 @@ public interface ICfdRunSubstrate
 
 - **Case directory safety (`M5`):** `runs/<runKey>/` validated by `SolverLauncherPolicy.ValidateRunKey(runKey)`
   (`^[A-Za-z0-9_-]{1,64}$`). Never derived from user text. Rejects symlinks/reparse points and pre-existing directories.
+- **Wing mesh pre-check (FR-083).** `CfdCasePipelineService.WingMeshPreCheck` is asked about a structured wing before the core count and
+  before staging. A refusal ends the run as `Failed` with its code and reason; no folder is made and no process starts. RL r2 made the call;
+  MS r3 supplies the check, and until then every wing goes on.
 - **Pre-flight lint (`M4`):** Before launching meshing or solving on OpenFOAM, `CfdCasePipelineService` runs the same
   strict token-stream lint invariant verified against `cases/tools/foam-dict-lint.py`.
 - **Launcher execution (`M1–M8`):** Invokes `SolverLauncher` with app-owned HOME `controlDict` (`allowSystemOperations 0`),
