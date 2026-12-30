@@ -168,6 +168,9 @@ internal static class CfdRunFakes
         MinFaceWeight: 0.2, DeterminantSplitComputed: true,
         Geometry: new WingGeometryDeviation(0.1109, 0.1110, -0.0009, 0.0001));
 
+    /// <summary>The line v2512 ends every field file with.</summary>
+    internal const string FoamFooter = "// ************************************************************************* //";
+
     internal static void WriteValidOpenFoamCheckpoint(string caseDir, string timeDir)
     {
         string tPath = Path.Combine(caseDir, timeDir);
@@ -175,7 +178,7 @@ internal static class CfdRunFakes
         foreach (string field in new[] { "U", "p", "nuTilda" })
         {
             File.WriteAllText(Path.Combine(tPath, field),
-                $"FoamFile\n{{\n    version 2.0;\n    format ascii;\n    class volScalarField;\n    object {field};\n}}\ninternalField uniform 0;\n",
+                $"FoamFile\n{{\n    version 2.0;\n    format ascii;\n    class volScalarField;\n    object {field};\n}}\ninternalField uniform 0;\n\n{FoamFooter}\n",
                 Encoding.UTF8);
         }
     }

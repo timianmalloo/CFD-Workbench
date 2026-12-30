@@ -109,6 +109,8 @@ internal static class CfdRunPipelineTests
         Check("OpenFoamEmitter_RealFoamDictLint_CleanExit0_HostileExit3", RealFoamDictLint_CleanAndHostile);
         Check("Pipeline_CancelEscalation_OrphanScan_And_ValidatedCheckpointResume", CancelEscalation_And_CheckpointResume);
         Check("Pipeline_ResumeRefusesAlteredPolyMesh_And_OlderMeshGateEvaluatorVersion", ResumeRefusesAlteredPolyMesh_And_OlderGateVersion);
+        Check("Pipeline_ResumeRefusesATimeDirectoryCutOnOneRank_StartsNothing", ResumeRefusesACutRank);
+        Check("Projection_CanResume_FollowsTheResumeGate", Projection_CanResumeFollowsTheGate);
         Check("Pipeline_ExitZeroMissingOutputs_FailedNoOutputs", ExitZeroMissingOutputs_FailedNoOutputs);
         Check("Pipeline_SolveReachesItsTimeLimit_FailedNamingTheLimit", SolveTimedOut_NamesTheLimit);
         Check("Pipeline_LostSolverOutput_CompleteFiles_NotConverged", LostSolverOutput_NotConverged);
@@ -395,6 +397,117 @@ internal static class CfdRunPipelineTests
             Equal(CfdRunState.Completed, okResumed.Run.CurrentState);
             Equal(MeshGateEvaluator.CurrentEvaluatorVersion, okResumed.Run.MeshGate?.EvaluatorVersion ?? -1);
             Equal(originalHash, okResumed.Run.Checkpoint?.PolyMeshHash);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// F6 (Ruling 402): the solver goes on from the newest time of its own ranks, so that time must be the validated one and whole on each
+    /// rank. A refusal starts no process and removes nothing.
+    /// </summary>
+    private static void ResumeRefusesACutRank()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-rank-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = OpenDefault();
+            var model = BuildSampleModel(session);
+            var fresh = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { OnSolveOutputs = WriteSamplePolyMesh };
+            var run = new CfdCasePipelineService(session, fresh).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            string caseDir = fresh.LastCaseDirectory!, rank0 = Path.Combine(caseDir, "processor0"), rank1 = Path.Combine(caseDir, "processor1");
+
+            void Whole()
+            {
+                foreach (string rank in new[] { rank0, rank1 })
+                {
+                    if (Directory.Exists(rank)) Directory.Delete(rank, recursive: true);
+                    CfdRunFakes.WriteValidOpenFoamCheckpoint(rank, "500");
+                    Directory.CreateDirectory(Path.Combine(rank, "500", "uniform"));
+                    File.WriteAllText(Path.Combine(rank, "500", "uniform", "time"), "FoamFile { object time; }\nindex 500;\n" + CfdRunFakes.FoamFooter + "\n");
+                }
+            }
+            static void Cut(string field) => File.WriteAllText(field, File.ReadAllText(field)[..^40]);
+            void Refused(string what, string names, Action damage)
+            {
+                Whole();
+                damage();
+                int files = Directory.GetFiles(caseDir, "*", SearchOption.AllDirectories).Length;
+                var substrate = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
+                string answer;
+                try
+                {
+                    new CfdCasePipelineService(session, substrate).ResumeFromCheckpointAsync(model, run, caseDir).GetAwaiter().GetResult();
+                    answer = "resumed";
+                }
+                catch (ContractError e) { answer = e.Code + ": " + e.Reason; }
+                Equal(true, answer.StartsWith("CFD-RESUME-RANKS: ", StringComparison.Ordinal) && answer.Contains(names, StringComparison.Ordinal), $"{what}: expected a refusal naming '{names}', got {answer}");
+                Equal(false, substrate.SolveStepExecuted, what + ": no process started");
+                Equal(files, Directory.GetFiles(caseDir, "*", SearchOption.AllDirectories).Length, what + ": nothing removed");
+            }
+
+            Refused("a newer time on rank 1 with a field cut short", "processor1", () =>
+            {
+                CfdRunFakes.WriteValidOpenFoamCheckpoint(rank1, "600");
+                Cut(Path.Combine(rank1, "600", "p"));
+            });
+            Refused("the validated time with a field cut short on rank 1", "processor1/500/p", () => Cut(Path.Combine(rank1, "500", "p")));
+            Refused("a cut file below the time directory", "processor0/500/uniform/time", () => Cut(Path.Combine(rank0, "500", "uniform", "time")));
+            Refused("a field that one rank does not have", "processor1/500", () => File.Delete(Path.Combine(rank1, "500", "nuTilda")));
+            Refused("a time that one rank does not have", "processor1", () => Directory.Delete(Path.Combine(rank1, "500"), recursive: true));
+            Refused("a newer whole time on every rank", "processor0", () => { foreach (string rank in new[] { rank0, rank1 }) CfdRunFakes.WriteValidOpenFoamCheckpoint(rank, "600"); });
+            Refused("a rank that is gone", "processor1", () => Directory.Move(rank1, Path.Combine(caseDir, "processor2")));
+            Directory.Delete(Path.Combine(caseDir, "processor2"), recursive: true);
+
+            Whole();
+            var whole = new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
+            new CfdCasePipelineService(session, whole).ResumeFromCheckpointAsync(model, run, caseDir).GetAwaiter().GetResult();
+            Equal(true, whole.SolveStepExecuted, "two whole ranks resume");
+
+            // A case solved on one rank has no processor folders: the solver goes on from the case's own time directory.
+            foreach (string rank in new[] { rank0, rank1 }) Directory.Delete(rank, recursive: true);
+            string p = Path.Combine(caseDir, "500", "p"), kept = File.ReadAllText(p);
+            Cut(p);
+            AssertContractError("CFD-RESUME-RANKS", () => new CfdCasePipelineService(session, whole).ResumeFromCheckpointAsync(model, run, caseDir).GetAwaiter().GetResult());
+            File.WriteAllText(p, kept);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>G-13, P7: what the list says can be resumed is what the gate reads in the record; the folder is judged at the resume.</summary>
+    private static void Projection_CanResumeFollowsTheGate()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-canresume-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using var session = OpenDefault();
+            var good = new CfdCasePipelineService(session, new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
+                { OnSolveOutputs = WriteSamplePolyMesh, SolveOutput = FakeCfdRunSubstrate.SolverLog(500) })
+                .ExecuteAsync(BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            Equal(CfdRunState.CompletedResidualNotMet, good.CurrentState);
+            bool CanResume(Func<CfdRunRecord, CfdRunRecord> change)
+            {
+                using var other = new AuthoringSession();
+                other.Reopen(session.SaveImage());
+                string id = Guid.NewGuid().ToString("D");
+                other.RecordCfdRun(CfdRunRecords.Seal(change(good) with { RunId = id }));
+                return CfdRunProjection.ProjectLedger(other.ReadCfdLedger()).Single(v => v.RunId == id).CanResume;
+            }
+            Equal(true, CanResume(r => r), "a valid checkpoint under the current gate");
+            Equal(false, CanResume(r => r with { MeshGate = r.MeshGate! with { EvaluatorVersion = MeshGateEvaluator.CurrentEvaluatorVersion - 1 } }), "an older gate version");
+            Equal(false, CanResume(r => r with { MeshGate = null }), "no gate");
+            Equal(false, CanResume(r => r with { Checkpoint = r.Checkpoint! with { PolyMeshHash = null } }), "no mesh digest");
+            Equal(false, CanResume(r => r with { Checkpoint = r.Checkpoint! with { HarvesterValidated = false } }), "a checkpoint nobody validated");
+            Equal(false, CanResume(r => r with { Checkpoint = null }), "no checkpoint");
+
+            var lost = RunFake(at => new(at, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { SolveOutput = "" }, out _);
+            Equal("The solver's output did not reach the app. Choose Retry sample. If it happens again, open Solver setup and check the solver.",
+                CfdRunProjection.ExplainFailure(lost.Run).SuggestedNextStep, "the advice for a lost output");
         }
         finally
         {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
@@ -16,6 +17,13 @@ internal static class CfdResumeGate
 
     /// <summary>Refusal code when the prior run's mesh gate is missing or from a different <see cref="MeshGateEvaluator"/> version (FR-122).</summary>
     public const string GateVersionMismatchCode = "CFD-RESUME-GATE-VERSION";
+
+    /// <summary>Refusal code when the ranks' newest written time is not the validated one, whole on every rank (Ruling 402, F6).</summary>
+    public const string RanksCode = "CFD-RESUME-RANKS";
+
+    /// <summary>What is wrong, by the case-relative path.</summary>
+    public const string RanksFormat =
+        "The solver would go on from a write that is not whole: {0}. Nothing was started and nothing was removed. Run the case again."; // COPY-2011
 
     // The measures MeshGateEvaluator's stationary y+ block can fail; every other failure belongs to the mesh.
     private static readonly HashSet<string> YPlusMeasures = new(StringComparer.Ordinal) { "YPlusP95", "YPlusMax" };
@@ -57,6 +65,69 @@ internal static class CfdResumeGate
     }
 
     /// <summary>
+    /// What the prior run's record alone says against a resume, or null: no validated checkpoint, a missing mesh gate or one of another
+    /// version, or (for OpenFOAM) no recorded mesh digest. <see cref="VerifyResumePrerequisites"/> asks it first, and the run list shows it.
+    /// </summary>
+    public static (string Code, string Reason)? RecordRefusal(CfdRunRecord priorRun, CfdBackendKind backend)
+    {
+        ArgumentNullException.ThrowIfNull(priorRun);
+        if (priorRun.Checkpoint is not { HarvesterValidated: true })
+            return ("CFD-CHECKPOINT-INVALID", Labels.CfdCheckpointInvalid);
+        if (priorRun.MeshGate is not { } gate)
+            return (GateVersionMismatchCode, "The prior run has no mesh gate record; run the case again.");
+        if (gate.EvaluatorVersion != MeshGateEvaluator.CurrentEvaluatorVersion)
+            return (GateVersionMismatchCode,
+                $"The prior run's mesh gate was judged by MeshGateEvaluator version {gate.EvaluatorVersion}, which does not match current version {MeshGateEvaluator.CurrentEvaluatorVersion}; run the case again.");
+        return backend == CfdBackendKind.OpenFoamEsi && string.IsNullOrWhiteSpace(priorRun.Checkpoint.PolyMeshHash)
+            ? (PolyMeshMismatchCode, "The checkpoint does not record a constant/polyMesh digest; run the case again.")
+            : null;
+    }
+
+    /// <summary>
+    /// Null when the newest written time of every rank is <paramref name="timeDirectory"/> and is whole there: the same files on each rank,
+    /// each ending as OpenFOAM ends a file. simpleFoam resumes from the ranks' own newest time, not from the case's reconstructed one, and
+    /// a Stop during a write leaves that write cut. A case with no processor folder was solved on one rank, the case folder itself.
+    /// </summary>
+    public static (string Code, string Reason)? RanksRefusal(string caseDirectory, string timeDirectory)
+    {
+        try
+        {
+            int count = Directory.GetDirectories(caseDirectory, "processor*").Select(d => Path.GetFileName(d)["processor".Length..])
+                .Select(n => int.TryParse(n, NumberStyles.None, CultureInfo.InvariantCulture, out int rank) ? rank + 1 : 0).DefaultIfEmpty(0).Max();
+            string[] ranks = count == 0 ? [""] : [.. Enumerable.Range(0, count).Select(i => "processor" + i.ToString(CultureInfo.InvariantCulture) + "/")];
+            string[]? first = null;
+            foreach (string rank in ranks)
+            {
+                string folder = Path.Combine(caseDirectory, rank);
+                string? newest = Directory.Exists(folder) ? CfdOutputHarvester.FindLatestPositiveTimeDir(folder) : null;
+                if (newest != timeDirectory) return Refused($"{rank}{newest ?? "no written time"} is the newest there, not {timeDirectory}");
+                string written = Path.Combine(folder, timeDirectory);
+                string[] files = [.. Directory.GetFiles(written, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(written, f).Replace('\\', '/')).Order(StringComparer.Ordinal)];
+                first ??= files;
+                if (!files.SequenceEqual(first, StringComparer.Ordinal)) return Refused($"{rank}{timeDirectory} does not hold the same files as {ranks[0]}{timeDirectory}");
+                foreach (string file in files)
+                    if (!EndsAsWritten(Path.Combine(written, file))) return Refused($"{rank}{timeDirectory}/{file} is cut short");
+            }
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return Refused("a written time could not be read"); }
+
+        static (string, string)? Refused(string what) => (RanksCode, string.Format(CultureInfo.InvariantCulture, RanksFormat, what));
+    }
+
+    /// <summary>
+    /// The file ends with the line OpenFOAM writes last, so it was written to its end. v2512 ends each file of a time directory so: read on
+    /// the 16 ranks of 44 stored cases, 2026-12-30.
+    /// </summary>
+    private static bool EndsAsWritten(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        stream.Seek(-Math.Min(stream.Length, 256), SeekOrigin.End);
+        using var reader = new StreamReader(stream, Encoding.ASCII);
+        return reader.ReadToEnd().TrimEnd().EndsWith("// ************************************************************************* //", StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// Verifies FR-122 resume prerequisites: the prior run's mesh gate matches <see cref="MeshGateEvaluator.CurrentEvaluatorVersion"/>
     /// and (for OpenFOAM) <c>constant/polyMesh</c> on disk matches the checkpoint's recorded digest.
     /// </summary>
@@ -65,27 +136,11 @@ internal static class CfdResumeGate
         string caseDirectory,
         CfdBackendKind backend)
     {
-        ArgumentNullException.ThrowIfNull(priorRun);
-
-        if (priorRun.MeshGate is not { } gate)
-        {
-            return (false, GateVersionMismatchCode,
-                "The prior run has no mesh gate record; run the case again.");
-        }
-        if (gate.EvaluatorVersion != MeshGateEvaluator.CurrentEvaluatorVersion)
-        {
-            return (false, GateVersionMismatchCode,
-                $"The prior run's mesh gate was judged by MeshGateEvaluator version {gate.EvaluatorVersion}, which does not match current version {MeshGateEvaluator.CurrentEvaluatorVersion}; run the case again.");
-        }
+        if (RecordRefusal(priorRun, backend) is { } refusal) return (false, refusal.Code, refusal.Reason);
 
         if (backend == CfdBackendKind.OpenFoamEsi)
         {
-            string? expectedPolyMeshHash = priorRun.Checkpoint?.PolyMeshHash;
-            if (string.IsNullOrWhiteSpace(expectedPolyMeshHash))
-            {
-                return (false, PolyMeshMismatchCode,
-                    "The checkpoint does not record a constant/polyMesh digest; run the case again.");
-            }
+            string expectedPolyMeshHash = priorRun.Checkpoint!.PolyMeshHash!;
             string? observedPolyMeshHash = ComputePolyMeshHash(caseDirectory);
             if (observedPolyMeshHash is null)
             {

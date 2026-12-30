@@ -386,6 +386,10 @@ public sealed class CfdCasePipelineService
 
         // FR-122: verify prior MeshGateEvaluator version and constant/polyMesh on disk before resuming.
         var prereq = await Task.Run(() => CfdResumeGate.VerifyResumePrerequisites(priorRun, caseDirectory, backend), CancellationToken.None);
+        // Before a process starts: the time the ranks go on from is the validated one, whole on each of them (Ruling 402, F6).
+        if (prereq.Valid && backend == CfdBackendKind.OpenFoamEsi
+            && await Task.Run(() => CfdResumeGate.RanksRefusal(caseDirectory, validation.TimeDirectory!), CancellationToken.None) is { } cut)
+            prereq = (false, cut.Code, cut.Reason);
         if (!prereq.Valid)
         {
             session.RecordCfdEvent("cfd.resume", prereq.FailureCode!, 0, new CfdTelemetry

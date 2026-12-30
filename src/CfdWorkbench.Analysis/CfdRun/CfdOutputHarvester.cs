@@ -576,7 +576,7 @@ public static class CfdOutputHarvester
         return EndRegex.IsMatch(solverLog, readTo) ? (BoundingRegex.Matches(solverLog).Count, null) : (null, null);
     }
 
-    private static string? FindLatestPositiveTimeDir(string caseDir)
+    internal static string? FindLatestPositiveTimeDir(string caseDir)
     {
         double bestTime = 0.0;
         string? bestName = null;

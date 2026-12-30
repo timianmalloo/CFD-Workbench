@@ -671,6 +671,13 @@ public interface ICfdRunSubstrate
   - Only when `harvesterValidated == true` may `CfdCasePipelineService.ResumeFromCheckpointAsync` skip `Meshing`/`MeshGate`
     and resume at `Readiness → Solving` (`startFrom latestTime`). Corrupted or unvalidated checkpoints fail closed with
     `CFD-CHECKPOINT-INVALID` and offer clean `Retry sample`.
+  - **Every rank (Ruling 402, F6).** simpleFoam goes on from the newest time in its own `processor*` folders, not from the reconstructed one
+    that the checkpoint names. So that time must be the newest on each rank, hold the same files on each, and each file must end with the
+    line OpenFOAM writes last. If not, `CFD-RESUME-RANKS`: no process starts and nothing is removed. A case solved on one rank is held to
+    the same rule in its own folder. All 44 stored cases with a written time on this machine pass it (2026-12-30).
+  - **What the list shows.** `CanResume` is what this gate reads in the record alone: a validated checkpoint, the current gate version and a
+    mesh digest, on a run that is not `Completed`. The folder is judged at the resume.
+  - **No product path calls the resume** (Ruling 416): a checkpoint at a Stop, and its caller, are a round of their own.
 - **App-quit recovery (F7 node `S3`):** On relaunch, `ScanOrphansAsync` checks any non-terminal `CfdRunRecord`; dead
   processes close as `Failed("CFD-INTERRUPTED", ...)` with checkpoint inspection offered.
 
