@@ -803,6 +803,11 @@ public sealed partial class StudioWorkspaceView : UserControl
             // Greenfield / explicit new-wing free-text brief (RC-5):
             // When >= 2 evaluated council seats are ready, enter the full end-to-end Multi-Model Design Council +
             // local screening + auto-promote loop by default instead of forcing manual step-by-step commands!
+            if (WaterRefusal(briefText) is { } refusal)
+            {
+                RememberRefusedWater(briefText);
+                return RefuseWater(briefText, refusal);
+            }
             var extracted = StudioBriefExtractor.ExtractFromPlainText(briefText, activeFoilReq);
             bool requestsCreation = extracted.RequestsImmediateSeed || StudioBriefExtractor.RequestsExplicitNewWingReset(briefText);
             if ((extracted.MatchedAnyField || requestsCreation) && await HasReadyCouncilQuorumAsync())
@@ -1543,6 +1548,9 @@ public sealed partial class StudioWorkspaceView : UserControl
             OnCommandExecuted?.Invoke(cancelOut);
             return cancelOut;
         }
+
+        if (WaterRefusal(answerText) is { } refusal)
+            return RefuseWater(answerText, refusal);
 
         var step = StudioEditIntentExtractor.ResolveGrillStep(activeEditGrill, answerText);
         if (!step.Succeeded)
@@ -2971,6 +2979,8 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private StudioCommandOutcome HandleStage1CustomAnswer(string text, Stopwatch sw)
     {
+        if (WaterRefusal(text) is { } waterRefusal)
+            return RefuseWater(text, waterRefusal);
         if (activeFoilReq is null)
             activeFoilReq = DefaultFoilReq2.Value;
 
@@ -6145,14 +6155,14 @@ public sealed partial class StudioWorkspaceView : UserControl
             double massKg = Math.Round(Math.Clamp(wb.LoadN / 9.80665, 25.0, 220.0), 1);
             double depthCm = Math.Round(Math.Clamp(wb.DepthM * 100.0, 10.0, 200.0), 0);
             bool salt = wb.Water.SalinityGPerKg > 1.0;
-            double tempC = Math.Round(Math.Clamp(wb.Water.TemperatureC, 5.0, 24.0), 1);
+            string temperature = StudioCopy.WingTemperature(wb.Water);
             string waterWord = salt ? "salt" : "fresh";
             string answerText = string.Create(
                 CultureInfo.InvariantCulture,
-                $"{cruiseKn:0.#} kn, {massKg:0.#} kg, {depthCm:0} cm deep, {waterWord} water at {tempC:0.#} °C");
+                $"{cruiseKn:0.#} kn, {massKg:0.#} kg, {depthCm:0} cm deep, {waterWord} water at {temperature}");
             string label = string.Create(
                 CultureInfo.InvariantCulture,
-                $"Use brief: {cruiseKn:0.#} kn · {massKg:0.#} kg · {depthCm:0} cm · {waterWord} {tempC:0.#} °C");
+                $"Use brief: {cruiseKn:0.#} kn · {massKg:0.#} kg · {depthCm:0} cm · {waterWord} {temperature}");
             return (label, answerText);
         }
 
