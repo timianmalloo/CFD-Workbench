@@ -732,6 +732,48 @@ public static class StudioWingCouncilTests
         }
         finally { sourceWindow.Close(); }
 
+        // The same three states through the real Studio run: one sentence each, no recipe action, no revision.
+        string accepted = f.Controller.ActiveSession.Snapshot().AcceptedId;
+        CouncilFact Reply(string stage, int seat) => RealFact($"{stage}-{seat}", "model-answer", stage,
+            new { seat = seats[seat].SeatId, answer = prediction, foilDsl = "", sourceBlake3 = (string?)null, withheld = false });
+        var every = new[] { "open", "collaborate", "disconfirm" }
+            .SelectMany(stage => Enumerable.Range(0, seats.Length).Select(i => Reply(stage, i))).Append(Reply("converge", 0)).ToArray();
+        foreach (var (state, replies, sentence, ok) in new[]
+        {
+            ("SourceFailed", Array.Empty<CouncilFact>(), "No valid opening answers. No design was applied.", false),
+            ("SourcePartial", every[..^1], "Design review incomplete. Some answers are missing. No design was applied.", false),
+            ("SourceComplete", every, "Design review complete. Inspect the model answers and Workbench assessments. No design was applied.", true)
+        })
+        {
+            f.Studio.MultiModelRigorCouncil = new SourceReviewCouncil(sourceConsent, sourceReport with
+            {
+                Facts = [.. replies, RealFact("end", "terminal", "converge", new { outcome = state, stage = "converge" })]
+            });
+            StudioCommandOutcome? ended = null;
+            f.Studio.OnCommandExecuted += Record;
+            Wait(f.Studio.ExecuteCommandAsync("/wing council --seed 42"));
+            f.WaitIdle();
+            Click(f.Studio.GetLogicalDescendants().OfType<CouncilConsentCard>().Last().ApproveButton);
+            Wait(f.Studio.ActiveCouncilRunTask ?? Task.CompletedTask);
+            f.WaitIdle();
+            f.Studio.OnCommandExecuted -= Record;
+            var shown = f.Studio.GetLogicalDescendants().OfType<CouncilConvergenceCard>().Last();
+            string text = CollectText(shown);
+            Require(ended?.Succeeded == ok && ended.ReceiptLine.StartsWith(sentence, StringComparison.Ordinal) &&
+                text.Contains(sentence, StringComparison.Ordinal), $"{state} reads as another state: {ended?.ReceiptLine}\n{text}");
+            Require(shown.GetLogicalDescendants().OfType<TextBox>().Count(b => b.Name?.StartsWith("CouncilModelAnswer") == true) == replies.Length,
+                $"{state} dropped an attributed answer.");
+            string offered = string.Join(" | ", shown.NextActions.GetLogicalDescendants().OfType<Button>().Select(b => b.Content?.ToString()));
+            Require(offered.Contains("Review request") && !offered.Contains("feasible envelope") && !offered.Contains("Promote") &&
+                !offered.Contains(StudioCopy.WingStageSeedLabel), $"{state} offers a recipe action: {offered}");
+            Equal(accepted, f.Controller.ActiveSession.Snapshot().AcceptedId);
+
+            void Record(StudioCommandOutcome outcome)
+            {
+                if (outcome.CommandKind == "wing-council") ended = outcome;
+            }
+        }
+
         foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark, NativeReviewThemes.HighContrast })
         {
             var stack = new StackPanel
@@ -762,6 +804,15 @@ public static class StudioWingCouncilTests
     }
 
     // ---------------------------------------------------------------- Helpers & deterministic fakes
+
+    private sealed class SourceReviewCouncil(CouncilBatchConsent consent, WingCouncilReport report) : IMultiModelRigorCouncil
+    {
+        public Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
+            AssistantProviderKind coordinator, int seed, CancellationToken ct) => Task.FromResult(consent);
+
+        public Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted,
+            IProgress<CouncilProgressUpdate>? progress = null, CancellationToken ct = default) => Task.FromResult(report);
+    }
 
     private sealed class CouncilStudioFixture : IDisposable
     {

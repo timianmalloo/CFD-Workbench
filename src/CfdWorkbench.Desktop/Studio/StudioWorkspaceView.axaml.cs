@@ -811,7 +811,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                     new StudioSlashCommand.Wing(
                         briefText,
                         "run",
-                        Brief: new StudioWingBriefArgs(NaturalBriefText: briefText)),
+                        Brief: new StudioWingBriefArgs(NaturalBriefText: rawInput)),
                     briefText,
                     sw);
             }
@@ -822,12 +822,12 @@ public sealed partial class StudioWorkspaceView : UserControl
 
             if (extracted.MatchedAnyField)
             {
-                activeUserRawBriefPrompt = briefText.Trim();
+                activeUserRawBriefPrompt = rawInput;
                 AdoptRidingBrief(extracted.Document);
             }
             else if (requestsCreation)
             {
-                activeUserRawBriefPrompt = briefText.Trim();
+                activeUserRawBriefPrompt = rawInput;
             }
 
             if (IsGuidedByokReady())

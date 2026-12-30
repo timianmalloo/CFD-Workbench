@@ -82,6 +82,9 @@ public sealed record CouncilCandidateLedgerRow(string CandidateId, IReadOnlyList
 public sealed record CouncilSeatSnapshot(string SeatId, string ProviderKind, string EndpointOrigin, string ModelId,
     string ReceiptId, DateTimeOffset EvaluatedAtUtc, bool Coordinator, int DailyRequestCap, int DailyUsedUtc);
 public sealed record CouncilFact(string FactId, string Kind, string Stage, JsonElement Data);
+/// <summary>How far a native design review got. None of the three applies, promotes or solves anything.</summary>
+public enum CouncilReviewState { Failed, Partial, Complete }
+
 public sealed record WingCouncilReport(string RunId, string ConsentId, string PacketBlake3, string BriefBlake3,
     int Seed, IReadOnlyDictionary<string, string> Versions, IReadOnlyList<CouncilSeatSnapshot> Seats,
     IReadOnlyList<CouncilCandidateLedgerRow> Candidates, IReadOnlyList<CouncilFact> Facts,
@@ -131,10 +134,29 @@ public sealed record WingCouncilReport(string RunId, string ConsentId, string Pa
                 string.IsNullOrWhiteSpace(f.Kind)) || Facts.Select(f => f.FactId).Distinct().Count() != Facts.Count)
             throw new ContractError("WING-ARTIFACT-INVALID");
         foreach (var row in Candidates) row.VerifyAndDecodeFoilDsl();
-        if (Facts.Any(f => f.Kind is "model-answer" or "draft-assessment") ||
+        if (Facts.Any(f => f.Kind is "model-answer" or "draft-assessment" || f.Kind == "terminal" &&
+                Text(f.Data, "outcome")?.StartsWith("Source", StringComparison.OrdinalIgnoreCase) == true) ||
             Versions?.GetValueOrDefault("template.open") == "council-source-open/1")
             VerifySourceReview();
     }
+
+    /// <summary>
+    /// The only place that decides the state of a native design review, from the accepted answers alone. The engine seals
+    /// this state and every reader verifies it. A refused, invalid or lost answer leaves no "model-answer" fact, so it can
+    /// never count: no opening answer is Failed; Complete needs each seat in all three rounds and the closing answer.
+    /// </summary>
+    public static CouncilReviewState ReviewState(IEnumerable<string> seatIds, IReadOnlyList<CouncilFact> facts)
+    {
+        var answered = facts.Where(f => f.Kind == "model-answer").Select(f => (f.Stage, Text(f.Data, "seat"))).ToHashSet();
+        if (!answered.Any(a => a.Stage == "open")) return CouncilReviewState.Failed;
+        return answered.Any(a => a.Stage == "converge") && seatIds.All(seat => answered.Contains(("open", seat)) &&
+                answered.Contains(("collaborate", seat)) && answered.Contains(("disconfirm", seat)))
+            ? CouncilReviewState.Complete : CouncilReviewState.Partial;
+    }
+
+    private static string? Text(JsonElement d, string name) =>
+        d.ValueKind == JsonValueKind.Object && d.TryGetProperty(name, out var value) &&
+        value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private void VerifySourceReview()
     {
@@ -142,18 +164,17 @@ public sealed record WingCouncilReport(string RunId, string ConsentId, string Pa
         {
             if (!valid) throw new ContractError("WING-ARTIFACT-INVALID");
         }
-        static string? Text(JsonElement d, string name) =>
-            d.ValueKind == JsonValueKind.Object && d.TryGetProperty(name, out var value) &&
-            value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-
         Check(Candidates.Count == 0 && Versions?.GetValueOrDefault("template.open") == "council-source-open/1");
+        Check(Facts.Count(f => f.Kind == "terminal") == 1);
         var seen = new Dictionary<(string Stage, string Seat), string?>();
         var measured = new HashSet<(string Stage, string Seat)>();
         foreach (var fact in Facts)
         {
             var d = fact.Data;
             if (fact.Kind == "terminal")
-                Check(Text(d, "pick") == null && Text(d, "runnerUp") == null);
+                Check(Text(d, "pick") == null && Text(d, "runnerUp") == null &&
+                    (Text(d, "outcome") is "Cancelled" or "StoppedByRefusal" ||
+                     Text(d, "outcome") == "Source" + ReviewState(Seats.Select(s => s.SeatId), Facts)));
             if (fact.Kind is not ("model-answer" or "draft-assessment")) continue;
             string? seat = Text(d, "seat");
             Check(seat != null && Seats.Any(s => s.SeatId == seat));

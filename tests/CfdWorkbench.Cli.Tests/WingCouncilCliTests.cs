@@ -172,6 +172,9 @@ internal static class WingCouncilCliTests
         string brief = Path.Combine(dir, "brief.json");
         await InvokeAsync(0, null, "wing", "brief", "--discipline", "downwind", "--speeds-kn", "9.5,14,19.5", "--out", brief);
         await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--store", dir, "--json");
+        const string typed = "  Round the tip.\r\n  Keep my spacing.  ";
+        await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed, "--store", dir, "--json");
+        Require(engine.Brief?.RawUserPrompt == typed, "The CLI changed the designer's text.");
         string text = await CouncilAsync(dir, engine, 0, "--seats", "anthropic,gemini", "--coordinator", "gemini", "--out", path);
         Require(text.Contains(Hash) && text.Contains(AssistantSettings.DefaultGeminiEndpoint) && text.Contains($"The design packet is {PacketBytes:N0} bytes") &&
             text.Contains("sets no size limit") && !text.Contains("32,768") &&
@@ -209,8 +212,18 @@ internal static class WingCouncilCliTests
         File.WriteAllBytes(path, sourceReport.ToJsonBytes());
         string sourceText = await InvokeAsync(0, null, "wing", "explain", path);
         Require(sourceText.Contains("> I predict 8.137%") && sourceText.Contains("\n> Workbench assessment") &&
-            !sourceText.Contains('\u001b') && sourceText.Contains("Workbench assessment · Draft could not be certified"),
+            !sourceText.Contains('\u001b') && sourceText.Contains("Workbench assessment · Draft failed the local geometry check"),
             "Untrusted terminal text needs visible quotation and local evidence.");
+        Require(sourceText.Contains("Design review incomplete. Some answers are missing. No design was applied."),
+            "The CLI does not say that the review is incomplete.");
+        foreach (var (state, exit) in new[] { ("SourcePartial", 2), ("SourceFailed", 2), ("SourceComplete", 0) })
+        {
+            var native = new Replay { Source = state };
+            await CouncilAsync(dir, native, 0);
+            string shown = await CouncilAsync(dir, native, exit, "--confirm-packet-blake3", Hash);
+            Require(native.Calls == 1 && shown.Contains("Council · " + state) &&
+                shown.Contains("Design review complete.") == (state == "SourceComplete"), $"{state} reads as another state: {shown}");
+        }
         var sourceJson = JsonSerializer.Deserialize<JsonElement>(await InvokeAsync(0, null, "wing", "explain", path, "--json"));
         Require(sourceJson.GetProperty("modelAnswers")[0].GetProperty("answer").GetString() == untrusted,
             "The structured reader must preserve the attributed answer exactly.");
@@ -320,10 +333,13 @@ internal static class WingCouncilCliTests
     {
         public int Calls;
         public bool Cancel;
+        public string? Source;
+        public WingDesignBrief? Brief;
 
         public Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief input, IReadOnlyList<CouncilSeatSpec> seats,
             AssistantProviderKind coordinator, int seed, CancellationToken ct)
         {
+            Brief = input;
             return Task.FromResult(new CouncilBatchConsent("test", new(PacketText, Hash, "brief", seed), seats, coordinator,
                 new Dictionary<string, string> { ["open"] = "1" }));
         }
@@ -335,6 +351,17 @@ internal static class WingCouncilCliTests
             var seats = accepted.Seats.Select((s, i) => new CouncilSeatSnapshot($"seat-{i}", s.ProviderKind.ToString(),
                 s.EndpointOrigin, s.ModelId.Value, s.ReceiptId, s.EvaluatedAtUtc, s.ProviderKind == accepted.CoordinatorProvider,
                 s.DailyRequestCap, s.DailyUsedUtc)).ToArray();
+            if (Source != null)
+            {
+                string[] stages = Source == "SourceFailed" ? [] : Source == "SourcePartial" ? ["open"]
+                    : ["open", "collaborate", "disconfirm", "converge"];
+                var answers = stages.SelectMany(stage => seats.Take(stage == "converge" ? 1 : seats.Length).Select(seat =>
+                    new CouncilFact($"{stage}-{seat.SeatId}", "model-answer", stage, JsonSerializer.SerializeToElement(new
+                        { seat = seat.SeatId, answer = "A view.", foilDsl = "", withheld = false, sourceBlake3 = (string?)null }))));
+                return Task.FromResult(new WingCouncilReport("run", "test", Hash, "brief", 42,
+                    new Dictionary<string, string> { ["template.open"] = "council-source-open/1" }, seats, [],
+                    [.. answers, new("end", "terminal", "open", JsonSerializer.SerializeToElement(new { outcome = Source }))]));
+            }
             var rows = new List<CouncilCandidateLedgerRow>();
             if (!Cancel)
             {

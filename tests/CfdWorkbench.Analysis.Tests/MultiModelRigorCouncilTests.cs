@@ -94,6 +94,8 @@ internal static class MultiModelRigorCouncilTests
         Check("MultiModelRigorCouncil_RawUserPrompt_PreservedVerbatimAcrossPacketStagesAndByokWhileScrubbingSecretsAndPaths", RawUserPromptPreservedAcrossPacketStagesAndByok);
         Check("CouncilSource_ConvergeRefused_IsMarkedIncomplete", () => IncompleteSourceReview(false));
         Check("CouncilSource_AllRepliesRefused_IsNotReviewed", () => IncompleteSourceReview(true));
+        Check("CouncilSource_OneMissingReviewOrLostSeat_IsMarkedIncomplete", MissingReviewOrLostSeat);
+        Check("CouncilSource_StoredStateMustMatchItsAnswers", StoredStateMustMatchItsAnswers);
         Check("CouncilSource_Envelope_SwapsDuplicatesPrivacyAndAuthority", SourceEnvelope);
         Check("CouncilSource_DecorationExampleCanBeAssessed", () => Equal(true,
             CouncilSourceAssessment.Assess(CouncilSourceReply.Example, default).Certified));
@@ -121,6 +123,81 @@ internal static class MultiModelRigorCouncilTests
             "An incomplete exchange cannot acquire a fallback or an approval.");
         var terminal = WingCouncilReport.Read(result.Report.ToJsonBytes()).Facts.Last().Data;
         Equal(result.Outcome.ToString(), terminal.GetProperty("outcome").GetString());
+    }
+
+    private static CouncilRunResult SourceRun(Func<Request, HttpStatusCode?> fault, Func<Request, bool> refused, out Fixture fx)
+    {
+        fx = new Fixture(seats: [A, G]);
+        var preview = fx.Council.PreviewAsync(Brief with { RawUserPrompt = "Discuss a radical foil. No presets." },
+            fx.Seats, A, 72, default).GetAwaiter().GetResult();
+        fx.Handler.Respond = (req, _) => Task.FromResult(fault(req) is { } status
+            ? new HttpResponseMessage(status) { Content = new StringContent("{}") }
+            : Replay.Wrap(req.Provider, JsonSerializer.Serialize(new
+            {
+                stage = req.Stage,
+                packetBlake3 = preview.Packet.PacketBlake3,
+                challenge = refused(req) ? "wrong" : Line(req.Text, "challenge = "),
+                answer = $"{req.Stage} from {req.Provider}",
+                foilDsl = req.Stage == "open" ? "unfinished draft" : ""
+            })));
+        return fx.Council.RunDetailedAsync(preview with { Accepted = true }).GetAwaiter().GetResult();
+    }
+
+    private static void MissingReviewOrLostSeat()
+    {
+        // The coordinator answered, but one reviewer's challenge was refused: a valid last word is not a whole review.
+        var refused = SourceRun(_ => null, r => r.Stage == "disconfirm" && r.Provider == G, out var fx);
+        Equal(7, fx.Handler.Seen.Count);
+        Equal("SourcePartial", refused.Outcome.ToString());
+        Equal(6, refused.Report.Facts.Count(f => f.Kind == "model-answer"));
+
+        // A seat lost in round 2 leaves one: no later stage is sent, and every earlier answer and draft stays.
+        var lost = SourceRun(r => r.Stage == "collaborate" && r.Provider == G ? HttpStatusCode.Unauthorized : null, _ => false, out fx);
+        Equal(4, fx.Handler.Seen.Count);
+        Equal("SourcePartial", lost.Outcome.ToString());
+        Equal("WING-COUNCIL-BELOW-QUORUM", lost.StopCode);
+        var kept = CouncilDesignReview.Read(WingCouncilReport.Read(lost.Report.ToJsonBytes()));
+        Equal(3, kept.Count);
+        Equal(2, kept.Count(a => a.Stage == "open" && a.FoilDsl == "unfinished draft" && a.Answer == $"open from {a.Provider}"));
+
+        foreach (var run in new[] { refused, lost })
+            Require(run is { PickCandidateId: null, Fallback: null } && run.Report.Candidates.Count == 0 &&
+                !run.Report.Facts.Any(f => f.Kind is "fallback" or "candidate"), "An incomplete review never becomes a recipe run.");
+    }
+
+    private static void StoredStateMustMatchItsAnswers()
+    {
+        var complete = SourceRun(_ => null, _ => false, out _);
+        var partial = SourceRun(_ => null, r => r.Stage == "converge", out _);
+        var failed = SourceRun(_ => null, _ => true, out _);
+        string[] states = ["SourceComplete", "SourcePartial", "SourceFailed"];
+        CouncilRunResult[] runs = [complete, partial, failed];
+        for (int i = 0; i < runs.Length; i++)
+        {
+            var report = runs[i].Report;
+            Equal(states[i], runs[i].Outcome.ToString());
+            foreach (string claimed in states.Append("Converged"))
+            {
+                string? code = null;
+                try { WithOutcome(report, claimed).VerifyArtifacts(); }
+                catch (ContractError e) { code = e.Code; }
+                Equal(claimed == states[i] ? null : "WING-ARTIFACT-INVALID", code, $"{states[i]} stored as {claimed}");
+            }
+            // Without its terminal fact a review has no state, and a reader must not supply one.
+            string? missing = null;
+            try { (report with { Facts = report.Facts.Where(f => f.Kind != "terminal").ToArray() }).VerifyArtifacts(); }
+            catch (ContractError e) { missing = e.Code; }
+            Equal("WING-ARTIFACT-INVALID", missing);
+        }
+        Equal(3, runs.Select(r => CouncilDesignReview.StatusText(r.Report)).Distinct().Count());
+        Require(runs.All(r => CouncilDesignReview.StatusText(r.Report)!.EndsWith("No design was applied.", StringComparison.Ordinal)),
+            "Each state says that nothing was applied.");
+
+        static WingCouncilReport WithOutcome(WingCouncilReport report, string outcome) => report with
+        {
+            Facts = report.Facts.Select(f => f.Kind == "terminal"
+                ? f with { Data = JsonSerializer.SerializeToElement(new { outcome }) } : f).ToArray()
+        };
     }
 
     private static void SourceEnvelope()
@@ -263,6 +340,7 @@ internal static class MultiModelRigorCouncilTests
         var result = fx.Council.RunDetailedAsync(preview.Consent with { Accepted = true }).GetAwaiter().GetResult();
         Require(result.PickCandidateId == null && result.Fallback == null && result.Report.Candidates.Count == 0,
             "A geometry-only draft cannot masquerade as a scored recipe, trigger a fallback or be promoted.");
+        Equal("SourceComplete", result.Outcome.ToString());
         var loaded = WingCouncilReport.Read(result.Report.ToJsonBytes());
         var answers = loaded.Facts.Where(f => f.Kind == "model-answer").ToArray();
         Equal(3 * fx.Seats.Count + 1, answers.Length, Why(result));

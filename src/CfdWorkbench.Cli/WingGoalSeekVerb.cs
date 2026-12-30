@@ -523,7 +523,7 @@ internal static class WingGoalSeekVerb
         return Field(report.Facts.LastOrDefault(f => f.Kind == "terminal"), "outcome") switch
         {
             "Cancelled" or "cancelled" => 130,
-            "StoppedByRefusal" or "refused" => 2,
+            "StoppedByRefusal" or "refused" or "SourceFailed" or "SourcePartial" => 2,
             _ => 0
         };
     }
@@ -664,6 +664,7 @@ internal static class WingGoalSeekVerb
         }
         if (string.Equals(outcome, "Converged", StringComparison.OrdinalIgnoreCase)) outcome = "completed";
         await output.WriteLineAsync($"Council · {outcome ?? "outcome not recorded"} {stopCode}");
+        if (CouncilDesignReview.StatusText(report) is { } status) await output.WriteLineAsync(status);
         foreach (var seat in report.Seats)
             await output.WriteLineAsync($"{seat.SeatId} · {seat.ProviderKind} · {seat.ModelId}{(seat.Coordinator ? " (coordinator)" : "")}");
         foreach (var c in candidates)
@@ -868,7 +869,7 @@ internal static class WingGoalSeekVerb
             }
             var loadedBrief = DeserializeStrict<WingDesignBrief>(root.GetRawText());
             return !string.IsNullOrWhiteSpace(briefFlags.RawUserPrompt)
-                ? loadedBrief with { RawUserPrompt = briefFlags.RawUserPrompt.Trim() }
+                ? loadedBrief with { RawUserPrompt = briefFlags.RawUserPrompt }
                 : loadedBrief;
         }
 

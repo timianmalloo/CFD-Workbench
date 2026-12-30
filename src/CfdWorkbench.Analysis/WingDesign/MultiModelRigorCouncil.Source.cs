@@ -79,6 +79,19 @@ public sealed partial class MultiModelRigorCouncil
             user, excerpts, shared, null, []);
     }
 
+    /// <summary>Seals the state that the kept answers earn. A grammar or geometry verdict cannot stand in for the
+    /// manufacturing, performance and review gates, so no state carries a pick, a fallback or a candidate.</summary>
+    private CouncilRunResult SealReview(Run run, string? stopCode = null)
+    {
+        var (outcome, code) = WingCouncilReport.ReviewState(run.Seats.Select(s => s.Id), run.Facts) switch
+        {
+            CouncilReviewState.Complete => (CouncilOutcome.SourceComplete, null),
+            CouncilReviewState.Partial => (CouncilOutcome.SourcePartial, stopCode ?? "WING-COUNCIL-ANSWERS-MISSING"),
+            _ => (CouncilOutcome.SourceFailed, "WING-COUNCIL-NO-OPENING-ANSWER")
+        };
+        return Seal(run, outcome, null, code, CouncilDesignReview.Sentence(outcome.ToString()));
+    }
+
     private async Task<CouncilRunResult> SourceStagesAsync(Run run, IProgress<CouncilProgressUpdate>? progress, CancellationToken ct)
     {
         var packet = JsonNode.Parse(run.Consent.Packet.CanonicalText)!.AsObject();
@@ -92,8 +105,7 @@ public sealed partial class MultiModelRigorCouncil
             Enter(run, stage, progress);
             var live = run.Seats.Where(s => s.Available).ToArray();
             if (live.Length < 2)
-                return Seal(run, CouncilOutcome.StoppedByRefusal, null, "WING-COUNCIL-BELOW-QUORUM",
-                    "Fewer than two seats remain. Completed answers are available for inspection.");
+                return SealReview(run, "WING-COUNCIL-BELOW-QUORUM");
             if (stage == CouncilStageTemplates.Converge)
             {
                 var designated = run.Seats.First(s => s.Coordinator);
@@ -121,9 +133,9 @@ public sealed partial class MultiModelRigorCouncil
                 }
                 previous.Add(new(call.Seat, $"idea-{previous.Count + 1}", reply, check));
             }
+            // No valid opening answer: there is nothing to discuss, so no later stage is sent.
+            if (previous.Count == 0) break;
         }
-        // A grammar or geometry verdict cannot stand in for the manufacturing, performance and review gates.
-        return Seal(run, CouncilOutcome.SourceReview, null, null,
-            "Model answers are advisory. No draft has complete performance and independent approval evidence.");
+        return SealReview(run);
     }
 }

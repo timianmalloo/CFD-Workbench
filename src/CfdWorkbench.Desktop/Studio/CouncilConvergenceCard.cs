@@ -408,7 +408,9 @@ internal sealed record CouncilReportProjection(
     {
         string normalized = (rawOutcome ?? "").Trim().ToLowerInvariant();
         if (normalized is "converged") return "converged";
-        if (normalized == "sourcereview") return "source-review";
+        if (normalized == "sourcefailed") return "source-failed";
+        if (normalized == "sourcepartial") return "source-partial";
+        if (normalized == "sourcecomplete") return "source-complete";
         if (normalized is "all-vetoed" or "allvetoedfallbacktot1" or "nofeasiblecandidate") return "all-vetoed";
         if (normalized is "fallback-t2" or "fellbacktot2") return "fallback-t2";
         if (normalized is "fallback-t1" or "fellbacktot1") return "fallback-t1";
@@ -625,6 +627,14 @@ internal sealed class CouncilConvergenceCard : Border
 
         if (projection.CoiDismissalRefused)
             root.Children.Add(Note(StudioCopy.CouncilCoiDismissalRefused, "DangerBrush", bold: true));
+
+        if (CouncilDesignReview.StatusText(report) is { } reviewStatus)
+            root.Children.Add(Note(reviewStatus, projection.Outcome switch
+            {
+                "source-failed" => "DangerBrush",
+                "source-partial" => "WarningBrush",
+                _ => "InkBrush"
+            }, bold: true));
 
         int number = 0;
         foreach (var answer in CouncilDesignReview.Read(report))

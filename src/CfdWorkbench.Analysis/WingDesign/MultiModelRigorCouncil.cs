@@ -24,7 +24,9 @@ public enum CouncilOutcome
     FellBackToT1,
     Cancelled,
     StoppedByRefusal,
-    SourceReview
+    SourceFailed,
+    SourcePartial,
+    SourceComplete
 }
 
 /// <param name="MaxEvalsPerArchetype">Goal-seek evaluations per finalist, clamped to 1..8 (MRC-10).</param>
@@ -1530,7 +1532,7 @@ public sealed partial class MultiModelRigorCouncil : ISkippableRigorCouncil
     {
         int seated = run.Seats.Count(s => s.Available);
         int lost = run.Seats.Length - seated;
-        bool degraded = seated < run.Seats.Length && outcome is CouncilOutcome.Converged or CouncilOutcome.SourceReview or CouncilOutcome.AllVetoedFallbackToT1
+        bool degraded = seated < run.Seats.Length && outcome is CouncilOutcome.Converged or CouncilOutcome.SourcePartial or CouncilOutcome.AllVetoedFallbackToT1
             or CouncilOutcome.NoFeasibleCandidate;
         string badge = outcome switch
         {

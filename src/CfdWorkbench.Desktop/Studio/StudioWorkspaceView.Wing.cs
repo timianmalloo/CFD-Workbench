@@ -178,7 +178,9 @@ public partial class StudioWorkspaceView
             RecordWingRefusal(source.Command, "wing-promote", "The brief or wing changed. Rerun screening before loading geometry.", "WING-STALE");
             return false;
         }
-        if (report.TerminationReason is "cancelled" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch")
+        // A native design review never leads into the recipe workflow, whatever its state: only the same request is offered again.
+        if (report.TerminationReason is "cancelled" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch"
+            or "source-failed" or "source-partial" or "source-complete")
         {
             actions.Add(new("Review request", "Stage the previous command without sending it", () => StageCommand(source.Command)));
         }
@@ -2019,7 +2021,8 @@ public partial class StudioWorkspaceView
             "all-vetoed" => "council \u00B7 no pick",
             "fallback-t2" => "single-model fallback",
             "fallback-t1" => "offline fallback",
-            "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch" => "council \u00B7 stopped",
+            "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch" or "source-failed" => "council \u00B7 stopped",
+            "source-partial" => "council \u00B7 incomplete",
             _ when projection.DegradedQuorum => (projection.DegradedBadge ?? StudioCopy.CouncilDegradedBadge).Split('(')[0].Trim(),
             _ => $"council \u00B7 {report.Seats.Count} seats"
         };
@@ -2046,7 +2049,8 @@ public partial class StudioWorkspaceView
         WatchWingRevision(card, () => card.SetCurrent(ReferenceEquals(activeWingGoalSeek, projectedGoalSeek) && WingIsCurrent()));
 
         PersistTurnToEnvelope("slash-command", pending.RawCommand, receiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
-        bool succeeded = projection.Outcome is not ("cancelled" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch");
+        bool succeeded = projection.Outcome is not ("cancelled" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch"
+            or "source-failed" or "source-partial");
 
         if (succeeded && !pending.Consent.UsesSourceReplies && pending.AutoPromoteWinner)
         {
@@ -2185,8 +2189,8 @@ public partial class StudioWorkspaceView
             return StudioCopy.CouncilFallbackSingleModel(projection.FallbackProvider, projection.FallbackModel);
         if (projection.Outcome == "fallback-t1")
             return StudioCopy.CouncilFallbackOffline;
-        if (projection.Outcome == "source-review")
-            return "Design review complete. Inspect the model answers and Workbench assessments. No design was applied.";
+        if (CouncilDesignReview.StatusText(report) is { } reviewStatus)
+            return reviewStatus;
         if (projection.Outcome == "stopped-oversize")
             return StudioCopy.CouncilPromptOversize(projection.StageReached);
         if (projection.Outcome == "stopped-stale")
