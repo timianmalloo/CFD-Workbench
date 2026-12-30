@@ -174,7 +174,7 @@ Each Given clause has an id (`GAI-NNx`); the story→check table below names the
 
 **`GAI-08` — Base-Revision Drift Guard, `AI-04` Payload Inspection & Single-Step Undo Atomicity**
 - **`GAI-08a` Given** a preview pinned to `r4`, **when** a manual CAD edit creates `r5` before Apply, **then** the preview reports `AI-BASE-DRIFT`, **Apply Change** disables with `COPY-904`, and **`Refresh over current revision (r5)`** re-compiles the typed plan over `r5`.
-- **`GAI-08b` Given** any pending AI request, **when** I click **`Inspect redacted payload (AI-04)`**, **then** I see the byte-exact UTF-8 payload, its byte count (`/ 32,768 B`), SHA-256 hash, redaction counters (`COPY-898`), and `<<<CFDW_QUOTED_DATA` fencing before anything leaves the machine.
+- **`GAI-08b` Given** any pending AI request, **when** I click **`Inspect redacted payload (AI-04)`**, **then** I see the byte-exact UTF-8 payload, its byte count (the count alone, in UTF-8 bytes; no limit is shown), SHA-256 hash, redaction counters (`COPY-898`), and `<<<CFDW_QUOTED_DATA` fencing before anything leaves the machine.
 - **`GAI-08c` Given** an applied conversational edit (`r4 → r5`), **when** I click **`Undo Last AI Edit`** (or press `Ctrl+Z`), **then** the accepted bytes revert in one step to byte-identical `r4`, header included (proved on 4.0 and 4.1 bases).
 
 #### Story → check table
