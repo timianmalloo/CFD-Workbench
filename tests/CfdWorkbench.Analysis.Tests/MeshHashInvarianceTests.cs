@@ -44,9 +44,9 @@ internal static class MeshHashInvarianceTests
             string labels = File.ReadAllText(Path.Combine(StripFixtureTests.RepoRoot(), "src", "CfdWorkbench.Desktop", "Run", "RunCopy.cs"));
             var good = CfdWorkbench.Tests.Shared.CfdRunFakes.GoodMeshMetrics();
             var section = new CfdSectionSummary("root", 0, 0.12, 0.5, 0, new string('0', 64));
-            void Advice(string what, MeshMetrics? metrics, bool isSection, bool shape, bool speed, bool offersSection)
+            void Advice(string what, MeshMetrics? metrics, bool isSection, bool shape, bool speed, bool offersSection, bool stationary = false)
             {
-                var gate = metrics is null ? null : MeshGateEvaluator.EvaluateMeshGate(metrics, new MeshGateOptions(WallTreatmentKind.WallResolved) { FieldIsStationary = metrics.YPlusP95 is not null });
+                var gate = metrics is null ? null : MeshGateEvaluator.EvaluateMeshGate(metrics, new MeshGateOptions(WallTreatmentKind.WallResolved) { FieldIsStationary = stationary || metrics.YPlusP95 is not null });
                 var explained = CfdRunProjection.ExplainFailure(run with { MeshGate = gate, Section = isSection ? section : null });
                 Equal("MESH-GATE-FAIL", explained.FailureCode, what);
                 string advice = explained.SuggestedNextStep;
@@ -67,6 +67,7 @@ internal static class MeshHashInvarianceTests
             Advice("a section's skewed cells", good with { MaxInternalSkewness = 5 }, isSection: true, shape: true, speed: false, offersSection: false);
             Advice("y+ over its limit", good with { YPlusP95 = 1.4, YPlusMax = 1.9 }, isSection: false, shape: false, speed: true, offersSection: true);
             Advice("a section's y+ over its limit", good with { YPlusP95 = 1.4, YPlusMax = 1.9 }, isSection: true, shape: false, speed: true, offersSection: false);
+            Advice("y+ missing after a stationary solve", good with { YPlusP95 = null, YPlusMax = null }, isSection: false, shape: false, speed: false, offersSection: true, stationary: true);
             Advice("skewed cells and y+", good with { MaxInternalSkewness = 5, YPlusP95 = 1.4, YPlusMax = 1.9 }, isSection: false, shape: true, speed: false, offersSection: true);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }

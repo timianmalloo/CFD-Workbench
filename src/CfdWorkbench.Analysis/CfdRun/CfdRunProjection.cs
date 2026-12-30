@@ -129,13 +129,15 @@ public static class CfdRunProjection
 
     /// <summary>
     /// What to do about a refused mesh (FR-216), by the rows that failed. No route has a mesh setting in the Run area. Speed is advised only
-    /// for the y+ rows, which are the ones it changes at every step; a 2D section is not sent to the 2D section.
+    /// for y+ rows that were measured (the gate stores -1 for one that was not), which are the ones it changes at every step; a 2D section is
+    /// not sent to the 2D section.
     /// </summary>
     private static string MeshGateNextStep(CfdRunRecord run)
     {
         bool section = run.Section is not null;
         string step = run.MeshGate is not { Failures: { Count: > 0 } failures } ? MeshNotMeasured
-            : failures.All(f => f.Measure.StartsWith("YPlus", StringComparison.Ordinal)) ? FirstCellTooTall
+            : failures.All(f => f.Measure.StartsWith("YPlus", StringComparison.Ordinal))
+                ? failures.Any(f => f.Observed >= 0) ? FirstCellTooTall : MeshNotMeasured
             : section ? SectionMeshFollowsTheProfile
             : MeshFollowsTheShape;
         return section ? step : step + OrOneSection;
