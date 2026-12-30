@@ -79,7 +79,7 @@ join_ring_machine_sample() {
     /^"\(PDH/ {
       columns = NF
       for (i = 2; i <= NF; i++) {
-        name[i] = $i; sub(/^.*\\Process\(/, "", name[i]); sub(/\)\\.*$/, "", name[i]); sub(/#[0-9]+$/, "", name[i])
+        name[i] = $i; sub(/^[^(]*\(/, "", name[i]); sub(/\)\\.*$/, "", name[i]); sub(/#[0-9]+$/, "", name[i])
         gsub(/[^A-Za-z0-9._-]/, "_", name[i])
       }
     }
@@ -208,7 +208,8 @@ join_ring_self_test() {
     '[ "$word" != broken ]' > "$base/stub-ps.sh"
   # The stub for the machine load: 12.70 CPUs in all, 5.00 of them idle.
   printf '%s\n' '#!/usr/bin/env bash' '[ "${LOADPLAN:-}" != broken ] || exit 1' \
-    "printf '%s\r\n' '' '\"(PDH-CSV 4.0)\",\"\\\\HOST\\Process(Idle)\\% Processor Time\",\"\\\\HOST\\Process(a#1)\\% Processor Time\",\"\\\\HOST\\Process(dotnet)\\% Processor Time\",\"\\\\HOST\\Process(dotnet#1)\\% Processor Time\",\"\\\\HOST\\Process(b)\\% Processor Time\",\"\\\\HOST\\Process(Memory Compression)\\% Processor Time\",\"\\\\HOST\\Process(c)\\% Processor Time\",\"\\\\HOST\\Process(d)\\% Processor Time\",\"\\\\HOST\\Process(_Total)\\% Processor Time\"'" \
+    'echo; printf "\"(PDH-CSV 4.0)\""' \
+    'for name in Idle "a#1" dotnet "dotnet#1" b "Memory Compression" c d _Total; do printf ",\"host:Process(%s)\\\\%% Processor Time\"" "$name"; done; printf "\r\n"' \
     'extra=; [ "${LOADPLAN:-}" != uneven ] || extra=",\"-1\""' \
     "printf '%s\r\n' '\"12/29/2026 20:29:32.832\",\"500.0\"'\"\$extra\"',\"120.0\",\"100.0\",\"150.0\",\"300.0\",\"50.0\",\"40.0\",\"10.0\",\"1270.0\"' 'Exiting, please wait...'" > "$base/stub-load.sh"
   printf '%s\n' '#!/usr/bin/env bash' 'mkdir -p .tmp-tests' 'echo "FAIL T_Slow: frame 9 wrote 0 values" > .tmp-tests/Desktop-harness.log' \
