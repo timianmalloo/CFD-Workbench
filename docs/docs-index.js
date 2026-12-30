@@ -17513,7 +17513,7 @@ window.DOCS_INDEX = {
       "path": "docs/coordination/continuation-2026-12-29.md",
       "title": "Continuation summary - Wave 7B/8A/8B/8C Studio, Live GPU, Council & OpenFOAM v2512 E2E (restart pause 2026-12-29)",
       "type": "plan",
-      "status": "active",
+      "status": "superseded",
       "owner": "@neon-coordinator",
       "phase": "coordination — post-restart continuation handoff",
       "reviewBy": "2027-02-15",
@@ -17561,7 +17561,46 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ae152722ac49af43d24544dcdb90ca6e368c29a3b9618d6affe134bc0e9a1012"
+      "sourceSha256": "4abe67ed85ca216ef4efca3a4b34c9c48bf71ece7887124ee0f45189c7292e4f"
+    },
+    {
+      "id": "coordination-continuation-2026-12-30-codex",
+      "path": "docs/coordination/continuation-2026-12-30-codex.md",
+      "title": "Continuation for Codex - the eight-waves run, handed over on 2026-12-30",
+      "type": "plan",
+      "status": "active",
+      "owner": "@owner",
+      "phase": "coordination - handoff from Claude Code to Codex",
+      "reviewBy": "2027-01-15",
+      "reviewSuggested": [],
+      "summary": "What a Codex session needs to take over the eight-waves run: the state of main and of the five open branches, the order of the work, how a join is made, the directions of the human, what only the human may do, and the questions that the change of harness opens.",
+      "tags": [
+        "coordination",
+        "continuation",
+        "codex",
+        "handoff",
+        "eight-waves"
+      ],
+      "links": [
+        {
+          "to": "coordination-continuation-2026-12-29",
+          "rel": "supersedes"
+        },
+        {
+          "to": "coordination-eight-waves-rev3",
+          "rel": "depends-on"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-codex-sandbox-shell",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "4965dc3b4e7ff2be4c93879c34b81a0188c7a966e6122fdd4773d5bc8b74b32f"
     },
     {
       "id": "coordination-contract-b-core",
@@ -36196,6 +36235,14 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-continuation-2026-12-29"
     },
     {
+      "id": "surface-coordination-continuation-2026-12-30-codex",
+      "path": "docs/coordination/continuation-2026-12-30-codex.html",
+      "title": "Continuation 2026 12 30 Codex",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "coordination-continuation-2026-12-30-codex"
+    },
+    {
       "id": "surface-investigations-cross-provider-live-eval-resilience",
       "path": "docs/investigations/cross-provider-live-eval-resilience.html",
       "title": "Cross Provider Live Eval Resilience",
@@ -37041,5 +37088,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "bb5fb39d618b39b117887638f36b3e533c8be350365461f6931f128d126c7da6"
+  "graphSha256": "10e39484043eda179403feaaedeb1307830d561f8dd8038cf0921b010fdbb538"
 };

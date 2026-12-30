@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T10:29:59Z",
+  "generated": "2026-12-30T10:49:11Z",
   "audit": [
     {
       "actor": null,
@@ -59378,6 +59378,46 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T10:07:34Z",
       "duration_seconds": 1345.0
+    },
+    {
+      "id": "al-01MB392WPFVDMJ64A3DEKBM5XF",
+      "shortname": "opus-owner-and-status-table",
+      "datetime": "2026-12-30T10:49:10Z",
+      "session": "opus-coord-8w",
+      "prompt": "continue here\nsince we have hit our fable limit use Opus for owner for now\nbefore continuing give me the table with where we are on all waves and tasks as well as what the best next actions are",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB392X2GBZ0TRZJ24SN86P18",
+      "shortname": "continuation-2026-12-30-codex",
+      "datetime": "2026-12-30T10:49:10Z",
+      "session": "opus-coord-8w",
+      "prompt": "actually start winding down this session\ncreate a continuation file i can hand off to codex\nsince fable limit has been reached i will use codex and astra for the next few days to drive the work",
+      "summary": "Wind-down of the eight-waves run on Claude Code. GV r3e joined (831f1cea); Ruling 411 recorded by an Opus Owner; five branches left open with their fix lists; two of them blocked by a reader or a lens (ST r2f, OP r2a). The continuation file hands the run to Codex with three open questions for the human.",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/coordination/continuation-2026-12-30-codex.md"
+      ],
+      "tags": [],
+      "outcome": "partial",
+      "compiled": false,
+      "goal": "Codex can take the run over from one file",
+      "done_when": "the continuation file is on main with its view, check-docs exits 0, no agent and no lock of the run is left",
+      "tier": "T1",
+      "fan_out": 0,
+      "duration_source": "session-start-hook",
+      "started_at": "2026-12-30T10:40:12Z",
+      "duration_seconds": 538.0
     }
   ],
   "changes": [
@@ -65418,6 +65458,15 @@ window.AUDIT_DATA = {
       "kind": "decision-request",
       "ref": "req-01MB37R22RA5DAAPSJ04GJ3NWX",
       "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB381A1HZHJ2ADNCCK9HC2W5",
+      "ts": "2026-12-30T10:30:50Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB37R22RA5DAAPSJ04GJ3NWX",
+      "session": "fable-owner-8w"
     }
   ]
 };
