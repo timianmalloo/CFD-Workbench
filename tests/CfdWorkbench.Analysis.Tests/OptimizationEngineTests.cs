@@ -38,6 +38,7 @@ internal static class OptimizationEngineTests
         Check("OptimizationEngine_FreeThickness_NoSofterDesignAdmitted", T_Fr204_NoSofterAdmitted);
         Check("OptimizationEngine_FreeThickness_SizedByTheLargestPointLoad", T_Fr204_LargestLoad);
         Check("OptimizationEngine_FreeThickness_StartingWingSizedOncePerRun", T_Fr204_SizedOnce);
+        Check("OptimizationEngine_FreeThickness_DeflectionNotANumber_Refused", T_Fr204_NotANumber);
     }
 
     /// <summary>Ruling 333 change 5: one angle limit. The optimizer finds the angle inside StudioSolvePlan's -4 to 10 degrees, as /solve
@@ -387,6 +388,33 @@ internal static class OptimizationEngineTests
             }
         }.Run(baseline, definition);
         Require(ofBaseline == 1 && ofDesigns > 1, $"starting wing sized {ofBaseline} times beside {ofDesigns} designs");
+    }
+
+    /// <summary>FR-204. A deflection that is not a number compares as neither softer nor stiffer: the design is refused, whether it
+    /// is the design's or the starting wing's.</summary>
+    private static void T_Fr204_NotANumber()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var definition = FreeThickness(session, method);
+        byte[] baseline = session.Snapshot().Source;
+        var values = ThicknessAt(definition, v => v.BaselineValue);
+        foreach (bool ofBaseline in new[] { false, true })
+        {
+            var engine = new OptimizationEngine(method)
+            {
+                Size = (bytes, spec) =>
+                {
+                    var sized = StiffnessSizingEngine.Evaluate(bytes, spec);
+                    return ReferenceEquals(bytes, baseline) == ofBaseline
+                        ? sized with { OneG = sized.OneG with { TipDeflectionPercentSemispan = double.NaN } } : sized;
+                }
+            };
+            var (eval, _) = engine.EvaluateVector(1, baseline, definition, values, null, null, null);
+            Require(!eval.Feasible && eval.RefusalCode == "OPT-STIFFNESS-DEFLECTION",
+                $"{(ofBaseline ? "the starting wing's" : "the design's")} deflection is not a number: feasible {eval.Feasible}, {eval.RefusalCode}");
+        }
     }
 
     /// <summary>FR-204. The gate is never skipped: a design the sizing refuses is not returned, and a starting wing it refuses ends the

@@ -354,7 +354,7 @@ public sealed class OptimizationEngine
         {
             var (limit, baselineRefusal) = baselineSizing.Value;
             var (deflection, refusal) = limit is null ? (null, baselineRefusal) : TipDeflection(patched, definition);
-            if (deflection is not { } bent || bent > limit!.Value * (1.0 + SizingRounding))
+            if (deflection is not { } bent || !(bent <= limit!.Value * (1.0 + SizingRounding)))
             {
                 sw.Stop();
                 return (Infeasible(evaluationIndex, vector, parsed.SurfaceHash, refusal ?? StiffnessDeflectionCode, sw.Elapsed.TotalMilliseconds), null);
