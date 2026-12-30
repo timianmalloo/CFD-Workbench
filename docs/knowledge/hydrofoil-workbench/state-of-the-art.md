@@ -411,8 +411,8 @@ The table records official spec pages (primary, Verified) and retailer spec shee
 | Axis ART Pro 1121 | 1088 | 1121 | 11.78 | 11.55 | | S31 tertiary |
 | Axis ART Pro 1051 | 932 | 1051 | 12.05 | 11.85 | | S31 tertiary |
 | Axis ART Pro 1001 | 845 | 1001 | 12.06 | 11.86 | root chord 105 mm listed → mean 84 mm | S31 tertiary |
-| Axis ART Pro 901 | 686 | 901 | 12.04 | 11.83 | chord 93 mm | S31 tertiary |
-| Axis ART Pro 801 | 582 | 801 | 11.17 | 11.02 | chord 86 mm | S31 tertiary |
+| Axis ART Pro 901 | 686 | 901 | 12.04 | 11.83 | chord 95 mm | S31 tertiary |
+| Axis ART Pro 801 | 582 | 801 | 11.17 | 11.02 | chord 91 mm | S31 tertiary |
 | Axis ART Pro 751 | 518 | 751 | 11.10 | 10.89 | | S31 tertiary |
 | Armstrong MA625 | 625 | 690 | 7.6 | 7.62 | mid-aspect, "stability at speed + fast roll rate" | S3 official |
 | Armstrong MA800 | 800 | 765 | 7.2 | 7.31 | | S3 official |
