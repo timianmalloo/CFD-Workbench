@@ -6429,7 +6429,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0ae64d1fa9391df9e6c79d334ba0a473b59a2f36f78f6b5e309ae9d45f93583c"
+      "sourceSha256": "888cb95984834d762d76b217791cf97616962b41932f88de4b43537d228dc740"
     },
     {
       "id": "design-solver-time",
@@ -8747,7 +8747,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "6c0f2673762fb552e1dedca63c2ba248060359735cca1ddb4628f1aabe2e3fcf"
+      "sourceSha256": "658448470020c9fae8be1cd89ac9b6a226008ee081a217daec6ab9b728d04b51"
     },
     {
       "id": "domain-experts",
@@ -9021,7 +9021,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "680572d0aa44d2bc767b634584c990c7333dc5a5301ba37d7955a643da19502a"
+      "sourceSha256": "dd649c68472baf82dd7ea24aa086fc9b567d6b5fca872eb013e0a9e6a2bafabf"
     },
     {
       "id": "forensic-review-rev3",
@@ -17687,7 +17687,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4df74539778977f04583868038a6329ce612bf25eb13b2de455c73c9a009e137"
+      "sourceSha256": "dfeba5ef7fa21a35680339cf8c8e6020d3d19d961491a80eb7e9e2ff47af3076"
     },
     {
       "id": "coordination-gpu-solver-time",
@@ -34671,7 +34671,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    open([\"/solve\"]) --> has{A draft for this project?}\n    has -->|No| read\n    has -->|Yes| resume[Open the draft at its first open question<br/>its date, the answers given, Start over]\n    resume --> read[Fixed reader reads the line I typed<br/>takes each answer, names what it replaced<br/>shows the words not used]\n    read --> pre[Preflight line, not a question<br/>solver · wing · brief]\n    pre --> next{First open question}\n\n    next --> q1[Q1 What do you want to learn?]\n    next --> q2[Q2 Which speeds?]\n    next --> q3[Q3 Hold your weight, or a fixed angle?]\n    next --> q4[Q4 Which water?]\n    next --> q5[Q5 How deep?]\n    q1 & q2 & q3 & q4 & q5 -->|Answer| chk{Can the engine run it?}\n    q1 & q2 & q3 & q4 & q5 -->|Back| prev[Previous question, its answer still selected]\n    q1 & q2 & q3 & q4 & q5 -->|Review| review\n    q1 & q2 & q3 & q4 & q5 -->|Close| kept([Panel closed, draft kept])\n    chk -->|No: reason and nearest limit| next\n    chk -->|Yes: store it| next\n    prev --> next\n\n    next -->|None open| review[Review: every answer with its source,<br/>time, disk, finish, what a failed point does]\n    review -->|Change a row| next\n    review -->|Accept all suggested| review\n    review --> can{All answered · solver ready ·<br/>no run in progress · review current?}\n    can -->|No| why[Start unavailable, with the reason] --> review\n    can -->|Yes| start[Start simulation]\n    start -->|My act| again{Revision and facts<br/>still as shown?}\n    again -->|No: what changed| review\n    again -->|Yes| run([The run of the review starts;<br/>the draft becomes the confirmed setup])"
         }
       ],
-      "sourceSha256": "5d652afa5f05b9bd1feed951c42348359118ada965b6ca6312387dc3b4ea9147"
+      "sourceSha256": "345efd7cff5f3aa8ef58b976d89df6cad566435748baf006b5a83169c5df0764"
     },
     {
       "id": "spec-foil-import-and-rider-verbatims",
@@ -36746,5 +36746,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "ac04b00d4f1b67d1037090b46e5885578ff3e016ca34d5762b8b018a13eb68c2"
+  "graphSha256": "86dc09c7a7304a5916d4a97f27ea530060e33035a53e3b848844c552d36764b7"
 };
