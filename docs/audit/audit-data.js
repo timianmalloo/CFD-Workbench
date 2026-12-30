@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T15:13:56Z",
+  "generated": "2026-12-30T18:28:52Z",
   "audit": [
     {
       "actor": null,
@@ -59923,12 +59923,169 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MB3R7NYNSZTGSNWRKPC9QFAR",
-      "shortname": "cn-lens-fixes",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
       "datetime": "2026-12-30T15:13:56Z",
-      "session": "cn-full-grammar-2",
+      "done_when": "Each item red then green, whole Analysis and Cli, gates, receipt 2",
+      "goal": "Clear the narrow privacy veto and the four AI changes before the join",
+      "id": "al-01MB3R7NYNSZTGSNWRKPC9QFAR",
+      "kind": "skill",
+      "outcome": "success",
       "prompt": "Fix round of CN after four lens reads of 38e90d6a: privacy blockers (earlier messages, privacy review), CLI preview of the words, spaced paths, disclosures, one redaction for card and wire, a workbench-check block, withheld drafts named, pinned prompts, evaluation scope, draft counts.",
+      "session": "cn-full-grammar-2",
+      "shortname": "cn-lens-fixes",
+      "skill": "implement",
       "summary": "Only counts of the session leave. Card and CLI show the exact words and who gets what. One path rule in the redactor. The privacy review has the council rows and names the provider terms as a decision of the human before a live run. Peers cannot open a workbench-check block. A withheld draft makes a review partial. Instructions and schema are pinned.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "tools/join-ring.sh",
+        "docs/coordination/join.json"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-30T13:05:11Z",
+      "done_when": "Each item red first and green after, a planted fault stops the join at step 4, gates green",
+      "duration_seconds": 1523.0,
+      "fan_out": 0,
+      "goal": "The join tools fail safely under load",
+      "id": "al-01MB3GVYPSY6JMBJ3XHRKX3C58",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "Finish round GV r3f: items 1, 4 and 5 of section 1, the defect classes, the join runs the self-test of join-ring.sh; Ruling 413 D9, D11, D12 rows",
+      "session": "gv-r3f-3",
+      "shortname": "gv-r3f-join-tools-under-load",
+      "skill": "implement",
+      "started_at": "2026-12-30T12:39:48Z",
+      "summary": "One load counter with resampling; run-tests.sh, join-ring.sh and readiness-ring.sh refuse a start from a worktree under JOIN-HOLD; readiness prints the recovery text; join-ring self-test 45 rows in about 30 s, wired into join.json; FR-348 to FR-350.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "tools/join-ring.sh"
+      ],
+      "compiled": false,
+      "datetime": "2026-12-30T14:49:49Z",
+      "done_when": "Each red first, ten planted faults red, gates green at the head",
+      "fan_out": 0,
+      "goal": "The conditions of both reads are met",
+      "id": "al-01MB3PVH4BSZFY1AFSKZ8WR0K1",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "GV r3f, one fix round after the reads of Fable (record) and Astra (SRE): ten items, each red first",
+      "session": "gv-r3f-3",
+      "shortname": "gv-r3f-fix-round",
+      "skill": "implement",
+      "summary": "The hold passes the join only by its variable and the primary checkout together; the self-tests fail on a row that did not run; git version before the fetch; track-ready.sh reads the hold; FR-351 and FR-352.",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2026-12-30T15:46:06Z",
+      "done_when": "Reader of record Fable 5.2: PASS at 7b67cea1. SRE lens GPT-6.3 Astra: fit with changes, taken, but for FR-352. Authors Opus 5.6 and GPT-6.2 Sol. Grok read not run.",
+      "duration_seconds": 1393.0,
+      "fan_out": 0,
+      "goal": "Rulings 410 D1, D7 and D8, 413 D9, D11 and D12. It joins alone, after a rehearsal on the CI runners.",
+      "id": "al-01MB3T2KDTHA6F5VQMD7QVTNJC",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of 8w/gv-r3f-rows-409 into main",
+      "session": "opus-coord-8w",
+      "shortname": "gv-r3f-join-tools",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-30T15:22:53Z",
+      "summary": "The load of the wait log comes from one counter and is taken again when it is not recorded; a build or a test start under JOIN-HOLD is refused by name, also from a worktree, and the join's own rings pass only with the join's variable in the primary checkout; an exception for a red CI passes a completed run only; an old or unreadable git is refused before the fetch; join.json runs the self-test of the join ring, whose groups check their rows; the hold's text names who clears it. Left as rows: FR-351 (four Python tools build without looking for the hold) and FR-352 (recovery text of the other checks after the derive step). recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "datetime": "2026-12-30T17:40:22Z",
+      "id": "al-01MB40KTRGV21BB0V3GDG0ZA5J",
+      "kind": "prompt",
+      "outcome": "success",
+      "prompt": "A possible improvement for later: at angles where a wing typically cruises, the new figure can read up to 23% low [...] ... yes add it in now",
+      "session": "opus-coord-8w",
+      "shortname": "Human: the cruise-angle anchor of the Live GPU screen goes into ST r1c n",
+      "skill": null,
+      "summary": "prompt logged for reuse",
+      "tags": [],
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [
+        "docs/knowledge/modern-wingfoil-benchmarks/front-wing-measurements.md"
+      ],
+      "datetime": "2026-12-30T14:34:55Z",
+      "done_when": "Data, script, documents and proposal committed; check-docs and verify gates pass",
+      "duration_seconds": 1348.0,
+      "goal": "A designer's reference with a source for each row, and the AI-made table kept apart and tested",
+      "id": "al-01MB3P08BT5STZMW79CZ3TPPFD",
+      "kind": "manual",
+      "outcome": "success",
+      "prompt": "Round XS r6: a sourced table of root chord and thickness of production front wings, its script, a knowledge document and a one-page proposal; then add the AI-made table as a separate labelled layer and test it against the sourced rows.",
+      "session": "xs-r6",
+      "shortname": "xs-r6-foil-reference",
+      "skill": "implement",
+      "started_at": "2026-12-30T14:12:27Z",
+      "summary": "116 sourced rows, 102 wings of six brands; AI estimates of root chord a median 7.7 percent off on ten wings; two ART Pro chords corrected",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
+      "datetime": "2026-12-30T18:19:02Z",
+      "done_when": "Reader of record GPT-6.3 Astra: PASS at c93af747 (two blocks before it, both closed). Hydrodynamics lens Fable 5.2 on the delta, Sonnet 5.6 and Opus 5.6 before it: clear. Authors Opus 5.6 and a GPT-6 Codex session. XS r6: hydrofoil lens Fable 5.2, citation reader Sonnet 5.6; author Opus 5.6.",
+      "duration_seconds": 1480.0,
+      "fan_out": 0,
+      "goal": "Rulings 409 D8, 411 D6 and 413 D8. The third read is bounded by the Coordinator: a further odd spelling is a row. XS r6: Ruling 419.",
+      "id": "al-01MB42TKZCX0WD5PGKBSA7Z0SX",
+      "kind": "skill",
+      "outcome": "success",
+      "prompt": "the join of 8w/joint-2b into main",
+      "session": "opus-coord-8w",
+      "shortname": "joint-2-water-and-foil-reference",
+      "signals": {
+        "acceptance_met": true,
+        "verification_executed": true,
+        "verification_path": true
+      },
+      "skill": "execute-with-coordination",
+      "started_at": "2026-12-30T17:54:22Z",
+      "summary": "The stated temperature and kind of water reach the computation, the setup and both stored documents with their exact digits. A temperature counts as stated only when the text around the number has a known form: a lost sign, a broken decimal, a fraction or a range is refused by name before the brief is adopted, on every adoption path, the Notebook's too, and the accepted brief stays as it was. A text with no temperature keeps 15 °C (default). Left for ST r3c: air first and water second, the setup's typed answer, Fahrenheit, Kelvin and plain degrees. XS r6, documents: 116 sourced rows, 102 wings, six brands; the AI-made table of the human apart and labelled as estimates. recount_seconds=0 (docs_only=False).",
+      "tags": [],
+      "tier": "T1",
+      "tool": null
+    },
+    {
+      "id": "al-01MB43CMK3029BZ7MQGRYB78X1",
+      "shortname": "cn-words-rule",
+      "datetime": "2026-12-30T18:28:52Z",
+      "session": "cn-full-grammar-2",
+      "prompt": "Fix round of CN after the read of record: words go only by an act that names them, checks for three uncaught plants, a refused Apply is recorded as refused, the three-state loop in both modes; merge of ST r2f.",
+      "summary": "Numbers keep the words of the designer in every command; only new words replace them and only the structured-only choice sets them aside. Session restore follows the same rule. The Apply of the grill is recorded after its result.",
       "kind": "skill",
       "skill": "implement",
       "tool": null,
@@ -59937,8 +60094,8 @@ window.AUDIT_DATA = {
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "Clear the narrow privacy veto and the four AI changes before the join",
-      "done_when": "Each item red then green, whole Analysis and Cli, gates, receipt 2",
+      "goal": "Clear the block of the reader of record",
+      "done_when": "Each item red then green on the merge with ST r2f, gates pass",
       "tier": "T2"
     }
   ],
@@ -66198,6 +66355,51 @@ window.AUDIT_DATA = {
       "to": "opus-coord-8w",
       "kind": "ruling",
       "ref": "req-01MB3PD7B44BGFQC2ABTYRSF27",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3YS7214J4BRMM5A5BKJ9HR",
+      "ts": "2026-12-30T17:08:22Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3YS71KD9W1WHS3M4D23GMQ",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3YWR9PTKV3NKH4CH0QW923",
+      "ts": "2026-12-30T17:10:18Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3YS71KD9W1WHS3M4D23GMQ",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3Z4RCJN1M8GNVFAR1RMAC6",
+      "ts": "2026-12-30T17:14:40Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3Z4RC7VHEKDG8E7TRACVPZ",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3Z6GYBBY2MRZB2F7K3PWMF",
+      "ts": "2026-12-30T17:15:38Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3Z4RC7VHEKDG8E7TRACVPZ",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB40MEJGXKNC3GX3PR26HG36",
+      "ts": "2026-12-30T17:40:43Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB40HVZ44ADAFHYZD7QV2SJ5",
       "session": "fable-owner-8w"
     }
   ]
