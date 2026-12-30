@@ -13,6 +13,8 @@ namespace CfdWorkbench.Analysis.LiveGpu;
 /// </summary>
 public static class LiveSlice2DSynthesizer
 {
+    /// <summary>The badge of a slice through a solved run.</summary>
+    public const string SolvedBadge = "3D OpenFOAM RANS section slice";
     public const int DefaultGridNx = 44;
     public const int DefaultGridNz = 28;
     private const double StandardAtmospherePa = 101_325.0;
@@ -275,7 +277,7 @@ public static class LiveSlice2DSynthesizer
         string badge = isLiveGpu
             ? LiveGpuProvenance.CompactBadgeLabel
             : (!bundle.IsLocalSynthesis
-                ? "3D OpenFOAM RANS section slice"
+                ? SolvedBadge
                 : "Local coupled section preview");
         string resolvedProfile = !string.IsNullOrWhiteSpace(profileIdHint)
             ? profileIdHint

@@ -548,9 +548,12 @@ public sealed class StudioSlice2DViewportControl : Control
         bool screened = LiveGpuEstimate.Covers(snap.AlphaDeg + snap.PitchDeg, snap.YawDeg);
         string reversalPart = screened ? " · " + LiveGpuEstimate.Reversal(true, snap.HasSeparation) : "";
 
+        string point = snap.IsLiveGpu
+            ? string.Create(CultureInfo.InvariantCulture, $"Speed {snap.SpeedKnots:0.0} kn · AoA {snap.AlphaDeg:+0.0;-0.0;0.0}° · Pitch {snap.PitchDeg:+0.0;-0.0;0.0}° · Yaw {snap.YawDeg:+0.0;-0.0;0.0}°")
+            : string.Create(CultureInfo.InvariantCulture, $"Speed {snap.SpeedKnots:0.0} kn and AoA {snap.AlphaDeg:+0.0;-0.0;0.0}° {OwnPoint(snap)}"); // COPY-1951
         string hudSubline = string.Create(
             CultureInfo.InvariantCulture,
-            $"Chord {snap.ChordMeters * 1000.0:0.0} mm · t/c {snap.ThicknessRatio * 100.0:0.0}% · {snap.ProfileId} · Speed {snap.SpeedKnots:0.0} kn · AoA {snap.AlphaDeg:+0.0;-0.0;0.0}° · Pitch {snap.PitchDeg:+0.0;-0.0;0.0}° · Yaw {snap.YawDeg:+0.0;-0.0;0.0}°{reversalPart}");
+            $"Chord {snap.ChordMeters * 1000.0:0.0} mm · t/c {snap.ThicknessRatio * 100.0:0.0}% · {snap.ProfileId} · {point}{reversalPart}");
 
         string hudScreenLine = LiveGpuEstimate.Screen(screened, snap.MinCp, snap.MinVCritKnots, snap.DepthRefMeters)
             + (Math.Abs(snap.YawDeg) > 1e-9 ? " · " + LiveGpuEstimate.YawNotInPressure : "");
@@ -617,9 +620,16 @@ public sealed class StudioSlice2DViewportControl : Control
             stats);
     }
 
+    private static bool IsSolved(LiveSlice2DFluidSnapshot snap) => snap.ProvenanceBadge == LiveSlice2DSynthesizer.SolvedBadge;
+
+    /// <summary>A result that is not live has its own point, not that of the sliders, and records no pitch and no yaw.</summary>
+    private static string OwnPoint(LiveSlice2DFluidSnapshot snap) => IsSolved(snap) ? "of this run" : "of this preview";
+
     /// <summary>The inflow's speed and angles. The effective angle is the station's own, and is left out where none is recorded.</summary>
     private static string InflowLabel(LiveSlice2DFluidSnapshot snap)
     {
+        if (!snap.IsLiveGpu)
+            return string.Create(CultureInfo.InvariantCulture, $"Inflow {snap.SpeedKnots:0.0} kn · α {snap.AlphaDeg:+0.0;-0.0;0.0}°, {OwnPoint(snap)}"); // COPY-1950
         string angle = double.IsFinite(snap.Forces.EffectiveAlphaDeg)
             ? string.Create(CultureInfo.InvariantCulture, $"eff α {snap.Forces.EffectiveAlphaDeg:+0.0;-0.0;0.0}°") // COPY-1945
             : string.Create(CultureInfo.InvariantCulture, $"α {snap.AlphaDeg + snap.PitchDeg:+0.0;-0.0;0.0}°, angle at the section not recorded"); // COPY-1946

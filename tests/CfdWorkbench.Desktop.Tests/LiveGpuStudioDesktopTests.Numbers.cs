@@ -47,6 +47,7 @@ public static partial class LiveGpuStudioDesktopTests
         DesktopChecks.Check("StudioLiveGpu_Results_NoLiftOrDrag_AndANullReadsNotRecorded", CheckResultsCoefficients);
         DesktopChecks.Check("StudioLiveGpu_StoredSession_HoldsOnlyTheLabelledSteadyLift", CheckStoredSession);
         DesktopChecks.Check("StudioLiveGpu_SolvedRun_KeepsItsCoefficientsAndResidualsChart", CheckSolvedRunKeepsItsNumbers);
+        DesktopChecks.Check("StudioLiveGpu_SolvedSlice_SaysOfThisRun_AndShowsNoEstimateAsSolved", CheckSolvedSlice);
         DesktopChecks.Check("StudioLiveGpu_Guard_Assistant_GetsNoLiveGpuRow", CheckAssistantGetsNoLiveGpuRow);
         DesktopChecks.Check("StudioLiveGpu_Guard_CouncilContext_HoldsNoLiveGpuReceipt", CheckCouncilContextHoldsNoReceipt);
         DesktopChecks.Check("StudioLiveGpu_Guard_RecordsExportsCompareAndGates_DoNotNameTheTier", CheckNoOtherReaderNamesTheTier);
@@ -167,7 +168,7 @@ public static partial class LiveGpuStudioDesktopTests
         var faults = said.Select(t => (Text: t, Why: Fault(t))).Where(f => f.Why is not null).Select(f => $"{f.Why} in '{f.Text}'").Distinct().ToArray();
         if (faults.Length > 0) throw new InvalidOperationException($"{faults.Length} lines of the tier: {string.Join(" | ", faults)}");
         var scales = said.Where(t => Regex.IsMatch(t, @"\d\.\d+x|\d\.\d (calm|core)")).ToArray();
-        if (scales.Length > 0 || !said.Contains("Local speed, colours only, no scale: slow .. fast") || !said.Contains("Shear & crossflow swirl: calm .. core"))
+        if (scales.Length > 0 || !said.Contains("Local speed, colours only, no scale: slow .. fast") || !said.Contains("Shear & crossflow swirl, colours only, no scale: calm .. core"))
             throw new InvalidOperationException("the colour bars of a live slice have words and no number: " + string.Join(" | ", scales));
         string recovery = LiveGpuEstimate.Reversal(true, true), none = LiveGpuEstimate.Reversal(true, false);
         if (recovery != "screen: steep pressure recovery, flow may separate; not a prediction" || none != "screen: no steep pressure recovery flagged; not a check for separation")
@@ -342,19 +343,47 @@ public static partial class LiveGpuStudioDesktopTests
             throw new InvalidOperationException($"the stored session holds the labelled steady Cl alone ({labelled} of {all}) and the grid's limit: {stored}");
     });
 
+    /// <summary>Ruling 414, items 5 and 6: a slice of a solved run gives the run's own point, and what is made or estimated does not stand as solved.</summary>
+    private static void CheckSolvedSlice() => OnStudio((controller, studio, window) =>
+    {
+        PumpTask(studio.ExecuteCommandAsync("/visualize 18kn 4deg"));
+        At(studio, controller, window, 4.0, 0.0, 0.0);
+        var live = studio.LatestLiveGpuFrame!.Bundle;
+        byte[] source = controller.ActiveSession.Snapshot().Source;
+        var faults = new List<string>();
+        foreach (bool reversed in new[] { true, false })
+        {
+            var solved = live with
+            {
+                IsLiveGpuSimulation = false, SpanForceVectors = null,
+                SurfaceSamples = [.. live.SurfaceSamples.Select(s => s with { CfX = reversed && s.XOverC > 0.8 ? -0.001 : 0.003 })]
+            };
+            var slice = new StudioSlice2DViewportControl { Snapshot = LiveSlice2DSynthesizer.Build(source, 0.38, solved)! };
+            foreach (var mode in Enum.GetValues<Slice2DVisualizationMode>())
+            {
+                slice.VisualizationMode = mode;
+                var stats = RenderSlice2D(slice);
+                string said = string.Join(" | ", slice.LastDrawnText);
+                Console.WriteLine($"INFO solved slice, {mode}: {said}");
+                void Want(bool holds, string what) { if (!holds) faults.Add($"{mode}: {what}"); }
+                Want(said.Contains("3D OpenFOAM RANS section slice", StringComparison.Ordinal), "the solved badge");
+                Want(said.Contains("Speed 18.0 kn and AoA +4.0° of this run", StringComparison.Ordinal) && said.Contains("Inflow 18.0 kn · α +4.0°, of this run", StringComparison.Ordinal), "item 5: the point is the run's");
+                Want(!said.Contains("Pitch", StringComparison.OrdinalIgnoreCase) && !said.Contains("yaw", StringComparison.OrdinalIgnoreCase), "item 5: no pitch and no yaw, which the run does not record");
+                Want(!Regex.IsMatch(said, @"\bDrag\b|\bCd\b|L/D|Resultant|Crossflow [-\d]") && stats.ForceVectorCount == 1, "item 6: no drag, Cd, L/D, resultant or crossflow");
+                Want(said.Contains("Section lift ", StringComparison.Ordinal), "item 6: the lift from the wall pressure stays");
+                Want(slice.LastDrawnText.Count(t => t.Contains("colours only, no scale: ", StringComparison.Ordinal)) == 1 && !Regex.IsMatch(said, @"\d\.\d+x|\d\.\d (calm|core)"), "item 6: the colour bar has colours only");
+                Want(said.Contains(reversed ? "the wall shear turns against the flow here" : "the wall shear stays with the flow here", StringComparison.Ordinal) && !said.Contains("pressure recovery", StringComparison.Ordinal), "item 6: the solved wall shear is no screen");
+            }
+        }
+        if (faults.Count > 0) throw new InvalidOperationException($"{faults.Count} faults of a solved slice: " + string.Join("; ", faults.Distinct()));
+    });
+
     private static void CheckSolvedRunKeepsItsNumbers() => OnStudio((controller, studio, window) =>
     {
         PumpTask(studio.ExecuteCommandAsync("/visualize 18kn 4deg"));
         At(studio, controller, window, 4.0, 0.0, 0.0);
         var solved = studio.LatestLiveGpuFrame!.Bundle with { IsLiveGpuSimulation = false, Cl = 0.5, Cd = 0.02 };
         TierText(controller, studio, window);
-        var slice = new StudioSlice2DViewportControl { Snapshot = studio.Slice2DCanvas.Snapshot! with { IsLiveGpu = false } };
-        foreach (var (mode, bar) in new[] { (Slice2DVisualizationMode.VelocityAndForces, "Local speed |U| / U_inf: 0.35x .. 1.80x"), (Slice2DVisualizationMode.VorticityAndWakeShear, "Shear & crossflow swirl: 0.0 calm .. 1.0 core") })
-        {
-            slice.VisualizationMode = mode;
-            RenderSlice2D(slice);
-            if (!slice.LastDrawnText.Contains(bar)) throw new InvalidOperationException($"a solved slice keeps the numbers of its colour bar '{bar}': {string.Join(" | ", slice.LastDrawnText)}");
-        }
         PumpTask(studio.ExecuteCommandAsync("/visualize stop"));
         var viewport = new StudioFlowViewportControl { Bundle = solved };
         viewport.VisualizationPreset = FlowVisualizationPreset.VelocityVectorsAndForces;
