@@ -739,6 +739,31 @@ internal static class StructuredWingMeshTests
             catch (OverflowException) { read = "an overflow"; }
             Equal("refused", read, $"an open-cells line that ends 'number of open cells{count}'");
         }
+        // Every line of the kind must be read, and checkMesh writes one only where it found some.
+        const string openLine = "number of open cells 21", pyramids = "***Error in face pyramids: 34 faces";
+        Equal(34, OpenFoamMeshLog.ParseCheckMesh(stored).InvalidFaces, "face pyramids in the stored v2512 log");
+        string withoutOpen = System.Text.RegularExpressions.Regex.Replace(stored, @"[^\n]*\*\*\*Open cells[^\n]*\n", "");
+        foreach (var (what, text) in new[]
+        {
+            ("a second open-cells line with no count", stored + "\n ***Open cells found, max cell openness: 1, number of open cells\n"),
+            ("a first open-cells line with no count", " ***Open cells found, max cell openness: 1, number of open cells\n" + stored),
+            ("an open-cells line that says 0", stored.Replace(openLine, "number of open cells 0", StringComparison.Ordinal)),
+            ("an open-cells line in another case", stored.Replace("***Open cells found, max", "***Open Cells found; max", StringComparison.Ordinal)),
+            ("non closed cells written to a set and no open-cells line", withoutOpen),
+            ("a face-pyramid count that is a word", stored.Replace(pyramids, "***Error in face pyramids: some faces", StringComparison.Ordinal)),
+            ("a face-pyramid count of 0", stored.Replace(pyramids, "***Error in face pyramids: 0 faces", StringComparison.Ordinal)),
+            ("a face-pyramid count over int", stored.Replace(pyramids, "***Error in face pyramids: 99999999999 faces", StringComparison.Ordinal)),
+            ("a verdict count over int", System.Text.RegularExpressions.Regex.Replace(stored, @"Failed \d+ mesh checks", "Failed 99999999999 mesh checks")),
+            ("a cell count over long", System.Text.RegularExpressions.Regex.Replace(stored, @"(?m)^(\s*cells:\s+)\d+", "${1}99999999999999999999"))
+        })
+        {
+            Equal(false, text == stored, what + ": the log was changed");
+            string read;
+            try { read = "open " + OpenFoamMeshLog.ParseCheckMesh(text).OpenCells + ", invalid " + OpenFoamMeshLog.ParseCheckMesh(text).InvalidFaces; }
+            catch (ContractError e) when (e.Code == "CFD-CHECKMESH-UNREADABLE") { read = "refused"; }
+            catch (OverflowException) { read = "an overflow"; }
+            Equal("refused", read, what);
+        }
     }
 
     /// <summary>Every limit the mesh fails, not only the first: checkMesh's, two tripwires, and R3 as the gate measures it.</summary>

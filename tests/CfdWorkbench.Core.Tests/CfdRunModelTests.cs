@@ -364,6 +364,7 @@ internal static class CfdRunModelTests
         var unread = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(eqsPass, clWin, cdWin, cmWin, 30, TurbulenceBoundingCountInWindow: null));
         Equal(false, unread.CriterionMet, "an unknown count does not meet the criterion");
         Equal("the solver log was not read past iteration 300", CfdRunStateMachine.CriterionShortfall(unread, 300));
+        Equal("the solver log was not read to its end", CfdRunStateMachine.CriterionShortfall(unread), "no iteration to name (COPY-2008)");
         var camel = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
         string json = JsonSerializer.Serialize(unread, camel);
         Equal(true, json.Contains("\"turbulenceBoundingCountInWindow\":null", StringComparison.Ordinal), json);
@@ -382,7 +383,8 @@ internal static class CfdRunModelTests
         Equal(true, label.Contains("outputs complete", StringComparison.Ordinal));
         Equal(true, label.Contains("grid uncertainty not quantified (single mesh)", StringComparison.Ordinal));
 
-        // Never returns Converged when outputs incomplete or criterion not met.
+        // Never returns Converged when outputs incomplete or criterion not met, or when what was bounded is not known.
+        Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(passSummary with { TurbulenceBoundingCountInWindow = null }, outputsComplete: true, passedGate));
         Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(passSummary, outputsComplete: false, passedGate));
         var failedSummary = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(eqsPass, clWin, cdWin, cmWin, 30, TurbulenceBoundingCountInWindow: 1));
         Equal<string?>(null, CfdRunStateMachine.FormatConvergedLabel(failedSummary, outputsComplete: true, passedGate));

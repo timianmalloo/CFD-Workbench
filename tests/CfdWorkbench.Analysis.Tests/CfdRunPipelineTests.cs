@@ -518,6 +518,12 @@ internal static class CfdRunPipelineTests
                 "the reason names the iteration: " + partial.Run.Events[^1].Reason);
         }
 
+        // The solver's End line is the completion oracle: every iteration is there, the exit code is 0, and the run is still not complete.
+        var noEnd = RunFake(root => new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { SolveOutput = FakeCfdRunSubstrate.SolverLog(500) }, out _);
+        Equal<string?>(null, noEnd.ConvergedLabel, "no Converged label for a log without the End line");
+        Equal(CfdRunState.CompletedResidualNotMet, noEnd.Run.CurrentState);
+        Equal("the solver log was not read to its end", noEnd.Run.Events[^1].Reason);
+
         var limit = RunFake(root => new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { SolveTimesOut = true, SolveOutput = "" }, out _);
         Equal(true, limit.Run.Events[^1].Reason?.Contains("time limit", StringComparison.Ordinal) == true, "a killed solve with no output still names its limit");
     }
@@ -722,14 +728,19 @@ internal static class CfdRunPipelineTests
         {
             using var session = OpenDefault();
             using var cancel = new CancellationTokenSource();
-            var distro = new FakeDistro(solve: (_, _) => throw new InvalidOperationException("replaced")) { Hangs = "all" };
-            distro.Solve = distro.UntilHostKill(cancel);
+            // The hanging calls and the solver are real processes of this machine, so the time holds the runner's own wait after each limit.
+            var runner = new SystemProcessRunner();
+            Task<ProcessRunResult> Hang(ProcessRunRequest request, CancellationToken ct) =>
+                runner.RunAsync(request with { Executable = "cmd.exe", Arguments = ["/c", "ping -n 120 127.0.0.1"] }, ct);
+            var distro = new FakeDistro(solve: (request, ct) => { cancel.CancelAfter(500); return Hang(request, ct); }) { Hangs = "all", HangWith = Hang };
             var running = new CfdCasePipelineService(session, new LocalSolve(root, distro))
                 .ExecuteAsync(BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512, ct: cancel.Token);
             Equal(true, SpinWait.SpinUntil(() => cancel.IsCancellationRequested, TimeSpan.FromSeconds(60)), "the Stop was asked for");
             var sinceStop = Stopwatch.StartNew();
             Equal(true, running.Wait(TimeSpan.FromSeconds(12)), "the Stop ends within its stated sum of 12 s");
-            Console.WriteLine($"SILENT_STOP_MS {sinceStop.ElapsedMilliseconds}: " + string.Join(" | ", distro.Commands.Select(FakeDistro.Name)));
+            Console.WriteLine($"SILENT_STOP_MS {sinceStop.ElapsedMilliseconds}: " + string.Join(" | ", distro.Commands.Select(FakeDistro.Name))
+                + "; over the limit of each call, ms: " + string.Join(" ", distro.Overruns.Select(o => o.ToString("0", System.Globalization.CultureInfo.InvariantCulture))));
+            Equal("solve | TERM | TERM | scan | KILL | scan", string.Join(" | ", distro.Commands.Select(FakeDistro.Name)), "every step was tried");
             var outcome = running.Result;
             Equal(true, outcome.CancelResult is { OrphanScan: { Clean: false, ScanFailed: true }, SubstrateKillSent: false, TreeKillEscalated: false }, "nothing was seen to end");
             Equal(CfdRunState.Cancelled, outcome.Run.CurrentState);
@@ -804,6 +815,10 @@ internal static class CfdRunPipelineTests
         public string? Fails { get; init; }
         /// <summary>The call that gives no answer until its own time limit ends it: "TERM", "KILL", "scan", or "all" three.</summary>
         public string? Hangs { get; init; }
+        /// <summary>Runs a hanging call as a real process that outlives its limit; null waits the limit out.</summary>
+        public Func<ProcessRunRequest, CancellationToken, Task<ProcessRunResult>>? HangWith { get; init; }
+        /// <summary>For each call that hung as a real process: how long the runner took past the limit, in milliseconds.</summary>
+        public List<double> Overruns { get; } = [];
         /// <summary>How long every distro call takes to answer, when its limit lets it.</summary>
         public TimeSpan AnswersAfter { get; init; }
         /// <summary>The time limit of each distro call, in order.</summary>
@@ -832,6 +847,13 @@ internal static class CfdRunPipelineTests
             Limits.Add(request.Timeout);
             if (name == "TERM") RunKey = request.Arguments[^1];
             bool hangs = Hangs == name || Hangs == "all";
+            if (hangs && HangWith is { } real)
+            {
+                var watch = Stopwatch.StartNew();
+                var ended = await real(request, cancellationToken);
+                Overruns.Add(watch.Elapsed.TotalMilliseconds - request.Timeout.TotalMilliseconds);
+                return ended;
+            }
             await Task.Delay(hangs || AnswersAfter > request.Timeout ? request.Timeout : AnswersAfter, cancellationToken);
             if (hangs || AnswersAfter > request.Timeout)
                 return new ProcessRunResult(-1, "", "", Cancelled: false, TimedOut: true, (long)request.Timeout.TotalMilliseconds);

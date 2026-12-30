@@ -351,8 +351,10 @@ internal static class CfdRunVerb
         (model, var identity) = await FolderCaseAsync(backend, caseDir, model, cancellation);
         string meshHash = model.ComputeMeshHash();
 
+        string logPath = Path.Combine(caseDir, "log.simpleFoam");
+        string? solverLog = File.Exists(logPath) ? await ReadTextAsync(logPath, cancellation) : null;
         var harvested = backend == CfdBackendKind.OpenFoamEsi
-            ? CfdOutputHarvester.HarvestOpenFoam(caseDir, runId, meshHash, model)
+            ? CfdOutputHarvester.HarvestOpenFoam(caseDir, runId, meshHash, model, solverLog)
             : CfdOutputHarvester.HarvestSu2(caseDir, runId, meshHash, model);
 
         var terminalState = harvested.ResidualSummary.CriterionMet
@@ -372,7 +374,7 @@ internal static class CfdRunVerb
             wallTreatment = identity?.WallTreatment.ToString(),
             identity?.FirstLayerHeightMeters,
             state = terminalState.ToString(),
-            criterionShortfall = CfdRunStateMachine.CriterionShortfall(harvested.ResidualSummary),
+            criterionShortfall = CfdRunStateMachine.CriterionShortfall(harvested.ResidualSummary, harvested.SolverLogReadTo),
             finalTimeDirectory = harvested.FinalTimeDirectory,
             filesParsed = harvested.FilesParsed,
             hasWallShearStress = harvested.HasWallShearStress,
@@ -434,9 +436,8 @@ internal static class CfdRunVerb
 
     /// <summary>
     /// The folder's own identity, and the model it describes (FR-231). With a record: what harvest has no option for (first cell, wall
-    /// treatment) comes from it, and any other difference from the options is refused by name; on OpenFOAM the wall treatment must also be
-    /// the one in the folder's <c>0/nut</c>. Without one, the identity is null and only the mesh files are compared. On both paths the
-    /// folder's mesh files must be the model's.
+    /// treatment) comes from it, and any other difference from the options is refused by name. Without one, as in a folder that a run wrote, the
+    /// identity is null. On both paths the folder's mesh files, and on OpenFOAM the wall treatment in its <c>0/nut</c>, must be the model's.
     /// </summary>
     private static async Task<(TypedCaseModel Model, CaseIdentity? Identity)> FolderCaseAsync(CfdBackendKind backend, string caseDir, TypedCaseModel model, CancellationToken cancellation)
     {
@@ -450,13 +451,16 @@ internal static class CfdRunVerb
             var differences = identity.DifferencesFrom(CaseIdentity.Of(backend, model));
             if (differences.Count > 0)
                 throw Differs(string.Join(", ", differences));
-            // A record copied from a sibling with another wall treatment agrees with every option and every mesh file; the field the solver read does not.
-            if (backend == CfdBackendKind.OpenFoamEsi)
-            {
-                string nut = Path.Combine(caseDir, "0", "nut");
-                var solved = (File.Exists(nut) ? WallTreatmentOf(await ReadTextAsync(nut, cancellation)) : null) ?? throw Mismatch("0/nut");
-                if (solved != identity.WallTreatment) throw Differs($"the wall treatment ({identity.WallTreatment} in {CaseRecordFile}, {solved} in 0/nut)");
-            }
+        }
+        // The field the solver read decides: a record copied from a sibling with another wall treatment agrees with every option and every mesh file.
+        if (backend == CfdBackendKind.OpenFoamEsi)
+        {
+            string nut = Path.Combine(caseDir, "0", "nut");
+            var solved = (File.Exists(nut) ? WallTreatmentOf(await ReadTextAsync(nut, cancellation)) : null) ?? throw Mismatch("0/nut");
+            if (solved != model.WallTreatment)
+                throw Differs(identity is null
+                    ? $"the wall treatment ({solved} in 0/nut, {model.WallTreatment} here)"
+                    : $"the wall treatment ({identity.WallTreatment} in {CaseRecordFile}, {solved} in 0/nut)");
         }
         var files = backend == CfdBackendKind.OpenFoamEsi ? OpenFoamCaseEmitter.EmitCaseFiles(model) : Su2CaseEmitter.EmitConfigFiles(model);
         foreach (var (rel, content) in files)
@@ -472,19 +476,22 @@ internal static class CfdRunVerb
     }
 
     /// <summary>
-    /// The wall treatment of a <c>0/nut</c> field: the type of its one <c>wing</c> patch, as <see cref="OpenFoamCaseEmitter"/> writes it. Null for
-    /// any other type, and where the patch or its type is missing or stands twice.
+    /// The wall treatment of a <c>0/nut</c> field: the type of its one <c>wing</c> patch and of its <c>tipCap</c> patch, where it has one, as
+    /// <see cref="OpenFoamCaseEmitter"/> writes them. Null for any other type, where the two differ, and where a patch or its type stands twice
+    /// or the wing is missing.
     /// </summary>
     private static WallTreatmentKind? WallTreatmentOf(string nut)
     {
-        var patches = Regex.Matches(Regex.Replace(nut, @"/\*.*?\*/|//[^\n]*", "", RegexOptions.Singleline), @"(?<![\w""])wing\s*\{([^{}]*)\}");
-        if (patches.Count != 1 || Regex.Matches(patches[0].Groups[1].Value, @"(?<!\w)type\s+(\w+)\s*;") is not [var type]) return null;
-        return type.Groups[1].Value switch
-        {
-            "calculated" => WallTreatmentKind.WallResolved,
-            "nutUSpaldingWallFunction" => WallTreatmentKind.SpaldingAllYPlus,
-            _ => null
-        };
+        var walls = Regex.Matches(Regex.Replace(nut, @"/\*.*?\*/|//[^\n]*", "", RegexOptions.Singleline), @"(?<![\w""])(wing|tipCap)\s*\{([^{}]*)\}");
+        if (walls.Count(w => w.Groups[1].Value == "wing") != 1 || walls.Count > 2 || walls.Select(w => w.Groups[1].Value).Distinct().Count() != walls.Count) return null;
+        var treatments = walls.Select(w => Regex.Matches(w.Groups[2].Value, @"(?<!\w)type\s+(\w+)\s*;") is [var type] ? type.Groups[1].Value : null)
+            .Select(type => type switch
+            {
+                "calculated" => WallTreatmentKind.WallResolved,
+                "nutUSpaldingWallFunction" => WallTreatmentKind.SpaldingAllYPlus,
+                _ => (WallTreatmentKind?)null
+            }).Distinct().ToArray();
+        return treatments is [var one] ? one : null;
     }
 
     private static async Task<string> ReadTextAsync(string path, CancellationToken cancellation)

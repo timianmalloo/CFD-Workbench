@@ -16,7 +16,7 @@ public sealed record HarvestResult(
     string FinalTimeDirectory,
     int FilesParsed,
     string? YPlusP95Basis = null,
-    // The last iteration the solver log was read to, when that is short of the run's last one; null when the log covers the run.
+    // The last iteration the solver log was read to, when it stops there; null when the log covers the run, was not there, or only lacks its End line.
     int? SolverLogReadTo = null);
 
 public sealed record CheckpointValidationResult(
@@ -41,6 +41,16 @@ public static class CfdOutputHarvester
     private static readonly Regex IterationRegex = new(
         @"^(?:Time = (?<n>\d+)\s*$|ExecutionTime = )",
         RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
+    // simpleFoam's own last line, also when its runTimeControl stop rule ended it (seven stored v2512 logs). mpirun and GNU time write after it.
+    private static readonly Regex EndRegex = new(@"^End\r?$", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
+    /// <summary>The code of a case whose newest written time is older than its last force row (T-03c).</summary>
+    public const string StaleTimeCode = "CFD-HARVEST-STALE-TIME";
+
+    /// <summary>The newest written time, then the time of the last force row.</summary>
+    public const string StaleTimeFormat =
+        "The newest written time is {0}, but the forces go on to {1}: the solver stopped between two writes, so its fields and its forces are not one result. Run the case again."; // COPY-2010
 
     public static string ComputeFileBlake3(string path) => Identity.Blake3(ReadAllBytesShared(path));
 
@@ -69,6 +79,8 @@ public static class CfdOutputHarvester
             ?? throw new ContractError("CFD-NO-OUTPUTS", "Missing postProcessing/forceCoeffs/<t>/coefficient.dat.");
         var (clSeries, cdSeries, cmSeries, lastForceTime) = ParseForceCoeffs(coeffPath);
         filesParsed++;
+        if (double.Parse(finalTimeDir, NumberStyles.Float, CultureInfo.InvariantCulture) < lastForceTime)
+            throw new ContractError(StaleTimeCode, string.Format(CultureInfo.InvariantCulture, StaleTimeFormat, finalTimeDir, lastForceTime));
 
         // 2. solverInfo
         string solverInfoPath = FindLatestPostProcessingFile(caseDir, "solverInfo", "solverInfo.dat")
@@ -206,7 +218,7 @@ public static class CfdOutputHarvester
                 eqResiduals[name] = (firstVal, finalVal);
         }
 
-        // An SU2 log has no "Time = N" lines, so a log that is passed counts as not read: SU2 has no run route (ADR-0014).
+        // An SU2 log has no "Time = N" lines, so it counts as not read, as a missing one does: SU2 has no run route (ADR-0014).
         var (boundingCount, logReadTo) = CountTurbulenceBounding(solverLog, clList.Count);
         var summary = CfdRunStateMachine.EvaluateResiduals(new ResidualWindowInput(
             EquationInitialResiduals: eqResiduals,
@@ -546,23 +558,22 @@ public static class CfdOutputHarvester
         line.Split(',').Select(part => part.Trim().Trim('"').Trim()).ToArray();
 
     /// <summary>
-    /// The bounding events of a solver log, or null and the last iteration it was read to when it stops short of the run's last iteration
-    /// in the files: a scan that did not cover the run cannot say that nothing was bounded (Ruling 383, G-02). An iteration counts as read
-    /// when its ExecutionTime line is there, because a bounding message comes before that line.
+    /// The bounding events of a solver log, or null: a scan that did not cover the run cannot say that nothing was bounded (Ruling 383, G-02).
+    /// Null comes with the last iteration read when the log stops short of the run's last iteration in the files, and alone when there is no
+    /// log or when the solver's End line does not follow the last iteration: that line, not the exit code, says that the solver finished. An
+    /// iteration counts as read when its ExecutionTime line is there, because a bounding message comes before that line.
     /// </summary>
     internal static (int? Count, int? ReadTo) CountTurbulenceBounding(string? solverLog, double lastIteration)
     {
-        // simplify: no log passed keeps the count 0 until RL r2 (Ruling 383, G-03): only `cfd-run harvest` does that, and it gives no label.
-        if (solverLog is null) return (0, null);
-        int started = 0, finished = 0;
+        if (solverLog is null) return (null, null);
+        int started = 0, finished = 0, readTo = 0;
         foreach (Match m in IterationRegex.Matches(solverLog))
         {
-            if (!m.Groups["n"].Success) finished = started;
+            if (!m.Groups["n"].Success) (finished, readTo) = (started, m.Index);
             else if (!int.TryParse(m.Groups["n"].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out started)) break;
         }
-        return finished > 0 && started == finished && finished == lastIteration
-            ? (BoundingRegex.Matches(solverLog).Count, null)
-            : (null, finished);
+        if (finished == 0 || started != finished || finished != lastIteration) return (null, finished);
+        return EndRegex.IsMatch(solverLog, readTo) ? (BoundingRegex.Matches(solverLog).Count, null) : (null, null);
     }
 
     private static string? FindLatestPositiveTimeDir(string caseDir)

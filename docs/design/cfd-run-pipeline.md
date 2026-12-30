@@ -607,6 +607,14 @@ All file reads in `CfdOutputHarvester` use `FileShare.Read | FileShare.Delete` (
 - Even when the solver process exits with code `0`, `CfdCasePipelineService` checks that the final time directory and
   all required output files exist and pass `CfdOutputHarvester`. If any required output is missing, the run transitions
   `Harvesting → Failed("CFD-NO-OUTPUTS", "Solver exited 0 with no required outputs")` — **never** `Completed`.
+- **The solver's `End` line.** The bounding scan counts only when the log holds the files' last iteration and then the line `End`. simpleFoam
+  writes it also when the case's `runTimeControl` rule stops it (seven stored v2512 logs, read 2026-12-30), so there is no second accepted
+  ending. Without the line, or without a log, the count is not recorded, the criterion is not met and the reason says that the solver log
+  was not read to its end. `cfd-run harvest` reads `log.simpleFoam` in the case folder.
+- **One time for fields and forces.** A case whose newest written time is older than its last force row is refused with
+  `CFD-HARVEST-STALE-TIME`. The write interval divides the iteration limit, so a solve that ends by itself always writes its last iteration.
+- **A stored record** that met the criterion with no bounding count is refused at read (`DOC-SCHEMA`). A null count with the criterion not
+  met opens. A stored 0 from before Ruling 383 may mean that the log was not read; nothing tells the two apart and nothing is filled in.
 
 ### 7.2 `ICfdRunSubstrate`, Cancel escalation, Checkpoint Resume & Orphan Scan
 
@@ -645,11 +653,14 @@ public interface ICfdRunSubstrate
   - **Measured bound:** 0.85 s from the request to the clean scan, the longest of five live Stops (wing on 16 ranks and the section case,
     2026-12-29, one laptop under load). Acceptance limit 5.0 s (Ruling 383). The code does not enforce it. A Stop that needs KILL can exceed it; that path was not measured. Evidence and method: `docs/proof/stop-run-timing/`.
   - **A distro that never answers** gives no scan, so the 5.0 s do not apply to it. It has a limit of its own: **12 s**, the sum of the
-    limits of one Stop: five calls of 2 s (TERM, TERM again, scan, KILL, scan) and the 2 s for the host process to end. Each call that
-    reaches its limit is itself ended by the runner, which waits up to 2 s for the end and up to 2 s for each of the two outputs;
-    those waits are not in the 12 s and are not measured. On a fake that hangs on every distro call the Stop ends within the 12 s
-    (`Pipeline_SilentDistro_TheStopEndsWithinItsStatedSum_AndIsNotConfirmed`). The scan reads failed, never clean, and the reason
-    says that the solver may still be running.
+    limits of one Stop: five calls of 2 s (TERM, TERM again, scan, KILL, scan) and the 2 s for the host process to end. The runner ends
+    each call that reaches its limit, and that takes time too. Measured with the product's runner and a real process that hangs in the
+    place of each call and of the solver (2026-12-30, one laptop, one run): 37 to 55 ms after each limit, and **10.25 s for the whole
+    wait of the person**, inside the 12 s. The check fails above 12 s
+    (`Pipeline_SilentDistro_TheStopEndsWithinItsStatedSum_AndIsNotConfirmed`). The process was not `wsl.exe`. If a killed process does not
+    end or does not let go of its output, the runner waits up to 6 s more for each call (2 s for the end, 2 s for each output), so the
+    longest possible wait is 46 s; that case was not seen. The scan reads failed, never clean, and the reason says that the solver may
+    still be running.
 - **Checkpoint Resume (RUN-04):**
   - `CfdOutputHarvester.ValidateCheckpoint(caseDir, manifestHash)` verifies that the latest numeric time directory
     contains complete, non-empty, header-valid fields (`U`, `p`, `nuTilda` or SU2 `restart_flow.dat`) and that

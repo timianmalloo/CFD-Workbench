@@ -92,6 +92,8 @@ internal static class CfdRunCliTests
 
             // 3. Populate valid OpenFOAM outputs in emitDir and run `cfd-run harvest`.
             WriteValidOpenFoamOutputs(emitDir, "500");
+            string solverLog = Path.Combine(emitDir, "log.simpleFoam");
+            await File.WriteAllTextAsync(solverLog, CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate.SolverLog(500) + "End\n\n\tExit status: 0\n");
             string runId = Guid.NewGuid().ToString("D");
             output.GetStringBuilder().Clear();
             exit = await Cli.RunAsync(["cfd-run", "harvest", projPath, "--case", emitDir, "--run-id", runId, "--alpha", "3.5", "--speed", "7.0", "--json"], output);
@@ -112,6 +114,18 @@ internal static class CfdRunCliTests
                 // FR-072: the y+ p95 says how it was measured; this fixture's yPlus.dat carries a p95 column.
                 if (r.GetProperty("yPlusP95Basis").GetString() != "yplus-dat")
                     throw new Exception($"yPlusP95Basis {r.GetProperty("yPlusP95Basis")} != yplus-dat");
+            }
+
+            // 3b. G-03: the same folder without its solver log is never called complete, and the output says why.
+            File.Delete(solverLog);
+            output.GetStringBuilder().Clear();
+            exit = await Cli.RunAsync(["cfd-run", "harvest", projPath, "--case", emitDir, "--run-id", runId, "--alpha", "3.5", "--speed", "7.0", "--json"], output);
+            using (var noLog = JsonDocument.Parse(output.ToString()))
+            {
+                var r = noLog.RootElement;
+                if (exit != 0 || r.GetProperty("residualSummary").GetProperty("criterionMet").GetBoolean() || r.GetProperty("state").GetString() != "CompletedResidualNotMet"
+                    || r.GetProperty("criterionShortfall").GetString() != "the solver log was not read to its end")
+                    throw new Exception($"a harvest without the solver log returned {exit}: {output}");
             }
 
             // 4. `cfd-run status <project> --json` succeeds cleanly.
@@ -394,15 +408,30 @@ internal static class CfdRunCliTests
             {
                 ("a nut field cut short", nut[..nut.IndexOf("    wing", StringComparison.Ordinal)]),
                 ("a wall condition this program does not write", nut.Replace("    wing\n    {\n        type            calculated;", "    wing\n    {\n        type            nutkWallFunction;", StringComparison.Ordinal)),
-                ("a wall condition in a comment only", nut.Replace("    wing\n    {\n        type            calculated;", "    wing\n    {\n        // type            calculated;", StringComparison.Ordinal))
+                ("a wall condition in a comment only", nut.Replace("    wing\n    {\n        type            calculated;", "    wing\n    {\n        // type            calculated;", StringComparison.Ordinal)),
+                ("a wing patch that stands twice", nut.Replace("    symmetry\n", "    wing\n    {\n        type            nutUSpaldingWallFunction;\n    }\n    symmetry\n", StringComparison.Ordinal)),
+                ("a type that stands twice", nut.Replace("    wing\n    {\n", "    wing\n    {\n        type            nutUSpaldingWallFunction;\n", StringComparison.Ordinal))
             })
             {
                 if (text == nut) wrong.Add($"{what}: the field was not changed");
                 await File.WriteAllTextAsync(resolvedNut, text);
-                await Refused(what, "0/nut", resolved, "example");
+                await Refused(what, "0/nut is missing or different", resolved, "example");
             }
             File.Delete(resolvedNut);
-            await Refused("no nut field", "0/nut", resolved, "example");
+            await Refused("no nut field", "0/nut is missing or different", resolved, "example");
+            // The tip cap is a wall too, and the solver reads its condition.
+            await File.WriteAllTextAsync(Path.Combine(spalding, "cfdw-case.json"), spaldingRecord);
+            string spaldingNut = Path.Combine(spalding, "0", "nut"), whole = await File.ReadAllTextAsync(spaldingNut);
+            string mixed = whole.Replace("    tipCap\n    {\n        type            nutUSpaldingWallFunction;", "    tipCap\n    {\n        type            calculated;", StringComparison.Ordinal);
+            if (mixed == whole) wrong.Add("the tip cap was not changed");
+            await File.WriteAllTextAsync(spaldingNut, mixed);
+            await Refused("a tip cap with another wall condition than the wing", "0/nut is missing or different", spalding, "example");
+            await File.WriteAllTextAsync(spaldingNut, whole);
+            // No record, as in every folder that `cfd-run run` and the app write: the field still decides.
+            File.Delete(Path.Combine(spalding, "cfdw-case.json"));
+            await Refused("a Spalding folder without a record", "the wall treatment (SpaldingAllYPlus in 0/nut, WallResolved here)", spalding, "example");
+            File.Delete(spaldingNut);
+            await Refused("no record and no nut field", "0/nut is missing or different", spalding, "example");
 
             foreach (string mesher in new[] { "gmsh", "cfmesh", "snappy" })
             {
@@ -626,7 +655,7 @@ internal static class CfdRunCliTests
         {
             double cl = 0.412 + (i % 2 == 0 ? 1e-4 : -1e-4);
             double cd = 0.0184 + (i % 2 == 0 ? 2e-5 : -2e-5);
-            fc.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{i}\t{cd:G17}\t0\t{cl:G17}\t0\t-0.041\t0"));
+            fc.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{i / 1.68:0.#####}\t{cd:G17}\t0\t{cl:G17}\t0\t-0.041\t0"));
         }
         File.WriteAllText(Path.Combine(fcDir, "coefficient.dat"), fc.ToString(), Encoding.UTF8);
 
