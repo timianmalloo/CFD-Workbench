@@ -200,6 +200,41 @@ public abstract record SectionStep
     public sealed record Replace(ReplaceSource Source, ReplaceScope Scope) : SectionStep;
     public sealed record MakeUnique : SectionStep;
     public sealed record Thickness(ThicknessIntent Intent) : SectionStep;
+    /// <summary>
+    /// Sets the edited station's t/c by writing the Thickness curve alone (m12c §11.4.1, Ruling 390); every other station of the
+    /// foil keeps its t/c. With <paramref name="Change"/>, <paramref name="Ratio"/> is added to the t/c the station has when the
+    /// step lands, so two queued changes are two steps. A refusal carries its sentence (<see cref="StationThickness"/>).
+    /// </summary>
+    public sealed record StationThickness(double Ratio, bool Change = false) : SectionStep;
+}
+
+/// <summary>What a station-thickness step did, for its receipt. The span is where the Thickness curve changed; ratios are t/c.</summary>
+public sealed record StationThicknessChange(double Eta, double Before, double After, double ChangedEtaStart, double ChangedEtaEnd,
+    double MaxThicknessRatio, bool IntentChanged);
+
+/// <summary>The refusals of <see cref="SectionStep.StationThickness"/> (m12c §11.4.1): the codes and the one definition of their sentences.</summary>
+public static class StationThickness
+{
+    public const string Range = "STATION-THICKNESS-RANGE";
+    public const string Locked = "STATION-THICKNESS-LOCKED";
+    public const string Held = "STATION-THICKNESS-HELD";
+    public const string Between = "STATION-THICKNESS-BETWEEN";
+
+    /// <summary>The keys of <see cref="Exception.Data"/> on a refusal: the target t/c (double), and the names of the stations that could not hold.</summary>
+    public const string TargetKey = "StationThicknessTarget", StationsKey = "StationThicknessStations";
+
+    /// <summary>The sentence of a refusal, with the target as <paramref name="value"/>, written in the unit of the entry.</summary>
+    public static string Refusal(string code, string station, string value, IReadOnlyList<string> stations) => code switch
+    {
+        Range => "t/c must stay above 0 % and below 100 %.",
+        Held => $"{station} can't be set to {value}: {string.Join(" and ", stations)} could not keep their t/c. Nothing changed. " +             // COPY-1987
+            "To change them together, finish or cancel this section and edit the Thickness curve.",
+        Locked => $"{station} can't be set to {value}: a lock or a limit on the Thickness curve holds it. Nothing changed. " +                   // COPY-1988
+            "It is written in the .foil file, and this app can't change it.",
+        Between => $"{station} can't be set to {value}: between the stations the Thickness curve would leave 0 % to 100 %. Nothing changed. " + // COPY-1990
+            "Try a smaller change.",
+        _ => throw new ArgumentOutOfRangeException(nameof(code))
+    };
 }
 
 /// <summary>
@@ -210,7 +245,13 @@ public sealed record BlendMatch(string Profile, IReadOnlyList<int> Assignments, 
     double RecordDeviation, double SurfaceDeviationMeters, double SurfaceEta, double LimitMeters, int SharedSpans);
 
 public sealed record SectionStepReport(string Kind, double MaxChange, string MaxChangeOracle, int UpperPoints, int LowerPoints,
-    ImportReport? Import, ThicknessProposal? Thickness, IReadOnlyList<string> RowsRemoved, IReadOnlyList<BlendMatch>? Matches = null);
+    ImportReport? Import, ThicknessProposal? Thickness, IReadOnlyList<string> RowsRemoved, IReadOnlyList<BlendMatch>? Matches = null)
+{
+    /// <summary>Set by a station-thickness step; null on every other kind.</summary>
+    public StationThicknessChange? StationThickness { get; init; }
+    /// <summary>The station's t/c that an earlier step had set and that Keep current thickness dropped (m12c §11.4.1); else null.</summary>
+    public double? DroppedThickness { get; init; }
+}
 
 public sealed record SectionDraftView(string DraftId, string BaseAcceptedId, int Assignment, string Profile,
     SectionScope Scope, ThicknessIntent Intent, long Generation, int Cursor, int StepCount, byte[] Bytes, SectionStepReport? Last);

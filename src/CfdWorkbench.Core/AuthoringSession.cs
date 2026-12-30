@@ -2719,6 +2719,8 @@ public sealed class AuthoringSession : IDisposable
     private SectionState? section;
     private const string ProfileChangeOracle = "FoilSource.MaxOrdinateDeviation";
 
+    private const string StationThicknessKind = "station-thickness";
+
     private static string SectionStepKind(SectionStep? step) => step switch
     {
         SectionStep.Move => "move",
@@ -2732,6 +2734,7 @@ public sealed class AuthoringSession : IDisposable
         SectionStep.Import or SectionStep.Replace => "replace",
         SectionStep.MakeUnique => "make-unique",
         SectionStep.Thickness => "thickness",
+        SectionStep.StationThickness => StationThicknessKind,
         _ => "unknown"
     };
 
@@ -2812,6 +2815,8 @@ public sealed class AuthoringSession : IDisposable
             Guard.Require(draft!.Generation == generation && generation < 9007199254740991, "DSL-CONFLICT");
             Guard.Require(step is not null, "DSL-TARGET");
             var next = PatchSectionStep(draft.Bytes, state.Steps[state.Cursor].Intent, draft.Assignment, step!, BaseBytes(draft.Base));
+            if (step is SectionStep.Thickness { Intent: ThicknessIntent.KeepCurrent })
+                next = next with { Report = next.Report! with { DroppedThickness = StandingTarget(state) } };
             _ = ParseOwned(next.Bytes);
             state.Steps.RemoveRange(state.Cursor + 1, state.Steps.Count - state.Cursor - 1);
             state.Steps.Add(next);
@@ -2823,6 +2828,10 @@ public sealed class AuthoringSession : IDisposable
             return SectionView();
         }
     }
+
+    // The last station t/c set by a step since the Thickness curve last stood at the draft's base, or null.
+    private static double? StandingTarget(SectionState state) => state.Steps.Take(state.Cursor + 1).LastOrDefault(item =>
+        item.Report?.StationThickness is not null || item is { Intent: ThicknessIntent.KeepCurrent, Report.Kind: "thickness" })?.Report!.StationThickness?.After;
 
     private SectionDraftView MoveSectionCursor(string draftId, int delta)
     {
@@ -2890,6 +2899,7 @@ public sealed class AuthoringSession : IDisposable
         double? achieved = null;
         ImportReport? import = null;
         SectionStepReport? delegated = null;
+        StationThicknessChange? stationThickness = null;
         switch (step)
         {
             case SectionStep.Move move:
@@ -2942,6 +2952,11 @@ public sealed class AuthoringSession : IDisposable
                 intent = thickness.Intent;
                 next = intent == ThicknessIntent.KeepCurrent ? KeepThickness(bytes, baseBytes) : bytes;
                 break;
+            case SectionStep.StationThickness station:
+                (next, var change) = ThicknessFit.FitStation(bytes, assignment, station.Ratio, station.Change);
+                stationThickness = change with { IntentChanged = intent != ThicknessIntent.KeepCurrent };
+                intent = ThicknessIntent.KeepCurrent;
+                break;
             default:
                 (next, delegated) = SectionEdits.Apply(bytes, assignment, step);
                 break;
@@ -2962,7 +2977,7 @@ public sealed class AuthoringSession : IDisposable
             ? delegated with { Thickness = proposal ?? delegated.Thickness, Matches = matches }
             : new SectionStepReport(SectionStepKind(step), achieved ?? FoilSource.MaxOrdinateDeviation(prior, profile),
                 achieved is null ? ProfileChangeOracle : "ProfileFair.MaxDeviation", profile.Upper.Points.Length, profile.Lower.Points.Length,
-                import, proposal, RowsRemoved(prior, profile), matches);
+                import, proposal, RowsRemoved(prior, profile), matches) { StationThickness = stationThickness };
         return new(next, name, intent, report);
     }
 
