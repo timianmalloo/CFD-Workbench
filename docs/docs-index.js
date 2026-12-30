@@ -1193,7 +1193,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "da4eb04fa8b1b2ee4f1d5aff089203d887671ddad17a822ed44210b553bda344"
+      "sourceSha256": "b4b3408345a419126ba2d96b74fc95a7cd83e88eb9ee30e77cb6b9c08fe05fa8"
     },
     {
       "id": "adr-0021-live-gpu-preview-tier",
@@ -2079,7 +2079,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "63e859ad082312c9e478e2ccae6fe2ebd534a7900c64ce59b297feb08314e25b"
+      "sourceSha256": "5f2f3d00af544c43aaa5264075a50cd8dfb1baceff2f13066ea898c3664f2197"
     },
     {
       "id": "architecture-solver-time",
@@ -3055,7 +3055,7 @@ window.DOCS_INDEX = {
       "phase": "implementation — eight-waves round 1, FR-206",
       "reviewBy": "2027-06-29",
       "reviewSuggested": [],
-      "summary": "The Live GPU lattice is a qualitative picture. Studio's words give the steady low-order estimate as the lift and drag, to three decimals, and never the lattice's blended value. The tier's labels say \"qualitative\".",
+      "summary": "The Live GPU lattice is a qualitative picture. The tier writes one lift number, the steady low-order estimate, and a minimum Cp and critical speed as a screen, each with its words and only from -4 to +6 degrees without yaw. Nothing of the lattice is written, stored or compared, and no other part of the product reads a number from this tier.",
       "tags": [
         "decision-note",
         "live-gpu",
@@ -3074,7 +3074,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "53f969a160822c101cfda0c72dd4ced4e5b9769b95faf7a2135b7e8b043dad5c"
+      "sourceSha256": "f1e4bb16db6eb5b78838e6737f8d1e4fa2ef4cfe112b60686f3332442c1a158f"
     },
     {
       "id": "note-adr-0011-size-cap",
@@ -8944,7 +8944,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "658448470020c9fae8be1cd89ac9b6a226008ee081a217daec6ab9b728d04b51"
+      "sourceSha256": "39326ef4166e7f0fdc3eb7ebe5cff5a378a91f7501f747de31e321a2f223d157"
     },
     {
       "id": "domain-experts",
@@ -9218,7 +9218,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "dd649c68472baf82dd7ea24aa086fc9b567d6b5fca872eb013e0a9e6a2bafabf"
+      "sourceSha256": "529fce4f5bed6095ae1f83d869399823010bc1c87d7598ead109f076bb8555e5"
     },
     {
       "id": "forensic-review-rev3",
@@ -9303,7 +9303,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e84b4bac9888aacfe9fbe38dcebcf1d96e86167024711a7725f27bc102585585"
+      "sourceSha256": "6ae34b6873e7978ca864b7b16ea5c20030e41097d677452999f2972529c8e3ea"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -17884,7 +17884,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "7267506b2a8c13aabc81ade8d69fd68ed639697cc80efd683a0566f5dc8b0cbb"
+      "sourceSha256": "e450f3c94540d9464529be29a41841cff8e2fc4f7e7e6fd1a6a9feb55eac2265"
     },
     {
       "id": "coordination-gpu-solver-time",
@@ -28137,7 +28137,7 @@ window.DOCS_INDEX = {
       "phase": "Eight waves rev3, MS r2 (Ruling 388, D7)",
       "reviewBy": "2027-03-29",
       "reviewSuggested": [],
-      "summary": "The mesh gate states a determinant of at least 0.15 locally and above 0.30 in bulk for a structured mesh, and nothing computes it. This note fixes the formula from the sources, names what the sources leave open, and holds the measurement of the pinned meshes. Section 4 reads OpenFOAM's own measures at the low cells, shows that the fine mesh of FR-086 is unchanged, and says why one solve cannot tell harm.",
+      "summary": "The mesh gate states a determinant of at least 0.15 locally and above 0.30 in bulk for a structured mesh, and nothing computes it. This note fixes the formula from the sources, names what the sources leave open, and holds the measurement of the pinned meshes. Section 4 reads OpenFOAM's own measures at the low cells, and their distance to the wing, shows that the mesher still makes the fine mesh of FR-086, and says why no solve was made. The harm of the low cells is not measured.",
       "tags": [
         "openfoam",
         "3d-wing",
@@ -28156,7 +28156,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0d7cefb63d46ea89ab30f792ad1ab3f5943aca1eef311e61fbae54fd661adbb0"
+      "sourceSha256": "35978c25b3b43b79a10efa91b4a9a74837e948f57a945a2f014c33962b393f6d"
     },
     {
       "id": "proof-studio-live-solve",
@@ -31689,7 +31689,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "787c4d5cf7ae136740d7a24a3eb0c9fa15accf851f117f175167a83eabd47bbf"
+      "sourceSha256": "a152b863101498e919a0832024fce61fc432ceec1578337983749caf26bd009a"
     },
     {
       "id": "proof-wlk-red-first",
@@ -35137,7 +35137,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n    openCad([Area 2 CAD Open<br/>Accepted Revision r4]) --> keyGate{BYOK Key Set &<br/>AI-06 v3 Eval Receipt?}\n\n    keyGate -->|No Key| noKey[Sidebar: Honest AI-01 Card<br/>Zero Canvas Tooltips<br/>Manual CAD 100% Active]\n    noKey -->|Configure key| settings[Assistant Settings + AI-06 Eval] --> keyGate\n\n    keyGate -->|Unevaluated Model| evalLock[AI-06 Lockout Banner<br/>Run Eval Suite v3] --> settings\n\n    keyGate -->|Ready| hydrate[Hydrate Tier-0 GuideContextSnapshot<br/>Rank Priority Next Steps 0 tokens<br/>Optional Contextual Tooltips Ready]\n\n    hydrate --> userPath{User Action}\n\n    userPath -->|Click Next Action or<br/>Tooltip Coachmark| tipChoice{Action on Hint}\n    tipChoice -->|Open manually| manualFocus[Focus Exact Property Grid Row<br/>or Switch Area via Rail]\n    tipChoice -->|Ask AI why| qaConsent\n    tipChoice -->|Do with AI| prefillEdit[Prefill Edit Wing Dialog] --> editConsent\n\n    userPath -->|Ask Question in Ask Tab| qaConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    qaConsent -->|Declined / Cap / Error| netErr[Inline Actionable Error<br/>Manual CAD Untouched]\n    qaConsent -->|Approved| qaEval[BYOK Answer + AI-03 Numeral Check<br/>+ LAB-01 Lint + KB Citations]\n    qaEval -->|Ungrounded Numeral or LAB-01 Hit| qaWithheld[Withheld Banner COPY-906<br/>Local Readouts Remain Visible]\n    qaEval -->|Passed| qaShown[Render Grounded Answer<br/>with Cited Metric & KB Chips]\n\n    userPath -->|Submit CAD Edit Prompt<br/>e.g. Round tip / AR 10 / Lift / Sweep| editConsent{AI-04 Consent &<br/>PromptRedactor Check}\n    editConsent -->|Declined / Cap / Error| netErr\n    editConsent -->|Approved| compile[BYOK -> CadEditIntentPlan<br/>Tier-0 Core Compile + Geometry.Assess<br/>+ TipChord + Local Physics Check]\n\n    compile -->|Refused: DSL-TIP-CORNER-BOUNDS /<br/>DSL-TIP-CHORD-MIN / DSL-EDGES-CROSS| refused[Refusal Banner + Exact Bound<br/>+ 1-Click Feasible Repair Link<br/>r4 Byte-Identical · Apply Disabled]\n    refused -->|Click Use Max Feasible| compile\n    refused -->|Discard| hydrate\n\n    compile -->|Geometry Checked| preview[Live Canvas Ghost vs Proposed Morph<br/>+ Before->After Property Diff<br/>+ Hold Policy / Trade-off Disclosures]\n    preview --> driftCheck{Did Base Revision<br/>Move Manually?}\n    driftCheck -->|Yes: Base Drift| driftBanner[Apply Disabled COPY-904<br/>Offer Refresh Over Current rN]\n    driftBanner -->|Refresh| compile\n    driftCheck -->|No| decision{User Decision}\n    decision -->|Discard| discard[Clear Preview Overlay<br/>r4 Unchanged · 0 Undo Added]\n    decision -->|Apply Change| commit[Commit r5 Atomically 1 Undo Step<br/>Update Properties & Recompute Guide Hints]\n    commit --> undoCheck{User Clicks Undo / Ctrl+Z?}\n    undoCheck -->|Yes| revert[Restore Byte-Identical r4<br/>incl. the Base FoilDSL Header]\n    undoCheck -->|No| hydrate"
         }
       ],
-      "sourceSha256": "f424f16f18753c8f028f65435e72d847beeb368bbea1487a35692859a93845cc"
+      "sourceSha256": "13385bb45b46dee813c8926d6301cb7e1e8268795665eea6530216cee7a66e37"
     },
     {
       "id": "spec-multi-model-rigor-council",
@@ -35206,10 +35206,10 @@ window.DOCS_INDEX = {
         {
           "kind": "flowchart",
           "title": "B5. Flow F-MRC-3 — interruptions and recovery inside a run (realizes US-MRC-4, 6)",
-          "mermaid": "flowchart TD\n    R[\"Any stage running\"] --> Ev{\"Event\"}\n    Ev -- \"User chooses Cancel or types /wing council stop\" --> Cn[\"Stop new requests; abort in-flight; stop compute within 2 s\"]\n    Cn --> CnOut[\"Card: stopped at stage k; completed results kept; an aborted request may still be billed\"]\n    Ev -- \"Seat timeout, 429 or 5xx\" --> Rt{\"First failure of this call?\"}\n    Rt -- Yes --> Retry[\"Retry once, honouring retry-after 1-60 s\"]\n    Retry --> R\n    Rt -- No --> Un[\"Seat unavailable; its remaining calls not sent\"]\n    Un --> Qm{\"Seats left\"}\n    Qm -- \"2\" --> Deg[\"Continue; badge: 2-model council, 1 seat unavailable\"]\n    Qm -- \"1\" --> FB2[\"Fall back to single-model strategy\"]\n    Qm -- \"0\" --> FB1[\"Fall back to offline design rules\"]\n    Deg --> CoordQ{\"Was it the coordinator?\"}\n    CoordQ -- Yes --> Stand[\"Earliest remaining roster seat adjudicates; report names it\"]\n    CoordQ -- No --> R\n    Stand --> R\n    Ev -- \"Reply fails schema, copy lint or numeral check\" --> SetA[\"That seat's envelope set aside with its reason; seat stays seated\"]\n    SetA --> R\n    Ev -- \"Stage prompt would exceed 32,768 bytes\" --> Over[\"Run stops: not sent; completed results kept\"]\n    Ev -- \"Reply echoes a different packet hash\" --> Stale[\"Envelope refused as stale; seat's design set aside\"]\n    Stale --> R\n    Ev -- \"Model id or receipt changed in Settings\" --> Rev[\"Seat unavailable: Unevaluated on this model\"]\n    Rev --> Qm\n    Ev -- \"Brief or authoring revision changed after the run\" --> St[\"Card and pane show: Out of date, wing changed; Re-run action\"]"
+          "mermaid": "flowchart TD\n    R[\"Any stage running\"] --> Ev{\"Event\"}\n    Ev -- \"User chooses Cancel or types /wing council stop\" --> Cn[\"Stop new requests; abort in-flight; stop compute within 2 s\"]\n    Cn --> CnOut[\"Card: stopped at stage k; completed results kept; an aborted request may still be billed\"]\n    Ev -- \"Seat timeout, 429 or 5xx\" --> Rt{\"First failure of this call?\"}\n    Rt -- Yes --> Retry[\"Retry once, honouring retry-after 1-60 s\"]\n    Retry --> R\n    Rt -- No --> Un[\"Seat unavailable; its remaining calls not sent\"]\n    Un --> Qm{\"Seats left\"}\n    Qm -- \"2\" --> Deg[\"Continue; badge: 2-model council, 1 seat unavailable\"]\n    Qm -- \"1\" --> FB2[\"Fall back to single-model strategy\"]\n    Qm -- \"0\" --> FB1[\"Fall back to offline design rules\"]\n    Deg --> CoordQ{\"Was it the coordinator?\"}\n    CoordQ -- Yes --> Stand[\"Earliest remaining roster seat adjudicates; report names it\"]\n    CoordQ -- No --> R\n    Stand --> R\n    Ev -- \"Reply fails schema, copy lint or numeral check\" --> SetA[\"That seat's envelope set aside with its reason; seat stays seated\"]\n    SetA --> R\n    Ev -- \"Stage prompt was cut short\" --> Over[\"Run stops: not sent; completed results kept\"]\n    Ev -- \"Reply echoes a different packet hash\" --> Stale[\"Envelope refused as stale; seat's design set aside\"]\n    Stale --> R\n    Ev -- \"Model id or receipt changed in Settings\" --> Rev[\"Seat unavailable: Unevaluated on this model\"]\n    Rev --> Qm\n    Ev -- \"Brief or authoring revision changed after the run\" --> St[\"Card and pane show: Out of date, wing changed; Re-run action\"]"
         }
       ],
-      "sourceSha256": "f47d211daf585912e6720ba232d3ece3529fc79df51fd330b094471981ce2fbe"
+      "sourceSha256": "3b3c26d4ea31c6e4e43c4503867cfabef124f6de2e445ffe8a45afe0bd495758"
     },
     {
       "id": "spec-p2p-solver-offload",
@@ -36682,6 +36682,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-stop-run-timing"
     },
     {
+      "id": "surface-proof-structured-determinant-readme",
+      "path": "docs/proof/structured-determinant/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-structured-determinant"
+    },
+    {
       "id": "surface-proof-su2-stage0-readme",
       "path": "docs/proof/su2-stage0/README.html",
       "title": "Readme",
@@ -37041,5 +37049,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "47f53256eb10f68fd2219a76542ef646105478bd1be5cd24f4932863e0bc5c2b"
+  "graphSha256": "b3f29a1d409f0bf4e147477213f35d611663d71be413a21c6fcbb364c23d1b5f"
 };
