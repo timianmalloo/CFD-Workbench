@@ -4,7 +4,7 @@ title: "Design: the start record of a CFD run (FR-197)"
 type: design
 status: proposed
 owner: "@timianmalloo"
-phase: "design, revision 3 — waits for the read of the Data and Persistence lens (Astra); nothing is built"
+phase: "design, revision 4 — waits for the read of the Data and Persistence lens (Astra); nothing is built"
 tags: [cfd, run-loop, persistence, data-model, recovery, retention]
 links:
   - { to: design-cfd-run-pipeline, rel: refines }
@@ -21,7 +21,7 @@ summary: >-
 
 # Design: the start record of a CFD run (FR-197)
 
-Authority: Ruling 377 (D1 to D5), amended by Ruling 414 (D1 to D4). Revision 3 answers the third read of the Data and Persistence lens (Astra, on `62d5322c`).
+Authority: Ruling 377 (D1 to D5), amended by Ruling 414 (D1 to D4). Revision 4 takes the sentences of the third read of the Data and Persistence lens (Astra, on `dde5b099`).
 **Verified** means that the code was opened at `d65e1759`; line numbers are from there. **Inferred** means that no run has shown it yet.
 
 ## 1. The problem
@@ -37,18 +37,24 @@ UTF-8, one JSON object for each line, `schemaVersion` first, `\n` at the end.
 |---|---|---|
 | `started` | `schemaVersion` 1, `runId`, `atUtc`, `runKey`, `caseModelHash`, `meshHash` (of the mesh settings, not of `polyMesh`), `acceptedId`, `surfaceHash`, `distro`, `designName` (may be null) | after staging, before the first step of the run |
 | `ended` | `schemaVersion`, `runId`, `atUtc`, `state`, `code` (may be null) | when the end of the run's work is confirmed, the velocity sample included |
+| `unconfirmed` | `schemaVersion`, `runId`, `atUtc`, `step` (`mesh`, `solve` or `sample`) | when the app is done with the run and that scan was not clean, or failed |
 | `closed` | `schemaVersion`, `runId`, `atUtc` | only by an act of the person, after a clean scan |
 
-**The end of the work is confirmed** by one of two things: the run's last step returned code 0 to the app, or a scan of the distro for the run key, made after the last step, was clean.
-A step that was stopped, reached its time limit or returned another code needs the scan. **Without a confirmation no `ended` line is written and the run stays interrupted.**
+**Write `ended` only after a complete, successful scan in the recorded distro confirms no surviving work for the run key, including after exit code 0.** Exit code 0 says that the launcher ended well, not that every
+child did. **Without that confirmation no `ended` line is written and the run stays interrupted.** The `unconfirmed` line then stores the warning and the step. It ends nothing: it only lets start-up tell such a run from a crash.
+**What a complete scan is.** Its output ends with a mark that the scan itself prints last. An output that is lost, cut or cannot be read is a failed scan, never "no process". Only the scan's own processes are left out, by their
+identity and never by a word in the line, because the case path stands in the solver's arguments and may hold any word.
+**What it costs.** A Stop makes this scan already. Every other run gains one: after its last step, before `ended`, with the 2 s limit of a Stop's call. Measured on five live Stops, TERM, the host kill and the clean scan took
+0.85 s together at most (`docs/proof/stop-run-timing/`), so one scan is under that; alone it is not measured yet, and the live run of this round measures it. A scan that reaches the limit leaves the run `unconfirmed`. No process is killed after exit code 0.
 This path is real (Verified, by reading): after a Stop the pipeline seals `Cancelled` with the words that the kill was not confirmed (480-484, 695), records it (733) and returns; at a time limit it seals
-`Failed` in the same way; and the scan after a stopped sample is made and its answer is dropped (`SampleFlowAsync`). A distro that does not answer takes this path every time (step 1 of this round).
+`Failed` in the same way; and a stopped sample is scanned for after the record is sealed, and the answer is dropped (`SampleFlowAsync`, 610-639). A distro that does not answer takes this path every time (step 1 of this round).
 
 **What the ledger says then.** The sealed record keeps its state, `Cancelled` or `Failed`, and its reason: "… The kill inside the solver's Linux system was not confirmed, so the solver may still be running."
 Both are true and they answer two questions. The ledger says how the app ended the run and what came of it; the folder says whether the work is known to be over. The project schema gains no state.
-Start-up then says of such a run that its end was not confirmed.
+For a stopped sample the record is sealed before the sample starts, so it cannot hold the words; the `unconfirmed` line with the step `sample` stores them, and the outcome that the person sees says them.
+Start-up says of a run with that line that its end was not confirmed, and at which step.
 
-- **For one `runId`:** exactly one `started`, then at most one `ended`, then at most one `closed`. **`ended` after `closed` is refused by the writer and is Damaged to a reader.** A `closed` that follows `ended` acknowledges only
+- **For one `runId`:** exactly one `started`, then at most one of `ended` and `unconfirmed`, then at most one `closed`. **`ended` after `closed` is refused by the writer and is Damaged to a reader.** A `closed` that follows `ended` acknowledges only
   that the run is absent from the open project (section 4, point 2). A run refused before staging has no file.
 - **Copies, not second definitions.** The ids come from `model.Inputs`. `designName` is the authored name of that accepted revision, copied when the run starts; it is shown as
   "named … when the run started" and never matched. With no name the text is "a foil with no name". `state` and `code` are copied from the sealed record for the
@@ -66,7 +72,7 @@ the folder reads as interrupted: it is kept, not lost.
 
 ## 3. Who holds the file, and what a reader may conclude
 **The owner is the holder of one byte-range lock** on the file, at a fixed offset far past its end. The writer opens the file for write, sharing read only, takes the lock before its first
-line, and keeps it until it has written `ended` or knows that it cannot confirm the end. The handle is not inherited by a child. Windows releases the lock when the process ends, also in a
+line, and keeps it until it has written `ended` or `unconfirmed`. The handle is not inherited by a child. Windows releases the lock when the process ends, also in a
 crash, but promises no time. Sleep keeps it (**Inferred**). Only NTFS is qualified for this; network drives are refused already (`RunSetupRefusals.cs` 359-369).
 A share mode alone is not used as the sign: a virus scanner or a viewer can cause the same sharing failure.
 
@@ -90,7 +96,7 @@ The first row that fits is the answer:
 | **Closed after an interruption** | `started` and `closed`, no `ended` | never shown as finished |
 | **Ended** | `started` and `ended` | |
 
-**One rule for the 20 GB cap: a folder is free for retention when every run in its file has an `ended` or a `closed` line, and no act holds the lock.** Every other folder with a file is outside the cap, and the retention
+**One rule for the 20 GB cap: a folder is free for retention when every run in its file has an `ended` or a `closed` line, and no other act holds the lock.** Retention's own lock does not count when it judges again. Every other folder with a file is outside the cap, and the retention
 statement says how many are. No file means a folder from before this change: not reported, and treated as today.
 **In flight is about the app, not the solver.** A solver can outlive its app, so an interrupted run is always scanned, in its own distro, before anything acts on it.
 
@@ -103,7 +109,7 @@ deleted. A torn line never starts, ends or closes a run:
 | the first `started` | Damaged. No step had started, because the flush comes first | `--delete`, by folder name; no scan is needed |
 | a resumed `started` | the earlier run keeps its state. The resume had started no step | no more resumes here; run again, or `--delete` |
 | `ended` | Interrupted. The ledger has the result if the app lived on. **A solver may still live**: a cut line confirms nothing | `--delete`, after its scan; `--close` is refused |
-| `closed` | the run keeps its state | as for `ended` |
+| `unconfirmed`, `closed` | the run keeps its state | as for `ended` |
 | any line that shows a higher version | Newer, never read as nothing | every act is refused; the newer build judges it |
 
 ## 4. Who reads it: one reader, `CfdRunLog`
@@ -114,11 +120,11 @@ deleted. A torn line never starts, ends or closes a run:
    stored; a `closed` line ends it. It never says lost or unsaved, and claims nothing of another project: a copy can share the id.
 3. **The old loop over the ledger goes.** No sealed row can be non-terminal: the one product writer is line 733, and each caller of `PersistTerminal` appends a terminal state first
    (Verified by reading all of them). `CheckStore` admits such a row, so a hand-edited project can hold one; it is then shown by its state, as today.
-4. **Retention** takes the lock of a case file, judges it again, trims, and only then lets go, so the state at the survey never decides. A folder that is not free by the rule of section 3 stays, in both passes.
+4. **Retention** takes the lock of a case file, judges it again with its own lock left out, trims, and only then lets go, so the state at the survey never decides. A folder that is not free by the rule of section 3 stays, in both passes.
    The recency window stays for folders with no record.
 5. **The acts of the person:** `cfd-run interrupted --runs <dir> [--close <run-id> | --delete <run-id or folder name>]`. Without an act it lists every run that is interrupted and every file that is newer, damaged or unreadable, with its folder.
    - **`--close`** takes the lock, judges again, scans the run's distro for the run key, appends, flushes. It is for an interrupted run, and for an ended run that point 2 reports.
-   - **`--delete`** takes the lock, judges again, scans, and removes the case folder, the log file last, so that a deletion that is cut off still protects and still reads as it did. It removes the results in the folder too, and its first line says so.
+   - **`--delete`** takes the lock and judges again. **Before deleting a folder, scan every distinct recorded distro for its run key and refuse if any required identity or scan is uncertain.** Then it removes the case folder, the log file last, so that a deletion that is cut off still protects and still reads as it did. It removes the results in the folder too, and its first line says so.
      It is for a file that is interrupted, closed or damaged, or that has a torn line. The lock is let go only to remove the log file itself; by then the case is gone, so no start can use the folder.
    - Both refuse, change no byte and say why: a file in flight, one that cannot be judged, a newer version, a live process, and a scan that fails. A damaged file whose distro cannot be read is refused by `--delete` too, unless
      it holds only a torn first `started` line or nothing.
@@ -150,9 +156,11 @@ Store `cfdw-run-log.jsonl` → `CfdRunLog` → pipeline, retention, recovery →
 10. A project with the accepted id and without the run id shows the line of point 2; after `closed` it does not; a project without that id shows nothing.
 11. Two resumes of one folder at once: one starts, one is refused. In step 6: two starts under one root, whatever their time stamps; an interrupted run with a planted live solver refuses a solve by name.
 12. An `ended` write that fails leaves the result in the ledger.
-13. A Stop, a time limit and a stopped sample, each on a distro that answers no call: the ledger holds the sealed record with its words, the file holds no `ended` line, retention with the cap passed keeps the folder, and a second
-    solve is refused by name. The same three with a clean scan write `ended`.
-14. The scan asks the distro of the start line, not the one that the setup names now.
+13. A Stop, a time limit and a stopped sample, each on a distro that answers no call: the ledger holds the sealed record, with the words that the end was not confirmed for the first two; the file holds an `unconfirmed` line with
+    the step, for the sample too, and no `ended` line; retention with the cap passed keeps the folder, and a second
+    solve is refused by name. Start-up names the step. The same three with a clean scan write `ended`.
+14. The scan asks the distro of the start line, not the one that the setup names now. A file with runs in two distros: `--delete` scans both, and one that fails refuses.
+15. A child that lives on after exit code 0, a solver whose case path holds the word `pkill`, and a scan whose output was lost or cut: no `ended` line in any of them, and `--close` and `--delete` refuse.
 
 ## 8. Settled by Ruling 414
 `nproc` is exempt by name (D1). A finished run is reported against the project that opens, never as unsaved (D2). `closed` exists from version 1 and is not the end of the solver (D3). A second solve scans the interrupted
