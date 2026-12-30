@@ -255,6 +255,77 @@ class OneWriter(Scratch):
         self.assertNotIn("ruling(s) in", out)
 
 
+class OnePlace(Scratch):
+    """A ruling is written in the primary checkout on main, and nowhere else: each checkout has its own register."""
+
+    decide, request, rule = NextNumber.decide, NextNumber.request, NextNumber.rule
+
+    def setUp(self):
+        super().setUp()
+        self.primary = self.root / "primary"
+        self.primary.mkdir()
+        git(self.primary, "init", "-q", "-b", "main")
+        register = self.primary / rulings.REGISTER_REL
+        register.parent.mkdir(parents=True)
+        register.write_text("### Ruling 1 — one\n\ntext\n", encoding="utf-8", newline="\n")
+        git(self.primary, "add", "-A")
+        git(self.primary, "commit", "-qm", "register")
+        self.env = dict(os.environ, AGENT_SESSION="owner-1", PYTHONIOENCODING="utf-8")
+        self.env.pop("COORD_ROOT", None)
+        self.trees = [self.root / "one", self.root / "two"]
+        for tree in self.trees:
+            git(self.primary, "worktree", "add", "-q", "-b", "track/" + tree.name, str(tree))
+
+    def rule_in(self, place, request):
+        self.root, holder = place, self.root
+        try:
+            return self.rule(request)
+        finally:
+            self.root = holder
+
+    def test_only_the_primary_on_main_writes(self):
+        register = rulings.REGISTER_REL
+        before = (self.primary / register).read_bytes()
+        holder, self.root = self.root, self.primary
+        requests = [self.request(), self.request()]
+        self.root = holder
+        for tree, request in zip(self.trees, requests):
+            code, out, record = self.rule_in(tree, request)
+            self.assertEqual(2, code, out)
+            self.assertIn("COORD-RULING-PLACE", out)
+            self.assertEqual(before, (tree / register).read_bytes())
+        git(self.primary, "checkout", "-q", "-b", "side")
+        code, out, _ = self.rule_in(self.primary, requests[0])
+        self.assertEqual(2, code, out)
+        self.assertIn("COORD-RULING-PLACE", out)
+        git(self.primary, "checkout", "-q", "main")
+        for request, number in zip(requests, (2, 3)):
+            code, out, record = self.rule_in(self.primary, request)
+            self.assertEqual(0, code, out)
+            self.assertEqual(number, record["ruling"])
+
+
+class Unterminated(NextNumber.__base__):
+    """An append keeps the bytes before it."""
+
+    decide, request, rule, prepare = NextNumber.decide, NextNumber.request, NextNumber.rule, NextNumber.prepare
+
+    def setUp(self):
+        super().setUp()
+        self.prepare()
+
+    def test_an_append_adds_nothing_to_the_ruling_before_it(self):
+        register = self.root / rulings.REGISTER_REL
+        register.write_bytes(b"### Ruling 1 - one\n\nno newline at the end")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "register")
+        before = register.read_bytes()
+        code, out, _ = self.rule()
+        self.assertEqual(0, code, out)
+        self.assertTrue(register.read_bytes().startswith(before + b"\n### Ruling 2 "), register.read_bytes()[:200])
+        self.assertEqual([], rulings.check_recorded(self.root))
+
+
 class DrillAndSelfRead(Scratch):
     """The resume drill reports the newest ruling over all volumes, and never the older one of a broken register."""
 
@@ -376,6 +447,29 @@ class Rejoin(Scratch):
 
     def test_rejoin_refuses_a_link_to_a_file_it_removes(self):
         self.assert_stays_unresolved("link.md", b"See [volume 2](notes/rulings-2.md).\n")
+
+    def test_rejoin_refuses_a_ruling_that_cites_its_own_volume(self):
+        self.split()
+        second = self.root / rulings.volume_rel(2)
+        second.write_bytes(second.read_bytes().replace(b"its next line", b"its next line, see rulings-2.md:2"))
+        self.commit("a ruling of volume 2 that cites volume 2")
+        self.assert_refused_and_nothing_written("RULINGS-REJOIN")
+
+    def test_rejoin_refuses_a_reference_in_a_script(self):
+        (self.root / "tools").mkdir()
+        self.split()
+        (self.root / "tools" / "reader.py").write_bytes(b"# the rule is at docs/notes/rulings-2.md:2\n")
+        self.commit("a script that cites a line")
+        self.assert_refused_and_nothing_written("RULINGS-REJOIN")
+
+    def test_rejoin_leaves_out_the_named_records(self):
+        self.split()
+        (self.root / "docs" / "audit").mkdir()
+        record = self.root / "docs" / "audit" / "log.jsonl"
+        record.write_bytes(b"said rulings-2.md:2\n")
+        self.commit("a record")
+        rulings.rejoin(self.root)
+        self.assertEqual(b"said rulings-2.md:2\n", record.read_bytes())
 
     def test_rejoin_refuses_a_view_that_the_renderer_did_not_write(self):
         self.assert_stays_unresolved("notes/rulings-2.html", b"<html>made by hand</html>\n")

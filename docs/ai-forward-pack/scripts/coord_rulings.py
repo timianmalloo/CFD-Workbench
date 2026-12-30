@@ -355,15 +355,18 @@ def check_recorded(root: Path, found: Optional[List[Volume]] = None) -> List[str
             defects.append("RULINGS-CHANGED  {} lists {} and does not hold it".format(where, ", ".join(missing)))
             continue
         before = recorded(files)
-        closed = {r.file for r in old_rows if r.state == "closed"}
         allowed = set()
+        arrived: Dict[str, int] = {}  # file -> the first line of a ruling that a cut or a rejoin brought into it
+        for entry in before:
+            new = by_number.get(entry.number)
+            if new is not None and new.rel != entry.rel:
+                arrived[new.rel] = min(new.line, arrived.get(new.rel, new.line))
         for entry in before:
             new = by_number.get(entry.number)
             if new is None:
                 defects.append("RULINGS-CHANGED  Ruling {} of {} is gone".format(entry.number, where))
                 continue
-            same = new.block == entry.block or (not entry.block.endswith(b"\n") and new.block == entry.block + b"\n")
-            if not same:
+            if new.block != entry.block:
                 old_hash, new_hash = _hash(entry.block), _hash(new.block)
                 if excepted(lines, entry.number, old_hash, new_hash):
                     allowed.add(entry.rel)
@@ -371,9 +374,12 @@ def check_recorded(root: Path, found: Optional[List[Volume]] = None) -> List[str
                     defects.append("RULINGS-CHANGED  Ruling {} at {}:{} differs from {}. A correction is a new ruling; a"
                                    " removal of personal data needs the line | {} | {} | {} | <what allows it> |".format(
                                        entry.number, new.rel, new.line, where, entry.number, old_hash, new_hash))
-            if entry.rel in closed and new.rel == entry.rel and new.line != entry.line:
-                defects.append("RULINGS-SEAL  Ruling {} of the closed {} moved from line {} to {} since {}".format(
-                    entry.number, entry.rel, entry.line, new.line, where))
+            # Line citations point into every volume, the open one too. Only a cut or a rejoin moves a ruling, and it
+            # moves it into another file. A frontmatter edit that shifts lines has no line of exception.
+            behind_arrivals = new.rel in arrived and arrived[new.rel] < new.line
+            if new.rel == entry.rel and new.line != entry.line and not behind_arrivals:
+                defects.append("RULINGS-MOVED  Ruling {} of {} moved from line {} to {} since {}; restore the number of"
+                               " lines above it".format(entry.number, entry.rel, entry.line, new.line, where))
         numbers = [entry.number for entry in before]
         if set(numbers) <= set(by_number) and [e.number for e in now][:len(numbers)] != numbers:
             defects.append("RULINGS-CHANGED  the rulings of {} are not the first rulings of this tree: new text is only"
@@ -414,7 +420,14 @@ def register_lock(root: Path, holder: str):
 
 ITEM = r"\d+(?:-\d+)?"
 LINE_CITATION = re.compile(r"(?<![\w-])((?:[\w./-]*/)?)rulings-(\d+)\.md:(" + ITEM + r"(?:(?:, ?| and )" + ITEM + r")*)")
-RECORDS = ("docs/audit/", ".agents/")  # records keep what they said
+# Every tracked text file is read for a reference to a file that `rejoin` removes, except these:
+LEFT_OUT = {
+    "docs/audit/": "the audit and change records and their view: they keep what was said",
+    ".agents/": "session and request records",
+    "docs/coordination/xmsg.jsonl": "messages between the machines: a record",
+    "docs/docs-index.js": "derived from the documents, and derived again after the rejoin",
+    "tests/test_rulings_register.py": "the planted references of the checks of `rejoin`",
+}  # and a view that the renderer wrote (its mark): it is rendered again from its Markdown
 
 
 def moved_by(lines_before: int, first_line: int) -> int:
@@ -481,7 +494,7 @@ def _rejoin(root: Path) -> str:
         view = path.with_suffix(".html")
         if view.is_file() and marker not in view.read_text(encoding="utf-8", errors="replace"):
             raise _refuse("{} was not written by the renderer: move it first".format(view.name))
-    rewrites, counts = _moved_citations(root, found, offsets, joined.split(b"\n"))
+    rewrites, counts = _moved_citations(root, found, offsets, joined.split(b"\n"))  # a volume is never rewritten
     for path, data in rewrites.items():
         path.write_bytes(data)
     (root / REGISTER_REL).write_bytes(joined)
@@ -494,7 +507,7 @@ def _rejoin(root: Path) -> str:
 
 
 def _moved_citations(root: Path, found: List[Volume], offsets: dict, new: List[bytes]):
-    """(path -> new bytes, [found, moved, left]) over the prose of the tree. A cited place moves when every number of
+    """(path -> new bytes, [found, moved, left]) over every tracked text file that LEFT_OUT does not name. A cited place moves when every number of
     it is in the moved block; the old text and the new text must then be equal. The text of a ruling is never edited.
     A reference that resolves today and would not afterwards stops the rejoin: a live line citation that cannot move,
     a link or a graph link to a file that goes. A citation that resolves nowhere today is left."""
@@ -505,19 +518,20 @@ def _moved_citations(root: Path, found: List[Volume], offsets: dict, new: List[b
     removed = {v.path.name for v in found[1:]} | {PAGE_REL.name}
     link = re.compile(r"\]\([^)\s]*?(?:" + "|".join(re.escape(n) for n in removed) + r")(?=[)#\s])"
                       r"|\bto:[ \t]*rulings-\d+\b")
-    goes = register - {REGISTER_REL.as_posix()} | {PAGE_REL.as_posix()}
+    marker = _sibling("render-markdown").RENDERED_MARKER
     rewrites, counts, stays = {}, [0, 0, 0], []
     for rel in listed.decode("utf-8").split("\0"):
         path = root / rel
-        if not rel.endswith((".md", ".txt")) or rel.startswith(RECORDS) or rel in goes or not path.is_file():
+        left_out = any(rel == name or name.endswith("/") and rel.startswith(name) for name in LEFT_OUT)
+        if not rel or left_out or rel == PAGE_REL.as_posix() or not path.is_file():
+            continue  # the page goes whole
+        data = path.read_bytes()
+        text = data.decode("utf-8", errors="surrogateescape")
+        if b"\0" in data or (rel.endswith(".html") and marker in text):
             continue
-        try:
-            text = path.read_bytes().decode("utf-8")
-        except UnicodeDecodeError:
-            continue
-        # rulings.md gets its old frontmatter back, so only the links in its rulings stay
-        body = text[HEADING.search(text).start():] if rel == REGISTER_REL.as_posix() and HEADING.search(text) else text
-        stays += ["{} links {}".format(rel, match.group(0)) for match in link.finditer(body)]
+        if rel in register:  # the rulings of every volume survive the rejoin; their frontmatter does not
+            text = text[HEADING.search(text).start():]
+        stays += ["{} links {}".format(rel, match.group(0)) for match in link.finditer(text)]
 
         def move(match: "re.Match[str]") -> str:
             places = [[int(n) for n in item.split("-")] for item in re.findall(ITEM, match.group(3))]
@@ -539,7 +553,7 @@ def _moved_citations(root: Path, found: List[Volume], offsets: dict, new: List[b
 
         changed = LINE_CITATION.sub(move, text)
         if changed != text:
-            rewrites[path] = changed.encode("utf-8")
+            rewrites[path] = changed.encode("utf-8", errors="surrogateescape")
     if stays:
         raise _refuse("these references would no longer resolve: {}".format("; ".join(stays[:8])))
     return rewrites, counts
@@ -603,7 +617,7 @@ def _edit(root: Path, rel: str, old: str, new: str) -> None:
     path.write_bytes(text.replace(old, new, 1).encode("utf-8"))
 
 
-BASE_CASES = 16
+BASE_CASES = 19
 
 
 def _commit(root: Path, message: str) -> None:
@@ -650,8 +664,22 @@ def _base_cases() -> List[str]:
         (root / "other.txt").write_text("x", encoding="utf-8", newline="\n")
         _commit(root, "one more")
 
+    def unterminated(root: Path, after: str) -> None:
+        """A committed register with no newline at its end, then `after` written behind it."""
+        second = root / v2
+        second.write_bytes(second.read_bytes().rstrip(b"\n"))
+        for args in (("add", "-A"), ("-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false",
+                                     "commit", "-q", "--amend", "--no-edit")):  # the only base has none
+            subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+        second.write_bytes(second.read_bytes() + after.encode("utf-8"))
+
     cases = [
         ("the committed tree", lambda r: None, None),
+        ("a newline added to a register that had none at its end", lambda r: unterminated(r, "\n"), "RULINGS-CHANGED"),
+        ("a ruling appended behind a register with no newline at its end",
+         lambda r: unterminated(r, "\n### Ruling 4 — t\n\ntext of 4\n"), None),
+        ("the lines of the open volume shift", lambda r: _edit(r, v2, "review-suggested: []",
+                                                               "review-suggested:\n  - x"), "RULINGS-MOVED"),
         ("a cut: Ruling 2 moves into volume 2",
          lambda r: fixture(r, fixture_volume(1, 1), fixture_volume(2, 2, 3)), None),
         ("a closed volume and its row changed together",

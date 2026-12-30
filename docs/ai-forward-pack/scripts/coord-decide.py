@@ -166,11 +166,10 @@ def append_ruling(path: Path, number: int, title: str, text: str, request: str, 
         review_by = _dt.datetime.fromtimestamp(now, tz=_dt.timezone.utc) + _dt.timedelta(days=180)
         with open(path, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(frontmatter.replace("{review_by}", review_by.strftime("%Y-%m-%d")))
+    # One newline separates the heading from what stands before it: nothing is added to the ruling before (an
+    # unterminated register gets no blank line).
     block = "\n### Ruling {} — {}\n\n{}\n\n- request: {} · ruled by: {} · at: {}\n".format(
         number, title, text, request, session, iso_utc(now))
-    existing = path.read_bytes()
-    if existing and not existing.endswith(b"\n"):
-        block = "\n" + block
     with open(path, "a", encoding="utf-8", newline="\n") as fh:
         fh.write(block)
 
@@ -341,7 +340,16 @@ def cmd_request(args: argparse.Namespace, core: Any, mail: Any, core_path: Path,
 
 
 def cmd_rule(args: argparse.Namespace, core: Any, mail: Any, core_path: Path, root: Path, repo: Path, session: str) -> int:
-    """One exclusive lock from the reading of the register to the publication of the ruling."""
+    """A ruling is written in one place only, the primary checkout on main: each checkout has its own register, so two
+    of them would give one number twice. There, one exclusive lock from the reading to the publication."""
+    primary = Path(core.repo_root(os.getcwd())).resolve()
+    head = subprocess.run(["git", "-C", str(repo), "symbolic-ref", "--short", "HEAD"], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+    branch = head.stdout.strip() if head.returncode == 0 else "no branch"
+    if repo.resolve() != primary or branch != "main":
+        return refuse("COORD-RULING-PLACE", "{} on {} is not the primary checkout on main".format(repo, branch),
+                      "another checkout has its own register and would give a number twice; nothing was written",
+                      "rule in {} with main checked out".format(primary))
     try:
         with coord_rulings.register_lock(repo, "session {}".format(session)):
             return _rule(args, core, mail, core_path, root, repo, session)
