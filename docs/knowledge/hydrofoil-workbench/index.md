@@ -326,7 +326,7 @@ Numbered so the specification can cite them as `KB-n`.
    wingfoil race, windfoil, kitefoil, e-foil), each with a recipe, context and per-field label, re-centred on the
    product table; **class-rule presets** validate GWA/iQFOiL/Formula Kite constraints with rule version and date (04).
 7. **Sanity bounds are advisory findings** ("outside every catalogued product", "outside the method's envelope"), never
-   validity gates: area 480–1900 cm², span 690–1380 mm, AR 7–13.1 (Verified product pages), root t/c 0.09–0.1525 (Inferred: two product values and the section catalog; 44 published wings give thickness over root chord 0.098–0.153, all above 0.121 one brand but one, place of measurement unstated);
+   validity gates: area 480–1900 cm², span 690–1380 mm, AR 7–13.1 (Verified product pages), root t/c 9–15.25 % (Inferred: two product values and the section catalog; 44 published wings give thickness over root chord 9.8–15.3 %, all above 12.2 % one brand; a product's figure, not a section t/c, place of measurement unstated);
    wing loading 8–20 kPa, take-off CL 0.6–0.8 and cruise CL 0.1–0.45 (**Inferred, resting on Flagged board speeds and a
    Flagged system mass** — replace when an instrumented session exists); wing-only (L/D)_max 19–35, computed e 0.85–1.00,
    Re 2×10⁵–2×10⁶ for catalog polars (Inferred from Verified formulae) (04, 07, 13). AR is always derived as b²/S from

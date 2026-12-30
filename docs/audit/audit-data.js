@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T19:28:02Z",
+  "generated": "2026-12-30T19:29:52Z",
   "audit": [
     {
       "actor": null,
@@ -60057,6 +60057,26 @@ window.AUDIT_DATA = {
       "compiled": false,
       "goal": "Design and mockup say the same band as the product",
       "done_when": "lines moved; check-docs and verify gates exit 0",
+      "tier": "T0",
+      "fan_out": 0
+    },
+    {
+      "id": "al-01MB46WA47D4NDW21VNQJ1M2H1",
+      "shortname": "st-r5a-lens-wording",
+      "datetime": "2026-12-30T19:29:52Z",
+      "session": "st-r5a",
+      "prompt": "Hydrofoil lens: change the tail of the root thickness basis text and give it in percent",
+      "summary": "Text changed in the bounds row, spec, two knowledge lines, design page and mockup; check ties percent spread and the one-brand claim to the table; hash re-pinned.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The basis text reads as the lens ruled",
+      "done_when": "red then green; check-docs and gates exit 0",
       "tier": "T0",
       "fan_out": 0
     }

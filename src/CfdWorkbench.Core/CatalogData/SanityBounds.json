@@ -45,7 +45,7 @@
       "max": 15.25,
       "unit": "%",
       "confidence": "Inferred",
-      "source": "Inferred: two product values and the section catalog; 44 published wings give thickness over root chord 0.098-0.153, all above 0.121 one brand but one, place of measurement unstated",
+      "source": "Inferred: two product values and the section catalog; 44 published wings give thickness over root chord 9.8-15.3 %, all above 12.2 % one brand; a product's figure, not a section t/c, place of measurement unstated",
       "accessDate": "2026-12-30",
       "locationKey": "section.root_tc",
       "jumpTarget": "rootThickness"
