@@ -218,7 +218,8 @@ public static partial class LiveGpuStudioDesktopTests
             throw new InvalidOperationException($"the assistant's evidence has {rows.Count} rows and none from the Live GPU frame: {string.Join(" | ", simulated)}");
     });
 
-    /// <summary>Ruling 385 D4: the council's prior context takes what the person asked, not the receipts, which hold the labelled steady lift.</summary>
+    /// <summary>Ruling 385 D4 and Ruling 413 D7: the council's prior context counts the turns of the session and holds none of their text: no receipt,
+    /// so no labelled steady lift, and no command or words of the person.</summary>
     private static void CheckCouncilContextHoldsNoReceipt() => OnStudio((controller, studio, window) =>
     {
         PumpTask(studio.ExecuteCommandAsync("/visualize 18kn 4deg"));
@@ -226,11 +227,17 @@ public static partial class LiveGpuStudioDesktopTests
         string receipt = Status(studio);
         PumpTask(studio.ExecuteCommandAsync("/analyze"));
         WaitIdle(controller, window);
-        string context = JsonSerializer.Serialize(studio.PriorContext());
-        if (!receipt.Contains(EstimateWords, StringComparison.Ordinal) || !context.Contains("/visualize status", StringComparison.Ordinal))
-            throw new InvalidOperationException($"the case is set up: the receipt holds the estimate and the context the command: {receipt} | {context}");
-        if (context.Contains("steady estimate", StringComparison.Ordinal) || context.Contains("Live GPU", StringComparison.Ordinal))
-            throw new InvalidOperationException("the council's context holds a Live GPU receipt: " + context);
+        // One escaping for both sides, or a degree sign in a leaked line would hide it.
+        static string Json(object? value) => JsonSerializer.Serialize(value);
+        var turns = StudioRecords.Transcript(controller.ActiveSession.ReadStudioSession()!).ToArray();
+        var texts = turns.SelectMany(t => new[] { StudioRecords.JoinChunks(t.BodyLines), t.ReceiptSummary ?? "" }).Append(receipt)
+            .SelectMany(text => text.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)).Distinct().ToArray();
+        var prior = studio.PriorContext();
+        string context = Json(prior);
+        if (!receipt.Contains(EstimateWords, StringComparison.Ordinal) || !texts.Contains("/visualize status") || prior is not { PriorTurnCount: > 0 } || prior.PriorTurnCount != turns.Length)
+            throw new InvalidOperationException($"the case is set up: the receipt holds the estimate, and the context counts the {turns.Length} turns that hold the command: {receipt} | {context}");
+        if (texts.FirstOrDefault(line => context.Contains(Json(line)[1..^1], StringComparison.Ordinal)) is { } leaked)
+            throw new InvalidOperationException($"the council's context holds text of the session, '{leaked}': {context}");
     });
 
     /// <summary>Ruling 385 D4: no code of these readers names the tier or a flow bundle, so none can take a number from it. A new name here is a new path: give it a check of its own.</summary>

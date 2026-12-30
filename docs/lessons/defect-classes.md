@@ -5197,3 +5197,17 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Derive.** The sentence takes its number from the constant or the record that the guard reads.
 - **Prevent.** Instance 1 is controlled: `StudioSolveTests.cs:161` and `:177` on main (`6d6e327c`). The verdict hands its counts to the
   gate, and a planted unsupported number still puts P5 back. Instance 2 is planned: the corpus check of CN r3b. Open until that is on main.
+
+## 2026-12-30 · NATIVE-TURN-REPLACED-BY-CONTEXT
+
+- **Class.** A field survives extraction, yet an adapter joins it to context or a formatter changes its whitespace. A fake replay can pass while checking the wrong field.
+- **Sweep.** Studio intake, physical brief, prior-turn filter, council, redactor, all five HTTP request shapes, CLI and the shared packet disclosure.
+- **Derive.** Compare the decoded designer part to the exact approved string. Bind each separate part to the preview. An absent excerpt cannot become an empty text block.
+- **Prevent.** CouncilNative tests cover CRLF, Unicode, literal fences, long text, changed context, null and empty context. The four-stage RawUserPrompt replay verifies the actual consented turn.
+
+## 2026-12-30 · RESPONSE-ACCEPTANCE-CONFUSED-WITH-EVIDENCE
+
+- **Class.** A reviewer appears by roster membership, a prediction appears as measured or a completed dispatch appears as a completed review.
+- **Sweep.** Stage refusal and cancellation, author exclusion, terminal disposition, source bytes and history, CLI quotations and Studio indicators.
+- **Derive.** No envelope grants a review or promotion. Missing answers stay missing. Verify each source identity on read and recompute before reporting evidence.
+- **Prevent.** The exact-source reload fault, missing final answer, entirely refused opening round, numeric prediction, inert malformed source and forged authority field are regression cases in MultiModelRigorCouncilTests.
