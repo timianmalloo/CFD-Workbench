@@ -4,7 +4,7 @@ title: "Spec: Foil import and export, 3D scan alignment with the metrology jig, 
 type: spec
 status: draft
 owner: "@opus-coord-8w"
-phase: "specification: last fix round (Ruling 386) done; delta read pending"
+phase: "specification: delta of XS r4b (Rulings 392, 398, 400, 406) written; its reads pending"
 tags: [spec, cad-import, cad-export, 3d-scanning, metrology-jig, foildsl, verbatims, privacy, data-model]
 links:
   - { to: proposal-foil-import-3d-scanning-export-and-rider-verbatims, rel: refines }
@@ -19,8 +19,8 @@ review-by: "2027-06-29"
 summary: >-
   Three-layer specification of (1) import of a foil from STL, PLY, 3MF, 3DM and STEP into FoilDSL and two new exports,
   (2) alignment and fitting of a 3D scan taken on the metrology jig, and (3) rider notes tied to a foil. FoilDSL stays
-  the only geometry authority. An import within 10 micrometres is a conversion; anything above is a draft that the
-  person may take up as a new shape. Rider notes have one authority on this computer, erasure that wins everywhere,
+  the only geometry authority. An import within 10 micrometres is a conversion; above that it is a draft that the
+  person may take up as a new shape, or is not held, and names its limit. Rider notes have one authority on this computer, erasure that wins everywhere,
   and leave for a language model only per rider and per send.
 ---
 
@@ -30,30 +30,30 @@ summary: >-
 
 **No design slice, no build and no change of status happens while this block stands.**
 
-Rows are in the words of the lens that raised them (Ruling 387). Line numbers are those of the two documents of this pair as committed with this block; the reads were made at `a9f8b246`, where each number is lower by 31. `spec` is `docs/specs/foil-import-and-rider-verbatims.md` and `architecture` is `docs/architecture/foil-import-and-rider-verbatims.md`.
+Rows are in the words of the lens that raised them (Ruling 387). Line numbers are those of the two documents of this pair after the delta of XS r4b, which re-anchored each one that moved and changed no other word of a row; the reads were made at `a9f8b246`. `spec` is `docs/specs/foil-import-and-rider-verbatims.md` and `architecture` is `docs/architecture/foil-import-and-rider-verbatims.md`.
 
 ### Open must-fix items (the veto of each lens is stated in its row)
 
 | Lens | Lines | Item | Fix, in the words of the lens | Confinement, as the lens states it |
 |---|---|---|---|---|
-| Test Architect, F-R1 (Blocker); veto open | spec:238; architecture:169 (with 206) | The new clause bounds the foil-to-file direction from above only, so an evaluator that returns zero in that direction satisfies AC-1.1; no criterion AC-1.1 to AC-1.10 bounds that direction from below, yet d takes both directions. Such an evaluator would accept the app STL written at the 0.05 mm tolerance as a conversion. The sentence "An evaluator that returns zero ... fails this test" is false for that direction. | "in the other direction it is within the exporter reported deviation of the move", on a fixture exported at 0.005 mm. Minor: `DeviationMm` is "neither a bound" (`StlExport.cs:8`), so use a flat-tip fixture. | F-R1 is confined to foil spec:238 and architecture:169, and the rest of the pair may be relied on as a draft: **YES**. |
-| Computational Geometry, a (verified by probe); veto open | spec:242; architecture:169 | AC-1.5 still passes a cross-matching evaluator. It tests "the maximum near the trailing edge". On a 12 % section (150 mm chord, 0.5 mm edge) a cross-match reads 0.20 mm only at the edge point; over the last 0.5 mm or more its maximum is 0.297 mm, which passes. So "reads 0.20 mm and fails" is not what the criterion tests. | "the distance at the upper trailing-edge points is 0.30 +/- 0.01 mm". | Confined to foil spec:242 and architecture:169: **YES**. |
-| Computational Geometry, b (veto ground); veto open | spec:162; architecture:163 | A "not measured" result has no {d}. The spec gives every result {d}; the architecture makes a result with more than 0.1 % unmatched points not measured. No text stops that draft from being taken up with a number that omits the unmatched points. | At spec:162: "A result that is not measured shows no distance and cannot be taken up." | Confined to foil spec:162 and architecture:163: **YES**. |
-| Data and Persistence, N1 (Blocker, Inferred; open in part); veto open | spec:197, 201, 301; architecture:242, 273, 281-288 (with 271) | The chain rule holds inside the notes file. The tombstone still holds one target id, and the chain is found only through rows that step 3 deletes. A project copy saved before the correction holds only the older note. After the rewrite nothing joins it to the tombstone, so architecture:273 offers it for take-in. Such a copy can exist: a foil in two projects (architecture:271), or a project closed unsaved (architecture:284). Then spec:201 is false. | Smallest change: step 1 appends a tombstone for every note of the chain; AC-6.2 adds a copy that holds only the older note. | Confined to foil architecture:242, 273, 281-288 and spec:197, 201, 301: **YES**. |
-| UX Researcher / IA (Major, Part B); veto clear on condition of this entry | spec:214-216, 306, 350, 443-448, 620-627 (with 452-461, 589-592, 596-599) | The notes-copy switch: Part B gives neither a home nor a flow. Home: absent from Homes, the choices table and the notes wireframe. Flow: F1 to F5 have no turn-on or turn-off path; F5 only reads its state. Part A names the switch but not its place. Unstated anywhere: what turning it off does to a copy already in the project. | The placement and the turn-off rule are decided by Ruling 388; the rule is in row FR-273. Add Home 5: "*Keep rider notes in this project* is a switch in the Rider notes view's header, per project, off by default; *Save a copy without rider notes* is beside it." Add flow F6: Turn on: the app says older versions will refuse the file and that whoever gets the file gets the notes. Cancel: nothing changed. Confirm: the copy is written at the next save; over 32 MB it is refused with the size and the switch stays off. Turn off: the copy leaves the project at the next save; the notes file is unchanged. | This item is confined to `foil-import-and-rider-verbatims.md:214-216, 306, 350, 443-448, 620-627`, and the rest of the pair may be relied on as a draft: **YES**. |
+| Test Architect, F-R1 (Blocker); veto open | spec:286; architecture:183 (with 220) | The new clause bounds the foil-to-file direction from above only, so an evaluator that returns zero in that direction satisfies AC-1.1; no criterion AC-1.1 to AC-1.10 bounds that direction from below, yet d takes both directions. Such an evaluator would accept the app STL written at the 0.05 mm tolerance as a conversion. The sentence "An evaluator that returns zero ... fails this test" is false for that direction. | "in the other direction it is within the exporter reported deviation of the move", on a fixture exported at 0.005 mm. Minor: `DeviationMm` is "neither a bound" (`StlExport.cs:8`), so use a flat-tip fixture. | F-R1 is confined to foil spec:286 and architecture:183, and the rest of the pair may be relied on as a draft: **YES**. |
+| Computational Geometry, a (verified by probe); veto open | spec:290; architecture:183 | AC-1.5 still passes a cross-matching evaluator. It tests "the maximum near the trailing edge". On a 12 % section (150 mm chord, 0.5 mm edge) a cross-match reads 0.20 mm only at the edge point; over the last 0.5 mm or more its maximum is 0.297 mm, which passes. So "reads 0.20 mm and fails" is not what the criterion tests. | "the distance at the upper trailing-edge points is 0.30 +/- 0.01 mm". | Confined to foil spec:290 and architecture:183: **YES**. |
+| Computational Geometry, b (veto ground); veto open | spec:162; architecture:177 | A "not measured" result has no {d}. The spec gives every result {d}; the architecture makes a result with more than 0.1 % unmatched points not measured. No text stops that draft from being taken up with a number that omits the unmatched points. | At spec:162: "A result that is not measured shows no distance and cannot be taken up." | Confined to foil spec:162 and architecture:177: **YES**. |
+| Data and Persistence, N1 (Blocker, Inferred; open in part); veto open | spec:245, 249, 358; architecture:274, 305, 313-320 (with 303) | The chain rule holds inside the notes file. The tombstone still holds one target id, and the chain is found only through rows that step 3 deletes. A project copy saved before the correction holds only the older note. After the rewrite nothing joins it to the tombstone, so architecture:305 offers it for take-in. Such a copy can exist: a foil in two projects (architecture:303), or a project closed unsaved (architecture:316). Then spec:249 is false. | Smallest change: step 1 appends a tombstone for every note of the chain; AC-6.2 adds a copy that holds only the older note. | Confined to foil architecture:274, 305, 313-320 and spec:245, 249, 358: **YES**. |
+| UX Researcher / IA (Major, Part B); veto clear on condition of this entry | spec:262-264, 363, 407, 516-521, 693-700 (with 525-534, 662-665, 669-672) | The notes-copy switch: Part B gives neither a home nor a flow. Home: absent from Homes, the choices table and the notes wireframe. Flow: F1 to F5 have no turn-on or turn-off path; F5 only reads its state. Part A names the switch but not its place. Unstated anywhere: what turning it off does to a copy already in the project. | The placement and the turn-off rule are decided by Ruling 388; the rule is in row FR-273. Add Home 5: "*Keep rider notes in this project* is a switch in the Rider notes view's header, per project, off by default; *Save a copy without rider notes* is beside it." Add flow F6: Turn on: the app says older versions will refuse the file and that whoever gets the file gets the notes. Cancel: nothing changed. Confirm: the copy is written at the next save; over 32 MB it is refused with the size and the switch stays off. Turn off: the copy leaves the project at the next save; the notes file is unchanged. | This item is confined to `foil-import-and-rider-verbatims.md:262-264, 363, 407, 516-521, 693-700`, and the rest of the pair may be relied on as a draft: **YES**. |
 
 ### Must be cleared before any UI build
 
 | Lens | Lines | Item and fix |
 |---|---|---|
-| UX and Accessibility (Part C: states and tokens) | spec:446, 595, 596-599, 660, 662-672 (with 230, 657) | **Part C is cleared before any UI build.** (1) spec:662-672: Riders home has no component row (list, empty, agreement question, weight add, permission change, cannot write; F3 rh has no failure exit). (2) spec:667: the Result block omits the fitted-shape sentence, unmatched points, thickness and trailing-edge differences, corners, and lists no five outcomes and no failed recalculation. (3) spec:666: Import panel lacks states for same file, mirror, body, scan question, jig mismatch and warning, cannot be fitted, Save fails, cancelled. (4) spec:670: Note form lacks cannot-write, paste queue partly saved, saving. (5) spec:672: Erase lacks Not erased and unfinished-until-saved. (6) spec:595 against :230: the Erase result copy omits backups and synced cloud folders and fails AC-6.5 (Ruling 387, part D5: it is brought to the rule at spec:230 and to AC-6.5). (7) spec:596-599: Take-in has no row. (8) spec:446 with AC-3.4 to 3.6: the Export rows have a home and need no new flow; missing is only the Part C row for the result number, the disabled state and the refusal. The notes-copy switch (AC-6.7) has no Part C row either; its home and flow are the open must-fix item above. (9) spec:660: the same unresolved dark- rule ("dark- token of the same name" does not resolve in DESIGN.md). **Follow-ups,** named by the read by line only: spec:669, 671, 657, 666. |
+| UX and Accessibility (Part C: states and tokens) | spec:519, 668, 669-672, 733, 735-745 (with 278, 730) | **Part C is cleared before any UI build.** (1) spec:735-745: Riders home has no component row (list, empty, agreement question, weight add, permission change, cannot write; F3 rh has no failure exit). (2) spec:740: the Result block omits the fitted-shape sentence, unmatched points, thickness and trailing-edge differences, corners, and lists no five outcomes and no failed recalculation. (3) spec:739: Import panel lacks states for same file, mirror, body, scan question, jig mismatch and warning, cannot be fitted, Save fails, cancelled. (4) spec:743: Note form lacks cannot-write, paste queue partly saved, saving. (5) spec:745: Erase lacks Not erased and unfinished-until-saved. (6) spec:668 against :278: the Erase result copy omits backups and synced cloud folders and fails AC-6.5 (Ruling 387, part D5: it is brought to the rule at spec:278 and to AC-6.5). (7) spec:669-672: Take-in has no row. (8) spec:519 with AC-3.4 to 3.6: the Export rows have a home and need no new flow; missing is only the Part C row for the result number, the disabled state and the refusal. The notes-copy switch (AC-6.7) has no Part C row either; its home and flow are the open must-fix item above. (9) spec:733: the same unresolved dark- rule ("dark- token of the same name" does not resolve in DESIGN.md). **Follow-ups,** named by the read by line only: spec:742, 744, 730, 739. |
 
 ### Conditions on the design slice
 
 | Lens | Lines | Item and fix |
 |---|---|---|
-| Privacy and Data Governance, P-1 (**Major, Verified; the Privacy veto is clear**) | spec:192, 295, 596-598; architecture:236, 273 (with spec:221) | Take-in saves another person riders on one answer, with no agreement confirm. `IsMe` is not cleared, so a sharer "me" rider skips the confirms of spec:192 and spec:221. AC-5.8 covers "a new rider" only. Fix, at architecture:273 and AC-5.8: a rider taken in is never "This is me" and is saved only after the same confirm, with its day. Confined to the lines named first: **YES**. |
-| Privacy and Data Governance, P-2 (**Major, Inferred; the Privacy veto is clear**) | spec:223, 312; architecture:302 | Spec:223 "None of them is calculated from a rider's weight" has no citation. The project setup holds a rider mass that makes the load (`SetupController.cs:53`, `DisciplinePresets.cs:696`). If a saved run speed or angle was solved for that load, area, speed and lift coefficient give it back exactly. AC-7.2 holds setup equal, so it cannot catch this. Fix: spec:223 names the setup mass, leaves out runs solved for a load, and reads Inferred until the run records are opened. Confined to the lines named: **YES**. |
+| Privacy and Data Governance, P-1 (**Major, Verified; the Privacy veto is clear**) | spec:240, 352, 669-671; architecture:268, 305 (with spec:269) | Take-in saves another person riders on one answer, with no agreement confirm. `IsMe` is not cleared, so a sharer "me" rider skips the confirms of spec:240 and spec:269. AC-5.8 covers "a new rider" only. Fix, at architecture:305 and AC-5.8: a rider taken in is never "This is me" and is saved only after the same confirm, with its day. Confined to the lines named first: **YES**. |
+| Privacy and Data Governance, P-2 (**Major, Inferred; the Privacy veto is clear**) | spec:271, 369; architecture:334 | Spec:271 "None of them is calculated from a rider's weight" has no citation. The project setup holds a rider mass that makes the load (`SetupController.cs:53`, `DisciplinePresets.cs:696`). If a saved run speed or angle was solved for that load, area, speed and lift coefficient give it back exactly. AC-7.2 holds setup equal, so it cannot catch this. Fix: spec:271 names the setup mass, leaves out runs solved for a load, and reads Inferred until the run records are opened. Confined to the lines named: **YES**. |
 
 ---
 
@@ -62,7 +62,7 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 - **Author / date:** first draft: track XS r2 (`xs-r2`), 2026-12-29. Both fix rounds: track `xs-r2-fix` (Claude Opus 5.6), 2026-12-29.
 - **Related:** [Import and verbatims proposal](../proposals/foil-import-3d-scanning-export-and-rider-verbatims.md) · [Jig proposal](../proposals/foil-3d-scanning-metrology-jig-build.md) · [ADR-0013](../adr/0013-cad-export-kernel.md) · [CAD export architecture](../architecture/cad-export-kernel.md) · [Benchmarks](../knowledge/modern-wingfoil-benchmarks/index.md) · [Studio spec](cli-centric-cfd-studio.md) · [Design language](../../DESIGN.md) · [Architecture](../architecture/foil-import-and-rider-verbatims.md).
 
-**Confidence labels.** `Verified`: the author opened the cited line at commit `74e20f75`, or the cited page on the date given. `Inferred`: reasoned, not run. `Flagged`: unknown, unmeasured or with no source; where the design rests on it, a spike is named. Every Verified claim is one row of the evidence register at the end of Part A (`FI-E1`).
+**Confidence labels.** `Verified`: the author opened the cited line at commit `74e20f75` (from FI-E37 on: `223d8797`), or the cited page on the date given. `Inferred`: reasoned, not run. `Flagged`: unknown, unmeasured or with no source; where the design rests on it, a spike is named. Every Verified claim is one row of the evidence register at the end of Part A (`FI-E1`).
 
 ---
 
@@ -87,7 +87,7 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 
 ### Core scenario
 
-1. **Import (Increment 1).** The designer imports a file. The app checks size, unit and shape, fits FoilDSL and shows the largest distance between file and result. At 10 micrometres or less it is a conversion. Above that it is a draft, and the designer may take it up as a new shape.
+1. **Import (Increment 1).** The designer imports a file. The app checks size, unit and shape, fits FoilDSL and shows the largest distance between file and result. At 10 micrometres or less it is a conversion. Above that it is a draft, and the designer may take it up as a new shape, or it is not held, and names its limit.
 2. **Scan (Increment 2).** The designer drops a scan taken on the jig. The app checks the length against the jig, removes the jig, aligns the wing, shows the difference between the two halves, and fits. The result is a draft.
 3. **Rider notes (Increment 3).** The designer adds a note with the date of the session and the rider, or pastes notes from a chat. The app removes the private items that it can find, says what it cannot find, and saves. Later the designer searches, asks a model with consent, or erases.
 
@@ -110,7 +110,7 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 
 **Out of scope**
 
-- **A second geometry.** A raw mesh is never stored or solved. FoilDSL through `Placement.cs` is the only authority (FI-E5). The request also named "direct analysis" of an imported file (FI-E6). It is not in v1 (**FI-Q1**, Ruling 386). Analysis runs on the fitted shape. A foil that FoilDSL cannot represent is not served.
+- **A second geometry.** A raw mesh is never stored or solved. FoilDSL through `Placement.cs` is the only authority (FI-E5). The request also named "direct analysis" of an imported file (FI-E6). The raw file is never analysed: the human answered on 2026-12-29, and the Owner read the answer so (**FI-Q1**, Ruling 392 D1). Every import is expressed in FoilDSL, and analysis runs on the fitted shape. A foil that is not held says so with its `d`, and is kept as an expressiveness record (A1).
 - **Reading `.f3d` and `.sldprt`,** and driving Fusion or SolidWorks from this app. The person exports STEP from their own program. For Fusion the app saves a small script that does it.
 - **A promise of an `.f3d` file.** The product spec forbids it (FI-E7).
 - **`.s3dx` of Shape3D.** No public description of the format was found on 2026-12-29 (`[Flagged]`). `SPIKE-SHAPE3D-FORMAT` starts with a read of the format owner's terms. There is no reverse engineering before a ruling. Until then Shape3D is served by `STL`, which its 3D export option writes (FI-E35).
@@ -123,20 +123,20 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 
 **One authority.** Every accepted foil is FoilDSL, evaluated by `Placement.cs`. After an import the source is discarded. Its digest and the measured distances stay.
 
-**What the fit may use.** These are limits of the language, not choices:
+**What the fit may use.** *Language*: FoilDSL sets it. *Fit*: a rule of this import, which the language does not ask for. Whether 16 channel points or 32 section points are enough for a **real** file is not measured.
 
-| Item | Rule |
-|---|---|
-| Axes | +x aft, +y starboard, +z up, root leading edge at the origin (FI-E9). The step from file to axes is a rotation and a move. A mirrored file is refused, never flipped in silence |
-| Cutting planes | normal to +y, never tilted. Section planes do not bank in FoilDSL (FI-E10) |
-| Twist | about the leading edge of each station; sign as in FoilDSL |
-| Pitch datum | a CAD file: its own axes. A scan on the jig: the jig's top face. A scan without the jig: the root chord is zero, and the result says *pitch not known* |
-| Channels | degree 3, 4 to 16 control points (FI-E11) |
-| Sections | degree 5, 6 to 32 control points for each side (FI-E11) |
-| Knots | all stations share one knot vector |
-| Between stations | the linear blend of Rule A (FI-E12). A shape between stations that differs from it shows up as distance |
+| Item | Rule | Set by |
+|---|---|---|
+| Axes | +x aft, +y starboard, +z up, root leading edge at the origin (FI-E9). The step from file to axes is a rotation and a move. A mirrored file is refused, never flipped in silence | the frame: language. The step and the refusal: fit |
+| Cutting planes | normal to +y, never tilted. Section planes do not bank in FoilDSL (FI-E10) | language |
+| Twist | about the leading edge of each station; sign as in FoilDSL | language |
+| Pitch datum | a CAD file: its own axes. A scan on the jig: the jig's top face. A scan without the jig: the root chord is zero, and the result says *pitch not known* | fit |
+| Channels | degree 3, 4 to 16 control points (FI-E11) | language |
+| Sections | degree 5, 6 to 32 control points for each side (FI-E11) | language |
+| Knots | all stations share one knot vector. The language asks for no shared knots, neither between the two sides of a profile nor between profiles (FI-E37). Sections with other knots may be evaluated on fitted copies that may move by up to 10 micrometres (FI-E38), the whole budget of a conversion | fit |
+| Between stations | the linear blend of Rule A (FI-E12). A shape between stations that differs from it shows up as distance | language |
 
-**Continuity is measured, not assumed** (FI-E13). No tangent or curvature continuity is claimed for an imported foil. For each result the app measures, on `Placement`, the one-sided tangent and curvature on both sides of the mirror plane (eta = 0) and of each fitted station. A tangent jump above 0.1° is reported as a corner (FI-E14). A curvature jump is shown as a number, with no tolerance; at the mirror plane it is always zero, because FoilDSL mirrors y exactly (FI-E36). Neither blocks a draft; both are shown.
+**Continuity is measured, not assumed** (FI-E13). No tangent or curvature continuity is claimed for an imported foil. For each result the app measures, on `Placement`, the one-sided tangent and curvature on both sides of the mirror plane (eta = 0) and of each fitted station. A tangent jump above 0.1° is reported as a corner (FI-E14), and the report says whether it is in the file or made by the blend (*Jumps of the straight blend*, below). A curvature jump is shown as a number, with no tolerance; at the mirror plane it is always zero, because FoilDSL mirrors y exactly (FI-E36). Neither blocks a draft; both are shown.
 
 **The distance between file and result**
 
@@ -144,7 +144,7 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 - **From the foil to the file:** a grid of 129 spanwise by 2,001 chordwise points for each station interval, plus knot lines, leading edge, trailing edge and tips. This is the repository's own fine grid (FI-E15).
 - **No match through the trailing edge:** a point of the upper side is only matched to the upper side of the other surface. A match whose normals point more than 90° apart is rejected and the next nearest is taken. A point with no valid match is counted and shown.
 - **Reported:** maximum, RMS and p95 in millimetres; the maximum divided by the local chord; the place of the maximum; the difference in span, chord, largest thickness and trailing-edge thickness; the number of points in each direction; and the words *sampled, not a bound*.
-- **Against the whole file, per half.** The distance is always measured against the whole source, for the starboard half and the port half, whatever symmetry choice was made. The worse half counts. This holds for CAD files as for scans.
+- **Against the whole file, per half.** The distance is always measured against the whole source, for the starboard half and the port half, whatever symmetry choice was made. The worse half counts. This holds for CAD files as for scans. The one exception is an area that the person left out (*A foil drawn with its mount*, below).
 - **Covered areas:** a band that the scanner could not see is *interpolated, not measured*. Its width and area are shown. It is not part of maximum or RMS.
 
 **The one table of outcomes.** `d` is the largest of: the maximum distance, the largest-thickness difference and the trailing-edge difference, each at its station.
@@ -158,11 +158,59 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 | d > 1.000 | **draft** | Draft, far from its source |
 
 - The first line is the only acceptance. The other lines describe, they accept nothing (Ruling 382 D4).
-- **A conversion needs zero unmatched points and no interpolated area; otherwise the outcome is a draft.**
-- Every result says: *Analysis runs on the fitted shape, {d} mm from the file.*
+- **A conversion needs zero unmatched points, no interpolated area and no area left out; otherwise the outcome is a draft.**
+- Every result of a held foil says: *Analysis runs on the fitted shape, {d} mm from the file.*
 - Both numbers are always shown: millimetres, and the same distance divided by the local chord. At a 30 mm tip chord, 0.050 mm is 0.0017 of the chord.
-- **A scan is always a draft,** also at 0.010 mm or less, because the distance is against a measured source, and the scanner has its own error. The text says so.
+- **A scan that is held is always a draft,** also at 0.010 mm or less, because the distance is against a measured source, and the scanner has its own error. The text says so.
 - **A draft becomes a foil only by the person's act** *Take up as a new shape*. The result is a new design with its source named. It is never called a conversion (FI-E17).
+
+**What the person reads.** The word follows the measured `d` and the limit that stopped the fit, never the name of the shape. A twist about the quarter chord came within 0.0013 mm (FI-E39) and an ellipse within 0.0054 mm (FI-E40), each with 8 control points: both are within a conversion, although FoilDSL has no twist axis and no rational weight. (That ellipse was measured to its closing point; what the product does with such a tip is *A tip that closes*, below.)
+
+| Words | Said when |
+|---|---|
+| *Converted*, or a *Draft* line | the fit gives an outcome of the table above |
+| **Not held yet, product limit** | `d` is above 0.010 mm, and the limit that stopped the fit is on the list *Admitted and not built* |
+| **Does not fit**, with its `d` | `d` is above 0.010 mm because a ruling refused what the shape needs: more than 16 channel points or 32 section points (refused until measured), a twist-axis number, rational weights, a side that folds back (Rulings 400 D2 and 406 D1) |
+
+- **The limit that stopped the fit.** The fit adds control points and sections while `d` still falls. If the next step is refused while `d` is above 0.010 mm and still falling, that refusal is the limit, and `d` is the one of the last fit before it. A side that folds back is refused when the fit first asks for it. If `d` has stopped falling, no refusal stopped it, and the *Draft* line applies: more of the same would not help. If the fit stops at its own cap while `d` still falls, the *Draft* line names that cap. If two limits bind at once, the result names both; the words are then *Does not fit* when one of them is a limit of the language.
+- **Not held means no analysis.** A foil that is *not held yet* or *does not fit* cannot be taken up, so nothing can be analysed. The file stays as it was, and the project is unchanged.
+
+**Admitted and not built.** One row for each class that a ruling admitted and that no build has yet. *Not held yet* is said for these rows only. When a row's round joins, the row goes, and nothing else in this spec changes. With no row, the words are never used. A limit of the product whose code is not on this list gives the *Draft* line, labelled *product limit*.
+
+| Class | Code of the refusal | What will hold it | Fixture |
+|---|---|---|---|
+| a foil that needs seven or more different sections; with more than 10 points a side the same code comes at five or six (FI-E52) (**remove this row when GE r1 joins**) | `GEOMETRY-QUERY-OPERATIONS` (FI-E41) | GE r1: the proof counts the two sections that one query reads, not all (Ruling 406 D1). FoilDSL does not change | the smooth loft of the study: 0.0351 mm at six sections (FI-E42) |
+
+**The expressiveness record.** It is kept when a foil is not held. It names the file kind, `d` with its place, and the limit that stopped the fit, labelled **limit of the language** or **limit of the product**. The label comes from the stable code of the refusal, by one rule in the architecture. The record holds no path and no name of a person. It stays on this computer.
+
+**Refusals with no code of their own.** No code is invented here, and without a code there is no record.
+
+| Gap | Code place | Until it has a code |
+|---|---|---|
+| A free tip cap: the fit has no way to ask for it, so nothing refuses | the parser takes three tip modes (FI-E43) | the *Draft* line, with `d` and its place at the tip; the words *Does not fit* cannot be shown for it |
+| `DSL-CURVE` is one code for the point count, the degree, the knots and a side that folds back (FI-E44, FI-E45) | the checks of one curve in the parser | the label is right, *limit of the language*; the record adds what the fit had asked for |
+
+A twist axis and rational weights have no code either. A shape that needs one meets the point limit first, so it carries that code.
+
+**A tip that closes: a product limit.** The chord at the tip is at least max(5 mm, 2 % of the root chord) (FI-E46), by the human's rule (Ruling 93, confirmed by Ruling 406 D2). So an import whose tip closes ends at that chord, a little short of its file. More points do not help, so the outcome is a *Draft* line, and never *Converted* above 0.010 mm. The result labels the limit **product limit** and shows `d` in millimetres, `d` over the chord of the fitted foil there (the chord of the file is zero at such a tip), and the place of the maximum. An example, measured on **one** made ellipse and no promise for another foil (FI-E47, FI-E48, FI-E49):
+
+| Tip | `d` | Words |
+|---|---|---|
+| rounded, no camber | 0.034 mm | Draft, very near its source |
+| rounded, 2 % camber | 0.100 mm | Draft, near its source |
+| open, no camber | 0.222 mm | Draft, some way from its source |
+
+**Jumps of the straight blend.** FoilDSL blends in a straight line between two sections, so a smooth foil gets a small tangent jump at each station and at the mirror plane. With closer sections `d` falls with the square of the spacing, and the jump only in proportion.
+
+- **The fit adds sections until `d` is at or under 0.010 mm, and not for the jump.** On the loft of the study 8 shifted sections give 0.0090 mm with a jump of 0.1452° (FI-E50).
+- A jump above 0.1° is shown with its place. Where the file has no such jump at that place, the text says *made by the straight blend between sections, not a corner in the file*. Where the file's own jump cannot be measured, it says *not compared with the file*.
+- *The other choice:* add sections until the jump is under 0.1° too. On that loft, without the shift, this takes 12 sections (0.0924°) in place of 11 (0.1016°) (FI-E51); it costs proof room, and a foil within 0.010 mm could then be stopped by a limit.
+
+**A foil drawn with its mount.** A mast pad, a fuselage or bolt holes are not a matter of the language: they are not the wing. The import leaves them out of the comparison.
+
+- The app proposes the area and the person confirms it. Nothing is left out in silence.
+- The result shows the place and the size of the area as *left out, not compared*, and claims no distance there. `d` is that of the rest, and the text says so.
+- **An area left out makes the outcome a draft,** as an interpolated area does: the wing surface there comes from the sections beside it and not from the file, so nothing shows that it is within 0.010 mm.
 
 ### A2. Files that are refused
 
@@ -190,7 +238,7 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 | Row | One row is exactly one… | Rule |
 |---|---|---|
 | Rider | person, known by a random id (`RiderId`) | the label is made by the app: *Rider 1*, *Rider 2*. There is no name field. One rider can be marked *This is me*. For any other rider the person must confirm that this rider agreed to be recorded; the day is stored. Two riders with the same label from two files stay two riders |
-| Rider weight and skill | state of one rider from a day on (`EffectiveFrom`): body weight, gear weight, ability | a change adds a row. `EffectiveFrom` may be in the past. A typing error is corrected by a row that names the wrong one. Height and stance are not asked, because nothing uses them; for height see **FI-Q2** |
+| Rider weight and skill | state of one rider from a day on (`EffectiveFrom`): body weight, gear weight, ability | a change adds a row. `EffectiveFrom` may be in the past. A typing error is corrected by a row that names the wrong one. Height and stance are not asked, because nothing uses them; the human confirmed it for height on 2026-12-29 (**FI-Q2**). A weight belongs to one rider and one context: the wind, water and discipline of a session stand on the note. What context adds to a weight: by default, nothing |
 | Physical foil | object that was ridden (`FoilId`) | a new scan or an edited design adds a link to a geometry. Notes stay with the object |
 | Note | statement of one rider about one session | holds the **session date**, the time of writing, the rider, the weight row valid **on the session date**, the foil and its geometry at that time, conditions (wind range, water state, discipline), the source (*mine*, *told to me*, *pasted*), and the text. It never changes. A correction is a new note that names the old one |
 | Answer | answer of one model to one request, over a named set of notes and one set of computed numbers | a new run adds a row; nothing is overwritten |
@@ -245,6 +293,15 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 - **AC-1.8 (spike: `SPIKE-STEP-IMPORT-NURBS`)** **Given** one STEP file each from Fusion, Rhino and SolidWorks **When** it is imported **Then** it gives an outcome of the table, or a refusal that names the part of the file that is not supported.
 - **AC-1.9 (spike: `SPIKE-3DM-IMPORT`)** **Given** a 3DM file with trims, two bodies, a tip cap and a bent-up tip **When** it is imported **Then** it follows the body rules of the architecture. The library for 3DM has no closest-point or loft function (FI-E19), so the method is unproven.
 - **AC-1.10 (round trip; spikes: `SPIKE-3DM-IMPORT`, `SPIKE-CAD-02`)** **Given** a wing exported to 3DM and to STEP **When** each file is imported again **Then** `d` against the file is at most 0.010 mm and its trailing-edge part at most 0.005 mm, the two limits of the export gate (FI-E20, FI-E21).
+- **AC-1.11 (not held, no analysis)** **Given** each fixture that is not held: the one of each row of *Admitted and not built*, and a foil whose section side folds back **When** its result is shown **Then** no view and no command of the console offers *Take up as a new shape*, *Import as* or an analysis of it, and the project file is unchanged byte for byte. Red when one of them does.
+- **AC-1.12 (product limit)** **Given** the fixture of each row of *Admitted and not built* **When** the fit is stopped by the code of that row alone **Then** the result reads *Not held yet, product limit*, with `d` and its place. Red when any sentence of the result says that FoilDSL cannot hold the foil, or when it reads *Does not fit*.
+- **AC-1.13 (language limit)** **Given** a foil whose section side folds back over the chord by more than 0.010 mm **When** the fit ends **Then** the result reads *Does not fit* with its `d`, and names a **limit of the language**. Red when it names a limit of the product, or no limit.
+- **AC-1.14 (record)** **Given** a foil that is not held **When** its result is shown, and the same file is imported a second time **Then** exactly one expressiveness record exists for it, with its file kind, its code, and `d` with its place, and it holds no path and no name. A record without a code is refused by the writer and fails this test.
+- **AC-1.15 (*not held yet* is a closed list)** **Given** every fixture of US-1 **When** the results are read **Then** *Not held yet* stands only where the code is on the list *Admitted and not built*. **Given** the same fixtures and an empty list **Then** the words stand in no result, and a foil stopped by a product code gives the *Draft* line, labelled *product limit*. A code that the label rule does not know fails this test.
+- **AC-1.16 (a tip that closes)** **Given** the ellipse of fixture 3 of the study (half span 400 mm, root chord 150 mm), fitted at the minimum chord with the tip rounded without camber, rounded with 2 % camber, and open without camber **When** the result is shown **Then** each outcome is the word of the table for its own measured `d`, the limit is labelled *product limit*, and the place of the maximum is at the tip, outboard of y = 390 mm. Red when one reads *Converted*.
+- **AC-1.17 (the measure, not the name)** **Given** an elliptic outline cut square where its chord is above the minimum, with a `d` at or under 0.010 mm, measured by the evaluator of AC-1.1 and not by the fitter, **When** the fit ends **Then** it reads *Converted*. Red when the ellipse is refused or made a draft by its kind.
+- **AC-1.18 (mount)** **Given** a wing with a mast pad on its root, and the area that the person confirmed **When** the result is shown **Then** the area is shown with its place and size as *left out, not compared*, no distance is given for it, no point inside it counts in maximum, RMS or p95, and the outcome is a draft, also when `d` of the rest is at or under 0.010 mm.
+- **AC-1.19 (a jump of the blend)** **Given** the smooth loft of the study, held at six sections by the test, whose jump at the mirror plane is 0.2026° (FI-E42) **When** continuity is reported **Then** that jump is shown and named *made by the straight blend between sections*. **Given** a foil whose file has a crease of 0.50° at one station **Then** that jump is named as a corner in the file. Red when either gets the words of the other.
 
 **US-2. As a designer, I want bad files refused before they touch my project.**
 
@@ -269,7 +326,7 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 **US-4. As a foil builder, I want a scan from the jig to be aligned and measured, and to be told what was not measured.**
 
 - **AC-4.1 (synthetic scan)** **Given** a synthetic scan made from a known foil on the jig, turned by 10° about each axis and moved by 50 mm, with noise of 0.02 mm, a length of 1,100.06 mm between the outer marks, a planted difference of 0.35° in twist between the halves, and a planted crease of 0.50° at eta = 0 and at one station inside the span **When** it is aligned **Then** the length reads 1,100.06 ± 0.01 mm, the twist difference 0.35 ± 0.05°, the pose is right to 0.05° and 0.05 mm, and the tangent jump reads 0.50 ± 0.02° at each of the two creases. The bounds are provisional.
-- **AC-4.2 (outcome)** **Given** any scan **When** the fit ends **Then** the result is a draft, and the text says *The distance is against a scan, which has its own error.*
+- **AC-4.2 (outcome)** **Given** any scan that is held **When** the fit ends **Then** the result is a draft, and the text says *The distance is against a scan, which has its own error.*
 - **AC-4.3 (covered root)** **Given** the band |y| ≤ 22 mm under the mount **When** the result is shown **Then** the band is marked *interpolated, not measured*, with its area, and no vertex inside it counts in maximum or RMS.
 - **AC-4.4 (symmetry)** **Given** halves that differ **When** the person chooses *Average*, *Starboard* or *Port* **Then** both halves of the scan are still measured against the result, each with its own number.
 - **AC-4.5 (refusal)** **Given** a length that is off by more than 2.0 mm, or fewer than three marks **When** the jig check runs **Then** it ends with `IMP-JIG-FIDUCIAL-MISMATCH`, shows the length found, applies no scale, and offers: set the unit by hand, choose another file, cancel. At exactly 2.0 mm it goes on with a warning. At 0.15 mm there is no warning; at 0.16 mm there is one.
@@ -319,14 +376,14 @@ Not accepted until real notes from the human are the fixtures. **All body weight
 
 | Attribute | Requirement |
 |---|---|
-| Functional suitability | AC-1.1 to 1.6. An import that cannot be fitted ends with a reason and never with a partly built foil. |
+| Functional suitability | AC-1.1 to 1.6 and 1.11 to 1.19. An import that is not held ends with the kind of limit, its name and `d`; one that cannot be cut ends with a reason. Neither ends with a partly built foil. |
 | Performance | Import of a CAD file within 5 s and of a scan with 1 million triangles within 30 s at p95 on a 16-core laptop, both provisional and unmeasured `[Flagged]`. Search over 10,000 notes within 50 ms at p95 (provisional). |
 | Reliability | A write goes to a new file, is flushed and then renamed (FI-E29). No claim is made across two files. |
 | Security | A2 before unpacking; closed formats; quoted data for notes; no new native library. Copyleft components are not linked (FI-E30). |
 | Privacy | A3. |
 | Compatibility | The import and notes suites pass on Windows x64 and Windows ARM64. Older projects open unchanged. |
 | Maintainability | Parsers, fit and distance in `CfdWorkbench.Core` with no file access; publication through the existing export session. |
-| Observability | Local events `import.start`, `import.refused`, `import.fit`, `import.taken-up`, `scan.jig`, `notes.add`, `notes.erase`, `notes.ask` with duration, code and counts. No text, label, weight, file name or path. A missing value reads *Not recorded*. |
+| Observability | Local events `import.start`, `import.refused`, `import.fit`, `import.not-held`, `import.taken-up`, `scan.jig`, `notes.add`, `notes.erase`, `notes.ask` with duration, code and counts. No text, label, weight, file name or path. A missing value reads *Not recorded*. |
 
 ### Boundary set
 
@@ -334,11 +391,11 @@ Not accepted until real notes from the human are the fixtures. **All body weight
 |---|---|
 | normals point inward | turned outward after the volume sign, with a note in the result |
 | mesh with holes | holes up to the covered band are allowed and shown; the wing must still cut to a closed section, else `IMP-MALFORMED` naming the station |
-| zero chord at the tip | the last measured station is the last one with a chord of 5 mm; the rest counts as interpolated |
+| zero chord at the tip | the foil ends where the chord is max(5 mm, 2 % of the root chord); the rest of the file counts in `d`, and the limit is labelled *product limit* (A1) |
 | only one half in the file | question *Whole wing or one half?*; the half is mirrored and the span check uses the full span |
 | two or more bodies | the person picks one; a second wing cannot be imported in the same step |
 | left-handed file | `IMP-MIRRORED`; the text says to export it again with a right-handed frame |
-| bent-up tip (winglet) | fitted with planes that do not tilt; the distance shows the loss; the result is a draft |
+| bent-up tip (winglet) | fitted with planes that do not tilt; the distance shows the loss; the result is a draft, or *does not fit* when a limit of the language stops the fit (A1) |
 | bar faces not visible on the jig | *twist not checked, pitch not known* |
 | scan without the jig | unit by hand, pose from the shape, *pitch not known*, *twist not checked* |
 | two of three marks visible | `IMP-JIG-FIDUCIAL-MISMATCH` |
@@ -353,7 +410,7 @@ Not accepted until real notes from the human are the fixtures. **All body weight
 
 ### Evidence register
 
-One claim for each row. Base commit for file lines: `74e20f75`.
+One claim for each row. Base commit for file lines: `74e20f75`; from FI-E37 on: `223d8797`. The numbers of the study are its own measurements on made shapes; they were not run again here.
 
 | Id | Claim | Source | Label |
 |---|---|---|---|
@@ -393,6 +450,22 @@ One claim for each row. Base commit for file lines: `74e20f75`.
 | FI-E33 | Fusion's API creates STEP export options from a file name. | `https://help.autodesk.com/cloudhelp/ENU/Fusion-360-API/files/fusion_ExportManager_createSTEPExportOptions.htm`, read 2026-12-29 | [Verified] |
 | FI-E35 | The 3D export option of Shape3D writes meshes as STL. | `https://www.shape3d.com/Products/ExportOption.aspx`, read 2026-12-29 | [Verified] |
 | FI-E36 | The symmetry of FoilDSL is an exact mirror in y. | `docs/specs/foildsl.md:185` (`Symmetry is exactly`) | [Verified] |
+| FI-E37 | Upper and lower of a profile use their own knot vectors, and the blend of two profiles does not need shared ones. | `docs/specs/foildsl.md:206` (`using their own knot vectors`), `docs/specs/foildsl.md:261` (`Different knots/control counts do not imply shared`) | [Verified] |
+| FI-E38 | The product's limit for a fitted copy of a section is 10 µm. | `src/CfdWorkbench.Core/Compatible.cs:71` (`LimitMeters = 10e-6`) | [Verified] |
+| FI-E39 | The study measured a quarter-chord twist at 0.001336 mm with 8 control points. | `docs/proof/foildsl-expressiveness/README.md:345` (`0.001336`) | [Verified] |
+| FI-E40 | The study measured an elliptic outline that closes to a point at 0.005356 mm with 8 control points. | `docs/proof/foildsl-expressiveness/README.md:313` (`0.005356`) | [Verified] |
+| FI-E41 | The refusal of the proof's operation limit has a code of its own. | `src/CfdWorkbench.Core/Geometry.cs:96` (`OperationBoundCode = "GEOMETRY-QUERY-OPERATIONS"`) | [Verified] |
+| FI-E42 | The study measured the smooth loft with six sections at 0.0351 mm, with a jump of 0.2026° at the mirror plane. | `docs/proof/foildsl-expressiveness/README.md:272` (`0.0351`, `0.2026°`) | [Verified] |
+| FI-E43 | After the word `tip`, and apart from `rounded`, the parser takes `open` or `point` only. | `src/CfdWorkbench.Core/FoilSource.cs:1781` (`Choice("open", "point")`) | [Verified] |
+| FI-E44 | The parser refuses a point count outside the limits with `DSL-CURVE`. | `src/CfdWorkbench.Core/FoilSource.cs:1877` (`raw.Points.Length <= max, "DSL-CURVE"`) | [Verified] |
+| FI-E45 | The parser refuses a section side whose abscissa runs back with `DSL-CURVE`. | `src/CfdWorkbench.Core/FoilSource.cs:1887` (`pair.First[0] <= pair.Second[0]), "DSL-CURVE"`) | [Verified] |
+| FI-E46 | The minimum tip chord is the larger of 5 mm and 2 % of the root chord. | `src/CfdWorkbench.Core/TipChord.cs:29` (`Math.Max(FloorMeters, RootRatio * rootChordMeters)`) | [Verified] |
+| FI-E47 | The study measured the ellipse at the minimum chord, open, without camber, at 0.2223 mm. | `docs/proof/foildsl-expressiveness/README.md:315` (`0.2223`) | [Verified] |
+| FI-E48 | The study measured the ellipse at the minimum chord, rounded, with 2 % camber, at 0.1000 mm. | `docs/proof/foildsl-expressiveness/README.md:316` (`0.1000`) | [Verified] |
+| FI-E49 | The study measured the ellipse at the minimum chord, rounded, without camber, at 0.0343 mm. | `docs/proof/foildsl-expressiveness/README.md:317` (`0.0343`) | [Verified] |
+| FI-E50 | With shifted profiles the loft came to 0.0090 mm at 8 sections, and its jump stayed at 0.1452°. | `docs/proof/foildsl-expressiveness/README.md:285` (`**0.0090 at 8**`), `docs/proof/foildsl-expressiveness/README.md:286` (`0.1452° at 8`) | [Verified] |
+| FI-E51 | Without the shift the jump at the mirror plane is 0.1016° at 11 sections and 0.0924° at 12. | `docs/proof/foildsl-expressiveness/README.md:276` (`0.1016°`), `docs/proof/foildsl-expressiveness/README.md:277` (`0.0924°`) | [Verified] |
+| FI-E52 | The proof carries six different sections with up to 10 points a side, five with up to 25 and four with up to 32. | `docs/proof/foildsl-expressiveness/README.md:210` (`six up to 10 points a side, five up to 25, four up to 32`) | [Verified] |
 
 Prices of scanners and of the jig, and fit times, come from the proposals and are `[Flagged]`. No decision rests on them.
 
@@ -489,7 +562,7 @@ flowchart TD
   scan -->|yes| F2([Flow F2])
   scan -->|no| fit["Fit and measure; Cancel is possible"]
   fit -->|Cancel| can([Nothing changed])
-  fit -->|cannot be fitted| nf(["Names the station and the reason; Choose another file"])
+  fit -->|not held| nf(["Not held yet or Does not fit: the kind of limit, its name and d; or the station that cannot be cut; Choose another file"])
   fit -->|done| out{Outcome}
   out -->|conversion| as[Import as]
   out -->|draft| look[Distance, places, both halves] --> dq{What to do with the draft?}
@@ -525,7 +598,7 @@ flowchart TD
   sym -->|yes| q[Average, Starboard or Port] --> root
   sym -->|no| root[Mark the covered root as interpolated]
   root --> fit[Fit and measure both halves]
-  fit -->|cannot be fitted| nf[Names the station, for example a hole at the nose] --> nx[Try another symmetry choice, another file, or cancel]
+  fit -->|not held| nf["Not held yet or Does not fit: the kind of limit, its name and d; or the station that cannot be cut, for example a hole at the nose"] --> nx[Try another symmetry choice, another file, or cancel]
   nx -->|symmetry| q
   nx -->|another file| back
   nx -->|cancel| can
@@ -701,10 +774,10 @@ All from `DESIGN.md`. No literal colour or size.
 
 **None of these spikes has run. This spec is not accepted while a criterion rests on one.**
 
-**Decided for v1 (Ruling 386). Both narrow the request and are handed back to the human by name.**
+**Decided for v1 (Ruling 386), and closed by Ruling 392 after the answers of the human of 2026-12-29.**
 
-- **FI-Q1. Direct analysis of an imported file, without FoilDSL.** The request names it (FI-E6). It is not in v1: it would be a second geometry beside FoilDSL, and it would need its own ADR and mesh route. The import is fitted and analysis runs on the fitted shape. A foil that FoilDSL cannot represent is not served. Only the human can confirm this or ask for it back.
-- **FI-Q2. The rider's height.** The request asks for it (FI-E34). It is not collected: no calculation and no view uses it, and it is personal data, often of another person. Adding it later costs one value for each rider. The question to the human is what height would change.
+- **FI-Q1. Direct analysis of an imported file, without FoilDSL.** The request names it (FI-E6). It is not in v1: it would be a second geometry beside FoilDSL, and it would need its own ADR and mesh route. The import is fitted and analysis runs on the fitted shape. A foil that is not held says so with its `d`, and is kept as an expressiveness record (A1). **Closed:** the human asked to analyse imported foils and to express them in FoilDSL; that the raw file is never analysed is how the Owner read the answer (Ruling 392 D1).
+- **FI-Q2. The rider's height.** The request asks for it (FI-E34). It is not collected: no calculation and no view uses it, and it is personal data, often of another person. Adding it later costs one value for each rider. **Closed:** the human confirmed on 2026-12-29 that height is not of interest now (Ruling 392 D3).
 
 ---
 
@@ -721,7 +794,7 @@ Every non-author veto is **pending**. The author clears none.
 | Rider notes, privacy | `privacy-data-governance` | purpose, detection claims, erasure, egress | `pending` |
 | Rider notes, storage | `data-persistence-architect` | grain, history, erasure, old readers | `pending` |
 
-First read 2026-12-29: blocked. The fix round is Ruling 382 D4. Second read 2026-12-29: open items, fixed in the last round by Ruling 386.
+First read 2026-12-29: blocked. The fix round is Ruling 382 D4. Second read 2026-12-29: open items, fixed in the last round by Ruling 386. Delta of XS r4b (Claude Opus 5.6), 2026-12-29: imported foils and the reach of FoilDSL (Rulings 392, 398, 400 and 406); the reads of the geometry lens, the Test Architect and the citation reader are pending.
 
 `GATE specify · 2026-12-29 · test-architect, ux-researcher-ia, ux-accessibility, computational-geometry-expert, privacy-data-governance, data-persistence-architect · criteria met: pending · verdict: pending · vetoes→resolution: delta read pending`
 
