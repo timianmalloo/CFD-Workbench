@@ -24,6 +24,7 @@ for _stream in (sys.stdout, sys.stderr):
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "docs" / "ai-forward-pack" / "scripts"
+JOIN_CONTRACT = ROOT / "docs" / "coordination" / "join.json"
 EXPLORER_PAGES = (ROOT / "docs" / "index.html", ROOT / "docs" / "ai-forward-pack" / "templates" / "docs-explorer.template.html")
 
 
@@ -85,6 +86,40 @@ def run_lesson_controls():
         if result.returncode != 0:
             print(result.stderr, end="", file=sys.stderr, flush=True)
             raise SystemExit(script + " " + " ".join(arguments) + " failed.")
+
+
+FETCH = ["git", "fetch", "origin", "main"]
+# (reader, what it reads, the command that makes it): in `checks` of join.json the command stands before its reader.
+JOIN_READS = (
+    ("tools/check-main-ci.py", "the head of origin/main", FETCH),
+)
+
+
+def join_order_problems(checks):
+    """One line for each reader of JOIN_READS that stands in `checks` with no earlier command that makes what it reads."""
+    problems = []
+    for reader, what, maker in JOIN_READS:
+        first = next((index for index, command in enumerate(checks) if reader in command), None)
+        if first is not None and maker not in checks[:first]:
+            problems.append(f"{reader} reads {what}, and `{' '.join(maker)}` does not come before it")
+    return problems
+
+
+def check_join_order():
+    """JOIN-CHECK-BEFORE-REGEN (Ruling 408 D3 and D6): the join makes what its checks read before they read it."""
+    ci = ["python3", "tools/check-main-ci.py"]
+    for case, checks, red in (
+        ("the right order", [FETCH, ci], []),
+        ("the fetch removed", [ci], ["tools/check-main-ci.py"]),
+        ("the fetch after the check", [ci, FETCH], ["tools/check-main-ci.py"]),
+    ):
+        found = [problem.split()[0] for problem in join_order_problems(checks)]
+        if found != red:
+            raise SystemExit(f"JOIN-ORDER self-test failed: {case}: expected {red}, got {found}")
+    problems = join_order_problems(json.loads(JOIN_CONTRACT.read_text(encoding="utf-8"))["checks"])
+    if problems:
+        raise SystemExit(f"JOIN-ORDER: {JOIN_CONTRACT.relative_to(ROOT).as_posix()}: " + "; ".join(problems))
+    print("join order ok: each check of the join stands after the command that makes what it reads", flush=True)
 
 
 def check_store_subset():
@@ -250,6 +285,7 @@ def check_python_pin():
 
 def main():
     check_python_pin()
+    check_join_order()
     check_store_subset()
     check_backlog_kinds()
     check_graph_source_headroom()

@@ -1,5 +1,6 @@
 {
   "checks": [
+    ["git", "fetch", "origin", "main"],
     ["python3", "tools/check-main-ci.py"],
     ["python3", "docs/ai-forward-pack/scripts/coord-core.py", "regen"],
     ["python3", "docs/ai-forward-pack/scripts/conductor-join.py", "--self-test"],

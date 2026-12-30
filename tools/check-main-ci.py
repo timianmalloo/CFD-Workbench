@@ -7,7 +7,8 @@ run, 2 when the result cannot be determined: no run, a newest run of another
 commit than the head of origin/main (both are printed), or a head that cannot be
 read. An offline reason passes the first two, unless that other run is completed
 and did not succeed (Ruling 408); an allowed run ID passes neither.
-The head is the local tracking ref: run git fetch first (Ruling 406).
+The head is the local tracking ref: the join runs git fetch first, and an offline
+reason does not excuse a fetch that fails (Rulings 406 and 408).
 """
 import argparse
 import json
@@ -94,6 +95,34 @@ def check_run(run, args):
     return 1
 
 
+def fetch_problem():
+    """What is wrong with the fetch that the join runs before this tool, or None: with an offline reason set, it must be
+    red for an origin that is not there, and green for one that is. The reason belongs to this tool alone."""
+    import tempfile
+
+    contract = Path(__file__).resolve().parents[1] / "docs" / "coordination" / "join.json"
+    fetch = next((command for command in json.loads(contract.read_text(encoding="utf-8"))["checks"]
+                  if command[:2] == ["git", "fetch"]), None)
+    if fetch is None:
+        return "join.json holds no git fetch"
+    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+    env["CFDW_OFFLINE_CI_REASON"] = "disconnected"
+    with tempfile.TemporaryDirectory() as directory:
+        def git(*command, check=True):
+            return subprocess.run(["git", *command], cwd=directory, env=env, capture_output=True, check=check, timeout=30).returncode
+
+        git("init", "-q", "-b", "main")
+        git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
+            "commit", "-q", "--allow-empty", "--no-verify", "-m", "head of main")
+        git("remote", "add", "origin", ".")
+        if git(*fetch[1:], check=False) != 0:
+            return "the fetch of the join fails with an origin that is there"
+        git("remote", "set-url", "origin", "./absent")
+        if git(*fetch[1:], check=False) == 0:
+            return "the fetch of the join passes with no origin when an offline reason is set"
+    return None
+
+
 def self_test():
     from contextlib import redirect_stdout
     from io import StringIO
@@ -151,6 +180,10 @@ def self_test():
         if actual != expected or any(word not in output.getvalue() for word in named):
             print(f"main CI self-test case {number} expected {expected}, got {actual}: {output.getvalue()}")
             failed = 1
+    problem = fetch_problem()
+    if problem:
+        print(f"main CI self-test: {problem}")
+        failed = 1
     if failed:
         return 1
     print(f"main CI self-test: {len(tied)} offline cases passed")
