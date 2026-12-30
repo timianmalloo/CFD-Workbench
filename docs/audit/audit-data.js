@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T13:12:33Z",
+  "generated": "2026-12-30T14:01:07Z",
   "audit": [
     {
       "actor": null,
@@ -59843,6 +59843,30 @@ window.AUDIT_DATA = {
       "tier": "T2",
       "started_at": "2026-12-30T12:35:54Z",
       "duration_seconds": 2199.0
+    },
+    {
+      "id": "al-01MB3M2BFJDACJJS7ATTGG8Z0P",
+      "shortname": "cn-r4-design",
+      "datetime": "2026-12-30T14:01:07Z",
+      "session": "cn-r4",
+      "prompt": "# CN r4 - from a draft to a wing: the full council loop (Rulings 412 D3 and D4, 413 D7)\n\nRead `track-common.md` first. Where a line there differs from Ruling 413, the ruling binds.\n\n## 1. Identity\nTrack CN, author Opus 5.6. Branch `8w/cn-r4-council-loop`, worktree `D:/Projects/CFD-Workbench-8w-cn-r4-council-loop`, stacked on\n`e2e9cfc9` of `8w/cn-full-grammar`. Session `cn-r4`. COPY 2130 to 2179; check that `DESIGN.md` does not hold them.\nIt joins after its base has joined, and merges the final head of its base before its readers read.\n\n## 2. Goal\nThe human's words, many times: a tapered wing with a rounded tip, asked for in the Studio in their own words, and got. The test prompt is\n`contracts/cn-r3b/canonical-prompt-2026-12-30.txt`. \"Tip rounding should be in the outline and project onto the thickness.\"\n**Done when**, for that prompt and for one design that is no preset: a council draft in full FoilDSL is assessed locally at the brief's own\noperating point, its exact candidate is reviewed by a seat that did not write it, the person sees what changes and promotes it by an act of\ntheir own, one Undo takes it back, and the report opens again after a restart.\n**Not in scope:** a live model call, a key, a solve, any spend; a new recipe; the recipe workflow; CN r2b.\n\n## 3. What is missing (receipt `findings/cn-full-grammar-receipt.md`, item 5)\n| Step | Obligation | Today |\n|---|---|---|\n| A | N5, N6 | ratios are shown and not judged against the brief; the assessment has no speed, load, baseline or evaluator; the measurer is not called for drafts |\n| B | N7 | a reply carries no digest of its target and no verdict; a draft has no link to its successor; the Studio does not store the report |\n| C | N8 | source reports hold no candidates, and promote reads only that ledger; no preview of the change; no eligibility |\n| D | N2 | the card does not show the text before redaction; the CLI preview leaves the designer text out |\n\n## 4. Order\n**Commit 1, documents only:** the design of A to D as a delta to `docs/specs/council-native-design.md`, `docs/architecture/council-native-design.md`\nand `docs/design/council-native-design.md`, with the surface list and one named check for each row that can fail. It answers:\n1. **One evaluator.** Which existing function measures a draft at the operating point (`CouncilComputeBarrier.cs:13`), with what water, depth,\n   load and speeds, and what it cannot judge. No second definition of a quantity. A value that is not computed reads \"not assessed\".\n2. **Brief targets.** Which limits of a brief are judged, from which measured quantity, strict or not (\"less than 20 %\" leaves out 20 %). The\n   corner chord and the flat edge are two values, each by its name. The rounding is judged on both placed surfaces; a cap alone fails.\n3. **Identity.** What an assessment and a review are bound to: the exact source bytes, the setup, the evaluator's version. What makes each stale.\n4. **Independent review.** Who may review: never the author of the draft, nor of its revision. What a verdict holds. A model's number stays\n   a claim with its author's name and gives no eligibility.\n5. **Eligibility.** The one function that says it, its reasons, and who reads it: preview, promote, CLI, stored report.\n6. **Promotion.** The preview of what changes, the act of the person, one undoable revision through `AuthoringSession`, a second look at the\n   gates at the commit, and what happens to a foil that was edited meanwhile. No automatic approval, promotion or solve.\n7. **Storage.** What is stored, its grain, where, and what the base build does with such a file. This is a change of a stored form.\n8. **Cost.** The time of the local assessment of a round of drafts, measured on this machine, and what the person sees meanwhile.\n**Stop there.** The Coordinator sends the design to the lenses. Then the build in the order A, B, C, D, each step red first and committed.\n\n## 5. Readers\nThe design, and the built branch: AI Systems, Data and Persistence, computational geometry, hydrodynamics; each twice (Ruling 413 D2 (2)), since\nthe round changes stored records and what a gate admits. UX Researcher once on the design. Reader of record: Fable or Astra.\n\n## 6. Files that others hold\nST r2f: `StudioBriefExtractor.cs` and the temperature members of `StudioWorkspaceView.Wing.cs` and `.axaml.cs`. ST r1c: `StudioOrchestrator.cs` and\nthe Live GPU files. ST r2b: `AuthoringSession.cs`, `Contracts.cs` and the section views: read them, and name what you need as a seam.\nThe author of the base goes on in the council files until its branch joins: in commit 1 you write documents only, so nothing collides.",
+      "summary": "CN r4 commit 1: design of the loop from a council draft to a promoted wing, with surface list, named checks, a cost probe and six decisions for the Owner. Documents only.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/council-native-design.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Design the loop from a draft to a wing the person promotes",
+      "done_when": "The three council documents hold the delta, the eight answers, surfaces and checks, and are committed",
+      "tier": "T2",
+      "fan_out": 0,
+      "started_at": "2026-12-30T13:21:26Z",
+      "duration_seconds": 2381.0
     }
   ],
   "changes": [
