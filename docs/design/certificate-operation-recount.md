@@ -40,7 +40,7 @@ summary: >-
 | 2 | The stations | The fixed 10,000 covers 512 stations. Each station above that adds 5 | 2 |
 | 3 | The bit bound | Unchanged: the widest coefficient over all sections | 3 |
 | 4 | The witness | One new member, `Sections`, with one or two names. No project file stores the record | 4 |
-| 5 | The real count | Two counters of the thread, in the operators and in `Bernstein.EncloseAt` | 5 |
+| 5 | The real count | Three counters of the thread, in the operators, in `Bernstein.EncloseAt` and in `Bernstein.Maximum` | 5 |
 | 6 | The three texts | No edit reaches them any more, but for one corner of 5 units. The refusal itself still has a source that reaches it (Inferred) | 6 |
 | 7 | The next limit | `GEOMETRY-BUDGET`, at about 53 sections of 32 points a side (Inferred). The build measures it | 7 |
 | 8 | An older build | It refuses the project with `DSL-NOT-ASSESSED` and changes nothing (Inferred) | 8 |
@@ -55,19 +55,20 @@ operations = 10,000
            + the largest, over every read R, of  read(R)
 
 curve(s, p) = 8 s + 128 x (8 p (p + 1) + 32 (p + 1) + 64)                 as today, G:781
-read(one section)  = curve(upper) + curve(lower)
+read(one section)  = curve(upper) + curve(lower) + 64 x max(0, s - 64)
 read(two sections) = the four sides + 64 N + 2 x MaximumComparisons(N, s, 5)  as today, G:784
+                   + 64 x max(0, s - 64)
 N = max(256, 48 x the largest span count of a blending pair)               as today, G:425
 ```
 
-`s` is the count of spans of a curve and `p` its degree.
+`s` is the count of spans of a curve and `p` its degree. In `read(R)` it is the count of spans of one side of a section of R.
 
 **Which reads exist.** One for each two neighbouring stations, in the order of the stations:
 
 - The two sections differ (`SameGeometry` is false): a read of **two** sections.
 - They are the same shape: a read of **one**, the left one. `Select` returns only that one (`Placement.cs:78`).
 
-This list is complete. A foil has at least two stations, the first at 0 and the last at 1 (`FoilSource.cs:1759`, `1991`), so every query lies between two neighbours. A query at a station reads one section, which is part of a pair in the list. A definition that no station uses is read by no query and is not counted.
+This list is complete. A foil has at least two stations, the first at 0 and the last at 1 (`FoilSource.cs:1759`, `1991`), so every query lies between two neighbours. A query at a station reads one section, which is part of a pair in the list. A definition that no station uses cannot occur: the parser already refuses it with `DSL-REFERENCE` (`FoilSource.cs:1991`).
 
 **The dearest read** is the largest. On a tie the first from the root wins, so that the witness is the same on every machine.
 
@@ -123,7 +124,9 @@ The flat 10,000 covers, by hand count from the code:
 | For each shared span: `SameGeometry` 28 and the two scaled sums 36 | 64 |
 | 512 stations | 2,560 |
 
-The largest count of shared spans that the limit lets through is 64 (section 6.2). Then the sum is 479 + 4,096 + 2,560 = 7,135, under 10,000. At 4,096 stations the station work is 20,480, so the flat part does **not** cover it. That is why a term of its own is needed.
+**In a foil with a blend**, the largest count of shared spans that the limit lets through is 64 (section 6.2). Then the sum is 479 + 4,096 + 2,560 = 7,135, under 10,000. **Without a blend** the limit does not hold the spans at 64. `Select` still compares two definitions of the same shape, at 28 for each span, and the flat part covers 248 spans: (10,000 - 479 - 2,560) / 28. So `read(R)` adds 64 for each span above 64, in both cases. The added term is zero for every foil that certifies today (at most 52 spans, Inferred: 27 and five anchors from each of five other sections). No number of this document changes by it.
+
+At 4,096 stations the station work is 20,480, so the flat part does **not** cover it. That is why a term of its own is needed.
 
 **Why a threshold and not `5 x stations` for all.** Today's fixed part already pays for a normal foil. With the threshold, each recorded bound of a foil with one or two sections stays the same number. So a recorded value that moves has one cause only, which is condition 3.
 
@@ -184,8 +187,9 @@ The blend term shows why. It allows 32 operations for each node (`G:783-784`). A
 |---|---|---|
 | `Rational.Operations` | In the four operators, `CompareTo`, `From`, `Nearest`, `DyadicDown`, `DyadicUp` | `Rational.Work` (`G:909-916`) |
 | `Bernstein.Enclosures` | One step at the start of `EncloseAt` | `LastMaximumComparisons` (`G:1250`) |
+| `Bernstein.Maxima` | One step at the start of `Maximum` | The same |
 
-Both are `[ThreadStatic] internal static long`. A test reads them before and after a query and subtracts, as `ProofBudget` does. So they count the thread of the query only, and nothing resets them.
+All three are `[ThreadStatic] internal static long`. A test reads them before and after a query and subtracts, as `ProofBudget` does. So they count the thread of the query only, and nothing resets them.
 
 **Cost on the product path.** One addition to a field of the thread, beside a product of two large integers. The constructor already makes two such writes. That it cannot be measured is *Inferred*. The table of condition 5 measures it: the time of one query before and after, at 6 sections. If the median rises by more than the spread of the repeats, the build stops and reports.
 
@@ -243,10 +247,10 @@ Such a file has more than six sections, so today's product refuses it too, with 
 |---|---|---|
 | Project whose current revision has seven different sections | `NativeProject.Read` accepts it: it parses each source and checks the hashes, and it assesses none (`AuthoringSession.cs:5151-5168`). Then `RequireAdmission` refuses: only `GEOMETRY-BUDGET` is tolerated (`767-778`, `3126`). Code **`DSL-NOT-ASSESSED`**, command line exit 4 | Read; the exit is as in `docs/proof/m12c-old-build`, case e1 |
 | Project with six sections now and seven in its history | It opens. Undo or redo to the seven is refused with `DSL-NOT-ASSESSED` before anything changes (`3032` stands before `3036`) | Read |
-| Project with a recovery draft of seven | Not read. The build runs it | Not known |
+| Project with a recovery draft of seven | Not read. The probe opens it, **saves it with the base**, and looks for the draft in the saved file. If the base drops the draft, the build **stops** and reports | Not known |
 | A `.foil` with seven | Command line: `GEOMETRY-QUERY-OPERATIONS`, exit 4. Window: refused, original read-only | Read |
 
-No file is changed, and nothing reads as something else. The text does not say that a newer build wrote the file. The format token does not move, so this is no third case of the row of Ruling 405, part D2, which is about stored values. The Data and Persistence lens confirms or refuses that reading.
+No file is changed, and nothing reads as something else. The text does not say that a newer build wrote the file. The format token does not move, so this is no third case of the row of Ruling 405, part D2, which is about stored values. The Data and Persistence lens confirms that reading. **The effect is the same, and its name is widened admission:** the new build admits a revision that the base refuses, with no new stored value. The design slice of that row should name it.
 
 **The build runs all four** against a throwaway worktree at `223d8797`, in the shape of `docs/proof/xpa-old-build/reproduce.sh`, with the SHA-256 of each file before and after.
 
@@ -275,9 +279,9 @@ All are in `tests/CfdWorkbench.Core.Tests`, inside existing suites. `LoftSection
 | **6, first** | The need | `Blend_SevenDifferentSections_Certify`, `BlendTests.cs` | Seven different sections at 10 points: *Certified* | None needed: on `main` it is refused with `GEOMETRY-QUERY-OPERATIONS`. The receipt quotes that |
 | **1** | The bound holds, and the witness names the pair | `Blend_WorstRead_BoundAndSectionNames`, `BlendTests.cs` | Foils with one blending stretch among stretches of one section. The blend is at the root, in the middle, at the tip, each with the two names in both orders. The bound is that of two sections, and `Sections` holds the two names. One foil with no blend gives one name. One direct call with reads of different span counts, which no source gives, takes the dearest | The first read; the last read; the sections sorted by name |
 | **2** | The real operations | `Blend_RealOperations_TwelveSections_WithinBound`, `BlendTests.cs` | Section 10.1 | Section 10.1 |
-| **3** | One cause only | `Certificate_RecordedFixtures_OnlyOperationsMove`, `PlacementTests.cs` | Against values recorded by the base for each foil of check 4 that certifies there: every member of the certificate and the witness, and `ProofWork`, are equal. Only `RationalOperationsUpper` may differ, and only when the foil has more than two section definitions, one that no station uses, two of the same shape, or more than 512 stations. The table of old and new values goes into the receipt | One more bit in `Track`; the loop over the bits limited to the pair |
+| **3** | One cause only | `Certificate_RecordedFixtures_OnlyOperationsMove`, `PlacementTests.cs` | Against values recorded by the base for each foil of check 4 that certifies there: every member of the certificate and the witness, and `ProofWork`, are equal. `Sections` is exempt: it is new, so the base has no value for it, and check 1 tests it. Only `RationalOperationsUpper` may differ, and only when the foil has more than two section definitions, two of the same shape, or more than 512 stations. The table of old and new values goes into the receipt | One more bit in `Track`; the loop over the bits limited to the pair |
 | **4** | Stored files open unchanged | `Certificate_StoredFiles_SameBytesAndSurfaceHash`, `PlacementTests.cs` | Section 10.2 | One byte of a copy changed; one row removed from the list |
-| **5** | The cost is known | `docs/proof/certificate-recount/measure.cs` and `README.md` | 6, 8, 12 and 24 sections, at 10 and 32 points a side, before and after: bound, assessment time, proof work, time of one query. Then section 7: the count, and the code of the limit that binds next | A cell that is empty without *Not recorded*: the script ends with an error |
+| **5** | The cost is known | `docs/proof/certificate-recount/measure.cs` and `README.md` | 6, 8, 12 and 24 sections, at 10 and 32 points a side, before and after: bound, assessment time, proof work, time of one query. **The timed query is `Geometry.PointAt`**, the one that the bound and the counters are about. The study timed another one, the binary64 `Placement.PlacedSections`; it is timed too, in a column with that name, so that the study's times can be compared. Then section 7: the count, and the code of the limit that binds next | A cell that is empty without *Not recorded*: the script ends with an error |
 
 If check 3 finds another member that differs, the build **stops**. It returns to the Owner.
 
@@ -288,8 +292,8 @@ Foils: 12 different sections at 10 points; 12 at 32 points with rounded corners 
 | Part | It asserts | Red when |
 |---|---|---|
 | a. Total | `Operations` of each query is at or under the bound. The largest ratio is printed | The bound is divided by 100 |
-| b. Reads | `Enclosures` of each query is at most 5 + 2 x the count of `Sections`, and one query reaches it | The bound and the witness take **one** section; a query reads a third one |
-| c. Terms | Each term holds at its own worst: `EncloseAt` with an accuracy of 0 runs the full 128 steps and stays under `curve(s, p)`, for degrees 3 and 5; a `Maximum` that uses its whole budget stays under 32 N plus its comparisons; near the tip, a foil of 4,096 stations costs at most 5 more for each station than the same foil with 2 | A depth of 16 in the bound; 31 for each node; 4 for each station; a third walk over the stations |
+| b. Reads | `Enclosures` of each query is at most 5 + 2 x the count of `Sections`, and one query reaches it. `Maxima` is exactly 2 for each query that blends, and 0 for each other | The bound and the witness take **one** section; a query reads a third one; a third call of `Maximum` |
+| c. Terms | Each term holds at its own worst: `EncloseAt` with an accuracy of 0 runs the full 128 steps and stays under `curve(s, p)`, for degrees 3 and 5; a `Maximum` that uses its whole budget stays under 32 N plus its comparisons; near the tip, a foil of 4,096 stations costs at most 5 more for each station than the same foil with 2; **a foil without a blend above 64 spans**, two definitions of the same shape at 65 and at 300 spans, costs at most 64 more for each added span beyond what `curve(s, p)` allows, and the flat part with the added term covers 479 + 28 s + 2,560 at both. If no source gives that foil, a certificate built by hand does | A depth of 16 in the bound; 31 for each node; 4 for each station; a third walk over the stations; the added span term set to 0 |
 
 Part c is the proof that the bound holds for **every** query, together with the reads of section 1. Parts a and b sample.
 
@@ -303,7 +307,7 @@ The list comes from `git ls-files` at `223d8797`, by ending and by content. It i
 | Projects, `.cfdw` and `.cfdw.json` | 23 |
 | Sources inside `certificate-bits.json` | 5 |
 
-The base build writes one row for each into `docs/proof/certificate-recount/stored-files.json`: path, SHA-256, parse code, surface hash, status and code, and for a project the result of `Reopen` and the SHA-256 of `SaveImage`. The test repeats each with the new build. All must be equal, with one exception: `NotAssessed` with `GEOMETRY-QUERY-OPERATIONS` may become `Certified`, and the receipt names each such file. The test fails when the list holds fewer rows than the three counts, or when a listed file is missing.
+The base build writes one row for each into `docs/proof/certificate-recount/stored-files.json`: path, SHA-256, parse code, surface hash, status and code, and for a project the result of `Reopen` and the SHA-256 of `SaveImage`. The surface hash comes from the parse and not from the assessment (`FoilSource.cs:35`). So the cell holds that hash also when the base did not assess the file or refused it. When the source does not parse, the cell holds *not parsed* and the parse code says why. The cell is never empty. The test repeats each with the new build. All must be equal, with one exception: `NotAssessed` with `GEOMETRY-QUERY-OPERATIONS` may become `Certified`, and the receipt names each such file. The test fails when the list holds fewer rows than the three counts, or when a listed file is missing.
 
 Sources that a script or a test makes in memory are not stored files. They are covered by the suites.
 
@@ -328,6 +332,11 @@ Sources that a script or a test makes in memory are not stored files. They are c
 |---|---|---|---|
 | **D-1** | No edit reaches the three texts, but for the corner in 6.1. COPY-194b also loses its only test: `SectionEdits` calls the assessment directly, and that file is not in the files of the build | Remove the branch and the text of COPY-194b in a later round of the owner of `SectionEdits.cs`, after ST r2b and ST r2d. Keep `STATION-BUDGET`, which a replaced assessment can test | The guard stays, no text is edited, and the receipt says that COPY-194b has no test |
 | **D-2** | At 32 points a side about 13 sections pass a quarter of the work limit (7) | Leave the limit and the readiness check. The quarter is a margin for committed fixtures, not a promise for each foil | The cases of the table stay out of the fixtures of the Core tests. The receipt gives the share |
+
+**DECISION NEEDED**, open points of the computational geometry lens. The author decides neither.
+
+- **D-3. DECISION NEEDED:** `Algorithm` stays v1 while the meaning of one member, `RationalOperationsUpper`, changes from all sections to the dearest read. Does the name stay, or does it step to v2, which moves a second member and the golden file? Fallback in force: it stays v1, as condition 3 asks (section 4).
+- **D-4. DECISION NEEDED:** under the fallback of D-2 the readiness check no longer sees the largest foils that the product accepts. Is that accepted, or does the check get a large case and a limit of its own? Fallback in force: that of D-2, with the share in the receipt.
 
 ## Status and next action
 
