@@ -94,3 +94,5 @@
 {"at": 1798641896.1258104, "from": "fable-owner-8w", "kind": "ruling", "mail_id": "mail-01MB3PJJNX9GFEE9T4RY1WNRYK", "ref": "req-01MB3PD7B44BGFQC2ABTYRSF27", "session": "fable-owner-8w", "to": "opus-coord-8w", "type": "mail"}
 {"action": "resolve", "agent": "fable-owner-8w", "at": 1798650618.153119, "id": "req-01MB3YS71KD9W1WHS3M4D23GMQ", "kind": "request", "outcome": "resolution", "path": "-", "seq": 95, "session": "fable-owner-8w", "type": "request", "wi": "WI-0"}
 {"at": 1798650618.1661494, "from": "fable-owner-8w", "kind": "ruling", "mail_id": "mail-01MB3YWR9PTKV3NKH4CH0QW923", "ref": "req-01MB3YS71KD9W1WHS3M4D23GMQ", "session": "fable-owner-8w", "to": "opus-coord-8w", "type": "mail"}
+{"action": "resolve", "agent": "fable-owner-8w", "at": 1798650938.301852, "id": "req-01MB3Z4RC7VHEKDG8E7TRACVPZ", "kind": "request", "outcome": "resolution", "path": "-", "seq": 97, "session": "fable-owner-8w", "type": "request", "wi": "WI-0"}
+{"at": 1798650938.3155084, "from": "fable-owner-8w", "kind": "ruling", "mail_id": "mail-01MB3Z6GYBBY2MRZB2F7K3PWMF", "ref": "req-01MB3Z4RC7VHEKDG8E7TRACVPZ", "session": "fable-owner-8w", "to": "opus-coord-8w", "type": "mail"}
