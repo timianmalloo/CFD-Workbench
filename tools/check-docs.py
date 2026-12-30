@@ -283,6 +283,17 @@ def check_graph_source_headroom():
     print(f"graph source headroom ok: limit {limit} bytes, {len(notices)} notice(s)", flush=True)
 
 
+def check_heaviest_root():
+    """GRAPH-CHUNK-LIMIT (Ruling 397 D3): a session grounds at 2 hops from any document. The heaviest root stands for all of
+    them: 1399 of 2048 chunks when every root was counted on 2026-12-29."""
+    root = "spec-amendments-1-7"
+    try:
+        run(SCRIPTS / "docs-graph.py", "context", "--id", root, "--hops", "2", capture=True)
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(f"GRAPH-CHUNK-LIMIT: a context of 2 hops from {root} exits {error.returncode}: {error.stderr.strip()}")
+    print(f"graph chunk limit ok: a context of 2 hops from {root} exits 0", flush=True)
+
+
 def check_python_pin():
     """PYTHON-PIN (Ruling 327 D3, FR-061): the gates run the interpreter CI runs. CI's setup-python reads .python-version;
     a local gate under another version would pass a stdlib API the pin lacks (the read_text(newline=) red on main)."""
@@ -316,6 +327,7 @@ def main():
     if (ROOT / "docs" / "docs-index.js").exists():
         run(graph, "validate")
         run(graph, "freshness", "--gate", "warn")
+        check_heaviest_root()
     else:
         # INSTALL forbids seeding an index. The audit tool creates its own landing
         # document during installation; allow only that exact bootstrap state.
