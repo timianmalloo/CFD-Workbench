@@ -1,0 +1,422 @@
+{
+  "schemaVersion": 1,
+  "artifactKind": "wing-goal-seek",
+  "verificationStatus": "Tier2UnverifiedFor3dRans",
+  "briefBlake3": "d826672b92a20d7b2dd84faecd15e4bddc0af598b66dad615af60c23998c6998",
+  "strategyBlake3": "d2681234a362c18ea3f89c931c54d10c4b9f9375352b39b7a5e3f6e57617d84f",
+  "brief": {
+    "schemaVersion": 1,
+    "artifactKind": "wing-brief",
+    "briefBlake3": "d826672b92a20d7b2dd84faecd15e4bddc0af598b66dad615af60c23998c6998",
+    "discipline": "downwind",
+    "loadN": 1049.31155,
+    "depthM": 0.45,
+    "maxSpanM": 1.1,
+    "targetAreaM2": 0.106,
+    "aspectRatio": 11.415094339622643,
+    "estimatedRootChordM": 0.11506105834464042,
+    "estimatedTipChordM": 0.04027137042062415,
+    "estimatedTaper": 0.35,
+    "fuselageLengthMm": null,
+    "fuselageTrimProvenance": "not applied",
+    "teFloorMm": 0.5,
+    "allowThinTeOverride": false,
+    "thinTeOverrideReason": null,
+    "water": {
+      "temperatureC": 15,
+      "salinityGPerKg": 35.16504,
+      "rho": 1026.021,
+      "nu": 1.1892E-06,
+      "pv": 1670.9,
+      "source": "ITTC 7.5-02-01-03 Rev 03",
+      "tableHash": "fca86591cf575f50c0c17ca6de8dac6372d0c2baaa40f7711d184c2b6e154480"
+    },
+    "operatingTargets": [
+      {
+        "speedKn": 9.5,
+        "speedMps": 4.887218,
+        "dynamicPressurePa": 12253.204378343495,
+        "cavitationNumberSigma": 8.502422693771049,
+        "requiredCl": 0.8078838204587264,
+        "estimatedReRoot": 472862.8283223822,
+        "estimatedReTip": 165501.98991283376,
+        "insideAdmittedReBracket": true,
+        "warnings": []
+      },
+      {
+        "speedKn": 14,
+        "speedMps": 7.202216,
+        "dynamicPressurePa": 26610.83720947729,
+        "cavitationNumberSigma": 3.9150186128205973,
+        "requiredCl": 0.37199752447142875,
+        "estimatedReRoot": 696850.4838435106,
+        "estimatedReTip": 243897.6693452287,
+        "insideAdmittedReBracket": true,
+        "warnings": []
+      },
+      {
+        "speedKn": 19.5,
+        "speedMps": 10.031658,
+        "dynamicPressurePa": 51626.381882161935,
+        "cavitationNumberSigma": 2.0179977596655805,
+        "requiredCl": 0.1917462585046681,
+        "estimatedReRoot": 970613.1739248898,
+        "estimatedReTip": 339714.6108737114,
+        "insideAdmittedReBracket": true,
+        "warnings": []
+      }
+    ],
+    "insideAdmittedReBracket": true,
+    "warnings": [],
+    "wallMs": 45.8625
+  },
+  "seed": 42,
+  "maxEvalsPerArchetype": 1,
+  "wallBudgetSeconds": 300,
+  "terminationReason": "completed",
+  "evaluationsRun": 2,
+  "feasibleCount": 2,
+  "rulebookVersion": "k3d-wing/1",
+  "candidates": [
+    {
+      "paretoRank": 1,
+      "feasible": true,
+      "refusalCode": null,
+      "refusalReason": null,
+      "candidateSlug": "elliptical-gull-glide",
+      "candidateId": "1289dfe688f0de30",
+      "archetypeTitle": "Elliptical Gull Glide",
+      "stations": [
+        {
+          "stationLabel": "root",
+          "etaOverride": 0,
+          "profileId": "cfdw-glide-root-115",
+          "thicknessRatio": 0.115
+        },
+        {
+          "stationLabel": "55%",
+          "etaOverride": 0.55,
+          "profileId": "cfdw-surf-105",
+          "thicknessRatio": 0.1
+        },
+        {
+          "stationLabel": "tip",
+          "etaOverride": 1,
+          "profileId": "cfdw-tip-ramp-084",
+          "thicknessRatio": 0.084
+        }
+      ],
+      "planformOutline": 1,
+      "archFamily": 3,
+      "weightedDragN": 41.87385742888018,
+      "weightedDragNcrit2N": 41.87385742888018,
+      "weightedDragNcrit4N": 39.182904129243674,
+      "effectiveDragWithTrimN": 41.87385742888018,
+      "criticalCavitationSpeedKn": 17.68133569514367,
+      "maxDeflectionPercentSpan": null,
+      "tier1Screens": [
+        {
+          "stationLabel": "root",
+          "eta": 0,
+          "profileId": "cfdw-glide-root-115",
+          "localReynolds": 696850.4838435106,
+          "clAt2Deg": 0.3691406056936716,
+          "cdNcrit2": 0.00724853909085513,
+          "cdNcrit4": 0.006628414399231943,
+          "ncritSpreadPct": 9.355551030349629,
+          "minAnalysisConfidence": 0.9726177586968444,
+          "maxSuctionNegCp": 2.5101335225230685,
+          "insideAdmittedReBracket": true,
+          "warnings": [
+            "SuctionPeakExceedsSigmaAtVMax (K3D-SEC-09)"
+          ]
+        },
+        {
+          "stationLabel": "55%",
+          "eta": 0.55,
+          "profileId": "cfdw-surf-105",
+          "localReynolds": 645604.4273175512,
+          "clAt2Deg": 0.498624823157099,
+          "cdNcrit2": 0.008391749768847741,
+          "cdNcrit4": 0.007626535419329902,
+          "ncritSpreadPct": 10.033577600365673,
+          "minAnalysisConfidence": 0.9632827059431273,
+          "maxSuctionNegCp": 2.484287032038962,
+          "insideAdmittedReBracket": true,
+          "warnings": [
+            "SuctionPeakExceedsSigmaAtVMax (K3D-SEC-09)"
+          ]
+        },
+        {
+          "stationLabel": "tip",
+          "eta": 1,
+          "profileId": "cfdw-tip-ramp-084",
+          "localReynolds": 365846.50401784305,
+          "clAt2Deg": 0.34702212155566986,
+          "cdNcrit2": 0.007790243420072875,
+          "cdNcrit4": 0.007144795613758263,
+          "ncritSpreadPct": 9.033817637438299,
+          "minAnalysisConfidence": 0.9675396718013268,
+          "maxSuctionNegCp": 3.7052574053758356,
+          "insideAdmittedReBracket": true,
+          "warnings": [
+            "SuctionPeakExceedsSigmaAtVMax (K3D-SEC-09)"
+          ]
+        }
+      ],
+      "proxies": {
+        "rollDampingClp": -0.9389249245069796,
+        "rollSideslipClBeta": 0.1353853720424399,
+        "tipSubmergence25DegOverChord": 2.4343912151662312,
+        "maxSuctionNegCpAlpha0To6": 3.4538211748790664,
+        "outerPanelClAtVMax": 0.04176445267775725,
+        "fuselageTrimDragN": null,
+        "fuselageTrimProvenance": "not applied",
+        "screeningTag": "Tier2ScreeningProxy"
+      },
+      "guardVerdict": {
+        "passed": true,
+        "minAnalysisConfidence": 0.9389930887404815,
+        "ncritSpreadPct": 6.867671908035384,
+        "outerPanelClAtVMax": 0.04176445267775725,
+        "maxSuctionNegCp": 3.4538211748790664,
+        "minSigmaAtVMax": 2.0179977596655805,
+        "failures": [],
+        "warnings": [
+          "Suction-peak air-dam advisory: max(-Cp_min) 3.45 exceeds sigma(V_max) 2.02 (K3D-SEC-09)."
+        ]
+      },
+      "ruleCitations": [
+        {
+          "ruleId": "K3D-SEC-01",
+          "title": "Root structural thickness and junction control",
+          "category": 0,
+          "rationale": "Root station carries peak bending moment and mast-junction interference, calling for 11-14% thickness with controlled Cm0.",
+          "sourceRef": "docs/knowledge/hydrofoil-3d-wing-optimization/principles-and-physics.md#K3D-SEC-01",
+          "confidence": 0
+        },
+        {
+          "ruleId": "K3D-SEC-07",
+          "title": "Gentle bubble ramps for narrow high-AR tips",
+          "category": 0,
+          "rationale": "On narrow high-AR wingtips around Re 1.5e5-3.5e5, use gentle bubble-ramp recovery instead of flat rooftops ending in steep recovery cliffs.",
+          "sourceRef": "docs/knowledge/hydrofoil-3d-wing-optimization/principles-and-physics.md#K3D-SEC-07",
+          "confidence": 0
+        },
+        {
+          "ruleId": "K3D-PLAN-01",
+          "title": "Induced versus profile drag aspect-ratio balance",
+          "category": 1,
+          "rationale": "High aspect ratio lowers induced drag at high takeoff and glide CL, whereas high-speed foils balance AR against low-Re chord shrinkage.",
+          "sourceRef": "docs/knowledge/hydrofoil-3d-wing-optimization/principles-and-physics.md#K3D-PLAN-01",
+          "confidence": 0
+        },
+        {
+          "ruleId": "K3D-ARCH-02",
+          "title": "Compound gull-wing arch for center stability and carving",
+          "category": 2,
+          "rationale": "A flat inner span transitioning to progressive outer anhedral combines mast-junction orthogonality with deeper tip submergence and agility.",
+          "sourceRef": "docs/knowledge/hydrofoil-3d-wing-optimization/principles-and-physics.md#K3D-ARCH-02",
+          "confidence": 1
+        },
+        {
+          "ruleId": "K3D-MFG-01",
+          "title": "Finite trailing-edge floor and root spar/bolt volume",
+          "category": 4,
+          "rationale": "Maintain at least a 0.40 mm physical trailing-edge thickness floor across span and place root max thickness near 33-35% c for spar caps and M6/M8 bolts.",
+          "sourceRef": "docs/knowledge/hydrofoil-3d-wing-optimization/principles-and-physics.md#K3D-MFG-01",
+          "confidence": 1
+        }
+      ],
+      "sourceBlake3": "97f9447c02dd59a2120ad866b3a77a04dda9aee11a083779ef4b8efd18c0f01f",
+      "surfaceHash": "96b224d6b2b35a198be0d69a7955eb3eac1e74c143744bde5079bd723c9332d2",
+      "foilDslBase64Chunks": [
+        "Zm9pbGRzbCAiNC4zIgpmb2lsICJFbGxpcHRpY2FsIEd1bGwgR2xpZGUiIHsKICB1bml0cyBtCiAgaGFsZl9zcGFuIDAuNTUwMDAwMDAwMDAwMDAwMDQ0NDA4OTIwOTg1MDA2MjYxNjE2OTQ1MjY2NzIzNjMyODEyNSBtCiAgZXZhbHVhdG9yICJjZmR3LWN2IiAiMiIKICBzeW1tZXRyeSBtaXJyb3JfeQogIHBsYW5mb3JtIHsKICAgIGxlYWRpbmcgY3YgeyBkZWdyZWUgMyBrbm90cyBbMCwgMCwgMCwgMCwgMC41NzgxMjUsIDAuODc1LCAwLjk4NDM3NSwgMSwgMSwgMSwgMV0gcG9pbnRzIFsoMCwgMCksICgwLjE5MjcwODMzMzMzMzMzMzM0MjU4NTE5MTg3MTg3NjMwNDUwMzUzMDI2MzkwMDc1NjgzNTkzNzUsIDApLCAoMC40ODQzNzUsIDAuMDEzMDc2NTI3ODMwODY4Mzg4OTYyOTgxNTQxMTEyNjQwMTE1ODk4MTAyNTIxODk2MzYyMzA0Njg3NSksICgwLjgxMjUsIDAuMDMwNzM0ODk2ODU5OTU1Mzk2MjE5OTg3NzMzMjc1MDQ3NTAzNDExNzY5ODY2OTQzMzU5Mzc1KSwgKDAuOTUzMTI1LCAwLjA0MDc2MTU2MzY5MjEzMTA3NTMzMTU1OTQ4NjU4NTMxOTk3MzUyODM4NTE2MjM1MzUxNTYyNSksICgwLjk5NDc5MTY2NjY2NjY2NjYyOTY1OTIzMjUxMjQ5NDc4MTk4NTg3ODk0NDM5Njk3MjY1NjI1LCAwLjA0NTUzNjM0OTA4NzMzMDE1Mzc5NTMzODgxNjI4MDQ5MTMwMDg1ODU1NzIyNDI3MzY4MTY0MDYyNSksICgxLCAwLjA0NzMwMjk0MTc2MTE5MjQxNTc4MTYwMDU3MzE1NDcxOTMxMzYwNjYxOTgzNDg5OTkwMjM0Mzc1KV0gaWRzIFsiY3YtMCIsICJjdi0xIiwgImN2",
+        "LTIiLCAiY3YtMyIsICJjdi00IiwgImN2LTUiLCAiY3YtNiJdIH0KICAgIHRyYWlsaW5nIGN2IHsgZGVncmVlIDMga25vdHMgWzAsIDAsIDAsIDAsIDAuNTc4MTI1LCAwLjg3NSwgMC45ODQzNzUsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDAuMTE1MDYxMDU4MzQ0NjQwNDIxMTQ3MTc1ODU3MTg2MDg0NjEzMjA0MDAyMzgwMzcxMDkzNzUpLCAoMC4xOTI3MDgzMzMzMzMzMzMzNDI1ODUxOTE4NzE4NzYzMDQ1MDM1MzAyNjM5MDA3NTY4MzU5Mzc1LCAwLjExNTA2MTA1ODM0NDY0MDQyMTE0NzE3NTg1NzE4NjA4NDYxMzIwNDAwMjM4MDM3MTA5Mzc1KSwgKDAuNDg0Mzc1LCAwLjEyNDQ0NTg5MjkzMjkzNjMyNzgxMjY3NjMyNDgxMTAzNjQ2NTY4OTUzOTkwOTM2Mjc5Mjk2ODc1KSwgKDAuODEyNSwgMC4xMjYxNjIwMDYxODY2ODkwNDYzMTY0NzM2NTAyMjIxNzg1NDg1NzQ0NDc2MzE4MzU5Mzc1KSwgKDAuOTUzMTI1LCAwLjExOTUyMTEwMDEyMjAyNDk5MjQ1MTQ4NjAxNDAzMzQzNDkxMjU2MjM3MDMwMDI5Mjk2ODc1KSwgKDAuOTk0NzkxNjY2NjY2NjY2NjI5NjU5MjMyNTEyNDk0NzgxOTg1ODc4OTQ0Mzk2OTcyNjU2MjUsIDAuMTEyMTQxNjYwODA1MTI3OTEyOTAzMjQ1MTQ2NDgwOTEyODA4MzI4ODY2OTU4NjE4MTY0MDYyNSksICgxLCAwLjEwNzcwOTk5NzM5MjEyODYzNjg4Mzg2Nzg5ODE3NzQxMzczNTUzODcyMTA4NDU5NDcyNjU2MjUpXSBpZHMgWyJjdi0wIiwgImN2LTEiLCAiY3YtMiIsICJjdi0zIiwgImN2LTQiLCAiY3YtNSIsICJjdi02Il0gfQogIH0K",
+        "ICBkaWhlZHJhbCBjdiB7IGRlZ3JlZSAzIGtub3RzIFswLCAwLCAwLCAwLCAwLjM3MDI2MjM5MDY3MDU1Mzc3NTk2MjA0ODM0ODQ0Njg0MjI4MzAxMDQ4Mjc4ODA4NTkzNzUsIDAuNjM1NTY4NTEzMTE5NTMzNDQwMzAzMTQzODM0MTcxMzUxMDQ1MzcwMTAxOTI4NzEwOTM3NSwgMC44MTM0MTEwNzg3MTcyMDExOTY5MzAzNzUzMTc2MDYzNzY0ODQwMzY0NDU2MTc2NzU3ODEyNSwgMC45MjEyODI3OTg4MzM4MTkyNDk3NTA4MzE2NTkxODQ3Njg3OTU5NjcxMDIwNTA3ODEyNSwgMC45NzY2NzYzODQ4Mzk2NTAxMzU3Mzg1MDkxMDY4ODYzNDAzMDUyMDkxNTk4NTEwNzQyMTg3NSwgMC45OTcwODQ1NDgxMDQ5NTYyODA4NDUxMDE0NDYxNzUyNDkyOTM0NDY1NDA4MzI1MTk1MzEyNSwgMSwgMSwgMSwgMV0gcG9pbnRzIFsoMCwgMCksICgwLjEyMzQyMDc5Njg5MDE4NDU5MTk4NzM0OTQ0OTQ4MjI4MDc2MTAwMzQ5NDI2MjY5NTMxMjUsIDApLCAoMC4zMzUyNzY5Njc5MzAwMjkwOTA1OTIxMTQ0NzEyOTIwMDY3ODMxODczODkzNzM3NzkyOTY4NzUsIC0wLjAwMDA5NzY3NzExODM0NTU3OTE2NTgxOTQyMDA1MzI5NjA4NDkxNTkyODA3Njk1MjY5NTg0NjU1NzYxNzE4NzUpLCAoMC42MDY0MTM5OTQxNjkwOTYxMzc3MzE4NTU4MzM0MDgxODk5Mzc0NzIzNDM0NDQ4MjQyMTg3NSwgLTAuMDA3MzY5MzIxOTQ1MzM0NzA0NDcxMTc1NTEzMTYyOTYxNTc4OTI3OTM0MTY5NzY5Mjg3MTA5Mzc1KSwgKDAuNzkwMDg3NDYzNTU2ODUxMzMyNjY4ODg0NDI0NDkyNzE2Nzg5MjQ1NjA1NDY4",
+        "NzUsIC0wLjAxODg1MjAwNDA3MTY3MDE3NTMzMzYwODE5OTI1MjkyMTYyMjI0NjUwMzgyOTk1NjA1NDY4NzUpLCAoMC45MDM3OTAwODc0NjM1NTY4MjM3OTkxMzc4NzM3MjA2MTA1MTQyODMxODAyMzY4MTY0MDYyNSwgLTAuMDI4NjE0MjQ1MjkzNzY3MDAwMjY2NjE1OTUxODg2NzA2MTcwNjI1OTg0NjY4NzMxNjg5NDUzMTI1KSwgKDAuOTY1MDE0NTc3MjU5NDc1MjU5MTE4OTE0ODkxNTg3MzM3NDc4OTk1MzIzMTgxMTUyMzQzNzUsIC0wLjAzNDcxMTQ0MzAyNjA1MjUwMTk4MTEyNjg1MjExNTI2Njk1NjM4ODk1MDM0NzkwMDM5MDYyNSksICgwLjk5MTI1MzY0NDMxNDg2ODg0MjUzNTMwNDMzODUyNTc0Nzg4MDMzOTYyMjQ5NzU1ODU5Mzc1LCAtMC4wMzc1MDQ2NTc2OTA5NjExMzIzMzI0OTY2NzQ3MzUwMTE3NjU3MzMzNjEyNDQyMDE2NjAxNTYyNSksICgwLjk5OTAyODE4MjcwMTY1MjA1NjYwNzU5OTY2MTIxOTg2NTA4MzY5NDQ1ODAwNzgxMjUsIC0wLjAzODM1MzAzMjU2MjE2ODY2Nzk2MjY4NzYwNzA4Njk5MTE5Mjc3Mjk4NDUwNDY5OTcwNzAzMTI1KSwgKDEsIC0wLjAzODQ1OTc0NjU2ODkzMDczMTkwMjU1ODA1MTE2MDY2NzY3MzY4NDY1NjYyMDAyNTYzNDc2NTYyNSldIGlkcyBbImN2LTAiLCAiY3YtMSIsICJjdi0yIiwgImN2LTMiLCAiY3YtNCIsICJjdi01IiwgImN2LTYiLCAiY3YtNyIsICJjdi04IiwgImN2LTkiXSB9CiAgdHdpc3QgY3YgeyBkZWdyZWUgMyBrbm90cyBbMCwgMCwgMCwgMCwgMC4zNzAyNjIzOTA2NzA1NTM3NzU5NjIwNDgzNDg0NDY4",
+        "NDIyODMwMTA0ODI3ODgwODU5Mzc1LCAwLjYzNTU2ODUxMzExOTUzMzQ0MDMwMzE0MzgzNDE3MTM1MTA0NTM3MDEwMTkyODcxMDkzNzUsIDAuODEzNDExMDc4NzE3MjAxMTk2OTMwMzc1MzE3NjA2Mzc2NDg0MDM2NDQ1NjE3Njc1NzgxMjUsIDAuOTIxMjgyNzk4ODMzODE5MjQ5NzUwODMxNjU5MTg0NzY4Nzk1OTY3MTAyMDUwNzgxMjUsIDAuOTc2Njc2Mzg0ODM5NjUwMTM1NzM4NTA5MTA2ODg2MzQwMzA1MjA5MTU5ODUxMDc0MjE4NzUsIDAuOTk3MDg0NTQ4MTA0OTU2MjgwODQ1MTAxNDQ2MTc1MjQ5MjkzNDQ2NTQwODMyNTE5NTMxMjUsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDApLCAoMC4xMjM0MjA3OTY4OTAxODQ1OTE5ODczNDk0NDk0ODIyODA3NjEwMDM0OTQyNjI2OTUzMTI1LCAwKSwgKDAuMzM1Mjc2OTY3OTMwMDI5MDkwNTkyMTE0NDcxMjkyMDA2NzgzMTg3Mzg5MzczNzc5Mjk2ODc1LCAtMC4wMTc1MjM1MTI2NjcwOTYwMjkyMjcyMjA1NTQ5NTc5NjY2Njk0NjI2MjEyMTIwMDU2MTUyMzQzNzUpLCAoMC42MDY0MTM5OTQxNjkwOTYxMzc3MzE4NTU4MzM0MDgxODk5Mzc0NzIzNDM0NDQ4MjQyMTg3NSwgLTAuMDkxMDc5NTY2OTYzNzgwODYxMzY2MTE3ODQ2OTU1NjAzNDU0MjYyMDE4MjAzNzM1MzUxNTYyNSksICgwLjc5MDA4NzQ2MzU1Njg1MTMzMjY2ODg4NDQyNDQ5MjcxNjc4OTI0NTYwNTQ2ODc1LCAtMC4xNzM1MjI3NDU3MDkyMTQ4MzE3NjYzMzE1OTkyODMxNDg1MzQ1OTU5NjYzMzkxMTEzMjgxMjUpLCAoMC45MDM3OTAwODc0NjM1NTY4MjM3",
+        "OTkxMzc4NzM3MjA2MTA1MTQyODMxODAyMzY4MTY0MDYyNSwgLTAuMjM3NzYwMjYxNzQ4OTU4OTc4Njg5MjE2NzkyMTkwNTYzODY1MDA1OTcwMDAxMjIwNzAzMTI1KSwgKDAuOTY1MDE0NTc3MjU5NDc1MjU5MTE4OTE0ODkxNTg3MzM3NDc4OTk1MzIzMTgxMTUyMzQzNzUsIC0wLjI3NjUzMTA4ODgzNDM3MTQ5Njc4NzQxMjA3MDI2MTc4MDE3MjU4NjQ0MTA0MDAzOTA2MjUpLCAoMC45OTEyNTM2NDQzMTQ4Njg4NDI1MzUzMDQzMzg1MjU3NDc4ODAzMzk2MjI0OTc1NTg1OTM3NSwgLTAuMjk0MDQzMTcwODc5MTk5MjMzNzkxNDY3ODA0NjIxNzg4NjczMTAyODU1NjgyMzczMDQ2ODc1KSwgKDAuOTk5MDI4MTgyNzAxNjUyMDU2NjA3NTk5NjYxMjE5ODY1MDgzNjk0NDU4MDA3ODEyNSwgLTAuMjk5MzM1MTgwMjU5Njg0MDg2MDQ1OTc5MjU2NTk2MTgzNDA0MzI2NDM4OTAzODA4NTkzNzUpLCAoMSwgLTAuMjk5OTk5OTk5OTk5OTk5OTg4ODk3NzY5NzUzNzQ4NDM0NTk1NzYzNjgzMzE5MDkxNzk2ODc1KV0gaWRzIFsiY3YtMCIsICJjdi0xIiwgImN2LTIiLCAiY3YtMyIsICJjdi00IiwgImN2LTUiLCAiY3YtNiIsICJjdi03IiwgImN2LTgiLCAiY3YtOSJdIH0KICB0aGlja25lc3MgY3YgeyBkZWdyZWUgMyBrbm90cyBbMCwgMCwgMCwgMCwgMC4zNzAyNjIzOTA2NzA1NTM3NzU5NjIwNDgzNDg0NDY4NDIyODMwMTA0ODI3ODgwODU5Mzc1LCAwLjYzNTU2ODUxMzExOTUzMzQ0MDMwMzE0MzgzNDE3MTM1MTA0NTM3MDEwMTkyODcxMDkzNzUsIDAuODEzNDExMDc4NzE3MjAx",
+        "MTk2OTMwMzc1MzE3NjA2Mzc2NDg0MDM2NDQ1NjE3Njc1NzgxMjUsIDAuOTIxMjgyNzk4ODMzODE5MjQ5NzUwODMxNjU5MTg0NzY4Nzk1OTY3MTAyMDUwNzgxMjUsIDAuOTc2Njc2Mzg0ODM5NjUwMTM1NzM4NTA5MTA2ODg2MzQwMzA1MjA5MTU5ODUxMDc0MjE4NzUsIDAuOTk3MDg0NTQ4MTA0OTU2MjgwODQ1MTAxNDQ2MTc1MjQ5MjkzNDQ2NTQwODMyNTE5NTMxMjUsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDAuMTE1MDAwMDAwMDAwMDAwMDA0OTk2MDAzNjEwODEzMjA0NDMxOTA2MzQyNTA2NDA4NjkxNDA2MjUpLCAoMC4xMjM0MjA3OTY4OTAxODQ1OTE5ODczNDk0NDk0ODIyODA3NjEwMDM0OTQyNjI2OTUzMTI1LCAwLjExNTAwMDAwMDAwMDAwMDAwNDk5NjAwMzYxMDgxMzIwNDQzMTkwNjM0MjUwNjQwODY5MTQwNjI1KSwgKDAuMzM1Mjc2OTY3OTMwMDI5MDkwNTkyMTE0NDcxMjkyMDA2NzgzMTg3Mzg5MzczNzc5Mjk2ODc1LCAwLjEwNTA3MzYxNDA2MTY4OTc0NjI2ODUxMzA5MDM5OTIxMDM0MTI3NDczODMxMTc2NzU3ODEyNSksICgwLjYwNjQxMzk5NDE2OTA5NjEzNzczMTg1NTgzMzQwODE4OTkzNzQ3MjM0MzQ0NDgyNDIxODc1LCAwLjA5OTMwODY2ODY4OTc2NTQ1NTgwNTk0MDA2NDIzNzgwMjI4OTQyNjMyNjc1MTcwODk4NDM3NSksICgwLjc5MDA4NzQ2MzU1Njg1MTMzMjY2ODg4NDQyNDQ5MjcxNjc4OTI0NTYwNTQ2ODc1LCAwLjA5MTE5NjU0MTMxNTM3NzM0MTMxOTA3MDU4MDk5Mzg2NjMxNTExMTUxNzkwNjE4ODk2NDg0Mzc1KSwgKDAuOTAzNzkw",
+        "MDg3NDYzNTU2ODIzNzk5MTM3ODczNzIwNjEwNTE0MjgzMTgwMjM2ODE2NDA2MjUsIDAuMDg1ODgxMzY1NDM3MzMyMDc0NTA4MzQ3NTQ1ODE1OTIyNzg1NTUwMzU1OTExMjU0ODgyODEyNSksICgwLjk2NTAxNDU3NzI1OTQ3NTI1OTExODkxNDg5MTU4NzMzNzQ3ODk5NTMyMzE4MTE1MjM0Mzc1LCAwLjA4NDI3NTA5MTEwOTQxNDc5MzA4OTA5NDA3NTYzOTg3NzcwMTE3ODE5MzA5MjM0NjE5MTQwNjI1KSwgKDAuOTkxMjUzNjQ0MzE0ODY4ODQyNTM1MzA0MzM4NTI1NzQ3ODgwMzM5NjIyNDk3NTU4NTkzNzUsIDAuMDg0MDE3ODk4MDc0MTg4MzE1NzkzNDQyNDI3NTQ4MTQzMzE0MTk3NjU5NDkyNDkyNjc1NzgxMjUpLCAoMC45OTkwMjgxODI3MDE2NTIwNTY2MDc1OTk2NjEyMTk4NjUwODM2OTQ0NTgwMDc4MTI1LCAwLjA4NDAwMDIyMzU0MjMxNDUzOTM2MDAyMDgzMDgyNzEyNDg4MjQ4OTQ0MjgyNTMxNzM4MjgxMjUpLCAoMSwgMC4wODQwMDAwMDAwMDAwMDAwMDUyMTgwNDgyMTU3MzgyMzU3Mzk5OTEwNjg4NDAwMjY4NTU0Njg3NSldIGlkcyBbImN2LTAiLCAiY3YtMSIsICJjdi0yIiwgImN2LTMiLCAiY3YtNCIsICJjdi01IiwgImN2LTYiLCAiY3YtNyIsICJjdi04IiwgImN2LTkiXSB9CiAgcHJvZmlsZXMgewogICAgcHJvZmlsZSAiY2Zkdy1nbGlkZS1yb290LTExNSIgewogICAgICB1cHBlciBjdiB7IGRlZ3JlZSA1IGtub3RzIFswLCAwLCAwLCAwLCAwLCAwLCAwLjE0Mjg1NzE0Mjg1NzE0Mjg1LCAwLjI4NTcxNDI4NTcxNDI4NTcsIDAuNDI4NTcxNDI4NTcx",
+        "NDI4NTUsIDAuNTcxNDI4NTcxNDI4NTcxNCwgMC43MTQyODU3MTQyODU3MTQzLCAwLjg1NzE0Mjg1NzE0Mjg1NzEsIDEsIDEsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDApLCAoMCwgMC4wMDQyMTQyNDgwOTc1ODczMDMpLCAoMC4wMDQwODE2MzI2NTMwNjEyMjQsIDAuMDEyNjQyODIwMjM2NjgzMjE3KSwgKDAuMDIyNDQ4OTc5NTkxODM2NzMzLCAwLjAyNTU0MTU1NTE4MjgyOTk4OCksICgwLjA3MTQyODU3MTQyODU3MTQyLCAwLjA0NDI5MTYwNDA4MTgyMjAxKSwgKDAuMTczNDY5Mzg3NzU1MTAyMDQsIDAuMDY5NDU0NDQ0MjQ5MjAwOTEpLCAoMC4zMTYzMjY1MzA2MTIyNDQ5LCAwLjA4NjY5ODIwMzQ4MzEzODgxKSwgKDAuNSwgMC4wNzY3Nzg5NjM0NzAxMTcxNSksICgwLjY3OTU5MTgzNjczNDY5MzgsIDAuMDQwOTQxODkwMDM4Mzk5OTMpLCAoMC44MzI2NTMwNjEyMjQ0ODk4LCAwLjAxNDMxMTkwNTg0NjQ3ODI3MSksICgwLjk0Mjg1NzE0Mjg1NzE0MjgsIDAuMDAzNDcxNTYwMjc2ODU3MjcxMyksICgxLCAwKV0gaWRzIFsiY3YtMCIsICJjdi0xIiwgImN2LTIiLCAiY3YtMyIsICJjdi00IiwgImN2LTUiLCAiY3YtNiIsICJjdi03IiwgImN2LTgiLCAiY3YtOSIsICJjdi0xMCIsICJjdi0xMSJdIH0KICAgICAgbG93ZXIgY3YgeyBkZWdyZWUgNSBrbm90cyBbMCwgMCwgMCwgMCwgMCwgMCwgMC4xNDI4NTcxNDI4NTcxNDI4NSwgMC4yODU3MTQyODU3MTQyODU3LCAwLjQyODU3MTQyODU3MTQyODU1LCAwLjU3MTQyODU3MTQyODU3MTQsIDAuNzE0Mjg1NzE0",
+        "Mjg1NzE0MywgMC44NTcxNDI4NTcxNDI4NTcxLCAxLCAxLCAxLCAxLCAxLCAxXSBwb2ludHMgWygwLCAwKSwgKDAsIC0wLjAwMzA3MDYyMTE0MTQyMjA3OCksICgwLjAwNDA4MTYzMjY1MzA2MTIyNCwgLTAuMDA5MjE2MTI2ODQzNDE3NTQyKSwgKDAuMDIyNDQ4OTc5NTkxODM2NzMzLCAtMC4wMTgyMTQxNTc3NTM1MTI0ODcpLCAoMC4wNzE0Mjg1NzE0Mjg1NzE0MiwgLTAuMDI4OTM0NDMxNDI5NDMzOTE2KSwgKDAuMTczNDY5Mzg3NzU1MTAyMDQsIC0wLjAzNzkwODU3NTUxOTYyNzk4NiksICgwLjMxNjMyNjUzMDYxMjI0NDksIC0wLjA0MDUyOTYzNTM3NDkxMTUzKSwgKDAuNSwgLTAuMDMzNjk1MTA0NTAzOTM0MyksICgwLjY3OTU5MTgzNjczNDY5MzgsIC0wLjAxOTQ3NjI4ODQ2NTczMTI3OCksICgwLjgzMjY1MzA2MTIyNDQ4OTgsIC0wLjAwODU1NDYzNDg0MTQyMDcyMyksICgwLjk0Mjg1NzE0Mjg1NzE0MjgsIC0wLjAwMjU1NjIwNzc4Nzc1MDY3NyksICgxLCAwKV0gaWRzIFsiY3YtMCIsICJjdi0xIiwgImN2LTIiLCAiY3YtMyIsICJjdi00IiwgImN2LTUiLCAiY3YtNiIsICJjdi03IiwgImN2LTgiLCAiY3YtOSIsICJjdi0xMCIsICJjdi0xMSJdIH0KICAgICAgY2xvc3VyZSBjbG9zZWQKICAgICAgcHJvdmVuYW5jZSAiZ2VuOmNmZHctZ2xpZGUtcm9vdC0xMTUiCiAgICB9CiAgICBwcm9maWxlICJjZmR3LXN1cmYtMTA1IiB7CiAgICAgIHVwcGVyIGN2IHsgZGVncmVlIDUga25vdHMgWzAsIDAsIDAsIDAsIDAsIDAsIDAuMiwgMC40LCAwLjYsIDAuOCwg",
+        "MSwgMSwgMSwgMSwgMSwgMV0gcG9pbnRzIFsoMCwgMCksICgwLCAwLjAwNjg1MTIzMjY0MzQ2NTkxNSksICgwLjAwODAwMDAwMDAwMDAwMDAwMiwgMC4wMjA3MDQzODA5MTExODIxNjYpLCAoMC4wNDQsIDAuMDQxMjA0Mzg0OTk3MDA0OTMpLCAoMC4xNCwgMC4wNzA2MDA1MTI1NzU2NzE1NiksICgwLjM0LCAwLjA5MDAwMzgyOTQzMjU2NTA3KSwgKDAuNTY0LCAwLjA2MzU4NjkwMTM4NTc4MTY5KSwgKDAuNzY4LCAwLjAyODYzMTU4NTg5ODE5MDg1KSwgKDAuOTE5OTk5OTk5OTk5OTk5OSwgMC4wMDgzNDEyNzY2NTk1MjM1NzYpLCAoMSwgMCldIGlkcyBbImN2LTAiLCAiY3YtMSIsICJjdi0yIiwgImN2LTMiLCAiY3YtNCIsICJjdi01IiwgImN2LTYiLCAiY3YtNyIsICJjdi04IiwgImN2LTkiXSB9CiAgICAgIGxvd2VyIGN2IHsgZGVncmVlIDUga25vdHMgWzAsIDAsIDAsIDAsIDAsIDAsIDAuMiwgMC40LCAwLjYsIDAuOCwgMSwgMSwgMSwgMSwgMSwgMV0gcG9pbnRzIFsoMCwgMCksICgwLCAtMC4wMDQ0NjQ1NDU0MjE5MzY0OTYpLCAoMC4wMDgwMDAwMDAwMDAwMDAwMDIsIC0wLjAxMzQ1NTc3NjY1MTE5MDkpLCAoMC4wNDQsIC0wLjAyNTkyMTAyOTgwNzA0MTAzKSwgKDAuMTQsIC0wLjAzNjkwOTEzNzk5NDcwMjYyKSwgKDAuMzQsIC0wLjAyNTk4NjYxODA0MTQyOTUyNiksICgwLjU2NCwgLTAuMDA1MTI0Njc5NzA2ODU0NTI2KSwgKDAuNzY4LCAtMC4wMDAxNDk1MDA1NDg1NzkyOTU3MyksICgwLjkxOTk5OTk5OTk5OTk5OTksIDAuMDAxMjAzMDgwMDQ5MTU2",
+        "NzI0NSksICgxLCAwKV0gaWRzIFsiY3YtMCIsICJjdi0xIiwgImN2LTIiLCAiY3YtMyIsICJjdi00IiwgImN2LTUiLCAiY3YtNiIsICJjdi03IiwgImN2LTgiLCAiY3YtOSJdIH0KICAgICAgY2xvc3VyZSBjbG9zZWQKICAgICAgcHJvdmVuYW5jZSAiZ2VuOmNmZHctc3VyZi0xMDUiCiAgICB9CiAgICBwcm9maWxlICJjZmR3LXRpcC1yYW1wLTA4NCIgewogICAgICB1cHBlciBjdiB7IGRlZ3JlZSA1IGtub3RzIFswLCAwLCAwLCAwLCAwLCAwLCAwLjE2NjY2NjY2NjY2NjY2NjY2LCAwLjMzMzMzMzMzMzMzMzMzMzMsIDAuNSwgMC42NjY2NjY2NjY2NjY2NjY2LCAwLjgzMzMzMzMzMzMzMzMzMzQsIDEsIDEsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDApLCAoMCwgMC4wMDM4Njg5NTY4Mjk1MzAzNTMpLCAoMC4wMDU1NTU1NTU1NTU1NTU1NTUsIDAuMDExNTk0OTg1NTUyNTYxNTI1KSwgKDAuMDMwNTU1NTU1NTU1NTU1NTU4LCAwLjAyMzUwNjAxMzUxMjgxOTAxKSwgKDAuMDk3MjIyMjIyMjIyMjIyMjEsIDAuMDQxMTYyNTc4OTAxODY1Njg1KSwgKDAuMjM2MTExMTExMTExMTExMSwgMC4wNjA2ODI1OTIwNjI5OTkxNCksICgwLjQzMDU1NTU1NTU1NTU1NTUsIDAuMDYwMTQwMzAxNjkxMDgwMzQ2KSwgKDAuNjMwNTU1NTU1NTU1NTU1NCwgMC4wMzQ4NDQ3NTQ3NjM1OTcwMjUpLCAoMC44MDU1NTU1NTU1NTU1NTU2LCAwLjAxMjczMzcxODA0NjYyOTY2NSksICgwLjkzMzMzMzMzMzMzMzMzMzMsIDAuMDAzMDA2ODcwNDIxMDA0NzEyNSksICgxLCAwKV0gaWRzIFsi",
+        "Y3YtMCIsICJjdi0xIiwgImN2LTIiLCAiY3YtMyIsICJjdi00IiwgImN2LTUiLCAiY3YtNiIsICJjdi03IiwgImN2LTgiLCAiY3YtOSIsICJjdi0xMCJdIH0KICAgICAgbG93ZXIgY3YgeyBkZWdyZWUgNSBrbm90cyBbMCwgMCwgMCwgMCwgMCwgMCwgMC4xNjY2NjY2NjY2NjY2NjY2NiwgMC4zMzMzMzMzMzMzMzMzMzMzLCAwLjUsIDAuNjY2NjY2NjY2NjY2NjY2NiwgMC44MzMzMzMzMzMzMzMzMzM0LCAxLCAxLCAxLCAxLCAxLCAxXSBwb2ludHMgWygwLCAwKSwgKDAsIC0wLjAwMjgwMTAwNDc1Mjc5Mjk5MTcpLCAoMC4wMDU1NTU1NTU1NTU1NTU1NTUsIC0wLjAwODM5Nzc2NzMyNTMzMzQ0OCksICgwLjAzMDU1NTU1NTU1NTU1NTU1OCwgLTAuMDE2NTcxMDA0OTY4MjIwOTI0KSwgKDAuMDk3MjIyMjIyMjIyMjIyMjEsIC0wLjAyNjAyOTE1Nzk0MTAwNjAzNCksICgwLjIzNjExMTExMTExMTExMTEsIC0wLjAzMTA0Njg0NzY1ODMwNDcwNSksICgwLjQzMDU1NTU1NTU1NTU1NTUsIC0wLjAyNTIwMDcwMTY4ODY3MzcxNCksICgwLjYzMDU1NTU1NTU1NTU1NTQsIC0wLjAxNDM0MzYxNTczNDg0ODY5OCksICgwLjgwNTU1NTU1NTU1NTU1NTYsIC0wLjAwNjY2MTYzNTc2MzUwNjUyNCksICgwLjkzMzMzMzMzMzMzMzMzMzMsIC0wLjAwMTk0MDY1NzczMzg5NDYzMjMpLCAoMSwgMCldIGlkcyBbImN2LTAiLCAiY3YtMSIsICJjdi0yIiwgImN2LTMiLCAiY3YtNCIsICJjdi01IiwgImN2LTYiLCAiY3YtNyIsICJjdi04IiwgImN2LTkiLCAiY3YtMTAiXSB9CiAgICAgIGNs",
+        "b3N1cmUgY2xvc2VkCiAgICAgIHByb3ZlbmFuY2UgImdlbjpjZmR3LXRpcC1yYW1wLTA4NCIKICAgIH0KICB9CiAgc2VjdGlvbnMgeyBhdCByb290IHByb2ZpbGUgImNmZHctZ2xpZGUtcm9vdC0xMTUiIGF0IDU1JSBwcm9maWxlICJjZmR3LXN1cmYtMTA1IiBhdCB0aXAgcHJvZmlsZSAiY2Zkdy10aXAtcmFtcC0wODQiIH0KICB0aXAgb3Blbgp9Cg=="
+      ]
+    },
+    {
+      "paretoRank": 2,
+      "feasible": true,
+      "refusalCode": null,
+      "refusalReason": null,
+      "candidateSlug": "reflex-surf-hybrid-glide",
+      "candidateId": "d5ef025c03008bb3",
+      "archetypeTitle": "Reflex Surf-Hybrid Glide",
+      "stations": [
+        {
+          "stationLabel": "root",
+          "etaOverride": 0,
+          "profileId": "cfdw-surf-118",
+          "thicknessRatio": 0.118
+        },
+        {
+          "stationLabel": "55%",
+          "etaOverride": 0.55,
+          "profileId": "cfdw-surf-105",
+          "thicknessRatio": 0.102
+        },
+        {
+          "stationLabel": "tip",
+          "etaOverride": 1,
+          "profileId": "cfdw-tip-ramp-084",
+          "thicknessRatio": 0.084
+        }
+      ],
+      "planformOutline": 3,
+      "archFamily": 1,
+      "weightedDragN": 42.38606752637634,
+      "weightedDragNcrit2N": 42.38606752637634,
+      "weightedDragNcrit4N": 39.80207215980551,
+      "effectiveDragWithTrimN": 42.38606752637634,
+      "criticalCavitationSpeedKn": 20.168826438973795,
+      "maxDeflectionPercentSpan": null,
+      "tier1Screens": [
+        {
+          "stationLabel": "root",
+          "eta": 0,
+          "profileId": "cfdw-surf-118",
+          "localReynolds": 696850.4838435106,
+          "clAt2Deg": 0.5450604573327317,
+          "cdNcrit2": 0.008683906592689186,
+          "cdNcrit4": 0.008043191394794827,
+          "ncritSpreadPct": 7.965932506703739,
+          "minAnalysisConfidence": 0.9650941505392899,
+          "maxSuctionNegCp": 2.1397876540273053,
+          "insideAdmittedReBracket": true,
+          "warnings": [
+            "SuctionPeakExceedsSigmaAtVMax (K3D-SEC-09)"
+          ]
+        },
+        {
+          "stationLabel": "55%",
+          "eta": 0.55,
+          "profileId": "cfdw-surf-105",
+          "localReynolds": 645595.5335909061,
+          "clAt2Deg": 0.4991432846538861,
+          "cdNcrit2": 0.008434791085516341,
+          "cdNcrit4": 0.007684777863842756,
+          "ncritSpreadPct": 9.759725459371213,
+          "minAnalysisConfidence": 0.9635571582155612,
+          "maxSuctionNegCp": 2.4370724633649936,
+          "insideAdmittedReBracket": true,
+          "warnings": [
+            "SuctionPeakExceedsSigmaAtVMax (K3D-SEC-09)"
+          ]
+        },
+        {
+          "stationLabel": "tip",
+          "eta": 1,
+          "profileId": "cfdw-tip-ramp-084",
+          "localReynolds": 426820.9213541503,
+          "clAt2Deg": 0.34641336521846666,
+          "cdNcrit2": 0.007600368234206776,
+          "cdNcrit4": 0.006780006226074005,
+          "ncritSpreadPct": 12.099723522050594,
+          "minAnalysisConfidence": 0.9614736352138363,
+          "maxSuctionNegCp": 3.705131014585695,
+          "insideAdmittedReBracket": true,
+          "warnings": [
+            "NcritSpreadAbove12Pct",
+            "SuctionPeakExceedsSigmaAtVMax (K3D-SEC-09)"
+          ]
+        }
+      ],
+      "proxies": {
+        "rollDampingClp": -0.950239969876451,
+        "rollSideslipClBeta": 0.11417361662426828,
+        "tipSubmergence25DegOverChord": 2.3768435012812223,
+        "maxSuctionNegCpAlpha0To6": 3.4437218697877467,
+        "outerPanelClAtVMax": 0.024109530871783788,
+        "fuselageTrimDragN": null,
+        "fuselageTrimProvenance": "not applied",
+        "screeningTag": "Tier2ScreeningProxy"
+      },
+      "guardVerdict": {
+        "passed": true,
+        "minAnalysisConfidence": 0.9571982997977773,
+        "ncritSpreadPct": 6.4921126623660985,
+        "outerPanelClAtVMax": 0.024109530871783788,
+        "maxSuctionNegCp": 3.4437218697877467,
+        "minSigmaAtVMax": 2.0179977596655805,
+        "failures": [],
+        "warnings": [
+          "Suction-peak air-dam advisory: max(-Cp_min) 3.44 exceeds sigma(V_max) 2.02 (K3D-SEC-09)."
+        ]
+      },
+      "ruleCitations": [
+        {
+          "ruleId": "K3D-SEC-02",
+          "title": "Mid-span cavitation-bucket and cruise L/D section",
+          "category": 0,
+          "rationale": "Mid-span generates the majority of lift and sets cruise L/D and cavitation speed using an 8.5-11% bucket section screened across Ncrit 2 and 4.",
+          "sourceRef": "docs/knowledge/hydrofoil-3d-wing-optimization/principles-and-physics.md#K3D-SEC-02",
+          "confidence": 0
+        },
+        {
+          "ruleId": "K3D-SEC-08",
+          "title": "Unloading aft camber for fuselage system trim",
+          "category": 0,
+          "rationale": "Forward-balanced or lightly reflexed trailing camber limits |Cm0| and reduces stabilizer trim-drag penalty on compact 560-700 mm fuselages.",
+          "sourceRef": "docs/knowledge/hydrofoil-3d-wing-optimization/principles-and-physics.md#K3D-SEC-08",
+          "confidence": 2
+        },
+        {
+          "ruleId": "K3D-PLAN-03",
+          "title": "Taper ratio and tip-Reynolds floor enforcement",
+          "category": 1,
+          "rationale": "High taper reduces root bending moment and roll inertia, bounded by tip Reynolds number and the physical minimum tip chord.",
+          "sourceRef": "docs/knowledge/hydrofoil-3d-wing-optimization/principles-and-physics.md#K3D-PLAN-03",
+          "confidence": 0
+        },
+        {
+          "ruleId": "K3D-ARCH-01",
+          "title": "Dihedral versus anhedral roll-sideslip response",
+          "category": 2,
+          "rationale": "Positive dihedral increases restoring roll stability, while anhedral loosens rail-to-rail carving and keeps tips deeper during banked turns.",
+          "sourceRef": "docs/knowledge/hydrofoil-3d-wing-optimization/principles-and-physics.md#K3D-ARCH-01",
+          "confidence": 0
+        },
+        {
+          "ruleId": "K3D-TWIST-02",
+          "title": "High-speed negative tip-lift and lower-surface guard",
+          "category": 3,
+          "rationale": "Bound total washout so outer strips stay at positive local Cl at V_max and avoid pressure-side suction spikes and inverted tip drag.",
+          "sourceRef": "docs/knowledge/hydrofoil-3d-wing-optimization/principles-and-physics.md#K3D-TWIST-02",
+          "confidence": 0
+        }
+      ],
+      "sourceBlake3": "1a766834bd8e78fcbf889c59f3467e91df0c473a1a973b20d71839272dd0b6c7",
+      "surfaceHash": "1cc6cb11dbc63c395893db74b3daad84fb9b4635f225c0757c701d4fc98fd881",
+      "foilDslBase64Chunks": [
+        "Zm9pbGRzbCAiNC4zIgpmb2lsICJSZWZsZXggU3VyZi1IeWJyaWQgR2xpZGUiIHsKICB1bml0cyBtCiAgaGFsZl9zcGFuIDAuNTUwMDAwMDAwMDAwMDAwMDQ0NDA4OTIwOTg1MDA2MjYxNjE2OTQ1MjY2NzIzNjMyODEyNSBtCiAgZXZhbHVhdG9yICJjZmR3LWN2IiAiMiIKICBzeW1tZXRyeSBtaXJyb3JfeQogIHBsYW5mb3JtIHsKICAgIGxlYWRpbmcgY3YgeyBkZWdyZWUgMyBrbm90cyBbMCwgMCwgMCwgMCwgMC41NzgxMjUsIDAuODc1LCAwLjk4NDM3NSwgMSwgMSwgMSwgMV0gcG9pbnRzIFsoMCwgMCksICgwLjE5MjcwODMzMzMzMzMzMzM0MjU4NTE5MTg3MTg3NjMwNDUwMzUzMDI2MzkwMDc1NjgzNTkzNzUsIDApLCAoMC40ODQzNzUsIDAuMDExMzkxNTAxNDgzNTcwMzg2OTE1NjAwMjgwOTg1OTI3MzgzODgxMDYyMjY5MjEwODE1NDI5Njg3NSksICgwLjgxMjUsIDAuMDI2OTU0OTUxNTE1OTU3NDIwNDQ5MjU0MzAwMzY1MjgyNjg4Mjg5ODgwNzUyNTYzNDc2NTYyNSksICgwLjk1MzEyNSwgMC4wMzUzNDk3NTc0NTgzNzk5MTk4Mzg4ODY3MDY4ODQyOTU1NjMyMTM1MjcyMDI2MDYyMDExNzE4NzUpLCAoMC45OTQ3OTE2NjY2NjY2NjY2Mjk2NTkyMzI1MTI0OTQ3ODE5ODU4Nzg5NDQzOTY5NzI2NTYyNSwgMC4wMzg4NzkzNzkzMzU1Mjg3Mjg0MzQxMjM3MzUyNjkxNjc4MDk3NDcxNTk0ODEwNDg1ODM5ODQzNzUpLCAoMSwgMC4wMzk5NzA4MTg2MzI4MDk3MDU2NTA1NTQ4MzIzNDU3MzMzMDI2NDUzODUyNjUzNTAzNDE3OTY4NzUpXSBpZHMgWyJjdi0wIiwgImN2",
+        "LTEiLCAiY3YtMiIsICJjdi0zIiwgImN2LTQiLCAiY3YtNSIsICJjdi02Il0gfQogICAgdHJhaWxpbmcgY3YgeyBkZWdyZWUgMyBrbm90cyBbMCwgMCwgMCwgMCwgMC41NzgxMjUsIDAuODc1LCAwLjk4NDM3NSwgMSwgMSwgMSwgMV0gcG9pbnRzIFsoMCwgMC4xMTUwNjEwNTgzNDQ2NDA0MjExNDcxNzU4NTcxODYwODQ2MTMyMDQwMDIzODAzNzEwOTM3NSksICgwLjE5MjcwODMzMzMzMzMzMzM0MjU4NTE5MTg3MTg3NjMwNDUwMzUzMDI2MzkwMDc1NjgzNTkzNzUsIDAuMTE1MDYxMDU4MzQ0NjQwNDIxMTQ3MTc1ODU3MTg2MDg0NjEzMjA0MDAyMzgwMzcxMDkzNzUpLCAoMC40ODQzNzUsIDAuMTIyNTQyMjg1NTU2MzIwNzI2MzkxODEwMTgzMDMxMzM4OTY1NTIwMjYyNzE4MjAwNjgzNTkzNzUpLCAoMC44MTI1LCAwLjEyMjcxNDYzMzU3OTM1MDAyOTgwMTcwMjI0ODczMjkwODYyODg4MDk3NzYzMDYxNTIzNDM3NSksICgwLjk1MzEyNSwgMC4xMTc2MTQyMjkyMzIxNjQxMzU4Mjk5MTg5MDUwNzQwMDk2NzE4MDcyODkxMjM1MzUxNTYyNSksICgwLjk5NDc5MTY2NjY2NjY2NjYyOTY1OTIzMjUxMjQ5NDc4MTk4NTg3ODk0NDM5Njk3MjY1NjI1LCAwLjExMjk3NjE4MjQwOTYzMDc1NDMxMDgyNTI5NTc2MDg3ODM2MTc2MTU2OTk3NjgwNjY0MDYyNSksICgxLCAwLjExMDQ0NTcxNjg2ODkwMTk3NzQ4MDk4Nzg1MjY4NjY2Njg4MzUyODIzMjU3NDQ2Mjg5MDYyNSldIGlkcyBbImN2LTAiLCAiY3YtMSIsICJjdi0yIiwgImN2LTMiLCAiY3YtNCIsICJjdi01IiwgImN2LTYi",
+        "XSB9CiAgfQogIGRpaGVkcmFsIGN2IHsgZGVncmVlIDMga25vdHMgWzAsIDAsIDAsIDAsIDAuMzcwMjYyMzkwNjcwNTUzNzc1OTYyMDQ4MzQ4NDQ2ODQyMjgzMDEwNDgyNzg4MDg1OTM3NSwgMC42MzU1Njg1MTMxMTk1MzM0NDAzMDMxNDM4MzQxNzEzNTEwNDUzNzAxMDE5Mjg3MTA5Mzc1LCAwLjgxMzQxMTA3ODcxNzIwMTE5NjkzMDM3NTMxNzYwNjM3NjQ4NDAzNjQ0NTYxNzY3NTc4MTI1LCAwLjkyMTI4Mjc5ODgzMzgxOTI0OTc1MDgzMTY1OTE4NDc2ODc5NTk2NzEwMjA1MDc4MTI1LCAwLjk3NjY3NjM4NDgzOTY1MDEzNTczODUwOTEwNjg4NjM0MDMwNTIwOTE1OTg1MTA3NDIxODc1LCAwLjk5NzA4NDU0ODEwNDk1NjI4MDg0NTEwMTQ0NjE3NTI0OTI5MzQ0NjU0MDgzMjUxOTUzMTI1LCAxLCAxLCAxLCAxXSBwb2ludHMgWygwLCAwKSwgKDAuMTIzNDIwNzk2ODkwMTg0NTkxOTg3MzQ5NDQ5NDgyMjgwNzYxMDAzNDk0MjYyNjk1MzEyNSwgMCksICgwLjMzNTI3Njk2NzkzMDAyOTA5MDU5MjExNDQ3MTI5MjAwNjc4MzE4NzM4OTM3Mzc3OTI5Njg3NSwgLTAuMDAxOTY0OTM3MjM5NzU5NjIzNTQ2Nzc1MzgwMDIwNzkwMTgwNDI0MjI4MzEwNTg1MDIxOTcyNjU2MjUpLCAoMC42MDY0MTM5OTQxNjkwOTYxMzc3MzE4NTU4MzM0MDgxODk5Mzc0NzIzNDM0NDQ4MjQyMTg3NSwgLTAuMDEwMjEyODg1NzU1NzM5OTM3MzE1NzExNDI5NzMyODAwNzUyMzkwMTc2MDU3ODE1NTUxNzU3ODEyNSksICgwLjc5MDA4NzQ2MzU1Njg1MTMzMjY2ODg4NDQyNDQ5MjcxNjc4OTI0NTYw",
+        "NTQ2ODc1LCAtMC4wMTk0NTczNjA2MDI2ODMyNzgyMTY3NjIzNzQ3NjgyMjI3OTg1OTMzNDIzMDQyMjk3MzYzMjgxMjUpLCAoMC45MDM3OTAwODc0NjM1NTY4MjM3OTkxMzc4NzM3MjA2MTA1MTQyODMxODAyMzY4MTY0MDYyNSwgLTAuMDI2NjYwNDA3NzIzMDkwNzE5Nzk0ODQ1MDcxNTMzMDE4MTk5MjYxMjc3OTE0MDQ3MjQxMjEwOTM3NSksICgwLjk2NTAxNDU3NzI1OTQ3NTI1OTExODkxNDg5MTU4NzMzNzQ3ODk5NTMyMzE4MTE1MjM0Mzc1LCAtMC4wMzEwMDc4Mzc1Njc5OTAyNDE1NDUxNTcyMDM5NzI4NDg5NDcxNTk5NDU5NjQ4MTMyMzI0MjE4NzUpLCAoMC45OTEyNTM2NDQzMTQ4Njg4NDI1MzUzMDQzMzg1MjU3NDc4ODAzMzk2MjI0OTc1NTg1OTM3NSwgLTAuMDMyOTcxNDkzMDc1MjY4NzU0MDU4MjcxMjY5OTY4ODI3MjU1MDcwMjA5NTAzMTczODI4MTI1KSwgKDAuOTk5MDI4MTgyNzAxNjUyMDU2NjA3NTk5NjYxMjE5ODY1MDgzNjk0NDU4MDA3ODEyNSwgLTAuMDMzNTY0ODkzODY3ODE2MzEwMjkxMTA3ODM5NzAyODE3NzI3ODExNjM0NTQwNTU3ODYxMzI4MTI1KSwgKDEsIC0wLjAzMzYzOTQ0MTA4Mjc2NjM2OTIzOTgyMDM5MjA2NzQ4NTk1NDYxMjQ5MzUxNTAxNDY0ODQzNzUpXSBpZHMgWyJjdi0wIiwgImN2LTEiLCAiY3YtMiIsICJjdi0zIiwgImN2LTQiLCAiY3YtNSIsICJjdi02IiwgImN2LTciLCAiY3YtOCIsICJjdi05Il0gfQogIHR3aXN0IGN2IHsgZGVncmVlIDMga25vdHMgWzAsIDAsIDAsIDAsIDAuMzcwMjYyMzkwNjcwNTUzNzc1OTYyMDQ4",
+        "MzQ4NDQ2ODQyMjgzMDEwNDgyNzg4MDg1OTM3NSwgMC42MzU1Njg1MTMxMTk1MzM0NDAzMDMxNDM4MzQxNzEzNTEwNDUzNzAxMDE5Mjg3MTA5Mzc1LCAwLjgxMzQxMTA3ODcxNzIwMTE5NjkzMDM3NTMxNzYwNjM3NjQ4NDAzNjQ0NTYxNzY3NTc4MTI1LCAwLjkyMTI4Mjc5ODgzMzgxOTI0OTc1MDgzMTY1OTE4NDc2ODc5NTk2NzEwMjA1MDc4MTI1LCAwLjk3NjY3NjM4NDgzOTY1MDEzNTczODUwOTEwNjg4NjM0MDMwNTIwOTE1OTg1MTA3NDIxODc1LCAwLjk5NzA4NDU0ODEwNDk1NjI4MDg0NTEwMTQ0NjE3NTI0OTI5MzQ0NjU0MDgzMjUxOTUzMTI1LCAxLCAxLCAxLCAxXSBwb2ludHMgWygwLCAwKSwgKDAuMTIzNDIwNzk2ODkwMTg0NTkxOTg3MzQ5NDQ5NDgyMjgwNzYxMDAzNDk0MjYyNjk1MzEyNSwgMCksICgwLjMzNTI3Njk2NzkzMDAyOTA5MDU5MjExNDQ3MTI5MjAwNjc4MzE4NzM4OTM3Mzc3OTI5Njg3NSwgLTAuMDIzMzY0NjgzNTU2MTI4MDQzNTk1NTU2Njc1ODgyMTA3ODExMDQ4NjI2ODk5NzE5MjM4MjgxMjUpLCAoMC42MDY0MTM5OTQxNjkwOTYxMzc3MzE4NTU4MzM0MDgxODk5Mzc0NzIzNDM0NDQ4MjQyMTg3NSwgLTAuMTIxNDM5NDIyNjE4Mzc0NTA5NTc3MDY2MDc4MjM2Mzg0NzgyOTQwMTQ5MzA3MjUwOTc2NTYyNSksICgwLjc5MDA4NzQ2MzU1Njg1MTMzMjY2ODg4NDQyNDQ5MjcxNjc4OTI0NTYwNTQ2ODc1LCAtMC4yMzEzNjM2NjA5NDU2MTk4MDM0NDQwMTc3NDgwMDY0NDQ4OTAwNTIwODAxNTQ0MTg5NDUzMTI1KSwgKDAuOTAzNzkwMDg3NDYz",
+        "NTU2ODIzNzk5MTM3ODczNzIwNjEwNTE0MjgzMTgwMjM2ODE2NDA2MjUsIC0wLjMxNzAxMzY4MjMzMTk0NTMyMzQyMjY3MjgwMDAwNjY5NDE2MDQwMTgyMTEzNjQ3NDYwOTM3NSksICgwLjk2NTAxNDU3NzI1OTQ3NTI1OTExODkxNDg5MTU4NzMzNzQ3ODk5NTMyMzE4MTE1MjM0Mzc1LCAtMC4zNjg3MDgxMTg0NDU4Mjg2ODA4ODY5MzMxNzA3NjgzMTU5MDM4NDI0NDkxODgyMzI0MjE4NzUpLCAoMC45OTEyNTM2NDQzMTQ4Njg4NDI1MzUzMDQzMzg1MjU3NDc4ODAzMzk2MjI0OTc1NTg1OTM3NSwgLTAuMzkyMDU3NTYxMTcyMjY1NzAwNTY2NDQxNjM3NDIwMjExOTE4NjUyMDU3NjQ3NzA1MDc4MTI1KSwgKDAuOTk5MDI4MTgyNzAxNjUyMDU2NjA3NTk5NjYxMjE5ODY1MDgzNjk0NDU4MDA3ODEyNSwgLTAuMzk5MTEzNTczNjc5NTc4NzgxMzk0NjM5MDA4Nzk0OTExMjA1NzY4NTg1MjA1MDc4MTI1KSwgKDEsIC0wLjQwMDAwMDAwMDAwMDAwMDAyMjIwNDQ2MDQ5MjUwMzEzMDgwODQ3MjYzMzM2MTgxNjQwNjI1KV0gaWRzIFsiY3YtMCIsICJjdi0xIiwgImN2LTIiLCAiY3YtMyIsICJjdi00IiwgImN2LTUiLCAiY3YtNiIsICJjdi03IiwgImN2LTgiLCAiY3YtOSJdIH0KICB0aGlja25lc3MgY3YgeyBkZWdyZWUgMyBrbm90cyBbMCwgMCwgMCwgMCwgMC4zNzAyNjIzOTA2NzA1NTM3NzU5NjIwNDgzNDg0NDY4NDIyODMwMTA0ODI3ODgwODU5Mzc1LCAwLjYzNTU2ODUxMzExOTUzMzQ0MDMwMzE0MzgzNDE3MTM1MTA0NTM3MDEwMTkyODcxMDkzNzUsIDAuODEzNDExMDc4",
+        "NzE3MjAxMTk2OTMwMzc1MzE3NjA2Mzc2NDg0MDM2NDQ1NjE3Njc1NzgxMjUsIDAuOTIxMjgyNzk4ODMzODE5MjQ5NzUwODMxNjU5MTg0NzY4Nzk1OTY3MTAyMDUwNzgxMjUsIDAuOTc2Njc2Mzg0ODM5NjUwMTM1NzM4NTA5MTA2ODg2MzQwMzA1MjA5MTU5ODUxMDc0MjE4NzUsIDAuOTk3MDg0NTQ4MTA0OTU2MjgwODQ1MTAxNDQ2MTc1MjQ5MjkzNDQ2NTQwODMyNTE5NTMxMjUsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDAuMTE3OTk5OTk5OTk5OTk5OTkzNzgyNzUxMDYyMDk5MTIzMzczNjI3NjYyNjU4NjkxNDA2MjUpLCAoMC4xMjM0MjA3OTY4OTAxODQ1OTE5ODczNDk0NDk0ODIyODA3NjEwMDM0OTQyNjI2OTUzMTI1LCAwLjExNzk5OTk5OTk5OTk5OTk5Mzc4Mjc1MTA2MjA5OTEyMzM3MzYyNzY2MjY1ODY5MTQwNjI1KSwgKDAuMzM1Mjc2OTY3OTMwMDI5MDkwNTkyMTE0NDcxMjkyMDA2NzgzMTg3Mzg5MzczNzc5Mjk2ODc1LCAwLjEwNzQxMTg1NDk5OTEzNTcxOTY1NzEzMjg4MTM2NjEyMzkxMDk5MzMzNzYzMTIyNTU4NTkzNzUpLCAoMC42MDY0MTM5OTQxNjkwOTYxMzc3MzE4NTU4MzM0MDgxODk5Mzc0NzIzNDM0NDQ4MjQyMTg3NSwgMC4xMDEyMjIyNTIyNzU5ODYxMzUzOTQ3MDMwNjkzMjM0NDEwMTM2OTM4MDk1MDkyNzczNDM3NSksICgwLjc5MDA4NzQ2MzU1Njg1MTMzMjY2ODg4NDQyNDQ5MjcxNjc4OTI0NTYwNTQ2ODc1LCAwLjA5MjA5NjEwODk3OTc5OTUwMTM5MjgwNDQ3Mjc0MzU5MTc1OTM1Mzg3NjExMzg5MTYwMTU2MjUpLCAoMC45MDM3OTAw",
+        "ODc0NjM1NTY4MjM3OTkxMzc4NzM3MjA2MTA1MTQyODMxODAyMzY4MTY0MDYyNSwgMC4wODYxMTY1MzYxMTY5OTg1ODQ5MDQzNTg0MzgwNTI0NDA3NjA2NTcxOTEyNzY1NTAyOTI5Njg3NSksICgwLjk2NTAxNDU3NzI1OTQ3NTI1OTExODkxNDg5MTU4NzMzNzQ3ODk5NTMyMzE4MTE1MjM0Mzc1LCAwLjA4NDMwOTQ3NzQ5ODA5MTY0NTA0MjQyMTc2MDA4MTE5NzEzNTE1MDQzMjU4NjY2OTkyMTg3NSksICgwLjk5MTI1MzY0NDMxNDg2ODg0MjUzNTMwNDMzODUyNTc0Nzg4MDMzOTYyMjQ5NzU1ODU5Mzc1LCAwLjA4NDAyMDEzNTMzMzQ2MTg1MTE0NTkxOTc1MjA3MDc2NzU3MjE0OTYzNDM2MTI2NzA4OTg0Mzc1KSwgKDAuOTk5MDI4MTgyNzAxNjUyMDU2NjA3NTk5NjYxMjE5ODY1MDgzNjk0NDU4MDA3ODEyNSwgMC4wODQwMDAyNTE0ODUxMDM4NTc4NjI0OTA4ODM2OTAwNDMxMTk3MTM2NjQwNTQ4NzA2MDU0Njg3NSksICgxLCAwLjA4NDAwMDAwMDAwMDAwMDAwNTIxODA0ODIxNTczODIzNTczOTk5MTA2ODg0MDAyNjg1NTQ2ODc1KV0gaWRzIFsiY3YtMCIsICJjdi0xIiwgImN2LTIiLCAiY3YtMyIsICJjdi00IiwgImN2LTUiLCAiY3YtNiIsICJjdi03IiwgImN2LTgiLCAiY3YtOSJdIH0KICBwcm9maWxlcyB7CiAgICBwcm9maWxlICJjZmR3LXN1cmYtMTE4IiB7CiAgICAgIHVwcGVyIGN2IHsgZGVncmVlIDUga25vdHMgWzAsIDAsIDAsIDAsIDAsIDAsIDAuMTY2NjY2NjY2NjY2NjY2NjYsIDAuMzMzMzMzMzMzMzMzMzMzMywgMC41LCAwLjY2NjY2NjY2NjY2NjY2",
+        "NjYsIDAuODMzMzMzMzMzMzMzMzMzNCwgMSwgMSwgMSwgMSwgMSwgMV0gcG9pbnRzIFsoMCwgMCksICgwLCAwLjAwNjUxNzgwMzE1ODg0NjIwNiksICgwLjAwNTU1NTU1NTU1NTU1NTU1NSwgMC4wMTk1MTI4MjQ0MjE2NzAxMDMpLCAoMC4wMzA1NTU1NTU1NTU1NTU1NTgsIDAuMDM5MDkwMzY5ODI2OTgxMzQpLCAoMC4wOTcyMjIyMjIyMjIyMjIyMSwgMC4wNjUyNzU1OTA4OTk3Njc4MSksICgwLjIzNjExMTExMTExMTExMTEsIDAuMDkxNDc5NzYxNjc3NzYwNDgpLCAoMC40MzA1NTU1NTU1NTU1NTU1LCAwLjA5MDYxNzQ5MzI1NjY1NjY1KSwgKDAuNjMwNTU1NTU1NTU1NTU1NCwgMC4wNTk4MjkwNDY5NTA0NzE3KSwgKDAuODA1NTU1NTU1NTU1NTU1NiwgMC4wMjc4OTE2MjE2MDc0MTE2MzMpLCAoMC45MzMzMzMzMzMzMzMzMzMzLCAwLjAwODE0MDM5MTkyMjAwMTkwNCksICgxLCAwKV0gaWRzIFsiY3YtMCIsICJjdi0xIiwgImN2LTIiLCAiY3YtMyIsICJjdi00IiwgImN2LTUiLCAiY3YtNiIsICJjdi03IiwgImN2LTgiLCAiY3YtOSIsICJjdi0xMCJdIH0KICAgICAgbG93ZXIgY3YgeyBkZWdyZWUgNSBrbm90cyBbMCwgMCwgMCwgMCwgMCwgMCwgMC4xNjY2NjY2NjY2NjY2NjY2NiwgMC4zMzMzMzMzMzMzMzMzMzMzLCAwLjUsIDAuNjY2NjY2NjY2NjY2NjY2NiwgMC44MzMzMzMzMzMzMzMzMzM0LCAxLCAxLCAxLCAxLCAxLCAxXSBwb2ludHMgWygwLCAwKSwgKDAsIC0wLjAwNDE3OTQwMzU4NjkxNzk3MSksICgwLjAwNTU1NTU1NTU1NTU1NTU1NSwgLTAuMDEy",
+        "NTI0MDYzNzA1NDUyNzUyKSwgKDAuMDMwNTU1NTU1NTU1NTU1NTU4LCAtMC4wMjQ1MDEwNzkyMzgxNjc0MzIpLCAoMC4wOTcyMjIyMjIyMjIyMjIyMSwgLTAuMDM2OTU0NDQ2NTU1ODAyMzUpLCAoMC4yMzYxMTExMTExMTExMTExLCAtMC4wMzc2ODcwNjY5NTkyNTkwNDUpLCAoMC40MzA1NTU1NTU1NTU1NTU1LCAtMC4wMTk0MjMyMjU2MjY1Nzg0MjcpLCAoMC42MzA1NTU1NTU1NTU1NTU0LCAtMC4wMDI4NDQ4MDQwNzIwOTExMTI0KSwgKDAuODA1NTU1NTU1NTU1NTU1NiwgMC4wMDA5NzEyMjE2MDg5OTgwMDA3KSwgKDAuOTMzMzMzMzMzMzMzMzMzMywgMC4wMDExODAzMTQ5NzE2NTg2OTEpLCAoMSwgMCldIGlkcyBbImN2LTAiLCAiY3YtMSIsICJjdi0yIiwgImN2LTMiLCAiY3YtNCIsICJjdi01IiwgImN2LTYiLCAiY3YtNyIsICJjdi04IiwgImN2LTkiLCAiY3YtMTAiXSB9CiAgICAgIGNsb3N1cmUgY2xvc2VkCiAgICAgIHByb3ZlbmFuY2UgImdlbjpjZmR3LXN1cmYtMTE4IgogICAgfQogICAgcHJvZmlsZSAiY2Zkdy1zdXJmLTEwNSIgewogICAgICB1cHBlciBjdiB7IGRlZ3JlZSA1IGtub3RzIFswLCAwLCAwLCAwLCAwLCAwLCAwLjIsIDAuNCwgMC42LCAwLjgsIDEsIDEsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDApLCAoMCwgMC4wMDY4NTEyMzI2NDM0NjU5MTUpLCAoMC4wMDgwMDAwMDAwMDAwMDAwMDIsIDAuMDIwNzA0MzgwOTExMTgyMTY2KSwgKDAuMDQ0LCAwLjA0MTIwNDM4NDk5NzAwNDkzKSwgKDAuMTQsIDAuMDcwNjAwNTEyNTc1NjcxNTYp",
+        "LCAoMC4zNCwgMC4wOTAwMDM4Mjk0MzI1NjUwNyksICgwLjU2NCwgMC4wNjM1ODY5MDEzODU3ODE2OSksICgwLjc2OCwgMC4wMjg2MzE1ODU4OTgxOTA4NSksICgwLjkxOTk5OTk5OTk5OTk5OTksIDAuMDA4MzQxMjc2NjU5NTIzNTc2KSwgKDEsIDApXSBpZHMgWyJjdi0wIiwgImN2LTEiLCAiY3YtMiIsICJjdi0zIiwgImN2LTQiLCAiY3YtNSIsICJjdi02IiwgImN2LTciLCAiY3YtOCIsICJjdi05Il0gfQogICAgICBsb3dlciBjdiB7IGRlZ3JlZSA1IGtub3RzIFswLCAwLCAwLCAwLCAwLCAwLCAwLjIsIDAuNCwgMC42LCAwLjgsIDEsIDEsIDEsIDEsIDEsIDFdIHBvaW50cyBbKDAsIDApLCAoMCwgLTAuMDA0NDY0NTQ1NDIxOTM2NDk2KSwgKDAuMDA4MDAwMDAwMDAwMDAwMDAyLCAtMC4wMTM0NTU3NzY2NTExOTA5KSwgKDAuMDQ0LCAtMC4wMjU5MjEwMjk4MDcwNDEwMyksICgwLjE0LCAtMC4wMzY5MDkxMzc5OTQ3MDI2MiksICgwLjM0LCAtMC4wMjU5ODY2MTgwNDE0Mjk1MjYpLCAoMC41NjQsIC0wLjAwNTEyNDY3OTcwNjg1NDUyNiksICgwLjc2OCwgLTAuMDAwMTQ5NTAwNTQ4NTc5Mjk1NzMpLCAoMC45MTk5OTk5OTk5OTk5OTk5LCAwLjAwMTIwMzA4MDA0OTE1NjcyNDUpLCAoMSwgMCldIGlkcyBbImN2LTAiLCAiY3YtMSIsICJjdi0yIiwgImN2LTMiLCAiY3YtNCIsICJjdi01IiwgImN2LTYiLCAiY3YtNyIsICJjdi04IiwgImN2LTkiXSB9CiAgICAgIGNsb3N1cmUgY2xvc2VkCiAgICAgIHByb3ZlbmFuY2UgImdlbjpjZmR3LXN1cmYtMTA1IgogICAg",
+        "fQogICAgcHJvZmlsZSAiY2Zkdy10aXAtcmFtcC0wODQiIHsKICAgICAgdXBwZXIgY3YgeyBkZWdyZWUgNSBrbm90cyBbMCwgMCwgMCwgMCwgMCwgMCwgMC4xNjY2NjY2NjY2NjY2NjY2NiwgMC4zMzMzMzMzMzMzMzMzMzMzLCAwLjUsIDAuNjY2NjY2NjY2NjY2NjY2NiwgMC44MzMzMzMzMzMzMzMzMzM0LCAxLCAxLCAxLCAxLCAxLCAxXSBwb2ludHMgWygwLCAwKSwgKDAsIDAuMDAzODY4OTU2ODI5NTMwMzUzKSwgKDAuMDA1NTU1NTU1NTU1NTU1NTU1LCAwLjAxMTU5NDk4NTU1MjU2MTUyNSksICgwLjAzMDU1NTU1NTU1NTU1NTU1OCwgMC4wMjM1MDYwMTM1MTI4MTkwMSksICgwLjA5NzIyMjIyMjIyMjIyMjIxLCAwLjA0MTE2MjU3ODkwMTg2NTY4NSksICgwLjIzNjExMTExMTExMTExMTEsIDAuMDYwNjgyNTkyMDYyOTk5MTQpLCAoMC40MzA1NTU1NTU1NTU1NTU1LCAwLjA2MDE0MDMwMTY5MTA4MDM0NiksICgwLjYzMDU1NTU1NTU1NTU1NTQsIDAuMDM0ODQ0NzU0NzYzNTk3MDI1KSwgKDAuODA1NTU1NTU1NTU1NTU1NiwgMC4wMTI3MzM3MTgwNDY2Mjk2NjUpLCAoMC45MzMzMzMzMzMzMzMzMzMzLCAwLjAwMzAwNjg3MDQyMTAwNDcxMjUpLCAoMSwgMCldIGlkcyBbImN2LTAiLCAiY3YtMSIsICJjdi0yIiwgImN2LTMiLCAiY3YtNCIsICJjdi01IiwgImN2LTYiLCAiY3YtNyIsICJjdi04IiwgImN2LTkiLCAiY3YtMTAiXSB9CiAgICAgIGxvd2VyIGN2IHsgZGVncmVlIDUga25vdHMgWzAsIDAsIDAsIDAsIDAsIDAsIDAuMTY2NjY2NjY2NjY2NjY2NjYsIDAu",
+        "MzMzMzMzMzMzMzMzMzMzMywgMC41LCAwLjY2NjY2NjY2NjY2NjY2NjYsIDAuODMzMzMzMzMzMzMzMzMzNCwgMSwgMSwgMSwgMSwgMSwgMV0gcG9pbnRzIFsoMCwgMCksICgwLCAtMC4wMDI4MDEwMDQ3NTI3OTI5OTE3KSwgKDAuMDA1NTU1NTU1NTU1NTU1NTU1LCAtMC4wMDgzOTc3NjczMjUzMzM0NDgpLCAoMC4wMzA1NTU1NTU1NTU1NTU1NTgsIC0wLjAxNjU3MTAwNDk2ODIyMDkyNCksICgwLjA5NzIyMjIyMjIyMjIyMjIxLCAtMC4wMjYwMjkxNTc5NDEwMDYwMzQpLCAoMC4yMzYxMTExMTExMTExMTExLCAtMC4wMzEwNDY4NDc2NTgzMDQ3MDUpLCAoMC40MzA1NTU1NTU1NTU1NTU1LCAtMC4wMjUyMDA3MDE2ODg2NzM3MTQpLCAoMC42MzA1NTU1NTU1NTU1NTU0LCAtMC4wMTQzNDM2MTU3MzQ4NDg2OTgpLCAoMC44MDU1NTU1NTU1NTU1NTU2LCAtMC4wMDY2NjE2MzU3NjM1MDY1MjQpLCAoMC45MzMzMzMzMzMzMzMzMzMzLCAtMC4wMDE5NDA2NTc3MzM4OTQ2MzIzKSwgKDEsIDApXSBpZHMgWyJjdi0wIiwgImN2LTEiLCAiY3YtMiIsICJjdi0zIiwgImN2LTQiLCAiY3YtNSIsICJjdi02IiwgImN2LTciLCAiY3YtOCIsICJjdi05IiwgImN2LTEwIl0gfQogICAgICBjbG9zdXJlIGNsb3NlZAogICAgICBwcm92ZW5hbmNlICJnZW46Y2Zkdy10aXAtcmFtcC0wODQiCiAgICB9CiAgfQogIHNlY3Rpb25zIHsgYXQgcm9vdCBwcm9maWxlICJjZmR3LXN1cmYtMTE4IiBhdCA1NSUgcHJvZmlsZSAiY2Zkdy1zdXJmLTEwNSIgYXQgdGlwIHByb2ZpbGUgImNmZHctdGlw",
+        "LXJhbXAtMDg0IiB9CiAgdGlwIG9wZW4KfQo="
+      ]
+    }
+  ],
+  "wallMs": 9702.0289
+}

@@ -402,7 +402,6 @@ public static class AssistantVerb
                     proposalsEnabled = status.Eligibility.ProposalsEnabled,
                     eligibilityStatus = status.Eligibility.StatusLabel,
                     promptUtf8Bytes = prepared.Payload.PromptUtf8Bytes,
-                    maxPromptUtf8Bytes = PromptRedactor.MaxPromptUtf8Bytes,
                     payloadSha256 = prepared.Payload.PayloadSha256,
                     canonicalWirePreview = prepared.Payload.CanonicalWirePreview,
                     knowledgeAvailable = prepared.KnowledgeAvailable,

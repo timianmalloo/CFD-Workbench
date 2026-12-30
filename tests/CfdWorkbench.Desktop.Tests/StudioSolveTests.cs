@@ -28,7 +28,9 @@ internal static partial class StudioSolveTests
     internal static void Run()
     {
         RunSetup();
+        RunCouncil();
         DesktopChecks.Check("StudioSolve_Converged_LoadsFlow_RecordsRunAndProof", CheckConverged);
+        DesktopChecks.Check("StudioSolve_VerdictNumberThatNothingSupports_KeepsP5Clarifying_AlsoWhenItEqualsACount", CheckUnsupportedVerdictNumber);
         DesktopChecks.Check("StudioSolve_Sampling_FailureKeepsForcesAndClearsPriorStreamlines", () => CheckHeldSampler(SampleEnd.Failure));
         DesktopChecks.Check("StudioSolve_Sampling_SuccessLoadsNewStreamlines", () => CheckHeldSampler(SampleEnd.Success));
         DesktopChecks.Check("StudioSolve_Sampling_StopKeepsCompletedSolve", () => CheckHeldSampler(SampleEnd.Stop));
@@ -119,6 +121,7 @@ internal static partial class StudioSolveTests
         // Click warm ocean seawater 22 C option on water slot -> setup becomes Ready!
         var waterBtn = optionsPanel.Children.OfType<Button>().First(b => b.Name == "Stage2Choice_water_salt_22");
         TriggerButton(waterBtn);
+        StudioDesktopTests.WaitIdle(controller, studio);
         pump(() => studio.ActiveSimReqStep?.Ready == true);
         Require(confirmBtn.IsEnabled, "Confirm & start solve button enabled after interactive grilling");
 
@@ -154,13 +157,43 @@ internal static partial class StudioSolveTests
             "it is the wing at the confirmed speed, angle, depth and water");
         Require(studio.UxState == StudioUxState.Complete && !studio.IsSolveRunning, $"Studio is done ({studio.UxState})");
         Require(studio.Viewport.Bundle?.Provenance.RunId == run.RunId && studio.Viewport.Bundle.Provenance.MeshHash == run.MeshHash, "the flow shown is this run's");
-        Require(Gate(studio, StudioProofGateIds.P4) == StudioProofStatus.Met && Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Met, "the solve and its flow are proved");
+        VerdictWithLocalEstimate(studio, pump);
+        Require(Gate(studio, StudioProofGateIds.P5) != StudioProofStatus.Clarifying, "the verdict's own count of met targets does not put P5 back: " + GateText(studio, StudioProofGateIds.P5));
+        Require(Gate(studio, StudioProofGateIds.P4) == StudioProofStatus.Met && Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Met, $"the solve and its flow are proved: {GateText(studio, StudioProofGateIds.P4)} | {GateText(studio, StudioProofGateIds.P5)} | table against plots: [{string.Join("; ", studio.PlotParityMismatches())}]");
         var turn = controller.ActiveSession.ReadStudioSession()!.Turns[^1];
         Require(turn.RunId == run.RunId && turn.Kind == "sim-result" && turn.ReceiptSummary!.Contains("lift coefficient 0.412", StringComparison.Ordinal) &&
             turn.ReceiptSummary.Contains("no cavitation", StringComparison.Ordinal), "the turn names the run, its result and what it leaves out: " + turn.ReceiptSummary);
         Require(studio.StreamEntries.All(e => StudioNarrativeBuilder.IsCopyClean(e.Summary, out _)), "the copy is clean");
         Require(studio.StreamEntries[^1].Summary == turn.ReceiptSummary, "the stream shows the same line: " + studio.StreamEntries[^1].Summary);
     });
+
+    /// <summary>Ruling 409 D1: a count in the verdict supports that count alone, and no other number in the verdict.</summary>
+    private static void CheckUnsupportedVerdictNumber() => With((controller, studio, pump, root) =>
+    {
+        SolveOnce(controller, studio, pump, root);
+        VerdictWithLocalEstimate(studio, pump);
+        var field = typeof(StudioWorkspaceView).GetField("latestNarrative", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var written = studio.LatestNarrative!;
+        Require(Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Met, "P5 is met before the number is planted: " + GateText(studio, StudioProofGateIds.P5));
+        foreach (string number in new[] { "97.31", written.GoalEvaluations.Count.ToString(CultureInfo.InvariantCulture) })
+        {
+            field.SetValue(studio, written with { QualitativeAndQuantitativeSummary = written.QualitativeAndQuantitativeSummary + " " + number + " strips separate." });
+            Console.WriteLine("INFO planted " + number + ": " + GateText(studio, StudioProofGateIds.P5));
+            Require(Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Clarifying && GateText(studio, StudioProofGateIds.P5).Contains("The verdict quotes " + number + ",", StringComparison.Ordinal),
+                "the number " + number + ", which nothing supports, keeps P5 clarifying: " + GateText(studio, StudioProofGateIds.P5));
+        }
+    });
+
+    /// <summary>Waits for the verdict as it is written again when the local estimate at the run's own point is there.</summary>
+    private static void VerdictWithLocalEstimate(StudioWorkspaceView studio, Action<Func<bool>> pump)
+    {
+        bool Written() => studio.LatestNarrative?.QualitativeAndQuantitativeSummary.Contains(" are reported side by side ", StringComparison.Ordinal) == true;
+        try { pump(Written); }
+        catch (Exception ex) when (!Written())
+        {
+            throw new InvalidOperationException("the verdict was never written again with the local estimate at the run's point, so P5 was not judged: " + studio.LatestNarrative?.QualitativeAndQuantitativeSummary, ex);
+        }
+    }
 
     private enum SampleEnd { Failure, Success, Stop }
 
@@ -1039,7 +1072,7 @@ internal static partial class StudioSolveTests
             .Last(b => (b.Content as string) == StudioCopy.ReviseAction
                 && Avalonia.Automation.AutomationProperties.GetName(b) == StudioCopy.ReviseCommand("15 kn"));
         TriggerButton(speedRevise);
-        pump(() => true);
+        StudioDesktopTests.WaitIdle(controller, studio);
         Require(Gate(studio, StudioProofGateIds.P3) == StudioProofStatus.OutOfDate, "P3 out of date after the revision");
         string notice = studio.SetupStaleNotice ?? "";
         Require(notice.StartsWith(StudioCopy.SetupStaleTitle, StringComparison.Ordinal) && notice.Contains("geometry is unchanged", StringComparison.Ordinal)
@@ -1159,6 +1192,9 @@ internal static partial class StudioSolveTests
         Require(studio.ActiveSimReqStep is { Ready: true }, "the answer settles the setup: " + studio.ActiveSimReqStep?.NextQuestion);
         return Wait(studio.ConfirmSimReqSetupAsync());
     }
+
+    private static string GateText(StudioWorkspaceView studio, string id) =>
+        studio.LatestProofState?.Gates.Single(g => g.GateId == id) is { } gate ? $"{id} {gate.Status}: {gate.Summary}" : id + " has no state";
 
     private static StudioProofStatus? Gate(StudioWorkspaceView studio, string id) => studio.LatestProofState?.Gates.Single(g => g.GateId == id).Status;
 

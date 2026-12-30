@@ -173,11 +173,14 @@ internal static class WingCouncilCliTests
         await InvokeAsync(0, null, "wing", "brief", "--discipline", "downwind", "--speeds-kn", "9.5,14,19.5", "--out", brief);
         await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--store", dir, "--json");
         string text = await CouncilAsync(dir, engine, 0, "--seats", "anthropic,gemini", "--coordinator", "gemini", "--out", path);
-        Require(text.Contains(Hash) && text.Contains(AssistantSettings.DefaultGeminiEndpoint) && text.Contains("no prompt byte cap") &&
+        Require(text.Contains(Hash) && text.Contains(AssistantSettings.DefaultGeminiEndpoint) && text.Contains($"The design packet is {PacketBytes:N0} bytes") &&
+            text.Contains("sets no size limit") && !text.Contains("32,768") &&
             text.Contains("14") && text.Contains("7") && !File.Exists(path), "Incomplete preview");
         var preview = JsonSerializer.Deserialize<JsonElement>(await CouncilAsync(dir, engine, 0, "--json"));
         Require(preview.GetProperty("packetBlake3").GetString() == Hash && preview.GetProperty("seats").GetArrayLength() == 2 &&
             preview.GetProperty("maxLogicalCalls").GetInt32() == 7 && preview.GetProperty("maxPhysicalRequests").GetInt32() == 14, "Preview bounds");
+        RequireNoByteLimit(preview, "council preview");
+        Require(preview.GetProperty("packetUtf8Bytes").GetInt32() == PacketBytes, "The preview does not show the size of the packet");
         string mismatch = await CouncilAsync(dir, engine, 2, "--confirm-packet-blake3", new string('b', 64));
         Require(mismatch.Contains("WING-COUNCIL-") && engine.Calls == 0, "Sent without consent");
         File.WriteAllText(path, "old");
@@ -195,6 +198,19 @@ internal static class WingCouncilCliTests
         string explain = await InvokeAsync(0, null, "wing", "explain", path);
         foreach (string label in new[] { "Council · completed", "GoogleGemini", "Council pick", "Runner-up", "Upheld", "Repair", "Tier2UnverifiedFor3dRans", "Stage 4" })
             Require(explain.Contains(label), $"Missing {label}");
+        Require(explain.Contains("GoogleGemini refused the request as too large for gemini-4-carbon (HTTP 413) at stage open. The prompt was 46,228 bytes."),
+            "The size refusal is not named as the provider's: " + explain);
+        var bare = edited.DeepClone();
+        var refusal = bare["facts"]!.AsArray().Single(f => f!["kind"]!.GetValue<string>() == "provider-size-refusal")!["data"]!.AsObject();
+        refusal.Remove("httpStatus");
+        refusal["promptUtf8Bytes"] = "46228";
+        string barePath = Path.Combine(dir, "bare.json");
+        File.WriteAllText(barePath, bare.ToJsonString());
+        string? unread = null;
+        try { explain = await InvokeAsync(0, null, "wing", "explain", barePath); }
+        catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException) { unread = e.Message; }
+        Require(unread == null, "wing explain does not exit 0 on a size refusal without its numbers: " + unread);
+        Require(explain.Contains("(HTTP Not recorded) at stage open. Prompt size: Not recorded."), "Missing numbers do not read Not recorded: " + explain);
         var chunks = edited["candidates"]![1]!["foilDslBase64Chunks"]!;
         string chunk = chunks[0]!.GetValue<string>();
         chunks[0] = (chunk[0] == 'A' ? "B" : "A") + chunk[1..];
@@ -202,6 +218,14 @@ internal static class WingCouncilCliTests
         Require((await InvokeAsync(2, null, "wing", "explain", path, "--candidate", "g1-alpha")).Contains("WING-ARTIFACT-TAMPERED"), "Hidden tamper");
         await CouncilAsync(dir, engine, 2, "--confirm-packet-blake3", Hash);
         Require(engine.Calls == 1, "Consent reused");
+    }
+
+    /// <summary>No member of a preview reads as a byte limit: the app has none (Ruling 399).</summary>
+    internal static void RequireNoByteLimit(JsonElement preview, string name)
+    {
+        var limits = preview.EnumerateObject().Select(p => p.Name).Where(n => n.StartsWith("max", StringComparison.OrdinalIgnoreCase) &&
+            n.EndsWith("Bytes", StringComparison.Ordinal)).ToArray();
+        Require(limits.Length == 0, $"The {name} has a byte limit: {string.Join(", ", limits)}");
     }
 
     private static async Task ChangedTermsAsync(string dir)
@@ -266,6 +290,10 @@ internal static class WingCouncilCliTests
         Require(result.Contains(hasEngine ? "packetBlake3" : "WING-COUNCIL-UNAVAILABLE"), "Unexpected default engine resolution");
     }
 
+    // Not ASCII, so a count of characters is not the count of UTF-8 bytes.
+    private const string PacketText = "privé · η";
+    private static readonly int PacketBytes = System.Text.Encoding.UTF8.GetByteCount(PacketText);
+
     private sealed class Replay : IMultiModelRigorCouncil
     {
         public int Calls;
@@ -274,7 +302,7 @@ internal static class WingCouncilCliTests
         public Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief input, IReadOnlyList<CouncilSeatSpec> seats,
             AssistantProviderKind coordinator, int seed, CancellationToken ct)
         {
-            return Task.FromResult(new CouncilBatchConsent("test", new("private", Hash, "brief", seed), seats, coordinator,
+            return Task.FromResult(new CouncilBatchConsent("test", new(PacketText, Hash, "brief", seed), seats, coordinator,
                 new Dictionary<string, string> { ["open"] = "1" }));
         }
 
@@ -300,6 +328,8 @@ internal static class WingCouncilCliTests
                 new("1", "candidate", "open", JsonSerializer.SerializeToElement(new { })),
                 new("2", "repair", "disconfirm", JsonSerializer.SerializeToElement(new { candidate = "g1:alpha", child = "g2:alpha" })),
                 new("3", "adjudication", "converge", JsonSerializer.SerializeToElement(new { finding = "F1", verdict = "Upheld", accepted = true })),
+                new("5", "provider-size-refusal", "open", JsonSerializer.SerializeToElement(new { seat = "seat-1", provider = "GoogleGemini",
+                    modelId = "gemini-4-carbon", httpStatus = 413, providerCode = "Not recorded", promptUtf8Bytes = 46_228 })),
                 new("4", "terminal", "converge", JsonSerializer.SerializeToElement(new { outcome = Cancel ? "Cancelled" : "Converged",
                     pick = Cancel ? null : "g1:alpha", runnerUp = Cancel ? null : "g1:beta" }))];
             return Task.FromResult(new WingCouncilReport("run", "test", Hash, "brief", 42, accepted.TemplateVersions, seats, rows, facts));

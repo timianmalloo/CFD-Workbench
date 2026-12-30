@@ -105,6 +105,7 @@ internal sealed class WingCandidatePane : StackPanel
             primary.IsEnabled = value;
         state.Text = !value ? "Out of date — wing or brief changed. Rerun before promoting."
             : report.Candidates.Any(c => c.Feasible) ? "Up / Down to select · Enter to preview"
+            : report.Candidates.Any(IsNotDecided) ? StudioCopy.CouncilNothingOffered
             : "No feasible wings. Review the guards and revise the brief.";
         Rerun.IsVisible = !value || !report.Candidates.Any(c => c.Feasible);
         Select();

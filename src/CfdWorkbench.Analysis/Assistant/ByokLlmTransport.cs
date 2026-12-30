@@ -23,6 +23,7 @@ public enum AssistantTransportErrorKind
     Timeout,
     NetworkUnavailable,
     ResponseTooLarge,
+    RequestTooLarge,
     ProviderError,
     MalformedResponse,
     IncompleteResponse
@@ -59,7 +60,8 @@ public sealed record LlmTransportResponse(
     string? ErrorMessage,
     int? RetryAfterSeconds = null,
     int? UsageThoughtsTokens = null,
-    string? PayloadSha256 = null);
+    string? PayloadSha256 = null,
+    string? ProviderErrorCode = null);
 
 /// <summary>
 /// Zero-new-NuGet <c>.NET 10</c> BCL <see cref="HttpClient"/> BYOK LLM wire transport
@@ -415,13 +417,18 @@ public sealed class ByokLlmTransport : IDisposable
             if (statusCode < 200 || statusCode >= 300)
             {
                 string snippet = ScrubAndBoundSnippet(responseText, request.ApiKey);
+                // Read from the whole reply: the snippet may cut the marker off.
+                bool tooLarge = IsSizeRefusal(statusCode, responseText);
                 return Error(
                     sw,
                     statusCode,
-                    AssistantTransportErrorKind.ProviderError,
+                    tooLarge ? AssistantTransportErrorKind.RequestTooLarge : AssistantTransportErrorKind.ProviderError,
                     $"ASSISTANT-HTTP-{statusCode}",
                     $"Provider returned HTTP {statusCode}: {snippet}") with
-                    { RetryAfterSeconds = statusCode >= 500 ? RetryAfterSeconds(response, DateTimeOffset.UtcNow) : null };
+                {
+                    RetryAfterSeconds = statusCode >= 500 ? RetryAfterSeconds(response, DateTimeOffset.UtcNow) : null,
+                    ProviderErrorCode = tooLarge ? ProviderCode(responseText) : null
+                };
             }
 
             var parsedUnary = ParseProviderResponse(request.ProviderKind, responseText, request.ApiKey, statusCode, sw);
@@ -1386,6 +1393,25 @@ public sealed class ByokLlmTransport : IDisposable
     }
 
     private static readonly JsonDocumentOptions StrictResponse = new() { MaxDepth = 16, AllowDuplicateProperties = false };
+
+    /// <summary>The provider refused the request as too large for its model. The app itself sets no size limit (Ruling 399).</summary>
+    private static bool IsSizeRefusal(int statusCode, string text) => statusCode == 413 || statusCode == 400 &&
+        (text.Contains("context_length_exceeded", StringComparison.OrdinalIgnoreCase) ||
+         text.Contains("maximum context length", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The provider's own error code, or null. The reply is untrusted, so only a short plain token is taken.</summary>
+    private static string? ProviderCode(string text)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(text);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("error", out var error) ||
+                error.ValueKind != JsonValueKind.Object) return null;
+            string? code = StringProperty(error, "code") ?? StringProperty(error, "type") ?? StringProperty(error, "status");
+            return code is { Length: > 0 and <= 64 } && code.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.') ? code : null;
+        }
+        catch (JsonException) { return null; }
+    }
 
     private static bool IsQuotaExhausted(string text)
     {

@@ -123,7 +123,7 @@ class RepoGateTests(unittest.TestCase):
             output = self.run_gate(*command, "--reason", "repair", allow_run="42", cwd=directory, expected=2)
             for value in (head, git("rev-parse", "HEAD")):
                 self.assertIn(value, output)
-            self.run_gate(*command, "--offline-reason", "no network", cwd=directory)
+            self.run_gate(*command, "--offline-reason", "no network", cwd=directory, expected=2)  # red, so no excuse (Ruling 408)
 
         main = runpy.run_path(str(TOOLS / "check-main-ci.py"))["main"]
         for runs, env, code, message in (

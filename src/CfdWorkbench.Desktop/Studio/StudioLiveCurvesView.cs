@@ -49,7 +49,7 @@ public sealed class StudioLiveCurvesView : StackPanel
     /// <summary>The status line as shown.</summary>
     public string StatusText => status.Text ?? "";
 
-    /// <summary>The three chart models as shown (residuals, Cl, Cd).</summary>
+    /// <summary>The chart models as shown: residuals, Cl and Cd of a run, or the one density chart of the Live GPU tier.</summary>
     public IReadOnlyList<ChartModel> Models { get; private set; } = [];
 
     /// <summary>The chart views, for a check of what they drew.</summary>
@@ -65,7 +65,7 @@ public sealed class StudioLiveCurvesView : StackPanel
     }
 
     /// <summary>
-    /// Plots transient GPU D3Q19 LBM residuals (<c>rho_rms</c>), <c>Cl</c>, and <c>Cd</c> by lattice step under an explicit
+    /// Plots the density change between frames of the GPU D3Q19 lattice, and no lift or drag (Ruling 385 D3), under an explicit
     /// preview status label so transient GPU exploration is never confused with 3D OpenFOAM convergence gates.
     /// </summary>
     public void ShowLiveGpuSeries(FlowRunSeries series, string statusLabel)
@@ -101,8 +101,12 @@ public sealed class StudioLiveCurvesView : StackPanel
     {
         string label = customStatusLabel ?? StudioFlowCharts.LiveStatus(ended, convergedLabel);
         status.Text = label;
-        Models = StudioFlowCharts.LiveCurves(Series, label);
-        for (int i = 0; i < charts.Length; i++) charts[i].Model = Models[i];
+        Models = customStatusLabel is null ? StudioFlowCharts.LiveCurves(Series, label) : StudioFlowCharts.LiveGpuCurve(Series, label);
+        for (int i = 0; i < charts.Length; i++)
+        {
+            charts[i].IsVisible = i < Models.Count;
+            if (i < Models.Count) charts[i].Model = Models[i];
+        }
         string? unavailable = Models.Select(m => m.Unavailable).FirstOrDefault(u => u is not null);
         waiting.Text = unavailable ?? "";
         waiting.IsVisible = unavailable is not null;

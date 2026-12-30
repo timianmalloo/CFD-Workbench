@@ -22,7 +22,7 @@ namespace CfdWorkbench.Desktop.Tests;
 /// live geometry hot-swap on <c>/edit</c> without resetting <c>TotalSteps</c>, <c>/analyze</c> + <c>/explain</c> + <c>/solve</c>
 /// continuity in one shared session context, Area 6 <c>Results</c> snapshot handoff, and clean copy / disposal / preview restore.
 /// </summary>
-public static class LiveGpuStudioDesktopTests
+public static partial class LiveGpuStudioDesktopTests
 {
     private static readonly LiveGpuSimulatorOptions CompactTestOptions = new(
         GridPreset: LiveGpuGridPreset.Compact,
@@ -48,6 +48,7 @@ public static class LiveGpuStudioDesktopTests
         DesktopChecks.Check(
             "StudioLiveGpu_Slice2DVisualizer_SpanDragAll5ModesForceVectorsAndPitchYawSliders",
             CheckSlice2DVisualizerSpanDragModesForceVectorsAndPitchYaw);
+        RunNumbers();
     }
 
     private static void CheckProgressionSeedAnalyzeVisualizeEditAndSolveHandoff()
@@ -118,7 +119,7 @@ public static class LiveGpuStudioDesktopTests
             if (studio.Viewport.LastProvenanceTierBadge != LiveGpuProvenance.CompactBadgeLabel)
                 throw new InvalidOperationException($"E10 provenance badge mismatch: expected '{LiveGpuProvenance.CompactBadgeLabel}', got '{studio.Viewport.LastProvenanceTierBadge}'.");
 
-            if (!liveCurves.IsVisible || liveCurves.Series.Cl is null || liveCurves.Series.Cd is null || liveCurves.Series.Residuals.Count == 0)
+            if (!liveCurves.IsVisible || liveCurves.Series.Cl is not null || liveCurves.Series.Cd is not null || liveCurves.Series.Residuals.Count == 0)
                 throw new InvalidOperationException($"LiveCurves not populated during Live GPU flow (visible={liveCurves.IsVisible}, cl={liveCurves.Series.Cl is not null}).");
             if (liveCurves.StatusText != StudioLiveCurvesView.LiveGpuInProgressLabel)
                 throw new InvalidOperationException($"Expected LiveCurves status '{StudioLiveCurvesView.LiveGpuInProgressLabel}', got '{liveCurves.StatusText}'.");

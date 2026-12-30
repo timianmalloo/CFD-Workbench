@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T06:50:48Z",
+  "generated": "2026-12-30T10:29:59Z",
   "audit": [
     {
       "actor": null,
@@ -59297,6 +59297,87 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T06:29:44Z",
       "duration_seconds": 1264.0
+    },
+    {
+      "id": "al-01MB30AFWBH4MQYKDCEYNH1EXA",
+      "shortname": "st-r1b-live-gpu-blend",
+      "datetime": "2026-12-30T08:16:02Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/st-r1b-live-gpu-blend into main",
+      "summary": "Rulings 385, 388 D2, 389 D3 and 409 D1: the Studio offers only the wing that the council engine disposed as eligible, with no stand-in pick, runner-up or promotion, and the card reads each measured value by its exact metric and says who decided; a wing with no cavitation value at a flown speed is ruled out on screen; the Live GPU tier shows one steady lift with its words and a screen from the panel pressure: the tip vortex is \"Tip vortex ribbons, qualitative preview\" with no circulation, the screen says steep pressure recovery and not shear reversal, the recovery pin says its place and no wall shear, the colour bars of a live slice have no scale, and the chart is the density change between frames, which the fallback simulator does not draw; guards keep every number of the tier out of records, exports, Compare, gates, the council context and the assistant; the verdict gives its own counts and the P5 gate reads them from it, so a count supports only a count; the studio-desktop suite runs in seven parts and the settle scan runs in every harness process recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A person no longer sees a wing that the engine did not choose, nor a number from an uncalibrated preview",
+      "done_when": "The hydrodynamics lens and the AI Systems lens clear their vetoes on the second and last fix round, the reader of record passes it with six planted faults red at their named assertions and 27 of 27 Desktop lock pairs, and the full ring passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T07:54:05Z",
+      "duration_seconds": 1317.0
+    },
+    {
+      "id": "al-01MB35GBPJ5CJ1SGYD0EDS48C8",
+      "shortname": "cn-r2-council-consent-and-rows",
+      "datetime": "2026-12-30T09:46:37Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/cn-r2-council-consent-and-rows into main",
+      "summary": "Rulings 397 D2, 399 D3, 402 D4 and 410 D6: the constant leaves the consent id, the consent fact and both previews, the consent card shows the UTF-8 size of the packet that Show packet reveals, the payload label of the guided assistant shows the byte count alone, and the council spec, the architecture, an amendment of ADR-0020 and criterion GAI-08b say that a request has no size limit; a scan keeps a byte limit assigned to a max...Bytes member out, proved on a planted one; a provider that refuses a request as too large is named as the one that refused it, with its code and the measured bytes, sent once; wing explain reads a stored size refusal that lacks its numbers as Not recorded; every cavitation screen row says why it is a screen and a wing with no suction value is checked as ruled out; every speed of the five benchmark briefs finds its stored row and a report stored by older code reads not recorded; the suction of each real-compute row is measured at 200, 400 and 800 panels (400 less 200 is at most 2.94 %, and 400 panels are not converged) recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The human asked for no limit on a council request; the consent text promised 32,768 bytes that the engine never applied",
+      "done_when": "Privacy, AI Systems, hydrodynamics, CFD and Data lenses read it without a veto (the panel rows also by a Grok read that the CFD lens confirmed), the reader of record passes the fix round with four planted faults red at their named assertions, the lent line of Ruling 410 passes the path check, and the full ring passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T09:24:44Z",
+      "duration_seconds": 1313.0
+    },
+    {
+      "id": "al-01MB37ZRJ29CN0J0F3BJ4GCYRF",
+      "shortname": "gv-r3e-join-derive",
+      "datetime": "2026-12-30T10:29:59Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/gv-r3e-join-derive into main",
+      "summary": "Rulings 406 D6, 408 D6, 409 D2 and 410 D1 with FR-050: the join fetches origin/main before it checks the CI of main, and that fetch ends by itself when the server stalls or asks for a password; a red or cancelled run of another commit stays red with an offline reason; the join derives the docs index before check-docs reads it, so a branch no longer carries a derive commit; the ring waits for a quiet Desktop or is refused by name, writes its wait down, and a stopped ring says the way back; the chunk limit of the docs graph goes from 1024 to 2048 with a check of the heaviest root; the classes of the two half joins, of the lost request and of a removed launcher path are in the register, with FR-091 at P1 and FR-310 to FR-316 in the backlog recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Two half joins and one lost request in this run came from these gaps, and each author had to derive the index by hand",
+      "done_when": "The SRE lens reads it as sound with changes that are queued for GV r3f, the reader of record passes the fix round with 14 planted faults red at their named assertions, a rehearsal of the merged tree on the CI runners is green on all three jobs (run 52703413251), and the full ring passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T10:07:34Z",
+      "duration_seconds": 1345.0
     }
   ],
   "changes": [
@@ -65310,6 +65391,33 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01MB2GPNTNVQS3AE98TXXJYVP1",
       "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB2VGHTWG6ZJ5ERKQ243C7WR",
+      "ts": "2026-12-30T06:51:58Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB2VGHTFA3V4QQDGPYBK5A7D",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB2XD7BAGXQXGZAJS08KGT9W",
+      "ts": "2026-12-30T07:25:06Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB2VGHTFA3V4QQDGPYBK5A7D",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB37R23708JVV628HJKBTRVA",
+      "ts": "2026-12-30T10:25:47Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB37R22RA5DAAPSJ04GJ3NWX",
+      "session": "opus-coord-8w"
     }
   ]
 };

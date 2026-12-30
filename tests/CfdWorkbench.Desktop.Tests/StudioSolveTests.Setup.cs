@@ -27,6 +27,7 @@ internal static partial class StudioSolveTests
         DesktopChecks.Check("StudioSetup_LiveGpuHandOff_AsksSpeedFirst_QuickAnswerNamesTheConflict", () => CheckLiveGpuHandOff(byButton: false));
         DesktopChecks.Check("StudioSetup_LiveGpuHandOff_VerifyButton_AsksSpeedFirst_QuickAnswerNamesTheConflict", () => CheckLiveGpuHandOff(byButton: true));
         DesktopChecks.Check("StudioSetup_LiveGpuHandOff_ReopenedSession_QuickAnswerNamesTheConflict", CheckReopenedConflict);
+        DesktopChecks.Check("StudioSetup_LiveGpuHandOff_ReopenedSession_KeepsTheBriefsDepth", CheckReopenedDepth);
         DesktopChecks.Check("StudioSetup_SolverNotReady_SaidBeforeTheFirstQuestion_WithAnActionButton", CheckSolverNotReadyFirst);
         DesktopChecks.Check("StudioSetup_ViewerToolbar_SolveIn3D_SendsBareSolve_LiveGpuOff", CheckToolbarSolve);
         DesktopChecks.Check("StudioCopy_OneTimeEstimate_StartReceiptHoldsAFinishTime", CheckTimeEstimate);
@@ -56,7 +57,11 @@ internal static partial class StudioSolveTests
         Require(Wait(studio.ExecuteCommandAsync(WideBrief)).Succeeded, "the brief is read");
         var quick = studio.FindControl<Button>("Stage2QuickAnswerButton")!;
         Require(Wait(studio.ExecuteCommandAsync("/visualize 6kn 3deg")).Succeeded && studio.IsLiveGpuActive, "Live GPU runs at 6 kn");
-        if (byButton) TriggerButton(studio.FindControl<Button>("LiveGpuVerifySolveButton")!);
+        if (byButton)
+        {
+            TriggerButton(studio.FindControl<Button>("LiveGpuVerifySolveButton")!);
+            StudioDesktopTests.WaitIdle(controller, studio);
+        }
         else Require(Wait(studio.ExecuteCommandAsync("/solve")).Succeeded, "the setup opens");
         StudioDesktopTests.WaitIdle(controller, studio);
         pump(() => studio.UxState == StudioUxState.CfdGrilling);
@@ -78,9 +83,23 @@ internal static partial class StudioSolveTests
     });
 
     /// <summary>FR-196: a reopened foil keeps the brief's stated speeds, so the quick answer still names the conflict.</summary>
-    private static void CheckReopenedConflict() => With((controller, studio, pump, root) =>
+    private static void CheckReopenedConflict() => Reopened(WideBrief, (_, _, label) =>
+        Require(label.Contains("6.0 kn", StringComparison.Ordinal) && label.Contains("below your 10 kn minimum", StringComparison.Ordinal),
+            "the quick answer names the conflict after a reopen: " + label));
+
+    /// <summary>K-24: a brief at 60 cm, saved and reopened, is offered and answered at 60 cm, not at the 45 cm that stands in for no brief.</summary>
+    private static void CheckReopenedDepth() => Reopened(WideBrief.Replace("--depth-m 0.45", "--depth-m 0.60", StringComparison.Ordinal), (again, reopened, label) =>
     {
-        Require(Wait(studio.ExecuteCommandAsync(WideBrief)).Succeeded, "the brief is read");
+        reopened.FindControl<Button>("Stage2QuickAnswerButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        StudioDesktopTests.WaitIdle(again, reopened);
+        double? depth = reopened.ActiveSimReqStep!.Draft.Depth?.Value;
+        Console.WriteLine($"INFO reopened brief at 0.60 m: label '{label}', the command's depth {depth}");
+        Require(label.Contains("60 cm", StringComparison.Ordinal) && depth is 0.6, $"the label and the command say the brief's depth: '{label}', {depth}");
+    });
+
+    private static void Reopened(string brief, Action<WorkbenchController, StudioWorkspaceView, string> read) => With((controller, studio, pump, root) =>
+    {
+        Require(Wait(studio.ExecuteCommandAsync(brief)).Succeeded, "the brief is read");
         string project = Path.Combine(root, "reopened-brief.cfdw.json");
         Require(Wait(controller.SaveAsync(project)).Code == "OK", "the foil is saved");
         using var again = new WorkbenchController { CfdSubstrateFactory = new ThrowingSubstrateFactory() };
@@ -94,9 +113,7 @@ internal static partial class StudioSolveTests
             Require(Wait(reopened.ExecuteCommandAsync("/visualize 6kn 3deg")).Succeeded, "Live GPU runs at 6 kn");
             Require(Wait(reopened.ExecuteCommandAsync("/solve")).Succeeded, "the setup opens");
             pump(() => reopened.UxState == StudioUxState.CfdGrilling);
-            string label = (string)reopened.FindControl<Button>("Stage2QuickAnswerButton")!.Content!;
-            Require(label.Contains("6.0 kn", StringComparison.Ordinal) && label.Contains("below your 10 kn minimum", StringComparison.Ordinal),
-                "the quick answer names the conflict after a reopen: " + label);
+            read(again, reopened, (string)reopened.FindControl<Button>("Stage2QuickAnswerButton")!.Content!);
         }
         finally { window.Close(); }
     });
@@ -195,7 +212,8 @@ internal static partial class StudioSolveTests
         report = new WingCouncilReport("run", "consent", "packet", strategy.BriefBlake3, 42, new Dictionary<string, string>(), [],
             [new CouncilCandidateLedgerRow("a", ["seat"], c.FoilDslBase64Chunks, c.SourceBlake3, c.SurfaceHash, Slug: c.CandidateSlug)],
             [new("one", "receipts", "open", JsonSerializer.SerializeToElement(new { candidate = "g1:a", feasible, rows })),
-             new("two", "terminal", "converge", JsonSerializer.SerializeToElement(new { outcome = feasible ? "Converged" : "NoFeasibleCandidate", pick = feasible ? "g1:a" : null }))]);
+             new("two", "disposition", "converge", JsonSerializer.SerializeToElement(new { candidate = "g1:a", disposition = feasible ? "pick" : "ruled-out", reason = feasible ? "FR-150 guarded Pareto order" : "standing HardVeto" })),
+             new("three", "terminal", "converge", JsonSerializer.SerializeToElement(new { outcome = feasible ? "Converged" : "NoFeasibleCandidate", pick = feasible ? "g1:a" : null }))]);
         return CouncilReportProjection.Build(report);
     }
 
@@ -233,8 +251,8 @@ internal static partial class StudioSolveTests
         string status = Wait(studio.ExecuteCommandAsync("/visualize status")).ReceiptLine;
         string hud = studio.FindControl<TextBlock>("LiveGpuHudText")!.Text!;
         foreach (string text in new[] { status, hud })
-            Require(text.Contains("steady estimate Cl ", StringComparison.Ordinal) && !text.Contains("min Cp", StringComparison.Ordinal) &&
-                !Regex.IsMatch(text, @"C[ld] [+-]?\d+\.\d{4}"), "only the steady estimate, to three decimals: " + text);
+            Require(Regex.IsMatch(text, @"Cl -?\d\.\d\d, steady estimate, deep water, no stall") && !text.Contains("min Cp", StringComparison.Ordinal) &&
+                !Regex.IsMatch(text, @"\bCd\b"), "only the steady lift, to two decimals, with its words: " + text);
         Require(File.Exists(Path.Combine(SourceRoot(), "docs", "notes", "note-20261229-live-gpu-tier-limits.md")), "a decision note records the tier's limits");
     });
 

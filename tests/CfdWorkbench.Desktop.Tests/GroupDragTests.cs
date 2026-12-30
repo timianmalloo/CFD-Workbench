@@ -55,32 +55,46 @@ public static class GroupDragTests
     /// at the next member or check, so an input inside a helper body is not a site (track K3). Track N2 closed two blind spots:
     /// a menu item's click and a <c>Command.Execute</c> are inputs too, and a condition wait (a lambda) is a proxy unless its
     /// condition names the commit (<c>Gesture</c>, <c>Busy</c>, <c>WaitIdle</c>) or the line carries the note; a wait for a task
-    /// still counts.
+    /// still counts. Ruling 389 D3: a helper of one expression that raises an input is itself a site unless the input pattern
+    /// knows its name, so a new click helper cannot hide its calls; the Studio tests' <c>pump(() => …)</c> is a condition wait.
     /// </summary>
     internal static IReadOnlyList<string> SettleOnlySites(string directory)
     {
         var input = new System.Text.RegularExpressions.Regex(
-            @"(Button|MenuItem)\.ClickEvent|Key\.(Enter|Return)\b|(?<![\w.])Click\((?!rig\b)|\bCommand!?\.Execute\(");
+            @"(Button|MenuItem)\.ClickEvent|Key\.(Enter|Return)\b|(?<![\w.])(Click|TriggerButton|ClickSidePane)\((?!rig\b)|\bCommand!?\.Execute\(");
+        // Every harness process runs the scan: a plain text look keeps the patterns off the lines that can hold no input.
+        bool Input(string line) => (line.Contains("Click", StringComparison.Ordinal) || line.Contains("TriggerButton", StringComparison.Ordinal) ||
+            line.Contains("Key.", StringComparison.Ordinal) || line.Contains("Command", StringComparison.Ordinal)) && input.IsMatch(line);
         var anyWait = new System.Text.RegularExpressions.Regex(
-            @"\b(Pump|WaitIdle|U2WaitIdle|WaitGesture|TypeInto|WaitFor|WaitUntil|PumpUntil|PumpToCompletion|StationWait|Await|SpinUntil)\(|\bClick\(rig\b|// settle-only: \S");
-        var proxy = new System.Text.RegularExpressions.Regex(@"\b(Pump|WaitFor|WaitUntil|PumpUntil|StationWait|SpinUntil)\([^;]*=>");
-        var namesCommit = new System.Text.RegularExpressions.Regex(@"Gesture|Busy|WaitIdle|// settle-only: \S");
+            @"\b(Pump|WaitIdle|U2WaitIdle|WaitGesture|TypeInto|WaitFor|WaitUntil|PumpUntil|PumpToCompletion|StationWait|Await|SpinUntil|pump)\(|\bClick\(rig\b|// settle-only: \S");
+        var proxy = new System.Text.RegularExpressions.Regex(@"\b(Pump|pump|WaitFor|WaitUntil|PumpUntil|StationWait|SpinUntil)\([^;]*=>");
+        var namesCommit = new System.Text.RegularExpressions.Regex(@"Gesture|Busy|WaitIdle|IsSubmittingCommand|IsSolveRunning|ActiveSolve\.IsCompleted|// settle-only: \S");
         var otherWait = new System.Text.RegularExpressions.Regex(@"\b(WaitIdle|U2WaitIdle|TypeInto|PumpToCompletion|Await)\(|\bClick\(rig\b");
         bool Wait(string line) => anyWait.IsMatch(line) &&
             (!proxy.IsMatch(line) || namesCommit.IsMatch(line) || otherWait.IsMatch(proxy.Replace(line, "")));
         var assertion = new System.Text.RegularExpressions.Regex(@"\bRequire\(|\bNeed\(|\bEqual\(|\bthrow new\b");
         var boundary = new System.Text.RegularExpressions.Regex(@"^\s*(private|internal|public|protected)\b|DesktopChecks\.Check\(|^\s*(static\s+)?void\s+\w+\(");
         var declaration = new System.Text.RegularExpressions.Regex(@"^\s*(private|internal|public|protected)?\s*(static\s+)?\w+\s+\w+\([^)]*\)\s*(=>|$)");
+        // A helper of one expression: its name, and the body when that stands on the same line.
+        var helper = new System.Text.RegularExpressions.Regex(
+            @"^\s*(?:(?:private|internal|public|protected|static|async)\s+)*[\w<>?\[\], .]+?\s(\w+)(?:<\w+>)?\((?:[^()]|\([^()]*\))*\)\s*=>(.*)$");
         var sites = new List<string>();
         foreach (string path in Directory.GetFiles(directory, "*.cs").Order(StringComparer.Ordinal))
         {
             string[] lines = File.ReadAllLines(path);
             for (int i = 0; i < lines.Length; i++)
             {
-                if (!input.IsMatch(lines[i]) || lines[i].TrimStart().StartsWith("//", StringComparison.Ordinal) || Wait(lines[i]) ||
+                if (lines[i].Contains("=>", StringComparison.Ordinal) && (Input(lines[i]) || i + 1 < lines.Length && Input(lines[i + 1])) &&
+                    helper.Match(lines[i]) is { Success: true } named && !lines[i].TrimStart().StartsWith("//", StringComparison.Ordinal))
+                {
+                    string body = named.Groups[2].Value.Trim() is { Length: > 0 } same ? same : i + 1 < lines.Length ? lines[i + 1] : "";
+                    if (Input(body) && !Wait(body) && !input.IsMatch(named.Groups[1].Value + "("))
+                        sites.Add($"{Path.GetFileName(path)}:{i + 1} {named.Groups[1].Value} raises an input and the scan does not know its name");
+                }
+                if (!Input(lines[i]) || lines[i].TrimStart().StartsWith("//", StringComparison.Ordinal) || Wait(lines[i]) ||
                     declaration.IsMatch(lines[i])) continue;
                 int next = i + 1;
-                while (next < lines.Length && !Wait(lines[next]) && !input.IsMatch(lines[next]) && !assertion.IsMatch(lines[next]) &&
+                while (next < lines.Length && !Wait(lines[next]) && !Input(lines[next]) && !assertion.IsMatch(lines[next]) &&
                     !boundary.IsMatch(lines[next])) next++;
                 if (next < lines.Length && assertion.IsMatch(lines[next]) && !Wait(lines[next]) && !boundary.IsMatch(lines[next]))
                     sites.Add($"{Path.GetFileName(path)}:{i + 1} {lines[i].Trim()}");
@@ -90,27 +104,69 @@ public static class GroupDragTests
     }
 
     /// <summary>The allowlist size reviewed at the track K3 join, raised at track N2 by the notes on the sites its widened scan flagged. A note added without review changes the count and fails the scan check.</summary>
-    private const int ReviewedSettleOnlyNotes = 187;   // -1 wave6-t3: RunFromProductTests Metric RunButton refusal now uses WaitIdle; -1 t1-studio-ui (Ruling 359): StudioSolveTests receipt Enter went with the one-line receipt collapse (receipts are shown whole); +2 W2-S S-b: StudioSolveTests receipt Enter (expands the receipt in the handler, no commit) and Revise click (the revise is synchronous in the handler); +4 W2-R2 (FR-117): RunsFolderChoiceTests Run-button clicks in the folder-refusal and live checks (the refusal is set before the first await; the live one waits in a bounded loop), the live Cancel click (the record is awaited), and the Use the default folder click (a synchronous file delete); -1 T9 (Ruling 346): the Solver setup Restart now click went with RunOnce; +4 T8 setup refusals: RunFromProductTests Run-button clicks in the speed and runs-folder refusal checks (each refusal is set before the handler's first await); +1 T1b: RunFromProductTests retention-note Run click (waits in a bounded loop on the run's end); +2 T1 studio-loop: StudioSolveTests verdict next-action click (staging is synchronous in the handler) and point-picker chip click (it loads its flow in the handler); +2 Studio runs the solver: StudioSolveTests Stop click (the next line pumps until the solve has ended) and the Run area's refusal (set before its first await); +1 W4 track E: GuidedSidebarDesktopTests nav-button toggle (no commit); +3 W6 track R: RunFromProductTests Run-button clicks (a run control; each waits in a bounded loop or asserts on the refusal it renders); +6 wing from the app: RunFromProductTests Run, Retry, Cancel and Accept IDs clicks, each followed by a bounded wait on the run record, the refusal, the question or the first iteration
+    private const int ReviewedSettleOnlyNotes = 188;   // +1 ST r1b (Ruling 389 D3): StudioSolveTests side-pane pick while a run solves (the handler shows the chart before it returns); -1 wave6-t3: RunFromProductTests Metric RunButton refusal now uses WaitIdle; -1 t1-studio-ui (Ruling 359): StudioSolveTests receipt Enter went with the one-line receipt collapse (receipts are shown whole); +2 W2-S S-b: StudioSolveTests receipt Enter (expands the receipt in the handler, no commit) and Revise click (the revise is synchronous in the handler); +4 W2-R2 (FR-117): RunsFolderChoiceTests Run-button clicks in the folder-refusal and live checks (the refusal is set before the first await; the live one waits in a bounded loop), the live Cancel click (the record is awaited), and the Use the default folder click (a synchronous file delete); -1 T9 (Ruling 346): the Solver setup Restart now click went with RunOnce; +4 T8 setup refusals: RunFromProductTests Run-button clicks in the speed and runs-folder refusal checks (each refusal is set before the handler's first await); +1 T1b: RunFromProductTests retention-note Run click (waits in a bounded loop on the run's end); +2 T1 studio-loop: StudioSolveTests verdict next-action click (staging is synchronous in the handler) and point-picker chip click (it loads its flow in the handler); +2 Studio runs the solver: StudioSolveTests Stop click (the next line pumps until the solve has ended) and the Run area's refusal (set before its first await); +1 W4 track E: GuidedSidebarDesktopTests nav-button toggle (no commit); +3 W6 track R: RunFromProductTests Run-button clicks (a run control; each waits in a bounded loop or asserts on the refusal it renders); +6 wing from the app: RunFromProductTests Run, Retry, Cancel and Accept IDs clicks, each followed by a bounded wait on the run record, the refusal, the question or the first iteration
 
     /// <summary>Counts the settle-only notes in every Desktop test file, skipping doc comments and the scan's own regex.</summary>
     internal static int SettleOnlyNoteCount(string directory)
     {
         var note = new System.Text.RegularExpressions.Regex(@"//\s*settle-only:\s*\S");
         return Directory.GetFiles(directory, "*.cs").SelectMany(File.ReadLines)
-            .Count(line => note.IsMatch(line) && !line.TrimStart().StartsWith("///", StringComparison.Ordinal) && !line.Contains("@\"", StringComparison.Ordinal));
+            .Count(line => line.Contains("settle-only", StringComparison.Ordinal) && note.IsMatch(line) && !line.TrimStart().StartsWith("///", StringComparison.Ordinal) && !line.Contains("@\"", StringComparison.Ordinal));
+    }
+
+    /// <summary>The scan as every harness process runs it (<see cref="DesktopChecks.SettleGuard"/>), over the tests or a planted folder, which holds no reviewed note.</summary>
+    internal static void RequireNoSettleOnlySites(string? planted)
+    {
+        string root = planted ?? TestsDirectory();
+        var sites = SettleOnlySites(root);
+        Require(sites.Count == 0, "an input reaches an assertion through a settle only (SETTLE-BEFORE-OFF-THREAD-COMMIT): " + string.Join(" | ", sites));
+        int notes = SettleOnlyNoteCount(root), reviewed = planted is null ? ReviewedSettleOnlyNotes : 0;
+        Require(notes == reviewed, $"{notes} settle-only notes, {reviewed} reviewed: each note silences the scan at its site, " +
+            "so raise the pinned count only in a reviewed diff (docs/proof/track-k-readiness, section 9)");
     }
 
     private static string TestsDirectory([System.Runtime.CompilerServices.CallerFilePath] string self = "") => Path.GetDirectoryName(self)!;
 
     public static void RunController()
     {
-        DesktopChecks.Check("SettleWait_SourceScan_InputThatCanCommit_WaitsBeforeItsAssertion", () =>
+        DesktopChecks.Check("SettleWait_SourceScan_NamesOneLineHelpers", () =>
         {
-            var sites = SettleOnlySites(TestsDirectory());
-            Require(sites.Count == 0, "an input reaches an assertion through a settle only (SETTLE-BEFORE-OFF-THREAD-COMMIT): " + string.Join(" | ", sites));
-            int notes = SettleOnlyNoteCount(TestsDirectory());
-            Require(notes == ReviewedSettleOnlyNotes, $"{notes} settle-only notes, {ReviewedSettleOnlyNotes} reviewed: each note silences the scan at its site, " +
-                "so raise the pinned count only in a reviewed diff (docs/proof/track-k-readiness, section 9)");
+            string root = TestTemp.NewDirectory("cfdw-settle-helpers-");
+            File.WriteAllLines(Path.Combine(root, "Planted.cs"),
+            [
+                "    private static void SameLine(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));",
+                "    private static void NextLine(Button button) =>",
+                "        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));",
+                "    private static void Choose(ListBox list, int index) => list.SelectedIndex = index;",
+                "    private static void Waits(Rig rig) => Click(rig, rig.Save);",
+                "    void Proxy() { Trigger" + "Button(save);",   // in two pieces: this file is scanned too
+                "        pump(() => true);",
+                "        Require(saved, \"saved\"); }",
+                "    void Commit() { TriggerButton(save);",
+                "        pump(() => !studio.IsSubmittingCommand);",
+                "        Require(saved, \"saved\"); }",
+            ]);
+            var sites = SettleOnlySites(root);
+            Require(sites.Select(s => s.Split(' ')[0]).SequenceEqual(["Planted.cs:1", "Planted.cs:2", "Planted.cs:6"]),
+                "the two helpers with unknown names and the pump of nothing, no other line: " + string.Join(" | ", sites));
+        });
+        DesktopChecks.Check("SettleWait_SourceScan_RunsInEverySuite", () =>
+        {
+            string offender = TestTemp.NewDirectory("cfdw-settle-offender-"), clean = TestTemp.NewDirectory("cfdw-settle-clean-");
+            File.WriteAllLines(Path.Combine(offender, "Offender.cs"), ["        TriggerButton(save);", "        Require(saved, \"saved\");"]);
+            File.WriteAllLines(Path.Combine(clean, "Clean.cs"), ["        TriggerButton(save);", "        WaitIdle(controller);", "        Require(saved, \"saved\");"]);
+            // One part of a suite that does not register the scan, the same suite under a selector that names another check, and the suite without named checks.
+            foreach (var (mode, only) in new[] { ("--shell-model --part=2/2", ""), ("--shell-model", "CommandTable_PointRemove_"), ("--section-canvas", "") })
+            {
+                var red = DesktopChecks.RunBufferedWithin($"{mode} {DesktopChecks.SettleRootArgument}{offender}", 120, only: only);
+                Require(red.ExitCode != 0 && red.Lines.Any(l => l.Text.StartsWith("FAIL SettleWait_SourceScan", StringComparison.Ordinal) && l.Text.Contains("Offender.cs:1", StringComparison.Ordinal)),
+                    $"{mode} [{only}]: a planted offender fails the run by name (exit {red.ExitCode})");
+                var green = DesktopChecks.RunBufferedWithin($"{mode} {DesktopChecks.SettleRootArgument}{clean}", 120, only: only);
+                Require(green.ExitCode == 0 && green.Lines.Count(l => l.Text.StartsWith("PASS SettleWait_SourceScan", StringComparison.Ordinal)) == 1,
+                    $"{mode} [{only}]: without an offender the run passes (exit {green.ExitCode}): {string.Join(" | ", green.Lines.Where(l => l.Text.StartsWith("FAIL", StringComparison.Ordinal)).Select(l => l.Text))}");
+            }
+            var unmatched = DesktopChecks.RunBufferedWithin($"--shell-model {DesktopChecks.SettleRootArgument}{clean}", 120, only: "NoSuchCheck_");
+            Require(unmatched.ExitCode != 0 && unmatched.Lines.Any(l => l.Text.StartsWith("FAIL SELECTOR", StringComparison.Ordinal)), "a selector that names no check still fails");
         });
         DesktopChecks.Check("GroupDrag_PressOnMember_KeepsSelection", () =>
         {

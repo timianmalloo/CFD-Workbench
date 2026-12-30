@@ -126,24 +126,21 @@ public static class LiveGpuSimulatorFactory
     /// <summary>
     /// Lightweight pure-managed preview fallback used only when no DirectCompute/LBM provider has been registered yet.
     /// </summary>
-    private sealed class FallbackPreviewLiveSimulator : ILiveGpuFlowSimulator
+    internal sealed class FallbackPreviewLiveSimulator : ILiveGpuFlowSimulator
     {
         private readonly object sync = new();
         private readonly LiveGpuSimulatorOptions options;
-        private readonly List<double> stepHistory = [];
-        private readonly List<double> residualHistory = [];
-        private readonly List<double> clHistory = [];
-        private readonly List<double> cdHistory = [];
         private byte[]? currentBytes;
         private string currentAcceptedId = "active";
         private string currentSurfaceHash = "uninitialized";
         private double currentSpeedKnots = 16.0;
         private double currentAlphaDeg = 3.5;
+        private double currentPitchDeg;
+        private double currentYawDeg;
         private WaterRecord? currentWater;
         private double phase;
         private volatile int totalSteps;
         private volatile int geometryUpdates;
-        private volatile FlowRunSeries runSeries = FlowRunSeries.Empty;
 
         public FallbackPreviewLiveSimulator(LiveGpuSimulatorOptions options)
         {
@@ -156,7 +153,8 @@ public static class LiveGpuSimulatorFactory
         public (int Nx, int Ny, int Nz) GridDimensions { get; }
         public int TotalSteps => totalSteps;
         public int GeometryUpdates => geometryUpdates;
-        public FlowRunSeries RunSeries => runSeries;
+        /// <summary>Empty: this simulator has no lattice, so it measures no density change.</summary>
+        public FlowRunSeries RunSeries => FlowRunSeries.Empty;
 
         public void HotSwapOperatingState(
             byte[] foilDslBytes,
@@ -164,6 +162,18 @@ public static class LiveGpuSimulatorFactory
             string surfaceHash,
             double speedKnots,
             double alphaDeg,
+            WaterRecord? water = null,
+            CancellationToken cancellation = default) =>
+            HotSwapOperatingAttitude(foilDslBytes, acceptedId, surfaceHash, speedKnots, alphaDeg, 0.0, 0.0, water, cancellation);
+
+        public void HotSwapOperatingAttitude(
+            byte[] foilDslBytes,
+            string acceptedId,
+            string surfaceHash,
+            double speedKnots,
+            double alphaDeg,
+            double pitchDeg,
+            double yawDeg,
             WaterRecord? water = null,
             CancellationToken cancellation = default)
         {
@@ -176,6 +186,8 @@ public static class LiveGpuSimulatorFactory
                 currentSurfaceHash = surfaceHash;
                 currentSpeedKnots = Math.Clamp(double.IsFinite(speedKnots) ? speedKnots : 16.0, 4.0, 45.0);
                 currentAlphaDeg = Math.Clamp(double.IsFinite(alphaDeg) ? alphaDeg : 3.5, -6.0, 16.0);
+                currentPitchDeg = double.IsFinite(pitchDeg) ? pitchDeg : 0.0;
+                currentYawDeg = double.IsFinite(yawDeg) ? yawDeg : 0.0;
                 currentWater = water;
                 if (geomChanged) geometryUpdates++;
             }
@@ -187,11 +199,6 @@ public static class LiveGpuSimulatorFactory
             {
                 totalSteps = 0;
                 phase = 0;
-                stepHistory.Clear();
-                residualHistory.Clear();
-                clHistory.Clear();
-                cdHistory.Clear();
-                runSeries = FlowRunSeries.Empty;
             }
         }
 
@@ -206,12 +213,14 @@ public static class LiveGpuSimulatorFactory
                 totalSteps += steps;
                 if (!isPaused) phase += 0.14;
 
+                double effectiveAlphaDeg = Math.Clamp(currentAlphaDeg + currentPitchDeg, -8.0, 18.0);
+                bool screened = LiveGpuEstimate.Covers(effectiveAlphaDeg, currentYawDeg);
                 var synth = LocalFlowBundleSynthesizer.Synthesize(
                     currentBytes,
                     currentAcceptedId,
                     currentSurfaceHash,
                     currentSpeedKnots,
-                    currentAlphaDeg,
+                    effectiveAlphaDeg,
                     targetLoadNewtons: null,
                     depthRefMeters: options.DepthRefMeters,
                     water: currentWater,
@@ -231,6 +240,11 @@ public static class LiveGpuSimulatorFactory
                 {
                     Provenance = prov,
                     FlowFieldSource = LiveGpuProvenance.FlowFieldSourcePrefix + ": fallback",
+                    Cl = null,
+                    Cd = null,
+                    HotspotPins = [],
+                    MinCp = screened ? synth.MinCp : null,
+                    MinVCritKnots = screened ? synth.MinVCritKnots : null,
                     IsLocalSynthesis = false,
                     IsLiveGpuSimulation = true
                 };
@@ -253,23 +267,6 @@ public static class LiveGpuSimulatorFactory
                         splats.Add(new LiveIsoCloudSplat3D(pt.X, pt.Y, pt.Z, Math.Max(0.008, vr.RadiusMeters * 1.4), 0.72, IsCavitationPocket: false));
                 }
 
-                double cl = bundle.Cl ?? 0.42;
-                double cd = bundle.Cd ?? 0.018;
-                double res = Math.Max(1e-4, 0.045 * Math.Exp(-totalSteps / 180.0));
-                if (!isPaused && totalSteps > 0)
-                {
-                    stepHistory.Add(totalSteps);
-                    residualHistory.Add(res);
-                    clHistory.Add(cl);
-                    cdHistory.Add(cd);
-                    runSeries = new FlowRunSeries(
-                        [new FlowSeriesLine("rho_rms", stepHistory.ToArray(), residualHistory.ToArray())],
-                        new FlowSeriesLine("Cl", stepHistory.ToArray(), clHistory.ToArray()),
-                        new FlowSeriesLine("Cd", stepHistory.ToArray(), cdHistory.ToArray()));
-                }
-
-                double speedMps = currentSpeedKnots * 0.5144444444444445;
-                double q = 0.5 * prov.WaterRhoKgPerM3 * speedMps * speedMps;
                 var telemetry = new LiveGpuSimulationTelemetry(
                     AdapterName: AdapterName,
                     IsHardwareGpu: false,
@@ -282,13 +279,14 @@ public static class LiveGpuSimulatorFactory
                     FrameComputeMs: 6.0,
                     SpeedKnots: currentSpeedKnots,
                     AlphaDeg: currentAlphaDeg,
-                    Cl: cl,
-                    Cd: cd,
-                    LiftNewtons: cl * q * 0.085,
-                    DragNewtons: cd * q * 0.085,
-                    MinCp: bundle.MinCp ?? -0.8,
-                    DensityResidualRms: res,
-                    IsPaused: isPaused) { ClSteady = bundle.Cl, CdSteady = bundle.Cd };
+                    DensityResidualRms: double.NaN,
+                    IsPaused: isPaused)
+                {
+                    PitchDeg = currentPitchDeg,
+                    YawDeg = currentYawDeg,
+                    EffectiveAlphaDeg = effectiveAlphaDeg,
+                    ClSteady = synth.Cl
+                };
 
                 return new LiveGpuFlowFrame(bundle, trails, splats, telemetry);
             }
