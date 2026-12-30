@@ -10,6 +10,7 @@ links:
   - { to: kb-modern-wingfoil-benchmarks, rel: refines }
   - { to: kb-hydrofoil-3d-wing-optimization, rel: relates-to }
   - { to: kb-hw-foil-section-catalog, rel: depends-on }
+  - { to: kb-mwb-front-wing-measurements, rel: relates-to }
 review-by: "2027-06-27"
 summary: >-
   Detailed public specification tables for KT Foiling, F4 Foils, F-One, and AXIS Foils front wings;
@@ -22,6 +23,8 @@ summary: >-
 ## 1. Public manufacturer benchmark tables (2025–2026 generation)
 
 All dimensional rows below are compiled from public manufacturer specification sheets (**`Verified` public macro dimensions**; thickness ratios marked **`Inferred`** where manufacturers publish qualitative profile class rather than exact millimeter thickness).
+
+> **Check of 2026-12-30:** no source was found for any `t/c` value in these tables, so every one keeps its `Inferred` label. They are also low. All 44 production wings with a published thickness are at 9.8 % of the root chord or more, and the nine with `AR` 11 and more are at 10.4 % to 13.4 %. Those 44 are other brands (Sabfoil 35, AK 5, GONG 4), so this does not disprove the values; it says not to lean on them. See [front-wing-measurements.md](front-wing-measurements.md).
 
 ### 1.1 KT Foiling (`Solus`, `Atlas`, `Nomad` — Kane de Wilde / Jason Diffin)
 
@@ -51,7 +54,7 @@ All dimensional rows below are compiled from public manufacturer specification s
 |---|---|---|---:|---:|---:|---|
 | **AXIS Spitfire** | Dedicated wave & swell carving | `628 (620)` to `1310 (1180)` | **`721 cm²`** (`Spitfire 670`) / **`815 cm²`** (`720`) | `670` / `720` | **`6.3–6.5`** (up to `9.1` on larger spans) | Elliptical chord distribution on a **straight median line (`0°` quarter-chord sweep)** with progressive anhedral for zero pitch surge during hard rail carves (`Verified` AXIS spec). |
 | **AXIS ART v2** | All-round high-aspect freeride & swell | `674 (819), 790 (879), 900 (939), 1009 (999)` | **`674 cm²`** (`ART v2 819`) | **`819`** | **`10.0`** | Constant `AR 10.0`, refined low-bubble tapered tips (`λ ≈ 0.25`), balanced camber (`t/c ≈ 9.5% -> 8.2%` `Inferred`, `Verified` macro spec). |
-| **AXIS ART Pro** (HM) | Fast DW race, light-wind glide, high VMG | `582 (801), 634 (851), 686 (901), 776 (951)` | **`634 cm²`** (`851`, `93 mm` root) / **`686 cm²`** (`901`, `95 mm` root) | **`851`** / **`901`** | **`11.6–12.0`** | Ultra-thin (`t/c ≈ 8.2–8.8%` `Inferred`) straight-median planform requiring HM/UHM mast & fuselage stiffness (`Verified` AXIS spec). |
+| **AXIS ART Pro** (HM) | Fast DW race, light-wind glide, high VMG | `582 (801), 634 (851), 686 (901), 768 (951)` | **`634 cm²`** (`851`, `93 mm` root) / **`686 cm²`** (`901`, `95 mm` root) | **`851`** / **`901`** | **`11.6–12.0`** | Ultra-thin (`t/c ≈ 8.2–8.8%` `Inferred`) straight-median planform requiring HM/UHM mast & fuselage stiffness (`Verified` AXIS spec). |
 | **AXIS Fireball** (UHM) | High-camber UHM fast DW & light-wind pump/wing | `604 (880), 689 (940), 758 (1000)`+ | **`604 cm²`** (`880`, `93 mm` chord) / **`689 cm²`** (`940`, `100 mm` chord) | **`880`** / **`940`** | **`12.8`** (up to `20.1` on `1750`) | Combines high-lift cambered section with ultra-thin UHM carbon layup so a **`604–689 cm²`** wing lifts as early as legacy `900+ cm²` foils (`Verified` AXIS spec). |
 | **AXIS Surge** | Tight-pocket surf & whitewater stability | `620–950 cm²` class | **`~680–760 cm²`** | `740–840` | `8.2–9.4` | **Moustache (compound gull/W) front-view arch** + surf taper: inboard dihedral rise near mast transitioning into drooped outer anhedral tips for whitewater roll recovery and tight radius carving (`Verified` qualitative topology; exact mm `Inferred`). |
 
