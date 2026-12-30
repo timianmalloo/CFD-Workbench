@@ -130,8 +130,6 @@ public static class LiveGpuSimulatorFactory
     {
         private readonly object sync = new();
         private readonly LiveGpuSimulatorOptions options;
-        private readonly List<double> stepHistory = [];
-        private readonly List<double> residualHistory = [];
         private byte[]? currentBytes;
         private string currentAcceptedId = "active";
         private string currentSurfaceHash = "uninitialized";
@@ -143,7 +141,6 @@ public static class LiveGpuSimulatorFactory
         private double phase;
         private volatile int totalSteps;
         private volatile int geometryUpdates;
-        private volatile FlowRunSeries runSeries = FlowRunSeries.Empty;
 
         public FallbackPreviewLiveSimulator(LiveGpuSimulatorOptions options)
         {
@@ -156,7 +153,8 @@ public static class LiveGpuSimulatorFactory
         public (int Nx, int Ny, int Nz) GridDimensions { get; }
         public int TotalSteps => totalSteps;
         public int GeometryUpdates => geometryUpdates;
-        public FlowRunSeries RunSeries => runSeries;
+        /// <summary>Empty: this simulator has no lattice, so it measures no density change.</summary>
+        public FlowRunSeries RunSeries => FlowRunSeries.Empty;
 
         public void HotSwapOperatingState(
             byte[] foilDslBytes,
@@ -201,9 +199,6 @@ public static class LiveGpuSimulatorFactory
             {
                 totalSteps = 0;
                 phase = 0;
-                stepHistory.Clear();
-                residualHistory.Clear();
-                runSeries = FlowRunSeries.Empty;
             }
         }
 
@@ -272,14 +267,6 @@ public static class LiveGpuSimulatorFactory
                         splats.Add(new LiveIsoCloudSplat3D(pt.X, pt.Y, pt.Z, Math.Max(0.008, vr.RadiusMeters * 1.4), 0.72, IsCavitationPocket: false));
                 }
 
-                double res = Math.Max(1e-4, 0.045 * Math.Exp(-totalSteps / 180.0));
-                if (!isPaused && totalSteps > 0)
-                {
-                    stepHistory.Add(totalSteps);
-                    residualHistory.Add(res);
-                    runSeries = new FlowRunSeries([new FlowSeriesLine("rho_rms", stepHistory.ToArray(), residualHistory.ToArray())], null, null);
-                }
-
                 var telemetry = new LiveGpuSimulationTelemetry(
                     AdapterName: AdapterName,
                     IsHardwareGpu: false,
@@ -292,7 +279,7 @@ public static class LiveGpuSimulatorFactory
                     FrameComputeMs: 6.0,
                     SpeedKnots: currentSpeedKnots,
                     AlphaDeg: currentAlphaDeg,
-                    DensityResidualRms: res,
+                    DensityResidualRms: double.NaN,
                     IsPaused: isPaused)
                 {
                     PitchDeg = currentPitchDeg,

@@ -413,8 +413,11 @@ internal static class LiveGpuLbmSimulatorTests
             foreach (var frame in new[] { first, last })
                 Require(frame.Bundle.Cl is null && frame.Bundle.Cd is null,
                     $"{sim.AdapterName}, step {frame.Telemetry.TotalSteps}: the bundle carries no Cl and no Cd, got {frame.Bundle.Cl} and {frame.Bundle.Cd}");
-            Require(sim.RunSeries.Cl is null && sim.RunSeries.Cd is null && sim.RunSeries.Residuals.Count == 1, $"{sim.AdapterName}: the series holds the density change alone");
+            Require(sim.RunSeries.Cl is null && sim.RunSeries.Cd is null, $"{sim.AdapterName}: no lift and no drag series");
         }
+        Equal(1, lattice.RunSeries.Residuals.Count, "the lattice's series is its density change alone");
+        var chart = CfdWorkbench.Analysis.Studio.StudioFlowCharts.LiveGpuCurve(fallback.RunSeries, "preview").Single();
+        Require(chart.Plots.Single().Series.Count == 0 && chart.Unavailable == "not recorded", $"the fallback measures no density: its chart has no curve and reads not recorded, not {chart.Plots.Single().Series.Count} curve(s) and '{chart.Unavailable}'");
     }
 
     /// <summary>Ruling 409 D1: the wall shear of the recovery pin comes from a formula with no source, so the pin says where and writes no Cf,x.</summary>

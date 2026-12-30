@@ -181,7 +181,7 @@ public static partial class LiveGpuStudioDesktopTests
             throw new InvalidOperationException("the tip vortex has its words and no core circulation in the viewer and in Results: " + string.Join(" | ", core));
         if (!said.Any(t => Regex.IsMatch(t, @"critical speed \d+ kn at \d+ cm depth, " + Regex.Escape(ScreenOnly))))
             throw new InvalidOperationException("the critical speed is shown in whole knots with its depth and the screen words");
-        if (!said.Any(t => t.Contains("density change per step", StringComparison.Ordinal)))
+        if (!said.Contains("density change between frames"))
             throw new InvalidOperationException("the density chart is named for what it is");
 
         // The strings no test renders: the literals of the tier's own files. The formatter's parts are joined to their words inside it and rendered above.

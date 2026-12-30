@@ -30,7 +30,7 @@ summary: >-
 4. In the same range the tier writes the minimum pressure coefficient and the critical speed as a **screen**: whole knots, the
    depth used, and "screen only, not a prediction; may read too safe". The pressure recovery test is worded as a screen too, and names no reversal.
 5. It writes no drag, no lift-to-drag ratio, no force, no margin ratio and no side force. Its bundle holds no lift and no drag
-   coefficient. Its one chart is the density change per step.
+   coefficient. Its one chart is the density change between frames; the fallback simulator measures none, and the chart then reads "not recorded".
 6. Nothing from this tier is a result. A number to design with comes from `/solve`.
 
 ## Limits of the tier

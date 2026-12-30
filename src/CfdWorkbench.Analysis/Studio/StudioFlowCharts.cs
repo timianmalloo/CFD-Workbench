@@ -44,14 +44,14 @@ public static class StudioFlowCharts
         ];
     }
 
-    /// <summary>The Live GPU tier's one chart: the change of density per step on a log scale. It says how settled the picture is, not how right.</summary>
+    /// <summary>The Live GPU tier's one chart: the change of density between two frames on a log scale, or "not recorded". It says how settled the picture is, not how right.</summary>
     public static IReadOnlyList<ChartModel> LiveGpuCurve(FlowRunSeries series, string status)
     {
         ArgumentNullException.ThrowIfNull(series);
         const string name = LiveGpuEstimate.DensityChange;
         var lines = series.Residuals.Select(line => new ChartSeries(name,
             line.Iterations.Zip(line.Values).Where(p => p.Second > 0).Select(p => new ChartPoint(p.First, Math.Log10(p.Second))).ToList(), false, "none", 0)).ToList();
-        return [new ChartModel("live-density", name, [new ChartPlot(name, "step", "log10 " + name, false, lines, [])], "", status, lines.Count == 0 ? WaitingForSolver : null)];
+        return [new ChartModel("live-density", name, [new ChartPlot(name, "step", "log10 " + name, false, lines, [])], "", status, lines.Count == 0 ? LiveGpuEstimate.NotRecorded : null)];
     }
 
     private const string WaitingForSolver = "Waiting for the solver's first iteration."; // COPY-1185

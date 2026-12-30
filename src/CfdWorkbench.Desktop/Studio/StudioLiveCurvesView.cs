@@ -65,7 +65,7 @@ public sealed class StudioLiveCurvesView : StackPanel
     }
 
     /// <summary>
-    /// Plots the density change per step of the GPU D3Q19 lattice, and no lift or drag (Ruling 385 D3), under an explicit
+    /// Plots the density change between frames of the GPU D3Q19 lattice, and no lift or drag (Ruling 385 D3), under an explicit
     /// preview status label so transient GPU exploration is never confused with 3D OpenFOAM convergence gates.
     /// </summary>
     public void ShowLiveGpuSeries(FlowRunSeries series, string statusLabel)

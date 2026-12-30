@@ -17,7 +17,8 @@ public static class LiveGpuEstimate
     public const string NotShown = "steady estimate not shown: it covers -4 to +6 degrees without yaw"; // COPY-1924
     public const string ScreenNotShown = "minimum Cp, critical speed and pressure recovery screen not shown: the screen covers -4 to +6 degrees without yaw"; // COPY-1926
     public const string GridLimit = "The picture is computed on a grid that is not to scale along the span."; // COPY-1927
-    public const string DensityChange = "density change per step"; // COPY-1928
+    public const string DensityChange = "density change between frames"; // COPY-1928
+    public const string NotRecorded = "not recorded"; // COPY-2292
     public const string ColoursOnly = "colours only, no scale"; // COPY-1929
     public const string Ribbons = "Tip vortex ribbons, qualitative preview"; // COPY-1939
     public const string ReversalScreen = "screen: steep pressure recovery, flow may separate; not a prediction"; // COPY-1930
