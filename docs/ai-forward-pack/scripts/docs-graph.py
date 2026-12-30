@@ -74,7 +74,8 @@ POLICIES = {
 CONTEXT_LIMITS = {
     "artifacts": 2000, "relationships": 20000,
     "admittedSourceBytes": 64 * 1024 * 1024, "fileBytes": 4 * 1024 * 1024,  # repo-local deviation: raised from 1 MiB by Ruling 389 because docs/notes/rulings.md (an append-only register) passed 1 MiB; rotation is due at 2 MiB
-    "generatedChunks": 1024, "chunkBytes": 64 * 1024, "stderrBytes": 64 * 1024,
+    "generatedChunks": 2048,  # repo-local deviation: raised from 1024 by Ruling 397 because 39 of 864 roots passed 1024 at 2 hops (highest 1399), through docs/notes/rulings.md; its rotation is FR-291
+    "chunkBytes": 64 * 1024, "stderrBytes": 64 * 1024,
 }
 PACKET_MIN_BYTES = 4096
 PACKET_MAX_BYTES = 1024 * 1024
