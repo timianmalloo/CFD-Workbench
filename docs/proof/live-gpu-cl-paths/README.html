@@ -23,7 +23,8 @@ th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); 
 .source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
 @media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
 </style></head><body><main><div class="source">Rendered from README.md</div><h1>Live GPU lift coefficient on each path</h1>
-<p>FR-329 (Ruling 409 D5, item j): the headline shows two decimals, and nobody had compared the paths. This page measures and chooses nothing. No source file changed for it. The CFD lens reads it before a choice is made.</p>
+<p>FR-329 (Ruling 409 D5, item j): the headline shows two decimals, and nobody had compared the paths. The measurement was made before anything changed, at commit 9b336620.</p>
+<p><strong>Decided on it, by the CFD lens, 2026-12-30.</strong> The tier shows one number with two decimals, from the calculation on the processor that hardware, warp and managed share. The preview fallback shows none, so at a later commit <code>reproduce.sh</code> prints NaN on that path. The words of the number say that it does not come from the GPU flow.</p>
 <h2>Reproduce</h2>
 <pre><code>bash docs/proof/live-gpu-cl-paths/reproduce.sh &lt;folder for the output&gt;</code></pre>
 <p><code>measure.cs</code> runs one process for each path and stops when the path that ran is not the one that was asked for.</p>

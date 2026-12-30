@@ -16,8 +16,12 @@ summary: >-
 
 # Live GPU lift coefficient on each path
 
-FR-329 (Ruling 409 D5, item j): the headline shows two decimals, and nobody had compared the paths. This page measures and
-chooses nothing. No source file changed for it. The CFD lens reads it before a choice is made.
+FR-329 (Ruling 409 D5, item j): the headline shows two decimals, and nobody had compared the paths. The measurement was made
+before anything changed, at commit 9b336620.
+
+**Decided on it, by the CFD lens, 2026-12-30.** The tier shows one number with two decimals, from the calculation on the processor that
+hardware, warp and managed share. The preview fallback shows none, so at a later commit `reproduce.sh` prints NaN on that path. The words
+of the number say that it does not come from the GPU flow.
 
 ## Reproduce
 
