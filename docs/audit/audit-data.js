@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T15:46:07Z",
+  "generated": "2026-12-30T17:30:13Z",
   "audit": [
     {
       "actor": null,
@@ -59953,6 +59953,29 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T15:22:53Z",
       "duration_seconds": 1393.0
+    },
+    {
+      "id": "al-01MB4017T4N700QQE9V7F421CK",
+      "shortname": "op-r2b-stated-stiffness-limit",
+      "datetime": "2026-12-30T17:30:13Z",
+      "session": "op-r2b",
+      "prompt": "OP r2b: a person can state a stiffness limit, the stored record names the rule that applied, and the count of refused designs is shown (contract r18/op-r2b, Rulings 410 D5, 411 D3 and 414)",
+      "summary": "OP r2b: design read by three lenses, then the stored member stiffnessRule, the stated limit on the Desktop and the command line, one function for the words, two refusal counts, the banner and the two pickers of the Optimize view.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/proof/optimizer-frozen-stiffness/stated-limit.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A person can state a tip deflection limit; the stored record names its stiffness rule; refused designs are counted apart (FR-204)",
+      "done_when": "The checks of the round are green, every planted fault is found, and the receipt is written",
+      "tier": "T1",
+      "started_at": "2026-12-30T12:38:39Z",
+      "duration_seconds": 17494.0
     }
   ],
   "changes": [
@@ -66211,6 +66234,42 @@ window.AUDIT_DATA = {
       "to": "opus-coord-8w",
       "kind": "ruling",
       "ref": "req-01MB3PD7B44BGFQC2ABTYRSF27",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3YS7214J4BRMM5A5BKJ9HR",
+      "ts": "2026-12-30T17:08:22Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3YS71KD9W1WHS3M4D23GMQ",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3YWR9PTKV3NKH4CH0QW923",
+      "ts": "2026-12-30T17:10:18Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3YS71KD9W1WHS3M4D23GMQ",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3Z4RCJN1M8GNVFAR1RMAC6",
+      "ts": "2026-12-30T17:14:40Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3Z4RC7VHEKDG8E7TRACVPZ",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3Z6GYBBY2MRZB2F7K3PWMF",
+      "ts": "2026-12-30T17:15:38Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3Z4RC7VHEKDG8E7TRACVPZ",
       "session": "fable-owner-8w"
     }
   ]
