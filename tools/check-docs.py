@@ -24,6 +24,7 @@ for _stream in (sys.stdout, sys.stderr):
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "docs" / "ai-forward-pack" / "scripts"
+JOIN_CONTRACT = ROOT / "docs" / "coordination" / "join.json"
 EXPLORER_PAGES = (ROOT / "docs" / "index.html", ROOT / "docs" / "ai-forward-pack" / "templates" / "docs-explorer.template.html")
 
 
@@ -85,6 +86,61 @@ def run_lesson_controls():
         if result.returncode != 0:
             print(result.stderr, end="", file=sys.stderr, flush=True)
             raise SystemExit(script + " " + " ".join(arguments) + " failed.")
+
+
+def join_fetch():
+    """The one definition of the join's fetch, with its bound: FETCH of tools/check-main-ci.py."""
+    spec = importlib.util.spec_from_file_location("check_main_ci", ROOT / "tools" / "check-main-ci.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.FETCH
+
+
+FETCH = join_fetch()
+REGEN = ["python3", "docs/ai-forward-pack/scripts/coord-core.py", "regen"]
+DERIVE = ["python3", "docs/ai-forward-pack/scripts/docs-graph.py", "derive"]
+# (reader, what it reads, the command that makes it): in `checks` of join.json the command stands before its reader.
+JOIN_READS = (
+    ("tools/check-main-ci.py", "the head of origin/main", FETCH),
+    ("tools/check-docs.py", "the derived views of the merged tree", REGEN),
+    ("tools/check-docs.py", "docs/docs-index.js", DERIVE),
+    ("docs/ai-forward-pack/scripts/run-verify-gates.py", "every tracked file, the derived ones too", REGEN),
+    ("docs/ai-forward-pack/scripts/run-verify-gates.py", "every tracked file, the derived ones too", DERIVE),
+)
+
+
+def join_order_problems(checks):
+    """One line for each reader of JOIN_READS that stands in `checks` with no earlier command that makes what it reads."""
+    problems = []
+    for reader, what, maker in JOIN_READS:
+        first = next((index for index, command in enumerate(checks) if reader in command), None)
+        if first is not None and maker not in checks[:first]:
+            problems.append(f"{reader} reads {what}, and `{' '.join(maker)}` does not come before it")
+    return problems
+
+
+def check_join_order():
+    """JOIN-CHECK-BEFORE-REGEN (Ruling 408 D3 and D6): the join makes what its checks read before they read it."""
+    ci, docs = ["python3", "tools/check-main-ci.py"], ["python3", "tools/check-docs.py"]
+    gates = ["python3", "docs/ai-forward-pack/scripts/run-verify-gates.py"]
+    for case, checks, red in (
+        ("the right order", [FETCH, ci, REGEN, DERIVE, docs, gates], []),
+        ("the fetch removed", [ci, REGEN, DERIVE, docs, gates], [(ci, FETCH)]),
+        ("the fetch with no bound", [["git", "fetch", "origin", "main"], ci, REGEN, DERIVE, docs, gates], [(ci, FETCH)]),
+        ("the fetch after the check", [ci, FETCH, REGEN, DERIVE, docs, gates], [(ci, FETCH)]),
+        ("the derive after check-docs", [FETCH, ci, REGEN, docs, DERIVE, gates], [(docs, DERIVE)]),
+        ("the derive removed", [FETCH, ci, REGEN, docs, gates], [(docs, DERIVE), (gates, DERIVE)]),
+        ("the regen removed", [FETCH, ci, DERIVE, docs, gates], [(docs, REGEN), (gates, REGEN)]),
+        ("the regen between the two readers", [FETCH, ci, DERIVE, docs, REGEN, gates], [(docs, REGEN)]),
+    ):
+        found = join_order_problems(checks)
+        red = [f"{reader[1]} reads .* and `{re.escape(' '.join(maker))}` does not come before it" for reader, maker in red]
+        if len(found) != len(red) or not all(map(re.fullmatch, red, found)):
+            raise SystemExit(f"JOIN-ORDER self-test failed: {case}: expected {red}, got {found}")
+    problems = join_order_problems(json.loads(JOIN_CONTRACT.read_text(encoding="utf-8"))["checks"])
+    if problems:
+        raise SystemExit(f"JOIN-ORDER: {JOIN_CONTRACT.relative_to(ROOT).as_posix()}: " + "; ".join(problems))
+    print("join order ok: each check of the join stands after the command that makes what it reads", flush=True)
 
 
 def check_store_subset():
@@ -236,6 +292,17 @@ def check_graph_source_headroom():
     print(f"graph source headroom ok: limit {limit} bytes, {len(notices)} notice(s)", flush=True)
 
 
+def check_heaviest_root():
+    """GRAPH-CHUNK-LIMIT (Ruling 397 D3): a session grounds at 2 hops from any document. The heaviest root stands for all of
+    them: 1399 of 2048 chunks when every root was counted on 2026-12-29."""
+    root = "spec-amendments-1-7"
+    try:
+        run(SCRIPTS / "docs-graph.py", "context", "--id", root, "--hops", "2", capture=True)
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(f"GRAPH-CHUNK-LIMIT: a context of 2 hops from {root} exits {error.returncode}: {error.stderr.strip()}")
+    print(f"graph chunk limit ok: a context of 2 hops from {root} exits 0", flush=True)
+
+
 def check_python_pin():
     """PYTHON-PIN (Ruling 327 D3, FR-061): the gates run the interpreter CI runs. CI's setup-python reads .python-version;
     a local gate under another version would pass a stdlib API the pin lacks (the read_text(newline=) red on main)."""
@@ -250,6 +317,7 @@ def check_python_pin():
 
 def main():
     check_python_pin()
+    check_join_order()
     check_store_subset()
     check_backlog_kinds()
     check_graph_source_headroom()
@@ -268,6 +336,7 @@ def main():
     if (ROOT / "docs" / "docs-index.js").exists():
         run(graph, "validate")
         run(graph, "freshness", "--gate", "warn")
+        check_heaviest_root()
     else:
         # INSTALL forbids seeding an index. The audit tool creates its own landing
         # document during installation; allow only that exact bootstrap state.

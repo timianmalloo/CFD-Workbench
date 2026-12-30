@@ -2,7 +2,7 @@
 id: forensic-review-rev3
 title: "Forensic review rev3 - the solver side, the council and the /solve setup (main 0eb9f4ef)"
 type: doc
-status: in-review
+status: superseded
 owner: "@timianmalloo"
 phase: review
 tags: [forensic-review, openfoam, meshing, council, optimization, su2, solve-setup, governance]
@@ -23,6 +23,8 @@ review-suggested: []
 ---
 
 # Forensic review rev3: the solver side, the council and the `/solve` setup (2026-12-29)
+
+**Historical review.** [Rev4](forensic-review-rev4.html) follows the December 30 council and solver work. The rev3 backlog remains the record of its assigned work.
 
 **Verdict: NOT READY for the stated bar. No P0. Nine new P1, and FR-083 raised to P1.** The build and the three
 CI-run test projects are green and the solver is installed and verified. The `Converged` label needs its evidence

@@ -1849,13 +1849,13 @@ checks, so any branch that adds a docs node while main also moved fails its firs
 first attributed this to the driver regenerating against a half-written tree; reading `cmd_merge_derived` showed the
 driver never regenerates.
 
-**Class → sweep → derive → prevent:** signature: a deferred side effect (owed work) and a reader that runs before the
-step that pays it. Sweep: the only owed work in the join is `coord regen`; the derived patterns are the 8 in
-`.agents/artifacts.yml`, and `check-docs.py` (docs-graph validate) is the step-4 reader that sees them. Derive: the
-first check must pay the debt. Control (added): `docs/coordination/join.json` `checks` now opens with
-`coord-core.py regen`, and the TEST-RING guard in `tools/check-docs.py` fails when `regenerate` is set and the first
-check is not `coord-core.py regen` (red before the `join.json` edit, green after). OPEN UPSTREAM: `conductor-join.py`
-should run the regeneration before its checks; the pack is not edited here.
+**Class → sweep → derive → prevent:** signature: a derived file, and a reader of it that runs before the command that makes it, whether that work is recorded as owed or not. Sweep: the files that `.agents/artifacts.yml` declares derived, against each command of `checks`.
+**Second instance, 2026-12-29 (three joins of that day, Ruling 408 D6).** A branch that adds a document or changes a summary, and never touches `docs/docs-index.js`, gives the merge driver no conflict, so nothing is recorded as owed and `coord-core.py regen` prints `nothing owed`. `check-docs.py` then stops the join at step 4 with its merge on `main`.
+The index was repaired by hand each time: after the merge of GV r1 (`a524cdbe`), in the join of the GE r1 design (`5200fb4c`), and on the branch of XS r4b before its join (`9776f223`). The first sweep named the owed regeneration as the only such work; that was false.
+The first control, a guard in `tools/check-docs.py`, was removed by `b08f329a` (2026-10-21) with the ring that it stood in, and this entry went on naming it. Derive: the join always makes a derived file before the first reader; it does not wait for a record that the work is owed.
+Control: in `docs/coordination/join.json`, `checks` holds `coord-core.py regen` and then `docs-graph.py derive`, both before `check-docs.py`. `check_join_order` in `tools/check-docs.py` names the readers and the commands in one table (`JOIN_READS`) and is red when a reader stands before its command, or when the command is absent; it plants seven orders on each run.
+The join commits the index because `.agents/artifacts.yml` declares it derived. **The way back** when the join stops after the derive (a red ring, a refused ring): `docs/docs-index.js` then stands modified, and `--continue` is refused with exit 12, `COORD-JOIN-DIRTY-PRIMARY`. When it is the one modified file, run `git checkout -- docs/docs-index.js`, then the join with `--continue`; `tools/join-ring.sh` prints this. OPEN UPSTREAM: `conductor-join.py`
+should run the regeneration before its checks; the pack is not edited here. Controlled.
 
 ## 2026-10-06 round — copy ids, wall-clock asserts, raw codes, parallel load, brief premises, ring capacity
 
@@ -3086,7 +3086,7 @@ not added to every-push checks. This register remains an always-loaded control.
 - **Control (rungs: automated control):**
   - (a) A perturbation test on `CandidateIntentDelta`: each non-provenance field, changed alone, must change the materialized DSL bytes, or sit on a display-only list with a reason. It must be observed failing on the radii before P1.
   - (b) A contract-wide inventory test: every response-contract field is classified (consumer, or display-only with a reason), and an unclassified field fails.
-  - (c) Where the app cannot apply a field, refuse it at validation instead of accepting it.
+  - (c) Where the app cannot apply a field, refuse it at validation instead of accepting it. See also STATED-REQUEST-HAS-NO-FIELD (2026-12-30): the same request, lost one step earlier, where no field exists at all.
 
 **PREREQ-MODE-HIDES-EDIT · 2026-11-30 · Open (control in P1) · The value a user wants to set is displayed as a read-only readout until a separate, differently named mode control is changed first, so the edit looks impossible.**
 - **Signature:** a Properties row that is `Fact` in the default state and becomes `Input` only when another row has a particular value.
@@ -3355,7 +3355,7 @@ not added to every-push checks. This register remains an always-loaded control.
 - **Signature:** a controller getter that calls `session.Snapshot()` / `ReadRuns()` / another session read, reached from more than one pane during one `Notify`.
 - **Instance:** a free drag frame made 10-11 `document.snapshot`, 6 `read-runs`, 3 `read-experiments` and 2 `read-notebook-session` reads (27 session calls a frame in all).
 - **Fix:** `FrameReads`, a scope over one gesture frame's broadcast that reads each kind once; outside a frame every read is live. Staleness rule in the proof note. Snapshot reads in 11 free frames 111 -> 12.
-- **Controls:** `T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged` (at most one of each accepted-state read a frame, after the frame's last write) and `T_TC_FrameReads_EveryEditKindMatchesFromScratch` (C8, 28 rows; mutants M1, M2 killed).
+- **Controls:** `T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged` (at most one of each accepted-state read a frame, after the frame's last write) and `T_TC_FrameReads_EveryEditKindMatchesFromScratch` (C8, 28 rows; mutants M1, M2 killed). What a result of the first one is worth (Ruling 408 D6): a time taken without the `DESKTOP-BUSY` lock while a ring or another Desktop run is alive is not evidence, and a run with no line of its own about the lock counts as unlocked. On 2026-12-29 this check went red in a join's ring at load 18.8; what loaded the machine was not established. It was green in the next ring on the same source.
 - **Lead:** each session call takes `AuthoringSession`'s `lock (sync)`; a UI-thread wait on it is one candidate for the 500 ms gesture-frame stall (Ruling 300), not measured.
 
 ## 2026-12-08 round — the 3D readiness budgets (track R1, docs/proof/track-r1-view3d)
@@ -4418,6 +4418,22 @@ checks every retained size against its log and matches each trace mesh to its wa
   of `RepeatedHoldAndRelease`, while all 20 tight cycles of
   `StayAwake_Dispose_ClearsImmediately_AndIsIdempotent` continue to assert synchronous per-handle
   `PowerClearRequest == false`, idempotent disposal, and `handle.IsClosed == true`. Controlled.
+- **Recurrence (2026-12-30).** CI run `52710124758` (`windows-latest`) failed `HeldAwakeDuringARun` on a correct
+  build: the bit was still on 250 ms after the run. The settle time covered a late answer, not another holder. That
+  another program held the bit there is Inferred, because nothing recorded who did. A second process that takes a
+  display request during the check reproduces the CI message in the pipeline check. The repeated check fails on
+  its own machine-wide assertion (Verified).
+- **Rule.** A check of our own release never asserts that a state of the whole machine is off. Prove the release on our
+  own request. Assert the machine's state only in the direction that another program cannot break: on, while we hold it.
+- **Sweep (2026-12-30).** A text search of `tests` for native calls, process lists, ports, free disk space and the
+  foreground window found this form only in the two display checks. The vignette checks compare the foreground window
+  before and after, but fail only when the new owner is our own process. Outside `tests`, `tools/runs-root-guard.sh`
+  has a related form: it asserts that the real run root did not change, so a run of the app during the suite makes it red.
+- **Prevent.** `StayAwake.Held` counts the requests that this process holds. The pipeline check asserts none before the
+  run, one during the solve and none after it; the repeated check keeps its proof on the handle. A bit that stays on
+  after the release prints a `NOTE` line. The pipeline check can prove release from its own count while another
+  program holds the display. On cycle 2 the repeated check clears a display request on its own handle before disposal
+  to verify which kind of request it held.
 
 ## 2026-12-22 · AVALONIA-COMPOSITION-TORN-RENDER-SNAPSHOT
 
@@ -5117,5 +5133,40 @@ checks every retained size against its log and matches each trace mesh to its wa
   store and not computed from the tree (receipt of GV r3d).
 - **Derive.** A result is read together with the commit that it is about, and a result of another commit is no result.
 - **Prevent.** The tool compares the run with the head of `origin/main`, prints both and exits 2 when they differ (Ruling 406, D6). An
-  allowed run id does not pass that; an offline reason does. Rows 16 to 22 of its `--self-test`, which `check-docs.py` runs, fail
-  without the comparison. The head is the local tracking ref, so a caller fetches first. Controlled.
+  allowed run id does not pass that; an offline reason does, except when that other run is completed and did not succeed: a reason
+  excuses a missing answer, not a red one (Ruling 408, D3). Rows 16 to 19 of its `--self-test`, which `check-docs.py` runs, fail
+  without the comparison. The head is the local tracking ref, so `git fetch origin main` stands before the tool in `checks` of
+  `docs/coordination/join.json`; a failed fetch stops the join, also with an offline reason. `check_join_order` in
+  `tools/check-docs.py` is red when the fetch does not come first. Controlled.
+
+## 2026-12-30 · STATED-REQUEST-HAS-NO-FIELD
+
+- **Class.** A stated request of the brief has no field in what a candidate can say, or a rule overrides it, and nothing says so.
+- **Signature.** A line of the prompt that the extractor does not read, or a value that it reads and that a floor, a clamp or a scale
+  changes later, with no row in the report of the candidate. The person sees a wing and cannot tell which wishes it holds.
+- **Instance.** The wing prompt of 2026-12-30 asked for a tip under 20 percent of the root chord and for a rounded tip (Ruling 407). The
+  brief kept the 20 percent as a soft target and lost the words less than, so wings were built at 19.2 to 38 percent. No proposal has a
+  tip field, and the one function that builds each spec record sets no corner radius, so no candidate could be rounded. No message
+  named either loss.
+- **Near.** ACCEPTED-FIELD-NEVER-CONSUMED (2026-11-30): there a field is accepted and nothing reads it. Here the field does not exist, or
+  its value is replaced. The same request, a rounded tip, was lost both ways.
+- **Sweep.** The paths that make a candidate from a brief, and the clamps between a brief value and the emitted geometry, are listed in
+  section 8 of `docs/design/wing-candidate-tip-and-taper.md`.
+- **Derive.** Each request that is read ends, on each candidate, as met with the measured value, as overridden with the code and both
+  numbers, or as not expressible yet. A line that was not read is listed as not read.
+- **Prevent.** Planned, not controlled: checks 4 and 5 of section 11 of that design, `WingRequests_LimitOf8Percent_FloorIsReportedWithBothNumbers`
+  and `WingRequests_HumanPrompt_EveryReadRequestHasOneOutcome`. They do not exist until CN r3b joins. Open.
+
+## 2026-12-30 · OUTSIDE-HARNESS-REMOVES-WHAT-ITS-LAUNCHER-USES
+
+- **Class.** An outside harness with approve-all removes a path that its launcher uses.
+- **Signature.** A CLI of another vendor runs with every action approved, and its brief, its progress marks or its output stand inside the
+  folder that it may write to. An exit of 0 is read as a result.
+- **Instance.** 2026-12-30, a Grok read. The run ended with exit 0 and no output. Near its end it had deleted the scratch folder that it
+  was allowed to write to, and that folder also held its brief, its marks and its output. The report was recovered from the history of
+  the CLI. Its token counts are not recorded.
+- **Sweep.** The 14 other runs of this kind kept their output.
+- **Derive.** What the launcher needs after the run stands where the run cannot write. A run is judged by its output, not by its exit.
+- **Prevent.** The brief, the marks and the output stand outside the folder that the run may write to; a missing or empty output is a
+  void run, and the launcher says so. This is in force in the launcher, which is outside this repository, so nothing here tests it.
+  Planned: a test of the narrower permission mode of the CLI, in place of approve-all. Open.

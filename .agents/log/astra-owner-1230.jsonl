@@ -1,0 +1,2 @@
+{"action": "resolve", "agent": "astra-owner-1230", "at": 1798628834.816424, "id": "req-01MB3A36WTQSF36V1RN3YQ1WFM", "kind": "request", "outcome": "resolution", "path": "-", "seq": 1, "session": "astra-owner-1230", "type": "request", "wi": "WI-0"}
+{"at": 1798628834.8316529, "from": "astra-owner-1230", "kind": "ruling", "mail_id": "mail-01MB3A3ZGFHBCFA42BQTERTX73", "ref": "req-01MB3A36WTQSF36V1RN3YQ1WFM", "session": "astra-owner-1230", "to": "sol-coord-1230", "type": "mail"}
