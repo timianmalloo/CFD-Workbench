@@ -190,7 +190,6 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 
 | Class | Code of the refusal | What will hold it | Fixture |
 |---|---|---|---|
-| a foil that needs seven or more different sections; with more than 10 points a side the same code comes at five or six (FI-E52) (**remove this row when GE r1 joins**) | `GEOMETRY-QUERY-OPERATIONS` (FI-E41) | GE r1: the proof counts the two sections that one query reads, not all (Ruling 406 D1). FoilDSL does not change | the smooth loft of the study: 0.0351 mm at six sections (FI-E42) |
 
 **The expressiveness record.** It is kept when a foil is not held. It names the file kind, `d` with its place, and the limit that stopped the fit, labelled **limit of the language** or **limit of the product**. The label comes from the stable code of the refusal, by one rule in the architecture. The record holds no path and no name of a person. It stays on this computer.
 
