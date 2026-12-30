@@ -182,6 +182,8 @@ public static partial class LiveGpuStudioDesktopTests
             throw new InvalidOperationException("the tip vortex has its words and no core circulation in the viewer and in Results: " + string.Join(" | ", core));
         if (!said.Any(t => Regex.IsMatch(t, @"critical speed \d+ kn at \d+ cm depth, " + Regex.Escape(ScreenOnly))))
             throw new InvalidOperationException("the critical speed is shown in whole knots with its depth and the screen words");
+        if (said.Where(t => t.Contains("D'", StringComparison.Ordinal)).ToArray() is { Length: > 0 } drags || !said.Any(t => t.Contains("Quarter-chord L' vectors", StringComparison.Ordinal)))
+            throw new InvalidOperationException("the tier has no drag arrow, so no text names one: " + string.Join(" | ", said.Where(t => t.Contains("L'", StringComparison.Ordinal))));
         if (!said.Contains("density change between frames"))
             throw new InvalidOperationException("the density chart is named for what it is");
 
