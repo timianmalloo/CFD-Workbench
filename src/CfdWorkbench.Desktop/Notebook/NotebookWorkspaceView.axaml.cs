@@ -422,6 +422,11 @@ public partial class NotebookWorkspaceView : UserControl
     private void HandleInfeasibleGrillAdjustment(InfeasibleGrillAdjustment adjustment)
     {
         ArgumentNullException.ThrowIfNull(adjustment);
+        if (Studio.StudioWorkspaceView.WaterRefusal(adjustment.CustomGoalsAndCriteriaText) is { } refusal)
+        {
+            NotebookInfeasibleGrillCard.ShowResidualOutcome(refusal);
+            return;
+        }
         if (!string.IsNullOrWhiteSpace(adjustment.CustomGoalsAndCriteriaText))
         {
             var baseDoc2 = currentDoc is not null
@@ -1182,6 +1187,8 @@ public partial class NotebookWorkspaceView : UserControl
         try
         {
             GrillErrorText.IsVisible = false;
+            if (Studio.StudioWorkspaceView.WaterRefusal(customAnswer) is { } refusal)
+                throw new ContractError("WING-BRIEF-INVALID", refusal);
             var nextDoc = GrillTreeEngine.ResolveQuestion(currentDoc, activeQ.QuestionId, optionId, customAnswer);
             if (!string.IsNullOrWhiteSpace(customAnswer))
             {
