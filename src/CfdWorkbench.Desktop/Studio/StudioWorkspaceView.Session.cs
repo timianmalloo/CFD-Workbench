@@ -61,7 +61,7 @@ public sealed partial class StudioWorkspaceView
     }
 
     /// <summary>The words as the live session stored them (<see cref="SetBriefWords"/>).</summary>
-    private static string? RestoredWords(StudioSessionRecord persisted)
+    internal static string? RestoredWords(StudioSessionRecord persisted)
     {
         if (persisted.Turns.LastOrDefault(t => t.Kind == StudioRecords.BriefWordsKind) is { } stored)
             return StudioRecords.JoinChunks(stored.BodyLines);

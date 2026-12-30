@@ -125,7 +125,8 @@ public static class StudioWave6GrillingAndChartsTests
         True(Applies(controller) is ["refused"] && StudioRecords.ExtractCouncilPriorContext(controller.ActiveSession.ReadStudioSession())!.PriorAppliedRepairs.Count == 0,
             "A refused Apply is recorded as: " + string.Join(",", Applies(controller)));
         Run(studio, studio.StreamEntries[^1].RepairCommand!);
-        True(studio.ActiveWingGoalSeek is not null, "The structured-only choice runs the local screening");
+        True(studio.ActiveWingGoalSeek is { Candidates.Count: > 0 } && studio.ActiveWingBrief!.RawUserPrompt == Surf["/wing brief ".Length..],
+            "The structured-only choice runs the local screening and keeps the words: " + studio.ActiveWingBrief!.RawUserPrompt);
 
         Run(studio, "/wing brief 90 kg rider, area 600 cm2, span under 950mm, tip chord 3% of root, speeds 10, 14, 18 kn");
         // Rulings 417 D2 and 420 D5: the stated 3 % stays. Before, it became 28 %.
