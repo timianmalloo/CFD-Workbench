@@ -45,7 +45,7 @@ child did. **Without that confirmation no `ended` line is written and the run st
 **What a complete scan is.** Its output ends with a mark that the scan itself prints last. An output that is lost, cut or cannot be read is a failed scan, never "no process". Only the scan's own processes are left out, by their
 identity and never by a word in the line, because the case path stands in the solver's arguments and may hold any word.
 **What it costs.** A Stop makes this scan already. Every other run gains one: after its last step, before `ended`, with the 2 s limit of a Stop's call. Measured on five live Stops, TERM, the host kill and the clean scan took
-0.85 s together at most (`docs/proof/stop-run-timing/`), so one scan is under that; alone it is not measured yet, and the live run of this round measures it. A scan that reaches the limit leaves the run `unconfirmed`. No process is killed after exit code 0.
+0.85 s together at most (`docs/proof/stop-run-timing/`), so one scan is under that; alone it took 146 ms on a warm distro in the live run of this round (2026-12-30, one run). A scan that reaches the limit leaves the run `unconfirmed`. No process is killed after exit code 0.
 This path is real (Verified, by reading): after a Stop the pipeline seals `Cancelled` with the words that the kill was not confirmed (480-484, 695), records it (733) and returns; at a time limit it seals
 `Failed` in the same way; and a stopped sample is scanned for after the record is sealed, and the answer is dropped (`SampleFlowAsync`, 610-639). A distro that does not answer takes this path every time (step 1 of this round).
 
