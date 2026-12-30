@@ -14714,7 +14714,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8328360b286bbf6627854ef11812804c2b627498762c96877c103525912c6534"
+      "sourceSha256": "270d8ea8b8e32d10e8cedc18e8269e5eed1dde6e24a38c8d30b70f30bf4c3758"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -28137,7 +28137,7 @@ window.DOCS_INDEX = {
       "phase": "Eight waves rev3, MS r2 (Ruling 388, D7)",
       "reviewBy": "2027-03-29",
       "reviewSuggested": [],
-      "summary": "The mesh gate states a determinant of at least 0.15 locally and above 0.30 in bulk for a structured mesh, and nothing computes it. This note fixes the formula from the sources, names what the sources leave open, and holds the measurement of the pinned meshes.",
+      "summary": "The mesh gate states a determinant of at least 0.15 locally and above 0.30 in bulk for a structured mesh, and nothing computes it. This note fixes the formula from the sources, names what the sources leave open, and holds the measurement of the pinned meshes. Section 4 reads OpenFOAM's own measures at the low cells, shows that the fine mesh of FR-086 is unchanged, and says why one solve cannot tell harm.",
       "tags": [
         "openfoam",
         "3d-wing",
@@ -28156,7 +28156,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a6998b5c09952246dcb73ba47bb20347d10fb0f252c9c9d55fda371fd7b47232"
+      "sourceSha256": "0d7cefb63d46ea89ab30f792ad1ab3f5943aca1eef311e61fbae54fd661adbb0"
     },
     {
       "id": "proof-studio-live-solve",
@@ -37041,5 +37041,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "bb0f414f2debcd66b1d9dd7abdfa8d1e63be90ca65329a15ff9f594dd8aa62e9"
+  "graphSha256": "47f53256eb10f68fd2219a76542ef646105478bd1be5cd24f4932863e0bc5c2b"
 };
