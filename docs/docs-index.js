@@ -3055,7 +3055,7 @@ window.DOCS_INDEX = {
       "phase": "implementation — eight-waves round 1, FR-206",
       "reviewBy": "2027-06-29",
       "reviewSuggested": [],
-      "summary": "The Live GPU lattice is a qualitative picture. Studio's words give the steady low-order estimate as the lift and drag, to three decimals, and never the lattice's blended value. The tier's labels say \"qualitative\".",
+      "summary": "The Live GPU lattice is a qualitative picture. The tier writes one lift number, the steady low-order estimate, and a minimum Cp and critical speed as a screen, each with its words and only from -4 to +6 degrees without yaw. Nothing of the lattice is written, stored or compared, and no other part of the product reads a number from this tier.",
       "tags": [
         "decision-note",
         "live-gpu",
@@ -3074,7 +3074,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "53f969a160822c101cfda0c72dd4ced4e5b9769b95faf7a2135b7e8b043dad5c"
+      "sourceSha256": "f1e4bb16db6eb5b78838e6737f8d1e4fa2ef4cfe112b60686f3332442c1a158f"
     },
     {
       "id": "note-adr-0011-size-cap",
@@ -14714,7 +14714,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "8328360b286bbf6627854ef11812804c2b627498762c96877c103525912c6534"
+      "sourceSha256": "270d8ea8b8e32d10e8cedc18e8269e5eed1dde6e24a38c8d30b70f30bf4c3758"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -37041,5 +37041,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "bb0f414f2debcd66b1d9dd7abdfa8d1e63be90ca65329a15ff9f594dd8aa62e9"
+  "graphSha256": "f73c3fa51f302a4ab41587ede7ac0ac638124f952a423e35f76cb50db40bfa7d"
 };

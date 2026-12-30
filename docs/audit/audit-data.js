@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T06:50:48Z",
+  "generated": "2026-12-30T08:16:02Z",
   "audit": [
     {
       "actor": null,
@@ -59297,6 +59297,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T06:29:44Z",
       "duration_seconds": 1264.0
+    },
+    {
+      "id": "al-01MB30AFWBH4MQYKDCEYNH1EXA",
+      "shortname": "st-r1b-live-gpu-blend",
+      "datetime": "2026-12-30T08:16:02Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/st-r1b-live-gpu-blend into main",
+      "summary": "Rulings 385, 388 D2, 389 D3 and 409 D1: the Studio offers only the wing that the council engine disposed as eligible, with no stand-in pick, runner-up or promotion, and the card reads each measured value by its exact metric and says who decided; a wing with no cavitation value at a flown speed is ruled out on screen; the Live GPU tier shows one steady lift with its words and a screen from the panel pressure: the tip vortex is \"Tip vortex ribbons, qualitative preview\" with no circulation, the screen says steep pressure recovery and not shear reversal, the recovery pin says its place and no wall shear, the colour bars of a live slice have no scale, and the chart is the density change between frames, which the fallback simulator does not draw; guards keep every number of the tier out of records, exports, Compare, gates, the council context and the assistant; the verdict gives its own counts and the P5 gate reads them from it, so a count supports only a count; the studio-desktop suite runs in seven parts and the settle scan runs in every harness process recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A person no longer sees a wing that the engine did not choose, nor a number from an uncalibrated preview",
+      "done_when": "The hydrodynamics lens and the AI Systems lens clear their vetoes on the second and last fix round, the reader of record passes it with six planted faults red at their named assertions and 27 of 27 Desktop lock pairs, and the full ring passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T07:54:05Z",
+      "duration_seconds": 1317.0
     }
   ],
   "changes": [
@@ -65309,6 +65336,24 @@ window.AUDIT_DATA = {
       "to": "opus-coord-8w",
       "kind": "ruling",
       "ref": "req-01MB2GPNTNVQS3AE98TXXJYVP1",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB2VGHTWG6ZJ5ERKQ243C7WR",
+      "ts": "2026-12-30T06:51:58Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB2VGHTFA3V4QQDGPYBK5A7D",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB2XD7BAGXQXGZAJS08KGT9W",
+      "ts": "2026-12-30T07:25:06Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB2VGHTFA3V4QQDGPYBK5A7D",
       "session": "fable-owner-8w"
     }
   ]
