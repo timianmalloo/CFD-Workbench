@@ -270,6 +270,10 @@ public static class AssistantValidators
         @"(?<![A-Za-z0-9_.-])-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?(?!(?:\.\d|[A-Za-z0-9_-]))",
         RegexOptions.CultureInvariant);
 
+    private static readonly Regex ListMarkRegex = new(
+        @"^(?<indent>[ \t]*)\d{1,2}(?:[.):](?=\s|$)|(?=[ \t\r]*$))",
+        RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
     private static readonly Regex SeparationMentionRegex = new(
         @"(?i)\b(?:separat(?:ion|ed|ing|e)|detach(?:ment|ed|ing)|stall[- ]?line|reattachment|reversed?\s+flow)\b",
         RegexOptions.CultureInvariant);
@@ -1144,6 +1148,13 @@ public static class AssistantValidators
                 TriggersRun: false);
         }
     }
+
+    /// <summary>
+    /// The text with a bullet in place of each list mark: one or two digits that open a line, with ".", ")" or ":" and a space or the line's end
+    /// after them, or alone on the line. A number with a sign, a decimal, more digits or a unit after it is no mark and stays. Whether a mark is an
+    /// ordinal or the value of the line before it cannot be told, so it is not shown.
+    /// </summary>
+    public static string WithoutListMarks(string text) => ListMarkRegex.Replace(text, "${indent}\u2022");
 
     public static string? FindUnsupportedNumeral(
         string text,

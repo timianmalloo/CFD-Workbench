@@ -55,7 +55,7 @@ internal static class StudioAnalysisTests
         Check("Studio_Orchestrator_CandidatesAreTypedCommandsNotEdits", OrchestratorCandidates);
         Check("Studio_Orchestrator_ByokLoopbackWithholdsInventedNumerals", OrchestratorByokWithhold);
         Check("Studio_Orchestrator_ByokLoopbackWithholdsANumberThatOnlyACountOfTargetsHolds", OrchestratorByokCountIsNoEvidence);
-        Check("Studio_Orchestrator_ByokLoopbackTakesALineStartNumberForAnOrdinalOnlyInAList", OrchestratorByokOrdinalOnlyInAList);
+        Check("Studio_Orchestrator_ByokLoopbackTakesListMarksOut_AndChecksWhatItShows", OrchestratorByokListMarks);
         Check("Studio_Numerals_ALeadingPointIsANumber_ReadOnce", NumeralWithALeadingPoint);
         Check("Studio_LocalEstimate_AStripWithoutSectionDrag_GivesNoTotalAndNoLiftToDrag_AndSaysWhy", LocalDragNeedsEveryStrip);
         Check("Studio_Orchestrator_ByokLoopbackPassesGroundedProse", OrchestratorByokGrounded);
@@ -1288,7 +1288,7 @@ internal static class StudioAnalysisTests
         Must(!sent.Contains("sk-ant-loopback-test-key-0001", StringComparison.Ordinal), "the key is a header, never in the body");
     }
 
-    /// <summary>V-26 (Ruling 410): a count of met targets supports that count in its own words, and no other number in the reply.</summary>
+    /// <summary>V-26 (Ruling 410): a count of met targets supports no number in the reply, that of a quotation neither.</summary>
     private static void OrchestratorByokCountIsNoEvidence()
     {
         var (input, all) = GroundedInputs();
@@ -1297,9 +1297,8 @@ internal static class StudioAnalysisTests
         // The ledger of this check holds no value that rounds to a count, so only the words around the count can support it.
         var ledger = all.Where(f => !planted.Contains((int)Math.Round(Math.Abs(f.Value), MidpointRounding.AwayFromZero))).ToArray();
         Must(ledger.Length > 5 && counts.Met > 1, $"the fixture meets more than one target ({counts}) and keeps a ledger ({ledger.Length})");
-        string quoted = $"Your wing {counts.MetWords}. It {counts.MetWords} at this speed.";
         using var rig = StartByok("sk-ant-loopback-test-key-0001",
-            [.. planted.Select(n => $"About {n} strips separate near the tip.").Append(quoted).Select(t => LoopbackReply.AnthropicText(QaJson(t)))]);
+            [.. planted.Select(n => $"About {n} strips separate near the tip.").Append($"Your wing {counts.MetWords}.").Select(t => LoopbackReply.AnthropicText(QaJson(t)))]);
         var wrong = new List<string>();
         foreach (int number in planted)
         {
@@ -1309,37 +1308,39 @@ internal static class StudioAnalysisTests
                 wrong.Add($"{number}: {reply.Mode} [{string.Join(",", reply.UngroundedNumerals)}] {reply.ErrorCode}");
         }
         Must(wrong.Count == 0, $"a number that only a count of targets holds is withheld ({counts}): " + string.Join("; ", wrong));
-        var shown = RunConsented(rig.Orchestrator, input, ledger);
-        Must(shown.Mode == "assistant" && shown.Text == quoted, $"a reply that quotes the count as a count is shown: {shown.Mode} [{string.Join(",", shown.UngroundedNumerals)}] {shown.ErrorCode}");
-        var joined = StudioOrchestrator.FindUngroundedNumerals($"{counts.MetWords} 7. The tip has 5{counts.MetWords}.5 mm.", [], counts.MetWords, counts);
-        Must(joined.SequenceEqual(["7", "5", ".5"]), "the texts on both sides of a count become neither a list ordinal nor one new number: " + string.Join(",", joined));
+        var quoted = RunConsented(rig.Orchestrator, input, ledger);
+        Must(quoted.Mode == "withheld" && quoted.UngroundedNumerals.SequenceEqual(planted.Select(n => $"{n}")), $"a quotation of the count has no exemption: {quoted.Mode} [{string.Join(",", quoted.UngroundedNumerals)}]");
+        Must(StudioOrchestrator.FindUngroundedNumerals("The tip has 57 mm.", [], $"It has 5{counts.MetWords}7 mm.", counts).Count == 1, "the texts on both sides of a count do not become one new number");
     }
 
-    /// <summary>V-26, the AI Systems read: a value on a line of its own is no list ordinal, and a real list still passes.</summary>
-    private static void OrchestratorByokOrdinalOnlyInAList()
+    /// <summary>
+    /// V-26, the AI Systems reads: a list mark is not judged, it is taken out. What is checked is what is shown, so a value that stands as a
+    /// list mark is never seen, a list is shown with bullets, and every number that stays needs its support.
+    /// </summary>
+    private static void OrchestratorByokListMarks()
     {
         var (input, all) = GroundedInputs();
         var counts = StudioNarrativeBuilder.BuildNarrative(input).Counts;
-        int[] planted = [counts.Met, counts.Total];
-        var ledger = all.Where(f => !planted.Contains((int)Math.Round(Math.Abs(f.Value), MidpointRounding.AwayFromZero))).ToArray();
-        const string list = "Do this next:\n1. Check the tip.\n2. Check the root.";
-        // The second item holds the value of the first: 1 and 2 stand in the text of our own ranked actions and nowhere else.
-        const string open = "1. The span in metres is\n2. Check clearance.";
-        string[] texts = [.. planted.Select(n => $"The span in metres is\n{n}. Check clearance."), list, open];
-        using var rig = StartByok("sk-ant-loopback-test-key-0001", [.. texts.Select(t => LoopbackReply.AnthropicText(QaJson(t)))]);
-        var said = texts.Select(text => (Text: text, Reply: RunConsented(rig.Orchestrator, input, ledger))).ToArray();
-        string all4 = string.Join("; ", said.Select(s => $"'{s.Text.Replace("\n", "/", StringComparison.Ordinal)}' {s.Reply.Mode} [{string.Join(",", s.Reply.UngroundedNumerals)}] code '{s.Reply.ErrorCode}'"));
-        Must(said.Take(2).All(s => s.Reply.Mode == "withheld" && s.Reply.ErrorCode is null) && said[0].Reply.UngroundedNumerals.SequenceEqual([$"{counts.Met}"]) && said[1].Reply.UngroundedNumerals.SequenceEqual([$"{counts.Total}"]),
-            $"the Studio's check withholds a value that stands at the start of a line ({counts.Met} of {counts.Total}): " + all4);
-        Must(said[2].Reply.Mode == "assistant" && said[2].Reply.Text == list, "a list is shown: " + all4);
-        Must(said[3].Reply.Mode == "withheld" && said[3].Reply.ErrorCode is null, "an item that is not finished ends the list: " + all4);
-        Must(StudioOrchestrator.FindUngroundedNumerals("Priority next steps\n1. Tip.\n2. Root.", [], "Design intent\nPriority next steps\n1. Fin.").Count == 0, "a heading of our own text stands before a list");
-        foreach (var (text, numbers) in new[] { (list, ""), ("Next steps:\n\n1) Tip.\n2) Root.\n3) Rail.", ""), (open, "1 2"), ("1. The span is:\n2. Tip.", "1 2"), ("1. The span is\n\n2. Tip.", "1 2"),
-            ("The span is\n\n1. Tip.\n2. Root.", "1 2"), ("Do this:\n1. Tip.\n2. The span is\n3. Root.", "1 2 3"), ("Do this:\n1. Look at\nthe tip.\n2. Root.", ""), ("The span in metres is\n1. Tip.\n2. Root.", "1 2"), ("Do this:\n1. Tip.\n3. Root.", "1 3"), ("Do this:\n1. Tip.", "1"), ("It has\n\n2. Root.", "2") })
+        var ledger = all.Where(f => (int)Math.Round(Math.Abs(f.Value), MidpointRounding.AwayFromZero) is not (1 or 2 or 850) && (int)Math.Round(Math.Abs(f.Value), MidpointRounding.AwayFromZero) != counts.Total).ToArray();
+        (string Said, string? Shown)[] cases =
+        [
+            ($"The span in metres is\n{counts.Total}. Check clearance.", "The span in metres is\n• Check clearance."),
+            ("1. The span in metres is\n2. Check clearance.", "• The span in metres is\n• Check clearance."),
+            ("1. Check clearance for the stated span in metres (approx.\n2) before riding.", "• Check clearance for the stated span in metres (approx.\n• before riding."),
+            ("1. Check the tip\n2. Check the root", "• Check the tip\n• Check the root"),
+            ("Do this:\n 1: Tip\n 2: Root\n 3: Rail\n 4: Fin\n 5: Mast", "Do this:\n • Tip\n • Root\n • Rail\n • Fin\n • Mast"),
+            ("The span in metres is\n2", "The span in metres is\n•"),
+            ("The wing has\n850 mm of span", null), ("The wing has\n850. That is the span", null), ("The wing has a span of\n47.3 m", null), ("The wing has\n47 m of span", null), ("The angle is\n-47. Check it", null),
+        ];
+        using var rig = StartByok("sk-ant-loopback-test-key-0001", [.. cases.Select(c => LoopbackReply.AnthropicText(QaJson(c.Said)))]);
+        var wrong = new List<string>();
+        foreach (var (said, shown) in cases)
         {
-            string held = string.Join(" ", StudioOrchestrator.FindUngroundedNumerals(text, [], ""));
-            Must(held == numbers, $"'{text.Replace("\n", "/", StringComparison.Ordinal)}' holds the quantities '{numbers}', read '{held}'");
+            var reply = RunConsented(rig.Orchestrator, input, ledger);
+            if (shown is null ? reply.Mode != "withheld" || reply.UngroundedNumerals.Count == 0 : reply.Mode != "assistant" || reply.Text != shown)
+                wrong.Add($"'{said}' gives {reply.Mode} '{(reply.Mode == "assistant" ? reply.Text : "")}' [{string.Join(",", reply.UngroundedNumerals)}] {reply.ErrorCode}".Replace("\n", "/", StringComparison.Ordinal));
         }
+        Must(wrong.Count == 0, $"{wrong.Count} of {cases.Length} replies: " + string.Join("; ", wrong));
     }
 
     /// <summary>AI-03: ".5" is a number to both validators, and "0.5" and "3.5" are still one number each.</summary>
@@ -1410,7 +1411,7 @@ internal static class StudioAnalysisTests
         Must(noKey.Mode == "offline" && noAssistant.Mode == "offline", "offline mode");
         Equal(StudioNarrativeBuilder.BuildNarrative(input).FullPlainText, noKey.Text, "offline text is the deterministic narrative");
         Must(noKey.Text.Contains(StudioNarrativeBuilder.SizingOnlyDisclosureText, StringComparison.Ordinal), "sizing-only disclosure in the offline narrative");
-        Must(StudioOrchestrator.FindUngroundedNumerals(noKey.Text, ledger, noKey.Grounded.FullPlainText).Count == 0, "the grounded narrative grounds itself");
+        Must(StudioOrchestrator.FindUngroundedNumerals(AssistantValidators.WithoutListMarks(noKey.Text), ledger, noKey.Grounded.FullPlainText).Count == 0, "the grounded narrative grounds itself");
     }
 
     private static void ArchitectureNoEditExecutor()
