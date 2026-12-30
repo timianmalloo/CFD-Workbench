@@ -1,6 +1,6 @@
 {
   "checks": [
-    ["git", "fetch", "origin", "main"],
+    ["git", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=30", "-c", "credential.interactive=false", "fetch", "origin", "main"],
     ["python3", "tools/check-main-ci.py"],
     ["python3", "docs/ai-forward-pack/scripts/coord-core.py", "regen"],
     ["python3", "docs/ai-forward-pack/scripts/docs-graph.py", "derive"],

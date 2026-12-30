@@ -20,6 +20,10 @@ import sys
 COMMAND = ["gh", "run", "list", "--branch", "main", "--workflow", "tests.yml",
            "--limit", "1", "--json", "databaseId,headSha,status,conclusion,url"]
 HEAD_COMMAND = ["git", "rev-parse", "--verify", "refs/remotes/origin/main^{commit}"]
+# The fetch that the join runs before this tool, defined here only: join.json holds the same words and check-docs.py reads
+# them from here. Git ends it when the server sends under 1000 bytes a second for 30 s, and asks nobody for a password.
+FETCH = ["git", "-c", "http.lowSpeedLimit=1000", "-c", "http.lowSpeedTime=30", "-c", "credential.interactive=false",
+         "fetch", "origin", "main"]
 
 
 def read_runs(path):
@@ -95,18 +99,58 @@ def check_run(run, args):
     return 1
 
 
+def fetch_from_server(directory, env, fetch, reply):
+    """(exit, stderr) of `fetch` against a local server that accepts and sends `reply`, or never answers when it is None.
+    The exit is None when the fetch is still alive after 15 s; the end of the server then ends the fetch."""
+    import socket
+    import threading
+
+    accepted = []
+
+    def serve():
+        while True:
+            try:
+                connection = server.accept()[0]
+            except OSError:
+                return
+            accepted.append(connection)
+            if reply is not None:
+                connection.recv(65536)
+                connection.sendall(reply)
+                connection.close()
+
+    # The output goes to a file: a pipe stays open in git's transport after git itself has been ended.
+    with socket.create_server(("127.0.0.1", 0)) as server, open(Path(directory) / "fetch.err", "w+b") as errors:
+        threading.Thread(target=serve, daemon=True).start()
+        subprocess.run(["git", "remote", "set-url", "origin", f"http://127.0.0.1:{server.getsockname()[1]}/x.git"],
+                       cwd=directory, env=env, check=True, timeout=30)
+        process = subprocess.Popen(fetch, cwd=directory, env=env, stdin=subprocess.DEVNULL, stdout=errors, stderr=errors)
+        try:
+            code = process.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            code = None
+        server.close()
+        for connection in accepted:
+            connection.close()
+        process.wait(timeout=15)
+        errors.seek(0)
+        return code, errors.read().decode("utf-8", "replace")
+
+
 def fetch_problem():
-    """What is wrong with the fetch that the join runs before this tool, or None: with an offline reason set, it must be
-    red for an origin that is not there, and green for one that is. The reason belongs to this tool alone."""
+    """What is wrong with the fetch that the join runs before this tool, or None. With an offline reason set, it must be red
+    for an origin that is not there, for a server that never answers and for one that asks for a password, and green for an
+    origin that is there. The reason belongs to this tool alone."""
     import tempfile
 
     contract = Path(__file__).resolve().parents[1] / "docs" / "coordination" / "join.json"
-    fetch = next((command for command in json.loads(contract.read_text(encoding="utf-8"))["checks"]
-                  if command[:2] == ["git", "fetch"]), None)
-    if fetch is None:
-        return "join.json holds no git fetch"
+    if FETCH not in json.loads(contract.read_text(encoding="utf-8"))["checks"]:
+        return f"join.json does not hold `{' '.join(FETCH)}`"
+    fetch = [word.replace("lowSpeedTime=30", "lowSpeedTime=2") for word in FETCH]
     env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
-    env["CFDW_OFFLINE_CI_REASON"] = "disconnected"
+    # The person's own configuration and proxy stay out, so the result is the same on every machine.
+    env |= {"CFDW_OFFLINE_CI_REASON": "disconnected", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+            "no_proxy": "127.0.0.1", "GIT_ASKPASS": "./asked.sh", "LC_ALL": "C"}
     with tempfile.TemporaryDirectory() as directory:
         def git(*command, check=True):
             return subprocess.run(["git", *command], cwd=directory, env=env, capture_output=True, check=check, timeout=30).returncode
@@ -120,6 +164,17 @@ def fetch_problem():
         git("remote", "set-url", "origin", "./absent")
         if git(*fetch[1:], check=False) == 0:
             return "the fetch of the join passes with no origin when an offline reason is set"
+        code, said = fetch_from_server(directory, env, fetch, None)
+        if code in (0, None) or "too slow" not in said:
+            return f"the fetch of the join from a server that never answers: expected a red that names the cause, got exit {code}: {said}"
+        asked = Path(directory) / "asked"
+        script = Path(directory) / "asked.sh"
+        script.write_text("#!/bin/sh\necho asked >> asked\necho nobody\n", encoding="utf-8", newline="\n")
+        script.chmod(0o755)
+        code, said = fetch_from_server(directory, env, fetch, b"HTTP/1.1 401 Unauthorized\r\n"
+                                       b"WWW-Authenticate: Basic realm=\"x\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        if code in (0, None) or asked.exists():
+            return f"the fetch of the join asks for a password (asked: {asked.exists()}, exit {code}): {said}"
     return None
 
 

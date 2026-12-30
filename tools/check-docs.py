@@ -88,7 +88,15 @@ def run_lesson_controls():
             raise SystemExit(script + " " + " ".join(arguments) + " failed.")
 
 
-FETCH = ["git", "fetch", "origin", "main"]
+def join_fetch():
+    """The one definition of the join's fetch, with its bound: FETCH of tools/check-main-ci.py."""
+    spec = importlib.util.spec_from_file_location("check_main_ci", ROOT / "tools" / "check-main-ci.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.FETCH
+
+
+FETCH = join_fetch()
 REGEN = ["python3", "docs/ai-forward-pack/scripts/coord-core.py", "regen"]
 DERIVE = ["python3", "docs/ai-forward-pack/scripts/docs-graph.py", "derive"]
 # (reader, what it reads, the command that makes it): in `checks` of join.json the command stands before its reader.
@@ -118,6 +126,7 @@ def check_join_order():
     for case, checks, red in (
         ("the right order", [FETCH, ci, REGEN, DERIVE, docs, gates], []),
         ("the fetch removed", [ci, REGEN, DERIVE, docs, gates], [(ci, FETCH)]),
+        ("the fetch with no bound", [["git", "fetch", "origin", "main"], ci, REGEN, DERIVE, docs, gates], [(ci, FETCH)]),
         ("the fetch after the check", [ci, FETCH, REGEN, DERIVE, docs, gates], [(ci, FETCH)]),
         ("the derive after check-docs", [FETCH, ci, REGEN, docs, DERIVE, gates], [(docs, DERIVE)]),
         ("the derive removed", [FETCH, ci, REGEN, docs, gates], [(docs, DERIVE), (gates, DERIVE)]),
@@ -125,7 +134,7 @@ def check_join_order():
         ("the regen between the two readers", [FETCH, ci, DERIVE, docs, REGEN, gates], [(docs, REGEN)]),
     ):
         found = join_order_problems(checks)
-        red = [f"{reader[1]} reads .* and `{' '.join(maker)}` does not come before it" for reader, maker in red]
+        red = [f"{reader[1]} reads .* and `{re.escape(' '.join(maker))}` does not come before it" for reader, maker in red]
         if len(found) != len(red) or not all(map(re.fullmatch, red, found)):
             raise SystemExit(f"JOIN-ORDER self-test failed: {case}: expected {red}, got {found}")
     problems = join_order_problems(json.loads(JOIN_CONTRACT.read_text(encoding="utf-8"))["checks"])
