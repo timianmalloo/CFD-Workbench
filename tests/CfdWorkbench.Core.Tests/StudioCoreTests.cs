@@ -1900,6 +1900,7 @@ internal static class StudioCoreTests
         Expect(new("/wing COUNCIL STOP", "council-stop"));
         Expect(new("/wing council --seed -42", "council", RngSeed: -42));
         Expect(new("/wing council --structured-only --seed 7", "council", RngSeed: 7, StructuredOnly: true));
+        Expect(new("/wing strategize --structured-only", "strategize", StructuredOnly: true));
         foreach (int candidates in new[] { 2, 3, 4 })
         foreach (int stations in new[] { 3, 4 })
         {
@@ -1982,7 +1983,6 @@ internal static class StudioCoreTests
             "/wing brief --bogus 1",
             "/wing brief --load-n 900 --mass-kg 85",
             "/wing strategize --bogus 1",
-            "/wing strategize --structured-only",
             "/wing brief --structured-only",
             "/wing strategize stop",
             "/wing council stop --seed 1",

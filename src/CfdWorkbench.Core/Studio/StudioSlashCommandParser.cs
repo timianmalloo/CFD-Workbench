@@ -1093,7 +1093,7 @@ public static class StudioSlashCommandParser
                 return Fail(SyntaxErrorCode, $"Unexpected argument '{tok}'. Usage: /wing {sub} [--candidates 2..4] [--stations 3|4] [--seed <n>]");
 
             string flag = tok.ToLowerInvariant();
-            if (flag == "--structured-only" && sub == "council")
+            if (flag == "--structured-only")
             {
                 structuredOnly = true;
                 continue;

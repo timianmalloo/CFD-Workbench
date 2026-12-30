@@ -31,32 +31,13 @@ public sealed partial class StudioWorkspaceView
             }
             if (restore)
             {
-                var lastNaturalBriefTurn = persisted.Turns.LastOrDefault(t =>
-                    t.Kind is "prompt" or "brief" ||
-                    (t.Kind is "slash-command" or "command" &&
-                     StudioRecords.JoinChunks(t.BodyLines) is { Length: > 0 } body &&
-                     !body.TrimStart().StartsWith('/')));
-                if (lastNaturalBriefTurn is not null)
-                {
-                    string restoredPrompt = StudioRecords.JoinChunks(lastNaturalBriefTurn.BodyLines);
-                    if (!string.IsNullOrWhiteSpace(restoredPrompt))
-                        activeUserRawBriefPrompt = restoredPrompt;
-                }
-
+                activeUserRawBriefPrompt = RestoredWords(persisted);
                 var lastBrief = persisted.Decisions?.LastOrDefault(d => d.DecisionKind == "wing-brief" && d.Outcome == "completed");
-                if (lastBrief != null)
+                if (lastBrief != null && StudioSlashCommandParser.Parse(StudioRecords.JoinChunks(lastBrief.PromptLines)).Command is
+                    StudioSlashCommand.Wing { Brief: { NaturalBriefText: null } args })
                 {
-                    string lastBriefPrompt = StudioRecords.JoinChunks(lastBrief.PromptLines);
-                    if (!string.IsNullOrWhiteSpace(lastBriefPrompt) && !lastBriefPrompt.TrimStart().StartsWith('/'))
-                    {
-                        activeUserRawBriefPrompt = lastBriefPrompt;
-                    }
-                    else if (StudioSlashCommandParser.Parse(lastBriefPrompt).Command is
-                        StudioSlashCommand.Wing { Brief: { NaturalBriefText: null } args } stored)
-                    {
-                        // Only reconstruct explicit parameters. Never execute a stored command or replay a provider request.
-                        activeWingRequest = BuildWingBriefRequest(args, keepWords: stored.StructuredOnly);
-                    }
+                    // Only reconstruct explicit parameters. Never execute a stored command or replay a provider request.
+                    activeWingRequest = BuildWingBriefRequest(args);
                 }
                 foreach (var turn in persisted.Turns)
                 {
@@ -77,6 +58,45 @@ public sealed partial class StudioWorkspaceView
 
         if (restore) RebuildStreamLog();
         UpdateSessionBadge(persisted);
+    }
+
+    /// <summary>
+    /// The designer's words of a stored session, by the rule of the live one: only new words replace the words. A question, an edit
+    /// of an open wing or a command of numbers is not a new brief, and another goal or a clarification is added.
+    /// </summary>
+    private static string? RestoredWords(StudioSessionRecord persisted)
+    {
+        string? words = null;
+        foreach (var turn in persisted.Turns)
+        {
+            string body = StudioRecords.JoinChunks(turn.BodyLines);
+            if (string.IsNullOrWhiteSpace(body)) continue;
+            if (turn.Kind == "brief" && body.StartsWith(OtherGoalPrefix, StringComparison.Ordinal))
+                words = WithOtherGoal(words, body[OtherGoalPrefix.Length..]);
+            else if (turn.Kind == "grill-answer" && words != null)
+                words += "\nClarification: " + body.Trim();
+            else if (turn.Kind == "assistant-seed" || turn.Kind is "prompt" or "brief" or "slash-command" or "command" && IsNewBrief(body, turn))
+                words = body;
+            else if (WordsOf(body) is { } typed)
+                words = typed;
+        }
+        // The turns are bounded. The last brief that was accepted in words is the fallback.
+        return words ?? persisted.Decisions?.Where(d => d.DecisionKind == "wing-brief" && d.Outcome == "completed")
+            .Select(d => StudioRecords.JoinChunks(d.PromptLines)).Select(p => p.TrimStart().StartsWith('/') ? WordsOf(p) : p)
+            .LastOrDefault(p => !string.IsNullOrWhiteSpace(p));
+
+        static string? WordsOf(string command) => command.TrimStart().StartsWith('/') &&
+            StudioSlashCommandParser.Parse(command).Command is StudioSlashCommand.Wing { Brief.NaturalBriefText: { Length: > 0 } typed } ? typed : null;
+
+        // The conditions under which a typed text starts a brief in the live session.
+        static bool IsNewBrief(string body, StudioTurnRecord turn)
+        {
+            if (body.TrimStart().StartsWith('/')) return false;
+            if (StudioBriefExtractor.RequestsExplicitNewWingReset(body)) return true;
+            if (turn.SurfaceHash != null) return false;
+            var read = StudioBriefExtractor.ExtractFromPlainText(body, null);
+            return read.MatchedAnyField || read.RequestsImmediateSeed;
+        }
     }
 
     private void UpdateSessionBadge(StudioSessionRecord? record)
@@ -237,7 +257,7 @@ public sealed partial class StudioWorkspaceView
         }
         if (outcome == "all-vetoed" && vetoes.Count == 0)
             vetoes.AddRange(report?.Candidates.Where(c => !IsNotDecided(c)).Select(WingGuardReason) ?? []);
-        if (action == "grill.apply") repairs.Add(summary);
+        if (action == "grill.apply" && ran) repairs.Add(summary);
 
         var metrics = new List<StudioExplainScalarFact>();
         void Add(string name, double? value, string unit, string source)
