@@ -1707,13 +1707,13 @@ function evaluateDrc(sol) {
       msg: `Out-of-envelope observation — AR ${ar.toFixed(2)} outside 7.0–13.1 (Verified product pages, 2026-09-20).`
     });
   }
-  if (tc < 9.0 || tc > 12.0) {
+  if (tc < 9.0 || tc > 15.25) {
     findings.push({
       id: 'envelope.root_tc',
       version: 'A5.5 product table · 2026-09-20',
       severity: 'advisory',
       jump: 'in-tc',
-      msg: `Out-of-envelope observation — root t/c ${tc.toFixed(1)} % outside 9.0–12.0 % (Verified product pages, 2026-09-20).`
+      msg: `Out-of-envelope observation — root t/c ${tc.toFixed(1)} % outside 9–15.25 % (Inferred: two product values and the section catalog; 44 published wings give thickness over root chord 9.8-15.3 %, all above 12.2 % one brand; a product's figure, not a section t/c, place of measurement unstated, 2026-12-30).`
     });
   }
   return findings;

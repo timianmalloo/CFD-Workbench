@@ -610,7 +610,7 @@ public static class StudioVerb
                     contentHash = studio.ContentHash,
                     foilReqCount = studio.FoilReqs.Count,
                     simReqCount = studio.SimReqs.Count,
-                    turnCount = studio.Turns.Count,
+                    turnCount = StudioRecords.Transcript(studio).Count(),
                     proofFactCount = studio.ProofFacts.Count,
                     decisionCount = decisions.Count,
                     latestDecision = latestDecision is null ? null : new
