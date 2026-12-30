@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T03:44:36Z",
+  "generated": "2026-12-30T03:50:11Z",
   "audit": [
     {
       "actor": null,
@@ -59189,6 +59189,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T03:42:41Z",
       "duration_seconds": 115.0
+    },
+    {
+      "id": "al-01MB2H3PQX36AFJ4SZD8GSEQ4M",
+      "shortname": "xs-r4c-import-spec-take-up",
+      "datetime": "2026-12-30T03:50:11Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/xs-r4c-import-spec-take-up into main",
+      "summary": "Ruling 408 D2: the import spec and its architecture follow T-06, T-07 and T-08: when a product limit and a language limit stop a fit together the fit goes on for the measure only; every fit with a measured distance may be taken up by a person as a FoilDSL design that carries its distance, the place of its maximum and its limit codes; a fit is never called a conversion; one new criterion with its oracle and its fixture named; three questions are listed for the Owner recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "An imported foil that a person can take up with its measured distance, and no import refused as not mapping when the language can hold it",
+      "done_when": "The computational geometry lens accepts both halves and the reader of record passes it after one fix round, and the gate set passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T03:48:15Z",
+      "duration_seconds": 116.0
     }
   ],
   "changes": [
