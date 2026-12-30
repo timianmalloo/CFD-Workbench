@@ -6028,7 +6028,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "eb4db507b1b6cdd2fc7d403c0455f48591d22e2ce6733ba5268af8856a9a7977"
+      "sourceSha256": "e94e6b9dc57eccc0dd9c34a64e10d159b42e0195514a63d9fdabddc642fdc2a2"
     },
     {
       "id": "design-planform-point-verbs",
@@ -15241,7 +15241,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "bed810be97c70d3e092917da9a7e1012647a72e4c466a7735e343de5e47a9543"
+      "sourceSha256": "81c9a9febcd7f262d4936738fc394c73010adf1859b7694283d5f4ca59258bec"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -37989,5 +37989,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "9a28938d27367e8fb7ecfa37ab9cac3141114fdc2b1496d3d6f988fc4b7a419a"
+  "graphSha256": "726085384f078616742c47d98b3508fdbe147e7026f0037a402270e7de796b45"
 };
