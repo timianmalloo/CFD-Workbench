@@ -11,7 +11,8 @@ for a different decision. THE ABSENCE OF THE REGISTER IS WHAT CAUSED THE COLLISI
 A decision that cannot be read is not a decision; it is a number with a reputation.
 
 WHAT COUNTS. A DEFINITION is a heading `### Ruling NN — …` (or `## Ruling NN — …`) in
-docs/notes/rulings.md - the only definition site; `coord decide rule` writes it. A CITATION is
+the ruling register (docs/notes/rulings.md and the later volumes that docs/notes/rulings-register.md lists,
+read through coord_rulings.py) - the only definition site; `coord decide rule` writes it. A CITATION is
 `Ruling NN` (or `Rulings NN`) in PROSE - `.md`, `.html`, `.txt` - anywhere under docs/, pack/,
 .agents/log/, .github/, .claude/. A mention inside prose is a citation, never a definition: that
 distinction is the whole point, and collapsing it would make the gate agree with any file that talks
@@ -50,6 +51,10 @@ import tempfile
 from pathlib import Path
 from typing import Dict, List, Set, Tuple
 
+# repo-local deviation: reads every volume of the register through coord_rulings (FR-291), Ruling 409
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import coord_rulings  # noqa: E402  (the one definition of the register, beside this script)
+
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         try:
@@ -61,9 +66,8 @@ REGISTER = Path("docs") / "notes" / "rulings.md"
 ROOTS = ("docs", "pack", os.path.join(".agents", "log"), ".github", ".claude")
 SKIP_PARTS = {"ai-forward-pack", "node_modules", ".git", "_site"}
 PROSE_SUFFIXES = {".md", ".html", ".txt"}
-SHORT = r"R-(\d{1,3})(?!\w|[.-]\d)"   # R-n: the number ends the id (not R-2.3, R-3-4, R-12a)
-CITATION = re.compile(r"\bRulings?\s+(\d{1,3})\b|(?<![\w-])" + SHORT)
-DEFINITION = re.compile(r"^#{2,3}[ \t]+(?:Ruling[ \t]+(\d{1,3})\b|" + SHORT + ")", re.M)
+CITATION = coord_rulings.CITATION
+DEFINITION = coord_rulings.HEADING
 HEADING = re.compile(r"^#{2,3}[ \t]+\S", re.M)
 
 
@@ -80,18 +84,16 @@ def _name(number: int, spellings: Dict[int, Set[str]]) -> str:
 
 
 def definitions(root: Path, spellings: Dict[int, Set[str]] = None) -> Dict[int, List[int]]:
-    """number -> the register line numbers that define it (two lines = the collision)."""
-    path = root / REGISTER
+    """number -> the register line numbers that define it (two lines = the collision). With a register page a
+    collision raises RULINGS-DUPLICATE with both places, so these lines are the lines of one file."""
     found: Dict[int, List[int]] = {}
-    if not path.is_file():
-        return found
-    text = path.read_text(encoding="utf-8", errors="replace")
-    for match in DEFINITION.finditer(text):
-        line = text.count("\n", 0, match.start()) + 1
-        number, spelled = _number(match)
-        found.setdefault(number, []).append(line)
-        if spellings is not None:
-            spellings.setdefault(number, set()).add(spelled)
+    for volume in coord_rulings.volumes(root):
+        for match in DEFINITION.finditer(volume.text):
+            line = volume.text.count("\n", 0, match.start()) + 1
+            number, spelled = _number(match)
+            found.setdefault(number, []).append(line)
+            if spellings is not None:
+                spellings.setdefault(number, set()).add(spelled)
     return found
 
 
@@ -129,10 +131,7 @@ def citations(root: Path, spellings: Dict[int, Set[str]] = None) -> Dict[int, Se
 def unread_headings(root: Path) -> int:
     """How many level-2/3 register headings exist when NONE of them parsed as a definition (PACK-P):
     a register of headings in an unknown numbering is not an empty register, and must not read as one."""
-    path = root / REGISTER
-    if not path.is_file():
-        return 0
-    text = path.read_text(encoding="utf-8", errors="replace")
+    text = "\n".join(volume.text for volume in coord_rulings.volumes(root))
     if DEFINITION.search(text):
         return 0
     return len(HEADING.findall(text))
@@ -141,9 +140,14 @@ def unread_headings(root: Path) -> int:
 def check(root: Path) -> Tuple[List[str], Dict[int, List[int]], Dict[int, Set[str]]]:
     defined_as: Dict[int, Set[str]] = {}
     cited_as: Dict[int, Set[str]] = {}
+    try:
+        files = ", ".join(v.rel for v in coord_rulings.volumes(root)) or REGISTER.as_posix()
+        closed = coord_rulings.changed_closed_rows(root)
+    except coord_rulings.RegisterError as exc:
+        return [str(exc)], {}, {}
     defined = definitions(root, defined_as)
     cited = citations(root, cited_as)
-    defects: List[str] = []
+    defects: List[str] = list(closed)
     unread = unread_headings(root)
     if unread:
         defects.append("NOT CHECKED: {} has {} heading(s) and none is a ruling in a form this gate reads"
@@ -161,7 +165,7 @@ def check(root: Path) -> Tuple[List[str], Dict[int, List[int]], Dict[int, Set[st
         where = sorted(cited[number])
         defects.append("{} is cited as authority in {} file(s) and no heading in {} defines it. Cited by: {}."
                        " Anyone can assert what it said and nobody can check."
-                       .format(_name(number, cited_as), len(where), REGISTER.as_posix(), ", ".join(where)))
+                       .format(_name(number, cited_as), len(where), files, ", ".join(where)))
     return defects, defined, cited
 
 
@@ -210,12 +214,28 @@ def self_test() -> int:
                     failures.append("{}: expected clean, got {}".format(name, found))
             elif not any(expected in d for d in found):
                 failures.append("{}: expected a defect containing {!r}, got {}".format(name, expected, found))
+    split = [
+        ("a number cited and defined in volume 2", "Ruling 3", lambda root: None, None),
+        ("a number of four digits with no heading", "Ruling 1000", lambda root: None, "Ruling 1000 is cited"),
+        ("volume 2 is missing", "Ruling 1", lambda root: (root / coord_rulings.volume_rel(2)).unlink(),
+         "RULINGS-VOLUME-MISSING"),
+    ]
+    for name, cited, plant, expected in split:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            coord_rulings.fixture(root, coord_rulings.fixture_volume(1, 1, 2), coord_rulings.fixture_volume(2, 3))
+            (root / "docs" / "p.md").write_text("Per {}.{}".format(cited, nl), encoding="utf-8")
+            plant(root)
+            found, _, _ = check(root)
+            if (expected is None and found) or (expected and not any(expected in d for d in found)):
+                failures.append("{}: expected {!r}, got {}".format(name, expected, found))
     if failures:
         print("self-test FAILED: {} case(s).".format(len(failures)))
         for failure in failures:
             print("  - " + failure)
         return 1
-    print("self-test: {} cases, the gate fires on each break and stays quiet when clean.".format(len(cases)))
+    print("self-test: {} cases, the gate fires on each break and stays quiet when clean.".format(
+        len(cases) + len(split)))
     return 0
 
 
@@ -237,7 +257,7 @@ def main(argv=None) -> int:
             print("  - " + defect)
         return 1
     print("verify-ruling-citations: OK — {} ruling(s) cited, {} defined by a heading in {} (root {}).".format(
-        len(cited), len(defined), REGISTER.as_posix(), root))
+        len(cited), len(defined), ", ".join(v.rel for v in coord_rulings.volumes(root)) or REGISTER.as_posix(), root))
     return 0
 
 
