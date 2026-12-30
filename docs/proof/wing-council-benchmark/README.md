@@ -371,3 +371,34 @@ required comparison, so neither is done. The `MultiModelRigorCouncil` suite cost
   strategy, a measurement or a sealed report, and sends nothing.
 - **Cross-architecture digest.** The digest above was measured on ARM64 only. x64 was not run, so equality there is
   **Inferred**.
+
+## Suction at 200, 400 and 800 panels
+
+The council screen solves each section with 200 panels. This table solves the governing station of each real-compute
+row again with 400 and with 800 panels, at the same trimmed angle. B2, B3 and B5 have no feasible wing and so no row.
+
+| Brief | Wing | Speed (kn) | Station | Sigma | Suction, 200 | Suction, 400 | Suction, 800 | 400 less 200 (%) | 800 less 400 (%) | Sigma / suction at 200 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| B1-downwind-glide | bell-gull-endurance | 9.5 | eta 0.75 | 8.521 | 2.6314 | 2.6899 | 2.7219 | 2.23 | 1.19 | 3.238 |
+| B1-downwind-glide | bell-gull-endurance | 14 | eta 0.25 | 3.915 | 0.7242 | 0.7268 | 0.7281 | 0.36 | 0.17 | 5.407 |
+| B1-downwind-glide | bell-gull-endurance | 19.5 | eta 0.25 | 2.018 | 0.5610 | 0.5633 | 0.5643 | 0.41 | 0.19 | 3.598 |
+| B1-downwind-glide | elliptical-gull-glide | 9.5 | eta 0 | 8.502 | 2.5826 | 2.6439 | 2.6729 | 2.37 | 1.10 | 3.292 |
+| B1-downwind-glide | elliptical-gull-glide | 14 | eta 0.25 | 3.915 | 0.7371 | 0.7400 | 0.7413 | 0.39 | 0.18 | 5.312 |
+| B1-downwind-glide | elliptical-gull-glide | 19.5 | eta 0 | 2.018 | 0.5991 | 0.6019 | 0.6032 | 0.46 | 0.21 | 3.368 |
+| B1-downwind-glide | reflex-surf-hybrid-glide | 9.5 | eta 0.92 | 8.528 | 1.9204 | 1.9683 | 1.9948 | 2.49 | 1.35 | 4.441 |
+| B1-downwind-glide | reflex-surf-hybrid-glide | 14 | eta 0 | 3.915 | 0.7835 | 0.7867 | 0.7882 | 0.41 | 0.19 | 4.997 |
+| B1-downwind-glide | reflex-surf-hybrid-glide | 19.5 | eta 0 | 2.018 | 0.6244 | 0.6271 | 0.6284 | 0.44 | 0.20 | 3.232 |
+| B4-light-wind-pump | low-sweep-dock-start | 7 | eta 0.75 | 15.739 | 3.8449 | 3.9579 | 4.0105 | 2.94 | 1.33 | 4.093 |
+| B4-light-wind-pump | low-sweep-dock-start | 9.5 | eta 0 | 8.543 | 0.9540 | 0.9575 | 0.9592 | 0.37 | 0.18 | 8.956 |
+| B4-light-wind-pump | low-sweep-dock-start | 13 | eta 0 | 4.562 | 0.7223 | 0.7252 | 0.7267 | 0.41 | 0.19 | 6.317 |
+
+- From 200 to 400 panels the suction rises by 0.36 % to 2.94 %. From 400 to 800 it rises by 0.17 % to 1.35 %.
+- The rise is the largest at the lowest speed of each wing, where the trimmed angle is the largest.
+- No row is near its limit: the lowest ratio of sigma to suction at 200 panels is 3.23, and the rule of Ruling 397 (part D2,
+  R-02b) starts under 1.10.
+- Coarser panels read the suction too low, so a 200-panel margin is slightly too good.
+
+The table shows the governing station only. It does not show that 400 panels are converged: the numerical-verification
+lens decides that. The finer solve near the limit is not built yet.
+
+Reproduce, from the repo root: `dotnet run -c Release docs/proof/wing-council-benchmark/panel-counts.cs`.
