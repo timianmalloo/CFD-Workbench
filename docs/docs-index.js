@@ -6257,6 +6257,47 @@ window.DOCS_INDEX = {
       "sourceSha256": "2e5178994db0137112aba7058762449fb12bbdba386097c2d6b433e888fbc802"
     },
     {
+      "id": "design-rulings-register-rotation",
+      "path": "docs/design/rulings-register-rotation.md",
+      "title": "Design: the rulings register is split into volumes, and every ruling and every citation is still found (FR-291)",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "design - documents only (track GV); the rotation is not executed by this slice",
+      "reviewBy": "2027-06-27",
+      "reviewSuggested": [],
+      "summary": "The rulings register is one append-only file that grows toward a limit of 4 MiB. This design closes the present file as volume 1 and writes new rulings into the next volume, so no line citation moves. One function gives the volumes in order to every reader, a small page lists and seals them and takes over the id `rulings`, and a missing volume turns every reader red.",
+      "tags": [
+        "coordination",
+        "rulings",
+        "register",
+        "rotation",
+        "volumes",
+        "docs-graph",
+        "fr-291"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "implements"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-process-honesty-ci-cadence",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-durable-session-coordination",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b4f744918bda152b4c6b20ddad868b6579c82146efc37dd1664b7068e3f71a66"
+    },
+    {
       "id": "design-section-catalog-expansion",
       "path": "docs/design/section-catalog-expansion.md",
       "title": "Section catalog expansion: full public-domain NACA/DTMB generators, CFDW CST hydrofoil family, and 1-click user .dat import",
@@ -35484,6 +35525,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-rounded-wing-tips"
     },
     {
+      "id": "surface-design-rulings-register-rotation",
+      "path": "docs/design/rulings-register-rotation.html",
+      "title": "Rulings Register Rotation",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-rulings-register-rotation"
+    },
+    {
       "id": "surface-design-section-catalog-expansion",
       "path": "docs/design/section-catalog-expansion.html",
       "title": "Section Catalog Expansion",
@@ -36869,5 +36918,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "4aa135d09fa6f09b526879ecd866c2f8787461ceaa5c3fd7d441f9d9204079cd"
+  "graphSha256": "7e473a8c525aedfc6371dafc65e508a5457f9d244fd0c66507a051b717c3188a"
 };

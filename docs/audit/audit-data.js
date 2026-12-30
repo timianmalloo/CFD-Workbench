@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T03:15:58Z",
+  "generated": "2026-12-30T03:44:36Z",
   "audit": [
     {
       "actor": null,
@@ -59162,6 +59162,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T02:53:41Z",
       "duration_seconds": 1336.0
+    },
+    {
+      "id": "al-01MB2GSG0APBKEAQHCKTJ6DA5W",
+      "shortname": "gv-fr291-register-rotation-design",
+      "datetime": "2026-12-30T03:44:36Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/gv-fr291-register-rotation-design into main",
+      "summary": "FR-291, Rulings 389 D1, 393 D4 and 397 D3: the design slice for the rotation of the rulings register: the register closes as volume 1 and no line citation moves; the writer closes a volume at 1 MiB; one function lists the volumes for every reader; a number that any text cites is never given again; a closed row is compared with the base of the branch; a rejoin or cut commit is known by content; eight checks with planted faults; four open points are listed for the Owner; nothing is built by this slice recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A register that can grow without a size limit stopping the join, and without a citation pointing to other text",
+      "done_when": "The Data and Persistence lens clears it after one fix round and one sentence, and the gate set passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T03:42:41Z",
+      "duration_seconds": 115.0
     }
   ],
   "changes": [
@@ -65157,6 +65184,15 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01MB287GCD29DCEP8QSAXYY645",
       "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB2GPNV0Y81P9P7E6Z0KTF7X",
+      "ts": "2026-12-30T03:43:04Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB2GPNTNVQS3AE98TXXJYVP1",
+      "session": "opus-coord-8w"
     }
   ]
 };
