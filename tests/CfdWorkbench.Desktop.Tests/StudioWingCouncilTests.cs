@@ -69,8 +69,7 @@ public static class StudioWingCouncilTests
         foreach (string act in new[] { "/wing run --taper 0.3", "/wing --discipline surf --mass-kg 80 --speeds-kn 9,14,19", "/wing council --discipline surf --mass-kg 80" })
             DesktopChecks.Check("StudioDesktop_WingCouncil_NumbersKeepTheWords_" + act[1..].Replace(' ', '_'), () => CheckNumbersKeepWords(act));
         DesktopChecks.Check("StudioDesktop_WingCouncil_NumbersKeepTheWords_brief_and_strategize", CheckBriefByFlagsKeepsWords);
-        foreach (var (name, starts, acts) in RestoredActs)
-            DesktopChecks.Check("StudioDesktop_WingCouncil_RestoredWords_After_" + name, () => CheckRestoredWordsAfter(starts, acts));
+        DesktopChecks.Check("StudioDesktop_WingCouncil_StoredWordsAreTheLiveWords_AfterEachAct", CheckStoredWordsAfterEachAct);
     }
 
     private const string WordsBrief = "  Design a downwind wing for an 85 kg rider with 11 kg kit, speeds 10, 16, 22 kn, max span 1050 mm, " +
@@ -164,41 +163,25 @@ public static class StudioWingCouncilTests
     ];
     private const string OpenWingWords = "85 kg rider with 9 kg kit, cruise at 15 kn";
 
-    /// <summary>What the live session holds is what the reopened project holds, whatever came after the words.</summary>
-    private static void CheckRestoredWordsAfter(string starts, Action<WorkbenchController, StudioWorkspaceView> acts)
+    /// <summary>
+    /// After each act the stored session gives the words that the live one holds. One Studio runs all the acts, each from the same words,
+    /// because the whole suite has a time limit; the save and the reopening of a file have their own check above.
+    /// </summary>
+    private static void CheckStoredWordsAfterEachAct() => InGreenfieldStudio((controller, studio) =>
     {
-        string folder = Directory.CreateTempSubdirectory("cfdw-words-").FullName;
-        try
+        Require(Wait(studio.ExecuteCommandAsync("/seed downwind")).Succeeded, "Setup: /seed");
+        var wrong = new List<string>();
+        foreach (var (name, starts, act) in RestoredActs)
         {
-            string path = Path.Combine(folder, "words.cfdw.json");
-            string? live = null;
-            InGreenfieldStudio((controller, studio) =>
-            {
-                Require(Wait(studio.ExecuteCommandAsync("/seed downwind")).Succeeded, "Setup: /seed");
-                Wait(studio.ExecuteCommandAsync("/wing brief " + SlashWords));
-                acts(controller, studio);
-                StudioDesktopTests.WaitIdle(controller, studio);
-                Equal("OK", Wait(controller.SaveAsync(path)).Code);
-                live = StandingWords(studio);
-                Require(live?.StartsWith(starts, StringComparison.Ordinal) == true, $"Setup: the live words are {JsonSerializer.Serialize(live)}");
-            });
-            InGreenfieldStudio((controller, studio) =>
-            {
-                Require(Wait(controller.OpenAsync(path)) is OpenOutcome.Opened, "Setup: reopen");
-                studio.BindController(controller);
-                string? reopened = StandingWords(studio);
-                Require(live == reopened, $"live {JsonSerializer.Serialize(live)}, reopened {JsonSerializer.Serialize(reopened)}");
-            });
+            Require(Wait(studio.ExecuteCommandAsync("/wing brief " + SlashWords)).Succeeded && studio.BriefWords == SlashWords, $"Setup: the words before {name}");
+            act(controller, studio);
+            StudioDesktopTests.WaitIdle(controller, studio);
+            string? live = studio.BriefWords, stored = StudioWorkspaceView.RestoredWords(controller.ActiveSession.ReadStudioSession()!);
+            if (live != stored || live?.StartsWith(starts, StringComparison.Ordinal) != true)
+                wrong.Add($"{name}: live {JsonSerializer.Serialize(live)}, stored {JsonSerializer.Serialize(stored)}");
         }
-        finally { Directory.Delete(folder, recursive: true); }
-
-        // The words that the next council would get.
-        static string? StandingWords(StudioWorkspaceView studio)
-        {
-            Require(Wait(studio.ExecuteCommandAsync("/wing brief")).Succeeded, "Setup: /wing brief");
-            return studio.ActiveWingBrief?.RawUserPrompt;
-        }
-    }
+        Require(wrong.Count == 0, string.Join("\n", wrong));
+    });
 
     private static void CheckDesignerTextNeverRunsRecipeLoop() => InGreenfieldStudio((controller, studio) =>
     {
@@ -236,12 +219,7 @@ public static class StudioWingCouncilTests
         Require(applied?.RefusalCode == "WING-DESIGNER-TEXT-NEEDS-COUNCIL" &&
             applied.RepairCommand?.EndsWith(" --structured-only", StringComparison.Ordinal) == true, $"The grill's Apply: {applied}");
 
-        // The person takes the offered choice: only now does the local loop run. The words stay in the brief.
-        var chosen = Wait(studio.ExecuteCommandAsync(run.RepairCommand));
-        StudioDesktopTests.WaitIdle(controller, studio);
-        Require(chosen.RefusalCode != "WING-DESIGNER-TEXT-NEEDS-COUNCIL" && studio.ActiveWingGoalSeek is { Candidates.Count: > 0 } &&
-            studio.ActiveWingBrief?.RawUserPrompt == WordsBrief, $"The structured-only choice did not run: {chosen}");
-
+        // That the offered choice then runs the local loop is proved by Wave6Studio_SurfBriefAndWalkthrough.
         void Untouched(string by) => Require(controller.Inspection is null && studio.ActiveWingGoalSeek is null or { Candidates.Count: 0 },
             $"A brief with designer text ran the recipe loop through {by}.");
     });
