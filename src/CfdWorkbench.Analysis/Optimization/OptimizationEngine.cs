@@ -3,6 +3,7 @@ using System.Globalization;
 using CfdWorkbench.Analysis.NeuralFoil;
 using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.Studio;
 
 namespace CfdWorkbench.Analysis.Optimization;
 
@@ -27,6 +28,13 @@ public sealed class OptimizationEngine
     public const string SectionDragMissingCode = "OPT-SECTION-DRAG-MISSING";
     /// <summary>The starting wing failed a point or a limit, so no design is compared with it (FR-088).</summary>
     public const string StartingWingFailsReason = "starting-wing-fails";
+    /// <summary>With thickness free, a design whose tip deflects more than the starting wing's at 1g (FR-204).</summary>
+    public const string StiffnessDeflectionCode = "OPT-STIFFNESS-DEFLECTION";
+    // Both sizings use this laminate. Deflection scales as load over modulus, the same for the design and the starting wing, so the
+    // comparison between them does not depend on either number.
+    private const string SizingLaminateId = "ud-sm-carbon-135";
+    // Floating-point rounding only: the starting wing patched with its own values must not read as softer than itself.
+    private const double SizingRounding = 1e-9;
     // One angle limit for the optimizer and /solve (Ruling 333 change 5): a load that needs more is refused, since the lattice has no stall.
     private const double FindAlphaLowerDeg = StudioSolvePlan.MinHoldAlphaDeg;
     private const double FindAlphaUpperDeg = StudioSolvePlan.MaxHoldAlphaDeg;
@@ -34,6 +42,9 @@ public sealed class OptimizationEngine
     private const int PanelCountForCavArea = 100;
 
     private readonly IWingMethod method;
+
+    /// <summary>The stiffness sizing (ADR-0017); a test replaces it to make a design that the sizing refuses.</summary>
+    internal Func<byte[], StiffnessSpecInput, StiffnessSizingResult> Size { get; init; } = StiffnessSizingEngine.Evaluate;
 
     public OptimizationEngine(IWingMethod method)
     {
@@ -65,6 +76,7 @@ public sealed class OptimizationEngine
         Dictionary<string, double>? baselineDragByPoint = null;
         double? baselineRootMoment = null;
         double? baselineIntMoment = null;
+        var baselineSizing = BaselineSizing(baselineSource, definition);
 
         bool cancelled = false;
         string terminationReason = "budget-exhausted";
@@ -72,7 +84,7 @@ public sealed class OptimizationEngine
         OptimizationEvaluation EvaluateNext(double[] vec)
         {
             int idx = evaluations.Count;
-            var (eval, bytes) = EvaluateVector(
+            var (eval, bytes) = Evaluate(
                 idx,
                 baselineSource,
                 definition,
@@ -80,6 +92,7 @@ public sealed class OptimizationEngine
                 baselineDragByPoint,
                 baselineRootMoment,
                 baselineIntMoment,
+                baselineSizing,
                 cancellation);
             evaluations.Add(eval);
             if (bytes is not null) sourceByEval[idx] = bytes;
@@ -251,7 +264,34 @@ public sealed class OptimizationEngine
         IReadOnlyDictionary<string, double>? baselineDragByPoint,
         double? baselineRootMomentNm,
         double? baselineIntegratedMomentNm,
-        CancellationToken cancellation = default)
+        CancellationToken cancellation = default) =>
+        Evaluate(evaluationIndex, baselineSource, definition, vector, baselineDragByPoint, baselineRootMomentNm,
+            baselineIntegratedMomentNm, BaselineSizing(baselineSource, definition), cancellation);
+
+    /// <summary>The starting wing's sizing, made at the first design that needs it and then kept: a run sizes it once.</summary>
+    private Lazy<(double? Percent, string? RefusalCode)> BaselineSizing(byte[] baselineSource, OptimizationDefinition definition) =>
+        new(() => TipDeflection(baselineSource, definition));
+
+    /// <summary>The 1g tip deflection of one design in percent of semispan (a stiffness sizing, nothing about strength), or the
+    /// sizing engine's refusal code.</summary>
+    private (double? Percent, string? RefusalCode) TipDeflection(byte[] source, OptimizationDefinition definition)
+    {
+        var spec = new StiffnessSpecInput(StiffnessConstructions.MonolithicSpar, SizingLaminateId, 0.0,
+            definition.OperatingPoints.Max(p => p.RequiredLoadN));
+        try { return (Size(source, spec).OneG.TipDeflectionPercentSemispan, null); }
+        catch (ContractError ex) { return (null, ex.Code); }
+    }
+
+    private (OptimizationEvaluation Evaluation, byte[]? PatchedSource) Evaluate(
+        int evaluationIndex,
+        byte[] baselineSource,
+        OptimizationDefinition definition,
+        IReadOnlyList<double> vector,
+        IReadOnlyDictionary<string, double>? baselineDragByPoint,
+        double? baselineRootMomentNm,
+        double? baselineIntegratedMomentNm,
+        Lazy<(double? Percent, string? RefusalCode)> baselineSizing,
+        CancellationToken cancellation)
     {
         var sw = Stopwatch.StartNew();
         cancellation.ThrowIfCancellationRequested();
@@ -306,6 +346,19 @@ public sealed class OptimizationEngine
         {
             sw.Stop();
             return (Infeasible(evaluationIndex, vector, parsed.SurfaceHash, assessment.Code ?? "DSL-NOT-ASSESSED", sw.Elapsed.TotalMilliseconds), null);
+        }
+
+        // FR-204: the bending proxies read strip loads, which do not see thickness. With a thickness control free, the stiffness sizing
+        // holds it: no design may bend more at the tip than the starting wing. A wing that cannot be sized is refused, never passed.
+        if (definition.Variables.Any(v => !v.Frozen && v.Channel == "thickness"))
+        {
+            var (limit, baselineRefusal) = baselineSizing.Value;
+            var (deflection, refusal) = limit is null ? (null, baselineRefusal) : TipDeflection(patched, definition);
+            if (deflection is not { } bent || !(bent <= limit!.Value * (1.0 + SizingRounding)))
+            {
+                sw.Stop();
+                return (Infeasible(evaluationIndex, vector, parsed.SurfaceHash, refusal ?? StiffnessDeflectionCode, sw.Elapsed.TotalMilliseconds), null);
+            }
         }
 
         double tipTwistDeg = FoilSource.TipTwistDeltaDegrees(patched);
@@ -881,7 +934,7 @@ public sealed class OptimizationEngine
         double? baseObj = evaluations.Count > 0 && evaluations[0].Feasible ? evaluations[0].ObjectiveScalar : null;
         string rung = definition.Tier == SweepRecords.TierEstimator
             ? OptimizationRecords.LadderRungSurrogateCandidate
-            : OptimizationRecords.LadderRungVlmChecked;
+            : OptimizationRecords.LadderRungVlmStripSearched;
 
         // Deduplicate by SurfaceHash keeping earliest evaluation index.
         var unique = new List<OptimizationEvaluation>();
