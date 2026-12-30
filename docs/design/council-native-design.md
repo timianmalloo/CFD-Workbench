@@ -296,7 +296,7 @@ Each check is red first, at the assertion that it names. Suites as they exist: `
 | C | second run | `StudioDesktop_WingCouncil_SecondRunKeepsRunsApart` | a preview of run 1 can be promoted after run 2 started, `idea-3` of one run promotes that of the other, or a turn opens another run's review after a restart |
 | C | reopened review | `CouncilReview_ReopenRequiresLocalSeal` | a substituted report, a missing note, a project from another computer or a changed row gives eligibility, or a review sealed here does not count after a restart |
 | D | consent card | `StudioDesktop_WingCouncil_OriginalBesideRedacted` | a redaction shows no original, or the original leaves the machine |
-| D | consent card | `StudioDesktop_WingCouncil_ConsentSaysWhatIsChecked` | a speed, the drag at 20 kn, an unchecked number, the load parts or the words on saving are missing |
+| D | consent card | `StudioDesktop_WingCouncil_ConsentSaysWhatIsChecked` | a limit stands without its direction in words ("at most", "at least", "about") beside the words of the person, or a speed, the drag at 20 kn, an unchecked number, the load parts or the words on saving are missing |
 | D | CLI preview | `WingCouncilCli_PreviewPrintsApprovedText` | the text, limits or speeds are missing in the text or JSON form |
 | D | session restore | `StudioDesktop_WingCouncil_RestoredTextIsUnchanged` | a first or last line break is lost |
 
@@ -357,7 +357,9 @@ The author of the base builds these now. The later steps use them and do not bui
 
 Refused, with the line: "1,000 m", "1,5 mm" (read when another number of the text has a decimal comma), "950 and 1 m", "AR 8,5", "8,9 and 10 kn" (a list as well), "115 mm root chord 950 mm" (a value on each side), "1 200 cm2", "1/2 m", and a text in which the comma has two meanings. The names before a number are a list of their own. The list for temperatures in `StudioBriefExtractor` holds "speed" and "wind" too, because "speeds 10, 15, 22 °C" ends a list of speeds, and here the same words begin one. Checks: `CouncilLimits_EachEndKeepsItsUnit`, `CouncilRequest_CommaNotation`, `CouncilSpeeds_LabelledNumberIsNoSpeed`, `CouncilRounding_RadiusUnitsAndRanges`, `CouncilLimits_ValueBeforeItsName`, `CouncilLimits_ComparisonAfterTheValue`, `CouncilRequest_NoNumberIsCut`.
 
-**The net under these rules.** Every value that is read passes a plausible range before it is used. Outside it the request is refused: `"span 700 m". A span of 700000 mm is outside 350 to 2200 mm: check the unit.` The table is `WingRequestReader.Ranges`, with the source of each row. Check: `CouncilRequest_ImplausibleValueIsRefused`, with factors of 0.001 to 1000 for each quantity.
+**No comparison is turned round or dropped** (fifth read). "Not under", "cannot exceed", "nor more than" and "or equal to" are read. When a comparison or a word such as "limit" or "within" stands beside a value and nothing used it, the line is refused. An upper limit of a radius is not measured: it stands in the list of what is not checked, and it cannot share a line with a least radius. A value belongs to the nearest name before it, so "depth 0.25 m max" behind a span is not one of the span. A speed has no direction: "at most 20 kn" is measured at 20 kn. Checks: `CouncilLimits_EveryComparisonIsHeard`, `CouncilLimits_TipRangeIsOne`.
+
+**The net under the values.** Every value that is read passes a plausible range before it is used. Outside it the request is refused: `"span 700 m". A span of 700000 mm is outside 350 to 2200 mm: check the unit.` The table is `WingRequestReader.Ranges`, with the source of each row. Check: `CouncilRequest_ImplausibleValueIsRefused`, with factors of 0.001 to 1000 for each quantity.
 
 | Quantity | Range | Source | A slip of ten that stays inside |
 |---|---|---|---|
@@ -366,7 +368,7 @@ Refused, with the line: "1,000 m", "1,5 mm" (read when another number of the tex
 | area | 250 to 3500 cm² | `StudioBriefExtractor` | 250 to 350 cm² times ten |
 | root chord | 40 to 400 mm | `front-wing-measurements.csv` on main (86 to 250 mm in its statistics), made wider. Its one two-in-one body of 520 mm is outside | none, save 40 mm itself |
 | tip chord | 5 to 150 mm | assumed | 5 to 15 mm times ten |
-| tip chord in % of the root | 2 to 100 % | `RecipeSeeder` | 2 to 10 % times ten. 20 % read as 2 % |
+| tip chord in % of the root | the range in mm, with the stated root chord, or with the widest one | the two rows above | with no root chord stated: 20 % read as 2 % |
 | tip radius | 0.1 to 100 mm | assumed, narrower than `TipCornerMath` (from 0.01) | 4 mm read as 0.4 or 40 mm |
 | speed | 1 to 60 kn | `StudioBriefExtractor` for the top | 1 to 6 kn times ten. 15 kn read as 1.5 kn, which can only block |
 | mass | 0.5 to 200 kg | `StudioBriefExtractor` | 90 kg read as 9 kg |

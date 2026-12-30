@@ -120,6 +120,44 @@ internal static class WingRequestReaderTests
             Equal("L T", Rounding("rounded tip with a radius of 4 mm or less"));
             Equal("L>=4 T>=4", Rounding("rounded tip, radius 4 mm minimum"));
         });
+        // No comparison is turned round, and none is dropped: a word that nothing used refuses the line.
+        Check("CouncilLimits_EveryComparisonIsHeard", () =>
+        {
+            foreach (var (text, expected) in new[]
+            {
+                ("span not under 900 mm", "Span AtLeast 900"), ("span must not be over 950 mm", "Span AtMost 950"), ("span cannot exceed 950 mm", "Span AtMost 950"),
+                ("span can't exceed 950 mm", "Span AtMost 950"), ("span no larger than 950 mm", "Span AtMost 950"), ("span no smaller than 900 mm", "Span AtLeast 900"),
+                ("span never below 900 mm", "Span AtLeast 900"), ("span less than or equal to 950 mm", "Span AtMost 950"), ("span greater than or equal to 900 mm", "Span AtLeast 900"),
+                ("maximum allowed span 950 mm", "Span AtMost 950"), ("span at the most 950 mm", "Span AtMost 950"), ("span shorter than 950 mm", "Span Below 950"),
+                ("span exceeding 900 mm", "Span Above 900"), ("span 950 mm or lower", "Span AtMost 950"), ("AR no lower than 8", "AspectRatio AtLeast 8"), ("AR not above 11", "AspectRatio AtMost 11"),
+                ("tip chord not over 20 % of the root chord", "TipChordRatio AtMost 20"), ("area not below 700 cm2", "Area AtLeast 700"), ("not over 950 mm span", "Span AtMost 950"),
+                ("span shall not be less than 900 mm nor more than 950 mm", "Span AtLeast 900|Span AtMost 950"), ("min. AR 9", "AspectRatio AtLeast 9"), ("span max. 950 mm", "Span AtMost 950"),
+                ("span 950 mm max. Area 800 cm2", "Span AtMost 950|Area About 800"), ("span 950 mm, not more", "Span AtMost 950"), ("area 700 cm2, no less", "Area AtLeast 700"),
+                ("wing span 950 mm, stabilizer span under 400 mm", "Span About 950"),
+                // The value belongs to the name before it.
+                ("span 950 mm, depth 0.25 m max", "Span About 950"), ("span 950 mm, max 0.25 m depth", "Span About 950"), ("span 950 mm, mast 75 cm max", "Span About 950"),
+                ("span 950 mm, waves 2 m max", "Span About 950"), ("depth 0.25 m max, span 950 mm", "Span About 950"), ("0.25 m depth, 950 mm span", "Span About 950")
+            })
+                Equal(expected, Limits(text), text);
+            foreach (string text in new[] { "span limit 950 mm", "span capped at 950 mm", "span within 950 mm", "span should not be 950 mm", "span 950 mm wide max", "max span at least 900 mm", "upper bound of the span 950 mm", "rounded tip, radius limit 4 mm",
+                "rounded tip with a 4 mm radius at the leading edge and a radius of at most 2 mm at the trailing edge" }) Refused(text, text);
+            foreach (string text in new[] { "rounded tip, maximum radius 4 mm", "rounded tip, max tip radius of 4 mm", "rounded tip, radius must not exceed 4 mm", "rounded tip, radius no larger than 4 mm", "rounded tip, no larger than 4 mm radius" })
+            {
+                Equal("L T", Rounding(text), text);
+                Equal(text, string.Join('|', WingRequestReader.Read(text).NotChecked));
+            }
+            foreach (string text in new[] { "rounded tip, minimum radius 4 mm", "rounded tip, radius no less than 4 mm", "rounded tip, radius not under 4 mm" }) Equal("L>=4 T>=4", Rounding(text), text);
+        });
+        // One range in mm for both forms of a tip chord.
+        Check("CouncilLimits_TipRangeIsOne", () =>
+        {
+            Refused("root chord 200 mm\ntip chord 4 mm", "tip chord 4 mm");
+            Refused("root chord 200 mm\ntip chord 2 % of the root chord", "tip chord 2 % of the root chord");
+            Refused("tip chord 2 % of the root chord\nroot chord 200 mm", "tip chord 2 % of the root chord");
+            Refused("root chord 300 mm\ntip chord 60 % of the root chord", "tip chord 60 % of the root chord");
+            Equal("RootChord About 200|TipChordRatio About 3", Limits("root chord 200 mm\ntip chord 3 % of the root chord"));
+            Equal("RootChord About 200|TipChord About 6", Limits("root chord 200 mm\ntip chord 6 mm"));
+        });
         Check("CouncilLimits_ValueBeforeItsName", () =>
         {
             foreach (var (text, expected) in new[]

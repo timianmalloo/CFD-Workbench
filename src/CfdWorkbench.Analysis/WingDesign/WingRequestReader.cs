@@ -64,7 +64,8 @@ public static class WingRequestReader
         new(WingLimitKind.RootChord, "A root chord", "mm", 40, 400, "docs/knowledge/modern-wingfoil-benchmarks/front-wing-measurements.csv: 86 to 250 mm in its statistics, made wider"),
         // assume: tip chords of 5 to 150 mm. Confirmed by measured tips. If wrong, a real request is refused with its line.
         new(WingLimitKind.TipChord, "A tip chord", "mm", 5, 150, "assumed"),
-        new(WingLimitKind.TipChordRatio, "A tip chord", "% of the root chord", RecipeSeeder.MinTaper * 100, RecipeSeeder.MaxTaper * 100, "RecipeSeeder, the taper"),
+        // The range of a tip chord is the one in mm. This row is what is left of it when no root chord is stated.
+        new(WingLimitKind.TipChordRatio, "A tip chord", "% of the root chord", 100 * 5.0 / 400, RecipeSeeder.MaxTaper * 100, "the two rows above, and RecipeSeeder.MaxTaper"),
         RadiusRange, SpeedRange, MassRange, TemperatureRange, DepthRange, ThicknessRange
     ];
     private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
@@ -73,9 +74,12 @@ public static class WingRequestReader
     private const string Digits = NumberStart + @"(?:\d+(?:\.\d+)?|\.\d+)(?!\.?\d)";
     private const string Number = "(" + Digits + ")";
     private const string SpeedUnit = @"(?:knots?|kts?|kn)\b";
-    private const string Compare = @"no\s+more\s+than|not\s+more\s+than|no\s+less\s+than|not\s+less\s+than|(?:must\s+)?not\s+exceed(?:ing)?|" +
-        @"less\s+than|smaller\s+than|more\s+than|greater\s+than|larger\s+than|at\s+most|at\s+least|up\s+to|under|below|above|over|" +
-        @"max(?:imum)?|min(?:imum)?|around|about|approximately|roughly|<=|>=|≤|≥|<|>|~";
+    private const string Not = @"(?:(?:must|should|may|can|do|does|shall|will)\s+not|no|not|nor|never|cannot|(?:ca|must|should|do|does|wo|sha)n['’]t|without)";
+    private const string Than = @"(?:less|smaller|shorter|narrower|lower|fewer|more|greater|larger|bigger|longer|wider|higher)\s+than(?:\s+or\s+equal\s+to)?";
+    private const string Compare = $@"\b(?:{Not}\s+(?:be\s+|go\s+|get\s+)?(?:{Than}|under|below|above|over|exceed(?:ing)?)|{Than}|at\s+(?:the\s+)?most|at\s+(?:the\s+)?least|" +
+        @"up\s+to|down\s+to|exceed(?:s|ing)?|under|below|above|over|max(?:imum)?|min(?:imum)?|around|about|approximately|roughly)\b|<=|>=|≤|≥|<|>|~";
+    // Words that say a limit. One of them that no value has used refuses the line.
+    private const string LimitWord = @"\b(?:max(?:imum)?|min(?:imum)?|at\s+(?:the\s+)?(?:most|least)|or\s+(?:less|fewer|smaller|lower|more|greater|larger|bigger|higher)|limit(?:ed|s)?|cap(?:ped)?|within|upper|lower|tops)\b";
     private const string To = @"\s*(?:(?:to|through)\b|-|–|—|\.\.)\s*";
     private const string RangeJoint = "(?<joint>" + To + @"|\s*and\b\s*)";
     /// <summary>"but no more than": joins two values that each have a comparison of their own.</summary>
@@ -84,12 +88,15 @@ public static class WingRequestReader
     /// <summary>What may follow an end of a range that has no unit. Any other word can be a unit or a thing that is counted.</summary>
     private const string Closes = @"(?=\s*(?:$|[,:)]|\.(?!\d)|(?:and|but|with|for|at|in)\b))";
     private const string LengthUnit = @"\s*(?:mm|cm|m)\b";
-    private const string Adjectives = @"\s*(?:(?<post>max(?:imum)?|min(?:imum)?)\s+)?(?:wing\s*|total\s*|surface\s*)*$";
+    private const string Adjectives = @"\s*(?:(?<post>max(?:imum)?|min(?:imum)?)\s+)?" + Kinds + "$";
+    private const string Kinds = @"(?:(?:wing|total|surface|overall|allowed|allowable|permitted)\s*)*";
     /// <summary>Stands in the text for a digit that a speed has used, so that no limit reads it again.</summary>
     private const char Taken = '\u0001';
 
     private static readonly Regex Clause = new(@"[^\r\n;]+", Options);
-    private static readonly Regex Quantity = new(@"\b(?:(?<span>span)|(?<ar>aspect\s+ratio|AR)|(?<area>area)|(?<tip>tip\s+chord)|(?<root>root\s+chord)|(?<radius>radius))\b", Options);
+    private static readonly Regex Quantity = new(@"\b(?:(?<other>(?:stabili[sz]er|tail|rear(?:\s+wing)?|mast)\s+(?:span|area|aspect\s+ratio|AR|root\s+chord|tip\s+chord))|(?<span>span)|(?<ar>aspect\s+ratio|AR)|(?<area>area)|(?<tip>tip\s+chord)|(?<root>root\s+chord)|(?<radius>radius)|" +
+        // Names that end the words of the name before them. "Of root" is the base of a ratio, and "tip to tip" is a span.
+        @"(?<other>depth|deep|thickness|mast|fuselage|stabili[sz]er|board|waves?|swell|volume|(?<!of\s+(?:the\s+)?)root|(?<!to\s+)tip(?!\s+(?:to|radius|corner)\b)))\b", Options);
     // Every member of a list, in one match: the unit may stand after each of them and must stand after the last.
     private static readonly Regex SpeedList = new($@"(?<n>{NumberStart}(?:\d+(?:\.\d+)?|\.\d+))(?:\s*(?:{SpeedUnit})?\s*(?:,\s*(?:and\b|or\b|to\b|then\b)?|/|&|\band\b|\bor\b|\bto\b|\bthen\b|\bthrough\b|-|–|—|\.\.)\s*(?<n>(?:\d+(?:\.\d+)?|\.\d+)))*\s*{SpeedUnit}", Options);
     // "AR 9, 10 to 20 kn": a number, or two, behind the name of another quantity and before a comma and a space is no speed.
@@ -106,7 +113,7 @@ public static class WingRequestReader
     private static readonly Regex Rounded = new(@"\btips?\b[^.\r\n;]{0,40}?\bround(?:ed|ing)?\b|\bround(?:ed)?\b[^.\r\n;]{0,16}?\btips?\b", Options);
     private static readonly Regex EdgeName = new(@"\b(?<edge>leading|trailing)\b(?:\s+edge\b)?", Options);
     private const string RadiusSize = $@"(?:(?:between\s+(?<lo>{Digits})(?<lou>{LengthUnit})?\s*and\s*|(?<lo>{Digits})(?<lou>{LengthUnit})?{To}))?(?<hi>{Digits})(?<hiu>{LengthUnit})";
-    private static readonly Regex Radius = new($@"\bradius\b(?:(?<cmp>\s+(?:{Compare}))|[^\d.,;]){{0,20}}?\s*{RadiusSize}|(?:(?<cmp>{Compare})\s*)?{RadiusSize}\s+(?:corner\s+|tip\s+)?(?<name>radius)\b", Options);
+    private static readonly Regex Radius = new($@"(?:(?<lead>{Compare})\s*(?:(?:corner|tip|edge|allowed|allowable|permitted)\s+)*)?\bradius\b(?:(?<cmp>\s+(?:{Compare}))|[^\d.,;]){{0,20}}?\s*{RadiusSize}|(?:(?<cmp>{Compare})\s*)?{Before}{RadiusSize}\s+(?:corner\s+|tip\s+)?(?<name>radius)\b", Options);
     private static readonly Regex OtherRadius = new($@"(?<n>{Digits})(?:{LengthUnit})?\s*(?:and\b|or\b|/)\s*(?:an?\s+)?$", Options);
     private static readonly Regex Condition = new($@"{Number}\s*(?:kg\b|°|degrees?\b|celsius\b)", Options);
     private static readonly Regex Celsius = new(@"\G[\d.]+\s*(?:(?:°|degrees?)\s*c(?:elsius)?|celsius)\b", Options);
@@ -127,9 +134,11 @@ public static class WingRequestReader
     private const string CommaJoint = @"(?:(?:(?:to|through|and|or|but)\b|-|–|—|\.\.|,|/)\s*)+";
     private static readonly Regex UnitAfter = new($@"\G\s*(?:{CommaJoint}(?:(?:{Compare})\s*)?[\d.,]*\d\s*)*{CommaUnit}", Options);
     private static readonly Regex UnitBefore = new($@"\d\s*{CommaUnit}\s*{CommaJoint}(?:(?:{Compare})\s*)?$", Options);
+    // "Max. 950 mm". Behind a value the point ends the sentence.
+    private static readonly Regex Shortened = new(@"(?<!(?:mm|cm|m|%|²|\d)\s*)\b(?:max|min)(?<point>\.)", Options);
     private static readonly Regex NumberEnds = new(@"\d\s+$", Options);
     private static readonly Regex WholeNumberNext = new(@"\G\s*(?:(?:and|or)\b|,|/|&)\s*\d+(?:\.\d+)?(?![\d,])", Options);
-    private static readonly Regex After = new(@"^\s*(?<sep>[,(])?\s*(?<post>max(?:imum)?|min(?:imum)?|at\s+most|at\s+least|or\s+(?:less|fewer|smaller|under|below|more|greater|larger|over|above))\b(?<close>\s*\))?", Options);
+    private static readonly Regex After = new(@"^\s*(?<sep>[,(])?\s*(?<post>max(?:imum)?|min(?:imum)?|at\s+most|at\s+least|or\s+(?:less|fewer|smaller|shorter|lower|under|below|more|greater|larger|bigger|longer|higher|over|above)|(?:no|not)\s+(?:more|greater|larger|bigger|longer|higher|less|smaller|shorter|lower)(?!\s+than))\b(?<close>\s*\))?", Options);
     private static readonly Regex OfRoot = new(@"^\s*(?:of\s+)?(?:the\s+)?root(?:\s+chord)?\b", Options);
     private static readonly Regex Closed = new(@"^\s*(?:$|[,:)]|\.(?!\d)|and\b)", Options);
     private static readonly Regex OnlyFiller = new($"^{Filler}$", Options);
@@ -172,6 +181,7 @@ public static class WingRequestReader
                 rounding = ReadRounding(clause, quote, rounding, g => uses.ContainsKey(g.Index + clause.Index), g => Use(g, clause.Index, WingNumberUse.Rounding));
         }
 
+        CheckTipRatio(limits);
         var all = numbers.OrderBy(n => n.Key).Select(n => new WingRequestNumber(n.Key, approvedText.Substring(n.Key, n.Value.Length), uses.GetValueOrDefault(n.Key))).ToArray();
         return new(speeds, limits, rounding, all, all.Where(n => n.Use == WingNumberUse.NotChecked).Select(n => LineAt(approvedText, n.Index)).Distinct().ToArray());
     }
@@ -221,6 +231,7 @@ public static class WingRequestReader
             settled.CopyTo(0, text, index, settled.Length);
         }
         if (decimalComma && PointThousands.Match(approvedText) is { Success: true } point) throw Unreadable(approvedText, point.Index);
+        foreach (Match m in Shortened.Matches(approvedText)) text[m.Groups["point"].Index] = ' ';
         return new(text);
     }
 
@@ -245,7 +256,7 @@ public static class WingRequestReader
     private static WingLimitRelation Combined(WingLimitRelation before, string word, string quote)
     {
         if (word.Length == 0) return before;
-        var after = Regex.IsMatch(word, @"^(?:max|at\s+most|or\s+(?:less|fewer|smaller|under|below))", Options) ? WingLimitRelation.AtMost : WingLimitRelation.AtLeast;
+        var after = Regex.IsMatch(word, @"^(?:max|at\s+most|or\s+(?:less|fewer|smaller|shorter|lower|under|below)|(?:no|not)\s+(?:more|greater|larger|bigger|longer|higher))", Options) ? WingLimitRelation.AtMost : WingLimitRelation.AtLeast;
         if (before == WingLimitRelation.About) return after;
         bool upper = before is WingLimitRelation.Below or WingLimitRelation.AtMost;
         return upper == (after == WingLimitRelation.AtMost) ? before : throw UnreadableLine(quote);
@@ -302,8 +313,9 @@ public static class WingRequestReader
         for (int i = 0; i < names.Count; i++)
         {
             Match name = names[i];
-            if (name.Groups["radius"].Success) continue;
+            if (name.Groups["radius"].Success || name.Groups["other"].Success) continue;
             var kind = KindOf(name);
+            int nameAt = i;
             int from = name.Index + name.Length;
             var own = BeforeName(clause.Value, names, i, quote);
             // The value that the next name has before it is not one of this name.
@@ -324,7 +336,7 @@ public static class WingRequestReader
                     to = i + 1 < names.Count ? names[i + 1].Index : clause.Length;
                 }
             }
-            string lead = Regex.Match(clause.Value[..name.Index], $@"(?:(?:{Compare})\s*(?:wing\s*|total\s*|surface\s*)*)$", Options).Value;
+            string lead = Regex.Match(clause.Value[..name.Index], $@"(?:(?:{Compare})\s*{Kinds})$", Options).Value;
             var found = own is { Claimed: true } && !ratio ? [] : Bounds(clause.Value[from..to], UnitOf(kind), kind, lead, quote, atStart: true, endsAtName: to < clause.Length);
             int origin = clause.Index + from;
             if (own is not null && !ratio)
@@ -333,14 +345,63 @@ public static class WingRequestReader
                 if (found.Count > 0 && !own.Adjacent) throw UnreadableLine(quote);
                 if (found.Count == 0) (found, origin) = (own.Values, clause.Index + own.Origin);
             }
+            if (found.Count > 0)
+            {
+                int[] at = [.. found.Select(f => f.Number.Index + origin - clause.Index)];
+                int last = found.Max(f => f.Number.Index + f.Number.Length + (clause.Value[(f.Number.Index + f.Number.Length + origin - clause.Index)..].StartsWith(f.Unit, StringComparison.Ordinal) ? f.Unit.Length : 0)) + origin - clause.Index;
+                if (ratio) last += OfRoot.Match(clause.Value[last..]).Length;
+                RefuseUnheard(clause.Value, names, nameAt, at.Min(), last, quote);
+            }
             foreach (var bound in found)
             {
                 double value = Display(kind, bound.Number.Value, bound.Unit);
-                Within(Ranges.Single(r => r.Limit == kind), value, quote);
+                Within(RangeOf(kind), value, quote);
                 limits.Add(new(kind, bound.Relation, value, quote));
                 use(bound.Number, origin);
             }
         }
+    }
+
+    private static WingValueRange RangeOf(WingLimitKind kind) => Ranges.Single(r => r.Limit == kind);
+
+    /// <summary>A tip chord in % of the root is held against the range in mm, with the stated root chord or with the widest one.</summary>
+    private static void CheckTipRatio(IReadOnlyList<WingLimit> limits)
+    {
+        var roots = limits.Where(l => l.Kind == WingLimitKind.RootChord).ToArray();
+        double most = roots.Where(r => r.Relation is not (WingLimitRelation.AtLeast or WingLimitRelation.Above)).Select(r => r.Value).DefaultIfEmpty(RangeOf(WingLimitKind.RootChord).Max).Min();
+        double least = roots.Where(r => r.Relation is not (WingLimitRelation.AtMost or WingLimitRelation.Below)).Select(r => r.Value).DefaultIfEmpty(RangeOf(WingLimitKind.RootChord).Min).Max();
+        var tip = RangeOf(WingLimitKind.TipChord);
+        foreach (var ratio in limits.Where(l => l.Kind == WingLimitKind.TipChordRatio))
+        {
+            double greatest = Math.Round(ratio.Value * most / 100, 9), smallest = Math.Round(ratio.Value * least / 100, 9);
+            if (greatest < tip.Min) Within(tip, greatest, ratio.Quote);
+            if (smallest > tip.Max) Within(tip, smallest, ratio.Quote);
+        }
+    }
+
+    private static readonly Regex LeftEnd = new(@"[,.;:()\d]|\b(?:and|but|with|for|or)\b", Options | RegexOptions.RightToLeft);
+    private static readonly Regex RightEnd = new(@"[,.;(\d]|\b(?:and|but|with|for|at(?!\s+(?:the\s+)?(?:most|least)\b))\b", Options);
+
+    /// <summary>
+    /// Refuses a line in which a comparison stands beside a value and was not used for it: "span should not be 950 mm", "950 mm
+    /// wide max". So a word that the lists above do not hold cannot weaken a limit or turn it round.
+    /// </summary>
+    private static void RefuseUnheard(string clause, MatchCollection names, int i, int first, int last, string quote)
+    {
+        int name = names[i].Index, nameEnd = name + names[i].Length, begin = Math.Min(name, first), end = Math.Max(nameEnd, last);
+        int from = i > 0 ? names[i - 1].Index + names[i - 1].Length : 0;
+        from = Math.Min(begin, from);
+        if (LeftEnd.Match(clause[from..begin]) is { Success: true } stop) from += stop.Index + stop.Length;
+        string left = clause[from..begin], middle = first > nameEnd ? clause[nameEnd..first] : "";
+        left = Regex.Replace(left, $@"(?:{Compare})\s*{(first > nameEnd ? Kinds : Before)}$", "", Options);
+        middle = Regex.Replace(middle, $@"(?:{Compare})\s*{Before}$", "", Options);
+        string open = Regex.Replace(left + "|" + middle, @"\b(?:around|about|approximately|roughly)\b|~", "", Options);
+        string right = clause[end..];
+        if (After.Match(right) is { Success: true } after) right = right[after.Length..];
+        int next = i + 1 < names.Count && names[i + 1].Index >= end ? names[i + 1].Index - (clause.Length - right.Length) : right.Length;
+        right = right[..Math.Clamp(next, 0, right.Length)];
+        if (RightEnd.Match(right) is { Success: true } halt) right = right[..halt.Index];
+        if (Regex.IsMatch(open, $@"{Compare}|\b{Not}\b|{LimitWord}", Options) || Regex.IsMatch(right, LimitWord, Options)) throw UnreadableLine(quote);
     }
 
     private static WingLimitKind KindOf(Match name) =>
@@ -364,7 +425,7 @@ public static class WingRequestReader
     private static ValueBefore? BeforeName(string clause, MatchCollection names, int i, string quote)
     {
         Match name = names[i];
-        bool radius = name.Groups["radius"].Success;
+        bool radius = name.Groups["radius"].Success, other = name.Groups["other"].Success;
         int back = i > 0 ? names[i - 1].Index + names[i - 1].Length : 0;
         if (i > 0 && !names[i - 1].Groups["radius"].Success)
         {
@@ -378,13 +439,15 @@ public static class WingRequestReader
         if (radius)
             values = Regex.Match(head, $@"{RadiusSize}\s+(?:corner\s+|tip\s+)?$", Options) is { Success: true } size
                 ? [(WingLimitRelation.AtLeast, size.Groups["lo"].Success ? size.Groups["lo"] : size.Groups["hi"], "")] : [];
+        else if (other)
+            values = Regex.Match(head, $@"(?<n>{Digits})(?:{LengthUnit}|\s*%)\s+$", Options) is { Success: true } value ? [(WingLimitRelation.About, value.Groups["n"], "")] : [];
         else values = Bounds(head, UnitOf(KindOf(name)), KindOf(name), "", quote, atStart: false, endsAtName: true);
         if (values.Count == 0) return null;
         int start = back + values.Min(v => v.Number.Index);
         int previous = i > 0 ? names[i - 1].Index + names[i - 1].Length : -1;
         bool adjacent = previous >= 0 && OnlyFiller.IsMatch(clause[previous..start]);
         int end = name.Index + name.Length, following = i + 1 < names.Count ? names[i + 1].Index : clause.Length;
-        if (!adjacent && !radius && values.Count == 1)
+        if (!adjacent && !radius && !other && values.Count == 1)
         {
             // "950 mm span or less"
             string word = ComparisonAfter(clause[end..following], following < clause.Length, quote, out int length);
@@ -392,8 +455,8 @@ public static class WingRequestReader
             end += length;
         }
         bool closed = Closed.IsMatch(clause[end..]);
-        if (adjacent && closed) throw UnreadableLine(quote);
-        return new(values, back, start, !adjacent && (closed || radius), adjacent);
+        if (adjacent && closed && !other) throw UnreadableLine(quote);
+        return new(values, back, start, !adjacent && (closed || radius || other), adjacent);
     }
 
     /// <summary>
@@ -440,6 +503,9 @@ public static class WingRequestReader
             if (kind == WingLimitKind.TipChordRatio) end += OfRoot.Match(text[end..]).Length;
             string post = atStart ? ComparisonAfter(text[end..], endsAtName, quote, out _) : m.Groups["post"].Value;
             if (!m.Groups["cmp"].Success && post.Length == 0 && result.Count > 0) break;
+            // "Max span at least 900 mm" says two things.
+            if (m.Groups["cmp"].Success && result.Count == 0 && RelationOf(lead) != WingLimitRelation.About && RelationOf(m.Groups["cmp"].Value) != WingLimitRelation.About && IsUpper(lead) != IsUpper(m.Groups["cmp"].Value))
+                throw UnreadableLine(quote);
             string word = m.Groups["cmp"].Success ? m.Groups["cmp"].Value : result.Count == 0 ? lead : "";
             result.Add((Combined(RelationOf(word), post, quote), m.Groups["n"], m.Groups["unit"].Value));
             if (result.Count == 2) break;
@@ -452,10 +518,12 @@ public static class WingRequestReader
     private static WingLimitRelation RelationOf(string word)
     {
         string w = Regex.Replace(word.Trim().ToLowerInvariant(), @"\s+", " ");
-        if (Regex.IsMatch(w, @"^(?:no more|not more|at most|up to|max|≤|<=|(?:must )?not exceed)")) return WingLimitRelation.AtMost;
-        if (Regex.IsMatch(w, @"^(?:no less|not less|at least|min|≥|>=)")) return WingLimitRelation.AtLeast;
-        if (Regex.IsMatch(w, @"^(?:less|smaller|under|below|<)")) return WingLimitRelation.Below;
-        if (Regex.IsMatch(w, @"^(?:more|greater|larger|above|over|>)")) return WingLimitRelation.Above;
+        if (Regex.IsMatch(w, @"^(?:at (?:the )?most|up to|max|≤|<=)")) return WingLimitRelation.AtMost;
+        if (Regex.IsMatch(w, @"^(?:at (?:the )?least|down to|min|≥|>=)")) return WingLimitRelation.AtLeast;
+        bool not = Regex.IsMatch(w, $"^{Not} "), equal = w.EndsWith("or equal to", StringComparison.Ordinal);
+        string core = not ? Regex.Replace(w, $"^{Not} (?:(?:be|go|get) )?", "") : w;
+        if (Regex.IsMatch(core, "^(?:less|smaller|shorter|narrower|lower|fewer|under|below|<)")) return not ? WingLimitRelation.AtLeast : equal ? WingLimitRelation.AtMost : WingLimitRelation.Below;
+        if (Regex.IsMatch(core, "^(?:more|greater|larger|bigger|longer|wider|higher|above|over|exceed|>)")) return not ? WingLimitRelation.AtMost : equal ? WingLimitRelation.AtLeast : WingLimitRelation.Above;
         return WingLimitRelation.About;
     }
 
@@ -491,9 +559,10 @@ public static class WingRequestReader
 
         double? leadingMin = null, trailingMin = null;
         // "At most 5 mm" is no least radius. It stays in the list of what is not checked.
-        var radii = Radius.Matches(clause.Value).Where(m => RelationOf(m.Groups["cmp"].Value) is not (WingLimitRelation.AtMost or WingLimitRelation.Below) &&
-                !(After.Match(clause.Value[(m.Index + m.Length)..]) is { Success: true } after && Combined(WingLimitRelation.About, after.Groups["post"].Value, quote) == WingLimitRelation.AtMost))
-            .Select(LeastRadius).ToArray();
+        var stated = Radius.Matches(clause.Value).Select(m => (Match: m, Upper: IsUpperRadius(m))).ToArray();
+        var radii = stated.Where(m => !m.Upper).Select(m => LeastRadius(m.Match)).ToArray();
+        // A least radius holds for every edge of its line, so it cannot stand beside a greatest one of another edge.
+        if (radii.Length > 0 && radii.Length < stated.Length) throw UnreadableLine(quote);
         // One radius holds for every edge. Two radii belong to two edges in the order of the text. Anything else has no one reading.
         if (radii.Length > 1 && (radii.Length != edges.Length || edges.DistinctBy(e => e.IsLeading).Count() != edges.Length))
             throw UnreadableLine(quote);
@@ -505,6 +574,19 @@ public static class WingRequestReader
             bool Holds(bool isLeading) => radii.Length == 1 ? edges.Length == 0 || edges.Any(e => e.IsLeading == isLeading) : edges[i].IsLeading == isLeading;
             if (Holds(true)) leadingMin = value;
             if (Holds(false)) trailingMin = value;
+        }
+        bool IsUpperRadius(Match m)
+        {
+            var before = m.Groups["cmp"].Success ? RelationOf(m.Groups["cmp"].Value) : WingLimitRelation.About;
+            if (m.Groups["lead"].Success && RelationOf(m.Groups["lead"].Value) is var lead and not WingLimitRelation.About)
+                before = Combined(before, lead is WingLimitRelation.AtMost or WingLimitRelation.Below ? "max" : "min", quote);
+            if (After.Match(clause.Value[(m.Index + m.Length)..]) is { Success: true } after) before = Combined(before, after.Groups["post"].Value, quote);
+            string words = clause.Value[..m.Index];
+            if (LeftEnd.Match(words) is { Success: true } stop) words = words[(stop.Index + stop.Length)..];
+            string own = m.Groups["cmp"].Success ? m.Value.Replace(m.Groups["cmp"].Value, "", StringComparison.Ordinal) : m.Value;
+            if (m.Groups["lead"].Success) own = own[m.Groups["lead"].Length..];
+            if (Regex.IsMatch(Regex.Replace(words + "|" + own, @"\b(?:around|about|approximately|roughly)\b|~", "", Options), $@"{Compare}|\b{Not}\b|{LimitWord}", Options)) throw UnreadableLine(quote);
+            return before is WingLimitRelation.AtMost or WingLimitRelation.Below;
         }
         (Group Number, double Mm) LeastRadius(Match m)
         {
