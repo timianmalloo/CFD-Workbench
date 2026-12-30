@@ -98,7 +98,7 @@ public static class StudioWingCouncilTests
         Require(controller.Inspection is null && studio.ActiveWingGoalSeek is null,
             $"{act} ran the recipe loop: words now {words}, outcome {run.CommandKind} {run.ReceiptLine}");
         Require(studio.ActiveWingBrief?.RawUserPrompt == SlashWords, $"{act} dropped the words: {words}");
-        Require(studio.ActiveWingBrief.LoadN != load || studio.ActiveWingBrief.EstimatedTaper != taper, $"{act} did not change the numbers.");
+        Require(studio.ActiveWingBrief!.LoadN != load || studio.ActiveWingBrief!.EstimatedTaper != taper, $"{act} did not change the numbers.");
         Require(!run.Succeeded && run.RefusalCode is "WING-DESIGNER-TEXT-NEEDS-COUNCIL" && run.RepairCommand == act + " --structured-only", $"{act}: {run}");
     });
 
