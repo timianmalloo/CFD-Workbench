@@ -15211,7 +15211,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "81c9a9febcd7f262d4936738fc394c73010adf1859b7694283d5f4ca59258bec"
+      "sourceSha256": "3338d4f7e00dd5de9306b48eaa40d572cea98305dae0cd99cb2cefdf0ac2151e"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -37951,5 +37951,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "59537148f90d485bd99973d0af6458511ff437cb3794e407b1024a83c81f2574"
+  "graphSha256": "b6864439b22ac187cc02465dd233af2fcd0398c31058c9fc03c0e5eea8755a85"
 };
