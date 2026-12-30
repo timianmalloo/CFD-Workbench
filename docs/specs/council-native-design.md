@@ -97,6 +97,38 @@ Use Studio typography, selectable wrapping text, existing status and warning bru
 
 Stop works in steps 3 to 6 and keeps what is finished.
 
+```mermaid
+flowchart TD
+  A[Compose] --> B[Consent]
+  B -->|Not now| A
+  B -->|text, seat or model changed| B
+  B -->|Send| C[Round 1: drafts, then local check]
+  C -->|no valid answer, or fewer than two models left| X[Failed: read what came, promote nothing]
+  C --> E[Round 2: improve, then local check]
+  E --> F[Round 3: review]
+  F --> G[Round 4: summary]
+  C & E & F & G -->|Stop| Y[Stopped: read what came, promote nothing]
+  E & F & G -->|a model is lost, two or more left| H
+  G --> H[Result]
+  H -->|no draft can be promoted| N[Reason that most share, one next act] --> A
+  H -->|a draft can be promoted| P[Preview change]
+  P -->|the open wing was edited| P
+  P -->|the request changed, or a second run started| H
+  P -->|Close| H
+  P -->|Promote| R[Receipt]
+  R -->|Undo| H
+```
+
+After the loss of a model the result says "incomplete" and names it. Drafts with their own counted review go on.
+
+### A second run
+
+- **Active review.** The one review whose card the person opened last in this session. The end of a run opens its card. At most one is active, and the others stay readable. After a restart none is active until the person opens one.
+- **Start with a preview open.** The preview closes and changes nothing: "A new review has started. Open the review of 14:05 to preview its draft again." While a run is under way, no draft can be promoted. A run that is only waiting for consent closes nothing.
+- **Names.** Each draft is shown with its review: "Review of 14:05, draft 3". Two reviews of the same minute show seconds. An older day shows its date. The numbers are never joined into one list.
+- **An earlier review.** Its draft can still be promoted when the request is the same. If not, it reads "This review answers an earlier request."
+- **After a restart** a turn opens the review of its own run, never the latest one.
+
 ### What each speed shows, before sending and on every card and preview
 
 | Speed | Words for the test prompt, on the consent card. A card and a preview say "checked" |
@@ -131,6 +163,9 @@ After the promotion, the wing's own readout shows a drag at another speed and an
 | can be promoted, all drag known | Can be promoted. |
 | can be promoted, drag missing | Can be promoted without drag at 20 kn. Drag was checked at 10 and 15 kn only. |
 | no draft can be promoted | None of the 5 drafts can be promoted. 4 of them: tip chord is not under 20 % of the root. Next: **Ask again with this result**. |
+| no draft can be promoted, and no draft can change the reason | None of the 5 drafts can be promoted. Every speed that you typed is above the speeds our drag data covers (16.9 kn for a 115 mm root in 22 °C water). Another draft of this size does not change that. Next: **Add a speed below 16.9 kn**. |
+| the same, for a cause in Workbench | None of the 5 drafts can be promoted. Workbench cannot measure `<cause>`. This is a limit of Workbench, not a fault of the drafts. Next: **Read the drafts**. |
+| a new run started | A new review has started. Open the review of 14:05 to preview its draft again. |
 | reviewed with an objection | Reviewed by `<model>`, which wrote no draft that this author received. 1 objection: `<reason in full>` |
 | reviewed, no objection | Reviewed by `<model>`, … It raised no objection. This is an opinion, not a check. |
 | incomplete review, this draft was reviewed | Can be promoted. The review is incomplete: `<model>` did not answer in the last round. |

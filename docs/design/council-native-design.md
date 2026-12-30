@@ -188,7 +188,7 @@ A missing drag that is excused, and an objection, are not reasons. They are stat
 
 ### 8. Promotion
 
-`/wing promote idea-3` finds a draft of the active review first. It then joins the existing commit in `ExecuteWingPromoteAsync`.
+**Active review** is the review whose card was opened last in this session (spec, "A second run"). `idea-3` stands in every run, so the full name of a draft is `<run id>/idea-3`. All buttons, facts and decision rows use the full name. A typed `/wing promote idea-3` means the active review. With none active, or with a run under way, it refuses and names the reviews. The preview also holds the run id, and the start of a run ends it. A turn opens its review by run id. The promotion then joins the existing commit in `ExecuteWingPromoteAsync`.
 
 - **Preview.** A new measurement of both wings. The outline and front view of both from `Placement.Frame`. `WingDelta` with the tip values and radii. Drag and cavitation margin at each speed. The one critical speed of today is not shown: it is the least over the trimmed states and misleads beside a clear 20 kn.
 - **Binding.** The preview holds the source digest, `setupBlake3`, the evaluator version and the accepted id of the open wing. The commit compares all four. An edit in between refuses with `AI-BASE-DRIFT`.
@@ -279,6 +279,7 @@ Each check is red first, at the assertion that it names. Suites as they exist: `
 | C | commit | `StudioDesktop_WingCouncil_EditAfterPreviewRefuses` | the edit is replaced |
 | C | run | `StudioDesktop_WingCouncil_NothingAppliesWithoutTheAct` | the wing or the solver changes before Promote |
 | C | whole loop | `StudioDesktop_WingCouncil_CanonicalPromptToWing`, `StudioDesktop_WingCouncil_NonPresetToWing` | a step from the typed text to Undo and restart fails, with a fake transport and the real functions |
+| C | second run | `StudioDesktop_WingCouncil_SecondRunKeepsRunsApart` | a preview of run 1 can be promoted after run 2 started, `idea-3` of one run promotes that of the other, or a turn opens another run's review after a restart |
 | C | reopened review | `CouncilReview_ReopenRequiresLocalSeal` | a substituted report, a missing note, a project from another computer or a changed row gives eligibility, or a review sealed here does not count after a restart |
 | D | consent card | `StudioDesktop_WingCouncil_OriginalBesideRedacted` | a redaction shows no original, or the original leaves the machine |
 | D | consent card | `StudioDesktop_WingCouncil_ConsentSaysWhatIsChecked` | a speed, the drag at 20 kn, an unchecked number, the load parts or the words on saving are missing |
