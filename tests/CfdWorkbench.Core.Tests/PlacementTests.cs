@@ -15,6 +15,8 @@ internal static class PlacementTests
     {
         Check("PlacementRule_CertificateGoldenMaster_PointAtBitsUnchanged", CertificatePointBits);
         Check("PlacementRule_CertificateGoldenMaster_AssessWitnessesAndRefusalsUnchanged", CertificateAssess);
+        Check("Certificate_StoredFiles_SameBytesAndSurfaceHash", StoredFilesUnchanged);
+        Check("Certificate_RecordedFixtures_OnlyOperationsMove", OnlyOperationsMove);
         Check("PlacementRule_RadiansConstant_SingleSiteInSource", RadiansSingleSite);
         Check("PlacementRule_TaylorAndGridConstants_SharedByAllModels", ConstantsShared);
         Check("PlacementRule_SelectBlend_SameStationsAsCertificate", SelectMatchesGolden);
@@ -735,6 +737,120 @@ internal static class PlacementTests
             if (lines[index].StartsWith("    trailing cv ", StringComparison.Ordinal))
                 lines[index] = lines[index].Replace(", 120)", ", 1e20)", StringComparison.Ordinal);
         return string.Join('\n', lines);
+    }
+
+    // docs/proof/certificate-recount/stored-files.json: one row for each stored file, as the build before the recount read it.
+    // The counts are those of `git ls-files` at 223d8797: .foil files, projects, sources inside certificate-bits.json.
+    private const int StoredFoils = 153, StoredProjects = 23, StoredGoldenSources = 5;
+    private const string OperationsMember = "QueryFeasibility.RationalOperationsUpper", SectionsMember = "QueryFeasibility.Sections";
+
+    private static string StoredFilesPath() => Path.Combine(RepoRoot(), "docs", "proof", "certificate-recount", "stored-files.json");
+
+    private static JsonElement[] StoredRows()
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(StoredFilesPath()));
+        return document.RootElement.EnumerateArray().Select(row => row.Clone()).ToArray();
+    }
+
+    private static string Text(JsonElement row, string member) => row.GetProperty(member).GetString()!;
+
+    /// <summary>What this build reads from one stored file. <paramref name="path"/> names a file under the repository root, or a source
+    /// inside the golden file as <c>path#fixture</c>.</summary>
+    private static (Dictionary<string, object> Row, SourceParse? Assessed) StoredRow(string path)
+    {
+        string[] parts = path.Split('#');
+        byte[] bytes = File.ReadAllBytes(Path.Combine(RepoRoot(), parts[0]));
+        if (parts.Length == 2)
+        {
+            using var golden = JsonDocument.Parse(bytes);
+            bytes = Encoding.UTF8.GetBytes(golden.RootElement.GetProperty("fixtures").EnumerateArray()
+                .Single(fixture => fixture.GetProperty("name").GetString() == parts[1]).GetProperty("source").GetString()!);
+        }
+        var row = new Dictionary<string, object> { ["path"] = path, ["sha256"] = Identity.Sha256(bytes) };
+        SourceParse parsed;
+        if (NativeProject.IsProjectPath(path))
+        {
+            using var session = new AuthoringSession();
+            try { session.Reopen(bytes); }
+            catch (ContractError refusal) { row["reopen"] = refusal.Code; return (row, null); }
+            row["reopen"] = "opened";
+            row["saveImage"] = Identity.Sha256(session.SaveImage());
+            parsed = FoilSource.Parse(session.Snapshot().Source);
+        }
+        else parsed = FoilSource.Parse(bytes);
+        row["parse"] = parsed.IsParsed ? "parsed" : parsed.Diagnostics[0].Code;
+        row["surfaceHash"] = parsed.IsParsed ? parsed.SurfaceHash! : "not parsed";
+        if (!parsed.IsParsed) return (row, null);
+        // A source without point ids is assessed as the product assesses it, after they are written.
+        if (parsed.Definition!.Curves.Values.Any(curve => curve.MissingIds)) parsed = FoilSource.Parse(FoilSource.MaterializeIds(parsed));
+        var assessment = Geometry.Assess(parsed);
+        row["status"] = assessment.Status.ToString();
+        row["code"] = assessment.Code;
+        if (assessment.Certificate is { } certificate) row["certificate"] = Members(certificate, assessment.ProofWork);
+        return (row, parsed);
+    }
+
+    /// <summary>Every public member of the certificate and of its query witness: its JSON, or the hash of its JSON when that is long.</summary>
+    private static SortedDictionary<string, string> Members(GeometryCertificate certificate, long proofWork)
+    {
+        var members = new SortedDictionary<string, string>(StringComparer.Ordinal) { ["ProofWork"] = proofWork.ToString(CultureInfo.InvariantCulture) };
+        void Add(string prefix, object owner)
+        {
+            foreach (var property in owner.GetType().GetProperties())
+            {
+                object value = property.GetValue(owner)!;
+                if (value is QueryFeasibilityWitness) { Add(property.Name + ".", value); continue; }
+                string json = JsonSerializer.Serialize(value);
+                members.Add(prefix + property.Name, json.Length <= 80 ? json : "sha256:" + Identity.Sha256(Encoding.UTF8.GetBytes(json)));
+            }
+        }
+        Add("", certificate);
+        return members;
+    }
+
+    private static void StoredFilesUnchanged()
+    {
+        var rows = StoredRows();
+        int Count(Func<string, bool> kind) => rows.Select(row => Text(row, "path")).Distinct().Count(kind);
+        Equal(StoredProjects, Count(NativeProject.IsProjectPath), "projects in the list");
+        Equal(StoredGoldenSources, Count(path => path.Contains('#')), "golden sources in the list");
+        Equal(StoredFoils, Count(path => path.EndsWith(".foil", StringComparison.Ordinal)), ".foil files in the list");
+        foreach (var row in rows)
+        {
+            string path = Text(row, "path");
+            var now = StoredRow(path).Row;
+            foreach (var member in row.EnumerateObject().Where(member => member.Name != "certificate"))
+            {
+                string value = now.TryGetValue(member.Name, out object? found) ? (string)found : "absent";
+                if (value == member.Value.GetString()) continue;
+                throw new InvalidOperationException(path + " " + member.Name + ": expected " + member.Value.GetString() + "; actual " + value);
+            }
+        }
+    }
+
+    private static void OnlyOperationsMove()
+    {
+        int compared = 0;
+        foreach (var row in StoredRows().Where(row => row.TryGetProperty("certificate", out _)))
+        {
+            string path = Text(row, "path");
+            var (now, parsed) = StoredRow(path);
+            var actual = now.TryGetValue("certificate", out object? found) ? (SortedDictionary<string, string>)found
+                : throw new InvalidOperationException(path + " no longer certifies");
+            var expected = row.GetProperty("certificate").EnumerateObject().ToDictionary(member => member.Name, member => member.Value.GetString()!);
+            Same(path + " member names", string.Join(' ', expected.Keys.Order(StringComparer.Ordinal)),
+                string.Join(' ', actual.Keys.Where(name => name != SectionsMember)));
+            var definition = parsed!.Definition!;
+            bool mayMove = definition.Assignments.Length > 512 || definition.Profiles.Length > 2 ||
+                definition.Profiles.Length == 2 && Geometry.SameGeometry(definition.Profiles[0], definition.Profiles[1], new ProofBudget());
+            foreach (var (name, value) in expected)
+            {
+                if (name == OperationsMember && mayMove && value != actual[name]) Console.WriteLine($"RECOUNT {path} {value} -> {actual[name]}");
+                else Same(path + " " + name, value, actual[name]);
+            }
+            compared++;
+        }
+        Equal(116, compared);
     }
 
     private static SourceParse Prepare(string text)

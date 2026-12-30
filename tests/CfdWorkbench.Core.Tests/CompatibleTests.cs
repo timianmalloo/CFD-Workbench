@@ -27,7 +27,8 @@ internal static class CompatibleTests
         Check(nameof(Compatible_Section8OnNaca10_ResidualReportedBothLevels), Compatible_Section8OnNaca10_ResidualReportedBothLevels);
         Check(nameof(Compatible_TipAnchor_InsertedIntoSharedSpacing), Compatible_TipAnchor_InsertedIntoSharedSpacing);
         Check(nameof(SectionStep_CopyOverLimit_RefusedUnchanged), SectionStep_CopyOverLimit_RefusedUnchanged);
-        Check(nameof(SectionStep_PastBlendCapacity_RefusedEarly), SectionStep_PastBlendCapacity_RefusedEarly);
+        Check(nameof(SectionStep_SeventhDifferentSection_Lands), SectionStep_SeventhDifferentSection_Lands);
+        Check(nameof(SectionStep_AnchorPastSpanCeiling_RefusedEarly), SectionStep_AnchorPastSpanCeiling_RefusedEarly);
         Check(nameof(Compatible_DegenerateFit_NotAssessedWithReason), Compatible_DegenerateFit_NotAssessedWithReason);
         Check(nameof(SectionEdits_PairedSteps_ResultCertifies), SectionEdits_PairedSteps_ResultCertifies);
         Check(nameof(SectionEdits_SetTangentAngle_KeepsXOnBothSurfaces), SectionEdits_SetTangentAngle_KeepsXOnBothSurfaces);
@@ -438,12 +439,11 @@ internal static class CompatibleTests
         Equal(true, beforeBytes.AsSpan().SequenceEqual(draft.Bytes));
     }
 
-    // ---- Test 11: Past blend capacity refused early (decided by Assess on candidate) --------------------------------
+    // ---- Test 11: a seventh different section lands; a step past the span ceiling is refused early ------------------
 
-    private static void SectionStep_PastBlendCapacity_RefusedEarly()
+    private static void SectionStep_SeventhDifferentSection_Lands()
     {
-        // Build a 6-station foil where 6 differing stations certify (Ruling 74), then add a 7th differing station (via MakeUnique + y/x step):
-        // Assess refuses with GEOMETRY-QUERY-OPERATIONS, so RequireNeighbourAbscissa refuses the step early!
+        // Six different sections at seven stations; then the tip gets a section of its own (MakeUnique and a move).
         var baseDef = FoilSource.Parse(FoilSource.NewDefault()).Definition!;
         var baseUpper = baseDef.Profiles[0].Upper;
         var baseLower = baseDef.Profiles[0].Lower;
@@ -472,11 +472,36 @@ internal static class CompatibleTests
         string draftId = SectionDraftTests.Id();
         var view = session.BeginSectionDraft(draftId, 6); // tip (shares s5 with 85 %)
         view = session.ApplySectionStep(draftId, view.Generation, new SectionStep.MakeUnique());
-        byte[] beforeBytes = view.Bytes.ToArray();
-        var (x3, y3) = SectionDraftTests.Point(view, SurfaceSide.Upper, "cv-3");
-        // Changing tip makes 7 differing stations -> Assess returns GEOMETRY-QUERY-OPERATIONS -> refused early!
-        Refuses("DSL-GEOMETRY", () => session.ApplySectionStep(draftId, view.Generation, new SectionStep.Move(SurfaceSide.Upper, "cv-3", x3, y3 + 0.005)));
-        Equal(true, beforeBytes.AsSpan().SequenceEqual(session.Snapshot().Draft!.Bytes));
+        // Changing the tip makes seven different sections: a query still reads two, so the step lands.
+        view = session.ApplySectionStep(draftId, view.Generation, SectionDraftTests.Raise(view, "cv-3", 0.005));
+        Equal(GeometryStatus.Certified, session.AssessSection(draftId, view.Generation, CancellationToken.None).Status);
+    }
+
+    private static void SectionStep_AnchorPastSpanCeiling_RefusedEarly()
+    {
+        // The root holds 32 points, so 27 spans; the tip keeps ten. An anchor in the tip, between two knots of the root, adds one span to the shared spacing.
+        byte[] source = FoilSource.MakeIndependent(FoilSource.NewDefault(), "naca-0012", 0).Source;
+        using (var made = new AuthoringSession())
+        {
+            made.Open(source, SectionDraftTests.Id(), true);
+            string id = SectionDraftTests.Id();
+            var root = made.BeginSectionDraft(id, 0);
+            for (int index = 0; index < 22; index++)
+                root = made.ApplySectionStep(id, root.Generation, new SectionStep.Insert(SurfaceSide.Upper, 0.10 + index * 0.035));
+            source = root.Bytes;
+        }
+        using var session = new AuthoringSession();
+        session.Open(source, SectionDraftTests.Id(), true);
+        string draftId = SectionDraftTests.Id();
+        var view = session.BeginSectionDraft(draftId, 1);
+        Equal(Geometry.BlendSpanLimit(), Compatible.Of(FoilSource.Parse(view.Bytes).Definition!).SharedSpans);
+        ContractError? refused = null;
+        try { session.ApplySectionStep(draftId, view.Generation, new SectionStep.InsertAnchor(SurfaceSide.Upper, 0.505)); }
+        catch (ContractError error) { refused = error; }
+        Equal("DSL-GEOMETRY", refused?.Code);
+        Equal("Can't keep this change: the blend can be checked for 27 spans and this needs 28. " +
+            "Delete a point first, or use the same section at both stations. Nothing changed.", refused!.Reason);
+        Equal(true, view.Bytes.AsSpan().SequenceEqual(session.Snapshot().Draft!.Bytes));
     }
 
     // ---- Test 12: Degenerate fit returns NotAssessed with reason ----------------------------------------------------

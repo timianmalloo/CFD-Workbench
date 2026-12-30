@@ -190,7 +190,6 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 
 | Class | Code of the refusal | What will hold it | Fixture |
 |---|---|---|---|
-| a foil that needs seven or more different sections; with more than 10 points a side the same code comes at five or six (FI-E52) (**remove this row when GE r1 joins**) | `GEOMETRY-QUERY-OPERATIONS` (FI-E41) | GE r1: the proof counts the two sections that one query reads, not all (Ruling 406 D1). FoilDSL does not change | the smooth loft of the study: 0.0351 mm at six sections (FI-E42) |
 
 **The expressiveness record.** It is kept when a foil is not held. It names the file kind, `d` with its place, and the limit that stopped the fit, labelled **limit of the language** or **limit of the product**. The label comes from the stable code of the refusal, by one rule in the architecture. The record holds no path and no name of a person. It stays on this computer.
 
@@ -477,7 +476,7 @@ One claim for each row. Base commit for file lines: `74e20f75`; from FI-E37 on: 
 | FI-E49 | The study measured the ellipse at the minimum chord, rounded, without camber, at 0.0343 mm. | `docs/proof/foildsl-expressiveness/README.md:317` (`0.0343`) | [Verified] |
 | FI-E50 | With shifted profiles the loft came to 0.0090 mm at 8 sections, and its jump stayed at 0.1452°. | `docs/proof/foildsl-expressiveness/README.md:285` (`**0.0090 at 8**`), `docs/proof/foildsl-expressiveness/README.md:286` (`0.1452° at 8`) | [Verified] |
 | FI-E51 | Without the shift the jump at the mirror plane is 0.1016° at 11 sections and 0.0924° at 12. | `docs/proof/foildsl-expressiveness/README.md:276` (`0.1016°`), `docs/proof/foildsl-expressiveness/README.md:277` (`0.0924°`) | [Verified] |
-| FI-E52 | The proof carries six different sections with up to 10 points a side, five with up to 25 and four with up to 32. | `docs/proof/foildsl-expressiveness/README.md:210` (`six up to 10 points a side, five up to 25, four up to 32`) | [Verified] |
+| FI-E52 | Before GE r1 (Ruling 406 D1), the proof carried six different sections with up to 10 points a side, five with up to 25 and four with up to 32. | `docs/proof/foildsl-expressiveness/README.md:210` (`six up to 10 points a side, five up to 25, four up to 32`) | [Verified] |
 
 Prices of scanners and of the jig, and fit times, come from the proposals and are `[Flagged]`. No decision rests on them.
 
