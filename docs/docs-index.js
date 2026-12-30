@@ -1193,7 +1193,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "da4eb04fa8b1b2ee4f1d5aff089203d887671ddad17a822ed44210b553bda344"
+      "sourceSha256": "b4b3408345a419126ba2d96b74fc95a7cd83e88eb9ee30e77cb6b9c08fe05fa8"
     },
     {
       "id": "adr-0021-live-gpu-preview-tier",
@@ -2079,7 +2079,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "63e859ad082312c9e478e2ccae6fe2ebd534a7900c64ce59b297feb08314e25b"
+      "sourceSha256": "5f2f3d00af544c43aaa5264075a50cd8dfb1baceff2f13066ea898c3664f2197"
     },
     {
       "id": "architecture-solver-time",
@@ -31662,7 +31662,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "787c4d5cf7ae136740d7a24a3eb0c9fa15accf851f117f175167a83eabd47bbf"
+      "sourceSha256": "a152b863101498e919a0832024fce61fc432ceec1578337983749caf26bd009a"
     },
     {
       "id": "proof-wlk-red-first",
@@ -35179,10 +35179,10 @@ window.DOCS_INDEX = {
         {
           "kind": "flowchart",
           "title": "B5. Flow F-MRC-3 — interruptions and recovery inside a run (realizes US-MRC-4, 6)",
-          "mermaid": "flowchart TD\n    R[\"Any stage running\"] --> Ev{\"Event\"}\n    Ev -- \"User chooses Cancel or types /wing council stop\" --> Cn[\"Stop new requests; abort in-flight; stop compute within 2 s\"]\n    Cn --> CnOut[\"Card: stopped at stage k; completed results kept; an aborted request may still be billed\"]\n    Ev -- \"Seat timeout, 429 or 5xx\" --> Rt{\"First failure of this call?\"}\n    Rt -- Yes --> Retry[\"Retry once, honouring retry-after 1-60 s\"]\n    Retry --> R\n    Rt -- No --> Un[\"Seat unavailable; its remaining calls not sent\"]\n    Un --> Qm{\"Seats left\"}\n    Qm -- \"2\" --> Deg[\"Continue; badge: 2-model council, 1 seat unavailable\"]\n    Qm -- \"1\" --> FB2[\"Fall back to single-model strategy\"]\n    Qm -- \"0\" --> FB1[\"Fall back to offline design rules\"]\n    Deg --> CoordQ{\"Was it the coordinator?\"}\n    CoordQ -- Yes --> Stand[\"Earliest remaining roster seat adjudicates; report names it\"]\n    CoordQ -- No --> R\n    Stand --> R\n    Ev -- \"Reply fails schema, copy lint or numeral check\" --> SetA[\"That seat's envelope set aside with its reason; seat stays seated\"]\n    SetA --> R\n    Ev -- \"Stage prompt would exceed 32,768 bytes\" --> Over[\"Run stops: not sent; completed results kept\"]\n    Ev -- \"Reply echoes a different packet hash\" --> Stale[\"Envelope refused as stale; seat's design set aside\"]\n    Stale --> R\n    Ev -- \"Model id or receipt changed in Settings\" --> Rev[\"Seat unavailable: Unevaluated on this model\"]\n    Rev --> Qm\n    Ev -- \"Brief or authoring revision changed after the run\" --> St[\"Card and pane show: Out of date, wing changed; Re-run action\"]"
+          "mermaid": "flowchart TD\n    R[\"Any stage running\"] --> Ev{\"Event\"}\n    Ev -- \"User chooses Cancel or types /wing council stop\" --> Cn[\"Stop new requests; abort in-flight; stop compute within 2 s\"]\n    Cn --> CnOut[\"Card: stopped at stage k; completed results kept; an aborted request may still be billed\"]\n    Ev -- \"Seat timeout, 429 or 5xx\" --> Rt{\"First failure of this call?\"}\n    Rt -- Yes --> Retry[\"Retry once, honouring retry-after 1-60 s\"]\n    Retry --> R\n    Rt -- No --> Un[\"Seat unavailable; its remaining calls not sent\"]\n    Un --> Qm{\"Seats left\"}\n    Qm -- \"2\" --> Deg[\"Continue; badge: 2-model council, 1 seat unavailable\"]\n    Qm -- \"1\" --> FB2[\"Fall back to single-model strategy\"]\n    Qm -- \"0\" --> FB1[\"Fall back to offline design rules\"]\n    Deg --> CoordQ{\"Was it the coordinator?\"}\n    CoordQ -- Yes --> Stand[\"Earliest remaining roster seat adjudicates; report names it\"]\n    CoordQ -- No --> R\n    Stand --> R\n    Ev -- \"Reply fails schema, copy lint or numeral check\" --> SetA[\"That seat's envelope set aside with its reason; seat stays seated\"]\n    SetA --> R\n    Ev -- \"Stage prompt was cut short\" --> Over[\"Run stops: not sent; completed results kept\"]\n    Ev -- \"Reply echoes a different packet hash\" --> Stale[\"Envelope refused as stale; seat's design set aside\"]\n    Stale --> R\n    Ev -- \"Model id or receipt changed in Settings\" --> Rev[\"Seat unavailable: Unevaluated on this model\"]\n    Rev --> Qm\n    Ev -- \"Brief or authoring revision changed after the run\" --> St[\"Card and pane show: Out of date, wing changed; Re-run action\"]"
         }
       ],
-      "sourceSha256": "f47d211daf585912e6720ba232d3ece3529fc79df51fd330b094471981ce2fbe"
+      "sourceSha256": "3b3c26d4ea31c6e4e43c4503867cfabef124f6de2e445ffe8a45afe0bd495758"
     },
     {
       "id": "spec-p2p-solver-offload",
@@ -37006,5 +37006,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "19220bcd37829c77f0edb79aa9438f4d50253e63832ce16aedeb92d253e1e2c2"
+  "graphSha256": "782a28f9fd47954b4c18a526b7e365380d6bb282e15923210129261f646ec64c"
 };
