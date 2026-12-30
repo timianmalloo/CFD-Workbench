@@ -23,7 +23,6 @@ internal static class CfdRunProgressTests
         Check("Pipeline_Progress_EveryState_AndTheSolversLastFinishedIteration", ProgressStatesAndIterations);
         Check("ForceTail_HalfWrittenRow_MissingFile_HeaderOnly", ForceTail);
         if (!OperatingSystem.IsWindows()) Console.WriteLine("SKIP StayAwake_DisplayRequired_WhileARunIsGoing_ReleasedAfter windows-only");
-        else if (DisplayRequired()) Console.WriteLine("SKIP StayAwake_DisplayRequired_WhileARunIsGoing_ReleasedAfter another program holds the display on, so the check would prove nothing");
         else Check("StayAwake_DisplayRequired_WhileARunIsGoing_ReleasedAfter", HeldAwakeDuringARun);
         if (OperatingSystem.IsWindows()) Check("StayAwake_Dispose_ClearsImmediately_AndIsIdempotent", RepeatedHoldAndRelease);
         else Console.WriteLine("SKIP StayAwake_Dispose_ClearsImmediately_AndIsIdempotent windows-only");
@@ -48,11 +47,7 @@ internal static class CfdRunProgressTests
                 if (cycle == 1 && observeDisplay) Equal(true, WaitDisplayRequired(true), "cycle 1 held");
                 hold.Dispose();
                 Equal(false, PowerClearRequest(handle.DangerousGetHandle(), 0), $"cycle {cycle} still had a display request");
-                if (cycle == 1 && observeDisplay)
-                {
-                    Equal(false, WaitDisplayRequired(false),
-                        "cycle 1 machine-wide ES_DISPLAY_REQUIRED stayed set after 250 ms settle (per-handle PowerClearRequest already returned false; a foreign process may have acquired a display request mid-test)");
-                }
+                if (cycle == 1 && observeDisplay) NoteIfStillRequired("StayAwake_Dispose_ClearsImmediately_AndIsIdempotent");
                 hold.Dispose();
             }
             finally
@@ -186,22 +181,25 @@ internal static class CfdRunProgressTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
-    /// <summary>Asks Windows itself: ES_DISPLAY_REQUIRED is in the machine's execution state while a run solves, and not after it.</summary>
+    /// <summary>A run holds one request of ours while it solves, Windows then reports the display as required, and the run holds none after it.
+    /// The release is proved on our own count: the machine's bit also carries the requests of other programs. The harness runs its checks
+    /// one after the other, so one count is enough.</summary>
     private static void HeldAwakeDuringARun()
     {
-        if (DisplayRequired()) return;   // Another process may have acquired a request since registration.
+        Equal(0, StayAwake.Held, "requests of ours left open before the run");
         string root = NewRoot();
         try
         {
             using var session = CfdRunPipelineTests.OpenDefault();
-            bool? during = null;
+            (int Held, bool Display)? during = null;
             var substrate = new FakeCfdRunSubstrate(root, cancelDuringSolve: true, writeValidOutputsOnSolve: false)
-                { OnSolveStarted = () => during = WaitDisplayRequired(true) };
+                { OnSolveStarted = () => during = (StayAwake.Held, WaitDisplayRequired(true)) };
             new CfdCasePipelineService(session, substrate).ExecuteAsync(CfdRunPipelineTests.BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512)
                 .GetAwaiter().GetResult();
-            Equal<bool?>(true, during, "the display is required while the run solves");
-            Equal(false, WaitDisplayRequired(false),
-                "and no longer once it has ended (machine-wide ES_DISPLAY_REQUIRED stayed set after 250 ms settle; a foreign process may have acquired a display request mid-test)");
+            Equal(1, during?.Held, "requests of ours while the run solves");
+            Equal(true, during?.Display, "the display is required while the run solves");
+            Equal(0, StayAwake.Held, "requests of ours once the run has ended");
+            NoteIfStillRequired("StayAwake_DisplayRequired_WhileARunIsGoing_ReleasedAfter");
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -210,6 +208,13 @@ internal static class CfdRunProgressTests
 
     private static string ForceFile(string caseDirectory) =>
         Path.Combine(Directory.CreateDirectory(Path.Combine(caseDirectory, "postProcessing", "forceCoeffs", "0")).FullName, "coefficient.dat");
+
+    /// <summary>The machine's bit after our own release is a note and never a failure: another program can hold it.</summary>
+    private static void NoteIfStillRequired(string check)
+    {
+        if (WaitDisplayRequired(false))
+            Console.WriteLine($"NOTE {check} the display is still required 250 ms after our own request was released: another program holds it, or Windows is late");
+    }
 
     /// <summary>Polls machine-wide ES_DISPLAY_REQUIRED with a 0 ms fast path to absorb umpo aggregation lag on headless VMs.</summary>
     private static bool WaitDisplayRequired(bool expected, int timeoutMs = 250)
