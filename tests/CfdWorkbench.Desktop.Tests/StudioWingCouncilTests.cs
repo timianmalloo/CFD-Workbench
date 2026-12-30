@@ -700,7 +700,7 @@ public static class StudioWingCouncilTests
             [
                 RealFact("a1", "model-answer", "open", new { seat = seats[0].SeatId, answer = prediction,
                     foilDsl = source, sourceBlake3 = pickBlake3, withheld = false }),
-                RealFact("a2", "terminal", "converge", new { outcome = "SourceReview", stage = "converge" })
+                RealFact("a2", "terminal", "converge", new { outcome = "SourcePartial", stage = "converge" })
             ]
         };
         var sourceProjection = CouncilReportProjection.Build(sourceReport);
@@ -719,6 +719,16 @@ public static class StudioWingCouncilTests
                 responses.GetLogicalDescendants().OfType<TextBlock>().SingleOrDefault(x => x.Name == "CouncilLocalAssessment1")?.Text?.Contains("Workbench assessment") == true &&
                 responses.PromotePickButton == null && responses.Bounds.Width <= 720.5,
                 "Source review must show the prediction, exact source and separate local evidence without promotion.");
+            Require(sourceProjection.Outcome == "source-partial" &&
+                responses.GetLogicalDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("review incomplete") == true),
+                "The visible card cannot claim completion without an accepted final answer.");
+            var failedReport = sourceReport with
+            {
+                Facts = [RealFact("end", "terminal", "open", new { outcome = "SourceFailed", stage = "open" })]
+            };
+            var failed = new CouncilConvergenceCard(failedReport, CouncilReportProjection.Build(failedReport), _ => { }, () => { });
+            Require(failed.GetLogicalDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("No valid opening answers") == true),
+                "Refused opening replies must show a failed discussion.");
         }
         finally { sourceWindow.Close(); }
 

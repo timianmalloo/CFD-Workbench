@@ -13,6 +13,7 @@ internal static class CouncilSourceAssessmentTests
     {
         Check("CouncilSource_MauiLeadingOnly", MauiLeadingOnly);
         Check("CouncilSource_CustomRailsAndProfile", CustomRailsAndProfile);
+        Check("CouncilSource_EarlierGrammarsWithoutCorners", EarlierGrammarsWithoutCorners);
         Check("CouncilSource_CapAlone", CapAlone);
         Check("CouncilSource_EachSurfaceMustFollowOutline", EachSurfaceMustFollowOutline);
         Check("CouncilSource_InertRefusals", InertRefusals);
@@ -106,6 +107,18 @@ internal static class CouncilSourceAssessmentTests
         Equal(Identity.Blake3(bytes), result.SourceBlake3);
         Equal(FoilSource.Parse(bytes).SurfaceHash, result.SurfaceHash);
         return result;
+    }
+
+    private static void EarlierGrammarsWithoutCorners()
+    {
+        byte[] original = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "fixtures", "foils", "example.foil"));
+        foreach (var bytes in new[] { original, FoilSource.EnsureHeader41(original), FoilSource.EnsureHeader42(original),
+            FoilSource.EnsureHeader43(original) })
+        {
+            var result = Certified(Encoding.UTF8.GetString(bytes));
+            Equal(Identity.Blake3(bytes), result.SourceBlake3);
+            Equal(false, result.OutlineProjectionVerified);
+        }
     }
 
     private static void InertRefusals()
