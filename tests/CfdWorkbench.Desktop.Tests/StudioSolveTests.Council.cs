@@ -28,6 +28,7 @@ internal static partial class StudioSolveTests
     {
         DesktopChecks.Check("StudioWing_QuorumLostInReview_OffersNothingAndPromotesNothing", CheckQuorumLostInReview);
         DesktopChecks.Check("StudioWing_PickAndNoRunnerUp_ShowsOnePromote", CheckPickAndNoRunnerUp);
+        DesktopChecks.Check("StudioWing_NoCavitationValueAtAFlownSpeed_IsRuledOutAndNotOffered", CheckMissingCavitationValue);
         DesktopChecks.Check("StudioWing_CardPick_IsTheEnginesWing", CheckCardPickIsTheEngines);
         DesktopChecks.Check("StudioWing_ProductionReceipts_ProjectTheMeasuredValues", CheckProductionReceipts);
         DesktopChecks.Check("StudioWing_ProductionReceipts_ConfidenceBreaksATie", CheckConfidenceBreaksATie);
@@ -124,6 +125,30 @@ internal static partial class StudioSolveTests
         }
     });
 
+    private static void CheckMissingCavitationValue() => With((controller, studio, pump, _) =>
+    {
+        // The wing of least drag has no margin at the middle speed (Ruling 397 D1); its tip lift says which wing it is.
+        const string noValue = "no suction at the trimmed angle";
+        var seats = new ScriptedSeats { Script = title => title == "Hybrid North" ? new(30, 24, TipCl: 0.053, NoMarginAtKn: 14, NoMarginReason: noValue) : new(40, 24) };
+        RunCouncilLoop(studio, controller, seats);
+        var report = studio.ActiveWingCouncil!;
+        var terminal = report.Facts.Single(f => f.Kind == "terminal");
+        var card = Shown<CouncilConvergenceCard>(studio);
+        var wing = card.Projection.AllCandidates.Single(c => c.TipLiftTopSpeed == 0.053);
+        string engine = Text(report.Facts.Single(f => f.Kind == "disposition" && Text(f, "candidate") == wing.CandidateKey), "reason")!, shown = CardText(card);
+        Console.WriteLine($"INFO no cavitation value: outcome {Text(terminal, "outcome")}, pick {Text(terminal, "pick")}, dispositions [{Dispositions(report)}], reason: {engine}");
+        Require(engine.Contains("cavitation not computed at 14", StringComparison.Ordinal) && engine.Contains(noValue, StringComparison.Ordinal), "the engine rules it out for the missing value: " + engine);
+        Require(wing.IsRuledOut && card.Projection.Pick is { } pick && pick.CandidateKey == Text(terminal, "pick") && pick.CandidateKey != wing.CandidateKey, "the wing of least drag is ruled out and another wing is the pick");
+        string? line = shown.Split('\n').FirstOrDefault(l => l.StartsWith(StudioCopy.CouncilRuledOutLabel, StringComparison.Ordinal) && l.Contains(engine, StringComparison.Ordinal));
+        Require(line is not null, "the card reads ruled out with the engine's reason: " + shown);
+        Require(!card.GetLogicalDescendants().OfType<Button>().Any(b => b.Content is string text && text.StartsWith("Promote " + wing.Slug, StringComparison.Ordinal)), "no Promote button names it: " + shown);
+
+        var row = studio.ActiveWingGoalSeek!.Candidates.Single(c => c.CandidateSlug == wing.Slug);
+        Require(!row.Feasible && StudioWorkspaceView.WingRank(row) == StudioCopy.CouncilRuledOutLabel, $"its row reads ruled out: {StudioWorkspaceView.WingRank(row)}");
+        var refused = Wait(studio.ExecuteCommandAsync("/wing promote " + wing.Slug));
+        Require(!refused.Succeeded && refused.ReceiptLine.Contains("cavitation not computed at 14", StringComparison.Ordinal), "a typed promote is refused with that reason: " + refused.ReceiptLine);
+    });
+
     private static void CheckCardPickIsTheEngines() => With((controller, studio, pump, _) =>
     {
         // The round-1 wings have less drag than either finalist, so a card that ranks by drag names another wing.
@@ -160,7 +185,7 @@ internal static partial class StudioSolveTests
 
     private static void CheckConfidenceBreaksATie()
     {
-        foreach (string best in new[] { "Hybrid North", "Hybrid South" })
+        foreach (string best in new[] { "Hybrid North", "Hybrid South", "Gull Glide One" })
             With((controller, studio, pump, _) =>
             {
                 RunCouncilLoop(studio, controller, new ScriptedSeats
@@ -221,7 +246,8 @@ internal static partial class StudioSolveTests
     }
 
     /// <summary>What one wing measures. The guard fails on a negative tip lift; a weak station or a low critical speed only crosses a receipt.</summary>
-    private sealed record Measured(double Drag, double VcritKn, double TipCl = 0.05, double StationConfidence = 0.9, double Confidence = 0.9);
+    private sealed record Measured(double Drag, double VcritKn, double TipCl = 0.05, double StationConfidence = 0.9, double Confidence = 0.9,
+        double? NoMarginAtKn = null, string? NoMarginReason = null);
 
     /// <summary>Two provider replies and the measured values; every other step is the engine's.</summary>
     private sealed class ScriptedSeats : HttpMessageHandler, ICouncilMeasurer
@@ -298,6 +324,14 @@ internal static partial class StudioSolveTests
                 rows.Count(r => r.Feasible), DesignPrincipleRulebook.RulebookVersion, rows, 1.0);
         }
 
+        /// <summary>A made straight line, not physics: the margin is zero at the critical speed and below zero above it.</summary>
+        private static WingSpeedCavitation Cavitation(double speedKn, Measured m)
+        {
+            if (speedKn == m.NoMarginAtKn) return new(speedKn, 1.0, "eta 0", 1.0, null, null, m.NoMarginReason);
+            double margin = (m.VcritKn - speedKn) / 10.0;
+            return new(speedKn, 1.0, "eta 0", 1.0, 1.0 - margin, margin, null);
+        }
+
         internal static WingGoalSeekCandidateResult Row(WingStrategyCandidateRecord c, Measured m, IReadOnlyList<WingOperatingTarget> targets)
         {
             var screens = c.Stations.Select((s, i) => new Tier1StationScreenResult(s.StationLabel, i / Math.Max(1.0, c.Stations.Count - 1), s.ProfileId, 300_000, 0.4, 0.008, 0.0085, 4.0,
@@ -306,8 +340,7 @@ internal static partial class StudioSolveTests
             return new(null, guard.Passed, guard.Passed ? null : "WING-GUARD-TIP-LIFT", guard.Passed ? null : string.Join(" ", guard.Failures), c.CandidateSlug, c.CandidateId, c.ArchetypeTitle,
                 c.Stations, c.PlanformOutline, c.ArchFamily, m.Drag, m.Drag * 0.98, m.Drag * 1.02, m.Drag + 1.0, m.VcritKn, null, screens,
                 new Tier2ProxyMetrics(-0.4, -0.05, 0.9, 0.3, m.TipCl, 1.0, "test"), guard, c.RuleCitations, c.SourceBlake3, c.SurfaceHash, c.FoilDslBase64Chunks,
-                // A flown speed has a margin below zero above the critical speed.
-                [.. targets.Select(t => new WingSpeedCavitation(t.SpeedKn, 1.0, "eta 0", 1.0, 1.0 - (m.VcritKn - t.SpeedKn) / 10.0, (m.VcritKn - t.SpeedKn) / 10.0, null))]);
+                [.. targets.Select(t => Cavitation(t.SpeedKn, m))]);
         }
     }
 }

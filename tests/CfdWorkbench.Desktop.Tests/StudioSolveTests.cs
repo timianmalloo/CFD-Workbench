@@ -156,7 +156,7 @@ internal static partial class StudioSolveTests
             "it is the wing at the confirmed speed, angle, depth and water");
         Require(studio.UxState == StudioUxState.Complete && !studio.IsSolveRunning, $"Studio is done ({studio.UxState})");
         Require(studio.Viewport.Bundle?.Provenance.RunId == run.RunId && studio.Viewport.Bundle.Provenance.MeshHash == run.MeshHash, "the flow shown is this run's");
-        Require(Gate(studio, StudioProofGateIds.P4) == StudioProofStatus.Met && Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Met, "the solve and its flow are proved");
+        Require(Gate(studio, StudioProofGateIds.P4) == StudioProofStatus.Met && Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Met, $"the solve and its flow are proved: {GateText(studio, StudioProofGateIds.P4)} | {GateText(studio, StudioProofGateIds.P5)} | table against plots: [{string.Join("; ", studio.PlotParityMismatches())}]");
         var turn = controller.ActiveSession.ReadStudioSession()!.Turns[^1];
         Require(turn.RunId == run.RunId && turn.Kind == "sim-result" && turn.ReceiptSummary!.Contains("lift coefficient 0.412", StringComparison.Ordinal) &&
             turn.ReceiptSummary.Contains("no cavitation", StringComparison.Ordinal), "the turn names the run, its result and what it leaves out: " + turn.ReceiptSummary);
@@ -1161,6 +1161,9 @@ internal static partial class StudioSolveTests
         Require(studio.ActiveSimReqStep is { Ready: true }, "the answer settles the setup: " + studio.ActiveSimReqStep?.NextQuestion);
         return Wait(studio.ConfirmSimReqSetupAsync());
     }
+
+    private static string GateText(StudioWorkspaceView studio, string id) =>
+        studio.LatestProofState?.Gates.Single(g => g.GateId == id) is { } gate ? $"{id} {gate.Status}: {gate.Summary}" : id + " has no state";
 
     private static StudioProofStatus? Gate(StudioWorkspaceView studio, string id) => studio.LatestProofState?.Gates.Single(g => g.GateId == id).Status;
 
