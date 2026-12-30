@@ -664,7 +664,7 @@ internal static class CfdRunCliTests
             using (var t245Doc = JsonDocument.Parse(output.ToString()))
                 t245Key = t245Doc.RootElement.GetProperty("runKey").GetString()!;
             string t245Nut = await File.ReadAllTextAsync(Path.Combine(runsDir + "-2", "runs", t245Key, "0", "nut"));
-            string t245MeshDict = await File.ReadAllTextAsync(Path.Combine(runsDir, "runs", t245Key, "system", "structuredMeshDict"));
+            string t245MeshDict = await File.ReadAllTextAsync(Path.Combine(runsDir + "-2", "runs", t245Key, "system", "structuredMeshDict"));
             if (!t245Nut.Contains("nutUSpaldingWallFunction;", StringComparison.Ordinal))
                 throw new Exception("t245_a10 did not automatically select SpaldingAllYPlus");
             if (!t245MeshDict.Contains("1.15E-06", StringComparison.OrdinalIgnoreCase))
