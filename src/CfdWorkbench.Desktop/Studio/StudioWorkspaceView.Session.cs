@@ -37,7 +37,7 @@ public sealed partial class StudioWorkspaceView
                     StudioSlashCommand.Wing { Brief: { NaturalBriefText: null } args })
                 {
                     // Only reconstruct explicit parameters. Never execute a stored command or replay a provider request.
-                    activeWingRequest = BuildWingBriefRequest(args);
+                    activeWingRequest = BuildWingBriefRequest(args, null, activeFoilReq, activeUserRawBriefPrompt);
                 }
                 foreach (var turn in StudioRecords.Transcript(persisted))
                 {
@@ -66,10 +66,14 @@ public sealed partial class StudioWorkspaceView
         if (persisted.Turns.LastOrDefault(t => t.Kind == StudioRecords.BriefWordsKind) is { } stored)
             return StudioRecords.JoinChunks(stored.BodyLines);
 
-        // A project from before the words were stored: the last brief that was accepted in words, or else the last brief turn.
-        return persisted.Decisions?.Where(d => d.DecisionKind == "wing-brief" && d.Outcome == "completed")
-                .Select(d => WordsOf(StudioRecords.JoinChunks(d.PromptLines))).LastOrDefault(w => w != null)
-            ?? persisted.Turns.Where(t => t.Kind == "prompt").Select(t => WordsOf(StudioRecords.JoinChunks(t.BodyLines))).LastOrDefault(w => w != null);
+        // A project from before the words were stored: what stood last, a brief that was accepted in words or words typed as they are.
+        // A typed line counts when it would be adopted as a brief. A question or an edit of the open wing is none.
+        var accepted = (persisted.Decisions ?? []).Where(d => d.DecisionKind == "wing-brief" && d.Outcome == "completed")
+            .Select(d => (d.UtcTimestamp, Words: WordsOf(StudioRecords.JoinChunks(d.PromptLines))));
+        var typedLines = persisted.Turns.Where(t => t.Kind == "prompt")
+            .Select(t => (t.UtcTimestamp, Words: WordsOf(StudioRecords.JoinChunks(t.BodyLines))))
+            .Where(t => t.Words is not null && (StudioBriefExtractor.ExtractFromPlainText(t.Words).MatchedAnyField || StudioBriefExtractor.RequestsExplicitNewWingReset(t.Words)));
+        return typedLines.Concat(accepted).Where(w => w.Words is not null).OrderBy(w => w.UtcTimestamp).LastOrDefault().Words;
 
         static string? WordsOf(string text) => string.IsNullOrWhiteSpace(text) ? null
             : !text.TrimStart().StartsWith('/') ? text

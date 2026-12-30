@@ -1714,6 +1714,17 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2131 | The answer and the draft of each model go to the other providers in this council. The terms of each provider govern what it keeps. — proposed — Council source review, lens reads of 38e90d6a, 2026-12-30 (`CouncilDesignReview.Disclosures`: consent card and CLI) |
 | COPY-2132 | Names of people, e-mail addresses and phone numbers that you type are not removed. — proposed — Council source review, lens reads of 38e90d6a, 2026-12-30 (`CouncilDesignReview.Disclosures`: consent card and CLI) |
 | COPY-2133 | The evaluation of a model does not cover full FoilDSL answers. — proposed — Council source review, lens reads of 38e90d6a, 2026-12-30 (`CouncilDesignReview.Disclosures`: consent card and CLI) |
+| COPY-2134 | Stated "`<words as typed>`": `<what became of the value>` — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefStated`) |
+| COPY-2135 | not used by the recipe. — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefNotUsedByRecipe`) |
+| COPY-2136 | a limit. The recipe plans `<value>`. — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefPlanned`) |
+| COPY-2137 | not held by the recipe. It plans `<value>`. — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefPlannedOutside`) |
+| COPY-2138 | replaced by your `<flag>`. — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefReplacedBy`) |
+| COPY-2139 | an upper limit. The recipe counts it in full. — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefUpperLoad`) |
+| COPY-2140 | added by Workbench — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefSpeedAdded`) |
+| COPY-2141 | drag not assessed: the Reynolds number of the root is above the checked range (50,000 to 1,000,000) — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefDragNotAssessedRoot`) |
+| COPY-2142 | drag not assessed: the Reynolds number of the tip is under the checked range (50,000 to 1,000,000) — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefDragNotAssessedTip`) |
+| COPY-2143 | inside the checked range — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefPointInside`) |
+| COPY-2144 | The lowest speed needs a lift coefficient above 0.82. A larger area or a higher first speed lowers it. — proposed — CN r4 step 0, 2026-12-30 (the receipt of `/wing brief`; `StudioCopy.WingBriefHighLift`) |
 | COPY-2000 | The solver's output was not captured, so its build and its turbulence limits could not be checked. There is no result; the case files are kept. — proposed — rl-r1, 2026-12-29 (FR-210: a solve that ended with code 0 and no captured output; `CfdCasePipelineService.SolverOutputLost`) |
 | COPY-2001 | The mesh could not be built (mesher code `<code>`), so nothing was solved. Open the Run area and choose Explain this failure. — proposed — rl-r1, 2026-12-29 (punchlist 15: a mesh step with no reason of its own; `CfdCasePipelineService.MeshExitFormat`) |
 | COPY-2002 | The solver stopped before it finished (solver code `<code>`), so there is no result. Open the Run area and choose Explain this failure. — proposed — rl-r1, 2026-12-29 (punchlist 15: a solve step with no reason of its own; `CfdCasePipelineService.SolveExitFormat`) |

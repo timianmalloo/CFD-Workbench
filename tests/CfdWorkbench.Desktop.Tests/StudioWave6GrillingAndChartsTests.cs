@@ -128,7 +128,8 @@ public static class StudioWave6GrillingAndChartsTests
         True(studio.ActiveWingGoalSeek is not null, "The structured-only choice runs the local screening");
 
         Run(studio, "/wing brief 90 kg rider, area 600 cm2, span under 950mm, tip chord 3% of root, speeds 10, 14, 18 kn");
-        True(studio.ActiveWingBrief!.EstimatedTaper == 0.28 && studio.StreamEntries[^1].Summary.Contains("55,000"), "Tip Reynolds disclosure");
+        // Rulings 417 D2 and 420 D5: the stated 3 % stays. Before, it became 28 %.
+        True(studio.ActiveWingBrief!.EstimatedTaper == 0.03 && studio.StreamEntries[^1].Summary.Contains("the tip is under the checked range"), "Tip Reynolds disclosure");
 
         // A brief of numbers has no words to lose: Apply screens it as before.
         using var numbers = new WorkbenchController();

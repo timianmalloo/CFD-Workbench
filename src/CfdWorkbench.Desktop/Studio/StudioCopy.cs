@@ -546,6 +546,21 @@ public static class StudioCopy
     public static string WingBriefRefused(string reason) =>
         $"Could not compile wing brief: {reason}"; // COPY-1595
 
+    public const string WingBriefBoundsReason = "Check discipline, load, span, area, and speed bounds.";
+
+    // CN r4, step 0: what became of each stated value of a brief.
+    public static string WingBriefStated(string words, string outcome) => $"Stated \"{words}\": {outcome}"; // COPY-2134
+    public const string WingBriefNotUsedByRecipe = "not used by the recipe."; // COPY-2135
+    public static string WingBriefPlanned(string value) => $"a limit. The recipe plans {value}."; // COPY-2136
+    public static string WingBriefPlannedOutside(string value) => $"not held by the recipe. It plans {value}."; // COPY-2137
+    public static string WingBriefReplacedBy(string flag) => $"replaced by your {flag}."; // COPY-2138
+    public const string WingBriefUpperLoad = "an upper limit. The recipe counts it in full."; // COPY-2139
+    public const string WingBriefSpeedAdded = "added by Workbench"; // COPY-2140
+    public const string WingBriefDragNotAssessedRoot = "drag not assessed: the Reynolds number of the root is above the checked range (50,000 to 1,000,000)"; // COPY-2141
+    public const string WingBriefDragNotAssessedTip = "drag not assessed: the Reynolds number of the tip is under the checked range (50,000 to 1,000,000)"; // COPY-2142
+    public const string WingBriefPointInside = "inside the checked range"; // COPY-2143
+    public const string WingBriefHighLift = "The lowest speed needs a lift coefficient above 0.82. A larger area or a higher first speed lowers it."; // COPY-2144
+
     /// <summary>The setup reads decimal notation. Keep the precision of the brief even for values normally printed with an exponent.</summary>
     public static string WingTemperature(WaterRecord water) => WaterTemperatureText.Of(new FoilReqQty(water.TemperatureC, "C"));
 

@@ -34,7 +34,7 @@ public partial class StudioWorkspaceView
     private SurfaceView? reviewSurface;   // a candidate shown for review only, until the next command or edit
     private string? activeUserRawBriefPrompt;
     // A brief that was refused for its water while no brief was accepted. It keeps a default from standing in for that water.
-    private (AuthoringSession? Session, string Text)? refusedWaterBrief;
+    private (AuthoringSession? Session, string Text)? refusedBrief;
     private bool applyingInfeasibleGrillAdjustment;
     private double? pendingGrillWashoutDeg;
     private double? pendingGrillRootTcPercent;
@@ -114,16 +114,17 @@ public partial class StudioWorkspaceView
         if (!string.IsNullOrWhiteSpace(adjustment.CustomGoalsAndCriteriaText))
         {
             string rawCustom = adjustment.CustomGoalsAndCriteriaText.Trim();
-            if (WaterRefusal(rawCustom) is { } refusal)
+            string withGoal = WithOtherGoal(activeUserRawBriefPrompt, rawCustom);
+            var check = CheckBrief(rawCustom, activeFoilReq ?? DefaultFoilReq2.Value, combined: withGoal);
+            if (check.Refusal is { } refusal)
             {
-                RefuseWater(rawCustom, refusal);
+                RefuseBrief(rawCustom, refusal);
                 return;
             }
             activeFoilReq ??= DefaultFoilReq2.Value;
-            SetBriefWords(WithOtherGoal(activeUserRawBriefPrompt, rawCustom));
-            var extracted = StudioBriefExtractor.ExtractFromPlainText(adjustment.CustomGoalsAndCriteriaText, activeFoilReq);
-            if (extracted.MatchedAnyField)
-                AdoptRidingBrief(extracted.Document);
+            SetBriefWords(withGoal);
+            if (check.Words is { } goal)
+                AdoptRidingBrief(goal.Extracted.Document);
             else
                 PersistFoilReqVersion(activeFoilReq);
 
@@ -492,56 +493,51 @@ public partial class StudioWorkspaceView
     {
         var args = wing.Brief ?? new StudioWingBriefArgs();
         WingBriefRequest request;
-
         WingDesignBrief compiled;
+        WingBriefWords? read;
+        string? text = string.IsNullOrWhiteSpace(args.NaturalBriefText) ? null : args.NaturalBriefText;
         try
         {
-            var extracted = !string.IsNullOrWhiteSpace(args.NaturalBriefText)
-                ? StudioBriefExtractor.ExtractFromPlainText(args.NaturalBriefText, activeFoilReq)
-                : null;
-            request = BuildWingBriefRequest(args, applyDefaultMassWhenMissing, extracted);
-            // New words replace the retained ones only after their water has passed validation. Numbers keep them.
-            string? standing = activeUserRawBriefPrompt ??
-                (refusedWaterBrief is { } refused && ReferenceEquals(refused.Session, controller?.ActiveSession) ? refused.Text : null);
-            if (WaterRefusal(request.RawUserPrompt ?? standing, extracted?.Document.Water ?? activeFoilReq?.Water) is { } invalid)
+            // Every check of the brief comes first. Nothing of the accepted one changes before the last has passed.
+            if (text is not null)
             {
-                if (extracted is not null) RememberRefusedWater(args.NaturalBriefText!);
-                throw new ContractError("WING-BRIEF-INVALID", invalid);
+                if (WaterRefusal(text) is { } water) throw new ContractError("WING-BRIEF-INVALID", water);
+                read = WingBriefWords.Read(text, activeFoilReq);
             }
-            refusedWaterBrief = null;
-            if (extracted is { MatchedAnyField: true })
-                AdoptRidingBrief(extracted.Document);
-            SetBriefWords(request.RawUserPrompt);
+            else
+            {
+                if (refusedBrief is { } refused && activeUserRawBriefPrompt is null && ReferenceEquals(refused.Session, controller?.ActiveSession) &&
+                    CheckBrief(refused.Text, activeFoilReq, isBrief: true).Refusal is { } still)
+                    throw new ContractError("WING-BRIEF-INVALID", still);
+                if (WaterRefusal(activeUserRawBriefPrompt) is { } water) throw new ContractError("WING-BRIEF-INVALID", water);
+                read = StandingBrief();
+            }
+            if (WaterRefusal(null, read?.Extracted.Document.Water ?? activeFoilReq?.Water) is { } stored)
+                throw new ContractError("WING-BRIEF-INVALID", stored);
+            request = BuildWingBriefRequest(args, read, read?.Extracted.Document ?? activeFoilReq, activeUserRawBriefPrompt, applyDefaultMassWhenMissing);
+            if (applyingInfeasibleGrillAdjustment)
+                request = request with { TargetWashoutDeg = pendingGrillWashoutDeg, TargetRootThicknessPercent = pendingGrillRootTcPercent };
             compiled = WingBriefCompiler.Compile(request);
-            if (args.Taper == null && request.Taper is < 0.28 && compiled.OperatingTargets[0].EstimatedReTip < 55_000)
-            {
-                request = request with { Taper = 0.28 };
-                compiled = WingBriefCompiler.Compile(request);
-            }
-            if (compiled.OperatingTargets.Count == 3)
-                compiled = BracketSteadyTrim(request, compiled);
         }
         catch (ContractError ex)
         {
-            string cleanReason = CleanWingReason(ex.Reason, "Check discipline, load, span, area, and speed bounds.");
+            string cleanReason = CleanWingReason(ex.Reason, StudioCopy.WingBriefBoundsReason);
+            if (text is not null) RememberRefusedBrief(text);
             return RecordWingRefusal(rawCommand, "wing-brief", StudioCopy.WingBriefRefused(cleanReason), ex.Code);
         }
 
+        refusedBrief = null;
+        if (text is not null && read is { Extracted.MatchedAnyField: true })
+            AdoptRidingBrief(read.Extracted.Document);
+        SetBriefWords(request.RawUserPrompt);
         activeWingRequest = request;
         activeWingBrief = compiled;
         activeWingStrategy = null;
         activeWingCouncil = null;
         SetWingReport(null, null);
 
-        string receipt = FormatWingBriefReceipt(compiled);
-        if (args.Taper is null && activeFoilReq?.FindConstraint("taper")?.Quantity is { } tip &&
-            tip.Value < compiled.EstimatedTaper)
-            receipt += FormattableString.Invariant($"\nTip taper raised from {tip.Value:0.###} to {compiled.EstimatedTaper:0.###} for screening because tip Reynolds fell below 55,000. Review the original tip limit.");
-        if (!request.SpeedsKn.SequenceEqual(compiled.OperatingTargets.Select(t => t.SpeedKn)))
-        {
-            receipt = FormattableString.Invariant($"Requested {KnotText(request.SpeedsKn[0])}–{KnotText(request.SpeedsKn[^1])}. ") +
-                "Steady 1g cruise points adjusted for lift and root Reynolds limits. Takeoff and top speed remain separate goals.\n" + receipt;
-        }
+        string receipt = FormatWingBriefReceipt(compiled, args.SpeedsKn is null ? [.. SpeedsFor(read).Where(s => !s.Stated).Select(s => s.SpeedKn)] : [],
+            read is not null && request.RawUserPrompt is { } said ? StatedLines(said, read, args, request, compiled) : []);
         string shortHash = compiled.BriefBlake3.Length >= 8 ? compiled.BriefBlake3[..8] : compiled.BriefBlake3;
         AppendStreamEntry("slash-command", rawCommand, receipt, $"brief \u00B7 {shortHash}");
         PersistTurnToEnvelope("slash-command", rawCommand, receipt, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
@@ -1181,9 +1177,12 @@ public partial class StudioWorkspaceView
         return true;
     }
 
-    private WingBriefRequest BuildWingBriefRequest(StudioWingBriefArgs args, bool applyDefaultMassWhenMissing = false,
-        StudioBriefExtractionResult? extracted = null)
+    /// <param name="words">The words that the numbers come from: the new ones, or the standing ones for a brief by flags.</param>
+    /// <param name="doc">The document that these words made.</param>
+    private static WingBriefRequest BuildWingBriefRequest(StudioWingBriefArgs args, WingBriefWords? words, FoilReq2Document? doc,
+        string? standingWords, bool applyDefaultMassWhenMissing = false)
     {
+        var extracted = words?.Extracted;
         string? rawUserPrompt;
         if (!string.IsNullOrWhiteSpace(args.NaturalBriefText))
         {
@@ -1193,10 +1192,8 @@ public partial class StudioWorkspaceView
         {
             // The one rule for the designer's words (Ruling 413 D7): numbers change the numbers. Only new words replace the words,
             // and only the named structured-only choice sets them aside, for that one command.
-            rawUserPrompt = activeUserRawBriefPrompt;
+            rawUserPrompt = standingWords;
         }
-
-        FoilReq2Document? doc = extracted?.Document ?? activeFoilReq;
 
         string discipline = !string.IsNullOrWhiteSpace(args.Discipline)
             ? args.Discipline.Trim()
@@ -1218,9 +1215,9 @@ public partial class StudioWorkspaceView
         {
             kitKg = riderKit.Quantity.Value;
         }
-        if (!kitKg.HasValue && !string.IsNullOrWhiteSpace(args.NaturalBriefText))
+        if (!loadN.HasValue && !kitKg.HasValue && words is not null && !string.IsNullOrWhiteSpace(rawUserPrompt))
         {
-            var kitMatch = Regex.Match(args.NaturalBriefText, @"(?i)\b(\d+(?:\.\d+)?)\s*kg\s+kit\b|\bkit\s*[:=]?\s*(\d+(?:\.\d+)?)\s*kg\b");
+            var kitMatch = Regex.Match(WingRequestReader.Settle(rawUserPrompt), @"(?i)\b(\d+(?:\.\d+)?)\s*kg\s+kit\b|\bkit\s*[:=]?\s*(\d+(?:\.\d+)?)\s*kg\b");
             if (kitMatch.Success)
             {
                 string rawKit = kitMatch.Groups[1].Success ? kitMatch.Groups[1].Value : kitMatch.Groups[2].Value;
@@ -1253,7 +1250,8 @@ public partial class StudioWorkspaceView
             targetAreaM2 = QuantityToSquareMeters(arQ);
         }
 
-        if (targetAreaM2 is > 0 && extracted is { MatchedAnyField: true } && doc != null)
+        // A span typed as a flag stands as it is.
+        if (args.MaxSpanM is null && targetAreaM2 is > 0 && extracted is { MatchedAnyField: true } && doc != null)
         {
             var bounds = doc.Envelope.Where(c => c is { Key: "target_ar", Tag.Kind: "@stated", Quantity: not null }).ToArray();
             double? min = bounds.FirstOrDefault(c => c.Comparator == ">=")?.Quantity?.Value;
@@ -1277,7 +1275,7 @@ public partial class StudioWorkspaceView
             depthM = QuantityToMeters(dQ);
         }
 
-        IReadOnlyList<double> speedsKn = args.SpeedsKn ?? DeriveDefaultWingSpeeds(extracted, args.NaturalBriefText);
+        IReadOnlyList<double> speedsKn = args.SpeedsKn ?? [.. SpeedsFor(words).Select(s => s.SpeedKn)];
 
         return new WingBriefRequest(
             Discipline: discipline,
@@ -1294,8 +1292,6 @@ public partial class StudioWorkspaceView
             ThinTeOverrideReason: args.ThinTeOverrideReason,
             Taper: args.Taper ?? extracted?.Document.FindConstraint("taper")?.Quantity?.Value,
             RawUserPrompt: rawUserPrompt,
-            TargetWashoutDeg: applyingInfeasibleGrillAdjustment ? pendingGrillWashoutDeg : null,
-            TargetRootThicknessPercent: applyingInfeasibleGrillAdjustment ? pendingGrillRootTcPercent : null,
             Water: StatedWater(doc?.Water));
     }
 
@@ -1328,14 +1324,14 @@ public partial class StudioWorkspaceView
             ? StudioCopy.WingWaterOutsideTable(stored.Temp) : null;
     }
 
-    private StudioCommandOutcome RefuseWater(string text, string refusal) =>
+    private StudioCommandOutcome RefuseBrief(string text, string refusal) =>
         RecordWingRefusal(text, "wing-brief", StudioCopy.WingBriefRefused(refusal), "WING-BRIEF-INVALID");
 
-    /// <summary>An accepted brief stands after a refusal. With none, a later command must not compute the default water in its place.</summary>
-    private void RememberRefusedWater(string text)
+    /// <summary>An accepted brief stands after a refusal. With none, a later command must not compute the defaults in its place.</summary>
+    private void RememberRefusedBrief(string text)
     {
         if (activeUserRawBriefPrompt is null && activeWingBrief is null)
-            refusedWaterBrief = (controller?.ActiveSession, text.Trim());
+            refusedBrief = (controller?.ActiveSession, text.Trim());
     }
 
     private static string NormalizeDisciplineForWingBrief(string? rawDiscipline)
@@ -1357,43 +1353,21 @@ public partial class StudioWorkspaceView
         }
     }
 
-    private static IReadOnlyList<double> DeriveDefaultWingSpeeds(StudioBriefExtractionResult? extracted, string? naturalBriefText = null)
+    /// <summary>
+    /// The speeds of a brief: every stated one. With none in the words, the stated goals of the document, and then the preset.
+    /// </summary>
+    private static IReadOnlyList<WingRequestSpeed> SpeedsFor(WingBriefWords? words)
     {
-        if (!string.IsNullOrWhiteSpace(naturalBriefText))
+        if (words is { Request.Speeds.Count: 0 })
         {
-            var listMatch = Regex.Match(
-                naturalBriefText,
-                @"(?i)(?:speeds?|at)?\s*(\d+(?:\.\d+)?)\s*(?:,|/|\s+and\s+)\s*(\d+(?:\.\d+)?)(?:\s*(?:,|/|\s+and\s+)\s*(\d+(?:\.\d+)?))?\s*(?:kn|kts?|knots?)\b");
-            if (listMatch.Success)
-            {
-                var parsed = new List<double>();
-                for (int g = 1; g <= 3; g++)
-                {
-                    if (listMatch.Groups[g].Success &&
-                        double.TryParse(listMatch.Groups[g].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) &&
-                        v is >= 4.0 and <= 45.0)
-                    {
-                        parsed.Add(Math.Round(v, 1));
-                    }
-                }
-                var ordered = parsed.Distinct().OrderBy(x => x).ToArray();
-                if (ordered.Length >= 2)
-                    return ordered;
-            }
-        }
-        if (extracted is { MatchedAnyField: true })
-        {
-            var takeoff = extracted.Document.Objectives.FirstOrDefault(o => o.Key == "takeoff_speed" && o.Tag.Kind == "@stated")?.Quantity?.Value;
-            var top = extracted.Document.FindObjective("top_speed")?.Quantity?.Value ??
-                extracted.Document.Objectives.FirstOrDefault(o => o.Key == "cavitation_ceiling" && o.Tag.Kind == "@stated")?.Quantity?.Value;
+            var doc = words.Extracted.Document;
+            var takeoff = doc.Objectives.FirstOrDefault(o => o.Key == "takeoff_speed" && o.Tag.Kind == "@stated")?.Quantity?.Value;
+            var top = doc.Objectives.FirstOrDefault(o => o.Key == "top_speed" && o.Tag.Kind == "@stated")?.Quantity?.Value ??
+                doc.Objectives.FirstOrDefault(o => o.Key == "cavitation_ceiling" && o.Tag.Kind == "@stated")?.Quantity?.Value;
             if (takeoff is >= 5.0 and <= 20.0 && top is > 10.0 and <= 35.0 && top > takeoff + 2.0)
-            {
-                var cruise = extracted.Document.FindObjective("cruise_speed")?.Quantity?.Value;
-                double mid = cruise > takeoff && cruise < top ? cruise.Value : Math.Round(0.5 * (takeoff.Value + top.Value), 1);
-                return [Math.Round(takeoff.Value, 1), mid, Math.Round(top.Value, 1)];
-            }
+                return [new(takeoff.Value, true, null), new((takeoff.Value + top.Value) / 2, false, null), new(top.Value, true, null)];
         }
-        return [9.5, 14.0, 19.5];
+        return WingBriefWords.SpeedsOf(words?.Request);
     }
 
     private static double? QuantityToMeters(FoilReqQty qty)
@@ -1419,27 +1393,7 @@ public partial class StudioWorkspaceView
         return double.IsFinite(m2) && m2 > 0.0 ? m2 : null;
     }
 
-    private static WingDesignBrief BracketSteadyTrim(WingBriefRequest request, WingDesignBrief brief)
-    {
-        var first = brief.OperatingTargets[0];
-        var last = brief.OperatingTargets[^1];
-        if (first.RequiredCl <= 0.82 && last.EstimatedReRoot <= 950_000) return brief;
-
-        double low = first.SpeedKn;
-        if (first.RequiredCl > 0.82)
-        {
-            double minKn = Math.Sqrt(2 * brief.LoadN / (brief.Water.Rho * brief.TargetAreaM2 * 0.80)) / DisciplinePresets.KnotsToMps;
-            low = Math.Max(low, Math.Ceiling(minKn * 2) / 2);
-        }
-        double high = last.EstimatedReRoot <= 950_000 ? last.SpeedKn :
-            Math.Min(19.5, Math.Floor(last.SpeedKn * 950_000 / last.EstimatedReRoot * 2) / 2);
-        double middle = Math.Round(low + high) / 2;
-        // No overlap: retain the requested points and expose the guard in the receipt.
-        if (middle <= low || middle >= high) return brief;
-        return WingBriefCompiler.Compile(request with { SpeedsKn = [low, middle, high] });
-    }
-
-    private string FormatWingBriefReceipt(WingDesignBrief brief)
+    private string FormatWingBriefReceipt(WingDesignBrief brief, IReadOnlyList<double> added, IReadOnlyList<string> stated)
     {
         var sb = new StringBuilder();
         sb.AppendLine(string.Create(
@@ -1455,17 +1409,17 @@ public partial class StudioWorkspaceView
                 $"Fuselage trim estimate: {fuseMm:0} mm (inferred)."));
         }
 
-        if (brief.OperatingTargets[0].RequiredCl > 0.82 || brief.OperatingTargets[^1].EstimatedReRoot > 950_000)
-            sb.AppendLine("The requested points exceed the steady lift or root Reynolds screen. Review area and speeds before screening.");
+        if (brief.OperatingTargets[0].RequiredCl > 0.82)
+            sb.AppendLine(StudioCopy.WingBriefHighLift);
         sb.AppendLine("Steady 1g cruise trim points");
         foreach (var t in brief.OperatingTargets)
         {
-            string bounds = t.InsideAdmittedReBracket ? "inside admitted Re bounds" : "outside admitted Re bounds";
             sb.AppendLine(string.Create(
                 CultureInfo.InvariantCulture,
-                $"  {KnotText(t.SpeedKn)} | q {t.DynamicPressurePa:0} Pa | sigma {t.CavitationNumberSigma:0.00} | CL {t.RequiredCl:0.000} | Re root {t.EstimatedReRoot / 1e5:0.00}e5, tip {t.EstimatedReTip / 1e5:0.00}e5 ({bounds})"));
+                $"  {KnotText(t.SpeedKn)} | q {t.DynamicPressurePa:0} Pa | sigma {t.CavitationNumberSigma:0.00} | CL {t.RequiredCl:0.000} | Re root {t.EstimatedReRoot / 1e5:0.00}e5, tip {t.EstimatedReTip / 1e5:0.00}e5 | {PointNotes(t, added)}"));
         }
 
+        foreach (string line in stated) sb.AppendLine(line);
         sb.Append("Next step: run /wing strategize to synthesize multi-section archetypes.");
         return sb.ToString();
     }

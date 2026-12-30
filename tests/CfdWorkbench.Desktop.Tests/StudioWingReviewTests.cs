@@ -35,8 +35,8 @@ public static class StudioWingReviewTests
         DesktopChecks.Check("StudioWing_Water_HumanPrompt_ReceiptNames22C", WaterReceipt);
         DesktopChecks.Check("StudioWing_Water_HumanPrompt_ShownReceiptNames22C", WaterReceiptShown);
         DesktopChecks.Check("StudioWing_Water_HumanPrompt_HoldsTheTableValuesAt22C", WaterValues);
-        DesktopChecks.Check("StudioWing_Water_TopSpeedCut_FollowsTheWater", WaterTopSpeed);
-        DesktopChecks.Check("StudioWing_Water_FirstSpeed_FollowsTheDensity", WaterFirstSpeed);
+        DesktopChecks.Check("StudioWing_Water_DragCoverage_FollowsTheWater", WaterTopSpeed);
+        DesktopChecks.Check("StudioWing_Water_FirstLift_FollowsTheDensity", WaterFirstSpeed);
         DesktopChecks.Check("StudioWing_Water_Fresh_IsComputedAtSalinityZero", WaterFresh);
         DesktopChecks.Check("StudioWing_Water_OneValueStated_TheOtherIsMarkedDefault", WaterOneStated);
         DesktopChecks.Check("StudioWing_Water_NothingStated_KeepsTheBriefHash", WaterHash);
@@ -468,22 +468,26 @@ public static class StudioWingReviewTests
 
     private static void WaterTopSpeed()
     {
-        // docs/design/section-reynolds-range.md section 7: a root of 115 mm asked for 20 kn gets 16.0 kn at 22 \u00B0C and 19.0 kn at 15 \u00B0C.
-        foreach (var (celsius, top) in new[] { (15, 19.0), (22, 16.0) })
+        // Rulings 417 D2 and 420 D5: a stated 20 kn stays 20 kn. The water decides whether the drag data covers it: a root of 115 mm is
+        // at Re 995,000 in 15 \u00B0C and at 1,180,000 in 22 \u00B0C. Before, the speed was cut to 19.0 and 16.0 kn.
+        foreach (var (celsius, covered) in new[] { (15, true), (22, false) })
         {
             using var f = new Fixture(seed: false);
-            f.Execute($"/wing brief 90kg rider in {celsius} degree Celsius sea water" + Root115);
+            string receipt = f.Execute($"/wing brief 90kg rider in {celsius} degree Celsius sea water" + Root115).ReceiptLine;
             Require(Math.Abs(f.Studio.ActiveWingBrief!.EstimatedRootChordM - 0.115) < 1e-6, "the fixture has a root of 115 mm");
-            Require(Speeds(f)[^1] == top, $"at {celsius} \u00B0C the top speed is {top:0.0} kn: " + string.Join(", ", Speeds(f)));
+            Require(Speeds(f).SequenceEqual([10.0, 15.0, 20.0]), $"at {celsius} \u00B0C the typed speeds stay: " + string.Join(", ", Speeds(f)));
+            Require(receipt.Contains("the root is above the checked range", StringComparison.Ordinal) == !covered, $"at {celsius} \u00B0C the drag at 20 kn is {(covered ? "" : "not ")}covered: " + receipt);
         }
     }
 
     private static void WaterFirstSpeed()
     {
-        // 1165.4 N needs 10.95 kn at 1025 kg/m3 (11 on the half-knot grid) and 11.10 kn in fresh water at 22 \u00B0C (11.5).
+        // Rulings 417 D2 and 420 D5: the stated 9 kn stays. Before, it became 11.5 kn, from the lift coefficient in this water.
         using var f = new Fixture(seed: false);
         f.Execute("/wing brief fresh water at 22 \u00B0C --load-n 1165.4 --speeds-kn 9,14,18 --max-span-m 0.93 --area-cm2 895.70625 --taper 0.35");
-        Require(Speeds(f)[0] == 11.5, "the first speed is from the density of the brief: " + string.Join(", ", Speeds(f)));
+        Require(Speeds(f).SequenceEqual([9.0, 14.0, 18.0]), "the typed speeds stay: " + string.Join(", ", Speeds(f)));
+        double cl = f.Studio.ActiveWingBrief!.OperatingTargets[0].RequiredCl, v = 9 * DisciplinePresets.KnotsToMps;
+        Require(Math.Abs(cl - 1165.4 / (0.5 * 997.7735 * v * v * f.Studio.ActiveWingBrief.TargetAreaM2)) < 1e-9, $"its lift coefficient is from the density of the brief: {cl}");
     }
 
     private static void WaterFresh()

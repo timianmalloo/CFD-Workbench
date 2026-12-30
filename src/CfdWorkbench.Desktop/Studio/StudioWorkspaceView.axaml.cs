@@ -803,13 +803,15 @@ public sealed partial class StudioWorkspaceView : UserControl
             // Greenfield / explicit new-wing free-text brief (RC-5):
             // When >= 2 evaluated council seats are ready, enter the full end-to-end Multi-Model Design Council +
             // local screening + auto-promote loop by default instead of forcing manual step-by-step commands!
-            if (WaterRefusal(briefText) is { } refusal)
+            var unread = StudioBriefExtractor.ExtractFromPlainText(briefText, activeFoilReq);
+            bool requestsCreation = unread.RequestsImmediateSeed || StudioBriefExtractor.RequestsExplicitNewWingReset(briefText);
+            var check = CheckBrief(briefText, activeFoilReq, isBrief: requestsCreation);
+            if (check.Refusal is { } refusal)
             {
-                RememberRefusedWater(briefText);
-                return RefuseWater(briefText, refusal);
+                RememberRefusedBrief(briefText);
+                return RefuseBrief(briefText, refusal);
             }
-            var extracted = StudioBriefExtractor.ExtractFromPlainText(briefText, activeFoilReq);
-            bool requestsCreation = extracted.RequestsImmediateSeed || StudioBriefExtractor.RequestsExplicitNewWingReset(briefText);
+            var extracted = check.Words?.Extracted ?? unread;
             if ((extracted.MatchedAnyField || requestsCreation) && await HasReadyCouncilQuorumAsync())
             {
                 return await ExecuteWingEndToEndLoopAsync(
@@ -1550,13 +1552,15 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
 
         if (WaterRefusal(answerText) is { } refusal)
-            return RefuseWater(answerText, refusal);
+            return RefuseBrief(answerText, refusal);
 
         var step = StudioEditIntentExtractor.ResolveGrillStep(activeEditGrill, answerText);
         if (!step.Succeeded)
         {
-            var briefOverride = StudioBriefExtractor.ExtractFromPlainText(answerText, activeFoilReq ?? DefaultFoilReq2.Value);
-            if (briefOverride.MatchedAnyField)
+            var check = CheckBrief(answerText, activeFoilReq ?? DefaultFoilReq2.Value);
+            if (check.Refusal is { } limits)
+                return RefuseBrief(answerText, limits);
+            if (check.Words?.Extracted is { } briefOverride)
             {
                 AdoptRidingBrief(briefOverride.Document);
                 string briefReceipt = $"Updated design brief criteria ({string.Join(", ", briefOverride.SummaryParts)}).";
@@ -2980,7 +2984,7 @@ public sealed partial class StudioWorkspaceView : UserControl
     private StudioCommandOutcome HandleStage1CustomAnswer(string text, Stopwatch sw)
     {
         if (WaterRefusal(text) is { } waterRefusal)
-            return RefuseWater(text, waterRefusal);
+            return RefuseBrief(text, waterRefusal);
         if (activeFoilReq is null)
             activeFoilReq = DefaultFoilReq2.Value;
 
@@ -2991,8 +2995,10 @@ public sealed partial class StudioWorkspaceView : UserControl
         var nextQ = activeFoilReq is not null ? StudioOrchestrator.NextFoilReqQuestion(activeFoilReq, stage1History) : null;
         if (activeFoilReq is not null && nextQ is null)
         {
-            var extracted = StudioBriefExtractor.ExtractFromPlainText(text, activeFoilReq);
-            if (extracted.MatchedAnyField)
+            var check = CheckBrief(text, activeFoilReq);
+            if (check.Refusal is { } limits)
+                return RefuseBrief(text, limits);
+            if (check.Words?.Extracted is { } extracted)
             {
                 activeFoilReq = extracted.Document;
                 PersistFoilReqVersion(activeFoilReq);
@@ -3021,10 +3027,14 @@ public sealed partial class StudioWorkspaceView : UserControl
                 try
                 {
                     var resolved = StudioOrchestrator.ResolveFoilReqQuestion(activeFoilReq, nextQ.QuestionId, null, text);
-                    var extracted = StudioBriefExtractor.ExtractFromPlainText(text, resolved);
-                    activeFoilReq = extracted.MatchedAnyField ? extracted.Document : resolved;
+                    string addendum = $"Clarification ({nextQ.QuestionId}): {trimmed}";
+                    string withAnswer = string.IsNullOrWhiteSpace(activeUserRawBriefPrompt) ? addendum : $"{activeUserRawBriefPrompt}\n{addendum}";
+                    var check = CheckBrief(text, resolved, combined: withAnswer);
+                    if (check.Refusal is { } limits)
+                        return RefuseBrief(text, limits);
+                    activeFoilReq = check.Words?.Extracted.Document ?? resolved;
                     if (nextQ.QuestionId == GrillTreeEngine.StiffnessTensionId &&
-                        extracted.MatchedAnyField &&
+                        check.Words is not null &&
                         !FoilReq2Validator.Validate(activeFoilReq).Findings.Any(f => f.Code == FoilReq2Validator.StiffnessTensionCode))
                     {
                         activeFoilReq = activeFoilReq with
@@ -3039,13 +3049,10 @@ public sealed partial class StudioWorkspaceView : UserControl
                     stage1History.Add(new GrillResolution(nextQ.QuestionId, flaggedStillOpen ? "skip" : "answer", null, text, FoilReq2Serializer.ComputeContentHash(activeFoilReq), DateTimeOffset.UtcNow));
                     if (!string.IsNullOrWhiteSpace(trimmed))
                     {
-                        string addendum = $"Clarification ({nextQ.QuestionId}): {trimmed}";
                         pendingAiInitialBriefPrompt = string.IsNullOrWhiteSpace(pendingAiInitialBriefPrompt)
                             ? (!string.IsNullOrWhiteSpace(activeUserRawBriefPrompt) ? $"{activeUserRawBriefPrompt}\n{addendum}" : addendum)
                             : $"{pendingAiInitialBriefPrompt}\n{addendum}";
-                        SetBriefWords(string.IsNullOrWhiteSpace(activeUserRawBriefPrompt)
-                            ? addendum
-                            : $"{activeUserRawBriefPrompt}\n{addendum}");
+                        SetBriefWords(withAnswer);
                     }
                     answeredQuestion = nextQ.QuestionId;
                     RefreshStage1GrillCard();

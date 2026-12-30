@@ -25,7 +25,7 @@ public sealed record WingValueRange(WingLimitKind? Limit, string Name, string Un
 /// <summary>What became of one number of the text.</summary>
 public enum WingNumberUse { NotChecked, Speed, Limit, Rounding, LoadOrWater }
 
-public sealed record WingRequestNumber(int Index, string Text, WingNumberUse Use);
+public sealed record WingRequestNumber(int Index, string Text, WingNumberUse Use, WingLimitKind? Limit = null);
 
 /// <summary>What the approved text says that Workbench can measure. <paramref name="Numbers"/> holds every number of the text.</summary>
 public sealed record WingRequest(IReadOnlyList<WingRequestSpeed> Speeds, IReadOnlyList<WingLimit> Limits,
@@ -147,9 +147,10 @@ public static class WingRequestReader
     public static WingRequest Read(string approvedText)
     {
         ArgumentNullException.ThrowIfNull(approvedText);
-        string settled = SettleCommas(approvedText);
+        string settled = Settle(approvedText);
         var numbers = AnyNumber.Matches(settled).ToDictionary(n => n.Index, n => n.Value);
         var uses = new Dictionary<int, WingNumberUse>();
+        var kinds = new Dictionary<int, WingLimitKind>();
         void Use(Group number, int offset, WingNumberUse use)
         {
             int at = number.Index + offset;
@@ -176,13 +177,18 @@ public static class WingRequestReader
         foreach (Match clause in Clause.Matches(text))
         {
             string quote = approvedText.Substring(clause.Index, clause.Length).Trim(' ', '-', '\t');
-            ReadLimits(clause, quote, limits, (g, offset) => Use(g, offset, WingNumberUse.Limit));
+            ReadLimits(clause, quote, limits, (g, offset, kind) =>
+            {
+                Use(g, offset, WingNumberUse.Limit);
+                kinds[g.Index + offset] = kind;
+            });
             if (Rounded.Match(clause.Value) is { Success: true } round && !Negated(clause.Value, round))
                 rounding = ReadRounding(clause, quote, rounding, g => uses.ContainsKey(g.Index + clause.Index), g => Use(g, clause.Index, WingNumberUse.Rounding));
         }
 
         CheckTipRatio(limits);
-        var all = numbers.OrderBy(n => n.Key).Select(n => new WingRequestNumber(n.Key, approvedText.Substring(n.Key, n.Value.Length), uses.GetValueOrDefault(n.Key))).ToArray();
+        var all = numbers.OrderBy(n => n.Key).Select(n => new WingRequestNumber(n.Key, approvedText.Substring(n.Key, n.Value.Length), uses.GetValueOrDefault(n.Key),
+            kinds.TryGetValue(n.Key, out var limit) ? limit : null)).ToArray();
         return new(speeds, limits, rounding, all, all.Where(n => n.Use == WingNumberUse.NotChecked).Select(n => LineAt(approvedText, n.Index)).Distinct().ToArray());
     }
 
@@ -207,7 +213,7 @@ public static class WingRequestReader
     /// of the approved text too. A comma that its number and its unit do not settle is refused, and so is a text in which a
     /// comma has two meanings.
     /// </summary>
-    private static string SettleCommas(string approvedText)
+    public static string Settle(string approvedText)
     {
         char[] text = approvedText.ToCharArray();
         if (CutNumber.Match(approvedText) is { Success: true } cut) throw Unreadable(approvedText, cut.Index);
@@ -307,7 +313,7 @@ public static class WingRequestReader
     /// <summary>One member of a repeated group, as a match of its own.</summary>
     private static Group AsGroup(string text, Capture member) => new Regex(@"\G[\d.]+", Options).Match(text[..(member.Index + member.Length)], member.Index);
 
-    private static void ReadLimits(Match clause, string quote, List<WingLimit> limits, Action<Group, int> use)
+    private static void ReadLimits(Match clause, string quote, List<WingLimit> limits, Action<Group, int, WingLimitKind> use)
     {
         var names = Quantity.Matches(clause.Value);
         for (int i = 0; i < names.Count; i++)
@@ -357,7 +363,7 @@ public static class WingRequestReader
                 double value = Display(kind, bound.Number.Value, bound.Unit);
                 Within(RangeOf(kind), value, quote);
                 limits.Add(new(kind, bound.Relation, value, quote));
-                use(bound.Number, origin);
+                use(bound.Number, origin, kind);
             }
         }
     }
