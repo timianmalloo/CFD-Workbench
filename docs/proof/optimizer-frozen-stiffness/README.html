@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>A default optimizer run with thickness frozen</h1>
+<p><strong>Question (Ruling 405, part D4).</strong> A default run frees twist and the trailing edge and freezes thickness, so the FR-204 stiffness gate does not run. How much softer is a wing that such a run returns, than the wing it started from?</p>
+<p><strong>Method.</strong> <code>py -3.15 docs/proof/optimizer-frozen-stiffness/measure.py</code> builds <code>Measure.cs</code> against a copy of the product&#x27;s Core and Analysis, runs the default run of each fixture (12 evaluations, seed 42, default points, variables and constraints; Estimator as the command line defaults, VLM + strip as the Studio defaults), and sizes the starting wing and each design as the gate does (1g tip deflection, solid section, the largest point load). It then repeats each run against a second copy whose gate also triggers on a free leading or trailing edge, with the gate&#x27;s own slack (floating-point rounding only). No file of the repository is changed. &quot;Softer&quot; means a tip deflection above the starting wing&#x27;s.</p>
+<p><strong>Differences from a default run.</strong> The wall budget is 3600 s, not 60 s, so that the clock ends no run. The VLM + strip runs took 103 to 118 s here, so with 60 s they would have stopped earlier; how many evaluations they would have made is not recorded. The wall times are one run each on a laptop that had other work, and are not a speed measurement.</p>
+<h2>Result, 2026-12-29, Windows ARM64, source at <code>e41bab46</code></h2>
+<table><thead><tr><th>Fixture</th><th>Tier</th><th>Budget</th><th>Candidates softer / returned</th><th>Softer by</th><th>Evaluations softer / sized</th><th>of which feasible</th><th>Those feasible ones softer by</th><th>Gated: candidates (softer)</th><th>Gated: starting wing alone</th><th>Best J, as is / gated</th><th>Wall s</th></tr></thead><tbody><tr><td>example.foil</td><td>estimator</td><td>12</td><td>0 / 1</td><td>none</td><td>2 / 11</td><td>2 / 11</td><td>+3.32 to +5.24 %</td><td>1 (0)</td><td>no</td><td>0.9803 / 0.9803</td><td>20.9</td></tr><tr><td>example.foil</td><td>vlm-strip</td><td>12</td><td>0 / 3</td><td>none</td><td>2 / 11</td><td>1 / 8</td><td>+5.24 to +5.24 %</td><td>3 (0)</td><td>no</td><td>0.9935 / 0.9935</td><td>102.7</td></tr><tr><td>new-default</td><td>estimator</td><td>12</td><td>0 / 1</td><td>none</td><td>1 / 11</td><td>1 / 11</td><td>+3.41 to +3.41 %</td><td>1 (0)</td><td>no</td><td>0.9896 / 0.9896</td><td>20.7</td></tr><tr><td>new-default</td><td>vlm-strip</td><td>12</td><td>0 / 1</td><td>none</td><td>1 / 11</td><td>1 / 7</td><td>+3.41 to +3.41 %</td><td>1 (0)</td><td>no</td><td>0.9974 / 0.9974</td><td>112.4</td></tr><tr><td>foil-basic.foil</td><td>estimator</td><td>12</td><td>0 / 1</td><td>none</td><td>2 / 11</td><td>2 / 11</td><td>+3.32 to +5.24 %</td><td>1 (0)</td><td>no</td><td>0.9803 / 0.9803</td><td>19.7</td></tr><tr><td>foil-basic.foil</td><td>vlm-strip</td><td>12</td><td>0 / 3</td><td>none</td><td>2 / 11</td><td>1 / 8</td><td>+5.24 to +5.24 %</td><td>3 (0)</td><td>no</td><td>0.9935 / 0.9935</td><td>102.6</td></tr><tr><td>naca-0012-seeded</td><td>estimator</td><td>12</td><td>0 / 1</td><td>none</td><td>1 / 11</td><td>1 / 11</td><td>+2.72 to +2.72 %</td><td>1 (0)</td><td>no</td><td>0.9868 / 0.9868</td><td>19.1</td></tr><tr><td>naca-0012-seeded</td><td>vlm-strip</td><td>12</td><td>0 / 2</td><td>none</td><td>1 / 11</td><td>1 / 7</td><td>+2.72 to +2.72 %</td><td>2 (0)</td><td>no</td><td>0.9990 / 0.9990</td><td>117.8</td></tr><tr><td>fr077-tapered.foil</td><td>estimator</td><td>12</td><td>1 / 1</td><td>+4.37 to +4.37 %</td><td>9 / 11</td><td>9 / 11</td><td>+2.44 to +8.68 %</td><td>1 (0)</td><td>no</td><td>0.9798 / 0.9888</td><td>18.8</td></tr><tr><td>fr077-tapered.foil</td><td>vlm-strip</td><td>12</td><td>Not recorded (OPT-SECTION-DRAG-MISSING)</td><td>Not recorded</td><td>Not recorded</td><td>Not recorded</td><td>Not recorded</td><td>Not recorded</td><td>Not recorded</td><td>Not recorded</td><td>Not recorded</td></tr></tbody></table>
+<p>Totals over the 9 runs with a figure:</p>
+<ul><li>1 of 14 returned candidates is softer than the starting wing, by 4.37 %.</li><li>A gate with no slack refuses 21 of 99 sized evaluations (19 of 85 feasible ones). The softer feasible designs are</li></ul>
+<p>2.44 % to 8.68 % softer.</p>
+<ul><li>No gated run ends with the starting wing alone. One run changes its best objective (fr077-tapered, Estimator:</li></ul>
+<p>0.9798 to 0.9888, so about half of its gain in J is lost). The other eight return the same best objective.</p>
+<ul><li>A design that changes twist only has the starting wing&#x27;s deflection to the last bit.</li></ul>
+<p>The tenth run has no figure: the starting wing itself fails a point, so no design is compared with it.</p>
+<p><strong>Not measured.</strong> Budgets above 12; a free leading edge (frozen by default); wings other than these five. The deflection is a beam estimate of a solid section, used to compare two wings. It says nothing about strength.</p></main></body></html>
