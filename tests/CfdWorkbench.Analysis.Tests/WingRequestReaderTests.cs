@@ -99,6 +99,25 @@ internal static class WingRequestReaderTests
             })
                 Equal(expected, Limits(text), text);
         });
+        Check("CouncilLimits_ValueBeforeItsName", () =>
+        {
+            foreach (var (text, expected) in new[]
+            {
+                ("root chord 115 mm, 950 mm span", "RootChord About 115|Span About 950"), ("root chord 115 mm and 950 mm span", "RootChord About 115|Span About 950"),
+                ("115 mm root chord, 950 mm span", "RootChord About 115|Span About 950"), ("950 mm span and 115 mm root chord.", "Span About 950|RootChord About 115"),
+                ("950 mm span with 115 mm root chord", "Span About 950|RootChord About 115"), ("root chord 115 mm span 950 mm", "RootChord About 115|Span About 950"),
+                ("root chord under 120 mm and under 950 mm span", "RootChord Below 120|Span Below 950"),
+                ("root chord between 110 and 120 mm and 950 mm span", "RootChord AtLeast 110|RootChord AtMost 120|Span About 950"),
+                ("root chord 115 mm, 900 to 950 mm span, AR 9", "RootChord About 115|Span AtLeast 900|Span AtMost 950|AspectRatio About 9"),
+                ("AR 9 to 11 and 950 mm span", "AspectRatio AtLeast 9|AspectRatio AtMost 11|Span About 950"), ("AR 9 and 950 mm span", "AspectRatio About 9|Span About 950"),
+                ("tip chord under 20 % of the root chord, 950 mm span", "TipChordRatio Below 20|Span About 950"),
+                ("root 115 mm and 950 mm span", "Span About 950"), ("root under 120 mm and under 950 mm span", "Span Below 950"),
+                ("max 950 mm span, 800 cm2 area, 9 AR", "Span AtMost 950|Area About 800|AspectRatio About 9"),
+                ("tip chord 20 mm and 4 mm radius", "TipChord About 20"), ("tip chord 20 mm radius 4 mm", "TipChord About 20")
+            })
+                Equal(expected, Limits(text), text);
+            Equal("L>=4 T>=4", Rounding("rounded tip, tip chord 20 mm, 4 mm radius"));
+        });
         Check("CouncilRequest_CommaNotation", () =>
         {
             foreach (var (text, expected) in new[]
@@ -114,8 +133,51 @@ internal static class WingRequestReaderTests
             // The decimal comma of one number settles the short part of another.
             Equal("L>=1.5 T>=1.5", Rounding("span under 0,95 m\nrounded tip with a 1,5 mm radius"));
             var request = WingRequestReader.Read("22,5 °C sea water, span under 0,95 m");
+            Equal("9.5s", Speeds("cruise 9,5 kn"));
+            Equal("9.5s 14.75a 20s", Speeds("speeds 9,5 to 20 kn"));
+            Equal("9.5s 14.5a 19.5s", Speeds("speeds 9,5 and 19,5 kn, 6,5 kg kit"));
+            Equal("6,5 LoadOrWater", string.Join('|', WingRequestReader.Read("6,5 kg kit").Numbers.Select(n => n.Text + " " + n.Use)));
             Equal("22,5 LoadOrWater|0,95 Limit", string.Join('|', request.Numbers.Select(n => n.Text + " " + n.Use)));
             Equal("22,5 °C sea water, span under 0,95 m", request.Limits[0].Quote);
+        });
+        Check("CouncilRequest_NoNumberIsCut", () =>
+        {
+            foreach (var (text, expected) in new[]
+            {
+                ("maximum span ,700 m", "Span AtMost 700"), ("maximum span .700 m", "Span AtMost 700"), ("span <,700 m", "Span Below 700"),
+                ("span between ,7 m and ,95 m", "Span AtLeast 700|Span AtMost 950"), ("span .7 to .95 m", "Span AtLeast 700|Span AtMost 950"), ("90kg rider,950 mm span", "Span About 950")
+            })
+                Equal(expected, Limits(text), text);
+            // The comma is a decimal in one line and a thousands mark in the other.
+            Refused("maximum span ,700 m; area under 1,000 cm2; 10 to 20 kn", "area under 1,000 cm2");
+            foreach (string text in new[] { "AR ,9", "span ,,700 m", "span 900 ,950 mm", "area under 1 200 cm2", "span 1'050 mm", "span 1/2 m", "span 1½ m", "span ½ m" }) Refused(text, text);
+        });
+        // A factor of ten is refused for the usual value of each quantity, save where it is named here with what is read.
+        Check("CouncilRequest_ImplausibleValueIsRefused", () =>
+        {
+            foreach (var (words, usual, inside) in new[]
+            {
+                ("span under {0} mm", 950.0, ""), ("span under {0} m", 0.95, ""), ("area at least {0} cm2", 800.0, ""), ("area at least {0} m2", 0.08, ""),
+                ("AR above {0}", 9.0, ""), ("root chord {0} mm", 115.0, ""), ("tip chord under {0} mm", 25.0, ""),
+                ("rounded tip with a {0} mm radius", 4.0, "0.4 40"), ("tip chord under {0} % of the root chord", 20.0, "2"),
+                ("speeds {0} kn", 15.0, "1.5"), ("{0} kg rider", 90.0, "0.9 9"), ("water {0} °C", 22.0, "0.022 0.22 2.2"),
+                ("depth {0} m", 0.45, ""), ("root thickness {0} %", 12.0, "")
+            })
+                foreach (double factor in new[] { 0.001, 0.01, 0.1, 1, 10, 100, 1000 })
+                {
+                    string number = Math.Round(usual * factor, 9).ToString("0.#########", System.Globalization.CultureInfo.InvariantCulture);
+                    string text = words.Replace("{0}", number, StringComparison.Ordinal);
+                    if (factor == 1 || inside.Split(' ').Contains(number)) WingRequestReader.Read(text);
+                    else Refused(text, text);
+                }
+            // The usual value of a quantity is not the only real one. Beside these, a slip of ten stays inside, and the consent card is the second net.
+            foreach (string text in new[] { "area 3000 cm2", "tip chord 10 mm", "tip chord 100 mm", "root chord 40 mm", "speeds 3 kn", "depth 0.1 m" }) WingRequestReader.Read(text);
+            string reason = Refused("span 700 m", "span 700 m");
+            Equal(true, reason.EndsWith("A span of 700000 mm is outside 350 to 2200 mm: check the unit.", StringComparison.Ordinal), reason);
+            // Every quantity that can become a limit has a range.
+            foreach (WingLimitKind kind in Enum.GetValues<WingLimitKind>()) Equal(true, WingRequestReader.Ranges.Any(r => r.Limit == kind), kind.ToString());
+            // Things that are counted are no aspect ratio.
+            Equal("AspectRatio About 9", Limits("AR 9, 2 wings"));
         });
         Check("CouncilSpeeds_LabelledNumberIsNoSpeed", () =>
         {
@@ -165,7 +227,7 @@ internal static class WingRequestReaderTests
                 "tip chord less than 20% of root chord of 115mm, 2 wings, 14 m/s gusts",
                 "span 950, root 115\n8 and 16 kn",
                 "tip rounded at the leading edge with radius .5 mm, 10 kn to 20 kn, twist -1.5 degrees, version 1.2.3",
-                "between 700cm2 and 900 cm2 surface area 0.08 m2, AR above 8.5, at 10 to 20 kn",
+                "between 700cm2 and 900 cm2 surface area, 0.08 m2, AR above 8.5, at 10 to 20 kn",
                 "10kn 20kn 30 000 hours, span 0.9 m max 1 m or 2 m",
                 "no numbers at all"
             ];
@@ -186,11 +248,16 @@ internal static class WingRequestReaderTests
         {
             foreach (var (text, words) in new[]
             {
-                ("fine line\nspan 1,000 m", "span 1,000 m"), ("rounded tip with a 1,5 mm radius", "rounded tip with a 1,5 mm radius"), ("cruise 9,5 kn", "cruise 9,5 kn"),
+                ("fine line\nspan 1,000 m", "span 1,000 m"), ("rounded tip with a 1,5 mm radius", "rounded tip with a 1,5 mm radius"), ("cruise 9,25 kn", "cruise 9,25 kn"),
+                // English writes a list like this too.
+                ("speeds 8,9 and 10 kn", "speeds 8,9 and 10 kn"), ("span 1,000 mm\ncruise 9,5 kn", "span 1,000 mm"),
+                // The value belongs to the name before it as well as to the one after it.
+                ("115 mm root chord 950 mm", "115 mm root chord 950 mm"), ("span 950 mm root chord", "span 950 mm root chord"), ("root chord 115 mm to 20 mm tip chord", "root chord 115 mm to 20 mm tip chord"),
+                ("900 cm2 surface area 0.08 m2", "900 cm2 surface area 0.08 m2"),
                 // A comma has one meaning in one text, and beside a decimal comma a point can be a thousands mark.
                 ("rounded tip with a 1,5 mm radius\nspan 1,500 mm", "rounded tip with a 1,5 mm radius"), ("span 0,95 m\nroot chord 1,150 mm", "root chord 1,150 mm"),
                 ("tip chord 0,02 m\nspan under 1.000 mm", "span under 1.000 mm"), ("AR 8,5 to 11", "AR 8,5 to 11"), ("10,20 kn", "10,20 kn"), ("AR 9,10 to 20 kn", "AR 9,10 to 20 kn"),
-                ("30,000 hours", "30,000 hours"), ("6,5 kg kit", "6,5 kg kit"), ("root chord 115 to 20 mm", "root chord 115 to 20 mm"), ("span between 950 and 1 m", "span between 950 and 1 m"),
+                ("30,000 hours", "30,000 hours"), ("6,25 kg kit", "6,25 kg kit"), ("root chord 115 to 20 mm", "root chord 115 to 20 mm"), ("span between 950 and 1 m", "span between 950 and 1 m"),
                 ("rounded tip with a 4 mm and 1 mm radius", "rounded tip with a 4 mm and 1 mm radius"),
                 ("speeds 0, 10 and 20 kn", "speeds 0, 10 and 20 kn"), ("speeds 10, 20 and 120 kn", "speeds 10, 20 and 120 kn"),
                 ("AR 9 and 10 to 20 kn", "AR 9 and 10 to 20 kn"),
@@ -219,6 +286,18 @@ internal static class WingRequestReaderTests
                     string.Join(",", read.Where(l => l.Kind == WingLimitKind.AspectRatio).Select(l => l.Value)), text + " aspect ratio");
             }
         });
+    }
+
+    private static string Refused(string text, string line)
+    {
+        try { WingRequestReader.Read(text); }
+        catch (ContractError error)
+        {
+            Equal(WingRequestReader.UnreadableCode, error.Code, text);
+            Equal(true, error.Reason!.Contains('"' + line + '"', StringComparison.Ordinal), error.Reason);
+            return error.Reason;
+        }
+        throw new InvalidOperationException("An unreadable request was accepted: " + text);
     }
 
     private static string Speeds(string text) => string.Join(' ', WingRequestReader.Read(text).Speeds.Select(s => FormattableString.Invariant($"{s.SpeedKn}{(s.Stated ? 's' : 'a')}")));

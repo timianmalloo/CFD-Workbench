@@ -339,7 +339,7 @@ The author of the base builds these now. The later steps use them and do not bui
 
 **The joins (this closes AD-01).** A curvature taken from the stored control points of a small blend is mostly rounding. So the check builds the points of an exact join from the authored edge, in 28 digits and in the axes of the join. The stored points must agree with them within 32 half-ulps of the largest coordinate, about 1.7e-15 m. Then the curvature step is read from the exact points, with the limit of 1e-9 times the larger of 1 per m and the edge curvature, and 1e-9 per m at the tip. Corners of 0.01, 0.2, 1.5, 2, 4, 8 and 50 mm pass. A second point moved along the normal by 1.25 (leg)² × 1e-6 / R is found at 0.01, 4 and 50 mm.
 
-**The reader loses no number** (second delta read). Each number of the text has one use: a speed, a limit, a radius, or the load and water. A number without a use stands in the list that the consent card shows as not checked. A request with words that can mean two things is refused with `WING-REQUEST-UNREADABLE` and the line itself. Refused are a comma inside a number that nothing settles, a speed of zero or above 100 kn, a number that two quantities claim ("AR 9 and 10 to 20 kn"), and radii that do not fit the edges that the line names. Checks: `CouncilRequest_NoNumberVanishes` over the canonical prompt and ten made requests, `CouncilRequest_UnreadableIsRefusedByName`.
+**The reader loses no number** (second delta read). Each number of the text has one use: a speed, a limit, a radius, or the load and water. A number without a use stands in the list that the consent card shows as not checked. A request with words that can mean two things is refused with `WING-REQUEST-UNREADABLE` and the line itself. Refused are a comma inside a number that nothing settles, a value outside the plausible range of its quantity, a number that two quantities claim ("AR 9 and 10 to 20 kn"), and radii that do not fit the edges that the line names. Checks: `CouncilRequest_NoNumberVanishes` over the canonical prompt and ten made requests, `CouncilRequest_UnreadableIsRefusedByName`.
 
 **Ordinary notation is read** (third delta read, reader version 3).
 
@@ -347,12 +347,32 @@ The author of the base builds these now. The later steps use them and do not bui
 |---|---|---|
 | "between 0.95 m and 1000 mm" | 950 to 1000 mm | each end of a range, or of two comparisons, keeps its unit. An end with no unit takes that of the other |
 | "between 1000 mm and 0.95 m" | 950 to 1000 mm | "between" holds in both orders. Without it a falling range is refused, because it can be a change along the wing |
-| "0,95 m", "22,5 °C", "0,5 mm" | 0.95, 22.5, 0.5 | one or two digits after the comma before m, m² or °C, or a zero before the comma of a length or an area |
+| "0,95 m", "22,5 °C", "0,5 mm" | 0.95, 22.5, 0.5 | one or two digits after the comma before m, m² or °C, one digit before kn or kg, or a zero before the comma of a length or an area |
+| ",700 m", ".700 m" | 0.7 m | a comma or a point that starts a number belongs to it |
+| "root chord 115 mm, 950 mm span" | root 115 mm, span 950 mm | a value that touches a name from the left belongs to it, when a comma, a full stop, "and" or the end follows the name |
 | "1,000 mm", "1,200 cm2" | 1000, 1200 | groups of three digits after a whole number, before mm or cm² |
 | "AR 9, 10 to 20 kn" | aspect ratio 9, speeds 10 and 20 | a number behind the name of another quantity and before a comma and a space is no speed |
 | "radius of 2 to 4 mm", "0.2 cm radius" | at least 2 mm | the unit is mm, cm or m. The lower end is the least radius. The upper end stands in the list of what is not checked |
 
-Refused, with the line: "1,000 m", "1,5 mm" (read when another number of the text has a decimal comma), "950 and 1 m", "9,5 kn", "6,5 kg", "AR 8,5", and a text in which the comma has two meanings. The names before a number are a list of their own. The list for temperatures in `StudioBriefExtractor` holds "speed" and "wind" too, because "speeds 10, 15, 22 °C" ends a list of speeds, and here the same words begin one. Checks: `CouncilLimits_EachEndKeepsItsUnit`, `CouncilRequest_CommaNotation`, `CouncilSpeeds_LabelledNumberIsNoSpeed`, `CouncilRounding_RadiusUnitsAndRanges`.
+Refused, with the line: "1,000 m", "1,5 mm" (read when another number of the text has a decimal comma), "950 and 1 m", "AR 8,5", "8,9 and 10 kn" (a list as well), "115 mm root chord 950 mm" (a value on each side), "1 200 cm2", "1/2 m", and a text in which the comma has two meanings. The names before a number are a list of their own. The list for temperatures in `StudioBriefExtractor` holds "speed" and "wind" too, because "speeds 10, 15, 22 °C" ends a list of speeds, and here the same words begin one. Checks: `CouncilLimits_EachEndKeepsItsUnit`, `CouncilRequest_CommaNotation`, `CouncilSpeeds_LabelledNumberIsNoSpeed`, `CouncilRounding_RadiusUnitsAndRanges`, `CouncilLimits_ValueBeforeItsName`, `CouncilRequest_NoNumberIsCut`.
+
+**The net under these rules.** Every value that is read passes a plausible range before it is used. Outside it the request is refused: `"span 700 m". A span of 700000 mm is outside 350 to 2200 mm: check the unit.` The table is `WingRequestReader.Ranges`, with the source of each row. Check: `CouncilRequest_ImplausibleValueIsRefused`, with factors of 0.001 to 1000 for each quantity.
+
+| Quantity | Range | Source | A slip of ten that stays inside |
+|---|---|---|---|
+| span | 350 to 2200 mm | `FoilReqValidator` | none |
+| aspect ratio | 3 to 22 | `StudioBriefExtractor` | none |
+| area | 250 to 3500 cm² | `StudioBriefExtractor` | 250 to 350 cm² times ten |
+| root chord | 40 to 400 mm | assumed, narrower than `RecipeSeeder` (20 to 1000) | none, save 40 mm itself |
+| tip chord | 5 to 150 mm | assumed | 5 to 15 mm times ten |
+| tip chord in % of the root | 2 to 100 % | `RecipeSeeder` | 2 to 10 % times ten. 20 % read as 2 % |
+| tip radius | 0.1 to 100 mm | assumed, narrower than `TipCornerMath` (from 0.01) | 4 mm read as 0.4 or 40 mm |
+| speed | 1 to 60 kn | `StudioBriefExtractor` for the top | 1 to 6 kn times ten. 15 kn read as 1.5 kn, which can only block |
+| mass | 0.5 to 200 kg | `StudioBriefExtractor` | 90 kg read as 9 kg |
+| water | 0 to 50 °C | `IttcWater.csv` | 22 °C read as 2.2 °C |
+| depth, thickness | 0.05 to 3 m, 4 to 24 % | `StudioBriefExtractor` | 0.05 to 0.3 m times ten |
+
+The last two are not limits here. They are looked at because the brief drops a value outside its bounds without a word. Where a slip of ten stays inside, the second net is the consent card: it shows each limit in the words of the person beside what was read (step D).
 
 **Each edge has its own least radius.** One radius in a line holds for every edge that the line names. Two radii belong to the two edges in the order of the text. Of two radii for one edge the larger one holds. A radius for an edge that may be rounded is kept and does not block. Check: `CouncilRounding_EachEdgeKeepsItsRadius`.
 

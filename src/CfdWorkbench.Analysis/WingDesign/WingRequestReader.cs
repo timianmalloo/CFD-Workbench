@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using CfdWorkbench.Core;
+using CfdWorkbench.Core.Notebook;
 
 namespace CfdWorkbench.Analysis.WingDesign;
 
@@ -17,6 +18,9 @@ public sealed record WingLimit(WingLimitKind Kind, WingLimitRelation Relation, d
 
 /// <summary>Which outline corners the text asks to round. A stated radius is the least one that meets the request, for its own edge.</summary>
 public sealed record WingRoundingRequest(bool Leading, bool Trailing, double? LeadingMinMm, double? TrailingMinMm, string Quote);
+
+/// <summary>The least and the greatest plausible value of one quantity in its display unit, and where the two come from.</summary>
+public sealed record WingValueRange(WingLimitKind? Limit, string Name, string Unit, double Min, double Max, string Source);
 
 /// <summary>What became of one number of the text.</summary>
 public enum WingNumberUse { NotChecked, Speed, Limit, Rounding, LoadOrWater }
@@ -39,6 +43,30 @@ public static class WingRequestReader
     public const string Version = "wing-request/3";
     public const string UnreadableCode = "WING-REQUEST-UNREADABLE";
 
+    private static readonly WingValueRange RadiusRange = new(null, "A tip radius", "mm", 0.1, 100, "assumed");
+    // A stated 1 kn is measured as typed: no wing carries its load there, so it can only block.
+    private static readonly WingValueRange SpeedRange = new(null, "A speed", "kn", 1, 60, "StudioBriefExtractor, the top speed that a brief admits");
+    private static readonly WingValueRange MassRange = new(null, "A mass", "kg", 0.5, 200, "StudioBriefExtractor, the mass of a rider or of the gear");
+    private static readonly WingValueRange TemperatureRange = new(null, "A water temperature", "°C", OperatingPoints.TableMinTemperatureC, OperatingPoints.TableMaxTemperatureC, "IttcWater.csv");
+    private static readonly WingValueRange DepthRange = new(null, "A depth", "m", 0.05, 3, "StudioBriefExtractor, the depth that a brief admits");
+    private static readonly WingValueRange ThicknessRange = new(null, "A thickness", "%", 4, 24, "StudioBriefExtractor, the root thickness that a brief admits");
+
+    /// <summary>
+    /// What a value of a request can be. A value outside is a slip in the unit or in the comma, and is refused with its line. The
+    /// ranges are less than a factor of ten wide where real foils allow it, so that a slip of ten is found there too.
+    /// </summary>
+    public static IReadOnlyList<WingValueRange> Ranges { get; } =
+    [
+        new(WingLimitKind.Span, "A span", "mm", FoilReqValidator.MinWingSpanMeters * 1000, FoilReqValidator.MaxWingSpanMeters * 1000, "FoilReqValidator, the wing span of a brief"),
+        new(WingLimitKind.AspectRatio, "An aspect ratio", "", 3, 22, "StudioBriefExtractor, the aspect ratio that a brief admits"),
+        new(WingLimitKind.Area, "An area", "cm²", 250, 3500, "StudioBriefExtractor, the area that a brief admits"),
+        // assume: the chords and the radius. The product has no limit that a slip would meet: RecipeSeeder admits a root of 20 to
+        // 1000 mm, TipCornerMath a radius from 0.01 mm. Confirmed by a table of measured wings. If wrong, a real request is refused with its line.
+        new(WingLimitKind.RootChord, "A root chord", "mm", 40, 400, "RecipeSeeder.MinRootChordMeters to MaxRootChordMeters, made narrower"),
+        new(WingLimitKind.TipChord, "A tip chord", "mm", 5, 150, "assumed"),
+        new(WingLimitKind.TipChordRatio, "A tip chord", "% of the root chord", RecipeSeeder.MinTaper * 100, RecipeSeeder.MaxTaper * 100, "RecipeSeeder, the taper"),
+        RadiusRange, SpeedRange, MassRange, TemperatureRange, DepthRange, ThicknessRange
+    ];
     private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
     // A number starts after no letter and no single point. Two points before it are the sign of a range.
     private const string NumberStart = @"(?<!\w|(?<!\.)\.)";
@@ -81,17 +109,28 @@ public static class WingRequestReader
     private static readonly Regex Radius = new($@"\bradius\b(?:(?<cmp>\s+(?:{Compare}))|[^\d.,;]){{0,20}}?\s*{RadiusSize}|(?:(?<cmp>{Compare})\s*)?{RadiusSize}\s+(?:corner\s+|tip\s+)?(?<name>radius)\b", Options);
     private static readonly Regex OtherRadius = new($@"(?<n>{Digits})(?:{LengthUnit})?\s*(?:and\b|or\b|/)\s*(?:an?\s+)?$", Options);
     private static readonly Regex Condition = new($@"{Number}\s*(?:kg\b|°|degrees?\b|celsius\b)", Options);
+    private static readonly Regex Celsius = new(@"\G[\d.]+\s*(?:(?:°|degrees?)\s*c(?:elsius)?|celsius)\b", Options);
+    private static readonly Regex Depth = new($@"\bdepth\b{Filler}(?<n>{Digits})(?<unit>{LengthUnit})|(?<n>{Digits})(?<unit>{LengthUnit})\s+(?:deep|depth)\b", Options);
+    private static readonly Regex Thickness = new($@"\b(?:thickness|t\s*/\s*c)\b{Filler}(?<n>{Digits})\s*%", Options);
     // The 2 of "cm2" is part of its unit. Everything else with a digit is a number of the request.
     private static readonly Regex AnyNumber = new(@"(?<!\d|(?<!\.)\.)(?!(?<=\d\s*(?:[cm]?m)\s*\^?)[23]\b)(?:\d+(?:\.\d+)*|\.\d+)", Options);
     // "0,95" and "1,000" can each mean two things. A list of short numbers with a comma between them is read as a list.
     private static readonly Regex DigitComma = new(@"[\d.]*\d,\d[\d.,]*", Options);
+    // A comma that starts a number: ",700 m". Behind a letter it ends the words, and behind another comma it is a slip.
+    private static readonly Regex LeadingComma = new(@"(?<![\w)%²³°½])(?:,\s*)?(?<comma>,)\.?\d+(?:[.,]\d+)*", Options);
+    // The rest of a number whose first part stands apart: "1 200 cm2", "1'050 mm", "1/2 m", "1½ m".
+    private static readonly Regex CutNumber = new($@"(?<![\w.,])\d{{1,3}}(?:[ '’\u00A0\u2009\u202F]\d{{3}})+\s*{CommaUnit}|\d\s*/\s*\d+\s*(?:mm|cm|m)\b|[\u00BC-\u00BE\u2150-\u215E]", Options);
     private static readonly Regex TightList = new(@"^\d{1,2}(?:\.\d+)?(?:,\d{1,2}(?:\.\d+)?){2,}$", Options);
     private static readonly Regex Thousands = new(@"^[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$", Options);
     private static readonly Regex PointThousands = new(@"(?<![\d.,])[1-9]\d{0,2}(?:\.\d{3})+(?![\d.])", Options);
-    private const string CommaUnit = @"(?<unit>mm\b|cm\s*(?:2\b|²|\^2)|cm\b|m\s*(?:2\b|²|\^2)|m\b(?!\s*/)|°\s*C\b|degrees?\s*C(?:elsius)?\b|celsius\b)";
+    private const string CommaUnit = @"(?<unit>mm\b|cm\s*(?:2\b|²|\^2)|cm\b|m\s*(?:2\b|²|\^2)|m\b(?!\s*/)|°\s*C\b|degrees?\s*C(?:elsius)?\b|celsius\b|kg\b|" + SpeedUnit + ")";
     private const string CommaJoint = @"(?:(?:(?:to|through|and|or|but)\b|-|–|—|\.\.|,|/)\s*)+";
     private static readonly Regex UnitAfter = new($@"\G\s*(?:{CommaJoint}(?:(?:{Compare})\s*)?[\d.,]*\d\s*)*{CommaUnit}", Options);
     private static readonly Regex UnitBefore = new($@"\d\s*{CommaUnit}\s*{CommaJoint}(?:(?:{Compare})\s*)?$", Options);
+    private static readonly Regex NumberEnds = new(@"\d\s+$", Options);
+    private static readonly Regex WholeNumberNext = new(@"\G\s*(?:(?:and|or)\b|,|/|&)\s*\d+(?:\.\d+)?(?![\d,])", Options);
+    private static readonly Regex Closed = new(@"^\s*(?:$|[,:)]|\.(?!\d)|and\b)", Options);
+    private static readonly Regex OnlyFiller = new($"^{Filler}$", Options);
     private static readonly Regex NoUnitName = new(@"\b(?:AR|ratio)\b[^\d\r\n]{0,20}$", Options);
 
     public static WingRequest Read(string approvedText)
@@ -106,7 +145,16 @@ public static class WingRequestReader
             // A part of a number, or a number that already has a use, would change what the person wrote.
             if (!numbers.TryGetValue(at, out string? whole) || whole != number.Value || !uses.TryAdd(at, use)) throw Unreadable(approvedText, at);
         }
-        foreach (Match condition in Condition.Matches(settled)) Use(condition.Groups[1], 0, WingNumberUse.LoadOrWater);
+        foreach (Match condition in Condition.Matches(settled))
+        {
+            if (condition.Value.EndsWith("kg", StringComparison.OrdinalIgnoreCase)) Within(MassRange, Parse(condition.Groups[1].Value), LineAt(approvedText, condition.Index));
+            else if (Celsius.IsMatch(settled, condition.Index)) Within(TemperatureRange, Parse(condition.Groups[1].Value), LineAt(approvedText, condition.Index));
+            Use(condition.Groups[1], 0, WingNumberUse.LoadOrWater);
+        }
+        // The brief reads these two, and drops a value outside its bounds without a word.
+        foreach (Match depth in Depth.Matches(settled))
+            Within(DepthRange, Display(WingLimitKind.Span, depth.Groups["n"].Value, depth.Groups["unit"].Value) / 1000, LineAt(approvedText, depth.Index));
+        foreach (Match thickness in Thickness.Matches(settled)) Within(ThicknessRange, Parse(thickness.Groups["n"].Value), LineAt(approvedText, thickness.Index));
 
         var speeds = ReadSpeeds(settled, approvedText, g => Use(g, 0, WingNumberUse.Speed));
         char[] rest = settled.ToCharArray();
@@ -131,6 +179,15 @@ public static class WingRequestReader
 
     private static ContractError Unreadable(string text, int index) => new(UnreadableCode, $"Workbench cannot read this line: \"{LineAt(text, index)}\"");
 
+    /// <summary>Refuses a value that no foil has. This is the net under every rule above that reads a unit, a comma or a point.</summary>
+    private static void Within(WingValueRange range, double value, string quote)
+    {
+        if (value >= range.Min && value <= range.Max) return;
+        string unit = range.Unit.Length == 0 ? "" : range.Unit.StartsWith('%') ? range.Unit : " " + range.Unit;
+        throw new ContractError(UnreadableCode, UnreadableLine(quote).Reason + string.Create(CultureInfo.InvariantCulture,
+            $". {range.Name} of {value:0.######}{unit} is outside {range.Min:0.######} to {range.Max:0.######}{unit}: check the unit."));
+    }
+
     private static ContractError UnreadableLine(string quote) => new(UnreadableCode, $"Workbench cannot read this line: \"{quote}\"");
 
     /// <summary>
@@ -141,11 +198,17 @@ public static class WingRequestReader
     private static string SettleCommas(string approvedText)
     {
         char[] text = approvedText.ToCharArray();
+        if (CutNumber.Match(approvedText) is { Success: true } cut) throw Unreadable(approvedText, cut.Index);
+        var leading = LeadingComma.Matches(approvedText);
+        foreach (Match m in leading)
+            if (m.Value.IndexOf(',', 1) >= 0 || NumberEnds.IsMatch(approvedText[..m.Index])) throw Unreadable(approvedText, m.Index);
         var commas = DigitComma.Matches(approvedText).Select(m => (m.Index, Value: m.Value.TrimEnd(',', '.'))).Where(c => !TightList.IsMatch(c.Value))
+            .Concat(leading.Select(m => (m.Index, m.Value))).OrderBy(c => c.Index)
             .Select(c => (c.Index, c.Value, Unit: CommaUnitOf(approvedText, c.Index, c.Index + c.Value.Length))).ToArray();
         static bool IsShort(string value) => Regex.IsMatch(value, @"^\d+,\d{1,2}$");
-        // Two numbers "1,5 mm" are as good a reading as one, so a short part after the comma settles it only before m, m² and °C.
-        static bool Settles(string value, string unit) =>
+        // Two numbers "1,5 mm" are as good a reading as one, so a short part after the comma settles it only before m, m² and °C,
+        // and one digit before kn and kg.
+        static bool Settles(string value, string unit) => value[0] == ',' ? unit is not "" : unit is "kn" or "kg" ? Regex.IsMatch(value, @"^\d+,\d$") :
             (unit.StartsWith('m') || unit.StartsWith("cm", StringComparison.Ordinal)) && Regex.IsMatch(value, @"^0,\d+$") || unit is not ("" or "mm" or "cm" or "cm2") && IsShort(value);
         bool decimalComma = commas.Any(c => Settles(c.Value, c.Unit));
         foreach (var (index, value, unit) in commas)
@@ -167,7 +230,10 @@ public static class WingRequestReader
         if (NoUnitName.IsMatch(before)) return "";
         var unit = UnitAfter.Match(text, end);
         if (!unit.Success) unit = UnitBefore.Match(before);
-        return Regex.Replace(unit.Groups["unit"].Value.ToLowerInvariant(), @"[\s^]", "").Replace('²', '2');
+        string name = Regex.Replace(unit.Groups["unit"].Value.ToLowerInvariant(), @"[\s^]", "").Replace('²', '2');
+        if (name is not "kg" && !name.StartsWith('k')) return name;
+        // "Speeds 8,9 and 10 kn" is a list too.
+        return WholeNumberNext.IsMatch(text, end) ? "" : name is "kg" ? name : "kn";
     }
 
     private static List<WingRequestSpeed> ReadSpeeds(string settled, string approvedText, Action<Group> use)
@@ -188,7 +254,7 @@ public static class WingRequestReader
             foreach (Capture member in token.Groups["n"].Captures)
             {
                 double value = Parse(member.Value);
-                if (value is not (> 0 and <= 100)) throw Unreadable(approvedText, member.Index);
+                Within(SpeedRange, value, LineAt(approvedText, member.Index));
                 use(AsGroup(text, member));
                 if (typed.All(s => s.SpeedKn != value)) typed.Add(new(value, true, approvedText.Substring(token.Index, token.Length).Trim()));
             }
@@ -208,10 +274,12 @@ public static class WingRequestReader
         {
             Match name = names[i];
             if (name.Groups["radius"].Success) continue;
-            var kind = name.Groups["span"].Success ? WingLimitKind.Span : name.Groups["ar"].Success ? WingLimitKind.AspectRatio
-                : name.Groups["area"].Success ? WingLimitKind.Area : name.Groups["tip"].Success ? WingLimitKind.TipChord : WingLimitKind.RootChord;
+            var kind = KindOf(name);
             int from = name.Index + name.Length;
-            int to = i + 1 < names.Count ? names[i + 1].Index : clause.Length;
+            var own = BeforeName(clause.Value, names, i, quote);
+            // The value that the next name has before it is not one of this name.
+            var next = i + 1 < names.Count ? BeforeName(clause.Value, names, i + 1, quote) : null;
+            int to = next is { Claimed: true } ? next.Start : i + 1 < names.Count ? names[i + 1].Index : clause.Length;
             // "AR 9 and 10 to 20 kn": the list of speeds has taken the number that belongs to this name.
             if (LabelledSpeed.IsMatch(clause.Value[from..to])) throw UnreadableLine(quote);
             // "less than 20% of root chord": the root named there is the base of the ratio, not another limit.
@@ -222,30 +290,68 @@ public static class WingRequestReader
                 kind = WingLimitKind.TipChordRatio;
                 if (i + 1 < names.Count && names[i + 1].Groups["root"].Success && Regex.IsMatch(clause.Value[from..to], @"%\s*(?:of\s+)?(?:the\s+)?$", Options)) i++;
             }
-            string unit = kind switch
-            {
-                WingLimitKind.AspectRatio => @"(?!\s*(?:mm|cm|m|kg|kn|kts?|%|°|degrees?)(?![a-z]))",
-                WingLimitKind.Area => @"\s*(?:cm\s*(?:2|²|\^2)|m\s*(?:2|²|\^2))",
-                WingLimitKind.TipChordRatio => @"\s*%",
-                _ => LengthUnit
-            };
             string lead = Regex.Match(clause.Value[..name.Index], $@"(?:(?:{Compare})\s*(?:wing\s*|total\s*|surface\s*)*)$", Options).Value;
-            var found = Bounds(clause.Value[from..to], unit, kind, lead, quote, atStart: true);
+            var found = own is { Claimed: true } && !ratio ? [] : Bounds(clause.Value[from..to], UnitOf(kind), kind, lead, quote, atStart: true);
             int origin = clause.Index + from;
-            if (found.Count == 0)
+            if (own is not null && !ratio)
             {
-                // "under 950 mm span": the value stands before the name.
-                int back = i > 0 && !ratio ? names[i - 1].Index + names[i - 1].Length : 0;
-                string head = clause.Value[back..name.Index];
-                found = Bounds(head, unit, kind, "", quote, atStart: false);
-                origin = clause.Index + back;
+                // "115 mm root chord 950 mm" has a value on each side.
+                if (found.Count > 0 && !own.Adjacent) throw UnreadableLine(quote);
+                if (found.Count == 0) (found, origin) = (own.Values, clause.Index + own.Origin);
             }
             foreach (var bound in found)
             {
-                limits.Add(new(kind, bound.Relation, Display(kind, bound.Number.Value, bound.Unit), quote));
+                double value = Display(kind, bound.Number.Value, bound.Unit);
+                Within(Ranges.Single(r => r.Limit == kind), value, quote);
+                limits.Add(new(kind, bound.Relation, value, quote));
                 use(bound.Number, origin);
             }
         }
+    }
+
+    private static WingLimitKind KindOf(Match name) =>
+        name.Groups["span"].Success ? WingLimitKind.Span : name.Groups["ar"].Success ? WingLimitKind.AspectRatio
+        : name.Groups["area"].Success ? WingLimitKind.Area : name.Groups["tip"].Success ? WingLimitKind.TipChord : WingLimitKind.RootChord;
+
+    private static string UnitOf(WingLimitKind kind) => kind switch
+    {
+        WingLimitKind.AspectRatio => @"(?!\s*(?:mm|cm|m|kg|kn|kts?|%|°|degrees?)(?![a-z]))",
+        WingLimitKind.Area => @"\s*(?:cm\s*(?:2|²|\^2)|m\s*(?:2|²|\^2))",
+        WingLimitKind.TipChordRatio => @"\s*%",
+        _ => LengthUnit
+    };
+
+    /// <summary>
+    /// The value that touches a name from the left ("under 950 mm span"). It is claimed for the name when a comma, a full stop,
+    /// "and" or the end follows the name. <paramref name="Adjacent"/>: it touches the name before it as well.
+    /// </summary>
+    private sealed record ValueBefore(List<(WingLimitRelation Relation, Group Number, string Unit)> Values, int Origin, int Start, bool Claimed, bool Adjacent);
+
+    private static ValueBefore? BeforeName(string clause, MatchCollection names, int i, string quote)
+    {
+        Match name = names[i];
+        bool radius = name.Groups["radius"].Success;
+        int back = i > 0 ? names[i - 1].Index + names[i - 1].Length : 0;
+        if (i > 0 && !names[i - 1].Groups["radius"].Success)
+        {
+            // "AR 9 to 11 and 950 mm span": the value of the name before ends at its comma or "and".
+            string unitBefore = UnitOf(KindOf(names[i - 1]));
+            var ends = Regex.Match(clause[back..name.Index], $@"^{Filler}{Digits}(?:(?:{unitBefore})?(?<two>{RangeJoint}|{PairJoint}(?:{Compare})\s*){Digits})?{unitBefore}\s*(?:,|and\b)\s*", Options);
+            if (ends.Success && (ends.Groups["two"].Success || !ends.Value.Contains("between", StringComparison.OrdinalIgnoreCase))) back += ends.Length;
+        }
+        string head = clause[back..name.Index];
+        List<(WingLimitRelation Relation, Group Number, string Unit)> values;
+        if (radius)
+            values = Regex.Match(head, $@"{RadiusSize}\s+(?:corner\s+|tip\s+)?$", Options) is { Success: true } size
+                ? [(WingLimitRelation.AtLeast, size.Groups["lo"].Success ? size.Groups["lo"] : size.Groups["hi"], "")] : [];
+        else values = Bounds(head, UnitOf(KindOf(name)), KindOf(name), "", quote, atStart: false);
+        if (values.Count == 0) return null;
+        int start = back + values.Min(v => v.Number.Index);
+        int previous = i > 0 ? names[i - 1].Index + names[i - 1].Length : -1;
+        bool adjacent = previous >= 0 && OnlyFiller.IsMatch(clause[previous..start]);
+        bool closed = Closed.IsMatch(clause[(name.Index + name.Length)..]);
+        if (adjacent && closed) throw UnreadableLine(quote);
+        return new(values, back, start, !adjacent && (closed || radius), adjacent);
     }
 
     /// <summary>
@@ -259,6 +365,10 @@ public static class WingRequestReader
         var match = Regex.Match(text, atStart ? @"^[^\d]{0,40}?" + ends : ends + Adjectives, Options);
         bool one = match.Groups["cmp1"].Success, two = match.Groups["cmp2"].Success, second = match.Groups["u2"].Success;
         bool list = !two && !second && !match.Groups["between"].Success && match.Groups["joint"].Value.Trim().Equals("and", StringComparison.OrdinalIgnoreCase);
+        // "Root 115 mm and 950 mm span": before a name an "and" alone joins two things.
+        list |= !atStart && !two && !match.Groups["between"].Success && match.Groups["joint"].Value.Trim().Equals("and", StringComparison.OrdinalIgnoreCase);
+        // Two upper limits are not the two ends of one quantity.
+        list |= one && two && IsUpper(match.Groups["cmp1"].Value) == IsUpper(match.Groups["cmp2"].Value);
         // "Under 900 to 950 mm" is no range, and "0.95 m and 3" names two things.
         return one && !two || !second && !match.Groups["u1"].Success || list ? Match.Empty : match;
     }
@@ -280,12 +390,16 @@ public static class WingRequestReader
         // "Under 950 mm span": before the name, only the value that touches it counts.
         foreach (Match m in Regex.Matches(text, $@"(?<cmp>{Compare})?\s*{Before}(?<n>{Digits})(?<unit>{unit})" + (atStart ? "" : Adjectives), Options))
         {
-            string word = m.Groups["cmp"].Success ? m.Groups["cmp"].Value : result.Count == 0 ? lead : "";
+            // A second number with no comparison is another thing: "AR 9, 2 wings". It stands in the list of what is not checked.
+            if (!m.Groups["cmp"].Success && result.Count > 0) break;
+            string word = m.Groups["cmp"].Success ? m.Groups["cmp"].Value : lead;
             result.Add((RelationOf(word), m.Groups["n"], m.Groups["unit"].Value));
             if (result.Count == 2) break;
         }
         return result;
     }
+
+    private static bool IsUpper(string word) => RelationOf(word) is WingLimitRelation.Below or WingLimitRelation.AtMost;
 
     private static WingLimitRelation RelationOf(string word)
     {
@@ -337,6 +451,7 @@ public static class WingRequestReader
         for (int i = 0; i < radii.Length; i++)
         {
             double value = radii[i].Mm;
+            Within(RadiusRange, value, quote);
             use(radii[i].Number);
             bool Holds(bool isLeading) => radii.Length == 1 ? edges.Length == 0 || edges.Any(e => e.IsLeading == isLeading) : edges[i].IsLeading == isLeading;
             if (Holds(true)) leadingMin = value;
