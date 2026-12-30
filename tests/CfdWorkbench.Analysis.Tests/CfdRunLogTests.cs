@@ -65,6 +65,9 @@ internal static class CfdRunLogTests
         if (running.Wait(TimeSpan.FromMinutes(2))) Console.WriteLine(running.Result.Run.Events[^1].Code);
     }
 
+    /// <summary>The program beside this assembly, as HarnessRun starts it (tests/HarnessTests.cs): under <c>dotnet X.dll</c> the process's own path is dotnet.</summary>
+    private static readonly string ThisProgram = Path.Combine(AppContext.BaseDirectory, typeof(CfdRunLogTests).Assembly.GetName().Name + (OperatingSystem.IsWindows() ? ".exe" : ""));
+
     private static string NewRoot() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "cfdw-runlog-" + Guid.NewGuid().ToString("N"))).FullName;
     private static string Id() => Guid.NewGuid().ToString("D");
     private static string LogText(string folder)
@@ -257,7 +260,7 @@ internal static class CfdRunLogTests
         {
             string folder = Folder(root, "a", h => Start(h, Id()));
             Equal(CfdRunLogState.Interrupted, CfdRunLog.Read(folder).State, "no owner");
-            using (var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["--hold-run-log", folder]) { RedirectStandardOutput = true, UseShellExecute = false })!)
+            using (var child = Process.Start(new ProcessStartInfo(ThisProgram, ["--hold-run-log", folder]) { RedirectStandardOutput = true, UseShellExecute = false })!)
             {
                 try
                 {
@@ -630,7 +633,7 @@ internal static class CfdRunLogTests
             var fake = Solver(Path.Combine(root, "second"));
             CfdRunRecord Solve(CfdDistroScan scan) => new CfdCasePipelineService(session, new Watched(fake) { RunsRoot = root }) { GateScan = scan }
                 .ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
-            using (var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["--hold-run-log", first]) { RedirectStandardOutput = true, UseShellExecute = false })!)
+            using (var child = Process.Start(new ProcessStartInfo(ThisProgram, ["--hold-run-log", first]) { RedirectStandardOutput = true, UseShellExecute = false })!)
             {
                 try
                 {
@@ -928,7 +931,7 @@ internal static class CfdRunLogTests
         try
         {
             for (int i = 0; i < 2; i++)
-                programs.Add(Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["--start-run", root, "r" + i]) { RedirectStandardOutput = true, RedirectStandardInput = true, UseShellExecute = false })!);
+                programs.Add(Process.Start(new ProcessStartInfo(ThisProgram, ["--start-run", root, "r" + i]) { RedirectStandardOutput = true, RedirectStandardInput = true, UseShellExecute = false })!);
             foreach (var program in programs) Equal("ready", program.StandardOutput.ReadLine());
             foreach (var program in programs) program.StandardInput.WriteLine("go");
             var said = programs.Select(p => Task.Run(p.StandardOutput.ReadLine)).ToArray();
