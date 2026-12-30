@@ -227,13 +227,8 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
                 double inducedDrag = ComputeInducedDrag(strips, qDyn);
                 double? cdN2 = ComputeTotalCd(strips, inducedDrag, reference.SRef, qDyn, useNcrit4: false);
                 double? cdN4 = ComputeTotalCd(strips, inducedDrag, reference.SRef, qDyn, useNcrit4: true);
-                double cdMid = (cdN2, cdN4) switch
-                {
-                    ({ } a, { } b) => 0.5 * (a + b),
-                    ({ } a, null) => a,
-                    (null, { } b) => b,
-                    _ => reference.SRef > 1e-9 && qDyn > 1e-9 ? Math.Max(1e-4, Math.Abs(strips.Sum(s => s.Fx)) / (qDyn * reference.SRef)) : 0.02
-                };
+                // Zero in the record means "no drag", as for a point that could not be solved; every reader writes that in words.
+                double cdMid = 0.5 * (cdN2 + cdN4) ?? 0.0;
 
                 double? ldN2 = cdN2 is { } d2 && d2 > 1e-6 && cl > 0 ? cl / d2 : null;
                 double? ldN4 = cdN4 is { } d4 && d4 > 1e-6 && cl > 0 ? cl / d4 : null;
@@ -354,20 +349,18 @@ public sealed class NotebookCandidateRunner : INotebookSolverRunner
         return Math.Max(0.0, fxSum);
     }
 
+    /// <summary>The wing's drag coefficient, or null when any strip has no section drag: a sum over the rest reads too low.</summary>
     private static double? ComputeTotalCd(IReadOnlyList<StripLoad> strips, double inducedDragN, double sRef, double qDyn, bool useNcrit4)
     {
         if (sRef <= 1e-9 || qDyn <= 1e-9 || strips.Count == 0) return null;
         double profileDragN = 0.0;
-        int valid = 0;
         foreach (var s in strips)
         {
             double? cdStrip = useNcrit4 ? s.CdNcrit4.Value : s.CdNcrit2.Value;
-            if (cdStrip is null || !double.IsFinite(cdStrip.Value)) continue;
+            if (cdStrip is null || !double.IsFinite(cdStrip.Value)) return null;
             double width = (s.YHigh is { } yh && s.YLow is { } yl) ? Math.Abs(yh - yl) : (sRef / Math.Max(1, strips.Count) / Math.Max(1e-6, s.Chord));
             profileDragN += qDyn * s.Chord * width * cdStrip.Value;
-            valid++;
         }
-        if (valid == 0) return null;
         return (inducedDragN + profileDragN) / (qDyn * sRef);
     }
 }

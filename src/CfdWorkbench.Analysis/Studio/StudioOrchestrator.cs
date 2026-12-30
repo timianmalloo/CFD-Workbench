@@ -60,6 +60,8 @@ public sealed record StudioLocalEvaluation(
     double? TakeoffKnots = null)
 {
     public double? TotalDragNewtons { get; init; }
+    /// <summary>Why there is no total drag and no lift-to-drag ratio; null when both are there.</summary>
+    public string? DragNotAssessed { get; init; }
     public double? LoadNewtons { get; init; }
     public WaterRecord? Water { get; init; }
 }
@@ -180,8 +182,6 @@ public sealed class StudioOrchestrator
         "Rewrite the Studio assessment in the shared context as short plain-English riding advice. Quote only numbers that appear in the " +
         "shared context, exactly as written there. Never add, round or convert numbers, and never use superlatives.";
 
-    private static readonly Regex Numeral = new(@"(?<![A-Za-z0-9_.])[-+]?\d+(?:\.\d+)?(?![0-9]|\.[0-9]|D\b)", RegexOptions.CultureInvariant);
-    private static readonly Regex OrdinalPrefix = new(@"^\s*$", RegexOptions.CultureInvariant);
     private static readonly Regex InternalParenthetical = new(@"\s*\([^()]*\b[A-Z]{2,}-\d[^()]*\)", RegexOptions.CultureInvariant);
 
     // A quantity, or a list of numbers that shares its unit ("15, 20 and 25 kn"): group list holds the leading numbers, last the final one.
@@ -309,13 +309,10 @@ public sealed class StudioOrchestrator
 
         double? cdN2 = ComputeTotalCd(strips, inducedDragN, area, qDyn, useNcrit4: false);
         double? cdN4 = ComputeTotalCd(strips, inducedDragN, area, qDyn, useNcrit4: true);
-        double? totalCd = (cdN2, cdN4) switch
-        {
-            ({ } a, { } b) => 0.5 * (a + b),
-            ({ } a, null) => a,
-            (null, { } b) => b,
-            _ => null
-        };
+        double? totalCd = 0.5 * (cdN2 + cdN4);
+        // The words hold no count of strips: a count in a text that grounds a reply would support other numbers (V-26).
+        string? dragNotAssessed = totalCd is not null ? null : "Not assessed: a part of the wing has no section drag, because " + // COPY-1955
+            Labels.FindReason(strips.SelectMany(s => new[] { s.CdNcrit2, s.CdNcrit4 }).FirstOrDefault(v => v.Value is null)?.UnavailableReason ?? "the drag could not be computed");
         double? glideLd = totalCd is { } cdv && cdv > 1e-6 && cl > 0 ? cl / cdv : null;
 
         double? localCpMin = sectionTier.Cavitation.CpMin;
@@ -365,6 +362,7 @@ public sealed class StudioOrchestrator
             TotalCd: totalCd, GlideLd: glideLd, MinCp: localCpMin, VCritKnots: localVCritKnots, TakeoffKnots: localTakeoffKnots)
         {
             TotalDragNewtons = totalCd * qDyn * area,
+            DragNotAssessed = dragNotAssessed,
             LoadNewtons = statedLoadN,
             Water = water
         };
@@ -394,20 +392,27 @@ public sealed class StudioOrchestrator
             null, "Local estimate · induced drag only");
     }
 
+    /// <summary>The point and the water that a local estimate was made for.</summary>
+    public static string LocalPoint(StudioLocalEvaluation local)
+    {
+        ArgumentNullException.ThrowIfNull(local);
+        return string.Create(CultureInfo.InvariantCulture, $"{local.SpeedMps / DisciplinePresets.KnotsToMps:0.0} kn, {local.AlphaDeg:+0.0;-0.0;0.0}°") + // COPY-1956
+            (local.Water is { } water ? string.Create(CultureInfo.InvariantCulture, $", {water.TemperatureC:0.#} °C water") : "");
+    }
+
+    /// <summary>The wing's drag coefficient, or null when any strip has no section drag: a sum over the rest reads too low.</summary>
     private static double? ComputeTotalCd(IReadOnlyList<StripLoad> strips, double inducedDragN, double sRef, double qDyn, bool useNcrit4)
     {
         if (sRef <= 1e-9 || qDyn <= 1e-9 || strips.Count == 0) return null;
         double profileDragN = 0.0;
-        int valid = 0;
         foreach (var s in strips)
         {
             double? cdStrip = useNcrit4 ? s.CdNcrit4.Value : s.CdNcrit2.Value;
-            if (cdStrip is null || !double.IsFinite(cdStrip.Value)) continue;
+            if (cdStrip is null || !double.IsFinite(cdStrip.Value)) return null;
             double width = (s.YHigh is { } yh && s.YLow is { } yl) ? Math.Abs(yh - yl) : (sRef / Math.Max(1, strips.Count) / Math.Max(1e-6, s.Chord));
             profileDragN += qDyn * s.Chord * width * cdStrip.Value;
-            valid++;
         }
-        return valid == 0 ? null : (inducedDragN + profileDragN) / (qDyn * sRef);
+        return (inducedDragN + profileDragN) / (qDyn * sRef);
     }
 
     /// <summary>Thin-airfoil zero-lift angle α_L0 = −(1/π)∫(dz/dx)(cos θ − 1) dθ of one section, from its analytic camber slope.</summary>
@@ -710,7 +715,9 @@ public sealed class StudioOrchestrator
             ShearReversalEtaEnd: reversed.Count > 0 ? reversed.Max(s => s.Eta) : null,
             HotspotPins: flow?.HotspotPins,
             CfdSpeedKnots: flow?.Provenance.SpeedMps / DisciplinePresets.KnotsToMps,
-            CfdAlphaDeg: flow?.Provenance.AlphaDeg);
+            CfdAlphaDeg: flow?.Provenance.AlphaDeg,
+            LocalPoint: beside is null ? null : LocalPoint(beside),
+            LocalDragNotAssessed: beside?.DragNotAssessed);
 
         static StudioLocalEvaluation? SamePoint(StudioLocalEvaluation? at, FlowArtifactBundle flow) =>
             at is not null && at.SurfaceHash == flow.Provenance.SurfaceHash && Math.Abs(at.SpeedMps / flow.Provenance.SpeedMps - 1) < 0.002 &&
@@ -832,27 +839,29 @@ public sealed class StudioOrchestrator
     }
 
     /// <summary>
-    /// The numerals in <paramref name="prose"/> that no ledger fact supports at the precision written (sign ignored) and that do not
-    /// appear in <paramref name="groundedText"/>; a list ordinal at the start of a line is not a quantity.
+    /// The numerals in <paramref name="prose"/> that no ledger fact supports at the precision written, sign and all, and that do not
+    /// appear in <paramref name="groundedText"/>. The list marks of that text and the words of <paramref name="counts"/> support nothing: they are
+    /// positions and counts, no values.
     /// </summary>
-    public static IReadOnlyList<string> FindUngroundedNumerals(string prose, IReadOnlyList<StudioGroundedFact> ledger, string groundedText)
+    public static IReadOnlyList<string> FindUngroundedNumerals(string prose, IReadOnlyList<StudioGroundedFact> ledger, string groundedText, StudioTargetCounts? counts = null)
     {
         ArgumentNullException.ThrowIfNull(ledger);
-        var groundedTokens = Numeral.Matches(groundedText ?? "").Select(m => m.Value.TrimStart('+', '-')).ToHashSet(StringComparer.Ordinal);
-        var ungrounded = new List<string>();
-        foreach (Match match in Numeral.Matches(prose ?? ""))
+        string grounded = AssistantValidators.WithoutListMarks(groundedText ?? "");
+        // A space stays where the words of a count stood: the texts on both sides must not become one new number.
+        if (counts is not null) grounded = grounded.Replace(counts.MetWords, " ", StringComparison.Ordinal).Replace(counts.GapWords, " ", StringComparison.Ordinal);
+        var groundedTokens = AssistantValidators.NumbersIn(grounded).ToHashSet(StringComparer.Ordinal);
+        var names = AssistantValidators.NamesIn(grounded).Concat(ledger.SelectMany(f => AssistantValidators.NamesIn(f.Name + " " + f.Unit))).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return AssistantValidators.UnsupportedNumbers(prose, names, Supported);
+
+        bool Supported(string token)
         {
-            int lineStart = prose!.LastIndexOf('\n', Math.Max(0, match.Index - 1)) + 1;
-            string after = prose[(match.Index + match.Length)..];
-            if (OrdinalPrefix.IsMatch(prose[lineStart..match.Index]) && (after.StartsWith(". ", StringComparison.Ordinal) || after.StartsWith(')'))) continue;
-            string token = match.Value.TrimStart('+', '-');
-            if (groundedTokens.Contains(token)) continue;
+            if (groundedTokens.Contains(token)) return true;
+            // An exponent is supported as it is written only: its digits do not say how precisely the value was rounded.
+            if (token.Contains('e', StringComparison.OrdinalIgnoreCase)) return false;
             int decimals = token.Contains('.') ? token.Length - token.IndexOf('.') - 1 : 0;
             double value = double.Parse(token, NumberStyles.Float, CultureInfo.InvariantCulture);
-            bool supported = ledger.Any(f => Math.Abs(Math.Round(Math.Abs(f.Value), decimals, MidpointRounding.AwayFromZero) - value) < 1e-9);
-            if (!supported) ungrounded.Add(match.Value);
+            return ledger.Any(f => Math.Abs(Math.Round(f.Value, Math.Min(decimals, 15), MidpointRounding.AwayFromZero) - value) < 1e-9);
         }
-        return ungrounded;
     }
 
     private static readonly Lazy<IReadOnlySet<string>> DefaultKnowledgeIds = new(() =>
@@ -918,7 +927,7 @@ public sealed class StudioOrchestrator
             return Reply(grounded, grounded.FullPlainText, "fallback", clock, error: outcome.Code ?? outcome.State.ToString());
 
         string prose = text.Trim();
-        var numerals = FindUngroundedNumerals(prose, ledger, grounded.FullPlainText);
+        var numerals = FindUngroundedNumerals(prose, ledger, grounded.FullPlainText, grounded.Counts);
         bool clean = StudioNarrativeBuilder.IsCopyClean(prose, out string? violation);
         return numerals.Count > 0 || !clean
             ? Reply(grounded, grounded.FullPlainText, "withheld", clock, numerals, clean ? null : violation)

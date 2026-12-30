@@ -285,7 +285,7 @@ internal static partial class StudioSolveTests
         string status = Wait(studio.ExecuteCommandAsync("/visualize status")).ReceiptLine;
         string hud = studio.FindControl<TextBlock>("LiveGpuHudText")!.Text!;
         foreach (string text in new[] { status, hud })
-            Require(Regex.IsMatch(text, @"Cl -?\d\.\d\d, steady estimate, deep water, no stall") && !text.Contains("min Cp", StringComparison.Ordinal) &&
+            Require(Regex.IsMatch(text, @"CL -?\d\.\d\d, steady CPU vortex-lattice estimate, deep water, no stall \(not from the GPU flow\)") && !text.Contains("min Cp", StringComparison.Ordinal) &&
                 !Regex.IsMatch(text, @"\bCd\b"), "only the steady lift, to two decimals, with its words: " + text);
         Require(File.Exists(Path.Combine(SourceRoot(), "docs", "notes", "note-20261229-live-gpu-tier-limits.md")), "a decision note records the tier's limits");
     });
