@@ -176,21 +176,30 @@ public static class StudioBriefExtractor
 
     // simplify: a fixed list of labels before a letter C that is not a unit ("AR 9 C"). Add a label when a brief shows a new one.
     private static readonly Regex LabelBeforeRegex = new(
-        @"\b(?:ar|ratio|section|profile|naca|type|class|grade|option|candidate|version|series|model|mark|mk|size|fig(?:ure)?|table|case)[\s:=]*$",
+        @"\b(?:ar|ratio|section|profile|naca|type|class|grade|option|candidate|version|series|model|mark|mk|size|fig(?:ure)?|table|case)[\s:=]*\z",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     // One sign that belongs to the number: attached to it, or a true minus sign, a plus or the word with a space after.
     private static readonly Regex SignRegex = new(
-        @"(?<=^|[\s(\[:=,;])(?:(?<minus>[\-\u2010-\u2013\u2212\uFE63\uFF0D]|[\u2212\uFE63\uFF0D]\s+|(?:minus|negative)\s*)|\+\s*)$",
+        @"(?<=^|[\s(\[:=,;])(?:(?<minus>[\-\u2010-\u2013\u2212\uFE63\uFF0D]|[\u2212\uFE63\uFF0D]\s+|(?:minus|negative)\s*)|\+\s*)\z",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static readonly Regex BulletRegex = new(@"\n[^\S\n]*[\-*\u2022\u2013][^\S\n]+$", RegexOptions.CultureInvariant);
+    // A bullet starts the line, and the line above does not end in a bare number: "18" and then "- 22 °C" is a range.
+    private static readonly Regex BulletRegex = new(
+        @"(?<=(?:^|\n)(?:[^\S\n]*[\-*\u2022\u2013][^\S\n][^\n]*|[^\n]*[^0-9\s][^\S\n]*|[^\S\n]*))\n[^\S\n]*[\-*\u2022\u2013][^\S\n]+\z",
+        RegexOptions.CultureInvariant);
+
+    // simplify: a fixed list of labels for a number with no unit ("AR 9, 22 °C"). Add a label when a brief shows a new one.
+    private static readonly Regex LabelledNumberRegex = new(
+        @"\b(?:ar|ratio|mass|weight|load|rider|span|area|chord|speeds?|velocity|wind|depth|taper|thickness|length|width|height|volume)[\s:=]+" +
+        @"(?:(?:of|is|at|around|about|under|over|above|below|between|from)\s+)*[0-9.]+(?:\s*(?:,|and|to|[" + Dash + @"])\s*[0-9.]+)*[.,]\s+\z",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>Text before a number that makes it something other than one stated value.</summary>
     private static readonly Regex UnknownBeforeRegex = new(
-        // Another number: a range, a list, a fraction or a broken decimal.
+        // Another number: a range, also with a degree sign alone or over a line end, a list, a fraction or a broken decimal.
         @"(?:(?<![\p{L}0-9.," + Fraction + @"])[0-9" + Fraction + @"][0-9.," + Fraction + @"]*" + Blank + @"(?:" + Celsius + Blank + @")?" +
-        @"(?:[.,\u2026]+" + Blank + @"|[/" + Dash + @"]+" + Blank + @"|(?:to|through|until|or|and)\b" + Blank + @")?" +
+        @"(?:[.,\u2026]+\s*|(?:(?:\u00B0|deg(?:rees?)?\b)" + Blank + @")?(?:\s*[/" + Dash + @"]+\s*|\s*(?:to|through|until)\s+|(?:or|and)\s+))?" +
         // A dash or slash attached to the number or to the text before it, or one where no words stand before it.
         @"|\S*[/" + Dash + @"]|[^\s/" + Dash + @"][/" + Dash + @"]+\s+" +
         @"|(?:^|[,;:=(\[]|\b(?:at|is|was|are|of|be|in))\s*[/" + Dash + @"]+\s+" +
@@ -198,20 +207,20 @@ public static class StudioBriefExtractor
         @"|\b(?:minus|negative|below|under|over|above|about|around|approx(?:imately)?|roughly|circa|ca|nearly|almost|near|between|up\s+to|down\s+to" +
         @"|at\s+least|at\s+most|less\s+than|more\s+than|max(?:imum)?|min(?:imum)?)\.?\s*" +
         // Text that touches the number, and every symbol that is not plain punctuation.
-        @"|[\p{L}_]+|[^\s\p{L}0-9_/.,;:=()\[\]""'\u201C\u201D\u2018\u2019|%!?*\u2022\u00B7@&+#\u00B0\u00B2\u00B3\u2026" + Fraction + Dash + @"]\s*)$",
+        @"|[\p{L}_]+|[^\s\p{L}0-9_/.,;:=()\[\]""'\u201C\u201D\u2018\u2019|%!?*\u2022\u00B7@&+#\u00B0\u00B2\u00B3\u2026" + Fraction + Dash + @"]\s*)\z",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>Text after the unit that makes the value a range, an estimate or a value below zero.</summary>
     private static readonly Regex UnknownAfterRegex = new(
-        @"^(?:" + Blank + @"(?:[/~\u2026" + Dash + @"]+|\.{2,}|(?:to|through|until|or)\b)" + Blank + @"(?:about\s+)?[+" + Dash + @"]?[0-9.," + Fraction +
+        @"^(?:(?:" + Blank + @"(?:[/~\u2026" + Dash + @"]+|\.{2,}|or\b)|\s*(?:to|through|until)\b)" + Blank + @"(?:about\s+)?[+" + Dash + @"]?[0-9.," + Fraction +
         @"]+(?![0-9.," + Fraction + @"])(?!(?:\s*(?:to|and|,|[" + Dash + @"])\s*[0-9.]+)*\s*" + OtherUnit + @")(?:\s*" + Celsius + @")?" +
-        @"|" + Blank + @"and\s+[0-9.,]+\s*" + Celsius +
+        @"|(?:" + Blank + @"and\s+|\s*[" + Dash + @"]+\s*)[0-9.,]+\s*" + Celsius +
         @"|\s*(?:\u00B1|\+\s*/?\s*[" + Dash + @"]|plus\s+or\s+minus)\s*[0-9.,]*" +
         @"|[\s,(]*(?:below|under|beneath|above|over)\s+(?:zero|0|freezing)\b|[\s,(]*sub[\s" + Dash + @"]?zero\b" +
         @"|" + Blank + @"or\s+(?:so|less|more|colder|cooler|warmer|hotter|below|above|higher|lower)\b|[" + Dash + @"]?ish\b)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static readonly Regex PlainNumberRegex = new(@"^[0-9]+(?:[.,][0-9]+)?$", RegexOptions.CultureInvariant);
+    private static readonly Regex PlainNumberRegex = new(@"^[0-9]+(?:[.,][0-9]+)?\z", RegexOptions.CultureInvariant);
 
     /// <summary>The first stated Celsius value, including an out-of-table value so Studio can refuse it before adoption.</summary>
     public static FoilReqQty? ReadTemperature(string? text) => ReadTemperature(text, out _);
@@ -235,11 +244,12 @@ public static class StudioBriefExtractor
                 start++;
                 touches = false;
             }
-            string before = text[Math.Max(0, start - 64)..start];
+            string before = text[Math.Max(0, start - 200)..start];
             if (match.Groups["bare"].Success && (touches || LabelBeforeRegex.IsMatch(before))) continue;
 
             var sign = SignRegex.Match(before);
-            string rest = sign.Success ? before[..sign.Index] : BulletRegex.Replace(before, "");
+            string rest = sign.Success ? before[..sign.Index] : BulletRegex.IsMatch(before) ? "" : before;
+            if (LabelledNumberRegex.IsMatch(rest)) rest = "";
             int end = match.Index + match.Length;
             var odd = UnknownBeforeRegex.Match(sign.Success ? rest.TrimEnd() + (rest.Length > 0 ? " " : "") : rest);
             var tail = UnknownAfterRegex.Match(text[end..Math.Min(text.Length, end + 48)]);

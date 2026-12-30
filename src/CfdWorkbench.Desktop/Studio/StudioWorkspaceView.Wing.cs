@@ -1314,7 +1314,7 @@ public partial class StudioWorkspaceView
     /// The one gate for the water of a brief. Every text that can change the brief passes here before it is adopted. Gives the
     /// words of the refusal, or null. The stored water is checked too, because a reopened brief can have no prompt.
     /// </summary>
-    private static string? WaterRefusal(string? text, FoilReqWater? stored = null)
+    internal static string? WaterRefusal(string? text, FoilReqWater? stored = null)
     {
         if (StudioBriefExtractor.ReadTemperature(text, out string? unreadable) is { Value: < 0 or > 50 } outside)
             return StudioCopy.WingWaterOutsideTable(outside);

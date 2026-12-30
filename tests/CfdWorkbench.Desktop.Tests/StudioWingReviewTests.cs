@@ -15,6 +15,7 @@ using CfdWorkbench.Core.Explain;
 using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Desktop.Common;
+using CfdWorkbench.Desktop.Notebook;
 using CfdWorkbench.Desktop.Studio;
 using static CfdWorkbench.Desktop.Tests.ExportTests;
 
@@ -56,6 +57,10 @@ public static class StudioWingReviewTests
         DesktopChecks.Check("StudioWing_Water_SignsRangesAndDashes", WaterSignsRangesAndDashes);
         DesktopChecks.Check("StudioWing_Water_RefusalPreservesDocument", WaterPreserved);
         DesktopChecks.Check("StudioWing_Water_UnknownForms_AreRefusedByName", WaterUnknownForms);
+        DesktopChecks.Check("StudioWing_Water_OrdinaryBriefs_AreRead", WaterBriefsRead);
+        DesktopChecks.Check("StudioWing_Water_OrdinaryBriefs_AreRefused", WaterBriefsRefused);
+        DesktopChecks.Check("StudioWing_Water_NotebookAnswer_IsRefusedBeforeAdoption", () => WaterNotebook(addendum: false));
+        DesktopChecks.Check("StudioWing_Water_NotebookAddendum_IsRefusedBeforeAdoption", () => WaterNotebook(addendum: true));
         DesktopChecks.Check("StudioWing_Water_RefusedPrompt_KeepsTheAcceptedBrief", WaterAcceptedPromptKept);
         DesktopChecks.Check("StudioWing_Water_RefusedText_IsNotReplacedByTheDefault", WaterRefusedTextStands);
         DesktopChecks.Check("StudioWing_Water_Stage1Answer_IsRefusedBeforeAdoption", () => WaterAnswer("question"));
@@ -611,6 +616,84 @@ public static class StudioWingReviewTests
         Require(wrong.Count == 0, $"each unknown form is refused with its words and the way to write it; {wrong.Count} were not: " + string.Join("; ", wrong));
     }
 
+    /// <summary>Ordinary briefs, typed as a person writes them. Each states 22 °C.</summary>
+    private static void WaterBriefsRead()
+    {
+        var wrong = new List<string>();
+        foreach (string text in new[]
+        {
+            "90kg rider, 22 °C", "90kg rider, 22C", "90kg rider in 22 °C water", "90kg rider, water 22 degrees Celsius", "90kg rider, AR 9, 22 °C water",
+            "mass 90, 22 °C", "90kg rider, 15kts to 25kts wind, 22 °C water", "90kg rider, 10 kn to 20 kn at 22 °C", "90kg rider, span 95 cm, 22 °C water",
+            "90kg rider, span 95 cm 22 °C", "90kg rider\nAR 9\n22 °C\nwater", "90kg rider at 22 °C\nwater is salt", "speeds 12, 15, 19, 22 °C sea water",
+            "speeds 10 to 19, 22 °C sea water", "aspect ratio of 9, 22 °C", "goals:\n- 90kg rider\n- AR above 8.5 but no more than 11\n- 22 °C sea water\n- 10 to 19 kn",
+            "90kg rider, 3 degrees of trim, 22 °C", "90kg rider in sea water — 22 °C", "90kg rider (22 °C sea water)", "90kg rider, AR 9 C, water 22 °C"
+        })
+        {
+            using var f = new Fixture(seed: false);
+            var result = Wait(f.Studio.ExecuteCommandAsync(text));
+            if (f.Studio.ActiveFoilReq?.Water is not { Temp.Value: 22, TempTag.Kind: "@stated" })
+                wrong.Add($"'{text.Replace('\n', '|')}': {result.ReceiptLine.Split('\n')[0]}");
+        }
+        Require(wrong.Count == 0, $"each ordinary brief states 22 °C; {wrong.Count} do not: " + string.Join("; ", wrong));
+    }
+
+    /// <summary>Ordinary briefs whose temperature is not one stated value.</summary>
+    private static void WaterBriefsRefused()
+    {
+        var wrong = new List<string>();
+        foreach (string text in new[]
+        {
+            "18° to 22 °C", "18°-22 °C", "18 degrees to 22 °C", "18\nto 22 °C", "18 to\n22 °C", "18 -\n22 °C", "18\n- 22 °C", "18 °C\nto 22 °C", "18 °C\n- 22 °C",
+            "22, 5 °C", "22,\\n5 °C", "22. 5 °C", "18 to 22 °C", "18–22 °C", "between 18° and 22 °C", "about 22 °C", "5 °C below zero", "minus about 5 °C", "-1/2 °C", "22,,5 °C", "1 000 °C"
+        })
+        {
+            using var f = new Fixture(seed: false);
+            var before = f.Studio.ActiveFoilReq;
+            var result = Wait(f.Studio.ExecuteCommandAsync($"90kg rider in sea water at {text}"));
+            if (result.RefusalCode != "WING-BRIEF-INVALID" || f.Studio.ActiveFoilReq != before)
+                wrong.Add($"'{text.Replace('\n', '|')}' gave {f.Studio.ActiveFoilReq?.Water.Temp.Value} °C");
+        }
+        Require(wrong.Count == 0, $"each unclear temperature is refused; {wrong.Count} are not: " + string.Join("; ", wrong));
+    }
+
+    /// <summary>The Notebook writes its answers into the Studio's stored brief, so it uses the same gate.</summary>
+    private static void WaterNotebook(bool addendum)
+    {
+        foreach (string text in new[] { "-5 °C", "18-22 °C" })
+        {
+            using var f = new Fixture();
+            f.Execute("/wing brief 90kg rider in sea water at 18 °C" + Root115);
+            var notebook = new NotebookWorkspaceView();
+            var window = new Window { Content = notebook, Width = 1024, Height = 700 };
+            try
+            {
+                notebook.Bind(f.Controller);
+                notebook.ApplyPreviewState(NotebookWorkspaceState.Grill);
+                var doc = notebook.CurrentDocument;
+                string? open = notebook.CurrentGrillState?.ActiveQuestion?.QuestionId;
+                Require(open is not null, "the Notebook asks a question");
+                var stored = f.Controller.ActiveSession.ReadStudioSession()!;
+                string answer = $"80kg rider in sea water at {text}";
+                string shown;
+                if (addendum)
+                {
+                    var card = notebook.FindControl<InfeasibleGrillCard>("NotebookInfeasibleGrillCard")!;
+                    string? said = null;
+                    card.OnStatusReported += report => said = report.Text;
+                    card.OnAdjustmentCommitted!(new InfeasibleGrillAdjustment("Other goal", [], null!, "/wing brief", [], answer));
+                    shown = said ?? "";
+                }
+                else shown = notebook.AnswerActiveGrill(null, answer) ? "" : notebook.FindControl<TextBlock>("GrillErrorText")!.Text ?? "";
+                var now = f.Controller.ActiveSession.ReadStudioSession()!;
+                Require(notebook.CurrentDocument == doc && notebook.CurrentGrillState?.ActiveQuestion?.QuestionId == open &&
+                    now.FoilReqs.Count == stored.FoilReqs.Count && now.FoilReqs[^1].ReqVersionId == stored.FoilReqs[^1].ReqVersionId && now.Turns.Count == stored.Turns.Count,
+                    $"a Notebook answer with {text} changes no document: {stored.FoilReqs.Count} stored versions became {now.FoilReqs.Count}");
+                Require(shown.Contains("temperature", StringComparison.Ordinal), $"and the Notebook says why: '{shown}'");
+            }
+            finally { window.Close(); }
+        }
+    }
+
     private static void WaterAcceptedPromptKept()
     {
         using var f = new Fixture(seed: false);
@@ -624,6 +707,9 @@ public static class StudioWingReviewTests
                 var kept = Wait(f.Studio.ExecuteCommandAsync(command));
                 Require(kept.Succeeded && f.Studio.ActiveWingBrief!.Water is { SalinityGPerKg: 0, TemperatureC: 22 },
                     $"{command} computes the accepted brief after {text} was refused: {kept.ReceiptLine}");
+                string? expected = command == "/wing brief" ? "90kg rider in fresh water at 22 °C" : null;
+                Require(f.Studio.ActiveWingBrief!.RawUserPrompt == expected,
+                    $"{command} compiles the accepted prompt after {text} was refused: '{f.Studio.ActiveWingBrief.RawUserPrompt}'");
             }
             Wait(f.Studio.ExecuteCommandAsync("90kg rider in fresh water at 22 °C"));
         }
