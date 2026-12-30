@@ -1216,9 +1216,7 @@ public static class StudioWingCouncilTests
                 RuleCitations: c.RuleCitations,
                 SourceBlake3: c.SourceBlake3,
                 SurfaceHash: c.SurfaceHash,
-                FoilDslBase64Chunks: c.FoilDslBase64Chunks,
-                SpeedCavitation: [.. request.Brief.OperatingTargets.Select(t =>
-                    new WingSpeedCavitation(t.SpeedKn, 1.0, "eta 0", t.CavitationNumberSigma, 0.6, t.CavitationNumberSigma - 0.6, null))])).ToArray();
+                FoilDslBase64Chunks: c.FoilDslBase64Chunks)).ToArray();
 
             return new WingGoalSeekReport(
                 WingReportModels.CurrentSchemaVersion,
