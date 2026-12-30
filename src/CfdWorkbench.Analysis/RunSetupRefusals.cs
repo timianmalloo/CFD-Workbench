@@ -289,7 +289,7 @@ public static class RunSetupRefusals
     }
 
     /// <summary>
-    /// Checks <paramref name="folder"/> against the local-drive place rule, OpenFOAM file-name characters (Ruling 344), and expansion
+    /// Checks <paramref name="folder"/> against the local-drive place rule, a case folder above it, OpenFOAM file-name characters (Ruling 344), and expansion
     /// characters (<c>$</c>, <c>~</c>; FR-126). Returns the named refusal (<see cref="RunsFolderCode"/> or
     /// <see cref="RunsFolderExpansionCode"/>) and plain-words message for <paramref name="choice"/>, or null when allowed.
     /// </summary>
@@ -300,15 +300,11 @@ public static class RunSetupRefusals
         if (!IsOnALocalDrive(folder, full))
         {
             string place = $"The solver cannot keep runs in {full}: runs are kept on a drive of this computer, in a folder whose path starts with a drive letter, such as C:\\CFD runs, and has no \"..\" in it."; // COPY-1309
-            string message = choice switch
-            {
-                RunsFolderChoice.CfdRunCommand => place + " Name another folder with --runs.",
-                RunsFolderChoice.Chosen => place + " Choose another folder.",
-                _ => place + " Choose another folder: in the app with Change runs folder, in the Run area or in Studio's simulation setup, or on the command line with cfd-workbench cfd-run run --runs <folder>.",
-            };
-            return new(RunsFolderCode, message);
+            return new(RunsFolderCode, place + AnotherFolder(choice));
         }
-        if (RefusedCharacter(full) is not { } c) return null;
+        if (RefusedCharacter(full) is not { } c)
+            return CfdRun.CfdRunLog.CaseAbove(Path.TrimEndingDirectorySeparator(full)) is not var (inside, mark) ? null
+                : new(RunsFolderCode, $"The solver cannot keep runs in {full}: it is inside the case folder {inside}, which holds {mark}, and when that case is trimmed the runs in it could go too." + AnotherFolder(choice)); // COPY-2043
         string named = CharacterName(c);
         if (c is '$' or '~')
         {
@@ -334,6 +330,13 @@ public static class RunSetupRefusals
         };
         return new(RunsFolderCode, charMessage);
     }
+
+    private static string AnotherFolder(RunsFolderChoice choice) => choice switch
+    {
+        RunsFolderChoice.CfdRunCommand => " Name another folder with --runs.",
+        RunsFolderChoice.Chosen => " Choose another folder.",
+        _ => " Choose another folder: in the app with Change runs folder, in the Run area or in Studio's simulation setup, or on the command line with cfd-workbench cfd-run run --runs <folder>.",
+    };
 
     /// <summary>
     /// Why runs cannot be kept in <paramref name="folder"/>, by the character and the folder, with how to choose another folder where the

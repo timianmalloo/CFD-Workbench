@@ -275,9 +275,10 @@ public static class CfdRunRetention
         return total;
     }
 
-    /// <summary>Deletes one heavy directory and returns the bytes it held; 0 when it could not be removed (in use, no access).</summary>
+    /// <summary>Deletes one heavy directory and returns the bytes it held; 0 when it could not be removed (in use, no access), or holds another run.</summary>
     private static long TryDelete(string directory)
     {
+        if (CfdRunLog.AnyBelow(directory)) return 0;
         long size = Bytes(directory);
         try
         {

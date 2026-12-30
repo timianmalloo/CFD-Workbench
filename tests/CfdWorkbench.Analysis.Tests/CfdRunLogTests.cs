@@ -421,6 +421,15 @@ internal static class CfdRunLogTests
             string late = Run(10, over);
             var trims = CfdRunRetention.Apply(root, new CfdRetentionPolicy(CapBytes: 0), DateTimeOffset.UtcNow.AddDays(30),
                 beforeActs: () => { using var hold = CfdRunLogHold.TryTake(late)!; Start(hold, Id()); });
+            // A runs folder that was chosen inside a rank or a time of this case, before such a folder was refused: what holds a run log is not removed, the rest is.
+            string outer = Run(12, over), insideRank = Path.Combine(outer, "processor0", "mine"), insideTime = Path.Combine(outer, "500", "runs", "key-t"), plainRank = Path.Combine(outer, "processor1", "0");
+            string nested = Folder(insideRank, "n", h => Start(h, Id()));
+            foreach (string made in new[] { insideTime, plainRank }) Directory.CreateDirectory(made);
+            File.WriteAllText(CfdRunLog.PathOf(insideTime), "");
+            CfdRunRetention.Apply(root, new CfdRetentionPolicy(CapBytes: 0), DateTimeOffset.UtcNow.AddDays(30));
+            Equal("True True False False", string.Join(' ', Whole(nested), File.Exists(CfdRunLog.PathOf(insideTime)), Directory.Exists(plainRank), Whole(outer)),
+                "a nested run in a rank, one in a time, a rank without one, the mesh of the outer case");
+
             string busy = Run(11, over);
             CfdRunLogHold? act = null;
             try { CfdRunRetention.Apply(root, new CfdRetentionPolicy(CapBytes: 0), DateTimeOffset.UtcNow.AddDays(30), beforeActs: () => act = CfdRunLogHold.TryTake(busy)); }
@@ -791,10 +800,15 @@ internal static class CfdRunLogTests
     /// <summary>A solved case can be chosen as the runs folder. Runs in both layouts below it are found, from it and from the root above it, and it is not deleted over them.</summary>
     private static void CaseAsARunsRoot()
     {
+        foreach (bool closed in new[] { true, false }) CaseAsARunsRoot(closed);
+    }
+
+    private static void CaseAsARunsRoot(bool closed)
+    {
         string root = NewRoot();
         try
         {
-            string one = Id(), solved = Folder(root, "a", h => { Start(h, one); h.Closed(one, At); });
+            string one = Id(), solved = Folder(root, "a", h => { Start(h, one); if (closed) h.Closed(one, At); else h.Ended(one, At, "Completed", null); });
             Directory.CreateDirectory(Path.Combine(solved, "system"));
             File.WriteAllText(Path.Combine(solved, "system", "controlDict"), "");
             // <root>/runs/<key>, as cfd-run run stages, and <root>/<run folder>/runs/<key>, as the app does.
@@ -810,9 +824,13 @@ internal static class CfdRunLogTests
             var run = new CfdCasePipelineService(session, new Watched(fake) { RunsRoot = solved }) { GateScan = Distro([], 700) }
                 .ExecuteAsync(CfdRunPipelineTests.BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
             Equal(CfdStartGate.BusyCode + " False", run.Events[^1].Code + " " + fake.MeshStepExecuted, "a start beside the nested run, whose solver lives");
-            Equal("Another run's folder is inside this one. Nothing was changed. Delete that one first.",
+            Equal(closed ? "Another run's folder is inside this one. Nothing was changed. Delete that one first." : "The run has finished. Its folder is under the normal size rule and is not deleted here.",
                 CfdRunRecovery.DeleteAsync(root, one, Distro([])).GetAwaiter().GetResult(), "a deletion of the outer case");
             Equal(true, File.Exists(CfdRunLog.PathOf(app)) && File.Exists(CfdRunLog.PathOf(solved)), "both are there");
+            string two = Id(), outer = Folder(root, "r", h => { Start(h, two); h.Closed(two, At); }), inRank = Folder(Path.Combine(outer, "processor0"), "n", h => Start(h, Id()));
+            Equal("Another run's folder is inside this one. Nothing was changed. Delete that one first.",
+                CfdRunRecovery.DeleteAsync(root, two, Distro([])).GetAwaiter().GetResult(), "a deletion over a run inside a rank");
+            Equal(true, File.Exists(CfdRunLog.PathOf(inRank)), "it is there");
         }
         finally { Directory.Delete(root, recursive: true); }
     }

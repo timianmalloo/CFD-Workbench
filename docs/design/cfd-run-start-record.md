@@ -140,8 +140,9 @@ deleted. A torn line never starts, ends or closes a run:
 7. **FR-212, a second solve under one runs root** (step 6). A start takes a lock on `cfdw-start.lock` in the root, then looks, then takes its own case lock and writes its start line, then lets the root go. It tries for the root
    50 times, 100 ms apart, then refuses and says that another start is being checked; a scan in the other start can take 60 s. The file is a gate and records nothing, so it is no second marker. Under it: a run that another process holds, or a file that cannot be judged, refuses the solve and is named; a run of this very process is live and known, and is let be, but an act of this process (a close, a deletion, a trim) that holds a file is not a run and is waited for like any other holder; each interrupted run, and each run of a damaged file, is scanned in its distro, and a live solver
    or a failed scan refuses, with the run or the reason (Ruling 414 D4). With no interrupted run nothing is scanned. Two different runs roots do not see each other (G-07).
-   **Where it looks:** at most five folders deep, whatever the folders are called, because the person chooses the root. A case can itself be chosen as a root, so the search goes on below a case and counts five again from there. Only the rank folders of a case are not entered.
-   `--delete` refuses a folder that holds another run's folder.
+   **Where it looks:** at most five folders deep, whatever the folders are called, because the person chooses the root. A case could be chosen as a root before this round, so the search goes on below a case and counts five again from there. Only the rank folders of a case are not entered.
+   **A new root inside a case is refused** (`CFD-SETUP-RUNS-FOLDER`), before anything is written: from the root upwards, the first folder with a run log or a `system/controlDict` is named, with that file, so that a stray one can be found and removed. A root that main admitted there stays on the disk. So retention removes no
+   folder in which a run log stands, at any depth, and `--delete` refuses a folder that holds another run's folder.
 8. **What releases a refused start.** Every state that refuses a start has an act of a person that ends the refusal, and the words of the refusal name it. Removing a folder by hand is always the last way.
 
 | The start is refused because | Released by |
@@ -191,6 +192,8 @@ Store `cfdw-run-log.jsonl` → `CfdRunLog` → pipeline, retention, recovery →
 17. A solve while a deletion of this same process holds an interrupted folder and waits for its scan, with the solver alive: refused.
 18. A root, a run folder and a `runs` folder that hold a folder named `system` or `constant`: every run below is found. An ended case as the root, and below another root, with a run in each of the two layouts inside it: found from both.
 19. The table of section 4, point 8, row by row: refused with the words of the way on; the act; then the start goes on.
+21. A root in a case folder and in each of its parts is refused by the name of the case, in all three places where a root is named, and no folder is made. Retention, with the cap passed, keeps a rank and a time in which a run log stands and trims the rest;
+    `--delete` of the outer case is refused.
 20. A run to exit code 0 on the product's own substrate: a whole list writes `ended`; the key in the list, a cut list, a lost list and no answer write `unconfirmed`; that call has 2 s.
 
 ## 8. Settled by Ruling 414

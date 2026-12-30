@@ -26,6 +26,7 @@ internal static class RunSetupRefusalsTests
         Check("SetupRefusal_SpeedOverViscosity_NegativeAngleSymmetric_FR136", NegativeAngleSymmetric);
         Check("SetupRefusal_CheckedWingEnvelope_WarmWaterBaseLive_Ruling372", WarmWaterBaseLive);
         Check("SetupRefusal_RunsFolder_OpenFoamFileNameRule_NamesCharacterAndFolder", RunsFolderRule);
+        Check("SetupRefusal_RunsFolder_InsideACase_RefusedByName", InsideACaseRefused);
         Check("SetupRefusal_RunsFolder_DollarAndTildeRefused_FR126", DollarAndTildeRefused);
         Check("SetupRefusal_RunsFolder_MissingChosenFolder_RefusedAtStartBeforeStaging_FR128", MissingChosenFolderAtStart);
         Check("SetupRefusal_RunsFolder_FactoryRefusesBeforeTrimmingOrStaging", FactoryRefusesFirst);
@@ -480,6 +481,36 @@ internal static class RunSetupRefusalsTests
         // The command line's unit: metres per second, as --speed takes it.
         string? mps = RunSetupRefusals.SpeedRefusal(25 * DisciplinePresets.KnotsToMps, Salt(25), SpeedUnit.MetresPerSecond, 3.0, interim);
         Equal(true, mps is not null && mps.Contains(" m/s", StringComparison.Ordinal) && !mps.Contains("knots", StringComparison.Ordinal), "in m/s: " + mps);
+    }
+
+    /// <summary>
+    /// Retention removes the ranks, times and mesh of an old case whole, so a runs folder inside a case could go with them, and its runs are not all
+    /// seen from the root above. A case is known by its run log or its controlDict; the folder need not exist yet.
+    /// </summary>
+    private static void InsideACaseRefused()
+    {
+        string root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "cfdw-runs-in-case-" + Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            var wrong = new List<string>();
+            foreach (string mark in new[] { "cfdw-run-log.jsonl", "system/controlDict" })
+            {
+                string solved = Path.Combine(root, mark[..4], "runs", "key-a"), marker = Path.Combine(solved, mark);
+                Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+                File.WriteAllText(marker, "");
+                foreach (string part in new[] { "", "processor0", "constant", "system", "500", "postProcessing", "processor3/my/own runs" })
+                    foreach (var choice in new[] { RunsFolderChoice.CfdRunCommand, RunsFolderChoice.Chosen, RunsFolderChoice.ProductRoot })
+                    {
+                        var refusal = RunSetupRefusals.CheckRunsFolder(Path.Combine(solved, part), choice);
+                        if (refusal?.Code != RunSetupRefusals.RunsFolderCode || !refusal.Message.Contains("inside the case folder " + solved + ", which holds " + mark, StringComparison.Ordinal)) wrong.Add($"{mark}, '{part}', {choice}: {refusal?.Message ?? "admitted"}");
+                    }
+                foreach (string beside in new[] { "..", "../..", "../key-b" })
+                    if (RunSetupRefusals.CheckRunsFolder(Path.GetFullPath(Path.Combine(solved, beside)), RunsFolderChoice.Chosen) is { } refused) wrong.Add($"{mark}, '{beside}' is outside the case: {refused.Message}");
+                if (Directory.Exists(Path.Combine(solved, "processor0"))) wrong.Add("the check made a folder");
+            }
+            Equal("", string.Join(" | ", wrong), "runs folders inside a case");
+        }
+        finally { Directory.Delete(root, recursive: true); }
     }
 
     private static void RunsFolderRule()

@@ -91,7 +91,7 @@ public static class CfdRunRecovery
             if (log.State == CfdRunLogState.Newer) return NewerRefused;
             if ((log.State == CfdRunLogState.Damaged ? log.Places : log.Runs) is not { } started) return DamagedRefused;
             if (log.State == CfdRunLogState.Ended && !log.Torn) return EndedRefused;
-            if (CfdRunLog.CaseFolders(folder).Any(c => c != folder)) return HoldsAnother;
+            if (Directory.EnumerateDirectories(folder).Any(CfdRunLog.AnyBelow)) return HoldsAnother;
             if (await RefusedByScanAsync(scan, started, ct).ConfigureAwait(false) is { } refused) return refused;
             try
             {

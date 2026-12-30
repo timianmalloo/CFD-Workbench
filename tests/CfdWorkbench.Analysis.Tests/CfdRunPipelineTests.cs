@@ -902,7 +902,7 @@ internal static class CfdRunPipelineTests
                 Equal(CfdRunState.Completed, run.CurrentState, what + ": the solve ended with code 0");
                 var log = CfdRunLog.Read(CfdRunLog.CaseFolders(root).Single());
                 Equal(expected, log.State, what);
-                Equal(expected == CfdRunLogState.Ended, log.Runs.Single() is { EndState: "Completed", UnconfirmedStep: null }, what + ": the last line");
+                Equal(expected == CfdRunLogState.Ended ? "Completed, " : ", solve", log.Runs.Single().EndState + ", " + log.Runs.Single().UnconfirmedStep, what + ": the last line");
                 Equal("scan", FakeDistro.Name(distro.Commands[^1]), what + ": the last thing that ran");
                 Equal(TimeSpan.FromSeconds(2), distro.Limits[^1], what + ": the limit of that call");
             }

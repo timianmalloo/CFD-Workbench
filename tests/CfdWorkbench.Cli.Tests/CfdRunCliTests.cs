@@ -282,6 +282,13 @@ internal static class CfdRunCliTests
             if (second.Exit != 2 || !second.Text.Contains("CFD-EMIT-RESULTS", StringComparison.Ordinal) || !Lab01CopyLint.CheckText(second.Text).Passed || Bytes(solved) != before || harvested.Exit == 0)
                 throw new Exception($"a second case over a solved one returned {second.Exit}: {second.Text} and its harvest {harvested.Exit}: {harvested.Text}");
 
+            // A runs folder inside that case is refused by the case's name before anything is written.
+            string inside = Path.Combine(solved, "processor0"), project = Path.Combine(root, "inside.cfdw.json");
+            var nested = new StringWriter();
+            int nestedExit = await Cli.RunAsync(["cfd-run", "run", "example", "--out", project, "--runs", inside, "--section", "root", "--distro", "cfdw-nosuch-distro-test", "--json"], nested);
+            if (nestedExit != 2 || !nested.ToString().Contains("CFD-SETUP-RUNS-FOLDER", StringComparison.Ordinal) || !nested.ToString().Contains("inside the case folder", StringComparison.Ordinal) || Directory.Exists(inside) || File.Exists(project) || Bytes(solved) != before)
+                throw new Exception($"a runs folder inside a case returned {nestedExit}: {nested}");
+
             foreach (string made in new[] { "500/U", "postProcessing/forceCoeffs/0/coefficient.dat", "processor0/0/U", "constant/polyMesh/points", "log.checkMesh", CfdRunLog.FileName, "history.csv", "surface_flow.csv", "restart_flow.dat" })
             {
                 string dir = Path.Combine(root, Guid.NewGuid().ToString("N")), file = Path.Combine(dir, made);

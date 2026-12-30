@@ -88,6 +88,25 @@ public static class CfdRunLog
         return found;
     }
 
+    /// <summary>
+    /// A run log stands somewhere below <paramref name="folder"/>, whatever the folders between are called. Asked before a folder is removed whole,
+    /// so a folder that cannot be searched counts as one that holds a log. Links are not followed, as a removal does not follow them.
+    /// </summary>
+    internal static bool AnyBelow(string folder)
+    {
+        try { return Directory.EnumerateFiles(folder, FileName, new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false }).Any(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
+    }
+
+    /// <summary>The nearest folder, from <paramref name="folder"/> upwards, that is a case, and the file that says so: a run log or a controlDict. Null when there is none.</summary>
+    public static (string Folder, string Mark)? CaseAbove(string folder)
+    {
+        for (string? at = folder; at is not null; at = Path.GetDirectoryName(at))
+            foreach (string mark in new[] { FileName, "system/controlDict" })
+                if (File.Exists(Path.Combine(at, mark))) return (at, mark);
+        return null;
+    }
+
     /// <summary>Reads the log of a case folder, taking no lock and blocking no writer. The answer is advice: an act judges again under its own hold.</summary>
     public static CfdRunLogReading Read(string caseDirectory)
     {
