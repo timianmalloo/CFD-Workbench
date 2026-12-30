@@ -13,7 +13,7 @@ review-by: "2027-03-29"
 summary: >-
   The mesh gate states a determinant of at least 0.15 locally and above 0.30 in bulk for a structured mesh, and nothing computes it.
   This note fixes the formula from the sources, names what the sources leave open, and holds the measurement of the pinned meshes.
-  Section 4 reads OpenFOAM's own measures at the low cells, shows that the fine mesh of FR-086 is unchanged, and says why one solve cannot tell harm.
+  Section 4 reads OpenFOAM's own measures at the low cells, and their distance to the wing, shows that the mesher still makes the fine mesh of FR-086, and says why no solve was made. The harm of the low cells is not measured.
 ---
 
 # The structured mesh's determinant
@@ -258,6 +258,8 @@ quantity, Inferred. A cut wedge is taken on its own map. No limit is set, and no
 | FOILR37 refined 1.15 | 8709486 | 3009 | 3.45e-2 % | 6.08e-4 % | 1385 | 1.59e-2 % | 2.48e-4 % |
 | FOILR37 thin | 6734040 | 2855 | 4.24e-2 % | 5.48e-4 % | 1332 | 1.98e-2 % | 2.20e-4 % |
 
+The table of section 3 counts D ≤ 0.30, this one D < 0.30; the counts are the same.
+
 **OpenFOAM's measures at the cells under 0.15.** Each pair is the median and the worst over those cells; "mesh" is the worst of the whole mesh.
 Non-orthogonality and skewness are the largest over a cell's faces, the face weight is the smallest over its internal faces, as min(w, 1 - w).
 The worst of every mesh equals the one in the log of `checkMesh` (`cells.py` stops where they differ).
@@ -295,16 +297,40 @@ The worst of every mesh equals the one in the log of `checkMesh` (`cells.py` sto
 | example refined 1.3225 | tip leading-edge corner, past the tip | 80 | 2 | 22, 22.5 | 0.463, 0.464 | 0.225, 0.223 |
 | example refined 1.3225 | over 0.1 m from the wing | 78 | 0 | 59.8, 65.5 | 3.42, 3.43 | 0.439, 0.397 |
 
-- **No low cell is over a limit of OpenFOAM** (70 degrees, skewness 4, weight 0.05), on any mesh.
+- **No low cell is over a report threshold of `checkMesh`**, on any mesh: 70 degrees and skewness 4 (`primitiveMeshCheck.C:41-42`), face weight
+  0.05 (`checkGeometry.C:957`; all three in the installed v2512, opened 2026-12-30).
+- **Three meshes are close to a threshold, and a cell near the threshold is a low cell in two of them.** Non-orthogonality 69.9 of 70: tapered.foil
+  1.00 um (a low cell) and thin section (not a low cell; its worst low cell has 68.2). Skewness 3.96 of 4: FOILR37 refined 1.15 (a low cell).
 - **In every mesh the most skewed cell of all is a low cell**, over 0.1 m from the wing. In 10 of the 19 the least orthogonal cell is a low cell
   too, there or in the core past the tip.
-- Few low cells touch the wing: 2 to 12 a mesh.
+- 2 to 12 low cells a mesh have a face on the wing. Many more are close to it: the next table.
 - OpenFOAM's cell field `faceWeight` was not used. By its source it takes the owner's side of each weight and then the largest with the
   boundary's 1, so a cell on a wall reads 1. The face field was read at the cell's faces instead.
 - `checkMesh` ends with "Failed 2 mesh checks" on all of them: its own cell determinant, which falls with the aspect ratio (section 1), and
   concave cells. No other check failed.
 
-**Is the fine mesh of FR-086 still the same mesh?** Yes. `bash docs/proof/structured-determinant/nodes.sh <folder>` checks 7b8f4d62 out, and both builds
+**How far from the wing are the low cells?** The distance is the shortest one from the cell's centre to the wing's faces (`cells.py`, lines `WALL`). In
+each group: cells, worst non-orthogonality (deg), worst skewness. The last column counts the low cells over 50 degrees and over skewness 1, and gives
+the nearest of them. 50 and 1 are marks for reading this table, not thresholds of OpenFOAM or of the gate.
+
+| fine mesh of FR-086 (example refined 1.3225) | cells | on the wing | within 0.2 mm | within 1 mm | within 10 mm | distance (mm) | over 50 deg, over 1, nearest (mm) |
+|---|---|---|---|---|---|---|---|
+| tip core, aft tenth of the chord | 288 | 10 | 288: 41.2, 0.278 | 288: 41.2, 0.278 | 288: 41.2, 0.278 | 0.00106 to 0.17 | 0, 0 |
+| tip leading-edge corner, past the tip | 80 | 2 | 66: 22.4, 0.464 | 80: 22.5, 0.464 | 80: 22.5, 0.464 | 0.00079 to 0.48 | 0, 0 |
+| tip core, front tenth of the chord | 92 | 0 | 0 | 12: 23.8, 0.454 | 50: 23.8, 0.454 | 0.54 to 91 | 23, 36, 14.7 |
+| over 0.1 m from the wing | 78 | 0 | 0 | 0 | 0 | 101 to 2,662 | 78, 78, 101 |
+| **all** | **538** | **12** | **354: 41.2, 0.464** | **380: 41.2, 0.464** | **418: 41.2, 0.464** | 0.00079 to 2,662 | 101, 114, 14.7 |
+
+- **On the fine mesh of FR-086, 380 of the 538 low cells (71 %) are within 1 mm of the tip cap, 12 of them on it.** By OpenFOAM's own measures these
+  are good cells: the worst non-orthogonality is 41.2 degrees and the worst skewness 0.464.
+- **Every low cell of that mesh that is also poor by OpenFOAM's measures (over 50 degrees or over skewness 1) is over 10 mm from the wall**; the nearest is
+  at 14.7 mm. They are on the line that runs outboard from the tip's leading edge.
+- The CFD lens found the same counts and extremes with a script of its own.
+- **The 10 mm of the second point does not hold on every mesh.** On thin section a low cell of 51 degrees is 1.4 um from the wing. On the five meshes of FOIL1
+  and FOILR37 the nearest poor low cell is 5.6 to 9.7 mm away. On the other 13 it is 13.6 mm or more.
+- Within 1 mm, over all 19 meshes: 70 to 380 low cells, 6 to 71 % of a mesh's low cells; worst non-orthogonality 51 degrees, worst skewness 0.712.
+
+**Does the mesher still make the fine mesh of FR-086?** Yes, bit for bit, on this machine. `bash docs/proof/structured-determinant/nodes.sh <folder>` checks 7b8f4d62 out, and both builds
 write the fine level's case (7 m/s, 3 degrees, salt water at 15 C, `--refine 1.3225`, its bands and iteration limit) and that case's mesh.
 
 | | 7b8f4d62 | today (generator as on `main` at 7096bd77) |
@@ -314,9 +340,10 @@ write the fine level's case (7 m/s, 3 degrees, salt water at 15 C, `--refine 1.3
 | nodes, faces, owners, neighbours, patches | | every one the same, bit for bit; 0 differ |
 | case text (all files) | | the same |
 
-The other mesh is the one that a build of 7b8f4d62 makes on this machine. The polyMesh of the stored run 72db79ae was not found on this machine, so it
-was not opened. Its cell count, worst non-orthogonality (65.5) and worst skewness (3.43) in FR-086's note are those of this mesh. By Ruling
-410 D4 the band of FR-086 applies as measured, and the stored run would be the base of one solve.
+The other mesh was made today, by a build of 7b8f4d62 on this machine. **That the stored run 72db79ae solved on this same mesh is Inferred**: its polyMesh
+was not found on this machine, so it was not opened. Its cell count, worst non-orthogonality (65.5) and worst skewness (3.43) in FR-086's note are those of this mesh. By Ruling
+410 D4 the band of FR-086 applies as measured, and the stored run would be the base of one solve. That band, 3.2 % at order 2 and 6.8 % at order 1,
+is not a bound of known coverage, and under the run's own creep estimate Cd is not quantified ([FR-086](../fr086-grid-study/README.md)).
 
 **Can one solve tell harm from no harm? No, not at the thresholds of the ruling (3.2 and 6.8 % of Cd).** `box.py <folder of nodes.sh> <folder of cells.sh>` gives
 the numbers for the fine mesh.
@@ -326,11 +353,13 @@ the numbers for the fine mesh.
   them the most skewed cells.
 - **The wing's faces in the box cannot carry such a change.** They are 1,248 of 68,659 faces and 0.039 % of the wing's area. To change Cd by
   3.2 % through them alone, the pressure coefficient would have to change by 6.6 on all that faces along the drag, or the shear coefficient
-  by 0.52 on all of the area. In this flow both are of order 1 and 0.01 (Inferred: no stored field was read).
+  by 0.52 on all of the area. In this flow both are of order 1 and 0.01 (Inferred: no stored field was read). A pressure coefficient change of 1 over
+  the whole box is 0.48 % of Cd, against the band of 3.2 % (its caveat is above). That is an estimate of what one solve could show, not of the harm.
 - **What is left is an effect at a distance**, through the tip vortex. It would have to be there at every level: from the medium to the fine level
   the low cells went from 402 to 538 and the smallest D from 0.0046 to 0.0287, and Cd changed by 0.35 % with every cell of the mesh changed. A constant
   error of all three levels is not excluded by that (Inferred).
 - So "under 3.2 %" is the expected result whether these cells do harm or not (Inferred), and by the ruling's own words that result is not proof
   of no harm. A solve of about 7 hours would answer only "do the 80 cells do gross harm".
 
-By Ruling 409 D3 (condition One, last sentence) that means no solve. The CFD lens reads this section first.
+By Ruling 409 D3 (condition One, last sentence) that means no solve. The CFD lens read this section and agreed, and the round ended there.
+**No solve was made, so the harm of the low cells to the drag is not measured.**

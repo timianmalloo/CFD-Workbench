@@ -3,7 +3,7 @@
 # 1. The Core tests build each mesh, print its determinants (<folder>/determinants.txt), and write it as a polyMesh with low-cells.txt. The writer
 #    is a patch (case-writer.patch), applied for this build and taken back after the run: no Core test may write files (tools/store_subset.py).
 # 2. OpenFOAM's checkMesh writes the fields nonOrthoAngle, skewness and faceWeight of each mesh (WSL; two at a time).
-# 3. cells.py reads those fields at the low cells and prints the tables.
+# 3. cells.py reads those fields at the low cells and prints the tables, with the cells' distance to the wing.
 # --reuse: keep the written meshes and the fields that are there. About 45 GB of disk and 30 minutes; the folder stays out of git.
 # CFDW_LEASE_DIR=<folder>: wait while JOIN-HOLD is there, hold SOLVER-BUSY while checkMesh runs, and log both in <folder>/lease.txt.
 # CELLS_ONLY=<start of a check name>: only the meshes of those checks.
