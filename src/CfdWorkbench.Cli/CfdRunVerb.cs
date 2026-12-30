@@ -389,7 +389,7 @@ internal static class CfdRunVerb
         string Backend, string Mesher, int MesherRevision, string SurfaceHash, double AlphaDeg, double SpeedMetersPerSecond, double TemperatureC,
         double SalinityGPerKg, WallTreatmentKind WallTreatment, double FirstLayerHeightMeters, string CaseModelHash, string MeshHash, string RunKey)
     {
-        private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
+        private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, NewLine = "\n", Converters = { new JsonStringEnumConverter() } };
 
         public static CaseIdentity Of(CfdBackendKind backend, TypedCaseModel model) => new(
             backend.ToString(), backend == CfdBackendKind.Su2 ? "none" : model.EffectiveMesh.Mesher.ToString(), TypedCaseModel.MesherRevision(model.EffectiveMesh.Mesher),
