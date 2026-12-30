@@ -15,9 +15,11 @@ WHAT THIS IS NOT. Not a store and not an allocator (class ID-A):
   - the two mails (`decision-request`, `ruling`) go through P4's single writer, `append_mail`
     in coord-mail.py, imported by path (the coord-board.py idiom).
   - the ruling number is read from the register's own headings: `### Ruling NN — <title>` or
-    `## R-n · ...` in docs/notes/rulings.md, the only file this script writes and the only
-    definition site (verify-ruling-citations.py is the gate, and reads the same grammar). A
-    register whose headings none parse is NOT CHECKED: nothing is allocated from it (PACK-P).
+    `## R-n · ...` over every volume of the register (coord_rulings.py), the only definition
+    site (verify-ruling-citations.py is the gate, and reads the same grammar). A register whose
+    headings none parse, or whose volumes are broken, is NOT CHECKED: nothing is allocated (PACK-P).
+    With a register page the ruling goes into the open volume; a volume of 1 MiB or more is
+    closed first and the next one is opened, and every path to commit is printed.
 
 VERBS
   request  --to <owner-session> --options T --evidence T --recommendation T --reversibility T
@@ -56,17 +58,19 @@ for _stream in (sys.stdout, sys.stderr):
             pass
 
 HERE = Path(__file__).resolve().parent
-REGISTER_REL = Path("docs") / "notes" / "rulings.md"
+# repo-local deviation: the register has volumes, read and written through coord_rulings (FR-291), Ruling 409
+sys.path.insert(0, str(HERE))
+import coord_rulings  # noqa: E402
+
+REGISTER_REL = coord_rulings.REGISTER_REL
+CLOSE_AT = 1024 * 1024  # the open volume of this many bytes or more is closed before the next ruling
 REASON = "decision-request"
 FIELDS: Tuple[Tuple[str, str, str], ...] = (
     ("options", "--options", "options"), ("evidence", "--evidence", "evidence"),
     ("recommendation", "--recommendation", "recommendation"),
     ("reversibility", "--reversibility", "reversibility"),
     ("blast_radius", "--blast-radius", "blast radius"))
-# The definition grammar of verify-ruling-citations.py (the gate): `## Ruling n` or `## R-n`, where R-n ends
-# the id (not R-2.3, R-3-4, R-12a). test_coord_decide pins the two to the same numbers (PACK-P, ID-A).
-SHORT = r"R-(\d{1,3})(?!\w|[.-]\d)"
-HEADING = re.compile(r"^#{2,3}[ \t]+(?:Ruling[ \t]+(\d{1,3})\b|" + SHORT + r")(.*)$", re.M)
+HEADING = coord_rulings.HEADING  # one grammar for the writer and the gate (PACK-P, ID-A)
 ANY_HEADING = re.compile(r"^#{2,3}[ \t]+\S", re.M)
 PROVENANCE = re.compile(r"^- request: (\S+)", re.M)
 EXIT_OK, EXIT_REFUSED, EXIT_TERMINAL, EXIT_NOT_CHECKED = 0, 2, 3, 4
@@ -155,12 +159,13 @@ def next_number(rulings: List[Dict[str, Any]]) -> int:
     return max((r["number"] for r in rulings), default=0) + 1
 
 
-def append_ruling(path: Path, number: int, title: str, text: str, request: str, session: str, now: float) -> None:
+def append_ruling(path: Path, number: int, title: str, text: str, request: str, session: str, now: float,
+                  frontmatter: str = REGISTER_FRONTMATTER) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.is_file():
         review_by = _dt.datetime.fromtimestamp(now, tz=_dt.timezone.utc) + _dt.timedelta(days=180)
         with open(path, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(REGISTER_FRONTMATTER.replace("{review_by}", review_by.strftime("%Y-%m-%d")))
+            fh.write(frontmatter.replace("{review_by}", review_by.strftime("%Y-%m-%d")))
     block = "\n### Ruling {} — {}\n\n{}\n\n- request: {} · ruled by: {} · at: {}\n".format(
         number, title, text, request, session, iso_utc(now))
     existing = path.read_bytes()
@@ -168,6 +173,58 @@ def append_ruling(path: Path, number: int, title: str, text: str, request: str, 
         block = "\n" + block
     with open(path, "a", encoding="utf-8", newline="\n") as fh:
         fh.write(block)
+
+
+def volume_frontmatter(number: int) -> str:
+    return """---
+id: rulings-{0}
+title: "Rulings, volume {0} — the Owner seat's numbered decisions"
+type: doc
+status: accepted
+owner: "@owner"
+phase: "coordination"
+tags: [coordination, owner-review, rulings, register]
+links:
+  - {{ to: rulings, rel: relates-to }}
+review-by: "{{review_by}}"
+review-suggested: []
+summary: >-
+  Volume {0} of the ruling register. The register page lists the volumes. Written only by `coord decide rule`.
+---
+
+# Rulings, volume {0}
+
+One heading, one decision. A ruling is never edited in place: a later ruling supersedes it in
+prose and cites it. Each block carries the decision request it answered and who ruled.
+""".format(number)
+
+
+def open_next_volume(repo: Path, number: int, title: str, text: str, request: str, session: str,
+                     now: float) -> Tuple[Path, List[str]]:
+    """Closes the open volume and writes the ruling into the next one: the new file first, then the page in one
+    step. Stopped between the two, the new file is unlisted and every reader is red (RULINGS-UNLISTED)."""
+    page = repo / coord_rulings.PAGE_REL
+    body = page.read_bytes().decode("utf-8")
+    old = coord_rulings.parse_page(body)[-1]
+    data = (repo / old.file).read_bytes()
+    last = max(int(m.group(1) or m.group(2)) for m in HEADING.finditer(data.decode("utf-8")))
+    closed = old._replace(last=last, state="closed", line=coord_rulings.first_line_of(data),
+                          seal=coord_rulings.seal_of(data))
+    new = coord_rulings.Row(old.volume + 1, coord_rulings.volume_rel(old.volume + 1), number, None, "open", None, "")
+    found = coord_rulings.ROW.findall(body)
+    links = list(re.finditer(r"^  - \{ to: [^\n]*\}\n", body, re.M))
+    if not found or not links:
+        raise coord_rulings.RegisterError("RULINGS-PAGE", "{} has no row or no link to extend".format(
+            coord_rulings.PAGE_REL.as_posix()))
+    at = links[-1].end()
+    body = body[:at] + "  - {{ to: rulings-{}, rel: relates-to }}\n".format(new.volume) + body[at:]
+    body = body.replace(found[-1], coord_rulings.render_row(closed) + "\n" + coord_rulings.render_row(new))
+    target = repo / new.file
+    append_ruling(target, number, title, text, request, session, now, volume_frontmatter(new.volume))
+    staged = page.with_name(page.name + ".tmp")
+    staged.write_bytes(body.encode("utf-8"))
+    os.replace(staged, page)
+    return target, [old.file, new.file, coord_rulings.PAGE_REL.as_posix()]
 
 
 # --- shared plumbing --------------------------------------------------------------------------
@@ -285,6 +342,7 @@ def cmd_request(args: argparse.Namespace, core: Any, mail: Any, core_path: Path,
 
 def cmd_rule(args: argparse.Namespace, core: Any, mail: Any, core_path: Path, root: Path, repo: Path, session: str) -> int:
     register = _register_path(repo, args.register)
+    paged = (repo / coord_rulings.PAGE_REL).is_file()
     if register is None:
         return refuse("COORD-RULING-REGISTER", "--register must resolve inside the repository: {}".format(args.register),
                       "the register is a tracked file (class register); a ruling written elsewhere defines nothing",
@@ -293,14 +351,35 @@ def cmd_rule(args: argparse.Namespace, core: Any, mail: Any, core_path: Path, ro
     if not title or not text:
         return refuse("COORD-RULING-INCOMPLETE", "a ruling needs --title and --text",
                       "a heading with no text is a number with a reputation", "rule <n> --title T --text T --request <id>")
+    try:
+        found = coord_rulings.volumes(repo)
+    except coord_rulings.RegisterError as exc:
+        return refuse("COORD-RULING-NOT-CHECKED", str(exc), "a number counted over a part of the register can be given"
+                      " twice", "repair the register, then rule again", exit_code=EXIT_NOT_CHECKED)
+    if args.register and paged and register in [v.path.resolve() for v in found]:
+        return refuse("COORD-RULING-REGISTER", "--register names a volume of the register: {}".format(args.register),
+                      "the page decides which volume is open", "omit --register")
+    if args.register and register != (repo / REGISTER_REL).resolve():
+        counted = [register]  # a register of its own, outside the volumes
+    else:
+        counted = [v.path for v in found]
+        register = counted[-1].resolve() if counted else register
     unread = unread_headings(register)
     if unread:
         return refuse("COORD-RULING-NOT-CHECKED", "{} has {} heading(s) and none is a ruling (`## Ruling n` or `## R-n`)"
                       .format(register, unread),
                       "an unread register is not an empty one; allocating from it would collide (class PACK-P)",
                       "write the register's headings as `## R-n` or `### Ruling n — <title>`", exit_code=EXIT_NOT_CHECKED)
-    rulings = parse_register(register)
+    rulings = [r for path in counted for r in parse_register(path)]
     expected = next_number(rulings)
+    if not args.register:
+        verifier = _load_by_path("verify_ruling_citations_for_decide", HERE / "verify-ruling-citations.py")
+        cited = max(verifier.citations(repo), default=0)
+        if cited >= expected:
+            return refuse("COORD-RULING-NOT-CHECKED", "the next number is {} and a text cites Ruling {}".format(
+                expected, cited), "a volume that was removed with its row would have its numbers given again",
+                          "restore the missing rulings, or correct the text that cites a number before it is ruled",
+                          exit_code=EXIT_NOT_CHECKED)
     if args.number == "next":
         number = expected
     else:
@@ -335,7 +414,16 @@ def cmd_rule(args: argparse.Namespace, core: Any, mail: Any, core_path: Path, ro
                       "reviewer != author (D6); the Owner never clears its own veto",
                       "rule from the Owner or coordinator session (export AGENT_SESSION=<owner>)")
     now = time.time()
-    append_ruling(register, number, title, text, args.request, session, now)
+    commit: List[str] = []
+    if paged and counted[-1] == found[-1].path and register.stat().st_size >= CLOSE_AT:
+        try:
+            register, commit = open_next_volume(repo, number, title, text, args.request, session, now)
+        except coord_rulings.RegisterError as exc:
+            return refuse("COORD-RULING-NOT-CHECKED", str(exc), "the next volume cannot be listed",
+                          "repair the register page, then rule again", exit_code=EXIT_NOT_CHECKED)
+    else:
+        append_ruling(register, number, title, text, args.request, session, now)
+    written = register.relative_to(repo.resolve()).as_posix()
     resolution = "Ruling {}".format(number)
     child = _run_core(core_path, root, "request", "resolve", args.request, "--resolution", resolution)
     if child.returncode != 0:
@@ -349,13 +437,18 @@ def cmd_rule(args: argparse.Namespace, core: Any, mail: Any, core_path: Path, ro
     heading = "{} — {}".format(resolution, title)
     body = heading + "\n" + text
     if len(body.encode("utf-8")) > mail.BODY_MAX_BYTES:
-        body = heading + "\n(the text is in {})".format(REGISTER_REL.as_posix())
+        body = heading + "\n(the text is in {})".format(written)
     sent = _send(mail, root, session, {"to": requester, "kind": "ruling", "body": body, "ref": args.request})
     print("note: the ruling is written but not committed; a join refuses while it sits uncommitted in "
           "the primary (COORD-JOIN-DIRTY-PRIMARY) - commit it before the next conductor-join",
           file=sys.stderr)
-    print(json.dumps({"ruling": number, "title": title, "request": args.request, "resolution": resolution,
-                      "mail": sent, "register": str(register)}, sort_keys=True))
+    record = {"ruling": number, "title": title, "request": args.request, "resolution": resolution,
+              "mail": sent, "register": str(register)}
+    if commit:
+        record["commit"] = commit
+        print("note: a new volume is open. Commit {} - and run docs-graph.py derive and render-markdown.py before the"
+              " next check-docs".format(", ".join(commit)), file=sys.stderr)
+    print(json.dumps(record, sort_keys=True))
     return EXIT_OK
 
 
@@ -381,9 +474,17 @@ def cmd_list(args: argparse.Namespace, core: Any, root: Path, repo: Path) -> int
     else:
         not_checked.append("NOT CHECKED — no requests store at {}".format(store))
     register = _register_path(repo, args.register) or (repo / REGISTER_REL)
-    rulings = parse_register(register) if register.is_file() else None
-    if rulings is None:
-        not_checked.append("NOT CHECKED — no register at {}".format(register))
+    rulings, listed = None, str(register)
+    try:
+        found = coord_rulings.volumes(repo) if register == (repo / REGISTER_REL).resolve() else []
+        counted = [v.path for v in found] or ([register] if register.is_file() else [])
+        if counted:
+            rulings = [r for path in counted for r in parse_register(path)]
+            listed = ", ".join(str(path.resolve()) for path in counted)
+        else:
+            not_checked.append("NOT CHECKED — no register at {}".format(register))
+    except coord_rulings.RegisterError as exc:
+        not_checked.append("NOT CHECKED — {}".format(exc))
     if args.json:
         payload = {"open": None if open_rows is None else [
             {"id": r["id"], "from": r.get("from"), "to": r.get("to"), "status": r.get("status"),
@@ -400,7 +501,7 @@ def cmd_list(args: argparse.Namespace, core: Any, root: Path, repo: Path) -> int
                 str(r.get("id", ""))[:30], str(r.get("status", ""))[:9], r.get("from", ""), r.get("to", ""),
                 _deadline_text(r, now), str(r.get("text", ""))[:80]))
     if rulings is not None:
-        print("{} ruling(s) in {}".format(len(rulings), register))
+        print("{} ruling(s) in {}".format(len(rulings), listed))
         for r in rulings:
             print("  Ruling {:<4} {:<60} request: {}".format(r["number"], r["title"][:60], r["request"] or "not recorded"))
     return EXIT_OK
