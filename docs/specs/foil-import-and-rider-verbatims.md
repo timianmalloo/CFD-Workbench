@@ -20,7 +20,7 @@ summary: >-
   Three-layer specification of (1) import of a foil from STL, PLY, 3MF, 3DM and STEP into FoilDSL and two new exports,
   (2) alignment and fitting of a 3D scan taken on the metrology jig, and (3) rider notes tied to a foil. FoilDSL stays
   the only geometry authority. An import within 10 micrometres is a conversion; above that it is a draft or is not
-  held yet, and the person may take it up as a new shape, or it does not fit, and names its limit. Rider notes have one authority on this computer, erasure that wins everywhere,
+  held, names its limit, and the person may take the fit up as a new shape. Rider notes have one authority on this computer, erasure that wins everywhere,
   and leave for a language model only per rider and per send.
 ---
 
@@ -87,7 +87,7 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 
 ### Core scenario
 
-1. **Import (Increment 1).** The designer imports a file. The app checks size, unit and shape, fits FoilDSL and shows the largest distance between file and result. At 10 micrometres or less it is a conversion. Above that it is a draft or is not held yet, and the designer may take it up as a new shape; or it does not fit, and names its limit.
+1. **Import (Increment 1).** The designer imports a file. The app checks size, unit and shape, fits FoilDSL and shows the largest distance between file and result. At 10 micrometres or less it is a conversion. Above that it is a draft or is not held, and names its limit; the designer may take the fit up as a new shape.
 2. **Scan (Increment 2).** The designer drops a scan taken on the jig. The app checks the length against the jig, removes the jig, aligns the wing, shows the difference between the two halves, and fits. The result is a draft.
 3. **Rider notes (Increment 3).** The designer adds a note with the date of the session and the rider, or pastes notes from a chat. The app removes the private items that it can find, says what it cannot find, and saves. Later the designer searches, asks a model with consent, or erases.
 
@@ -176,7 +176,7 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 - **When a limit of the product and a limit of the language stop the fit together,** the result names both, and the words wait for a measurement (Ruling 408 D2). The fit goes on past the limit of the product, *for the measure only*, up to the limit of the language: there the language refuses each further step, or a further step no longer lowers `d`. *Does not fit* is said only if `d` is still above 0.010 mm there. Otherwise the words are *Not held yet*, also when the fit stops at its own cap before it gets there. A verdict on the language that was not measured is never shown.
 - **What "past the limit of the product" means for the person.** The shape of that fit is not certified. It is not offered as certified, and it is not offered to be taken up. It is used for one number alone, shown as *{d} mm at the limit of the language*. The `d` of the result stays the one of the last fit before the refusal.
 - *Provisional, no ruling settles it:* if two limits stop the fit together and the code of the product limit is not on the list *Admitted and not built*, the words *Not held yet* are not used, because that list is closed. The *Draft* line applies and names both limits.
-- **Not held: nothing is analysed before the person takes the fit up** (Ruling 408 D2). A foil that is *not held yet* may be taken up as a new shape when its `d` was measured, by the same act and with the same source line as a draft. Until that act there is no analysis, the file stays as it was, and the project is unchanged. A foil that *does not fit* cannot be taken up.
+- **Not held: nothing is analysed before the person takes the fit up** (Ruling 408 D2). A foil that is *not held yet* or *does not fit* may be taken up as a new shape when its `d` was measured, by the same act and with the same source line as a draft. Until that act there is no analysis, the file stays as it was, and the project is unchanged.
 - **No measured `d`, no take-up.** A result that is not measured shows no distance and cannot be taken up.
 - **What is taken up must itself certify.** It is the last fit that the parser and the assessment both accept, with the `d` that was measured on that same fit. *Provisional, no ruling settles it:* if no fit was accepted, the result says *Nothing to take up yet*, and the act is not offered, also when a `d` was measured past the limit of the product.
 
@@ -298,7 +298,7 @@ A twist axis and rational weights have no code either. A shape that needs one me
 - **AC-1.8 (spike: `SPIKE-STEP-IMPORT-NURBS`)** **Given** one STEP file each from Fusion, Rhino and SolidWorks **When** it is imported **Then** it gives an outcome of the table, or a refusal that names the part of the file that is not supported.
 - **AC-1.9 (spike: `SPIKE-3DM-IMPORT`)** **Given** a 3DM file with trims, two bodies, a tip cap and a bent-up tip **When** it is imported **Then** it follows the body rules of the architecture. The library for 3DM has no closest-point or loft function (FI-E19), so the method is unproven.
 - **AC-1.10 (round trip; spikes: `SPIKE-3DM-IMPORT`, `SPIKE-CAD-02`)** **Given** a wing exported to 3DM and to STEP **When** each file is imported again **Then** `d` against the file is at most 0.010 mm and its trailing-edge part at most 0.005 mm, the two limits of the export gate (FI-E20, FI-E21).
-- **AC-1.11 (not held: taken up only by an act)** **Given** the fixture of each row of *Admitted and not built* **When** its result is shown and the person does nothing more **Then** no view and no command of the console offers an analysis of it, and the project file is unchanged byte for byte. **When** the person chooses *Take up as a new shape* **Then** a new design exists, the assessment accepts it, its distance to the file is the `d` of its source line, and that line names the limit as in AC-1.3. **Given** a foil that *does not fit*, or a result with no measured `d`, **Then** *Take up as a new shape* is not offered. Red for: a take-up without an act; a source line without `d` or without the limit; a take-up with no measured `d`; an analysis before the act; the word *converted* or *conversion* for the new design.
+- **AC-1.11 (not held: taken up only by an act)** **Given** each fixture that is not held: the one of each row of *Admitted and not built*, and a foil whose section side folds back **When** its result is shown and the person does nothing more **Then** no view and no command of the console offers an analysis of it, and the project file is unchanged byte for byte. **When** the person chooses *Take up as a new shape* **Then** a new design exists, the assessment accepts it, its distance to the file is the `d` of its source line, and that line names the limit as in AC-1.3. **Given** a result with no measured `d` **Then** *Take up as a new shape* is not offered. Red for: a take-up without an act; a source line without `d` or without the limit; a take-up with no measured `d`; an analysis before the act; the word *converted* or *conversion* for the new design.
 - **AC-1.12 (product limit)** **Given** the fixture of each row of *Admitted and not built* **When** the fit is stopped by the code of that row alone **Then** the result reads *Not held yet, product limit*, with `d` and its place. Red when any sentence of the result says that FoilDSL cannot hold the foil, or when it reads *Does not fit*.
 - **AC-1.13 (language limit)** **Given** a foil whose section side folds back over the chord by more than 0.010 mm **When** the fit ends **Then** the result reads *Does not fit* with its `d`, and names a **limit of the language**. Red when it names a limit of the product, or no limit.
 - **AC-1.14 (record)** **Given** a foil that is not held **When** its result is shown, and the same file is imported a second time **Then** exactly one expressiveness record exists for it, with its file kind, its code, and `d` with its place, and it holds no path and no name. A record without a code is refused by the writer and fails this test.
@@ -535,7 +535,7 @@ Increments 1 and 2: no model. Increment 3: notes, cleaning, search and erase are
 | Is this a scan? | Yes, on the jig · Yes, without the jig · No, made in CAD | Yes, on the jig, when three marks are found | without the jig, pitch and twist stay unchecked; a scan is always a draft |
 | The halves differ. Which shape? | **Average** · Starboard · Port | Average | FoilDSL has one half and mirrors it; the distance to both halves is shown for each choice |
 | Which body? | list with sizes | the one with the largest span | the others are left out |
-| What to do with the fit? (a draft, or a foil *not held yet*) | Take up as a new shape · **Keep looking** · Discard | none; the distance and the limit are shown first | only the first changes the project; it is not offered when nothing certifies or `d` was not measured |
+| What to do with the fit? (a draft, or a foil that is not held) | Take up as a new shape · **Keep looking** · Discard | none; the distance and the limit are shown first | only the first changes the project; it is not offered when nothing certifies or `d` was not measured |
 | Did this rider agree to be recorded? | Yes, this rider agreed · Cancel | none; the person must answer | without *Yes* the rider is not saved |
 | May this rider's notes go to a model? | **No** · Yes, this rider agreed | No | *No* leaves them out of every request |
 
@@ -569,7 +569,7 @@ flowchart TD
   scan -->|no| fit["Fit and measure; Cancel is possible"]
   fit -->|Cancel| can([Nothing changed])
   fit -->|cannot be cut, or not measured| nc(["The station that cannot be cut, or why there is no distance; Choose another file"])
-  fit -->|does not fit| nf(["Does not fit: the kind of limit, its name and d; Choose another file"])
+  fit -->|does not fit| nf["Does not fit: the kind of limit, its name and d"] --> dq
   fit -->|not held yet| nh["Not held yet: the kind of limit, its name and d"] --> dq
   fit -->|done| out{Outcome}
   out -->|conversion| as[Import as]
@@ -607,12 +607,12 @@ flowchart TD
   sym -->|no| root[Mark the covered root as interpolated]
   root --> fit[Fit and measure both halves]
   fit -->|cannot be cut, or not measured| nc["The station that cannot be cut, for example a hole at the nose, or why there is no distance"] --> nx[Try another symmetry choice, another file, or cancel]
-  fit -->|does not fit| nf["Does not fit: the kind of limit, its name and d"] --> nx
+  fit -->|does not fit| nf["Does not fit: the kind of limit, its name and d"] --> dr
   fit -->|not held yet| dr
   nx -->|symmetry| q
   nx -->|another file| back
   nx -->|cancel| can
-  fit -->|done| dr(["Draft or Not held yet: continue at the question of F1, What to do with the fit?"])
+  fit -->|done| dr(["Draft, Not held yet or Does not fit: continue at the question of F1, What to do with the fit?"])
 ```
 
 **F3. Add or paste a rider note (Increment 3).**
