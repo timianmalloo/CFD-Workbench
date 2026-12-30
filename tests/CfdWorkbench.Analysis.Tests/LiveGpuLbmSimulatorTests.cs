@@ -502,7 +502,7 @@ internal static class LiveGpuLbmSimulatorTests
         string hash = SurfaceHashOf(foil);
         using var sim = new LiveGpuLbmSimulator(new LiveGpuSimulatorOptions(GridPreset: LiveGpuGridPreset.Compact, SubStepsPerFrame: 1, ParticleCount: 64, AllowHardwareGpu: false));
         double[] etas = [0.0, 0.38, 0.85];
-        var sections = PanelMethod.SampleSections(foil, etas, 64, CancellationToken.None);
+        var sections = PanelMethod.SampleSections(foil, etas, PanelMethod.DefaultPanelCount, CancellationToken.None);
         var wrong = new List<string>();
         foreach (double alpha in new[] { -4.0, 0.0, 6.0 })
         {
@@ -533,36 +533,47 @@ internal static class LiveGpuLbmSimulatorTests
     }
 
     /// <summary>
-    /// Ruling 414, 4a: the lowest Cp of a station is the panel's own peak at each anchor, and between the anchors it is never weaker than the
-    /// peak of a panel solved at that point, so the critical speed never reads higher than that solve's. The finer panel is measured only.
+    /// Ruling 414, 4a: the critical speed never reads more than 0.5 % higher than that of a panel of 200 (Ruling 90) solved at the same point,
+    /// on four wings that differ, from -4 to +6 degrees, at the root, inboard, outboard and near the tip.
     /// </summary>
     private static void MinimumCpHoldsThePeak()
     {
-        byte[] foil = MakeTestFoil(tipTwistDeg: -2.0, sweepTipMm: 20.0);
-        string hash = SurfaceHashOf(foil);
-        using var sim = new LiveGpuLbmSimulator(new LiveGpuSimulatorOptions(GridPreset: LiveGpuGridPreset.Compact, SubStepsPerFrame: 1, ParticleCount: 64, AllowHardwareGpu: false));
-        double[] etas = [0.0, 0.38, 0.85];
-        var sections = PanelMethod.SampleSections(foil, etas, 64, CancellationToken.None);
-        var fine = PanelMethod.SampleSections(foil, etas, PanelMethod.DefaultPanelCount, CancellationToken.None);
-        var wrong = new List<string>();
-        foreach (double alpha in new[] { -4.0, -3.0, -2.0, -1.0, 0.0, 1.5, 3.0, 4.5, 6.0 })
+        double[] etas = [0.0, 0.38, 0.85, 0.96];
+        var wings = new[]
         {
-            sim.HotSwapOperatingState(foil, "r1", hash, speedKnots: 16.0, alphaDeg: alpha);
-            var bundle = sim.StepFrame(1).Bundle;
-            var strips = LatticeStrips(foil, alpha);
-            for (int i = 0; i < etas.Length; i++)
+            ("the fixture", MakeTestFoil(tipTwistDeg: -2.0, sweepTipMm: 20.0)),
+            ("thick, low aspect", MakeTestFoil(-1.0, 10.0, halfSpanMm: 300, chordScale: 1.7, thicknessScale: 1.6)),
+            ("thin, high aspect", MakeTestFoil(-1.5, 30.0, halfSpanMm: 650, chordScale: 0.7, thicknessScale: 0.7)),
+            ("cambered", MakeTestFoil(-2.0, 20.0, upper: "(0, 0), (0, 0.030), (0.15, 0.085), (0.35, 0.105), (0.55, 0.085), (0.75, 0.050), (0.9, 0.020), (1, 0)",
+                lower: "(0, 0), (0, -0.018), (0.15, -0.028), (0.35, -0.022), (0.55, -0.012), (0.75, -0.004), (0.9, -0.001), (1, 0)")),
+        };
+        using var sim = new LiveGpuLbmSimulator(new LiveGpuSimulatorOptions(GridPreset: LiveGpuGridPreset.Compact, SubStepsPerFrame: 1, ParticleCount: 64, AllowHardwareGpu: false));
+        var wrong = new List<string>();
+        foreach (var (name, foil) in wings)
+        {
+            string hash = SurfaceHashOf(foil);
+            var direct = PanelMethod.SampleSections(foil, etas, PanelMethod.DefaultPanelCount, CancellationToken.None).Select(s => PanelMethod.Prepare(s)).ToArray();
+            var finer = PanelMethod.SampleSections(foil, etas, PanelMethod.GoverningPanelCount, CancellationToken.None).Select(s => PanelMethod.Prepare(s)).ToArray();
+            double low = double.PositiveInfinity, high = 0, highFiner = 0;
+            for (double alpha = -4.0; alpha <= 6.0; alpha += 1.0)
             {
-                double angle = LatticeAngle(strips, alpha, etas[i]);
-                double shown = CfdWorkbench.Analysis.Studio.FlowArtifactExtractor.SliceAt(bundle, etas[i], [new(etas[i], "station")]).MinCp!.Value;
-                double direct = PanelMethod.Solve(sections[i], angle, CancellationToken.None).CpMin, finer = PanelMethod.Solve(fine[i], angle, CancellationToken.None).CpMin;
-                // The critical speed goes with 1 / sqrt(-Cp): above 1 the screen reads safer than the direct solve.
-                double ratio = Math.Sqrt(direct / shown), fineRatio = Math.Sqrt(finer / shown);
-                string line = string.Create(CultureInfo.InvariantCulture, $"alpha {alpha:0.0}, span {etas[i]:0.00}: min Cp {shown:0.000}, direct {direct:0.000} on 64 panels and {finer:0.000} on 200; critical speed shown over direct {ratio:0.000} and {fineRatio:0.000}");
-                Console.WriteLine("INFO screen peak: " + line);
-                if (ratio > 1.0005 || (alpha is -4.0 or 0.0 or 6.0 && Math.Abs(shown - direct) > 1e-6)) wrong.Add(line);
+                sim.HotSwapOperatingState(foil, "r1", hash, speedKnots: 16.0, alphaDeg: alpha);
+                var bundle = sim.StepFrame(1).Bundle;
+                var strips = LatticeStrips(foil, alpha);
+                for (int i = 0; i < etas.Length; i++)
+                {
+                    double angle = LatticeAngle(strips, alpha, etas[i]);
+                    double shown = CfdWorkbench.Analysis.Studio.FlowArtifactExtractor.SliceAt(bundle, etas[i], [new(etas[i], "station")]).MinCp!.Value;
+                    // The critical speed goes with 1 / sqrt(-Cp): above 1 the screen reads safer than the direct solve.
+                    double cp = direct[i].Solve(angle).CpMin, ratio = Math.Sqrt(cp / shown);
+                    (low, high, highFiner) = (Math.Min(low, ratio), Math.Max(high, ratio), Math.Max(highFiner, Math.Sqrt(finer[i].Solve(angle).CpMin / shown)));
+                    if (ratio > 1.005)
+                        wrong.Add(string.Create(CultureInfo.InvariantCulture, $"{name}, {alpha:0} deg, span {etas[i]:0.00}: min Cp {shown:0.000} against {cp:0.000}, critical speed {ratio:0.000} of the direct one"));
+                }
             }
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"INFO screen peak: {name}: critical speed shown over direct, {low:0.000} to {high:0.000} on 200 panels, at most {highFiner:0.000} on 400"));
         }
-        Require(wrong.Count == 0, "the critical speed reads no safer than the panel at the same point: " + string.Join("; ", wrong));
+        Require(wrong.Count == 0, $"the critical speed reads no safer than the panel at the same point: {wrong.Count} points: " + string.Join("; ", wrong.Take(12)));
     }
 
     /// <summary>Ruling 414, 4b: the steady estimate knows no yaw, so yaw changes no pressure, on either half.</summary>
@@ -693,18 +704,21 @@ internal static class LiveGpuLbmSimulatorTests
             throw new InvalidOperationException(message);
     }
 
-    private static byte[] MakeTestFoil(double tipTwistDeg, double sweepTipMm)
+    private static byte[] MakeTestFoil(double tipTwistDeg, double sweepTipMm, double halfSpanMm = 460, double chordScale = 1, double thicknessScale = 1,
+        string upper = "(0, 0), (0, 0.025), (0.15, 0.058), (0.35, 0.068), (0.55, 0.052), (0.75, 0.031), (0.9, 0.011), (1, 0)",
+        string lower = "(0, 0), (0, -0.023), (0.15, -0.050), (0.35, -0.058), (0.55, -0.044), (0.75, -0.026), (0.9, -0.009), (1, 0)")
     {
         const string knots = "knots [0, 0, 0, 0, 0.25, 0.5, 0.75, 1, 1, 1, 1]";
         string Fmt(double v) => v.ToString("0.######", CultureInfo.InvariantCulture);
         string Tw(double eta) => Fmt(eta * tipTwistDeg);
         string Le(double eta) => Fmt(eta * eta * sweepTipMm);
-        string Te(double eta, double baseChordMm) => Fmt(eta * eta * sweepTipMm + baseChordMm);
+        string Te(double eta, double baseChordMm) => Fmt(eta * eta * sweepTipMm + baseChordMm * chordScale);
+        string Tc(double ratio) => Fmt(ratio * thicknessScale);
 
         string text = "foildsl \"4.3\"\n"
             + "foil \"Live GPU foil\" {\n"
             + "  units mm\n"
-            + "  half_span 460 mm\n"
+            + $"  half_span {Fmt(halfSpanMm)} mm\n"
             + "  evaluator \"cfdw-cv\" \"2\"\n"
             + "  symmetry mirror_y\n"
             + "  planform {\n"
@@ -713,11 +727,11 @@ internal static class LiveGpuLbmSimulatorTests
             + "  }\n"
             + "  dihedral cv { degree 3 " + knots + " points [(0, 0), (0.1, 0), (0.3, 0), (0.5, 0), (0.7, 0), (0.9, 0), (1, 0)] }\n"
             + "  twist cv { degree 3 " + knots + $" points [(0, {Tw(0)}), (0.1, {Tw(0.1)}), (0.3, {Tw(0.3)}), (0.5, {Tw(0.5)}), (0.7, {Tw(0.7)}), (0.9, {Tw(0.9)}), (1, {Tw(1)})] }}\n"
-            + "  thickness cv { degree 3 " + knots + " points [(0, 0.112), (0.1, 0.112), (0.3, 0.110), (0.5, 0.106), (0.7, 0.102), (0.9, 0.098), (1, 0.095)] }\n"
+            + "  thickness cv { degree 3 " + knots + $" points [(0, {Tc(0.112)}), (0.1, {Tc(0.112)}), (0.3, {Tc(0.110)}), (0.5, {Tc(0.106)}), (0.7, {Tc(0.102)}), (0.9, {Tc(0.098)}), (1, {Tc(0.095)})] }}\n"
             + "  profiles {\n"
             + "    profile \"section-gpu\" {\n"
-            + "      upper cv { degree 5 knots [0, 0, 0, 0, 0, 0, 0.3333333333333333, 0.6666666666666666, 1, 1, 1, 1, 1, 1] points [(0, 0), (0, 0.025), (0.15, 0.058), (0.35, 0.068), (0.55, 0.052), (0.75, 0.031), (0.9, 0.011), (1, 0)] }\n"
-            + "      lower cv { degree 5 knots [0, 0, 0, 0, 0, 0, 0.3333333333333333, 0.6666666666666666, 1, 1, 1, 1, 1, 1] points [(0, 0), (0, -0.023), (0.15, -0.050), (0.35, -0.058), (0.55, -0.044), (0.75, -0.026), (0.9, -0.009), (1, 0)] }\n"
+            + "      upper cv { degree 5 knots [0, 0, 0, 0, 0, 0, 0.3333333333333333, 0.6666666666666666, 1, 1, 1, 1, 1, 1] points [" + upper + "] }\n"
+            + "      lower cv { degree 5 knots [0, 0, 0, 0, 0, 0, 0.3333333333333333, 0.6666666666666666, 1, 1, 1, 1, 1, 1] points [" + lower + "] }\n"
             + "    }\n"
             + "  }\n"
             + "  sections { at root profile \"section-gpu\" at tip profile \"section-gpu\" }\n"

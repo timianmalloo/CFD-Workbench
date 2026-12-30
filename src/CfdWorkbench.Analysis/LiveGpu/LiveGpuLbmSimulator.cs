@@ -1527,14 +1527,17 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         var reference = wingMethod.Reference(foilDslBytes);
         var vlmSections = Placement.Sections(foilDslBytes, wingMethod.Settings.SectionEtas!, wingMethod.Settings.SectionXs!, cancellation);
         var posEtas = vox.PositiveDisplayEtas;
-        var panelSections = PanelMethod.SampleSections(foilDslBytes, posEtas, 64, cancellation);
+        // One matrix for each station, solved at the three anchors. 200 panels (Ruling 90): 64 read the peak at the nose too weak.
+        var panelSections = PanelMethod.SampleSections(foilDslBytes, posEtas, PanelMethod.DefaultPanelCount, cancellation);
+        var panels = new PanelMethod.Prepared[posEtas.Length];
+        Parallel.For(0, panels.Length, new ParallelOptions { CancellationToken = cancellation }, i => panels[i] = PanelMethod.Prepare(panelSections[i], cancellation));
         var chordXs = Placement.ChordGrid(WingVoxelizer3D.SurfaceChordSampleCount);
 
         // Solve coupled 3D VLM + 2D Panel at 3 anchor angles (-4 deg, 0 deg, +6 deg) once per geometry change
         // so live AoA / speed scrubbing updates in < 0.1 ms with zero section re-sampling.
-        var anchorNeg4 = SolveAnchorState(foilDslBytes, wingMethod, reference.SRef, reference.BRef, vlmSections, panelSections, posEtas, chordXs, refSpeedMps, q, depthMeters, -4.0, water, includeViscousCoupling: false, cancellation);
-        var anchorZero = SolveAnchorState(foilDslBytes, wingMethod, reference.SRef, reference.BRef, vlmSections, panelSections, posEtas, chordXs, refSpeedMps, q, depthMeters, 0.0, water, includeViscousCoupling: true, cancellation);
-        var anchorPos6 = SolveAnchorState(foilDslBytes, wingMethod, reference.SRef, reference.BRef, vlmSections, panelSections, posEtas, chordXs, refSpeedMps, q, depthMeters, 6.0, water, includeViscousCoupling: true, cancellation);
+        var anchorNeg4 = SolveAnchorState(foilDslBytes, wingMethod, reference.SRef, reference.BRef, vlmSections, panels, posEtas, chordXs, refSpeedMps, q, depthMeters, -4.0, water, includeViscousCoupling: false, cancellation);
+        var anchorZero = SolveAnchorState(foilDslBytes, wingMethod, reference.SRef, reference.BRef, vlmSections, panels, posEtas, chordXs, refSpeedMps, q, depthMeters, 0.0, water, includeViscousCoupling: true, cancellation);
+        var anchorPos6 = SolveAnchorState(foilDslBytes, wingMethod, reference.SRef, reference.BRef, vlmSections, panels, posEtas, chordXs, refSpeedMps, q, depthMeters, 6.0, water, includeViscousCoupling: true, cancellation);
 
         return new GeometryAeroBasis(refSpeedMps, water.Nu, anchorNeg4, anchorZero, anchorPos6);
     }
@@ -1545,7 +1548,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         double sRef,
         double bRef,
         IReadOnlyList<SectionSample> vlmSections,
-        IReadOnlyList<SectionSample> panelSections,
+        PanelMethod.Prepared[] panels,
         double[] posEtas,
         IReadOnlyList<double> chordXs,
         double speedMps,
@@ -1583,15 +1586,15 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         var panelResults = new PanelResult[posEtas.Length];
         for (int i = 0; i < posEtas.Length; i++)
         {
-            panelResults[i] = PanelMethod.Solve(panelSections[i], starboardStrips.MinBy(s => Math.Abs(s.Eta - posEtas[i]))!.AlphaEff, cancellation);
+            panelResults[i] = panels[i].Solve(starboardStrips.MinBy(s => Math.Abs(s.Eta - posEtas[i]))!.AlphaEff, cancellation);
         }
 
         var panelCp = new double[WingVoxelizer3D.SurfaceProbeCount];
         var reRatioByEta = new double[WingVoxelizer3D.DisplayEtas.Length];
         var localClByEta = new double[WingVoxelizer3D.DisplayEtas.Length];
         var alphaEffByEta = new double[WingVoxelizer3D.DisplayEtas.Length];
-        var peakUpper = new double[WingVoxelizer3D.DisplayEtas.Length];
-        var peakLower = new double[WingVoxelizer3D.DisplayEtas.Length];
+        var nodeCpUpper = new double[WingVoxelizer3D.DisplayEtas.Length][];
+        var nodeCpLower = new double[WingVoxelizer3D.DisplayEtas.Length][];
 
         for (int eIdx = 0; eIdx < WingVoxelizer3D.DisplayEtas.Length; eIdx++)
         {
@@ -1603,8 +1606,8 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
             reRatioByEta[eIdx] = Math.Max(0.01, nearestStrip.Chord);
             localClByEta[eIdx] = nearestStrip.ClLocal;
             alphaEffByEta[eIdx] = nearestStrip.AlphaEff;
-            peakUpper[eIdx] = Peak(pRes.Upper.Skip(PanelMethod.CpMinTrailingEdgePanelsPerSide));
-            peakLower[eIdx] = Peak(pRes.Lower.SkipLast(PanelMethod.CpMinTrailingEdgePanelsPerSide));
+            nodeCpUpper[eIdx] = [.. pRes.Upper.Skip(PanelMethod.CpMinTrailingEdgePanelsPerSide).Select(p => p.Cp)];
+            nodeCpLower[eIdx] = [.. pRes.Lower.SkipLast(PanelMethod.CpMinTrailingEdgePanelsPerSide).Select(p => p.Cp)];
 
             for (int c = 0; c < chordXs.Count; c++)
             {
@@ -1616,10 +1619,18 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
 
         double tipGammaUnit = Math.Max(0.015, starboardStrips.Max(s => Math.Abs(s.Gamma)) * 0.42) / Math.Max(0.5, speedMps);
 
-        return new AeroAnchorPoint(alphaDeg, clSteady, cdSteady, tipGammaUnit, panelCp, reRatioByEta, localClByEta, alphaEffByEta, peakUpper, peakLower);
+        return new AeroAnchorPoint(alphaDeg, clSteady, cdSteady, tipGammaUnit, panelCp, reRatioByEta, localClByEta, alphaEffByEta, nodeCpUpper, nodeCpLower);
+    }
 
-        // The panel's own lowest Cp on one side: the chord positions that are drawn step over the peak at the nose (Ruling 414, 4a).
-        static double Peak(IEnumerable<PanelCp> side) => side.Min(p => p.Cp);
+    /// <summary>
+    /// The lowest Cp of one side between two anchors: blended at each panel node, then the minimum (Ruling 414, 4a). The chord positions that
+    /// are drawn step over the peak at the nose. The speed at a node is linear in the angle, so its Cp is concave and the blend errs to the safe side.
+    /// </summary>
+    private static double BlendedPeak(double[] low, double[] high, double t)
+    {
+        double peak = double.PositiveInfinity;
+        for (int i = 0; i < low.Length; i++) peak = Math.Min(peak, low[i] + t * (high[i] - low[i]));
+        return peak;
     }
 
     private static BaselineAeroCache EvaluateAeroFromBasis(
@@ -1674,8 +1685,8 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
             alphaEffByEta[eIdx] = aLo.AlphaEffByEta[eIdx] + t * (aHi.AlphaEffByEta[eIdx] - aLo.AlphaEffByEta[eIdx]);
 
             // The sample with the lowest Cp of a side carries that side's peak, so every reader of the station finds the same minimum.
-            peakUp[eIdx] = CarryPeak(0, aLo.PeakSuctionUpperByEta[eIdx] + t * (aHi.PeakSuctionUpperByEta[eIdx] - aLo.PeakSuctionUpperByEta[eIdx]));
-            peakLo[eIdx] = CarryPeak(1, aLo.PeakSuctionLowerByEta[eIdx] + t * (aHi.PeakSuctionLowerByEta[eIdx] - aLo.PeakSuctionLowerByEta[eIdx]));
+            peakUp[eIdx] = CarryPeak(0, BlendedPeak(aLo.NodeCpUpperByEta[eIdx], aHi.NodeCpUpperByEta[eIdx], t));
+            peakLo[eIdx] = CarryPeak(1, BlendedPeak(aLo.NodeCpLowerByEta[eIdx], aHi.NodeCpLowerByEta[eIdx], t));
 
             double CarryPeak(int side, double peak)
             {
@@ -2061,8 +2072,8 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         double[] ChordByEta,
         double[] LocalClByEta,
         double[] AlphaEffByEta,
-        double[] PeakSuctionUpperByEta,
-        double[] PeakSuctionLowerByEta);
+        double[][] NodeCpUpperByEta,
+        double[][] NodeCpLowerByEta);
 
     private sealed record GeometryAeroBasis(
         double RefSpeedMps,
