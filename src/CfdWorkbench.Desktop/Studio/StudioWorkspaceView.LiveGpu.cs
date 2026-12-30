@@ -1239,6 +1239,7 @@ public sealed partial class StudioWorkspaceView
         string attitudePart = (Math.Abs(tel.PitchDeg) > 1e-4 || Math.Abs(tel.YawDeg) > 1e-4)
             ? string.Create(CultureInfo.InvariantCulture, $" · pitch {tel.PitchDeg:+0.0;-0.0;0.0}° · yaw {tel.YawDeg:+0.0;-0.0;0.0}°")
             : "";
+        if (Math.Abs(tel.YawDeg) > 1e-9) attitudePart += " · " + LiveGpuEstimate.YawNotInPressure;
         LiveGpuHudText.Text = string.Create(
             CultureInfo.InvariantCulture,
             $"{backendTag} {tel.Nx}x{tel.Ny}x{tel.Nz} · step {tel.TotalSteps} · {tel.Mlups:0.0} MLUPS · {LiveGpuEstimate.Headline(tel)}{attitudePart}{pausedSuffix}");

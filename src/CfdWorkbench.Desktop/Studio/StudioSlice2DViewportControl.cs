@@ -578,7 +578,8 @@ public sealed class StudioSlice2DViewportControl : Control
             CultureInfo.InvariantCulture,
             $"Chord {snap.ChordMeters * 1000.0:0.0} mm · t/c {snap.ThicknessRatio * 100.0:0.0}% · {snap.ProfileId} · Speed {snap.SpeedKnots:0.0} kn · AoA {snap.AlphaDeg:+0.0;-0.0;0.0}° · Pitch {snap.PitchDeg:+0.0;-0.0;0.0}° · Yaw {snap.YawDeg:+0.0;-0.0;0.0}°{reversalPart}");
 
-        string hudScreenLine = LiveGpuEstimate.Screen(screened, snap.MinCp, snap.MinVCritKnots, snap.DepthRefMeters);
+        string hudScreenLine = LiveGpuEstimate.Screen(screened, snap.MinCp, snap.MinVCritKnots, snap.DepthRefMeters)
+            + (Math.Abs(snap.YawDeg) > 1e-9 ? " · " + LiveGpuEstimate.YawNotInPressure : "");
         string hudForcesLine = snap.IsLiveGpu ? "" : string.Create(
             CultureInfo.InvariantCulture,
             $"Sectional Forces: Lift {FormatLinearForce(f.LiftPerMeterN, PreferImperialUnits)} (Cl {f.LocalCl:+0.000;-0.000;0.000}) · Drag {FormatLinearForce(f.DragPerMeterN, PreferImperialUnits)} (Cd {f.LocalCd:0.0000}) · L/D {f.GlideLd:0.0} · Crossflow {FormatLinearForce(f.CrossflowSidePerMeterN, PreferImperialUnits)}");

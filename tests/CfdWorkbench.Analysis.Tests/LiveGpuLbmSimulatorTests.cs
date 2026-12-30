@@ -24,6 +24,7 @@ internal static class LiveGpuLbmSimulatorTests
         Check("LiveGpu_ScreenValues_FromThePanelCpAlone_SliceCpIgnoresTheLattice", ScreenValuesFromThePanelAlone);
         Check("LiveGpu_SliceTakesItsCpAndItsAngleFromTheStation", SliceTakesTheStationsCpAndAngle);
         Check("LiveGpu_ScreenAngleIsTheLatticesAtEveryAnchor", ScreenAngleIsTheLattices);
+        Check("LiveGpu_YawDoesNotEnterThePressure", YawDoesNotEnterThePressure);
         Check("LiveGpu_MinimumCpHoldsThePanelsPeak_AndNeverReadsSaferThanTheDirectSolve", MinimumCpHoldsThePeak);
         Check("LiveGpu_RecoveryPin_SaysItsPlaceAndNoWallShear", RecoveryPinSaysItsPlace);
     }
@@ -392,8 +393,7 @@ internal static class LiveGpuLbmSimulatorTests
             sliceStarboard.Forces.DragPerMeterN * sliceStarboard.Forces.DragPerMeterN);
         Require(Math.Abs(sliceStarboard.Forces.ResultantPerMeterN - hypot) < 1e-4,
             "ResultantPerMeterN must equal vector hypot(LiftPerMeterN, DragPerMeterN).");
-        Require(Math.Abs(sliceStarboard.Forces.LiftPerMeterN - slicePort.Forces.LiftPerMeterN) > 0.5,
-            "Swept wing under +12 deg yaw must show asymmetric port vs starboard 2D slice loading.");
+        Require(sliceStarboard.MinCp == slicePort.MinCp, "The steady estimate has no yaw, so port and starboard have one pressure.");
     }
 
     /// <summary>Ruling 385 D3 (a): the tier's one lift number does not move with the step count, and its bundle carries no coefficient.</summary>
@@ -567,6 +567,24 @@ internal static class LiveGpuLbmSimulatorTests
             }
         }
         Require(wrong.Count == 0, "the critical speed reads no safer than the panel at the same point: " + string.Join("; ", wrong));
+    }
+
+    /// <summary>Ruling 414, 4b: the steady estimate knows no yaw, so yaw changes no pressure, on either half.</summary>
+    private static void YawDoesNotEnterThePressure()
+    {
+        byte[] foil = MakeTestFoil(tipTwistDeg: -2.0, sweepTipMm: 20.0);
+        string hash = SurfaceHashOf(foil);
+        using var sim = new LiveGpuLbmSimulator(new LiveGpuSimulatorOptions(GridPreset: LiveGpuGridPreset.Compact, SubStepsPerFrame: 1, ParticleCount: 64, AllowHardwareGpu: false));
+        IReadOnlyList<FlowSurfaceSample> At(double yaw)
+        {
+            sim.HotSwapOperatingAttitude(foil, "r1", hash, speedKnots: 16.0, alphaDeg: 4.0, pitchDeg: 0.0, yawDeg: yaw);
+            return sim.StepFrame(1).Bundle.SurfaceSamples;
+        }
+        var none = At(0.0);
+        double worst = At(12.0).Zip(none).Max(p => Math.Abs(p.First.Cp - p.Second.Cp));
+        Require(worst == 0.0, string.Create(CultureInfo.InvariantCulture, $"12 degrees of yaw move the Cp by up to {worst:0.0000}"));
+        double sides = none.Where(s => s.Eta > 0).Max(s => Math.Abs(s.Cp - none.Single(p => p.IsUpper == s.IsUpper && p.XOverC == s.XOverC && p.Eta == -s.Eta).Cp));
+        Require(sides == 0.0, "port and starboard have one pressure");
     }
 
     /// <summary>The starboard strips of the same lattice as the screen's, solved here.</summary>

@@ -723,8 +723,6 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         double sigmaRef = deltaP / Math.Max(1.0, q);
         double effectiveAlphaDeg = Math.Clamp(currentAlphaDeg + currentPitchDeg, -12.0, 20.0);
         double alphaRad = VortexLattice.ToRadians(effectiveAlphaDeg);
-        double betaRad = VortexLattice.ToRadians(currentYawDeg);
-        double sinBeta = Math.Sin(betaRad);
 
         // 1. Compute true RMS density residual across all 8,594 GPU surface + 3D field probes.
         if (!isPaused)
@@ -784,11 +782,8 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
 
                 var upMeta = vox.SurfaceMeta[upIdx];
                 var loMeta = vox.SurfaceMeta[loIdx];
-                // Sideslip / yaw asymmetric port-vs-starboard suction bias across swept / dihedral panels:
-                double yawPanelBias = -0.18 * signedEta * sinBeta;
-
-                double cpUp = Math.Min(aero.PanelCp[upIdx] - yawPanelBias, 1.15);
-                double cpLo = Math.Min(aero.PanelCp[loIdx] + 0.8 * yawPanelBias, 1.15);
+                double cpUp = aero.PanelCp[upIdx];
+                double cpLo = aero.PanelCp[loIdx];
 
                 // The tangential speed that belongs to that Cp, as the 2D slice takes it.
                 double utUp = Math.Sqrt(Math.Max(0.02, 1.0 - cpUp));
