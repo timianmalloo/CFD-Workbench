@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T13:48:43Z",
+  "generated": "2026-12-30T14:12:14Z",
   "audit": [
     {
       "actor": null,
@@ -59849,6 +59849,36 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T13:25:33Z",
       "duration_seconds": 1390.0
+    },
+    {
+      "id": "al-01MB3M5JEQHNJ97ND97BY94P6W",
+      "shortname": "Human decision: a wing whose drag is not known at 20 kn may be promoted ",
+      "datetime": "2026-12-30T14:02:52Z",
+      "session": "opus-coord-8w",
+      "prompt": "yes allow promoting it if the missing drag is clearly stated",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB3MPPW43EM8V7H148GXX671",
+      "shortname": "Idea: a reference table of production foils for the council and the edit",
+      "datetime": "2026-12-30T14:12:14Z",
+      "session": "opus-coord-8w",
+      "prompt": "i wonder if this little bit of knowledge is interesting to maintain both from a council perspective and as a relative reference when I am editing: mean root chord, mean thickness of contemporary foils (with a web summary on KT, F-One, F4 and AXIS)",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
@@ -66035,6 +66065,42 @@ window.AUDIT_DATA = {
       "to": "opus-coord-8w",
       "kind": "ruling",
       "ref": "req-01MB3GXF566QMH9YWPS59PQT7Y",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3KCF5HR7AQKE0V7P878HX9",
+      "ts": "2026-12-30T13:49:10Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3KCF55EX6YZFNGM656PQPN",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3KH1R7HMEXB9F2T81KGD55",
+      "ts": "2026-12-30T13:51:40Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3KCF55EX6YZFNGM656PQPN",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3MFRJE15G0YPGRQ4VSWH3J",
+      "ts": "2026-12-30T14:08:26Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3MFRJ0EA0KFGBEDFA9XX4C",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3MP6KBNW293DNNW6DMVP3V",
+      "ts": "2026-12-30T14:11:57Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3MFRJ0EA0KFGBEDFA9XX4C",
       "session": "fable-owner-8w"
     }
   ]
