@@ -261,7 +261,7 @@ public static class CfdRunStateMachine
         if (summary.TurbulenceBoundingCountInWindow is null)
             return solverLogReadTo is { } last
                 ? string.Create(CultureInfo.InvariantCulture, $"the solver log was not read past iteration {last}")
-                : "the solver log was not read to its end";
+                : "the solver log was not read to its end"; // COPY-2008
         if (summary.RanToIterationLimit) return "ran to limit";
         if (summary.TurbulenceBoundingCountInWindow > 0) return "the turbulence variable was bounded";
         if (summary.ClHalfBandUi > summary.ClHalfBandCap || summary.CdHalfBandUi > summary.CdHalfBandCap) return "Cl or Cd not steady";
@@ -280,7 +280,7 @@ public static class CfdRunStateMachine
     public static string? FormatConvergedLabel(ResidualSummary? summary, bool outputsComplete, MeshGateResult? meshGate)
     {
         if (meshGate is not { Passed: true, IsScreenOnly: false }) return null;
-        if (!outputsComplete || summary is null || !summary.CriterionMet || summary.RanToIterationLimit) return null;
+        if (!outputsComplete || summary is null || !summary.CriterionMet || summary.RanToIterationLimit || summary.TurbulenceBoundingCountInWindow is null) return null;
         if (!double.IsFinite(summary.MaxInitialResidualRatio)) return null;
         // Only a record saved before the drift check can meet its criterion without an estimate; its label says what was not checked.
         string drift = summary.ClDriftToCome is null || summary.CdDriftToCome is null ? DriftNotCheckedClause + " · " : "";

@@ -12,7 +12,8 @@ public sealed record ProcessRunRequest(
     string WorkingDirectory,
     IReadOnlyDictionary<string, string> Environment,
     TimeSpan Timeout,
-    TimeSpan KillGracePeriod);
+    TimeSpan KillGracePeriod,
+    string? OutputFile = null);
 
 public sealed record ProcessRunResult(
     int ExitCode,
@@ -29,7 +30,9 @@ public interface IProcessRunner
 
 /// <summary>
 /// Headless argv-only process runner (M3, M6, M7). Never uses shell execution or new console windows.
-/// A cancel or a timeout kills the process tree, then waits up to the grace period for it to end.
+/// A cancel or a timeout kills the process tree, then waits up to the grace period for it to end. With an
+/// <see cref="ProcessRunRequest.OutputFile"/> the standard output is also in that file as it arrives, so a process that is cut off with this
+/// one leaves what it said (FR-197).
 /// </summary>
 public sealed class SystemProcessRunner : IProcessRunner
 {
@@ -57,7 +60,7 @@ public sealed class SystemProcessRunner : IProcessRunner
         using var proc = new Process { StartInfo = psi };
         proc.Start();
 
-        var stdoutTask = proc.StandardOutput.ReadToEndAsync(CancellationToken.None);
+        var stdoutTask = request.OutputFile is { } file ? ReadIntoFileAsync(proc.StandardOutput, file) : proc.StandardOutput.ReadToEndAsync(CancellationToken.None);
         var stderrTask = proc.StandardError.ReadToEndAsync(CancellationToken.None);
 
         using var timeoutCts = new CancellationTokenSource(request.Timeout);
@@ -83,6 +86,32 @@ public sealed class SystemProcessRunner : IProcessRunner
 
         int exitCode = proc.HasExited ? proc.ExitCode : -1;
         return new ProcessRunResult(exitCode, stdout, stderr, cancelled, timedOut, sw.ElapsedMilliseconds);
+    }
+
+    /// <summary>Reads to the end, and writes each piece to <paramref name="path"/> as it comes. A file that cannot be written never stops the read.</summary>
+    private static async Task<string> ReadIntoFileAsync(StreamReader output, string path)
+    {
+        var text = new StringBuilder();
+        char[] piece = new char[8192];
+        StreamWriter? file = null;
+        try { file = new StreamWriter(new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) { AutoFlush = true }; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        try
+        {
+            int read;
+            while ((read = await output.ReadAsync(piece).ConfigureAwait(false)) > 0)
+            {
+                text.Append(piece, 0, read);
+                if (file is null) continue;
+                try { await file.WriteAsync(piece.AsMemory(0, read)).ConfigureAwait(false); }
+                catch (IOException) { file = null; }
+            }
+        }
+        finally
+        {
+            if (file is not null) await file.DisposeAsync().ConfigureAwait(false);
+        }
+        return text.ToString();
     }
 
     private static void TryKillTree(Process proc, TimeSpan grace)

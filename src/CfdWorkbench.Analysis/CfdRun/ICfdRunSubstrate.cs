@@ -22,7 +22,7 @@ public sealed record SubstrateStageResult(
     string? ErrorCode = null,
     string? ErrorReason = null);
 
-/// <summary>One step to run. <paramref name="RootChordMeters"/> is the chord a mesh step reports the domain extents in (Ruling 379); without
+/// <summary>One step to run. <paramref name="RootChordMeters"/> is the chord a mesh step reports the domain extents in: the wing's largest section chord (Ruling 383, G-09; the name is older), or a section case's own; without
 /// it they are not measured and the gate refuses the mesh.</summary>
 public sealed record SubstrateStepRequest(
     string RunKey,
@@ -106,6 +106,15 @@ public interface ICfdRunSubstrate
     Task<SubstrateProcessResult> ExecuteStepAsync(SubstrateStepRequest request, CancellationToken ct);
     Task<SubstrateCancelResult> CancelRunAsync(string runKey, TimeSpan boundedWait, CancellationToken ct);
     Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct);
+
+    /// <summary>The scan after a run's last step, before its log says that it ended. The distro is warm then, so a product substrate gives it the limit of a Stop's call.</summary>
+    Task<OrphanScanResult> ScanEndedRunAsync(string runKey, CancellationToken ct) => ScanOrphansAsync(runKey, ct);
+
+    /// <summary>The distro the steps run in, which the start line of a run records; null for a substrate that has none.</summary>
+    string? DistroName { get; }
+
+    /// <summary>The folder under which only one run may go on (FR-212); null for a substrate that solves nothing.</summary>
+    string? RunsRoot => null;
 }
 
 /// <summary>
@@ -118,14 +127,18 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     /// <summary>The bounded wait of a Stop: for the host process to end after the kills, then for the run's processes before KILL (Ruling 385 D7).</summary>
     public static readonly TimeSpan StopWait = TimeSpan.FromSeconds(2);
 
-    /// <summary>The longest a TERM call may hold up the host kill that follows it: a distro that does not answer must not keep the run alive.</summary>
-    private static readonly TimeSpan TermCallLimit = TimeSpan.FromSeconds(2);
+    /// <summary>
+    /// The longest one distro call of a Stop (TERM, KILL, a scan) may hold up the step after it: a distro that does not answer must not keep
+    /// the run alive. The sum for a distro that answers none of them is in docs/design/cfd-run-pipeline.md, section 7.2.
+    /// </summary>
+    private static readonly TimeSpan StopCallLimit = TimeSpan.FromSeconds(2);
 
     private readonly SolverLauncher launcher;
     private readonly IProcessRunner processRunner;
     private readonly SetupOs hostOs;
     private readonly string appDataRoot;
     private readonly string activationPathOrDistro;
+    private readonly string runsRoot;
     /// <summary>The runs whose stopped step already took a TERM, so the cancel that follows goes on to the wait and the scan.</summary>
     private readonly ConcurrentDictionary<string, bool> termTaken = new(StringComparer.Ordinal);
 
@@ -133,9 +146,11 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         string appDataRoot,
         IProcessRunner? processRunner = null,
         SetupOs? hostOs = null,
-        string? activationPathOrDistro = null)
+        string? activationPathOrDistro = null,
+        string? runsRoot = null)
     {
         this.appDataRoot = appDataRoot;
+        this.runsRoot = runsRoot ?? appDataRoot;
         // In an armed test harness with no live opt-in, the real runner refuses every process (RealSolverGuard, Ruling 345 item 6).
         this.processRunner = processRunner ?? RealSolverGuard.Runner();
         launcher = new SolverLauncher(appDataRoot, this.processRunner);
@@ -208,6 +223,9 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     /// </summary>
     private const string CfMeshTerminated = "Meshing process terminated!";
 
+    /// <summary>cartesianMesh ended with code 0 and no output to look for <see cref="CfMeshTerminated"/> in.</summary>
+    private const string CfMeshOutputLost = "The output of cartesianMesh was not captured, so nothing says that its mesh is whole."; // COPY-2013
+
     private async Task<SubstrateProcessResult> MeshAsync(SubstrateStepRequest request, CancellationToken ct)
     {
         if (File.Exists(Path.Combine(request.CaseDirectory, GmshCase.GeoPath)))
@@ -233,6 +251,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             done.Add(step);
             if (step.ExitCode != 0 || step.Cancelled || step.TimedOut) return Combine(done, step);
             // cartesianMesh can stop early, write an intermediate mesh and still exit 0 (run 43f3fa05).
+            if (app == OpenFoamApp.CartesianMesh && string.IsNullOrWhiteSpace(step.StandardOutput)) return Combine(done, step) with { FailureReason = CfMeshOutputLost };
             if (app == OpenFoamApp.CartesianMesh && step.StandardOutput.Contains(CfMeshTerminated, StringComparison.Ordinal))
                 return Combine(done, step) with { FailureReason = "cartesianMesh stopped early (\"" + CfMeshTerminated + "\") and wrote an intermediate mesh." };
         }
@@ -307,7 +326,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             return new SubstrateProcessResult(1, "", e.Message, false, false, watch.ElapsedMilliseconds, FailureReason: e.Message);
         }
         watch.Stop();
-        TryWriteLog(dir, "structuredMesh", summary);
+        TryWriteLog(dir, "log.structuredMesh", summary);
         var built = new SubstrateProcessResult(0, summary, "", false, false, watch.ElapsedMilliseconds);
         return await CheckMeshAsync(request, [built], ct).ConfigureAwait(false);
     }
@@ -356,7 +375,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         try { return await running.WaitAsync(ct).ConfigureAwait(false); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            if (await SignalAsync(runKey, "TERM", TermCallLimit).ConfigureAwait(false)) termTaken[runKey] = true;
+            if (await SignalAsync(runKey, "TERM").ConfigureAwait(false)) termTaken[runKey] = true;
             await endHost.CancelAsync().ConfigureAwait(false);
             return await running.ConfigureAwait(false) with { Cancelled = true };
         }
@@ -366,16 +385,18 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     /// Signals every process in the distro whose command line holds the run key; true when at least one took it. A call that throws is a
     /// signal not sent: the steps after it (the host kill, the scan) still run (G-06).
     /// </summary>
-    private async Task<bool> SignalAsync(string runKey, string signal, TimeSpan? limit = null)
+    private async Task<bool> SignalAsync(string runKey, string signal)
     {
         if (hostOs != SetupOs.Windows) return false;
         try
         {
             // pkill: 0 = signalled at least one process, 1 = none matched
-            return (await DistroAsync(["/usr/bin/pkill", "-" + signal, "-f", "--", runKey], CancellationToken.None, limit).ConfigureAwait(false)).ExitCode == 0;
+            return (await DistroAsync(SignalCall(runKey, signal), CancellationToken.None, StopCallLimit).ConfigureAwait(false)).ExitCode == 0;
         }
         catch (Exception) { return false; }
     }
+
+    private static string[] SignalCall(string runKey, string signal) => ["/usr/bin/pkill", "-" + signal, "-f", "--", runKey];
 
     /// <summary>FR-114: the solver ended cleanly and reconstructPar did not, so the record names reconstructPar, not the solver.</summary>
     public const string ReconstructFailedFormat = "The solver finished, but rebuilding its result (reconstructPar) failed with code {0}."; // COPY-1310
@@ -457,7 +478,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     /// layers, the measured expansion ratio (p95 over the wing's columns), the regions and the determinant split by layer
     /// and core cells (PolyMeshProbe); without the per-cell field the split is "not computed" and both stay NaN, never
     /// the same global minimum. Domain extents are the X gaps from the wing patch box to the domain
-    /// box, in root chords (Rulings 375 and 379): the patch box's X extent grows with sweep and is no chord. A missing
+    /// box, in the wing's largest section chord (Rulings 375 and 383): the patch box's X extent grows with sweep and is no chord. A missing
     /// measure is NaN or null, which the gate refuses.
     /// </summary>
     internal static MeshMetrics BuildMetrics(CheckMeshSummary s, WallLayerReport? layers, WingGeometryDeviation? geometry, double? rootChord)
@@ -509,10 +530,12 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             stepArgs.Add(SolverLauncherPolicy.ToWslPath(request.CaseDirectory));
         }
         var cmd = SolverLauncherPolicy.BuildArgv(hostOs, activationPathOrDistro, app, stepArgs, wslHome, measurePeakRss: true);
+        string log = "log." + (logName ?? SolverLauncherPolicy.BinaryName(app));
         var res = await RunStoppableAsync(request.RunKey, new ProcessRunRequest(
             cmd.Executable, cmd.Arguments, request.CaseDirectory, CleanEnvironment(request.HomeDirectory),
-            request.Timeout ?? TimeSpan.FromMinutes(30), StopWait), ct).ConfigureAwait(false);
-        TryWriteLog(request.CaseDirectory, logName ?? SolverLauncherPolicy.BinaryName(app), res.StandardOutput + res.StandardError);
+            request.Timeout ?? TimeSpan.FromMinutes(30), StopWait, Path.Combine(request.CaseDirectory, log)), ct).ConfigureAwait(false);
+        // The log arrived line by line; now it is written whole, with the error output. A lost output keeps what arrived, and the errors follow it.
+        TryWriteLog(request.CaseDirectory, log, res.StandardOutput + res.StandardError, append: res.StandardOutput.Length == 0);
         return new SubstrateProcessResult(res.ExitCode, res.StandardOutput, res.StandardError, res.Cancelled, res.TimedOut, res.DurationMs,
             PeakRssBytes: OpenFoamMeshLog.ParsePeakRssBytes(res.StandardError));
     }
@@ -567,24 +590,40 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         }
     }
 
-    /// <summary>Every process in the distro whose command line holds the run key (<c>ps -ww -eo pid,args</c>: -ww keeps a long command line whole, so the key is not cut off).</summary>
-    public async Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct)
+    /// <summary>
+    /// Every process in the distro whose command line holds the run key (<c>ps -ww -eo pid,args --sort=-pid</c>: -ww keeps a long command line
+    /// whole, so the key is not cut off). The list goes down to process 1, which every distro has, so its line at the end says that the whole
+    /// list arrived; an output that is lost or cut is a failed scan, never "no process".
+    /// </summary>
+    public Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct) => ScanOrphansAsync(runKey, limit: null, ct);
+
+    public Task<OrphanScanResult> ScanEndedRunAsync(string runKey, CancellationToken ct) => ScanOrphansAsync(runKey, StopCallLimit, ct);
+
+    public string? DistroName => activationPathOrDistro;
+
+    public string? RunsRoot => runsRoot;
+
+    /// <summary>The scan with a call limit of its own. Only a Stop has one: a recovery scan may meet a distro that is starting cold.</summary>
+    private async Task<OrphanScanResult> ScanOrphansAsync(string runKey, TimeSpan? limit, CancellationToken ct)
     {
         SolverLauncherPolicy.ValidateRunKey(runKey);
         ct.ThrowIfCancellationRequested();
         if (hostOs != SetupOs.Windows) return new OrphanScanResult(runKey, [], ScanFailed: true);
         ProcessRunResult ps;
-        try { ps = await DistroAsync(["/usr/bin/ps", "-ww", "-eo", "pid,args"], ct).ConfigureAwait(false); }
+        try { ps = await DistroAsync(["/usr/bin/ps", "-ww", "-eo", "pid,args", "--sort=-pid"], ct, limit).ConfigureAwait(false); }
         catch (Exception) when (!ct.IsCancellationRequested) { return new OrphanScanResult(runKey, [], ScanFailed: true); }
-        if (ps.ExitCode != 0) return new OrphanScanResult(runKey, [], ScanFailed: true);
+        // A signal call of ours that has not ended holds the key too. It is known by its whole command line: the case path may hold any word.
+        string[] ours = [string.Join(' ', SignalCall(runKey, "TERM")), string.Join(' ', SignalCall(runKey, "KILL"))];
         var pids = new List<int>();
-        foreach (string line in ps.StandardOutput.Split('\n'))
+        int last = 0;
+        if (ps.StandardOutput.Split('\n')[0].Trim() != "PID COMMAND") return new OrphanScanResult(runKey, [], ScanFailed: true);
+        foreach (string line in ps.StandardOutput.Split('\n').SkipLast(1).Skip(1))   // the header; and what follows the last line's end
         {
-            if (!line.Contains(runKey, StringComparison.Ordinal) || line.Contains("pkill", StringComparison.Ordinal)) continue;
-            string first = line.TrimStart().Split(' ', 2)[0];
-            if (int.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out int pid)) pids.Add(pid);
+            string[] row = line.Trim().Split(' ', 2);
+            if (row.Length != 2 || !int.TryParse(row[0], NumberStyles.None, CultureInfo.InvariantCulture, out last)) return new OrphanScanResult(runKey, [], ScanFailed: true);
+            if (row[1].Contains(runKey, StringComparison.Ordinal) && !ours.Contains(row[1], StringComparer.Ordinal)) pids.Add(last);
         }
-        return new OrphanScanResult(runKey, pids);
+        return new OrphanScanResult(runKey, pids, ScanFailed: ps.ExitCode != 0 || last != 1);
     }
 
     private async Task<OrphanScanResult> WaitForCleanAsync(string runKey, TimeSpan wait, CancellationToken ct)
@@ -592,7 +631,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         var sw = Stopwatch.StartNew();
         while (true)
         {
-            var scan = await ScanOrphansAsync(runKey, ct).ConfigureAwait(false);
+            var scan = await ScanOrphansAsync(runKey, StopCallLimit, ct).ConfigureAwait(false);
             if (scan.Clean || scan.ScanFailed || sw.Elapsed >= wait) return scan;
             await Task.Delay(250, ct).ConfigureAwait(false);
         }
@@ -655,9 +694,10 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         return reader.ReadToEnd();
     }
 
-    private static void TryWriteLog(string caseDirectory, string app, string text)
+    private static void TryWriteLog(string caseDirectory, string name, string text, bool append = false)
     {
-        try { File.WriteAllText(Path.Combine(caseDirectory, "log." + app), text); }
+        string path = Path.Combine(caseDirectory, name);
+        try { if (append) File.AppendAllText(path, text); else File.WriteAllText(path, text); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
     }

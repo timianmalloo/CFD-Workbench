@@ -227,7 +227,7 @@ internal static class SpaldingWallLawContingencyTests
                 "FlowRequest uses Spalding y+ max 3.5");
         }
 
-        // CfdResumeGate.Rejudge admits SpaldingAllYPlus (EvaluatorVersion = 4) and rejects older EvaluatorVersion = 3.
+        // CfdResumeGate.Rejudge admits SpaldingAllYPlus (the current EvaluatorVersion) and rejects older EvaluatorVersion = 3.
         var priorScreen = new MeshGateResult(
             Passed: true, Branch: "spalding-all-yplus", MaxNonOrthogonalityDeg: 68.3, MaxInternalSkewness: 3.67, MaxBoundarySkewness: 3.0,
             MinCellVolume: 3.4e-16, MinCellDeterminantLayer: 1e-4, MinCellDeterminantCore: 0.2,
@@ -237,7 +237,7 @@ internal static class SpaldingWallLawContingencyTests
         var rejudgedPass = CfdResumeGate.Rejudge(priorScreen, new MeshGateOptions(WallTreatmentKind.SpaldingAllYPlus), 0.908, 2.400, "area-weighted");
         Equal(true, rejudgedPass.Passed, "Rejudge SpaldingAllYPlus passes t245_a10 y+");
         Equal(false, rejudgedPass.IsScreenOnly, "Rejudge SpaldingAllYPlus clears IsScreenOnly");
-        Equal(4, rejudgedPass.EvaluatorVersion);
+        Equal(MeshGateEvaluator.CurrentEvaluatorVersion, rejudgedPass.EvaluatorVersion);
 
         var rejudgedFail = CfdResumeGate.Rejudge(priorScreen, new MeshGateOptions(WallTreatmentKind.SpaldingAllYPlus), 0.908, 3.600, "area-weighted");
         Equal(false, rejudgedFail.Passed, "Rejudge SpaldingAllYPlus fails y+ max > 3.5");

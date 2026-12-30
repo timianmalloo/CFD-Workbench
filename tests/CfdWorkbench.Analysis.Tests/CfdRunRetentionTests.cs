@@ -23,6 +23,7 @@ internal static class CfdRunRetentionTests
         Check("Retention_UnderCap_RemovesNothing_SaysNothing", UnderCapRemovesNothing);
         Check("Retention_NewestThreePerWing_AreKeptWhole_EachWingCountsAlone", NewestPerWing);
         Check("Retention_RunningAndUnfinishedStudy_AreKeptWhole_FinishedStudyIsNot", RunningAndStudies);
+        Check("Retention_FinishedPointOfARunningStudy_KeepsItsMesh", FinishedPointOfARunningStudy);
         Check("Retention_NoWingIdentity_OtherNames_AndLinks_AreNeverTouched", UnidentifiedAndForeign);
         Check("Retention_StillOverCap_SecondPassTrimsWingKeptRuns_FloorRunningStudyHold", SecondPassTrimsWingKept);
         Check("Retention_NestedRunsLayout_FoundAtItsDepth_FlowFolderNeverRemoved", NestedLayoutAndFlowFolder);
@@ -148,6 +149,27 @@ internal static class CfdRunRetentionTests
             Equal(true, Whole(unfinished), "a run of an unfinished study is kept whole");
             Equal(true, Whole(unreadable), "an unreadable study mark keeps the run");
             Equal(true, Whole(newest) && Whole(n7) && Whole(n8), "the newest three of the wing");
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>P8 (Ruling 378): a point that has ended keeps its mesh while its study has others to solve; once the study is over it is a run like any other.</summary>
+    private static void FinishedPointOfARunningStudy()
+    {
+        string root = NewRoot();
+        try
+        {
+            string point = Make(root, Name(1));
+            foreach (int day in new[] { 2, 3, 4 }) Make(root, Name(day));
+            var store = new CfdWorkbench.Analysis.Studio.StudioStudyStore(root);
+            var def = StudioStudyStoreTests.Definition();
+            using var hold = store.Create(def, DateTimeOffset.UnixEpoch);
+            CfdWorkbench.Analysis.Studio.StudioStudyMark.Write(point, def.StudyId, 0, finished: true);
+            CfdRunRetention.Apply(root, new CfdRetentionPolicy(CapBytes: 0), Later);
+            Equal(true, Whole(point), "the study has points left");
+            hold.Append(new CfdWorkbench.Analysis.Studio.StudioStudyFact(0, CfdWorkbench.Analysis.Studio.StudioStudyFactKind.Abandoned, DateTimeOffset.UnixEpoch));
+            CfdRunRetention.Apply(root, new CfdRetentionPolicy(CapBytes: 0), Later);
+            Equal(true, Trimmed(point), "the study is over");
         }
         finally { Directory.Delete(root, recursive: true); }
     }
