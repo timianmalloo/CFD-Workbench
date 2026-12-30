@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T01:11:07Z",
+  "generated": "2026-12-30T01:59:58Z",
   "audit": [
     {
       "actor": null,
@@ -59012,6 +59012,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T01:09:13Z",
       "duration_seconds": 114.0
+    },
+    {
+      "id": "al-01MB2ASWC6KW0782QTVBJAJTRF",
+      "shortname": "ge-r1-certificate-recount-design",
+      "datetime": "2026-12-30T01:59:58Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/ge-r1-certificate-recount-design into main",
+      "summary": "Ruling 406 D1: the design slice of the recount: the operation bound counts the shared curves and the dearest adjacent pair with its blend, not every section; the witness names the pair; each of the six conditions of the ruling has a named check that can fail, the first one red on main; FoilDSL, stored sources, shapes and hashes do not change; nothing is built by this slice recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Extend what the product accepts for imported foils, within reason, instead of failing on simple cases",
+      "done_when": "The computational geometry lens and the Data and Persistence lens clear it, and the gate set passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T01:39:57Z",
+      "duration_seconds": 1201.0
     }
   ],
   "changes": [
@@ -64989,6 +65016,15 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01MB2508QFPRFGEY52DDMQ6DSQ",
       "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB287GCR4QMZN8Y4HHZ3D1HT",
+      "ts": "2026-12-30T01:14:58Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB287GCD29DCEP8QSAXYY645",
+      "session": "opus-coord-8w"
     }
   ]
 };
