@@ -234,7 +234,14 @@ public sealed class CfdCasePipelineService
                     hold.Started(runId, clock.GetUtcNow(), model.ComputeCaseKey(), model.ComputeCaseModelHash(), model.ComputeMeshHash(),
                         model.Inputs.AcceptedId, model.Inputs.SurfaceHash, substrate.DistroName, name);
                 }
-                catch { hold.Dispose(); throw; }
+                catch
+                {
+                    // A line whose flush failed can still be whole in the file. No step will start, so the log says that too, and agrees with the ledger.
+                    try { hold.Ended(runId, clock.GetUtcNow(), nameof(CfdRunState.Failed), CfdRunLog.StartRecordCode); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or ContractError) { }
+                    hold.Dispose();
+                    throw;
+                }
                 runLog = hold;
             }, CancellationToken.None);
             LeaveGate();

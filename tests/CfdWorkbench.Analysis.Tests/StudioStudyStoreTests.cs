@@ -260,6 +260,7 @@ internal static class StudioStudyStoreTests
     /// <summary>A solver whose orphan scan finds a process on the run key (or cannot scan); nothing else may be called.</summary>
     private sealed class LiveSolver(IReadOnlyList<int> pids, bool scanFailed = false) : ICfdRunSubstrate
     {
+        public string? DistroName => "fake-distro";
         public Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct) => Task.FromResult(new OrphanScanResult(runKey, pids, scanFailed));
         public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct) => throw new NotSupportedException();
         public Task<SubstrateProcessResult> ExecuteStepAsync(SubstrateStepRequest request, CancellationToken ct) => throw new NotSupportedException();

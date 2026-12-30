@@ -94,9 +94,9 @@ internal static class CfdRunCliTests
             }
 
             // 3. Populate valid OpenFOAM outputs in emitDir and run `cfd-run harvest`.
-            WriteValidOpenFoamOutputs(emitDir, "500");
+            WriteValidOpenFoamOutputs(emitDir, "840");
             string solverLog = Path.Combine(emitDir, "log.simpleFoam");
-            await File.WriteAllTextAsync(solverLog, CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate.SolverLog(500) + "End\n\n\tExit status: 0\n");
+            await File.WriteAllTextAsync(solverLog, CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate.SolverLog(840) + "End\n\n\tExit status: 0\n");
             string runId = Guid.NewGuid().ToString("D");
             output.GetStringBuilder().Clear();
             exit = await Cli.RunAsync(["cfd-run", "harvest", projPath, "--case", emitDir, "--run-id", runId, "--alpha", "3.5", "--speed", "7.0", "--json"], output);
@@ -274,15 +274,15 @@ internal static class CfdRunCliTests
             // The harm, end to end: solve at 7 m/s, emit 8 m/s over it, harvest 8 m/s.
             string solved = Path.Combine(root, "solved");
             if ((await Run("emit", solved)).Exit != 0) throw new Exception("the first emit failed");
-            WriteValidOpenFoamOutputs(solved, "500");
-            await File.WriteAllTextAsync(Path.Combine(solved, "log.simpleFoam"), CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate.SolverLog(500) + "End\n");
+            WriteValidOpenFoamOutputs(solved, "840");
+            await File.WriteAllTextAsync(Path.Combine(solved, "log.simpleFoam"), CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate.SolverLog(840) + "End\n");
             string before = Bytes(solved);
             var second = await Run("emit", solved, "--speed", "8");
             var harvested = await Run("harvest", solved, "--speed", "8");
             if (second.Exit != 2 || !second.Text.Contains("CFD-EMIT-RESULTS", StringComparison.Ordinal) || !Lab01CopyLint.CheckText(second.Text).Passed || Bytes(solved) != before || harvested.Exit == 0)
                 throw new Exception($"a second case over a solved one returned {second.Exit}: {second.Text} and its harvest {harvested.Exit}: {harvested.Text}");
 
-            foreach (string made in new[] { "500/U", "postProcessing/forceCoeffs/0/coefficient.dat", "processor0/0/U", "constant/polyMesh/points", "log.checkMesh", CfdRunLog.FileName, "history.csv", "restart_flow.dat" })
+            foreach (string made in new[] { "500/U", "postProcessing/forceCoeffs/0/coefficient.dat", "processor0/0/U", "constant/polyMesh/points", "log.checkMesh", CfdRunLog.FileName, "history.csv", "surface_flow.csv", "restart_flow.dat" })
             {
                 string dir = Path.Combine(root, Guid.NewGuid().ToString("N")), file = Path.Combine(dir, made);
                 Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -304,13 +304,13 @@ internal static class CfdRunCliTests
         string root = TestTemp.NewDirectory("cfdrun-parallel-log-");
         try
         {
-            string whole = CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate.SolverLog(500) + "End\n", cut = CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate.SolverLog(400);
+            string whole = CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate.SolverLog(840) + "End\n", cut = CfdWorkbench.Tests.Shared.FakeCfdRunSubstrate.SolverLog(400);
             async Task Harvest(string what, bool met, string[] options, params (string Name, string Text)[] logs)
             {
                 string dir = Path.Combine(root, Guid.NewGuid().ToString("N"));
                 var output = new StringWriter();
                 if (await Cli.RunAsync(["cfd-run", "emit", "example", "--out", dir, "--json", .. options], output) != 0) throw new Exception($"emit: {output}");
-                WriteValidOpenFoamOutputs(dir, "500");
+                WriteValidOpenFoamOutputs(dir, "840");
                 foreach (var (name, text) in logs) await File.WriteAllTextAsync(Path.Combine(dir, name), text);
                 output.GetStringBuilder().Clear();
                 int exit = await Cli.RunAsync(["cfd-run", "harvest", "example", "--case", dir, "--run-id", Guid.NewGuid().ToString("D"), "--json", .. options], output);
@@ -388,7 +388,7 @@ internal static class CfdRunCliTests
                 string dir = Path.Combine(root, Guid.NewGuid().ToString("N"));
                 var (exit, text) = await Run("emit", dir, options);
                 if (exit != 0) throw new Exception($"emit {string.Join(' ', options)} returned {exit}: {text}");
-                WriteValidOpenFoamOutputs(dir, "500");
+                WriteValidOpenFoamOutputs(dir, "840");
                 using var doc = JsonDocument.Parse(text);
                 return (dir, doc.RootElement.GetProperty("runKey").GetString()!);
             }
@@ -427,7 +427,7 @@ internal static class CfdRunCliTests
                     await File.WriteAllTextAsync(full, content);
                 }
             }
-            WriteValidOpenFoamOutputs(old, "500");
+            WriteValidOpenFoamOutputs(old, "840");
             await Refused("a case of the old default with no --mesher", old);
             await Refused("a case of the old default as snappy", old, "--mesher", "snappy");
 
@@ -460,7 +460,7 @@ internal static class CfdRunCliTests
                 string dir = Path.Combine(root, Guid.NewGuid().ToString("N"));
                 var (exit, text) = await Run("emit", input, dir, options);
                 if (exit != 0) throw new Exception($"emit {string.Join(' ', options)} returned {exit}: {text}");
-                if (options.Contains("su2")) WriteValidSu2Outputs(dir); else WriteValidOpenFoamOutputs(dir, "500");
+                if (options.Contains("su2")) WriteValidSu2Outputs(dir); else WriteValidOpenFoamOutputs(dir, "840");
                 using var doc = JsonDocument.Parse(text);
                 return (dir, doc.RootElement.Clone());
             }
@@ -726,7 +726,13 @@ internal static class CfdRunCliTests
             // automatically selects 1.15 um + SpaldingAllYPlus (EffectiveRevision = 4) without needing --wall-treatment!
             string t245Proj = Path.Combine(tempRoot, "t245.cfdw.json");
             output.GetStringBuilder().Clear();
-            // A folder of its own: no process may start in this harness, so nothing says that the first run is over, and a second start beside it is refused (FR-212).
+            // No process may start in this harness, so nothing says that the first run is over, and a second start beside it is refused by name (FR-212, Ruling 416 D1).
+            int beside = await Cli.RunAsync(["cfd-run", "run", "example", "--out", t245Proj, "--runs", runsDir, "--section", "root", "--distro", "cfdw-nosuch-distro-test", "--json"], output);
+            string refusal = output.ToString();
+            if (beside == 0 || !refusal.Contains("CFD-SOLVE-BUSY", StringComparison.Ordinal) || !refusal.Contains("was not confirmed", StringComparison.Ordinal) || Directory.GetDirectories(Path.Combine(runsDir, "runs")).Length != 1)
+                throw new Exception($"a second start beside a run whose end is not confirmed returned {beside}: {refusal}");
+            output.GetStringBuilder().Clear();
+            // The next case is about its files, so it has a folder of its own.
             await Cli.RunAsync(["cfd-run", "run", "example", "--out", t245Proj, "--runs", runsDir + "-2", "--mesher", "structured",
                 "--speed", "12.861111", "--alpha", "10", "--water", "fresh", "--water-temp", "24.5",
                 "--distro", "cfdw-nosuch-distro-test", "--beyond-checked-limit", "--json"], output);
@@ -760,7 +766,7 @@ internal static class CfdRunCliTests
         {
             double cl = 0.412 + (i % 2 == 0 ? 1e-4 : -1e-4);
             double cd = 0.0184 + (i % 2 == 0 ? 2e-5 : -2e-5);
-            fc.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{i / 1.68:0.#####}\t{cd:G17}\t0\t{cl:G17}\t0\t-0.041\t0"));
+            fc.AppendLine(string.Create(CultureInfo.InvariantCulture, $"{i}\t{cd:G17}\t0\t{cl:G17}\t0\t-0.041\t0"));
         }
         File.WriteAllText(Path.Combine(fcDir, "coefficient.dat"), fc.ToString(), Encoding.UTF8);
 
@@ -769,15 +775,15 @@ internal static class CfdRunCliTests
         File.WriteAllText(Path.Combine(siDir, "solverInfo.dat"),
             "# Solver info\n# Time\tU_solver\tUx_initial\tUx_final\tUx_iters\tU_converged\tp_solver\tp_initial\tp_final\tp_iters\tp_converged\tnuTilda_solver\tnuTilda_initial\tnuTilda_final\tnuTilda_iters\tnuTilda_converged\n" +
             "1\tsmoothSolver\t0.8\t0.4\t5\tfalse\tGAMG\t0.5\t0.2\t10\tfalse\tsmoothSolver\t0.2\t0.1\t5\tfalse\n" +
-            "500\tsmoothSolver\t2e-4\t1e-4\t2\ttrue\tGAMG\t2e-4\t1e-4\t3\ttrue\tsmoothSolver\t4e-5\t2e-5\t2\ttrue\n", Encoding.UTF8);
+            "840\tsmoothSolver\t2e-4\t1e-4\t2\ttrue\tGAMG\t2e-4\t1e-4\t3\ttrue\tsmoothSolver\t4e-5\t2e-5\t2\ttrue\n", Encoding.UTF8);
 
         string ypDir = Path.Combine(caseDir, "postProcessing", "yPlus", "0");
         Directory.CreateDirectory(ypDir);
-        File.WriteAllText(Path.Combine(ypDir, "yPlus.dat"), "# yPlus\n# Time\tpatch\tmin\tmax\taverage\tp95\n500\twing\t0.12\t1.38\t0.45\t0.62\n", Encoding.UTF8);
+        File.WriteAllText(Path.Combine(ypDir, "yPlus.dat"), "# yPlus\n# Time\tpatch\tmin\tmax\taverage\tp95\n840\twing\t0.12\t1.38\t0.45\t0.62\n", Encoding.UTF8);
 
         string wssDir = Path.Combine(caseDir, "postProcessing", "wallShearStress", "0");
         Directory.CreateDirectory(wssDir);
-        File.WriteAllText(Path.Combine(wssDir, "wallShearStress.dat"), "# wss\n# Time\tpatch\tmin\tmax\tintegral\n500\twing\t(-5 0 0)\t(20 0 0)\t(1.2 0 0)\n", Encoding.UTF8);
+        File.WriteAllText(Path.Combine(wssDir, "wallShearStress.dat"), "# wss\n# Time\tpatch\tmin\tmax\tintegral\n840\twing\t(-5 0 0)\t(20 0 0)\t(1.2 0 0)\n", Encoding.UTF8);
 
         string surfDir = Path.Combine(caseDir, "postProcessing", "wingSurface", timeDir);
         Directory.CreateDirectory(surfDir);

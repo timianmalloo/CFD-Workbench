@@ -890,9 +890,9 @@ public static class RunFromProductTests
     }
 
     /// <summary>One run's log as the product writes it, in a runs folder of the check's own (FR-197).</summary>
-    private static void WriteRunLog(string runs, string runId, string acceptedId, bool ended)
+    private static void WriteRunLog(string runs, string runId, string acceptedId, bool ended, string runFolder = "20261230T140200Z-aaaaaaaa")
     {
-        string folder = Directory.CreateDirectory(Path.Combine(runs, "20261230T140200Z-aaaaaaaa", "runs", "key-1")).FullName, hash = new string('a', 64);
+        string folder = Directory.CreateDirectory(Path.Combine(runs, runFolder, "runs", "key-1")).FullName, hash = new string('a', 64);
         string log = "{\"schemaVersion\":1,\"event\":\"started\",\"runId\":\"" + runId + "\",\"atUtc\":\"2026-12-30T14:02:00Z\",\"runKey\":\"key-1\",\"caseModelHash\":\"" + hash + "\",\"meshHash\":\"" + hash
             + "\",\"acceptedId\":\"" + acceptedId + "\",\"surfaceHash\":\"" + hash + "\",\"distro\":\"d\",\"designName\":\"Race 90\"}\n";
         if (ended) log += "{\"schemaVersion\":1,\"event\":\"ended\",\"runId\":\"" + runId + "\",\"atUtc\":\"2026-12-30T16:02:00Z\",\"state\":\"Completed\",\"code\":null}\n";
@@ -928,16 +928,16 @@ public static class RunFromProductTests
             Pump(writer.SaveAsync(path));
             accepted = writer.ActiveSession.Snapshot().AcceptedId;
         }
-        foreach (bool own in new[] { true, false })
-        {
-            WriteRunLog(runs, Guid.NewGuid().ToString("D"), own ? accepted : Guid.NewGuid().ToString("D"), ended: true);
-            using var controller = new WorkbenchController { FlowRunsRoot = runs };
-            Pump(controller.OpenPathAsync(path));
-            var until = System.Diagnostics.Stopwatch.StartNew();
-            bool Said() => controller.Status.Contains("finished, absent from this project", StringComparison.Ordinal);
-            while (!Said() && until.Elapsed < TimeSpan.FromSeconds(own ? 20 : 2)) Pump(Task.Delay(50));
-            Require(Said() == own, $"{(own ? "its own design" : "another design")}: '{controller.Status}'");
-        }
+        // One survey reads both runs and says one line, so when that line is there the other design's run was judged too.
+        WriteRunLog(runs, Guid.NewGuid().ToString("D"), accepted, ended: true);
+        WriteRunLog(runs, Guid.NewGuid().ToString("D"), Guid.NewGuid().ToString("D"), ended: true, "20261230T140200Z-bbbbbbbb");
+        using var controller = new WorkbenchController { FlowRunsRoot = runs };
+        Pump(controller.OpenPathAsync(path));
+        var until = System.Diagnostics.Stopwatch.StartNew();
+        bool Said() => controller.Status.Contains("finished, absent from this project", StringComparison.Ordinal);
+        while (!Said() && until.Elapsed < TimeSpan.FromSeconds(20)) Pump(Task.Delay(50));
+        Require(Said(), $"its own design: '{controller.Status}'");
+        Require(!controller.Status.Contains(" more under ", StringComparison.Ordinal), $"another design: nothing is said of it: '{controller.Status}'");
     }
 
     /// <summary>With a saved recovery draft open, the saved state was judged by the draft alone, so a run's record was lost unasked.</summary>
@@ -1432,6 +1432,7 @@ internal sealed class ThrowingSubstrateFactory : ICfdRunSubstrateFactory
 /// <summary>The staging stub, held at its first solver step until <see cref="Release"/> completes or the run is cancelled.</summary>
 internal sealed class GatedStagingSubstrate(string? runsRoot = null) : ICfdRunSubstrate
 {
+    public string? DistroName => "fake-distro";
     private readonly StagingStubSubstrate inner = new() { RunsRoot = runsRoot };
     public string? RunsRoot => runsRoot;
     public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1467,6 +1468,7 @@ internal sealed class GatedStagingSubstrate(string? runsRoot = null) : ICfdRunSu
 /// <summary>Records what the pipeline stages, then fails the mesh step: the run ends sealed and Failed without a solver.</summary>
 internal sealed class StagingStubSubstrate : ICfdRunSubstrate
 {
+    public string? DistroName => "fake-distro";
     public List<string> StagedBinary { get; } = [];
     public bool MeshCalled { get; private set; }
 

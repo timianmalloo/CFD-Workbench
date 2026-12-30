@@ -618,6 +618,9 @@ All file reads in `CfdOutputHarvester` use `FileShare.Read | FileShare.Delete` (
   inputs and identity beside the old outputs would harvest as the new case.
 - **One time for fields and tables.** A case whose newest written time is not the last time of its forces, residuals, y+, wall shear stress and
   surface samples is refused with `CFD-HARVEST-STALE-TIME`. The two were equal in each of the stored v2512 cases that were solved to their end (read 2026-12-30). The write interval divides the iteration limit, so a solve that ends by itself always writes its last iteration.
+- **Whole rows.** In every table that the criterion or the outputs read, each row has one cell for each column of the header, and each cell is a
+  finite number or a vector of three, but for the columns that name a patch, a solver or a flag. A row that is cut short is refused with
+  `CFD-HARVEST-COLUMNS`, wherever it stands. The rows of 47 stored v2512 cases are so (read 2026-12-30).
 - **A stored record** that met the criterion with no bounding count is refused at read (`DOC-SCHEMA`). A null count with the criterion not
   met opens. A stored 0 from before Ruling 383 may mean that the log was not read; nothing tells the two apart and nothing is filled in.
 

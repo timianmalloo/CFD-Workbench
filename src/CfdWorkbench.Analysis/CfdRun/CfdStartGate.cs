@@ -75,9 +75,9 @@ internal sealed class CfdStartGate : IDisposable
 
     private const string
         RunGoesOnFormat = "Another CFD run goes on: {0}, started {1}, in {2}. Nothing was started. Wait until it has ended, or stop it.",   // COPY-2032
-        FolderInUseFormat = "The run log in {0} is in use or cannot be read, so a run may go on there. Nothing was started.",               // COPY-2033
+        FolderInUseFormat = "The run log in {0} is in use or cannot be read, so a run may go on there. Nothing was started. Close the program that uses it and start again. If it still cannot be read and you are sure that no solver runs there, remove the folder by hand.",               // COPY-2033
         LookAgainWhenItEndedFormat = " Nothing was started. Start again when that process has ended: each start looks for it first. On the command line, cfd-run interrupted --runs \"{0}\" lists the run and can close or delete it.",   // COPY-2034, after COPY-2017 to 2019
-        LookAgainWhenItAnswersFormat = " Nothing was started. Open Solver setup and check the solver, then start again: each start looks for the process first. On the command line, cfd-run interrupted --runs \"{0}\" lists the run and can close or delete it.",   // COPY-2037, after COPY-2017 to 2019
+        LookAgainWhenItAnswersFormat = " Nothing was started. Open Solver setup and check the solver, then start again: each start looks for the process first. On the command line, cfd-run interrupted --runs \"{0}\" lists the run and can close or delete it. If that system is gone for good, remove the folder by hand.",   // COPY-2037, after COPY-2017 to 2019
         PlaceUnknownFormat = "The run log in {0} cannot be used: {1}. A solver may still run there, so nothing was started. When you are sure that none does, remove the folder by hand and start again.",   // COPY-2039
         AnotherStart = "Another start is being checked in this runs folder. Nothing was started. Try again in a minute.";                    // COPY-2035
 

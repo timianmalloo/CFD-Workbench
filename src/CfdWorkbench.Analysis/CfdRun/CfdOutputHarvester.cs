@@ -202,7 +202,7 @@ public static class CfdOutputHarvester
         for (int r = 1; r < lines.Length; r++)
         {
             string[] parts = SplitCsvLine(lines[r]);
-            if (parts.Length < headers.Length) continue;
+            if (parts.Length != headers.Length) throw new ContractError("CFD-HARVEST-COLUMNS", string.Create(CultureInfo.InvariantCulture, $"history.csv: data row {r} is cut short."));
             double cl = ParseDouble(parts[clIdx], "history.csv", "CL");
             double cd = ParseDouble(parts[cdIdx], "history.csv", "CD");
             double cm = ParseDouble(parts[cmIdx], "history.csv", "CMz");
@@ -339,7 +339,6 @@ public static class CfdOutputHarvester
         var cm = new List<double>(rows.Count);
         foreach (var row in rows)
         {
-            if (row.Length <= Math.Max(Math.Max(cdIdx, clIdx), cmIdx)) continue;
             cd.Add(ParseDouble(row[cdIdx], "coefficient.dat", "Cd"));
             cl.Add(ParseDouble(row[clIdx], "coefficient.dat", "Cl"));
             cm.Add(ParseDouble(row[cmIdx], "coefficient.dat", "CmPitch"));
@@ -386,8 +385,6 @@ public static class CfdOutputHarvester
         var lastRow = rows[^1];
         foreach (var (eq, initIdx, _) in eqCols)
         {
-            if (initIdx >= firstRow.Length || initIdx >= lastRow.Length)
-                throw new ContractError("CFD-HARVEST-COLUMNS", $"solverInfo.dat row truncated for '{eq}_initial'.");
             double firstInit = ParseDouble(firstRow[initIdx], "solverInfo.dat", eq + "_initial");
             double finalInit = ParseDouble(lastRow[initIdx], "solverInfo.dat", eq + "_initial");
             result[eq] = (firstInit, finalInit);
@@ -411,7 +408,7 @@ public static class CfdOutputHarvester
         var last = rows[^1];
         double min = ParseDouble(last[minIdx], "yPlus.dat", "min");
         double max = ParseDouble(last[maxIdx], "yPlus.dat", "max");
-        double? p95 = hasP95 && p95Idx < last.Length ? ParseDouble(last[p95Idx], "yPlus.dat", "p95") : null;
+        double? p95 = hasP95 ? ParseDouble(last[p95Idx], "yPlus.dat", "p95") : null;
         return (min, max, ParseDouble(last[avgIdx], "yPlus.dat", "average"), p95, ParseDouble(last[timeIdx], "yPlus.dat", "Time"));
     }
 
@@ -428,7 +425,6 @@ public static class CfdOutputHarvester
         var faces = new List<(double YPlus, double Area)>(rows.Count);
         foreach (var row in rows)
         {
-            if (row.Length <= cols.Max()) throw new ContractError("CFD-HARVEST-COLUMNS", $"{name} row truncated.");
             double ax = ParseDouble(row[cols[1]], name, "area_x"), ay = ParseDouble(row[cols[2]], name, "area_y"), az = ParseDouble(row[cols[3]], name, "area_z");
             faces.Add((ParseDouble(row[cols[0]], name, "yPlus"), Math.Sqrt(ax * ax + ay * ay + az * az)));
         }
@@ -453,10 +449,11 @@ public static class CfdOutputHarvester
         var (headers, rows) = ParseWhitespaceTable(path, "wallShearStress.dat");
         int timeIdx = RequireColumn(headers, "Time", "wallShearStress.dat");
         RequireColumn(headers, "patch", "wallShearStress.dat");
-        RequireColumn(headers, "min", "wallShearStress.dat");
-        RequireColumn(headers, "max", "wallShearStress.dat");
+        int[] vectors = [RequireColumn(headers, "min", "wallShearStress.dat"), RequireColumn(headers, "max", "wallShearStress.dat")];
         if (rows.Count == 0)
             throw new ContractError("CFD-NO-OUTPUTS", "wallShearStress.dat contains no data rows.");
+        if (rows.Any(row => vectors.Any(i => row[i][0] != '(')))
+            throw new ContractError("CFD-HARVEST-COLUMNS", "wallShearStress.dat has a row whose min or max is not a vector.");
         return ParseDouble(rows[^1][timeIdx], "wallShearStress.dat", "Time");
     }
 
@@ -493,7 +490,6 @@ public static class CfdOutputHarvester
             double max = double.NegativeInfinity;
             foreach (var row in rows)
             {
-                if (idx >= row.Length) continue;
                 double v = ParseDouble(row[idx], Path.GetFileName(fullPath), fieldName);
                 if (v < min) min = v;
                 if (v > max) max = v;
@@ -525,6 +521,13 @@ public static class CfdOutputHarvester
             Timesteps: []));
     }
 
+    // A cell is a word or a vector in brackets.
+    private static readonly Regex Cell = new(@"\([^()]*\)|[^\s()]+|[()]", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// The header and the whole rows. Each row has one cell for each column, and each cell is finite, but for the columns that hold a name (a patch,
+    /// a solver, a flag): a row that is cut short is refused, wherever it stands. The rows of 47 stored v2512 cases are so (read 2026-12-30).
+    /// </summary>
     private static (Dictionary<string, int> Headers, List<string[]> Rows) ParseWhitespaceTable(string path, string fileName)
     {
         string text = ReadAllTextShared(path);
@@ -542,7 +545,7 @@ public static class CfdOutputHarvester
                 if (candidate.Length > 0) headerLine = candidate;
                 continue;
             }
-            rows.Add(line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            rows.Add([.. Cell.Matches(line).Select(m => m.Value)]);
         }
 
         if (headerLine is null)
@@ -553,6 +556,16 @@ public static class CfdOutputHarvester
         for (int i = 0; i < colNames.Length; i++)
             headers[colNames[i]] = i;
 
+        bool[] names = [.. colNames.Select(c => c == "patch" || c.EndsWith("_solver", StringComparison.Ordinal) || c.EndsWith("_converged", StringComparison.Ordinal))];
+        static bool Finite(string cell) => double.TryParse(cell, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && double.IsFinite(v);
+        static bool Whole(string cell) => cell is not ['(', .., ')'] ? Finite(cell)
+            : cell[1..^1].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is { Length: 3 } xyz && xyz.All(Finite);
+        for (int r = 0; r < rows.Count; r++)
+        {
+            var row = rows[r];
+            if (row.Length != colNames.Length || Enumerable.Range(0, row.Length).Any(i => !names[i] && !Whole(row[i])))
+                throw new ContractError("CFD-HARVEST-COLUMNS", string.Create(CultureInfo.InvariantCulture, $"{fileName}: data row {r + 1} is cut short or holds a value that is not a number."));
+        }
         return (headers, rows);
     }
 

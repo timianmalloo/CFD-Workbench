@@ -70,6 +70,7 @@ internal static class CfdRunPipelineTests
     /// <summary>The converged stub run with the Studio fixture's wall sample, and a sampling step held until <see cref="Release"/>.</summary>
     private sealed class HeldSampler(string root) : ICfdRunSubstrate
     {
+        public string? DistroName => "fake-distro";
         private readonly FakeCfdRunSubstrate inner = new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true)
             { OnSolveOutputs = UseFixtureWallSample, DistroCores = 16 };
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -120,6 +121,7 @@ internal static class CfdRunPipelineTests
         Check("Pipeline_CancelWithAFailingDistro_StillEndsAndRecords", CancelWithAFailingDistro_StillEndsAndRecords);
         Check("Pipeline_SilentDistro_EachCallAtTheEndOfAStopHasALimit", SilentDistro_EachEndCallHasALimit);
         Check("Pipeline_SilentDistro_TheStopEndsWithinItsStatedSum_AndIsNotConfirmed", SilentDistro_StopEndsWithinItsSum);
+        Check("Pipeline_EndOfARun_LooksInTheDistroBeforeTheEndedLine", EndOfARun_LooksInTheDistro);
         Check("Pipeline_TimedOutMesh_IsKilledInTheDistro_NamesTheLimit", TimedOutMesh_IsKilledInTheDistro);
         Check("Pipeline_ChangedBuild_FailsBeforeTheSolve", ChangedBuild_FailsBeforeTheSolve);
         Check("Pipeline_ExitCodeCopy_SaysWhatDidNotHappen", ExitCodeCopy_SaysWhatDidNotHappen);
@@ -875,6 +877,43 @@ internal static class CfdRunPipelineTests
     /// Ruling 403 D4: with a distro that answers no call, a Stop ends within the sum of its limits that docs/design/cfd-run-pipeline.md
     /// states (12 s), and the record says that the end of the solver was not confirmed.
     /// </summary>
+    private static void EndOfARun_LooksInTheDistro()
+    {
+        using var session = OpenDefault();
+        var model = BuildSampleModel(session);
+        const string head = "  PID COMMAND\n", tail = "    2 /init\n    1 /sbin/init\n";
+        string solver = "  700 simpleFoam -case /mnt/c/runs/" + model.ComputeCaseKey() + "\n";
+        foreach (var (what, list, hangs, expected) in new (string, string, string?, CfdRunLogState)[]
+        {
+            ("a whole list without the run", head + tail, null, CfdRunLogState.Ended), ("a process that lives on", head + solver + tail, null, CfdRunLogState.Interrupted),
+            ("a list that was cut", head + "    2 /init\n", null, CfdRunLogState.Interrupted), ("a list that was lost", "", null, CfdRunLogState.Interrupted),
+            ("a distro that gives no answer", "", "scan", CfdRunLogState.Interrupted)
+        })
+        {
+            string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-end-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var distro = new FakeDistro(solve: (r, _) =>
+                {
+                    CfdRunFakes.WriteValidOpenFoamOutputs(r.WorkingDirectory, "500");
+                    return Task.FromResult(new ProcessRunResult(0, FakeCfdRunSubstrate.SolverLog(500) + "End\n", "", false, false, 5));
+                }) { ProcessList = list, Hangs = hangs };
+                var run = new CfdCasePipelineService(session, new LocalSolve(root, distro)).ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+                Equal(CfdRunState.Completed, run.CurrentState, what + ": the solve ended with code 0");
+                var log = CfdRunLog.Read(CfdRunLog.CaseFolders(root).Single());
+                Equal(expected, log.State, what);
+                Equal(expected == CfdRunLogState.Ended, log.Runs.Single() is { EndState: "Completed", UnconfirmedStep: null }, what + ": the last line");
+                Equal("scan", FakeDistro.Name(distro.Commands[^1]), what + ": the last thing that ran");
+                Equal(TimeSpan.FromSeconds(2), distro.Limits[^1], what + ": the limit of that call");
+            }
+            finally
+            {
+                foreach (string made in new[] { root, root + "-mesh" })
+                    if (Directory.Exists(made)) Directory.Delete(made, recursive: true);
+            }
+        }
+    }
+
     private static void SilentDistro_StopEndsWithinItsSum()
     {
         string root = Path.Combine(Path.GetTempPath(), "cfdw-cfd-mute-" + Guid.NewGuid().ToString("N"));
@@ -950,6 +989,8 @@ internal static class CfdRunPipelineTests
         public Task<SubstrateCancelResult> CancelRunAsync(string runKey, TimeSpan boundedWait, CancellationToken ct) =>
             CancelThrows ? throw new TimeoutException("the cancel failed") : local.CancelRunAsync(runKey, boundedWait, ct);
         public Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct) => local.ScanOrphansAsync(runKey, ct);
+        public Task<OrphanScanResult> ScanEndedRunAsync(string runKey, CancellationToken ct) => local.ScanEndedRunAsync(runKey, ct);
+        public string? DistroName => local.DistroName;
     }
 
     /// <summary>
@@ -973,6 +1014,8 @@ internal static class CfdRunPipelineTests
         public Func<ProcessRunRequest, CancellationToken, Task<ProcessRunResult>>? HangWith { get; init; }
         /// <summary>For each call that hung as a real process: how long the runner took past the limit, in milliseconds.</summary>
         public List<double> Overruns { get; } = [];
+        /// <summary>What the scan prints, in place of a list that follows TERM and KILL.</summary>
+        public string? ProcessList { get; init; }
         /// <summary>How long every distro call takes to answer, when its limit lets it.</summary>
         public TimeSpan AnswersAfter { get; init; }
         /// <summary>The time limit of each distro call, in order.</summary>
@@ -1015,7 +1058,7 @@ internal static class CfdRunPipelineTests
             if (name is "TERM" or "KILL" or "scan" && (Fails == name || Fails == "all")) throw new TimeoutException(name + " failed");
             if (name == "KILL" || name == "TERM" && !SurvivesTerm) ended = true;
             // As the distro prints it: the highest process id first, so process 1 is the last line of a whole list.
-            string ps = name != "scan" ? "" : "  PID COMMAND\n" + (SurvivesTerm && !ended ? "  700 simpleFoam -case /mnt/c/runs/" + RunKey + "\n" : "") + "    2 /init\n    1 /sbin/init\n";
+            string ps = name != "scan" ? "" : ProcessList ?? "  PID COMMAND\n" + (SurvivesTerm && !ended ? "  700 simpleFoam -case /mnt/c/runs/" + RunKey + "\n" : "") + "    2 /init\n    1 /sbin/init\n";
             return new ProcessRunResult(0, ps, "", false, false, 1);
         }
 

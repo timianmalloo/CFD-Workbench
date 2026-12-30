@@ -257,6 +257,7 @@ internal static class CfdRunProgressTests
     /// <summary>A solve that writes an iteration and waits until it has been reported before it writes the next.</summary>
     private sealed class SolvingSubstrate(string root, Recorder seen) : ICfdRunSubstrate
     {
+        public string? DistroName => "fake-distro";
         private readonly FakeCfdRunSubstrate inner = new(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true);
         public string? CaseDirectory => inner.LastCaseDirectory;
 

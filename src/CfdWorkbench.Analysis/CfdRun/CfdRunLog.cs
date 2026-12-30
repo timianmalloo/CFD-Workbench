@@ -28,7 +28,7 @@ public enum CfdRunLogState
 
 /// <summary>One run as its lines tell it. <paramref name="DesignName"/>, <paramref name="EndState"/> and <paramref name="EndCode"/> are copies made when the line was written.</summary>
 public sealed record CfdLoggedRun(
-    string RunId, DateTimeOffset StartedAtUtc, string RunKey, string AcceptedId, string SurfaceHash, string? Distro, string? DesignName,
+    string RunId, DateTimeOffset StartedAtUtc, string RunKey, string AcceptedId, string SurfaceHash, string Distro, string? DesignName,
     string? EndState = null, string? EndCode = null, string? UnconfirmedStep = null, bool Closed = false)
 {
     public bool Interrupted => EndState is null && !Closed;
@@ -60,25 +60,28 @@ public static class CfdRunLog
 
     internal const long LockOffset = 1L << 62;
     private const int LockViolation = unchecked((int)0x80070021);
+    private static readonly Regex RankFolder = new(@"^processors?\d+$", RegexOptions.CultureInvariant);
     private const string LineStart = "{\"schemaVersion\":1,";
     private static readonly Regex VersionStart = new(@"^\{""schemaVersion"":(\d+)", RegexOptions.CultureInvariant);
 
     public static string PathOf(string caseDirectory) => Path.Combine(caseDirectory, FileName);
 
     /// <summary>
-    /// The case folders at or below <paramref name="root"/> that have a log, in ordinal order. Links and dot-folders are not entered, nor is a
-    /// staged case with no log (its ranks and times are thousands of folders). Staging puts every case in a folder named <c>runs</c>, so a
-    /// case is known by that and its controlDict: the person chooses the root, and it can hold folders of any name.
+    /// The case folders at or below <paramref name="root"/> that have a log, in ordinal order. Links, dot-folders and the rank folders
+    /// of a case (thousands of folders) are not entered. The person chooses the root: it can hold folders of any name, and a case can be one
+    /// itself, so the search goes on below a case, five folders deep again.
     /// </summary>
     public static IReadOnlyList<string> CaseFolders(string root)
     {
         var found = new List<string>();
         void Walk(string dir, int depth)
         {
-            if (File.Exists(PathOf(dir))) { found.Add(dir); return; }
-            if (depth >= 5 || depth >= 2 && Path.GetFileName(Path.GetDirectoryName(dir)) == "runs" && File.Exists(Path.Combine(dir, "system", "controlDict"))) return;
+            bool logged = File.Exists(PathOf(dir)), isCase = logged || File.Exists(Path.Combine(dir, "system", "controlDict"));
+            if (logged) found.Add(dir);
+            if (isCase) depth = 0;
+            if (depth >= 5) return;
             foreach (string sub in Directory.EnumerateDirectories(dir))
-                if (!Path.GetFileName(sub).StartsWith('.') && !new DirectoryInfo(sub).Attributes.HasFlag(FileAttributes.ReparsePoint)) Walk(sub, depth + 1);
+                if (!Path.GetFileName(sub).StartsWith('.') && !(isCase && RankFolder.IsMatch(Path.GetFileName(sub))) && !new DirectoryInfo(sub).Attributes.HasFlag(FileAttributes.ReparsePoint)) Walk(sub, depth + 1);
         }
         if (Directory.Exists(root)) Walk(root, 0);
         found.Sort(StringComparer.Ordinal);
@@ -105,6 +108,17 @@ public static class CfdRunLog
         }
     }
 
+    /// <summary>The log of the folder has a line with this run id, also when the log is damaged or newer: a person names the run by it.</summary>
+    internal static bool Names(string caseDirectory, string runId)
+    {
+        try
+        {
+            using var stream = new FileStream(PathOf(caseDirectory), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+            return Encoding.UTF8.GetString(ReadAll(stream)).Contains("\"runId\":\"" + runId + "\"", StringComparison.Ordinal);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     internal static byte[] ReadAll(FileStream stream)
     {
         byte[] bytes = new byte[RandomAccess.GetLength(stream.SafeFileHandle)];
@@ -126,7 +140,7 @@ public static class CfdRunLog
                 return new CfdRunLogReading(caseDirectory, CfdRunLogState.Newer, [], torn, "a later version of the program wrote it");
 
         var runs = new List<CfdLoggedRun>();
-        CfdRunLogReading Damaged(string what) => new(caseDirectory, CfdRunLogState.Damaged, runs, torn, what, PlacesOf(whole, rest));
+        CfdRunLogReading Damaged(string what) => new(caseDirectory, CfdRunLogState.Damaged, runs, torn, what, PlacesOf(whole, rest, Path.GetFileName(Path.TrimEndingDirectorySeparator(caseDirectory))));
         if (torn && !rest.StartsWith(LineStart, StringComparison.Ordinal)) return Damaged("its last line is not one of its own");
         foreach (string line in whole)
             if (!Apply(runs, line, Path.GetFileName(Path.TrimEndingDirectorySeparator(caseDirectory)))) return Damaged($"line {Array.IndexOf(whole, line) + 1} cannot be read or is out of order");
@@ -137,9 +151,10 @@ public static class CfdRunLog
 
     /// <summary>
     /// The places of a damaged log, or null. A line that was cut off hides no start: a step starts only after its line is whole on the disk.
-    /// Any other line counts as no start only when it can be read and says so.
+    /// Any other line counts as no start only when it can be read and says so. A start whose run key is not the folder's name is no place either:
+    /// one of the two was changed, and a scan for the wrong one finds nothing beside a solver that lives.
     /// </summary>
-    private static List<CfdLoggedRun>? PlacesOf(string[] whole, string rest)
+    private static List<CfdLoggedRun>? PlacesOf(string[] whole, string rest, string folder)
     {
         if (!rest.StartsWith(LineStart, StringComparison.Ordinal) && !LineStart.StartsWith(rest, StringComparison.Ordinal)) return null;
         var places = new List<CfdLoggedRun>();
@@ -149,7 +164,9 @@ public static class CfdRunLog
             {
                 using var doc = JsonDocument.Parse(line);
                 string Text(string name) => doc.RootElement.GetProperty(name).GetString() is { Length: > 0 } value ? value : throw new JsonException(name);
-                if (Text("event") == "started") places.Add(new CfdLoggedRun("", default, Text("runKey"), "", "", Text("distro"), null));
+                if (Text("event") != "started") continue;
+                if (Text("runKey") != folder) return null;
+                places.Add(new CfdLoggedRun("", default, folder, "", "", Text("distro"), null));
             }
             catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException) { return null; }
         }
@@ -175,7 +192,7 @@ public static class CfdRunLog
                 _ = Text("caseModelHash");
                 _ = Text("meshHash");
                 if (i >= 0 || Text("runKey") != folder) return false;
-                runs.Add(new CfdLoggedRun(runId, at, folder, Text("acceptedId"), Text("surfaceHash"), Optional("distro"), Optional("designName")));
+                runs.Add(new CfdLoggedRun(runId, at, folder, Text("acceptedId"), Text("surfaceHash"), Text("distro"), Optional("designName")));
                 return true;
             }
             if (i < 0 || runs[i].Closed) return false;

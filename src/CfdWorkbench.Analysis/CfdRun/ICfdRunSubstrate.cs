@@ -111,7 +111,7 @@ public interface ICfdRunSubstrate
     Task<OrphanScanResult> ScanEndedRunAsync(string runKey, CancellationToken ct) => ScanOrphansAsync(runKey, ct);
 
     /// <summary>The distro the steps run in, which the start line of a run records; null for a substrate that has none.</summary>
-    string? DistroName => null;
+    string? DistroName { get; }
 
     /// <summary>The folder under which only one run may go on (FR-212); null for a substrate that solves nothing.</summary>
     string? RunsRoot => null;

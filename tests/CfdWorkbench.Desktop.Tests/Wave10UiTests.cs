@@ -1321,6 +1321,7 @@ public static class Wave10UiTests
 
     private sealed class RecordingCfdRunSubstrate : ICfdRunSubstrate
     {
+        public string? DistroName => "fake-distro";
         public bool StageCalled { get; private set; }
         public bool MeshCalled { get; private set; }
 

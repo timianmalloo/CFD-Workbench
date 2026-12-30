@@ -59,12 +59,13 @@ Start-up says of a run with that line that its end was not confirmed, and at whi
 - **Copies, not second definitions.** The ids come from `model.Inputs`. `designName` is the authored name of that accepted revision, copied when the run starts; it is shown as
   "named … when the run started" and never matched. With no name the text is "a foil with no name". `state` and `code` are copied from the sealed record for the
   report only; the ledger stays the authority. No copy is changed later.
-- `distro` is the name that the run's steps were started in. Every later scan for the run looks in that distro and in no other.
+- `distro` is the name that the run's steps were started in. It is never null: the writer refuses such a line, and a file that holds one is damaged. Every later scan for the run looks in that distro and in no other.
 - Nothing derived is stored: no *interrupted*, no duration, no process id, nothing about saving. No line is changed or removed.
 
 **Durability.** A line is one write of the complete bytes with its `\n`, then a flush to disk (`Flush(flushToDisk: true)`, as staging does). **The first step starts only after
 that flush has returned with success.** A resume keeps the same order: take the file, pass every resume check, append `started`, flush, start. If the write or the flush
-fails, the run ends as `Failed` with `CFD-START-RECORD` and starts no step. **Survival of a power cut is by this design and is not proved:** no check cuts the power.
+fails, the run ends as `Failed` with `CFD-START-RECORD` and starts no step. A line whose flush failed can still be whole in the file, so an `ended` line with that state and code is then written: no step was started,
+so there is nothing to scan for, and the folder says what the ledger says. When that write fails too, the folder keeps what is in it and stays protected. **Survival of a power cut is by this design and is not proved:** no check cuts the power.
 The record goes into the ledger first, as today, and `ended` follows when the work is over, also when the ledger refused the record. If the `ended` line fails, the result stands in the ledger, an event names the failure, and
 the folder reads as interrupted: it is kept, not lost.
 
@@ -99,8 +100,9 @@ The first row that fits is the answer:
 
 **When a damaged file is safe.** Its solver can live on like that of an interrupted run, so the file is read again for one thing: where each run in it was started. Each line that can be read and says `started` gives a distro
 and a run key, also when it lacks another member or breaks the order. A line that can be read and names another event hides no start. A torn line that begins as one of ours hides none either: a step starts only after its line is whole on the disk.
+- **The run key must be the name of the folder.** Where a start line has another one, one of the two was changed. A scan for the wrong key finds nothing beside a solver that lives, so that line is a place that nobody knows.
 - With every line accounted for, each distro is scanned for its run key. A live process or a failed scan refuses the start and `--delete`; clean scans let both go on. With no start at all, nothing had started and nothing is scanned.
-- A line that cannot be read may hide a start in another distro. No scan can settle that, so both are refused, and the words say to remove the folder by hand. The same words stand for a newer file at a start.
+- A line that cannot be read may hide a start in another distro, and so may a tail that is not ours, such as the zero bytes that a power loss can leave. No scan can settle that, so both are refused, and the words say to remove the folder by hand. The same words stand for a newer file at a start.
 
 **One rule for the 20 GB cap: a folder is free for retention when every run in its file has an `ended` or a `closed` line, and no other act holds the lock.** Retention's own lock does not count when it judges again. Every other folder with a file is outside the cap, and the retention
 statement says how many are. No file means a folder from before this change: not reported, and treated as today.
@@ -138,7 +140,22 @@ deleted. A torn line never starts, ends or closes a run:
 7. **FR-212, a second solve under one runs root** (step 6). A start takes a lock on `cfdw-start.lock` in the root, then looks, then takes its own case lock and writes its start line, then lets the root go. It tries for the root
    50 times, 100 ms apart, then refuses and says that another start is being checked; a scan in the other start can take 60 s. The file is a gate and records nothing, so it is no second marker. Under it: a run that another process holds, or a file that cannot be judged, refuses the solve and is named; a run of this very process is live and known, and is let be, but an act of this process (a close, a deletion, a trim) that holds a file is not a run and is waited for like any other holder; each interrupted run, and each run of a damaged file, is scanned in its distro, and a live solver
    or a failed scan refuses, with the run or the reason (Ruling 414 D4). With no interrupted run nothing is scanned. Two different runs roots do not see each other (G-07).
-   **Where it looks:** at most five folders deep, whatever the folders are called, because the person chooses the root. Only a staged case without a file is not entered; it is known by the folder `runs` that holds it and its `system/controlDict`.
+   **Where it looks:** at most five folders deep, whatever the folders are called, because the person chooses the root. A case can itself be chosen as a root, so the search goes on below a case and counts five again from there. Only the rank folders of a case are not entered.
+   `--delete` refuses a folder that holds another run's folder.
+8. **What releases a refused start.** Every state that refuses a start has an act of a person that ends the refusal, and the words of the refusal name it. Removing a folder by hand is always the last way.
+
+| The start is refused because | Released by |
+|---|---|
+| a run of another program is in flight | the end of that run, or its Stop |
+| an act or a foreign program holds the file, or it cannot be read | closing that program; else by hand |
+| another start is being checked in this root | the end of that check, in a minute |
+| the file is newer | by hand (or the newer build) |
+| the file is damaged and a place is not known: a line that cannot be read, no distro, another run key | by hand |
+| the file is damaged, every place is known, and a process lives | the end of that process; then the start goes on, or `--delete` |
+| the file is damaged, every place is known, and the distro does not answer | the distro answers again; else by hand |
+| a run is interrupted and a process of it lives | the end of that process; then the start goes on, or `--close`, or `--delete` |
+| a run is interrupted and the distro does not answer | the distro answers again; else by hand |
+
 
 ## 5. The log arrives as it is written
 FR-197 also asks for a log that is not empty before the solver exits. Today `SystemProcessRunner` holds the output in memory until the end. The runner copies standard output to `log.<app>` as it
@@ -152,8 +169,8 @@ The project format does not change, so there is no migration. The base build doe
 Store `cfdw-run-log.jsonl` → `CfdRunLog` → pipeline, retention, recovery → `cfd-run interrupted` → the status line at start-up and at the open of a project → event `cfd.recover`
 (folders read, runs found by state, milliseconds). Each check is red first:
 1. At the fake runner's first step the start line is on disk, whole, with every member and its `\n`, and the flush came before the step; the same on a resume. `log.simpleFoam` is not empty before the fake exits.
-2. A write that fails and a flush that fails each start no step.
-3. The processes started before the start line are `nproc` and nothing else.
+2. A write that fails and a flush that fails each start no step. After the flush the log reads ended, `Failed`, `CFD-START-RECORD`; the next start goes on and looks for no process.
+3. The processes started before the start line are `nproc` and, beside an earlier run that nothing says is over, the `ps` of the gate; nothing else. The first process of a mesh sees the whole line.
 4. A child process that holds the lock reads as in flight; killed, as interrupted. A foreign handle that shares nothing reads as cannot tell; a foreign reader changes no answer. A writer starts beside a reader in a loop and is never blocked.
 5. Torn `started`, resumed `started`, `ended`, `unconfirmed`, `closed` and a torn line of version 2: each gives its row of section 3, no append is made, and the file is the same byte for byte.
 6. An interrupted run of a design in no open project is reported at start-up by name; one with no name gets its text.
@@ -172,7 +189,9 @@ Store `cfdw-run-log.jsonl` → `CfdRunLog` → pipeline, retention, recovery →
 16. A solve beside a damaged file: a start line and then a line cut before its version; a start line that lacks a member beside one in another distro. Live and unanswered refuse, clean starts, and every distro is asked. A line that
     cannot be read, a start with no distro and a newer file refuse by hand. `--delete` answers in the same way.
 17. A solve while a deletion of this same process holds an interrupted folder and waits for its scan, with the solver alive: refused.
-18. A root, a run folder and a `runs` folder that hold a folder named `system` or `constant`: every run below is found.
+18. A root, a run folder and a `runs` folder that hold a folder named `system` or `constant`: every run below is found. An ended case as the root, and below another root, with a run in each of the two layouts inside it: found from both.
+19. The table of section 4, point 8, row by row: refused with the words of the way on; the act; then the start goes on.
+20. A run to exit code 0 on the product's own substrate: a whole list writes `ended`; the key in the list, a cut list, a lost list and no answer write `unconfirmed`; that call has 2 s.
 
 ## 8. Settled by Ruling 414
 `nproc` is exempt by name (D1). A finished run is reported against the project that opens, never as unsaved (D2). `closed` exists from version 1 and is not the end of the solver (D3). A second solve scans the interrupted

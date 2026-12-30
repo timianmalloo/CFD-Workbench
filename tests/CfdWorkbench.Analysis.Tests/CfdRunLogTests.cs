@@ -37,6 +37,8 @@ internal static class CfdRunLogTests
         Check("StartGate_ADamagedOrNewerLog_RefusesUntilItIsSafe", DamagedOrNewerBeforeASolve);
         Check("StartGate_AnActOfThisProgram_IsNotARun", ActIsNotARun);
         Check("RunLog_CaseFolders_AreFoundBesideAnyFolderName", CaseFoldersAreFound);
+        Check("RunLog_ACaseThatIsARunsRoot_HidesNoRunBelowIt", CaseAsARunsRoot);
+        Check("StartGate_EveryRefusal_HasAnActThatReleasesIt", EveryRefusalHasARelease);
         Check("StartGate_TwoProgramsStartAtOnce_OneStarts", TwoProgramsStartAtOnce);
         Check("StartGate_TwoRunsOfOneProgram_BothStart", TwoRunsOfOneProgram);
         Check("RunLog_LastLineCannotBeWritten_TheResultStands", LastLineFails);
@@ -141,7 +143,7 @@ internal static class CfdRunLogTests
                 OnStep = r =>
                 {
                     var log = CfdRunLog.Read(r.CaseDirectory);
-                    order.Add($"{r.Step} {log.State} {log.Runs.Count} {(LogText(r.CaseDirectory).EndsWith('\n') ? "whole" : "torn")}");
+                    order.Add(log.State == CfdRunLogState.NoRecord ? $"{r.Step} no log" : $"{r.Step} {log.State} {log.Runs.Count} {(LogText(r.CaseDirectory).EndsWith('\n') ? "whole" : "torn")}");
                 }
             };
             CfdCasePipelineService Service() => new(session, watched) { RunLogWrite = (stream, line) => { CfdRunLogHold.WriteAndFlush(stream, line); order.Add("flushed"); } };
@@ -166,24 +168,36 @@ internal static class CfdRunLogTests
 
     private static void StartLineFails()
     {
-        foreach (string fault in new[] { "write", "flush" })
+        // The ledger says that nothing was started, so the folder says the same: over, with that code. With a disk that takes no line at all it cannot.
+        foreach (var (fault, once, expected) in new[]
+        {
+            ("write", true, "Damaged"), ("write", false, "Damaged"), ("flush", true, "Ended Failed " + CfdRunLog.StartRecordCode), ("flush", false, "Ended Failed " + CfdRunLog.StartRecordCode)
+        })
         {
             string root = NewRoot();
             try
             {
                 using var session = CfdRunPipelineTests.OpenDefault();
                 var fake = Solver(root);
+                int lines = 0;
                 var outcome = new CfdCasePipelineService(session, fake)
                 {
                     RunLogWrite = (stream, line) =>
                     {
-                        if (fault == "flush") RandomAccess.Write(stream.SafeFileHandle, line, 0);
+                        if (++lines > 1 && once) { CfdRunLogHold.WriteAndFlush(stream, line); return; }
+                        if (fault == "flush") RandomAccess.Write(stream.SafeFileHandle, line, RandomAccess.GetLength(stream.SafeFileHandle));
                         throw new IOException("no space");
                     }
                 }.ExecuteAsync(CfdRunPipelineTests.BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
                 Equal(CfdRunState.Failed, outcome.Run.CurrentState, fault);
                 Equal(CfdRunLog.StartRecordCode, outcome.Run.Events[^1].Code);
                 Equal(false, fake.MeshStepExecuted, fault + " fails: no step started");
+                var left = CfdRunLog.Read(fake.LastCaseDirectory!);
+                Equal(expected, left.Runs is [var said] ? $"{left.State} {said.EndState} {said.EndCode}" : left.State.ToString(), $"{fault} fails, once {once}: the folder afterwards");
+                var asked = new List<string>();
+                Equal(CfdRunState.Completed, new CfdCasePipelineService(session, new Watched(Solver(Path.Combine(root, "next"))) { RunsRoot = root }) { GateScan = Distro(asked, 700) }
+                    .ExecuteAsync(CfdRunPipelineTests.BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run.CurrentState, "the next start goes on");
+                Equal(0, asked.Count, "and looks for no process: none was started");
             }
             finally { Directory.Delete(root, recursive: true); }
         }
@@ -196,20 +210,35 @@ internal static class CfdRunLogTests
         try
         {
             using var session = CfdRunPipelineTests.OpenDefault();
-            var before = new List<string>();
+            List<string> before = [], after = [];
+            int ps = 0;
+            // An earlier run that nothing says is over: the gate looks for its process (Ruling 414 D4) with the product's own scan.
+            string earlier = Folder(root, "0", h => Start(h, Id()));
             var runner = new RecordingRunner(request =>
             {
-                if (CfdRunLog.CaseFolders(root).Count == 0) before.Add(request.Arguments.First(a => a.StartsWith('/')));
-                return new ProcessRunResult(1, "", "", false, false, 1);
+                if (request.Arguments.Contains("/usr/bin/ps")) ps++;
+                if (!CfdRunLog.CaseFolders(root).Any(f => f != earlier && CfdRunLog.Read(f).Runs.Count > 0)) before.Add(request.Arguments.First(a => a.StartsWith('/')));
+                else after.Add(request.Arguments.First(a => a.StartsWith('/')));
+                return request.Arguments.Contains("/usr/bin/ps") ? new ProcessRunResult(0, "  PID COMMAND\n    1 /sbin/init\n", "", false, false, 1) : new ProcessRunResult(1, "", "", false, false, 1);
             });
+            CfdDistroScan productScan = (distro, key, ct) => new LocalCfdRunSubstrate(root, runner, SetupOs.Windows, distro).ScanOrphansAsync(key, ct);
             var wing = CfdCaseModels.WingRun(session, OperatingPoints.Custom(7.0, 3, 0.5), WaterTable.At(15, OperatingPoints.SaltSalinityGPerKg));
             // The first step of a wing builds its mesh in this process; the run is stopped there, after the start line.
             using var stop = new CancellationTokenSource();
             var service = new CfdCasePipelineService(session, new LocalCfdRunSubstrate(root, runner, SetupOs.Windows, RouteCatalogue.WslDistroName),
-                progress: new Heard(p => { if (p.State == CfdRunState.Meshing) stop.Cancel(); }));
+                progress: new Heard(p => { if (p.State == CfdRunState.Meshing) stop.Cancel(); })) { GateScan = productScan };
             service.ExecuteAsync(wing, BackendCapability.OpenFoamEsiV2512, ct: stop.Token).GetAwaiter().GetResult();
-            Equal(1, CfdRunLog.CaseFolders(root).Count, "the run got as far as its start line");
-            Equal("/usr/bin/nproc", string.Join(' ', before), "the processes started before the start line");
+            Equal(2, CfdRunLog.CaseFolders(root).Count, "the run got as far as its start line");
+            Equal("/usr/bin/nproc /usr/bin/ps", string.Join(' ', before), "every process before the start line: the core count, and the look for the earlier run");
+            Equal(true, ps >= 1, "through the product's own scan");
+            foreach (string made in Directory.GetDirectories(root)) Directory.Delete(made, recursive: true);
+            // A mesh that a program builds: its first process sees the whole start line on the disk.
+            before.Clear();
+            after.Clear();
+            new CfdCasePipelineService(session, new LocalCfdRunSubstrate(root, runner, SetupOs.Windows, RouteCatalogue.WslDistroName)) { GateScan = Distro([]) }
+                .ExecuteAsync(CfdRunPipelineTests.BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult();
+            Equal("", string.Join(' ', before), "no process of the mesh before the start line");
+            Equal(true, after.Any(a => a != "/usr/bin/ps"), "the mesh step reached a process: " + string.Join(' ', after));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -285,7 +314,8 @@ internal static class CfdRunLogTests
             static string Cut(string text) => text[..^20];
             string one = Id(), two = Id();
             Is(CfdRunLogState.Damaged, "a torn first start line", h => Start(h, one), Cut);
-            Is(CfdRunLogState.Damaged, "an empty log", null, t => t + "\n");
+            Is(CfdRunLogState.Damaged, "an empty file", null, t => t, taken: true);
+            Is(CfdRunLogState.Damaged, "a line end alone", null, t => t + "\n");
             Is(CfdRunLogState.Ended, "a torn start line of a resume", h => { Start(h, one); h.Ended(one, At, "Completed", null); Start(h, two); }, Cut);
             Is(CfdRunLogState.Interrupted, "a torn ended line", h => { Start(h, one); h.Ended(one, At, "Completed", null); }, Cut);
             Is(CfdRunLogState.Interrupted, "a torn unconfirmed line", h => { Start(h, one); h.Unconfirmed(one, At, "solve"); }, Cut);
@@ -391,6 +421,11 @@ internal static class CfdRunLogTests
             string late = Run(10, over);
             var trims = CfdRunRetention.Apply(root, new CfdRetentionPolicy(CapBytes: 0), DateTimeOffset.UtcNow.AddDays(30),
                 beforeActs: () => { using var hold = CfdRunLogHold.TryTake(late)!; Start(hold, Id()); });
+            string busy = Run(11, over);
+            CfdRunLogHold? act = null;
+            try { CfdRunRetention.Apply(root, new CfdRetentionPolicy(CapBytes: 0), DateTimeOffset.UtcNow.AddDays(30), beforeActs: () => act = CfdRunLogHold.TryTake(busy)); }
+            finally { act?.Dispose(); }
+            Equal(true, act is not null && Whole(busy), "an act that took a free folder after the survey keeps it");
             Equal(true, Whole(late) && trims.Trimmed.All(t => t.Folder != Named(10)), "a run that started after the survey keeps its folder");
         }
         finally { Directory.Delete(root, recursive: true); }
@@ -411,7 +446,7 @@ internal static class CfdRunLogTests
             }
             var asked = new List<string>();
             const string live = "A process of this run is still alive in the solver's Linux system. Nothing was changed.",
-                unknown = "The solver's Linux system could not be checked for a process of this run. Nothing was changed.";
+                unknown = "The solver's Linux system could not be checked for a process of this run. Nothing was changed. If that system is gone for good, remove the folder by hand.";
             Refused("close, a live process", live, Close(one, Distro(asked, 700)), folder, text);
             Refused("close, a scan that fails", unknown, Close(one, NoAnswer), folder, text);
             Refused("delete, a live process", live, Delete(one, Distro(asked, 700)), folder, text);
@@ -423,8 +458,17 @@ internal static class CfdRunLogTests
                 Refused("close, in use", "The folder is in use by a run or another program. Nothing was changed.", Close(one, Distro(asked)), folder, text);
                 Refused("delete, in use", "The folder is in use by a run or another program. Nothing was changed.", Delete(one, Distro(asked)), folder, text);
             }
-            string noDistro = Folder(root, "n", h => Start(h, Id(), distro: null)), noDistroText = LogText(noDistro);
-            Refused("delete, no distro recorded", unknown, Delete("key-n", Distro(asked)), noDistro, noDistroText);
+            // A start line that names no distro, or a run key that is not the folder's: nobody can say what to look for, so no scan answers it.
+            foreach (var (name, from, to) in new[] { ("n", "\"distro\":\"distro-a\"", "\"distro\":null"), ("m", "\"runKey\":\"key-m\"", "\"runKey\":\"key-n\"") })
+            {
+                string id = Id(), unclear = Folder(root, name, h => Start(h, id));
+                File.WriteAllText(CfdRunLog.PathOf(unclear), LogText(unclear).Replace(from, to, StringComparison.Ordinal));
+                string unclearText = LogText(unclear);
+                Equal(CfdRunLogState.Damaged, CfdRunLog.Read(unclear).State, to);
+                foreach (string answer in new[] { Delete("key-" + name, Distro(asked)), Delete(id, Distro(asked)), Close(id, Distro(asked)) })
+                    Refused("an act, " + to, "The run log is damaged, so it does not say where every run of this folder was started. Nothing was changed. When you are sure that no solver runs for the folder, remove it by hand.", answer, unclear, unclearText);
+                Directory.Delete(Path.Combine(root, name), recursive: true);
+            }
 
             Equal("closed", Close(one, Distro(asked)));
             Equal(true, LogText(folder).StartsWith(text, StringComparison.Ordinal), "one line more, nothing else");
@@ -440,6 +484,7 @@ internal static class CfdRunLogTests
             string newer = Folder(root, "b", h => Start(h, one));
             File.AppendAllText(CfdRunLog.PathOf(newer), "{\"schemaVersion\":2}\n");
             string newerText = LogText(newer);
+            Refused("close, a newer version", "A later version of the program wrote this run log. Use that version. Nothing was changed.", Close(one, Distro(asked)), newer, newerText);
             Refused("delete, a newer version", "A later version of the program wrote this run log. Use that version. Nothing was changed.", Delete("key-b", Distro(asked)), newer, newerText);
             string damaged = Folder(root, "c", h => Start(h, one));
             File.AppendAllText(CfdRunLog.PathOf(damaged), "hello\n");
@@ -465,7 +510,7 @@ internal static class CfdRunLogTests
             // A torn log cannot be closed, only deleted; a torn first line started nothing, so nothing is scanned for.
             string two = Id(), torn = Folder(root, "e", h => { Start(h, two); h.Ended(two, At, "Completed", null); });
             File.WriteAllText(CfdRunLog.PathOf(torn), LogText(torn)[..^9]);
-            Refused("close, torn", "The run log cannot take another line, so the run cannot be closed. It can be deleted.", Close(two, Distro(asked)), torn, LogText(torn));
+            Refused("close, torn", "The run log cannot take another line, so the run cannot be closed. Try --delete.", Close(two, Distro(asked)), torn, LogText(torn));
             Refused("delete, torn ended line beside a live solver", live, Delete(two, Distro(asked, 700)), torn, LogText(torn));
             Equal("deleted", Delete(two, Distro(asked)));
             string first = Folder(root, "g", h => Start(h, one));
@@ -516,7 +561,7 @@ internal static class CfdRunLogTests
             Equal(CfdRunLogState.Ended, CfdRunLog.Read(folder).State);
 
             // A folder with a run that is not over takes no resume.
-            using (var hold = CfdRunLogHold.TryTake(folder)!) hold.Started(Id(), At, Path.GetFileName(folder), Hash, Hash, "a", Hash, null, null);
+            using (var hold = CfdRunLogHold.TryTake(folder)!) hold.Started(Id(), At, Path.GetFileName(folder), Hash, Hash, "a", Hash, "d", null);
             string answer = "resumed";
             try { new CfdCasePipelineService(session, fake).ResumeFromCheckpointAsync(model, run, folder).GetAwaiter().GetResult(); }
             catch (ContractError e) { answer = e.Code; }
@@ -617,7 +662,7 @@ internal static class CfdRunLogTests
             foreach (var (scan, words) in new[]
             {
                 (Distro(asked, 700), "A process of this run is still alive in the solver's Linux system. Nothing was started. Start again when that process has ended: each start looks for it first." + command),
-                (NoAnswer, "Whether a process of this run is still alive could not be checked. Nothing was started. Open Solver setup and check the solver, then start again: each start looks for the process first." + command)
+                (NoAnswer, "Whether a process of this run is still alive could not be checked. Nothing was started. Open Solver setup and check the solver, then start again: each start looks for the process first." + command + " If that system is gone for good, remove the folder by hand.")
             })
             {
                 var (run, started) = Solve("s2", scan);
@@ -629,6 +674,17 @@ internal static class CfdRunLogTests
             Equal("distro-old key-left", string.Join(" | ", asked), "in the distro of its start line");
             Equal(CfdRunState.Completed, Solve("s3", Distro(asked)).Run.CurrentState, "no process of it: the solve starts");
             Equal(CfdRunLogState.Interrupted, CfdRunLog.Read(left).State, "and the interrupted run is still reported");
+
+            // Ruling 416 D1: a Stop whose scan was not clean leaves an unconfirmed line, and that run too is looked for and named.
+            string late = Id();
+            Folder(root, "late", h => { Start(h, late, "Race 91"); h.Unconfirmed(late, At, "solve"); });
+            foreach (bool answers in new[] { true, false })
+            {
+                CfdDistroScan onlyLate = (_, key, _) => Task.FromResult(new OrphanScanResult(key, key == "key-late" && answers ? [700] : [], ScanFailed: key == "key-late" && !answers));
+                var (run, started) = Solve("s4", onlyLate);
+                Equal(CfdStartGate.BusyCode + " False", run.Events[^1].Code + " " + started, "an unconfirmed end, the distro answers: " + answers);
+                Equal(true, run.Events[^1].Reason!.StartsWith("The end of a CFD run of a foil named \"Race 91\"", StringComparison.Ordinal), "named: " + run.Events[^1].Reason);
+            }
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -670,7 +726,9 @@ internal static class CfdRunLogTests
             Solve("a start line that lacks a member, and one in another distro", "", "distro-a key-x4 distro-b key-x4", h => { Start(h, twice); h.Closed(twice, At); Start(h, Id(), distro: "distro-b"); },
                 t => t.Replace("\"surfaceHash\"", "\"surface\"", StringComparison.Ordinal), (live, lives), (null, "starts"));
             Solve("a line that may hide a start", "hello\n", "", h => Start(h, Id()), t => t, (null, byHand));
-            Solve("a start line that names no distro", "x\n", "", h => Start(h, Id(), distro: null), t => t, (null, byHand));
+            Solve("zero bytes after a start line, as a power loss can leave", "\0\0\0\0", "", h => Start(h, Id()), t => t, (null, byHand), (live, byHand));
+            Solve("a start line that names no distro", "", "", h => Start(h, Id()), t => t.Replace("\"distro\":\"distro-a\"", "\"distro\":null", StringComparison.Ordinal), (null, byHand));
+            Solve("a run key that is not the folder's", "", "", h => Start(h, Id()), t => t.Replace("\"runKey\":\"key-x", "\"runKey\":\"key-y", StringComparison.Ordinal), (null, byHand));
             Solve("a later version", "{\"schemaVersion\":2}\n", "", h => Start(h, Id()), t => t, (null, byHand), (live, byHand));
             Solve("a first start line that was cut off: no step had started", "", "", h => Start(h, Id()), t => t[..^20], (null, "starts"));
             Equal("", string.Join(" || ", wrong), "starts beside a log that cannot be used");
@@ -728,6 +786,110 @@ internal static class CfdRunLogTests
             finally { Directory.Delete(root, recursive: true); }
         }
         Equal("", string.Join(" | ", hidden), "the runs that are found");
+    }
+
+    /// <summary>A solved case can be chosen as the runs folder. Runs in both layouts below it are found, from it and from the root above it, and it is not deleted over them.</summary>
+    private static void CaseAsARunsRoot()
+    {
+        string root = NewRoot();
+        try
+        {
+            string one = Id(), solved = Folder(root, "a", h => { Start(h, one); h.Closed(one, At); });
+            Directory.CreateDirectory(Path.Combine(solved, "system"));
+            File.WriteAllText(Path.Combine(solved, "system", "controlDict"), "");
+            // <root>/runs/<key>, as cfd-run run stages, and <root>/<run folder>/runs/<key>, as the app does.
+            string direct = Path.Combine(solved, "runs", "key-direct"), app = Folder(solved, "b", h => Start(h, Id()));
+            Directory.CreateDirectory(direct);
+            File.WriteAllText(CfdRunLog.PathOf(direct), "");
+            string Found(string at) => string.Join(" ", CfdRunLog.CaseFolders(at).Select(f => Path.GetRelativePath(solved, f).Replace('\\', '/')));
+            Equal(". b/runs/key-b runs/key-direct", Found(solved), "from the case itself");
+            Equal(Found(solved), Found(root), "from the root above it");
+
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var fake = Solver(Path.Combine(solved, "next"));
+            var run = new CfdCasePipelineService(session, new Watched(fake) { RunsRoot = solved }) { GateScan = Distro([], 700) }
+                .ExecuteAsync(CfdRunPipelineTests.BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            Equal(CfdStartGate.BusyCode + " False", run.Events[^1].Code + " " + fake.MeshStepExecuted, "a start beside the nested run, whose solver lives");
+            Equal("Another run's folder is inside this one. Nothing was changed. Delete that one first.",
+                CfdRunRecovery.DeleteAsync(root, one, Distro([])).GetAwaiter().GetResult(), "a deletion of the outer case");
+            Equal(true, File.Exists(CfdRunLog.PathOf(app)) && File.Exists(CfdRunLog.PathOf(solved)), "both are there");
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>
+    /// The table of section 4 of the design, row by row: each state in which a start is refused, the words that name the way on, the act of a person
+    /// that releases it, and the start after that act. A refusal that nothing releases locks the person out for good.
+    /// </summary>
+    private static void EveryRefusalHasARelease()
+    {
+        using var session = CfdRunPipelineTests.OpenDefault();
+        var model = CfdRunPipelineTests.BuildSampleModel(session);
+        CfdDistroScan live = Distro([], 700), clean = Distro([]);
+        const string wait = "Wait until it has ended, or stop it.", close = "Close the program that uses it", ended = "Start again when that process has ended", check = "check the solver, then start again",
+            gone = "If that system is gone for good, remove the folder by hand", hand = "remove the folder by hand and start again";
+        string id = Id();
+        Action<CfdRunLogHold> start = h => Start(h, id), over = h => { Start(h, id); h.Ended(id, At, "Completed", null); };
+        static void ByHand(string root, string folder, IDisposable? holder) => Directory.Delete(Path.Combine(root, "x"), recursive: true);
+        static void Release(string root, string folder, IDisposable? holder) => holder!.Dispose();
+        static void Nothing(string root, string folder, IDisposable? holder) { }
+        void Act(string? answer) => Equal<string?>(null, answer, "the act of the person");
+        var rows = new (string State, Action<CfdRunLogHold> Lines, Func<string, string> Spoil, Func<string, IDisposable?> Hold, CfdDistroScan Before, string Words, Action<string, string, IDisposable?> Release)[]
+        {
+            ("in flight: the run ends", start, t => t, CfdRunLogHold.TryTake, clean, wait, (_, folder, holder) => { ((CfdRunLogHold)holder!).Ended(id, At, "Completed", null); holder.Dispose(); }),
+            ("held by an act: the act ends", over, t => t, CfdRunLogHold.TryTake, clean, close, Release),
+            ("cannot tell: the other program closes the file", over, t => t, f => new FileStream(CfdRunLog.PathOf(f), FileMode.Open, FileAccess.Read, FileShare.None), clean, close, Release),
+            ("cannot tell: by hand", over, t => t, f => new FileStream(CfdRunLog.PathOf(f), FileMode.Open, FileAccess.Read, FileShare.None), clean, "remove the folder by hand", (r, f, holder) => { holder!.Dispose(); ByHand(r, f, null); }),
+            ("newer", start, t => t + "{\"schemaVersion\":2}\n", _ => null, clean, hand, ByHand),
+            ("damaged, a line may hide a start", start, t => t + "hello\n", _ => null, clean, hand, ByHand),
+            ("damaged, no distro", start, t => t.Replace("\"distro\":\"distro-a\"", "\"distro\":null", StringComparison.Ordinal), _ => null, clean, hand, ByHand),
+            ("damaged, another run key", start, t => t.Replace("\"runKey\":\"key-x\"", "\"runKey\":\"key-y\"", StringComparison.Ordinal), _ => null, clean, hand, ByHand),
+            ("damaged, a live process: it ends", start, t => t + "{\"sche", _ => null, live, ended, Nothing),
+            ("damaged, a live process: --delete once it ended", start, t => t + "{\"sche", _ => null, live, ended, (r, _, _) => Act(CfdRunRecovery.DeleteAsync(r, "key-x", clean).GetAwaiter().GetResult())),
+            ("damaged, no answer: by hand", start, t => t + "{\"sche", _ => null, NoAnswer, gone, ByHand),
+            ("interrupted, a live process: it ends", start, t => t, _ => null, live, ended, Nothing),
+            ("interrupted, a live process: --close once it ended", start, t => t, _ => null, live, ended, (r, _, _) => Act(CfdRunRecovery.CloseAsync(r, id, clean).GetAwaiter().GetResult())),
+            ("interrupted, a live process: --delete once it ended", start, t => t, _ => null, live, ended, (r, _, _) => Act(CfdRunRecovery.DeleteAsync(r, id, clean).GetAwaiter().GetResult())),
+            ("interrupted, no answer: the system answers again", start, t => t, _ => null, NoAnswer, check, Nothing),
+            ("interrupted, no answer: by hand", start, t => t, _ => null, NoAnswer, gone, ByHand)
+        };
+        var wrong = new List<string>();
+        foreach (var row in rows)
+        {
+            string root = NewRoot();
+            IDisposable? holder = null;
+            try
+            {
+                string folder = Folder(root, "x", row.Lines);
+                File.WriteAllText(CfdRunLog.PathOf(folder), row.Spoil(LogText(folder)));
+                holder = row.Hold(folder);
+                CfdRunRecord Solve(string name, CfdDistroScan scan) => new CfdCasePipelineService(session, new Watched(Solver(Path.Combine(root, name))) { RunsRoot = root }) { GateScan = scan }
+                    .ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+                var refused = Solve("s1", row.Before);
+                string reason = refused.Events[^1].Reason ?? "";
+                if (refused.Events[^1].Code != CfdStartGate.BusyCode || !reason.Contains(row.Words, StringComparison.Ordinal) || !CfdWorkbench.Core.Studio.StudioNarrativeBuilder.IsCopyClean(reason, out _))
+                    wrong.Add($"{row.State}: expected '{row.Words}', got {refused.CurrentState} {reason}");
+                row.Release(root, folder, holder);
+                // After an act that leaves no open run nothing is scanned for; the scan that answers clean stands for "the process has ended".
+                var after = Solve("s2", clean);
+                if (after.CurrentState != CfdRunState.Completed) wrong.Add($"{row.State}: still refused after the act: {after.Events[^1].Reason}");
+            }
+            catch (InvalidOperationException e) { wrong.Add($"{row.State}: {e.Message}"); }
+            finally { holder?.Dispose(); Directory.Delete(root, recursive: true); }
+        }
+        // The runs root itself: another start holds the gate.
+        string gateRoot = NewRoot();
+        try
+        {
+            using (CfdStartGate.EnterAsync(gateRoot, clean, CancellationToken.None).GetAwaiter().GetResult())
+            {
+                try { CfdStartGate.EnterAsync(gateRoot, clean, CancellationToken.None).GetAwaiter().GetResult().Dispose(); wrong.Add("the gate: two at once"); }
+                catch (ContractError e) { if (!e.Reason!.Contains("Try again in a minute", StringComparison.Ordinal)) wrong.Add("the gate: " + e.Reason); }
+            }
+            CfdStartGate.EnterAsync(gateRoot, clean, CancellationToken.None).GetAwaiter().GetResult().Dispose();
+        }
+        finally { Directory.Delete(gateRoot, recursive: true); }
+        Equal("", string.Join(" || ", wrong), "refusals without their way on");
     }
 
     /// <summary>FR-212, the race: two programs start under one root at the same moment. The gate decides, so exactly one solves.</summary>

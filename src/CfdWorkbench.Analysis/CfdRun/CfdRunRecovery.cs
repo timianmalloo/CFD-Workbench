@@ -59,11 +59,13 @@ public static class CfdRunRecovery
     /// <summary>Acknowledges one run after a clean scan: an interrupted one, or an ended one that is absent from a project. Returns why not, or null.</summary>
     public static async Task<string?> CloseAsync(string runsRoot, string runId, CfdDistroScan scan, TimeProvider? clock = null, CancellationToken ct = default)
     {
-        if (CfdRunLog.CaseFolders(runsRoot).FirstOrDefault(c => CfdRunLog.Read(c).Runs.Any(r => r.RunId == runId)) is not { } folder) return NoSuchRun;
+        if (CfdRunLog.CaseFolders(runsRoot).FirstOrDefault(c => CfdRunLog.Names(c, runId)) is not { } folder) return NoSuchRun;
         using var hold = CfdRunLogHold.TryTake(folder);
         if (hold is null) return InUse;
         var log = hold.Judge();
-        if (log.State is CfdRunLogState.Newer or CfdRunLogState.Damaged || log.Torn) return CannotClose;
+        if (log.State == CfdRunLogState.Newer) return NewerRefused;
+        if (log is { State: CfdRunLogState.Damaged, Places: null }) return DamagedRefused;
+        if (log.State == CfdRunLogState.Damaged || log.Torn) return CannotClose;
         var run = log.Runs.Single(r => r.RunId == runId);
         if (run.Closed) return AlreadyClosed;
         if (await RefusedByScanAsync(scan, [run], ct).ConfigureAwait(false) is { } refused) return refused;
@@ -79,7 +81,7 @@ public static class CfdRunRecovery
     public static async Task<string?> DeleteAsync(string runsRoot, string runIdOrFolder, CfdDistroScan scan, CancellationToken ct = default)
     {
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(runsRoot));
-        string[] matches = [.. CfdRunLog.CaseFolders(root).Where(c => CfdRunLog.Read(c).Runs.Any(r => r.RunId == runIdOrFolder)
+        string[] matches = [.. CfdRunLog.CaseFolders(root).Where(c => CfdRunLog.Names(c, runIdOrFolder)
             || Path.GetRelativePath(root, c).Split(Path.DirectorySeparatorChar) is var parts && (parts[0] == runIdOrFolder && parts[0] != "runs" || parts[^1] == runIdOrFolder))];
         if (matches is not [var folder]) return matches.Length == 0 ? NoSuchRun : ManyFolders;
         using (var hold = CfdRunLogHold.TryTake(folder))
@@ -89,6 +91,7 @@ public static class CfdRunRecovery
             if (log.State == CfdRunLogState.Newer) return NewerRefused;
             if ((log.State == CfdRunLogState.Damaged ? log.Places : log.Runs) is not { } started) return DamagedRefused;
             if (log.State == CfdRunLogState.Ended && !log.Torn) return EndedRefused;
+            if (CfdRunLog.CaseFolders(folder).Any(c => c != folder)) return HoldsAnother;
             if (await RefusedByScanAsync(scan, started, ct).ConfigureAwait(false) is { } refused) return refused;
             try
             {
@@ -108,7 +111,7 @@ public static class CfdRunRecovery
         return null;
     }
 
-    /// <summary>Every distinct distro and run key of <paramref name="runs"/>: a live process, a scan that failed and a run that names no distro each refuse.</summary>
+    /// <summary>Every distinct distro and run key of <paramref name="runs"/>: a live process and a scan that failed each refuse.</summary>
     private static async Task<string?> RefusedByScanAsync(CfdDistroScan scan, IReadOnlyList<CfdLoggedRun> runs, CancellationToken ct)
     {
         foreach (var run in runs.DistinctBy(r => (r.Distro, r.RunKey)))
@@ -122,7 +125,6 @@ public static class CfdRunRecovery
 
     internal static async Task<OrphanScanResult> ScanAsync(CfdDistroScan scan, CfdLoggedRun run, CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(run.Distro)) return new OrphanScanResult(run.RunKey, [], ScanFailed: true);
         try { return await scan(run.Distro, run.RunKey, ct).ConfigureAwait(false); }
         catch (Exception e) when (e is not OperationCanceledException) { return new OrphanScanResult(run.RunKey, [], ScanFailed: true); }
     }
@@ -158,11 +160,12 @@ public static class CfdRunRecovery
         MoreFormat = " And {0} more under {1}.",                                                                                                                                         // COPY-2038
         NoSuchRun = "No run log under this runs folder has that run or folder.", ManyFolders = "More than one folder has that name. Give the run id.",                                    // COPY-2022
         InUse = "The folder is in use by a run or another program. Nothing was changed.", AlreadyClosed = "The run is closed already.",                                                   // COPY-2023
-        CannotClose = "The run log cannot take another line, so the run cannot be closed. It can be deleted.",                                                                            // COPY-2024
-        ScanFailed = "The solver's Linux system could not be checked for a process of this run. Nothing was changed.",                                                                    // COPY-2025
+        CannotClose = "The run log cannot take another line, so the run cannot be closed. Try --delete.",                                                                            // COPY-2024
+        ScanFailed = "The solver's Linux system could not be checked for a process of this run. Nothing was changed. If that system is gone for good, remove the folder by hand.",                                                                    // COPY-2025
         SolverLive = "A process of this run is still alive in the solver's Linux system. Nothing was changed.",                                                                           // COPY-2026
         NewerRefused = "A later version of the program wrote this run log. Use that version. Nothing was changed.",                                                                       // COPY-2027
         DamagedRefused = "The run log is damaged, so it does not say where every run of this folder was started. Nothing was changed. When you are sure that no solver runs for the folder, remove it by hand.",                                                   // COPY-2028
+        HoldsAnother = "Another run's folder is inside this one. Nothing was changed. Delete that one first.",                                                                            // COPY-2042
         EndedRefused = "The run has finished. Its folder is under the normal size rule and is not deleted here.",                                                                         // COPY-2029
         NotDeleted = "Not every file could be deleted. The run log is kept until they are; try again.", NotWritten = "The run log could not be written. Nothing was closed.";             // COPY-2030
 }

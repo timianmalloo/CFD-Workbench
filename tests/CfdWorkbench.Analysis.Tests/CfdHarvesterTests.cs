@@ -134,6 +134,7 @@ internal static class CfdHarvesterTests
                 damage(dir);
                 try { return "criterion met: " + CfdOutputHarvester.HarvestOpenFoam(dir, Guid.NewGuid().ToString("D"), model.ComputeMeshHash(), model, log).ResidualSummary.CriterionMet; }
                 catch (ContractError e) { return e.Code + " " + e.Reason; }
+                catch (IndexOutOfRangeException e) { return "not refused by name: " + e.Message; }
             }
             static void Empty(string d) { foreach (string file in Directory.GetFiles(Path.Combine(d, "500"))) File.Delete(file); }
             static Action<string> EndsAt(string time, string table) => d =>
@@ -158,6 +159,31 @@ internal static class CfdHarvesterTests
             Refused("wall shear stress of another time", CfdOutputHarvester.StaleTimeCode, "400", EndsAt("400", "wallShearStress/0/wallShearStress.dat"));
             Refused("a surface sample of another time", CfdOutputHarvester.StaleTimeCode, "450",
                 d => Directory.Move(Path.Combine(d, "postProcessing", "wingSurface", "500"), Path.Combine(d, "postProcessing", "wingSurface", "450")));
+
+            // A row is whole when it has a finite number, or a vector of three, in each column that is not a name: the last row and any other.
+            static Action<string> Row(string table, string from, string to) => d =>
+            {
+                string path = Path.Combine(d, "postProcessing", table), text = File.ReadAllText(path);
+                if (!text.Contains(from, StringComparison.Ordinal)) throw new InvalidOperationException(table + " does not hold " + from);
+                File.WriteAllText(path, text.Replace(from, to, StringComparison.Ordinal));
+            };
+            const string wss = "wallShearStress/0/wallShearStress.dat", yPlus = "yPlus/0/yPlus.dat", info = "solverInfo/0/solverInfo.dat", surface = "wingSurface/500/wing.raw", forces = "forceCoeffs/0/coefficient.dat";
+            foreach (var (what, table, from, to) in new[]
+            {
+                ("a time alone", wss, "500\twing\t(-5 0 0)\t(20 0 0)", "500"), ("one vector", wss, "\t(20 0 0)", ""), ("a vector cut short", wss, "(20 0 0)", "(20 0"), ("a vector of two", wss, "(20 0 0)", "(20 0)"),
+                ("a vector that is not finite", wss, "(20 0 0)", "(20 nan 0)"), ("a number for a vector", wss, "(20 0 0)", "20"),
+                ("no average", yPlus, "\t0.45", ""), ("a minimum that is not finite", yPlus, "0.12", "nan"),
+                ("a final residual that is not a number", info, "2.0e-4\t1.0e-4\t2\t", "2.0e-4\tnan\t2\t"), ("a last row cut short", info, "\t2.0e-5\t2\ttrue", ""),
+                ("a sample row cut short", surface, " 1.00 8.5", ""), ("a sample that is not finite", surface, "650.0", "inf")
+            })
+                Refused($"{table}: {what}", "CFD-HARVEST-COLUMNS", Path.GetFileName(table), Row(table, from, to));
+            Refused("a force row in the middle that is cut short", "CFD-HARVEST-COLUMNS", "coefficient.dat", d =>
+            {
+                string path = Path.Combine(d, "postProcessing", forces);
+                string[] rows = File.ReadAllLines(path);
+                rows[400] = rows[400].Split('\t')[0];
+                File.WriteAllLines(path, rows);
+            });
 
             // The product's own path: code 0, End in the log, whole tables, and nothing in the final time.
             var run = new CfdCasePipelineService(session, new FakeCfdRunSubstrate(root, cancelDuringSolve: false, writeValidOutputsOnSolve: true) { OnSolveOutputs = Empty })
