@@ -99,7 +99,7 @@ The first row that fits is the answer:
 | **Ended** | `started` and `ended` | |
 
 **When a damaged file is safe.** Its solver can live on like that of an interrupted run, so the file is read again for one thing: where each run in it was started. Each line that can be read and says `started` gives a distro
-and a run key, also when it lacks another member or breaks the order. A line that can be read and names another event hides no start. A torn line that begins as one of ours hides none either: a step starts only after its line is whole on the disk.
+and a run key, also when it lacks another member or breaks the order. A line that can be read and names another event hides no start, but for one that stands before every start line: the start that it belongs to is gone, so its place is not known. A torn line that begins as one of ours hides none either: a step starts only after its line is whole on the disk.
 - **The run key must be the name of the folder.** Where a start line has another one, one of the two was changed. A scan for the wrong key finds nothing beside a solver that lives, so that line is a place that nobody knows.
 - With every line accounted for, each distro is scanned for its run key. A live process or a failed scan refuses the start and `--delete`; clean scans let both go on. With no start at all, nothing had started and nothing is scanned.
 - A line that cannot be read may hide a start in another distro, and so may a tail that is not ours, such as the zero bytes that a power loss can leave. No scan can settle that, so both are refused, and the words say to remove the folder by hand. The same words stand for a newer file at a start.
@@ -141,7 +141,9 @@ deleted. A torn line never starts, ends or closes a run:
    50 times, 100 ms apart, then refuses and says that another start is being checked; a scan in the other start can take 60 s. The file is a gate and records nothing, so it is no second marker. Under it: a run that another process holds, or a file that cannot be judged, refuses the solve and is named; a run of this very process is live and known, and is let be, but an act of this process (a close, a deletion, a trim) that holds a file is not a run and is waited for like any other holder; each interrupted run, and each run of a damaged file, is scanned in its distro, and a live solver
    or a failed scan refuses, with the run or the reason (Ruling 414 D4). With no interrupted run nothing is scanned. Two different runs roots do not see each other (G-07).
    **Where it looks:** at most five folders deep, whatever the folders are called, because the person chooses the root. A case could be chosen as a root before this round, so the search goes on below a case and counts five again from there. Only the rank folders of a case are not entered.
-   **A new root inside a case is refused** (`CFD-SETUP-RUNS-FOLDER`), before anything is written: from the root upwards, the first folder with a run log or a `system/controlDict` is named, with that file, so that a stray one can be found and removed. A root that main admitted there stays on the disk. So retention removes no
+   **A new root inside a case is refused** (`CFD-SETUP-RUNS-FOLDER`), before anything is written: from the root upwards, the first folder with a run log or a `system/controlDict` is named, with that file.
+   A log alone that is empty, or holds only the cut beginning of a first start line, makes no case: a stray file in a high folder would else lock a person out of every solve below it. Any other log alone makes a case. One that cannot be opened, is damaged or is of a later version still refuses,
+   and the words say to look at it and to move or remove it if no run belongs to it. **Only this refusal is relaxed:** a removal stops at every log, also an empty or unreadable one, because an error there costs a live run. A root that main admitted there stays on the disk. So retention removes no
    folder in which a run log stands, at any depth, and `--delete` refuses a folder that holds another run's folder.
 8. **What releases a refused start.** Every state that refuses a start has an act of a person that ends the refusal, and the words of the refusal name it. Removing a folder by hand is always the last way.
 
@@ -194,6 +196,8 @@ Store `cfdw-run-log.jsonl` → `CfdRunLog` → pipeline, retention, recovery →
 19. The table of section 4, point 8, row by row: refused with the words of the way on; the act; then the start goes on.
 21. A root in a case folder and in each of its parts is refused by the name of the case, in all three places where a root is named, and no folder is made. Retention, with the cap passed, keeps a rank and a time in which a run log stands and trims the rest;
     `--delete` of the outer case is refused.
+22. An empty log two folders above the root, and a first start line cut off: admitted. A line that is not one, zero bytes, a last line without its start, a later version, and a file that another program keeps closed: refused with the words. An empty and an
+    unreadable log below a rank or a time stop retention and `--delete`.
 20. A run to exit code 0 on the product's own substrate: a whole list writes `ended`; the key in the list, a cut list, a lost list and no answer write `unconfirmed`; that call has 2 s.
 
 ## 8. Settled by Ruling 414

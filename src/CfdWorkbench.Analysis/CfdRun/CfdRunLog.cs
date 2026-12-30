@@ -61,7 +61,7 @@ public static class CfdRunLog
     internal const long LockOffset = 1L << 62;
     private const int LockViolation = unchecked((int)0x80070021);
     private static readonly Regex RankFolder = new(@"^processors?\d+$", RegexOptions.CultureInvariant);
-    private const string LineStart = "{\"schemaVersion\":1,";
+    private const string LineStart = "{\"schemaVersion\":1,", FirstLine = LineStart + "\"event\":\"started\",";
     private static readonly Regex VersionStart = new(@"^\{""schemaVersion"":(\d+)", RegexOptions.CultureInvariant);
 
     public static string PathOf(string caseDirectory) => Path.Combine(caseDirectory, FileName);
@@ -98,12 +98,21 @@ public static class CfdRunLog
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
     }
 
-    /// <summary>The nearest folder, from <paramref name="folder"/> upwards, that is a case, and the file that says so: a run log or a controlDict. Null when there is none.</summary>
-    public static (string Folder, string Mark)? CaseAbove(string folder)
+    /// <summary>
+    /// The nearest folder, from <paramref name="folder"/> upwards, that is a case, and the file that says so: a controlDict, or a run log
+    /// in which a run started. Null when there is none. A log alone in which none ever did, as an empty one, makes no case, so a stray file in a
+    /// high folder locks nobody out. <c>Unclear</c>: the log alone says it and cannot be read, so it may be stray too.
+    /// </summary>
+    public static (string Folder, string Mark, bool Unclear)? CaseAbove(string folder)
     {
         for (string? at = folder; at is not null; at = Path.GetDirectoryName(at))
-            foreach (string mark in new[] { FileName, "system/controlDict" })
-                if (File.Exists(Path.Combine(at, mark))) return (at, mark);
+        {
+            const string controlDict = "system/controlDict";
+            if (File.Exists(Path.Combine(at, controlDict))) return (at, controlDict, false);
+            var log = Read(at);
+            if (log.State != CfdRunLogState.NoRecord && log is not { State: CfdRunLogState.Damaged, Places.Count: 0 })
+                return (at, FileName, log.State is CfdRunLogState.Damaged or CfdRunLogState.Newer or CfdRunLogState.CannotTell);
+        }
         return null;
     }
 
@@ -176,6 +185,7 @@ public static class CfdRunLog
     private static List<CfdLoggedRun>? PlacesOf(string[] whole, string rest, string folder)
     {
         if (!rest.StartsWith(LineStart, StringComparison.Ordinal) && !LineStart.StartsWith(rest, StringComparison.Ordinal)) return null;
+        if (whole.Length == 0 && !rest.StartsWith(FirstLine, StringComparison.Ordinal) && !FirstLine.StartsWith(rest, StringComparison.Ordinal)) return null;   // not the first start line
         var places = new List<CfdLoggedRun>();
         foreach (string line in whole)
         {
@@ -183,7 +193,11 @@ public static class CfdRunLog
             {
                 using var doc = JsonDocument.Parse(line);
                 string Text(string name) => doc.RootElement.GetProperty(name).GetString() is { Length: > 0 } value ? value : throw new JsonException(name);
-                if (Text("event") != "started") continue;
+                if (Text("event") != "started")
+                {
+                    if (places.Count == 0) return null;   // the start line that it belongs to is gone
+                    continue;
+                }
                 if (Text("runKey") != folder) return null;
                 places.Add(new CfdLoggedRun("", default, folder, "", "", Text("distro"), null));
             }

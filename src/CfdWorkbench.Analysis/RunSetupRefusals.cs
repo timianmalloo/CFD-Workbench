@@ -303,8 +303,8 @@ public static class RunSetupRefusals
             return new(RunsFolderCode, place + AnotherFolder(choice));
         }
         if (RefusedCharacter(full) is not { } c)
-            return CfdRun.CfdRunLog.CaseAbove(Path.TrimEndingDirectorySeparator(full)) is not var (inside, mark) ? null
-                : new(RunsFolderCode, $"The solver cannot keep runs in {full}: it is inside the case folder {inside}, which holds {mark}, and when that case is trimmed the runs in it could go too." + AnotherFolder(choice)); // COPY-2043
+            return CfdRun.CfdRunLog.CaseAbove(Path.TrimEndingDirectorySeparator(full)) is not var (inside, mark, unclear) ? null
+                : new(RunsFolderCode, $"The solver cannot keep runs in {full}: it is inside the case folder {inside}, which holds {mark}, and when that case is trimmed the runs in it could go too." + (unclear ? StrayLog : "") + AnotherFolder(choice)); // COPY-2043
         string named = CharacterName(c);
         if (c is '$' or '~')
         {
@@ -330,6 +330,8 @@ public static class RunSetupRefusals
         };
         return new(RunsFolderCode, charMessage);
     }
+
+    private const string StrayLog = " Look at that file: if no run belongs to it, move or remove it and try again."; // COPY-2044
 
     private static string AnotherFolder(RunsFolderChoice choice) => choice switch
     {

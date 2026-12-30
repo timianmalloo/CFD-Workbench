@@ -426,9 +426,12 @@ internal static class CfdRunLogTests
             string nested = Folder(insideRank, "n", h => Start(h, Id()));
             foreach (string made in new[] { insideTime, plainRank }) Directory.CreateDirectory(made);
             File.WriteAllText(CfdRunLog.PathOf(insideTime), "");
+            string unreadable = Path.Combine(outer, "processor2", "x");
+            Directory.CreateDirectory(unreadable);
+            File.WriteAllText(CfdRunLog.PathOf(unreadable), "\0\0");
             CfdRunRetention.Apply(root, new CfdRetentionPolicy(CapBytes: 0), DateTimeOffset.UtcNow.AddDays(30));
-            Equal("True True False False", string.Join(' ', Whole(nested), File.Exists(CfdRunLog.PathOf(insideTime)), Directory.Exists(plainRank), Whole(outer)),
-                "a nested run in a rank, one in a time, a rank without one, the mesh of the outer case");
+            Equal("True True True False False", string.Join(' ', Whole(nested), File.Exists(CfdRunLog.PathOf(insideTime)), File.Exists(CfdRunLog.PathOf(unreadable)), Directory.Exists(plainRank), Whole(outer)),
+                "a nested run in a rank, an empty log in a time, an unreadable one in a rank, a rank without one, the mesh of the outer case");
 
             string busy = Run(11, over);
             CfdRunLogHold? act = null;
@@ -736,6 +739,7 @@ internal static class CfdRunLogTests
                 t => t.Replace("\"surfaceHash\"", "\"surface\"", StringComparison.Ordinal), (live, lives), (null, "starts"));
             Solve("a line that may hide a start", "hello\n", "", h => Start(h, Id()), t => t, (null, byHand));
             Solve("zero bytes after a start line, as a power loss can leave", "\0\0\0\0", "", h => Start(h, Id()), t => t, (null, byHand), (live, byHand));
+            Solve("the last line of a run whose start line is gone", "", "", h => { Start(h, twice); h.Closed(twice, At); }, t => t.Split('\n')[1] + "\n", (null, byHand));
             Solve("a start line that names no distro", "", "", h => Start(h, Id()), t => t.Replace("\"distro\":\"distro-a\"", "\"distro\":null", StringComparison.Ordinal), (null, byHand));
             Solve("a run key that is not the folder's", "", "", h => Start(h, Id()), t => t.Replace("\"runKey\":\"key-x", "\"runKey\":\"key-y", StringComparison.Ordinal), (null, byHand));
             Solve("a later version", "{\"schemaVersion\":2}\n", "", h => Start(h, Id()), t => t, (null, byHand), (live, byHand));
@@ -830,6 +834,12 @@ internal static class CfdRunLogTests
             string two = Id(), outer = Folder(root, "r", h => { Start(h, two); h.Closed(two, At); }), inRank = Folder(Path.Combine(outer, "processor0"), "n", h => Start(h, Id()));
             Equal("Another run's folder is inside this one. Nothing was changed. Delete that one first.",
                 CfdRunRecovery.DeleteAsync(root, two, Distro([])).GetAwaiter().GetResult(), "a deletion over a run inside a rank");
+            foreach (string text in new[] { "", "hello\n" })
+            {
+                File.WriteAllText(CfdRunLog.PathOf(inRank), text);
+                Equal("Another run's folder is inside this one. Nothing was changed. Delete that one first.",
+                    CfdRunRecovery.DeleteAsync(root, two, Distro([])).GetAwaiter().GetResult(), $"a deletion over a log that says '{text}'");
+            }
             Equal(true, File.Exists(CfdRunLog.PathOf(inRank)), "it is there");
         }
         finally { Directory.Delete(root, recursive: true); }
