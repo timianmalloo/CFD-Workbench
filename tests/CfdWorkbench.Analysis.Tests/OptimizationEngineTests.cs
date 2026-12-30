@@ -39,6 +39,7 @@ internal static class OptimizationEngineTests
         Check("OptimizationEngine_FreeThickness_SizedByTheLargestPointLoad", T_Fr204_LargestLoad);
         Check("OptimizationEngine_FreeThickness_StartingWingSizedOncePerRun", T_Fr204_SizedOnce);
         Check("OptimizationEngine_FreeThickness_DeflectionNotANumber_Refused", T_Fr204_NotANumber);
+        Check("OptimizationProjection_ParetoBasis_BothTiers_SaysStructureNotAssessed", T_BasisSaysStructureNotAssessed);
         Check("OptimizationEngine_DefaultRun_FrozenThickness_SofterCandidateNotReturned", T_Fr204_DefaultRunSofterNotReturned);
     }
 
@@ -65,6 +66,23 @@ internal static class OptimizationEngineTests
         Require(returned.Length > 0, $"the starting wing at least is returned: {result.TerminationReason}");
         Require(returned.All(d => d <= limit * (1 + 1e-9)),
             $"a default run returns a softer wing: tip deflection {string.Join(", ", returned.Select(d => d.ToString("0.000000", System.Globalization.CultureInfo.InvariantCulture)))} % of semispan against the starting wing's {limit.ToString("0.000000", System.Globalization.CultureInfo.InvariantCulture)} %");
+    }
+
+    /// <summary>Ruling 408 (T-14): the basis note that stands under the Pareto plot says, in both tiers, that structure is not assessed.</summary>
+    private static void T_BasisSaysStructureNotAssessed()
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        foreach (var tier in new[] { SweepRecords.TierVlmStrip, SweepRecords.TierEstimator })
+        {
+            var preview = OptimizationValidator.BuildPreview(session, method,
+                Request(water, pts, OptimizationValidator.BuildDefaultConstraints(), session) with { Tier = tier });
+            var queued = new OptimizationService(session, method).Queue(preview, "T-14 " + tier);
+            string basis = OptimizationProjection.BuildPareto(queued).BasisNote;
+            Require(basis.EndsWith(" Structure: not assessed.", StringComparison.Ordinal), $"the {tier} basis note says structure is not assessed: '{basis}'");
+        }
     }
 
     /// <summary>Ruling 333 change 5: one angle limit. The optimizer finds the angle inside StudioSolvePlan's -4 to 10 degrees, as /solve

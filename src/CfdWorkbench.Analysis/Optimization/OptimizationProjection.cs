@@ -101,7 +101,7 @@ public static class OptimizationProjection
             ? OptimizationCopy.EstimatorEnvelopeNote
             : $"{OptimizationCopy.VlmEnvelopeNote} A_cav: {OptimizationCopy.CavitationAreaBasis}.";
 
-        return new ParetoProjection(points, frontier, xLabel, yLabel, hasVc, basis, twinRows);
+        return new ParetoProjection(points, frontier, xLabel, yLabel, hasVc, $"{basis} {OptimizationCopy.StructureNotAssessed}", twinRows);
     }
 
     public static ParallelCoordsProjection BuildParallelCoords(OptimizationExperiment exp) =>

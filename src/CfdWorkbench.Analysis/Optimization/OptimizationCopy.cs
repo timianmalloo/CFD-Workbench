@@ -19,6 +19,8 @@ public static class OptimizationCopy
     public const string CavitationAreaBasis =
         "Inferred on the 2D strip-Cp basis; spike Q-A_cav";
 
+    public const string StructureNotAssessed = "Structure: not assessed."; // COPY-2160
+
     public const string FooterNote =
         "Local search evaluates VLM + strip or Estimator candidates in process; no candidate modifies accepted geometry until you select Accept into CAD.";
 
