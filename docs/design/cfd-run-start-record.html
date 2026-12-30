@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cfd Run Start Record</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from cfd-run-start-record.md</div><h1>Design: the start record of a CFD run (FR-197)</h1>
+<p>Authority: Ruling 377 (D1 to D5). <strong>Verified</strong> means that the code was opened at <code>d65e1759</code>; line numbers are from there.</p>
+<h2>1. The problem</h2>
+<p>A run is recorded once, at its end, in memory (<code>CfdCasePipelineService.PersistTerminal</code>, 713-746). A crash leaves a folder that nothing reads. <code>RecoverInterruptedRunsAsync</code> (424) has no caller and no test, and reads a ledger that died with the process.</p>
+<h2>2. The file</h2>
+<p><strong>Name and place:</strong> <code>cfdw-run-log.jsonl</code> in the case folder, <code>&lt;runs root&gt;/&lt;run folder&gt;/runs/&lt;run key&gt;/</code>. The pipeline knows that folder on every route (app, Studio, <code>cfd-run run</code>). UTF-8, one JSON object for each line, <code>\n</code> at the end. <strong>Grain: one line is exactly one lifecycle event of one run in one case folder.</strong> A resume adds a second run to the same file.</p>
+<table><thead><tr><th><code>event</code></th><th>Members, all required unless marked</th><th>Written</th></tr></thead><tbody><tr><td><code>started</code></td><td><code>schemaVersion</code> 1, <code>runId</code>, <code>atUtc</code>, <code>runKey</code>, <code>caseModelHash</code>, <code>meshHash</code> (of the mesh settings, not of <code>polyMesh</code>), <code>acceptedId</code>, <code>surfaceHash</code>, <code>designName</code> (null when the foil has no name)</td><td>after staging, before the first step of the run; flushed to disk</td></tr><tr><td><code>ended</code></td><td><code>schemaVersion</code>, <code>runId</code>, <code>atUtc</code>, <code>state</code>, <code>code</code> (or null), <code>contentHash</code> of the sealed record</td><td>when the record is sealed, before it goes into the ledger; flushed</td></tr><tr><td><code>closed</code></td><td><code>schemaVersion</code>, <code>runId</code>, <code>atUtc</code></td><td>only by an act of the person, on an interrupted run</td></tr></tbody></table>
+<ul><li><code>designName</code> is the one member beyond the ruling. An id cannot name a design whose project is not open, and a section case stages no foil.</li><li>Nothing derived is stored: no <em>interrupted</em>, no duration, no process id. No line is changed or removed.</li><li><strong>Order at the end:</strong> the <code>ended</code> line comes first, then the ledger. If the ledger refuses the record, the folder still says that the run ended.</li><li><strong>If the start line cannot be written,</strong> the run ends as <code>Failed</code> with <code>CFD-START-RECORD</code> and starts no step. **If the <code>ended</code> line cannot</li></ul>
+<p>be written,** the result stands, an event names the failure, and the folder later reads as interrupted: it is kept, not lost.</p>
+<h2>3. States, all derived</h2>
+<p>The pipeline holds the file open for write from the start line to the end of the run, the velocity sample included. Others may read it. Windows drops the hold when the process ends, also in a crash, so there is no stale mark and no reused process id.</p>
+<table><thead><tr><th>Read</th><th>Condition</th></tr></thead><tbody><tr><td>In flight</td><td>another handle holds the file</td></tr><tr><td>Interrupted</td><td>not held; a <code>started</code> line with no <code>ended</code> or <code>closed</code> line of the same <code>runId</code></td></tr><tr><td>Ended, closed</td><td>not held; that line exists</td></tr><tr><td>Newer</td><td>a line has a <code>schemaVersion</code> above 1. Reported; never written, resumed or trimmed</td></tr><tr><td>Damaged</td><td>a line does not parse, lacks a member or has an unknown <code>event</code>, or the last line has no <code>\n</code>. Reported and kept; never written</td></tr><tr><td>No record</td><td>no file: a folder from before this change. Not reported; retention treats it as today</td></tr></tbody></table>
+<p>One damaged case is not a fault: a crash during the <code>ended</code> write cuts the last line. If the <code>started</code> line before it is whole, the run reads as interrupted and only the cut line is ignored.</p>
+<h2>4. Who reads it: one reader, <code>CfdRunLog</code></h2>
+<ol><li><strong>Start-up</strong> (one call, off the window&#x27;s thread): surveys the runs root, and for each interrupted run says the design name, the start time and the folder,</li></ol>
+<p>whether or not its project is open. Only when there is one does it scan the distro for the run key (60 s limit, cold start). It stops nothing; a solver that is still alive is said. <code>RecoverInterruptedRunsAsync</code> becomes this reader.</p>
+<ol><li><strong>Its old loop goes.</strong> No sealed row can be non-terminal: the one product writer is line 733, and each of its callers appends a terminal state first</li></ol>
+<p>(Verified by reading all of them). <code>CheckStore</code> does admit such a row, so a hand-edited project can hold one; it is then shown by its state, as today.</p>
+<ol><li><strong>Retention</strong> never trims a folder that is in flight, interrupted, newer or damaged, in either pass. The recency window stays for folders with no record.</li><li><strong>FR-212, the second solve</strong> (step 6): write the start line, then look. If another file under the root is held, the run with the later (<code>atUtc</code>, <code>runId</code>) ends with</li></ol>
+<p>a refusal that names the first. Two processes with different runs roots do not see each other (G-07).</p>
+<ol><li><strong>Resume</strong> appends its <code>started</code> line to the same file, and is refused when the file is held, newer or damaged.</li></ol>
+<p><strong>The act of the person.</strong> <code>cfd-run interrupted --runs &lt;dir&gt; [--close &lt;run-id&gt;]</code> lists, and closes one run after a clean scan. The folder then falls under the normal rule. A button in the app is a seam for ST. Until a run is closed its folder is outside the 20 GB cap, and the retention statement says so.</p>
+<h2>5. The log arrives as it is written</h2>
+<p>The row FR-197 also asks for a log that is not empty before the solver exits. Today <code>SystemProcessRunner</code> holds the output in memory until the end. The runner copies standard output to <code>log.&lt;app&gt;</code> as it arrives; at the end the whole file is written as today, so its bytes do not change.</p>
+<h2>6. Older builds, and going back</h2>
+<p>The project format does not change, so there is no migration. An older build ignores the file (Inferred from <code>CfdRunRetention.Describe</code>; shown in the build): it does not report the run, and its retention can trim an interrupted folder after 3 hours. A rollback loses the protection and no data.</p>
+<h2>7. Surfaces and checks</h2>
+<p>Store <code>cfdw-run-log.jsonl</code> → <code>CfdRunLog</code> → pipeline, retention, recovery → <code>cfd-run interrupted</code> → the status line at start-up → event <code>cfd.recover</code> (folders read, runs found, milliseconds). Each check is red first:</p>
+<ol><li>The start line is on disk, with every member, before the fake runner&#x27;s first output line; <code>log.simpleFoam</code> is not empty before the fake exits.</li><li>A start line that cannot be written: no step starts.</li><li>A seeded interrupted run of a design that is in no open project is reported at start-up by name.</li><li>A child process that holds the file reads as in flight; after it is killed, as interrupted.</li><li>An interrupted folder, older than the window and with the cap passed, is not trimmed; after <code>closed</code> it is.</li><li>A file with version 2 is reported and is the same byte for byte afterwards. So is a damaged one.</li><li>An <code>ended</code> write that fails leaves the result in the ledger.</li></ol>
+<h2>8. For the lens</h2>
+<ol><li><strong>`closed`:</strong> the ruling asks for an act of the person and names no form. Recommended: this third event from version 1, because a new event later needs version 2.</li></ol>
+<p><em>Fallback:</em> two events, and the act is that the person deletes the folder.</p>
+<ol><li><strong>A run that ended and was not saved (Ruling 377, residual risk).</strong> Only the project&#x27;s ledger can tell, and at start-up no project is open. Recommended: report it when the</li></ol>
+<p>open project holds the run&#x27;s <code>acceptedId</code> and not its <code>runId</code>; for any other project claim nothing. That needs a second call where a project opens. <em>Fallback:</em> the command line only, with <code>--project &lt;path&gt;</code>.</p>
+<ol><li><strong>The core count.</strong> <code>nproc</code> runs in the distro before the folder exists, so before the start line. It is a read that starts no solver. Recommended: accept it.</li></ol></main></body></html>
