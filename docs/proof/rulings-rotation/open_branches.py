@@ -74,7 +74,11 @@ def check(source, clone, rotated, pattern):
     for name in chosen:
         merged = run(["git", "merge-tree", "--write-tree", head, "origin/" + name], clone)
         if merged.returncode != 0:
-            return red("{}: merge-tree with the rotated main".format(name), merged)
+            red("{}: merge-tree with the rotated main".format(name), merged)
+            plain = run(["git", "merge-tree", "--write-tree", head + "^", "origin/" + name], clone).returncode
+            print("the same merge with the parent of the rotated main (no rotation): {}".format(
+                "also a conflict" if plain else "clean"))
+            return 1
         commit = git(clone, "commit-tree", merged.stdout.split()[0], "-p", head, "-p", "origin/" + name, "-m", name)
         git(clone, "checkout", "-q", "-f", "--detach", commit)
         git(clone, "clean", "-q", "-fdx")
