@@ -18,9 +18,6 @@ internal static class StructuredWingMeshDeterminantTests
     /// <summary>Opt-in: every pinned mesh, and the published meshes no pin holds, print their determinants. It measures; it asserts no floor.</summary>
     internal static bool Asked => MeshSurvey.Cells == "determinant";
 
-    /// <summary>Opt-in, with <see cref="Asked"/>: a folder (out of git) where every measured mesh is also written, for OpenFOAM's own checkMesh (cells.sh).</summary>
-    private static readonly string? s_cases = Environment.GetEnvironmentVariable("CFDW_MESH_CASES");
-
     /// <summary>
     /// The published runs' meshes: the example's are pins, and the tapered wing's (docs/proof/fr077-speed-range/tapered.foil) are measured
     /// here. The example's is measured from its written polyMesh too, and must read the same in every cell.
@@ -75,7 +72,6 @@ internal static class StructuredWingMeshDeterminantTests
             return I($"{c.Length} | {100.0 * c.Length / m.Kind.Length:0.00E0} % | {100 * c.Sum(i => volume[i]) / all:0.00E0} %");
         }
         Console.WriteLine(I($"DET-MESH | {name} | {m.Kind.Length} | {Under(0.30)} | {Under(0.15)} |"));
-        if (s_cases is { Length: > 0 }) WriteCase(Path.Combine(s_cases, name.Replace(' ', '-')), mesh, data, m, volume, centre);
         foreach (var kind in Enum.GetValues<StructuredCellKind>())
         {
             int[] cells = [.. Enumerable.Range(0, m.Kind.Length).Where(c => m.Kind[c] == kind)];
@@ -89,33 +85,6 @@ internal static class StructuredWingMeshDeterminantTests
         foreach (var at in Enumerable.Range(0, m.Kind.Length).Where(c => m.Relative[c] <= 0.30)
             .GroupBy(c => (Kind: m.Kind[c], Place: Place(mesh, centre[c], mesh.CellColumn[c]))).OrderBy(g => g.Key.Kind).ThenByDescending(g => g.Count()))
             Console.WriteLine(I($"DET-WHERE | {name} | {at.Key.Kind} | {at.Key.Place} | {at.Count()} | {at.Count(c => m.Relative[c] < 0.15)} | {at.Min(c => m.Relative[c]):0.0000} |"));
-    }
-
-    /// <summary>
-    /// The mesh as a polyMesh, and low-cells.txt: one row for every cell under 0.30, with its determinant, volume, number of faces on the wing,
-    /// centre, place and internal faces. The faces index the face fields that checkMesh writes.
-    /// </summary>
-    private static void WriteCase(string folder, StructuredWingMeshData mesh, PolyMeshData data, StructuredDeterminants m, double[] volume, (double X, double Y, double Z)[] centre)
-    {
-        string poly = Path.Combine(folder, "constant", "polyMesh");
-        Directory.CreateDirectory(poly);
-        StructuredWingMesh.Write(mesh, file => new StreamWriter(Path.Combine(poly, file)));
-        var wall = mesh.Patches.Single(p => p.Name == "wing");
-        var low = Enumerable.Range(0, m.Kind.Length).Where(c => m.Relative[c] < 0.30).ToDictionary(c => c, _ => (Inner: new List<int>(), Wall: 0));
-        for (int f = 0; f < data.Faces.Length; f++)
-        {
-            bool inner = f < data.Neighbour.Length;
-            if (low.TryGetValue(data.Owner[f], out var own))
-            {
-                if (inner) own.Inner.Add(f);
-                else if (f >= wall.Start && f < wall.Start + wall.Count) low[data.Owner[f]] = own with { Wall = own.Wall + 1 };
-            }
-            if (inner && low.TryGetValue(data.Neighbour[f], out var other)) other.Inner.Add(f);
-        }
-        using var rows = new StreamWriter(Path.Combine(folder, "low-cells.txt")) { NewLine = "\n" };
-        rows.WriteLine("cell|D|volume m3|faces on the wing|x m|y m|z m|place|internal faces");
-        foreach (var (c, (inner, onWall)) in low.OrderBy(e => e.Key))
-            rows.WriteLine(FormattableString.Invariant($"{c}|{m.Relative[c]:R}|{volume[c]:R}|{onWall}|{centre[c].X:R}|{centre[c].Y:R}|{centre[c].Z:R}|{Place(mesh, centre[c], mesh.CellColumn[c])}|{string.Join(' ', inner)}"));
     }
 
     /// <summary>Each cell's volume, by fans over its faces, and the mean of its face centres.</summary>
