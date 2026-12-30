@@ -32,6 +32,8 @@ summary: >-
 ## Index of files
 
 1. [Manufacturer specifications, pump-takeoff physics & parametric outline inventory](benchmarks-outlines-and-sizing.md) — Verified dimensions across KT, F4, F-One, and AXIS lineups; derivation of `90+ kg` @ `10 kn` wind takeoff/cruise lift coefficients; and the 9 parametric planform outline presets + AI Council prompt-augmentation priors.
+2. [What production front wings measure](front-wing-measurements.md) — sourced root chord and thickness, one row for each size, with the script that prints the statistics.
+3. [Front-wing estimates made by an AI assistant](front-wing-ai-estimates.md) — leads only, not measured, kept apart from 2.
 
 ## Headline findings (confidence-labeled)
 
@@ -40,7 +42,7 @@ summary: >-
 3. **Treating NeuralFoil's `±6.0°` XFOIL validation bracket flag as a hard missing-drag refusal (`ANA-POLAR-ALPHA-OUTSIDE`) artificially capped usable section $C_L$ at `~0.75–0.82` (`Verified` — `IPolarSource.cs:33` vs `NeuralFoilPolarSource.cs:151`).** Cambered low-drag hydrofoil sections reach $C_l \approx 1.05\text{–}1.32$ smoothly between $\alpha = 6.2^\circ$ and $11.5^\circ$ with `analysis_confidence >= 0.88` (well inside NeuralFoil's `[-27.9°, +28.6°]` training envelope). Converting that advisory flag into a hard drag refusal rejected valid `600–750 cm²` wings at low-end trim.
 4. **Five distinct planform & arch families dominate 2025–2026 cutting-edge wingfoil design (`Verified` — cross-brand geometry survey):**
    - *Ultra-High-AR Reflex-to-Tip-Camber Glider* (**KT Solus**, `AR 14.0`, reflexed center section transitioning to thin cambered tips, minimal washout `-0.2°..-0.4°`).
-   - *High-Camber Low-Sweep Freeride/DW Glider* (**KT Atlas** `AR 10.6`, **F-One Eagle** `AR 9.7`, **F4 GP Orca** `AR 12.0`, `t/c ≈ 8.5–10.2%`, gentle anhedral `-2.5°..-3.5°`, washout `-0.3°..-0.6°`).
+   - *High-Camber Low-Sweep Freeride/DW Glider* (**KT Atlas** `AR 10.6`, **F-One Eagle** `AR 9.7`, **F4 GP Orca** `AR 12.0`, `t/c ≈ 8.5–10.2%` `Inferred`, no source, gentle anhedral `-2.5°..-3.5°`, washout `-0.3°..-0.6°`).
    - *Swept Inflected-Tip Surf Carver* (**KT Nomad** `AR 8.7`, **F-One SK8** `AR 8.1`, moderate quarter-chord sweep `4°–6.5°` + inflected/fenced outer tips to arrest breach ventilation during rail-to-rail carving).
-   - *Straight-Median Zero-Sweep High-Speed / Surf-Glide* (**AXIS ART Pro** `AR 11.6–12.0`, **AXIS Fireball** `AR 12.8`, **AXIS Spitfire** `AR 6.3–7.8`, straight `0°` quarter/mid-chord median line eliminating pitch-roll coupling in high-G turns, ultra-thin `t/c ≈ 7.8–9.2%`).
+   - *Straight-Median Zero-Sweep High-Speed / Surf-Glide* (**AXIS ART Pro** `AR 11.6–12.0`, **AXIS Fireball** `AR 12.8`, **AXIS Spitfire** `AR 6.3–7.8`, straight `0°` quarter/mid-chord median line eliminating pitch-roll coupling in high-G turns, ultra-thin `t/c ≈ 7.8–9.2%` `Inferred`, no source).
    - *Moustache / Compound-Gull Wave Carver* (**AXIS Surge** / compound W-gull surf wings, inboard dihedral rise transitioning to drooped outer anhedral tips for whitewater roll stability + breach air-damming).

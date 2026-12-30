@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Foil Reference</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from foil-reference.md</div><h1>A quiet reference: what like wings measure</h1>
+<p><strong>For the Owner. No product change has been approved.</strong></p>
+<p><strong>Recommendation:</strong> build (a) for root chord only. Do (b) after it, as one fact that no gate reads. Leave thickness out of both until a second brand has at least ten wings.</p>
+<h2>(a) In the editor</h2>
+<p>One muted line beside the root chord, shown while that row has focus:</p>
+<blockquote>Root chord 115 mm is 1.37 times the mean chord. Of 102 production wings, half lie between 1.26 and 1.39. Sources, December 2026.</blockquote>
+<ul><li>&quot;Sources&quot; opens the list of those wings with their links.</li><li>It compares the ratio and not millimetres, because the ratio takes size and aspect ratio out. A like area or a like aspect ratio alone picks unlike wings.</li><li>No colour, icon, percentile or word such as &quot;typical&quot;, &quot;normal&quot; or &quot;outside&quot;. It never enters the findings list.</li></ul>
+<p><strong>Where:</strong> the row of <code>RootChordInput</code> in <code>Panes/PropertiesPane.axaml</code>. The numbers come from a small reader in <code>CfdWorkbench.Core/WingDesign</code>, beside <code>WingfoilOutlineCatalog</code>. The CSV would ship as an embedded resource, as <code>CatalogData</code> does. <strong>Size</strong> (<code>Inferred</code>): one reader, one line of copy, one list, about 250 lines with tests, and a <code>DESIGN.md</code> copy row.</p>
+<h2>(b) For the council</h2>
+<p>One entry in the packet: the quartiles of root over mean chord, the count, the date and the brands. <strong>No median, and nothing in millimetres.</strong> A model may cite it. No gate, score or veto reads it.</p>
+<p><strong>Where:</strong> <code>CouncilContextPacketBuilder.Build</code>, as its own field and <strong>not</strong> inside <code>wingfoilBenchmarks</code>. The OPEN prompt tells the models to <em>use</em> <code>wingfoilBenchmarks.sizingPrior</code>. A fact placed there would become an instruction. <strong>Size</strong> (<code>Inferred</code>): about 40 lines with tests, and a new packet format version.</p>
+<h2>The risk: the market pulls the design</h2>
+<p>A median next to an input invites a designer to move to it, and a model to choose it. The table is also only the makers who publish. How the text avoids it:</p>
+<ol><li>It gives a range and a count, and never &quot;the average&quot;.</li><li>It speaks of the other wings, and never judges this one.</li><li>It appears after the designer has a value, and is never a default, a placeholder or a snap point.</li><li>The council text adds: &quot;Describes products on sale. Not a target. A design outside it needs no defence.&quot;</li></ol>
+<h2>What would show that it helps</h2>
+<ul><li><strong>Editor:</strong> show it to three designers. Each can say what the line means, and none reads it as a limit. If one changes a chord only to come inside the range, the line has failed.</li><li><strong>Council:</strong> run the same brief with and without the fact. If the spread of the ratio across the candidates shrinks, or their mean drifts toward 1.32, the fact pulls, and it comes out.</li></ul>
+<h2>What it must not carry</h2>
+<ul><li><strong>The AI-made estimates.</strong> They were a median 7.7 % off on the ten wings that could be compared, and nearly always short.</li><li><strong>Thickness, for now.</strong> 35 of 44 values are one brand, and the page does not say where the maker measures.</li></ul>
+<h2>Questions for the Owner</h2>
+<ol><li>Build (a) for root chord only, now, later or not at all? <em>Recommended: a small round after the current waves.</em></li><li>May the product ship makers&#x27; names and numbers with links? They are facts with no copied text, but COMMIT-02 is yours to read.</li></ol></main></body></html>

@@ -885,7 +885,7 @@ public static class FoilReq2Serializer
 
         sb.Append("  water {\n");
         sb.Append("    kind: ").Append(doc.Water.Kind).Append(' ').Append(doc.Water.KindTag.Format()).Append(";\n");
-        sb.Append("    temp: ").Append(doc.Water.Temp.Format()).Append(' ').Append(doc.Water.TempTag.Format()).Append(";\n");
+        sb.Append("    temp: ").Append(WaterTemperatureText.ForDocument(doc.Water.Temp)).Append(' ').Append(doc.Water.TempTag.Format()).Append(";\n");
         if (doc.Water.DepthExplicitUnknown)
         {
             var dTag = doc.Water.DepthRefTag ?? new FoilReqTag("@unknown");
