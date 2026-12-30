@@ -26,8 +26,8 @@ stations only. The bound now counts that. The limit, the bit bound, FoilDSL, the
 `bash docs/proof/certificate-recount/reproduce.sh <folder for the output>` builds `223d8797` (the build before the recount) in a
 throwaway worktree, runs `measure.cs` on both builds in the order before, after, before, after, and lets both builds read the same new
 files. It took 8 min 30 s. The numbers below are from one run on 2026-12-30 UTC on the ARM64 laptop, Release. Other processes were
-alive on the laptop, and a join began near the end, so the times are marked: compare them only with the spread of their repeats.
-Bounds, proof work and results do not depend on load.
+alive on the laptop, and a join began near the end. **The times are not evidence; the counts are.** Bounds, proof work and results do
+not depend on load.
 
 ## The loft of different sections
 
@@ -44,7 +44,15 @@ Every section differs from every other. "Before" is the first run of `223d8797`.
 | 32 | 12 | `GEOMETRY-QUERY-OPERATIONS` | none | Certified | 670,578 | 227,563,307 | 22.8 % |
 | 32 | 24 | `GEOMETRY-QUERY-OPERATIONS` | none | Certified | 670,578 | 452,991,906 | 45.3 % |
 
-Times in milliseconds, median (smallest to largest), first run of each build; another process was alive:
+Two foils of `BlendTests.cs` state their proof work as a `MEASURE` line:
+
+| Foil | Result | Proof work | Share of the work limit |
+|---|---|---|---|
+| 62 shared spans, `Blend_RealOperations_TwelveSections_WithinBound` | Certified, bound 982,420 | 283,589,340 | 28.4 % |
+| 67 shared spans, `Blend_SixtySevenSharedSpans_RefusedByOperations` | `GEOMETRY-QUERY-OPERATIONS` | 318,106,405 | 31.8 % |
+
+Times in milliseconds, median (smallest to largest), first run of each build. They are no evidence, because other processes were alive;
+they only show the order of size:
 
 | Points a side | Sections | Assessment before | Assessment after | One `PointAt` before | One `PointAt` after |
 |---|---|---|---|---|---|
@@ -53,8 +61,8 @@ Times in milliseconds, median (smallest to largest), first run of each build; an
 | 32 | 6 | 199.1 (186.8 to 202.6) | 199.3 (190.4 to 204.9) | no certificate | 57.9 (56.9 to 59.0) |
 | 32 | 24 | 763.0 (749.6 to 767.8) | 788.6 (784.0 to 804.4) | no certificate | 58.0 (57.1 to 58.9) |
 
-In the second runs one `PointAt` at 6 sections and 10 points took 80.7 (79.5 to 81.7) before and 81.2 (80.5 to 82.5) after. The three
-counters add no cost that shows above the spread of the repeats.
+In the second runs one `PointAt` at 6 sections and 10 points took 80.7 (79.5 to 81.7) before and 81.2 (80.5 to 82.5) after. No cost
+of the three counters showed above the spread of the repeats; a run on a quiet machine would have to confirm it.
 
 ## The next limit
 
