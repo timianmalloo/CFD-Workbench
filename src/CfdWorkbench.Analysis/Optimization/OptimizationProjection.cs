@@ -101,7 +101,14 @@ public static class OptimizationProjection
             ? OptimizationCopy.EstimatorEnvelopeNote
             : $"{OptimizationCopy.VlmEnvelopeNote} A_cav: {OptimizationCopy.CavitationAreaBasis}.";
 
-        return new ParetoProjection(points, frontier, xLabel, yLabel, hasVc, basis, twinRows);
+        // Until the screen rule is stored (OP r2b), a run without a stiffness refusal
+        // is indistinguishable from a pre-screen record with the same free variables.
+        var variables = exp.Definition.Variables;
+        string statement = OptimizationValidator.IsStiffnessScreened(variables) && exp.Evaluations.Count > 0 &&
+            !exp.Evaluations.Any(OptimizationRunOutcome.IsStiffnessRefusal)
+            ? $"{OptimizationCopy.StiffnessScreenNotRecorded} {OptimizationCopy.StructureNotAssessed}"
+            : OptimizationCopy.ResultStatement(variables);
+        return new ParetoProjection(points, frontier, xLabel, yLabel, hasVc, $"{basis} {statement}", twinRows);
     }
 
     public static ParallelCoordsProjection BuildParallelCoords(OptimizationExperiment exp) =>

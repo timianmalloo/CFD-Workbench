@@ -26016,6 +26016,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "411ed7be048a52582a06afa9f21c0cc170ba90254050bd671e7d8b689c5a5fe1"
     },
     {
+      "id": "proof-optimizer-frozen-stiffness",
+      "path": "docs/proof/optimizer-frozen-stiffness/README.md",
+      "title": "A default optimizer run with thickness frozen: how often it returns a softer wing, and what the stiffness screen changes",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@pc-laptop-leader",
+      "phase": "implement",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "At the 60 s default, two of nine runs with a figure returned a softer wing without the screen (tip deflection, beam estimate). The largest increase was 4.37 %. With 48 Estimator or 24 VLM + strip evaluations, 19 of 25 candidates were softer, by up to 14.2 %. With the screen on a free leading or trailing edge, no measured run returned a softer wing or ended with the starting wing alone.",
+      "tags": [
+        "optimizer",
+        "stiffness",
+        "fr-204",
+        "measurement"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "dcebae032fca8b72bb8c71dfde3bd9a773f2f3fd55d69221f36439775eb7d0a3"
+    },
+    {
       "id": "proof-p1-red-runs",
       "path": "docs/proof/p1-red-runs.md",
       "title": "P1 preferences red-first runs",
@@ -28586,7 +28612,7 @@ window.DOCS_INDEX = {
       "phase": "Eight waves rev3, MS r2 (Ruling 388, D7)",
       "reviewBy": "2027-03-29",
       "reviewSuggested": [],
-      "summary": "The mesh gate states a determinant of at least 0.15 locally and above 0.30 in bulk for a structured mesh, and nothing computes it. This note fixes the formula from the sources, names what the sources leave open, and holds the measurement of the pinned meshes.",
+      "summary": "The mesh gate states a determinant of at least 0.15 locally and above 0.30 in bulk for a structured mesh, and nothing computes it. This note fixes the formula from the sources, names what the sources leave open, and holds the measurement of the pinned meshes. Section 4 reads OpenFOAM's own measures at the low cells, and their distance to the wing, shows that the mesher still makes the fine mesh of FR-086, and says why no solve was made. The harm of the low cells is not measured.",
       "tags": [
         "openfoam",
         "3d-wing",
@@ -28605,7 +28631,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a6998b5c09952246dcb73ba47bb20347d10fb0f252c9c9d55fda371fd7b47232"
+      "sourceSha256": "90d67e2d941c9b043571b8a78b81cf400aae1053fb83285d77c0e18af350a897"
     },
     {
       "id": "proof-studio-live-solve",
@@ -37237,6 +37263,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-notebook-schema-refusal"
     },
     {
+      "id": "surface-proof-optimizer-frozen-stiffness-readme",
+      "path": "docs/proof/optimizer-frozen-stiffness/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-optimizer-frozen-stiffness"
+    },
+    {
       "id": "surface-proof-spike-cad-01-readme",
       "path": "docs/proof/spike-cad-01/README.html",
       "title": "Readme",
@@ -37251,6 +37285,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proof-stop-run-timing"
+    },
+    {
+      "id": "surface-proof-structured-determinant-readme",
+      "path": "docs/proof/structured-determinant/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-structured-determinant"
     },
     {
       "id": "surface-proof-su2-stage0-readme",
@@ -37612,5 +37654,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "6f2fc082a7d5f8e8e9c50f3c7b393c1b9640f7eac905c0df75ea410ecdbf5182"
+  "graphSha256": "32b4d3a6ac62241e597ef093d77091a0319f6449ab10850c493403789723b113"
 };
