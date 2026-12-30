@@ -240,12 +240,17 @@ public static class StudioWingCouncilTests
                 StudioDesktopTests.WaitIdle(controller, studio);
                 Require(studio.ActiveWingBrief?.RawUserPrompt == "  Start a new wing." + WordsBrief, "Setup: the words did not reach the brief.");
                 studio.DeclineCouncilConsent();
+                Require(Wait(studio.ExecuteCommandAsync("/wing brief --mass-kg 80")).Succeeded, "Setup: a brief by numbers after the words");
                 Equal("OK", Wait(controller.SaveAsync(path)).Code);
             });
             InGreenfieldStudio((controller, studio) =>
             {
                 Require(Wait(controller.OpenAsync(path)) is OpenOutcome.Opened, "Setup: reopen");
                 studio.BindController(controller);
+                // The numbers of the last brief come back too. The words say 85 kg, so a lost brief by numbers shows as 85.
+                Require(Wait(studio.ExecuteCommandAsync("/grill")).Succeeded, "Setup: /grill");
+                double? rider = Need<CfdWorkbench.Desktop.Common.InfeasibleGrillCard>(studio, "StudioInfeasibleGrillCard").CurrentAdjustment?.RevisedRequest.MassKg;
+                Require(rider == 80, $"The reopened session lost the numbers of the last brief: rider {rider} kg, typed 80 kg");
                 Require(Wait(studio.ExecuteCommandAsync("/wing brief")).Succeeded, "Setup: /wing brief");
                 Require(studio.ActiveWingBrief?.RawUserPrompt == "  Start a new wing." + WordsBrief,
                     $"The restored session changed the words: {JsonSerializer.Serialize(studio.ActiveWingBrief?.RawUserPrompt)}");
