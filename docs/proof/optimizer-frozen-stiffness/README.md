@@ -2,7 +2,7 @@
 id: proof-optimizer-frozen-stiffness
 title: "A default optimizer run with thickness frozen: how often it returns a softer wing, and what the stiffness screen changes"
 type: proof-pack
-summary: "Without the screen, one of nine default runs with a figure returns a softer wing (+4.37 %); with 48 Estimator or 24 VLM + strip evaluations, 19 of 25 returned candidates are softer, by up to 14.2 %. With the screen on a free leading or trailing edge, no run returns a softer wing and none ends with the starting wing alone."
+summary: "At the 60 s default, two of nine runs with a figure returned a softer wing without the screen (tip deflection, beam estimate). The largest increase was 4.37 %. With 48 Estimator or 24 VLM + strip evaluations, 19 of 25 candidates were softer, by up to 14.2 %. With the screen on a free leading or trailing edge, no measured run returned a softer wing or ended with the starting wing alone."
 status: active
 owner: "@pc-laptop-leader"
 phase: implement
@@ -112,15 +112,13 @@ Totals over 9 runs with a figure: 5 of 12 candidates softer, the largest +3.8 %;
 
 ## What this says
 
-- At the default 12 evaluations the effect is small and rare: the largest softer candidate is 4.37 % softer.
-- With more evaluations it is neither: the search has time to shorten the chord, and most returned candidates are softer.
-- The screen costs gain. In the default case one run of nine changes its best J: fr077-tapered, Estimator, 0.9798 to
-  0.9888. With more evaluations several runs lose more than half of their gain; two Estimator runs end better, because
-  the screened search takes another path.
-- A rounding-only slack also refuses a difference of no consequence: with the leading edge free, one Estimator design of
-  `example.foil` is softer by 0.0000853 % only.
+- At 12 evaluations, the unscreened runs returned 2 softer candidates out of 13 at 60 s and 1 out of 14 at 3600 s. The largest increase in tip deflection was 4.37 % in both cases.
+- At 48 Estimator or 24 VLM + strip evaluations, 19 of 25 candidates were softer without the screen.
+- At 12 evaluations and 3600 s, the best J changed in one of nine runs, fr077-tapered in the Estimator tier. At 60 s it also changed in two VLM + strip runs, where the searches completed different numbers of evaluations.
+- With higher evaluation limits several runs lost more than half their gain. Two Estimator runs ended better because the screened search took another path.
+- A rounding-only slack also refuses a difference below what the beam estimate can tell apart. With the leading edge free, one Estimator design of `example.foil` was softer by 0.0000853 %.
 
-**Changed default results** (no golden value of a test pins one; none changed):
+**Changed result at 12 evaluations and 3600 s** (no test pins a golden value for this result).
 
 | Fixture | Tier | Seed | Best J, old | Best J, new | Old candidate | Refused evaluations of the gated run |
 |---|---|---|---|---|---|---|

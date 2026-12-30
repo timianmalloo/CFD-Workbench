@@ -21,6 +21,9 @@ public static class OptimizationCopy
 
     public const string StructureNotAssessed = "Structure: not assessed."; // COPY-2160
 
+    public const string StiffnessScreenNotRecorded =
+        "Stiffness screen: not recorded for this run. This record does not show whether its designs were compared with the starting wing for bending at the tip."; // COPY-2164
+
     public const string StiffnessScreenStatement =
         "Stiffness screen: a design that bends more at the tip than the starting wing under the same fixed load is not returned (beam estimate, solid section). The starting wing itself is not judged."; // COPY-2161
 

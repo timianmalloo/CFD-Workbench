@@ -37,6 +37,8 @@ internal static class OptimizationEngineTests
         Check("OptimizationEngine_LeadingOrTrailingAlone_SofterDesignRefused", T_Fr204_PlanFormGated);
         Check("OptimizationEngine_TwistOrDihedralAlone_DeflectionBitEqual_NothingSized", T_Fr204_TwistDihedralNotGated);
         Check("OptimizationCopy_StiffnessScreen_WordsInBasisNoteAndEnvelopes", T_Fr204_Words);
+        Check("OptimizationProjection_StiffnessScreen_StoredEvidence", T_Fr204_StoredEvidence);
+        Check("OptimizationService_StiffnessRefusals_ExactCount", T_Fr204_ExactCount);
         Check("OptimizationEngine_FreeThicknessBesideDefaults_SofterCandidateNotReturned", T_Fr204_BesideDefaults);
         Check("OptimizationEngine_FreeThickness_NoSofterDesignAdmitted", T_Fr204_NoSofterAdmitted);
         Check("OptimizationEngine_FreeThickness_SizedByTheLargestPointLoad", T_Fr204_LargestLoad);
@@ -614,6 +616,56 @@ internal static class OptimizationEngineTests
             string twistOnly = Basis(defaults.Select(v => v with { Frozen = v.Channel != "twist" }).ToArray());
             Require(!twistOnly.Contains(screen, StringComparison.Ordinal), $"with twist alone free no screen runs and none is stated: '{twistOnly}'");
         }
+    }
+
+    private static OptimizationExperiment StoredRun(string tier, params string?[] codes)
+    {
+        using var session = new AuthoringSession();
+        OpenExample(session);
+        var method = FastVlmMethod();
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        var request = Request(water, pts, OptimizationValidator.BuildDefaultConstraints(), session) with
+        {
+            Tier = tier, Variables = OptimizationValidator.BuildDefaultVariables(session.Snapshot().Source)
+        };
+        var queued = new OptimizationService(session, method).Queue(
+            OptimizationValidator.BuildPreview(session, method, request), "stored " + tier);
+        return queued with
+        {
+            Evaluations = codes.Select((code, index) => new OptimizationEvaluation(index, [], null, code is null, code,
+                code is null ? 1.0 : null, null, null, null, null, null, null, [], 0)).ToArray()
+        };
+    }
+
+    private static void T_Fr204_StoredEvidence()
+    {
+        const string unknown = "Stiffness screen: not recorded for this run. This record does not show whether its designs were compared with the starting wing for bending at the tip.";
+        foreach (var tier in new[] { SweepRecords.TierEstimator, SweepRecords.TierVlmStrip })
+        {
+            var run = StoredRun(tier, null, "OPT-SECTION-DRAG-MISSING");
+            string basis = OptimizationProjection.BuildPareto(run).BasisNote;
+            Require(basis.EndsWith($" {unknown} Structure: not assessed.", StringComparison.Ordinal) &&
+                !basis.Contains(OptimizationCopy.StiffnessScreenStatement, StringComparison.Ordinal),
+                $"an older {tier} record has no evidence of the screen: '{basis}'");
+            foreach (var code in new[] { "OPT-STIFFNESS-DEFLECTION", "STIFFNESS-POLYGON" })
+            {
+                var screened = run with { Evaluations = [run.Evaluations[0], run.Evaluations[1] with { RefusalCode = code }] };
+                string note = OptimizationProjection.BuildPareto(screened).BasisNote;
+                Require(note.EndsWith($" {OptimizationCopy.StiffnessScreenStatement} Structure: not assessed.", StringComparison.Ordinal) &&
+                    !note.Contains(unknown, StringComparison.Ordinal), $"{tier} reports the screen for {code}: '{note}'");
+            }
+            var twist = run with { Definition = run.Definition with
+                { Variables = run.Definition.Variables.Select(v => v with { Frozen = v.Channel != "twist" }).ToArray() } };
+            Require(!OptimizationProjection.BuildPareto(twist).BasisNote.Contains("Stiffness screen:", StringComparison.Ordinal),
+                $"the {tier} twist-only record needs no screen");
+        }
+    }
+
+    private static void T_Fr204_ExactCount()
+    {
+        var run = StoredRun(SweepRecords.TierEstimator, null, "OPT-STIFFNESS-DEFLECTION", "STIFFNESS-POLYGON", "OPT-SECTION-DRAG-MISSING");
+        var outcome = new OptimizationRunOutcome(run, "budget-exhausted", 4, 1, 0, false, false, 0, null);
+        Require(outcome.StiffnessRefusals == 2, $"expected two stiffness refusals, got {outcome.StiffnessRefusals}");
     }
 
     private static void T_Opt02_SinglePointAndDrela()

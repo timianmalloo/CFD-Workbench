@@ -23,8 +23,11 @@ public sealed record OptimizationRunOutcome(
     string? NotJudgedStatement = null)
 {
     /// <summary>The designs the stiffness screen refused, as softer or as not to be sized, counted from the stored codes (FR-204).</summary>
-    public int StiffnessRefusals => Experiment.Evaluations.Count(e => e.RefusalCode == OptimizationEngine.StiffnessDeflectionCode
-        || e.RefusalCode?.StartsWith("STIFFNESS-", StringComparison.Ordinal) == true);
+    public int StiffnessRefusals => Experiment.Evaluations.Count(IsStiffnessRefusal);
+
+    internal static bool IsStiffnessRefusal(OptimizationEvaluation evaluation) =>
+        evaluation.RefusalCode == OptimizationEngine.StiffnessDeflectionCode ||
+        evaluation.RefusalCode?.StartsWith("STIFFNESS-", StringComparison.Ordinal) == true;
 }
 
 /// <summary>
