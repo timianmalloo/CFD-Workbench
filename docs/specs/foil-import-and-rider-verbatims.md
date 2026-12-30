@@ -162,7 +162,7 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 - Every result of a held foil says: *Analysis runs on the fitted shape, {d} mm from the file.*
 - Both numbers are always shown: millimetres, and the same distance divided by the local chord. At a 30 mm tip chord, 0.050 mm is 0.0017 of the chord.
 - **A scan that is held is always a draft,** also at 0.010 mm or less, because the distance is against a measured source, and the scanner has its own error. The text says so.
-- **A fit above 0.010 mm becomes a foil only by the person's act** *Take up as a new shape*. The result is a new design. Its source line names the kind of file, `d`, and the limit that stopped the fit, or says that no limit stopped it. It is never called a conversion of the file (FI-E17).
+- **A fit that is not a conversion becomes a foil only by the person's act** *Take up as a new shape*. The result is a new design. Its source line names the kind of file, `d`, and the limit that stopped the fit, or says that no limit stopped it. It is never called a conversion of the file (FI-E17).
 
 **What the person reads.** The word follows the measured `d` and the limit that stopped the fit, never the name of the shape. A twist about the quarter chord came within 0.0013 mm (FI-E39) and an ellipse within 0.0054 mm (FI-E40), each with 8 control points: both are within a conversion, although FoilDSL has no twist axis and no rational weight. (That ellipse was measured to its closing point; what the product does with such a tip is *A tip that closes*, below.)
 
