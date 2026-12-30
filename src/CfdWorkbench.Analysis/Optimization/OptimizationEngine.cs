@@ -28,7 +28,7 @@ public sealed class OptimizationEngine
     public const string SectionDragMissingCode = "OPT-SECTION-DRAG-MISSING";
     /// <summary>The starting wing failed a point or a limit, so no design is compared with it (FR-088).</summary>
     public const string StartingWingFailsReason = "starting-wing-fails";
-    /// <summary>With thickness free, a design whose tip deflects more than the starting wing's at 1g (FR-204).</summary>
+    /// <summary>Under the stiffness screen, a design whose tip deflects more than the starting wing's at 1g (FR-204).</summary>
     public const string StiffnessDeflectionCode = "OPT-STIFFNESS-DEFLECTION";
     // Both sizings use this laminate. Deflection scales as load over modulus, the same for the design and the starting wing, so the
     // comparison between them does not depend on either number.
@@ -348,9 +348,10 @@ public sealed class OptimizationEngine
             return (Infeasible(evaluationIndex, vector, parsed.SurfaceHash, assessment.Code ?? "DSL-NOT-ASSESSED", sw.Elapsed.TotalMilliseconds), null);
         }
 
-        // FR-204: the bending proxies read strip loads, which do not see thickness. With a thickness control free, the stiffness sizing
-        // holds it: no design may bend more at the tip than the starting wing. A wing that cannot be sized is refused, never passed.
-        if (definition.Variables.Any(v => !v.Frozen && v.Channel == "thickness"))
+        // FR-204: the bending proxies read strip loads, which do not see a section's size. With a control free that changes it, the
+        // stiffness sizing holds it: no design may bend more at the tip than the starting wing. A wing that cannot be sized is refused,
+        // never passed.
+        if (OptimizationValidator.IsStiffnessScreened(definition.Variables))
         {
             var (limit, baselineRefusal) = baselineSizing.Value;
             var (deflection, refusal) = limit is null ? (null, baselineRefusal) : TipDeflection(patched, definition);

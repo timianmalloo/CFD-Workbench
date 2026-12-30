@@ -21,6 +21,15 @@ public static class OptimizationCopy
 
     public const string StructureNotAssessed = "Structure: not assessed."; // COPY-2160
 
+    public const string StiffnessScreenStatement =
+        "Stiffness screen: a design that bends more at the tip than the starting wing under the same fixed load is not returned (beam estimate, solid section). The starting wing itself is not judged."; // COPY-2161
+
+    /// <summary>What a result says it did and did not judge: the tier's own statement, the stiffness screen when it ran, and that
+    /// structure is not assessed.</summary>
+    public static string ResultStatement(IEnumerable<Core.OptimizationVariable> variables, string? notJudged = null) =>
+        string.Join(" ", new[] { notJudged, OptimizationValidator.IsStiffnessScreened(variables) ? StiffnessScreenStatement : null, StructureNotAssessed }
+            .Where(statement => statement is not null));
+
     public const string FooterNote =
         "Local search evaluates VLM + strip or Estimator candidates in process; no candidate modifies accepted geometry until you select Accept into CAD.";
 
@@ -34,10 +43,10 @@ public static class OptimizationCopy
         "Accept into CAD creates one undoable Design revision from the selected candidate's checked FoilDSL source.";
 
     public const string VlmEnvelopeNote =
-        "Tier: VLM + strip (local · in-process, gradient-free pattern search). Omissions: free-surface waves, ventilation, tip-vortex roll-up, junction/mast drag, and structural deflection.";
+        "Tier: VLM + strip (local · in-process, gradient-free pattern search). Omissions: free-surface waves, ventilation, tip-vortex roll-up, junction/mast drag, and the wing's deflection under load (the flow sees a rigid wing)."; // COPY-2162
 
     public const string EstimatorEnvelopeNote =
-        "Tier: Estimator (local · in-process, e = 1 induced-drag screening). Omissions: profile drag, transition, strip Cp / cavitation area, pitching moment, and structural deflection.";
+        "Tier: Estimator (local · in-process, e = 1 induced-drag screening). Omissions: profile drag, transition, strip Cp / cavitation area, pitching moment, and the wing's deflection under load (the flow sees a rigid wing)."; // COPY-2163
 
     public const string StallNeedsStripsRefusal =
         "A stall margin is checked on each strip of the wing, and the Estimator has none. Choose VLM + strip or remove the stall margin."; // COPY-1160

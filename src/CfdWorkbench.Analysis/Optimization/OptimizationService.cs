@@ -20,7 +20,12 @@ public sealed record OptimizationRunOutcome(
     bool StoppedAtDocSize,
     double WallMs,
     double? CancelLatencyMs,
-    string? NotJudgedStatement = null);
+    string? NotJudgedStatement = null)
+{
+    /// <summary>The designs the stiffness screen refused, as softer or as not to be sized, counted from the stored codes (FR-204).</summary>
+    public int StiffnessRefusals => Experiment.Evaluations.Count(e => e.RefusalCode == OptimizationEngine.StiffnessDeflectionCode
+        || e.RefusalCode?.StartsWith("STIFFNESS-", StringComparison.Ordinal) == true);
+}
 
 /// <summary>
 /// Dedicated local-tier multipoint optimization service (docs/design/local-optimization.md §2-3).
