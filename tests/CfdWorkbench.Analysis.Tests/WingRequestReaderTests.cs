@@ -99,6 +99,27 @@ internal static class WingRequestReaderTests
             })
                 Equal(expected, Limits(text), text);
         });
+        Check("CouncilLimits_ComparisonAfterTheValue", () =>
+        {
+            foreach (var (text, expected) in new[]
+            {
+                ("span 1.05 m max", "Span AtMost 1050"), ("span 950 mm maximum, 10 to 20 kn", "Span AtMost 950"), ("span 950mm (max), AR 9", "Span AtMost 950|AspectRatio About 9"),
+                ("span 950 mm, max", "Span AtMost 950"), ("span 950 mm at most", "Span AtMost 950"), ("span 950 mm or less", "Span AtMost 950"),
+                ("area 700 cm2 min", "Area AtLeast 700"), ("area 700 cm2 minimum", "Area AtLeast 700"), ("area 700 cm2 at least", "Area AtLeast 700"), ("AR 9 or more", "AspectRatio AtLeast 9"),
+                ("area 700 cm2 min, 900 cm2 max", "Area AtLeast 700|Area AtMost 900"), ("area 700 cm2 or more and 900 cm2 or less", "Area AtLeast 700|Area AtMost 900"),
+                ("950 mm max span", "Span AtMost 950"), ("950 mm span max, 700 cm2 minimum surface area", "Span AtMost 950|Area AtLeast 700"), ("950 mm span or less, AR 9", "Span AtMost 950|AspectRatio About 9"),
+                ("tip chord 20 % max", "TipChordRatio AtMost 20"), ("tip chord 20 % max of the root chord", "TipChordRatio AtMost 20"), ("tip chord 20 % of root chord max", "TipChordRatio AtMost 20"),
+                ("tip chord 20 % of the root or less", "TipChordRatio AtMost 20"), ("root chord 115 mm max, 950 mm span", "RootChord AtMost 115|Span About 950"),
+                // The word belongs to what comes after the comma.
+                ("span 950 mm, max root chord 120 mm", "Span About 950|RootChord AtMost 120"), ("root chord 115 mm, max 950 mm span", "RootChord About 115|Span AtMost 950"),
+                ("span 950 mm, at least 3 stations", "Span About 950"), ("max span 950 mm, min area 700 cm2", "Span AtMost 950|Area AtLeast 700"), ("max span 950 mm or less", "Span AtMost 950")
+            })
+                Equal(expected, Limits(text), text);
+            foreach (string text in new[] { "span 950 mm max root chord 120 mm", "root chord 115 mm max 950 mm span", "max span 950 mm or more", "area 700 cm2 min 900 cm2 max" }) Refused(text, text);
+            Equal("L T", Rounding("rounded tip, 4 mm radius max"));
+            Equal("L T", Rounding("rounded tip with a radius of 4 mm or less"));
+            Equal("L>=4 T>=4", Rounding("rounded tip, radius 4 mm minimum"));
+        });
         Check("CouncilLimits_ValueBeforeItsName", () =>
         {
             foreach (var (text, expected) in new[]

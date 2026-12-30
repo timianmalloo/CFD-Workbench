@@ -350,11 +350,12 @@ The author of the base builds these now. The later steps use them and do not bui
 | "0,95 m", "22,5 °C", "0,5 mm" | 0.95, 22.5, 0.5 | one or two digits after the comma before m, m² or °C, one digit before kn or kg, or a zero before the comma of a length or an area |
 | ",700 m", ".700 m" | 0.7 m | a comma or a point that starts a number belongs to it |
 | "root chord 115 mm, 950 mm span" | root 115 mm, span 950 mm | a value that touches a name from the left belongs to it, when a comma, a full stop, "and" or the end follows the name |
+| "span 1.05 m max", "950 mm span or less", "area 700 cm2 min" | at most, at most, at least | a comparison behind a value counts as one before it. "950 mm max root chord 120 mm" can mean both and is refused |
 | "1,000 mm", "1,200 cm2" | 1000, 1200 | groups of three digits after a whole number, before mm or cm² |
 | "AR 9, 10 to 20 kn" | aspect ratio 9, speeds 10 and 20 | a number behind the name of another quantity and before a comma and a space is no speed |
 | "radius of 2 to 4 mm", "0.2 cm radius" | at least 2 mm | the unit is mm, cm or m. The lower end is the least radius. The upper end stands in the list of what is not checked |
 
-Refused, with the line: "1,000 m", "1,5 mm" (read when another number of the text has a decimal comma), "950 and 1 m", "AR 8,5", "8,9 and 10 kn" (a list as well), "115 mm root chord 950 mm" (a value on each side), "1 200 cm2", "1/2 m", and a text in which the comma has two meanings. The names before a number are a list of their own. The list for temperatures in `StudioBriefExtractor` holds "speed" and "wind" too, because "speeds 10, 15, 22 °C" ends a list of speeds, and here the same words begin one. Checks: `CouncilLimits_EachEndKeepsItsUnit`, `CouncilRequest_CommaNotation`, `CouncilSpeeds_LabelledNumberIsNoSpeed`, `CouncilRounding_RadiusUnitsAndRanges`, `CouncilLimits_ValueBeforeItsName`, `CouncilRequest_NoNumberIsCut`.
+Refused, with the line: "1,000 m", "1,5 mm" (read when another number of the text has a decimal comma), "950 and 1 m", "AR 8,5", "8,9 and 10 kn" (a list as well), "115 mm root chord 950 mm" (a value on each side), "1 200 cm2", "1/2 m", and a text in which the comma has two meanings. The names before a number are a list of their own. The list for temperatures in `StudioBriefExtractor` holds "speed" and "wind" too, because "speeds 10, 15, 22 °C" ends a list of speeds, and here the same words begin one. Checks: `CouncilLimits_EachEndKeepsItsUnit`, `CouncilRequest_CommaNotation`, `CouncilSpeeds_LabelledNumberIsNoSpeed`, `CouncilRounding_RadiusUnitsAndRanges`, `CouncilLimits_ValueBeforeItsName`, `CouncilLimits_ComparisonAfterTheValue`, `CouncilRequest_NoNumberIsCut`.
 
 **The net under these rules.** Every value that is read passes a plausible range before it is used. Outside it the request is refused: `"span 700 m". A span of 700000 mm is outside 350 to 2200 mm: check the unit.` The table is `WingRequestReader.Ranges`, with the source of each row. Check: `CouncilRequest_ImplausibleValueIsRefused`, with factors of 0.001 to 1000 for each quantity.
 
@@ -363,7 +364,7 @@ Refused, with the line: "1,000 m", "1,5 mm" (read when another number of the tex
 | span | 350 to 2200 mm | `FoilReqValidator` | none |
 | aspect ratio | 3 to 22 | `StudioBriefExtractor` | none |
 | area | 250 to 3500 cm² | `StudioBriefExtractor` | 250 to 350 cm² times ten |
-| root chord | 40 to 400 mm | assumed, narrower than `RecipeSeeder` (20 to 1000) | none, save 40 mm itself |
+| root chord | 40 to 400 mm | `front-wing-measurements.csv` on main (86 to 250 mm in its statistics), made wider. Its one two-in-one body of 520 mm is outside | none, save 40 mm itself |
 | tip chord | 5 to 150 mm | assumed | 5 to 15 mm times ten |
 | tip chord in % of the root | 2 to 100 % | `RecipeSeeder` | 2 to 10 % times ten. 20 % read as 2 % |
 | tip radius | 0.1 to 100 mm | assumed, narrower than `TipCornerMath` (from 0.01) | 4 mm read as 0.4 or 40 mm |

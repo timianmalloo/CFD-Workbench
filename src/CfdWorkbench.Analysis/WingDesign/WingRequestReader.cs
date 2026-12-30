@@ -43,6 +43,7 @@ public static class WingRequestReader
     public const string Version = "wing-request/3";
     public const string UnreadableCode = "WING-REQUEST-UNREADABLE";
 
+    // assume: corner radii of 0.1 to 100 mm. The product admits one from 0.01 mm (TipCornerMath). Confirmed and wrong as for the tip chord.
     private static readonly WingValueRange RadiusRange = new(null, "A tip radius", "mm", 0.1, 100, "assumed");
     // A stated 1 kn is measured as typed: no wing carries its load there, so it can only block.
     private static readonly WingValueRange SpeedRange = new(null, "A speed", "kn", 1, 60, "StudioBriefExtractor, the top speed that a brief admits");
@@ -60,9 +61,8 @@ public static class WingRequestReader
         new(WingLimitKind.Span, "A span", "mm", FoilReqValidator.MinWingSpanMeters * 1000, FoilReqValidator.MaxWingSpanMeters * 1000, "FoilReqValidator, the wing span of a brief"),
         new(WingLimitKind.AspectRatio, "An aspect ratio", "", 3, 22, "StudioBriefExtractor, the aspect ratio that a brief admits"),
         new(WingLimitKind.Area, "An area", "cm²", 250, 3500, "StudioBriefExtractor, the area that a brief admits"),
-        // assume: the chords and the radius. The product has no limit that a slip would meet: RecipeSeeder admits a root of 20 to
-        // 1000 mm, TipCornerMath a radius from 0.01 mm. Confirmed by a table of measured wings. If wrong, a real request is refused with its line.
-        new(WingLimitKind.RootChord, "A root chord", "mm", 40, 400, "RecipeSeeder.MinRootChordMeters to MaxRootChordMeters, made narrower"),
+        new(WingLimitKind.RootChord, "A root chord", "mm", 40, 400, "docs/knowledge/modern-wingfoil-benchmarks/front-wing-measurements.csv: 86 to 250 mm in its statistics, made wider"),
+        // assume: tip chords of 5 to 150 mm. Confirmed by measured tips. If wrong, a real request is refused with its line.
         new(WingLimitKind.TipChord, "A tip chord", "mm", 5, 150, "assumed"),
         new(WingLimitKind.TipChordRatio, "A tip chord", "% of the root chord", RecipeSeeder.MinTaper * 100, RecipeSeeder.MaxTaper * 100, "RecipeSeeder, the taper"),
         RadiusRange, SpeedRange, MassRange, TemperatureRange, DepthRange, ThicknessRange
@@ -84,7 +84,7 @@ public static class WingRequestReader
     /// <summary>What may follow an end of a range that has no unit. Any other word can be a unit or a thing that is counted.</summary>
     private const string Closes = @"(?=\s*(?:$|[,:)]|\.(?!\d)|(?:and|but|with|for|at|in)\b))";
     private const string LengthUnit = @"\s*(?:mm|cm|m)\b";
-    private const string Adjectives = @"\s*(?:max(?:imum)?\s+)?(?:wing\s*|total\s*|surface\s*)*$";
+    private const string Adjectives = @"\s*(?:(?<post>max(?:imum)?|min(?:imum)?)\s+)?(?:wing\s*|total\s*|surface\s*)*$";
     /// <summary>Stands in the text for a digit that a speed has used, so that no limit reads it again.</summary>
     private const char Taken = '\u0001';
 
@@ -129,6 +129,8 @@ public static class WingRequestReader
     private static readonly Regex UnitBefore = new($@"\d\s*{CommaUnit}\s*{CommaJoint}(?:(?:{Compare})\s*)?$", Options);
     private static readonly Regex NumberEnds = new(@"\d\s+$", Options);
     private static readonly Regex WholeNumberNext = new(@"\G\s*(?:(?:and|or)\b|,|/|&)\s*\d+(?:\.\d+)?(?![\d,])", Options);
+    private static readonly Regex After = new(@"^\s*(?<sep>[,(])?\s*(?<post>max(?:imum)?|min(?:imum)?|at\s+most|at\s+least|or\s+(?:less|fewer|smaller|under|below|more|greater|larger|over|above))\b(?<close>\s*\))?", Options);
+    private static readonly Regex OfRoot = new(@"^\s*(?:of\s+)?(?:the\s+)?root(?:\s+chord)?\b", Options);
     private static readonly Regex Closed = new(@"^\s*(?:$|[,:)]|\.(?!\d)|and\b)", Options);
     private static readonly Regex OnlyFiller = new($"^{Filler}$", Options);
     private static readonly Regex NoUnitName = new(@"\b(?:AR|ratio)\b[^\d\r\n]{0,20}$", Options);
@@ -222,6 +224,33 @@ public static class WingRequestReader
         return new(text);
     }
 
+    /// <summary>
+    /// The comparison that follows a value ("1.05 m max", "or less"), or nothing. Behind a comma a word before another number or
+    /// name belongs to that one. With no comma it can belong to both, and the line is refused.
+    /// </summary>
+    private static string ComparisonAfter(string text, bool endsAtName, string quote, out int length)
+    {
+        length = 0;
+        var after = After.Match(text);
+        if (!after.Success) return "";
+        string word = after.Groups["post"].Value, rest = text[after.Length..];
+        bool other = Regex.IsMatch(rest, @"^\s*(?:of\s+)?\.?\d", Options) || endsAtName && Regex.IsMatch(rest, "^" + Adjectives, Options);
+        if (other && !after.Groups["close"].Success && !word.StartsWith("or", StringComparison.OrdinalIgnoreCase))
+            return after.Groups["sep"].Value == "," ? "" : throw UnreadableLine(quote);
+        length = after.Length;
+        return word;
+    }
+
+    /// <summary>One relation from the word before a value and the word after it. "Max 950 mm or more" is refused.</summary>
+    private static WingLimitRelation Combined(WingLimitRelation before, string word, string quote)
+    {
+        if (word.Length == 0) return before;
+        var after = Regex.IsMatch(word, @"^(?:max|at\s+most|or\s+(?:less|fewer|smaller|under|below))", Options) ? WingLimitRelation.AtMost : WingLimitRelation.AtLeast;
+        if (before == WingLimitRelation.About) return after;
+        bool upper = before is WingLimitRelation.Below or WingLimitRelation.AtMost;
+        return upper == (after == WingLimitRelation.AtMost) ? before : throw UnreadableLine(quote);
+    }
+
     /// <summary>The unit of the number at this place: its own, or that of the range or list that it stands in. Empty when there is none.</summary>
     private static string CommaUnitOf(string text, int start, int end)
     {
@@ -288,10 +317,15 @@ public static class WingRequestReader
             if (ratio)
             {
                 kind = WingLimitKind.TipChordRatio;
-                if (i + 1 < names.Count && names[i + 1].Groups["root"].Success && Regex.IsMatch(clause.Value[from..to], @"%\s*(?:of\s+)?(?:the\s+)?$", Options)) i++;
+                if (i + 1 < names.Count && names[i + 1].Groups["root"].Success && Regex.IsMatch(clause.Value[from..to], $@"%\s*(?:(?:max(?:imum)?|min(?:imum)?|at\s+most|at\s+least|or\s+(?:less|more))\s+)?(?:of\s+)?(?:the\s+)?$", Options))
+                {
+                    // The comparison can stand behind that root.
+                    i++;
+                    to = i + 1 < names.Count ? names[i + 1].Index : clause.Length;
+                }
             }
             string lead = Regex.Match(clause.Value[..name.Index], $@"(?:(?:{Compare})\s*(?:wing\s*|total\s*|surface\s*)*)$", Options).Value;
-            var found = own is { Claimed: true } && !ratio ? [] : Bounds(clause.Value[from..to], UnitOf(kind), kind, lead, quote, atStart: true);
+            var found = own is { Claimed: true } && !ratio ? [] : Bounds(clause.Value[from..to], UnitOf(kind), kind, lead, quote, atStart: true, endsAtName: to < clause.Length);
             int origin = clause.Index + from;
             if (own is not null && !ratio)
             {
@@ -344,12 +378,20 @@ public static class WingRequestReader
         if (radius)
             values = Regex.Match(head, $@"{RadiusSize}\s+(?:corner\s+|tip\s+)?$", Options) is { Success: true } size
                 ? [(WingLimitRelation.AtLeast, size.Groups["lo"].Success ? size.Groups["lo"] : size.Groups["hi"], "")] : [];
-        else values = Bounds(head, UnitOf(KindOf(name)), KindOf(name), "", quote, atStart: false);
+        else values = Bounds(head, UnitOf(KindOf(name)), KindOf(name), "", quote, atStart: false, endsAtName: true);
         if (values.Count == 0) return null;
         int start = back + values.Min(v => v.Number.Index);
         int previous = i > 0 ? names[i - 1].Index + names[i - 1].Length : -1;
         bool adjacent = previous >= 0 && OnlyFiller.IsMatch(clause[previous..start]);
-        bool closed = Closed.IsMatch(clause[(name.Index + name.Length)..]);
+        int end = name.Index + name.Length, following = i + 1 < names.Count ? names[i + 1].Index : clause.Length;
+        if (!adjacent && !radius && values.Count == 1)
+        {
+            // "950 mm span or less"
+            string word = ComparisonAfter(clause[end..following], following < clause.Length, quote, out int length);
+            if (length > 0) values = [values[0] with { Relation = Combined(values[0].Relation, word, quote) }];
+            end += length;
+        }
+        bool closed = Closed.IsMatch(clause[end..]);
         if (adjacent && closed) throw UnreadableLine(quote);
         return new(values, back, start, !adjacent && (closed || radius), adjacent);
     }
@@ -373,13 +415,16 @@ public static class WingRequestReader
         return one && !two || !second && !match.Groups["u1"].Success || list ? Match.Empty : match;
     }
 
-    private static List<(WingLimitRelation Relation, Group Number, string Unit)> Bounds(string text, string unit, WingLimitKind kind, string lead, string quote, bool atStart)
+    private static List<(WingLimitRelation Relation, Group Number, string Unit)> Bounds(string text, string unit, WingLimitKind kind, string lead, string quote, bool atStart, bool endsAtName)
     {
         var result = new List<(WingLimitRelation, Group, string)>();
         if (TwoEnds(text, unit, atStart) is { Success: true } pair)
         {
             Group n1 = pair.Groups["n1"], n2 = pair.Groups["n2"], u1 = pair.Groups["u1"], u2 = pair.Groups["u2"];
             string first = (u1.Success ? u1 : u2).Value, second = (u2.Success ? u2 : u1).Value;
+            // "700 cm2 min 900 cm2 max": the first word belongs to the first value.
+            if (pair.Groups["cmp2"].Success && !pair.Groups["cmp1"].Success && lead.Length == 0 && After.Match(text[(pair.Index + pair.Length)..]) is { Success: true } last && last.Groups["sep"].Value != ",")
+                throw UnreadableLine(quote);
             if (pair.Groups["cmp2"].Success)
                 return [(RelationOf(pair.Groups["cmp1"].Success ? pair.Groups["cmp1"].Value : lead), n1, first), (RelationOf(pair.Groups["cmp2"].Value), n2, second)];
             bool falls = Display(kind, n1.Value, first) > Display(kind, n2.Value, second);
@@ -391,9 +436,12 @@ public static class WingRequestReader
         foreach (Match m in Regex.Matches(text, $@"(?<cmp>{Compare})?\s*{Before}(?<n>{Digits})(?<unit>{unit})" + (atStart ? "" : Adjectives), Options))
         {
             // A second number with no comparison is another thing: "AR 9, 2 wings". It stands in the list of what is not checked.
-            if (!m.Groups["cmp"].Success && result.Count > 0) break;
-            string word = m.Groups["cmp"].Success ? m.Groups["cmp"].Value : lead;
-            result.Add((RelationOf(word), m.Groups["n"], m.Groups["unit"].Value));
+            int end = m.Index + m.Length;
+            if (kind == WingLimitKind.TipChordRatio) end += OfRoot.Match(text[end..]).Length;
+            string post = atStart ? ComparisonAfter(text[end..], endsAtName, quote, out _) : m.Groups["post"].Value;
+            if (!m.Groups["cmp"].Success && post.Length == 0 && result.Count > 0) break;
+            string word = m.Groups["cmp"].Success ? m.Groups["cmp"].Value : result.Count == 0 ? lead : "";
+            result.Add((Combined(RelationOf(word), post, quote), m.Groups["n"], m.Groups["unit"].Value));
             if (result.Count == 2) break;
         }
         return result;
@@ -443,7 +491,8 @@ public static class WingRequestReader
 
         double? leadingMin = null, trailingMin = null;
         // "At most 5 mm" is no least radius. It stays in the list of what is not checked.
-        var radii = Radius.Matches(clause.Value).Where(m => RelationOf(m.Groups["cmp"].Value) is not (WingLimitRelation.AtMost or WingLimitRelation.Below))
+        var radii = Radius.Matches(clause.Value).Where(m => RelationOf(m.Groups["cmp"].Value) is not (WingLimitRelation.AtMost or WingLimitRelation.Below) &&
+                !(After.Match(clause.Value[(m.Index + m.Length)..]) is { Success: true } after && Combined(WingLimitRelation.About, after.Groups["post"].Value, quote) == WingLimitRelation.AtMost))
             .Select(LeastRadius).ToArray();
         // One radius holds for every edge. Two radii belong to two edges in the order of the text. Anything else has no one reading.
         if (radii.Length > 1 && (radii.Length != edges.Length || edges.DistinctBy(e => e.IsLeading).Count() != edges.Length))
