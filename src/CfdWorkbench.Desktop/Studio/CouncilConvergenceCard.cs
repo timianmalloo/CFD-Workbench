@@ -628,6 +628,7 @@ internal sealed class CouncilConvergenceCard : Border
         if (projection.CoiDismissalRefused)
             root.Children.Add(Note(StudioCopy.CouncilCoiDismissalRefused, "DangerBrush", bold: true));
 
+        root.Children.Add(Note(CouncilDesignReview.ModeText(report.RecordedMode())));
         if (CouncilDesignReview.StatusText(report) is { } reviewStatus)
             root.Children.Add(Note(reviewStatus, projection.Outcome switch
             {

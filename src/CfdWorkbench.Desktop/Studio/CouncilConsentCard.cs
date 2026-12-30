@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using System.Text.Json;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -8,6 +7,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core.Assistant;
 using CfdWorkbench.Core.WingDesign;
 using CfdWorkbench.Desktop.Assistant;
@@ -254,10 +254,16 @@ internal sealed class CouncilConsentCard : Border
         ToolTip.SetTip(hashText, $"Packet hash b3:{fullHash}");
         root.Children.Add(hashText);
 
-        if (consent.UsesSourceReplies)
+        root.Children.Add(new TextBlock
         {
-            using var packet = JsonDocument.Parse(consent.Packet.CanonicalText);
-            string approved = packet.RootElement.GetProperty("userPrompt").GetString()!;
+            Name = "CouncilModeText",
+            Text = CouncilDesignReview.ModeLine(consent.Mode, originalTurn),
+            TextWrapping = TextWrapping.Wrap,
+            FontWeight = FontWeight.SemiBold
+        });
+
+        if (CouncilDesignReview.OutgoingWords(consent) is { } approved)
+        {
             bool changed = originalTurn != null && approved != originalTurn;
             root.Children.Add(new TextBlock
             {
@@ -273,14 +279,9 @@ internal sealed class CouncilConsentCard : Border
             turn.Bind(Layoutable.MaxHeightProperty, this.GetResourceObservable("GuidedPayloadMaxHeight"));
             AutomationProperties.SetName(turn, "Approved designer message");
             root.Children.Add(turn);
-            root.Children.Add(new TextBlock
-            {
-                Text = "Workbench sends your words separately from the shared packet and instructions. Later rounds share " +
-                    "blind answers, drafts and local checks. Each model can explain its reasoning and propose a complete " +
-                    "FoilDSL design. This review checks geometry only. It cannot apply a design or start a solve.",
-                TextWrapping = TextWrapping.Wrap
-            });
         }
+        foreach (string line in CouncilDesignReview.Disclosures(consent))
+            root.Children.Add(new TextBlock { Text = line, TextWrapping = TextWrapping.Wrap });
 
         PacketPreviewBox = new TextBox
         {

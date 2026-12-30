@@ -195,12 +195,10 @@ internal static class Wave6UnitsAndLiftDragChartTests
                 SessionId: "11111111-1111-1111-1111-111111111111",
                 PriorTurnCount: 2,
                 LastOutcome: "OpenAI and Gemini vetoed tip-lift",
-                LastSelectedCandidateSlug: $"openai-cand-{winHome}\\foil.cfdw",
-                PriorStandingVetoes: [$"Anthropic veto with sk-secretKeyTokenValue1234567890 at {fwdHome}/wing.cfdw"],
-                PriorAppliedRepairs: [$"Grok applied SetWashout(-0.8) from {wslHome}/case and {nixHome}/run"],
-                RecentPromptSummaries: ["Bearer secretBearerToken1234567890 design with Claude and GPT"]);
+                PriorStandingVetoes: [$"Anthropic veto on {winHome} with sk-secretKeyTokenValue1234567890 at {fwdHome}/wing.cfdw"],
+                PriorAppliedRepairs: [$"Grok applied SetWashout(-0.8) from {wslHome}/case and {nixHome}/run with Bearer secretBearerToken1234567890"]);
 
-            var packet = builder.Build(brief, strategy, baseline, 42, CfdWorkbench.Analysis.WingDesign.CouncilStageTemplates.Versions, CancellationToken.None, prior);
+            var packet = builder.Build(brief, strategy, baseline, 42, CfdWorkbench.Core.WingDesign.CouncilMode.StructuredOnly, CfdWorkbench.Analysis.WingDesign.CouncilStageTemplates.Versions, CancellationToken.None, prior);
             string json = packet.CanonicalText;
             Equal(true, json.Contains("\"sessionContext\":", StringComparison.Ordinal));
             Equal(false, json.Contains("OpenAI", StringComparison.OrdinalIgnoreCase));
@@ -210,9 +208,9 @@ internal static class Wave6UnitsAndLiftDragChartTests
             Equal(false, json.Contains("sk-secretKeyTokenValue", StringComparison.Ordinal));
             Equal(false, json.Contains("secretBearerToken", StringComparison.Ordinal));
             Equal(false, json.Contains("sample", StringComparison.OrdinalIgnoreCase));
-            Equal(true, json.Contains("[MODEL]", StringComparison.Ordinal));
-            Equal(true, json.Contains("[REDACTED_SECRET]", StringComparison.Ordinal));
-            Equal(true, json.Contains("[REDACTED_HOME]", StringComparison.Ordinal));
+            // Only counts leave: there is no text to scrub.
+            Equal(true, json.Contains("\"priorStandingVetoes\":1", StringComparison.Ordinal) && json.Contains("\"priorAppliedRepairs\":1", StringComparison.Ordinal));
+            Equal(true, json.Contains("\"lastOutcome\":null", StringComparison.Ordinal));
         });
     }
 

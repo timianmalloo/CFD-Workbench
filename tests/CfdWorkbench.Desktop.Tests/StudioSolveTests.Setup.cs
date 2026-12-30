@@ -24,6 +24,13 @@ internal static partial class StudioSolveTests
 
     private static void RunSetup()
     {
+        DesktopChecks.Check("StudioWing_Water_SetupWarm", () => CheckBriefWater(28, "28 °C"));
+        DesktopChecks.Check("StudioWing_Water_SetupFresh", () => CheckBriefWater(22, "22 °C", "fresh"));
+        DesktopChecks.Check("StudioWing_Water_SetupCold", () => CheckBriefWater(2, "2 °C"));
+        DesktopChecks.Check("StudioWing_Water_SetupFraction", () => CheckBriefWater(22.25, "22.25 °C"));
+        DesktopChecks.Check("StudioWing_Water_SetupSmallFraction", () => CheckBriefWater(0.000001, "0.000001 °C"));
+        DesktopChecks.Check("StudioWing_Water_SetupExact", () => CheckBriefWater(22.1234567, "22.1234567 °C"));
+        DesktopChecks.Check("StudioWing_Water_SetupTiny", () => CheckBriefWater(0.000000123456789, "0.000000123456789 °C"));
         DesktopChecks.Check("StudioSetup_LiveGpuHandOff_AsksSpeedFirst_QuickAnswerNamesTheConflict", () => CheckLiveGpuHandOff(byButton: false));
         DesktopChecks.Check("StudioSetup_LiveGpuHandOff_VerifyButton_AsksSpeedFirst_QuickAnswerNamesTheConflict", () => CheckLiveGpuHandOff(byButton: true));
         DesktopChecks.Check("StudioSetup_LiveGpuHandOff_ReopenedSession_QuickAnswerNamesTheConflict", CheckReopenedConflict);
@@ -41,6 +48,33 @@ internal static partial class StudioSolveTests
         DesktopChecks.Check("StudioWing_CandidateWithoutConfidence_RanksLast_LoadsPromotesAndSaves", CheckMissingConfidenceEveryUse);
         DesktopChecks.Check("StudioCopy_DesignRows_NameTheBuiltColormapsAndRunView", CheckDesignRows);
     }
+
+    private static void CheckBriefWater(double celsius, string value, string kind = "salt") => With((controller, studio, pump, _) =>
+    {
+        var brief = Wait(studio.ExecuteCommandAsync(WideBrief.Replace("brief ", $"brief {kind} water at {value} ", StringComparison.Ordinal)));
+        Require(brief.Succeeded, brief.ReceiptLine);
+        double? stored = studio.ActiveFoilReq?.Water.Temp.Value;
+        double? computed = studio.ActiveWingBrief?.Water.TemperatureC;
+        Require(Wait(studio.ExecuteCommandAsync("/solve")).Succeeded, "the setup opens");
+        pump(() => studio.UxState == StudioUxState.CfdGrilling);
+        var quick = studio.FindControl<Button>("Stage2QuickAnswerButton")!;
+        string label = (string)quick.Content!;
+        TriggerButton(quick);
+        StudioDesktopTests.WaitIdle(controller, studio);
+        var step = studio.ActiveSimReqStep!;
+        double? actual = step.Draft.WaterTemp?.Value;
+        double? setup = step.Document?.Physics.WaterTemp.Value;
+        string? submitted = step.Document?.Physics.WaterKind;
+        var saved = SimReqParser.Parse(StudioRecords.JoinChunks(controller.ActiveSession.ReadStudioSession()?.SimReqs.LastOrDefault()?.DslLines ?? [])).Document;
+        Console.WriteLine($"INFO Use brief {value}. Document {stored:R}, computed {computed:R}, label '{label}', answer {actual:R}, setup {setup:R}.");
+        Require(stored == celsius && computed == celsius && brief.ReceiptLine.Contains(value + " (stated)", StringComparison.Ordinal) &&
+            label.Contains($"{kind} {value}", StringComparison.Ordinal) && actual == celsius && setup == celsius,
+            $"Use brief carries {value}. Document {stored:R}, computed {computed:R}, label '{label}', answer {actual:R}, setup {setup:R}. {brief.ReceiptLine}");
+        string expected = kind == "salt" ? "ittc_seawater" : "ittc_freshwater";
+        Require(submitted == expected, $"the submitted setup is in {kind} water: {submitted}");
+        Require(saved?.Physics.WaterKind == expected && saved.Physics.WaterTemp.Value == celsius,
+            $"the saved draft reads back in {kind} water at {value}: {saved?.Physics.WaterKind ?? "no saved draft"}, {saved?.Physics.WaterTemp.Value:R}");
+    });
 
     private static string SourceRoot([System.Runtime.CompilerServices.CallerFilePath] string self = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(self)!, "..", ".."));
@@ -279,11 +313,10 @@ internal static partial class StudioSolveTests
         Require(read is { Ready: true, Draft: { WaterTemp: { Value: 22, Unit: "C" }, Trims.Count: 1 } }, "the setup reads 22 °C: " + read.NextQuestion);
 
         // A temperature in a FoilReq or SimReq document is grammar ("temp: 15 C"), and the --water answer is text only the parser reads.
-        // The brief receipt's fixed "Seawater 15 C" is another track's row: the whole sentence is to change, not its sign.
         var bare = SourceFiles("CfdWorkbench.Desktop/Studio", "CfdWorkbench.Desktop/Setup", "CfdWorkbench.Desktop/Run", "CfdWorkbench.Analysis/Studio", "CfdWorkbench.Core/Studio")
             .SelectMany(f => File.ReadLines(f).Select((line, i) => (File: Path.GetFileName(f), Line: i + 1, Text: line)))
             .Where(l => !l.Text.TrimStart().StartsWith("//", StringComparison.Ordinal) && l.Text.Contains('"') && Regex.IsMatch(l.Text, @"(\d|\}|\]) C(?=[""., )}…]|$)"))
-            .Where(l => !l.Text.Contains("temp: 15 C", StringComparison.Ordinal) && !l.Text.Contains("| Seawater 15 C", StringComparison.Ordinal) && !(l.File == "StudioSolvePlan.cs" && l.Text.Contains(":R} C", StringComparison.Ordinal)))
+            .Where(l => !l.Text.Contains("temp: 15 C", StringComparison.Ordinal) && !(l.File == "StudioSolvePlan.cs" && l.Text.Contains(":R} C", StringComparison.Ordinal)))
             .Select(l => $"{l.File}:{l.Line} {l.Text.Trim()}").ToArray();
         Require(bare.Length == 0, "every temperature has the degree sign:\n" + string.Join("\n", bare));
 

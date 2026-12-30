@@ -29,9 +29,52 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         }
     }
 
-    /// <summary>The sentence for a review state (COPY-2117..2119 and 2123).</summary>
-    internal static string Sentence(CouncilReview review, IReadOnlyList<CouncilSeatSnapshot> seats)
+    /// <summary>The mode line of the consent card, the result card and the CLI (COPY-2124..2126).</summary>
+    public static string ModeText(CouncilMode? mode) => mode switch
     {
+        CouncilMode.NativeSource => "Mode: your written request, with full FoilDSL answers",
+        CouncilMode.StructuredOnly => "Mode: structured numbers only",
+        _ => "Mode: not recorded"
+    };
+
+    /// <summary>The mode line of a consent, with what happens to the words of the brief.</summary>
+    public static string ModeLine(CouncilMode mode, string? typed) => ModeText(mode) +
+        (mode == CouncilMode.NativeSource || string.IsNullOrWhiteSpace(typed) ? "" : ". Your written request is not sent.");
+
+    /// <summary>The words that every seat gets, exactly as they leave; null when none are sent.</summary>
+    public static string? OutgoingWords(CouncilBatchConsent consent)
+    {
+        if (!consent.UsesSourceReplies) return null;
+        using var packet = JsonDocument.Parse(consent.Packet.CanonicalText);
+        return packet.RootElement.GetProperty("userPrompt").GetString();
+    }
+
+    /// <summary>What a person must know before the send, for the card and the CLI (COPY-2129..2133).</summary>
+    public static IReadOnlyList<string> Disclosures(CouncilBatchConsent consent)
+    {
+        var lines = new List<string>();
+        if (consent.UsesSourceReplies)
+        {
+            lines.Add("Workbench sends your words separately from the shared packet and instructions. Later rounds share " +
+                "blind answers, drafts and local checks. Each model can explain its reasoning and propose a complete " +
+                "FoilDSL design. This review checks geometry only. It cannot apply a design or start a solve.");
+            lines.Add("The answer and the draft of each model go to the other providers in this council. " +
+                "The terms of each provider govern what it keeps.");
+            lines.Add("Names of people, e-mail addresses and phone numbers that you type are not removed.");
+            lines.Add("The evaluation of a model does not cover full FoilDSL answers.");
+        }
+        using var packet = JsonDocument.Parse(consent.Packet.CanonicalText);
+        if (packet.RootElement.TryGetProperty("sessionContext", out _))
+            lines.Add("Also sent: how many turns, blocking issues and repairs this session had, and how its last step ended. " +
+                "No earlier message is sent.");
+        return lines;
+    }
+
+    /// <summary>The sentence for a review state (COPY-2117..2119 and 2123).</summary>
+    internal static string Sentence(CouncilReview review, IReadOnlyList<CouncilSeatSnapshot> seats, int drafts, int passed)
+    {
+        string Named(IReadOnlyList<(string SeatId, string Stage)> gaps) => string.Join("; ", gaps.GroupBy(g => g.SeatId)
+            .Select(g => $"{Label(g.Key)} ({string.Join(", ", g.Select(x => x.Stage))})")) + ". ";
         string Label(string seatId)
         {
             string kind = seats.First(s => s.SeatId == seatId).ProviderKind;
@@ -39,9 +82,11 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         }
         return review.State switch
         {
-            CouncilReviewState.Complete => "Design review complete. Inspect the model answers and Workbench assessments. No design was applied.",
-            CouncilReviewState.Partial => "Design review incomplete. Missing: " + string.Join("; ", review.Missing.GroupBy(m => m.SeatId)
-                .Select(g => $"{Label(g.Key)} ({string.Join(", ", g.Select(m => m.Stage))})")) + ". No design was applied.",
+            CouncilReviewState.Complete => string.Create(CultureInfo.InvariantCulture, $"Design review complete. Drafts received: {drafts}. Drafts that passed the geometry check: {passed}. ") +
+                "Inspect the model answers and Workbench assessments. No design was applied.",
+            CouncilReviewState.Partial => "Design review incomplete. " +
+                (review.Missing.Count > 0 ? "Missing: " + Named(review.Missing) : "") +
+                (review.Withheld.Count > 0 ? "Draft not shown to the other models: " + Named(review.Withheld) : "") + "No design was applied.",
             _ when review.BelowQuorum => "Design review failed. Fewer than two models remained. No design was applied.",
             _ => "No valid opening answers. No design was applied."
         };
@@ -55,7 +100,10 @@ public sealed record CouncilDesignReview(string Stage, string Provider, string M
         if (terminal is not { Data.ValueKind: JsonValueKind.Object } || !terminal.Data.TryGetProperty("outcome", out var value) ||
             value.ValueKind != JsonValueKind.String || value.GetString()?.StartsWith("Source", StringComparison.OrdinalIgnoreCase) != true) return null;
         report.VerifyArtifacts();
-        return Sentence(WingCouncilReport.ReviewOf(report.Seats, report.Facts), report.Seats);
+        // Counted from the drafts themselves: a stored verdict is a claim of the file.
+        var drafts = Read(report).Where(a => a.Geometry != null).ToArray();
+        return Sentence(WingCouncilReport.ReviewOf(report.Seats, report.Facts), report.Seats, drafts.Length,
+            drafts.Count(a => a.Geometry!.Certified));
     }
 
     public static IReadOnlyList<CouncilDesignReview> Read(WingCouncilReport report, CancellationToken cancellation = default)

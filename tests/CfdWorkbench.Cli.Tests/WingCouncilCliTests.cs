@@ -172,9 +172,30 @@ internal static class WingCouncilCliTests
         string brief = Path.Combine(dir, "brief.json");
         await InvokeAsync(0, null, "wing", "brief", "--discipline", "downwind", "--speeds-kn", "9.5,14,19.5", "--out", brief);
         await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--store", dir, "--json");
+        await SeedAsync(Path.Combine(dir, "words"));
+        await SeedAsync(Path.Combine(dir, "numbers"));
         const string typed = "  Round the tip.\r\n  Keep my spacing.  ";
-        await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed, "--store", dir, "--json");
+        await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed, "--store", Path.Combine(dir, "words"), "--json");
         Require(engine.Brief?.RawUserPrompt == typed, "The CLI changed the designer's text.");
+        Require(engine.Mode == CouncilMode.NativeSource, "Written words must ask for a native review.");
+        await SeedAsync(Path.Combine(dir, "shown"));
+        string offered = await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed, "--store", Path.Combine(dir, "shown"));
+        Require(offered.Contains("Privacy edits applied. Review your outgoing words.\n>   Round the tip.\n>   Path [REDACTED_PATH] · η") ||
+            offered.ReplaceLineEndings("\n").Contains("Privacy edits applied. Review your outgoing words.\n>   Round the tip.\n>   Path [REDACTED_PATH] · η"),
+            "The preview does not show the outgoing words: " + offered);
+        foreach (string line in new[] { "go to the other providers in this council", "e-mail addresses and phone numbers that you type are not removed",
+            "does not cover full FoilDSL answers", "No earlier message is sent" })
+            Require(offered.Contains(line), "The preview does not say: " + line);
+        await SeedAsync(Path.Combine(dir, "shown-json"));
+        var preview0 = JsonSerializer.Deserialize<JsonElement>(await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed,
+            "--store", Path.Combine(dir, "shown-json"), "--json"));
+        Require(preview0.GetProperty("outgoingWords").GetString() == "  Round the tip.\r\n  Path [REDACTED_PATH] · η" &&
+            preview0.GetProperty("privacyEditsApplied").GetBoolean() && preview0.GetProperty("disclosures").GetArrayLength() == 5, "The JSON preview hides the words.");
+        string chosen = await InvokeAsync(0, engine, "wing", "council", "--brief", brief, "--prompt", typed, "--structured-only", "--store", Path.Combine(dir, "numbers"));
+        Require(engine.Mode == CouncilMode.StructuredOnly && chosen.Contains("Mode: structured numbers only"), "The structured-only choice is not taken or not shown.");
+        // The mode is a term of the pending preview: the same packet under the other mode is stale, and nothing is sent.
+        string stale = await InvokeAsync(2, engine, "wing", "council", "--brief", brief, "--prompt", typed, "--store", Path.Combine(dir, "numbers"), "--confirm-packet-blake3", Hash);
+        Require(stale.Contains("WING-COUNCIL-CONSENT-MISMATCH") && engine.Calls == 0, "A changed mode kept the consent.");
         string text = await CouncilAsync(dir, engine, 0, "--seats", "anthropic,gemini", "--coordinator", "gemini", "--out", path);
         Require(text.Contains(Hash) && text.Contains(AssistantSettings.DefaultGeminiEndpoint) && text.Contains($"The design packet is {PacketBytes:N0} bytes") &&
             text.Contains("sets no size limit") && !text.Contains("32,768") &&
@@ -214,6 +235,7 @@ internal static class WingCouncilCliTests
         Require(sourceText.Contains("> I predict 8.137%") && sourceText.Contains("\n> Workbench assessment") &&
             !sourceText.Contains('\u001b') && sourceText.Contains("Workbench assessment · Draft failed the local geometry check"),
             "Untrusted terminal text needs visible quotation and local evidence.");
+        Require(sourceText.Contains("Mode: your written request, with full FoilDSL answers"), "The source template proves the mode of a report without one.");
         Require(sourceText.Contains("Design review incomplete. Missing: Anthropic (collaborate, disconfirm); Google Gemini (open, collaborate, disconfirm, converge). No design was applied."),
             "The CLI does not say that the review is incomplete.");
         foreach (var (state, exit) in new[] { ("SourcePartial", 2), ("SourceFailed", 2), ("SourceComplete", 0) })
@@ -231,6 +253,7 @@ internal static class WingCouncilCliTests
         edited["facts"]!.AsArray().Last()!["data"]!["outcome"] = "converged";
         File.WriteAllText(path, edited.ToJsonString());
         string explain = await InvokeAsync(0, null, "wing", "explain", path);
+        Require(explain.Contains("Mode: not recorded"), "A report from before the mode must not be given one.");
         foreach (string label in new[] { "Council · completed", "GoogleGemini", "Council pick", "Runner-up", "Upheld", "Repair", "Tier2UnverifiedFor3dRans", "Stage 4" })
             Require(explain.Contains(label), $"Missing {label}");
         Require(explain.Contains("GoogleGemini refused the request as too large for gemini-4-carbon (HTTP 413) at stage open. The prompt was 46,228 bytes."),
@@ -326,7 +349,7 @@ internal static class WingCouncilCliTests
     }
 
     // Not ASCII, so a count of characters is not the count of UTF-8 bytes.
-    private const string PacketText = "privé · η";
+    private const string PacketText = "{\"sessionContext\":{},\"userPrompt\":\"  Round the tip.\\r\\n  Path [REDACTED_PATH] · η\"}";
     private static readonly int PacketBytes = System.Text.Encoding.UTF8.GetByteCount(PacketText);
 
     private sealed class Replay : IMultiModelRigorCouncil
@@ -334,14 +357,15 @@ internal static class WingCouncilCliTests
         public int Calls;
         public bool Cancel;
         public string? Source;
+        public CouncilMode? Mode;
         public WingDesignBrief? Brief;
 
         public Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief input, IReadOnlyList<CouncilSeatSpec> seats,
-            AssistantProviderKind coordinator, int seed, CancellationToken ct)
+            AssistantProviderKind coordinator, int seed, CouncilMode mode, CancellationToken ct)
         {
             Brief = input;
             return Task.FromResult(new CouncilBatchConsent("test", new(PacketText, Hash, "brief", seed), seats, coordinator,
-                new Dictionary<string, string> { ["open"] = "1" }));
+                new Dictionary<string, string> { ["open"] = "1" }, (CouncilMode)(Mode = mode)!));
         }
 
         public Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted, IProgress<CouncilProgressUpdate>? progress = null, CancellationToken ct = default)

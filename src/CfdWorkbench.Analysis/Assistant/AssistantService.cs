@@ -1449,6 +1449,15 @@ public sealed class AssistantService
     private static IReadOnlyList<string> BuildNonEmptyToken(string? raw) =>
         string.IsNullOrWhiteSpace(raw) || raw.Trim().Length < 2 ? [] : [raw.Trim()];
 
+    /// <summary>What every council text is redacted with, on the card and on the wire: the account, the machine name and the
+    /// saved key of every provider, because the words of one seat's request reach the others.</summary>
+    internal RedactionContext CouncilRedaction() => BuildEffectiveRedactionContext(AssistantProviderKind.Anthropic,
+        RedactionContext.Empty with
+        {
+            AdditionalSecrets = Enum.GetValues<AssistantProviderKind>().Where(credentials.HasKey).Select(credentials.ReadKey)
+                .Where(k => k.Succeeded && !string.IsNullOrWhiteSpace(k.Secret)).Select(k => k.Secret!).ToArray()
+        });
+
     private RedactionContext BuildEffectiveRedactionContext(AssistantProviderKind providerKind, RedactionContext? callerContext)
     {
         var baseCtx = callerContext ?? RedactionContext.Empty;
