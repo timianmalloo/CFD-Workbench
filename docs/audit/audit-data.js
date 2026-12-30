@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T11:21:55Z",
+  "generated": "2026-12-30T11:52:43Z",
   "audit": [
     {
       "actor": null,
@@ -59780,6 +59780,33 @@ window.AUDIT_DATA = {
       "fan_out": 3,
       "started_at": "2026-12-30T11:00:55Z",
       "duration_seconds": 1260.0
+    },
+    {
+      "id": "al-01MB3CQ7RA5WG7DABCDE9R10EM",
+      "shortname": "rl-r1c-awake-check",
+      "datetime": "2026-12-30T11:52:43Z",
+      "session": "sol-coord-1230",
+      "prompt": "the join of 8w/rl-r1c-awake-check into main",
+      "summary": "Ruling 410 class WIN32-POWER-EXECSTATE-VM-LAG and Ruling 411 D2: StayAwake counts the display requests that it holds, up after the request succeeded and down once after the clear; the pipeline check asserts one request while the run solves and none after it; the display bit of the whole machine is asserted only while the run solves, the direction that another program cannot hide, and in the other direction the check prints a note and passes on our own count; the rule is in the register of defect classes recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Main CI went red on a correct build on windows-latest (run 52710124758), and every join waits on a green main",
+      "done_when": "Sonnet 5.6 cleared the four wrong-hold and release plants at 33bbe3d9, subject to C1. The C1 correction at c754ece9 reproduced the wrong-type fault with a foreign holder and passed both restored modes. Opus 5.6 independently examined the excerpt and results. Run the protected full ring on the merge.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T11:30:28Z",
+      "duration_seconds": 1335.0
     }
   ],
   "changes": [
