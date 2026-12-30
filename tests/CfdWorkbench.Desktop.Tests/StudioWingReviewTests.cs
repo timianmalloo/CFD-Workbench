@@ -37,6 +37,17 @@ public static class StudioWingReviewTests
         DesktopChecks.Check("StudioWing_Water_NothingStated_KeepsTheBriefHash", WaterHash);
         DesktopChecks.Check("StudioWing_Water_OutsideTheTable_IsRefusedWithTheCompilersCode", WaterRefused);
         DesktopChecks.Check("StudioWing_Water_StaysForABriefByFlags", WaterByFlags);
+        DesktopChecks.Check("StudioWing_Water_DecimalComma", () => WaterSpelling("22,5 °C", 22.5));
+        DesktopChecks.Check("StudioWing_Water_PreciseReceipt", () => WaterSpelling("0,000001 °C", 0.000001));
+        DesktopChecks.Check("StudioWing_Water_BareC", () => WaterSpelling("22C", 22));
+        DesktopChecks.Check("StudioWing_Water_SpacedC", () => WaterSpelling("22 C", 22));
+        DesktopChecks.Check("StudioWing_Water_Minimum", () => WaterSpelling("+0C", 0));
+        DesktopChecks.Check("StudioWing_Water_Maximum", () => WaterSpelling("+50 C", 50));
+        DesktopChecks.Check("StudioWing_Water_RetainedNegative", () => WaterRetained("-5 °C", "/wing brief"));
+        DesktopChecks.Check("StudioWing_Water_RetainedHot", () => WaterRetained("60 °C", "/wing brief"));
+        DesktopChecks.Check("StudioWing_Water_RetainedFlags", () => WaterRetained("−2,5C", "/wing brief --mass-kg 80" + Root115));
+        DesktopChecks.Check("StudioWing_Water_RefusalPreservesDocument", WaterPreserved);
+        DesktopChecks.Check("StudioWing_Water_RestoredTemperature", WaterRestored);
     }
 
     private sealed class Fixture : IDisposable
@@ -501,6 +512,61 @@ public static class StudioWingReviewTests
             Require(!result.Succeeded && result.RefusalCode == "WING-BRIEF-INVALID", $"{stated} is refused: {result}");
             Require(result.ReceiptLine.Contains(stated, StringComparison.Ordinal) && f.Studio.ActiveWingBrief is null, "with its value, and no brief: " + result.ReceiptLine);
         }
+    }
+
+    private static void WaterSpelling(string text, double expected)
+    {
+        using var f = new Fixture(seed: false);
+        var result = f.Execute($"/wing brief 90kg rider in sea water at {text}" + Root115);
+        Require(f.Studio.ActiveFoilReq!.Water.Temp.Value == expected && f.Studio.ActiveWingBrief!.Water.TemperatureC == expected &&
+            result.ReceiptLine.Contains(FormattableString.Invariant($"{expected:0.######} °C (stated)"), StringComparison.Ordinal),
+            $"the document, computation and receipt agree on {text}: {result.ReceiptLine}");
+    }
+
+    private static void WaterRetained(string text, string command)
+    {
+        using var f = new Fixture(seed: false);
+        var before = f.Studio.ActiveFoilReq;
+        var prompt = Wait(f.Studio.ExecuteCommandAsync($"90kg rider in sea water at {text}"));
+        var result = Wait(f.Studio.ExecuteCommandAsync(command));
+        Require(result.RefusalCode == "WING-BRIEF-INVALID" && f.Studio.ActiveWingBrief is null,
+            $"the retained {text} is refused by {command}: {result.ReceiptLine}");
+        Require(prompt.RefusalCode == "WING-BRIEF-INVALID" && f.Studio.ActiveFoilReq == before,
+            $"the prompt is refused before adoption: {prompt.ReceiptLine}");
+    }
+
+    private static void WaterPreserved()
+    {
+        using var f = new Fixture();
+        f.Execute("/wing brief 90kg rider in fresh water at 22 °C" + Root115);
+        var accepted = f.Controller.ActiveSession.ReadStudioSession()!.FoilReqs[^1];
+        foreach (string text in new[] { "-5 °C", "60 °C", "−0,5C", "+50,1 C" })
+        {
+            var refused = Wait(f.Studio.ExecuteCommandAsync($"/wing brief 80kg rider in sea water at {text}" + Root115));
+            Require(refused.RefusalCode == "WING-BRIEF-INVALID", $"{text} is refused: {refused.ReceiptLine}");
+            f.Execute("/wing brief --mass-kg 80" + Root115);
+            Require(f.Studio.ActiveWingBrief!.Water is { SalinityGPerKg: 0, TemperatureC: 22 } &&
+                f.Controller.ActiveSession.ReadStudioSession()!.FoilReqs[^1].ReqVersionId == accepted.ReqVersionId,
+                $"refusing {text} leaves the accepted water and version intact: {f.Studio.ActiveWingBrief.Water}");
+        }
+    }
+
+    private static void WaterRestored()
+    {
+        using var f = new Fixture();
+        var doc = f.Studio.ActiveFoilReq!;
+        var stored = StudioRecords.CreateFoilReqVersion(doc with
+        {
+            Water = doc.Water with { Temp = new(60, "C"), TempTag = new("@stated") }
+        }, "v1");
+        var session = StudioRecords.FinalizeSession(new StudioSessionRecord(
+            Guid.NewGuid().ToString("D"), "Stored water", DateTimeOffset.UtcNow, [stored], [], [], [], ""));
+        f.Controller.ActiveSession.RecordStudioSession(session);
+        f.Studio.SyncFromController();
+        Require(f.Studio.ActiveFoilReq!.Water.Temp.Value == 60, "the historical document loaded");
+        var refused = Wait(f.Studio.ExecuteCommandAsync("/wing brief --mass-kg 80" + Root115));
+        Require(refused.RefusalCode == "WING-BRIEF-INVALID" && refused.ReceiptLine.Contains("60 °C", StringComparison.Ordinal),
+            "the stored temperature alone prevents compilation: " + refused.ReceiptLine);
     }
 
     private static void WaterByFlags()

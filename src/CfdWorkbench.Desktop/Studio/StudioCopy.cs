@@ -546,12 +546,15 @@ public static class StudioCopy
     public static string WingBriefRefused(string reason) =>
         $"Could not compile wing brief: {reason}"; // COPY-1595
 
+    /// <summary>The setup reads decimal notation. Keep the precision of the brief even for values normally printed with an exponent.</summary>
+    public static string WingTemperature(WaterRecord water) => WaterTemperatureText.Of(new FoilReqQty(water.TemperatureC, "C"));
+
     /// <summary>The water a wing brief is computed in, and which of its two values the brief states.</summary>
     public static string WingBriefWater(WaterRecord water, bool kindStated, bool temperatureStated)
     {
         static string Source(bool stated) => stated ? "stated" : "default";
         return string.Create(CultureInfo.InvariantCulture,
-            $"{(water.SalinityGPerKg > 0 ? "Salt" : "Fresh")} water ({Source(kindStated)}), {water.TemperatureC:0.##} °C ({Source(temperatureStated)})"); // COPY-1940
+            $"{(water.SalinityGPerKg > 0 ? "Salt" : "Fresh")} water ({Source(kindStated)}), {WingTemperature(water)} ({Source(temperatureStated)})"); // COPY-1940
     }
 
     public static string WingWaterOutsideTable(FoilReqQty stated) =>

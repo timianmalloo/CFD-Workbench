@@ -159,8 +159,17 @@ public static class StudioBriefExtractor
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex TempCelsiusRegex = new(
-        @"\b(\d+(?:\.\d+)?)\s*(?:\u00B0\s*C|degrees?\s*C(?:elsius)?|celsius)\b",
+        @"(?<![\w.+−-])(?<!\d,)(?:([+−-])\s*)?([0-9]+(?:[.,][0-9]+)?|[.,][0-9]+)\s*(?:\u00B0\s*C|degrees?\s*C(?:elsius)?|celsius|(?-i:C))\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>The first stated Celsius value, including an out-of-table value so Studio can refuse it before adoption.</summary>
+    public static FoilReqQty? ReadTemperature(string? text)
+    {
+        var match = TempCelsiusRegex.Match(text ?? "");
+        if (!match.Success) return null;
+        double magnitude = double.Parse(match.Groups[2].Value.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
+        return new FoilReqQty(match.Groups[1].Value is "-" or "−" ? -magnitude : magnitude, "C");
+    }
 
     private static readonly Regex HighStiffnessRegex = new(
         @"\b(?:stiff(?:er|ness)?|jump(?:ed|ing|s)?\s+high|high\s+jumps?|hm\s+carbon|high[- ]modulus)\b",
@@ -223,11 +232,9 @@ public static class StudioBriefExtractor
             matched = true;
         }
 
-        if (TempCelsiusRegex.Match(text) is { Success: true } tempMatch &&
-            TryParseDouble(tempMatch.Groups[1].Value, out double tempC) &&
-            tempC is >= 0.0 and <= 50.0)
+        if (ReadTemperature(text) is { Value: >= 0 and <= 50 } temperature)
         {
-            water = water with { Temp = new FoilReqQty(tempC, "C"), TempTag = stated };
+            water = water with { Temp = temperature, TempTag = stated };
             matched = true;
         }
 

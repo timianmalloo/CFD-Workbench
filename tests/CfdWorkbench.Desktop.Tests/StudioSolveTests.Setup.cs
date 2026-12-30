@@ -24,6 +24,10 @@ internal static partial class StudioSolveTests
 
     private static void RunSetup()
     {
+        DesktopChecks.Check("StudioWing_Water_SetupWarm", () => CheckBriefWater(28));
+        DesktopChecks.Check("StudioWing_Water_SetupCold", () => CheckBriefWater(2));
+        DesktopChecks.Check("StudioWing_Water_SetupFraction", () => CheckBriefWater(22.25));
+        DesktopChecks.Check("StudioWing_Water_SetupSmallFraction", () => CheckBriefWater(0.000001));
         DesktopChecks.Check("StudioSetup_LiveGpuHandOff_AsksSpeedFirst_QuickAnswerNamesTheConflict", () => CheckLiveGpuHandOff(byButton: false));
         DesktopChecks.Check("StudioSetup_LiveGpuHandOff_VerifyButton_AsksSpeedFirst_QuickAnswerNamesTheConflict", () => CheckLiveGpuHandOff(byButton: true));
         DesktopChecks.Check("StudioSetup_LiveGpuHandOff_ReopenedSession_QuickAnswerNamesTheConflict", CheckReopenedConflict);
@@ -41,6 +45,22 @@ internal static partial class StudioSolveTests
         DesktopChecks.Check("StudioWing_CandidateWithoutConfidence_RanksLast_LoadsPromotesAndSaves", CheckMissingConfidenceEveryUse);
         DesktopChecks.Check("StudioCopy_DesignRows_NameTheBuiltColormapsAndRunView", CheckDesignRows);
     }
+
+    private static void CheckBriefWater(double celsius) => With((controller, studio, pump, _) =>
+    {
+        string value = FormattableString.Invariant($"{celsius:0.######} °C");
+        Require(Wait(studio.ExecuteCommandAsync(WideBrief.Replace("brief ", $"brief salt water at {value} ", StringComparison.Ordinal))).Succeeded,
+            "the brief is read");
+        Require(Wait(studio.ExecuteCommandAsync("/solve")).Succeeded, "the setup opens");
+        pump(() => studio.UxState == StudioUxState.CfdGrilling);
+        var quick = studio.FindControl<Button>("Stage2QuickAnswerButton")!;
+        string label = (string)quick.Content!;
+        TriggerButton(quick);
+        StudioDesktopTests.WaitIdle(controller, studio);
+        double? actual = studio.ActiveSimReqStep!.Draft.WaterTemp?.Value;
+        Require(label.Contains("salt " + value, StringComparison.Ordinal) && actual == celsius,
+            $"Use brief carries {value} in both label and answer: '{label}', {actual}");
+    });
 
     private static string SourceRoot([System.Runtime.CompilerServices.CallerFilePath] string self = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(self)!, "..", ".."));

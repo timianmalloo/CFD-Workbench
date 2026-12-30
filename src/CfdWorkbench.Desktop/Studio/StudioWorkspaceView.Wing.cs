@@ -474,8 +474,16 @@ public partial class StudioWorkspaceView
         WingDesignBrief compiled;
         try
         {
-            request = BuildWingBriefRequest(args, applyDefaultMassWhenMissing);
-            RequireWaterInTable(args.NaturalBriefText, activeFoilReq?.Water);
+            var extracted = !string.IsNullOrWhiteSpace(args.NaturalBriefText)
+                ? StudioBriefExtractor.ExtractFromPlainText(args.NaturalBriefText, activeFoilReq)
+                : null;
+            request = BuildWingBriefRequest(args, applyDefaultMassWhenMissing, extracted);
+            // Numeric flags clear the retained prompt only after its water has passed validation.
+            if (InvalidWaterTemperature(request.RawUserPrompt ?? activeUserRawBriefPrompt, extracted?.Document.Water ?? activeFoilReq?.Water) is { } invalid)
+                throw new ContractError("WING-BRIEF-INVALID", StudioCopy.WingWaterOutsideTable(invalid));
+            if (extracted is { MatchedAnyField: true })
+                AdoptRidingBrief(extracted.Document);
+            activeUserRawBriefPrompt = request.RawUserPrompt;
             compiled = WingBriefCompiler.Compile(request);
             if (args.Taper == null && request.Taper is < 0.28 && compiled.OperatingTargets[0].EstimatedReTip < 55_000)
             {
@@ -1142,19 +1150,13 @@ public partial class StudioWorkspaceView
         return true;
     }
 
-    private WingBriefRequest BuildWingBriefRequest(StudioWingBriefArgs args, bool applyDefaultMassWhenMissing = false)
+    private WingBriefRequest BuildWingBriefRequest(StudioWingBriefArgs args, bool applyDefaultMassWhenMissing = false,
+        StudioBriefExtractionResult? extracted = null)
     {
-        StudioBriefExtractionResult? extracted = !string.IsNullOrWhiteSpace(args.NaturalBriefText)
-            ? StudioBriefExtractor.ExtractFromPlainText(args.NaturalBriefText, activeFoilReq)
-            : null;
-        if (extracted is { MatchedAnyField: true })
-            AdoptRidingBrief(extracted.Document);
-
         string? rawUserPrompt;
         if (!string.IsNullOrWhiteSpace(args.NaturalBriefText))
         {
             rawUserPrompt = args.NaturalBriefText.Trim();
-            activeUserRawBriefPrompt = rawUserPrompt;
         }
         else if (applyingInfeasibleGrillAdjustment)
         {
@@ -1174,12 +1176,10 @@ public partial class StudioWorkspaceView
                 args.FuselageMm.HasValue ||
                 args.TeFloorMm.HasValue ||
                 args.Taper.HasValue;
-            if (hasExplicitNumericOrDisciplineOverride)
-                activeUserRawBriefPrompt = null;
-            rawUserPrompt = activeUserRawBriefPrompt;
+            rawUserPrompt = hasExplicitNumericOrDisciplineOverride ? null : activeUserRawBriefPrompt;
         }
 
-        FoilReq2Document? doc = activeFoilReq;
+        FoilReq2Document? doc = extracted?.Document ?? activeFoilReq;
 
         string discipline = !string.IsNullOrWhiteSpace(args.Discipline)
             ? args.Discipline.Trim()
@@ -1287,7 +1287,7 @@ public partial class StudioWorkspaceView
     /// <summary>
     /// FR-199: the water that the active brief states, from the water table. A value that is not stated is the default (salt, 15 °C).
     /// Null when nothing is stated, so the brief keeps its default water and its hash, and when the table does not hold the stated
-    /// temperature: <see cref="RequireWaterInTable"/> refuses that one when a brief is compiled, and a reopened project does not fail on it.
+    /// temperature. <see cref="InvalidWaterTemperature"/> flags it at compilation so the project can still reopen.
     /// </summary>
     private static WaterRecord? StatedWater(FoilReqWater? water)
     {
@@ -1297,19 +1297,14 @@ public partial class StudioWorkspaceView
             IsStated(water.TempTag) ? water.Temp : new FoilReqQty(OperatingPoints.DefaultTemperatureC, "C"));
     }
 
-    /// <summary>
-    /// Refuses a stated temperature outside the water table; it is never clamped. The words are read here too, because
-    /// <see cref="StudioBriefExtractor"/> passes over a number outside 0 to 50 °C and does not read a minus sign.
-    /// </summary>
-    private static void RequireWaterInTable(string? naturalBriefText, FoilReqWater? water)
+    /// <summary>Check both the prompt and the stored document, including reopened briefs without a prompt.</summary>
+    private static FoilReqQty? InvalidWaterTemperature(string? prompt, FoilReqWater? water = null)
     {
-        var words = Regex.Match(naturalBriefText ?? "", @"(?<![\w.])([-−]?\d+(?:\.\d+)?)\s*(?:°\s*C|degrees?\s*C(?:elsius)?|celsius)\b",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        var stated = words.Success
-            ? new FoilReqQty(double.Parse(words.Groups[1].Value.Replace('−', '-'), NumberStyles.Float, CultureInfo.InvariantCulture), "C")
-            : IsStated(water?.TempTag) ? water!.Temp : null;
-        if (stated is not null && StudioSolvePlan.TryWater("ittc_seawater", stated) is null)
-            throw new ContractError("WING-BRIEF-INVALID", StudioCopy.WingWaterOutsideTable(stated));
+        if (StudioBriefExtractor.ReadTemperature(prompt) is { Value: < 0 or > 50 } outside)
+            return outside;
+        if (IsStated(water?.TempTag) && StudioSolvePlan.TryWater("ittc_seawater", water!.Temp) is null)
+            return water.Temp;
+        return null;
     }
 
     private static string NormalizeDisciplineForWingBrief(string? rawDiscipline)

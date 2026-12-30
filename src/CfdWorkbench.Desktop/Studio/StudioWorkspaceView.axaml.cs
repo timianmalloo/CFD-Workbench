@@ -803,6 +803,12 @@ public sealed partial class StudioWorkspaceView : UserControl
             // Greenfield / explicit new-wing free-text brief (RC-5):
             // When >= 2 evaluated council seats are ready, enter the full end-to-end Multi-Model Design Council +
             // local screening + auto-promote loop by default instead of forcing manual step-by-step commands!
+            // Keep the text for a subsequent /wing brief, but never adopt the rejected document.
+            if (InvalidWaterTemperature(briefText) is { } outside)
+            {
+                activeUserRawBriefPrompt = briefText.Trim();
+                return RecordWingRefusal(briefText, "wing-brief", StudioCopy.WingBriefRefused(StudioCopy.WingWaterOutsideTable(outside)), "WING-BRIEF-INVALID");
+            }
             var extracted = StudioBriefExtractor.ExtractFromPlainText(briefText, activeFoilReq);
             bool requestsCreation = extracted.RequestsImmediateSeed || StudioBriefExtractor.RequestsExplicitNewWingReset(briefText);
             if ((extracted.MatchedAnyField || requestsCreation) && await HasReadyCouncilQuorumAsync())
@@ -6145,14 +6151,14 @@ public sealed partial class StudioWorkspaceView : UserControl
             double massKg = Math.Round(Math.Clamp(wb.LoadN / 9.80665, 25.0, 220.0), 1);
             double depthCm = Math.Round(Math.Clamp(wb.DepthM * 100.0, 10.0, 200.0), 0);
             bool salt = wb.Water.SalinityGPerKg > 1.0;
-            double tempC = Math.Round(Math.Clamp(wb.Water.TemperatureC, 5.0, 24.0), 1);
+            string temperature = StudioCopy.WingTemperature(wb.Water);
             string waterWord = salt ? "salt" : "fresh";
             string answerText = string.Create(
                 CultureInfo.InvariantCulture,
-                $"{cruiseKn:0.#} kn, {massKg:0.#} kg, {depthCm:0} cm deep, {waterWord} water at {tempC:0.#} °C");
+                $"{cruiseKn:0.#} kn, {massKg:0.#} kg, {depthCm:0} cm deep, {waterWord} water at {temperature}");
             string label = string.Create(
                 CultureInfo.InvariantCulture,
-                $"Use brief: {cruiseKn:0.#} kn · {massKg:0.#} kg · {depthCm:0} cm · {waterWord} {tempC:0.#} °C");
+                $"Use brief: {cruiseKn:0.#} kn · {massKg:0.#} kg · {depthCm:0} cm · {waterWord} {temperature}");
             return (label, answerText);
         }
 
