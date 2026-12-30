@@ -723,7 +723,7 @@ public sealed class ByokLlmTransport : IDisposable
             {
                 writer.WriteStartArray(property);
                 WriteTextPart(first, type);
-                if (second is not null) WriteTextPart(second, type);
+                if (!string.IsNullOrEmpty(second)) WriteTextPart(second, type);
                 writer.WriteEndArray();
             }
 

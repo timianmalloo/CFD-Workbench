@@ -93,6 +93,20 @@ internal static class GeminiTransportAndSettingsV2Tests
         {
             if (!gemini) Equal(messagesKey == "input" ? "input_text" : "text", part.GetProperty("type").GetString());
         }
+
+        var partCounts = new List<int>();
+        foreach (var excerpts in new IReadOnlyList<UntrustedExcerpt>?[] { null, [] })
+        {
+            var withoutEvidence = PromptRedactor.RedactCouncilPayload("system JSON", DesignerText, excerpts, RedactionContext.Empty);
+            Equal("", withoutEvidence.QuotedContext, "native payload with no excerpts");
+            await transport.SendAsync(new LlmTransportRequest(kind, endpoint, model, Key, withoutEvidence, 1024, 15));
+            using var captured = JsonDocument.Parse(handler.LastBytes);
+            var turns = captured.RootElement.GetProperty(messagesKey);
+            var nativeParts = turns[turns.GetArrayLength() - 1].GetProperty(gemini ? "parts" : "content");
+            Equal(true, DesignerText == nativeParts[0].GetProperty("text").GetString(), "sole designer turn");
+            partCounts.Add(nativeParts.GetArrayLength());
+        }
+        Equal("1,1", string.Join(",", partCounts), "native part counts for null and empty excerpts");
     }
 
     private sealed class OpenAiMockHandler(Func<HttpRequestMessage, byte[], (int Status, string Body)> responder) : HttpMessageHandler
