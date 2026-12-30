@@ -266,9 +266,9 @@ public static class AssistantValidators
     private static readonly Regex LineCitation = new(@"^line:(\d+)$", RegexOptions.CultureInvariant);
     private static readonly Regex LinesRangeCitation = new(@"^lines:(\d+)-(\d+)$", RegexOptions.CultureInvariant);
 
-    /// <summary>A number in ASCII digits: a sign that follows no letter, digit or bracket, decimals, a leading point that ends no row of dots, an exponent.</summary>
+    /// <summary>A number in ASCII digits: a sign that follows no letter, digit or bracket, with or without a space after it, decimals, a leading point that ends no row of dots, an exponent.</summary>
     private static readonly Regex NumberRegex = new(
-        @"(?:(?<![\p{L}\p{N})\]])[-+])?(?:[0-9]+(?:\.[0-9]+)?|(?<!\.)\.[0-9]+)(?:[eE][-+]?[0-9]+)?", RegexOptions.CultureInvariant);
+        @"(?:(?<![\p{L}\p{N})\]])[-+]\p{Zs}?)?(?:[0-9]+(?:\.[0-9]+)?|(?<!\.)\.[0-9]+)(?:[eE][-+]?[0-9]+)?", RegexOptions.CultureInvariant);
 
     /// <summary>A word that can hold digits and letters: a run id, a section id, a load case. It starts at no place inside a number.</summary>
     private static readonly Regex WordRegex = new(
@@ -276,7 +276,13 @@ public static class AssistantValidators
 
     /// <summary>Our own names with a digit in them, and the units of area and volume. Every other name must stand in the supporting text.</summary>
     private static readonly Regex OwnNameRegex = new(
-        @"(?<![\p{L}\p{N}])(?:[123]D|Ncrit [24])(?![\p{L}\p{N}])|(?<!\p{L})(?:mm|cm|m)[23\u00B2\u00B3](?![\p{L}\p{N}])", RegexOptions.CultureInvariant);
+        @"(?<![\p{L}\p{N}])(?:[123]D|Ncrit [24])(?![\p{L}\p{N}])|(?<!\p{L})(?:(?:mm|cm|m)[23\u00B2\u00B3]|(?:m/s|V)\u00B2)(?![\p{L}\p{N}])", RegexOptions.CultureInvariant);
+
+    /// <summary>Two digits with a mark between them that can make one number of two: "18,500" is not 18 and 500.</summary>
+    private static readonly Regex JoinedRegex = new(@"\p{N}(?:[,'\u2019\u00B7^]|[\p{Zs}-[ ]])\p{N}", RegexOptions.CultureInvariant);
+
+    /// <summary>The hyphens and the minus signs that a reader takes for a minus, but for the long dash.</summary>
+    private static readonly Regex MinusRegex = new("[\\u2010-\\u2013\\u2212\\uFE63\\uFF0D\\u207B]", RegexOptions.CultureInvariant);
 
     private static readonly Regex ListMarkRegex = new(
         @"^(?<indent>[ \t]*)\d{1,2}(?:[.):](?=\s|$)|(?=[ \t\r]*$))",
@@ -1165,34 +1171,38 @@ public static class AssistantValidators
     public static string WithoutListMarks(string text) => ListMarkRegex.Replace(text, "${indent}\u2022");
 
     /// <summary>The names in <paramref name="text"/>: its words with a digit and a letter that are no number.</summary>
-    public static IEnumerable<string> NamesIn(string? text) => WordRegex.Matches(text ?? "").Select(m => m.Value)
+    public static IEnumerable<string> NamesIn(string? text) => WordRegex.Matches(MinusRegex.Replace(text ?? "", "-")).Select(m => m.Value)
         .Where(w => w.Any(char.IsLetter) && w.Any(char.IsNumber) && !(NumberRegex.Match(w) is { Success: true } n && n.Length == w.Length));
 
     /// <summary>The numbers in <paramref name="text"/> as they are written, those inside a name left out.</summary>
     public static IEnumerable<string> NumbersIn(string? text)
     {
-        string said = (text ?? "").Replace('\u2212', '-');
+        string said = MinusRegex.Replace(text ?? "", "-");
         foreach (string name in NamesIn(said).OrderByDescending(n => n.Length).ToArray()) said = said.Replace(name, new string(' ', name.Length), StringComparison.Ordinal);
-        return NumberRegex.Matches(said).Select(m => m.Value);
+        return NumberRegex.Matches(said).Select(Written);
     }
+
+    /// <summary>A number with its sign and without the space after it; a plus is no part of it.</summary>
+    private static string Written(Match number) => string.Concat(number.Value.Where(c => !char.IsWhiteSpace(c))).TrimStart('+');
 
     /// <summary>
     /// The numbers of a text that is to be shown and that nothing supports. It is total: every character of a number category (Nd, Nl, No) lies
     /// inside a number that was read and that <paramref name="supported"/> accepts, inside a name of <paramref name="names"/>, or inside one of our
-    /// own names. Any other such character is itself returned, and so is one beside a hidden character, which can join or split numbers.
+    /// own names. Any other such character is itself returned, and so is one beside a hidden character, which can join or split numbers, and
+    /// two digits with a mark between them that can make one number of two.
     /// </summary>
     public static IReadOnlyList<string> UnsupportedNumbers(string? text, IReadOnlySet<string> names, Func<string, bool> supported)
     {
-        string said = (text ?? "").Replace('\u2212', '-');
+        string said = MinusRegex.Replace(text ?? "", "-");
         var read = new bool[said.Length];
-        var bad = new List<(int At, string Said)>();
+        var bad = JoinedRegex.Matches(said).Select(m => (At: m.Index, Said: m.Value)).ToList();
         foreach (Match m in WordRegex.Matches(said).Where(m => names.Contains(m.Value)).Concat(OwnNameRegex.Matches(said)))
             Array.Fill(read, true, m.Index, m.Length);
         foreach (Match m in NumberRegex.Matches(said))
         {
             if (Array.IndexOf(read, true, m.Index, m.Length) >= 0) continue; // a part of a name; what is outside of it is found below
             Array.Fill(read, true, m.Index, m.Length);
-            if (!supported(m.Value)) bad.Add((m.Index, m.Value));
+            if (!supported(Written(m))) bad.Add((m.Index, Written(m)));
         }
         bool Hidden(int i) => i >= 0 && i < said.Length && char.GetUnicodeCategory(said, i) is UnicodeCategory.Format or UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark;
         for (int i = 0; i < said.Length; i++)
@@ -1214,9 +1224,9 @@ public static class AssistantValidators
     {
         string support = string.Join("\n", (excerptLines?.Values ?? []).Prepend(sharedContextText));
         var allowed = NumbersIn(support).Concat((excerptLines?.Keys ?? []).Concat(citedLines ?? new HashSet<int>()).Select(line => line.ToString(CultureInfo.InvariantCulture)))
-            .Select(n => n.TrimStart('+')).ToHashSet(StringComparer.Ordinal);
+            .ToHashSet(StringComparer.Ordinal);
         var names = NamesIn(support).Concat(knownIds ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return UnsupportedNumbers(text, names, number => allowed.Contains(number.TrimStart('+'))).FirstOrDefault();
+        return UnsupportedNumbers(text, names, allowed.Contains).FirstOrDefault();
     }
 
     private static AssistantResponseValidation ValidateSolverSetupFromInput(string rawJson, AssistantValidationInput input)

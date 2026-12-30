@@ -839,7 +839,7 @@ public sealed class StudioOrchestrator
     }
 
     /// <summary>
-    /// The numerals in <paramref name="prose"/> that no ledger fact supports at the precision written (sign ignored) and that do not
+    /// The numerals in <paramref name="prose"/> that no ledger fact supports at the precision written, sign and all, and that do not
     /// appear in <paramref name="groundedText"/>. The list marks of that text and the words of <paramref name="counts"/> support nothing: they are
     /// positions and counts, no values.
     /// </summary>
@@ -849,19 +849,18 @@ public sealed class StudioOrchestrator
         string grounded = AssistantValidators.WithoutListMarks(groundedText ?? "");
         // A space stays where the words of a count stood: the texts on both sides must not become one new number.
         if (counts is not null) grounded = grounded.Replace(counts.MetWords, " ", StringComparison.Ordinal).Replace(counts.GapWords, " ", StringComparison.Ordinal);
-        var groundedTokens = AssistantValidators.NumbersIn(grounded).Select(n => n.TrimStart('+', '-')).ToHashSet(StringComparer.Ordinal);
+        var groundedTokens = AssistantValidators.NumbersIn(grounded).ToHashSet(StringComparer.Ordinal);
         var names = AssistantValidators.NamesIn(grounded).Concat(ledger.SelectMany(f => AssistantValidators.NamesIn(f.Name + " " + f.Unit))).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return AssistantValidators.UnsupportedNumbers(prose, names, Supported);
 
-        bool Supported(string number)
+        bool Supported(string token)
         {
-            string token = number.TrimStart('+', '-');
             if (groundedTokens.Contains(token)) return true;
             // An exponent is supported as it is written only: its digits do not say how precisely the value was rounded.
             if (token.Contains('e', StringComparison.OrdinalIgnoreCase)) return false;
             int decimals = token.Contains('.') ? token.Length - token.IndexOf('.') - 1 : 0;
             double value = double.Parse(token, NumberStyles.Float, CultureInfo.InvariantCulture);
-            return ledger.Any(f => Math.Abs(Math.Round(Math.Abs(f.Value), Math.Min(decimals, 15), MidpointRounding.AwayFromZero) - value) < 1e-9);
+            return ledger.Any(f => Math.Abs(Math.Round(f.Value, Math.Min(decimals, 15), MidpointRounding.AwayFromZero) - value) < 1e-9);
         }
     }
 

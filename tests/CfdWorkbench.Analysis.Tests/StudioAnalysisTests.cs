@@ -1362,8 +1362,14 @@ internal static class StudioAnalysisTests
         var ledger = all.Where(f => (int)Math.Round(Math.Abs(f.Value), MidpointRounding.AwayFromZero) is not (8 or 5 or 850)).ToArray();
         double area = ledger.Single(f => f.Name == "area (cm2)").Value, span = ledger.Single(f => f.Name == "span (mm)").Value;
         string A = area.ToString("G6", CultureInfo.InvariantCulture), S = span.ToString("G6", CultureInfo.InvariantCulture);
+        double cp = ledger.Single(f => f.Name == "local minimum Cp").Value;
+        string C = cp.ToString("G6", CultureInfo.InvariantCulture);
         (string Said, bool Shown)[] cases =
         [
+            // A sign is part of a number, however it is written; and two supported numbers do not make a third.
+            .. "-\u2010\u2011\u2012\u2013\u2212\uFE63\uFF0D\u207B".Select(dash => ($"The offset is {dash}{S} mm.", false)), ($"The offset is - {S} mm.", false), ($"The lowest Cp is {C[1..]}.", false),
+            .. ",'\u2019\u00B7^\u00A0\u2009\u202F".Select(join => ($"The span is {S}{join}{S} mm.", false)),
+            ($"The lowest Cp is {C}, and the load goes with V\u00B2, not with m/s\u00B2.", true), ($"The lowest Cp is \u2212{C[1..]}.", true),
             ("Span (mm)........850", false), ("The span is \u2167 metres.", false), ("The span is \uFF18\uFF15\uFF10 mm.", false), ("The tip moves \u00BD mm.", false),
             ("The span is 850mm.", false), ("The lift is 10\u2078 N.", false), ("The span is \U0001D7E0 metres.", false), ("See item \u2467 first.", false), ("The wing is an x850 type.", false), ("The span is S-850.", false),
             ($"The span is {S[..1]}\u200B{S[1..]} mm.", false),
@@ -1376,7 +1382,7 @@ internal static class StudioAnalysisTests
         {
             var reply = RunConsented(rig.Orchestrator, input, ledger);
             if (reply.Mode != (shown ? "assistant" : "withheld") || (shown && reply.Text != said))
-                wrong.Add($"'{said}' gives {reply.Mode} [{string.Join(",", reply.UngroundedNumerals)}] {reply.ErrorCode}");
+                wrong.Add($"'{string.Concat(said.Select(c => c < 128 ? $"{c}" : $"<{(int)c:X4}>"))}' gives {reply.Mode} [{string.Join(",", reply.UngroundedNumerals)}] {reply.ErrorCode}");
         }
         Must(wrong.Count == 0, $"{wrong.Count} of {cases.Length} replies: " + string.Join("; ", wrong));
     }
