@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Readme</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from README.md</div><h1>Can the language describe this tip?</h1>
+<p><strong>Yes.</strong> On Windows ARM64 at <code>b3f41186</code>, a leading corner of 2 mm certified on a wing below the strict 20% taper limit. The existing council strategy validator separately refused both attempted fields. No internet model, saved project, GUI or solver was involved.</p>
+<h2>Reproduce from the repository root</h2>
+<pre><code class="language-sh">dotnet run -c Release --file docs/proof/council-intent-rev4/Replay.cs</code></pre>
+<p><a href="Replay.cs">Replay.cs</a> uses the repository&#x27;s .NET SDK and Analysis project. It embeds only the two short tip and taper examples. For full prompts, add <code>-- first.txt revised.txt</code> with one pasted brief per UTF-8 file. Keep private replay files and logs outside tracked paths. The program prints the extractor&#x27;s summaries.</p>
+<p><strong>Verified.</strong> Both full pasted texts from the Claude exchange were replayed separately, without the chat wrappers. Each matched its sanitized string exactly (1,950 and 1,889 .NET string units). The default short examples also reproduced the following results. The extractor mapped “less than 20%” to a soft upper bound of 0.2 with weight 0.85. Only its taper value and the source text were passed through. Other fields were deliberately held constant at surf, 90 kg rider, 8 kg kit, 10/15/20 kn, 0.94 m span and 0.08 m² area. This isolates the mapping. It does not reproduce Studio&#x27;s inferred operating conditions.</p>
+<table><thead><tr><th>Offline family</th><th>Tip / root from candidate record</th><th>Outline corners</th><th>Thickness cap</th></tr></thead><tbody><tr><td>SweptInflectedSurf</td><td>20.0%</td><td>Sharp</td><td>Open</td></tr><tr><td>MoustacheSurf</td><td>20.0%</td><td>Sharp</td><td>Open</td></tr><tr><td>Tapered</td><td>20.8%</td><td>Sharp</td><td>Open</td></tr><tr><td>Elliptical</td><td>19.6%</td><td>Sharp</td><td>Open</td></tr></tbody></table>
+<p>Both wordings yielded the same four source hashes. The one below 20% had no corner. In that candidate&#x27;s metre-based FoilDSL 4.3 planform the probe inserted <code>corners { leading 0.002 }</code>. The source parsed, the surface hash changed, geometry returned <code>Certified</code>, and <code>TipCornerState.Of</code> reported 2 mm leading radius. Corner chord / root was 19.6000% and flat edge / root was 18.7768%. The larger passes the <a href="../../design/wing-candidate-tip-and-taper.md">proposed two-measure test</a>. The cap remained open.</p>
+<p>The two minimal JSON probes test the <strong>first refusal</strong>. They contain the discriminator and either <code>tipStyle</code> or the changed source as <code>foilDsl</code>. The results were <code>extra-field:tipStyle</code> and <code>extra-field:foilDsl</code>. These objects omit other required fields. The refusal occurs before those checks (<code>AssistantValidators.cs:1729–1743</code>). No claim is made about a provider&#x27;s output or whether an otherwise complete reply would pass every other check.</p>
+<p><strong>Interpretation.</strong> This counterexample disproves a grammar limitation for those two requests on one shape. It establishes no speed, drag, stability, manufacturability, general grammar coverage or model success rate. A new implementation should keep this geometry control and add full response and provider tests.</p></main></body></html>

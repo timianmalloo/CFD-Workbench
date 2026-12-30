@@ -20,6 +20,8 @@ summary: >-
 
 # Continuation for Codex (2026-12-30)
 
+**After the handoff, December 30.** The human chose [read-only evidence for independent reviews](../notes/council-independent-review.html). No Grok installation or login in WSL is needed for this approach. The earlier state and Ruling 410 restriction remain recorded below. [Forensic review rev4](../reviews/forensic-review-rev4.html) uses FR-317 through FR-320. Start the next new row at FR-321 after checking all backlogs.
+
 The human's words: "start winding down this session / create a continuation file i can hand off to codex / since fable
 limit has been reached i will use codex and astra for the next few days to drive the work".
 
@@ -61,7 +63,7 @@ GV r3e. The last ring passed on the merged tree: Core 1330, Desktop 1494, Analys
 | `8w/st-r2f-brief-water` | `936e38a5` | The brief's water reaches the Studio's computation | **Blocked by the reader of record:** "22,5 °C" is computed as 5 °C, and minus 5 °C as 5 °C, and both are shown as stated. The two hydrodynamics lenses clear, with two must-fix | One fix round. The final list is at the end of `H/findings/st-r2f-reads.md`; then the reader and both lenses again |
 | `8w/op-r2a-frozen-thickness` | `99dccaa0` | The optimizer returns no wing softer than its start | **Blocked by a veto.** The fix round is not started | The list and the exact words are at the end of `H/findings/op-r2a-reads.md` |
 | `8w/ms-r2b-determinant-effect` | `a43eb773` | What the low-quality mesh cells mean for drag. Ends with no solve (Ruling 411 D4) | The must-fix of the CFD lens is in. Core 0 failed, docs and verify gates green at this head (Reported) | Run Analysis and Cli at this head. Then the CFD lens on the change, a reader of record, the join. `H/findings/ms-r2b-reads.md` |
-| `8w/gv-r3f-rows-409` | `457596b2` | Join tools, then the backlog rows of Rulings 409 and 410 | Items 2 and 3 of section 1 done. Items 1, 4, 5 and all rows not started | `H/findings/gv-r3f-receipt.md`. First free number: FR-317. The rows go into `forensic-review-rev3.md`, not `rev2` as the contract says |
+| `8w/gv-r3f-rows-409` | `457596b2` | Join tools, then the backlog rows of Rulings 409 and 410 | Items 2 and 3 of section 1 done. Items 1, 4, 5 and all rows not started | `H/findings/gv-r3f-receipt.md`. Check all backlogs for the next number. Rev4 has used FR-317 through FR-320. The assigned rows still go into `forensic-review-rev3.md` |
 
 **The false sentence that blocks OP r2a:** the result says that a softer design "is not returned". It also says so for a
 result saved before the gate, where a wing 4.37 % softer was returned.
@@ -126,7 +128,7 @@ joins with the full test ring (about 23 minutes) and pushes. **Read `H/chain23-e
 ## 6. Directions of the human that bind
 
 - No focus on Narrator or accessibility.
-- Grok is for physics and solver reads, on the subscription sign-in and never an API key. **No Grok run on Windows** (Ruling 410 D2). It returns in WSL only, after a test shows that its sandbox refuses a planted deletion. Grok 1.0.122 is installed for the normal user of `Ubuntu-24.04`. The sign-in is open.
+- **Independent reviews after handoff.** The human chose read-only excerpts and test results. Do not require installing or signing in to Grok in WSL. Keep Ruling 410 D2's restriction on Windows and its fallback for the designated physics reviewer. The handoff originally reported Grok 1.0.122 installed in `Ubuntu-24.04` with sign-in open. The new method leaves it unused.
 - No new work to Antigravity.
 - A council request has no byte limit.
 - **The test prompt** is `H/contracts/cn-r3b/canonical-prompt-2026-12-30.txt`. The human has asked many times for a tapered wing and a rounded tip and got neither. Nobody says that this is done before the prompt has passed through the Studio on `main`. "Rounded" is read as the outline with both corners rounded, until the human says otherwise.

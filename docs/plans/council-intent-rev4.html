@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Council Intent Rev4</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from council-intent-rev4.md</div><h1>Review the handover and the council contract</h1>
+<p><strong>Goal</strong> — Explain the December 28–30 project state and the loss of design intent. Explore native requests and FoilDSL replies. <strong>Done when</strong> — A traceable review, backlog, reproducible counterexample and HTML proposal reach the named checkout. <strong>Outside scope</strong> — Product changes, model traffic, paid solver runs, accepting a design or taking over the eight waves. T2, Coordinator for this review only. Three read-only reviewers at most.</p>
+<p><strong>Surfaces</strong> — Human message and follow-ups → Studio and CLI → extraction and stored brief → shared packet, stage wrapper and provider serialization → validator and candidate compiler → FoilDSL certificate → local computation, selection, preview and promotion. Documentation reaches architecture, proof, review, backlog, proposal, HTML, Explorer and audit.</p>
+<table><thead><tr><th>Node</th><th>Capability</th><th>Tier</th><th>Needs and input</th><th>Exit and falsifier</th></tr></thead><tbody><tr><td>A • ground</td><td>Reasoning</td><td>T2</td><td>Request, main, session and graphs</td><td>Pin target, isolate active writer, identify both messages. No reconstructed quotation</td></tr><tr><td>B • baseline</td><td>Deterministic mechanics</td><td>T0</td><td>A, clean source</td><td>Read ring counts and inventory. A skipped suite cannot count as green</td></tr><tr><td>C • trace</td><td>Reasoning</td><td>T2</td><td>A, code and joins</td><td>Match each transfer and gap to a reader. A plan alone cannot establish delivery</td></tr><tr><td>D • replay</td><td>Deterministic mechanics</td><td>T0</td><td>C, compiled sources and two messages</td><td>Reject the hypothesis of a language limit only if an edited foil certifies, changes surface and satisfies both dimensions</td></tr><tr><td>E • report</td><td>Reasoning</td><td>T2</td><td>B, C, D</td><td>Separate new issues from owned work. Give each an oracle</td></tr><tr><td>F • proposal</td><td>Reasoning</td><td>T2</td><td>E, human clarification</td><td>Native text, response freedom, explicit limits, alternatives, safe failure and open choices</td></tr><tr><td>G • attack</td><td>Independent review</td><td>T2</td><td>E and F drafts</td><td>Three independent scopes. Flag weak evidence, self-approval, or an unguarded action</td></tr><tr><td>H • publish locally</td><td>Deterministic mechanics</td><td>T0</td><td>G, corrected sources</td><td>Check HTML, graph, repository gates, audit, scope and delivery. Flag a missing artifact or failed check</td></tr></tbody></table>
+<pre><code class="language-mermaid">graph LR
+A --&gt; B
+A --&gt; C
+C --&gt; D
+B --&gt; E
+D --&gt; E
+E --&gt; F
+F --&gt; G
+G --&gt; H</code></pre>
+<p>All edges carry data or a decision. B and C share only read access. D builds its own file-based probe after the Release build has freed the compiler. One writer owns derived files. The review readers split test evidence, architecture and documentation, and AI trust and design. No shared writes. Every gate stays. One transient retry, then report missing evidence. Each reader returns a verdict with citations in at most ten calls and ten minutes. A partial cannot clear a veto. Count unsupported statements down to zero or mark the residual. Two correction passes trigger replanning if anything remains. Stop at the stated deliverables.</p>
+<p><strong>Inferred model</strong> — Splitting G into three checks gives ten units of work, serial span ten, planned span seven, width one to three, three deterministic units unchanged. Three units is the ideal savings ceiling before handoff overhead. No measured speedup claim. The independent reviews protect different claims. Limit each to the cited slices. Replan on a moving main, a failing control or a conflicting finding number. No new software or provider budget.</p>
+<p><strong>Grounding</strong> — The pack graph root <code>kb-graph-and-loop-engineering</code> returned ROOT_NOT_FOUND, as in the <a href="forensic-review-rev3-and-ui-critique.md">prior plan</a>. Use the installed execution-graph standard. Relevant traversal goes from rev3 to the eight waves and from the council architecture to ADR-0020. The register&#x27;s STATED-REQUEST-HAS-NO-FIELD identifies the regression to disconfirm.</p>
+<h2>Delivery ledger</h2>
+<p><strong>Verified through the document check at 10:57:50 UTC.</strong> The first two workflow markers were recorded at 10:39:08 UTC, 18 min 42 s earlier. The Release ring took 610 s. The three deterministic steps and three independent reviews ran within the ten planned units. The readers were staggered as evidence became available. The test review used source and logs, the independent model received an excerpt-only packet, and the final steward checked the written proposal. The second and third reads did not overlap. The test reviewer passed the plan. Actual token totals and a serial timing baseline were unavailable. Skill audits capture elapsed time at close.</p>
+<p><strong>Rework.</strong> One correction pass on the proof added a missing-control guard and exact refusal checks. A second pass reconciled the handover and stale-reply rules, and fixed a horizontal overflow in the historical architecture header. A transient capture under an unignored directory tripped the privacy gate. Moving it under the ignored test root kept the check intact. The final browser pass covered nine documents at 390 and 1,280 pixels. No product code, provider call or remote issue was needed.</p></main></body></html>

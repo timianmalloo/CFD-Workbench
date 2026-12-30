@@ -1859,7 +1859,7 @@ window.DOCS_INDEX = {
     {
       "id": "architecture-entry",
       "path": "docs/architecture.md",
-      "title": "CFD-Workbench architecture (as built at 1a2cfc28)",
+      "title": "CFD-Workbench architecture • baseline 1a2cfc28, council trace b3f41186",
       "type": "architecture",
       "status": "in-review",
       "owner": "@timianmalloo",
@@ -1948,7 +1948,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  user([Foil designer]) --> desktop[\"Desktop (WinExe, Avalonia 11.3.14)\"]\n  user --> cli[\"Cli (Exe)\"]\n  desktop --> cli\n  desktop --> analysis[\"Analysis (library)\"]\n  cli --> analysis\n  cli --> persistence[\"Persistence (library)\"]\n  cli --> core[\"Core (library)\"]\n  analysis --> core\n  persistence --> core\n  analysis --> wsl[\"WSL2: OpenFOAM ESI v2512\"]\n  analysis --> byok[\"HTTPS BYOK providers\"]\n  analysis --> d3d[\"D3D11 DirectCompute (Live GPU)\"]\n  persistence --> cred[\"Windows Credential Manager\"]"
         }
       ],
-      "sourceSha256": "8dac239012bc4c86f3cd7e77a844336a4e9a61b8a411d9e8c9e99db593e4f08c"
+      "sourceSha256": "93af924c5031d14fd95bb3111066e480f0744253189e41be982a0d4ba687b562"
     },
     {
       "id": "architecture-foil-import-and-rider-verbatims",
@@ -2377,6 +2377,48 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "1bdd84d47b8f57c970d55b1210e8b18fed91a0e8b384be731aa637d0d724441f"
+    },
+    {
+      "id": "decision-council-independent-review",
+      "path": "docs/notes/council-independent-review.md",
+      "title": "Independent AI review using read-only evidence",
+      "type": "decision-note",
+      "status": "accepted",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-29",
+      "reviewSuggested": [],
+      "summary": "The human chose independent review from source excerpts and test results without installing a WSL reviewer. Records the first packet, its limits and the separate verification step.",
+      "tags": [
+        "decision-note",
+        "council",
+        "coordination",
+        "evidence"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev4",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-council-intent-rev4",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-continuation-2026-12-30-codex",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-eight-waves-rev3",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "26f9c171c6bf2847d8b3d4bf3806d375c7529d12b7a9556a0cb511f57a7af35b"
     },
     {
       "id": "decision-cross-machine-message-file",
@@ -9225,7 +9267,7 @@ window.DOCS_INDEX = {
       "path": "docs/reviews/forensic-review-rev3.md",
       "title": "Forensic review rev3 - the solver side, the council and the /solve setup (main 0eb9f4ef)",
       "type": "doc",
-      "status": "in-review",
+      "status": "superseded",
       "owner": "@timianmalloo",
       "phase": "review",
       "reviewBy": "2027-01-28",
@@ -9270,7 +9312,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  user([Foil designer]) --> desktop[Desktop: Avalonia shell, Studio, CAD, Run, Results]\n  user --> cli[Cli: studio cmd, cfd-run, optimize, solver-setup]\n  desktop --> analysis[Analysis: CfdRun, Studio, WingDesign, Optimization, NeuralFoil, LiveGpu, SolverSetup, Assistant]\n  cli --> analysis\n  analysis --> core[Core: FoilDSL, geometry, CfdRun case model, mesher, gates, Assistant contracts]\n  desktop --> persistence[Persistence: project store, credential store]\n  analysis --> persistence\n  analysis -->|wsl.exe, argv only| wsl[(WSL2 distro: OpenFOAM ESI v2512, 16 MPI ranks)]\n  analysis -->|HTTPS, BYOK| llm[(Anthropic, OpenAI, Google, xAI)]\n  persistence --> cred[(Windows Credential Manager)]"
         }
       ],
-      "sourceSha256": "3ba01a512ce99915a5b857af30cac11268d40c6f36d0a612fc558f1e1d1fda39"
+      "sourceSha256": "b806bf0471744b398bbb7e9c89f223040d251777756c4516151f67120d521de7"
     },
     {
       "id": "forensic-review-rev3-backlog",
@@ -9304,6 +9346,111 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "6ae34b6873e7978ca864b7b16ea5c20030e41097d677452999f2972529c8e3ea"
+    },
+    {
+      "id": "forensic-review-rev4",
+      "path": "docs/reviews/forensic-review-rev4.md",
+      "title": "CFD-Workbench rev4 • what reached main and where the council loses intent",
+      "type": "doc",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-29",
+      "reviewSuggested": [],
+      "summary": "Review at b3f41186 of the December 28–30 handover and the two Maui briefs. A certified corner is expressible in FoilDSL but blocked by the council response format. Four proposed items, FR-317 through FR-320.",
+      "tags": [
+        "forensic-review",
+        "council",
+        "foildsl",
+        "solver",
+        "handover"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev3",
+          "rel": "supersedes"
+        },
+        {
+          "to": "forensic-review-rev4-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "architecture-entry",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-council-intent-rev4",
+          "rel": "relates-to"
+        },
+        {
+          "to": "plan-council-intent-rev4",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-eight-waves-rev3",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-wing-candidate-tip-and-taper",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-section-reynolds-range",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-council-designer-intent",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e2d017d67d4d56870bdb49a9540a04b2148b7d4002cf8805863974e38457642b"
+    },
+    {
+      "id": "forensic-review-rev4-backlog",
+      "path": "docs/backlog/forensic-review-rev4.md",
+      "title": "Rev4 backlog • preserving what the designer asked for",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-29",
+      "reviewSuggested": [],
+      "summary": "Four proposed rows follow FR-316. They isolate loss at the response boundary, the ranking risk, the exact-request label and the missing comparison with unrestricted FoilDSL.",
+      "tags": [
+        "council",
+        "forensic-review",
+        "foildsl",
+        "backlog"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev4",
+          "rel": "relates-to"
+        },
+        {
+          "to": "architecture-entry",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-council-intent-rev4",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-eight-waves-rev3",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "ee73491f43bed8ab6684e3813971d6fcd598afd648b424ac169abd118f4cd474"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -9964,6 +10111,50 @@ window.DOCS_INDEX = {
         }
       ],
       "sourceSha256": "fea1a95fa83dafa9631a491ba7e99a607d3ab747ac241c939a509691158569f9"
+    },
+    {
+      "id": "plan-council-intent-rev4",
+      "path": "docs/plans/council-intent-rev4.md",
+      "title": "Forensic review rev4 and council proposal • execution plan",
+      "type": "doc",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-29",
+      "reviewSuggested": [],
+      "summary": "One review of the December handover, two local prompt replays and a proposal for full FoilDSL candidates. Independent readers check the evidence before delivery.",
+      "tags": [
+        "forensic-review",
+        "council",
+        "foildsl",
+        "execution-graph"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev4",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-council-designer-intent",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-eight-waves-rev3",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev3",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [
+        {
+          "kind": "flowchart",
+          "title": "Review the handover and the council contract",
+          "mermaid": "graph LR\nA --> B\nA --> C\nC --> D\nB --> E\nD --> E\nE --> F\nF --> G\nG --> H"
+        }
+      ],
+      "sourceSha256": "91e6c80a8413cefe0cd06467d2caaf8a94cc9258501e16e683fbd913032dd809"
     },
     {
       "id": "plan-f1-attempt2-offline-request",
@@ -11905,6 +12096,70 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "3a6e687566ad34f371753f25b768d8f4aa8e9451860c8721bd0a3663f7f29772"
+    },
+    {
+      "id": "proposal-council-designer-intent",
+      "path": "docs/proposals/council-designer-intent.md",
+      "title": "Let the council design in FoilDSL",
+      "type": "doc",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-29",
+      "reviewSuggested": [],
+      "summary": "Give each selected model the approved designer text in its native user message. Ask for a FoilDSL draft and open commentary. Workbench alone assesses the design and the human chooses what to apply.",
+      "tags": [
+        "proposal",
+        "ai",
+        "council",
+        "foildsl",
+        "intent",
+        "evidence"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev4",
+          "rel": "relates-to"
+        },
+        {
+          "to": "forensic-review-rev4-backlog",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-council-intent-rev4",
+          "rel": "relates-to"
+        },
+        {
+          "to": "decision-council-independent-review",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-foildsl-authority",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-0020-compute-mediated-multi-model-rigor-council",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-multi-model-rigor-council",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-wing-candidate-tip-and-taper",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proposal-solver-resilience-and-council",
+          "rel": "relates-to"
+        },
+        {
+          "to": "architecture-entry",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "28c12e3e18f5cde2553bc5e7615cc21e3562aba8a7c5511033c0838cd1cf5204"
     },
     {
       "id": "proposal-foil-3d-scanning-metrology-jig-build",
@@ -17600,7 +17855,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4965dc3b4e7ff2be4c93879c34b81a0188c7a966e6122fdd4773d5bc8b74b32f"
+      "sourceSha256": "74afb229b5c92d7c80a41e752afc74ce49da907484c4ab5f0f4759a6a663b491"
     },
     {
       "id": "coordination-contract-b-core",
@@ -22833,6 +23088,39 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "711ca0f0fa03ea865db7996d59c384f1f354a215477182310bee76d044d9f0cf"
+    },
+    {
+      "id": "proof-council-intent-rev4",
+      "path": "docs/proof/council-intent-rev4/README.md",
+      "title": "A rounded foil passes geometry and exceeds the current council reply format",
+      "type": "proof-pack",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-29",
+      "reviewSuggested": [],
+      "summary": "A Windows ARM64 replay isolates the soft taper mapping from the geometry engine and tests a 2 mm leading corner against the current reply validator.",
+      "tags": [
+        "council",
+        "foildsl",
+        "proof"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev4",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-wing-candidate-tip-and-taper",
+          "rel": "relates-to"
+        },
+        {
+          "to": "adr-foildsl-authority",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "1646f7378b02642dd23a6b88a34fc74fce098505edc9be68faf93772d364d6ee"
     },
     {
       "id": "proof-cpv-captures",
@@ -36243,6 +36531,30 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-continuation-2026-12-30-codex"
     },
     {
+      "id": "surface-proposals-council-designer-intent",
+      "path": "docs/proposals/council-designer-intent.html",
+      "title": "Council Designer Intent",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proposal-council-designer-intent"
+    },
+    {
+      "id": "surface-notes-council-independent-review",
+      "path": "docs/notes/council-independent-review.html",
+      "title": "Council Independent Review",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "decision-council-independent-review"
+    },
+    {
+      "id": "surface-plans-council-intent-rev4",
+      "path": "docs/plans/council-intent-rev4.html",
+      "title": "Council Intent Rev4",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "plan-council-intent-rev4"
+    },
+    {
       "id": "surface-investigations-cross-provider-live-eval-resilience",
       "path": "docs/investigations/cross-provider-live-eval-resilience.html",
       "title": "Cross Provider Live Eval Resilience",
@@ -36368,6 +36680,22 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "plan-forensic-review-rev3-and-ui-critique"
+    },
+    {
+      "id": "surface-backlog-forensic-review-rev4",
+      "path": "docs/backlog/forensic-review-rev4.html",
+      "title": "Forensic Review Rev4",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "forensic-review-rev4-backlog"
+    },
+    {
+      "id": "surface-reviews-forensic-review-rev4",
+      "path": "docs/reviews/forensic-review-rev4.html",
+      "title": "Forensic Review Rev4",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "forensic-review-rev4"
     },
     {
       "id": "surface-proposals-gpu-accelerated-simulation",
@@ -36687,6 +37015,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proof-codex-sandbox-shell"
+    },
+    {
+      "id": "surface-proof-council-intent-rev4-readme",
+      "path": "docs/proof/council-intent-rev4/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-council-intent-rev4"
     },
     {
       "id": "surface-proof-foildsl-expressiveness-readme",
@@ -37088,5 +37424,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "10e39484043eda179403feaaedeb1307830d561f8dd8038cf0921b010fdbb538"
+  "graphSha256": "5cd73e2ba9670b55e7f4eb4ed82bcf28f46eaf2dbea24f6683f46da1031d1896"
 };
