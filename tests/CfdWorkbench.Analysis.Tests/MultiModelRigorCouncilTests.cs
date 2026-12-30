@@ -99,6 +99,7 @@ internal static class MultiModelRigorCouncilTests
         Check("CouncilSource_BelowQuorum_IsFailed", SourceBelowQuorum);
         Check("CouncilSource_RefusalKeepsModeAndLedger", RefusalKeepsModeAndLedger);
         Check("CouncilSource_StoredStateMustMatchItsAnswers", StoredStateMustMatchItsAnswers);
+        Check("CouncilMode_IsInThePacketTheConsentFactAndTheReport", ModeIsBoundAndStored);
         Check("CouncilSource_Envelope_SwapsDuplicatesPrivacyAndAuthority", SourceEnvelope);
         Check("CouncilSource_DecorationExampleCanBeAssessed", () => Equal(true,
             CouncilSourceAssessment.Assess(CouncilSourceReply.Example, default).Certified));
@@ -240,6 +241,22 @@ internal static class MultiModelRigorCouncilTests
             Facts = report.Facts.Select(f => f.Kind == "terminal"
                 ? f with { Data = JsonSerializer.SerializeToElement(new { outcome }) } : f).ToArray()
         };
+    }
+
+    private static void ModeIsBoundAndStored()
+    {
+        var native = SourceRun(_ => null, _ => false, out _);
+        var fx = new Fixture();
+        var structuredPreview = fx.PreviewAsync().GetAwaiter().GetResult().Consent;
+        var structured = fx.RunAsync().GetAwaiter().GetResult();
+        using var packet = JsonDocument.Parse(structuredPreview.Packet.CanonicalText);
+        Equal("structured-only", packet.RootElement.TryGetProperty("mode", out var bound) ? bound.GetString() : null, "packet");
+        foreach (var (run, mode) in new[] { (native, "native-source"), (structured, "structured-only") })
+        {
+            var stored = WingCouncilReport.Read(run.Report.ToJsonBytes());
+            Equal(mode, stored.Versions.GetValueOrDefault("mode"), "report");
+            Equal(mode, stored.Facts.Single(f => f.Kind == "consent").Data.TryGetProperty("mode", out var agreed) ? agreed.GetString() : null, "consent fact");
+        }
     }
 
     private static void SourceEnvelope()

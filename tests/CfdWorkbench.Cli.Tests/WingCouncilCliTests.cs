@@ -214,6 +214,7 @@ internal static class WingCouncilCliTests
         Require(sourceText.Contains("> I predict 8.137%") && sourceText.Contains("\n> Workbench assessment") &&
             !sourceText.Contains('\u001b') && sourceText.Contains("Workbench assessment · Draft failed the local geometry check"),
             "Untrusted terminal text needs visible quotation and local evidence.");
+        Require(sourceText.Contains("Mode: your written request, with full FoilDSL answers"), "The source template proves the mode of a report without one.");
         Require(sourceText.Contains("Design review incomplete. Missing: Anthropic (collaborate, disconfirm); Google Gemini (open, collaborate, disconfirm, converge). No design was applied."),
             "The CLI does not say that the review is incomplete.");
         foreach (var (state, exit) in new[] { ("SourcePartial", 2), ("SourceFailed", 2), ("SourceComplete", 0) })
@@ -231,6 +232,7 @@ internal static class WingCouncilCliTests
         edited["facts"]!.AsArray().Last()!["data"]!["outcome"] = "converged";
         File.WriteAllText(path, edited.ToJsonString());
         string explain = await InvokeAsync(0, null, "wing", "explain", path);
+        Require(explain.Contains("Mode: not recorded"), "A report from before the mode must not be given one.");
         foreach (string label in new[] { "Council · completed", "GoogleGemini", "Council pick", "Runner-up", "Upheld", "Repair", "Tier2UnverifiedFor3dRans", "Stage 4" })
             Require(explain.Contains(label), $"Missing {label}");
         Require(explain.Contains("GoogleGemini refused the request as too large for gemini-4-carbon (HTTP 413) at stage open. The prompt was 46,228 bytes."),

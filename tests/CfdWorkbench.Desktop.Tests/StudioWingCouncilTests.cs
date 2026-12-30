@@ -63,6 +63,120 @@ public static class StudioWingCouncilTests
         DesktopChecks.Check(
             "StudioDesktop_WingCouncil_ShowPacket_PreservesRawMultiLineWaveWingfoilPrompt_AndInfeasibleGrillOtherOverride",
             CheckShowPacketPreservesRawWaveWingfoilPromptAndGrillOverride);
+        DesktopChecks.Check("StudioDesktop_WingCouncil_DesignerTextNeverRunsTheRecipeLoop", CheckDesignerTextNeverRunsRecipeLoop);
+        DesktopChecks.Check("StudioDesktop_WingCouncil_RestoredSessionKeepsTheWordsWhole", CheckRestoredSessionKeepsWords);
+    }
+
+    private const string WordsBrief = "  Design a downwind wing for an 85 kg rider with 11 kg kit, speeds 10, 16, 22 kn, max span 1050 mm, " +
+        "area 1050 cm2.\r\n    Round the leading tip corner.  \r\n";
+
+    private static void CheckDesignerTextNeverRunsRecipeLoop() => InGreenfieldStudio((controller, studio) =>
+    {
+        SeedThreeEvaluatedProviders(controller.Assistant);
+        studio.MultiModelRigorCouncil = new FailedReviewCouncil();
+        Wait(studio.ExecuteCommandAsync(WordsBrief));
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Click(studio.GetLogicalDescendants().OfType<CouncilConsentCard>().Single().ApproveButton);
+        var failed = Wait(studio.ActiveCouncilRunTask!);
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Require(!failed.Succeeded && failed.ReceiptLine.StartsWith("No valid opening answers", StringComparison.Ordinal), $"Setup: {failed}");
+
+        // The failed review spent the day's requests: no seat has headroom any more.
+        var settings = controller.Assistant.CurrentSettings;
+        var saved = Wait(controller.Assistant.SaveSettingsAsync(settings with
+        {
+            Providers = settings.Providers.Select(p => p with { DailyRequestCap = 1 }).ToArray()
+        }));
+        Require(saved.Succeeded, $"Setup: {saved.Message}");
+
+        var run = Wait(studio.ExecuteCommandAsync("/wing run"));
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Untouched("/wing run");
+        Require(!run.Succeeded && run.RefusalCode == "WING-DESIGNER-TEXT-NEEDS-COUNCIL" && run.RepairCommand == "/wing run --structured-only" &&
+            run.ReceiptLine.Contains("Nothing was sent and nothing was applied.", StringComparison.Ordinal), $"/wing run: {run}");
+
+        Require(Wait(studio.ExecuteCommandAsync("/grill")).Succeeded, "Setup: /grill");
+        StudioDesktopTests.WaitIdle(controller, studio);
+        StudioCommandOutcome? applied = null;
+        studio.OnCommandExecuted += o => applied = o;
+        Click(Need<Button>(studio, "GrillApplyRerunButton"));
+        Wait(studio.ActiveAdjustment);
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Untouched("the grill's Apply");
+        Require(applied?.RefusalCode == "WING-DESIGNER-TEXT-NEEDS-COUNCIL" &&
+            applied.RepairCommand?.EndsWith(" --structured-only", StringComparison.Ordinal) == true, $"The grill's Apply: {applied}");
+
+        // The person takes the offered choice: only now does the local loop run. The words stay in the brief.
+        var chosen = Wait(studio.ExecuteCommandAsync(run.RepairCommand));
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Require(chosen.RefusalCode != "WING-DESIGNER-TEXT-NEEDS-COUNCIL" && studio.ActiveWingGoalSeek is { Candidates.Count: > 0 } &&
+            studio.ActiveWingBrief?.RawUserPrompt == WordsBrief, $"The structured-only choice did not run: {chosen}");
+
+        void Untouched(string by) => Require(controller.Inspection is null && studio.ActiveWingGoalSeek is null or { Candidates.Count: 0 },
+            $"A brief with designer text ran the recipe loop through {by}.");
+    });
+
+    private static void CheckRestoredSessionKeepsWords()
+    {
+        string folder = Directory.CreateTempSubdirectory("cfdw-words-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "words.cfdw.json");
+            InGreenfieldStudio((controller, studio) =>
+            {
+                SeedThreeEvaluatedProviders(controller.Assistant);
+                studio.MultiModelRigorCouncil = new FailedReviewCouncil();
+                Require(Wait(studio.ExecuteCommandAsync("/seed downwind")).Succeeded, "Setup: /seed");
+                // An open wing takes free text as an edit, so the words enter through the new-wing request.
+                Wait(studio.ExecuteCommandAsync("  Start a new wing." + WordsBrief));
+                StudioDesktopTests.WaitIdle(controller, studio);
+                Require(studio.ActiveWingBrief?.RawUserPrompt == "  Start a new wing." + WordsBrief, "Setup: the words did not reach the brief.");
+                studio.DeclineCouncilConsent();
+                Equal("OK", Wait(controller.SaveAsync(path)).Code);
+            });
+            InGreenfieldStudio((controller, studio) =>
+            {
+                Require(Wait(controller.OpenAsync(path)) is OpenOutcome.Opened, "Setup: reopen");
+                studio.BindController(controller);
+                Require(Wait(studio.ExecuteCommandAsync("/wing brief")).Succeeded, "Setup: /wing brief");
+                Require(studio.ActiveWingBrief?.RawUserPrompt == "  Start a new wing." + WordsBrief,
+                    $"The restored session changed the words: {JsonSerializer.Serialize(studio.ActiveWingBrief?.RawUserPrompt)}");
+            });
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    private static void InGreenfieldStudio(Action<WorkbenchController, StudioWorkspaceView> check)
+    {
+        using var controller = new WorkbenchController { CfdSubstrateFactory = new StubSubstrateFactory(CfdSubstrateRefusal.DistroMissing) };
+        var studio = new StudioWorkspaceView { Width = 1024, Height = 700 };
+        studio.BindController(controller);
+        var window = new Window { Content = studio, Width = 1024, Height = 700 };
+        window.Show();
+        DrainUi(window);
+        try { check(controller, studio); }
+        finally { window.Close(); }
+    }
+
+    /// <summary>A native review in which no model gave a valid opening answer.</summary>
+    private sealed class FailedReviewCouncil : IMultiModelRigorCouncil
+    {
+        private static readonly Dictionary<string, string> Templates = new() { ["open"] = "council-source-open/1" };
+
+        public Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
+            AssistantProviderKind coordinator, int seed, CancellationToken ct)
+        {
+            string text = JsonSerializer.Serialize(new { userPrompt = brief.RawUserPrompt });
+            return Task.FromResult(new CouncilBatchConsent("failed-review", new CouncilContextPacket(text,
+                Identity.Blake3(System.Text.Encoding.UTF8.GetBytes(text)), brief.BriefBlake3, seed), seats, coordinator, Templates));
+        }
+
+        public Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted, IProgress<CouncilProgressUpdate>? progress = null,
+            CancellationToken ct = default) => Task.FromResult(new WingCouncilReport("failed-run", accepted.ConsentId, accepted.Packet.PacketBlake3,
+                accepted.Packet.BriefBlake3, accepted.Packet.Seed, new Dictionary<string, string> { ["template.open"] = "council-source-open/1" },
+                accepted.Seats.Select((s, i) => new CouncilSeatSnapshot($"seat-{i + 1}", s.ProviderKind.ToString(), s.EndpointOrigin, s.ModelId.Value,
+                    s.ReceiptId, s.EvaluatedAtUtc, s.ProviderKind == accepted.CoordinatorProvider, s.DailyRequestCap, s.DailyUsedUtc)).ToArray(), [],
+                [new CouncilFact("end", "terminal", "open", JsonSerializer.SerializeToElement(new { outcome = "SourceFailed", stage = "open" }))]));
     }
 
     private static void CheckSettingsMultiProviderAndCouncilRoster()
@@ -724,7 +838,7 @@ public static class StudioWingCouncilTests
                 "The visible card cannot claim completion without an accepted final answer.");
             var failedReport = sourceReport with
             {
-                Facts = [RealFact("end", "terminal", "open", new { outcome = "SourceFailed", stage = "open" })]
+                Facts = [new CouncilFact("end", "terminal", "open", JsonSerializer.SerializeToElement(new { outcome = "SourceFailed", stage = "open" }))]
             };
             var failed = new CouncilConvergenceCard(failedReport, CouncilReportProjection.Build(failedReport), _ => { }, () => { });
             Require(failed.GetLogicalDescendants().OfType<TextBlock>().Any(t => t.Text?.Contains("No valid opening answers") == true),
