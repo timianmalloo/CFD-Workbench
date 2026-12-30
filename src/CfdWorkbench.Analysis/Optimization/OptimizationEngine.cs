@@ -77,7 +77,7 @@ public sealed class OptimizationEngine
         double? baselineIntMoment = null;
         var baselineSizing = BaselineSizing(baselineSource, definition);
         // A starting wing over the stated limit ends the run before anything is evaluated.
-        if (definition.StiffnessRule?.MaxTipDeflectionPercentSemispan is { } stated && baselineSizing.Value.Percent is { } start && !(start <= stated))
+        if (definition.StiffnessRule?.MaxTipDeflectionPercentSemispan is { } stated && baselineSizing.Value.Percent is { } start && start > stated)
             throw new ContractError(StiffnessScreen.LimitStartCode,
                 OptimizationCopy.StartingWingOverLimitRefusal(start, stated, StiffnessScreen.LoadN(definition.OperatingPoints)));
 

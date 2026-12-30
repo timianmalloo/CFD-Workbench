@@ -35,6 +35,8 @@ public static class OptimizationCopy
     public const string StiffnessRuleMissingRefusal =
         "This optimization was queued by an older version and does not record its stiffness rule. Queue it again as a new optimization to run it."; // COPY-2179
 
+    private const string ThinnerSections = "Individual sections may become thinner even when tip deflection stays unchanged."; // COPY-2177
+
     private const string StatedLimitBasis = "beam estimate: solid section, standard unidirectional carbon, a fixed load of";
 
     /// <summary>What a stored record shows of the stiffness screen, and that structure is not assessed.</summary>
@@ -50,6 +52,7 @@ public static class OptimizationCopy
         string? screen = reading.State switch
         {
             StiffnessScreenState.RelativeFloor => StiffnessScreenStatement,
+            StiffnessScreenState.StatedLimit when StiffnessScreen.IsOfAnotherWing(reading.Stored!) => StiffnessBasisRefusal(reading.Stored!),
             StiffnessScreenState.StatedLimit => StatedLimitStatement(reading.Stored!.MaxTipDeflectionPercentSemispan!.Value,
                 StiffnessScreen.LoadN(record.Definition.OperatingPoints), StiffnessScreen.StartPercent(record, sourceOf)),
             StiffnessScreenState.NotRecorded => StiffnessScreenNotRecorded,
@@ -61,7 +64,7 @@ public static class OptimizationCopy
     internal static string StatedLimitStatement(double limit, double loadN, double? start) =>
         $"Stiffness limit: a design that bends more than {Number(limit)} % of the semispan at the tip is not returned ({StatedLimitBasis} {Load(loadN)} N spread as an ellipse). " +
         (start is { } s ? $"The starting wing bends {StartingWing(s, limit)} % in the same estimate. " : "The starting wing's value in this estimate is not recorded. ") +
-        "A person gave this limit for the run; the tool did not choose it and does not judge it. It replaces the comparison with the starting wing, so a design may bend more than the starting wing."; // COPY-2165
+        "A person gave this limit for the run; the tool did not choose it and does not judge it. It replaces the comparison with the starting wing, so a design may bend more than the starting wing. A high limit may exclude no design. " + ThinnerSections; // COPY-2165
 
     /// <summary>The refusal of a starting wing that the stiffness sizing cannot size.</summary>
     public static string StartingWingNotSizedRefusal(string sizingCode, bool limitStated) => limitStated
@@ -80,7 +83,7 @@ public static class OptimizationCopy
         $"The starting wing bends {StartingWing(start, limit)} % in this estimate; your limit is {Number(limit)} %. A design may bend up to the limit." + // COPY-2175
         (thicknessFree
             ? " Thickness is free. Under this limit it may fall to its floor." + // COPY-2176
-              " Individual sections may become thinner even when tip deflection stays unchanged." // COPY-2177
+              " " + ThinnerSections
             : "");
 
     /// <summary>The count of refused designs in words; null when the record does not show that a screen ran.</summary>
@@ -160,7 +163,8 @@ public static class OptimizationCopy
     private static IReadOnlyList<string> NotJudged(Core.OptimizationExperiment record)
     {
         var reading = StiffnessScreen.Read(record);
-        return NotJudged(record.Definition.Tier, record.Definition.Constraints, record.Definition.Variables, reading.State, reading.Stored?.MaxTipDeflectionPercentSemispan);
+        var sentences = NotJudged(record.Definition.Tier, record.Definition.Constraints, record.Definition.Variables, reading.State, reading.Stored?.MaxTipDeflectionPercentSemispan);
+        return sentences.Count > 1 && reading.Stored is { } rule && StiffnessScreen.IsOfAnotherWing(rule) ? [sentences[0], StiffnessBasisRefusal(rule)] : sentences;
     }
 
     private static IReadOnlyList<string> NotJudged(string tier, IReadOnlyList<Core.OptimizationConstraintRow> constraints,

@@ -31,6 +31,8 @@ public static class OptimizationDesktopTests
         DesktopChecks.Check("Desktop_Optimize_QueueRunParetoParallelAndAcceptIntoCad", T_Opt10_EndToEndParetoAndAccept);
         DesktopChecks.Check("Optimization_FR182_StatedRootBendingLimit_DistinctFromDefault_RefusesInvalidAndEstimator", T_Opt182_StatedRootBendingLimit);
         DesktopChecks.Check("Optimization_FR204_RunLine_SpeaksForTheSelectedRecord", T_Fr204_RunLineOfTheSelectedRecord);
+        DesktopChecks.Check("Optimization_FR204_ExperimentPicker_TakesAChoice", T_Fr204_ExperimentPicker);
+        DesktopChecks.Check("Optimization_FR204_TypedLimit_StaysWithItsProject", T_Fr204_LimitOfTheNextProject);
         DesktopChecks.Check("Optimization_FR204_StatedLimit_TypedRefusedQueued_AndCountsShownApart", T_Fr204_StatedLimitAndCounts);
     }
 
@@ -335,6 +337,26 @@ public static class OptimizationDesktopTests
             line = RunLine();
             Require(line == expected, $"arm 2, the banner of X beside Y: '{line}'");
 
+            // Arm 3: record Z runs, and Y is chosen while it does. Neither the progress words nor the final banner of Z stand beside Y.
+            string later = Queue("Z");
+            var run = sweeps.RunSelectedOptimizationAsync();
+            Require(sweeps.IsOptimizationRunning && RunLine().StartsWith("Running", StringComparison.Ordinal), $"beside Z the run is shown: '{RunLine()}'");
+            sweeps.SelectOptimization(stored);
+            bool progressed = false;
+            var deadline = DateTime.UtcNow.AddSeconds(90);
+            while (!run.IsCompleted && DateTime.UtcNow < deadline)
+            {
+                progressed |= sweeps.OptLiveProgress is not null;
+                line = RunLine();
+                Require(line == expected, $"arm 3, the progress of Z beside Y: '{line}'");
+                Thread.Sleep(10);
+            }
+            Require(WaitTask(run) is not null && progressed, "record Z reports progress and ends");
+            line = RunLine();
+            Require(line == expected, $"arm 3, the final banner of Z beside Y: '{line}'");
+            sweeps.SelectOptimization(later);
+            Require(RunLine().StartsWith("Evaluation budget reached", StringComparison.Ordinal), $"beside Z its own end is shown: '{RunLine()}'");
+
             // The candidate picker takes a choice too, while its own change refreshes the panel.
             var source = sweeps.Optimizations.Single(o => o.Experiment.Id == ran).Experiment;
             var first = source.Candidates[0];
@@ -440,6 +462,97 @@ public static class OptimizationDesktopTests
             opt.Refresh();
             Flush();
             Require(!count.IsVisible, $"a record that shows no screen has no count: '{count.Text}'");
+        }
+        finally
+        {
+            window.Close();
+            Flush();
+        }
+    }
+
+    /// <summary>OP r2b. The experiment picker of the Sweeps view has the shape of the two pickers of the Optimize view: a choice notifies, and
+    /// the refresh comes back while the picker still raises it.</summary>
+    private static void T_Fr204_ExperimentPicker()
+    {
+        var method = new ProductWingMethod(Settings.WithStations(Settings.Default with { NSpanPerHalf = 10, NChord = 2 }));
+        using var controller = new WorkbenchController(analysisMethod: method);
+        OpenExample(controller);
+        controller.EnterSweeps();
+        var sweeps = controller.Sweeps;
+        var sweepsView = new SweepsWorkspaceView();
+        sweepsView.Bind(sweeps);
+        var window = new Window { Width = 1280, Height = 820, Content = sweepsView };
+        try
+        {
+            window.Show();
+            Flush();
+            foreach (string name in new[] { "first", "second" })
+            {
+                sweeps.NewSweep();
+                sweeps.SpeedsText = "10, 14";
+                sweeps.AnglesText = "0, 2";
+                sweeps.RefreshPreview();
+                Require(sweeps.Queue() is not null, $"the {name} sweep is queued: {sweeps.ValidationError}");
+            }
+            Flush();
+            var picker = sweepsView.FindControl<ComboBox>("ExperimentPicker")!;
+            Require(picker.ItemCount == 2 && picker.SelectedIndex == 1, $"fixture: two sweeps, the later one chosen: {picker.SelectedIndex} of {picker.ItemCount}");
+            string first = (string)picker.Items.OfType<ComboBoxItem>().First().Tag!;
+            picker.SelectedItem = picker.Items.OfType<ComboBoxItem>().First();
+            Flush();
+            Require(sweeps.SelectedExperiment?.Experiment.Id == first && picker.SelectedIndex == 0, $"the first sweep is chosen: {picker.SelectedIndex}");
+        }
+        finally
+        {
+            window.Close();
+            Flush();
+        }
+    }
+
+    /// <summary>OP r2b. A tip deflection limit is an absolute number for one wing. It does not stand in the field of the next project, whether
+    /// that one is opened, seeded, or left by closing the last.</summary>
+    private static void T_Fr204_LimitOfTheNextProject()
+    {
+        var method = new ProductWingMethod(Settings.WithStations(Settings.Default with { NSpanPerHalf = 10, NChord = 2 }));
+        using var controller = new WorkbenchController(analysisMethod: method);
+        OpenExample(controller);
+        controller.EnterSweeps();
+        controller.Sweeps.SetSubTab(SweepSubTab.Optimize);
+        var sweepsView = new SweepsWorkspaceView();
+        sweepsView.Bind(controller.Sweeps);
+        var window = new Window { Width = 1280, Height = 820, Content = sweepsView };
+        try
+        {
+            window.Show();
+            Flush();
+            var opt = sweepsView.Optimize;
+            var box = opt.FindControl<TextBox>("OptTipDeflectionLimitBox")!;
+            foreach (var (way, change) in new (string, Action)[]
+            {
+                ("opened", () => OpenExample(controller)),
+                ("seeded", () =>
+                {
+                    controller.Setup.SetFlaggedAcknowledged(true);
+                    Require(controller.Setup.SeedDesign() is not null, "fixture: the design is seeded: " + controller.Setup.ValidationError);
+                }),
+                ("closed", controller.CloseFoil)
+            })
+            {
+                foreach (string typed in new[] { "0.75", "abc" })
+                {
+                    if (way == "closed") OpenExample(controller);
+                    controller.Sweeps.NewOptimizationDraft();
+                    opt.Refresh();
+                    box.Text = typed;
+                    Flush();
+                    Require((controller.Sweeps.OptTipDeflectionLimit, controller.Sweeps.OptTipDeflectionInputError) is not (null, null), $"fixture: '{typed}' is taken");
+                    change();
+                    opt.Refresh();
+                    Flush();
+                    Require(controller.Sweeps is { OptTipDeflectionLimit: null, OptTipDeflectionInputError: null } && string.IsNullOrEmpty(box.Text),
+                        $"{way}, '{typed}' typed for the last wing: {controller.Sweeps.OptTipDeflectionLimit}, '{controller.Sweeps.OptTipDeflectionInputError}', field '{box.Text}'");
+                }
+            }
         }
         finally
         {

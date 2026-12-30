@@ -67,7 +67,8 @@ dihedral leave 0.4744374699712189 % bit-equal; leading gives 0.549 %, trailing 0
 | a limit that the starting wing passes over | the run ends before the search, with words; nothing is evaluated or stored | nothing |
 | zero, a negative value or not a number | refused, `OPT-STIFFNESS-LIMIT-RANGE` | nothing |
 
-No default, no hint and no filled-in value exists. An empty field stays empty. The starting wing's own value in the same
+No default, no hint and no filled-in value exists. An empty field stays empty. A typed limit is an absolute number for one wing, so
+the field is emptied when a project is opened, closed or seeded. The starting wing's own value in the same
 estimate is a measurement. It is shown only after a person has stated a limit, and never in the field.
 
 **No upper bound.** Any bound would be a number that the engine proposes, and no standard gives one. A high limit may
@@ -136,8 +137,9 @@ One optional member at the end of `OptimizationDefinition`, written by `BuildPre
   `dihedral`. That predicate is one function in `OptimizationRecords`; `OptimizationValidator.IsStiffnessScreened` calls
   it and holds no copy. If the engine later screens other channels, that is a new value of `basis`, and this check keeps
   reading the old records.
-- **An absent member reads "not recorded"** when a screened channel is free. It is never read as the relative floor and
-  never filled in.
+- **An absent member is never filled in.** Its stored rule reads "not-recorded" when a screened channel is free. The words
+  follow section 4: with a stiffness code they state the relative floor, inferred from that code (row 5); without one they
+  say "not recorded" (row 6).
 - **An older record that is queued and not yet run** has no member. This build does not run it when a screened channel is
   free: it refuses with `OPT-STIFFNESS-RULE-MISSING` and asks for a new version. So no run of this build is without its
   rule, and no record changes its words by being run. Its definition is immutable and is not rewritten.
@@ -194,6 +196,9 @@ running text use the rule of the definition being made. The rows are tried in th
 | 5 | no member, with a stiffness code | relative floor, inferred from the code | COPY-2161 |
 | 6 | no member | not recorded | COPY-2164 |
 
+In row 3, a limit stated for another construction or laminate than the engine sizes has no meaning in this build. None of its
+words stand; COPY-2180 takes their place.
+
 Row 5 keeps the inference of OP r2a, because COPY-2164 would be false there: every build that wrote such a code with no
 member applied the relative floor. The stored rule that `inspect` shows is "not-recorded" for rows 1, 5 and 6.
 
@@ -212,13 +217,14 @@ would be false, so they take the rule too; the preview takes it from the draft. 
 in a candidate is not rewritten. The text stored in the `ProvenanceSummary` of a candidate names the rule and never holds
 the value of the limit (COPY-2178). A surface that shows `{L}` reads it from the member.
 
-**The banner.** `OptimizationLastBanner` carries the words of the last run, and the run line prefers it. It is cleared
-when another record is selected, so that the words of one run do not stand beside another.
+**The banner and the progress.** The run line prefers the words of the last action, and during a run those of the run. Both
+carry the id of their record and are shown only while that record is the selected one. A person can look at another record
+during a run and then sees that record's own words.
 
 ## 5. The count of refused designs
 
 One function derives two numbers from the stored codes: `OPT-STIFFNESS-DEFLECTION` (over the rule) and `STIFFNESS-*`
-(could not be sized). It replaces the one sum at `OptimizationService.cs:25-29`.
+(could not be sized). A deflection that is not a finite number is `STIFFNESS-NONFINITE`: not sized, and not softer. It replaces the one sum at `OptimizationService.cs:25-29`.
 
 | Surface | Shows |
 |---|---|
@@ -239,7 +245,7 @@ decimal that does not. `{code}` is the sizing code.
 
 | COPY | Text |
 |---|---|
-| 2165 | Stiffness limit: a design that bends more than {L} % of the semispan at the tip is not returned (beam estimate: solid section, standard unidirectional carbon, a fixed load of {N} N spread as an ellipse). The starting wing bends {S} % in the same estimate. A person gave this limit for the run; the tool did not choose it and does not judge it. It replaces the comparison with the starting wing, so a design may bend more than the starting wing. |
+| 2165 | Stiffness limit: a design that bends more than {L} % of the semispan at the tip is not returned (beam estimate: solid section, standard unidirectional carbon, a fixed load of {N} N spread as an ellipse). The starting wing bends {S} % in the same estimate. A person gave this limit for the run; the tool did not choose it and does not judge it. It replaces the comparison with the starting wing, so a design may bend more than the starting wing. A high limit may exclude no design. Individual sections may become thinner even when tip deflection stays unchanged. |
 | 2178 | COPY-2166 without "of {L} % of the semispan"; only in the stored text of a candidate |
 | 2179 | This optimization was queued by an older version and does not record its stiffness rule. Queue it again as a new optimization to run it. |
 | 2180 | This optimization states its stiffness limit for {construction} in {laminate}. This version sizes only monolithic_spar in ud-sm-carbon-135, so it does not run it. |

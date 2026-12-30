@@ -35,6 +35,8 @@ public static class StiffnessScreen
     public const string RuleMissingCode = "OPT-STIFFNESS-RULE-MISSING";
     /// <summary>The stored limit was stated for a construction or a laminate that this build does not size.</summary>
     public const string BasisCode = "OPT-STIFFNESS-BASIS";
+    /// <summary>The sizing gave no finite deflection: the wing has no size to compare, so it is not sized rather than softer.</summary>
+    public const string NonFiniteCode = "STIFFNESS-NONFINITE";
 
     // With the relative floor, load and modulus cancel: both wings have the same. A stated limit has its meaning only with them, so its
     // stored rule names them. A change here, or in the load of Spec, is a new value of the stored basis.
@@ -92,9 +94,13 @@ public static class StiffnessScreen
                 throw new ContractError(RuleMissingCode, OptimizationCopy.StiffnessRuleMissingRefusal);
             return;
         }
-        if (rule.Rule == OptimizationRecords.StiffnessStatedLimit && (rule.Construction != Construction || rule.LaminateId != LaminateId))
+        if (IsOfAnotherWing(rule))
             throw new ContractError(BasisCode, OptimizationCopy.StiffnessBasisRefusal(rule));
     }
+
+    /// <summary>The limit was stated for a construction or a laminate that this build does not size, so its value means nothing here.</summary>
+    internal static bool IsOfAnotherWing(OptimizationStiffnessRule rule) =>
+        rule.Rule == OptimizationRecords.StiffnessStatedLimit && (rule.Construction != Construction || rule.LaminateId != LaminateId);
 
     internal static double LoadN(IReadOnlyList<OptimizationOperatingPoint> points) => points.Max(p => p.RequiredLoadN);
 
@@ -104,14 +110,18 @@ public static class StiffnessScreen
         Func<byte[], StiffnessSpecInput, StiffnessSizingResult> size)
     {
         var spec = new StiffnessSpecInput(Construction, LaminateId, 0.0, LoadN(points));
-        try { return (size(source, spec).OneG.TipDeflectionPercentSemispan, null); }
+        try
+        {
+            double percent = size(source, spec).OneG.TipDeflectionPercentSemispan;
+            return double.IsFinite(percent) ? (percent, null) : (null, NonFiniteCode);
+        }
         catch (ContractError ex) { return (null, ex.Code); }
     }
 
     /// <summary>The starting wing's own value for a stored stated limit, derived from the pinned source; null when it cannot be derived.</summary>
     internal static double? StartPercent(OptimizationExperiment record, Func<string, byte[]?>? sourceOf)
     {
-        if (Read(record) is not { Stored: { Construction: Construction, LaminateId: LaminateId }, State: StiffnessScreenState.StatedLimit }) return null;
+        if (Read(record) is not { Stored: { } rule, State: StiffnessScreenState.StatedLimit } || IsOfAnotherWing(rule)) return null;
         return sourceOf?.Invoke(record.Definition.DesignRef.AcceptedId) is { } source
             ? TipDeflection(source, record.Definition.OperatingPoints, StiffnessSizingEngine.Evaluate).Percent
             : null;

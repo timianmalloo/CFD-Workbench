@@ -399,14 +399,14 @@ public static class OptimizationValidator
         // 7c. FR-204: a starting wing that cannot be sized, or that is over the stated limit, is refused here and not queued.
         if (stiffnessRule is not null)
         {
-            var (start, sizingCode) = StiffnessScreen.TipDeflection(snap.Source, request.OperatingPoints, size);
+            var (sized, sizingCode) = StiffnessScreen.TipDeflection(snap.Source, request.OperatingPoints, size);
             if (sizingCode is not null)
                 return Refused(sizingCode, OptimizationCopy.StartingWingNotSizedRefusal(sizingCode, statedLimit is not null));
-            if (statedLimit is { } limit)
+            if (statedLimit is { } limit && sized is { } start)
             {
-                if (!(start <= limit))
-                    return Refused(StiffnessScreen.LimitStartCode, OptimizationCopy.StartingWingOverLimitRefusal(start!.Value, limit, StiffnessScreen.LoadN(request.OperatingPoints)));
-                tierNote = $"{tierNote} {OptimizationCopy.LimitPreviewStatement(start.Value, limit, hasUnfrozenThickness)}";
+                if (start > limit)
+                    return Refused(StiffnessScreen.LimitStartCode, OptimizationCopy.StartingWingOverLimitRefusal(start, limit, StiffnessScreen.LoadN(request.OperatingPoints)));
+                tierNote = $"{tierNote} {OptimizationCopy.LimitPreviewStatement(start, limit, hasUnfrozenThickness)}";
             }
         }
 

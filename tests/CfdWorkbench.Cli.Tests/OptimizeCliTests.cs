@@ -131,6 +131,14 @@ internal static class OptimizeCliTests
             Require(record.GetProperty("integrity").GetString() == "Intact" && record.GetProperty("stiffnessRule").GetProperty("rule").GetString() == "not-recorded", $"the older record stores no rule: {record}");
             var counts = record.GetProperty("stiffnessRefusals");
             Require(counts.GetProperty("overRule").GetInt32() == 2 && counts.GetProperty("notSized").GetInt32() == 1, $"two softer and one not sized: {counts}");
+
+            // Twist alone was free in this older record: no rule was due, so it reads "none" and has no count.
+            File.Copy(Path.Combine("tests", "CfdWorkbench.Core.Tests", "Fixtures", "optimization", "vlm-checked-rung.cfdw"), path, overwrite: true);
+            var twist = new StringWriter();
+            Require(await Cli.RunAsync(["inspect", path, "--optimizations"], twist, CancellationToken.None, null) == 0, $"inspect: {twist}");
+            using var twistDoc = JsonDocument.Parse(twist.ToString());
+            var none = twistDoc.RootElement.GetProperty("optimizations")[0];
+            Require(none.GetProperty("stiffnessRule").GetProperty("rule").GetString() == "none" && none.GetProperty("stiffnessRefusals").ValueKind == JsonValueKind.Null, $"no screen was due: {none}");
         }
         finally { File.Delete(path); }
     }

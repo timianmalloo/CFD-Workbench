@@ -365,7 +365,7 @@ public partial class OptimizeWorkspaceView : UserControl
 
     /// <summary>Shows the rows and returns the index of <paramref name="selected"/>, or -1. Rows that did not change stay: a choice in the
     /// picker comes back here while the picker is still raising it, and a list that is emptied then throws.</summary>
-    private static int FillPicker(ComboBox picker, IReadOnlyList<(string Text, string Id)> rows, string? selected)
+    internal static int FillPicker(ComboBox picker, IReadOnlyList<(string Text, string Id)> rows, string? selected)
     {
         if (!picker.Items.OfType<ComboBoxItem>().Select(i => ((string)i.Content!, (string)i.Tag!)).SequenceEqual(rows))
         {
@@ -471,8 +471,8 @@ public partial class OptimizeWorkspaceView : UserControl
             int done = exp.Evaluations.Count;
             int max = Math.Max(1, exp.Definition.MaxEvaluations);
             OptRunProgressBar.Value = Math.Clamp(100.0 * done / max, 0.0, 100.0);
-            OptRunStatusText.Text = running
-                ? (controller.OptLiveProgress?.Message ?? "Running…")
+            OptRunStatusText.Text = controller.RunningOptimizationId == exp.Id
+                ? (controller.OptLiveProgress is { } progress && progress.ExperimentId == exp.Id ? progress.Message : "Running…")
                 : (controller.OptimizationLastBanner ?? $"{done} evaluations · {exp.Evaluations.Count(e => e.Feasible)} feasible · {exp.Candidates.Count} Pareto candidates" +
                     (OptimizationCopy.NotJudgedStatement(exp) is { } notJudged ? $". {notJudged}" : ""));
         }

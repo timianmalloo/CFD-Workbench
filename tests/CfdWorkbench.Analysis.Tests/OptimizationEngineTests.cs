@@ -453,8 +453,8 @@ internal static class OptimizationEngineTests
         Require(ofBaseline == 1 && ofDesigns > 1, $"starting wing sized {ofBaseline} times beside {ofDesigns} designs");
     }
 
-    /// <summary>FR-204. A deflection that is not a number compares as neither softer nor stiffer: the design is refused, whether it
-    /// is the design's or the starting wing's.</summary>
+    /// <summary>FR-204. A deflection that is not a number is no size: the design is refused as not sized and not as softer, whether it is the
+    /// design's or the starting wing's.</summary>
     private static void T_Fr204_NotANumber()
     {
         using var session = new AuthoringSession();
@@ -463,7 +463,7 @@ internal static class OptimizationEngineTests
         var definition = FreeThickness(session, method);
         byte[] baseline = session.Snapshot().Source;
         var values = ThicknessAt(definition, v => v.BaselineValue);
-        foreach (bool ofBaseline in new[] { false, true })
+        foreach (var (ofBaseline, value) in new[] { (false, double.NaN), (true, double.NaN), (false, double.PositiveInfinity) })
         {
             var engine = new OptimizationEngine(method)
             {
@@ -471,12 +471,14 @@ internal static class OptimizationEngineTests
                 {
                     var sized = StiffnessSizingEngine.Evaluate(bytes, spec);
                     return ReferenceEquals(bytes, baseline) == ofBaseline
-                        ? sized with { OneG = sized.OneG with { TipDeflectionPercentSemispan = double.NaN } } : sized;
+                        ? sized with { OneG = sized.OneG with { TipDeflectionPercentSemispan = value } } : sized;
                 }
             };
             var (eval, _) = engine.EvaluateVector(1, baseline, definition, values, null, null, null);
-            Require(!eval.Feasible && eval.RefusalCode == "OPT-STIFFNESS-DEFLECTION",
-                $"{(ofBaseline ? "the starting wing's" : "the design's")} deflection is not a number: feasible {eval.Feasible}, {eval.RefusalCode}");
+            Require(!eval.Feasible && eval.RefusalCode == "STIFFNESS-NONFINITE",
+                $"{(ofBaseline ? "the starting wing's" : "the design's")} deflection is {value}: feasible {eval.Feasible}, {eval.RefusalCode}");
+            var count = StiffnessScreen.Count(WithRule(StoredRun(SweepRecords.TierEstimator, null, eval.RefusalCode), Floor));
+            Require(count == new StiffnessRefusals(0, 1), $"it is counted as not sized: {count}");
         }
     }
 
@@ -827,6 +829,9 @@ internal static class OptimizationEngineTests
         var limited = definition with { StiffnessRule = Limit(limit) };
         var (refused, _) = engine.EvaluateVector(1, baseline, limited, thicker, null, null, null);
         Require(!refused.Feasible && refused.RefusalCode == "OPT-STIFFNESS-DEFLECTION", $"the limit refuses it: {refused.Feasible}, {refused.RefusalCode}");
+        // A design is held to the limit with no slack: its own value admits it, the next smaller number does not.
+        string? At(double exact) => engine.EvaluateVector(1, baseline, definition with { StiffnessRule = Limit(exact) }, thicker, null, null, null).Evaluation.RefusalCode;
+        Require(At(d) is null && At(Math.BitDecrement(d)) == "OPT-STIFFNESS-DEFLECTION", $"to the last bit: {At(d)}, {At(Math.BitDecrement(d))}");
 
         int evaluated = 0;
         try
@@ -868,7 +873,8 @@ internal static class OptimizationEngineTests
     }
 
     /// <summary>OP r2b check 6. The goal seeker's stored value for a wing is the one that the optimizer compares with a limit, to the last
-    /// bit, for one load and one laminate.</summary>
+    /// bit, for one load and one laminate. Twist alone is free here, so this check also holds that a stated limit applies whatever is
+    /// free.</summary>
     private static void T_Fr204_OneValue()
     {
         var brief = WingBriefCompiler.Compile(new WingBriefRequest("downwind", 1050.0, null, null, [9.5, 14.0, 19.5], 0.45, 1.10, 0.106));
@@ -951,11 +957,19 @@ internal static class OptimizationEngineTests
         Require(TaperedPreview(other, method, 0.5).TierEnvelopeNote.EndsWith("A design may bend up to the limit.", StringComparison.Ordinal), "with thickness frozen nothing is said of it");
 
         var queued = new OptimizationService(session, method).Queue(preview, "words");
-        string Words(string start) => $" Stiffness limit: a design that bends more than 0.5 % of the semispan at the tip is not returned (beam estimate: solid section, standard unidirectional carbon, a fixed load of 882.9 N spread as an ellipse). {start} A person gave this limit for the run; the tool did not choose it and does not judge it. It replaces the comparison with the starting wing, so a design may bend more than the starting wing. Structure: not assessed.";
+        string Words(string start) => $" Stiffness limit: a design that bends more than 0.5 % of the semispan at the tip is not returned (beam estimate: solid section, standard unidirectional carbon, a fixed load of 882.9 N spread as an ellipse). {start} A person gave this limit for the run; the tool did not choose it and does not judge it. It replaces the comparison with the starting wing, so a design may bend more than the starting wing. A high limit may exclude no design. Individual sections may become thinner even when tip deflection stays unchanged. Structure: not assessed.";
         string basis = OptimizationProjection.BuildPareto(queued, null, session.AcceptedSourceOf).BasisNote;
         Require(basis.EndsWith(Words("The starting wing bends 0.09 % in the same estimate."), StringComparison.Ordinal), $"the basis note: '{basis}'");
         string without = OptimizationProjection.BuildPareto(queued, null, _ => null).BasisNote;
         Require(without.EndsWith(Words("The starting wing's value in this estimate is not recorded."), StringComparison.Ordinal), $"no source, no value: '{without}'");
+
+        // A limit stated for another laminate has no meaning here, so none of its words stand: neither in the basis note nor in the run line.
+        var glass = WithRule(queued, Limit(0.5) with { LaminateId = "e-glass-40" });
+        const string other40 = "This optimization states its stiffness limit for monolithic_spar in e-glass-40. This version sizes only monolithic_spar in ud-sm-carbon-135, so it does not run it.";
+        string foreign = OptimizationProjection.BuildPareto(glass, null, session.AcceptedSourceOf).BasisNote;
+        Require(foreign.EndsWith($" {other40} Structure: not assessed.", StringComparison.Ordinal) && !foreign.Contains("standard unidirectional carbon", StringComparison.Ordinal), $"another laminate: '{foreign}'");
+        string? line = OptimizationCopy.NotJudgedStatement(glass);
+        Require(line == $"{OptimizationCopy.BendingNotJudgedStatement} {other40}", $"and in the run line: '{line}'");
 
         string Shown(double start, double limit) => OptimizationCopy.LimitPreviewStatement(start, limit, false).Split(' ')[4];
         foreach (var (start, limit, shown) in new[] { (1.4811290080069264, 2.0, "1.49"), (1.48, 2.0, "1.48"), (1.10, 1.10, "1.10"), (1.4811290080069264, 1.485, "1.482"), (0.0012, 2.0, "0.01") })
