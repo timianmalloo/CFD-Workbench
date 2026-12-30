@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T12:34:40Z",
+  "generated": "2026-12-30T13:05:11Z",
   "audit": [
     {
       "actor": null,
@@ -59822,6 +59822,31 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB3GVYPSY6JMBJ3XHRKX3C58",
+      "shortname": "gv-r3f-join-tools-under-load",
+      "datetime": "2026-12-30T13:05:11Z",
+      "session": "gv-r3f-3",
+      "prompt": "Finish round GV r3f: items 1, 4 and 5 of section 1, the defect classes, the join runs the self-test of join-ring.sh; Ruling 413 D9, D11, D12 rows",
+      "summary": "One load counter with resampling; run-tests.sh, join-ring.sh and readiness-ring.sh refuse a start from a worktree under JOIN-HOLD; readiness prints the recovery text; join-ring self-test 45 rows in about 30 s, wired into join.json; FR-348 to FR-350.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "tools/join-ring.sh",
+        "docs/coordination/join.json"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The join tools fail safely under load",
+      "done_when": "Each item red first and green after, a planted fault stops the join at step 4, gates green",
+      "tier": "T1",
+      "fan_out": 0,
+      "started_at": "2026-12-30T12:39:48Z",
+      "duration_seconds": 1523.0
     }
   ],
   "changes": [
@@ -65955,6 +65980,24 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01MB3A36WTQSF36V1RN3YQ1WFM",
       "session": "astra-owner-1230"
+    },
+    {
+      "id": "mail-01MB3F546QWD4V5P0GF9M4YEST",
+      "ts": "2026-12-30T12:35:15Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3F54654D2M5QABJVQRD3MY",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3FWX2A1CSF8HFKWZR257B3",
+      "ts": "2026-12-30T12:48:14Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3F54654D2M5QABJVQRD3MY",
+      "session": "fable-owner-8w"
     }
   ]
 };
