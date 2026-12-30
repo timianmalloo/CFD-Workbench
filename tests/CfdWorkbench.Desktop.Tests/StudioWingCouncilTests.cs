@@ -69,8 +69,8 @@ public static class StudioWingCouncilTests
         foreach (string act in new[] { "/wing run --taper 0.3", "/wing --discipline surf --mass-kg 80 --speeds-kn 9,14,19", "/wing council --discipline surf --mass-kg 80" })
             DesktopChecks.Check("StudioDesktop_WingCouncil_NumbersKeepTheWords_" + act[1..].Replace(' ', '_'), () => CheckNumbersKeepWords(act));
         DesktopChecks.Check("StudioDesktop_WingCouncil_NumbersKeepTheWords_brief_and_strategize", CheckBriefByFlagsKeepsWords);
-        foreach (var (name, acts) in RestoredActs)
-            DesktopChecks.Check("StudioDesktop_WingCouncil_RestoredWords_After_" + name, () => CheckRestoredWordsAfter(acts));
+        foreach (var (name, starts, acts) in RestoredActs)
+            DesktopChecks.Check("StudioDesktop_WingCouncil_RestoredWords_After_" + name, () => CheckRestoredWordsAfter(starts, acts));
     }
 
     private const string WordsBrief = "  Design a downwind wing for an 85 kg rider with 11 kg kit, speeds 10, 16, 22 kn, max span 1050 mm, " +
@@ -121,33 +121,51 @@ public static class StudioWingCouncilTests
 
     private const string SlashWords = "90kg rider, span under 940 mm, round the leading tip corner";
     private const string OtherGoal = "Keep the moustache tip flip";
-    private static readonly (string Name, Action<WorkbenchController, StudioWorkspaceView> Acts)[] RestoredActs =
+    // Each act that touches the words, or that a reader of the stored turns could take for new words.
+    private static readonly (string Name, string Starts, Action<WorkbenchController, StudioWorkspaceView> Acts)[] RestoredActs =
     [
-        ("words_by_command", (_, studio) => Wait(studio.ExecuteCommandAsync("/wing brief " + SlashWords))),
-        ("numbers", (_, studio) =>
+        ("words_by_command", SlashWords, (_, _) => { }),
+        ("typed_words_on_an_open_wing", OpenWingWords, (_, studio) => Wait(studio.ExecuteCommandAsync(OpenWingWords))),
+        ("an_edit_of_the_open_wing", SlashWords, (_, studio) => Wait(studio.ExecuteCommandAsync("increase the span to 900 mm for a 70 kg rider"))),
+        ("numbers_by_brief", SlashWords, (_, studio) => Wait(studio.ExecuteCommandAsync("/wing brief --mass-kg 80"))),
+        ("numbers_by_run", SlashWords, (_, studio) => Wait(studio.ExecuteCommandAsync("/wing run --taper 0.3"))),
+        ("numbers_by_the_short_form", SlashWords, (_, studio) => Wait(studio.ExecuteCommandAsync("/wing --discipline surf --mass-kg 80"))),
+        ("the_structured_choice", SlashWords, (_, studio) => Wait(studio.ExecuteCommandAsync("/wing strategize --structured-only"))),
+        ("refused_words", SlashWords, (_, studio) => Require(!Wait(studio.ExecuteCommandAsync("/wing brief 80kg rider in sea water at -5 °C")).Succeeded, "Setup: refusal")),
+        ("new_words", "95kg rider, round the trailing tip corner", (_, studio) =>
         {
-            Wait(studio.ExecuteCommandAsync("/wing brief " + SlashWords));
+            Wait(studio.ExecuteCommandAsync("/wing brief 95kg rider, round the trailing tip corner"));
             Wait(studio.ExecuteCommandAsync("/wing brief --mass-kg 80"));
         }),
-        ("a_question", (_, studio) =>
+        ("a_question", SlashWords, (_, studio) => Wait(studio.ExecuteCommandAsync("what was the last decision"))),
+        ("a_clarification", SlashWords + "\nClarification (", (controller, studio) =>
         {
-            Wait(studio.ExecuteCommandAsync("/wing brief " + SlashWords));
-            Wait(studio.ExecuteCommandAsync("what was the last decision"));
+            studio.SetUxState(StudioUxState.Grilling);
+            StudioDesktopTests.WaitIdle(controller, studio);
+            Wait(studio.ExecuteCommandAsync("soft and playful, 12 kn"));
+            studio.SetUxState(StudioUxState.Candidate);
         }),
-        ("another_goal", (controller, studio) =>
+        ("another_goal", SlashWords + "\n\nAdditional designer goal/criterion override:\n" + OtherGoal, (controller, studio) =>
         {
-            Wait(studio.ExecuteCommandAsync("/wing brief " + SlashWords));
             Wait(studio.ExecuteCommandAsync("/grill"));
             StudioDesktopTests.WaitIdle(controller, studio);
             Need<TextBox>(studio, "GrillGlobalOtherInput").Text = OtherGoal;
             StudioDesktopTests.WaitIdle(controller, studio);
             Click(Need<Button>(studio, "GrillApplyRerunButton"));
             Wait(studio.ActiveAdjustment);
+        }),
+        ("a_project_from_before_the_words_were_stored", SlashWords, (controller, studio) =>
+        {
+            Wait(studio.ExecuteCommandAsync("what was the last decision"));
+            var session = controller.ActiveSession;
+            var stored = session.ReadStudioSession()!;
+            session.RecordStudioSession(StudioRecords.FinalizeSession(stored with { Turns = stored.Turns.Where(turn => turn.Kind != "brief-words").ToArray() }));
         })
     ];
+    private const string OpenWingWords = "85 kg rider with 9 kg kit, cruise at 15 kn";
 
     /// <summary>What the live session holds is what the reopened project holds, whatever came after the words.</summary>
-    private static void CheckRestoredWordsAfter(Action<WorkbenchController, StudioWorkspaceView> acts)
+    private static void CheckRestoredWordsAfter(string starts, Action<WorkbenchController, StudioWorkspaceView> acts)
     {
         string folder = Directory.CreateTempSubdirectory("cfdw-words-").FullName;
         try
@@ -157,21 +175,29 @@ public static class StudioWingCouncilTests
             InGreenfieldStudio((controller, studio) =>
             {
                 Require(Wait(studio.ExecuteCommandAsync("/seed downwind")).Succeeded, "Setup: /seed");
+                Wait(studio.ExecuteCommandAsync("/wing brief " + SlashWords));
                 acts(controller, studio);
                 StudioDesktopTests.WaitIdle(controller, studio);
-                live = studio.ActiveWingBrief?.RawUserPrompt;
-                Require(live?.StartsWith(SlashWords, StringComparison.Ordinal) == true, $"Setup: the live words are {JsonSerializer.Serialize(live)}");
                 Equal("OK", Wait(controller.SaveAsync(path)).Code);
+                live = StandingWords(studio);
+                Require(live?.StartsWith(starts, StringComparison.Ordinal) == true, $"Setup: the live words are {JsonSerializer.Serialize(live)}");
             });
             InGreenfieldStudio((controller, studio) =>
             {
                 Require(Wait(controller.OpenAsync(path)) is OpenOutcome.Opened, "Setup: reopen");
                 studio.BindController(controller);
-                Require(Wait(studio.ExecuteCommandAsync("/wing brief")).Succeeded, "Setup: /wing brief");
-                Equal(live, studio.ActiveWingBrief?.RawUserPrompt);
+                string? reopened = StandingWords(studio);
+                Require(live == reopened, $"live {JsonSerializer.Serialize(live)}, reopened {JsonSerializer.Serialize(reopened)}");
             });
         }
         finally { Directory.Delete(folder, recursive: true); }
+
+        // The words that the next council would get.
+        static string? StandingWords(StudioWorkspaceView studio)
+        {
+            Require(Wait(studio.ExecuteCommandAsync("/wing brief")).Succeeded, "Setup: /wing brief");
+            return studio.ActiveWingBrief?.RawUserPrompt;
+        }
     }
 
     private static void CheckDesignerTextNeverRunsRecipeLoop() => InGreenfieldStudio((controller, studio) =>
