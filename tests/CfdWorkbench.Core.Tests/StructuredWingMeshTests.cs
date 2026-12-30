@@ -21,7 +21,9 @@ internal static class StructuredWingMeshTests
         Check("SolverLauncher_MpiRun_ThroughOpenFoamWrapper", Launcher);
         Check("StructuredWingMesh_Write_StopsInsideAFile_WhenCancelled", WriteCancelled);
         Check("StructuredWingMesh_CheckMeshLog_EveryFailedCheckKeepsItsName", FailedCheckNames);
-        Check("StructuredWingMesh_ContentHash_ChangesWithOneMovedNode_NotWithItsLastDigit", ContentHashSensitivity);
+        Check("StructuredWingMesh_PinInstrumentSelfTest_ContentHash_SeesOneMovedNode_NotItsLastDigit", ContentHashSensitivity);
+        Check("StructuredWingMesh_PinRows_AreTheOnesSealedAtThisRevision", PinRowsSealed);
+        Check("StructuredWingMesh_EverySettableOption_ReachesTheMesherAndTheMeshHash", SettableOptions);
         Check("StructuredWingMesh_Example_PassesCheckMeshGeometryLimits_OpenFoamDefinitions", () => Quality("example", null));
         Check("StructuredWingMeshRefined_1_15_PassesCheckMeshGeometryLimits", () => Quality("example refined 1.15", 1.15));
         Check("StructuredWingMeshRefined_1_3225_PassesCheckMeshGeometryLimits", () => Quality("example refined 1.3225", 1.3225));
@@ -32,9 +34,10 @@ internal static class StructuredWingMeshTests
         Check("StructuredWingMesh_ThinLayerAbove25Knots_TaperedWing_PassesCheckMeshGeometryLimits", () => Quality("long root thin", null, Wing(200, 100, 60, 0, 0.12), Thin));
         Check("StructuredWingMesh_ThinnerLayerAbove30Knots_PassesCheckMeshGeometryLimits", () => Quality("example thinner", null, firstCell: StructuredWingMesh.ThinnerFirstLayerHeightMeters));
         Check("StructuredWingMesh_ThinnerLayerAbove30Knots_TaperedWing_PassesCheckMeshGeometryLimits", () => Quality("long root thinner", null, Wing(200, 100, 60, 0, 0.12), StructuredWingMesh.ThinnerFirstLayerHeightMeters));
-        if (MeshSurvey.Cells is { Length: > 0 } survey)
+        if (MeshSurvey.Cells is { Length: > 0 } survey && !StructuredWingMeshDeterminantTests.Asked)
             Check("StructuredWingMesh_Survey_OptIn", () => Survey(survey, MeshSurvey.Wings, MeshSurvey.Seed));
         else Console.WriteLine("SKIP StructuredWingMesh_Survey_OptIn set CFDW_MESH_SURVEY to the first cells in um (mesh only, needs its own machine window)");
+        StructuredWingMeshDeterminantTests.Run();
         Check("StructuredWingMesh_FirstLayerHeight_StandardTo25KnotsAt15C_ThinnerAbove", FirstLayerHeight);
         Check("StructuredWingMesh_DerivedSettings_Pinned_IdentityAt125AndAbove", DerivedSettings);
         Check("StructuredWingMesh_DerivedSettings_PoleFanArc_Pinned_IdentityAt125AndAbove", PoleFanArc);
@@ -44,6 +47,11 @@ internal static class StructuredWingMeshTests
         Check("StructuredWingMesh_NarrowTipOptions_IdentityAbove48Mm_BoundedTeAndCoreBelow", NarrowTipOptionsIdentityAndBounds);
         Check("StructuredWingMesh_HighTaperCornerRoundedTip_Foil1_PassesCheckMeshAndMeshGate", HighTaperCornerRoundedTipFoil1);
         Check("StructuredWingMesh_SculptedGullCornerTip_UserFoilR37_PassesCheckMeshAndMeshGate", SculptedGullCornerTipUserFoilR37);
+        // The settings only the command line reaches, and an adapted tip at 26 to 30 knots: pinned, not held to the limits.
+        Check("StructuredWingMesh_FirstCellOption_Under1_15um_Pinned", () => Pinned("example 1.00 um", StructuredWingMesh.Build(Example(), StructuredWingMesh.FinestFirstLayerHeightMeters, new DomainExtents())));
+        Check("StructuredWingMesh_StudyOptions_Together_Pinned", () => Pinned("example study options", StructuredWingMesh.Build(Example(), 1.4e-6, new DomainExtents() with { VerticalChords = 24 }, StudyOptions)));
+        Check("StructuredWingMesh_AdaptedTip_Refined1_15_Pinned", () => Pinned("FOILR37 refined 1.15", StructuredWingMesh.Build(System.Text.Encoding.UTF8.GetBytes(FoilR37PressureRecoveryGullSurfCarver), 1.4e-6, new DomainExtents(), new StructuredWingMesh.Options().Refined(1.15))));
+        Check("StructuredWingMesh_AdaptedTip_ThinCell_Pinned", () => Pinned("FOILR37 thin", StructuredWingMesh.Build(System.Text.Encoding.UTF8.GetBytes(FoilR37PressureRecoveryGullSurfCarver), Thin, new DomainExtents())));
     }
 
     private static void Equal<T>(T expected, T actual, string what)
@@ -477,7 +485,7 @@ internal static class StructuredWingMeshTests
         Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, StructuredWingMesh.FirstLayerHeightFor(thinMax * (1 + 1e-9), 1.0), "just above it");
         True(StructuredWingMesh.ThinnerFirstLayerHeightMeters < 1.25e-6, $"the thinner cell {StructuredWingMesh.ThinnerFirstLayerHeightMeters:R} is under the thin one");
         Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, At(25, SaltNu25), "25 knots in 25 C salt");
-        // Ruling 363 §2.3: operating-point sizing caps at ThinnerFirstLayerHeightMeters (1.15 um, 16/32 survey coverage) paired with
+        // Ruling 363 §2.3: operating-point sizing caps at ThinnerFirstLayerHeightMeters (1.15 um, for its survey coverage: <c>SurveyPasses</c>) paired with
         // SpaldingAllYPlus, while explicit 1.00 um mesher support (FinestFirstLayerHeightMeters) stays intact for direct mesher probes.
         Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, At(30, SaltNu20), "30 knots in 20 C salt capped at 1.15 um");
         Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, At(25, FreshNu25), "25 knots in 25 C fresh capped at 1.15 um");
@@ -532,7 +540,62 @@ internal static class StructuredWingMeshTests
         ["FOIL1"] = (5, 5881051, 17428828, 5774063, 1370580.007119164, 3679892.6927190633, -118732.42420746027, 7916727.7084484715, 0.75603434282948, "dd3a0f6d6bb6ef616f7f09df35310a9ac29e87d2f547429e090e43b40fb3079a"),
         ["FOILR37"] = (5, 5880926, 17428327, 5773874, 1111983.7349542652, 3635154.808115013, -133579.47320196737, 6877879.786799765, 0.2512085451498933, "0bd1beba71da3b735b1abeb3da94c8acbff6ced1ff9af8517124b8cf3fd84235"),
         ["FOILR37-115"] = (5, 7721365, 22895453, 7587235, 1393663.5855677638, 4963156.870272297, -172525.62312767465, 9491954.1279272, 0.5564581030416775, "2f10e5ca1e7ad9c76ed6304d74cc1af8deb32d031c4d20cb33595ca70e85a754"),
+        // Settings the command line reaches (--first-cell, the study options, --refine) and the thin cell on an adapted tip: identity only.
+        ["example 1.00 um"] = (5, 7827982, 23202889, 7687622, 1418228.9613690875, 3629333.8919370156, 12883.781078071968, 6411651.14647177, 0.4415832974218574, "db8ac3f0d67dd90bcfebe3b3cceb6ba46aa3a8de7915695424382b257bf1fe5a"),
+        ["example study options"] = (5, 5308820, 15726172, 5208830, 997905.563507331, 2500613.615737991, 9516.867975721652, 5274294.209770389, 0.8184711652652368, "bfd5db739190ad626cd097637c97c26d9cf24a1a39faa1539cec22c8e59fbdc6"),
+        ["FOILR37 refined 1.15"] = (5, 8849687, 26268270, 8709486, 1661367.9813222743, 5134541.282993517, -198454.21211996567, 9429698.950677907, 0.6524530384122045, "3b8a79a09515485fa2f1b59c790ae6426436b554f96b9cd28c54e9191a3b335e"),
+        ["FOILR37 thin"] = (5, 6855273, 20322990, 6734040, 1264226.0689564934, 4239515.731651367, -153809.26695248706, 8008325.032718129, 0.40713631928156246, "219a00438770f93dd1f1729fa8433fdad9254e3a120da9c845248d144d5ed8ac"),
     };
+
+    /// <summary>
+    /// The pin rows' own SHA-256 at each revision. A renewed row fails here until this is edited too. When a node moved, bump
+    /// StructuredWingMesh.Revision and add its line; never edit a line because a mesh changed. Only a new pin, or a renewed rounding edge
+    /// on an unmoved mesh, renews the present revision's line, and the commit says which.
+    /// </summary>
+    private static readonly Dictionary<int, string> PinSeals = new()
+    {
+        [5] = "7b587f32cbbd1ff0aa8fa25f3d0d71e1d787c54e921a9a074cd11a4be6babd1c",
+    };
+
+    private static void PinRowsSealed()
+    {
+        string rows = string.Join('\n', NodePins.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => FormattableString.Invariant(
+            $"{p.Key}|{p.Value.Revision}|{p.Value.Points}|{p.Value.Faces}|{p.Value.Cells}|{p.Value.X:R}|{p.Value.Y:R}|{p.Value.Z:R}|{p.Value.Squares:R}|{p.Value.Edge:R}|{p.Value.Hash}")));
+        string now = Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(rows)));
+        True(PinSeals.GetValueOrDefault(StructuredWingMesh.Revision) == now,
+            $"the pin rows are not the ones sealed at revision {StructuredWingMesh.Revision}. If a node moved, bump StructuredWingMesh.Revision and seal the new rows under it. Now: {now}");
+    }
+
+    /// <summary>The study options of FR-063 and FR-064 together (docs/proof/fr057-structured-wing): each one moves nodes.</summary>
+    private static readonly StructuredWingMesh.Options StudyOptions = new()
+    {
+        FarFieldCells = 20, CoreCells = 22, TipStationSpacingMeters = 1e-5, BeyondTipLayerAspect = 65, BeyondTipMaxSpacingMeters = 0.1
+    };
+
+    /// <summary>Two cases whose meshes differ never share a mesh hash: every setting written for the mesher is in it. A setting added to either record is checked without an edit here.</summary>
+    private static void SettableOptions()
+    {
+        var model = Model();
+        string dict = StructuredCase.BuildDict(model), hash = model.ComputeMeshHash();
+        void Changes(string what, TypedCaseModel changed)
+        {
+            True(StructuredCase.BuildDict(changed) != dict, $"{what} does not reach the mesher");
+            True(changed.ComputeMeshHash() != hash, $"{what} moves nodes and keeps the mesh hash");
+        }
+        Changes("the first cell", model with { Mesh = model.EffectiveMesh with { FirstLayerHeightMeters = 1.41e-6 } });
+        foreach (var option in typeof(DomainExtents).GetProperties())
+        {
+            var domain = model.EffectiveDomain with { };
+            option.SetValue(domain, (double)option.GetValue(domain)! + 1);
+            Changes(option.Name, model with { Domain = domain });
+        }
+        foreach (var option in typeof(StructuredGridStudy).GetProperties())
+        {
+            var study = new StructuredGridStudy();
+            option.SetValue(study, option.PropertyType == typeof(int?) ? (object)21 : 1.1);
+            Changes(option.Name, model with { Mesh = model.EffectiveMesh with { Study = study } });
+        }
+    }
 
     private static void Quality(string pin, double? refinement, byte[]? wingSource = null, double firstCell = 1.4e-6)
     {
@@ -564,6 +627,7 @@ internal static class StructuredWingMeshTests
         }
         if (!NodePins.TryGetValue(pin, out var held)) throw Refused($"no node pin for '{pin}' yet.");
         bool Same(double a, double b) => Math.Abs(a - b) <= 1e-10 * held.Squares;
+        StructuredWingMeshDeterminantTests.Report(pin, mesh);
         var (hash, margin) = ContentHash(mesh, held.Edge);
         Console.WriteLine(FormattableString.Invariant($"MESH-PIN {pin}: revision {now.Revision}, points {now.Points}, faces {now.Faces}, cells {now.Cells}, hash {hash[..16]}, margin {margin:0.0E0} m"));
         if ((now.Revision, now.Points, now.Faces, now.Cells) != (held.Revision, held.Points, held.Faces, held.Cells) || !Same(now.X, held.X) || !Same(now.Y, held.Y)
@@ -574,9 +638,14 @@ internal static class StructuredWingMeshTests
     }
 
     /// <summary>
-    /// The content hash (FR-201) rounds each coordinate to 1 um, under half of the thinnest first cell. x64 and ARM64 differ by up to
-    /// 1.1e-15 m in a coordinate (five fixtures built on both, 2026-12-29), so a coordinate that close to a rounding edge would hash
-    /// differently. Each pin therefore puts the edges in the widest gap its own coordinates leave (<see cref="WidestGapEdge"/>), and the
+    /// The content hash (FR-201) rounds each coordinate down to a step of 1 um. That is not small beside a wall cell. The first cell is
+    /// twice the first-cell centre over the refinement (DerivedFor): 2.8 um as standard. At the tip's leading-edge corner the wing's is
+    /// TipEdgeLayerFraction x TipCornerLayerFraction = 0.7 x 0.6 of it: 1.18 um as standard, 0.97 um at the 1.15 um centre, and 0.89 um at
+    /// the 1.3225 refinement, the thinnest pinned and under one step. So the hash is sure to see one node moved by a whole step along an axis
+    /// (any move of 1.73 um or more, whatever its direction); a shorter one shows only where it crosses a rounding edge.
+    /// x64 and ARM64 differ by up to 1.1e-15 m in a coordinate (five fixtures, x64 emulated on ARM64, 2026-12-29; CI builds the pins on
+    /// both, but four pins are new and have not run in CI (Ruling 409, D3): "example 1.00 um", "example study options", "FOILR37 refined 1.15"
+    /// and "FOILR37 thin"), so a coordinate that close to a rounding edge would hash differently. Each pin therefore puts the edges in the widest gap its own coordinates leave (<see cref="WidestGapEdge"/>), and the
     /// check measures the distance to the nearest coordinate: at least <see cref="HashMargin"/>, 90 times that difference.
     /// </summary>
     private const double HashStepsPerMetre = 1e6, HashMargin = 1e-13;
@@ -653,6 +722,10 @@ internal static class StructuredWingMeshTests
         Equal("Boundary openness|Open cells|Number of non-orthogonality errors|Error in face pyramids|Error in face tets"
             + "|Cells with small determinant (< 0.001)|Concave cells (using face planes)",
             string.Join('|', OpenFoamMeshLog.ParseCheckMesh(log).FailedCheckNames!), "failed checks by name");
+        // v2512 writes "number of open cells 21" (a stored log), other versions "number of cells: 21"; read as no open cell, the gate's own row passed.
+        string stored = File.ReadAllText(Path.Combine(PlacementTests.RepoRoot(), "docs", "proof", "spike-03", "receipts", "20261004T165903Z-spike03r3-m1a-ar8", "log.checkMesh"));
+        Equal(21, OpenFoamMeshLog.ParseCheckMesh(stored).OpenCells, "open cells in the stored v2512 log");
+        Equal(318, OpenFoamMeshLog.ParseCheckMesh(log.Replace("number of open cells 318", "number of cells: 318", StringComparison.Ordinal)).OpenCells, "open cells in the older wording");
     }
 
     /// <summary>Every limit the mesh fails, not only the first: checkMesh's, two tripwires, and R3 as the gate measures it.</summary>
@@ -702,8 +775,8 @@ internal static class StructuredWingMeshTests
     /// centres in micrometres ("1.4,1.25,1.15"); <c>CFDW_MESH_SURVEY_WINGS</c> is "example,tapered" for the probe or a count of seeded
     /// random wings (default 32, seed <c>CFDW_MESH_SURVEY_SEED</c>, default 82). Random wings: root 100 to 200 mm, tip 50 to 120 mm and
     /// not above the root, sweep 0 to 80 mm, dihedral -25 to 0 mm, t/c 9 to 15 %, kept only when the product's geometry check certifies
-    /// them. One SURVEY line per wing and cell with every failed limit and the build and measure times, then a count per cell. It
-    /// measures; it asserts nothing about the counts.
+    /// them. One SURVEY line per wing and cell with every failed limit and the build and measure times, then a count per cell. For the
+    /// default 32 wings and seed the counts must be <see cref="SurveyPasses"/>: more or fewer wings through the gate is a changed mesher.
     /// </summary>
     // FR-082 option B, the lens's condition 4: (first cell, R, h1, beyond-tip quantum, cap corner fraction, far-step factor), from IEEE
     // doubles in the same operation order (.tmp-cfd/b-pins.py at the time), compared exactly; and j1 before its ceiling at R = 1, from
@@ -805,7 +878,7 @@ internal static class StructuredWingMeshTests
                 else Console.WriteLine($"SURVEY-REJECTED {name}: the product's geometry check does not certify it");
             }
         }
-        var passed = new int[firstCells.Length];
+        var passed = new (int Limits, int All)[firstCells.Length];
         foreach (var (name, source) in set)
             for (int c = 0; c < firstCells.Length; c++)
             {
@@ -816,7 +889,8 @@ internal static class StructuredWingMeshTests
                     var mesh = StructuredWingMesh.Build(source, firstCells[c], new DomainExtents());
                     double build = clock.Elapsed.TotalSeconds;
                     var (failed, q, wing, layers) = Limits(mesh, generatedWing: name != "example");
-                    if (failed.Count == 0) passed[c]++;
+                    if (failed.Count == 0) passed[c].All++;
+                    if (failed.All(f => f.StartsWith("tripwire", StringComparison.Ordinal))) passed[c].Limits++;
                     Console.WriteLine(FormattableString.Invariant(
                         $"SURVEY {name} | cell {cell} | cells {mesh.Cells} | build {build:0.0} s, measure {clock.Elapsed.TotalSeconds - build:0.0} s | {(failed.Count == 0 ? "PASS" : "FAIL " + string.Join("; ", failed))}"));
                     Console.WriteLine("SURVEY-DETAIL " + name + " | cell " + cell + " | " + Detail(mesh, firstCells[c], q, wing, layers));
@@ -827,8 +901,19 @@ internal static class StructuredWingMeshTests
                 }
             }
         for (int c = 0; c < firstCells.Length; c++)
-            Console.WriteLine(FormattableString.Invariant($"SURVEY-COUNT cell {firstCells[c] * 1e6:0.###} um: {passed[c]} of {set.Count} pass every limit"));
+            Console.WriteLine(FormattableString.Invariant($"SURVEY-COUNT cell {firstCells[c] * 1e6:0.###} um: {passed[c].Limits} of {set.Count} pass the mesh limits, {passed[c].All} the tripwires too"));
+        if (wings is not (null or "32") || seed is not (null or "82")) return;
+        string Counts(Func<int, (int, int)> of) => string.Join(", ", firstCells.Select((h, c) => FormattableString.Invariant($"{h * 1e6:0.###} um: {of(c)}")));
+        Equal(Counts(c => SurveyPasses.GetValueOrDefault(Math.Round(firstCells[c] * 1e6, 3))), Counts(c => passed[c]), $"wings of {set.Count} that pass (the mesh limits, the tripwires too)");
     }
+
+    /// <summary>
+    /// How many of the survey's 32 wings (seed 82) pass, by first-cell centre in micrometres, at revision 5: the mesh limits alone, and with
+    /// the two tripwires, which guard the shape of the mesh and are no quality limit.
+    /// </summary>
+    // The limits column at 1.25 and 1.15 um is counted from the survey log of 2026-12-30; its assertion has not run green. The reader of
+    // record observed the actual counts equal to this table at all three first cells on 2026-12-30: an observation, not a run of the assertion.
+    private static readonly Dictionary<double, (int Limits, int All)> SurveyPasses = new() { [1.4] = (28, 20), [1.25] = (22, 17), [1.15] = (20, 16) };
 
     /// <summary>
     /// FR-068: run 4a45403d's y+ peak (2.064, limit 2) sat on the wing's own last spanwise strips around the leading edge, not on

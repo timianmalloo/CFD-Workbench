@@ -4,7 +4,7 @@ title: "Architecture: Foil import, 3D scan alignment, two new exports, and the r
 type: architecture
 status: draft
 owner: "@opus-coord-8w"
-phase: "architecture: delta of XS r4b (Rulings 392, 398, 400, 406) written; its reads pending"
+phase: "architecture: deltas of XS r4b and r4c (Rulings 392, 398, 400, 406, 408) written; r4c read, its fix round written"
 tags: [architecture, cad-import, cad-export, 3d-scanning, foildsl, verbatims, data-model, privacy, bm25]
 links:
   - { to: spec-foil-import-and-rider-verbatims, rel: implements }
@@ -28,30 +28,36 @@ summary: >-
 
 **No design slice, no build and no change of status happens while this block stands.**
 
-Rows are in the words of the lens that raised them (Ruling 387). Line numbers are those of the two documents of this pair after the delta of XS r4b, which re-anchored each one that moved and changed no other word of a row; the reads were made at `a9f8b246`. `spec` is `docs/specs/foil-import-and-rider-verbatims.md` and `architecture` is `docs/architecture/foil-import-and-rider-verbatims.md`.
+Rows are in the words of the lens that raised them (Ruling 387). Line numbers are those of the two documents of this pair after the delta of XS r4c, which re-anchored each one that moved and changed no other word of a row, except that its fix round corrected one citation (P-2) and marked geometry row b closed; the reads were made at `a9f8b246`. `spec` is `docs/specs/foil-import-and-rider-verbatims.md` and `architecture` is `docs/architecture/foil-import-and-rider-verbatims.md`.
 
 ### Open must-fix items (the veto of each lens is stated in its row)
 
 | Lens | Lines | Item | Fix, in the words of the lens | Confinement, as the lens states it |
 |---|---|---|---|---|
-| Test Architect, F-R1 (Blocker); veto open | spec:286; architecture:183 (with 220) | The new clause bounds the foil-to-file direction from above only, so an evaluator that returns zero in that direction satisfies AC-1.1; no criterion AC-1.1 to AC-1.10 bounds that direction from below, yet d takes both directions. Such an evaluator would accept the app STL written at the 0.05 mm tolerance as a conversion. The sentence "An evaluator that returns zero ... fails this test" is false for that direction. | "in the other direction it is within the exporter reported deviation of the move", on a fixture exported at 0.005 mm. Minor: `DeviationMm` is "neither a bound" (`StlExport.cs:8`), so use a flat-tip fixture. | F-R1 is confined to foil spec:286 and architecture:183, and the rest of the pair may be relied on as a draft: **YES**. |
-| Computational Geometry, a (verified by probe); veto open | spec:290; architecture:183 | AC-1.5 still passes a cross-matching evaluator. It tests "the maximum near the trailing edge". On a 12 % section (150 mm chord, 0.5 mm edge) a cross-match reads 0.20 mm only at the edge point; over the last 0.5 mm or more its maximum is 0.297 mm, which passes. So "reads 0.20 mm and fails" is not what the criterion tests. | "the distance at the upper trailing-edge points is 0.30 +/- 0.01 mm". | Confined to foil spec:290 and architecture:183: **YES**. |
-| Computational Geometry, b (veto ground); veto open | spec:162; architecture:177 | A "not measured" result has no {d}. The spec gives every result {d}; the architecture makes a result with more than 0.1 % unmatched points not measured. No text stops that draft from being taken up with a number that omits the unmatched points. | At spec:162: "A result that is not measured shows no distance and cannot be taken up." | Confined to foil spec:162 and architecture:177: **YES**. |
-| Data and Persistence, N1 (Blocker, Inferred; open in part); veto open | spec:245, 249, 358; architecture:274, 305, 313-320 (with 303) | The chain rule holds inside the notes file. The tombstone still holds one target id, and the chain is found only through rows that step 3 deletes. A project copy saved before the correction holds only the older note. After the rewrite nothing joins it to the tombstone, so architecture:305 offers it for take-in. Such a copy can exist: a foil in two projects (architecture:303), or a project closed unsaved (architecture:316). Then spec:249 is false. | Smallest change: step 1 appends a tombstone for every note of the chain; AC-6.2 adds a copy that holds only the older note. | Confined to foil architecture:274, 305, 313-320 and spec:245, 249, 358: **YES**. |
-| UX Researcher / IA (Major, Part B); veto clear on condition of this entry | spec:262-264, 363, 407, 516-521, 693-700 (with 525-534, 662-665, 669-672) | The notes-copy switch: Part B gives neither a home nor a flow. Home: absent from Homes, the choices table and the notes wireframe. Flow: F1 to F5 have no turn-on or turn-off path; F5 only reads its state. Part A names the switch but not its place. Unstated anywhere: what turning it off does to a copy already in the project. | The placement and the turn-off rule are decided by Ruling 388; the rule is in row FR-273. Add Home 5: "*Keep rider notes in this project* is a switch in the Rider notes view's header, per project, off by default; *Save a copy without rider notes* is beside it." Add flow F6: Turn on: the app says older versions will refuse the file and that whoever gets the file gets the notes. Cancel: nothing changed. Confirm: the copy is written at the next save; over 32 MB it is refused with the size and the switch stays off. Turn off: the copy leaves the project at the next save; the notes file is unchanged. | This item is confined to `foil-import-and-rider-verbatims.md:262-264, 363, 407, 516-521, 693-700`, and the rest of the pair may be relied on as a draft: **YES**. |
+| Test Architect, F-R1 (Blocker); veto open | spec:297; architecture:191 (with 228) | The new clause bounds the foil-to-file direction from above only, so an evaluator that returns zero in that direction satisfies AC-1.1; no criterion AC-1.1 to AC-1.10 bounds that direction from below, yet d takes both directions. Such an evaluator would accept the app STL written at the 0.05 mm tolerance as a conversion. The sentence "An evaluator that returns zero ... fails this test" is false for that direction. | "in the other direction it is within the exporter reported deviation of the move", on a fixture exported at 0.005 mm. Minor: `DeviationMm` is "neither a bound" (`StlExport.cs:8`), so use a flat-tip fixture. | F-R1 is confined to foil spec:297 and architecture:191, and the rest of the pair may be relied on as a draft: **YES**. |
+| Computational Geometry, a (verified by probe); veto open | spec:301; architecture:191 | AC-1.5 still passes a cross-matching evaluator. It tests "the maximum near the trailing edge". On a 12 % section (150 mm chord, 0.5 mm edge) a cross-match reads 0.20 mm only at the edge point; over the last 0.5 mm or more its maximum is 0.297 mm, which passes. So "reads 0.20 mm and fails" is not what the criterion tests. | "the distance at the upper trailing-edge points is 0.30 +/- 0.01 mm". | Confined to foil spec:301 and architecture:191: **YES**. |
+| Computational Geometry, b (veto ground); **closed** | spec:168; architecture:185 | A "not measured" result has no {d}. The spec gives every result {d}; the architecture makes a result with more than 0.1 % unmatched points not measured. No text stops that draft from being taken up with a number that omits the unmatched points. | At spec:168: "A result that is not measured shows no distance and cannot be taken up." | Confined to foil spec:168 and architecture:185: **YES**. **Closed by the lens** at its read of XS r4c: spec:186, AC-1.11 and UI-3 say it. |
+| Data and Persistence, N1 (Blocker, Inferred; open in part); veto open | spec:256, 260, 370; architecture:284, 315, 323-330 (with 313) | The chain rule holds inside the notes file. The tombstone still holds one target id, and the chain is found only through rows that step 3 deletes. A project copy saved before the correction holds only the older note. After the rewrite nothing joins it to the tombstone, so architecture:315 offers it for take-in. Such a copy can exist: a foil in two projects (architecture:313), or a project closed unsaved (architecture:326). Then spec:260 is false. | Smallest change: step 1 appends a tombstone for every note of the chain; AC-6.2 adds a copy that holds only the older note. | Confined to foil architecture:284, 315, 323-330 and spec:256, 260, 370: **YES**. |
+| UX Researcher / IA (Major, Part B); veto clear on condition of this entry | spec:273-275, 375, 419, 528-533, 709-716 (with 537-546, 678-681, 685-688) | The notes-copy switch: Part B gives neither a home nor a flow. Home: absent from Homes, the choices table and the notes wireframe. Flow: F1 to F5 have no turn-on or turn-off path; F5 only reads its state. Part A names the switch but not its place. Unstated anywhere: what turning it off does to a copy already in the project. | The placement and the turn-off rule are decided by Ruling 388; the rule is in row FR-273. Add Home 5: "*Keep rider notes in this project* is a switch in the Rider notes view's header, per project, off by default; *Save a copy without rider notes* is beside it." Add flow F6: Turn on: the app says older versions will refuse the file and that whoever gets the file gets the notes. Cancel: nothing changed. Confirm: the copy is written at the next save; over 32 MB it is refused with the size and the switch stays off. Turn off: the copy leaves the project at the next save; the notes file is unchanged. | This item is confined to `foil-import-and-rider-verbatims.md:273-275, 375, 419, 528-533, 709-716`, and the rest of the pair may be relied on as a draft: **YES**. |
 
 ### Must be cleared before any UI build
 
 | Lens | Lines | Item and fix |
 |---|---|---|
-| UX and Accessibility (Part C: states and tokens) | spec:519, 668, 669-672, 733, 735-745 (with 278, 730) | **Part C is cleared before any UI build.** (1) spec:735-745: Riders home has no component row (list, empty, agreement question, weight add, permission change, cannot write; F3 rh has no failure exit). (2) spec:740: the Result block omits the fitted-shape sentence, unmatched points, thickness and trailing-edge differences, corners, and lists no five outcomes and no failed recalculation. (3) spec:739: Import panel lacks states for same file, mirror, body, scan question, jig mismatch and warning, cannot be fitted, Save fails, cancelled. (4) spec:743: Note form lacks cannot-write, paste queue partly saved, saving. (5) spec:745: Erase lacks Not erased and unfinished-until-saved. (6) spec:668 against :278: the Erase result copy omits backups and synced cloud folders and fails AC-6.5 (Ruling 387, part D5: it is brought to the rule at spec:278 and to AC-6.5). (7) spec:669-672: Take-in has no row. (8) spec:519 with AC-3.4 to 3.6: the Export rows have a home and need no new flow; missing is only the Part C row for the result number, the disabled state and the refusal. The notes-copy switch (AC-6.7) has no Part C row either; its home and flow are the open must-fix item above. (9) spec:733: the same unresolved dark- rule ("dark- token of the same name" does not resolve in DESIGN.md). **Follow-ups,** named by the read by line only: spec:742, 744, 730, 739. |
+| UX and Accessibility (Part C: states and tokens) | spec:531, 684, 685-688, 749, 751-761 (with 289, 746) | **Part C is cleared before any UI build.** (1) spec:751-761: Riders home has no component row (list, empty, agreement question, weight add, permission change, cannot write; F3 rh has no failure exit). (2) spec:756: the Result block omits the fitted-shape sentence, unmatched points, thickness and trailing-edge differences, corners, and lists no five outcomes and no failed recalculation. (3) spec:755: Import panel lacks states for same file, mirror, body, scan question, jig mismatch and warning, cannot be fitted, Save fails, cancelled. (4) spec:759: Note form lacks cannot-write, paste queue partly saved, saving. (5) spec:761: Erase lacks Not erased and unfinished-until-saved. (6) spec:684 against :289: the Erase result copy omits backups and synced cloud folders and fails AC-6.5 (Ruling 387, part D5: it is brought to the rule at spec:289 and to AC-6.5). (7) spec:685-688: Take-in has no row. (8) spec:531 with AC-3.4 to 3.6: the Export rows have a home and need no new flow; missing is only the Part C row for the result number, the disabled state and the refusal. The notes-copy switch (AC-6.7) has no Part C row either; its home and flow are the open must-fix item above. (9) spec:749: the same unresolved dark- rule ("dark- token of the same name" does not resolve in DESIGN.md). **Follow-ups,** named by the read by line only: spec:758, 760, 746, 755. |
 
 ### Conditions on the design slice
 
 | Lens | Lines | Item and fix |
 |---|---|---|
-| Privacy and Data Governance, P-1 (**Major, Verified; the Privacy veto is clear**) | spec:240, 352, 669-671; architecture:268, 305 (with spec:269) | Take-in saves another person riders on one answer, with no agreement confirm. `IsMe` is not cleared, so a sharer "me" rider skips the confirms of spec:240 and spec:269. AC-5.8 covers "a new rider" only. Fix, at architecture:305 and AC-5.8: a rider taken in is never "This is me" and is saved only after the same confirm, with its day. Confined to the lines named first: **YES**. |
-| Privacy and Data Governance, P-2 (**Major, Inferred; the Privacy veto is clear**) | spec:271, 369; architecture:334 | Spec:271 "None of them is calculated from a rider's weight" has no citation. The project setup holds a rider mass that makes the load (`SetupController.cs:53`, `DisciplinePresets.cs:696`). If a saved run speed or angle was solved for that load, area, speed and lift coefficient give it back exactly. AC-7.2 holds setup equal, so it cannot catch this. Fix: spec:271 names the setup mass, leaves out runs solved for a load, and reads Inferred until the run records are opened. Confined to the lines named: **YES**. |
+| Privacy and Data Governance, P-1 (**Major, Verified; the Privacy veto is clear**) | spec:251, 364, 685-687; architecture:278, 315 (with spec:280) | Take-in saves another person riders on one answer, with no agreement confirm. `IsMe` is not cleared, so a sharer "me" rider skips the confirms of spec:251 and spec:280. AC-5.8 covers "a new rider" only. Fix, at architecture:315 and AC-5.8: a rider taken in is never "This is me" and is saved only after the same confirm, with its day. Confined to the lines named first: **YES**. |
+| Privacy and Data Governance, P-2 (**Major, Inferred; the Privacy veto is clear**) | spec:282, 381; architecture:344 | Spec:282 "None of them is calculated from a rider's weight" has no citation. The project setup holds a rider mass that makes the load (`SetupController.cs:53`, `DisciplinePresets.cs:696`). If a saved run speed or angle was solved for that load, area, speed and lift coefficient give it back exactly. AC-7.2 holds setup equal, so it cannot catch this. Fix: spec:282 names the setup mass, leaves out runs solved for a load, and reads Inferred until the run records are opened. Confined to the lines named: **YES**. |
+
+### Open questions for the Owner (from the read of XS r4c)
+
+- May a person take up the fit that was measured past the limit of the product? A1 keeps it from a take-up; Ruling 408 D2 says "every fit" with a measured `d`.
+- Does the Data and Persistence condition on slice 1 also cover `LimitCodes`, the new field of the project's import record? The condition names the expressiveness record only.
+- Does each of the two provisional fallbacks of A1 (*Nothing to take up yet*; the *Draft* line off the closed list) need a criterion? Neither has one.
 
 ---
 
@@ -66,7 +72,7 @@ Rows are in the words of the lens that raised them (Ruling 387). Line numbers ar
 
 ## Context and constraints
 
-- **One geometry authority:** FoilDSL through `Placement.cs` (FI-E5). A file is converted once; the source is then discarded.
+- **One geometry authority:** FoilDSL through `Placement.cs` (FI-E5). A file is fitted once; the source is then discarded.
 - **Core has no file access.** Parsers, fit, distance, cleaning and search work on bytes in memory, as the 3DM exporter does (FIA-E1).
 - **No new native library.** 3DM uses the package that the project has (FIA-E2). Copyleft parts are not linked (FI-E30).
 - **The export gate stays** (FI-E20, FI-E21).
@@ -144,7 +150,8 @@ flowchart TB
 4. **Cut** with planes normal to +y, never tilted, at 41 or more positions (provisional) for the fit. The cuts serve the fit only; the distance does not use them.
 5. **Fit.** Leading edge, trailing edge, elevation, twist and thickness as degree-3 channels with 4 to 16 points; sections as degree-5 curves with 6 to 32 points a side (FI-E11), on **one shared knot vector** for all stations; that is a rule of the fit, not of the language. Twist turns about the leading edge. Stations are added where the linear blend (FI-E12) is worst, until the distance is at or under 0.010 mm, no longer falls, or 16 stations are used (provisional). They are not added for the tangent jump (spec, A1). The tip ends at `TipChord.MinimumMeters` (FI-E46). *How the fit stops* is below.
 6. **Measure** (next section), then one row of the spec's outcome table, or the words for a foil that is not held.
-7. **Record.** An import record when, and only when, a foil is accepted. An expressiveness record when the foil is not held.
+7. **Record.** An import record when, and only when, a foil is accepted: a conversion, or a fit that the person took up. An expressiveness record when the foil is not held, also if the person takes its fit up later.
+8. **Take up.** Offered for a draft, and for a foil that is not held, whether *not held yet* or *does not fit* (spec, A1). The FoilDSL text is that of the last fit that the parser and the assessment accept, and the distance is the one measured on that text. Without such a text, or without a distance, the act is not offered. `ImportSession` gives no unaccepted fit to an analysis.
 
 **Bodies and trims (3DM, STEP).** One body is imported; with more, the person picks. A face trimmed exactly at its natural edges is accepted; another trim is refused with the face named, until the spike shows a safe way. A flat tip cap is recognised and left out of the fit, and its area is measured as part of the tip. A bent-up tip is cut with planes that do not tilt, so its loss shows as distance. A mount that is joined to the wing (mast pad, fuselage, bolt holes) is an area that the person confirms; its points go to neither the fit nor the distance, and its size goes into the record.
 
@@ -154,12 +161,13 @@ flowchart TB
 **How the fit stops, and where the code becomes the label.**
 
 - After each step the fit asks for the next one: more channel points, more section points, or one more section. It asks the parser and the assessment, not a copy of their limits. A refusal gives a stable code. If `d` is above 0.010 mm and was still falling, that code is the limit that stopped the fit. How small a fall counts as *no longer falls* is set in the design slice. At 16 stations the fit stops by its own provisional rule; that is no refusal and has no code, so the *Draft* line applies, and names that cap if `d` still falls. When a further section and a further point are both refused, both codes are kept and named.
+- **Two codes of different kinds** (Ruling 408 D2): the fit goes on past the limit of the product, for the measure only, up to the limit of the language. This is possible because `Placement` evaluates any foil that parses, and the assessment is a separate step (the study, `docs/proof/foildsl-expressiveness/README.md`). The result of that run is one distance. Its FoilDSL text is dropped: it is not certified, not offered and not stored. *Does not fit* needs that distance above 0.010 mm; otherwise *Not held yet*, or the *Draft* line when the code of the product limit is off the spec's list (spec, A1; AC-1.20).
 - **`LimitOf(code)` (new) is the one place where a code becomes a label.** Each code has one kind, so the kind is never stored:
 
 | Code | Raised at | Kind | Words |
 |---|---|---|---|
-| `DSL-CURVE` | the parser (FI-E44, FI-E45) | language | *Does not fit* |
-| `GEOMETRY-QUERY-OPERATIONS` | the assessment (FI-E41) | product | *Not held yet*, while it is on the spec's list *Admitted and not built*; off the list, the *Draft* line, with the label |
+| `DSL-CURVE` | the parser (FI-E44, FI-E45) | language | *Does not fit*; beside a limit of the product, only with a distance measured at the limit of the language |
+| `GEOMETRY-QUERY-OPERATIONS` | the assessment (FI-E41) | product | *Not held yet*, while it is on the spec's list *Admitted and not built*; off the list, the *Draft* line, with the label, unless *Does not fit* stands |
 | `DSL-TIP-CHORD-MIN` | the minimum tip chord (FIA-E25) | product | the *Draft* line, with the label |
 
 - The prefix of a code is no guide: `DSL-TIP-CHORD-MIN` is a limit of the product. A code that `LimitOf` does not know gives no label and no record; the outcome is the *Draft* line, and AC-1.15 fails on it.
@@ -218,8 +226,10 @@ Two exporters are new; both go through the existing session, with its refusals a
 | `DeclaredUnit`, `ConfirmedUnit`, `ScaleToMetre` | what the file said (or none), what the person confirmed |
 | `FitterVersion`, `SymmetryMode` | version text; `average`, `starboard`, `port`, `none` |
 | `MaxMm`, `MaxPerChord`, `RmsMm`, `P95Mm` for each half | the measured distances, both directions together |
+| `MaxAtEta`, `MaxAtChord`, `MaxHalf` | the place of the maximum, as in the expressiveness record |
 | `ThicknessDeltaMm`, `TrailingEdgeDeltaMm` | largest differences |
 | `SampleCountToFoil`, `SampleCountToSource`, `UnmatchedCount` | how many points |
+| `LimitCodes` | what stopped the fit, for the source line: the stable codes of the refusals, each a code that `LimitOf` knows, with its `LimitAsked`, or `fitter-cap` for the fit's own cap; no code twice; or none. The kind and the words are derived, as below |
 | `InterpolatedAreaMm2` | the covered area, or none |
 | `LeftOutAreaMm2` | the area of the mount that was left out of the comparison, or none |
 | `JigFiducialScaleResidualMm` | jig field (FI-D2), scans only: length found minus 1,100.0 mm |
@@ -233,7 +243,7 @@ Two exporters are new; both go through the existing session, with its refusals a
 
 ## The expressiveness record
 
-**Grain: one row is exactly one file that one version of the fitter could not hold.** It is new, append-only and never changed. No foil was accepted, so it is not in the project: it is one line in `expressiveness.jsonl` in the app's private folder for this Windows account (FIA-E12), and it is not sent anywhere.
+**Grain: one row is exactly one file that one version of the fitter could not hold.** It is new, append-only and never changed. It is written when the result is shown, before any act of the person, so it is not in the project; a later take-up adds an import record and does not change this row. It is one line in `expressiveness.jsonl` in the app's private folder for this Windows account (FIA-E12), and it is not sent anywhere.
 
 | Field | Meaning |
 |---|---|
@@ -244,7 +254,7 @@ Two exporters are new; both go through the existing session, with its refusals a
 | `MaxMm`, `MaxPerChord`, `MaxAtEta`, `MaxAtChord`, `MaxHalf` | `d`, and the place of the maximum |
 | `RecordedUtc` | the time |
 
-- **Derived on read, never stored:** the kind of limit and the words, both from `LimitCode`.
+- **Derived on read, never stored:** the kind of limit, from `LimitCode`; and the words, from `LimitCode` and, when two limits of different kinds bind, the distance at the limit of the language. Where the row holds that distance is set in the design slice.
 - `LimitAsked` is needed because `DSL-CURVE` is one code for several limits (spec, *Refusals with no code of their own*).
 - No file name, no path, no person.
 
@@ -353,7 +363,7 @@ None of the spikes has run.
 
 ## Decisions that need an ADR
 
-- **ADR-F1** import as one conversion, the distance function, the import record.
+- **ADR-F1** import as one fit, the distance function, the import record.
 - **ADR-F2** rider notes: one authority, optional copy, tombstone first, keys `imports` and `riderNotes`.
 - **ADR-F3** the Fusion script, and no bridge to other programs.
 
@@ -362,12 +372,14 @@ None of the spikes has run.
 | Slice | Proves | Check | Waits for |
 |---|---|---|---|
 | 0 Spikes | STEP, 3DM, Fusion | proof folder for each | a Fusion seat for the third |
-| 1 Mesh import | read, unit, fit, distance, limits, both records, take up, undo | AC-1.1 to 1.7, AC-1.11 to 1.19, AC-2.x | |
+| 1 Mesh import | read, unit, fit, distance, limits, both records, take up, undo | AC-1.1 to 1.7, AC-1.11 to 1.20, AC-2.x | |
 | 2 STEP and 3DM import, round trip | the two CAD routes | AC-1.8 to 1.10 | slice 0 |
 | 3 Two exports | script and bundle | AC-3.x | Fusion spike for AC-3.3 |
 | 4 Scan | synthetic scan, jig, root band | AC-4.x | slice 1 |
 | 5 Notes without a model | add, paste, find, erase, copy | AC-5.x, AC-6.x | real notes from the human |
 | 6 Ask about notes | permission, band, limits | AC-7.x | slice 5, a passed evaluation |
+
+**Condition on slice 1 (Ruling 408 D2).** The import build has a design slice first. Before that slice is accepted, the Data and Persistence lens reads it, with its veto, on five points of the expressiveness record: the grain (one row is one fit, of one file digest, by one version of the fitter); who reads the rows; a cap; the rule for erasing; and that no path and no name is stored. This document sets no cap and no rule for erasing.
 
 Stencil and adapter files for the jig are not in this plan (FI-D2, Ruling 382 D4).
 
@@ -428,7 +440,7 @@ Every non-author veto is **pending**. The author clears none.
 | Data model and storage | `data-persistence-architect` | grain, identity, history, erase, old readers | `pending` |
 | Untrusted files and injection | `security-identity-architect` | unbounded reads, links, quoted data | `pending` |
 
-First read 2026-12-29: blocked. The fix round is Ruling 382 D4. Second read 2026-12-29: open items, fixed in the last round by Ruling 386. Delta of XS r4b (Claude Opus 5.6), 2026-12-29; its reads are pending.
+First read 2026-12-29: blocked. The fix round is Ruling 382 D4. Second read 2026-12-29: open items, fixed in the last round by Ruling 386. Delta of XS r4b (Claude Opus 5.6), 2026-12-29; its reads are pending. Delta of XS r4c (Claude Opus 5.6), 2026-12-29 (Ruling 408 D2). The geometry lens read the delta of XS r4c: veto not triggered. The reader of record passed it with conditions. Their texts are in the fix round.
 
 `GATE define-architecture · 2026-12-29 · computational-geometry-expert, privacy-data-governance, data-persistence-architect, security-identity-architect · criteria met: pending · verdict: pending · vetoes→resolution: delta read pending`
 
