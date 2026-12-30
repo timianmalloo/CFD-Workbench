@@ -337,11 +337,14 @@ public static class OptimizationDesktopTests
 
             // The candidate picker takes a choice too, while its own change refreshes the panel.
             var source = sweeps.Optimizations.Single(o => o.Experiment.Id == ran).Experiment;
+            var first = source.Candidates[0];
+            var other = source.Evaluations.First(e => e.Feasible && e.EvaluationIndex != first.EvaluationIndex);
             var pair = source with
             {
                 Id = Guid.NewGuid().ToString("D"),
                 SeriesId = Guid.NewGuid().ToString("D"),
-                Candidates = [source.Candidates[0] with { CandidateId = Guid.NewGuid().ToString("D") }, source.Candidates[0] with { CandidateId = Guid.NewGuid().ToString("D") }]
+                Candidates = [first with { CandidateId = Guid.NewGuid().ToString("D") },
+                    first with { CandidateId = Guid.NewGuid().ToString("D"), EvaluationIndex = other.EvaluationIndex, SurfaceHash = other.SurfaceHash! }]
             };
             controller.ActiveSession.RecordOptimization(pair);
             sweeps.SelectOptimization(pair.Id);
