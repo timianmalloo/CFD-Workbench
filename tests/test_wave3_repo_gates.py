@@ -28,10 +28,10 @@ def gates_not_before_ring(contract):
 
 
 class RepoGateTests(unittest.TestCase):
-    def run_gate(self, script, *args, expected=0, allow_run=""):
+    def run_gate(self, script, *args, expected=0, allow_run="", cwd=None):
         result = subprocess.run(
             [sys.executable, str(TOOLS / script), *args],
-            capture_output=True, encoding="utf-8", timeout=30,
+            capture_output=True, encoding="utf-8", timeout=30, cwd=cwd,
             env=dict(os.environ, CFDW_ALLOW_CI_RUN=allow_run, CFDW_ALLOW_CI_REASON="",
                      CFDW_OFFLINE_CI_REASON=""),
         )
@@ -99,16 +99,31 @@ class RepoGateTests(unittest.TestCase):
 
     def test_ci_override_is_run_specific_and_needs_a_reason(self):
         with tempfile.TemporaryDirectory() as directory:
+            def git(*args):
+                return subprocess.run(["git", "-C", directory, "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+                                      capture_output=True, encoding="utf-8", check=True, timeout=30).stdout.strip()
+
+            git("init", "-q")
+            git("commit", "-q", "--allow-empty", "--no-verify", "-m", "head of main")
+            head = git("rev-parse", "HEAD")
             data = Path(directory) / "runs.json"
-            run = dict(databaseId=42, headSha="abc123", status="completed", conclusion="cancelled")
+            run = dict(databaseId=42, headSha=head, status="completed", conclusion="cancelled")
             data.write_text(json.dumps([run]), encoding="utf-8", newline="\n")
             command = ("check-main-ci.py", "--runs-json", str(data))
-            output = self.run_gate(*command, "--offline-reason", "no network", expected=1)
+            self.run_gate(*command, "--reason", "repair", allow_run="42", cwd=directory, expected=2)  # no origin/main
+            git("update-ref", "refs/remotes/origin/main", head)
+            output = self.run_gate(*command, "--offline-reason", "no network", cwd=directory, expected=1)
             for value in run.values():
                 self.assertIn(str(value), output)
-            self.run_gate(*command, "--reason", "  ", allow_run="42", expected=1)
-            self.run_gate(*command, "--reason", "repair", allow_run="41", expected=1)
-            self.run_gate(*command, "--reason", "repair", allow_run="42")
+            self.run_gate(*command, "--reason", "  ", allow_run="42", cwd=directory, expected=1)
+            self.run_gate(*command, "--reason", "repair", allow_run="41", cwd=directory, expected=1)
+            self.run_gate(*command, "--reason", "repair", allow_run="42", cwd=directory)
+            git("commit", "-q", "--allow-empty", "--no-verify", "-m", "a later head")
+            git("update-ref", "refs/remotes/origin/main", "HEAD")
+            output = self.run_gate(*command, "--reason", "repair", allow_run="42", cwd=directory, expected=2)
+            for value in (head, git("rev-parse", "HEAD")):
+                self.assertIn(value, output)
+            self.run_gate(*command, "--offline-reason", "no network", cwd=directory)
 
         main = runpy.run_path(str(TOOLS / "check-main-ci.py"))["main"]
         for runs, env, code, message in (
@@ -118,8 +133,9 @@ class RepoGateTests(unittest.TestCase):
             ([], {}, 2, "CFDW_OFFLINE_CI_REASON"),
         ):
             with (self.subTest(env=env), patch.dict(os.environ, env, clear=True),
-                  patch.object(subprocess, "run") as gh, redirect_stdout(StringIO()) as output):
-                gh.return_value.stdout = json.dumps(runs)
+                  patch.object(subprocess, "run") as tool, redirect_stdout(StringIO()) as output):
+                tool.side_effect = lambda command, **_: subprocess.CompletedProcess(
+                    command, 0, stdout=json.dumps(runs) if command[0] == "gh" else head)
                 self.assertEqual(main([]), code)
                 self.assertIn(message, output.getvalue())
 
