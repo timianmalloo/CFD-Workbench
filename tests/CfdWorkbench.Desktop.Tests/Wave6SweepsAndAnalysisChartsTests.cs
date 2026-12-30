@@ -21,6 +21,9 @@ public static class Wave6SweepsAndAnalysisChartsTests
         DesktopChecks.Check("Wave6T2_AnalysisUnitsAndPolarHandoff", AnalysisHandoff);
         DesktopChecks.Check("Wave6T2_SweepAxesAnglesTwinVersionAndAudit", SweepChart);
         DesktopChecks.Check("Wave6T2_OptimizationUnitsTradeoffsAndAudit", Optimization);
+        DesktopChecks.Check("Wave6T2_OptimizationTradeoffs_NameTheStudyWater", () => StudyWater(false, false));
+        DesktopChecks.Check("Wave6T2_OptimizationTradeoffs_SelectedExperiment", () => StudyWater(true, true));
+        DesktopChecks.Check("Wave6T2_OptimizationTradeoffs_MissingDefinition", () => StudyWater(false, true));
     }
 
     private static void WithShell(Action<WorkbenchController, ShellHost> check, bool refuse = false)
@@ -157,5 +160,30 @@ public static class Wave6SweepsAndAnalysisChartsTests
             entries.Any(e => e.Action == "tradeoffs.screened") &&
             entries.Any(e => e.Action == "tradeoffs.opened" && e.Outcome == "infeasible") &&
             entries.Any(e => e.Action == "tradeoffs.opened" && e.Outcome == "requested"), "Both opening paths reach the audit log");
+    }, refuse: true);
+
+    // FR-199: the tradeoff request takes the study's water, and the panel says which water the Studio screen uses.
+    private static void StudyWater(bool queue, bool invalidateDraft) => WithShell((owner, host) =>
+    {
+        owner.Setup.SelectPurpose("wingfoil-race");
+        owner.Setup.SetFlaggedAcknowledged(true);
+        owner.Setup.WaterTemperatureC = 22;
+        Require(owner.Setup.SeedDesign() is not null, "a goal in salt water at 22 \u00B0C: " + owner.Setup.ValidationError);
+        owner.EnterSweeps();
+        owner.Sweeps.SetSubTab(SweepSubTab.Optimize);
+        owner.Sweeps.NewOptimizationDraft();
+        if (queue) Require(owner.Sweeps.QueueOptimization(), "the study is stored");
+        if (invalidateDraft)
+        {
+            owner.Sweeps.OptRootBendingInputError = SweepController.RootBendingInputRefusal;
+            owner.Sweeps.RefreshOptimizationPreview();
+            Require(owner.Sweeps.OptPreview?.Definition is null, "the draft has no water");
+        }
+        var view = host.ModelView.SweepsView.Optimize;
+        Press(view.FindControl<Button>("OptimizeOpenGrillButton")!);
+        string words = view.FindControl<InfeasibleGrillCard>("OptimizeInfeasibleGrillCard")!.Plan!.DiagnosisSummary;
+        string expected = invalidateDraft && !queue ? "The water of this study is not recorded." : "This study is in salt water at 22 °C.";
+        Require(words.Contains(expected + " The Studio screen uses the water of the Studio brief.", StringComparison.Ordinal),
+            "the panel names both waters: " + words);
     }, refuse: true);
 }

@@ -1,0 +1,32 @@
+Create a wing for wing foiling with the following focus:
+- Wave riding (waist high to double overhead waves as goal)
+- 90kg rider (advanced rider)
+- assume default board is 85L and 22 degree Celsius sea water (maui) - board, wing and additional components weight less than 8kg
+- wind range 15kts to 25kts
+- foiling velocity range 10kts to 20kts
+- optimize for the following
+  - pitch stability
+  - low stall speed
+  - acceleration over top-end velocity
+  - efficiency and glide over absolute low end
+  - maneuverability (roll and carve radius for tight radius wave riding and bump linking)
+  - keep total span under 950mm and root chord around 115mm
+  - keep AR above 8.5 but no more than 11
+  - target surface area between 700cm2 and 900 cm2 the smaller the better
+
+- I want you to focus on an optimized foil section first then the outline - 3 phase foil section, optimize for low end lift at root and then stability and efficiency out towards the tip
+  - I am partial to Eppler pressure recovery foil sections - consider a derivative/evolution from that
+    - must consider range of motion and aoa etc for a wingfoil
+    - must consider pitch stability
+    - must optimize for ability to get maximal stiffness (manufacturing constraint.. will imply thickness constraints)
+    - i care less about pumpability and more about lift, drag, acceleration, control and overall efficiency
+
+- I want tapered outline with tip chord less than 20% of root chord
+    - consider sheered elliptical as a starting point for geometry but then evolve from there
+    - leading edge should have more rake and curve than the trailing edge
+    - trailing edge should be straighter than the leading edge
+    - trailing edge can taper in from root then inflect to be straighter to tip
+
+- Tip must be rounded at leading edge, can be rounded at trailing edge as well
+
+- I want a polyhedral or gull wing spanwise bend to minimize effects of ventilation during tip breaches

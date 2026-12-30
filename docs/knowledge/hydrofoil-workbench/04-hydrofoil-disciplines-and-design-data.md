@@ -10,6 +10,7 @@ links:
   - { to: kb-hydrofoil-workbench, rel: refines }
   - { to: kb-cfd-workbench-grounding, rel: depends-on }
   - { to: spec-cfd-workbench, rel: relates-to }
+  - { to: kb-mwb-front-wing-measurements, rel: relates-to }
 review-by: 2026-12-19
 summary: >-
   Establishes, per water-sports discipline, the rider/craft system, speed envelope, design-CL and
@@ -91,8 +92,8 @@ The table records official spec pages (primary, Verified) and retailer spec shee
 | Axis ART Pro 1121 | 1088 | 1121 | 11.78 | 11.55 | | S31 tertiary |
 | Axis ART Pro 1051 | 932 | 1051 | 12.05 | 11.85 | | S31 tertiary |
 | Axis ART Pro 1001 | 845 | 1001 | 12.06 | 11.86 | root chord 105 mm listed → mean 84 mm | S31 tertiary |
-| Axis ART Pro 901 | 686 | 901 | 12.04 | 11.83 | chord 93 mm | S31 tertiary |
-| Axis ART Pro 801 | 582 | 801 | 11.17 | 11.02 | chord 86 mm | S31 tertiary |
+| Axis ART Pro 901 | 686 | 901 | 12.04 | 11.83 | chord 95 mm | S31 tertiary |
+| Axis ART Pro 801 | 582 | 801 | 11.17 | 11.02 | chord 91 mm | S31 tertiary |
 | Axis ART Pro 751 | 518 | 751 | 11.10 | 10.89 | | S31 tertiary |
 | Armstrong MA625 | 625 | 690 | 7.6 | 7.62 | mid-aspect, "stability at speed + fast roll rate" | S3 official |
 | Armstrong MA800 | 800 | 765 | 7.2 | 7.31 | | S3 official |
@@ -125,6 +126,8 @@ The table records official spec pages (primary, Verified) and retailer spec shee
 | Mikes Lab (wing/DW) | 950 | 1010 | — | 10.74 | split fuselage, DW/parawing/light-wind wing | S33 tertiary |
 | Starboard iQFOiL 900 | 900 | — (not published) | — | — | one-design race; Speer profile | S13 official |
 | Starboard iQFOiL 800 (junior) | 800 | — | — | — | | S13 official |
+
+**Corrected 2026-12-30:** the ART Pro 901 and 801 chords were read one row off (93 and 86 mm). AXIS's own table, shown by a retailer, gives 95 and 91 mm. Root chords and thicknesses with a source for each size are in [front-wing-measurements.md](../modern-wingfoil-benchmarks/front-wing-measurements.md). There 44 wings with a published thickness run from 9.8 % to 15.3 % of the root chord (35 of them Sabfoil; where they measure is not stated). The root t/c band of 9 to 12 % used below is therefore not `Verified` by the products; it is `Inferred`.
 
 Geometry bands not on spec pages — taper, sweep, anhedral, twist, section family, tip shape — were not published by any brand opened this session. What can be stated: Axis lists a root chord (105 mm for ART Pro 1001) against a mean chord of 84 mm, implying taper (mean/root ≈ 0.8) consistent with a ≈0.4–0.5 tip/root ratio on a rounded-tip planform (Inferred); Axis ART v2 cites a "tapered outline and reduced second moment of area for roll" [S2] (Verified wording); Armstrong MA cites "rondure" for ventilation recovery on breach [S3] (Verified wording). Anhedral of 5–12°, washout 0–3° and downturned tips are practitioner claims (Flagged). The existing catalog note that hydrofoil sections average ≈9.3% t/c (E817–E908) matches Sabfoil's 10.4% root t/c on a "race-derived thin profile" [S9]; the "ultra-thin" marketing of 2024–2026 therefore means ≈9–11% at the root, not <8% (Inferred).
 
