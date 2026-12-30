@@ -131,7 +131,7 @@ So a limit of 20 % that is met on the flat edge is broken on the corner. **The s
 | `Outcome` | `met`, `overridden`, `not-expressible-yet` |
 | `Asked`, `Built`, `Unit` | numbers in SI or a ratio; `Built` is null when not expressible |
 | `Code` | null when met; else the rule that overrode it |
-| `FlatEdgeM` | on the taper row only |
+| `CornerChordM`, `FlatEdgeM` | on the taper rows only: both measured lengths; `Built` is the larger over the root chord |
 
 | `RequestId` | Met when |
 |---|---|
@@ -221,7 +221,7 @@ A model that leaves a radius out gets the default. A model that sends 0 against 
 | **2 (every family of the fixture)** | 8.8 mm | 9.4 to 16.6 mm | 0.649 |
 | 1 | 35.0 mm | 17.8 to 23.1 mm | 0.627 |
 
-*Calculated*, taper 0.19, sweep 6°. **The builder takes the largest `e` of 3, 2, 1 at which the radii fit.** They fit when 95 % of the largest radius reaches the stated radius or, with none stated, 30 % of the corner chord on the leading corner and 15 % on a requested trailing corner. If none fits, `e = 1` stands and the row says `DSL-TIP-CORNER-BOUNDS`. A taper of 35 % needs 12 mm on the leading corner, so it takes `e = 1`. Every `e` keeps seven points, so the goal seeker's indices 3 and 5 still mean the same points. **A brief with no corner request keeps `e = 3` and its bytes.** The blend stays the one of `TipCornerMath`; there is no second geometry authority.
+*Calculated*, taper 0.19, sweep 6°. **The builder takes the largest `e` of 3, 2, 1 at which the radii fit.** They fit when 95 % of the largest radius reaches the stated radius or, with none stated, 30 % of the corner chord on the leading corner and 15 % on a requested trailing corner. If none fits, `e = 1` stands and the row says `DSL-TIP-CORNER-BOUNDS`. A taper of 35 % needs 12 mm on the leading corner, so six of the eight families take `e = 1`. Every `e` keeps seven points, so the goal seeker's indices 3 and 5 still mean the same points. **A brief with no corner request keeps `e = 3` and its bytes.** The blend stays the one of `TipCornerMath`; there is no second geometry authority.
 
 The arithmetic repeats the product's blend. It gives 13.34 mm for the flat edge of the A3 wing with radii of 18 and 30 mm, which is the value in `TipCornerSessionTests.cs:321`. For 18 and 10 mm it gives 32.79 mm where the specification prints 33.44 mm. The geometry lens finds the same 32.79 mm: the number of the specification is stale, and no test holds it. The first commit of the build measures the largest radii with the product code before it relies on this table.
 
@@ -275,7 +275,7 @@ Lengths in mm, area in cm². The floor is 12.0 mm at 15 °C and 10.1 mm at 22 °
 
 **Not known: feasibility in hydrodynamics.** The Studio raises the first speed to 11 kn (`BracketSteadyTrim`), with the area of the brief. At 11 kn the lift coefficient is 0.76 at 770 cm² and 0.84 at 700 cm². Load 98 kg, 15 °C. At 10 kn: 0.92 and 1.01. The Studio's own trigger is 0.82. So Tapered, Bell and MoustacheSurf may be ruled out at the first speed. The goal seeker decides that in the build. The goal seeker has no stall screen. If no candidate is feasible, the round returns to the Owner with the numbers, and no floor moves.
 
-**The Reynolds ceiling.** At 20 kn a 113–115 mm root in 22 °C seawater is about 1.16–1.18×10^6, above the admitted ceiling of 1×10^6. At 19 kn a root above 121.7 mm crosses it at 15 °C.
+**The Reynolds ceiling.** At 20 kn a 113–115 mm root in 22 °C seawater is about 1.16–1.18×10^6, above the admitted ceiling of 1×10^6. At 19 kn a root above 121.7 mm crosses it at 15 °C. The three raised roots of the table are above it. A strip above the ceiling has no drag, so the scoring refuses those wings (`StripCoupler.cs:69`). Commit 1 measures this too.
 
 **Loading across the span** (*estimates*, lifting line and Schrenk). Tapered, Bell and MoustacheSurf at taper 0.19 peak near 80% semi-span at 1.1 to 1.3 times the wing lift coefficient and need about 1.5–2.5° washout; the recipes carry about 0.3–0.6°.
 
@@ -343,7 +343,7 @@ The template also says that the taper column of the benchmark outlines (0.26 to 
 - **A new reply in an older build** is refused with `extra-field:taper`. Nothing is stored.
 - **Numbers in a summary.** A numeral that is absent from the shared context withholds the proposal (`ValidateWingStrategy`, AI-03). So the shared context states the limit, the built taper and the radii when requests exist. That does not cover a taper that the model chose itself, and `FindUnsupportedNumeral` allows context numerals only (`AssistantValidators.cs:1148-1170`). A numeral equal to a validated numeric field of the same proposal is grounded.
 - **Consumers.** `AssistantContractInventory` names `ByokWingStrategist.StrategizeAsync` for each of the three fields, and `CouncilComputeBarrier` reads them through the same call.
-- **Eval cases to add:** (1) a limit of 20 %, a reply with `taper` 0.18 and a leading radius: shown; (2) the same brief, a reply with `taper` 0.30: shown, built under the limit, row names both numbers; (3) a reply with `tipStyle:"rounded"`: refused; (4) a brief with no requests and an old reply: shown; (5) a reply whose summary names its own 0.18: shown.
+- **Eval cases to add:** (1) a limit of 20 %, a reply with `taper` 0.18 and a leading radius: shown; (2) the same brief, a reply with `taper` 0.30: shown, built under the limit, row names both numbers; (3) a reply with `tipStyle:"rounded"`: refused; (4) a brief with no requests and an old reply: shown; (5) a reply whose summary names its own 0.18: shown; (6) a limit of 20 %, a reply with `taper` 0.195: shown, cut to 0.19, and the row names both numbers.
 - **What a replay fixture holds.** Recorded replies, written by hand, and no live call. The own-key fixture is one `wing-strategy` reply with `taper` and a leading radius. The council fixture is the replies of the four stages, with two model wings: one gives the three fields and one leaves them out, so both routes are read. The replay handler fills in the packet hash. The measured rows come from `ReplayMeasurer` and are declared, not physics.
 - **Follow-up:** new eval cases break the stored eval receipts under V3 (`AssistantEvalSuite.cs:430-433`). The build says so and does not rewrite a receipt.
 
@@ -422,7 +422,7 @@ Each row is a **DECISION NEEDED** for the Owner.
 | D-2 | Are both ends of a stated area range limits? The aspect range of the same prompt is hard. If yes, the same words give a new brief, so an old hash is not reproduced | yes |
 | D-3 | `Core/Notebook/**` and `Core/Explain/**` have no owner in the plan. Who lends them for commit 7? | CN r3b takes them on loan; else commit 7 is a row of its own |
 | D-4 | The extra ST lines of section 12 | on loan with the two regions |
-| D-5 | The area error for a brief with **no** requests (589 to 811 cm² for 770) stays, to keep bytes and hashes. This is more than backlog: Bell at 589 cm² trims at a lift coefficient of 0.99 at 11 kn, with 0.76 shown | none decided; the error stays until the Owner answers |
+| D-5 | The area error for a brief with **no** requests (589 to 811 cm² for 770) stays, to keep bytes and hashes. This is more than backlog: Bell at 589 cm² needs a lift coefficient of 0.99 at 11 kn, with 0.76 shown | none decided; the error stays until the Owner answers |
 | D-6 | Requests that the Extractor does not read (gull bend, section phases, Eppler) stand only in the raw prompt and get no outcome row | a backlog row beside step 2 |
 | D-7 | The design drops `tipStyle` and `tipCapRatio`, which Ruling 407 rule (d) names for reuse. And is a bare "round tip" the corner mode `round` (Ruling 407 D1) or the two radii? | the two radii; neither cap field in the proposal |
 | D-8 | Does the chord at 95 % span stand beside the taper row? | not shown |
@@ -436,7 +436,7 @@ Each row is a **DECISION NEEDED** for the Owner.
 
 - **Computational geometry:** the knot law of section 5.3; the 30 % threshold of check 2; the largest radii are calculated, not measured.
 - **Hydrodynamics:** 95 %; 52,000 against 55,000 and 58,000; the order of section 7 raises the lift coefficient of slender families; the words of COPY-2104. Its veto stands until it has read the texts of this round.
-- **AI Systems:** a value over 95 % of the limit is cut and reported, not refused; the five eval cases.
+- **AI Systems:** a value over 95 % of the limit is cut and reported, not refused; the six eval cases.
 - **Data and Persistence:** version 2 only for a file with requests; outcomes outside the hash.
 
 ### 13.3 What was not checked
