@@ -326,6 +326,51 @@ class Unterminated(NextNumber.__base__):
         self.assertEqual([], rulings.check_recorded(self.root))
 
 
+class InlineFlag(Scratch):
+    """A review flag moves no line of a document that keeps `review-suggested` on one line, so none of the register."""
+
+    def heading_lines(self, register):
+        text = register.read_text(encoding="utf-8")
+        return {int(m.group(1)): text.count("\n", 0, m.start()) + 1
+                for m in re.finditer(r"^### Ruling (\d+) ", text, re.M)}
+
+    def graph(self, *args):
+        code, out = run(sys.executable, SCRIPTS / "docs-graph.py", "--root", "docs", *args, cwd=self.root)
+        self.assertEqual(0, code, out)
+
+    def test_flag_and_clear_move_no_heading_of_the_register(self):
+        # A copy of the real register, with the two frontmatter lines that the rotation puts in place of `links`.
+        register = self.root / rulings.REGISTER_REL
+        register.parent.mkdir(parents=True)
+        data = (ROOT / rulings.REGISTER_REL).read_bytes()
+        block = b"links:\n  - { to: coordination-application-build, rel: relates-to }\n"
+        inline = b"links: [{ to: coordination-application-build, rel: relates-to }]\nreview-suggested: []\n"
+        start = self.heading_lines(ROOT / rulings.REGISTER_REL)
+        if block in data:  # before the rotation; afterwards the register holds the two lines itself
+            data = data.replace(block, inline, 1)
+        self.assertIn(inline, data)
+        register.write_bytes(data)
+        self.assertEqual(start, self.heading_lines(register))
+        for name in ("coordination-application-build", "another-change"):
+            (self.root / "docs" / (name + ".md")).write_text(
+                "---\nid: {}\ntitle: t\ntype: doc\nstatus: accepted\nsummary: s\n---\n".format(name), encoding="utf-8", newline="\n")
+        reason = 'two words, a comma, "quotes" and {braces}'
+        self.graph("flag", "--changed", "coordination-application-build", "--reason", reason)
+        self.assertIn("review-suggested: [{ by: coordination-application-build,", register.read_text(encoding="utf-8"))
+        self.assertEqual(start, self.heading_lines(register))
+        # A second flag joins the first on the same line, and each is cleared by itself.
+        register.write_bytes(register.read_bytes().replace(
+            b"relates-to }]", b"relates-to }, { to: another-change, rel: relates-to }]", 1))
+        self.graph("flag", "--changed", "another-change", "--reason", "second")
+        self.assertEqual(start, self.heading_lines(register))
+        self.graph("clear-flag", "--id", "rulings", "--by", "coordination-application-build")
+        self.assertIn("review-suggested: [{ by: another-change,", register.read_text(encoding="utf-8"))
+        self.assertEqual(start, self.heading_lines(register))
+        self.graph("clear-flag", "--id", "rulings", "--by", "another-change")
+        self.assertIn("review-suggested: []\n", register.read_text(encoding="utf-8"))
+        self.assertEqual(start, self.heading_lines(register))
+
+
 class DrillAndSelfRead(Scratch):
     """The resume drill reports the newest ruling over all volumes, and never the older one of a broken register."""
 
@@ -517,7 +562,7 @@ NOT_READERS = {
     "tools/check-docs.py": "the graph headroom walk; each volume is an ordinary source",
     "tests/test_fr051_coord_resume.py": "writes a fixture register",
     "tests/test_wave3_repo_gates.py": "writes a fixture register",
-    "tests/test_rulings_register.py": "these checks",
+    "tests/test_rulings_register.py": "these checks; the flag check copies the register and reads it for no result",
 }
 
 
