@@ -213,7 +213,21 @@ Measured on this machine on December 30 (ARM64, 20 processors, Release, one slot
 | the measurement of part 2, one draft, three speeds, one thread | 5.6 to 6.9 s |
 | first evaluator, 8 drafts one by one / side by side | 6.0 s / 2.1 s |
 
-The probe of part 2 used a simple search with 19 lattice solutions at each speed. The product search may need fewer (Inferred). Three drafts side by side should take 7 to 10 s, and a preview of two wings about 7 s (Inferred, not measured). The checks run off the UI thread on at most half of the processors, with "Checking 3 drafts at 10, 15 and 20 kn" and Stop. The rounding check is not in these times. The build measures all of it under the lock and records it in `CouncilTelemetry`.
+**As built** (step A, December 30, the same machine with every build slot held, median of three, at most 10 of 20 processors):
+
+| What a person waits for | Time |
+|---|---|
+| one draft at three speeds, rounding included | 1.9 s |
+| a round of three drafts | 4.2 s |
+| a round of eight drafts, the most that four seats can bring | 8.6 s |
+
+Where the time of one draft goes, in one thread: the rounding check 1.6 s (0.5 s with six workers), the cavitation screen 0.7 s for each speed, the zero-lift angles 0.8 s before they were shared, the drag of the strips 0.3 s for each speed. A lattice solution takes 1 ms, so the search for the trim costs nothing.
+
+The checks run off the UI thread on at most half of the processors, with "Checking 3 drafts at 10, 15 and 20 kn" and Stop. `CouncilTelemetry` records their time when the engine calls them.
+
+**What is shared.** Within a draft: the placed stations, the zero-lift angles and the polar sections, because they do not depend on the speed. Between drafts: nothing. Each quantity depends on the geometry of its own draft. A second draft with the same surface could take the first one's values, but its digest differs, and equal surfaces are rare. The measurement of the open wing can be kept between two previews of one review. That belongs to step C.
+
+**What could be faster.** `SectionTier.Evaluate` places its 129 stations again at each speed, 0.2 s of its 0.7 s. An overload that takes placed stations would save it for the Analysis view too. The file is outside this round.
 
 ### Surfaces and named checks
 
@@ -296,6 +310,25 @@ The author of the base builds these now. The later steps use them and do not bui
 - The check of Workbench travels in an excerpt of its own kind, apart from the words of a peer.
 - A withheld draft is a recorded fact and makes the review partial. A reviewer that did not receive the source gives no counted review.
 
+### Step A as built
+
+| File | Holds |
+|---|---|
+| `WingRequestReader.cs` | speeds, limits, rounding, and the lines with a number that nothing checks |
+| `WingRoundingCheck.cs` | the joins and the surfaces of each corner |
+| `WingSourceEvaluator.cs` | `WingDraftSetup`, the measurement at every speed, `WingDraftAssessment` with its reasons |
+
+- **Place.** The reader is in `CfdWorkbench.Analysis/WingDesign`, not in Core, by the order for this step.
+- **Speeds.** `WingDraftSetup` refuses a brief whose speeds are not those of the request. So no caller can measure moved speeds.
+- **Reasons** are codes. The words come with the surfaces, in step C.
+- **Not yet connected.** `ICouncilMeasurer`, the engine and the split of `CouncilComputeBarrier.Receipts` wait for the base branch. `StlExport.TrailingEdge` is internal to Core, so its reading is repeated in one marked place.
+- **Version.** It names the rules, the reader, the lattice method and the settings hash. The rule of the corner blend is internal to Core and is not named. The golden check covers it.
+
+**DECISION NEEDED AD-01, for the geometry lens. The curvature limit at a join refuses good small corners.**
+- Evidence: on the test foil the kernel's own trailing blend reads a curvature step of 9.9e-10 per m at 2 mm and 1.8e-9 at 1.5 mm. The limit is 1e-9 times the larger of 1 and the curvature. So trailing corners of 1.5 mm and less, and leading corners of 0.2 mm and less, read "join not smooth". The step grows as the control points come closer. It is rounding of the arithmetic, not a kink: the tangents agree within 3e-11 rad at every radius down to 0.01 mm.
+- Options: (a) keep the limit; a radius from 0.01 mm then does not count in practice, against Ruling 417 D7; (b) scale it by the blend: 1e-9 times the largest of 1, the curvature and one over the radius. At 1.5 mm that is 6.7e-7, at 0.01 mm 1e-4, and the largest step measured there is 1.1e-5.
+- Recommendation: (b). Fallback, and as built: (a). It refuses too much and passes nothing wrong.
+
 ### Seams
 
 | File | Holder | Need |
@@ -340,7 +373,7 @@ The author of the base builds these now. The later steps use them and do not bui
 
 ### Not verified
 
-No product code was written, and no check of the table exists. The sharing rule, the time of the full check and the size of a review request are designed, not measured. No draft from a model was measured. `SectionTier` was run on recipe wings only. The words were not shown to a person.
+Step A is built and its checks are green. No other product code was written. The sharing rule and the size of a review request are designed, not measured. No draft from a model was measured. `SectionTier` was run on recipe wings only. The words were not shown to a person.
 
 ### For the build read
 

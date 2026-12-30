@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T14:21:15Z",
+  "generated": "2026-12-30T16:11:32Z",
   "audit": [
     {
       "actor": null,
@@ -59966,6 +59966,26 @@ window.AUDIT_DATA = {
       "compiled": false,
       "tier": "T2",
       "fan_out": 0
+    },
+    {
+      "id": "al-01MB3VH5H9283F26493PT2EM5S",
+      "shortname": "cn-r4-step-a-evaluator",
+      "datetime": "2026-12-30T16:11:32Z",
+      "session": "cn-r4",
+      "prompt": "Build the step A evaluator of CN r4 in new files, red first, and measure what a person waits for",
+      "summary": "Request reader, rounding check and evaluator with 28 checks; one draft 1.9 s, eight drafts 8.6 s; decision AD-01 on the curvature limit at a join.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Analysis/WingDesign/WingSourceEvaluator.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "tier": "T2",
+      "fan_out": 0
     }
   ],
   "changes": [
@@ -66188,6 +66208,42 @@ window.AUDIT_DATA = {
       "to": "opus-coord-8w",
       "kind": "ruling",
       "ref": "req-01MB3MFRJ0EA0KFGBEDFA9XX4C",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3N10SE3AWS9VXETGE3APND",
+      "ts": "2026-12-30T14:17:52Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3N10RJGH1P50QHAATJ3GVA",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3N4F62F8KEGT42P2H55NX0",
+      "ts": "2026-12-30T14:19:45Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3N10RJGH1P50QHAATJ3GVA",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3PD7BKX0NV5KS9W7KQF8K2",
+      "ts": "2026-12-30T14:42:00Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3PD7B44BGFQC2ABTYRSF27",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3PJJNX9GFEE9T4RY1WNRYK",
+      "ts": "2026-12-30T14:44:56Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3PD7B44BGFQC2ABTYRSF27",
       "session": "fable-owner-8w"
     }
   ]
