@@ -310,8 +310,8 @@ public sealed class ResultsFieldCanvas : Control
                 RenderedVelocityVectorCount = fieldTraced && bundle.VelocityVectors is not null
                     ? bundle.VelocityVectors.Count(v => double.IsFinite(v.Ux) && double.IsFinite(v.Uy) && double.IsFinite(v.Uz))
                     : 0;
-                RenderedForceVectorCount = bundle.SpanForceVectors is not null
-                    ? bundle.SpanForceVectors.Count * 2
+                RenderedForceVectorCount = bundle.SpanForceVectors is { } arrows
+                    ? arrows.Count(f => double.IsFinite(f.LiftPerMeterN)) + arrows.Count(f => double.IsFinite(f.DragPerMeterN))
                     : 0;
                 break;
 
@@ -788,11 +788,11 @@ public sealed class ResultsFieldCanvas : Control
             {
                 var forces = rawForces.Where(f =>
                     double.IsFinite(f.X) && double.IsFinite(f.Y) && double.IsFinite(f.Z) &&
-                    double.IsFinite(f.LiftPerMeterN) && double.IsFinite(f.DragPerMeterN)).ToArray();
+                    double.IsFinite(f.LiftPerMeterN)).ToArray();
                 if (forces.Length > 0)
                 {
                     double maxLift = Math.Max(1.0, forces.Max(f => Math.Abs(f.LiftPerMeterN)));
-                    double maxDrag = Math.Max(0.1, forces.Max(f => Math.Abs(f.DragPerMeterN)));
+                    double maxDrag = forces.Where(f => double.IsFinite(f.DragPerMeterN)).Select(f => Math.Abs(f.DragPerMeterN)).Append(0.1).Max();
                     double liftScale = 0.32 * halfSpan / maxLift;
                     double dragScale = 0.16 * halfSpan / maxDrag;
 
@@ -810,13 +810,15 @@ public sealed class ResultsFieldCanvas : Control
                         prevLiftTip = liftTip;
 
                         DrawArrow2D(context, anchor, liftTip, station, 2.3, 7.5);
+                        forceDrawn++;
+                        if (!double.IsFinite(f.DragPerMeterN)) continue;
                         DrawArrow2D(context, anchor, dragTip, warning, 2.0, 6.5);
-                        forceDrawn += 2;
+                        forceDrawn++;
                     }
                 }
             }
             RenderedForceVectorCount = forceDrawn;
-            hudSummary = bundle.IsLiveGpuSimulation ? "L' & D' vectors, qualitative preview"
+            hudSummary = bundle.IsLiveGpuSimulation ? LiveGpuEstimate.LiftVectors
                 : $"CL {Recorded(bundle.Cl, "+0.000;-0.000;0.000")} · CD {Recorded(bundle.Cd, "0.0000")} · L' & D' vectors";
         }
         else if (preset == FlowVisualizationPreset.SurfacePressureAndSeparation)

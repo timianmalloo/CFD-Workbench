@@ -1680,6 +1680,8 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-1945 | eff α `<n>`° — proposed — st-r1c, 2026-12-30 (Ruling 409 D5 a: the 2D slice's inflow label, the effective angle of the station at that span; `StudioSlice2DViewportControl.InflowLabel`) |
 | COPY-1946 | α `<n>`°, angle at the section not recorded — proposed — st-r1c, 2026-12-30 (Ruling 409 D5 a: the same label where the result holds no angle of the station; the angle is the result's own; `StudioSlice2DViewportControl.InflowLabel`) |
 | COPY-1947 | yaw is not in the pressure — proposed — st-r1c, 2026-12-30 (Ruling 414, 4b: the Live GPU strip and the 2D slice while the yaw is not zero; `LiveGpuEstimate.YawNotInPressure`) |
+| COPY-1948 | L' vectors, qualitative preview — proposed — st-r1c, 2026-12-30 (Ruling 409 D5 d: the Live GPU tier's snapshot in Results, in place of COPY-1938: the tier has no drag arrow; `LiveGpuEstimate.LiftVectors`) |
+| COPY-1949 | Section lift `<force>` (Cl `<n>`) — proposed — st-r1c, 2026-12-30 (Ruling 409 D5 d, Ruling 414: the forces line of a 2D slice that is not live, without drag, Cd, L/D and crossflow; `StudioSlice2DViewportControl`) |
 | COPY-2290 | Pressure recovery — proposed — st-r1b, 2026-12-30 (Ruling 409 D1: the Live GPU tier's row in the Table view, before COPY-1930, COPY-1931 or COPY-1926) |
 | COPY-2291 | Show 2D pressure coefficient field, normal wall Cp curtain, and the pressure recovery screen — proposed — st-r1b, 2026-12-30 (Ruling 409 D1: the tooltip of the 2D slice's Pressure & Sep chip) |
 | COPY-2292 | not recorded — proposed — st-r1b, 2026-12-30 (Ruling 409 D1: the Live GPU tier's density chart when the simulator measured no density change; `LiveGpuEstimate.NotRecorded`) |

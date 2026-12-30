@@ -68,9 +68,8 @@ public static class LiveSlice2DSynthesizer
         if (station.UpperSamples.Count < 4 || station.LowerSamples.Count < 4 || station.MinCp is not { } minCp) return null;
         double stationEta = station.UpperSamples[0].Eta;
         if (Math.Abs(stationEta - clampedEta) > 0.16) return null;
-        if (LocalFlowBundleSynthesizer.EnrichForPresets(bundle).SpanForceVectors?.MinBy(f => Math.Abs(f.Eta - stationEta)) is not { } force
-            || Math.Abs(force.Eta - stationEta) > 0.14)
-            return null;
+        // NaN: the bundle has no force near this span, so the slice shows none.
+        var force = LocalFlowBundleSynthesizer.EnrichForPresets(bundle).SpanForceVectors?.Where(f => Math.Abs(f.Eta - stationEta) <= 0.14).MinBy(f => Math.Abs(f.Eta - stationEta));
         double etaSign = clampedEta < -1e-6 ? -1.0 : 1.0;
 
         var (_, rawHalfSpanM) = Placement.TipOf(foilDslBytes);
@@ -141,6 +140,7 @@ public static class LiveSlice2DSynthesizer
         bool hasSeparation = station.HasShearReversal;
         double? sepStartXoc = station.UpperSamples.Concat(station.LowerSamples)
             .Where(s => FlowArtifactExtractor.IsReversed(s, bundle.Cl)).Select(s => (double?)s.XOverC).Min();
+        double pressureCl = 0.0;
         var wallGlyphs = new List<LiveSlice2DPressureGlyph>(50);
         var rawCpUp = new double[sec.Upper.Count];
         var rawCpLo = new double[sec.Lower.Count];
@@ -151,6 +151,8 @@ public static class LiveSlice2DSynthesizer
             var (cpL, cfLo) = AtChord(station.LowerSamples, xoc);
             rawCpUp[i] = cpU;
             rawCpLo[i] = cpL;
+            if (i > 0)
+                pressureCl += 0.5 * (cpL + rawCpLo[i - 1] - cpU - rawCpUp[i - 1]) * (sec.Upper[i].X - sec.Upper[i - 1].X) / chordM;
 
             if (i % 2 == 0)
             {
@@ -181,10 +183,9 @@ public static class LiveSlice2DSynthesizer
         double acX = 0.5 * (sec.Upper[qIdx].X + sec.Lower[qIdx].X);
         double acZ = 0.5 * (sec.Upper[qIdx].Z + sec.Lower[qIdx].Z);
 
-        double localCl = force.LocalCl, localCd = force.LocalCd;
-        double liftPerM = force.LiftPerMeterN, dragPerM = force.DragPerMeterN;
+        double liftPerM = force?.LiftPerMeterN ?? double.NaN, dragPerM = force?.DragPerMeterN ?? double.NaN;
         double resultantPerM = Math.Sqrt(liftPerM * liftPerM + dragPerM * dragPerM);
-        double crossflowSidePerM = -liftPerM * Math.Sin(signedDihedralRad) - qInf * chordM * 0.18 * sinBeta;
+        double crossflowSidePerM = -liftPerM * Math.Sin(signedDihedralRad);
 
         double cosLon = Math.Cos(lonAlphaRad);
         double sinLon = Math.Sin(lonAlphaRad);
@@ -192,7 +193,7 @@ public static class LiveSlice2DSynthesizer
         double liftDirZ = cosLon;
         double dragDirX = cosLon;
         double dragDirZ = sinLon;
-        double glideLd = dragPerM > 1e-3 ? liftPerM / dragPerM : 0.0;
+        double glideLd = liftPerM / dragPerM;
 
         var forces = new LiveSlice2DForceBreakdown(
             AnchorX: acX,
@@ -210,8 +211,8 @@ public static class LiveSlice2DSynthesizer
             LiftDirZ: liftDirZ,
             DragDirX: dragDirX,
             DragDirZ: dragDirZ,
-            LocalCl: localCl,
-            LocalCd: localCd,
+            LocalCl: force?.LocalCl ?? double.NaN,
+            LocalCd: force?.LocalCd ?? double.NaN,
             GlideLd: glideLd);
 
         // 2D Fluid Domain Grid (44 x 28) surrounding the slice section
@@ -243,7 +244,7 @@ public static class LiveSlice2DSynthesizer
 
                 var (ux, uz, uy, cp, vort) = Evaluate2DFluidPoint(
                     x, z, sliceYM, leX, teX, leZ, teZ, chordM, maxThickM,
-                    uFreeX, uFreeZ, uFreeY, effAlphaRad, localCl, localCd,
+                    uFreeX, uFreeZ, uFreeY, effAlphaRad, pressureCl,
                     hasSeparation, sepStartXoc ?? 0.85,
                     zUpAtX, zLoAtX, chordIdx, rawCpUp, rawCpLo, absEta, etaSign,
                     gpuFieldSampler);
@@ -330,7 +331,6 @@ public static class LiveSlice2DSynthesizer
         double uFreeY,
         double effAlphaRad,
         double localCl,
-        double localCd,
         bool hasSeparation,
         double sepStartXoc,
         double zUpAtX,
@@ -415,13 +415,13 @@ public static class LiveSlice2DSynthesizer
         {
             double wakeX = (x - teX) / chordM;
             double wakeCenterZ = teZ + (x - teX) * Math.Tan(effAlphaRad * 0.55);
-            double wakeHalfWidth = Math.Max(0.003, (0.035 + 0.11 * Math.Sqrt(wakeX)) * chordM * (1.0 + 18.0 * localCd));
+            double wakeHalfWidth = Math.Max(0.003, (0.035 + 0.11 * Math.Sqrt(wakeX)) * chordM);
             double dzWake = (z - wakeCenterZ) / wakeHalfWidth;
             double wakeGaussian = Math.Exp(-dzWake * dzWake);
-            double deficit = Math.Clamp((0.28 + 6.5 * localCd) / Math.Sqrt(1.0 + 1.8 * wakeX), 0.05, 0.65) * wakeGaussian;
+            double deficit = Math.Clamp(0.28 / Math.Sqrt(1.0 + 1.8 * wakeX), 0.05, 0.65) * wakeGaussian;
             ux *= (1.0 - deficit);
             uz *= (1.0 - 0.5 * deficit);
-            double shearVort = Math.Abs(2.0 * dzWake * wakeGaussian) * (0.45 + 8.0 * localCd) / Math.Sqrt(1.0 + 0.9 * wakeX);
+            double shearVort = Math.Abs(2.0 * dzWake * wakeGaussian) * 0.45 / Math.Sqrt(1.0 + 0.9 * wakeX);
             vort = Math.Clamp(Math.Max(vort, shearVort), 0.0, 1.0);
         }
 

@@ -847,7 +847,8 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         var velocityVectors = BuildGpuVelocityVectors(speedMps);
         var streamlines = TraceStreamlinesFromGpuField(vox, alphaRad);
         var vortexRibbons = ExtractTipVortexRibbonsFromGpuField(vox, aero, speedMps, alphaRad);
-        var spanForces = BuildLiveSpanForceVectors(surfaceSamples, aero, vox, q, alphaRad);
+        // An arrow follows the range of its number, and this tier shows no drag (FR-325).
+        var spanForces = screened ? BuildLiveSpanForceVectors(surfaceSamples, aero, vox, q, alphaRad) : [];
         var cavPockets = BuildCavitationPockets(surfaceSamples, sigmaRef);
         var particleTrails = BuildParticleTrails();
         var isoCloudSplats = BuildIsoCloudSplats(vox, surfaceSamples, sigmaRef);
@@ -1405,23 +1406,10 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
             double qy = eta * vox.HalfSpanM;
             double qz = 0.5 * (up[qIdx].Z + lo[qIdx].Z);
 
-            double cn = 0.0;
-            double cf = 0.0;
-            for (int i = 1; i < up.Length; i++)
-            {
-                double dxoc = Math.Max(0.0, up[i].XOverC - up[i - 1].XOverC);
-                double cpU = 0.5 * (up[i].Cp + up[i - 1].Cp);
-                double cpL = 0.5 * (lo[i].Cp + lo[i - 1].Cp);
-                cn += (cpL - cpU) * dxoc;
-                cf += 0.5 * (Math.Abs(up[i].CfX) + Math.Abs(lo[i].CfX)) * dxoc;
-            }
-
-            double localCl = 0.55 * cn + 0.45 * aero.LocalClByEta[eIdx];
-            double localCd = Math.Max(0.005, cf + 0.010 * localCl * localCl);
+            double localCl = aero.LocalClByEta[eIdx];
             double liftPerM = q * chord * localCl;
-            double dragPerM = Math.Max(0.25, q * chord * localCd);
 
-            list.Add(new FlowSpanForceVector3D(
+            list.Add(LiveGpuEstimate.LiftOnly(new FlowSpanForceVector3D(
                 Eta: eta,
                 X: qx,
                 Y: qy,
@@ -1429,13 +1417,13 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
                 LiftFx: -liftPerM * sinA,
                 LiftFy: 0.0,
                 LiftFz: liftPerM * cosA,
-                DragFx: dragPerM * cosA,
+                DragFx: 0.0,
                 DragFy: 0.0,
-                DragFz: dragPerM * sinA,
+                DragFz: 0.0,
                 LiftPerMeterN: liftPerM,
-                DragPerMeterN: dragPerM,
+                DragPerMeterN: 0.0,
                 LocalCl: localCl,
-                LocalCd: localCd));
+                LocalCd: 0.0)));
         }
 
         return list;

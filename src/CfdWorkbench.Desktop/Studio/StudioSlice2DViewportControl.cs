@@ -274,7 +274,6 @@ public sealed class StudioSlice2DViewportControl : Control
         IReadOnlyList<Arrow2D> WallCpArrows,
         SKPoint[] SeparationSegments,
         IReadOnlyList<Arrow2D> ForceVectors,
-        SKPoint[]? ForceParallelogramLines,
         Arrow2D? InflowArrow,
         string HudHeadline,
         string HudSubline,
@@ -298,7 +297,7 @@ public sealed class StudioSlice2DViewportControl : Control
                 0.0, VisualizationMode, 0, 0, 0, 0, 0, 0, 0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, "No slice loaded", sw.Elapsed.TotalMilliseconds);
             return new DrawData2D(
                 pal, monoFont, [], [], [], null, default, default, default,
-                [], [], [], [], [], [], null, null,
+                [], [], [], [], [], [], null,
                 "2D Section Slice Explorer",
                 "Open or seed a hydrofoil and drag the spanwise slicer to inspect live 2D fluid flow and force vectors.",
                 "", "", "", "", "", BatlowStops,
@@ -520,41 +519,16 @@ public sealed class StudioSlice2DViewportControl : Control
             headSize: 7.0f,
             label: InflowLabel(snap));
 
-        // 8. Quarter-Chord Sectional Hydrodynamic Force Vectors (Lift L', Drag D', Resultant R')
-        var forceArrows = new List<Arrow2D>(3);
-        SKPoint[]? parallelogram = null;
+        // 8. The section's lift at the quarter chord, where the result has one. The length is the section's Cl, full at 1. A slice has no
+        //    drag arrow: no result behind it computes a section drag that this view may show (FR-325).
+        var forceArrows = new List<Arrow2D>(1);
         var f = snap.Forces;
-        if (ShowForceVectors)
+        if (ShowForceVectors && double.IsFinite(f.LocalCl))
         {
-            double maxForce = Math.Max(25.0, f.ResultantPerMeterN);
-            double maxArrowPx = Math.Clamp(Math.Min(availW, availH) * 0.34, 65.0, 148.0);
-            double pxPerNewtonPerM = maxArrowPx / maxForce;
-
-            double liftPx = Math.Clamp(Math.Abs(f.LiftPerMeterN) * pxPerNewtonPerM, 14.0, maxArrowPx);
-            double liftSign = f.LiftPerMeterN >= 0 ? 1.0 : -1.0;
-            var liftTip = new SKPoint(
-                (float)(acScreen.X + f.LiftDirX * liftPx * liftSign),
-                (float)(acScreen.Y - f.LiftDirZ * liftPx * liftSign));
-
-            // Exaggerate small profile-drag arrow floor slightly (min 24 px) so drag direction & magnitude are always readable alongside high L/D lift!
-            double dragPx = Math.Clamp(f.DragPerMeterN * pxPerNewtonPerM * 2.5, 24.0, maxArrowPx * 0.75);
-            var dragTip = new SKPoint(
-                (float)(acScreen.X + f.DragDirX * dragPx),
-                (float)(acScreen.Y - f.DragDirZ * dragPx));
-
-            var resTip = new SKPoint(
-                liftTip.X + (dragTip.X - acScreen.X),
-                liftTip.Y + (dragTip.Y - acScreen.Y));
-
-            // A Live GPU slice draws its forces as a picture: arrows without a number (Ruling 385 D3).
-            string liftText = snap.IsLiveGpu ? "" : " " + FormatLinearForce(f.LiftPerMeterN, PreferImperialUnits);
-            string dragText = snap.IsLiveGpu ? "" : " " + FormatLinearForce(f.DragPerMeterN, PreferImperialUnits);
-            string resText = snap.IsLiveGpu ? "" : string.Create(CultureInfo.InvariantCulture, $" {FormatLinearForce(f.ResultantPerMeterN, PreferImperialUnits)} (L/D {f.GlideLd:0.0})");
-
-            forceArrows.Add(MakeArrow(acScreen, liftTip, pal.Primary, 3.2f, headSize: 9.5f, label: "Lift" + liftText));
-            forceArrows.Add(MakeArrow(acScreen, dragTip, pal.Warning, 2.8f, headSize: 8.5f, label: "Drag" + dragText));
-            forceArrows.Add(MakeArrow(acScreen, resTip, pal.Station, 2.6f, headSize: 8.5f, label: "Resultant" + resText));
-            parallelogram = [liftTip, resTip, dragTip, resTip];
+            double liftPx = Math.Clamp(f.LocalCl, -1.0, 1.0) * Math.Clamp(Math.Min(availW, availH) * 0.34, 65.0, 148.0);
+            var liftTip = new SKPoint((float)(acScreen.X + f.LiftDirX * liftPx), (float)(acScreen.Y - f.LiftDirZ * liftPx));
+            // A Live GPU slice draws its lift as a picture: an arrow without a number (Ruling 385 D3).
+            forceArrows.Add(MakeArrow(acScreen, liftTip, pal.Primary, 3.2f, headSize: 9.5f, label: "Lift" + (snap.IsLiveGpu ? "" : " " + FormatLinearForce(f.LiftPerMeterN, PreferImperialUnits))));
         }
 
         // 9. HUD & Colorbar Captions
@@ -580,9 +554,9 @@ public sealed class StudioSlice2DViewportControl : Control
 
         string hudScreenLine = LiveGpuEstimate.Screen(screened, snap.MinCp, snap.MinVCritKnots, snap.DepthRefMeters)
             + (Math.Abs(snap.YawDeg) > 1e-9 ? " · " + LiveGpuEstimate.YawNotInPressure : "");
-        string hudForcesLine = snap.IsLiveGpu ? "" : string.Create(
+        string hudForcesLine = snap.IsLiveGpu || !double.IsFinite(f.LocalCl) ? "" : string.Create(
             CultureInfo.InvariantCulture,
-            $"Sectional Forces: Lift {FormatLinearForce(f.LiftPerMeterN, PreferImperialUnits)} (Cl {f.LocalCl:+0.000;-0.000;0.000}) · Drag {FormatLinearForce(f.DragPerMeterN, PreferImperialUnits)} (Cd {f.LocalCd:0.0000}) · L/D {f.GlideLd:0.0} · Crossflow {FormatLinearForce(f.CrossflowSidePerMeterN, PreferImperialUnits)}");
+            $"Section lift {FormatLinearForce(f.LiftPerMeterN, PreferImperialUnits)} (Cl {f.LocalCl:+0.000;-0.000;0.000})"); // COPY-1949
 
         (string cbTitle, string cbLow, string cbHigh, SKColor[] cbStops) = mode switch
         {
@@ -630,7 +604,6 @@ public sealed class StudioSlice2DViewportControl : Control
             wallArrows,
             sepSegments.ToArray(),
             forceArrows,
-            parallelogram,
             inflowArrow,
             hudHeadline,
             hudSubline,
@@ -854,14 +827,7 @@ public sealed class StudioSlice2DViewportControl : Control
                 canvas.DrawCircle(d.AcPoint, 4.2f, acPaint);
             }
 
-            // 8. Hydrodynamic Force Vectors (Lift, Drag, Resultant) & Parallelogram
-            if (d.ForceParallelogramLines is { Length: 4 } para)
-            {
-                using var dash = SKPathEffect.CreateDash([4f, 4f], 0f);
-                using var paraPaint = new SKPaint { IsAntialias = true, IsStroke = true, StrokeWidth = 1.15f, Color = pal.Ink.WithAlpha(145), PathEffect = dash };
-                canvas.DrawPoints(SKPointMode.Lines, para, paraPaint);
-            }
-
+            // 8. The section's lift
             foreach (var fa in d.ForceVectors)
                 DrawArrow(canvas, fa, tfBold, 12.0f, pal.SurfaceCard);
 

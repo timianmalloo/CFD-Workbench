@@ -243,6 +243,7 @@ public static class LiveGpuSimulatorFactory
                     Cl = null,
                     Cd = null,
                     HotspotPins = [],
+                    SpanForceVectors = screened ? [.. (synth.SpanForceVectors ?? []).Select(LiveGpuEstimate.LiftOnly)] : [],
                     MinCp = screened ? synth.MinCp : null,
                     MinVCritKnots = screened ? synth.MinVCritKnots : null,
                     IsLocalSynthesis = false,

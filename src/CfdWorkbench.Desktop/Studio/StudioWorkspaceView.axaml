@@ -926,8 +926,8 @@
                               IsChecked="True"
                               Classes="viewport-chip"
                               Content="Force Vectors"
-                              AutomationProperties.Name="Show 2D slice lift, drag, and resultant force vectors"
-                              ToolTip.Tip="Show or hide sectional lift, drag, and resultant hydrodynamic force vectors on the 2D slice" />
+                              AutomationProperties.Name="Show the section lift on the 2D slice"
+                              ToolTip.Tip="Show or hide the section lift on the 2D slice, where the result has one" />
                 <ToggleButton x:Name="Slice2DWallCpToggle"
                               IsVisible="False"
                               IsChecked="True"
@@ -1110,7 +1110,7 @@
                                   IsChecked="True"
                                   Content="Velocity &amp; Forces"
                                   AutomationProperties.Name="2D slice velocity and force vectors mode"
-                                  ToolTip.Tip="Show 2D velocity field, live tracer comets, and Lift, Drag, and Resultant force vectors" />
+                                  ToolTip.Tip="Show 2D velocity field, live tracer comets, and the section lift" />
                     <ToggleButton x:Name="Slice2DModePressureChip"
                                   Classes="viewport-chip"
                                   Content="Pressure &amp; Sep"

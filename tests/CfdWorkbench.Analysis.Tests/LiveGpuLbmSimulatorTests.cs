@@ -25,6 +25,7 @@ internal static class LiveGpuLbmSimulatorTests
         Check("LiveGpu_SliceTakesItsCpAndItsAngleFromTheStation", SliceTakesTheStationsCpAndAngle);
         Check("LiveGpu_ScreenAngleIsTheLatticesAtEveryAnchor", ScreenAngleIsTheLattices);
         Check("LiveGpu_YawDoesNotEnterThePressure", YawDoesNotEnterThePressure);
+        Check("LiveGpu_ForceArrows_AreTheLatticesLiftAlone_AndOnlyInTheEstimatesRange", ForceArrowsAreTheLatticesLift);
         Check("LiveGpu_MinimumCpHoldsThePanelsPeak_AndNeverReadsSaferThanTheDirectSolve", MinimumCpHoldsThePeak);
         Check("LiveGpu_RecoveryPin_SaysItsPlaceAndNoWallShear", RecoveryPinSaysItsPlace);
     }
@@ -386,13 +387,8 @@ internal static class LiveGpuLbmSimulatorTests
         Require(sliceStarboard.CometTrails2D.Count > 0, "Expected live 2D comet trails on slice.");
         Require(sliceStarboard.WallPressureGlyphs.Count >= 20, "Expected >= 20 wall pressure normal glyphs on slice.");
         Require(sliceRoot.ChordMeters > sliceStarboard.ChordMeters, "Root slice chord must exceed outboard slice chord on tapered wing.");
-        Require(sliceStarboard.Forces.LiftPerMeterN > 0.0 && sliceStarboard.Forces.DragPerMeterN > 0.0,
-            "Expected positive sectional Lift/m and Drag/m at +5.5 deg effective incidence.");
-        double hypot = Math.Sqrt(
-            sliceStarboard.Forces.LiftPerMeterN * sliceStarboard.Forces.LiftPerMeterN +
-            sliceStarboard.Forces.DragPerMeterN * sliceStarboard.Forces.DragPerMeterN);
-        Require(Math.Abs(sliceStarboard.Forces.ResultantPerMeterN - hypot) < 1e-4,
-            "ResultantPerMeterN must equal vector hypot(LiftPerMeterN, DragPerMeterN).");
+        Require(double.IsNaN(sliceStarboard.Forces.LiftPerMeterN) && double.IsNaN(sliceStarboard.Forces.DragPerMeterN),
+            "The estimate has no yaw, so a slice at 12 deg of yaw has no lift and no drag.");
         Require(sliceStarboard.MinCp == slicePort.MinCp, "The steady estimate has no yaw, so port and starboard have one pressure.");
     }
 
@@ -585,6 +581,41 @@ internal static class LiveGpuLbmSimulatorTests
         Require(worst == 0.0, string.Create(CultureInfo.InvariantCulture, $"12 degrees of yaw move the Cp by up to {worst:0.0000}"));
         double sides = none.Where(s => s.Eta > 0).Max(s => Math.Abs(s.Cp - none.Single(p => p.IsUpper == s.IsUpper && p.XOverC == s.XOverC && p.Eta == -s.Eta).Cp));
         Require(sides == 0.0, "port and starboard have one pressure");
+    }
+
+    /// <summary>FR-325 (Ruling 409 D5 d): an arrow has a source and follows the range of its number. The tier shows no drag, so it has no drag arrow.</summary>
+    private static void ForceArrowsAreTheLatticesLift()
+    {
+        byte[] foil = MakeTestFoil(tipTwistDeg: -2.0, sweepTipMm: 20.0);
+        string hash = SurfaceHashOf(foil);
+        var options = new LiveGpuSimulatorOptions(GridPreset: LiveGpuGridPreset.Compact, SubStepsPerFrame: 1, ParticleCount: 64, AllowHardwareGpu: false);
+        using var lattice = new LiveGpuLbmSimulator(options);
+        using var fallback = new LiveGpuSimulatorFactory.FallbackPreviewLiveSimulator(options);
+        var wrong = new List<string>();
+        foreach (ILiveGpuFlowSimulator sim in new ILiveGpuFlowSimulator[] { lattice, fallback })
+            foreach (var (alpha, yaw, shown) in new[] { (6.0, 0.0, true), (-4.0, 0.0, true), (8.0, 0.0, false), (4.0, 5.0, false) })
+            {
+                sim.HotSwapOperatingAttitude(foil, "r1", hash, speedKnots: 16.0, alphaDeg: alpha, pitchDeg: 0.0, yawDeg: yaw);
+                var bundle = sim.StepFrame(1).Bundle;
+                var arrows = bundle.SpanForceVectors ?? [];
+                string at = string.Create(CultureInfo.InvariantCulture, $"{sim.AdapterName}, {alpha:0} deg, yaw {yaw:0}: ");
+                if (arrows.Count > 0 != shown) wrong.Add(at + arrows.Count + " arrows");
+                if (arrows.Any(f => f.DragFx != 0 || f.DragFz != 0 || !double.IsNaN(f.DragPerMeterN) || !double.IsNaN(f.LocalCd))) wrong.Add(at + "a drag arrow");
+                if (sim != lattice) continue;
+                var slice = sim.SampleSlice2D(0.38) ?? throw new InvalidOperationException("no slice");
+                if (double.IsFinite(slice.Forces.LiftPerMeterN) != shown || double.IsFinite(slice.Forces.DragPerMeterN)) wrong.Add(at + $"the slice has lift {slice.Forces.LiftPerMeterN} and drag {slice.Forces.DragPerMeterN}");
+                var strips = LatticeStrips(foil, alpha);
+                double q = 0.5 * bundle.Provenance.WaterRhoKgPerM3 * bundle.Provenance.SpeedMps * bundle.Provenance.SpeedMps;
+                foreach (var f in arrows)
+                {
+                    double cl = strips.MinBy(s => Math.Abs(s.Eta - Math.Abs(f.Eta)))!.ClLocal;
+                    var row = bundle.SurfaceSamples.Where(s => s.IsUpper && s.Eta == f.Eta).ToArray();
+                    double lift = q * (row.Max(s => s.X) - row.Min(s => s.X)) * cl;
+                    if (Math.Abs(f.LocalCl - cl) > 1e-6 || Math.Abs(f.LiftPerMeterN - lift) > 0.01)
+                        wrong.Add(at + string.Create(CultureInfo.InvariantCulture, $"span {f.Eta:0.00}: Cl {f.LocalCl:0.0000} against the lattice's {cl:0.0000}, {f.LiftPerMeterN:0.0} against {lift:0.0} N/m"));
+                }
+            }
+        Require(wrong.Count == 0, "each arrow is the lattice's lift, in its range, with no drag: " + string.Join("; ", wrong));
     }
 
     /// <summary>The starboard strips of the same lattice as the screen's, solved here.</summary>

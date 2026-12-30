@@ -27,6 +27,12 @@ public static class LiveGpuEstimate
     public const string SuctionPinTitle = "Screen: peak suction"; // COPY-1932
     public const string RecoveryPinTitle = "Screen: steep pressure recovery"; // COPY-1933 and COPY-1934
 
+    public const string LiftVectors = "L' vectors, qualitative preview"; // COPY-1948
+
+    /// <summary>The vector without its drag: zero length, and NaN where a number would stand for a drag that nothing computed.</summary>
+    public static FlowSpanForceVector3D LiftOnly(FlowSpanForceVector3D force) =>
+        force with { DragFx = 0.0, DragFy = 0.0, DragFz = 0.0, DragPerMeterN = double.NaN, LocalCd = double.NaN };
+
     public static bool Covers(double effectiveAlphaDeg, double yawDeg) =>
         effectiveAlphaDeg >= MinAlphaDeg - 1e-9 && effectiveAlphaDeg <= MaxAlphaDeg + 1e-9 && Math.Abs(yawDeg) < 1e-9;
 
