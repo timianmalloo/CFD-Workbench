@@ -30,7 +30,7 @@ public static class CfdRunRecovery
         foreach (var log in CfdRunLog.CaseFolders(runsRoot).Select(CfdRunLog.Read))
         {
             if (log.State is CfdRunLogState.Newer or CfdRunLogState.Damaged or CfdRunLogState.CannotTell)
-                found.Add(new CfdRunFinding(log.CaseDirectory, log.State, null, null, string.Format(CultureInfo.InvariantCulture, UnusableFormat, log.CaseDirectory, log.Problem)));
+                found.Add(new CfdRunFinding(log.CaseDirectory, log.State, null, null, UnusableText(log)));
             if (log.State != CfdRunLogState.Interrupted) continue;
             foreach (var run in log.Runs.Where(r => r.Interrupted))
             {
@@ -87,9 +87,9 @@ public static class CfdRunRecovery
             if (hold is null) return InUse;
             var log = hold.Judge();
             if (log.State == CfdRunLogState.Newer) return NewerRefused;
-            if (log.State == CfdRunLogState.Damaged && !log.NothingStarted) return DamagedRefused;
+            if ((log.State == CfdRunLogState.Damaged ? log.Places : log.Runs) is not { } started) return DamagedRefused;
             if (log.State == CfdRunLogState.Ended && !log.Torn) return EndedRefused;
-            if (await RefusedByScanAsync(scan, log.Runs, ct).ConfigureAwait(false) is { } refused) return refused;
+            if (await RefusedByScanAsync(scan, started, ct).ConfigureAwait(false) is { } refused) return refused;
             try
             {
                 foreach (string dir in Directory.GetDirectories(folder)) Directory.Delete(dir, recursive: true);
@@ -138,7 +138,11 @@ public static class CfdRunRecovery
         (run.UnconfirmedStep is { } step
             ? string.Format(CultureInfo.InvariantCulture, UnconfirmedFormat, Design(run), Time(run), step, folder)
             : string.Format(CultureInfo.InvariantCulture, InterruptedFormat, Design(run), Time(run), folder))
-        + (scan.ScanFailed ? SolverUnknown : scan.Clean ? "" : SolverStillLives);
+        + ScanText(scan);
+
+    internal static string ScanText(OrphanScanResult scan) => scan.ScanFailed ? SolverUnknown : scan.Clean ? "" : SolverStillLives;
+
+    internal static string UnusableText(CfdRunLogReading log) => string.Format(CultureInfo.InvariantCulture, UnusableFormat, log.CaseDirectory, log.Problem);
 
     internal static string Design(CfdLoggedRun run) => run.DesignName is { Length: > 0 } name ? string.Format(CultureInfo.InvariantCulture, NamedFormat, name) : NoName;
 
@@ -158,7 +162,7 @@ public static class CfdRunRecovery
         ScanFailed = "The solver's Linux system could not be checked for a process of this run. Nothing was changed.",                                                                    // COPY-2025
         SolverLive = "A process of this run is still alive in the solver's Linux system. Nothing was changed.",                                                                           // COPY-2026
         NewerRefused = "A later version of the program wrote this run log. Use that version. Nothing was changed.",                                                                       // COPY-2027
-        DamagedRefused = "The run log is damaged, so it does not say where every run of this folder was started. Nothing was changed.",                                                   // COPY-2028
+        DamagedRefused = "The run log is damaged, so it does not say where every run of this folder was started. Nothing was changed. When you are sure that no solver runs for the folder, remove it by hand.",                                                   // COPY-2028
         EndedRefused = "The run has finished. Its folder is under the normal size rule and is not deleted here.",                                                                         // COPY-2029
         NotDeleted = "Not every file could be deleted. The run log is kept until they are; try again.", NotWritten = "The run log could not be written. Nothing was closed.";             // COPY-2030
 }

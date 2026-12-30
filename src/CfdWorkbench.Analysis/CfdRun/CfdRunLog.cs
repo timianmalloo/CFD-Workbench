@@ -36,8 +36,12 @@ public sealed record CfdLoggedRun(
 
 /// <param name="Torn">The last line has no line end: a write was cut off. Nothing is appended to such a log.</param>
 /// <param name="Problem">What is wrong with a log that is damaged, newer or cannot be read.</param>
-/// <param name="NothingStarted">The log holds no whole line, only the beginning of a first start line or nothing: no step had started.</param>
-public sealed record CfdRunLogReading(string CaseDirectory, CfdRunLogState State, IReadOnlyList<CfdLoggedRun> Runs, bool Torn = false, string? Problem = null, bool NothingStarted = false)
+/// <param name="Places">
+/// Of a damaged log only: where each run in it was started, as far as its start line still says (the distro and the run key). Empty when no
+/// step had started. Null when a line may hide a start, so nobody can say where to look for a process.
+/// </param>
+public sealed record CfdRunLogReading(
+    string CaseDirectory, CfdRunLogState State, IReadOnlyList<CfdLoggedRun> Runs, bool Torn = false, string? Problem = null, IReadOnlyList<CfdLoggedRun>? Places = null)
 {
     /// <summary>Retention may trim the folder: it has no log, or every run in the log has ended or was closed.</summary>
     public bool Free => State is CfdRunLogState.NoRecord or CfdRunLogState.Closed or CfdRunLogState.Ended;
@@ -56,18 +60,23 @@ public static class CfdRunLog
 
     internal const long LockOffset = 1L << 62;
     private const int LockViolation = unchecked((int)0x80070021);
+    private const string LineStart = "{\"schemaVersion\":1,";
     private static readonly Regex VersionStart = new(@"^\{""schemaVersion"":(\d+)", RegexOptions.CultureInvariant);
 
     public static string PathOf(string caseDirectory) => Path.Combine(caseDirectory, FileName);
 
-    /// <summary>The case folders at or below <paramref name="root"/> that have a log, in ordinal order. Links and dot-folders are not entered.</summary>
+    /// <summary>
+    /// The case folders at or below <paramref name="root"/> that have a log, in ordinal order. Links and dot-folders are not entered, nor is a
+    /// staged case with no log (its ranks and times are thousands of folders). Staging puts every case in a folder named <c>runs</c>, so a
+    /// case is known by that and its controlDict: the person chooses the root, and it can hold folders of any name.
+    /// </summary>
     public static IReadOnlyList<string> CaseFolders(string root)
     {
         var found = new List<string>();
         void Walk(string dir, int depth)
         {
             if (File.Exists(PathOf(dir))) { found.Add(dir); return; }
-            if (depth >= 5 || Directory.Exists(Path.Combine(dir, "constant")) || Directory.Exists(Path.Combine(dir, "system"))) return;
+            if (depth >= 5 || depth >= 2 && Path.GetFileName(Path.GetDirectoryName(dir)) == "runs" && File.Exists(Path.Combine(dir, "system", "controlDict"))) return;
             foreach (string sub in Directory.EnumerateDirectories(dir))
                 if (!Path.GetFileName(sub).StartsWith('.') && !new DirectoryInfo(sub).Attributes.HasFlag(FileAttributes.ReparsePoint)) Walk(sub, depth + 1);
         }
@@ -117,13 +126,34 @@ public static class CfdRunLog
                 return new CfdRunLogReading(caseDirectory, CfdRunLogState.Newer, [], torn, "a later version of the program wrote it");
 
         var runs = new List<CfdLoggedRun>();
-        CfdRunLogReading Damaged(string what) => new(caseDirectory, CfdRunLogState.Damaged, runs, torn, what);
-        if (torn && !rest.StartsWith("{\"schemaVersion\":1,", StringComparison.Ordinal)) return Damaged("its last line is not one of its own");
+        CfdRunLogReading Damaged(string what) => new(caseDirectory, CfdRunLogState.Damaged, runs, torn, what, PlacesOf(whole, rest));
+        if (torn && !rest.StartsWith(LineStart, StringComparison.Ordinal)) return Damaged("its last line is not one of its own");
         foreach (string line in whole)
             if (!Apply(runs, line, Path.GetFileName(Path.TrimEndingDirectorySeparator(caseDirectory)))) return Damaged($"line {Array.IndexOf(whole, line) + 1} cannot be read or is out of order");
-        if (runs.Count == 0) return Damaged("it has no whole start line") with { NothingStarted = true };
+        if (runs.Count == 0) return Damaged("it has no whole start line");
         var state = runs.Any(r => r.Interrupted) ? CfdRunLogState.Interrupted : runs.Any(r => r.EndState is null) ? CfdRunLogState.Closed : CfdRunLogState.Ended;
         return new CfdRunLogReading(caseDirectory, state, runs, torn);
+    }
+
+    /// <summary>
+    /// The places of a damaged log, or null. A line that was cut off hides no start: a step starts only after its line is whole on the disk.
+    /// Any other line counts as no start only when it can be read and says so.
+    /// </summary>
+    private static List<CfdLoggedRun>? PlacesOf(string[] whole, string rest)
+    {
+        if (!rest.StartsWith(LineStart, StringComparison.Ordinal) && !LineStart.StartsWith(rest, StringComparison.Ordinal)) return null;
+        var places = new List<CfdLoggedRun>();
+        foreach (string line in whole)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(line);
+                string Text(string name) => doc.RootElement.GetProperty(name).GetString() is { Length: > 0 } value ? value : throw new JsonException(name);
+                if (Text("event") == "started") places.Add(new CfdLoggedRun("", default, Text("runKey"), "", "", Text("distro"), null));
+            }
+            catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException) { return null; }
+        }
+        return places;
     }
 
     /// <summary>Folds one whole line in; false when it is not a line of version 1, or breaks the order of a run's lines.</summary>
@@ -172,7 +202,7 @@ public sealed class CfdRunLogHold : IDisposable
 {
     private const int Tries = 10;
     private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(100);
-    private static readonly HashSet<string> HeldHere = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> RunsHere = new(StringComparer.OrdinalIgnoreCase);
     private readonly FileStream stream;
     private readonly Action<FileStream, byte[]> write;
 
@@ -181,13 +211,15 @@ public sealed class CfdRunLogHold : IDisposable
         CaseDirectory = caseDirectory;
         this.stream = stream;
         this.write = write ?? WriteAndFlush;
-        lock (HeldHere) HeldHere.Add(Path.GetFullPath(caseDirectory));
     }
 
-    /// <summary>This process holds the folder's log now, so it knows the run as live: it is neither another program's nor interrupted.</summary>
-    internal static bool IsHeldHere(string caseDirectory)
+    /// <summary>
+    /// A run of this process goes on in the folder, so it is known as live: neither another program's nor interrupted. An act on the folder (a
+    /// close, a deletion, a trim) holds the log too and is not one: a solver of the run that it is about can live.
+    /// </summary>
+    internal static bool IsRunHere(string caseDirectory)
     {
-        lock (HeldHere) return HeldHere.Contains(Path.GetFullPath(caseDirectory));
+        lock (RunsHere) return RunsHere.Contains(Path.GetFullPath(caseDirectory));
     }
 
     public string CaseDirectory { get; }
@@ -249,8 +281,11 @@ public sealed class CfdRunLogHold : IDisposable
         return CfdRunLog.ReadAll(reader);
     }
 
-    internal void Started(string runId, DateTimeOffset at, string runKey, string caseModelHash, string meshHash, string acceptedId, string surfaceHash, string? distro, string? designName) =>
+    internal void Started(string runId, DateTimeOffset at, string runKey, string caseModelHash, string meshHash, string acceptedId, string surfaceHash, string? distro, string? designName)
+    {
         Append(new { schemaVersion = CfdRunLog.SchemaVersion, @event = "started", runId, atUtc = at.UtcDateTime, runKey, caseModelHash, meshHash, acceptedId, surfaceHash, distro, designName });
+        lock (RunsHere) RunsHere.Add(Path.GetFullPath(CaseDirectory));
+    }
 
     internal void Ended(string runId, DateTimeOffset at, string state, string? code) =>
         Append(new { schemaVersion = CfdRunLog.SchemaVersion, @event = "ended", runId, atUtc = at.UtcDateTime, state, code });
@@ -274,7 +309,7 @@ public sealed class CfdRunLogHold : IDisposable
     public void Dispose()
     {
         // The name goes first: between the two a look sees a held log that is not ours, waits, and looks again.
-        lock (HeldHere) HeldHere.Remove(Path.GetFullPath(CaseDirectory));
+        lock (RunsHere) RunsHere.Remove(Path.GetFullPath(CaseDirectory));
         stream.Dispose();
     }
 }

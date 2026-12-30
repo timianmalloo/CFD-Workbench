@@ -4,7 +4,7 @@ title: "Design: the start record of a CFD run (FR-197)"
 type: design
 status: active
 owner: "@timianmalloo"
-phase: "design, revision 5 — cleared with changes by the Data and Persistence lens (Astra, on 99ae21b2); built in RL r2"
+phase: "design, revision 6 — revision 5 was cleared with changes by the Data and Persistence lens (Astra, on 99ae21b2) and built in RL r2; revision 6 takes the reads of the build (020d3722) and is not read again yet"
 tags: [cfd, run-loop, persistence, data-model, recovery, retention]
 links:
   - { to: design-cfd-run-pipeline, rel: refines }
@@ -68,7 +68,8 @@ fails, the run ends as `Failed` with `CFD-START-RECORD` and starts no step. **Su
 The record goes into the ledger first, as today, and `ended` follows when the work is over, also when the ledger refused the record. If the `ended` line fails, the result stands in the ledger, an event names the failure, and
 the folder reads as interrupted: it is kept, not lost.
 
-**Before the start line** only `nproc` runs (Ruling 414 D1): it reads, ends by its own limit, and runs before the case folder exists. A second name returns to the Owner.
+**Before the start line** only `nproc` runs of the new run's own work (Ruling 414 D1): it reads, ends by its own limit, and runs before the case folder exists. A second name returns to the Owner.
+The gate's scan for an earlier run (section 4, point 7; Ruling 414 D4) also comes before it, and only when an earlier run is not known to be over.
 
 ## 3. Who holds the file, and what a reader may conclude
 **The owner is the holder of one byte-range lock** on the file, at a fixed offset far past its end. The writer opens the file for write, sharing read only, takes the lock before its first
@@ -90,11 +91,16 @@ The first row that fits is the answer:
 |---|---|---|
 | **Cannot tell** | the file cannot be opened or read, or the read of the locked byte fails in any other way (a drive that is away, no access, a foreign handle) | protects the folder; refuses a second start; reported |
 | **In flight** | the read of the locked byte gives error 33 | protects; refuses a second start |
-| **Newer** | any line, whole or torn, shows a `schemaVersion` above 1 | protects; never written; reported |
-| **Damaged** | no whole `started` line; or a whole line that does not parse, lacks a member, has an unknown `event`, breaks the order of section 2, or has a `runKey` unlike its folder; or a torn line that does not begin with `{"schemaVersion":1,`; or an empty file | protects; never written; reported |
+| **Newer** | any line, whole or torn, shows a `schemaVersion` above 1 | protects; refuses a second start; never written; reported |
+| **Damaged** | no whole `started` line; or a whole line that does not parse, lacks a member, has an unknown `event`, breaks the order of section 2, or has a `runKey` unlike its folder; or a torn line that does not begin with `{"schemaVersion":1,`; or an empty file | protects; refuses a second start until it is known to be safe (below); never written; reported |
 | **Interrupted** | a `started` line whose run has no `ended` and no `closed` line | protects; reported with the design |
 | **Closed after an interruption** | `started` and `closed`, no `ended` | never shown as finished |
 | **Ended** | `started` and `ended` | |
+
+**When a damaged file is safe.** Its solver can live on like that of an interrupted run, so the file is read again for one thing: where each run in it was started. Each line that can be read and says `started` gives a distro
+and a run key, also when it lacks another member or breaks the order. A line that can be read and names another event hides no start. A torn line that begins as one of ours hides none either: a step starts only after its line is whole on the disk.
+- With every line accounted for, each distro is scanned for its run key. A live process or a failed scan refuses the start and `--delete`; clean scans let both go on. With no start at all, nothing had started and nothing is scanned.
+- A line that cannot be read may hide a start in another distro. No scan can settle that, so both are refused, and the words say to remove the folder by hand. The same words stand for a newer file at a start.
 
 **One rule for the 20 GB cap: a folder is free for retention when every run in its file has an `ended` or a `closed` line, and no other act holds the lock.** Retention's own lock does not count when it judges again. Every other folder with a file is outside the cap, and the retention
 statement says how many are. No file means a folder from before this change: not reported, and treated as today.
@@ -126,12 +132,13 @@ deleted. A torn line never starts, ends or closes a run:
    - **`--close`** takes the lock, judges again, scans the run's distro for the run key, appends, flushes. It is for an interrupted run, and for an ended run that point 2 reports.
    - **`--delete`** takes the lock and judges again. **Before deleting a folder, scan every distinct recorded distro for its run key and refuse if any required identity or scan is uncertain.** Then it removes the case folder, the log file last, so that a deletion that is cut off still protects and still reads as it did. It removes the results in the folder too, and its first line says so.
      It is for a file that is interrupted, closed or damaged, or that has a torn line. The lock is let go only to remove the log file itself; by then the case is gone, so no start can use the folder.
-   - Both refuse, change no byte and say why: a file in flight, one that cannot be judged, a newer version, a live process, and a scan that fails. A damaged file whose distro cannot be read is refused by `--delete` too, unless
-     it holds only a torn first `started` line or nothing.
+   - Both refuse, change no byte and say why: a file in flight, one that cannot be judged, a newer version, a live process, and a scan that fails. A damaged file is deleted when every start in it can be read and scanned
+     (section 3); else `--delete` refuses and says to remove the folder by hand.
 6. **Two starts in one folder:** the lock decides. A new run also needs a new folder (staging refuses one that exists); a resume that does not get the lock is refused and appends nothing. No time stamp is compared.
 7. **FR-212, a second solve under one runs root** (step 6). A start takes a lock on `cfdw-start.lock` in the root, then looks, then takes its own case lock and writes its start line, then lets the root go. It tries for the root
-   50 times, 100 ms apart, then refuses and says that another start is being checked; a scan in the other start can take 60 s. The file is a gate and records nothing, so it is no second marker. Under it: a run that another process holds, or a file that cannot be judged, refuses the solve and is named; a run that this very process holds is live and known, and is let be; each interrupted run is scanned in its distro, and a live solver
+   50 times, 100 ms apart, then refuses and says that another start is being checked; a scan in the other start can take 60 s. The file is a gate and records nothing, so it is no second marker. Under it: a run that another process holds, or a file that cannot be judged, refuses the solve and is named; a run of this very process is live and known, and is let be, but an act of this process (a close, a deletion, a trim) that holds a file is not a run and is waited for like any other holder; each interrupted run, and each run of a damaged file, is scanned in its distro, and a live solver
    or a failed scan refuses, with the run or the reason (Ruling 414 D4). With no interrupted run nothing is scanned. Two different runs roots do not see each other (G-07).
+   **Where it looks:** at most five folders deep, whatever the folders are called, because the person chooses the root. Only a staged case without a file is not entered; it is known by the folder `runs` that holds it and its `system/controlDict`.
 
 ## 5. The log arrives as it is written
 FR-197 also asks for a log that is not empty before the solver exits. Today `SystemProcessRunner` holds the output in memory until the end. The runner copies standard output to `log.<app>` as it
@@ -162,6 +169,10 @@ Store `cfdw-run-log.jsonl` → `CfdRunLog` → pipeline, retention, recovery →
     solve is refused by name. Start-up names the step. The same three with a clean scan write `ended`.
 14. The scan asks the distro of the start line, not the one that the setup names now. A file with runs in two distros: `--delete` scans both, and one that fails refuses.
 15. A child that lives on after exit code 0, a solver whose case path holds the word `pkill`, and a scan whose output was lost or cut: no `ended` line in any of them, and `--close` and `--delete` refuse.
+16. A solve beside a damaged file: a start line and then a line cut before its version; a start line that lacks a member beside one in another distro. Live and unanswered refuse, clean starts, and every distro is asked. A line that
+    cannot be read, a start with no distro and a newer file refuse by hand. `--delete` answers in the same way.
+17. A solve while a deletion of this same process holds an interrupted folder and waits for its scan, with the solver alive: refused.
+18. A root, a run folder and a `runs` folder that hold a folder named `system` or `constant`: every run below is found.
 
 ## 8. Settled by Ruling 414
 `nproc` is exempt by name (D1). A finished run is reported against the project that opens, never as unsaved (D2). `closed` exists from version 1 and is not the end of the solver (D3). A second solve scans the interrupted

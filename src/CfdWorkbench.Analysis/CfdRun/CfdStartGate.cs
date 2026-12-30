@@ -20,8 +20,9 @@ internal sealed class CfdStartGate : IDisposable
     private CfdStartGate(FileStream stream) => this.stream = stream;
 
     /// <summary>
-    /// The held gate, or a refusal that names what is in the way: another program's run in flight, a run log that cannot be read, or an interrupted run with a
-    /// process that lives, or that could not be looked for. Nothing is scanned for when no run is interrupted.
+    /// The held gate, or a refusal that names what is in the way: another program's run in flight, a run log that cannot be read or
+    /// does not say where its runs were started, or an interrupted run, or one of a damaged log, with a process that lives or could not be looked for.
+    /// Nothing is scanned for when every run is over.
     /// </summary>
     public static async Task<CfdStartGate> EnterAsync(string runsRoot, CfdDistroScan scan, CancellationToken ct)
     {
@@ -32,7 +33,7 @@ internal sealed class CfdStartGate : IDisposable
             foreach (string folder in CfdRunLog.CaseFolders(runsRoot))
             {
                 var log = CfdRunLog.Read(folder);
-                if (log.State == CfdRunLogState.InFlight && CfdRunLogHold.IsHeldHere(folder)) continue;
+                if (log.State == CfdRunLogState.InFlight && CfdRunLogHold.IsRunHere(folder)) continue;
                 // An act on the folder (a trim, a close) owns the log for a moment only; a run owns it to its end.
                 for (int look = 1; look < Looks && log.State is CfdRunLogState.InFlight or CfdRunLogState.CannotTell; look++)
                 {
@@ -40,16 +41,18 @@ internal sealed class CfdStartGate : IDisposable
                     log = CfdRunLog.Read(folder);
                 }
                 if (log.State == CfdRunLogState.InFlight)
-                    throw Busy(log.Runs.LastOrDefault() is { } going
+                    throw Busy(log.Runs.LastOrDefault(r => r.Interrupted) is { } going
                         ? string.Format(CultureInfo.InvariantCulture, RunGoesOnFormat, CfdRunRecovery.Design(going), CfdRunRecovery.Time(going), folder)
                         : string.Format(CultureInfo.InvariantCulture, FolderInUseFormat, folder));
                 if (log.State == CfdRunLogState.CannotTell) throw Busy(string.Format(CultureInfo.InvariantCulture, FolderInUseFormat, folder));
-                if (log.State != CfdRunLogState.Interrupted) continue;
-                foreach (var run in log.Runs.Where(r => r.Interrupted))
+                if (log is { State: CfdRunLogState.Newer } or { State: CfdRunLogState.Damaged, Places: null })
+                    throw Busy(string.Format(CultureInfo.InvariantCulture, PlaceUnknownFormat, folder, log.Problem));
+                bool damaged = log.State == CfdRunLogState.Damaged;
+                foreach (var run in damaged ? log.Places! : log.Runs.Where(r => log.State == CfdRunLogState.Interrupted && r.Interrupted))
                 {
                     var seen = await CfdRunRecovery.ScanAsync(scan, run, ct).ConfigureAwait(false);
                     if (!seen.Clean)
-                        throw Busy(CfdRunRecovery.InterruptedText(folder, run, seen)
+                        throw Busy((damaged ? CfdRunRecovery.UnusableText(log) + CfdRunRecovery.ScanText(seen) : CfdRunRecovery.InterruptedText(folder, run, seen))
                             + string.Format(CultureInfo.InvariantCulture, seen.ScanFailed ? LookAgainWhenItAnswersFormat : LookAgainWhenItEndedFormat, runsRoot));
                 }
             }
@@ -75,6 +78,7 @@ internal sealed class CfdStartGate : IDisposable
         FolderInUseFormat = "The run log in {0} is in use or cannot be read, so a run may go on there. Nothing was started.",               // COPY-2033
         LookAgainWhenItEndedFormat = " Nothing was started. Start again when that process has ended: each start looks for it first. On the command line, cfd-run interrupted --runs \"{0}\" lists the run and can close or delete it.",   // COPY-2034, after COPY-2017 to 2019
         LookAgainWhenItAnswersFormat = " Nothing was started. Open Solver setup and check the solver, then start again: each start looks for the process first. On the command line, cfd-run interrupted --runs \"{0}\" lists the run and can close or delete it.",   // COPY-2037, after COPY-2017 to 2019
+        PlaceUnknownFormat = "The run log in {0} cannot be used: {1}. A solver may still run there, so nothing was started. When you are sure that none does, remove the folder by hand and start again.",   // COPY-2039
         AnotherStart = "Another start is being checked in this runs folder. Nothing was started. Try again in a minute.";                    // COPY-2035
 
     public void Dispose() => stream.Dispose();

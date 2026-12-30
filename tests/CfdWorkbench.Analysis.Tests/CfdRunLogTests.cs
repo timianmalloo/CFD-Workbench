@@ -34,6 +34,9 @@ internal static class CfdRunLogTests
         Check("RunLog_NoEndedLineWithoutACleanScan_StopLimitSampleAndExitZero", NoEndedWithoutACleanScan);
         Check("StartGate_ASecondSolve_IsRefusedAndNamesTheFirst", SecondSolveIsRefused);
         Check("StartGate_AnInterruptedRun_IsLookedForFirst", InterruptedRunBeforeASolve);
+        Check("StartGate_ADamagedOrNewerLog_RefusesUntilItIsSafe", DamagedOrNewerBeforeASolve);
+        Check("StartGate_AnActOfThisProgram_IsNotARun", ActIsNotARun);
+        Check("RunLog_CaseFolders_AreFoundBesideAnyFolderName", CaseFoldersAreFound);
         Check("StartGate_TwoProgramsStartAtOnce_OneStarts", TwoProgramsStartAtOnce);
         Check("StartGate_TwoRunsOfOneProgram_BothStart", TwoRunsOfOneProgram);
         Check("RunLog_LastLineCannotBeWritten_TheResultStands", LastLineFails);
@@ -441,7 +444,21 @@ internal static class CfdRunLogTests
             string damaged = Folder(root, "c", h => Start(h, one));
             File.AppendAllText(CfdRunLog.PathOf(damaged), "hello\n");
             string damagedText = LogText(damaged);
-            Refused("delete, damaged", "The run log is damaged, so it does not say where every run of this folder was started. Nothing was changed.", Delete("key-c", Distro(asked)), damaged, damagedText);
+            Refused("delete, a line that may hide a start", "The run log is damaged, so it does not say where every run of this folder was started. Nothing was changed. When you are sure that no solver runs for the folder, remove it by hand.",
+                Delete("key-c", Distro(asked)), damaged, damagedText);
+            // Damaged, and every start line can still be read: design 4.5 lets it go after a clean scan of each distro.
+            foreach (var (name, add) in new[] { ("k1", "{\"sche"), ("k2", "{\"schemaVersion\":1,\"event\":\"paused\"}\n") })
+            {
+                string readable = Folder(root, name, h => { Start(h, one); h.Closed(one, At); Start(h, Id(), distro: "distro-b"); });
+                File.AppendAllText(CfdRunLog.PathOf(readable), add);
+                string readableText = LogText(readable);
+                Equal(CfdRunLogState.Damaged, CfdRunLog.Read(readable).State, name);
+                Refused("delete, damaged, a live process", live, Delete("key-" + name, Distro(asked, 700)), readable, readableText);
+                Refused("delete, damaged, the second distro does not answer", unknown, Delete("key-" + name, secondFails), readable, readableText);
+                asked.Clear();
+                Equal("deleted", Delete("key-" + name, Distro(asked)), "damaged, a clean scan");
+                Equal($"distro-a key-{name} | distro-b key-{name}", string.Join(" | ", asked), "every distro of its start lines");
+            }
             string ended = Folder(root, "d", h => { Start(h, one); h.Ended(one, At, "Completed", null); }), endedText = LogText(ended);
             Refused("delete, finished", "The run has finished. Its folder is under the normal size rule and is not deleted here.", Delete("key-d", Distro(asked)), ended, endedText);
 
@@ -614,6 +631,103 @@ internal static class CfdRunLogTests
             Equal(CfdRunLogState.Interrupted, CfdRunLog.Read(left).State, "and the interrupted run is still reported");
         }
         finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>A solver of the run that a spoiled log is about can live on, so the log is not passed over: it is scanned for, or the start is refused.</summary>
+    private static void DamagedOrNewerBeforeASolve()
+    {
+        string root = NewRoot();
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var model = CfdRunPipelineTests.BuildSampleModel(session);
+            var wrong = new List<string>();
+            int n = 0;
+            void Solve(string what, string spoil, string asks, Action<CfdRunLogHold> lines, Func<string, string> change, params (CfdDistroScan? Scan, string Expected)[] answers)
+            {
+                string folder = Folder(root, "x" + n++, lines);
+                File.WriteAllText(CfdRunLog.PathOf(folder), change(LogText(folder)) + spoil);
+                string kept = LogText(folder);
+                foreach (var (scan, expected) in answers)
+                {
+                    var asked = new List<string>();
+                    var fake = Solver(Path.Combine(root, "s" + n++));
+                    var run = new CfdCasePipelineService(session, new Watched(fake) { RunsRoot = root }) { GateScan = scan ?? Distro(asked) }.ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+                    string reason = run.Events[^1].Reason ?? "";
+                    bool ok = expected == "starts"
+                        ? run.CurrentState == CfdRunState.Completed && string.Join(" ", asked) == asks
+                        : run.Events[^1].Code == CfdStartGate.BusyCode && !fake.MeshStepExecuted && reason.Contains(folder, StringComparison.Ordinal) && reason.Contains(expected, StringComparison.Ordinal)
+                            && CfdWorkbench.Core.Studio.StudioNarrativeBuilder.IsCopyClean(reason, out _);
+                    if (!ok) wrong.Add($"{what}, expected '{expected}' (asks {asks}): {run.CurrentState} {run.Events[^1].Code} {reason} [asked {string.Join(" ", asked)}]");
+                }
+                Equal(kept, LogText(folder), what + ": the same bytes");
+                Directory.Delete(Path.Combine(root, Path.GetRelativePath(root, folder).Split(Path.DirectorySeparatorChar)[0]), recursive: true);
+            }
+            var live = Distro([], 700);
+            const string lives = "A process of this run is still alive", unknown = "could not be checked", byHand = "remove the folder by hand";
+            Solve("a start line, then a line cut before its version", "{\"sche", "distro-old key-x0", h => Start(h, Id(), "Race 90", "distro-old"), t => t, (live, lives), (NoAnswer, unknown), (null, "starts"));
+            string twice = Id();
+            Solve("a start line that lacks a member, and one in another distro", "", "distro-a key-x4 distro-b key-x4", h => { Start(h, twice); h.Closed(twice, At); Start(h, Id(), distro: "distro-b"); },
+                t => t.Replace("\"surfaceHash\"", "\"surface\"", StringComparison.Ordinal), (live, lives), (null, "starts"));
+            Solve("a line that may hide a start", "hello\n", "", h => Start(h, Id()), t => t, (null, byHand));
+            Solve("a start line that names no distro", "x\n", "", h => Start(h, Id(), distro: null), t => t, (null, byHand));
+            Solve("a later version", "{\"schemaVersion\":2}\n", "", h => Start(h, Id()), t => t, (null, byHand), (live, byHand));
+            Solve("a first start line that was cut off: no step had started", "", "", h => Start(h, Id()), t => t[..^20], (null, "starts"));
+            Equal("", string.Join(" || ", wrong), "starts beside a log that cannot be used");
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>Only a run of this program is known as live. A close, a deletion or a trim holds the log of a folder whose solver may live.</summary>
+    private static void ActIsNotARun()
+    {
+        string root = NewRoot();
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var model = CfdRunPipelineTests.BuildSampleModel(session);
+            string left = Folder(root, "left", h => Start(h, Id(), "Race 90"));
+            // The deletion waits for its scan and holds the folder; the solver lives.
+            var scanning = new TaskCompletionSource<OrphanScanResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var deleting = Task.Run(() => CfdRunRecovery.DeleteAsync(root, "key-left", (_, _, _) => { reached.SetResult(); return scanning.Task; }));
+            Equal(true, reached.Task.Wait(TimeSpan.FromSeconds(20)), "the deletion scans");
+            var fake = Solver(Path.Combine(root, "s1"));
+            var run = new CfdCasePipelineService(session, new Watched(fake) { RunsRoot = root }) { GateScan = Distro([], 700) }.ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            scanning.SetResult(new OrphanScanResult("key-left", [700]));
+            Equal(true, deleting.GetAwaiter().GetResult() is not null, "the deletion is refused: the solver lives");
+            Equal(CfdStartGate.BusyCode + " False", run.Events[^1].Code + " " + fake.MeshStepExecuted, "a start beside a deletion of this program: " + run.Events[^1].Reason);
+            Equal(true, Directory.Exists(left), "the folder stays");
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>The person chooses the runs folder, so it can hold a folder of any name: a run below it is found all the same.</summary>
+    private static void CaseFoldersAreFound()
+    {
+        var hidden = new List<string>();
+        foreach (string beside in new[] { "", "system", "constant", "x/system", "x/constant", "runs/system" })
+        {
+            string root = NewRoot();
+            try
+            {
+                string folder = Folder(root, "x", h => Start(h, Id())), direct = Path.Combine(root, "runs", "key-direct");
+                Directory.CreateDirectory(direct);
+                File.WriteAllText(CfdRunLog.PathOf(direct), "");
+                if (beside.Length > 0) File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(root, beside)).FullName, "controlDict"), "");
+                // A case with no log is not searched: its ranks and times are thousands of folders.
+                string inside = Path.Combine(root, "old", "runs", "key-old", "processor0");
+                Directory.CreateDirectory(inside);
+                Directory.CreateDirectory(Path.Combine(root, "old", "runs", "key-old", "system"));
+                File.WriteAllText(Path.Combine(root, "old", "runs", "key-old", "system", "controlDict"), "");
+                File.WriteAllText(CfdRunLog.PathOf(inside), "");
+                string found = string.Join(" ", CfdRunLog.CaseFolders(root).Select(f => Path.GetRelativePath(root, f).Replace('\\', '/')));
+                if (found != "runs/key-direct x/runs/key-x") hidden.Add($"beside '{beside}': {found}");
+                if (CfdRunLog.CaseFolders(folder).Count != 1) hidden.Add("the case folder itself");
+            }
+            finally { Directory.Delete(root, recursive: true); }
+        }
+        Equal("", string.Join(" | ", hidden), "the runs that are found");
     }
 
     /// <summary>FR-212, the race: two programs start under one root at the same moment. The gate decides, so exactly one solves.</summary>
