@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T15:46:07Z",
+  "generated": "2026-12-30T17:40:22Z",
   "audit": [
     {
       "actor": null,
@@ -59953,6 +59953,21 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T15:22:53Z",
       "duration_seconds": 1393.0
+    },
+    {
+      "id": "al-01MB40KTRGV21BB0V3GDG0ZA5J",
+      "shortname": "Human: the cruise-angle anchor of the Live GPU screen goes into ST r1c n",
+      "datetime": "2026-12-30T17:40:22Z",
+      "session": "opus-coord-8w",
+      "prompt": "A possible improvement for later: at angles where a wing typically cruises, the new figure can read up to 23% low [...] ... yes add it in now",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
@@ -66211,6 +66226,42 @@ window.AUDIT_DATA = {
       "to": "opus-coord-8w",
       "kind": "ruling",
       "ref": "req-01MB3PD7B44BGFQC2ABTYRSF27",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3YS7214J4BRMM5A5BKJ9HR",
+      "ts": "2026-12-30T17:08:22Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3YS71KD9W1WHS3M4D23GMQ",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3YWR9PTKV3NKH4CH0QW923",
+      "ts": "2026-12-30T17:10:18Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3YS71KD9W1WHS3M4D23GMQ",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3Z4RCJN1M8GNVFAR1RMAC6",
+      "ts": "2026-12-30T17:14:40Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3Z4RC7VHEKDG8E7TRACVPZ",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3Z6GYBBY2MRZB2F7K3PWMF",
+      "ts": "2026-12-30T17:15:38Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3Z4RC7VHEKDG8E7TRACVPZ",
       "session": "fable-owner-8w"
     }
   ]
