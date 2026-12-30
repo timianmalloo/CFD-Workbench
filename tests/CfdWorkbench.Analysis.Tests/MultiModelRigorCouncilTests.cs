@@ -1002,8 +1002,8 @@ internal static class MultiModelRigorCouncilTests
             "|byte(?:/| and )(?:output-)?token (?:bound|limit)|the byte limit");
         Require(Promise("                maxPromptUtf8Bytes = 65_536,"), "The scan does not see a planted maxPromptUtf8Bytes = 65_536");
         var found = surfaces.SelectMany(file => FigureLines(file, Promise)).ToList();
-        // DESIGN.md: COPY-883 is an output-token limit; COPY-897 and COPY-1002 belong to the single assistant (Ruling 399 D8).
-        found.AddRange(FigureLines("DESIGN.md", line => Regex.IsMatch(line, OldByteFigure) && !Regex.IsMatch(line, @"^\| COPY-(883|897|1002) \|")));
+        // DESIGN.md: COPY-883 is an output-token limit.
+        found.AddRange(FigureLines("DESIGN.md", line => Regex.IsMatch(line, OldByteFigure) && !Regex.IsMatch(line, @"^\| COPY-883 \|")));
         // The decision text of an ADR is not rewritten. Its one sentence with the figure needs the amendment that withdraws it.
         const string adr = "docs/adr/0020-compute-mediated-multi-model-rigor-council.md";
         string adrText = File.ReadAllText(Path.Combine(StripFixtureTests.RepoRoot(), adr));
@@ -1023,9 +1023,7 @@ internal static class MultiModelRigorCouncilTests
         (string File, string Text)[] allowed =
         [
             // The opt-in bound of the redactor, for a caller that asks for one (Ruling 402 D4).
-            ("tests/CfdWorkbench.Core.Tests/AssistantDomainTests.cs", "explicitCappedPayload.PromptUtf8Bytes"),
-            // The single assistant's size text. Track ST r2b removes the pin and this line (Ruling 399 D8).
-            ("tests/CfdWorkbench.Desktop.Tests/GuidedDesktopStoryTests.cs", "PayloadSizeText")
+            ("tests/CfdWorkbench.Core.Tests/AssistantDomainTests.cs", "explicitCappedPayload.PromptUtf8Bytes")
         ];
         string root = StripFixtureTests.RepoRoot();
         var found = Directory.EnumerateFiles(Path.Combine(root, "tests"), "*.cs", SearchOption.AllDirectories)
