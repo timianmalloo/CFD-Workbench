@@ -23,8 +23,9 @@ tables and byte-identical artifacts: 20 T1/T2 strategy hashes and 10 T3 council 
 **The byte limit is gone (Ruling 399).** The constant that read as a limit left the consent id and the consent fact. The
 table digest did not move: it was `329a5447365ee7ccc487eb26085e50afd9870a62e374ea653ba608b2f9abd5bc` before the change and
 it is the same after it, because no scored column holds a consent id. The bytes of each council report did move. The
-largest council prompt of the replay is 46,228 bytes and the largest ledger is 9,672 bytes. Both are measurements; the
-app sets no limit on either.
+largest council prompt of the replay was 46,228 bytes and the largest ledger was 9,672 bytes. Each screen row now carries
+its reason (Ruling 397 D2, R-02a), so they are 51,028 and 12,072 bytes, and the table digest is still the same. These are
+measurements; the app sets no limit on either.
 
 | Strategy | Q-eval pass | Standing HardVetoes on picks | Guard-caught exploits | Supported / claimed HardVeto findings | Repairs cleared / attempted |
 |---|---|---|---|---|---|

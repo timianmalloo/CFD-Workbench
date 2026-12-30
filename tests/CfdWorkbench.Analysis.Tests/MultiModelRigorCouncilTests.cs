@@ -663,6 +663,9 @@ internal static class MultiModelRigorCouncilTests
         Require(screens.All(r => r.GetProperty("comparator").GetString() == "none" && r.GetProperty("crossed").ValueKind == JsonValueKind.Null &&
             r.GetProperty("threshold").ValueKind == JsonValueKind.Null) && screens.Any(r => r.GetProperty("value").GetDouble() < 0),
             "The envelope keeps its value and has no limit.");
+        foreach (var row in screens)
+            Equal("a screen with no limit, section angles 0 to 6 degrees at top speed, not a flown state, at the brief depth, twist and induced angle not applied",
+                row.GetProperty("reason").GetString(), $"The reason of {row.GetProperty("id")}");
         var findings = result.Report.Facts.Where(f => f.Kind == "finding").ToArray();
         Require(findings.Length > 0 && findings.All(f => f.Data.GetProperty("claimed").GetString() == "HardVeto" &&
             f.Data.GetProperty("effective").GetString() == "Major"), "A HardVeto on the envelope is Major at most.");
