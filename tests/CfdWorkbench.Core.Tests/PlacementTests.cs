@@ -813,13 +813,6 @@ internal static class PlacementTests
 
     private static void StoredFilesUnchanged()
     {
-        // CFD_RECORD_STORED_FILES names a list of paths, one on each line. The build that is recorded writes the rows and stays red.
-        if (Environment.GetEnvironmentVariable("CFD_RECORD_STORED_FILES") is { Length: > 0 } list)
-        {
-            var recorded = File.ReadAllLines(list).Select(path => JsonSerializer.Serialize(StoredRow(path).Row)).ToArray();
-            File.WriteAllText(StoredFilesPath(), "[\n" + string.Join(",\n", recorded) + "\n]\n");
-            throw new InvalidOperationException("recorded " + recorded.Length + " rows; a recording run is not a result");
-        }
         var rows = StoredRows();
         int Count(Func<string, bool> kind) => rows.Select(row => Text(row, "path")).Distinct().Count(kind);
         Equal(StoredProjects, Count(NativeProject.IsProjectPath), "projects in the list");

@@ -24,10 +24,10 @@ stations only. The bound now counts that. The limit, the bit bound, FoilDSL, the
 ## Reproduce
 
 `bash docs/proof/certificate-recount/reproduce.sh <folder for the output>` builds `223d8797` (the build before the recount) in a
-throwaway worktree, runs `measure.cs` on both builds in the order before, after, before, after, then lets both builds read the same new
+throwaway worktree, runs `measure.cs` on both builds in the order before, after, before, after, and lets both builds read the same new
 files. It took 8 min 30 s. The numbers below are from one run on 2026-12-30 UTC on the ARM64 laptop, Release. Other processes were
-alive on the laptop, and a join began near the end, so the times are marked: compare them only with the spread of their repeats. Bounds, proof work and results do not
-depend on load.
+alive on the laptop, and a join began near the end, so the times are marked: compare them only with the spread of their repeats.
+Bounds, proof work and results do not depend on load.
 
 ## The loft of different sections
 
@@ -67,10 +67,12 @@ The limit that a loft meets now is the work of the proof (1,000,000,000 units, `
 
 ## The stored files
 
-`stored-files.json` holds what the build before the recount read from 181 stored files: 153 `.foil`, 23 `.cfdw` and 5 `.cfds`. The check
-`Certificate_StoredFiles_SameBytesAndSurfaceHash` finds the same bytes and surface hashes. `Certificate_RecordedFixtures_OnlyOperationsMove`
-finds that, of the 116 files with a certificate, 25 have a new `RationalOperationsUpper` and no other old member moves; it prints each
-move as a `RECOUNT` line. All 25 go down:
+`stored-files.json` holds what the build before the recount read from 181 stored sources: 153 `.foil` files, 23 projects (one `.cfdw`,
+22 `.json`) and the 5 sources inside `docs/proof/m12b2-golden/certificate-bits.json`. The test tree of commit `7d9090dc` recorded it,
+on the product code of `223d8797`, with the environment variable `CFD_RECORD_STORED_FILES`; that mode is not in the tree now. The
+check `Certificate_StoredFiles_SameBytesAndSurfaceHash` finds the same bytes and surface hashes.
+`Certificate_RecordedFixtures_OnlyOperationsMove` finds that, of the 116 rows with a certificate, 25 have a new
+`RationalOperationsUpper` and no other old member moves; it prints each move as a `RECOUNT` line. All 25 go down:
 
 | Files | Old | New |
 |---|---|---|
@@ -82,8 +84,8 @@ move as a `RECOUNT` line. All 25 go down:
 | `C-4st-s27-c120` | 925,354 | 670,538 |
 | `tests/fixtures/stations`, `f-four`, `f-peak3` | 742,306; 615,250 | 488,194; 488,194 |
 
-No stored `.foil`, `.cfdw` or `.cfds` holds the member. The golden `docs/proof/m12b2-golden/certificate-bits.json` does, and its values
-did not move.
+A search of the 181 sources finds the member in no `.foil` and no project. Only the golden file above holds it, as the expected values
+of a test, and those did not move.
 
 ## The build before the recount on the new files
 
