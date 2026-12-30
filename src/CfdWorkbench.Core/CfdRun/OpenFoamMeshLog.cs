@@ -34,7 +34,8 @@ public static class OpenFoamMeshLog
     private static readonly Regex Failed = new(@"^Failed (\d+) mesh checks\.", RegexOptions.Multiline | RegexOptions.CultureInvariant);
     private static readonly Regex Ok = new(@"^Mesh OK\.", RegexOptions.Multiline | RegexOptions.CultureInvariant);
     private static readonly Regex ZeroArea = new(@"\*\*\*Zero or negative face area detected\.\s+Minimum area: [^\n]*?(?:number of faces: (\d+))?", RegexOptions.CultureInvariant);
-    private static readonly Regex OpenCellsRe = new(@"\*\*\*Open cells found, (?:max cell openness: [^,]*, )?number of (?:cells:|open cells) (\d+)", RegexOptions.CultureInvariant);
+    private static readonly Regex OpenCellsRe = new(@"\*\*\*Open cells found, (?:max cell openness: [^,]*, )?number of (?:cells:|open cells) (\d+)[ \t\r]*$", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+    private static readonly Regex OpenCellsLine = new(@"\*\*\*Open cells", RegexOptions.CultureInvariant);
     private static readonly Regex ErrorFaces = new(@"\*\*\*Error in face pyramids: (\d+) faces", RegexOptions.CultureInvariant);
     private static readonly Regex Box = new(@"\(" + Num + " " + Num + " " + Num + @"\) \(" + Num + " " + Num + " " + Num + @"\)", RegexOptions.CultureInvariant);
     private static readonly Regex FaceWeight = new(@"Face interpolation weight : minimum: " + Num, RegexOptions.CultureInvariant);
@@ -58,7 +59,10 @@ public static class OpenFoamMeshLog
         var cellsMatch = Cells.Match(log);
         long cells = cellsMatch.Success ? long.Parse(cellsMatch.Groups[1].Value, CultureInfo.InvariantCulture) : -1;
         int zero = ZeroArea.Match(log) is { Success: true } z ? (z.Groups[1].Success ? int.Parse(z.Groups[1].Value, CultureInfo.InvariantCulture) : 1) : 0;
-        int open = OpenCellsRe.Match(log) is { Success: true } o ? int.Parse(o.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
+        // checkMesh writes the open-cells line only where it found some. A line that is there and cannot be read is not "none".
+        int open = 0;
+        if (OpenCellsLine.IsMatch(log) && !(OpenCellsRe.Match(log) is { Success: true } o && int.TryParse(o.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out open)))
+            throw new ContractError("CFD-CHECKMESH-UNREADABLE", "checkMesh log has an 'Open cells' line whose count cannot be read.");
         int invalid = ErrorFaces.Match(log) is { Success: true } e ? int.Parse(e.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
 
         var domain = BoxAfter(log, "Overall domain bounding box")
