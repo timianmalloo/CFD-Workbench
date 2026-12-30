@@ -996,9 +996,11 @@ internal static class MultiModelRigorCouncilTests
             "docs/specs/multi-model-rigor-council.md", "docs/architecture/multi-model-rigor-council.md"
         ];
         // The figure itself, a constant or a JSON member that reads as a byte limit, and the limit in words. The preview of the
-        // BYOK strategist is checked here only: its verb reads the key store of the machine, so no test runs it.
-        bool Promise(string line) => Regex.IsMatch(line, OldByteFigure + @"|\b[Mm]ax\w*Bytes\s*=\s*(?:int\.MaxValue|PromptRedactor)|""max\w*Bytes""|\.Max\w*PromptBytes" +
+        // BYOK strategist is checked here only: its verb reads the key store of the machine, so no test runs it. A default of
+        // null is the redactor's opt-in parameter: no bound.
+        bool Promise(string line) => Regex.IsMatch(line, OldByteFigure + @"|\bmax\w*Bytes\s*=(?!\s*null\b)|\bMax\w*Bytes\s*=\s*(?:int\.MaxValue|PromptRedactor)|""max\w*Bytes""|\.Max\w*PromptBytes" +
             "|byte(?:/| and )(?:output-)?token (?:bound|limit)|the byte limit");
+        Require(Promise("                maxPromptUtf8Bytes = 65_536,"), "The scan does not see a planted maxPromptUtf8Bytes = 65_536");
         var found = surfaces.SelectMany(file => FigureLines(file, Promise)).ToList();
         // DESIGN.md: COPY-883 is an output-token limit; COPY-897 and COPY-1002 belong to the single assistant (Ruling 399 D8).
         found.AddRange(FigureLines("DESIGN.md", line => Regex.IsMatch(line, OldByteFigure) && !Regex.IsMatch(line, @"^\| COPY-(883|897|1002) \|")));
