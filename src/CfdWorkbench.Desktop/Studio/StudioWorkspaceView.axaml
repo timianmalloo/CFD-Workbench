@@ -1115,7 +1115,7 @@
                                   Classes="viewport-chip"
                                   Content="Pressure &amp; Sep"
                                   AutomationProperties.Name="2D slice pressure and flow separation mode"
-                                  ToolTip.Tip="Show 2D pressure coefficient field, normal wall Cp curtain, and boundary-layer reversal" />
+                                  ToolTip.Tip="Show 2D pressure coefficient field, normal wall Cp curtain, and the pressure recovery screen" />
                     <ToggleButton x:Name="Slice2DModeStreamlinesChip"
                                   Classes="viewport-chip"
                                   Content="Streamlines"

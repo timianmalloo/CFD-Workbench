@@ -28,7 +28,7 @@ summary: >-
    with the words "steady estimate, deep water, no stall". It is shown only while the angle of attack plus the pitch is from
    -4 to +6 degrees and the yaw is zero.
 4. In the same range the tier writes the minimum pressure coefficient and the critical speed as a **screen**: whole knots, the
-   depth used, and "screen only, not a prediction; may read too safe". A shear reversal is worded as a screen too.
+   depth used, and "screen only, not a prediction; may read too safe". The pressure recovery test is worded as a screen too, and names no reversal.
 5. It writes no drag, no lift-to-drag ratio, no force, no margin ratio and no side force. Its bundle holds no lift and no drag
    coefficient. Its one chart is the density change per step.
 6. Nothing from this tier is a result. A number to design with comes from `/solve`.

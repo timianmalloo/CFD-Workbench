@@ -15,16 +15,15 @@ public static class LiveGpuEstimate
 
     public const string ScreenWords = "screen only, not a prediction; may read too safe"; // COPY-1925
     public const string NotShown = "steady estimate not shown: it covers -4 to +6 degrees without yaw"; // COPY-1924
-    public const string ScreenNotShown = "minimum Cp, critical speed and shear reversal not shown: the screen covers -4 to +6 degrees without yaw"; // COPY-1926
+    public const string ScreenNotShown = "minimum Cp, critical speed and pressure recovery screen not shown: the screen covers -4 to +6 degrees without yaw"; // COPY-1926
     public const string GridLimit = "The picture is computed on a grid that is not to scale along the span."; // COPY-1927
     public const string DensityChange = "density change per step"; // COPY-1928
     public const string ColoursOnly = "colours only, no scale"; // COPY-1929
     public const string Ribbons = "Tip vortex ribbons, qualitative preview"; // COPY-1939
-    public const string ReversalScreen = "screen: possible shear reversal, not a prediction"; // COPY-1930
-    public const string NoReversalScreen = "screen: no shear reversal found, not a prediction"; // COPY-1931
+    public const string ReversalScreen = "screen: steep pressure recovery, flow may separate; not a prediction"; // COPY-1930
+    public const string NoReversalScreen = "screen: no steep pressure recovery flagged; not a check for separation"; // COPY-1931
     public const string SuctionPinTitle = "Screen: peak suction"; // COPY-1932
-    public const string ReversalPinTitle = "Screen: possible shear reversal"; // COPY-1933
-    public const string RecoveryPinTitle = "Screen: steep pressure recovery"; // COPY-1934
+    public const string RecoveryPinTitle = "Screen: steep pressure recovery"; // COPY-1933 and COPY-1934
 
     public static bool Covers(double effectiveAlphaDeg, double yawDeg) =>
         effectiveAlphaDeg >= MinAlphaDeg - 1e-9 && effectiveAlphaDeg <= MaxAlphaDeg + 1e-9 && Math.Abs(yawDeg) < 1e-9;

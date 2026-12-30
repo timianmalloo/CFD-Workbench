@@ -166,6 +166,12 @@ public static partial class LiveGpuStudioDesktopTests
         foreach (string line in said) Console.WriteLine("INFO tier text: " + line);
         var faults = said.Select(t => (Text: t, Why: Fault(t))).Where(f => f.Why is not null).Select(f => $"{f.Why} in '{f.Text}'").Distinct().ToArray();
         if (faults.Length > 0) throw new InvalidOperationException($"{faults.Length} lines of the tier: {string.Join(" | ", faults)}");
+        string recovery = LiveGpuEstimate.Reversal(true, true), none = LiveGpuEstimate.Reversal(true, false);
+        if (recovery != "screen: steep pressure recovery, flow may separate; not a prediction" || none != "screen: no steep pressure recovery flagged; not a check for separation")
+            throw new InvalidOperationException($"the screen says what it looks at, the pressure recovery: {recovery} | {none}");
+        string tip = ToolTip.GetTip(studio.FindControl<ToggleButton>("Slice2DModePressureChip")!) as string ?? "";
+        var reversal = said.Append(LiveGpuEstimate.Reversal(false, false)).Append(tip).Where(t => t.Contains("reversal", StringComparison.OrdinalIgnoreCase)).Concat(TierSources().SelectMany(ReversalLiterals)).ToArray();
+        if (reversal.Length > 0) throw new InvalidOperationException("no string of the tier names a reversal: " + string.Join(" | ", reversal));
         var core = said.Where(t => t.Contains("Γ_core", StringComparison.Ordinal)).ToArray();
         const string ribbons = "Tip vortex ribbons, qualitative preview";
         if (core.Length > 0 || new[] { ribbons, "Wingtip Vortices · " + ribbons, "Range: " + ribbons }.Any(t => !said.Contains(t)))
@@ -178,12 +184,22 @@ public static partial class LiveGpuStudioDesktopTests
         // The strings no test renders: the literals of the tier's own files. The formatter's parts are joined to their words inside it and rendered above.
         if (SourceFaults("x", "Set($\"min Cp {cp:0.00} at the nose\");").Count != 1 || SourceFaults("x", "Set(\"attached boundary layer\");").Count != 1)
             throw new InvalidOperationException("the scan finds a planted bad string");
-        string root = Path.GetFullPath(Path.Combine(SourceDirectory(), "..", "..", "src"));
-        var files = Directory.GetFiles(Path.Combine(root, "CfdWorkbench.Analysis", "LiveGpu"), "*.cs").Where(f => !f.EndsWith("LiveGpuEstimate.cs", StringComparison.Ordinal))
-            .Concat(new[] { "StudioWorkspaceView.LiveGpu.cs", "StudioSlice2DViewportControl.cs", "StudioLiveCurvesView.cs" }.Select(f => Path.Combine(root, "CfdWorkbench.Desktop", "Studio", f)));
-        var bad = files.SelectMany(f => SourceFaults(Path.GetFileName(f), File.ReadAllText(f))).ToArray();
+        var bad = TierSources().Where(f => !f.EndsWith("LiveGpuEstimate.cs", StringComparison.Ordinal)).SelectMany(f => SourceFaults(Path.GetFileName(f), File.ReadAllText(f))).ToArray();
         if (bad.Length > 0) throw new InvalidOperationException("source strings of the tier: " + string.Join(" | ", bad));
     });
+
+    /// <summary>The source files that belong to the tier alone.</summary>
+    private static string[] TierSources()
+    {
+        string root = Path.GetFullPath(Path.Combine(SourceDirectory(), "..", "..", "src"));
+        return [.. Directory.GetFiles(Path.Combine(root, "CfdWorkbench.Analysis", "LiveGpu"), "*.cs"),
+            .. new[] { "StudioWorkspaceView.LiveGpu.cs", "StudioSlice2DViewportControl.cs", "StudioLiveCurvesView.cs" }.Select(f => Path.Combine(root, "CfdWorkbench.Desktop", "Studio", f))];
+    }
+
+    /// <summary>The literals of a file that name a reversal; an inserted value and the pin's internal kind are no text that anybody reads.</summary>
+    private static IEnumerable<string> ReversalLiterals(string file) =>
+        File.ReadLines(file).Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)).SelectMany(l => Regex.Matches(l, @"""(?:[^""\\]|\\.)*""").Select(m => Regex.Replace(m.Value, @"\{[^{}]*\}", "")))
+            .Where(s => s.Contains("reversal", StringComparison.OrdinalIgnoreCase) && s != "\"shear_reversal\"").Select(s => Path.GetFileName(file) + " " + s);
 
     /// <summary>Ruling 385 D4: with a Live GPU bundle in the place of a solved one, the assistant's evidence and the verdict hold no 3D number.</summary>
     private static void CheckAssistantGetsNoLiveGpuRow() => OnStudio((controller, studio, window) =>

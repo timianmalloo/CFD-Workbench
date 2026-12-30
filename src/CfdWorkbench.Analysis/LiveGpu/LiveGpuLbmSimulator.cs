@@ -1363,7 +1363,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
             pins.Add(new FlowHotspotPin(
                 PinId: "gpu-min-cfx",
                 Kind: minCfSample.CfX <= 0 ? "shear_reversal" : "adverse_recovery",
-                Title: minCfSample.CfX <= 0 ? LiveGpuEstimate.ReversalPinTitle : LiveGpuEstimate.RecoveryPinTitle,
+                Title: LiveGpuEstimate.RecoveryPinTitle,
                 Detail: string.Create(
                     CultureInfo.InvariantCulture,
                     $"Cf,x {minCfSample.CfX:0.0000} at η = {minCfSample.Eta:0.00}, x/c = {minCfSample.XOverC:0.00}, {LiveGpuEstimate.ScreenWords}"),

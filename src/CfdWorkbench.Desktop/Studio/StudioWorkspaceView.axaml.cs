@@ -6448,7 +6448,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 bool screened = LiveGpuEstimate.Screens(tableFlowBundle);
                 AddKeyValueRow(TableSliceRows, "Minimum Cp", LiveGpuEstimate.MinCp(screened, slice.MinCp));
                 AddKeyValueRow(TableSliceRows, "Inception speed", LiveGpuEstimate.CriticalSpeed(screened, slice.MinVCritKnots, tableFlowBundle.Provenance.DepthRefMeters));
-                AddKeyValueRow(TableSliceRows, "Shear reversal", LiveGpuEstimate.Reversal(screened, slice.HasShearReversal));
+                AddKeyValueRow(TableSliceRows, "Pressure recovery", LiveGpuEstimate.Reversal(screened, slice.HasShearReversal));
             }
             else
             {
