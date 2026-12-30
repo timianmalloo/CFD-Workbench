@@ -808,9 +808,6 @@ internal static class PlacementTests
         return members;
     }
 
-    private static bool RefusedByOperations(JsonElement row) =>
-        row.TryGetProperty("code", out var code) && code.GetString() == Geometry.OperationBoundCode;
-
     private static void StoredFilesUnchanged()
     {
         var rows = StoredRows();
@@ -826,12 +823,6 @@ internal static class PlacementTests
             {
                 string value = now.TryGetValue(member.Name, out object? found) ? (string)found : "absent";
                 if (value == member.Value.GetString()) continue;
-                // The one change that the recount may make: a refusal by the operation bound becomes a certificate.
-                if (RefusedByOperations(row) && member.Name is "status" or "code" && (string)now["status"] == nameof(GeometryStatus.Certified))
-                {
-                    Console.WriteLine("RECOUNT certifies now: " + path + " " + member.Name);
-                    continue;
-                }
                 throw new InvalidOperationException(path + " " + member.Name + ": expected " + member.Value.GetString() + "; actual " + value);
             }
         }
