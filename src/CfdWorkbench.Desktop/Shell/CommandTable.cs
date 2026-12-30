@@ -192,7 +192,7 @@ public static class CommandTable
         new("section.import-dat", "Import .dat…", SectionMenu, null, false, NoOp, Modal: true),
         new("section.export-dat", ExportCopy.ExportDatMenu, SectionMenu, null, false, NoOp, Modal: true),
         new("section.make-unique", "Make unique to this station", SectionMenu, null, false, NoOp),
-        // m12c §11.4.1: one step of the edited station's thickness; the titles follow the field's unit switch (TitleOf).
+        // m12c §11.4.1: one step of the edited station's thickness; the titles follow the field's two switches (TitleOf).
         new("section.thicken", SectionThickness.StepTitle(thicken: true, millimetres: false), SectionMenu, null, false, NoOp),
         new("section.thin", SectionThickness.StepTitle(thicken: false, millimetres: false), SectionMenu, null, false, NoOp),
         new("section.thickness-channel", "Station t/c from the Thickness curve", SectionMenu, null, false, NoOp),
@@ -217,8 +217,9 @@ public static class CommandTable
     /// <summary>The title as it stands: Thicken and Thin name their step in the unit the thickness field shows; every other row keeps its own.</summary>
     public static string TitleOf(string id, string title, WorkbenchController controller) => id switch
     {
-        "section.thicken" => SectionThickness.StepTitle(thicken: true, controller.SectionThicknessInMillimetres),
-        "section.thin" => SectionThickness.StepTitle(thicken: false, controller.SectionThicknessInMillimetres),
+        "section.thicken" or "section.thin" => SectionThickness.StepTitle(id == "section.thicken", controller.SectionThicknessInMillimetres,
+            controller.SectionThicknessAllStations, controller.Section is { } mode && controller.CurrentProjection is { } projection
+                ? SectionPoints.StationName(projection, mode.Draft.Assignment) : "this station"),
         _ => title
     };
 

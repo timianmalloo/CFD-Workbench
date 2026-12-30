@@ -753,9 +753,9 @@ public partial class PropertiesPane : UserControl
     /// </summary>
     private void RenderInline(RowView view, PropertyRow row)
     {
-        if (row.StationThicknessInMillimetres is { } millimetres)
+        if (row.ThicknessChoice is { } choice)
         {
-            RenderThicknessInline(view, millimetres);
+            RenderThicknessInline(view, choice.Millimetres, choice.AllStations, choice.Station);
             return;
         }
         bool valueRow = row.Group && row.Axis == RowAxis.Value, spanRow = row.Group && row.Axis == RowAxis.Span;
@@ -805,21 +805,31 @@ public partial class PropertiesPane : UserControl
         }
     }
 
-    /// <summary>The station-thickness field's unit switch and its two steps (m12c §11.4.1), in the slot the group switch uses.</summary>
-    private void RenderThicknessInline(RowView view, bool millimetres)
+    /// <summary>The station-thickness field's unit switch, its This station | All stations choice and its two steps (m12c §11.4.1), in the slot the group switch uses.</summary>
+    private void RenderThicknessInline(RowView view, bool millimetres, bool allStations, string station)
     {
         if (view.Inline is null)
         {
-            var units = new StackPanel { Orientation = Orientation.Horizontal };
-            var steps = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            foreach (bool inMillimetres in new[] { false, true })
+            // Two switches of two: a toggle's Tag is the value it chooses, and the first of each pair is the one the app starts with.
+            Border Switch(bool first, Func<bool, string> name, Func<bool, string> text, Action<bool> choose)
             {
-                var unit = new ToggleButton { Name = inMillimetres ? "ThicknessUnitMillimetres" : "ThicknessUnitPercent",
-                    Content = SectionThickness.Unit(inMillimetres), Tag = inMillimetres };
-                unit.Classes.Add("prop-seg");
-                unit.Click += (_, _) => ChooseThicknessUnit(inMillimetres);
-                units.Children.Add(unit);
+                var pair = new StackPanel { Orientation = Orientation.Horizontal };
+                foreach (bool value in new[] { first, !first })
+                {
+                    var toggle = new ToggleButton { Name = name(value), Content = text(value), Tag = value };
+                    toggle.Classes.Add("prop-seg");
+                    toggle.Click += (_, _) => choose(value);
+                    pair.Children.Add(toggle);
+                }
+                var box = new Border { Child = pair };
+                box.Classes.Add("prop-seg-box");
+                return box;
             }
+            var units = Switch(false, value => value ? "ThicknessUnitMillimetres" : "ThicknessUnitPercent", SectionThickness.Unit,
+                value => ChooseThickness(controller => controller.SectionThicknessInMillimetres = value));
+            var scopes = Switch(SectionThickness.AllStationsAtStart, value => value ? "ThicknessScopeAll" : "ThicknessScopeThis", SectionThickness.Scope,
+                value => ChooseThickness(controller => controller.SectionThicknessAllStations = value));
+            var steps = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             foreach (bool thicken in new[] { true, false })
             {
                 var step = new Button { Name = "Thickness" + SectionThickness.Verb(thicken), Content = SectionThickness.Verb(thicken), Tag = thicken,
@@ -830,32 +840,33 @@ public partial class PropertiesPane : UserControl
                 step.Click += (_, _) => TrackPending(StepThicknessAsync(view, thicken));
                 steps.Children.Add(step);
             }
-            var box = new Border { Child = units };
-            box.Classes.Add("prop-seg-box");
             var inline = new Border { Name = Part("ThicknessInline", view.Row.Key), HorizontalAlignment = HorizontalAlignment.Right,
-                VerticalAlignment = VerticalAlignment.Center, Child = new WrapPanel { ItemSpacing = 8, LineSpacing = 4, Children = { box, steps } } };   // a narrow pane puts the steps on their own line
+                VerticalAlignment = VerticalAlignment.Center, Child = new WrapPanel { ItemSpacing = 8, LineSpacing = 4, Children = { units, scopes, steps } } };   // a narrow pane puts the steps on their own line
             inline.SizeChanged += (_, change) => { if (change.WidthChanged) Layout(view); };
             view.Inline = inline;
             view.Grid.Children.Insert(0, inline);
         }
-        foreach (var unit in Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(view.Inline).OfType<ToggleButton>())
+        foreach (var toggle in Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(view.Inline).OfType<ToggleButton>())
         {
-            unit.IsChecked = (bool)unit.Tag! == millimetres;
-            ToolTip.SetTip(unit, $"Show and enter the thickness in {unit.Content}");
+            bool unit = toggle.Name!.StartsWith("ThicknessUnit", StringComparison.Ordinal);
+            toggle.IsChecked = (bool)toggle.Tag! == (unit ? millimetres : allStations);
+            ToolTip.SetTip(toggle, unit ? $"Show and enter the thickness in {toggle.Content}"
+                : (bool)toggle.Tag ? "Change every station by the same amount" : "Change this station and hold the others");
         }
         foreach (var step in Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(view.Inline).OfType<Button>().Where(item => item is not ToggleButton))
         {
-            ToolTip.SetTip(step, SectionThickness.StepTitle((bool)step.Tag!, millimetres));
-            AutomationProperties.SetName(step, SectionThickness.StepTitle((bool)step.Tag!, millimetres));
+            string title = SectionThickness.StepTitle((bool)step.Tag!, millimetres, allStations, station);
+            ToolTip.SetTip(step, title);
+            AutomationProperties.SetName(step, title);
         }
     }
 
-    private void ChooseThicknessUnit(bool millimetres)
+    private void ChooseThickness(Action<WorkbenchController> choose)
     {
         if (boundController is not { } controller) return;
         errors.Remove(SectionThickness.RowKey);
         messages.Remove(SectionThickness.RowKey);
-        controller.SectionThicknessInMillimetres = millimetres;
+        choose(controller);
         Bind(controller);
     }
 
@@ -867,7 +878,7 @@ public partial class PropertiesPane : UserControl
         double chord = Sections.Facts(mode.Draft.Bytes, mode.Draft.Assignment).StationChordMeters;
         if (errors.Remove(view.Row.Key) && view.Input is { } box) box.Text = shown.GetValueOrDefault(box, Quantity.ForField(view.Row.Value));
         messages.Remove(view.Row.Key);
-        string? refused = await ApplyThicknessAsync(controller, SectionThickness.Step(thicken, millimetres, chord), chord, millimetres);
+        string? refused = await ApplyThicknessAsync(controller, SectionThickness.Step(thicken, millimetres, controller.SectionThicknessAllStations, chord), chord, millimetres);
         if (refused is not null) messages[view.Row.Key] = new RowMessage(refused, MessageKind.Error);
         Bind(controller);
     }
@@ -895,7 +906,7 @@ public partial class PropertiesPane : UserControl
             var facts = Sections.Facts(mode.Draft.Bytes, mode.Draft.Assignment);
             string typed = box.Text ?? "";
             if (SectionThickness.Parse(typed, view.Row.Label, facts.StationChordMeters, controller.SectionThicknessInMillimetres,
-                out var step, out bool millimetres, out var hint) is { } unread) return Refuse(view, box, unread);
+                controller.SectionThicknessAllStations, out var step, out bool millimetres, out var hint) is { } unread) return Refuse(view, box, unread);
             if (step is not ({ Change: true, Ratio: 0 }))
             {
                 string? refused = await ApplyThicknessAsync(controller, step!, facts.StationChordMeters, millimetres);

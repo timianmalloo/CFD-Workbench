@@ -467,6 +467,11 @@ public static class PointsPaneTests
     private static string ThicknessMessage(ShellHost host) =>
         host.Properties.GetVisualDescendants().OfType<TextBlock>().First(text => text.Name == "Message_sec_thickness").Text ?? "";
 
+    private static void ExpectNoRefusal(ShellHost host)
+    {
+        if (!ThicknessMessage(host).StartsWith("Between stations the thickness changed by ", StringComparison.Ordinal)) throw new InvalidOperationException(ThicknessMessage(host));
+    }
+
     private static void ExpectText(string expected, string actual)
     {
         if (expected != actual) throw new InvalidOperationException($"expected '{expected}'; was '{actual}'");
@@ -494,7 +499,7 @@ public static class PointsPaneTests
             double chord = EditedFacts(controller).StationChordMeters;
             TypeThickness(controller, host, window, "15 mm");
             ExpectRatio(0.015 / chord, controller);
-            ExpectText("", ThicknessMessage(host));
+            ExpectNoRefusal(host);
             if (Need<ToggleButton>(host.Properties, "ThicknessUnitPercent").IsChecked != true) throw new InvalidOperationException("the switch moved");
             ThicknessUnit(host, window, "ThicknessUnitMillimetres");
             TypeThickness(controller, host, window, "13 %");
@@ -502,7 +507,7 @@ public static class PointsPaneTests
             if (Need<ToggleButton>(host.Properties, "ThicknessUnitMillimetres").IsChecked != true) throw new InvalidOperationException("the switch moved back");
             TypeThickness(controller, host, window, "0.9 mm");
             ExpectRatio(0.0009 / chord, controller);
-            ExpectText("", ThicknessMessage(host));
+            ExpectNoRefusal(host);
             TypeThickness(controller, host, window, "0.9 %");
             ExpectRatio(0.009, controller);
             ExpectText(PropertyCopy.FractionHint("0.90"), Avalonia.Automation.AutomationProperties.GetHelpText(ThicknessField(host)) is { } help &&
@@ -609,6 +614,41 @@ public static class PointsPaneTests
             Settle(window);
             ExpectText(ShellHost.NotInSection, host.ShellCommandReason("section.thicken") ?? "");
         });
+        Section("SectionThickness_AllStations_FieldButtonsAndRowsFollowTheChoice", (controller, host, window) =>
+        {
+            double[] Ratios() => Enumerable.Range(0, 2).Select(index => Sections.Facts(controller.Section!.Draft.Bytes, index).StationThicknessRatio).ToArray();
+            void Expect(double root, double tip)
+            {
+                double[] now = Ratios();
+                if (Math.Abs(now[0] - root) > 1e-9 || Math.Abs(now[1] - tip) > 1e-9) throw new InvalidOperationException($"root {now[0]:R}, tip {now[1]:R}; expected {root:R}, {tip:R}");
+            }
+            var (one, all) = (Need<ToggleButton>(host.Properties, "ThicknessScopeThis"), Need<ToggleButton>(host.Properties, "ThicknessScopeAll"));
+            ExpectText("This station|All stations", $"{one.Content}|{all.Content}");
+            if (one.IsChecked != true || all.IsChecked != false || one.TranslatePoint(default, window)!.Value.X >= all.TranslatePoint(default, window)!.Value.X) throw new InvalidOperationException("the start is not This station, first");
+            TypeThickness(controller, host, window, "13");
+            Expect(0.13, 0.12);
+            ThicknessUnit(host, window, "ThicknessScopeAll");
+            var draft = controller.Section!.Draft;
+            TypeThickness(controller, host, window, "14");
+            Expect(0.14, 0.13);
+            if (controller.Section.Draft.StepCount != draft.StepCount + 1) throw new InvalidOperationException("not one step");
+            ExpectText("All 2 stations moved by +1.00 % of chord.", ThicknessMessage(host));
+            if (!host.StatusStrip.Text.EndsWith("Max t/c 14.0 %. All 2 stations moved by +1.00 % of chord.", StringComparison.Ordinal)) throw new InvalidOperationException(host.StatusStrip.Text);
+            ExpectText("Thicken all stations by 0.5 % chord", ToolTip.GetTip(Need<Button>(host.Properties, "ThicknessThicken")) as string ?? "");
+            ThicknessUnit(host, window, "ThicknessUnitMillimetres");
+            ExpectText("Thin all stations by 0.5 mm at Root", ToolTip.GetTip(Need<Button>(host.Properties, "ThicknessThin")) as string ?? "");
+            ExpectText("Thin all stations by 0.5 mm at Root", host.PaletteMatches.Single(entry => entry.Id == "section.thin").Title);
+            string fact = host.Properties.GetVisualDescendants().OfType<TextBlock>().First(text => text.Name == "Description_sec_thickness").Text ?? "";
+            if (!fact.EndsWith(" · every station moves by the same % of its chord", StringComparison.Ordinal)) throw new InvalidOperationException(fact);
+            double step = 0.0005 / EditedFacts(controller).StationChordMeters;
+            Pump(host.RunCommand("section.thin"));
+            WaitAssessed(controller, window);
+            Expect(0.14 - step, 0.13 - step);
+            ClickThickness(controller, host, window, "ThicknessThicken");
+            Expect(0.14, 0.13);
+            for (int undo = 0; undo < 3; undo++) Pump(controller.UndoSectionStepAsync());
+            if (!controller.Section.Draft.Bytes.AsSpan().SequenceEqual(draft.Bytes)) throw new InvalidOperationException("Undo did not restore the source");
+        });
         Section("SectionThickness_TwoFastPresses_AreTwoSteps", (controller, host, window) =>
         {
             double ratio = EditedFacts(controller).StationThicknessRatio;
@@ -647,7 +687,7 @@ public static class PointsPaneTests
             ExpectText(PropertyCopy.ThicknessClamp + " Nothing changed.", host.StatusStrip.Text);
             if (controller.Section.Draft.Generation != generation) throw new InvalidOperationException("a refused press changed the draft");
             ClickThickness(controller, host, window, "ThicknessThicken");
-            ExpectText("", ThicknessMessage(host));
+            ExpectNoRefusal(host);
             ExpectRatio(0.009, controller);
         });
         Section("SectionThickness_ImperialUnits_StayInMillimetres", (controller, host, window) =>
@@ -667,10 +707,12 @@ public static class PointsPaneTests
             TypeThickness(controller, host, window, "13");
             double chord = before.StationChordMeters;
             string seen = $"Thickness at Root: 12.00 % → 13.00 % of chord ({Quantity.TypedLength(0.12 * chord)} → {Quantity.TypedLength(0.13 * chord)} mm). Max t/c 13.0 %.";
-            string head = seen + " The Thickness curve changed between 0.00 and ";
+            const string between = "Between stations the thickness changed by 0.00 to +1.00 %.";
+            string head = seen + " " + between + " The Thickness curve changed between 0.00 and ";
             string strip = host.StatusStrip.Text;
             if (!strip.StartsWith(head, StringComparison.Ordinal) || !strip.EndsWith(" mm from the root; the other stations keep their t/c.", StringComparison.Ordinal))
                 throw new InvalidOperationException(strip);
+            ExpectText(between, ThicknessMessage(host));
             // The strip trims a long report at its end: Max t/c stands before the cut in a window 1,280 px wide (Marine-CAD lens).
             var block = Status(host);
             var drawn = new Avalonia.Media.FormattedText(seen, System.Globalization.CultureInfo.InvariantCulture, Avalonia.Media.FlowDirection.LeftToRight,
@@ -735,7 +777,7 @@ public static class PointsPaneTests
         });
         Section("SectionThickness_Controls_AreInsideThePane", (controller, host, window) =>
         {
-            foreach (string name in new[] { "ThicknessUnitPercent", "ThicknessUnitMillimetres", "ThicknessThicken", "ThicknessThin" })
+            foreach (string name in new[] { "ThicknessUnitPercent", "ThicknessUnitMillimetres", "ThicknessScopeThis", "ThicknessScopeAll", "ThicknessThicken", "ThicknessThin" })
             {
                 var control = Need<Button>(host.Properties, name);
                 var right = control.TranslatePoint(new Point(control.Bounds.Width, 0), host.Properties)!.Value.X;

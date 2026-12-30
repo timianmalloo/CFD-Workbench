@@ -607,11 +607,23 @@ public sealed class WorkbenchController : IDisposable
         {
             if (field == value) return;
             field = value;
-            SectionThicknessUnitChanged?.Invoke();
+            SectionThicknessChoiceChanged?.Invoke();
         }
     }
 
-    public event Action? SectionThicknessUnitChanged;
+    /// <summary>Whether that field and those steps move every station by the same amount (Ruling 420). Kept and never stored, as the unit is.</summary>
+    public bool SectionThicknessAllStations
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            SectionThicknessChoiceChanged?.Invoke();
+        }
+    } = SectionThickness.AllStationsAtStart;
+
+    public event Action? SectionThicknessChoiceChanged;
 
     /// <summary>
     /// The camber lines (m12c §11.4.1; Rulings 391, 395): in the section view, of the selected station in the side view, and of every authored

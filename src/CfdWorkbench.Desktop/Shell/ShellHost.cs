@@ -2576,7 +2576,7 @@ public sealed class ShellHost : Grid
             // upgrade trigger is a Smooth dialog with its own tolerance (OI).
             "section.smooth" => new SectionStep.Fair(null, 1e-3, PreserveEnds.Position),
             "section.make-unique" => new SectionStep.MakeUnique(),
-            "section.thicken" or "section.thin" => SectionThickness.Step(id == "section.thicken", Controller.SectionThicknessInMillimetres, EditedChord()),
+            "section.thicken" or "section.thin" => SectionThickness.Step(id == "section.thicken", Controller.SectionThicknessInMillimetres, Controller.SectionThicknessAllStations, EditedChord()),
             "section.thickness-channel" => new SectionStep.Thickness(ThicknessIntent.KeepCurrent),
             "section.thickness-source" => new SectionStep.Thickness(ThicknessIntent.UseSource),
             _ => null

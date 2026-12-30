@@ -2953,7 +2953,7 @@ public sealed class AuthoringSession : IDisposable
                 next = intent == ThicknessIntent.KeepCurrent ? KeepThickness(bytes, baseBytes) : bytes;
                 break;
             case SectionStep.StationThickness station:
-                (next, var change) = ThicknessFit.FitStation(bytes, assignment, station.Ratio, station.Change);
+                (next, var change) = ThicknessFit.FitStation(bytes, assignment, station);
                 stationThickness = change with { IntentChanged = intent != ThicknessIntent.KeepCurrent };
                 intent = ThicknessIntent.KeepCurrent;
                 break;

@@ -203,14 +203,24 @@ public abstract record SectionStep
     /// <summary>
     /// Sets the edited station's t/c by writing the Thickness curve alone (m12c §11.4.1, Ruling 390); every other station of the
     /// foil keeps its t/c. With <paramref name="Change"/>, <paramref name="Ratio"/> is added to the t/c the station has when the
-    /// step lands, so two queued changes are two steps. A refusal carries its sentence (<see cref="StationThickness"/>).
+    /// step lands, so two queued changes are two steps. With <paramref name="AllStations"/> the edited station takes the same value and
+    /// every other station moves by the same difference, so nothing swings between them (Ruling 420). A refusal carries its sentence (<see cref="StationThickness"/>).
     /// </summary>
-    public sealed record StationThickness(double Ratio, bool Change = false) : SectionStep;
+    public sealed record StationThickness(double Ratio, bool Change = false, bool AllStations = false) : SectionStep;
 }
 
-/// <summary>What a station-thickness step did, for its receipt. The span is where the Thickness curve changed; ratios are t/c.</summary>
+/// <summary>
+/// What a station-thickness step did, for its receipt. The span is where the Thickness curve changed; ratios are t/c. Lowest and highest are
+/// the signed changes of the wing's t/c between root and tip: a step that thickens one station can thin the wing between two others.
+/// </summary>
 public sealed record StationThicknessChange(double Eta, double Before, double After, double ChangedEtaStart, double ChangedEtaEnd,
-    double MaxThicknessRatio, bool IntentChanged);
+    double MaxThicknessRatio, bool IntentChanged)
+{
+    /// <summary>How many stations moved: 1, or every station of the foil by the same amount.</summary>
+    public int Stations { get; init; } = 1;
+    public double LowestChange { get; init; }
+    public double HighestChange { get; init; }
+}
 
 /// <summary>The refusals of <see cref="SectionStep.StationThickness"/> (m12c §11.4.1): the codes and the one definition of their sentences.</summary>
 public static class StationThickness
@@ -219,20 +229,48 @@ public static class StationThickness
     public const string Locked = "STATION-THICKNESS-LOCKED";
     public const string Held = "STATION-THICKNESS-HELD";
     public const string Between = "STATION-THICKNESS-BETWEEN";
+    public const string Swing = "STATION-THICKNESS-SWING";
+    public const string Outside = "STATION-THICKNESS-OUTSIDE";
 
-    /// <summary>The keys of <see cref="Exception.Data"/> on a refusal: the target t/c (double), and the names of the stations that could not hold.</summary>
-    public const string TargetKey = "StationThicknessTarget", StationsKey = "StationThicknessStations";
+    /// <summary>
+    /// The bound on what a step may do between the stations, as a share of the step: how far the t/c may move against it, and how far with it.
+    /// Product numbers of the geometry lens (2026-12-30); the Owner may tighten them. With the other stations held the curve has no other
+    /// way through close or many stations, and a fairness term does not cure it (measured by the lens).
+    /// </summary>
+    public const double LargestAgainst = 0.5, LargestWith = 1.5;
+
+    /// <summary>
+    /// The keys of <see cref="Exception.Data"/> on a refusal: the target t/c (double), the names of the stations that could not hold, and the
+    /// change between the stations as <see cref="Changes"/> writes it (null when the refusal is another).
+    /// </summary>
+    public const string TargetKey = "StationThicknessTarget", StationsKey = "StationThicknessStations", ChangesKey = "StationThicknessChanges";
+
+    /// <summary>The lowest and the highest change of the t/c along the wing, in % of the chord: "−0.12 to +0.50 %".</summary>
+    public static string Changes(double lowest, double highest)
+    {
+        static string Signed(double ratio)
+        {
+            string text = Math.Abs(ratio * 100).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            return text == "0.00" ? text : (ratio < 0 ? "−" : "+") + text;
+        }
+        return $"{Signed(lowest)} to {Signed(highest)} %";
+    }
+
+    private const string WayOn = "Choose All stations in Properties to change every station by the same amount.";
 
     /// <summary>The sentence of a refusal, with the target as <paramref name="value"/>, written in the unit of the entry.</summary>
-    public static string Refusal(string code, string station, string value, IReadOnlyList<string> stations) => code switch
+    public static string Refusal(string code, string station, string value, IReadOnlyList<string> stations, string? changes) => code switch
     {
         Range => "t/c must stay above 0 % and below 100 %.",
-        Held => $"{station} can't be set to {value}: {string.Join(" and ", stations)} could not keep their t/c. Nothing changed. " +             // COPY-1987
-            "To change them together, finish or cancel this section and edit the Thickness curve.",
+        Held => $"{station} can't be set to {value}: {string.Join(" and ", stations)} could not keep {(stations.Count == 1 ? "its" : "their")} t/c. Nothing changed. " + // COPY-1987
+            WayOn,
         Locked => $"{station} can't be set to {value}: a lock or a limit on the Thickness curve holds it. Nothing changed. " +                   // COPY-1988
             "It is written in the .foil file, and this app can't change it.",
         Between => $"{station} can't be set to {value}: between the stations the Thickness curve would leave 0 % to 100 %. Nothing changed. " + // COPY-1990
             "Try a smaller change.",
+        Swing => $"{station} can't be set to {value}: with the other stations held, the wing's t/c would change by {changes} between them. " +   // COPY-1990
+            "Nothing changed. " + WayOn,
+        Outside => $"{station} can't be set to {value} with all stations: {string.Join(" and ", stations)} would leave 0 % to 100 %. Nothing changed.", // COPY-1990
         _ => throw new ArgumentOutOfRangeException(nameof(code))
     };
 }

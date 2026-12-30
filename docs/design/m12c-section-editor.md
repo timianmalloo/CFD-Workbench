@@ -988,7 +988,8 @@ scaled copy is made. This is one new kind of step in the section draft; it is un
 | **Unit** | A switch beside the field: **% chord** or **mm**. It starts at % chord, and the choice lasts until the app closes. mm = t/c × this station's chord (`StationChordMeters`). The field shows 0.01 in both units. A value that is typed with a unit is taken in that unit in either position: "15 mm" at % chord, "13 %" at mm. The switch does not move by itself; changing it converts the shown value and makes no step. One fact row at the field gives the other unit and the chord (COPY-1999), as a handle's Length shows its % c. COPY-169 shows only for an entry in %. A section with no station, or a station with no chord, offers % only |
 | **Thicken, Thin** | Two buttons beside the field, and two rows in Section ▾, the Section menu and the command palette. One press is one step from the present value, not from the rounded one: 0.5 % of chord, or 0.5 mm when the switch is at mm. The rows in Section ▾, the Section menu and the palette name their step: "Thicken by 0.5 % chord" and "Thin by 0.5 % chord", or "Thicken by 0.5 mm" and "Thin by 0.5 mm" when the switch is at mm. The two buttons read "Thicken" and "Thin", with that sentence as their tooltip. `simplify:` one step size; typing is the fine channel. Upgrade when the human asks for another step, or when the field nudge is on for Windows. Outside the mode the rows give the present reason, "Open a section first…" |
 | **A change by n** | An entry in the field that starts with + or − is a change from the present value, in the unit typed or else the unit of the switch: "+2 mm", "−0.3". It is one step, with the receipt COPY-1984. The rule is under this table |
-| **Other stations** | **Every** other station of the foil holds its own t/c, stations of other sections included. Between stations the curve moves near the edited one, and the receipt names the span that moved |
+| **Other stations** | **Every** other station of the foil holds its own t/c, stations of other sections included. Between stations the curve moves too, and with three or more stations it can also move **against** the step: the wing can get thinner between two held stations while the edited one gets thicker. So the step is bounded (Ruling 420): it is refused when the t/c anywhere on the wing would move against the step by more than half of it, or with it by more than 1.5 times (`StationThickness.LargestAgainst`, `LargestWith`). The receipt names the span that moved, and the receipt and the field give the lowest and the highest change |
+| **This station, All stations** (Ruling 420) | A choice beside the field, for the field and for Thicken and Thin alike; it starts at **This station**, first in the list (one constant, `SectionThickness.AllStationsAtStart`; the human may change it), and lasts until the app closes. With **All stations** every station moves by the same amount in % of its chord: a typed target sets the edited station and moves the others by the same difference. Nothing swings between the stations. An amount in mm is that of the edited station's chord, turned into %; the fact line and the step names say so. It is one step, and it is refused by name when a station would leave 0 % to 100 %. The receipt says how many stations moved |
 | **Station t/c is "From this section"** | The edit sets it to "From the Thickness curve" in the same step, and the receipt says so and gives the consequence (COPY-1985). The other stations of the section keep the t/c they have, and later edits of the section's points no longer change it. One Undo restores both the choice and the curve |
 | **LE radius, TE gap, TE wedge** | They follow the placement rule. The present rows show the own value and the value at the station; the second one changes |
 
@@ -1024,12 +1025,14 @@ of the entry, or else of the switch; for a change it is the thickness that the c
 | The target is not above 0 % and below 100 % | "t/c must stay above 0 % and below 100 %." It is not clamped, unlike the same entry on the Thickness curve |
 | Other stations could not keep their t/c | COPY-1987, which names those stations |
 | A lock, or a limit, on the Thickness curve forbids it | COPY-1988. The app cannot reach this case today: a foil with such a lock is not certified (`Geometry.cs:354`), and Section mode then does not open (`WorkbenchController.cs:2536`). Core refuses it all the same |
-| The curve could meet every station, but would leave 0 % to 100 % between them | COPY-1990 |
+| The curve could meet every station, but would swing past the bound between them | COPY-1990, second text. Six even stations meet it at Station 2 on the first press; the sentence names All stations as the way on |
+| The curve could meet every station, but would leave 0 % to 100 % between them | COPY-1990, first text |
+| With All stations, another station would leave 0 % to 100 % | COPY-1990, third text, which names it |
 
-A step that finds no solution is a refusal. It is never reported as done. With no lock, the only cause of "no solution" is
-that the edited station and other stations depend on the same points of the curve, so COPY-1987 covers it. *assume: read from
-`ThicknessFit.cs`, where every point that acts at a station is free unless a lock holds it. The build confirms it with the
-foil of two close stations. If it is false, a refusal could name a station that is not the cause.*
+A step that finds no solution is a refusal. It is never reported as done. Stations in one span of the curve can depend on each
+other. When they agree, the ones that follow from the others are held with them; when the held stations fix the edited one,
+the step is refused with COPY-1987 and names the nearest of them. (The geometry lens proved the first form of this paragraph
+wrong on 2026-12-30: it refused steps that were possible.)
 
 **The detour.** "From the Thickness curve" keeps its behaviour: the curve returns to the state it had when the edit
 began. It cannot be chosen while it is the present choice. So a target is dropped in one way only: a target, then "From
@@ -1048,7 +1051,7 @@ flowchart TD
   C -->|yes| E{Fit: station = T, every other station holds}
   E -->|others cannot hold| R2[COPY-1987]
   E -->|lock or limit| R3[COPY-1988]
-  E -->|curve leaves its range between stations| R4[COPY-1990]
+  E -->|curve swings past the bound, or leaves its range, between stations| R4[COPY-1990. All stations is the way on]
   E -->|solved| F{Station t/c from this section?}
   F -->|yes| G[One step: curve and choice. COPY-1984 + 1985]
   F -->|no| H[One step: curve. COPY-1984]
@@ -1094,16 +1097,16 @@ states it; if it can be seen, the camber line would not lie halfway between the 
 | ID | String | Where |
 |---|---|---|
 | 1980 | "Thickness at <station>" | field |
-| 1981 | "% chord" · "mm" | unit switch |
-| 1982 | "Thicken" · "Thicken by 0.5 % chord" · "Thicken by 0.5 mm" | button · its tooltip, Section ▾, menu, palette |
-| 1983 | "Thin" · "Thin by 0.5 % chord" · "Thin by 0.5 mm" | the same places |
-| 1984 | "Thickness at <station>: <a> % → <b> % of chord (<m0> → <m1> mm). Max t/c <m> %. The Thickness curve changed between <s0> and <s1> mm from the root; the other stations keep their t/c." | strip; Max t/c stands early, since the strip trims a long report at its end |
+| 1981 | "% chord" · "mm"; "This station" · "All stations" | unit switch; choice |
+| 1982 | "Thicken" · "Thicken by 0.5 % chord" · "Thicken by 0.5 mm" · "Thicken all stations by 0.5 % chord" · "Thicken all stations by 0.5 mm at <station>" | button · its tooltip, Section ▾, menu, palette |
+| 1983 | "Thin" · "Thin by 0.5 % chord" · "Thin by 0.5 mm" · "Thin all stations by 0.5 % chord" · "Thin all stations by 0.5 mm at <station>" | the same places |
+| 1984 | "Thickness at <station>: <a> % → <b> % of chord (<m0> → <m1> mm). Max t/c <m> %. Between stations the thickness changed by <low> to <high> %. The Thickness curve changed between <s0> and <s1> mm from the root; the other stations keep their t/c." · with All stations, after Max t/c: "All <n> stations moved by <change> % of chord." | strip; the sentence after Max t/c also stands under the field; Max t/c stands early, since the strip trims a long report at its end |
 | 1985 | added to 1984: "Station t/c now comes from the Thickness curve, no longer from this section. Moving this section's points no longer changes it." | strip |
 | 1986 | "Station t/c now comes from the Thickness curve. The curve is as it was when this edit began, so the <t> % set at <station> is dropped. Undo steps back to it." After a recovery: "Station t/c now comes from the Thickness curve. The curve is as it was when this edit began." | strip |
-| 1987 | "<station> can't be set to <value>: <stations> could not keep their t/c. Nothing changed. To change them together, finish or cancel this section and edit the Thickness curve." | field, strip |
+| 1987 | "<station> can't be set to <value>: <stations> could not keep their t/c (one station: its t/c). Nothing changed. Choose All stations in Properties to change every station by the same amount." | field, strip |
 | 1988 | "<station> can't be set to <value>: a lock or a limit on the Thickness curve holds it. Nothing changed. It is written in the .foil file, and this app can't change it." | field, strip |
 | 1989 | "Sets the Thickness curve at <station>. It is not a lock: a later edit of the Thickness curve can change it." | field help |
-| 1990 | "<station> can't be set to <value>: between the stations the Thickness curve would leave 0 % to 100 %. Nothing changed. Try a smaller change." | field, strip |
+| 1990 | "<station> can't be set to <value>: between the stations the Thickness curve would leave 0 % to 100 %. Nothing changed. Try a smaller change." · "<station> can't be set to <value>: with the other stations held, the wing's t/c would change by <low> to <high> % between them. Nothing changed. Choose All stations in Properties to change every station by the same amount." · "<station> can't be set to <value> with all stations: <stations> would leave 0 % to 100 %. Nothing changed." | field, strip |
 | 1991 | "At <station>: <t> % t/c" | label of the station outline |
 | 1992 | "Max camber" · "<±c> % at <x> % c" | Section group |
 | 1993 | "Camber line" · "Camber line in the section view" | mode bar · View |
@@ -1112,13 +1115,13 @@ states it; if it can be seen, the camber line would not lie halfway between the 
 | 1996 | "Select a station to see its camber line." | side view |
 | 1997 | "Show the side view first." | View, reason |
 | 1998 | "Finish or cancel the section first. These lines are in the side view." | View, reason |
-| 1999 | At % chord: "= <m> mm at <chord> mm chord". At mm: "= <t> % of <station>'s chord (<chord> mm)" | fact line under the field |
+| 1999 | At % chord: "= <m> mm at <chord> mm chord". At mm: "= <t> % of <station>'s chord (<chord> mm)". With All stations each ends " · every station moves by the same % of its chord" | fact line under the field |
 
 **Where the UX read was not taken as written**
 
 | Text of the read | Here | Reason |
 |---|---|---|
-| 1987, "finish this section and edit the Thickness curve" | "finish or cancel" | Confirmed in code: the points of the Thickness curve can be dragged in the Front view, typed in Properties and picked in the Browser. But Finish is refused when the section has no change |
+| 1987, "finish this section and edit the Thickness curve" | "Choose All stations in Properties …" | Ruling 420 gave a way on inside the mode. The Thickness curve can still be edited outside it |
 | 1988, "To unlock it, … select the locked point", and the CAD lens's "the lock on Thickness point <n>" | "this app can't change it", with no point named | A dead end: no command removes a lock, and the source view is read-only (`ModelArea.axaml:320-321`). A foil with a lock never reaches Section mode, so a named lock point cannot occur |
 | 1989, the limit with its two values | joined with 1988 | The same case for the person, and the app cannot reach it. The id now holds the field help |
 | 1990, "no point that can move it … add a point" | the curve would leave its range | The first case cannot occur without a lock: some points of the curve always act at a station. "Add point…" does work on this curve, but it is not the way out here. A smaller change is, since the curve moves in proportion to the change |
@@ -1128,7 +1131,7 @@ states it; if it can be seen, the camber line would not lie halfway between the 
 | Flowchart | three labels changed | They follow the rows above and the sign rule |
 
 "Should the other stations of the section follow?" is a question to the human. Until the answer, each station holds its own
-t/c, as ruled.
+t/c at the start, and All stations is one choice away (Ruling 420).
 
 **Checks** (each is seen red before the code that turns it green)
 
@@ -1139,6 +1142,13 @@ t/c, as ruled.
 | `SectionThickness_Target_ChangesOnlyTheThicknessCurve` | every other byte of the source is the same |
 | `SectionThickness_Target_OtherStationsHold` | every other station of the foil, other sections included, keeps its t/c within 1e-9 |
 | `SectionThickness_Target_StationsThatCannotHold_RefusesAndNamesThem` | COPY-1987 names them; bytes, generation and undo depth stay |
+| `SectionThickness_SwingPastTheBound_RefusesAndSaysWhatWouldHappen` | a pair 0.05 apart and six even stations: COPY-1990, second text; nothing changes |
+| `SectionThickness_AcceptedStep_StaysInsideTheBoundOnThePlacedSurface` | six layouts, every station: the change of the placed surface at 1,001 places is inside the bound and equals the receipt's figures |
+| `SectionThickness_DependentStations_AreHeldWhenTheyAgree` | stations at 0.05, 0.1 and 0.15: the tip moves and every other station holds |
+| `SectionThickness_AllStations_AdmitsWhatOneStationCannotDo` | Station 2 of six even stations: refused alone, admitted with all; one Undo restores the bytes |
+| `SectionThickness_AllStations_NoChangeBetweenStationsDiffersFromTheStep` | the placed surface at 1,001 places moves by the step alone |
+| `SectionThickness_AllStations_RefusesByNameWhenOneWouldLeaveTheRange` | COPY-1990, third text; nothing changes |
+| `SectionThickness_AllStations_FieldButtonsAndRowsFollowTheChoice` | the choice starts at This station; field, buttons, menu and palette rows act on all; the receipt counts the stations |
 | `SectionThickness_CurveLeavesRangeBetweenStations_Refuses` | COPY-1990; nothing changes; a smaller change on the same foil succeeds |
 | `SectionThickness_Infeasible_RefusesAndSaysWhy` | a lock and a limit, in Core: COPY-1988; nothing changes |
 | `SectionThickness_AtTheClamp_RefusesAndCommitsNothing` | the range sentence for a target and for Thin at or under one step |

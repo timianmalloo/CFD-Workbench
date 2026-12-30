@@ -248,7 +248,7 @@ public static class NativeMenuBuilder
                 {
                     void Name() => added.Header = CommandTable.TitleOf(row.Id, row.Title, thicknessHost.Controller);
                     Name();
-                    thicknessHost.Controller.SectionThicknessUnitChanged += Name;
+                    thicknessHost.Controller.SectionThicknessChoiceChanged += Name;
                 }
 
                 // Insert the Text size submenu after "view.zoom-out" (DN-5): Bigger, Smaller and the ladder as radio items.
