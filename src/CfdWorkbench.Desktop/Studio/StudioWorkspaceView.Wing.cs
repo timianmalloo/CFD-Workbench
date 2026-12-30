@@ -5,6 +5,8 @@ using System.Text.RegularExpressions;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using CfdWorkbench.Analysis;
+using CfdWorkbench.Analysis.Studio;
 using CfdWorkbench.Analysis.WingDesign;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Assistant;
@@ -31,6 +33,8 @@ public partial class StudioWorkspaceView
     private WingBriefRequest? activeWingRequest;
     private SurfaceView? reviewSurface;   // a candidate shown for review only, until the next command or edit
     private string? activeUserRawBriefPrompt;
+    // A brief that was refused for its water while no brief was accepted. It keeps a default from standing in for that water.
+    private (AuthoringSession? Session, string Text)? refusedWaterBrief;
     private bool applyingInfeasibleGrillAdjustment;
     private double? pendingGrillWashoutDeg;
     private double? pendingGrillRootTcPercent;
@@ -109,8 +113,13 @@ public partial class StudioWorkspaceView
 
         if (!string.IsNullOrWhiteSpace(adjustment.CustomGoalsAndCriteriaText))
         {
-            activeFoilReq ??= DefaultFoilReq2.Value;
             string rawCustom = adjustment.CustomGoalsAndCriteriaText.Trim();
+            if (WaterRefusal(rawCustom) is { } refusal)
+            {
+                RefuseWater(rawCustom, refusal);
+                return;
+            }
+            activeFoilReq ??= DefaultFoilReq2.Value;
             activeUserRawBriefPrompt = string.IsNullOrWhiteSpace(activeUserRawBriefPrompt)
                 ? rawCustom
                 : $"{activeUserRawBriefPrompt}\n\nAdditional designer goal/criterion override:\n{rawCustom}";
@@ -472,7 +481,22 @@ public partial class StudioWorkspaceView
         WingDesignBrief compiled;
         try
         {
-            request = BuildWingBriefRequest(args, applyDefaultMassWhenMissing);
+            var extracted = !string.IsNullOrWhiteSpace(args.NaturalBriefText)
+                ? StudioBriefExtractor.ExtractFromPlainText(args.NaturalBriefText, activeFoilReq)
+                : null;
+            request = BuildWingBriefRequest(args, applyDefaultMassWhenMissing, extracted);
+            // Numeric flags clear the retained prompt only after its water has passed validation.
+            string? standing = activeUserRawBriefPrompt ??
+                (refusedWaterBrief is { } refused && ReferenceEquals(refused.Session, controller?.ActiveSession) ? refused.Text : null);
+            if (WaterRefusal(request.RawUserPrompt ?? standing, extracted?.Document.Water ?? activeFoilReq?.Water) is { } invalid)
+            {
+                if (extracted is not null) RememberRefusedWater(args.NaturalBriefText!);
+                throw new ContractError("WING-BRIEF-INVALID", invalid);
+            }
+            refusedWaterBrief = null;
+            if (extracted is { MatchedAnyField: true })
+                AdoptRidingBrief(extracted.Document);
+            activeUserRawBriefPrompt = request.RawUserPrompt;
             compiled = WingBriefCompiler.Compile(request);
             if (args.Taper == null && request.Taper is < 0.28 && compiled.OperatingTargets[0].EstimatedReTip < 55_000)
             {
@@ -1139,19 +1163,13 @@ public partial class StudioWorkspaceView
         return true;
     }
 
-    private WingBriefRequest BuildWingBriefRequest(StudioWingBriefArgs args, bool applyDefaultMassWhenMissing = false)
+    private WingBriefRequest BuildWingBriefRequest(StudioWingBriefArgs args, bool applyDefaultMassWhenMissing = false,
+        StudioBriefExtractionResult? extracted = null)
     {
-        StudioBriefExtractionResult? extracted = !string.IsNullOrWhiteSpace(args.NaturalBriefText)
-            ? StudioBriefExtractor.ExtractFromPlainText(args.NaturalBriefText, activeFoilReq)
-            : null;
-        if (extracted is { MatchedAnyField: true })
-            AdoptRidingBrief(extracted.Document);
-
         string? rawUserPrompt;
         if (!string.IsNullOrWhiteSpace(args.NaturalBriefText))
         {
             rawUserPrompt = args.NaturalBriefText.Trim();
-            activeUserRawBriefPrompt = rawUserPrompt;
         }
         else if (applyingInfeasibleGrillAdjustment)
         {
@@ -1171,12 +1189,10 @@ public partial class StudioWorkspaceView
                 args.FuselageMm.HasValue ||
                 args.TeFloorMm.HasValue ||
                 args.Taper.HasValue;
-            if (hasExplicitNumericOrDisciplineOverride)
-                activeUserRawBriefPrompt = null;
-            rawUserPrompt = activeUserRawBriefPrompt;
+            rawUserPrompt = hasExplicitNumericOrDisciplineOverride ? null : activeUserRawBriefPrompt;
         }
 
-        FoilReq2Document? doc = activeFoilReq;
+        FoilReq2Document? doc = extracted?.Document ?? activeFoilReq;
 
         string discipline = !string.IsNullOrWhiteSpace(args.Discipline)
             ? args.Discipline.Trim()
@@ -1275,7 +1291,47 @@ public partial class StudioWorkspaceView
             Taper: args.Taper ?? extracted?.Document.FindConstraint("taper")?.Quantity?.Value,
             RawUserPrompt: rawUserPrompt,
             TargetWashoutDeg: applyingInfeasibleGrillAdjustment ? pendingGrillWashoutDeg : null,
-            TargetRootThicknessPercent: applyingInfeasibleGrillAdjustment ? pendingGrillRootTcPercent : null);
+            TargetRootThicknessPercent: applyingInfeasibleGrillAdjustment ? pendingGrillRootTcPercent : null,
+            Water: StatedWater(doc?.Water));
+    }
+
+    private static bool IsStated(FoilReqTag? tag) => tag?.Kind == "@stated";
+
+    /// <summary>
+    /// FR-199: the water that the active brief states, from the water table. A value that is not stated is the default (salt, 15 °C).
+    /// Null when nothing is stated, so the brief keeps its default water and its hash, and when the table does not hold the stated
+    /// temperature. <see cref="WaterRefusal"/> refuses it at compilation so the project can still reopen.
+    /// </summary>
+    private static WaterRecord? StatedWater(FoilReqWater? water)
+    {
+        if (water is null || (!IsStated(water.KindTag) && !IsStated(water.TempTag))) return null;
+        return StudioSolvePlan.TryWater(
+            IsStated(water.KindTag) && water.Kind == "fresh" ? "ittc_freshwater" : "ittc_seawater",
+            IsStated(water.TempTag) ? water.Temp : new FoilReqQty(OperatingPoints.DefaultTemperatureC, "C"));
+    }
+
+    /// <summary>
+    /// The one gate for the water of a brief. Every text that can change the brief passes here before it is adopted. Gives the
+    /// words of the refusal, or null. The stored water is checked too, because a reopened brief can have no prompt.
+    /// </summary>
+    internal static string? WaterRefusal(string? text, FoilReqWater? stored = null)
+    {
+        if (StudioBriefExtractor.ReadTemperature(text, out string? unreadable) is { Value: < 0 or > 50 } outside)
+            return StudioCopy.WingWaterOutsideTable(outside);
+        if (unreadable is not null)
+            return StudioCopy.WingWaterUnreadable(unreadable);
+        return IsStated(stored?.TempTag) && StudioSolvePlan.TryWater("ittc_seawater", stored!.Temp) is null
+            ? StudioCopy.WingWaterOutsideTable(stored.Temp) : null;
+    }
+
+    private StudioCommandOutcome RefuseWater(string text, string refusal) =>
+        RecordWingRefusal(text, "wing-brief", StudioCopy.WingBriefRefused(refusal), "WING-BRIEF-INVALID");
+
+    /// <summary>An accepted brief stands after a refusal. With none, a later command must not compute the default water in its place.</summary>
+    private void RememberRefusedWater(string text)
+    {
+        if (activeUserRawBriefPrompt is null && activeWingBrief is null)
+            refusedWaterBrief = (controller?.ActiveSession, text.Trim());
     }
 
     private static string NormalizeDisciplineForWingBrief(string? rawDiscipline)
@@ -1368,7 +1424,7 @@ public partial class StudioWorkspaceView
         double low = first.SpeedKn;
         if (first.RequiredCl > 0.82)
         {
-            double minKn = Math.Sqrt(2 * brief.LoadN / (1025 * brief.TargetAreaM2 * 0.80)) / DisciplinePresets.KnotsToMps;
+            double minKn = Math.Sqrt(2 * brief.LoadN / (brief.Water.Rho * brief.TargetAreaM2 * 0.80)) / DisciplinePresets.KnotsToMps;
             low = Math.Max(low, Math.Ceiling(minKn * 2) / 2);
         }
         double high = last.EstimatedReRoot <= 950_000 ? last.SpeedKn :
@@ -1384,7 +1440,7 @@ public partial class StudioWorkspaceView
         var sb = new StringBuilder();
         sb.AppendLine(string.Create(
             CultureInfo.InvariantCulture,
-            $"Wing brief | {brief.Discipline} | Load {ForceText(brief.LoadN)} | Depth {brief.DepthM:0.00} m | Seawater 15 C"));
+            $"Wing brief | {brief.Discipline} | Load {ForceText(brief.LoadN)} | Depth {brief.DepthM:0.00} m | {StudioCopy.WingBriefWater(brief.Water, IsStated(activeFoilReq?.Water.KindTag), IsStated(activeFoilReq?.Water.TempTag))}"));
         sb.AppendLine(string.Create(
             CultureInfo.InvariantCulture,
             $"Planform: span {brief.MaxSpanM * 1000.0:0} mm, area {brief.TargetAreaM2 * 1e4:0} cm2, AR {brief.AspectRatio:0.00}, root chord {brief.EstimatedRootChordM * 1e3:0.0} mm, tip chord {brief.EstimatedTipChordM * 1e3:0.0} mm, TE floor {brief.TeFloorMm:0.00} mm."));
@@ -1395,8 +1451,6 @@ public partial class StudioWorkspaceView
                 $"Fuselage trim estimate: {fuseMm:0} mm (inferred)."));
         }
 
-        if (activeFoilReq?.Water is { TempTag.Kind: "@stated", Temp: { } temperature })
-            sb.AppendLine($"Brief water temperature {temperature.Format()}. Screening uses the fixed seawater model above.");
         if (brief.OperatingTargets[0].RequiredCl > 0.82 || brief.OperatingTargets[^1].EstimatedReRoot > 950_000)
             sb.AppendLine("The requested points exceed the steady lift or root Reynolds screen. Review area and speeds before screening.");
         sb.AppendLine("Steady 1g cruise trim points");
