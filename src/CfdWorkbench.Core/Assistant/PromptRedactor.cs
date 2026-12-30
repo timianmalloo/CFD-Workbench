@@ -35,7 +35,10 @@ public sealed record RedactedPromptPayload(
     string CanonicalWirePreview,
     int PromptUtf8Bytes,
     string PayloadSha256,
-    RedactionSummary Summary);
+    RedactionSummary Summary)
+{
+    public string? QuotedContext { get; init; }
+}
 
 public sealed record QuotedExcerptResult(
     string Block,
@@ -73,21 +76,28 @@ public static class PromptRedactor
         @"sk-ant-[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9_-]{16,}|Bearer\s+[A-Za-z0-9._\-]{16,}|\bAIza[A-Za-z0-9_-]{20,}\b|\bxai-[A-Za-z0-9_-]{20,}\b",
         RegexOptions.CultureInvariant);
 
-    private static readonly Regex WinUserPathRegex = new(
-        @"(?i)(?:(?<![A-Za-z0-9_])[A-Za-z]:|/mnt/[a-z])(?:\\|/)+Users(?:\\|/)+[^\s""'<>|]+",
+    // One word of a path segment, the end of a word that a space may follow inside a segment (not the end of a sentence
+    // or of a file name), and a segment of up to six such words.
+    private const string PathWord = @"(?:[^\s\\/""'<>|]|'(?=\w))+";
+    private const string FileEnd = @"\.(?i:foil|cfdw|json|dat|txt|csv|step|stp|iges|igs|3dm|stl|obj|png|jpe?g|pdf|docx?|xlsx?|md|zip|log)";
+    private const string PathSpace = @"(?<![.,;:!?)])(?<!" + FileEnd + @")\x20";
+    private const string PathSegment = PathWord + "(?:" + PathSpace + PathWord + "){0,5}";
+
+    // A drive, network, WSL mount, home or ~ path, with spaces in its folder and file names. A backslash after the words
+    // proves that they are one folder. A slash does not (TE/LE), so there the path must end in a known file type, or the
+    // words must be the capitalised name after Users or home.
+    // simplify: "/mnt/d/My Foils/old", a slash path with spaces and no file type, keeps its tail. Upgrade: ask the file system.
+    private static readonly Regex LocalPathRegex = new(
+        @"(?:(?<![A-Za-z0-9_])[A-Za-z]:(?>[\\/]+)(?![""]|(?:[nrtbf]|u[0-9a-fA-F]{4})(?:[^A-Za-z0-9_]|$))" +
+        @"|\\\\[A-Za-z0-9._-]+\\+|/(?i:mnt)/[A-Za-z]/+|/(?i:Users|home)/+|(?<![\w~/])~[\\/]+)(?=[^\s""'<>|])" +
+        @"(?:(?:(?i:Users)[\\/]+)?(?<=(?i:Users|home)[\\/]{1,4})" + PathWord +
+        @"(?:\x20\p{Lu}[\w'-]*){1,2}(?=[\\/]|\s*(?:$|[.,;:!?)\r\n]))[\\/]*)?" +
+        "(?:" + PathSegment + @"\\+|" + PathWord + "/+|" + PathSegment + "/+(?=(?:" + PathSegment + "/+){0,30}" + PathSegment + "(?<=" + FileEnd + @")(?!\w)))*" +
+        "(?:" + PathWord + "(?:" + PathSpace + PathWord + "){1,5}(?<=" + FileEnd + @")(?!\w)|" + PathWord + @"(?<![.,;:!?)]))?",
         RegexOptions.CultureInvariant);
 
-    private static readonly Regex UncPathRegex = new(
-        @"\\\\[A-Za-z0-9._-]+\\[^\s""'<>|]+",
-        RegexOptions.CultureInvariant);
-
-    private static readonly Regex PosixHomePathRegex = new(
-        @"/(?:Users|home)/[^\s""'<>|]+",
-        RegexOptions.CultureInvariant);
-
-    private static readonly Regex GenericWinPathRegex = new(
-        @"(?<![A-Za-z0-9_])[A-Za-z]:\\(?![""]|(?:[nrtbf]|u[0-9a-fA-F]{4})(?:[^A-Za-z0-9_]|$))[^\s""'<>|]+",
-        RegexOptions.CultureInvariant);
+    /// <summary>The one local-path rule: the packet that a person reads and the request on the wire both use it.</summary>
+    public static string RedactLocalPaths(string text) => LocalPathRegex.Replace(text, RedactedPath);
 
     private static readonly Regex DefaultWindowsHostRegex = new(
         @"(?i)\b(?:(?:DESKTOP|LAPTOP)-[A-Z0-9]{7}|WIN-[A-Z0-9]{11})\b",
@@ -101,13 +111,29 @@ public static class PromptRedactor
         @"[\x00-\x08\x0B\x0C\x0E-\x1F]",
         RegexOptions.CultureInvariant);
 
+    public static RedactedPromptPayload RedactCouncilPayload(
+        string systemPrompt,
+        string userPrompt,
+        IReadOnlyList<UntrustedExcerpt>? excerpts,
+        RedactionContext context) => RedactParts(systemPrompt, userPrompt, excerpts, context, true, null, null);
+
     public static RedactedPromptPayload RedactPayload(
         string systemPrompt,
         string userPrompt,
         IReadOnlyList<UntrustedExcerpt>? excerpts,
         RedactionContext context,
         int? maxPromptUtf8Bytes = null,
-        int? maxExcerptUtf8Bytes = null)
+        int? maxExcerptUtf8Bytes = null) =>
+        RedactParts(systemPrompt, userPrompt, excerpts, context, false, maxPromptUtf8Bytes, maxExcerptUtf8Bytes);
+
+    private static RedactedPromptPayload RedactParts(
+        string systemPrompt,
+        string userPrompt,
+        IReadOnlyList<UntrustedExcerpt>? excerpts,
+        RedactionContext context,
+        bool separateContext,
+        int? maxPromptUtf8Bytes,
+        int? maxExcerptUtf8Bytes)
     {
         ArgumentNullException.ThrowIfNull(context);
         string rawSystem = NormalizeLf(systemPrompt ?? "");
@@ -118,14 +144,14 @@ public static class PromptRedactor
                 : rawSystem + "\n\n" + UntrustedDataSystemInstruction;
         }
 
-        string rawUser = NormalizeLf(userPrompt ?? "");
+        string rawUser = separateContext ? userPrompt ?? "" : NormalizeLf(userPrompt ?? "");
 
         var counts = new MutableCounts();
         string cleanSystem = ApplyRedactionPasses(rawSystem, context, counts);
         string cleanUser = ApplyRedactionPasses(rawUser, context, counts);
 
         var truncatedExcerptIds = new List<string>();
-        var userBuilder = new StringBuilder(cleanUser);
+        var userBuilder = new StringBuilder(separateContext ? "" : cleanUser);
 
         if (excerpts is { Count: > 0 })
         {
@@ -149,14 +175,16 @@ public static class PromptRedactor
         }
 
         string finalSystem = cleanSystem;
-        string finalUser = userBuilder.ToString();
+        string finalUser = separateContext ? cleanUser : userBuilder.ToString();
+        string? quotedContext = separateContext ? userBuilder.ToString() : null;
         bool promptTruncated = false;
 
         const string separator = "\n---\n";
         int separatorBytes = Encoding.UTF8.GetByteCount(separator);
         int markerBytes = Encoding.UTF8.GetByteCount(PromptTruncationMarker);
 
-        string canonical = finalSystem + separator + finalUser;
+        // Lengths frame the three native parts even when a designer types the same separators or role labels.
+        string canonical = CanonicalPreview(finalSystem, finalUser, quotedContext);
         if (maxPromptUtf8Bytes is { } explicitCap && explicitCap > 0 && Encoding.UTF8.GetByteCount(canonical) > explicitCap)
         {
             int systemBytes = Encoding.UTF8.GetByteCount(finalSystem);
@@ -190,8 +218,12 @@ public static class PromptRedactor
                 SecretsRedacted: counts.Secrets,
                 DelimitersNeutralized: counts.Delimiters,
                 TruncatedExcerptIds: truncatedExcerptIds,
-                PromptTruncated: promptTruncated));
+                PromptTruncated: promptTruncated)) { QuotedContext = quotedContext };
     }
+
+    public static string CanonicalPreview(string finalSystem, string finalUser, string? quotedContext) =>
+        quotedContext is null ? finalSystem + "\n---\n" + finalUser :
+            FormattableString.Invariant($"system {Encoding.UTF8.GetByteCount(finalSystem)}\n{finalSystem}\nuser {Encoding.UTF8.GetByteCount(finalUser)}\n{finalUser}\ncontext {Encoding.UTF8.GetByteCount(quotedContext)}\n{quotedContext}");
 
     public static QuotedExcerptResult BuildQuotedExcerpt(
         UntrustedExcerpt excerpt,
@@ -362,10 +394,7 @@ public static class PromptRedactor
         }
 
         // 3. File paths (Windows user-profile / WSL / UNC / POSIX home / generic Windows paths).
-        result = ReplaceRegex(result, WinUserPathRegex, RedactedPath, ref counts.Paths);
-        result = ReplaceRegex(result, UncPathRegex, RedactedPath, ref counts.Paths);
-        result = ReplaceRegex(result, PosixHomePathRegex, RedactedPath, ref counts.Paths);
-        result = ReplaceRegex(result, GenericWinPathRegex, RedactedPath, ref counts.Paths);
+        result = ReplaceRegex(result, LocalPathRegex, RedactedPath, ref counts.Paths);
 
         // 4. Default Windows hostnames and caller-supplied hostnames.
         result = ReplaceRegex(result, DefaultWindowsHostRegex, RedactedHost, ref counts.Hosts);

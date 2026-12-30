@@ -409,7 +409,8 @@ internal static class WingCouncilBenchmarkTests
         var council = new MultiModelRigorCouncil(fx.Service, fx.Store, Envelopes, measurer ?? new ReplayMeasurer(),
             new CouncilEngineOptions(RetryDelay: (_, _) => Task.CompletedTask, Clock: () => Now));
         var seats = roster.Select(k => CouncilSeatSpec.Resolve(settings, k, 0)).ToArray();
-        var preview = await council.PrepareBatchConsentAsync(brief, seats, roster[0], WingCouncilBenchmarkRunner.Seed, default)
+        var preview = await council.PrepareBatchConsentAsync(brief, seats, roster[0], WingCouncilBenchmarkRunner.Seed,
+            CouncilMode.StructuredOnly, default)
             .ConfigureAwait(false);
         var result = await council.RunDetailedAsync(preview.Consent with { Accepted = true }).ConfigureAwait(false);
         string label = string.Join("+", roster.Select(Name));

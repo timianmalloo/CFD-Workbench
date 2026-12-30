@@ -814,10 +814,10 @@ public sealed partial class StudioWorkspaceView : UserControl
             {
                 return await ExecuteWingEndToEndLoopAsync(
                     new StudioSlashCommand.Wing(
-                        briefText,
+                        rawInput!,
                         "run",
-                        Brief: new StudioWingBriefArgs(NaturalBriefText: briefText)),
-                    briefText,
+                        Brief: new StudioWingBriefArgs(NaturalBriefText: rawInput)),
+                    rawInput!,
                     sw);
             }
 
@@ -827,12 +827,12 @@ public sealed partial class StudioWorkspaceView : UserControl
 
             if (extracted.MatchedAnyField)
             {
-                activeUserRawBriefPrompt = briefText.Trim();
+                SetBriefWords(rawInput);
                 AdoptRidingBrief(extracted.Document);
             }
             else if (requestsCreation)
             {
-                activeUserRawBriefPrompt = briefText.Trim();
+                SetBriefWords(rawInput);
             }
 
             if (IsGuidedByokReady())
@@ -864,7 +864,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                     repairCommand: offlineSeedCommand,
                     repairLabel: "Run offline preset",
                     showConfigureAssistant: true);
-                PersistTurnToEnvelope("prompt", briefText, briefOutcome.ReceiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
+                PersistTurnToEnvelope("prompt", rawInput!, briefOutcome.ReceiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
                 RefreshAllSurfaces();
                 OnStatusReported?.Invoke(new StatusReport(briefOutcome.ReceiptLine));
                 OnCommandExecuted?.Invoke(briefOutcome);
@@ -3043,9 +3043,9 @@ public sealed partial class StudioWorkspaceView : UserControl
                         pendingAiInitialBriefPrompt = string.IsNullOrWhiteSpace(pendingAiInitialBriefPrompt)
                             ? (!string.IsNullOrWhiteSpace(activeUserRawBriefPrompt) ? $"{activeUserRawBriefPrompt}\n{addendum}" : addendum)
                             : $"{pendingAiInitialBriefPrompt}\n{addendum}";
-                        activeUserRawBriefPrompt = string.IsNullOrWhiteSpace(activeUserRawBriefPrompt)
+                        SetBriefWords(string.IsNullOrWhiteSpace(activeUserRawBriefPrompt)
                             ? addendum
-                            : $"{activeUserRawBriefPrompt}\n{addendum}";
+                            : $"{activeUserRawBriefPrompt}\n{addendum}");
                     }
                     answeredQuestion = nextQ.QuestionId;
                     RefreshStage1GrillCard();
@@ -3387,10 +3387,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 simReqId: simReqId,
                 utcTimestamp: now);
 
-            var turns = (existing?.Turns ?? []).ToList();
-            turns.Add(turn);
-            if (turns.Count > StudioRecords.MaxTurns)
-                turns.RemoveRange(0, turns.Count - StudioRecords.MaxTurns);
+            var turns = StudioRecords.AddTurn(existing?.Turns, turn);
 
             var facts = (existing?.ProofFacts ?? []).ToList();
             if (mutatedGeometry && snap != null && controller.Inspection != null)

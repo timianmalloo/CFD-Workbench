@@ -16,6 +16,9 @@ links:
   - { to: design-wing-candidate-tip-and-taper, rel: relates-to }
   - { to: proposal-solver-resilience-and-council, rel: relates-to }
   - { to: architecture-entry, rel: relates-to }
+  - { to: spec-council-native-design, rel: relates-to }
+  - { to: mockup-council-native-design, rel: relates-to }
+  - { to: coordination-council-412, rel: relates-to }
 review-by: "2027-01-29"
 summary: >-
   Give each selected model the approved designer text in its native user message. Ask for a FoilDSL draft and open commentary. Workbench alone assesses the design and the human chooses what to apply.
@@ -24,7 +27,9 @@ review-suggested: []
 
 # Let the council design in FoilDSL
 
-**Exploratory proposal · December 30, 2026 · No specification or product change has been approved.**
+**December 30, 2026 · Direction approved under Ruling 412.** The source proposal is in development. An accepted geometry check alone does not make a wing eligible for promotion.
+
+[Try the offline walkthrough](../mockups/council-native-design.html) · [Requirements](../specs/council-native-design.html) · [Architecture amendment](../architecture/council-native-design.html) · [Detailed design](../design/council-native-design.html) · [Coordination plan](../coordination/council-412.html)
 
 Yes, send the designer's prompt directly to every selected model. Put the output instructions beside it. Let each model describe any design the supported FoilDSL grammar can express, explain its choices in its own words, make predictions and challenge the brief. **Workbench owns the evidence. The designer owns the decision.**
 
@@ -183,7 +188,7 @@ For development work, use the same separation of duties. [Read-only independent 
 
 ## Handoff to specification
 
-The designer has resolved the guiding choices. Preserve protections, make the full grammar available, allow model claims, and reserve trusted evidence for Workbench. The proposal stays exploratory. [ADR-0002](../adr/0002-foildsl-authority.md) supports one authored surface. [ADR-0020](../adr/0020-compute-mediated-multi-model-rigor-council.md) and [council spec A9](../specs/multi-model-rigor-council.md) currently restrict raw geometry, proposal kinds and novel numerals. An approved amendment must distinguish proposed dimensions and attributed predictions from verified evidence before enabling this contract.
+The designer has resolved the guiding choices. Preserve protections, make the full grammar available, allow model claims, and reserve trusted evidence for Workbench. Ruling 412 authorizes the implementation and retains independent acceptance gates. [ADR-0002](../adr/0002-foildsl-authority.md) supports one authored surface. [ADR-0020](../adr/0020-compute-mediated-multi-model-rigor-council.md) and [council spec A9](../specs/multi-model-rigor-council.md) currently restrict raw geometry, proposal kinds and novel numerals. An approved amendment must distinguish proposed dimensions and attributed predictions from verified evidence before enabling this contract.
 
 | Question for `/specify` | Needed for | Recommendation |
 |---|---|---|

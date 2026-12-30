@@ -995,8 +995,8 @@ and a per-field Verified/Inferred/Flagged label re-centred on the product table 
 requires acknowledgement before generation.
 
 **Sanity bounds** are advisory DRC findings ("outside every catalogued product (source, date)" or "outside the
-method's envelope"), never gates: area 480–1900 cm², span 690–1380 mm, AR 7–13.1, root t/c 0.09–0.12 (Verified
-product pages); wing loading 8–20 kPa, take-off CL 0.6–0.8, cruise CL 0.1–0.45 (Inferred on Flagged speeds);
+method's envelope"), never gates: area 480–1900 cm², span 690–1380 mm, AR 7–13.1 (Verified product pages);
+root t/c 9–15.25 % (Inferred: two product values and the section catalog; 44 published wings give thickness over root chord 9.8–15.3 %, all above 12.2 % one brand; a product's figure, not a section t/c, place of measurement unstated); wing loading 8–20 kPa, take-off CL 0.6–0.8, cruise CL 0.1–0.45 (Inferred on Flagged speeds);
 wing-only (L/D)_max 19–35; computed e 0.85–1.00 as the advisory product envelope for the *design*; separately,
 on a near-elliptic planform (max |c(η) − c_ellipse(η)| / c_root ≤ 5 %, proposed) e > 1.005 or e < 0.7 flags the
 *lattice*, not the design (07); 1.005 is the lattice tolerance ANA-04 and ANA-20 use; the bounds live in a

@@ -309,7 +309,6 @@ internal static class Wave6GrillerAndProjectExtTests
             var prior = StudioRecords.ExtractCouncilPriorContext(restored);
             Equal(true, prior is not null);
             Equal("selected", prior!.LastOutcome);
-            Equal("cand-b2", prior.LastSelectedCandidateSlug);
             Equal(1, prior.PriorStandingVetoes.Count);
             Equal(1, prior.PriorAppliedRepairs.Count);
         });

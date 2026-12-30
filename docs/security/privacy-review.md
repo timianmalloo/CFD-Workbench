@@ -19,6 +19,7 @@ links:
   - {to: design-rounded-wing-tips, rel: documents}
   - {to: design-ai-guided-design-notebook, rel: documents}
   - {to: design-local-optimization, rel: documents}
+  - {to: design-council-native-design, rel: documents}
 review-by: 2027-03-23
 summary: >-
   Captures identifying source comments, names, local paths and retained recovery/history for the offline slice.
@@ -75,6 +76,13 @@ retains that distinction.
 | [design-application-foundation](../design/application-foundation.md) | Accepted history · N | Local facts might imply authenticated personal attribution | Mitigate: no authenticated-author claim; operation identity only | CLI/UI copy and schema omit fabricated actor |
 | [design-application-foundation](../design/application-foundation.md) | Recovery/history · U | User unaware incomplete source is retained | Mitigate: explicit recovery offer, retained-history disclosure | Reopen invalid draft labels accepted versus recovery |
 | [design-application-foundation](../design/application-foundation.md) | Local documents · N-compliance | Retention/access depends on local device policy | Transfer: OS-user filesystem ACL; explicit residual shared-device access | No egress or credential use; no application-encryption claim |
+| [design-council-native-design](../design/council-native-design.md) | The designer's written request, redacted, to two to four model providers (Anthropic, OpenAI-compatible, Google Gemini, xAI) | D / I / L: free text can hold a name, an e-mail address, a phone number or a client's project | mitigate | Basis: the person's own act for this one run, after a card or CLI preview that shows the exact outgoing words, each provider and its address. Purpose: the design review only. Secrets, saved keys, the account name, the machine name and local paths are removed. **Limit:** a path whose spaced name has no following separator or known file type can keep its tail (for example `C:\Work\Client Acme` or `/Users/jane doe/notes`); check the preview. Names of people, e-mail addresses and phone numbers are not removed, and the consent says so | The app keeps the words in the session of the project until the person deletes the project. What a provider keeps: **not known**, see the open decision |
+| [design-council-native-design](../design/council-native-design.md) | Structured numbers only: brief numbers, catalogue rows and baseline results | L: a load gives the mass of the rider and the kit | accept | Chosen by the person. The written request is held back. No name goes with the numbers | As above |
+| [design-council-native-design](../design/council-native-design.md) | Session context: turn, blocking-issue and repair counts, and one closed outcome word | D / U: earlier messages could leave without being seen | mitigate | Counts only, in both modes. No earlier message, repair text or blocking-issue text is sent. The consent says that the counts are sent | Not stored apart from the session |
+| [design-council-native-design](../design/council-native-design.md) | Answers and drafts of each model, passed to the other providers in later rounds | D / U: an answer can repeat the person's words to a provider | mitigate | The other providers have the same words by the same consent. Provider names, secrets and paths are scrubbed. A draft that scrubbing would change is held back and the review reads partial. The consent says that answers and drafts are passed on | As the first row, at each provider |
+| [design-council-native-design](../design/council-native-design.md) | Report file of the CLI (`--out`, `--json`) and the copy in the memory of Studio | D / L: answers and drafts in a file; answers can quote the request | mitigate | Written only where the person names a path. It holds the packet's hash and not the packet. Studio writes no report file today | The person deletes the file. The copy in Studio ends with the session |
+| [design-council-native-design](../design/council-native-design.md) | Assistant audit file and telemetry of a council run | D: words in logs | mitigate | Hash, sizes, token counts, model id, duration and codes. No prompt, answer or draft text | The private application folder of the user; telemetry ends with the process |
+| [design-council-native-design](../design/council-native-design.md) | Pending preview: words and packet in memory, two digests in `council-preview.sha256` | D: a declined request stays in memory | accept | Nothing is sent. The file holds digests only | Memory ends with the process; the next preview replaces the file |
 | [design-local-optimization](../design/local-optimization.md) | `OptimizationExperiment` & `OptimizationTelemetry` | PII / hostname / local path leakage into project file or CLI output | Mitigate: purely numeric/geometric identifiers (`UUID`, `SurfaceHash`, `FoilDSL`), zero user/host/path fields, verified by `PROOF-PII`. |
 | [design-m12b-points](../design/m12b-points.md) | gesture and apply events (local ring) | D: disclosure through logs | mitigate | no ids, names or positions | in-memory ring of 256; gone at exit |
 | [design-m12b2-3d-elevations](../design/m12b2-3d-elevations.md) | view and gesture events (local ring) | D: disclosure through logs | mitigate | no ids, names or positions | in-memory ring of 256; gone at exit |
@@ -86,6 +94,18 @@ retains that distinction.
 
 <!-- rolled up from 11 artifact(s) by docs-graph.py rollup on 2026-12-16 -->
 
+
+## Open decision before the first live council run
+
+**Owner of the decision: the human.** The council sends a person's words to two to four providers. This repository does not
+record, for any of the four, how long a request is kept, whether it is used for training, or in which region it is stored
+and processed. The request asks one provider format (OpenAI Responses) not to store it (`store: false`); the other formats
+carry no such field, and what each provider then does is **not known**. No live council run was made in this work.
+
+Before the first live run the human records, for each provider account that will hold a seat: retention, training use,
+region, and the terms that say so with their date. A provider without that record holds no seat in a run with real words.
+The app does not enforce this.
+This section states data flows. It is not legal advice, and no privacy risk is accepted here.
 
 ## Rights, telemetry and transfers
 

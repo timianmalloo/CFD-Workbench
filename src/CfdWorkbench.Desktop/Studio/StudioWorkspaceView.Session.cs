@@ -31,34 +31,15 @@ public sealed partial class StudioWorkspaceView
             }
             if (restore)
             {
-                var lastNaturalBriefTurn = persisted.Turns.LastOrDefault(t =>
-                    t.Kind is "prompt" or "brief" ||
-                    (t.Kind is "slash-command" or "command" &&
-                     StudioRecords.JoinChunks(t.BodyLines) is { Length: > 0 } body &&
-                     !body.TrimStart().StartsWith('/')));
-                if (lastNaturalBriefTurn is not null)
-                {
-                    string restoredPrompt = StudioRecords.JoinChunks(lastNaturalBriefTurn.BodyLines).Trim();
-                    if (!string.IsNullOrWhiteSpace(restoredPrompt))
-                        activeUserRawBriefPrompt = restoredPrompt;
-                }
-
+                activeUserRawBriefPrompt = RestoredWords(persisted);
                 var lastBrief = persisted.Decisions?.LastOrDefault(d => d.DecisionKind == "wing-brief" && d.Outcome == "completed");
-                if (lastBrief != null)
+                if (lastBrief != null && StudioSlashCommandParser.Parse(StudioRecords.JoinChunks(lastBrief.PromptLines)).Command is
+                    StudioSlashCommand.Wing { Brief: { NaturalBriefText: null } args })
                 {
-                    string lastBriefPrompt = StudioRecords.JoinChunks(lastBrief.PromptLines);
-                    if (!string.IsNullOrWhiteSpace(lastBriefPrompt) && !lastBriefPrompt.TrimStart().StartsWith('/'))
-                    {
-                        activeUserRawBriefPrompt = lastBriefPrompt.Trim();
-                    }
-                    else if (StudioSlashCommandParser.Parse(lastBriefPrompt).Command is
-                        StudioSlashCommand.Wing { Brief: { NaturalBriefText: null } args })
-                    {
-                        // Only reconstruct explicit parameters. Never execute a stored command or replay a provider request.
-                        activeWingRequest = BuildWingBriefRequest(args);
-                    }
+                    // Only reconstruct explicit parameters. Never execute a stored command or replay a provider request.
+                    activeWingRequest = BuildWingBriefRequest(args);
                 }
-                foreach (var turn in persisted.Turns)
+                foreach (var turn in StudioRecords.Transcript(persisted))
                 {
                     string cmd = StudioRecords.JoinChunks(turn.BodyLines);
                     terminalHistory.RecordSubmitted(cmd);
@@ -79,11 +60,27 @@ public sealed partial class StudioWorkspaceView
         UpdateSessionBadge(persisted);
     }
 
+    /// <summary>The words as the live session stored them (<see cref="SetBriefWords"/>).</summary>
+    internal static string? RestoredWords(StudioSessionRecord persisted)
+    {
+        if (persisted.Turns.LastOrDefault(t => t.Kind == StudioRecords.BriefWordsKind) is { } stored)
+            return StudioRecords.JoinChunks(stored.BodyLines);
+
+        // A project from before the words were stored: the last brief that was accepted in words, or else the last brief turn.
+        return persisted.Decisions?.Where(d => d.DecisionKind == "wing-brief" && d.Outcome == "completed")
+                .Select(d => WordsOf(StudioRecords.JoinChunks(d.PromptLines))).LastOrDefault(w => w != null)
+            ?? persisted.Turns.Where(t => t.Kind == "prompt").Select(t => WordsOf(StudioRecords.JoinChunks(t.BodyLines))).LastOrDefault(w => w != null);
+
+        static string? WordsOf(string text) => string.IsNullOrWhiteSpace(text) ? null
+            : !text.TrimStart().StartsWith('/') ? text
+            : StudioSlashCommandParser.Parse(text).Command is StudioSlashCommand.Wing { Brief.NaturalBriefText: { Length: > 0 } typed } ? typed : null;
+    }
+
     private void UpdateSessionBadge(StudioSessionRecord? record)
     {
         renderedSessionId = record?.SessionId;
         renderedTail = record?.Turns.LastOrDefault()?.TurnId;
-        string label = $"Session: {record?.Title ?? "CFD Studio"} · {record?.Turns.Count ?? 0} turns";
+        string label = $"Session: {record?.Title ?? "CFD Studio"} · {(record is null ? 0 : StudioRecords.Transcript(record).Count())} turns";
         StudioSessionBadge.Text = label;
         ToolTip.SetTip(StudioSessionBadge, label + " · Use /session for details");
         AutomationProperties.SetName(StudioSessionBadge, label);
@@ -171,7 +168,7 @@ public sealed partial class StudioWorkspaceView
         }
         var selected = record?.Decisions?.LastOrDefault(d => d.SelectedCandidateSlug != null)?.SelectedCandidateSlug;
         string status = record == null ? "No Studio session yet. Use /session new to start." :
-            $"{record.Title} · {record.SessionId}\n{record.Turns.Count} turns · {record.Decisions?.Count ?? 0} decisions · " +
+            $"{record.Title} · {record.SessionId}\n{StudioRecords.Transcript(record).Count()} turns · {record.Decisions?.Count ?? 0} decisions · " +
             $"{record.AuditEntries?.Count ?? 0} audit entries · Latest candidate {selected ?? "none"}";
         return SessionReply(command.RawCommand, "session", status, clock, false);
     }
@@ -193,7 +190,7 @@ public sealed partial class StudioWorkspaceView
             .DistinctBy(e => e.EventId).OrderBy(e => e.TimestampUtc);
         string report = WorkbenchAuditLogStore.FormatHumanReport(WorkbenchAuditLogStore.FilterEntries(entries, query));
         if (history && record != null)
-            report = record.Title + "\n" + string.Join("\n", record.Turns.Select(t =>
+            report = record.Title + "\n" + string.Join("\n", StudioRecords.Transcript(record).Select(t =>
                 $"{t.UtcTimestamp:u} · {StudioRecords.JoinChunks(t.BodyLines)} · {t.ReceiptSummary}")) + "\n" + report;
         // A log read must never embed a copy of the log (or its machine-specific path) into the project.
         return SessionReply(command.RawCommand, history ? "history" : "audit", report, clock, false);
@@ -237,7 +234,7 @@ public sealed partial class StudioWorkspaceView
         }
         if (outcome == "all-vetoed" && vetoes.Count == 0)
             vetoes.AddRange(report?.Candidates.Where(c => !IsNotDecided(c)).Select(WingGuardReason) ?? []);
-        if (action == "grill.apply") repairs.Add(summary);
+        if (action == "grill.apply" && ran) repairs.Add(summary);
 
         var metrics = new List<StudioExplainScalarFact>();
         void Add(string name, double? value, string unit, string source)

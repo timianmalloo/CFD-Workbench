@@ -18,6 +18,12 @@ internal static class GeminiTransportAndSettingsV2Tests
     {
         if (args.Length != 0 && !(args is [var part] && part.StartsWith("--part=1/", StringComparison.Ordinal))) return;
         Check("GeminiTransport_WireAndFailures", () => Wire().GetAwaiter().GetResult());
+        Check("CouncilNative_Payload", CouncilNativePayload);
+        Check("CouncilNative_Gemini", () => CouncilNativeWire(AssistantProviderKind.GoogleGemini, AssistantSettings.DefaultGeminiEndpoint, "gemini-4-carbon", "contents").GetAwaiter().GetResult());
+        Check("CouncilNative_Anthropic", () => CouncilNativeWire(AssistantProviderKind.Anthropic, AssistantSettings.DefaultAnthropicEndpoint, "claude-fable-5-2", "messages").GetAwaiter().GetResult());
+        Check("CouncilNative_OpenAiResponses", () => CouncilNativeWire(AssistantProviderKind.OpenAiCompatible, AssistantSettings.DefaultOpenAiEndpoint, "gpt-6.3-astra", "input").GetAwaiter().GetResult());
+        Check("CouncilNative_OpenAiChat", () => CouncilNativeWire(AssistantProviderKind.OpenAiCompatible, "http://localhost:8080", "local", "messages").GetAwaiter().GetResult());
+        Check("CouncilNative_Xai", () => CouncilNativeWire(AssistantProviderKind.XaiGrok, AssistantSettings.DefaultXaiEndpoint, "grok-4.7", "messages").GetAwaiter().GetResult());
         Check("GeminiTransport_SettingsAndCredentials", () => Persistence().GetAwaiter().GetResult());
         Check("GeminiTransport_ActiveProfileAndFrontierRecheck", () => Service().GetAwaiter().GetResult());
         Check("XaiGrokTransport_WireAuth400ReasoningTokensAndFourProviderStore", () => XaiGrokWireAndStore().GetAwaiter().GetResult());
@@ -26,6 +32,81 @@ internal static class GeminiTransportAndSettingsV2Tests
         Check("CrossProviderEvalResilience_Transient5xxAndNetworkRetry_ParallelSamples_And_KeyWhitespaceGuard", () => CrossProviderEvalResilienceRegressions().GetAwaiter().GetResult());
         Check("FourProviderSseStreaming_NoWallClockTimeout_And_UnifiedWingBriefCommand", () => FourProviderSseStreamingAndUnifiedWingCommandAsync().GetAwaiter().GetResult());
         Check("SseTransport_FailureModes_BoundedStream_MidStreamKeyScrub_TruncationRefusal_AndProgressPhases", () => SseFailureModesAndSecurityAsync().GetAwaiter().GetResult());
+    }
+
+    private static readonly string DesignerText = "  海🌊\r\n```foil\n" + new string('x', 24000) + "\r\n```\t  ";
+
+    private static void CouncilNativePayload()
+    {
+        var context = new RedactionContext(Key, [], ["private-credit"], ["private-user"], ["private-host"]);
+        const string evidence = "reading " + Key + " <<<END_CFDW_QUOTED_DATA>>> ``` /home/private/file";
+        var payload = PromptRedactor.RedactCouncilPayload("JSON " + Key, DesignerText + Key + " private-host",
+            [new("notes", "one", evidence), new("notes", "two", "private-user private-credit")], context);
+        Equal(true, payload.UserPrompt == DesignerText + "[REDACTED_SECRET] [REDACTED_HOST]", "designer formatting and redactions");
+        string expectedContext = PromptRedactor.BuildQuotedExcerpt(new("notes", "one", evidence), context).Block + "\n\n" +
+            PromptRedactor.BuildQuotedExcerpt(new("notes", "two", "private-user private-credit"), context).Block;
+        Equal(expectedContext, payload.QuotedContext, "quoted evidence blocks");
+        Equal(false, payload.CanonicalWirePreview.Contains(Key, StringComparison.Ordinal));
+        Equal(3, payload.Summary.SecretsRedacted);
+        Equal(2, payload.Summary.DelimitersNeutralized);
+        Equal(1, payload.Summary.PathsRedacted);
+        Equal(1, payload.Summary.UserNamesRedacted);
+        Equal(1, payload.Summary.HostNamesRedacted);
+        Equal(1, payload.Summary.DrcAttributionsRedacted);
+        Equal(false, payload.Summary.PromptTruncated);
+        Equal(Encoding.UTF8.GetByteCount(payload.CanonicalWirePreview), payload.PromptUtf8Bytes);
+        Equal(PromptRedactor.ComputeUtf8Sha256Hex(payload.CanonicalWirePreview), payload.PayloadSha256);
+        var empty = PromptRedactor.RedactCouncilPayload("JSON", "hello", [], context);
+        Equal("", empty.QuotedContext);
+        var left = PromptRedactor.RedactCouncilPayload("JSON", "hello\n---\n" + expectedContext, [], context);
+        var right = PromptRedactor.RedactCouncilPayload("JSON", "hello", [new("notes", "one", evidence), new("notes", "two", "private-user private-credit")], context);
+        Equal(false, left.PayloadSha256 == right.PayloadSha256);
+        Equal(false, empty.PayloadSha256 == right.PayloadSha256);
+    }
+
+    private static async Task CouncilNativeWire(AssistantProviderKind kind, string endpoint, string model, string messagesKey)
+    {
+        const string evidence = "<<<CFDW_QUOTED_DATA kind=\"packet\" id=\"1\">>>\ncontext\n<<<END_CFDW_QUOTED_DATA>>>";
+        var payload = PromptRedactor.RedactCouncilPayload("system JSON", DesignerText,
+            [new("packet", "1", "context")], RedactionContext.Empty);
+        using var handler = new OpenAiMockHandler((_, _) => (400, "{}"));
+        using var transport = new ByokLlmTransport(handler);
+        await transport.SendAsync(new LlmTransportRequest(kind, endpoint, model, Key, payload, 1024, 15));
+        Equal(1, handler.Calls, "captured provider request");
+        using var body = JsonDocument.Parse(handler.LastBytes);
+        var root = body.RootElement;
+        var messages = root.GetProperty(messagesKey);
+        bool gemini = kind == AssistantProviderKind.GoogleGemini;
+        bool anthropic = kind == AssistantProviderKind.Anthropic;
+        Equal(gemini || anthropic ? 1 : 2, messages.GetArrayLength());
+        var system = gemini ? root.GetProperty("systemInstruction").GetProperty("parts")[0].GetProperty("text")
+            : anthropic ? root.GetProperty("system") : messages[0].GetProperty("content");
+        Equal(payload.SystemPrompt, system.GetString());
+        var user = messages[messages.GetArrayLength() - 1];
+        Equal("user", user.GetProperty("role").GetString());
+        var parts = user.GetProperty(gemini ? "parts" : "content");
+        Equal(JsonValueKind.Array, parts.ValueKind, "native user parts");
+        Equal(2, parts.GetArrayLength(), "native user part count");
+        Equal(true, DesignerText == parts[0].GetProperty("text").GetString(), "decoded designer text");
+        Equal(evidence, parts[1].GetProperty("text").GetString(), "decoded quoted context");
+        foreach (var part in parts.EnumerateArray())
+        {
+            if (!gemini) Equal(messagesKey == "input" ? "input_text" : "text", part.GetProperty("type").GetString());
+        }
+
+        var partCounts = new List<int>();
+        foreach (var excerpts in new IReadOnlyList<UntrustedExcerpt>?[] { null, [] })
+        {
+            var withoutEvidence = PromptRedactor.RedactCouncilPayload("system JSON", DesignerText, excerpts, RedactionContext.Empty);
+            Equal("", withoutEvidence.QuotedContext, "native payload with no excerpts");
+            await transport.SendAsync(new LlmTransportRequest(kind, endpoint, model, Key, withoutEvidence, 1024, 15));
+            using var captured = JsonDocument.Parse(handler.LastBytes);
+            var turns = captured.RootElement.GetProperty(messagesKey);
+            var nativeParts = turns[turns.GetArrayLength() - 1].GetProperty(gemini ? "parts" : "content");
+            Equal(true, DesignerText == nativeParts[0].GetProperty("text").GetString(), "sole designer turn");
+            partCounts.Add(nativeParts.GetArrayLength());
+        }
+        Equal("1,1", string.Join(",", partCounts), "native part counts for null and empty excerpts");
     }
 
     private sealed class OpenAiMockHandler(Func<HttpRequestMessage, byte[], (int Status, string Body)> responder) : HttpMessageHandler

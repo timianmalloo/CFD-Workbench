@@ -33,6 +33,7 @@ public partial class StudioWorkspaceView
     private WingBriefRequest? activeWingRequest;
     private SurfaceView? reviewSurface;   // a candidate shown for review only, until the next command or edit
     private string? activeUserRawBriefPrompt;
+    internal string? BriefWords => activeUserRawBriefPrompt;
     // A brief that was refused for its water while no brief was accepted. It keeps a default from standing in for that water.
     private (AuthoringSession? Session, string Text)? refusedWaterBrief;
     private bool applyingInfeasibleGrillAdjustment;
@@ -120,9 +121,7 @@ public partial class StudioWorkspaceView
                 return;
             }
             activeFoilReq ??= DefaultFoilReq2.Value;
-            activeUserRawBriefPrompt = string.IsNullOrWhiteSpace(activeUserRawBriefPrompt)
-                ? rawCustom
-                : $"{activeUserRawBriefPrompt}\n\nAdditional designer goal/criterion override:\n{rawCustom}";
+            SetBriefWords(WithOtherGoal(activeUserRawBriefPrompt, rawCustom));
             var extracted = StudioBriefExtractor.ExtractFromPlainText(adjustment.CustomGoalsAndCriteriaText, activeFoilReq);
             if (extracted.MatchedAnyField)
                 AdoptRidingBrief(extracted.Document);
@@ -138,6 +137,19 @@ public partial class StudioWorkspaceView
 
         baseCommit?.Invoke(adjustment);
     }
+
+    /// <summary>The one place that changes the designer's words. It stores them in the same step, so a reopened project holds the
+    /// words that stood last and does not have to read them out of the transcript.</summary>
+    private void SetBriefWords(string? words)
+    {
+        if (words == activeUserRawBriefPrompt) return;
+        activeUserRawBriefPrompt = words;
+        if (!string.IsNullOrWhiteSpace(words))
+            PersistTurnToEnvelope(StudioRecords.BriefWordsKind, words, "Words of the brief.", 0.0, mutatedGeometry: false);
+    }
+
+    private static string WithOtherGoal(string? words, string goal) => string.IsNullOrWhiteSpace(words)
+        ? goal : $"{words}\n\nAdditional designer goal/criterion override:\n{goal}";
 
     private WingSource CaptureWingSource(WingDesignBrief brief, int seed, string command) =>
         new(controller?.ActiveSession, controller?.ActiveSession.CurrentAcceptedId, brief.BriefBlake3, seed, command);
@@ -187,7 +199,9 @@ public partial class StudioWorkspaceView
             RecordWingRefusal(source.Command, "wing-promote", "The brief or wing changed. Rerun screening before loading geometry.", "WING-STALE");
             return false;
         }
-        if (report.TerminationReason is "cancelled" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch")
+        // A native design review never leads into the recipe workflow, whatever its state: only the same request is offered again.
+        if (report.TerminationReason is "cancelled" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch"
+            or "source-failed" or "source-partial" or "source-complete")
         {
             actions.Add(new("Review request", "Stage the previous command without sending it", () => StageCommand(source.Command)));
         }
@@ -423,7 +437,9 @@ public partial class StudioWorkspaceView
         if (!briefOutcome.Succeeded)
             return briefOutcome;
 
-        if (await HasReadyCouncilQuorumAsync())
+        // Designer text always goes to the council, which refuses by name when it cannot run. The local loop below is for a
+        // brief of numbers, or for the person's own structured-only choice (Ruling 413 D7).
+        if (CouncilModes.For(activeWingBrief!, wing.StructuredOnly) == CouncilMode.NativeSource || await HasReadyCouncilQuorumAsync())
             return await ExecuteWingCouncilCoreAsync(wing, rawCommand, sw, autoPromoteWinner: true);
 
         var stratOutcome = await ExecuteWingStrategizeAsync(wing, rawCommand, sw);
@@ -485,7 +501,7 @@ public partial class StudioWorkspaceView
                 ? StudioBriefExtractor.ExtractFromPlainText(args.NaturalBriefText, activeFoilReq)
                 : null;
             request = BuildWingBriefRequest(args, applyDefaultMassWhenMissing, extracted);
-            // Numeric flags clear the retained prompt only after its water has passed validation.
+            // New words replace the retained ones only after their water has passed validation. Numbers keep them.
             string? standing = activeUserRawBriefPrompt ??
                 (refusedWaterBrief is { } refused && ReferenceEquals(refused.Session, controller?.ActiveSession) ? refused.Text : null);
             if (WaterRefusal(request.RawUserPrompt ?? standing, extracted?.Document.Water ?? activeFoilReq?.Water) is { } invalid)
@@ -496,7 +512,7 @@ public partial class StudioWorkspaceView
             refusedWaterBrief = null;
             if (extracted is { MatchedAnyField: true })
                 AdoptRidingBrief(extracted.Document);
-            activeUserRawBriefPrompt = request.RawUserPrompt;
+            SetBriefWords(request.RawUserPrompt);
             compiled = WingBriefCompiler.Compile(request);
             if (args.Taper == null && request.Taper is < 0.28 && compiled.OperatingTargets[0].EstimatedReTip < 55_000)
             {
@@ -552,6 +568,9 @@ public partial class StudioWorkspaceView
                 repairCommand: "/wing brief",
                 repairLabel: "Run /wing brief");
         }
+
+        if (CouncilModes.For(brief, wing.StructuredOnly) == CouncilMode.NativeSource)
+            return RefuseRecipeForWords(rawCommand, "wing-strategize", rawCommand.Trim() + " --structured-only", []);
 
         int candidates = wing.Candidates ?? 3;
         int stations = wing.Stations ?? 3;
@@ -1169,27 +1188,13 @@ public partial class StudioWorkspaceView
         string? rawUserPrompt;
         if (!string.IsNullOrWhiteSpace(args.NaturalBriefText))
         {
-            rawUserPrompt = args.NaturalBriefText.Trim();
-        }
-        else if (applyingInfeasibleGrillAdjustment)
-        {
-            rawUserPrompt = activeUserRawBriefPrompt;
+            rawUserPrompt = args.NaturalBriefText;
         }
         else
         {
-            bool hasExplicitNumericOrDisciplineOverride =
-                !string.IsNullOrWhiteSpace(args.Discipline) ||
-                args.LoadN.HasValue ||
-                args.MassKg.HasValue ||
-                args.KitKg.HasValue ||
-                args.SpeedsKn is not null ||
-                args.DepthM.HasValue ||
-                args.MaxSpanM.HasValue ||
-                args.TargetAreaM2.HasValue ||
-                args.FuselageMm.HasValue ||
-                args.TeFloorMm.HasValue ||
-                args.Taper.HasValue;
-            rawUserPrompt = hasExplicitNumericOrDisciplineOverride ? null : activeUserRawBriefPrompt;
+            // The one rule for the designer's words (Ruling 413 D7): numbers change the numbers. Only new words replace the words,
+            // and only the named structured-only choice sets them aside, for that one command.
+            rawUserPrompt = activeUserRawBriefPrompt;
         }
 
         FoilReq2Document? doc = extracted?.Document ?? activeFoilReq;
@@ -1594,6 +1599,11 @@ public partial class StudioWorkspaceView
         return outcome;
     }
 
+    /// <summary>The refusal that names the choice: the recipe workflow on a brief with words is an act of the person.</summary>
+    private StudioCommandOutcome RefuseRecipeForWords(string rawCommand, string kind, string structured, IEnumerable<string> details) =>
+        RecordWingRefusal(rawCommand, kind, string.Join("\n", details.Prepend(StudioCopy.DesignerTextNeedsCouncil)),
+            "WING-DESIGNER-TEXT-NEEDS-COUNCIL", repairCommand: structured, repairLabel: StudioCopy.StructuredOnlyLabel);
+
     private static string CleanWingReason(string? rawReason, string fallback)
     {
         if (string.IsNullOrWhiteSpace(rawReason))
@@ -1664,6 +1674,7 @@ public partial class StudioWorkspaceView
         Stopwatch sw,
         bool autoPromoteWinner)
     {
+        string offlineStep = wing.StructuredOnly ? "/wing strategize --structured-only" : "/wing strategize";
         if (activeWingBrief is not { } brief)
         {
             return RecordWingRefusal(
@@ -1682,8 +1693,23 @@ public partial class StudioWorkspaceView
                 "wing-council",
                 StudioCopy.CouncilNoKeysNotice,
                 "WING-COUNCIL-NO-KEYS",
-                repairCommand: "/wing strategize",
+                repairCommand: offlineStep,
                 repairLabel: "Run /wing strategize");
+        }
+
+        var mode = CouncilModes.For(brief, wing.StructuredOnly);
+        if (mode == CouncilMode.NativeSource)
+        {
+            var (ready, excluded, _) = await ResolveEligibleCouncilSeatsAsync(hub);
+            if (ready.Count < 2 || ResolveCouncilEngine() is null)
+            {
+                // The command the person may choose instead: the same one, with their choice written into it.
+                string structured = wing.Subcommand == "run" && rawCommand.TrimStart().StartsWith('/')
+                    ? rawCommand.Trim() + " --structured-only" : "/wing run --structured-only";
+                var refusal = RefuseRecipeForWords(rawCommand, "wing-council", structured, excluded);
+                AttachConfigureKeysAction();
+                return refusal;
+            }
         }
 
         var settings = hub.CurrentSettings;
@@ -1695,7 +1721,7 @@ public partial class StudioWorkspaceView
                 "wing-council",
                 StudioCopy.CouncilNoKeysNotice,
                 "WING-COUNCIL-NO-KEYS",
-                repairCommand: "/wing strategize",
+                repairCommand: offlineStep,
                 repairLabel: "Run /wing strategize");
             AttachConfigureKeysAction();
             return refusal;
@@ -1708,7 +1734,7 @@ public partial class StudioWorkspaceView
                 "wing-council",
                 StudioCopy.CouncilOneKeyNotice,
                 "WING-COUNCIL-ONE-KEY",
-                repairCommand: "/wing strategize",
+                repairCommand: offlineStep,
                 repairLabel: "Run /wing strategize");
             AttachConfigureKeysAction();
             return refusal;
@@ -1730,7 +1756,7 @@ public partial class StudioWorkspaceView
                 "wing-council",
                 detail,
                 "WING-COUNCIL-QUORUM",
-                repairCommand: "/wing strategize",
+                repairCommand: offlineStep,
                 repairLabel: "Run /wing strategize");
             AttachConfigureKeysAction();
             return refusal;
@@ -1744,7 +1770,7 @@ public partial class StudioWorkspaceView
                 "wing-council",
                 StudioCopy.CouncilEngineUnavailable,
                 "WING-COUNCIL-UNAVAILABLE",
-                repairCommand: "/wing strategize",
+                repairCommand: offlineStep,
                 repairLabel: "Run /wing strategize");
         }
 
@@ -1761,14 +1787,16 @@ public partial class StudioWorkspaceView
         try
         {
             consent = engine is MultiModelRigorCouncil council
-                ? await council.PreviewAsync(brief, eligibleSeats, coordinator, seed, CancellationToken.None, PriorContext())
-                : await engine.PreviewAsync(brief, eligibleSeats, coordinator, seed, CancellationToken.None);
+                ? await council.PreviewAsync(brief, eligibleSeats, coordinator, seed, mode, CancellationToken.None, PriorContext())
+                : await engine.PreviewAsync(brief, eligibleSeats, coordinator, seed, mode, CancellationToken.None);
+            if (consent.Mode != mode)
+                throw new ContractError("WING-COUNCIL-CONSENT-MISMATCH", StudioCopy.CouncilConsentMismatch);
         }
         catch (ContractError ex)
         {
             string cleanReason = CleanWingReason(ex.Reason, "Could not prepare the design council packet.");
             return RecordWingRefusal(rawCommand, "wing-council", cleanReason, ex.Code,
-                repairCommand: "/wing strategize", repairLabel: "Run /wing strategize");
+                repairCommand: offlineStep, repairLabel: "Run /wing strategize");
         }
 
         pendingCouncilConsent = new PendingCouncilRun(
@@ -1780,7 +1808,7 @@ public partial class StudioWorkspaceView
             excludedSummaries,
             AutoPromoteWinner: autoPromoteWinner);
 
-        if (autoPromoteWinner && IsCouncilSessionAutoApproveEnabled)
+        if (!consent.UsesSourceReplies && autoPromoteWinner && IsCouncilSessionAutoApproveEnabled)
         {
             AppendStreamEntry("slash-command", rawCommand, StudioCopy.CouncilAutoApproveSessionNotice);
             var autoTask = ApproveCouncilConsentAsync();
@@ -1805,7 +1833,7 @@ public partial class StudioWorkspaceView
                         ? selectedCoordinator
                         : selectedSeats[0].ProviderKind;
                     string cid = CouncilContextPacketBuilder.ConsentIdFor(consent.Packet, selectedSeats, coord, consent.TemplateVersions);
-                    rebound = new CouncilBatchConsent(cid, consent.Packet, selectedSeats, coord, consent.TemplateVersions);
+                    rebound = new CouncilBatchConsent(cid, consent.Packet, selectedSeats, coord, consent.TemplateVersions, consent.Mode);
                 }
 
                 if (pendingCouncilConsent is { } currentPending)
@@ -1824,6 +1852,7 @@ public partial class StudioWorkspaceView
             onApprove: () => { activeCouncilRunTask = ApproveCouncilConsentAsync(); },
             onCancel: DeclineCouncilConsent,
             initialSessionAutoApprove: IsCouncilSessionAutoApproveEnabled,
+            originalTurn: brief.RawUserPrompt,
             onSessionAutoApproveChanged: enabled => IsCouncilSessionAutoApproveEnabled = enabled,
             inSituSeatOptions: inSituOptions,
             onRebindSeats: RebindCouncilSeatsInSitu,
@@ -2072,7 +2101,8 @@ public partial class StudioWorkspaceView
             "all-vetoed" => "council \u00B7 no pick",
             "fallback-t2" => "single-model fallback",
             "fallback-t1" => "offline fallback",
-            "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch" => "council \u00B7 stopped",
+            "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch" or "source-failed" => "council \u00B7 stopped",
+            "source-partial" => "council \u00B7 incomplete",
             _ when projection.DegradedQuorum => (projection.DegradedBadge ?? StudioCopy.CouncilDegradedBadge).Split('(')[0].Trim(),
             _ => $"council \u00B7 {report.Seats.Count} seats"
         };
@@ -2099,9 +2129,10 @@ public partial class StudioWorkspaceView
         WatchWingRevision(card, () => card.SetCurrent(ReferenceEquals(activeWingGoalSeek, projectedGoalSeek) && WingIsCurrent()));
 
         PersistTurnToEnvelope("slash-command", pending.RawCommand, receiptLine, sw.Elapsed.TotalMilliseconds, mutatedGeometry: false);
-        bool succeeded = projection.Outcome is not ("cancelled" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch");
+        bool succeeded = projection.Outcome is not ("cancelled" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch"
+            or "source-failed" or "source-partial");
 
-        if (succeeded && pending.AutoPromoteWinner)
+        if (succeeded && !pending.Consent.UsesSourceReplies && pending.AutoPromoteWinner)
         {
             var winner = projectedGoalSeek.Candidates.FirstOrDefault(c => c.Feasible && c.ParetoRank == 1);
             if (winner is not null)
@@ -2238,6 +2269,8 @@ public partial class StudioWorkspaceView
             return StudioCopy.CouncilFallbackSingleModel(projection.FallbackProvider, projection.FallbackModel);
         if (projection.Outcome == "fallback-t1")
             return StudioCopy.CouncilFallbackOffline;
+        if (CouncilDesignReview.StatusText(report) is { } reviewStatus)
+            return reviewStatus;
         if (projection.Outcome == "stopped-oversize")
             return StudioCopy.CouncilPromptOversize(projection.StageReached);
         if (projection.Outcome == "stopped-stale")
