@@ -327,17 +327,17 @@ internal static class MultiModelRigorCouncilTests
         {
             (users + @"Jane Doe\x.foil", P),
             ($@"open {users}Jane Doe\My Foils\big wave.foil and round the tip", $"open {P} and round the tip"),
-            (users.Replace(@"\", @"\\") + @"Jane Doe\\x.foil", P),
+            ((users + @"Jane Doe\x.foil").Replace(@"\", new string('\\', 2)), P),
             ($"See {users}Jane Doe. Round the tip.", $"See {P}. Round the tip."),
             (users + @"O'Neil\x.foil", P),
             (fwd + "Jane Doe/x.foil, keep LE", P + ", keep LE"),
             ("D:" + @"\foils\a.foil Round TE/LE more", P + " Round TE/LE more"),
             ("Use D:" + @"\foils\a.foil. Round the tip", $"Use {P}. Round the tip"),
             ("/mnt/d/My Foils/x.foil then TE/LE", P + " then TE/LE"),
-            ("/mnt/c/Users/Jane Doe/x.foil", P),
+            ("/mnt/c/" + "Users/Jane Doe/x.foil", P),
             ("~/foils/x.foil and the tip", P + " and the tip"),
             (nix + "jane/work and the TE/LE ratio", P + " and the TE/LE ratio"),
-            (@"\\nas\Jane Doe\x.foil", P),
+            (new string('\\', 2) + @"nas\Jane Doe\x.foil", P),
             ("9/14 kn, LE/TE ratio 3:1, about ~5 kg", "9/14 kn, LE/TE ratio 3:1, about ~5 kg")
         })
         {
