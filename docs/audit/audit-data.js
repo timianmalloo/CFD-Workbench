@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T21:25:44Z",
+  "generated": "2026-12-30T21:26:31Z",
   "audit": [
     {
       "actor": null,
@@ -60221,6 +60221,21 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T21:01:19Z",
       "duration_seconds": 1465.0
+    },
+    {
+      "id": "al-01MB4DHXH9S41WM43Z3ASZTHKC",
+      "shortname": "the delay is ok",
+      "datetime": "2026-12-30T21:26:31Z",
+      "session": "prompt-log",
+      "prompt": "the delay is ok",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
