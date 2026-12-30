@@ -64,7 +64,7 @@ public static class GuidedCopy
     public const string NoOpenWing = "Open or seed a foil first.";
 
     public static string PayloadSize(int utf8Bytes) =>
-        string.Create(CultureInfo.InvariantCulture, $"{utf8Bytes:N0} / 32,768 B (UTF-8)");
+        string.Create(CultureInfo.InvariantCulture, $"{utf8Bytes:N0} B (UTF-8)");
 
     public static string PayloadHash(string sha256) => "SHA-256 " + sha256;
 

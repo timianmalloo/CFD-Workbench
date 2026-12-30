@@ -288,7 +288,6 @@ internal static class WingGoalSeekVerb
                     modelId = preview.Prepared.ResolvedModelId,
                     payloadSha256 = preview.Prepared.Payload.PayloadSha256,
                     promptUtf8Bytes = preview.Prepared.Payload.PromptUtf8Bytes,
-                    maxPromptUtf8Bytes = PromptRedactor.MaxPromptUtf8Bytes,
                     canonicalWirePreview = preview.Prepared.Payload.CanonicalWirePreview,
                     telemetryEvents = telemetryCount
                 };
@@ -570,7 +569,7 @@ internal static class WingGoalSeekVerb
         {
             day, consent.Packet.PacketBlake3, consent.Packet.BriefBlake3, consent.Packet.Seed,
             consent.Seats, consent.CoordinatorProvider, consent.MaxLogicalCalls, consent.MaxPhysicalRequests,
-            CouncilBatchConsent.MaxPromptBytes, templates = consent.TemplateVersions.OrderBy(t => t.Key, StringComparer.Ordinal)
+            templates = consent.TemplateVersions.OrderBy(t => t.Key, StringComparer.Ordinal)
         };
         byte[] packet = Convert.FromHexString(consent.Packet.PacketBlake3);
         byte[] fingerprint = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(terms));
@@ -601,6 +600,7 @@ internal static class WingGoalSeekVerb
 
     private static async Task WriteConsentAsync(TextWriter output, CouncilBatchConsent consent, bool json)
     {
+        int packetUtf8Bytes = Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText);
         var seats = consent.Seats.Select(s => new
         {
             providerKind = s.ProviderKind.ToString(), s.EndpointOrigin, frontierModelId = s.ModelId.Value,
@@ -612,15 +612,17 @@ internal static class WingGoalSeekVerb
             await Cli.WriteAsync(output, new
             {
                 schemaVersion = 1, consentRequired = true, consent.ConsentId, consent.Packet.PacketBlake3, consent.Packet.Seed,
-                seats, coordinatorProvider = consent.CoordinatorProvider.ToString(), consent.TemplateVersions,
-                consent.MaxLogicalCalls, consent.MaxPhysicalRequests, CouncilBatchConsent.MaxPromptBytes
+                packetUtf8Bytes, seats, coordinatorProvider = consent.CoordinatorProvider.ToString(), consent.TemplateVersions,
+                consent.MaxLogicalCalls, consent.MaxPhysicalRequests
             });
             return;
         }
         await output.WriteLineAsync($"Council preview · coordinator {consent.CoordinatorProvider} · seed {consent.Packet.Seed}");
         foreach (var s in seats)
             await output.WriteLineAsync($"{s.providerKind} · {s.EndpointOrigin} · {s.frontierModelId} · eval v{AssistantEvalSuite.EvalThresholdsVersion} {s.EvaluatedAtUtc:O} · UTC {s.DailyUsedUtc}/{s.DailyRequestCap} ({s.dailyHeadroom} left) · {s.PerRequestMaxTokens} output tokens/request · {s.TimeoutSeconds}s timeout");
-        await output.WriteLineAsync($"At most {consent.MaxLogicalCalls} calls, {consent.MaxPhysicalRequests} requests including retries, no prompt byte cap.");
+        await output.WriteLineAsync($"At most {consent.MaxLogicalCalls} calls, {consent.MaxPhysicalRequests} requests including retries.");
+        await output.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
+            $"The design packet is {packetUtf8Bytes:N0} bytes. Later stages also send the designs, findings and results of earlier stages, so their requests are larger. The app sets no size limit."));
         await output.WriteLineAsync("Templates: " + string.Join(", ", consent.TemplateVersions.Select(t => $"{t.Key} {t.Value}")));
         await output.WriteLineAsync($"No requests sent. Confirm with --confirm-packet-blake3 {consent.Packet.PacketBlake3}");
     }
@@ -628,6 +630,10 @@ internal static class WingGoalSeekVerb
     private static string? Field(CouncilFact? fact, string key) =>
         fact != null && fact.Data.ValueKind == JsonValueKind.Object && fact.Data.TryGetProperty(key, out var value)
             && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static int? Number(CouncilFact fact, string key) =>
+        fact.Data.ValueKind == JsonValueKind.Object && fact.Data.TryGetProperty(key, out var value)
+            && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int number) ? number : null;
 
     private static async Task ExplainCouncilAsync(TextWriter output, WingCouncilReport report, string? slug, bool json)
     {
@@ -643,7 +649,7 @@ internal static class WingGoalSeekVerb
             }).ToArray();
         var stages = report.Facts.Select(f => f.Stage).Distinct().ToArray();
         var decisions = report.Facts.Where(f => f.Kind is "finding" or "adjudication" or "repair" or "repair-check"
-            or "repair-none" or "repair-failed" or "repair-conflict" or "lean-skip" or "disposition").ToArray();
+            or "repair-none" or "repair-failed" or "repair-conflict" or "lean-skip" or "disposition" or "provider-size-refusal").ToArray();
         if (json)
         {
             await Cli.WriteAsync(output, new
@@ -677,6 +683,9 @@ internal static class WingGoalSeekVerb
                 "repair" => $"Repair {Field(f, "candidate")} → {Field(f, "child")} {Field(f, "op")}",
                 "repair-check" => $"Repair check {Field(f, "finding")} · {Field(f, "child")} · {Field(f, "verdict")}",
                 "repair-none" or "repair-failed" or "repair-conflict" => $"Repair {Field(f, "candidate")} · {f.Kind} {Field(f, "code")}",
+                "provider-size-refusal" => string.Create(CultureInfo.InvariantCulture,
+                    $"{Field(f, "provider")} refused the request as too large for {Field(f, "modelId")} (HTTP {Number(f, "httpStatus")?.ToString(CultureInfo.InvariantCulture) ?? "Not recorded"}) at stage {f.Stage}. ") +
+                    (Number(f, "promptUtf8Bytes") is { } size ? string.Create(CultureInfo.InvariantCulture, $"The prompt was {size:N0} bytes.") : "Prompt size: Not recorded."),
                 "disposition" when Field(f, "disposition") == "ruled-out" => $"Ruled out · {Field(f, "candidate")}",
                 _ => null
             };

@@ -455,7 +455,8 @@ public static class GuidedDesktopStoryTests
         rig.OpenSidebar();
         rig.SelectTab("AskTab");
         rig.Ask("Why is my takeoff speed what it is?", "qa-grounded.json");
-        Require(Text(rig.Sidebar, "PayloadSizeText").Contains("/ 32,768 B", StringComparison.Ordinal), $"no byte count: '{Text(rig.Sidebar, "PayloadSizeText")}'");
+        string size = Text(rig.Sidebar, "PayloadSizeText");
+        Require(System.Text.RegularExpressions.Regex.IsMatch(size, @"^[0-9,]+ B \(UTF-8\)$"), $"the size label is not the byte count alone, with no limit: '{size}'");
         string hash = Text(rig.Sidebar, "PayloadHashText");
         Require(System.Text.RegularExpressions.Regex.IsMatch(hash, "[0-9a-f]{64}"), $"no SHA-256 hash: '{hash}'");
         Require(Text(rig.Sidebar, "RedactionCountersText").Length > 0, "no redaction counters");

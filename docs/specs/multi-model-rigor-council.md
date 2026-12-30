@@ -49,7 +49,7 @@ Graph traversal, one to two hops from `proposal-multi-model-rigor-foil-design`: 
 | Settings v1 | One `ProviderKind`, `EndpointUrl`, `ModelId`, optional `OptionalFastModelId`; `CurrentVersion = 1`; "INVARIANT: Contains ZERO API key" (`AssistantContracts.cs:125-143`). The file is `assistant.json` (`src/CfdWorkbench.Persistence/Assistant/AssistantSettingsStore.cs:123`). The proposal named the backup `assistant-settings.v1.bak`; the real stem is `assistant`. | `MRC-04` migrates to v2 and keeps a byte-identical copy of the v1 file. |
 | Transient retry | `MaxTransientTimeoutRetries = 1`, `MaxTransientRateLimitRetries = 2` exist **only on the live-evaluation loop** (`src/CfdWorkbench.Analysis/Assistant/AssistantService.cs:141-144`, used at `:995-1030`). Proposal calls have no retry today. | **Flagged** (the proposal said "after the existing retry"). `MRC-13` defines the council's own bounded retry and counts retried requests in the consent. |
 | Response cap, redirects, query refusal | `MaxResponseBytes = 1_048_576` (`ByokLlmTransport.cs:65`); `ASSISTANT-ENDPOINT-QUERY` (`:140`). | Gemini inherits all three (`MRC-02`). |
-| Prompt cap behaviour | Over `MaxPromptUtf8Bytes = 32_768` the redactor **truncates** the user part and sets `promptTruncated` (`src/CfdWorkbench.Core/Assistant/PromptRedactor.cs:59`, `:160-172`). | For council stages, truncating the ledger would hide rows from a reviewer. `MRC-08` refuses a stage prompt that would need truncation. |
+| Prompt size | The app sets no size limit (commit `6d6d9267`, Ruling 399). The redactor cuts the user part and sets `promptTruncated` only when a caller asks for a bound (`maxPromptUtf8Bytes` of `PromptRedactor.RedactPayload`, `src/CfdWorkbench.Core/Assistant/PromptRedactor.cs`). The council asks for none. | For council stages, a cut ledger would hide rows from a reviewer. `MRC-08` refuses a stage prompt that was cut. |
 | Promotion integrity | `WingReportModels.VerifyAndDecodeFoilDsl` throws `WING-ARTIFACT-TAMPERED` on a `SourceBlake3` mismatch (`src/CfdWorkbench.Core/WingDesign/WingReportModels.cs:199`). | `MRC-14` reuses it for council candidates (`DATA-E`). |
 | Studio `/wing` | `help`, `brief`, `strategize`, `goal-seek`, `promote` (`src/CfdWorkbench.Desktop/Studio/StudioWorkspaceView.Wing.cs:109-113`). | `MRC-15` adds `council`. |
 | CLI `wing` | `brief`, `strategize`, `goal-seek`, `explain` (`src/CfdWorkbench.Cli/WingGoalSeekVerb.cs:53-56`). | `MRC-15` adds `council`; `explain` reads council reports. |
@@ -84,11 +84,11 @@ The worked brief is `FR-148`'s Downwind Glide brief (`W = 1,050 N`, `h_ref = 0.4
 
 1. The designer has three provider profiles enabled, each with a passing live `eval v3.0` receipt: Anthropic `claude-opus-5-5`, OpenAI `gpt-6.3-astra`, Google Gemini `gemini-4-carbon`. Coordinator: Gemini.
 2. In Studio they type `/wing council` (or the CLI runs `cfd-workbench wing council --brief brief.json`).
-3. CFD-Workbench compiles one `CouncilContextPacket`, redacts it, hashes it (`PacketBlake3`) and shows **one Council Batch Consent**: three origins, three model ids with receipt dates, up to 10 model calls and up to 20 requests with retries, the per-request byte and token bounds, each provider's remaining UTC daily cap, and the packet hash.
+3. CFD-Workbench compiles one `CouncilContextPacket`, redacts it, hashes it (`PacketBlake3`) and shows **one Council Batch Consent**: three origins, three model ids with receipt dates, up to 10 model calls and up to 20 requests with retries, the measured bytes of the packet, the output-token bound of each request, each provider's remaining UTC daily cap, and the packet hash.
 4. The designer chooses **Send council run**.
 5. Stage 1 (OPEN): three hypotheses arrive in parallel; each compiles through `OfflineWingStrategist.CompileArchetype`, passes the `K3D` citation check, and gets a fast Tier-1/Tier-2 screen and guard verdict. Candidates are labelled `α`, `β`, `γ` by a seeded shuffle.
 6. Stage 2 (COLLABORATE): each model proposes one hybrid that cites ledger metrics; duplicates merge; the `MultiFidelityGoalSeeker` tunes the finalists.
-7. Stage 3 (DISCONFIRM): each model reviews only finalists it did not author. One reviewer raises a `HardVeto` on `β`: pressure-side cavitation margin `σ − |Cp_min| < 0` at `η = 0.98`, top speed, citing ledger row `β/T2/top-speed/eta0.98`, repair `SetWashout +0.6°`. The orchestrator applies the repair to make `β-r1`, re-measures, and records both rows.
+7. Stage 3 (DISCONFIRM): each model reviews only finalists it did not author. One reviewer raises a `HardVeto` on `β`: cavitation margin `σ − |Cp_min| < 0` at 19.5 kn, station `eta 0.92`, citing ledger row `beta.g2.cavitation-margin.19p5kn`, repair `SetWashout +0.6°`. The orchestrator applies the repair to make `β-r1`, re-measures, and records both rows.
 8. Stage 4 (CONVERGE): the Coordinator adjudicates; the orchestrator verifies every ruling against the rows.
 9. Studio shows the `CouncilConvergenceCard`: **Council pick** `β-r1`, **Runner-up** `γ`, **Ruled out** `α` with its finding, and **Council debate provenance** with full provider and model attribution. Every candidate is labelled low-order screening only.
 10. The designer runs `/wing promote beta-r1`, then `/solve` with its own consent (`COMMIT-05`).
@@ -129,7 +129,7 @@ The worked brief is `FR-148`'s Downwind Glide brief (`W = 1,050 N`, `h_ref = 0.4
 | *Council Context Packet* | The one redacted, canonical body of shared context for a run: the brief, admitted section ids with envelopes, rule ids, fenced knowledge snippets and the T1 baseline. |
 | *Packet Hash* (`PacketBlake3`) | The BLAKE3 hash of the packet's canonical bytes. Every envelope echoes it. |
 | *Stage Template* | The fixed, versioned prompt frame for one stage. A stage prompt is the packet plus the ledger slice plus fenced peer text inside that frame. |
-| *Council Batch Consent* | The user's one decision to allow a run: origins, model ids, receipt dates, call and request bounds, byte and token bounds, remaining daily caps, the packet hash and the stage template versions. |
+| *Council Batch Consent* | The user's one decision to allow a run: origins, model ids, receipt dates, call and request bounds, output-token bounds, the measured bytes of the packet, remaining daily caps, the packet hash and the stage template versions. |
 | *Council Call* | One logical model call at one stage for one seat. A call may be sent as more than one *request* when retried. |
 | *Blind Candidate Id* | `α`, `β`, `γ` (and repaired variants such as `β-r1`), assigned by a seeded shuffle, the only names models see. |
 | *Council Candidate* | One wing hypothesis in the run: its blind id, its authoring seat(s), its compiled FoilDSL identity and its receipts. |
@@ -153,7 +153,7 @@ The worked brief is `FR-148`'s Downwind Glide brief (`W = 1,050 N`, `h_ref = 0.4
 | Aggregate (root) | Contains | The one invariant it protects |
 |---|---|---|
 | **Provider Profile Set** | Provider Profiles, active provider, council roster, coordinator seat | **Seat resolution.** Each provider kind appears at most once, and the active provider, every roster member and the coordinator each resolve to exactly one *enabled* profile of a distinct kind (roster size 2–3 when the roster is set; coordinator inside the roster). |
-| **Council Batch Consent** | The consent terms; the count of requests sent under it | **Coverage.** A request is sent only if its payload is the consented packet rendered by a consented stage template version, to a consented origin and model, within the consented byte and token bounds, and while the count of requests sent stays at or below the consented request bound. |
+| **Council Batch Consent** | The consent terms; the count of requests sent under it | **Coverage.** A request is sent only if its payload is the consented packet rendered by a consented stage template version, to a consented origin and model, whole and within the consented output-token bound, and while the count of requests sent stays at or below the consented request bound. |
 | **Council Run** | Seats, candidates, the Council Run Ledger, the outcome | **Disposition follows evidence.** Every candidate disposition (pick, runner-up, ruled out) is derivable from the append-only ledger, and no candidate with a standing Hard Veto is the pick. |
 
 > **Flagged (DM13 deviation, for the gate).** Ruling 370 §2 lists two aggregates (`ProviderProfileSet`, `CouncilRun`). This spec adds **Council Batch Consent** as a third because its invariant (coverage) has a separate lifecycle — created at preview, accepted or declined, then consumed — and would otherwise give `Council Run` two invariants (DM3). A run references its consent by identity. If the gate prefers two aggregates, coverage moves into `Council Run` and the deviation is recorded the other way.
@@ -209,7 +209,7 @@ Requirements are written in the ISO/IEC/IEEE 29148 form (*condition – subject 
 | **MRC-05** | Every non-council assistant feature **shall** use only the active provider's profile and **shall** behave exactly as before the migration: one endpoint, one consent, one audit record per call (`AI-04` unchanged). Enabling a second or third profile **shall not** cause any non-council feature to send to it. | Q3 | US-MRC-2 |
 | **MRC-06** | Foil-design requests (T2 `WingStrategy` and every T3 council call) **shall** take their model from a `FrontierModelId`, a value that has **no conversion** from `OptionalFastModelId`. A validator **shall** refuse, with `WING-COUNCIL-NONFRONTIER`, any foil-design request whose resolved model equals any profile's fast model id. Curated defaults: Anthropic `claude-fable-5-2` (product default) and `claude-opus-5-5`; OpenAI `gpt-6.3-astra`; Google Gemini `gemini-4-carbon`. A custom frontier id **shall** be accepted only with a passing live `eval v3.0` receipt for that provider + origin + id, and only if it equals no fast model id. | Q5, Q-fast-pin | US-MRC-3 |
 | **MRC-07** | Every council seat **and** the coordinator seat **shall** hold a passing **live** `eval v3.0` receipt for its exact provider kind, endpoint origin and Frontier Model Id, checked when the consent is built and again before each call (`AI-06`). A seat without one **shall** be shown "Unevaluated on this model", **shall** be excluded from the run, and **shall never** be silently replaced by another model. | Q4, Q5, `AI-06` | US-MRC-3 |
-| **MRC-08** | Before any council request, the product **shall** show one **Council Batch Consent** listing: each target endpoint origin; each seat's provider, Frontier Model Id and receipt date; the coordinator; the bound on model calls (`3N + 1`, at most 10) and on requests including retries (`2 × (3N + 1)`, at most 20); the per-request bounds (≤ 32,768 UTF-8 bytes; ≤ `PerRequestMaxTokens` output tokens); each provider's UTC daily cap used and remaining; the stage template versions; and `PacketBlake3`. No byte **shall** leave the machine before the user accepts. Each request **shall** be audited with its own byte-exact `PayloadSha256`, model id, usage or "Not recorded", and the consent id. A request not covered by the consent (§A5 Coverage) **shall** be refused with `WING-COUNCIL-CONSENT-MISMATCH`. A stage prompt that would need truncation to fit 32,768 bytes **shall not** be sent; the run **shall** stop with `WING-COUNCIL-PROMPT-OVERSIZE`. An envelope whose echoed packet hash differs **shall** be refused with `WING-COUNCIL-STALE-PACKET`. | Q3, `AI-04` amendment | US-MRC-4 |
+| **MRC-08** | Before any council request, the product **shall** show one **Council Batch Consent** listing: each target endpoint origin; each seat's provider, Frontier Model Id and receipt date; the coordinator; the bound on model calls (`3N + 1`, at most 10) and on requests including retries (`2 × (3N + 1)`, at most 20); the output-token bound of each request (≤ `PerRequestMaxTokens`); the measured UTF-8 bytes of the packet, computed when the consent is shown from the text that **Show packet** reveals, and not stored; the statement that later stages also send the designs, findings and results of earlier stages, so their requests are larger than the packet, and that the app sets no size limit; each provider's UTC daily cap used and remaining; the stage template versions; and `PacketBlake3`. No byte **shall** leave the machine before the user accepts. Each request **shall** be audited with its own byte-exact `PayloadSha256`, model id, usage or "Not recorded", and the consent id. A request not covered by the consent (§A5 Coverage) **shall** be refused with `WING-COUNCIL-CONSENT-MISMATCH`. A stage prompt **shall** be sent whole or not at all: if a prompt was cut short, it **shall not** be sent and the run **shall** stop with `WING-COUNCIL-PROMPT-OVERSIZE`. A provider that refuses a request as too large (HTTP 413, or HTTP 400 with `context_length_exceeded` or `maximum context length`) **shall** be named in a `provider-size-refusal` fact with the model id, the HTTP status, the provider's code and the measured prompt bytes. The words **shall** say that this provider refused the request, never that the app has a limit. The same body **shall not** be sent again; the reply of that seat is set aside and the quorum rule (`MRC-13`) decides. An envelope whose echoed packet hash differs **shall** be refused with `WING-COUNCIL-STALE-PACKET`. | Q3, `AI-04` amendment | US-MRC-4 |
 | **MRC-09** | **Stage 1 — OPEN.** Each seated model **shall** receive the packet in parallel and return one `CouncilHypothesisEnvelope` whose `proposal` is a `WingStrategyProposal` validated by the existing `WingStrategy` validator. For each valid hypothesis the product **shall** run, in order: `CompileArchetype`; `ValidateCitations` (≥ 3 known `K3D-*`); a single-evaluation Tier-1 screen at takeoff, cruise and top speed; the Tier-2 polar and proxy matrix; `ExploitationGuard`. Results form the Round-1 ledger. Candidates **shall** get blind ids by a shuffle seeded from the run seed (default 42), so the same seed and packet give the same ids. An invalid envelope, or a design that does not compile, **shall** set that seat's hypothesis aside with its refusal code, and the seat stays seated. A thesis, assumption or failure edge that makes a forbidden claim **shall** be replaced by `[REDACTED_CLAIM]` before it is stored or shown to another model; the design **shall** still compile and be measured. | Q1, Q6, Q7 | US-MRC-5 |
 | **MRC-10** | **Stage 2 — COLLABORATE.** Each seated model **shall** receive the packet, the Round-1 ledger under blind ids, and peers' free text fenced as quoted data, and return one `CouncilCollaborationEnvelope` (a hybrid `WingStrategyProposal` plus `inheritsFrom[]` and `goalSeekTargets`). Every `inheritsFrom[].ledgerMetricCited` **shall** name a metric present in the ledger, or the envelope is refused. Identical hybrids (same section triple, outline and arch) **shall** merge: the first proposing seat in roster order is the author, and each other proposing seat is an *endorser*, recorded in the `merge` fact. The product **shall** run `MultiFidelityGoalSeeker` on the finalists within the clamped budget (`MaxEvalsPerArchetype ≤ 8`, `WallBudgetSeconds ≤ 300`) and show the clamp. **Lean path:** if one Round-1 candidate dominates every peer on the `FR-150` Pareto metric set (no worse on every metric, strictly better on at least one) and passes the guard, Stage 2's model calls **shall** be skipped; the goal seeker then runs on the Round-1 candidates so Stage 3 still reviews tuned rows. | Q6 | US-MRC-5 |
 | **MRC-11** | **Stage 3 — DISCONFIRM.** Each seated model **shall** receive only finalists whose author set does not contain it (`author ≠ reviewer`; authorship known to the orchestrator, never sent to the reviewer; an endorser may review, and when every reviewer of a wing endorsed it the report **shall** say so), the full ledger, and all peer free text fenced as `<<<CFDW_QUOTED_DATA kind=".." id="..">>>` … `<<<END_CFDW_QUOTED_DATA>>>` with the untrusted-data system instruction. It returns one `CouncilAdversaryEnvelope`. A finding whose `computeReceiptCitation` does not resolve **shall** be downgraded to `Advisory` and labelled uncited. A `HardVeto` on a dimension with no deterministic threshold (§A7.1) **shall** be downgraded to `Major`. A repair **shall** be applied only through the typed edit union, recompiled and re-measured by deterministic code, producing a new candidate (`β-r1`) and new receipts; the original rows remain. | Q1, Q2 | US-MRC-5 |
@@ -337,7 +337,7 @@ Scenario: A custom frontier id needs its own receipt
 Scenario: One consent lists every origin and every bound
   Given three evaluated seats and coordinator Gemini
   When I run /wing council
-  Then one consent shows 3 origins, 3 model ids with receipt dates, "up to 10 model calls", "up to 20 requests with retries", "32,768 bytes" and the output-token limit per request, each provider's requests used and remaining today (UTC), and the packet hash
+  Then one consent shows 3 origins, 3 model ids with receipt dates, "up to 10 model calls", "up to 20 requests with retries", the UTF-8 byte count of the packet, "The app sets no size limit", the output-token limit per request, each provider's requests used and remaining today (UTC), and the packet hash
   And zero requests have been sent
 
 Scenario: Decline sends nothing
@@ -356,7 +356,7 @@ Scenario: A payload outside the consent is refused
   Then it is refused with "WING-COUNCIL-CONSENT-MISMATCH" and zero bytes leave the machine
 
 Scenario: Never truncate a reviewer's evidence
-  Given a Stage 3 prompt whose rendered size is 32,769 UTF-8 bytes
+  Given a Stage 3 prompt that was cut short
   When it is prepared
   Then it is not sent, the run stops with "WING-COUNCIL-PROMPT-OVERSIZE", and every completed ledger fact is kept
 
@@ -404,7 +404,7 @@ Scenario: A veto on a dimension without a threshold is downgraded
   Then it becomes Major
 
 Scenario: A repair is measured, not asserted
-  Given a HardVeto on β citing cavitation margin -0.04 at eta 0.98, top speed, with repair "SetWashout +0.6"
+  Given a HardVeto on β citing row "beta.g2.cavitation-margin.19p5kn", margin -0.04 at station "eta 0.92", with repair "SetWashout +0.6"
   When the repair is applied
   Then β-r1 is compiled by deterministic code, re-measured at the same point, and both β and β-r1 rows remain in the ledger
 
@@ -414,7 +414,7 @@ Scenario: The coordinator cannot clear a veto on its own design by saying so
   Then the ruling is refused with "WING-COUNCIL-COI-DISMISSAL", the veto stands, and β cannot be the pick
 
 Scenario: The coordinator clears a veto on its own design only with proof
-  Given the coordinator authored β and β-r1's receipt shows cavitation margin +0.03 at the cited point
+  Given the coordinator authored β and β-r1's row "beta-r1.g3.cavitation-margin.19p5kn" shows cavitation margin +0.03
   When the coordinator rules "UpheldRepaired" pointing at that receipt
   Then the ruling stands and β-r1 may be the pick
 
@@ -507,7 +507,7 @@ These amendments are written so that **every single-provider guarantee stays exa
 
 *Accepted text (verbatim, `cfd-workbench-v1.md:1238`):* "**Given** a prompt, **then** the payload is previewable byte-for-byte, paths, user names, hostnames and DRC attributions are redacted, exactly one configured endpoint is used, per-request and daily caps are settings, and a local audit record stores payload hash, model id, usage or "Not recorded" and the consent action. **Given** instructions inside a `.dat` name line, comment, solver log or knowledge snippet, **then** they remain quoted data capped at 4 kB per excerpt and 32 kB per prompt (A8.1) and cannot change a proposal field or trigger any action; an excerpt above its cap is truncated with a visible marker, never dropped silently."
 
-*Amendment (adds, does not replace):* "**Given** a T3 Multi-Model Rigor Council run, **then** one configured endpoint per seated provider is used (2–3 endpoints, at most one per provider kind); the byte-for-byte preview is the shared redacted Council Context Packet plus the named stage template versions, shown once in a Council Batch Consent that lists every origin, every seat's model id and eval receipt date, the bound on model calls (`3N + 1`, at most 10) and on requests including retries, the per-request byte and output-token bounds, each provider's daily cap used and remaining, and the packet's BLAKE3 hash; each request still has its own local audit record with its byte-exact payload SHA-256, model id, usage or "Not recorded" and the consent id; a request not covered by the consent is refused. Peer model text is untrusted data under the same quoted-data rule and caps; a stage prompt is never truncated to fit — it is not sent. For every other feature, exactly one configured endpoint is used."
+*Amendment (adds, does not replace):* "**Given** a T3 Multi-Model Rigor Council run, **then** one configured endpoint per seated provider is used (2–3 endpoints, at most one per provider kind); the byte-for-byte preview is the shared redacted Council Context Packet plus the named stage template versions, shown once in a Council Batch Consent that lists every origin, every seat's model id and eval receipt date, the bound on model calls (`3N + 1`, at most 10) and on requests including retries, the per-request output-token bound, the measured UTF-8 bytes of the packet with the statement that later requests are larger and that the app sets no size limit, each provider's daily cap used and remaining, and the packet's BLAKE3 hash; each request still has its own local audit record with its byte-exact payload SHA-256, model id, usage or "Not recorded" and the consent id; a request not covered by the consent is refused. Peer model text is untrusted data under the same quoted-data rule; a stage prompt is never truncated to fit — it is not sent. For every other feature, exactly one configured endpoint is used."
 
 #### A9.2 `COMMIT-04` amendment (proposal kinds)
 
@@ -710,7 +710,7 @@ flowchart TD
     Stand --> R
     Ev -- "Reply fails schema, copy lint or numeral check" --> SetA["That seat's envelope set aside with its reason; seat stays seated"]
     SetA --> R
-    Ev -- "Stage prompt would exceed 32,768 bytes" --> Over["Run stops: not sent; completed results kept"]
+    Ev -- "Stage prompt was cut short" --> Over["Run stops: not sent; completed results kept"]
     Ev -- "Reply echoes a different packet hash" --> Stale["Envelope refused as stale; seat's design set aside"]
     Stale --> R
     Ev -- "Model id or receipt changed in Settings" --> Rev["Seat unavailable: Unevaluated on this model"]
@@ -731,7 +731,8 @@ COUNCIL CONSENT CARD (inline gate at the stream tail; takes focus on its heading
 │ 2           OpenAI-compatible  gpt-6.3-astra     2026-12-19     4 / 50 used   │
 │ 3 (coord.)  Google Gemini      gemini-4-carbon   2026-12-20     0 / 50 used   │
 │ Up to 10 model calls · up to 20 requests with retries                         │
-│ Each request: at most 32,768 bytes · at most 8,192 output tokens              │
+│ Packet: <n> bytes · later stages send more · the app sets no size limit       │
+│ Each request: at most 8,192 output tokens                                     │
 │ Packet hash b3:4f1c…9a2e  [Show packet]                                       │
 │ Excluded: none                                                                │
 │ [Send council run]   [Not now]                                                │
@@ -844,7 +845,7 @@ Rules: no "recommended", "best", "optimized", "certified", "validated", "cavitat
 | COPY-1782 | Geometry checked | Candidate status chip (compiled and assessed; not a CFD result) |
 | COPY-1783 | Ruled out | Convergence card |
 | COPY-1784 | DESIGN COUNCIL · BILLED TO YOUR KEYS | Consent header |
-| COPY-1785 | Sends one shared design packet to \<n\> providers. Up to \<calls\> model calls; up to \<requests\> requests if each call is retried once. Each request is at most 32,768 bytes and \<tokens\> output tokens. Nothing is sent until you choose Send council run. | Consent body |
+| COPY-1785 | Sends one shared design packet of \<bytes\> bytes to \<n\> providers. Later stages also send the designs, findings and results of earlier stages, so their requests are larger. The app sets no size limit. Up to \<calls\> model calls; up to \<requests\> requests if each call is retried once. Each request allows up to \<tokens\> output tokens. Nothing is sent until you choose Send council run. | Consent body |
 | COPY-1786 | Send council run | Consent primary action |
 | COPY-1787 | Not now | Consent secondary action |
 | COPY-1788 | Stage \<k\> of 4 · \<stage\> · \<provider\> \<done\|running\|unavailable\> … | Progress line; \<stage\> ∈ Proposing designs, Combining designs, Cross-checking designs, Deciding |
@@ -874,7 +875,7 @@ Rules: no "recommended", "best", "optimized", "certified", "validated", "cavitat
 | COPY-1812 | This model has no passing evaluation yet. Run its evaluation before the council can use it. | Custom id without receipt |
 | COPY-1813 | \<provider\>'s reply at stage \<k\> did not pass the checks: \<reason\>. Its design was set aside. | Stage refused |
 | COPY-1814 | \<provider\> stopped answering, so the coordinator role moved to \<provider\>. | Stand-in coordinator |
-| COPY-1815 | Stage \<k\> would have had to shorten shared results to fit the 32,768-byte limit, so it was not sent. Completed results are kept. | Oversize |
+| COPY-1815 | Stage \<k\> was not sent because its prompt would have been cut short. Completed results are kept. | Oversize |
 | COPY-1816 | The design packet changed after you approved it, so nothing more was sent. Start the council again. | Stale packet |
 | COPY-1817 | This candidate's stored shape does not match its record, so it was not promoted. Nothing changed. | Tamper refusal on promote |
 | COPY-1818 | One design was ahead on every screened result, so the combining stage was skipped. | Lean run note |
@@ -959,7 +960,7 @@ Rules: no "recommended", "best", "optimized", "certified", "validated", "cavitat
 5. **Latency of non-Anthropic frontier models: Not recorded** — `wing.council.call.duration_ms` closes the gap on the first live runs.
 6. **Cost** — a full 3-seat run can use up to 8 of one provider's daily requests (coordinator seat: 4 calls × 2); the cap check prevents a mid-run cap stop, not the spend itself.
 7. **Third aggregate** — see §A5 Flagged note.
-8. **Prompt size** — Stage 3 prompts carry the whole ledger; if real ledgers approach 32,768 bytes the run stops by design (`WING-COUNCIL-PROMPT-OVERSIZE`); `/design-slice` must budget ledger rows per stage template.
+8. **Prompt size** — Stage 3 and 4 prompts carry the whole ledger, and the app sets no size limit. The size of each prompt is recorded with its attempt (`promptUtf8Bytes`). The limit that remains is the context window of each model: its provider refuses a larger request, and the reply of that seat is lost for the stage.
 
 ## Handoff
 

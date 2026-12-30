@@ -80,3 +80,16 @@ The four barriers trade latency and up to twenty billed requests for traceable c
 - Inject forged citations, self-review, a co-author dismissal, delimiter injection, a changed packet and oversize evidence. Verify one measured repair, no second repair and no unauthorized request.
 - Count actual requests under concurrent cap pressure, timeout and coordinator loss. Assert no further send below quorum and no replay after uncertain delivery. Verify tampered chunks leave the authoring revision unchanged.
 - Require inventory getter coverage, deterministic Q-eval replay and explicit live benchmark consent. Independent reviewers assess LOA C1–C11 and the residual risks in architecture §7 before acceptance.
+
+## Amendment 1 (2026-12-29): no size limit on a council request
+
+The decision above is unchanged, except for its byte limit. The human ordered that limit removed, commit `6d6d9267` removed
+it from the engine, and [Ruling 399](../notes/rulings.md) confirms the removal.
+
+- The sentence under *Scoped AI-04 coverage* that stops a prompt or body above a number of UTF-8 bytes no longer applies.
+  The app sets no size limit on a council request.
+- One rule of that sentence stays: a stage prompt is sent whole or not at all. If a prompt was cut short, the run stops with
+  `WING-COUNCIL-PROMPT-OVERSIZE`, and completed results are kept.
+- The consent names no byte bound. It shows the measured UTF-8 bytes of the packet, and it says that later stages send more.
+- Under *Consequences*, a full ledger no longer stops a run by its size. A provider can still refuse a request that is above
+  the context window of its model.

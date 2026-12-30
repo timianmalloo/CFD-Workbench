@@ -409,8 +409,9 @@ internal static class AssistantPersistenceAndCliTests
                 string sha = root.GetProperty("payloadSha256").GetString()!;
                 if (PromptRedactor.ComputeUtf8Sha256Hex(canonical) != sha)
                     throw new Exception("assistant preview payloadSha256 does not match canonicalWirePreview!");
-                if (root.GetProperty("promptUtf8Bytes").GetInt32() > PromptRedactor.MaxPromptUtf8Bytes)
-                    throw new Exception("assistant preview exceeded 32768 UTF-8 bytes!");
+                if (root.GetProperty("promptUtf8Bytes").GetInt32() != System.Text.Encoding.UTF8.GetByteCount(canonical))
+                    throw new Exception("assistant preview promptUtf8Bytes is not the UTF-8 length of the text it shows!");
+                WingCouncilCliTests.RequireNoByteLimit(root, "assistant preview");
             }
 
             // 4. assistant preview --area export -> exit 3 with exact "No assistant action here."
