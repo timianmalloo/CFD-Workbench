@@ -68,19 +68,30 @@ are solved on 400 panels, and 400 is the reference of every figure on this page.
 
 ## The time of a geometry change
 
-Measured at 1cc28401 on the ARM64 laptop, hardware GPU path, alone on the machine: three program starts for each pair of wings, 60 changes for
-each wing, 240 in all. Changes 1 to 6 after a start: not measured.
+Measured at 7f23bcab on the ARM64 laptop, hardware GPU path, alone on the machine: three program starts for each pair of wings, 46 changes for
+each start, 276 in all, recorded from the first change on.
 
-| wing | median (ms) | worst (ms) | worst from the eleventh change after the start (ms) |
-|---|---|---|---|
-| fixture | 62.6 | 131.0 | 100.4 |
-| thick, low aspect | 63.1 | 99.3 | 98.5 |
-| thin, high aspect | 63.9 | 207.1 | 94.2 |
-| cambered | 64.1 | 210.7 | 101.5 |
+| wing | median from change 11 on (ms) | worst from change 11 on (ms) |
+|---|---|---|
+| fixture | 64.3 | 102.5 |
+| thick, low aspect | 63.8 | 98.0 |
+| thin, high aspect | 60.5 | 97.7 |
+| cambered | 59.6 | 87.9 |
 
-The limits are a median of 100 ms and a worst of 200 ms, from the eleventh change on. Changes 7 to 10 are a named exception: 2 of the 240
-were above 200 ms and 7 above 110 ms, all of them the seventh, eighth or ninth change after a start. The cause is not traced. It looks like
-start-up cost (Inferred).
+The first ten changes after a start, in ms. The program changes to the two wings of a pair by turns.
+
+| start | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1, fixture and thick | 223.2 | 154.1 | 167.4 | 198.7 | 158.2 | 148.2 | 133.0 | 82.2 | 69.4 | 72.4 |
+| 1, thin and cambered | 225.3 | 150.8 | 159.7 | 203.6 | 112.4 | 95.7 | 96.1 | 108.0 | 96.3 | 95.3 |
+| 2, fixture and thick | 234.6 | 153.6 | 162.2 | 207.7 | 158.6 | 146.1 | 143.5 | 114.2 | 80.9 | 76.6 |
+| 2, thin and cambered | 228.5 | 151.2 | 161.3 | 166.6 | 162.1 | 198.6 | 191.9 | 101.9 | 97.2 | 90.0 |
+| 3, fixture and thick | 228.0 | 158.3 | 159.7 | 207.7 | 175.9 | 101.5 | 100.4 | 97.8 | 97.5 | 99.5 |
+| 3, thin and cambered | 230.1 | 154.1 | 178.3 | 213.5 | 149.0 | 97.9 | 100.4 | 93.2 | 93.1 | 99.9 |
+
+The limits are a median of 100 ms and a worst of 200 ms, from the eleventh change on. The first ten are a named exception: 10 of these 60 were above
+200 ms, the slowest 234.6 ms. An earlier timing, at 1cc28401, read up to 210.7 ms at the eighth change. The human accepted it: "the delay is ok"
+(2026-12-30). The cause is not traced. It looks like start-up cost (Inferred).
 
 ## One added anchor is not enough
 
