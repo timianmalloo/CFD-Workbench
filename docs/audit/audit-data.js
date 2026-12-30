@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T16:28:51Z",
+  "generated": "2026-12-30T17:24:52Z",
   "audit": [
     {
       "actor": null,
@@ -59980,6 +59980,30 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-30T15:47:06Z",
       "duration_seconds": 2505.0
+    },
+    {
+      "id": "al-01MB3ZQE4GSMXDT7DXZRK9NVS5",
+      "shortname": "gv-r3g-fix-rulings-420-421",
+      "datetime": "2026-12-30T17:24:52Z",
+      "session": "gv-r3g",
+      "prompt": "GV r3g fix round: Ruling 420 AE-02, the read of record of Astra (items 1, 2, 4, 5, 6 and the shared read), Ruling 421 (a recorded ruling changes only by a line of exception)",
+      "summary": "One exclusive lock for a writer; every recorded ruling compared byte for byte with HEAD, its parents, the merge base and the last pushed head; exceptions by one line in docs/notes/rulings-exceptions.md; rejoin refuses unresolved references and foreign views and is proven on the real register in a scratch clone; list and the ring validate first.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/ai-forward-pack/scripts/coord_rulings.py",
+        "docs/ai-forward-pack/scripts/coord-decide.py",
+        "tests/test_rulings_register.py"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The findings of the read of record and Rulings 420 and 421 are closed, each red first",
+      "done_when": "Each new check red then green, main merged, index derived last, check-docs and gates green",
+      "tier": "T2",
+      "fan_out": 0
     }
   ],
   "changes": [
@@ -66238,6 +66262,42 @@ window.AUDIT_DATA = {
       "to": "opus-coord-8w",
       "kind": "ruling",
       "ref": "req-01MB3PD7B44BGFQC2ABTYRSF27",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3YS7214J4BRMM5A5BKJ9HR",
+      "ts": "2026-12-30T17:08:22Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3YS71KD9W1WHS3M4D23GMQ",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3YWR9PTKV3NKH4CH0QW923",
+      "ts": "2026-12-30T17:10:18Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3YS71KD9W1WHS3M4D23GMQ",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3Z4RCJN1M8GNVFAR1RMAC6",
+      "ts": "2026-12-30T17:14:40Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3Z4RC7VHEKDG8E7TRACVPZ",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3Z6GYBBY2MRZB2F7K3PWMF",
+      "ts": "2026-12-30T17:15:38Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3Z4RC7VHEKDG8E7TRACVPZ",
       "session": "fable-owner-8w"
     }
   ]

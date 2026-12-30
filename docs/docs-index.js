@@ -6417,7 +6417,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "b4f744918bda152b4c6b20ddad868b6579c82146efc37dd1664b7068e3f71a66"
+      "sourceSha256": "b064abf9856c150c843a62752dc2dcbb1f1cfe091b1a21665b7c913a28fa0601"
     },
     {
       "id": "design-section-catalog-expansion",
@@ -15049,7 +15049,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d80db8b7f4dd3e0a8aa1ec4bc5bf0f4d4ffcba5c83284ccf69335f00d083c4a2"
+      "sourceSha256": "05bc31be047a642675d88c193beb787f600940b08567e5c0ea821fd589ea9540"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -27422,7 +27422,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f760973466f23cb05d2bbe3b886844a83dd7339b885b4b3f65f2e2294a2b766c"
+      "sourceSha256": "4a40fe81efa01e297a40e7f9be0a5c05e0be67fbdfd6e5d3c4f074193e918684"
     },
     {
       "id": "proof-runs-folder-choice",
@@ -37684,5 +37684,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "f9553fa8d7d32490a228164688cd031d7626ed885f0f36c5a915ffc109e364b4"
+  "graphSha256": "c197d8c8eb5615c3f6f77903983b607e6955e6d05dd330134c0fe3abaac197b3"
 };
