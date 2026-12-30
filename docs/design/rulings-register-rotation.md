@@ -87,7 +87,7 @@ summary: >-
 - The seal is the SHA-256 of the volume from its first ruling heading to its end. The frontmatter is outside the seal, because `docs-graph.py flag` and `clear-flag` may edit it.
 - The numbers and the seal in a closed row are only compared, never used as a source. The headings stay the only definition of a ruling.
 - An open row has no last number and no seal.
-- The seal alone catches a one-sided edit only: who changes a closed volume and its row together passes it. So a gate compares each closed row with the branch's base; a changed closed row is red, except in a `rejoin` or cut commit.
+- The seal alone catches a one-sided edit only: who changes a closed volume and its row together passes it. So a gate compares each closed row with the branch's base; a changed closed row is red, except in a `rejoin` or cut commit. The gate knows a `rejoin` or cut commit by content, never by its message: over all volumes, the ruling blocks of the base, in order, are a byte-equal prefix of those of the head.
 
 ### The function
 
@@ -331,4 +331,4 @@ The Owner rules on each. The last column is the position of the Data and Persist
 | D-3 | The defect of the thousandth ruling: in this build or before it? | In this build. 591 numbers are left | In this build | In this build (verified at `coord-decide.py:68-69`) |
 | D-4 | Grounding packets lose the text of rulings (section 7). Is that accepted for every document that links to `rulings`? | Yes, with `show <n>` | The page takes the id | Yes |
 
-**Not verified:** no reader was changed or run on two volumes; the Explorer was not opened in a browser; a pack update was not run; `rejoin` is not written, and its rehearsal used a stand-in for the page and moved no citation; how the gate recognizes a `rejoin` or cut commit is left to the build contract.
+**Not verified:** no reader was changed or run on two volumes; the Explorer was not opened in a browser; a pack update was not run; `rejoin` is not written, and its rehearsal used a stand-in for the page and moved no citation; the rule by which the gate knows a `rejoin` or cut commit is fixed in section 3 (by content, never by its message), and only its mechanism is left to the build contract: how the gate finds the base and reads its volumes.
