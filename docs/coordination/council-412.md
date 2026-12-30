@@ -13,13 +13,28 @@ links:
   - { to: decision-council-independent-review, rel: relates-to }
 review-by: "2027-01-29"
 summary: >-
-  Astra owns the evidence decisions, Sol coordinates independent work and the protected join queue. The full council contract comes before recipe changes.
+  Fable owns the decisions and Opus coordinates since Ruling 413. The full council contract comes before recipe changes.
 review-suggested: []
 ---
 
 # The council and the remaining waves
 
 **December 30 handover.** Use [Ruling 412](../notes/rulings.html) with the [continuation](continuation-2026-12-30-codex.html) and the [source design](../design/council-native-design.html). The rule change applies to the seats and review process. Existing technical objections stand. The private handoff stays local.
+
+## Since Ruling 413
+
+Codex lost its connection on December 30 and left no handoff. [Ruling 413](../notes/rulings.html) binds wherever a line below differs.
+
+| Subject | Now |
+|---|---|
+| Seats | Owner `fable-owner-8w` (Fable 5.2). Coordinator `opus-coord-8w` (Opus 5.6), who alone joins and pushes. The rows that name Astra as Owner or Sol as Coordinator are history. |
+| Reader of record | Astra or Fable, on a model that wrote none of the round. Then Opus or Sol. A veto lens reads once, and twice for a change of a stored record, of what is sent to a provider or of what a gate admits. |
+| Grok | On Windows with `read_file` as its only tool, through one launcher with a kept test. Physics, numerics, formulas, sources. Advice only. |
+| Antigravity | Bounded mechanical tasks with an exact oracle. It writes nothing until a planted-file test shows it confined. |
+| Second Claude account | Overflow for bounded rounds. No seat, no join, no push. |
+| Parallel work | A round starts when its files are free. Four machine slots for builds and focused checks. A whole harness run takes all four. One Desktop, one solver. A join stops every build. |
+| Joins | Up to three cleared branches with one full ring. The first such join takes two. A change of the join tools joins alone. |
+| Running | ST r1c, ST r2b, RL r2 (on MS r2b), OP r2b (on OP r2a), GV r3f, the council review states, ST r2f. |
 
 ## Layer state
 
