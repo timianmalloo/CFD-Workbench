@@ -1,7 +1,9 @@
 using System.Globalization;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.Studio;
+using CfdWorkbench.Core;
 using CfdWorkbench.Core.CfdRun;
+using CfdWorkbench.Core.Notebook;
 using CfdWorkbench.Core.Studio;
 using CfdWorkbench.Desktop.CfdRun;
 
@@ -543,6 +545,29 @@ public static class StudioCopy
 
     public static string WingBriefRefused(string reason) =>
         $"Could not compile wing brief: {reason}"; // COPY-1595
+
+    /// <summary>The setup reads decimal notation. Keep the precision of the brief even for values normally printed with an exponent.</summary>
+    public static string WingTemperature(WaterRecord water) => WaterTemperatureText.Of(new FoilReqQty(water.TemperatureC, "C"));
+
+    /// <summary>The water a wing brief is computed in, and which of its two values the brief states.</summary>
+    public static string WingBriefWater(WaterRecord water, bool kindStated, bool temperatureStated)
+    {
+        static string Source(bool stated) => stated ? "stated" : "default";
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{(water.SalinityGPerKg > 0 ? "Salt" : "Fresh")} water ({Source(kindStated)}), {WingTemperature(water)} ({Source(temperatureStated)})"); // COPY-1940
+    }
+
+    public static string WingWaterOutsideTable(FoilReqQty stated) =>
+        $"Water at {WaterTemperatureText.Of(stated)} is outside the ITTC table (0 to 50 °C). State a temperature in that range."; // COPY-1941
+
+    public static string WingWaterUnreadable(string written) =>
+        $"The water temperature \"{written}\" cannot be read as one value. Write one number with its unit, for example \"22 °C\"."; // COPY-1944
+
+    /// <summary>The water of an optimization study, beside the water its Studio screen uses: the screen's command carries no water.</summary>
+    public static string TradeoffWater(WaterRecord? study) => (study is null
+        ? "The water of this study is not recorded." // COPY-1943
+        : string.Create(CultureInfo.InvariantCulture, $"This study is in {(study.SalinityGPerKg > 0 ? "salt" : "fresh")} water at {study.TemperatureC:0.##} °C.")) // COPY-1942
+        + " The Studio screen uses the water of the Studio brief.";
 
     public static string WingExecutionRefused(string step, string reason) =>
         $"Could not complete /wing {step}: {reason}"; // COPY-1596
