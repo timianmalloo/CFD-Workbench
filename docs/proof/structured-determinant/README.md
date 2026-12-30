@@ -321,9 +321,9 @@ the nearest of them. 50 and 1 are marks for reading this table, not thresholds o
 | over 0.1 m from the wing | 78 | 0 | 0 | 0 | 0 | 101 to 2,662 | 78, 78, 101 |
 | **all** | **538** | **12** | **354: 41.2, 0.464** | **380: 41.2, 0.464** | **418: 41.2, 0.464** | 0.00079 to 2,662 | 101, 114, 14.7 |
 
-- **On the fine mesh of FR-086, 380 of the 538 cells below 0.15 (71 %) are within 1 mm of the tip cap.** Twelve have a face on the wing.
-  For those 380 cells the worst non-orthogonality is 41.2 degrees and the worst skewness is 0.464. These two values are within the cited
-  reporting thresholds. The mesh still fails the determinant and concave-cell checks. The effect on drag remains unmeasured.
+- **On the fine mesh of FR-086, 380 of the 538 cells below 0.15 (71 %) are within 1 mm of the wing.** Twelve have a face on the wing.
+  For those 380 cells the worst non-orthogonality is 41.2 degrees and the worst skewness is 0.464. Both values are below the respective
+  reporting thresholds of 70 degrees and 4. The mesh still fails the determinant and concave-cell checks. The effect on drag remains unmeasured.
 - **Every low cell on that mesh above either study marker (50 degrees or skewness 1) lies more than 10 mm from the wall.**
   The nearest lies 14.7 mm away. The markers describe this comparison only.
 - The CFD lens found the same counts and extremes with a script of its own.
