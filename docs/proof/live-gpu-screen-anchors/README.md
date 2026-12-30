@@ -66,7 +66,21 @@ With 200 panels at the same anchors, the screen read up to 3.4 % too safe agains
 span 0.96, 1.029 on the thin one, 1.017 on the fixture and 1.006 on the thick one. That was the panel count and not the blend. The anchors
 are solved on 400 panels, and 400 is the reference of every figure on this page.
 
-The time of a geometry change is in the receipt of the round, and is not part of this page.
+## The time of a geometry change
+
+Measured at 1cc28401 on the ARM64 laptop, hardware GPU path, alone on the machine: three program starts for each pair of wings, 60 changes for
+each wing, 240 in all. The program makes six changes first and does not record them, so the slowest moment after a start is not known.
+
+| wing | median (ms) | worst (ms) | worst from the eleventh change after the start (ms) |
+|---|---|---|---|
+| fixture | 62.6 | 131.0 | 100.4 |
+| thick, low aspect | 63.1 | 99.3 | 98.5 |
+| thin, high aspect | 63.9 | 207.1 | 94.2 |
+| cambered | 64.1 | 210.7 | 101.5 |
+
+The limits are a median of 100 ms and a worst of 200 ms, from the eleventh change on. The changes before it are a named exception: 2 of the 240
+were above 200 ms and 7 above 110 ms, all of them the seventh, eighth or ninth change after a start. The cause is not traced. It looks like
+start-up cost (Inferred).
 
 ## One added anchor is not enough
 
