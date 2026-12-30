@@ -50,6 +50,9 @@ class RepoGateTests(unittest.TestCase):
         checks = json.loads(contract.read_text(encoding="utf-8"))["checks"]
         with self.subTest(runner="join"):
             self.assertIn(["python3", "tools/check-main-ci.py"], checks)
+        for ring in RINGS:  # FR-350: nothing else runs the self-test of join-ring.sh
+            with self.subTest(runner="join", self_test=ring):
+                self.assertIn([*ring, "--self-test"], checks)
 
         with (patch.object(sys, "path", sys.path.copy()), patch.object(subprocess, "run") as run,
               redirect_stdout(StringIO())):
@@ -135,7 +138,8 @@ class RepoGateTests(unittest.TestCase):
             with (self.subTest(env=env), patch.dict(os.environ, env, clear=True),
                   patch.object(subprocess, "run") as tool, redirect_stdout(StringIO()) as output):
                 tool.side_effect = lambda command, **_: subprocess.CompletedProcess(
-                    command, 0, stdout=json.dumps(runs) if command[0] == "gh" else head)
+                    command, 0, stdout=json.dumps(runs) if command[0] == "gh"
+                    else "git version 2.47.0" if command == ["git", "version"] else head)
                 self.assertEqual(main([]), code)
                 self.assertIn(message, output.getvalue())
 

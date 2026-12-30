@@ -5,10 +5,12 @@
 # reported, never failing (Ruling 81). tools/run-tests.sh never spawns this ring (m12b-points 12.3); the join's test ring
 # builds the exe first, and an exe older than HEAD's build inputs fails here instead of running stale code. A harness
 # still running after READINESS_TIMEOUT_S is killed with its process tree and fails the join, whatever its log says.
+# While a join holds the machine, only the join's own ring runs (join_ring_may_start): this one builds nothing, but it
+# starts the harness.
 #
 #   tools/readiness-ring.sh              run, or skip, the ring for the current HEAD
-#   tools/readiness-ring.sh --self-test  planted logs, a stubbed harness and scratch repos (every push; 17 s measured on
-#                                        the Windows laptop, most of it git process starts)
+#   tools/readiness-ring.sh --self-test  planted logs, a stubbed harness and scratch repos (every join and push; 76 s
+#                                        beside other work on the Windows laptop, most of it git process starts)
 #
 # Log: $READINESS_LOG_DIR/readiness.log, default <repo>/.tmp-readiness/ (git-ignored; outside .tmp-tests, which
 # run-tests.sh deletes). Bash 3.2-safe. Exit 0 when the ring passes or skips, else 1.
@@ -136,12 +138,17 @@ readiness_run_bounded() {
 }
 
 readiness_main() {
-  local root verdict exe known log status start stale
+  local root verdict
   root="${READINESS_ROOT:-$(cd "$READINESS_HERE/.." && pwd -P)}"
   verdict=$(join_ring_decide "$root")
   case "$verdict" in
     skip*) echo "READINESS-SKIPPED docs-only: ${verdict#skip }"; return 0;;
   esac
+  if ! join_ring_may_start "$root" || ! readiness_run "$root"; then join_ring_recovery; return 1; fi
+}
+
+readiness_run() {  # repo
+  local root="$1" exe known log status start stale
   known="$root/tests/readiness-known-failures.txt"
   readiness_known_check "$known" "$root/docs/notes/rulings.md" "$READINESS_KNOWN_PIN" || return 1
   exe="$root/$READINESS_EXE_DIR/CfdWorkbench.Desktop.Tests.exe"
@@ -154,7 +161,7 @@ readiness_main() {
   rm -f "$log"
   # The same selector and probe variables run-tests.sh clears, so an inherited shell cannot narrow the ring.
   unset CFD_TEST_ONLY CFD_NATIVE_CAPABILITY_PROBE CFD_DESKTOP_SLOTS_BASELINE CFD_TEST_CHILD_WRAPPER \
-        CFD_FORCE_HEAP_CORRUPTION CFD_COMPARE_ENCODE_TIMING CFD_SF2_TIMING CFD_VERTICES_GC_PROBE
+        CFD_FORCE_HEAP_CORRUPTION CFD_COMPARE_ENCODE_TIMING CFD_SF2_TIMING CFD_VERTICES_GC_PROBE CFDW_JOIN_RUN
   start=$SECONDS
   readiness_run_bounded "$READINESS_TIMEOUT_S" "$log" "$root" "$exe" --harness --readiness
   status=$?
@@ -167,8 +174,9 @@ readiness_main() {
 }
 
 readiness_self_test() {
-  local dir fails=0 total=0 out rc known rulings r gc saved_n saved_pin
-  dir=$(mktemp -d "${TMPDIR:-/tmp}/readiness-ring-test.XXXXXX")
+  local dir fails=0 total=0 out rc known rulings r gc saved_n saved_pin restore="RECOVERY 2: when docs/docs-index.js is the one modified file"
+  unset CFDW_JOIN_RUN   # the join has it set, and the rows set it themselves
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/readiness-ring-test.XXXXXX") || return 1
   # expect <label> <want exit> <text the output must contain, or ""> <command...>
   expect() {
     local label="$1" want="$2" text="$3"; shift 3
@@ -256,6 +264,7 @@ readiness_self_test() {
   rm -f "$dir/run/$READINESS_EXE_DIR/started"; touch -t 203001010000 "$dir/run/src/A.cs"
   expect "a test exe older than HEAD's build fails" 1 "older than HEAD's build input src/A.cs" readiness_main
   expect "a stale exe is never started" 1 "" test -f "$dir/run/$READINESS_EXE_DIR/started"
+  expect "a red step says how to restore the index" 1 "$restore" readiness_main
   make_repo "$dir/docs"
   git -C "$dir/docs" checkout -qb side; mkdir -p "$dir/docs/docs/notes"; echo x > "$dir/docs/docs/notes/a.md"
   git -C "$dir/docs" add docs/notes/a.md; git -C "$dir/docs" commit -qm side; git -C "$dir/docs" checkout -q -
@@ -277,15 +286,33 @@ readiness_self_test() {
   READINESS_ROOT="$dir/run"
   expect "a code merge + docs repair runs the ring" 0 "READINESS-WALL" readiness_main
   expect "a code merge + docs repair starts the harness" 0 "--harness --readiness" cat "$dir/run/$READINESS_EXE_DIR/started"
+  # The hold of a join is a file of the primary checkout, here the scratch repo; the start comes from its worktree (V-01).
+  git -C "$dir/run" worktree add -q --detach "$dir/track"
+  mkdir -p "$dir/track/$READINESS_EXE_DIR" "$dir/run/.tmp-cfd"
+  cp "$dir/run/$READINESS_EXE_DIR"/{CfdWorkbench.Desktop.Tests,out.txt} "$dir/track/$READINESS_EXE_DIR/"
+  touch -t 200001010000 "$dir/track/src/A.cs" "$dir/track/src/B.cs"
+  READINESS_ROOT="$dir/track"
+  expect "no hold: the ring in a worktree runs" 0 "READINESS-WALL" readiness_main
+  rm -f "$dir/track/$READINESS_EXE_DIR/started"; echo join > "$dir/run/.tmp-cfd/JOIN-HOLD"
+  expect "a hold of the primary: the ring in a worktree is refused" 1 "RUN-REFUSED join-hold: " readiness_main
+  expect "a ring that a hold refuses never starts the harness" 1 "" test -f "$dir/track/$READINESS_EXE_DIR/started"
+  export CFDW_JOIN_RUN=1
+  expect "a hold and an inherited variable: the ring in a worktree is refused" 1 "RUN-REFUSED join-hold: " readiness_main
+  READINESS_ROOT="$dir/run"
+  expect "a hold: the join's own ring runs" 0 "READINESS-WALL" readiness_main
+  unset CFDW_JOIN_RUN
+  expect "a hold: a ring that nobody authorized is refused in the primary too" 1 "RUN-REFUSED join-hold: " readiness_main
+  expect "a self-test that fails says how to restore the index" 1 "$restore" env TMPDIR="$dir/absent" bash "${BASH_SOURCE[0]}" --self-test
   unset READINESS_ROOT
   READINESS_TIMEOUT_S="$saved_n"; READINESS_KNOWN_PIN="$saved_pin"
 
   rm -rf "$dir"
-  echo "SELFTEST $((total - fails))/$total cases"
+  if [ "$total" -ne 40 ]; then echo "SELFTEST FAIL $total of 40 rows ran"; fails=$((fails + 1)); fi
+  echo "SELFTEST $total rows, $fails red"
   [ "$fails" -eq 0 ]
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
-  if [ "${1:-}" = "--self-test" ]; then readiness_self_test; exit $?; fi
+  if [ "${1:-}" = "--self-test" ]; then join_ring_step readiness_self_test; exit $?; fi
   readiness_main; exit $?
 fi
