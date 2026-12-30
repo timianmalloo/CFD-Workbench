@@ -28052,6 +28052,37 @@ window.DOCS_INDEX = {
       "sourceSha256": "472ae46f4481bc27615ce846e50b40bdb2645f67259422aded9b2543af3f98b9"
     },
     {
+      "id": "proof-structured-determinant",
+      "path": "docs/proof/structured-determinant/README.md",
+      "title": "The structured mesh's determinant: what it is, and what our meshes have",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@ms-r2",
+      "phase": "Eight waves rev3, MS r2 (Ruling 388, D7)",
+      "reviewBy": "2027-03-29",
+      "reviewSuggested": [],
+      "summary": "The mesh gate states a determinant of at least 0.15 locally and above 0.30 in bulk for a structured mesh, and nothing computes it. This note fixes the formula from the sources, names what the sources leave open, and holds the measurement of the pinned meshes.",
+      "tags": [
+        "openfoam",
+        "3d-wing",
+        "mesh-gate",
+        "determinant",
+        "ittc"
+      ],
+      "links": [
+        {
+          "to": "proof-fr057-structured-wing",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-spike-03",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "df49cf33027d8021e79212a4fa9274e3ba8e5b5dce9b698a45f6e10c9f322d25"
+    },
+    {
       "id": "proof-studio-live-solve",
       "path": "docs/proof/studio-live-solve/README.md",
       "title": "Studio console /solve on the product runs root: live proofs",
@@ -36918,5 +36949,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "8af435e2159b58ff66ef8f972a893fc69105e984584b6a4d33ff988df2642293"
+  "graphSha256": "e1be0464d2080560fd60cc558ef9b9c60f5ce1e630442f8d2348ac4fe4bb88b9"
 };
