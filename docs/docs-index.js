@@ -9066,7 +9066,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "f437f1e86397d7306e95e35b8b54e40418f8875d832a338989addea1e335b99c"
+      "sourceSha256": "7a63fa4d20dd759947dc20ab929eae3297f8216c8aed2d7c797132beb4647ba2"
     },
     {
       "id": "domain-experts",
@@ -9425,7 +9425,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "bf361034027518475669b66efa076194c18564053073ca3937e226c19d138961"
+      "sourceSha256": "4408cfee77018f1f0c2e4899177ee34a48ede1086540888e257020383c71f720"
     },
     {
       "id": "forensic-review-rev4",
@@ -15049,7 +15049,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a4e54934febef473bd5a60b7dc08034111efdaaa23d3a1f6f9ae795484491c9c"
+      "sourceSha256": "d80db8b7f4dd3e0a8aa1ec4bc5bf0f4d4ffcba5c83284ccf69335f00d083c4a2"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -18228,7 +18228,7 @@ window.DOCS_INDEX = {
       "phase": "",
       "reviewBy": "2027-01-29",
       "reviewSuggested": [],
-      "summary": "Astra owns the evidence decisions, Sol coordinates independent work and the protected join queue. The full council contract comes before recipe changes.",
+      "summary": "Fable owns the decisions and Opus coordinates since Ruling 413. The full council contract comes before recipe changes.",
       "tags": [
         "coordination",
         "worktrees",
@@ -18258,7 +18258,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "20f2f0cbde7c52cdffc36f9b35890dd84a5068d832cd807194fda68f44655b27"
+      "sourceSha256": "51a86161b7b9656fa9779ef1425f1d5e1eda8326a56db48b43acad70eac0ad2a"
     },
     {
       "id": "coordination-eight-waves-rev3",
@@ -18300,7 +18300,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9f3d06fa6855a4fd2e28765b5edf9d059c7ea6f2864588a15132ece58682b009"
+      "sourceSha256": "a4eadc61081a5cb04105b952eebb1b457bdc707b4323641fb6ba55f0d2faac0c"
     },
     {
       "id": "coordination-gpu-solver-time",
@@ -26016,6 +26016,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "411ed7be048a52582a06afa9f21c0cc170ba90254050bd671e7d8b689c5a5fe1"
     },
     {
+      "id": "proof-optimizer-frozen-stiffness",
+      "path": "docs/proof/optimizer-frozen-stiffness/README.md",
+      "title": "A default optimizer run with thickness frozen: how often it returns a softer wing, and what the stiffness screen changes",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@pc-laptop-leader",
+      "phase": "implement",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "At the 60 s default, two of nine runs with a figure returned a softer wing without the screen (tip deflection, beam estimate). The largest increase was 4.37 %. With 48 Estimator or 24 VLM + strip evaluations, 19 of 25 candidates were softer, by up to 14.2 %. With the screen on a free leading or trailing edge, no measured run returned a softer wing or ended with the starting wing alone.",
+      "tags": [
+        "optimizer",
+        "stiffness",
+        "fr-204",
+        "measurement"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "dcebae032fca8b72bb8c71dfde3bd9a773f2f3fd55d69221f36439775eb7d0a3"
+    },
+    {
       "id": "proof-p1-red-runs",
       "path": "docs/proof/p1-red-runs.md",
       "title": "P1 preferences red-first runs",
@@ -28586,7 +28612,7 @@ window.DOCS_INDEX = {
       "phase": "Eight waves rev3, MS r2 (Ruling 388, D7)",
       "reviewBy": "2027-03-29",
       "reviewSuggested": [],
-      "summary": "The mesh gate states a determinant of at least 0.15 locally and above 0.30 in bulk for a structured mesh, and nothing computes it. This note fixes the formula from the sources, names what the sources leave open, and holds the measurement of the pinned meshes.",
+      "summary": "The mesh gate states a determinant of at least 0.15 locally and above 0.30 in bulk for a structured mesh, and nothing computes it. This note fixes the formula from the sources, names what the sources leave open, and holds the measurement of the pinned meshes. Section 4 reads OpenFOAM's own measures at the low cells, and their distance to the wing, shows that the mesher still makes the fine mesh of FR-086, and says why no solve was made. The harm of the low cells is not measured.",
       "tags": [
         "openfoam",
         "3d-wing",
@@ -28605,7 +28631,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a6998b5c09952246dcb73ba47bb20347d10fb0f252c9c9d55fda371fd7b47232"
+      "sourceSha256": "90d67e2d941c9b043571b8a78b81cf400aae1053fb83285d77c0e18af350a897"
     },
     {
       "id": "proof-studio-live-solve",
@@ -37237,6 +37263,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-notebook-schema-refusal"
     },
     {
+      "id": "surface-proof-optimizer-frozen-stiffness-readme",
+      "path": "docs/proof/optimizer-frozen-stiffness/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-optimizer-frozen-stiffness"
+    },
+    {
       "id": "surface-proof-spike-cad-01-readme",
       "path": "docs/proof/spike-cad-01/README.html",
       "title": "Readme",
@@ -37251,6 +37285,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "proof-stop-run-timing"
+    },
+    {
+      "id": "surface-proof-structured-determinant-readme",
+      "path": "docs/proof/structured-determinant/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-structured-determinant"
     },
     {
       "id": "surface-proof-su2-stage0-readme",
@@ -37612,5 +37654,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "302b9041fef6e6e25f888ba37d2e3149572de79349e107e55f38b1e08d5809d8"
+  "graphSha256": "d5da23e3747f49085af7392d8d5c6164423a18582dfc2ba69debd9a9bf38cbcb"
 };
