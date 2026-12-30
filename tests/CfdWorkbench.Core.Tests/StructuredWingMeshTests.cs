@@ -910,6 +910,8 @@ internal static class StructuredWingMeshTests
     /// How many of the survey's 32 wings (seed 82) pass, by first-cell centre in micrometres, at revision 5: the mesh limits alone, and with
     /// the two tripwires, which guard the shape of the mesh and are no quality limit.
     /// </summary>
+    // The limits column at 1.25 and 1.15 um is counted from the survey log of 2026-12-30; its assertion has not run green. The reader of
+    // record observed the actual counts equal to this table at all three first cells on 2026-12-30: an observation, not a run of the assertion.
     private static readonly Dictionary<double, (int Limits, int All)> SurveyPasses = new() { [1.4] = (28, 20), [1.25] = (22, 17), [1.15] = (20, 16) };
 
     /// <summary>

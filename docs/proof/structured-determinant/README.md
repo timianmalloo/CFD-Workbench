@@ -26,8 +26,12 @@ summary: >-
 > skewness. However, it may be necessary to have a few small cells where the 3x3 determinant is no better than 0.15. For these cases
 > it may be necessary to use a smaller time step or increased under-relaxation in order to achieve converged results.
 
-**What it leaves open (Verified: these are all its words on the subject).** It gives no formula and names no tool. So the formula below is
-**Inferred**: it is the one published quality measure we found with that name.
+The sentence before it: "Check the grid quality to guarantee that all volumes are positive (positive Jacobian in structured grids), skewness
+and aspect ratio are acceptable, and that orthogonality is nearly satisfied in most places."
+
+**What it leaves open (Verified: with that sentence, these are all its words on the subject).** It gives no formula and names no tool. The
+quantity below is the 3x3x3 determinant of ICEM, Verified by algebra; that ITTC means that quantity, Inferred: it is the one published quality
+measure we found with that name.
 
 **The formula: the relative determinant on the 3x3x3 stencil.** Ansys ICEM CFD Help, 2025 R2, "Determinant (3x3x3 stencil)"
 (`https://ansyshelp.ansys.com/public/views/secured/corp/v252/en/icm_help/iblock_determinant3.html`, opened 2026-12-29):
@@ -59,8 +63,8 @@ share of cells under 0.3. So the measurement gives the minimum, the mean and the
 
 **Why it is not OpenFOAM's cell determinant.** `checkMesh` writes `mag(det(sum over the internal faces of (S / mean S) squared)) / 8`
 (`cellDeterminant`, `primitiveMeshTools.C:945` at tag OpenFOAM-v2512, opened 2026-12-29; the cube is scaled to 1), a measure of how well
-face areas surround a cell. It falls with the aspect ratio: under 0.001 at about 27 to 1, whatever the shape
-(ADR-0012, DR-F3-1; [verdict](../spike-03/verdict.md), "a different measure from the Jacobian determinant"). A flat slab 1000 to 1
+face areas surround a cell. It falls with the aspect ratio: under 0.001 at about 27 to 1
+for a square slab (ADR-0012 marks it Inferred; DR-F3-1; [verdict](../spike-03/verdict.md), "a different measure from the Jacobian determinant"). A flat slab 1000 to 1
 has D = 1.
 
 **Cells that are not plain hexahedra.** None is skipped; each kind is counted.
@@ -90,7 +94,7 @@ polyMesh and returns one kind and two values per cell. Its hand values are in
 ## 3. The measurement
 
 `bash docs/proof/structured-determinant/measure.sh <out>` makes every mesh again and prints these rows (Release, ARM64, generator
-revision 5, 2026-12-30, about 8 minutes). D is the relative determinant, S the scaled Jacobian. **No cell was left unmeasured** and none
+revision 5, 2026-12-30, about 8 minutes). D is the 3x3x3 determinant of ICEM, Verified by algebra; that ITTC means that quantity, Inferred. S is the scaled Jacobian. **No cell was left unmeasured** and none
 has a D of 0 or less. The example was also written as a polyMesh, read back and measured: the same kind and the same two values in all 4,826,688 cells.
 
 **Result.**
@@ -182,6 +186,8 @@ has a D of 0 or less. The example was also written as a polyMesh, read back and 
 | FOILR37 thin | cut wedge | 163 | 0.7907 | 0.9597 | 0 | 0 | 0 | 0 | 0.2214 | 0.6882 |
 
 **Where the cells at or under 0.30 are** (all 19 rows of meshes; the counts are the lowest and the highest over the meshes).
+The corner bin is the generator box (`TipCornerExtentChords` by `TipCornerSpanMeters`). The last row is every cell over 0.1 m outside the wing
+box; the tip morph runs 0.5 m, so it mixes the outer cap, the far wake and the outer stream.
 
 | place | meshes that have them | cells ≤ 0.30 | cells < 0.15 | smallest D | on |
 |---|---|---|---|---|---|
@@ -190,10 +196,10 @@ has a D of 0 or less. The example was also written as a polyMesh, read back and 
 | tip core, aft tenth of the chord | 14 | 538 to 1,256 | 0 to 288 | 0.0859 | example refined 1.3225 |
 | over 0.1 m from the wing | 19 | 351 to 3,402 | 68 to 1,523 | 0.0203 | FOILR37 refined 1.15 |
 
-None is on the span, in the wake, or on the wing's own leading or trailing edge. In the lowest cells opened (example, tip corner) the cause
-is taper: one side is 36 um long and the side across from it 606 um, a ratio of 0.06, and D is 0.056.
+Within 0.1 m of the wing box none is on the span, in the wake, or on the wing leading or trailing edge. One cell opened by hand (example, tip
+corner, D 0.056) has sides of 36 and 606 um; the script does not print these.
 
-**The published runs.** The meshes of these runs are the ones above.
+**The published runs.** These runs are matched to the meshes above by wing, first cell and cell count (Inferred).
 
 | mesh | runs |
 |---|---|
@@ -210,6 +216,10 @@ The match of run to mesh is by wing, first cell and cell count, from the proof n
 revisions, other cell counts) and 804cfd8e, 20faa3ff, 37750b66, 2c242f1a (revision 3; the same cell counts as today, but revision 4 thinned
 the tip corner). 233f46f9 and 76b94d00 did not finish as results, and their meshes were not looked up.
 
-**What this does not say.** Whether these cells harm a result: the runs above were solved with them in place, and no run without them exists to
-compare. Which formula the gate means, whether bulk is a mean or a share, and how many cells are "a few" are the Owner's to decide. No limit
+**The mesh survey's pass counts** stand in the test (`SurveyPasses`, `tests/CfdWorkbench.Core.Tests/StructuredWingMeshTests.cs`), not here. The
+limits column at 1.25 and 1.15 um is counted from the survey log of 2026-12-30; its assertion has not run green. The reader of record observed the
+actual counts equal to the table at all three first cells on 2026-12-30; that is an observation, not a run of the assertion.
+
+**What this does not say.** Whether these cells harm a result. The harm of the low cells is Inferred, not measured on these meshes: no run
+without them exists to compare. Which formula the gate means, whether bulk is a mean or a share, and how many cells are "a few" are the Owner's to decide. No limit
 and no node was changed.
