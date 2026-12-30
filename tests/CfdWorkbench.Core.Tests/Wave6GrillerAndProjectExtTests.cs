@@ -38,6 +38,18 @@ internal static class Wave6GrillerAndProjectExtTests
             Equal("D:\\Foils\\wing.foil", NativeProject.StripProjectExtension("D:\\Foils\\wing.foil"));
         });
 
+        // FR-204. The optimizer's "Review parameter tradeoffs" hands every refusal code to the griller, whose aspect-ratio match reads
+        // the word "deflection". The person reads the code as a recorded finding and nothing about aspect ratio.
+        Check("Wave6_InfeasibleParameterGriller_OptimizerStiffnessRefusal_IsAFindingNotAnAspectRatioConflict", () =>
+        {
+            var request = new WingBriefRequest("wingfoil-surf", 882.9, null, null, [12.6, 18.0], 0.5, 0.9, 0.09, Taper: 0.4);
+            var without = InfeasibleParameterGriller.BuildPlan(InfeasibleParameterGriller.FromWingBrief(request, failures: []));
+            var with = InfeasibleParameterGriller.BuildPlan(InfeasibleParameterGriller.FromWingBrief(request, failures: ["OPT-STIFFNESS-DEFLECTION"]));
+            Equal(without.DiagnosisSummary, with.DiagnosisSummary);
+            Equal(System.Text.Json.JsonSerializer.Serialize(without.Questions), System.Text.Json.JsonSerializer.Serialize(with.Questions));
+            Equal("Recorded gate findings (1): OPT-STIFFNESS-DEFLECTION", with.ResidualNotes.Except(without.ResidualNotes).Single());
+        });
+
         Check("Wave6_InfeasibleParameterGriller_IdentifiesConflicts_UsesSuggestedBadge_AndPassesCopyGuards", () =>
         {
             var input = new InfeasibleGrillInput(
