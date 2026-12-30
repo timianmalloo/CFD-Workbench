@@ -53,6 +53,7 @@ public partial class SectionEditorView : UserControl
             ModePlate.Text = PlateText();
             ModeCanvas.InvalidateVisual();
         };
+        CamberToggle.Click += (_, _) => { if (controller is not null) controller.SectionCamberShown = CamberToggle.IsChecked == true; };
         ModeSectionButton.Flyout = SectionMenu();
         ModeFitButton.Click += (_, _) => ModeCanvas.Fit();
         ModeFitSelectionButton.Click += (_, _) => ModeCanvas.FitSelection();
@@ -156,9 +157,21 @@ public partial class SectionEditorView : UserControl
             (ThicknessToggle.IsChecked == true ? " · Thickness drawn ×2" : "");
     }
 
+    private void ShowCamber()
+    {
+        CamberToggle.IsChecked = controller!.SectionCamberShown;
+        ModeCanvas.InvalidateVisual();
+    }
+
     public void Bind(WorkbenchController controller)
     {
-        this.controller = controller;
+        if (!ReferenceEquals(this.controller, controller))
+        {
+            if (this.controller is not null) this.controller.CamberLinesChanged -= ShowCamber;
+            this.controller = controller;
+            controller.CamberLinesChanged += ShowCamber;
+            ShowCamber();
+        }
         var mode = controller.Section;
         if (mode is null) focusedDraft = null;
         ModeEditor.IsVisible = mode is not null;

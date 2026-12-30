@@ -219,9 +219,7 @@ public sealed class ShellHost : Grid
     public bool PaletteVisible => paletteBackdrop.IsVisible;
     private PaletteEntry[] PaletteEntries() => CommandTable.PaletteEntries()
         .Select(entry => entry with { Title = CommandTable.TitleOf(entry.Id, entry.Title, Controller) }).ToArray();
-    public IReadOnlyList<PaletteEntry> PaletteMatches => PaletteEntries()
-        .Where(entry => string.IsNullOrWhiteSpace(PaletteSearch.Text) ||
-            entry.Title.Contains(PaletteSearch.Text, StringComparison.OrdinalIgnoreCase)).ToArray();
+    public IReadOnlyList<PaletteEntry> PaletteMatches => PaletteEntries().Where(entry => entry.Finds(PaletteSearch.Text)).ToArray();
     private readonly Grid paletteBackdrop;
     private readonly Border paletteOverlay;
     private Control? paletteOrigin;
@@ -545,7 +543,7 @@ public sealed class ShellHost : Grid
         PaletteSearch = new AutoCompleteBox
         {
             [AutomationProperties.NameProperty] = "Command palette",
-            FilterMode = AutoCompleteFilterMode.Contains,
+            ItemFilter = (text, item) => PaletteEntries().Any(entry => entry.Title == item as string && entry.Finds(text)),
             MinimumPrefixLength = 0,
             Width = 360
         };

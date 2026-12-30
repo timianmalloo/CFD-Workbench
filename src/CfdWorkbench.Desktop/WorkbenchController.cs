@@ -613,6 +613,25 @@ public sealed class WorkbenchController : IDisposable
 
     public event Action? SectionThicknessUnitChanged;
 
+    /// <summary>
+    /// The camber lines (m12c §11.4.1; Rulings 391, 395): in the section view, of the selected station in the side view, and of every authored
+    /// station in the side view (the body plan of a lines plan). Each keeps the person's last choice until the app closes; none is stored.
+    /// </summary>
+    public bool SectionCamberShown { get; set => SetCamberLine(ref field, value); } = true;
+    public bool SideCamberShown { get; set => SetCamberLine(ref field, value); }
+    public bool ShipLinesShown { get; set => SetCamberLine(ref field, value); }
+    public event Action? CamberLinesChanged;
+
+    private void SetCamberLine(ref bool shown, bool value)
+    {
+        if (shown == value) return;
+        shown = value;
+        CamberLinesChanged?.Invoke();
+    }
+
+    /// <summary>The accepted source as one array instance for each revision, for a reader that keeps what it derives from it.</summary>
+    internal byte[]? AcceptedSourceBytes => AcceptedBytes()?.Source;
+
     /// <summary>The display units changed (Ruling 115): the View ▸ Units items and the status-bar item follow it.</summary>
     public event Action? UnitsChanged;
 

@@ -58,6 +58,7 @@ public static class ElevationTests
             SamplerChecks();
             FrontChecks();
             SideChecks();
+            CamberChecks();
             InteractionChecks();
             AccessibilityChecks();
             // The proof capture (docs/proof/m12b2-elv): Four views of the mockup's 60 mm-dihedral Example, tip station selected.
@@ -66,12 +67,19 @@ public static class ElevationTests
                 var f = Dihedral.Reset();
                 f.Controller.Select(new Selection.Station(f.Controller.Planform!.Stations.Count - 1, 1));
                 f.Save(capture);
+                // The camber line of the selected station, then of every station (m12c §11.4.1).
+                f = CamberReset(side: true);
+                Pick(f, 2);
+                f.Save(Path.ChangeExtension(capture, null) + "-camber-selected.png");
+                Command(f, "view.ship-lines");
+                f.Save(Path.ChangeExtension(capture, null) + "-camber-all.png");
             }
         }
         finally
         {
             example?.Dispose();
             dihedral?.Dispose();
+            camber?.Dispose();
         }
     }
 
@@ -195,6 +203,228 @@ public static class ElevationTests
             if (!(up.Ordinate > point.Ordinate) || !(upAt.Y < before.Y) || up.SpanMeters != point.SpanMeters)
                 throw new Exception("↑ did not raise t/c up the screen");
         });
+    }
+
+    private static Fixture? camber;
+    private static Fixture Camber => camber ??= new Fixture(bytes: CamberBytes());
+
+    /// <summary>Three stations with dihedral and up to 8° of twist.</summary>
+    private static byte[] CamberBytes()
+    {
+        string source = System.Text.Encoding.UTF8.GetString(DihedralBytes());
+        const string authored = "points [(0, 0), (0.1, 0), (0.3, -0.25), (0.5, -0.5), (0.7, -1), (0.9, -1.5), (1, -2)]";
+        if (!source.Contains(authored, StringComparison.Ordinal)) throw new Exception("The Example's twist row changed");
+        source = source.Replace(authored, "points [(0, 3), (0.1, 3), (0.3, 1), (0.5, -1), (0.7, -4), (0.9, -7), (1, -8)]", StringComparison.Ordinal);
+        using var session = new AuthoringSession();
+        session.Open(System.Text.Encoding.UTF8.GetBytes(source), Guid.NewGuid().ToString("D"), true);
+        session.AddStation(Guid.NewGuid().ToString("D"), 0.5, "50 %", approximate: true);
+        return session.Snapshot().Source;
+    }
+
+    private static Fixture CamberReset(bool side = false, bool all = false)
+    {
+        var f = Camber.Reset();
+        if (f.Controller.Section is not null) f.Controller.CancelSection();
+        f.Controller.Layout = ViewLayout.Four;
+        f.Settle();
+        Pump(() => !f.Controller.SurfaceUpdating, "the mesh");
+        foreach (var (id, on) in new[] { ("view.camber-side", side), ("view.ship-lines", all) })
+            if (ViewCommands.IsChecked(id, f.Controller) != on) Command(f, id);
+        f.Side.Fit();
+        f.Settle();
+        return f;
+    }
+
+    private static void Command(Fixture f, string id)
+    {
+        Await(f.Host.RunCommand(id));
+        f.Settle();
+    }
+
+    private static void Pick(Fixture f, int station)
+    {
+        f.Controller.Select(new Selection.Station(station, f.Controller.Inspection!.Authored.Assignments[station].Eta));
+        f.Settle();
+    }
+
+    /// <summary>Each line's points against Core's placed camber under this view's camera, on the 201 cosine stations.</summary>
+    private static void RequireCoreLines(Fixture f, IReadOnlyList<ElevationView.CamberLine> lines)
+    {
+        double[] xs = Enumerable.Range(0, 201).Select(index => (1 - Math.Cos(Math.PI * index / 200)) / 2).ToArray();
+        var stations = f.Controller.Inspection!.Authored.Assignments;
+        foreach (var line in lines)
+        {
+            var placed = Placement.Sections(System.Text.Encoding.UTF8.GetBytes(f.Controller.AcceptedSource), [stations[line.Station].Eta], xs, CancellationToken.None)[0].PlacedCamber;
+            if (line.Points.Length != xs.Length) throw new Exception($"station {line.Station}: {line.Points.Length} points");
+            for (int index = 0; index < xs.Length; index++)
+                if (Point.Distance(line.Points[index], f.Side.Camera!.Value.Project(placed[index], f.Side.BandRect.Size)) > 1e-6)
+                    throw new Exception($"station {line.Station}, point {index} is not Core's placed camber");
+        }
+    }
+
+    private static void CamberChecks()
+    {
+        DesktopChecks.Check("CamberLine_Toggles_StartOnInSectionOffInSide", () =>
+        {
+            using var f = new Fixture();
+            if (ViewCommands.IsChecked("view.camber-section", f.Controller) != true || ViewCommands.IsChecked("view.camber-side", f.Controller) != false ||
+                ViewCommands.IsChecked("view.ship-lines", f.Controller) != false) throw new Exception("the first states");
+            Command(f, "view.camber-side");
+            if (ViewCommands.IsChecked("view.camber-section", f.Controller) != true || ViewCommands.IsChecked("view.camber-side", f.Controller) != true ||
+                ViewCommands.IsChecked("view.ship-lines", f.Controller) != false) throw new Exception("the side toggle changed another");
+        });
+        DesktopChecks.Check("CamberLine_SideView_DefaultIsTheSelectedStationOnly", () =>
+        {
+            const string note = "Select a station to see its camber line.";   // COPY-1996
+            var f = CamberReset(side: true);
+            Pick(f, 1);
+            if (f.Side.CamberLines() is not [{ Station: 1, Full: true }] || f.Side.CamberNote is not null) throw new Exception("not the selected station alone");
+            foreach (var selection in new Selection[] { new Selection.Foil(), new Selection.Slice(0.3), new Selection.Points([new PointRef("twist", f.Curve("twist").Points[3].Id)]) })
+            {
+                f.Controller.Select(selection);
+                f.Settle();
+                if (f.Side.CamberLines().Count != 0 || f.Side.CamberNote != note) throw new Exception($"{selection}: {f.Side.CamberLines().Count} lines, note '{f.Side.CamberNote}'");
+            }
+            Command(f, "view.ship-lines");
+            if (f.Side.CamberNote is not null) throw new Exception("the note shows while all lines are drawn");
+            CamberReset();
+            if (f.Side.CamberNote is not null) throw new Exception("the note shows with the toggle off");
+        });
+        DesktopChecks.Check("CamberLine_SideView_WithTwist_IsTheProjectedPlacedCamber", () =>
+        {
+            var f = CamberReset(side: true);
+            Pick(f, 2);
+            var lines = f.Side.CamberLines();
+            if (lines.Count != 1) throw new Exception($"{lines.Count} lines");
+            RequireCoreLines(f, lines);
+            // The Example's section is symmetric, so with no twist its line would be level.
+            if (Math.Abs(lines[0].Points[0].Y - lines[0].Points[^1].Y) <= 1) throw new Exception("the twist does not show");
+        });
+        DesktopChecks.Check("CamberLine_SideRows_RefusedWithoutASideView", () =>
+        {
+            var f = CamberReset();
+            f.Controller.Layout = ViewLayout.Plan3d;
+            f.Settle();
+            foreach (string id in new[] { "view.camber-side", "view.ship-lines" })
+            {
+                Command(f, id);
+                if (f.Host.StatusStrip.Text != "Show the side view first." || ViewCommands.IsChecked(id, f.Controller) != false) throw new Exception($"{id}: '{f.Host.StatusStrip.Text}'");
+            }
+        });
+        DesktopChecks.Check("ShipLines_Toggle_DrawsEveryAuthoredStation", () =>
+        {
+            var f = CamberReset(all: true);
+            var lines = f.Side.CamberLines();
+            if (!lines.Select(line => line.Station).Order().SequenceEqual([0, 1, 2]) || lines.Any(line => line.Full)) throw new Exception("not every station at one weight: " + lines.Count);
+            Pick(f, 1);
+            Command(f, "view.camber-side");
+            lines = f.Side.CamberLines();
+            if (lines.Count != 3 || lines.Single(line => line.Full).Station != 1 || lines[^1].Station != 1) throw new Exception("both toggles: a line is drawn twice, or the selected one is not on top");
+            Command(f, "view.ship-lines");
+            if (f.Side.CamberLines() is not [{ Station: 1 }]) throw new Exception("off does not leave the selected station's line");
+        });
+        DesktopChecks.Check("ShipLines_WithDihedralAndTwist_EachLineIsItsProjectedPlacedCamber", () =>
+        {
+            var f = CamberReset(all: true);
+            var lines = f.Side.CamberLines();
+            if (lines.Count != 3) throw new Exception($"{lines.Count} lines");
+            RequireCoreLines(f, lines);
+            double root = lines.Single(line => line.Station == 0).Points.Average(point => point.Y), tip = lines.Single(line => line.Station == 2).Points.Average(point => point.Y);
+            if (root - tip < 5) throw new Exception($"the dihedral does not show: root {root:F1}, tip {tip:F1}");
+        });
+        DesktopChecks.Check("ShipLines_EachLine_LiesMidwayInItsDrawnOutline", () =>
+        {
+            var f = CamberReset(all: true);
+            double worst = 0;
+            foreach (var line in f.Side.CamberLines())
+            {
+                var section = f.Controller.Surface!.Sections.First(item => item.Assignment == line.Station);
+                for (int index = 0; index < section.Upper.Count; index++)
+                {
+                    var (upper, lower) = (section.Upper[index], section.Lower[index]);
+                    var middle = f.Side.Camera!.Value.Project(new Point3((upper.X + lower.X) / 2, (upper.Y + lower.Y) / 2, (upper.Z + lower.Z) / 2), f.Side.BandRect.Size);
+                    double nearest = Enumerable.Range(1, line.Points.Length - 1).Min(k => SegmentDistance(middle, line.Points[k - 1], line.Points[k]));
+                    worst = Math.Max(worst, nearest);
+                }
+            }
+            Console.WriteLine($"MEASURED ship lines against the middle of the drawn outlines: {worst:F4} px");
+            if (f.Side.CamberLines().Count != 3 || worst > 0.5) throw new Exception($"{worst:F3} px");
+        });
+        DesktopChecks.Check("ShipLines_Outlines_AreMutedAndStillSelect", () =>
+        {
+            var f = CamberReset();
+            Pick(f, 2);
+            var usual = f.Side.Band!.FoilEdgeBrush;
+            Command(f, "view.ship-lines");
+            if (!ReferenceEquals(f.Side.Band.FoilEdgeBrush, f.Side.MuteBrush) || f.Side.Band.StationBrush is not null) throw new Exception("the outlines are not muted");
+            var outline = f.Side.SideSections().Single(section => section.Index == 1).Outline;
+            if (!f.Side.SectionsAt(outline[outline.Length / 4]).Any(section => section.Index == 1)) throw new Exception("a muted outline no longer selects");
+            // The line is drawn: the ink of the viewport stands on the selected station's line.
+            f.Shoot();
+            var line = f.Side.CamberLines().Single(item => item.Full).Points;
+            if (Enumerable.Range(40, 60).Count(index => Distance(f.NearestAt(f.Side, line[index], f.Brush("ViewportInkBrush"), 1), f.Brush("ViewportInkBrush")) < 90) < 20) throw new Exception("no line in the pixels");
+            Command(f, "view.ship-lines");
+            if (!ReferenceEquals(f.Side.Band.FoilEdgeBrush, usual) || f.Side.Band.StationBrush is null) throw new Exception("the outlines did not return to their usual weight");
+        });
+        DesktopChecks.Check("ShipLines_NotOfferedInTheSectionView", () =>
+        {
+            var f = CamberReset(side: true, all: true);
+            Await(f.Controller.EnterSectionAsync(1, EntryOrigin.Side));
+            f.Settle();
+            foreach (string id in new[] { "view.camber-side", "view.ship-lines" })
+            {
+                Command(f, id);
+                if (f.Host.StatusStrip.Text != "Finish or cancel the section first. These lines are in the side view." || ViewCommands.IsChecked(id, f.Controller) != true) throw new Exception($"{id}: '{f.Host.StatusStrip.Text}'");
+            }
+            if (f.Side.CamberLines().Count != 0) throw new Exception("lines in Section mode");
+            f.Controller.CancelSection();
+            f.Settle();
+        });
+        DesktopChecks.Check("ShipLines_FourViewLayout_DrawsInTheSidePane", () =>
+        {
+            var f = CamberReset(all: true);
+            if (!f.Side.IsEffectivelyVisible || f.Side.CamberLines().Count != 3) throw new Exception("not in Four views");
+            f.Controller.Layout = ViewLayout.One(SingleView.Side);
+            f.Settle();
+            if (!f.Side.IsEffectivelyVisible || f.Side.CamberLines().Count != 3 || f.Front.CamberLines().Count != 0) throw new Exception("not in the single side view");
+        });
+        DesktopChecks.Check("SideLines_Drag_HidesPanZoomKeep", () =>
+        {
+            var f = CamberReset(all: true);
+            f.Side.Focus();
+            Command(f, "view.zoom-in");
+            Command(f, "view.pan-left");
+            if (f.Side.CamberLines().Count != 3) throw new Exception("zoom or pan hid the lines");
+            RequireCoreLines(f, f.Side.CamberLines());
+            var point = f.Curve("twist").Points[3];
+            f.Side.FocusPoint(new PointRef("twist", point.Id));
+            f.Key(f.Side, Key.Up);
+            if (f.Side.CamberLines().Count != 0) throw new Exception("lines of the old foil during an edit");
+            f.Cancel(f.Side);
+            Pump(() => !f.Controller.SurfaceUpdating && f.Side.CamberLines().Count == 3, "the lines' return");
+            RequireCoreLines(f, f.Side.CamberLines());
+        });
+        DesktopChecks.Check("ShipLines_Palette_FindsTheRowByItsOtherNames", () =>
+        {
+            var f = CamberReset();
+            foreach (string words in new[] { "lines view", "ship lines", "Body plan", "camber lines of all" })
+            {
+                f.Host.OpenPalette();
+                f.Host.PaletteSearch.Text = words;
+                f.Settle();
+                if (!f.Host.PaletteMatches.Any(entry => entry.Id == "view.ship-lines") || f.Host.PaletteMatches.Count > 3) throw new Exception($"'{words}' finds {f.Host.PaletteMatches.Count} rows");
+                f.Host.PaletteSearch.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Source = f.Host.PaletteSearch, Key = Key.Escape });
+            }
+            f.Settle();
+        });
+    }
+
+    private static double SegmentDistance(Point p, Point a, Point b)
+    {
+        var ab = b - a;
+        double length = ab.X * ab.X + ab.Y * ab.Y;
+        double t = length == 0 ? 0 : Math.Clamp(((p.X - a.X) * ab.X + (p.Y - a.Y) * ab.Y) / length, 0, 1);
+        return Point.Distance(p, a + ab * t);
     }
 
     private static void SideChecks()

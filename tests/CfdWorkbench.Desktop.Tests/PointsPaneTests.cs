@@ -431,6 +431,7 @@ public static class PointsPaneTests
         });
         Capture();
         RunSectionThickness();
+        RunCamberLine();
     }
 
     // ---------------- station thickness (m12c §11.4.1; Rulings 390, 394, 395) ----------------
@@ -665,10 +666,16 @@ public static class PointsPaneTests
             var baseBytes = controller.Section!.Draft.Bytes;
             TypeThickness(controller, host, window, "13");
             double chord = before.StationChordMeters;
-            string head = $"Thickness at Root: 12.00 % → 13.00 % of chord ({Quantity.TypedLength(0.12 * chord)} → {Quantity.TypedLength(0.13 * chord)} mm). The Thickness curve changed between 0.00 and ";
+            string seen = $"Thickness at Root: 12.00 % → 13.00 % of chord ({Quantity.TypedLength(0.12 * chord)} → {Quantity.TypedLength(0.13 * chord)} mm). Max t/c 13.0 %.";
+            string head = seen + " The Thickness curve changed between 0.00 and ";
             string strip = host.StatusStrip.Text;
-            if (!strip.StartsWith(head, StringComparison.Ordinal) || !strip.EndsWith(" mm from the root; the other stations keep their t/c. Max t/c 13.0 %.", StringComparison.Ordinal))
+            if (!strip.StartsWith(head, StringComparison.Ordinal) || !strip.EndsWith(" mm from the root; the other stations keep their t/c.", StringComparison.Ordinal))
                 throw new InvalidOperationException(strip);
+            // The strip trims a long report at its end: Max t/c stands before the cut in a window 1,280 px wide (Marine-CAD lens).
+            var block = Status(host);
+            var drawn = new Avalonia.Media.FormattedText(seen, System.Globalization.CultureInfo.InvariantCulture, Avalonia.Media.FlowDirection.LeftToRight,
+                new Avalonia.Media.Typeface(block.FontFamily, block.FontStyle, block.FontWeight), block.FontSize, null);
+            if (window.Width != 1280 || drawn.Width > block.Bounds.Width) throw new InvalidOperationException($"Max t/c ends at {drawn.Width:F0} of {block.Bounds.Width:F0} px");
             controller.Undo();
             WaitAssessed(controller, window);
             Pump(controller.UndoSectionStepAsync());
@@ -680,7 +687,7 @@ public static class PointsPaneTests
             WaitAssessed(controller, window);
             TypeThickness(controller, host, window, "15");
             const string consequence = "Station t/c now comes from the Thickness curve, no longer from this section. Moving this section's points no longer changes it.";
-            if (!host.StatusStrip.Text.EndsWith("Max t/c 15.0 %. " + consequence, StringComparison.Ordinal)) throw new InvalidOperationException(host.StatusStrip.Text);
+            if (!host.StatusStrip.Text.EndsWith("the other stations keep their t/c. " + consequence, StringComparison.Ordinal)) throw new InvalidOperationException(host.StatusStrip.Text);
             if (controller.Section!.Draft.Intent != ThicknessIntent.KeepCurrent) throw new InvalidOperationException("the choice did not change");
         });
         Section("SectionThickness_DetourThroughSource_ReceiptNamesTheDroppedTarget", (controller, host, window) =>
@@ -757,6 +764,157 @@ public static class PointsPaneTests
             WaitAssessed(controller, window);
             Redraw(canvas, window);
             if (canvas.DrawnStationOutline.Count != 0 || canvas.StationOutlineLabel is not null) throw new InvalidOperationException("an outline is drawn when the two t/c agree");
+        });
+    }
+
+    // ---------------- the camber line and Max camber (m12c §11.4.1; Ruling 391) ----------------
+
+    private static SectionCanvas ModeCanvas(ShellHost host) => host.ModelView.SectionModeEditor.FindControl<SectionCanvas>("ModeCanvas")!;
+
+    private static double[] CosineStations(int intervals) =>
+        Enumerable.Range(0, intervals + 1).Select(index => (1 - Math.Cos(Math.PI * index / intervals)) / 2).ToArray();
+
+    private static SectionSample CoreSamples(WorkbenchController controller, double[] xs)
+    {
+        var draft = controller.Section!.Draft;
+        return Placement.Sections(draft.Bytes, [FoilSource.Parse(draft.Bytes).Authored().Assignments[draft.Assignment].Eta], xs, CancellationToken.None)[0];
+    }
+
+    private static Point[] CamberDrawn(ShellHost host, Window window)
+    {
+        Redraw(ModeCanvas(host), window);
+        return ModeCanvas(host).DrawnCamberLine.ToArray();
+    }
+
+    /// <summary>A section from an analytic camber line and a NACA thickness, both along the chord normal, so the mean of the surfaces is that line.</summary>
+    private static byte[] Dat(Func<double, double> camber, double thickness = 0.12)
+    {
+        static double Half(double x) => 5 * (0.2969 * Math.Sqrt(x) - 0.1260 * x - 0.3516 * x * x + 0.2843 * x * x * x - 0.1036 * x * x * x * x);
+        double[] xs = CosineStations(80);
+        var text = new System.Text.StringBuilder("Analytic\n");
+        foreach (double x in xs.Reverse()) text.AppendLine(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{x:F9} {camber(x) + thickness * Half(x):F9}"));
+        foreach (double x in xs.Skip(1)) text.AppendLine(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{x:F9} {camber(x) - thickness * Half(x):F9}"));
+        return System.Text.Encoding.UTF8.GetBytes(text.ToString());
+    }
+
+    private static double Naca24(double x) => x < 0.4 ? 0.02 / 0.16 * (0.8 * x - x * x) : 0.02 / 0.36 * (0.2 + 0.8 * x - x * x);
+
+    /// <summary>The uniform-load mean line (a = 1): symmetric about mid-chord, with a flat crest.</summary>
+    private static double FlatCrest(double x) => x is <= 0 or >= 1 ? 0 : -0.3 / (4 * Math.PI) * ((1 - x) * Math.Log(1 - x) + x * Math.Log(x));
+
+    private static void ImportSection(WorkbenchController controller, ShellHost host, Window window, Func<double, double> camber)
+    {
+        int steps = controller.Section!.Draft.StepCount;
+        Pump(host.ApplySectionStepAsync(new SectionStep.Import(Dat(camber))));
+        WaitAssessed(controller, window);
+        if (controller.Section!.Draft.StepCount != steps + 1) throw new InvalidOperationException("import refused: " + host.StatusStrip.Text);
+    }
+
+    private static PropertyRow CamberRow(ShellHost host) =>
+        host.Properties.ShownModel!.Groups.SelectMany(group => group.Rows).FirstOrDefault(row => row.Key == "sec:camber") ?? throw new InvalidOperationException("no Max camber row");
+
+    private static void RunCamberLine()
+    {
+        Section("CamberLine_SymmetricSection_IsTheChordLine", (controller, host, window) =>
+        {
+            var line = CamberDrawn(host, window);
+            double chord = ModeCanvas(host).ModelToScreen(0, 0).Y;
+            if (line.Length < 100 || line.Any(point => Math.Abs(point.Y - chord) > 0.5)) throw new InvalidOperationException($"{line.Length} points");
+            if (CoreSamples(controller, CosineStations(200)).Camber.Any(value => Math.Abs(value) > 1e-9)) throw new InvalidOperationException("the fixture is not symmetric");
+        });
+        Section("CamberLine_SectionView_PointsAreCoreSamplesTransformed", (controller, host, window) =>
+        {
+            ImportSection(controller, host, window, Naca24);
+            double[] xs = CosineStations(200);
+            foreach (bool doubled in new[] { false, true })
+            {
+                ModeCanvas(host).ThicknessDoubled = doubled;
+                var line = CamberDrawn(host, window);
+                var sample = CoreSamples(controller, xs);
+                if (line.Length != xs.Length) throw new InvalidOperationException($"{line.Length} points");
+                for (int index = 0; index < xs.Length; index++)
+                    if (Point.Distance(line[index], ModeCanvas(host).ModelToScreen(xs[index], sample.Camber[index])) > 1e-6) throw new InvalidOperationException($"×{(doubled ? 2 : 1)}: point {index}");
+            }
+            ModeCanvas(host).ThicknessDoubled = false;
+        });
+        Section("CamberLine_AfterThicknessEdit_HasNotMoved", (controller, host, window) =>
+        {
+            ImportSection(controller, host, window, Naca24);
+            var before = CamberDrawn(host, window);
+            TypeThickness(controller, host, window, "16");
+            var after = CamberDrawn(host, window);
+            if (before.Length < 100 || before.Length != after.Length || before.Zip(after).Any(pair => Point.Distance(pair.First, pair.Second) > 1e-9)) throw new InvalidOperationException("the camber line moved");
+        });
+        Section("CamberLine_SectionToggle_KeepsTheLastChoice", (controller, host, window) =>
+        {
+            var toggle = Need<ToggleButton>(host.ModelView.SectionModeEditor, "CamberToggle");
+            if (toggle.IsChecked != true || CamberDrawn(host, window).Length == 0) throw new InvalidOperationException("not on at the first open");
+            toggle.IsChecked = false;
+            toggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            WaitIdle(controller, window);
+            if (CamberDrawn(host, window).Length != 0) throw new InvalidOperationException("off still draws");
+            controller.CancelSection();
+            Settle(window);
+            Pump(controller.EnterSectionAsync(1, EntryOrigin.Properties));
+            WaitAssessed(controller, window);
+            if (toggle.IsChecked != false || CamberDrawn(host, window).Length != 0) throw new InvalidOperationException("the choice was lost at the second open");
+        });
+        Section("CamberLine_SectionViewRow_RunsInTheModeAndIsRefusedOutside", (controller, host, window) =>
+        {
+            var toggle = Need<ToggleButton>(host.ModelView.SectionModeEditor, "CamberToggle");
+            ExpectText("Camber line", toggle.Content as string ?? "");
+            ExpectText("Camber line in the section view", CommandTable.Rows.Single(row => row.Id == "view.camber-section").Title);
+            Pump(host.RunCommand("view.camber-section"));
+            Settle(window);
+            if (toggle.IsChecked != false || CamberDrawn(host, window).Length != 0) throw new InvalidOperationException("the row did not turn the line off");
+            Pump(host.RunCommand("view.camber-section"));
+            Settle(window);
+            if (toggle.IsChecked != true || CamberDrawn(host, window).Length == 0) throw new InvalidOperationException("the row did not turn the line on");
+            controller.CancelSection();
+            Settle(window);
+            Pump(host.RunCommand("view.camber-section"));
+            ExpectText(ShellHost.NotInSection, host.StatusStrip.Text);
+            if (toggle.IsChecked != true) throw new InvalidOperationException("a refused row changed the state");
+        });
+        Section("CamberFact_KnownSection_GivesMaximumAndPosition", (controller, host, window) =>
+        {
+            // The place is checked on a smooth line. The NACA 4-digit line has a kink of curvature at its crest, which the import's spline
+            // rounds: the crest moves by far more than 0.5 % of chord for a height that stays inside the fit, so only its value is checked.
+            (double Value, double At) Read(Func<double, double> camber)
+            {
+                ImportSection(controller, host, window, camber);
+                var text = CamberRow(host).Value.Split(" % at ");
+                return (double.Parse(text[0], System.Globalization.CultureInfo.InvariantCulture), double.Parse(text[1], System.Globalization.CultureInfo.InvariantCulture));
+            }
+            var (value, at) = Read(Naca24);
+            Console.WriteLine($"MEASURED NACA 24xx after import: Max camber {value:F2} % at {at:F2} % c (analytic 2.00 at 40.00); the analytic line is {(0.02 - Naca24(at / 100)) * 1e6:F1} millionths of chord " +
+                $"under its crest there; fit residual {controller.Section!.LastReport!.Import!.MaxResidual * 1e6:F1} millionths");
+            if (Math.Abs(value - 2) > 0.05 || 0.02 - Naca24(at / 100) > controller.Section.LastReport.Import.MaxResidual) throw new InvalidOperationException(CamberRow(host).Value);
+            // c = 0.25 x (1 − x)(0.7 − x): the forward root of 3x² − 3.4x + 0.7.
+            double crest = (3.4 - Math.Sqrt(3.4 * 3.4 - 8.4)) / 6, height = 0.25 * crest * (1 - crest) * (0.7 - crest);
+            (value, at) = Read(x => 0.25 * x * (1 - x) * (0.7 - x));
+            Console.WriteLine($"MEASURED cubic after import: {value:F2} % at {at:F2} % c (analytic {height * 100:F2} at {crest * 100:F2})");
+            if (Math.Abs(value - height * 100) > 0.05 || Math.Abs(at - crest * 100) > 0.5) throw new InvalidOperationException(CamberRow(host).Value);
+        });
+        Section("CamberFact_PlaceAndValue_EqualThe4001SampleResult", (controller, host, window) =>
+        {
+            foreach (var (name, camber) in new (string, Func<double, double>)[] { ("NACA 24xx", Naca24), ("flat crest, a = 1", FlatCrest), ("reflexed", x => 0.25 * x * (1 - x) * (0.7 - x)) })
+            {
+                ImportSection(controller, host, window, camber);
+                double[] xs = CosineStations(4000);
+                var full = CoreSamples(controller, xs).Camber;
+                int peak = 0;
+                for (int index = 1; index < full.Count; index++) if (Math.Abs(full[index]) > Math.Abs(full[peak])) peak = index;
+                string expected = $"{Quantity.Typed(full[peak] * 100)} % at {Quantity.Typed(xs[peak] * 100)}";
+                Console.WriteLine($"MEASURED {name}: row '{CamberRow(host).Value}', 4001 samples '{expected}'");
+                ExpectText(expected, CamberRow(host).Value);
+            }
+        });
+        Section("CamberFact_ZeroAndSign_ReadAsTheProbe", (controller, host, window) =>
+        {
+            ExpectText("0.00 %", CamberRow(host).Value);
+            ImportSection(controller, host, window, x => -Naca24(x));
+            if (!CamberRow(host).Value.StartsWith(Quantity.Minus + "2.0", StringComparison.Ordinal)) throw new InvalidOperationException(CamberRow(host).Value);
         });
     }
 

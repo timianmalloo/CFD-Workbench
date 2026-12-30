@@ -19,7 +19,14 @@ public sealed record CommandRow(
     ICommand Command,
     bool Modal = false);
 
-public sealed record PaletteEntry(string Id, string Title, string? Gesture, string Menu);
+public sealed record PaletteEntry(string Id, string Title, string? Gesture, string Menu)
+{
+    /// <summary>Other names the palette finds the row by, beside its title.</summary>
+    public string Words { get; init; } = "";
+
+    public bool Finds(string? text) => string.IsNullOrWhiteSpace(text) || Title.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+        Words.Contains(text, StringComparison.OrdinalIgnoreCase);
+}
 
 public sealed class DelegateCommand : ICommand
 {
@@ -148,6 +155,10 @@ public static class CommandTable
         new("view.comb-sparser", "Comb: sparser", "View", null, false, NoOp),
         // M1.2c §5.2: Thickness ×2 draws y at twice its scale in the section editor; values are never scaled.
         new("view.thickness-x2", "Thickness ×2", "View", null, false, NoOp),
+        // m12c §11.4.1: check items, run by ViewCommands; the first shares its state with the section editor's mode bar.
+        new(ViewCommands.SectionCamber, "Camber line in the section view", "View", null, false, NoOp),   // COPY-1993
+        new(ViewCommands.SideCamber, "Camber line in the side view", "View", null, false, NoOp),         // COPY-1994
+        new(ViewCommands.ShipLines, "Camber lines of all stations", "View", null, false, NoOp),          // COPY-1995
         new("view.zoom-in", "Zoom in", "View", "⌘=", false, NoOp),
         new("view.zoom-out", "Zoom out", "View", "⌘−", false, NoOp),
 
@@ -201,7 +212,7 @@ public static class CommandTable
     public static IReadOnlyList<CommandRow> Rows => DefaultRows;
 
     public static IReadOnlyList<PaletteEntry> PaletteEntries() =>
-        Rows.Select(r => new PaletteEntry(r.Id, r.Title, r.Gesture, r.Menu)).ToList();
+        Rows.Select(r => new PaletteEntry(r.Id, r.Title, r.Gesture, r.Menu) { Words = r.Id == ViewCommands.ShipLines ? "lines view, ship lines, body plan" : "" }).ToList();
 
     /// <summary>The title as it stands: Thicken and Thin name their step in the unit the thickness field shows; every other row keeps its own.</summary>
     public static string TitleOf(string id, string title, WorkbenchController controller) => id switch
@@ -240,6 +251,10 @@ public static class ViewCommands
     public const string CameraMenu = "Camera";
     public const string PanMenu = "Pan";
 
+    /// <summary>The camber-line rows: the section view, the selected station in the side view, every authored station there.</summary>
+    public const string SectionCamber = "view.camber-section", SideCamber = "view.camber-side", ShipLines = "view.ship-lines";
+    public static bool IsCamberLine(string id) => id is SectionCamber or SideCamber or ShipLines;
+
     /// <summary>One step of View ▸ Pan: 10 % of the view (§6.2).</summary>
     public const double PanFraction = 0.1;
 
@@ -260,7 +275,7 @@ public static class ViewCommands
 
     public static bool Handles(string id) =>
         id.StartsWith("view.layout-", StringComparison.Ordinal) || id.StartsWith("view.display-", StringComparison.Ordinal) ||
-        Cameras.ContainsKey(id) || Pans.ContainsKey(id) || id is "view.fit-selection" or "view.fit" or "view.zoom-in" or "view.zoom-out";
+        Cameras.ContainsKey(id) || Pans.ContainsKey(id) || IsCamberLine(id) || id is "view.fit-selection" or "view.fit" or "view.zoom-in" or "view.zoom-out";
 
     public static bool CanRun(string id, WorkbenchController controller) => DisabledReason(id, controller) is null;
 
@@ -269,6 +284,10 @@ public static class ViewCommands
     {
         ArgumentNullException.ThrowIfNull(controller);
         if (controller.Inspection is null) return "Open a foil to use the views.";
+        if (id == SectionCamber) return controller.Section is null ? ShellHost.NotInSection : null;
+        if (id is SideCamber or ShipLines)
+            return controller.Section is not null ? "Finish or cancel the section first. These lines are in the side view."   // COPY-1998
+                : controller.Layout.Shows(SingleView.Side) ? null : "Show the side view first.";                            // COPY-1997
         if (id.StartsWith("view.layout-", StringComparison.Ordinal) || id.StartsWith("view.display-", StringComparison.Ordinal)) return null;
         if (Cameras.ContainsKey(id))
             return !controller.Layout.Shows(SingleView.ThreeD) ? "Show the 3D view to choose its camera."
@@ -277,7 +296,7 @@ public static class ViewCommands
         return target == SingleView.Plan || controller.Surface is not null ? null : $"The {Name(target)} view is still being drawn.";
     }
 
-    /// <summary>The radio state of a Views or Display item; null for any other command.</summary>
+    /// <summary>The radio state of a Views or Display item, or the check of a camber-line item; null for any other command.</summary>
     public static bool? IsChecked(string id, WorkbenchController controller)
     {
         ArgumentNullException.ThrowIfNull(controller);
@@ -288,6 +307,9 @@ public static class ViewCommands
             "view.layout-one" => controller.Layout.Arrangement == ViewArrangement.One,
             "view.display-shaded" => controller.DisplayFor(DisplayTarget(controller)) == DisplayMode.Shaded,
             "view.display-wireframe" => controller.DisplayFor(DisplayTarget(controller)) == DisplayMode.Wireframe,
+            SectionCamber => controller.SectionCamberShown,
+            SideCamber => controller.SideCamberShown,
+            ShipLines => controller.ShipLinesShown,
             _ => null
         };
     }
@@ -299,6 +321,9 @@ public static class ViewCommands
         if (!CanRun(id, controller)) return;
         switch (id)
         {
+            case SectionCamber: controller.SectionCamberShown = !controller.SectionCamberShown; return;
+            case SideCamber: controller.SideCamberShown = !controller.SideCamberShown; return;
+            case ShipLines: controller.ShipLinesShown = !controller.ShipLinesShown; return;
             case "view.layout-plan3d":
                 controller.Layout = ViewLayout.Plan3d;
                 context.Report(new StatusReport("Plan + 3D."));

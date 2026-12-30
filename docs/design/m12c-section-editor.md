@@ -1068,7 +1068,7 @@ flowchart TD
 | **Camber line** | The line halfway between the surfaces at one place along the chord. A toggle on the mode bar and in the View menu; **on** the first time Section mode opens after the app starts. After that the toggle keeps the person's last choice until the app closes, as the unit switch does. The two side toggles keep their state in the same way |
 | **Thickness ×2** | Moves the outlines and the camber line together. Values are never scaled |
 | **While a point moves** | While the canvas draws the moved points and not the step's bytes (a pointer drag, or a run of nudge keys), the camber line and the station outline hide. A press that only selects a point does not hide them. They return from the samples of the new step, never from those of the old one. `simplify:` a live line would need a second camber in the view (Ruling 391 D2). Ceiling: no camber feedback during a drag; the comb and the probe stay live. Upgrade when Core can sample for each frame inside the drag budget |
-| **Max camber** | A fact row after "Own t/c": signed, % of chord, with its place in % of chord. The largest magnitude keeps its sign; a tie takes the forward place. A positive value has no sign and a negative one has a true minus, as in the probe. When the magnitude rounds to 0.00 the row reads "0.00 %" with no sign and no place. The place is found on samples no coarser than those of Own t/c (4001 on the cosine spacing), so the two rows carry the same precision |
+| **Max camber** | A fact row after "Own t/c": signed, % of chord, with its place in % of chord. The largest magnitude keeps its sign; a tie takes the forward place. A positive value has no sign and a negative one has a true minus, as in the probe. When the magnitude rounds to 0.00 the row reads "0.00 %" with no sign and no place. The place is found on the spacing of Own t/c (4001 on the cosine spacing), taken around the crest of 201 samples only, so the two rows carry the same precision |
 
 **What the side view draws**
 
@@ -1097,7 +1097,7 @@ states it; if it can be seen, the camber line would not lie halfway between the 
 | 1981 | "% chord" · "mm" | unit switch |
 | 1982 | "Thicken" · "Thicken by 0.5 % chord" · "Thicken by 0.5 mm" | button · its tooltip, Section ▾, menu, palette |
 | 1983 | "Thin" · "Thin by 0.5 % chord" · "Thin by 0.5 mm" | the same places |
-| 1984 | "Thickness at <station>: <a> % → <b> % of chord (<m0> → <m1> mm). The Thickness curve changed between <s0> and <s1> mm from the root; the other stations keep their t/c. Max t/c <m> %." | strip |
+| 1984 | "Thickness at <station>: <a> % → <b> % of chord (<m0> → <m1> mm). Max t/c <m> %. The Thickness curve changed between <s0> and <s1> mm from the root; the other stations keep their t/c." | strip; Max t/c stands early, since the strip trims a long report at its end |
 | 1985 | added to 1984: "Station t/c now comes from the Thickness curve, no longer from this section. Moving this section's points no longer changes it." | strip |
 | 1986 | "Station t/c now comes from the Thickness curve. The curve is as it was when this edit began, so the <t> % set at <station> is dropped. Undo steps back to it." After a recovery: "Station t/c now comes from the Thickness curve. The curve is as it was when this edit began." | strip |
 | 1987 | "<station> can't be set to <value>: <stations> could not keep their t/c. Nothing changed. To change them together, finish or cancel this section and edit the Thickness curve." | field, strip |
@@ -1166,7 +1166,7 @@ t/c, as ruled.
 | `CamberLine_SymmetricSection_IsTheChordLine` | within 0.5 px of the chord line |
 | `CamberLine_SectionView_PointsAreCoreSamplesTransformed` | at ×1 and ×2 |
 | `CamberLine_AfterThicknessEdit_HasNotMoved` | the drawn points are equal before and after |
-| `CamberFact_KnownSection_GivesMaximumAndPosition` | an analytic NACA 4-digit camber line: the value within 0.05 % of chord, the place within 0.5 % of chord |
+| `CamberFact_KnownSection_GivesMaximumAndPosition` | an analytic NACA 4-digit camber line: the value within 0.05 % of chord; its crest has a kink of curvature that the import's fit rounds, so the place is checked within 0.5 % of chord on a smooth analytic line |
 | `CamberFact_ZeroAndSign_ReadAsTheProbe` | noise of 1e-10 reads "0.00 %" with no place; a negative camber has a true minus |
 | `CamberFact_CoreRefuses_ReadsUnavailable` | no number, and no line or station outline is drawn |
 | `CamberLine_Toggles_StartOnInSectionOffInSide` | the state at the first open; each toggle changes only its own view |

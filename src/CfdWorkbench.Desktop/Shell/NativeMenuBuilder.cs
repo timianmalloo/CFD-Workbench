@@ -235,6 +235,14 @@ public static class NativeMenuBuilder
             {
                 var added = Item(row);
                 menu.Add(added);
+                // The camber-line rows are check items that follow the controller, whichever control changed them.
+                if (ViewCommands.IsCamberLine(row.Id) && FindHost(window) is { } camberHost)
+                {
+                    added.ToggleType = NativeMenuItemToggleType.CheckBox;
+                    void Check() => added.IsChecked = ViewCommands.IsChecked(row.Id, camberHost.Controller) == true;
+                    Check();
+                    camberHost.Controller.CamberLinesChanged += Check;
+                }
                 // Thicken and Thin name their step in the unit of the thickness field's switch (m12c §11.4.1).
                 if (row.Id is "section.thicken" or "section.thin" && FindHost(window) is { } thicknessHost)
                 {

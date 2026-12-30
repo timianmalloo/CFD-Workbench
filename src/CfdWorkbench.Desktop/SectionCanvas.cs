@@ -11,24 +11,62 @@ using System.Globalization;
 namespace CfdWorkbench.Desktop;
 
 /// <summary>
-/// Core's samples of the section at one station (<see cref="Placement.Sections"/>), taken once for each source and station and never for
-/// a frame: the camber and the thickness that the station outline draws (m12c §11.4.1), on a cosine spacing. Null when Core refuses the
-/// source, and then nothing is drawn from it. 201 samples and not the 4001 of Own t/c: Core solves the camber slope at each sample of each
-/// profile, and 4001 took 1.1 s for a foil with six stations (Debug, 2026-12-30), which every step would wait for.
+/// Core's samples of the authored sections (<see cref="Placement.Sections"/>), taken once for each source and never for a frame: what the
+/// station outline, the camber lines and the Max camber row read (m12c §11.4.1; Ruling 391: no second definition of the camber). Null when
+/// Core refuses the source, and then nothing is drawn from it. 201 samples on the cosine spacing: Core solves the camber slope at each
+/// sample of each profile, and the 4001 of Own t/c took 1.1 s for a foil with six stations (Debug, 2026-12-30), which every step would wait for.
 /// </summary>
 internal static class StationSamples
 {
-    private const int Intervals = 200;
-    private static readonly double[] Abscissae = Enumerable.Range(0, Intervals + 1).Select(index => (1 - Math.Cos(Math.PI * index / Intervals)) / 2).ToArray();
-    // Keyed by the array instance, as the facts memo is: the next step's bytes are a new array and always miss.
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], System.Collections.Concurrent.ConcurrentDictionary<int, SectionSample?>> Memo = new();
+    /// <summary>The section at one station, with the largest camber by magnitude (signed, chord fraction) and its place.</summary>
+    internal sealed record Shape(SectionSample Sample, double MaxCamber, double MaxCamberX);
 
-    internal static SectionSample? Of(byte[] source, int assignment) =>
-        Memo.GetValue(source, static _ => new()).GetOrAdd(assignment, static (index, bytes) =>
+    private const int Intervals = 200, FineSteps = 20;
+    // A coarse sample this close to the largest can hide the true maximum beside it: for a camber line of curvature k the crest rises at most
+    // k·h²/8 between samples (h = 0.8 % of chord), 2e-6 for a 2 % NACA line. A tenth of the shown 0.01 % leaves room for five times that.
+    private const double CrestBand = 1e-5;
+    private static double Abscissa(int fine) => (1 - Math.Cos(Math.PI * fine / (Intervals * FineSteps))) / 2;
+    private static readonly double[] Abscissae = Enumerable.Range(0, Intervals + 1).Select(index => Abscissa(index * FineSteps)).ToArray();
+    // Keyed by the array instance, as the facts memo is: the next step's bytes are a new array and always miss.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], System.Collections.Concurrent.ConcurrentDictionary<int, Shape?>> Shapes = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], StrongBox> Placed = new();
+    private sealed record StrongBox(IReadOnlyList<SectionSample>? Samples);
+
+    internal static Shape? Of(byte[] source, int assignment) =>
+        Shapes.GetValue(source, static _ => new()).GetOrAdd(assignment, static (index, bytes) =>
         {
-            try { return Placement.Sections(bytes, [FoilSource.Parse(bytes).Authored().Assignments[index].Eta], Abscissae, CancellationToken.None)[0]; }
+            try
+            {
+                double eta = FoilSource.Parse(bytes).Authored().Assignments[index].Eta;
+                var sample = Placement.Sections(bytes, [eta], Abscissae, CancellationToken.None)[0];
+                double largest = sample.Camber.Max(Math.Abs);
+                // The crest is found on the spacing of Own t/c, around the coarse crest alone; a tie takes the forward place.
+                var fine = Enumerable.Range(0, Intervals + 1).Where(j => Math.Abs(sample.Camber[j]) >= largest - CrestBand)
+                    .SelectMany(j => Enumerable.Range((j - 1) * FineSteps, 2 * FineSteps + 1)).Where(i => i is >= 0 and <= Intervals * FineSteps).Distinct().Order().Select(Abscissa).ToArray();
+                if (largest < SectionLines.NoCamber) return new(sample, 0, 0);
+                var crest = Placement.Sections(bytes, [eta], fine, CancellationToken.None)[0].Camber;
+                int peak = 0;
+                for (int i = 1; i < fine.Length; i++) if (Math.Abs(crest[i]) > Math.Abs(crest[peak])) peak = i;
+                return new(sample, crest[peak], fine[peak]);
+            }
             catch (ContractError) { return null; }
         }, source);
+
+    /// <summary>Every authored station of the foil in one call, for the side view: <see cref="SectionSample.PlacedCamber"/> is Core's placed line.</summary>
+    internal static IReadOnlyList<SectionSample>? Stations(byte[] source) => Placed.GetValue(source, static bytes =>
+    {
+        try { return new(Placement.Sections(bytes, FoilSource.Parse(bytes).Authored().Assignments.Select(item => item.Eta).ToArray(), Abscissae, CancellationToken.None)); }
+        catch (ContractError) { return new(null); }
+    }).Samples;
+}
+
+/// <summary>The one style of the camber line in both views: a chain line in the ink of the viewport, apart from the solid chord line and outlines.</summary>
+internal static class SectionLines
+{
+    /// <summary>A camber that reads 0.00 % has no sign and no place.</summary>
+    internal const double NoCamber = 5e-5;
+    internal const double FullWidth = 2, Width = 1.5;
+    internal static Pen Camber(IBrush ink, bool full) => new(ink, full ? FullWidth : Width, new DashStyle([8, 2, 2, 2], 0));
 }
 
 public class SectionCanvas : Control
@@ -57,6 +95,8 @@ public class SectionCanvas : Control
     /// <summary>The section at the station's t/c as drawn, upper then lower (m12c §11.4.1): empty when it agrees with the own outline, or while a point moves.</summary>
     public IReadOnlyList<Point[]> DrawnStationOutline { get; private set; } = [];
     public string? StationOutlineLabel { get; private set; }
+    /// <summary>The camber line as drawn (m12c §11.4.1), leading to trailing edge: empty when its toggle is off, or while a point moves.</summary>
+    public IReadOnlyList<Point> DrawnCamberLine { get; private set; } = [];
     public (double X0, double X1)? CrossingInterval { get; private set; }
     /// <summary>Candidate outline; set from a landed preview and drawn above the current section.</summary>
     public ProfileView? PreviewProfile { get; set; }
@@ -542,6 +582,7 @@ public class SectionCanvas : Control
         else { CombScale = 0; CombClippedCount = 0; CombTeeth = []; }
         ReportComb();
         DrawStationOutline(context, mode, station, live);
+        DrawCamberLine(context, mode, station, live);
         // At rest the curves are the Core display samples; during a drag, the same B-spline through the moved control net.
         DrawnCurves = live
             ? [LiveSamples(upper), LiveSamples(lower)]
@@ -630,7 +671,7 @@ public class SectionCanvas : Control
         if (live || Controller?.CurrentProjection is not { } projection) return;
         var facts = Sections.Facts(mode.Draft.Bytes, mode.Draft.Assignment);
         string ratio = Quantity.Typed(facts.StationThicknessRatio * 100);
-        if (ratio == Quantity.Typed(facts.OwnThickness * 100) || StationSamples.Of(mode.Draft.Bytes, mode.Draft.Assignment) is not { } sample) return;
+        if (ratio == Quantity.Typed(facts.OwnThickness * 100) || StationSamples.Of(mode.Draft.Bytes, mode.Draft.Assignment) is not { Sample: var sample }) return;
         Point[] Side(double sign) => Enumerable.Range(0, sample.X.Count)
             .Select(index => ModelToScreen(sample.X[index], sample.Camber[index] + sign * sample.Thickness[index] / 2)).ToArray();
         DrawnStationOutline = [Side(1), Side(-1)];
@@ -643,6 +684,19 @@ public class SectionCanvas : Control
         var peak = DrawnStationOutline[1].MaxBy(point => point.Y);
         double own = ModelToScreen(0, Profile!.LowerCurve.Min(point => point.Y)).Y;
         context.DrawText(label, new Point(peak.X, Math.Max(peak.Y, own) + 6));
+    }
+
+    /// <summary>
+    /// The camber line (m12c §11.4.1): Core's unplaced <see cref="SectionSample.Camber"/>, which the thickness edit keeps. The side view draws
+    /// PlacedCamber, the mean of the two placed surfaces; the two are not the same number bit for bit (Placement.SampleSection).
+    /// simplify: it hides while a point moves, since a live line would need a second camber in the view (Ruling 391 D2). Ceiling: no camber
+    /// feedback during a drag; the comb and the probe stay live. Upgrade when Core can sample for each frame inside the drag budget.
+    /// </summary>
+    private void DrawCamberLine(DrawingContext context, SectionMode mode, IBrush station, bool live)
+    {
+        DrawnCamberLine = !live && Controller!.SectionCamberShown && StationSamples.Of(mode.Draft.Bytes, mode.Draft.Assignment) is { Sample: var sample }
+            ? sample.X.Select((x, index) => ModelToScreen(x, sample.Camber[index])).ToArray() : [];
+        if (DrawnCamberLine.Count > 0) DrawPolyline(context, SectionLines.Camber(ResolveThemeBrush("ViewportInkBrush") ?? station, full: false), DrawnCamberLine);
     }
 
     // Per-bytes projections: a drag frame re-reads none of them (each Sections call re-parses the source).

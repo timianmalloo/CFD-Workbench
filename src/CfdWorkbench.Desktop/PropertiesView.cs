@@ -135,7 +135,8 @@ public sealed record SectionContext(
     IReadOnlyList<(string Station, SectionFacts Facts)> Stations,
     IReadOnlyList<BlendMatch>? Matches = null,
     string? BasisStation = null,
-    bool ThicknessInMillimetres = false)
+    bool ThicknessInMillimetres = false,
+    (double Value, double X)? MaxCamber = null)
 {
     /// <summary>The context of the controller's open section, or null outside the mode.</summary>
     public static SectionContext? Of(WorkbenchController controller)
@@ -154,7 +155,8 @@ public sealed record SectionContext(
         if (matches.FirstOrDefault(item => item.Basis) is { Assignments.Count: > 0 } basis)
             basisStation = string.Join(" and ", basis.Assignments.Select(index => SectionPoints.StationName(projection, index)));
         return new SectionContext(mode, upper, lower, Sections.Facts(bytes, mode.Draft.Assignment),
-            SectionPoints.StationName(projection, mode.Draft.Assignment), stations, matches, basisStation, controller.SectionThicknessInMillimetres);
+            SectionPoints.StationName(projection, mode.Draft.Assignment), stations, matches, basisStation, controller.SectionThicknessInMillimetres,
+            StationSamples.Of(bytes, mode.Draft.Assignment) is { } shape ? (shape.MaxCamber, shape.MaxCamberX) : null);
     }
 }
 
@@ -602,9 +604,9 @@ public static class SectionThickness
     public static string Receipt(StationThicknessChange change, string station, double chordMeters, double halfSpanMeters) =>
         $"{Label(station)}: {Quantity.Typed(change.Before * 100)} % → {Quantity.Typed(change.After * 100)} % of chord " +
         $"({Quantity.TypedLength(change.Before * chordMeters)} → {Quantity.TypedLength(change.After * chordMeters)} mm). " +
-        $"The Thickness curve changed between {Quantity.TypedLength(change.ChangedEtaStart * halfSpanMeters)} and " +
-        $"{Quantity.TypedLength(change.ChangedEtaEnd * halfSpanMeters)} mm from the root; the other stations keep their t/c. " +
-        $"Max t/c {Quantity.MaxThickness(change.MaxThicknessRatio)} %." +
+        // Before the rest: the strip trims a long report at its end, and this is the one summary of a curve the mode does not show.
+        $"Max t/c {Quantity.MaxThickness(change.MaxThicknessRatio)} %. The Thickness curve changed between {Quantity.TypedLength(change.ChangedEtaStart * halfSpanMeters)} and " +
+        $"{Quantity.TypedLength(change.ChangedEtaEnd * halfSpanMeters)} mm from the root; the other stations keep their t/c." +
         (change.IntentChanged ? " Station t/c now comes from the Thickness curve, no longer from this section. " +
             "Moving this section's points no longer changes it." : "");
 
@@ -1568,7 +1570,8 @@ public static class PropertiesView
         var rows = new List<PropertyRow>
         {
             Prose("sec:source", "Source", source),
-            Prose("sec:own", "Own t/c", $"{Quantity.Typed(facts.OwnThickness * 100)} % at {Quantity.Typed(facts.OwnThicknessX * 100)}") with { Unit = "% c" }
+            Prose("sec:own", "Own t/c", $"{Quantity.Typed(facts.OwnThickness * 100)} % at {Quantity.Typed(facts.OwnThicknessX * 100)}") with { Unit = "% c" },
+            CamberRow(section.MaxCamber)
         };
         foreach (var (name, station) in section.Stations)
             rows.Add(name == section.Station ? ThicknessField(section) : new PropertyRow
@@ -1615,6 +1618,12 @@ public static class PropertiesView
             new PropertyGroup("sec-te", "Section", "", true, rows, [], Continues: true)
         ];
     }
+
+    // COPY-1992: signed as the probe signs; no sign and no place when it reads 0.00 %; no number when Core refuses the section.
+    private static PropertyRow CamberRow((double Value, double X)? camber) => camber is not var (value, x)
+        ? Prose("sec:camber", "Max camber", "Unavailable") with { State = RowState.Unavailable }
+        : Quantity.Typed(value * 100) == "0.00" ? Prose("sec:camber", "Max camber", "0.00 %")
+        : Prose("sec:camber", "Max camber", $"{Quantity.Typed(value * 100)} % at {Quantity.Typed(x * 100)}") with { Unit = "% c" };
 
     // The edited station's t/c is the one editable value of the group (m12c §11.4.1): a target, in % of its chord or in mm.
     private static PropertyRow ThicknessField(SectionContext section)
