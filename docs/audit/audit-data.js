@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T00:14:49Z",
+  "generated": "2026-12-30T00:39:07Z",
   "audit": [
     {
       "actor": null,
@@ -58886,6 +58886,33 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB265VPS71SD84Z24HWSVXTB",
+      "shortname": "st-r2e-solve-spec-amendments",
+      "datetime": "2026-12-30T00:39:07Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/st-r2e-solve-spec-amendments into main",
+      "summary": "Ruling 406 D4: table B5 gains row R4, a sweep with an open part, and AC-9.6 walks it; rule 5 says that the study record is the confirmed setup of a sweep, gives the order of the writes and what each failed write leaves, and a start whose draft equals an unfinished study writes no second study; AC-9.45 takes the reading of the design and its two lines become four cases; the criteria stay 60 recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The /solve command must give a grilling experience to set up the OpenFOAM run",
+      "done_when": "The UX Researcher, the Data and Persistence lens and the read of record clear it, and the gate set passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T00:36:49Z",
+      "duration_seconds": 138.0
     }
   ],
   "changes": [
@@ -64844,6 +64871,24 @@ window.AUDIT_DATA = {
       "to": "opus-coord-8w",
       "kind": "ruling",
       "ref": "req-01MB21SAE2HN84VNBDYNBB43F8",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB2508QV2RSTXZP6TD5DY1NS",
+      "ts": "2026-12-30T00:18:35Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB2508QFPRFGEY52DDMQ6DSQ",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB25T0T21CQZSRBBTDAN85EB",
+      "ts": "2026-12-30T00:32:39Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB2508QFPRFGEY52DDMQ6DSQ",
       "session": "fable-owner-8w"
     }
   ]
