@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T06:03:23Z",
+  "generated": "2026-12-30T06:50:48Z",
   "audit": [
     {
       "actor": null,
@@ -59270,6 +59270,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T05:42:22Z",
       "duration_seconds": 1261.0
+    },
+    {
+      "id": "al-01MB2VEDKBF2NASMZFQJW8C1MA",
+      "shortname": "ge-r1-certificate-recount",
+      "datetime": "2026-12-30T06:50:48Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/ge-r1-certificate-recount into main",
+      "summary": "Ruling 406 D1 and the certificate recount design: the certificate counts what one query reads (its rational operations, its curve reads and the maxima of one thread) and no longer every section of the foil, so the limit of six different sections is gone; no shape, tolerance, stored file or hash moves; for 25 of 116 stored certificates one work-count member goes down and no other member moves; the refusal above the work limit stays and fails closed; an older build refuses a project whose current revision has seven sections and changes no file; the node, station and fixed parts of the bound are asserted as exact counts; the row of the import spec that waited for this join is removed recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "An imported foil with more than six different sections can be certified in FoilDSL and is not refused as not mapping",
+      "done_when": "The computational geometry lens and the Data and Persistence lens clear it without a veto, the reader of record passes it after one fix round with every planted fault red at its named assertion, and the full ring passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T06:29:44Z",
+      "duration_seconds": 1264.0
     }
   ],
   "changes": [

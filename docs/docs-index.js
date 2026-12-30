@@ -22572,6 +22572,33 @@ window.DOCS_INDEX = {
       "sourceSha256": "7fee575971400a5c57282d2740357239b227452408469b1d9778003b299d4165"
     },
     {
+      "id": "proof-certificate-recount",
+      "path": "docs/proof/certificate-recount/README.md",
+      "title": "Certificate recount proof: the old and new bound, the next limit, and the older build on the new files",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@track-ge-r1-build",
+      "phase": "implementation",
+      "reviewBy": "2027-01-31",
+      "reviewSuggested": [],
+      "summary": "The bound that a certificate states before and after the recount, measured on lofts of 6 to 24 different sections and on the stored files; the cost of the proof, which is the next limit; and what the build before the recount does with the files that only the new build can write.",
+      "tags": [
+        "certificate",
+        "blend",
+        "operation-bound",
+        "budget",
+        "compatibility"
+      ],
+      "links": [
+        {
+          "to": "design-certificate-operation-recount",
+          "rel": "implements"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "3dd2f1340303ac5d24c2ce6c75fd80b5da9a57db34fa89172ac82cc7163a9645"
+    },
+    {
       "id": "proof-cfd-studio-spikes",
       "path": "docs/proof/cfd-studio-spikes.md",
       "title": "CFD Studio v2 architecture Stage-3 runtime & numerical spike evidence",
@@ -34984,7 +35011,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  e([Erase a note, or erase a rider]) --> cf[Says what goes, and lists what this app cannot reach]\n  cf -->|Cancel| z([Nothing changed])\n  cf -->|Erase| tb[Write the tombstone]\n  tb -->|cannot write| t0([\"Not erased; reason; Try again\"])\n  tb -->|written| hid[Gone from every view at once] --> cp[Rewrite the notes file]\n  cp -->|fails or the app stops| rd([Hidden, still on disk: finishes at the next start, or Finish now])\n  cp -->|ok| pr{Copy in the open project?}\n  pr -->|yes| sv[Save the project to finish]\n  sv -->|not saved| sn([Listed as unfinished until the project is saved])\n  sv -->|saved| bk\n  pr -->|no| bk{Unfinished file beside the project?}\n  bk -->|yes| bd[Names them: Remove them too, or keep] --> done\n  bk -->|no| done([Erased here. Not reached: closed projects until opened, other computers, shared files, git history, the model provider])\n  o([A project is opened]) --> ap[Apply tombstones first] --> nw{New rider notes inside?}\n  nw -->|yes| tk[Take them in, or leave them in the project only]\n  nw -->|no| o1([Open])\n  tk --> o1"
         }
       ],
-      "sourceSha256": "db206e7f5ef62c039e25907e47c6e06d4453820bbf876bd71aab396a91453b56"
+      "sourceSha256": "6ee36c55d13c9a81aad1df1b482ff12e852b4d2e9c2cfbf35ed7d2c37cb260b1"
     },
     {
       "id": "spec-foildsl",
@@ -36599,6 +36626,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-cad-export-measure"
     },
     {
+      "id": "surface-proof-certificate-recount-readme",
+      "path": "docs/proof/certificate-recount/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-certificate-recount"
+    },
+    {
       "id": "surface-proof-codex-sandbox-shell-readme",
       "path": "docs/proof/codex-sandbox-shell/README.html",
       "title": "Readme",
@@ -37006,5 +37041,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "19220bcd37829c77f0edb79aa9438f4d50253e63832ce16aedeb92d253e1e2c2"
+  "graphSha256": "bb0f414f2debcd66b1d9dd7abdfa8d1e63be90ca65329a15ff9f594dd8aa62e9"
 };
