@@ -121,19 +121,26 @@ public static class StudioWave6GrillingAndChartsTests
         WaitStudio(studio.ActiveAdjustment);
         True(studio.ActiveWingGoalSeek is null && studio.StreamEntries[^1].RepairCommand?.EndsWith(" --structured-only", StringComparison.Ordinal) == true,
             studio.StreamEntries[^1].Summary);
+        string[] Applies(WorkbenchController of) => of.ActiveSession.ReadStudioSession()!.AuditEntries!.Where(e => e.Action == "grill.apply").Select(e => e.Outcome).ToArray();
+        True(Applies(controller) is ["refused"] && StudioRecords.ExtractCouncilPriorContext(controller.ActiveSession.ReadStudioSession())!.PriorAppliedRepairs.Count == 0,
+            "A refused Apply is recorded as: " + string.Join(",", Applies(controller)));
         Run(studio, studio.StreamEntries[^1].RepairCommand!);
         True(studio.ActiveWingGoalSeek is not null, "The structured-only choice runs the local screening");
 
+        Run(studio, "/wing brief 90 kg rider, area 600 cm2, span under 950mm, tip chord 3% of root, speeds 10, 14, 18 kn");
+        True(studio.ActiveWingBrief!.EstimatedTaper == 0.28 && studio.StreamEntries[^1].Summary.Contains("55,000"), "Tip Reynolds disclosure");
+
         // A brief of numbers has no words to lose: Apply screens it as before.
+        using var numbers = new WorkbenchController();
+        studio = Seed(numbers);
+        card = studio.FindControl<InfeasibleGrillCard>("StudioInfeasibleGrillCard")!;
         Run(studio, "/wing brief --discipline surf --mass-kg 90 --kit-kg 8 --area-cm2 700 --max-span-m 0.826 --taper 0.25 --speeds-kn 11,15,22");
         Run(studio, "/grill");
         card.CommitChoices();
         WaitStudio(studio.ActiveAdjustment);
-        True(controller.ActiveSession.ReadStudioSession()!.AuditEntries!.Any(e => e.Action == "grill.apply"), "Adjustment audit");
+        True(Applies(numbers) is ["applied"], "Adjustment audit: " + string.Join(",", Applies(numbers)));
         True(!card.IsBusy && studio.ActiveWingGoalSeek is { } report && card.IsVisible == (report.FeasibleCount == 0) &&
             (!card.IsVisible || card.ResidualWarningBand.IsVisible), studio.StreamEntries[^1].Summary);
-        Run(studio, "/wing brief 90 kg rider, area 600 cm2, span under 950mm, tip chord 3% of root, speeds 10, 14, 18 kn");
-        True(studio.ActiveWingBrief!.EstimatedTaper == 0.28 && studio.StreamEntries[^1].Summary.Contains("55,000"), "Tip Reynolds disclosure");
     }
 
     private static void Chart()

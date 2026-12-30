@@ -65,10 +65,114 @@ public static class StudioWingCouncilTests
             CheckShowPacketPreservesRawWaveWingfoilPromptAndGrillOverride);
         DesktopChecks.Check("StudioDesktop_WingCouncil_DesignerTextNeverRunsTheRecipeLoop", CheckDesignerTextNeverRunsRecipeLoop);
         DesktopChecks.Check("StudioDesktop_WingCouncil_RestoredSessionKeepsTheWordsWhole", CheckRestoredSessionKeepsWords);
+        DesktopChecks.Check("StudioDesktop_WingCouncil_NativeConsentNeedsItsOwnApproval", CheckNativeConsentNeedsApproval);
+        foreach (string act in new[] { "/wing run --taper 0.3", "/wing --discipline surf --mass-kg 80 --speeds-kn 9,14,19", "/wing council --discipline surf --mass-kg 80" })
+            DesktopChecks.Check("StudioDesktop_WingCouncil_NumbersKeepTheWords_" + act[1..].Replace(' ', '_'), () => CheckNumbersKeepWords(act));
+        DesktopChecks.Check("StudioDesktop_WingCouncil_NumbersKeepTheWords_brief_and_strategize", CheckBriefByFlagsKeepsWords);
+        foreach (var (name, acts) in RestoredActs)
+            DesktopChecks.Check("StudioDesktop_WingCouncil_RestoredWords_After_" + name, () => CheckRestoredWordsAfter(acts));
     }
 
     private const string WordsBrief = "  Design a downwind wing for an 85 kg rider with 11 kg kit, speeds 10, 16, 22 kn, max span 1050 mm, " +
         "area 1050 cm2.\r\n    Round the leading tip corner.  \r\n";
+
+    private static void CheckNativeConsentNeedsApproval() => InGreenfieldStudio((controller, studio) =>
+    {
+        SeedThreeEvaluatedProviders(controller.Assistant);
+        studio.MultiModelRigorCouncil = new FailedReviewCouncil();
+        studio.IsCouncilSessionAutoApproveEnabled = true;
+        Wait(studio.ExecuteCommandAsync(WordsBrief));
+        StudioDesktopTests.WaitIdle(controller, studio);
+        Require(studio.IsCouncilConsentPending && !studio.GetLogicalDescendants().OfType<CouncilConvergenceCard>().Any(),
+            "A native request was sent without its own approval.");
+    });
+
+    /// <summary>Numbers change the numbers. The words stay, the mode stays, and without a council the choice is offered again.</summary>
+    private static void CheckNumbersKeepWords(string act) => InGreenfieldStudio((controller, studio) =>
+    {
+        Wait(studio.ExecuteCommandAsync("/wing brief " + SlashWords));
+        double load = studio.ActiveWingBrief!.LoadN, taper = studio.ActiveWingBrief.EstimatedTaper;
+        var run = Wait(studio.ExecuteCommandAsync(act));
+        StudioDesktopTests.WaitIdle(controller, studio);
+        string words = JsonSerializer.Serialize(studio.ActiveWingBrief?.RawUserPrompt);
+        Require(controller.Inspection is null && studio.ActiveWingGoalSeek is null,
+            $"{act} ran the recipe loop: words now {words}, outcome {run.CommandKind} {run.ReceiptLine}");
+        Require(studio.ActiveWingBrief?.RawUserPrompt == SlashWords, $"{act} dropped the words: {words}");
+        Require(studio.ActiveWingBrief.LoadN != load || studio.ActiveWingBrief.EstimatedTaper != taper, $"{act} did not change the numbers.");
+        Require(!run.Succeeded && run.RefusalCode is "WING-DESIGNER-TEXT-NEEDS-COUNCIL" && run.RepairCommand == act + " --structured-only", $"{act}: {run}");
+    });
+
+    private static void CheckBriefByFlagsKeepsWords() => InGreenfieldStudio((controller, studio) =>
+    {
+        // The Optimize pane applies a tradeoff with these same three commands.
+        Wait(studio.ExecuteCommandAsync("/wing brief " + SlashWords));
+        Require(Wait(studio.ExecuteCommandAsync("/wing brief --discipline surf --mass-kg 80 --taper 0.4")).Succeeded, "Setup: brief by flags");
+        Require(studio.ActiveWingBrief?.RawUserPrompt == SlashWords && studio.ActiveWingBrief.EstimatedTaper == 0.4,
+            $"/wing brief with flags alone: words now {JsonSerializer.Serialize(studio.ActiveWingBrief?.RawUserPrompt)}");
+        var recipe = Wait(studio.ExecuteCommandAsync("/wing strategize"));
+        Require(recipe.RefusalCode == "WING-DESIGNER-TEXT-NEEDS-COUNCIL" && studio.ActiveWingStrategy is null &&
+            recipe.RepairCommand == "/wing strategize --structured-only", $"/wing strategize set the words aside: {recipe}");
+        Require(Wait(studio.ExecuteCommandAsync(recipe.RepairCommand)).Succeeded && studio.ActiveWingStrategy is not null &&
+            studio.ActiveWingBrief?.RawUserPrompt == SlashWords, "The named choice runs the recipe and keeps the words.");
+        // New words name what they replace.
+        Wait(studio.ExecuteCommandAsync("/wing brief 95kg rider, round the trailing tip corner"));
+        Equal("95kg rider, round the trailing tip corner", studio.ActiveWingBrief?.RawUserPrompt);
+    });
+
+    private const string SlashWords = "90kg rider, span under 940 mm, round the leading tip corner";
+    private const string OtherGoal = "Keep the moustache tip flip";
+    private static readonly (string Name, Action<WorkbenchController, StudioWorkspaceView> Acts)[] RestoredActs =
+    [
+        ("words_by_command", (_, studio) => Wait(studio.ExecuteCommandAsync("/wing brief " + SlashWords))),
+        ("numbers", (_, studio) =>
+        {
+            Wait(studio.ExecuteCommandAsync("/wing brief " + SlashWords));
+            Wait(studio.ExecuteCommandAsync("/wing brief --mass-kg 80"));
+        }),
+        ("a_question", (_, studio) =>
+        {
+            Wait(studio.ExecuteCommandAsync("/wing brief " + SlashWords));
+            Wait(studio.ExecuteCommandAsync("what was the last decision"));
+        }),
+        ("another_goal", (controller, studio) =>
+        {
+            Wait(studio.ExecuteCommandAsync("/wing brief " + SlashWords));
+            Wait(studio.ExecuteCommandAsync("/grill"));
+            StudioDesktopTests.WaitIdle(controller, studio);
+            Need<TextBox>(studio, "GrillGlobalOtherInput").Text = OtherGoal;
+            StudioDesktopTests.WaitIdle(controller, studio);
+            Click(Need<Button>(studio, "GrillApplyRerunButton"));
+            Wait(studio.ActiveAdjustment);
+        })
+    ];
+
+    /// <summary>What the live session holds is what the reopened project holds, whatever came after the words.</summary>
+    private static void CheckRestoredWordsAfter(Action<WorkbenchController, StudioWorkspaceView> acts)
+    {
+        string folder = Directory.CreateTempSubdirectory("cfdw-words-").FullName;
+        try
+        {
+            string path = Path.Combine(folder, "words.cfdw.json");
+            string? live = null;
+            InGreenfieldStudio((controller, studio) =>
+            {
+                Require(Wait(studio.ExecuteCommandAsync("/seed downwind")).Succeeded, "Setup: /seed");
+                acts(controller, studio);
+                StudioDesktopTests.WaitIdle(controller, studio);
+                live = studio.ActiveWingBrief?.RawUserPrompt;
+                Require(live?.StartsWith(SlashWords, StringComparison.Ordinal) == true, $"Setup: the live words are {JsonSerializer.Serialize(live)}");
+                Equal("OK", Wait(controller.SaveAsync(path)).Code);
+            });
+            InGreenfieldStudio((controller, studio) =>
+            {
+                Require(Wait(controller.OpenAsync(path)) is OpenOutcome.Opened, "Setup: reopen");
+                studio.BindController(controller);
+                Require(Wait(studio.ExecuteCommandAsync("/wing brief")).Succeeded, "Setup: /wing brief");
+                Equal(live, studio.ActiveWingBrief?.RawUserPrompt);
+            });
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
 
     private static void CheckDesignerTextNeverRunsRecipeLoop() => InGreenfieldStudio((controller, studio) =>
     {
@@ -856,7 +960,7 @@ public static class StudioWingCouncilTests
             new { seat = seats[seat].SeatId, answer = prediction, foilDsl = "", sourceBlake3 = (string?)null, withheld = false });
         var every = new[] { "open", "collaborate", "disconfirm" }
             .SelectMany(stage => Enumerable.Range(0, seats.Length).Select(i => Reply(stage, i))).Append(Reply("converge", 0)).ToArray();
-        string? words0 = f.Studio.ActiveWingBrief!.RawUserPrompt;
+        foreach (string? words0 in new[] { null, SlashWords })
         foreach (var (state, replies, sentence, ok) in new[]
         {
             ("SourceFailed", Array.Empty<CouncilFact>(), "No valid opening answers. No design was applied.", false),
@@ -871,10 +975,14 @@ public static class StudioWingCouncilTests
             {
                 Facts = [.. replies, RealFact("end", "terminal", "converge", new { outcome = state, stage = "converge" })]
             });
+            if (words0 != null && f.Studio.ActiveWingBrief!.RawUserPrompt != words0)
+                Require(Wait(f.Studio.ExecuteCommandAsync("/wing brief " + words0)).Succeeded, "Setup: a brief with words");
             StudioCommandOutcome? ended = null;
             f.Studio.OnCommandExecuted += Record;
             Wait(f.Studio.ExecuteCommandAsync("/wing council --seed 42"));
             f.WaitIdle();
+            var asked = f.Studio.GetLogicalDescendants().OfType<CouncilConsentCard>().Last().CurrentConsent;
+            Require(asked.Mode == (words0 == null ? CouncilMode.StructuredOnly : CouncilMode.NativeSource), $"{state} was not run in the mode of its brief: {asked.Mode}");
             Click(f.Studio.GetLogicalDescendants().OfType<CouncilConsentCard>().Last().ApproveButton);
             Wait(f.Studio.ActiveCouncilRunTask ?? Task.CompletedTask);
             f.WaitIdle();
