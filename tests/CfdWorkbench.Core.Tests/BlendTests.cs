@@ -118,6 +118,11 @@ internal static class BlendTests
             Equal(true, bothRefused > 0);
             Console.WriteLine($"Blend heap differential: 320 cases, {bothRefused} both refused, worst comparisons/bound {worstRatio.ToString("F3", CultureInfo.InvariantCulture)}, {clock.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture)} ms");
         });
+        Check("Blend_SevenDifferentSections_Certify", () =>
+        {
+            var seven = Geometry.Assess(Prepared(LoftSections(7, 10)));
+            Equal("Certified GEOMETRY-CERTIFIED", seven.Status + " " + seven.Code);
+        });
         Check("Blend_FourDifferingStations_Certify_SevenRefusedByOperations", () =>
         {
             var four = Geometry.Assess(Prepared(DifferingStations(4)));
@@ -234,6 +239,71 @@ internal static class BlendTests
         return Profile("section-" + index.ToString(CultureInfo.InvariantCulture),
             "[(0,0),(.125," + Number(shoulder) + "),(.375," + Number(peak) + "),(.625," + Number(peak) + "),(.875," + Number(shoulder) + "),(1,0)]",
             "[(0,0),(.125," + Number(-shoulder) + "),(.375," + Number(-peak) + "),(.625," + Number(-peak) + "),(.875," + Number(-shoulder) + "),(1,0)]");
+    }
+
+    /// <summary>One section of a made foil: control abscissae and ordinates of both sides over one knot vector of degree 5.</summary>
+    private sealed record MadeSection(double[] Knots, double[] X, double[] Upper, double[] Lower);
+
+    /// <summary>
+    /// The smooth loft of the FoilDSL study (docs/proof/foildsl-expressiveness/fixtures.cs): <paramref name="count"/> different sections
+    /// at even stations. Each side is a polynomial of degree 5 in t = sqrt(x), so its control points are written without a fit.
+    /// </summary>
+    internal static string LoftSections(int count, int points, int channel = 8)
+    {
+        double[] knots = UniformKnots(5, points);
+        var sections = Enumerable.Range(0, count).Select(index =>
+        {
+            double eta = index / (count - 1.0), ease = eta * eta * (3 - 2 * eta), b = 0.2 - 0.6 * eta * eta;
+            double camber = 0.010 + 0.015 * Math.Cos(Math.PI * eta / 2), square = 2 / (3 * (1 - b) + Math.Sqrt(9 * (1 - b) * (1 - b) + 20 * b));
+            double half = (0.12 - 0.03 * ease) / 2 / (Math.Sqrt(square) * (1 - square) * (1 + b * square));
+            return Made(knots, [0, 0, 1, 0, 0, 0], [0, 0, 4 * camber, 0, -4 * camber, 0], [0, half, 0, half * (b - 1), 0, -half * b]);
+        }).ToArray();
+        return MadeFoil(sections, Enumerable.Range(0, count).Select(index => (index / (count - 1.0), index)).ToArray(), channel);
+    }
+
+    /// <summary>Control points of a section whose abscissa, camber and half thickness are polynomials in the curve parameter.</summary>
+    private static MadeSection Made(double[] knots, double[] abscissa, double[] camber, double[] half)
+    {
+        double[] Controls(double[] powers) => Enumerable.Range(0, knots.Length - 6).Select(index =>
+        {
+            // The control point is the polar form of the polynomial at the five knots inside its support.
+            double[] symmetric = [1, 0, 0, 0, 0, 0], choose = [1, 5, 10, 10, 5, 1];
+            foreach (double knot in knots[(index + 1)..(index + 6)])
+                for (int order = 5; order > 0; order--) symmetric[order] += knot * symmetric[order - 1];
+            return Enumerable.Range(0, 6).Sum(order => powers[order] * symmetric[order] / choose[order]);
+        }).ToArray();
+        double[] x = Controls(abscissa), mean = Controls(camber), width = Controls(half);
+        // Closed ends: at x = 1 the sums above meet only up to rounding.
+        (x[^1], mean[^1], width[^1]) = (1, 0, 0);
+        return new(knots, x, mean.Zip(width, (a, b) => a + b).ToArray(), mean.Zip(width, (a, b) => a - b).ToArray());
+    }
+
+    private static double[] UniformKnots(int degree, int points) =>
+        [.. Enumerable.Repeat(0.0, degree + 1), .. Enumerable.Range(1, points - degree - 1).Select(i => i / (double)(points - degree)), .. Enumerable.Repeat(1.0, degree + 1)];
+
+    private static string MadeFoil(MadeSection[] sections, (double Eta, int Section)[] stations, int channel = 8)
+    {
+        static string Number(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+        static string Curve(int degree, double[] knots, IEnumerable<double> x, IEnumerable<double> y) =>
+            "cv { degree " + degree + " knots [" + string.Join(", ", knots.Select(Number)) + "] points [" +
+            string.Join(", ", x.Zip(y, (a, b) => "(" + Number(a) + ", " + Number(b) + ")")) + "] }";
+        static double Ease(double eta) => eta * eta * (3 - 2 * eta);
+        double[] spanwise = UniformKnots(3, channel);
+        double[] etas = Enumerable.Range(0, channel).Select(index => spanwise[(index + 1)..(index + 4)].Sum() / 3).ToArray();
+        // The second point repeats the first ordinate, for a smooth root.
+        string Channel(string name, Func<double, double> value) =>
+            name + " " + Curve(3, spanwise, etas, etas.Select((eta, index) => value(index == 1 ? 0 : eta))) + "\n";
+        var text = new StringBuilder("foildsl \"4.2\"\nfoil \"made\" {\nunits mm\nhalf_span 400 mm\nevaluator \"cfdw-cv\" \"2\"\nsymmetry mirror_y\nplanform {\n");
+        text.Append(Channel("leading", eta => 30 * eta * eta)).Append(Channel("trailing", eta => 150 - 50 * eta * eta)).Append("}\n");
+        text.Append(Channel("dihedral", eta => -20 * eta * eta)).Append(Channel("twist", eta => -2 * Ease(eta))).Append(Channel("thickness", eta => 0.12 - 0.03 * Ease(eta)));
+        text.Append("profiles {\n");
+        for (int index = 0; index < sections.Length; index++)
+            text.Append("profile \"s" + index + "\" {\nupper " + Curve(5, sections[index].Knots, sections[index].X, sections[index].Upper) +
+                "\nlower " + Curve(5, sections[index].Knots, sections[index].X, sections[index].Lower) + "\nclosure closed\n}\n");
+        text.Append("}\nsections {\n");
+        foreach (var (eta, section) in stations)
+            text.Append(eta == 0 ? "at root" : eta == 1 ? "at tip" : "at " + Number(400 * eta) + " mm").Append(" profile \"s" + section + "\"\n");
+        return text.Append("}\ntip open\n}\n").ToString();
     }
     private static string Only(string which) => which == "a"
         ? ReplaceProfiles(ProfileA(), "at root profile \"section-a\" at tip profile \"section-a\"")
