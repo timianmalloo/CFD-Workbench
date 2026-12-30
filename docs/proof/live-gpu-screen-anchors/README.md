@@ -11,7 +11,7 @@ links:
 review-by: "2027-01-31"
 summary: >-
   The critical speed of the Live GPU screen is blended between angles where the panels are solved. With -4, 0 and +6 degrees it read up to
-  23 % low near +3 degrees. With -2.5 and +3 added it reads at most 6 % low on four wings, and no more too safe than before.
+  23 % low near +3 degrees. With -1.5, +1.5 and +3.5 added it reads at most 3.2 % low on four wings, and no more too safe than before.
 ---
 
 # Live GPU screen: the anchor angles
@@ -43,8 +43,8 @@ The best set of each size is the one whose lowest reading is highest.
 | 3 | -4, -1.5, 0, 1.5, 3.5, 6 | 0.968 | 0.972 | 1.000 | 1.029 | 0.965 | 0.967 |
 | 4 | -4, -3.5, -1.5, 0, 1.5, 3.5, 6 | 0.972 | 0.972 | 1.000 | 1.029 | 0.967 | 0.967 |
 
-- **Built: -4, -2.5, 0, +3, +6.** The aim was at most 5 % low from -1 to +5 degrees. Five anchors give 5.9 %.
-- **Six anchors reach the aim:** -4, -1.5, 0, +1.5, +3.5, +6 give 2.8 %.
+- **Built: -4, -1.5, 0, +1.5, +3.5, +6.** The aim was at most 5 % low from -1 to +5 degrees, where a wing cruises. Six anchors give 2.8 %.
+- Five miss the aim, with 5.9 %. Seven gain nothing there.
 - The unsafe side does not move with the choice: 1.000 against 200 panels, and 1.029 against 400, which is the panel count and not the blend.
 
 The time of a geometry change is in the receipt of the round, and is not part of this page.

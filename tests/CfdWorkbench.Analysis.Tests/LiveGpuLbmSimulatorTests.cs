@@ -577,8 +577,8 @@ internal static class LiveGpuLbmSimulatorTests
                     (low, high, highFiner) = (Math.Min(low, ratio), Math.Max(high, ratio), Math.Max(highFiner, Math.Sqrt(finer[i].Solve(angle).CpMin / shown)));
                     if (alpha is >= -1 and <= 5) cruise = Math.Min(cruise, ratio);
                     // The low side, from docs/proof/live-gpu-screen-anchors: a wing cruises between the anchors, and a reading far too low is no help.
-                    if (ratio < 0.94)
-                        wrong.Add(string.Create(CultureInfo.InvariantCulture, $"{name}, {alpha:0} deg, span {etas[i]:0.00}: the critical speed reads {ratio:0.000} of the direct one, less than 0.94"));
+                    if (ratio < 0.965)
+                        wrong.Add(string.Create(CultureInfo.InvariantCulture, $"{name}, {alpha:0} deg, span {etas[i]:0.00}: the critical speed reads {ratio:0.000} of the direct one, less than 0.965"));
                     if (ratio > 1.005)
                         wrong.Add(string.Create(CultureInfo.InvariantCulture, $"{name}, {alpha:0} deg, span {etas[i]:0.00}: min Cp {shown:0.000} against {cp:0.000}, critical speed {ratio:0.000} of the direct one"));
                 }
