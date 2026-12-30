@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T01:02:54Z",
+  "generated": "2026-12-30T01:11:07Z",
   "audit": [
     {
       "actor": null,
@@ -58985,6 +58985,33 @@ window.AUDIT_DATA = {
       "artifacts": [],
       "tags": [],
       "outcome": "success"
+    },
+    {
+      "id": "al-01MB280EG0WAN3F4PQ9SC8D44B",
+      "shortname": "xs-r1e-su2-plan-edits",
+      "datetime": "2026-12-30T01:11:07Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/xs-r1e-su2-plan-edits into main",
+      "summary": "Ruling 406 D3: SX-4 is split into SX-4a (two adjoint runs), a hold, and SX-4b (30 direct runs); option D is a screen with its pass rule, and only the form at the 1b counts may say that a gradient is checked; SX-2 gains one OpenFOAM run on the product mesh, outside the fit; the SX-3 run serves the adjoint only if it met the stop rule of the direct runs; the boxes still sum to 144,000 s under option C, as estimates recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Plan the SU2 work so that it can be taken up in the next round of sessions",
+      "done_when": "The design-optimization lens and the CFD lens clear it, and the gate set passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T01:09:13Z",
+      "duration_seconds": 114.0
     }
   ],
   "changes": [
