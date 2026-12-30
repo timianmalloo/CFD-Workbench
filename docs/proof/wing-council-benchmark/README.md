@@ -393,13 +393,9 @@ row again with 400 and with 800 panels, at the same trimmed angle. B2, B3 and B5
 | B4-light-wind-pump | low-sweep-dock-start | 9.5 | eta 0 | 8.543 | 0.9540 | 0.9575 | 0.9592 | 0.37 | 0.18 | 8.956 |
 | B4-light-wind-pump | low-sweep-dock-start | 13 | eta 0 | 4.562 | 0.7223 | 0.7252 | 0.7267 | 0.41 | 0.19 | 6.317 |
 
-- From 200 to 400 panels the suction rises by 0.36 % to 2.94 %. From 400 to 800 it rises by 0.17 % to 1.35 %.
-- The rise is the largest at the lowest speed of each wing, where the trimmed angle is the largest.
-- No row is near its limit: the lowest ratio of sigma to suction at 200 panels is 3.23, and the rule of Ruling 397 (part D2,
-  R-02b) starts under 1.10.
-- Coarser panels read the suction too low, so a 200-panel margin is slightly too good.
-
-The table shows the governing station only. It does not show that 400 panels are converged: the numerical-verification
-lens decides that. The finer solve near the limit is not built yet.
+- Every row rises: 0.36 to 2.94 % from 200 to 400 panels, 0.17 to 1.35 % from 400 to 800, most at the lowest speed of a wing (angles 4.43 to 6.37 degrees).
+- The observed order in panel count is 0.85 to 1.20 (cosine-spaced nodes). By Richardson the suction is up to 5.3 % low at 200 panels and 2.9 % at 400. 400 panels are not converged.
+- The finer solve is not built. Until then the screen holds only while sigma over suction at 200 panels is 1.10 or more on every flown row. The lowest here is 3.23.
+- The table holds flown rows only. The 0-to-6-degree screen at top speed is another 200-panel solve: past sigma on B1 (−1.436), 0.905 inside on B4.
 
 Reproduce, from the repo root: `dotnet run -c Release docs/proof/wing-council-benchmark/panel-counts.cs`.
