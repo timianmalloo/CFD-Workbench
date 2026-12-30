@@ -32,6 +32,9 @@ internal static class CfdRunLogTests
         Check("RunLog_FinishedAndAbsent_OnlyAgainstTheProjectThatHoldsTheDesign", FinishedAndAbsent);
         Check("RunLog_TwoResumes_OneStarts", TwoResumes);
         Check("RunLog_NoEndedLineWithoutACleanScan_StopLimitSampleAndExitZero", NoEndedWithoutACleanScan);
+        Check("StartGate_ASecondSolve_IsRefusedAndNamesTheFirst", SecondSolveIsRefused);
+        Check("StartGate_AnInterruptedRun_IsLookedForFirst", InterruptedRunBeforeASolve);
+        Check("StartGate_TwoStartsAtOnce_OneStarts", TwoStartsAtOnce);
         Check("RunLog_LastLineCannotBeWritten_TheResultStands", LastLineFails);
         Check("ProcessRunner_OutputFile_HoldsTheOutputBeforeTheProcessEnds", OutputArrivesInTheFile);
     }
@@ -83,6 +86,7 @@ internal static class CfdRunLogTests
         public OrphanScanResult? AfterRun { get; init; }
         public SubstrateCancelResult? AfterStop { get; init; }
         public string? DistroName => inner.DistroName;
+        public string? RunsRoot { get; init; }
         public Task<int?> ReadCoreCountAsync(CancellationToken ct) => inner.ReadCoreCountAsync(ct);
         public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, CancellationToken ct) => inner.StageCaseAsync(model, files, ct);
         public Task<SubstrateStageResult> StageCaseAsync(TypedCaseModel model, IReadOnlyDictionary<string, string> files, IReadOnlyDictionary<string, byte[]> binaryFiles, CancellationToken ct) =>
@@ -525,6 +529,95 @@ internal static class CfdRunLogTests
                 finally { Directory.Delete(root, recursive: true); }
             }
         }
+    }
+
+    /// <summary>FR-212: the first run is another process's; it owns its log, and the second start names it, stages nothing and starts nothing.</summary>
+    private static void SecondSolveIsRefused()
+    {
+        string root = NewRoot();
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var model = CfdRunPipelineTests.BuildSampleModel(session);
+            string first = Folder(root, "first", h => Start(h, Id(), "Race 90"));
+            var fake = Solver(Path.Combine(root, "second"));
+            CfdRunRecord Solve(CfdDistroScan scan) => new CfdCasePipelineService(session, new Watched(fake) { RunsRoot = root }) { GateScan = scan }
+                .ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+            using (var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["--hold-run-log", first]) { RedirectStandardOutput = true, UseShellExecute = false })!)
+            {
+                try
+                {
+                    Equal("held", child.StandardOutput.ReadLine());
+                    var refused = Solve(NoAnswer);
+                    Equal($"CFD-SOLVE-BUSY: Another CFD run goes on: a foil named \"Race 90\" when the run started, started 2026-12-30 14:02 UTC, in {first}. Nothing was started. Wait until it has ended, or stop it.",
+                        refused.Events[^1].Code + ": " + refused.Events[^1].Reason);
+                    Equal(true, !fake.MeshStepExecuted && fake.LastCaseDirectory is null, "nothing was staged or started");
+                }
+                finally { child.Kill(); child.WaitForExit(); }
+            }
+            using (new FileStream(CfdRunLog.PathOf(first), FileMode.Open, FileAccess.Read, FileShare.None))
+                Equal(CfdStartGate.BusyCode, Solve(NoAnswer).Events[^1].Code, "a log that cannot be read");
+            using (new FileStream(Path.Combine(root, CfdStartGate.FileName), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+                Equal("Another start is being checked in this runs folder. Nothing was started. Try again in a minute.", Solve(NoAnswer).Events[^1].Reason, "the gate is held");
+            Equal(false, fake.MeshStepExecuted);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>Ruling 414 D4: a solver can outlive its app, so an interrupted run is looked for in its own distro before another starts.</summary>
+    private static void InterruptedRunBeforeASolve()
+    {
+        string root = NewRoot();
+        try
+        {
+            using var session = CfdRunPipelineTests.OpenDefault();
+            var model = CfdRunPipelineTests.BuildSampleModel(session);
+            Folder(root, "done", h => { Start(h, Id()); h.Ended(h.Judge().Runs[0].RunId, At, "Completed", null); });
+            var asked = new List<string>();
+            (CfdRunRecord Run, bool Started) Solve(string name, CfdDistroScan scan)
+            {
+                var fake = Solver(Path.Combine(root, name));
+                var run = new CfdCasePipelineService(session, new Watched(fake) { RunsRoot = root }) { GateScan = scan }.ExecuteAsync(model, BackendCapability.OpenFoamEsiV2512).GetAwaiter().GetResult().Run;
+                return (run, fake.MeshStepExecuted);
+            }
+            Equal(CfdRunState.Completed, Solve("s1", Distro(asked, 700)).Run.CurrentState, "no interrupted run");
+            Equal(0, asked.Count, "nothing is looked for then");
+            string left = Folder(root, "left", h => Start(h, Id(), "Race 90", "distro-old"));
+            foreach (var (scan, words) in new[] { (Distro(asked, 700), "A process of this run is still alive in the solver's Linux system. Nothing was started."), (NoAnswer, "Whether a process of this run is still alive could not be checked. Nothing was started.") })
+            {
+                var (run, started) = Solve("s2", scan);
+                Equal(CfdStartGate.BusyCode, run.Events[^1].Code);
+                Equal(true, run.Events[^1].Reason!.Contains("\"Race 90\"", StringComparison.Ordinal) && run.Events[^1].Reason!.EndsWith(words, StringComparison.Ordinal), "named, with the reason: " + run.Events[^1].Reason);
+                Equal(false, started, "nothing started");
+            }
+            Equal("distro-old key-left", string.Join(" | ", asked), "in the distro of its start line");
+            Equal(CfdRunState.Completed, Solve("s3", Distro(asked)).Run.CurrentState, "no process of it: the solve starts");
+            Equal(CfdRunLogState.Interrupted, CfdRunLog.Read(left).State, "and the interrupted run is still reported");
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private static void TwoStartsAtOnce()
+    {
+        string root = NewRoot();
+        try
+        {
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            int started = 0;
+            var both = Enumerable.Range(0, 2).Select(i => Task.Run(async () =>
+            {
+                using var session = CfdRunPipelineTests.OpenDefault();
+                var fake = new FakeCfdRunSubstrate(Path.Combine(root, "r" + i), cancelDuringSolve: false, writeValidOutputsOnSolve: true) { HoldSolve = release };
+                var watched = new Watched(fake) { RunsRoot = root, OnStep = r => { if (r.Step == SubstrateStepKind.Solve) Interlocked.Increment(ref started); } };
+                return (await new CfdCasePipelineService(session, watched) { GateScan = NoAnswer }.ExecuteAsync(CfdRunPipelineTests.BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512)).Run;
+            })).ToArray();
+            int refused = Task.WaitAny(both, TimeSpan.FromSeconds(30));
+            Equal(CfdStartGate.BusyCode, refused < 0 ? "neither ended" : both[refused].Result.Events[^1].Code, "one of the two is refused");
+            release.SetResult();
+            Equal(CfdRunState.Completed, both[1 - refused].Result.CurrentState);
+            Equal(1, started, "one solver started");
+        }
+        finally { Directory.Delete(root, recursive: true); }
     }
 
     /// <summary>The wall sample that the velocity sampling reads its boxes from.</summary>

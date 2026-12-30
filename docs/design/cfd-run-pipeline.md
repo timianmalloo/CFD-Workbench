@@ -682,7 +682,11 @@ public interface ICfdRunSubstrate
     mesh digest, on a run that is not `Completed`. The folder is judged at the resume.
   - **No product path calls the resume** (Ruling 416): a checkpoint at a Stop, and its caller, are a round of their own.
 - **App-quit recovery (F7 node `S3`, FR-197):** each case folder has an append-only run log (`CfdRunLog`), and `CfdRunRecovery` reads the logs of a
-  runs root: what was interrupted, by its design, and whether a process of it still lives. No stored `CfdRunRecord` is non-terminal, so the
+  runs root: what was interrupted, by its design, and whether a process of it still lives.
+- **One solve at a time under one runs root (FR-212).** Before staging, every start goes through `CfdStartGate`: a run in flight, a run log that
+  cannot be read, or an interrupted run with a live process or a failed scan ends the start as `Failed` with `CFD-SOLVE-BUSY`, by name. The
+  app, Studio and `cfd-run run` all start through it. Two programs with different runs roots do not see each other (G-07): the refusal has no
+  reach there. The run logs are read by `CfdRunRecovery`. No stored `CfdRunRecord` is non-terminal, so the
   project is not asked. The design is `docs/design/cfd-run-start-record.md`.
 
 - **The app's two cases (2026-12-13).** `CfdCaseRun` is the one path from the app: the root 2D section, or the 3D half wing on the

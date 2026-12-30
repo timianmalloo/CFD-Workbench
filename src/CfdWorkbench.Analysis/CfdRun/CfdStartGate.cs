@@ -1,0 +1,76 @@
+using System.Globalization;
+using CfdWorkbench.Core;
+
+namespace CfdWorkbench.Analysis.CfdRun;
+
+/// <summary>
+/// The gate every start under one runs root goes through, one at a time (FR-212, Ruling 414 D4): it looks for a run that goes on there, and
+/// is held until the new run owns its own log, so two starts never both see an empty root. The file records nothing. Its lock is taken
+/// before a case's, never after. Two different runs roots do not see each other (G-07).
+/// </summary>
+internal sealed class CfdStartGate : IDisposable
+{
+    public const string FileName = "cfdw-start.lock", BusyCode = "CFD-SOLVE-BUSY";
+
+    private const int Tries = 50, Looks = 10;
+    private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(100);
+    private readonly FileStream stream;
+
+    private CfdStartGate(FileStream stream) => this.stream = stream;
+
+    /// <summary>
+    /// The held gate, or a refusal that names what is in the way: a run in flight, a run log that cannot be read, or an interrupted run with a
+    /// process that lives, or that could not be looked for. Nothing is scanned for when no run is interrupted.
+    /// </summary>
+    public static async Task<CfdStartGate> EnterAsync(string runsRoot, CfdDistroScan scan, CancellationToken ct)
+    {
+        Directory.CreateDirectory(runsRoot);
+        var gate = new CfdStartGate(await OpenAsync(Path.Combine(runsRoot, FileName), ct).ConfigureAwait(false));
+        try
+        {
+            foreach (string folder in CfdRunLog.CaseFolders(runsRoot))
+            {
+                var log = CfdRunLog.Read(folder);
+                // An act on the folder (a trim, a close) owns the log for a moment only; a run owns it to its end.
+                for (int look = 1; look < Looks && log.State is CfdRunLogState.InFlight or CfdRunLogState.CannotTell; look++)
+                {
+                    await Task.Delay(Pause, ct).ConfigureAwait(false);
+                    log = CfdRunLog.Read(folder);
+                }
+                if (log.State == CfdRunLogState.InFlight)
+                    throw Busy(log.Runs.LastOrDefault() is { } going
+                        ? string.Format(CultureInfo.InvariantCulture, RunGoesOnFormat, CfdRunRecovery.Design(going), CfdRunRecovery.Time(going), folder)
+                        : string.Format(CultureInfo.InvariantCulture, FolderInUseFormat, folder));
+                if (log.State == CfdRunLogState.CannotTell) throw Busy(string.Format(CultureInfo.InvariantCulture, FolderInUseFormat, folder));
+                if (log.State != CfdRunLogState.Interrupted) continue;
+                foreach (var run in log.Runs.Where(r => r.Interrupted))
+                {
+                    var seen = await CfdRunRecovery.ScanAsync(scan, run, ct).ConfigureAwait(false);
+                    if (!seen.Clean) throw Busy(CfdRunRecovery.InterruptedText(folder, run, seen) + NothingStarted);
+                }
+            }
+            return gate;
+        }
+        catch { gate.Dispose(); throw; }
+    }
+
+    private static async Task<FileStream> OpenAsync(string path, CancellationToken ct)
+    {
+        for (int i = 1; ; i++)
+        {
+            try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1); }
+            catch (IOException) when (i < Tries) { await Task.Delay(Pause, ct).ConfigureAwait(false); }
+            catch (IOException) { throw Busy(AnotherStart); }
+        }
+    }
+
+    private static ContractError Busy(string reason) => new(BusyCode, reason);
+
+    private const string
+        RunGoesOnFormat = "Another CFD run goes on: {0}, started {1}, in {2}. Nothing was started. Wait until it has ended, or stop it.",   // COPY-2032
+        FolderInUseFormat = "The run log in {0} is in use or cannot be read, so a run may go on there. Nothing was started.",               // COPY-2033
+        NothingStarted = " Nothing was started.",                                                                                          // COPY-2034, after COPY-2017 to 2019
+        AnotherStart = "Another start is being checked in this runs folder. Nothing was started. Try again in a minute.";                    // COPY-2035
+
+    public void Dispose() => stream.Dispose();
+}

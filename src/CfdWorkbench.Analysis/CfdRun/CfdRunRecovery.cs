@@ -127,15 +127,15 @@ public static class CfdRunRecovery
         catch (Exception e) when (e is not OperationCanceledException) { return new OrphanScanResult(run.RunKey, [], ScanFailed: true); }
     }
 
-    private static string InterruptedText(string folder, CfdLoggedRun run, OrphanScanResult scan) =>
+    internal static string InterruptedText(string folder, CfdLoggedRun run, OrphanScanResult scan) =>
         (run.UnconfirmedStep is { } step
             ? string.Format(CultureInfo.InvariantCulture, UnconfirmedFormat, Design(run), Time(run), step, folder)
             : string.Format(CultureInfo.InvariantCulture, InterruptedFormat, Design(run), Time(run), folder))
         + (scan.ScanFailed ? SolverUnknown : scan.Clean ? "" : SolverStillLives);
 
-    private static string Design(CfdLoggedRun run) => run.DesignName is { Length: > 0 } name ? string.Format(CultureInfo.InvariantCulture, NamedFormat, name) : NoName;
+    internal static string Design(CfdLoggedRun run) => run.DesignName is { Length: > 0 } name ? string.Format(CultureInfo.InvariantCulture, NamedFormat, name) : NoName;
 
-    private static string Time(CfdLoggedRun run) => run.StartedAtUtc.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
+    internal static string Time(CfdLoggedRun run) => run.StartedAtUtc.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
 
     private const string
         NamedFormat = "a foil named \"{0}\" when the run started", NoName = "a foil with no name",                                                                                        // COPY-2016

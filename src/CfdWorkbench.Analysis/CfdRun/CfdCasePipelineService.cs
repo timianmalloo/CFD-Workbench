@@ -40,6 +40,12 @@ public sealed class CfdCasePipelineService
     private string lastStep = "";
     private OrphanScanResult? scanAfterLastStep;
 
+    /// <summary>Held from the look for another run until this run owns its log (FR-212).</summary>
+    private CfdStartGate? startGate;
+
+    /// <summary>How the gate looks for the processes of an interrupted run; a check replaces it.</summary>
+    internal CfdDistroScan? GateScan { get; init; }
+
     /// <summary>How a line of the run log is written; a check replaces it to make the write or the flush fail.</summary>
     internal Action<FileStream, byte[]>? RunLogWrite { get; init; }
 
@@ -162,6 +168,7 @@ public sealed class CfdCasePipelineService
         try { return await run(); }
         finally
         {
+            LeaveGate();
             if (runLog is { } hold)
             {
                 runLog = null;
@@ -169,6 +176,19 @@ public sealed class CfdCasePipelineService
                 hold.Dispose();
             }
         }
+    }
+
+    /// <summary>Goes through the gate of the runs root, where the substrate has one. Throws <see cref="CfdStartGate.BusyCode"/> when a run is in the way.</summary>
+    private async Task EnterGateAsync(CancellationToken ct)
+    {
+        if (substrate.RunsRoot is not { } root) return;
+        startGate = await Task.Run(() => CfdStartGate.EnterAsync(root, GateScan ?? CfdRunRecovery.DistroScan(root), ct), CancellationToken.None);
+    }
+
+    private void LeaveGate()
+    {
+        startGate?.Dispose();
+        startGate = null;
     }
 
     /// <summary>
@@ -217,6 +237,7 @@ public sealed class CfdCasePipelineService
                 catch { hold.Dispose(); throw; }
                 runLog = hold;
             }, CancellationToken.None);
+            LeaveGate();
             return null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ContractError)
@@ -355,6 +376,15 @@ public sealed class CfdCasePipelineService
             }
         }
 
+        // FR-212: one solve at a time under one runs root, whatever program starts it.
+        try { await EnterGateAsync(ct); }
+        catch (ContractError busy)
+        {
+            events = CfdRunStateMachine.TransitionToFailed(events, clock.GetUtcNow(), busy.Code, busy.Reason!);
+            return PersistTerminal(runId, priorRunId, experimentId, caseIndex, runKey, caseModelHash, meshHash, model,
+                null, null, new CfdRunResources(null, 0, 0, null, null), null, events, [], null);
+        }
+
         var stage = await Task.Run(() => substrate.StageCaseAsync(model, files, geometry, ct), CancellationToken.None);   // it flushes every file to disk
         if (!stage.Succeeded)
         {
@@ -476,9 +506,14 @@ public sealed class CfdCasePipelineService
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(priorRun);
-        // The folder's log first, so that of two resumes one goes on: then every check, then the start line, then the solver.
-        using var held = await Task.Run(() => TakeForResume(caseDirectory), CancellationToken.None);
-        return await LoggedAsync(() => ResumeRunAsync(model, priorRun, caseDirectory, held, ct));
+        // The gate of the runs root, then the folder's log, so that of two resumes one goes on: then every check, then the start line, then the solver.
+        return await LoggedAsync(async () =>
+        {
+            await EnterGateAsync(ct);
+            using var held = await Task.Run(() => TakeForResume(caseDirectory), CancellationToken.None);
+            try { return await ResumeRunAsync(model, priorRun, caseDirectory, held, ct); }
+            finally { if (runLog is { } kept && sealedRun is { } record) { runLog = null; await EndRunLogAsync(kept, record); } }
+        });
     }
 
     /// <summary>The hold on a folder's log for a resume; null when the folder has no log yet. Refuses a folder whose runs are not all over, or whose log takes no line.</summary>

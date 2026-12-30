@@ -112,6 +112,9 @@ public interface ICfdRunSubstrate
 
     /// <summary>The distro the steps run in, which the start line of a run records; null for a substrate that has none.</summary>
     string? DistroName => null;
+
+    /// <summary>The folder under which only one run may go on (FR-212); null for a substrate that solves nothing.</summary>
+    string? RunsRoot => null;
 }
 
 /// <summary>
@@ -135,6 +138,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     private readonly SetupOs hostOs;
     private readonly string appDataRoot;
     private readonly string activationPathOrDistro;
+    private readonly string runsRoot;
     /// <summary>The runs whose stopped step already took a TERM, so the cancel that follows goes on to the wait and the scan.</summary>
     private readonly ConcurrentDictionary<string, bool> termTaken = new(StringComparer.Ordinal);
 
@@ -142,9 +146,11 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         string appDataRoot,
         IProcessRunner? processRunner = null,
         SetupOs? hostOs = null,
-        string? activationPathOrDistro = null)
+        string? activationPathOrDistro = null,
+        string? runsRoot = null)
     {
         this.appDataRoot = appDataRoot;
+        this.runsRoot = runsRoot ?? appDataRoot;
         // In an armed test harness with no live opt-in, the real runner refuses every process (RealSolverGuard, Ruling 345 item 6).
         this.processRunner = processRunner ?? RealSolverGuard.Runner();
         launcher = new SolverLauncher(appDataRoot, this.processRunner);
@@ -594,6 +600,8 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     public Task<OrphanScanResult> ScanEndedRunAsync(string runKey, CancellationToken ct) => ScanOrphansAsync(runKey, StopCallLimit, ct);
 
     public string? DistroName => activationPathOrDistro;
+
+    public string? RunsRoot => runsRoot;
 
     /// <summary>The scan with a call limit of its own. Only a Stop has one: a recovery scan may meet a distro that is starting cold.</summary>
     private async Task<OrphanScanResult> ScanOrphansAsync(string runKey, TimeSpan? limit, CancellationToken ct)
