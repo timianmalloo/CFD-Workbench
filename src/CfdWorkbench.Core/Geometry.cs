@@ -11,8 +11,14 @@ public sealed record EnclosedOrdinate(double Lower, double Upper);
 public sealed record SectionEnclosure(EnclosedOrdinate Upper, EnclosedOrdinate Lower);
 public sealed record PlacedPointEnclosure(EnclosedOrdinate X, EnclosedOrdinate Y, EnclosedOrdinate Z);
 public sealed record QuerySpanBound(string Curve, int Span, int Degree, int CommonDenominatorBits, int RefinedNumeratorBits, int RefinedDenominatorBits);
+/// <param name="RationalOperationsUpper">The most rational operations of one point query, whatever its place: the fixed part, the walk
+/// over the stations, the five shared curves, and the dearest pair of neighbouring stations with its blend. It is not a sum over all
+/// sections of the foil, as it was before the recount (docs/design/certificate-operation-recount.md); <paramref name="Algorithm"/> did not
+/// step with that change, because no stored file holds this record.</param>
+/// <param name="Sections">The sections of that dearest pair, by their names in the source and from root to tip: two, or one when no
+/// stretch blends.</param>
 public sealed record QueryFeasibilityWitness(string Algorithm, int RationalBitLimit, int MaximumIntermediateBits, long RationalOperationsUpper,
-    int InverseDepth, int AngleGridBits, IReadOnlyList<QuerySpanBound> Spans, string MaximumBitPath);
+    int InverseDepth, int AngleGridBits, IReadOnlyList<QuerySpanBound> Spans, string MaximumBitPath, IReadOnlyList<string> Sections);
 
 /// <summary>Authority-produced enclosure; source parsing alone cannot construct it.</summary>
 public sealed class GeometryCertificate
@@ -72,6 +78,9 @@ internal sealed class CertifiedProfile
 }
 
 internal readonly record struct BlendStation(Rational Eta, int Profile);
+
+/// <summary>The sections that a query between two neighbouring stations reads: two when they differ, else the left one alone.</summary>
+internal readonly record struct SectionRead(CertifiedProfile Left, string LeftName, CertifiedProfile? Right, string? RightName);
 
 public sealed class GeometryAssessment
 {
@@ -409,18 +418,20 @@ public static class Geometry
             var stations = definition.Assignments.Select(item => new BlendStation(Rational.From(item.Eta), item.Profile)).ToArray();
             bool distinct = false;
             int spanCount = 1, degree = 5;
+            var reads = new List<SectionRead>();
             for (int index = 0; index + 1 < stations.Length; index++)
             {
                 var left = certified[stations[index].Profile];
                 var right = certified[stations[index + 1].Profile];
-                if (SameGeometry(spans, left, right)) continue;
-                distinct = true;
                 string leftName = definition.Profiles[stations[index].Profile].Name;
+                if (SameGeometry(spans, left, right)) { reads.Add(new(left, leftName, null, null)); continue; }
+                distinct = true;
                 string rightName = definition.Profiles[stations[index + 1].Profile].Name;
                 Require(SharedAbscissa(left.Difference, right.Difference),
                     "Profile '" + rightName + "' abscissae differ from neighbouring profile '" + leftName + "'.", GeometryStatus.Unsupported);
                 spanCount = Math.Max(spanCount, Math.Max(left.Difference.Length, right.Difference.Length));
                 degree = left.Difference[0].Y.Length - 1;
+                reads.Add(new(left, leftName, right, rightName));
             }
             int blendNodes = Math.Max(BlendNodes, BlendDepth * spanCount);
             if (distinct)
@@ -446,7 +457,7 @@ public static class Geometry
                 ? BlendPlacementWidth(spans, certified, definition.HalfSpan, watch)
                 : PlacementWidth(spans, rootProfile, root.Maximum.Lower, root.Maximum.Upper, definition.HalfSpan, watch);
             var feasibility = QueryFeasibility.Prove(spans, rootProfile, root.Maximum.Lower, root.Maximum.Upper, definition.HalfSpan, watch,
-                distinct, distinct ? blendNodes : 0, distinct ? certified.Select(item => item.Maximum.Lower).ToArray() : null, spanCount, degree);
+                reads, stations.Length, distinct, distinct ? blendNodes : 0, distinct ? certified.Select(item => item.Maximum.Lower).ToArray() : null);
             var witnesses = spans.SelectMany(pair => pair.Value.Select(span => Witness(pair.Key, span))).ToList();
             foreach (var profile in certified)
                 witnesses.AddRange(profile.Difference.Select(span => Witness("profile-separation", span)));
@@ -730,15 +741,27 @@ internal sealed class QueryFeasibility
     // Two Maximum calls per query: 32 split/tolerance operations per node, plus bounded heap comparisons.
     internal static long BlendOperations(int nodes, int spans, int degree) => 64L * nodes + 2L * MaximumComparisons(nodes, spans, degree);
 
+    // Fixed interval placement, 16 Taylor steps, conversions and comparisons, and the walk over the stations: one conversion of each
+    // station and two brackets of two steps. The flat part covers 512 stations beside 64 shared spans.
+    internal static long FixedOperations(int stations) => 10000 + 5L * Math.Max(0, stations - 512);
+
+    // The sides of the sections that are read, their blend, and the comparison and the scaled sums of the spans above the flat part's 64.
+    internal static long ReadOperations(SectionRead read, int blendNodes)
+    {
+        int count = Math.Max(read.Left.Difference.Length, read.Right?.Difference.Length ?? 0), degree = read.Left.Difference[0].Y.Length - 1;
+        long sides = 2 * CurveOperations(count, degree) + 64L * Math.Max(0, count - 64);
+        return read.Right is null ? sides : sides + 2 * CurveOperations(count, degree) + BlendOperations(blendNodes, count, degree);
+    }
+
     internal static QueryFeasibilityWitness Prove(Dictionary<string, PolynomialSpan[]> spans, ProfileDefinition profile,
-        Rational maximumLower, Rational maximumUpper, double halfSpan, ProofBudget watch, bool blend = false, int blendNodes = 0, Rational[]? profileMaxima = null,
-        int blendSpans = 0, int blendDegree = 0)
+        Rational maximumLower, Rational maximumUpper, double halfSpan, ProofBudget watch, IReadOnlyList<SectionRead> reads, int stations,
+        bool blend = false, int blendNodes = 0, Rational[]? profileMaxima = null)
     {
         var proof = new QueryFeasibility();
         var bounds = new Dictionary<string, Size>();
         var bases = new Dictionary<string, Size>();
         var witnesses = new List<QuerySpanBound>();
-        long operations = 10000; // fixed interval placement, 16 Taylor steps, conversions and comparisons
+        long operations = FixedOperations(stations);
         Size query = proof.Track(new(54, 1076), "finite-binary64-domain-input");
         var tolerance = Rational.From(1e-14);
         var profileTolerance = maximumLower < 1 ? tolerance * maximumLower : tolerance;
@@ -783,9 +806,12 @@ internal sealed class QueryFeasibility
                 witnesses.Add(new(pair.Key, index, degree, Bits(common), refined.N, refined.D));
             }
             bounds.Add(pair.Key, combined);
-            operations += CurveOperations(pair.Value.Length, pair.Value[0].Y.Length - 1);
+            // Every query reads the shared curves. It reads the sides of one pair of neighbouring stations at most.
+            if (!pair.Key.StartsWith("profile:", StringComparison.Ordinal)) operations += CurveOperations(pair.Value.Length, pair.Value[0].Y.Length - 1);
         }
-        if (blend) operations += BlendOperations(blendNodes, blendSpans, blendDegree);
+        // The dearest read; on a tie the first from the root, so the witness is the same on every machine.
+        var dearest = reads.MaxBy(read => ReadOperations(read, blendNodes));
+        operations += ReadOperations(dearest, blendNodes);
         Geometry.Require(operations <= 1000000, "All-query operation bound exceeds one million.", GeometryStatus.NotAssessed, Geometry.OperationBoundCode);
         Size half = new(1, 2);
         var up = bounds[profile.Upper.Path]; var lo = bounds[profile.Lower.Path];
@@ -842,7 +868,8 @@ internal sealed class QueryFeasibility
         proof.Conversion(proof.Multiply(proof.Multiply(proof.Actual(Rational.From(halfSpan), "half-span"), query, "placed-Y"), new(2, 1), "port-sign"), "placed-Y");
         watch.Check();
         return new("common-denominator-dyadic-128/taylor-grid-64/v1", 32768, proof.maximum, operations, 128, PlacementRule.AngleGridBits,
-            Array.AsReadOnly(witnesses.ToArray()), proof.maximumPath);
+            Array.AsReadOnly(witnesses.ToArray()), proof.maximumPath,
+            Array.AsReadOnly(dearest.RightName is { } right ? new[] { dearest.LeftName, right } : [dearest.LeftName]));
     }
 }
 

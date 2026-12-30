@@ -123,6 +123,123 @@ internal static class BlendTests
             var seven = Geometry.Assess(Prepared(LoftSections(7, 10)));
             Equal("Certified GEOMETRY-CERTIFIED", seven.Status + " " + seven.Code);
         });
+        Check("Blend_WorstRead_BoundAndSectionNames", () =>
+        {
+            // One blending stretch among stretches of one section: at the root, in the middle, at the tip, and with the names turned round.
+            const long two = 487_922;
+            foreach (var (first, second) in new[] { ("section-a", "section-b"), ("section-b", "section-a") })
+                foreach (int split in new[] { 0, 1, 2 })
+                {
+                    string[] at = ["at root", "at 30 %", "at 60 %", "at tip"];
+                    string stations = string.Join(" ", at.Select((place, index) => place + " profile \"" + (index <= split ? first : second) + "\""));
+                    var witness = Geometry.Assess(Prepared(ReplaceProfiles(ProfileA() + ProfileB(), stations))).Certificate!.QueryFeasibility;
+                    Equal(two, witness.RationalOperationsUpper, stations);
+                    Equal(first + " " + second, string.Join(' ', witness.Sections), stations);
+                }
+            Equal("section-a", string.Join(' ', Geometry.Assess(Prepared(Only("a"))).Certificate!.QueryFeasibility.Sections));
+
+            // Reads of different span counts, which no source gives: the dearest one counts, wherever it stands.
+            var (small, large) = (Prepared(LoftSections(2, 10)), Prepared(LoftSections(2, 32)));
+            var (ten, many) = (Geometry.Assess(small).Certificate!, Geometry.Assess(large).Certificate!);
+            var spans = many.Spans.ToDictionary();
+            CertifiedProfile Renamed(CertifiedProfile profile)
+            {
+                foreach (string path in new[] { profile.UpperPath, profile.LowerPath }) spans["profile:small-" + path["profile:".Length..]] = ten.Spans[path];
+                return new("profile:small-" + profile.UpperPath["profile:".Length..], "profile:small-" + profile.LowerPath["profile:".Length..], profile.Maximum, profile.Difference, profile.Nodes);
+            }
+            SectionRead dear = new(many.Profiles[0], "dear-1", many.Profiles[1], "dear-2"), cheap = new(Renamed(ten.Profiles[0]), "cheap-1", Renamed(ten.Profiles[1]), "cheap-2"),
+                lone = new(many.Profiles[0], "lone", null, null);
+            foreach (var reads in new[] { new[] { dear, cheap, lone }, [cheap, dear, lone], [lone, cheap, dear] })
+            {
+                var root = many.Profiles[0].Maximum;
+                var witness = QueryFeasibility.Prove(spans, large.Definition!.Profiles[0], root.Lower, root.Upper, 0.4, new ProofBudget(), reads, 4,
+                    true, many.BlendNodeBudget, many.Profiles.Select(profile => profile.Maximum.Lower).ToArray());
+                Equal("dear-1 dear-2", string.Join(' ', witness.Sections));
+                Equal(many.QueryFeasibility.RationalOperationsUpper, witness.RationalOperationsUpper);
+            }
+        });
+        Check("Blend_RealOperations_TwelveSections_WithinBound", () =>
+        {
+            string rounded = Encoding.UTF8.GetString(FoilSource.PatchCorners(Encoding.UTF8.GetBytes(LoftSections(12, 32, 16)), new TipCorners(0.005, 0.005, false)));
+            foreach (var (name, source, bound) in new[] { ("12 sections, 10 points", LoftSections(12, 10), 488_210L),
+                ("12 sections, 32 points, 16 channel points, rounded corners", rounded, 724_162L), ("62 shared spans", ManySpans(7), 982_420L) })
+            {
+                var parsed = Prepared(source);
+                var assessment = Geometry.Assess(parsed);
+                var certificate = assessment.Certificate ?? throw new InvalidOperationException(name + ": " + assessment.Code + " " + assessment.Reason);
+                long upper = certificate.QueryFeasibility.RationalOperationsUpper;
+                double[] stations = parsed.Definition!.Assignments.Select(item => item.Eta).ToArray();
+                double[] etas = [.. stations, .. stations.Zip(stations.Skip(1), (a, b) => (a + b) / 2),
+                    .. stations.Where(eta => eta > 0).Select(Math.BitDecrement), .. stations.Where(eta => eta < 1).Select(Math.BitIncrement)];
+                double[] places = [0, 0.013, 0.37, 0.81, 1];
+                // The counters belong to one thread, and one query stays on one. Each eta takes both surfaces on both sides over its five places.
+                var queries = etas.SelectMany((eta, row) => places.Select((x, column) => (Eta: eta, X: x, Turn: row + column))).AsParallel().Select(query =>
+                {
+                    long operations = Rational.Operations, enclosures = Bernstein.Enclosures, maxima = Bernstein.Maxima;
+                    _ = Geometry.PointAt(certificate, query.Eta, query.X, query.Turn % 2 == 0, query.Turn / 2 % 2 == 0);
+                    return (query.Eta, Operations: Rational.Operations - operations, Reads: Bernstein.Enclosures - enclosures, Maxima: Bernstein.Maxima - maxima);
+                }).ToArray();
+                long worst = queries.Max(query => query.Operations), reads = queries.Max(query => query.Reads);
+                foreach (var query in queries) Equal(stations.Contains(query.Eta) ? 0L : 2L, query.Maxima, name + ": maxima at eta " + query.Eta);
+                Console.WriteLine(FormattableString.Invariant($"MEASURE real_operations \"{name}\" queries={queries.Length} worst={worst} bound={upper} ratio={(double)worst / upper:F4} proof_work={assessment.ProofWork}"));
+                Equal(true, worst <= upper, $"{name}: {worst} operations against a bound of {upper}");
+                Equal(5L + 2 * certificate.QueryFeasibility.Sections.Count, reads, name + ": curves that one query reads");
+                Equal(bound, upper, name);
+            }
+        });
+        Check("Blend_RealOperations_StationTerm_HoldsAtTheTip", () =>
+        {
+            // The same foil with 3 and with 4,096 stations: the last stretch is the only one that blends, and the query lies in it.
+            double[] knots = UniformKnots(5, 10);
+            MadeSection[] sections = [Made(knots, [0, 0, 1, 0, 0, 0], new double[6], [0, 0.12, 0, -0.12, 0, 0]), Made(knots, [0, 0, 1, 0, 0, 0], new double[6], [0, 0.1, 0, -0.1, 0, 0])];
+            long Spent(int count)
+            {
+                var stations = Enumerable.Range(0, count - 1).Select(index => (0.9 * index / (count - 2), 0)).Append((1.0, 1)).ToArray();
+                var certificate = Geometry.Assess(Prepared(MadeFoil(sections, stations))).Certificate!;
+                Equal(QueryFeasibility.FixedOperations(count) - QueryFeasibility.FixedOperations(3),
+                    certificate.QueryFeasibility.RationalOperationsUpper - 488_210);
+                long before = Rational.Operations;
+                _ = Geometry.PointAt(certificate, 0.95, 0.37, true);
+                return Rational.Operations - before;
+            }
+            long added = Spent(4096) - Spent(3), each = QueryFeasibility.FixedOperations(4096) - QueryFeasibility.FixedOperations(4095);
+            Console.WriteLine($"MEASURE station_term added={added} stations=4093 each={each}");
+            Equal(true, added <= 4093 * each, $"4,093 stations more cost {added} operations against {4093 * each}");
+        });
+        Check("Blend_RealOperations_SpanTerm_HoldsWithoutABlend", () =>
+        {
+            // Two definitions of one shape above 64 spans. No source gives them, because the shared spacing is refined in binary64.
+            var parsed = Prepared(LoftSections(2, 10));
+            var made = Geometry.Assess(parsed).Certificate!;
+            (long Spent, long Flat) At(int count)
+            {
+                var spans = made.Spans.ToDictionary();
+                var profiles = made.Profiles.Select(profile =>
+                {
+                    var upper = Arch(count, 5);
+                    spans[profile.UpperPath] = upper;
+                    spans[profile.LowerPath] = upper.Select(span => span with { Y = span.Y.Select(value => 0 - value).ToArray() }).ToArray();
+                    return new CertifiedProfile(profile.UpperPath, profile.LowerPath, RationalInterval.Point((Rational)1 / 2),
+                        upper.Select(span => span with { Y = span.Y.Select(value => 2 * value).ToArray() }).ToArray(), 0);
+                }).ToArray();
+                Rational half = (Rational)1 / 2;
+                var witness = QueryFeasibility.Prove(spans, parsed.Definition!.Profiles[0], half, half, 0.4, new ProofBudget(), [new(profiles[0], "s0", null, null)], 2);
+                var certificate = new GeometryCertificate("", "", half, half, [], 0, spans, 0.4, half, witness, profiles, made.Stations, 0);
+                long before = Rational.Operations;
+                _ = Geometry.PointAt(certificate, 0.5, 0.999, true);
+                long spent = Rational.Operations - before;
+                long curves = 2 * QueryFeasibility.CurveOperations(count, 5) + spans.Where(pair => !pair.Key.StartsWith("profile:", StringComparison.Ordinal))
+                    .Sum(pair => QueryFeasibility.CurveOperations(pair.Value.Length, 3));
+                long flat = witness.RationalOperationsUpper - curves;
+                Console.WriteLine($"MEASURE span_term spans={count} operations={spent} bound={witness.RationalOperationsUpper} flat={flat}");
+                // Placement, angle and conversions; 28 comparisons of each span; five units for each of 512 stations.
+                Equal(true, flat >= 479 + 28 * count + 5 * 512, $"{count} spans: the flat part of {flat} does not cover {479 + 28 * count + 5 * 512}");
+                return (spent, flat);
+            }
+            var (few, more) = (At(65), At(300));
+            long added = more.Spent - few.Spent, allowed = more.Flat - few.Flat + 2 * (QueryFeasibility.CurveOperations(300, 5) - QueryFeasibility.CurveOperations(65, 5));
+            Equal(true, added <= allowed, $"235 spans more cost {added} operations against {allowed}");
+        });
         Check("Blend_RealOperations_CurveTerm_HoldsAtFullDepth", () =>
         {
             foreach (int degree in new[] { 3, 5 })
@@ -155,19 +272,27 @@ internal static class BlendTests
             Equal(true, 2 * spent <= term, $"two maxima of {nodes} nodes: {2 * spent} operations against a term of {term}");
             Equal(true, comparisons <= allowed, $"{comparisons} comparisons against {allowed}");
         });
-        Check("Blend_FourDifferingStations_Certify_SevenRefusedByOperations", () =>
+        Check("Blend_FourDifferingStations_Certify", () =>
         {
             var four = Geometry.Assess(Prepared(DifferingStations(4)));
             Equal(GeometryStatus.Certified, four.Status);
-            Equal(true, four.Certificate!.QueryFeasibility.RationalOperationsUpper <= 1_000_000);
             string fixture = Path.Combine(PlacementTests.RepoRoot(), "docs", "proof", "blend-certificate-heap", "fixtures", "C-4st-s27-c120.foil");
             var atCeiling = Geometry.Assess(Prepared(File.ReadAllText(fixture)));
             Equal(GeometryStatus.Certified, atCeiling.Status);
             Equal(48 * 27, atCeiling.Certificate!.BlendNodeBudget);
-            Equal(925_354L, atCeiling.Certificate.QueryFeasibility.RationalOperationsUpper);
-            var seven = Geometry.Assess(Prepared(DifferingStations(7)));
-            Equal(GeometryStatus.NotAssessed, seven.Status);
-            Equal(Geometry.OperationBoundCode, seven.Code);
+            Equal(670_538L, atCeiling.Certificate.QueryFeasibility.RationalOperationsUpper);
+        });
+        Check("Blend_SixtySevenSharedSpans_RefusedByOperations", () =>
+        {
+            // Mixed spacings: each anchor of each other section adds a span to the shared one, and a query pays for all of them.
+            var parsed = Prepared(ManySpans(8));
+            var copies = Compatible.Of(parsed.Definition!);
+            Equal(67, copies.SharedSpans, copies.FailureReason ?? "shared spans");
+            var refused = Geometry.Assess(parsed);
+            Console.WriteLine($"MEASURE span_refusal spans=67 proof_work={refused.ProofWork}");
+            // No edit shows this refusal: past 27 shared spans the span ceiling refuses the step before the assessment
+            // (SectionStep_AnchorPastSpanCeiling_RefusedEarly), and at 27 no bound reaches the limit.
+            Equal("NotAssessed GEOMETRY-QUERY-OPERATIONS All-query operation bound exceeds one million.", refused.Status + " " + refused.Code + " " + refused.Reason);
         });
         Check("Blend_MakeUniqueThreeDiffering_DraftCertifies", () =>
         {
@@ -279,7 +404,7 @@ internal static class BlendTests
     private static string Cambered() => ReplaceProfiles(ProfileA() + ProfileB(), "at root profile \"section-a\" at tip profile \"section-b\"");
     private static string DifferingStations(int count)
     {
-        double[] positions = count switch { 3 => [0, 50, 100], 4 => [0, 25, 50, 100], 7 => [0, 12.5, 25, 37.5, 50, 75, 100], _ => throw new ArgumentOutOfRangeException(nameof(count)) };
+        double[] positions = count switch { 4 => [0, 25, 50, 100], _ => throw new ArgumentOutOfRangeException(nameof(count)) };
         string[] assignments = Enumerable.Range(0, count).Select(index =>
             "at " + (index == 0 ? "root" : index == count - 1 ? "tip" : positions[index].ToString(CultureInfo.InvariantCulture) + " %") +
             " profile \"section-" + index.ToString(CultureInfo.InvariantCulture) + "\"").ToArray();
@@ -313,6 +438,29 @@ internal static class BlendTests
             return Made(knots, [0, 0, 1, 0, 0, 0], [0, 0, 4 * camber, 0, -4 * camber, 0], [0, half, 0, half * (b - 1), 0, -half * b]);
         }).ToArray();
         return MadeFoil(sections, Enumerable.Range(0, count).Select(index => (index / (count - 1.0), index)).ToArray(), channel);
+    }
+
+    /// <summary>
+    /// One section of 27 spans and <paramref name="anchored"/> sections of five anchors each, all at different places: the shared spacing
+    /// has 27 + 5 x <paramref name="anchored"/> spans. The abscissa is the curve parameter, so the exact refinement takes every section.
+    /// </summary>
+    private static string ManySpans(int anchored)
+    {
+        MadeSection Section(double[] knots, int index) => Made(knots, [0, 1, 0, 0, 0, 0], [0, 0.002 * index, -0.002 * index, 0, 0, 0], [0, 0.24, -0.24, 0, 0, 0]);
+        var first = Section(UniformKnots(5, 32), 0);
+        var shared = Prepared(MadeFoil([first], [(0, 0), (1, 0)])).Definition!.Profiles[0].Upper;
+        var sections = new List<MadeSection> { first };
+        for (int section = 0; section < anchored; section++)
+        {
+            // An odd number over an even one is never a twenty-seventh, so no anchor meets a knot of the first section. The knot is the
+            // parameter that the shared spacing gives to the anchor, bit for bit; otherwise the section is fitted and not refined.
+            double[] places = Enumerable.Range(0, 5).Select(turn => (2 * (section + turn * anchored) + 1) / (10.0 * anchored)).ToArray();
+            var made = Section([.. Enumerable.Repeat(0.0, 6), .. places.SelectMany(place => Enumerable.Repeat(ProfileEvaluator.ParameterFor(shared, place), 5)),
+                .. Enumerable.Repeat(1.0, 6)], section + 1);
+            for (int turn = 0; turn < 5; turn++) made.X[5 * (turn + 1)] = places[turn];
+            sections.Add(made);
+        }
+        return MadeFoil([.. sections], Enumerable.Range(0, sections.Count).Select(index => (index / (double)anchored, index)).ToArray());
     }
 
     /// <summary>Control points of a section whose abscissa, camber and half thickness are polynomials in the curve parameter.</summary>

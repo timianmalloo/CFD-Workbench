@@ -300,22 +300,34 @@ internal static class StationTests
             var points = Sections.Points(session.Snapshot().Source);
             Equal(true, points.Select(point => point.Assignment).Distinct().OrderBy(index => index).SequenceEqual([0, 1, 2]));
         });
-        Check("Station_SeventhDifferingSection_RefusedBudget", () =>
+        Check("Station_SeventhDifferingSection_AddedAndCertified", () =>
         {
+            using var session = Open(Six());
+            Equal(null, session.PreviewPromote(Pct("70"), "70 %").RefusalCode);
+            session.AddStation(Id(), Pct("70"), "70 %", false);
+            byte[] seven = session.Snapshot().Source;
+            Equal(7, Definition(seven).Profiles.Length);
+            Equal(GeometryStatus.Certified, Geometry.Assess(FoilSource.Parse(seven)).Status);
+        });
+        Check("Station_CandidateNotAssessed_RefusedDocumentUnchanged", () =>
+        {
+            // The work limit lies between the proof of the base and the proof of the candidate, which has one section more.
             byte[] six = Six();
-            Equal(GeometryStatus.Certified, Geometry.Assess(FoilSource.Parse(six)).Status);
-            Equal(Geometry.OperationBoundCode, Geometry.Assess(FoilSource.Parse(Seven())).Code);
-            using var session = Open(six);
-            var preview = session.PreviewPromote(Pct("70"), "70 %");
+            long smaller = Geometry.Assess(FoilSource.Parse(six)).ProofWork, larger = Geometry.Assess(FoilSource.Parse(Seven())).ProofWork;
+            using var session = AuthoringSession.WithProofWorkLimit((smaller + larger) / 2);
+            session.StationGrid = Coarse;
+            session.Open(six, Id(), true);
+            Equal("STATION-NOT-ASSESSED", session.PreviewPromote(Pct("70"), "70 %").RefusalCode);
+            Refuses("STATION-NOT-ASSESSED", () => session.AddStation(Id(), Pct("70"), "70 %", false));
+            Equal(true, six.AsSpan().SequenceEqual(session.Snapshot().Source));
+        });
+        Check("Station_PromoteOperationBound_RefusedBudget", () =>
+        {
+            var bound = new GeometryAssessment(null, "bound", GeometryStatus.NotAssessed, Geometry.OperationBoundCode);
+            var preview = StationEdits.Promote(Six(), Pct("70"), "70 %", _ => bound, Coarse).Preview;
             Equal("STATION-BUDGET", preview.RefusalCode);
             Equal(false, preview.Admitted);
             True(preview.Reason!.Contains("7 stations", StringComparison.Ordinal), preview.Reason);
-            Refuses("STATION-BUDGET", () => session.AddStation(Id(), Pct("70"), "70 %", false));
-            Equal(true, six.AsSpan().SequenceEqual(session.Snapshot().Source));
-            // Control: four differing stations certify.
-            using var control = Open(Camber3());
-            Equal(null, control.PreviewPromote(Pct("80"), "80 %").RefusalCode);
-            control.AddStation(Id(), Pct("80"), "80 %", false);
         });
         Check("Station_MixedSpacing_PromoteUsesCompatibleCopies", () =>
         {

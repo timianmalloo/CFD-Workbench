@@ -371,9 +371,9 @@ internal static class SectionReplaceTests
             Equal(true, definition.Assignments.All(item => item.Profile == 0));
             Equal(GeometryStatus.Certified, Certificate(preview.Bytes!));
         });
-        Check("Replace_FourDifferingSections_Certified_SevenRefusedCopy194b", () =>
+        Check("Replace_FourAndSevenDifferingSections_Certified", () =>
         {
-            // Ruling 74: four differing stations now land; seven reach the unchanged all-query operation bound.
+            // The count of different sections does not bound a replacement: a query reads two of them.
             string text = Encoding.UTF8.GetString(Example()).Replace("sections { at root profile \"section-a\" at tip profile \"section-a\" }",
                 "sections { at root profile \"section-a\" at 33 % profile \"section-a\" at 67 % profile \"section-a\" at tip profile \"section-a\" }",
                 StringComparison.Ordinal);
@@ -403,12 +403,8 @@ internal static class SectionReplaceTests
             Equal(GeometryStatus.Certified, Certificate(bytes));
             rootUnique = FoilSource.MakeIndependent(bytes, "section-a", 0).Source;
             preview = Preview(rootUnique, 0, Gen("0012"));
-            Equal("CAT-SPACING", preview.RefusalCode);
-            Equal(null, preview.Bytes);
-            // The seventh different section reaches the operation bound; the preview keeps the approved COPY-194b text.
-            Equal("GEOMETRY-QUERY-OPERATIONS", Geometry.Assess(FoilSource.Parse(rootUnique)).Code);
-            Equal("This edit would give Root, Station 2, Station 3, Station 4, Station 5, Station 6 and Tip all different sections, and a wing with that many different " +
-                "sections in a row can't be checked yet. Keep one of them shared with its neighbour, or edit them together.", preview.RefusalReason);
+            Equal(null, preview.RefusalCode);
+            Equal(GeometryStatus.Certified, Certificate(preview.Bytes!));
         });
         Check("Replace_ResidualEuclidean201PlusKnots_NotVerticalGap", () =>
         {
