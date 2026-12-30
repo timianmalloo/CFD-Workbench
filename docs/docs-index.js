@@ -6639,7 +6639,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "5d1b11d1e94c8a7eeebf916cde1e701fe69bcda85109d5fac0b193bad32fc6d9"
+      "sourceSha256": "3df249ddd7247f994e67cbe06e99d8c89ba6bbf10fdc6e432b1e546f00a4d806"
     },
     {
       "id": "design-solve-setup-dialogue",
@@ -16514,7 +16514,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a2be7024bb36d40ffe9608cad79a1bbf6dac78dedbb851fd726601fdf90926c9"
+      "sourceSha256": "9bfb90947653fcd6daf08903c2d0b96396ae3901501e48580c00e2b102cdeb69"
     },
     {
       "id": "kb-hw-integration-and-ai-workflows",
@@ -17260,7 +17260,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9698935c51660bace2026153672ac85341dbe18eb73e3cf3be6a2393f85c60b7"
+      "sourceSha256": "e8b1446bec5960594cd70b724bb2c41c37a8b061a7d3335d01dd858f197005e5"
     },
     {
       "id": "kb-modern-wingfoil-benchmarks",
@@ -35410,7 +35410,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\nA[Workspace preset: Planform, Precision or Review] --> B[Pane in a dock]\nA -->|At launch a float's monitor is gone| L[Float clamped onto a connected monitor]\nL --> F\nB -->|Maximize| X[Pane fills the window; the rest inert]\nX -->|Escape or restore| B\nB -->|Close a pane| J2[Pane closed; Window menu Panes lists it to show again]\nJ2 --> B\nB -->|Move to, or drag to a drop zone| C[Pane in another dock or tab group]\nB -->|Float| F[Float over the model area]\nC --> B\nF -->|Escape or dock back| B\nF -->|Alt and arrows or Position menu| F\nF -->|A control under the float takes focus| G{A corner of the model area clears it?}\nG -->|Yes| H[Float moves to the nearest clear corner and says so]\nG -->|No| I[Float docks back where it came from and says so]\nH --> F\nI --> B\nB -->|Close the last pane of a dock| J[Dock closes; toggle shows it again]\nJ --> B\nB -->|Switch workspace| K[That workspace's remembered layout]\nK --> B\nB -->|Reset layout| A"
         }
       ],
-      "sourceSha256": "0ef529297826a1012f77ea750d5b3a07b387f5623fd4b729f9349511a30b1e9a"
+      "sourceSha256": "efe4cff954b344d916aae22e89e9574adb7d76d36886374af5eb6337b5d7ea89"
     },
     {
       "id": "spec-cli-centric-cfd-studio",
@@ -37790,5 +37790,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "5dfee17ebd1639b7815c29251b4d587c5dfa53b7671b8142e263c22b4131ec29"
+  "graphSha256": "9e4251186016a1959f4a1c9d824c86e81825e277c4176088bad891e2f965e8a7"
 };
