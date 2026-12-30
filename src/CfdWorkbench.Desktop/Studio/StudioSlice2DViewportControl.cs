@@ -518,7 +518,7 @@ public sealed class StudioSlice2DViewportControl : Control
             pal.Ink,
             2.2f,
             headSize: 7.0f,
-            label: string.Create(CultureInfo.InvariantCulture, $"Inflow {snap.SpeedKnots:0.0} kn · eff α {snap.Forces.EffectiveAlphaDeg:+0.0;-0.0;0.0}° · yaw {snap.YawDeg:+0.0;-0.0;0.0}°"));
+            label: InflowLabel(snap));
 
         // 8. Quarter-Chord Sectional Hydrodynamic Force Vectors (Lift L', Drag D', Resultant R')
         var forceArrows = new List<Arrow2D>(3);
@@ -641,6 +641,15 @@ public sealed class StudioSlice2DViewportControl : Control
             cbStops,
             null,
             stats);
+    }
+
+    /// <summary>The inflow's speed and angles. The effective angle is the station's own, and is left out where none is recorded.</summary>
+    private static string InflowLabel(LiveSlice2DFluidSnapshot snap)
+    {
+        string angle = double.IsFinite(snap.Forces.EffectiveAlphaDeg)
+            ? string.Create(CultureInfo.InvariantCulture, $"eff α {snap.Forces.EffectiveAlphaDeg:+0.0;-0.0;0.0}°") // COPY-1945
+            : string.Create(CultureInfo.InvariantCulture, $"α {snap.AlphaDeg + snap.PitchDeg:+0.0;-0.0;0.0}°, angle at the section not recorded"); // COPY-1946
+        return string.Create(CultureInfo.InvariantCulture, $"Inflow {snap.SpeedKnots:0.0} kn · {angle} · yaw {snap.YawDeg:+0.0;-0.0;0.0}°");
     }
 
     private static string FormatLinearForce(double newtonsPerMeter, bool imperial)

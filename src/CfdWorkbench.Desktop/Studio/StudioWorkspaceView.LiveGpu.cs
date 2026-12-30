@@ -336,26 +336,25 @@ public sealed partial class StudioWorkspaceView
             if (source is not { Length: > 0 })
                 return null;
 
-            var bundle = ActiveLiveGpuDisplayBundle() ?? ActiveFreshFlowBundle() ?? FlowViewport.Bundle;
+            // A slice is a cut of one result at that result's own point, on the wing it was computed for; without one there is no slice.
+            var live = ActiveLiveGpuDisplayBundle();
+            var bundle = live ?? ActiveFreshFlowBundle() ?? FlowViewport.Bundle;
             string? profileHint = null;
             if (TryDescribeCandidateStation(eta, out _, out string prof, out _))
                 profileHint = prof;
             if (!isLiveGpuPaused)
                 slice2DPhase += 0.25;
 
-            snap = LiveSlice2DSynthesizer.Build(
+            var frame = live is null ? null : latestLiveGpuFrame;
+            snap = bundle is null || bundle.Provenance.SurfaceHash != controller.Inspection.Authored.Binding.SurfaceHash ? null : LiveSlice2DSynthesizer.Build(
                 foilDslBytes: source,
                 eta: eta,
-                speedKnots: liveGpuSpeedKnots,
-                alphaDeg: liveGpuAlphaDeg,
-                pitchDeg: liveGpuPitchDeg,
-                yawDeg: liveGpuYawDeg,
                 bundle: bundle,
-                trails3D: latestLiveGpuFrame?.ParticleTrails,
+                pitchDeg: frame?.Telemetry.PitchDeg ?? 0.0,
+                yawDeg: frame?.Telemetry.YawDeg ?? 0.0,
+                trails3D: frame?.ParticleTrails,
                 profileIdHint: profileHint,
-                phase: slice2DPhase,
-                waterOverride: controller.AnalysisWater,
-                depthRefMeters: BriefDepthMeters);
+                phase: slice2DPhase);
         }
         else if (TryDescribeCandidateStation(eta, out _, out string stationProf, out _) &&
                  !string.IsNullOrWhiteSpace(stationProf))
