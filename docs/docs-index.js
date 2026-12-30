@@ -12354,7 +12354,7 @@ window.DOCS_INDEX = {
       "phase": "",
       "reviewBy": "2027-03-30",
       "reviewSuggested": [],
-      "summary": "Show the designer, and the council, how a root chord compares with sourced production wings of a like aspect ratio. Context with a count and a date, never a limit, a score or a warning. Start with root chord in the editor and leave thickness out for now.",
+      "summary": "Show the designer, and the council, how root over mean chord compares with sourced production wings. Context with a count and a date, never a limit, a score or a warning. Start with root chord in the editor and leave thickness out for now.",
       "tags": [
         "proposal",
         "reference",
@@ -12378,7 +12378,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "fa7576fd4f04866b939c36ae986daa5d40922969a7d025b219686b7fd2870dc4"
+      "sourceSha256": "ecc5bec88b3b184ffa92b5f359d172366a43e3c0b6576fc215e3989bd53db0bc"
     },
     {
       "id": "proposal-gpu-accelerated-simulation",
@@ -16514,7 +16514,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "82a7ac87a897a80d0de3716455840a05692f9c8a29bcff7d294214a3c7d65381"
+      "sourceSha256": "ddf149d8530a4634fcea01a5ee3380ff9854eb823eb28fa4c23b44ea5685eeca"
     },
     {
       "id": "kb-hw-integration-and-ai-workflows",
@@ -17357,7 +17357,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "aeedd535ae5b5c265297dbd20452ce1a7f455c166c3de0c922d1f0d62fdcf377"
+      "sourceSha256": "5946a72dea32546454ea3cb1a20f68c946d0f747d996a88eb416732d1ab61914"
     },
     {
       "id": "kb-mwb-front-wing-ai-estimates",
@@ -17425,7 +17425,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "74e1405ba5697b662b5173565d2666cce64e291b14ee5141656e7c2aa3ade156"
+      "sourceSha256": "502fbc5227ae151d4b5dc2ef99fde542c13f405ed1d11adf08615b9335049b15"
     },
     {
       "id": "kb-visible-presentation",
@@ -37790,5 +37790,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "e83b2238c720605f0d91231ca47b5bc848d4b721441debcb5aa315ff3b4ccd6d"
+  "graphSha256": "4c813543977daa8a71b6cce4e7483df618f6200a19a3fa54b487ca274e992a78"
 };
