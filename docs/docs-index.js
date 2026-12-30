@@ -6395,6 +6395,55 @@ window.DOCS_INDEX = {
       "sourceSha256": "1ead8948b387530146f2d8e8a522823c8d2213d4ed2228ccd1f361ef41a94c1e"
     },
     {
+      "id": "design-section-reynolds-range",
+      "path": "docs/design/section-reynolds-range.md",
+      "title": "Design: the range of Reynolds numbers in which a section may be scored",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "design - documents only (CN r3c); part 1, the ceiling; part 2 is a stub",
+      "reviewBy": "2027-06-27",
+      "reviewSuggested": [],
+      "summary": "Part 1 settles what the product does above a chord Reynolds number of one million. The stated top speed is computed, flagged and never ranked (B). The 2D runs (A) are not bought, and their plan stays as a record (Ruling 409). The ranked speeds are cut from the band of the stated root chord. It names the one home of the limit, every copy, the effect on stored results and the checks. Part 2, the strips at the tip, waits.",
+      "tags": [
+        "section-drag",
+        "reynolds-number",
+        "neuralfoil",
+        "xfoil",
+        "openfoam",
+        "transition",
+        "wing",
+        "candidate",
+        "ranking",
+        "fr091",
+        "fr110"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "implements"
+        },
+        {
+          "to": "proof-fr091-section-range",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-wing-candidate-tip-and-taper",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-spike-ana-1",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-fr086-grid-study",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "0f2762a91eb7fcad1d6dbd681409be8c9b60b2e380f54aa44915895e971b083c"
+    },
+    {
       "id": "design-setup-seeding",
       "path": "docs/design/setup-seeding.md",
       "title": "Design: Area 1 — Setup & Goal State (offline parameter/preset seeding, soft-target solver, class rules, Goal state persistence, and no-key language slot)",
@@ -35541,6 +35590,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-section-catalog-expansion"
     },
     {
+      "id": "surface-design-section-reynolds-range",
+      "path": "docs/design/section-reynolds-range.html",
+      "title": "Section Reynolds Range",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-section-reynolds-range"
+    },
+    {
       "id": "surface-design-setup-seeding",
       "path": "docs/design/setup-seeding.html",
       "title": "Setup Seeding",
@@ -36918,5 +36975,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "763231e1b33f23b0f65258f5730c716840242f07aee23ddbb9184da927dbfc4b"
+  "graphSha256": "b71e3c313ab6a79a7b2f04b8fea391455439821e1901bda6afb41d192aaa9d83"
 };

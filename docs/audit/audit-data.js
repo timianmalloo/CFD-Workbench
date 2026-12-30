@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T03:50:11Z",
+  "generated": "2026-12-30T04:48:55Z",
   "audit": [
     {
       "actor": null,
@@ -59216,6 +59216,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T03:48:15Z",
       "duration_seconds": 116.0
+    },
+    {
+      "id": "al-01MB2MF8ARDBE2SYBYDYV8KQZ5",
+      "shortname": "cn-r3c-reynolds-range-design",
+      "datetime": "2026-12-30T04:48:55Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/cn-r3c-reynolds-range-design into main",
+      "summary": "Rulings 407, 408 D4 and 409 D4: the design slice for the Reynolds range of the section estimate: the range stays 50,000 to 1,000,000 and is not extended by this plan; the ranked speeds are cut from the band of the root chord that the brief states; a wing over the limit at a ranked speed has no rank and is not scored; a value above the limit is computed, flagged computed, not validated, and decides no order; the copies of the limit in code and corpus are listed for the build; the water of the brief is a precondition of the build; ten checks with their oracles; nothing is built by this slice recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A ranking that never rests on a section value outside the range in which the estimate was checked, in the water of the brief",
+      "done_when": "The hydrodynamics lens clears its veto, the design-optimization lens and the CFD lens clear it after one fix round, a text round for Ruling 409 and two text micro-rounds, a Grok read was confirmed row by row, and the gate set passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T04:46:59Z",
+      "duration_seconds": 116.0
     }
   ],
   "changes": [
@@ -65220,6 +65247,15 @@ window.AUDIT_DATA = {
       "kind": "decision-request",
       "ref": "req-01MB2GPNTNVQS3AE98TXXJYVP1",
       "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB2JVF0B2BMYNJ633TTQ1J8J",
+      "ts": "2026-12-30T04:20:38Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB2GPNTNVQS3AE98TXXJYVP1",
+      "session": "fable-owner-8w"
     }
   ]
 };
