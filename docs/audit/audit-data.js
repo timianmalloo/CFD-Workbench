@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T01:59:58Z",
+  "generated": "2026-12-30T02:04:27Z",
   "audit": [
     {
       "actor": null,
@@ -59039,6 +59039,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T01:39:57Z",
       "duration_seconds": 1201.0
+    },
+    {
+      "id": "al-01MB2B230NYKHMC88HJ1HQWM8E",
+      "shortname": "xs-r4b-import-spec-delta",
+      "datetime": "2026-12-30T02:04:27Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/xs-r4b-import-spec-delta into main",
+      "summary": "Rulings 392, 398, 400 and 406: the spec of imported foils separates a shape the language cannot hold from a shape a fit has not reached, shows the measured distance in millimetres with its place, names the limit that stopped a fit, keeps Ruling 93 for a closing tip as a draft with its distance, and gains nine criteria; four open points are listed for the Owner recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Analyse imported foils by expressing them in FoilDSL, and ask whether FoilDSL is expressive enough where one does not map",
+      "done_when": "The computational geometry lens and the read of record clear the fix round, and the gate set passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T02:02:30Z",
+      "duration_seconds": 117.0
     }
   ],
   "changes": [
