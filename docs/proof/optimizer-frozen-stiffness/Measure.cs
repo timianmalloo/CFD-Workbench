@@ -1,6 +1,7 @@
 // OP r2a step 1: what a default optimizer run returns, sized as the FR-204 stiffness gate sizes. Built and run by measure.py,
-// once against the product's source and once against a copy whose gate also triggers on the leading and trailing edges.
-// Arguments: <repository root> <evaluation budget>... . Writes one JSON line for each run.
+// once against the source of a pinned commit and once against a copy whose gate also triggers on the leading and trailing edges.
+// Arguments: <repository root> <fixture> <tier> <evaluation budget> <wall budget, s> <leading edge: free|default>.
+// Writes one JSON line for the run.
 using System.Text.Json;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.Optimization;
@@ -9,7 +10,10 @@ using CfdWorkbench.Core.Studio;
 
 string root = args[0];
 var method = new ProductWingMethod();
-int[] budgets = args.Skip(1).Select(int.Parse).ToArray();
+string wanted = args[1], tier = args[2];
+int budget = int.Parse(args[3]);
+double wallBudget = double.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture);
+bool freeLeading = args[5] == "free";
 
 byte[] FromFile(string relative) => File.ReadAllBytes(Path.Combine(root, relative));
 byte[] Naca0012Wing()
@@ -30,30 +34,27 @@ byte[] Naca0012Wing()
     ("fr077-tapered.foil", FromFile("docs/proof/fr077-speed-range/tapered.foil"), true),
 ];
 
-foreach (var fixture in fixtures)
-    foreach (string tier in new[] { SweepRecords.TierEstimator, SweepRecords.TierVlmStrip })
-        foreach (int budget in budgets)
-        {
-            try
-            {
-                Console.WriteLine(JsonSerializer.Serialize(Measure(fixture.Name, fixture.Source, fixture.InsertIds, tier, budget)));
-            }
-            catch (ContractError ex)
-            {
-                Console.WriteLine(JsonSerializer.Serialize(new { fixture = fixture.Name, tier, budget, refused = ex.Code }));
-            }
-        }
+var chosen = fixtures.Single(f => f.Name == wanted);
+try
+{
+    Console.WriteLine(JsonSerializer.Serialize(Measure(chosen.Name, chosen.Source, chosen.InsertIds)));
+}
+catch (ContractError ex)
+{
+    Console.WriteLine(JsonSerializer.Serialize(new { fixture = wanted, tier, budget, refused = ex.Code }));
+}
 
-object Measure(string name, byte[] bytes, bool insertIds, string tier, int budget)
+object Measure(string name, byte[] bytes, bool insertIds)
 {
     using var session = new AuthoringSession();
     session.Open(bytes, Guid.NewGuid().ToString("D"), insertIds);
-    // The defaults of the Desktop (VLM + strip) and of the CLI (Estimator): 12 evaluations, seed 42, the default points, variables
-    // and constraints. The wall budget is raised so that the clock never ends a run and the table reproduces.
+    // The defaults of the Desktop (VLM + strip) and of the CLI (Estimator): seed 42, the default points, variables and constraints.
+    // The defaults have 12 evaluations and 60 s; a case may change the budgets or free the leading edge.
+    var variables = OptimizationValidator.BuildDefaultVariables(session.Snapshot().Source)
+        .Select(v => freeLeading && v.Channel == "leading" ? v with { Frozen = false } : v).ToArray();
     var (points, goal, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
     var request = new OptimizationDraftRequest("measure", tier, water, points, OptimizationValidator.BuildDefaultObjectives(points),
-        OptimizationValidator.BuildDefaultConstraints(), OptimizationValidator.BuildDefaultVariables(session.Snapshot().Source),
-        "nominal", budget, 3600.0, 42, goal);
+        OptimizationValidator.BuildDefaultConstraints(), variables, "nominal", budget, wallBudget, 42, goal);
     var preview = OptimizationValidator.BuildPreview(session, method, request);
     if (preview.Definition is not { } definition) return new { fixture = name, tier, budget, refused = preview.RefusalCode };
     byte[] baseline = session.Snapshot().Source;
