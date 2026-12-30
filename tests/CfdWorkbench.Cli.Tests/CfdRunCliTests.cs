@@ -22,6 +22,7 @@ internal static class CfdRunCliTests
         failures += await RunCheckAsync("Cli_CfdRun_FirstCell_RefusesUnflaggedAndInvalid", FirstCellRefusalsAsync);
         failures += await RunCheckAsync("Cli_CfdRun_NoMesherFlag_UsesStructuredRoute", NoMesherFlagAsync);
         failures += await RunCheckAsync("Cli_CfdRun_Harvest_RefusesACaseOfAnotherMesher", HarvestOfAnotherCaseAsync);
+        failures += await RunCheckAsync("Cli_CfdRun_Harvest_TakesTheIdentityFromTheFoldersRecord", HarvestIdentityAsync);
         failures += await RunCheckAsync("Cli_CfdRun_FirstCell_30Kn_EmittedAndStagedKeys", FirstCellOverrideAsync);
         return failures;
     }
@@ -296,6 +297,118 @@ internal static class CfdRunCliTests
             await Refused("a folder with no manifest", bare.Dir);
         }
         finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>
+    /// FR-231: the hashes a harvest prints are the ones its folder was emitted with. In every case here the mesh dictionaries of the two cases
+    /// are equal, so only the record tells them apart; where no record is left, the mesh files still refuse another mesh and no hash is printed.
+    /// </summary>
+    private static async Task HarvestIdentityAsync()
+    {
+        string root = TestTemp.NewDirectory("cfdrun-identity-");
+        try
+        {
+            const string tapered = "docs/proof/fr077-speed-range/tapered.foil";
+            async Task<(int Exit, string Text)> Run(string verb, string input, string dir, params string[] options)
+            {
+                var output = new StringWriter();
+                string[] paths = verb == "emit" ? ["--out", dir] : ["--case", dir, "--run-id", Guid.NewGuid().ToString("D")];
+                return (await Cli.RunAsync(["cfd-run", verb, input, .. paths, "--json", .. options], output), output.ToString());
+            }
+            async Task<(string Dir, JsonElement Receipt)> Emit(string input, params string[] options)
+            {
+                string dir = Path.Combine(root, Guid.NewGuid().ToString("N"));
+                var (exit, text) = await Run("emit", input, dir, options);
+                if (exit != 0) throw new Exception($"emit {string.Join(' ', options)} returned {exit}: {text}");
+                if (options.Contains("su2")) WriteValidSu2Outputs(dir); else WriteValidOpenFoamOutputs(dir, "500");
+                using var doc = JsonDocument.Parse(text);
+                return (dir, doc.RootElement.Clone());
+            }
+            var wrong = new List<string>();
+            async Task Refused(string what, string names, string dir, string input, params string[] options)
+            {
+                var (exit, text) = await Run("harvest", input, dir, options);
+                using var doc = JsonDocument.Parse(text);
+                string answer = doc.RootElement.TryGetProperty("reason", out var reason) ? $"{doc.RootElement.GetProperty("code")}: {reason}" : "a harvest";
+                if (exit != 2 || !answer.StartsWith("CFD-HARVEST-CASE", StringComparison.Ordinal) || !answer.Contains(names, StringComparison.Ordinal) || !Lab01CopyLint.CheckText(answer).Passed)
+                    wrong.Add($"{what}: expected exit 2 and CFD-HARVEST-CASE naming '{names}', got {exit}: {answer}");
+            }
+            async Task Printed(string what, string dir, JsonElement? emitted, params string[] options)
+            {
+                var (exit, text) = await Run("harvest", "example", dir, options);
+                if (exit != 0) { wrong.Add($"{what}: harvest returned {exit}: {text}"); return; }
+                using var doc = JsonDocument.Parse(text);
+                foreach (string hash in new[] { "runKey", "caseModelHash", "meshHash" })
+                    if (doc.RootElement.GetProperty(hash).GetString() != emitted?.GetProperty(hash).GetString()) wrong.Add($"{what}: {hash} is {doc.RootElement.GetProperty(hash)}");
+                if (!doc.RootElement.TryGetProperty("identity", out var identity) || identity.GetString() != (emitted is null ? "not recorded" : "recorded"))
+                    wrong.Add($"{what}: the identity does not say whether it was recorded");
+            }
+
+            var (bare, receipt) = await Emit("example");
+            await Printed("the folder's own case", bare, receipt);
+            await Refused("another design", "Different: the design.", bare, tapered);
+            await Refused("another angle", "the angle in degrees (3 in the folder, 5 here)", bare, "example", "--alpha", "5");
+            await Refused("another water", "the water temperature in C (15 in the folder, 14 here)", bare, "example", "--water-temp", "14");
+            await Refused("fresh for salt", "the water salinity in g/kg", bare, "example", "--water", "fresh");
+            await Refused("another speed in one first-cell band", "the speed in m/s (7 in the folder, 8 here)", bare, "example", "--speed", "8");
+            var (spalding, spaldingReceipt) = await Emit("example", "--experiment", "--wall-treatment", "spalding");
+            await Printed("another wall treatment", spalding, spaldingReceipt);
+            var (thin, thinReceipt) = await Emit("example", "--experiment", "--first-cell", "1.15um");
+            await Printed("another first cell", thin, thinReceipt);
+
+            foreach (string mesher in new[] { "gmsh", "cfmesh", "snappy" })
+            {
+                var (dir, own) = await Emit("example", "--mesher", mesher);
+                await Printed(mesher, dir, own, "--mesher", mesher);
+                await Refused($"{mesher} at another angle", "the angle", dir, "example", "--mesher", mesher, "--alpha", "5");
+                await Refused($"{mesher} as structured", "the mesher (", dir, "example");
+            }
+            var (su2, su2Receipt) = await Emit("example", "--backend", "su2");
+            await Printed("SU2", su2, su2Receipt, "--backend", "su2");
+            await Refused("SU2 at another angle", "the angle", su2, "example", "--backend", "su2", "--alpha", "5");
+            await Refused("an OpenFOAM folder as SU2", "the backend (OpenFoamEsi in the folder, Su2 here)", bare, "example", "--backend", "su2");
+
+            // The record of a mesh revision that is gone, and one cut short.
+            string record = Path.Combine(bare, "cfdw-case.json");
+            string? kept = File.Exists(record) ? await File.ReadAllTextAsync(record) : null;
+            if (kept is null) wrong.Add("emit left no record");
+            else
+            {
+                string older = kept.Replace($"\"MesherRevision\": {StructuredWingMesh.Revision}", "\"MesherRevision\": 4", StringComparison.Ordinal);
+                await File.WriteAllTextAsync(record, older);
+                await Refused("a revision-4 folder", $"the mesher's revision (4 in the folder, {StructuredWingMesh.Revision} here)", bare, "example");
+                await File.WriteAllTextAsync(record, kept.Replace(receipt.GetProperty("caseModelHash").GetString()!, new string('0', 64), StringComparison.Ordinal));
+                await Refused("a case this version writes otherwise", "a setting that this program version writes differently", bare, "example");
+                await File.WriteAllTextAsync(record, kept[..(kept.Length / 2)]);
+                await Refused("a record cut short", "cfdw-case.json", bare, "example");
+                File.Delete(record);
+            }
+
+            // No record: the mesh files decide, and no hash is printed. Each folder differs from the options in one file.
+            await Printed("no record", bare, null);
+            foreach (var (mesher, file) in new[] { ("structured", StructuredCase.DictPath), ("gmsh", GmshCase.GeoPath), ("cfmesh", OpenFoamCaseEmitter.CfMeshDictPath), ("snappy", "system/snappyHexMeshDict"), ("structured", "cfdw-manifest.json") })
+            {
+                var (dir, _) = await Emit("example", "--mesher", mesher);
+                File.Delete(Path.Combine(dir, "cfdw-case.json"));
+                await File.AppendAllTextAsync(Path.Combine(dir, file), " ");
+                await Refused($"{mesher} with another {file}", file, dir, "example", "--mesher", mesher);
+            }
+            await Refused("a folder that does not exist", "does not exist", Path.Combine(root, "absent"), "example");
+            await Refused("an SU2 folder that does not exist", "does not exist", Path.Combine(root, "absent"), "example", "--backend", "su2");
+            string empty = (await Emit("example")).Dir;
+            Directory.Delete(Path.Combine(empty, "postProcessing"), recursive: true);
+            var (noOutputs, noOutputsText) = await Run("harvest", "example", empty);
+            if (noOutputs == 0 || !noOutputsText.Contains("CFD-NO-OUTPUTS", StringComparison.Ordinal)) wrong.Add($"missing outputs: {noOutputs}: {noOutputsText}");
+            if (wrong.Count > 0) throw new Exception(string.Join(" || ", wrong));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    private static void WriteValidSu2Outputs(string caseDir)
+    {
+        var history = new StringBuilder("\"Inner_Iter\",\"rms[P]\",\"CL\",\"CD\",\"CMz\"\n");
+        for (int i = 1; i <= 250; i++) history.Append(CultureInfo.InvariantCulture, $"{i},{-3 - i * 0.02:R},0.19,0.0134,-0.05\n");
+        File.WriteAllText(Path.Combine(caseDir, "history.csv"), history.ToString());
     }
 
     private static async Task FirstCellOverrideAsync()

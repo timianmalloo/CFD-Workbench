@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.CfdRun;
 using CfdWorkbench.Analysis.SolverSetup;
@@ -23,7 +25,7 @@ internal static class CfdRunVerb
         "       cfd-workbench cfd-run run <example|path.foil|path.cfdw> --out <path.cfdw> --runs <dir> [--distro <name>] [--mesher structured|gmsh|cfmesh|snappy] [--section root|tip|N] [--alpha <deg>] [--speed <m/s>] [--water salt|fresh] [--water-temp <C>] [--wall-treatment wall-resolved|spalding] [--json]\n" +
         "         emit and run: [--first-cell <height>] sets the first cell centre distance from the wall (metres, or suffix m, um or µm, range 0.5 to 100 um). Requires --experiment [<label>] or --beyond-checked-limit. The optional label appears in the JSON receipt.\n" +
         "         --water, --water-temp: the water the case is solved in (salt water at 15 C unless stated); a temperature outside the ITTC table (0 to 50 C) is refused as ANA-INPUT-WATER\n" +
-        "         --mesher: the 3D wing's mesh, the product's own structured mesh unless stated; harvest takes the --mesher the case was emitted with, and refuses a folder whose mesh files are not that case's\n" +
+        "         --mesher: the 3D wing's mesh, the product's own structured mesh unless stated; harvest takes the --mesher the case was emitted with, and refuses a folder that holds another case; a folder that emit did not write has no identity record, and harvest then prints no hashes\n" +
         "         --section: the 2D-section case (Ruling 317) of that station: the product .dat extruded one cell deep, a C-grid; labelled a 2D section case, never the wing\n" +
         "         grid study (run, on the structured mesh only): [--vertical-chords <n>] [--far-cells <n>] [--core-cells <n>] [--tip-spacing <m>] [--beyond-tip-aspect <n>] [--beyond-tip-step <m>] | [--refine <r>]; each is part of the mesh hash\n" +
         "         [--cl-band <v>] [--cd-band <v>]: the Cl and Cd half-band caps the stop rule and the criterion use (defaults 1e-3, 2e-4)\n" +
@@ -276,6 +278,7 @@ internal static class CfdRunVerb
             if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
             await File.WriteAllTextAsync(full, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellation);
         }
+        await File.WriteAllTextAsync(Path.Combine(outDir, CaseRecordFile), CaseIdentity.Of(backend, model).Text(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellation);
 
         await Cli.WriteAsync(output, new
         {
@@ -340,10 +343,8 @@ internal static class CfdRunVerb
     {
         using var session = await Cli.OpenAsync(input, cancellation);
         var model = BuildModelFromSession(session, backend, mesher, alphaDeg, speedMs, water);
-        await RequireSameMeshCaseAsync(backend, caseDir, model, cancellation);
+        (model, var identity) = await FolderCaseAsync(backend, caseDir, model, cancellation);
         string meshHash = model.ComputeMeshHash();
-        string runKey = model.ComputeCaseKey();
-        string caseModelHash = model.ComputeCaseModelHash();
 
         var harvested = backend == CfdBackendKind.OpenFoamEsi
             ? CfdOutputHarvester.HarvestOpenFoam(caseDir, runId, meshHash, model)
@@ -359,9 +360,12 @@ internal static class CfdRunVerb
         {
             schemaVersion = 1,
             runId,
-            runKey,
-            caseModelHash,
-            meshHash,
+            identity = identity is null ? "not recorded" : "recorded",
+            identity?.RunKey,
+            identity?.CaseModelHash,
+            identity?.MeshHash,
+            wallTreatment = identity?.WallTreatment.ToString(),
+            identity?.FirstLayerHeightMeters,
             state = terminalState.ToString(),
             criterionShortfall = CfdRunStateMachine.CriterionShortfall(harvested.ResidualSummary),
             finalTimeDirectory = harvested.FinalTimeDirectory,
@@ -377,21 +381,80 @@ internal static class CfdRunVerb
         return 0;
     }
 
-    /// <summary>
-    /// The hashes a harvest prints are the model's, so the folder must hold that model's mesh case (FR-231): the same file list, which differs by
-    /// mesher, and the same mesh dictionaries, which differ by the mesher's settings. The folder records no mesher revision: a structured case
-    /// emitted at an earlier one passes.
-    /// </summary>
-    private static async Task RequireSameMeshCaseAsync(CfdBackendKind backend, string caseDir, TypedCaseModel model, CancellationToken cancellation)
+    /// <summary>The identity record emit leaves in a case folder; not a case file, so not in <c>cfdw-manifest.json</c>.</summary>
+    internal const string CaseRecordFile = "cfdw-case.json";
+
+    /// <summary>What an emitted folder holds: its hashes, and the settings that name a difference between two cases (FR-231).</summary>
+    private sealed record CaseIdentity(
+        string Backend, string Mesher, int MesherRevision, string SurfaceHash, double AlphaDeg, double SpeedMetersPerSecond, double TemperatureC,
+        double SalinityGPerKg, WallTreatmentKind WallTreatment, double FirstLayerHeightMeters, string CaseModelHash, string MeshHash, string RunKey)
     {
+        private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
+
+        public static CaseIdentity Of(CfdBackendKind backend, TypedCaseModel model) => new(
+            backend.ToString(), backend == CfdBackendKind.Su2 ? "none" : model.EffectiveMesh.Mesher.ToString(), TypedCaseModel.MesherRevision(model.EffectiveMesh.Mesher),
+            model.Inputs.SurfaceHash, model.Op.AlphaDeg, model.Op.Speed, model.Water.TemperatureC, model.Water.SalinityGPerKg, model.WallTreatment,
+            model.EffectiveMesh.FirstLayerHeightMeters, model.ComputeCaseModelHash(), model.ComputeMeshHash(), model.ComputeCaseKey());
+
+        public string Text() => JsonSerializer.Serialize(this, Json);
+
+        /// <summary>Null when the text is not a whole record.</summary>
+        public static CaseIdentity? Parse(string text)
+        {
+            try { return JsonSerializer.Deserialize<CaseIdentity>(text, Json) is { RunKey: not null, MeshHash: not null, CaseModelHash: not null } read ? read : null; }
+            catch (JsonException) { return null; }
+        }
+
+        /// <summary>What differs between this folder's case and the one the options describe, in words; empty when they are one case.</summary>
+        public IReadOnlyList<string> DifferencesFrom(CaseIdentity options)
+        {
+            var differences = new List<string>();
+            void Differs<T>(string what, T folder, T now)
+            {
+                if (!EqualityComparer<T>.Default.Equals(folder, now)) differences.Add(string.Create(CultureInfo.InvariantCulture, $"{what} ({folder} in the folder, {now} here)"));
+            }
+            if (SurfaceHash != options.SurfaceHash) differences.Add("the design");
+            Differs("the backend", Backend, options.Backend);
+            Differs("the mesher", Mesher, options.Mesher);
+            if (Mesher == options.Mesher) Differs("the mesher's revision", MesherRevision, options.MesherRevision);
+            Differs("the angle in degrees", AlphaDeg, options.AlphaDeg);
+            Differs("the speed in m/s", SpeedMetersPerSecond, options.SpeedMetersPerSecond);
+            Differs("the water temperature in C", TemperatureC, options.TemperatureC);
+            Differs("the water salinity in g/kg", SalinityGPerKg, options.SalinityGPerKg);
+            if (differences.Count == 0 && (CaseModelHash, MeshHash, RunKey) != (options.CaseModelHash, options.MeshHash, options.RunKey))
+                differences.Add("a setting that this program version writes differently");
+            return differences;
+        }
+    }
+
+    /// <summary>
+    /// The folder's own identity, and the model it describes (FR-231). With a record: what harvest has no option for (first cell, wall
+    /// treatment) comes from it, and any other difference from the options is refused by name. Without one, the identity is null and only
+    /// the mesh files are compared. On both paths the folder's mesh files must be the model's.
+    /// </summary>
+    private static async Task<(TypedCaseModel Model, CaseIdentity? Identity)> FolderCaseAsync(CfdBackendKind backend, string caseDir, TypedCaseModel model, CancellationToken cancellation)
+    {
+        if (!Directory.Exists(caseDir)) throw new ContractError("CFD-HARVEST-CASE", HarvestCaseFolderMissing);
+        CaseIdentity? identity = null;
+        string record = Path.Combine(caseDir, CaseRecordFile);
+        if (File.Exists(record))
+        {
+            identity = CaseIdentity.Parse(await ReadTextAsync(record, cancellation)) ?? throw Mismatch(CaseRecordFile);
+            model = model with { WallTreatment = identity.WallTreatment, Mesh = model.EffectiveMesh with { FirstLayerHeightMeters = identity.FirstLayerHeightMeters } };
+            var differences = identity.DifferencesFrom(CaseIdentity.Of(backend, model));
+            if (differences.Count > 0)
+                throw new ContractError("CFD-HARVEST-CASE", string.Format(CultureInfo.InvariantCulture, HarvestCaseDiffers, string.Join(", ", differences)));
+        }
         var files = backend == CfdBackendKind.OpenFoamEsi ? OpenFoamCaseEmitter.EmitCaseFiles(model) : Su2CaseEmitter.EmitConfigFiles(model);
         foreach (var (rel, content) in files)
         {
             if (rel is not ("cfdw-manifest.json" or GmshCase.GeoPath) && !rel.EndsWith("MeshDict", StringComparison.OrdinalIgnoreCase)) continue;
             string path = Path.Combine(caseDir, rel.Replace('/', Path.DirectorySeparatorChar));
-            if (!File.Exists(path) || await ReadTextAsync(path, cancellation) != content)
-                throw new ContractError("CFD-HARVEST-CASE", string.Format(CultureInfo.InvariantCulture, HarvestCaseMismatch, rel));
+            if (!File.Exists(path) || await ReadTextAsync(path, cancellation) != content) throw Mismatch(rel);
         }
+        return (model, identity);
+
+        static ContractError Mismatch(string file) => new("CFD-HARVEST-CASE", string.Format(CultureInfo.InvariantCulture, HarvestCaseMismatch, file));
     }
 
     private static async Task<string> ReadTextAsync(string path, CancellationToken cancellation)
@@ -402,6 +465,12 @@ internal static class CfdRunVerb
 
     private const string HarvestCaseMismatch =
         "The case folder is not the case these options describe: {0} is missing or different. Use the design, --mesher, --speed and water that the case was emitted with. If they still do not match, emit the case again and solve it."; // COPY-2051
+
+    private const string HarvestCaseDiffers =
+        "The case folder holds another case than these options describe. Different: {0}. Use the design and the options that the case was emitted with, or emit the case again and solve it."; // COPY-2052
+
+    private const string HarvestCaseFolderMissing =
+        "The case folder does not exist. Check the --case path, or emit the case first."; // COPY-2053
 
     /// <summary>The water a run states: its salinity (salt or fresh) and temperature, which <see cref="WaterTable"/> looks up and refuses out of range.</summary>
     internal readonly record struct WaterChoice(double SalinityGPerKg, double TemperatureC);
