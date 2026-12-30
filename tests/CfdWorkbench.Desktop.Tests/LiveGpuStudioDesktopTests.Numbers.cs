@@ -166,6 +166,9 @@ public static partial class LiveGpuStudioDesktopTests
         foreach (string line in said) Console.WriteLine("INFO tier text: " + line);
         var faults = said.Select(t => (Text: t, Why: Fault(t))).Where(f => f.Why is not null).Select(f => $"{f.Why} in '{f.Text}'").Distinct().ToArray();
         if (faults.Length > 0) throw new InvalidOperationException($"{faults.Length} lines of the tier: {string.Join(" | ", faults)}");
+        var scales = said.Where(t => Regex.IsMatch(t, @"\d\.\d+x|\d\.\d (calm|core)")).ToArray();
+        if (scales.Length > 0 || !said.Contains("Local speed, colours only, no scale: slow .. fast") || !said.Contains("Shear & crossflow swirl: calm .. core"))
+            throw new InvalidOperationException("the colour bars of a live slice have words and no number: " + string.Join(" | ", scales));
         string recovery = LiveGpuEstimate.Reversal(true, true), none = LiveGpuEstimate.Reversal(true, false);
         if (recovery != "screen: steep pressure recovery, flow may separate; not a prediction" || none != "screen: no steep pressure recovery flagged; not a check for separation")
             throw new InvalidOperationException($"the screen says what it looks at, the pressure recovery: {recovery} | {none}");
@@ -341,6 +344,14 @@ public static partial class LiveGpuStudioDesktopTests
         PumpTask(studio.ExecuteCommandAsync("/visualize 18kn 4deg"));
         At(studio, controller, window, 4.0, 0.0, 0.0);
         var solved = studio.LatestLiveGpuFrame!.Bundle with { IsLiveGpuSimulation = false, Cl = 0.5, Cd = 0.02 };
+        TierText(controller, studio, window);
+        var slice = new StudioSlice2DViewportControl { Snapshot = studio.Slice2DCanvas.Snapshot! with { IsLiveGpu = false } };
+        foreach (var (mode, bar) in new[] { (Slice2DVisualizationMode.VelocityAndForces, "Local speed |U| / U_inf: 0.35x .. 1.80x"), (Slice2DVisualizationMode.VorticityAndWakeShear, "Shear & crossflow swirl: 0.0 calm .. 1.0 core") })
+        {
+            slice.VisualizationMode = mode;
+            RenderSlice2D(slice);
+            if (!slice.LastDrawnText.Contains(bar)) throw new InvalidOperationException($"a solved slice keeps the numbers of its colour bar '{bar}': {string.Join(" | ", slice.LastDrawnText)}");
+        }
         PumpTask(studio.ExecuteCommandAsync("/visualize stop"));
         var viewport = new StudioFlowViewportControl { Bundle = solved };
         viewport.VisualizationPreset = FlowVisualizationPreset.VelocityVectorsAndForces;

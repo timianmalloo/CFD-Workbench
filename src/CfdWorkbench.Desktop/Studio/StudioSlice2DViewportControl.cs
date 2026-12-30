@@ -586,8 +586,9 @@ public sealed class StudioSlice2DViewportControl : Control
         (string cbTitle, string cbLow, string cbHigh, SKColor[] cbStops) = mode switch
         {
             Slice2DVisualizationMode.PressureAndSeparation => ("Pressure coeff Cp", "suction", "stagnation", VikStops),
-            Slice2DVisualizationMode.VorticityAndWakeShear => ("Shear & crossflow swirl", "0.0 calm", "1.0 core", BatlowStops),
+            Slice2DVisualizationMode.VorticityAndWakeShear => ("Shear & crossflow swirl", snap.IsLiveGpu ? "calm" : "0.0 calm", snap.IsLiveGpu ? "core" : "1.0 core", BatlowStops),
             Slice2DVisualizationMode.CavitationMargin => ("Cavitation screen, " + LiveGpuEstimate.ColoursOnly, "low margin", "high margin", BatlowStops),
+            _ when snap.IsLiveGpu => ("Local speed, " + LiveGpuEstimate.ColoursOnly, "slow", "fast", BatlowStops),
             _ => ("Local speed |U| / U_inf", "0.35x", "1.80x", BatlowStops)
         };
 
