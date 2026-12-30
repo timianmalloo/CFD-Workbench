@@ -158,8 +158,14 @@ public static class StudioBriefExtractor
         @"\b(?:depth|submerg\w*)\D{0,18}?(\d+(?:\.\d+)?)\s*(cm|mm|m)\b(?!/)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    // The hyphens, the figure and en dash, and the minus signs. The em dash is only punctuation.
+    private const string MinusSigns = @"\u2010-\u2013\u2212\uFE63\uFF0D-";
+
+    // A match takes every sign and "minus" before the number, and never starts after one, or after a separator that
+    // follows a digit or another separator. So a value cannot lose its sign or its first digits.
     private static readonly Regex TempCelsiusRegex = new(
-        @"(?<![\w.+−-])(?<!\d,)(?:([+−-])\s*)?([0-9]+(?:[.,][0-9]+)?|[.,][0-9]+)\s*(?:\u00B0\s*C|degrees?\s*C(?:elsius)?|celsius|(?-i:C))\b",
+        @"(?<![\w.])(?<![+" + MinusSigns + @"]\s*|\bminus\s*)(?<!(?:\d\s*|[.,])[.,])" +
+        @"((?:(?:[+" + MinusSigns + @"]|minus)\s*)*)([0-9]+(?:[.,][0-9]+)?|(?<!\d\s*|[.,])[.,][0-9]+)\s*(?:\u00B0\s*C|degrees?\s*C(?:elsius)?|celsius|(?-i:C))\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>The first stated Celsius value, including an out-of-table value so Studio can refuse it before adoption.</summary>
@@ -168,7 +174,8 @@ public static class StudioBriefExtractor
         var match = TempCelsiusRegex.Match(text ?? "");
         if (!match.Success) return null;
         double magnitude = double.Parse(match.Groups[2].Value.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
-        return new FoilReqQty(match.Groups[1].Value is "-" or "−" ? -magnitude : magnitude, "C");
+        bool negative = match.Groups[1].Value.Any(c => c != '+' && !char.IsWhiteSpace(c));
+        return new FoilReqQty(negative ? -magnitude : magnitude, "C");
     }
 
     private static readonly Regex HighStiffnessRegex = new(

@@ -46,6 +46,10 @@ public static class StudioWingReviewTests
         DesktopChecks.Check("StudioWing_Water_RetainedNegative", () => WaterRetained("-5 °C", "/wing brief"));
         DesktopChecks.Check("StudioWing_Water_RetainedHot", () => WaterRetained("60 °C", "/wing brief"));
         DesktopChecks.Check("StudioWing_Water_RetainedFlags", () => WaterRetained("−2,5C", "/wing brief --mass-kg 80" + Root115));
+        DesktopChecks.Check("StudioWing_Water_RetainedEnDash", () => WaterRetained("–5 °C", "/wing brief"));
+        DesktopChecks.Check("StudioWing_Water_RetainedMinusWord", () => WaterRetained("minus 5 °C", "/wing brief"));
+        DesktopChecks.Check("StudioWing_Water_MalformedDecimal", WaterMalformedDecimal);
+        DesktopChecks.Check("StudioWing_Water_SignsRangesAndDashes", WaterSignsRangesAndDashes);
         DesktopChecks.Check("StudioWing_Water_RefusalPreservesDocument", WaterPreserved);
         DesktopChecks.Check("StudioWing_Water_RestoredTemperature", WaterRestored);
     }
@@ -535,15 +539,58 @@ public static class StudioWingReviewTests
             $"the prompt is refused before adoption: {prompt.ReceiptLine}");
     }
 
+    private static void WaterMalformedDecimal()
+    {
+        foreach (string text in new[] { "22,,5 °C", "22.,5 C", "22,5,7C", "22..5 °C" })
+        {
+            var stated = StudioBriefExtractor.ReadTemperature(text);
+            var extracted = StudioBriefExtractor.ExtractFromPlainText($"90kg rider in sea water at {text}");
+            Require(stated is null && extracted.Document.Water.TempTag.Kind == "@defaulted",
+                $"a malformed decimal cannot state its last digits as a temperature: {text} gave {stated}");
+        }
+    }
+
+    private static void WaterSignsRangesAndDashes()
+    {
+        var wrong = new List<string>();
+        foreach (var (text, expected) in new (string Text, double? Expected)[]
+        {
+            // A sign or the word belongs to the number, with or without a space.
+            ("at –5 °C", -5), ("at – 5 °C", -5), ("at − 5 °C", -5), ("at \u20115 °C", -5), ("at minus 5 °C", -5), ("at MINUS 5C", -5),
+            ("at minus -5 °C", -5), ("at -- 5 °C", -5), ("at minus +5 °C", -5), ("at + 5 °C", 5),
+            // A sign attached to the text before it is a hyphen. What follows is not a stated value.
+            ("at- 5 °C", null), ("at-5 °C", null), ("18-22 °C", null), ("18–22 °C", null), ("18- 22 °C", null), ("18– 22 °C", null),
+            // A dash with a space before it reads as a minus, so Studio refuses the value by name.
+            ("water - 22 °C", -22), ("water – 22 °C", -22), ("18 - 22 °C", -22), ("18 – 22 °C", -22),
+            // Malformed decimals, and a list comma that is not one.
+            ("-22,,5 °C", null), ("at ,,5 °C", null), ("22 ,5 °C", null), ("90kg,22 °C", 22), ("mass 90, 22 °C", 22),
+            ("terminus 22 °C", 22), ("less a minus, 22 °C", 22)
+        })
+        {
+            double? read = StudioBriefExtractor.ReadTemperature(text)?.Value;
+            if (read != expected) wrong.Add(FormattableString.Invariant($"'{text}' gave {read?.ToString() ?? "nothing"}"));
+        }
+        Require(wrong.Count == 0, "each sign, range and dash reads as written: " + string.Join("; ", wrong));
+    }
+
     private static void WaterPreserved()
     {
         using var f = new Fixture();
         f.Execute("/wing brief 90kg rider in fresh water at 22 °C" + Root115);
         var accepted = f.Controller.ActiveSession.ReadStudioSession()!.FoilReqs[^1];
-        foreach (string text in new[] { "-5 °C", "60 °C", "−0,5C", "+50,1 C" })
+        string? wing = f.Controller.ActiveSession.CurrentAcceptedId;
+        int versions = f.Controller.ActiveSession.ReadStudioSession()!.FoilReqs.Count;
+        foreach (string text in new[] { "-5 °C", "60 °C", "−0,5C", "+50,1 C", "–5 °C", "minus 5 °C", "− 5 °C", "Minus  0,5C" })
         {
+            var doc = f.Studio.ActiveFoilReq;
+            var brief = f.Studio.ActiveWingBrief;
             var refused = Wait(f.Studio.ExecuteCommandAsync($"/wing brief 80kg rider in sea water at {text}" + Root115));
-            Require(refused.RefusalCode == "WING-BRIEF-INVALID", $"{text} is refused: {refused.ReceiptLine}");
+            Require(refused.RefusalCode == "WING-BRIEF-INVALID" && !refused.Succeeded &&
+                f.Studio.ActiveFoilReq == doc && f.Studio.ActiveWingBrief == brief &&
+                f.Controller.ActiveSession.CurrentAcceptedId == wing &&
+                f.Controller.ActiveSession.ReadStudioSession()!.FoilReqs is var stored && stored.Count == versions &&
+                stored[^1].ReqVersionId == accepted.ReqVersionId,
+                $"{text} is refused before changing the active document or wing: {refused.ReceiptLine}");
             f.Execute("/wing brief --mass-kg 80" + Root115);
             Require(f.Studio.ActiveWingBrief!.Water is { SalinityGPerKg: 0, TemperatureC: 22 } &&
                 f.Controller.ActiveSession.ReadStudioSession()!.FoilReqs[^1].ReqVersionId == accepted.ReqVersionId,
