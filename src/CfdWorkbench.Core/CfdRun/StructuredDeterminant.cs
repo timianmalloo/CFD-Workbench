@@ -123,7 +123,7 @@ public static class StructuredDeterminant
     /// <summary>
     /// The six corners of a cell whose two caps are triangles with cut sides: the only two faces of more than four points, disjoint, three
     /// corners each. Null for every other cell. A four-sided cap with a corner within 45 degrees of straight would read as a triangle here;
-    /// the measurement refuses a mesh with one of these cells outside the core's first column.
+    /// the opt-in measurement in the tests refuses a mesh with one of these cells outside the core's first column; <see cref="Measure"/> does not.
     /// </summary>
     private static int[]? CutTriangle(int[][] faces, Dictionary<int, List<int>> edges, (double X, double Y, double Z)[] points)
     {

@@ -220,6 +220,5 @@ the tip corner). 233f46f9 and 76b94d00 did not finish as results, and their mesh
 limits column at 1.25 and 1.15 um is counted from the survey log of 2026-12-30; its assertion has not run green. The reader of record observed the
 actual counts equal to the table at all three first cells on 2026-12-30; that is an observation, not a run of the assertion.
 
-**What this does not say.** Whether these cells harm a result. The harm of the low cells is Inferred, not measured on these meshes: no run
-without them exists to compare. Which formula the gate means, whether bulk is a mean or a share, and how many cells are "a few" are the Owner's to decide. No limit
+**What this does not say.** Whether these cells harm a result: not measured on these meshes; no run without them exists to compare. Which formula the gate means, whether bulk is a mean or a share, and how many cells are "a few" are the Owner's to decide. No limit
 and no node was changed.
