@@ -270,7 +270,8 @@ public static class StationThickness
             "Try a smaller change.",
         Swing => $"{station} can't be set to {value}: with the other stations held, the wing's t/c would change by {changes} between them. " +   // COPY-1990
             "Nothing changed. " + WayOn,
-        Outside => $"{station} can't be set to {value} with all stations: {string.Join(" and ", stations)} would leave 0 % to 100 %. Nothing changed.", // COPY-1990
+        Outside => $"{station} can't be set to {value} with all stations: {string.Join(" and ", stations)} would leave 0 % to 100 %. Nothing changed. " + // COPY-1990
+            $"Choose This station to change {station} alone.",
         _ => throw new ArgumentOutOfRangeException(nameof(code))
     };
 }

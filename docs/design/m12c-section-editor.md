@@ -989,7 +989,7 @@ scaled copy is made. This is one new kind of step in the section draft; it is un
 | **Thicken, Thin** | Two buttons beside the field, and two rows in Section ▾, the Section menu and the command palette. One press is one step from the present value, not from the rounded one: 0.5 % of chord, or 0.5 mm when the switch is at mm. The rows in Section ▾, the Section menu and the palette name their step: "Thicken by 0.5 % chord" and "Thin by 0.5 % chord", or "Thicken by 0.5 mm" and "Thin by 0.5 mm" when the switch is at mm. The two buttons read "Thicken" and "Thin", with that sentence as their tooltip. `simplify:` one step size; typing is the fine channel. Upgrade when the human asks for another step, or when the field nudge is on for Windows. Outside the mode the rows give the present reason, "Open a section first…" |
 | **A change by n** | An entry in the field that starts with + or − is a change from the present value, in the unit typed or else the unit of the switch: "+2 mm", "−0.3". It is one step, with the receipt COPY-1984. The rule is under this table |
 | **Other stations** | **Every** other station of the foil holds its own t/c, stations of other sections included. Between stations the curve moves too, and with three or more stations it can also move **against** the step: the wing can get thinner between two held stations while the edited one gets thicker. So the step is bounded (Ruling 420): it is refused when the t/c anywhere on the wing would move against the step by more than half of it, or with it by more than 1.5 times (`StationThickness.LargestAgainst`, `LargestWith`). The receipt names the span that moved, and the receipt and the field give the lowest and the highest change |
-| **This station, All stations** (Ruling 420) | A choice beside the field, for the field and for Thicken and Thin alike; it starts at **This station**, first in the list (one constant, `SectionThickness.AllStationsAtStart`; the human may change it), and lasts until the app closes. With **All stations** every station moves by the same amount in % of its chord: a typed target sets the edited station and moves the others by the same difference. Nothing swings between the stations. An amount in mm is that of the edited station's chord, turned into %; the fact line and the step names say so. It is one step, and it is refused by name when a station would leave 0 % to 100 %. The receipt says how many stations moved |
+| **All stations, This station** (Ruling 420) | A choice beside the field, for the field and for Thicken and Thin alike; it starts at **All stations**, first in the list, and lasts until the app closes. (The human, 2026-12-30: "start the hticken on all stations when possible as well"; one constant, `SectionThickness.AllStationsAtStart`.) With **All stations** every station moves by the same amount in % of its chord: a typed target sets the edited station and moves the others by the same difference. Nothing swings between the stations. An amount in mm is that of the edited station's chord, turned into %; the fact line and the step names say so. It is one step. When it is not possible, because a station would leave 0 % to 100 %, it is refused: the sentence names that station and offers This station, and the choice does not change by itself. **Every** station of the foil moves, also those with another section: an added station gets a section of its own, so a rule by section would leave no way on where This station is refused. The receipt says how many stations moved |
 | **Station t/c is "From this section"** | The edit sets it to "From the Thickness curve" in the same step, and the receipt says so and gives the consequence (COPY-1985). The other stations of the section keep the t/c they have, and later edits of the section's points no longer change it. One Undo restores both the choice and the curve |
 | **LE radius, TE gap, TE wedge** | They follow the placement rule. The present rows show the own value and the value at the station; the second one changes |
 
@@ -1097,7 +1097,7 @@ states it; if it can be seen, the camber line would not lie halfway between the 
 | ID | String | Where |
 |---|---|---|
 | 1980 | "Thickness at <station>" | field |
-| 1981 | "% chord" · "mm"; "This station" · "All stations" | unit switch; choice |
+| 1981 | "% chord" · "mm"; "All stations" · "This station" | unit switch; choice |
 | 1982 | "Thicken" · "Thicken by 0.5 % chord" · "Thicken by 0.5 mm" · "Thicken all stations by 0.5 % chord" · "Thicken all stations by 0.5 mm at <station>" | button · its tooltip, Section ▾, menu, palette |
 | 1983 | "Thin" · "Thin by 0.5 % chord" · "Thin by 0.5 mm" · "Thin all stations by 0.5 % chord" · "Thin all stations by 0.5 mm at <station>" | the same places |
 | 1984 | "Thickness at <station>: <a> % → <b> % of chord (<m0> → <m1> mm). Max t/c <m> %. Between stations the thickness changed by <low> to <high> %. The Thickness curve changed between <s0> and <s1> mm from the root; the other stations keep their t/c." · with All stations, after Max t/c: "All <n> stations moved by <change> % of chord." | strip; the sentence after Max t/c also stands under the field; Max t/c stands early, since the strip trims a long report at its end |
@@ -1106,7 +1106,7 @@ states it; if it can be seen, the camber line would not lie halfway between the 
 | 1987 | "<station> can't be set to <value>: <stations> could not keep their t/c (one station: its t/c). Nothing changed. Choose All stations in Properties to change every station by the same amount." | field, strip |
 | 1988 | "<station> can't be set to <value>: a lock or a limit on the Thickness curve holds it. Nothing changed. It is written in the .foil file, and this app can't change it." | field, strip |
 | 1989 | "Sets the Thickness curve at <station>. It is not a lock: a later edit of the Thickness curve can change it." | field help |
-| 1990 | "<station> can't be set to <value>: between the stations the Thickness curve would leave 0 % to 100 %. Nothing changed. Try a smaller change." · "<station> can't be set to <value>: with the other stations held, the wing's t/c would change by <low> to <high> % between them. Nothing changed. Choose All stations in Properties to change every station by the same amount." · "<station> can't be set to <value> with all stations: <stations> would leave 0 % to 100 %. Nothing changed." | field, strip |
+| 1990 | "<station> can't be set to <value>: between the stations the Thickness curve would leave 0 % to 100 %. Nothing changed. Try a smaller change." · "<station> can't be set to <value>: with the other stations held, the wing's t/c would change by <low> to <high> % between them. Nothing changed. Choose All stations in Properties to change every station by the same amount." · "<station> can't be set to <value> with all stations: <stations> would leave 0 % to 100 %. Nothing changed. Choose This station to change <station> alone." | field, strip |
 | 1991 | "At <station>: <t> % t/c" | label of the station outline |
 | 1992 | "Max camber" · "<±c> % at <x> % c" | Section group |
 | 1993 | "Camber line" · "Camber line in the section view" | mode bar · View |
@@ -1130,8 +1130,8 @@ states it; if it can be seen, the camber line would not lie halfway between the 
 | T6, "a nudge by key … does not hide them" | a run of nudge keys hides them | The marine-CAD lens: the canvas then draws points that the step does not hold yet, so the line would be false |
 | Flowchart | three labels changed | They follow the rows above and the sign rule |
 
-"Should the other stations of the section follow?" is a question to the human. Until the answer, each station holds its own
-t/c at the start, and All stations is one choice away (Ruling 420).
+"Should the other stations follow?" was a question to the human, answered on 2026-12-30: yes, when possible. All stations is
+the choice at the start; This station holds every other station.
 
 **Checks** (each is seen red before the code that turns it green)
 
@@ -1148,7 +1148,8 @@ t/c at the start, and All stations is one choice away (Ruling 420).
 | `SectionThickness_AllStations_AdmitsWhatOneStationCannotDo` | Station 2 of six even stations: refused alone, admitted with all; one Undo restores the bytes |
 | `SectionThickness_AllStations_NoChangeBetweenStationsDiffersFromTheStep` | the placed surface at 1,001 places moves by the step alone |
 | `SectionThickness_AllStations_RefusesByNameWhenOneWouldLeaveTheRange` | COPY-1990, third text; nothing changes |
-| `SectionThickness_AllStations_FieldButtonsAndRowsFollowTheChoice` | the choice starts at This station; field, buttons, menu and palette rows act on all; the receipt counts the stations |
+| `SectionThickness_AllStations_FieldButtonsAndRowsFollowTheChoice` | the choice starts at All stations, first; field, buttons, menu and palette rows follow it; the receipt counts the stations |
+| `SectionThickness_AllStations_NotPossible_SaysWhyOffersThisStationAndKeepsTheChoice` | COPY-1990, third text; the choice stays, and holds at the next open |
 | `SectionThickness_CurveLeavesRangeBetweenStations_Refuses` | COPY-1990; nothing changes; a smaller change on the same foil succeeds |
 | `SectionThickness_Infeasible_RefusesAndSaysWhy` | a lock and a limit, in Core: COPY-1988; nothing changes |
 | `SectionThickness_AtTheClamp_RefusesAndCommitsNothing` | the range sentence for a target and for Thin at or under one step |

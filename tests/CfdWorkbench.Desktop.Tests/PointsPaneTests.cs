@@ -483,9 +483,16 @@ public static class PointsPaneTests
         if (Math.Abs(actual - expected) > 1e-9) throw new InvalidOperationException($"t/c {actual:R}, expected {expected:R}");
     }
 
+    /// <summary>The section mode with the thickness field at This station: the edits that hold every other station.</summary>
+    private static void OneStation(string name, Action<WorkbenchController, ShellHost, Window> body) => Section(name, (controller, host, window) =>
+    {
+        ThicknessUnit(host, window, "ThicknessScopeThis");
+        body(controller, host, window);
+    });
+
     private static void RunSectionThickness()
     {
-        Section("SectionThickness_Millimetres_AreRatioTimesChord", (controller, host, window) =>
+        OneStation("SectionThickness_Millimetres_AreRatioTimesChord", (controller, host, window) =>
         {
             var facts = EditedFacts(controller);
             ThicknessUnit(host, window, "ThicknessUnitMillimetres");
@@ -494,7 +501,7 @@ public static class PointsPaneTests
             ExpectRatio(0.020 / facts.StationChordMeters, controller);
             ExpectText("20.00", ThicknessField(host).Text is "20" ? "20.00" : ThicknessField(host).Text ?? "");
         });
-        Section("SectionThickness_TypedUnit_WinsOverTheSwitch", (controller, host, window) =>
+        OneStation("SectionThickness_TypedUnit_WinsOverTheSwitch", (controller, host, window) =>
         {
             double chord = EditedFacts(controller).StationChordMeters;
             TypeThickness(controller, host, window, "15 mm");
@@ -513,7 +520,7 @@ public static class PointsPaneTests
             ExpectText(PropertyCopy.FractionHint("0.90"), Avalonia.Automation.AutomationProperties.GetHelpText(ThicknessField(host)) is { } help &&
                 help.Contains(PropertyCopy.FractionHint("0.90"), StringComparison.Ordinal) ? PropertyCopy.FractionHint("0.90") : "no COPY-169");
         });
-        Section("SectionThickness_LeadingSign_IsAChangeNeverATarget", (controller, host, window) =>
+        OneStation("SectionThickness_LeadingSign_IsAChangeNeverATarget", (controller, host, window) =>
         {
             double chord = EditedFacts(controller).StationChordMeters, now = EditedFacts(controller).StationThicknessRatio;
             foreach (var (typed, change) in new[] { ("+2 mm", 0.002 / chord), ("−0.3", -0.003), ("-0.3", -0.003), (" -2 + 0.5", -0.015), ("+1 %", 0.01), ("- 1 mm", -0.001 / chord) })
@@ -542,7 +549,7 @@ public static class PointsPaneTests
             double ordinate = controller.SectionCurve(SurfaceSide.Upper)!.Points.Single(item => item.Id == "cv-6").Ordinate;
             if (Math.Abs(ordinate + 0.001) > 1e-12) throw new InvalidOperationException($"y {ordinate:R}");
         });
-        Section("SectionThickness_EntryGrammar_IsThatOfX", (controller, host, window) =>
+        OneStation("SectionThickness_EntryGrammar_IsThatOfX", (controller, host, window) =>
         {
             TypeThickness(controller, host, window, "12 + 0.5");
             ExpectRatio(0.125, controller);
@@ -551,7 +558,7 @@ public static class PointsPaneTests
             TypeThickness(controller, host, window, "thick");
             ExpectText(PropertyCopy.NotANumber("Thickness at Root"), ThicknessMessage(host));
         });
-        Section("SectionThickness_FactLine_NamesTheOtherUnitAndTheChord", (controller, host, window) =>
+        OneStation("SectionThickness_FactLine_NamesTheOtherUnitAndTheChord", (controller, host, window) =>
         {
             var facts = EditedFacts(controller);
             string chord = Quantity.TypedLength(facts.StationChordMeters);
@@ -561,7 +568,7 @@ public static class PointsPaneTests
             ThicknessUnit(host, window, "ThicknessUnitMillimetres");
             ExpectText($"= {Quantity.Typed(facts.StationThicknessRatio * 100)} % of Root's chord ({chord} mm)", Fact());
         });
-        Section("SectionThickness_UnitSwitch_ConvertsAndMakesNoStep", (controller, host, window) =>
+        OneStation("SectionThickness_UnitSwitch_ConvertsAndMakesNoStep", (controller, host, window) =>
         {
             var before = controller.Section!.Draft;
             string percent = ThicknessField(host).Text ?? "";
@@ -575,7 +582,7 @@ public static class PointsPaneTests
             var after = controller.Section.Draft;
             if (after.Generation != before.Generation || after.StepCount != before.StepCount) throw new InvalidOperationException("the switch made a step");
         });
-        Section("SectionThickness_UnitSwitch_KeepsItsChoiceUntilTheAppCloses", (controller, host, window) =>
+        OneStation("SectionThickness_UnitSwitch_KeepsItsChoiceUntilTheAppCloses", (controller, host, window) =>
         {
             if (Need<ToggleButton>(host.Properties, "ThicknessUnitPercent").IsChecked != true) throw new InvalidOperationException("a new app does not start at % chord");
             ThicknessUnit(host, window, "ThicknessUnitMillimetres");
@@ -586,7 +593,7 @@ public static class PointsPaneTests
             if (Need<ToggleButton>(host.Properties, "ThicknessUnitMillimetres").IsChecked != true) throw new InvalidOperationException("the choice was lost at the second open");
             if (Need<ToggleButton>(host.Properties, "ThicknessUnitPercent").IsChecked != false) throw new InvalidOperationException("both units are chosen");
         });
-        Section("SectionThickness_StepRows_NameTheStepInTheUnitOfTheSwitch", (controller, host, window) =>
+        OneStation("SectionThickness_StepRows_NameTheStepInTheUnitOfTheSwitch", (controller, host, window) =>
         {
             var menu = NativeMenuBuilder.BuildMenu(window, id => _ = host.RunCommand(id));
             string[] Rows() => menu.Items.OfType<NativeMenuItem>().Single(item => Equals(item.Header, "Section")).Menu!.Items.OfType<NativeMenuItem>()
@@ -624,7 +631,9 @@ public static class PointsPaneTests
             }
             var (one, all) = (Need<ToggleButton>(host.Properties, "ThicknessScopeThis"), Need<ToggleButton>(host.Properties, "ThicknessScopeAll"));
             ExpectText("This station|All stations", $"{one.Content}|{all.Content}");
-            if (one.IsChecked != true || all.IsChecked != false || one.TranslatePoint(default, window)!.Value.X >= all.TranslatePoint(default, window)!.Value.X) throw new InvalidOperationException("the start is not This station, first");
+            if (all.IsChecked != true || one.IsChecked != false || all.TranslatePoint(default, window)!.Value.X >= one.TranslatePoint(default, window)!.Value.X) throw new InvalidOperationException("the start is not All stations, first");
+            ExpectText("Thicken all stations by 0.5 % chord", host.PaletteMatches.Single(entry => entry.Id == "section.thicken").Title);
+            ThicknessUnit(host, window, "ThicknessScopeThis");
             TypeThickness(controller, host, window, "13");
             Expect(0.13, 0.12);
             ThicknessUnit(host, window, "ThicknessScopeAll");
@@ -649,7 +658,27 @@ public static class PointsPaneTests
             for (int undo = 0; undo < 3; undo++) Pump(controller.UndoSectionStepAsync());
             if (!controller.Section.Draft.Bytes.AsSpan().SequenceEqual(draft.Bytes)) throw new InvalidOperationException("Undo did not restore the source");
         });
-        Section("SectionThickness_TwoFastPresses_AreTwoSteps", (controller, host, window) =>
+        OneStation("SectionThickness_AllStations_NotPossible_SaysWhyOffersThisStationAndKeepsTheChoice", (controller, host, window) =>
+        {
+            TypeThickness(controller, host, window, "20");
+            ThicknessUnit(host, window, "ThicknessScopeAll");
+            var draft = controller.Section!.Draft;
+            TypeThickness(controller, host, window, "7");
+            const string why = "Root can't be set to 7.00 % with all stations: Tip would leave 0 % to 100 %. Nothing changed. Choose This station to change Root alone.";
+            ExpectText(why, ThicknessMessage(host));
+            if (Need<ToggleButton>(host.Properties, "ThicknessScopeAll").IsChecked != true || !controller.SectionThicknessAllStations) throw new InvalidOperationException("the choice changed in silence");
+            if (controller.Section.Draft.Generation != draft.Generation || controller.Section.Draft.StepCount != draft.StepCount) throw new InvalidOperationException("a refused step changed the draft");
+            ThicknessUnit(host, window, "ThicknessScopeThis");
+            TypeThickness(controller, host, window, "7");
+            ExpectRatio(0.07, controller);
+            // The choice holds at the next open, as the unit does.
+            controller.CancelSection();
+            Settle(window);
+            Pump(controller.EnterSectionAsync(1, EntryOrigin.Properties));
+            WaitAssessed(controller, window);
+            if (Need<ToggleButton>(host.Properties, "ThicknessScopeThis").IsChecked != true) throw new InvalidOperationException("the choice was lost at the second open");
+        });
+        OneStation("SectionThickness_TwoFastPresses_AreTwoSteps", (controller, host, window) =>
         {
             double ratio = EditedFacts(controller).StationThicknessRatio;
             int steps = controller.Section!.Draft.StepCount;
@@ -663,7 +692,7 @@ public static class PointsPaneTests
             ExpectRatio(ratio + 0.01, controller);
             if (controller.Section.Draft.StepCount != steps + 2) throw new InvalidOperationException($"{controller.Section.Draft.StepCount - steps} steps");
         });
-        Section("SectionThickness_AtTheClamp_RefusesAndCommitsNothing", (controller, host, window) =>
+        OneStation("SectionThickness_AtTheClamp_RefusesAndCommitsNothing", (controller, host, window) =>
         {
             foreach (string typed in new[] { "0", "100", "120 %", "0 mm", "9000 mm" })
             {
@@ -676,7 +705,7 @@ public static class PointsPaneTests
                 if (ThicknessField(host).Text != typed) throw new InvalidOperationException("the typed text was lost");
             }
         });
-        Section("SectionThickness_ButtonRefusal_ShowsAtTheField", (controller, host, window) =>
+        OneStation("SectionThickness_ButtonRefusal_ShowsAtTheField", (controller, host, window) =>
         {
             TypeThickness(controller, host, window, "0.4");
             long generation = controller.Section!.Draft.Generation;
@@ -690,7 +719,7 @@ public static class PointsPaneTests
             ExpectNoRefusal(host);
             ExpectRatio(0.009, controller);
         });
-        Section("SectionThickness_ImperialUnits_StayInMillimetres", (controller, host, window) =>
+        OneStation("SectionThickness_ImperialUnits_StayInMillimetres", (controller, host, window) =>
         {
             controller.AnalysisUnits = CfdWorkbench.Analysis.Units.Imperial;
             Settle(window);
@@ -700,7 +729,7 @@ public static class PointsPaneTests
             if (!host.StatusStrip.Text.Contains(" mm)", StringComparison.Ordinal) || host.StatusStrip.Text.Contains(" in", StringComparison.Ordinal) && host.StatusStrip.Text.Contains(" in)", StringComparison.Ordinal))
                 throw new InvalidOperationException(host.StatusStrip.Text);
         });
-        Section("SectionThickness_Receipt_NamesStationValuesSpanAndMaximum", (controller, host, window) =>
+        OneStation("SectionThickness_Receipt_NamesStationValuesSpanAndMaximum", (controller, host, window) =>
         {
             var before = EditedFacts(controller);
             var baseBytes = controller.Section!.Draft.Bytes;
@@ -723,7 +752,7 @@ public static class PointsPaneTests
             Pump(controller.UndoSectionStepAsync());
             if (!controller.Section.Draft.Bytes.AsSpan().SequenceEqual(baseBytes)) throw new InvalidOperationException("one Undo did not restore the source");
         });
-        Section("SectionThickness_FromThisSection_ReceiptGivesTheConsequence", (controller, host, window) =>
+        OneStation("SectionThickness_FromThisSection_ReceiptGivesTheConsequence", (controller, host, window) =>
         {
             Pump(host.RunCommand("section.thickness-source"));
             WaitAssessed(controller, window);
@@ -732,7 +761,7 @@ public static class PointsPaneTests
             if (!host.StatusStrip.Text.EndsWith("the other stations keep their t/c. " + consequence, StringComparison.Ordinal)) throw new InvalidOperationException(host.StatusStrip.Text);
             if (controller.Section!.Draft.Intent != ThicknessIntent.KeepCurrent) throw new InvalidOperationException("the choice did not change");
         });
-        Section("SectionThickness_DetourThroughSource_ReceiptNamesTheDroppedTarget", (controller, host, window) =>
+        OneStation("SectionThickness_DetourThroughSource_ReceiptNamesTheDroppedTarget", (controller, host, window) =>
         {
             TypeThickness(controller, host, window, "15");
             Pump(host.RunCommand("section.thickness-source"));
@@ -751,7 +780,7 @@ public static class PointsPaneTests
             WaitAssessed(controller, window);
             ExpectText(back + ".", host.StatusStrip.Text);
         });
-        Section("SectionThickness_Target_EverySurfaceShowsTheSameStationValue", (controller, host, window) =>
+        OneStation("SectionThickness_Target_EverySurfaceShowsTheSameStationValue", (controller, host, window) =>
         {
             TypeThickness(controller, host, window, "14");
             var canvas = host.ModelView.SectionModeEditor.FindControl<SectionCanvas>("ModeCanvas")!;
@@ -775,7 +804,7 @@ public static class PointsPaneTests
             Settle(window);
             ExpectText("12.0", Text(host.Properties, "MaxTcText").TrimStart('≈', ' '));
         });
-        Section("SectionThickness_Controls_AreInsideThePane", (controller, host, window) =>
+        OneStation("SectionThickness_Controls_AreInsideThePane", (controller, host, window) =>
         {
             foreach (string name in new[] { "ThicknessUnitPercent", "ThicknessUnitMillimetres", "ThicknessScopeThis", "ThicknessScopeAll", "ThicknessThicken", "ThicknessThin" })
             {
@@ -784,7 +813,7 @@ public static class PointsPaneTests
                 if (control.Bounds.Width <= 0 || right > host.Properties.Bounds.Width) throw new InvalidOperationException($"{name} ends at {right:F0} of {host.Properties.Bounds.Width:F0}");
             }
         });
-        Section("SectionView_StationOutline_FollowsTheTarget", (controller, host, window) =>
+        OneStation("SectionView_StationOutline_FollowsTheTarget", (controller, host, window) =>
         {
             var canvas = host.ModelView.SectionModeEditor.FindControl<SectionCanvas>("ModeCanvas")!;
             TypeThickness(controller, host, window, "15");
@@ -796,7 +825,7 @@ public static class PointsPaneTests
             if (!points.Zip(canvas.DrawnCurves).All(pair => pair.First.SequenceEqual(pair.Second))) throw new InvalidOperationException("the own outline moved");
             ExpectText("At Root: 15.50 % t/c", canvas.StationOutlineLabel ?? "");
         });
-        Section("SectionView_StationOutline_IsReferenceGeometry", (controller, host, window) =>
+        OneStation("SectionView_StationOutline_IsReferenceGeometry", (controller, host, window) =>
         {
             var canvas = host.ModelView.SectionModeEditor.FindControl<SectionCanvas>("ModeCanvas")!;
             TypeThickness(controller, host, window, "15");

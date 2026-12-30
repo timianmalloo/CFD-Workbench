@@ -556,7 +556,7 @@ internal static class SectionDraftTests
             session.FinishSection(Id(), session.AssessSection(id, draft.Generation, CancellationToken.None));
             view = session.BeginSectionDraft(id = Id(), 0);
             var error = Refused(session, StationThickness.Outside, () => session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(0.02, AllStations: true)));
-            Equal("Root can't be set to 2 % with all stations: Tip would leave 0 % to 100 %. Nothing changed.", error.Reason);
+            Equal("Root can't be set to 2 % with all stations: Tip would leave 0 % to 100 %. Nothing changed. Choose This station to change Root alone.", error.Reason);
             Same(view.Bytes, session.Snapshot().Draft!.Bytes);
             Refused(session, StationThickness.Range, () => session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(-0.2, Change: true, AllStations: true)));
         });

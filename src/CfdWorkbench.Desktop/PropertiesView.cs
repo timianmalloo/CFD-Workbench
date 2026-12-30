@@ -557,8 +557,8 @@ public static class SectionThickness
     // the field nudge is on for Windows.
     private const double StepRatio = 0.005, StepMeters = 0.0005;
 
-    /// <summary>What the choice This station | All stations starts at, and so which of the two stands first (Ruling 420; the human may change it).</summary>
-    public const bool AllStationsAtStart = false;
+    /// <summary>What the choice All stations | This station starts at, and so which of the two stands first (Ruling 420; the human's answer, 2026-12-30).</summary>
+    public const bool AllStationsAtStart = true;
 
     public static string Label(string station) => $"Thickness at {station}";                                                          // COPY-1980
     public static string Unit(bool millimetres) => millimetres ? "mm" : "% chord";                                                    // COPY-1981

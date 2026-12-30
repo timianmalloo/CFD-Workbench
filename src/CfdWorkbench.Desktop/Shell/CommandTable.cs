@@ -193,8 +193,8 @@ public static class CommandTable
         new("section.export-dat", ExportCopy.ExportDatMenu, SectionMenu, null, false, NoOp, Modal: true),
         new("section.make-unique", "Make unique to this station", SectionMenu, null, false, NoOp),
         // m12c §11.4.1: one step of the edited station's thickness; the titles follow the field's two switches (TitleOf).
-        new("section.thicken", SectionThickness.StepTitle(thicken: true, millimetres: false), SectionMenu, null, false, NoOp),
-        new("section.thin", SectionThickness.StepTitle(thicken: false, millimetres: false), SectionMenu, null, false, NoOp),
+        new("section.thicken", SectionThickness.StepTitle(thicken: true, millimetres: false, SectionThickness.AllStationsAtStart), SectionMenu, null, false, NoOp),
+        new("section.thin", SectionThickness.StepTitle(thicken: false, millimetres: false, SectionThickness.AllStationsAtStart), SectionMenu, null, false, NoOp),
         new("section.thickness-channel", "Station t/c from the Thickness curve", SectionMenu, null, false, NoOp),
         new("section.thickness-source", "Station t/c from this section", SectionMenu, null, false, NoOp),
 
