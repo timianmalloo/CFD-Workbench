@@ -372,6 +372,8 @@ None of the spikes has run.
 | 5 Notes without a model | add, paste, find, erase, copy | AC-5.x, AC-6.x | real notes from the human |
 | 6 Ask about notes | permission, band, limits | AC-7.x | slice 5, a passed evaluation |
 
+**Condition on slice 1 (Ruling 408 D2).** The import build has a design slice first. Before that slice is accepted, the Data and Persistence lens reads it, with its veto, on five points of the expressiveness record: the grain (one row is one fit, of one file digest, by one version of the fitter); who reads the rows; a cap; the rule for erasing; and that no path and no name is stored. This document sets no cap and no rule for erasing.
+
 Stencil and adapter files for the jig are not in this plan (FI-D2, Ruling 382 D4).
 
 ## LOA conformance
