@@ -862,6 +862,9 @@ public partial class StudioWorkspaceView
         }
 
         // A rejected evaluation can still carry the strategy's intact, certified bytes.
+        if (IsNotDecided(candidate))
+            return RecordWingRefusal(rawCommand, "wing-promote", WingGuardReason(candidate), NotDecidedCode,
+                wingSource?.Command ?? "/wing council", "Re-run council");
         if (!candidate.Feasible)
             return RecordWingRefusal(rawCommand, "wing-promote",
                 $"Infeasible wing. {WingGuardReason(candidate)} Choose a feasible row or revise the brief and rerun.",
@@ -1468,8 +1471,16 @@ public partial class StudioWorkspaceView
         return sb.ToString();
     }
 
+    /// <summary>The state of a council wing that the engine neither offered nor ruled out. It is not promotable, and not infeasible either.</summary>
+    private const string NotDecidedCode = "WING-NOT-DECIDED";
+    private const string CouncilRuledOutCode = "WING-COUNCIL-VETO";
+
+    internal static bool IsNotDecided(WingGoalSeekCandidateResult candidate) => candidate.RefusalCode == NotDecidedCode;
+
     internal static string WingRank(WingGoalSeekCandidateResult candidate) =>
-        !candidate.Feasible ? "Infeasible" : candidate.ParetoRank is { } rank ? $"Pareto #{rank}" : "Dominated";
+        IsNotDecided(candidate) ? StudioCopy.CouncilNotDecidedLabel
+        : candidate.RefusalCode == CouncilRuledOutCode ? StudioCopy.CouncilRuledOutLabel
+        : !candidate.Feasible ? "Infeasible" : candidate.ParetoRank is { } rank ? $"Pareto #{rank}" : "Dominated";
 
     internal static string WingGuardReason(WingGoalSeekCandidateResult candidate)
     {
@@ -1999,6 +2010,8 @@ public partial class StudioWorkspaceView
             projection = projection with { OfflineBaselineSummary = comparison };
             receiptLine += $"\n{StudioCopy.CouncilOfflineBaselineLabel} · {comparison}";
         }
+        if (pending.AutoPromoteWinner && projection.Pick is not { IsOffered: true })
+            receiptLine += "\n" + StudioCopy.CouncilNoWingPromoted;
         string tag = projection.Outcome switch
         {
             "cancelled" => $"council \u00B7 stopped stage {projection.StageReached}",
@@ -2036,8 +2049,7 @@ public partial class StudioWorkspaceView
 
         if (succeeded && pending.AutoPromoteWinner)
         {
-            var winner = projectedGoalSeek.Candidates.FirstOrDefault(c => c.Feasible && c.ParetoRank == 1)
-                ?? projectedGoalSeek.Candidates.FirstOrDefault(c => c.Feasible);
+            var winner = projectedGoalSeek.Candidates.FirstOrDefault(c => c.Feasible && c.ParetoRank == 1);
             if (winner is not null)
             {
                 string promoteCmd = $"/wing promote {winner.CandidateSlug}";
@@ -2095,22 +2107,19 @@ public partial class StudioWorkspaceView
         WingCouncilReport report,
         CouncilReportProjection projection)
     {
-        bool allowPromotion = projection.Outcome is not ("cancelled" or "all-vetoed" or "stopped-oversize" or "stopped-stale" or "stopped-refusal" or "consent-mismatch");
         var candidates = new List<WingGoalSeekCandidateResult>(projection.AllCandidates.Count);
         foreach (var c in projection.AllCandidates)
         {
-            bool feasible = allowPromotion && !c.IsRuledOut;
+            // Here "feasible" means that the engine disposed the wing as pick, runner-up or eligible, so it may be promoted.
+            bool feasible = c.IsOffered;
             int? paretoRank = c.IsPick ? 1 : c.IsRunnerUp ? 2 : null;
             string roleTag = c.IsPick ? StudioCopy.CouncilPickLabel
                 : c.IsRunnerUp ? StudioCopy.CouncilRunnerUpLabel
                 : c.IsRuledOut ? StudioCopy.CouncilRuledOutLabel
-                : StudioCopy.CouncilGeometryCheckedChip;
+                : c.IsOffered ? StudioCopy.CouncilGeometryCheckedChip
+                : StudioCopy.CouncilNotDecidedLabel;
             string displayTitle = $"{c.Title} ({roleTag} \u00B7 {c.Attribution})";
-            string? refusalReason = !allowPromotion && projection.Outcome == "cancelled"
-                ? "Run stopped early \u2014 partial results only."
-                : c.IsRuledOut
-                    ? $"{StudioCopy.CouncilBlockingIssueLabel}: {c.BlockingReason}"
-                    : null;
+            string? refusalReason = c.IsRuledOut ? $"{StudioCopy.CouncilBlockingIssueLabel}: {c.BlockingReason}" : c.BlockingReason;
             double drag = c.DragN ?? 0.0;
             double n2 = c.DragNcrit2N ?? drag;
             double n4 = c.DragNcrit4N ?? drag;
@@ -2121,7 +2130,7 @@ public partial class StudioWorkspaceView
             candidates.Add(new WingGoalSeekCandidateResult(
                 ParetoRank: paretoRank,
                 Feasible: feasible,
-                RefusalCode: feasible ? null : (c.IsRuledOut ? "WING-COUNCIL-VETO" : "WING-CANCELLED"),
+                RefusalCode: feasible ? null : (c.IsRuledOut ? CouncilRuledOutCode : NotDecidedCode),
                 RefusalReason: refusalReason,
                 CandidateSlug: c.Slug,
                 CandidateId: c.Row.CandidateId,
@@ -2163,11 +2172,11 @@ public partial class StudioWorkspaceView
             WallMs: 0);
     }
 
-    private static string BuildCouncilReceiptSummary(WingCouncilReport report, CouncilReportProjection projection)
+    internal static string BuildCouncilReceiptSummary(WingCouncilReport report, CouncilReportProjection projection)
     {
         if (projection.Outcome == "cancelled")
             return StudioCopy.CouncilCancelledNotice(projection.StageReached);
-        if (projection.Outcome == "all-vetoed" || (projection.Pick is null && projection.RuledOut.Count > 0))
+        if (projection.Outcome == "all-vetoed")
             return StudioCopy.CouncilAllVetoedNotice;
         if (projection.Outcome == "fallback-t2" &&
             !string.IsNullOrWhiteSpace(projection.FallbackProvider) &&

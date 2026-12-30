@@ -213,7 +213,7 @@ internal static partial class StudioSolveTests
             studio.FindControl<StudioSectionCpPlotView>("SectionCpPlot")!];
 
     /// <summary>A designer's pick in the side pane's selector: the handler shows the chart before it returns, no commit.</summary>
-    private static void Pick(StudioWorkspaceView studio, string button) => studio.FindControl<ToggleButton>(button)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    private static void ClickSidePane(StudioWorkspaceView studio, string button) => studio.FindControl<ToggleButton>(button)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
     /// <summary>The selector reads back the chart shown, and exactly that chart's group is shown.</summary>
     private static void RequireOneGroup(StudioWorkspaceView studio, string when)
@@ -235,13 +235,16 @@ internal static partial class StudioSolveTests
     private static void CheckSidePaneOneChart() => With((controller, studio, pump, root) =>
     {
         // Before any run each option shows its own empty note.
-        Pick(studio, "SidePaneSpeedCurveButton");
+        ClickSidePane(studio, "SidePaneSpeedCurveButton");
+        StudioDesktopTests.WaitIdle(controller, studio);
         var speedNone = studio.FindControl<TextBlock>("SweepCurveEmptyText")!;
         Require(speedNone.IsEffectivelyVisible && speedNone.Text == StudioCopy.SpeedCurveNone, $"the speed curve says it has none yet: '{speedNone.Text}'");
-        Pick(studio, "SidePanePressureButton");
+        ClickSidePane(studio, "SidePanePressureButton");
+        StudioDesktopTests.WaitIdle(controller, studio);
         var cpState = studio.FindControl<TextBlock>("SectionCpStateText")!;
         Require(cpState.IsEffectivelyVisible && cpState.Text == StudioWorkspaceView.SectionCpNoFlow, $"the pressure chart says it waits for a flow: '{cpState.Text}'");
-        Pick(studio, "SidePaneRunCurvesButton");
+        ClickSidePane(studio, "SidePaneRunCurvesButton");
+        StudioDesktopTests.WaitIdle(controller, studio);
         var runNone = studio.FindControl<TextBlock>("LiveCurvesEmptyText")!;
         Require(runNone.IsEffectivelyVisible && runNone.Text == StudioWorkspaceView.LiveCurvesNoRun, $"the run curves say no run yet: '{runNone.Text}'");
         RequireOneGroup(studio, "before a run");
@@ -292,7 +295,7 @@ internal static partial class StudioSolveTests
         var first = HeldRun();
         pump(() => curves.Series.Cl is not null);
         Require(studio.ShownSidePaneChart == SidePaneChart.RunCurves, $"the run's curves show ({studio.ShownSidePaneChart})");
-        Pick(studio, "SidePaneSpeedCurveButton");
+        ClickSidePane(studio, "SidePaneSpeedCurveButton");   // settle-only: the handler shows the chart before it returns, and "at once" is the assertion
         Require(studio.ShownSidePaneChart == SidePaneChart.SpeedCurve, "the designer's pick shows at once");
 
         // The flow result arrives after the pick, the first pressure plot of this run: it does not take the view.
@@ -379,7 +382,7 @@ internal static partial class StudioSolveTests
         var stream = studio.FindControl<StackPanel>("StreamItemsPanel")!;
         var reviseBtn = stream.GetLogicalDescendants().OfType<Button>().Last(b => (b.Content as string) == StudioCopy.ReviseAction);
         TriggerButton(reviseBtn);
-        pump(() => true);
+        StudioDesktopTests.WaitIdle(controller, studio);
         Require(studio.UxState == StudioUxState.Grilling && studio.Stage1OptionCount == 3, "Revise reopens stiffness_tension in the grill");
         Require(Gate(studio, StudioProofGateIds.P1) == StudioProofStatus.Clarifying,
             $"reopened stiffness_tension leaves P1 unmet again ({Gate(studio, StudioProofGateIds.P1)}: {Summary(studio, StudioProofGateIds.P1)})");
@@ -425,7 +428,7 @@ internal static partial class StudioSolveTests
         var speedRevise = stream.GetLogicalDescendants().OfType<Button>()
             .Last(b => (b.Content as string) == StudioCopy.ReviseAction && AutomationProperties.GetName(b) == StudioCopy.ReviseCommand("15 kn"));
         TriggerButton(speedRevise);
-        pump(() => true);
+        StudioDesktopTests.WaitIdle(controller, studio);
 
         Require(studio.UxState == StudioUxState.CfdGrilling, $"Revise reopens sim-setup ({studio.UxState})");
         Require(studio.ActiveSimReqStep is { Ready: false, MissingSlot: "speed" } && studio.ActiveSimReqStep.Draft.Trims.Count == 1

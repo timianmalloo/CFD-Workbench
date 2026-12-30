@@ -4,6 +4,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Threading;
+using CfdWorkbench.Analysis.LiveGpu;
 using CfdWorkbench.Analysis;
 using CfdWorkbench.Analysis.Results;
 using CfdWorkbench.Analysis.Studio;
@@ -100,7 +101,7 @@ public sealed partial class StudioWorkspaceView
     private InfeasibleGrillInput WalkthroughInput()
     {
         var previous = controller?.ActiveSession.ReadStudioSession()?.Decisions?.LastOrDefault(d => d.StandingVetoes?.Count > 0);
-        var failures = (activeWingGoalSeek?.Candidates.Where(c => !c.Feasible).Select(WingGuardReason) ?? [])
+        var failures = (activeWingGoalSeek?.Candidates.Where(c => !c.Feasible && !IsNotDecided(c)).Select(WingGuardReason) ?? [])
             .Concat(previous?.StandingVetoes ?? []).Distinct().ToArray();
         bool imperial = DisplayUnits.System == Units.Imperial;
         var doc = activeFoilReq ?? DefaultFoilReq2.Value;
@@ -155,7 +156,7 @@ public sealed partial class StudioWorkspaceView
             var tel = liveGpuFrame.Telemetry;
             lines.Add(string.Create(
                 System.Globalization.CultureInfo.InvariantCulture,
-                $"Live GPU preview at {tel.SpeedKnots:0.0} kn, {tel.AlphaDeg:+0.0;-0.0;0.0} deg (step {tel.TotalSteps}) · {StudioCopy.LiveGpuSteadyEstimate(tel)}"));
+                $"Live GPU preview at {tel.SpeedKnots:0.0} kn, {tel.AlphaDeg:+0.0;-0.0;0.0} deg (step {tel.TotalSteps}) · {LiveGpuEstimate.Headline(tel)}"));
         }
         if (wingPane?.Selected is { } selected && WingIsCurrent())
         {
@@ -180,7 +181,7 @@ public sealed partial class StudioWorkspaceView
 
     private void UpdateWalkthrough(WingGoalSeekReport report)
     {
-        if (report.FeasibleCount == 0 || report.TerminationReason == "all-vetoed")
+        if (report.TerminationReason == "all-vetoed" || (report.FeasibleCount == 0 && !report.Candidates.Any(IsNotDecided)))
         {
             bool rerun = StudioInfeasibleGrillCard.IsBusy;
             OpenWalkthrough();

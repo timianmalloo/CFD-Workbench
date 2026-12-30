@@ -1240,13 +1240,13 @@ public static class ControllerViewTests
             var size = area.ThreeDRenderer.Bounds.Size;
             Action Item(Button button, string header) => () =>
                 NavItems(button).Single(item => (string)item.Header! == header).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            Action Press(Button button) => () => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Action Click(Button button) => () => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             foreach (var (id, act) in new (string, Action)[]
             {
                 ("view.layout-four", Item(area.NavViewsButton, "Four views")), ("view.layout-one", Item(area.NavViewsButton, "One view")),
                 ("view.layout-plan3d", Item(area.NavViewsButton, "Plan + 3D")), ("view.display-wireframe", Item(area.NavDisplayButton, "Wireframe")),
-                ("view.display-shaded", Item(area.NavDisplayButton, "Shaded")), ("view.fit", Press(area.NavFitButton)),
-                ("view.fit-selection", Press(area.NavFitSelectionButton))
+                ("view.display-shaded", Item(area.NavDisplayButton, "Shaded")), ("view.fit", Click(area.NavFitButton)),
+                ("view.fit-selection", Click(area.NavFitSelectionButton))
             })
             {
                 var start = Start(id);

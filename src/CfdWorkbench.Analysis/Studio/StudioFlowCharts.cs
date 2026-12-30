@@ -1,4 +1,5 @@
 using System.Globalization;
+using CfdWorkbench.Analysis.LiveGpu;
 using CfdWorkbench.Core;
 using CfdWorkbench.Core.Studio;
 
@@ -43,6 +44,16 @@ public static class StudioFlowCharts
         ];
     }
 
+    /// <summary>The Live GPU tier's one chart: the change of density between two frames on a log scale, or "not recorded". It says how settled the picture is, not how right.</summary>
+    public static IReadOnlyList<ChartModel> LiveGpuCurve(FlowRunSeries series, string status)
+    {
+        ArgumentNullException.ThrowIfNull(series);
+        const string name = LiveGpuEstimate.DensityChange;
+        var lines = series.Residuals.Select(line => new ChartSeries(name,
+            line.Iterations.Zip(line.Values).Where(p => p.Second > 0).Select(p => new ChartPoint(p.First, Math.Log10(p.Second))).ToList(), false, "none", 0)).ToList();
+        return [new ChartModel("live-density", name, [new ChartPlot(name, "step", "log10 " + name, false, lines, [])], "", status, lines.Count == 0 ? LiveGpuEstimate.NotRecorded : null)];
+    }
+
     private const string WaitingForSolver = "Waiting for the solver's first iteration."; // COPY-1185
 
     /// <summary>
@@ -84,7 +95,7 @@ public static class StudioFlowCharts
         "CFD is the solved wall pressure at the slice. Local is the panel method at the same station: no boundary layer, at the angle the lattice gives that station."; // COPY-1190
 
     private const string LiveGpuSectionCpLegend =
-        "Live GPU preview is the transient Lattice Boltzmann wall pressure at the slice (not 3D OpenFOAM RANS). Local is the panel method at the same station: no boundary layer, at the angle the lattice gives that station.";
+        "Live GPU preview is this tier's steady panel pressure at the slice: a screen only, not a prediction, and not 3D OpenFOAM RANS. Local is the panel method at the same station: no boundary layer, at the angle the lattice gives that station.";
 
     private const string LocalNotComputed = "The local curve could not be computed for this wing."; // COPY-1191
 

@@ -84,6 +84,9 @@ public sealed class ResultsFieldCanvas : Control
     public LiveGpuFlowFrame? LiveGpuFrame { get; private set; }
     public string? LastProvenanceBadge { get; private set; }
 
+    /// <summary>The header line of the last flow preset drawn, for a check of what it says.</summary>
+    internal string? LastPresetHeader { get; private set; }
+
     public string ActiveVariable =>
         ActivePreset switch
         {
@@ -813,12 +816,13 @@ public sealed class ResultsFieldCanvas : Control
                 }
             }
             RenderedForceVectorCount = forceDrawn;
-            hudSummary = string.Create(CultureInfo.InvariantCulture,
-                $"CL {(bundle.Cl ?? 0):+0.000;-0.000;0.000} · CD {(bundle.Cd ?? 0):0.0000} · L' & D' vectors");
+            hudSummary = bundle.IsLiveGpuSimulation ? "L' & D' vectors, qualitative preview"
+                : $"CL {Recorded(bundle.Cl, "+0.000;-0.000;0.000")} · CD {Recorded(bundle.Cd, "0.0000")} · L' & D' vectors";
         }
         else if (preset == FlowVisualizationPreset.SurfacePressureAndSeparation)
         {
-            hudSummary = RenderedSeparationSegmentCount > 0
+            hudSummary = bundle.IsLiveGpuSimulation ? LiveGpuEstimate.Reversal(LiveGpuEstimate.Screens(bundle), RenderedSeparationSegmentCount > 0)
+                : RenderedSeparationSegmentCount > 0
                 ? string.Create(CultureInfo.InvariantCulture, $"Cp flood + {RenderedSeparationSegmentCount} separation segments (Cf,x <= 0)")
                 : "Cp flood · Cf,x > 0 attached across surface";
         }
@@ -979,7 +983,7 @@ public sealed class ResultsFieldCanvas : Control
                 ? peakGamma.ToString("0.00e+0", CultureInfo.InvariantCulture)
                 : peakGamma.ToString("0.0000", CultureInfo.InvariantCulture);
             hudSummary = ribDrawn > 0
-                ? $"|Γ_core| = {gammaFmt} m²/s (core circulation)"
+                ? bundle.IsLiveGpuSimulation ? LiveGpuEstimate.Ribbons : $"|Γ_core| = {gammaFmt} m²/s (core circulation)"
                 : "No solved off-body velocity sample for vortex cores";
         }
         else if (preset == FlowVisualizationPreset.Cavitation)
@@ -1016,11 +1020,13 @@ public sealed class ResultsFieldCanvas : Control
                 }
             }
             RenderedCavitationPocketCount = pocketsDrawn;
-            hudSummary = gov is not null
+            string Speed(double? knots) => knots is null ? Recorded(null, "") : Recorded(knots, "0.0") + " kn";
+            hudSummary = bundle.IsLiveGpuSimulation
+                ? LiveGpuEstimate.CriticalSpeed(LiveGpuEstimate.Screens(bundle), bundle.MinVCritKnots, bundle.Provenance.DepthRefMeters)
+                : gov is not null
                 ? string.Create(CultureInfo.InvariantCulture,
-                    $"σ/(-Cp) = {gov.MinMarginRatio:0.00} · V_crit = {(gov.MinVCritKnots ?? bundle.MinVCritKnots ?? 0):0.0} kn")
-                : string.Create(CultureInfo.InvariantCulture,
-                    $"V_crit min = {(bundle.MinVCritKnots ?? minVCrit):0.0} kn");
+                    $"σ/(-Cp) = {gov.MinMarginRatio:0.00} · V_crit = {Speed(gov.MinVCritKnots ?? bundle.MinVCritKnots)}")
+                : $"V_crit min = {Speed(bundle.MinVCritKnots)}";
         }
 
         // Header, provenance tier badge, and colorbar
@@ -1033,7 +1039,8 @@ public sealed class ResultsFieldCanvas : Control
             FlowVisualizationPreset.Cavitation => "Cavitation (V_crit kn)",
             _ => ActiveVariable
         };
-        DrawText(context, $"{presetLabel} · {hudSummary}", boldTypeface, fontSize, ink, new Point(padLeft, 6));
+        LastPresetHeader = $"{presetLabel} · {hudSummary}";
+        DrawText(context, LastPresetHeader, boldTypeface, fontSize, ink, new Point(padLeft, 6));
 
         string tierBadge = ResolveTierBadge(bundle);
         LastProvenanceBadge = tierBadge;
@@ -1086,8 +1093,9 @@ public sealed class ResultsFieldCanvas : Control
 
         double legendMax = isDiverging ? maxAbs : valMax;
         double legendMin = isDiverging ? -maxAbs : valMin;
-        string maxLabel = FormatLegendValue(legendMax, maxAbs);
-        string minLabel = FormatLegendValue(legendMin, maxAbs);
+        bool coloursOnly = presetBundle is { IsLiveGpuSimulation: true };
+        string maxLabel = coloursOnly ? "high" : FormatLegendValue(legendMax, maxAbs);
+        string minLabel = coloursOnly ? "low" : FormatLegendValue(legendMin, maxAbs);
         LastLegendMaxLabel = maxLabel;
         LastLegendMinLabel = minLabel;
 
@@ -1107,6 +1115,8 @@ public sealed class ResultsFieldCanvas : Control
         }
         DrawText(context, minLabel, typeface, fontSize, ink, new Point(barX + barW + 4, Math.Max(padTop + 14, padTop + plotH - fontSize - 2)));
     }
+
+    private static string Recorded(double? value, string format) => value?.ToString(format, CultureInfo.InvariantCulture) ?? "not recorded";
 
     private static Point LerpPt(Point a, Point b, double t) =>
         new(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t);

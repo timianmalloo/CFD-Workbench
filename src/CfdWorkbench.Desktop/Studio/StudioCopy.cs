@@ -562,6 +562,10 @@ public static class StudioCopy
     public const string CouncilRunnerUpLabel = "Runner-up"; // COPY-1781
     public const string CouncilGeometryCheckedChip = "Geometry checked"; // COPY-1782
     public const string CouncilRuledOutLabel = "Ruled out"; // COPY-1783
+    public const string CouncilNotDecidedLabel = "Not decided"; // COPY-1920
+    public const string CouncilNotDecidedReason = "The council did not decide on this wing, so it cannot be promoted."; // COPY-1921
+    public const string CouncilNoWingPromoted = "No wing was promoted: the council named no pick."; // COPY-1922
+    public const string CouncilNothingOffered = "The council offered no wing to promote. Review the measured gaps, or run it again."; // COPY-1923
     public const string CouncilConsentHeader = "DESIGN COUNCIL \u00B7 BILLED TO YOUR KEYS"; // COPY-1784
 
     public static string CouncilConsentBody(int providerCount, int maxCalls, int maxRequests, int maxOutputTokens) =>
@@ -693,11 +697,6 @@ public static class StudioCopy
 
     public const string OpenSolverSetupLabel = "Open Solver setup"; // COPY-1905
     public const string OpenSolverSetupTip = "Check this computer for a solver, or set one up"; // COPY-1918
-
-    /// <summary>FR-206: the lift and drag the Live GPU tier writes out. The lattice is a picture; its blended numbers are not written.</summary>
-    public static string LiveGpuSteadyEstimate(LiveGpuSimulationTelemetry telemetry) => telemetry is { ClSteady: { } cl, CdSteady: { } cd }
-        ? string.Create(CultureInfo.InvariantCulture, $"steady estimate Cl {cl:0.000}, Cd {cd:0.000}") // COPY-1906
-        : "steady estimate not recorded"; // COPY-1907
 
     public const string SolveIn3DLabel = "Solve in 3D (OpenFOAM)"; // COPY-1910
     public const string SolveIn3DTip = "Set up a 3D simulation of this wing (/solve). Nothing runs until you confirm it."; // COPY-1911

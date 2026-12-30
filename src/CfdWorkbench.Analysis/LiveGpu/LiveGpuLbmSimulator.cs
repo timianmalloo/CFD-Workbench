@@ -104,8 +104,6 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
 
     private readonly List<double> stepHistory = [];
     private readonly List<double> residualHistory = [];
-    private readonly List<double> clHistory = [];
-    private readonly List<double> cdHistory = [];
 
     private byte[]? currentBytes;
     private string currentAcceptedId = "active";
@@ -122,7 +120,8 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
     private GpuLbmParams gpuParams;
     private bool flowInitialized;
     private bool pendingWasSolidHeal;
-    private int stepsSinceChange;
+    /// <summary>The panel Cp at every surface probe of the operating point, for the check that compares the shown values with it.</summary>
+    internal IReadOnlyList<double> PanelCpForTesting => currentAero?.PanelCp ?? [];
     private double lastMlups = 120.0;
     private double lastResidualRms = 0.015;
     private volatile int totalSteps;
@@ -312,7 +311,6 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
                 currentGeoBasis = BuildGeometryAeroBasis(foilDslBytes, newVoxel, effectiveWater, options.DepthRefMeters, cancellation);
                 currentAero = EvaluateAeroFromBasis(currentGeoBasis, newVoxel, clampedSpeed, effectiveAlpha, effectiveWater);
                 geometryUpdates++;
-                stepsSinceChange = 0;
 
                 if (d3d is not null)
                 {
@@ -339,7 +337,6 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
             else if (opChanged && currentVoxel is { } vox)
             {
                 // Operating-point-only hot-swap: update UInf constant buffer (AoA + Pitch + Yaw) and interpolate pre-coupled aero basis in < 0.1 ms.
-                stepsSinceChange = Math.Min(stepsSinceChange, 15);
                 RebuildGpuParams(vox, effectiveAlpha, clampedYaw);
                 d3d?.UploadValue(cbParams, in gpuParams);
                 currentGeoBasis ??= BuildGeometryAeroBasis(foilDslBytes, vox, effectiveWater, options.DepthRefMeters, cancellation);
@@ -427,13 +424,10 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
             ObjectDisposedException.ThrowIf(disposed, this);
 
             totalSteps = 0;
-            stepsSinceChange = 0;
             pendingWasSolidHeal = false;
             hasPreviousProbeRho = false;
             stepHistory.Clear();
             residualHistory.Clear();
-            clHistory.Clear();
-            cdHistory.Clear();
             runSeries = FlowRunSeries.Empty;
 
             if (currentVoxel is { } vox)
@@ -481,7 +475,6 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
             if (!isPaused && steps > 0)
             {
                 totalSteps += steps;
-                stepsSinceChange += steps;
                 double computeSec = computeSw.Elapsed.TotalSeconds;
                 if (computeSec > 1e-7)
                 {
@@ -730,7 +723,6 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         double effectiveAlphaDeg = Math.Clamp(currentAlphaDeg + currentPitchDeg, -12.0, 20.0);
         double alphaRad = VortexLattice.ToRadians(effectiveAlphaDeg);
         double betaRad = VortexLattice.ToRadians(currentYawDeg);
-        double cosBeta = Math.Cos(betaRad);
         double sinBeta = Math.Sin(betaRad);
 
         // 1. Compute true RMS density residual across all 8,594 GPU surface + 3D field probes.
@@ -767,18 +759,13 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
             lastResidualRms = double.IsFinite(rawRms) ? Math.Clamp(rawRms, 1e-6, 0.5) : 1e-5;
         }
 
-        // 2. Build 754 surface samples combining live GPU LBM surface Cp & near-wall tangential velocity with coupled circulation baseline.
-        double wagner = 1.0 - 0.28 * Math.Exp(-Math.Max(1, stepsSinceChange) / 52.0);
+        // 2. Build 754 surface samples from the steady panel Cp alone (Ruling 385 D3): nothing of the lattice enters a value that is
+        //    shown, stored or compared with a threshold. The lattice moves the arrows, trails and clouds of step 5.
+        bool screened = LiveGpuEstimate.Covers(effectiveAlphaDeg, currentYawDeg);
         var surfaceSamples = new List<FlowSurfaceSample>(WingVoxelizer3D.SurfaceProbeCount);
         double globalMinCp = 0.0;
         double globalMinVCrit = double.PositiveInfinity;
         bool anyReversal = false;
-
-        // Integrate LBM normal-pressure force perturbation alongside coupled circulation lift/drag.
-        double lbmLiftPerturbN = 0.0;
-        double lbmFormDragPerturbN = 0.0;
-        double sinA = Math.Sin(alphaRad);
-        double cosA = Math.Cos(alphaRad);
 
         for (int eIdx = 0; eIdx < WingVoxelizer3D.DisplayEtas.Length; eIdx++)
         {
@@ -796,23 +783,15 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
 
                 var upMeta = vox.SurfaceMeta[upIdx];
                 var loMeta = vox.SurfaceMeta[loIdx];
-                var upGpu = hostSurfaceProbes[upIdx];
-                var loGpu = hostSurfaceProbes[loIdx];
-
-                double cpLbmUp = Math.Clamp(SanitizeFloat(upGpu.X, 0f), -4.5, 1.15);
-                double cpLbmLo = Math.Clamp(SanitizeFloat(loGpu.X, 0f), -4.5, 1.15);
-                double utUp = Math.Clamp(SanitizeFloat(upGpu.Y, 1f), -1.5, 2.5);
-                double utLo = Math.Clamp(SanitizeFloat(loGpu.Y, 1f), -1.5, 2.5);
-
-                double cpPanelUp = aero.PanelCp[upIdx];
-                double cpPanelLo = aero.PanelCp[loIdx];
-
                 // Sideslip / yaw asymmetric port-vs-starboard suction bias across swept / dihedral panels:
                 double yawPanelBias = -0.18 * signedEta * sinBeta;
 
-                // Couple transient GPU LBM wall pressure with circulation-resolved leading-edge suction envelope.
-                double cpUp = Math.Clamp(0.50 * cpLbmUp + 0.50 * (wagner * (cpPanelUp - yawPanelBias)), -4.8, 1.15);
-                double cpLo = Math.Clamp(0.50 * cpLbmLo + 0.50 * (wagner * (cpPanelLo + 0.8 * yawPanelBias)), -4.8, 1.15);
+                double cpUp = Math.Clamp(aero.PanelCp[upIdx] - yawPanelBias, -4.8, 1.15);
+                double cpLo = Math.Clamp(aero.PanelCp[loIdx] + 0.8 * yawPanelBias, -4.8, 1.15);
+
+                // The tangential speed that belongs to that Cp, as the 2D slice takes it.
+                double utUp = Math.Sqrt(Math.Max(0.02, 1.0 - cpUp));
+                double utLo = Math.Sqrt(Math.Max(0.02, 1.0 - cpLo));
 
                 double xoc = upMeta.XOverC;
                 double recUp = xoc > 0.16 ? Math.Max(0.0, (cpUp - Math.Min(cpUp, peakUp)) / Math.Max(0.35, 1.0 - peakUp)) : 0.0;
@@ -826,19 +805,13 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
                 if (cfUp <= 0.0 && xoc >= 0.12 && absEta <= 0.97) anyReversal = true;
                 if (cfLo <= 0.0 && xoc >= 0.15 && absEta <= 0.97) anyReversal = true;
 
-                double? vCritUp = cpUp < -0.05 ? Math.Sqrt(2.0 * deltaP / (currentWater.Rho * (-cpUp))) / KnotsToMps : null;
-                double? vCritLo = cpLo < -0.05 ? Math.Sqrt(2.0 * deltaP / (currentWater.Rho * (-cpLo))) / KnotsToMps : null;
+                double? vCritUp = screened && cpUp < -0.05 ? Math.Sqrt(2.0 * deltaP / (currentWater.Rho * (-cpUp))) / KnotsToMps : null;
+                double? vCritLo = screened && cpLo < -0.05 ? Math.Sqrt(2.0 * deltaP / (currentWater.Rho * (-cpLo))) / KnotsToMps : null;
 
                 if (cpUp < globalMinCp) globalMinCp = cpUp;
                 if (cpLo < globalMinCp) globalMinCp = cpLo;
                 if (vCritUp is { } vu && vu < globalMinVCrit) globalMinVCrit = vu;
                 if (vCritLo is { } vl && vl < globalMinVCrit) globalMinVCrit = vl;
-
-                // Pressure force on panel dS acts inward (-Cp * q * n * dS).
-                double fxLbm = -q * (cpLbmUp * upMeta.Nx * upMeta.AreaWeightM2 + cpLbmLo * loMeta.Nx * loMeta.AreaWeightM2);
-                double fzLbm = -q * (cpLbmUp * upMeta.Nz * upMeta.AreaWeightM2 + cpLbmLo * loMeta.Nz * loMeta.AreaWeightM2);
-                lbmLiftPerturbN += (-fxLbm * sinA + fzLbm * cosA);
-                lbmFormDragPerturbN += (fxLbm * cosA + fzLbm * sinA);
 
                 surfaceSamples.Add(new FlowSurfaceSample(
                     Eta: signedEta,
@@ -868,36 +841,24 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
             }
         }
 
-        double qS = Math.Max(1.0, q * vox.SRef);
-        double yawDynamicScale = Math.Max(0.75, cosBeta * cosBeta);
-        double clLbmRaw = Math.Clamp(lbmLiftPerturbN / qS, -1.8, 1.8);
-        double cl = SanitizeDouble(yawDynamicScale * wagner * (0.78 * aero.ClSteady + 0.22 * clLbmRaw), aero.ClSteady * wagner * yawDynamicScale);
-        double cdTrans = Math.Max(0.0045, aero.CdSteady * (1.0 + 0.14 * Math.Exp(-Math.Max(1, stepsSinceChange) / 45.0))
-            + 0.06 * Math.Clamp(Math.Abs(lbmFormDragPerturbN) / qS, 0.0, 0.05)
-            + 0.005 * sinBeta * sinBeta);
-        double cd = SanitizeDouble(cdTrans, aero.CdSteady);
-        double liftN = cl * q * vox.SRef;
-        double dragN = cd * q * vox.SRef;
-        double sideForceN = SanitizeDouble(-0.22 * sinBeta * q * vox.SRef * (0.35 + Math.Abs(cl)), 0.0);
-
         // 3. Build section slices at preset etas [0.00, 0.38, 0.85].
-        var slices = BuildSectionSlices(surfaceSamples, vox);
+        var slices = BuildSectionSlices(surfaceSamples, vox, screened);
 
-        // 4. Hotspot causality pins.
-        var pins = BuildHotspotPins(surfaceSamples);
+        // 4. Hotspot causality pins: each prints a number, so there is none outside the range of the steady estimate.
+        var pins = screened ? BuildHotspotPins(surfaceSamples, depthM) : [];
 
         // 5. Harvested GPU 3D velocity vectors, GPU RK2 streamlines, GPU Q-criterion tip-vortex ribbons, and iso-cloud splats.
         var velocityVectors = BuildGpuVelocityVectors(speedMps);
         var streamlines = TraceStreamlinesFromGpuField(vox, alphaRad);
-        var vortexRibbons = ExtractTipVortexRibbonsFromGpuField(vox, aero, speedMps, alphaRad, cl);
-        var spanForces = BuildLiveSpanForceVectors(surfaceSamples, aero, vox, q, alphaRad, wagner);
+        var vortexRibbons = ExtractTipVortexRibbonsFromGpuField(vox, aero, speedMps, alphaRad);
+        var spanForces = BuildLiveSpanForceVectors(surfaceSamples, aero, vox, q, alphaRad);
         var cavPockets = BuildCavitationPockets(surfaceSamples, sigmaRef);
         var particleTrails = BuildParticleTrails();
         var isoCloudSplats = BuildIsoCloudSplats(vox, surfaceSamples, sigmaRef);
 
         if (!isPaused && TotalSteps > 0)
         {
-            AppendRunSeriesPoint(TotalSteps, lastResidualRms, cl, cd);
+            AppendRunSeriesPoint(TotalSteps, lastResidualRms);
         }
 
         string backendTag = d3d is null
@@ -938,10 +899,10 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
             SectionSlices: slices,
             Streamlines: streamlines,
             VortexRibbons: vortexRibbons,
-            Cl: cl,
-            Cd: cd,
+            Cl: null,
+            Cd: null,
             YPlusP95: null,
-            MinCp: globalMinCp,
+            MinCp: screened ? globalMinCp : null,
             MinVCritKnots: double.IsFinite(globalMinVCrit) ? globalMinVCrit : null,
             HasShearReversal: anyReversal)
         {
@@ -967,20 +928,13 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
             FrameComputeMs: SanitizeDouble(totalFrameSw.Elapsed.TotalMilliseconds, 1.0),
             SpeedKnots: currentSpeedKnots,
             AlphaDeg: currentAlphaDeg,
-            Cl: cl,
-            Cd: cd,
-            LiftNewtons: SanitizeDouble(liftN, 0.0),
-            DragNewtons: SanitizeDouble(dragN, 0.0),
-            MinCp: SanitizeDouble(globalMinCp, -0.5),
             DensityResidualRms: SanitizeDouble(lastResidualRms, 1e-4),
             IsPaused: isPaused)
         {
             PitchDeg = currentPitchDeg,
             YawDeg = currentYawDeg,
             EffectiveAlphaDeg = effectiveAlphaDeg,
-            ClSteady = aero.ClSteady,
-            CdSteady = aero.CdSteady,
-            SideForceNewtons = sideForceN
+            ClSteady = aero.ClSteady
         };
 
         var assembled = new LiveGpuFlowFrame(bundle, particleTrails, isoCloudSplats, telemetry);
@@ -1256,8 +1210,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         WingVoxelizationResult vox,
         BaselineAeroCache aero,
         double speedMps,
-        double alphaRad,
-        double clWing)
+        double alphaRad)
     {
         var list = new List<FlowVortexRibbon3D>(2);
         var tipSection = vox.PositiveDisplaySections[^1];
@@ -1269,8 +1222,8 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
 
         double baseGamma = aero.TipCoreGamma > 1e-4
             ? aero.TipCoreGamma
-            : 0.042 * speedMps * vox.CRef * Math.Max(0.15, Math.Abs(clWing));
-        double signedGamma = baseGamma * (clWing < -1e-4 ? -1.0 : 1.0);
+            : 0.042 * speedMps * vox.CRef * Math.Max(0.15, Math.Abs(aero.ClSteady));
+        double signedGamma = baseGamma * (aero.ClSteady < -1e-4 ? -1.0 : 1.0);
 
         foreach (int side in new[] { 1, -1 })
         {
@@ -1353,7 +1306,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         return true;
     }
 
-    private static List<FlowSectionSlice> BuildSectionSlices(IReadOnlyList<FlowSurfaceSample> surfaceSamples, WingVoxelizationResult vox)
+    private static List<FlowSectionSlice> BuildSectionSlices(IReadOnlyList<FlowSurfaceSample> surfaceSamples, WingVoxelizationResult vox, bool screened)
     {
         var slices = new List<FlowSectionSlice>(3);
         foreach (double sliceEta in FlowArtifactExtractor.PresetSliceEtas)
@@ -1369,7 +1322,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
                 ProfileId: "active-station",
                 UpperSamples: up,
                 LowerSamples: lo,
-                MinCp: band.Length > 0 ? band.Min(s => s.Cp) : null,
+                MinCp: screened && band.Length > 0 ? band.Min(s => s.Cp) : null,
                 MinVCritKnots: band.Select(s => s.VCritKnots).Where(v => v.HasValue).Min(),
                 MinCfX: band.Length > 0 ? band.Min(s => s.CfX) : null,
                 HasShearReversal: band.Any(s => s.CfX <= 0.0 && s.XOverC >= 0.12)));
@@ -1377,7 +1330,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         return slices;
     }
 
-    private static List<FlowHotspotPin> BuildHotspotPins(IReadOnlyList<FlowSurfaceSample> surfaceSamples)
+    internal static List<FlowHotspotPin> BuildHotspotPins(IReadOnlyList<FlowSurfaceSample> surfaceSamples, double depthM)
     {
         var pins = new List<FlowHotspotPin>(2);
         var minCpSample = surfaceSamples.Where(s => s.Eta >= 0).MinBy(s => s.Cp);
@@ -1386,10 +1339,10 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
             pins.Add(new FlowHotspotPin(
                 PinId: "gpu-min-cp",
                 Kind: "suction_peak",
-                Title: "Live GPU peak suction (-Cp)",
-                Detail: string.Create(
+                Title: LiveGpuEstimate.SuctionPinTitle,
+                Detail: LiveGpuEstimate.Screen(true, minCpSample.Cp, minCpSample.VCritKnots, depthM) + string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Cp = {minCpSample.Cp:0.00} at η = {minCpSample.Eta:0.00}, x/c = {minCpSample.XOverC:0.00} (V_crit = {(minCpSample.VCritKnots ?? 0):0.0} kn)"),
+                    $" (at η = {minCpSample.Eta:0.00}, x/c = {minCpSample.XOverC:0.00})"),
                 Eta: minCpSample.Eta,
                 XOverC: minCpSample.XOverC,
                 X: minCpSample.X,
@@ -1410,10 +1363,10 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
             pins.Add(new FlowHotspotPin(
                 PinId: "gpu-min-cfx",
                 Kind: minCfSample.CfX <= 0 ? "shear_reversal" : "adverse_recovery",
-                Title: minCfSample.CfX <= 0 ? "Live GPU separation onset" : "Steep boundary-layer recovery",
+                Title: LiveGpuEstimate.RecoveryPinTitle,
                 Detail: string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Cf,x = {minCfSample.CfX:0.0000} at η = {minCfSample.Eta:0.00}, x/c = {minCfSample.XOverC:0.00}"),
+                    $"at η = {minCfSample.Eta:0.00}, x/c = {minCfSample.XOverC:0.00}, {LiveGpuEstimate.ScreenWords}"),
                 Eta: minCfSample.Eta,
                 XOverC: minCfSample.XOverC,
                 X: minCfSample.X,
@@ -1436,8 +1389,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         BaselineAeroCache aero,
         WingVoxelizationResult vox,
         double q,
-        double alphaRad,
-        double wagner)
+        double alphaRad)
     {
         var list = new List<FlowSpanForceVector3D>(WingVoxelizer3D.DisplayEtas.Length);
         double sinA = Math.Sin(alphaRad);
@@ -1468,7 +1420,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
                 cf += 0.5 * (Math.Abs(up[i].CfX) + Math.Abs(lo[i].CfX)) * dxoc;
             }
 
-            double localCl = 0.55 * cn + 0.45 * (wagner * aero.LocalClByEta[eIdx]);
+            double localCl = 0.55 * cn + 0.45 * aero.LocalClByEta[eIdx];
             double localCd = Math.Max(0.005, cf + 0.010 * localCl * localCl);
             double liftPerM = q * chord * localCl;
             double dragPerM = Math.Max(0.25, q * chord * localCd);
@@ -1561,27 +1513,18 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         return pockets;
     }
 
-    private void AppendRunSeriesPoint(int step, double residual, double cl, double cd)
+    private void AppendRunSeriesPoint(int step, double residual)
     {
         if (stepHistory.Count >= FlowRunSeries.MaxPoints)
         {
             int removeIdx = stepHistory.Count / 2;
             stepHistory.RemoveAt(removeIdx);
             residualHistory.RemoveAt(removeIdx);
-            clHistory.RemoveAt(removeIdx);
-            cdHistory.RemoveAt(removeIdx);
         }
 
         stepHistory.Add(step);
         residualHistory.Add(residual);
-        clHistory.Add(cl);
-        cdHistory.Add(cd);
-
-        var iters = stepHistory.ToArray();
-        runSeries = new FlowRunSeries(
-            [new FlowSeriesLine("rho_rms", iters, residualHistory.ToArray())],
-            new FlowSeriesLine("Cl", iters, clHistory.ToArray()),
-            new FlowSeriesLine("Cd", iters, cdHistory.ToArray()));
+        runSeries = new FlowRunSeries([new FlowSeriesLine("rho_rms", stepHistory.ToArray(), residualHistory.ToArray())], null, null);
     }
 
     private static GeometryAeroBasis BuildGeometryAeroBasis(
@@ -1723,6 +1666,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         double reScale = Math.Pow(Math.Clamp(( basis.RefSpeedMps / Math.Max(0.5, speedMps) ) * (water.Nu / Math.Max(1e-8, basis.RefNu)), 0.35, 3.0), 0.16);
         double cdZero = basis.AnchorZero.Cd * reScale;
         double kInd = Math.Max(0.018, (basis.AnchorPos6.Cd - basis.AnchorZero.Cd) / Math.Max(0.04, basis.AnchorPos6.Cl * basis.AnchorPos6.Cl - basis.AnchorZero.Cl * basis.AnchorZero.Cl));
+        // simplify: nothing reads this drag, which is not shown until its formula is fixed (H-27); delete it, or show it, with that fix.
         double cdSteady = Math.Max(0.005, cdZero + kInd * (clSteady - basis.AnchorZero.Cl) * (clSteady - basis.AnchorZero.Cl));
 
         var panelCp = new double[WingVoxelizer3D.SurfaceProbeCount];

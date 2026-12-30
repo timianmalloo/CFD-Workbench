@@ -355,7 +355,7 @@ public sealed partial class StudioWorkspaceView
                 profileIdHint: profileHint,
                 phase: slice2DPhase,
                 waterOverride: controller.AnalysisWater,
-                depthRefMeters: activeWingBrief?.DepthM ?? 0.45);
+                depthRefMeters: BriefDepthMeters);
         }
         else if (TryDescribeCandidateStation(eta, out _, out string stationProf, out _) &&
                  !string.IsNullOrWhiteSpace(stationProf))
@@ -632,9 +632,11 @@ public sealed partial class StudioWorkspaceView
 
     private void ShowLiveGpuSectionCp(FlowArtifactBundle liveFlow, FlowSectionSlice? slice)
     {
-        if (slice is null)
+        // The chart's axis reads as the minimum Cp, so it follows that number's range.
+        bool screened = LiveGpuEstimate.Screens(liveFlow);
+        if (slice is null || !screened)
         {
-            SectionCpStateText.Text = SectionCpNoSection;
+            SectionCpStateText.Text = screened ? SectionCpNoSection : LiveGpuEstimate.ScreenNotShown;
             SectionCpStateText.IsVisible = true;
             SectionCpPlot.Clear();
             ShowPlottedValues();
@@ -849,11 +851,11 @@ public sealed partial class StudioWorkspaceView
                 var dims = sim.GridDimensions;
                 string stateWord = isLiveGpuPaused ? "paused" : "running";
                 string metricsPart = latestLiveGpuFrame is { } f
-                    ? " · " + StudioCopy.LiveGpuSteadyEstimate(f.Telemetry)
+                    ? " · " + LiveGpuEstimate.Headline(f.Telemetry)
                     : "";
                 string statusText = string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Live GPU preview {stateWord} ({dims.Nx}x{dims.Ny}x{dims.Nz}, step {sim.TotalSteps}, {liveGpuSpeedKnots:0.0} kn, {liveGpuAlphaDeg:+0.0;-0.0;0.0} deg){metricsPart}.");
+                    $"Live GPU preview {stateWord} ({dims.Nx}x{dims.Ny}x{dims.Nz}, step {sim.TotalSteps}, {liveGpuSpeedKnots:0.0} kn, {liveGpuAlphaDeg:+0.0;-0.0;0.0} deg){metricsPart}. {LiveGpuEstimate.GridLimit}");
                 return new StudioCommandOutcome(
                     true,
                     false,
@@ -1153,12 +1155,15 @@ public sealed partial class StudioWorkspaceView
         }
     }
 
+    /// <summary>The depth of the brief, or of the request it was compiled from, which is all that a reopened foil has (K-24); 45 cm without either.</summary>
+    private double BriefDepthMeters => activeWingBrief?.DepthM ?? activeWingRequest?.DepthM ?? 0.45;
+
     // FR-196: the Live GPU point is offered as an answer, never given as one: what a person looked at is not what they asked to solve.
     private (string Label, string Command) BuildLiveGpuStage2QuickAnswer(double speedKnots, double alphaDeg)
     {
         double spd = Math.Round(Math.Clamp(speedKnots, StudioSolvePlan.MinKnots, StudioSolvePlan.MaxKnots), 1);
         double alpha = Math.Round(Math.Clamp(alphaDeg, -8.0, 18.0), 1);
-        double depthCm = Math.Round((activeWingBrief?.DepthM ?? 0.45) * 100.0, 0);
+        double depthCm = Math.Round(BriefDepthMeters * 100.0, 0);
         if (depthCm <= 0) depthCm = 45;
         string waterKind = string.Equals(activeFoilReq?.Water.Kind, "fresh", StringComparison.OrdinalIgnoreCase)
             ? "fresh"
@@ -1237,7 +1242,7 @@ public sealed partial class StudioWorkspaceView
             : "";
         LiveGpuHudText.Text = string.Create(
             CultureInfo.InvariantCulture,
-            $"{backendTag} {tel.Nx}x{tel.Ny}x{tel.Nz} · step {tel.TotalSteps} · {tel.Mlups:0.0} MLUPS · {StudioCopy.LiveGpuSteadyEstimate(tel)}{attitudePart}{pausedSuffix}");
+            $"{backendTag} {tel.Nx}x{tel.Ny}x{tel.Nz} · step {tel.TotalSteps} · {tel.Mlups:0.0} MLUPS · {LiveGpuEstimate.Headline(tel)}{attitudePart}{pausedSuffix}");
     }
 
     private static string FormatLiveGpuSpeed(double speedKnots) =>

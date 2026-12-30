@@ -194,13 +194,13 @@ public partial class StudioWorkspaceView
         return found;
     }
 
-    /// <summary>The verdict's numerals that neither the results' ledger nor the table holds (AI-03), for the fresh flow only.</summary>
+    /// <summary>The verdict's numerals that neither the results' ledger nor the table holds (AI-03), its own counts apart, for the fresh flow only.</summary>
     private IReadOnlyList<string> UngroundedVerdictNumerals(StudioProofState raw)
     {
         if (latestNarrative is not { } narrative || ActiveFreshFlowBundle() is not { } flow) return [];
         var ledger = StudioOrchestrator.BuildLedger(latestLocalEval, flow, raw);
         string grounded = StudioTableTwin.Text(DrawnTwins()) + "\n" + string.Join("\n", narrative.GoalEvaluations.Select(GoalRowText));
-        return StudioOrchestrator.FindUngroundedNumerals(narrative.QualitativeAndQuantitativeSummary, ledger, grounded);
+        return StudioOrchestrator.FindUngroundedNumerals(narrative.Counts.Without(narrative.QualitativeAndQuantitativeSummary), ledger, grounded);
     }
 
     /// <summary>A goal row as the table writes it: target, local, 3D CFD, the discrepancy, and its status.</summary>
