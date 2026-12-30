@@ -345,6 +345,10 @@ internal static class CfdRunCliTests
             }
 
             var (bare, receipt) = await Emit("example");
+            // The bytes on disk, not the writer's setting: one line per member, each ended by LF alone on every host.
+            byte[] written = await File.ReadAllBytesAsync(Path.Combine(bare, "cfdw-case.json"));
+            if (written.Contains((byte)'\r') || written.Count(b => b == (byte)'\n') < 10)
+                wrong.Add($"the record's line ends: {written.Count(b => b == (byte)'\r')} CR and {written.Count(b => b == (byte)'\n')} LF bytes, expected no CR and a line per member");
             await Printed("the folder's own case", bare, receipt);
             await Refused("another design", "Different: the design.", bare, tapered);
             await Refused("another angle", "the angle in degrees (3 in the folder, 5 here)", bare, "example", "--alpha", "5");
