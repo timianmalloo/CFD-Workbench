@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T13:48:43Z",
+  "generated": "2026-12-30T14:34:56Z",
   "audit": [
     {
       "actor": null,
@@ -59849,6 +59849,28 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T13:25:33Z",
       "duration_seconds": 1390.0
+    },
+    {
+      "id": "al-01MB3P08BT5STZMW79CZ3TPPFD",
+      "shortname": "xs-r6-foil-reference",
+      "datetime": "2026-12-30T14:34:55Z",
+      "session": "xs-r6",
+      "prompt": "Round XS r6: a sourced table of root chord and thickness of production front wings, its script, a knowledge document and a one-page proposal; then add the AI-made table as a separate labelled layer and test it against the sourced rows.",
+      "summary": "116 sourced rows, 102 wings of six brands; AI estimates of root chord a median 7.7 percent off on ten wings; two ART Pro chords corrected",
+      "kind": "manual",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/knowledge/modern-wingfoil-benchmarks/front-wing-measurements.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "goal": "A designer's reference with a source for each row, and the AI-made table kept apart and tested",
+      "done_when": "Data, script, documents and proposal committed; check-docs and verify gates pass",
+      "tier": "T1",
+      "started_at": "2026-12-30T14:12:27Z",
+      "duration_seconds": 1348.0
     }
   ],
   "changes": [
@@ -66035,6 +66057,24 @@ window.AUDIT_DATA = {
       "to": "opus-coord-8w",
       "kind": "ruling",
       "ref": "req-01MB3GXF566QMH9YWPS59PQT7Y",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3KCF5HR7AQKE0V7P878HX9",
+      "ts": "2026-12-30T13:49:10Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3KCF55EX6YZFNGM656PQPN",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3KH1R7HMEXB9F2T81KGD55",
+      "ts": "2026-12-30T13:51:40Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3KCF55EX6YZFNGM656PQPN",
       "session": "fable-owner-8w"
     }
   ]
