@@ -787,8 +787,8 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
                 // Sideslip / yaw asymmetric port-vs-starboard suction bias across swept / dihedral panels:
                 double yawPanelBias = -0.18 * signedEta * sinBeta;
 
-                double cpUp = Math.Clamp(aero.PanelCp[upIdx] - yawPanelBias, -4.8, 1.15);
-                double cpLo = Math.Clamp(aero.PanelCp[loIdx] + 0.8 * yawPanelBias, -4.8, 1.15);
+                double cpUp = Math.Min(aero.PanelCp[upIdx] - yawPanelBias, 1.15);
+                double cpLo = Math.Min(aero.PanelCp[loIdx] + 0.8 * yawPanelBias, 1.15);
 
                 // The tangential speed that belongs to that Cp, as the 2D slice takes it.
                 double utUp = Math.Sqrt(Math.Max(0.02, 1.0 - cpUp));
@@ -1607,6 +1607,8 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         var reRatioByEta = new double[WingVoxelizer3D.DisplayEtas.Length];
         var localClByEta = new double[WingVoxelizer3D.DisplayEtas.Length];
         var alphaEffByEta = new double[WingVoxelizer3D.DisplayEtas.Length];
+        var peakUpper = new double[WingVoxelizer3D.DisplayEtas.Length];
+        var peakLower = new double[WingVoxelizer3D.DisplayEtas.Length];
 
         for (int eIdx = 0; eIdx < WingVoxelizer3D.DisplayEtas.Length; eIdx++)
         {
@@ -1618,6 +1620,8 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
             reRatioByEta[eIdx] = Math.Max(0.01, nearestStrip.Chord);
             localClByEta[eIdx] = nearestStrip.ClLocal;
             alphaEffByEta[eIdx] = nearestStrip.AlphaEff;
+            peakUpper[eIdx] = Peak(pRes.Upper.Skip(PanelMethod.CpMinTrailingEdgePanelsPerSide));
+            peakLower[eIdx] = Peak(pRes.Lower.SkipLast(PanelMethod.CpMinTrailingEdgePanelsPerSide));
 
             for (int c = 0; c < chordXs.Count; c++)
             {
@@ -1629,7 +1633,10 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
 
         double tipGammaUnit = Math.Max(0.015, starboardStrips.Max(s => Math.Abs(s.Gamma)) * 0.42) / Math.Max(0.5, speedMps);
 
-        return new AeroAnchorPoint(alphaDeg, clSteady, cdSteady, tipGammaUnit, panelCp, reRatioByEta, localClByEta, alphaEffByEta);
+        return new AeroAnchorPoint(alphaDeg, clSteady, cdSteady, tipGammaUnit, panelCp, reRatioByEta, localClByEta, alphaEffByEta, peakUpper, peakLower);
+
+        // The panel's own lowest Cp on one side: the chord positions that are drawn step over the peak at the nose (Ruling 414, 4a).
+        static double Peak(IEnumerable<PanelCp> side) => side.Min(p => p.Cp);
     }
 
     private static BaselineAeroCache EvaluateAeroFromBasis(
@@ -1667,7 +1674,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         var panelCp = new double[WingVoxelizer3D.SurfaceProbeCount];
         for (int i = 0; i < panelCp.Length; i++)
         {
-            panelCp[i] = Math.Clamp(aLo.PanelCp[i] + t * (aHi.PanelCp[i] - aLo.PanelCp[i]), -4.8, 1.15);
+            panelCp[i] = Math.Min(aLo.PanelCp[i] + t * (aHi.PanelCp[i] - aLo.PanelCp[i]), 1.15);
         }
 
         var reByEta = new double[WingVoxelizer3D.DisplayEtas.Length];
@@ -1683,16 +1690,16 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
             localClByEta[eIdx] = aLo.LocalClByEta[eIdx] + t * (aHi.LocalClByEta[eIdx] - aLo.LocalClByEta[eIdx]);
             alphaEffByEta[eIdx] = aLo.AlphaEffByEta[eIdx] + t * (aHi.AlphaEffByEta[eIdx] - aLo.AlphaEffByEta[eIdx]);
 
-            double minU = 0.0;
-            double minL = 0.0;
-            for (int c = 0; c < WingVoxelizer3D.SurfaceChordSampleCount; c++)
+            // The sample with the lowest Cp of a side carries that side's peak, so every reader of the station finds the same minimum.
+            peakUp[eIdx] = CarryPeak(0, aLo.PeakSuctionUpperByEta[eIdx] + t * (aHi.PeakSuctionUpperByEta[eIdx] - aLo.PeakSuctionUpperByEta[eIdx]));
+            peakLo[eIdx] = CarryPeak(1, aLo.PeakSuctionLowerByEta[eIdx] + t * (aHi.PeakSuctionLowerByEta[eIdx] - aLo.PeakSuctionLowerByEta[eIdx]));
+
+            double CarryPeak(int side, double peak)
             {
-                int idx = 2 * (eIdx * WingVoxelizer3D.SurfaceChordSampleCount + c);
-                if (panelCp[idx] < minU) minU = panelCp[idx];
-                if (panelCp[idx + 1] < minL) minL = panelCp[idx + 1];
+                int lowest = Enumerable.Range(0, WingVoxelizer3D.SurfaceChordSampleCount)
+                    .Select(c => 2 * (eIdx * WingVoxelizer3D.SurfaceChordSampleCount + c) + side).MinBy(i => panelCp[i]);
+                return panelCp[lowest] = Math.Min(panelCp[lowest], peak);
             }
-            peakUp[eIdx] = minU;
-            peakLo[eIdx] = minL;
         }
 
         double tipUnit = Math.Abs(aLo.TipGammaPerMps + t * (aHi.TipGammaPerMps - aLo.TipGammaPerMps));
@@ -2070,7 +2077,9 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         double[] PanelCp,
         double[] ChordByEta,
         double[] LocalClByEta,
-        double[] AlphaEffByEta);
+        double[] AlphaEffByEta,
+        double[] PeakSuctionUpperByEta,
+        double[] PeakSuctionLowerByEta);
 
     private sealed record GeometryAeroBasis(
         double RefSpeedMps,

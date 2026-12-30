@@ -24,6 +24,7 @@ internal static class LiveGpuLbmSimulatorTests
         Check("LiveGpu_ScreenValues_FromThePanelCpAlone_SliceCpIgnoresTheLattice", ScreenValuesFromThePanelAlone);
         Check("LiveGpu_SliceTakesItsCpAndItsAngleFromTheStation", SliceTakesTheStationsCpAndAngle);
         Check("LiveGpu_ScreenAngleIsTheLatticesAtEveryAnchor", ScreenAngleIsTheLattices);
+        Check("LiveGpu_MinimumCpHoldsThePanelsPeak_AndNeverReadsSaferThanTheDirectSolve", MinimumCpHoldsThePeak);
         Check("LiveGpu_RecoveryPin_SaysItsPlaceAndNoWallShear", RecoveryPinSaysItsPlace);
     }
 
@@ -515,8 +516,11 @@ internal static class LiveGpuLbmSimulatorTests
             for (int i = 0; i < etas.Length; i++)
             {
                 double angle = LatticeAngle(strips, alpha, etas[i]);
-                var upper = PanelMethod.Solve(sections[i], angle, CancellationToken.None).Upper.OrderBy(p => p.X).ToArray();
-                double worst = bundle.SurfaceSamples.Where(s => s.IsUpper && Math.Abs(s.Eta - etas[i]) < 1e-9 && s.XOverC is > 0.05 and < 0.95).Max(s => Math.Abs(s.Cp - At(upper, s.XOverC)));
+                var panel = PanelMethod.Solve(sections[i], angle, CancellationToken.None);
+                PanelCp[] upper = [.. panel.Upper.OrderBy(p => p.X)], lower = [.. panel.Lower.OrderBy(p => p.X)];
+                // The whole chord, the nose too; the one sample a side that carries the panel's peak has its own check.
+                double worst = bundle.SurfaceSamples.Where(s => Math.Abs(s.Eta - etas[i]) < 1e-9).GroupBy(s => s.IsUpper)
+                    .Max(side => side.OrderBy(s => s.Cp).Skip(1).Max(s => Math.Abs(s.Cp - At(side.Key ? upper : lower, s.XOverC))));
                 string line = string.Create(CultureInfo.InvariantCulture, $"alpha {alpha:0.0}, span {etas[i]:0.00}, lattice angle {angle:0.000}: the Cp differs by up to {worst:0.0000}");
                 Console.WriteLine("INFO screen against lattice: " + line);
                 if (worst > 1e-3) wrong.Add(line);
@@ -526,9 +530,43 @@ internal static class LiveGpuLbmSimulatorTests
 
         static double At(PanelCp[] points, double x)
         {
-            int i = Math.Max(1, Array.FindIndex(points, p => p.X >= x));
+            int i = Array.FindIndex(points, p => p.X >= x);
+            if (i <= 0) return i == 0 ? points[0].Cp : points[^1].Cp;
             return points[i - 1].Cp + (x - points[i - 1].X) / (points[i].X - points[i - 1].X) * (points[i].Cp - points[i - 1].Cp);
         }
+    }
+
+    /// <summary>
+    /// Ruling 414, 4a: the lowest Cp of a station is the panel's own peak at each anchor, and between the anchors it is never weaker than the
+    /// peak of a panel solved at that point, so the critical speed never reads higher than that solve's. The finer panel is measured only.
+    /// </summary>
+    private static void MinimumCpHoldsThePeak()
+    {
+        byte[] foil = MakeTestFoil(tipTwistDeg: -2.0, sweepTipMm: 20.0);
+        string hash = SurfaceHashOf(foil);
+        using var sim = new LiveGpuLbmSimulator(new LiveGpuSimulatorOptions(GridPreset: LiveGpuGridPreset.Compact, SubStepsPerFrame: 1, ParticleCount: 64, AllowHardwareGpu: false));
+        double[] etas = [0.0, 0.38, 0.85];
+        var sections = PanelMethod.SampleSections(foil, etas, 64, CancellationToken.None);
+        var fine = PanelMethod.SampleSections(foil, etas, PanelMethod.DefaultPanelCount, CancellationToken.None);
+        var wrong = new List<string>();
+        foreach (double alpha in new[] { -4.0, -3.0, -2.0, -1.0, 0.0, 1.5, 3.0, 4.5, 6.0 })
+        {
+            sim.HotSwapOperatingState(foil, "r1", hash, speedKnots: 16.0, alphaDeg: alpha);
+            var bundle = sim.StepFrame(1).Bundle;
+            var strips = LatticeStrips(foil, alpha);
+            for (int i = 0; i < etas.Length; i++)
+            {
+                double angle = LatticeAngle(strips, alpha, etas[i]);
+                double shown = CfdWorkbench.Analysis.Studio.FlowArtifactExtractor.SliceAt(bundle, etas[i], [new(etas[i], "station")]).MinCp!.Value;
+                double direct = PanelMethod.Solve(sections[i], angle, CancellationToken.None).CpMin, finer = PanelMethod.Solve(fine[i], angle, CancellationToken.None).CpMin;
+                // The critical speed goes with 1 / sqrt(-Cp): above 1 the screen reads safer than the direct solve.
+                double ratio = Math.Sqrt(direct / shown), fineRatio = Math.Sqrt(finer / shown);
+                string line = string.Create(CultureInfo.InvariantCulture, $"alpha {alpha:0.0}, span {etas[i]:0.00}: min Cp {shown:0.000}, direct {direct:0.000} on 64 panels and {finer:0.000} on 200; critical speed shown over direct {ratio:0.000} and {fineRatio:0.000}");
+                Console.WriteLine("INFO screen peak: " + line);
+                if (ratio > 1.0005 || (alpha is -4.0 or 0.0 or 6.0 && Math.Abs(shown - direct) > 1e-6)) wrong.Add(line);
+            }
+        }
+        Require(wrong.Count == 0, "the critical speed reads no safer than the panel at the same point: " + string.Join("; ", wrong));
     }
 
     /// <summary>The starboard strips of the same lattice as the screen's, solved here.</summary>
