@@ -2,7 +2,7 @@
 id: design-op-r2b-stated-stiffness-limit
 title: "OP r2b design: a stated stiffness limit, the stored rule, and the count of refused designs"
 type: design
-summary: "A person may state a tip deflection limit in percent of the semispan. It replaces the comparison with the starting wing. One optional member of the optimization definition names the rule. A build of the base refuses a project with that member (DOC-SCHEMA) and leaves the file unchanged. The optimizer and the goal seeker give the same value, bit for bit, for one wing, one load and one laminate."
+summary: "A person may state a tip deflection limit in percent of the semispan. It replaces the comparison with the starting wing. One optional member of the optimization definition names the rule. A build of the base refuses a project with that member (DOC-SCHEMA, shown as not recognised) and leaves the file unchanged. The optimizer and the goal seeker give the same value, bit for bit, for one wing, one load and one laminate."
 status: proposed
 owner: "@pc-laptop-leader"
 phase: design
@@ -14,9 +14,8 @@ links:
 
 # OP r2b: a stated stiffness limit
 
-This is the design of the round (Rulings 410 D5 and 411 D3), before any product code. The structures and the
-design-optimization lens read it at `6609a662` and cleared it with changes; this text has those changes. **Open for the
-data lens:** the stored member of section 3, and the two points marked there. Lines are of `925c6363`. The measured parts come from
+This is the design of the round (Rulings 410 D5, 411 D3 and 414). The structures, the design-optimization and the data
+lens read it before the code and cleared it with changes; this text has those changes. Lines are of `925c6363`. The measured parts come from
 `py -3.15 docs/proof/optimizer-frozen-stiffness/stated_limit.py`, run on 2026-12-30 on Windows ARM64.
 
 ## 1. The quantity
@@ -76,9 +75,9 @@ exclude no design, so the words show the starting wing's value beside the limit,
 
 **Where the starting wing is checked.** `BuildPreview` sizes the starting wing when a rule applies. It refuses with
 `OPT-STIFFNESS-LIMIT-START` when the start is over the stated limit, and with the sizing code when it cannot be sized.
-So nothing is queued. The engine keeps its own check for a definition that did not come through the preview: over the
-limit, it returns no evaluation and the reason `starting-wing-over-stiffness-limit`; a start that cannot be sized is
-refused as today. The preview is rebuilt on each edit of the setup, so the build measures the cost of that sizing.
+So nothing is queued. The engine checks again, for a definition that did not come through the preview: over the limit it
+refuses the run with the same code and words, before any evaluation; a start that cannot be sized is refused as
+evaluation 0, as today. The preview is rebuilt when the person asks for it, so the build measures the cost of that sizing.
 
 A stated limit does **not** count as the structural row that free thickness requires (`OPT-THICKNESS-FROZEN`). That rule
 stays as it is.
@@ -102,8 +101,9 @@ It needs no change of the stored form, and nothing in the code prepares it.
 One optional member at the end of `OptimizationDefinition`, written by `BuildPreview`:
 
 ```
-"stiffnessRule": { "rule": "relative-floor" }
-"stiffnessRule": { "rule": "stated-limit", "maxTipDeflectionPercentSemispan": 2.0,
+"stiffnessRule": { "rule": "relative-floor", "basis": "one-g-max-point-load/1" }
+"stiffnessRule": { "rule": "stated-limit", "basis": "one-g-max-point-load/1",
+                   "maxTipDeflectionPercentSemispan": 2.0,
                    "construction": "monolithic_spar", "laminateId": "ud-sm-carbon-135" }
 ```
 
@@ -111,25 +111,38 @@ One optional member at the end of `OptimizationDefinition`, written by `BuildPre
 - **The engine obeys the member.** It does not decide the rule a second time. So the member names the rule that applied,
   and not only what was asked for.
 - **The definition hash covers it**, as it covers the other inputs.
-- **An absent member is not written** (`WhenWritingNull`), so the hash of every older record stays as it is. The build
-  proves this with a project that the base wrote.
+- **An absent member is not written.** `JsonIgnore(WhenWritingNull)` stands on the member itself, because the hash writer
+  has no ignore rule of its own, and the member has a default value, because the reader requires every parameter without
+  one. So the hash and the bytes of every older record stay as they are. Check 1a proves it with a project that the base
+  wrote.
+- **`basis` names every input of the sizing that is not stored beside it.** `one-g-max-point-load/1` is: load factor 1;
+  total load, the largest `requiredLoadN` of the operating points of the definition; elliptic load shape; fibre bias 0
+  degrees; aerodynamic centre and elastic axis at 0.25 of the chord; and, under `relative-floor`, a solid section of
+  `ud-sm-carbon-135`. The store admits this one value. A change of any of these in the engine is a new value of `basis`,
+  and a record with the old value keeps its meaning and its words. One check pins it: the `StiffnessSpecInput` that the
+  engine builds for `/1` equals these literals. The load is not stored as a number: it is derived from the stored points
+  by the named rule.
+- **The token is not a text for a person.** "one-g" names the rule of the load: load factor 1 on the largest point load.
+  Such a load is not always 1 g of flight (a turn is a point too), so no text that a person reads says "1 g".
 - **A record that names another laminate or construction** than the fixed inputs of the engine is refused at run, by name
   (`OPT-STIFFNESS-BASIS`). It is never run with the engine's own.
 - **The value is stored with its laminate and construction**, because without them a later change of the constant would
-  change what the stored number means. The load is not stored again: it is the largest load of the stored points.
-- **The store check** (`CheckDefinition`): `rule` is one of the two names. `stated-limit` has a finite value above 0, a
-  laminate and a construction; `relative-floor` has none of them. `relative-floor` needs a free screened channel.
+  change what the stored number means. The values of a laminate preset never change under one id; a changed laminate is a
+  new id.
+- **The store check** (`CheckDefinition`): `rule` and `basis` have known values. `stated-limit` has a finite value above 0,
+  a laminate and a construction; `relative-floor` has `basis` and none of the other three. The check is written against
+  the member with a literal that lives in Core: `relative-floor` needs a free variable whose channel is not `twist` or
+  `dihedral`. That predicate is one function in `OptimizationRecords`; `OptimizationValidator.IsStiffnessScreened` calls
+  it and holds no copy. If the engine later screens other channels, that is a new value of `basis`, and this check keeps
+  reading the old records.
 - **An absent member reads "not recorded"** when a screened channel is free. It is never read as the relative floor and
   never filled in.
-- **An older record that is queued and not yet run** has no member. This build runs it under the relative floor, so the
-  screen fails closed, and the record still reads "not recorded". Its definition is immutable and is not rewritten.
-
-**Open for the data lens:**
-
-1. *Load shape and fibre bias.* They also fix what the number means, and the member above does not hold them.
-2. *The starting wing's value `{S}` in a reopened record.* It can be derived from the pinned source, or stored as a fact
-   of the run. If neither is accepted, COPY-2165 reads "The starting wing's value in this estimate is not recorded." in
-   that place.
+- **An older record that is queued and not yet run** has no member. This build does not run it when a screened channel is
+  free: it refuses with `OPT-STIFFNESS-RULE-MISSING` and asks for a new version. So no run of this build is without its
+  rule, and no record changes its words by being run. Its definition is immutable and is not rewritten.
+- **The starting wing's value `{S}` is derived, never stored.** The definition pins the accepted design, and `basis` pins
+  the inputs of the sizing, so `{S}` is a function of stored facts. Where it cannot be derived, COPY-2165 reads "The
+  starting wing's value in this estimate is not recorded." in that place.
 
 ### What a build of the base does with it (run, not inferred)
 
@@ -144,10 +157,14 @@ The base's command line ran `optimize run example`, and the form was put in the 
 | text in the queued event's `reason` | exit 0, Intact | exit 0 | unchanged |
 
 **The whole project does not open in an older build**, its designs included, and not only the optimization. The base
-Desktop maps `DOC-SCHEMA` to COPY-130, "It contains parts this version doesn't understand. The file hasn't been changed"
-(read at `OpenOutcome.cs:143` and `StartView.axaml.cs:120`; the window was not opened). The default run frees the
-trailing edge, so **every project in which this build queues a default optimization closes to older builds**. The format
-name does not change, so no `.v1.bak` is written.
+Desktop classes `DOC-SCHEMA` as not recognised (`OpenOutcome.cs:143`) and says: "It isn't a foil or project file that CFD
+Workbench can read, or it is damaged. The file hasn't been changed." (`Panes/StartView.axaml.cs:113`; read, the window was
+not opened). That sentence is false for this file: it is sound and newer. COPY-130 is given only for
+`DOC-UNSUPPORTED-FIELD` (`OpenOutcome.cs:141`), which a member inside a record does not raise. The default run frees the
+trailing edge, so **every project in which this build queues a default optimization closes to older builds, with those
+words**. The format name does not change, so no backup is written. This is the third stored change of FR-307, after Ruling
+402 D2 and Ruling 405 D2, and the first that is a new member and not a new value. It joins under those rulings: the older
+builds are those of the two development machines (Inferred), and the format name steps before a build leaves them.
 
 The forms not chosen:
 
@@ -159,20 +176,21 @@ The forms not chosen:
 
 ## 4. One predicate for the words
 
-One function reads a stored record, or a draft that is not stored yet, and returns one of four states. `BuildPareto`, the
-Desktop run line, the command line (`run` and `inspect`), the setup preview and the running text all use it.
+One function reads a stored record and returns two things apart: the rule that is stored, and the state that the words
+follow. `BuildPareto`, the Desktop run line and the command line (`run` and `inspect`) use it. The setup preview and the
+running text use the rule of the definition being made. The rows are tried in this order:
 
-| Member | Record | State | Statement on the result |
+| # | Record | State | Statement on the result |
 |---|---|---|---|
-| `relative-floor` | any | relative floor | COPY-2161 |
-| `stated-limit` | any | stated limit | COPY-2165 |
-| absent | only twist or dihedral free | no screen | none |
-| absent | evaluated, with a stiffness code | relative floor, shown by the code | COPY-2161 |
-| absent | evaluated, no stiffness code | not recorded | COPY-2164 |
-| absent | not evaluated | what this build would apply: relative floor | COPY-2161 |
+| 1 | its definition hash fails | not recorded: no rule is stated for it | COPY-2164 |
+| 2 | member `relative-floor` | relative floor | COPY-2161 |
+| 3 | member `stated-limit` | stated limit | COPY-2165 |
+| 4 | no member, only twist or dihedral free, whatever its codes | no screen | none |
+| 5 | no member, with a stiffness code | relative floor, inferred from the code | COPY-2161 |
+| 6 | no member | not recorded | COPY-2164 |
 
-The fourth row keeps the inference of OP r2a, because COPY-2164 would be false there: the code shows that a comparison
-ran. The stored-rule field of `inspect` still reads "not recorded" for it.
+Row 5 keeps the inference of OP r2a, because COPY-2164 would be false there: every build that wrote such a code with no
+member applied the relative floor. The stored rule that `inspect` shows is "not-recorded" for rows 1, 5 and 6.
 
 **The added finding (structures read 2, finding A).** `OptimizeWorkspaceView.axaml.cs:455` shows COPY-1165 from the
 definition alone. With the function, an Estimator record with free thickness and the bending limit on reads:
@@ -186,7 +204,8 @@ definition alone. With the function, an Estimator record with free thickness and
 COPY-1165 has three more sites: `OptimizationService.cs:134`, `OptimizationEngine.cs:990` and the setup preview at
 `OptimizationValidator.cs:242`. For a run under the relative floor they are right and stay. Under a stated limit they
 would be false, so they take the rule too; the preview takes it from the draft. Text already stored
-in a candidate is not rewritten.
+in a candidate is not rewritten. The text stored in the `ProvenanceSummary` of a candidate names the rule and never holds
+the value of the limit (COPY-2178). A surface that shows `{L}` reads it from the member.
 
 **The banner.** `OptimizationLastBanner` carries the words of the last run, and the run line prefers it. It is cleared
 when another record is selected, so that the words of one run do not stand beside another.
@@ -210,11 +229,13 @@ ran and refused nothing. `stiffnessRefusals` changes from a number to an object;
 By the structures lens. No text says that a wing is strong, stiff enough or safe, or that a stated limit is enough.
 COPY-2160 stays the last sentence. `{L}` is the limit as typed and `{N}` the load. `{S}` is the starting wing's value,
 **rounded up at the second decimal**: with the nearest value, 1.4811 would show as 1.48, and 1.48 typed back would be
-refused. `{code}` is the sizing code.
+refused. When that would show a passing start above a limit such as 1.485, the value is rounded up at the first later
+decimal that does not. `{code}` is the sizing code.
 
 | COPY | Text |
 |---|---|
 | 2165 | Stiffness limit: a design that bends more than {L} % of the semispan at the tip is not returned (beam estimate: solid section, standard unidirectional carbon, a fixed load of {N} N spread as an ellipse). The starting wing bends {S} % in the same estimate. A person gave this limit for the run; the tool did not choose it and does not judge it. It replaces the comparison with the starting wing, so a design may bend more than the starting wing. |
+| 2178 | COPY-2166 without "of {L} % of the semispan"; only in the stored text of a candidate |
 | 2166 | Thickness is free. A design that bends more at the tip than the stated limit of {L} % of the semispan is not returned (beam estimate, solid section, standard unidirectional carbon). It may bend more than the starting wing. Thickness at one station may still fall to its floor. Root bending and strength are not judged here. |
 | 2167 | The starting wing bends {S} % of the semispan at the tip, more than the limit you set, {L} % (beam estimate: solid section, standard unidirectional carbon, a fixed load of {N} N spread as an ellipse). The run did not start. Change or clear the limit, or start from a wing that bends less. |
 | 2168 | The starting wing cannot be sized for stiffness ({code}), so no design can be compared with it. Free only twist and dihedral, or start from a wing that can be sized. |
@@ -231,8 +252,8 @@ refused. `{code}` is the sizing code.
 COPY-2174 is fixed help under the field. COPY-2175 stands in the preview, only after a valid limit that the starting wing
 passes; COPY-2176 and then COPY-2177 follow it when thickness is free.
 
-**For the structures lens to confirm in the built read:** COPY-2177. It comes from the design-optimization lens, and the
-structures lens has not seen it.
+**For the structures lens to confirm in the built read:** COPY-2177, which comes from the design-optimization lens;
+COPY-2178, which the data lens needs; and the later decimal of `{S}`.
 
 ## 7. What the change reaches
 
@@ -248,7 +269,9 @@ structures lens has not seen it.
 
 | # | As built |
 |---|---|
-| 1 | Also: a project written by the base keeps its hash and reads "not recorded" |
+| 1a | `OptimizationStore_BaseWrittenProject_KeepsHashAndBytes_RuleNotRecorded`: a committed project written by the command line of `925c6363` with the trailing edge free opens `Intact`, saves byte-equal, holds no `stiffnessRule`, and reads "not recorded"; `vlm-checked-rung.cfdw` opens `Intact`, saves byte-equal, and reads "no screen". Faults: no `JsonIgnore(WhenWritingNull)` on the member; no `= null` default |
+| 1b | The store check: an unknown rule, an unknown `basis`, `stated-limit` with a value of 0 or with no laminate, `relative-floor` with a value, and `relative-floor` with only twist free are each refused with `DOC-SCHEMA`. A member edited in the file reads `PayloadFailedCheck`, and the function states no rule for it |
+| 1c | The function of section 4 is total: its rows are tried in the order of the table, and it returns the stored state and the inferred state apart. A hand-made record with no member, only twist free and a stiffness code has one stated answer |
 | 3 | `EvaluateVector` with `L < d < s` refuses the design, beside check 4 |
 | 4 | Through the preview (nothing queued) and through the engine (no evaluation) |
 | 6 | The goal seeker's stored value for a wing equals the optimizer's, with the same load and laminate |
@@ -256,5 +279,5 @@ structures lens has not seen it.
 | 10 (added) | A record whose member names another laminate or construction is refused at run, by name |
 | 11 (added) | `{S}` is rounded up: 1.4811 shows as 1.49, and 1.49 typed back is admitted |
 
-**Not verified.** No product code is written. The Desktop's words for a refused file were read, not seen. The cost of
-sizing in the preview is not measured.
+**Residual risk.** No deflection is stored with an evaluation, so a record whose feasible design breaks its own rule cannot
+be seen as such. The Desktop's words for a refused file were read, not seen.
