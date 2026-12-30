@@ -5,7 +5,8 @@ Run live only before joining. The workflow itself may run --self-test only
 (Ruling 364). Exit 0 for success or a documented exception, 1 for a blocking
 run, 2 when the result cannot be determined: no run, a newest run of another
 commit than the head of origin/main (both are printed), or a head that cannot be
-read. An offline reason passes the first two; an allowed run ID passes neither.
+read. An offline reason passes the first two, unless that other run is completed
+and did not succeed (Ruling 408); an allowed run ID passes neither.
 The head is the local tracking ref: run git fetch first (Ruling 406).
 """
 import argparse
@@ -78,7 +79,11 @@ def check_run(run, args):
         print("main CI: the head of origin/main cannot be read, so the run is tied to no commit")
         return 2
     if sha != head:
-        return unavailable(f"the newest run is of {sha}, and origin/main is at {head}", args.offline_reason)
+        problem = f"the newest run is of {sha}, and origin/main is at {head}"
+        if status == "completed" and conclusion != "success":
+            print(f"main CI: {problem}; that run did not succeed, and an offline reason does not excuse it")
+            return 2
+        return unavailable(problem, args.offline_reason)
     if status == "completed" and conclusion == "success":
         return 0
     if args.allow_ci_run == str(run_id) and args.reason.strip():
@@ -99,6 +104,7 @@ def self_test():
     red = green | {"conclusion": "failure"}
     allowed = ["--allow-ci-run", "9876", "--reason", "repair"]
     pending = green | {"status": "in_progress", "conclusion": None}
+    offline = ["--offline-reason", "disconnected"]
     cases = [
         ([green], [], {}, 0),
         ([red], [], {}, 1),
@@ -121,10 +127,13 @@ def self_test():
         ([green], [], {}, 2, other),
         ([red], allowed, {}, 2, other),
         ([red], [], {"CFDW_ALLOW_CI_RUN": "9876", "CFDW_ALLOW_CI_REASON": "repair"}, 2, other),
-        ([red], ["--offline-reason", "disconnected"], {}, 0, other),
+        ([red], offline, {}, 2, other),
         ([green], [], {}, 2, None),
-        ([green], [*allowed, "--offline-reason", "disconnected"], {}, 2, None),
+        ([green], [*allowed, *offline], {}, 2, None),
         ([green], [], {}, 2, ""),
+        ([green], offline, {}, 0, other),
+        ([pending], offline, {}, 0, other),
+        ([red | {"conclusion": "cancelled"}], offline, {}, 2, other),
     ]
     failed = 0
     for number, (runs, argv, env, expected, main_head) in enumerate(tied, 1):
