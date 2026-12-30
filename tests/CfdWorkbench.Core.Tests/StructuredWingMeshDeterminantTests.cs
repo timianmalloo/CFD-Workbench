@@ -39,11 +39,13 @@ internal static class StructuredWingMeshDeterminantTests
         using var owner = Open("owner");
         using var neighbour = Open("neighbour");
         var written = PolyMeshProbe.Read(points, faces, owner, neighbour, "") ?? throw new InvalidOperationException("the written polyMesh was not read");
-        StructuredDeterminants a = StructuredDeterminant.Measure(Data(mesh)), b = StructuredDeterminant.Measure(written);
+        StructuredDeterminants a = StructuredDeterminant.Measure(Data(mesh), Columns(mesh)), b = StructuredDeterminant.Measure(written, Columns(mesh));
         if (!a.Kind.SequenceEqual(b.Kind) || !a.Relative.SequenceEqual(b.Relative) || !a.Scaled.SequenceEqual(b.Scaled))
             throw new InvalidOperationException("the written polyMesh reads otherwise than the mesh in memory");
         Console.WriteLine($"DET-WRITTEN example: {a.Kind.Length} cells, the same kind and the same two values from the written polyMesh");
     }
+
+    private static (int[] OfCell, int CoreStart) Columns(StructuredWingMeshData mesh) => (mesh.CellColumn, mesh.CoreColumnStart);
 
     private static PolyMeshData Data(StructuredWingMeshData mesh)
     {
@@ -59,7 +61,7 @@ internal static class StructuredWingMeshDeterminantTests
     {
         if (!Asked) return;
         var data = Data(mesh);
-        var m = StructuredDeterminant.Measure(data);
+        var m = StructuredDeterminant.Measure(data, Columns(mesh));
         var (volume, centre) = Cells(data, m.Kind.Length);
         double all = volume.Sum();
         static string I(FormattableString f) => FormattableString.Invariant(f);
@@ -71,7 +73,6 @@ internal static class StructuredWingMeshDeterminantTests
             if (kind == StructuredCellKind.Other) { Console.WriteLine(I($"DET-KIND | {name} | not measured (Other) | {cells.Length} |")); continue; }
             int least = cells.MinBy(c => m.Relative[c]);
             Console.WriteLine(I($"DET-KIND | {name} | {kind} | {cells.Length} | {m.Relative[least]:0.0000} | {cells.Average(c => m.Relative[c]):0.0000} | {Share(cells.Where(c => m.Relative[c] < 0.15))} | {Share(cells.Where(c => m.Relative[c] <= 0.30))} | {cells.Min(c => m.Scaled[c]):0.0000} | {cells.Average(c => m.Scaled[c]):0.0000} |"));
-            CutWedgesInCoreColumn(name, m.Kind, mesh.CellColumn, mesh.CoreColumnStart);
             if (kind == StructuredCellKind.CutWedge) Console.WriteLine($"DET-FAN | {name} | columns {string.Join(' ', cells.Select(c => mesh.CellColumn[c]).Distinct())} (the core starts at {mesh.CoreColumnStart}) |");
             Console.WriteLine(I($"DET-LEAST | {name} | {kind} | {m.Relative[least]:0.0000} | {Place(mesh, centre[least], mesh.CellColumn[least])} | x {centre[least].X * 1e3:0.###}, y {centre[least].Y * 1e3:0.###}, z {centre[least].Z * 1e3:0.###} mm |"));
         }
@@ -144,14 +145,6 @@ internal static class StructuredWingMeshDeterminantTests
         return box;
     }
 
-    /// <summary>A cut hexahedron with a collapsed corner reads as a cut wedge, near 1: every cut wedge must stand in the core's first column.</summary>
-    private static void CutWedgesInCoreColumn(string name, StructuredCellKind[] kind, int[] column, int core)
-    {
-        for (int c = 0; c < kind.Length; c++)
-            if (kind[c] == StructuredCellKind.CutWedge && column[c] != core)
-                throw new InvalidOperationException($"{name}: cell {c} reads as a cut wedge in column {column[c]}, outside the core's first column {core}");
-    }
-
     private static readonly (double X, double Y)[] Square = [(0, 0), (1, 0), (1, 1), (0, 1)];
 
     /// <summary>One prism cell: a cap at z = 0, the same cap at z = <paramref name="height"/> after <paramref name="move"/>. Every face points out of the cell, which owns it.</summary>
@@ -171,7 +164,7 @@ internal static class StructuredWingMeshDeterminantTests
 
     private static void Expect(string what, PolyMeshData mesh, StructuredCellKind kind, double relative, double scaled)
     {
-        var m = StructuredDeterminant.Measure(mesh);
+        var m = StructuredDeterminant.Measure(mesh, ([0], 0));
         if (m.Kind[0] != kind || !(Math.Abs(m.Relative[0] - relative) <= 1e-12) || !(Math.Abs(m.Scaled[0] - scaled) <= 1e-12))
             throw new InvalidOperationException(FormattableString.Invariant(
                 $"{what}: expected {kind}, relative {relative}, scaled {scaled}; actual {m.Kind[0]}, {m.Relative[0]:R}, {m.Scaled[0]:R}"));
@@ -243,11 +236,18 @@ internal static class StructuredWingMeshDeterminantTests
         if (two.Relative is not [1, 1]) throw new InvalidOperationException($"two cubes read {string.Join(", ", two.Relative)}");
 
         // A cut cube with the corner (0, 1) pushed in onto the line between its neighbours reads as a wedge, 1. Only its column tells it apart.
-        var collapsed = StructuredDeterminant.Measure(Prism([(0, 0), (1, 0), (1, 0.5), (1, 1), (0.5, 0.5)]));
+        var collapsedMesh = Prism([(0, 0), (1, 0), (1, 0.5), (1, 1), (0.5, 0.5)]);
+        void Refused(string what, (int[] OfCell, int CoreStart)? columns)
+        {
+            string read;
+            try { read = FormattableString.Invariant($"a determinant of {StructuredDeterminant.Measure(collapsedMesh, columns).Relative[0]}"); }
+            catch (ContractError e) when (e.Code == "CFD-MESH-DETERMINANT") { read = "refused"; }
+            if (read != "refused") throw new InvalidOperationException($"{what}: expected refused; actual {read}");
+        }
+        Refused("a cut wedge measured by a caller that gives no columns", null);
+        Refused("a cut wedge outside the core's first column", ([3], 7));
+        Refused("a cut wedge with the columns of another mesh", ([7, 7], 7));
+        var collapsed = StructuredDeterminant.Measure(collapsedMesh, ([7], 7));
         if (collapsed.Kind[0] != StructuredCellKind.CutWedge) throw new InvalidOperationException($"a cut cube with a collapsed corner reads {collapsed.Kind[0]}");
-        CutWedgesInCoreColumn("the core's first column", collapsed.Kind, [7], 7);
-        try { CutWedgesInCoreColumn("a cut cube with a collapsed corner", collapsed.Kind, [3], 7); }
-        catch (InvalidOperationException) { return; }
-        throw new InvalidOperationException("a cut cube with a collapsed corner outside the core's first column is counted as a cut wedge");
     }
 }
