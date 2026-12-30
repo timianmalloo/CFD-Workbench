@@ -25142,6 +25142,32 @@ window.DOCS_INDEX = {
       "sourceSha256": "1c5fb18d7b7b0f9f2acb5b22e6a7a413d1d133b98929c270c8fb333b53dd7bae"
     },
     {
+      "id": "proof-live-gpu-cl-paths",
+      "path": "docs/proof/live-gpu-cl-paths/README.md",
+      "title": "Live GPU lift coefficient: the hardware path against the managed paths, before a choice of decimals",
+      "type": "proof-pack",
+      "status": "draft",
+      "owner": "@track-st-r1c",
+      "phase": "implementation",
+      "reviewBy": "2027-01-31",
+      "reviewSuggested": [],
+      "summary": "The wing lift coefficient of the Live GPU headline on each path that can produce it, on ten wings from -4 to +6 degrees. The three lattice paths give the same number, because it comes from a vortex lattice on the processor. The preview fallback differs by up to 0.0023.",
+      "tags": [
+        "live-gpu",
+        "lift-coefficient",
+        "precision",
+        "fallback"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b220a36698f1a1c927a0cd284d201c0b45126b8f15141ab03ff3bcd55f7efbb6"
+    },
+    {
       "id": "proof-live-sweep-pass-rule",
       "path": "docs/proof/sweep/live-sweep-pass-rule.md",
       "title": "W2-S step 1 live proof (five-speed sweep with a restart): pass rule, registered before the run",
@@ -37255,6 +37281,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-fr137-dpi150"
     },
     {
+      "id": "surface-proof-live-gpu-cl-paths-readme",
+      "path": "docs/proof/live-gpu-cl-paths/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-live-gpu-cl-paths"
+    },
+    {
       "id": "surface-proof-notebook-schema-refusal-readme",
       "path": "docs/proof/notebook-schema-refusal/README.html",
       "title": "Readme",
@@ -37654,5 +37688,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "d5da23e3747f49085af7392d8d5c6164423a18582dfc2ba69debd9a9bf38cbcb"
+  "graphSha256": "1dd8b2306fc400102e60018f2f5e6eecabc5c3d898b73b17320788a5fd6ce513"
 };
