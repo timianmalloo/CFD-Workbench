@@ -199,10 +199,10 @@ public sealed class CfdRunLogHold : IDisposable
         stream.Flush(flushToDisk: true);
     }
 
-    /// <summary>Takes the one lock that says who owns the log. The product runs on Windows only; macOS has no such lock.</summary>
+    /// <summary>Takes the one lock that says who owns the log. The product runs on Windows only.</summary>
     internal static void Own(FileStream stream)
     {
-        if (OperatingSystem.IsMacOS()) throw new PlatformNotSupportedException();
+        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         stream.Lock(CfdRunLog.LockOffset, 1);
     }
 
@@ -210,7 +210,7 @@ public sealed class CfdRunLogHold : IDisposable
     internal static CfdRunLogHold Create(string caseDirectory, Action<FileStream, byte[]>? write = null)
     {
         // Shares read only: a reader never needs more, and a second writer is refused at the open.
-        var stream = new FileStream(CfdRunLog.PathOf(caseDirectory), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 1);
+        var stream = new FileStream(CfdRunLog.PathOf(caseDirectory), FileMode.CreateNew, FileAccess.Write, FileShare.Read, 1);
         try
         {
             Own(stream);
@@ -230,7 +230,7 @@ public sealed class CfdRunLogHold : IDisposable
             FileStream? stream = null;
             try
             {
-                stream = new FileStream(CfdRunLog.PathOf(caseDirectory), FileMode.Open, FileAccess.ReadWrite, FileShare.Read, 1);
+                stream = new FileStream(CfdRunLog.PathOf(caseDirectory), FileMode.Open, FileAccess.Write, FileShare.Read, 1);
                 Own(stream);
                 return new CfdRunLogHold(caseDirectory, stream, write);
             }
@@ -240,7 +240,14 @@ public sealed class CfdRunLogHold : IDisposable
     }
 
     /// <summary>The state of the folder's runs now, with this hold left out.</summary>
-    public CfdRunLogReading Judge() => CfdRunLog.Judge(CaseDirectory, CfdRunLog.ReadAll(stream));
+    public CfdRunLogReading Judge() => CfdRunLog.Judge(CaseDirectory, Lines());
+
+    /// <summary>The file now, through a handle of its own: this one only writes. Nobody else can write while it is held.</summary>
+    private byte[] Lines()
+    {
+        using var reader = new FileStream(CfdRunLog.PathOf(CaseDirectory), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+        return CfdRunLog.ReadAll(reader);
+    }
 
     internal void Started(string runId, DateTimeOffset at, string runKey, string caseModelHash, string meshHash, string acceptedId, string surfaceHash, string? distro, string? designName) =>
         Append(new { schemaVersion = CfdRunLog.SchemaVersion, @event = "started", runId, atUtc = at.UtcDateTime, runKey, caseModelHash, meshHash, acceptedId, surfaceHash, distro, designName });
@@ -259,7 +266,7 @@ public sealed class CfdRunLogHold : IDisposable
     {
         byte[] added = [.. JsonSerializer.SerializeToUtf8Bytes(line), (byte)'\n'];
         // Judged with the line in place: after a line that was cut off, in a damaged or a newer log, or out of order, the whole does not read.
-        if (CfdRunLog.Judge(CaseDirectory, [.. CfdRunLog.ReadAll(stream), .. added]) is { State: CfdRunLogState.Damaged or CfdRunLogState.Newer } joined)
+        if (CfdRunLog.Judge(CaseDirectory, [.. Lines(), .. added]) is { State: CfdRunLogState.Damaged or CfdRunLogState.Newer } joined)
             throw new ContractError(CfdRunLog.UnusableCode, "The run log cannot take another line: " + joined.Problem + ".");
         write(stream, added);
     }
