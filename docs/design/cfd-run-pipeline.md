@@ -647,6 +647,9 @@ public interface ICfdRunSubstrate
   4. **Orphan scan:** `ScanOrphansAsync(runKey)`. When it is not clean, KILL in the distro and scan again for up to 2 s.
      The scan for interrupted runs and the scan of the study queue keep the general limit of 60 s: there the distro may be starting
      cold. A survivor is reported in `OrphanScanResult.SurvivingPids`; a scan that failed is never reported as clean.
+     The list is asked for from the highest process id down, so it ends with process 1; a list that does not is a failed scan. Only our own
+     signal calls are left out, by their whole command line. One scan of a warm distro took 0.37 to 1.03 s, five times on one laptop
+     (2026-12-30); the first call to a distro that was not running took 8 s and 33 s.
   5. Record `Cancelled`; keep logs and partial outputs; never promote them to `Completed`. When no scan was clean the reason says
      that the kill inside the distro was not confirmed, also when a call threw.
   - **Time limit:** the same sequence; the runner has already killed the host tree, so TERM comes second. The run is `Failed`.

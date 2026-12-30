@@ -860,7 +860,8 @@ internal static class CfdRunPipelineTests
             if (name == "TERM") TermLimit ??= request.Timeout;
             if (name is "TERM" or "KILL" or "scan" && (Fails == name || Fails == "all")) throw new TimeoutException(name + " failed");
             if (name == "KILL" || name == "TERM" && !SurvivesTerm) ended = true;
-            string ps = name == "scan" && SurvivesTerm && !ended ? "  PID COMMAND\n  700 simpleFoam -case /mnt/c/runs/" + RunKey + "\n" : "";
+            // As the distro prints it: the highest process id first, so process 1 is the last line of a whole list.
+            string ps = name != "scan" ? "" : "  PID COMMAND\n" + (SurvivesTerm && !ended ? "  700 simpleFoam -case /mnt/c/runs/" + RunKey + "\n" : "") + "    2 /init\n    1 /sbin/init\n";
             return new ProcessRunResult(0, ps, "", false, false, 1);
         }
 

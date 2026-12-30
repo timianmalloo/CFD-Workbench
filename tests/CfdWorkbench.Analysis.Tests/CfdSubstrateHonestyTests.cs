@@ -32,6 +32,8 @@ internal static class CfdSubstrateHonestyTests
     {
         Check("CfdSubstrate_Pipeline_StagesWingStlFromProductTessellation", StagesWingStl);
         Check("CfdSubstrate_MeshStep_RunsSnappyAndParsesCheckMeshMetrics", MeshStepParsesMetrics);
+        Check("CfdSubstrate_Scan_NeverCleanWhenItDoesNotKnow", ScanNeverCleanWhenItDoesNotKnow);
+        Check("CfdSubstrate_CartesianMesh_LostOutput_Fails", CartesianMeshLostOutput);
         Check("CfdSubstrate_DomainRows_InRootChords_SweptPasses_ShortDomainFails", DomainRowsInRootChords);
         Check("CfdSubstrate_DomainRows_SectionCase_InItsOwnChord", DomainRowsSection);
         Check("CfdSubstrate_MeshStep_CfMesh_FeatureEdgesThenCartesianMeshThenCheckMesh", MeshStepCfMesh);
@@ -262,6 +264,68 @@ internal static class CfdSubstrateHonestyTests
             text = text[..at] + Points(value) + text[end..];
         }
         return System.Text.Encoding.UTF8.GetBytes(text);
+    }
+
+    /// <summary>
+    /// The scan before every claim that a run's work is over. It leaves out only a signal call of its own, by its whole command line, and it is
+    /// clean only when it saw the list to its end: the list runs from the highest process id to process 1. Lines as the qualified distro printed
+    /// them on 2026-12-30.
+    /// </summary>
+    private static void ScanNeverCleanWhenItDoesNotKnow()
+    {
+        string root = NewRoot("scan");
+        const string key = "k-scan";
+        try
+        {
+            string list = "";
+            ProcessRunRequest? asked = null;
+            var substrate = new LocalCfdRunSubstrate(root, new ScriptedRunner(r => { asked = r; return new ProcessRunResult(0, list, "", false, false, 5); }), SetupOs.Windows, Distro);
+            string Scan(string text)
+            {
+                list = text;
+                var scan = substrate.ScanOrphansAsync(key, CancellationToken.None).GetAwaiter().GetResult();
+                return scan.ScanFailed ? "failed" : scan.Clean ? "clean" : string.Join(' ', scan.SurvivingPids);
+            }
+            const string head = "    PID COMMAND\n    518 /usr/bin/ps -ww -eo pid,args --sort=-pid\n    517 /init\n", tail = "      2 /init\n      1 /sbin/init\n";
+            Equal("clean", Scan(head + tail), "a whole list without the run");
+            Equal("--sort=-pid", asked!.Arguments[^1], "the list ends with process 1");
+            Equal("412", Scan(head + "    412 simpleFoam -parallel -case /mnt/c/pkill/runs/" + key + "\n" + tail), "a solver under a folder named pkill");
+            Equal("412", Scan(head + "    412 /usr/bin/time -v simpleFoam -case /mnt/c/runs/" + key + " /usr/bin/pkill\n" + tail), "a solver with our signal's name in its arguments");
+            foreach (string signal in new[] { "TERM", "KILL" })
+                Equal("clean", Scan(head + "    411 /usr/bin/pkill -" + signal + " -f -- " + key + "\n" + tail), "our own signal call that has not ended");
+            Equal("411", Scan(head + "    411 /usr/bin/pkill -TERM -f -- " + key + "-other\n" + tail), "a signal call that is not ours");
+            foreach (var (what, text) in new[]
+            {
+                ("an output that was lost", ""), ("the header alone", "    PID COMMAND\n"), ("a list that was cut", head + "    300 /usr/lib/systemd/systemd-udevd\n"),
+                ("a list cut inside its last line", (head + tail).TrimEnd()), ("a list that goes on after process 1", head + tail + "    600 sleep 5\n"),
+                ("another text", "wsl: Failed to start\n1\n")
+            })
+                Equal("failed", Scan(text), what);
+        }
+        finally { DeleteRoot(root); }
+    }
+
+    /// <summary>cartesianMesh says in its output that it stopped early, and still exits 0; an output that was lost cannot say so.</summary>
+    private static void CartesianMeshLostOutput()
+    {
+        string root = NewRoot("cfmesh-lost");
+        try
+        {
+            string caseDir = Path.Combine(root, "case");
+            Directory.CreateDirectory(Path.Combine(caseDir, "system"));
+            File.WriteAllText(Path.Combine(caseDir, "system", "meshDict"), "");
+            var seen = new List<string>();
+            var runner = new ScriptedRunner(r =>
+            {
+                seen.Add(string.Join(' ', r.Arguments));
+                return new ProcessRunResult(0, seen[^1].Contains("cartesianMesh", StringComparison.Ordinal) ? "" : "Disallowing\nEnd\n", "", false, false, 5);
+            });
+            var step = new LocalCfdRunSubstrate(root, runner, SetupOs.Windows, Distro).ExecuteStepAsync(
+                new SubstrateStepRequest("k-lost", caseDir, Path.Combine(caseDir, ".home"), CfdBackendKind.OpenFoamEsi, SubstrateStepKind.Mesh), CancellationToken.None).GetAwaiter().GetResult();
+            Equal("The output of cartesianMesh was not captured, so nothing says that its mesh is whole.", step.FailureReason);
+            Equal(false, seen.Any(c => c.Contains("checkMesh", StringComparison.Ordinal)), "the mesh is not checked further");
+        }
+        finally { DeleteRoot(root); }
     }
 
     private static void PeakRssInsideDistro()

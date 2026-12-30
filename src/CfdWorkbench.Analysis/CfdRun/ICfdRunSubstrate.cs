@@ -211,6 +211,9 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
     /// </summary>
     private const string CfMeshTerminated = "Meshing process terminated!";
 
+    /// <summary>cartesianMesh ended with code 0 and no output to look for <see cref="CfMeshTerminated"/> in.</summary>
+    private const string CfMeshOutputLost = "The output of cartesianMesh was not captured, so nothing says that its mesh is whole."; // COPY-2013
+
     private async Task<SubstrateProcessResult> MeshAsync(SubstrateStepRequest request, CancellationToken ct)
     {
         if (File.Exists(Path.Combine(request.CaseDirectory, GmshCase.GeoPath)))
@@ -236,6 +239,7 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
             done.Add(step);
             if (step.ExitCode != 0 || step.Cancelled || step.TimedOut) return Combine(done, step);
             // cartesianMesh can stop early, write an intermediate mesh and still exit 0 (run 43f3fa05).
+            if (app == OpenFoamApp.CartesianMesh && string.IsNullOrWhiteSpace(step.StandardOutput)) return Combine(done, step) with { FailureReason = CfMeshOutputLost };
             if (app == OpenFoamApp.CartesianMesh && step.StandardOutput.Contains(CfMeshTerminated, StringComparison.Ordinal))
                 return Combine(done, step) with { FailureReason = "cartesianMesh stopped early (\"" + CfMeshTerminated + "\") and wrote an intermediate mesh." };
         }
@@ -375,10 +379,12 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         try
         {
             // pkill: 0 = signalled at least one process, 1 = none matched
-            return (await DistroAsync(["/usr/bin/pkill", "-" + signal, "-f", "--", runKey], CancellationToken.None, StopCallLimit).ConfigureAwait(false)).ExitCode == 0;
+            return (await DistroAsync(SignalCall(runKey, signal), CancellationToken.None, StopCallLimit).ConfigureAwait(false)).ExitCode == 0;
         }
         catch (Exception) { return false; }
     }
+
+    private static string[] SignalCall(string runKey, string signal) => ["/usr/bin/pkill", "-" + signal, "-f", "--", runKey];
 
     /// <summary>FR-114: the solver ended cleanly and reconstructPar did not, so the record names reconstructPar, not the solver.</summary>
     public const string ReconstructFailedFormat = "The solver finished, but rebuilding its result (reconstructPar) failed with code {0}."; // COPY-1310
@@ -570,7 +576,11 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         }
     }
 
-    /// <summary>Every process in the distro whose command line holds the run key (<c>ps -ww -eo pid,args</c>: -ww keeps a long command line whole, so the key is not cut off).</summary>
+    /// <summary>
+    /// Every process in the distro whose command line holds the run key (<c>ps -ww -eo pid,args --sort=-pid</c>: -ww keeps a long command line
+    /// whole, so the key is not cut off). The list goes down to process 1, which every distro has, so its line at the end says that the whole
+    /// list arrived; an output that is lost or cut is a failed scan, never "no process".
+    /// </summary>
     public Task<OrphanScanResult> ScanOrphansAsync(string runKey, CancellationToken ct) => ScanOrphansAsync(runKey, limit: null, ct);
 
     /// <summary>The scan with a call limit of its own. Only a Stop has one: a recovery scan may meet a distro that is starting cold.</summary>
@@ -580,17 +590,20 @@ public sealed class LocalCfdRunSubstrate : ICfdRunSubstrate
         ct.ThrowIfCancellationRequested();
         if (hostOs != SetupOs.Windows) return new OrphanScanResult(runKey, [], ScanFailed: true);
         ProcessRunResult ps;
-        try { ps = await DistroAsync(["/usr/bin/ps", "-ww", "-eo", "pid,args"], ct, limit).ConfigureAwait(false); }
+        try { ps = await DistroAsync(["/usr/bin/ps", "-ww", "-eo", "pid,args", "--sort=-pid"], ct, limit).ConfigureAwait(false); }
         catch (Exception) when (!ct.IsCancellationRequested) { return new OrphanScanResult(runKey, [], ScanFailed: true); }
-        if (ps.ExitCode != 0) return new OrphanScanResult(runKey, [], ScanFailed: true);
+        // A signal call of ours that has not ended holds the key too. It is known by its whole command line: the case path may hold any word.
+        string[] ours = [string.Join(' ', SignalCall(runKey, "TERM")), string.Join(' ', SignalCall(runKey, "KILL"))];
         var pids = new List<int>();
-        foreach (string line in ps.StandardOutput.Split('\n'))
+        int last = 0;
+        if (ps.StandardOutput.Split('\n')[0].Trim() != "PID COMMAND") return new OrphanScanResult(runKey, [], ScanFailed: true);
+        foreach (string line in ps.StandardOutput.Split('\n').SkipLast(1).Skip(1))   // the header; and what follows the last line's end
         {
-            if (!line.Contains(runKey, StringComparison.Ordinal) || line.Contains("pkill", StringComparison.Ordinal)) continue;
-            string first = line.TrimStart().Split(' ', 2)[0];
-            if (int.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out int pid)) pids.Add(pid);
+            string[] row = line.Trim().Split(' ', 2);
+            if (row.Length != 2 || !int.TryParse(row[0], NumberStyles.None, CultureInfo.InvariantCulture, out last)) return new OrphanScanResult(runKey, [], ScanFailed: true);
+            if (row[1].Contains(runKey, StringComparison.Ordinal) && !ours.Contains(row[1], StringComparer.Ordinal)) pids.Add(last);
         }
-        return new OrphanScanResult(runKey, pids);
+        return new OrphanScanResult(runKey, pids, ScanFailed: ps.ExitCode != 0 || last != 1);
     }
 
     private async Task<OrphanScanResult> WaitForCleanAsync(string runKey, TimeSpan wait, CancellationToken ct)
