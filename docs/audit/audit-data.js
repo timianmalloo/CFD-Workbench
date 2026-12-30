@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T11:52:43Z",
+  "generated": "2026-12-30T12:34:40Z",
   "audit": [
     {
       "actor": null,
@@ -59807,6 +59807,21 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T11:30:28Z",
       "duration_seconds": 1335.0
+    },
+    {
+      "id": "al-01MB3F41W1AE2TAEKG24A4RN5E",
+      "shortname": "Claude takes the lead: Fable owner, Opus coordinator, run all waves",
+      "datetime": "2026-12-30T12:34:40Z",
+      "session": "opus-coord-8w",
+      "prompt": "#1: continue the plan as outlined above\n#2: yes have claude take both lead roles, Fable as owner, Opus as coordinator\n#3: use Grok and Gemini in constrained ways Grok-scientific,physics, technical  Gemini(agy) for very specific bounded tasks\n#4: two Claude accounts: configure things locally so both profiles can be switched and run at the same time in different CLI instances; this one is the main owner and coordinator instance; use Opus in the other account as an option to scale out further if needed\n#5: continue executing autonomously on all waves and tasks, use the owner for decisions but give a periodic breakdown of waves, tasks and key decisions so the human can monitor",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
