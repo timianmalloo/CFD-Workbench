@@ -1,0 +1,362 @@
+using CfdWorkbench.Analysis.NeuralFoil;
+using CfdWorkbench.Core;
+using CfdWorkbench.Core.WingDesign;
+
+namespace CfdWorkbench.Analysis.WingDesign;
+
+/// <summary>What a draft is measured for: the stated and added speeds, and a brief compiled with exactly those speeds.</summary>
+public sealed record WingDraftSetup
+{
+    public WingDraftSetup(WingDesignBrief brief, WingRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(brief);
+        ArgumentNullException.ThrowIfNull(request);
+        // A brief whose speeds were moved, dropped or replaced is refused here, never measured in silence (spec L14).
+        if (request.Speeds.Count == 0 || !brief.OperatingTargets.Select(t => t.SpeedKn).SequenceEqual(request.Speeds.Select(s => s.SpeedKn)))
+            throw new ContractError("WING-BRIEF-INVALID", "The brief does not hold the speeds of the request as they were typed.");
+        Brief = brief;
+        Request = request;
+    }
+
+    public WingDesignBrief Brief { get; }
+    public WingRequest Request { get; }
+}
+
+/// <summary>Why a draft cannot be promoted. The code is stable, the words belong to the surfaces.</summary>
+public sealed record WingDraftReason(string Code, double? SpeedKn = null, string? Detail = null);
+
+/// <summary>One stated limit beside what was measured, both as they are shown. <paramref name="Met"/> is null for "around".</summary>
+public sealed record WingLimitResult(WingLimit Limit, string Quantity, double Measured, bool? Met);
+
+/// <summary><see cref="AboveRange"/>: every strip without drag is above the upper Reynolds limit of the drag data, and nothing else is wrong.</summary>
+public enum WingDragState { NotAssessed, AboveRange, Assessed }
+
+/// <summary>The strips the method judges, against its own limits. The strips it does not judge are counted, not passed.</summary>
+public sealed record WingEnvelopeReading(int Judged, int Outside, int NotJudged, double MostFromZeroLiftDeg, double PeakClLocal,
+    double PeakClEta, double MostSweepDeg)
+{
+    public bool Inside => Judged > 0 && Outside == 0;
+}
+
+/// <summary>One speed of a draft. A value that was not computed is null, never a stand-in.</summary>
+public sealed record WingDraftPoint(double SpeedKn, bool Stated)
+{
+    public double? AlphaDeg { get; init; }
+    public double? LiftNewtons { get; init; }
+    public WingEnvelopeReading? Envelope { get; init; }
+    /// <summary>σ + Cp_min at the governing station, from the refined screen.</summary>
+    public double? CavitationMargin { get; init; }
+    public CavitationResult? Cavitation { get; init; }
+    public WingDragState Drag { get; init; }
+    public double? DragNcrit2Newtons { get; init; }
+    public double? DragNcrit4Newtons { get; init; }
+    public double? HighestReynolds { get; init; }
+    /// <summary>The causes of missing drag, each once. Empty when the drag was assessed.</summary>
+    public IReadOnlyList<string> DragCauses { get; init; } = [];
+    /// <summary>The drag data is checked on NACA 0012 only (Ruling 117). A flag, not a reason.</summary>
+    public bool SectionOutsideCheckedFamily { get; init; }
+}
+
+/// <summary>The least and greatest trailing-edge thickness over the sampled sections, and where the least one is.</summary>
+public sealed record WingTrailingEdge(double LeastMm, double LeastEta, double GreatestMm, double SampledFromEta, double SampledToEta);
+
+/// <summary>Everything Workbench measured of one draft. Eligibility also needs a review and a run, which are not read here.</summary>
+public sealed record WingDraftAssessment(string SourceBlake3, string? SurfaceHash, string EvaluatorVersion, string BriefBlake3,
+    CouncilSourceAssessment Geometry)
+{
+    public WingEstimates? Dimensions { get; init; }
+    public IReadOnlyList<WingLimitResult> Limits { get; init; } = [];
+    public IReadOnlyList<WingCornerCheck> Corners { get; init; } = [];
+    public WingTrailingEdge? TrailingEdge { get; init; }
+    public IReadOnlyList<WingDraftPoint> Points { get; init; } = [];
+    /// <summary>The speed up to which the drag data covers the root chord of this draft in this water.</summary>
+    public double? DragCoveredUpToKn { get; init; }
+    /// <summary>Means over the speeds with a drag. <see cref="DragSpeedCount"/> stands beside them.</summary>
+    public double? MeanDragNcrit2Newtons { get; init; }
+    public double? MeanDragNcrit4Newtons { get; init; }
+    public int DragSpeedCount { get; init; }
+    public ExploitationGuardVerdict? Guard { get; init; }
+    public IReadOnlyList<WingDraftReason> Reasons { get; init; } = [];
+}
+
+/// <summary>
+/// Measures one unchanged FoilDSL source at every speed of a request (design-council-native-design, round r4, part 2). It
+/// composes the functions that measure wings today and holds no formula of its own: the lattice trim, the method envelope,
+/// the refined cavitation screen of the Analysis view, and <see cref="Loads"/>.
+/// </summary>
+public sealed class WingSourceEvaluator
+{
+    public const string Rules = "wing-draft/1";
+    private static readonly double[] ConfidenceEtas = [0.0, 0.55, 1.0]; // as MultiFidelityGoalSeeker samples it
+
+    private readonly IWingMethod method;
+    private readonly Section2dEvaluator sections2d;
+
+    public WingSourceEvaluator(IWingMethod? method = null)
+    {
+        this.method = method ?? MultiFidelityGoalSeeker.CreateDefaultTier2Method();
+        sections2d = new Section2dEvaluator();
+        Version = $"{Rules} {WingRequestReader.Version} {this.method.Method.Id}@{this.method.Method.Version} {RunRecord.SettingsHash(this.method.Settings)}";
+    }
+
+    public string Version { get; }
+
+    /// <param name="workers">How many processors this draft may use.</param>
+    public WingDraftAssessment Evaluate(WingDraftSetup setup, string foilDsl, int workers, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(setup);
+        ArgumentOutOfRangeException.ThrowIfLessThan(workers, 1);
+        var geometry = CouncilSourceAssessment.Assess(foilDsl, cancellation);
+        var empty = new WingDraftAssessment(geometry.SourceBlake3, geometry.SurfaceHash, Version, setup.Brief.BriefBlake3, geometry);
+        if (!geometry.Certified) return empty with { Reasons = [new("geometry", Detail: geometry.Status)] };
+
+        byte[] source = System.Text.Encoding.UTF8.GetBytes(foilDsl);
+        var parsed = FoilSource.Parse(source);
+        var certificate = Core.Geometry.Assess(parsed).Certificate!;
+        var dimensions = WingEstimates.From(source, "draft", 0);
+        var limits = JudgeLimits(setup.Request.Limits, dimensions, geometry);
+        IReadOnlyList<WingCornerCheck> corners = [];
+        var reasons = new List<WingDraftReason>();
+        reasons.AddRange(limits.Where(l => l.Met == false).Select(l => new WingDraftReason("limit", Detail: l.Quantity)));
+
+        var points = new WingDraftPoint[setup.Request.Speeds.Count];
+        var strips = new IReadOnlyList<StripLoad>?[points.Length];
+        var confidence = new double[points.Length];
+        var failed = new string?[points.Length + 1];
+        Shared? shared = null;
+        try { shared = Prepare(source, cancellation); }
+        catch (ContractError error) { failed[^1] = error.Code; }
+        // The rounding is the last item: exact arithmetic that needs none of the shared data.
+        Parallel.For(0, points.Length + 1, new ParallelOptions { MaxDegreeOfParallelism = workers, CancellationToken = cancellation }, i =>
+        {
+            if (i == points.Length) corners = WingRoundingCheck.Measure(source, certificate, setup.Request.Rounding?.MinRadiusMm / 1000, workers, cancellation);
+            else if (shared is not null)
+                try { (points[i], strips[i], confidence[i]) = MeasurePoint(setup, i, shared, cancellation); }
+                catch (ContractError error) { failed[i] = error.Code; }
+        });
+        if (setup.Request.Rounding is { } rounding)
+            reasons.AddRange(corners.Where(c => c.Refusal != null && (c.Rail == "leading" ? rounding.Leading : rounding.Trailing))
+                .Select(c => new WingDraftReason("rounding", Detail: c.Rail + ":" + c.Refusal)));
+        ExploitationGuardVerdict? guard = null;
+        double? mean2 = null, mean4 = null;
+        var withDrag = points.Select((p, i) => (Point: p, Confidence: confidence[i])).Where(p => p.Point?.Drag == WingDragState.Assessed).ToArray();
+        if (withDrag.Length > 0)
+        {
+            mean2 = withDrag.Average(p => p.Point.DragNcrit2Newtons!.Value);
+            mean4 = withDrag.Average(p => p.Point.DragNcrit4Newtons!.Value);
+            double spread = 100 * Math.Abs(mean2.Value - mean4.Value) / Math.Min(mean2.Value, mean4.Value);
+            // The outer-panel rule reads the fastest speed. It needs no drag, so it holds there too.
+            double outer = strips[^1] is { } fastest
+                ? Tier2ProxyCalculator.Compute(setup.Brief, shared!.Reference, shared.Sections, fastest, fastest, double.NaN, 0).OuterPanelClAtVMax : double.NaN;
+            guard = ExploitationGuard.Evaluate(withDrag.Min(p => p.Confidence), spread, outer, double.NaN, double.NaN);
+        }
+        reasons.AddRange(failed.OfType<string>().Distinct().Select(code => new WingDraftReason("method", Detail: code)));
+        for (int i = 0; i < points.Length; i++)
+            points[i] ??= new(setup.Request.Speeds[i].SpeedKn, setup.Request.Speeds[i].Stated);
+        foreach (var point in points) reasons.AddRange(PointReasons(point));
+        if (!EnoughDrag(points)) reasons.Add(new("drag-speeds"));
+        if (guard is { Passed: false }) reasons.AddRange(guard.Failures.Select(f => new WingDraftReason("guard", Detail: f.Split(':')[0])));
+
+        return empty with
+        {
+            Dimensions = dimensions,
+            Limits = limits,
+            Corners = corners,
+            TrailingEdge = TrailingEdgeOf(source, cancellation),
+            Points = points,
+            DragCoveredUpToKn = WingBriefCompiler.AdmittedReMax * setup.Brief.Water.Nu / geometry.RootChordMeters!.Value / DisciplinePresets.KnotsToMps,
+            MeanDragNcrit2Newtons = mean2,
+            MeanDragNcrit4Newtons = mean4,
+            DragSpeedCount = points.Count(p => p.Drag == WingDragState.Assessed),
+            Guard = guard,
+            Reasons = reasons
+        };
+    }
+
+    /// <summary>What does not depend on the speed: the placed stations, the reference, the zero-lift angles and the polar sections.</summary>
+    private sealed record Shared(byte[] Source, SourceParse Parsed, string SourceBlake3, IReadOnlyList<SectionSample> Sections,
+        RunReference Reference, IReadOnlyDictionary<double, NeuralFoilSection> Polars,
+        System.Collections.Concurrent.ConcurrentDictionary<double, Lazy<double>> ZeroLift)
+    {
+        /// <summary>The lattice is the same at every speed, so its strips are too: one sample of the source serves them all.</summary>
+        public void NeedZeroLift(IReadOnlyList<StripLoad> strips, CancellationToken cancellation)
+        {
+            double[] etas = strips.Select(s => Math.Abs(s.Eta)).Distinct().ToArray();
+            var samples = new Lazy<IReadOnlyList<SectionSample>>(() => PanelMethod.SampleSections(Source, etas, PanelMethod.DefaultPanelCount, cancellation));
+            for (int i = 0; i < etas.Length; i++)
+            {
+                int at = i;
+                ZeroLift.TryAdd(etas[i], new(() => SectionEstimator.Estimate(samples.Value[at], 0, 1e6, cancellation).AlphaL0Deg));
+            }
+        }
+    }
+
+    private Shared Prepare(byte[] source, CancellationToken cancellation) => new(source, FoilSource.Parse(source), Identity.Blake3(source),
+        Placement.Sections(source, method.Settings.SectionEtas!, method.Settings.SectionXs!, cancellation), method.Reference(source),
+        RunPolarResolver.SectionsAt(source, ConfidenceEtas, cancellation), new());
+
+    private (WingDraftPoint, IReadOnlyList<StripLoad>?, double) MeasurePoint(WingDraftSetup setup, int index, Shared shared, CancellationToken cancellation)
+    {
+        var speed = setup.Request.Speeds[index];
+        var point = new WingDraftPoint(speed.SpeedKn, speed.Stated);
+        var brief = setup.Brief;
+        var target = brief.OperatingTargets[index];
+        OperatingPoint At(double alpha) => new(target.SpeedMps, DisciplinePresets.StandardAtmospherePa, brief.DepthM,
+            DisciplinePresets.RootLeadingEdgeDatum, alpha, brief.LoadN);
+        double force = target.DynamicPressurePa * shared.Reference.SRef;
+        double LiftOf(LatticeSolution solution, double alpha) => solution.Forces.Sum(f => Loads.Lift(f.Fx, f.Fz, alpha));
+
+        var trim = OperatingSearch.FindAlpha(alpha => LiftOf(method.Solve(shared.Sections, At(alpha), brief.Water, cancellation), alpha) is var lift &&
+                double.IsFinite(lift) ? new StripValue(lift / force, null) : new StripValue(null, "ANA-NONFINITE"),
+            brief.LoadN / force, Studio.StudioSolvePlan.MinHoldAlphaDeg, Studio.StudioSolvePlan.MaxHoldAlphaDeg, "deep water, uncorrected", cancellation);
+        if (trim.Value is not { } alphaDeg) return (point with { DragCauses = [trim.TerminationCode] }, null, double.NaN);
+
+        var op = At(alphaDeg);
+        var solved = method.Solve(shared.Sections, op, brief.Water, cancellation);
+        var strips = method.Couple(shared.Source, shared.Sections, solved, op, brief.Water, cancellation);
+        shared.NeedZeroLift(strips, cancellation);
+        var envelope = EnvelopeOf(strips, strip => shared.ZeroLift[Math.Abs(strip.Eta)].Value, strip => solved.Strips[strip.J].SweepDeg);
+        var screen = SectionTier.Evaluate(shared.Source, method.Settings.SectionEtas!, strips, op, brief.Water, cancellation).Cavitation;
+        var (state, causes) = DragStateOf(strips);
+        StripValue d2 = new(null, null), d4 = new(null, null);
+        double confidence = double.NaN;
+        if (state == WingDragState.Assessed)
+        {
+            var run = RunOf(shared, op, brief.Water, strips);
+            d2 = Loads.WingDrag(run, 2);
+            d4 = Loads.WingDrag(run, 4);
+            if (d2.Value is not > 0 || d4.Value is not > 0)
+                (state, causes, d2, d4) = (WingDragState.NotAssessed, [d2.UnavailableReason ?? d4.UnavailableReason ?? "ANA-DRAG-NOT-POSITIVE"], new(null, null), new(null, null));
+            else
+                confidence = ConfidenceEtas.Min(eta =>
+                {
+                    var strip = strips.Where(s => s.Y >= 0).MinBy(s => Math.Abs(s.Eta - eta))!;
+                    return sections2d.EvaluateNeuralFoilOnly(shared.Polars[eta], strip.ReLocal, strip.AlphaEff, cancellation).MinConfidence;
+                });
+        }
+        return (point with
+        {
+            AlphaDeg = alphaDeg,
+            LiftNewtons = LiftOf(solved, alphaDeg),
+            Envelope = envelope,
+            Cavitation = screen,
+            CavitationMargin = screen.Sigma + screen.CpMin,
+            Drag = state,
+            DragNcrit2Newtons = d2.Value,
+            DragNcrit4Newtons = d4.Value,
+            HighestReynolds = strips.Max(s => s.ReLocal),
+            DragCauses = causes,
+            SectionOutsideCheckedFamily = strips.Any(s => StripFlags.Has(s.CdNcrit2.FlagCode, StripFlags.SectionUnvalidated) ||
+                StripFlags.Has(s.CdNcrit4.FlagCode, StripFlags.SectionUnvalidated))
+        }, strips, confidence);
+    }
+
+    private AnalysisRun RunOf(Shared shared, OperatingPoint op, WaterRecord water, IReadOnlyList<StripLoad> strips) => new(
+        shared.SourceBlake3[..16], shared.SourceBlake3, shared.SourceBlake3, new RunOutcome.Completed(), SweepRecords.TierVlmStrip, method.Method,
+        method.Settings, RunRecord.SettingsHash(method.Settings),
+        Freshness.Inputs(new SessionView(shared.SourceBlake3, shared.Parsed.SourceHash, shared.Parsed.SurfaceHash!, shared.Source, null, null, false)),
+        water, op, shared.Reference, method.ReconciliationTolerance, strips, 0, new RunPlatform("local", "in-process", "10.0"));
+
+    internal static WingEnvelopeReading EnvelopeOf(IReadOnlyList<StripLoad> strips, Func<StripLoad, double> zeroLift, Func<StripLoad, double> sweep)
+    {
+        int judged = 0, outside = 0, notJudged = 0;
+        double angle = 0, peak = double.NegativeInfinity, peakEta = 0, most = 0;
+        foreach (var strip in strips)
+        {
+            if (strip.Provisional) { notJudged++; continue; }
+            double zero = zeroLift(strip), swept = sweep(strip);
+            judged++;
+            // JudgeStrip compares with ">", which a missing number would pass.
+            if (!double.IsFinite(zero) || !double.IsFinite(swept) || !double.IsFinite(strip.AlphaEff) || !double.IsFinite(strip.ClLocal) ||
+                !MethodRecord.JudgeStrip(strip.AlphaEff, zero, strip.ClLocal, swept).Inside) outside++;
+            angle = Math.Max(angle, Math.Abs(strip.AlphaEff - zero));
+            most = Math.Max(most, Math.Abs(swept));
+            if (strip.ClLocal > peak) { peak = strip.ClLocal; peakEta = Math.Abs(strip.Eta); }
+        }
+        return new(judged, outside, notJudged, angle, peak, peakEta, most);
+    }
+
+    /// <summary>Reads every strip at both Ncrit values. Only an upper Reynolds exceedance alone excuses a missing drag.</summary>
+    internal static (WingDragState State, IReadOnlyList<string> Causes) DragStateOf(IReadOnlyList<StripLoad> strips)
+    {
+        var causes = new SortedSet<string>(StringComparer.Ordinal);
+        bool excused = true;
+        foreach (var strip in strips)
+            foreach (var cd in new[] { strip.CdNcrit2, strip.CdNcrit4 })
+            {
+                if (cd.Value is not null) continue;
+                string code = cd.UnavailableReason ?? "ANA-POLAR-UNAVAILABLE";
+                bool range = code == "ANA-POLAR-RE-OUTSIDE";
+                bool above = range && strip.ReLocal > WingBriefCompiler.AdmittedReMax;
+                // The Reynolds code hides every other refusal of the same point, so the point is asked again without it.
+                string? hidden = above ? RefusalWithoutReynolds(strip.AlphaEff) : null;
+                causes.Add(hidden ?? (above ? code + "-ABOVE" : range ? code + "-BELOW" : code));
+                excused &= above && hidden is null;
+            }
+        return causes.Count == 0 && strips.Count > 0 ? (WingDragState.Assessed, [])
+            : (excused && strips.Count > 0 ? WingDragState.AboveRange : WingDragState.NotAssessed, [.. causes]);
+    }
+
+    private static string? RefusalWithoutReynolds(double alphaDeg) => new PolarResult(new PolarSample("", "", "", 1, 2, "clean", alphaDeg, "",
+        null, null, null, null, null, null, null, null, double.IsFinite(alphaDeg)), [], false, 0, 0).AvailabilityCode;
+
+    /// <summary>At least two measured speeds have a drag, and at least one of them is stated.</summary>
+    internal static bool EnoughDrag(IReadOnlyList<WingDraftPoint> points)
+    {
+        var known = points.Where(p => p.Drag == WingDragState.Assessed).DistinctBy(p => p.SpeedKn).ToArray();
+        return known.Length >= 2 && known.Any(p => p.Stated);
+    }
+
+    internal static IEnumerable<WingDraftReason> PointReasons(WingDraftPoint point)
+    {
+        if (point.AlphaDeg is null)
+        {
+            yield return new("trim", point.SpeedKn, point.DragCauses.FirstOrDefault());
+            yield break;
+        }
+        if (point.Envelope is not { Inside: true }) yield return new("envelope", point.SpeedKn);
+        if (!(point.CavitationMargin > 0)) yield return new("cavitation", point.SpeedKn, point.Cavitation?.Reason);
+        if (point.Drag == WingDragState.NotAssessed) yield return new("drag", point.SpeedKn, string.Join(",", point.DragCauses));
+    }
+
+    internal static IReadOnlyList<WingLimitResult> JudgeLimits(IReadOnlyList<WingLimit> limits, WingEstimates size, CouncilSourceAssessment tip)
+    {
+        double root = tip.RootChordMeters!.Value, corner = tip.CornerChordMeters!.Value, flat = tip.FlatTipEdgeMeters!.Value;
+        var results = new List<WingLimitResult>();
+        foreach (var limit in limits)
+        {
+            (string Name, double Value, int Decimals)[] measured = limit.Kind switch
+            {
+                WingLimitKind.Span => [("span-with-tip-caps", size.OverallSpanMeters * 1000, 3)],
+                WingLimitKind.AspectRatio => [("aspect-ratio-without-tip-caps", size.AspectRatio, 4)],
+                WingLimitKind.Area => [("area", size.AreaSquareMeters * 10_000, 2)],
+                WingLimitKind.RootChord => [("root-chord", root * 1000, 3)],
+                WingLimitKind.TipChord => [("tip-chord-before-rounding", corner * 1000, 3), ("straight-tip-edge", flat * 1000, 3)],
+                _ => [("tip-chord-before-rounding", 100 * corner / root, 4), ("straight-tip-edge", 100 * flat / root, 4)]
+            };
+            foreach (var (name, value, decimals) in measured)
+            {
+                double shown = Math.Round(value, decimals, MidpointRounding.AwayFromZero);
+                results.Add(new(limit, name, shown, limit.Relation switch
+                {
+                    WingLimitRelation.Below => shown < limit.Value,
+                    WingLimitRelation.AtMost => shown <= limit.Value,
+                    WingLimitRelation.Above => shown > limit.Value,
+                    WingLimitRelation.AtLeast => shown >= limit.Value,
+                    _ => null
+                }));
+            }
+        }
+        return results;
+    }
+
+    // simplify: StlExport.TrailingEdge holds this reading and is internal to Core, whose files other rounds hold now.
+    // Ceiling: 41 stations. Upgrade trigger: make that helper public and call it.
+    private static WingTrailingEdge TrailingEdgeOf(byte[] source, CancellationToken cancellation)
+    {
+        var rows = Placement.Surface(source, "draft", 0, cancellation).Sections.Select(s => (s.Eta, Mm: 1000 * Math.Sqrt(
+            Math.Pow(s.Upper[^1].X - s.Lower[^1].X, 2) + Math.Pow(s.Upper[^1].Y - s.Lower[^1].Y, 2) + Math.Pow(s.Upper[^1].Z - s.Lower[^1].Z, 2)))).ToArray();
+        var least = rows.MinBy(r => r.Mm);
+        return new(least.Mm, least.Eta, rows.Max(r => r.Mm), rows.Min(r => r.Eta), rows.Max(r => r.Eta));
+    }
+}
