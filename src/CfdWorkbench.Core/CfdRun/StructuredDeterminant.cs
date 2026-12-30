@@ -9,7 +9,7 @@ public enum StructuredCellKind : byte
     Wedge,
     /// <summary>A hexahedron beside a finer column: its sides are cut by the finer side's points. Measured on its eight corners.</summary>
     CutHexahedron,
-    /// <summary>A wedge beside a finer column. Measured on its six corners.</summary>
+    /// <summary>A wedge beside finer columns, or the core's first cell, whose far side they cut. Measured on its six corners.</summary>
     CutWedge,
     /// <summary>No two caps were found: not measured, both values NaN.</summary>
     Other
@@ -43,6 +43,9 @@ public static class StructuredDeterminant
 
     /// <summary>A point between two cap corners is on the way up while the edge turns less than 60 degrees there.</summary>
     private const double StraightCosine = 0.5;
+
+    /// <summary>A point of a cap of more than four points is on a side, not a corner, while the outline turns less than 45 degrees there.</summary>
+    private static readonly double FlatCosine = Math.Cos(Math.PI / 4);
 
     /// <summary>Every cell of the mesh, from the points and the connectivity the solver reads.</summary>
     public static StructuredDeterminants Measure(PolyMeshData mesh, CancellationToken cancellation = default)
@@ -100,6 +103,7 @@ public static class StructuredDeterminant
                 Edge(face[(i + 1) % face.Length], face[i]);
             }
 
+        if (CutTriangle(faces, edges, points) is { } fan) return (StructuredCellKind.CutWedge, fan);
         int[]? best = null;
         double straightest = StraightCosine;
         for (int a = 0; a < faces.Length; a++)
@@ -114,6 +118,26 @@ public static class StructuredDeterminant
         bool whole = edges.Count == best.Length, wedge = best.Length == 6;
         return (whole ? wedge ? StructuredCellKind.Wedge : StructuredCellKind.Hexahedron
             : wedge ? StructuredCellKind.CutWedge : StructuredCellKind.CutHexahedron, best);
+    }
+
+    /// <summary>
+    /// The six corners of a cell whose two caps are triangles with cut sides: the only two faces of more than four points, disjoint, three
+    /// corners each. Null for every other cell. A four-sided cap with a corner within 45 degrees of straight would read as a triangle here;
+    /// the measurement prints the columns these cells stand in, so such a cell would show.
+    /// </summary>
+    private static int[]? CutTriangle(int[][] faces, Dictionary<int, List<int>> edges, (double X, double Y, double Z)[] points)
+    {
+        int[][] caps = [.. faces.Where(f => f.Length > 4)];
+        if (caps.Length != 2 || caps[0].Length != caps[1].Length || caps[0].Any(caps[1].Contains)) return null;
+        int[] Turning(int[] cap) => [.. cap.Where((at, i) =>
+        {
+            Vec back = At(points, at) - At(points, cap[(i + cap.Length - 1) % cap.Length]), on = At(points, cap[(i + 1) % cap.Length]) - At(points, at);
+            return Vec.Dot(back, on) < FlatCosine * back.Length * on.Length;
+        })];
+        int[] bottom = Turning(caps[0]), top = Turning(caps[1]);
+        if (bottom.Length != 3 || top.Length != 3) return null;
+        int[] above = [.. bottom.Select(at => edges[at].Find(to => top.Contains(to)))];
+        return bottom.Select((at, i) => edges[at].Contains(above[i])).All(met => met) && above.Distinct().Count() == 3 ? [.. bottom, .. above] : null;
     }
 
     /// <summary>The corner of <paramref name="top"/> above each corner of <paramref name="bottom"/>, and the least cosine between two steps of one edge; null when a point is missed or met twice.</summary>

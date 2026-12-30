@@ -11,6 +11,136 @@ internal static class StructuredWingMeshDeterminantTests
         Check("StructuredDeterminant_Cube_IsOneAtEverySizeAndAspect", Cube);
         Check("StructuredDeterminant_ShearedTaperedTwistedInverted_HandValues", HandValues);
         Check("StructuredDeterminant_WedgeCutAndUnknownCells_CountedAndNamed", Kinds);
+        if (Asked) Check("StructuredDeterminant_PublishedMeshes_OptIn", Published);
+        else Console.WriteLine("SKIP StructuredDeterminant_PublishedMeshes_OptIn set CFDW_MESH_SURVEY=determinant (docs/proof/structured-determinant/measure.sh)");
+    }
+
+    /// <summary>Opt-in: every pinned mesh, and the published meshes no pin holds, print their determinants. It measures; it asserts no floor.</summary>
+    internal static bool Asked => MeshSurvey.Cells == "determinant";
+
+    /// <summary>
+    /// The published runs' meshes: the example's are pins, and the tapered wing's (docs/proof/fr077-speed-range/tapered.foil) are measured
+    /// here. The example's is measured from its written polyMesh too, and must read the same in every cell.
+    /// </summary>
+    private static void Published()
+    {
+        string root = PlacementTests.RepoRoot();
+        byte[] tapered = File.ReadAllBytes(Path.Combine(root, "docs", "proof", "fr077-speed-range", "tapered.foil"));
+        foreach (double um in new[] { 1.4, 1.25, 1.15, 1.0 })
+            Report(FormattableString.Invariant($"tapered.foil {um:0.00} um"), StructuredWingMesh.Build(tapered, um * 1e-6, new DomainExtents()));
+
+        byte[] example = File.ReadAllBytes(Path.Combine(root, "src", "CfdWorkbench.Desktop", "Assets", "example.foil"));
+        var mesh = StructuredWingMesh.Build(example, 1.4e-6, new DomainExtents());
+        var files = new Dictionary<string, MemoryStream>();
+        StructuredWingMesh.Write(mesh, name => new StreamWriter(files[name] = new MemoryStream()));
+        StreamReader Open(string name) => new(new MemoryStream(files[name].ToArray()));
+        using var points = Open("points");
+        using var faces = Open("faces");
+        using var owner = Open("owner");
+        using var neighbour = Open("neighbour");
+        var written = PolyMeshProbe.Read(points, faces, owner, neighbour, "") ?? throw new InvalidOperationException("the written polyMesh was not read");
+        StructuredDeterminants a = StructuredDeterminant.Measure(Data(mesh)), b = StructuredDeterminant.Measure(written);
+        if (!a.Kind.SequenceEqual(b.Kind) || !a.Relative.SequenceEqual(b.Relative) || !a.Scaled.SequenceEqual(b.Scaled))
+            throw new InvalidOperationException("the written polyMesh reads otherwise than the mesh in memory");
+        Console.WriteLine($"DET-WRITTEN example: {a.Kind.Length} cells, the same kind and the same two values from the written polyMesh");
+    }
+
+    private static PolyMeshData Data(StructuredWingMeshData mesh)
+    {
+        var points = new (double, double, double)[mesh.Points];
+        for (int i = 0; i < points.Length; i++) points[i] = (mesh.X[i], mesh.Y[i], mesh.Z[i]);
+        var faces = new int[mesh.Faces][];
+        for (int f = 0; f < faces.Length; f++) faces[f] = mesh.FaceNodes[mesh.FaceStart[f]..mesh.FaceStart[f + 1]];
+        return new PolyMeshData(points, faces, mesh.Owner, mesh.Neighbour, "");
+    }
+
+    /// <summary>The measurement of one mesh as Markdown table rows: DET-KIND by kind of cell, DET-WHERE by place, DET-LEAST the lowest cell of each kind.</summary>
+    internal static void Report(string name, StructuredWingMeshData mesh)
+    {
+        if (!Asked) return;
+        var data = Data(mesh);
+        var m = StructuredDeterminant.Measure(data);
+        var (volume, centre) = Cells(data, m.Kind.Length);
+        double all = volume.Sum();
+        static string I(FormattableString f) => FormattableString.Invariant(f);
+        string Share(IEnumerable<int> of) { int[] c = [.. of]; return I($"{c.Length} | {100 * c.Sum(i => volume[i]) / all:0.00E0} %"); }
+        foreach (var kind in Enum.GetValues<StructuredCellKind>())
+        {
+            int[] cells = [.. Enumerable.Range(0, m.Kind.Length).Where(c => m.Kind[c] == kind)];
+            if (cells.Length == 0) { if (kind == StructuredCellKind.Other) Console.WriteLine(I($"DET-KIND | {name} | not measured (Other) | 0 |")); continue; }
+            if (kind == StructuredCellKind.Other) { Console.WriteLine(I($"DET-KIND | {name} | not measured (Other) | {cells.Length} |")); continue; }
+            int least = cells.MinBy(c => m.Relative[c]);
+            Console.WriteLine(I($"DET-KIND | {name} | {kind} | {cells.Length} | {m.Relative[least]:0.0000} | {cells.Average(c => m.Relative[c]):0.0000} | {Share(cells.Where(c => m.Relative[c] < 0.15))} | {Share(cells.Where(c => m.Relative[c] <= 0.30))} | {cells.Min(c => m.Scaled[c]):0.0000} | {cells.Average(c => m.Scaled[c]):0.0000} |"));
+            if (kind == StructuredCellKind.CutWedge) Console.WriteLine($"DET-FAN | {name} | columns {string.Join(' ', cells.Select(c => mesh.CellColumn[c]).Distinct())} (the core starts at {mesh.CoreColumnStart}) |");
+            Console.WriteLine(I($"DET-LEAST | {name} | {kind} | {m.Relative[least]:0.0000} | {Place(mesh, centre[least], mesh.CellColumn[least])} | x {centre[least].X * 1e3:0.###}, y {centre[least].Y * 1e3:0.###}, z {centre[least].Z * 1e3:0.###} mm |"));
+        }
+        foreach (var at in Enumerable.Range(0, m.Kind.Length).Where(c => m.Relative[c] <= 0.30)
+            .GroupBy(c => (Kind: m.Kind[c], Place: Place(mesh, centre[c], mesh.CellColumn[c]))).OrderBy(g => g.Key.Kind).ThenByDescending(g => g.Count()))
+            Console.WriteLine(I($"DET-WHERE | {name} | {at.Key.Kind} | {at.Key.Place} | {at.Count()} | {at.Count(c => m.Relative[c] < 0.15)} | {at.Min(c => m.Relative[c]):0.0000} |"));
+    }
+
+    /// <summary>Each cell's volume, by fans over its faces, and the mean of its face centres.</summary>
+    private static (double[] Volume, (double X, double Y, double Z)[] Centre) Cells(PolyMeshData mesh, int cells)
+    {
+        var p = mesh.Points;
+        var (volume, sum, count, origin) = (new double[cells], new (double X, double Y, double Z)[cells], new int[cells], new int[cells]);
+        Array.Fill(origin, -1);
+        for (int f = 0; f < mesh.Faces.Length; f++)
+        {
+            int[] face = mesh.Faces[f];
+            (double X, double Y, double Z) mid = (face.Average(i => p[i].X), face.Average(i => p[i].Y), face.Average(i => p[i].Z));
+            void Add(int c, double sign)
+            {
+                if (origin[c] < 0) origin[c] = face[0];
+                sum[c] = (sum[c].X + mid.X, sum[c].Y + mid.Y, sum[c].Z + mid.Z);
+                count[c]++;
+                var o = p[origin[c]];
+                for (int k = 1; k + 1 < face.Length; k++)
+                {
+                    var (a, b, d) = (p[face[0]], p[face[k]], p[face[k + 1]]);
+                    double ax = a.X - o.X, ay = a.Y - o.Y, az = a.Z - o.Z, bx = b.X - o.X, by = b.Y - o.Y, bz = b.Z - o.Z, dx = d.X - o.X, dy = d.Y - o.Y, dz = d.Z - o.Z;
+                    volume[c] += sign * (ax * (by * dz - bz * dy) + ay * (bz * dx - bx * dz) + az * (bx * dy - by * dx)) / 6;
+                }
+            }
+            Add(mesh.Owner[f], 1);
+            if (f < mesh.Neighbour.Length && mesh.Neighbour[f] >= 0) Add(mesh.Neighbour[f], -1);
+        }
+        return (volume, [.. sum.Select((s, c) => (s.X / count[c], s.Y / count[c], s.Z / count[c]))]);
+    }
+
+    /// <summary>Where a cell sits. The first that holds: far field (over 0.1 m from the wing's box), wake, the tip's leading-edge corner, the core past the tip, and the leading edge, trailing edge or middle of the C-grid.</summary>
+    private static string Place(StructuredWingMeshData mesh, (double X, double Y, double Z) at, int column)
+    {
+        var w = WingOf(mesh);
+        if (at.X < w.MinX - 0.1 || at.X > w.MaxX + 0.1 || at.Y > w.Tip + 0.1 || at.Z < w.MinZ - 0.1 || at.Z > w.MaxZ + 0.1) return "far field";
+        int k = Array.BinarySearch(w.Y, Math.Min(at.Y, w.Tip));
+        if (k < 0) k = Math.Min(~k, w.Y.Length - 1);
+        double chord = w.Trailing[k] - w.Leading[k], along = (at.X - w.Leading[k]) / chord;
+        string side = at.Y > w.Tip ? "past the tip" : "on the span";
+        double corner = Math.Sqrt(Math.Pow(at.X - w.Leading[^1], 2) + Math.Pow(at.Z - w.TipLeadingZ, 2));
+        if (Math.Abs(at.Y - w.Tip) <= 5e-4 && corner <= 0.06 * (w.Trailing[^1] - w.Leading[^1])) return "tip leading-edge corner, " + side;
+        if (column >= mesh.CoreColumnStart) return along > 0.9 ? "tip core, aft tenth" : along < 0.1 ? "tip core, front tenth" : "tip core, middle";
+        int tangential = column / mesh.RadialCells, around = mesh.CoreColumnStart / mesh.RadialCells, wake = (around - (mesh.WallNodesPerSection - 1)) / 2;
+        if (tangential < wake || tangential >= around - wake) return "wake, " + side;
+        return (along > 0.95 ? "trailing edge, " : along < 0.05 ? "leading edge, " : "mid-chord, ") + side;
+    }
+
+    private sealed record WingBox(double MinX, double MaxX, double MinZ, double MaxZ, double Tip, double[] Y, double[] Leading, double[] Trailing, double TipLeadingZ);
+
+    private static (StructuredWingMeshData Mesh, WingBox Box)? s_wing;
+
+    /// <summary>The wing's box and its leading and trailing edge at each station, from the wall nodes; kept for the mesh last asked.</summary>
+    private static WingBox WingOf(StructuredWingMeshData mesh)
+    {
+        if (s_wing is { } held && ReferenceEquals(held.Mesh, mesh)) return held.Box;
+        var wall = mesh.Patches.Single(p => p.Name == "wing");
+        int[] nodes = [.. mesh.FaceNodes[mesh.FaceStart[wall.Start]..mesh.FaceStart[wall.Start + wall.Count]].Distinct()];
+        var stations = nodes.GroupBy(n => mesh.Y[n]).OrderBy(g => g.Key).ToArray();
+        int tipLeading = stations[^1].MinBy(n => mesh.X[n]);
+        var box = new WingBox(nodes.Min(n => mesh.X[n]), nodes.Max(n => mesh.X[n]), nodes.Min(n => mesh.Z[n]), nodes.Max(n => mesh.Z[n]), stations[^1].Key,
+            [.. stations.Select(s => s.Key)], [.. stations.Select(s => s.Min(n => mesh.X[n]))], [.. stations.Select(s => s.Max(n => mesh.X[n]))], mesh.Z[tipLeading]);
+        s_wing = (mesh, box);
+        return box;
     }
 
     private static readonly (double X, double Y)[] Square = [(0, 0), (1, 0), (1, 1), (0, 1)];
@@ -80,6 +210,14 @@ internal static class StructuredWingMeshDeterminantTests
         (double, double, double)[] points = [.. cube.Points, (1, 0, 0.5), (1, 1, 0.5)];
         int[][] faces = [[3, 2, 1, 0], [4, 5, 6, 7], [0, 1, 8, 5, 4], [1, 2, 9, 8], [8, 9, 6, 5], [2, 3, 7, 6, 9], [3, 0, 4, 7]];
         Expect("a cube beside a finer column", new PolyMeshData(points, faces, new int[7], [], ""), StructuredCellKind.CutHexahedron, 1, 1);
+
+        // The core's first cell: a triangle whose far side is cut by the columns along the blunt trailing edge. It is the wedge above, not a
+        // four-sided cell with a straight corner, which would read near 0.
+        Expect("a wedge beside three finer columns", Prism([(0, 0), (1, 0), (2 / 3.0, 1 / 3.0), (1 / 3.0, 2 / 3.0), (0, 1)]),
+            StructuredCellKind.CutWedge, 1, Math.Sqrt(0.5) / Math.Sqrt(0.75));
+        // The same with the far side of an equilateral one bent outward by 34 degrees in its middle (the meshes have up to 32): still three corners.
+        double h = Math.Sqrt(0.75), out1 = (h + 1.02) / 2;
+        Expect("a wedge whose far side bends", Prism([(0, 0), (h, -0.5), (out1, -0.25), (1.02, 0), (out1, 0.25), (h, 0.5)]), StructuredCellKind.CutWedge, 1, 1);
 
         // A pyramid has no second cap: it is named, not skipped and not given a number.
         var pyramid = StructuredDeterminant.Measure(new PolyMeshData([(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (0.5, 0.5, 1)],

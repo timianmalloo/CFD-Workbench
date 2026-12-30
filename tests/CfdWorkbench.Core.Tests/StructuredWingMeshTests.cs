@@ -34,7 +34,7 @@ internal static class StructuredWingMeshTests
         Check("StructuredWingMesh_ThinLayerAbove25Knots_TaperedWing_PassesCheckMeshGeometryLimits", () => Quality("long root thin", null, Wing(200, 100, 60, 0, 0.12), Thin));
         Check("StructuredWingMesh_ThinnerLayerAbove30Knots_PassesCheckMeshGeometryLimits", () => Quality("example thinner", null, firstCell: StructuredWingMesh.ThinnerFirstLayerHeightMeters));
         Check("StructuredWingMesh_ThinnerLayerAbove30Knots_TaperedWing_PassesCheckMeshGeometryLimits", () => Quality("long root thinner", null, Wing(200, 100, 60, 0, 0.12), StructuredWingMesh.ThinnerFirstLayerHeightMeters));
-        if (MeshSurvey.Cells is { Length: > 0 } survey)
+        if (MeshSurvey.Cells is { Length: > 0 } survey && !StructuredWingMeshDeterminantTests.Asked)
             Check("StructuredWingMesh_Survey_OptIn", () => Survey(survey, MeshSurvey.Wings, MeshSurvey.Seed));
         else Console.WriteLine("SKIP StructuredWingMesh_Survey_OptIn set CFDW_MESH_SURVEY to the first cells in um (mesh only, needs its own machine window)");
         StructuredWingMeshDeterminantTests.Run();
@@ -485,7 +485,7 @@ internal static class StructuredWingMeshTests
         Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, StructuredWingMesh.FirstLayerHeightFor(thinMax * (1 + 1e-9), 1.0), "just above it");
         True(StructuredWingMesh.ThinnerFirstLayerHeightMeters < 1.25e-6, $"the thinner cell {StructuredWingMesh.ThinnerFirstLayerHeightMeters:R} is under the thin one");
         Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, At(25, SaltNu25), "25 knots in 25 C salt");
-        // Ruling 363 §2.3: operating-point sizing caps at ThinnerFirstLayerHeightMeters (1.15 um, 16/32 survey coverage) paired with
+        // Ruling 363 §2.3: operating-point sizing caps at ThinnerFirstLayerHeightMeters (1.15 um, for its survey coverage: <c>SurveyPasses</c>) paired with
         // SpaldingAllYPlus, while explicit 1.00 um mesher support (FinestFirstLayerHeightMeters) stays intact for direct mesher probes.
         Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, At(30, SaltNu20), "30 knots in 20 C salt capped at 1.15 um");
         Equal(StructuredWingMesh.ThinnerFirstLayerHeightMeters, At(25, FreshNu25), "25 knots in 25 C fresh capped at 1.15 um");
@@ -627,6 +627,7 @@ internal static class StructuredWingMeshTests
         }
         if (!NodePins.TryGetValue(pin, out var held)) throw Refused($"no node pin for '{pin}' yet.");
         bool Same(double a, double b) => Math.Abs(a - b) <= 1e-10 * held.Squares;
+        StructuredWingMeshDeterminantTests.Report(pin, mesh);
         var (hash, margin) = ContentHash(mesh, held.Edge);
         Console.WriteLine(FormattableString.Invariant($"MESH-PIN {pin}: revision {now.Revision}, points {now.Points}, faces {now.Faces}, cells {now.Cells}, hash {hash[..16]}, margin {margin:0.0E0} m"));
         if ((now.Revision, now.Points, now.Faces, now.Cells) != (held.Revision, held.Points, held.Faces, held.Cells) || !Same(now.X, held.X) || !Same(now.Y, held.Y)
@@ -773,8 +774,8 @@ internal static class StructuredWingMeshTests
     /// centres in micrometres ("1.4,1.25,1.15"); <c>CFDW_MESH_SURVEY_WINGS</c> is "example,tapered" for the probe or a count of seeded
     /// random wings (default 32, seed <c>CFDW_MESH_SURVEY_SEED</c>, default 82). Random wings: root 100 to 200 mm, tip 50 to 120 mm and
     /// not above the root, sweep 0 to 80 mm, dihedral -25 to 0 mm, t/c 9 to 15 %, kept only when the product's geometry check certifies
-    /// them. One SURVEY line per wing and cell with every failed limit and the build and measure times, then a count per cell. It
-    /// measures; it asserts nothing about the counts.
+    /// them. One SURVEY line per wing and cell with every failed limit and the build and measure times, then a count per cell. For the
+    /// default 32 wings and seed the counts must be <see cref="SurveyPasses"/>: more or fewer wings through the gate is a changed mesher.
     /// </summary>
     // FR-082 option B, the lens's condition 4: (first cell, R, h1, beyond-tip quantum, cap corner fraction, far-step factor), from IEEE
     // doubles in the same operation order (.tmp-cfd/b-pins.py at the time), compared exactly; and j1 before its ceiling at R = 1, from
@@ -876,7 +877,7 @@ internal static class StructuredWingMeshTests
                 else Console.WriteLine($"SURVEY-REJECTED {name}: the product's geometry check does not certify it");
             }
         }
-        var passed = new int[firstCells.Length];
+        var passed = new (int Limits, int All)[firstCells.Length];
         foreach (var (name, source) in set)
             for (int c = 0; c < firstCells.Length; c++)
             {
@@ -887,7 +888,8 @@ internal static class StructuredWingMeshTests
                     var mesh = StructuredWingMesh.Build(source, firstCells[c], new DomainExtents());
                     double build = clock.Elapsed.TotalSeconds;
                     var (failed, q, wing, layers) = Limits(mesh, generatedWing: name != "example");
-                    if (failed.Count == 0) passed[c]++;
+                    if (failed.Count == 0) passed[c].All++;
+                    if (failed.All(f => f.StartsWith("tripwire", StringComparison.Ordinal))) passed[c].Limits++;
                     Console.WriteLine(FormattableString.Invariant(
                         $"SURVEY {name} | cell {cell} | cells {mesh.Cells} | build {build:0.0} s, measure {clock.Elapsed.TotalSeconds - build:0.0} s | {(failed.Count == 0 ? "PASS" : "FAIL " + string.Join("; ", failed))}"));
                     Console.WriteLine("SURVEY-DETAIL " + name + " | cell " + cell + " | " + Detail(mesh, firstCells[c], q, wing, layers));
@@ -898,8 +900,17 @@ internal static class StructuredWingMeshTests
                 }
             }
         for (int c = 0; c < firstCells.Length; c++)
-            Console.WriteLine(FormattableString.Invariant($"SURVEY-COUNT cell {firstCells[c] * 1e6:0.###} um: {passed[c]} of {set.Count} pass every limit"));
+            Console.WriteLine(FormattableString.Invariant($"SURVEY-COUNT cell {firstCells[c] * 1e6:0.###} um: {passed[c].Limits} of {set.Count} pass the mesh limits, {passed[c].All} the tripwires too"));
+        if (wings is not (null or "32") || seed is not (null or "82")) return;
+        string Counts(Func<int, (int, int)> of) => string.Join(", ", firstCells.Select((h, c) => FormattableString.Invariant($"{h * 1e6:0.###} um: {of(c)}")));
+        Equal(Counts(c => SurveyPasses.GetValueOrDefault(Math.Round(firstCells[c] * 1e6, 3))), Counts(c => passed[c]), $"wings of {set.Count} that pass (the mesh limits, the tripwires too)");
     }
+
+    /// <summary>
+    /// How many of the survey's 32 wings (seed 82) pass, by first-cell centre in micrometres, at revision 5: the mesh limits alone, and with
+    /// the two tripwires, which guard the shape of the mesh and are no quality limit.
+    /// </summary>
+    private static readonly Dictionary<double, (int Limits, int All)> SurveyPasses = new() { [1.4] = (28, 20), [1.25] = (22, 17), [1.15] = (20, 16) };
 
     /// <summary>
     /// FR-068: run 4a45403d's y+ peak (2.064, limit 2) sat on the wing's own last spanwise strips around the leading edge, not on

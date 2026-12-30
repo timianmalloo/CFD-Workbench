@@ -72,7 +72,8 @@ public static class StructuredWingMesh
     /// The first-cell centre of the product's wing mesh (metres) for a speed and a water: one mesh up to 25 knots in salt water at 15 C, and
     /// a thinner one above that. The gate's y+ p95 (limit 1) sets both: on 1.4 um it was 0.903 at 25 knots (run e79d04ea), and growing as
     /// speed over viscosity to the power 0.93 (runs at 7 and 12.86 m/s) it is 1.07 at 30 knots; on 1.25 um that is 0.96. The thinner
-    /// mesh is not used throughout: of 32 random wings 23 pass the mesh limits on it, against 28 (FR-083). 1.2 um left two faces of
+    /// mesh is not used throughout: fewer random wings pass the mesh limits on it (FR-083; the counts: SurveyPasses in
+    /// StructuredWingMeshTests). 1.2 um left two faces of
     /// the example without ten prism layers.
     /// Above the thin cell's own checked point (<see cref="ThinLayerMaxUnitReynolds"/>) the cell is thinner again (FR-082): run def899b6, 25
     /// knots in salt water at 25 C, read p95 1.005 on 1.25 um. Each height keeps the cases below its switch on their mesh, so no checked
@@ -120,7 +121,7 @@ public static class StructuredWingMesh
         return Heights[^1];
     }
 
-    /// <summary>The first-cell heights operating-point sizing selects from, largest first (Ruling 363 §2.3 caps sizing at 1.15 um for 16/32 survey coverage).</summary>
+    /// <summary>The first-cell heights operating-point sizing selects from, largest first (Ruling 363 §2.3 caps sizing at 1.15 um for its survey coverage: SurveyPasses in StructuredWingMeshTests).</summary>
     internal static readonly double[] Heights = [Options.ReferenceFirstLayerHeightMeters, ThinFirstLayerHeightMeters, ThinnerFirstLayerHeightMeters];
 
     internal const double FinestFirstLayerHeightMeters = 1.00e-6;
@@ -292,8 +293,8 @@ public static class StructuredWingMesh
         /// tip, and 16 core cells of 0.5 mm squeezed into 2.8 mm gave an aspect ratio of 2426 on an 80 mm tip. The TE spacings keep
         /// their length on a narrower tip (the cap's faces there are measured against a layer that does not shrink), less on a tip
         /// thinner than 12 %, whose flatter TE fan sits further along its faces. The chordwise spacing stays under 1000 first layers:
-        /// 1.8 mm at the tip, where the layer is thinned, and 2.6 mm at the root. Not every wing passes: 28 of 32 random ones do, with roots
-        /// of 100 to 200 mm, tips of 50 to 120 mm and 9 to 15 % thickness (FR-083).
+        /// 1.8 mm at the tip, where the layer is thinned, and 2.6 mm at the root. Not every wing passes: the survey counts random ones, with
+        /// roots of 100 to 200 mm, tips of 50 to 120 mm and 9 to 15 % thickness (FR-083; SurveyPasses in StructuredWingMeshTests).
         /// </summary>
         internal Options ForWing(double rootChord, double tipChord, double tipThickness)
         {

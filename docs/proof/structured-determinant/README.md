@@ -69,7 +69,8 @@ has D = 1.
 |---|---|---|
 | hexahedron | six quads, eight points | the 27 positions |
 | wedge | the core's cells at the trailing edge and in the pole fan, where one edge is merged | the wedge's own map at its corners and edge middles, 18 positions. **Read as a hexahedron with a collapsed edge it is 0 by the source's own words ("degenerate in one or more edges")**, so the reading matters: the wedges are reported apart |
-| cut hexahedron, cut wedge | a cell beside a finer column, whose sides carry the finer side's points | on its eight or six corners, found by following the edges between its two caps. **A kink at a hanging node is not seen**, so these cells have their own rows |
+| cut hexahedron | a cell beside a finer column, whose sides carry the finer side's points | on its eight corners, found by following the edges between its two caps. **A kink at a hanging node is not seen**, so these cells have their own rows |
+| cut wedge | the core's first cell in every layer past the tip: a triangle whose far side runs along the blunt trailing edge and is cut there into some 32 pieces | on its six corners. A point where the outline turns less than 45 degrees is on a side. The far side bends by 11 to 32 degrees in its middle (four layers of the example read), **and the value does not see that** |
 | other | no two caps found | counted, no value |
 
 ## 2. The code
@@ -83,7 +84,132 @@ polyMesh and returns one kind and two values per cell. Its hand values are in
 | the smallest determinant alone, times 8 so that it is the cell's volume for a box | the cube of side 2 reads its volume, 8. The plain determinant without the factor reads 1 there (and 1/8 on the unit cube), so it needs both cubes to be caught |
 | the absolute value | the cell with one corner pushed through reads 0.125, not -0.5 |
 | the eight corners only | a cell with its top turned by 90 degrees reads 1, not 0.5 |
+| the core's first cell taken as four-sided (the first form of the code) | "a wedge beside three finer columns: expected CutWedge, relative 1 … actual CutHexahedron, -5.55E-17" |
+| its corners taken at 30 degrees, not 45 | "a wedge whose far side bends: expected CutWedge … actual CutHexahedron, 0.089" |
 
 ## 3. The measurement
 
-Not made yet: it starts when the formula has been read.
+`bash docs/proof/structured-determinant/measure.sh <out>` makes every mesh again and prints these rows (Release, ARM64, generator
+revision 5, 2026-12-30, about 8 minutes). D is the relative determinant, S the scaled Jacobian. **No cell was left unmeasured** and none
+has a D of 0 or less. The example was also written as a polyMesh, read back and measured: the same kind and the same two values in all 4,826,688 cells.
+
+**Result.**
+
+- **No mesh meets 0.15 in every cell.** Each has 267 to 1,696 cells under it. The smallest D is 0.0027 (FOILR37 refined 1.15).
+- **Every mesh has a mean D over 0.30**, 0.87 to 0.96 in every kind.
+- 1,173 to 3,666 cells are at or under 0.30: at most 0.049 % of a mesh's cells and 0.0007 % of its volume.
+- **Every cell under a floor is a plain hexahedron.** No wedge and no cut cell is.
+- **Every wedge reads 0 when it is taken as a collapsed hexahedron**, by the source's own words. The wedge rows below use the wedge's own map.
+- S has no floor in any source and is not judged. Its low values in the wedges are the sharp angle at the fan's point.
+
+| mesh | kind | cells | min D | mean D | D < 0.15: cells | by volume | D ≤ 0.30: cells | by volume | min S | mean S |
+|---|---|---|---|---|---|---|---|---|---|---|
+| example | hexahedron | 4806160 | 0.0561 | 0.9425 | 267 | 1.40e-4 % | 1173 | 5.85e-4 % | 0.4708 | 0.9828 |
+| example | wedge | 1674 | 0.7376 | 0.9207 | 0 | 0 | 0 | 0 | 0.0475 | 0.1373 |
+| example | cut hexahedron | 18761 | 0.4268 | 0.8959 | 0 | 0 | 0 | 0 | 0.5516 | 0.9722 |
+| example | cut wedge | 93 | 0.7541 | 0.9145 | 0 | 0 | 0 | 0 | 0.2437 | 0.6508 |
+| example refined 1.15 | hexahedron | 7518916 | 0.0046 | 0.9514 | 402 | 8.80e-5 % | 1619 | 3.16e-4 % | 0.4787 | 0.9834 |
+| example refined 1.15 | wedge | 2160 | 0.7593 | 0.9303 | 0 | 0 | 0 | 0 | 0.0409 | 0.1169 |
+| example refined 1.15 | cut hexahedron | 24414 | 0.5140 | 0.9149 | 0 | 0 | 0 | 0 | 0.6164 | 0.9765 |
+| example refined 1.15 | cut wedge | 108 | 0.7760 | 0.9230 | 0 | 0 | 0 | 0 | 0.2436 | 0.6650 |
+| example refined 1.3225 | hexahedron | 11549730 | 0.0287 | 0.9582 | 538 | 2.57e-5 % | 2026 | 1.71e-4 % | 0.4750 | 0.9835 |
+| example refined 1.3225 | wedge | 3000 | 0.7838 | 0.9398 | 0 | 0 | 0 | 0 | 0.0353 | 0.1027 |
+| example refined 1.3225 | cut hexahedron | 34008 | 0.5993 | 0.9285 | 0 | 0 | 0 | 0 | 0.6164 | 0.9787 |
+| example refined 1.3225 | cut wedge | 125 | 0.7992 | 0.9306 | 0 | 0 | 0 | 0 | 0.2436 | 0.6740 |
+| swept tapered dihedral | hexahedron | 4856328 | 0.0568 | 0.9414 | 302 | 5.23e-5 % | 1300 | 1.87e-4 % | 0.4461 | 0.9788 |
+| swept tapered dihedral | wedge | 1836 | 0.7301 | 0.9234 | 0 | 0 | 0 | 0 | 0.0494 | 0.1317 |
+| swept tapered dihedral | cut hexahedron | 18362 | 0.4502 | 0.8903 | 0 | 0 | 0 | 0 | 0.6767 | 0.9767 |
+| swept tapered dihedral | cut wedge | 102 | 0.7866 | 0.9301 | 0 | 0 | 0 | 0 | 0.2439 | 0.6744 |
+| long root | hexahedron | 5226662 | 0.0495 | 0.9398 | 281 | 3.13e-5 % | 1285 | 1.50e-4 % | 0.4640 | 0.9759 |
+| long root | wedge | 1728 | 0.7350 | 0.9222 | 0 | 0 | 0 | 0 | 0.0433 | 0.1325 |
+| long root | cut hexahedron | 23082 | 0.3514 | 0.8753 | 0 | 0 | 0 | 0 | 0.5500 | 0.9626 |
+| long root | cut wedge | 96 | 0.7685 | 0.9201 | 0 | 0 | 0 | 0 | 0.2437 | 0.6594 |
+| thin section | hexahedron | 4907876 | 0.0169 | 0.9382 | 392 | 3.15e-5 % | 1487 | 1.31e-4 % | 0.3640 | 0.9738 |
+| thin section | wedge | 1632 | 0.7292 | 0.9205 | 0 | 0 | 0 | 0 | 0.0494 | 0.1336 |
+| thin section | cut hexahedron | 21798 | 0.3197 | 0.8759 | 0 | 0 | 0 | 0 | 0.5209 | 0.9649 |
+| thin section | cut wedge | 102 | 0.7847 | 0.9255 | 0 | 0 | 0 | 0 | 0.1838 | 0.6593 |
+| example thin | hexahedron | 5667505 | 0.0551 | 0.9442 | 321 | 8.47e-5 % | 1399 | 3.16e-4 % | 0.4959 | 0.9834 |
+| example thin | wedge | 1764 | 0.7336 | 0.9253 | 0 | 0 | 0 | 0 | 0.0437 | 0.1324 |
+| example thin | cut hexahedron | 20867 | 0.4022 | 0.8956 | 0 | 0 | 0 | 0 | 0.5981 | 0.9740 |
+| example thin | cut wedge | 98 | 0.7587 | 0.9185 | 0 | 0 | 0 | 0 | 0.2437 | 0.6694 |
+| long root thin | hexahedron | 6061557 | 0.0487 | 0.9415 | 293 | 4.28e-5 % | 1315 | 1.52e-4 % | 0.4805 | 0.9766 |
+| long root thin | wedge | 1764 | 0.7342 | 0.9233 | 0 | 0 | 0 | 0 | 0.0397 | 0.1306 |
+| long root thin | cut hexahedron | 21746 | 0.3389 | 0.8736 | 0 | 0 | 0 | 0 | 0.5459 | 0.9663 |
+| long root thin | cut wedge | 98 | 0.7691 | 0.9217 | 0 | 0 | 0 | 0 | 0.2437 | 0.6606 |
+| example thinner | hexahedron | 6252874 | 0.0625 | 0.9450 | 289 | 7.93e-5 % | 1404 | 2.96e-4 % | 0.4740 | 0.9840 |
+| example thinner | wedge | 1818 | 0.7315 | 0.9254 | 0 | 0 | 0 | 0 | 0.0411 | 0.1314 |
+| example thinner | cut hexahedron | 22716 | 0.4230 | 0.8926 | 0 | 0 | 0 | 0 | 0.5499 | 0.9742 |
+| example thinner | cut wedge | 101 | 0.7590 | 0.9210 | 0 | 0 | 0 | 0 | 0.2437 | 0.6789 |
+| long root thinner | hexahedron | 6717933 | 0.0565 | 0.9424 | 310 | 4.01e-5 % | 1398 | 1.59e-4 % | 0.4758 | 0.9773 |
+| long root thinner | wedge | 1818 | 0.7322 | 0.9232 | 0 | 0 | 0 | 0 | 0.0372 | 0.1297 |
+| long root thinner | cut hexahedron | 25942 | 0.3507 | 0.8816 | 0 | 0 | 0 | 0 | 0.5458 | 0.9638 |
+| long root thinner | cut wedge | 101 | 0.7694 | 0.9241 | 0 | 0 | 0 | 0 | 0.2437 | 0.6703 |
+| tapered.foil 1.00 um | hexahedron | 8316057 | 0.0519 | 0.9446 | 423 | 4.70e-5 % | 1660 | 1.53e-4 % | 0.4729 | 0.9780 |
+| tapered.foil 1.00 um | wedge | 1962 | 0.7287 | 0.9295 | 0 | 0 | 0 | 0 | 0.0327 | 0.1248 |
+| tapered.foil 1.00 um | cut hexahedron | 26317 | 0.3460 | 0.8755 | 0 | 0 | 0 | 0 | 0.5449 | 0.9670 |
+| tapered.foil 1.00 um | cut wedge | 109 | 0.7692 | 0.9297 | 0 | 0 | 0 | 0 | 0.2437 | 0.6947 |
+| rounded tip wing | hexahedron | 4905811 | 0.0842 | 0.9391 | 310 | 3.17e-5 % | 1347 | 1.14e-4 % | 0.4214 | 0.9753 |
+| rounded tip wing | wedge | 1836 | 0.7295 | 0.9228 | 0 | 0 | 0 | 0 | 0.0494 | 0.1342 |
+| rounded tip wing | cut hexahedron | 21784 | 0.3373 | 0.8766 | 0 | 0 | 0 | 0 | 0.5346 | 0.9661 |
+| rounded tip wing | cut wedge | 102 | 0.7868 | 0.9290 | 0 | 0 | 0 | 0 | 0.2240 | 0.6688 |
+| FOIL1 | hexahedron | 5738026 | 0.0298 | 0.9400 | 1114 | 1.13e-4 % | 2343 | 2.85e-4 % | 0.4766 | 0.9780 |
+| FOIL1 | wedge | 2198 | 0.6503 | 0.9376 | 0 | 0 | 0 | 0 | 0.0491 | 0.1401 |
+| FOIL1 | cut hexahedron | 33682 | 0.3957 | 0.8703 | 0 | 0 | 0 | 0 | 0.6375 | 0.9754 |
+| FOIL1 | cut wedge | 157 | 0.7917 | 0.9587 | 0 | 0 | 0 | 0 | 0.2166 | 0.6775 |
+| FOILR37 | hexahedron | 5741267 | 0.0205 | 0.9414 | 1092 | 2.11e-4 % | 2324 | 5.34e-4 % | 0.4084 | 0.9743 |
+| FOILR37 | wedge | 2170 | 0.6507 | 0.9360 | 0 | 0 | 0 | 0 | 0.0374 | 0.1252 |
+| FOILR37 | cut hexahedron | 30282 | 0.3592 | 0.8794 | 0 | 0 | 0 | 0 | 0.5250 | 0.9643 |
+| FOILR37 | cut wedge | 155 | 0.7906 | 0.9576 | 0 | 0 | 0 | 0 | 0.2214 | 0.6760 |
+| FOILR37-115 | hexahedron | 7550255 | 0.0181 | 0.9432 | 1696 | 2.29e-4 % | 3666 | 5.66e-4 % | 0.4099 | 0.9758 |
+| FOILR37-115 | wedge | 2464 | 0.6536 | 0.9408 | 0 | 0 | 0 | 0 | 0.0374 | 0.1190 |
+| FOILR37-115 | cut hexahedron | 34340 | 0.3651 | 0.8730 | 0 | 0 | 0 | 0 | 0.5414 | 0.9664 |
+| FOILR37-115 | cut wedge | 176 | 0.7906 | 0.9626 | 0 | 0 | 0 | 0 | 0.2218 | 0.7114 |
+| example 1.00 um | hexahedron | 7661519 | 0.0555 | 0.9473 | 318 | 7.00e-5 % | 1606 | 3.05e-4 % | 0.4787 | 0.9846 |
+| example 1.00 um | wedge | 1944 | 0.7279 | 0.9308 | 0 | 0 | 0 | 0 | 0.0364 | 0.1269 |
+| example 1.00 um | cut hexahedron | 24051 | 0.4124 | 0.8939 | 0 | 0 | 0 | 0 | 0.5608 | 0.9750 |
+| example 1.00 um | cut wedge | 108 | 0.7587 | 0.9261 | 0 | 0 | 0 | 0 | 0.2437 | 0.6999 |
+| example study options | hexahedron | 5184580 | 0.0718 | 0.9459 | 416 | 1.76e-5 % | 1419 | 1.02e-4 % | 0.4661 | 0.9878 |
+| example study options | wedge | 1782 | 0.7381 | 0.9308 | 0 | 0 | 0 | 0 | 0.0475 | 0.1337 |
+| example study options | cut hexahedron | 22369 | 0.5108 | 0.9042 | 0 | 0 | 0 | 0 | 0.5481 | 0.9839 |
+| example study options | cut wedge | 99 | 0.7631 | 0.9192 | 0 | 0 | 0 | 0 | 0.2437 | 0.6824 |
+| FOILR37 refined 1.15 | hexahedron | 8665470 | 0.0027 | 0.9501 | 1385 | 2.48e-4 % | 3009 | 6.08e-4 % | 0.4183 | 0.9748 |
+| FOILR37 refined 1.15 | wedge | 2688 | 0.6899 | 0.9390 | 0 | 0 | 0 | 0 | 0.0321 | 0.1065 |
+| FOILR37 refined 1.15 | cut hexahedron | 41160 | 0.4714 | 0.8995 | 0 | 0 | 0 | 0 | 0.6285 | 0.9678 |
+| FOILR37 refined 1.15 | cut wedge | 168 | 0.8108 | 0.9590 | 0 | 0 | 0 | 0 | 0.2206 | 0.6599 |
+| FOILR37 thin | hexahedron | 6699539 | 0.0203 | 0.9425 | 1332 | 2.20e-4 % | 2855 | 5.48e-4 % | 0.4094 | 0.9750 |
+| FOILR37 thin | wedge | 2282 | 0.6539 | 0.9385 | 0 | 0 | 0 | 0 | 0.0374 | 0.1218 |
+| FOILR37 thin | cut hexahedron | 32056 | 0.3531 | 0.8766 | 0 | 0 | 0 | 0 | 0.5419 | 0.9673 |
+| FOILR37 thin | cut wedge | 163 | 0.7907 | 0.9597 | 0 | 0 | 0 | 0 | 0.2214 | 0.6882 |
+
+**Where the cells at or under 0.30 are** (all 19 rows of meshes; the counts are the lowest and the highest over the meshes).
+
+| place | meshes that have them | cells ≤ 0.30 | cells < 0.15 | smallest D | on |
+|---|---|---|---|---|---|
+| tip leading-edge corner, past the tip | 19 | 60 to 220 | 60 to 110 | 0.0027 | FOILR37 refined 1.15 |
+| tip core, front tenth of the chord | 19 | 70 to 166 | 30 to 93 | 0.0029 | FOILR37 refined 1.15 |
+| tip core, aft tenth of the chord | 14 | 538 to 1,256 | 0 to 288 | 0.0859 | example refined 1.3225 |
+| over 0.1 m from the wing | 19 | 351 to 3,402 | 68 to 1,523 | 0.0203 | FOILR37 refined 1.15 |
+
+None is on the span, in the wake, or on the wing's own leading or trailing edge. In the lowest cells opened (example, tip corner) the cause
+is taper: one side is 36 um long and the side across from it 606 um, a ratio of 0.06, and D is 0.056.
+
+**The published runs.** The meshes of these runs are the ones above.
+
+| mesh | runs |
+|---|---|
+| example (1.40 um) | 8378bf14, 3e03fdde, 5de4c923, e79d04ea, afe30d36, e272b6f4, 124e7361, cf4c9761, babe565d, 0f74dbe2, FR-086 r = 1 |
+| example thin (1.25 um) | 8c31ebd5, f1014ab6, ee4eb867, f81c67d8, def899b6 |
+| example thinner (1.15 um) | 8444f0fa, 4d4a65af, 6f6807bb, 2b3c7bdd, cd20ebcd, 1d1d3b26, f3458a45, 9a0358d7 |
+| example refined 1.15 and 1.3225 | FR-086 |
+| tapered.foil 1.40, 1.25, 1.15 um: every number equals long root, long root thin, long root thinner | 44bd2d67; 5da10f9f; fbf7c494, a7310bbc, 37ff8c50, ab31d481, 8e0fabd6, 8405f019 |
+| tapered.foil 1.00 um | 74c28e9a |
+
+The match of run to mesh is by wing, first cell and cell count, from the proof notes; the runs' own polyMesh files were not opened.
+
+**Cannot be made again**, so not measured: 29e6393f, 4a45403d, 47d0be24, 78ea94dc, d31dd9d8, f65e6d70, be3f381f (older generator
+revisions, other cell counts) and 804cfd8e, 20faa3ff, 37750b66, 2c242f1a (revision 3; the same cell counts as today, but revision 4 thinned
+the tip corner). 233f46f9 and 76b94d00 did not finish as results, and their meshes were not looked up.
+
+**What this does not say.** Whether these cells harm a result: the runs above were solved with them in place, and no run without them exists to
+compare. Which formula the gate means, whether bulk is a mean or a share, and how many cells are "a few" are the Owner's to decide. No limit
+and no node was changed.
