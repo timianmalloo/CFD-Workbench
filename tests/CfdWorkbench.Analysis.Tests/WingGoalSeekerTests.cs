@@ -26,6 +26,7 @@ internal static class WingGoalSeekerTests
         Check("WingGoalSeeker_Cavitation_OldStoredReportReadsNotRecorded", OldReport);
         Check("WingGoalSeeker_Cavitation_ReportStoredByOlderMainReadsNotRecorded", ReportOfOlderMain);
         Check("WingGoalSeeker_Cavitation_EveryBenchmarkSpeedFindsItsStoredRow", EverySpeedFindsItsRow);
+        Check("WingGoalSeeker_Cavitation_WingWithNoSuctionHasNoValueAndIsRuledOut", NoSuction);
         Check("WingDesign_CatalogEnvelopeEvaluator_RebuildEqualityAndNewGenMetrics", CatalogEnvelopeRebuildAndMetrics);
         Check("WingDesign_CatalogEnvelopeEvaluator_CancellationDoesNotPoisonCache", CatalogEnvelopeCancellationSafety);
         Check("WingDesign_OfflineStrategist_SynthesizesDistinctCertifiedLab01Clean", OfflineStrategistAllDisciplines);
@@ -447,6 +448,22 @@ internal static class WingGoalSeekerTests
                 .Where(r => r.Metric == "cavitation-margin").ToArray();
             Require(rows.Length == 3 && rows.All(r => r is { Value: null, Crossed: null, Reason: "not recorded" }), $"{wing.CandidateSlug}: a speed is not \"not recorded\".");
         }
+    }
+
+    private static void NoSuction()
+    {
+        // Positive pressure at every station: a closed section cannot give it, so it is a failed solve and never a clear margin.
+        var (brief, record, report) = MeasureOne(15.0);
+        double speed = brief.OperatingTargets[0].SpeedKn;
+        CavitationResult[] screens = [.. new[] { 0.10, 0.05 }.Select((cp, i) => Cavitation.Screen(cp, 200, brief.DepthM,
+            brief.OperatingTargets[0].SpeedMps, brief.Water.Rho, 101325.0, brief.Water.Pv, "eta 0." + i))];
+        var flown = MultiFidelityGoalSeeker.FlownCavitation(speed, screens, [1.0, 1.0]);
+        Require(flown is { Margin: null, Reason.Length: > 0 }, $"No suction gives no margin and a reason, not {flown}.");
+        var measured = report.Candidates.Single();
+        measured = measured with { SpeedCavitation = [flown, .. measured.SpeedCavitation!.Skip(1)] };
+        var row = CouncilComputeBarrier.Receipts(BlindCandidateId.Alpha, 1, measured, record, brief).First(r => r.Metric == "cavitation-margin");
+        Equal(flown.Reason, row.Reason);
+        Require(row.Crossed == null && CouncilComputeBarrier.LacksCavitationValue(row.Metric, row.Value), "The wing is ruled out for the missing value.");
     }
 
     private static void EverySpeedFindsItsRow()

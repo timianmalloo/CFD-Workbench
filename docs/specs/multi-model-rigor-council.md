@@ -88,7 +88,7 @@ The worked brief is `FR-148`'s Downwind Glide brief (`W = 1,050 N`, `h_ref = 0.4
 4. The designer chooses **Send council run**.
 5. Stage 1 (OPEN): three hypotheses arrive in parallel; each compiles through `OfflineWingStrategist.CompileArchetype`, passes the `K3D` citation check, and gets a fast Tier-1/Tier-2 screen and guard verdict. Candidates are labelled `α`, `β`, `γ` by a seeded shuffle.
 6. Stage 2 (COLLABORATE): each model proposes one hybrid that cites ledger metrics; duplicates merge; the `MultiFidelityGoalSeeker` tunes the finalists.
-7. Stage 3 (DISCONFIRM): each model reviews only finalists it did not author. One reviewer raises a `HardVeto` on `β`: pressure-side cavitation margin `σ − |Cp_min| < 0` at `η = 0.98`, top speed, citing ledger row `β/T2/top-speed/eta0.98`, repair `SetWashout +0.6°`. The orchestrator applies the repair to make `β-r1`, re-measures, and records both rows.
+7. Stage 3 (DISCONFIRM): each model reviews only finalists it did not author. One reviewer raises a `HardVeto` on `β`: cavitation margin `σ − |Cp_min| < 0` at 19.5 kn, station `eta 0.92`, citing ledger row `beta.g2.cavitation-margin.19p5kn`, repair `SetWashout +0.6°`. The orchestrator applies the repair to make `β-r1`, re-measures, and records both rows.
 8. Stage 4 (CONVERGE): the Coordinator adjudicates; the orchestrator verifies every ruling against the rows.
 9. Studio shows the `CouncilConvergenceCard`: **Council pick** `β-r1`, **Runner-up** `γ`, **Ruled out** `α` with its finding, and **Council debate provenance** with full provider and model attribution. Every candidate is labelled low-order screening only.
 10. The designer runs `/wing promote beta-r1`, then `/solve` with its own consent (`COMMIT-05`).
@@ -404,7 +404,7 @@ Scenario: A veto on a dimension without a threshold is downgraded
   Then it becomes Major
 
 Scenario: A repair is measured, not asserted
-  Given a HardVeto on β citing cavitation margin -0.04 at eta 0.98, top speed, with repair "SetWashout +0.6"
+  Given a HardVeto on β citing row "beta.g2.cavitation-margin.19p5kn", margin -0.04 at station "eta 0.92", with repair "SetWashout +0.6"
   When the repair is applied
   Then β-r1 is compiled by deterministic code, re-measured at the same point, and both β and β-r1 rows remain in the ledger
 
@@ -414,7 +414,7 @@ Scenario: The coordinator cannot clear a veto on its own design by saying so
   Then the ruling is refused with "WING-COUNCIL-COI-DISMISSAL", the veto stands, and β cannot be the pick
 
 Scenario: The coordinator clears a veto on its own design only with proof
-  Given the coordinator authored β and β-r1's receipt shows cavitation margin +0.03 at the cited point
+  Given the coordinator authored β and β-r1's row "beta-r1.g3.cavitation-margin.19p5kn" shows cavitation margin +0.03
   When the coordinator rules "UpheldRepaired" pointing at that receipt
   Then the ruling stands and β-r1 may be the pick
 
