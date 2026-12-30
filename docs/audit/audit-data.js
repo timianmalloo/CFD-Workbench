@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T09:46:37Z",
+  "generated": "2026-12-30T10:29:59Z",
   "audit": [
     {
       "actor": null,
@@ -59351,6 +59351,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T09:24:44Z",
       "duration_seconds": 1313.0
+    },
+    {
+      "id": "al-01MB37ZRJ29CN0J0F3BJ4GCYRF",
+      "shortname": "gv-r3e-join-derive",
+      "datetime": "2026-12-30T10:29:59Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/gv-r3e-join-derive into main",
+      "summary": "Rulings 406 D6, 408 D6, 409 D2 and 410 D1 with FR-050: the join fetches origin/main before it checks the CI of main, and that fetch ends by itself when the server stalls or asks for a password; a red or cancelled run of another commit stays red with an offline reason; the join derives the docs index before check-docs reads it, so a branch no longer carries a derive commit; the ring waits for a quiet Desktop or is refused by name, writes its wait down, and a stopped ring says the way back; the chunk limit of the docs graph goes from 1024 to 2048 with a check of the heaviest root; the classes of the two half joins, of the lost request and of a removed launcher path are in the register, with FR-091 at P1 and FR-310 to FR-316 in the backlog recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Two half joins and one lost request in this run came from these gaps, and each author had to derive the index by hand",
+      "done_when": "The SRE lens reads it as sound with changes that are queued for GV r3f, the reader of record passes the fix round with 14 planted faults red at their named assertions, a rehearsal of the merged tree on the CI runners is green on all three jobs (run 52703413251), and the full ring passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T10:07:34Z",
+      "duration_seconds": 1345.0
     }
   ],
   "changes": [
@@ -65382,6 +65409,15 @@ window.AUDIT_DATA = {
       "kind": "ruling",
       "ref": "req-01MB2VGHTFA3V4QQDGPYBK5A7D",
       "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB37R23708JVV628HJKBTRVA",
+      "ts": "2026-12-30T10:25:47Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB37R22RA5DAAPSJ04GJ3NWX",
+      "session": "opus-coord-8w"
     }
   ]
 };
