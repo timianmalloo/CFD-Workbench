@@ -4,7 +4,7 @@ title: "Design: the start record of a CFD run (FR-197)"
 type: design
 status: active
 owner: "@timianmalloo"
-phase: "design, revision 5 — cleared with changes by the Data and Persistence lens (Astra, on 99ae21b2); built in RL r2, except the two calls in the app"
+phase: "design, revision 5 — cleared with changes by the Data and Persistence lens (Astra, on 99ae21b2); built in RL r2"
 tags: [cfd, run-loop, persistence, data-model, recovery, retention]
 links:
   - { to: design-cfd-run-pipeline, rel: refines }
@@ -130,7 +130,7 @@ deleted. A torn line never starts, ends or closes a run:
      it holds only a torn first `started` line or nothing.
 6. **Two starts in one folder:** the lock decides. A new run also needs a new folder (staging refuses one that exists); a resume that does not get the lock is refused and appends nothing. No time stamp is compared.
 7. **FR-212, a second solve under one runs root** (step 6). A start takes a lock on `cfdw-start.lock` in the root, then looks, then takes its own case lock and writes its start line, then lets the root go. It tries for the root
-   50 times, 100 ms apart, then refuses and says that another start is being checked; a scan in the other start can take 60 s. The file is a gate and records nothing, so it is no second marker. Under it: a run in flight or a file that cannot be judged refuses the solve and is named; each interrupted run is scanned in its distro, and a live solver
+   50 times, 100 ms apart, then refuses and says that another start is being checked; a scan in the other start can take 60 s. The file is a gate and records nothing, so it is no second marker. Under it: a run that another process holds, or a file that cannot be judged, refuses the solve and is named; a run that this very process holds is live and known, and is let be; each interrupted run is scanned in its distro, and a live solver
    or a failed scan refuses, with the run or the reason (Ruling 414 D4). With no interrupted run nothing is scanned. Two different runs roots do not see each other (G-07).
 
 ## 5. The log arrives as it is written

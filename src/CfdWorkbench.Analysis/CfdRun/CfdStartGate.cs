@@ -6,7 +6,8 @@ namespace CfdWorkbench.Analysis.CfdRun;
 /// <summary>
 /// The gate every start under one runs root goes through, one at a time (FR-212, Ruling 414 D4): it looks for a run that goes on there, and
 /// is held until the new run owns its own log, so two starts never both see an empty root. The file records nothing. Its lock is taken
-/// before a case's, never after. Two different runs roots do not see each other (G-07).
+/// before a case's, never after. Two different runs roots do not see each other (G-07). A run of this very process is let be: the app itself
+/// says what may run beside what (the Run area and Studio refuse a second solve, the guided 2D check may run beside one).
 /// </summary>
 internal sealed class CfdStartGate : IDisposable
 {
@@ -19,7 +20,7 @@ internal sealed class CfdStartGate : IDisposable
     private CfdStartGate(FileStream stream) => this.stream = stream;
 
     /// <summary>
-    /// The held gate, or a refusal that names what is in the way: a run in flight, a run log that cannot be read, or an interrupted run with a
+    /// The held gate, or a refusal that names what is in the way: another program's run in flight, a run log that cannot be read, or an interrupted run with a
     /// process that lives, or that could not be looked for. Nothing is scanned for when no run is interrupted.
     /// </summary>
     public static async Task<CfdStartGate> EnterAsync(string runsRoot, CfdDistroScan scan, CancellationToken ct)
@@ -31,6 +32,7 @@ internal sealed class CfdStartGate : IDisposable
             foreach (string folder in CfdRunLog.CaseFolders(runsRoot))
             {
                 var log = CfdRunLog.Read(folder);
+                if (log.State == CfdRunLogState.InFlight && CfdRunLogHold.IsHeldHere(folder)) continue;
                 // An act on the folder (a trim, a close) owns the log for a moment only; a run owns it to its end.
                 for (int look = 1; look < Looks && log.State is CfdRunLogState.InFlight or CfdRunLogState.CannotTell; look++)
                 {
@@ -46,7 +48,9 @@ internal sealed class CfdStartGate : IDisposable
                 foreach (var run in log.Runs.Where(r => r.Interrupted))
                 {
                     var seen = await CfdRunRecovery.ScanAsync(scan, run, ct).ConfigureAwait(false);
-                    if (!seen.Clean) throw Busy(CfdRunRecovery.InterruptedText(folder, run, seen) + NothingStarted);
+                    if (!seen.Clean)
+                        throw Busy(CfdRunRecovery.InterruptedText(folder, run, seen)
+                            + string.Format(CultureInfo.InvariantCulture, seen.ScanFailed ? LookAgainWhenItAnswersFormat : LookAgainWhenItEndedFormat, runsRoot));
                 }
             }
             return gate;
@@ -69,7 +73,8 @@ internal sealed class CfdStartGate : IDisposable
     private const string
         RunGoesOnFormat = "Another CFD run goes on: {0}, started {1}, in {2}. Nothing was started. Wait until it has ended, or stop it.",   // COPY-2032
         FolderInUseFormat = "The run log in {0} is in use or cannot be read, so a run may go on there. Nothing was started.",               // COPY-2033
-        NothingStarted = " Nothing was started.",                                                                                          // COPY-2034, after COPY-2017 to 2019
+        LookAgainWhenItEndedFormat = " Nothing was started. Start again when that process has ended: each start looks for it first. On the command line, cfd-run interrupted --runs \"{0}\" lists the run and can close or delete it.",   // COPY-2034, after COPY-2017 to 2019
+        LookAgainWhenItAnswersFormat = " Nothing was started. Open Solver setup and check the solver, then start again: each start looks for the process first. On the command line, cfd-run interrupted --runs \"{0}\" lists the run and can close or delete it.",   // COPY-2037, after COPY-2017 to 2019
         AnotherStart = "Another start is being checked in this runs folder. Nothing was started. Try again in a minute.";                    // COPY-2035
 
     public void Dispose() => stream.Dispose();

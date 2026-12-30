@@ -127,6 +127,13 @@ public static class CfdRunRecovery
         catch (Exception e) when (e is not OperationCanceledException) { return new OrphanScanResult(run.RunKey, [], ScanFailed: true); }
     }
 
+    /// <summary>One line for the status strip: the first finding, and how many more there are. Null when there is none.</summary>
+    public static string? Line(IReadOnlyList<CfdRunFinding> found, string runsRoot)
+    {
+        ArgumentNullException.ThrowIfNull(found);
+        return found.Count == 0 ? null : found[0].Text + (found.Count == 1 ? "" : string.Format(CultureInfo.InvariantCulture, MoreFormat, found.Count - 1, runsRoot));
+    }
+
     internal static string InterruptedText(string folder, CfdLoggedRun run, OrphanScanResult scan) =>
         (run.UnconfirmedStep is { } step
             ? string.Format(CultureInfo.InvariantCulture, UnconfirmedFormat, Design(run), Time(run), step, folder)
@@ -144,6 +151,7 @@ public static class CfdRunRecovery
         SolverStillLives = " A process of this run is still alive in the solver's Linux system.", SolverUnknown = " Whether a process of this run is still alive could not be checked.",   // COPY-2019
         UnusableFormat = "The run log in {0} cannot be used: {1}. The folder is kept.",                                                                                                   // COPY-2020
         AbsentFormat = "A CFD run of {0}, started {1}: finished, absent from this project. Its files are in {2}.",                                                                        // COPY-2021
+        MoreFormat = " And {0} more under {1}.",                                                                                                                                         // COPY-2038
         NoSuchRun = "No run log under this runs folder has that run or folder.", ManyFolders = "More than one folder has that name. Give the run id.",                                    // COPY-2022
         InUse = "The folder is in use by a run or another program. Nothing was changed.", AlreadyClosed = "The run is closed already.",                                                   // COPY-2023
         CannotClose = "The run log cannot take another line, so the run cannot be closed. It can be deleted.",                                                                            // COPY-2024

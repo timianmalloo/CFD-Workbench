@@ -34,7 +34,8 @@ internal static class CfdRunLogTests
         Check("RunLog_NoEndedLineWithoutACleanScan_StopLimitSampleAndExitZero", NoEndedWithoutACleanScan);
         Check("StartGate_ASecondSolve_IsRefusedAndNamesTheFirst", SecondSolveIsRefused);
         Check("StartGate_AnInterruptedRun_IsLookedForFirst", InterruptedRunBeforeASolve);
-        Check("StartGate_TwoStartsAtOnce_OneStarts", TwoStartsAtOnce);
+        Check("StartGate_TwoProgramsStartAtOnce_OneStarts", TwoProgramsStartAtOnce);
+        Check("StartGate_TwoRunsOfOneProgram_BothStart", TwoRunsOfOneProgram);
         Check("RunLog_LastLineCannotBeWritten_TheResultStands", LastLineFails);
         Check("ProcessRunner_OutputFile_HoldsTheOutputBeforeTheProcessEnds", OutputArrivesInTheFile);
     }
@@ -45,6 +46,18 @@ internal static class CfdRunLogTests
         using var hold = CfdRunLogHold.TryTake(folder);
         Console.WriteLine(hold is null ? "refused" : "held");
         Thread.Sleep(TimeSpan.FromMinutes(2));
+    }
+
+    /// <summary>One of the two programs of <see cref="TwoProgramsStartAtOnce"/>: says "solving" and goes on, or why it did not start.</summary>
+    internal static void StartUntilKilled(string runsRoot, string name)
+    {
+        using var session = CfdRunPipelineTests.OpenDefault();
+        var fake = new FakeCfdRunSubstrate(Path.Combine(runsRoot, name), cancelDuringSolve: false, writeValidOutputsOnSolve: true) { HoldSolve = new TaskCompletionSource() };
+        var watched = new Watched(fake) { RunsRoot = runsRoot, OnStep = r => { if (r.Step == SubstrateStepKind.Solve) Console.WriteLine("solving"); } };
+        Console.WriteLine("ready");
+        Console.ReadLine();
+        var running = new CfdCasePipelineService(session, watched) { GateScan = NoAnswer }.ExecuteAsync(CfdRunPipelineTests.BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512);
+        if (running.Wait(TimeSpan.FromMinutes(2))) Console.WriteLine(running.Result.Run.Events[^1].Code);
     }
 
     private static string NewRoot() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "cfdw-runlog-" + Guid.NewGuid().ToString("N"))).FullName;
@@ -583,12 +596,18 @@ internal static class CfdRunLogTests
             Equal(CfdRunState.Completed, Solve("s1", Distro(asked, 700)).Run.CurrentState, "no interrupted run");
             Equal(0, asked.Count, "nothing is looked for then");
             string left = Folder(root, "left", h => Start(h, Id(), "Race 90", "distro-old"));
-            foreach (var (scan, words) in new[] { (Distro(asked, 700), "A process of this run is still alive in the solver's Linux system. Nothing was started."), (NoAnswer, "Whether a process of this run is still alive could not be checked. Nothing was started.") })
+            string command = $" On the command line, cfd-run interrupted --runs \"{root}\" lists the run and can close or delete it.";
+            foreach (var (scan, words) in new[]
+            {
+                (Distro(asked, 700), "A process of this run is still alive in the solver's Linux system. Nothing was started. Start again when that process has ended: each start looks for it first." + command),
+                (NoAnswer, "Whether a process of this run is still alive could not be checked. Nothing was started. Open Solver setup and check the solver, then start again: each start looks for the process first." + command)
+            })
             {
                 var (run, started) = Solve("s2", scan);
                 Equal(CfdStartGate.BusyCode, run.Events[^1].Code);
                 Equal(true, run.Events[^1].Reason!.Contains("\"Race 90\"", StringComparison.Ordinal) && run.Events[^1].Reason!.EndsWith(words, StringComparison.Ordinal), "named, with the reason: " + run.Events[^1].Reason);
                 Equal(false, started, "nothing started");
+                Equal(true, CfdWorkbench.Core.Studio.StudioNarrativeBuilder.IsCopyClean(run.Events[^1].Reason, out string? wrong), "Studio shows these words as they are, not only that the Run area shows why: " + wrong);
             }
             Equal("distro-old key-left", string.Join(" | ", asked), "in the distro of its start line");
             Equal(CfdRunState.Completed, Solve("s3", Distro(asked)).Run.CurrentState, "no process of it: the solve starts");
@@ -597,25 +616,48 @@ internal static class CfdRunLogTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
-    private static void TwoStartsAtOnce()
+    /// <summary>FR-212, the race: two programs start under one root at the same moment. The gate decides, so exactly one solves.</summary>
+    private static void TwoProgramsStartAtOnce()
+    {
+        string root = NewRoot();
+        var programs = new List<Process>();
+        try
+        {
+            for (int i = 0; i < 2; i++)
+                programs.Add(Process.Start(new ProcessStartInfo(Environment.ProcessPath!, ["--start-run", root, "r" + i]) { RedirectStandardOutput = true, RedirectStandardInput = true, UseShellExecute = false })!);
+            foreach (var program in programs) Equal("ready", program.StandardOutput.ReadLine());
+            foreach (var program in programs) program.StandardInput.WriteLine("go");
+            var said = programs.Select(p => Task.Run(p.StandardOutput.ReadLine)).ToArray();
+            Equal(true, Task.WaitAll(said, TimeSpan.FromSeconds(60)), "both answered");
+            Equal("CFD-SOLVE-BUSY solving", string.Join(' ', said.Select(s => s.Result).Order(StringComparer.Ordinal)), "one solves and the other is refused");
+        }
+        finally
+        {
+            foreach (var program in programs) { program.Kill(); program.WaitForExit(); program.Dispose(); }
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>What main lets the app do stays: the guided 2D check beside a solve. This process holds both runs and knows them as live.</summary>
+    private static void TwoRunsOfOneProgram()
     {
         string root = NewRoot();
         try
         {
             var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            int started = 0;
+            using var solving = new CountdownEvent(2);
             var both = Enumerable.Range(0, 2).Select(i => Task.Run(async () =>
             {
                 using var session = CfdRunPipelineTests.OpenDefault();
                 var fake = new FakeCfdRunSubstrate(Path.Combine(root, "r" + i), cancelDuringSolve: false, writeValidOutputsOnSolve: true) { HoldSolve = release };
-                var watched = new Watched(fake) { RunsRoot = root, OnStep = r => { if (r.Step == SubstrateStepKind.Solve) Interlocked.Increment(ref started); } };
+                var watched = new Watched(fake) { RunsRoot = root, OnStep = r => { if (r.Step == SubstrateStepKind.Solve) solving.Signal(); } };
                 return (await new CfdCasePipelineService(session, watched) { GateScan = NoAnswer }.ExecuteAsync(CfdRunPipelineTests.BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512)).Run;
             })).ToArray();
-            int refused = Task.WaitAny(both, TimeSpan.FromSeconds(30));
-            Equal(CfdStartGate.BusyCode, refused < 0 ? "neither ended" : both[refused].Result.Events[^1].Code, "one of the two is refused");
+            bool together = solving.Wait(TimeSpan.FromSeconds(30));
             release.SetResult();
-            Equal(CfdRunState.Completed, both[1 - refused].Result.CurrentState);
-            Equal(1, started, "one solver started");
+            Task.WaitAll(both);
+            Equal(true, together, "both solve at the same time: " + string.Join(", ", both.Select(b => b.Result.Events[^1].Code)));
+            foreach (var run in both) Equal(CfdRunState.Completed, run.Result.CurrentState);
         }
         finally { Directory.Delete(root, recursive: true); }
     }

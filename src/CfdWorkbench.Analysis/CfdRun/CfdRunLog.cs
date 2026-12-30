@@ -172,6 +172,7 @@ public sealed class CfdRunLogHold : IDisposable
 {
     private const int Tries = 10;
     private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(100);
+    private static readonly HashSet<string> HeldHere = new(StringComparer.OrdinalIgnoreCase);
     private readonly FileStream stream;
     private readonly Action<FileStream, byte[]> write;
 
@@ -180,6 +181,13 @@ public sealed class CfdRunLogHold : IDisposable
         CaseDirectory = caseDirectory;
         this.stream = stream;
         this.write = write ?? WriteAndFlush;
+        lock (HeldHere) HeldHere.Add(Path.GetFullPath(caseDirectory));
+    }
+
+    /// <summary>This process holds the folder's log now, so it knows the run as live: it is neither another program's nor interrupted.</summary>
+    internal static bool IsHeldHere(string caseDirectory)
+    {
+        lock (HeldHere) return HeldHere.Contains(Path.GetFullPath(caseDirectory));
     }
 
     public string CaseDirectory { get; }
@@ -256,5 +264,10 @@ public sealed class CfdRunLogHold : IDisposable
         write(stream, added);
     }
 
-    public void Dispose() => stream.Dispose();
+    public void Dispose()
+    {
+        // The name goes first: between the two a look sees a held log that is not ours, waits, and looks again.
+        lock (HeldHere) HeldHere.Remove(Path.GetFullPath(CaseDirectory));
+        stream.Dispose();
+    }
 }
