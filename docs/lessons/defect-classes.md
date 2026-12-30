@@ -4421,7 +4421,8 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Recurrence (2026-12-30).** CI run `52710124758` (`windows-latest`) failed `HeldAwakeDuringARun` on a correct
   build: the bit was still on 250 ms after the run. The settle time covered a late answer, not another holder. That
   another program held the bit there is Inferred, because nothing recorded who did. A second process that takes a
-  display request during the check gives the same failure, word for word, in both checks (Verified).
+  display request during the check reproduces the CI message in the pipeline check. The repeated check fails on
+  its own machine-wide assertion (Verified).
 - **Rule.** A check of our own release never asserts that a state of the whole machine is off. Prove the release on our
   own request. Assert the machine's state only in the direction that another program cannot break: on, while we hold it.
 - **Sweep (2026-12-30).** A text search of `tests` for native calls, process lists, ports, free disk space and the
@@ -4430,8 +4431,9 @@ checks every retained size against its log and matches each trace mesh to its wa
   has a related form: it asserts that the real run root did not change, so a run of the app during the suite makes it red.
 - **Prevent.** `StayAwake.Held` counts the requests that this process holds. The pipeline check asserts none before the
   run, one during the solve and none after it; the repeated check keeps its proof on the handle. A bit that stays on
-  after the release prints a `NOTE` line. The pipeline check no longer skips when another program holds the display,
-  because its proof does not depend on that program.
+  after the release prints a `NOTE` line. The pipeline check can prove release from its own count while another
+  program holds the display. On cycle 2 the repeated check clears a display request on its own handle before disposal
+  to verify which kind of request it held.
 
 ## 2026-12-22 · AVALONIA-COMPOSITION-TORN-RENDER-SNAPSHOT
 

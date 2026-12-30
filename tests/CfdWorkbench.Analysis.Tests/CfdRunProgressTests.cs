@@ -45,6 +45,7 @@ internal static class CfdRunProgressTests
                 // tight back-to-back cycles on loaded headless VMs; observe it once with a bounded
                 // settle while proving synchronous per-handle release on every cycle below.
                 if (cycle == 1 && observeDisplay) Equal(true, WaitDisplayRequired(true), "cycle 1 held");
+                if (cycle == 2) Equal(true, PowerClearRequest(handle.DangerousGetHandle(), 0), "cycle 2 held no display request");
                 hold.Dispose();
                 Equal(false, PowerClearRequest(handle.DangerousGetHandle(), 0), $"cycle {cycle} still had a display request");
                 if (cycle == 1 && observeDisplay) NoteIfStillRequired("StayAwake_Dispose_ClearsImmediately_AndIsIdempotent");
