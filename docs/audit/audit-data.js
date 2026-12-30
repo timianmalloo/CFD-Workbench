@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T08:16:02Z",
+  "generated": "2026-12-30T09:46:37Z",
   "audit": [
     {
       "actor": null,
@@ -59324,6 +59324,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T07:54:05Z",
       "duration_seconds": 1317.0
+    },
+    {
+      "id": "al-01MB35GBPJ5CJ1SGYD0EDS48C8",
+      "shortname": "cn-r2-council-consent-and-rows",
+      "datetime": "2026-12-30T09:46:37Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/cn-r2-council-consent-and-rows into main",
+      "summary": "Rulings 397 D2, 399 D3, 402 D4 and 410 D6: the constant leaves the consent id, the consent fact and both previews, the consent card shows the UTF-8 size of the packet that Show packet reveals, the payload label of the guided assistant shows the byte count alone, and the council spec, the architecture, an amendment of ADR-0020 and criterion GAI-08b say that a request has no size limit; a scan keeps a byte limit assigned to a max...Bytes member out, proved on a planted one; a provider that refuses a request as too large is named as the one that refused it, with its code and the measured bytes, sent once; wing explain reads a stored size refusal that lacks its numbers as Not recorded; every cavitation screen row says why it is a screen and a wing with no suction value is checked as ruled out; every speed of the five benchmark briefs finds its stored row and a report stored by older code reads not recorded; the suction of each real-compute row is measured at 200, 400 and 800 panels (400 less 200 is at most 2.94 %, and 400 panels are not converged) recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "The human asked for no limit on a council request; the consent text promised 32,768 bytes that the engine never applied",
+      "done_when": "Privacy, AI Systems, hydrodynamics, CFD and Data lenses read it without a veto (the panel rows also by a Grok read that the CFD lens confirmed), the reader of record passes the fix round with four planted faults red at their named assertions, the lent line of Ruling 410 passes the path check, and the full ring passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T09:24:44Z",
+      "duration_seconds": 1313.0
     }
   ],
   "changes": [
