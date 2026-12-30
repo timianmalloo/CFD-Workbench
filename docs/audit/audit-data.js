@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T17:34:28Z",
+  "generated": "2026-12-30T18:31:20Z",
   "audit": [
     {
       "actor": null,
@@ -60000,6 +60000,26 @@ window.AUDIT_DATA = {
       "actor": null,
       "artifacts": [
         "src/CfdWorkbench.Analysis/WingDesign/WingRoundingCheck.cs"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "tier": "T2",
+      "fan_out": 0
+    },
+    {
+      "id": "al-01MB43H4FHNMHJDMX8Y3347CZR",
+      "shortname": "cn-r4-reader-fixes",
+      "datetime": "2026-12-30T18:31:20Z",
+      "session": "cn-r4",
+      "prompt": "The two last fixes of the CN r4 request reader, red first, then the hand-over",
+      "summary": "Whole speed lists, every number accounted for, a radius for each edge. Receipt in the handoff folder.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "src/CfdWorkbench.Analysis/WingDesign/WingRequestReader.cs"
       ],
       "tags": [],
       "outcome": "success",
