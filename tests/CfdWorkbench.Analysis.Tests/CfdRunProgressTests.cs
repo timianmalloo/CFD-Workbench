@@ -197,8 +197,8 @@ internal static class CfdRunProgressTests
             new CfdCasePipelineService(session, substrate).ExecuteAsync(CfdRunPipelineTests.BuildSampleModel(session), BackendCapability.OpenFoamEsiV2512)
                 .GetAwaiter().GetResult();
             Equal(1, during?.Held, "requests of ours while the run solves");
-            Equal(true, during?.Display, "the display is required while the run solves");
             Equal(0, StayAwake.Held, "requests of ours once the run has ended");
+            Equal(true, during?.Display, "the display is required while the run solves");
             NoteIfStillRequired("StayAwake_DisplayRequired_WhileARunIsGoing_ReleasedAfter");
         }
         finally { Directory.Delete(root, recursive: true); }
