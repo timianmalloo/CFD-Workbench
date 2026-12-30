@@ -1188,8 +1188,11 @@ public static class StudioDesktopTests
         var narrative = studio.LatestNarrative ?? throw new InvalidOperationException("LatestNarrative was null after /verdict.");
         if (string.IsNullOrWhiteSpace(narrative.DesignIntentRecap))
             throw new InvalidOperationException("Verdict missing Part 1 Original Intent.");
-        if (!narrative.GoalEvaluations.Any(g => g.LocalValueDisplay is not null && g.CfdValueDisplay is not null && g.DiscrepancyDisplay is not null))
-            throw new InvalidOperationException("Verdict missing side-by-side Local vs 3D CFD + delta evaluation row.");
+        // The wide strips of this wing are above the Reynolds range at the Studio's fixed speed: the local side says so, beside its point, and there is no delta.
+        var glide = narrative.GoalEvaluations.Single(g => g.GoalName == "Glide efficiency (L/D)");
+        if (glide.CfdValueDisplay is null || glide.DiscrepancyDisplay is not null || glide.LocalValueDisplay is not { } localGlide ||
+            !System.Text.RegularExpressions.Regex.IsMatch(localGlide, @"^Not assessed: a part of the wing has no section drag, because .+ \(\d+\.\d kn, [+-]\d+\.\d°, \d+ °C water\)$"))
+            throw new InvalidOperationException($"The verdict puts the local L/D beside the 3D one, or says why it is not assessed: {glide}");
         if (narrative.ProposedNextActions.Count == 0)
             throw new InvalidOperationException("Verdict missing Part 3 Proposed Next Actions.");
 

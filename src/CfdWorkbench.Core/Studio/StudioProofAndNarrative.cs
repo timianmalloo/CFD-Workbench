@@ -135,7 +135,9 @@ public sealed record StudioNarrativeInput(
     double? ShearReversalEtaEnd = null,
     IReadOnlyList<FlowHotspotPin>? HotspotPins = null,
     double? CfdSpeedKnots = null,
-    double? CfdAlphaDeg = null);
+    double? CfdAlphaDeg = null,
+    string? LocalPoint = null,
+    string? LocalDragNotAssessed = null);
 
 /// <summary>
 /// Deterministic Tier-0 3-part assessment narrative builder (<c>Design Intent → Qualitative &amp; Quantitative Fit/Gap →
@@ -187,17 +189,20 @@ public static class StudioNarrativeBuilder
             rows.Add(new StudioGoalEvaluationRow("Cavitation ceiling", targetDisp, localDisp, cfdDisp, deltaDisp, qual, status));
         }
 
-        if (input.LocalGlideLd is not null || input.CfdGlideLd is not null)
+        bool hasGlide = input.LocalGlideLd is not null || input.CfdGlideLd is not null;
+        if (hasGlide || input.LocalDragNotAssessed is not null)
         {
-            string? localDisp = input.LocalGlideLd is { } lg ? string.Create(CultureInfo.InvariantCulture, $"{lg:0.0}") : null;
+            string? localDisp = (input.LocalGlideLd is { } lg ? string.Create(CultureInfo.InvariantCulture, $"{lg:0.0}") : input.LocalDragNotAssessed) is { } said
+                ? said + (input.LocalPoint is { } point ? $" ({point})" : "") : null;
             string? cfdDisp = input.CfdGlideLd is { } cg ? string.Create(CultureInfo.InvariantCulture, $"{cg:0.0}") : null;
             string? deltaDisp = (input.CfdGlideLd is { } cg2 && input.LocalGlideLd is { } lg2)
                 ? string.Create(CultureInfo.InvariantCulture, $"{cg2 - lg2:+0.0;-0.0;0.0}")
                 : null;
-            string qual = input.HasShearReversal
+            string qual = !hasGlide ? "Awaiting a drag for the whole wing." // COPY-1957
+                : input.HasShearReversal
                 ? "Strong cruising efficiency, with minor outer-tip drag penalty from local trailing-edge shear reversal."
                 : "High cruise lift-to-drag ratio supporting sustained glide between swells.";
-            rows.Add(new StudioGoalEvaluationRow("Glide efficiency (L/D)", "High glide", localDisp, cfdDisp, deltaDisp, qual, "Met"));
+            rows.Add(new StudioGoalEvaluationRow("Glide efficiency (L/D)", "High glide", localDisp, cfdDisp, deltaDisp, qual, hasGlide ? "Met" : "Pending"));
         }
 
         double? targetTakeoffKn = ResolveObjectiveKnots(input.FoilReq, "takeoff_speed")

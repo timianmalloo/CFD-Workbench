@@ -60,6 +60,8 @@ public sealed record StudioLocalEvaluation(
     double? TakeoffKnots = null)
 {
     public double? TotalDragNewtons { get; init; }
+    /// <summary>Why there is no total drag and no lift-to-drag ratio; null when both are there.</summary>
+    public string? DragNotAssessed { get; init; }
     public double? LoadNewtons { get; init; }
     public WaterRecord? Water { get; init; }
 }
@@ -309,13 +311,10 @@ public sealed class StudioOrchestrator
 
         double? cdN2 = ComputeTotalCd(strips, inducedDragN, area, qDyn, useNcrit4: false);
         double? cdN4 = ComputeTotalCd(strips, inducedDragN, area, qDyn, useNcrit4: true);
-        double? totalCd = (cdN2, cdN4) switch
-        {
-            ({ } a, { } b) => 0.5 * (a + b),
-            ({ } a, null) => a,
-            (null, { } b) => b,
-            _ => null
-        };
+        double? totalCd = 0.5 * (cdN2 + cdN4);
+        // The words hold no count of strips: a count in a text that grounds a reply would support other numbers (V-26).
+        string? dragNotAssessed = totalCd is not null ? null : "Not assessed: a part of the wing has no section drag, because " + // COPY-1955
+            Labels.FindReason(strips.SelectMany(s => new[] { s.CdNcrit2, s.CdNcrit4 }).FirstOrDefault(v => v.Value is null)?.UnavailableReason ?? "the drag could not be computed");
         double? glideLd = totalCd is { } cdv && cdv > 1e-6 && cl > 0 ? cl / cdv : null;
 
         double? localCpMin = sectionTier.Cavitation.CpMin;
@@ -365,6 +364,7 @@ public sealed class StudioOrchestrator
             TotalCd: totalCd, GlideLd: glideLd, MinCp: localCpMin, VCritKnots: localVCritKnots, TakeoffKnots: localTakeoffKnots)
         {
             TotalDragNewtons = totalCd * qDyn * area,
+            DragNotAssessed = dragNotAssessed,
             LoadNewtons = statedLoadN,
             Water = water
         };
@@ -394,20 +394,27 @@ public sealed class StudioOrchestrator
             null, "Local estimate · induced drag only");
     }
 
+    /// <summary>The point and the water that a local estimate was made for.</summary>
+    public static string LocalPoint(StudioLocalEvaluation local)
+    {
+        ArgumentNullException.ThrowIfNull(local);
+        return string.Create(CultureInfo.InvariantCulture, $"{local.SpeedMps / DisciplinePresets.KnotsToMps:0.0} kn, {local.AlphaDeg:+0.0;-0.0;0.0}°") + // COPY-1956
+            (local.Water is { } water ? string.Create(CultureInfo.InvariantCulture, $", {water.TemperatureC:0.#} °C water") : "");
+    }
+
+    /// <summary>The wing's drag coefficient, or null when any strip has no section drag: a sum over the rest reads too low.</summary>
     private static double? ComputeTotalCd(IReadOnlyList<StripLoad> strips, double inducedDragN, double sRef, double qDyn, bool useNcrit4)
     {
         if (sRef <= 1e-9 || qDyn <= 1e-9 || strips.Count == 0) return null;
         double profileDragN = 0.0;
-        int valid = 0;
         foreach (var s in strips)
         {
             double? cdStrip = useNcrit4 ? s.CdNcrit4.Value : s.CdNcrit2.Value;
-            if (cdStrip is null || !double.IsFinite(cdStrip.Value)) continue;
+            if (cdStrip is null || !double.IsFinite(cdStrip.Value)) return null;
             double width = (s.YHigh is { } yh && s.YLow is { } yl) ? Math.Abs(yh - yl) : (sRef / Math.Max(1, strips.Count) / Math.Max(1e-6, s.Chord));
             profileDragN += qDyn * s.Chord * width * cdStrip.Value;
-            valid++;
         }
-        return valid == 0 ? null : (inducedDragN + profileDragN) / (qDyn * sRef);
+        return (inducedDragN + profileDragN) / (qDyn * sRef);
     }
 
     /// <summary>Thin-airfoil zero-lift angle α_L0 = −(1/π)∫(dz/dx)(cos θ − 1) dθ of one section, from its analytic camber slope.</summary>
@@ -710,7 +717,9 @@ public sealed class StudioOrchestrator
             ShearReversalEtaEnd: reversed.Count > 0 ? reversed.Max(s => s.Eta) : null,
             HotspotPins: flow?.HotspotPins,
             CfdSpeedKnots: flow?.Provenance.SpeedMps / DisciplinePresets.KnotsToMps,
-            CfdAlphaDeg: flow?.Provenance.AlphaDeg);
+            CfdAlphaDeg: flow?.Provenance.AlphaDeg,
+            LocalPoint: beside is null ? null : LocalPoint(beside),
+            LocalDragNotAssessed: beside?.DragNotAssessed);
 
         static StudioLocalEvaluation? SamePoint(StudioLocalEvaluation? at, FlowArtifactBundle flow) =>
             at is not null && at.SurfaceHash == flow.Provenance.SurfaceHash && Math.Abs(at.SpeedMps / flow.Provenance.SpeedMps - 1) < 0.002 &&

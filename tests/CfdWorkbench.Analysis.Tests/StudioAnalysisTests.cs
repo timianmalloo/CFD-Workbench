@@ -21,6 +21,8 @@ internal static class StudioAnalysisTests
 {
     private const double HalfSpan = 0.4;
     private const double Speed = 10.0;
+    /// <summary>The local estimate's speed: every strip of the fixture wing is inside the Reynolds range of the section data here, and not at <see cref="Speed"/>.</summary>
+    private const double LocalSpeed = 6.0;
     private const double Rho = 1025.0;
     private const double Pv = 1700.0;
     private const double Depth = 0.5;
@@ -55,6 +57,7 @@ internal static class StudioAnalysisTests
         Check("Studio_Orchestrator_ByokLoopbackWithholdsANumberThatOnlyACountOfTargetsHolds", OrchestratorByokCountIsNoEvidence);
         Check("Studio_Orchestrator_ByokLoopbackTakesALineStartNumberForAnOrdinalOnlyInAList", OrchestratorByokOrdinalOnlyInAList);
         Check("Studio_Numerals_ALeadingPointIsANumber_ReadOnce", NumeralWithALeadingPoint);
+        Check("Studio_LocalEstimate_AStripWithoutSectionDrag_GivesNoTotalAndNoLiftToDrag_AndSaysWhy", LocalDragNeedsEveryStrip);
         Check("Studio_Orchestrator_ByokLoopbackPassesGroundedProse", OrchestratorByokGrounded);
         Check("Studio_Orchestrator_OfflineWithoutKeyUsesGroundedNarrative", OrchestratorOffline);
         Check("Studio_Architecture_AnalysisNeverReferencesEditExecutorOrSession", ArchitectureNoEditExecutor);
@@ -470,17 +473,18 @@ internal static class StudioAnalysisTests
         {
             byte[] foil = Foil();
             var flow = FlowArtifactExtractor.Extract(Request(dir) with { SurfaceHash = FoilSource.Parse(foil).SurfaceHash!, AlphaDeg = 5, WaterPvPa = WaterTable.At(20, OperatingPoints.SaltSalinityGPerKg).Pv });
+            flow = flow with { Provenance = flow.Provenance with { SpeedMps = LocalSpeed } };
             var local = Local();   // 3 degrees
             var apart = StudioOrchestrator.BuildNarrativeInput(local, flow, FoilReq(), "r1");
             Must(apart.CfdGlideLd is not null && apart.LocalGlideLd is null, "two angles are not compared");
-            Must(apart.CfdVCritKnots is null && apart.LocalVCritKnots == local.VCritKnots, "a 19-knot run does not answer for a 25-knot ceiling");
+            Must(apart.CfdVCritKnots is null && apart.LocalVCritKnots == local.VCritKnots, "a 12-knot run does not answer for a 25-knot ceiling");
             var beside = StudioOrchestrator.EvaluateAt(foil, flow.Provenance);
-            Must(beside.AlphaDeg == 5 && beside.SpeedMps == Speed, "the estimate is at the flow's point");
-            Equal(StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(foil, "r1", Speed, 5, Rho) { DepthRefMeters = Depth, WaterTempC = 20 }).GlideLd!.Value.ToString("0.0000", CultureInfo.InvariantCulture),
+            Must(beside.AlphaDeg == 5 && beside.SpeedMps == LocalSpeed, "the estimate is at the flow's point");
+            Equal(StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(foil, "r1", LocalSpeed, 5, Rho) { DepthRefMeters = Depth, WaterTempC = 20 }).GlideLd!.Value.ToString("0.0000", CultureInfo.InvariantCulture),
                 beside.GlideLd!.Value.ToString("0.0000", CultureInfo.InvariantCulture), "in the flow's water");
             var together = StudioOrchestrator.BuildNarrativeInput(local, flow, FoilReq(), "r1", beside);
             Equal(beside.GlideLd, together.LocalGlideLd, "the same point is compared");
-            Must(StudioNarrativeBuilder.BuildNarrative(together).QualitativeAndQuantitativeSummary.Contains("at 19.4 kn and 5.0 deg", StringComparison.Ordinal), "and the point is named");
+            Must(StudioNarrativeBuilder.BuildNarrative(together).QualitativeAndQuantitativeSummary.Contains("at 11.7 kn and 5.0 deg", StringComparison.Ordinal), "and the point is named");
             var fast = flow with { Provenance = flow.Provenance with { SpeedMps = 25 * DisciplinePresets.KnotsToMps } };
             Equal(flow.MinVCritKnots, StudioOrchestrator.BuildNarrativeInput(local, fast, FoilReq(), "r1").CfdVCritKnots, "a run at the ceiling speed answers for it");
         }
@@ -1065,7 +1069,7 @@ internal static class StudioAnalysisTests
     }
 
     private static readonly Lazy<StudioLocalEvaluation> CachedLocal = new(() =>
-        StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(Foil(), "r1", Speed, 3.0, Rho) { FoilReq = FoilReq() }));
+        StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(Foil(), "r1", LocalSpeed, 3.0, Rho) { FoilReq = FoilReq() }));
 
     private static StudioLocalEvaluation Local() => CachedLocal.Value;
 
@@ -1081,7 +1085,7 @@ internal static class StudioAnalysisTests
         Near(Math.Pow(2 * local.HalfSpanMeters, 2) / local.AreaSquareMeters, local.AspectRatio, 1e-12, "aspect ratio is b^2 / S");
         Near(0.0, local.ZeroLiftAlphaDeg, 1e-6, "symmetric untwisted section has zero zero-lift angle");
         Must(local.Cl is > 0.15 and < 0.45, "VLM Cl at 3 deg is physical, got " + local.Cl.ToString("G6", CultureInfo.InvariantCulture));
-        Near(0.5 * Rho * Speed * Speed * local.AreaSquareMeters * local.Cl, local.LiftNewtons, 1e-6, "lift force");
+        Near(0.5 * Rho * LocalSpeed * LocalSpeed * local.AreaSquareMeters * local.Cl, local.LiftNewtons, 1e-6, "lift force");
         Must(local.TotalCd is > 0.005 and < 0.10, "viscous total Cd populated");
         Must(local.GlideLd is > 5.0 and < 60.0, "viscous wing L/D populated");
         Must(local.MinCp is < 0, "local panel MinCp populated");
@@ -1089,7 +1093,7 @@ internal static class StudioAnalysisTests
         Must(local.TakeoffKnots is > 5.0 and < 25.0, "local takeoff speed populated when rider mass is set");
 
         // Honest unavailability when depth and rider mass are omitted.
-        var bare = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(foil, "r1", Speed, 3.0, Rho));
+        var bare = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(foil, "r1", LocalSpeed, 3.0, Rho));
         Must(bare.VCritKnots is null, "no depth => local V_crit stays null");
         Must(bare.TakeoffKnots is null, "no load => local takeoff stays null");
 
@@ -1107,7 +1111,7 @@ internal static class StudioAnalysisTests
     private static void OrchestratorWashoutAndDiscrepancy()
     {
         var baseline = Local();
-        var washedOut = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(Foil(tipTwistDeg: -2.0), "r2", Speed, 3.0, Rho) { FoilReq = FoilReq() });
+        var washedOut = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(Foil(tipTwistDeg: -2.0), "r2", LocalSpeed, 3.0, Rho) { FoilReq = FoilReq() });
         Must(washedOut.Cl < baseline.Cl - 0.02, "nose-down tip washout reduces local 3D VLM Cl");
         Must(washedOut.LiftNewtons < baseline.LiftNewtons, "washout reduces lift at fixed alpha");
         Must(washedOut.ZeroLiftAlphaDeg > baseline.ZeroLiftAlphaDeg + 0.3, "washout shifts effective zero-lift angle positive");
@@ -1342,6 +1346,26 @@ internal static class StudioAnalysisTests
         Must(first.SequenceEqual([".5", "-.5", "0.5", "3.5", null]) && studio == ".5 -.5 0.5 3.5",
             $"each number is read once: the assistant's validator [{string.Join(",", first.Select(f => f ?? "none"))}], the Studio's check [{studio}]");
         Must(StudioOrchestrator.FindUngroundedNumerals("It moves .5 mm.", [new("tip deflection", 0.5, "mm", "test")], "").Count == 0, "the ledger's 0.5 supports .5");
+    }
+
+    /// <summary>A drag total over a part of the wing reads too low: one strip without a section drag gives no total, and every text says so.</summary>
+    private static void LocalDragNeedsEveryStrip()
+    {
+        // The Studio's own fixed point in warm water: the wide strips are above the Reynolds range of the section data.
+        var local = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(Foil(), "r1", 12.86, 2.5, 1026.02) { WaterTempC = 22, DepthRefMeters = 0.45 });
+        var full = StudioOrchestrator.EvaluateLocal(new StudioLocalRequest(Foil(), "r1", 6.0, 2.5, 1026.02) { WaterTempC = 22, DepthRefMeters = 0.45 });
+        const string why = "Not assessed: a part of the wing has no section drag, because Re is outside the polar's range";
+        Must(local.TotalCd is null && local.GlideLd is null && local.TotalDragNewtons is null, $"no total over a part of the wing: Cd {local.TotalCd}, L/D {local.GlideLd}, drag {local.TotalDragNewtons} N");
+        Must(full.TotalCd is > 0 && full.GlideLd is > 0 && full.DragNotAssessed is null, $"every strip has a section drag at 6 m/s: {full.DragNotAssessed}");
+        Equal(why, local.DragNotAssessed, "the estimate says why");
+        var narrative = StudioNarrativeBuilder.BuildNarrative(StudioOrchestrator.BuildNarrativeInput(local, null, null, "r1"));
+        var row = narrative.GoalEvaluations.Single(r => r.GoalName == "Glide efficiency (L/D)");
+        Must(row.LocalValueDisplay == why + " (25.0 kn, +2.5°, 22 °C water)" && row.Status == "Pending" && narrative.FullPlainText.Contains(why, StringComparison.Ordinal), $"the goal row says so and is not met: {row}");
+        var held = StudioNarrativeBuilder.BuildNarrative(StudioOrchestrator.BuildNarrativeInput(full, null, null, "r1")).GoalEvaluations.Single(r => r.GoalName == "Glide efficiency (L/D)");
+        Must(held.LocalValueDisplay == string.Create(CultureInfo.InvariantCulture, $"{full.GlideLd:0.0} (11.7 kn, +2.5°, 22 °C water)"), "a value stands beside its speed, angle and water: " + held.LocalValueDisplay);
+        var preview = LocalFlowBundleSynthesizer.Synthesize(Foil(), "r1", local.SurfaceHash, 25.0, 2.5, water: local.Water);
+        Must(preview.Cl is not null && preview.Cd is null && preview.SpanForceVectors!.Any(f => double.IsNaN(f.DragPerMeterN)) && preview.SpanForceVectors!.All(f => f.LocalCd is not 0),
+            $"the local 3D preview has no total drag either: Cd {preview.Cd}");
     }
 
     private static void OrchestratorByokGrounded()

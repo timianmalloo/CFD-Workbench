@@ -99,15 +99,14 @@ public static class LocalFlowBundleSynthesizer
         double clWing = totalLiftN / Math.Max(1.0, q * reference.SRef);
 
         double inducedDragN = lattice.Forces.Sum(f => f.Fx * Math.Cos(alphaRad) + f.Fz * Math.Sin(alphaRad));
-        double profileDragN = 0.0;
+        double? profileDragN = 0.0;
         foreach (var s in strips)
         {
-            double cd = s.CdNcrit4.Value ?? s.CdNcrit2.Value ?? 0.0085;
+            double? cd = s.CdNcrit4.Value ?? s.CdNcrit2.Value; // one strip without a section drag: no total
             double dy = (s.YHigh.HasValue && s.YLow.HasValue) ? Math.Abs(s.YHigh.Value - s.YLow.Value) : (reference.BRef / Math.Max(4, strips.Count));
             profileDragN += q * s.Chord * dy * cd;
         }
-        double totalDragN = Math.Max(0.1, Math.Abs(inducedDragN) + profileDragN);
-        double cdWing = totalDragN / Math.Max(1.0, q * reference.SRef);
+        double? cdWing = (Math.Abs(inducedDragN) + profileDragN) / Math.Max(1.0, q * reference.SRef);
 
         var (tipMode, halfSpanM) = Placement.TipOf(foilDslBytes);
         _ = tipMode;
@@ -582,7 +581,8 @@ public static class LocalFlowBundleSynthesizer
 
             double liftN = -s.Fx * sinA + s.Fz * cosA;
             double indDragN = Math.Max(0.0, s.Fx * cosA + s.Fz * sinA);
-            double cdProf = s.CdNcrit4.Value ?? s.CdNcrit2.Value ?? 0.0085;
+            double? sectionCd = s.CdNcrit4.Value ?? s.CdNcrit2.Value;
+            double cdProf = sectionCd ?? 0.0;
             double profDragN = q * s.Chord * dy * cdProf;
             double totalStripDragN = indDragN + profDragN;
 
@@ -591,7 +591,7 @@ public static class LocalFlowBundleSynthesizer
             double localCd = totalStripDragN / Math.Max(1e-3, q * s.Chord * dy);
 
             // Lift acts perpendicular to freestream (-sinA, 0, cosA); Drag acts along freestream (cosA, 0, sinA)
-            list.Add(new FlowSpanForceVector3D(
+            var force = new FlowSpanForceVector3D(
                 Eta: s.Eta,
                 X: qx,
                 Y: s.Y,
@@ -605,7 +605,8 @@ public static class LocalFlowBundleSynthesizer
                 LiftPerMeterN: liftPerM,
                 DragPerMeterN: dragPerM,
                 LocalCl: s.ClLocal,
-                LocalCd: localCd));
+                LocalCd: localCd);
+            list.Add(sectionCd is null ? LiveGpu.LiveGpuEstimate.LiftOnly(force) : force);
         }
         return list;
     }

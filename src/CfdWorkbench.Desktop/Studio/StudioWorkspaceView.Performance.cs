@@ -140,10 +140,10 @@ public sealed partial class StudioWorkspaceView
         if (command.FocusText.Length > 0) lines.Add(SanitizeUserText(command.FocusText));
         if (latestLocalEval is { } local)
         {
-            string drag = local.TotalDragNewtons is { } d ? ForceText(d) : "not recorded";
+            string drag = local.TotalDragNewtons is { } d ? ForceText(d) : local.DragNotAssessed ?? "not recorded";
             string takeoff = local.TakeoffKnots is { } t ? KnotText(t) : "not recorded";
             string margin = local.VCritKnots is { } v && input.TopSpeedKnots is { } top ? KnotText(v - top) : "not recorded";
-            lines.Add($"Accepted foil at {SpeedText(local.SpeedMps)} · Lift {ForceText(local.LiftNewtons)} · Drag {drag}");
+            lines.Add($"Accepted foil at {SpeedText(local.SpeedMps)} ({StudioOrchestrator.LocalPoint(local)}) · Lift {ForceText(local.LiftNewtons)} · Drag {drag}");
             lines.Add($"Takeoff {takeoff} · Cavitation margin at target top speed {margin}");
             lines.Add(FormattableString.Invariant($"AR {local.AspectRatio:0.##} · span {local.SpanMeters * 1000:0} mm"));
         }

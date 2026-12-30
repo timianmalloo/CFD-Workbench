@@ -5779,7 +5779,7 @@ public sealed partial class StudioWorkspaceView : UserControl
 
             SliceMetricsText.Text = latestLocalEval is { } local
                 ? string.Create(CultureInfo.InvariantCulture,
-                    $"Local wing: span {local.SpanMeters * 1000.0:0} mm · Cl {local.Cl:0.00} · AR {local.AspectRatio:0.00}")
+                    $"Local wing: span {local.SpanMeters * 1000.0:0} mm · Cl {local.Cl:0.00} ({StudioOrchestrator.LocalPoint(local)}) · AR {local.AspectRatio:0.00}")
                 : "No section slice data loaded.";
             return;
         }
@@ -6503,8 +6503,8 @@ public sealed partial class StudioWorkspaceView : UserControl
         }
         else if (latestLocalEval is { } loc)
         {
-            AddKeyValueRow(TableComparisonRows, "Local lift coefficient Cl", string.Create(CultureInfo.InvariantCulture, $"{loc.Cl:0.000}"));
-            AddKeyValueRow(TableComparisonRows, "Local glide ratio L/D", loc.GlideLd is { } ld ? string.Create(CultureInfo.InvariantCulture, $"{ld:0.0}") : "Pending");
+            AddKeyValueRow(TableComparisonRows, "Local lift coefficient Cl", string.Create(CultureInfo.InvariantCulture, $"{loc.Cl:0.000} ({StudioOrchestrator.LocalPoint(loc)})"));
+            AddKeyValueRow(TableComparisonRows, "Local glide ratio L/D", (loc.GlideLd is { } ld ? string.Create(CultureInfo.InvariantCulture, $"{ld:0.0}") : loc.DragNotAssessed ?? "Pending") + $" ({StudioOrchestrator.LocalPoint(loc)})");
             AddKeyValueRow(TableComparisonRows, "3D CFD result", "Not run yet");
         }
         else
