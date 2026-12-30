@@ -397,24 +397,31 @@ The last two are not limits here. They are looked at because the brief drops a v
 
 **What the surfaces do not say.** A displacement along the normal that is common to the points and the certificate and that starts behind the nose is not found by the inverse. The certificate finds it when it is in the points alone.
 
-### Step 0: how it is built
+### Step 0 as built
 
-Planned, not built. It waits for `8w/cn-full-grammar` on main. The code was read at `110e6350`.
+**One gate for a brief.** `StudioWorkspaceView.CheckBrief` makes every check on a copy: the water, `WingRequestReader.Read` and `WingBriefCompiler.Compile`. Words, document, stored version and numbers change only after it. It stands before each writer: the command, the free text, the answer to a first question, the answer to an edit question, the other goal of the Studio, and the answer and the other goal of the Notebook. Words that are added to the earlier ones are read together with them too. A line of chat that holds no brief value passes and is no brief.
 
-**One gate for a brief.** `WaterRefusal` is called at seven places before the words are adopted. Its place is taken by one function that makes every check of the brief: the water, `WingRequestReader.Read`, and `WingBriefCompiler.Compile` on a copy. Words, document, stored version and numbers change only after it. The seven places are the command, the free text, the answer to a first question, the answer to an edit question, the other goal of the Studio, and the answer and the other goal of the Notebook.
+**One reading of the numbers.** `WingBriefWords.Read` gives the document and the numbers of one text. The document takes its span, tip, area and aspect ratio from `WingRequestReader`, and the extractor gets the text with its decimal commas settled.
 
-**One reading of the numbers.** The brief takes its speeds and limits from `WingRequestReader`. Today `StudioBriefExtractor` and a pattern in `DeriveDefaultWingSpeeds` read them a second time: the pattern keeps three speeds at most, and the extractor has no decimal comma, so its own patterns take 5 kg out of "6,5 kg" (from the source).
+**Speeds.** Every stated speed is computed. Two get their middle, one gets the preset ends beside it, none gets the preset. Each of those reads "added by Workbench". `BracketSteadyTrim` and the raised taper are gone.
 
-**The receipt.** Each stated value stands in a line that starts with "Stated", with the words as typed and what was done with them: used, used as a limit with the derived value beside it, or not used. A speed that was not typed reads "added by Workbench". A speed at which a quantity has no data reads "not assessed" with the cause.
+**A brief by flags** takes what it does not name from the standing words. Before, it took the preset speeds and the preset load.
+
+**The receipt.** A line `Stated "<words>": <what became of it>` stands for each value that the recipe does not use exactly as typed. A value without a line was used as typed. A speed outside the checked Reynolds range reads "drag not assessed" with the cause.
+
+**What it costs the recipe.** A stated 20 kn on a root of 115 mm in 22 °C water has no drag data. The recipe loop screens at that speed now and can refuse all of its wings, where it cut the speed before. The recipe workflow is out of scope of this round.
+
+**An old project** (point 6) reopens with the words that stood last, by their time: a brief that was accepted, or typed words that would be adopted as one.
 
 | Check | Fails when |
 |---|---|
 | `WingBrief_NothingStatedChangesInSilence` | over the test prompt and ten made briefs, a stated value differs in the compiled brief, the packet or the stored document and no "Stated" line names it |
 | `WingBrief_AddedSpeedIsMarked`, `WingBrief_NotAssessedSpeedNamesItsCause`, `WingBrief_LowTaperStays` | the test prompt at 22 °C is not computed at 10, 15 (added) and 20 kn, a missing value has no cause, or 3 % of the root becomes 28 % |
 | `WingBrief_RefusedBriefChangesNothing_*`, one for each path, and `_restart` | a brief that passes the water and fails a later limit changes words, numbers, document or stored version |
+| `WingBrief_OldProjectTakesTheLastWords`, `_command` | a project from before the words were stored reopens with older words |
 | `WingRecipe_DeclaredEdgeIsNoPass` | the thickness that was asked for reads "Verified", or the council row compares it with the floor |
 
-**Checks of today that hold the old rule** and change with it, by Rulings 417 and 420 D5: `StudioWing_Water_TopSpeedCut_FollowsTheWater` (16 and 19 kn in place of 20), `StudioWing_Water_FirstSpeed_FollowsTheDensity` (11.5 kn in place of 9), the line on the taper of 0.28 in the grill check, and "Verified" in `WingDesign_MultiSectionSeeder_3And4StationAndDeduplicatesProfiles`.
+**Checks that held the old rule** and changed with it, by Rulings 417 D2 and D9 and 420 D5: `StudioWing_Water_TopSpeedCut_FollowsTheWater` (now `StudioWing_Water_DragCoverage_FollowsTheWater`), `StudioWing_Water_FirstSpeed_FollowsTheDensity` (now `StudioWing_Water_FirstLift_FollowsTheDensity`), the line on the taper of 0.28 in the grill check, and "Verified" in `WingDesign_MultiSectionSeeder_3And4StationAndDeduplicatesProfiles`.
 
 ### Seams
 

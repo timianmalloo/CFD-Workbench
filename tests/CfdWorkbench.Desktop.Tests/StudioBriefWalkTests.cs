@@ -101,6 +101,7 @@ public static class StudioBriefWalkTests
                 StudioDesktopTests.WaitIdle(controller, studio);
                 if (studio.GetLogicalDescendants().OfType<CouncilConsentCard>().SingleOrDefault() is not { } card) { wrong.Add($"{name}: no consent is asked"); return; }
                 card.ShowPacketButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, card.ShowPacketButton));
+                StudioDesktopTests.WaitIdle(controller, studio);
                 string packetText = card.PacketPreviewBox.Text!;
                 using var packet = JsonDocument.Parse(packetText);
                 var fields = packet.RootElement.GetProperty("brief");
