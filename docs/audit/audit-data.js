@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T04:48:55Z",
+  "generated": "2026-12-30T06:03:23Z",
   "audit": [
     {
       "actor": null,
@@ -59243,6 +59243,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T04:46:59Z",
       "duration_seconds": 116.0
+    },
+    {
+      "id": "al-01MB2RQK00Q9YGGXVDXEMQKQKH",
+      "shortname": "ms-r2-determinant-and-pins",
+      "datetime": "2026-12-30T06:03:23Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/ms-r2-determinant-and-pins into main",
+      "summary": "Ruling 388 D7, Ruling 385 H-12 and Ruling 409 D3: the 3x3x3 determinant of the structured wing mesh has a formula and an opt-in measurement, and every pinned and published mesh is measured (all are under the floor of 0.15 that the spec states, in under 0.05 percent of their cells; the floor is measured and not applied, and no limit and no node moves); a pin row cannot be renewed under an unchanged revision; harvest takes the identity of a case from the folder's own record, written with LF on every system; open cells in the wording of v2512 are counted and the advice follows the row that failed; a missing y+ row reads not recorded; a cut wedge outside the core's first column stops the measurement; the first count of the 32-wing survey is asserted; four pins are new and have not run in CI recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A mesh quality number that is measured and not assumed, pins that a reader sees when they change, and messages that say what failed",
+      "done_when": "The CFD lens clears it without a veto after one fix round and a text micro-round, the reader of record passes it with seven mutations red, a Grok read was confirmed row by row, and the full ring passes on the merged tree",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T05:42:22Z",
+      "duration_seconds": 1261.0
     }
   ],
   "changes": [
