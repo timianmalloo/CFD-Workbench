@@ -2,7 +2,7 @@
 """Statistics of the sourced front-wing table, and the test of the AI estimates against it.
 
     py -3.15 front-wing-stats.py              counts, medians and quartiles by class; stated values that disagree
-    py -3.15 front-wing-stats.py --near       wings like a 115 mm root chord, span under 950 mm, about 800 cm2
+    py -3.15 front-wing-stats.py --near       root over mean chord by class and brand, and where 115 mm at 800 cm2 stands
     py -3.15 front-wing-stats.py --claims     the web summary's ranges against the sourced wings
     py -3.15 front-wing-stats.py --estimates  how far the AI estimates are from the sourced values
     py -3.15 front-wing-stats.py --self-test  the refusals fire
@@ -65,7 +65,7 @@ def derive(row):
     return {"name": f"{row['brand']} {row['model']} {row['size']}", "brand": row["brand"], "ar": ar, "area": area, "span": span,
             "root chord mm": root, "mean chord mm": mean, "thickness mm": thickness,
             "thickness % of root chord": 100 * thickness / root if thickness and root else None,
-            "root over mean chord": root / mean if root else None}
+            "root over mean chord": root / mean if root else None, "chord is inferred": row["note"].startswith("Inferred")}
 
 
 def counted(rows):
@@ -106,17 +106,29 @@ def report(rows):
 
 
 def near(rows):
-    wings = [w for w in counted(rows) if w["root chord mm"]]
-    for title, chosen in (
-            ("area 700 to 900 cm2, span under 950 mm", [w for w in wings if w["area"] and 700 <= w["area"] <= 900 and w["span"] < 950]),
-            ("area 700 to 900 cm2, AR 10 to 12.5", [w for w in wings if w["area"] and 700 <= w["area"] <= 900 and 10 <= w["ar"] <= 12.5]),
-            ("AR 10 to 12, any area", [w for w in wings if 10 <= w["ar"] <= 12])):
-        chords = [w["root chord mm"] for w in chosen]
-        print(f"\n{title}\n  {summary(chords)}\n  under 115 mm: {sum(c < 115 for c in chords)}, equal: {sum(c == 115 for c in chords)}, "
-              f"over: {sum(c > 115 for c in chords)}")
-        for wing in sorted(chosen, key=lambda w: w["root chord mm"]):
-            print(f"    {wing['name']:38} AR {wing['ar']:5.2f}  {format(wing['area'], '5.0f') if wing['area'] else '    -'} cm2  span {wing['span']:5.0f}  "
-                  f"root {wing['root chord mm']:5.1f}  root/mean {wing['root over mean chord']:.2f}")
+    """Root over mean chord takes size and aspect ratio out; first show whether the ratio moves, then compare."""
+    wings = [w for w in counted(rows) if w["root over mean chord"]]
+    ratio = [w["root over mean chord"] for w in wings]
+    print("Root over mean chord, by class")
+    for title, low, high in CLASSES:
+        print(f"  {title:16} {summary([w['root over mean chord'] for w in wings if low <= w['ar'] < high])}")
+    print("by brand")
+    for brand in sorted({w["brand"] for w in wings}):
+        print(f"  {brand:16} {summary([w['root over mean chord'] for w in wings if w['brand'] == brand])}")
+    print(f"all\n  {'':16} {summary(ratio)}")
+    print(f"without the rows whose root chord is an inferred reading\n  {'':16} "
+          f"{summary([w['root over mean chord'] for w in wings if not w['chord is inferred']])}")
+    print(f"rank correlation of the ratio with aspect ratio: {statistics.correlation([w['ar'] for w in wings], ratio, method='ranked'):+.2f}")
+    print("\nA root chord of 115 mm with 800 cm2")
+    for span in (950, 900, 850):
+        value = 115 * span / 80000
+        print(f"  span {span} mm: AR {span**2 / 80000:.1f}, mean chord {80000 / span:.1f} mm, root over mean {value:.2f}; "
+              f"{sum(r < value for r in ratio)} of {len(ratio)} wings are lower")
+    share = [(w["thickness % of root chord"], w["brand"]) for w in wings if w["thickness % of root chord"]]
+    over = [brand for value, brand in share if value > 12]
+    others = [value for value, brand in share if brand != "Sabfoil"]
+    print(f"\nThickness over 12 % of root chord: {len(over)} of {len(share)}, of which Sabfoil {over.count('Sabfoil')}; "
+          f"other brands {min(others):.2f} to {max(others):.2f} % (n {len(others)}); least of all {min(share)[0]:.2f} %")
 
 
 def claims(rows):

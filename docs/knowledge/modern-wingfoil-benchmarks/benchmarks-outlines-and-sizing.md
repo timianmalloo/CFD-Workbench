@@ -24,7 +24,7 @@ summary: >-
 
 All dimensional rows below are compiled from public manufacturer specification sheets (**`Verified` public macro dimensions**; thickness ratios marked **`Inferred`** where manufacturers publish qualitative profile class rather than exact millimeter thickness).
 
-> **Check of 2026-12-30:** no source was found for any `t/c` value in these tables, so every one keeps its `Inferred` label. They are also low. All 44 production wings with a published thickness are at 9.8 % of the root chord or more, and the nine with `AR` 11 and more are at 10.4 % to 13.4 %. Those 44 are other brands (Sabfoil 35, AK 5, GONG 4), so this does not disprove the values; it says not to lean on them. See [front-wing-measurements.md](front-wing-measurements.md).
+> **Check of 2026-12-30:** no source was found for any `t/c` value in these tables, so every one keeps its `Inferred` label. Five of the eight root values are below every published value of three other brands, which start at 9.8 % of the root chord. Those 44 are other brands (Sabfoil 35, AK 5, GONG 4), so this does not disprove the values; it says not to lean on them. See [front-wing-measurements.md](front-wing-measurements.md).
 
 ### 1.1 KT Foiling (`Solus`, `Atlas`, `Nomad` — Kane de Wilde / Jason Diffin)
 

@@ -11,7 +11,7 @@ links:
   - { to: proposal-council-designer-intent, rel: relates-to }
 review-by: "2027-03-30"
 summary: >-
-  Show the designer, and the council, how a root chord compares with sourced production wings of a like aspect ratio. Context
+  Show the designer, and the council, how root over mean chord compares with sourced production wings. Context
   with a count and a date, never a limit, a score or a warning. Start with root chord in the editor and leave thickness out for now.
 ---
 
@@ -25,10 +25,10 @@ summary: >-
 
 One muted line beside the root chord, shown while that row has focus:
 
-> Root chord 115 mm. Of 18 production wings with AR 10 to 12, half lie between 112 and 137 mm. Sources, December 2026.
+> Root chord 115 mm is 1.37 times the mean chord. Of 102 production wings, half lie between 1.26 and 1.39. Sources, December 2026.
 
 - "Sources" opens the list of those wings with their links.
-- Under five like wings, it says "3 production wings with AR ... : 100, 105, 118 mm" and gives no range. With none, it shows nothing.
+- It compares the ratio and not millimetres, because the ratio takes size and aspect ratio out. A like area or a like aspect ratio alone picks unlike wings.
 - No colour, icon, percentile or word such as "typical", "normal" or "outside". It never enters the findings list.
 
 **Where:** the row of `RootChordInput` in `Panes/PropertiesPane.axaml`. The numbers come from a small reader in `CfdWorkbench.Core/WingDesign`, beside `WingfoilOutlineCatalog`.
@@ -36,7 +36,7 @@ The CSV would ship as an embedded resource, as `CatalogData` does. **Size** (`In
 
 ## (b) For the council
 
-One entry in the packet: the band, the count, the quartiles, the date and the brands. A model may cite it. No gate, score or veto reads it.
+One entry in the packet: the quartiles of root over mean chord, the count, the date and the brands. **No median, and nothing in millimetres.** A model may cite it. No gate, score or veto reads it.
 
 **Where:** `CouncilContextPacketBuilder.Build`, as its own field and **not** inside `wingfoilBenchmarks`. The OPEN prompt tells the models to *use* `wingfoilBenchmarks.sizingPrior`. A fact placed there would become an instruction.
 **Size** (`Inferred`): about 40 lines with tests, and a new packet format version.
@@ -53,7 +53,7 @@ A median next to an input invites a designer to move to it, and a model to choos
 ## What would show that it helps
 
 - **Editor:** show it to three designers. Each can say what the line means, and none reads it as a limit. If one changes a chord only to come inside the range, the line has failed.
-- **Council:** run the same brief with and without the fact. If the spread of root chords across the candidates shrinks, the fact pulls, and it comes out.
+- **Council:** run the same brief with and without the fact. If the spread of the ratio across the candidates shrinks, or their mean drifts toward 1.32, the fact pulls, and it comes out.
 
 ## What it must not carry
 

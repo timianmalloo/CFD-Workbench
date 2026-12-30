@@ -42,23 +42,33 @@ The class is an aspect-ratio band, computed from area and span. Values are media
   root (`Inferred`). If a maker measures over the raised centre where the fuselage joins, the section itself is thinner than the number says.
 - **Some Sabfoil wings are sold twice** under two names with nearly the same numbers (the Balz Mueller and Blackbird lines). They count as two.
 - **Fliteboard wings are for e-foils.** They carry a motor and a heavier board, and they are 11 of the 20 wings in the lowest class.
+- **Areas are of two kinds.** Of the AXIS wings, 18 have an actual area and 18 a projected one, which is about 2 % smaller. The other makers do not say which they give.
+- **"Chord" is read as root chord for 13 wings** (`Inferred`): AK Tracer, Cabrinha Prestige and Cabrinha Domani print only "Chord". Without them the ratio's quartiles are 1.26 to 1.37 (89 wings).
+- **The eight AXIS Surge rows are counted, and no second reader has opened them.** They come from one retailer.
 - Sources: 53 rows are a maker's own page; 28 are AXIS's own table, shown as an image by a retailer; the rest are retailers and one third party.
 
-## A root chord of 115 mm, span under 950 mm, area near 800 cm²
+## A root chord of 115 mm, area 800 cm², span under 950 mm
 
-- **Among wings of 700 to 900 cm² with a span under 950 mm, 115 mm is short.** There are 18. Their median is 133.5 mm, 16 are longer, one is equal, and one
-  is shorter (Sabfoil Razor Pro 825, 112 mm).
-- **One wing has almost these numbers:** Sabfoil Blackbird Razor 847, 784 cm², 847 mm, root chord 115 mm, thickness 16 mm, AR 9.2.
-- **Among wings with AR 10 to 12 of any area, it is ordinary.** There are 18. The median is 120 mm, and 5 are shorter.
-- 800 cm² over 950 mm gives AR 11.3 and a mean chord of 84 mm. The root would be 1.37 times the mean, inside the wide range of 1.18 to 1.75.
-- Few wings sit close by: with an area of 700 to 900 cm² and AR 10 to 12.5 there are three (100, 105 and 118 mm). That is too few for a quartile.
+Compare the ratio of root chord to mean chord. The mean chord is area over span, so the ratio takes size and aspect ratio out.
+
+| Span | AR | Mean chord | Root over mean chord | Wings with a lower ratio |
+|---:|---:|---:|---:|---:|
+| 950 mm | 11.3 | 84.2 mm | 1.37 | 72 of 102 |
+| 900 mm | 10.1 | 88.9 mm | 1.29 | 40 of 102 |
+| 850 mm | 9.0 | 94.1 mm | 1.22 | 2 of 102 |
+
+**It is ordinary.** Half of the 102 wings lie between 1.26 and 1.39. Under a span of about 880 mm the ratio falls below that range.
+
+- **The 102 may be pooled over aspect ratio.** The median is 1.32 in all three classes, and the rank correlation with AR is -0.02.
+- **The ratio does differ by brand:** the medians run from 1.25 (Sabfoil) to 1.41 (Cabrinha). No page gives a taper, so the ratio cannot be tested against taper. It is itself a measure of how the outline tapers.
+- **Withdrawn:** an earlier version called 115 mm "short for its size". It compared this wing with wings of like area but AR 5.7 to 10, and so it compared aspect ratios.
 
 ## What a designer can learn
 
 1. **Root chord follows area and span through one steady ratio.** The root is about 1.32 times the mean chord in every class. Half of the wings lie between 1.26 and 1.39.
    Choose area and span, and the usual root chord is nearly fixed. A ratio far from this is a choice of taper, not a mistake.
-2. **Percentages do not fall much with aspect ratio; millimetres do.** In this sample the slender wings are thinner in mm because their chord is shorter. They are not
-   clearly thinner in percent. This rests on 9 slender wings, 8 of them Sabfoil, so it is a hint and not a rule.
+2. **Thickness: one maker's habit, and a floor.** Sabfoil's maximum thickness is a median 12.4 % of its root chord (35 wings). No published value is under 9.8 %.
+   A market figure, a trend with aspect ratio, or the t/c of a section cannot be taken from this table.
 3. **One maker held thickness while it grew span.** Sabfoil Leviathan Pro 1060, 1160 and 1260 are all 14 mm, on root chords of 110, 115 and 120 mm.
 
 ## What this must not be used for
@@ -66,6 +76,8 @@ The class is an aspect-ratio band, computed from area and span. Values are media
 - Not a limit, a score, a warning or a gate. A wing outside the range is not wrong.
 - Not evidence of performance, strength or stiffness. The table holds no load, layup or test.
 - Not a target. The median is what is sold by the makers who publish.
+- Not matched to a rider, a speed or a material. A band mixes e-foil, surf and race wings. The table holds no rider mass, speed or carbon grade, and these set the area, the chord
+  Reynolds number and the needed thickness.
 - Not a section. Maximum thickness says nothing of its position, the camber or the nose.
 
 ## What is not published
@@ -88,9 +100,9 @@ The same page prints a "Mast Chord" and a "Mast Thickness". Those are the mast, 
 | Claim | Finding |
 |---|---|
 | Mean root chord about 145 mm | **Near.** The mean here is 139 mm (102 wings). |
-| Mean thickness about 12 % and 16 mm | **Held in this sample:** 12.1 % and 16.6 mm (44 wings, mostly Sabfoil). |
+| Mean thickness about 12 % and 16 mm | **Could not be told for the market.** Sabfoil 12.4 % (35); two other brands 10.4 to 12.1 % (9). |
 | AR 11 and more: root 80 to 115 mm | **Partly.** 16 of 29 are inside; 13 are longer, up to 173 mm. |
-| AR 11 and more: 8.5 to 10.5 % and 9 to 12 mm | **Did not hold.** 7 of 9 are thicker in percent, and 8 of 9 in mm. |
+| AR 11 and more: 8.5 to 10.5 % and 9 to 12 mm | **Could not be told for the market.** 7 of 9 are thicker in percent and 8 of 9 in mm, but 8 of the 9 are Sabfoil. |
 | AR 7.5 to 10.5: root 115 to 155 mm | **Partly.** 24 of 50 inside, 11 under, 15 over. |
 | AR 7.5 to 10.5: 10.5 to 13 % and 12 to 18 mm | **Partly.** Percent: 12 of 27 inside. Mm: 18 of 27 inside. |
 | AR 4.5 to 7: root 165 to 250 mm | **Mostly.** 9 of 13 inside, 4 under. |
