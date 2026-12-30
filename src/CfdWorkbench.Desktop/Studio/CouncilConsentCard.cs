@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -94,6 +95,7 @@ internal sealed class CouncilConsentCard : Border
         {
             Name = "CouncilConsentSummaryText",
             Text = StudioCopy.CouncilConsentBody(
+                Encoding.UTF8.GetByteCount(consent.Packet.CanonicalText),
                 consent.Seats.Count,
                 consent.MaxLogicalCalls,
                 consent.MaxPhysicalRequests,
@@ -395,6 +397,7 @@ internal sealed class CouncilConsentCard : Border
 
                     int tokens = rebound.Seats.Count > 0 ? rebound.Seats.Max(s => s.PerRequestMaxTokens) : 8_192;
                     SummaryControl.Text = StudioCopy.CouncilConsentBody(
+                        Encoding.UTF8.GetByteCount(rebound.Packet.CanonicalText),
                         rebound.Seats.Count,
                         rebound.MaxLogicalCalls,
                         rebound.MaxPhysicalRequests,

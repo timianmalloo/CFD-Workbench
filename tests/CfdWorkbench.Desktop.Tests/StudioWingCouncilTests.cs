@@ -300,7 +300,8 @@ public static class StudioWingCouncilTests
                 consentText.Contains("gemini-4-carbon", StringComparison.Ordinal) &&
                 consentText.Contains("10 model calls", StringComparison.Ordinal) &&
                 consentText.Contains("20 requests", StringComparison.Ordinal) &&
-                consentText.Contains("32,768 bytes", StringComparison.Ordinal) &&
+                consentText.Contains("The app sets no size limit.", StringComparison.Ordinal) &&
+                !consentText.Contains("32,768", StringComparison.Ordinal) &&
                 consentText.Contains("Packet hash b3:", StringComparison.Ordinal),
             $"Consent card missing UX-MRC-3 disclosures:\n{consentText}");
 
@@ -309,6 +310,8 @@ public static class StudioWingCouncilTests
         f.WaitIdle();
         Require(consentCard.PacketPreviewBox.IsVisible && consentCard.PacketPreviewBox.Text!.Contains("downwind", StringComparison.OrdinalIgnoreCase),
             "Show packet must reveal canonical packet preview.");
+        Require(consentText.Contains($"design packet of {System.Text.Encoding.UTF8.GetByteCount(consentCard.PacketPreviewBox.Text!).ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} bytes", StringComparison.Ordinal),
+            $"The consent does not show the UTF-8 size of the packet that Show packet reveals:\n{consentText}");
         Click(consentCard.ShowPacketButton);
         f.WaitIdle();
 
@@ -1287,6 +1290,8 @@ public static class StudioWingCouncilTests
             StudioDesktopTests.WaitIdle(controller, studio);
             Require(consentCard.PacketPreviewBox.IsVisible, "Clicking Show packet must reveal CouncilPacketPreviewBox.");
             string renderedPacket = consentCard.PacketPreviewBox.Text ?? "";
+            Require(CollectText(consentCard).Contains($"design packet of {System.Text.Encoding.UTF8.GetByteCount(consentCard.PacketPreviewBox.Text!).ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} bytes", StringComparison.Ordinal),
+                "The consent does not show the UTF-8 size of the real packet.");
 
             string[] verbatimClauses =
             [

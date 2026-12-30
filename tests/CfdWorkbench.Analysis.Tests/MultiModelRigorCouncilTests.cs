@@ -977,20 +977,11 @@ internal static class MultiModelRigorCouncilTests
     // out of every surface of the council. An output-token limit and a cell count may have the same digits: they are not sizes in bytes.
     private const string OldByteFigure = @"(?<![\d_]|\d,)32[,_]?768(?![\d_]|,\d)";
 
-    // Desktop lines that promise the limit and are still open, as (file, text on the line).
-    private static readonly (string File, string Text)[] OpenDesktopLines =
-    [
-        ("src/CfdWorkbench.Desktop/Studio/StudioCopy.cs", "// COPY-1785"),
-        ("DESIGN.md", "| COPY-1785 |"),
-        ("DESIGN.md", "| COPY-1815 |"),
-        ("tests/CfdWorkbench.Desktop.Tests/StudioWingCouncilTests.cs", "consentText.Contains(")
-    ];
-
     private static IEnumerable<string> FigureLines(string file, Func<string, bool> isFinding)
     {
         string[] lines = File.ReadAllLines(Path.Combine(StripFixtureTests.RepoRoot(), file));
         for (int i = 0; i < lines.Length; i++)
-            if (isFinding(lines[i]) && !OpenDesktopLines.Any(open => open.File == file && lines[i].Contains(open.Text, StringComparison.Ordinal)))
+            if (isFinding(lines[i]))
                 yield return $"{file}:{i + 1}: {lines[i].Trim()}";
     }
 
