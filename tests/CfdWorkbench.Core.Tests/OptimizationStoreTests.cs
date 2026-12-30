@@ -21,6 +21,26 @@ internal static class OptimizationStoreTests
         Check("OptimizationStore_SchemaGuards_RefuseSinglePointUnfrozenThicknessAndOverBudget", T_Opt01_SchemaGuards);
         Check("FoilSource_PatchControlValues_UpdatesOrdinatesCleanly", T_Opt04_PatchControlValues);
         Check("OptimizationStore_HandoffCandidate_UndoableAndVerifiesSurfaceHash", T_Opt07_HandoffAndTamper);
+        Check("OptimizationStore_LadderRung_NewValueWritten_StoredVlmCheckedStillOpensUnrewritten", T_Fr224_OldRungStillOpens);
+    }
+
+    /// <summary>FR-224. Fixtures/optimization/vlm-checked-rung.cfdw was written by the code at daec8a5d, when a search candidate was
+    /// stamped "vlm-checked". The reader still opens it, and saving it again keeps the stored value; the new value is admitted too.</summary>
+    private static void T_Fr224_OldRungStillOpens()
+    {
+        byte[] old = File.ReadAllBytes(Path.Combine(PlacementTests.RepoRoot(), "tests", "CfdWorkbench.Core.Tests", "Fixtures", "optimization", "vlm-checked-rung.cfdw"));
+        using var session = new AuthoringSession();
+        session.Reopen(old);
+        var stored = session.ReadOptimizations().Single();
+        Require(stored.Integrity == OptimizationIntegrity.Intact, $"the old file opens intact: {stored.Integrity}");
+        var cand = stored.Experiment.Candidates.Single();
+        Require(cand.LadderRung == "vlm-checked", $"with its stored rung: {cand.LadderRung}");
+        string saved = Encoding.UTF8.GetString(session.SaveImage());
+        Require(saved.Contains("\"vlm-checked\"", StringComparison.Ordinal) && !saved.Contains("\"vlm-strip-searched\"", StringComparison.Ordinal),
+            "the stored rung is not rewritten");
+        session.RecordOptimizationCandidates(stored.Experiment.Id, [cand with { LadderRung = "vlm-strip-searched" }]);
+        Require(session.ReadOptimizations().Single().Experiment.Candidates.Single().LadderRung == "vlm-strip-searched", "the new rung is admitted");
+        RequireContractError(() => session.RecordOptimizationCandidates(stored.Experiment.Id, [cand with { LadderRung = "cfd-checked" }]), "DOC-SCHEMA");
     }
 
     private static void T_Opt01_EmptyByteIdentical()
@@ -52,7 +72,7 @@ internal static class OptimizationStoreTests
         var chunks = OptimizationRecords.ChunkBytes(snap.Source);
         Require(chunks.All(c => c.Length <= 1024), "all Base64 chunks <= 1,024 chars");
         var cand = new OptimizationCandidate(
-            Guid.NewGuid().ToString("D"), 0, OptimizationRecords.LadderRungVlmChecked, "converged", 1,
+            Guid.NewGuid().ToString("D"), 0, OptimizationRecords.LadderRungVlmStripSearched, "converged", 1,
             snap.SurfaceHash, chunks, 1.0, 14.5, 1.2e-4, 0.0, "Eval #0 baseline");
         session.RecordOptimizationCandidates(exp.Id, [cand]);
 
@@ -159,7 +179,7 @@ internal static class OptimizationStoreTests
         session.RecordOptimizationEvaluation(exp.Id, eval0);
 
         string candId = Guid.NewGuid().ToString("D");
-        var cand = new OptimizationCandidate(candId, 0, OptimizationRecords.LadderRungVlmChecked, "converged", 1,
+        var cand = new OptimizationCandidate(candId, 0, OptimizationRecords.LadderRungVlmStripSearched, "converged", 1,
             mutatedParsed.SurfaceHash!, OptimizationRecords.ChunkBytes(mutatedBytes), 0.96, 15.0, 1.0e-4, -4.0, "Eval #0");
         session.RecordOptimizationCandidates(exp.Id, [cand]);
 
