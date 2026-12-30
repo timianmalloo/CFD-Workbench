@@ -109,7 +109,7 @@ join_ring_machine_sample() {
     awk -F '","' -v online="${JOIN_RING_CPUS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null)}" '
     { sub(/"?\r?$/, "") }
     /^"\(PDH/ {
-      columns = NF; machine_first = $2 ~ /\\Processor\(_Total\)\\/
+      columns = NF; machine_first = index($2, "Processor(_Total)") > 0
       for (i = 3; i <= NF; i++) {
         name[i] = $i; sub(/^[^(]*\(/, "", name[i]); sub(/\)\\.*$/, "", name[i]); sub(/#[0-9]+$/, "", name[i])
         gsub(/[^A-Za-z0-9._-]/, "_", name[i])
