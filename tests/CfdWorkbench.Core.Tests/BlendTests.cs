@@ -196,8 +196,7 @@ internal static class BlendTests
             {
                 var stations = Enumerable.Range(0, count - 1).Select(index => (0.9 * index / (count - 2), 0)).Append((1.0, 1)).ToArray();
                 var certificate = Geometry.Assess(Prepared(MadeFoil(sections, stations))).Certificate!;
-                Equal(QueryFeasibility.FixedOperations(count) - QueryFeasibility.FixedOperations(3),
-                    certificate.QueryFeasibility.RationalOperationsUpper - 488_210);
+                Equal(488_210L + 5L * Math.Max(0, count - 512), certificate.QueryFeasibility.RationalOperationsUpper);
                 long before = Rational.Operations;
                 _ = Geometry.PointAt(certificate, 0.95, 0.37, true);
                 return Rational.Operations - before;
