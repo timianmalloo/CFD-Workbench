@@ -200,7 +200,6 @@ public sealed partial class StudioWorkspaceView
         pendingGrillRootTcPercent = adjustment.RevisedRequest.TargetRootThicknessPercent;
         try
         {
-            RecordDecision("grill.apply", "applied", adjustment.WingSlashCommand, adjustment.SummaryLine, null);
             // The structured adjustment carries both total load and its components. Compile one load source only.
             var r = adjustment.RevisedRequest;
             var args = new StudioWingBriefArgs(NormalizeDisciplineForWingBrief(r.Discipline),
@@ -208,10 +207,15 @@ public sealed partial class StudioWorkspaceView
                 Taper: r.Taper);
             var command = new StudioSlashCommand.Wing(adjustment.WingSlashCommand, "run", args);
             var result = await ExecuteWingEndToEndLoopAsync(command, command.RawCommand, Stopwatch.StartNew());
+            RecordDecision("grill.apply", result.Succeeded ? "applied" : "refused", adjustment.WingSlashCommand, adjustment.SummaryLine, null);
             if (!result.Succeeded) card.ShowResidualOutcome(result.ReceiptLine);
             else if (IsCouncilConsentPending) card.ShowResidualOutcome("Review the council request to continue.");
         }
-        catch (ContractError error) { card.ShowResidualOutcome(SanitizeUserText(error.Reason ?? "Review the adjusted brief and try again.")); }
+        catch (ContractError error)
+        {
+            RecordDecision("grill.apply", "refused", adjustment.WingSlashCommand, adjustment.SummaryLine, null);
+            card.ShowResidualOutcome(SanitizeUserText(error.Reason ?? "Review the adjusted brief and try again."));
+        }
         finally
         {
             applyingInfeasibleGrillAdjustment = false;

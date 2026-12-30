@@ -7,7 +7,7 @@ namespace CfdWorkbench.Core.WingDesign;
 public interface IMultiModelRigorCouncil
 {
     Task<CouncilBatchConsent> PreviewAsync(WingDesignBrief brief, IReadOnlyList<CouncilSeatSpec> seats,
-        AssistantProviderKind coordinator, int seed, CancellationToken ct);
+        AssistantProviderKind coordinator, int seed, CouncilMode mode, CancellationToken ct);
     /// <summary>After execution starts, cancellation returns a sealed report retaining all completed
     /// stage facts and a terminal fact with outcome "cancelled".</summary>
     Task<WingCouncilReport> RunAsync(CouncilBatchConsent accepted, IProgress<CouncilProgressUpdate>? progress = null,
@@ -26,6 +26,24 @@ public sealed record CouncilProgressUpdate(
     IReadOnlyList<string> SeatStatuses,
     IReadOnlyList<AssistantProviderKind>? InFlightProviders = null,
     string? ConsoleLine = null);
+/// <summary>What a council works from. The person's surface chooses it; no engine, refusal or failure changes it (Ruling 413 D7).</summary>
+public enum CouncilMode
+{
+    /// <summary>The designer's own words, answered with full FoilDSL drafts that nothing promotes.</summary>
+    NativeSource,
+    /// <summary>The numbers of the brief alone, answered with recipes that the local screening measures.</summary>
+    StructuredOnly
+}
+
+public static class CouncilModes
+{
+    public static string Wire(this CouncilMode mode) => mode == CouncilMode.NativeSource ? "native-source" : "structured-only";
+
+    /// <summary>The mode of a request: the person's explicit structured-only choice, or else the words when there are any.</summary>
+    public static CouncilMode For(WingDesignBrief brief, bool structuredOnly) =>
+        structuredOnly || string.IsNullOrWhiteSpace(brief.RawUserPrompt) ? CouncilMode.StructuredOnly : CouncilMode.NativeSource;
+}
+
 public sealed record CouncilContextPacket(string CanonicalText, string PacketBlake3, string BriefBlake3, int Seed);
 public sealed record CouncilSeatSpec(AssistantProviderKind ProviderKind, string EndpointOrigin,
     FrontierModelId ModelId, string ReceiptId, DateTimeOffset EvaluatedAtUtc, int DailyRequestCap,
@@ -50,9 +68,10 @@ public sealed record CouncilSeatSpec(AssistantProviderKind ProviderKind, string 
 
 public sealed record CouncilBatchConsent(string ConsentId, CouncilContextPacket Packet,
     IReadOnlyList<CouncilSeatSpec> Seats, AssistantProviderKind CoordinatorProvider,
-    IReadOnlyDictionary<string, string> TemplateVersions, bool Accepted = false)
+    IReadOnlyDictionary<string, string> TemplateVersions, CouncilMode Mode, bool Accepted = false)
 {
     public int MaxLogicalCalls => 3 * Seats.Count + 1;
+    public bool UsesSourceReplies => Mode == CouncilMode.NativeSource;
     public int MaxPhysicalRequests => 2 * MaxLogicalCalls;
 }
 
@@ -80,6 +99,16 @@ public sealed record CouncilCandidateLedgerRow(string CandidateId, IReadOnlyList
 public sealed record CouncilSeatSnapshot(string SeatId, string ProviderKind, string EndpointOrigin, string ModelId,
     string ReceiptId, DateTimeOffset EvaluatedAtUtc, bool Coordinator, int DailyRequestCap, int DailyUsedUtc);
 public sealed record CouncilFact(string FactId, string Kind, string Stage, JsonElement Data);
+/// <summary>How far a native design review got. None of the three applies, promotes or solves anything.</summary>
+public enum CouncilReviewState { Failed, Partial, Complete }
+
+/// <param name="BelowQuorum">Failed although a model answered: fewer than two seats were left.</param>
+/// <param name="Missing">Each answer that a complete review needs and this one does not have.</param>
+/// <param name="Withheld">Each draft that the other models did not get to see: the privacy check took it out, or its blind
+/// copy would not have been exact. Such a review is never complete.</param>
+public sealed record CouncilReview(CouncilReviewState State, bool BelowQuorum, IReadOnlyList<(string SeatId, string Stage)> Missing,
+    IReadOnlyList<(string SeatId, string Stage)> Withheld);
+
 public sealed record WingCouncilReport(string RunId, string ConsentId, string PacketBlake3, string BriefBlake3,
     int Seed, IReadOnlyDictionary<string, string> Versions, IReadOnlyList<CouncilSeatSnapshot> Seats,
     IReadOnlyList<CouncilCandidateLedgerRow> Candidates, IReadOnlyList<CouncilFact> Facts,
@@ -99,7 +128,9 @@ public sealed record WingCouncilReport(string RunId, string ConsentId, string Pa
     public byte[] ToJsonBytes()
     {
         VerifyArtifacts();
-        return JsonSerializer.SerializeToUtf8Bytes(this, Wire);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(this, Wire);
+        if (bytes.Length > 4_194_304) throw new ContractError("WING-ARTIFACT-INVALID");
+        return bytes;
     }
 
     public static WingCouncilReport Read(ReadOnlySpan<byte> utf8)
@@ -127,6 +158,94 @@ public sealed record WingCouncilReport(string RunId, string ConsentId, string Pa
                 string.IsNullOrWhiteSpace(f.Kind)) || Facts.Select(f => f.FactId).Distinct().Count() != Facts.Count)
             throw new ContractError("WING-ARTIFACT-INVALID");
         foreach (var row in Candidates) row.VerifyAndDecodeFoilDsl();
+        if (Facts.Any(f => f.Kind is "model-answer" or "draft-assessment" || f.Kind == "terminal" &&
+                Text(f.Data, "outcome")?.StartsWith("Source", StringComparison.OrdinalIgnoreCase) == true) ||
+            Versions?.GetValueOrDefault("template.open") == SourceTemplate)
+            VerifySourceReview();
+        if (Versions?.TryGetValue("mode", out string? mode) == true && mode != (Versions.GetValueOrDefault("template.open") == SourceTemplate
+                ? CouncilMode.NativeSource : CouncilMode.StructuredOnly).Wire())
+            throw new ContractError("WING-ARTIFACT-INVALID");
+    }
+
+    private const string SourceTemplate = "council-source-open/1";
+
+    /// <summary>The stored mode. A report from before the mode was stored has one only where its opening template proves it
+    /// (that template was never used without the designer's words); otherwise null, which a reader shows as not recorded.</summary>
+    public CouncilMode? RecordedMode() =>
+        Versions.GetValueOrDefault("template.open") == SourceTemplate ? CouncilMode.NativeSource :
+        Versions.ContainsKey("mode") ? CouncilMode.StructuredOnly : null;
+
+    /// <summary>
+    /// The only place that decides the state of a native design review, from the accepted answers alone. The engine seals
+    /// this state and every reader verifies it (Ruling 413 D7). A refused, invalid or lost answer leaves no "model-answer"
+    /// fact, so it can never count. Failed: no opening answer, or fewer than two seats left. Complete: each seat answered the
+    /// three rounds and the coordinator, or its stand-in, closed. Everything else is Partial and names what is missing.
+    /// </summary>
+    public static CouncilReview ReviewOf(IReadOnlyList<CouncilSeatSnapshot> seats, IReadOnlyList<CouncilFact> facts)
+    {
+        var answered = facts.Where(f => f.Kind == "model-answer").Select(f => (Text(f.Data, "seat"), f.Stage)).ToHashSet();
+        var lost = facts.Where(f => f.Kind == "seat-unavailable").Select(f => Text(f.Data, "seat")).ToHashSet();
+        string closer = facts.Where(f => f is { Kind: "coordinator-succession", Stage: "converge" }).Select(f => Text(f.Data, "to"))
+            .LastOrDefault() ?? seats.First(s => s.Coordinator).SeatId;
+        var missing = new List<(string SeatId, string Stage)>();
+        foreach (var seat in seats)
+            foreach (string stage in (string[])["open", "collaborate", "disconfirm", "converge"])
+                if (stage == "converge" ? seat.SeatId == closer && !answered.Any(a => a.Stage == stage) : !answered.Contains((seat.SeatId, stage)))
+                    missing.Add((seat.SeatId, stage));
+        var withheld = facts.Where(f => f.Kind == "draft-withheld" || f.Kind == "model-answer" &&
+                f.Data.TryGetProperty("withheld", out var flag) && flag.ValueKind == JsonValueKind.True)
+            .Select(f => (SeatId: Text(f.Data, "seat")!, f.Stage)).ToArray();
+        bool opened = answered.Any(a => a.Stage == "open");
+        bool belowQuorum = opened && seats.Count(s => !lost.Contains(s.SeatId)) < 2;
+        return new(!opened || belowQuorum ? CouncilReviewState.Failed : missing.Count + withheld.Length > 0 ? CouncilReviewState.Partial : CouncilReviewState.Complete,
+            belowQuorum, missing, withheld);
+    }
+
+    private static string? Text(JsonElement d, string name) =>
+        d.ValueKind == JsonValueKind.Object && d.TryGetProperty(name, out var value) &&
+        value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private void VerifySourceReview()
+    {
+        static void Check(bool valid)
+        {
+            if (!valid) throw new ContractError("WING-ARTIFACT-INVALID");
+        }
+        Check(Candidates.Count == 0 && Versions?.GetValueOrDefault("template.open") == SourceTemplate);
+        Check(Facts.Count(f => f.Kind == "terminal") == 1);
+        var seen = new Dictionary<(string Stage, string Seat), string?>();
+        var measured = new HashSet<(string Stage, string Seat)>();
+        foreach (var fact in Facts)
+        {
+            var d = fact.Data;
+            if (fact.Kind == "terminal")
+                Check(Text(d, "pick") == null && Text(d, "runnerUp") == null &&
+                    (Text(d, "outcome") is "Cancelled" or "StoppedByRefusal" ||
+                     Text(d, "outcome") == "Source" + ReviewOf(Seats, Facts).State));
+            if (fact.Kind is not ("model-answer" or "draft-assessment" or "draft-withheld")) continue;
+            string? seat = Text(d, "seat");
+            Check(seat != null && Seats.Any(s => s.SeatId == seat));
+            var key = (fact.Stage, seat!);
+            if (fact.Kind == "draft-withheld")
+            {
+                Check(seen.TryGetValue(key, out string? kept) && kept != null);
+                continue;
+            }
+            if (fact.Kind == "draft-assessment")
+            {
+                Check(seen.TryGetValue(key, out string? source) && source != null &&
+                    source == Text(d, "sourceBlake3") && measured.Add(key));
+                continue;
+            }
+            var foil = Text(d, "foilDsl");
+            Check(foil != null && !string.IsNullOrWhiteSpace(Text(d, "answer")) &&
+                d.TryGetProperty("withheld", out var flag) && flag.ValueKind is JsonValueKind.True or JsonValueKind.False &&
+                (!flag.GetBoolean() || foil.Length == 0) &&
+                (fact.Stage is "open" or "collaborate" || fact.Stage is "disconfirm" or "converge" && foil.Length == 0));
+            string? digest = foil!.Length == 0 ? null : Identity.Blake3(System.Text.Encoding.UTF8.GetBytes(foil));
+            Check(Text(d, "sourceBlake3") == digest && seen.TryAdd(key, digest));
+        }
+        Check(seen.Keys.Count(k => k.Stage == "converge") <= 1);
     }
 }
 
