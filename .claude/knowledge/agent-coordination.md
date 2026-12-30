@@ -32,7 +32,7 @@ load: always
 
 ## CO16 — Protocol objects (§4, §4b)
 
-Ledger lines with a stable id and an HLC stamp; `coord` verbs in parentheses. **Session card** (`session start`; roles claimed, not granted) · **delegation contract** (`delegate`: the five parts plus budget, deadline, fallback) · **seam request** (`request add / ack / resolve / expire`: typed states, the ack pinned to a blob — P1) · **decision request / ruling** (`decide request` / `rule <n>` → `Ruling NN` in `docs/notes/rulings.md`) · **leader designation** (`leader`, CO-L) · **join state** (`conductor-join.py`, the fence) · **mail** (inbox files are the store, the doorbell the push — a count and a pointer, never a body; state-changing kinds dual-written to the ledger) · **board** (a read model over inboxes and ledger, never a store).
+Ledger lines with a stable id and an HLC stamp; `coord` verbs in parentheses. **Session card** (`session start`; roles claimed, not granted) · **delegation contract** (`delegate`: the five parts plus budget, deadline, fallback) · **seam request** (`request add / ack / resolve / expire`: typed states, the ack pinned to a blob — P1) · **decision request / ruling** (`decide request` / `rule <n>` → `Ruling NN` in the open volume of the ruling register; read one with `coord_rulings.py show <n>`) · **leader designation** (`leader`, CO-L) · **join state** (`conductor-join.py`, the fence) · **mail** (inbox files are the store, the doorbell the push — a count and a pointer, never a body; state-changing kinds dual-written to the ledger) · **board** (a read model over inboxes and ledger, never a store). <!-- repo-local deviation: the register has volumes (FR-291), Ruling 409 -->
 
 ## CO17 — Kick ladder
 

@@ -188,5 +188,120 @@ class NextNumber(Scratch):
             self.assertIn("COORD-RULING-REGISTER", out)
 
 
+class DrillAndSelfRead(Scratch):
+    """The resume drill reports the newest ruling over all volumes, and never the older one of a broken register."""
+
+    def latest(self):
+        drill = load("resume_drill_under_test", ROOT / "tools" / "coord-owner" / "resume_drill.py")
+        return drill.latest_ruling(str(self.root))
+
+    def test_newest_ruling_over_all_volumes_and_invalid_when_one_is_missing(self):
+        rulings.fixture(self.root, rulings.fixture_volume(1, 1, 2), rulings.fixture_volume(2, 3))
+        self.assertEqual({"state": "ok", "number": 3, "title": "title 3"}, self.latest())
+        for removed in (2, 1):
+            (self.root / rulings.volume_rel(removed)).unlink()
+            state = self.latest()
+            self.assertEqual("invalid", state["state"], state)
+            self.assertEqual("RULINGS-VOLUME-MISSING", state["code"], state)
+            self.assertNotIn("number", state)
+
+    def test_show_names_the_file_and_line(self):
+        rulings.fixture(self.root, rulings.fixture_volume(1, 1, 2), rulings.fixture_volume(2, 3))
+        code, out = run(sys.executable, SCRIPTS / "coord_rulings.py", "--root", self.root, "show", "3")
+        self.assertEqual(0, code, out)
+        self.assertIn("docs/notes/rulings-2.md:8", out)
+        self.assertIn("text of 3", out)
+
+
+class Rejoin(Scratch):
+    """RULINGS-REJOIN: split, three rulings, line citations into volume 2, rejoin; the bytes are those of a register
+    that was never split and each citation shows the same text."""
+
+    BEFORE = ("---\nid: rulings\ntitle: \"Rulings\"\nsummary: >-\n  The ruling register.\n  A second line of it.\n"
+              "---\n\n# Rulings\n")
+
+    def setUp(self):
+        super().setUp()
+        self.decide = load("coord_decide_under_test", SCRIPTS / "coord-decide.py")
+        self.register = self.root / rulings.REGISTER_REL
+        self.register.parent.mkdir(parents=True)
+
+    def commit(self, message):
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", message)
+
+    def split(self, filler="x" * 1048576):
+        """A register, the rotation of commit 5 as design section 9 describes it, and three rulings."""
+        git(self.root, "init", "-q", "-b", "main")
+        start = self.BEFORE + "\n### Ruling 1 — one\n\n" + filler + "\n"
+        self.register.write_bytes(start.encode("utf-8"))
+        unsplit = self.root / "unsplit.md"
+        unsplit.write_bytes(start.encode("utf-8"))
+        self.commit("register")
+        self.register.write_bytes(start.replace("id: rulings\n", "id: rulings-1\n").replace(
+            "  A second line of it.\n", "review-suggested: []\n").encode("utf-8"))
+        rulings.write_page(self.root, [rulings.Row(1, rulings.volume_rel(1), 1, None, "open", None, "")])
+        self.commit("rotate")
+        self.decide.open_next_volume(self.root, 2, "two", "text of two", "req-2", "owner", 0)
+        second = self.root / rulings.volume_rel(2)
+        self.decide.append_ruling(second, 3, "three", "text of three", "req-3", "owner", 0)
+        self.decide.append_ruling(second, 4, "four", "text of four\nand its next line", "req-4", "owner", 0)
+        for number, title, body in ((2, "two", "text of two"), (3, "three", "text of three"),
+                                    (4, "four", "text of four\nand its next line")):
+            self.decide.append_ruling(unsplit, number, title, body, "req-{}".format(number), "owner", 0)
+        self.expected = unsplit.read_bytes()
+        unsplit.unlink()
+        lines = second.read_text(encoding="utf-8").split("\n")
+        three, four = lines.index("text of three") + 1, lines.index("text of four") + 1
+        self.cited = [(three, three), (four, four + 1), (three, three), (four, four)]
+        self.plan = self.root / "docs" / "plan.md"
+        self.plan.write_text("See docs/notes/rulings-2.md:{0}, rulings-2.md:{1}-{2} and [it](notes/rulings-2.md:{0}, {1}).\n"
+                             "Volume 1 is at rulings.md:11; the frontmatter at rulings-2.md:2 is left.\n".format(
+                                 three, four, four + 1), encoding="utf-8", newline="\n")
+        self.commit("three rulings")
+
+    def test_rejoin_gives_the_unsplit_bytes_and_the_citations_show_the_same_text(self):
+        self.split()
+        old = (self.root / rulings.volume_rel(2)).read_text(encoding="utf-8").split("\n")
+        code, out = run(sys.executable, SCRIPTS / "coord_rulings.py", "--root", self.root, "rejoin")
+        self.assertEqual(0, code, out)
+        self.assertEqual(self.expected, self.register.read_bytes())
+        self.assertFalse((self.root / rulings.volume_rel(2)).exists())
+        self.assertFalse((self.root / rulings.PAGE_REL).exists())
+        self.assertIn("citations found 5, moved 4, left 1", out)
+        plan = self.plan.read_text(encoding="utf-8")
+        self.assertIn("rulings.md:11;", plan)
+        self.assertIn("rulings-2.md:2 is left", plan)
+        new = self.register.read_text(encoding="utf-8").split("\n")
+        found = rulings.re.findall(r"rulings\.md:(\d+(?:-\d+)?(?:, \d+)*)", plan.split("\n")[0])
+        places = [item.split("-") for match in found for item in match.split(", ")]
+        self.assertEqual([old[a - 1:b] for a, b in self.cited], [new[int(p[0]) - 1:int(p[-1])] for p in places])
+        code, out = run(sys.executable, SCRIPTS / "verify-ruling-citations.py", "--root", self.root)
+        self.assertEqual(0, code, out)
+        self.commit("rejoin")
+        git(self.root, "revert", "--no-edit", "HEAD")
+        self.assertEqual([1, 2, 3, 4], [r.number for r in rulings.rulings(self.root)])
+        self.assertTrue((self.root / rulings.volume_rel(2)).is_file())
+
+    def assert_refused_and_nothing_written(self, code):
+        with self.assertRaises(rulings.RegisterError) as caught:
+            rulings.rejoin(self.root)
+        self.assertEqual(code, caught.exception.code, caught.exception)
+        self.assertEqual("", git(self.root, "status", "--porcelain").strip())
+
+    def test_a_constant_off_by_one_stops_with_nothing_written(self):
+        self.split()
+        real = rulings.moved_by
+        rulings.moved_by = lambda *args: real(*args) + 1
+        try:
+            self.assert_refused_and_nothing_written("RULINGS-REJOIN")
+        finally:
+            rulings.moved_by = real
+
+    def test_rejoin_refuses_at_nine_tenths_of_the_limit(self):
+        self.split("x" * 3775000)
+        self.assert_refused_and_nothing_written("RULINGS-REJOIN-LIMIT")
+
+
 if __name__ == "__main__":
     unittest.main()

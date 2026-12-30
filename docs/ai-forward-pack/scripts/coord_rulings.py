@@ -8,12 +8,15 @@ docs/notes/rulings.md, and nothing is judged here: each reader keeps its own che
 
   coord_rulings.py [--root <repo>] has <n>     exit 0 n is a heading, 1 it is not, 4 the register cannot be read
   coord_rulings.py [--root <repo>] show <n>    the ruling, with its file and line (same exit statuses)
+  coord_rulings.py [--root <repo>] rejoin      one register again: the undo of the split after a new ruling (then
+                                               one commit). Exit 4, nothing written, when it cannot be exact.
   coord_rulings.py --self-test                 one planted tree for each refusal code
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import re
 import subprocess
 import sys
@@ -249,6 +252,109 @@ def changed_closed_rows(root: Path) -> List[str]:
     return defects
 
 
+# --- rejoin: the undo of the split (design section 10) ------------------------------------------
+
+ITEM = r"\d+(?:-\d+)?"
+LINE_CITATION = re.compile(r"(?<![\w-])((?:[\w./-]*/)?)rulings-(\d+)\.md:(" + ITEM + r"(?:(?:, ?| and )" + ITEM + r")*)")
+RECORDS = ("docs/audit/", ".agents/")  # records keep what they said; views (.html) and the index are derived
+
+
+def moved_by(lines_before: int, first_line: int) -> int:
+    """The constant of a volume: the blank line before its first ruling (line first_line - 1) lands after
+    lines_before lines."""
+    return lines_before - (first_line - 2)
+
+
+def _byte_limit() -> int:
+    spec = importlib.util.spec_from_file_location("docs_graph_for_rejoin", Path(__file__).with_name("docs-graph.py"))
+    graph = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = graph
+    spec.loader.exec_module(graph)
+    return graph.CONTEXT_LIMITS["fileBytes"]
+
+
+def _refuse(detail: str) -> "RegisterError":
+    return RegisterError("RULINGS-REJOIN", detail + " - nothing was written")
+
+
+def rejoin(root: Path) -> str:
+    """Puts the rulings of the later volumes behind volume 1, gives rulings.md the frontmatter it had before the
+    split, moves the line citations of the later volumes, and removes those files and the page."""
+    root = Path(root)
+    found = volumes(root)
+    if not (root / PAGE_REL).is_file():
+        raise _refuse("there is no register page, so there is nothing to join")
+    added = (_git(root, "log", "--diff-filter=A", "--format=%H", "-1", "--", PAGE_REL.as_posix()) or b"").strip()
+    before = _git(root, "show", "{}^:{}".format(added.decode("ascii"), REGISTER_REL.as_posix())) if added else None
+    if before is None or not HEADING_BYTES.search(before):
+        raise _refuse("git does not give the register from before the commit that added the page")
+    sources = [v.path.read_bytes() for v in found]
+    body_at = HEADING_BYTES.search(sources[0]).start()
+    head = before[:HEADING_BYTES.search(before).start()]
+    if head.count(b"\n") != sources[0][:body_at].count(b"\n"):
+        raise _refuse("the frontmatter from before the split has another number of lines: the citations of volume 1"
+                      " would move")
+    joined, offsets = head + sources[0][body_at:], {}
+    for volume, data in zip(found[1:], sources[1:]):
+        first = first_line_of(data)
+        offsets[volume.number] = (first - 1, moved_by(joined.count(b"\n"), first), data.split(b"\n"))
+        joined += data[HEADING_BYTES.search(data).start() - 1:]
+    if len(joined) * 10 >= _byte_limit() * 9:
+        raise RegisterError("RULINGS-REJOIN-LIMIT", "one register would have {} bytes, nine tenths of the limit or"
+                            " more - nothing was written".format(len(joined)))
+    if _blocks(sources) != _blocks([joined]):
+        raise _refuse("the joined register does not hold the same ruling blocks")
+    rewrites, counts = _moved_citations(root, {v.rel for v in found}, offsets, joined.split(b"\n"))
+    for path, data in rewrites.items():
+        path.write_bytes(data)
+    (root / REGISTER_REL).write_bytes(joined)
+    for gone in [v.path for v in found[1:]] + [root / PAGE_REL]:
+        gone.unlink()
+        gone.with_suffix(".html").unlink(missing_ok=True)
+    return ("rejoined {} volumes; citations found {}, moved {}, left {}\nNow: docs-graph.py derive, render-markdown.py"
+            " for each file that changed, verify-ruling-citations.py, check-docs.py, then one commit.".format(
+                len(found), *counts))
+
+
+def _moved_citations(root: Path, register: set, offsets: dict, new: List[bytes]):
+    """(path -> new bytes, [found, moved, left]). A cited place moves when every number of it is in the moved block;
+    the old text and the new text must then be equal. The text of a ruling is never edited."""
+    listed = _git(root, "ls-files", "-z")
+    if listed is None:
+        raise _refuse("git does not list the files that may cite a line")
+    rewrites, counts = {}, [0, 0, 0]
+    for rel in listed.decode("utf-8").split("\0"):
+        path = root / rel
+        if (not rel or rel.startswith(RECORDS) or rel.endswith((".html", "docs-index.js")) or not path.is_file()):
+            continue
+        data = path.read_bytes()
+        if b"rulings-" not in data:
+            continue
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+
+        def move(match: "re.Match[str]") -> str:
+            places = [[int(n) for n in item.split("-")] for item in re.findall(ITEM, match.group(3))]
+            counts[0] += len(places)
+            start, offset, old = offsets.get(int(match.group(2)), (None, 0, []))
+            if rel in register or start is None or not all(start <= p[0] <= p[-1] <= len(old) for p in places):
+                counts[2] += len(places)
+                return match.group(0)
+            for place in places:
+                if old[place[0] - 1:place[-1]] != new[place[0] + offset - 1:place[-1] + offset]:
+                    raise _refuse("{} cites {}: the text at the new place differs".format(rel, match.group(0)))
+            counts[1] += len(places)
+            return "{}rulings.md:{}".format(match.group(1), re.sub(r"\d+", lambda n: str(int(n.group(0)) + offset),
+                                                                   match.group(3)))
+
+        changed = LINE_CITATION.sub(move, text)
+        if changed != text:
+            rewrites[path] = changed.encode("utf-8")
+    return rewrites, counts
+
+
 # --- the command line -------------------------------------------------------------------------
 
 def cmd_find(root: Path, number: int, show: bool) -> int:
@@ -371,11 +477,19 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub = parser.add_subparsers(dest="cmd")
     for name in ("has", "show"):
         sub.add_parser(name).add_argument("number", type=int)
+    sub.add_parser("rejoin")
     args = parser.parse_args(argv)
     if args.self_test:
         return self_test()
     if not args.cmd:
         parser.error("a command is required")
+    if args.cmd == "rejoin":
+        try:
+            print(rejoin(Path(args.root)))
+        except (RegisterError, OSError) as exc:
+            print(exc, file=sys.stderr)
+            return 4
+        return 0
     return cmd_find(Path(args.root), args.number, args.cmd == "show")
 
 
