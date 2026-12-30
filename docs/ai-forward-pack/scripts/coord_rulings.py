@@ -211,8 +211,8 @@ def _git(root: Path, *args: str) -> Optional[bytes]:
 
 def _bases(root: Path) -> List[str]:
     """HEAD (an edit not yet committed), its parents (the main side of a join) and the fork point from main."""
-    # assume: these commits are "the branch's base" of the design, which leaves the way to find it open; confirm with
-    # the Owner. A change committed two or more commits back directly on main is not seen.
+    # Ruling 420 accepts these as the base of the design. Not seen: a change committed two or more commits back
+    # directly on main (FR-353 adds the last pushed head of main as a base).
     line = _git(root, "rev-list", "--parents", "-n", "1", "HEAD")
     if line is None:
         return []
@@ -229,8 +229,9 @@ def _blocks(files: List[bytes]) -> List[bytes]:
 
 
 def changed_closed_rows(root: Path) -> List[str]:
-    """One line for each base where a closed row changed and it is no `rejoin` or cut: those keep the ruling blocks of
-    the base, in order, as the first blocks of this tree. Known by content, never by a commit message."""
+    """One line for each base where a closed row changed and it is no `rejoin` or cut: those remove the row or change
+    its last ruling number, and keep the ruling blocks of the base, in order, as the first blocks of this tree. Known by
+    content, never by a commit message. Not seen: a change two or more commits back directly on main."""
     root = Path(root)
     page = root / PAGE_REL
     now = parse_page(page.read_text(encoding="utf-8", errors="replace")) if page.is_file() else []
@@ -240,15 +241,19 @@ def changed_closed_rows(root: Path) -> List[str]:
         if old is None:
             continue
         rows = parse_page(old.decode("utf-8", errors="replace").replace("\r\n", "\n"))
-        changed = [r.volume for r in rows if r.state == "closed" and r not in now]
+        changed = [r for r in rows if r.state == "closed" and r not in now]
         if not changed:
             continue
         before = [_git(root, "show", "{}:{}".format(base, r.file)) for r in rows]
         after = _blocks([v.path.read_bytes() for v in volumes(root)])
         kept = None not in before and after[:len(_blocks(before))] == _blocks(before)
-        if not kept:
-            defects.append("RULINGS-SEAL  the closed row of volume {} differs from the base {} and the rulings of that base"
-                           " are not the first rulings of this tree".format(changed[0], base[:8]))
+        lasts = {r.volume: r.last for r in now}
+        same_last = [r.volume for r in changed if r.volume in lasts and lasts[r.volume] == r.last]
+        if not kept or same_last:
+            defects.append("RULINGS-SEAL  the closed row of volume {} differs from the base {} and this is no rejoin or cut:"
+                           " {}".format((same_last or [changed[0].volume])[0], base[:8],
+                                        "the rulings of that base are not the first rulings of this tree" if not kept
+                                        else "the row stays with the same last ruling"))
     return defects
 
 
@@ -463,7 +468,22 @@ def self_test() -> int:
         if clean or not any(d.startswith("RULINGS-SEAL") for d in together):
             failures.append("a closed volume and its row changed together, against the base: got {} then {}".format(
                 clean, together))
-    total = len(cases) + len(seals) + 1
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        both(root)
+        for args in (("init", "-q"), ("add", "-A"), ("-c", "user.email=t@t", "-c", "user.name=t", "-c",
+                     "commit.gpgsign=false", "commit", "-qm", "base")):
+            subprocess.run(["git", "-C", tmp, *args], check=True, capture_output=True)
+        # A cut moves Ruling 2 into volume 2: the last number of the closed row changes.
+        fixture(root, fixture_volume(1, 1), fixture_volume(2, 2, 3))
+        cut = changed_closed_rows(root)
+        # The blocks stay; only the line of the first ruling moves, in the frontmatter and in the row.
+        fixture(root, fixture_volume(1, 1, 2).replace("review-suggested: []", "review-suggested:\n  - x"),
+                fixture_volume(2, 3))
+        moved = changed_closed_rows(root)
+        if cut or not any(d.startswith("RULINGS-SEAL") for d in moved):
+            failures.append("only the line of a closed row changed, against the base: got {} then {}".format(cut, moved))
+    total = len(cases) + len(seals) + 2
     for failure in failures:
         print("SELF-TEST FAIL " + failure)
     print("rulings register self-test: {} of {} cases as expected".format(total - len(failures), total))
