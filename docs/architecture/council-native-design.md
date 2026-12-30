@@ -52,53 +52,72 @@ Adding fields for every corner would still exclude the next grammar feature. Acc
 
 ## Round r4: authority from a draft to a wing
 
-**Proposed under Ruling 412 D3 and D4 and Ruling 413 D7.** This part adds no service, no store outside the project and no new kind of commit. It connects four things that exist: the goal-seek evaluator, the report facts, the project file and `AuthoringSession.CommitAssistantEdit`.
+**Proposed, second text.** Under Ruling 412 D3 and D4, Ruling 413 D7 and Ruling 417. This part connects things that exist: the lattice, drag and cavitation functions, the report facts, the project file and `AuthoringSession.CommitAssistantEdit`. It adds one optional list to the project.
 
 ### Grain and identity
 
 | Fact | One row is exactly one | Bound to | Stale when |
 |---|---|---|---|
-| Setup | council run | the approved text and the brief request, whose compiled digest must equal `BriefBlake3` of the report | never. It is the question that was asked |
-| Draft (`model-answer`) | accepted answer of one seat in one stage | the BLAKE3 of the exact UTF-8 source, its draft id, the draft ids it builds on | never. A changed byte is another draft |
-| Evaluation | draft and evaluator version, for one setup | source digest, surface hash, setup, evaluator version | another source, setup or evaluator version |
-| Review | reviewer seat and draft | the digest of the bytes that this reviewer received | never carried to a successor |
-| Stored report | sealed council run | the BLAKE3 of the report bytes | never. It is history |
-| Promotion (existing decision row) | promotion by the person | accepted id, surface hash, run id and draft id | not applicable |
+| Setup | council run | the exact approved UTF-8 text, the measured conditions, the typed and added speeds, the limit rows as read, and the versions of the brief compiler and of the limits reader. `setupBlake3` covers them all | never. It is the question that was asked |
+| Draft (`model-answer`) | accepted answer of one seat in one stage | the BLAKE3 of the exact source, its draft id, and the ids of all drafts that were sent to its writer | never. A changed byte is another draft |
+| Assessment | draft and evaluator version, for one setup | source digest, surface hash, `setupBlake3`, evaluator version | another source, setup or version |
+| Review | reviewer seat and draft | the digest of the source bytes in the decoded payload that this reviewer received, and `setupBlake3` | never carried to another draft |
+| Stored review | sealed council run | its own row digest | never. It is history |
+| Promotion (existing decision row) | promotion by the person | accepted id, surface hash, run id, draft id, digest of the report | not applicable |
 
-The evaluator version names the method, its settings hash and a constant for the rules around it. A golden check fails when a number moves and the constant does not.
+`BriefBlake3` leaves out the approved text (`WingBriefCompiler.cs:225-262`), so it cannot bind a limit. `setupBlake3` does. It enters the consent terms, each assessment, each review, the preview and the commit.
+
+The evaluator version names the lattice method and its settings hash, the panel and drag methods, `TipCornerMath.RuleId`, and a constant for the rules around them. A golden check fails when a number moves and the version does not.
 
 Eligibility and the state of a limit are derived at each read and never stored. Ratios, margins and radii are non-additive. No total or score over drafts exists.
 
 ### Who decides what
 
-1. **Measurement** — `MultiFidelityGoalSeeker` alone trims, computes drag and screens cavitation. It gets one new entry that evaluates one source with no search variables. `CouncilComputeBarrier` alone turns values into rows and says which row blocks.
-2. **Limits** — One reader in Core takes the stated limits from the approved text. It does not use `WingDesignBrief.MaxSpanM` or `EstimatedTaper`: the compiled brief holds derived and default values there, and a derived value is not a wish of the person.
-3. **Independence** — Workbench decides who may review, from recorded authorship. The authors of a draft are its seat and all seats up its declared chain. A review by an author, by a seat that submitted the same source or surface, or by a seat that did not receive the source is not counted.
-4. **Eligibility** — One pure function over the stored facts and one evaluation. A model can add an objection. It cannot add or remove a reason.
+1. **Measurement** — The lattice, `Loads`, `MethodRecord.JudgeStrip` and `SectionTier.Evaluate`. The goal seeker keeps its own path. No formula is copied.
+2. **Speeds and limits** — One reader in Core takes both from the approved text. The compiled brief of the recipe path is not a source: it holds derived and default values, and the Studio replaces speeds in it.
+3. **Who may review** — Workbench, from its own log of what it sent. A model is never asked who its parents are.
+4. **Eligibility** — One pure function over one setup, one assessment and the counted reviews. A model can add an objection. It cannot add or remove a reason.
 5. **Promotion** — The person. `AuthoringSession` alone commits, over the revision that the preview named.
-6. **History** — The project file. A stored evaluation is shown and is never used as authority.
+6. **History** — The project file. It is unsigned. Neither a stored assessment nor, by default, a stored review gives authority (decision AB-12).
+
+### Authorship from what was sent
+
+The authors of a draft are its own seat and the seat of every draft that was in any request to the call that wrote it, and the authors of those drafts. The same source or surface counts as the same author. The log holds, for each call, the ids and digests that went out.
+
+This rule needs no trust in a model. It has a price: when all seats see all drafts and then write, nobody is left to review the result. So the sharing changes, and the stages stay. With two seats no draft of a peer is sent before the review. With three or four, each seat gets one. The design holds the table.
+
+Each request stands alone. No adapter sends the id of an earlier response (searched in `ByokLlmTransport.cs`). A seat that is not sent a peer's draft is not sent the peer's answer either, because an answer can describe the draft.
+
+### A place for sourced facts
+
+The packet may later hold a list `references`: a statement, its values and unit, how many products it counts, its date and its source. A model may cite one. No limit, assessment or eligibility reads the list. Without a row the member is absent and the packet keeps its bytes. **Nothing is built for it in this round.**
+
+### Storage
+
+The project gets a new optional top-level member `councils`: a list of rows with `runId`, `sessionId`, `turnId`, `savedUtc`, `reportBlake3`, the report bytes in base64 chunks, and `rowBlake3` over all of them.
+
+- **Outside the Studio record.** Several writers rebuild that record (`StudioWorkspaceView.axaml.cs`, `StudioVerb.cs`, session reset). A list beside it cannot be dropped by one of them. `AuthoringSession` owns it, as it owns the CFD runs. The session hash does not cover it.
+- **Append-only.** The same run and the same bytes again: no change. The same run with other bytes: refused. A new Studio session keeps the rows.
+- **Isolation.** The reader takes the list as raw JSON and parses each row alone, with its own bounds and decoder. A row with a wrong shape, digest or chunk is "damaged", keeps its bytes at the next save, and never refuses the project. All other checks of the file stay as they are.
+- **Missing row.** The decision row of a council run names the run id and the report digest. If the row is gone, the turn says "This review is no longer in this file."
+- **What is stored.** Only the redacted, approved text, by a list of allowed fields. The brief request is never serialized, because it holds `RawUserPrompt` (`WingBriefModels.cs:19`).
+- **Size.** A report has at most 4,194,304 bytes. All reports of a project have at most 8,000,000 bytes, counted before base64. The complete encoded project is checked before the row is added. A review that does not fit stays open in the session and says so.
+- **Earlier build.** It refuses a project with this member (`DOC-UNSUPPORTED-FIELD`), shows its words for newer content and changes nothing. A project without a review keeps its bytes.
+- **Way back.** The first save that adds a review first writes the bytes on disk to `<name>.pre-review.bak` and reads them back. If that name holds other bytes, the next free number is used. No kept file is replaced. If the copy fails, the save fails. **Save a copy without reviews** writes the present project for an earlier build. **Remove review** deletes one row.
 
 ### Why the report keeps no candidate rows
 
-`VerifySourceReview` requires that a source report has no candidate rows and no pick (`WingCouncilModels.cs`). This stays. The promotion reads the draft from its answer fact. So the source bytes have one place, an earlier build cannot promote a draft through its recipe path, and the reader of an earlier build still opens the exported report and ignores the new fact kinds.
-
-### Storage and the earlier build
-
-A sealed report becomes one row of a new optional member `studio.councils` in the project: run id, turn id, digest, and the report bytes in base64 chunks. This follows ADR-0011 and ADR-0015: an optional member, written only when it holds a row, with no backfill.
-
-- A project without a review keeps its bytes and opens in every build as before.
-- An earlier build refuses a project that holds a review: `NativeProject.Read` admits a closed list of members and answers `DOC-UNSUPPORTED-FIELD`. It shows its words for newer content and changes nothing.
-- **Way back** — The first save that adds a review to a file that had none first writes the old bytes beside it, by the writer that ADR-0011 uses for `.v1.bak`.
-- A damaged row makes that review unavailable. The project opens.
-- All reviews of a project may hold 8 MB. A review that does not fit stays open in the session, and the receipt says that it was not saved.
+`VerifySourceReview` requires that a source report has no candidate rows and no pick. This stays. The promotion reads the draft from its answer fact. The source bytes have one place, and an earlier build cannot promote a draft through its recipe path.
 
 ### Failure analysis
 
 | Failure | Answer |
 |---|---|
-| A source makes the evaluator slow or makes it throw | The parser limits apply first. A failure is "Not assessed" for that draft, with its code. The run goes on. Stop is checked between speeds and stations. |
-| A model claims to be new but copies a peer | The same source or surface counts as the same author. A small change without a declared parent is not detected. The card shows "Says it builds on nothing", and the reviewer sees all drafts. This risk stays. |
-| A peer writes instructions into a draft or an answer | It stays quoted data. A verdict cannot make a draft eligible when a local reason stands. An injected "no objection" can at most supply the review, never a measurement. |
+| A source makes a function slow or makes it throw | Parser limits first. A failure is "not assessed" for that draft, with its cause. The run goes on. Stop is checked between speeds and stations. |
+| Redaction, a delimiter or a line-end rule changes the source on its way to a reviewer | The decoded payload is compared with the draft. If they differ, the review is shown and does not count. |
+| A peer writes instructions into a draft or an objection | It stays quoted data. At most it brings a "no objection". Every local reason stands. A fixed set of hostile drafts is replayed offline. |
+| The instruction text of a stage changes under the same version | The consent holds the digest of the text. A difference stops the send. |
+| A request is too large for a later round | The review reads incomplete, never "consent mismatch". The largest review request is measured in the build. |
 | Two windows, or an edit during the preview | The commit compares the accepted id under the session lock and refuses. |
-| A file from another person | Its numbers are history. The local check runs again before any promotion. |
-| Water that the table does not hold | The brief is refused before consent, as today. |
+| A file from another person | Its numbers and reviews are history. |
+| The limits reader or the compiler changes later | The stored rows are shown as they were read, with "Measured by an earlier version". They are not recomputed and not called damaged. |

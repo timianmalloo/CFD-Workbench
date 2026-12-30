@@ -55,36 +55,106 @@ Use Studio typography, selectable wrapping text, existing status and warning bru
 
 ## Round r4: from a draft to a wing
 
-**Status** — Proposed under [Ruling 412 D3 and D4 and Ruling 413 D7](../notes/rulings.html). This part completes N5 to N8 and N2. The [design](../design/council-native-design.html) holds the surfaces and checks, the [architecture](../architecture/council-native-design.html) the authority of each step.
+**Status** — Proposed, second text, after nine reads of `ca782c13`. Under [Ruling 412 D3 and D4, Ruling 413 D7 and Ruling 417](../notes/rulings.html). The [design](../design/council-native-design.html) holds the surfaces and checks, the [architecture](../architecture/council-native-design.html) the authority of each step.
 
-**Scenario** — A designer asks for a tapered wing with a rounded tip in their own words. The council returns drafts in full FoilDSL. Workbench measures each draft at the speeds, load, depth and water of the request. Another model reviews the exact draft. The designer sees what would change, promotes one draft, and can take it back with one Undo. The review opens again after a restart.
+**Scenario** — A designer asks for a tapered wing with a rounded tip in their own words. The council returns drafts in full FoilDSL. Workbench measures each draft at every speed that the designer typed, with the load, depth and water of the request. Another model reviews the exact draft. The designer sees what would change, promotes one draft, and can take it back with one Undo. The review opens again after a restart.
 
-**Not in this round** — A live model call, a key, a solve, a new recipe, a change of the recipe workflow, a repair loop after the review, a pick by Workbench or by a model, and a comparison score between drafts.
+**Decided by the human** (December 30, on a wing whose drag at 20 kn is not known): "yes allow promoting it if the missing drag is clearly stated". The conditions told with the question were that lift and cavitation pass at every speed.
+
+**Not in this round** — A live model call, a key, a solve, a new recipe, a change of the recipe workflow, a pick by Workbench or by a model, and a score that ranks drafts.
 
 | ID | Required behavior | Falsifier |
 |---|---|---|
-| L1 | Each draft with certified geometry is measured by the function that measures recipe wings, at every speed of the brief, with its load, depth and water. | A second formula for drag, trim or cavitation. A row that stays the same when the water, depth, load or a speed changes. |
+| L1 | Each draft with certified geometry is measured by the functions that measure wings today, with the load, depth and water of the request. | A second formula for drag, trim or cavitation. A row that stays the same when the water, depth, load or a speed changes. |
 | L2 | The measured bytes are the submitted bytes. | The digest of the measured source differs from the digest of the draft. |
-| L3 | Workbench reads the stated limits from the approved text, shows them before the request is sent, and judges only those. | A limit that Workbench derived itself blocks a draft. A stated limit that was read is missing from the consent card or the result. |
-| L4 | "Less than", "under", "below" and "above" leave out the limit itself. "At most", "no more than", "at least" and "between" include it. "Around" is shown beside the measured value and does not block. | A corner chord of exactly 20 % passes "less than 20 %". |
-| L5 | The corner chord and the flat tip edge are two values, each by its own name. Both must meet a tip limit. | Rounding makes the flat edge short enough and hides a corner chord that is too long. |
-| L6 | "Rounded at the leading edge" needs a leading radius that is followed by the upper and the lower placed surface. The trailing corner is optional when the text says so. | A cap alone, a trailing corner alone or one surface alone passes. |
-| L7 | A value that was not computed reads "Not assessed". It never reads zero and never passes. | A refused trim shows a drag. A missing cavitation margin passes. |
-| L8 | A review names one draft and one verdict. Workbench records which exact bytes the reviewer received. The author of a draft, the authors of the drafts it builds on, and a seat with the same surface cannot review it. | A self-review counts. A review of the first draft counts for its successor. A review counts although the source was withheld from the reviewer. |
-| L9 | One function says whether a draft can be promoted, and why not. The card, the preview, the promotion, the CLI and a reopened review show its reasons. | Two surfaces give different reasons for the same draft. A number in a model's answer changes the result. |
+| L3 | Workbench reads the stated limits from the approved text, shows them before sending, and judges only those. The numbers of the request that it will not check are listed too. | A limit that Workbench derived itself blocks a draft. A stated number is in neither list. |
+| L4 | "Less than", "under", "below" and "above" leave out the limit. "At most", "no more than", "at least" and "between" include it. "Around" is shown and does not block. The comparison uses the value as it is shown. | A corner chord that reads 20.0000 % passes "less than 20 %". |
+| L5 | The tip chord before rounding and the straight part of the tip edge are two values, each by its name. Both must meet a tip limit. | Rounding makes the straight part short enough and hides a tip chord that is too long. |
+| L6 | "Rounded at the leading edge" needs a leading radius of 0.01 mm or more, or the radius that the person states, a smooth join at both ends, and an upper and a lower surface that follow the outline. The trailing corner is optional when the text says so. The consent card says that any radius from 0.01 mm counts and that a stated radius asks for more. | A cap alone, a trailing corner alone, one surface alone, or a kink at a join passes. |
+| L7 | A value that was not computed reads "not assessed", with its cause. It never reads zero, blank or a dash, and never passes. | A refused trim shows a drag. A missing cavitation margin passes. |
+| L8 | A review counts only for the exact bytes that the reviewer received, and only from a model that is not an author. Every model whose draft was sent to the writer of a draft counts as its author. | A self-review counts. A review counts for changed bytes. A model reviews a draft that was written with its own draft in view. |
+| L9 | One function says whether a draft can be promoted, and why not. Every surface shows its reasons. | Two surfaces give different reasons. A number in a model's answer changes the result. |
 | L10 | The preview shows the change from the open wing. The promotion is a separate act of the person. It commits the previewed bytes as one revision. | A run, a consent or a preview changes the wing. Undo does not restore the earlier bytes. |
 | L11 | If the open wing changed after the preview, the promotion refuses and offers a new preview. | The edits made meanwhile are replaced without a new preview. |
-| L12 | A finished review is stored in the project and opens after a restart. Its numbers are shown as recorded. Promotion needs a new local check. | A changed number in the file makes a draft promotable. A damaged review stops the project from opening. |
+| L12 | A finished review is stored in the project and opens after a restart. Its numbers are shown as saved. A damaged review never stops the project from opening. | A changed number in the file makes a draft promotable. A damaged row locks the project. |
 | L13 | The consent card shows the original text beside the redacted text when they differ. The CLI preview prints the approved text. A restored session keeps the text as it was written. | A person approves text that they could not compare. |
+| L14 | The run measures every speed that the person typed, as typed. Workbench does not move, drop or replace one. A speed that Workbench adds reads "added by Workbench". | The run holds 16 kn where 20 kn was typed. A typed speed has no row. An added speed reads "stated". |
+| L15 | A missing drag is excused only when every strip without drag is above the upper Reynolds limit of the drag data, and at least two speeds have a drag. It is then stated in one sentence at each place of the list below. | A strip under the range or outside its angles passes. A place shows "can be promoted" with no word on the drag. |
+| L16 | At every speed the wing stays inside the limits of the method: 10° from zero lift, a local lift coefficient of 1.0, a sweep of 30°. | A strip outside a limit, or a limit that could not be read, passes. |
+| L17 | When no draft can be promoted, the top line says so, names the reason that most drafts share, and gives one next act. | The person must open each draft to learn why nothing can be promoted. |
+| L18 | A person can save a copy of the project without its reviews and can remove one review. | The only way to be rid of a review is an edit of the file. |
 
-### What the designer sees
+### The flow
 
-1. **Before sending** — Under the approved text: "Workbench will check" with one line for each stated limit, then the speeds, load, depth and water, each marked "stated" or "assumed". Under them: "Everything else in your request is for you and the models to judge." A designer who misses a limit can reword the request before anything is sent.
-2. **While it runs** — After each round that brought drafts: "Checking 3 drafts at 10, 15 and 20 kn." Stop works during the check.
-3. **At the end** — One card for each draft, newest first within its chain ("Builds on idea-1"). Each card has, in this order: whether it can be promoted, the reasons if not, the limits with asked and measured values, the values at each speed, the reviews with the name of each model, the model's own words, the source. A claim of a model stays in its quotation.
-4. **Preview change** — The outline and the front view of both wings to one scale, the table of what changes, the values of both wings at the operating points of the request, and each objection of a reviewer. Then **Promote**.
-5. **After** — The receipt names the revision and offers Undo. With no wing open, the promotion opens a new wing. There is then no earlier revision to undo to, and the preview says so.
+1. **Compose** — the request in the person's own words.
+2. **Consent** — original and redacted text; "Workbench will check"; "Workbench will not check"; each speed; the load; who receives what; "This review is saved in the project file, with your text, the answers and the names of the services."
+3. **Round 1, drafts** — each model answers alone. Workbench checks each draft.
+4. **Round 2, improve** — each model improves its own draft with the measured values before it. With three or four models it also gets one draft of a peer. Workbench checks again.
+5. **Round 3, review** — each model reviews every draft that it did not write and that was not written with its own draft in view.
+6. **Round 4, summary** — the coordinating model sums up. It picks nothing.
+7. **Result** — top line, comparison table, one card for each draft.
+8. **Preview change**, then **Promote**, then the receipt with **Undo**.
 
-**States** — No draft, draft refused by geometry, measured but not reviewed, cannot be promoted, can be promoted, recorded (needs a new check), stopped, damaged review, open wing changed. Each has its own words. Colour is never the only sign.
+Stop works in steps 3 to 6 and keeps what is finished.
 
-**What the check does not cover** — Workbench says on each card: "Not assessed: strength and stiffness, ventilation and the free surface, stall and take-off, stability of the whole foil, and the detailed flow around the tip corner. This is a low-order screen, not a 3D solve."
+### What each speed shows, before sending and on every card and preview
+
+| Speed | Words for the test prompt |
+|---|---|
+| 10 kn | From your words "10kts to 20kts". Lift: checked. Cavitation: checked. Drag: checked. |
+| 15 kn | Added by Workbench, the middle of your range. Lift: checked. Cavitation: checked. Drag: checked. |
+| 20 kn | From your words "10kts to 20kts". Lift: checked. Cavitation: checked. Drag: not checked above 16.9 kn for a 115 mm root in 22 °C water. |
+| wind | "15kts to 25kts": wind. Not used as a foil speed. |
+
+The load line reads "90 kg rider + 8 kg gear, all carried by the front wing". A typed speed that cannot be measured reads "Not checked at all", with its cause. One typed speed is not enough: the card asks for a second one before anything is sent.
+
+### The missing drag
+
+One sentence, one copy id:
+
+> Drag at 20 kn: not assessed. For this root in this water our drag data is checked up to 16.9 kn. Lift and the cavitation screen were computed.
+
+Under it, once on each card and preview:
+
+> You do not know from this whether you have the power to reach 20 kn, or how efficient the wing is there.
+
+The detail line keeps the words of the hydrodynamics lens: "Re 1.18 million is above 1.0 million, the top of the checked range."
+
+It stands on the consent card, in the top line, in the 20 kn row of each card, in the preview for both wings, on the button, in the receipt, in the decision history, in a reopened review and in `wing explain`. It is never a tooltip or a closed row. No text says that a wing "passes at 20 kn". In the preview the change reads "No comparison at 20 kn: neither wing was checked there."
+
+After the promotion, the wing's own readout shows a drag at another speed and angle. It names both, and shows no total when a strip has no drag (row AB-08, another round). Until that has joined, this readout does not stand beside a card or a preview.
+
+### States and their words
+
+| State | Top line or row |
+|---|---|
+| can be promoted, all drag known | Can be promoted. |
+| can be promoted, drag missing | Can be promoted without drag at 20 kn. Drag was checked at 10 and 15 kn only. |
+| no draft can be promoted | None of the 5 drafts can be promoted. 4 of them: tip chord is not under 20 % of the root. Next: **Ask again with this result**. |
+| reviewed with an objection | Reviewed by `<model>`, which wrote no draft that this author received. 1 objection: `<reason in full>` |
+| reviewed, no objection | Reviewed by `<model>`, … It raised no objection. This is an opinion, not a check. |
+| incomplete review, this draft was reviewed | Can be promoted. The review is incomplete: `<model>` did not answer in the last round. |
+| no counted review | No other model was left to review this draft. / The reviewer did not receive the exact text. |
+| geometry refused | Workbench could not build this wing: `<cause>`. |
+| rounding not measured | Rounding not assessed. Only a corner radius is measured. |
+| checking | Checking 3 drafts at 10, 15 and 20 kn. |
+| preview | Measuring both wings. |
+| open wing changed | Your wing changed after this preview. Preview again. |
+| request changed | This review answers an earlier request. |
+| reopened | Saved review from `<date>`. Its values are shown as saved. |
+| saved by another version | Measured by an earlier version of Workbench. |
+| damaged review | This review cannot be read. The project is not affected. |
+| not saved | This review was too large to save. It stays open until you close the project. |
+| stopped, incomplete, failed | the words of the present review states |
+| promoted | Now revision 4, without drag at 20 kn. **Undo** restores revision 3. |
+| promoted, no wing was open | Opened as a new wing. There is no earlier revision to undo to. |
+
+"Corner chord", "certified", "checked range" and "recorded" are not used alone on screen. They read "tip chord before rounding", "Workbench could build this wing", "speeds our drag data covers" and "saved". A detail line may hold the exact term.
+
+**Comparison** — One table, one row for each draft, in the order in which the drafts arrived: can it be promoted, span, area, aspect ratio, both tip values, radius, drag at each speed, least cavitation margin, review. No score, no order by quality, no marked winner. An improved draft names the draft it improves.
+
+**Button** — "Promote", "Promote without drag at 20 kn", "Promote with 1 objection", or "Promote without drag at 20 kn, with 1 objection". From an incomplete review it adds "from an incomplete review", and the missing models and rounds stand above it. The accessible name is the same. The reasons of the objections stand in full above it.
+
+**What the check does not cover**, on each card and preview:
+
+> Wing only, deep water, not corrected for the free surface. Cavitation: a sheet screen at sampled sections, not a prediction of inception. Tip-vortex cavitation, the effect of the rounding on the flow, stall and take-off, ventilation, strength and stiffness, and the stability of the whole foil are not assessed. The trailing edge of this draft measures `<value>` at its thinnest sampled place, `<station>`. The drag of a thick edge is not modelled.

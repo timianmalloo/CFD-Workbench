@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T14:01:07Z",
+  "generated": "2026-12-30T14:15:50Z",
   "audit": [
     {
       "actor": null,
@@ -59867,6 +59867,28 @@ window.AUDIT_DATA = {
       "fan_out": 0,
       "started_at": "2026-12-30T13:21:26Z",
       "duration_seconds": 2381.0
+    },
+    {
+      "id": "al-01MB3MX9NWQQV8BX69H6XFER0J",
+      "shortname": "cn-r4-text-round",
+      "datetime": "2026-12-30T14:15:50Z",
+      "session": "cn-r4",
+      "prompt": "Text round of the CN r4 design: take the nine reads of ca782c13 and Ruling 417, documents only",
+      "summary": "Every typed speed is measured, the missing drag is bounded and stated, the method envelope and refined cavitation screen block, reviewers follow from what was sent (every draft reviewable with two and three seats), reviews are stored outside the session hash.",
+      "kind": "skill",
+      "skill": "implement",
+      "tool": null,
+      "actor": null,
+      "artifacts": [
+        "docs/design/council-native-design.md"
+      ],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "A design that the vetoes can be read again against",
+      "done_when": "Each Blocker, P1 and Major is taken or answered, with a named check, and committed",
+      "tier": "T2",
+      "fan_out": 0
     }
   ],
   "changes": [
