@@ -3158,7 +3158,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a7ae12cfc8d924d6f10f199f66bd97122580727dbcebfa5d30340bfbe438a52f"
+      "sourceSha256": "f95a9ae688e1b6df95407c68113c60fba60976f731936458a243826875aedd8d"
     },
     {
       "id": "note-adr-0011-size-cap",
@@ -25289,7 +25289,7 @@ window.DOCS_INDEX = {
       "phase": "implementation",
       "reviewBy": "2027-01-31",
       "reviewSuggested": [],
-      "summary": "The critical speed of the Live GPU screen is blended between angles where the panels are solved. With -4, 0 and +6 degrees it read up to 23 % low near +3 degrees. With -2.5 and +3 added it reads at most 6 % low on four wings, and no more too safe than before.",
+      "summary": "The critical speed of the Live GPU screen is blended between angles where the panels are solved. With -4, 0 and +6 degrees it read up to 23 % low near +3 degrees. With -1.5, +1.5 and +3.5 added it reads at most 3.2 % low on four wings, and no more too safe than before.",
       "tags": [
         "live-gpu",
         "critical-speed",
@@ -25304,7 +25304,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "59e4eaa7cba966b130a24c81d7efb9c8c0e87e86adde641b5c4cd7d4296aca65"
+      "sourceSha256": "b20c2d09a02c61298a80e31ca28fabe1fea717355289285294b943537cd8df41"
     },
     {
       "id": "proof-live-sweep-pass-rule",
@@ -37859,5 +37859,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "26f1e7c210c52fe0b8eedcb309e77ca27a6af5dddf9d542bf61754409afd80a5"
+  "graphSha256": "62756d926cb8d6726c5781e7cd7cc8cece107590abc91a6728967063b86504de"
 };
