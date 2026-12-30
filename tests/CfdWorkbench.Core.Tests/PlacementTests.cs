@@ -859,7 +859,7 @@ internal static class PlacementTests
             }
             compared++;
         }
-        Equal(true, compared > 0);
+        Equal(116, compared);
     }
 
     private static SourceParse Prepare(string text)
