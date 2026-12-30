@@ -1957,7 +1957,7 @@ window.DOCS_INDEX = {
       "type": "architecture",
       "status": "draft",
       "owner": "@opus-coord-8w",
-      "phase": "architecture: delta of XS r4b (Rulings 392, 398, 400, 406) written; its reads pending",
+      "phase": "architecture: deltas of XS r4b and r4c (Rulings 392, 398, 400, 406, 408) written; r4c read, its fix round written",
       "reviewBy": "2027-06-29",
       "reviewSuggested": [],
       "summary": "Architecture of spec-foil-import-and-rider-verbatims. Files become FoilDSL once, through a stated fit and a distance measured in both directions on the repository's fine grid; only 10 micrometres or less is a conversion. One import record for each accepted import. Rider notes have one authority on this computer; a tombstone comes first and every reader honours it; the project copy is optional; a model sees a note only with that rider's permission.",
@@ -2014,7 +2014,7 @@ window.DOCS_INDEX = {
           "mermaid": "erDiagram\n  RIDER ||--o{ RIDER_STATE : \"RiderId\"\n  RIDER ||--o{ RIDER_NOTE : \"RiderId\"\n  RIDER_STATE ||--o{ RIDER_NOTE : \"RiderStateId\"\n  PHYSICAL_FOIL ||--o{ FOIL_GEOMETRY_LINK : \"FoilId\"\n  PHYSICAL_FOIL ||--o{ RIDER_NOTE : \"FoilId\"\n  RIDER_NOTE ||--o{ ANSWER_MEMBER : \"NoteId\"\n  NOTE_ANSWER ||--|{ ANSWER_MEMBER : \"AnswerId\""
         }
       ],
-      "sourceSha256": "d30c8773d374a3f9258e64413caf4888df3b4e957ecc18c15c3e085ea33145db"
+      "sourceSha256": "ae5f049a78c9fb54ad1acf1619169453f49d6a6dc5a4eedfde19506051b43b27"
     },
     {
       "id": "architecture-multi-model-rigor-council",
@@ -3074,7 +3074,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "86775f4d2818e97bb4ac6b646d781d923a89b86516e36290a454350ea2fbee92"
+      "sourceSha256": "f1e4bb16db6eb5b78838e6737f8d1e4fa2ef4cfe112b60686f3332442c1a158f"
     },
     {
       "id": "note-adr-0011-size-cap",
@@ -5297,7 +5297,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "aff9ed63c9c496a9afdc83e1c4faaabcae9f9968609ebc8efcca529b5f8ee9a4"
+      "sourceSha256": "b40df1831eaf788d577ec1bec34e16be5af2b4f05aa089890e9e34c8b6c8de52"
     },
     {
       "id": "design-local-sweeps",
@@ -6257,6 +6257,47 @@ window.DOCS_INDEX = {
       "sourceSha256": "2e5178994db0137112aba7058762449fb12bbdba386097c2d6b433e888fbc802"
     },
     {
+      "id": "design-rulings-register-rotation",
+      "path": "docs/design/rulings-register-rotation.md",
+      "title": "Design: the rulings register is split into volumes, and every ruling and every citation is still found (FR-291)",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "design - documents only (track GV); the rotation is not executed by this slice",
+      "reviewBy": "2027-06-27",
+      "reviewSuggested": [],
+      "summary": "The rulings register is one append-only file that grows toward a limit of 4 MiB. This design closes the present file as volume 1 and writes new rulings into the next volume, so no line citation moves. One function gives the volumes in order to every reader, a small page lists and seals them and takes over the id `rulings`, and a missing volume turns every reader red.",
+      "tags": [
+        "coordination",
+        "rulings",
+        "register",
+        "rotation",
+        "volumes",
+        "docs-graph",
+        "fr-291"
+      ],
+      "links": [
+        {
+          "to": "forensic-review-rev3-backlog",
+          "rel": "implements"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-process-honesty-ci-cadence",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-durable-session-coordination",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "b4f744918bda152b4c6b20ddad868b6579c82146efc37dd1664b7068e3f71a66"
+    },
+    {
       "id": "design-section-catalog-expansion",
       "path": "docs/design/section-catalog-expansion.md",
       "title": "Section catalog expansion: full public-domain NACA/DTMB generators, CFDW CST hydrofoil family, and 1-click user .dat import",
@@ -6851,6 +6892,62 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "0c9c50bc34953f9836b5799a7d265d18d9a7330bee5718e075b32362917c43b0"
+    },
+    {
+      "id": "design-wing-candidate-tip-and-taper",
+      "path": "docs/design/wing-candidate-tip-and-taper.md",
+      "title": "Design: a wing candidate answers the tip and the taper that the brief states",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "design - documents only (CN r3a); the build is CN r3b",
+      "reviewBy": "2027-06-27",
+      "reviewSuggested": [],
+      "summary": "The build-ready design that carries a stated taper limit, tip rounding, root chord and compact area from the prompt to every wing candidate, and gives each request one outcome in the report. It settles the seven rules of Ruling 407, one measuring function, one tip Reynolds floor, the order in which requests give way, versions, stored files, seven red-first checks and the build order.",
+      "tags": [
+        "wing",
+        "candidate",
+        "taper",
+        "tip",
+        "corner-radius",
+        "brief",
+        "council",
+        "recipes",
+        "report",
+        "persistence"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "implements"
+        },
+        {
+          "to": "design-tip-corner-fillet",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-rounded-wing-tips",
+          "rel": "depends-on"
+        },
+        {
+          "to": "architecture-multi-model-rigor-council",
+          "rel": "depends-on"
+        },
+        {
+          "to": "spec-multi-model-rigor-council",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-ai-guided-design-notebook",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-cli-centric-cfd-studio",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "5229b52a7601ce09eefdbe4fdc02c7321ec7ef4bc931963f570362a791b7fadd"
     },
     {
       "id": "mockup-a3d-compare",
@@ -14568,7 +14665,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a10ee4b38085742f5ac06b07da9e364447ce492b84d6e98800efefa04c193aba"
+      "sourceSha256": "8328360b286bbf6627854ef11812804c2b627498762c96877c103525912c6534"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -17738,7 +17835,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "dfeba5ef7fa21a35680339cf8c8e6020d3d19d961491a80eb7e9e2ff47af3076"
+      "sourceSha256": "ec9ee3ed14258afd5f84279fd319eb8177909dc25be178d2b607e2fed2d2c24c"
     },
     {
       "id": "coordination-gpu-solver-time",
@@ -34731,10 +34828,10 @@ window.DOCS_INDEX = {
       "type": "spec",
       "status": "draft",
       "owner": "@opus-coord-8w",
-      "phase": "specification: delta of XS r4b (Rulings 392, 398, 400, 406) written; its reads pending",
+      "phase": "specification: deltas of XS r4b and r4c (Rulings 392, 398, 400, 406, 408) written; r4c read, its fix round written",
       "reviewBy": "2027-06-29",
       "reviewSuggested": [],
-      "summary": "Three-layer specification of (1) import of a foil from STL, PLY, 3MF, 3DM and STEP into FoilDSL and two new exports, (2) alignment and fitting of a 3D scan taken on the metrology jig, and (3) rider notes tied to a foil. FoilDSL stays the only geometry authority. An import within 10 micrometres is a conversion; above that it is a draft that the person may take up as a new shape, or is not held, and names its limit. Rider notes have one authority on this computer, erasure that wins everywhere, and leave for a language model only per rider and per send.",
+      "summary": "Three-layer specification of (1) import of a foil from STL, PLY, 3MF, 3DM and STEP into FoilDSL and two new exports, (2) alignment and fitting of a 3D scan taken on the metrology jig, and (3) rider notes tied to a foil. FoilDSL stays the only geometry authority. An import within 10 micrometres is a conversion; above that it is a draft or is not held, names its limit, and the person may take the fit up as a new shape. Rider notes have one authority on this computer, erasure that wins everywhere, and leave for a language model only per rider and per send.",
       "tags": [
         "spec",
         "cad-import",
@@ -34784,12 +34881,12 @@ window.DOCS_INDEX = {
         {
           "kind": "flowchart",
           "title": "Flows",
-          "mermaid": "flowchart TD\n  s([\"Import foil or /import\"]) --> f{File kind}\n  f -->|.dat| dat([This is a section: Import to My sections])\n  f -->|.s3dx or other| ref([\"IMP-FORMAT-UNSUPPORTED: how to get STL or STEP; Choose another file\"])\n  f -->|.f3d or .sldprt| help[Export STEP from that program. For Fusion: Save the export script]\n  help -->|script fails in Fusion| hf([\"Fusion shows the reason; nothing changed here; use File, Export, STEP\"]) \n  help -->|have the STEP file| chk\n  f -->|the five kinds| chk{Checks of A2}\n  chk -->|refused| rc([\"Code, reason; Choose another file; project unchanged\"])\n  chk -->|ok| seen{Same file imported before?}\n  seen -->|yes| sq[\"Open that one, recommended; Import again; Cancel\"] -->|Import again| unit\n  sq -->|Open that one| op([The foil made from it opens])\n  sq -->|Cancel| can\n  seen -->|no| unit{Unit}\n  unit -->|none fits| rc\n  unit -->|one or more fit| uq[Confirm or choose the unit] --> half{One half only?}\n  half -->|yes| hq[Mirror it, or cancel] -->|Mirror| body\n  hq -->|Cancel| can\n  half -->|no| body{More than one body?}\n  body -->|yes| bq[Pick one] --> scan\n  body -->|no| scan{Mesh: is this a scan?}\n  scan -->|yes| F2([Flow F2])\n  scan -->|no| fit[\"Fit and measure; Cancel is possible\"]\n  fit -->|Cancel| can([Nothing changed])\n  fit -->|not held| nf([\"Not held yet or Does not fit: the kind of limit, its name and d; or the station that cannot be cut; Choose another file\"])\n  fit -->|done| out{Outcome}\n  out -->|conversion| as[Import as]\n  out -->|draft| look[Distance, places, both halves] --> dq{What to do with the draft?}\n  dq -->|Discard| can\n  dq -->|Take up as a new shape| as\n  dq -->|Keep looking| look\n  as -->|New project, unsaved work open| un[Save, Do not save, Cancel]\n  un -->|Save or Do not save| ok\n  un -->|Save fails| as\n  un -->|Cancel| as\n  as -->|Cancel| can\n  as -->|New project| ok\n  as -->|New revision| ok([Done. Undo takes the import back in one step])"
+          "mermaid": "flowchart TD\n  s([\"Import foil or /import\"]) --> f{File kind}\n  f -->|.dat| dat([This is a section: Import to My sections])\n  f -->|.s3dx or other| ref([\"IMP-FORMAT-UNSUPPORTED: how to get STL or STEP; Choose another file\"])\n  f -->|.f3d or .sldprt| help[Export STEP from that program. For Fusion: Save the export script]\n  help -->|script fails in Fusion| hf([\"Fusion shows the reason; nothing changed here; use File, Export, STEP\"]) \n  help -->|have the STEP file| chk\n  f -->|the five kinds| chk{Checks of A2}\n  chk -->|refused| rc([\"Code, reason; Choose another file; project unchanged\"])\n  chk -->|ok| seen{Same file imported before?}\n  seen -->|yes| sq[\"Open that one, recommended; Import again; Cancel\"] -->|Import again| unit\n  sq -->|Open that one| op([The foil made from it opens])\n  sq -->|Cancel| can\n  seen -->|no| unit{Unit}\n  unit -->|none fits| rc\n  unit -->|one or more fit| uq[Confirm or choose the unit] --> half{One half only?}\n  half -->|yes| hq[Mirror it, or cancel] -->|Mirror| body\n  hq -->|Cancel| can\n  half -->|no| body{More than one body?}\n  body -->|yes| bq[Pick one] --> scan\n  body -->|no| scan{Mesh: is this a scan?}\n  scan -->|yes| F2([Flow F2])\n  scan -->|no| fit[\"Fit and measure; Cancel is possible\"]\n  fit -->|Cancel| can([Nothing changed])\n  fit -->|cannot be cut, or not measured| nc([\"The station that cannot be cut, or why there is no distance; Choose another file\"])\n  fit -->|does not fit| nf[\"Does not fit: the kind of limit, its name and d\"] --> dq\n  fit -->|not held yet| nh[\"Not held yet: the kind of limit, its name and d\"] --> dq\n  fit -->|done| out{Outcome}\n  out -->|conversion| as[Import as]\n  out -->|draft| look[Distance, places, both halves] --> dq{What to do with the fit?}\n  dq -->|Discard| can\n  dq -->|Take up as a new shape| as\n  dq -->|Keep looking| look\n  as -->|New project, unsaved work open| un[Save, Do not save, Cancel]\n  un -->|Save or Do not save| ok\n  un -->|Save fails| as\n  un -->|Cancel| as\n  as -->|Cancel| can\n  as -->|New project| ok\n  as -->|New revision| ok([Done. Undo takes the import back in one step])"
         },
         {
           "kind": "flowchart",
           "title": "Flows",
-          "mermaid": "flowchart TD\n  s([A mesh that is a scan]) --> jig{Three marks found?}\n  jig -->|no| nj[Set the unit by hand, choose another file, or cancel]\n  nj -->|unit by hand| pose[\"Pose from the shape; pitch not known; twist not checked\"]\n  nj -->|another file| back([Back to the file step])\n  nj -->|cancel| can([Nothing changed])\n  jig -->|yes| len{Length against 1,100.0 mm}\n  len -->|more than 2.0 mm off| mis[IMP-JIG-FIDUCIAL-MISMATCH with the length found] --> nj\n  len -->|more than 0.15, up to 2.0 mm off| warn[\"Warning with the number; no scale applied\"] --> bar\n  len -->|within 0.15 mm| bar[Read the bar's twist from its faces]\n  bar -->|faces not visible| nt[Twist not checked, pitch not known] --> cut\n  bar -->|read| cut[\"Cut the jig away; align\"]\n  pose --> sym\n  cut --> sym{Halves differ?}\n  sym -->|yes| q[Average, Starboard or Port] --> root\n  sym -->|no| root[Mark the covered root as interpolated]\n  root --> fit[Fit and measure both halves]\n  fit -->|not held| nf[\"Not held yet or Does not fit: the kind of limit, its name and d; or the station that cannot be cut, for example a hole at the nose\"] --> nx[Try another symmetry choice, another file, or cancel]\n  nx -->|symmetry| q\n  nx -->|another file| back\n  nx -->|cancel| can\n  fit -->|done| dr([Draft: continue at the draft question of F1])"
+          "mermaid": "flowchart TD\n  s([A mesh that is a scan]) --> jig{Three marks found?}\n  jig -->|no| nj[Set the unit by hand, choose another file, or cancel]\n  nj -->|unit by hand| pose[\"Pose from the shape; pitch not known; twist not checked\"]\n  nj -->|another file| back([Back to the file step])\n  nj -->|cancel| can([Nothing changed])\n  jig -->|yes| len{Length against 1,100.0 mm}\n  len -->|more than 2.0 mm off| mis[IMP-JIG-FIDUCIAL-MISMATCH with the length found] --> nj\n  len -->|more than 0.15, up to 2.0 mm off| warn[\"Warning with the number; no scale applied\"] --> bar\n  len -->|within 0.15 mm| bar[Read the bar's twist from its faces]\n  bar -->|faces not visible| nt[Twist not checked, pitch not known] --> cut\n  bar -->|read| cut[\"Cut the jig away; align\"]\n  pose --> sym\n  cut --> sym{Halves differ?}\n  sym -->|yes| q[Average, Starboard or Port] --> root\n  sym -->|no| root[Mark the covered root as interpolated]\n  root --> fit[Fit and measure both halves]\n  fit -->|cannot be cut, or not measured| nc[\"The station that cannot be cut, for example a hole at the nose, or why there is no distance\"] --> nx[Try another symmetry choice, another file, or cancel]\n  fit -->|does not fit| nf[\"Does not fit: the kind of limit, its name and d\"] --> dr\n  fit -->|not held yet| dr\n  nx -->|symmetry| q\n  nx -->|another file| back\n  nx -->|cancel| can\n  fit -->|done| dr([\"Draft, Not held yet or Does not fit: continue at the question of F1, What to do with the fit?\"])"
         },
         {
           "kind": "flowchart",
@@ -34807,7 +34904,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\n  e([Erase a note, or erase a rider]) --> cf[Says what goes, and lists what this app cannot reach]\n  cf -->|Cancel| z([Nothing changed])\n  cf -->|Erase| tb[Write the tombstone]\n  tb -->|cannot write| t0([\"Not erased; reason; Try again\"])\n  tb -->|written| hid[Gone from every view at once] --> cp[Rewrite the notes file]\n  cp -->|fails or the app stops| rd([Hidden, still on disk: finishes at the next start, or Finish now])\n  cp -->|ok| pr{Copy in the open project?}\n  pr -->|yes| sv[Save the project to finish]\n  sv -->|not saved| sn([Listed as unfinished until the project is saved])\n  sv -->|saved| bk\n  pr -->|no| bk{Unfinished file beside the project?}\n  bk -->|yes| bd[Names them: Remove them too, or keep] --> done\n  bk -->|no| done([Erased here. Not reached: closed projects until opened, other computers, shared files, git history, the model provider])\n  o([A project is opened]) --> ap[Apply tombstones first] --> nw{New rider notes inside?}\n  nw -->|yes| tk[Take them in, or leave them in the project only]\n  nw -->|no| o1([Open])\n  tk --> o1"
         }
       ],
-      "sourceSha256": "87f4c8cee7c7c0053b182a042b700dd7b1cf50721be6331a75193394ba475c70"
+      "sourceSha256": "db206e7f5ef62c039e25907e47c6e06d4453820bbf876bd71aab396a91453b56"
     },
     {
       "id": "spec-foildsl",
@@ -35428,6 +35525,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-rounded-wing-tips"
     },
     {
+      "id": "surface-design-rulings-register-rotation",
+      "path": "docs/design/rulings-register-rotation.html",
+      "title": "Rulings Register Rotation",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-rulings-register-rotation"
+    },
+    {
       "id": "surface-design-section-catalog-expansion",
       "path": "docs/design/section-catalog-expansion.html",
       "title": "Section Catalog Expansion",
@@ -35466,6 +35571,14 @@ window.DOCS_INDEX = {
       "kind": "design-preview",
       "description": "Inspect a rendered design or design-language preview.",
       "artifactId": "design-tip-corner-fillet"
+    },
+    {
+      "id": "surface-design-wing-candidate-tip-and-taper",
+      "path": "docs/design/wing-candidate-tip-and-taper.html",
+      "title": "Wing Candidate Tip And Taper",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-wing-candidate-tip-and-taper"
     },
     {
       "id": "surface-adr-0002-foildsl-authority",
@@ -36805,5 +36918,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "24bbbec4bb70bc84030053d3981c65a2263cc94616153e5b02cb54123b9ba06a"
+  "graphSha256": "626aa8d164ce001e204397b0fbfa098f4afd5e557d0ab4d73f78a5f7c308cb4a"
 };
