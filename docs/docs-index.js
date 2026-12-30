@@ -27395,6 +27395,36 @@ window.DOCS_INDEX = {
       "sourceSha256": "5c2105ed15a9dde7f397ff6b90476dffa15091be4ae36de093a7d381908cf2d4"
     },
     {
+      "id": "proof-rulings-rotation",
+      "path": "docs/proof/rulings-rotation/README.md",
+      "title": "Rotation of the rulings register: the script for conditions 2 and 3 of Ruling 409 D7",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@timianmalloo",
+      "phase": "design",
+      "reviewBy": "2027-06-27",
+      "reviewSuggested": [],
+      "summary": "One script that says, in a scratch clone, whether the rotated main of the rulings register can run between two joins: check 8 green, and every open track branch merges with it with the citation check and check-docs green.",
+      "tags": [
+        "rulings",
+        "register",
+        "rotation",
+        "fr-291"
+      ],
+      "links": [
+        {
+          "to": "design-rulings-register-rotation",
+          "rel": "implements"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "f760973466f23cb05d2bbe3b886844a83dd7339b885b4b3f65f2e2294a2b766c"
+    },
+    {
       "id": "proof-runs-folder-choice",
       "path": "docs/proof/runs-folder-choice/README.md",
       "title": "A runs folder chosen in the app, and setup's one action that runs every step still to do",
@@ -37654,5 +37684,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "d5da23e3747f49085af7392d8d5c6164423a18582dfc2ba69debd9a9bf38cbcb"
+  "graphSha256": "f9553fa8d7d32490a228164688cd031d7626ed885f0f36c5a915ffc109e364b4"
 };
