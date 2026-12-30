@@ -1,0 +1,38 @@
+---
+id: proof-council-native-design
+title: "Proof of native delivery and source review"
+type: doc
+status: in-review
+owner: "@timianmalloo"
+tags: [council, proof, delivery, foildsl]
+links:
+  - { to: design-council-native-design, rel: relates-to }
+  - { to: spec-council-native-design, rel: relates-to }
+  - { to: decision-council-independent-review, rel: relates-to }
+  - { to: proof-council-intent-rev4, rel: relates-to }
+review-by: "2027-01-29"
+summary: >-
+  Reproduce provider message fidelity and exact source assessment offline, with fault controls and open release criteria.
+review-suggested: []
+---
+
+# Native delivery and source review
+
+**Evidence boundary** — Run `bash docs/proof/council-native-design/replay.sh` in Git Bash on the Windows development machine with its normal display. The focused tests use a fake HTTP handler behind the production serializer. They establish what was submitted at that boundary. They cannot establish provider acceptance or a model's design skill. The [original control](../council-intent-rev4/README.html) reproduces the narrow reply contract still used by the recipe strategist.
+
+## Recorded checks
+
+| Requirement | Negative control | Observed restored behavior | Confidence |
+|---|---|---|---|
+| N1–2 | Six original tests failed before separating fields. Omitting excerpts emitted two parts, the second empty. Independent Opus observation reproduced on all five wire shapes. | At f4bd033b the five decoded shapes preserved the native turn. Empty and null context emitted one part, populated context two. | Verified by local HTTP fixtures |
+| N3–5 | Initial empty implementation failed five checks. An upper-only projection plant failed the sixth. | At a995bd37 Maui had a 2 mm leading outline radius. Corner and flat chord ratios were 19.6000% and 18.7768%. A twisted, cambered, independent-rail foil exercised another path. | Verified at sampled stations |
+| N4–6 | Earlier sanitization stripped the final newline and retained a duplicate summary. A changed draft with its previous digest first passed the archive reader. | After correction the four stages kept the approved text and a novel prediction. The invalid draft stayed readable. A changed draft failed the reader. | Verified by the real council, synthetic model output |
+| N6–7 | Before the UI change the rendered source-consent assertion failed. | At 6c26f29c the focused group passed 43 Analysis and seven Studio checks including the settle guard. One live Studio case was skipped. No live call or solver. | Verified for the named suites only |
+
+## Record of independent challenges
+
+The isolated Opus reader had only the change excerpts and results. Its first read identified the empty second part. Its second read accepted the bounded draft assessment and challenged the terminal disposition when every answer or the coordinator response was refused. The review itself grants no technical clearance. The challenge is reproducible at test revision ee71a4ac against the earlier implementation.
+
+**Trust limits** — Source identity checks catch inconsistent bytes. They are not signatures. An untrusted archive cannot establish historical authorship or edit authority. Both Studio and CLI derive geometry locally for the supplied bytes. Model predictions are displayed as attributed claims. An invalid or unsupported candidate has no local performance evidence.
+
+**Release remains distinct** — Require the canonical designer brief through the actual Studio version on main, full operating-point and manufacturing evidence, independent challenge of the exact candidate, explicit inspected promotion and undo. Current source proposals stay outside the legacy promotion ledger. The human controls separate live-provider, hardware and solve decisions.

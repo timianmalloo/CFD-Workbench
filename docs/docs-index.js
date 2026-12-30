@@ -7300,6 +7300,44 @@ window.DOCS_INDEX = {
       "sourceSha256": "915aa2d27250f12d3f378ade1408e336842365b6e5576a2ce9404b2dc1135d14"
     },
     {
+      "id": "mockup-council-native-design",
+      "path": "docs/mockups/council-native-design.md",
+      "title": "Studio review of the designer-led council",
+      "type": "design",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-29",
+      "reviewSuggested": [],
+      "summary": "Use the offline review surface to compare a native designer turn, response instructions, open claims and checked geometry.",
+      "tags": [
+        "mockup",
+        "council",
+        "design",
+        "foildsl"
+      ],
+      "links": [
+        {
+          "to": "design-language",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-council-native-design",
+          "rel": "documents"
+        },
+        {
+          "to": "proposal-council-designer-intent",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-council-intent-rev4",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "e4d589513dc3c42f94381f67c71739eaf14548a7edd74395b60f02ca948775d4"
+    },
+    {
       "id": "mockup-dx-section-polar-states",
       "path": "docs/mockups/dx-section-polar-states.md",
       "title": "Area 3 section and polar states (A3b, A3c) in the approved shell",
@@ -9066,7 +9104,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "39326ef4166e7f0fdc3eb7ebe5cff5a378a91f7501f747de31e321a2f223d157"
+      "sourceSha256": "3ab57262bff3456f83858d8e730f637d6b77cde53a07818ee4956607dd344795"
     },
     {
       "id": "domain-experts",
@@ -11214,6 +11252,44 @@ window.DOCS_INDEX = {
       "sourceSha256": "1c5552badfbe01fa8fa79a07d819d436b6ab333d6f0afaf4b299998ca93a0f3a"
     },
     {
+      "id": "proof-council-native-design",
+      "path": "docs/proof/council-native-design/README.md",
+      "title": "Proof of native delivery and source review",
+      "type": "doc",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-29",
+      "reviewSuggested": [],
+      "summary": "Reproduce provider message fidelity and exact source assessment offline, with fault controls and open release criteria.",
+      "tags": [
+        "council",
+        "proof",
+        "delivery",
+        "foildsl"
+      ],
+      "links": [
+        {
+          "to": "design-council-native-design",
+          "rel": "relates-to"
+        },
+        {
+          "to": "spec-council-native-design",
+          "rel": "relates-to"
+        },
+        {
+          "to": "decision-council-independent-review",
+          "rel": "relates-to"
+        },
+        {
+          "to": "proof-council-intent-rev4",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "da09800ede133c18fabded8d16740296a83dec0cd4945c06e8ed93bdf155ecdc"
+    },
+    {
       "id": "proof-cpy-cause-rows",
       "path": "docs/proof/cpy/cause-rows.md",
       "title": "Track CPY, Ruling 148 - proposed plain-cause rows for DOC-/DSL- codes",
@@ -12236,10 +12312,22 @@ window.DOCS_INDEX = {
         {
           "to": "architecture-entry",
           "rel": "relates-to"
+        },
+        {
+          "to": "spec-council-native-design",
+          "rel": "relates-to"
+        },
+        {
+          "to": "mockup-council-native-design",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-council-412",
+          "rel": "relates-to"
         }
       ],
       "diagrams": [],
-      "sourceSha256": "28c12e3e18f5cde2553bc5e7615cc21e3562aba8a7c5511033c0838cd1cf5204"
+      "sourceSha256": "5cde3344f8ad9d1d4ff9a1f1bdca0a022d1e87512067a95e51e4d71ad70b0369"
     },
     {
       "id": "proposal-foil-3d-scanning-metrology-jig-build",
@@ -12977,6 +13065,44 @@ window.DOCS_INDEX = {
       ],
       "diagrams": [],
       "sourceSha256": "ed884bede885fb9d464673cfcf215e6e34855e0337d24b1ee98d3aa1a02aab22"
+    },
+    {
+      "id": "review-council-412",
+      "path": "docs/reviews/council-412-cross-model.md",
+      "title": "Cross-model evidence and unresolved technical objections",
+      "type": "doc",
+      "status": "in-review",
+      "owner": "@timianmalloo",
+      "phase": "",
+      "reviewBy": "2027-01-29",
+      "reviewSuggested": [],
+      "summary": "Evidence received from independent readers after the handover, with falsifiers, observed faults and the remaining acceptance boundaries.",
+      "tags": [
+        "review",
+        "council",
+        "coordination",
+        "evidence"
+      ],
+      "links": [
+        {
+          "to": "decision-council-independent-review",
+          "rel": "relates-to"
+        },
+        {
+          "to": "coordination-council-412",
+          "rel": "relates-to"
+        },
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-council-native-design",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "cf4c292b04c3c00772d6dd3dc7c1f69df94b1a6f25ab9abdbe719e63a5f9c06f"
     },
     {
       "id": "review-foildsl-independent",
@@ -36011,6 +36137,13 @@ window.DOCS_INDEX = {
       "artifactId": "audit-log"
     },
     {
+      "id": "surface-mockups-council-native-design-guide",
+      "path": "docs/mockups/council-native-design-guide.html",
+      "title": "Council Native Design",
+      "kind": "guide",
+      "description": "Read a how-to guide for a capability in this repository."
+    },
+    {
       "id": "surface-design-adaptive-structured-wing-spacing",
       "path": "docs/design/adaptive-structured-wing-spacing.html",
       "title": "Adaptive Structured Wing Spacing",
@@ -36703,6 +36836,14 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-council-412"
     },
     {
+      "id": "surface-reviews-council-412-cross-model",
+      "path": "docs/reviews/council-412-cross-model.html",
+      "title": "Council 412 Cross Model",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "review-council-412"
+    },
+    {
       "id": "surface-proposals-council-designer-intent",
       "path": "docs/proposals/council-designer-intent.html",
       "title": "Council Designer Intent",
@@ -36765,6 +36906,14 @@ window.DOCS_INDEX = {
       "kind": "knowledge-tool",
       "description": "Open an interactive knowledge artifact.",
       "artifactId": "decision-coord-register-idless-rows"
+    },
+    {
+      "id": "surface-mockups-council-native-design",
+      "path": "docs/mockups/council-native-design.html",
+      "title": "Design council · Studio review",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "mockup-council-native-design"
     },
     {
       "id": "surface-dreams-drm-0001-index",
@@ -37213,6 +37362,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-council-intent-rev4"
     },
     {
+      "id": "surface-proof-council-native-design-readme",
+      "path": "docs/proof/council-native-design/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-council-native-design"
+    },
+    {
       "id": "surface-proof-foildsl-expressiveness-readme",
       "path": "docs/proof/foildsl-expressiveness/README.html",
       "title": "Readme",
@@ -37612,5 +37769,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "01f85ba44bcedd3d982d17833e7631250fdd27ecc9bcb9eb6576257ff21846cf"
+  "graphSha256": "76430321bfd706076471e9f3cefb48bda5974062cf2caa4a9f3b0744b9391211"
 };

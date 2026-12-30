@@ -5154,3 +5154,17 @@ checks every retained size against its log and matches each trace mesh to its wa
 - **Prevent.** The brief, the marks and the output stand outside the folder that the run may write to; a missing or empty output is a
   void run, and the launcher says so. This is in force in the launcher, which is outside this repository, so nothing here tests it.
   Planned: a test of the narrower permission mode of the CLI, in place of approve-all. Open.
+
+## 2026-12-30 · NATIVE-TURN-REPLACED-BY-CONTEXT
+
+- **Class.** A field survives extraction, yet an adapter joins it to context or a formatter changes its whitespace. A fake replay can pass while checking the wrong field.
+- **Sweep.** Studio intake, physical brief, prior-turn filter, council, redactor, all five HTTP request shapes, CLI and the shared packet disclosure.
+- **Derive.** Compare the decoded designer part to the exact approved string. Bind each separate part to the preview. An absent excerpt cannot become an empty text block.
+- **Prevent.** CouncilNative tests cover CRLF, Unicode, literal fences, long text, changed context, null and empty context. The four-stage RawUserPrompt replay verifies the actual consented turn.
+
+## 2026-12-30 · RESPONSE-ACCEPTANCE-CONFUSED-WITH-EVIDENCE
+
+- **Class.** A reviewer appears by roster membership, a prediction appears as measured or a completed dispatch appears as a completed review.
+- **Sweep.** Stage refusal and cancellation, author exclusion, terminal disposition, source bytes and history, CLI quotations and Studio indicators.
+- **Derive.** No envelope grants a review or promotion. Missing answers stay missing. Verify each source identity on read and recompute before reporting evidence.
+- **Prevent.** The exact-source reload fault, missing final answer, entirely refused opening round, numeric prediction, inert malformed source and forged authority field are regression cases in MultiModelRigorCouncilTests.

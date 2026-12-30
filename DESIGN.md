@@ -1680,6 +1680,16 @@ The following are the oracle strings for review; quote them exactly in checks.
 | COPY-2290 | Pressure recovery — proposed — st-r1b, 2026-12-30 (Ruling 409 D1: the Live GPU tier's row in the Table view, before COPY-1930, COPY-1931 or COPY-1926) |
 | COPY-2291 | Show 2D pressure coefficient field, normal wall Cp curtain, and the pressure recovery screen — proposed — st-r1b, 2026-12-30 (Ruling 409 D1: the tooltip of the 2D slice's Pressure & Sep chip) |
 | COPY-2292 | not recorded — proposed — st-r1b, 2026-12-30 (Ruling 409 D1: the Live GPU tier's density chart when the simulator measured no density change; `LiveGpuEstimate.NotRecorded`) |
+| COPY-2110 | Review the shared design packet. Each request also includes instructions. Later stages add review material. Ctrl+C copies the packet. — approved — Council source review, Ruling 412, 2026-12-30 |
+| COPY-2111 | Your words to each model — proposed — Council source review, Ruling 412, 2026-12-30 |
+| COPY-2112 | Privacy edits applied. Review your outgoing words. — proposed — Council source review, Ruling 412, 2026-12-30 |
+| COPY-2113 | Model answer — proposed — Council source review, Ruling 412, 2026-12-30 |
+| COPY-2114 | Workbench assessment — proposed — Council source review, Ruling 412, 2026-12-30 |
+| COPY-2115 | Inspect FoilDSL draft — proposed — Council source review, Ruling 412, 2026-12-30 |
+| COPY-2116 | No reviewer recorded — proposed — Council source review, Ruling 412, 2026-12-30 |
+| COPY-2117 | Design review complete. Inspect the model answers and Workbench assessments. No design was applied. — proposed — Council source review, Ruling 412, 2026-12-30 |
+| COPY-2118 | Design review incomplete. Some answers are missing. No design was applied. — proposed — Council source review, Ruling 412, 2026-12-30 |
+| COPY-2119 | No valid opening answers. No design was applied. — proposed — Council source review, Ruling 412, 2026-12-30 |
 | COPY-2000 | The solver's output was not captured, so its build and its turbulence limits could not be checked. There is no result; the case files are kept. — proposed — rl-r1, 2026-12-29 (FR-210: a solve that ended with code 0 and no captured output; `CfdCasePipelineService.SolverOutputLost`) |
 | COPY-2001 | The mesh could not be built (mesher code `<code>`), so nothing was solved. Open the Run area and choose Explain this failure. — proposed — rl-r1, 2026-12-29 (punchlist 15: a mesh step with no reason of its own; `CfdCasePipelineService.MeshExitFormat`) |
 | COPY-2002 | The solver stopped before it finished (solver code `<code>`), so there is no result. Open the Run area and choose Explain this failure. — proposed — rl-r1, 2026-12-29 (punchlist 15: a solve step with no reason of its own; `CfdCasePipelineService.SolveExitFormat`) |
