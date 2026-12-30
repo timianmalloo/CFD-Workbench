@@ -156,6 +156,8 @@ internal static partial class StudioSolveTests
             "it is the wing at the confirmed speed, angle, depth and water");
         Require(studio.UxState == StudioUxState.Complete && !studio.IsSolveRunning, $"Studio is done ({studio.UxState})");
         Require(studio.Viewport.Bundle?.Provenance.RunId == run.RunId && studio.Viewport.Bundle.Provenance.MeshHash == run.MeshHash, "the flow shown is this run's");
+        VerdictWithLocalEstimate(studio, pump);
+        Require(Gate(studio, StudioProofGateIds.P5) != StudioProofStatus.Clarifying, "the verdict's own count of met targets does not put P5 back: " + GateText(studio, StudioProofGateIds.P5));
         Require(Gate(studio, StudioProofGateIds.P4) == StudioProofStatus.Met && Gate(studio, StudioProofGateIds.P5) == StudioProofStatus.Met, $"the solve and its flow are proved: {GateText(studio, StudioProofGateIds.P4)} | {GateText(studio, StudioProofGateIds.P5)} | table against plots: [{string.Join("; ", studio.PlotParityMismatches())}]");
         var turn = controller.ActiveSession.ReadStudioSession()!.Turns[^1];
         Require(turn.RunId == run.RunId && turn.Kind == "sim-result" && turn.ReceiptSummary!.Contains("lift coefficient 0.412", StringComparison.Ordinal) &&
@@ -163,6 +165,17 @@ internal static partial class StudioSolveTests
         Require(studio.StreamEntries.All(e => StudioNarrativeBuilder.IsCopyClean(e.Summary, out _)), "the copy is clean");
         Require(studio.StreamEntries[^1].Summary == turn.ReceiptSummary, "the stream shows the same line: " + studio.StreamEntries[^1].Summary);
     });
+
+    /// <summary>Waits for the verdict as it is written again when the local estimate at the run's own point is there.</summary>
+    private static void VerdictWithLocalEstimate(StudioWorkspaceView studio, Action<Func<bool>> pump)
+    {
+        bool Written() => studio.LatestNarrative?.QualitativeAndQuantitativeSummary.Contains(" are reported side by side ", StringComparison.Ordinal) == true;
+        try { pump(Written); }
+        catch (Exception ex) when (!Written())
+        {
+            throw new InvalidOperationException("the verdict was never written again with the local estimate at the run's point, so P5 was not judged: " + studio.LatestNarrative?.QualitativeAndQuantitativeSummary, ex);
+        }
+    }
 
     private enum SampleEnd { Failure, Success, Stop }
 
