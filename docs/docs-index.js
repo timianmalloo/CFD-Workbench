@@ -16514,7 +16514,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "ddf149d8530a4634fcea01a5ee3380ff9854eb823eb28fa4c23b44ea5685eeca"
+      "sourceSha256": "a2be7024bb36d40ffe9608cad79a1bbf6dac78dedbb851fd726601fdf90926c9"
     },
     {
       "id": "kb-hw-integration-and-ai-workflows",
@@ -17260,7 +17260,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "e369034ec7fc41f5aac86db9473f6754ecca1afa302501fa17fb329e22779f7b"
+      "sourceSha256": "9698935c51660bace2026153672ac85341dbe18eb73e3cf3be6a2393f85c60b7"
     },
     {
       "id": "kb-modern-wingfoil-benchmarks",
@@ -35410,7 +35410,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TD\nA[Workspace preset: Planform, Precision or Review] --> B[Pane in a dock]\nA -->|At launch a float's monitor is gone| L[Float clamped onto a connected monitor]\nL --> F\nB -->|Maximize| X[Pane fills the window; the rest inert]\nX -->|Escape or restore| B\nB -->|Close a pane| J2[Pane closed; Window menu Panes lists it to show again]\nJ2 --> B\nB -->|Move to, or drag to a drop zone| C[Pane in another dock or tab group]\nB -->|Float| F[Float over the model area]\nC --> B\nF -->|Escape or dock back| B\nF -->|Alt and arrows or Position menu| F\nF -->|A control under the float takes focus| G{A corner of the model area clears it?}\nG -->|Yes| H[Float moves to the nearest clear corner and says so]\nG -->|No| I[Float docks back where it came from and says so]\nH --> F\nI --> B\nB -->|Close the last pane of a dock| J[Dock closes; toggle shows it again]\nJ --> B\nB -->|Switch workspace| K[That workspace's remembered layout]\nK --> B\nB -->|Reset layout| A"
         }
       ],
-      "sourceSha256": "0b021f23fefe31c576cfa66c15addd6251d864ac06fbf737b9d00f7d178b7f99"
+      "sourceSha256": "0ef529297826a1012f77ea750d5b3a07b387f5623fd4b729f9349511a30b1e9a"
     },
     {
       "id": "spec-cli-centric-cfd-studio",
@@ -37790,5 +37790,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "18c0ebff934accee105e5839207a4b64647fe7d621e1c935de60167850b65665"
+  "graphSha256": "a0498c7f4b530b1a67233981fca6f2e2847cbfbecba12c731ef4dcceef43bd80"
 };
