@@ -560,6 +560,9 @@ public static class StudioCopy
     public static string WingWaterOutsideTable(FoilReqQty stated) =>
         $"Water at {WaterTemperatureText.Of(stated)} is outside the ITTC table (0 to 50 °C). State a temperature in that range."; // COPY-1941
 
+    public static string WingWaterUnreadable(string written) =>
+        $"The water temperature \"{written}\" cannot be read as one value. Write one number with its unit, for example \"22 °C\"."; // COPY-1944
+
     /// <summary>The water of an optimization study, beside the water its Studio screen uses: the screen's command carries no water.</summary>
     public static string TradeoffWater(WaterRecord? study) => (study is null
         ? "The water of this study is not recorded." // COPY-1943

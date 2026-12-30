@@ -158,24 +158,101 @@ public static class StudioBriefExtractor
         @"\b(?:depth|submerg\w*)\D{0,18}?(\d+(?:\.\d+)?)\s*(cm|mm|m)\b(?!/)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    // The hyphens, the figure and en dash, and the minus signs. The em dash is only punctuation.
-    private const string MinusSigns = @"\u2010-\u2013\u2212\uFE63\uFF0D-";
+    // Character sets for the Celsius reader: every dash, the vulgar fractions, and blanks that stay on one line.
+    private const string Dash = @"\-\u2010-\u2015\u2212\uFE58\uFE63\uFF0D";
+    private const string Fraction = @"\u00BC-\u00BE\u2150-\u215E";
+    private const string Blank = @"[^\S\n]*";
+    private const string ExplicitCelsius = @"(?:\u00B0\s*C|degrees?\s*C(?:elsius)?|celsius)\b";
+    private const string Celsius = @"(?:" + ExplicitCelsius + @"|(?<bare>(?-i:C)\b))";
+    private const string OtherUnit =
+        @"(?:%|(?:kgs?|lbs?|kn|kts?|knots?|[ckm]?m[23]?|km/?h|mph|m/s|ft|feet|inch(?:es)?|sq|\u00B0?\s*F|deg(?:rees?)?(?!\s*C))\b)";
 
-    // A match takes every sign and "minus" before the number, and never starts after one, or after a separator that
-    // follows a digit or another separator. So a value cannot lose its sign or its first digits.
-    private static readonly Regex TempCelsiusRegex = new(
-        @"(?<![\w.])(?<![+" + MinusSigns + @"]\s*|\bminus\s*)(?<!(?:\d\s*|[.,])[.,])" +
-        @"((?:(?:[+" + MinusSigns + @"]|minus)\s*)*)([0-9]+(?:[.,][0-9]+)?|(?<!\d\s*|[.,])[.,][0-9]+)\s*(?:\u00B0\s*C|degrees?\s*C(?:elsius)?|celsius|(?-i:C))\b",
+    private static readonly Regex CelsiusValueRegex = new(
+        @"(?<![0-9.," + Fraction + @"])(?<number>[0-9.," + Fraction + @"]*[0-9" + Fraction + @"])\s*" + Celsius,
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    private static readonly Regex CelsiusWithoutNumberRegex = new(@"\S*\s*" + ExplicitCelsius,
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // simplify: a fixed list of labels before a letter C that is not a unit ("AR 9 C"). Add a label when a brief shows a new one.
+    private static readonly Regex LabelBeforeRegex = new(
+        @"\b(?:ar|ratio|section|profile|naca|type|class|grade|option|candidate|version|series|model|mark|mk|size|fig(?:ure)?|table|case)[\s:=]*$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // One sign that belongs to the number: attached to it, or a true minus sign, a plus or the word with a space after.
+    private static readonly Regex SignRegex = new(
+        @"(?<=^|[\s(\[:=,;])(?:(?<minus>[\-\u2010-\u2013\u2212\uFE63\uFF0D]|[\u2212\uFE63\uFF0D]\s+|(?:minus|negative)\s*)|\+\s*)$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex BulletRegex = new(@"\n[^\S\n]*[\-*\u2022\u2013][^\S\n]+$", RegexOptions.CultureInvariant);
+
+    /// <summary>Text before a number that makes it something other than one stated value.</summary>
+    private static readonly Regex UnknownBeforeRegex = new(
+        // Another number: a range, a list, a fraction or a broken decimal.
+        @"(?:(?<![\p{L}0-9.," + Fraction + @"])[0-9" + Fraction + @"][0-9.," + Fraction + @"]*" + Blank + @"(?:" + Celsius + Blank + @")?" +
+        @"(?:[.,\u2026]+" + Blank + @"|[/" + Dash + @"]+" + Blank + @"|(?:to|through|until|or|and)\b" + Blank + @")?" +
+        // A dash or slash attached to the number or to the text before it, or one where no words stand before it.
+        @"|\S*[/" + Dash + @"]|[^\s/" + Dash + @"][/" + Dash + @"]+\s+" +
+        @"|(?:^|[,;:=(\[]|\b(?:at|is|was|are|of|be|in))\s*[/" + Dash + @"]+\s+" +
+        // A word that signs, bounds or estimates.
+        @"|\b(?:minus|negative|below|under|over|above|about|around|approx(?:imately)?|roughly|circa|ca|nearly|almost|near|between|up\s+to|down\s+to" +
+        @"|at\s+least|at\s+most|less\s+than|more\s+than|max(?:imum)?|min(?:imum)?)\.?\s*" +
+        // Text that touches the number, and every symbol that is not plain punctuation.
+        @"|[\p{L}_]+|[^\s\p{L}0-9_/.,;:=()\[\]""'\u201C\u201D\u2018\u2019|%!?*\u2022\u00B7@&+#\u00B0\u00B2\u00B3\u2026" + Fraction + Dash + @"]\s*)$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>Text after the unit that makes the value a range, an estimate or a value below zero.</summary>
+    private static readonly Regex UnknownAfterRegex = new(
+        @"^(?:" + Blank + @"(?:[/~\u2026" + Dash + @"]+|\.{2,}|(?:to|through|until|or)\b)" + Blank + @"(?:about\s+)?[+" + Dash + @"]?[0-9.," + Fraction +
+        @"]+(?![0-9.," + Fraction + @"])(?!(?:\s*(?:to|and|,|[" + Dash + @"])\s*[0-9.]+)*\s*" + OtherUnit + @")(?:\s*" + Celsius + @")?" +
+        @"|" + Blank + @"and\s+[0-9.,]+\s*" + Celsius +
+        @"|\s*(?:\u00B1|\+\s*/?\s*[" + Dash + @"]|plus\s+or\s+minus)\s*[0-9.,]*" +
+        @"|[\s,(]*(?:below|under|beneath|above|over)\s+(?:zero|0|freezing)\b|[\s,(]*sub[\s" + Dash + @"]?zero\b" +
+        @"|" + Blank + @"or\s+(?:so|less|more|colder|cooler|warmer|hotter|below|above|higher|lower)\b|[" + Dash + @"]?ish\b)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex PlainNumberRegex = new(@"^[0-9]+(?:[.,][0-9]+)?$", RegexOptions.CultureInvariant);
+
     /// <summary>The first stated Celsius value, including an out-of-table value so Studio can refuse it before adoption.</summary>
-    public static FoilReqQty? ReadTemperature(string? text)
+    public static FoilReqQty? ReadTemperature(string? text) => ReadTemperature(text, out _);
+
+    /// <summary>
+    /// The first Celsius value, only when the text before and after it is of a known form. Otherwise null, and
+    /// <paramref name="unreadable"/> holds the words as written, so the caller can refuse them by name.
+    /// </summary>
+    public static FoilReqQty? ReadTemperature(string? text, out string? unreadable)
     {
-        var match = TempCelsiusRegex.Match(text ?? "");
-        if (!match.Success) return null;
-        double magnitude = double.Parse(match.Groups[2].Value.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
-        bool negative = match.Groups[1].Value.Any(c => c != '+' && !char.IsWhiteSpace(c));
-        return new FoilReqQty(negative ? -magnitude : magnitude, "C");
+        unreadable = null;
+        text ??= "";
+        foreach (Match match in CelsiusValueRegex.Matches(text))
+        {
+            string number = match.Groups["number"].Value;
+            int start = match.Index;
+            bool touches = start > 0 && (char.IsLetter(text[start - 1]) || text[start - 1] is '_' or ')');
+            if (touches && number[0] is ',' or '.')
+            {
+                number = number[1..];   // the comma or full stop ends the words before it
+                start++;
+                touches = false;
+            }
+            string before = text[Math.Max(0, start - 64)..start];
+            if (match.Groups["bare"].Success && (touches || LabelBeforeRegex.IsMatch(before))) continue;
+
+            var sign = SignRegex.Match(before);
+            string rest = sign.Success ? before[..sign.Index] : BulletRegex.Replace(before, "");
+            int end = match.Index + match.Length;
+            var odd = UnknownBeforeRegex.Match(sign.Success ? rest.TrimEnd() + (rest.Length > 0 ? " " : "") : rest);
+            var tail = UnknownAfterRegex.Match(text[end..Math.Min(text.Length, end + 48)]);
+            if (!PlainNumberRegex.IsMatch(number) || odd.Success || tail.Success)
+            {
+                unreadable = Regex.Replace(odd.Value + sign.Value + text[start..end] + tail.Value, @"\s+", " ").Trim();
+                return null;
+            }
+            double magnitude = double.Parse(number.Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture);
+            return new FoilReqQty(sign.Groups["minus"].Success && magnitude > 0 ? -magnitude : magnitude, "C");
+        }
+        if (CelsiusWithoutNumberRegex.Match(text) is { Success: true } words) unreadable = words.Value.Trim();
+        return null;
     }
 
     private static readonly Regex HighStiffnessRegex = new(

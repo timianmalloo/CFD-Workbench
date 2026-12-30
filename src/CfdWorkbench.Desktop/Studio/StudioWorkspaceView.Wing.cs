@@ -33,6 +33,8 @@ public partial class StudioWorkspaceView
     private WingBriefRequest? activeWingRequest;
     private SurfaceView? reviewSurface;   // a candidate shown for review only, until the next command or edit
     private string? activeUserRawBriefPrompt;
+    // A brief that was refused for its water while no brief was accepted. It keeps a default from standing in for that water.
+    private (AuthoringSession? Session, string Text)? refusedWaterBrief;
     private bool applyingInfeasibleGrillAdjustment;
     private double? pendingGrillWashoutDeg;
     private double? pendingGrillRootTcPercent;
@@ -111,8 +113,13 @@ public partial class StudioWorkspaceView
 
         if (!string.IsNullOrWhiteSpace(adjustment.CustomGoalsAndCriteriaText))
         {
-            activeFoilReq ??= DefaultFoilReq2.Value;
             string rawCustom = adjustment.CustomGoalsAndCriteriaText.Trim();
+            if (WaterRefusal(rawCustom) is { } refusal)
+            {
+                RefuseWater(rawCustom, refusal);
+                return;
+            }
+            activeFoilReq ??= DefaultFoilReq2.Value;
             activeUserRawBriefPrompt = string.IsNullOrWhiteSpace(activeUserRawBriefPrompt)
                 ? rawCustom
                 : $"{activeUserRawBriefPrompt}\n\nAdditional designer goal/criterion override:\n{rawCustom}";
@@ -479,8 +486,14 @@ public partial class StudioWorkspaceView
                 : null;
             request = BuildWingBriefRequest(args, applyDefaultMassWhenMissing, extracted);
             // Numeric flags clear the retained prompt only after its water has passed validation.
-            if (InvalidWaterTemperature(request.RawUserPrompt ?? activeUserRawBriefPrompt, extracted?.Document.Water ?? activeFoilReq?.Water) is { } invalid)
-                throw new ContractError("WING-BRIEF-INVALID", StudioCopy.WingWaterOutsideTable(invalid));
+            string? standing = activeUserRawBriefPrompt ??
+                (refusedWaterBrief is { } refused && ReferenceEquals(refused.Session, controller?.ActiveSession) ? refused.Text : null);
+            if (WaterRefusal(request.RawUserPrompt ?? standing, extracted?.Document.Water ?? activeFoilReq?.Water) is { } invalid)
+            {
+                if (extracted is not null) RememberRefusedWater(args.NaturalBriefText!);
+                throw new ContractError("WING-BRIEF-INVALID", invalid);
+            }
+            refusedWaterBrief = null;
             if (extracted is { MatchedAnyField: true })
                 AdoptRidingBrief(extracted.Document);
             activeUserRawBriefPrompt = request.RawUserPrompt;
@@ -1287,7 +1300,7 @@ public partial class StudioWorkspaceView
     /// <summary>
     /// FR-199: the water that the active brief states, from the water table. A value that is not stated is the default (salt, 15 °C).
     /// Null when nothing is stated, so the brief keeps its default water and its hash, and when the table does not hold the stated
-    /// temperature. <see cref="InvalidWaterTemperature"/> flags it at compilation so the project can still reopen.
+    /// temperature. <see cref="WaterRefusal"/> refuses it at compilation so the project can still reopen.
     /// </summary>
     private static WaterRecord? StatedWater(FoilReqWater? water)
     {
@@ -1297,14 +1310,28 @@ public partial class StudioWorkspaceView
             IsStated(water.TempTag) ? water.Temp : new FoilReqQty(OperatingPoints.DefaultTemperatureC, "C"));
     }
 
-    /// <summary>Check both the prompt and the stored document, including reopened briefs without a prompt.</summary>
-    private static FoilReqQty? InvalidWaterTemperature(string? prompt, FoilReqWater? water = null)
+    /// <summary>
+    /// The one gate for the water of a brief. Every text that can change the brief passes here before it is adopted. Gives the
+    /// words of the refusal, or null. The stored water is checked too, because a reopened brief can have no prompt.
+    /// </summary>
+    private static string? WaterRefusal(string? text, FoilReqWater? stored = null)
     {
-        if (StudioBriefExtractor.ReadTemperature(prompt) is { Value: < 0 or > 50 } outside)
-            return outside;
-        if (IsStated(water?.TempTag) && StudioSolvePlan.TryWater("ittc_seawater", water!.Temp) is null)
-            return water.Temp;
-        return null;
+        if (StudioBriefExtractor.ReadTemperature(text, out string? unreadable) is { Value: < 0 or > 50 } outside)
+            return StudioCopy.WingWaterOutsideTable(outside);
+        if (unreadable is not null)
+            return StudioCopy.WingWaterUnreadable(unreadable);
+        return IsStated(stored?.TempTag) && StudioSolvePlan.TryWater("ittc_seawater", stored!.Temp) is null
+            ? StudioCopy.WingWaterOutsideTable(stored.Temp) : null;
+    }
+
+    private StudioCommandOutcome RefuseWater(string text, string refusal) =>
+        RecordWingRefusal(text, "wing-brief", StudioCopy.WingBriefRefused(refusal), "WING-BRIEF-INVALID");
+
+    /// <summary>An accepted brief stands after a refusal. With none, a later command must not compute the default water in its place.</summary>
+    private void RememberRefusedWater(string text)
+    {
+        if (activeUserRawBriefPrompt is null && activeWingBrief is null)
+            refusedWaterBrief = (controller?.ActiveSession, text.Trim());
     }
 
     private static string NormalizeDisciplineForWingBrief(string? rawDiscipline)

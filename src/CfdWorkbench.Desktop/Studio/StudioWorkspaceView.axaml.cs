@@ -803,11 +803,10 @@ public sealed partial class StudioWorkspaceView : UserControl
             // Greenfield / explicit new-wing free-text brief (RC-5):
             // When >= 2 evaluated council seats are ready, enter the full end-to-end Multi-Model Design Council +
             // local screening + auto-promote loop by default instead of forcing manual step-by-step commands!
-            // Keep the text for a subsequent /wing brief, but never adopt the rejected document.
-            if (InvalidWaterTemperature(briefText) is { } outside)
+            if (WaterRefusal(briefText) is { } refusal)
             {
-                activeUserRawBriefPrompt = briefText.Trim();
-                return RecordWingRefusal(briefText, "wing-brief", StudioCopy.WingBriefRefused(StudioCopy.WingWaterOutsideTable(outside)), "WING-BRIEF-INVALID");
+                RememberRefusedWater(briefText);
+                return RefuseWater(briefText, refusal);
             }
             var extracted = StudioBriefExtractor.ExtractFromPlainText(briefText, activeFoilReq);
             bool requestsCreation = extracted.RequestsImmediateSeed || StudioBriefExtractor.RequestsExplicitNewWingReset(briefText);
@@ -1549,6 +1548,9 @@ public sealed partial class StudioWorkspaceView : UserControl
             OnCommandExecuted?.Invoke(cancelOut);
             return cancelOut;
         }
+
+        if (WaterRefusal(answerText) is { } refusal)
+            return RefuseWater(answerText, refusal);
 
         var step = StudioEditIntentExtractor.ResolveGrillStep(activeEditGrill, answerText);
         if (!step.Succeeded)
@@ -2977,6 +2979,8 @@ public sealed partial class StudioWorkspaceView : UserControl
 
     private StudioCommandOutcome HandleStage1CustomAnswer(string text, Stopwatch sw)
     {
+        if (WaterRefusal(text) is { } waterRefusal)
+            return RefuseWater(text, waterRefusal);
         if (activeFoilReq is null)
             activeFoilReq = DefaultFoilReq2.Value;
 
