@@ -850,10 +850,16 @@ public sealed class StudioOrchestrator
     {
         ArgumentNullException.ThrowIfNull(ledger);
         string grounded = WithoutCounts(groundedText, counts), said = WithoutCounts(prose, counts);
-        var groundedTokens = Quantities(grounded, LineStartNumber.Matches(grounded).Select(m => m.Groups["n"].Index).ToHashSet())
+        var groundedTokens = Quantities(grounded, Ranks(grounded))
             .Select(q => q.TrimStart('+', '-')).ToHashSet(StringComparer.Ordinal);
-        var ungrounded = new List<string>();
-        foreach (string quantity in Quantities(said, ListOrdinals(said)))
+        // A number at the start of a line that is no ordinal of a finished list can be the value of the line before it. No equal number
+        // elsewhere supports it: it can belong to another quantity.
+        var ordinals = ListOrdinals(said, grounded);
+        var stray = Ranks(said);
+        stray.ExceptWith(ordinals);
+        var ungrounded = LineStartNumber.Matches(said).Select(m => m.Groups["n"]).Where(n => stray.Contains(n.Index)).Select(n => n.Value).ToList();
+        ordinals.UnionWith(stray);
+        foreach (string quantity in Quantities(said, ordinals))
         {
             string token = quantity.TrimStart('+', '-');
             if (groundedTokens.Contains(token)) continue;
@@ -873,27 +879,48 @@ public sealed class StudioOrchestrator
         : (text ?? "").Replace(counts.MetWords, " | ", StringComparison.OrdinalIgnoreCase).Replace(counts.GapWords, " | ", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Where the ordinals of the lists in <paramref name="text"/> stand. A list counts 1, 2, 3 in order, has two items or more, and starts the
-    /// text or follows an empty line or a line that ends its sentence. So a sentence that runs into a number on the next line holds a quantity.
+    /// Where the ordinals of the lists in <paramref name="text"/> stand. A list counts 1, 2, 3 in order and has two items or more. The text
+    /// before every item ends its sentence, and a colon does that before the first item only; an empty line does not. One item that is not
+    /// finished ends the list, and no number of that list is an ordinal: the next number can be its value. A heading of our own text, a whole
+    /// line of <paramref name="ownText"/>, can stand before the first item too.
     /// </summary>
-    private static HashSet<int> ListOrdinals(string text)
+    private static HashSet<int> ListOrdinals(string text, string ownText)
     {
         var found = new HashSet<int>();
         var run = new List<int>();
+        var headings = ownText.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
         foreach (Match match in LineStartNumber.Matches(text))
         {
             var number = match.Groups["n"];
-            if (run.Count == 0 || number.Value != (run.Count + 1).ToString(CultureInfo.InvariantCulture))
+            string before = text[..match.Index].TrimEnd();
+            bool next = run.Count > 0 && number.Value == (run.Count + 1).ToString(CultureInfo.InvariantCulture);
+            if (next && !".;!?".Contains(before[^1]))
+            {
+                found.ExceptWith(run);
+                run.Clear();
+                continue;
+            }
+            if (!next)
             {
                 run.Clear();
-                string before = match.Index == 0 ? "" : text[..(match.Index - 1)];
-                string line = before[(before.LastIndexOf('\n') + 1)..].TrimEnd();
-                if (number.Value != "1" || (line.Length > 0 && !".:;!?".Contains(line[^1]))) continue;
+                if (number.Value != "1" || (before.Length > 0 && !".:;!?".Contains(before[^1]) && !headings.Contains(before[(before.LastIndexOf('\n') + 1)..].Trim()))) continue;
             }
             run.Add(number.Index);
             if (run.Count > 1) found.UnionWith(run);
         }
         return found;
+    }
+
+    /// <summary>The numbers at the start of a line of our own text: they are positions in a list, so they support no number of a reply.</summary>
+    private static HashSet<int> Ranks(string text) => LineStartNumber.Matches(text).Select(m => m.Groups["n"].Index).ToHashSet();
+
+    /// <summary>The text with a mark in place of each digit of the numbers at <paramref name="at"/>.</summary>
+    private static string WithoutNumbersAt(string text, HashSet<int> at)
+    {
+        var marked = new StringBuilder(text);
+        foreach (int start in at)
+            for (int i = start; i < text.Length && char.IsAsciiDigit(text[i]); i++) marked[i] = '#';
+        return marked.ToString();
     }
 
     private static readonly Lazy<IReadOnlySet<string>> DefaultKnowledgeIds = new(() =>
@@ -959,9 +986,11 @@ public sealed class StudioOrchestrator
             return Reply(grounded, grounded.FullPlainText, "fallback", clock, error: outcome.Code ?? outcome.State.ToString());
 
         string prose = text.Trim();
-        // The assistant's validator read the counts as evidence too, so its rule runs once more here, on the texts without them.
+        // The assistant's validator read the counts and the ranks of our own actions as evidence too, so its rule runs once more here, on
+        // the reply without its counts and list ordinals and on the context without its counts and ranks.
+        string said = WithoutCounts(prose, grounded.Counts), context = WithoutCounts(prepared.SharedContext, grounded.Counts);
         IReadOnlyList<string> numerals = [.. FindUngroundedNumerals(prose, ledger, grounded.FullPlainText, grounded.Counts)
-            .Concat(AssistantValidators.FindUnsupportedNumeral(WithoutCounts(prose, grounded.Counts), WithoutCounts(prepared.SharedContext, grounded.Counts), new Dictionary<int, string>()) is { } bad ? [bad] : [])
+            .Concat(AssistantValidators.FindUnsupportedNumeral(WithoutNumbersAt(said, ListOrdinals(said, grounded.FullPlainText)), WithoutNumbersAt(context, Ranks(context)), new Dictionary<int, string>()) is { } bad ? [bad] : [])
             .Distinct()];
         bool clean = StudioNarrativeBuilder.IsCopyClean(prose, out string? violation);
         return numerals.Count > 0 || !clean

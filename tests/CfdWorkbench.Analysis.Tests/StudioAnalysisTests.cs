@@ -1323,14 +1323,19 @@ internal static class StudioAnalysisTests
         int[] planted = [counts.Met, counts.Total];
         var ledger = all.Where(f => !planted.Contains((int)Math.Round(Math.Abs(f.Value), MidpointRounding.AwayFromZero))).ToArray();
         const string list = "Do this next:\n1. Check the tip.\n2. Check the root.";
-        string[] texts = [.. planted.Select(n => $"The span in metres is\n{n}. Check clearance."), list];
+        // The second item holds the value of the first: 1 and 2 stand in the text of our own ranked actions and nowhere else.
+        const string open = "1. The span in metres is\n2. Check clearance.";
+        string[] texts = [.. planted.Select(n => $"The span in metres is\n{n}. Check clearance."), list, open];
         using var rig = StartByok("sk-ant-loopback-test-key-0001", [.. texts.Select(t => LoopbackReply.AnthropicText(QaJson(t)))]);
         var said = texts.Select(text => (Text: text, Reply: RunConsented(rig.Orchestrator, input, ledger))).ToArray();
         string all4 = string.Join("; ", said.Select(s => $"'{s.Text.Replace("\n", "/", StringComparison.Ordinal)}' {s.Reply.Mode} [{string.Join(",", s.Reply.UngroundedNumerals)}] code '{s.Reply.ErrorCode}'"));
         Must(said.Take(2).All(s => s.Reply.Mode == "withheld" && s.Reply.ErrorCode is null) && said[0].Reply.UngroundedNumerals.SequenceEqual([$"{counts.Met}"]) && said[1].Reply.UngroundedNumerals.SequenceEqual([$"{counts.Total}"]),
             $"the Studio's check withholds a value that stands at the start of a line ({counts.Met} of {counts.Total}): " + all4);
         Must(said[2].Reply.Mode == "assistant" && said[2].Reply.Text == list, "a list is shown: " + all4);
-        foreach (var (text, numbers) in new[] { (list, ""), ("Next steps\n\n1) Tip.\n2) Root.\n3) Rail.", ""), ("The span in metres is\n1. Tip.\n2. Root.", "1 2"), ("Do this:\n1. Tip.\n3. Root.", "1 3"), ("Do this:\n1. Tip.", "1"), ("It has\n\n2. Root.", "2") })
+        Must(said[3].Reply.Mode == "withheld" && said[3].Reply.ErrorCode is null, "an item that is not finished ends the list: " + all4);
+        Must(StudioOrchestrator.FindUngroundedNumerals("Priority next steps\n1. Tip.\n2. Root.", [], "Design intent\nPriority next steps\n1. Fin.").Count == 0, "a heading of our own text stands before a list");
+        foreach (var (text, numbers) in new[] { (list, ""), ("Next steps:\n\n1) Tip.\n2) Root.\n3) Rail.", ""), (open, "1 2"), ("1. The span is:\n2. Tip.", "1 2"), ("1. The span is\n\n2. Tip.", "1 2"),
+            ("The span is\n\n1. Tip.\n2. Root.", "1 2"), ("Do this:\n1. Tip.\n2. The span is\n3. Root.", "1 2 3"), ("Do this:\n1. Look at\nthe tip.\n2. Root.", ""), ("The span in metres is\n1. Tip.\n2. Root.", "1 2"), ("Do this:\n1. Tip.\n3. Root.", "1 3"), ("Do this:\n1. Tip.", "1"), ("It has\n\n2. Root.", "2") })
         {
             string held = string.Join(" ", StudioOrchestrator.FindUngroundedNumerals(text, [], ""));
             Must(held == numbers, $"'{text.Replace("\n", "/", StringComparison.Ordinal)}' holds the quantities '{numbers}', read '{held}'");
