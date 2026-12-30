@@ -4564,6 +4564,57 @@ window.DOCS_INDEX = {
       "sourceSha256": "ccd1773a4852bc1f388c22e2709954f85016642a730d78be8b0b587ef5f097d0"
     },
     {
+      "id": "design-certificate-operation-recount",
+      "path": "docs/design/certificate-operation-recount.md",
+      "title": "Design: the certificate counts what one query reads - the shared curves, the worst pair of sections, and the stations",
+      "type": "design",
+      "status": "proposed",
+      "owner": "@timianmalloo",
+      "phase": "design - documents only (GE r1, step 1); the build is GE r1, step 2",
+      "reviewBy": "2027-06-27",
+      "reviewSuggested": [],
+      "summary": "The product refuses a foil with seven or more different sections, because its bound adds up every section while one query reads two. This design counts the shared curves, the worst pair and the work that grows with the stations. It names one check for each of the six conditions of Ruling 406, the limit that binds next, and what an older build does with a new file.",
+      "tags": [
+        "geometry",
+        "certificate",
+        "foildsl",
+        "blend",
+        "operations",
+        "bound",
+        "sections",
+        "stations",
+        "proof-budget"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-foildsl-authority",
+          "rel": "depends-on"
+        },
+        {
+          "to": "adr-0010-one-placement-rule",
+          "rel": "depends-on"
+        },
+        {
+          "to": "proof-foildsl-expressiveness",
+          "rel": "depends-on"
+        },
+        {
+          "to": "design-compatible-fit",
+          "rel": "relates-to"
+        },
+        {
+          "to": "design-cross-profile-abscissa",
+          "rel": "relates-to"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "247013cdeb234c9b60cec184cd48091e7fbb356268cd73f18e5b40355643d1d7"
+    },
+    {
       "id": "design-cfd-run-pipeline",
       "path": "docs/design/cfd-run-pipeline.md",
       "title": "Design: Area 5 — CFD Run Pipeline (TypedCaseModel, OpenFOAM/SU2 Emitters, DR-F3-1 A Mesh Gate, 11-State Machine, Additive cfdw-project-2 cfd Envelope, Fail-Closed Harvester, and Substrate Cancel/Resume)",
@@ -19643,7 +19694,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "fbd047bf3e3f17cde5b1d142d54c90b3535f0d56a658450b936c5a0ebcf4237b"
+      "sourceSha256": "80ed8d5ec24d7ca3441b4a32faa5dbcce34ae5469209cccde5baf0fcb81be687"
     },
     {
       "id": "plan-win-openfoam-gpu-qualification",
@@ -35297,6 +35348,14 @@ window.DOCS_INDEX = {
       "artifactId": "design-byok-assistants"
     },
     {
+      "id": "surface-design-certificate-operation-recount",
+      "path": "docs/design/certificate-operation-recount.html",
+      "title": "Certificate Operation Recount",
+      "kind": "design-preview",
+      "description": "Inspect a rendered design or design-language preview.",
+      "artifactId": "design-certificate-operation-recount"
+    },
+    {
       "id": "surface-design-cfd-run-pipeline",
       "path": "docs/design/cfd-run-pipeline.html",
       "title": "Cfd Run Pipeline",
@@ -36746,5 +36805,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "86dc09c7a7304a5916d4a97f27ea530060e33035a53e3b848844c552d36764b7"
+  "graphSha256": "9c574fb9e17345483686c4c28aaff422655d18ef2ce0e49d79f6b3fdcfae30ae"
 };
