@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T14:12:27Z",
+  "generated": "2026-12-30T15:13:56Z",
   "audit": [
     {
       "actor": null,
@@ -59872,12 +59872,63 @@ window.AUDIT_DATA = {
       "tool": null
     },
     {
-      "id": "al-01MB3MQ43VB6Y8PKJQQXH8NEE2",
-      "shortname": "cn-council-mode",
+      "actor": null,
+      "artifacts": [],
+      "compiled": false,
       "datetime": "2026-12-30T14:12:27Z",
-      "session": "cn-full-grammar-2",
+      "done_when": "Named checks red then green at the merged head, main reader run, gates pass",
+      "duration_seconds": 3089.0,
+      "goal": "The recipe workflow is an explicit choice of the person",
+      "id": "al-01MB3MQ43VB6Y8PKJQQXH8NEE2",
+      "kind": "skill",
+      "outcome": "success",
       "prompt": "Round 2 of CN (Ruling 413 D7 (4)): designer text never runs the recipe loop on its own; the council mode is chosen, shown, bound and stored; a restored session keeps the words whole; say what main does with a report file.",
+      "session": "cn-full-grammar-2",
+      "shortname": "cn-council-mode",
+      "skill": "implement",
+      "started_at": "2026-12-30T13:20:58Z",
       "summary": "CouncilMode is an argument of the preview, a packet field, a consent term and a stored line. Text without two ready seats is refused by name; --structured-only is the act of the person and holds the words back. Older reports read not recorded unless the template proves the mode. The CLI of main reads the new reports with exit 0 and drops answers and mode.",
+      "tags": [],
+      "tier": "T2",
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "datetime": "2026-12-30T14:02:52Z",
+      "id": "al-01MB3M5JEQHNJ97ND97BY94P6W",
+      "kind": "prompt",
+      "outcome": "success",
+      "prompt": "yes allow promoting it if the missing drag is clearly stated",
+      "session": "opus-coord-8w",
+      "shortname": "Human decision: a wing whose drag is not known at 20 kn may be promoted ",
+      "skill": null,
+      "summary": "prompt logged for reuse",
+      "tags": [],
+      "tool": null
+    },
+    {
+      "actor": null,
+      "artifacts": [],
+      "datetime": "2026-12-30T14:12:14Z",
+      "id": "al-01MB3MPPW43EM8V7H148GXX671",
+      "kind": "prompt",
+      "outcome": "success",
+      "prompt": "i wonder if this little bit of knowledge is interesting to maintain both from a council perspective and as a relative reference when I am editing: mean root chord, mean thickness of contemporary foils (with a web summary on KT, F-One, F4 and AXIS)",
+      "session": "opus-coord-8w",
+      "shortname": "Idea: a reference table of production foils for the council and the edit",
+      "skill": null,
+      "summary": "prompt logged for reuse",
+      "tags": [],
+      "tool": null
+    },
+    {
+      "id": "al-01MB3R7NYNSZTGSNWRKPC9QFAR",
+      "shortname": "cn-lens-fixes",
+      "datetime": "2026-12-30T15:13:56Z",
+      "session": "cn-full-grammar-2",
+      "prompt": "Fix round of CN after four lens reads of 38e90d6a: privacy blockers (earlier messages, privacy review), CLI preview of the words, spaced paths, disclosures, one redaction for card and wire, a workbench-check block, withheld drafts named, pinned prompts, evaluation scope, draft counts.",
+      "summary": "Only counts of the session leave. Card and CLI show the exact words and who gets what. One path rule in the redactor. The privacy review has the council rows and names the provider terms as a decision of the human before a live run. Peers cannot open a workbench-check block. A withheld draft makes a review partial. Instructions and schema are pinned.",
       "kind": "skill",
       "skill": "implement",
       "tool": null,
@@ -59886,11 +59937,9 @@ window.AUDIT_DATA = {
       "tags": [],
       "outcome": "success",
       "compiled": false,
-      "goal": "The recipe workflow is an explicit choice of the person",
-      "done_when": "Named checks red then green at the merged head, main reader run, gates pass",
-      "tier": "T2",
-      "started_at": "2026-12-30T13:20:58Z",
-      "duration_seconds": 3089.0
+      "goal": "Clear the narrow privacy veto and the four AI changes before the join",
+      "done_when": "Each item red then green, whole Analysis and Cli, gates, receipt 2",
+      "tier": "T2"
     }
   ],
   "changes": [
@@ -66095,6 +66144,60 @@ window.AUDIT_DATA = {
       "to": "opus-coord-8w",
       "kind": "ruling",
       "ref": "req-01MB3KCF55EX6YZFNGM656PQPN",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3MFRJE15G0YPGRQ4VSWH3J",
+      "ts": "2026-12-30T14:08:26Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3MFRJ0EA0KFGBEDFA9XX4C",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3MP6KBNW293DNNW6DMVP3V",
+      "ts": "2026-12-30T14:11:57Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3MFRJ0EA0KFGBEDFA9XX4C",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3N10SE3AWS9VXETGE3APND",
+      "ts": "2026-12-30T14:17:52Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3N10RJGH1P50QHAATJ3GVA",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3N4F62F8KEGT42P2H55NX0",
+      "ts": "2026-12-30T14:19:45Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3N10RJGH1P50QHAATJ3GVA",
+      "session": "fable-owner-8w"
+    },
+    {
+      "id": "mail-01MB3PD7BKX0NV5KS9W7KQF8K2",
+      "ts": "2026-12-30T14:42:00Z",
+      "from": "opus-coord-8w",
+      "to": "fable-owner-8w",
+      "kind": "decision-request",
+      "ref": "req-01MB3PD7B44BGFQC2ABTYRSF27",
+      "session": "opus-coord-8w"
+    },
+    {
+      "id": "mail-01MB3PJJNX9GFEE9T4RY1WNRYK",
+      "ts": "2026-12-30T14:44:56Z",
+      "from": "fable-owner-8w",
+      "to": "opus-coord-8w",
+      "kind": "ruling",
+      "ref": "req-01MB3PD7B44BGFQC2ABTYRSF27",
       "session": "fable-owner-8w"
     }
   ]
