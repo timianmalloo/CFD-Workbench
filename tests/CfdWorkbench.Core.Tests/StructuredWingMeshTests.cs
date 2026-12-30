@@ -723,9 +723,22 @@ internal static class StructuredWingMeshTests
             + "|Cells with small determinant (< 0.001)|Concave cells (using face planes)",
             string.Join('|', OpenFoamMeshLog.ParseCheckMesh(log).FailedCheckNames!), "failed checks by name");
         // v2512 writes "number of open cells 21" (a stored log), other versions "number of cells: 21"; read as no open cell, the gate's own row passed.
-        string stored = File.ReadAllText(Path.Combine(PlacementTests.RepoRoot(), "docs", "proof", "spike-03", "receipts", "20261004T165903Z-spike03r3-m1a-ar8", "log.checkMesh"));
+        static string Stored(params string[] at) => File.ReadAllText(Path.Combine([PlacementTests.RepoRoot(), "docs", "proof", "spike-03", .. at, "log.checkMesh"]));
+        string stored = Stored("receipts", "20261004T165903Z-spike03r3-m1a-ar8");
         Equal(21, OpenFoamMeshLog.ParseCheckMesh(stored).OpenCells, "open cells in the stored v2512 log");
         Equal(318, OpenFoamMeshLog.ParseCheckMesh(log.Replace("number of open cells 318", "number of cells: 318", StringComparison.Ordinal)).OpenCells, "open cells in the older wording");
+        // No open cell, in both forms of the stored logs: checkMesh says so ("Max cell openness = ... OK."), or stops at the aspect ratio, which it tests after.
+        Equal(0, OpenFoamMeshLog.ParseCheckMesh(Stored("tip-coupon", "receipts", "20261005T190104Z-spike03-s4-tipcoupon-v0")).OpenCells, "the stored log with an openness that is OK");
+        Equal(0, OpenFoamMeshLog.ParseCheckMesh(Stored("tip-bl-route", "receipts", "20261005T233003Z-spike03-s6-w2a")).OpenCells, "the stored log with a high aspect ratio only");
+        // Open cells whose count cannot be read: refused, never 0 and never a part of the number.
+        foreach (string count in new[] { "", " 2.1e+1", " 21 of", " 99999999999" })
+        {
+            string read;
+            try { read = OpenFoamMeshLog.ParseCheckMesh(stored.Replace("number of open cells 21", "number of open cells" + count, StringComparison.Ordinal)).OpenCells.ToString(System.Globalization.CultureInfo.InvariantCulture); }
+            catch (ContractError e) when (e.Code == "CFD-CHECKMESH-UNREADABLE") { read = "refused"; }
+            catch (OverflowException) { read = "an overflow"; }
+            Equal("refused", read, $"an open-cells line that ends 'number of open cells{count}'");
+        }
     }
 
     /// <summary>Every limit the mesh fails, not only the first: checkMesh's, two tripwires, and R3 as the gate measures it.</summary>

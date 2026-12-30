@@ -33,7 +33,7 @@ is either joined to `main` with its named check or handed back under an Owner ru
 tables below show a join commit or a ruling on every row; the final status table is emitted. *Not in scope:* a
 rewrite of public git history, spending money in Azure, live model calls on the human's API keys, hands on the
 x64 machine, and Narrator or accessibility work (the human's direction of 2026-12-29: "dont focus on narrator or
-accessibility"; tracks add no accessibility check and remove no existing accessibility property). *Tier:* T2. *Fan-out cap:* 4 writers, 2 building.
+accessibility"; tracks add no accessibility check and remove no existing accessibility property). *Tier:* T2. *Fan-out cap:* files that are free and four machine slots (Ruling 413 D12; it replaces every "4 writers, 2 building" below, and its parts D1 to D4 replace the seats, readers, Grok and Antigravity rows).
 
 **Inputs.** The rev3 backlog and UI critique. Also `docs/proposals/solver-resilience-and-council.md` on the branch
 `proposal/solver-ai-resilience` (`e1455c46`), written by another session of the human on the same day: the Owner
