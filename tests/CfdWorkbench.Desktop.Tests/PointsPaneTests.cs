@@ -949,15 +949,38 @@ public static class PointsPaneTests
         });
         Section("CamberFact_KnownSection_GivesMaximumAndPosition", (controller, host, window) =>
         {
-            // The place is checked on a smooth line. The NACA 4-digit line has a kink of curvature at its crest, which the import's spline
-            // rounds: the crest moves by far more than 0.5 % of chord for a height that stays inside the fit, so only its value is checked.
+            // Max camber tells the truth about the curve the project holds. The NACA 4-digit line has a kink of curvature at its crest, which
+            // the import's spline rounds, so the crest of the imported line stands at another place than the textbook's: the shown place is
+            // held to the imported line, within one fine sample, by a search over the record's own ordinates that shares nothing with the readout.
             (double Value, double At) Read(Func<double, double> camber)
             {
                 ImportSection(controller, host, window, camber);
                 var text = CamberRow(host).Value.Split(" % at ");
                 return (double.Parse(text[0], System.Globalization.CultureInfo.InvariantCulture), double.Parse(text[1], System.Globalization.CultureInfo.InvariantCulture));
             }
+            double Crest()
+            {
+                var draft = controller.Section!.Draft;
+                double centre = 0.5, reach = 0.49;
+                foreach (double step in new[] { 1e-2, 5e-4, 2e-5 })
+                {
+                    double best = -1, place = centre;
+                    for (double x = Math.Max(0, centre - reach); x <= Math.Min(1, centre + reach); x += step)
+                        if (Math.Abs(Sections.Probe(draft.Bytes, draft.Assignment, x).Camber) is var height && height > best) (best, place) = (height, x);
+                    (centre, reach) = (place, 2 * step);
+                }
+                return centre;
+            }
+            // One step of the 4,001 cosine stations at x, in % of chord, and the rounding of the shown 0.01.
+            static double FineSample(double x) => (Math.PI / 4000 * Math.Sqrt(x * (1 - x)) * 100) + 0.005;
+            void RequireCrest(string name, double shown)
+            {
+                double crestAt = Crest();
+                Console.WriteLine($"MEASURED {name}: shown {shown:F2} % c, crest of the imported line {crestAt * 100:F3} % c, one fine sample {FineSample(crestAt):F3} % c");
+                if (Math.Abs(shown - crestAt * 100) > FineSample(crestAt)) throw new InvalidOperationException($"{name}: shown {shown:F2}, crest {crestAt * 100:F3}");
+            }
             var (value, at) = Read(Naca24);
+            RequireCrest("NACA 24xx", at);
             Console.WriteLine($"MEASURED NACA 24xx after import: Max camber {value:F2} % at {at:F2} % c (analytic 2.00 at 40.00); the analytic line is {(0.02 - Naca24(at / 100)) * 1e6:F1} millionths of chord " +
                 $"under its crest there; fit residual {controller.Section!.LastReport!.Import!.MaxResidual * 1e6:F1} millionths");
             if (Math.Abs(value - 2) > 0.05 || 0.02 - Naca24(at / 100) > controller.Section.LastReport.Import.MaxResidual) throw new InvalidOperationException(CamberRow(host).Value);
@@ -965,7 +988,8 @@ public static class PointsPaneTests
             double crest = (3.4 - Math.Sqrt(3.4 * 3.4 - 8.4)) / 6, height = 0.25 * crest * (1 - crest) * (0.7 - crest);
             (value, at) = Read(x => 0.25 * x * (1 - x) * (0.7 - x));
             Console.WriteLine($"MEASURED cubic after import: {value:F2} % at {at:F2} % c (analytic {height * 100:F2} at {crest * 100:F2})");
-            if (Math.Abs(value - height * 100) > 0.05 || Math.Abs(at - crest * 100) > 0.5) throw new InvalidOperationException(CamberRow(host).Value);
+            RequireCrest("cubic", at);
+            if (Math.Abs(value - height * 100) > 0.05 || Math.Abs(at - crest * 100) > FineSample(crest)) throw new InvalidOperationException(CamberRow(host).Value);
         });
         Section("CamberFact_PlaceAndValue_EqualThe4001SampleResult", (controller, host, window) =>
         {

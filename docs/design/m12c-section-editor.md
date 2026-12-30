@@ -94,6 +94,7 @@ a canvas. None of its buttons has a handler, and nothing applies the canvas's `V
      shape is scaled to that t/c.";
    - the LE radius of each surface and the TE gap and wedge, each as **own** and **at <station>** (what Rule A builds
      there): section-a's LE radius is 1.04 % c own and about 1.18 % c at Root, because Root scales it to 12.00 % t/c.
+     *(2026-12-30: for the LE radius "what Rule A builds" holds when the two nose handles are equal, as here; see §3.4.)*
 
 4. **Type → Anchor point.** Only the upper surface changes: it goes from 8 to 13 points, the curve now passes through
    (35.00 %, 6.50 %), and the point has two handles. The lower surface is unchanged (DR-11).
@@ -374,7 +375,7 @@ to degree p: an interior knot of multiplicity **exactly** p.
 
 | Role | Vertex | Type shown | Freedom | Readouts |
 |---|---|---|---|---|
-| Nose | vertex 0 of both surfaces, (0,0) | Anchor, read-only (COPY-177) | Fixed | **LE radius per surface, own and at each station.** Own: r = 1/κ(0) from the analytic derivatives (section-a: 1.04 % c each side, hand-checked by the CG lens). At a station: from the placed Rule A curve (y² ≈ 2 r x at the vertical nose tangent); for a symmetric section it is r·k² with k = station t/c ÷ own t/c. In the mockup's edited state: 1.04 own → 1.02 at Root (k = 0.990). A note appears when upper and lower differ |
+| Nose | vertex 0 of both surfaces, (0,0) | Anchor, read-only (COPY-177) | Fixed | **LE radius per surface, own and at each station.** Own: r = 1/κ(0) from the analytic derivatives (section-a: 1.04 % c each side, hand-checked by the CG lens). At a station: for a symmetric section it is r·k² with k = station t/c ÷ own t/c, which is the placed Rule A curve (y² ≈ 2 r x at the vertical nose tangent). *(Corrected 2026-12-30, geometry lens of ST r2b: when the two nose handles differ, the readout scales each surface's own handle by k, but Rule A keeps the camber and scales only half the difference of the handles. The readout is then 1.9 to 4.5 % off the placed surface, measured on handles of 0.037 and 0.025. No gate and no export reads it.)* In the mockup's edited state: 1.04 own → 1.02 at Root (k = 0.990). A note appears when upper and lower differ |
 | Nose handle | vertex 1 of each surface (x = 0) | handle | y only, sign kept (upper > 0, lower < 0) | length, mm (% c beside it; §11.4) |
 | Trailing-edge point | last vertex of each surface (x = 1) | Anchor, read-only (COPY-178) | y only with `closure open`; Fixed when closed | **TE gap** (% c, and mm at the station) and **wedge angle**, own and at each station (tan of the half-angle and the gap scale by k for a symmetric section): 11.42° own → 11.31° at Root in the mockup's edited state |
 | Trailing handle | vertex N−2 | handle | Free; it has a typed **Angle** (the TE angle) | angle, length |
@@ -1177,7 +1178,7 @@ the choice at the start; This station holds every other station.
 | `CamberLine_SymmetricSection_IsTheChordLine` | within 0.5 px of the chord line |
 | `CamberLine_SectionView_PointsAreCoreSamplesTransformed` | at ×1 and ×2 |
 | `CamberLine_AfterThicknessEdit_HasNotMoved` | the drawn points are equal before and after |
-| `CamberFact_KnownSection_GivesMaximumAndPosition` | an analytic NACA 4-digit camber line: the value within 0.05 % of chord; its crest has a kink of curvature that the import's fit rounds, so the place is checked within 0.5 % of chord on a smooth analytic line |
+| `CamberFact_KnownSection_GivesMaximumAndPosition` | an analytic NACA 4-digit camber line: the value within 0.05 % of chord; the shown place is within one fine sample of the crest of the **imported** line, found by an independent search (its kink of curvature is rounded by the fit, so that crest is not the textbook's); on a smooth analytic line, within one fine sample of the analytic crest |
 | `CamberFact_ZeroAndSign_ReadAsTheProbe` | noise of 1e-10 reads "0.00 %" with no place; a negative camber has a true minus |
 | `CamberFact_CoreRefuses_ReadsUnavailable` | no number, and no line or station outline is drawn |
 | `CamberLine_Toggles_StartOnInSectionOffInSide` | the state at the first open; each toggle changes only its own view |

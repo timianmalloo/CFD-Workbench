@@ -256,13 +256,16 @@ public static class StationThickness
         return $"{Signed(lowest)} to {Signed(highest)} %";
     }
 
+    private static string Names(IReadOnlyList<string> stations) => stations.Count < 2 ? string.Concat(stations)
+        : string.Join(", ", stations.Take(stations.Count - 1)) + " and " + stations[^1];
+
     private const string WayOn = "Choose All stations in Properties to change every station by the same amount.";
 
     /// <summary>The sentence of a refusal, with the target as <paramref name="value"/>, written in the unit of the entry.</summary>
     public static string Refusal(string code, string station, string value, IReadOnlyList<string> stations, string? changes) => code switch
     {
         Range => "t/c must stay above 0 % and below 100 %.",
-        Held => $"{station} can't be set to {value}: {string.Join(" and ", stations)} could not keep {(stations.Count == 1 ? "its" : "their")} t/c. Nothing changed. " + // COPY-1987
+        Held => $"{station} can't be set to {value}: {Names(stations)} could not keep {(stations.Count == 1 ? "its" : "their")} t/c. Nothing changed. " + // COPY-1987
             WayOn,
         Locked => $"{station} can't be set to {value}: a lock or a limit on the Thickness curve holds it. Nothing changed. " +                   // COPY-1988
             "It is written in the .foil file, and this app can't change it.",
@@ -270,7 +273,7 @@ public static class StationThickness
             "Try a smaller change.",
         Swing => $"{station} can't be set to {value}: with the other stations held, the wing's t/c would change by {changes} between them. " +   // COPY-1990
             "Nothing changed. " + WayOn,
-        Outside => $"{station} can't be set to {value} with all stations: {string.Join(" and ", stations)} would leave 0 % to 100 %. Nothing changed. " + // COPY-1990
+        Outside => $"{station} can't be set to {value} with all stations: {Names(stations)} would leave 0 % to 100 %. Nothing changed. " + // COPY-1990
             $"Choose This station to change {station} alone.",
         _ => throw new ArgumentOutOfRangeException(nameof(code))
     };

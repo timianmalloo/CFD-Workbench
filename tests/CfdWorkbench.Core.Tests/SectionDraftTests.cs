@@ -560,6 +560,12 @@ internal static class SectionDraftTests
             Same(view.Bytes, session.Snapshot().Draft!.Bytes);
             Refused(session, StationThickness.Range, () => session.ApplySectionStep(id, view.Generation, new SectionStep.StationThickness(-0.2, Change: true, AllStations: true)));
         });
+        Check("SectionThickness_Refusal_ListsStationsAsASentence", () =>
+        {
+            foreach (var (names, expected) in new (string[], string)[] { (["Root"], "Root could not keep its"), (["Root", "Tip"], "Root and Tip could not keep their"), (["Root", "Station 2", "Station 3"], "Root, Station 2 and Station 3 could not keep their") })
+                Equal(true, StationThickness.Refusal(StationThickness.Held, "Tip", "12 %", names, null).StartsWith($"Tip can't be set to 12 %: {expected} t/c.", StringComparison.Ordinal));
+            Equal(true, StationThickness.Refusal(StationThickness.Outside, "Tip", "2 %", ["Root", "Station 2", "Station 3"], null).Contains(": Root, Station 2 and Station 3 would leave", StringComparison.Ordinal));
+        });
         Check("SectionThickness_DependentStations_AreHeldWhenTheyAgree", () =>
         {
             // Root and three stations stand in one span of the curve, so their rows depend on each other; the tip is free of them.
