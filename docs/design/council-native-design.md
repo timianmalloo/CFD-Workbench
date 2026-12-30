@@ -288,6 +288,14 @@ Each check is red first, at the assertion that it names. Suites as they exist: `
 
 The non-preset check needs a new design. The custom test foil has a root of 125 mm and an area near 856 cm², and its drag is missing from 15.6 kn (calculated from the range limit).
 
+### What the base branch gives
+
+The author of the base builds these now. The later steps use them and do not build them again.
+
+- No earlier prompt text leaves the machine, in any mode.
+- The check of Workbench travels in an excerpt of its own kind, apart from the words of a peer.
+- A withheld draft is a recorded fact and makes the review partial. A reviewer that did not receive the source gives no counted review.
+
 ### Seams
 
 | File | Holder | Need |
@@ -319,9 +327,9 @@ The non-preset check needs a new design. The custom test foil has a root of 125 
 
 ### The two answers to batch 25
 
-**A reopened review** (the Owner, batch 25). A reopened review counts only when its complete report bytes match a trusted local digest recorded exclusively by Workbench at live sealing. Import, opening and saving cannot create that record. Revalidate run status, authorship, delivery, verdict and setup, and measure again locally. Otherwise the review is history only. On screen a review that does not count reads "Saved in this file, not received here." The note is one line for each run in the assistant folder, outside the project, with no secret in it. If it is lost, the review is history.
+**A reopened review** (Ruling 418). A reopened review counts only when its complete report bytes match a trusted local digest recorded exclusively by Workbench at live sealing. Import, opening and saving cannot create that record. Revalidate run status, authorship, delivery, verdict and setup, and measure again locally. Otherwise the review is history only. On screen a review that does not count reads "Saved in this file, not received here." The note is one line for each run in the assistant folder, outside the project, with no secret in it. If it is lost, the review is history.
 
-**The two speeds with a drag** (the Owner, batch 25). At least two measured speeds have a drag, and at least one of them is stated. An added speed lies inside the stated range and is marked as added. Trim and the cavitation screen pass at every measured speed, stated or added.
+**The two speeds with a drag** (Ruling 418). At least two measured speeds have a drag, and at least one of them is stated. An added speed lies inside the stated range and is marked as added. Trim and the cavitation screen pass at every measured speed, stated or added.
 
 ### Taken in another form, or not taken
 

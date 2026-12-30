@@ -88,10 +88,6 @@ This rule needs no trust in a model. It has a price: when all seats see all draf
 
 Each request stands alone. No adapter sends the id of an earlier response (searched in `ByokLlmTransport.cs`). A seat that is not sent a peer's draft is not sent the peer's answer either, because an answer can describe the draft.
 
-### A place for sourced facts
-
-The packet may later hold a list `references`: a statement, its values and unit, how many products it counts, its date and its source. A model may cite one. No limit, assessment or eligibility reads the list. Without a row the member is absent and the packet keeps its bytes. **Nothing is built for it in this round.**
-
 ### Storage
 
 The project gets a new optional top-level member `councils`: a list of rows with `runId`, `sessionId`, `turnId`, `savedUtc`, `reportBlake3`, the report bytes in base64 chunks, and `rowBlake3` over all of them.
