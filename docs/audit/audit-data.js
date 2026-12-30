@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T00:39:07Z",
+  "generated": "2026-12-30T01:02:29Z",
   "audit": [
     {
       "actor": null,
@@ -58913,6 +58913,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T00:36:49Z",
       "duration_seconds": 138.0
+    },
+    {
+      "id": "al-01MB27GN0EA020HVKA9NGQGGE8",
+      "shortname": "gv-r3d-ci-head-check",
+      "datetime": "2026-12-30T01:02:29Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/gv-r3d-ci-head-check into main",
+      "summary": "Ruling 406 D6: tools/check-main-ci.py compares the head of the newest run with the head of origin/main and exits 2 on another head, with both printed; an allowed run id never passes a foreign head, an offline reason does, and an unreadable head is 2; the self-test rows were red before the fix; the class CI-RESULT-OF-ANOTHER-COMMIT is in the register; the sweep of the join's commands reports two untied reads as findings recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Make the pre-join gate permanent: a join never starts on the CI result of another commit",
+      "done_when": "The Release test ring passes on the merged tree; the read of record removed the comparison and saw the rows red",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T00:41:26Z",
+      "duration_seconds": 1263.0
     }
   ],
   "changes": [
