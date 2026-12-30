@@ -103,6 +103,7 @@ internal static class MultiModelRigorCouncilTests
         Check("CouncilMode_IsInThePacketTheConsentFactAndTheReport", ModeIsBoundAndStored);
         Check("CouncilMode_ChangedModeIsStaleAndStructuredHoldsTheWordsBack", ChangedModeIsStale);
         Check("CouncilPrivacy_NoEarlierMessageLeavesInEitherMode", NoEarlierMessageLeaves);
+        Check("CouncilPrivacy_OnlyAKnownOutcomeWordLeaves", OnlyKnownOutcomeLeaves);
         Check("CouncilPrivacy_PathsLeaveNothingBehindAndEatNoWords", PathsLeaveNothing);
         Check("CouncilPrivacy_CardAndWireShowOneText", CardAndWireShowOneText);
         Check("CouncilSource_PeerCannotForgeTheWorkbenchCheck", PeerCannotForgeTheCheck);
@@ -316,6 +317,17 @@ internal static class MultiModelRigorCouncilTests
             Equal("lastOutcome,priorAppliedRepairs,priorStandingVetoes,priorTurnCount",
                 string.Join(",", doc.RootElement.GetProperty("sessionContext").EnumerateObject().Select(p => p.Name)));
             Equal(1, doc.RootElement.GetProperty("sessionContext").GetProperty("priorAppliedRepairs").GetInt32());
+        }
+    }
+
+    private static void OnlyKnownOutcomeLeaves()
+    {
+        var fx = new Fixture(seats: [A, G]);
+        foreach (var (stored, sent) in new[] { ("source-partial", "source-partial"), ("completed", "completed"), ("jane-doe", (string?)null) })
+        {
+            using var packet = JsonDocument.Parse(fx.Council.PreviewAsync(Brief, fx.Seats, A, 72, CouncilMode.StructuredOnly, default,
+                new StudioCouncilPriorContext("session", 1, stored, [], [])).GetAwaiter().GetResult().Packet.CanonicalText);
+            Equal(sent, packet.RootElement.GetProperty("sessionContext").GetProperty("lastOutcome").GetString(), stored);
         }
     }
 

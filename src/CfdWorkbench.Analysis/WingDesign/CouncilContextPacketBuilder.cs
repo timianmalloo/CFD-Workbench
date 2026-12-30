@@ -66,7 +66,10 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
         @"(?i)(?:bearer\s+[A-Za-z0-9._\-]{12,}|sk-ant-[A-Za-z0-9_\-]{12,}|sk-[A-Za-z0-9_\-]{16,}|AIza[0-9A-Za-z_\-]{20,}|xai-[A-Za-z0-9_\-]{16,})",
         RegexOptions.CultureInvariant);
 
-    private static readonly Regex OutcomeWord = new("^[a-z0-9-]{1,40}$", RegexOptions.CultureInvariant);
+    // The outcomes that Studio records for a step. Any other word stays here, also one that looks like an outcome.
+    private static readonly HashSet<string> OutcomeWords = new(["completed", "infeasible", "refused", "cancelled", "applied", "started",
+        "promoted", "converged", "all-vetoed", "fallback-t1", "fallback-t2", "stopped-oversize", "stopped-stale", "stopped-refusal",
+        "consent-mismatch", "source-failed", "source-partial", "source-complete"], StringComparer.Ordinal);
 
     private static readonly Regex DefaultWindowsHostRegex = new(
         @"(?i)\b(?:(?:DESKTOP|LAPTOP)-[A-Z0-9]{7}|WIN-[A-Z0-9]{11})\b",
@@ -193,7 +196,7 @@ public sealed class CouncilContextPacketBuilder(CatalogEnvelopeEvaluator envelop
             (priorSession.PriorTurnCount > 0 || priorSession.PriorStandingVetoes.Count > 0 || priorSession.PriorAppliedRepairs.Count > 0))
             packetFields.Add(("sessionContext", Map(
                 ("priorTurnCount", priorSession.PriorTurnCount),
-                ("lastOutcome", priorSession.LastOutcome is { } last && OutcomeWord.IsMatch(last) ? last : null),
+                ("lastOutcome", priorSession.LastOutcome is { } last && OutcomeWords.Contains(last) ? last : null),
                 ("priorStandingVetoes", priorSession.PriorStandingVetoes.Count),
                 ("priorAppliedRepairs", priorSession.PriorAppliedRepairs.Count))));
 
