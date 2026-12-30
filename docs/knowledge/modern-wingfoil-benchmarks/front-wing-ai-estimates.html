@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Front Wing Ai Estimates</title><style>
+:root { color-scheme: light dark; --bg:#f7f5ef; --panel:#fff; --text:#20201d;
+  --muted:#66645f; --line:#d9d5ca; --accent:#3157a4; --code:#f0eee7; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#171816; --panel:#20221f; --text:#f2f1eb; --muted:#b8b6ae;
+    --line:#3d403a; --accent:#8fb0ff; --code:#292c27; }
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text);
+  font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { width:min(920px,calc(100% - 32px)); margin:32px auto; padding:40px;
+  background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+h1,h2,h3,h4,h5,h6 { line-height:1.2; margin:1.5em 0 .55em; }
+h1 { margin-top:0; font-size:2.2rem; } h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+a { color:var(--accent); } code { background:var(--code); padding:.12em .35em; border-radius:4px; }
+pre { overflow:auto; padding:16px; background:var(--code); border-radius:8px; }
+pre code { padding:0; } blockquote { margin:1em 0; padding:.2em 1em; color:var(--muted);
+  border-left:4px solid var(--line); }
+table { width:100%; border-collapse:collapse; margin:1em 0; display:block; overflow:auto; }
+th,td { padding:.55em .75em; border:1px solid var(--line); text-align:left; vertical-align:top; }
+th { background:var(--code); } hr { border:0; border-top:1px solid var(--line); }
+.source { color:var(--muted); font-size:.9rem; margin-bottom:2rem; }
+@media (max-width:640px) { main { width:100%; margin:0; padding:24px 18px; border:0; border-radius:0; } }
+</style></head><body><main><div class="source">Rendered from front-wing-ai-estimates.md</div><h1>Front-wing estimates made by an AI assistant</h1>
+<p><strong>These are estimates. An AI assistant made them for the human on 2026-12-30. Nothing here was measured.</strong></p>
+<ul><li><strong>Good for:</strong> a list of series to look up, links to open, and questions to ask a maker.</li><li><strong>Not good for:</strong> a dimension, a statistic, the editor, the council, or any comparison with a design.</li></ul>
+<p><strong>Data:</strong> <a href="front-wing-ai-estimates.csv">`front-wing-ai-estimates.csv`</a>. Every row carries the label. The sourced table is <a href="front-wing-measurements.md">front-wing-measurements.md</a>, and the two are never mixed.</p>
+<h2>How far off is it?</h2>
+<p>The table gives a range for a series, not a value for a size. To compare one size, a straight line in span joins the two ends of the range. That line is ours (<code>Inferred</code>), so part of the error is the line&#x27;s. Run <code>front-wing-stats.py --estimates</code>.</p>
+<table><thead><tr><th>Root chord</th><th>Wings</th><th>Median error</th><th>Largest error</th><th>Direction</th></tr></thead><tbody><tr><td>Series that the table marks as estimated (Fireball, ART V2)</td><td>10</td><td>7.7 %</td><td>12.9 %</td><td>9 of 10 too short</td></tr><tr><td>Series that the table says rest on a source (Surge, Spitfire)</td><td>16</td><td>2.6 %</td><td>10.1 %</td><td>mostly too short</td></tr></tbody></table>
+<ul><li>Two of the ten lie outside the table&#x27;s own range: ART V2 999 (135 mm, range ends at 132) and Fireball 880 (93 mm, range starts at 95).</li><li><strong>All ten are AXIS.</strong> For KT, F-One and F4 no sourced root chord was found, so for them it cannot be told.</li><li><strong>Thickness: no comparison is possible.</strong> No wing of the table has an independent sourced thickness. In all 23 series the three thicknesses in mm are only chord times percent,</li></ul>
+<p>within 0.15 mm. They carry no information beyond the percent, which names no source.</p>
+<p><strong>Verdict:</strong> a median error of 8 % is about 9 mm on a 115 mm chord. That is as large as the step between two sizes. Do not show these estimates anywhere in the product, also not for a series with no source.</p>
+<h2>The values that claim a source</h2>
+<table><thead><tr><th>Claim in the table</th><th>Checked</th></tr></thead><tbody><tr><td>AXIS Surge 128.6 mm (109 to 142)</td><td><strong>Mostly holds.</strong> A retailer&#x27;s table gives 109 mm for the 780. Its eight sizes average 127.0 mm. With 142 mm for the 1240, which that table lacks, the average is 128.7 mm.</td></tr><tr><td>AXIS Spitfire 1100 = 160 mm</td><td><strong>Holds</strong>, in two sources.</td></tr><tr><td>AXIS Spitfire 620 = 127 mm</td><td><strong>Not found.</strong> No page opened gives the 620.</td></tr><tr><td>AXIS Tempo 1090 = 118 mm</td><td><strong>Not verified.</strong> A search excerpt gave 117.5 mm. The page itself was not opened.</td></tr><tr><td>F4 GP Manta 134.5 mm (116 to 151)</td><td><strong>Not verified.</strong> F4&#x27;s site refused automated reading.</td></tr><tr><td>F4 GP Manta 750 = 16.8 mm</td><td><strong>The number exists, its meaning is not known.</strong> A third party prints it as &quot;Front Wing Front section&quot;.</td></tr></tbody></table>
+<h2>Its extra columns: which are worth a source</h2>
+<ul><li><strong>Purpose: yes, and easy.</strong> Makers state it in words. The sourced table has a short field for it.</li><li><strong>Camber: worth asking for, as the maker&#x27;s word.</strong> KT prints one for each size (&quot;Reflex&quot;, &quot;Medium Camber Back&quot;, &quot;MC mid bias&quot;). The table&#x27;s KT wording agrees with those sheets where they were opened</li></ul>
+<p>(Solus, Instinct). For the other brands the camber text names no source, and no page gives a percentage.</p>
+<ul><li><strong>Position of maximum thickness: useful, and not published.</strong> It matters for the pressure on the nose and for the spar. No page that was opened states it. It would need a scan or a maker&#x27;s answer.</li></ul></main></body></html>
