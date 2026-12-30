@@ -292,21 +292,22 @@ internal static partial class StudioSolveTests
 
         public WingGoalSeekReport Measure(WingGoalSeekRequest request, CancellationToken cancellation)
         {
-            double sigma = request.Brief.OperatingTargets[^1].CavitationNumberSigma;
-            var rows = request.Strategy.Candidates.Select(c => Row(c, Script(c.ArchetypeTitle), sigma)).ToArray();
+            var rows = request.Strategy.Candidates.Select(c => Row(c, Script(c.ArchetypeTitle), request.Brief.OperatingTargets)).ToArray();
             return new(WingReportModels.CurrentSchemaVersion, WingReportModels.GoalSeekArtifactKind, WingReportModels.Unverified3dRansStatus, request.Brief.BriefBlake3,
                 request.Strategy.StrategyBlake3, request.Brief, request.Seed, request.MaxEvalsPerArchetype, request.WallBudgetSeconds, "completed", rows.Length,
                 rows.Count(r => r.Feasible), DesignPrincipleRulebook.RulebookVersion, rows, 1.0);
         }
 
-        internal static WingGoalSeekCandidateResult Row(WingStrategyCandidateRecord c, Measured m, double sigma)
+        internal static WingGoalSeekCandidateResult Row(WingStrategyCandidateRecord c, Measured m, IReadOnlyList<WingOperatingTarget> targets)
         {
             var screens = c.Stations.Select((s, i) => new Tier1StationScreenResult(s.StationLabel, i / Math.Max(1.0, c.Stations.Count - 1), s.ProfileId, 300_000, 0.4, 0.008, 0.0085, 4.0,
                 i == c.Stations.Count - 1 ? m.StationConfidence : 0.9, 0.3, true, [])).ToArray();
-            var guard = ExploitationGuard.Evaluate(m.Confidence, 4.0, m.TipCl, 0.3, sigma);
+            var guard = ExploitationGuard.Evaluate(m.Confidence, 4.0, m.TipCl, 0.3, targets[^1].CavitationNumberSigma);
             return new(null, guard.Passed, guard.Passed ? null : "WING-GUARD-TIP-LIFT", guard.Passed ? null : string.Join(" ", guard.Failures), c.CandidateSlug, c.CandidateId, c.ArchetypeTitle,
                 c.Stations, c.PlanformOutline, c.ArchFamily, m.Drag, m.Drag * 0.98, m.Drag * 1.02, m.Drag + 1.0, m.VcritKn, null, screens,
-                new Tier2ProxyMetrics(-0.4, -0.05, 0.9, 0.3, m.TipCl, 1.0, "test"), guard, c.RuleCitations, c.SourceBlake3, c.SurfaceHash, c.FoilDslBase64Chunks);
+                new Tier2ProxyMetrics(-0.4, -0.05, 0.9, 0.3, m.TipCl, 1.0, "test"), guard, c.RuleCitations, c.SourceBlake3, c.SurfaceHash, c.FoilDslBase64Chunks,
+                // A flown speed has a margin below zero above the critical speed.
+                [.. targets.Select(t => new WingSpeedCavitation(t.SpeedKn, 1.0, "eta 0", 1.0, 1.0 - (m.VcritKn - t.SpeedKn) / 10.0, (m.VcritKn - t.SpeedKn) / 10.0, null))]);
         }
     }
 }

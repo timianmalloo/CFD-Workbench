@@ -491,6 +491,7 @@ public static class StudioWingCouncilTests
         var tamperedCandidate = tamperedReport.Candidates[0] with
         {
             Feasible = true,
+            RefusalCode = null,   // offered, so the digest is what refuses it
             SourceBlake3 = new string('0', 64)
         };
         f.Studio.ReplaceWingCouncilGoalSeekForTesting(
@@ -574,10 +575,10 @@ public static class StudioWingCouncilTests
                 feasible = true,
                 rows = new object[]
                 {
-                    new { id = "g2:β-r1/T2/drag/ncrit2", dimension = "drag", ncrit = 2, value = 31.1, unit = "N", threshold = 40.0, crossed = false },
-                    new { id = "g2:β-r1/T2/drag/ncrit4", dimension = "drag", ncrit = 4, value = 32.3, unit = "N", threshold = 40.0, crossed = false },
-                    new { id = "g2:β-r1/T2/vcrit", dimension = "vcrit", value = 24.4, unit = "kn", threshold = 19.5, crossed = false },
-                    new { id = "g2:β-r1/T2/confidence", dimension = "confidence", value = 0.92, unit = "", threshold = 0.5, crossed = false }
+                    new { id = "b-r1.g2.weighted-drag-ncrit2.multipoint", dimension = "drag", metric = "weighted-drag-ncrit2", value = 31.1, unit = "N", threshold = (double?)null, comparator = "none", crossed = (bool?)null },
+                    new { id = "b-r1.g2.weighted-drag-ncrit4.multipoint", dimension = "drag", metric = "weighted-drag-ncrit4", value = 32.3, unit = "N", threshold = (double?)null, comparator = "none", crossed = (bool?)null },
+                    new { id = "b-r1.g2.critical-speed.multipoint", dimension = "cavitation", metric = "critical-speed", value = 24.4, unit = "kn", threshold = (double?)null, comparator = "none", crossed = (bool?)null },
+                    new { id = "b-r1.g2.analysis-confidence.multipoint", dimension = "confidence", metric = "analysis-confidence", value = 0.92, unit = "", threshold = 0.5, crossed = false }
                 }
             }),
             RealFact("r-c2", "candidate", "collaborate", new { candidate = "g2:γ", title = "Elliptic mild anhedral", feasible = true }),
@@ -587,8 +588,8 @@ public static class StudioWingCouncilTests
                 feasible = true,
                 rows = new object[]
                 {
-                    new { id = "g2:γ/T2/drag", dimension = "weighted_drag", value = 32.8, unit = "N", threshold = 40.0, crossed = false },
-                    new { id = "g2:γ/T2/vcrit", dimension = "vcrit", value = 23.4, unit = "kn", threshold = 19.5, crossed = false }
+                    new { id = "g.g2.weighted-drag.multipoint", dimension = "drag", metric = "weighted-drag", value = 32.8, unit = "N", threshold = (double?)null, comparator = "none", crossed = (bool?)null },
+                    new { id = "g.g2.critical-speed.multipoint", dimension = "cavitation", metric = "critical-speed", value = 23.4, unit = "kn", threshold = (double?)null, comparator = "none", crossed = (bool?)null }
                 }
             }),
             // Downgraded finding: raw severity is HardVeto, effective severity is Major -> MUST NOT rule out β-r1!
@@ -877,6 +878,12 @@ public static class StudioWingCouncilTests
                 Fact("f-a1", "adjudication", "converge", new { coordinatorSeatId = seatSnaps[^1].SeatId, findingId = "f-v2", verdict = "UpheldRepaired", clearedCandidateId = mode == FakeCouncilMode.AllVetoed ? "" : "β-r1", reason = "Recomputed post-repair row clears suction margin.", evidenceRow = "β-r1/T2/top-speed/cav" }),
                 Fact("f-a2", "adjudication", "converge", new { coordinatorSeatId = seatSnaps[^1].SeatId, findingId = "f-v1", verdict = "Dismissed", refusalCode = "WING-COUNCIL-COI-DISMISSAL", reason = "Attempted self-dismissal." })
             };
+
+            // As the engine: one disposition for each wing, which alone offers a wing or rules it out (Ruling 388 D2).
+            bool allVetoed = mode == FakeCouncilMode.AllVetoed;
+            facts.Add(Fact("f-d1", "disposition", "converge", new { candidate = "β-r1", disposition = allVetoed ? "ruled-out" : "pick", reason = allVetoed ? "Standing blocking issue on suction." : "Least drag." }));
+            facts.Add(Fact("f-d2", "disposition", "converge", new { candidate = "γ", disposition = allVetoed ? "ruled-out" : "runner-up", reason = allVetoed ? "Standing blocking issue on suction." : "Second on drag." }));
+            facts.Add(Fact("f-d3", "disposition", "converge", new { candidate = "α", disposition = "ruled-out", reason = "Standing blocking issue on tip lift." }));
 
             if (mode == FakeCouncilMode.AllVetoed)
             {
