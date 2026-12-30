@@ -203,8 +203,10 @@ public static class StudioWave6GrillingAndChartsTests
             var view = new StudioWorkspaceView();
             view.BindController(opened);
             view.SyncFromController();
-            Equal(saved.Turns.Count, view.StreamEntries.Count);
-            Equal(saved.Turns.Count, view.FindControl<StackPanel>("StreamItemsPanel")!.Children.Count);
+            int lines = StudioRecords.Transcript(saved).Count();   // the stored words of the brief are state, not a line
+            True(saved.Turns.Count(t => t.Kind == StudioRecords.BriefWordsKind) == 1, "The words of the brief are stored once");
+            Equal(lines, view.StreamEntries.Count);
+            Equal(lines, view.FindControl<StackPanel>("StreamItemsPanel")!.Children.Count);
             True(view.TerminalHistory.Count > 0 && view.ActiveFoilReq!.Rider.Find("foil_mass")?.Quantity.Value == 8, "Restore");
             True(saved.Decisions?.Count >= 3 && saved.AuditEntries?.Count >= 4, "Preserve decisions and audit");
             var badge = view.FindControl<TextBlock>("StudioSessionBadge")!;

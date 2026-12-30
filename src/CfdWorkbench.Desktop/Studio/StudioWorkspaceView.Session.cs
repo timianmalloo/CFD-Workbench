@@ -39,7 +39,7 @@ public sealed partial class StudioWorkspaceView
                     // Only reconstruct explicit parameters. Never execute a stored command or replay a provider request.
                     activeWingRequest = BuildWingBriefRequest(args);
                 }
-                foreach (var turn in persisted.Turns)
+                foreach (var turn in StudioRecords.Transcript(persisted))
                 {
                     string cmd = StudioRecords.JoinChunks(turn.BodyLines);
                     terminalHistory.RecordSubmitted(cmd);
@@ -60,50 +60,27 @@ public sealed partial class StudioWorkspaceView
         UpdateSessionBadge(persisted);
     }
 
-    /// <summary>
-    /// The designer's words of a stored session, by the rule of the live one: only new words replace the words. A question, an edit
-    /// of an open wing or a command of numbers is not a new brief, and another goal or a clarification is added.
-    /// </summary>
+    /// <summary>The words as the live session stored them (<see cref="SetBriefWords"/>).</summary>
     private static string? RestoredWords(StudioSessionRecord persisted)
     {
-        string? words = null;
-        foreach (var turn in persisted.Turns)
-        {
-            string body = StudioRecords.JoinChunks(turn.BodyLines);
-            if (string.IsNullOrWhiteSpace(body)) continue;
-            if (turn.Kind == "brief" && body.StartsWith(OtherGoalPrefix, StringComparison.Ordinal))
-                words = WithOtherGoal(words, body[OtherGoalPrefix.Length..]);
-            else if (turn.Kind == "grill-answer" && words != null)
-                words += "\nClarification: " + body.Trim();
-            else if (turn.Kind == "assistant-seed" || turn.Kind is "prompt" or "brief" or "slash-command" or "command" && IsNewBrief(body, turn))
-                words = body;
-            else if (WordsOf(body) is { } typed)
-                words = typed;
-        }
-        // The turns are bounded. The last brief that was accepted in words is the fallback.
-        return words ?? persisted.Decisions?.Where(d => d.DecisionKind == "wing-brief" && d.Outcome == "completed")
-            .Select(d => StudioRecords.JoinChunks(d.PromptLines)).Select(p => p.TrimStart().StartsWith('/') ? WordsOf(p) : p)
-            .LastOrDefault(p => !string.IsNullOrWhiteSpace(p));
+        if (persisted.Turns.LastOrDefault(t => t.Kind == StudioRecords.BriefWordsKind) is { } stored)
+            return StudioRecords.JoinChunks(stored.BodyLines);
 
-        static string? WordsOf(string command) => command.TrimStart().StartsWith('/') &&
-            StudioSlashCommandParser.Parse(command).Command is StudioSlashCommand.Wing { Brief.NaturalBriefText: { Length: > 0 } typed } ? typed : null;
+        // A project from before the words were stored: the last brief that was accepted in words, or else the last brief turn.
+        return persisted.Decisions?.Where(d => d.DecisionKind == "wing-brief" && d.Outcome == "completed")
+                .Select(d => WordsOf(StudioRecords.JoinChunks(d.PromptLines))).LastOrDefault(w => w != null)
+            ?? persisted.Turns.Where(t => t.Kind == "prompt").Select(t => WordsOf(StudioRecords.JoinChunks(t.BodyLines))).LastOrDefault(w => w != null);
 
-        // The conditions under which a typed text starts a brief in the live session.
-        static bool IsNewBrief(string body, StudioTurnRecord turn)
-        {
-            if (body.TrimStart().StartsWith('/')) return false;
-            if (StudioBriefExtractor.RequestsExplicitNewWingReset(body)) return true;
-            if (turn.SurfaceHash != null) return false;
-            var read = StudioBriefExtractor.ExtractFromPlainText(body, null);
-            return read.MatchedAnyField || read.RequestsImmediateSeed;
-        }
+        static string? WordsOf(string text) => string.IsNullOrWhiteSpace(text) ? null
+            : !text.TrimStart().StartsWith('/') ? text
+            : StudioSlashCommandParser.Parse(text).Command is StudioSlashCommand.Wing { Brief.NaturalBriefText: { Length: > 0 } typed } ? typed : null;
     }
 
     private void UpdateSessionBadge(StudioSessionRecord? record)
     {
         renderedSessionId = record?.SessionId;
         renderedTail = record?.Turns.LastOrDefault()?.TurnId;
-        string label = $"Session: {record?.Title ?? "CFD Studio"} · {record?.Turns.Count ?? 0} turns";
+        string label = $"Session: {record?.Title ?? "CFD Studio"} · {(record is null ? 0 : StudioRecords.Transcript(record).Count())} turns";
         StudioSessionBadge.Text = label;
         ToolTip.SetTip(StudioSessionBadge, label + " · Use /session for details");
         AutomationProperties.SetName(StudioSessionBadge, label);
@@ -191,7 +168,7 @@ public sealed partial class StudioWorkspaceView
         }
         var selected = record?.Decisions?.LastOrDefault(d => d.SelectedCandidateSlug != null)?.SelectedCandidateSlug;
         string status = record == null ? "No Studio session yet. Use /session new to start." :
-            $"{record.Title} · {record.SessionId}\n{record.Turns.Count} turns · {record.Decisions?.Count ?? 0} decisions · " +
+            $"{record.Title} · {record.SessionId}\n{StudioRecords.Transcript(record).Count()} turns · {record.Decisions?.Count ?? 0} decisions · " +
             $"{record.AuditEntries?.Count ?? 0} audit entries · Latest candidate {selected ?? "none"}";
         return SessionReply(command.RawCommand, "session", status, clock, false);
     }
@@ -213,7 +190,7 @@ public sealed partial class StudioWorkspaceView
             .DistinctBy(e => e.EventId).OrderBy(e => e.TimestampUtc);
         string report = WorkbenchAuditLogStore.FormatHumanReport(WorkbenchAuditLogStore.FilterEntries(entries, query));
         if (history && record != null)
-            report = record.Title + "\n" + string.Join("\n", record.Turns.Select(t =>
+            report = record.Title + "\n" + string.Join("\n", StudioRecords.Transcript(record).Select(t =>
                 $"{t.UtcTimestamp:u} · {StudioRecords.JoinChunks(t.BodyLines)} · {t.ReceiptSummary}")) + "\n" + report;
         // A log read must never embed a copy of the log (or its machine-specific path) into the project.
         return SessionReply(command.RawCommand, history ? "history" : "audit", report, clock, false);

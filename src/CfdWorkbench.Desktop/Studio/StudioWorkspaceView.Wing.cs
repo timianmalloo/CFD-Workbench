@@ -120,7 +120,7 @@ public partial class StudioWorkspaceView
                 return;
             }
             activeFoilReq ??= DefaultFoilReq2.Value;
-            activeUserRawBriefPrompt = WithOtherGoal(activeUserRawBriefPrompt, rawCustom);
+            SetBriefWords(WithOtherGoal(activeUserRawBriefPrompt, rawCustom));
             var extracted = StudioBriefExtractor.ExtractFromPlainText(adjustment.CustomGoalsAndCriteriaText, activeFoilReq);
             if (extracted.MatchedAnyField)
                 AdoptRidingBrief(extracted.Document);
@@ -128,17 +128,24 @@ public partial class StudioWorkspaceView
                 PersistFoilReqVersion(activeFoilReq);
 
             string cleanCustom = SanitizeUserText(rawCustom);
-            string turnPrompt = OtherGoalPrefix + cleanCustom;
+            string turnPrompt = $"Other goal/criterion override: {cleanCustom}";
             AppendStreamEntry("brief", turnPrompt, adjustment.SummaryLine);
-            // Stored as typed: a reopened project takes the words of the brief from here.
-            PersistTurnToEnvelope("brief", OtherGoalPrefix + rawCustom, adjustment.SummaryLine, 0.0, mutatedGeometry: false);
+            PersistTurnToEnvelope("brief", turnPrompt, adjustment.SummaryLine, 0.0, mutatedGeometry: false);
             RecordDecision("grill.apply", "applied", turnPrompt, $"{turnPrompt} — {adjustment.SummaryLine}", null);
         }
 
         baseCommit?.Invoke(adjustment);
     }
 
-    private const string OtherGoalPrefix = "Other goal/criterion override: ";
+    /// <summary>The one place that changes the designer's words. It stores them in the same step, so a reopened project holds the
+    /// words that stood last and does not have to read them out of the transcript.</summary>
+    private void SetBriefWords(string? words)
+    {
+        if (words == activeUserRawBriefPrompt) return;
+        activeUserRawBriefPrompt = words;
+        if (!string.IsNullOrWhiteSpace(words))
+            PersistTurnToEnvelope(StudioRecords.BriefWordsKind, words, "Words of the brief.", 0.0, mutatedGeometry: false);
+    }
 
     private static string WithOtherGoal(string? words, string goal) => string.IsNullOrWhiteSpace(words)
         ? goal : $"{words}\n\nAdditional designer goal/criterion override:\n{goal}";
@@ -504,7 +511,7 @@ public partial class StudioWorkspaceView
             refusedWaterBrief = null;
             if (extracted is { MatchedAnyField: true })
                 AdoptRidingBrief(extracted.Document);
-            activeUserRawBriefPrompt = request.RawUserPrompt;
+            SetBriefWords(request.RawUserPrompt);
             compiled = WingBriefCompiler.Compile(request);
             if (args.Taper == null && request.Taper is < 0.28 && compiled.OperatingTargets[0].EstimatedReTip < 55_000)
             {

@@ -128,6 +128,7 @@ internal static class StudioCoreTests
             TestCreateWingBriefResetAndGeometryEditSectionParity);
         Check("Studio_SlashWing_ParseBriefStrategizeGoalSeekPromoteHelpAndRefusals", TestSlashWingParsingAndRefusals);
         Check("StudioCore_WingCouncil_OptionsAndStop", TestWingCouncil);
+        Check("StudioCore_BriefWords_OutliveTheTurnBound", TestBriefWordsBound);
         Check("Studio_GrillTree_FR131_StiffnessTension_OfferedResolvedFlaggedAndReopened", TestGrillTreeStiffnessTension);
     }
 
@@ -1885,6 +1886,18 @@ internal static class StudioCoreTests
         Equal(GeometryEditOpKind.SetChordDimension, mixedPreview.Operations[2].Kind);
         Equal(GeometryEditOpKind.SetTipCornerRadius, mixedPreview.Operations[3].Kind);
         Equal(GeometryEditOpKind.ChannelDelta, mixedPreview.Operations[4].Kind);
+    }
+
+    private static void TestBriefWordsBound()
+    {
+        StudioTurnRecord[] turns = [];
+        void Add(string kind, string body) => turns = StudioRecords.AddTurn(turns, StudioRecords.CreateTurn(kind, body));
+        Add(StudioRecords.BriefWordsKind, "old words");
+        Add(StudioRecords.BriefWordsKind, "words that stand");
+        for (int i = 0; i < StudioRecords.MaxTurns + 5; i++) Add("slash-command", "/wing help " + i);
+        Must(turns.Length == StudioRecords.MaxTurns && StudioRecords.JoinChunks(turns[0].BodyLines) == "words that stand" &&
+             turns.Count(t => t.Kind == StudioRecords.BriefWordsKind) == 1 && StudioRecords.JoinChunks(turns[^1].BodyLines).EndsWith("254"),
+             "The last words of the brief outlive older turns, inside the bound");
     }
 
     private static void TestWingCouncil()

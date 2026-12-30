@@ -463,6 +463,23 @@ public static class StudioRecords
     public const int MaxRawChunkUtf8Bytes = 1_024;
     private const int MaxJsonEncodedChunkBytes = 3_400;
     public const int MaxTurns = 250;
+
+    /// <summary>The stored turn that holds the words of the brief as they stood after it. It is state, not a line of the transcript.</summary>
+    public const string BriefWordsKind = "brief-words";
+
+    /// <summary>The turns of the person and the Studio, without the stored state.</summary>
+    public static IEnumerable<StudioTurnRecord> Transcript(StudioSessionRecord session) => session.Turns.Where(t => t.Kind != BriefWordsKind);
+
+    /// <summary>Adds a turn inside the bound. The last words of the brief outlive older turns.</summary>
+    public static StudioTurnRecord[] AddTurn(IReadOnlyList<StudioTurnRecord>? turns, StudioTurnRecord turn)
+    {
+        var all = (turns ?? []).Append(turn).ToList();
+        if (all.Count <= MaxTurns) return [.. all];
+        var words = all.FindLast(t => t.Kind == BriefWordsKind);
+        var kept = all[^MaxTurns..];
+        if (words != null && !kept.Contains(words)) kept[0] = words;
+        return [.. kept];
+    }
     public const int MaxSpecs = 50;
     public const int MaxProofFacts = 500;
     public const int MaxDecisions = 100;
@@ -664,7 +681,7 @@ public static class StudioRecords
     public static StudioCouncilPriorContext? ExtractCouncilPriorContext(StudioSessionRecord? session)
     {
         if (session is null) return null;
-        int turnCount = session.Turns.Count;
+        int turnCount = Transcript(session).Count();
         var decisions = session.Decisions ?? [];
         if (turnCount == 0 && decisions.Count == 0) return null;
 

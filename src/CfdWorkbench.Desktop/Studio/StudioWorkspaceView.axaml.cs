@@ -827,12 +827,12 @@ public sealed partial class StudioWorkspaceView : UserControl
 
             if (extracted.MatchedAnyField)
             {
-                activeUserRawBriefPrompt = rawInput;
+                SetBriefWords(rawInput);
                 AdoptRidingBrief(extracted.Document);
             }
             else if (requestsCreation)
             {
-                activeUserRawBriefPrompt = rawInput;
+                SetBriefWords(rawInput);
             }
 
             if (IsGuidedByokReady())
@@ -3043,9 +3043,9 @@ public sealed partial class StudioWorkspaceView : UserControl
                         pendingAiInitialBriefPrompt = string.IsNullOrWhiteSpace(pendingAiInitialBriefPrompt)
                             ? (!string.IsNullOrWhiteSpace(activeUserRawBriefPrompt) ? $"{activeUserRawBriefPrompt}\n{addendum}" : addendum)
                             : $"{pendingAiInitialBriefPrompt}\n{addendum}";
-                        activeUserRawBriefPrompt = string.IsNullOrWhiteSpace(activeUserRawBriefPrompt)
+                        SetBriefWords(string.IsNullOrWhiteSpace(activeUserRawBriefPrompt)
                             ? addendum
-                            : $"{activeUserRawBriefPrompt}\n{addendum}";
+                            : $"{activeUserRawBriefPrompt}\n{addendum}");
                     }
                     answeredQuestion = nextQ.QuestionId;
                     RefreshStage1GrillCard();
@@ -3387,10 +3387,7 @@ public sealed partial class StudioWorkspaceView : UserControl
                 simReqId: simReqId,
                 utcTimestamp: now);
 
-            var turns = (existing?.Turns ?? []).ToList();
-            turns.Add(turn);
-            if (turns.Count > StudioRecords.MaxTurns)
-                turns.RemoveRange(0, turns.Count - StudioRecords.MaxTurns);
+            var turns = StudioRecords.AddTurn(existing?.Turns, turn);
 
             var facts = (existing?.ProofFacts ?? []).ToList();
             if (mutatedGeometry && snap != null && controller.Inspection != null)

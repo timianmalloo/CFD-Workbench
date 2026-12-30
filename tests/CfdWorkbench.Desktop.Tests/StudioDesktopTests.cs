@@ -3965,7 +3965,8 @@ public static class StudioDesktopTests
             if (!ReferenceEquals(stream.Children[0], firstStreamBlock) || stream.Children.Count != countBeforeBrief + 1)
                 throw new InvalidOperationException("SEAM-WING-01: /wing brief must append to the selectable stream without rebuilding earlier blocks.");
 
-            var stratOut = Wait(studio.ExecuteCommandAsync("/wing strategize --candidates 2 --stations 3 --seed 42"));
+            // Step 4 gave a brief in words, and numbers keep the words, so the recipe needs the named choice.
+            var stratOut = Wait(studio.ExecuteCommandAsync("/wing strategize --candidates 2 --stations 3 --seed 42 --structured-only"));
             if (!stratOut.Succeeded || studio.ActiveWingStrategy is not { } strategy || strategy.Candidates.Count != 2)
                 throw new InvalidOperationException($"SEAM-WING-01: /wing strategize failed: {stratOut.ReceiptLine}");
             if (!stratOut.ReceiptLine.Contains(strategy.Candidates[0].CandidateSlug, StringComparison.Ordinal))
