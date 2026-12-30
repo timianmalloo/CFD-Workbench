@@ -11,7 +11,7 @@ links:
 review-by: "2027-01-31"
 summary: >-
   The critical speed of the Live GPU screen is blended between angles where the panels are solved. With -4, 0 and +6 degrees it read up to
-  23 % low near +3 degrees. With -1.5, +1.5 and +3.5 added it reads at most 3.2 % low on four wings, and no more too safe than before.
+  23 % low near +3 degrees. With -1.5, +1.5 and +3.5 added it reads at most 3.5 % low on four wings, at every quarter degree, and no more too safe than before.
 ---
 
 # Live GPU screen: the anchor angles
@@ -27,7 +27,8 @@ dotnet run -c Release docs/proof/live-gpu-screen-anchors/measure.cs
 ```
 
 It prints everything below. It calls the panel method and the lattice with the settings of the screen (200 panels, 12 strips a side), not the
-simulator; `LiveGpu_MinimumCpHoldsThePanelsPeak_AndNeverReadsSaferThanTheDirectSolve` checks the simulator itself on the same four wings.
+simulator; `LiveGpu_MinimumCpHoldsThePanelsPeak_AndNeverReadsSaferThanTheDirectSolve` checks the simulator itself on the same four wings,
+at every quarter degree.
 Every figure is the critical speed shown over that of a panel solved at the point itself. Above 1 the screen reads too safe.
 
 ## The choice

@@ -1513,9 +1513,9 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
 
     /// <summary>
     /// The angles where the lattice and the panels are solved, once for a geometry; between them the screen is blended. They are chosen by
-    /// measurement (docs/proof/live-gpu-screen-anchors): with -4, 0 and +6 alone the critical speed read up to 23 % low near +3 degrees.
+    /// measurement (docs/proof/live-gpu-screen-anchors), and the two ends are the range where the tier shows its numbers: with -4, 0 and +6 alone the critical speed read up to 23 % low near +3 degrees.
     /// </summary>
-    private static readonly double[] AnchorAnglesDeg = [-4.0, -1.5, 0.0, 1.5, 3.5, 6.0];
+    private static readonly double[] AnchorAnglesDeg = [LiveGpuEstimate.MinAlphaDeg, -1.5, 0.0, 1.5, 3.5, LiveGpuEstimate.MaxAlphaDeg];
 
     private static GeometryAeroBasis BuildGeometryAeroBasis(
         byte[] foilDslBytes,
