@@ -39,6 +39,32 @@ internal static class OptimizationEngineTests
         Check("OptimizationEngine_FreeThickness_SizedByTheLargestPointLoad", T_Fr204_LargestLoad);
         Check("OptimizationEngine_FreeThickness_StartingWingSizedOncePerRun", T_Fr204_SizedOnce);
         Check("OptimizationEngine_FreeThickness_DeflectionNotANumber_Refused", T_Fr204_NotANumber);
+        Check("OptimizationEngine_DefaultRun_FrozenThickness_SofterCandidateNotReturned", T_Fr204_DefaultRunSofterNotReturned);
+    }
+
+    /// <summary>FR-204, Ruling 405 D4. A default run frees twist and the trailing edge: a shorter chord is a smaller section, so the
+    /// wing bends more although thickness is frozen. No returned design may be softer than the starting wing. The fixture is the one
+    /// whose default Estimator run returned such a wing (docs/proof/optimizer-frozen-stiffness).</summary>
+    private static void T_Fr204_DefaultRunSofterNotReturned()
+    {
+        using var session = new AuthoringSession();
+        byte[] tapered = File.ReadAllBytes(Path.Combine(StripFixtureTests.RepoRoot(), "docs", "proof", "fr077-speed-range", "tapered.foil"));
+        session.Open(FoilSource.MaterializeIds(FoilSource.Parse(tapered)), Guid.NewGuid().ToString("D"), false);
+        var method = new ProductWingMethod();
+        var (pts, _, water) = OptimizationValidator.BuildDefaultOperatingPoints(session);
+        var preview = OptimizationValidator.BuildPreview(session, method, new OptimizationDraftRequest("default", SweepRecords.TierEstimator,
+            water, pts, OptimizationValidator.BuildDefaultObjectives(pts), OptimizationValidator.BuildDefaultConstraints(),
+            OptimizationValidator.BuildDefaultVariables(session.Snapshot().Source), "nominal", 12, 600.0, 42));
+        Require(preview.CanQueue && preview.Definition is not null, $"preview refused: {preview.RefusalMessage}");
+        var definition = preview.Definition!;
+        byte[] baseline = session.Snapshot().Source;
+        double limit = TipDeflectionPercent(baseline, definition);
+
+        var result = new OptimizationEngine(method).Run(baseline, definition);
+        double[] returned = result.Candidates.Select(c => TipDeflectionPercent(OptimizationRecords.DecodeChunks(c.FoilDslBase64Chunks), definition)).ToArray();
+        Require(returned.Length > 0, $"the starting wing at least is returned: {result.TerminationReason}");
+        Require(returned.All(d => d <= limit * (1 + 1e-9)),
+            $"a default run returns a softer wing: tip deflection {string.Join(", ", returned.Select(d => d.ToString("0.000000", System.Globalization.CultureInfo.InvariantCulture)))} % of semispan against the starting wing's {limit.ToString("0.000000", System.Globalization.CultureInfo.InvariantCulture)} %");
     }
 
     /// <summary>Ruling 333 change 5: one angle limit. The optimizer finds the angle inside StudioSolvePlan's -4 to 10 degrees, as /solve
