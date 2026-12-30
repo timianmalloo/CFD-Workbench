@@ -198,6 +198,8 @@ internal static class WingCouncilCliTests
         string explain = await InvokeAsync(0, null, "wing", "explain", path);
         foreach (string label in new[] { "Council · completed", "GoogleGemini", "Council pick", "Runner-up", "Upheld", "Repair", "Tier2UnverifiedFor3dRans", "Stage 4" })
             Require(explain.Contains(label), $"Missing {label}");
+        Require(explain.Contains("GoogleGemini refused the request as too large for gemini-4-carbon (HTTP 413) at stage open. The prompt was 46,228 bytes."),
+            "The size refusal is not named as the provider's: " + explain);
         var chunks = edited["candidates"]![1]!["foilDslBase64Chunks"]!;
         string chunk = chunks[0]!.GetValue<string>();
         chunks[0] = (chunk[0] == 'A' ? "B" : "A") + chunk[1..];
@@ -315,6 +317,8 @@ internal static class WingCouncilCliTests
                 new("1", "candidate", "open", JsonSerializer.SerializeToElement(new { })),
                 new("2", "repair", "disconfirm", JsonSerializer.SerializeToElement(new { candidate = "g1:alpha", child = "g2:alpha" })),
                 new("3", "adjudication", "converge", JsonSerializer.SerializeToElement(new { finding = "F1", verdict = "Upheld", accepted = true })),
+                new("5", "provider-size-refusal", "open", JsonSerializer.SerializeToElement(new { seat = "seat-1", provider = "GoogleGemini",
+                    modelId = "gemini-4-carbon", httpStatus = 413, providerCode = "Not recorded", promptUtf8Bytes = 46_228 })),
                 new("4", "terminal", "converge", JsonSerializer.SerializeToElement(new { outcome = Cancel ? "Cancelled" : "Converged",
                     pick = Cancel ? null : "g1:alpha", runnerUp = Cancel ? null : "g1:beta" }))];
             return Task.FromResult(new WingCouncilReport("run", "test", Hash, "brief", 42, accepted.TemplateVersions, seats, rows, facts));

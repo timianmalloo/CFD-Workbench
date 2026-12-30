@@ -188,6 +188,7 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
         public volatile string LivePhase = "queued";
         public AssistantResponseValidation? Validation;
         public string? RefusalCode;
+        public Dictionary<string, object?>? SizeRefusal;
     }
 
     private sealed class Finding(string id, Seat reviewer, CouncilAdversaryFinding raw, CouncilVetoEvidence evidence, Candidate target)
@@ -1005,10 +1006,16 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
                 lock (run.Sync)
                 {
                     call.RefusalCode = exec.ErrorCode ?? exec.Validation?.Reason ?? "ASSISTANT-REFUSED";
+                    if (t is { ErrorKind: AssistantTransportErrorKind.RequestTooLarge })
+                        call.SizeRefusal = Map(("seat", seat.Id), ("provider", seat.Provider), ("modelId", seat.Spec.ModelId.Value),
+                            ("httpStatus", t.HttpStatusCode), ("providerCode", t.ProviderErrorCode ?? "Not recorded"),
+                            ("promptUtf8Bytes", prepared.Payload.PromptUtf8Bytes));
                     call.Finished = true;
                 }
                 result = "refused";
-                EmitSeatProgress("set aside", $"{seatLabel} · reply set aside ({PlainReasonForCode(call.RefusalCode)})", force: true);
+                EmitSeatProgress("set aside", call.SizeRefusal != null
+                    ? $"{seatLabel} refused the request as too large for {seat.Spec.ModelId.Value} (HTTP {t!.HttpStatusCode})"
+                    : $"{seatLabel} · reply set aside ({PlainReasonForCode(call.RefusalCode)})", force: true);
                 return;
             }
         }
@@ -1113,7 +1120,10 @@ public sealed class MultiModelRigorCouncil : ISkippableRigorCouncil
                 Fact(run, "envelope", call.Stage, Map(("seat", call.Seat.Id), ("verdict", "accepted"),
                     ("targets", call.Targets.Select(t => (object?)t.Key).ToList())));
             else if (call.RefusalCode != null)
+            {
+                if (call.SizeRefusal != null) Fact(run, "provider-size-refusal", call.Stage, call.SizeRefusal);
                 Fact(run, "envelope-set-aside", call.Stage, Map(("seat", call.Seat.Id), ("code", call.RefusalCode)));
+            }
             foreach (var (seat, code) in lost.Where(l => l.Seat == call.Seat))
                 Fact(run, "seat-unavailable", call.Stage, Map(("seat", seat.Id), ("code", code)));
         }

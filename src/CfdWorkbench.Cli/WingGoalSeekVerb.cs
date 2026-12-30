@@ -645,7 +645,7 @@ internal static class WingGoalSeekVerb
             }).ToArray();
         var stages = report.Facts.Select(f => f.Stage).Distinct().ToArray();
         var decisions = report.Facts.Where(f => f.Kind is "finding" or "adjudication" or "repair" or "repair-check"
-            or "repair-none" or "repair-failed" or "repair-conflict" or "lean-skip" or "disposition").ToArray();
+            or "repair-none" or "repair-failed" or "repair-conflict" or "lean-skip" or "disposition" or "provider-size-refusal").ToArray();
         if (json)
         {
             await Cli.WriteAsync(output, new
@@ -679,6 +679,8 @@ internal static class WingGoalSeekVerb
                 "repair" => $"Repair {Field(f, "candidate")} → {Field(f, "child")} {Field(f, "op")}",
                 "repair-check" => $"Repair check {Field(f, "finding")} · {Field(f, "child")} · {Field(f, "verdict")}",
                 "repair-none" or "repair-failed" or "repair-conflict" => $"Repair {Field(f, "candidate")} · {f.Kind} {Field(f, "code")}",
+                "provider-size-refusal" => string.Create(CultureInfo.InvariantCulture,
+                    $"{Field(f, "provider")} refused the request as too large for {Field(f, "modelId")} (HTTP {f.Data.GetProperty("httpStatus").GetInt32()}) at stage {f.Stage}. The prompt was {f.Data.GetProperty("promptUtf8Bytes").GetInt32():N0} bytes."),
                 "disposition" when Field(f, "disposition") == "ruled-out" => $"Ruled out · {Field(f, "candidate")}",
                 _ => null
             };

@@ -78,6 +78,7 @@ internal static class MultiModelRigorCouncilTests
         Check("MultiModelRigorCouncil_Consent_FactHasNoByteLimitMember", ConsentFactHasNoByteLimit);
         Check("MultiModelRigorCouncil_Consent_NoCodeScreenOrDocumentPromisesAByteLimit", NoByteLimitInTexts);
         Check("MultiModelRigorCouncil_Report_StoredByOlderMainOpens", StoredReportOpens);
+        Check("MultiModelRigorCouncil_Provider_SizeRefusalNamesTheProviderAndIsSentOnce", SizeRefusal);
         Check("MultiModelRigorCouncil_Envelope_StalePacketSetAsideSeatStaysSeated", StalePacket);
         Check("MultiModelRigorCouncil_Consent_MismatchUnacceptedAndSpentRefused", ConsentMismatch);
         Check("MultiModelRigorCouncil_Preview_ZeroSendNonFrontierCapAndCoordinator", PreviewExclusions);
@@ -1060,6 +1061,48 @@ internal static class MultiModelRigorCouncilTests
         Require(report.ToJsonBytes().AsSpan().SequenceEqual(stored), "A stored report is not rewritten.");
     }
 
+    private static void SizeRefusal()
+    {
+        // The marker stands after the 240 characters that the error text keeps, so the refusal must be read before the cut.
+        string pad = new('x', 300);
+        foreach (var (status, body, code) in new (int, string, string?)[]
+        {
+            (413, """{"error":{"type":"request_too_large","message":"Request exceeds the maximum size"}}""", "request_too_large"),
+            (400, """{"error":{"message":"PAD","type":"invalid_request_error","code":"context_length_exceeded"}}""".Replace("PAD", pad), "context_length_exceeded"),
+            (400, """{"error":{"message":"PAD This model's maximum context length is 8 tokens."}}""".Replace("PAD", pad), null),
+            (413, "<html>Payload Too Large</html>", null)
+        })
+        {
+            var (result, fx) = RefusedAtOpen(status, body);
+            var fact = result.Report.Facts.Single(f => f.Kind == "provider-size-refusal");
+            Equal("open", fact.Stage);
+            Equal("seat-2", fact.Data.GetProperty("seat").GetString());
+            Equal("OpenAiCompatible", fact.Data.GetProperty("provider").GetString());
+            Equal(fx.Seats[1].ModelId.Value, fact.Data.GetProperty("modelId").GetString());
+            Equal(status, fact.Data.GetProperty("httpStatus").GetInt32());
+            Equal(code ?? "Not recorded", fact.Data.GetProperty("providerCode").GetString());
+            var attempt = result.Report.Facts.Single(f => f.Kind == "attempt" && f.Stage == "open" && f.Data.GetProperty("seat").GetString() == "seat-2");
+            Equal(attempt.Data.GetProperty("promptUtf8Bytes").GetInt32(), fact.Data.GetProperty("promptUtf8Bytes").GetInt32());
+        }
+        var other = RefusedAtOpen(400, """{"error":{"message":"Unsupported parameter: seed","code":"unsupported_parameter"}}""").Result;
+        Require(other.Report.Facts.All(f => f.Kind != "provider-size-refusal"), "A 400 with no size marker is not a size refusal.");
+    }
+
+    private static (CouncilRunResult Result, Fixture Fx) RefusedAtOpen(int status, string body)
+    {
+        var fx = FullFixture();
+        fx.FailFirstAttempt = (_, _) => null;
+        fx.Refuse = (seat, stage) => seat == O && stage == "open" ? (status, body) : null;
+        var lines = new List<string>();
+        var result = fx.RunAsync(progress: new SimpleProgress<CouncilProgressUpdate>(u => { lock (lines) if (u.ConsoleLine is { } line) lines.Add(line); })).GetAwaiter().GetResult();
+        Equal(1, fx.Handler.Seen.Count(s => s.Provider == O && s.Stage == "open"));
+        Equal(CouncilOutcome.Converged, result.Outcome, Why(result));
+        Equal(2, result.Report.Candidates.Count(c => c.Generation == 1));
+        bool named = lines.Any(l => l.Contains("refused the request as too large for " + fx.Seats[1].ModelId.Value, StringComparison.Ordinal));
+        Equal(result.Report.Facts.Any(f => f.Kind == "provider-size-refusal"), named, string.Join('\n', lines));
+        return (result, fx);
+    }
+
     private static void StalePacket()
     {
         var fx = FullFixture();
@@ -1431,6 +1474,7 @@ internal static class MultiModelRigorCouncilTests
         public Func<AssistantProviderKind, Request, Func<string, string>> Converge = (_, request) => MultiModelRigorCouncilTests.Converge(_ => "Upheld");
         public Func<AssistantProviderKind, string, int?> FailFirstAttempt = (_, _) => null;
         public Func<AssistantProviderKind, string, int?> FailSecondAttempt = (_, _) => null;
+        public Func<AssistantProviderKind, string, (int Status, string Body)?> Refuse = (_, _) => null;
         public Func<AssistantProviderKind, string, CountdownEvent?> Hold = (_, _) => null;
         private readonly ScriptedMeasurer scripted = new();
         private readonly ConcurrentDictionary<(AssistantProviderKind, string), int> attempts = new();
@@ -1472,6 +1516,8 @@ internal static class MultiModelRigorCouncilTests
                 error.Headers.RetryAfter = new(TimeSpan.FromSeconds(status == 429 ? 2 : 70));
                 return error;
             }
+            if (Refuse(request.Provider, request.Stage) is { } refusal)
+                return new HttpResponseMessage((HttpStatusCode)refusal.Status) { Content = new StringContent(refusal.Body) };
             if (Hold(request.Provider, request.Stage) is { } hold)
             {
                 hold.Signal();

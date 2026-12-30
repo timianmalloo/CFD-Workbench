@@ -1382,7 +1382,7 @@ public sealed class AssistantService
         if (resp.HttpStatusCode == 404)
             return true;
 
-        if (resp.HttpStatusCode == 400 && resp.ErrorMessage is { } msg && !IsPromptSpecificHttp400(msg) &&
+        if (resp.HttpStatusCode == 400 && resp.ErrorMessage is { } msg && resp.ErrorKind != AssistantTransportErrorKind.RequestTooLarge &&
             (msg.Contains("model_not_found", StringComparison.OrdinalIgnoreCase) ||
              msg.Contains("does not exist", StringComparison.OrdinalIgnoreCase) ||
              msg.Contains("text.format", StringComparison.OrdinalIgnoreCase) ||
@@ -1395,10 +1395,6 @@ public sealed class AssistantService
 
         return false;
     }
-
-    private static bool IsPromptSpecificHttp400(string msg) =>
-        msg.Contains("context_length_exceeded", StringComparison.OrdinalIgnoreCase) ||
-        msg.Contains("maximum context length", StringComparison.OrdinalIgnoreCase);
 
     private sealed class RateLimitCooldownGate
     {
