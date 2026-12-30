@@ -562,7 +562,7 @@ internal static class LiveGpuLbmSimulatorTests
             string hash = SurfaceHashOf(foil);
             var direct = PanelMethod.SampleSections(foil, etas, PanelMethod.DefaultPanelCount, CancellationToken.None).Select(s => PanelMethod.Prepare(s)).ToArray();
             var finer = PanelMethod.SampleSections(foil, etas, PanelMethod.GoverningPanelCount, CancellationToken.None).Select(s => PanelMethod.Prepare(s)).ToArray();
-            double low = double.PositiveInfinity, high = 0, highFiner = 0;
+            double low = double.PositiveInfinity, high = 0, highFiner = 0, cruise = double.PositiveInfinity;
             for (double alpha = -4.0; alpha <= 6.0; alpha += 1.0)
             {
                 sim.HotSwapOperatingState(foil, "r1", hash, speedKnots: 16.0, alphaDeg: alpha);
@@ -575,6 +575,10 @@ internal static class LiveGpuLbmSimulatorTests
                     // The critical speed goes with 1 / sqrt(-Cp): above 1 the screen reads safer than the direct solve.
                     double cp = direct[i].Solve(angle).CpMin, ratio = Math.Sqrt(cp / shown);
                     (low, high, highFiner) = (Math.Min(low, ratio), Math.Max(high, ratio), Math.Max(highFiner, Math.Sqrt(finer[i].Solve(angle).CpMin / shown)));
+                    if (alpha is >= -1 and <= 5) cruise = Math.Min(cruise, ratio);
+                    // The low side, from docs/proof/live-gpu-screen-anchors: a wing cruises between the anchors, and a reading far too low is no help.
+                    if (ratio < 0.94)
+                        wrong.Add(string.Create(CultureInfo.InvariantCulture, $"{name}, {alpha:0} deg, span {etas[i]:0.00}: the critical speed reads {ratio:0.000} of the direct one, less than 0.94"));
                     if (ratio > 1.005)
                         wrong.Add(string.Create(CultureInfo.InvariantCulture, $"{name}, {alpha:0} deg, span {etas[i]:0.00}: min Cp {shown:0.000} against {cp:0.000}, critical speed {ratio:0.000} of the direct one"));
                 }
@@ -582,7 +586,7 @@ internal static class LiveGpuLbmSimulatorTests
             // The count that Ruling 103 sets for the governing station: the gap that stays is known and may not grow.
             if (highFiner > 1.03)
                 wrong.Add(string.Create(CultureInfo.InvariantCulture, $"{name}: against 400 panels the critical speed reads {highFiner:0.000} of the direct one, more than 1.03"));
-            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"INFO screen peak: {name}: critical speed shown over direct, {low:0.000} to {high:0.000} on 200 panels, at most {highFiner:0.000} on 400"));
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"INFO screen peak: {name}: critical speed shown over direct, {low:0.000} to {high:0.000} on 200 panels, {cruise:0.000} at the lowest from -1 to +5 degrees, at most {highFiner:0.000} on 400"));
         }
         Require(wrong.Count == 0, $"the critical speed reads no safer than the panel at the same point: {wrong.Count} points: " + string.Join("; ", wrong.OrderBy(w => w.Contains("400 panels", StringComparison.Ordinal) ? 0 : 1).Take(12)));
     }

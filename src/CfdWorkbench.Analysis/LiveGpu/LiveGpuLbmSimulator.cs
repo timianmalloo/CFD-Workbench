@@ -1511,6 +1511,12 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         runSeries = new FlowRunSeries([new FlowSeriesLine("rho_rms", stepHistory.ToArray(), residualHistory.ToArray())], null, null);
     }
 
+    /// <summary>
+    /// The angles where the lattice and the panels are solved, once for a geometry; between them the screen is blended. They are chosen by
+    /// measurement (docs/proof/live-gpu-screen-anchors): with -4, 0 and +6 alone the critical speed read up to 23 % low near +3 degrees.
+    /// </summary>
+    private static readonly double[] AnchorAnglesDeg = [-4.0, -2.5, 0.0, 3.0, 6.0];
+
     private static GeometryAeroBasis BuildGeometryAeroBasis(
         byte[] foilDslBytes,
         WingVoxelizationResult vox,
@@ -1527,26 +1533,19 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         var reference = wingMethod.Reference(foilDslBytes);
         var vlmSections = Placement.Sections(foilDslBytes, wingMethod.Settings.SectionEtas!, wingMethod.Settings.SectionXs!, cancellation);
         var posEtas = vox.PositiveDisplayEtas;
-        // One matrix for each station, solved at the three anchors. 200 panels (Ruling 90): 64 read the peak at the nose too weak.
+        // One matrix for each station, solved at every anchor. 200 panels (Ruling 90): 64 read the peak at the nose too weak.
         var panelSections = PanelMethod.SampleSections(foilDslBytes, posEtas, PanelMethod.DefaultPanelCount, cancellation);
         var panels = new PanelMethod.Prepared[posEtas.Length];
         Parallel.For(0, panels.Length, new ParallelOptions { CancellationToken = cancellation }, i => panels[i] = PanelMethod.Prepare(panelSections[i], cancellation));
         var chordXs = Placement.ChordGrid(WingVoxelizer3D.SurfaceChordSampleCount);
 
-        // Solve coupled 3D VLM + 2D Panel at 3 anchor angles (-4 deg, 0 deg, +6 deg) once per geometry change
-        // so live AoA / speed scrubbing updates in < 0.1 ms with zero section re-sampling.
-        var anchorNeg4 = SolveAnchorState(foilDslBytes, wingMethod, reference.SRef, reference.BRef, vlmSections, panels, posEtas, chordXs, refSpeedMps, q, depthMeters, -4.0, water, includeViscousCoupling: false, cancellation);
-        var anchorZero = SolveAnchorState(foilDslBytes, wingMethod, reference.SRef, reference.BRef, vlmSections, panels, posEtas, chordXs, refSpeedMps, q, depthMeters, 0.0, water, includeViscousCoupling: true, cancellation);
-        var anchorPos6 = SolveAnchorState(foilDslBytes, wingMethod, reference.SRef, reference.BRef, vlmSections, panels, posEtas, chordXs, refSpeedMps, q, depthMeters, 6.0, water, includeViscousCoupling: true, cancellation);
-
-        return new GeometryAeroBasis(refSpeedMps, water.Nu, anchorNeg4, anchorZero, anchorPos6);
+        return new GeometryAeroBasis([.. AnchorAnglesDeg.Select(angle =>
+            SolveAnchorState(wingMethod, reference.SRef, vlmSections, panels, posEtas, chordXs, refSpeedMps, q, depthMeters, angle, water, cancellation))]);
     }
 
     private static AeroAnchorPoint SolveAnchorState(
-        byte[] foilDslBytes,
         ProductWingMethod wingMethod,
         double sRef,
-        double bRef,
         IReadOnlyList<SectionSample> vlmSections,
         PanelMethod.Prepared[] panels,
         double[] posEtas,
@@ -1556,7 +1555,6 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         double depthMeters,
         double alphaDeg,
         WaterRecord water,
-        bool includeViscousCoupling,
         CancellationToken cancellation)
     {
         var op = new OperatingPoint(speedMps, StandardAtmospherePa, depthMeters, "root-le", alphaDeg, null);
@@ -1564,24 +1562,12 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         double alphaRad = VortexLattice.ToRadians(alphaDeg);
         double totalLiftN = lattice.Forces.Sum(f => -f.Fx * Math.Sin(alphaRad) + f.Fz * Math.Cos(alphaRad));
         double clSteady = totalLiftN / Math.Max(1.0, q * sRef);
-        double inducedDragN = lattice.Forces.Sum(f => f.Fx * Math.Cos(alphaRad) + f.Fz * Math.Sin(alphaRad));
 
-        // Without the section drag the strips still carry the lattice's own angle, chord, Cl and circulation, at no cost (FR-323).
-        var strips = includeViscousCoupling
-            ? wingMethod.Couple(foilDslBytes, vlmSections, lattice, op, water, cancellation)
-            : wingMethod.Couple(vlmSections, lattice, op, water, cancellation);
+        // The strips carry the lattice's own angle, chord, Cl and circulation; the tier shows no drag, so no section drag is asked for (FR-323).
+        var strips = wingMethod.Couple(vlmSections, lattice, op, water, cancellation);
         var starboardStrips = strips.Where(s => s.Y >= 0).OrderBy(s => s.Eta).ToArray();
         if (starboardStrips.Length == 0)
             throw new ContractError("ANA-INPUT-STATIONS", "The lattice returned no strip, so the screen has no angle.");
-        double profileDragN = 0.0;
-        foreach (var s in strips)
-        {
-            double cd = s.CdNcrit4.Value ?? s.CdNcrit2.Value ?? 0.0085;
-            double dy = (s.YHigh.HasValue && s.YLow.HasValue) ? Math.Abs(s.YHigh.Value - s.YLow.Value) : (bRef / Math.Max(4, strips.Count));
-            profileDragN += q * s.Chord * dy * cd;
-        }
-
-        double cdSteady = Math.Max(0.1, Math.Abs(inducedDragN) + profileDragN) / Math.Max(1.0, q * sRef);
 
         var panelResults = new PanelResult[posEtas.Length];
         for (int i = 0; i < posEtas.Length; i++)
@@ -1619,7 +1605,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
 
         double tipGammaUnit = Math.Max(0.015, starboardStrips.Max(s => Math.Abs(s.Gamma)) * 0.42) / Math.Max(0.5, speedMps);
 
-        return new AeroAnchorPoint(alphaDeg, clSteady, cdSteady, tipGammaUnit, panelCp, reRatioByEta, localClByEta, alphaEffByEta, nodeCpUpper, nodeCpLower);
+        return new AeroAnchorPoint(alphaDeg, clSteady, tipGammaUnit, panelCp, reRatioByEta, localClByEta, alphaEffByEta, nodeCpUpper, nodeCpLower);
     }
 
     /// <summary>
@@ -1641,29 +1627,12 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         WaterRecord water)
     {
         double speedMps = speedKnots * KnotsToMps;
-        AeroAnchorPoint aLo;
-        AeroAnchorPoint aHi;
-        double t;
-
-        if (alphaDeg >= 0.0)
-        {
-            aLo = basis.AnchorZero;
-            aHi = basis.AnchorPos6;
-            t = alphaDeg / 6.0;
-        }
-        else
-        {
-            aLo = basis.AnchorNeg4;
-            aHi = basis.AnchorZero;
-            t = (alphaDeg - (-4.0)) / 4.0;
-        }
+        // The two anchors round the angle; outside their range the last two carry on, for the colours only (LiveGpuEstimate.Covers).
+        int above = Math.Clamp(basis.Anchors.Count(a => a.AlphaDeg < alphaDeg), 1, basis.Anchors.Length - 1);
+        var (aLo, aHi) = (basis.Anchors[above - 1], basis.Anchors[above]);
+        double t = (alphaDeg - aLo.AlphaDeg) / (aHi.AlphaDeg - aLo.AlphaDeg);
 
         double clSteady = aLo.Cl + t * (aHi.Cl - aLo.Cl);
-        double reScale = Math.Pow(Math.Clamp(( basis.RefSpeedMps / Math.Max(0.5, speedMps) ) * (water.Nu / Math.Max(1e-8, basis.RefNu)), 0.35, 3.0), 0.16);
-        double cdZero = basis.AnchorZero.Cd * reScale;
-        double kInd = Math.Max(0.018, (basis.AnchorPos6.Cd - basis.AnchorZero.Cd) / Math.Max(0.04, basis.AnchorPos6.Cl * basis.AnchorPos6.Cl - basis.AnchorZero.Cl * basis.AnchorZero.Cl));
-        // simplify: nothing reads this drag, which is not shown until its formula is fixed (H-27); delete it, or show it, with that fix.
-        double cdSteady = Math.Max(0.005, cdZero + kInd * (clSteady - basis.AnchorZero.Cl) * (clSteady - basis.AnchorZero.Cl));
 
         var panelCp = new double[WingVoxelizer3D.SurfaceProbeCount];
         for (int i = 0; i < panelCp.Length; i++)
@@ -1679,7 +1648,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
 
         for (int eIdx = 0; eIdx < WingVoxelizer3D.DisplayEtas.Length; eIdx++)
         {
-            double chord = basis.AnchorZero.ChordByEta[eIdx];
+            double chord = aLo.ChordByEta[eIdx];
             reByEta[eIdx] = Math.Max(25_000.0, speedMps * chord / Math.Max(1e-8, water.Nu));
             localClByEta[eIdx] = aLo.LocalClByEta[eIdx] + t * (aHi.LocalClByEta[eIdx] - aLo.LocalClByEta[eIdx]);
             alphaEffByEta[eIdx] = aLo.AlphaEffByEta[eIdx] + t * (aHi.AlphaEffByEta[eIdx] - aLo.AlphaEffByEta[eIdx]);
@@ -1700,7 +1669,7 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         double tipCoreGamma = Math.Max(0.012, tipUnit * speedMps);
         _ = vox;
 
-        return new BaselineAeroCache(clSteady, cdSteady, tipCoreGamma, panelCp, reByEta, localClByEta, alphaEffByEta, peakUp, peakLo);
+        return new BaselineAeroCache(clSteady, tipCoreGamma, panelCp, reByEta, localClByEta, alphaEffByEta, peakUp, peakLo);
     }
 
     // ---------------------------------------------------------------- Pure-Managed C# D3Q19 Fallback (Non-Windows / No-D3D11)
@@ -2066,7 +2035,6 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
     private sealed record AeroAnchorPoint(
         double AlphaDeg,
         double Cl,
-        double Cd,
         double TipGammaPerMps,
         double[] PanelCp,
         double[] ChordByEta,
@@ -2075,16 +2043,10 @@ public sealed class LiveGpuLbmSimulator : ILiveGpuFlowSimulator
         double[][] NodeCpUpperByEta,
         double[][] NodeCpLowerByEta);
 
-    private sealed record GeometryAeroBasis(
-        double RefSpeedMps,
-        double RefNu,
-        AeroAnchorPoint AnchorNeg4,
-        AeroAnchorPoint AnchorZero,
-        AeroAnchorPoint AnchorPos6);
+    private sealed record GeometryAeroBasis(AeroAnchorPoint[] Anchors);
 
     private sealed record BaselineAeroCache(
         double ClSteady,
-        double CdSteady,
         double TipCoreGamma,
         double[] PanelCp,
         double[] ReByEta,
