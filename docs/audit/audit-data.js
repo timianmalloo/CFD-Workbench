@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-29T23:46:00Z",
+  "generated": "2026-12-30T00:08:06Z",
   "audit": [
     {
       "actor": null,
@@ -58844,6 +58844,33 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-29T23:44:11Z",
       "duration_seconds": 109.0
+    },
+    {
+      "id": "al-01MB24D1VHJBVY1Z808QNDZ7NX",
+      "shortname": "gv-r3c-a-gates-and-register",
+      "datetime": "2026-12-30T00:08:06Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/gv-r3c-a-gates-and-register into main",
+      "summary": "Rulings 393, 402 D1 and 403: each command of gates in join.json also stands in checks, with a red-first test; the Explorer's size limit is checked against the page and its template, and a register near the limit fails the check; dispatch-gate reads --running=N; four architecture rows repaired after the Council join; correction notes appended to seven proof notes; the third instance of GATE-AFTER-FREEZE recorded recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Make the pre-join gate permanent and repair the stale governance documents",
+      "done_when": "The Release test ring passes on the merged tree; the read of record and the CFD lens clear it",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-29T23:48:02Z",
+      "duration_seconds": 1204.0
     }
   ],
   "changes": [

@@ -1228,7 +1228,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "31f868aa5f16832556d5d2bca7cf0185c892e228b03d4cc17be5d24bc2056330"
+      "sourceSha256": "154358b3311aec7a66f2561335616c3cb5716e23d07ed12f4b8f6d5dba4408a8"
     },
     {
       "id": "adr-application-project-contract",
@@ -1763,7 +1763,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  UI[\"ExportDialog (Desktop)\"] --> Session[\"ExportSession (Analysis)\"]\n  CLI[\"ExportVerb (Cli)\"] --> Session\n  Session --> Gate[\"Certified Geometry Gate (H2)\"]\n  Gate --> Extract[\"Core CadExportExtractor (Placement.cs / FoilDSL §6)\"]\n  Extract --> Payload[\"CadExportSectionPayload (mm, no PII)\"]\n  Payload --> StepAdapter[\"ICadStepExporter (contract seam)\"]\n  Payload --> ThreeDmAdapter[\"ICad3dmExporter (contract seam)\"]\n  StepAdapter -. \"Option A: argv subprocess\" .-> OcctWorker[\"cfdw-step-worker (OCCT LGPL-2.1, isolated)\"]\n  StepAdapter -. \"Option B: in-process if spike wins\" .-> PureStep[\"Pure-C# NURBS + STEP AP203 Writer\"]\n  ThreeDmAdapter --> OpenNurbs[\"rhino3dm / openNURBS (MIT)\"]\n  OcctWorker --> Verify[\"Core Verification (A-vs-B <= 10 um, PII scan, B-Rep valid)\"]\n  PureStep --> Verify\n  OpenNurbs --> Verify\n  Verify --> Atomic[\"ExportSession.WriteAtomicAsync (Ruling 198)\"]\n  Atomic --> Disk[\"User-chosen .step / .3dm\"]\n  Session --> Ring[\"ExportTelemetry Ring (zero PII)\"]"
         }
       ],
-      "sourceSha256": "bb5dc6811f8bdb07782cb850859fb139c52cd18ab535e596dfb99680ccdc084c"
+      "sourceSha256": "bf0c01fa44f0ac6c40163aa86752fa114ccba8d6f79985bc976d314c970c63a2"
     },
     {
       "id": "architecture-cfd-studio",
@@ -1854,7 +1854,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart TB\n    subgraph Desktop[\"CfdWorkbench.Desktop (Avalonia 11.3.14 + SkiaSharp 2.88)\"]\n        Toolbar[\"StudioTopToolbar (44 px)\\nProject/Rev · Proof Pill · Studio <-> Manual Toggle (Ctrl+\\\\)\"]\n        CliPane[\"StudioCliStreamView\\nBorderless Turns · 1-Line Receipts · Focal Gate · / Palette\"]\n        SidePane[\"StudioSidePaneView (#17272c Invariant Viewport)\\nLens Tabs: Foil | Polars | Sim | Flow | Verdict\"]\n        Viewport3D[\"StudioFlowViewportControl (Skia DrawVertices)\\nIso·Top·Side·Front·Back (1-5) · Free Orbit · Direct 3D ⇄ Slice η Drag\"]\n        ManualWB[\"Existing 7-Area Manual Workbench (DockHost + ActivityRail)\"]\n    end\n\n    subgraph Analysis[\"CfdWorkbench.Analysis (Read-Only Compute & Orchestration)\"]\n        Orch[\"Studio/StudioOrchestrator\\nBYOK AI-03..06 + Local Hydro + Live Solve Loop\"]\n        Streamer[\"Studio/StudioInSituStreamer\\n1 Hz FileShare.Read|Delete WSL2 Tailer\"]\n        Extractor[\"Studio/FlowArtifactExtractor\\nwingSurface .raw -> 3D Cp/Cf,x + RK4 Streamlines + Q Helices + Pins\"]\n        ExistingAna[\"ProductWingMethod · PanelMethod · NeuralFoil · CfdCasePipelineService · AssistantService\"]\n    end\n\n    subgraph Core[\"CfdWorkbench.Core (Pure Zero-I/O STORE-SUBSET)\"]\n        AuthSess[\"AuthoringSession (FoilDSL 4.3 Sole Authority)\"]\n        Grammars[\"Studio/FoilReq2Parser + SimReqParser + StudioSlashCommandParser\"]\n        Beam[\"Studio/StiffnessSizingEngine (Tier-0 Polygon + Tier-1 20-Elem Coupled Beam)\"]\n        Ledger[\"Studio/StudioProofLedger (P1-P5) + StudioNarrativeBuilder (LAB-01/FR-020 Clean)\"]\n        CaseEmit[\"CfdRun/OpenFoamCaseEmitter + MeshGateEvaluator + CfdRunStateMachine\"]\n    end\n\n    subgraph Persistence[\"CfdWorkbench.Persistence & WSL2\"]\n        Store[\"WindowsProjectStore (.cfdw.json Envelope.Studio?) + OsCredentialStore (DPAPI)\"]\n        Wsl[\"WSL2 cfdw-openfoam2512-arm64 (env -i, allowSystemOperations 0, simpleFoam)\"]\n    end\n\n    Toolbar --> ManualWB\n    Toolbar --> CliPane\n    CliPane --> Orch\n    CliPane --> AuthSess\n    ManualWB --> AuthSess\n    SidePane --> Viewport3D\n    Orch --> Grammars\n    Orch --> Beam\n    Orch --> Ledger\n    Orch --> ExistingAna\n    Orch --> Streamer\n    Streamer --> Extractor\n    ExistingAna --> CaseEmit\n    ExistingAna --> Wsl\n    AuthSess --> Store"
         }
       ],
-      "sourceSha256": "8630278b8f5f95893efb3142ef9e4e08b064db0e91cbb45e5bc0972b0d489f6b"
+      "sourceSha256": "4179ff4b470511d057d0f99f701bbb348869717fb7fa4693ee43aa1c1c4a9b84"
     },
     {
       "id": "architecture-entry",
@@ -1948,7 +1948,7 @@ window.DOCS_INDEX = {
           "mermaid": "flowchart LR\n  user([Foil designer]) --> desktop[\"Desktop (WinExe, Avalonia 11.3.14)\"]\n  user --> cli[\"Cli (Exe)\"]\n  desktop --> cli\n  desktop --> analysis[\"Analysis (library)\"]\n  cli --> analysis\n  cli --> persistence[\"Persistence (library)\"]\n  cli --> core[\"Core (library)\"]\n  analysis --> core\n  persistence --> core\n  analysis --> wsl[\"WSL2: OpenFOAM ESI v2512\"]\n  analysis --> byok[\"HTTPS BYOK providers\"]\n  analysis --> d3d[\"D3D11 DirectCompute (Live GPU)\"]\n  persistence --> cred[\"Windows Credential Manager\"]"
         }
       ],
-      "sourceSha256": "56af4623d6567581870fa13c23f2eebf7c340349af57ea3895a3576a36dd63c7"
+      "sourceSha256": "8dac239012bc4c86f3cd7e77a844336a4e9a61b8a411d9e8c9e99db593e4f08c"
     },
     {
       "id": "architecture-foil-import-and-rider-verbatims",
@@ -4618,7 +4618,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "acdef11b68407bccbdb160770c087efe82823484f281501ffc9084298d0809ce"
+      "sourceSha256": "c09ad52c828ff0f02e268b5dab834fc6e34fb8c4cfbcff72f604c3c8c52ff398"
     },
     {
       "id": "design-compatible-fit",
@@ -6517,7 +6517,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a8fd0a92cad313cb962b2c42abcc0a2c250009b2a8707f7191acda555212d9d9"
+      "sourceSha256": "e2491382beeca18aba92f0b7f5838cd32200d988bd83daa674843ffb18f2707f"
     },
     {
       "id": "design-tip-corner-fillet",
@@ -8747,7 +8747,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "66d774408080ba6547f6a1e12a524b6c72dd4f2cd335c815681c0724993b8a93"
+      "sourceSha256": "6c0f2673762fb552e1dedca63c2ba248060359735cca1ddb4628f1aabe2e3fcf"
     },
     {
       "id": "domain-experts",
@@ -9021,7 +9021,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "d70b0efd8fd0f867cfa55ec0c7d0e46d7df18a0d1f3a85a91b5d731135b23fd2"
+      "sourceSha256": "680572d0aa44d2bc767b634584c990c7333dc5a5301ba37d7955a643da19502a"
     },
     {
       "id": "forensic-review-rev3",
@@ -9106,7 +9106,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "4bfc9c7590a3df47d2f5583895a20e43af0ccb04095166ff553098b2054b977b"
+      "sourceSha256": "e84b4bac9888aacfe9fbe38dcebcf1d96e86167024711a7725f27bc102585585"
     },
     {
       "id": "guide-cfd-studio-v2-testing-walkthrough",
@@ -9303,7 +9303,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "94076f9b8475d3aed6705216cf7c3bace587fb93a77132f06e59eedcfdd5299d"
+      "sourceSha256": "451e1a277f4ca2fbf8ec0dde548e894cf916895af30a332e624c69a6b2d76e2a"
     },
     {
       "id": "live-gpu-tier-review",
@@ -12189,7 +12189,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "91d264b35648523f3f5216d9d620628974f176b6a8c829d362713a0756401858"
+      "sourceSha256": "503802be19468c5a57417143805a522939860887c7da8747f4d8802c957f1cf6"
     },
     {
       "id": "receipt-windows-store-implementation",
@@ -22455,6 +22455,33 @@ window.DOCS_INDEX = {
       "sourceSha256": "87cda78ce3a37f639984c4e8759350dd3a44a736a106debb1ac3c684ae777901"
     },
     {
+      "id": "proof-codex-sandbox-shell",
+      "path": "docs/proof/codex-sandbox-shell/README.md",
+      "title": "Why Git Bash does not start in the Codex sandbox, and the preflight that shows what does",
+      "type": "proof-pack",
+      "status": "active",
+      "owner": "@owner",
+      "phase": "preflight",
+      "reviewBy": "",
+      "reviewSuggested": [],
+      "summary": "The unelevated Windows sandbox of Codex runs commands under a restricted token that lacks the SID of the user, and the runtime of Git Bash cannot start under it. cmd.exe can. One preflight, with no model call, shows both.",
+      "tags": [
+        "codex",
+        "sandbox",
+        "windows",
+        "git-bash",
+        "preflight"
+      ],
+      "links": [
+        {
+          "to": "rulings",
+          "rel": "depends-on"
+        }
+      ],
+      "diagrams": [],
+      "sourceSha256": "05b10e3b649ce44378c6ca246854b7acda7eb789a97cbedbdc44013cc5505735"
+    },
+    {
       "id": "proof-copy-615-post-0b277815",
       "path": "docs/proof/copy-615-post-0b277815/README.md",
       "title": "Ruling 267 receipt: genuine post-0b277815 stored run compared under COPY-615",
@@ -23695,7 +23722,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "0702e22d6f29d79154af1feba7ab69cbab386744881b887b6e5d3ca864bf6c2f"
+      "sourceSha256": "1fda592a0706ee2eca80458a59ed49fd6e2a73928fa54ceb558ba45160f3bf85"
     },
     {
       "id": "proof-fr084-angles",
@@ -23879,7 +23906,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "72c9b5e9926310edb07de929e236aa18bd49b49bd888a6c6ffb5219970f59857"
+      "sourceSha256": "32b9f127aa9f56c65f6ffb244ddaac0b862c2cb43d5740f0d3f65925dd44cf71"
     },
     {
       "id": "proof-frz-red-first",
@@ -36312,6 +36339,14 @@ window.DOCS_INDEX = {
       "artifactId": "proof-cad-export-measure"
     },
     {
+      "id": "surface-proof-codex-sandbox-shell-readme",
+      "path": "docs/proof/codex-sandbox-shell/README.html",
+      "title": "Readme",
+      "kind": "knowledge-tool",
+      "description": "Open an interactive knowledge artifact.",
+      "artifactId": "proof-codex-sandbox-shell"
+    },
+    {
       "id": "surface-proof-foildsl-expressiveness-readme",
       "path": "docs/proof/foildsl-expressiveness/README.html",
       "title": "Readme",
@@ -36711,5 +36746,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "b9c0aba05c6cf7ed7c1291c4f5cdeec9edfb2af5c688155656d8efb92eaaae62"
+  "graphSha256": "7eb3c3d96a74b7dfcf0f8564446d657089cad31189aeeab52a644d5fe18341b8"
 };
