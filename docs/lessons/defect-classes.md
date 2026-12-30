@@ -1854,7 +1854,7 @@ driver never regenerates.
 The index was repaired by hand each time: after the merge of GV r1 (`a524cdbe`), in the join of the GE r1 design (`5200fb4c`), and on the branch of XS r4b before its join (`9776f223`). The first sweep named the owed regeneration as the only such work; that was false.
 The first control, a guard in `tools/check-docs.py`, was removed by `b08f329a` (2026-10-21) with the ring that it stood in, and this entry went on naming it. Derive: the join always makes a derived file before the first reader; it does not wait for a record that the work is owed.
 Control: in `docs/coordination/join.json`, `checks` holds `coord-core.py regen` and then `docs-graph.py derive`, both before `check-docs.py`. `check_join_order` in `tools/check-docs.py` names the readers and the commands in one table (`JOIN_READS`) and is red when a reader stands before its command, or when the command is absent; it plants seven orders on each run.
-The join commits the index because `.agents/artifacts.yml` declares it derived. OPEN UPSTREAM: `conductor-join.py`
+The join commits the index because `.agents/artifacts.yml` declares it derived. **The way back** when the join stops after the derive (a red ring, a refused ring): `docs/docs-index.js` then stands modified, and `--continue` is refused with exit 12, `COORD-JOIN-DIRTY-PRIMARY`. When it is the one modified file, run `git checkout -- docs/docs-index.js`, then the join with `--continue`; `tools/join-ring.sh` prints this. OPEN UPSTREAM: `conductor-join.py`
 should run the regeneration before its checks; the pack is not edited here. Controlled.
 
 ## 2026-10-06 round — copy ids, wall-clock asserts, raw codes, parallel load, brief premises, ring capacity
@@ -3355,7 +3355,7 @@ not added to every-push checks. This register remains an always-loaded control.
 - **Signature:** a controller getter that calls `session.Snapshot()` / `ReadRuns()` / another session read, reached from more than one pane during one `Notify`.
 - **Instance:** a free drag frame made 10-11 `document.snapshot`, 6 `read-runs`, 3 `read-experiments` and 2 `read-notebook-session` reads (27 session calls a frame in all).
 - **Fix:** `FrameReads`, a scope over one gesture frame's broadcast that reads each kind once; outside a frame every read is live. Staleness rule in the proof note. Snapshot reads in 11 free frames 111 -> 12.
-- **Controls:** `T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged` (at most one of each accepted-state read a frame, after the frame's last write) and `T_TC_FrameReads_EveryEditKindMatchesFromScratch` (C8, 28 rows; mutants M1, M2 killed). What a result of the first one is worth (Ruling 408 D6): a time taken without the `DESKTOP-BUSY` lock while a ring or another Desktop run is alive is not evidence, and a run with no line of its own about the lock counts as unlocked. On 2026-12-29 this check went red in a join's ring at load 18.8, beside a Desktop run that held no lock, and green in the next ring on the same source.
+- **Controls:** `T_TC_PaneRefresh_MovingDragRewritesOnlyWhatChanged` (at most one of each accepted-state read a frame, after the frame's last write) and `T_TC_FrameReads_EveryEditKindMatchesFromScratch` (C8, 28 rows; mutants M1, M2 killed). What a result of the first one is worth (Ruling 408 D6): a time taken without the `DESKTOP-BUSY` lock while a ring or another Desktop run is alive is not evidence, and a run with no line of its own about the lock counts as unlocked. On 2026-12-29 this check went red in a join's ring at load 18.8; what loaded the machine was not established. It was green in the next ring on the same source.
 - **Lead:** each session call takes `AuthoringSession`'s `lock (sync)`; a UI-thread wait on it is one candidate for the 500 ms gesture-frame stall (Ruling 300), not measured.
 
 ## 2026-12-08 round — the 3D readiness budgets (track R1, docs/proof/track-r1-view3d)
@@ -5140,3 +5140,17 @@ checks every retained size against its log and matches each trace mesh to its wa
   numbers, or as not expressible yet. A line that was not read is listed as not read.
 - **Prevent.** Planned, not controlled: checks 4 and 5 of section 11 of that design, `WingRequests_LimitOf8Percent_FloorIsReportedWithBothNumbers`
   and `WingRequests_HumanPrompt_EveryReadRequestHasOneOutcome`. They do not exist until CN r3b joins. Open.
+
+## 2026-12-30 · OUTSIDE-HARNESS-REMOVES-WHAT-ITS-LAUNCHER-USES
+
+- **Class.** An outside harness with approve-all removes a path that its launcher uses.
+- **Signature.** A CLI of another vendor runs with every action approved, and its brief, its progress marks or its output stand inside the
+  folder that it may write to. An exit of 0 is read as a result.
+- **Instance.** 2026-12-30, a Grok read. The run ended with exit 0 and no output. Near its end it had deleted the scratch folder that it
+  was allowed to write to, and that folder also held its brief, its marks and its output. The report was recovered from the history of
+  the CLI. Its token counts are not recorded.
+- **Sweep.** The 14 other runs of this kind kept their output.
+- **Derive.** What the launcher needs after the run stands where the run cannot write. A run is judged by its output, not by its exit.
+- **Prevent.** The brief, the marks and the output stand outside the folder that the run may write to; a missing or empty output is a
+  void run, and the launcher says so. This is in force in the launcher, which is outside this repository, so nothing here tests it.
+  Planned: a test of the narrower permission mode of the CLI, in place of approve-all. Open.
