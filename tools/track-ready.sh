@@ -4,8 +4,11 @@
 # A track runs this in its own worktree before it reports "ready", and quotes the last line. It is not the ring:
 # the full run-tests.sh stays the coordinator's, in a quiet window.
 # Usage: bash tools/track-ready.sh [log-dir]   (default: $TMP or /tmp; never .tmp-tests/)
+# Exit 75: a join holds the machine (the row is in tools/join-ring.sh --self-test).
 set -uo pipefail
 cd "$(dirname "$0")/.."
+. tools/join-ring.sh
+join_ring_may_start "$PWD" || exit 75
 LOG_DIR="${1:-${TMP:-/tmp}}"
 mkdir -p "$LOG_DIR"
 fail=0
