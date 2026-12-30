@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T14:49:49Z",
+  "generated": "2026-12-30T15:46:07Z",
   "audit": [
     {
       "actor": null,
@@ -59926,6 +59926,33 @@ window.AUDIT_DATA = {
       "done_when": "Each red first, ten planted faults red, gates green at the head",
       "tier": "T1",
       "fan_out": 0
+    },
+    {
+      "id": "al-01MB3T2KDTHA6F5VQMD7QVTNJC",
+      "shortname": "gv-r3f-join-tools",
+      "datetime": "2026-12-30T15:46:06Z",
+      "session": "opus-coord-8w",
+      "prompt": "the join of 8w/gv-r3f-rows-409 into main",
+      "summary": "The load of the wait log comes from one counter and is taken again when it is not recorded; a build or a test start under JOIN-HOLD is refused by name, also from a worktree, and the join's own rings pass only with the join's variable in the primary checkout; an exception for a red CI passes a completed run only; an old or unreadable git is refused before the fetch; join.json runs the self-test of the join ring, whose groups check their rows; the hold's text names who clears it. Left as rows: FR-351 (four Python tools build without looking for the hold) and FR-352 (recovery text of the other checks after the derive step). recount_seconds=0 (docs_only=False).",
+      "kind": "skill",
+      "skill": "execute-with-coordination",
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success",
+      "compiled": false,
+      "goal": "Rulings 410 D1, D7 and D8, 413 D9, D11 and D12. It joins alone, after a rehearsal on the CI runners.",
+      "done_when": "Reader of record Fable 5.2: PASS at 7b67cea1. SRE lens GPT-6.3 Astra: fit with changes, taken, but for FR-352. Authors Opus 5.6 and GPT-6.2 Sol. Grok read not run.",
+      "tier": "T1",
+      "fan_out": 0,
+      "signals": {
+        "verification_path": true,
+        "verification_executed": true,
+        "acceptance_met": true
+      },
+      "started_at": "2026-12-30T15:22:53Z",
+      "duration_seconds": 1393.0
     }
   ],
   "changes": [
