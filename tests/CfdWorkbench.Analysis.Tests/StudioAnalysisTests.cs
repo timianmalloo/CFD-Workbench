@@ -52,6 +52,7 @@ internal static class StudioAnalysisTests
         Check("Studio_Orchestrator_FoilReqGrillKeepsStiffnessAndCleanCopy", OrchestratorFoilReqGrill);
         Check("Studio_Orchestrator_CandidatesAreTypedCommandsNotEdits", OrchestratorCandidates);
         Check("Studio_Orchestrator_ByokLoopbackWithholdsInventedNumerals", OrchestratorByokWithhold);
+        Check("Studio_Orchestrator_ByokLoopbackWithholdsANumberThatOnlyACountOfTargetsHolds", OrchestratorByokCountIsNoEvidence);
         Check("Studio_Orchestrator_ByokLoopbackPassesGroundedProse", OrchestratorByokGrounded);
         Check("Studio_Orchestrator_OfflineWithoutKeyUsesGroundedNarrative", OrchestratorOffline);
         Check("Studio_Architecture_AnalysisNeverReferencesEditExecutorOrSession", ArchitectureNoEditExecutor);
@@ -1279,6 +1280,32 @@ internal static class StudioAnalysisTests
         Must(!reply.Text.Contains("47.3", StringComparison.Ordinal), "invented number never reaches the reader");
         string sent = rig.Server.Requests.Single().Body;
         Must(!sent.Contains("sk-ant-loopback-test-key-0001", StringComparison.Ordinal), "the key is a header, never in the body");
+    }
+
+    /// <summary>V-26 (Ruling 410): a count of met targets supports that count in its own words, and no other number in the reply.</summary>
+    private static void OrchestratorByokCountIsNoEvidence()
+    {
+        var (input, all) = GroundedInputs();
+        var counts = StudioNarrativeBuilder.BuildNarrative(input).Counts;
+        int[] planted = [counts.Met, counts.Total];
+        // The ledger of this check holds no value that rounds to a count, so only the words around the count can support it.
+        var ledger = all.Where(f => !planted.Contains((int)Math.Round(Math.Abs(f.Value), MidpointRounding.AwayFromZero))).ToArray();
+        Must(ledger.Length > 5 && counts.Met > 1, $"the fixture meets more than one target ({counts}) and keeps a ledger ({ledger.Length})");
+        string quoted = $"Your wing {counts.MetWords}. It {counts.MetWords} at this speed.";
+        using var rig = StartByok("sk-ant-loopback-test-key-0001",
+            [.. planted.Select(n => $"About {n} strips separate near the tip.").Append(quoted).Select(t => LoopbackReply.AnthropicText(QaJson(t)))]);
+        var wrong = new List<string>();
+        foreach (int number in planted)
+        {
+            var reply = RunConsented(rig.Orchestrator, input, ledger);
+            if (reply.Mode != "withheld" || !reply.UngroundedNumerals.SequenceEqual([number.ToString(CultureInfo.InvariantCulture)]))
+                wrong.Add($"{number}: {reply.Mode} [{string.Join(",", reply.UngroundedNumerals)}] {reply.ErrorCode}");
+        }
+        Must(wrong.Count == 0, $"a number that only a count of targets holds is withheld ({counts}): " + string.Join("; ", wrong));
+        var shown = RunConsented(rig.Orchestrator, input, ledger);
+        Must(shown.Mode == "assistant" && shown.Text == quoted, $"a reply that quotes the count as a count is shown: {shown.Mode} [{string.Join(",", shown.UngroundedNumerals)}] {shown.ErrorCode}");
+        var joined = StudioOrchestrator.FindUngroundedNumerals($"{counts.MetWords} 7. The tip has 5{counts.MetWords}.5 mm.", [], counts.MetWords, counts);
+        Must(joined.SequenceEqual(["7", "5"]), "the texts on both sides of a count become neither a list ordinal nor one new number: " + string.Join(",", joined));
     }
 
     private static void OrchestratorByokGrounded()

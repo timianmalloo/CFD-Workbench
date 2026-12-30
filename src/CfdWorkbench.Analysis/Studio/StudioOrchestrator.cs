@@ -833,26 +833,39 @@ public sealed class StudioOrchestrator
 
     /// <summary>
     /// The numerals in <paramref name="prose"/> that no ledger fact supports at the precision written (sign ignored) and that do not
-    /// appear in <paramref name="groundedText"/>; a list ordinal at the start of a line is not a quantity.
+    /// appear in <paramref name="groundedText"/>. A list ordinal at the start of a line is not a quantity in either text. The words of
+    /// <paramref name="counts"/> are taken out of both texts, so a count supports only itself, where it is quoted as a count.
     /// </summary>
-    public static IReadOnlyList<string> FindUngroundedNumerals(string prose, IReadOnlyList<StudioGroundedFact> ledger, string groundedText)
+    public static IReadOnlyList<string> FindUngroundedNumerals(string prose, IReadOnlyList<StudioGroundedFact> ledger, string groundedText, StudioTargetCounts? counts = null)
     {
         ArgumentNullException.ThrowIfNull(ledger);
-        var groundedTokens = Numeral.Matches(groundedText ?? "").Select(m => m.Value.TrimStart('+', '-')).ToHashSet(StringComparer.Ordinal);
+        var groundedTokens = Quantities(groundedText, counts).Select(q => q.TrimStart('+', '-')).ToHashSet(StringComparer.Ordinal);
         var ungrounded = new List<string>();
-        foreach (Match match in Numeral.Matches(prose ?? ""))
+        foreach (string quantity in Quantities(prose, counts))
         {
-            int lineStart = prose!.LastIndexOf('\n', Math.Max(0, match.Index - 1)) + 1;
-            string after = prose[(match.Index + match.Length)..];
-            if (OrdinalPrefix.IsMatch(prose[lineStart..match.Index]) && (after.StartsWith(". ", StringComparison.Ordinal) || after.StartsWith(')'))) continue;
-            string token = match.Value.TrimStart('+', '-');
+            string token = quantity.TrimStart('+', '-');
             if (groundedTokens.Contains(token)) continue;
             int decimals = token.Contains('.') ? token.Length - token.IndexOf('.') - 1 : 0;
             double value = double.Parse(token, NumberStyles.Float, CultureInfo.InvariantCulture);
             bool supported = ledger.Any(f => Math.Abs(Math.Round(Math.Abs(f.Value), decimals, MidpointRounding.AwayFromZero) - value) < 1e-9);
-            if (!supported) ungrounded.Add(match.Value);
+            if (!supported) ungrounded.Add(quantity);
         }
         return ungrounded;
+    }
+
+    private static IEnumerable<string> Quantities(string? text, StudioTargetCounts? counts)
+    {
+        text ??= "";
+        // A mark between spaces stays where the count words stood: the texts on both sides become neither one new number nor a list ordinal.
+        if (counts is not null)
+            text = text.Replace(counts.MetWords, " | ", StringComparison.OrdinalIgnoreCase).Replace(counts.GapWords, " | ", StringComparison.OrdinalIgnoreCase);
+        foreach (Match match in Numeral.Matches(text))
+        {
+            int lineStart = text.LastIndexOf('\n', Math.Max(0, match.Index - 1)) + 1;
+            string after = text[(match.Index + match.Length)..];
+            if (OrdinalPrefix.IsMatch(text[lineStart..match.Index]) && (after.StartsWith(". ", StringComparison.Ordinal) || after.StartsWith(')'))) continue;
+            yield return match.Value;
+        }
     }
 
     private static readonly Lazy<IReadOnlySet<string>> DefaultKnowledgeIds = new(() =>
@@ -918,7 +931,7 @@ public sealed class StudioOrchestrator
             return Reply(grounded, grounded.FullPlainText, "fallback", clock, error: outcome.Code ?? outcome.State.ToString());
 
         string prose = text.Trim();
-        var numerals = FindUngroundedNumerals(prose, ledger, grounded.FullPlainText);
+        var numerals = FindUngroundedNumerals(prose, ledger, grounded.FullPlainText, grounded.Counts);
         bool clean = StudioNarrativeBuilder.IsCopyClean(prose, out string? violation);
         return numerals.Count > 0 || !clean
             ? Reply(grounded, grounded.FullPlainText, "withheld", clock, numerals, clean ? null : violation)
