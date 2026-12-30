@@ -34,7 +34,7 @@ public static class OpenFoamMeshLog
     private static readonly Regex Failed = new(@"^Failed (\d+) mesh checks\.", RegexOptions.Multiline | RegexOptions.CultureInvariant);
     private static readonly Regex Ok = new(@"^Mesh OK\.", RegexOptions.Multiline | RegexOptions.CultureInvariant);
     private static readonly Regex ZeroArea = new(@"\*\*\*Zero or negative face area detected\.\s+Minimum area: [^\n]*?(?:number of faces: (\d+))?", RegexOptions.CultureInvariant);
-    private static readonly Regex OpenCellsRe = new(@"\*\*\*Open cells found, (?:max cell openness: [^,]*, )?number of cells: (\d+)", RegexOptions.CultureInvariant);
+    private static readonly Regex OpenCellsRe = new(@"\*\*\*Open cells found, (?:max cell openness: [^,]*, )?number of (?:cells:|open cells) (\d+)", RegexOptions.CultureInvariant);
     private static readonly Regex ErrorFaces = new(@"\*\*\*Error in face pyramids: (\d+) faces", RegexOptions.CultureInvariant);
     private static readonly Regex Box = new(@"\(" + Num + " " + Num + " " + Num + @"\) \(" + Num + " " + Num + " " + Num + @"\)", RegexOptions.CultureInvariant);
     private static readonly Regex FaceWeight = new(@"Face interpolation weight : minimum: " + Num, RegexOptions.CultureInvariant);
