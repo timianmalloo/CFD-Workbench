@@ -15049,7 +15049,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "a4e54934febef473bd5a60b7dc08034111efdaaa23d3a1f6f9ae795484491c9c"
+      "sourceSha256": "8ebf3af6806b58a3bc7e9aa7e19076df3ba673f57169ffa703dec39ae70ec973"
     },
     {
       "id": "ui-review-ai-guided-design-notebook",
@@ -18228,7 +18228,7 @@ window.DOCS_INDEX = {
       "phase": "",
       "reviewBy": "2027-01-29",
       "reviewSuggested": [],
-      "summary": "Astra owns the evidence decisions, Sol coordinates independent work and the protected join queue. The full council contract comes before recipe changes.",
+      "summary": "Fable owns the decisions and Opus coordinates since Ruling 413. The full council contract comes before recipe changes.",
       "tags": [
         "coordination",
         "worktrees",
@@ -18258,7 +18258,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "20f2f0cbde7c52cdffc36f9b35890dd84a5068d832cd807194fda68f44655b27"
+      "sourceSha256": "51a86161b7b9656fa9779ef1425f1d5e1eda8326a56db48b43acad70eac0ad2a"
     },
     {
       "id": "coordination-eight-waves-rev3",
@@ -18300,7 +18300,7 @@ window.DOCS_INDEX = {
         }
       ],
       "diagrams": [],
-      "sourceSha256": "9f3d06fa6855a4fd2e28765b5edf9d059c7ea6f2864588a15132ece58682b009"
+      "sourceSha256": "a4eadc61081a5cb04105b952eebb1b457bdc707b4323641fb6ba55f0d2faac0c"
     },
     {
       "id": "coordination-gpu-solver-time",
@@ -37612,5 +37612,5 @@ window.DOCS_INDEX = {
       "artifactId": "coordination-wave7-viz-outlines-grilling-and-meshing"
     }
   ],
-  "graphSha256": "600eb8e7be7135ef854a70a36e3bb9834ca9b95c54d25878508d6b7e4bd21393"
+  "graphSha256": "1afc217101b8a2447a0e17a03e0b74125f9dcc3498b72d352bb2f7e02a6e8b89"
 };
