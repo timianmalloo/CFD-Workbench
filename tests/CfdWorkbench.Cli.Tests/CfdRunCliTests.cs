@@ -356,6 +356,28 @@ internal static class CfdRunCliTests
             var (thin, thinReceipt) = await Emit("example", "--experiment", "--first-cell", "1.15um");
             await Printed("another first cell", thin, thinReceipt);
 
+            // A record copied from a sibling with the other wall treatment: every option and mesh file agrees, and only 0/nut tells.
+            string resolved = (await Emit("example")).Dir, resolvedNut = Path.Combine(resolved, "0", "nut"), nut = await File.ReadAllTextAsync(resolvedNut);
+            string resolvedRecord = await File.ReadAllTextAsync(Path.Combine(resolved, "cfdw-case.json")), spaldingRecord = await File.ReadAllTextAsync(Path.Combine(spalding, "cfdw-case.json"));
+            await File.WriteAllTextAsync(Path.Combine(resolved, "cfdw-case.json"), spaldingRecord);
+            await Refused("a Spalding record in a wall-resolved folder", "the wall treatment (SpaldingAllYPlus in cfdw-case.json, WallResolved in 0/nut)", resolved, "example");
+            await File.WriteAllTextAsync(Path.Combine(spalding, "cfdw-case.json"), resolvedRecord);
+            await Refused("a wall-resolved record in a Spalding folder", "the wall treatment (WallResolved in cfdw-case.json, SpaldingAllYPlus in 0/nut)", spalding, "example");
+            await File.WriteAllTextAsync(Path.Combine(resolved, "cfdw-case.json"), resolvedRecord);
+            foreach (var (what, text) in new[]
+            {
+                ("a nut field cut short", nut[..nut.IndexOf("    wing", StringComparison.Ordinal)]),
+                ("a wall condition this program does not write", nut.Replace("    wing\n    {\n        type            calculated;", "    wing\n    {\n        type            nutkWallFunction;", StringComparison.Ordinal)),
+                ("a wall condition in a comment only", nut.Replace("    wing\n    {\n        type            calculated;", "    wing\n    {\n        // type            calculated;", StringComparison.Ordinal))
+            })
+            {
+                if (text == nut) wrong.Add($"{what}: the field was not changed");
+                await File.WriteAllTextAsync(resolvedNut, text);
+                await Refused(what, "0/nut", resolved, "example");
+            }
+            File.Delete(resolvedNut);
+            await Refused("no nut field", "0/nut", resolved, "example");
+
             foreach (string mesher in new[] { "gmsh", "cfmesh", "snappy" })
             {
                 var (dir, own) = await Emit("example", "--mesher", mesher);
