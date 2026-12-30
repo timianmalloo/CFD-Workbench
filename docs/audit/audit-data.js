@@ -1,7 +1,7 @@
 // Derived from docs/audit/*.jsonl by scripts/audit-log.py — DO NOT hand-edit (the JSONL logs are the source of truth; see audit-and-change-log.md).
 window.AUDIT_DATA = {
   "project": "CFD-Workbench",
-  "generated": "2026-12-30T01:02:29Z",
+  "generated": "2026-12-30T01:02:54Z",
   "audit": [
     {
       "actor": null,
@@ -58940,6 +58940,51 @@ window.AUDIT_DATA = {
       },
       "started_at": "2026-12-30T00:41:26Z",
       "duration_seconds": 1263.0
+    },
+    {
+      "id": "al-01MB27HBCA2Z4FYX013B341S0B",
+      "shortname": "does this improve the prompt: [the canonical wing prompt with two change…",
+      "datetime": "2026-12-30T01:02:52Z",
+      "session": "prompt-log",
+      "prompt": "does this improve the prompt: [the canonical wing prompt with two changes: \"consider tapered as a starting point for geometry but then evolve from there\" in place of the sheared elliptical line, and \"Tip style must be \\\"rounded\\\"\" in place of \"Tip must be rounded at leading edge, can be rounded at trailing edge as well\"]",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB27HBZE410YG1MXDMHET72G",
+      "shortname": "grok usage: input tokens 12.8M / output 134K / total tokens 12.9M / Mode…",
+      "datetime": "2026-12-30T01:02:53Z",
+      "session": "prompt-log",
+      "prompt": "grok usage: input tokens 12.8M / output 134K / total tokens 12.9M / Model calls 120 API time 26m57s / cost 2.8606",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
+    },
+    {
+      "id": "al-01MB27HCN7AHFQNEJRKN0P3D94",
+      "shortname": "that was from the usage limit tab i am at 7% for the week",
+      "datetime": "2026-12-30T01:02:54Z",
+      "session": "prompt-log",
+      "prompt": "that was from the usage limit tab i am at 7% for the week",
+      "summary": "prompt logged for reuse",
+      "kind": "prompt",
+      "skill": null,
+      "tool": null,
+      "actor": null,
+      "artifacts": [],
+      "tags": [],
+      "outcome": "success"
     }
   ],
   "changes": [
